@@ -22,6 +22,7 @@ mod nested;
 mod phi;
 mod result;
 mod result_fused;
+pub(crate) use result_fused::can_fuse_let_result;
 mod structural;
 #[cfg(test)]
 mod tests;

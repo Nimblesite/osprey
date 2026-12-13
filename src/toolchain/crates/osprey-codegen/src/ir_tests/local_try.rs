@@ -372,3 +372,80 @@ fn user_effect_named_arithmetic_uses_ctx_param_and_never_collides_with_arith() {
         "`try` wrapping `Arithmetic` must propagate outer control via CtxParam:\n{ir}"
     );
 }
+
+#[test]
+fn let_bound_try_and_checked_add_fuse_while_escaping_result_allocates() {
+    let ir = module(
+        "fn letTry(a: int) -> int = {\n\
+             let r = try (a + 1)\n\
+             match r {\n\
+                 Success { value } => value\n\
+                 Failure { error: _ } => 0\n\
+             }\n\
+         }\n\
+         fn letChecked(a: int) -> int = {\n\
+             let r = checkedAdd(a, 1)\n\
+             let out = match r {\n\
+                 Success { value } => value\n\
+                 Failure { error: _ } => -1\n\
+             }\n\
+             out\n\
+         }\n\
+         fn escaping(a: int) -> int = {\n\
+             let r = try (a + 1)\n\
+             let out = match r {\n\
+                 Success { value } => value\n\
+                 Failure { error: _ } => 0\n\
+             }\n\
+             print(\"${r}\")\n\
+             out\n\
+         }\n\
+         fn main() = print(\"${letTry(1)} ${letChecked(2)} ${escaping(3)}\")\n",
+    );
+    for hdr in [
+        "define internal i64 @letTry(i64 %$p0)",
+        "define internal i64 @letChecked(i64 %$p0)",
+    ] {
+        let body = function_body(&ir, hdr);
+        assert!(
+            !body.contains("@osp_alloc_tagged("),
+            "{hdr} must fuse without allocating Result:\n{body}"
+        );
+    }
+    let esc = function_body(&ir, "define internal i64 @escaping(i64 %$p0)");
+    assert!(
+        esc.contains("@osp_alloc_tagged("),
+        "escaping let-bound try Result must still materialize:\n{esc}"
+    );
+}
+
+#[test]
+fn interprocedural_try_catches_swift_error_locally_and_swift_error_tail_calls_forward() {
+    let ir = module(
+        "fn inc(x: int) -> int = x + 1\n\
+         fn relay(x: int) -> int = inc(x + 1)\n\
+         fn loopStep(a: int) -> int = match try inc(a) {\n\
+             Success { value } => value\n\
+             Failure { error: _ } => 0\n\
+         }\n\
+         fn main() = print(\"${loopStep(4)} ${try relay(5)}\")\n",
+    );
+    let step = function_body(&ir, "define internal i64 @loopStep(i64 %$p0)");
+    testkit::contents(
+        &step,
+        &["alloca swifterror i8*", "call i64 @inc("],
+        &["%__ctx", "@osp.arith.fault.tag", "@osp_alloc_tagged("],
+    );
+    let relay = function_body(
+        &ir,
+        "define internal i64 @relay(i64 %$p0, i8** swifterror %__arith_err)",
+    );
+    shows(
+        &relay,
+        &[
+            "tail call i64 @inc(",
+            "i8** swifterror %__arith_err",
+            "ret i64",
+        ],
+    );
+}

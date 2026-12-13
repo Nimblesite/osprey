@@ -144,20 +144,73 @@ fn fused_local_try(
     }
     if !run.edges.is_empty() {
         cg.start_block(&run.fault_label);
-        let kind = crate::effects::local_try_merge_fault_kind(cg, &run.edges)?;
-        crate::arc::release_slot_range(cg, run.slot_start, run.slot_end);
-        crate::effects::run_cleanup_guarding(cg, cleanup, &Value::new("0", LType::I64))?;
         let error = result_arm(arms, "Failure");
         let reads = error.is_some_and(reads_payload);
-        emit_fused_arm(cg, error, &mut phi_in, |cg| {
-            if reads {
-                crate::aggregate::arith_fault_with_kind(cg, kind)
-            } else {
-                Ok(Value::new("null", LType::Ptr))
-            }
+        let kind = if reads {
+            Some(crate::effects::local_try_merge_fault_kind(cg, &run.edges)?)
+        } else {
+            None
+        };
+        crate::arc::release_slot_range(cg, run.slot_start, run.slot_end);
+        crate::effects::run_cleanup_guarding(cg, cleanup, &Value::new("0", LType::I64))?;
+        emit_fused_arm(cg, error, &mut phi_in, |cg| match kind {
+            Some(kind) => crate::aggregate::arith_fault_with_kind(cg, kind),
+            None => Ok(Value::new("null", LType::Ptr)),
         })?;
     }
     finish_phi(cg, &phi_in, &end, mark)
+}
+
+/// Whether `let name = rhs; match name { arms }` can fuse directly into
+/// `match rhs { arms }` without materializing a heap `Result`
+/// ([ARITH-CHECKED] [MULTI-COST-ABORT]).
+pub(crate) fn can_fuse_let_result(cg: &Codegen, name: &str, rhs: &Expr, arms: &[MatchArm]) -> bool {
+    !cg.emits_debug_info()
+        && fusible(arms)
+        && arms
+            .iter()
+            .any(|arm| super::result::is_result_arm(&arm.pattern))
+        && is_fusible_result_rhs(cg, rhs)
+        && !arms_mention_ident(arms, name)
+}
+
+fn is_fusible_result_rhs(cg: &Codegen, rhs: &Expr) -> bool {
+    match rhs {
+        Expr::Handler {
+            stage: Stage::Dynamic,
+            effect,
+            return_clause,
+            finally: None,
+            ..
+        } => crate::effects::is_sealed_arith_try_expr(effect, return_clause.as_deref()),
+        Expr::Call {
+            function,
+            arguments,
+            named_arguments,
+        } if named_arguments.is_empty() && arguments.len() == 2 => {
+            matches!(
+                crate::expr::unapplied(function),
+                Expr::Identifier(callee)
+                    if matches!(callee.as_str(), "checkedAdd" | "checkedSub" | "checkedMul")
+                        && !crate::builtin_values::shadowed(cg, callee)
+            )
+        }
+        _ => false,
+    }
+}
+
+fn arms_mention_ident(arms: &[MatchArm], name: &str) -> bool {
+    arms.iter().any(|arm| {
+        if osprey_ast::freevars::pattern_bindings(&arm.pattern)
+            .iter()
+            .any(|bound| bound == name)
+        {
+            return false;
+        }
+        let mut free = std::collections::BTreeSet::new();
+        osprey_ast::freevars::free_idents(&arm.body, &mut free);
+        free.contains(name)
+    })
 }
 
 fn emit_fused_arm(

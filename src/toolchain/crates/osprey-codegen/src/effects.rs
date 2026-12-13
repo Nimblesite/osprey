@@ -62,7 +62,9 @@ pub(crate) use deadline::{
     record_deadlines,
 };
 use drive::emit_drive_fn;
-pub(crate) use local_try::{run_local_try_body, try_branch_local_fault, LocalTryTarget};
+pub(crate) use local_try::{
+    run_local_try_body, try_branch_local_fault, LocalFault, LocalTryTarget,
+};
 pub(crate) use requests::{gen_arithmetic_request, gen_perform};
 pub(crate) use scope::{gen_instance, gen_mask, DEFAULT_INSTANCE};
 
@@ -367,7 +369,7 @@ pub(crate) fn can_fuse_local_try(cg: &Codegen, body: &Expr, cleanup: Option<&Exp
 
 pub(crate) fn local_try_merge_fault_kind(
     cg: &mut Codegen,
-    edges: &[(String, &'static str)],
+    edges: &[(String, LocalFault)],
 ) -> Result<String> {
     local_try::merge_fault_kind(cg, edges)
 }

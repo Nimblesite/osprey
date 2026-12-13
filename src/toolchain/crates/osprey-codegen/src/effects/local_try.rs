@@ -3,21 +3,35 @@
 //! arithmetic guard branches directly to one local fault block with no handler
 //! frame, no coroutine and no runtime lookup [ARITH-CHECKED] [ERR-MODEL-SEVEN].
 
+#[path = "local_try_check.rs"]
+mod check;
+pub(super) use check::{body_has_outer_control, can_lower_locally};
+
 use crate::arc::FrameKind;
 use crate::builder::Codegen;
 use crate::error::{CodegenError, Result};
 use crate::llty::{LType, Value, RESULT_STRUCT};
-use osprey_ast::{AstNode, Expr, Stmt};
+use osprey_ast::Expr;
+
+/// One edge reaching a local `try` fault block: a compile-time `ArithKind`
+/// constructor name from an inline check, or a runtime `i64` fault tag
+/// (`1=Overflow, 2=DivideByZero, 3=RemainderByZero`) from a `SwiftError` or
+/// `ArithTag` callee.
+#[derive(Clone)]
+pub(crate) enum LocalFault {
+    Static(&'static str),
+    Tag(String),
+}
 
 /// Active local-exit `try` region inside the current LLVM function.
 pub(crate) struct LocalTryTarget {
     fault_label: String,
-    edges: Vec<(String, &'static str)>,
+    edges: Vec<(String, LocalFault)>,
 }
 
 struct FaultExit<'a> {
     label: &'a str,
-    edges: &'a [(String, &'static str)],
+    edges: &'a [(String, LocalFault)],
     slot_start: usize,
     slot_end: usize,
 }
@@ -54,12 +68,12 @@ pub(crate) fn try_branch_local_fault(cg: &mut Codegen, bad: &str, operation: &st
         super::record_arith_trace_site(cg, operation);
         let trace_pred = cg.cur_block().to_owned();
         if let Some(local) = cg.local_try.as_mut() {
-            local.edges.push((trace_pred, kind));
+            local.edges.push((trace_pred, LocalFault::Static(kind)));
         }
         cg.emit(format!("br label %{fault_label}"));
     } else {
         if let Some(local) = cg.local_try.as_mut() {
-            local.edges.push((pred, kind));
+            local.edges.push((pred, LocalFault::Static(kind)));
         }
         cg.emit(format!(
             "br i1 {bad}, label %{fault_label}, label %{healthy}{prof}"
@@ -69,34 +83,25 @@ pub(crate) fn try_branch_local_fault(cg: &mut Codegen, bad: &str, operation: &st
     Ok(true)
 }
 
-/// Whether `body` can transfer control to an enclosing handler outside `try`
-/// or block/diverge (so an outer or deadline abort could bypass `try`).
-pub(super) fn body_has_outer_control(cg: &Codegen, body: &Expr) -> bool {
-    let mut shadowed = std::collections::HashSet::new();
-    expr_reaches(cg, body, false, &mut shadowed, |req| {
-        req.operations
-            .iter()
-            .any(|op| !super::arith_tag::is_arith_operation(op))
-    })
-}
-
-/// Whether a sealed `Arith` handler can lower with direct local exits.
-pub(super) fn can_lower_locally(cg: &Codegen, effect: &str, body: &Expr, instance: &str) -> bool {
-    let mut shadowed = std::collections::HashSet::new();
-    effect == osprey_ast::ARITH_EFFECT
-        && instance == super::scope::DEFAULT_INSTANCE
-        && !expr_reaches(cg, body, true, &mut shadowed, |req| {
-            req.operations
-                .iter()
-                .any(|op| super::arith_tag::is_arith_operation(op))
-        })
+/// Branch directly to the active local `try` fault block with a runtime
+/// `SwiftError` / `ArithTag` tag (`1..=3`), avoiding `%__ctx` completely.
+pub(super) fn try_branch_local_tag(cg: &mut Codegen, tag: &str) -> bool {
+    let Some(fault_label) = cg.local_try.as_ref().map(|l| l.fault_label.clone()) else {
+        return false;
+    };
+    let pred = cg.cur_block().to_owned();
+    if let Some(local) = cg.local_try.as_mut() {
+        local.edges.push((pred, LocalFault::Tag(tag.to_owned())));
+    }
+    cg.emit(format!("br label %{fault_label}"));
+    true
 }
 
 /// Result of evaluating a local `try` body before wrapping or fusing into a match.
 pub(crate) struct LocalTryRun {
     pub(crate) value: Value,
     pub(crate) fault_label: String,
-    pub(crate) edges: Vec<(String, &'static str)>,
+    pub(crate) edges: Vec<(String, LocalFault)>,
     pub(crate) slot_start: usize,
     pub(crate) slot_end: usize,
 }
@@ -233,24 +238,63 @@ fn emit_fault_result(cg: &mut Codegen, exit: &FaultExit<'_>, inner: LType) -> Re
     Ok(Value::result(err.operand, inner))
 }
 
-pub(super) fn merge_fault_kind(
-    cg: &mut Codegen,
-    edges: &[(String, &'static str)],
-) -> Result<String> {
-    let Some((_, first)) = edges.first() else {
+pub(super) fn merge_fault_kind(cg: &mut Codegen, edges: &[(String, LocalFault)]) -> Result<String> {
+    if edges
+        .iter()
+        .all(|(_, src)| matches!(src, LocalFault::Static(_)))
+    {
+        return merge_static_fault_kind(cg, edges);
+    }
+    let tag = merge_dynamic_fault_tag(cg, edges);
+    let op = cg.emit_reg(format!("sub i64 {tag}, 1"));
+    super::arith_kind_from_tag(cg, &op)
+}
+
+fn merge_static_fault_kind(cg: &mut Codegen, edges: &[(String, LocalFault)]) -> Result<String> {
+    let Some((_, LocalFault::Static(first))) = edges.first() else {
         return crate::aggregate::arith_kind_singleton(cg, osprey_types::names::ARITH_OVERFLOW);
     };
-    if edges.iter().all(|(_, kind)| kind == first) {
+    if edges
+        .iter()
+        .all(|(_, src)| matches!(src, LocalFault::Static(k) if k == first))
+    {
         return crate::aggregate::arith_kind_singleton(cg, first);
     }
     let mut pairs = Vec::with_capacity(edges.len());
-    for (pred, kind) in edges {
+    for (pred, src) in edges {
+        let LocalFault::Static(kind) = src else {
+            continue;
+        };
         let singleton = crate::aggregate::arith_kind_singleton(cg, kind)?;
         pairs.push(format!("[ {singleton}, %{pred} ]"));
     }
     let joined = cg.emit_reg(format!("phi i8* {}", pairs.join(", ")));
     cg.mark_rodata(&joined);
     Ok(joined)
+}
+
+fn merge_dynamic_fault_tag(cg: &mut Codegen, edges: &[(String, LocalFault)]) -> String {
+    if let [(_, src)] = edges {
+        return fault_tag_operand(src);
+    }
+    let pairs: Vec<String> = edges
+        .iter()
+        .map(|(pred, src)| format!("[ {}, %{pred} ]", fault_tag_operand(src)))
+        .collect();
+    cg.emit_reg(format!("phi i64 {}", pairs.join(", ")))
+}
+
+fn fault_tag_operand(src: &LocalFault) -> String {
+    match src {
+        LocalFault::Tag(tag) => tag.clone(),
+        LocalFault::Static(kind) if *kind == osprey_types::names::ARITH_DIVIDE_BY_ZERO => {
+            String::from("2")
+        }
+        LocalFault::Static(kind) if *kind == osprey_types::names::ARITH_REMAINDER_BY_ZERO => {
+            String::from("3")
+        }
+        LocalFault::Static(_) => String::from("1"),
+    }
 }
 
 pub(super) fn resolved_inner(value: &Value, site_ops: &osprey_types::HandlerSite) -> LType {
@@ -275,242 +319,4 @@ pub(super) fn attach_answer_type(value: &mut Value, site_ops: &osprey_types::Han
     {
         value.inferred_type = Some(checked.clone());
     }
-}
-
-fn expr_reaches(
-    cg: &Codegen,
-    expr: &Expr,
-    local_arith_mode: bool,
-    shadowed: &mut std::collections::HashSet<String>,
-    needs_effect: fn(&osprey_types::EffectRequirements) -> bool,
-) -> bool {
-    match expr {
-        Expr::Lambda { .. } => false,
-        Expr::Block {
-            statements, value, ..
-        } => {
-            let mut inner = shadowed.clone();
-            for stmt in statements {
-                if stmt_reaches(cg, stmt, local_arith_mode, &mut inner, needs_effect) {
-                    return true;
-                }
-            }
-            value
-                .as_deref()
-                .is_some_and(|v| expr_reaches(cg, v, local_arith_mode, &mut inner, needs_effect))
-        }
-        Expr::Spawn { deadline, .. } => deadline.as_deref().is_some_and(|budget| {
-            expr_reaches(cg, budget, local_arith_mode, shadowed, needs_effect)
-        }),
-        Expr::Handler {
-            effect,
-            return_clause,
-            finally,
-            ..
-        } if local_arith_mode
-            && osprey_ast::effect_name::base(effect) == osprey_ast::ARITH_EFFECT =>
-        {
-            return_clause.as_deref().is_some_and(|clause| {
-                expr_reaches(cg, clause, local_arith_mode, shadowed, needs_effect)
-            }) || finally.as_deref().is_some_and(|clause| {
-                expr_reaches(cg, clause, local_arith_mode, shadowed, needs_effect)
-            })
-        }
-        Expr::Handler { .. } if local_arith_mode => true,
-        Expr::Await(_) | Expr::Send { .. } | Expr::Recv(_) | Expr::Select { .. }
-            if !local_arith_mode =>
-        {
-            true
-        }
-        Expr::Perform { .. } | Expr::MethodCall { .. } | Expr::Resume(_) => true,
-        Expr::Mask { effect, body, .. } => {
-            (local_arith_mode && osprey_ast::effect_name::base(effect) == osprey_ast::ARITH_EFFECT)
-                || expr_reaches(cg, body, local_arith_mode, shadowed, needs_effect)
-        }
-        Expr::Pipe { left, right } => {
-            expr_reaches(cg, left, local_arith_mode, shadowed, needs_effect)
-                || expr_reaches(cg, right, local_arith_mode, shadowed, needs_effect)
-                || (!matches!(right.as_ref(), Expr::Call { .. })
-                    && call_reaches(cg, right, shadowed, needs_effect))
-        }
-        Expr::Match { value, arms } => {
-            expr_reaches(cg, value, local_arith_mode, shadowed, needs_effect)
-                || arms.iter().any(|arm| {
-                    let mut inner = shadowed.clone();
-                    inner.extend(osprey_ast::freevars::pattern_bindings(&arm.pattern));
-                    expr_reaches(cg, &arm.body, local_arith_mode, &mut inner, needs_effect)
-                })
-        }
-        Expr::Call {
-            function,
-            arguments,
-            named_arguments,
-            ..
-        } => {
-            call_reaches(cg, function, shadowed, needs_effect)
-                || arguments
-                    .iter()
-                    .any(|arg| expr_reaches(cg, arg, local_arith_mode, shadowed, needs_effect))
-                || named_arguments.iter().any(|arg| {
-                    expr_reaches(cg, &arg.value, local_arith_mode, shadowed, needs_effect)
-                })
-        }
-        _ => child_exprs_match(expr, |child| {
-            expr_reaches(cg, child, local_arith_mode, shadowed, needs_effect)
-        }),
-    }
-}
-
-fn stmt_reaches(
-    cg: &Codegen,
-    stmt: &Stmt,
-    local_arith_mode: bool,
-    shadowed: &mut std::collections::HashSet<String>,
-    needs_effect: fn(&osprey_types::EffectRequirements) -> bool,
-) -> bool {
-    match stmt {
-        Stmt::Let { name, value, .. } => {
-            let bad = expr_reaches(cg, value, local_arith_mode, shadowed, needs_effect);
-            let _ = shadowed.insert(name.clone());
-            bad
-        }
-        Stmt::Assignment { value, .. } | Stmt::Expr { value, .. } => {
-            expr_reaches(cg, value, local_arith_mode, shadowed, needs_effect)
-        }
-        Stmt::Function { name, .. } => {
-            let _ = shadowed.insert(name.clone());
-            false
-        }
-        _ => false,
-    }
-}
-
-fn unwrap_callee(mut expr: &Expr) -> &Expr {
-    loop {
-        match expr {
-            Expr::Block {
-                statements,
-                value: Some(inner),
-                ..
-            } if statements.is_empty() => expr = inner,
-            Expr::TypeApply { function, .. } => expr = function,
-            _ => return expr,
-        }
-    }
-}
-
-fn call_reaches(
-    cg: &Codegen,
-    function: &Expr,
-    shadowed: &std::collections::HashSet<String>,
-    needs_effect: fn(&osprey_types::EffectRequirements) -> bool,
-) -> bool {
-    let Expr::Identifier(name) = unwrap_callee(function) else {
-        return true;
-    };
-    if shadowed.contains(name) || cg.lookup(name).is_some() {
-        return true;
-    }
-    if cg.prog.ctors.contains_key(name) || is_unshadowed_pure_builtin(cg, name) {
-        return false;
-    }
-    !cg.prog.function_effects.get(name).is_some_and(|req| {
-        !req.unresolved_callbacks && !req.unresolved_instances && !needs_effect(req)
-    })
-}
-
-fn is_unshadowed_pure_builtin(cg: &Codegen, name: &str) -> bool {
-    is_inline_or_pure_builtin(name)
-        && !cg.fn_params.contains_key(name)
-        && !cg.fn_defs.contains_key(name)
-        && cg.lookup(name).is_none()
-}
-
-fn child_exprs_match(expr: &Expr, mut check: impl FnMut(&Expr) -> bool) -> bool {
-    let mut found = false;
-    AstNode::Expression(expr).for_each_child(|child| {
-        if found {
-            return;
-        }
-        found = match child {
-            AstNode::Expression(sub) => check(sub),
-            AstNode::Statement(stmt) => stmt_matches(stmt, &mut check),
-        };
-    });
-    found
-}
-
-fn stmt_matches(stmt: &Stmt, check: &mut impl FnMut(&Expr) -> bool) -> bool {
-    match stmt {
-        Stmt::Let { value, .. } | Stmt::Assignment { value, .. } | Stmt::Expr { value, .. } => {
-            check(value)
-        }
-        _ => false,
-    }
-}
-
-fn is_inline_or_pure_builtin(name: &str) -> bool {
-    matches!(
-        name,
-        "intDiv"
-            | "abs"
-            | "wrapAdd"
-            | "wrapSub"
-            | "wrapMul"
-            | "satAdd"
-            | "satSub"
-            | "satMul"
-            | "checkedAdd"
-            | "checkedSub"
-            | "checkedMul"
-            | "toInt"
-            | "toInt8"
-            | "toInt16"
-            | "toInt32"
-            | "toUint8"
-            | "toUint16"
-            | "toUint32"
-            | "toFloat"
-            | "toFloat32"
-            | "toFloat16"
-            | "floatToInt"
-            | "floatBits"
-            | "floatFromBits"
-            | "float32Bits"
-            | "float32FromBits"
-            | "float16Bits"
-            | "float16FromBits"
-            | "bitAnd"
-            | "bitOr"
-            | "bitXor"
-            | "bitNot"
-            | "shiftLeft"
-            | "shiftRight"
-            | "shiftRightLogical"
-            | "min"
-            | "max"
-            | "sqrt"
-            | "pow"
-            | "floor"
-            | "ceil"
-            | "round"
-            | "sin"
-            | "cos"
-            | "tan"
-            | "exp"
-            | "ln"
-            | "tanh"
-            | "print"
-            | "toString"
-            | "length"
-            | "listLength"
-            | "listGet"
-            | "mapGet"
-            | "structuralEquals"
-            | "expect"
-            | "expectTrue"
-            | "expectError"
-            | "check"
-            | "checkAll"
-    )
 }

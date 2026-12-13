@@ -63,12 +63,11 @@ fn in_mutual_cycle(
     start: &str,
     edges: &std::collections::HashMap<&str, std::collections::BTreeSet<String>>,
 ) -> bool {
-    let Some(direct) = edges.get(start) else {
-        return false;
-    };
     let mut visited = std::collections::HashSet::new();
-    let mut stack: Vec<&str> = direct
-        .iter()
+    let mut stack: Vec<&str> = edges
+        .get(start)
+        .into_iter()
+        .flatten()
         .map(String::as_str)
         .filter(|&n| n != start && edges.contains_key(n))
         .collect();
@@ -80,11 +79,12 @@ fn in_mutual_cycle(
             if nexts.contains(start) {
                 return true;
             }
-            for next in nexts {
-                if edges.contains_key(next.as_str()) {
-                    stack.push(next.as_str());
-                }
-            }
+            stack.extend(
+                nexts
+                    .iter()
+                    .map(String::as_str)
+                    .filter(|n| edges.contains_key(n)),
+            );
         }
     }
     false
@@ -94,30 +94,24 @@ pub(crate) fn user_fn_abort_abi(cg: &Codegen, name: &str) -> FnAbortAbi {
     if name == "main" || !cg.fn_params.contains_key(name) || cg.extern_params.contains_key(name) {
         return FnAbortAbi::None;
     }
-    let abi = effects_abort_abi(cg, name, cg.prog.function_effects.get(name));
-    if is_wasm(cg) {
-        return if abi == FnAbortAbi::None {
-            FnAbortAbi::None
-        } else {
-            FnAbortAbi::WasmGlobal
-        };
-    }
-    abi
+    abi_for_target(cg, name)
 }
 
 pub(crate) fn monofn_abort_abi(cg: &Codegen, source_name: &str, is_callback: bool) -> FnAbortAbi {
     if is_callback {
-        return FnAbortAbi::None;
+        FnAbortAbi::None
+    } else {
+        abi_for_target(cg, source_name)
     }
-    let abi = effects_abort_abi(cg, source_name, cg.prog.function_effects.get(source_name));
-    if is_wasm(cg) {
-        return if abi == FnAbortAbi::None {
-            FnAbortAbi::None
-        } else {
-            FnAbortAbi::WasmGlobal
-        };
+}
+
+fn abi_for_target(cg: &Codegen, name: &str) -> FnAbortAbi {
+    let abi = effects_abort_abi(cg, name, cg.prog.function_effects.get(name));
+    if is_wasm(cg) && abi != FnAbortAbi::None {
+        FnAbortAbi::WasmGlobal
+    } else {
+        abi
     }
-    abi
 }
 
 /// True when a recorded effect-row operation belongs to the sealed `Arith`
@@ -219,8 +213,7 @@ pub(crate) fn emit_arith_tag_exit_block(cg: &mut Codegen, ret: &str) {
         cg.emit(format!("ret i64 {tag}"));
         return;
     }
-    let zero = zero_operand(ret);
-    let pair_ty = wrapped_ret_ty(ret);
+    let (zero, pair_ty) = (zero_operand(ret), wrapped_ret_ty(ret));
     let out = cg.emit_reg(format!(
         "insertvalue {pair_ty} {{ {ret} {zero}, i64 undef }}, i64 {tag}, 1"
     ));
@@ -265,6 +258,11 @@ pub(crate) fn try_ctx_tail_call(
     if !can_direct_tail_call(cg, abi, ret_ty, is_tail) {
         return false;
     }
+    emit_tail_call_return(cg, callee, ret_ty, typed_args);
+    true
+}
+
+fn emit_tail_call_return(cg: &mut Codegen, callee: &str, ret_ty: &str, typed_args: &str) {
     if ret_ty == "void" {
         cg.emit(format!("tail call void @{callee}({typed_args})"));
         cg.emit("ret void");
@@ -273,7 +271,6 @@ pub(crate) fn try_ctx_tail_call(
         cg.emit(format!("ret {ret_ty} {reg}"));
     }
     cg.tail.jumped = true;
-    true
 }
 
 /// Call an [`FnAbortAbi::ArithTag`] or [`FnAbortAbi::SwiftError`] callee.
@@ -287,13 +284,32 @@ pub(crate) fn call_arith_abi_callee(
     is_tail: bool,
 ) -> Option<String> {
     if abi == FnAbortAbi::SwiftError {
-        Some(call_swift_err_callee(cg, callee, ret_ty, typed_args))
+        call_swift_err_callee(cg, callee, ret_ty, typed_args, is_tail)
     } else {
         call_arith_tag_callee(cg, callee, ret_ty, typed_args, is_tail)
     }
 }
 
-fn call_swift_err_callee(cg: &mut Codegen, callee: &str, ret_ty: &str, typed_args: &str) -> String {
+fn swift_err_args(typed_args: &str, err_ptr: &str) -> String {
+    if typed_args.is_empty() {
+        format!("i8** swifterror {err_ptr}")
+    } else {
+        format!("{typed_args}, i8** swifterror {err_ptr}")
+    }
+}
+
+fn call_swift_err_callee(
+    cg: &mut Codegen,
+    callee: &str,
+    ret_ty: &str,
+    typed_args: &str,
+    is_tail: bool,
+) -> Option<String> {
+    if can_direct_tail_call(cg, FnAbortAbi::SwiftError, ret_ty, is_tail) {
+        let full_args = swift_err_args(typed_args, "%__arith_err");
+        emit_tail_call_return(cg, callee, ret_ty, &full_args);
+        return None;
+    }
     let use_param = cg.abort.abi == FnAbortAbi::SwiftError
         && cg.abort.regions.is_empty()
         && cg.local_try.is_none();
@@ -303,11 +319,7 @@ fn call_swift_err_callee(cg: &mut Codegen, callee: &str, ret_ty: &str, typed_arg
         cg.abort.has_local_swift_err = true;
         "%__local_arith_err"
     };
-    let full_args = if typed_args.is_empty() {
-        format!("i8** swifterror {err_ptr}")
-    } else {
-        format!("{typed_args}, i8** swifterror {err_ptr}")
-    };
+    let full_args = swift_err_args(typed_args, err_ptr);
     let result = if ret_ty == "void" {
         cg.emit(format!("call void @{callee}({full_args})"));
         String::new()
@@ -332,10 +344,13 @@ fn call_swift_err_callee(cg: &mut Codegen, callee: &str, ret_ty: &str, typed_arg
         dispatch_arith_fault_tag(cg, &tag);
     }
     cg.start_block(&ok);
-    result
+    Some(result)
 }
 
 fn dispatch_arith_fault_tag(cg: &mut Codegen, tag: &str) {
+    if super::local_try::try_branch_local_tag(cg, tag) {
+        return;
+    }
     if cg.abort.abi == FnAbortAbi::ArithTag && cg.abort.regions.is_empty() && cg.local_try.is_none()
     {
         let pred = cg.cur_block().to_owned();
@@ -359,9 +374,7 @@ fn call_arith_tag_callee(
 ) -> Option<String> {
     let pair_ty = wrapped_ret_ty(ret_ty);
     if can_direct_tail_call(cg, FnAbortAbi::ArithTag, ret_ty, is_tail) {
-        let pair = cg.emit_reg(format!("tail call {pair_ty} @{callee}({typed_args})"));
-        cg.emit(format!("ret {pair_ty} {pair}"));
-        cg.tail.jumped = true;
+        emit_tail_call_return(cg, callee, &pair_ty, typed_args);
         return None;
     }
     let pair = cg.emit_reg(format!("call {pair_ty} @{callee}({typed_args})"));
@@ -372,22 +385,22 @@ fn call_arith_tag_callee(
     };
     let bad = cg.emit_reg(format!("icmp ne i64 {tag}, 0"));
     let prof = cg.cold_branch_suffix();
+    let ok = cg.fresh_label();
     if cg.abort.abi == FnAbortAbi::ArithTag && cg.abort.regions.is_empty() && cg.local_try.is_none()
     {
-        let pred = cg.cur_block().to_owned();
-        cg.abort.arith_exit_edges.push((pred, tag));
+        cg.abort
+            .arith_exit_edges
+            .push((cg.cur_block().to_owned(), tag));
         cg.abort.used_abort_exit = true;
-        let ok = cg.fresh_label();
         cg.emit(format!(
             "br i1 {bad}, label %__abort.exit, label %{ok}{prof}"
         ));
-        cg.start_block(&ok);
     } else {
         let fault = cg.fresh_label();
-        let ok = cg.fresh_label();
         cg.emit(format!("br i1 {bad}, label %{fault}, label %{ok}{prof}"));
         cg.start_block(&fault);
-        if cg.abort.abi == FnAbortAbi::SwiftError
+        if super::local_try::try_branch_local_tag(cg, &tag) {
+        } else if cg.abort.abi == FnAbortAbi::SwiftError
             && cg.abort.regions.is_empty()
             && cg.local_try.is_none()
         {
@@ -398,13 +411,13 @@ fn call_arith_tag_callee(
         } else {
             emit_arith_fault_by_tag(cg, &tag);
         }
-        cg.start_block(&ok);
     }
-    if ret_ty == "void" {
-        Some(String::new())
+    cg.start_block(&ok);
+    Some(if ret_ty == "void" {
+        String::new()
     } else {
-        Some(cg.emit_reg(format!("extractvalue {pair_ty} {pair}, 0")))
-    }
+        cg.emit_reg(format!("extractvalue {pair_ty} {pair}, 0"))
+    })
 }
 
 fn emit_arith_fault_by_tag(cg: &mut Codegen, tag: &str) {
@@ -422,27 +435,26 @@ pub(crate) fn ensure_arith_die_fn(cg: &mut Codegen) -> &'static str {
         return ARITH_DIE_FN;
     }
     let saved = cg.enter_nested_fn();
-    let ovf = cg.fresh_label();
-    let div = cg.fresh_label();
-    let rem = cg.fresh_label();
-    let deadline = cg.fresh_label();
+    let (ovf, div, rem, deadline) = (
+        cg.fresh_label(),
+        cg.fresh_label(),
+        cg.fresh_label(),
+        cg.fresh_label(),
+    );
     cg.emit(format!(
         "switch i64 %tag, label %{rem} [ i64 1, label %{ovf} i64 2, label %{div} i64 4, label %{deadline} ]"
     ));
-    cg.start_block(&ovf);
-    emit_unhandled_die(cg, osprey_ast::ARITH_EFFECT, "overflow");
-    cg.start_block(&div);
-    emit_unhandled_die(cg, osprey_ast::ARITH_EFFECT, "divideByZero");
-    cg.start_block(&rem);
-    emit_unhandled_die(cg, osprey_ast::ARITH_EFFECT, "remainderByZero");
-    cg.start_block(&deadline);
-    emit_unhandled_die(cg, "Fiber", "deadlineExceeded");
-    cg.exit_nested_fn(
-        saved,
-        "void",
-        ARITH_DIE_FN,
-        &[(LType::I64, String::from("tag"))],
-    );
+    for (lbl, eff, op) in [
+        (&ovf, osprey_ast::ARITH_EFFECT, "overflow"),
+        (&div, osprey_ast::ARITH_EFFECT, "divideByZero"),
+        (&rem, osprey_ast::ARITH_EFFECT, "remainderByZero"),
+        (&deadline, "Fiber", "deadlineExceeded"),
+    ] {
+        cg.start_block(lbl);
+        emit_unhandled_die(cg, eff, op);
+    }
+    let tag_param = [(LType::I64, String::from("tag"))];
+    cg.exit_nested_fn(saved, "void", ARITH_DIE_FN, &tag_param);
     cg.mark_last_function_cold();
     ARITH_DIE_FN
 }
@@ -451,8 +463,7 @@ fn ensure_arith_fault_tag_fn(cg: &mut Codegen) {
     if !cg.abort_mod.take_once(super::abort_ctx::MOD_FAULT_TAG) {
         return;
     }
-    let die = ensure_arith_die_fn(cg);
-    let saved = cg.enter_nested_fn();
+    let (die, saved) = (ensure_arith_die_fn(cg), cg.enter_nested_fn());
     cg.abort.set_param(true);
     let ctx_p = cg.emit_reg(format!("bitcast i8* %__ctx to {ABORT_CTX_TY}*"));
     let is_dl = cg.emit_reg("icmp eq i64 %tag, 4");
@@ -469,17 +480,12 @@ fn ensure_arith_fault_tag_fn(cg: &mut Codegen) {
     cg.emit("unreachable");
     cg.start_block(&raise_lbl);
     let op = cg.emit_reg("sub i64 %tag, 1");
-    let tgt_p = field_ptr(cg, &ctx_p, 0);
-    let op_p = field_ptr(cg, &ctx_p, 3);
+    let (tgt_p, op_p) = (field_ptr(cg, &ctx_p, 0), field_ptr(cg, &ctx_p, 3));
     cg.emit(format!("store i64 {arith_tgt}, i64* {tgt_p}"));
     cg.emit(format!("store i64 {op}, i64* {op_p}"));
     cg.emit("ret void");
-    cg.exit_nested_fn(
-        saved,
-        "void",
-        FAULT_TAG_FN,
-        &[(LType::I64, String::from("tag"))],
-    );
+    let tag_param = [(LType::I64, String::from("tag"))];
+    cg.exit_nested_fn(saved, "void", FAULT_TAG_FN, &tag_param);
     cg.mark_last_function_cold();
 }
 
