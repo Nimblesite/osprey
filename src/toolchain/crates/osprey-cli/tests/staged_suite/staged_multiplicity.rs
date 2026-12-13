@@ -302,18 +302,19 @@ fn wasm32_names_the_once_continuation_it_cannot_yet_run() {
 /// Extract the LLVM IR of `@run` from a compiled module.
 fn run_fn_ir(ir: &str) -> &str {
     let start = ir.find("define internal i64 @run(").unwrap_or(0);
-    let body = &ir[start..];
-    let end = body.find("\n}").map_or(body.len(), |i| i + 2);
-    &body[..end]
+    let body = ir.get(start..).unwrap_or(ir);
+    body.split_inclusive("\n}").next().unwrap_or(body)
 }
 
 fn targets_label(line: &str, label: &str) -> bool {
     let needle = format!("label %{label}");
-    line.match_indices(&needle).any(|(pos, _)| {
-        line[pos + needle.len()..]
-            .chars()
-            .next()
-            .is_none_or(|c| matches!(c, ',' | ' ' | '\t'))
+    line.match_indices(&needle).any(|(position, matched)| {
+        line.get(position + matched.len()..).is_some_and(|suffix| {
+            suffix
+                .chars()
+                .next()
+                .is_none_or(|c| matches!(c, ',' | ' ' | '\t'))
+        })
     })
 }
 
