@@ -229,4 +229,76 @@ theorem compiledArcMissingKeptLedger (r : St) (v : Val)
         (St.withRodata EmittedArcCodegenMod.rodata) = .ok (v, r)) :
     Good r ∧ OwnershipLedger.Safe (view r.mem) := ledger_of _ _ _ r v done
 
+private theorem allocated_good (s : St) (h : Good s) (size layout : Nat)
+    (cells : List (Nat × Val)) (obj : Obj) : Good (s.allocated true size layout cells obj) :=
+  allocBlk_preserves true size layout cells obj s s.mem.length _ rfl h
+
+/-! ### Closures and folds that take ownership: moved captures, zero leaks after release -/
+
+/-- Live heap blocks as `(size, string bytes)`, to name exactly what survives. -/
+def liveShapes (s : St) : List (Nat × Option (List Nat)) :=
+  (s.mem.filter fun b => b.heap && b.live).map fun b =>
+    (b.size, match b.obj with | .str bs => some bs | _ => none)
+
+/-- Run `fn`, then release its result: `(rcs at return, what survives release)`. -/
+def observeArcRelease (fn : Nat) (args : List Val) (s0 : St) (fuel : Nat := 10) :
+    Option (List Nat × List (Nat × Option (List Nat))) :=
+  match runFn EmittedArcCodegenMod.module fuel fn args s0 with
+  | .ok (result, after) =>
+    match releaseVal 16 result after with
+    | .ok (_, drained) => some (liveHeapRcs after, liveShapes drained)
+    | .error _ => none
+  | .error _ => none
+
+/-- Two boxes, each owning a one-byte string in its pointer slot. -/
+def twoBoxes : St :=
+  let l := (St.withRodata EmittedArcCodegenMod.rodata).allocated true 2 0 [] (.str [108])
+  let r := l.allocated true 2 0 [] (.str [114])
+  let x := r.allocated true 16 513 [(0, .int 0), (8, .ptr 0 0)] .raw
+  x.allocated true 16 513 [(0, .int 0), (8, .ptr 1 0)] .raw
+
+/-- `joiner` moves both boxes into its closure without a retain: every block
+    has `rc = 1`, and releasing the closure frees it, both boxes and their strings. -/
+theorem twoBoxes_good : Good twoBoxes := by
+  unfold twoBoxes
+  repeat first | exact St.withRodata_good _ | apply allocated_good
+
+theorem compiledArcJoinerMoves :
+    observeArcRelease EmittedArcCodegenMod.«joiner(ptr,ptr)» [.ptr 2 0, .ptr 3 0] twoBoxes
+      = some ([1, 1, 1, 1, 1], []) := by kernel_rfl
+
+/-- `tagger` moves its tag into the closure beside the `"l!"` mark it built:
+    releasing the closure frees the closure, the tag and the mark. -/
+theorem compiledArcTaggerMoves :
+    observeArcRelease EmittedArcCodegenMod.«tagger(ptr)» [.ptr 0 0] twoBoxes
+      = some ([1, 1, 1, 1, 1, 1], [(2, some [114]), (16, none), (16, none)]) := by kernel_rfl
+
+/-- `folded 0` returns the static empty list: nothing is allocated. -/
+theorem compiledArcFoldedZero :
+    observeArcRelease EmittedArcCodegenMod.«folded(i64)» [.int 0] (St.withRodata EmittedArcCodegenMod.rodata) 40
+      = some ([], []) := by kernel_rfl
+
+/-- `folded 3` appends three fresh strings to the accumulator it owns: each
+    block has `rc = 1`, and releasing the list leaves no block alive. -/
+theorem compiledArcFoldedThree :
+    observeArcRelease EmittedArcCodegenMod.«folded(i64)» [.int 3] (St.withRodata EmittedArcCodegenMod.rodata) 40
+      = some ([1, 1, 1, 1], []) := by kernel_rfl
+
+theorem compiledArcJoinerLedger (r : St) (v : Val)
+    (done : runFn EmittedArcCodegenMod.module 10 EmittedArcCodegenMod.«joiner(ptr,ptr)» [.ptr 2 0, .ptr 3 0] twoBoxes = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedArcCodegenMod.module 10 EmittedArcCodegenMod.«joiner(ptr,ptr)» [.ptr 2 0, .ptr 3 0] twoBoxes r v
+    twoBoxes_good done
+
+theorem compiledArcTaggerLedger (r : St) (v : Val)
+    (done : runFn EmittedArcCodegenMod.module 10 EmittedArcCodegenMod.«tagger(ptr)» [.ptr 0 0] twoBoxes = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedArcCodegenMod.module 10 EmittedArcCodegenMod.«tagger(ptr)» [.ptr 0 0] twoBoxes r v
+    twoBoxes_good done
+
+theorem compiledArcFoldedLedger (r : St) (v : Val)
+    (done : runFn EmittedArcCodegenMod.module 40 EmittedArcCodegenMod.«folded(i64)» [.int 3]
+        (St.withRodata EmittedArcCodegenMod.rodata) = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) := ledger_of _ _ _ r v done
+
 end EmittedArcCodegenStrings

@@ -1,6 +1,6 @@
 {
-  "all": 5.11,
-  "ir": 28.28,
+  "all": 5.13,
+  "ir": 28.71,
   "ir_proved": [
     "src/osprey/examples/proof/safety/bounds_and_phi.osp (--memory=arc) :: safeGet",
     "src/osprey/examples/proof/safety/bounds_and_phi.osp (--memory=arc) :: safeIf",
@@ -37,7 +37,9 @@
     "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc) :: foe",
     "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc) :: foeBox",
     "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc) :: foeName",
+    "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc) :: folded",
     "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc) :: heldText",
+    "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc) :: joiner",
     "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc) :: lastUses",
     "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc) :: linkText",
     "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc) :: literals",
@@ -50,6 +52,7 @@
     "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc) :: span",
     "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc) :: spans",
     "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc) :: stores",
+    "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc) :: tagger",
     "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc) :: takes",
     "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc) :: told",
     "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc) :: updates",

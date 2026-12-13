@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # [IR-LEAN-ARC-CODEGEN] [GC-ARC-PERCEUS] Prove the compiler's own `--memory=arc`
-# LLVM IR for `single_owner.test.osp` (`foeName`, `pairUp`, `relabel`):
+# LLVM IR for `single_owner.test.osp` (`foeName`, `pairUp`, `relabel`, and the closures and fold of `tagger`, `joiner`, `folded`):
 #   osprey --llvm --memory=arc -> mlir-translate | mlir-opt -> ir_lean -> Lean
 # Every theorem is replayed in Osprey's proof kernel across gc, arc and wasm32,
 # and four compiler-bug LLVM IR mutants (missing retain, leak, double-release,
@@ -25,7 +25,7 @@ translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
   "$mlir_bin/mlir-translate" --import-llvm "$ir" 2> /dev/null | "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedArcCodegenMod relabel foe pairUp span elements lastUses paths pick wrapped literals errors find divide borrows takes detailed told verdict updates wide stores linkText heldText missing > "$dir/EmittedArcCodegenMod.lean"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedArcCodegenMod relabel foe pairUp span elements lastUses paths pick wrapped literals errors find divide borrows takes detailed told verdict updates wide stores linkText heldText missing tagger joiner folded > "$dir/EmittedArcCodegenMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedArcCodegenMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedArcCodegenMod.lean" >&2
     return 1
@@ -36,7 +36,7 @@ translate() {
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/$2.olean" "$2.lean"; }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 30 of ' "$out/emitted/EmittedArcCodegenMod.lean"
+grep -m1 'Translated 33 of ' "$out/emitted/EmittedArcCodegenMod.lean"
 prove_module "$out/emitted" EmittedArcCodegen
 prove_module "$out/emitted" EmittedArcCodegenStrings
 
@@ -56,12 +56,14 @@ for name in compiledArcSpans compiledArcSpanDot compiledArcElements compiledArcL
   compiledArcBorrows compiledArcFoe compiledArcFoeBox compiledArcVerdictZero compiledArcToldZero \
   compiledArcDetailedZero compiledArcTakes compiledArcWide compiledArcUpdates compiledArcStoresZero \
   compiledArcLinkTextSolo compiledArcHeldText compiledArcMissingZero compiledArcMissingKeptZero \
-  compiledArcMissingKeptPos; do
+  compiledArcMissingKeptPos compiledArcJoinerMoves compiledArcTaggerMoves compiledArcFoldedZero \
+  compiledArcFoldedThree; do
   spawn export_and_replay EmittedArcCodegenStrings "$name" "none"
 done
 for name in compiledArcSpansLedger compiledArcElementsLedger compiledArcLastUsesLedger \
   compiledArcPathsLedger compiledArcLiteralsLedger compiledArcErrorsLedger compiledArcBorrowsLedger \
-  compiledArcTakesLedger compiledArcUpdatesLedger compiledArcStoresLedger compiledArcMissingKeptLedger; do
+  compiledArcTakesLedger compiledArcUpdatesLedger compiledArcStoresLedger compiledArcMissingKeptLedger \
+  compiledArcJoinerLedger compiledArcTaggerLedger compiledArcFoldedLedger; do
   spawn export_and_replay EmittedArcCodegenStrings "$name" "propext, Quot.sound"
 done
 await_all
