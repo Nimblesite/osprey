@@ -1,5 +1,5 @@
 //! Emitter emit.
-use super::{Codegen, DebugState, FRAME_POINTER_ATTRS, LType, Value, escape_c_string};
+use super::{escape_c_string, Codegen, DebugState, LType, Value, FRAME_POINTER_ATTRS};
 use std::fmt::Write as _;
 
 impl Codegen {
