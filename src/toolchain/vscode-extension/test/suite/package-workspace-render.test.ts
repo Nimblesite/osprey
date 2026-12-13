@@ -242,6 +242,40 @@ suite("package workspace component renderer", () => {
     assert.ok(scene.includes('data-ordinal="7"'), scene);
   });
 
+  // Drawn here without Osprey Native's source (#561): the scene canvas and every leaf component,
+  // with hostile text escaped, unknown tones and colours refused, and both states of each control.
+  test("the scene canvas and leaf components draw their state and escape their text", () => {
+    const draw = (node: Record<string, unknown>): string => renderWorkspace({ regions: regions(node) });
+    const scene = draw({ kind: "scene", sceneRow: 2, event: 7 });
+    assert.ok(scene.includes('<canvas class="osp-canvas" tabindex="0" role="img" aria-label="Scene" data-scene="2" data-ordinal="7"'), scene);
+    const label = draw({ kind: "label", symbol: "star", label: "<b>Saved</b>" });
+    assert.ok(label.includes('class="osp-label"') && label.includes("<span>&lt;b&gt;Saved&lt;/b&gt;</span>"), label);
+    assert.ok(draw({ kind: "spacer" }).includes('<span class="osp-spacer" aria-hidden="true"></span>'));
+    assert.ok(draw({ kind: "divider" }).includes('<hr class="osp-divider" />'));
+    const bars = draw({ kind: "segments", label: "3 & 1", tones: ["caution", "nonsense", "danger"] });
+    assert.ok(bars.includes('role="img" aria-label="3 &amp; 1"'), bars);
+    assert.deepStrictEqual([...bars.matchAll(/osp-segment osp-tone-(\w+)/g)].map((m) => m[1]), ["caution", "primary", "danger"]);
+    const nothing = draw({ kind: "empty", symbol: "tray", title: "No <packages>", detail: "Add one" });
+    assert.ok(nothing.includes("<h2>No &lt;packages&gt;</h2><p>Add one</p>"), nothing);
+    const loading = draw({ kind: "progress", label: "Fetching", detail: "2 of \"5\"" });
+    assert.ok(loading.includes('role="progressbar" aria-label="Fetching"'), loading);
+    assert.ok(loading.includes('<span class="osp-progress-detail">2 of &quot;5&quot;</span>'), loading);
+    const swatch = draw({ kind: "swatch", name: "Ink", light: "#112233", dark: "red;x:y" });
+    assert.ok(swatch.includes("--osp-swatch-light:#112233;--osp-swatch-dark:transparent"), swatch);
+    assert.ok(swatch.includes("<span>Ink</span>"), swatch);
+    const off = draw({ kind: "toggle", label: "Wrap", on: false, event: 3 });
+    const on = draw({ kind: "toggle", label: "Wrap", on: true, event: 3 });
+    assert.ok(off.includes('class="osp-toggle" role="switch" aria-checked="false"'), off);
+    assert.ok(on.includes('class="osp-toggle osp-on" role="switch" aria-checked="true"'), on);
+    assert.ok(off.includes("data-event-ordinal=") && on.includes("data-event-ordinal="), off + on);
+    const child = { kind: "text", text: "inside" };
+    const shut = draw({ kind: "disclosure", title: "More", expanded: false, event: 4, children: [child] });
+    const open = draw({ kind: "disclosure", title: "More", expanded: true, event: 4, children: [child] });
+    assert.ok(shut.includes('aria-expanded="false"') && shut.includes('<div class="osp-disclosure-body" hidden>'), shut);
+    assert.ok(open.includes('aria-expanded="true"') && open.includes("osp-disclosure-arrow osp-open"), open);
+    assert.ok(open.includes('<div class="osp-disclosure-body">') && open.includes("inside"), open);
+  });
+
   test("a meter fills its share of the total, clamped, in its tone", () => {
     const html = renderWorkspace({ regions: regions({ kind: "stack", axis: "vertical", children: [
       { kind: "meter", label: "30 of 120 used", value: 30, total: 120, tone: "caution" },

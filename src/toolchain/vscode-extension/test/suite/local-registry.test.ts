@@ -8,7 +8,7 @@ import * as fs from "fs";
 import * as http from "http";
 import * as os from "os";
 import * as path from "path";
-import { commands, ConfigurationTarget, extensions } from "vscode";
+import { commands, ConfigurationTarget, extensions, workspace } from "vscode";
 import { shipwrightPlatform } from "../../client/src/client-config";
 import { freePort, withRegistrySetting } from "./real-registry-kit";
 import { present } from "./osprey-test-env";
@@ -337,6 +337,48 @@ suite("local package registry server", () => {
         await commands.executeCommand(STOP_COMMAND);
       }
     }, ConfigurationTarget.Global);
+  });
+
+  // The same wiring with a configured serverPath standing in for the bundled server, so it runs
+  // without the package manager's binaries (#561): the process is spawned in the stored config's
+  // folder, its health answers on the origin that config names, and a server that fails names why.
+  test("the start and stop commands spawn the configured server and report one that fails", async function () {
+    this.timeout(60_000);
+    await extensions.getExtension("nimblesite.osprey")?.activate();
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "osprey-stub-registry-"));
+    const stub = (name: string, body: string): string => {
+      const file = path.join(folder, name);
+      fs.writeFileSync(file, `#!/usr/bin/env node\n${body}\n`, { mode: 0o755 });
+      return file;
+    };
+    const serving = stub("serving", [
+      'const config = JSON.parse(require("fs").readFileSync("registry-server.json", "utf8"));',
+      'require("http").createServer((q, r) => { r.statusCode = q.url === "/v1/health" ? 200 : 404; r.end(); })',
+      '  .listen(config.port, config.address, () => console.log(`serving ${config.root}`));',
+    ].join("\n"));
+    const failing = stub("failing", 'console.log("error: the stub refuses its root"); process.exit(3);');
+    const config = workspace.getConfiguration("osprey");
+    const origin = `http://127.0.0.1:${await freePort()}`;
+    try {
+      await withRegistrySetting(origin, async () => {
+        await config.update("packages.localRegistry.serverPath", serving, ConfigurationTarget.Global);
+        try {
+          assert.strictEqual(await commands.executeCommand(START_COMMAND), true);
+          assert.strictEqual(await healthCheck(origin), true);
+          await commands.executeCommand(STOP_COMMAND);
+          await assertStopped(origin);
+          await commands.executeCommand(STOP_COMMAND);
+          await config.update("packages.localRegistry.serverPath", failing, ConfigurationTarget.Global);
+          assert.strictEqual(await commands.executeCommand(START_COMMAND), false);
+          assert.strictEqual(await healthCheck(origin, 250), false);
+        } finally {
+          await commands.executeCommand(STOP_COMMAND);
+          await config.update("packages.localRegistry.serverPath", undefined, ConfigurationTarget.Global);
+        }
+      }, ConfigurationTarget.Global);
+    } finally {
+      fs.rmSync(folder, { recursive: true, force: true });
+    }
   });
 });
 
