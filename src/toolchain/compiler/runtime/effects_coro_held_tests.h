@@ -9,7 +9,6 @@
 #include "abort_ctx.h"
 
 void __osprey_coro_region_guard(void *coro, void *env);
-void __osprey_coro_set_abort_ctx(void *coro, void *ctx);
 
 // The region's end, run by the finalizer stack, frees its continuation and
 // drops the env its arms share: nothing it owned survives.

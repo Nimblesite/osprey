@@ -24,7 +24,6 @@
 
 size_t osp_arc_live_objects(void);
 
-int __osprey_handler_pop(void);
 void *__osprey_handler_lookup(int operation_id);
 void *__osprey_handler_lookup_env(int operation_id);
 void *__osprey_coro_new(void *env);
