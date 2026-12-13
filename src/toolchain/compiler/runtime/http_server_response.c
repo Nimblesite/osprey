@@ -90,25 +90,29 @@ static int wait_for_write(struct pollfd *client, int timeout_ms) {
   return retry ? -1 : ready > 0 && (client->revents & POLLOUT) != 0;
 }
 
+static bool poll_for_write(int socket_fd, uint64_t started) {
+  struct pollfd client = {.fd = socket_fd, .events = POLLOUT};
+  for (;;) {
+    int64_t left = write_time_left(started);
+    if (left == 0) return false;
+    int ready = wait_for_write(&client, (int)left);
+    if (ready >= 0) return ready > 0;
+  }
+}
+
 static int send_some(int socket_fd, const char *data, size_t length,
                      uint64_t started) {
-  struct pollfd client = {.fd = socket_fd, .events = POLLOUT};
-  int ready;
-  do {
-    int64_t left = write_time_left(started);
-    if (left == 0) return -1;
-    ready = wait_for_write(&client, (int)left);
-  } while (ready < 0);
-  if (ready == 0 || write_time_left(started) == 0) return -1;
   int chunk = length > (size_t)INT_MAX ? INT_MAX : (int)length;
-  int written = send(socket_fd, data, chunk, HTTP_RESPONSE_SEND_FLAGS);
-  if (written > 0) {
-    return written;
+  while (write_time_left(started) > 0) {
+    int written = send(socket_fd, data, chunk, HTTP_RESPONSE_SEND_FLAGS);
+    if (written > 0) return written;
+    if (written == 0) return -1;
+    if (http_socket_interrupted()) continue;
+    if (!osp_socket_timed_out(osp_socket_error()) || !poll_for_write(socket_fd, started)) {
+      return -1;
+    }
   }
-  return written < 0 &&
-                 (http_socket_interrupted() || osp_socket_timed_out(osp_socket_error()))
-             ? 0
-             : -1;
+  return -1;
 }
 
 static int http_send_all(int socket_fd, const char *data, size_t length,

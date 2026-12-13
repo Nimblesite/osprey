@@ -30,6 +30,7 @@ static char captured[WIRE_ROOM];
 static size_t captured_length;
 static size_t socket_calls, spawn_calls;
 static uint64_t write_clock;
+static uint64_t send_delay, last_send_clock;
 static int poll_calls, poll_delays[16], poll_budgets[16];
 static int interrupted_poll;
 // What each server-socket primitive answers; zero is success.
@@ -42,6 +43,8 @@ static void reset_script(const SendAction *actions, size_t count) {
   script_remaining = count;
   captured_length = 0;
   write_clock = 1000;
+  send_delay = 0;
+  last_send_clock = 0;
   poll_calls = 0;
   interrupted_poll = -1;
   memset(poll_delays, 0, sizeof(poll_delays));
@@ -74,6 +77,9 @@ static ssize_t mock_send(int socket_fd, const void *data, size_t length,
   SendAction action = *script_cursor;
   script_cursor++;
   script_remaining--;
+  last_send_clock = write_clock;
+  write_clock += send_delay;
+  send_delay = 0;
   if (action.result <= 0) {
     errno = action.error_number;
     return action.result;
@@ -182,7 +188,7 @@ void fiber_release(Fiber *fiber) { (void)fiber; }
 static void expect_send_fails(ssize_t result, int error_number) {
   const SendAction script[] = {{result, error_number}};
   reset_script(script, sizeof(script) / sizeof(script[0]));
-  if (error_number == EAGAIN) poll_delays[1] = HTTP_WRITE_TIMEOUT_MS;
+  if (error_number == EAGAIN) poll_delays[0] = HTTP_WRITE_TIMEOUT_MS;
   assert(http_send_all(MOCK_CLIENT_SOCKET, "abc", 3, write_clock) == -1);
   assert(script_remaining == 0);
 }
@@ -216,26 +222,39 @@ static void test_empty_buffer_needs_no_socket_call(void) {
   assert(script_remaining == 0 && poll_calls == 0);
 }
 
+static void test_writable_response_does_not_poll(void) {
+  const SendAction script[] = {{SSIZE_MAX, 0}, {3, 0}, {SSIZE_MAX, 0}};
+  reset_script(script, sizeof(script) / sizeof(script[0]));
+  assert(http_send_response(MOCK_CLIENT_SOCKET, 200, "", "hello", 5, false));
+  assert(script_remaining == 0 && captured_length > 5);
+  assert(memcmp(captured + captured_length - 5, "hello", 5) == 0);
+  assert(poll_calls == 0);
+}
+
 static void test_response_retries_a_temporarily_unwritable_socket(void) {
   const SendAction script[] = {{-1, EAGAIN}, {SSIZE_MAX, 0}, {-1, EINTR}, {SSIZE_MAX, 0}};
   reset_script(script, sizeof(script) / sizeof(script[0]));
+  uint64_t started = write_clock;
   interrupted_poll = 0;
   poll_delays[0] = 7;
   poll_delays[1] = 11;
   assert(http_send_response(MOCK_CLIENT_SOCKET, 503, "", "hello", 5, false));
   assert(script_remaining == 0 && captured_length > 5);
   assert(memcmp(captured + captured_length - 5, "hello", 5) == 0);
-  assert(poll_calls == 5 && poll_budgets[1] == HTTP_WRITE_TIMEOUT_MS - 7 &&
-         poll_budgets[2] == HTTP_WRITE_TIMEOUT_MS - 18);
+  assert(poll_calls == 2 && poll_budgets[0] == HTTP_WRITE_TIMEOUT_MS &&
+         poll_budgets[1] == HTTP_WRITE_TIMEOUT_MS - 7);
+  assert(last_send_clock == started + 18);
 }
 
 static void test_response_shares_the_write_deadline_across_head_and_body(void) {
-  const SendAction script[] = {{SSIZE_MAX, 0}, {SSIZE_MAX, 0}};
+  const SendAction script[] = {{SSIZE_MAX, 0}, {-1, EAGAIN}, {SSIZE_MAX, 0}};
   reset_script(script, sizeof(script) / sizeof(script[0]));
-  poll_delays[0] = HTTP_WRITE_TIMEOUT_MS - 1;
-  poll_delays[1] = 1;
+  uint64_t started = write_clock;
+  send_delay = HTTP_WRITE_TIMEOUT_MS - 1;
+  poll_delays[0] = 1;
   assert(!http_send_response(MOCK_CLIENT_SOCKET, 503, "", "hello", 5, false));
-  assert(poll_calls == 2 && poll_budgets[0] == HTTP_WRITE_TIMEOUT_MS && poll_budgets[1] == 1);
+  assert(poll_calls == 1 && poll_budgets[0] == 1);
+  assert(last_send_clock == started + HTTP_WRITE_TIMEOUT_MS - 1);
   assert(script_remaining == 1 && captured_length > 4);
   assert(memcmp(captured + captured_length - 4, "\r\n\r\n", 4) == 0);
 }
@@ -422,6 +441,7 @@ static void test_listen_publication_and_double_listen_are_serialized(void) {
 }
 
 int main(void) {
+  test_writable_response_does_not_poll();
   test_response_retries_a_temporarily_unwritable_socket();
   test_response_shares_the_write_deadline_across_head_and_body();
   test_short_writes_and_eintr_are_retried();

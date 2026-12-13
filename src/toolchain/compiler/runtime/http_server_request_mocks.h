@@ -155,6 +155,14 @@ static ssize_t mock_send(int socket_fd, const void *data, size_t length,
   (void)data;
   assert(socket_fd == 42);
   assert(flags == HTTP_RESPONSE_SEND_FLAGS);
+  if (!response_writable) {
+#ifdef _WIN32
+    WSASetLastError(WSAEWOULDBLOCK);
+#else
+    errno = EAGAIN;
+#endif
+    return -1;
+  }
   return (ssize_t)length;
 }
 

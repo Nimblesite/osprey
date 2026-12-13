@@ -571,6 +571,11 @@ server_mutants = [
      "if start = 0 then budget + 1 else if now < start then 0",
      "response_poll_stays_within_budget",
      "missing clock grants more than the configured write budget"),
+    ("server-polls-after-progress",
+     "if wouldBlock then responseWriteRemaining start now budget else 0",
+     "if wouldBlock then responseWriteRemaining start now budget else budget",
+     "response_progress_skips_poll",
+     "a writable response requests an unnecessary wait"),
 ]
 mutant_cases = (
     [(src_txt, *m) for m in mutants]

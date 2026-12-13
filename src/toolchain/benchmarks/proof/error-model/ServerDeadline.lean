@@ -314,4 +314,17 @@ theorem response_refuses_write_on_or_after_expiry {start now budget : Nat}
   rw [Nat.sub_self] at bounded
   exact Nat.eq_zero_of_le_zero bounded
 
+/-- A nonblocking write only requests a readiness wait after a would-block
+    result. Both the wait and the next attempt read the original clock budget. -/
+def responseWaitBudget (wouldBlock : Bool) (start now budget : Nat) : Nat :=
+  if wouldBlock then responseWriteRemaining start now budget else 0
+
+theorem response_progress_skips_poll (start now budget : Nat) :
+    responseWaitBudget false start now budget = 0 := rfl
+
+theorem response_blocked_wait_expires {start now budget : Nat}
+    (valid : start ≠ 0) (began : start ≤ now) (expired : budget ≤ now - start) :
+    responseWaitBudget true start now budget = 0 :=
+  response_refuses_write_on_or_after_expiry valid began expired
+
 end ServerDeadline
