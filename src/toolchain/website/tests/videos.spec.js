@@ -391,8 +391,9 @@ test("find the error handling film on a phone and run all three badge policies",
   expect(await run(result, "check")).toBe("Hello, Ada!\nMissing name\n");
   const missing = result.replace(/^ +Failure .*$/m, "");
   expect(await exampleResult(missing, testInfo.outputPath("missing.osp"))).toContain("no arm for Failure");
-  const sheets = await code("fn fullSheets(");
-  expect(await run(sheets, "sheets")).toBe("Count finished\n3 full sheets\nCount finished\nCheck sheet size\n");
+  const sheets = await code("fn sheets(");
+  expect(sheets).toContain("12 / size");
+  expect(await run(sheets, "sheets")).toBe("Count finished\n3.0 sheets\nCount finished\nCheck sheet size\n");
   expect(await run(await code("fn prepare(ms)"), "deadline")).toBe("Ready\nTimed out\n");
   const desk = await code("effect Registration");
   expect(await run(desk, "desk")).toBe("Missing name\nHello, Ada!\n");

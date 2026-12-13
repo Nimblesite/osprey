@@ -53,18 +53,18 @@ If you only need a default, `checkName(name) ?: "Guest"` is enough. It discards 
 
 Wrap a calculation in `try` to get a `Result<T, ArithFault>`. The first arithmetic fault ends the calculation. Inspect `error.kind` for `Overflow`, `DivideByZero` or `RemainderByZero`. The `finally` block runs once on either path.
 
-How many full sheets can we print with twelve badges? Four badges per sheet works. Zero triggers `DivideByZero`.
+How many sheets do twelve badges fill? Four badges per sheet works. A sheet size of zero divides by zero, so `/` raises `DivideByZero`.
 
 ```osprey
-fn fullSheets(size) = try {
-    intDiv(12, size)
+fn sheets(size) = try {
+    12 / size
 } finally {
     print("Count finished")
 }
 
 fn layout(size) = {
-    use count <- andThen(fullSheets(size))
-    Success { value: "${count} full sheets" }
+    use count <- andThen(sheets(size))
+    Success { value: "${count} sheets" }
 }
 
 fn report(size) = layout(size) ?: "Check sheet size"
@@ -76,14 +76,14 @@ show(0)
 
 ```text
 Count finished
-3 full sheets
+3.0 sheets
 Count finished
 Check sheet size
 ```
 
 ### Follow the value through `use`, `andThen` and `?:`
 
-- `use count <- andThen(fullSheets(size))` passes the rest of the block to `andThen`. On success, it binds `count` to the quotient and builds the message.
+- `use count <- andThen(sheets(size))` passes the rest of the block to `andThen`. On success, it binds `count` to the quotient and builds the message.
 - On failure, `andThen` forwards the original error and skips the message. Only `report` replaces it, using `?:` to choose the fallback.
 
 For a single checked addition, subtraction or multiplication, `checkedAdd`, `checkedSub` and `checkedMul` return a `Result` directly.
