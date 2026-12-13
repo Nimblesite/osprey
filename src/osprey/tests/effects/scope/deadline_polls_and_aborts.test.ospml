@@ -13,7 +13,6 @@ spinManaged (n, acc) =
 
 workStep n = fold (range (0, 4000), n, \(a, k) => wrapAdd (a, k))
 ping n = pong (workStep n)
-pong : int -> int
 pong n = ping (workStep n)
 
 checkedSpin n = match n == -1

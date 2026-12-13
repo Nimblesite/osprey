@@ -14,7 +14,7 @@ fn spinManaged(n, acc) -> string = {
 
 fn workStep(n) = fold(range(0, 4000), n, fn(a, k) => wrapAdd(a, k))
 fn ping(n) = pong(workStep(n))
-fn pong(n) -> int = ping(workStep(n))
+fn pong(n) = ping(workStep(n))
 
 fn checkedSpin(n) = match n == -1 {
     true => 0
