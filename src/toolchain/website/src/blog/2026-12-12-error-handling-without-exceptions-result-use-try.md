@@ -47,34 +47,9 @@ Osprey removes the escape hatches and keeps the syntax light.
 
 Chaining fallible calls with nested callbacks turns business logic into a triangle of closing braces. Osprey's `use` statement—already shipped in `0.39.2`—flattens any callback chain without introducing a separate `async` or exception runtime.
 
-This complete example runs today on Osprey `0.39.2` with zero warnings:
+This example uses the new `Failure` constructor. It checks a customer’s credit before charging the order.
 
-```osprey
-type Customer = { name: string, credit: int }
-
-fn findCustomer(id) = match id {
-    1 => Success { value: Customer { name: "Ada", credit: 500 } }
-    2 => Success { value: Customer { name: "Bob", credit: 50 } }
-    _ => Error { message: "no customer ${id}" }
-}
-
-fn checkCredit(c, amount) =
-    if c.credit >= amount { Success { value: c } }
-    else { Error { message: "${c.name} needs ${amount}, has ${c.credit}" } }
-
-fn charge(id, amount) = {
-    use customer <- andThen(findCustomer(id))
-    use _ <- andThen(checkCredit(customer, amount))
-    Success { value: "charged ${customer.name} ${amount}" }
-}
-
-fn describe(result) = match result {
-    Success { value } => value
-    Error { message } => "declined: ${message}"
-}
-
-print("${describe(charge(1, 120))}\n${describe(charge(2, 120))}\n${charge(3, 120) ?: "fallback"}")
-```
+{% include "checkout-example.njk" %}
 
 ```text
 charged Ada 120

@@ -168,32 +168,7 @@ See [effects and handlers](/docs/effects/) and [resumptions](/docs/resumptions/)
 
 A checkout needs both a customer and enough credit. `use x <- andThen(...)` passes the rest of the block to the next step and stops on the first failure. When a default value is all you need, `?:` handles the failure inline.
 
-```osprey
-type Customer = { name: string, credit: int }
-
-fn findCustomer(id) = match id {
-    1 => Success { value: Customer { name: "Ada", credit: 500 } }
-    2 => Success { value: Customer { name: "Bob", credit: 50 } }
-    _ => Failure { error: "no customer ${id}" }
-}
-
-fn checkCredit(c, amount) =
-    if c.credit >= amount { Success { value: c } }
-    else { Failure { error: "${c.name} needs ${amount}, has ${c.credit}" } }
-
-fn charge(id, amount) = {
-    use customer <- andThen(findCustomer(id))
-    use _ <- andThen(checkCredit(customer, amount))
-    Success { value: "charged ${customer.name} ${amount}" }
-}
-
-fn describe(result) = match result {
-    Success { value } => value
-    Failure { error } => "declined: ${error}"
-}
-
-print("${describe(charge(1, 120))}\n${describe(charge(2, 120))}\n${charge(3, 120) ?: "fallback"}")
-```
+{% include "checkout-example.njk" %}
 
 ```osprey-ml
 type Customer =
