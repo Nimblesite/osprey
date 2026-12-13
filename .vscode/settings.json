@@ -34,7 +34,7 @@
     "**/fixtures/manifests/**",
     "**/osprey-types/src/prelude/errors.osp",
     "**/osprey-types/src/prelude/arith_fault.osp",
-    "**/docs/research/error-model-evidence/**",
+    "**/src/toolchain/benchmarks/proof/error-model/**",
     "**/packages/url_launcher_platform_interface/**",
     "**/packages/collection/**",
     "**/packages/logging/**",

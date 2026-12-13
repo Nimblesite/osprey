@@ -5,7 +5,7 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-root="$(cd "$here/../../.." && pwd)"
+root="$(cd "$here/../../../../.." && pwd)"
 tools="$root/src/toolchain/benchmarks/proof/tools"
 build="$(mktemp -d "${TMPDIR:-/tmp}/osprey-kernel-replay.XXXXXX")"
 trap 'rm -rf "$build"' EXIT

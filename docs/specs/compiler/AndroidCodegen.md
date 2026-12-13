@@ -34,7 +34,7 @@ Records, collections, closures, and effect handlers remain internal. A scalar wr
 
 ## Target capability checks [ANDROID-TARGET-CAPABILITIES]
 
-Under the [target error model](../../plans/error-model.md), `try` and `control abort -> never` run without capturing a continuation ([`abort_needs_no_continuation`](../../research/error-model-evidence/SpecConsistencyProofs.lean)); only `once` and unavailable native process, HTTP, and WebSocket operations are rejected (shipped archives still reject `abort` until Draft 7 lands). Diagnostics identify the target and offending operation before LLVM or linking. The same rules apply to WASM and iOS.
+Under the [target error model](../../plans/error-model.md), `try` and `control abort -> never` run without capturing a continuation ([`abort_needs_no_continuation`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)); only `once` and unavailable native process, HTTP, and WebSocket operations are rejected (shipped archives still reject `abort` until Draft 7 lands). Diagnostics identify the target and offending operation before LLVM or linking. The same rules apply to WASM and iOS.
 
 Callable value handlers, block-scoped value handlers, and effects eliminated during compilation remain usable. Platform networking is provided by the host through the C ABI or an application command protocol. Explicit scalar host imports remain legal; the final Android application link must provide their implementations.
 

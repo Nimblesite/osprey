@@ -2,7 +2,7 @@
 # [ERR-MODEL-SEVEN-EXAMPLES] Replay proofs about the emitted C prototypes.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-root=$(cd "$here/../../../.." && pwd)
+root=$(cd "$here/../../../../../.." && pwd)
 tools="$root/src/toolchain/benchmarks/proof/tools"
 out=$(mktemp -d "${TMPDIR:-/tmp}/osprey-price-proof.XXXXXX")
 trap 'rm -rf "$out"' EXIT

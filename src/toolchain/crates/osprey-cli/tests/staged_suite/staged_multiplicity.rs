@@ -333,7 +333,7 @@ fn an_abort_perform_has_no_returning_edge() {
 }
 
 /// The kernel model's verdict for one runtime declaration: `declError` in
-/// `docs/research/error-model-evidence/MultiDeferredAndUseProofs.lean` (1c).
+/// `src/toolchain/benchmarks/proof/error-model/MultiDeferredAndUseProofs.lean` (1c).
 /// `modifierError` speaks first; only then does an `abort` need `never`.
 fn abort_result_verdict(modifier: &str, never: bool) -> Option<&'static str> {
     (modifier == "control abort" && !never).then_some("Declare its result `never`")
@@ -374,7 +374,7 @@ fn abort_result_rule_matches_the_kernel_model() {
 #[test]
 fn finally_rule_matches_the_kernel_model() {
     // [EFFECTS-FINALLY-TOTAL] `finallyAdmissible` in
-    // docs/research/error-model-evidence/DocAuditProofs.lean admits only a
+    // src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean admits only a
     // value operation: an unhandled `abort` or `once` (bare `control` is `once`)
     // is rejected, and the same operation handled inside the clause is not.
     let mut checked = 0;
@@ -409,7 +409,7 @@ fn finally_rule_matches_the_kernel_model() {
 #[test]
 fn never_bottom_rule_matches_the_kernel_model() {
     // [TYPE-NEVER-BOTTOM] `assignAll` in
-    // docs/research/error-model-evidence/MultiDeferredAndUseProofs.lean: two
+    // src/toolchain/benchmarks/proof/error-model/MultiDeferredAndUseProofs.lean: two
     // elements drawn from `never`, `int` and `string`, written as a list and
     // passed through a generic call, are accepted exactly when no two values
     // disagree; a `never` decides nothing.
@@ -437,7 +437,7 @@ fn never_bottom_rule_matches_the_kernel_model() {
 #[test]
 fn boundary_rules_match_the_kernel_model() {
     // [ERR-FIBER] `spawnAdmissible` and `cCallbackAdmissible` in
-    // docs/research/error-model-evidence/DocAuditProofs.lean: a `spawn` body or
+    // src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean: a `spawn` body or
     // a C callback may still need a value operation, but an unhandled `abort`
     // or `once` (bare `control` is `once`) is rejected even under a handler
     // around it, and the same operation handled inside is not.

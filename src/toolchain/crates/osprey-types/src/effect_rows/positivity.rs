@@ -8,7 +8,7 @@
 //! *Inductively defined types*, COLOG-88; Mendler, APAL 51, 1991). A generic
 //! head stands for its declaration at its arguments, so `Nest<Knot>` with
 //! `step: fn(X) -> int` takes a `Knot`. Kernel-checked in
-//! `docs/research/error-model-evidence/Positivity.lean`.
+//! `src/toolchain/benchmarks/proof/error-model/Positivity.lean`.
 use crate::ty::Type;
 use osprey_ast::{TypeExpr, TypeParam, TypeVariant};
 use std::collections::{BTreeSet, HashMap};

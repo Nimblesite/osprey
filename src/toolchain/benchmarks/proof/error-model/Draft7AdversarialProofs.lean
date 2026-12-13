@@ -25,7 +25,7 @@ Kernel-checked Lean 4 theorems closing the Round 8–9 adversarial & multishot f
    - `gpu_lowest_failing_index_host_eq_device`
    - `gpu_two_lane_div0_overflow_gives_div0` (OspreyCodex8765)
 
-Zero `sorry`. Zero custom axioms. Check with `lean docs/research/error-model-evidence/Draft7AdversarialProofs.lean`.
+Zero `sorry`. Zero custom axioms. Check with `lean src/toolchain/benchmarks/proof/error-model/Draft7AdversarialProofs.lean`.
 -/
 
 namespace Osprey.Draft7AdversarialProofs

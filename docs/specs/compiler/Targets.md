@@ -53,7 +53,7 @@ type Target { name: String platform: Platform emitter: Emitter artifact: Artifac
 
 - A capability is a named facility a program may need: fibers, sockets, files, processes, terminal, foreign calls, one-shot continuations, GPU kernels.
 - The checker collects the capabilities a program needs. A target that lacks one rejects the program before lowering, with an error that names the feature and the target. This is the existing rule ([WASM-TARGET-CAPABILITIES](0022-WebAssemblyTarget.md#target-capability-checking-wasm-target-capabilities)), read from the target's row, not from a match on its name.
-- Multishot is deferred ([MULTI-DEFERRED](../language/0017-AlgebraicEffects.md#multiplicity--multi-axis)). Under the [target error model](../../plans/error-model.md), `control abort -> never` (and `try`) lower without capturing a continuation on every target ([`abort_needs_no_continuation`](../../research/error-model-evidence/SpecConsistencyProofs.lean)); only a `once` control operation needs the one-shot capability (shipped wasm32 and mobile targets still require it for `abort` until Draft 7 lands).
+- Multishot is deferred ([MULTI-DEFERRED](../language/0017-AlgebraicEffects.md#multiplicity--multi-axis)). Under the [target error model](../../plans/error-model.md), `control abort -> never` (and `try`) lower without capturing a continuation on every target ([`abort_needs_no_continuation`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)); only a `once` control operation needs the one-shot capability (shipped wasm32 and mobile targets still require it for `abort` until Draft 7 lands).
 
 ## Lowered program [TARGET-LOWERED]
 

@@ -1,6 +1,6 @@
 /- [ERR-MODEL-GAPS-PATTERN] [ERR-MATCH] Osprey-kernel proofs for the single-match closed-union
    check inside `Failure { error: … }` and for when the check activates
-   (`docs/research/error-model-evidence/gap-resolution.md`). Every theorem is `axioms: none`,
+   (signed 3/3 on TMC, specified in `docs/specs`). Every theorem is `axioms: none`,
    replayed on `check-batch.{gc,arc,wasm}` via `verify_osprey_kernel.sh`, using only `rfl`,
    `cases`, `rw` and structural induction. Moved out of `GapResolutionProofs.lean` unchanged.
 -/

@@ -50,7 +50,7 @@ NOT be released while any handle to the fiber is still held.
 
 ## Fibers and C callbacks [ERR-FIBER]
 
-No abort or `once` operation crosses `spawn` or a C callback. Each fiber has its own handlers, so a handler around the `spawn` or the `extern` call cannot answer one: a `spawn` body or a callback that still needs such an operation is a compile error, and handling it inside the body is accepted. A `spawn` body may still perform value operations, answered by the handlers it inherits; a callback C runs on a foreign thread starts with a fresh effect context ([FFI-CALLBACKS](../compiler/0019-ForeignFunctionInterface.md#callbacks-and-effects-ffi-callbacks)). A fiber can reify a fault as a `Result` and return it to its awaiter (model `spawnAdmissible` and `cCallbackAdmissible` in [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean): `spawn_rejects_every_control_op`, `c_callback_rejects_control_and_div`; sources: Sivaramakrishnan et al., PLDI 2021, and Brachthäuser, Schuster and Ostermann, OOPSLA 2020, in [citations](../../research/error-model-evidence/citations.md)).
+No abort or `once` operation crosses `spawn` or a C callback. Each fiber has its own handlers, so a handler around the `spawn` or the `extern` call cannot answer one: a `spawn` body or a callback that still needs such an operation is a compile error, and handling it inside the body is accepted. A `spawn` body may still perform value operations, answered by the handlers it inherits; a callback C runs on a foreign thread starts with a fresh effect context ([FFI-CALLBACKS](../compiler/0019-ForeignFunctionInterface.md#callbacks-and-effects-ffi-callbacks)). A fiber can reify a fault as a `Result` and return it to its awaiter (model `spawnAdmissible` and `cCallbackAdmissible` in [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean): `spawn_rejects_every_control_op`, `c_callback_rejects_control_and_div`; sources: Sivaramakrishnan et al., "Retrofitting Effect Handlers onto OCaml", PLDI 2021, and Brachthäuser, Schuster and Ostermann, "Effects as Capabilities", OOPSLA 2020).
 
 ```osprey
 let share = spawn try intDiv(total, count)
@@ -96,7 +96,34 @@ fn boundedSearch(grid: Grid) -> Result<Result<int, ArithFault>, DeadlineExceeded
 | An expired worker at tick 10 with one saved copy, service interval at most 2 ticks | Cancels, releases the copy, `DeadlineExceeded` by tick 16 |
 | The same worker with no service | May still run at tick 111 or later |
 
-[`ResumeAtDeadline.lean`](../../research/error-model-evidence/probes/ResumeAtDeadline.lean), [`FiberDeadlineService.lean`](../../../src/toolchain/benchmarks/proof/tools/FiberDeadlineService.lean), and [`GapResolutionProofs.lean`](../../research/error-model-evidence/GapResolutionProofs.lean) (`nonpos_budget_expires_at_first_poll`, `pos_budget_never_wraps_below_now`, `deadline_equality_expires_on_commit`, `forged_daemon_token_rejected`, `main_daemon_token_accepted_awaits_plain`, `daemon_cannot_expire`, `deadline_bypasses_inner_try`) prove these rows; the elapsed-time rows assume the scheduler bound.
+### Recursion termination [ERR-DEADLINE-RECURSION]
+
+The checker establishes termination of recursion by structural descent on one fixed parameter (Abel and Altenkirch, JFP 2002; Koka's `div` inference, Leijen, MSFP 2014). A function that is a reference cycle by itself terminates when some parameter position `p` exists such that every self-call passes, at `p`, a name that an immutable lexical binding took strictly inside a constructor, record, tuple or list pattern on the parameter at `p` or on a part of it.
+
+- A `let` alias of such a name keeps its origin. Self-calls anywhere in an arm count.
+- A list rest binder is a strict part only after a nonempty prefix: `[_, ...rest]` descends; a rest pattern with no prefix binds the whole list.
+- Everything else is `div`: a self-call on the parameter itself or on arithmetic such as `n - 1`, a function value naming itself, any self-reference inside a handler or `select` body, and mutual recursion.
+- The decreasing parameter is fixed. Choosing one per call is unsound: `ping(true, [1], [])` calls `ping(false, [], [1])` on its left tail, whose false branch calls `ping(true, [1], [])` on its right tail, and the two loop.
+- A `div` function stays legal outside a boundary. Calling it from a handler arm, `finally`, a C callback or a GPU kernel is a compile error, and a function with a written row must list `div` ([`div_rejected_in_arms_finally_callbacks.ospo`](../../../src/osprey/examples/failscompilation/div_rejected_in_arms_finally_callbacks.ospo)).
+
+```osprey
+fn size(items: List<int>) -> int = match items {   // accepted: total
+    [] => 0
+    [_, ...rest] => wrapAdd(1, size(rest))
+}
+fn spin(n: int) -> int = spin(n)                    // div: whole parameter
+fn countdown(n: int) -> int = match n {             // div: `n - 1` is not a part
+    0 => 0
+    _ => countdown(n - 1)
+}
+fn again(items: List<int>) -> int = match items {   // div: `rest` is the whole list
+    rest => again(rest)
+}
+```
+
+Proved in [`RecursionDescentProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/RecursionDescentProofs.lean) and [`GapResolutionProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/GapResolutionProofs.lean) (`descending_recursion_terminates`, `whole_parameter_call_never_returns`, `per_call_parameter_choice_loops`, mutant `gap7-whole-call-descends`).
+
+[`ResumeAtDeadline.lean`](../../../src/toolchain/benchmarks/proof/error-model/probes/ResumeAtDeadline.lean), [`FiberDeadlineService.lean`](../../../src/toolchain/benchmarks/proof/tools/FiberDeadlineService.lean), and [`GapResolutionProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/GapResolutionProofs.lean) (`nonpos_budget_expires_at_first_poll`, `pos_budget_never_wraps_below_now`, `deadline_equality_expires_on_commit`, `forged_daemon_token_rejected`, `main_daemon_token_accepted_awaits_plain`, `daemon_cannot_expire`, `deadline_bypasses_inner_try`) prove these rows; the elapsed-time rows assume the scheduler bound.
 
 ## How many fibers and channels [CONCURRENCY-HANDLES]
 
@@ -217,7 +244,7 @@ This section explains how fibers run where there are no threads. WASI preview 1 
 
 Every fiber shares the one stack, and both wasm hosts give it a native program's depth ([WASM-TARGET-NODE](../compiler/0022-WebAssemblyTarget.md)), so `fiber_showcase` recurses 80,000 frames inside a fiber on wasm32 as it does natively. `sleep` sleeps the thread through WASI's own clock subscription.
 
-A wait that no queued fiber can satisfy could only be woken by another thread, and there is none. The runtime writes `osprey: every fiber is blocked: this wait can never be woken` to stderr once. An unbounded wait diverges. A deadline on an enclosing `spawn` ends the wait as `Failure { error: DeadlineExceeded }` when it expires ([ERR-DEADLINE](#deadlines-and-divergence-err-deadline), [`dead_wait_diverges`, `dead_wait_reaches_deadline`, `dead_wait_not_early`](../../research/error-model-evidence/SpecConsistencyProofs.lean)). A `select` with nothing queued takes its `timeout` arm at once, as in [sequential execution](#deterministic-execution-concurrency-deterministic).
+A wait that no queued fiber can satisfy could only be woken by another thread, and there is none. The runtime writes `osprey: every fiber is blocked: this wait can never be woken` to stderr once. An unbounded wait diverges. A deadline on an enclosing `spawn` ends the wait as `Failure { error: DeadlineExceeded }` when it expires ([ERR-DEADLINE](#deadlines-and-divergence-err-deadline), [`dead_wait_diverges`, `dead_wait_reaches_deadline`, `dead_wait_not_early`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)). A `select` with nothing queued takes its `timeout` arm at once, as in [sequential execution](#deterministic-execution-concurrency-deterministic).
 
 ## Buffered channels [CONCURRENCY-CHANNEL]
 

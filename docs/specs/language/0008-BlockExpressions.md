@@ -56,7 +56,7 @@ block without one yields `Unit`.
 ## Discarded values [BLOCK-DISCARD]
 
 A statement in a block, lambda or file scope must have type `Unit`. **[ERR-LINT-UNUSED] [ERROR-RESULT-DISCARD]** One lint
-(`allow`, `warn` or `deny` as in [LINT-LEVELS](0026-DocumentationComments.md#lint-levels-lint-levels), default `warn` ([`discarded_result_warns`](../../research/error-model-evidence/SpecConsistencyProofs.lean))) reports an unused `Result` binding,
+(`allow`, `warn` or `deny` as in [LINT-LEVELS](0026-DocumentationComments.md#lint-levels-lint-levels), default `warn` ([`discarded_result_warns`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean))) reports an unused `Result` binding,
 parameter or statement, and an unused `Failure` payload binding.
 For other known types, report a compile error at the statement:
 
@@ -166,7 +166,7 @@ Each is a compile error that names the fix:
   `use` binds: "`andThen` passes 1 value to its callback, but this callback takes
   2". The same message reports a written lambda of the wrong arity.
 
-Lowering equivalence, argument order, call-RHS rejection and exact-once scoped cleanup are proved in [`MultiDeferredAndUseProofs.lean`](../../research/error-model-evidence/MultiDeferredAndUseProofs.lean) (`use_zero_arg_call_lowers_to_unary_callback`, `use_bare_ident_rejected`, `use_scope_matches_explicit_call`, `use_resource_releases_exactly_once`).
+Lowering equivalence, argument order, call-RHS rejection and exact-once scoped cleanup are proved in [`MultiDeferredAndUseProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/MultiDeferredAndUseProofs.lean) (`use_zero_arg_call_lowers_to_unary_callback`, `use_bare_ident_rejected`, `use_scope_matches_explicit_call`, `use_resource_releases_exactly_once`).
 
 ### Lexing [LEX-USE-ARROW]
 

@@ -369,18 +369,18 @@ endef
 
 # [ERR-MODEL-SEVEN] Replay every error-model Lean proof in the GC, ARC and wasm32
 # kernels, require each to reject its mutants, and require named theorems for all
-# twelve rules (docs/research/error-model-evidence/README.md).
+# twelve rules (src/toolchain/benchmarks/proof/error-model/rule_coverage.sh).
 .PHONY: _check_error_model_proofs
 _check_error_model_proofs: $(PROOF_BATCH_TARGETS)
-	bash docs/research/error-model-evidence/verify_osprey_kernel.sh
-	bash docs/research/error-model-evidence/rule_coverage.sh
-	OSPREY_BIN="$(abspath $(BIN))" MLIR_BIN="$(PROOF_MLIR_BIN)" bash docs/research/error-model-evidence/compare/verify_emitted_price.sh
-	OSPREY_BIN="$(abspath $(BIN))" bash docs/research/error-model-evidence/probes/cross_module_exhaustiveness.sh
+	bash src/toolchain/benchmarks/proof/error-model/verify_osprey_kernel.sh
+	bash src/toolchain/benchmarks/proof/error-model/rule_coverage.sh
+	OSPREY_BIN="$(abspath $(BIN))" MLIR_BIN="$(PROOF_MLIR_BIN)" bash src/toolchain/benchmarks/proof/error-model/compare/verify_emitted_price.sh
+	OSPREY_BIN="$(abspath $(BIN))" bash src/toolchain/benchmarks/proof/error-model/probes/cross_module_exhaustiveness.sh
 
 # [ERR-MODEL-SEVEN] Every error-model probe behaves as its [PROBE-EXPECT] line says on gc, arc and wasm32.
 .PHONY: _check_error_model_probes
 _check_error_model_probes:
-	OSPREY_BIN="$(abspath $(BIN))" bash docs/research/error-model-evidence/probes/run_probes.sh
+	OSPREY_BIN="$(abspath $(BIN))" bash src/toolchain/benchmarks/proof/error-model/probes/run_probes.sh
 
 .PHONY: _check_fiber_proofs
 _check_fiber_proofs:

@@ -82,7 +82,7 @@ release builds with `--arith-trace`) also record the last `ArithFault` raise
 site out-of-band beside the value so the debugger inspects the live stack and
 site without altering `ArithFault`'s single-field type
 ([ARITH-EFFECT-OPS](../language/0037-ArithmeticEffects.md#arithfault--arith-effect-ops);
-proved in [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) `arith_trace_preserves_fault_equality`).
+proved in [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `arith_trace_preserves_fault_equality`).
 
 ## Value rendering `[DEBUGGER-VALUE-RENDER]`
 
@@ -91,7 +91,7 @@ Required value renderers:
 - `int`, `float`, `bool`, `string`, `Unit`.
 - Records and anonymous objects with field names and nested values.
 - Union variants with tag and payload fields.
-- `Result<T, E>` as `Success(value)` or `Failure(error)` ([ERR-RESULT-FORMAT](../language/0004-TypeSystem.md#formatting--err-result-format); [`SpecConsistencyProofs.lean`](../../research/error-model-evidence/SpecConsistencyProofs.lean) `render_injective`).
+- `Result<T, E>` as `Success(value)` or `Failure(error)` ([ERR-RESULT-FORMAT](../language/0004-TypeSystem.md#formatting--err-result-format); [`SpecConsistencyProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean) `render_injective`).
 - Lists with length and paged children.
 - Maps with length and paged key/value entries.
 - Strings with UTF-8 validation and byte/codepoint display policy matching the

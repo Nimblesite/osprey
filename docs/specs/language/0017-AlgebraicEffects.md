@@ -12,7 +12,7 @@ Effects let application code ask for work without fixing its implementation. A h
 | I/O, retries or several steps | Ordinary functions and explicit Results in the caller's fiber; pass the remaining budget to each blocking call, and bound `div` fibers with `spawn(deadline:)` ([ERR-DEADLINE](0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline)). Expiry becomes a typed failure. |
 | Choosing what runs next | A `control` operation, resumed at most once. |
 
-A policy is a function that installs a handler around a callback; inside a block, `use <- breaker(policy)` runs the rest of that block under it ([BLOCK-USE](0008-BlockExpressions.md#flat-binding-with-use-block-use)). [Resilient calls](../../research/effects-and-error-handling-patterns.md#worked-design-resilient-calls-effect-workflow-resilience) combine the first four rows in a budgeted HTTP example (model-proved in [`WorkflowProofs.lean`](../../research/error-model-evidence/WorkflowProofs.lean) and [`MultiDeferredAndUseProofs.lean`](../../research/error-model-evidence/MultiDeferredAndUseProofs.lean)).
+A policy is a function that installs a handler around a callback; inside a block, `use <- breaker(policy)` runs the rest of that block under it ([BLOCK-USE](0008-BlockExpressions.md#flat-binding-with-use-block-use)). [Resilient calls](../../research/effects-and-error-handling-patterns.md#worked-design-resilient-calls-effect-workflow-resilience) combine the first four rows in a budgeted HTTP example (model-proved in [`WorkflowProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/WorkflowProofs.lean) and [`MultiDeferredAndUseProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/MultiDeferredAndUseProofs.lean)).
 
 This is the normative effects contract shared by Default, ML and Python flavors, including staging and continuations. Examples below use Default and ML; [Python Flavor Syntax](0041-PythonFlavorSyntax.md#effect-declarations--flavor-python-effect) specifies Python's supported effect and handler notation. Delivery status and independent comparisons belong
 to [the effects plan](../../plans/algebraic-effects-and-structured-concurrency.md); the
@@ -300,7 +300,7 @@ generic field is judged at its instance, so `Holder<Knot>` with
 with `fn unroll(f) = f.u(f)` hands the stored function itself, so a call through
 such a field carries `div`, and so does a call through `Kit<Coil>` or a
 `Maker<Coil>` that returns one; `Kit<int>` stays total
-([`Positivity.lean`](../../research/error-model-evidence/Positivity.lean)).
+([`Positivity.lean`](../../../src/toolchain/benchmarks/proof/error-model/Positivity.lean)).
 
 ```osprey
 effect Alarm { ring: fn() -> int }
@@ -369,7 +369,7 @@ the return clause runs first.
 and unhandled control operations. A compile error names any unhandled control
 operation. Cleanup can handle arithmetic faults locally with `try`. A handler
 arm also excludes `div`; the resumed body's `div` belongs to the handler
-expression. See [`finallyAdmissible`](../../research/error-model-evidence/DocAuditProofs.lean)
+expression. See [`finallyAdmissible`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean)
 and `finally_rule_matches_the_kernel_model`.
 
 Nested finalizers execute inner to outer. A compile-time handler discharges its
@@ -514,7 +514,7 @@ Source validation evidence, mutation authority and replay-relevant operation and
 
 ## Multiplicity — [MULTI-AXIS]
 
-`[MULTI-DEFERRED]` **Multishot is a non-goal.** Remove the `many` and `replayable` modifiers in every flavor. Both diagnostics name the operation. One suggests `control` in place of `control many`, and the other says to remove `replayable`. Bare `control` is valid and means `once`. See the [modifier model](../../research/error-model-evidence/MultiDeferredAndUseProofs.lean) and `modifier_error_matches_the_kernel_model`. The rules below about `many`, reusable continuations and replay describe a possible future design. Do not implement, extend or test that design. Only `abort` and `once` are in force.
+`[MULTI-DEFERRED]` **Multishot is a non-goal.** Remove the `many` and `replayable` modifiers in every flavor. Both diagnostics name the operation. One suggests `control` in place of `control many`, and the other says to remove `replayable`. Bare `control` is valid and means `once`. See the [modifier model](../../../src/toolchain/benchmarks/proof/error-model/MultiDeferredAndUseProofs.lean) and `modifier_error_matches_the_kernel_model`. The rules below about `many`, reusable continuations and replay describe a possible future design. Do not implement, extend or test that design. Only `abort` and `once` are in force.
 
 `[MULTI-AXIS]` A control operation declares how often its captured continuation may be resumed: `abort` means zero, `once` means at most one, and `many` permits repeated use. Multiplicity is an upper bound, not a promise to resume. In particular, `once` is affine, not linear.
 
@@ -526,7 +526,7 @@ A value arm returns the operation result and implicitly continues on normal retu
 
 `[MULTI-DECL]` The [operation grammar](#effect-declarations) permits multiplicity only on control operations, which default to `once`. A value operation's normal return supplies one answer. In the deferred design, `replayable` on a value or control operation would permit replay of that operation by an enclosing continuation.
 
-`[MULTI-DECL-ABORT-RESULT]` A `control abort` operation accepts any payload type and requires a [`never` result](0004-TypeSystem.md#the-never-type--type-never-bottom). Any other result is a compile error naming the operation and its declared result type. The call has no returning edge. For example, `effect Refuse { control abort refuse: fn(string) -> int }` is rejected. See the [`declError` kernel model](../../research/error-model-evidence/MultiDeferredAndUseProofs.lean) and `abort_result_rule_matches_the_kernel_model`.
+`[MULTI-DECL-ABORT-RESULT]` A `control abort` operation accepts any payload type and requires a [`never` result](0004-TypeSystem.md#the-never-type--type-never-bottom). Any other result is a compile error naming the operation and its declared result type. The call has no returning edge. For example, `effect Refuse { control abort refuse: fn(string) -> int }` is rejected. See the [`declError` kernel model](../../../src/toolchain/benchmarks/proof/error-model/MultiDeferredAndUseProofs.lean) and `abort_result_rule_matches_the_kernel_model`.
 
 ## Handler obligations — [MULTI-HANDLE]
 
@@ -626,7 +626,7 @@ fn amounts() = {
 }
 ```
 
-The [archived examples](../../research/error-model-evidence/probes/probe_many_accepted.osp) document the possible multishot design. Their [outcome and trace proofs](../../research/error-model-evidence/LossyCounterProofs.lean) and the [Draft 7 models](../../research/error-model-evidence/ErrorModelKernelProofs.lean) preserve the examples as evidence.
+The [archived examples](../../../src/toolchain/benchmarks/proof/error-model/probes/probe_many_accepted.osp) document the possible multishot design. Their [outcome and trace proofs](../../../src/toolchain/benchmarks/proof/error-model/LossyCounterProofs.lean) and the [Draft 7 models](../../../src/toolchain/benchmarks/proof/error-model/ErrorModelKernelProofs.lean) preserve the examples as evidence.
 
 ## Replayability — [MULTI-REPLAY]
 
@@ -642,7 +642,7 @@ The [archived examples](../../research/error-model-evidence/probes/probe_many_ac
 
 ## Cost model — [MULTI-COST]
 
-`[MULTI-COST]` Static interpretation eliminates handler dispatch; value interpretation needs no captured continuation; abort needs only non-local transfer and exact-once cleanup (no continuation capture, portable to every target under [ERR-MODEL-SEVEN](../../plans/error-model.md): a never-resumed continuation computes what direct early exit does ([`abort_needs_no_continuation`](../../research/error-model-evidence/SpecConsistencyProofs.lean))); once needs a second-class affine continuation; many needs reusable branch state. CPS, persistent frames and safe stack segments are permitted implementation choices for `once`. A future `many` continuation would need a representation every target runs, with no machine-stack copying. One-shot limits uses of a captured continuation, not the number of runtime switches. No representation implies a universal performance advantage.
+`[MULTI-COST]` Static interpretation eliminates handler dispatch; value interpretation needs no captured continuation; abort needs only non-local transfer and exact-once cleanup (no continuation capture, portable to every target under [ERR-MODEL-SEVEN](../../plans/error-model.md): a never-resumed continuation computes what direct early exit does ([`abort_needs_no_continuation`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean))); once needs a second-class affine continuation; many needs reusable branch state. CPS, persistent frames and safe stack segments are permitted implementation choices for `once`. A future `many` continuation would need a representation every target runs, with no machine-stack copying. One-shot limits uses of a captured continuation, not the number of runtime switches. No representation implies a universal performance advantage.
 
 `[MULTI-COST-ABORT]` Dropping a continuation runs the finalizers of abandoned regions in nesting order and releases every owned operand. The rule applies to early exit, cancellation and abort. A successful resume transfers ownership appropriately; it must not make finalizers run twice. [EFFECTS-FINALIZATION] owns lifetime and ordering; [CANCEL-FINALLY](0036-StructuredConcurrency.md#finalizers--cancel-finally) owns cancellation shielding.
 

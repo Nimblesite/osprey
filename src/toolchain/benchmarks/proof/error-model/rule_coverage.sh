@@ -4,7 +4,7 @@
 # The files themselves are checked by run_all.sh and `make _check_fiber_proofs`.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-fiber="$here/../../../src/toolchain/benchmarks/proof/tools/FiberDeadline.lean"
+fiber="$here/../tools/FiberDeadline.lean"
 missing=0
 
 rule() {

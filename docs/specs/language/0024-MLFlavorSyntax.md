@@ -76,7 +76,7 @@ effect handler arm; the handled computation remains ordinary client code.
 
 ## Functions and Currying
 
-`[FLAVOR-ML-FN]` A signature precedes its binding. Function arrows associate to the right. Arithmetic follows [Arithmetic Effects](0037-ArithmeticEffects.md); `try e` handles sealed `Arith` and binds above `?:` and below every other binary operator (`try intDiv (a, b) ?: 0`), and indented `try` / `finally` blocks desugar to the sealed `Arith` handler with its `finally` clause ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked); proved in [`TrySurfaceProofs.lean`](../../research/error-model-evidence/TrySurfaceProofs.lean), [`TryFinallyProofs.lean`](../../research/error-model-evidence/TryFinallyProofs.lean), [`GapResolutionProofs.lean`](../../research/error-model-evidence/GapResolutionProofs.lean) `default_and_ml_try_finally_lower_identically`, and [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) `all_five_flavors_lower_try_identically`). Handler forms follow [Algebraic Effects](0017-AlgebraicEffects.md).
+`[FLAVOR-ML-FN]` A signature precedes its binding. Function arrows associate to the right. Arithmetic follows [Arithmetic Effects](0037-ArithmeticEffects.md); `try e` handles sealed `Arith` and binds above `?:` and below every other binary operator (`try intDiv (a, b) ?: 0`), and indented `try` / `finally` blocks desugar to the sealed `Arith` handler with its `finally` clause ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked); proved in [`TrySurfaceProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/TrySurfaceProofs.lean), [`TryFinallyProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/TryFinallyProofs.lean), [`GapResolutionProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/GapResolutionProofs.lean) `default_and_ml_try_finally_lower_identically`, and [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `all_five_flavors_lower_try_identically`). Handler forms follow [Algebraic Effects](0017-AlgebraicEffects.md).
 
 ```osprey-ml
 inc : int -> int
@@ -295,7 +295,7 @@ An operation modifier is a modifier only when an operation name follows it: `abo
 `[FLAVOR-ML-EFFECT-SCOPE]` The ML forms of [EFFECTS-FINALIZATION], [EFFECTS-MASK]
 and [EFFECTS-INSTANCE](0017-AlgebraicEffects.md#scope-composition-and-instances)
 use layout. A handler takes at most one `finally => cleanup` clause beside its
-arms, with no parameter, no control operations and no `div` (proved in [`ErrorModelKernelProofs.lean`](../../research/error-model-evidence/ErrorModelKernelProofs.lean), [`LossyCounterProofs.lean`](../../research/error-model-evidence/LossyCounterProofs.lean), and [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) `admissible_finalizer_never_suspends`). `mask E` takes an indented body. Handler instances exist only via `handle E as cap`, minting a fresh second-class, capture-closed capability typed `cap : instance E` (there is no free `instance E` expression; proved in [`Draft7AdversarialProofs.lean`](../../research/error-model-evidence/Draft7AdversarialProofs.lean)).
+arms, with no parameter, no control operations and no `div` (proved in [`ErrorModelKernelProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/ErrorModelKernelProofs.lean), [`LossyCounterProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/LossyCounterProofs.lean), and [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `admissible_finalizer_never_suspends`). `mask E` takes an indented body. Handler instances exist only via `handle E as cap`, minting a fresh second-class, capture-closed capability typed `cap : instance E` (there is no free `instance E` expression; proved in [`Draft7AdversarialProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/Draft7AdversarialProofs.lean)).
 
 ```osprey-ml
 effect Log
@@ -402,7 +402,7 @@ field names shared with Default positional unions.
 
 ## Match
 
-`[FLAVOR-ML-MATCH]` A match has an indented list of `pattern => body` arms. A catch-all cannot match a `Failure` ([ERR-MATCH](0007-PatternMatching.md#handling-a-failure--err-match); proved in [`ErrorModelKernelProofs.lean`](../../research/error-model-evidence/ErrorModelKernelProofs.lean) and [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) `wildcard_reaching_failure_always_rejected`).
+`[FLAVOR-ML-MATCH]` A match has an indented list of `pattern => body` arms. A catch-all cannot match a `Failure` ([ERR-MATCH](0007-PatternMatching.md#handling-a-failure--err-match); proved in [`ErrorModelKernelProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/ErrorModelKernelProofs.lean) and [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `wildcard_reaching_failure_always_rejected`).
 
 ```osprey-ml
 label result =
@@ -578,7 +578,7 @@ callback, as in the Default flavor
 `use p <- f (a, b)` is `f (a, b, \p => <rest>)`, `use p <- f (a)` is
 `f (a, \p => <rest>)` and `use <- f ()` is `f (\() => <rest>)`. Two binders,
 `use p, q <- f (a)`, make the uncurried callback `\(p, q) =>`. The `<` and `-` of
-`<-` must touch (Default/ML lowering parity proved in [`MultiDeferredAndUseProofs.lean`](../../research/error-model-evidence/MultiDeferredAndUseProofs.lean) `default_and_ml_use_lower_identically`).
+`<-` must touch (Default/ML lowering parity proved in [`MultiDeferredAndUseProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/MultiDeferredAndUseProofs.lean) `default_and_ml_use_lower_identically`).
 
 ```osprey-ml
 total (a, b) =

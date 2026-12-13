@@ -1,5 +1,5 @@
 /- [ERR-MODEL-GAPS] Osprey-kernel proofs for all six signed Draft 7 gap resolutions
-   (`docs/research/error-model-evidence/gap-resolution.md`, blob `6ff52b6ada6b`).
+   (signed 3/3 on TMC, specified in `docs/specs`, blob `6ff52b6ada6b`).
    Every theorem is `axioms: none`, replayed on `check-batch.{gc,arc,wasm}` via
    `verify_osprey_kernel.sh`, using only `rfl`, `cases`, `injection` and structural
    induction.

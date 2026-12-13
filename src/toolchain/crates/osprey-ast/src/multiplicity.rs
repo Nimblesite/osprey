@@ -208,7 +208,7 @@ mod tests {
     }
 
     /// The kernel model's verdict for one declaration: `modifierError` in
-    /// `docs/research/error-model-evidence/MultiDeferredAndUseProofs.lean`,
+    /// `src/toolchain/benchmarks/proof/error-model/MultiDeferredAndUseProofs.lean`,
     /// row for row, first match wins. `Kernel` is compile-time like `Static`.
     fn kernel_verdict(
         mode: OperationMode,

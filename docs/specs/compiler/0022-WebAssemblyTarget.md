@@ -137,7 +137,7 @@ WASI accepts `extern fn perror(message: string) -> Unit` for diagnostics. The co
 
 ## Effect Support [WASM-TARGET-EFFECTS]
 
-Effect meaning is target-independent. WASM supports static discharge and value dispatch. Multishot is deferred ([MULTI-DEFERRED](../language/0017-AlgebraicEffects.md#multiplicity--multi-axis)). A `once` continuation is rejected before linking. The [target error model](../../plans/error-model.md) adds `try` and exact-once abort cleanup without continuation capture ([`abort_needs_no_continuation`](../../research/error-model-evidence/SpecConsistencyProofs.lean)), and fiber deadlines using the WASI monotonic clock and `poll_oneoff`.
+Effect meaning is target-independent. WASM supports static discharge and value dispatch. Multishot is deferred ([MULTI-DEFERRED](../language/0017-AlgebraicEffects.md#multiplicity--multi-axis)). A `once` continuation is rejected before linking. The [target error model](../../plans/error-model.md) adds `try` and exact-once abort cleanup without continuation capture ([`abort_needs_no_continuation`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)), and fiber deadlines using the WASI monotonic clock and `poll_oneoff`.
 
 [The effects plan](../../plans/algebraic-effects-and-structured-concurrency.md) records the remaining continuation work. A `once` continuation still waits for the target's one-shot stack primitive and is rejected by name until then.
 

@@ -1,5 +1,5 @@
 /- [ERR-DEADLINE] Osprey-kernel proofs that recursion is `div` unless it descends
-   (`docs/research/error-model-evidence/gap-resolution.md`). Every theorem is `axioms: none`,
+   (signed 3/3 on TMC, specified in `docs/specs`). Every theorem is `axioms: none`,
    replayed on `check-batch.{gc,arc,wasm}` via `verify_osprey_kernel.sh`, using only `rfl`,
    `cases`, `injection` and structural induction. Moved out of `GapResolutionProofs.lean` unchanged.
 -/

@@ -1,5 +1,5 @@
-//! Recursion termination for `div` [ERR-DEADLINE], as signed 3/3 in
-//! `docs/research/error-model-evidence/gap-resolution.md`: a recursive function
+//! Recursion termination for `div` [ERR-DEADLINE], [ERR-DEADLINE-RECURSION]
+//! (`docs/specs/language/0011-LightweightFibersAndConcurrency.md`): a recursive function
 //! carries `div` unless one fixed parameter position receives, on every
 //! self-call, a strict subterm that a `match` took apart from that parameter.
 //! Structural descent on finite data is well founded, so such recursion ends

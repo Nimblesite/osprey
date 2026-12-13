@@ -1,5 +1,5 @@
-//! Bounded integer descent for `div` [ERR-DEADLINE], as signed 3/3 in
-//! `docs/research/error-model-evidence/gap-resolution.md`: a self-call
+//! Bounded integer descent for `div` [ERR-DEADLINE], proposed in `740b09747`
+//! and not yet signed 3/3 (`docs/plans/error-model.md`): a self-call
 //! terminates when one fixed integer parameter steps by one toward a bound
 //! that is a literal or a parameter passed unchanged, inside the arm of a
 //! strict guard (`p < b` for `p + 1`, `p > b` for `p - 1`). The distance to the
