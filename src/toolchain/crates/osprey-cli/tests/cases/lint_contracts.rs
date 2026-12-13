@@ -193,9 +193,18 @@ fn file_scope_result_binding_obeys_the_lint_level_and_discards_never_compile() {
         .expect("configure the unused-result lint");
         let rejected = run_file(&path, &["--check"]);
         assert_eq!(rejected.code, Some(1), "{level}: {}", rejected.stderr);
-        assert_eq!(rejected.stderr.matches(discard).count(), 2, "{level}: {}", rejected.stderr);
+        assert_eq!(
+            rejected.stderr.matches(discard).count(),
+            2,
+            "{level}: {}",
+            rejected.stderr
+        );
         for line in [":5:0: ", ":6:0: "] {
-            assert!(rejected.stderr.contains(line), "{level} {line}: {}", rejected.stderr);
+            assert!(
+                rejected.stderr.contains(line),
+                "{level} {line}: {}",
+                rejected.stderr
+            );
         }
     }
     std::fs::write(

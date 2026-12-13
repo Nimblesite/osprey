@@ -267,13 +267,7 @@ fn unused_result_parameter_binding_and_failure_payload_in_all_four_flavors() {
     );
 
     let py_src = "# osprey: flavor=python\ndef ignore(r: Result[int, str]) -> int:\n    return 0\ndef check() -> int:\n    print(\"bad\")\n    saved = parseInt(\"bad\")\n    match parseInt(\"bad\"):\n        case Success(value=v):\n            return v\n        case Error(message=e):\n            return 0\nout = wrapAdd(ignore(parseInt(\"1\")), check())\n";
-    assert_unused_result_suite(
-        PY,
-        py_src,
-        (1, 5, 9),
-        "failure payload `e`",
-        (9, 27, 9, 28),
-    );
+    assert_unused_result_suite(PY, py_src, (1, 5, 9), "failure payload `e`", (9, 27, 9, 28));
 
     let ts_src = "// osprey: flavor=typescript\nfunction ignore(r: Result<int, string>): int {\n  return 0;\n}\nfunction check(): int {\n  print(\"bad\");\n  const saved = parseInt(\"bad\");\n  const r = parseInt(\"bad\");\n  switch (r.kind) {\n    case \"success\": return r.value;\n    case \"error\": { const msg = r.error; return 0; }\n  }\n}\nconst out = wrapAdd(ignore(parseInt(\"1\")), check());\n";
     assert_unused_result_suite(
@@ -312,13 +306,18 @@ fn discarded_result_is_an_error_bare_or_through_underscore_in_all_four_flavors()
             .filter(|d| d.severity == Severity::Error && d.message.contains("is thrown away"))
             .map(|d| {
                 assert_eq!(d.code.as_deref(), Some("type-error"), "{uri}: {d:?}");
-                assert!(d.message.contains("Handle it with `match` or `?:`"), "{uri}: {d:?}");
+                assert!(
+                    d.message.contains("Handle it with `match` or `?:`"),
+                    "{uri}: {d:?}"
+                );
                 d.range.0
             })
             .collect();
         assert_eq!(found, lines, "{uri}: {diags:?}");
         assert!(
-            diags.iter().all(|d| d.code.as_deref() != Some("unused-result")),
+            diags
+                .iter()
+                .all(|d| d.code.as_deref() != Some("unused-result")),
             "{uri}: a discard is an error, never the lint: {diags:?}"
         );
     }

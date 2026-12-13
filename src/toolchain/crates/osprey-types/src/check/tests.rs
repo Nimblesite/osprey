@@ -113,11 +113,17 @@ const DISCARDED_RESULTS: &[(&str, &str)] = &[
     ("bare checked call", "checkedAdd(1, 2)"),
     ("bare parse", "parseInt(\"7\")"),
     ("bare user function", "risky(1)"),
-    ("bare match yielding a Result", "match 1 { 1 => risky(1) _ => risky(2) }"),
+    (
+        "bare match yielding a Result",
+        "match 1 { 1 => risky(1) _ => risky(2) }",
+    ),
     ("let _ checked call", "let _ = checkedAdd(1, 2)"),
     ("let _ parse", "let _ = parseInt(\"7\")"),
     ("let _ user function", "let _ = risky(1)"),
-    ("let _ match yielding a Result", "let _ = match 1 { 1 => risky(1) _ => risky(2) }"),
+    (
+        "let _ match yielding a Result",
+        "let _ = match 1 { 1 => risky(1) _ => risky(2) }",
+    ),
 ];
 
 /// What `let _ =` may legally drop: anything that is not a `Result`.
