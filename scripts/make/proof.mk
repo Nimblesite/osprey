@@ -377,10 +377,11 @@ _check_error_model_proofs: $(PROOF_BATCH_TARGETS)
 	OSPREY_BIN="$(abspath $(BIN))" MLIR_BIN="$(PROOF_MLIR_BIN)" bash src/toolchain/benchmarks/proof/error-model/compare/verify_emitted_price.sh
 	OSPREY_BIN="$(abspath $(BIN))" bash src/toolchain/benchmarks/proof/error-model/probes/cross_module_exhaustiveness.sh
 
-# [ERR-MODEL-SEVEN] Every error-model probe behaves as its [PROBE-EXPECT] line says on gc, arc and wasm32.
+# [ERR-MODEL-SEVEN] Every error-model probe behaves as its [PROBE-EXPECT] line says on gc, arc and wasm32, and `try a * b + intDiv(c, d)` matches the Lean model and C prototype on 20,736 cases.
 .PHONY: _check_error_model_probes
 _check_error_model_probes:
 	OSPREY_BIN="$(abspath $(BIN))" bash src/toolchain/benchmarks/proof/error-model/probes/run_probes.sh
+	OSPREY_BIN="$(abspath $(BIN))" bash src/toolchain/benchmarks/proof/error-model/differential/run.sh
 
 .PHONY: _check_fiber_proofs
 _check_fiber_proofs:
