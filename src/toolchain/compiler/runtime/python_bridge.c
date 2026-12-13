@@ -6,13 +6,14 @@
 #include <string.h>
 #include "python_bridge.h"
 #include "memory_hooks.h"
+#include "memory_refused.h"
 
 static PythonCall python_call;
 static PythonObject python_object;
 
-static void allocation_failure(const char *reason) {
+static _Noreturn void allocation_failure(const char *reason) {
   fputs(reason, stderr);
-  abort();
+  osp_memory_refusal_stop();
 }
 
 static const char *copy_reply(const char *reply) {

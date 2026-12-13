@@ -54,7 +54,7 @@ static __attribute__((noinline)) void arc_wl_grow(void) {
     // Broken-code quarantine: losing this body would silently abandon its
     // owners.
     fputs("osprey: ARC release worklist exhausted\n", stderr);
-    abort();
+    osp_memory_refusal_stop();
   }
   g_wl = wl;
   g_wl_cap = bytes / sizeof(uintptr_t);

@@ -8,18 +8,41 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#ifdef OSP_COVERAGE_DUMP
+#include "test_gcov.h"
+#endif
+
 // Exit status of a program stopped for memory (EX_OSERR in sysexits.h).
 #define OSP_HEAP_EXHAUSTED_STATUS 71
+// Exit status of a runtime compiler-invariant backstop (never SIGABRT).
+#define OSP_RUNTIME_INVARIANT_STATUS 1
 
-// End an allocation refusal through the native status or the symbolic
-// runtime's modeled termination [FAILURE-EXPLICIT].
-_Noreturn static inline void osp_memory_refusal_stop(void) {
+// End a process through the native exit status or the symbolic runtime's
+// modeled termination [FAILURE-EXPLICIT]. Never calls abort() or exit() in
+// non-symbolic builds; dumps gcov counters before _Exit in instrumented suites.
+_Noreturn static inline void osp_stop_process(int status) {
   (void)fflush(NULL);
 #ifdef OSP_SYMBOLIC
+  (void)status;
   abort();
 #else
-  _Exit(OSP_HEAP_EXHAUSTED_STATUS);
+#ifdef OSP_COVERAGE_DUMP
+  OSP_GCOV_DUMP();
 #endif
+  _Exit(status);
+#endif
+}
+
+// End an allocation refusal through the native memory status or the symbolic
+// runtime's modeled termination [FAILURE-EXPLICIT].
+_Noreturn static inline void osp_memory_refusal_stop(void) {
+  osp_stop_process(OSP_HEAP_EXHAUSTED_STATUS);
+}
+
+// End an unreachable runtime invariant violation without SIGABRT or atexit
+// handlers [FAILURE-EXPLICIT].
+_Noreturn static inline void osp_invariant_stop(void) {
+  osp_stop_process(OSP_RUNTIME_INVARIANT_STATUS);
 }
 
 // Broken-code quarantine [FAILURE-EXPLICIT]: builtins such as listSort return a

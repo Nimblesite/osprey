@@ -22,6 +22,7 @@
 
 #include "effects_runtime.h"
 #include "memory_hooks.h"
+#include "memory_refused.h"
 #include "effects_scanned.h"
 
 // The handler stack grows on demand ([MULTI-HANDLE-MANY]: every resume of a
@@ -85,13 +86,13 @@ static void ensure_handler_stack_initialized(void) {
         g_handler_stack = (HandlerStack *)malloc(sizeof(HandlerStack));
         if (g_handler_stack == NULL) {
             fprintf(stderr, "FATAL: Failed to allocate handler stack\n");
-            abort();
+            osp_memory_refusal_stop();
         }
         g_handler_stack->stack =
             (HandlerEntry *)malloc((size_t)INITIAL_HANDLER_STACK_CAPACITY * sizeof(HandlerEntry));
         if (g_handler_stack->stack == NULL) {
             fprintf(stderr, "FATAL: Failed to allocate handler stack\n");
-            abort();
+            osp_memory_refusal_stop();
         }
         g_handler_stack->capacity = INITIAL_HANDLER_STACK_CAPACITY;
         g_handler_stack->refused = 0;
@@ -301,7 +302,7 @@ static HandlerScope *save_scope_tail(int base) {
     HandlerScope *scope = malloc(sizeof(HandlerScope) + bytes);
     if (scope == NULL) {
         fprintf(stderr, "FATAL: Failed to allocate suspended handler scope\n");
-        abort();
+        osp_memory_refusal_stop();
     }
     scope->previous = g_handler_stack->suspended;
     scope->owner = g_handler_stack;
@@ -319,7 +320,7 @@ HandlerScope *__osprey_handler_suspend_scope_in(int operation_id, int64_t instan
     if (entry == NULL) {
         fprintf(stderr, "FATAL: Cannot suspend missing handler for operation %d\n",
                 operation_id);
-        abort();
+        osp_invariant_stop();
     }
     return save_scope_tail(entry->activation_base);
 }
@@ -333,11 +334,11 @@ void __osprey_handler_restore_scope(HandlerScope *scope) {
     if (scope == NULL || scope != g_handler_stack->suspended ||
         scope->owner != g_handler_stack || scope->base != g_handler_stack->top + 1) {
         fprintf(stderr, "FATAL: Unbalanced handler scope restoration\n");
-        abort();
+        osp_invariant_stop();
     }
     if (reserve_entries(g_handler_stack, scope->base + scope->count)) {
         fprintf(stderr, "FATAL: Failed to grow the handler stack for a restored scope\n");
-        abort();
+        osp_memory_refusal_stop();
     }
     memcpy(&g_handler_stack->stack[scope->base], scope->entries,
            (size_t)scope->count * sizeof(HandlerEntry));
@@ -379,7 +380,7 @@ void __osprey_finalizer_push(OspFinalizer run, void *env) {
         Finalizer *grown = realloc(g_finalizers.items, (size_t)capacity * sizeof(Finalizer));
         if (grown == NULL) {
             fprintf(stderr, "FATAL: Failed to allocate a handler finalizer\n");
-            abort();
+            osp_memory_refusal_stop();
         }
         g_finalizers.items = grown;
         g_finalizers.capacity = capacity;
@@ -406,7 +407,7 @@ void __osprey_finalizer_finish(void) {
     ensure_handler_stack_initialized();
     if (g_finalizers.count == 0) {
         fprintf(stderr, "FATAL: Handler finalizer stack underflow\n");
-        abort();
+        osp_invariant_stop();
     }
     run_innermost_finalizer();
 }
@@ -435,7 +436,7 @@ void __osprey_owner_frame_push(void *raw, void ***slots, int64_t count) {
 void __osprey_owner_frame_pop(void *raw) {
     if (g_owner_frames == NULL || g_owner_frames != raw) {
         fprintf(stderr, "FATAL: ARC owner frames returned out of order\n");
-        abort();
+        osp_invariant_stop();
     }
     g_owner_frames = g_owner_frames->previous;
 }

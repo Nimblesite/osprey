@@ -45,7 +45,7 @@ HandlerSnapshot *__osprey_handler_snapshot(void) {
     HandlerSnapshot *snap = NULL;
     if (__osprey_handler_try_snapshot(&snap) != 0) {
         fprintf(stderr, "FATAL: Failed to allocate handler snapshot\n");
-        abort();
+        osp_memory_refusal_stop();
     }
     return snap;
 }
@@ -59,7 +59,7 @@ void __osprey_handler_restore(HandlerSnapshot *snap) {
     int count = snap->count;
     if (reserve_entries(g_handler_stack, count)) {
         fprintf(stderr, "FATAL: Failed to grow the handler stack for a fiber snapshot\n");
-        abort();
+        osp_memory_refusal_stop();
     }
     memcpy(g_handler_stack->stack, snap->entries, (size_t)count * sizeof(HandlerEntry));
     g_handler_stack->top = count - 1;

@@ -20,6 +20,7 @@
 #include "collection_runtime.h"
 #include "effects_runtime.h"
 #include "memory_hooks.h"
+#include "memory_refused.h"
 #include "osprey_thread.h"
 #include "profiler_runtime.h"
 #include "effects_scanned.h"
@@ -202,7 +203,7 @@ void __osprey_coro_start(void *raw, int64_t (*body)(void *), void *body_env,
     OspreyCoro *coro = (OspreyCoro *)raw;
     if (coro == NULL || body == NULL) {
         fprintf(stderr, "FATAL: Invalid effect continuation start\n");
-        abort();
+        osp_invariant_stop();
     }
     CoroStartArgs *args =
         (CoroStartArgs *)checked_malloc(sizeof(CoroStartArgs), "effect continuation start args");
@@ -223,7 +224,7 @@ void __osprey_coro_start(void *raw, int64_t (*body)(void *), void *body_env,
         __osprey_handler_snapshot_free(args->snapshot);
         free(args);
         fprintf(stderr, "FATAL: Failed to start effect continuation thread\n");
-        abort();
+        osp_memory_refusal_stop();
     }
     pthread_mutex_lock(&coro->lock);
     coro->started = true;
@@ -323,7 +324,7 @@ int64_t __osprey_coro_mail_op(void *raw) {
     // value to return. [EFFECTS-OPERATION-MAILBOX]
     if (raw == NULL) {
         fprintf(stderr, "FATAL: effect dispatch with no operation mailbox\n");
-        abort();
+        osp_invariant_stop();
     }
     return ((OpMailbox *)raw)->op_id;
 }
@@ -337,7 +338,7 @@ int64_t __osprey_coro_mail_arg(void *raw, int64_t index) {
     if (mail == NULL || index < 0 || index >= mail->count) {
         fprintf(stderr, "FATAL: effect operation argument %lld is outside the %lld sent\n",
                 (long long)index, (long long)(mail == NULL ? 0 : mail->count));
-        abort();
+        osp_invariant_stop();
     }
     return mail->words[index];
 }
@@ -372,7 +373,7 @@ int64_t __osprey_coro_resume(void *raw, int64_t value) {
         fprintf(stderr,
                 "fatal: continuation already resumed "
                 "(multi-shot resume is not supported)\n");
-        exit(1);
+        osp_invariant_stop();
     }
     coro->resume_value = value;
     coro->suspended = false;

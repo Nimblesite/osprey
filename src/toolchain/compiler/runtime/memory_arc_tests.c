@@ -32,10 +32,7 @@ static void *refusable_realloc(void *old, size_t size) { return g_refuse_realloc
 #define malloc(size) refusable_malloc(size)
 #define calloc(n, size) refusable_calloc((n), (size))
 #define realloc(old, size) refusable_realloc((old), (size))
-// The ceiling ends a child without atexit, so its coverage is written first.
-#define _Exit(status) (OSP_GCOV_DUMP(), _exit(status))
 #include "memory_arc.c"
-#undef _Exit
 #undef malloc
 #undef calloc
 #undef realloc
@@ -123,13 +120,7 @@ static void t_alloc_sizes_oom(void) {
 // --- LIST_HDR_EXTERN: the finalizer sees the intact body, then data drops -----
 
 // --- allocator refusal ---------------------------------------------------------
-#define ABORTED_STATUS 42
 #define REFUSED_BYTES ((size_t)1u << 20) // larger than any pooled size class
-static void flush_coverage_and_exit(int signal_number) {
-  (void)signal_number;
-  OSP_GCOV_DUMP();
-  _exit(ABORTED_STATUS);
-}
 // What the last guarded child wrote to stderr.
 static char g_seen[256];
 // A fatal guard runs in a forked child, which must end with `expected`, naming what ran out.
@@ -143,9 +134,8 @@ static void dies_naming(void (*scenario)(void), const char *message, int expecte
   CHECK(child >= 0);
   if (child == 0) {
     (void)dup2(err[1], STDERR_FILENO);
-    (void)signal(SIGABRT, flush_coverage_and_exit);
     scenario();
-    _exit(0); // no abort: the status check below fails
+    _exit(0); // no refusal stop: the status check below fails
   }
   close(err[1]);
   ssize_t n = read(err[0], seen, sizeof g_seen - 1);
@@ -185,8 +175,8 @@ static void t_allocator_refusal(void) {
   CHECK(osp_arc_live_objects() == live + 1);
   osp_release(after);
   CHECK(osp_arc_live_objects() == live);
-  dies_naming(exhaust_worklist, "ARC release worklist exhausted", ABORTED_STATUS);
-  dies_naming(exhaust_registry, "ARC allocation registry exhausted", ABORTED_STATUS);
+  dies_naming(exhaust_worklist, "ARC release worklist exhausted", OSP_HEAP_EXHAUSTED_STATUS);
+  dies_naming(exhaust_registry, "ARC allocation registry exhausted", OSP_HEAP_EXHAUSTED_STATUS);
   CHECK(g_wl_top <= g_wl_cap && g_used < g_cap); // the children changed only themselves
 }
 // [GC-ARC-PERCEUS] A cluster whose home is the last bucket wraps through zero.

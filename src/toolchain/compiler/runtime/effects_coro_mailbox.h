@@ -25,7 +25,7 @@ static void *checked_malloc(size_t size, const char *what) {
     void *p = malloc(size);
     if (p == NULL) {
         fprintf(stderr, "FATAL: Failed to allocate %s\n", what);
-        abort();
+        osp_memory_refusal_stop();
     }
     return p;
 }
@@ -47,7 +47,7 @@ static OpMailbox *mailbox_new(int64_t op_id, const int64_t *args, const uint8_t 
     if (args == NULL || kinds == NULL) {
         fprintf(stderr, "FATAL: effect operation %lld declares %lld arguments but sent none\n",
                 (long long)op_id, (long long)count);
-        abort();
+        osp_invariant_stop();
     }
     mail->words = (int64_t *)checked_malloc((size_t)mail->count * sizeof(int64_t),
                                             "effect operation arguments");

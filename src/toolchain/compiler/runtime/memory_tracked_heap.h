@@ -314,7 +314,7 @@ void osp_mem_notify_multithreaded(void) {
 #ifdef __wasi__
   // No WASI threads are implemented; accepting this notification would lie.
   fputs("FATAL: WASI ARC cannot activate multiple threads\n", stderr);
-  abort();
+  osp_invariant_stop();
 #else
   atomic_store_explicit(&g_arc_fast_alloc, 0, memory_order_relaxed);
   atomic_store_explicit(&g_heap_mt, 1, memory_order_release);

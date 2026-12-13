@@ -27,7 +27,7 @@ const TERMINAL_FNS: &[&str] = &[
     "termShowCursor",
 ];
 const WEB_IMPORTS: &[&str] = &["osprey_web_render", "osprey_web_command"];
-const WASI_LIBC_IMPORTS: &[&str] = &["perror", "abort"];
+const WASI_LIBC_IMPORTS: &[&str] = &["perror"];
 
 pub(crate) fn validate(program: &Program, target: &Target) -> Result<(), String> {
     if capability::ALL
@@ -337,7 +337,6 @@ fn wasm_signature(
 ) {
     match name {
         "perror" => (&["string"], "Unit", "WASI libc", "(string) -> Unit"),
-        "abort" => (&[], "Unit", "WASI libc", "() -> Unit"),
         _ => (&["string"], "int", "browser", "(string) -> int"),
     }
 }
