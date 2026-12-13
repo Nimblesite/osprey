@@ -1,6 +1,6 @@
 {
-  "all": 5.15,
-  "ir": 30.12,
+  "all": 5.19,
+  "ir": 30.39,
   "ir_proved": [
     "src/osprey/examples/proof/safety/bounds_and_phi.osp (--memory=arc) :: safeGet",
     "src/osprey/examples/proof/safety/bounds_and_phi.osp (--memory=arc) :: safeIf",
@@ -23,9 +23,11 @@
     "src/osprey/examples/proof/safety/deadline_poll.osp (--memory=arc) :: timedBoxed",
     "src/osprey/examples/proof/safety/deadline_poll.osp (--memory=arc) :: timedSpin",
     "src/osprey/examples/proof/safety/tco_and_inline.osp (--memory=arc) :: checkPos",
+    "src/osprey/examples/proof/safety/tco_and_inline.osp (--memory=arc) :: main",
     "src/osprey/examples/proof/safety/tco_and_inline.osp (--memory=arc) :: tailCarried",
     "src/osprey/examples/proof/safety/tco_and_inline.osp (--memory=arc) :: tailGrowList",
     "src/osprey/examples/proof/safety/tco_and_inline.osp (--memory=arc) :: tailSumList",
+    "src/osprey/examples/proof/safety/try_finally.osp (--memory=arc) :: osp.any.str.union.ArithKind",
     "src/osprey/examples/proof/safety/try_finally.osp (--memory=arc) :: tryNestedCleanup",
     "src/osprey/examples/proof/safety/try_finally.osp (--memory=arc) :: tryWithCleanup",
     "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc) :: borrows",

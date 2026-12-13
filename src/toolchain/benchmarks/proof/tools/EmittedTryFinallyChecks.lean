@@ -72,4 +72,37 @@ theorem tryNestedCleanup_ledger (a b : Int) (r : St) (v : Val)
   run_follows_ledger EmittedTryFinallyMod.module 16 EmittedTryFinallyMod.«tryNestedCleanup»
     (argsFor EmittedTryFinallyMod.«tryNestedCleanup» a b) St.empty r v St.empty_good done
 
+/-! ### `osp.any.str.union.ArithKind`: exact tag-to-name dispatch -/
+
+def oneTag (tag : Int) : St :=
+  St.empty.allocated false 8 0 [(0, .int tag)] .raw
+
+theorem oneTag_good (tag : Int) : Good (oneTag tag) :=
+  allocBlk_preserves false 8 0 [(0, .int tag)] .raw St.empty 0 _ rfl St.empty_good
+
+def observeArithKind (tag : Int) : Option Val :=
+  match runFn EmittedTryFinallyMod.module 8 EmittedTryFinallyMod.«osp.any.str.union.ArithKind(ptr,i64)»
+      [.int 0, .ptr 0 0] (oneTag tag) with
+  | .ok (v, _) => some v
+  | .error _ => none
+
+theorem arithKind_overflow :
+    observeArithKind 0 = some (.int EmittedTryFinallyMod.«global:.str.0») := by kernel_rfl
+
+theorem arithKind_div_zero :
+    observeArithKind 1 = some (.int EmittedTryFinallyMod.«global:.str.1») := by kernel_rfl
+
+theorem arithKind_rem_zero :
+    observeArithKind 2 = some (.int EmittedTryFinallyMod.«global:.str.2») := by kernel_rfl
+
+theorem arithKind_unknown :
+    observeArithKind 99 = some (.int EmittedTryFinallyMod.«global:.str.3») := by kernel_rfl
+
+theorem arithKind_ledger (tag : Int) (r : St) (v : Val)
+    (done : runFn EmittedTryFinallyMod.module 8 EmittedTryFinallyMod.«osp.any.str.union.ArithKind(ptr,i64)»
+        [.int 0, .ptr 0 0] (oneTag tag) = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedTryFinallyMod.module 8 EmittedTryFinallyMod.«osp.any.str.union.ArithKind(ptr,i64)»
+    [.int 0, .ptr 0 0] (oneTag tag) r v (oneTag_good tag) done
+
 end EmittedTryFinallyChecks

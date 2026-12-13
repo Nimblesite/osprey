@@ -33,7 +33,7 @@ translate() {
   "$mlir_bin/opt" -O2 -S "$dir/checked.ll" -o "$dir/optimized.ll"
   "$mlir_bin/mlir-translate" --import-llvm "$dir/optimized.ll" 2> /dev/null |
     "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedTryFinallyMod tryWithCleanup tryNestedCleanup > "$dir/EmittedTryFinallyMod.lean"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedTryFinallyMod tryWithCleanup tryNestedCleanup osp.any.str.union.ArithKind > "$dir/EmittedTryFinallyMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedTryFinallyMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedTryFinallyMod.lean" >&2
     return 1
@@ -47,18 +47,18 @@ prove_module() {
 }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 2 of ' "$out/emitted/EmittedTryFinallyMod.lean"
+grep -m1 'Translated 3 of ' "$out/emitted/EmittedTryFinallyMod.lean"
 prove_module "$out/emitted" EmittedTryFinallyChecks
 
 # Also verify emitted cleanup on ownership and tracing GC backends.
 translate "$out/ownership.ll" "$out/ownership"
-grep -m1 'Translated 2 of ' "$out/ownership/EmittedTryFinallyMod.lean"
+grep -m1 'Translated 3 of ' "$out/ownership/EmittedTryFinallyMod.lean"
 prove_module "$out/ownership" EmittedTryFinallyChecks
-echo "VERIFIED backend=ownership (tryWithCleanup + tryNestedCleanup, liveHeap=0)"
+echo "VERIFIED backend=ownership (tryWithCleanup + tryNestedCleanup + ArithKind, liveHeap=0)"
 translate "$out/gc.ll" "$out/gc"
-grep -m1 'Translated 2 of ' "$out/gc/EmittedTryFinallyMod.lean"
+grep -m1 'Translated 3 of ' "$out/gc/EmittedTryFinallyMod.lean"
 prove_module "$out/gc" EmittedTryFinallyGcChecks
-echo "VERIFIED backend=gc (tryWithCleanup + tryNestedCleanup)"
+echo "VERIFIED backend=gc (tryWithCleanup + tryNestedCleanup + ArithKind)"
 
 export_and_replay() {
   local dir=$1 mod=$2 name=$3 axioms=$4
@@ -68,18 +68,20 @@ export_and_replay() {
 
 for dir in "$out/emitted" "$out/ownership"; do
   for name in tryWithCleanup_normal tryWithCleanup_div_zero tryWithCleanup_overflow \
-              tryNestedCleanup_normal tryNestedCleanup_div_zero tryNestedCleanup_outer_overflow; do
+              tryNestedCleanup_normal tryNestedCleanup_div_zero tryNestedCleanup_outer_overflow \
+              arithKind_overflow arithKind_div_zero arithKind_rem_zero arithKind_unknown; do
     spawn export_and_replay "$dir" EmittedTryFinallyChecks "$name" "none"
   done
-  for name in tryWithCleanup_ledger tryNestedCleanup_ledger; do
+  for name in tryWithCleanup_ledger tryNestedCleanup_ledger arithKind_ledger; do
     spawn export_and_replay "$dir" EmittedTryFinallyChecks "$name" "propext, Quot.sound"
   done
 done
 for name in tryWithCleanup_gc_normal tryWithCleanup_gc_div_zero tryWithCleanup_gc_overflow \
-            tryNestedCleanup_gc_normal tryNestedCleanup_gc_div_zero tryNestedCleanup_gc_outer_overflow; do
+            tryNestedCleanup_gc_normal tryNestedCleanup_gc_div_zero tryNestedCleanup_gc_outer_overflow \
+            arithKind_gc_overflow arithKind_gc_div_zero arithKind_gc_rem_zero arithKind_gc_unknown; do
   spawn export_and_replay "$out/gc" EmittedTryFinallyGcChecks "$name" "none"
 done
-for name in tryWithCleanup_gc_ledger tryNestedCleanup_gc_ledger; do
+for name in tryWithCleanup_gc_ledger tryNestedCleanup_gc_ledger arithKind_gc_ledger; do
   spawn export_and_replay "$out/gc" EmittedTryFinallyGcChecks "$name" "propext, Quot.sound"
 done
 await_all
@@ -122,3 +124,6 @@ reject skip-outer-cleanup "s/store i64 ${outer_reg}, i64\\* %r4/; skipped outer 
 # 3. Corrupt outer cleanup marker (`mark(2)` -> `mark(9)`).
 reject corrupt-cleanup-order "s/(${outer_reg} = add i64 %r[0-9]+), 2/\\1, 9/" \
   tryNestedCleanup_normal tryNestedCleanup_div_zero tryNestedCleanup_outer_overflow
+# 4. Corrupt the DivideByZero tag check (`1` -> `7`) in `osp.any.str.union.ArithKind`.
+reject corrupt-arith-kind "s/icmp eq i64 %r1, 1/icmp eq i64 %r1, 7/" \
+  arithKind_div_zero
