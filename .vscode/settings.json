@@ -27,7 +27,6 @@
   "deslop.embedding.model": "nomic-embed-text",
   "deslop.embedding.mode": "auto",
   "deslop.configPath": ".deslop.toml",
-  "osprey.server.compilerPath": "target/release/osprey",
   "osprey.diagnostics.exclude": [
     "**/failscompilation/**",
     "**/sample-registry/**",
