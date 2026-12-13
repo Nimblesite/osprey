@@ -131,10 +131,28 @@
   border-radius: var(--radius-lg);
   margin-bottom: var(--space-8);
 }
-.prose p { margin-bottom: var(--space-6); }
-.prose ul,
-.prose ol { margin-bottom: var(--space-6); }
-.prose li::marker { color: var(--primary-container); }
+.prose :is(p, ul, ol) { margin-bottom: var(--space-6); }
+.prose p:has(+ :is(ul, ol)) { margin-bottom: var(--space-4); }
+.prose :is(ul, ol):not(.video-transcript, .video-chapters ol) {
+  padding-inline-start: var(--space-5);
+  & > li { margin: 0; padding-inline-start: var(--space-1); }
+  & > li + li { margin-top: var(--space-3); }
+  & > li > :is(p, ul, ol) { margin-block: var(--space-2) 0; }
+  & > li::marker { color: var(--primary-container); }
+  &:is(ol) {
+    --indent: 2.25rem;
+    padding-inline-start: var(--indent);
+    & > li { position: relative; padding-inline-start: 0; }
+    & > li::marker { font-size: 0; }
+    & > li::before {
+      content: counter(list-item) / "";
+      position: absolute; inset-inline-start: calc(-1 * var(--indent)); top: 0.125rem;
+      display: grid; place-items: center; width: var(--space-6); height: var(--space-6);
+      border-radius: 50%; background: var(--nav-active); color: var(--primary-container);
+      font: 600 0.8125rem var(--font-mono);
+    }
+  }
+}
 .prose a { text-decoration: underline; text-underline-offset: 2px; }
 .prose strong { color: var(--on-surface); }
 /* Heading text is wrapped in a markdown anchor link — keep headings plain. */

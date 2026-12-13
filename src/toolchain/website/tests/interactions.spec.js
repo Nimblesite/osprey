@@ -265,6 +265,27 @@ test.describe("desktop interactions", () => {
   });
 });
 
+test("proof steps and bullets keep a clear gutter and separate wrapped items @safari", async ({ page }) => {
+  await page.goto("/docs/proofs/formal-verification/");
+  await page.evaluate(() => document.fonts.ready);
+  for (const [heading, count, indent] of [
+    ["how-osprey-proves-real-code", 5, 34],
+    ["the-problem-giving-memory-back", 3, 24],
+  ]) {
+    const list = page.locator(`#${heading} + p + :is(ol, ul)`);
+    await expect(list.getByRole("listitem")).toHaveCount(count);
+    const { gutter, gaps, overflow } = await list.evaluate(el => {
+      const rows = [...el.children].map(item => item.getBoundingClientRect());
+      const gutter = el.querySelector("strong").getBoundingClientRect().left - el.getBoundingClientRect().left;
+      const gaps = rows.slice(1).map((row, i) => row.top - rows[i].bottom);
+      return { gutter, gaps, overflow: el.scrollWidth - el.clientWidth };
+    });
+    expect(gutter).toBeGreaterThanOrEqual(indent);
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(10);
+    expect(overflow).toBeLessThanOrEqual(0);
+  }
+});
+
 test.describe("blog search and social metadata", () => {
   const path = "/blog/2026-07-25-semver-is-all-lies-please-stop/";
   const image = "https://www.ospreylang.dev/assets/images/blog/semver-is-all-lies-please-stop.png";
