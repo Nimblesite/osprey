@@ -7,6 +7,7 @@ Kernel-checked Lean 4 theorems closing the Round 8–9 adversarial & multishot f
 1. **Rule 5 (Capture-Closed Second-Class Capabilities):**
    - `non_capture_closed_closure_dangles` (OspreyPi6 G1/G2/G3)
    - `second_class_capture_closed_no_dangling_perform` (Brachthäuser et al. OOPSLA 2020)
+   - `closed_escape_summary_rejects_forwarding` and `propagation_marks_only_escapes`
 2. **Rule 4 (`finally` Env Release & `once` Abandonment):**
    - `finally_env_abort_leaks_without_edge` (OspreyPi5 Step 1–2, `finally.rs:54-58`)
    - `finally_env_exact_once_with_abort_edge`
@@ -82,6 +83,55 @@ theorem second_class_capture_closed_no_dangling_perform
     ∀ c ∈ caps, c.ownerDepth < liveDepth := by
   intro c hc
   exact Nat.lt_of_lt_of_le (scopeFloor_mem_lt caps c hc) hSecondClass
+
+/-- A formal escapes at a direct sink or by forwarding into an escaping formal.
+    A call of a confined callback is neither case. -/
+inductive EscapingFormal (sink : Nat → Bool) (forwards : Nat → Nat → Bool) : Nat → Prop where
+  | direct : sink formal = true → EscapingFormal sink forwards formal
+  | forwarded : forwards source target = true → EscapingFormal sink forwards target →
+      EscapingFormal sink forwards source
+
+/-- A saturated summary rejects every formal with a path to a sink, regardless
+    of the number of helper calls along the path. -/
+theorem closed_escape_summary_rejects_forwarding
+    (sink marked : Nat → Bool) (forwards : Nat → Nat → Bool)
+    (includesSink : ∀ i, sink i = true → marked i = true)
+    (closed : ∀ i j, forwards i j = true → marked j = true → marked i = true)
+    (i : Nat) (escapes : EscapingFormal sink forwards i) :
+    marked i = true := by
+  induction escapes with
+  | direct atSink => exact includesSink _ atSink
+  | forwarded edge _ downstream => exact closed _ _ edge downstream
+
+def propagateEscape (marked : Nat → Bool) (forwards : Nat → Nat → Bool)
+    (candidate downstream : Nat) : Bool :=
+  marked candidate || (forwards candidate downstream && marked downstream)
+
+/-- Reverse worklist propagation cannot mark a confined formal if every
+    seed is a sink (or has already been proved to reach one). -/
+theorem propagation_marks_only_escapes
+    (sink marked : Nat → Bool) (forwards : Nat → Nat → Bool)
+    (justified : ∀ i, marked i = true → EscapingFormal sink forwards i)
+    (i j : Nat) (step : propagateEscape marked forwards i j = true) :
+    EscapingFormal sink forwards i := by
+  have observed : (marked i || (forwards i j && marked j)) = true := step
+  cases before : marked i with
+  | true => exact justified i before
+  | false =>
+    cases edge : forwards i j with
+    | false =>
+      rw [before, edge] at observed
+      exact Bool.noConfusion observed
+    | true =>
+      rw [before, edge] at observed
+      exact .forwarded edge (justified j observed)
+
+theorem escape_propagates_through_two_helpers :
+    let edge := fun a b : Nat => (a == 0 && b == 1) || (a == 1 && b == 2)
+    let seed := fun i : Nat => i == 2
+    let first := fun i => propagateEscape seed edge i 2
+    propagateEscape first edge 0 1 = true ∧ propagateEscape first edge 3 1 = false :=
+  ⟨rfl, rfl⟩
 
 -- ============================================================================
 -- 2. Rule 4: `finally` Env Release & `once` Abandonment
@@ -371,6 +421,9 @@ theorem gpu_two_lane_div0_overflow_gives_div0 :
 
 #print axioms non_capture_closed_closure_dangles
 #print axioms second_class_capture_closed_no_dangling_perform
+#print axioms closed_escape_summary_rejects_forwarding
+#print axioms propagation_marks_only_escapes
+#print axioms escape_propagates_through_two_helpers
 #print axioms finally_env_abort_leaks_without_edge
 #print axioms finally_env_exact_once_with_abort_edge
 #print axioms once_abandon_body_finally_abort_forwarded

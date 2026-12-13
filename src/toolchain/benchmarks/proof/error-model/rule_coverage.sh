@@ -31,7 +31,7 @@ rule 4  "a handled abort runs the arm"                  EffectRowSoundness.lean 
 rule 4  "try … finally cleanup exactly once"            TryFinallyProofs.lean        cleanup_exactly_once cleanup_runs_last other_abort_passes_through
 rule 4  "Default and ML try … finally parity"           GapResolutionProofs.lean     default_and_ml_try_finally_lower_identically
 rule 5  "identity is the declaration; mask; instances"  ErrorModelProofs.lean        generative_decl_no_capture target_id_respects_mask target_id_respects_instance
-rule 5  "instances are second-class"                    Draft7AdversarialProofs.lean second_class_capture_closed_no_dangling_perform
+rule 5  "instances are second-class"                    Draft7AdversarialProofs.lean second_class_capture_closed_no_dangling_perform closed_escape_summary_rejects_forwarding propagation_marks_only_escapes escape_propagates_through_two_helpers
 rule 6  "?: is lazy and local"                          TrySurfaceProofs.lean        elvis_lazy elvis_failure_is_fallback try_elvis_literal_never_faults try_elvis_passes_user_abort
 rule 6  "?: on planned IR"                          compare/PlannedChecks.lean  or_zero_success or_zero_failure
 rule 7  "wildcard-free sum match breaks on new case"    TrySurfaceProofs.lean        new_case_breaks_every_strict_match catch_all_takes_the_new_case strict_match_runs_the_named_arm

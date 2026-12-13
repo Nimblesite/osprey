@@ -589,6 +589,10 @@ mutant_cases = (
     + [(multi_use_txt, *m) for m in multi_use_mutants]
     + [(positivity_txt, *m) for m in positivity_mutants]
     + [(server_txt, *m) for m in server_mutants]
+    + [((here / "Draft7AdversarialProofs.lean").read_text(), "capability-drops-forwarding",
+        "  marked candidate || (forwards candidate downstream && marked downstream)",
+        "  marked candidate",
+        "escape_propagates_through_two_helpers", "a helper can lose a forwarding edge")]
     + [(literal_copy_txt, "literal-copy-drops-suffix",
         "| [], rest => front ++ rest", "| [], _ => front",
         "sequential_stores_equal_copy", "the copy discards untouched slots")]
