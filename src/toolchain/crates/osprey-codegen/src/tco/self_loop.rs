@@ -48,6 +48,7 @@ pub(crate) struct SelfTailLoop {
     pub(crate) loop_frame_depth: usize,
     pub(crate) varying: Vec<VaryingParam>,
     pub(crate) invariants: Vec<(usize, String)>,
+    pub(crate) wasm_remainder: Option<String>,
 }
 
 impl SelfTailLoop {
@@ -94,6 +95,7 @@ pub(crate) fn begin_self_tco(
         return None;
     }
     let invariants = record_invariants(cg, parameters, &is_varying)?;
+    let wasm_remainder = super::remainder::prepare(cg, name, &param_names, body);
     let varying = allocate_varying_slots(
         cg,
         parameters,
@@ -108,6 +110,7 @@ pub(crate) fn begin_self_tco(
         param_names,
         varying,
         invariants,
+        wasm_remainder,
     ))
 }
 
@@ -163,6 +166,7 @@ fn enter_loop_header(
     param_names: Vec<String>,
     varying: Vec<VaryingParam>,
     invariants: Vec<(usize, String)>,
+    wasm_remainder: Option<String>,
 ) -> SelfTailLoop {
     let loop_label = cg.fresh_label();
     cg.emit(format!("br label %{loop_label}"));
@@ -180,6 +184,7 @@ fn enter_loop_header(
         loop_frame_depth,
         varying,
         invariants,
+        wasm_remainder,
     };
     cg.tail = TailState {
         active: Some(state.clone()),

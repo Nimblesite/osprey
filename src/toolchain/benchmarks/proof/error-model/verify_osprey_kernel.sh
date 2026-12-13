@@ -366,6 +366,13 @@ try_finally_mutants = [
      "  | some value => observeWasmReturn ⟨value, none⟩",
      "wasm_unguarded_primitive_preserves_pending",
      "primitive success discards an unchecked parent abort"),
+    ("wasm-zero-trip-remainder-checks-pending",
+     "def observeWasmRemainderFirst (clear : Bool) (pending value : Nat) : List Nat → Seen\n"
+     "  | [] => .answer (.success value)",
+     "def observeWasmRemainderFirst (clear : Bool) (pending value : Nat) : List Nat → Seen\n"
+     "  | [] => .unwinding pending",
+     "wasm_remainder_guard_first_taken",
+     "a zero-trip remainder loop observes an unrelated pending abort"),
 ]
 gap_mutants = [
     ("gap1-extern-omitted-total",

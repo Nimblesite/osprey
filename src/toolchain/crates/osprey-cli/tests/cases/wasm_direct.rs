@@ -110,12 +110,68 @@ fn llvm_wasm(path: &std::path::Path, action: &str) -> String {
 
 #[cfg(unix)]
 fn wasm_abort_guards(llvm: &str, symbol: &str) -> Option<usize> {
-    let (_, body) = llvm.split_once(&format!("@{symbol}("))?;
-    let (body, _) = body.split_once("\n}")?;
     Some(
-        body.matches("load i64, i64 addrspace(1)* @__osprey_abort_target")
+        wasm_body(llvm, symbol)?
+            .matches("load i64, i64 addrspace(1)* @__osprey_abort_target")
             .count(),
     )
+}
+
+#[cfg(unix)]
+fn wasm_body<'a>(llvm: &'a str, symbol: &str) -> Option<&'a str> {
+    let (_, body) = llvm.split_once(&format!("@{symbol}("))?;
+    body.split_once("\n}").map(|(body, _)| body)
+}
+
+#[cfg(unix)]
+#[test]
+fn llvm_wasm_remainder_loop_guards_the_first_taken_iteration() {
+    let project = super::repo_root().join("src/toolchain/benchmarks/cases/gcdsum");
+    let llvm = llvm_wasm(&project, "--llvm");
+    let symbol = "__osp_6x67636473756d_3x676364";
+    let body = wasm_body(&llvm, symbol).unwrap_or_default();
+    let guard = "load i64, i64 addrspace(1)* @__osprey_abort_target";
+    assert_eq!(wasm_abort_guards(&llvm, symbol), Some(1));
+    assert!(
+        body.split_once("srem i64 ")
+            .is_some_and(|(entry, back_edge)| {
+                entry.contains(guard) && !back_edge.contains(guard)
+            }),
+        "{body}"
+    );
+    let expected = std::fs::read_to_string(project.join("expected.txt")).expect("gcdsum golden");
+    assert_eq!(llvm_wasm(&project, "--run").trim(), expected.trim());
+}
+
+#[cfg(unix)]
+const WASM_REMAINDER_BOUNDARIES: &str = r"
+fn remainder(a, b) = a % b
+fn reduce(a, b) = match b {
+    0 => a
+    _ => reduce(b, remainder(a, b))
+}
+fn report(work) = match try work() {
+    Success { value } => print(value)
+    Failure { error } => print(error.kind)
+}
+report(|| => reduce(128, 0))
+report(|| => reduce(54, 24))
+report(|| => reduce(-45, 15))
+report(|| => reduce(-9223372036854775807 - 1, -1))
+";
+
+#[cfg(unix)]
+#[test]
+fn llvm_wasm_remainder_preserves_zero_trips_and_signed_minimum() {
+    let directory = super::temp_dir("wasm_remainder_boundaries");
+    let source = directory.join("remainder.osp");
+    std::fs::write(&source, WASM_REMAINDER_BOUNDARIES).expect("remainder fixture");
+    let llvm = llvm_wasm(&source, "--llvm");
+    let body = wasm_body(&llvm, "reduce").unwrap_or_default();
+    assert!(body.contains("srem i64 "), "{body}");
+    assert_eq!(wasm_abort_guards(&llvm, "reduce"), Some(1));
+    assert_eq!(llvm_wasm(&source, "--run"), "128\n6\n15\n-1\n");
+    drop(std::fs::remove_dir_all(directory));
 }
 
 #[cfg(unix)]

@@ -170,6 +170,11 @@ fn call_with_values_tail(
     };
     crate::arc::give_arguments(cg, name, &coerced);
     let abi = crate::effects::user_fn_abort_abi(cg, name);
+    if let [left, right] = coerced.as_slice()
+        && crate::tco::remainder::is_loop_step(cg, name)
+    {
+        return crate::arithmetic::remainder(cg, left.clone(), right.clone());
+    }
     if abi == crate::effects::FnAbortAbi::WasmGlobal
         && !is_tail
         && let Some(value) = crate::effects::wasm_primitive::call(cg, name, &coerced)?

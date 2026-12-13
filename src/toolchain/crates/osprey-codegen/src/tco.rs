@@ -6,6 +6,7 @@
 //! both the value and every `Arith.overflow` trap.
 
 mod arith;
+pub(crate) mod remainder;
 mod scan;
 mod self_loop;
 pub(crate) use arith::{record_arith_summary, unwrap_block, ArithSummaries};

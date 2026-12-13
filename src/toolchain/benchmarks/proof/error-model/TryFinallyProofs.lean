@@ -182,4 +182,31 @@ theorem wasm_guarded_primitive (operand : Option Nat) (onFault : Seen) :
 theorem wasm_unguarded_primitive_preserves_pending (pending value : Nat) (onFault : Seen) :
     observeWasmPrimitive (some pending) (some value) onFault = .unwinding pending := rfl
 
+def observeWasmRemainderLoop (clear : Bool) (pending value : Nat) : List Nat → Seen
+  | [] => .answer (.success value)
+  | _ :: tail => if clear then observeWasmRemainderLoop clear pending value tail else .unwinding pending
+
+def observeWasmRemainderFirst (clear : Bool) (pending value : Nat) : List Nat → Seen
+  | [] => .answer (.success value)
+  | _ :: _ => if clear then .answer (.success value) else .unwinding pending
+
+theorem wasm_remainder_clear_loop (pending value : Nat) (steps : List Nat) :
+    observeWasmRemainderLoop true pending value steps = .answer (.success value) := by
+  induction steps with
+  | nil => rfl
+  | cons _ tail ih =>
+    change observeWasmRemainderLoop true pending value tail = .answer (.success value)
+    exact ih
+
+/-- Each taken step executes nonzero remainder with immutable scalar operands,
+so it cannot update the incoming pending target. Empty loops execute no check. -/
+theorem wasm_remainder_guard_first_taken (clear : Bool) (pending value : Nat) (steps : List Nat) :
+    observeWasmRemainderLoop clear pending value steps =
+      observeWasmRemainderFirst clear pending value steps := by
+  cases clear with
+  | true => cases steps with
+    | nil => rfl
+    | cons _ tail => exact wasm_remainder_clear_loop pending value tail
+  | false => cases steps <;> rfl
+
 end TryFinally
