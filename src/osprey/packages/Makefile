@@ -23,6 +23,7 @@ package-coverage: build
 ##   hashing, workspace and registry suites run in Nimblesite/osprey-packages. [REPO-SPLIT]
 package-checks: build
 	node scripts/packages/verify-package-licenses.mjs
+	node scripts/packages/verify-vendored-upstreams.mjs
 	node --test scripts/packages/test-package-licenses.mjs
 
 ## package-coverage-record: Write dated measurements to
@@ -73,34 +74,17 @@ express-oracle:
 FLUTTER_UPSTREAM ?= ../flutter-upstream
 FLUTTER_TEST_REVISION := d3dd271dd42ddc96885bbb1a085665a12dd3a290
 
-## flutter-test-source: Compare vendored widget tests and helpers with their original Git blobs.
-.PHONY: flutter-test-source
-flutter-test-source:
-	@set -eu; base=src/osprey/packages/flutter_test/tests; \
-	for file in "$$base"/material/*.dart "$$base"/widgets/*.dart "$$base"/LICENSE; do \
-	  rel=$${file#"$$base"/}; upstream=packages/flutter/test/$$rel; \
-	  if [ "$$rel" = LICENSE ]; then upstream=packages/flutter/LICENSE; fi; \
-	  expected=$$(git -C "$(FLUTTER_UPSTREAM)" rev-parse --verify "$(FLUTTER_TEST_REVISION):$$upstream"); \
-	  test "$$(git hash-object --no-filters "$$file")" = "$$expected" || { echo "Flutter source differs: $$rel" >&2; exit 1; }; \
-	done
-
-## flutter-library-source: Verify the complete Dart source inventory of the verbatim Flutter libraries.
-.PHONY: flutter-library-source
-flutter-library-source:
-	@set -eu; for package in flutter flutter_test; do \
-	  upstream=packages/$$package/lib; local=src/osprey/$$upstream; \
-	  tree=$$(git -C "$(FLUTTER_UPSTREAM)" ls-tree -r "$(FLUTTER_TEST_REVISION)" -- "$$upstream"); \
-	  paths=$$(printf '%s\n' "$$tree" | awk -F '\t' '$$2 ~ /\.dart$$/ { print $$2 }' | LC_ALL=C sort); \
-	  actual=$$(cd src/osprey && find "$$upstream" -type f -name '*.dart' | LC_ALL=C sort); \
-	  test -n "$$paths" && test "$$actual" = "$$paths" || { echo "Flutter Dart source inventory differs: $$package" >&2; exit 1; }; \
-	  expected=$$(printf '%s\n' "$$tree" | awk '$$NF ~ /\.dart$$/ { print $$3 }'); \
-	  actual=$$(printf '%s\n' "$$tree" | awk -F '\t' '$$2 ~ /\.dart$$/ { print "src/osprey/" $$2 }' | git hash-object --stdin-paths --no-filters); \
-	  test "$$actual" = "$$expected" || { echo "Flutter Dart source content differs: $$local" >&2; exit 1; }; \
-	done
+## vendored-upstreams: Fetch each pinned upstream's trees (no blobs, no clone) and
+##   check every vendored Flutter, go_router, url_launcher, window_size and
+##   platform-interface file against its upstream Git blob. Expect
+##   "Vendored upstreams: 833 files blob-identical". [PACKAGE-LICENSES]
+.PHONY: vendored-upstreams
+vendored-upstreams:
+	node scripts/packages/verify-vendored-upstreams.mjs
 
 ## flutter-adaptive-reference: Run Bookstore's upstream adaptive widget and package suites on Flutter.
 .PHONY: flutter-adaptive-reference
-flutter-adaptive-reference: flutter-test-source
+flutter-adaptive-reference: vendored-upstreams
 	bash scripts/tests/flutter-adaptive-reference.sh "$(FLUTTER_UPSTREAM)" "$(FLUTTER_TEST_REVISION)"
 
 FLUTTER_SAMPLES ?= target/flutter-hello/flutter-samples
@@ -125,7 +109,7 @@ bookstore-mobile-reference:
 
 ## flutter-upstream-suites: Run the pinned Flutter Material and widget suites under GC and ARC (SUITE=material/divider_test.dart).
 .PHONY: flutter-upstream-suites
-flutter-upstream-suites: build flutter-library-source
+flutter-upstream-suites: build vendored-upstreams
 	bash scripts/tests/flutter-upstream-suites.sh "$(BIN)" "$(SUITE)" "$(FLUTTER_UPSTREAM)" "$(FLUTTER_TEST_REVISION)"
 
 ## flutter-test: Run the Dart-flavor @osprey/flutter and @osprey/flutter_test

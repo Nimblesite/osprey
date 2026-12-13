@@ -44,6 +44,23 @@
           "notice_attribution": [
             "The Flutter Authors"
           ]
+        },
+        {
+          "component": "flutter-patent-grant",
+          "repository": "https://github.com/flutter/flutter",
+          "reference": "d3dd271dd42ddc96885bbb1a085665a12dd3a290",
+          "file": "LICENSES/Flutter-PATENT_GRANT.txt",
+          "sha256": "e33767403dfe88f4a0786ebaa8b44d27d2427112ca9aef68d74bc443938df606",
+          "source": "https://github.com/flutter/flutter/blob/d3dd271dd42ddc96885bbb1a085665a12dd3a290/PATENT_GRANT",
+          "git_blob_sha1": "0df0589687ef195d09dd23688ca4949bf769ed34",
+          "applies_to": [
+            "lib",
+            "src"
+          ],
+          "basis": "Google's patent grant to recipients of the Flutter implementation at commit d3dd271dd, shipped beside the BSD text that lib/ and its port carry.",
+          "notice_attribution": [
+            "Google"
+          ]
         }
       ],
       "references": [],

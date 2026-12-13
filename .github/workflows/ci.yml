@@ -317,6 +317,11 @@ jobs:
       - name: Package licence guard regressions
         run: node --test scripts/packages/test-package-licenses.mjs
 
+      # NOTICE.md files say upstream code is reproduced unchanged; this keeps
+      # that true by checking every vendored file against its upstream blob.
+      - name: Vendored upstream sources unchanged
+        run: node scripts/packages/verify-vendored-upstreams.mjs
+
       - name: Package coverage wiring contracts
         run: |
           python3 scripts/packages/test-package-coverage.py

@@ -7,7 +7,7 @@ default_namespace = "window_size"
 [package]
 name = "@osprey/window_size"
 license = "MIT AND Apache-2.0"
-summary = "Desktop window sizing utilities ported from flutter-desktop-embedding"
+summary = "Desktop window sizing API ported from flutter-desktop-embedding; operations are no-op stubs today"
 keywords = ["flutter", "window_size", "dart"]
 
 [modules]
