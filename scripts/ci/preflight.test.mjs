@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { withTempDir } from './ci-bundle-fixture.mjs'
@@ -182,17 +182,18 @@ test('a step gated on a matrix value runs only in the rows that set it', () => {
 
 test('every make ci line names a target its Makefile defines', () => {
   // A target that moved to a split repository leaves make ci unable to finish, so the stamp
-  // the push lock needs can never be written [CI-PUSH-LOCK] [REPO-SPLIT].
-  const resolves = (directory, target) => {
-    const dry = spawnSync('make', ['-n', '-C', directory, target], { encoding: 'utf8' })
-    return dry.error === undefined && dry.status === 0 ? '' : `${dry.error ?? ''}${dry.stderr}`
+  // the push lock needs can never be written [CI-PUSH-LOCK] [REPO-SPLIT]. Read the rule from the
+  // Makefile text: `make -n` would still run every recursive $(MAKE) line.
+  const defines = (directory, target) => {
+    const makefile = join(directory, 'Makefile')
+    return existsSync(makefile) && new RegExp(`^${target}:`, 'm').test(readFileSync(makefile, 'utf8'))
   }
-  assert.notEqual(resolves('src/toolchain/targets/missing', 'bank'), '', 'a missing directory fails')
-  assert.notEqual(resolves('src/toolchain/targets/tests', 'inbox'), '', 'a missing target fails')
+  assert.equal(defines('src/toolchain/targets/missing', 'bank'), false, 'a missing directory fails')
+  assert.equal(defines('src/toolchain/targets/tests', 'inbox'), false, 'a missing target fails')
   const lines = makeRecipe('ci').filter((line) => line.startsWith('$(MAKE) -C '))
   assert.ok(lines.length > 0, 'make ci delegates to subdirectory targets')
   for (const line of lines) {
     const [directory, target] = line.slice('$(MAKE) -C '.length).split(/\s+/)
-    assert.equal(resolves(directory, target), '', line)
+    assert.ok(defines(directory, target), line)
   }
 })
