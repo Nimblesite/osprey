@@ -82,7 +82,7 @@ fn runFoldCombineAbort(i: int) = {
     }))
 }
 
-test("aborting list builders, sort buffers, and managed folds release all allocations", fn() => {
+fn checkCleanup() = {
     let m = fold(range(0, 30), 0, fn(a, i) => wrapAdd(a, runMapAbort(i)))
     let d = fold(range(0, 10), 0, fn(a, i) => wrapAdd(a, runDeepTrieAbort(i)))
     let f = fold(range(0, 30), 0, fn(a, i) => wrapAdd(a, runFilterAbort(i)))
@@ -95,4 +95,6 @@ test("aborting list builders, sort buffers, and managed folds release all alloca
         "${m}:${d}:${f}:${u}:${n}:${s}:${fm}:${fc}",
         "30:10:30:30:30:30:30:30"
     )
-})
+}
+
+test("aborting list builders, sort buffers, and managed folds release all allocations", checkCleanup)
