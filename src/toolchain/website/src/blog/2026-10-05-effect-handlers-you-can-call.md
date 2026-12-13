@@ -27,6 +27,8 @@ Osprey's handlers changed shape over the last month. A handler is now a value yo
 
 `handler` builds a value; creating it runs nothing. `disk(onSave)` installs storage around the whole call chain: `onSave` → `saveDraft` → `Drafts.save`. The program writes one draft. Neither intermediate function needs a storage parameter. A test can replace `writeFile(path, text)` in the handler with `Failure { error: "offline" }` to exercise the same callback's retry path without writing a file.
 
+{% figure "/assets/images/blog/handlers-callable-drafts-playground.png", "Osprey Playground running a callable Drafts handler around saveDraft and printing Saved 8 bytes", "Building a Drafts handler as an ordinary value and calling it around saveDraft without threading storage parameters." %}
+
 The ML flavor spells the same program with layout and currying:
 
 ```osprey-ml
@@ -50,6 +52,8 @@ print(saveDraft())
 ```
 
 The checker follows requests through helpers, lambdas passed to higher-order functions and fibers. Editor hover, signature help and generated API docs list the operations a function's callers must provide, including ones requested deep inside its helpers.
+
+{% figure "/assets/images/blog/handlers-missing-handler-error.png", "Osprey Playground compile diagnostic rejecting unhandled Drafts.save at program entry", "Leaving Drafts.save unhandled stops the build immediately and names the missing handler and operation." %}
 
 ## `handle` covers the rest of the block
 
@@ -99,6 +103,8 @@ print(console(|| => tagged(transfer)))
 [audit] credit
 done
 ```
+
+{% figure "/assets/images/blog/handlers-compose-audit-playground.png", "Osprey Playground composing console and tagged Log handlers to prefix every line with [audit]", "An inner handler arm runs outside itself, forwarding [audit]-prefixed messages to the outer console handler." %}
 
 ## The declaration decides value or control
 
@@ -171,6 +177,8 @@ print("${try area(big, 4)} / ${try area(3, 4)} / ${wrapMul(big, 4)} / ${satMul(b
 Failure({ kind: Overflow }) / Success(12) / 0 / 9223372036854775807
 ```
 
+{% figure "/assets/images/blog/handlers-control-confirm-arith-playground.png", "Osprey Playground showing control Confirm resume vs cancel alongside sealed Arith overflow caught by try, wrapMul, and satMul", "Declared control arms resume or cancel explicitly, while try catches sealed Arith overflow alongside wrapMul and satMul." %}
+
 `Arith` is sealed: no user handler may answer it with a substitute number, so a fault is either caught as a `Failure` or chosen away up front. Constant expressions are folded at compile time, and division by a non-zero literal needs no `try`. The [arithmetic effects specification](/spec/0037-arithmeticeffects/) covers division, remainders and floating point.
 
 ## Interpret a handler at compile time
@@ -193,6 +201,8 @@ https://eu.example.com
 ```
 
 The LLVM IR for this program contains no handler-stack calls. Ordinary computation, such as the string concatenation, still runs. The compiler rejects a static handler for a `control` operation, or one whose arm calls a runtime builtin such as `print`.
+
+{% figure "/assets/images/blog/handlers-static-llvm-ir.png", "Side-by-side handle static Config source, emitted LLVM IR with zero handler-stack calls, and verified program output", "handle static resolves Config.region at compile time, emitting LLVM IR with no runtime handler lookup." %}
 
 At runtime, the compiler gives each effect operation a dense number, so finding the active handler for a `perform` is one array read.
 

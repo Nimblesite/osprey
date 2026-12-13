@@ -7,6 +7,9 @@ date: 2026-11-24
 tags: ["blog", "error-handling", "callbacks", "functional-programming", "language-design"]
 author: "Christian Findlay"
 readingTime: 5
+image: /assets/images/blog/flat-use-hero.png
+imageWebp: /assets/images/blog/flat-use-hero.webp
+imageAlt: "Side-by-side nested andThen callback pyramid and flat Osprey use pipeline producing verified output with byte-identical LLVM IR"
 ---
 
 Some code is a chain of steps where each step can fail: find a customer, check their credit, bill them. When each step takes the rest of the work as a callback, every step nests one level deeper than the last one. The code drifts to the right and ends in a row of closing brackets. JavaScript developers call this callback hell, and the same shape appears in any language that chains `Result` values through closures.
@@ -66,6 +69,8 @@ refused: no customer 3
 
 Each step is one line. The first failure stops the chain, and its message reaches the caller unchanged.
 
+{% figure "/assets/images/blog/flat-use-order-playground.png", "Osprey Playground running the flat use customer order pipeline and printing Ada owes 120, Bob over limit, and no customer 3", "Running the flat use pipeline in the Osprey Playground produces all three success and refusal cases cleanly." %}
+
 ## What `use` means
 
 `use p <- f(a, b)` is shorthand for `f(a, b, fn(p) => <the rest of the block>)`. The rest of the block becomes the last argument to the call, a callback that receives `p`.
@@ -107,6 +112,8 @@ leave outer
 - `use a, b <- f(...)` passes a callback with two parameters.
 - `use` works in any block: a function body, a match arm, a handler arm or a lambda.
 
+{% figure "/assets/images/blog/flat-use-withlog-playground.png", "Osprey Playground running zero-argument use <- withLog scopes entering outer and inner before leaving in reverse order", "Zero-argument use <- withLog wraps setup and teardown around the rest of a block without extra indentation." %}
+
 ## In the ML flavor
 
 In the ML flavor, which uses indentation instead of braces, the same function reads:
@@ -118,6 +125,8 @@ order id =
     use invoice <- andThen (bill customer)
     Success(value = "${invoice.name} owes ${invoice.total}")
 ```
+
+{% figure "/assets/images/blog/flat-use-ml-flavor-playground.png", "Osprey Playground running the ML flavor (.ospml) version of the flat use order pipeline with indentation syntax", "The indentation-based ML flavor lowers the exact same flat use pipeline to identical output." %}
 
 ## Compared with async/await, do notation and `?`
 
@@ -142,6 +151,8 @@ Each of these is a compile error that names the fix:
 ```text
 `andThen` passes 1 value to its callback, but this callback takes 2: take 1, or bind 1 with `use`
 ```
+
+{% figure "/assets/images/blog/flat-use-arity-error-playground.png", "Osprey Playground compile error rejecting a two-parameter use binding on andThen with an exact fix suggestion", "Binding the wrong number of values with use stops compilation with the exact callback arity fix." %}
 
 `use` is now a keyword in both flavors, so it can no longer name a variable, parameter or function. A method may still be called `use`: `app.use(log)` is an ordinary method call.
 

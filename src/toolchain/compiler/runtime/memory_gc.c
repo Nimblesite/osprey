@@ -376,17 +376,27 @@ void osp_mem_boot(void) {
   run_parent_watch();
 }
 
-OspStringSpan g_osp_string_span = {0, UINTPTR_MAX};
+_Atomic uint8_t g_osp_has_nul_string = 0;
+
+__attribute__((noinline))
+static void *gc_alloc_string_tagged(int64_t size) {
+  if (size < 1 || (uint64_t)size > UINT32_MAX) return NULL;
+  osp_mark_nul_string();
+  return gc_alloc((size_t)size, GC_STRING | GC_LEAF);
+}
 
 // [PORT-STRING-NUL-OWNERSHIP] Length lives in the existing bounded allocation entry.
 void *osp_alloc_tagged(int64_t size, int64_t meta) {
-  bool text = (meta & 0xFF) == OSP_MEM_STRING;
-  if ((size > 0 && (uint64_t)size > SIZE_MAX) ||
-      (text && (size < 1 || (uint64_t)size > UINT32_MAX))) return NULL;
-  uint32_t flags = text ? (GC_STRING | GC_LEAF) : gc_final_flags(meta);
-  void *p = gc_alloc(size > 0 ? (size_t)size : 0, flags);
-  if (text && p) osp_string_span_record(p);
-  return p;
+  if (__builtin_expect((meta & 0xFF) == OSP_MEM_STRING, 0)) {
+    return gc_alloc_string_tagged(size);
+  }
+  if (size > 0 && (uint64_t)size > SIZE_MAX) return NULL;
+  return gc_alloc(size > 0 ? (size_t)size : 0, gc_final_flags(meta));
+}
+
+void *osp_alloc_string(size_t size) {
+  if (size < 1 || size > UINT32_MAX) return NULL;
+  return gc_alloc(size, GC_STRING | GC_LEAF);
 }
 
 int64_t osp_mem_string_length(const void *p) {
@@ -460,7 +470,7 @@ void osp_mem_set_layout(void *p, int64_t meta) {
   OspGcMeta *e = gc_lookup_mt((uintptr_t)p);
   // Existing finalizer ownership is unchanged.
   if (e) {
-    if ((meta & 0xFF) == OSP_MEM_STRING) osp_string_span_record(p);
+    if ((meta & 0xFF) == OSP_MEM_STRING) osp_mark_nul_string();
     gc_mark_release(e, (gc_mark_load(e) & ~(GC_STRING | GC_LEAF)) | gc_layout_flags(meta));
   }
   heap_unlock();

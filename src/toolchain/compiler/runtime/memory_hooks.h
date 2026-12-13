@@ -42,38 +42,25 @@
 #define OSP_MEM_CHANNEL_HANDLE (OSP_MEM_LIST_HDR_EXTERN | (3 << 8))
 // -1 means no live STRING allocation owns this address (never an empty value).
 int64_t osp_mem_string_length(const void *p);
-// Monotonic address span of OSP_MEM_STRING allocations stored bitwise-inverted
-// so conservative GC data-segment scanning never mistakes the bounds for roots
-// (every aligned heap base ends in 000, so ~base ends in 111). Pointers outside
-// [~lo_inv, ~hi_inv] (e.g. rodata literals) skip the out-of-line lookup.
-typedef struct {
-  _Atomic uintptr_t lo_inv;
-  _Atomic uintptr_t hi_inv;
-} OspStringSpan;
-extern OspStringSpan g_osp_string_span;
+// Monotonic 0->1 flag tripped once any OSP_MEM_STRING may hold an embedded NUL
+// (direct osp_alloc_tagged(..., OSP_MEM_STRING), osp_mem_set_layout(...,
+// OSP_MEM_STRING), or osp_string_dup_internal copying a NUL byte). Stored as a
+// byte so conservative GC never mistakes it for a pointer root; while 0, HAMT
+// and string ops skip out-of-line length probes on both literals and heap text.
+extern _Atomic uint8_t g_osp_has_nul_string;
 
-static inline void osp_string_span_record(const void *p) {
-  uintptr_t inv = ~(uintptr_t)p;
-  uintptr_t lo = atomic_load_explicit(&g_osp_string_span.lo_inv, memory_order_acquire);
-  while (inv > lo && !atomic_compare_exchange_weak_explicit(
-                         &g_osp_string_span.lo_inv, &lo, inv, memory_order_acq_rel,
-                         memory_order_acquire)) {}
-  uintptr_t hi = atomic_load_explicit(&g_osp_string_span.hi_inv, memory_order_acquire);
-  while (inv < hi && !atomic_compare_exchange_weak_explicit(
-                         &g_osp_string_span.hi_inv, &hi, inv, memory_order_acq_rel,
-                         memory_order_acquire)) {}
+static inline void osp_mark_nul_string(void) {
+  if (!atomic_load_explicit(&g_osp_has_nul_string, memory_order_relaxed)) {
+    atomic_store_explicit(&g_osp_has_nul_string, 1, memory_order_release);
+  }
 }
 
-static inline bool osp_string_in_span(const void *p) {
-  uintptr_t inv = ~(uintptr_t)p;
-  uintptr_t lo = atomic_load_explicit(&g_osp_string_span.lo_inv, memory_order_relaxed);
-  uintptr_t hi = atomic_load_explicit(&g_osp_string_span.hi_inv, memory_order_relaxed);
-  return inv <= lo && inv >= hi;
+static inline bool osp_has_nul_string(void) {
+  return atomic_load_explicit(&g_osp_has_nul_string, memory_order_relaxed) != 0;
 }
 
-static inline int64_t osp_mem_string_length_fast(const void *p) {
-  if (__builtin_expect(!osp_string_in_span(p), 1)) return -1;
-  return osp_mem_string_length(p);
+static inline int64_t osp_mem_string_length_if_nul(const void *p) {
+  return __builtin_expect(osp_has_nul_string(), 0) ? osp_mem_string_length(p) : -1;
 }
 
 // The bit marking the pointer-sized slot at byte offset `off` (use with offsetof so
@@ -104,6 +91,9 @@ void osp_stack_guard_arm(void);
 
 // Layout-carrying allocation (every backend defines it; default/gc ignore meta).
 void *osp_alloc_tagged(int64_t size, int64_t meta);
+// Allocate tracked OSP_MEM_STRING bytes without tripping g_osp_has_nul_string;
+// string constructors call osp_mark_nul_string() only when writing an embedded NUL.
+void *osp_alloc_string(size_t size);
 
 // Layout-carrying allocation the caller PROMISES to fully initialize before the
 // block can be dropped: every masked word is stored, so the ARC backend skips

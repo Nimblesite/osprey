@@ -62,19 +62,42 @@ void test_keys_equal_strings(void) {
   CHECK(osprey_map_keys_equal(KS, 0, skey("\xff")) == 0);
   CHECK(osprey_map_keys_equal(KS, 0, 0) == 1);
 
+  /* Plain heap-allocated OSP_MEM_STRING keys via osp_alloc_string stay on the
+     fast C-string HAMT path without tripping g_osp_has_nul_string. */
+  char *plain_a = osp_alloc_string(5);
+  char *plain_b = osp_alloc_string(5);
+  memcpy(plain_a, "heap", 5);
+  memcpy(plain_b, "heap", 5);
+  CHECK(!osp_has_nul_string());
+  CHECK(osp_mem_string_length(plain_a) == 4);
+  CHECK(osprey_map_keys_equal(KS, skey(plain_a), skey(plain_b)) == 1);
+  CHECK(osprey_map_keys_equal(KS, skey(plain_a), skey("heap")) == 1);
+  CHECK(osprey_map_hash_key(KS, skey(plain_a)) == osprey_map_hash_key(KS, skey("heap")));
+  OspreyMap *mp = osprey_map_set_of(osprey_map_empty(KS), skey(plain_a), 99, 0);
+  int64_t plain_out = 0;
+  CHECK(osprey_map_try_get(mp, skey(plain_b), &plain_out) == 1 && plain_out == 99);
+  CHECK(osprey_map_try_get(mp, skey("heap"), &plain_out) == 1 && plain_out == 99);
+  osp_release(plain_a);
+  osp_release(plain_b);
+
   /* [PORT-STRING-NUL-KEYS] Embedded NUL bytes in OSP_MEM_STRING keys must not
      truncate hashing, equality, or HAMT storage (OF-15, #552), including a
      block allocated RAW and re-stamped OSP_MEM_STRING before any direct
-     OSP_MEM_STRING allocation widens the string address span. */
+     OSP_MEM_STRING allocation trips g_osp_has_nul_string. */
   char *retag_a = osp_alloc_tagged(4, OSP_MEM_RAW);
   char *retag_b = osp_alloc_tagged(4, OSP_MEM_RAW);
   memcpy(retag_a, "x\0y", 4);
   memcpy(retag_b, "x\0z", 4);
   osp_mem_set_layout(retag_a, OSP_MEM_STRING);
   osp_mem_set_layout(retag_b, OSP_MEM_STRING);
+  CHECK(osp_has_nul_string());
   CHECK(osprey_map_keys_equal(KS, skey(retag_a), skey(retag_b)) == 0);
   CHECK(osprey_map_keys_equal(KS, skey(retag_a), skey("x")) == 0);
   CHECK(osprey_map_hash_key(KS, skey(retag_a)) != osprey_map_hash_key(KS, skey("x")));
+  char stack_x[4] = "x";
+  CHECK(osprey_map_keys_equal(KS, skey(retag_a), skey(stack_x)) == 0);
+  CHECK(osprey_map_keys_equal(KS, skey("x"), skey(stack_x)) == 1);
+  CHECK(osprey_map_hash_key(KS, skey("x")) == osprey_map_hash_key(KS, skey(stack_x)));
   osp_release(retag_a);
   osp_release(retag_b);
 

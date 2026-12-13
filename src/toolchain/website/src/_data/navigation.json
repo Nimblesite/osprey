@@ -23,7 +23,7 @@
     },
     {
       "text": "Discord",
-      "url": "https://discord.gg/EGk3XhcGyy",
+      "url": "https://discord.gg/VvFk7kuBNE",
       "external": true,
       "cta": true
     }
@@ -186,6 +186,10 @@
           "url": "/docs/releases/"
         },
         {
+          "text": "Issue graph",
+          "url": "/docs/issue-graph/"
+        },
+        {
           "text": "Contributing",
           "url": "/docs/contributing/"
         },
@@ -297,7 +301,7 @@
         },
         {
           "text": "Discord",
-          "url": "https://discord.gg/EGk3XhcGyy"
+          "url": "https://discord.gg/VvFk7kuBNE"
         },
         {
           "text": "GitHub",

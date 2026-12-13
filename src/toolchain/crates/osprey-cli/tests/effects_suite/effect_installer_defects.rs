@@ -265,7 +265,7 @@ fn a_handler_arm_reads_a_mut_cell_into_an_inferred_result_helper() {
     assert_eq!(
         transcript,
         format!(
-            "0\n\n{}\n  11:8  warning: The parameter `amount` of handler `Charge.charge` is never used. Remove it. Only if the operation's signature requires it, rename it `_amount`.\n  11:8  warning: The failure payload `message` is never read. Bind it to `_` to discard it.\n\n2 warnings (unused-handler-parameter, unused-result)\n",
+            "0\n\n{}\n  11:8  warning: The parameter `amount` of handler `Charge.charge` is never used. Remove it. Only if the operation's signature requires it, rename it `_amount`.\n  13:12  warning: The failure payload `message` is never read. Bind it to `_` to discard it.\n\n2 warnings (unused-handler-parameter, unused-result)\n",
             path.display()
         ),
         "the arm did not read the promoted mutable cell"

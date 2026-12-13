@@ -57,6 +57,8 @@ declined: Bob needs 120, has 50
 fallback
 ```
 
+{% figure "/assets/images/blog/error-handling-checkout-playground.png", "Osprey Playground running the flat use customer checkout pipeline and printing charged Ada 120, declined Bob, and fallback", "Running the checkout pipeline in the Playground shows top-to-bottom use chaining and ?: fallback in action." %}
+
 Three things keep this ergonomic:
 
 1. **Top-to-bottom reading.** Each `use` step binds the success value and short-circuits on the first failure. The parser rewrites it to ordinary calls, so runtime output is byte-identical.
@@ -92,11 +94,15 @@ fn reportSettlement(entries: List<int>, feeBps: int) =
     }
 ```
 
+{% figure "/assets/images/blog/error-handling-settle-ledger-try-playground.png", "Osprey Playground running settleLedger under one try boundary, settling valid entries and catching ledger overflow as a typed ArithKind Failure", "One try boundary around settleLedger keeps ordinary arithmetic clean and catches overflow as a typed Failure." %}
+
 When a block also owns a resource, `try { ... } finally { ... }` guarantees cleanup runs once whether the body succeeds or faults:
 
 ```osprey
 let summary = try { work(conn) } finally { close(conn) }
 ```
+
+{% figure "/assets/images/blog/error-handling-try-finally-flow.png", "Osprey try/finally control flow showing guaranteed single cleanup whether the protected block succeeds or faults", "try { ... } finally { ... } runs cleanup exactly once on both normal return and arithmetic fault." %}
 
 This works consistently across Osprey's syntax flavors: Default and ML use `try`, while Python, TypeScript, and Dart flavors spell it `attempt(lambda: ...)` / `attempt(() => ...)`. For hashing or DSP where wraparound or clamping is intentional, `wrapAdd` and `satAdd` need no `try` at all. Even GPU kernels follow the same rule, returning `Result<GpuBuffer<T>, ArithFault>` at the kernel boundary instead of aborting the process.
 
@@ -109,6 +115,8 @@ Shipped `0.39.2` spells errors `Error { message }` with a `string` payload. The 
 - **`Option<T>` for absence, not failure.** Missing values (`input()`, `discardError`) use `Option<T>` (`Some { value }` | `None`), keeping normal absence distinct from errors—with zero `null` references.
 - **Typed deadlines on background work.** `spawn(deadline: 2000)` bounds a worker in milliseconds and turns expiry into `Failure { error: DeadlineExceeded }` instead of a hung task.
 - **Simpler, predictable control flow.** We also cut multi-shot branching (`control many` / `replayable`) across every flavor so control flow stays single-shot and predictable, while planned early-exit `control abort` runs cleanly on native, WebAssembly, and mobile targets.
+
+{% figure "/assets/images/blog/error-handling-missing-arith-arm-error.png", "Osprey Playground compile error rejecting an incomplete match on ArithKind that omits DivideByZero and RemainderByZero", "Omitting any case from a closed Failure union stops compilation and lists every missing arm." %}
 
 Every rule in this design—from `use` lowering and `try ... finally` cleanup to `Option<T>` helpers and exhaustive `Failure` matching—is checked by Osprey's own proof kernel with zero axioms.
 

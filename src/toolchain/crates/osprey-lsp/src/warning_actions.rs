@@ -148,36 +148,36 @@ impl Analysis {
     ) {
         let ranges = osprey_syntax::binding_ranges(source, flavor);
         for symbol in unused {
-            let Some(position) = symbol.owner_position.and_then(locate) else {
+            let Some(owner_position) = symbol.owner_position.and_then(locate) else {
                 continue;
             };
+            let anchor = symbol
+                .warning
+                .position
+                .and_then(locate)
+                .unwrap_or(owner_position);
             let mut diagnostic = crate::diagnostics::warning(
                 source,
-                position,
+                anchor,
                 &symbol.warning.message,
                 symbol.warning.rule,
                 encoding,
             );
-            if let Some(range) = ranges.iter().find(|range| {
-                range.owner_position == Some(position)
-                    && range.name == symbol.name
-                    && range.occurrence == symbol.occurrence
-                    && binding_kind_matches(range.kind, symbol.kind)
-            }) && let Some(span) = byte_span(source, &range.range, encoding)
+            if let Some(span) = ranges
+                .iter()
+                .find(|r| {
+                    r.owner_position == Some(owner_position)
+                        && r.name == symbol.name
+                        && r.occurrence == symbol.occurrence
+                        && binding_kind_matches(r.kind, symbol.kind)
+                })
+                .and_then(|r| byte_span(source, &r.range, encoding))
             {
                 diagnostic.range = span;
             } else if flavor == osprey_syntax::Flavor::TypeScript
                 && symbol.kind == osprey_types::UnusedKind::Variable
-                && let Ok(line) = usize::try_from(diagnostic.range.0)
-                && let Ok(column) = usize::try_from(position.column)
-                && source
-                    .lines()
-                    .nth(line)
-                    .and_then(|text| text.get(column..))
-                    .and_then(|binding| binding.strip_prefix(&symbol.name))
-                    .is_some_and(|rest| rest.trim_start().starts_with(['=', ':']))
+                && ts_binding_starts_here(source, diagnostic.range.0, anchor.column, &symbol.name)
             {
-                // TypeScript variable positions already start at the binding identifier.
                 diagnostic.range.3 =
                     diagnostic.range.1 + crate::text::measure(&symbol.name, encoding);
             }
@@ -276,6 +276,18 @@ fn byte_position(source: &str, offset: usize, encoding: PositionEncoding) -> Opt
         line,
         crate::text::measure(prefix.rsplit('\n').next()?, encoding),
     ))
+}
+
+fn ts_binding_starts_here(source: &str, line: u32, column: u32, name: &str) -> bool {
+    let (Ok(l), Ok(c)) = (usize::try_from(line), usize::try_from(column)) else {
+        return false;
+    };
+    source
+        .lines()
+        .nth(l)
+        .and_then(|text| text.get(c..))
+        .and_then(|rest| rest.strip_prefix(name))
+        .is_some_and(|rest| rest.trim_start().starts_with(['=', ':']))
 }
 
 fn binding_kind_matches(left: osprey_syntax::BindingKind, right: osprey_types::UnusedKind) -> bool {

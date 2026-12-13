@@ -22,5 +22,6 @@
   { "from": "/docs/tutorials/swift-interop/", "to": "https://ospreynative.dev/docs/host-swiftui/", "title": "Swift interop" },
   { "from": "/docs/web-apps/", "to": "https://ospreynative.dev/docs/host-web/", "title": "Web apps" },
   { "from": "/docs/tutorials/rust-ui-framework-without-rust/", "to": "https://ospreynative.dev/docs/host-ferroui-gpui/", "title": "A Rust UI framework without Rust" },
-  { "from": "/docs/tutorials/ui-testing-by-label/", "to": "https://ospreynative.dev/docs/testing-and-accessibility/", "title": "UI testing by label" }
+  { "from": "/docs/tutorials/ui-testing-by-label/", "to": "https://ospreynative.dev/docs/testing-and-accessibility/", "title": "UI testing by label" },
+  { "from": "/blog/2026-12-13-how-three-agents-designed-osprey-error-model/", "to": "/blog/2026-12-13-designing-osprey-error-model-proofs-benchmarks-review/", "title": "Designing Osprey's Error Model: Proofs, Benchmarks, and Review" }
 ]

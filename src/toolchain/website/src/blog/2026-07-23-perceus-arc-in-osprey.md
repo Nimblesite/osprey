@@ -7,6 +7,7 @@ tags: ["blog", "perceus", "automatic-reference-counting", "memory-management", "
 author: "Christian Findlay"
 readingTime: 10
 image: /assets/images/blog/perceus-arc-in-osprey.png
+imageWebp: /assets/images/blog/perceus-arc-in-osprey.webp
 imageAlt: "Perceus automatic reference counting shown as shared memory blocks, ownership links, and reclaimed blocks entering a reuse pool"
 ---
 
@@ -29,6 +30,8 @@ You cannot attach a finalizer to a value. You cannot inspect its address. You ca
 That gives the compiler room to choose the right mechanism. Osprey emits one backend-neutral LLVM IR with calls to a small allocation, retain and release interface. The linker selects the runtime archive. Under ARC, those retain and release hooks update exact counts. The default and tracing collector archives leave those two hooks as no-ops.
 
 You write the same source either way. Memory management stays an implementation concern.
+
+{% figure "/assets/images/blog/memory-backends-terminal.png", "Terminal executing the same Osprey program with --memory=gc and --memory=arc, confirming identical output and zero live ARC objects at exit.", "Selecting --memory=gc or --memory=arc at build time changes the linked runtime archive without touching a line of Osprey source." %}
 
 ## The academic foundation: Perceus
 
@@ -76,6 +79,8 @@ The ARC rules work like this:
 
 The important part is what does not happen. The return path does not retain the `Names` value and immediately release the function's copy. The compiler moves that existing `+1` out of the function.
 
+{% figure "/assets/images/blog/perceus-arc-duplicate-name-playground.png", "Osprey Playground running duplicateName, constructing a Names record sharing one trimmed string across both fields without ownership annotations.", "Running duplicateName in the Osprey Playground: no lifetime annotations are needed while the compiler tracks ownership across both record fields." %}
+
 ## What the compiler actually emits
 
 The implementation lives in Osprey's [Perceus ownership ledger](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/crates/osprey-codegen/src/arc.rs). It threads ownership information through the normal AST-to-LLVM walk rather than adding a second ARC-only compiler pipeline.
@@ -92,6 +97,8 @@ On top of the basic producer, duplicate and drop rules, the compiler already rem
 
 The generated IR always names the same hooks. `--memory=arc` simply links the ARC runtime behind them. That boundary keeps the language, type checker and optimiser independent from the selected memory backend.
 
+{% figure "/assets/images/blog/perceus-arc-llvm-ir-terminal.png", "LLVM IR emitted by osprey --llvm --memory=arc for duplicateName showing osp_alloc_tagged_noinit, osp_retain, and osp_release, alongside OSPREY_ARC_DEBUG=1 reporting 0 live objects and 47 peak bytes.", "Actual emitted LLVM IR hooks for duplicateName and its live OSPREY_ARC_DEBUG=1 exit check confirming zero leaked objects." %}
+
 ## Inside the ARC runtime
 
 The [ARC runtime](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/compiler/runtime/memory_arc.c) puts a 16-byte header before every managed allocation:
@@ -106,6 +113,8 @@ Retain and release first probe a registry of Osprey allocations. A null pointer,
 
 Freed blocks enter an exact size-class pool when they fit. A later allocation can recycle one of those blocks. This is useful allocator engineering, but it is not Perceus reuse analysis. The pool recycles storage after an object has died. The paper's reuse pass pairs a specific dying match scrutinee with a same-sized constructor and uses dynamic uniqueness to reuse it directly.
 
+{% figure "/assets/images/blog/perceus-arc-runtime-header.png", "Source excerpt of src/toolchain/compiler/runtime/memory_arc.c documenting the 16-byte allocation header (meta layout mask, signed rc, size) and allocation-registry probe.", "The 16-byte Perceus ARC header and layout bitmask inside src/toolchain/compiler/runtime/memory_arc.c." %}
+
 ## Why reference counting fits functional programming
 
 Reference counting has one famous weakness: cycles. Osprey avoids that problem by construction.
@@ -116,6 +125,8 @@ Persistent collections make the ownership model especially concrete. Two version
 
 This is the part I like most. Immutability gives you simple source semantics, and the compiler turns the resulting ownership structure into ownership-aware runtime behaviour. You get persistent values without asking every object to survive until the end of the process.
 
+{% figure "/assets/images/blog/persistent-collections-sharing-playground.png", "Osprey Playground updating a persistent list and map while retaining earlier versions intact via structural sharing", "Persistent lists and maps share unchanged trie nodes across versions so ARC only reclaims spines when their last owner drops." %}
+
 ## What the recorded measurements show
 
 I do not want to turn one benchmark into a universal performance claim. Still, the committed [Osprey benchmark run](/benchmarks/) shows why this work matters.
@@ -123,6 +134,8 @@ I do not want to turn one benchmark into a universal performance claim. Still, t
 On `binarytrees`, the then-default unmanaged allocator reached **603.8 MiB** of peak memory and completed in **248.7 ms**. The ARC build reached **2.8 MiB** and completed in **216.4 ms**. ARC reclaimed the short-lived tree nodes throughout the run, and its bookkeeping did not slow this particular result.
 
 Different programs create different ownership patterns, so you should read those numbers as one reproducible data point. The useful result is that the implementation now gives us a real way to measure reference-counted reclamation across the benchmark suite instead of reasoning from a design document.
+
+{% figure "/assets/images/blog/perceus-arc-benchmarks-table.png", "Osprey Benchmarks page comparing peak memory across tracing GC, Perceus ARC, compile-time ownership, and other languages", "Recorded peak-memory comparisons on the live Osprey Benchmarks page (/benchmarks/) across GC, ARC, and ownership backends." %}
 
 ## Status, honestly
 

@@ -8,6 +8,7 @@ author: "Christian Findlay"
 modified: 2026-07-26
 readingTime: 20
 image: /assets/images/blog/exceptions-and-panics-were-a-mistake.png
+imageWebp: /assets/images/blog/exceptions-and-panics-were-a-mistake.webp
 imageAlt: "A cyan wireframe osprey above branching error-handling paths while one hidden exception path fractures below"
 ---
 
@@ -46,6 +47,8 @@ Exceptions have real benefits: straight-line code, automatic propagation and rec
 
 Once a language can name every outcome and reject code that forgets one, it does not need unchecked exceptions for routine errors.
 
+{% figure "/assets/images/blog/error-handling-try-finally-flow.png", "Osprey error handling code and control-flow diagram showing Result and try/finally keeping normal and failure paths explicit", "Explicit Result returns and try/finally boundaries keep every exit path visible instead of hiding throw routes." %}
+
 ## The evidence: hidden error paths cause real problems
 
 This is not an argument about whether `try` and `catch` look nice. Researchers have measured the cost of the control flow they hide.
@@ -74,6 +77,8 @@ Roughly **eight out of nine** functions that might throw did not create the exce
 
 > “the use of C++ EH can add subtle complexity to the design of the system”
 
+{% figure "/assets/images/blog/exceptions-missing-failure-arm-error.png", "Osprey Playground compile error rejecting a match on parseInt that omits the Failure arm", "When failure is part of the return type, omitting a Failure arm stops compilation before the program runs." %}
+
 Roy Maxion and Robert Olszewski tested how well people handle exceptional cases in [*Eliminating Exception Handling Errors with Dependability Cases*](https://doi.org/10.1109/32.877848). Their experiment involved 119 participants. Giving them a structured way to work through exceptional cases improved the robustness of their error handling by **34%** (`p < .01`).
 
 The researchers identified:
@@ -95,6 +100,8 @@ In that set, **39** panics came from failing to handle a `Result` or `Option`: 2
 > “they can abruptly halt programs, resulting in reduced reliability”
 
 `Result` did its job in those 39 cases: it exposed the possibility of failure. The escape hatch hid that possibility again. If a language provides an honest error value and then makes it easy to pretend the error cannot happen, it rebuilds the same hidden control-flow problem one `unwrap` at a time.
+
+{% figure "/assets/images/blog/error-handling-missing-arith-arm-error.png", "Osprey Playground compile error listing missing DivideByZero and RemainderByZero arms on ArithKind", "Exhaustive matching over a closed failure union prevents hidden unwrap crashes and forgotten error variants." %}
 
 Even the C++ standards work recognises the visibility problem. The proposal for [`std::expected<T, E>`](https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2022/p0323r12.html) contrasts invisible exceptions with a return type that shows the failure case. Code must deal with that case before it can retrieve the value.
 
@@ -120,6 +127,8 @@ Their package-and-module approach let the compiler work out more of the contract
 
 The answer is not to abandon checked error contracts. It is to let the compiler work them out and combine them at useful boundaries instead of making programmers repeat the same declarations through every method.
 
+{% figure "/assets/images/guides/effects-unhandled.png", "Osprey compiler diagnostic reporting an unhandled effect operation at program entry with the exact line and remedy", "Unlike Java throws declarations repeated up every method, Osprey infers effect requirements and rejects unhandled requests at the boundary." %}
+
 ## Result types vs exceptions: failure as ordinary data
 
 Osprey's **Result pattern**—also called **errors as values**—is deliberately boring:
@@ -136,6 +145,8 @@ print(describePort("8080"))
 `parseInt` returns either `Success` or `Error` (renamed `Failure` in [the target type system](/spec/0004-typesystem/#resultt-e--err-result)). When Osprey knows that a value is a `Result`, a match has to cover both. Code also cannot simply grab the success value: it must match the result, use an explicit `?:` fallback, or use the rules in [the type system specification](/spec/0004-typesystem/#resultt-e--err-result).
 
 Failure is now ordinary data. Code can return it, store it, test it or transform it. The caller decides what to do because the failure is right there in the return value. If another outcome is added later, existing matches fail to compile until they handle it.
+
+{% figure "/assets/images/blog/exceptions-result-parseint-playground.png", "Osprey Playground running describePort on valid and invalid strings using match on parseInt Result", "Matching parseInt explicitly handles both port 8080 and invalid input as ordinary data with zero hidden exits." %}
 
 Use `Result<T, E>` for failures that callers expect to deal with: invalid input, a missing record, checked arithmetic, file access or an HTTP error. The runnable [validation pipeline](https://github.com/Nimblesite/osprey/blob/main/src/osprey/tests/regressions/basics/errors/validation_pipeline.test.osp) returns `Result<int, string>`, keeps the original error messages and handles both outcomes.
 
@@ -196,6 +207,8 @@ let port = fallback(|| => readPort("not-a-port"))
 
 The handler returns `8080`, which becomes the result of `perform`, and `readPort` carries on. Another handler could read configuration, prompt the user, record a metric or supply a test value. `readPort` itself does not change.
 
+{% figure "/assets/images/blog/exceptions-invalid-port-recovery-playground.png", "Osprey Playground running InvalidPort.recover handler substituting fallback port 8080 for invalid input", "A surrounding InvalidPort handler supplies port 8080 when parsing fails, letting readPort continue cleanly." %}
+
 This keeps the convenience people want from exceptions without hiding what can happen. `!InvalidPort` says that `readPort` may make this request, and the surrounding handler shows how the application will answer it.
 
 The runnable [recoverable_errors.osp](https://github.com/Nimblesite/osprey/blob/main/src/osprey/tests/regressions/effects/recoverable_errors.test.osp) and [recoverable_errors.ospml](https://github.com/Nimblesite/osprey/blob/main/src/osprey/tests/regressions/effects/recoverable_errors.test.ospml) use the same pattern in a batch workflow. One handler skips an impossible order; another reduces it to the available stock. The paired [retry_until_valid.osp](https://github.com/Nimblesite/osprey/blob/main/src/osprey/tests/regressions/effects/retry_until_valid.test.osp) and [ML version](https://github.com/Nimblesite/osprey/blob/main/src/osprey/tests/regressions/effects/retry_until_valid.test.ospml) retry validation and continue once they receive a valid value.
@@ -229,7 +242,11 @@ let exitCode = guarded(|| => boot("not-a-port"))
 
 On success, `resume(value)` returns to `boot`, which prints the startup message and returns `0`. On failure, the handler prints the error and returns `1`; the rest of `boot` never runs. This has the early-exit behaviour of an exception, but the operation has a name and type, and its handler is visible around the code.
 
+{% figure "/assets/images/blog/exceptions-control-resume-abort-playground.png", "Osprey Playground running control PortError.parse handler resuming valid ports and aborting invalid input", "A control handler calls resume(value) on a valid port or returns exit code 1 directly to abort startup." %}
+
 The repository's paired Default/ML [resume regression suites](https://github.com/Nimblesite/osprey/tree/main/src/osprey/tests/effects/resume) exercise both branches and assert internal continuation state. The paired [direct recovery suites](https://github.com/Nimblesite/osprey/tree/main/src/osprey/tests/effects/errors) test fallback substitution, collect-all validation, nested policies, state and recursion. The runnable [algebraic effects examples](https://github.com/Nimblesite/osprey/tree/main/src/osprey/tests/regressions/effects) cover handler scoping, state, fibers and code that runs after `resume` returns.
+
+{% figure "/assets/images/guides/badge-continuation.png", "Osprey control-operation continuation flow showing perform suspending to a handler that either resumes or aborts", "A declared control operation hands its continuation to the handler, keeping both resume and early-exit paths explicit." %}
 
 ### Combine algebraic effects with `Result`
 
@@ -257,6 +274,8 @@ match lookup {
 
 A production `Accounts` handler could query a database. A test handler could return a fixed value. The effect lets surrounding code provide the lookup, while `Result` tells the immediate caller that `greeting` may fail. No database exception has to travel invisibly through the layers in between.
 
+{% figure "/assets/images/blog/exceptions-accounts-result-effect-playground.png", "Osprey Playground running Accounts effect combined with Result return values for existing and missing users", "Separating dependency lookup (Accounts effect) from caller-visible absence (Result) keeps both contracts explicit." %}
+
 The tested suite includes paired Default/ML versions of [result_and_effects](https://github.com/Nimblesite/osprey/blob/main/src/osprey/tests/regressions/effects/result_and_effects.test.osp), [typed_error_channels](https://github.com/Nimblesite/osprey/blob/main/src/osprey/tests/regressions/effects/typed_error_channels.test.osp) and [collect_all_errors](https://github.com/Nimblesite/osprey/blob/main/src/osprey/tests/regressions/effects/collect_all_errors.test.osp). They show local Results feeding a handler policy, separate named error channels, and accumulation of multiple validation failures instead of stopping at the first one. The ML twins sit beside those files with the `.ospml` extension.
 
 An operation can also return a whole `Result<T, E>`. Both its success and error values are checked across the handler boundary.
@@ -283,6 +302,8 @@ Osprey is actively evolving, so here is exactly what works today.
 
 The compiler checks the values passed into and returned from effect operations. It runs handlers around a block of code and, in native builds, allows a handler to resume paused work once. For known `Result` values, it checks that matches cover every case and normally prevents code from grabbing the success value directly. The examples above compile and run today, and every linked file under `src/osprey/tests/regressions/effects` now has both a Default and an ML regression test.
 
+{% figure "/assets/images/blog/exceptions-paired-flavor-suites.png", "Terminal output running paired Default (.osp) and ML (.ospml) recoverable error regression suites with identical passing checks", "Paired Default and ML regression suites verify identical recovery and error-handling behavior across syntax flavors." %}
+
 Important limits include:
 
 - An `Error` currently always carries a string message. Although signatures use `Result<T, E>`, `E` cannot yet be an arbitrary error value. That is why these examples use `Result<T, string>`.
@@ -299,6 +320,8 @@ Exceptions were a reasonable improvement over magic error codes and sentinel val
 If an operation can recoverably fail, return `Result<T, E>` or declare a typed effect. Match both `Success` and `Error`. If the decision belongs higher in the application, install a handler and state whether it resumes the work or stops it. Reserve process termination for failures from which the process cannot safely recover.
 
 Automatic propagation is useful; hidden propagation is not. Handling policy higher in the application is useful; hiding a second route out of every function is not. Results and typed effects keep the useful parts without concealing the failure.
+
+{% figure "/assets/images/blog/error-handling-stop-handler.png", "Osprey error-handling example showing a named handler stopping work explicitly instead of throwing an unchecked exception", "Named handlers provide early exit when needed while keeping every failure path visible to the compiler." %}
 
 Exceptions and panics were a mistake. The better answer is simple: make failure visible in the program, and let the compiler check every path.
 

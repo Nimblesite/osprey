@@ -47,6 +47,7 @@ impl Lowerer<'_> {
     fn or_pattern(&mut self, node: Node<'_>) -> Result<Pattern> {
         let before = self.binding_snapshot();
         let mut first = None;
+        let mut first_ranges = None;
         let mut alternatives = Vec::new();
         for child in children(node) {
             self.restore_bindings(before.clone());
@@ -56,6 +57,9 @@ impl Lowerer<'_> {
             }
             if first.is_none() {
                 first = Some(self.binding_snapshot());
+                first_ranges = Some(self.bindings.len());
+            } else if let Some(limit) = first_ranges {
+                self.bindings.truncate(limit);
             }
         }
         self.restore_bindings(first.unwrap_or(before));
@@ -79,6 +83,7 @@ impl Lowerer<'_> {
             });
         }
         self.bind(name, false)?;
+        self.pattern_binding(name);
         Ok(Pattern::Binding(self.text(name).into()))
     }
 
@@ -168,6 +173,7 @@ impl Lowerer<'_> {
             if inner.kind() == "splat_pattern" {
                 let name = Self::first(inner)?;
                 self.bind(name, false)?;
+                self.pattern_binding(name);
                 rest = Some(self.text(name).into());
             } else {
                 elements.push(self.pattern(child)?);

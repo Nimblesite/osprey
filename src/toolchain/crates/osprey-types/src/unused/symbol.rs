@@ -1,5 +1,5 @@
 use super::Owner;
-use crate::TypeWarning;
+use crate::{lint_level::UNUSED_RESULT, TypeWarning};
 use osprey_ast::Position;
 
 /// The source binding form behind an unused-symbol diagnostic.
@@ -74,5 +74,41 @@ pub(super) fn symbol(
         kind,
         owner_position: owner.position,
         occurrence,
+    }
+}
+
+pub(super) struct Binding {
+    pub(super) symbol: UnusedSymbol,
+    pub(super) linkage: Option<String>,
+    pub(super) used: bool,
+    pub(super) failure_origin: Option<usize>,
+    pub(super) failure_consumed: bool,
+}
+
+pub(super) fn mark_result_binding(symbol: &mut UnusedSymbol) {
+    symbol.warning.rule = UNUSED_RESULT;
+    symbol.warning.message = format!(
+        "The Result `{}` is never checked. Handle it with `match` or `?:`.",
+        symbol.name
+    );
+}
+
+pub(super) fn mark_failure_payload(symbol: &mut UnusedSymbol) {
+    symbol.warning.rule = UNUSED_RESULT;
+    symbol.warning.message = format!(
+        "The failure payload `{}` is never read. Bind it to `_` to discard it.",
+        symbol.name
+    );
+}
+
+pub(super) fn classify_failure_aliases(bindings: &mut [Binding]) {
+    let consumed: Vec<bool> = bindings.iter().map(|b| b.failure_consumed).collect();
+    for binding in bindings {
+        if !binding.used
+            && let Some(root) = binding.failure_origin
+            && !consumed.get(root).copied().unwrap_or(false)
+        {
+            mark_failure_payload(&mut binding.symbol);
+        }
     }
 }

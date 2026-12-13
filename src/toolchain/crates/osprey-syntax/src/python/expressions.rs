@@ -274,13 +274,15 @@ impl Lowerer<'_> {
 
     fn lambda(&mut self, node: Node<'_>) -> Result<Expr> {
         self.scoped(true, |lowerer| {
-            let parameters = lowerer.parameters(node)?;
-            let body = Box::new(lowerer.expr(Lowerer::field(node, "body")?)?);
-            Ok(Expr::Lambda {
-                parameters,
-                return_type: None,
-                body,
-                position: Some(position(node)),
+            lowerer.with_owner(position(node), |lowerer| {
+                let parameters = lowerer.parameters(node)?;
+                let body = Box::new(lowerer.expr(Lowerer::field(node, "body")?)?);
+                Ok(Expr::Lambda {
+                    parameters,
+                    return_type: None,
+                    body,
+                    position: Some(position(node)),
+                })
             })
         })
     }

@@ -14,7 +14,7 @@ imageAlt: "A colorful ribbon of music flowing from a laptop to a television."
 
 A Mac has no Cast button. Chrome can cast a browser tab, and a phone can cast from an app, but neither will take an MP3 from your Mac and play it on the TV with proper controls. So I wrote a small native player that does just that. It runs on macOS, finds every Chromecast and Google TV on your network, and plays a local audio file on whichever one you pick.
 
-<img src="/assets/images/blog/chromecast-from-mac-player.webp" alt="The casting player in its Sherbet Signal skin: a spinning pastel disc above the title, a receiver menu, a seek bar from 00:00 to 00:00, the play and stop buttons, a volume slider, a 1× speed menu and an Open file button" width="434" height="557">
+{% figure "/assets/images/blog/chromecast-from-mac-player.png", "The casting player in its Sherbet Signal skin: a spinning pastel disc above the title, a receiver menu, a seek bar, play and stop buttons, volume slider, 1x speed menu, and Open file button", "The native macOS casting player in its Sherbet Signal canvas skin, built from player.machine.json and @osprey/chromecast." %}
 
 The player is written in [Osprey](/), a functional language built for safety, elegance and performance. It is also the first real application built on two things Osprey gained this week: [UI machines](/blog/2026-11-01-rust-ui-framework-without-rust/), where the whole interface is one data file, and [`@osprey/chromecast`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/chromecast), a Cast sender package.
 
@@ -40,6 +40,8 @@ A Chromecast never receives your file directly. The sender tells the TV where to
 
 The window never waits on the network. Discovery runs as a host process, and each frame checks the TV for at most a millisecond, so dragging the volume stays smooth while the TV answers.
 
+{% figure "/assets/images/blog/casting-player-ios-ready.png", "Osprey casting player running on iOS ready to discover receivers and control playback over the same @osprey/chromecast state machine", "The same declarative casting state machine and Cast sender package run across native mobile and desktop hosts." %}
+
 ## Built from a state machine
 
 There is no layout code in the player. Its interface is [`player.machine.json`](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/casting/player.machine.json): four parallel state machines (`receivers`, `playback`, `commands` and `menu`), the inputs they read, and three skins. When a state is entered, it asks for work by name. Entering `connecting` asks for `cast.start` with the chosen file and TV. A small Osprey adapter answers those requests with the Chromecast package:
@@ -55,6 +57,8 @@ answer (store, ask) = match ask.askName
 
 The last arm matters. A request the adapter does not know becomes an error on screen, never a silent no-op. Osprey has no exceptions and no panics. Every failure here, from a refused connection to a missing file, is a value the code must handle.
 
+{% figure "/assets/images/blog/casting-player-windows-searched.png", "Osprey casting player on Windows listing discovered Chromecast receivers from the shared UI machine", "Receiver discovery and state transitions live in player.machine.json so macOS, Windows, and iOS share identical UI rules." %}
+
 ## Tested without a TV
 
 Every byte the sender reads or writes goes through one [algebraic effect](/docs/effects/), `Wire`. In the app, `Wire.Native` answers it with real sockets. In the tests, a handler plays the TV instead: it reads every frame the player writes and answers the way a real receiver does. Four end-to-end journeys drive the real player through the same two functions the window calls, with no window and no network:
@@ -66,6 +70,8 @@ ok 3 - no TVs found offers another search, and an unreachable TV shows why
 ok 4 - the canvas: every control is reached by its accessible label, through pointer events alone
 # tests=4 passed=4 failed=0 skipped=0
 ```
+
+{% figure "/assets/images/blog/chromecast-wire-effect-tests.png", "Terminal running @osprey/chromecast tests with 260 passing checks against the CPython protocol oracle and fake-TV Wire effect handler", "Every Cast frame and failure path in @osprey/chromecast passes 260 automated checks against a fake-TV Wire effect handler." %}
 
 The Chromecast package was also checked by hand against a real Chromecast and a real Google TV, and an opt-in live check casts a six-second tone to your own TV and confirms play, pause, resume, seek, volume and the end of the track.
 

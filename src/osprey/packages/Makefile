@@ -107,6 +107,31 @@ bookstore-source:
 bookstore-mobile-reference:
 	bash scripts/mobile/test-bookstore-reference.sh "$(DEVICE)"
 
+## issue-graph: Draw this repository's open-issue graph in the website's Osprey theme
+##              (needs `gh auth login`). Writes target/issue-graph/graph.json and graph.svg,
+##              which the /docs/issue-graph/ page inlines. Expected result:
+##              "Wrote .../graph.svg: N open issues, M relationships." Out of CI. [ISSUE-GRAPH-CI]
+.PHONY: issue-graph
+issue-graph: build
+	cd src/osprey/packages/issue_graph && $(abspath $(BIN)) . --run --quiet --no-warnings -- build --repo Nimblesite/osprey \
+		--out $(abspath target/issue-graph) --group-labels showstopper,critical,bug --priority-labels showstopper,critical \
+		--css $(abspath src/toolchain/website/issue-graph/osprey.css)
+
+## issue-graph-test: Run @osprey/issue-graph's end-to-end suite under GC and ARC against its
+##                   golden, then its documentation examples. Expected result: "83 passed,
+##                   0 failed" and "doctests: 110 passed, 0 failed". Out of CI. [ISSUE-GRAPH-CI]
+.PHONY: issue-graph-test
+issue-graph-test: build
+	cd src/osprey/packages/issue_graph && for memory in gc arc; do \
+		$(abspath $(BIN)) tests --run --memory=$$memory --quiet --no-warnings | diff - tests/expected_output.txt || exit 1; done; rm -rf target
+	$(BIN) src/osprey/packages/issue_graph --doctests
+
+## issue-graph-models: Regenerate @osprey/issue-graph's src/models.py from models.td
+##                     (needs the typediagram CLI). Expected result: "models: Success(...)". [ISSUE-GRAPH-DATA]
+.PHONY: issue-graph-models
+issue-graph-models: build
+	cd src/osprey/packages/issue_graph && $(abspath $(BIN)) generate_models.py --run --quiet --no-warnings
+
 ## flutter-upstream-suites: Run the pinned Flutter Material and widget suites under GC and ARC (SUITE=material/divider_test.dart).
 .PHONY: flutter-upstream-suites
 flutter-upstream-suites: build vendored-upstreams

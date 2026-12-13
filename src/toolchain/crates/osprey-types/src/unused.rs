@@ -11,19 +11,14 @@ use osprey_ast::{AstNode, Expr, Parameter, Position, Program, Stmt};
 mod method_reads;
 mod symbol;
 use method_reads::method_reads;
-use symbol::symbol;
+use symbol::{
+    classify_failure_aliases, mark_failure_payload, mark_result_binding, symbol, Binding,
+};
 pub use symbol::{UnusedKind, UnusedSymbol};
 
 use crate::{
-    check::infer_checked, lint_level::UNUSED_RESULT, methods, pattern::pattern_binders_where,
-    ty::names, ProgramTypes, Type,
+    check::infer_checked, methods, pattern::pattern_binders_where, ty::names, ProgramTypes, Type,
 };
-
-struct Binding {
-    symbol: UnusedSymbol,
-    linkage: Option<String>,
-    used: bool,
-}
 
 #[derive(Clone, Copy)]
 struct Owner<'a> {
@@ -116,6 +111,7 @@ pub(crate) fn unused_symbols_with_types(
     for statement in &program.statements {
         analysis.statement(statement, owner, BindingScope::File);
     }
+    classify_failure_aliases(&mut analysis.bindings);
     analysis.bindings.into_iter().filter_map(unused).collect()
 }
 
@@ -136,12 +132,7 @@ impl Analysis<'_> {
         if ty.is_some_and(|ty| ty.is_named(names::RESULT))
             && let Some(binding) = self.bindings.get_mut(index)
         {
-            let symbol = &mut binding.symbol;
-            symbol.warning.rule = UNUSED_RESULT;
-            symbol.warning.message = format!(
-                "The Result `{}` is never checked. Handle it with `match` or `?:`.",
-                symbol.name
-            );
+            mark_result_binding(&mut binding.symbol);
         }
     }
 
@@ -166,19 +157,53 @@ impl Analysis<'_> {
             symbol: symbol(display, kind, owner, occurrence),
             linkage: qualified.map(|_| name.to_owned()),
             used: false,
+            failure_origin: None,
+            failure_consumed: false,
         });
         index
     }
 
+    fn find_in_scope(&self, name: &str) -> Option<usize> {
+        self.scope.iter().rev().copied().find(|index| {
+            self.bindings
+                .get(*index)
+                .is_some_and(|b| b.linkage.as_deref().unwrap_or(&b.symbol.name) == name)
+        })
+    }
+
     fn read(&mut self, name: &str) {
-        for index in self.scope.iter().rev() {
-            if let Some(binding) = self.bindings.get_mut(*index)
-                && binding.linkage.as_deref().unwrap_or(&binding.symbol.name) == name
-            {
+        if let Some(index) = self.find_in_scope(name) {
+            let origin = self.bindings.get_mut(index).and_then(|binding| {
                 binding.used = true;
-                break;
+                binding.failure_origin
+            });
+            if let Some(root) = origin.and_then(|i| self.bindings.get_mut(i)) {
+                root.failure_consumed = true;
             }
         }
+    }
+
+    fn alias_failure_payload(&mut self, binding: Option<usize>, name: &str, value: &Expr) -> bool {
+        let Expr::Identifier(source) = value else {
+            return false;
+        };
+        let Some(src_i) = self.find_in_scope(source) else {
+            return false;
+        };
+        let Some(root) = self.bindings.get(src_i).and_then(|b| b.failure_origin) else {
+            return false;
+        };
+        if let Some(b) = self.bindings.get_mut(src_i) {
+            b.used = true;
+        }
+        if name.starts_with('_') {
+            if let Some(o) = self.bindings.get_mut(root) {
+                o.failure_consumed = true;
+            }
+        } else if let Some(t) = binding.and_then(|i| self.bindings.get_mut(i)) {
+            t.failure_origin = Some(root);
+        }
+        true
     }
 
     fn statement(&mut self, statement: &Stmt, parent: Owner<'_>, scope: BindingScope) {
@@ -214,7 +239,9 @@ impl Analysis<'_> {
                     ..parent
                 };
                 let binding = self.let_binding(owner, scope);
-                self.expression(value, owner);
+                if !self.alias_failure_payload(binding, name, value) {
+                    self.expression(value, owner);
+                }
                 self.scope.extend(binding);
             }
             Stmt::Namespace { body, .. } => {
@@ -399,11 +426,9 @@ impl Analysis<'_> {
                         .contains(&((at.line, at.column), name.clone()))
                 }) && let Some(binding) = self.bindings.get_mut(index)
                 {
-                    let warning = &mut binding.symbol.warning;
-                    warning.rule = UNUSED_RESULT;
-                    warning.message = format!(
-                        "The failure payload `{name}` is never read. Bind it to `_` to discard it."
-                    );
+                    binding.failure_origin = Some(index);
+                    binding.symbol.warning.position = position.or(owner.position);
+                    mark_failure_payload(&mut binding.symbol);
                 }
             }
             self.expression(&arm.body, owner);

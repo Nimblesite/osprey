@@ -33,7 +33,7 @@ static uint32_t hash_cstr(const char *s) {
   return h;
 }
 
-__attribute__((noinline, cold))
+__attribute__((noinline))
 static uint32_t hash_string_slow(const char *s) {
   int64_t owned = osp_mem_string_length(s);
   if (owned < 0) return hash_cstr(s);
@@ -48,7 +48,7 @@ static uint32_t hash_string_slow(const char *s) {
 static uint32_t hash_string(int64_t key) {
   const char *s = (const char *)(uintptr_t)key;
   if (s == NULL) return 0u;
-  if (__builtin_expect(osp_string_in_span(s), 0)) return hash_string_slow(s);
+  if (__builtin_expect(osp_has_nul_string(), 0)) return hash_string_slow(s);
   return hash_cstr(s);
 }
 
@@ -65,10 +65,10 @@ uint32_t osprey_map_hash_key(OspreyKeyType kt, int64_t key) {
   }
 }
 
-__attribute__((noinline, cold))
+__attribute__((noinline))
 static int map_strings_equal_slow(const char *sa, const char *sb, size_t prefix) {
-  int64_t oa = osp_mem_string_length_fast(sa);
-  int64_t ob = osp_mem_string_length_fast(sb);
+  int64_t oa = osp_mem_string_length(sa);
+  int64_t ob = osp_mem_string_length(sb);
   size_t la = oa >= 0 ? (size_t)oa : prefix;
   size_t lb = ob >= 0 ? (size_t)ob : prefix;
   if (la != lb) return 0;
@@ -83,7 +83,7 @@ static int map_strings_equal(const char *sa, const char *sb) {
   const unsigned char *pb = (const unsigned char *)sb;
   while (*pa == *pb && *pa != '\0') { pa++; pb++; }
   if (*pa != *pb) return 0;
-  if (__builtin_expect(osp_string_in_span(sa) || osp_string_in_span(sb), 0)) {
+  if (__builtin_expect(osp_has_nul_string(), 0)) {
     return map_strings_equal_slow(sa, sb, (size_t)(pa - (const unsigned char *)sa));
   }
   return 1;

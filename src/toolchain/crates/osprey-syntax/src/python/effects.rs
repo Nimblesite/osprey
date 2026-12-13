@@ -133,15 +133,19 @@ impl Lowerer<'_> {
         self.reject_field(node, "type_parameters")?;
         self.reject_field(node, "return_type")?;
         self.scoped(true, |lowerer| {
+            let name = Self::field(node, "name")?;
             let parameters = lowerer.parameters(node)?;
             if parameters.iter().any(|p| p.ty.is_some()) {
                 return lowerer.unsupported(node);
             }
+            let body = lowerer.with_owner(position(name), |lowerer| {
+                lowerer.suite(Self::field(node, "body")?, true)
+            })?;
             Ok(HandlerArm {
-                operation: lowerer.text(Self::field(node, "name")?).into(),
+                operation: lowerer.text(name).into(),
                 params: parameters.into_iter().map(|p| p.name).collect(),
-                body: lowerer.suite(Self::field(node, "body")?, true)?,
-                position: Some(position(Self::field(node, "name")?)),
+                body,
+                position: Some(position(name)),
             })
         })
     }

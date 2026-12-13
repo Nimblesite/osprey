@@ -67,7 +67,7 @@ def scene(s):
 
 def context(s, css):
     """The template context for scene `s` and stylesheet text `css`."""
-    return {"scene": scene(s), "css": V.text(css)}
+    return {"scene": scene(s), "css": V.text(trim(css))}
 
 
 def render(scene, template, css) -> Result[str, str]:

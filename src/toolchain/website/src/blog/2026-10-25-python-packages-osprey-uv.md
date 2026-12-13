@@ -18,6 +18,8 @@ The array code keeps the same source. The handler supplies host-list operations 
 
 The new package manager gives those libraries scoped identities, verified source downloads and exact release locks. If an application also needs real Python libraries, its Python dependencies are resolved through uv.
 
+{% figure "/assets/images/guides/effects-python-doubles.png", "Osprey Python-flavor code swapping storage and I/O effects between production and test handlers", "Python-flavor packages use Osprey effects so callers swap host lists, GPU buffers, or test doubles without changing library code." %}
+
 ## Python-flavor packages are compiled Osprey
 
 The repository contains ports under names such as `@osprey/numpy` and `@osprey/torch`. Their `.py` files begin with:
@@ -47,6 +49,8 @@ To run one port's checks from the repository root:
 
 The default-backend run checked for this post finishes with `103 passed, 0 failed`, matching its recorded output. Those checks cover the port's parsing, recipes and shape reconstruction, not the upstream tensor-backend API.
 
+{% figure "/assets/images/blog/python-packages-einops-tests.png", "osprey.toml manifest for @osprey/einops and live native test suite output passing 260 checks with zero CPython", "The @osprey/einops package compiles and runs natively through osprey (now 260 passing checks, zero CPython)." %}
+
 ## A manifest identifies the Python-flavor source
 
 The [`@osprey/einops` manifest](https://github.com/Nimblesite/osprey/blob/main/src/osprey/packages/einops/osprey.toml) declares its source roots and Python-flavor modules:
@@ -72,9 +76,13 @@ The registry checks that declared Python-flavor files are inside a source root a
 
 A dependency names an **epoch**, its compatibility lineage, and a minimum release ordinal. Resolution selects exact releases and pins them in `osprey.lock`. Ordinary build preparation verifies that lock and the installed trees instead of selecting new releases.
 
+{% figure "/assets/images/blog/semver-epoch-lockfile.png", "Side-by-side osprey.toml epoch dependency manifest and osprey.lock pinned with exact SHA-256 source digests", "osprey.toml declares an epoch and minimum release while osprey.lock pins exact SHA-256 digests for verified offline builds." %}
+
 ## Try it
 
 The registry, the package client and their guides now live in [Osprey Packages](https://packages.ospreylang.dev/). Its [package guide](https://packages.ospreylang.dev/guide/) shows how to add a package, lock it and build offline.
+
+{% figure "/assets/images/blog/vscode-package-registry-browse.png", "Osprey VS Code package manager browsing published @osprey packages with epoch and release metadata", "Browsing scoped packages and release metadata inside the Osprey package manager." %}
 
 ## Where uv fits in Python dependency management
 

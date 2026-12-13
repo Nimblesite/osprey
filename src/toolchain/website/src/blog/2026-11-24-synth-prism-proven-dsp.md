@@ -7,6 +7,9 @@ date: 2026-11-24
 tags: ["blog", "audio", "synthesizer", "dsp", "daw", "formal-verification", "lean"]
 author: "Christian Findlay"
 readingTime: 7
+image: /assets/images/blog/perception-daw-hero.png
+imageWebp: /assets/images/blog/perception-daw-hero.webp
+imageAlt: "Perception music studio written in Osprey showing arrangement tracks, live signal-flow synthesizer graph, and audio controls"
 ---
 
 Audio code fails quietly. A wrong sign in an FFT, a pan law that is slightly off, or a window that does not quite overlap still produces sound, and it usually sounds almost right. You find the problem weeks later, as a stereo image that leans, a mix that gets louder as you pan, or a faint ripple in a spectral effect. Unit tests catch some of this, but they only check the inputs you thought to try.
@@ -18,6 +21,8 @@ Audio code fails quietly. A wrong sign in an FFT, a pan law that is slightly off
 ## Perception and @osprey/synth
 
 [Perception](https://perceptionsynth.studio/) is a music studio written in Osprey, built on the `@osprey/synth` library. Every voice is a graph of synth components, and every module that changes the signal is visible. Its features, guides and downloads are on the [Perception website](https://perceptionsynth.studio/).
+
+{% figure "/assets/images/blog/perception-signal-flow-patch.png", "Perception patch editor displaying a live modular synthesizer graph where every DSP node affecting the signal is visible", "In Perception, every voice is a transparent graph of @osprey/synth modules with no hidden signal processing." %}
 
 ## Why proofs matter for audio
 
@@ -47,11 +52,15 @@ theorem panEqualPower (ops : Ops α) (pan : α)
 
 The `ArrangeMath.panLeft` in this theorem is not a copy of the code. The proof build parses the shipped `.ospml` file with Osprey's own frontend and turns its syntax tree into the definition the theorem talks about. If someone edits the pan formula, the definition changes, and the proof fails.
 
+{% figure "/assets/images/blog/perception-mix-stereo-pan.png", "Perception mixer view showing per-track stereo pan and level controls powered by the proved MIDI RP-036 equal-power pan law", "Perception's stereo mixer runs the exact ArrangeMath.panLeft and panRight formulas checked by panEqualPower." %}
+
 ## Proofs that fail when the code is wrong
 
 A proof that still passes after the code breaks proves nothing. So CI also breaks the code on purpose. It applies fifty-one deliberate edits to the production source, such as flipping a sign, swapping two arguments, or changing a denominator or a cosine coefficient. For each edit it regenerates the definitions and checks that the matching theorem now fails.
 
 Osprey's own proof kernel checks every certificate in three builds: native code with tracing GC, native code with ARC, and WebAssembly. CI also replays an old FFT certificate against an environment where a subtraction was replaced with an addition, and all three kernels must reject it.
+
+{% figure "/assets/images/blog/dsp-pan-proof-mutants.png", "Shipped ArrangeMath.panLeft/panRight Osprey ML source, Lean panEqualPower theorem, and Perception proof-kernel replay script", "The proof pipeline translates shipped .ospml DSP functions into Lean and replays certificates across GC, ARC, and WebAssembly kernels." %}
 
 ## What is proved today
 
@@ -63,6 +72,8 @@ The [synthesis specification](https://github.com/Nimblesite/perception/blob/main
 - **Waveshaping:** the antialiased shaper's divided difference is the average of the curve over the interval, by the fundamental theorem of calculus (Parker, Zavalishin and Le Bivic, DAFx 2016). The clippers hold their rails, and opposite inputs cancel.
 - **Filters and delays:** the allpass recurrence has unit gain at steady state (Smith 5.2), and a delay line delivers every sample in arrival order.
 - **Grains and envelopes:** grain windows are exactly zero at both ends, so grains start and stop without clicks.
+
+{% figure "/assets/images/blog/perception-grain-cloud-patch.png", "Perception granular synthesizer patch displaying window and grain modules whose zero-endpoint envelope laws are formally proved", "Granular synthesis and overlap-add windows in Perception rely on proved zero-endpoint and window-sum identities." %}
 
 ## What the proofs do not claim
 

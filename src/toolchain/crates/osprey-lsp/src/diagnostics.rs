@@ -390,6 +390,9 @@ fn assert_warnings(actual: &[Diagnostic], expected: &[(&str, &str, crate::model:
 }
 
 #[cfg(test)]
+#[path = "diagnostics/error_model_extra_tests.rs"]
+mod error_model_extra_tests;
+#[cfg(test)]
 #[path = "diagnostics/error_model_tests.rs"]
 mod error_model_tests;
 mod project;
