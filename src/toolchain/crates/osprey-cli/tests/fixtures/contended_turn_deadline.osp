@@ -1,4 +1,4 @@
-// [ERR-DEADLINE] Waiting for another logical turn must miss the entire try.
+/// [ERR-DEADLINE] Waiting for another logical turn must miss the entire try.
 effect Step { run: fn(int) -> int }
 effect Hold { run: fn(int) -> int }
 
