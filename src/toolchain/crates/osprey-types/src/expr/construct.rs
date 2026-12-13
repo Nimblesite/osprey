@@ -112,17 +112,17 @@ impl Checker {
             return self.infer_region(capability, statements, handler, env);
         }
         let mut local = env.child();
-        let has_local_fn = statements
+        if statements
             .iter()
-            .any(|s| matches!(s, Stmt::Function { .. }));
-        if has_local_fn {
-            self.propagate_local_fn_carriers(statements, &mut local);
+            .any(|s| matches!(s, Stmt::Function { .. }))
+        {
+            let (fn_carriers, _) = self.resolve_block_carriers(statements, &local);
+            for (name, cap) in fn_carriers {
+                local.set_carrier(&name, cap);
+            }
         }
         for s in statements {
             self.infer_block_stmt(s, &mut local);
-            if has_local_fn && matches!(s, Stmt::Let { .. } | Stmt::Function { .. }) {
-                self.propagate_local_fn_carriers(statements, &mut local);
-            }
         }
         match value {
             Some(v) => self.infer_expr(v, &local),

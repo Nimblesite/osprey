@@ -354,38 +354,38 @@ impl Checker {
                 .value_carries_capability(handler, &local)
                 .map(|(cap, p)| (cap, p.or(position)));
         }
-        for statement in statements {
-            self.bind_block_carrier(statement, &mut local);
-        }
-        self.propagate_local_fn_carriers(statements, &mut local);
+        let (_, local) = self.resolve_block_carriers(statements, &local);
         value
             .and_then(|tail| self.value_carries_capability(tail, &local))
             .map(|(cap, p)| (cap, p.or(position)))
     }
 
-    /// Propagate carriers across sibling local `Stmt::Function` bindings to a
-    /// fixpoint so forward references between local functions cannot hide a
-    /// captured capability.
-    pub(crate) fn propagate_local_fn_carriers(&self, statements: &[Stmt], local: &mut TypeEnv) {
+    /// Resolve sibling `let` and local `fn` carriers in lexical order to a
+    /// fixpoint, preserving shadowing and forward references to local `fn`s.
+    pub(crate) fn resolve_block_carriers(
+        &self,
+        statements: &[Stmt],
+        env: &TypeEnv,
+    ) -> (HashMap<String, String>, TypeEnv) {
+        let mut fn_carriers: HashMap<String, String> = HashMap::new();
         loop {
+            let mut local = env.child();
+            for (name, cap) in &fn_carriers {
+                local.set_carrier(name, cap.clone());
+            }
             let mut changed = false;
             for statement in statements {
-                if let Stmt::Function {
-                    name,
-                    parameters,
-                    body,
-                    ..
-                } = statement
-                    && local.carrier(name).is_none()
-                    && let Some(cap) =
-                        self.free_capability_in_function(name, parameters, body, local)
+                self.bind_block_carrier(statement, &mut local);
+                if let Stmt::Function { name, .. } = statement
+                    && let Some(cap) = local.carrier(name)
+                    && fn_carriers.get(name).map(String::as_str) != Some(cap)
                 {
-                    local.set_carrier(name, cap);
+                    drop(fn_carriers.insert(name.clone(), cap.to_owned()));
                     changed = true;
                 }
             }
             if !changed {
-                break;
+                return (fn_carriers, local);
             }
         }
     }

@@ -327,3 +327,110 @@ fn capability_cannot_escape_through_handler_return_clause_arms_or_inner_regions(
     ]);
     ok("effect Ping { ping: fn() -> int }\neffect Log { log: fn(int) -> Unit }\nfn consumed() -> int = {\n  handle Ping as h { ping => 7\n return f => f() }\n  fn() => perform h.ping()\n}\nfn discarded() = {\n  handle Ping as h { ping => 7\n return _f => fn() => 42 }\n  fn() => perform h.ping()\n}\nfn plainPerformArg() -> int = {\n  handle Log { log _n => 0 }\n  handle Ping as h { ping => 7 }\n  perform Log.log(perform h.ping())\n  0\n}\n");
 }
+
+#[test]
+fn nested_local_fns_transitive_block_bindings_and_alias_chains_preserve_source_name() {
+    assert_fail_escapes(&[
+        (
+            "fn leakNestedFnInLambda() = {\n    handle Fail as h { die _m => 1 }\n    fn() => {\n        fn inner() = perform h.die(\"x\")\n        inner()\n    }\n}\n",
+            "h",
+            4,
+            "escapes",
+        ),
+        (
+            "fn detachNestedFnInSpawn() = {\n    handle Fail as h { die _m => 1 }\n    await(spawn {\n        fn inner() = perform h.die(\"x\")\n        inner()\n    })\n}\n",
+            "h",
+            5,
+            "`spawn`",
+        ),
+        (
+            "fn leakForwardLet() = {\n    handle Fail as h { die _m => 1 }\n    let f = fn() => a()\n    fn a() = perform h.die(\"x\")\n    f\n}\n",
+            "h",
+            6,
+            "escapes",
+        ),
+        (
+            "fn leakTransitiveBlock() = {\n    handle Fail as h { die _m => 1 }\n    let x = {\n        let a = fn() => b()\n        fn b() = perform h.die(\"x\")\n        a\n    }\n    await(spawn x())\n}\n",
+            "h",
+            9,
+            "`spawn`",
+        ),
+        (
+            "fn leakMutualAlias() = {\n    handle Fail as h { die _m => 1 }\n    fn first() = second()\n    let alias = first\n    let helper = fn() => perform h.die(\"x\")\n    fn second() = helper()\n    alias\n}\n",
+            "h",
+            8,
+            "escapes",
+        ),
+        (
+            "fn leakMutualSpawn() = {\n    handle Fail as h { die _m => 1 }\n    fn first() = second()\n    let alias = first\n    let helper = fn() => perform h.die(\"x\")\n    fn second() = helper()\n    await(spawn alias())\n}\n",
+            "h",
+            8,
+            "`spawn`",
+        ),
+        (
+            "fn aliasChainSpawn() = {\n    handle Fail as h { die _m => 1 }\n    let a = h\n    let b = a\n    await(spawn perform b.die(\"x\"))\n}\n",
+            "h",
+            6,
+            "`spawn`",
+        ),
+        (
+            "fn aliasChainMut() = {\n    handle Fail as h { die _m => 1 }\n    let a = h\n    let b = a\n    mut slot = fn() => perform b.die(\"x\")\n    slot()\n}\n",
+            "h",
+            6,
+            "`mut`",
+        ),
+        (
+            "type Loop = Stop | Step { next: Loop, run: fn() -> int !Fail }\nfn leakRecursiveType() = {\n    handle Fail as h { die _m => 1 }\n    Step { next: Stop, run: fn() => perform h.die(\"x\") }\n}\n",
+            "h",
+            5,
+            "escapes",
+        ),
+        (
+            "extern fn run_cb(cb: fn(int) -> int) -> int\nfn aliasedExternC() = {\n    handle Fail as h { die _m => 1 }\n    let reg = run_cb\n    let boom = fn(_n) => perform h.die(\"x\")\n    reg(boom)\n}\n",
+            "h",
+            7,
+            "C callback",
+        ),
+        (
+            "fn aliasedBuiltinC() = {\n    handle Fail as h { die _m => 1 }\n    let sp = spawnProcess\n    let cb = fn(_p, _k, _d) => { let _ = perform h.die(\"x\") }\n    sp(\"echo hi\", cb)\n}\n",
+            "h",
+            6,
+            "C callback",
+        ),
+    ]);
+    ok(&format!(
+        "{FAIL_EFFECT}\
+         fn shadowRebind() = {{\n\
+             handle Fail as h {{ die _m => 1 }}\n\
+             let boom = fn() => perform h.die(\"x\")\n\
+             let _ = boom()\n\
+             let boom = fn() => 7\n\
+             boom\n\
+         }}\n"
+    ));
+}
+
+#[test]
+fn standalone_instance_expression_is_rejected_in_default_and_ml() {
+    let default_parsed = osprey_syntax::parse_program_with_flavor(
+        &format!("{FAIL_EFFECT}fn bad() = instance Fail\n"),
+        Flavor::Default,
+    );
+    assert!(
+        !default_parsed.errors.is_empty(),
+        "standalone `instance Fail` must be rejected in Default"
+    );
+    assert_ml_errors(&[(
+        "effect Fail\n    die : string => int\nbad () = instance Fail\n",
+        "instance",
+        "not defined",
+    )]);
+    let ml_handler_cap = osprey_syntax::parse_program_with_flavor(
+        "effect Fail\n    die : string => int\nh = handler Fail as audit\n    die _ => 1\n",
+        Flavor::Ml,
+    );
+    assert!(
+        !ml_handler_cap.errors.is_empty(),
+        "`handler Fail as audit` must be rejected in ML"
+    );
+}

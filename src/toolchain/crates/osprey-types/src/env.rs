@@ -43,6 +43,8 @@ struct Frame {
     builtins: HashMap<String, Option<builtin_bindings::Builtin>>,
     /// Capability source name a lexical binding carries ([EFFECTS-INSTANCE]).
     carriers: HashMap<String, Option<String>>,
+    /// Extern or builtin C-callback callee aliased by a lexical binding.
+    c_callees: HashMap<String, Option<String>>,
 }
 
 impl Frame {
@@ -413,6 +415,7 @@ fn merge_into(target: &mut Frame, source: &Frame) {
     merge_missing(&mut target.mutables, &source.mutables);
     merge_missing(&mut target.builtins, &source.builtins);
     merge_missing(&mut target.carriers, &source.carriers);
+    merge_missing(&mut target.c_callees, &source.c_callees);
     target
         .shadows_open
         .extend(source.shadows_open.iter().cloned());

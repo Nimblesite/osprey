@@ -128,13 +128,14 @@ impl Checker {
         }
     }
 
-    /// The source capability name a binding refers to (either directly or
-    /// through a lexical carrier).
+    /// The source capability name a binding refers to (either through a lexical
+    /// carrier alias chain or directly as the bound capability).
     pub(crate) fn capability_source(&self, name: &str, env: &TypeEnv) -> Option<String> {
-        if self.capability_identity(name, env).is_some() {
-            return Some(name.to_owned());
+        if let Some(carrier) = env.carrier(name) {
+            return Some(carrier.to_owned());
         }
-        env.carrier(name).map(str::to_owned)
+        self.capability_identity(name, env)
+            .map(|_| name.to_owned())
     }
 
     /// The source capability name any free variable of `expression` refers to.
@@ -211,8 +212,21 @@ impl Checker {
         }
     }
 
+    /// Resolve an identifier/path RHS to the C-callback callee it aliases.
+    pub(crate) fn c_callee_target(&self, value: &Expr, env: &TypeEnv) -> Option<String> {
+        let name = match value {
+            Expr::Identifier(name) => name.clone(),
+            Expr::Path(path) => path.to_string(),
+            _ => return None,
+        };
+        let resolved = env.c_callee(&name).unwrap_or(&name);
+        let is_target = self.extern_fns.contains(resolved)
+            || crate::builtins::is_c_callback_slot(resolved, 1);
+        is_target.then(|| resolved.to_owned())
+    }
+
     /// Reject passing a capability or capability-carrying callback across a C
-    /// boundary (declared `extern` or builtin C callback slot).
+    /// boundary (declared `extern`, builtin C callback slot, or local alias).
     pub(crate) fn reject_callback_capabilities(
         &mut self,
         callee: Option<&str>,
@@ -220,7 +234,8 @@ impl Checker {
         named: &[NamedArgument],
         env: &TypeEnv,
     ) {
-        let Some(name) = callee else { return };
+        let Some(raw) = callee else { return };
+        let name = env.c_callee(raw).unwrap_or(raw);
         let is_extern = self.extern_fns.contains(name);
         for (index, argument) in arguments.iter().enumerate() {
             if !is_extern && !crate::builtins::is_c_callback_slot(name, index) {

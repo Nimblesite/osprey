@@ -17,6 +17,9 @@ impl TypeEnv {
         if self.carrier(name).is_some() {
             drop(self.frame().carriers.insert(name.to_owned(), None));
         }
+        if self.c_callee(name).is_some() {
+            drop(self.frame().c_callees.insert(name.to_owned(), None));
+        }
     }
 
     pub(crate) fn mark_builtin(&mut self, name: &str) {
@@ -56,6 +59,21 @@ impl TypeEnv {
     /// The source capability name `name` carries in this lexical scope, if any.
     pub(crate) fn carrier(&self, name: &str) -> Option<&str> {
         self.lookup(|frame| frame.carriers.get(name))
+            .and_then(Option::as_deref)
+    }
+
+    /// Record that `name` aliases a C-callback callee (`extern` or builtin slot).
+    pub(crate) fn set_c_callee(&mut self, name: &str, target: String) {
+        drop(
+            self.frame()
+                .c_callees
+                .insert(name.to_owned(), Some(target)),
+        );
+    }
+
+    /// The C-callback callee `name` aliases in this lexical scope, if any.
+    pub(crate) fn c_callee(&self, name: &str) -> Option<&str> {
+        self.lookup(|frame| frame.c_callees.get(name))
             .and_then(Option::as_deref)
     }
 }

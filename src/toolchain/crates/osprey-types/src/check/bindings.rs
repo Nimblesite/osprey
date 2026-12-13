@@ -16,6 +16,7 @@ impl Checker {
     ) {
         let value_ty = self.infer_expr(value, env);
         let carried = self.note_binding(name, value, mutable, env, pos);
+        let c_callee = self.c_callee_target(value, env);
         let binding_ty = if let Some(te) = ty {
             let binder = self.current_fn_typarams.clone();
             let annotated = self.annotation_type(te, &binder, te.position.or(pos));
@@ -68,6 +69,9 @@ impl Checker {
         }
         if let Some(capability) = carried {
             env.set_carrier(name, capability);
+        }
+        if let Some(target) = c_callee {
+            env.set_c_callee(name, target);
         }
     }
 
