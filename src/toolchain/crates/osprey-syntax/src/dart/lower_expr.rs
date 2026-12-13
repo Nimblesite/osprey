@@ -171,8 +171,6 @@ impl Lowerer<'_> {
                 let val = expr
                     .as_ref()
                     .map_or_else(unit_expr, |e| self.lower_returned(e));
-                // The `return` line is its own coverable line, as a statement's is.
-                let val = crate::desugar::positioned(val, Some(*rpos));
                 Some(finish_block(std::mem::take(out_stmts), Some(val), *rpos))
             }
             DartStmt::If {

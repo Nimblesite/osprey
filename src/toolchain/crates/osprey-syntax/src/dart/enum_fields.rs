@@ -86,7 +86,6 @@ fn getter(
                 pattern: DartPattern::Qualified(enum_name.to_owned(), constant.name.clone()),
                 guard: None,
                 body: constant.args.get(slot)?.value.clone(),
-                pos,
             })
         })
         .collect();
