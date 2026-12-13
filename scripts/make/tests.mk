@@ -135,6 +135,7 @@ PROF_T = -O2 -g -fno-omit-frame-pointer -D_FORTIFY_SOURCE=2 -fstack-protector-st
 # C_PROFILE_<name> optionally replaces the default $(T) flag core.
 C_TEST_SUITES ?= memory_gc_stack_root_tests memory_arc_tests memory_ownership_tests memory_gc_tests \
   host_import_gc_tests host_import_arc_tests \
+  python_bridge_gc_tests python_bridge_arc_tests python_bridge_ownership_tests \
   list_take_arc_tests list_take_gc_tests \
   memory_pool_tests memory_golden_tests gpu_runtime_tests gpu_shader_tests gpu_float_tests gpu_opencl_tests gpu_selection_tests gpu_no_device_tests \
   list_tests map_tests string_runtime_tests float_spelling_portable_tests json_runtime_tests \
@@ -160,6 +161,14 @@ C_SRC_host_import_gc_tests = runtime/host_import_tests.c runtime/native_bridge.c
 C_SRC_host_import_arc_tests = $(filter-out runtime/memory_gc.c,$(C_SRC_host_import_gc_tests)) runtime/memory_arc.c
 C_FLAGS_host_import_gc_tests = -DOSP_NATIVE_TEST
 C_FLAGS_host_import_arc_tests = -DHOST_IMPORT_ARC -DOSP_NATIVE_TEST
+C_SRC_python_bridge_gc_tests = runtime/python_bridge_tests.c runtime/memory_gc.c
+C_LIBS_python_bridge_gc_tests = -pthread
+C_SRC_python_bridge_arc_tests = runtime/python_bridge_tests.c runtime/memory_arc.c
+C_FLAGS_python_bridge_arc_tests = -DPYTHON_BRIDGE_COUNTED
+C_LIBS_python_bridge_arc_tests = -pthread
+C_SRC_python_bridge_ownership_tests = runtime/python_bridge_tests.c runtime/memory_ownership.c $(GPU_BUFFER_TEST_SRC)
+C_FLAGS_python_bridge_ownership_tests = -DPYTHON_BRIDGE_COUNTED
+C_LIBS_python_bridge_ownership_tests = -pthread
 C_LIBS_memory_gc_tests = -pthread
 # [GC-ARC-PERCEUS] The consuming list inserts (osprey_list_*_take) under each
 # counting backend. ARC builds list_runtime.c behind osp_arc_shim.h (the
@@ -301,7 +310,7 @@ _test_gc_stack_root:
 C_COV_DIR ?= src/toolchain/compiler/bin/cov
 C_BUILD_TARGETS = $(addprefix _build_c_suite_,$(C_TEST_SUITES))
 C_TEST_TARGETS = $(addprefix _test_c_suite_,$(C_TEST_SUITES))
-C_ASAN_SUITES ?= fiber_runtime_tests http_runtime_tests net_runtime_tests websocket_runtime_tests file_server_tests memory_ownership_tests list_take_arc_tests
+C_ASAN_SUITES ?= fiber_runtime_tests http_runtime_tests net_runtime_tests websocket_runtime_tests file_server_tests memory_ownership_tests list_take_arc_tests python_bridge_arc_tests python_bridge_ownership_tests
 C_ASAN_BUILD_TARGETS = $(addprefix _build_c_asan_,$(C_ASAN_SUITES))
 C_ASAN_TEST_TARGETS = $(addprefix _test_c_asan_,$(C_ASAN_SUITES))
 .PHONY: _build_c_runtime_tests $(C_BUILD_TARGETS) $(C_TEST_TARGETS) $(C_ASAN_BUILD_TARGETS) $(C_ASAN_TEST_TARGETS)
