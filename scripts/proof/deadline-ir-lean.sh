@@ -38,6 +38,7 @@ translate_opt() {
     return 1
   fi
   lake env lean -DwarningAsError=true --root="$dir" -o "$dir/EmittedDeadlineMod.olean" "$dir/EmittedDeadlineMod.lean"
+  LEAN_PATH="$dir:$lean_path" lean -DwarningAsError=true -o "$dir/EmittedDeadlineHarness.olean" EmittedDeadlineHarness.lean
 }
 
 translate() {
@@ -48,26 +49,29 @@ translate() {
   translate_opt "$dir/optimized.ll" "$dir"
 }
 
-prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedDeadlineChecks.olean" EmittedDeadlineChecks.lean; }
+prove_module() {
+  local dir=$1 mod=${2:-EmittedDeadlineChecks}
+  LEAN_PATH="$dir:$lean_path" lean -DwarningAsError=true -o "$dir/$mod.olean" "$mod.lean"
+}
 
 translate "$out/emitted.ll" "$out/emitted"
 grep -m1 'Translated 7 of ' "$out/emitted/EmittedDeadlineMod.lean"
-prove_module "$out/emitted"
+prove_module "$out/emitted" EmittedDeadlineChecks
 
 # Also verify emitted deadline poll, commit ordering and cleanup on ownership and GC backends.
 translate "$out/ownership.ll" "$out/ownership"
 grep -m1 'Translated 7 of ' "$out/ownership/EmittedDeadlineMod.lean"
-prove_module "$out/ownership"
+prove_module "$out/ownership" EmittedDeadlineChecks
 echo "VERIFIED backend=ownership (deadline_poll, 16/16 theorems)"
 translate "$out/gc.ll" "$out/gc"
 grep -m1 'Translated 7 of ' "$out/gc/EmittedDeadlineMod.lean"
-prove_module "$out/gc"
+prove_module "$out/gc" EmittedDeadlineGcChecks
 echo "VERIFIED backend=gc (deadline_poll, 16/16 theorems)"
 
 export_and_replay() {
-  local dir=$1 name=$2 axioms=$3
-  LEAN_PATH="$dir:$lean_path" "$exporter" EmittedDeadlineChecks -- "EmittedDeadlineChecks.$name" > "$dir/$name.ndjson"
-  replay "$name.ndjson" "EmittedDeadlineChecks.$name" "$axioms" "$dir"
+  local dir=$1 mod=$2 name=$3 axioms=$4
+  LEAN_PATH="$dir:$lean_path" "$exporter" "$mod" -- "$mod.$name" > "$dir/$name.ndjson"
+  replay "$name.ndjson" "$mod.$name" "$axioms" "$dir"
 }
 
 for dir in "$out/emitted" "$out/ownership"; do
@@ -78,8 +82,17 @@ for dir in "$out/emitted" "$out/ownership"; do
               thunk_boxed_tie_expires_and_frees_box deadline_failure_0_builds_failure \
               deadline_failure_1_builds_failure timed_spin_post_await_expired_aborts_and_frees_handle \
               timed_spin_post_await_ok_returns_result timed_boxed_forwards_budget_and_failure_thunk; do
-    spawn export_and_replay "$dir" "$name" "none"
+    spawn export_and_replay "$dir" EmittedDeadlineChecks "$name" "none"
   done
+done
+for name in spin_every_cycle_polls_gc thunk_spin_every_cycle_polls_gc thunk_boxed_commit_precedes_cleanup_gc \
+            timed_spin_guards_await_gc timed_boxed_guards_await_gc \
+            spin_polls_and_aborts_with_target_1_gc spin_zero_completes_without_abort_gc spin_unarmed_skips_clock_call_gc \
+            thunk_spin_expires_cleanly_gc thunk_boxed_commits_before_release_gc \
+            thunk_boxed_tie_expires_gc deadline_failure_0_builds_failure_gc \
+            deadline_failure_1_builds_failure_gc timed_spin_post_await_expired_aborts_gc \
+            timed_spin_post_await_ok_returns_result_gc timed_boxed_forwards_budget_and_failure_thunk_gc; do
+  spawn export_and_replay "$out/gc" EmittedDeadlineGcChecks "$name" "none"
 done
 await_all
 

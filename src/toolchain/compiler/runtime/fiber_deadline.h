@@ -81,6 +81,8 @@ static inline bool fiber_deadline_at(FiberDeadline now, FiberDeadline cutoff) {
   return now >= cutoff;
 }
 
+static inline bool fiber_cutoff_reached(FiberDeadline cutoff) { return fiber_counter() >= cutoff; }
+
 static inline int64_t fiber_cutoff_remaining_ms(FiberDeadline cutoff) {
   uint64_t now = fiber_counter();
   return now >= cutoff ? 0 : fiber_qpc_ticks_to_ms_ceil(cutoff - now, fiber_counter_hz());
@@ -123,6 +125,10 @@ static inline bool fiber_deadline_at(FiberDeadline now, FiberDeadline cutoff) {
   return now >= cutoff;
 }
 
+static inline bool fiber_cutoff_reached(FiberDeadline cutoff) {
+  return mach_continuous_time() >= cutoff;
+}
+
 static inline int64_t fiber_cutoff_remaining_ms(FiberDeadline cutoff) {
   uint64_t now = mach_continuous_time();
   return now >= cutoff ? 0 : fiber_ticks_to_ms_ceil(cutoff - now);
@@ -150,6 +156,10 @@ static inline FiberDeadline fiber_now(void) { return fiber_monotonic_ns(); }
 
 static inline bool fiber_deadline_at(FiberDeadline now, FiberDeadline cutoff) {
   return now >= cutoff;
+}
+
+static inline bool fiber_cutoff_reached(FiberDeadline cutoff) {
+  return fiber_monotonic_ns() >= cutoff;
 }
 
 static inline int64_t fiber_cutoff_remaining_ms(FiberDeadline cutoff) {
@@ -192,6 +202,10 @@ static inline bool fiber_deadline_at(FiberDeadline now, FiberDeadline cutoff) {
   return now >= cutoff;
 }
 
+static inline bool fiber_cutoff_reached(FiberDeadline cutoff) {
+  return fiber_qpc_now() >= cutoff;
+}
+
 static inline int64_t fiber_cutoff_remaining_ms(FiberDeadline cutoff) {
   uint64_t now = fiber_qpc_now();
   if (now >= cutoff) return 0;
@@ -218,14 +232,14 @@ static inline bool fiber_deadline_at(FiberDeadline now, FiberDeadline cutoff) {
   return fiber_ms_left(now, cutoff) == 0;
 }
 
+static inline bool fiber_cutoff_reached(FiberDeadline cutoff) {
+  return fiber_ms_left(fiber_clock_millis(), cutoff) == 0;
+}
+
 static inline int64_t fiber_cutoff_remaining_ms(FiberDeadline cutoff) {
   return fiber_ms_left(fiber_clock_millis(), cutoff);
 }
 #endif
-
-static inline bool fiber_cutoff_reached(FiberDeadline cutoff) {
-  return fiber_deadline_at(fiber_now(), cutoff);
-}
 
 typedef struct {
   bool has_local;
