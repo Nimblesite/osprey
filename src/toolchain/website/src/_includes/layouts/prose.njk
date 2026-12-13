@@ -35,7 +35,7 @@ layout: layouts/base.njk
       <nav class="docs-nav docs-nav-mobile-list" aria-label="On this page"></nav>
     </details>
   </aside>
-  <article class="prose"{% if modified %} data-date-modified="{{ modified | isoDate }}"{% endif %}>
+  <article class="prose"{% if modified %} data-date-modified="{{ modified | isoDate }}"{% endif %}{% if tags and page.url.startsWith('/blog/') %} data-article-tags="{{ tags | join(',') }}"{% endif %}>
 {% if image %}
 {% if imageWebp %}    <picture class="prose-picture">
       <source srcset="{{ imageWebp }}" type="image/webp">

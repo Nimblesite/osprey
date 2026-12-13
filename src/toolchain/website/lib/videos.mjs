@@ -11,12 +11,10 @@
 // places `{% videoPlayer video %}` and `{% videoTranscript video %}`; any page
 // links to one with `{% videoCard id, url %}`.
 import { readFileSync } from "node:fs";
+import { escapeHtml } from "./images.mjs";
 
 const SRC = new URL("../src/", import.meta.url);
 const VIDEOS = JSON.parse(readFileSync(new URL("_data/videos.json", SRC), "utf8"));
-
-const escapeHtml = (text) =>
-  String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 // `mm:ss.mmm` or `hh:mm:ss.mmm` as seconds.
 const seconds = (stamp) => stamp.split(":").reduce((total, part) => total * 60 + Number(part), 0);
@@ -75,7 +73,7 @@ export const videoPlayer = (id, embedded = false) => {
   const v = video(id);
   const chapters = v.chapters.map((chapter) => `    <li>${seekLink(chapter.start, escapeHtml(chapter.text))}</li>`).join("\n");
   const player = `<figure class="video${embedded ? " video-embedded" : ""}" data-video="${v.id}">
-  <video id="video-${v.id}" controls preload="${embedded ? "none" : "metadata"}" playsinline width="${v.width}" height="${v.height}" poster="${v.poster}" aria-label="${escapeHtml(v.name)}">
+  <video id="video-${v.id}" controls preload="${embedded ? "none" : "metadata"}"${embedded ? ' loading="lazy"' : ""} playsinline width="${v.width}" height="${v.height}" poster="${v.poster}" aria-label="${escapeHtml(v.name)}">
     <source src="${v.content}" type="video/mp4">
     <track kind="captions" srclang="en" label="English" src="${v.captions}" default>
     <track kind="chapters" srclang="en" label="Chapters" src="${v.chapterTrack}">
@@ -115,6 +113,7 @@ export const videoObject = (id, pageUrl, site) => {
     name: v.name,
     description: v.description,
     thumbnailUrl: [absolute(v.poster)],
+    thumbnail: { "@type": "ImageObject", url: absolute(v.poster), width: v.width, height: v.height },
     uploadDate: v.uploadDate,
     duration: isoDuration(v.durationSeconds, true),
     contentUrl: absolute(v.content),

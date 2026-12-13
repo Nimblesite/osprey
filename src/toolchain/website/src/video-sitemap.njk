@@ -12,8 +12,8 @@ eleventyExcludeFromCollections: true
     <loc>{{ site.url }}{{ item.url }}</loc>
     <video:video>
       <video:thumbnail_loc>{{ site.url }}{{ v.poster }}</video:thumbnail_loc>
-      <video:title>{{ v.name }}</video:title>
-      <video:description>{{ v.description }}</video:description>
+      <video:title>{{ v.name | escapeXml | safe }}</video:title>
+      <video:description>{{ v.description | escapeXml | safe }}</video:description>
       <video:content_loc>{{ site.url }}{{ v.content }}</video:content_loc>
       <video:duration>{{ v.duration }}</video:duration>
       <video:publication_date>{{ v.uploadDate }}</video:publication_date>
@@ -21,7 +21,7 @@ eleventyExcludeFromCollections: true
       <video:requires_subscription>no</video:requires_subscription>
       <video:live>no</video:live>
 {%- for tag in v.tags %}
-      <video:tag>{{ tag }}</video:tag>
+      <video:tag>{{ tag | escapeXml | safe }}</video:tag>
 {%- endfor %}
     </video:video>
   </url>
