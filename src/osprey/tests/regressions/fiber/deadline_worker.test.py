@@ -4,28 +4,28 @@
 # mutual recursion, checked-add TCO, and blocking `recv`/`send`/`await_fiber`.
 
 
-def spin_managed(n: int, acc: str) -> str:
+def spin_managed(n, acc) -> str:
     next_acc = f"tick_{n}" if n % 16 == 0 else acc
     return spin_managed(wrapAdd(n, 1), next_acc)
 
 
-def work_step(n: int) -> int:
+def work_step(n):
     return fold(range(0, 4000), n, lambda a, k: wrapAdd(a, k))
 
 
-def ping(n: int) -> int:
+def ping(n):
     return pong(work_step(n))
 
 
-def pong(n: int) -> int:
+def pong(n) -> int:
     return ping(work_step(n))
 
 
-def checked_spin(n: int) -> int:
+def checked_spin(n):
     return 0 if n == -1 else 1 + checked_spin(n + 1)
 
 
-def expired_tag(res, label: str) -> str:
+def expired_tag(res, label: str):
     match res:
         case Success(value=_):
             return f"UNEXPECTED_{label}"
@@ -33,12 +33,12 @@ def expired_tag(res, label: str) -> str:
             return f"{label}_ok"
 
 
-def send_and_tag(ch: Channel[str]) -> str:
+def send_and_tag(ch):
     _ = send(ch, f"payload_{42}")
     return "sent"
 
 
-def await_slow(slow: Fiber[Result[str, DeadlineExceeded]]) -> str:
+def await_slow(slow: Fiber[Result[str, DeadlineExceeded]]):
     match await_fiber(slow):
         case Success(value=v):
             return v
@@ -46,7 +46,7 @@ def await_slow(slow: Fiber[Result[str, DeadlineExceeded]]) -> str:
             return "inner"
 
 
-def blocking_summary(ch_empty: Channel[str], ch_full: Channel[str]) -> str:
+def blocking_summary(ch_empty, ch_full):
     _occ = send(ch_full, "occupied")
     r1 = expired_tag(await_fiber(spawn(lambda: recv(ch_empty), deadline=15)), "recv")
     r2 = expired_tag(await_fiber(spawn(lambda: send_and_tag(ch_full), deadline=15)), "send")
@@ -57,7 +57,7 @@ def blocking_summary(ch_empty: Channel[str], ch_full: Channel[str]) -> str:
     return f"{r1}:{r2}:{r3}"
 
 
-def unwrap_ok(res: Result[str, DeadlineExceeded]) -> str:
+def unwrap_ok(res: Result[str, DeadlineExceeded]):
     match res:
         case Success(value=v):
             return v
@@ -65,7 +65,7 @@ def unwrap_ok(res: Result[str, DeadlineExceeded]) -> str:
             return "UNEXPECTED_ok"
 
 
-def run_channels() -> str:
+def run_channels():
     match Channel(1):
         case Failure:
             return "ch_err"

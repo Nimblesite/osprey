@@ -3,31 +3,31 @@
 // allocations, mutual recursion, checked-add TCO, and blocking `recv`/`send`/
 // `awaitFiber`.
 
-function spinManaged(n: int, acc: string): string {
+function spinManaged(n, acc): string {
   const next = n % 16 === 0 ? `tick_${n}` : acc;
   return spinManaged(wrapAdd(n, 1), next);
 }
 
-function workStep(n: int): int {
+function workStep(n) {
   return fold(range(0, 4000), n, (a, k) => wrapAdd(a, k));
 }
 
-function ping(n: int): int {
+function ping(n) {
   return pong(workStep(n));
 }
 
-function pong(n: int): int {
+function pong(n): int {
   return ping(workStep(n));
 }
 
-function checkedSpin(n: int): int {
+function checkedSpin(n) {
   if (n === -1) {
     return 0;
   }
   return 1 + checkedSpin(n + 1);
 }
 
-function expiredTag(res, label: string): string {
+function expiredTag(res, label: string) {
   switch (res.kind) {
     case "success":
       return `UNEXPECTED_${label}`;
@@ -36,7 +36,7 @@ function expiredTag(res, label: string): string {
   }
 }
 
-function awaitSlow(slow: Fiber<Result<string, DeadlineExceeded>>): string {
+function awaitSlow(slow: Fiber<Result<string, DeadlineExceeded>>) {
   const inner = awaitFiber(slow);
   switch (inner.kind) {
     case "success":
@@ -46,7 +46,7 @@ function awaitSlow(slow: Fiber<Result<string, DeadlineExceeded>>): string {
   }
 }
 
-function blockingSummary(chEmpty: Channel<string>, chFull: Channel<string>): string {
+function blockingSummary(chEmpty, chFull) {
   const _ = send(chFull, "occupied");
   const r1 = expiredTag(awaitFiber(spawn(() => recv(chEmpty), { deadline: 15 })), "recv");
   const r2 = expiredTag(
@@ -68,7 +68,7 @@ function blockingSummary(chEmpty: Channel<string>, chFull: Channel<string>): str
   return `${r1}:${r2}:${r3}`;
 }
 
-function unwrapOk(res: Result<string, DeadlineExceeded>): string {
+function unwrapOk(res: Result<string, DeadlineExceeded>) {
   switch (res.kind) {
     case "success":
       return res.value;
@@ -77,7 +77,7 @@ function unwrapOk(res: Result<string, DeadlineExceeded>): string {
   }
 }
 
-function runSecondChannel(chEmpty: Channel<string>): string {
+function runSecondChannel(chEmpty) {
   const second = Channel(1);
   switch (second.kind) {
     case "failure":
@@ -87,7 +87,7 @@ function runSecondChannel(chEmpty: Channel<string>): string {
   }
 }
 
-function runChannels(): string {
+function runChannels() {
   const first = Channel(1);
   switch (first.kind) {
     case "failure":

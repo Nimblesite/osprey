@@ -19,12 +19,12 @@ interface Guard extends Effect {
 
 type Conn = { name: string };
 
-function openConn(name: string): Conn {
+function openConn(name): Conn {
   perform<Log>().note(`open:${name}`);
   return { name: name };
 }
 
-function closeConn(conn: Conn): void {
+function closeConn(conn: Conn) {
   perform<Log>().note(`close:${conn.name}`);
 }
 

@@ -3,7 +3,7 @@
 // allocations, mutual recursion, checked-add TCO, and blocking `recv`/`send`/
 // `await`, returning `DeadlineExceeded` on expiry and the value on completion.
 
-fn spinManaged(n: int, acc: string) -> string = {
+fn spinManaged(n, acc) -> string = {
     let next = match n % 16 == 0 {
         true => "tick_${n}"
         false => acc
@@ -11,31 +11,31 @@ fn spinManaged(n: int, acc: string) -> string = {
     spinManaged(wrapAdd(n, 1), next)
 }
 
-fn workStep(n: int) -> int = fold(range(0, 4000), n, fn(a, k) => wrapAdd(a, k))
-fn ping(n: int) -> int = pong(workStep(n))
-fn pong(n: int) -> int = ping(workStep(n))
+fn workStep(n) = fold(range(0, 4000), n, fn(a, k) => wrapAdd(a, k))
+fn ping(n) = pong(workStep(n))
+fn pong(n) -> int = ping(workStep(n))
 
-fn checkedSpin(n: int) -> int = match n == -1 {
+fn checkedSpin(n) = match n == -1 {
     true => 0
     false => 1 + checkedSpin(n + 1)
 }
 
-fn expiredTag(res, label: string) -> string = match res {
+fn expiredTag(res, label: string) = match res {
     Success { value: _ } => "UNEXPECTED_${label}"
     Failure { error: DeadlineExceeded } => "${label}_ok"
 }
 
-fn sendPayload(chFull: Channel<string>) -> string = {
+fn sendPayload(chFull) = {
     let _ = send(chFull, "payload_${42}")
     "sent"
 }
 
-fn awaitSlow(slow: Fiber<Result<string, DeadlineExceeded>>) -> string = match await(slow) {
+fn awaitSlow(slow: Fiber<Result<string, DeadlineExceeded>>) = match await(slow) {
     Success { value } => value
     Failure { error: DeadlineExceeded } => "inner"
 }
 
-fn blockingSummary(chEmpty: Channel<string>, chFull: Channel<string>) -> string = {
+fn blockingSummary(chEmpty, chFull) = {
     let _ = send(chFull, "occupied")
     let r1 = expiredTag(await(spawn(deadline: 15) recv(chEmpty)), "recv")
     let r2 = expiredTag(await(spawn(deadline: 15) sendPayload(chFull)), "send")
