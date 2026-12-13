@@ -44,17 +44,9 @@ fn packages() -> Vec<PathBuf> {
 
 /// Verbatim-upstream Flutter ports not yet proven: `flutter_test` and `go_router` suites still hit
 /// Dart-flavor gaps (relative imports without a namespace, field assignment, `Uri.scheme`), and
-/// `url_launcher` and `window_size` have no suite yet. `flutter` still matches nullable Dart values
-/// as `Result`, not the `Option` the error model now gives them; the Dart flavor is out of CI by the
-/// owner's decision (issue #504) until it is finished. They stay in the repository, unpublished and
+/// `url_launcher` and `window_size` have no suite yet. They stay in the repository, unpublished and
 /// outside the backend matrix until they pass ([FLAVOR-DART-FLUTTER-PORT-MATRIX], plan 0063).
-const IN_PROGRESS: [&str; 5] = [
-    "flutter",
-    "flutter_test",
-    "go_router",
-    "url_launcher",
-    "window_size",
-];
+const IN_PROGRESS: [&str; 4] = ["flutter_test", "go_router", "url_launcher", "window_size"];
 
 /// Packages whose suite needs a native library this matrix does not install: `@osprey/ferroui`
 /// links `libferroui_capi` and runs in its own `test-ferroui` gate ([FERROUI-RAW]), as
@@ -246,7 +238,7 @@ fn matrix_jobs(suites: &[PathBuf]) -> Vec<(&Path, &str)> {
 }
 
 #[test]
-fn the_package_matrix_runs_all_54_suite_backend_pairs_once() {
+fn the_package_matrix_runs_all_56_suite_backend_pairs_once() {
     let suites = suites();
     let jobs = matrix_jobs(&suites);
     let unique: std::collections::BTreeSet<_> = jobs.iter().copied().collect();
@@ -254,7 +246,7 @@ fn the_package_matrix_runs_all_54_suite_backend_pairs_once() {
     assert!(suites
         .iter()
         .all(|suite| !suite.starts_with(repo().join("src/osprey/examples"))));
-    assert_eq!(jobs.len(), 54, "all 27 packages need both managed backends");
+    assert_eq!(jobs.len(), 56, "all 28 packages need both managed backends");
     assert_eq!(unique.len(), jobs.len(), "duplicate job");
     for suite in &suites {
         for memory in BACKENDS {
