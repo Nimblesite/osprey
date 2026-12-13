@@ -296,7 +296,8 @@ mod tests {
     }
 
     #[test]
-    fn abort_only_programs_omit_owner_frames_and_suspending_control_keeps_them_on_effectful_calls() {
+    fn abort_only_programs_omit_owner_frames_and_suspending_control_keeps_them_on_effectful_calls()
+    {
         let abort_only = "effect Fail { control abort fail: fn(int) -> never }\n\
                           fn risky(a: int, b: int) -> string ![Arith, Fail] = {\n\
                               let s = \"${a}\"\n\
