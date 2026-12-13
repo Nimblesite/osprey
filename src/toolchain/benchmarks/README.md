@@ -161,7 +161,9 @@ The two sorts build every partition and merged run as a new persistent list, so 
    tests or other benchmarks running (agents pause behind the `BENCH-QUIET`
    lock); the retired instruction count (`/usr/bin/time -l` on macOS,
    cachegrind on Linux) beside the minimum user time; at least five runs that
-   alternate the two builds; and byte-identical output from both.
+   alternate the two builds; and byte-identical output from both. Compare
+   Osprey builds only (the last release against the branch): never rebuild
+   or rerun the other languages for a verdict.
 
 Compile commands (source of truth: [`run.sh`](run.sh)):
 
