@@ -30,8 +30,6 @@ const DOWNSTREAM_TESTS = new RegExp("^(" + [
   "package registry setting the package manager refuses every registry",
   "package registry setting a single-project window opens its only project",
   "Module Explorer \\[EDITOR-MODULE-EXPLORER\\] the real package client answers per project",
-  "package workspace component renderer every framework node kind is drawn here",
-  "package workspace capabilities every framework capability is answered here",
 ].join("|") + ")");
 
 // SHAPE MATTERS. `defineConfig` is the identity function, and the loader only

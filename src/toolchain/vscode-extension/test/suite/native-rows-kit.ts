@@ -160,7 +160,8 @@ export function frame(options: {
 /** The constructors of the union headed `header` in the native package's `file`, named as the
  * encoder names them: kebab case, or the name `renamed` gives one ([NATIVE-HOSTS-COVERAGE]). */
 export function unionKinds(file: string, header: string, renamed: Record<string, string>): string[] {
-  const native = path.resolve(__dirname, "..", "..", "..", "..", "..", "osprey", "packages", "native", "src", file);
+  const root = path.resolve(__dirname, "..", "..", "..", "..", "..", "..");
+  const native = path.join(root, "target", "downstream", "osprey-native", "src", "osprey", "packages", "native", "src", file);
   const source = fs.readFileSync(native, "utf8").replace(/\r/g, "");
   const block = source.slice(source.indexOf(header));
   const body = block.slice(0, block.search(/\n\S/));
