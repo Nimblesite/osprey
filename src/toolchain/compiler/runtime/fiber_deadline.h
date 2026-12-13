@@ -1,6 +1,6 @@
 // Deadline clock helpers for fiber_runtime.c and fiber_channels.h [ERR-DEADLINE].
-// On Apple production builds, compares raw mach_continuous_time() ticks (~9 ns,
-// zero division) instead of clock_gettime + millisecond division (~34 ns).
+// Apple silicon compares raw generic-timer ticks (~0.3 ns); other Apple builds
+// compare mach_continuous_time() ticks; both avoid clock_gettime + division.
 // Controlled-clock tests (OSPREY_FIBER_TEST_CLOCK) and non-Apple targets use
 // fiber_clock_millis().
 #ifndef OSPREY_FIBER_DEADLINE_H
@@ -17,6 +17,13 @@
 static inline uint64_t fiber_qpc_ms_to_ticks(int64_t ms, uint64_t freq) {
   if (ms <= 0 || freq == 0) return 0;
   uint64_t u = (uint64_t)ms;
+  if (freq == 24000000ULL) {
+    return u > UINT64_MAX / 24000ULL ? UINT64_MAX : u * 24000ULL;
+  }
+  if (freq % 1000ULL == 0) {
+    uint64_t per_ms = freq / 1000ULL;
+    return u > UINT64_MAX / per_ms ? UINT64_MAX : u * per_ms;
+  }
   uint64_t q = u / 1000ULL, r = u % 1000ULL;
   if (q > UINT64_MAX / freq) return UINT64_MAX;
   uint64_t whole = q * freq;
@@ -44,7 +51,41 @@ static inline int64_t fiber_qpc_ticks_to_ms_ceil(uint64_t ticks, uint64_t freq) 
   return total > (uint64_t)INT64_MAX ? INT64_MAX : (int64_t)total;
 }
 
-#if defined(__APPLE__) && !defined(OSPREY_FIBER_TEST_CLOCK)
+#if defined(__APPLE__) && defined(__aarch64__) && !defined(OSPREY_FIBER_TEST_CLOCK)
+// Apple silicon reads the generic timer directly (~0.3 ns against ~5 ns for
+// mach_continuous_time), so a timed fiber's per-back-edge poll stays cheap.
+// Like Linux CLOCK_MONOTONIC, it does not advance while the machine sleeps.
+typedef uint64_t FiberDeadline;
+
+static inline uint64_t fiber_counter(void) {
+  uint64_t ticks;
+  __asm__ volatile("mrs %0, cntvct_el0" : "=r"(ticks));
+  return ticks;
+}
+
+static inline uint64_t fiber_counter_hz(void) {
+  uint64_t hz;
+  __asm__("mrs %0, cntfrq_el0" : "=r"(hz));
+  return hz;
+}
+
+static inline FiberDeadline fiber_deadline_from_budget(int64_t budget_ms) {
+  uint64_t now = fiber_counter();
+  uint64_t add = fiber_qpc_ms_to_ticks(budget_ms, fiber_counter_hz());
+  return add > UINT64_MAX - now ? UINT64_MAX : now + add;
+}
+
+static inline FiberDeadline fiber_now(void) { return fiber_counter(); }
+
+static inline bool fiber_deadline_at(FiberDeadline now, FiberDeadline cutoff) {
+  return now >= cutoff;
+}
+
+static inline int64_t fiber_cutoff_remaining_ms(FiberDeadline cutoff) {
+  uint64_t now = fiber_counter();
+  return now >= cutoff ? 0 : fiber_qpc_ticks_to_ms_ceil(cutoff - now, fiber_counter_hz());
+}
+#elif defined(__APPLE__) && !defined(OSPREY_FIBER_TEST_CLOCK)
 #include <mach/mach_time.h>
 
 typedef uint64_t FiberDeadline;
@@ -76,8 +117,10 @@ static inline FiberDeadline fiber_deadline_from_budget(int64_t budget_ms) {
   return add > UINT64_MAX - now ? UINT64_MAX : now + add;
 }
 
-static inline bool fiber_cutoff_reached(FiberDeadline cutoff) {
-  return mach_continuous_time() >= cutoff;
+static inline FiberDeadline fiber_now(void) { return mach_continuous_time(); }
+
+static inline bool fiber_deadline_at(FiberDeadline now, FiberDeadline cutoff) {
+  return now >= cutoff;
 }
 
 static inline int64_t fiber_cutoff_remaining_ms(FiberDeadline cutoff) {
@@ -103,8 +146,10 @@ static inline FiberDeadline fiber_deadline_from_budget(int64_t budget_ms) {
   return add > UINT64_MAX - now ? UINT64_MAX : now + add;
 }
 
-static inline bool fiber_cutoff_reached(FiberDeadline cutoff) {
-  return fiber_monotonic_ns() >= cutoff;
+static inline FiberDeadline fiber_now(void) { return fiber_monotonic_ns(); }
+
+static inline bool fiber_deadline_at(FiberDeadline now, FiberDeadline cutoff) {
+  return now >= cutoff;
 }
 
 static inline int64_t fiber_cutoff_remaining_ms(FiberDeadline cutoff) {
@@ -141,8 +186,10 @@ static inline FiberDeadline fiber_deadline_from_budget(int64_t budget_ms) {
   return add > UINT64_MAX - now ? UINT64_MAX : now + add;
 }
 
-static inline bool fiber_cutoff_reached(FiberDeadline cutoff) {
-  return fiber_qpc_now() >= cutoff;
+static inline FiberDeadline fiber_now(void) { return fiber_qpc_now(); }
+
+static inline bool fiber_deadline_at(FiberDeadline now, FiberDeadline cutoff) {
+  return now >= cutoff;
 }
 
 static inline int64_t fiber_cutoff_remaining_ms(FiberDeadline cutoff) {
@@ -165,14 +212,20 @@ static inline FiberDeadline fiber_deadline_from_budget(int64_t budget_ms) {
   return fiber_cutoff_ms(fiber_clock_millis(), budget_ms);
 }
 
-static inline bool fiber_cutoff_reached(FiberDeadline cutoff) {
-  return fiber_ms_left(fiber_clock_millis(), cutoff) == 0;
+static inline FiberDeadline fiber_now(void) { return fiber_clock_millis(); }
+
+static inline bool fiber_deadline_at(FiberDeadline now, FiberDeadline cutoff) {
+  return fiber_ms_left(now, cutoff) == 0;
 }
 
 static inline int64_t fiber_cutoff_remaining_ms(FiberDeadline cutoff) {
   return fiber_ms_left(fiber_clock_millis(), cutoff);
 }
 #endif
+
+static inline bool fiber_cutoff_reached(FiberDeadline cutoff) {
+  return fiber_deadline_at(fiber_now(), cutoff);
+}
 
 typedef struct {
   bool has_local;
