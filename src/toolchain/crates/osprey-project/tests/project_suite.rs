@@ -2,6 +2,8 @@
 
 mod support;
 
+#[path = "project_suite/constant_and_rewrite_coverage.rs"]
+mod constant_and_rewrite_coverage;
 #[path = "project_suite/cross_namespace_patterns.rs"]
 mod cross_namespace_patterns;
 #[path = "project_suite/cross_namespace_positional.rs"]
