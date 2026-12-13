@@ -249,7 +249,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 1024 });
     const page = await context.newPage();
     await page.goto("/docs/my-first-app/");
-    const names = ["Model JSON as data", "Encode every case", "Decode at the boundary", "Run it twice", "Create the app", "Update and save"];
+    const names = ["Model your data", "Write it as JSON", "Decode at the boundary", "Run it twice", "Create the app", "Update and save", "Next steps"];
     for (const name of names) {
       if (width < 1024) await page.locator(".prose-outline > summary").click();
       const link = page.locator(`.prose-outline .toc-link`, { hasText: name });
