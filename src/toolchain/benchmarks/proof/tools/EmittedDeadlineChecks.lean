@@ -2,7 +2,8 @@
    emits for timed fibers (`src/osprey/examples/proof/safety/deadline_poll.osp`)
    across ARC, ownership, and GC backends:
    - Structural CFG poll proof: every cycle in emitted `@spin` and
-     `@__fiber_thunk_0` polls `fiber_deadline_reached` and exits on expiry.
+     `@__fiber_thunk_0` polls `fiber_deadline_reached` and exits on expiry,
+     directly or behind the per-thread armed flag whose set branch polls.
    - Structural commit-before-cleanup proof: every path in emitted
      `@__fiber_thunk_1` calls `fiber_commit_result` strictly before any
      `osp_release` / `osp_ownership_free` cleanup or return.
@@ -56,19 +57,50 @@ def blockPolls (reachedFn : Nat) (entryBody : List Instr) (b : Block) : Bool :=
   | some r, .condBr cond _ _ _ _ => condTestsZero r cond (entryBody ++ b.body)
   | _, _ => false
 
-def unpolledTargets (reachedFn : Nat) (blocks : List Block) (index : Nat) : List Nat :=
+def targetPolls (reachedFn : Nat) (entryBody : List Instr) (blocks : List Block) (index : Nat) : Bool :=
+  match blocks[index]? with
+  | some t => blockPolls reachedFn entryBody t
+  | none => false
+
+/-- `cond` tests `loaded == 0` (or `!= 0`) and the nonzero branch polls. -/
+def armedTestPolls (reachedFn : Nat) (entryBody : List Instr) (blocks : List Block)
+    (body : List Instr) (loaded cond yes no : Nat) : Bool :=
+  body.any fun
+  | .icmp dst .eq (.int 8) l r =>
+    Nat.beq dst cond && Nat.beq l loaded && regIsZero r body && targetPolls reachedFn entryBody blocks no
+  | .icmp dst .ne (.int 8) l r =>
+    Nat.beq dst cond && Nat.beq l loaded && regIsZero r body && targetPolls reachedFn entryBody blocks yes
+  | _ => false
+
+/-- Block loads the flag at the entry block's `osp_fiber_poll_armed_ptr()`
+    address, and when the flag is set branches to a block that polls. -/
+def blockArmedPolls (armedFn reachedFn : Nat) (entryBody : List Instr) (blocks : List Block)
+    (b : Block) : Bool :=
+  match regCalled armedFn entryBody, b.term with
+  | some p, .condBr cond yes _ no _ =>
+    b.body.any fun
+    | .load v (.int 8) ptr =>
+      Nat.beq ptr p && armedTestPolls reachedFn entryBody blocks (entryBody ++ b.body) v cond yes no
+    | _ => false
+  | _, _ => false
+
+def unpolledTargets (armedFn reachedFn : Nat) (blocks : List Block) (index : Nat) : List Nat :=
   let entryBody := match blocks[0]? with | some e => e.body | none => []
   match blocks[index]? with
-  | some b => if blockPolls reachedFn entryBody b then [] else termTargets b.term
+  | some b =>
+    if blockPolls reachedFn entryBody b || blockArmedPolls armedFn reachedFn entryBody blocks b
+    then [] else termTargets b.term
   | none => []
 
 def reaches (next : Nat → List Nat) (origin : Nat) : Nat → Nat → Bool
   | 0, index => Nat.beq index origin
   | fuel + 1, index => Nat.beq index origin || (next index).any (reaches next origin fuel)
 
-/-- True iff some CFG cycle avoids every `fiber_deadline_reached` poll. -/
-def cycleWithoutPoll (reachedFn : Nat) (f : Func) : Bool :=
-  let next := unpolledTargets reachedFn f.blocks
+/-- True iff some CFG cycle avoids every `fiber_deadline_reached` poll and every
+    armed-flag check whose set branch polls. The runtime clears the flag only on
+    threads where `fiber_deadline_reached` returns `0` (`fiber_poll.h`). -/
+def cycleWithoutPoll (armedFn reachedFn : Nat) (f : Func) : Bool :=
+  let next := unpolledTargets armedFn reachedFn f.blocks
   (List.range f.blocks.length).any fun index =>
     (next index).any (reaches next index f.blocks.length)
 
@@ -127,12 +159,12 @@ def fnGuardsEveryAwait (awaitFn expiredFn : Nat) (f : Func) : Bool :=
 
 theorem spin_every_cycle_polls :
     (EmittedDeadlineMod.module.funcs[EmittedDeadlineMod.«spin»]?).map
-      (cycleWithoutPoll EmittedDeadlineMod.«fiber_deadline_reached») = some false := by
+      (cycleWithoutPoll EmittedDeadlineMod.«osp_fiber_poll_armed_ptr» EmittedDeadlineMod.«fiber_deadline_reached») = some false := by
   kernel_rfl
 
 theorem thunk_spin_every_cycle_polls :
     (EmittedDeadlineMod.module.funcs[EmittedDeadlineMod.«__fiber_thunk_0»]?).map
-      (cycleWithoutPoll EmittedDeadlineMod.«fiber_deadline_reached») = some false := by
+      (cycleWithoutPoll EmittedDeadlineMod.«osp_fiber_poll_armed_ptr» EmittedDeadlineMod.«fiber_deadline_reached») = some false := by
   kernel_rfl
 
 theorem thunk_boxed_commit_precedes_cleanup :
@@ -154,21 +186,27 @@ theorem timed_boxed_guards_await :
 
 /-! ### 3. Operational harness executing the emitted IR with controlled runtime calls -/
 
-/-- Probe block (block 0, 64 bytes):
+/-- Probe block (block 0, 72 bytes):
     0: ticksLeft, 8: pollCount, 16: commitRet, 24: commitSeen,
-    32: spawnBudget, 40: spawnThunk, 48: spawnFail, 56: expiredFlag.
+    32: spawnBudget, 40: spawnThunk, 48: spawnFail, 56: expiredFlag,
+    64: the 1-byte armed flag `osp_fiber_poll_armed_ptr()` addresses.
     Block 1 (56 bytes): `%__ctx` (`target` at offset 0).
     Block 2 (16 bytes): `%__env` (`x` at offset 8). -/
-def makeState (ticksLeft commitRet expiredFlag envX : Int) : St :=
+def makeArmedState (armed ticksLeft commitRet expiredFlag envX : Int) : St :=
   let probe : Blk := {
-    live := true, heap := false, size := 64, layout := 0,
+    live := true, heap := false, size := 72, layout := 0,
     cells := [(0, .int ticksLeft), (8, .int 0), (16, .int commitRet), (24, .int 0),
-              (32, .int 0), (40, .int 0), (48, .int 0), (56, .int expiredFlag)],
+              (32, .int 0), (40, .int 0), (48, .int 0), (56, .int expiredFlag), (64, .int armed)],
+    widths := [(0, 8), (8, 8), (16, 8), (24, 8), (32, 8), (40, 8), (48, 8), (56, 8), (64, 1)],
     obj := .raw
   }
   let ctx : Blk := { live := true, heap := false, size := 56, layout := 0, cells := [(0, .int 0)], obj := .raw }
   let env : Blk := { live := true, heap := false, size := 16, layout := 0, cells := [(0, .int 0), (8, .int envX)], obj := .raw }
   { mem := [probe, ctx, env], log := [(2, .alloc 2), (1, .alloc 1), (0, .alloc 0)] }
+
+/-- A thread running an uncommitted timed fiber: the armed flag is set. -/
+def makeState (ticksLeft commitRet expiredFlag envX : Int) : St :=
+  makeArmedState 1 ticksLeft commitRet expiredFlag envX
 
 def readProbe (off : Nat) : M Int := do
   match (← loadAt (.int 64) (.ptr 0 off)) with
@@ -187,6 +225,8 @@ def deadlineCall : CallFn := fun index args =>
     else do
       writeProbe 0 (left - 1)
       pure (.int 0)
+  else if Nat.beq index EmittedDeadlineMod.«osp_fiber_poll_armed_ptr» then
+    pure (.ptr 0 64)
   else if Nat.beq index EmittedDeadlineMod.«fiber_commit_result» then do
     writeProbe 24 1
     let ret ← readProbe 16
@@ -227,6 +267,16 @@ def cellInt (st : St) (blkIdx off : Nat) : Option Int :=
 /-- Run `@spin(ctx, start)` with `ticksLeft`; return `(ret, ctxTarget, pollCount, liveHeap)`. -/
 def runSpin (start ticksLeft : Int) : Option (Int × Int × Int × Nat) :=
   match runEmitted 32 EmittedDeadlineMod.«spin» [.ptr 1 0, .int start] (makeState ticksLeft 1 0 0) with
+  | .ok (.int ret, after) => do
+    let tgt ← cellInt after 1 0
+    let polls ← cellInt after 0 8
+    return (ret, tgt, polls, liveHeap after)
+  | _ => none
+
+/-- Run `@spin(ctx, start)` on an untimed thread (flag clear, clock already past
+    any cutoff); return `(ret, ctxTarget, pollCount, liveHeap)`. -/
+def runSpinUnarmed (start : Int) : Option (Int × Int × Int × Nat) :=
+  match runEmitted 32 EmittedDeadlineMod.«spin» [.ptr 1 0, .int start] (makeArmedState 0 0 1 0 0) with
   | .ok (.int ret, after) => do
     let tgt ← cellInt after 1 0
     let polls ← cellInt after 0 8
@@ -292,6 +342,12 @@ theorem spin_polls_and_aborts_with_target_1 :
 /-- `@spin(0)` finishes immediately before the deadline with `ctx.target = 0`. -/
 theorem spin_zero_completes_without_abort :
     runSpin 0 3 = some (0, 0, 1, 0) := by
+  kernel_rfl
+
+/-- On an untimed thread `@spin(0)` skips the clock call (`0` polls) and never
+    raises the deadline abort, even with no ticks left. -/
+theorem spin_unarmed_skips_clock_call :
+    runSpinUnarmed 0 = some (0, 0, 0, 0) := by
   kernel_rfl
 
 /-- `@__fiber_thunk_0` exits cleanly on loop deadline expiry with `0` and `liveHeap = 0`. -/

@@ -5,7 +5,9 @@ static int64_t commit_timed_value(void *env) {
   (void)env;
   atomic_store(&deadline_test_tick, 29);
   assert(!fiber_deadline_reached() && !fiber_deadline_expired());
+  assert(*osp_fiber_poll_armed_ptr() == 1);
   assert(fiber_commit_result() == 1);
+  assert(*osp_fiber_poll_armed_ptr() == 0);
   // 2 ms of terminal cleanup past the 10 ms cutoff (tick 29 -> 31) survives.
   atomic_store(&deadline_test_tick, 31);
   assert(fiber_commit_result() == 1 && !fiber_deadline_reached() && !fiber_deadline_expired());
@@ -17,6 +19,7 @@ static int64_t commit_at_deadline(void *env) {
   atomic_store(&deadline_test_tick, 30);
   assert(fiber_commit_result() == 0);
   assert(fiber_deadline_reached() && fiber_deadline_expired());
+  assert(*osp_fiber_poll_armed_ptr() == 1);
   return -1;
 }
 
@@ -51,6 +54,8 @@ static void test_timed_fiber_commit_and_expiry(void) {
     void *tied = fiber_spawn_env_timed(commit_at_deadline, NULL, 0, 10, deadline_failure_value);
     assert(tied != NULL && fiber_await(tied) == INT64_MIN);
     assert(fiber_await(tied) == INT64_MIN);
+    // Running a timed fiber here (sequential mode) restores the untimed flag.
+    assert(*osp_fiber_poll_armed_ptr() == 0);
     atomic_store(&deadline_test_tick, -1);
   }
   assert(fiber_set_deterministic_mode(false) == 0);

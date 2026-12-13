@@ -92,22 +92,7 @@ static Fiber *queue_tail;
 // The fiber whose thread this is; NULL on a thread no fiber owns.
 static _Thread_local Fiber *thread_fiber;
 
-static inline bool fiber_deadline_expired_fast(void) {
-  Fiber *f = thread_fiber;
-  return f && f->timed && !f->committed && f->expired;
-}
-
-static int64_t deadline_remaining(void) {
-  Fiber *f = thread_fiber;
-  return f ? fiber_state_remaining_ms(f->timed, f->committed, &f->expired, f->cutoff) : -1;
-}
-
-int64_t fiber_deadline_reached(void) {
-  Fiber *f = thread_fiber;
-  return f ? fiber_state_reached(f->timed, f->committed, &f->expired, f->cutoff) : 0;
-}
-
-int64_t fiber_deadline_expired(void) { return fiber_deadline_expired_fast() ? 1 : 0; }
+#include "fiber_poll.h"
 
 // [ERR-DEADLINE] The commit poll decides once. Cleanup after a commit cannot
 // turn an already accepted value into a deadline failure.
@@ -119,6 +104,7 @@ int64_t fiber_commit_result(void) {
     return 0;
   }
   fiber->committed = true;
+  osp_fiber_poll_armed = 0;
   return 1;
 }
 
@@ -188,9 +174,9 @@ static void run_with_parent_handlers(Fiber *fiber) {
   HandlerSnapshot *snapshot = fiber->handler_snapshot;
   fiber->handler_snapshot = NULL;
   Fiber *caller = thread_fiber;
-  thread_fiber = fiber;
+  enter_fiber(fiber);
   int64_t result = __osprey_handler_run_snapshot(snapshot, run_fiber_body, fiber);
-  thread_fiber = caller;
+  enter_fiber(caller);
   // The spawn transferred its capture cell to the runtime until the thunk
   // returned. [GC-ARC-PERCEUS] [MEM-FIBER-ISOLATION]
   osp_release(fiber->env);

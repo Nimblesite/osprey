@@ -104,7 +104,7 @@ int fiber_run_with_deadline(int64_t budget_ms, int64_t (*fn)(void *), void *env,
   worker.timed = true;
   worker.cutoff = fiber_deadline_from_budget(budget_ms);
   Fiber *caller = thread_fiber;
-  thread_fiber = &worker;
+  enter_fiber(&worker);
   int committed = 0;
   int64_t result = 0;
   if (fiber_deadline_reached()) {
@@ -113,7 +113,7 @@ int fiber_run_with_deadline(int64_t budget_ms, int64_t (*fn)(void *), void *env,
     result = fn(env);
     committed = fiber_commit_result() != 0;
   }
-  thread_fiber = caller;
+  enter_fiber(caller);
   if (out_result) *out_result = result;
   return committed;
 }

@@ -156,8 +156,38 @@ pub(crate) fn fn_needs_deadline_poll(cg: &Codegen, name: &str) -> bool {
 /// Poll the monotonic clock for the current timed fiber; on expiry, raise the
 /// sealed `OSP_ABORT_DEADLINE` abort so pending `finally` clauses run and inner
 /// `try` handlers are bypassed [ERR-DEADLINE].
+/// The clock call sits behind an inline load of the runtime's per-thread
+/// armed flag, set only while an uncommitted timed fiber runs, so untimed
+/// threads skip the call while every timed back-edge still polls. The flag's
+/// address comes from one `osp_fiber_poll_armed_ptr()` call hoisted to the
+/// function entry.
 pub(crate) fn emit_deadline_poll(cg: &mut Codegen) {
+    if !cg.abort_mod.has_timed_spawn {
+        return;
+    }
+    let flag_p = poll_armed_ptr(cg);
+    let armed = cg.emit_reg(format!("load i8, i8* {flag_p}"));
+    let on = cg.emit_reg(format!("icmp ne i8 {armed}, 0"));
+    let poll_lbl = cg.fresh_label();
+    let skip_lbl = cg.fresh_label();
+    let prof = cg.cold_branch_suffix();
+    cg.emit(format!(
+        "br i1 {on}, label %{poll_lbl}, label %{skip_lbl}{prof}"
+    ));
+    cg.start_block(&poll_lbl);
     emit_deadline_check(cg, "fiber_deadline_reached");
+    cg.emit(format!("br label %{skip_lbl}"));
+    cg.start_block(&skip_lbl);
+}
+
+fn poll_armed_ptr(cg: &mut Codegen) -> String {
+    if let Some(reg) = &cg.abort.poll_armed {
+        return reg.clone();
+    }
+    cg.add_extern("declare i8* @osp_fiber_poll_armed_ptr()");
+    let reg = cg.hoist_entry("call i8* @osp_fiber_poll_armed_ptr()");
+    cg.abort.poll_armed = Some(reg.clone());
+    reg
 }
 
 /// Check whether the immediately preceding blocking runtime primitive

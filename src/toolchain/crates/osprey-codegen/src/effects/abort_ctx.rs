@@ -69,6 +69,8 @@ pub(crate) struct AbortFnState {
     pub(crate) regions: Vec<AbortRegion>,
     pub(crate) tco_owned_slots: Vec<String>,
     pub(crate) arith_exit_edges: Vec<(String, String)>,
+    /// Entry-block register holding `osp_fiber_poll_armed_ptr()` [ERR-DEADLINE].
+    pub(crate) poll_armed: Option<String>,
 }
 
 impl AbortFnState {

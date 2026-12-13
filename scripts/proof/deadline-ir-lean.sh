@@ -58,11 +58,11 @@ prove_module "$out/emitted"
 translate "$out/ownership.ll" "$out/ownership"
 grep -m1 'Translated 7 of ' "$out/ownership/EmittedDeadlineMod.lean"
 prove_module "$out/ownership"
-echo "VERIFIED backend=ownership (deadline_poll, 15/15 theorems)"
+echo "VERIFIED backend=ownership (deadline_poll, 16/16 theorems)"
 translate "$out/gc.ll" "$out/gc"
 grep -m1 'Translated 7 of ' "$out/gc/EmittedDeadlineMod.lean"
 prove_module "$out/gc"
-echo "VERIFIED backend=gc (deadline_poll, 15/15 theorems)"
+echo "VERIFIED backend=gc (deadline_poll, 16/16 theorems)"
 
 export_and_replay() {
   local dir=$1 name=$2 axioms=$3
@@ -73,7 +73,7 @@ export_and_replay() {
 for dir in "$out/emitted" "$out/ownership"; do
   for name in spin_every_cycle_polls thunk_spin_every_cycle_polls thunk_boxed_commit_precedes_cleanup \
               timed_spin_guards_await timed_boxed_guards_await \
-              spin_polls_and_aborts_with_target_1 spin_zero_completes_without_abort \
+              spin_polls_and_aborts_with_target_1 spin_zero_completes_without_abort spin_unarmed_skips_clock_call \
               thunk_spin_expires_cleanly thunk_boxed_commits_before_release \
               thunk_boxed_tie_expires_and_frees_box deadline_failure_0_builds_failure \
               deadline_failure_1_builds_failure timed_spin_post_await_expired_aborts_and_frees_handle \
@@ -121,4 +121,6 @@ reject skip-post-await-expiry '/^define .* @timedSpin\(/,/^}/ s/(%[a-zA-Z0-9_.]+
 # 5. Drop `osp_release` cleanup in `@__fiber_thunk_1` so expired thunk leaks `Box`.
 reject leak-cleanup-release '/^define .* @__fiber_thunk_1\(/,/^}/ s/(tail )?call void @osp_release\(ptr (nonnull )?%[a-zA-Z0-9_.]+\)/; dropped osp_release/' \
   thunk_boxed_tie_expires_and_frees_box
-
+# 6. Force the armed flag read to `0` in `@spin` and `@__fiber_thunk_0`, so a timed fiber never polls.
+reject skip-armed-poll '/^define .* @(spin|__fiber_thunk_0)\(/,/^}/ s/(%[a-zA-Z0-9_.]+) = load i8, ptr %[a-zA-Z0-9_.]+(, align 1)?/\1 = add i8 0, 0/' \
+  spin_every_cycle_polls thunk_spin_every_cycle_polls spin_polls_and_aborts_with_target_1 thunk_spin_expires_cleanly

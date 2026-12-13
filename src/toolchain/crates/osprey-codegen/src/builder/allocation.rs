@@ -107,9 +107,15 @@ impl Codegen {
     /// An entry-block `alloca` of `ty`: a slot claimed inside a loop body is
     /// then one frame slot, not a fresh stack allocation every iteration.
     pub(crate) fn hoist_slot(&mut self, ty: &str) -> String {
+        self.hoist_entry(&format!("alloca {ty}"))
+    }
+
+    /// Emit `reg = rhs` in the entry block, so it runs once per call and
+    /// dominates every later block.
+    pub(crate) fn hoist_entry(&mut self, rhs: &str) -> String {
         let reg = self.fresh_reg();
         let at = self.cur_lines.len().min(1);
-        self.cur_lines.insert(at, format!("  {reg} = alloca {ty}"));
+        self.cur_lines.insert(at, format!("  {reg} = {rhs}"));
         reg
     }
 
