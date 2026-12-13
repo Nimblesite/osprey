@@ -111,6 +111,9 @@ pub(crate) struct ArcLedger {
     fields: takes::FieldReads,
     /// Joins that borrow on some paths and made a value on others.
     mixed: std::collections::HashSet<String>,
+    /// Non-zero while lowering a cell-mutation-free function or non-borrowing
+    /// consumer whose ARC mutable-cell reads cannot dangle (Pi11 #4).
+    pub(super) cell_pin_elide_depth: usize,
 }
 
 impl ArcLedger {
@@ -132,10 +135,14 @@ impl ArcLedger {
             borrows: borrows::Borrows::default(),
             fields: takes::FieldReads::new(),
             mixed: std::collections::HashSet::new(),
+            cell_pin_elide_depth: 0,
         }
     }
     pub(crate) fn frame_depth(&self) -> usize {
         self.frames.len().saturating_sub(1)
+    }
+    pub(crate) fn elide_cell_pin(&self) -> bool {
+        self.cell_pin_elide_depth > 0
     }
 }
 
@@ -483,6 +490,7 @@ pub(crate) fn escape_transfer(cg: &mut Codegen, v: &Value) {
     }
 }
 
+mod cell_purity;
 mod conditionals;
 mod constructors;
 mod frames;
@@ -493,6 +501,10 @@ mod takes;
 mod unwind;
 pub(crate) mod versions;
 mod views;
+pub(crate) use cell_purity::{
+    can_elide_cell_pins_for_call, expr_may_mutate, expr_reads_mutable_cell, infer_pure_cell_fns,
+    with_elided_cell_pin,
+};
 use conditionals::conditional_floor;
 pub(crate) use conditionals::{close_conditional, frame_mark, open_conditional};
 pub(crate) use constructors::{
@@ -510,8 +522,8 @@ pub(crate) use lends::{
     mark_lent, reading, set_lending, take_lent_capture, take_reading, Held,
 };
 pub(crate) use scrutinee::{
-    guard_cell_before_effect, hold_cell_scrutinee, pin_cell_read, share_cell_argument,
-    share_cell_argument_for, share_cell_callee,
+    guard_cell_before_effect, hold_cell_scrutinee, is_mutable_cell, pin_cell_read,
+    share_cell_argument, share_cell_argument_for, share_cell_callee,
 };
 pub(crate) use takes::note_field;
 pub(crate) use unwind::{instrument as instrument_unwind, program_has_control};

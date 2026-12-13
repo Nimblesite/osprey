@@ -220,6 +220,7 @@ fn compile_module(program: &Program, options: CodegenOptions, library: bool) -> 
     record_declarations(&mut cg, program);
     crate::arc::infer_owned_parameters(&mut cg, program);
     crate::arc::infer_non_escaping_params(&mut cg, program);
+    crate::arc::infer_pure_cell_fns(&mut cg, program);
     crate::gpu_device::record(&mut cg, program);
     crate::effects::record_mutual_recursion(&mut cg, program);
     crate::effects::record_deadlines(&mut cg, program);
@@ -481,7 +482,9 @@ fn emit_function_body(
         crate::effects::emit_deadline_poll(cg);
     }
     cg.tail.position = true;
-    let body_val = gen_fn_body(cg, name, body)?;
+    let pure_cell = cg.ownership.pure_cell_fns.contains(name);
+    let body_val =
+        crate::arc::with_elided_cell_pin(cg, pure_cell, |cg| gen_fn_body(cg, name, body))?;
     let jumped_all = cg.tail.jumped;
     cg.tail = crate::tco::TailState::default();
     if jumped_all || body_val.is_never() {

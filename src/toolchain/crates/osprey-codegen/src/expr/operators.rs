@@ -8,9 +8,14 @@ pub(super) fn gen_binary(cg: &mut Codegen, op: &str, left: &Expr, right: &Expr) 
         return gen_short_circuit(cg, op, left, right);
     }
 
-    let l = gen_expr(cg, left)?;
-    crate::arc::guard_cell_before_effect(cg, left, &l, &[right]);
-    let r = gen_expr(cg, right)?;
+    let pure_operands =
+        !crate::arc::expr_may_mutate(cg, left) && !crate::arc::expr_may_mutate(cg, right);
+    let (l, r) = crate::arc::with_elided_cell_pin(cg, pure_operands, |cg| {
+        let l = gen_expr(cg, left)?;
+        crate::arc::guard_cell_before_effect(cg, left, &l, &[right]);
+        let r = gen_expr(cg, right)?;
+        Ok::<_, CodegenError>((l, r))
+    })?;
     match op {
         "+" | "-" | "*" | "/" | "%" => gen_arith(cg, op, l, r),
         "==" | "!=" | "<" | "<=" | ">" | ">=" => {

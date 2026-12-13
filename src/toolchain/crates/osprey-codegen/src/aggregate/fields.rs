@@ -34,10 +34,17 @@ fn variant_field_type(cg: &Codegen, value: &Value, variant: &str, field: &str) -
 }
 
 pub(crate) fn gen_field_access(cg: &mut Codegen, target: &Expr, field: &str) -> Result<Value> {
-    let target = crate::expr::gen_expr(cg, target)?;
-    let owner = field_owner(cg, &target, field)?;
-    let inferred = field_type(cg, &target, &owner, field);
-    load_field_value(cg, target, &owner, field, inferred.as_ref())
+    let elide = !cg.arc.elide_cell_pin() && !crate::arc::expr_may_mutate(cg, target);
+    let loaded = crate::arc::with_elided_cell_pin(cg, elide, |cg| {
+        let target = crate::expr::gen_expr(cg, target)?;
+        let owner = field_owner(cg, &target, field)?;
+        let inferred = field_type(cg, &target, &owner, field);
+        load_field_value(cg, target, &owner, field, inferred.as_ref())
+    })?;
+    if elide && crate::arc::expr_reads_mutable_cell(cg, target) {
+        crate::arc::pin_cell_read(cg, &loaded);
+    }
+    Ok(loaded)
 }
 
 /// The receiver's record: the owner codegen tracked, else the record inference

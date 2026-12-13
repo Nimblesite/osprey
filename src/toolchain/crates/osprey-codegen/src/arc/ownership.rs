@@ -184,6 +184,8 @@ pub(crate) struct OwnershipCheck {
     pub(crate) non_escaping_params: super::NonEscapingParams,
     /// Functions whose every return path yields a static rodata string literal.
     pub(crate) rodata_returns: std::collections::BTreeSet<String>,
+    /// Functions whose body and transitive callees can never mutate a mutable cell.
+    pub(crate) pure_cell_fns: std::collections::BTreeSet<String>,
     /// Where each closure that lends its captures is written, as line and
     /// column [MEM-OWNERSHIP-STATIC-CLOSURES].
     pub(crate) lent_closures: std::collections::BTreeSet<(u32, u32)>,
@@ -206,6 +208,7 @@ impl OwnershipCheck {
             owned_parameters: super::OwnedParameters::new(),
             non_escaping_params: super::NonEscapingParams::new(),
             rodata_returns: std::collections::BTreeSet::new(),
+            pure_cell_fns: std::collections::BTreeSet::new(),
             lent_closures: std::collections::BTreeSet::new(),
             lent_lists: std::collections::BTreeSet::new(),
             reading: false,

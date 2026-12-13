@@ -274,7 +274,8 @@ pub(super) fn gen_call_tail(
     if cg.extern_params.contains_key(name) {
         return gen_user_call(cg, name, arguments, named, false);
     }
-    match name {
+    let pure_call = crate::arc::can_elide_cell_pins_for_call(cg, name, arguments, named);
+    crate::arc::with_elided_cell_pin(cg, pure_call, |cg| match name {
         // Every intrinsic with a value form — print, toString, the float and
         // integer builtins — lowers through the one table the iterator
         // callbacks use, so a direct call and `gpuMap(toFloat)` agree.
@@ -298,7 +299,7 @@ pub(super) fn gen_call_tail(
             }
             gen_user_call(cg, name, arguments, named, is_tail)
         }
-    }
+    })
 }
 
 /// A value-form builtin called with argument expressions: the operands are
