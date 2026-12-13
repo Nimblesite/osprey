@@ -31,7 +31,7 @@ static void t_mail_free_unlinks_an_older_mailbox(void) {
   CHECK(__osprey_handler_push_scoped(OP_STATE_GET, (void *)fn_a, NULL, 0) == 0);
   HandlerScope *scope = __osprey_handler_suspend_scope(OP_STATE_GET);
   CHECK(!osp_mem_is_multithreaded());
-  __osprey_handler_turn_enter(NULL);
+  CHECK(__osprey_handler_turn_enter(NULL) == 1);
   const void *owner = osp_effect_turn_current();
   CoroEnv first = started_one_perform();
   CHECK(osp_mem_is_multithreaded());
@@ -39,8 +39,14 @@ static void t_mail_free_unlinks_an_older_mailbox(void) {
   void *older = take_mail(first.coro, OP_FIRST);
   void *newer = take_mail(second.coro, OP_FIRST);
   CHECK(owner != NULL && osp_effect_turn_current() == owner);
+  // Another logical turn waiting on the held turn gives up when its budget
+  // is spent; the owner's own re-entry needs no wait, so it still runs (a
+  // `finally` after its deadline expired) [ERR-DEADLINE].
+  static const int outsider_turn = 0;
+  const void *held = osp_effect_turn_swap(&outsider_turn);
   CHECK(__osprey_coro_mail_turn_enter(newer, expired_turn_budget) == 0);
-  CHECK(__osprey_coro_mail_turn_enter(newer, NULL) == 1);
+  CHECK(osp_effect_turn_swap(held) == &outsider_turn);
+  CHECK(__osprey_coro_mail_turn_enter(newer, expired_turn_budget) == 1);
   __osprey_coro_mail_free(older);
   __osprey_coro_mail_free(newer);
   CHECK(__osprey_coro_resume(first.coro, 0) == 99);

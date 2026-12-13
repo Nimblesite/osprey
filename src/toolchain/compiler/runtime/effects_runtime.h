@@ -30,7 +30,7 @@ const void *osp_effect_turn_current(void);
 const void *osp_effect_turn_swap(const void *owner);
 int osp_effect_turn_enter(OspEffectTurn *turn, OspTurnBudget remaining);
 void osp_effect_turn_leave(OspEffectTurn *turn);
-void __osprey_handler_turn_enter(OspTurnBudget remaining);
+int __osprey_handler_turn_enter(OspTurnBudget remaining);
 int __osprey_coro_mail_turn_enter(void *mail, OspTurnBudget remaining);
 #endif
 

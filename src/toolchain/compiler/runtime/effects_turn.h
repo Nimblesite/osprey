@@ -30,16 +30,17 @@ static void turn_lock(void) {
 
 // A turn can begin before a thread is published and end afterward. Re-read
 // the same monotone flag that protects captured heap cells at each boundary.
+// The budget bounds only the wait for a contested turn: an uncontested arm
+// (a `finally` after its deadline expired) still runs [ERR-DEADLINE].
 int osp_effect_turn_enter(OspEffectTurn *turn, OspTurnBudget remaining) {
     const int shared = osp_mem_is_multithreaded();
     if (shared) turn_lock();
-    for (;;) {
+    while (shared && turn_owner != NULL && turn_owner != logical_turn) {
         const int64_t budget = remaining == NULL ? -1 : remaining();
         if (budget == 0) {
-            if (shared) pthread_mutex_unlock(&turn_mutex);
+            pthread_mutex_unlock(&turn_mutex);
             return 0;
         }
-        if (!shared || turn_owner == NULL || turn_owner == logical_turn) break;
         (void)osp_parked_wait_ms(&turn_changed, &turn_mutex, budget);
     }
     if (turn_owner == NULL) turn_owner = turn;

@@ -205,6 +205,21 @@ fn emit_deadline_check(cg: &mut Codegen, runtime_fn: &str) {
     }
     let expired = cg.call("i64", runtime_fn, "", &[]);
     let hit = cg.emit_reg(format!("icmp ne i64 {expired}, 0"));
+    branch_to_deadline_abort(cg, &hit);
+}
+
+/// A handler arm whose contested turn ran out of deadline budget raises the
+/// deadline abort; an uncontested arm (a `finally` after expiry) still runs,
+/// so the fiber's sticky expired flag is not consulted here [ERR-DEADLINE].
+pub(crate) fn emit_turn_missed_abort(cg: &mut Codegen, acquired: &str) {
+    if !cg.abort_mod.has_timed_spawn {
+        return;
+    }
+    let hit = cg.emit_reg(format!("icmp eq i32 {acquired}, 0"));
+    branch_to_deadline_abort(cg, &hit);
+}
+
+fn branch_to_deadline_abort(cg: &mut Codegen, hit: &str) {
     let raise_lbl = cg.fresh_label();
     let cont = cg.fresh_label();
     let prof = cg.cold_branch_suffix();
@@ -274,7 +289,7 @@ fn restore_wasm_abort_ctx(cg: &mut Codegen, saved: Option<&SavedWasmAbortCtx>) {
 /// Lower a `spawn(deadline: ms)` worker thunk with a sealed deadline abort
 /// boundary: normal completion commits before cleanup, while an expired worker
 /// or deadline abort releases its slots and returns `0` so `run_fiber_body`
-/// produces `Failure { error: DeadlineExceeded }` [ERR-DEADLINE].
+/// produces `Error { error: DeadlineExceeded }` [ERR-DEADLINE].
 pub(crate) fn emit_timed_thunk_body(cg: &mut Codegen, e: &Expr) -> Result<Value> {
     let wasm_saved = save_wasm_abort_ctx(cg);
     let abort_lbl = cg.fresh_label();

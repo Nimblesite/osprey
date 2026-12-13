@@ -21,14 +21,14 @@ pub(super) fn enter_value(cg: &mut Codegen, body: &Expr, caps: &[ArmCap]) {
     }
     if cg.abort_mod.has_timed_spawn || !non_publishing(cg, body) {
         let budget = budget(cg);
-        cg.call_void("__osprey_handler_turn_enter", "i64 ()*", &[budget]);
-        super::emit_deadline_expired_check(cg);
+        let acquired = cg.call("i32", "__osprey_handler_turn_enter", "i64 ()*", &[budget]);
+        super::emit_turn_missed_abort(cg, &acquired);
         return;
     }
     let shared = cg.call("i32", "osp_mem_is_multithreaded", "", &[]);
     let need_turn = cg.emit_reg(format!("icmp ne i32 {shared}, 0"));
     let body_label = cg.open_guard(&need_turn);
-    cg.call_void("__osprey_handler_turn_enter", "i64 ()*", &["null"]);
+    drop(cg.call("i32", "__osprey_handler_turn_enter", "i64 ()*", &["null"]));
     cg.emit(format!("br label %{body_label}"));
     cg.start_block(&body_label);
 }

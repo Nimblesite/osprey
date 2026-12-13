@@ -337,8 +337,8 @@ HandlerScope *__osprey_handler_suspend_scope(int operation_id) {
 }
 
 #ifndef __wasm__
-void __osprey_handler_turn_enter(OspTurnBudget remaining) {
-    (void)osp_effect_turn_enter(&g_handler_stack->suspended->turn, remaining);
+int __osprey_handler_turn_enter(OspTurnBudget remaining) {
+    return osp_effect_turn_enter(&g_handler_stack->suspended->turn, remaining);
 }
 #endif
 
