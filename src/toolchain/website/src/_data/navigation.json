@@ -96,6 +96,10 @@
           "url": "/docs/error-handling/"
         },
         {
+          "text": "Memory and memory safety",
+          "url": "/docs/memory/"
+        },
+        {
           "text": "Effects and handlers",
           "url": "/docs/effects/"
         },
@@ -232,6 +236,10 @@
         {
           "text": "Error handling",
           "url": "/docs/error-handling/"
+        },
+        {
+          "text": "Memory and memory safety",
+          "url": "/docs/memory/"
         },
         {
           "text": "Effects and handlers",
