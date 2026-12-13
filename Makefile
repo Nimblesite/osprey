@@ -185,10 +185,7 @@ ci: _invalidate_ci_stamp
 	$(MAKE) test
 	$(MAKE) -C src/toolchain hawk
 	$(MAKE) -C src/toolchain/targets/tests bank
-	$(MAKE) -C src/toolchain/targets/web/tests bank
 	$(MAKE) -C src/toolchain/website docs-html-test
-	$(MAKE) -C src/toolchain/targets/tests inbox
-	$(MAKE) -C src/toolchain/targets/tests bank-app
 	$(check_ci_source)
 	mkdir -p target && echo $(CI_HEAD) > target/ci-green
 

@@ -61,7 +61,7 @@ Where it costs no detour from green CI, nudge each fix toward the [AGENTS.md](..
 
 ## Repo specifics
 
-- 🧾 A dirty tree never excuses a skipped check: `make ci`'s clean-checkout guard only protects its stamp. On a shared tree run `make preflight` and every recipe line of `make ci` directly (`make audit`, `make _ci-contracts`, `make lint`, `make test`, `make -C src/toolchain hawk`, bank, docs-html-test, inbox, bank-app). Re-read the `ci:` recipe each time.
+- 🧾 A dirty tree never excuses a skipped check: `make ci`'s clean-checkout guard only protects its stamp. On a shared tree run `make preflight` and every recipe line of `make ci` directly (`make audit`, `make _ci-contracts`, `make lint`, `make test`, `make -C src/toolchain hawk`, bank, docs-html-test). Re-read the `ci:` recipe each time.
 - 🧪 Differential harness: `zsh src/toolchain/crates/run_test_corpus.sh [default|gc|arc]` must report `TEST_CORPUS_FAIL=0`, `TEST_CORPUS_GOLDEN_FAIL=0`, `TEST_CORPUS_GOLDEN_MISSING=0` at or above the printed golden floor. `OSPREY_TARGET=wasm32` runs it on wasm32 under Node's WASI. The must-reject ratchet is in `cargo test` (`examples_compile.rs`).
 - 🐳 Docker down? `open -a Docker`, wait, then run. ❌ skipping it.
 

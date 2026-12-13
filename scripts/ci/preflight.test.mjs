@@ -7,6 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { withTempDir } from './ci-bundle-fixture.mjs'
+import { makeRecipe } from './ci-workflow-text.mjs'
 import { jobHost, matrixRows, plan, runCheck, skipReason, steps, workflowFiles } from './preflight.mjs'
 
 test('a preflight selector must run a check to report green', () => withTempDir('preflight-selector', (directory) => {
@@ -177,4 +178,16 @@ test('a step gated on a matrix value runs only in the rows that set it', () => {
   const gates = proof.filter((command) => command.startsWith('make _test_gate_'))
   assert.equal(gates.length, 6, 'each emitted-IR part runs its own gates across all three kernel backends')
   assert.equal(new Set(gates.flatMap((command) => command.split(' ').slice(1))).size, 12, 'every gate runs once')
+})
+
+test('every make ci line names a target its Makefile defines', () => {
+  // A target that moved to a split repository leaves make ci unable to finish, so the stamp
+  // the push lock needs can never be written [CI-PUSH-LOCK] [REPO-SPLIT].
+  const lines = makeRecipe('ci').filter((line) => line.startsWith('$(MAKE) -C '))
+  assert.ok(lines.length > 0, 'make ci delegates to subdirectory targets')
+  for (const line of lines) {
+    const [directory, target] = line.slice('$(MAKE) -C '.length).split(/\s+/)
+    const dry = spawnSync('make', ['-n', '-C', directory, target], { encoding: 'utf8' })
+    assert.doesNotMatch(`${dry.stdout}${dry.stderr}`, /No rule to make target/, `${line}: ${dry.stderr}`)
+  }
 })
