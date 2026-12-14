@@ -777,35 +777,18 @@ jobs:
   # --------------------------------------------------------------------------
   # Smoke tests: a channel has shipped only when installing or fetching it from its
   # PUBLIC endpoint works and runs this exact release (version AND commit).
-  # scripts/ci/release-smoke.sh documents each check; release-smoke.ps1 is Scoop.
-  # Runs even when a channel failed, so the report names every broken one.
+  # release-smoke.yml runs the checks; dispatch it to re-prove any published
+  # version. Runs even when a channel failed, so the report names every broken one.
   smoke:
-    name: Smoke ${{ matrix.channel }}
+    name: Smoke every channel
     needs: [scope, version, brew, scoop, publish-marketplace, publish-openvsx, deploy-site, deploy-webcompiler, packages]
     if: ${{ always() && needs.scope.outputs.full == 'true' && !contains(github.ref_name, '-') }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    uses: ./.github/workflows/release-smoke.yml
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { channel: brew, os: macos-latest }
-          - { channel: tarball, os: ubuntu-latest }
-          - { channel: endpoints, os: ubuntu-latest }
-          - { channel: scoop, os: windows-latest }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Smoke ${{ matrix.channel }} from its public endpoint
-        if: matrix.channel != 'scoop'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: scripts/ci/release-smoke.sh "${{ matrix.channel }}" "${{ needs.version.outputs.version }}" "${{ github.sha }}"
-      - name: Smoke Scoop from the published bucket
-        if: matrix.channel == 'scoop'
-        shell: pwsh
-        run: scripts/ci/release-smoke.ps1 -Version "${{ needs.version.outputs.version }}" -Commit "${{ github.sha }}"
+    with:
+      version: ${{ needs.version.outputs.version }}
+      commit: ${{ github.sha }}
 
   release-complete:
     name: Release complete

@@ -66,8 +66,8 @@ smoke_tarball() {
   digest=$(gh release view "v$VERSION" -R "$REPO" --json assets -q ".assets[] | select(.name == \"$asset\") | .digest")
   [ "sha256:$(sha256sum "$dir/$asset" | cut -d' ' -f1)" = "$digest" ] || fail "$asset does not match its release digest $digest"
   tar -xzf "$dir/$asset" -C "$dir"
-  local bin; bin=$(find "$dir" -type f -name osprey -perm -u+x | head -n 1)
-  [ -n "$bin" ] || fail "$asset holds no osprey executable"
+  local bin="$dir/osprey-$VERSION-linux-x64/osprey"
+  [ -x "$bin" ] || fail "$asset holds no osprey-$VERSION-linux-x64/osprey executable"
   check_version "$bin"
   check_runs "$bin"
 }

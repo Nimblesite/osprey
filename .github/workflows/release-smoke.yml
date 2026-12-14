@@ -1,0 +1,56 @@
+name: Release smoke
+
+# Proves a published release reached every channel: installs or fetches each one
+# from its PUBLIC endpoint and checks it is that exact version and commit. Called
+# by release.yml after every channel publishes (release-complete requires it), and
+# dispatchable against any published version to re-prove it. Each check is
+# documented in scripts/ci/release-smoke.sh; Scoop is scripts/ci/release-smoke.ps1.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Published version without the v prefix
+        required: true
+        type: string
+      commit:
+        description: The commit that release was built from
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published version without the v prefix
+        required: true
+        type: string
+      commit:
+        description: The commit that release was built from
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Smoke ${{ matrix.channel }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { channel: brew, os: macos-latest }
+          - { channel: tarball, os: ubuntu-latest }
+          - { channel: endpoints, os: ubuntu-latest }
+          - { channel: scoop, os: windows-latest }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Smoke ${{ matrix.channel }} from its public endpoint
+        if: matrix.channel != 'scoop'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci/release-smoke.sh "${{ matrix.channel }}" "${{ inputs.version }}" "${{ inputs.commit }}"
+      - name: Smoke Scoop from the published bucket
+        if: matrix.channel == 'scoop'
+        shell: pwsh
+        run: scripts/ci/release-smoke.ps1 -Version "${{ inputs.version }}" -Commit "${{ inputs.commit }}"
