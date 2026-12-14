@@ -155,7 +155,8 @@ void test_channel_capacity_rejections(void) {
   assert(channel_create(INT64_MAX) == NULL && "the element count cannot overflow");
 }
 
-// A handle that holds no channel, as one whose creation was refused does.
+// A handle that holds no channel. channel_create answers none, and every
+// operation refuses one all the same.
 static void *empty_handle(void) {
   void **handle = osp_alloc_tagged(3 * sizeof(void *), OSP_MEM_CHANNEL_HANDLE);
   assert(handle != NULL);

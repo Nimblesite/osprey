@@ -75,7 +75,9 @@ static Channel *channel_new(int64_t capacity) {
 // Capacity zero is not a rendezvous channel in this runtime; accepting it would
 // leave both send and recv waiting forever on an empty buffer. Handles that died
 // since the last one are reclaimed first, so a program making channels in a
-// loop keeps only those it can still name. [CONCURRENCY-CHANNEL]
+// loop keeps only those it can still name. The channel comes before its handle:
+// a refused one asks the collector for nothing, so it leaves no dead handle and
+// maps no page to hold one. [CONCURRENCY-CHANNEL]
 // [CONCURRENCY-CHANNEL-LIFETIME]
 void *channel_create(int64_t capacity) {
   if (capacity <= 0 || capacity > INT32_MAX ||
@@ -84,13 +86,13 @@ void *channel_create(int64_t capacity) {
   }
   held_reclaim();
   report_stuck_fibers();
-  HeldHandle *handle = held_handle_new(OSP_MEM_CHANNEL_HANDLE, "Channel");
-  handle->held = (Held *)channel_new(capacity);
-  if (handle->held) {
-    return handle;
+  Channel *channel = channel_new(capacity);
+  if (!channel) {
+    return NULL;
   }
-  osp_release(handle);
-  return NULL;
+  HeldHandle *handle = held_handle_new(OSP_MEM_CHANNEL_HANDLE, "Channel");
+  handle->held = &channel->held;
+  return handle;
 }
 
 // A send that does not enqueue must not keep the +1 the caller transferred:
