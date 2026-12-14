@@ -319,6 +319,31 @@ jobs:
           generate_release_notes: true
 
   # --------------------------------------------------------------------------
+  # Osprey packages [PACKAGE-HOSTED-PUBLISH-CI] [PACKAGE-PUBLISH-ON-CHANGE].
+  # v0.41.0 shipped without them: publishing was a manual dispatch that nothing
+  # required (docs/incidents/2026-12-14-v0.41.0-packages-not-published.md).
+  # Every package whose source changed since the previous release tag publishes
+  # here. The registry grant only accepts runs on refs/heads/main, so this
+  # dispatches publish-packages.yml on main and fails unless that run succeeds.
+  packages:
+    name: Publish changed Osprey packages
+    needs: [version, scope, github-release, audit]
+    if: ${{ needs.scope.outputs.full == 'true' && !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Dispatch publish-packages.yml on main and wait for it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci/release-packages.sh "${{ github.ref_name }}"
+
+  # --------------------------------------------------------------------------
   # Credential preflight — brew/scoop (BREW_SCOOP_PAT) and Open VSX
   # (OPEN_VSX_PAT) use standing tokens that cannot be minted from OIDC. This
   # used to emit a *warning* and let those jobs skip, so a release that reached
@@ -743,6 +768,7 @@ jobs:
       - version
       - build
       - github-release
+      - packages
       - preflight
       - brew
       - scoop
@@ -786,6 +812,9 @@ jobs:
           [ "$WANT_FULL" != "true" ] || required="$required github-release brew scoop deploy-webcompiler"
           if [ "$WANT_SITE" = "true" ] && [ "$IS_PRERELEASE" != "true" ]; then
             required="$required deploy-site"
+          fi
+          if [ "$WANT_FULL" = "true" ] && [ "$IS_PRERELEASE" != "true" ]; then
+            required="$required packages"
           fi
 
           # Anything merely skipped here is a channel that silently did not ship.

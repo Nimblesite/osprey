@@ -31,7 +31,7 @@ The classifier compares the tag with the newest earlier tag whose release run su
 
 The classifier also contains explicitly ignored paths; consult the file rather than assuming every documentation edit deploys the site. A prerelease tag does not overwrite the live website.
 
-For a full release, the matrix builds `darwin-arm64`, `linux-x64` and `win32-x64`. Each binary's version is checked before archives and SHA-256 files are uploaded to GitHub Releases. Homebrew and Scoop consume those archives; per-platform VSIX packages bundle the matching compiler and publish as `nimblesite.osprey` to Marketplace and Open VSX.
+For a full release, the matrix builds `darwin-arm64`, `linux-x64` and `win32-x64`. Each binary's version is checked before archives and SHA-256 files are uploaded to GitHub Releases. Homebrew and Scoop consume those archives; per-platform VSIX packages bundle the matching compiler and publish as `nimblesite.osprey` to Marketplace and Open VSX. Every Osprey package whose source changed since the previous stable tag publishes to [Osprey Packages](https://packages.ospreylang.dev/): the `packages` job dispatches `publish-packages.yml` on `main` (the registry accepts only main), one package at a time, and fails the release unless that run succeeds. Each `@osprey` release then waits for a maintainer's passkey cosign on the registry ([PACKAGE-HOSTED-PUBLISH-CI-COSIGN]).
 
 Website deployment depends on scope and the dependency audit; it does not wait for the binary publishing channels. The web compiler deployment depends on the GitHub Release and audit. `release-complete` evaluates the outcome of every required channel.
 

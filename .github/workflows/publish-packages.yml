@@ -76,11 +76,15 @@ jobs:
       id-token: write
     strategy:
       fail-fast: false
+      # One at a time: 32 parallel intents on 2026-12-14 all died with
+      # `http.transport: Error`, and the same packages published one by one.
+      max-parallel: 1
       matrix:
         package: ${{ fromJSON(needs.plan.outputs.packages) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: Nimblesite/osprey-packages/.github/actions/release@ab44d6677059606657a857bde37c677b931df8ec # v0.3.0
+      # v0.3.0 refused the compiler's `[analysis]` manifest table (manifest.unknown-table).
+      - uses: Nimblesite/osprey-packages/.github/actions/release@0bddb30ad4afca7cf00a6a597f442934f09573ca # v0.10.5
         with:
           project: src/osprey/packages/${{ matrix.package }}
           breaking: ${{ inputs.breaking }}
