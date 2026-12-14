@@ -213,7 +213,10 @@ fn the_request_line_keeps_each_node_in_source_order() {
         let right = line.find("\"right\":").expect("right");
         assert!(callee < arguments, "{flavor}: callee first in {rest}");
         assert!(left < right, "{flavor}: left operand first in {line}");
-        assert!(rest.starts_with(",\"function\""), "{flavor}: kind leads a node");
+        assert!(
+            rest.starts_with(",\"function\""),
+            "{flavor}: kind leads a node"
+        );
     }
 }
 

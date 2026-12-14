@@ -55,7 +55,7 @@ Review findings and their state:
 - [x] The AST repeated the member `kind` on a `module` node (a strict JSON reader refused the request): written `variant_kind`; a test reads every request with a duplicate-refusing reader.
 - [x] Double JSON round trip of the AST: the encoder's text goes on the request line as written, members in source order.
 - [x] `--ast-json` (`c250a0f82`).
-- [ ] `comments.rs`: a `//` inside a TypeScript regex literal, a multi-byte character after a backslash, Dart nested block comments.
+- [x] `comments.rs`: a `//` inside a TypeScript regex literal is not a comment, division is not a regex, and Dart block comments nest (both red first). The multi-byte escape finding is refuted: a continuation byte never equals a quote, so the scan re-aligns and no result changes.
 - [ ] Cache key: a cryptographic digest instead of `DefaultHasher`; invalidation tests for a comment-only edit, an import signature change and a checker change.
 - [ ] 0.5 tests: richer cross-flavor programs (effects, handlers, match, records), raw byte comparison, markerless `hm` byte identity.
 - [ ] `trusted.td` generates nothing yet; a Python-flavor guard test.

@@ -30,10 +30,21 @@ struct Syntax {
     holed: &'static [u8],
     /// Quotes whose literal ends with its line.
     one_line: &'static [u8],
+    /// Whether `/…/` after an operator is a regular-expression literal.
+    regex: bool,
 }
 
 /// Markers of a `/* … */` comment, which does not nest.
 const C_BLOCK: Option<(&[u8], &[u8], bool)> = Some((b"/*", b"*/", false));
+
+/// Markers of Dart's `/* … */` comment, which nests.
+const DART_BLOCK: Option<(&[u8], &[u8], bool)> = Some((b"/*", b"*/", true));
+
+/// Words after which a `/` opens a regular expression, not a division.
+const BEFORE_REGEX: [&str; 12] = [
+    "return", "typeof", "case", "in", "of", "void", "delete", "throw", "new", "yield", "await",
+    "else",
+];
 
 /// Markers of a `(* … *)` comment, which nests.
 const ML_BLOCK: Option<(&[u8], &[u8], bool)> = Some((b"(*", b"*)", true));
@@ -50,6 +61,7 @@ const fn shape(
         tripled: b"",
         holed: b"",
         one_line: b"",
+        regex: false,
     }
 }
 
@@ -71,13 +83,14 @@ const fn syntax(flavor: Flavor) -> Syntax {
         Flavor::TypeScript => Syntax {
             holed: b"`",
             one_line: b"\"'",
+            regex: true,
             ..shape(b"//", C_BLOCK, b"\"'`")
         },
         Flavor::Dart => Syntax {
             tripled: b"\"'",
             holed: b"\"'",
             one_line: b"\"'",
-            ..shape(b"//", C_BLOCK, b"\"'")
+            ..shape(b"//", DART_BLOCK, b"\"'")
         },
     }
 }
@@ -157,6 +170,8 @@ impl Scanner<'_> {
                 self.block_comment();
             } else if self.syntax.quotes.contains(&byte) {
                 self.string(byte);
+            } else if byte == b'/' && self.syntax.regex && self.after_operator() {
+                self.regex();
             } else if hole && byte == b'}' && depth == 0 {
                 return;
             } else {
@@ -198,6 +213,39 @@ impl Scanner<'_> {
             }
         }
         self.spans.push((from, self.at));
+    }
+
+    /// Whether the code before the cursor ends in an operator, an opening
+    /// bracket or a keyword: there a `/` opens a regular expression, where
+    /// after a value it divides.
+    fn after_operator(&self) -> bool {
+        let before = self.source.get(..self.at).unwrap_or_default().trim_end();
+        let word = before
+            .rsplit(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'))
+            .next()
+            .unwrap_or_default();
+        if word.is_empty() {
+            return !before.ends_with([')', ']', '}']);
+        }
+        BEFORE_REGEX.contains(&word)
+    }
+
+    /// Step over a regular-expression literal: it ends at the first `/`
+    /// outside a character class, or with its line.
+    fn regex(&mut self) {
+        self.step(1);
+        let mut class = false;
+        while let Some(&byte) = self.bytes.get(self.at) {
+            match byte {
+                b'\n' => return,
+                b'/' if !class => return self.step(1),
+                b'\\' => self.step(1),
+                b'[' => class = true,
+                b']' => class = false,
+                _ => {}
+            }
+            self.step(self.char_width());
+        }
     }
 
     /// Bytes of the character at the cursor, so a step never splits one.
@@ -310,14 +358,37 @@ mod tests {
             at(2, 50, "// yes"),
         ];
         assert_eq!(found(source, Flavor::TypeScript), expected);
+        // Dart block comments nest (language specification, "Comments").
         let dart =
-            "/* a /* b */ var s = '''\n// no ${x} '''; // yes\nvar t = \"${m['// k']}\"; // z";
+            "/* a /* b */ c */ var s = '''\n// no ${x} '''; // yes\nvar t = \"${m['// k']}\"; // z";
         assert_eq!(
             found(dart, Flavor::Dart),
             vec![
-                at(1, 0, "/* a /* b */"),
+                at(1, 0, "/* a /* b */ c */"),
                 at(2, 16, "// yes"),
                 at(3, 24, "// z")
+            ]
+        );
+        assert_eq!(
+            found("/* a /* b */ x; // y", Flavor::TypeScript),
+            vec![at(1, 0, "/* a /* b */"), at(1, 16, "// y")],
+            "a TypeScript block comment ends at the first `*/`"
+        );
+    }
+
+    #[test]
+    fn a_typescript_regex_literal_is_not_a_comment_and_division_is_not_a_regex() {
+        let source = "const a = /\\//; // one\nconst b = x / y; // two\nconst c = /[/]\\// + 1; // three\nfunction f(s) { return /x\\/\\//.test(s) } // four\nconst d = (n) / 2 / /\\//.source.length; // five\nconst e = [/\\//, 1 / 2]; // six\nconst g = /open\n// seven\n";
+        assert_eq!(
+            found(source, Flavor::TypeScript),
+            vec![
+                at(1, 16, "// one"),
+                at(2, 17, "// two"),
+                at(3, 23, "// three"),
+                at(4, 41, "// four"),
+                at(5, 40, "// five"),
+                at(6, 25, "// six"),
+                at(8, 0, "// seven"),
             ]
         );
     }
