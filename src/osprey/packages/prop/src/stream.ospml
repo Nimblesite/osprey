@@ -138,10 +138,12 @@ module ChoiceStream
     9
     ```
     *)
-    export replaceAt (xs, idx, val) =
-        prefix = takePrefix (xs, idx)
-        suffix = listDrop (xs, wrapAdd (idx, 1))
-        listConcat (listAppend (prefix, val), suffix)
+    export replaceAt (xs, idx, val) = match idx < 0 || idx >= listLength xs
+        true => xs
+        false =>
+            prefix = takePrefix (xs, idx)
+            suffix = listDrop (xs, satAdd (idx, 1))
+            listConcat (listAppend (prefix, val), suffix)
 
     (** Remove `width` elements starting at `start` from integer list `xs`.
     # Examples
@@ -152,10 +154,12 @@ module ChoiceStream
     2
     ```
     *)
-    export deleteRange (xs, start, width) =
-        prefix = takePrefix (xs, start)
-        suffix = listDrop (xs, wrapAdd (start, width))
-        listConcat (prefix, suffix)
+    export deleteRange (xs, start, width) = match start < 0 || width <= 0 || start >= listLength xs
+        true => xs
+        false =>
+            prefix = takePrefix (xs, start)
+            suffix = listDrop (xs, satAdd (start, width))
+            listConcat (prefix, suffix)
 
     (** Slice of choice bytes actually consumed by a generator run.
     # Examples
