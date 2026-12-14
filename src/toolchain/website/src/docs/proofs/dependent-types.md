@@ -13,6 +13,8 @@ Osprey keeps everyday code on Hindley-Milner inference, so you never write these
 // osprey: types=bounded
 ```
 
+The header works in every flavor, behind that flavor's own comment marker: `# osprey: types=bounded` in a Python file, `// osprey: types=bounded` in TypeScript. `bounded` reads its `@bound` lines the same way.
+
 Two disciplines ship today, each as an Osprey package you add to `osprey.toml`:
 
 | Discipline | What you write | What it checks |
