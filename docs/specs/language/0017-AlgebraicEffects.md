@@ -668,6 +668,22 @@ The [archived examples](../../../src/toolchain/benchmarks/proof/error-model/prob
 
 `[MULTI-STAGE-TURN]` A reusable continuation retains logical handler ownership across its branches. Runtime serialization must permit nested resumption and cannot hold a non-reentrant physical lock while executing a branch that calls the same handler. Structured-concurrency rules govern ownership transfer and scheduling; cloneability is checked separately.
 
+## Contracts on operations — [EFFECTS-CONTRACTS]
+
+An effect operation can carry a contract written as comment lines above it. The effect system itself does not read them: a type discipline does ([TYPES-DISCIPLINE-PROTOCOL](0050-TypeDisciplines.md)), and the rules are [VERIFY-EFFECTS](0058-ContractsAndVerifiedCode.md#6-contracts-on-algebraic-effects-handlers-and-concurrent-protocols-verify-effects).
+
+```osprey-ml
+export effect Ledger
+    // @ensures result in 0..100
+    withdraw : int => int
+```
+
+- A performer passes arguments that meet `@requires` and may rely on `@ensures` for the value `perform` returns.
+- A handler arm may rely on `@requires` for its parameters and must keep `@ensures` in whatever answers the performer: the arm's own value, or the argument of each `resume`. An arm of a `control abort` operation answers the whole region ([MULTI-DECL]), so `@ensures` does not hold it.
+- A discipline that promises a result for an exported effect guards it: only a module checked by that discipline may install a handler for it, `handle E as cap` included ([VERIFY-EFFECTS-ANYWHERE](0058-ContractsAndVerifiedCode.md), [TYPES-DISCIPLINE-PROTOCOL-GUARD](0050-TypeDisciplines.md)). Performing a guarded effect is unrestricted.
+
+The reference implementation is the interval discipline `bounded` (`src/osprey/examples/disciplines/bounded/`, round trip in `bounded_effects_roundtrip/`).
+
 ## Compatibility — [STAGE-COMPAT]
 
 `[STAGE-COMPAT]` Omitting `static` selects dynamic staging. It does not weaken operation typing or select arm mode. Programs relying on accidental name capture or unchecked erased contracts are rejected or corrected with source-located diagnostics.

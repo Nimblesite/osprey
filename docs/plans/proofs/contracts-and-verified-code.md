@@ -97,7 +97,7 @@ Delivers immediate value on contracted algebraic effects using `@osprey/bounded`
   - Done by OspreyClaude2, awaiting sign-off: `bounded_effects_roundtrip/` runs on GC, ARC and wasm32 in `make _test_disciplines` (caller, `handle`, `handler` value, an ensured value feeding a `@bound` parameter, a value arm, an abort arm). Six refused twins, each against its own golden: an `hm` handler of the guarded effect (`bad.ospml.rejected`) and five one-line mutations under `mutants/` (requires violated, requires unknown, ensures violated in `handle`, in a `handler` value, in a value arm).
   - `resume(v)` is held in the checker's suite instead (inside the bound, outside it, no bound): wasm32 has no continuations, so a project that resumes cannot run on every backend the round trip requires.
   - Compiler defect found, not fixed here: an effect that mixes a `control once` and a `control abort` operation loses the abort arm at run time (`unhandled effect`, exit status 0). The fixture keeps the abort operation in its own effect.
-- [ ] **1.5 Update sibling specs:** Add `[EFFECTS-CONTRACTS]` cross-reference to `docs/specs/language/0017-AlgebraicEffects.md` and update `docs/specs/language/0050-TypeDisciplines.md` for Protocol v3.
+- [x] **1.5 Update sibling specs:** Add `[EFFECTS-CONTRACTS]` cross-reference to `docs/specs/language/0017-AlgebraicEffects.md` and update `docs/specs/language/0050-TypeDisciplines.md` for Protocol v3.
 
 ### Acceptance Gate
 
