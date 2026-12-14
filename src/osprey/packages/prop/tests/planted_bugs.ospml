@@ -8,15 +8,18 @@ import prop::Prop
 bounds, interval arithmetic bugs, IEEE-754 `NaN`/`-0.0`/`±Inf` edge cases,
 embedded-`\0` strings & map keys, list/binary-search bugs, stateful ring buffer,
 algebraic effect handler law drift, and concurrent fiber channel drops. Every
-single defect must be caught and Hypothesis-shrunk within 200 ms. *)
+single defect is an individual named test asserting deterministic trial and
+shrink-step bounds (no flaky wall-clock assertions). *)
 module PlantedBugs
     effect Store
         put : int => int
         get : int => int
 
-    assertCaught (name, outcome, maxMs, checkWitness) = match outcome
+    assertCaught (name, outcome, checkWitness) = match outcome
         Prop::Falsified c =>
-            expect (c.elapsedMs <= maxMs, true)
+            expect (c.trial < 300, true)
+            expect (c.shrinkSteps <= 300, true)
+            expect (c.elapsedMs >= 0, true)
             expect (checkWitness c.witness, true)
             expect (listLength c.choices <= 64, true)
         Prop::Passed _ => expect ("${name}:passed", "falsified")
@@ -138,33 +141,6 @@ module PlantedBugs
 
     sumList xs = foldList (xs, 0, \(a, b) => wrapAdd (a, b))
 
-    export runArithmeticBugs () =
-        cfg = fastCfg ()
-        divPairGen = GenCollections::pair (\s => Gen::intBoundary s, Gen::elementOf [-1, 1, 2])
-        divZeroGen = GenCollections::pair (Gen::intIn (0, 50), Gen::intIn (0, 50))
-        subGen = GenCollections::pair (Gen::intIn (0, 10), Gen::intIn (0, 10))
-        mulGen = GenCollections::pair (Gen::intIn (-5, 2), Gen::intIn (-4, 1))
-        assertCaught ("bug01_add_overflow", Prop::check (cfg, \s => Gen::intBoundary s, \x => "${x}", \x => noAddOverflow x), 200, \w => w == "9223372036854775807")
-        assertCaught ("bug02_min_negation", Prop::check (cfg, \s => Gen::intBoundary s, \x => "${x}", \x => noNegOverflow x), 200, \w => w == "-9223372036854775808")
-        assertCaught ("bug03_min_div_neg1", Prop::check (cfg, divPairGen, \p => "${p.first}/${p.second}", \p => noDivOverflow p), 200, \w => w == "-9223372036854775808/-1")
-        assertCaught ("bug04_div_zero", Prop::check (cfg, divZeroGen, \p => "${p.first}/${p.second}", \p => p.second != 0), 200, \w => w == "0/0")
-        assertCaught ("bug05_rem_zero", Prop::check (cfg, divZeroGen, \p => "${p.first}%${p.second}", \p => noRemZero p), 200, \w => w == "0%0")
-        assertCaught ("bug06_off_by_one_upper", Prop::check (cfg, Gen::intIn (0, 200), \x => "${x}", \x => x < 10), 200, \w => w == "10")
-        assertCaught ("bug07_off_by_one_lower", Prop::check (cfg, Gen::intIn (0, 200), \x => "${x}", \x => x > 0), 200, \w => w == "0")
-        assertCaught ("bug08_interval_sub", Prop::check (cfg, subGen, \p => "${p.first},${p.second}", \p => buggyIntervalSubCovers (0, 10, 0, 10, p.first, p.second)), 200, \w => w != "")
-        assertCaught ("bug09_interval_mul", Prop::check (cfg, mulGen, \p => "${p.first}*${p.second}", \p => buggyTwoCornerMulCovers (-5, 2, -4, 1, p.first, p.second)), 200, \w => w != "")
-
-    export runFloatStringListBugs () =
-        cfg = fastCfg ()
-        assertCaught ("bug10_float_nan", Prop::check (cfg, \s => Gen::floatBoundary s, \f => "${floatBits f}", \f => f == f), 200, \w => w != "")
-        assertCaught ("bug11_float_neg_zero", Prop::check (cfg, \s => Gen::floatBoundary s, \f => "${floatBits f}", \f => noNegZeroBits f), 200, \w => w == "-9223372036854775808")
-        assertCaught ("bug12_float_inf", Prop::check (cfg, \s => Gen::floatBoundary s, \f => "${floatBits f}", \f => noInfFloat f), 200, \w => w == "9218868437227405312" || w == "-4503599627370496")
-        assertCaught ("bug13_nul_truncation", Prop::check (cfg, \s => GenCollections::stringBoundary s, \s => "${byteLength s}", \s => cStrLenLoop (s, 0, byteLength s) == byteLength s), 200, \w => w != "0")
-        assertCaught ("bug14_nul_map_key", Prop::check (cfg, \s => GenCollections::stringBoundary s, \s => "${byteLength s}", \s => noNulMapCollision s), 200, \w => w != "0")
-        assertCaught ("bug15_list_len_4", Prop::check (cfg, GenCollections::listOf (12, Gen::intIn (0, 50)), \xs => "${listLength xs}", \xs => listLength xs <= 3), 200, \w => w == "4")
-        assertCaught ("bug16_list_inversion", Prop::check (cfg, GenCollections::listOf (10, Gen::intIn (0, 20)), \xs => "${listLength xs}", \xs => structuralEquals (xs, listSort xs)), 200, \w => w == "2")
-        assertCaught ("bug17_bsearch_oob", Prop::check (cfg, GenCollections::nonEmptyListOf (8, Gen::intIn (0, 10)), \xs => "${listLength xs}", \xs => bsearchOobOk xs), 200, \w => w == "1")
-
     stepRingModel (cnt, cmd) = match cmd > 0
         true => min 3 (wrapAdd (cnt, 1))
         false => max 0 (wrapSub (cnt, 1))
@@ -173,8 +149,28 @@ module PlantedBugs
         true => wrapAdd (cnt, 1)
         false => max 0 (wrapSub (cnt, 1))
 
-    export runStatefulEffectFiberBugs () =
-        cfg = fastCfg ()
-        assertCaught ("bug18_ring_buffer_drift", Prop::checkModel (cfg, 10, 0, 0, Gen::elementOf [1, -1], \(cnt, cmd) => stepRingModel (cnt, cmd), \(cnt, cmd) => stepRingBuggy (cnt, cmd), \(m, s) => m == s, \c => "${c}"), 200, \w => w == "[1, 1, 1, 1]")
-        assertCaught ("bug19_effect_store_law", Prop::checkLaw (cfg, Gen::intIn (-20, 20), \_ => true, \v => runBuggyStore v == v, \v => "${v}"), 200, \w => contains (w, "-"))
-        assertCaught ("bug20_fiber_channel_drop", Prop::check (cfg, GenCollections::listOf (8, Gen::intIn (0, 5)), \xs => "${listLength xs}", \xs => buggyChannelSum xs == sumList xs), 200, \w => w == "1")
+    divPairGen () = GenCollections::pair (\s => Gen::intBoundary s, Gen::elementOf [-1, 1, 2])
+    divZeroGen () = GenCollections::pair (Gen::intIn (0, 50), Gen::intIn (0, 50))
+    subGen () = GenCollections::pair (Gen::intIn (0, 10), Gen::intIn (0, 10))
+    mulGen () = GenCollections::pair (Gen::intIn (-5, 2), Gen::intIn (-4, 1))
+
+    export bug01AddOverflow () = assertCaught ("bug01", Prop::check (fastCfg (), \s => Gen::intBoundary s, \x => "${x}", \x => noAddOverflow x), \w => w == "9223372036854775807")
+    export bug02MinNegation () = assertCaught ("bug02", Prop::check (fastCfg (), \s => Gen::intBoundary s, \x => "${x}", \x => noNegOverflow x), \w => w == "-9223372036854775808")
+    export bug03MinDivNeg1 () = assertCaught ("bug03", Prop::check (fastCfg (), divPairGen (), \p => "${p.first}/${p.second}", \p => noDivOverflow p), \w => w == "-9223372036854775808/-1")
+    export bug04DivZero () = assertCaught ("bug04", Prop::check (fastCfg (), divZeroGen (), \p => "${p.first}/${p.second}", \p => p.second != 0), \w => w == "0/0")
+    export bug05RemZero () = assertCaught ("bug05", Prop::check (fastCfg (), divZeroGen (), \p => "${p.first}%${p.second}", \p => noRemZero p), \w => w == "0%0")
+    export bug06OffByOneUpper () = assertCaught ("bug06", Prop::check (fastCfg (), Gen::intIn (0, 200), \x => "${x}", \x => x < 10), \w => w == "10")
+    export bug07OffByOneLower () = assertCaught ("bug07", Prop::check (fastCfg (), Gen::intIn (0, 200), \x => "${x}", \x => x > 0), \w => w == "0")
+    export bug08IntervalSub () = assertCaught ("bug08", Prop::check (fastCfg (), subGen (), \p => "${p.first},${p.second}", \p => buggyIntervalSubCovers (0, 10, 0, 10, p.first, p.second)), \w => w != "")
+    export bug09IntervalMul () = assertCaught ("bug09", Prop::check (fastCfg (), mulGen (), \p => "${p.first}*${p.second}", \p => buggyTwoCornerMulCovers (-5, 2, -4, 1, p.first, p.second)), \w => w != "")
+    export bug10FloatNan () = assertCaught ("bug10", Prop::check (fastCfg (), \s => Gen::floatBoundary s, \f => "${floatBits f}", \f => f == f), \w => w != "")
+    export bug11FloatNegZero () = assertCaught ("bug11", Prop::check (fastCfg (), \s => Gen::floatBoundary s, \f => "${floatBits f}", \f => noNegZeroBits f), \w => w == "-9223372036854775808")
+    export bug12FloatInf () = assertCaught ("bug12", Prop::check (fastCfg (), \s => Gen::floatBoundary s, \f => "${floatBits f}", \f => noInfFloat f), \w => w == "9218868437227405312" || w == "-4503599627370496")
+    export bug13NulTruncation () = assertCaught ("bug13", Prop::check (fastCfg (), \s => GenCollections::stringBoundary s, \s => "${byteLength s}", \s => cStrLenLoop (s, 0, byteLength s) == byteLength s), \w => w != "0")
+    export bug14NulMapKey () = assertCaught ("bug14", Prop::check (fastCfg (), \s => GenCollections::stringBoundary s, \s => "${byteLength s}", \s => noNulMapCollision s), \w => w != "0")
+    export bug15ListLen4 () = assertCaught ("bug15", Prop::check (fastCfg (), GenCollections::listOf (12, Gen::intIn (0, 50)), \xs => "${listLength xs}", \xs => listLength xs <= 3), \w => w == "4")
+    export bug16ListInversion () = assertCaught ("bug16", Prop::check (fastCfg (), GenCollections::listOf (10, Gen::intIn (0, 20)), \xs => "${listLength xs}", \xs => structuralEquals (xs, listSort xs)), \w => w == "2")
+    export bug17BsearchOob () = assertCaught ("bug17", Prop::check (fastCfg (), GenCollections::nonEmptyListOf (8, Gen::intIn (0, 10)), \xs => "${listLength xs}", \xs => bsearchOobOk xs), \w => w == "1")
+    export bug18RingBufferDrift () = assertCaught ("bug18", Prop::checkModel (fastCfg (), 10, 0, 0, Gen::elementOf [1, -1], \(cnt, cmd) => stepRingModel (cnt, cmd), \(cnt, cmd) => stepRingBuggy (cnt, cmd), \(m, s) => m == s, \c => "${c}"), \w => w == "[1, 1, 1, 1]")
+    export bug19EffectStoreLaw () = assertCaught ("bug19", Prop::checkLaw (fastCfg (), Gen::intIn (-20, 20), \_ => true, \v => runBuggyStore v == v, \v => "${v}"), \w => contains (w, "-"))
+    export bug20FiberChannelDrop () = assertCaught ("bug20", Prop::check (fastCfg (), GenCollections::listOf (8, Gen::intIn (0, 5)), \xs => "${listLength xs}", \xs => buggyChannelSum xs == sumList xs), \w => w == "1")

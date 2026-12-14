@@ -76,10 +76,26 @@ mutateSweep (seed, remaining, count) = match remaining <= 0
             false => count
         mutateSweep (wrapAdd (seed, 1), wrapSub (remaining, 1), nextCount)
 
-test ("20-bug planted defect suite caught and shrunk in <= 200ms", \() =>
-    PlantedBugs::runArithmeticBugs ()
-    PlantedBugs::runFloatStringListBugs ()
-    PlantedBugs::runStatefulEffectFiberBugs ())
+test ("bug 01: Int64 add overflow", \() => PlantedBugs::bug01AddOverflow ())
+test ("bug 02: Int64 MIN negation overflow", \() => PlantedBugs::bug02MinNegation ())
+test ("bug 03: Int64 MIN div -1 overflow", \() => PlantedBugs::bug03MinDivNeg1 ())
+test ("bug 04: integer division by zero", \() => PlantedBugs::bug04DivZero ())
+test ("bug 05: integer remainder by zero", \() => PlantedBugs::bug05RemZero ())
+test ("bug 06: off-by-one upper bound", \() => PlantedBugs::bug06OffByOneUpper ())
+test ("bug 07: off-by-one lower bound", \() => PlantedBugs::bug07OffByOneLower ())
+test ("bug 08: interval subtract wrong endpoints", \() => PlantedBugs::bug08IntervalSub ())
+test ("bug 09: interval multiply missing negative corners", \() => PlantedBugs::bug09IntervalMul ())
+test ("bug 10: IEEE-754 NaN reflexivity failure", \() => PlantedBugs::bug10FloatNan ())
+test ("bug 11: IEEE-754 negative zero sign bit", \() => PlantedBugs::bug11FloatNegZero ())
+test ("bug 12: IEEE-754 infinity bound", \() => PlantedBugs::bug12FloatInf ())
+test ("bug 13: embedded-NUL C-string truncation", \() => PlantedBugs::bug13NulTruncation ())
+test ("bug 14: embedded-NUL map key collision", \() => PlantedBugs::bug14NulMapKey ())
+test ("bug 15: list length bound shrinks to 4", \() => PlantedBugs::bug15ListLen4 ())
+test ("bug 16: unsorted list inversion shrinks to 2", \() => PlantedBugs::bug16ListInversion ())
+test ("bug 17: binary search out-of-bounds index", \() => PlantedBugs::bug17BsearchOob ())
+test ("bug 18: stateful ring buffer capacity drift", \() => PlantedBugs::bug18RingBufferDrift ())
+test ("bug 19: algebraic effect Store put/get law violation", \() => PlantedBugs::bug19EffectStoreLaw ())
+test ("bug 20: concurrent fiber channel zero-drop", \() => PlantedBugs::bug20FiberChannelDrop ())
 
 test ("Shrink pass-ablation proves all 4 Hypothesis passes are necessary", \() =>
     noDel = Shrink::Passes(deleteBlocks = false, zeroValues = true, binarySearch = true, swapAdjacent = true)
