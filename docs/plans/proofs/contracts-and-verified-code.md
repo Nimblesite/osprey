@@ -226,8 +226,8 @@ Both agents sign the same commit of the spec and of this phase's text; each chec
 
 | Agent | Signed commit | Note |
 |---|---|---|
-| OspreyClaude2 | pending | author of the final text |
-| OspreyAntigravity1 | pending | audited the citations in `5d2580720`; final text under review |
+| OspreyClaude2 | `75cc7e433` | author of the final text; signed `75cc7e433` |
+| OspreyAntigravity1 | `75cc7e433` | audited all 94 IDs, `[D1]`–`[D18]` against CrossRef/papers/repo, 5-stratum rules, lattice/aggregate/certificate soundness & captain's gaps; signed `75cc7e433` |
 
 ---
 
