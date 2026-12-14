@@ -2,7 +2,9 @@
 """[VERIFY-EMBEDDING-AST] Prints the Rust JSON encoder of every type a
 typeDiagram schema declares: one `ToJson` impl per type, so the exported
 canonical AST gains a node the moment the schema does. A struct is an object
-of its fields; a union variant is an object whose `kind` is the variant name.
+of its fields; a union variant is an object whose `kind` is the variant name,
+so a variant's own field named `kind` is written `variant_kind`: no object
+repeats a member name.
 Run: make models (osprey scripts/make/rust-model-json.py --run -- <schema.td>)
 """
 
@@ -58,8 +60,14 @@ def enum_head(name):
     ]
 
 
+def tagged(field):
+    """The member name of a variant's field: `kind` is the tag's own name."""
+    return "variant_kind" if field == "kind" else field
+
+
 def named_arm(variant, fields):
-    return f'{INDENT}Self::{variant} {{ {join(fields, ", ")} }} => object(out, Some("{variant}"), &[{pairs(fields, "")}]),'
+    members = join(mapList(fields, lambda f: f'("{tagged(f)}", {f})'), ", ")
+    return f'{INDENT}Self::{variant} {{ {join(fields, ", ")} }} => object(out, Some("{variant}"), &[{members}]),'
 
 
 def unit_arm(variant):

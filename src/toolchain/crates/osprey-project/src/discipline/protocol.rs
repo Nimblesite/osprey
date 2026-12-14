@@ -31,9 +31,7 @@ impl Ast {
         let program = osprey_ast::canonical::normalized(&parsed.program);
         let program = osprey_ast::to_json::rendered(&program);
         Ok(Self {
-            // The encoder writes JSON by construction; a tree it could not
-            // write would be `null`, which no reader takes for a program.
-            program: serde_json::from_str(&program).unwrap_or_default(),
+            program: super::tree::Tree::new(program),
             comments: comments(source, flavor),
         })
     }

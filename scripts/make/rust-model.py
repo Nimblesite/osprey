@@ -40,7 +40,7 @@ def word(token):
         case "Map":
             return "std::collections::BTreeMap"
         case "Json":
-            return "serde_json::Value"
+            return "super::tree::Tree"
         case "List":
             return "Vec"
         case _:

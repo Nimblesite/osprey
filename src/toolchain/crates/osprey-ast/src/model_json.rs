@@ -490,7 +490,7 @@ impl ToJson for crate::Stmt {
             Self::Extern { name, parameters, return_type, terminates, doc, position } => object(out, Some("Extern"), &[("name", name), ("parameters", parameters), ("return_type", return_type), ("terminates", terminates), ("doc", doc), ("position", position)]),
             Self::Type { name, type_params, variants, alias, validation_func, opaque, doc, position } => object(out, Some("Type"), &[("name", name), ("type_params", type_params), ("variants", variants), ("alias", alias), ("validation_func", validation_func), ("opaque", opaque), ("doc", doc), ("position", position)]),
             Self::Effect { stage, name, type_params, operations, doc, position } => object(out, Some("Effect"), &[("stage", stage), ("name", name), ("type_params", type_params), ("operations", operations), ("doc", doc), ("position", position)]),
-            Self::Module { path, kind, signature, body, doc, inner_doc, position } => object(out, Some("Module"), &[("path", path), ("kind", kind), ("signature", signature), ("body", body), ("doc", doc), ("inner_doc", inner_doc), ("position", position)]),
+            Self::Module { path, kind, signature, body, doc, inner_doc, position } => object(out, Some("Module"), &[("path", path), ("variant_kind", kind), ("signature", signature), ("body", body), ("doc", doc), ("inner_doc", inner_doc), ("position", position)]),
             Self::Signature { name, items, doc, position } => object(out, Some("Signature"), &[("name", name), ("items", items), ("doc", doc), ("position", position)]),
             Self::Expr { value, doc, position } => object(out, Some("Expr"), &[("value", value), ("doc", doc), ("position", position)]),
         }

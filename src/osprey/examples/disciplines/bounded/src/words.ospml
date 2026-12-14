@@ -15,24 +15,17 @@ module Words
         param : string
         bound : Bound
 
-    (** The name, indentation, column and parameters read off a declaration line. *)
+    (** The name, its column and the parameters of a function declaration. *)
     export type Header =
         name : string
-        indent : int
         at : int
         params : List<string>
-
-    (** A declaration line the scan could read. *)
-    export type MaybeHeader = IsHeader Header | NotHeader
 
     (** A parsed function definition and the bounds its annotations gave it. *)
     export type Definition =
         header : Header
         line : int
         bounds : Map<string, Bound>
-
-    (** The definition a call line sits in, if the scan found one. *)
-    export type Found = Located Definition | NotFound
 
     (** One line of the module, numbered from one, with its indentation. *)
     export type Line =
@@ -52,17 +45,6 @@ module Words
         definitions : List<Definition>
         annotations : List<int>
 
-    (** The index of the operator a compound argument splits at. *)
-    export type Split = SplitAt int | NotSplit
-
-    (** The text inside a fully parenthesised argument. *)
-    export type Inner = Enclosed string | Bare
-
-    (** Where the operators of an argument were last seen at depth zero. *)
-    export type Scan =
-        plusMinus : int
-        star : int
-
     (** The corner products of a multiplication that did not overflow. *)
     export type Corners = Present List<int> | Missing
 
@@ -72,7 +54,57 @@ module Words
     (** A call argument with its position in the argument list. *)
     export type Indexed =
         at : int
+        node : Node
+
+    (** The child nodes one member of an AST node holds. *)
+    export type Part =
+        label : string
+        nodes : List<Node>
+
+    (** One node of the canonical AST, as `Tree` decodes it. *)
+    export type Node =
+        kind : string
         text : string
+        number : int
+        line : int
+        column : int
+        parts : List<Part>
+
+    (** One comment of the source, markers included, where it starts. *)
+    export type Comment =
+        line : int
+        column : int
+        text : string
+
+    (** A `// @bound` comment alone on its line. *)
+    export type Note =
+        line : int
+        annotation : Annotation
+
+    (** How the module uses a bounded function's name at one site. *)
+    export type Usage = Applied List<Node> | Passed | Named
+
+    (** One site that names a bounded function, in the definition it sits in. *)
+    export type Site =
+        name : string
+        caller : Definition
+        how : Usage
+
+    (** A line and column of the source. *)
+    export type Place =
+        line : int
+        column : int
+
+    (** The columns of one line a comment covers. *)
+    export type Range =
+        line : int
+        from : int
+        to : int
+
+    (** The sites counted so far per name, and the problems they raised. *)
+    export type Tally =
+        seen : Map<string, int>
+        problems : List<Problem>
 
     (** One request line of the checker protocol, decoded. *)
     export type Request =
@@ -82,6 +114,9 @@ module Words
         source : string
         cache : string
         compiler : string
+        parsed : bool
+        tree : Node
+        comments : List<Comment>
 
     (** A decoded request, or a line that is not one. *)
     export type Decoded = Parsed Request | NotRequest

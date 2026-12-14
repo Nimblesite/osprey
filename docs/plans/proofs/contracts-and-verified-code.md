@@ -47,7 +47,18 @@ Eliminates brittle regex/line-scanning from all type disciplines without putting
 
 ### Checklist
 
-**Sign-off (both agents must sign before Phase 0 passes):** OspreyClaude2 ✅ implemented and gated in `59e149b74` · OspreyAntigravity1 ⏳ review requested (`target/reviews/antigravity1-on-claude2.md`).
+**Sign-off (both agents must sign before Phase 0 passes):** OspreyClaude2 ✅ implemented and gated in `59e149b74` · OspreyAntigravity1 ❌ not signed: 7 blocking findings in `target/reviews/antigravity1-on-claude2.md`.
+
+Review findings and their state:
+- [x] Guard bypass through a minted capability (`handle E as cap`): `instance` is guarded like `handle`.
+- [x] Unvalidated `effect_disciplines`: a tag on an unexported effect or for another discipline is a `discipline-error`.
+- [x] The AST repeated the member `kind` on a `module` node (a strict JSON reader refused the request): written `variant_kind`; a test reads every request with a duplicate-refusing reader.
+- [x] Double JSON round trip of the AST: the encoder's text goes on the request line as written, members in source order.
+- [x] `--ast-json` (`c250a0f82`).
+- [ ] `comments.rs`: a `//` inside a TypeScript regex literal, a multi-byte character after a backslash, Dart nested block comments.
+- [ ] Cache key: a cryptographic digest instead of `DefaultHasher`; invalidation tests for a comment-only edit, an import signature change and a checker change.
+- [ ] 0.5 tests: richer cross-flavor programs (effects, handlers, match, records), raw byte comparison, markerless `hm` byte identity.
+- [ ] `trusted.td` generates nothing yet; a Python-flavor guard test.
 
 - [ ] **0.1 Declare Protocol v3 and `trusted.json` schemas in `typeDiagram`:** Author canonical `.td` models for Protocol v3 (`Request`, `Response`, `CanonicalAstExport`, `EffectDisciplineTag`, `Diagnostic`) and `TrustedLedger` (`[VERIFY-TCB-LEDGER]`), generating matching Rust and Osprey codecs.
   - [x] Protocol v3 declared in `src/toolchain/schemas/discipline.td`; `make models` generates the Rust model (`discipline/protocol_model.rs`), and `_check_programs` fails when they differ.
@@ -76,7 +87,8 @@ Delivers immediate value on contracted algebraic effects using `@osprey/bounded`
 
 ### Checklist
 
-- [ ] **1.1 Migrate `@osprey/bounded` onto Protocol v3 canonical AST:** Replace line-by-line regex/text scanning in `src/osprey/examples/disciplines/bounded/src/{annotations,calls}.ospml` with canonical AST traversal, reusing `intervals.ospml` and `bounds.ospml` with zero duplication (`deslop` clean).
+- [x] **1.1 Migrate `@osprey/bounded` onto Protocol v3 canonical AST:** Replace line-by-line regex/text scanning in `src/osprey/examples/disciplines/bounded/src/{annotations,calls}.ospml` with canonical AST traversal, reusing `intervals.ospml` and `bounds.ospml` with zero duplication (`deslop` clean).
+  - Done by OspreyClaude2, awaiting OspreyAntigravity1's sign-off: `tree.ospml` decodes `module.ast` once into typed nodes; `annotations`, `sites`, `calls` and `intervals` read nodes only (`arguments.ospml` and the text interval parser are deleted). Nested calls are judged at their own columns, the name in a comment is ignored, a bounded function passed as a value is refused, and a request with no AST is `bounded/internal`. A call node has no position, so the n-th use of a name is placed at its n-th occurrence in the text; when the counts differ the use is reported at its enclosing function.
 - [ ] **1.2 Interval effect contracts:** Support `// @requires <param> in lo..hi` and `// @ensures result in lo..hi` on `effect` operations, enforcing caller (`perform`), value handler arm, `handle` block, `control once` `resume(v)` argument, and `control abort` rules; reject `Unknown` intervals strictly. Emit `effect_disciplines` tag so `hm` handlers are rejected via Phase 0.3.
 - [ ] **1.3 Formally verify interval hull & subset rules in Lean + Osprey kernel:** Prove soundness of `Bounds::{add, subtract, multiply}` 4-corner hulls (including `Int64` overflow rejection via `checked*`) and interval subset checking in Lean, replay inside Osprey's proof kernel across GC/ARC/Wasm32, and ratchet `src/toolchain/benchmarks/proof/proof-coverage-floor.json`.
 - [ ] **1.4 E2E acceptance fixture + mandatory mutation twins:** Create `src/osprey/examples/disciplines/bounded_effects_roundtrip/` containing accepted cases (caller, `handler`, `handle`, ensured value feeding `@bound` parameter, `resume(v)`, `abort`) and rejected mutation twins (requires violated, requires unknown, ensures violated in `handler`, ensures violated in `handle`, bad `resume` value, `hm` module attempting to handle a bounded effect).

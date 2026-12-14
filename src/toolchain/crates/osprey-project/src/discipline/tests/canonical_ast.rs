@@ -197,3 +197,108 @@ fn strings_escapes_and_nested_nodes_survive_the_encoding() {
         assert!(rendered.contains(needle), "{needle} in {rendered}");
     }
 }
+
+/// [TYPES-DISCIPLINE-PROTOCOL-AST]: members keep schema order, so a walk in
+/// member order visits a call's callee before its arguments.
+#[test]
+fn the_request_line_keeps_each_node_in_source_order() {
+    for (flavor, path, _, text) in FLAVORS {
+        let config = temp_project("canonical-ast-order");
+        let request = Request::new(&module(flavor, path, text), &config, Vec::new());
+        let line = request.to_line().expect("request line");
+        let (_, rest) = line.split_once("{\"kind\":\"Call\"").expect("a call");
+        let callee = rest.find("\"function\":").expect("callee");
+        let arguments = rest.find("\"arguments\":").expect("arguments");
+        let left = line.find("\"left\":").expect("left");
+        let right = line.find("\"right\":").expect("right");
+        assert!(callee < arguments, "{flavor}: callee first in {rest}");
+        assert!(left < right, "{flavor}: left operand first in {line}");
+        assert!(rest.starts_with(",\"function\""), "{flavor}: kind leads a node");
+    }
+}
+
+/// Reads any JSON document, refusing an object that repeats a member name,
+/// as a checker's strict decoder does.
+struct Unique;
+
+impl<'de> serde::de::DeserializeSeed<'de> for Unique {
+    type Value = ();
+
+    fn deserialize<D: serde::Deserializer<'de>>(self, reader: D) -> Result<(), D::Error> {
+        reader.deserialize_any(self)
+    }
+}
+
+impl<'de> serde::de::Visitor<'de> for Unique {
+    type Value = ();
+
+    fn expecting(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("any JSON value")
+    }
+
+    fn visit_bool<E>(self, _: bool) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_i64<E>(self, _: i64) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_u64<E>(self, _: u64) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_f64<E>(self, _: f64) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_str<E>(self, _: &str) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_unit<E>(self) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut items: A) -> Result<(), A::Error> {
+        while items.next_element_seed(Unique)?.is_some() {}
+        Ok(())
+    }
+
+    fn visit_map<A: serde::de::MapAccess<'de>>(self, mut members: A) -> Result<(), A::Error> {
+        let mut seen = std::collections::BTreeSet::new();
+        while let Some(name) = members.next_key::<String>()? {
+            if !seen.insert(name.clone()) {
+                return Err(serde::de::Error::custom(format!(
+                    "repeated member `{name}`"
+                )));
+            }
+            members.next_value_seed(Unique)?;
+        }
+        Ok(())
+    }
+}
+
+/// [TYPES-DISCIPLINE-PROTOCOL-AST]: a strict JSON reader accepts every
+/// request, so no node repeats a member name: a `module` statement has its
+/// own `kind` field beside the variant tag.
+#[test]
+fn no_node_of_the_request_repeats_a_member_name() {
+    use serde::de::DeserializeSeed as _;
+    let text = "namespace demo\n\nmodule Rate\n    export scale (p, total) = intDiv (total * p, 100)\n\nsignature Shape\n    area : (int) -> int\n";
+    let config = temp_project("canonical-ast-unique");
+    let request = Request::new(&module(Flavor::Ml, "m.ospml", text), &config, Vec::new());
+    let line = request.to_line().expect("request line");
+    let mut reader = serde_json::Deserializer::from_str(&line);
+    assert_eq!(
+        Unique.deserialize(&mut reader).map_err(|e| e.to_string()),
+        Ok(()),
+        "{line}"
+    );
+    for needle in [
+        "\"kind\":\"Module\"",
+        "\"variant_kind\":{\"kind\":\"Plain\"}",
+    ] {
+        assert!(line.contains(needle), "{needle} in {line}");
+    }
+}

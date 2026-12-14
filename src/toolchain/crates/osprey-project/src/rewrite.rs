@@ -1,6 +1,7 @@
 //! Lexically aware value, declaration, and constructor rewriting.
 
 use crate::collect_support::Diagnostics;
+use crate::effect_guard::Guarded;
 use crate::model::SymbolKey;
 use crate::resolve::{symbol_key, Context, Locals, Resolver};
 use osprey_ast::{Expr, Stmt, TypeParam};
@@ -365,7 +366,10 @@ impl Resolver<'_> {
                 self.rewrite_effect_name(effect, context, locals);
                 self.rewrite_expr(body, context, locals);
             }
-            Expr::Instance { effect, .. } => self.rewrite_effect_name(effect, context, locals),
+            Expr::Instance { effect, position } => {
+                self.guard_effect(Guarded::Instance, effect, context, locals, *position);
+                self.rewrite_effect_name(effect, context, locals);
+            }
             Expr::Send { channel, value } => {
                 self.rewrite_expr(channel, context, locals);
                 self.rewrite_expr(value, context, locals);
@@ -400,7 +404,7 @@ impl Resolver<'_> {
                 position,
                 ..
             } => {
-                self.guard_handler(effect, context, locals, *position);
+                self.guard_effect(Guarded::Handler, effect, context, locals, *position);
                 self.rewrite_effect_name(effect, context, locals);
                 self.rewrite_expr(body, context, locals);
                 for clause in return_clause.iter_mut().chain(finally.iter_mut()) {

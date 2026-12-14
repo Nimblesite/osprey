@@ -18,6 +18,7 @@ mod registry;
 mod runner;
 #[cfg(test)]
 mod tests;
+mod tree;
 
 pub use imports::export_signature;
 pub(crate) use registry::{locate, INSTALL_ROOT};

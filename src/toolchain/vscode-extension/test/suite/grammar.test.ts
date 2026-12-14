@@ -404,6 +404,9 @@ suite("TextMate grammars", () => {
           "/// @law documentation stays documentation",
           "// @lawless is not a contract",
           "x = 1 // @invariant x >= 0",
+          '// @law concat("a // b", "c\\"d") == "a // bc"',
+          "// osprey: types=bounded flavor=ml",
+          "// osprey is a language: types=none",
         ].join("\n"),
       );
       const on = (line: number) => tokens.filter((t) => t.line === line);
@@ -456,6 +459,39 @@ suite("TextMate grammars", () => {
       // A contract after code on the same line, and the code before it.
       assertScoped(on(9), "@invariant", `keyword.other.contract.${flavor}`);
       assertScoped(on(9), "1", "constant.numeric");
+      // A string inside a contract is a string, `//` and escapes included.
+      for (const token of on(10)) {
+        assert.ok(
+          token.scopes.includes(contract) &&
+            !token.scopes.join("|").includes("comment"),
+          `line 10 ${JSON.stringify(token.text)} is contract code, got ${token.scopes.join("|")}`,
+        );
+      }
+      for (const text of ['"a // b"', '"c\\"d"', '"a // bc"']) {
+        assertScoped(on(10), text, "string.quoted.double");
+      }
+      assertScoped(on(10), "==", "keyword.operator");
+      // The header that picks a module's checker is a directive, not a remark.
+      const directive = `meta.directive.${flavor}`;
+      for (const token of on(11)) {
+        assert.ok(
+          token.scopes.includes(directive) &&
+            !token.scopes.join("|").includes("comment"),
+          `line 11 ${JSON.stringify(token.text)} is a directive, got ${token.scopes.join("|")}`,
+        );
+      }
+      assertScoped(on(11), "osprey", `keyword.other.directive.${flavor}`);
+      assertScoped(on(11), "types", "variable.parameter.directive");
+      assertScoped(on(11), "flavor", "variable.parameter.directive");
+      assertScoped(on(11), "bounded", "entity.name.type.discipline");
+      assertScoped(on(11), "ml", "entity.name.type.discipline");
+      for (const token of on(12)) {
+        assert.ok(
+          token.scopes.join("|").includes("comment") &&
+            !token.scopes.includes(directive),
+          `line 12 ${JSON.stringify(token.text)} stays a comment, got ${token.scopes.join("|")}`,
+        );
+      }
       // The contract ends with its line: the next line is ordinary code.
       const after = tokenize(grammar, "// @law f(x) == x\ny = 2");
       assert.ok(

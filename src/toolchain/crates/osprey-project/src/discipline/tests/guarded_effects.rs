@@ -95,20 +95,93 @@ fn performing_a_guarded_effect_and_handling_it_in_its_own_discipline_are_allowed
 
 #[test]
 fn an_untagged_effect_is_handled_anywhere_as_before() {
-    for (name, tags) in [
-        ("guard-none", serde_json::json!({})),
+    let (outcome, _) = built("guard-none", &serde_json::json!({}), MOCK);
+    assert_eq!(outcome, Ok(()), "no tag on `Vault::Ledger`, no guard");
+}
+
+/// A tag that names no exported effect would guard nothing, and one that
+/// names another discipline would speak for it: both are the checker's
+/// fault, reported, never a guard that silently fails open.
+#[test]
+fn a_tag_on_an_unknown_effect_or_for_another_discipline_is_a_checker_error() {
+    let unknown = "which its signature does not export";
+    for (name, tags, fault) in [
         (
-            "guard-other",
-            serde_json::json!({ "Vault::Other": "bounded", "Ledger": "bounded" }),
+            "guard-bare",
+            serde_json::json!({ "Ledger": "bounded" }),
+            format!("tagged effect `Ledger`, {unknown}"),
+        ),
+        (
+            "guard-typo",
+            serde_json::json!({ "Vault::Ledgers": "bounded" }),
+            format!("tagged effect `Vault::Ledgers`, {unknown}"),
+        ),
+        (
+            "guard-case",
+            serde_json::json!({ "vault::Ledger": "bounded" }),
+            format!("tagged effect `vault::Ledger`, {unknown}"),
+        ),
+        (
+            "guard-hm",
+            serde_json::json!({ "Vault::Ledger": "hm" }),
+            "tagged effect `Vault::Ledger` with discipline `hm`, which is not its own".to_owned(),
+        ),
+        (
+            "guard-empty",
+            serde_json::json!({ "Vault::Ledger": "" }),
+            "tagged effect `Vault::Ledger` with discipline ``, which is not its own".to_owned(),
+        ),
+        (
+            "guard-mixed",
+            serde_json::json!({ "Vault::Ledger": "bounded", "Vault::Other": "bounded" }),
+            format!("tagged effect `Vault::Other`, {unknown}"),
         ),
     ] {
-        let (outcome, _) = built(name, &tags, MOCK);
-        assert_eq!(
-            outcome,
-            Ok(()),
-            "{tags}: no tag on `Vault::Ledger`, no guard"
-        );
+        for body in [MOCK, CALLER] {
+            let (outcome, _) = built(name, &tags, body);
+            let errors = outcome.expect_err("the checker's answer is refused");
+            assert_eq!(errors.len(), 1, "{tags}: {errors:?}");
+            let error = errors.first().expect("one error");
+            assert!(error.message.ends_with(&fault), "{tags}: {error:?}");
+            assert!(
+                error.message.starts_with("discipline-error: checker `"),
+                "{error:?}"
+            );
+            assert!(
+                error
+                    .path
+                    .as_ref()
+                    .is_some_and(|path| path.ends_with("vault.ospml")),
+                "{tags}: the fault is the vault's checker: {error:?}"
+            );
+        }
     }
+}
+
+/// `handle E as cap` mints a capability and handles it under a local name,
+/// so the instance is guarded like the bare `handle E`.
+#[test]
+fn an_hm_module_cannot_mint_an_instance_of_a_guarded_effect() {
+    let forge = "forge amount =\n    handle Vault::Ledger as cap\n        withdraw taken => 0\n    perform cap.withdraw amount\n";
+    let (outcome, _) = built("guard-instance", &tagged(), forge);
+    let errors = outcome.expect_err("the instance is refused");
+    let messages: Vec<_> = errors.iter().map(|error| error.message.as_str()).collect();
+    assert_eq!(
+        messages,
+        vec!["Cannot create an instance of effect 'Vault::Ledger' in an 'hm' module because 'Vault::Ledger' requires discipline 'bounded'. Add '// osprey: types=bounded' to this module or move the instance into a 'bounded' module."],
+        "{errors:?}"
+    );
+    assert_eq!(
+        errors.first().and_then(|error| error.line),
+        Some(6),
+        "{errors:?}"
+    );
+    let (untagged, _) = built("guard-instance-free", &serde_json::json!({}), forge);
+    assert_eq!(
+        untagged,
+        Ok(()),
+        "an unguarded effect is instantiated anywhere"
+    );
 }
 
 #[test]

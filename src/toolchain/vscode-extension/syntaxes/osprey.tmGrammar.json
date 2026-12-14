@@ -4,6 +4,7 @@
   "fileTypes": ["osp"],
   "patterns": [
     { "include": "#contracts" },
+    { "include": "#directives" },
     { "include": "#comments" },
     { "include": "#strings" },
     { "include": "#declarations" },
@@ -34,6 +35,11 @@
       "end": "$",
       "patterns": [
         {
+          "comment": "A string of one line; matched first so a `//` inside it is text.",
+          "name": "string.quoted.double.osprey",
+          "match": "\"(?:[^\"\\\\]|\\\\.)*\""
+        },
+        {
           "name": "keyword.control.contract.osprey",
           "match": "\\b(?:when|in|from|forall|exists|perform|if|else|match)\\b"
         },
@@ -62,6 +68,27 @@
         },
         {
           "include": "#identifiers"
+        }
+      ]
+    },
+    "directives": {
+      "comment": "The header that chooses how a file is read ([TYPES-DISCIPLINE-SELECT]): `// osprey: types=bounded flavor=ml`. It selects the module's checker, so it is coloured as a directive, never as a comment. Listed before the comment rules.",
+      "name": "meta.directive.osprey",
+      "begin": "(?<!/)(//)(?!/)\\s*(osprey)(:)(?=\\s*[a-z]+=)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.directive.osprey" },
+        "2": { "name": "keyword.other.directive.osprey" },
+        "3": { "name": "punctuation.separator.directive.osprey" }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "match": "([a-z]+)(=)([A-Za-z0-9_@/.-]+)",
+          "captures": {
+            "1": { "name": "variable.parameter.directive.osprey" },
+            "2": { "name": "keyword.operator.assignment.osprey" },
+            "3": { "name": "entity.name.type.discipline.osprey" }
+          }
         }
       ]
     },

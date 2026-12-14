@@ -28,7 +28,7 @@ pub struct Ast {
     /// The program, encoded as `osprey_ast::to_json` writes it: a type of
     /// `src/toolchain/schemas/ast.td` is an object of its fields, a union variant an
     /// object tagged by `kind`.
-    pub program: serde_json::Value,
+    pub program: super::tree::Tree,
     /// Every comment of the source, in source order.
     pub comments: Vec<Comment>,
 }

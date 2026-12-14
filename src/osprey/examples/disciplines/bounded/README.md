@@ -29,7 +29,7 @@ An **argument expression** at a call site is one of:
 - an integer literal, including a negative one: `150`, `-5`;
 - a parameter of the enclosing function **when that parameter is itself bounded**;
 - `a + b`, `a - b` or `a * b` of such expressions;
-- any of those in parentheses.
+- any of those in parentheses, or under a unary minus.
 
 Literals are point intervals, bounded parameters keep their declared interval, and `+`, `-` and `*` use interval arithmetic (`[lo, hi] * [lo, hi]` is the hull of the four corner products). A multiplication or addition whose endpoint overflows `int` is treated as unbounded rather than guessed.
 
@@ -47,20 +47,27 @@ The erased module is the source with the annotation lines removed and the marker
 
 Any internal failure — an unreadable cache directory, a compiler that refuses the erased module, a request that is not one JSON object — is a rejection with one `bounded/internal` or `bounded/check` diagnostic, exit status 0 and never an empty standard output.
 
-## The subset this template does not read
+## What it reads, and what it leaves out
 
-The scan is textual and the README is its contract. It does not:
+The checker reads the module's canonical AST (`module.ast` of the request, [TYPES-DISCIPLINE-PROTOCOL-AST](../../../../../docs/specs/language/0050-TypeDisciplines.md)), never its text: a function is a `Function` node, a call is a `Call` node, and an argument is the expression node the frontend parsed. The comments beside the AST give the annotations, and a `// @bound` comment counts only when it stands alone on its line. A request with no AST is refused with `bounded/internal`.
 
-- resolve scope: a call is matched by the bare name only, so a local binding that shadows a bounded function's name is still read as a call to it, and two modules of one file that define the same name share one bound set;
-- parse arguments beyond the arithmetic above: a nested call (`f (g 1)`), a record field, a `match`, an `if`-less conditional or a string interpolation inside an argument is `unknown`, so the call is rejected, never silently accepted;
+Every use of a bounded function's name is judged:
+
+- a call is checked argument by argument, nested calls included (`scale (scale (150, 1), 2)` reports the inner call at its own column);
+- the name passed as a value (`mapList (xs, scale)`) is `bounded/unknown`: whoever calls it later is out of sight;
+- the name inside a comment is not a use.
+
+A call node carries no position of its own, so the checker places the n-th use of a name at the n-th whole-word occurrence of that name outside comments. When the two counts differ (a string literal that spells the name, say) every use of that name is reported at the function it sits in instead of a guessed column. The verdict never depends on the text.
+
+It still does not:
+
+- resolve scope: a call is matched by the bare name, so a local binding that shadows a bounded function's name is read as a use of it, and two modules of one file that define the same name share one bound set;
+- bound an argument beyond the arithmetic above: a nested call, a record field, a `match` or a string interpolation as an argument is `unknown` (`argument 1 to `f` has no bound`), so the call is rejected, never silently accepted;
+- read a call with named arguments: it is an arity mismatch, so it is rejected;
 - follow calls across modules, or check a call site in a module that has no annotation;
-- know that a definition is nested: annotations attach to the next definition line anywhere in the file, and the enclosing function of a call is the nearest preceding definition at a smaller indentation;
-- track unary minus beyond a literal's own sign, or any operator other than `+`, `-` and `*`;
+- track any operator other than `+`, `-`, `*` and unary minus;
 - read an annotation whose interval is inverted (`100..0`) or whose endpoints are not integer literals: it is not an annotation;
 - evaluate arithmetic at run time: an argument that is a bounded parameter *plus* a bounded parameter is bounded, but the values it actually takes are not.
-- read a **curried** call to a function of more than one parameter: `f a b` is one argument text, so it is refused as `unknown` (pass the flat form, `f (a, b)`); a one-parameter function is read in both forms.
-
-Comments and string literals are not stripped before the scan, so a call spelled inside one is still read as a call.
 
 ## Layout
 

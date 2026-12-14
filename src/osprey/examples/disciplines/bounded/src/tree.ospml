@@ -1,0 +1,53 @@
+namespace bounded
+
+
+(** The one place the checker reads JSON: the canonical AST of
+    [TYPES-DISCIPLINE-PROTOCOL-AST] decoded into `Words::Node`. A node keeps
+    its `kind`, the one name it carries (`name`, `op` or a string `_0`), an
+    integer `_0`, its position and its child nodes in the order they were
+    written, which is source order. *)
+module Tree
+    (** The node `json` encodes; anything that is not an object is an empty node. *)
+    export of (json) = match json
+        JsonObject members => Words::Node(kind = text (json, "kind"), text = labelled json, number = number (json, "_0"), line = number (place json, "line"), column = number (place json, "column"), parts = foldList (members, [], withPart))
+        _ => Words::Node(kind = "", text = "", number = 0, line = 0, column = 0, parts = [])
+
+    (** The comments of `json`, the `comments` array beside the program. *)
+    export comments (json) = match json
+        JsonArray items => mapList (items, \item => Words::Comment(line = number (item, "line"), column = number (item, "column"), text = text (item, "text")))
+        _ => []
+
+    (** The nodes of `node` under `label`, in source order. *)
+    export under (node, label) = foldList (node.parts, [], \(found, part) => labelledPart (found, part, label))
+
+    labelledPart (found, part, label) = match part.label == label
+        true => part.nodes
+        false => found
+
+    field (json, name) = jsonField (json, name) ?: JsonNull
+
+    text (json, name) = jsonText (field (json, name)) ?: ""
+
+    number (json, name) = jsonInt (field (json, name)) ?: 0
+
+    place (json) = field (json, "position")
+
+    labelled (json) = match jsonText (field (json, "name"))
+        Success name => name
+        Error _ => match jsonText (field (json, "op"))
+            Success op => op
+            Error _ => text (json, "_0")
+
+    withPart (found, member) = match member
+        JsonMember name value => grown (found, name, value)
+
+    grown (found, name, value) = match value
+        JsonObject _ => match name == "position"
+            true => found
+            false => listAppend (found, Words::Part(label = name, nodes = [of value]))
+        JsonArray items => listAppend (found, Words::Part(label = name, nodes = mapList (filterList (items, isObject), of)))
+        _ => found
+
+    isObject (json) = match json
+        JsonObject _ => true
+        _ => false

@@ -49,18 +49,24 @@ module Checker
         source = textIn (document, "module", "source")
         cache = textIn (document, "options", "cache_dir")
         compiler = textIn (document, "options", "compiler")
+        ast = field (field (document, "module"), "ast")
         match version > 0 && !isEmpty source && !isEmpty cache && !isEmpty compiler
-            true => Words::Parsed (Words::Request(version = version, root = textIn (document, "options", "project_root"), path = textIn (document, "module", "path"), source = source, cache = cache, compiler = compiler))
+            true => Words::Parsed (Words::Request(version = version, root = textIn (document, "options", "project_root"), path = textIn (document, "module", "path"), source = source, cache = cache, compiler = compiler, parsed = ast != JsonNull, tree = Tree::of (field (ast, "program")), comments = Tree::comments (field (ast, "comments"))))
             false => Words::NotRequest
 
     textIn (document, section, key) = jsonText (field (field (document, section), key)) ?: ""
 
     field (json, name) = jsonField (json, name) ?: JsonNull
 
-    (** Every call site against its bounds; the annotation lines erase. *)
-    inspect (request) =
-        readings = Annotations::collect request.source
-        Words::Judgement(problems = Calls::violations (readings.definitions, request.source), erased = readings.annotations, reads = [])
+    (** Every use of a bounded function against its bounds; the annotation
+        lines erase. A module the compiler sent no AST for is refused, never
+        read as text. *)
+    inspect (request) = match request.parsed
+        true => read (request, Annotations::collect request)
+        false => Words::Judgement(problems = [Words::Problem(code = codeInternal, line = 0, column = 0, message = "the request carries no AST for the module, so its calls cannot be checked")], erased = [], reads = [])
+
+    read (request, readings) =
+        Words::Judgement(problems = Calls::violations (readings, request), erased = readings.annotations, reads = [])
 
     accept (request, judgement) =
         erased = Erasure::of (request.source, judgement.erased)

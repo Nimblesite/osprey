@@ -7,8 +7,9 @@
 use super::protocol::{Diagnostic, Response};
 use super::{failure, Discipline, ERROR_PREFIX};
 use crate::{ProjectError, SourceFile};
-use osprey_ast::{Program, SignatureAscription, Stmt, SymbolPath};
+use osprey_ast::{Program, SignatureAscription, SignatureItem, Stmt, SymbolPath};
 use osprey_syntax::Flavor;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 /// The erased source for `original` from an accepted response, or the
@@ -42,6 +43,12 @@ pub(super) fn erased_source(
         discipline,
         "signature",
     )?;
+    check_tags(
+        &response.effect_disciplines,
+        &signatures,
+        original,
+        discipline,
+    )?;
     let mut program = parse(
         &erased.source,
         flavor,
@@ -60,6 +67,47 @@ pub(super) fn erased_source(
             effect_disciplines: response.effect_disciplines,
         }),
     })
+}
+
+/// [VERIFY-EFFECTS-ANYWHERE]: a tag guards an effect the checker's signature
+/// exports, in the checker's own discipline. A tag on anything else would
+/// guard nothing, and a tag naming another discipline would speak for it, so
+/// either is the checker's fault and never a silent no-op.
+fn check_tags(
+    tags: &BTreeMap<String, String>,
+    signatures: &Program,
+    original: &SourceFile,
+    discipline: &Discipline,
+) -> Result<(), ProjectError> {
+    let exported = exported_effects(signatures);
+    let fault = tags.iter().find_map(|(effect, required)| {
+        if !exported.contains(effect) {
+            return Some(format!(
+                "tagged effect `{effect}`, which its signature does not export"
+            ));
+        }
+        (*required != discipline.name).then(|| {
+            format!("tagged effect `{effect}` with discipline `{required}`, which is not its own")
+        })
+    });
+    fault.map_or(Ok(()), |message| {
+        Err(failure(&original.path, discipline, &message))
+    })
+}
+
+/// Every effect the signatures export, as `Module::Effect`.
+fn exported_effects(signatures: &Program) -> BTreeSet<String> {
+    let effects = |statement: &Stmt| match statement {
+        Stmt::Signature { name, items, .. } => items
+            .iter()
+            .filter_map(|item| match item {
+                SignatureItem::Effect { name: effect, .. } => Some(format!("{name}::{effect}")),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    signatures.statements.iter().flat_map(effects).collect()
 }
 
 /// The first diagnostic of a rejection, prefixed `<name>/`; the rest are
