@@ -16,9 +16,9 @@ const READ_ONLY = ['ci.yml', 'ci-windows.yml', 'ci-audit.yml', 'cache-main.yml']
 
 const PINNED = /^[\w.-]+\/[\w.\/-]+@[0-9a-f]{40} # \S.*$/
 const usesLines = (text) => text.split('\n').map((line) => /^\s*(?:- )?uses: +(.+?)\s*$/.exec(line)?.[1]).filter(Boolean)
-export const unpinned = (text) => usesLines(text).filter((ref) => !ref.startsWith('./') && !PINNED.test(ref))
+const unpinned = (text) => usesLines(text).filter((ref) => !ref.startsWith('./') && !PINNED.test(ref))
 // The block under a top-level `permissions:` key, or undefined when the workflow has none.
-export const topPermissions = (text) => /^permissions:\n((?: +.+\n)+)/m.exec(text)?.[1].trim().split(/\n\s*/)
+const topPermissions = (text) => /^permissions:\n((?: +.+\n)+)/m.exec(text)?.[1].trim().split(/\n\s*/)
 
 test('every third-party action is pinned to a commit SHA with its version beside it', () => {
   const found = [...workflows, ...actions].flatMap((file) => unpinned(readFileSync(file, 'utf8')).map((ref) => `${file}: ${ref}`))
