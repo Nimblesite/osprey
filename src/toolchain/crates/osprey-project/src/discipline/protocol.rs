@@ -7,6 +7,7 @@
 //! rather than misread.
 
 use crate::{ProjectConfig, SourceFile};
+use osprey_syntax::{Flavor, SyntaxError};
 
 /// The protocol version this compiler speaks; a checker answering another is
 /// a `discipline-error`.
@@ -17,23 +18,37 @@ pub use super::protocol_model::{
 };
 
 impl Ast {
-    /// The AST of `source`, when its flavor's frontend parses it cleanly.
-    fn of(source: &SourceFile) -> Option<Self> {
-        let parsed = osprey_syntax::parse_program_with_flavor(&source.source, source.flavor);
-        if !parsed.errors.is_empty() {
-            return None;
+    /// The AST of `source` in `flavor`, as a checker receives it and as
+    /// `osprey <file> --ast-json` prints it.
+    ///
+    /// # Errors
+    /// The first syntax error of a source its flavor's frontend cannot parse.
+    pub fn parse(source: &str, flavor: Flavor) -> Result<Self, SyntaxError> {
+        let parsed = osprey_syntax::parse_program_with_flavor(source, flavor);
+        if let Some(error) = parsed.errors.into_iter().next() {
+            return Err(error);
         }
         let program = osprey_ast::canonical::normalized(&parsed.program);
         let program = osprey_ast::to_json::rendered(&program);
-        Some(Self {
-            program: serde_json::from_str(&program).ok()?,
-            comments: comments(source),
+        Ok(Self {
+            // The encoder writes JSON by construction; a tree it could not
+            // write would be `null`, which no reader takes for a program.
+            program: serde_json::from_str(&program).unwrap_or_default(),
+            comments: comments(source, flavor),
         })
+    }
+
+    /// The single line `--ast-json` prints.
+    ///
+    /// # Errors
+    /// Serialization of plain values cannot fail; the error is kept typed.
+    pub fn to_line(&self) -> Result<String, String> {
+        serde_json::to_string(self).map_err(|error| error.to_string())
     }
 }
 
-fn comments(source: &SourceFile) -> Vec<Comment> {
-    osprey_syntax::comments::comments(&source.source, source.flavor)
+fn comments(source: &str, flavor: Flavor) -> Vec<Comment> {
+    osprey_syntax::comments::comments(source, flavor)
         .into_iter()
         .map(|comment| Comment {
             line: comment.position.line,
@@ -54,7 +69,7 @@ impl Request {
                 path: crate::paths::plain_text(&source.path),
                 flavor: source.flavor.to_string(),
                 source: source.source.clone(),
-                ast: Ast::of(source),
+                ast: Ast::parse(&source.source, source.flavor).ok(),
             },
             imports,
             options: Options {

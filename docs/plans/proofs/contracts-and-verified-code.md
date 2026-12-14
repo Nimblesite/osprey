@@ -63,7 +63,7 @@ Eliminates brittle regex/line-scanning from all type disciplines without putting
 
 - `make _test_disciplines` and `discipline_purity.rs` pass under GC, ARC, and Wasm32.
 
-**Phase 0 notes.** The guard is enforced in the assembler (`osprey-project/src/effect_guard.rs`), where a handled effect resolves to its declaration and each source's discipline is known, rather than in `osprey-types`, which never sees a module's discipline. The export is the Protocol v3 `ast` field; no `--ast-json` flag was added. The cache key is the request line (module source with comments, AST, import signatures) plus one identity of the checker binary and the compiler beside it. Phase 0 also fixed a seam defect: a checker's signatures were declared above the erased module's file-scoped `namespace`, so a disciplined module outside the project's default namespace failed with `unknown signature`.
+**Phase 0 notes.** The guard is enforced in the assembler (`osprey-project/src/effect_guard.rs`), where a handled effect resolves to its declaration and each source's discipline is known, rather than in `osprey-types`, which never sees a module's discipline. The export is the Protocol v3 `ast` field, and `osprey <file> --ast-json` prints the same object. The cache key is the request line (module source with comments, AST, import signatures) plus one identity of the checker binary and the compiler beside it. Phase 0 also fixed a seam defect: a checker's signatures were declared above the erased module's file-scoped `namespace`, so a disciplined module outside the project's default namespace failed with `unknown signature`.
 - Zero new theory words or discipline names in `src/toolchain/crates/`.
 
 ---
