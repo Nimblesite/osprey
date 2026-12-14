@@ -14,7 +14,7 @@ enum { CAPACITY = 1000, READER_WAIT_US = 2000 };
 
 static void open_live(int *fds, int count) {
   for (int i = 0; i < count; i++) {
-    fds[i] = upgraded_client();
+    fds[i] = ws_upgraded_client(WS_LIFE_PORT);
   }
 }
 
@@ -189,10 +189,10 @@ static void check_a_stalled_peer_drops_out_alone(int64_t id, int healthy) {
   int frames = 0;
   memset(big, 'x', WS_BIG_FRAME);
   for (int i = 0; i < healthy; i++) {
-    readers[i] = (Reader){.fd = upgraded_client()};
+    readers[i] = (Reader){.fd = ws_upgraded_client(WS_LIFE_PORT)};
     assert(pthread_create(&threads[i], NULL, read_broadcasts, &readers[i]) == 0);
   }
-  int stalled = upgraded_client();
+  int stalled = ws_upgraded_client(WS_LIFE_PORT);
   assert(broadcast_until(id, healthy + 1, &frames) == healthy + 1);
   int64_t reached = healthy + 1;
   for (int i = 0; i < 20000 && reached > healthy; i++) {

@@ -83,18 +83,6 @@ static void expect_close(int fd, int code) {
   close(fd);
 }
 
-static int frames_client(void) {
-  int fd = ws_raw_connect(FRAMES_PORT);
-  ws_send_upgrade(fd, "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n");
-  char headers[1024];
-  ws_read_headers(fd, headers, sizeof headers);
-  assert(strstr(headers, "HTTP/1.1 101") == headers);
-  char *welcome = ws_read_text_frame(fd);
-  assert(strstr(welcome, "\"type\":\"welcome\"") != NULL);
-  free(welcome);
-  return fd;
-}
-
 // Pings answered with their own payload, empty and at the 125-byte control
 // limit; an unsolicited pong answered with nothing.
 static void check_ping_pong(int fd) {
@@ -164,19 +152,19 @@ static void check_segments(int fd) {
 static void check_closing(void) {
   const int codes[] = {1000, 1001, 3000, 4999};
   for (size_t i = 0; i < sizeof codes / sizeof codes[0]; i++) {
-    int fd = frames_client();
+    int fd = ws_upgraded_client(FRAMES_PORT);
     unsigned char body[5] = {(unsigned char)(codes[i] >> 8), (unsigned char)(codes[i] & 0xFF), 'b', 'y', 'e'};
     send_frame(fd, FIN | OP_CLOSE, (const char *)body, sizeof body, true);
     expect_close(fd, codes[i]);
   }
-  int fd = frames_client();
+  int fd = ws_upgraded_client(FRAMES_PORT);
   send_frame(fd, FIN | OP_CLOSE, "", 0, true);
   expect_close(fd, 0);
 }
 
 // One frame a server must refuse, on a fresh connection, refused with `code`.
 static void expect_refusal(unsigned char first, const char *payload, size_t len, bool masked, int code) {
-  int fd = frames_client();
+  int fd = ws_upgraded_client(FRAMES_PORT);
   send_frame(fd, first, payload, len, masked);
   expect_close(fd, code);
 }
@@ -188,7 +176,7 @@ static void expect_length_refusal(size_t len, size_t width, int code) {
   for (size_t i = 0; i < width; i++) {
     header[2 + i] = (unsigned char)((uint64_t)len >> (8 * (width - 1 - i)));
   }
-  int fd = frames_client();
+  int fd = ws_upgraded_client(FRAMES_PORT);
   ws_send_all(fd, header, 2 + width);
   expect_close(fd, code);
 }
@@ -214,7 +202,7 @@ static void check_protocol_refusals(void) {
 
 // A new message while one is still in fragments.
 static void check_interleaved_message(void) {
-  int fd = frames_client();
+  int fd = ws_upgraded_client(FRAMES_PORT);
   send_frame(fd, OP_TEXT, "first", 5, true);
   send_frame(fd, FIN | OP_TEXT, "second", 6, true);
   expect_close(fd, 1002);
@@ -229,7 +217,7 @@ static void check_unacceptable_data(void) {
   memset(big, 'z', OVER_THE_LIMIT);
   expect_length_refusal(OVER_THE_LIMIT, 2, 1009);
   expect_length_refusal(0x11170, 8, 1009);
-  int fd = frames_client();
+  int fd = ws_upgraded_client(FRAMES_PORT);
   send_frame(fd, OP_TEXT, big, OVER_THE_LIMIT / 2, true);
   send_frame(fd, FIN | OP_CONT, big, OVER_THE_LIMIT / 2 + 1, true);
   expect_close(fd, 1009);
@@ -292,11 +280,11 @@ static void check_send_out_of_memory(void) {
 
 // A server that cannot hold a connection's stream says so with 1011 and ends it.
 static void check_connection_out_of_memory(void) {
-  int fd = frames_client();
+  int fd = ws_upgraded_client(FRAMES_PORT);
   send_text(fd, "served-first"); // its stream exists before the failure is armed
   expect_echo(fd, "served-first");
   osp_alloc_fail_size(sizeof(WsStream));
-  int other = frames_client();
+  int other = ws_upgraded_client(FRAMES_PORT);
   expect_close(other, WS_CLOSE_INTERNAL);
   osp_alloc_fail_off();
   send_text(fd, "still-served");
@@ -312,7 +300,7 @@ static void expect_parsed(const unsigned char *frame, size_t size, unsigned char
 static void check_live_protocol(void) {
   int64_t server = websocket_create_server(FRAMES_PORT, ADDRESS, PATH);
   assert(server > 0 && websocket_server_listen(server) == 0);
-  int fd = frames_client();
+  int fd = ws_upgraded_client(FRAMES_PORT);
   check_ping_pong(fd);
   check_fragments(fd);
   check_length_forms(fd);

@@ -186,6 +186,19 @@ void ws_send_upgrade(int fd, const char *key_header) {
   ws_send_upgrade_fields(fd, fields);
 }
 
+// A connection to `port` through its handshake and welcome frame.
+int ws_upgraded_client(int port) {
+  int fd = ws_raw_connect(port);
+  ws_send_upgrade(fd, "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n");
+  char headers[1024];
+  ws_read_headers(fd, headers, sizeof headers);
+  assert(strstr(headers, "HTTP/1.1 101") == headers);
+  char *welcome = ws_read_text_frame(fd);
+  assert(strstr(welcome, "\"type\":\"welcome\"") != NULL);
+  free(welcome);
+  return fd;
+}
+
 // The peer closed: drained EOF or a TCP reset; a timeout is still a failure.
 void ws_expect_peer_close(int fd) {
   char scratch[256];
