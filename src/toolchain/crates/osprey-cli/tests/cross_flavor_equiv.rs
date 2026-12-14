@@ -474,7 +474,7 @@ print (packet (Success(value = Packet(payload = "packet"))) + ":" + packet (Erro
         (
             "unknown_field",
             "class Item:\n    value: int\ndef read(item):\n    match item:\n        case Item(missing=other):\n            return other\nprint(read(Item(value=1)))\n",
-            "unknown pattern field `missing`",
+            "`Item` has no field `missing`. Use one of its fields: `value`.",
         ),
         (
             "duplicate_field",
