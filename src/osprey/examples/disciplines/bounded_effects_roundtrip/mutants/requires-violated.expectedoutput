@@ -1,0 +1,1 @@
+target/disciplines/bounded_effects_roundtrip/src/vault.ospml:31:26: bounded/out-of-range: argument `amount + 51` to `Till.take` is in [51, 101], outside [0, 100]

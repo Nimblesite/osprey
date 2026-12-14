@@ -1,0 +1,7 @@
+namespace roundtrip
+
+import roundtrip::Vault
+
+// The erased `Vault` is ordinary code: its handlers answer inside the bounds
+// the checker held them to, and this `hm` module only calls in.
+main () = print (try "quarter 200 = ${toString (Vault::quarter 200)}\nall 200 = ${toString (Vault::all 200)}\ntenth = ${toString (Vault::tenth ())}\nrefused = ${toString (Vault::refused ())}" ?: "arithmetic fault")

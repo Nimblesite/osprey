@@ -20,7 +20,7 @@ module Theorems
         it: the refusals reject the module, or the theorem lines erase. *)
     export judge (request) =
         found = Lines::opening (request.source, keyword)
-        Words::Judgement(problems = refusals (found, Environment::empty (), []), erased = mapList (found, \line => line.number), reads = [])
+        Words::Judgement(problems = refusals (found, Environment::empty (), []), erased = mapList (found, \line => line.number), reads = [], guards = [])
 
     refusals (found, env, acc) = match found
         [] => acc

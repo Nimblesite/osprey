@@ -1,0 +1,1 @@
+target/disciplines/bounded_effects_roundtrip/src/main.ospml:7:4: Cannot install a handler for effect 'Vault::Ledger' in an 'hm' module because 'Vault::Ledger' requires discipline 'bounded'. Add '// osprey: types=bounded' to this module or move the handler into a 'bounded' module.

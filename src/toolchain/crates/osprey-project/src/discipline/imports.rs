@@ -218,7 +218,8 @@ impl Exports {
                 .filter_map(|name| item(&assembled, &types, &namespace, &module, name))
                 .partition(Result::is_ok);
             let signature = format!(
-                "signature {module}\n{}",
+                "signature {module}\n{}{}",
+                super::signature_effects::items(source, &module),
                 items.into_iter().flatten().collect::<String>()
             );
             let mut omitted = omitted_of(source, &module);
@@ -325,10 +326,14 @@ fn item(
     let count = renumber(&mut params, &mut ret);
     let binders = type_binders(count);
     let params = params.iter().map(ToString::to_string).collect::<Vec<_>>();
-    Some(Ok(format!(
-        "    {name}{binders} : ({}) -> {ret}\n",
-        params.join(", ")
-    )))
+    // ML spells no empty parameter list in a type: a function of nothing
+    // takes `Unit`, which a definition `name () = ...` satisfies.
+    let taken = if params.is_empty() {
+        String::from("Unit")
+    } else {
+        format!("({})", params.join(", "))
+    };
+    Some(Ok(format!("    {name}{binders} : {taken} -> {ret}\n")))
 }
 
 /// Whether `ty` mentions a structural record, which ML cannot spell.
@@ -406,25 +411,36 @@ fn exported_functions(source: &SourceFile) -> Vec<(String, String, Vec<String>)>
 }
 
 /// `kind name` for every exported item of module `module` in `source` that
-/// is not a function: what the rendered signature leaves out.
+/// the rendered signature leaves out.
 fn omitted_of(source: &SourceFile, module: &str) -> Vec<String> {
-    source
+    let rendered = super::signature_effects::rendered(source);
+    exported_items(source, module)
+        .filter(|declaration| !(rendered && matches!(declaration, Stmt::Effect { .. })))
+        .filter_map(omitted_item)
+        .collect()
+}
+
+/// The exported declarations of module `module` in `source`.
+pub(super) fn exported_items<'a>(
+    source: &'a SourceFile,
+    module: &'a str,
+) -> impl Iterator<Item = &'a Stmt> {
+    let bodies = source
         .program
         .statements
         .iter()
         .filter_map(|statement| match statement {
             Stmt::Namespace { body, .. } => Some(body),
             _ => None,
-        })
-        .flatten()
-        .filter_map(|inner| match inner {
-            Stmt::Module { path, body, .. } if path.to_string() == module => Some(body),
-            _ => None,
-        })
+        });
+    let modules = bodies.flatten().filter_map(move |inner| match inner {
+        Stmt::Module { path, body, .. } if path.to_string() == module => Some(body),
+        _ => None,
+    });
+    modules
         .flatten()
         .filter(|item| item.visibility == osprey_ast::Visibility::Exported)
-        .filter_map(|item| omitted_item(item.declaration.as_ref()))
-        .collect()
+        .map(|item| item.declaration.as_ref())
 }
 
 fn omitted_item(declaration: &Stmt) -> Option<String> {
@@ -432,6 +448,7 @@ fn omitted_item(declaration: &Stmt) -> Option<String> {
         Stmt::Function { .. } => None,
         Stmt::Type { name, .. } => Some(format!("type {name}")),
         Stmt::Let { name, .. } => Some(format!("value {name}")),
+        Stmt::Effect { name, .. } => Some(format!("effect {name}")),
         other => Some(format!("item {}", std::any::type_name_of_val(other))),
     }
 }

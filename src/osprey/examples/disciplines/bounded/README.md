@@ -41,6 +41,30 @@ Every call to an annotated function, where the callee parameter carries a bound,
 
 Parameters of the callee that carry no bound are not checked, so `scale (50, total)` above passes even though `total` is unbounded: only `p` is annotated.
 
+## Effect contracts
+
+An effect operation takes the same intervals as comment lines directly above it ([VERIFY-EFFECTS](../../../../../docs/specs/language/0058-ContractsAndVerifiedCode.md)):
+
+```osprey-ml
+    export effect Ledger
+        // @ensures result in 0..100
+        withdraw : int => int
+
+    effect Till
+        // @requires amount in 0..100
+        // @ensures result in 0..10
+        take : int => int
+```
+
+- `// @requires <name> in <lo>..<hi>` bounds the operation's parameters in order: the first line bounds the first parameter. Every `perform` in the module passes arguments inside the bound, and a handler arm may rely on it for its own parameters.
+- `// @ensures result in <lo>..<hi>` bounds what a `perform` returns, so `scale (perform Ledger.withdraw n, total)` is accepted. Every handler arm must keep it: the argument of each `resume` in the arm, or the arm's own value when it resumes nothing. An arm of a `control` operation that never resumes aborts and answers nobody.
+- An **exported** effect that promises a result is guarded: the response tags it in `effect_disciplines`, and the compiler refuses a handler for it in any module `bounded` did not check ([VERIFY-EFFECTS-ANYWHERE]). `../bounded_effects_roundtrip` proves both refusals end to end.
+- `@requires` on an exported effect is refused (`bounded/contract`): performers outside the module are not checked, so no handler could rely on it. Keep the effect private, or promise only a result.
+- A handler for an effect an *import* guards is refused: its contract is known only to the module that declares it.
+- A contract line above no operation, or an `@ensures` that bounds anything but `result`, is `bounded/contract`, never a comment that silently does nothing.
+
+A bound belongs to the name it was declared on. Code that binds the name again (a lambda parameter, a `let`, a handler arm) loses the bound for the whole function.
+
 ## Erasure and the response
 
 The erased module is the source with the annotation lines removed and the marker rewritten to `// osprey: types=hm`. Its export signature is taken from the compiler itself — `options.compiler` runs `--signature` on the erased file — so a checker never carries a second inference. A source that exports no `module` has no export signature: `--signature` prints nothing and the answer carries an empty `signature`, which the seam accepts. An accepted response is `{version, result:"accepted", signature, erased:{flavor, source}, diagnostics:[]}`; a rejected one is `{version, result:"rejected", diagnostics:[{code, severity, line, column, message}]}`. Codes are unprefixed: the compiler prints them as `bounded/<code>`.
@@ -77,7 +101,7 @@ It still does not:
 | `src/` | the checker project: one file per module, with `src/main.ospml` the entry |
 | `tests/main.ospml`, `tests/checks.ospml` | the suite entry and the seam assertions, run by `osprey test src/osprey/examples/disciplines/bounded` |
 | `tests/rate.ospml` | a module marked `// osprey: types=bounded` that the suite's own build checks |
-| `tests/protocol.ospml` | the protocol cases: in-range, out-of-range, sum, product, unknown, annotation parsing, erasure and the exact JSON answers |
+| `tests/protocol.ospml` | the protocol cases: in-range, out-of-range, sum, product, unknown, nested calls, effect contracts and guards, annotation parsing, erasure and the exact JSON answers |
 | `tests/signature-stub.sh`, `tests/silent-stub.sh`, `tests/failing-stub.sh` | test doubles for the compiler's `--signature` step: a fixed signature, an empty one, and a compiler that refuses the erased module |
 
 The checker is a project directory because the compiler builds a checker with `<compiler> <checker-directory> --compile`, exactly like any other project: `src/main.ospml` is the entry and each module of the checker lives in its own file under `src/`. Its suite therefore reaches the discipline the same way a user does: `tests/rate.ospml` is checked by the `src/` project during the suite's own build, and `tests/protocol.ospml` drives the checker binary that same build produced, one request per case, holding each answer to a byte-exact golden. It looks for the package beside the working directory the suite was started in, so run the suite from the checkout root or from the package directory. The compiler cannot run a suite inside the checker itself: naming `test` links the TAP reporter, which writes its plan after the response and would break the one-line protocol.

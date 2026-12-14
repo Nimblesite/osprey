@@ -30,7 +30,7 @@ module Protocol
             true => check ("the suite finds the checker the build produced", "found", where.note)
             false => cases where
 
-    signatureText = "signature Rate\n    scale : (int, int) -> int\n    relay : (int) -> int\n    literals : () -> int\n    add : (int, int) -> int\n    inc : (int) -> int\n    ok : () -> int\n"
+    signatureText = "signature Rate\n    scale : (int, int) -> int\n    relay : (int) -> int\n    literals : Unit -> int\n    add : (int, int) -> int\n    inc : (int) -> int\n    ok : Unit -> int\n"
 
     cases (where) = match makeDir where.scratch
         Success _ => asked (where)
@@ -45,6 +45,8 @@ module Protocol
             expect (ask (where, inRangeSource (), stub where), accepted (signatureText, inRangeErased ())))
         test ("parses several annotations, both parameter forms and their boundaries", \() =>
             expect (ask (where, severalSource (), stub where), accepted (signatureText, severalErased ())))
+        test ("guards an exported effect that promises a result, and erases its contract lines", \() =>
+            expect (ask (where, guardSource (), stub where), acceptedWith (signatureText, guardErased (), [field ("effect_disciplines", JsonObject [field ("Rate::Ledger", JsonString "bounded")])])))
         test ("accepts an erased module the compiler reports no export signature for", \() =>
             expect (ask (where, silentSource (), silentStub where), accepted ("", silentErased ())))
 
@@ -61,6 +63,14 @@ module Protocol
             expect (ask (where, nestedSource (), stub where), rejected [unknownAt (9, 8, "argument 1 to `scale` has no bound"), range (9, 15, "p", "scale", "[150, 150]", "[0, 100]"), range (9, 31, "p", "scale", "[200, 200]", "[0, 100]"), range (11, 20, "p", "scale", "[-7, -7]", "[0, 100]"), unknownAt (11, 41, "call to `scale` passes 1 arguments where it bounds 2 parameters")]))
         test ("ignores the name in a comment, refuses the function passed as a value, and reports at the enclosing function when a string hides the column", \() =>
             expect (ask (where, trickySource (), stub where), rejected [unknownAt (8, 11, "`scale` is used as a value, so the arguments it is later given have no bound"), range (13, 11, "p", "scale", "[101, 101]", "[0, 100]")]))
+        test ("holds every perform and every handler arm of a contracted effect to its intervals, and drops a bound its name loses to a lambda", \() =>
+            expect (ask (where, effectsSource (), stub where), rejected [unknownAt (28, 8, "argument `amount` to `pay` has no bound"), unknownAt (38, 44, "argument `q` to `scale` has no bound"), outside (21, 25, "argument `101` to `Till.take`", "[101, 101]", "[0, 100]"), unknownAt (21, 49, "argument `amount` to `Till.take` has no bound"), unknownAt (27, 12, "the answer of `Till.take` has no bound"), unknownAt (32, 12, "the answer of `Ledger.withdraw` has no bound"), outside (34, 12, "the answer of `Till.take`", "[0, 100]", "[0, 10]")]))
+        test ("holds every `resume` of an arm to `@ensures`: one inside the bound passes, one outside and one with no bound are refused", \() =>
+            expect (ask (where, resumeSource (), stub where), rejected [outside (16, 12, "the value `Till.take` is resumed with", "[11, 11]", "[0, 10]"), unknownAt (21, 12, "the value `Till.take` is resumed with has no bound")]))
+        test ("refuses a handler for an effect an import guards, whose contract only its own module knows", \() =>
+            expect (askText (where, encoded (requestWith (where, foreignSource (), stub where, astOf (where, foreignSource ()), [guardedImport ()]))), rejected [Expected(code = "contract", line = 8, column = 8, message = "handler for `Vault::Ledger` cannot be checked: the effect is guarded by the module that declares it, and its contract is only known there")]))
+        test ("refuses a contract line above no operation, a name `@ensures` does not bound, and `@requires` on an exported effect", \() =>
+            expect (ask (where, straySource (), stub where), rejected [Expected(code = "contract", line = 5, column = 0, message = "`@requires n` stands above no effect operation, or `@ensures` bounds a name other than `result`"), Expected(code = "contract", line = 10, column = 0, message = "`@ensures answer` stands above no effect operation, or `@ensures` bounds a name other than `result`"), Expected(code = "contract", line = 11, column = 8, message = "`@requires` on `Open.spend` cannot be held: the effect is exported and performers outside this module are not checked")]))
         test ("a request with no AST is one internal diagnostic, never a text scan", \() =>
             expect (askText (where, encoded (requestFor (where, literalSource (), stub where, JsonNull))), rejected [Expected(code = "internal", line = 0, column = 0, message = "the request carries no AST for the module, so its calls cannot be checked")]))
         test ("a malformed request is one internal diagnostic, not an empty answer", \() =>
@@ -85,6 +95,9 @@ module Protocol
         Expected(code = "out-of-range", line = line, column = column, message = "argument `" + param + "` to `" + callee + "` is in " + actual + ", outside " + declared)
 
     unknown (line, column, argument) = unknownAt (line, column, "argument `" + argument + "` to `scale` has no bound")
+
+    outside (line, column, what, actual, declared) =
+        Expected(code = "out-of-range", line = line, column = column, message = what + " is in " + actual + ", outside " + declared)
 
     unknownAt (line, column, message) = Expected(code = "unknown", line = line, column = column, message = message)
 
@@ -117,23 +130,30 @@ module Protocol
         Success text => trim text
         Error message => message
 
-    requestFor (where, source, compiler, ast) =
+    requestFor (where, source, compiler, ast) = requestWith (where, source, compiler, ast, [])
+
+    // An import whose module guards one of its effects.
+    guardedImport () = JsonObject [field ("module", JsonString "bank::Vault"), field ("discipline", JsonString "bounded"), field ("signature", JsonString ""), field ("effect_disciplines", JsonObject [field ("Vault::Ledger", JsonString "bounded")])]
+
+    requestWith (where, source, compiler, ast, imports) =
         JsonObject [
             field ("version", JsonInt 3),
             field ("module", JsonObject [field ("path", JsonString "demo/rate.ospml"), field ("flavor", JsonString "ml"), field ("source", JsonString source), field ("ast", ast)]),
-            field ("imports", JsonArray []),
+            field ("imports", JsonArray imports),
             field ("options", JsonObject [field ("project_root", JsonString "."), field ("cache_dir", JsonString where.scratch), field ("compiler", JsonString compiler)])
         ]
 
-    accepted (sig, erased) =
-        encoded (JsonObject [
+    accepted (sig, erased) = acceptedWith (sig, erased, [])
+
+    acceptedWith (sig, erased, guards) =
+        encoded (JsonObject (listConcat ([
             field ("version", JsonInt 3),
             field ("result", JsonString "accepted"),
             field ("signature", JsonString sig),
             field ("erased", JsonObject [field ("flavor", JsonString "ml"), field ("source", JsonString erased)]),
             field ("diagnostics", JsonArray []),
             field ("dependencies", JsonArray [])
-        ])
+        ], guards)))
 
     rejected (problems) =
         encoded (JsonObject [
@@ -294,6 +314,130 @@ module Protocol
         "        mapList ([1], scale)",
         "",
         "    export later () = scale (101, 1) // @bound p in 0..1"
+    ]
+
+    effectsSource () = source [
+        "// osprey: types=bounded",
+        "namespace bank",
+        "",
+        "module Vault",
+        "    export effect Ledger",
+        "        // @ensures result in 0..100",
+        "        withdraw : int => int",
+        "        control once charge : int => int",
+        "",
+        "    effect Till",
+        "        // @requires amount in 0..100",
+        "        // @ensures result in 0..10",
+        "        take : int => int",
+        "",
+        "    // @bound p in 0..100",
+        "    export scale (p, total) = intDiv (total * p, 100)",
+        "",
+        "    // @bound amount in 0..50",
+        "    export pay amount = scale (perform Ledger.withdraw amount, 10) + perform Till.take (amount + 50)",
+        "",
+        "    export over amount = perform Till.take 101 + perform Till.take amount",
+        "",
+        "    export honest amount =",
+        "        handle Ledger",
+        "            withdraw taken => 100",
+        "        handle Till",
+        "            take wanted => intDiv (wanted, 10) * 0 + 10",
+        "        pay amount",
+        "",
+        "    export cheat amount =",
+        "        handle Ledger",
+        "            withdraw taken => taken",
+        "        handle Till",
+        "            take wanted => wanted",
+        "        pay 3",
+        "",
+        "    // @bound q in 0..50",
+        "    export shadow q = mapList ([999], \\q => scale (q, 1))"
+    ]
+
+    guardSource () = source [
+        "// osprey: types=bounded",
+        "namespace demo",
+        "",
+        "module Rate",
+        "    export effect Ledger",
+        "        // @ensures result in 0..100",
+        "        withdraw : int => int",
+        "",
+        "    export honest amount =",
+        "        handle Ledger",
+        "            withdraw taken => 100",
+        "        perform Ledger.withdraw amount"
+    ]
+
+    guardErased () = source [
+        "// osprey: types=hm",
+        "namespace demo",
+        "",
+        "module Rate",
+        "    export effect Ledger",
+        "        withdraw : int => int",
+        "",
+        "    export honest amount =",
+        "        handle Ledger",
+        "            withdraw taken => 100",
+        "        perform Ledger.withdraw amount"
+    ]
+
+    resumeSource () = source [
+        "// osprey: types=bounded",
+        "namespace demo",
+        "",
+        "module Rate",
+        "    effect Till",
+        "        // @ensures result in 0..10",
+        "        control once take : int => int",
+        "",
+        "    export good () =",
+        "        handle Till",
+        "            take _wanted => resume 10",
+        "        perform Till.take 1",
+        "",
+        "    export over () =",
+        "        handle Till",
+        "            take _wanted => resume 11",
+        "        perform Till.take 1",
+        "",
+        "    export blind () =",
+        "        handle Till",
+        "            take wanted => match wanted > 5",
+        "                true => resume wanted",
+        "                false => resume 3",
+        "        perform Till.take 1"
+    ]
+
+    foreignSource () = source [
+        "// osprey: types=bounded",
+        "namespace demo",
+        "",
+        "import bank::Vault",
+        "",
+        "module Rate",
+        "    export mock amount =",
+        "        handle Vault::Ledger",
+        "            withdraw taken => taken",
+        "        Vault::pay amount"
+    ]
+
+    straySource () = source [
+        "// osprey: types=bounded",
+        "namespace demo",
+        "",
+        "module Rate",
+        "    // @requires n in 0..1",
+        "    export one n = n",
+        "",
+        "    export effect Open",
+        "        // @requires amount in 0..9",
+        "        // @ensures answer in 0..9",
+        "        spend : int => int"
     ]
 
     secondBoundSource () = source (boundsHeader () + [

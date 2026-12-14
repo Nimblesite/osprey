@@ -16,6 +16,7 @@ mod protocol_model;
 mod prune;
 mod registry;
 mod runner;
+mod signature_effects;
 #[cfg(test)]
 mod tests;
 mod tree;

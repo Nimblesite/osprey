@@ -9,6 +9,8 @@ module Intervals
         "Identifier" => named (bounds, node.text)
         "Binary" => combined (node.text, operand (bounds, node, "left"), operand (bounds, node, "right"))
         "Unary" => negated (node.text, operand (bounds, node, "operand"))
+        "Perform" => named (bounds, Scopes::performed (Tree::word (node, "effect"), Tree::word (node, "operation")))
+        "Block" => operand (Scopes::kept (bounds, Tree::parts (node, "statements")), node, "value")
         _ => Words::Unknown
 
     (** `node` as its author wrote it, or nothing when it is not arithmetic. *)

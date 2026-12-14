@@ -34,7 +34,7 @@ module Citations
     export judge (request) =
         readings = mapList (Lines::opening (request.source, opening), readLine)
         found = gathered (readings, citationOf)
-        Words::Judgement(problems = gathered (readings, \reading => problemOf (request, reading)), erased = mapList (found, \citation => citation.line.number), reads = mapList (found, \citation => citation.certificate))
+        Words::Judgement(problems = gathered (readings, \reading => problemOf (request, reading)), erased = mapList (found, \citation => citation.line.number), reads = mapList (found, \citation => citation.certificate), guards = [])
 
     readLine (line) = match split (drop (line.text, length opening), separator)
         Success [name, certificate] => Cites (Citation(line = line, name = trim name, certificate = trim certificate))

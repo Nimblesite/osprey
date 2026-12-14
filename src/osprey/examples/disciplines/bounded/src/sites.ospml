@@ -35,7 +35,8 @@ module Sites
         true => Words::Passed
         false => Words::Named
 
-    owner (definitions, node, caller) = foldList (definitions, caller, \(found, definition) => owning (found, definition, node))
+    (** The definition the `Function` node declares, or `caller` when it has none. *)
+    export owner (definitions, node, caller) = foldList (definitions, caller, \(found, definition) => owning (found, definition, node))
 
     owning (found, definition, node) = match definition.header.name == node.text && definition.line == node.line
         true => definition

@@ -12,6 +12,7 @@ module Words
 
     (** One `// @bound <param> in <lo>..<hi>` line, before its function is known. *)
     export type Annotation =
+        tag : string
         param : string
         bound : Bound
 
@@ -44,6 +45,31 @@ module Words
     export type Readings =
         definitions : List<Definition>
         annotations : List<int>
+        notes : List<Note>
+
+    (** The intervals one effect operation promises: each `@requires` bounds
+        the parameter in its position, `@ensures` bounds the result. *)
+    export type Contract =
+        family : string
+        path : string
+        operation : string
+        exported : bool
+        control : bool
+        line : int
+        column : int
+        requires : List<Bound>
+        ensures : Interval
+
+    (** An effect whose handlers must all be checked by `discipline`. *)
+    export type Guard =
+        family : string
+        discipline : string
+
+    (** What a walk of the module knows on the way down. *)
+    export type Watch =
+        contracts : List<Contract>
+        definitions : List<Definition>
+        imported : List<string>
 
     (** The corner products of a multiplication that did not overflow. *)
     export type Corners = Present List<int> | Missing
@@ -54,6 +80,12 @@ module Words
     (** A call argument with its position in the argument list. *)
     export type Indexed =
         at : int
+        node : Node
+
+    (** A `perform` argument beside the bound its position must keep. *)
+    export type Bounded =
+        at : int
+        bound : Bound
         node : Node
 
     (** The child nodes one member of an AST node holds. *)
@@ -69,6 +101,7 @@ module Words
         line : int
         column : int
         parts : List<Part>
+        words : Map<string, string>
 
     (** One comment of the source, markers included, where it starts. *)
     export type Comment =
@@ -117,18 +150,21 @@ module Words
         parsed : bool
         tree : Node
         comments : List<Comment>
+        guarded : List<string>
 
     (** A decoded request, or a line that is not one. *)
     export type Decoded = Parsed Request | NotRequest
 
     (** A discipline's verdict on one module: the problems that reject it
-        (none accepts it), the line numbers its erasure drops, and the files
+        (none accepts it), the line numbers its erasure drops, the files
         outside the request it read to decide, relative to the project root,
-        which the compiler's cache watches. *)
+        which the compiler's cache watches, and the effects it guards
+        ([TYPES-DISCIPLINE-PROTOCOL-GUARD]). *)
     export type Judgement =
         problems : List<Problem>
         erased : List<int>
         reads : List<string>
+        guards : List<Guard>
 
     (** The compiler's answer, or its refusal, for the erased module. *)
     export type Outcome = Signed string | Unsigned string

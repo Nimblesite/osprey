@@ -9,13 +9,22 @@ module Calls
     (** An argument whose interval leaves the parameter's declared bound. *)
     codeRange = "out-of-range"
 
+    (** The code of a value no interval is known for. *)
+    export unknown () = codeUnknown
+
+    (** The code of an interval outside its bound. *)
+    export range () = codeRange
+
     (** The uses of a bounded function `readings` cannot accept, in source order. *)
-    export violations (readings, request) =
+    export violations (readings, request, contracts) =
         bounded = filterList (readings.definitions, \definition => !isEmpty definition.bounds)
         names = mapList (bounded, \definition => definition.header.name)
         sites = Sites::of (names, readings.definitions, request.tree)
         places = foldList (names, [=>], \(found, name) => mapSet (found, name, exact (Places::of (name, request.source, request.comments), sites, name)))
-        (foldList (sites, Words::Tally(seen = [=>], problems = []), \(tally, site) => counted (bounded, places, tally, site))).problems
+        (foldList (sites, Words::Tally(seen = [=>], problems = []), \(tally, site) => counted (bounded, places, tally, site(caller = scoped (site.caller, contracts))))).problems
+
+    // What a contracted `perform` returns is bounded wherever the caller stands.
+    scoped (caller, contracts) = caller(bounds = Contracts::scope (caller.bounds, contracts))
 
     // The text places of a name stand for its sites only when both count alike.
     exact (found, sites, name) = match listLength found == listLength (filterList (sites, \site => site.name == name))

@@ -7,6 +7,9 @@ module Checker
         an answer to a request too broken to carry a version says this. *)
     protocolVersion = 3
 
+    (** The name this discipline is registered under, which its guards carry. *)
+    disciplineName = "bounded"
+
     (** The erased module did not pass the compiler. *)
     codeCheck = "check"
 
@@ -51,7 +54,7 @@ module Checker
         compiler = textIn (document, "options", "compiler")
         ast = field (field (document, "module"), "ast")
         match version > 0 && !isEmpty source && !isEmpty cache && !isEmpty compiler
-            true => Words::Parsed (Words::Request(version = version, root = textIn (document, "options", "project_root"), path = textIn (document, "module", "path"), source = source, cache = cache, compiler = compiler, parsed = ast != JsonNull, tree = Tree::of (field (ast, "program")), comments = Tree::comments (field (ast, "comments"))))
+            true => Words::Parsed (Words::Request(version = version, root = textIn (document, "options", "project_root"), path = textIn (document, "module", "path"), source = source, cache = cache, compiler = compiler, parsed = ast != JsonNull, tree = Tree::of (field (ast, "program")), comments = Tree::comments (field (ast, "comments")), guarded = Tree::guards (field (document, "imports"))))
             false => Words::NotRequest
 
     textIn (document, section, key) = jsonText (field (field (document, section), key)) ?: ""
@@ -63,13 +66,15 @@ module Checker
         read as text. *)
     inspect (request) = match request.parsed
         true => read (request, Annotations::collect request)
-        false => Words::Judgement(problems = [Words::Problem(code = codeInternal, line = 0, column = 0, message = "the request carries no AST for the module, so its calls cannot be checked")], erased = [], reads = [])
+        false => Words::Judgement(problems = [Words::Problem(code = codeInternal, line = 0, column = 0, message = "the request carries no AST for the module, so its calls cannot be checked")], erased = [], reads = [], guards = [])
 
-    read (request, readings) =
-        Words::Judgement(problems = Calls::violations (readings, request), erased = readings.annotations, reads = [])
+    read (request, readings) = judged (request, readings, Contracts::collect (request.tree, readings.notes))
+
+    judged (request, readings, contracts) =
+        Words::Judgement(problems = listConcat (Calls::violations (readings, request, contracts), Effects::violations (readings, request, contracts)), erased = readings.annotations, reads = [], guards = Contracts::guards (contracts, disciplineName))
 
     accept (request, judgement) =
         erased = Erasure::of (request.source, judgement.erased)
         match Signature::of (request, erased)
-            Words::Signed sig => Replies::accepted (request.version, sig, erased, judgement.reads)
+            Words::Signed sig => Replies::accepted (request.version, sig, erased, judgement.reads, judgement.guards)
             Words::Unsigned message => Replies::failure (request.version, codeCheck, "the erased module did not pass the compiler: " + message)
