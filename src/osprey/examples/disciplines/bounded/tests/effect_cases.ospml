@@ -1,0 +1,160 @@
+namespace bounded
+
+(** The effect-contract fixtures of the protocol suite ([VERIFY-EFFECTS]): each
+    is the lines of one disciplined module. *)
+module EffectCases
+    (** Performs and handler arms held to `@requires` and `@ensures`. *)
+    export effects () = [
+        "// osprey: types=bounded",
+        "namespace bank",
+        "",
+        "module Vault",
+        "    export effect Ledger",
+        "        // @ensures result in 0..100",
+        "        withdraw : int => int",
+        "        control once charge : int => int",
+        "",
+        "    effect Till",
+        "        // @requires amount in 0..100",
+        "        // @ensures result in 0..10",
+        "        take : int => int",
+        "",
+        "    // @bound p in 0..100",
+        "    export scale (p, total) = intDiv (total * p, 100)",
+        "",
+        "    // @bound amount in 0..50",
+        "    export pay amount = scale (perform Ledger.withdraw amount, 10) + perform Till.take (amount + 50)",
+        "",
+        "    export over amount = perform Till.take 101 + perform Till.take amount",
+        "",
+        "    export honest amount =",
+        "        handle Ledger",
+        "            withdraw taken => 100",
+        "        handle Till",
+        "            take wanted => intDiv (wanted, 10) * 0 + 10",
+        "        pay amount",
+        "",
+        "    export cheat amount =",
+        "        handle Ledger",
+        "            withdraw taken => taken",
+        "        handle Till",
+        "            take wanted => wanted",
+        "        pay 3",
+        "",
+        "    // @bound q in 0..50",
+        "    export shadow q = mapList ([999], \\q => scale (q, 1))"
+    ]
+
+    (** Arms that answer through `resume`. *)
+    export resumed () = [
+        "// osprey: types=bounded",
+        "namespace demo",
+        "",
+        "module Rate",
+        "    effect Till",
+        "        // @ensures result in 0..10",
+        "        control once take : int => int",
+        "",
+        "    export good () =",
+        "        handle Till",
+        "            take _wanted => resume 10",
+        "        perform Till.take 1",
+        "",
+        "    export over () =",
+        "        handle Till",
+        "            take _wanted => resume 11",
+        "        perform Till.take 1",
+        "",
+        "    export blind () =",
+        "        handle Till",
+        "            take wanted => match wanted > 5",
+        "                true => resume wanted",
+        "                false => resume 3",
+        "        perform Till.take 1"
+    ]
+
+    (** A handler for an effect an import guards. *)
+    export foreign () = [
+        "// osprey: types=bounded",
+        "namespace demo",
+        "",
+        "import bank::Vault",
+        "",
+        "module Rate",
+        "    export mock amount =",
+        "        handle Vault::Ledger",
+        "            withdraw taken => taken",
+        "        Vault::pay amount"
+    ]
+
+    (** Contract lines the checker cannot attach or hold. *)
+    export stray () = [
+        "// osprey: types=bounded",
+        "namespace demo",
+        "",
+        "module Rate",
+        "    // @requires n in 0..1",
+        "    export one n = n",
+        "",
+        "    export effect Open",
+        "        // @requires amount in 0..9",
+        "        // @ensures answer in 0..9",
+        "        spend : int => int"
+    ]
+
+    (** Arms that bind their parameter's name again before they resume with it. *)
+    export shadowed () = [
+        "// osprey: types=bounded",
+        "namespace demo",
+        "",
+        "module Rate",
+        "    effect Dial",
+        "        // @requires level in 0..10",
+        "        // @ensures result in 0..10",
+        "        control once turn : int => int",
+        "",
+        "    export rebound () =",
+        "        handle Dial",
+        "            turn level =>",
+        "                level = 999999",
+        "                resume level",
+        "        perform Dial.turn 1",
+        "",
+        "    export matched () =",
+        "        handle Dial",
+        "            turn level => match 999999",
+        "                level => resume level",
+        "        perform Dial.turn 1",
+        "",
+        "    export kept () =",
+        "        handle Dial",
+        "            turn level => resume level",
+        "        perform Dial.turn 1"
+    ]
+
+    (** Contracts that bound too few parameters or say one thing twice, beside
+        a local effect that shares its name with one an import guards. *)
+    export faulty () = [
+        "// osprey: types=bounded",
+        "namespace demo",
+        "",
+        "import bank::Vault",
+        "",
+        "module Rate",
+        "    effect Pair",
+        "        // @requires b in 0..10",
+        "        mix : (int, int) => int",
+        "        // @requires a in 0..10",
+        "        // @requires a in 0..5",
+        "        // @ensures result in 0..10",
+        "        // @ensures result in 0..5",
+        "        blend : (int, int) => int",
+        "",
+        "    effect Ledger",
+        "        spend : int => int",
+        "",
+        "    export own amount =",
+        "        handle Ledger",
+        "            spend taken => taken",
+        "        perform Ledger.spend amount"
+    ]

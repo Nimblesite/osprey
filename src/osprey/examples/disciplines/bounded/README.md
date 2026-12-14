@@ -56,7 +56,7 @@ An effect operation takes the same intervals as comment lines directly above it 
         take : int => int
 ```
 
-- `// @requires <name> in <lo>..<hi>` bounds the operation's parameters in order: the first line bounds the first parameter. Every `perform` in the module passes arguments inside the bound, and a handler arm may rely on it for its own parameters.
+- `// @requires <name> in <lo>..<hi>` bounds the operation's parameters in order: the first line bounds the first parameter. Every `perform` in the module passes arguments inside the bound, and a handler arm may rely on it for its own parameters. A contract bounds every parameter or none, names no parameter twice and has at most one `@ensures`: anything else is a `bounded/contract` diagnostic, so a line can never land on the wrong parameter unnoticed. An arm that binds its parameter's name again (a `let`, a pattern, a lambda) loses that parameter's bound for the whole arm.
 - `// @ensures result in <lo>..<hi>` bounds what a `perform` returns, so `scale (perform Ledger.withdraw n, total)` is accepted. Every handler arm must keep it: the argument of each `resume` in the arm, or the arm's own value when it resumes nothing. An arm of a `control` operation that never resumes aborts and answers nobody.
 - An **exported** effect that promises a result is guarded: the response tags it in `effect_disciplines`, and the compiler refuses a handler for it in any module `bounded` did not check ([VERIFY-EFFECTS-ANYWHERE]). `../bounded_effects_roundtrip` proves both refusals end to end.
 - `@requires` on an exported effect is refused (`bounded/contract`): performers outside the module are not checked, so no handler could rely on it. Keep the effect private, or promise only a result.

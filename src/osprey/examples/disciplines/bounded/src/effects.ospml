@@ -15,7 +15,9 @@ module Effects
         listConcat (declared (contracts, readings.notes, request.tree), walk (watch, Contracts::scope ([=>], contracts), request.tree, []))
 
     declared (contracts, notes, root) =
-        listConcat (mapList (Contracts::stray (notes, root), misplaced), foldList (contracts, [], \(found, contract) => listConcat (found, open contract)))
+        listConcat (mapList (Contracts::stray (notes, root), misplaced), foldList (contracts, [], \(found, contract) => listConcat (found, listConcat (flawed contract, open contract))))
+
+    flawed (contract) = mapList (contract.faults, \fault => Words::Problem(code = codeContract, line = contract.line, column = contract.column, message = fault))
 
     misplaced (note) =
         Words::Problem(code = codeContract, line = note.line, column = 0,
@@ -59,7 +61,11 @@ module Effects
     named (contract) = contract.family + "." + contract.operation
 
     // The contract of an imported effect is not in the request, so no arm can be held to it.
-    foreign (watch, node) = match isEmpty (filterList (watch.imported, \family => family == Tree::word (node, "effect") || endsWith (family, "::" + Tree::word (node, "effect")) || endsWith (Tree::word (node, "effect"), "::" + family)))
+    foreign (watch, node) = match isEmpty (filterList (watch.contracts, \contract => Contracts::same (contract, Tree::word (node, "effect"))))
+        true => imported (watch, node)
+        false => []
+
+    imported (watch, node) = match isEmpty (filterList (watch.imported, \family => family == Tree::word (node, "effect") || endsWith (family, "::" + Tree::word (node, "effect")) || endsWith (Tree::word (node, "effect"), "::" + family)))
         true => []
         false => [Words::Problem(code = codeContract, line = node.line, column = node.column,
             message = "handler for `" + Tree::word (node, "effect") + "` cannot be checked: the effect is guarded by the module that declares it, and its contract is only known there")]
@@ -82,14 +88,17 @@ module Effects
             [] => armScope (mapRemove (scope, param.text), [], rest)
             [bound, ...more] => armScope (mapSet (scope, param.text, bound), more, rest)
 
-    judgedArm (watch, contract, scope, arm, found) =
+    // A name the arm binds again no longer holds the bound of its parameter.
+    judgedArm (watch, contract, scope, arm, found) = judgedBody (watch, contract, Scopes::kept (scope, Tree::parts (arm, "body")), arm, found)
+
+    judgedBody (watch, contract, scope, arm, found) =
         inside (watch, scope, Tree::parts (arm, "body"), listConcat (found, promise (contract, scope, arm, Tree::under (arm, "body"))))
 
     promise (contract, scope, arm, body) = match contract.ensures
         Words::Unknown => []
         Words::Known bound => match body
             [answer] => kept (contract, bound, scope, arm, answer, resumes (answer, []))
-            _ => []
+            _ => within (bound, Words::Unknown, arm, "the answer of `" + named contract + "`")
 
     // A `resume` answers the performer; an arm with none answers it with its own value, unless it aborts.
     kept (contract, bound, scope, arm, answer, resumed) = match resumed

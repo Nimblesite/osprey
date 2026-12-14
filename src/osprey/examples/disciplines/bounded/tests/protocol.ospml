@@ -64,13 +64,17 @@ module Protocol
         test ("ignores the name in a comment, refuses the function passed as a value, and reports at the enclosing function when a string hides the column", \() =>
             expect (ask (where, trickySource (), stub where), rejected [unknownAt (8, 11, "`scale` is used as a value, so the arguments it is later given have no bound"), range (13, 11, "p", "scale", "[101, 101]", "[0, 100]")]))
         test ("holds every perform and every handler arm of a contracted effect to its intervals, and drops a bound its name loses to a lambda", \() =>
-            expect (ask (where, effectsSource (), stub where), rejected [unknownAt (28, 8, "argument `amount` to `pay` has no bound"), unknownAt (38, 44, "argument `q` to `scale` has no bound"), outside (21, 25, "argument `101` to `Till.take`", "[101, 101]", "[0, 100]"), unknownAt (21, 49, "argument `amount` to `Till.take` has no bound"), unknownAt (27, 12, "the answer of `Till.take` has no bound"), unknownAt (32, 12, "the answer of `Ledger.withdraw` has no bound"), outside (34, 12, "the answer of `Till.take`", "[0, 100]", "[0, 10]")]))
+            expect (ask (where, source (EffectCases::effects ()), stub where), rejected [unknownAt (28, 8, "argument `amount` to `pay` has no bound"), unknownAt (38, 44, "argument `q` to `scale` has no bound"), outside (21, 25, "argument `101` to `Till.take`", "[101, 101]", "[0, 100]"), unknownAt (21, 49, "argument `amount` to `Till.take` has no bound"), unknownAt (27, 12, "the answer of `Till.take` has no bound"), unknownAt (32, 12, "the answer of `Ledger.withdraw` has no bound"), outside (34, 12, "the answer of `Till.take`", "[0, 100]", "[0, 10]")]))
         test ("holds every `resume` of an arm to `@ensures`: one inside the bound passes, one outside and one with no bound are refused", \() =>
-            expect (ask (where, resumeSource (), stub where), rejected [outside (16, 12, "the value `Till.take` is resumed with", "[11, 11]", "[0, 10]"), unknownAt (21, 12, "the value `Till.take` is resumed with has no bound")]))
+            expect (ask (where, source (EffectCases::resumed ()), stub where), rejected [outside (16, 12, "the value `Till.take` is resumed with", "[11, 11]", "[0, 10]"), unknownAt (21, 12, "the value `Till.take` is resumed with has no bound")]))
         test ("refuses a handler for an effect an import guards, whose contract only its own module knows", \() =>
-            expect (askText (where, encoded (requestWith (where, foreignSource (), stub where, astOf (where, foreignSource ()), [guardedImport ()]))), rejected [Expected(code = "contract", line = 8, column = 8, message = "handler for `Vault::Ledger` cannot be checked: the effect is guarded by the module that declares it, and its contract is only known there")]))
+            expect (askText (where, encoded (requestWith (where, source (EffectCases::foreign ()), stub where, astOf (where, source (EffectCases::foreign ())), [guardedImport ()]))), rejected [Expected(code = "contract", line = 8, column = 8, message = "handler for `Vault::Ledger` cannot be checked: the effect is guarded by the module that declares it, and its contract is only known there")]))
         test ("refuses a contract line above no operation, a name `@ensures` does not bound, and `@requires` on an exported effect", \() =>
-            expect (ask (where, straySource (), stub where), rejected [Expected(code = "contract", line = 5, column = 0, message = "`@requires n` stands above no effect operation, or `@ensures` bounds a name other than `result`"), Expected(code = "contract", line = 10, column = 0, message = "`@ensures answer` stands above no effect operation, or `@ensures` bounds a name other than `result`"), Expected(code = "contract", line = 11, column = 8, message = "`@requires` on `Open.spend` cannot be held: the effect is exported and performers outside this module are not checked")]))
+            expect (ask (where, source (EffectCases::stray ()), stub where), rejected [Expected(code = "contract", line = 5, column = 0, message = "`@requires n` stands above no effect operation, or `@ensures` bounds a name other than `result`"), Expected(code = "contract", line = 10, column = 0, message = "`@ensures answer` stands above no effect operation, or `@ensures` bounds a name other than `result`"), Expected(code = "contract", line = 11, column = 8, message = "`@requires` on `Open.spend` cannot be held: the effect is exported and performers outside this module are not checked")]))
+        test ("drops the bound of an arm parameter the arm binds again, by `let` or by a pattern, before a `resume` reads it", \() =>
+            expect (ask (where, source (EffectCases::shadowed ()), stub where), rejected [unknownAt (12, 12, "the value `Dial.turn` is resumed with has no bound"), unknownAt (19, 12, "the value `Dial.turn` is resumed with has no bound")]))
+        test ("refuses a contract that bounds some parameters only or repeats a line, and lets a module handle its own effect whatever an import guards", \() =>
+            expect (askText (where, encoded (requestWith (where, source (EffectCases::faulty ()), stub where, astOf (where, source (EffectCases::faulty ())), [guardedImport ()]))), rejected [contractAt (9, "`@requires` bounds 1 of the 2 parameters of `Pair.mix`. Write one `@requires` line per parameter, in parameter order."), contractAt (14, "`@requires a` appears 2 times on `Pair.blend`. Bound each parameter once."), contractAt (14, "`@ensures result` appears 2 times on `Pair.blend`. Keep one.")]))
         test ("a request with no AST is one internal diagnostic, never a text scan", \() =>
             expect (askText (where, encoded (requestFor (where, literalSource (), stub where, JsonNull))), rejected [Expected(code = "internal", line = 0, column = 0, message = "the request carries no AST for the module, so its calls cannot be checked")]))
         test ("a malformed request is one internal diagnostic, not an empty answer", \() =>
@@ -100,6 +104,8 @@ module Protocol
         Expected(code = "out-of-range", line = line, column = column, message = what + " is in " + actual + ", outside " + declared)
 
     unknownAt (line, column, message) = Expected(code = "unknown", line = line, column = column, message = message)
+
+    contractAt (line, message) = Expected(code = "contract", line = line, column = 8, message = message)
 
     (** The checker's one-line answer to `source`, or the reason there is none. *)
     ask (where, source, compiler) = askText (where, encoded (requestFor (where, source, compiler, astOf (where, source))))
@@ -316,47 +322,6 @@ module Protocol
         "    export later () = scale (101, 1) // @bound p in 0..1"
     ]
 
-    effectsSource () = source [
-        "// osprey: types=bounded",
-        "namespace bank",
-        "",
-        "module Vault",
-        "    export effect Ledger",
-        "        // @ensures result in 0..100",
-        "        withdraw : int => int",
-        "        control once charge : int => int",
-        "",
-        "    effect Till",
-        "        // @requires amount in 0..100",
-        "        // @ensures result in 0..10",
-        "        take : int => int",
-        "",
-        "    // @bound p in 0..100",
-        "    export scale (p, total) = intDiv (total * p, 100)",
-        "",
-        "    // @bound amount in 0..50",
-        "    export pay amount = scale (perform Ledger.withdraw amount, 10) + perform Till.take (amount + 50)",
-        "",
-        "    export over amount = perform Till.take 101 + perform Till.take amount",
-        "",
-        "    export honest amount =",
-        "        handle Ledger",
-        "            withdraw taken => 100",
-        "        handle Till",
-        "            take wanted => intDiv (wanted, 10) * 0 + 10",
-        "        pay amount",
-        "",
-        "    export cheat amount =",
-        "        handle Ledger",
-        "            withdraw taken => taken",
-        "        handle Till",
-        "            take wanted => wanted",
-        "        pay 3",
-        "",
-        "    // @bound q in 0..50",
-        "    export shadow q = mapList ([999], \\q => scale (q, 1))"
-    ]
-
     guardSource () = source [
         "// osprey: types=bounded",
         "namespace demo",
@@ -384,60 +349,6 @@ module Protocol
         "        handle Ledger",
         "            withdraw taken => 100",
         "        perform Ledger.withdraw amount"
-    ]
-
-    resumeSource () = source [
-        "// osprey: types=bounded",
-        "namespace demo",
-        "",
-        "module Rate",
-        "    effect Till",
-        "        // @ensures result in 0..10",
-        "        control once take : int => int",
-        "",
-        "    export good () =",
-        "        handle Till",
-        "            take _wanted => resume 10",
-        "        perform Till.take 1",
-        "",
-        "    export over () =",
-        "        handle Till",
-        "            take _wanted => resume 11",
-        "        perform Till.take 1",
-        "",
-        "    export blind () =",
-        "        handle Till",
-        "            take wanted => match wanted > 5",
-        "                true => resume wanted",
-        "                false => resume 3",
-        "        perform Till.take 1"
-    ]
-
-    foreignSource () = source [
-        "// osprey: types=bounded",
-        "namespace demo",
-        "",
-        "import bank::Vault",
-        "",
-        "module Rate",
-        "    export mock amount =",
-        "        handle Vault::Ledger",
-        "            withdraw taken => taken",
-        "        Vault::pay amount"
-    ]
-
-    straySource () = source [
-        "// osprey: types=bounded",
-        "namespace demo",
-        "",
-        "module Rate",
-        "    // @requires n in 0..1",
-        "    export one n = n",
-        "",
-        "    export effect Open",
-        "        // @requires amount in 0..9",
-        "        // @ensures answer in 0..9",
-        "        spend : int => int"
     ]
 
     secondBoundSource () = source (boundsHeader () + [

@@ -59,6 +59,7 @@ module Words
         column : int
         requires : List<Bound>
         ensures : Interval
+        faults : List<string>
 
     (** An effect whose handlers must all be checked by `discipline`. *)
     export type Guard =
