@@ -433,3 +433,55 @@ fn top_level_list_or_open_row_and_nested_any_matches_enforce_exhaustiveness() {
         fn orInt(n: int) -> string = match n {\n  1 | 2 => \"small\"\n  _ => \"other\"\n}\n\
         fn openRow(r: Rec) -> int = match r {\n  { a: 1, .. } => 1\n  { a, .. } => a\n}\n");
 }
+
+#[test]
+fn constructor_pattern_rejects_unknown_fields_and_extra_positional_slots() {
+    // #578: reading or binding a field a variant does not declare must fail
+    // during --check across named shorthand, named alias, nullary variant, and
+    // TypeScript switch cases, never slipping through to a codegen crash.
+    bad_with(
+        "type Signal = Replied | Failed { error: string }\n\
+         fn why(s: Signal) -> string = match s {\n\
+           Replied => \"ok\"\n\
+           Failed { message } => message\n\
+         }\n",
+        "`Failed` has no field `message`. Use one of its fields: `error`.",
+    );
+    bad_with(
+        "type Signal = Replied | Failed { error: string }\n\
+         fn why(s: Signal) -> string = match s {\n\
+           Replied => \"ok\"\n\
+           Failed { message: m } => m\n\
+         }\n",
+        "`Failed` has no field `message`. Use one of its fields: `error`.",
+    );
+    bad_with(
+        "type Signal = Replied | Failed { error: string }\n\
+         fn why(s: Signal) -> string = match s {\n\
+           Replied { error } => error\n\
+           Failed { error } => error\n\
+         }\n",
+        "`Replied` has no fields, so it has no field `error`. Remove the `error` field.",
+    );
+    bad_with(
+        "type Pair = Pair(int, string)\n\
+         fn firstOf(p: Pair) -> int = match p {\n\
+           Pair(a, _, _) => a\n\
+         }\n",
+        "`Pair` has 2 fields, but this pattern binds 3. Remove the extra field pattern.",
+    );
+    // Valid controls: declared named fields, aliases, and positional fields pass.
+    ok("type Signal = Replied | Failed { error: string }\n\
+        type Pair = Pair(int, string)\n\
+        fn why(s: Signal) -> string = match s {\n\
+          Replied => \"ok\"\n\
+          Failed { error } => error\n\
+        }\n\
+        fn whyAlias(s: Signal) -> string = match s {\n\
+          Replied => \"ok\"\n\
+          Failed { error: msg } => msg\n\
+        }\n\
+        fn firstOf(p: Pair) -> int = match p {\n\
+          Pair(a, _) => a\n\
+        }\n");
+}
