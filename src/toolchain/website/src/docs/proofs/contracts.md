@@ -5,6 +5,8 @@ description: "State what an effect operation accepts and answers, have the compi
 permalink: /docs/proofs/contracts/
 ---
 
+{% from "native-capture.njk" import capture %}
+
 A **contract** is a promise written next to code: what a function or an effect operation accepts, and what it gives back. A comment states the promise; a contract is *checked*. If any caller can pass a value outside the promise, or any handler can answer with one, the build stops before the program runs.
 
 Osprey checks contracts on **effects**, the typed boundaries between your logic and the outside world, so a promise holds no matter which handler you plug in: the real ledger, a test double, or a GPU. This is part of what makes Osprey safe: no part can break the promise another part relies on.
@@ -62,6 +64,8 @@ A caller whose argument has no known range is refused too, never assumed safe:
 vault.ospml:31:26: bounded/unknown: argument `amount + 50` to `Till.take` has no bound
 ```
 
+{{ capture("/assets/images/guides/contracts-effect-promises.png", "The Vault module in vault.ospml: the Ledger and Till effects with their @ensures and @requires lines, then scale, share, tithe and quarter. The terminal runs the project, then checks three copies with one line changed: each is refused with bounded/out-of-range or bounded/unknown at line 35 or 31.", "The example and three copies with one line changed: each is refused at the line that broke the promise.", 1440, 870) }}
+
 The same rules hold for `handler` values, for the value a `control once` arm resumes with, and for every `perform`. An abort arm answers the whole region, not the performer, so `@ensures` does not bind it.
 
 ## Example 2: handlers cannot slip past the check
@@ -73,6 +77,7 @@ namespace roundtrip
 
 import roundtrip::Vault
 
+// An unchecked handler would answer outside the bound `Vault::share` relies on.
 main () =
     handle Vault::Ledger
         withdraw _wanted => 9999
@@ -107,6 +112,8 @@ It found a failure somewhere in 0..20 and reduced it to `10`, the boundary. Each
 - `Prop::fuzz` mutates a corpus of inputs, weighted toward new behaviour.
 
 Runs are deterministic: the same seed gives the same inputs under GC and ARC. The package's own suite plants 20 real bugs, from integer overflow to a ring buffer that drifts, and fails unless every one is caught and shrunk.
+
+{{ capture("/assets/images/guides/contracts-planted-bugs.png", "assertCaught in planted_bugs.ospml: a falsified property must be found within 300 trials, shrunk within 300 steps and give the expected witness; a property that passes or runs no trial fails the test. The terminal runs osprey test on the package: 24 tests pass, 20 of them named planted bugs.", "The suite of @osprey/prop: a planted bug that is not caught and shrunk fails its test.", 1440, 1031) }}
 
 ## The checker is proved too
 

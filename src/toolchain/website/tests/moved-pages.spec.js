@@ -49,7 +49,7 @@ test("no built page or navigation links to a moved URL", () => {
 test("the Dependent types guide shows both disciplines, their output and their rejections", async ({ page }) => {
   await page.goto("/docs/proofs/");
   const nav = page.locator('.docs-nav-desktop a[href^="/docs/proofs/"]');
-  await expect(nav).toHaveText(["Formal verification", "Dependent types", "Kernel, Workbench and Mathlib"]);
+  await expect(nav).toHaveText(["Formal verification", "Dependent types", "Contracts and property tests", "Kernel, Workbench and Mathlib"]);
   await page.locator('.docs-nav-desktop a[href="/docs/proofs/dependent-types/"]').click();
   await expect(page).toHaveURL(/\/docs\/proofs\/dependent-types\/$/);
   const main = page.locator("main");
@@ -81,6 +81,23 @@ test("the guide's examples are the CI-tested discipline programs, byte for byte"
     expect(code.length, file).toBeGreaterThanOrEqual(4);
     for (const line of code) expect(guide, file).toContain(line);
   }
+});
+
+// [VERIFY-EFFECTS] The Contracts guide quotes the effects round trip `make _test_disciplines` runs: its output,
+// its promises, the module it refuses and the diagnostics of three of its mutants.
+test("the Contracts guide quotes the CI-tested effects round trip, byte for byte", () => {
+  const guide = fs.readFileSync(path.resolve(__dirname, "../src/docs/proofs/contracts.md"), "utf8");
+  const root = path.resolve(__dirname, "../../../osprey/examples/disciplines/bounded_effects_roundtrip");
+  const read = (file) => fs.readFileSync(path.join(root, file), "utf8").trim();
+  for (const file of ["rejected", "mutants/ensures-handle", "mutants/requires-violated", "mutants/requires-unknown"]) {
+    expect(guide, file).toContain(read(`${file}.expectedoutput`).split("/src/").at(-1));
+  }
+  expect(guide).toContain(`prints \`${read("expectedoutput").split("\n")[0]}\``);
+  expect(guide, "the refused handler module").toContain(read("src/bad.ospml.rejected"));
+  const promises = read("src/vault.ospml").split("\n")
+    .filter((line) => /^\s*(\/\/ @(requires|ensures)|export (effect|scale|share|quarter))/.test(line));
+  expect(promises.length).toBeGreaterThanOrEqual(8);
+  for (const line of promises) expect(guide, line).toContain(line);
 });
 
 test("plain text code blocks show their angle brackets on every page", () => {
