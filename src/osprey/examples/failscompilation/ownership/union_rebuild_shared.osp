@@ -27,4 +27,19 @@ fn useAfterGive() = {
     "${moved}|${kept}"
 }
 
-print("${useAfterGive()}\n${duplicateField(a: On { m: "a" + "b" })}\n${returnWhileReading(a: On { m: "c" + "d" })}")
+// A match binder named like a borrower in scope: the borrower keeps its
+// lender, so `kept` cannot be given away while `alias` is still read
+// [MEM-OWNERSHIP-STATIC-SAFETY].
+fn shadowedBorrower() = {
+    let kept = On { m: "s" + "h" }
+    let other = On { m: "o" + "t" }
+    let alias = kept
+    let seen = match other {
+        On { m: alias } => length(alias)
+        Off { n } => n
+    }
+    let moved = grab(a: kept)
+    "${moved}|${alias}|${toString(seen)}"
+}
+
+print("${useAfterGive()}\n${duplicateField(a: On { m: "a" + "b" })}\n${returnWhileReading(a: On { m: "c" + "d" })}\n${shadowedBorrower()}")

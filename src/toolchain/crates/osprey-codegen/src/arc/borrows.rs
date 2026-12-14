@@ -49,6 +49,8 @@ pub(crate) fn bind_let(cg: &mut Codegen, name: &str, source: &Expr, v: &Value) {
 
 /// Record that pattern binder `name` borrows from `disc`'s binding under
 /// `--memory=ownership`, so `disc` stays live for as long as `name` is read.
+/// The loan joins those the name already has: a borrower in scope that the
+/// binder shadows keeps its own lenders [MEM-OWNERSHIP-STATIC-SAFETY].
 pub(crate) fn note_pattern_borrow(cg: &mut Codegen, name: &str, disc: &Value) {
     if !cg.ownership.on {
         return;
@@ -59,12 +61,8 @@ pub(crate) fn note_pattern_borrow(cg: &mut Codegen, name: &str, disc: &Value) {
     if lender == name || replaceable(cg, &lender) {
         return;
     }
-    drop(
-        cg.arc
-            .borrows
-            .lenders
-            .insert(name.to_owned(), BTreeSet::from([lender])),
-    );
+    let lenders = cg.arc.borrows.lenders.entry(name.to_owned()).or_default();
+    let _ = lenders.insert(lender);
 }
 
 /// `alias` names the value `v` of the binding `source` for an inline lambda
