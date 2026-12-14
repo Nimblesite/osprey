@@ -151,6 +151,16 @@ static void pt_make_hardlink(const char *src, const char *dest) {
 #endif
 }
 
+static void pt_expect_err(int64_t rc, const char *op) {
+  CHECK(rc == -1);
+  pt_reason_has(op);
+}
+
+static void pt_expect_null_err(const char *res, const char *op) {
+  CHECK(res == NULL);
+  pt_reason_has(op);
+}
+
 // [BUILTIN-FILE-PATHKIND] Missing vs file vs dir vs symlink, plus NULL refusal.
 static void t_path_kind_basic(void) {
   pt_fresh_root();
@@ -163,7 +173,7 @@ static void t_path_kind_basic(void) {
   pt_kind_is(pt_join(under, sizeof under, "leaf.txt/child"), "missing");
   if (pt_make_symlink(leaf, pt_join(sym, sizeof sym, "sym_leaf"), 0)) pt_kind_is(sym, "symlink");
   if (pt_make_symlink(absent, pt_join(dangling, sizeof dangling, "dangling"), 0)) pt_kind_is(dangling, "symlink");
-  CHECK(osprey_path_kind(NULL) == NULL && (pt_reason_has("pathKind"), 1));
+  pt_expect_null_err(osprey_path_kind(NULL), "pathKind");
   CHECK(osprey_remove_tree(pt_root) == 0);
 }
 
@@ -178,8 +188,8 @@ static void t_path_kind_posix_special(void) {
   pt_join(inside, sizeof inside, "locked/secret");
   if (geteuid() != 0) {
     CHECK(chmod(locked, 0000) == 0);
-    CHECK(osprey_path_kind(inside) == NULL && (pt_reason_has("pathKind"), 1));
-    CHECK(osprey_remove_tree(inside) == -1 && (pt_reason_has("removeTree"), 1));
+    pt_expect_null_err(osprey_path_kind(inside), "pathKind");
+    pt_expect_err(osprey_remove_tree(inside), "removeTree");
     CHECK(chmod(locked, 0700) == 0);
   }
   CHECK(osprey_remove_tree(pt_root) == 0);
@@ -203,8 +213,8 @@ static void t_file_mode(void) {
   CHECK(chmod(leaf, 0644) == 0 && osprey_file_mode(leaf) == 0644);
   CHECK(osprey_file_mode(sub) == 0700);
 #endif
-  CHECK(osprey_file_mode(pt_join(absent, sizeof absent, "missing")) == -1 && (pt_reason_has("fileMode"), 1));
-  CHECK(osprey_file_mode(NULL) == -1 && (pt_reason_has("fileMode"), 1));
+  pt_expect_err(osprey_file_mode(pt_join(absent, sizeof absent, "missing")), "fileMode");
+  pt_expect_err(osprey_file_mode(NULL), "fileMode");
   CHECK(osprey_remove_tree(pt_root) == 0);
 }
 
@@ -217,8 +227,8 @@ static void t_link_count(void) {
   pt_make_hardlink(first, pt_join(second, sizeof second, "two.txt"));
   CHECK(osprey_link_count(first) == 2 && osprey_link_count(second) == 2);
   CHECK(osprey_remove_file(second) == 0 && osprey_link_count(first) == 1);
-  CHECK(osprey_link_count(pt_join(absent, sizeof absent, "missing")) == -1 && (pt_reason_has("linkCount"), 1));
-  CHECK(osprey_link_count(NULL) == -1 && (pt_reason_has("linkCount"), 1));
+  pt_expect_err(osprey_link_count(pt_join(absent, sizeof absent, "missing")), "linkCount");
+  pt_expect_err(osprey_link_count(NULL), "linkCount");
   CHECK(osprey_remove_tree(pt_root) == 0);
 }
 
@@ -256,9 +266,9 @@ static void t_remove_file(void) {
 #ifdef _WIN32
   pt_remove_file_win(sub);
 #endif
-  CHECK(osprey_remove_file(sub) == -1 && (pt_reason_has("removeFile"), 1));
+  pt_expect_err(osprey_remove_file(sub), "removeFile");
   pt_kind_is(sub, "dir");
-  CHECK(osprey_remove_file(NULL) == -1 && (pt_reason_has("removeFile"), 1));
+  pt_expect_err(osprey_remove_file(NULL), "removeFile");
   CHECK(osprey_remove_tree(pt_root) == 0);
 }
 
@@ -280,7 +290,7 @@ static void t_remove_tree(void) {
   pt_kind_is(tree, "missing");
   pt_kind_is(keep, "file");
   CHECK(osprey_remove_tree(tree) == 0 && osprey_remove_tree(keep) == 0);
-  CHECK(osprey_remove_tree(NULL) == -1 && (pt_reason_has("removeTree"), 1));
+  pt_expect_err(osprey_remove_tree(NULL), "removeTree");
   CHECK(osprey_remove_tree(pt_root) == 0);
 }
 
@@ -297,9 +307,9 @@ static void t_rename_path(void) {
   CHECK(osprey_rename_path(rep, dst) == 0 && osp_io_error() == NULL);
   pt_kind_is(rep, "missing");
   pt_expect_text(dst, "beta");
-  CHECK(osprey_rename_path(pt_join(absent, sizeof absent, "nope"), dst) == -1 && (pt_reason_has("renamePath"), 1));
-  CHECK(osprey_rename_path(NULL, dst) == -1 && (pt_reason_has("renamePath"), 1));
-  CHECK(osprey_rename_path(dst, NULL) == -1 && (pt_reason_has("renamePath"), 1));
+  pt_expect_err(osprey_rename_path(pt_join(absent, sizeof absent, "nope"), dst), "renamePath");
+  pt_expect_err(osprey_rename_path(NULL, dst), "renamePath");
+  pt_expect_err(osprey_rename_path(dst, NULL), "renamePath");
   CHECK(osprey_remove_tree(pt_root) == 0);
 }
 
@@ -310,13 +320,13 @@ static void t_make_dir_exclusive(void) {
   pt_join(claim, sizeof claim, "claim");
   CHECK(osprey_make_dir_exclusive(claim) == 0 && osp_io_error() == NULL);
   pt_kind_is(claim, "dir");
-  CHECK(osprey_make_dir_exclusive(claim) == -1 && (pt_reason_has("makeDirExclusive"), 1));
+  pt_expect_err(osprey_make_dir_exclusive(claim), "makeDirExclusive");
   pt_write(pt_join(blocker, sizeof blocker, "file"), "x");
-  CHECK(osprey_make_dir_exclusive(blocker) == -1 && (pt_reason_has("makeDirExclusive"), 1));
-  CHECK(osprey_make_dir_exclusive(pt_join(deep, sizeof deep, "no_parent/child")) == -1 &&
-        (pt_reason_has("makeDirExclusive"), 1));
-  CHECK(osprey_make_dir_exclusive(NULL) == -1 && (pt_reason_has("makeDirExclusive"), 1));
-  CHECK(osprey_make_dir_exclusive("") == -1 && (pt_reason_has("makeDirExclusive"), 1));
+  pt_expect_err(osprey_make_dir_exclusive(blocker), "makeDirExclusive");
+  pt_expect_err(osprey_make_dir_exclusive(pt_join(deep, sizeof deep, "no_parent/child")),
+                "makeDirExclusive");
+  pt_expect_err(osprey_make_dir_exclusive(NULL), "makeDirExclusive");
+  pt_expect_err(osprey_make_dir_exclusive(""), "makeDirExclusive");
   CHECK(osprey_remove_tree(pt_root) == 0);
 }
 

@@ -6,7 +6,9 @@
 #include "string_runtime.h"
 #include "http_shared.h"
 #include "test_loopback.h"
+#include <assert.h>
 #include <stdatomic.h>
+#include <string.h>
 
 // Shared declarations for the HTTP runtime suite TUs (http_runtime_tests.c,
 // http_origin_tests.c, http_tls_tests.c, http_server_live_tests.c), which link
@@ -59,6 +61,35 @@ void http_test_expect_reply(int64_t handle, const char *want);
 
 // Asserts the runtime string `got` is exactly `want`, then releases it.
 void http_test_expect_text(char *got, const char *want);
+
+// Drives every single-byte delete, replace, and insert mutation (plus optional
+// prefix truncations) of `src[0..len]` through `visit`.
+static inline void http_test_mutate_bytes(const char *src, size_t len,
+                                          bool include_prefixes,
+                                          void (*visit)(const char *, size_t)) {
+  char mutated[256];
+  assert(len + 1 < sizeof(mutated));
+  for (size_t at = 0; at < len; at++) {
+    if (include_prefixes) {
+      visit(src, at);
+    }
+    memcpy(mutated, src, at);
+    memcpy(mutated + at, src + at + 1, len - at - 1);
+    visit(mutated, len - 1);
+    for (int byte = 0; byte < 256; byte++) {
+      memcpy(mutated, src, len);
+      mutated[at] = (char)byte;
+      visit(mutated, len);
+      memcpy(mutated, src, at);
+      mutated[at] = (char)byte;
+      memcpy(mutated + at + 1, src + at, len - at);
+      visit(mutated, len + 1);
+    }
+  }
+  if (include_prefixes) {
+    visit(src, len);
+  }
+}
 
 // A raw TCP origin answering with exact bytes, NULs included, defined in
 // http_origin_tests.c.

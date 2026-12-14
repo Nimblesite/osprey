@@ -46,13 +46,17 @@ static pthread_t ws_race_start(void *(*body)(void *), atomic_int *started) {
   return racer;
 }
 
+static void ws_race_run_round(void *(*body)(void *), int64_t (*stop)(int64_t)) {
+  atomic_int started = 0;
+  pthread_t racer = ws_race_start(body, &started);
+  assert(stop(WS_RACE_SLOT) == 0);
+  assert(pthread_join(racer, NULL) == 0);
+}
+
 static void test_send_racing_close(void) {
   for (int round = 0; round < WS_RACE_ROUNDS; round++) {
     ws_race_publish();
-    atomic_int started = 0;
-    pthread_t sender = ws_race_start(ws_race_sender, &started);
-    assert(websocket_close(WS_RACE_SLOT) == 0);
-    assert(pthread_join(sender, NULL) == 0);
+    ws_race_run_round(ws_race_sender, websocket_close);
     assert(websockets[WS_RACE_SLOT] == NULL);
     assert(websocket_send(WS_RACE_SLOT, "after close") == -2);
   }
@@ -85,10 +89,7 @@ static void ws_race_publish_server(void) {
 static void test_broadcast_racing_stop(void) {
   for (int round = 0; round < WS_RACE_ROUNDS; round++) {
     ws_race_publish_server();
-    atomic_int started = 0;
-    pthread_t broadcaster = ws_race_start(ws_race_broadcaster, &started);
-    assert(websocket_stop_server(WS_RACE_SLOT) == 0);
-    assert(pthread_join(broadcaster, NULL) == 0);
+    ws_race_run_round(ws_race_broadcaster, websocket_stop_server);
     assert(websocket_servers[WS_RACE_SLOT] == NULL);
     assert(websocket_server_broadcast(WS_RACE_SLOT, "after stop") == -2);
   }
@@ -107,10 +108,7 @@ static void test_listen_racing_stop(void) {
   for (int round = 0; round < WS_RACE_LISTENS; round++) {
     ws_race_publish_server();
     websocket_servers[WS_RACE_SLOT]->port = test_port(12);
-    atomic_int started = 0;
-    pthread_t listener = ws_race_start(ws_race_listener, &started);
-    assert(websocket_stop_server(WS_RACE_SLOT) == 0);
-    assert(pthread_join(listener, NULL) == 0);
+    ws_race_run_round(ws_race_listener, websocket_stop_server);
     assert(websocket_server_listen(WS_RACE_SLOT) == -1);
   }
 }
