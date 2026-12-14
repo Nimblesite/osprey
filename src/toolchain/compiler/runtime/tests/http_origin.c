@@ -9,13 +9,7 @@
 #include <assert.h>
 #include <stdio.h>
 
-// ---------------------------------------------------------------------------
-// Scripted origin: a raw TCP server that answers with EXACT bytes. It lets the
-// client be asserted against wire responses the Osprey server would never
-// produce -- chunked framing, a bogus status line, a silent close -- and
-// records the request the client actually sent [HTTP-STATUS-CLIENT].
-// ---------------------------------------------------------------------------
-
+// Checks every HTTP test file shares.
 char *http_test_filled_body(size_t size, char fill) {
   char *body = malloc(size + 1);
   assert(body != NULL);
@@ -34,6 +28,13 @@ void http_test_expect_reply(int64_t handle, const char *want) {
   http_test_expect_text(http_response_body(handle), want);
   assert(http_response_free(handle) == 0);
 }
+
+// ---------------------------------------------------------------------------
+// Scripted origin: a raw TCP server that answers with EXACT bytes. It lets the
+// client be asserted against wire responses the Osprey server would never
+// produce -- chunked framing, a bogus status line, a silent close -- and
+// records the request the client actually sent [HTTP-STATUS-CLIENT].
+// ---------------------------------------------------------------------------
 
 // Reads one whole HTTP request through `receive`: headers, then
 // Content-Length bytes of body. Plain and TLS origins share it.
