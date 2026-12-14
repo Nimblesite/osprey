@@ -1,0 +1,46 @@
+# Packages and split repositories
+
+**Open issues:** [#561](https://github.com/Nimblesite/osprey/issues/561) split repositories out of CI · [#523](https://github.com/Nimblesite/osprey/issues/523) own the FerroUI wrapper · [#501](https://github.com/Nimblesite/osprey/issues/501) release the proof batch checker and a parse-tree export · [#370](https://github.com/Nimblesite/osprey/issues/370) synth suite fails outside the repo root · [#528](https://github.com/Nimblesite/osprey/issues/528) `Canvases::roomy` clamps spare room at 0 · [#425](https://github.com/Nimblesite/osprey/issues/425) Prism: Play says "Open a song…" · [#426](https://github.com/Nimblesite/osprey/issues/426) Prism FerroUI host delays audio-control moves
+
+Contract: [Repository Split](../../specs/ecosystem/RepoSplit.md) ([REPO-SPLIT], [REPO-SPLIT-CANARY], [PACKAGE-HOSTED-PUBLISH-CI]), [the workbench in the VSIX](../../specs/tooling/EditorIntegration.md#workbench-in-the-vsix-editor-vsix-workbench) ([EDITOR-VSIX-WORKBENCH]) and [Issue Graph](../../specs/ecosystem/IssueGraph.md).
+
+Goal: ospreylang CI again proves that every compiler change still builds Osprey Native, Perception and the package manager; the released VSIX opens the proof workbench; and every package under `src/osprey/packages/` is live on the registry.
+
+## 🔌 Restore the circuit breaker ([#561](https://github.com/Nimblesite/osprey/issues/561), critical) — do this first
+
+The error model shipped in v0.41.0, so the split repositories can now migrate. Until they do, no canary runs, no workbench is bundled and **Open Workbench** is withdrawn. Fix each repository on its own `main` first ([REPO-SPLIT-BREAKS]).
+
+- [ ] Migrate Osprey Native, Perception and osprey-packages to the v0.41.0 error model on each repository's `main`: `Error { message }` patterns, no `handle Arith`, and every host arm that can diverge declared. Packages `0bddb30` still used the old `Error` forms in its CLI and Perception `c33e4ef` used them plus direct `Arith` handlers in its Studio closure.
+- [ ] Verify host totality before migrating the Native launcher: the pinned launcher's `Slices.fetch` callback is rejected inside a handler and accepted with `![]`.
+- [ ] Publish and pin the migrated Native dependencies, `@osprey/workbench` and the launcher (`scripts/ci/workbench-release`, `scripts/ci/workbench/osprey.lock`), then run the locked VSIX build and the installed-workbench tests.
+- [ ] Put back what `fd7aa0177` and `ccfb3bf33` removed: the workbench build, the downstream canaries, the package-manager fixtures, four Rust tests, the Native-source component renderer and capability checks and the original registry integration. Rerun the original smoke journeys on Linux, macOS and Windows.
+- [ ] Return the Native-dependent Tally program to the shared program gate (excluded in `572258671`) once CI pins compatible Native and Graphics packages; rerun both original Tally gates. In the fixture, use `try` around `Views::shared`, return the original status on success and a nonzero status on arithmetic failure.
+- [ ] Bump each split repo's `osprey-version` to the first release without the moved files, so its workspace stops carrying ospreylang's old copies; Perception then names `Nimblesite/osprey-packages` in `requires` again for `bytes.osp` and `sha256.osp`, read keyless now that it is public
+
+## Split repository leftovers [REPO-SPLIT]
+
+- [ ] Perception reads `signal_flow`, `graphics` and `uitest` from osprey-native (`scripts/osprey-packages.sh` fetches them from ospreylang's tag today) before its `osprey-version` passes the release that drops them
+- [ ] Make every example depend on a released `@osprey/native`
+- [ ] Osprey Native's CI runs the GPUI apps' smoke, self-tests and Windows windows, and its website takes the GPUI blog posts and the `rust-ui-framework-without-rust` tutorial, which ospreylang then deletes
+- [ ] Osprey Native's CI runs the journeys ospreylang dropped: iOS Inbox, Tally and Talon Bank, the Workbench memory soak, the Osprey Agent UI, the Android host (Inbox, Tally, Talon Bank and lint), and WinUI Signal Flow, Casting, Studio, Agent and the probe
+- [ ] Make Light Orchestra's phone controller a Perception Studio controller, with Studio holding its capabilities
+
+## Workbench in the VSIX [EDITOR-VSIX-WORKBENCH]
+
+- [ ] Native: `Document` opens `.lean` text and `Lean` checks it ([WORKBENCH-DOCUMENT], [WORKBENCH-CHECK] in [the proof plan](../proofs/proof-kernel-lean-bridge-and-mathlib.md#proof-workbench-and-lessons-workbench-aim)); neither exists today.
+- [ ] The manifest declares the file types it opens; the launcher contributes **Open in Workbench** for them and passes the chosen file through `osprey_app_argument`, granting a bounded read of that one file (done here and verified against `AndSwap.lean` in the installed-VSIX test; showing `Checked` waits on Native's `[WORKBENCH-CHECK]` above).
+- [ ] Native's required CI runs the 19 webview journeys v0.37.0 deleted (`workbench-browser.test.ts` at `301c764b5~1`) against an extension built from ospreylang `main`.
+- [ ] The website and the extension README say **Osprey: Open Workbench** only once the released VSIX passes its installed test.
+
+## Publish every package [PACKAGE-HOSTED-PUBLISH-CI]
+
+The registry served nine `@osprey` packages on 2026-12-14 (`graphics`, `json`, `native`, `osc`, `signal-flow`, `synth`, `uitest`, `vscode`, `workbench`), and v0.41.0 went green with none of its 32 changed packages live. The steps that need the user's passkey are in [the spec](../../specs/ecosystem/RepoSplit.md#publishing-this-repositorys-packages-package-hosted-publish-ci).
+
+- [ ] Every package under `src/osprey/packages/` with a `[package]` table is created, bound and granted on the registry, and `scripts/ci/package-live.sh` sees its newest release after a push to `main`. iMessage the user the approval link for each release ([USER-ACTION-IMESSAGE]).
+
+## Issue graph package [ISSUE-GRAPH]
+
+- [ ] Bring the suite into CI once the error-model branch has merged, with a coverage floor.
+- [ ] Publish `@osprey/issue-graph` to the registry through `publish-packages.yml`.
+- [ ] Emit `graph.tdbin` beside `graph.json` once Osprey has a tdbin codec.
+- [ ] Prove the layout's integer geometry (no overlapping nodes within a group) with the proof kernel.

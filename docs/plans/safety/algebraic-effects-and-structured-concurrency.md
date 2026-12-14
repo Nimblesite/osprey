@@ -1,8 +1,10 @@
 # Algebraic effects and structured concurrency
 
+**Open issues:** [#200](https://github.com/Nimblesite/osprey/issues/200) effects soundness umbrella (every sub-issue is closed: verify, then close) · [#402](https://github.com/Nimblesite/osprey/issues/402) effect-provenance error has no source position · [#346](https://github.com/Nimblesite/osprey/issues/346) GPU and staged-effects spec and coverage gaps · [#397](https://github.com/Nimblesite/osprey/issues/397) HTTP handlers take one global heap lock · [#469](https://github.com/Nimblesite/osprey/issues/469) streaming HTTP and `wss://` receive · [#461](https://github.com/Nimblesite/osprey/issues/461) UDP socket effect
+
 Finish scoped row polymorphism, effect ownership, structured concurrency, and their debugger and editor views. The [error-model plan](error-model.md) owns failure and continuation changes.
 
-Contracts: [Algebraic Effects](../specs/language/0017-AlgebraicEffects.md) (including implicit effects and host operations), [compile-time effects](../specs/language/0056-Metaprogramming.md#compile-time-effects-meta-effects), [Structured Concurrency](../specs/language/0036-StructuredConcurrency.md), [Fibers](../specs/language/0011-LightweightFibersAndConcurrency.md), [WebAssembly target](../specs/compiler/0022-WebAssemblyTarget.md), [Language Server](../specs/tooling/0020-LanguageServerAndEditors.md) and [Debugger](../specs/tooling/0021-Debugger.md).
+Contracts: [Algebraic Effects](../../specs/language/0017-AlgebraicEffects.md) (including implicit effects and host operations), [compile-time effects](../../specs/language/0056-Metaprogramming.md#compile-time-effects-meta-effects), [Structured Concurrency](../../specs/language/0036-StructuredConcurrency.md), [Fibers](../../specs/language/0011-LightweightFibersAndConcurrency.md), [WebAssembly target](../../specs/compiler/0022-WebAssemblyTarget.md), [Language Server](../../specs/tooling/0020-LanguageServerAndEditors.md) and [Debugger](../../specs/tooling/0021-Debugger.md).
 
 ## Scoped row polymorphism
 
@@ -23,7 +25,7 @@ This work shares the unwinding above: `abandon_body()` in `src/toolchain/compile
 - [ ] Scope registry in `src/toolchain/compiler/runtime/fiber_runtime.c`: `spawn` attaches to the innermost scope, normal exit waits for children, scope exit reclaims its fiber and channel handle memory, and an implicit root scope wraps program entry [CANCEL-SCOPE]. Check: `run_test_corpus.sh gc` and `arc` reproduce every existing golden byte for byte.
 - [ ] `cancel` and `join` keywords, `Expr::Cancel`/`Expr::Join`, and `Outcome<T>` with `join` and `cancel` builtins in `osprey-types/src/builtins.rs`; ordinary cancellation is observed at suspension points (`await`, `send`, `recv`, `sleep`, `yield`, control operations), declines to resume (drops the continuation and runs finalizers) and completes the fiber as cancelled (`fiber_runtime.c`, `effects_coro.c`) [CANCEL-REQUEST], [CANCEL-POINTS], [CANCEL-DELIVERY], [CANCEL-JOIN]. Check: a both-flavor suite in `src/osprey/tests/regressions/fiber/`.
 - [ ] Exercise [CANCEL-JOIN] through program entry. Check the cancelled entry outcome, one-line spawn-site diagnostic and finalizer order. Reject a pattern that tries to match cancellation from `await`.
-- [ ] `cancel` runs the existing handler finalizers innermost first through `abandon_body()`, with one-shot shielding so a further cancel cannot interrupt cleanup; `finally` clauses are total and perform no control or suspending operations ([EFFECTS-FINALLY-TOTAL], [CANCEL-FINALLY]; [`DocAuditProofs.lean`](../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `admissible_finalizer_never_suspends`, `admissible_finalizer_is_total`). Check: cancelling a fiber suspended two handler regions deep records finalizer order and shielding.
+- [ ] `cancel` runs the existing handler finalizers innermost first through `abandon_body()`, with one-shot shielding so a further cancel cannot interrupt cleanup; `finally` clauses are total and perform no control or suspending operations ([EFFECTS-FINALLY-TOTAL], [CANCEL-FINALLY]; [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `admissible_finalizer_never_suspends`, `admissible_finalizer_is_total`). Check: cancelling a fiber suspended two handler regions deep records finalizer order and shielding.
 - [ ] Channel wait-queue removal in `fiber_runtime.c`: cancelling a blocked sender or receiver removes it without consuming, duplicating or losing an element [CANCEL-KILLSAFE]. Check: a golden proves the element count is conserved under both corpus backends.
 - [ ] Turn completion under performer cancellation: a turn whose arm is already running completes and its answer is discarded; a performer still queued is dequeued without the arm running [CANCEL-KILLSAFE]. Check: a both-flavor regression in `src/osprey/tests/regressions/fiber/`.
 - [ ] Implement `race(a, b) -> T` over channel selection and test deterministic completion ties [CANCEL-DEADLINE]. The [error-model plan](error-model.md#fibers-c-callbacks-and-deadlines) owns timed spawn, `div`, polling and deadline cleanup.
@@ -39,7 +41,7 @@ This work shares the unwinding above: `abandon_body()` in `src/toolchain/compile
 - [ ] Run the 63 resumable-effect corpus programs the macOS host target skips with "a suspended continuation cannot cross or outlive a synchronous host call" (`src/osprey/tests/effects/{multiplicity,resume,scope}`, `src/osprey/tests/modules/{ml_layout_depth,module_effects_rows,signature_ascription}.test.*`; `osprey-cli/src/target_capabilities.rs`). Check: they run on the macOS host and match their goldens.
 - [ ] `once` continuations on wasm32 when the stack-switching backend provides them, with answers identical to native; until then the rejection names the operation (`osprey-cli/src/target_capabilities.rs`, `osprey-cli/tests/target_capabilities.rs`, `osprey-cli/tests/staged_multiplicity.rs` `ONCE_ON_WASM`) [MULTI-WASM], [STAGE-WASM]. Check the output against the native golden and verify capability rejections name the operation.
 - [ ] Effect trace: a debug build and the DAP view record the resolved perform site, the actual runtime handler instance and the resumption branch, innermost first, excluding static-discharged sites (`osprey-debug`, debug codegen, the VS Code extension's DAP view) [MULTI-TRACE], [DEBUGGER-EFFECT-TRACE]. Check: a paused session shows the trace and selecting an entry navigates to the perform or arm.
-- [ ] Pin LSP handler implementations and the hint to declare a handler static for value-only operations ([STAGE-HANDLE-STATIC], [`DocAuditProofs.lean`](../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `control_once_never_suggested_static`).
+- [ ] Pin LSP handler implementations and the hint to declare a handler static for value-only operations ([STAGE-HANDLE-STATIC], [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `control_once_never_suggested_static`).
 
 ## Local and implicit effects
 
@@ -78,7 +80,7 @@ Gated by stabilization mode: no step starts until the user lifts it. The contrac
 
 ## Proof obligations
 
-Each is stated in the proof kernel where the rule is within its reach and fails on a relevant mutation of the implementation ([formula and proof contract](../specs/tooling/MathToCode.md)).
+Each is stated in the proof kernel where the rule is within its reach and fails on a relevant mutation of the implementation ([formula and proof contract](../../specs/tooling/MathToCode.md)).
 
 - [ ] [EFFECTS-IMPLICIT-SAME]: inserting the implied declaration preserves the checked program.
 - [ ] [META-EFFECTS-LOCAL-TARGET]: a function-targeted substitution equals installing the same handler around every call of that function in the region.
@@ -88,7 +90,7 @@ Each is stated in the proof kernel where the rule is within its reach and fails 
 ## Constraints
 
 - Every task lands with executable positive and negative cases in both flavors; local and implicit effect programs also run under ownership, and existing corpus programs are expanded before new ones are added.
-- [META-NO-HARM](../specs/language/0056-Metaprogramming.md#the-existing-language-is-untouched-meta-no-harm) holds at every step: corpus output, diagnostics and IR are byte-identical for programs that use no local or implicit effects.
+- [META-NO-HARM](../../specs/language/0056-Metaprogramming.md#the-existing-language-is-untouched-meta-no-harm) holds at every step: corpus output, diagnostics and IR are byte-identical for programs that use no local or implicit effects.
 - Corpus, `failscompilation/`, IR and equivalence checks run in the existing CI phases without a new required job.
 - No backend silently weakens multiplicity or cleanup guarantees; a missing capability is rejected before linking. Static discharge stays a separate checked pass, and MLIR stays an optional backend that cannot change source semantics.
 - Keep the existing implementation where it satisfies the contract: no separate handler-object hierarchy when an ordinary closure is sufficient, and never a skip in place of a failure to claim a milestone.

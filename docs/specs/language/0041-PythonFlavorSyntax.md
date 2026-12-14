@@ -1,6 +1,6 @@
 # Python Flavor Syntax
 
-**Status: partially implemented frontend; GPT-2 generation matches the Default generator byte for byte on the host, Metal and OpenCL; the complete flavor and the deferred training port remain delivery targets.** [The Python plan](../../plans/python-flavor-interop-and-flavor-conversion.md) owns delivery and the [GPT-2 port sources](../../../src/osprey/examples/llms/gpt2/python/README.md#port-notes). This specification adds a surface to [Language Flavors](0023-LanguageFlavors.md), not a Python execution environment.
+**Status: partially implemented frontend; GPT-2 generation matches the Default generator byte for byte on the host, Metal and OpenCL; the complete flavor and the deferred training port remain delivery targets.** [The Python plan](../../plans/flavors/python-flavor-interop-and-flavor-conversion.md) owns delivery and the [GPT-2 port sources](../../../src/osprey/examples/llms/gpt2/python/README.md#port-notes). This specification adds a surface to [Language Flavors](0023-LanguageFlavors.md), not a Python execution environment.
 
 ## One language — [FLAVOR-PYTHON-BOUNDARY]
 

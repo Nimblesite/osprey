@@ -1,0 +1,55 @@
+# CI reliability and coordinated pushes
+
+**Open issues:** [#232](https://github.com/Nimblesite/osprey/issues/232) five gates claim guarantees they do not enforce · [#197](https://github.com/Nimblesite/osprey/issues/197) 11 C libraries under the 90% floor · [#198](https://github.com/Nimblesite/osprey/issues/198) `term_runtime` and `test_runtime` report 0% · [#215](https://github.com/Nimblesite/osprey/issues/215) redundant-annotation gate skips ML · [#220](https://github.com/Nimblesite/osprey/issues/220) redundant-annotation gate checks return types only · [#225](https://github.com/Nimblesite/osprey/issues/225) `effects_coro` coverage on Linux · [#226](https://github.com/Nimblesite/osprey/issues/226) `random_runtime` coverage on Linux · [#348](https://github.com/Nimblesite/osprey/issues/348) CI reliability and cost · [#204](https://github.com/Nimblesite/osprey/issues/204) website E2E depends on a third-party script · [#456](https://github.com/Nimblesite/osprey/issues/456) iOS golden check hangs after PASS · [#349](https://github.com/Nimblesite/osprey/issues/349) duplication measurement gaps · [#199](https://github.com/Nimblesite/osprey/issues/199) duplication 4.29% to 4% · [#576](https://github.com/Nimblesite/osprey/issues/576) restore the deslop headroom · [#352](https://github.com/Nimblesite/osprey/issues/352) tests loosened since v0.28.2 · [#573](https://github.com/Nimblesite/osprey/issues/573) coverage campaign: 95% per-crate floors · [#571](https://github.com/Nimblesite/osprey/issues/571) pin Actions to SHAs, least-privilege permissions · [#572](https://github.com/Nimblesite/osprey/issues/572) yanked serde crates and stale doc links · [#386](https://github.com/Nimblesite/osprey/issues/386) disk use over 60 GB · [#308](https://github.com/Nimblesite/osprey/issues/308) pre-receive hook declines pushes
+
+Goal: one exact, fully verified commit reaches each branch push, no parallel agent cancels an in-flight run, and the platform test suites give deterministic results without retries, wider timeouts or timing races.
+
+## 🛑 Zero warnings: CI fails on ANY warning [CI-ZERO-WARNINGS]
+
+- **CI MUST fail if the repository has even one warning.** Every lint the CLI or the language server reports at `warn` or above fails the required `CI` check. That covers `redundant-annotation`, `repeated-literal`, `unused-*`, `unused-import`, `closing-run` and the rest, plus compiler warnings. It applies to every tracked program: `src/osprey/tests/`, `src/osprey/examples/`, `src/osprey/packages/`, benchmarks and website snippets. The only exceptions are `failscompilation/` and the deliberate `test-skipped` cases. Today `scripts/ci/check-programs.py` only appends warnings to its log, so this one, shown in the editor, stays green in CI: `src/osprey/tests/core/collections/nested_generic_collections.test.osp:19:52 redundant-annotation: redundant type annotation on parameter `present` of `chooseByCollection`: inference derives `U` without it`. Done means: (done: `scripts/ci/check-programs.py` lowers with `--warnings-as-errors`, `scripts/ci/test-check-programs.mjs` proves planted warnings turn the gate red, and `nested_generic_collections.test.osp` + tracked corpus pass cleanly)
+  - `make _check_programs` passes `--warnings-as-errors`, or fails on any `warning:` line;
+  - its test (`scripts/ci/test-check-programs.mjs`) proves that a planted warning turns the job red;
+  - the CLI and the editor report the same warnings, so an editor-only warning is a bug;
+  - every existing warning is fixed in the same change, never suppressed by `[lints]` or `allow`.
+
+## Push protocol
+
+- **[CI-PUSH-LOCK]** Only the agent holding the TMC lock `PUSH-<branch>` pushes; every other agent commits locally and messages the holder which commits to include.
+- **[CI-PUSH-GREEN]** A push follows a `make ci` pass on the exact commit being pushed: `target/ci-green` equals `git rev-parse HEAD`. CI checks for a clean checkout at both ends of the run, verifies that HEAD still names the starting commit before writing approval, and finishes source validation and the dependency audit before lint and test even with parallel Make.
+- **[CI-PUSH-ONE-RUN]** No push while a CI run on the branch is queued or in progress; the only exception is the fix for that run's red, pushed after it finishes.
+- **[CI-PUSH-RED-OWNER]** The lock holder owns the run to green: on red, fix locally, run `make ci` again and push once with `git push origin "$tested:refs/heads/$branch"`.
+- **[CI-COMMIT-OWN-PATHS]** Commit with `git commit -- <own paths>` after checking `git diff --cached --stat`; never `add -A`, `add .` or `commit -a`, which sweep up other agents' unchecked work.
+- **[CI-SWEEP-GATES]** A lint sweep or rule change runs every gate it can affect before committing (`make _conformance-ownership`, the package's `--doctests`, `make _check_programs`, the rule's Rust tests), updates those tests in the same commit and names the passing command in the message. Goldens print values that are identical on every platform.
+- `cancel-in-progress: false` stays in `ci.yml` and in every workflow it calls (`ci-windows.yml`, `gpui.yml`, `winui.yml`).
+
+To locate duplication in a change, run `git diff --no-ext-diff origin/main -- | target/ci-tools/deslop . --diff - --only-changed --nohtml --nojson --output target/deslop-pr`; `make _deslop` (inside `make lint`, hence `make ci`) remains the whole-repository gate within the `.deslop.toml` ceiling. `node scripts/ci/preflight.mjs --list --only='gpui\.yml:|winui\.yml:'` lists the desktop replay commands, each run on its native host. A diagnostic build must surface the first source-proof specialization error [TYPE-EFFECT-PROOF-COUNT].
+
+## Flake-fix contract
+
+Root-cause fixes only: no retries, no wider timeouts hiding a race, no skipped tests; replace sleep-then-assert with an observable signal. Tick an item only after its suite passes twice in a row under `make -j9`, beside its AddressSanitizer twin. Loopback tests take one process-wide, bindable port block selected before `main`, propagated with `OSP_TEST_PORT_BASE` and read through `test_port(offset)` [CI-TEST-PORTS]; no fixed cross-suite ports or per-translation-unit port bases.
+
+## Job deadlines and capacity
+
+- [ ] Shorten the next critical paths, the `Tests: Rust workspace (rest)` shard (17 min) and the WinUI job (16 min), and the macOS runner wait (iOS Inbox started 13 min late); keep the 16-worker pool, whose 15m13s median beat the batched baseline against the 17-minute target. (rest: fiber_lifetime's 96 s moved to the packages shard, which had 4 min of slack; WinUI and macOS waits remain)
+- [ ] **[CI-CACHE-MAIN]** A new PR restores only its own caches or main's, and CI runs only on pull requests, so main had none and every new PR built cold (PR #452's `GPUI host (ubuntu-latest)` was cancelled at 20 minutes, still compiling). [`cache-main.yml`](../../../.github/workflows/cache-main.yml) builds the slow Linux caches under main once per merge. Tick it when a new PR's first run restores them.
+- [ ] (verify) The hosted gates last observed green at `4f3215fa8` stay green on the current push: the FerroUI dependency audit, the desktop replays within the 20-minute limit, the Linux DAW suite and the WinUI Prism replay.
+
+
+## App and UI harness timing
+
+- [ ] WinUI: `Undrawn` in `src/toolchain/hosts/winui/OspreyHost/SelfTest.cs` still takes an undrawn layout as drawn after 3 s (fail-open); `goldens.ps1` compares raw pixels sensitive to font, GPU, DPI and compositor changes (pin rendering inputs or assert structurally on text-bearing regions); `self-test.ps1` names the unfinished step when the journey budget expires.
+- [ ] WinUI `CapabilitiesTests.cs` must observe request start before cancelling instead of `Task.Delay(300)`; Osprey Native's `src/osprey/examples/agent/self-test.ps1` must use a per-run workspace instead of deleting the shared `osprey-agent-work` directory.
+- [ ] `src/toolchain/hosts/synth_vst/build.py`: replace the PID-reuse teardown probe and the 5 s VST graph response deadlines with child-handle or exit-sentinel synchronization sized for payload and CI load; keep the queue-empty poll event-driven.
+- [ ] Bank browser goldens: pin Chromium and fonts to the recording image, or keep screenshots as artifacts while accessible journey state supplies the assertions (the 0.5% full-page pixel budget is renderer-sensitive).
+- [ ] Port `src/toolchain/hosts/synth_vst/build.py` to Python-flavour Osprey: `_prism_ui_test` and `_prism_vst_ui_test` (`scripts/make/apps.mk`) run it with `python3`, which AGENTS.md bans.
+
+## macOS screenshot goldens
+
+macOS and Windows cannot share goldens, because their native text renderers differ beyond the comparers' tolerance (24 per channel in at most 0.5% of pixels on macOS and 0.2% on Windows); hosted and local Retina runs need separate sets (`agent/goldens/macos-26-ci` and `macos-26`). Every GPUI-based app (the probe, Flock, Painting, signal-flow, Casting, Prism's `_prism_ui_test` and the daw's `daw-gpui` fallback) is being retargeted to the FerroUI host (`src/osprey/packages/ferroui/`): no new GPUI work is planned, the compare lands in the FerroUI self-test, and `src/toolchain/hosts/gpui` is deleted once nothing uses it.
+
+- [ ] Retarget probe, flock, painting, signal-flow and casting to the FerroUI host: `make -C src/toolchain/targets/macos <app>` opens each on FerroUI and its self-test runs there [NATIVE-FERROUI-RETARGET].
+- [ ] Retarget Prism and the daw's `daw-gpui` fallback to the FerroUI host: `make -C src/toolchain/targets/macos synth` and `daw` open on FerroUI and `_prism_ui_test` runs without `GPUI_HOST_BIN` [NATIVE-FERROUI-RETARGET].
+- [ ] The FerroUI self-test compares against committed goldens in a compare and an update mode, reusing the tolerance rule of the Swift host's `src/toolchain/hosts/swift/Sources/OspreyShared/Nodes/SelfTest.swift`; the GPUI self-test writes PNGs under `target/gpui-self-test/` without comparing them.
+- [ ] `<app>`, `<app>-headless` and `<app>-update` targets in `src/toolchain/targets/macos/tests/Makefile` write `<app>/goldens/macos-26-ci/`.
+- [ ] `tally` and `storage` take pictures on macOS (today a view check and a smoke run) and commit `goldens/macos-26-ci/`.
+- [ ] The desktop app workflow (`gpui.yml`, renamed when the GPUI host goes) runs the compare on `macos-latest` as part of the required `CI` check.

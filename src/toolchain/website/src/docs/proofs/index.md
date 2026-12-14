@@ -34,7 +34,7 @@ Lean can have bugs too. A proof known to be unsound must be rejected even if som
 | Writing `.lean` proofs and checking them through Osprey (`osprey prove check`) | Not built yet. Stage 1 uses Lean to elaborate and Osprey's kernel to check. Stage 2 removes the Lean executable. |
 | Running with no Lean installation at all | Not yet. Today Lean produces the exports, and fresh Lean replay is a development cross-check, not the source of the verdict. |
 
-The [delivery plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/proof-kernel-lean-bridge-and-mathlib.md) lists each milestone and its acceptance test.
+The [delivery plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/proofs/proof-kernel-lean-bridge-and-mathlib.md) lists each milestone and its acceptance test.
 
 The [Mathlib films](#mathlib-bridge) show real imported proofs in the native and VS Code Workbench, including natural-number addition and the exact work counter of a doubling loop. The dated corpus totals below describe the wider repository checkpoint; the films do not claim Mathlib coverage.
 
@@ -141,7 +141,7 @@ The flow demonstration supplies numerical evidence; it does not claim a formal N
 
 - [What is a proof, and how does it check Osprey code?](/docs/proofs/how-proofs-check-code/): one proof from the compiler's real output to the kernel's check, and the broken versions CI must reject
 - [Dependent types specification](/spec/0049-dependenttypesandproofs/) and [proof kernel and Lean bridge specification](/spec/0055-proofkernelandleanbridge/)
-- [Delivery plan and milestones](https://github.com/Nimblesite/osprey/blob/main/docs/plans/proof-kernel-lean-bridge-and-mathlib.md)
+- [Delivery plan and milestones](https://github.com/Nimblesite/osprey/blob/main/docs/plans/proofs/proof-kernel-lean-bridge-and-mathlib.md)
 - [OpenAI sources, exact statements, pins and licences](https://github.com/Nimblesite/osprey/blob/main/src/osprey/examples/proof/openai/corpus.json)
 - [Lean-core corpus](https://github.com/Nimblesite/osprey/blob/main/src/osprey/examples/proof/lean-core/corpus.json) and [compatible proof manifest](https://github.com/Nimblesite/osprey/blob/main/src/osprey/examples/proof/lean-core/compatible.json)
 - [Source/export/replay checker](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/proof-openai.py)

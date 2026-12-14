@@ -1,6 +1,8 @@
 # Python flavor, Python interoperability and flavor conversion
 
-Goal: the Python flavor and its Default and ML twins are verified end to end, `--target=python` hosts real Python calls from Windows as well as macOS and Linux, and any source converts mechanically between the three flavors. Contracts: [spec 0041](../specs/language/0041-PythonFlavorSyntax.md), [spec 0042](../specs/platforms/0042-PythonInterop.md) and [Language Flavors](../specs/language/0023-LanguageFlavors.md), which hold the port's rules (no CPython fall-through, original source positions, identical IR across twins, no implicit `Any`). Depends on [the targets plan](compile-targets-and-code-generation.md) for device runs and measurement records.
+**Open issues:** [#433](https://github.com/Nimblesite/osprey/issues/433) a name assigned in both branches of an `if` is rejected · [#350](https://github.com/Nimblesite/osprey/issues/350) FastAPI and Python-flavor package parity · [#342](https://github.com/Nimblesite/osprey/issues/342) FastAPI JSON bodies in UTF-16 or UTF-32
+
+Goal: the Python flavor and its Default and ML twins are verified end to end, `--target=python` hosts real Python calls from Windows as well as macOS and Linux, and any source converts mechanically between the three flavors. Contracts: [spec 0041](../../specs/language/0041-PythonFlavorSyntax.md), [spec 0042](../../specs/platforms/0042-PythonInterop.md) and [Language Flavors](../../specs/language/0023-LanguageFlavors.md), which hold the port's rules (no CPython fall-through, original source positions, identical IR across twins, no implicit `Any`). Depends on [the targets plan](../targets/compile-targets-and-code-generation.md) for device runs and measurement records.
 
 ## Flavor verification
 

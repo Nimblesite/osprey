@@ -2,36 +2,36 @@
 
 **Status: not started.** Stabilization mode bans new features; no implementation step below begins until the user lifts stabilization for this plan.
 
-Contracts: [spec 0056](../specs/language/0056-Metaprogramming.md) (language), the [expansion engine](../specs/compiler/ExpansionEngine.md) and [macro tooling](../specs/tooling/MacroTooling.md), whose references cite the literature. Effect substitution chosen at compile time and implicit effects ([META-EFFECTS-PERF], [META-EFFECTS-LOCAL]) are delivered by [the algebraic-effects plan](algebraic-effects-and-structured-concurrency.md#local-and-implicit-effects), not here.
+Contracts: [spec 0056](../../specs/language/0056-Metaprogramming.md) (language), the [expansion engine](../../specs/compiler/ExpansionEngine.md) and [macro tooling](../../specs/tooling/MacroTooling.md), whose references cite the literature. Effect substitution chosen at compile time and implicit effects ([META-EFFECTS-PERF], [META-EFFECTS-LOCAL]) are delivered by [the algebraic-effects plan](../safety/algebraic-effects-and-structured-concurrency.md#local-and-implicit-effects), not here.
 
 ## Goal
 
 Top-tier compile-time metaprogramming, macros and templates in Osprey, delivered as several mechanisms above one kernel, so no single approach is the only one; proved by programs that use each mechanism under GC, ARC, ownership and wasm32, by diagnostics tested in the language server and the CLI, and by measured editor latency.
 
-Every step meets one of the [META-PRINCIPLES](../specs/language/0056-Metaprogramming.md#design-principles-from-the-literature-meta-principles) or names the one it leaves open, is test-first, lands with its tests and expands existing corpus programs where it can.
+Every step meets one of the [META-PRINCIPLES](../../specs/language/0056-Metaprogramming.md#design-principles-from-the-literature-meta-principles) or names the one it leaves open, is test-first, lands with its tests and expands existing corpus programs where it can.
 
 ## Decisions
 
 Each is settled by a short, measured spike before the stage that depends on it, and recorded here with its evidence.
 
-- [ ] Engine arrangement ([EXPAND-CHOICE](../specs/compiler/ExpansionEngine.md#one-engine-or-two-expand-choice)): shared protocol only, a shared core crate, or Osprey as a host of a generalised dmx. Spike: run one dmx Mustache macro against an Osprey record through the protocol and list which dmx modules were reused unchanged; decide by [EXPAND-CHOICE-RULE].
-- [ ] Evaluator ([EXPAND-EVALUATOR](../specs/compiler/ExpansionEngine.md#expander-tiers-expand-tiers)): an interpreter over the typed canonical AST, or WebAssembly from the direct emitter run by the engine built into the compiler ([WASM-TARGET-DIRECT](../specs/compiler/0022-WebAssemblyTarget.md#direct-emitter-wasm-target-direct)), never a route that needs clang at compile time. Spike: evaluate the same twenty corpus functions both ways and compare start-up, per-call time, added dependencies and exactness of the step limit. Build one.
-- [ ] Staging escape check ([META-STAGE-EXTRUSION](../specs/language/0056-Metaprogramming.md#typed-staging-meta-stage)): how much is rejected statically and how much is detected during expansion. Spike: the escape examples of [Kiselyov 2014] written in Osprey.
-- [ ] Typed versus untyped analysis ([META-STAGE-ANALYSE](../specs/language/0056-Metaprogramming.md#typed-staging-meta-stage)): whether typed matching on `Code<T>` ships in the first staging stage or after it.
+- [ ] Engine arrangement ([EXPAND-CHOICE](../../specs/compiler/ExpansionEngine.md#one-engine-or-two-expand-choice)): shared protocol only, a shared core crate, or Osprey as a host of a generalised dmx. Spike: run one dmx Mustache macro against an Osprey record through the protocol and list which dmx modules were reused unchanged; decide by [EXPAND-CHOICE-RULE].
+- [ ] Evaluator ([EXPAND-EVALUATOR](../../specs/compiler/ExpansionEngine.md#expander-tiers-expand-tiers)): an interpreter over the typed canonical AST, or WebAssembly from the direct emitter run by the engine built into the compiler ([WASM-TARGET-DIRECT](../../specs/compiler/0022-WebAssemblyTarget.md#direct-emitter-wasm-target-direct)), never a route that needs clang at compile time. Spike: evaluate the same twenty corpus functions both ways and compare start-up, per-call time, added dependencies and exactness of the step limit. Build one.
+- [ ] Staging escape check ([META-STAGE-EXTRUSION](../../specs/language/0056-Metaprogramming.md#typed-staging-meta-stage)): how much is rejected statically and how much is detected during expansion. Spike: the escape examples of [Kiselyov 2014] written in Osprey.
+- [ ] Typed versus untyped analysis ([META-STAGE-ANALYSE](../../specs/language/0056-Metaprogramming.md#typed-staging-meta-stage)): whether typed matching on `Code<T>` ships in the first staging stage or after it.
 
 ## Surface syntax
 
-- [ ] Fix the spelling of the four invocation shapes, the level-1 import, `static`, quote and splice in each flavor (Default, ML, Python, TypeScript), reusing `static` from the effect system; each flavor's choice parses with its fixed tree-sitter grammar and no expander [META-KERNEL-PARSE](../specs/language/0056-Metaprogramming.md#kernel-meta-kernel). Check: grammar tests for every shape in every flavor, a token-tree test with unbalanced and layout-sensitive bodies, and `failscompilation/` programs for each malformed shape.
-- [ ] Fix the spelling of an output hook site and of `unsafe` with the shapes above, so the grammar has room for them; hooks themselves are built by [the targets plan](compile-targets-and-code-generation.md#unsafe-mode-and-output-hooks-target-hook-plan), not here [META-TARGET-HOOK](../specs/language/0056-Metaprogramming.md#targets-meta-target).
+- [ ] Fix the spelling of the four invocation shapes, the level-1 import, `static`, quote and splice in each flavor (Default, ML, Python, TypeScript), reusing `static` from the effect system; each flavor's choice parses with its fixed tree-sitter grammar and no expander [META-KERNEL-PARSE](../../specs/language/0056-Metaprogramming.md#kernel-meta-kernel). Check: grammar tests for every shape in every flavor, a token-tree test with unbalanced and layout-sensitive bodies, and `failscompilation/` programs for each malformed shape.
+- [ ] Fix the spelling of an output hook site and of `unsafe` with the shapes above, so the grammar has room for them; hooks themselves are built by [the targets plan](../targets/compile-targets-and-code-generation.md#unsafe-mode-and-output-hooks-target-hook-plan), not here [META-TARGET-HOOK](../../specs/language/0056-Metaprogramming.md#targets-meta-target).
 - [ ] One definition of "known at compile time" cited by both [META-STAGE-LEVEL] and `[STAGE]`, replacing any second wording.
 
 ## Stage A — Kernel and compile-time evaluation
 
-- [ ] Factor the process runner, deadline, protocol framing, binary cache and dependency digests out of `osprey-project`'s discipline code (`src/toolchain/crates/osprey-project/src/discipline/`) into one module used by disciplines and the engine [EXPAND-SHARED](../specs/compiler/ExpansionEngine.md#shared-infrastructure-expand-shared). Check: `make _test_disciplines` unchanged and green; deslop reports no duplicate.
+- [ ] Factor the process runner, deadline, protocol framing, binary cache and dependency digests out of `osprey-project`'s discipline code (`src/toolchain/crates/osprey-project/src/discipline/`) into one module used by disciplines and the engine [EXPAND-SHARED](../../specs/compiler/ExpansionEngine.md#shared-infrastructure-expand-shared). Check: `make _test_disciplines` unchanged and green; deslop reports no duplicate.
 - [ ] Syntax objects: scope sets and origin records on canonical AST nodes; resolution by largest subset, with ambiguity an error [META-KERNEL-HYGIENE], [META-KERNEL-ORIGIN].
 - [ ] The evaluator chosen above, with step and memory limits and compile-time handlers for `Diagnose` and `Fresh` [META-EFFECTS-EXPANDER].
 - [ ] `static` expressions [META-EVAL]. Check: the differential test of [META-EVAL-AGREE] over every pure corpus function callable with literals; rejected twins for a run-time effect at level 1, a value that cannot cross, a step-limit overrun and an `Error` at the boundary.
-- [ ] No-harm gate ([META-NO-HARM](../specs/language/0056-Metaprogramming.md#the-existing-language-is-untouched-meta-no-harm)) and the determinism double-run: byte-identical output and diagnostics for the whole corpus with the kernel present, and two expansions of one program equal, both in CI phase 2.
+- [ ] No-harm gate ([META-NO-HARM](../../specs/language/0056-Metaprogramming.md#the-existing-language-is-untouched-meta-no-harm)) and the determinism double-run: byte-identical output and diagnostics for the whole corpus with the kernel present, and two expansions of one program equal, both in CI phase 2.
 
 ## Stage B — Typed staging and templates
 
@@ -54,20 +54,20 @@ Each is settled by a short, measured spike before the stage that depends on it, 
 - [ ] Worker tier with sandbox, text expanders and binder checking [EXPAND-TEXT], [EXPAND-SANDBOX].
 - [ ] A typeDiagram provider: `.td` models become Osprey types in the compilation, replacing generated-and-committed model code where it exists [META-PROVIDER].
 - [ ] The engine arrangement decided above, carried out; a dmx expander and an Osprey expander pass one conformance suite [EXPAND-VERIFY].
-- [ ] [Math to code](../specs/tooling/MathToCode.md) moved onto the provider path with its proof contract and oracle unchanged.
+- [ ] [Math to code](../../specs/tooling/MathToCode.md) moved onto the provider path with its proof contract and oracle unchanged.
 
 ## Tooling
 
 Tooling lands with the stage that needs it, not after; this is the full set.
 
-- [ ] One diagnostic renderer for CLI and editor, with blame by origin [LSP-MACRO-DIAG](../specs/tooling/MacroTooling.md#diagnostics-lsp-macro-diag). Lands with Stage A.
+- [ ] One diagnostic renderer for CLI and editor, with blame by origin [LSP-MACRO-DIAG](../../specs/tooling/MacroTooling.md#diagnostics-lsp-macro-diag). Lands with Stage A.
 - [ ] The faulty-program corpus with exact diagnostics, checked through both [LSP-MACRO-VERIFICATION].
 - [ ] Navigation, rename, completion and highlighting inside arguments [LSP-MACRO-NAVIGATE]. Lands with Stage C.
 - [ ] Expansion view, stepper, `osprey expand` and `osprey expand --json` [LSP-MACRO-EXPAND]; add the commands to `make help`.
 - [ ] Editor services for embedded languages [LSP-MACRO-DSL].
 - [ ] Debug information, stack traces, coverage attribution and profiler grouping [LSP-MACRO-DEBUG].
 - [ ] Documentation of generated members [LSP-MACRO-DOCS].
-- [ ] Latency tests against [EXPAND-BUDGETS](../specs/compiler/ExpansionEngine.md#budgets-expand-budgets), with the measurement published before any figure is quoted.
+- [ ] Latency tests against [EXPAND-BUDGETS](../../specs/compiler/ExpansionEngine.md#budgets-expand-budgets), with the measurement published before any figure is quoted.
 
 ## Packages and security
 
@@ -77,7 +77,7 @@ Tooling lands with the stage that needs it, not after; this is the full set.
 
 ## Proof obligations
 
-Stated and checked with Osprey's proof kernel, with the executable definitions derived from the shipped source ([formula and proof contract](../specs/tooling/MathToCode.md)); the works are cited in [spec 0056](../specs/language/0056-Metaprogramming.md#references).
+Stated and checked with Osprey's proof kernel, with the executable definitions derived from the shipped source ([formula and proof contract](../../specs/tooling/MathToCode.md)); the works are cited in [spec 0056](../../specs/language/0056-Metaprogramming.md#references).
 
 - [ ] Scope-set resolution returns the unique binding whose scopes are the largest subset, or reports ambiguity; it is deterministic and independent of the order bindings were added [Flatt 2016].
 - [ ] Pattern-macro expansion preserves alpha-equivalence [Herman and Wand 2008; Adams 2015].

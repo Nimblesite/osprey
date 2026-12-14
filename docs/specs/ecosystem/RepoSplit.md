@@ -1,4 +1,6 @@
-# Repo split: Package manager, Perception, Osprey Native [REPO-SPLIT]
+# Repository Split [REPO-SPLIT]
+
+The package manager, Perception and Osprey Native live in their own repositories. This page is the contract between them and this repository. Open work: [the packages and split repositories plan](../../plans/delivery/packages-and-split-repositories.md).
 
 ## Answers
 
@@ -30,7 +32,7 @@ Native is small (about 11k lines), so splitting it now would barely cut the repo
 2. The compiler-side Native code is generated from `src/toolchain/schemas/native.td` and is the only interface the hosts link against.
 3. The Perception split has run for 4 weeks without a cross-repo red build on `main`.
 
-The owner split Native before these held. So the apps, hosts and tests here that use Native read it from Native's `main`, laid over this checkout by `make downstream`: every CI job that builds or tests them lays it first. The compiler-side ABI stays here: `src/toolchain/schemas/native.td` generates `src/toolchain/compiler/runtime/native_abi.h`. The proof workbench, `@osprey/signal_flow`, `uitest`, `vscode`, `graphics` and the CMS editor moved to Native ([REPO-SPLIT-NATIVE-APPS]); this repository holds no workbench code, and the VSIX bundles Native's deployed `@osprey/workbench` package ([EDITOR-VSIX-WORKBENCH](../specs/tooling/EditorIntegration.md#workbench-in-the-vsix-editor-vsix-workbench)).
+The owner split Native before these held. So the apps, hosts and tests here that use Native read it from Native's `main`, laid over this checkout by `make downstream`: every CI job that builds or tests them lays it first. The compiler-side ABI stays here: `src/toolchain/schemas/native.td` generates `src/toolchain/compiler/runtime/native_abi.h`. The proof workbench, `@osprey/signal_flow`, `uitest`, `vscode`, `graphics` and the CMS editor moved to Native ([REPO-SPLIT-NATIVE-APPS]); this repository holds no workbench code, and the VSIX bundles Native's deployed `@osprey/workbench` package ([EDITOR-VSIX-WORKBENCH](../tooling/EditorIntegration.md#workbench-in-the-vsix-editor-vsix-workbench)).
 
 ### Why CI tests clone main, not submodules [REPO-SPLIT-MAIN]
 
@@ -86,31 +88,20 @@ These were **removed from ospreylang CI** and run only in their own repo: `build
 - **A split repo needs a compiler fix:** fix it in ospreylang, release it, then bump `osprey-version` in the split repo.
 - `osprey-version` is bumped by hand on each ospreylang release. There is no scheduled bump workflow, which saves spend.
 
-## Checklist
+## Native host and package distribution
 
-- [x] Create `Nimblesite/osprey-packages` (private) with filter-repo history, its own CI, Git LFS and the registry site on GitHub Pages
-- [x] Add a `make canary` target to osprey-packages
-- [x] Create `Nimblesite/perception` (private) with filter-repo history, its own CI, Git LFS (135 objects) and its website on GitHub Pages
-- [x] Add a `make canary` target to perception
-- [x] In ospreylang, delete the moved files, add `make downstream` (each repo's `main`) and `make canary`, delete the registry jobs, and run the canaries on Linux, macOS and Windows
-- [x] Point the docs here at the product websites; each split repo keeps its own specs and plans, which the docs here link to
-- [x] Both split repos build, test and gate coverage keyless: Perception reads no private repository
-- [x] Make both repos public
-- [x] Nothing but CI tests depends on the split repos: releases and the VSIX ship no package manager, and the website links instead of copying
-- [x] Merge `repo-split` (PR #439) on green CI
-- [ ] Bump each split repo's `osprey-version` to the first release without the moved files, so its workspace stops carrying ospreylang's old copies; Perception then names `Nimblesite/osprey-packages` in `requires` again for `bytes.osp` and `sha256.osp`, read keyless now that it is public
-- [x] Give each split repo the three CI phases, with its own `coverage-thresholds.json` and coverage gate (osprey-packages 91.1%, Perception 85.4%, merged by `scripts/coverage.mjs` over the repo's own files)
-- [x] Run `_check_programs` over each split repo's programs in its own CI (the Build job narrows the index to the repo's `paths`)
-- [x] Move Light Orchestra to Perception (`src/orchestra`) and delete it here ([REPO-SPLIT-ORCHESTRA])
-- [ ] Make its phone controller a Perception Studio controller, with Studio holding its capabilities
-- [x] Split `Nimblesite/osprey-native` (gate overridden, [REPO-SPLIT-NATIVE-GATE]): its own CI phases, 98.1% coverage gate and Pages site; CI jobs here lay it
-- [x] Move Native's specs (0046 GPUI, 0047 hosts, 0048 WinUI, 0053 shared views, UI machines) and plan 0037 and its messaging brief to osprey-native at the same paths; every link here points there
-- [x] Move everything GPUI to osprey-native: the Flock and painting examples, `gpui.yml`, the `_gpui-*` recipes and their make targets leave ospreylang; the UI-machine suites and Storage run host-free in ci.yml's `Tests: UI suites`
-- [ ] Osprey Native's CI runs the GPUI apps' smoke, self-tests and Windows windows, and its website takes the GPUI blog posts and the `rust-ui-framework-without-rust` tutorial, which ospreylang then deletes
-- [x] Strip Osprey Native's app journeys from ospreylang CI: only a handful run on Linux, macOS and Windows (the canaries, macOS Tally, WinUI Storage and Tally); the Android host job leaves
-- [ ] Osprey Native's CI runs the journeys ospreylang dropped: iOS Inbox, Tally and Talon Bank, the Workbench memory soak, the Osprey Agent UI, the Android host (Inbox, Tally, Talon Bank and lint), and WinUI Signal Flow, Casting, Studio, Agent and the probe
-- [x] Merge `native-split` (PR #454) on green CI
-- [x] Website leftovers from the split review. Delete `/docs/tutorials/ui-testing-by-label/` (it teaches `@osprey/native`, `uitest` and the casting tests, which all moved to osprey-native, and its `uitest` link 404s), along with its `videos.json` entry, its card in `docs/tutorials/index.md` and the tests that pin it. Shrink `blog/2026-11-01-accessibility-tree-ai-agents-ui-testing.md` to a pointer at ospreynative.dev. Re-point the `src/osprey/packages/manager/...` paths in `docs/algebraic-effects.md:22,26,116,230` at osprey-packages. Acceptance: the website link check finds no ospreylang path that is gone.
-- [x] Move the proof workbench, `@osprey/signal_flow`, `uitest`, `vscode` and `graphics`, the CMS editor, specs 0051 and 0052, the workbench designs and their tools to osprey-native ([REPO-SPLIT-NATIVE-APPS]): its `ui-suites` runs their suites, the workbench builds, the goal-fault regression and the proof-asset tests; ci.yml's UI-suite job and Workbench Apple part leave. Dropping the workbench from the VSIX, with its 19 webview journeys, was wrong: [the workbench VSIX plan](workbench-vsix-bundle.md) bundles it again
-- [ ] Perception reads `signal_flow`, `graphics` and `uitest` from osprey-native (`scripts/osprey-packages.sh` fetches them from ospreylang's tag today) before its `osprey-version` passes the release that drops them
-- [ ] Make every example depend on a released `@osprey/native`
+Settled 2026-12-04 by osprey, osprey-native, Perception and osprey-packages (all acknowledged).
+
+
+- **Host binaries** ship only as Nimblesite/osprey-native GitHub Release kits: `kits.json` sha256 per archive, cosign-signed `SHA256SUMS` and build provenance. The `osprey-native` launcher ships through Homebrew and Scoop. No registry or repository ever carries a host binary [REPO-NO-ARTIFACTS].
+- **The registry** (packages-api.ospreylang.dev) carries Osprey source packages only [PACKAGE-SCOPE]. Each package binds its own source repository: `@osprey/native` binds osprey-native; `@osprey/graphics`, `json`, `signal_flow` and `uitest` bind this repository at their subdirectory.
+- **Compatibility:** a kit is built for one compiler's frame layout. Each kit's manifest records that compiler version and the launcher refuses a mismatch by name; Native v0.2.0 adds the version to `kits.json` so the refusal happens before download.
+- **Consumers** (Perception, packages) use the released compiler and launcher, each pinned by version and SHA-256 checked before unpacking. They never use source overlays or source builds.
+- **Packages ship only through the registry [REPO-SPLIT-DISTRIBUTION].** No Osprey package (`.osp`/`.ospml` source) ships inside the compiler tarball, the VSIX, a host kit, a GitHub Release asset, Homebrew or Scoop. Those channels carry only artifacts holding non-Osprey binaries: the compiler, the launcher and host kits. The release already enforces this for the VSIX; the compiler tarball carries no packages from v0.36.0 on. v0.34.0's tarballs bundled `osprey-pkg` and `registry/@osprey/*`: that channel is banned and those assets are superseded, so pin v0.37.0 or later. osprey-native deletes its `packages` kit in its next release ([NATIVE-DISTRIBUTION], osprey-native 41b1d435).
+
+## Publishing this repository's packages [PACKAGE-HOSTED-PUBLISH-CI]
+
+1. **User (package admin, passkey):** create each `@osprey/<name>` and bind it to Nimblesite/osprey, branch `main`, subdirectory `src/osprey/packages/<name>` (`POST P/repository-bindings`).
+2. **User:** sign a workflow grant per package naming `.github/workflows/publish-packages.yml` and `refs/heads/main` [PACKAGE-HOSTED-PUBLISH-CI-GRANT].
+3. **Ospreylang:** `publish-packages.yml` runs on push to main (never on pull requests), with `id-token: write`. It runs one `Nimblesite/osprey-packages/.github/actions/release` step per package, with `project: src/osprey/packages/<name>` and `osprey-pkg-version: v0.2.1` or later.
+4. **Reviewers:** two of three approve each `@osprey` release; the scanner then publishes it.

@@ -1,8 +1,10 @@
 # High-Priority Plan: Proof Kernel & Emitted-IR Verification Performance [PROOF-PERF]
 
+**Open issues:** [#529](https://github.com/Nimblesite/osprey/issues/529) `decide` theorem takes over 50x longer than Lean's kernel
+
 **Priority:** P0 (CI critical path & timeout risk — `Tests: proof kernel and emitted IR (ownership runtime, safety)` in [run 47617749200 / job 145983378898](https://github.com/Nimblesite/osprey/actions/runs/47617749200/job/145983378898) took **23m 28s** against a 25m timeout ceiling).
 **Status:** Plan only (not yet implemented).
-**Contracts:** [spec 0055](../specs/language/0055-ProofKernelAndLeanBridge.md) · [IR-LEAN](../specs/tooling/IrToLean.md) · [PROOF-COVERAGE-RATCHET](../specs/tooling/ProofCoverage.md) · [CI reliability](ci-reliability.md).
+**Contracts:** [spec 0055](../../specs/language/0055-ProofKernelAndLeanBridge.md) · [IR-LEAN](../../specs/tooling/IrToLean.md) · [PROOF-COVERAGE-RATCHET](../../specs/tooling/ProofCoverage.md) · [CI reliability](../delivery/ci-reliability.md).
 
 ## Goal
 
@@ -60,7 +62,7 @@ All 8 proof jobs started concurrently at `06:31:05Z` on 4-vCPU `ubuntu-latest` r
 
 - [ ] **[PROOF-PERF-CI-SHARDS] Rebalance `.github/workflows/ci.yml` proof shards by measured p95 runtime.**
   - Split `emitted IR (ownership runtime, safety)` into separate shards (or pack `fiber` + `ARC runtime` together at ~6m and give `ownership-runtime` and `safety` their own shards) so no single proof job exceeds 8–10 min p95 even before kernel optimizations.
-  - Lower `timeout-minutes` on proof jobs to `1.5×` the new measured max per [ci-reliability.md](ci-reliability.md).
+  - Lower `timeout-minutes` on proof jobs to `1.5×` the new measured max per [ci-reliability.md](../delivery/ci-reliability.md).
   - Acceptance: Every proof shard completes in ≤8 min on `ubuntu-latest`, and the proof-coverage cross-check (`Tests: formal verification coverage`) still verifies exact theorem counts against `proof-coverage-floor.json`.
 
 ---
@@ -88,3 +90,9 @@ All 8 proof jobs started concurrently at `06:31:05Z` on 4-vCPU `ubuntu-latest` r
   - Add a deterministic test (in `osprey-cli` or `scripts/proof/`) asserting upper bounds on **work units** (parsed declaration count per gate, WHNF/reduction steps on a representative emitted-IR theorem, and `lean4export` invocations per gate) — never flaky wall-clock assertions.
   - Verify `make -C src/osprey/examples/proof proof-coverage` matches `proof-coverage-floor.json` with zero lost proofs (`[PROOF-COVERAGE-RATCHET]`, `[PROOF-COVERAGE-CROSSCHECK]`).
   - Acceptance: CI fails if a future change reintroduces redundant per-theorem environment replays or super-linear reduction blowup, and total PR proof wall time stays ≤5 min.
+
+## Error-model replay
+
+Moved from the error-model plan when v0.41.0 shipped.
+
+- [ ] Speed proof replay. Measure exporter, kernel checking, Wasm startup and mutant compilation separately. Prove integer reductions at all admitted widths. The ARC batch prototype checks all nine `TryFinally` roots in 0.02 s versus 0.12 s individually and rejects missing and non-theorem roots. The nine exact names and axiom sets also match on GC and Wasm. `9bc989890` batches public roots with isolated mutants. The first five modules passed all 456 replays. The GC `GpuTryProofs` replay hit the 300 s deadline. A 3.66 MB export parsed its 68,654 header and index rows in 0.30 s. Checking the original prefix through row 58,506 took 1.95 s. Adding only the `gpu_try_exact_host_equivalence` declaration at row 58,507 exceeded 20 s. Extracting its 15 constructor proofs into auxiliary lemmas still exceeded 40 s on GC with the same axiom set. On ARC, a synthetic three-let export replayed in 0.01 s and its 22-let variant exceeded 25 s. `Infer::letIn` substitutes into the whole body before inference, duplicating nested terms. A scratch checker first infers under an abstract binder and substitutes into the resulting type. On a warmed ARC run, 22 nested lets replayed in 0.01 s while the original exceeded 8 s. Dependent and shadowed controls pass on all three kernels and a bad proof still fails. Removing the fallback rejects the dependent control. The GPU batch still exceeded 70 s on GC. Prove the implementation satisfies typed substitution before integrating it. The emitted ARC codegen proofs replayed in batches with all 43 exact root/axiom pairs on both ARC and Wasm. A four-root Wasm control took 5.46 s batched and 15.02 s per root. The 39-root GC batch timed out, so measure GC grouping separately and preserve all original checks. [Lean4Lean, Lemma 1](https://drops.dagstuhl.de/storage/00lipics/lipics-vol384-types2025/html/LIPIcs.TYPES.2025.2/LIPIcs.TYPES.2025.2.html) Verify one fresh environment per module with exact per-root identities and axiom sets on all backends, and keep each mutant isolated with its rejection reason.

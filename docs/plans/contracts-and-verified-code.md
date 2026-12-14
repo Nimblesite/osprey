@@ -1,172 +1,214 @@
-# Contracts and verified code [VERIFY]
+# Delivery Plan: Contracts, Verified Code, and Unified Falsification [VERIFY]
 
-**Status:** normative target, not implemented. Delivery: phases below, each closed only by its acceptance evidence.
+**Normative specification:** [0058-ContractsAndVerifiedCode.md](../specs/language/0058-ContractsAndVerifiedCode.md) (`[VERIFY]`).
+**Status:** Not started (baseline anchored to `v0.41.0` / `9be857582`). Every phase closes **only** when all acceptance gates pass in CI across GC, Perceus ARC, Compile-Time Ownership (where accepted), and WebAssembly (`wasm32`), with `discipline_purity.rs` green and `proof-coverage-floor.json` strictly ratcheted upward.
 
-> **Stabilization override.** The user authorizes this work despite stabilization mode in AGENTS.md. Every other AGENTS.md rule still applies.
+> **Stabilization override.** The user authorizes this work despite stabilization mode in AGENTS.md. Every other AGENTS.md rule still applies (test-first, no panics, typed `Result`, files < 500 LOC, functions < 20 LOC, zero theory in `src/toolchain/crates/`, no AST changes for flavors or verification, deslop headroom, `EMITTED IR PROVED` ratchet-only, zero new third-party dependencies without strict justification).
 
-## Problem
+---
 
-Osprey has a Lean-compatible proof kernel, but it cannot verify an Osprey function the way Dafny can. Four pieces are missing:
+## Verified Baseline & Dependencies
 
-1. **Contracts.** No way to attach `requires` / `ensures` to an Osprey function or effect operation.
-2. **The link from code to logic.** Theorems sit beside code; nothing checks that the code is what the theorem is about ([spec 0049](0049-DependentTypesAndProofs.md#what-exists-today)).
-3. **A surface that can state facts about programs.** `dependent` has no numbers, booleans, inductives or `match`.
-4. **Proof production.** The kernel checks proof terms; nothing writes them automatically.
+Anchored to the live codebase before Phase 0:
 
-This spec closes all four, and adds contracts on effect operations so that swapping a handler can never break a caller.
+- **Proof kernel & Lean bridge:** `src/osprey/examples/proof/kernel/` and `src/osprey/examples/proof/Makefile`. Phases 3–5 depend on [Milestone 1 (`[PROOF-COMPLETION-KERNEL]`)](proofs/proof-kernel-lean-bridge-and-mathlib.md#milestone-1-complete-the-reference-kernel-proof-completion-kernel) and [Milestone 2 (`[PROOF-COMPLETION-AUTOMATION]`)](proofs/proof-kernel-lean-bridge-and-mathlib.md#milestone-2-author-proofs-from-lean-source-tactics-and-search-proof-source-stages-proof-completion-automation) plus [proof-performance.md](proofs/proof-performance.md) (`[PROOF-PERF]`) for sub-second incremental replay.
+- **Pluggable type disciplines:** Runner & Protocol v2 live in `src/toolchain/crates/osprey-project/src/discipline/{mod,runner,protocol,registry,imports,cache,erase,inputs,prune}.rs`; purity gate lives at `src/toolchain/crates/osprey-project/tests/project_suite/discipline_purity.rs`. Reference disciplines live at `src/osprey/examples/disciplines/{bounded,dependent,lean,passthrough}/`. Today, `@osprey/bounded` scans source lines with text parsing and shells out to `--signature`—**canonical AST export does not exist yet** (closed in Phase 0).
+- **Emitted-IR proof coverage floor (`src/toolchain/benchmarks/proof/proof-coverage-floor.json`):** `all = 5.19%`, `ir = 30.37%` across **91** `ir_proved` functions in 7 CI gates (`scripts/make/proof.mk`). Every phase that adds runtime/codegen/verifier theorems ratchets this floor upward (`[PROOF-COVERAGE-RATCHET]`).
+- **Arithmetic & algebraic effects:** `[ARITH-EFFECT]` (`0037-ArithmeticEffects.md`), `try ... finally`, `ArithFault`, and `[ERR-DEADLINE]` shipped in `v0.41.0`.
+- **Ownership checker:** `[MEM-OWNERSHIP-STATIC]` ([0018-MemoryManagement.md](../specs/compiler/0018-MemoryManagement.md), [memory-safety-and-compile-time-ownership.md](safety/memory-safety-and-compile-time-ownership.md)) underpins linear `@tracked` ghost types in Phase 6.
+- **Testing & fuzzing gap:** `src/toolchain/Cargo.toml` has **zero** PBT/fuzz crates, `src/osprey/packages/` has **zero** PBT/fuzz packages, and `Makefile`/`scripts/make/` have **zero** fuzz/PBT targets (`osprey hunt` KLEE 3.3 exists under `[SYMEX-TOOL]` without `[SYMEX-HARNESS-TYPED]`). Closed starting in Phase 2.
 
-## Goal
+---
 
-A programmer writes ordinary Osprey plus contract comments. The compiler either:
+## Phase Dependency Graph
 
-- accepts, with every contract proved by a **kernel-checked** term; or
-- rejects, naming the contract, the failing case when one is known, and the fix.
-
-There is no third outcome. An obligation that is not proved is a compile error, never a warning and never an assumption.
-
-## Hard constraints
-
-- `[VERIFY-DISCIPLINE]` Everything is a discipline package written in Osprey ([spec 0050](0050-TypeDisciplines.md)). Zero theory in `src/toolchain/crates/`; `discipline_purity.rs` stays green. No AST changes.
-- `[VERIFY-COMMENTS]` Contracts are comment annotations, erased like `// @bound`. A file without a `types=` marker compiles byte-for-byte as before ([TYPES-DISCIPLINE-NO-HARM]).
-- `[VERIFY-KERNEL-ONLY]` Only the shared kernel ([spec 0055](0055-ProofKernelAndLeanBridge.md)) accepts an obligation. Solvers, tactics, AI and decision procedures only *propose* terms. An unreconstructed solver answer is not a proof.
-- `[VERIFY-NO-ESCAPE]` No `assume`, `sorry`, `admit`, `@trusted` or unchecked axiom in user code. The only trusted facts are contracts on host/FFI functions, and every one is listed in the build output and in a `trusted.json` ledger per package.
-- `[VERIFY-REAL-SEMANTICS]` The logic models what Osprey actually does: `int` is 64-bit with the overflow behaviour of [spec 0037](0037-ArithmeticEffects.md), not mathematical ℤ. A proof that assumes unbounded integers about code that can overflow is a soundness bug.
-- `[VERIFY-GENERATED]` The kernel definition of a function is generated from its canonical AST every build. Nobody writes it by hand, so it cannot drift from the code. An unsupported construct is a rejection naming the construct, never a skipped line.
-- `[VERIFY-MUTATION]` Every accepted example has rejected twins that differ by one edit (wrong contract, wrong body, deleted case). CI fails if a twin is accepted.
-- Repo rules hold: no panics, typed `Result`, GC + ARC + wasm32, files < 500 LOC, functions < 20 LOC, deslop headroom, proof coverage only ratchets up, tests written before code.
-
-## Contract surface `[VERIFY-SURFACE]`
-
-Annotations sit directly above a function or an effect operation:
-
-```text
-// @requires <predicate>
-// @ensures <predicate>        (may mention `result`)
-// @decreases <int expression> (required on every recursive function)
+```mermaid
+flowchart LR
+    P0["Phase 0: Protocol v3 AST Export & Effect Discipline Tags"] --> P1["Phase 1: Interval Effect Contracts (@osprey/bounded)"]
+    P0 --> P2["Phase 2: @osprey/prop (PBT + Shrinking + Coverage Fuzzer)"]
+    M1["Proof Plan M1: Complete Kernel"] --> P3["Phase 3: Program-Level dependent Theory + Int64 DRT"]
+    P2 --> P3
+    P1 --> P4["Phase 4: @osprey/contracts Core (Embed + Tiers 1-4 + Fast Falsify)"]
+    P3 --> P4
+    M2["Proof Plan M2: Automation & Hammers"] --> P5["Phase 5: LRAT BitVec + Alethe/Z3 Hammer + @proof + Mariposa Gate"]
+    P4 --> P5
+    P5 --> P6["Phase 6: Full Effect Contracts, @tracked Ghost, Coinduction, @protocol"]
+    P5 --> P7["Phase 7: trusted.json Audit, FFI Fuzzing, 5-Oracle DRT, KLEE & LSP"]
+    P6 --> P7
 ```
 
-A **predicate** is a pure Osprey expression of type `bool` using: literals, parameters, `result`, `+ - * / %`, comparisons, `&& || !`, `if`, `match`, record fields, and calls to other functions in the same discipline that have no effects. Quantifiers are `forall x in lo..hi => p` and `exists x in lo..hi => p`. A predicate that performs an effect is rejected ([TYPES-DISCIPLINE-PRINCIPLES-PURE]).
+---
 
-Several `@requires` / `@ensures` lines conjoin. A function with no `@ensures` still gets two obligations: no arithmetic fault, and termination.
+## Phase 0: Theory-Agnostic Compiler Seams (Protocol v3 AST Export & Effect Discipline Tags)
 
-### Example: functions
+**Implements:** `[VERIFY-DISCIPLINE]`, `[VERIFY-COMMENTS]`, `[VERIFY-EMBEDDING-AST]`, `[VERIFY-EFFECTS-ANYWHERE]`
 
-```osprey
-// osprey: types=contracts
-namespace limits
+Eliminates brittle regex/line-scanning from all type disciplines without putting a single theory concept into `src/toolchain/crates/`.
 
-// @requires lo <= hi
-// @ensures lo <= result && result <= hi
-fn clamp(x, lo, hi) = if x < lo { lo } else if x > hi { hi } else { x }
+### Checklist
 
-// @requires n >= 0 && n <= 1000000
-// @ensures result >= n
-// @decreases n
-fn sumTo(n) = if n == 0 { 0 } else { n + sumTo(n - 1) }
-```
+- [ ] **0.1 Declare Protocol v3 and `trusted.json` schemas in `typeDiagram`:** Author canonical `.td` models for Protocol v3 (`Request`, `Response`, `CanonicalAstExport`, `EffectDisciplineTag`, `Diagnostic`) and `TrustedLedger` (`[VERIFY-TCB-LEDGER]`), generating matching Rust and Osprey codecs.
+- [ ] **0.2 Theory-agnostic canonical AST export (`--ast-json` / Protocol v3 `ast` field):** Expose the existing post-desugaring canonical AST plus exact file/line/column spans and attached doc/comment trivia in `src/toolchain/crates/osprey-project/src/discipline/protocol.rs` (Protocol v3, preserving zero AST changes across Default, ML, Python, and TypeScript flavors).
+- [ ] **0.3 Opaque discipline-guard tags on exported effects (`[VERIFY-EFFECTS-ANYWHERE]`):** Extend exported module signatures with an opaque `effect_disciplines: Map<EffectName, DisciplineName>` map populated by a discipline's `Response`. Teach `osprey-types` to reject any `handler` or `handle` block targeting an effect whose required discipline differs from the current module's `types=` marker—using zero theory words or hardcoded discipline names.
+- [ ] **0.4 Key discipline result caches by full theory & body digests (`[VERIFY-STABILITY-CACHE]`):** Upgrade `src/toolchain/crates/osprey-project/src/discipline/cache.rs` to key on `(module_body_digest, comment_digest, discipline_package_digest, imported_signature_digests, compiler_digest)`.
+- [ ] **0.5 Tests first:** Add integration tests in `osprey-project` verifying: (a) identical canonical AST JSON emitted across equivalent Default, ML, Python, and TypeScript modules; (b) `hm` module handling a discipline-tagged effect is rejected with the exact diagnostic; (c) markerless `hm` programs compile byte-for-byte identically (`[TYPES-DISCIPLINE-NO-HARM]`); (d) `discipline_purity.rs` stays 100% green.
 
-`sumTo` is proved modularly: the recursive call may assume its own `@ensures` because its `@requires` holds for `n - 1` and `@decreases` falls. The upper bound on `n` is what lets the checker prove `+` never overflows.
+### Acceptance Gate
 
-### Example: effect operations `[VERIFY-EFFECTS]`
+- `make _test_disciplines` and `discipline_purity.rs` pass under GC, ARC, and Wasm32.
+- Zero new theory words or discipline names in `src/toolchain/crates/`.
 
-```osprey
-// osprey: types=contracts
-namespace bank
+---
 
-effect Ledger {
-    // @requires amount > 0 && amount <= 1000000
-    // @ensures result >= 0 && result <= amount
-    withdraw: fn(int) -> int
-}
+## Phase 1: Interval Effect Contracts in `@osprey/bounded` + Verified Interval Soundness
 
-// @requires total > 0 && total <= 1000000
-// @ensures result >= 0 && result <= total
-fn payOut(total) = perform Ledger.withdraw(total)
+**Implements:** `[VERIFY-EFFECTS-CALLER]`, `[VERIFY-EFFECTS-HANDLER]`, `[VERIFY-EFFECTS-ANYWHERE]`, `[VERIFY-MUTATION]`, `[VERIFY-KERNEL-ONLY]`
 
-let live = handler Ledger { withdraw amount => amount }   // proved
-let mock = handler Ledger { withdraw amount => amount + 1 } // rejected: may exceed amount
-```
+Delivers immediate value on contracted algebraic effects using `@osprey/bounded`'s existing interval arithmetic—migrated onto Phase 0's canonical AST export—with kernel-proved interval soundness.
 
-Rules:
+### Checklist
 
-- `[VERIFY-EFFECTS-CALLER]` Each `perform` must establish the operation's `@requires`, and may assume its `@ensures` afterwards. `payOut` is proved without knowing which handler runs.
-- `[VERIFY-EFFECTS-HANDLER]` Every value arm may assume `@requires` of its parameters and must prove `@ensures` of its answer. A control arm proves `@ensures` of each `resume(v)` argument. An abort arm has no `@ensures` obligation.
-- `[VERIFY-EFFECTS-ANYWHERE]` A handler for a contracted effect is checked wherever it is written, including in an `hm` module. Since the compiler cannot run theory, a contracted effect's export signature marks it contracted, and an `hm` module that installs a handler for it is rejected with: "Handlers for the contracted effect Ledger must be written in a module marked `types=contracts`. Move the handler or add the marker." Silent acceptance is forbidden.
-- `[VERIFY-EFFECTS-STATE]` Phase 5: `// @invariant <predicate>` on a handler factory, over its captured cells, proved preserved by every arm (e.g. a clock that never goes backwards).
+- [ ] **1.1 Migrate `@osprey/bounded` onto Protocol v3 canonical AST:** Replace line-by-line regex/text scanning in `src/osprey/examples/disciplines/bounded/src/{annotations,calls}.ospml` with canonical AST traversal, reusing `intervals.ospml` and `bounds.ospml` with zero duplication (`deslop` clean).
+- [ ] **1.2 Interval effect contracts:** Support `// @requires <param> in lo..hi` and `// @ensures result in lo..hi` on `effect` operations, enforcing caller (`perform`), value handler arm, `handle` block, `control once` `resume(v)` argument, and `control abort` rules; reject `Unknown` intervals strictly. Emit `effect_disciplines` tag so `hm` handlers are rejected via Phase 0.3.
+- [ ] **1.3 Formally verify interval hull & subset rules in Lean + Osprey kernel:** Prove soundness of `Bounds::{add, subtract, multiply}` 4-corner hulls (including `Int64` overflow rejection via `checked*`) and interval subset checking in Lean, replay inside Osprey's proof kernel across GC/ARC/Wasm32, and ratchet `src/toolchain/benchmarks/proof/proof-coverage-floor.json`.
+- [ ] **1.4 E2E acceptance fixture + mandatory mutation twins:** Create `src/osprey/examples/disciplines/bounded_effects_roundtrip/` containing accepted cases (caller, `handler`, `handle`, ensured value feeding `@bound` parameter, `resume(v)`, `abort`) and rejected mutation twins (requires violated, requires unknown, ensures violated in `handler`, ensures violated in `handle`, bad `resume` value, `hm` module attempting to handle a bounded effect).
+- [ ] **1.5 Update sibling specs:** Add `[EFFECTS-CONTRACTS]` cross-reference to `docs/specs/language/0017-AlgebraicEffects.md` and update `docs/specs/language/0050-TypeDisciplines.md` for Protocol v3.
 
-## Pipeline `[VERIFY-PIPELINE]`
+### Acceptance Gate
 
-For each module marked `types=contracts`:
+- `bounded_effects_roundtrip/` passes 100% of accepted cases and rejects 100% of mutation twins under GC, ARC, Ownership, and Wasm32 (`0 live objects` on ARC/Ownership).
+- Interval soundness theorems checked by Osprey proof kernel and recorded in `proof-coverage-floor.json`.
 
-1. **Read** contracts and the module's canonical AST (via the compiler's existing outline/signature output, as `bounded` does).
-2. **Embed** each pure function as a kernel definition (shallow embedding: Osprey `fn` → kernel `def`, `match` → recursor/`casesOn`, records → structures, `int` → a bounded `Int64` model per [VERIFY-REAL-SEMANTICS]). Effectful functions embed with each `perform` replaced by a fresh value constrained by the operation's `@ensures`.
-3. **Generate obligations** as kernel propositions, one per contract, per call site `@requires`, per arithmetic operation that can fault, per recursive call (`@decreases`), and per handler arm.
-4. **Prove** each obligation with the proof producers below, in order, stopping at the first kernel-accepted term.
-5. **Check** every term in the kernel from the module's environment.
-6. **Erase** annotations, rewrite the marker to `hm`, return the HM signature (as `bounded` does). Proof terms never reach codegen.
-7. **Report** in AGENTS.md diagnostic format. On failure, include a counterexample when a producer found one: "clamp(5, 3, 1) breaks `lo <= hi`… [AI: obligation, goal, hypotheses]".
+---
 
-## Proof producers `[VERIFY-PROVERS]`
+## Phase 2: `@osprey/prop` — Precondition-Guided PBT, Internal Shrinking, and Coverage-Guided Semantic Fuzzing
 
-Producers are tried in this order. Each must emit a kernel term; none is trusted.
+**Implements:** `[VERIFY-FALSIFY-PREPROOF]`, `[VERIFY-FALSIFY-GENERATORS]`, `[VERIFY-FALSIFY-SHRINK]`, `[VERIFY-FALSIFY-COVERAGE]`, `[VERIFY-FALSIFY-VACUITY]`
 
-1. **Evaluation (`rfl`/`decide`)** for closed goals.
-2. **Linear integer arithmetic** (an Omega/Cooper-style procedure written in Osprey) emitting kernel terms. Covers most bounds, indexes and overflow obligations.
-3. **Simplifier + case split** on `if` / `match`, then retry 1–2.
-4. **Induction** using `@decreases` for recursive functions.
-5. **Hammer** (Z3/cvc5 via the Milestone 2 adapters of the [proof plan](../../plans/proof-kernel-lean-bridge-and-mathlib.md#milestone-2-author-proofs-from-lean-source-tactics-and-search-proof-source-stages-proof-completion-automation)) with reconstruction into kernel terms. Also used to find counterexamples for diagnostics.
-6. **User or AI proof**: `// @proof <name> from <file.lean>` naming a theorem whose *statement* must be identical to the generated obligation. The checker compares statements structurally; a mismatched statement is a rejection, so an AI cannot prove an easier theorem instead.
+Builds Osprey's native, zero-dependency PBT and coverage-guided fuzzing engine early so every subsequent phase (Phase 3 `Int64` differential testing, Phase 4 pre-proof falsification, Phase 5 verifier self-fuzzing, Phase 7 FFI fuzzing) reuses one unified engine.
 
-Producers 1–4 are the v1 target; 5–6 come in Phase 4.
+### Checklist
 
-## Phases and acceptance
+- [ ] **2.1 Choice-stream & Hypothesis-style internal reducer (`src/osprey/packages/prop/`):** Implement deterministic PRNG-backed finite choice byte-streams (`ChoiceStream`) and lexicographic internal shrinking passes (zeroing, block deletion, integer binary-search minimization, adjacent swap) per [MacIver & Donaldson ECOOP 2020](https://doi.org/10.4230/LIPIcs.ECOOP.2020.13) in pure Osprey (`Result`-based, zero panics).
+- [ ] **2.2 Composable & auto-derived generators:** Implement primitive generators with mandatory boundary-value bias (`0`, `±1`, `Int64.MIN/MAX`, `±0.0`, `NaN`, `±Inf`, empty/singleton lists, embedded-`\0` strings), record/union structural derivation, and QuickChick-style narrowing combinators for linear/relational `@requires` bounds (`lo <= x && x <= hi`, `i < listLength(xs)`).
+- [ ] **2.3 Coverage-guided structure-aware fuzzer (`osprey fuzz`):** Add lightweight SanitizerCoverage/edge-bitmap feedback in compiler instrumentation (opt-in `--fuzz-instrument`, zero impact on normal builds) driving choice-stream mutation with AFLFast power schedules (FuzzChick/Zest architecture). Persist minimized failing seeds in deterministic corpus directories and emit copy-pasteable `*.test.osp` regression tests.
+- [ ] **2.4 Stateful effect-handler & fiber model testing:** Add state-machine command-sequence generators + shrinkers in `@osprey/prop` to test stateful handlers (`@invariant`) and concurrent fiber schedules.
+- [ ] **2.5 Make targets & tests:** Add `make test-prop` and `make fuzz-smoke` to `scripts/make/tests.mk`; prove `@osprey/prop` catches 100% of a 20-bug planted defect suite (overflows, off-by-one bounds, embedded-NUL map keys, stateful handler drift) and shrinks every counterexample to minimal form within 200 ms across GC, ARC, and Wasm32.
 
-Each phase is done only when its acceptance runs green in CI under GC, ARC and wasm32.
+### Acceptance Gate
 
-### Phase 1: interval effect contracts in `@osprey/bounded`
+- `@osprey/prop` passes end-to-end under GC, ARC, Ownership, and Wasm32 with ≥ 95% coverage, zero third-party Rust crates added to `src/toolchain/Cargo.toml`, and `make fuzz-smoke` green in CI (< 30 s budget).
 
-The quick win, with no new prover. `// @requires <param> in lo..hi` and `// @ensures result in lo..hi` on effect operations, checked with `bounded`'s existing interval arithmetic under the caller/handler rules above. Unknown → reject. Reuse `intervals.ospml`; no duplicated logic. Prove the interval hull rules for `+ - *` and subset checks sound in Lean, check them with the kernel and add them to the proof-coverage floor.
+---
 
-**Acceptance:** `src/osprey/examples/disciplines/bounded_effects_roundtrip/` with accepted cases (caller, handler, `handle` block, ensured value feeding a `@bound` parameter) and rejected twins (requires violated, requires unknown, ensures violated in `handler`, in `handle`, bad `resume` value). README, spec 0050 and spec 0017 (`[EFFECTS-CONTRACTS]`) updated.
+## Phase 3: Program-Level `dependent` Theory (`Int64`, `MathInt`, Inductives, `match`, Collections) + Differential Oracle
 
-### Phase 2: a `dependent` surface that can talk about programs
+**Implements:** `[VERIFY-REAL-SEMANTICS]`, `[VERIFY-EMBEDDING-ARITH]`, `[VERIFY-FALSIFY-DIFFERENTIAL]`
+**Depends on:** [Milestone 1 (`[PROOF-COMPLETION-KERNEL]`)](proofs/proof-kernel-lean-bridge-and-mathlib.md#milestone-1-complete-the-reference-kernel-proof-completion-kernel)
 
-Depends on [Milestone 1](../../plans/proof-kernel-lean-bridge-and-mathlib.md#milestone-1-complete-the-reference-kernel-proof-completion-kernel). Add `Bool`, `Nat`, `Int`, a bounded `Int64` model with Osprey's overflow semantics, structures, inductives and `match` to the `dependent` surface.
+Upgrades the `dependent` surface and kernel prelude so kernel definitions can express real Osprey programs faithfully.
 
-**Acceptance:** kernel-checked lemmas for `Int64` add/sub/mul overflow conditions matching the compiled runtime on 10,000 random inputs per operation (differential test against the real binary).
+### Checklist
 
-### Phase 3: the `contracts` discipline, with code linked to logic
+- [ ] **3.1 Kernel prelude types:** Add `Bool`, `Nat`, `MathInt`, `BitVec64`, `Int64` (exact two's-complement 64-bit model with `ArithOutcome := ok Int64 | fault ArithKind` matching `[0037-ArithmeticEffects.md]`, including `INT64_MIN % -1 = ok 0` and total `wrap*`/`sat*`/`checked*`), `Float64` (IEEE-754 binary64 predicates + div/rem-by-zero fault), `ByteString` (byte-exact including `\0`), `Seq`, `Set`, `Map`, and `Multiset` to `dependent`.
+- [ ] **3.2 Structures, inductives, and `match` in `dependent`:** Add full user-defined `structure`, `inductive` (including parameterized & mutually recursive types), and exhaustive `match` compiling to kernel recursors (`casesOn`).
+- [ ] **3.3 Kernel-checked arithmetic specification lemmas:** Prove exact overflow/underflow/div-by-zero characterization theorems for `add64`, `sub64`, `mul64`, `neg64`, `abs64`, `intDiv64`, `rem64`, and lossless widening `Int64 -> MathInt` in Lean, replay inside Osprey's proof kernel, and ratchet `proof-coverage-floor.json`.
+- [ ] **3.4 Automated differential fuzzing against compiled binaries (`[VERIFY-FALSIFY-DIFFERENTIAL]`):** Drive 100,000 `@osprey/prop` inputs per arithmetic/bitwise/collection operation (including corner-case flood: `INT64_MIN`, `INT64_MAX`, `-1`, `0`, `1`, powers of 2, shift edges, NUL strings) through BOTH the kernel evaluator and compiled GC, ARC, Ownership, and Wasm32 binaries—requiring 0 divergences.
 
-New package `@osprey/contracts`: steps 1–3 and 5–7 of the pipeline, with producers 1–4. Function contracts only.
+### Acceptance Gate
 
-**Acceptance:**
-- `clamp` and `sumTo` above are accepted; their twins (`result <= hi` changed to `result < hi`; `n - 1` changed to `n`; upper bound removed so overflow is possible; `@decreases` removed) are rejected with the right diagnostic.
-- Changing a function body without changing its contract re-runs its proof (cache keyed on body hash).
-- `grep` finds no hand-written kernel definition of any user function.
+- All `Int64` and collection theorems check inside Osprey's proof kernel on GC, ARC, and Wasm32.
+- 100,000+ differential trials per operation pass with zero mismatches against real compiled binaries.
 
-### Phase 4: automation and outside proofs
+---
 
-Producers 5–6. Counterexamples in diagnostics.
+## Phase 4: `@osprey/contracts` Core — Mechanical AST Embedding, Deterministic Provers (Tiers 1–4), and Fast Falsification
 
-**Acceptance:** a corpus of 50 small verified functions (bounds, search, sorting, sums, parsers) where ≥ 90% prove with no `@proof`; every hammer result is a reconstructed kernel term; an `@proof` whose statement differs from the obligation by one token is rejected.
+**Implements:** `[VERIFY-SURFACE-CLAUSES]`, `[VERIFY-SURFACE-PREDICATES]`, `[VERIFY-SURFACE-MODES]`, `[VERIFY-SURFACE-PROOFS]`, `[VERIFY-EMBEDDING]`, `[VERIFY-PIPELINE]`, `[VERIFY-PROVERS-EVAL]`, `[VERIFY-PROVERS-LIA]`, `[VERIFY-PROVERS-SIMPLIFY]`, `[VERIFY-PROVERS-INDUCTION]`, `[VERIFY-STABILITY-CACHE]`, `[VERIFY-DIAGNOSTICS-FORMAT]`, `[VERIFY-DIAGNOSTICS-COUNTEREXAMPLE]`
 
-### Phase 5: full effect contracts
+Creates `@osprey/contracts` (`src/osprey/packages/contracts/`), closing the gap from ordinary Osprey code to kernel-checked proofs with deterministic v1 automation and sub-second counterexample falsification.
 
-`[VERIFY-EFFECTS]` in `contracts`: value-dependent contracts (`Random.between(lo, hi)` ensures `lo <= result && result <= hi`), `[VERIFY-EFFECTS-ANYWHERE]`, and `@invariant` on handler state.
+### Checklist
 
-**Acceptance:** a two-handler example (production + test) for a contracted `Clock` and `Ledger`. The test handler that returns a negative time or over-withdraws is rejected. A handler in an `hm` module for a contracted effect is rejected. One application mixes `hm`, `bounded` and `contracts` modules and gives identical output on all three backends.
+- [ ] **4.1 Contract annotation parser & 3-mode checker:** Parse `@requires`, `@ensures`, `@recommends`, `@decreases`, `@invariant`, `@type`, `@opaque`, `@reveal`, `@assert`, `@calc`, `@spec`, `@proof`, `@lemma`, and `@ghost` across Default, ML, Python, and TypeScript comment syntaxes using Phase 0's canonical AST. Enforce mode non-interference (`exec` cannot branch on ghost), total/pure predicates, and rejection of unsupported constructs (`[VERIFY-GENERATED]`).
+- [ ] **4.2 Mechanical AST-to-kernel embedder:** Generate kernel definitions for records, unions, `match`, pure functions, `mut` cells (functional state-passing), `try ... finally`, and arithmetic operations directly from canonical AST. Assert via CI grep that zero user benchmark functions have hand-written kernel definitions.
+- [ ] **4.3 Obligation generator + vacuity check:** Emit kernel obligations for `@requires` satisfiability (`[VERIFY-FALSIFY-VACUITY]`), call-site `@requires`, `@ensures`, `Arith` fault freedom, `@decreases` descent + lower bound, loop `@invariant`, `@assert`, and `@calc` steps.
+- [ ] **4.4 Pre-proof fast falsifier (`<= 50 ms` budget):** Wire Phase 2's `@osprey/prop` precondition-derived generators and internal shrinker ahead of/parallel to provers so broken contracts or implementations fail immediately with minimal concrete Osprey witnesses.
+- [ ] **4.5 Deterministic kernel-producing Tiers 1–4:**
+  - Tier 1: Kernel evaluation (`rfl` / `decide`, `@by(compute)`).
+  - Tier 2: Pure-Osprey certified Omega/Cooper LIA solver emitting kernel-replayed proof terms (`@by(lia)`).
+  - Tier 3: Congruence closure, `@opaque`/`@reveal(fuel)` unfolding, `if`/`match` case-splitting + retry Tiers 1–2.
+  - Tier 4: Automatic structural & well-founded `@decreases` induction.
+- [ ] **4.6 Erasure, `hm`↔`contracts` RAC boundary, and proof-term caching:** Erase all verification annotations/ghost code before HM/codegen, generate typed `Result<T, ContractViolation>` RAC wrappers for unverified `hm` callers (`[VERIFY-PIPELINE-BOUNDARY-RAC]`), and cache kernel proof terms keyed on canonical body+contract digest (`[VERIFY-STABILITY-CACHE]`).
+- [ ] **4.7 Acceptance corpus & mutation twins:** Prove `clamp`, `sumTo` (exact Gauss formula + overflow freedom), binary search, safe indexing, bounded ring buffer, and recursive tree traversals across Default, ML, Python, and TypeScript flavors; verify 100% rejection of single-edit mutation twins (`<=` → `<`, `n - 1` → `n`, removed upper bound, removed `@decreases`, vacuous `@requires`, modified body invalidating cache).
 
-## What this does not claim
+### Acceptance Gate
 
-- A proof covers only what its contracts say. Speed, UI and unstated behaviour still need tests.
-- Codegen and the C runtime are trusted until the [IR-to-Lean](../../plans/proof-kernel-lean-bridge-and-mathlib.md#proofs-about-the-compilers-output-ir-lean) work covers them. Diagnostics and docs must say so.
-- `trusted.json` entries (host/FFI contracts) are assumptions, shown as such.
+- All accepted examples pass and all mutation twins reject with AGENTS.md-compliant diagnostics + minimal shrunk counterexamples under GC, ARC, Ownership, and Wasm32 (`0 live objects`).
+- `grep` confirms zero hand-written kernel definitions of any user function; `discipline_purity.rs` green.
 
-## References
+---
 
-- Leino. "Dafny: An automatic program verifier for functional correctness." LPAR 2010.
-- Swamy et al. "Dependent types and multi-monadic effects in F*." POPL 2016.
-- Rondon, Kawaguchi and Jhala. "Liquid types." PLDI 2008.
-- Ho and Protzenko. "Aeneas: Rust verification by functional translation." ICFP 2022.
-- Pugh. "The Omega test." CACM 1992.
-- Böhme and Weber. "Fast LCF-style proof reconstruction for Z3." ITP 2010.
+## Phase 5: Certified Bit-Vectors (LRAT), Proof-Reconstructing SMT Hammer (Alethe/Z3), `@proof`, and Mariposa Stability Gate
+
+**Implements:** `[VERIFY-PROVERS-BITVEC]`, `[VERIFY-PROVERS-NONLINEAR]`, `[VERIFY-PROVERS-HAMMER]`, `[VERIFY-PROVERS-EXTERNAL]`, `[VERIFY-STABILITY-BROADCAST]`, `[VERIFY-STABILITY-TRIGGERS]`, `[VERIFY-STABILITY-MARIPOSA]`, `[VERIFY-FALSIFY-VERIFIER]`
+**Depends on:** [Milestone 2 (`[PROOF-COMPLETION-AUTOMATION]`)](proofs/proof-kernel-lean-bridge-and-mathlib.md#milestone-2-author-proofs-from-lean-source-tactics-and-search-proof-source-stages-proof-completion-automation)
+
+Achieves and surpasses Dafny/Verus SMT automation while strictly enforcing the de Bruijn kernel criterion and eliminating SMT instability.
+
+### Checklist
+
+- [ ] **5.1 Kernel-verified LRAT checker (`@by(bitvec)`):** Implement and formally verify a linear-time LRAT certificate checker inside Osprey's kernel (Lean 4 `bv_decide` parity); wire bit-blasting of `Int64`/`BitVec64` bitwise/shift obligations to CaDiCaL, accepting only kernel-verified LRAT certificates.
+- [ ] **5.2 Scoped nonlinear arithmetic (`@by(nonlinear)`):** Add isolated polynomial normalization and nonlinear query framing with kernel reconstruction.
+- [ ] **5.3 Proof-reconstructing SMT hammer (`@by(smt)`):** Integrate `cvc5` (Alethe proof export + Carcara-style elaboration into kernel terms) and Z3 (LCF-style proof reconstruction). Unreconstructed `unsat` is rejected (`[VERIFY-KERNEL-ONLY]`). Feed concrete `sat` models into `@osprey/prop` concrete replay + shrinking (`[VERIFY-DIAGNOSTICS-COUNTEREXAMPLE]`).
+- [ ] **5.4 External Lean proof import (`// @proof <name> from <file.lean>`):** Check imported proof terms in the kernel and enforce exact alpha-equivalent structural statement equality against the generated obligation (reject even a single-token weakening).
+- [ ] **5.5 Scoped `@broadcast_group`, trigger linter & `osprey verify profile`:** Implement Verus-style `@broadcast` / `@broadcast_group` / `@use_group`, static Leino/Pit-Claudel trigger & matching-loop rejection, and per-obligation solver/instantiation profiler.
+- [ ] **5.6 CI Mariposa stability gate & Storm-style verifier self-fuzzing:** Add CI perturbation runner (20 query mutations per benchmark: symbol renaming, assertion order shuffling, seed sweeps; fail if stability < 95%) plus grammar/mutational fuzzer testing AST embedding, Omega/LIA certifier, LRAT checker, and Alethe reconstructor against the Lean 4 reference oracle (`[PROOF-ORACLE]`).
+- [ ] **5.7 50-function verification benchmark corpus:** Author 50 diverse verified Osprey programs (bounds, binary search, mergesort/quicksort, prefix sums, parsers, UTF-8/NUL string utilities, bit-twiddling, persistent data structures, state machines) with mutation twins.
+
+### Acceptance Gate
+
+- ≥ 90% of the 50-function corpus proves automatically with zero manual `@proof`; 100% of proofs are kernel-checked terms; 100% of single-token `@proof` tampering twins are rejected; Mariposa stability ≥ 95% across CI perturbations.
+
+---
+
+## Phase 6: Full Effect Contracts, Stateful Handlers, Linear `@tracked` Ghost Types, Coinduction, and Concurrent `@protocol` Verification
+
+**Implements:** `[VERIFY-SURFACE-GHOST]`, `[VERIFY-SURFACE-FLAVORS]`, `[VERIFY-EFFECTS-CALLER]`, `[VERIFY-EFFECTS-HANDLER]`, `[VERIFY-EFFECTS-ANYWHERE]`, `[VERIFY-EFFECTS-STATE]`, `[VERIFY-EFFECTS-PROTOCOLS]`, `[VERIFY-OWNERSHIP-BRIDGE]`
+
+Completes full Dafny + Verus feature parity and unleashes Osprey's unique superiority on algebraic effects and structured concurrency.
+
+### Checklist
+
+- [ ] **6.1 Value-dependent algebraic effect contracts in `@osprey/contracts`:** Support arbitrary relational `@requires`/`@ensures` on `effect` operations (e.g., `Random.between(lo, hi)` ensuring `lo <= result && result <= hi`, `Ledger.withdraw`, `Clock.now`), higher-order effect-row polymorphic closure contracts, `control once` (`resume`), `control abort`, `return`, and total `finally` verification.
+- [ ] **6.2 Stateful handler `@invariant` & `@old`:** Verify handler-factory captured cell initialization, per-arm and `finally` invariant preservation, and two-state `@old(cell)` postconditions (e.g., strictly monotonic `Clock`, conservation of funds in `Ledger`).
+- [ ] **6.3 Linear `@tracked` ghost permissions (`[VERIFY-SURFACE-GHOST]`):** Wire `@tracked` bindings into Osprey's annotation-free compile-time ownership checker (`[MEM-OWNERSHIP-STATIC]`) so ghost resources enforce single-ownership linearity (fractional permissions, monotonic counters, resource leases) with zero Rust lifetime syntax and complete erasure before codegen.
+- [ ] **6.4 `@coinductive` specs & lemmas:** Support greatest-fixed-point predicates and co-lemmas for infinite streams, reactive signals (`[STAGE-SIGNALS]`), and `spawnDaemon` fibers.
+- [ ] **6.5 Concurrent fiber `@protocol` state machines (`[VERIFY-EFFECTS-PROTOCOLS]`):** Implement Verus `tokenized_state_machine!`-equivalent `@protocol` declarations generating abstract transitions, inductive protocol invariants, and linear `@tracked` tokens transferable across typed `Channel<T>` messages and `spawn(deadline:)` fibers.
+- [ ] **6.6 Multi-discipline, multi-flavor E2E application:** Build a realistic mixed application combining `hm`, `bounded`, and `contracts` modules across Default, ML, Python, and TypeScript flavors with production + test handlers for `Clock`, `Ledger`, and a concurrent `@protocol` worker pool; verify rejected twins (negative time, over-withdrawal, `hm` handler for contracted effect, duplicated `@tracked` token, broken protocol transition) and byte-identical output across GC, ARC, Ownership, and Wasm32.
+
+### Acceptance Gate
+
+- Full multi-discipline, multi-flavor app and all concurrent/stateful/effect mutation twins pass CI across GC, ARC, Ownership, and Wasm32 (`0 live objects`).
+
+---
+
+## Phase 7: `trusted.json` Supply-Chain Audit, Continuous FFI Fuzzing, 5-Oracle DRT, KLEE Bridge, `ir_lean` Closure, and LSP
+
+**Implements:** `[VERIFY-NO-ESCAPE]`, `[VERIFY-FALSIFY-TRUSTED-FFI]`, `[VERIFY-FALSIFY-DIFFERENTIAL]`, `[VERIFY-FALSIFY-SYMEX]`, `[VERIFY-EMBEDDING-IR-CLOSURE]`, `[VERIFY-TCB-LEDGER]`, `[VERIFY-TCB-AUDIT]`, `[VERIFY-DIAGNOSTICS-LSP]`
+
+Hardens every unproved boundary, closes the source-to-LLVM-IR optimization & trust loop, and delivers world-class IDE ergonomics.
+
+### Checklist
+
+- [ ] **7.1 `trusted.json` provenance ledger & `osprey verify audit`:** Emit deterministic `trusted.json` per package (recording kernel digest, proved obligation count, zero user assumptions, `ir_lean` verified count, and all `extern` contracts with fuzzing telemetry). Wire `osprey verify audit` into `make ci` so undeclared or un-fuzzed `extern` assumptions fail builds.
+- [ ] **7.2 Automated continuous FFI fuzzing (`[VERIFY-FALSIFY-TRUSTED-FFI]`):** Synthesize `@requires`→generator / `@ensures`→oracle fuzz harnesses automatically for every `extern` declaration in `trusted.json`, running under ASan/UBSan/TSan in CI and updating ledger evidence.
+- [ ] **7.3 5-oracle continuous differential fuzzing (`osprey verify diff-fuzz`):** Fuzz contract-valid generated programs across (1) kernel evaluator / Lean 4 oracle, (2) native GC, (3) native ARC, (4) native Ownership, (5) Wasm32 + `ir_lean` `LlvmSubset` (`[IR-LEAN-DIFFERENTIAL]`), asserting identical values, `ArithFault` kinds, effect traces, and `0 live objects`.
+- [ ] **7.4 Unified KLEE symbolic execution bridge (`[VERIFY-FALSIFY-SYMEX]`):** Implement `[SYMEX-HARNESS-TYPED]` (`docs/specs/compiler/KleeCodegen.md`) synthesizing KLEE harnesses directly from `@requires`/`@ensures` (`klee_assume` / `klee_assert`) for `osprey hunt` over C-interop and `hm` boundary modules.
+- [ ] **7.5 Verified `no-overflow` codegen elision proven via `[IR-LEAN]`:** When `@osprey/contracts` proves `Arith` cannot fault, lower verified hot paths without runtime overflow checks and prove the emitted LLVM IR matches source semantics in `ir_lean`, ratcheting `proof-coverage-floor.json` upward.
+- [ ] **7.6 Multi-flavor LSP & VS Code verification UX (`[VERIFY-DIAGNOSTICS-LSP]`):** Forward verification diagnostics, proof-status gutters, `osprey verify profile` hover hotspots, and one-click "Export counterexample to `*.test.osp`" code actions across Default, ML, Python, and TypeScript in `osprey-lsp` and `vscode-extension`.
+
+### Acceptance Gate
+
+- `osprey verify audit`, `osprey verify diff-fuzz`, continuous FFI fuzzing (ASan/UBSan/TSan), and multi-flavor LSP verification E2E tests pass in CI.
+- `proof-coverage-floor.json` strictly exceeds the `v0.41.0` baseline (`ir > 30.37%`, `ir_proved > 91`), and verified overflow-elided hot loops show measurable speedup with zero safety regressions.

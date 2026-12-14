@@ -2,7 +2,7 @@
 # Formal Kernel-Checked Refutations & Invariants for `[ERR-MODEL-OPEN]`
 
 Every theorem below is checked by Lean 4 with ZERO `sorry` and ZERO custom axioms.
-Each theorem formally proves or refutes a specific claim in `docs/plans/error-model.md`.
+Each theorem formally proves or refutes a specific claim in `docs/plans/safety/error-model.md`.
 -/
 
 namespace Osprey.ErrorModelEvidence
