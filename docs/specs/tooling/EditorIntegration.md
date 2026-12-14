@@ -25,6 +25,10 @@ The VS Code integration is a thin client over `[LSP-TRANSPORT]`.
   publication uses the same VSIX artifacts and an independent optional-token
   job, so either registry can succeed alone.
 
+#### Replacing the bundled compiler `[EDITOR-VSIX-BUNDLE-REPLACE]`
+
+`make _vsix_bundle` copies the built compiler to a new file and renames it over `bin/<platform>/osprey`. It never writes into the existing file, because an editor may be running that file as its language server: writing into a running program gets every later reader of it killed on macOS ("Code Signature Invalid") and is refused on Linux ("Text file busy"). The running server keeps the file it started from; the next start uses the new one. [`vsix-bundle-replace.test.mjs`](../../../scripts/ci/vsix-bundle-replace.test.mjs) bundles three times over a running program and reads the result back.
+
 #### Workbench in the VSIX `[EDITOR-VSIX-WORKBENCH]`
 
 The proof workbench is an [Osprey Native](https://github.com/Nimblesite/osprey-native) application. Native owns all of it: its Osprey source, lessons, assets, tests, VS Code host manifest and releases. **This repository holds no workbench code.** The extension only bundles it ([plan](../../plans/delivery/packages-and-split-repositories.md)).
