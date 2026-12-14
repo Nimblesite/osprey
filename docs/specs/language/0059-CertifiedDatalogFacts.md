@@ -32,7 +32,7 @@ reach = Datalog::program ([edge, node], [path, lone], [
 union ColumnType { Integer Text Symbol Lattice { name: String } }
 type Column { name: String ty: ColumnType }
 type Relation { name: String columns: List<Column> }
-union Term { Variable { name: String } Integer { value: Int } Text { value: String } Symbol { name: String } Element { lattice: String value: String } Apply { function: String arguments: List<Term> } }
+union Term { Variable { name: String } Integer { value: Int } Text { value: String } Symbol { name: String } Element { lattice: String value: String } Apply { name: String arguments: List<Term> } }
 type Atom { relation: String terms: List<Term> }
 union Comparison { Equal NotEqual Less LessOrEqual }
 union AggregateOp { Count Sum Min Max }
