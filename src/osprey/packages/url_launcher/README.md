@@ -1,4 +1,4 @@
-# @osprey/url_launcher
+# @osprey/url-launcher
 
 Osprey port of flutter/packages url_launcher 6.3.3. Only `src/` is implemented: the `Link` widget; see [NOTICE.md](NOTICE.md). This is not the official package and is not endorsed by its authors. The upstream README follows verbatim under BSD-3-Clause.
 

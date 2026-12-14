@@ -45,16 +45,16 @@ fn packages() -> Vec<PathBuf> {
 /// Verbatim-upstream Flutter ports not yet proven: `flutter_test` and `go_router` suites still hit
 /// Dart-flavor gaps (relative imports without a namespace, field assignment, `Uri.scheme`), and
 /// `url_launcher` and `window_size` have no suite yet. `flutter` still matches nullable Dart values
-/// as `Result`, not the `Option` the error model now gives them; the Dart flavor is out of CI by the
-/// owner's decision (2026-12-13) until it is finished. They stay in the repository, unpublished and
-/// outside the backend matrix until they pass ([FLAVOR-DART-FLUTTER-PORT-MATRIX], plan 0063).
-const IN_PROGRESS: [&str; 5] = [
-    "flutter",
-    "flutter_test",
-    "go_router",
-    "url_launcher",
-    "window_size",
-];
+/// as `Result`, not the `Option` the error model now gives them. They stay in the repository,
+/// unpublished and outside the backend matrix until they pass, as `unpublished.txt` lists them
+/// ([FLAVOR-DART-FLUTTER-PORT-MATRIX], plan 0063).
+const UNPUBLISHED: &str = include_str!("../../../../osprey/packages/unpublished.txt");
+
+fn unpublished() -> impl Iterator<Item = &'static str> {
+    UNPUBLISHED
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+}
 
 /// Packages whose suite needs a native library this matrix does not install: `@osprey/ferroui`
 /// links `libferroui_capi` and runs in its own `test-ferroui` gate ([FERROUI-RAW]), as
@@ -67,11 +67,10 @@ const OUT_OF_CI: [&str; 1] = ["issue_graph"];
 
 fn in_progress(package: &Path) -> bool {
     package.file_name().is_some_and(|name| {
-        IN_PROGRESS
-            .iter()
-            .chain(&OWN_GATE)
-            .chain(&OUT_OF_CI)
-            .any(|port| name == *port)
+        unpublished()
+            .chain(OWN_GATE)
+            .chain(OUT_OF_CI)
+            .any(|port| name == port)
     })
 }
 

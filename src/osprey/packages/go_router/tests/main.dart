@@ -3,7 +3,7 @@
 import 'package:go_router/path_utils.dart';
 import 'package:go_router/go_router.dart';
 
-/// E2E test suite for `@osprey/go_router` covering upstream `path_utils` and
+/// E2E test suite for `@osprey/go-router` covering upstream `path_utils` and
 /// the full Bookstore route hierarchy (`/sign-in`, `/books/popular`,
 /// `/books/popular/book/:bookId`, `/books/new`, `/books/all`, `/authors`,
 /// `/authors/author/:authorId`, `/settings`).

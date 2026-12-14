@@ -2,7 +2,7 @@
 # Every release ships every Osprey package that changed since ITS OWN last
 # successful publish, and only those [PACKAGE-HOSTED-PUBLISH-CI]
 # [PACKAGE-PUBLISH-ON-CHANGE]. Called by release.yml.
-# It offers ALL packages to publish-packages.yml, whose plan skips each one
+# It offers every publishable package to publish-packages.yml, whose plan skips each one
 # unchanged since its last successful publish run. Measuring "changed" per package,
 # not since the previous tag, means a package that missed a release (v0.41.0
 # shipped none of its 32) goes out on the next one instead of being forgotten.
@@ -16,10 +16,11 @@ TAG=${1:?usage: release-packages.sh <tag>}
 WORKFLOW=publish-packages.yml
 POLL_SECONDS=20
 
+# Every package except those src/osprey/packages/unpublished.txt holds back.
 packages=()
 for manifest in src/osprey/packages/*/osprey.toml; do
   dir=${manifest%/osprey.toml}
-  packages+=("${dir##*/}")
+  grep -qxF "${dir##*/}" src/osprey/packages/unpublished.txt || packages+=("${dir##*/}")
 done
 
 # Main's packages must BE the tag's, or this release would ship code it never tagged.
