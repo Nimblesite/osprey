@@ -32,6 +32,8 @@ struct Syntax {
     one_line: &'static [u8],
     /// Whether `/…/` after an operator is a regular-expression literal.
     regex: bool,
+    /// Whether an `r` before a quote makes the literal raw: no escapes, no holes.
+    raw: bool,
 }
 
 /// Markers of a `/* … */` comment, which does not nest.
@@ -62,6 +64,7 @@ const fn shape(
         holed: b"",
         one_line: b"",
         regex: false,
+        raw: false,
     }
 }
 
@@ -90,6 +93,7 @@ const fn syntax(flavor: Flavor) -> Syntax {
             tripled: b"\"'",
             holed: b"\"'",
             one_line: b"\"'",
+            raw: true,
             ..shape(b"//", DART_BLOCK, b"\"'")
         },
     }
@@ -219,7 +223,7 @@ impl Scanner<'_> {
     /// bracket or a keyword: there a `/` opens a regular expression, where
     /// after a value it divides.
     fn after_operator(&self) -> bool {
-        let before = self.source.get(..self.at).unwrap_or_default().trim_end();
+        let before = self.code_before();
         let word = before
             .rsplit(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'))
             .next()
@@ -230,6 +234,28 @@ impl Scanner<'_> {
                 && !before.ends_with("--");
         }
         BEFORE_REGEX.contains(&word)
+    }
+
+    /// The source before the cursor, without the comments and blanks it ends in.
+    fn code_before(&self) -> &str {
+        let mut before = self.source.get(..self.at).unwrap_or_default().trim_end();
+        for (from, to) in self.spans.iter().rev() {
+            if *to != before.len() {
+                break;
+            }
+            before = before.get(..*from).unwrap_or_default().trim_end();
+        }
+        before
+    }
+
+    /// Whether the quote at the cursor follows an `r` that is a prefix, not
+    /// the end of a name.
+    fn raw(&self) -> bool {
+        let before = self.bytes.get(..self.at).unwrap_or_default();
+        let named = |byte: &u8| byte.is_ascii_alphanumeric() || *byte == b'_' || *byte == b'$';
+        self.syntax.raw
+            && before.last() == Some(&b'r')
+            && !before.iter().rev().nth(1).is_some_and(named)
     }
 
     /// Step over a regular-expression literal: it ends at the first `/`
@@ -265,6 +291,7 @@ impl Scanner<'_> {
 
     fn string(&mut self, quote: u8) {
         let fence = [quote; 3];
+        let raw = self.raw();
         let tripled = self.syntax.tripled.contains(&quote) && self.starts(&fence);
         let close: &[u8] = if tripled {
             &fence
@@ -277,12 +304,12 @@ impl Scanner<'_> {
                 return self.step(close.len());
             } else if byte == b'\n' && !tripled && self.syntax.one_line.contains(&quote) {
                 return;
-            } else if self.syntax.holed.contains(&quote) && self.starts(b"${") {
+            } else if !raw && self.syntax.holed.contains(&quote) && self.starts(b"${") {
                 self.step(2);
                 self.code(true);
                 self.step(1);
             } else {
-                self.step(if byte == b'\\' { 2 } else { 1 });
+                self.step(if byte == b'\\' && !raw { 2 } else { 1 });
             }
         }
     }
@@ -399,6 +426,31 @@ mod tests {
                 at(9, 19, "// eight"),
                 at(10, 20, "// nine"),
                 at(12, 0, "// ten"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_comment_before_a_regex_and_a_dart_raw_string_hide_nothing() {
+        let source = "const x = // note\n  /\"/; // after\nconst y = /* c */ /a\\/\\//; // z\n";
+        assert_eq!(
+            found(source, Flavor::TypeScript),
+            vec![
+                at(1, 10, "// note"),
+                at(2, 7, "// after"),
+                at(3, 10, "/* c */"),
+                at(3, 27, "// z"),
+            ]
+        );
+        // A Dart raw string has no escapes and no holes.
+        let dart = "var a = r'\\'; // one\nvar b = r\"\\\"; // two\nvar car = 'x\\'y'; // three\nvar d = r'${'; // four\n";
+        assert_eq!(
+            found(dart, Flavor::Dart),
+            vec![
+                at(1, 14, "// one"),
+                at(2, 14, "// two"),
+                at(3, 18, "// three"),
+                at(4, 15, "// four"),
             ]
         );
     }
