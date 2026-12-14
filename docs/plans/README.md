@@ -6,7 +6,8 @@ Snapshot: 2026-12-14, v0.41.1, 114 open issues. Recount with `grep -c '^\s*- \[ 
 
 ## Rules
 
-- **A plan holds open work only.** Delete an item when it is done and tested. Delete a plan when its last item goes; move a rule that code cites into `docs/specs/` first. Git keeps the history.
+- ✅ **Tick items as you work.** The moment an item is done and tested, mark it `- [x]` with its commit SHA, in the same commit as the fix. Work with no plan item gets one first: an issue fixed without a tick is invisible.
+- **Ticked items go once a release proves them.** `/verify-release` deletes the items it verified on the released binaries, and a plan when its last item goes; move a rule that code cites into `docs/specs/` first. Git keeps the history.
 - **Every open issue belongs to one workstream below.** A new issue gets a line here and in its plan's **Open issues** line in the same change.
 - **A plan with a few items left is folded into its neighbour**, items word for word, never dropped.
 - **Root before leaves.** Where an issue has sub-issues or blocks another, the root is listed first: fixing it usually closes the rest.

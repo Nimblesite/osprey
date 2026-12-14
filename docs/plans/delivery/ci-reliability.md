@@ -26,6 +26,16 @@ Goal: one exact, fully verified commit reaches each branch push, no parallel age
 
 To locate duplication in a change, run `git diff --no-ext-diff origin/main -- | target/ci-tools/deslop . --diff - --only-changed --nohtml --nojson --output target/deslop-pr`; `make _deslop` (inside `make lint`, hence `make ci`) remains the whole-repository gate within the `.deslop.toml` ceiling. `node scripts/ci/preflight.mjs --list --only='gpui\.yml:|winui\.yml:'` lists the desktop replay commands, each run on its native host. A diagnostic build must surface the first source-proof specialization error [TYPE-EFFECT-PROOF-COUNT].
 
+## Gates and hygiene: done, awaiting verify-release
+
+- [x] [#576](https://github.com/Nimblesite/osprey/issues/576) [DESLOP-HEADROOM] Restore the 0.1-point duplication margin: 3.37% measured against the 3.48% ceiling through shared C test helpers and runtime clean-ups (`4336947e6`, `4a38f05e7`, `cfe399886`, `1f8cb11f9`, `9a1752104`, `3d5ece1b8`, `ed4119255`, `8c3ac3eaa`, `550d6f5fa`, `92559e0cf`, measured in `9ce525bdd`).
+- [x] [#571](https://github.com/Nimblesite/osprey/issues/571) [CI-SUPPLY-CHAIN] Pin every third-party action to a commit SHA and give every workflow a top-level `permissions:` block, with a contract test that fails on either (`3b30eb362`, `677b4a5f4`).
+- [x] [#572](https://github.com/Nimblesite/osprey/issues/572) Move `Cargo.lock` off the yanked serde 1.0.229 and name the repository of every plan path the split moved (`a02a1fbd4`).
+- [x] [#349](https://github.com/Nimblesite/osprey/issues/349) Merge the two identical channel-alias tests into one over eight pairings (`efefcb317`); the pinned Deslop reads the C runtime and parses 326 of 327 ML files.
+- [ ] [#349](https://github.com/Nimblesite/osprey/issues/349) `src/osprey/tests/core/arithmetic/deep_integer_expressions.test.ospml` hits Deslop's 500-level depth limit, so Deslop does not measure it: raise the limit in Deslop, ❌ an exclusion here.
+- [x] Merge `main` at v0.41.1 into the branch and keep the release workflow equal to main's plus the SHA pins (`94cdfe1bb`); the preflight contract counts the thirteenth proof gate (`1fa96cbf5`).
+- [x] Reproduced as already fixed, evidence on each issue: [#232](https://github.com/Nimblesite/osprey/issues/232), [#197](https://github.com/Nimblesite/osprey/issues/197), [#198](https://github.com/Nimblesite/osprey/issues/198), [#225](https://github.com/Nimblesite/osprey/issues/225), [#226](https://github.com/Nimblesite/osprey/issues/226), [#220](https://github.com/Nimblesite/osprey/issues/220), [#215](https://github.com/Nimblesite/osprey/issues/215), [#204](https://github.com/Nimblesite/osprey/issues/204), [#199](https://github.com/Nimblesite/osprey/issues/199).
+
 ## Flake-fix contract
 
 Root-cause fixes only: no retries, no wider timeouts hiding a race, no skipped tests; replace sleep-then-assert with an observable signal. Tick an item only after its suite passes twice in a row under `make -j9`, beside its AddressSanitizer twin. Loopback tests take one process-wide, bindable port block selected before `main`, propagated with `OSP_TEST_PORT_BASE` and read through `test_port(offset)` [CI-TEST-PORTS]; no fixed cross-suite ports or per-translation-unit port bases.

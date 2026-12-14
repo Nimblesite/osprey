@@ -26,7 +26,7 @@ argument-hint: "easy | hard"
 ```sh
 gh issue list --repo Nimblesite/osprey --state open --limit 200 \
   --json number,title,labels,author,createdAt,comments,reactionGroups,body
-grep -c '^\s*- \[ \]' docs/plans/*/*.md        # open items per plan (plans hold open work only)
+grep -c '^\s*- \[ \]' docs/plans/*/*.md        # open items per plan (ticked ones are done, awaiting verify-release)
 ```
 
 An open issue the map does not list is new: add it to its workstream in the map and to its plan's **Open issues** line before you choose.
@@ -73,4 +73,4 @@ Tie-break: the item that unblocks the most other items, then the most 👍 and c
 
 ## 5. Report
 
-One line: the item (issue link or plan file and item), the mode, and why it won. Then start it: bugs go through `/fix-bug` (test first), the rest straight to work. Mid-item, run only its own test or repro; when it is done, run once the tests related to the touched code. ❌ `make ci`, `make test` or whole-repo suites: they run once, in `/release`. Done means tested and committed: delete the finished plan item (a plan holds open work only; delete the plan with its last item) and comment the commit SHA on the issue. ❌ closing issues: only `verify-release` closes them.
+One line: the item (issue link or plan file and item), the mode, and why it won. Then start it: bugs go through `/fix-bug` (test first), the rest straight to work. Mid-item, run only its own test or repro; when it is done, run once the tests related to the touched code. ❌ `make ci`, `make test` or whole-repo suites: they run once, in `/release`. Done means tested and committed: ✅ tick the plan item `- [x]` with the commit SHA in that same commit (add the item first if the work had none; ❌ deleting it, `verify-release` does that) and comment the SHA on the issue. ❌ closing issues: only `verify-release` closes them.

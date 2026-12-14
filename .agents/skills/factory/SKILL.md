@@ -64,7 +64,7 @@ Each turn:
 3. **Do it.** Bugs through `/fix-bug`. Mid-item, run only the item's own test or repro.
 4. **Check once when done:** the tests that cover the code you touched, plus build, format and lint of the touched crate or package. Fix red, rerun only what failed, commit locally. ❌ weakened, skipped or deleted tests.
 5. **Don't push.** Pushing requires `make ci` ([CI-PUSH-LOCK]); commits ship in the release.
-6. **Log and keep the backlog true:** one line in `target/factory/log.md`: item, SHA, `done` or `parked: <why>`. In the same commit as the fix, delete the finished item from its plan (a plan with no items left is deleted) and comment the SHA on its issue. A bug you find on the way becomes an issue, listed in its workstream in `docs/plans/README.md` and in its plan's **Open issues** line.
+6. **Log and keep the backlog true:** one line in `target/factory/log.md`: item, SHA, `done` or `parked: <why>`. ✅ **Tick the item in the same commit as the fix**: `- [x]` with the SHA, in its plan; an issue with no plan item gets one first. ❌ deleting it: ticked items go only after `/verify-release` proves them. Comment the SHA on its issue. A bug you find on the way becomes an issue, listed in its workstream in `docs/plans/README.md` and in its plan's **Open issues** line.
 7. **Clean up:** kill the processes this item started and delete its temporary files and folders; check `df -h .` and CPU before the next item.
 
 🪨 **Stay on the thorny item.** A root issue is never dropped for being large: split it into steps, write them into its plan as items, commit each finished step and carry on. ❌ leaving a root for an easier item further down. Park only an item that needs a user decision or another repository to change first, or a non-root item that won't finish in ~2 hours: commit what passes, patch the rest to `target/parked/`, comment its state on the issue, unclaim it. Physically blocked → iMessage the user, keep going.
@@ -76,7 +76,7 @@ When every agent is DONE, review the whole run before anything ships. Captain sp
 1. **Attack the diff.** Hunt regressions, memory-safety holes, weakened, skipped or deleted tests, lost proofs or a lower proof-coverage figure, duplication and dead code, using the [release-review](../release-review/SKILL.md) checklist. Add one or two pi sessions (`zai/glm-5.4`, `kimi-coding/k3.1-pro`, registered as `OspreyPi<N>`), each given one file set and told to be hostile: assume every change is broken until proven otherwise.
 2. **Protect CI.** Check every change to `.github/workflows/`, the `Makefile`, `scripts/ci/`, dependencies, cache keys, timeouts, test runtime and per-platform paths (Linux, macOS, Windows); nothing may slow, break or flake a CI job, or drop coverage or the proof floor.
 3. **Fix it.** Each confirmed finding goes through `/fix-bug` and is committed. Verify every pi claim yourself; ❌ unreviewed pi output.
-4. **Refresh the backlog.** Captain updates `docs/plans/README.md`: the snapshot line, any workstream the run emptied, and the order if a root issue was fixed. Every open issue must appear in it.
+4. **Refresh the backlog.** Captain updates `docs/plans/README.md`: the snapshot line, any workstream the run emptied, and the order if a root issue was fixed. Every open issue must appear in it, and every item the run finished must be ticked in its plan.
 5. **Repeat** until a full pass finds nothing, then send the captain "FACTORY[<F>] REVIEWED <name>".
 
 ## 4. Release
