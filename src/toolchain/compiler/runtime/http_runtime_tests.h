@@ -57,6 +57,9 @@ char *http_test_filled_body(size_t size, char fill);
 // Asserts `handle` is a response whose body is exactly `want`, then frees it.
 void http_test_expect_reply(int64_t handle, const char *want);
 
+// Asserts the runtime string `got` is exactly `want`, then releases it.
+void http_test_expect_text(char *got, const char *want);
+
 // A raw TCP origin answering with exact bytes, NULs included, defined in
 // http_origin_tests.c.
 #define ORIGIN_PORT test_port(3)

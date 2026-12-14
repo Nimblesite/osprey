@@ -24,11 +24,14 @@ char *http_test_filled_body(size_t size, char fill) {
   return body;
 }
 
+void http_test_expect_text(char *got, const char *want) {
+  assert(got != NULL && strcmp(got, want) == 0);
+  osp_release(got);
+}
+
 void http_test_expect_reply(int64_t handle, const char *want) {
   assert(handle >= 1);
-  char *body = http_response_body(handle);
-  assert(body != NULL && strcmp(body, want) == 0);
-  osp_release(body);
+  http_test_expect_text(http_response_body(handle), want);
   assert(http_response_free(handle) == 0);
 }
 

@@ -62,12 +62,8 @@ void test_client_chunked_response(void) {
   int64_t handle = scripted_get(&origin, "/chunked", &client_id);
   assert(handle >= 1);
   assert(http_response_status(handle) == 200);
-  char *body = http_response_body(handle);
-  assert(body != NULL && strcmp(body, "hello world") == 0);
-  osp_release(body);
-  char *header = http_response_header(handle, wire("x-mixed-case"));
-  assert(header != NULL && strcmp(header, "Yes") == 0);
-  osp_release(header);
+  http_test_expect_text(http_response_body(handle), "hello world");
+  http_test_expect_text(http_response_header(handle, wire("x-mixed-case")), "Yes");
   // A header name that is a prefix of a real one must NOT match.
   assert(http_response_header(handle, wire("X-Mixed")) == NULL);
   assert(http_response_header(handle, NULL) == NULL);
@@ -325,9 +321,7 @@ void test_client_large_response(void) {
   assert(body[0] == 'Z' && body[BIG_BODY - 1] == 'Z');
   osp_release(body);
   // A response with no Transfer-Encoding header is returned unchanged.
-  char *length_header = http_response_header(handle, wire("Content-Length"));
-  assert(length_header != NULL && strcmp(length_header, "12000") == 0);
-  osp_release(length_header);
+  http_test_expect_text(http_response_header(handle, wire("Content-Length")), "12000");
   assert(http_response_free(handle) == 0);
   http_close_client(client_id);
 }
