@@ -71,14 +71,14 @@ fn dependencies_path(entry: &Path) -> PathBuf {
     entry.with_extension("dependencies")
 }
 
-/// One `path digest` line per dependency; an unreadable file is `missing`,
+/// One `path length digest` line per dependency; an unreadable file is `missing`,
 /// so a file that appears or vanishes invalidates the answer too.
 fn dependency_digests(root: &Path, dependencies: &[String]) -> String {
     use std::fmt::Write as _;
     dependencies.iter().fold(String::new(), |mut lines, path| {
         let state = std::fs::read(root.join(path)).map_or_else(
             |_| "missing".to_string(),
-            |bytes| format!("{:016x}", digest(&bytes)),
+            |bytes| format!("{} {:016x}", bytes.len(), digest(&bytes)),
         );
         writeln!(lines, "{path} {state}").unwrap_or_default();
         lines
