@@ -5,5 +5,6 @@ ok 4 - managed sends keep their ownership
 ok 5 - timeouts decide only when nothing is ready
 ok 6 - a fiber wakes a blocked select
 ok 7 - operands evaluate once in order
-1..7
-# tests=7 passed=7 failed=0 skipped=0
+ok 8 - consumer-only and container channels work in select
+1..8
+# tests=8 passed=8 failed=0 skipped=0

@@ -119,12 +119,78 @@ fn operandsEvaluateOnceInOrder() = {
     Success { value: checkAll("operands", [picked == 100, recv(log) == 1, recv(log) == 2, recv(log) == 3, recv(channel) == 10]) }
 }
 
+/// Create a channel whose element type only its consumer sees (#560).
+fn openConsumerChannel() = Channel(4)
+
+/// Consumer-only, empty-list and container-held channels compile and run in select (#560).
+fn consumerOnlyAndContainerChannelsWork() = {
+    let direct = match Channel(4) {
+        Success { value: ch } => select {
+            v = recv(ch) => "recv:" + toString(v)
+            timeout(5) => "timeout"
+        }
+        Error { message: _ } => "err"
+    }
+    let fromHelper = match openConsumerChannel() {
+        Success { value: ch } => select {
+            v = recv(ch) => "recv:" + toString(v)
+            timeout(5) => "timeout"
+        }
+        Error { message: _ } => "err"
+    }
+    use silent <- andThen(Channel(4))
+    let wildcard = select {
+        _ = recv(silent) => "recv"
+        timeout(5) => "timeout"
+    }
+    use emptyLists <- andThen(Channel(1))
+    let sender = spawn(deadline: 600000) send(emptyLists, [])
+    let emptyLen = select {
+        xs = recv(emptyLists) => listLength(xs)
+        timeout(5000) => -1
+    }
+    let senderOk = match await(sender) {
+        Success { value: _ } => true
+        Error { message: _ } => false
+    }
+    use stored <- andThen(Channel(1))
+    send(stored, "from-" + "list")
+    let channels = [stored]
+    let fromList = match listGet(channels, 0) {
+        Success { value: found } => select {
+            s = recv(found) => s
+            timeout(5) => "timeout"
+        }
+        Error { message: _ } => "missing"
+    }
+    use mapped <- andThen(Channel(1))
+    send(mapped, "from-" + "map")
+    let byName = mapSet(Map(), "k", mapped)
+    let fromMap = match mapGet(byName, "k") {
+        Success { value: found } => select {
+            s = recv(found) => s
+            timeout(5) => "timeout"
+        }
+        Error { message: _ } => "missing"
+    }
+    Success { value: checkAll("consumer-only and container channels", [
+                direct == "timeout",
+                fromHelper == "timeout",
+                wildcard == "timeout",
+                senderOk,
+                emptyLen == 0,
+                fromList == "from-list",
+                fromMap == "from-map"
+        ]) }
+}
+
 testCases([
-    { name: "ready arms run in source order", work: fn() => try settledWork(tieBreaksInSourceOrder) ?: expectTrue(false) },
-    { name: "send arms respect capacity", work: fn() => try settledWork(sendArmsRespectCapacity) ?: expectTrue(false) },
-    { name: "receive bindings have the element type", work: fn() => try settledWork(bindingsHaveTheElementType) ?: expectTrue(false) },
-    { name: "managed sends keep their ownership", work: fn() => try settledWork(managedSendsKeepTheirOwnership) ?: expectTrue(false) },
-    { name: "timeouts decide only when nothing is ready", work: fn() => try settledWork(timeoutsDecideOnlyWhenNothingIsReady) ?: expectTrue(false) },
-    { name: "a fiber wakes a blocked select", work: fn() => try settledWork(aFiberWakesABlockedSelect) ?: expectTrue(false) },
-    { name: "operands evaluate once in order", work: fn() => try settledWork(operandsEvaluateOnceInOrder) ?: expectTrue(false) }
+        { name: "ready arms run in source order", work: fn() => try settledWork(tieBreaksInSourceOrder) ?: expectTrue(false) },
+        { name: "send arms respect capacity", work: fn() => try settledWork(sendArmsRespectCapacity) ?: expectTrue(false) },
+        { name: "receive bindings have the element type", work: fn() => try settledWork(bindingsHaveTheElementType) ?: expectTrue(false) },
+        { name: "managed sends keep their ownership", work: fn() => try settledWork(managedSendsKeepTheirOwnership) ?: expectTrue(false) },
+        { name: "timeouts decide only when nothing is ready", work: fn() => try settledWork(timeoutsDecideOnlyWhenNothingIsReady) ?: expectTrue(false) },
+        { name: "a fiber wakes a blocked select", work: fn() => try settledWork(aFiberWakesABlockedSelect) ?: expectTrue(false) },
+        { name: "operands evaluate once in order", work: fn() => try settledWork(operandsEvaluateOnceInOrder) ?: expectTrue(false) },
+        { name: "consumer-only and container channels work in select", work: fn() => try settledWork(consumerOnlyAndContainerChannelsWork) ?: expectTrue(false) }
 ])

@@ -316,14 +316,20 @@ pub(crate) fn load_value(cg: &mut Codegen, v: &Value) -> Value {
     let mut value =
         crate::conv::unbox_from_i64(cg, &bits, inner).with_owner(v.payload_owner.clone());
     value.inferred_type = payload_ty;
-    // A handle payload (`Success { value }` of `Channel(capacity)`) carries
-    // its element ABI as a `let`-bound handle does, so `recv` and `await` on
-    // the binder can unbox what travels [CONCURRENCY-CHANNEL].
-    match value
-        .inferred_type
-        .as_ref()
-        .and_then(|ty| crate::builder::FiberSig::of(&cg.prog, ty))
-    {
+    restore_result_handle(cg, v, value)
+}
+
+/// A handle payload (`Success { value }` of `Channel(capacity)`) carries its
+/// element ABI — including half-known consumer-only channels whose element type
+/// variable was never unified with a sender (#560) — so `recv` and `await` on
+/// the binder can unbox what travels [CONCURRENCY-CHANNEL].
+fn restore_result_handle(cg: &Codegen, source: &Value, mut value: Value) -> Value {
+    let reified = source.reified_element_type(osprey_types::names::RESULT);
+    if value.inferred_type.is_none() && value.reified.is_none() {
+        value.reified.clone_from(&reified);
+    }
+    let handle_ty = value.inferred_type.as_ref().or(reified.as_ref());
+    match handle_ty.and_then(|ty| crate::builder::FiberSig::of(&cg.prog, ty)) {
         Some(sig) if value.fiber_elem.is_none() => sig.restore(value),
         _ => value,
     }
