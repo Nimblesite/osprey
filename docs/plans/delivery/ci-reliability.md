@@ -26,6 +26,13 @@ Goal: one exact, fully verified commit reaches each branch push, no parallel age
 
 To locate duplication in a change, run `git diff --no-ext-diff origin/main -- | target/ci-tools/deslop . --diff - --only-changed --nohtml --nojson --output target/deslop-pr`; `make _deslop` (inside `make lint`, hence `make ci`) remains the whole-repository gate within the `.deslop.toml` ceiling. `node scripts/ci/preflight.mjs --list --only='gpui\.yml:|winui\.yml:'` lists the desktop replay commands, each run on its native host. A diagnostic build must surface the first source-proof specialization error [TYPE-EFFECT-PROOF-COUNT].
 
+## Duplication margin [DESLOP-HEADROOM] ([#576](https://github.com/Nimblesite/osprey/issues/576))
+
+The repository sat at 3.42% against the 3.48% ceiling; the rule needs 3.38% or less, about 250 duplicate lines fewer. Measure a subtree with the pinned release (`cd <dir> && target/ci-tools/deslop . --nohtml --nojson`, then delete its `.deslop/`); the whole-repository figure comes from `make _deslop` at release.
+
+- [ ] Remove about 160 more duplicate lines, then lower `max_duplication_percent` in `.deslop.toml` to the new figure plus 0.1. The C runtime tests went from 2,336 to 2,247 duplicate lines through shared helpers (`ws_race_start`, `ws_upgraded_client`, `http_test_filled_body`, `abandon_start`, `ws_echo_fill`). Next by size, each inside one suite: `fiber_deadline.h` (four copies, 34 lines), `memory_arc_drop.h:130-153` (23), `python_bridge_tests.c:102-132` (14), the `strcmp`-then-release checks in `process_capture_tests.h` and `string_float_tests.c` (23).
+- Leave alone: the `getrandom`, `fopen` and `fork` interposers in `random_entropy_tests.c` and `test_spawn_seam.h` (Linux-only paths), the stack-scrub sequences in `memory_gc_alloc_tests.c` (a helper changes the stack the conservative collector scans), the JSON grammar tables and the `resume_lifo_audit` handler arms.
+
 ## Flake-fix contract
 
 Root-cause fixes only: no retries, no wider timeouts hiding a race, no skipped tests; replace sleep-then-assert with an observable signal. Tick an item only after its suite passes twice in a row under `make -j9`, beside its AddressSanitizer twin. Loopback tests take one process-wide, bindable port block selected before `main`, propagated with `OSP_TEST_PORT_BASE` and read through `test_port(offset)` [CI-TEST-PORTS]; no fixed cross-suite ports or per-translation-unit port bases.
