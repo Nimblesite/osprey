@@ -117,21 +117,27 @@ export function assertRejectParity(files, published, options = {}) {
   assert.deepEqual(report, [], 'every must-reject program shows exactly its golden errors in the editor');
   const closed = gaps.filter((file) => matched.has(file));
   assert.deepEqual(closed, [], 'these now match their goldens: delete them from scripts/ci/editor-parity-known-gaps.json');
+  const stale = options.everyGapTracked ? gaps.filter((file) => !files.includes(file)) : [];
+  assert.deepEqual(stale, [], 'these known gaps name no tracked must-reject program: delete them from scripts/ci/editor-parity-known-gaps.json');
   return matched.size;
 }
 
-export async function runParity({ compiler, root = repo, sweep, open }) {
+// `home` is the checkout this script ships in: only another root (osprey-native's
+// overlay) may run with a narrowed index, so a corpus that leaves this repository's
+// index fails here instead of silently dropping the floors.
+export async function runParity({ compiler, root = repo, home = repo, sweep, open }) {
   const allTracked = tracked(root);
   assert.ok(allTracked.length > 0, 'git index tracks no files');
   const required = mustSweep(root);
   const hasCorpus = required.length > 0;
+  assert.ok(hasCorpus || root !== home, "the book examples and corpus tests are not in this checkout's git index; the sweep cannot narrow here");
   const rejects = tracked(root, ...REJECTS);
   const sweepFn = sweep ?? (() => sweepRepository(compiler, root));
   const swept = assertSweepClean(await sweepFn(), { root, required, trackedFiles: hasCorpus ? null : allTracked });
   if (!hasCorpus && rejects.length === 0) return { swept, exact: 0, rejects: 0, narrowed: true };
   if (rejects.length === 0) assertRejectParity(rejects, new Map(), { root, minFiles: MIN_REJECT_FILES });
   const openFn = open ?? ((files) => openRejects(compiler, files, root));
-  const exact = assertRejectParity(rejects, await openFn(rejects), { root, minFiles: hasCorpus ? MIN_REJECT_FILES : 1 });
+  const exact = assertRejectParity(rejects, await openFn(rejects), { root, minFiles: hasCorpus ? MIN_REJECT_FILES : 1, everyGapTracked: hasCorpus });
   return { swept, exact, rejects: rejects.length, narrowed: !hasCorpus };
 }
 

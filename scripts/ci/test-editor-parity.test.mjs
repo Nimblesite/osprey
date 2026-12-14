@@ -233,6 +233,51 @@ test('#583: completely empty git index fails loudly', async () => {
   }
 });
 
+test('the main checkout never narrows: a corpus missing from its index fails instead of dropping the floors', async () => {
+  const root = makeTempRepo({ 'src/osprey/examples/app/main.ospml': 'main () = 0\n' });
+  try {
+    const run = () => runParity({
+      root,
+      home: root,
+      sweep: async () => new Map([[uri(root, 'src/osprey/examples/app/main.ospml'), []]]),
+      open: async () => new Map(),
+    });
+    await assert.rejects(run, /book examples and corpus tests are not in this checkout's git index/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('on the full corpus a known gap that names no tracked must-reject program fails as stale', async () => {
+  const rejects = Array.from({ length: 300 }, (_, i) => `src/osprey/examples/failscompilation/r_${i}.ospo`);
+  const files = { 'src/osprey/tests/sample.osp': 'print("ok")\n' };
+  for (const file of rejects) Object.assign(files, { [file]: 'bad\n', [`${file}.expectedoutput`]: '1:0: expected\n' });
+  const root = makeTempRepo(files);
+  const gapsAre = (programs) => fs.writeFileSync(path.join(root, 'scripts/ci/editor-parity-known-gaps.json'), JSON.stringify({ programs }));
+  const run = () => runParity({
+    root,
+    sweep: async () => new Map([uri(root, 'src/osprey/tests/sample.osp'), ...Array.from({ length: 950 }, (_, i) => uri(root, `extra_${i}.osp`))].map((u) => [u, []])),
+    open: async (opened) => new Map(opened.map((file) => [uri(root, file), file === rejects[0] ? ['9:9: differs'] : ['1:0: expected']])),
+  });
+  try {
+    fs.mkdirSync(path.join(root, 'scripts/ci'), { recursive: true });
+    gapsAre([rejects[0], GAP]);
+    await assert.rejects(run, (err) => {
+      assert.match(err.message, /name no tracked must-reject program/);
+      assert.match(err.message, /any_open_generic_record\.ospo/);
+      assert.doesNotMatch(err.message, /r_0\.ospo/);
+      return true;
+    });
+    gapsAre([rejects[0]]);
+    const result = await run();
+    assert.equal(result.exact, 299);
+    assert.equal(result.rejects, 300);
+    assert.equal(result.narrowed, false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('committed known-gaps list is readable and non-empty', () => {
   const gaps = knownGaps();
   assert.ok(Array.isArray(gaps) && gaps.length > 0);
