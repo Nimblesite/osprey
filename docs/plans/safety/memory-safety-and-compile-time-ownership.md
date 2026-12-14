@@ -19,6 +19,8 @@ Contracts: [MEM-OWNERSHIP-STATIC](../../specs/compiler/0018-MemoryManagement.md#
 
 ## Ownership analysis and lowering
 
+- [x] [#521](https://github.com/Nimblesite/osprey/issues/521): compile-time ownership supports concrete generic-union rebuilds and managed-word moves with scrutinee borrow tracking (`1eab8ea87`, `3e5c973ce`).
+
 - [ ] Stored values, remaining shapes ([MEM-OWNERSHIP-STATIC-BORROWS]): accept anonymous records that hold a still-read value, list literals nested in other literals, lending values stored in fields typed `Result`, and file-scope bindings as lenders; keep the refusal of any lending value that escapes.
 - [ ] A generic whose return type is a bare type variable, such as `fn keep(x) = x`, without expanding it in its caller or borrowing when the parameter should move [MEM-OWNERSHIP-STATIC-PARAMETERS].
 - [ ] Split field reads ([MEM-OWNERSHIP-STATIC-PATHS]): a binding read only through separate fields gives up each field; add the `single_owner` case in `src/toolchain/crates/osprey-cli/tests/ownership_mode.rs`, a rejection fixture, a ledger theorem and a spec paragraph for the existing `arc/reads.rs` `split`, `arc/moves.rs` `splits_it` and `arc/takes.rs` `last_read` path.
@@ -47,6 +49,9 @@ Contracts: [MEM-OWNERSHIP-STATIC](../../specs/compiler/0018-MemoryManagement.md#
 - [ ] Audit the [compiler proof inventory](../../specs/compiler/0018-MemoryManagement.md#proofs-of-compiled-ownership-code-mem-ownership-static-verification-compiler) against current source, including each mutation control and all three proof-kernel backends; close the remaining MLIR managed-list WASI replay and run the full ownership proof matrix.
 
 ## Runtime hardening
+
+- [x] [#575](https://github.com/Nimblesite/osprey/issues/575) (MS6): centralize abort ABI constants in `osprey-codegen` and contract-test against `abort_ctx.h` (`c098fb6c0`).
+- [ ] [#575](https://github.com/Nimblesite/osprey/issues/575) (MS1): decide and implement default-deny sandbox policy for CLI runs.
 
 - [ ] Extend [MEM-HEAP-CEILING] to Windows and WebAssembly. Replace runtime exits for a full heap, refused builtin allocation and stack exhaustion with typed failure paths ([MEM-REFUSED-STOP]). Start with the existing heap, sort and recursion refusal fixtures.
 - [ ] Identify and fix the remaining runaway-suite inputs; the two historical output names identify no current program and `safetensors/tests` does not reproduce the growth. Check: the implicated suites pass under the cap in GC and ARC with their peaks recorded; an unidentified cache key is not a fix.

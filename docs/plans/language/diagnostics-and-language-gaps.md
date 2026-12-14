@@ -16,7 +16,7 @@ Goal: every compile error lands on the expression that caused it, the checker re
 A program that passes `--check` and then fails in code generation is a false negative ([COMPILER-RED-FAILS]).
 
 - [ ] [#574](https://github.com/Nimblesite/osprey/issues/574): the editor reports the 15 code-generation rejections the CLI reports, and the `listContains` error leaves line 1.
-- [ ] [#578](https://github.com/Nimblesite/osprey/issues/578): TypeScript flavor: reading a missing variant field in a `switch` case is rejected by `--check`.
+- [x] [#578](https://github.com/Nimblesite/osprey/issues/578): TypeScript flavor: reading a missing variant field in a `switch` case is rejected by `--check` (`086a4da9f`).
 - [ ] [#201](https://github.com/Nimblesite/osprey/issues/201): `genfn`'s re-entry diagnostic gets a `failscompilation` case again.
 - [ ] [#371](https://github.com/Nimblesite/osprey/issues/371): compiler error modes: fastfail by default, all messages on request, yolo only by explicit flag and never in CI.
 
@@ -28,7 +28,7 @@ Sub-issues of the review umbrella [#345](https://github.com/Nimblesite/osprey/is
 - [ ] [#464](https://github.com/Nimblesite/osprey/issues/464): a multi-line `match` parses as a lambda body.
 - [ ] [#530](https://github.com/Nimblesite/osprey/issues/530): Default `if` branches accept `let` (item in [the conditionals plan](patterns-conditionals-and-flat-binding.md#ml-conditionals-and-boolean-matches-flavor-ml-if)).
 - [ ] [#433](https://github.com/Nimblesite/osprey/issues/433): Python flavor: a name assigned in both branches of an `if` can be read after it.
-- [ ] [#526](https://github.com/Nimblesite/osprey/issues/526): a `Result` local's name no longer leaks across separate test lambdas (critical; v0.39.0 regression).
+- [x] [#526](https://github.com/Nimblesite/osprey/issues/526): a `Result` local's name no longer leaks across separate test lambdas (critical; v0.39.0 regression, pinned in `0734d6c88`).
 - [ ] [#345](https://github.com/Nimblesite/osprey/issues/345): the remaining rows of the umbrella's table, each reproduced or struck out.
 
 ## 4. Collections

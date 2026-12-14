@@ -28,7 +28,7 @@ To locate duplication in a change, run `git diff --no-ext-diff origin/main -- | 
 
 ## Gates and hygiene: done, awaiting verify-release
 
-- [x] [#576](https://github.com/Nimblesite/osprey/issues/576) [DESLOP-HEADROOM] Restore the 0.1-point duplication margin: 3.37% measured against the 3.48% ceiling through shared C test helpers and runtime clean-ups (`4336947e6`, `4a38f05e7`, `cfe399886`, `1f8cb11f9`, `9a1752104`, `3d5ece1b8`, `ed4119255`, `8c3ac3eaa`, `550d6f5fa`, `92559e0cf`, measured in `9ce525bdd`).
+- [x] [#576](https://github.com/Nimblesite/osprey/issues/576) [DESLOP-HEADROOM] Restore the 0.1-point duplication margin: 3.37% measured against the 3.48% ceiling through shared C test helpers and runtime clean-ups (`4336947e6`, `4a38f05e7`, `cfe399886`, `1f8cb11f9`, `9a1752104`, `3d5ece1b8`, `ed4119255`, `8c3ac3eaa`, `550d6f5fa`, `e9425b00a`, `92559e0cf`, measured in `9ce525bdd`).
 - [x] [#571](https://github.com/Nimblesite/osprey/issues/571) [CI-SUPPLY-CHAIN] Pin every third-party action to a commit SHA and give every workflow a top-level `permissions:` block, with a contract test that fails on either (`3b30eb362`, `677b4a5f4`).
 - [x] [#572](https://github.com/Nimblesite/osprey/issues/572) Move `Cargo.lock` off the yanked serde 1.0.229 and name the repository of every plan path the split moved (`a02a1fbd4`).
 - [x] [#349](https://github.com/Nimblesite/osprey/issues/349) Merge the two identical channel-alias tests into one over eight pairings (`efefcb317`); the pinned Deslop reads the C runtime and parses 326 of 327 ML files.

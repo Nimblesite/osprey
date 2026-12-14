@@ -6,6 +6,10 @@ Contract: the [target model](../../specs/compiler/Targets.md) ([TARGET]), [WASM-
 
 Goal: every program in `src/osprey/tests/` and `src/osprey/examples/` runs on every target, the generated code meets the performance gate, and the GPU, embedded, JavaScript and .NET targets land behind one typed program. The three `src/osprey/tests/*_UNPORTABLE.txt` manifests are the corpus acceptance: a row leaves only when the program works on that target, and `src/toolchain/crates/run_test_corpus.sh` fails on any other change to them.
 
+## Code generation defects
+
+- [x] [#560](https://github.com/Nimblesite/osprey/issues/560) [CONCURRENCY-CHANNEL]: preserve reified and container-held channel element ABI in `select`/`recv` across Default and ML (`3f573dbff`).
+
 ## Target model and emitters [TARGET-PLAN]
 
 Contract: [Targets](../../specs/compiler/Targets.md). This restructure comes first: every later target in this plan lands on it. Each step is test-first and changes no output byte ([TARGET-VERIFY]).
