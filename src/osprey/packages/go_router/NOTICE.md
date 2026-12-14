@@ -1,4 +1,4 @@
-# @osprey/go_router: licensing and upstream acknowledgement
+# @osprey/go-router: licensing and upstream acknowledgement
 
 This package ports [go_router](https://github.com/flutter/packages/tree/go_router-v16.3.0/packages/go_router) 16.3.0 to Osprey's Dart flavor. go_router is BSD-3-Clause licensed, Copyright 2013 The Flutter Authors. `lib/` and `pubspec.yaml` are that upstream release reproduced unchanged as the porting reference, `README.md` carries the upstream README unchanged after an Osprey preface, and `src/` and `tests/` port it. The upstream copyright, conditions and disclaimer are retained in [LICENSES/go_router-BSD-3-Clause.txt](LICENSES/go_router-BSD-3-Clause.txt) and apply to all of that material; where an upstream file header refers to the LICENSE file, it means that file.
 

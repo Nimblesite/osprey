@@ -1,4 +1,4 @@
-# @osprey/url_launcher: licensing and upstream acknowledgement
+# @osprey/url-launcher: licensing and upstream acknowledgement
 
 This package ports [url_launcher](https://github.com/flutter/packages/tree/url_launcher-v6.3.3/packages/url_launcher/url_launcher) 6.3.3 to Osprey's Dart flavor. url_launcher is BSD-3-Clause licensed, Copyright 2013 The Flutter Authors. `lib/` and `pubspec.yaml` are that upstream release reproduced unchanged as the porting reference, `README.md` carries the upstream README unchanged after an Osprey preface, and `src/` ports it. The upstream copyright, conditions and disclaimer are retained in [LICENSES/url_launcher-BSD-3-Clause.txt](LICENSES/url_launcher-BSD-3-Clause.txt) and apply to all of that material; where an upstream file header refers to the LICENSE file, it means that file.
 

@@ -1,4 +1,4 @@
-# @osprey/window_size
+# @osprey/window-size
 
 Osprey port of google/flutter-desktop-embedding window_size 0.1.0. Only `src/` is implemented, and every window operation there is a no-op stub (`getCurrentScreen()` reports a fixed 1280×800 screen), so the platform support below does not apply; see [NOTICE.md](NOTICE.md). This is not the official package and is not endorsed by its authors. The upstream README follows verbatim under Apache-2.0.
 

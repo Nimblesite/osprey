@@ -298,7 +298,7 @@ Package `@osprey/flutter` (`src/osprey/packages/flutter/`) ports enough of Flutt
 
 ## Flutter testing library — [FLAVOR-DART-FLUTTER-TEST]
 
-Package `@osprey/flutter_test` (`src/osprey/packages/flutter_test/`) ports Flutter's `flutter_test` widget testing framework to Dart-flavor Osprey, driven directly against `@osprey/flutter`'s `layoutWidget`, `paintRenderTree`, and `hitTestRenderTree`:
+Package `@osprey/flutter-test` (`src/osprey/packages/flutter_test/`) ports Flutter's `flutter_test` widget testing framework to Dart-flavor Osprey, driven directly against `@osprey/flutter`'s `layoutWidget`, `paintRenderTree`, and `hitTestRenderTree`:
 
 - **[FLAVOR-DART-FLUTTER-TEST-FINDERS]** `src/finders.dart`: `Finder` sum type and `find` constructors (`findText`, `findTextContaining`, `findByKind`, `findByTooltip`, `findByIcon`, `findDescendant`, `findAt`, `findFirst`, `findLast`) plus `findNodes(RenderNode, Finder) -> List<RenderNode>`.
 - **[FLAVOR-DART-FLUTTER-TEST-MATCHERS]** `src/matchers.dart`: `WidgetMatcher` (`findsNothing`, `findsOneWidget`, `findsNWidgets`, `findsWidgets`, `findsAtLeastNWidgets`), `expectFinder` returning `Result<Unit, String>`, plus geometry/value assertion helpers (`expectInt`, `expectDouble`, `expectString`, `expectSize`, `expectOffset`).

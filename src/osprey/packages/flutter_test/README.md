@@ -1,4 +1,4 @@
-# @osprey/flutter_test
+# @osprey/flutter-test
 
 A host-independent widget testing library for `@osprey/flutter`, written in
 Dart-flavor Osprey. It drives the real Osprey Flutter layout, paint, and hit-test

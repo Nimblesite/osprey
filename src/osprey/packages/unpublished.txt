@@ -1,0 +1,12 @@
+# Packages that stay in the repository but never publish, and stay out of the
+# package coverage matrix and backend suites, until their suites pass.
+# The Flutter port: the Dart flavor is out of CI by the owner's decision
+# (2026-12-13) until it is finished (issue #504, plan 0063,
+# [FLAVOR-DART-FLUTTER-PORT-MATRIX]).
+# Read by scripts/ci/release-packages.sh, scripts/packages/package_coverage_projects.py
+# and src/toolchain/crates/osprey-cli/tests/python_packages.rs.
+flutter
+flutter_test
+go_router
+url_launcher
+window_size

@@ -219,7 +219,7 @@ fn packages_dir() -> std::path::PathBuf {
 }
 
 /// Flutter's own widget tests, copied unchanged from flutter/flutter into
-/// `@osprey/flutter_test`, parse with no syntax errors: the Dart flavor accepts
+/// `@osprey/flutter-test`, parse with no syntax errors: the Dart flavor accepts
 /// full Dart syntax before lowering ([FLAVOR-DART-CST]).
 #[test]
 fn upstream_flutter_tests_parse_without_syntax_errors() {
