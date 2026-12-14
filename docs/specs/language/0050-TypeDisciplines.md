@@ -99,24 +99,31 @@ Because every erased module passes `check_program`, a discipline cannot introduc
 The checker is a separate process so that the compiler links no discipline, a checker fault cannot take the compiler down, and a discipline can be any size. One request on standard input, one response on standard output, JSON, in the style of the language server of [spec 0020](../tooling/0020-LanguageServerAndEditors.md):
 
 ```json
-{ "version": 1,
-  "module": { "path": "src/Group/Basic.ospml", "flavor": "ml", "source": "..." },
-  "imports": [ { "name": "Core.Nat", "discipline": "hm", "signature": "signature ... " } ],
-  "options": { "project_root": "...", "cache_dir": "..." } }
+{ "version": 3,
+  "module": { "path": "src/Group/Basic.ospml", "flavor": "ml", "source": "...",
+              "ast": { "program": { "statements": [ { "kind": "Function", "name": "double", "position": { "line": 2, "column": 0 } } ] },
+                       "comments": [ { "line": 1, "column": 0, "text": "// @requires n > 0" } ] } },
+  "imports": [ { "name": "Core.Nat", "discipline": "hm", "signature": "signature ... ", "omitted": [], "effect_disciplines": {} } ],
+  "options": { "project_root": "...", "cache_dir": "...", "compiler": "..." } }
 ```
 
 ```json
-{ "version": 1,
+{ "version": 3,
   "result": "accepted",
   "signature": "signature Group.Basic\n    mul_inv_cancel_left : ...",
   "erased": { "flavor": "ml", "source": "..." },
-  "diagnostics": [] }
+  "diagnostics": [],
+  "effect_disciplines": { "Vault::Ledger": "contracts" } }
 ```
 
 - `imports[].signature` is the export signature of each imported module in ML signature syntax, whatever discipline produced it; a checker reads HM signatures and nothing else about other modules. Imports are supplied in dependency order; the checker never reads source files itself.
 - `diagnostics[]` carry `code`, `severity`, `range` and `message`; the compiler prefixes `code` with `<name>/` and prints them through the ordinary diagnostic channel, so editors and `osprey check` show a discipline's error exactly as they show a type error.
 - A checker that exits non-zero without a well-formed response, exceeds the per-module time limit of `[discipline].timeout_seconds` (default 600), or writes an erased module the frontend cannot parse, yields one `discipline-error` with the exit status and the captured stderr tail. The compiler never panics on checker output.
-- The protocol is versioned; a checker that answers with an unsupported `version` is a `discipline-error`.
+- The protocol is versioned; a checker that answers with an unsupported `version` is a `discipline-error`. The compiler speaks **version 3**: version 2 added `imports[]` and `omitted[]`, version 3 added `module.ast` and `effect_disciplines`.
+- `[TYPES-DISCIPLINE-PROTOCOL-AST]` `module.ast` is the canonical AST of the module ([VERIFY-EMBEDDING-AST](0058-ContractsAndVerifiedCode.md#7-canonical-ast-embedding-and-end-to-end-semantics-verify-embedding)), the one tree every flavor lowers to, so a checker reads structure instead of scanning text. `program` encodes each node of `src/toolchain/schemas/ast.td`: a type is an object of its fields, a union variant an object whose `kind` is the variant name with positional slots `_0`, `_1`; an optional field is `null` when absent; a position is `{ "line", "column" }` (1-based line, 0-based byte column). A block that only wraps one expression is that expression. `comments` lists every comment of the source in order, markers included, at the position it starts. The encoder is generated from the schema (`make models`), so a new node is exported the moment it exists. `ast` is `null` when the frontend of the module's flavor reports a syntax error: the module is then written in the checker's own language, and `source` is all there is.
+- `[TYPES-DISCIPLINE-PROTOCOL-GUARD]` `effect_disciplines` in a response maps an effect of the module, by its path inside the namespace (`Module::Effect`), to the discipline every module that installs a handler for it must be checked by ([VERIFY-EFFECTS-ANYWHERE](0058-ContractsAndVerifiedCode.md#6-contracts-on-algebraic-effects-handlers-and-concurrent-protocols-verify-effects)). The compiler compares the names and never reads them: a `handle` or `handler` for a tagged effect in a module checked by anything else, `hm` included, is refused where the effect resolves, with `Cannot install a handler for effect 'E' in an 'hm' module because 'E' requires discipline 'D'. Add '// osprey: types=D' to this module or move the handler into a 'D' module.` Performing a tagged effect is unrestricted. Each import carries the tags of the module it names, so a checker knows which imported effects are guarded.
+- A cached response is reused only for the same request line (module source with its comments, its AST and the signatures of its imports) answered by the same checker binary beside the same compiler ([VERIFY-STABILITY-CACHE](0058-ContractsAndVerifiedCode.md)), while every file the response lists under `dependencies` is unchanged.
+- A checker's signatures are declared in the namespace of the module ascribed to them: inside the file-scoped `namespace` of the erased module when it has one.
 - A checker may answer `"capabilities"` to a probe request listing optional services it offers to the language server (hover, goal state at a position, code actions); each is a separate request type in the same protocol and the language server forwards them unchanged. A discipline without them has plain file-level diagnostics and nothing else, which is complete.
 
 - A response may list `dependencies[]`: files outside the request the checker read to decide (a proof certificate, say), relative to the project root. A reply that names none read nothing else.

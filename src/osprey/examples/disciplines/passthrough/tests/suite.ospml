@@ -81,7 +81,7 @@ module Tests
     scratch = "/tmp/x.ospml"
     scratchLine = "/tmp/x.ospml:5:25: The types `string` and `int` do not match. Change one side so both have the same type.\n"
     sampleSignature = "signature M\n    twice : (int) -> int\n"
-    acceptedExpected = "{\"version\":2,\"result\":\"accepted\",\"signature\":\"signature M\\n    twice : (int) -> int\\n\",\"erased\":{\"flavor\":\"ml\",\"source\":\"namespace a\\n\"},\"diagnostics\":[]}"
+    acceptedExpected = "{\"version\":3,\"result\":\"accepted\",\"signature\":\"signature M\\n    twice : (int) -> int\\n\",\"erased\":{\"flavor\":\"ml\",\"source\":\"namespace a\\n\"},\"diagnostics\":[]}"
     (** The exact protocol JSON lines the replies under test must spell, built by the same `rejectedLine` the checker answers with. *)
     rejectedExpected () = rejectedLine ("check", "5", "25", "bad")
     internalExpected () = internalLine "boom"

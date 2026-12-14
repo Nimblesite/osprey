@@ -58,7 +58,7 @@ module Protocol
         test ("rejects an argument to the second of two bounded parameters", \() =>
             expect (ask (where, secondBoundSource (), stub where), rejected [range (13, 8, "b", "add", "[31, 31]", "[20, 30]")]))
         test ("a malformed request is one internal diagnostic, not an empty answer", \() =>
-            expect (askText (where, "{\"version\":2}"), rejected [Expected(code = "internal", line = 0, column = 0, message = "the request line is not one JSON object of the checker protocol")]))
+            expect (askText (where, "{\"version\":3}"), rejected [Expected(code = "internal", line = 0, column = 0, message = "the request line is not one JSON object of the checker protocol")]))
         test ("a compiler that refuses the erased module is a check rejection", \() =>
             expect (ask (where, plainSource (), failingStub where), rejected [Expected(code = "check", line = 0, column = 0, message = "the erased module did not pass the compiler: fixture: the erased module does not infer")]))
 
@@ -105,7 +105,7 @@ module Protocol
 
     requestFor (where, source, compiler) =
         JsonObject [
-            field ("version", JsonInt 2),
+            field ("version", JsonInt 3),
             field ("module", JsonObject [field ("path", JsonString "demo/rate.ospml"), field ("flavor", JsonString "ml"), field ("source", JsonString source)]),
             field ("imports", JsonArray []),
             field ("options", JsonObject [field ("project_root", JsonString "."), field ("cache_dir", JsonString where.scratch), field ("compiler", JsonString compiler)])
@@ -113,7 +113,7 @@ module Protocol
 
     accepted (sig, erased) =
         encoded (JsonObject [
-            field ("version", JsonInt 2),
+            field ("version", JsonInt 3),
             field ("result", JsonString "accepted"),
             field ("signature", JsonString sig),
             field ("erased", JsonObject [field ("flavor", JsonString "ml"), field ("source", JsonString erased)]),
@@ -123,7 +123,7 @@ module Protocol
 
     rejected (problems) =
         encoded (JsonObject [
-            field ("version", JsonInt 2),
+            field ("version", JsonInt 3),
             field ("result", JsonString "rejected"),
             field ("diagnostics", JsonArray (mapList problems described)),
             field ("dependencies", JsonArray [])

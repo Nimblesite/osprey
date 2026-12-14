@@ -19,6 +19,7 @@ mod kernel;
 pub use kernel::kernel_runtime_effects;
 mod lower_static;
 mod model;
+mod model_json;
 pub use model::*;
 
 /// The built-in a `spawnDaemon(token) body` worker opens with: it takes
@@ -39,6 +40,7 @@ pub mod stage;
 mod stage_rows;
 pub mod stmt_meta;
 pub mod symbol;
+pub mod to_json;
 mod visit;
 pub use documented::Documented;
 pub use handler_value::{handler_function, handler_value, Clauses};

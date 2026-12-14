@@ -91,6 +91,7 @@ mod annotation_edits;
 mod annotation_edits_tests;
 mod binding_ranges;
 pub(crate) mod closing_runs;
+pub mod comments;
 mod dart;
 mod default;
 mod desugar;

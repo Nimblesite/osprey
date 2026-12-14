@@ -5,7 +5,7 @@ namespace bounded
 module Checker
     (** The protocol version this checker speaks; the compiler refuses another, so
         an answer to a request too broken to carry a version says this. *)
-    protocolVersion = 2
+    protocolVersion = 3
 
     (** The erased module did not pass the compiler. *)
     codeCheck = "check"

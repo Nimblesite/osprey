@@ -95,12 +95,26 @@ impl CheckerRunner for ProcessRunner {
         run_executable(&executable, &discipline.root, request, deadline)
     }
 
-    /// The bytes of the built checker, so a request is never answered across a
-    /// rebuild of the binary that would answer it.
+    /// The bytes of the built checker and of the compiler it delegates to
+    /// ([VERIFY-STABILITY-CACHE]), so a request is never answered across a
+    /// rebuild of either: a new compiler can infer another signature for the
+    /// same erased module even when the checker's own bytes did not change.
     fn binary_digest(&self, discipline: &Discipline) -> Result<u64, String> {
         let executable = self.executable(discipline, deadline_after(discipline.timeout)?)?;
-        super::inputs::file_digest(&executable, "has no readable built checker at")
+        let checker = super::inputs::file_digest(&executable, "has no readable built checker at")?;
+        Ok(identity(
+            checker,
+            super::inputs::compiler_digest(&self.compiler)?,
+        ))
     }
+}
+
+/// One identity for a checker binary and the compiler beside it.
+pub(super) fn identity(checker: u64, compiler: u64) -> u64 {
+    use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+    let mut hasher = DefaultHasher::new();
+    (checker, compiler).hash(&mut hasher);
+    hasher.finish()
 }
 
 /// The one deadline a request runs under.

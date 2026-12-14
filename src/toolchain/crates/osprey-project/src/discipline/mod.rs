@@ -12,6 +12,7 @@ mod erase;
 mod imports;
 mod inputs;
 pub mod protocol;
+mod protocol_model;
 mod prune;
 mod registry;
 mod runner;

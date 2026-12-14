@@ -224,15 +224,16 @@ fn accepted_module_is_replaced_by_its_erased_form_under_its_signature() {
     let erased = &out[0];
     assert_eq!(erased.discipline.as_deref(), Some("bounded"));
     assert_eq!(erased.source, ERASED);
-    assert!(
-        matches!(erased.program.statements.first(), Some(Stmt::Signature { name, .. }) if name == "Nat")
+    // The signature is declared in the module's own namespace: above the
+    // `namespace` line it would land in the project's default one, and a
+    // project whose default differs would not find it.
+    let [Stmt::Namespace { body, .. }] = erased.program.statements.as_slice() else {
+        panic!("one file-scoped namespace: {:?}", erased.program.statements);
+    };
+    assert!(matches!(body.first(), Some(Stmt::Signature { name, .. }) if name == "Nat"));
+    let ascribed = body.iter().any(
+        |m| matches!(m, Stmt::Module { signature: Some(a), .. } if a.path.segments == ["Nat"]),
     );
-    let ascribed = erased.program.statements.iter().any(|s| match s {
-        Stmt::Namespace { body, .. } => body.iter().any(
-            |m| matches!(m, Stmt::Module { signature: Some(a), .. } if a.path.segments == ["Nat"]),
-        ),
-        _ => false,
-    });
     assert!(ascribed, "module Nat is ascribed to signature Nat");
     assert_eq!(out[1].discipline, None);
 }
@@ -256,16 +257,20 @@ fn every_checker_fault_is_a_discipline_error() {
     let crash: Result<&str, &str> = Err("exited with an error with no response: boom");
     let timeout: Result<&str, &str> = Err("exceeded its time limit of 1 seconds");
     let malformed: Result<&str, &str> = Ok("{not json");
-    let wrong_version = accepted(SIGNATURE, ERASED).replace("\"version\":2", "\"version\":3");
+    let wrong_version = accepted(SIGNATURE, ERASED).replace("\"version\":3", "\"version\":2");
     let unparsable = accepted(SIGNATURE, "module Nat\n    export zero = = 0\n");
     let unsigned = accepted("", ERASED);
-    let no_erased = r#"{"version":2,"result":"accepted","signature":"","diagnostics":[]}"#;
+    let no_erased = r#"{"version":3,"result":"accepted","signature":"","diagnostics":[]}"#;
     let missing = "wrote no signature for module `Nat`";
     let cases: [(&str, Result<&str, &str>, &str); 7] = [
         ("crash", crash, "boom"),
         ("timeout", timeout, "time limit"),
         ("malformed", malformed, "malformed JSON"),
-        ("version", Ok(&wrong_version), "protocol version 3"),
+        (
+            "version",
+            Ok(&wrong_version),
+            "protocol version 2 but this compiler speaks 3",
+        ),
         ("unparsable", Ok(&unparsable), "cannot parse"),
         ("unsigned", Ok(&unsigned), missing),
         ("noerased", Ok(no_erased), "no erased module"),
@@ -325,7 +330,7 @@ fn a_cached_result_is_keyed_by_the_request_and_the_checker_binary() {
             runner.binary.set(runner.binary.get() + u64::from(rebuilt));
         }
         assert_eq!(runner.calls.get(), calls, "{why}");
-        assert!(Response::parse("{\"version\":2,\"result\":\"maybe\"}").is_err());
+        assert!(Response::parse("{\"version\":3,\"result\":\"maybe\"}").is_err());
         drop(std::fs::remove_dir_all(&config.directory));
     }
 }
@@ -422,8 +427,10 @@ fn an_hm_module_nobody_disciplined_imports_is_never_inferred_on_its_own() {
     assert_eq!(imports, Some(0));
 }
 
+mod canonical_ast;
 mod checker_faults;
 mod checker_inputs;
+mod guarded_effects;
 
 /// A theorem line, an import and a module in a dependent module, written in
 /// syntax only the checker reads ([PROOF-SOURCE-DISCIPLINE]).

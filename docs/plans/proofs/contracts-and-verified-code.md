@@ -1,7 +1,7 @@
 # Delivery Plan: Contracts, Verified Code, and Unified Falsification [VERIFY]
 
 **Normative specification:** [0058-ContractsAndVerifiedCode.md](../../specs/language/0058-ContractsAndVerifiedCode.md) (`[VERIFY]`).
-**Status:** Not started (baseline anchored to `v0.41.0` / `9be857582`). Every phase closes **only** when all acceptance gates pass in CI across GC, Perceus ARC, Compile-Time Ownership (where accepted), and WebAssembly (`wasm32`), with `discipline_purity.rs` green and `proof-coverage-floor.json` strictly ratcheted upward.
+**Status:** Phase 0 implemented except the generated Osprey codecs of 0.1 (baseline anchored to `v0.41.0` / `9be857582`). Every phase closes **only** when all acceptance gates pass in CI across GC, Perceus ARC, Compile-Time Ownership (where accepted), and WebAssembly (`wasm32`), with `discipline_purity.rs` green and `proof-coverage-floor.json` strictly ratcheted upward.
 
 > **Stabilization override.** The user authorizes this work despite stabilization mode in AGENTS.md. Every other AGENTS.md rule still applies (test-first, no panics, typed `Result`, files < 500 LOC, functions < 20 LOC, zero theory in `src/toolchain/crates/`, no AST changes for flavors or verification, deslop headroom, `EMITTED IR PROVED` ratchet-only, zero new third-party dependencies without strict justification).
 
@@ -48,14 +48,20 @@ Eliminates brittle regex/line-scanning from all type disciplines without putting
 ### Checklist
 
 - [ ] **0.1 Declare Protocol v3 and `trusted.json` schemas in `typeDiagram`:** Author canonical `.td` models for Protocol v3 (`Request`, `Response`, `CanonicalAstExport`, `EffectDisciplineTag`, `Diagnostic`) and `TrustedLedger` (`[VERIFY-TCB-LEDGER]`), generating matching Rust and Osprey codecs.
-- [ ] **0.2 Theory-agnostic canonical AST export (`--ast-json` / Protocol v3 `ast` field):** Expose the existing post-desugaring canonical AST plus exact file/line/column spans and attached doc/comment trivia in `src/toolchain/crates/osprey-project/src/discipline/protocol.rs` (Protocol v3, preserving zero AST changes across Default, ML, Python, and TypeScript flavors).
-- [ ] **0.3 Opaque discipline-guard tags on exported effects (`[VERIFY-EFFECTS-ANYWHERE]`):** Extend exported module signatures with an opaque `effect_disciplines: Map<EffectName, DisciplineName>` map populated by a discipline's `Response`. Teach `osprey-types` to reject any `handler` or `handle` block targeting an effect whose required discipline differs from the current module's `types=` marker—using zero theory words or hardcoded discipline names.
-- [ ] **0.4 Key discipline result caches by full theory & body digests (`[VERIFY-STABILITY-CACHE]`):** Upgrade `src/toolchain/crates/osprey-project/src/discipline/cache.rs` to key on `(module_body_digest, comment_digest, discipline_package_digest, imported_signature_digests, compiler_digest)`.
-- [ ] **0.5 Tests first:** Add integration tests in `osprey-project` verifying: (a) identical canonical AST JSON emitted across equivalent Default, ML, Python, and TypeScript modules; (b) `hm` module handling a discipline-tagged effect is rejected with the exact diagnostic; (c) markerless `hm` programs compile byte-for-byte identically (`[TYPES-DISCIPLINE-NO-HARM]`); (d) `discipline_purity.rs` stays 100% green.
+  - [x] Protocol v3 declared in `src/toolchain/schemas/discipline.td`; `make models` generates the Rust model (`discipline/protocol_model.rs`), and `_check_programs` fails when they differ.
+  - [x] `TrustedLedger` declared in `src/toolchain/schemas/trusted.td`.
+  - [x] Canonical AST JSON encoder generated from `src/toolchain/schemas/ast.td` (`osprey-ast/src/model_json.rs`).
+  - [ ] Osprey codecs generated from the same schemas (lands with 1.1, the first Osprey reader of `module.ast`).
+- [x] **0.2 Theory-agnostic canonical AST export (`--ast-json` / Protocol v3 `ast` field):** Expose the existing post-desugaring canonical AST plus exact file/line/column spans and attached doc/comment trivia in `src/toolchain/crates/osprey-project/src/discipline/protocol.rs` (Protocol v3, preserving zero AST changes across Default, ML, Python, and TypeScript flavors).
+- [x] **0.3 Opaque discipline-guard tags on exported effects (`[VERIFY-EFFECTS-ANYWHERE]`):** Extend exported module signatures with an opaque `effect_disciplines: Map<EffectName, DisciplineName>` map populated by a discipline's `Response`. Teach `osprey-types` to reject any `handler` or `handle` block targeting an effect whose required discipline differs from the current module's `types=` marker—using zero theory words or hardcoded discipline names.
+- [x] **0.4 Key discipline result caches by full theory & body digests (`[VERIFY-STABILITY-CACHE]`):** Upgrade `src/toolchain/crates/osprey-project/src/discipline/cache.rs` to key on `(module_body_digest, comment_digest, discipline_package_digest, imported_signature_digests, compiler_digest)`.
+- [x] **0.5 Tests first:** Add integration tests in `osprey-project` verifying: (a) identical canonical AST JSON emitted across equivalent Default, ML, Python, and TypeScript modules; (b) `hm` module handling a discipline-tagged effect is rejected with the exact diagnostic; (c) markerless `hm` programs compile byte-for-byte identically (`[TYPES-DISCIPLINE-NO-HARM]`); (d) `discipline_purity.rs` stays 100% green.
 
 ### Acceptance Gate
 
 - `make _test_disciplines` and `discipline_purity.rs` pass under GC, ARC, and Wasm32.
+
+**Phase 0 notes.** The guard is enforced in the assembler (`osprey-project/src/effect_guard.rs`), where a handled effect resolves to its declaration and each source's discipline is known, rather than in `osprey-types`, which never sees a module's discipline. The export is the Protocol v3 `ast` field; no `--ast-json` flag was added. The cache key is the request line (module source with comments, AST, import signatures) plus one identity of the checker binary and the compiler beside it. Phase 0 also fixed a seam defect: a checker's signatures were declared above the erased module's file-scoped `namespace`, so a disciplined module outside the project's default namespace failed with `unknown signature`.
 - Zero new theory words or discipline names in `src/toolchain/crates/`.
 
 ---

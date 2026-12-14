@@ -55,7 +55,10 @@ pub(super) fn erased_source(
         flavor,
         source: erased.source,
         program,
-        discipline: Some(discipline.name.clone()),
+        discipline: Some(crate::Checked {
+            name: discipline.name.clone(),
+            effect_disciplines: response.effect_disciplines,
+        }),
     })
 }
 
@@ -108,7 +111,7 @@ fn parse(
     }
 }
 
-/// Prepend the signature statements and ascribe every module to the signature
+/// Declare the signature statements and ascribe every module to the signature
 /// of its own name; a module the checker wrote no signature for is the
 /// checker's fault ([TYPES-DISCIPLINE-SEAM]).
 fn ascribe(
@@ -133,10 +136,36 @@ fn ascribe(
             &format!("wrote no signature for module `{module}`"),
         ));
     }
-    let mut statements = signatures.statements.clone();
-    statements.append(&mut program.statements);
-    program.statements = statements;
+    declare(&mut program.statements, &signatures.statements);
     Ok(())
+}
+
+/// Put each signature in front of the statements that hold the module
+/// ascribed to it: at the top level, or inside the file-scoped `namespace`
+/// the module lives in. A signature above that `namespace` would be declared
+/// in the project's default namespace, where the module never looks.
+fn declare(statements: &mut Vec<Stmt>, signatures: &[Stmt]) {
+    for statement in statements.iter_mut() {
+        if let Stmt::Namespace { body, .. } = statement {
+            declare(body, signatures);
+        }
+    }
+    let here: Vec<Stmt> = signatures
+        .iter()
+        .filter(|one| ascribes(statements, one))
+        .cloned()
+        .collect();
+    drop(statements.splice(0..0, here));
+}
+
+/// Whether a module directly in `statements` is ascribed to `signature`.
+fn ascribes(statements: &[Stmt], signature: &Stmt) -> bool {
+    let Stmt::Signature { name, .. } = signature else {
+        return false;
+    };
+    statements.iter().any(|statement| {
+        matches!(statement, Stmt::Module { path, .. } if path.segments.join("::") == *name)
+    })
 }
 
 /// Ascribe modules at the top level and inside file-scoped namespaces,

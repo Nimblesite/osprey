@@ -33,6 +33,14 @@ def word(token):
             return "bool"
         case "U32":
             return "u32"
+        case "U64":
+            return "u64"
+        case "Usize":
+            return "usize"
+        case "Map":
+            return "std::collections::BTreeMap"
+        case "Json":
+            return "serde_json::Value"
         case "List":
             return "Vec"
         case _:
@@ -103,6 +111,8 @@ def directive(state, t):
     if startsWith(t, "#: derive "):
         extra = unwrap_or(replace(drop(t, 10), " ", ", "), "")
         return State(out=state.out, scope=state.scope, derives=f", {extra}", visibility=state.visibility, skip=False)
+    elif startsWith(t, "#: attr "):
+        return keep(state, [f"{indent(state)}#[{drop(t, 8)}]"])
     elif t == "#: crate":
         return State(out=state.out, scope=state.scope, derives=state.derives, visibility="pub(crate) ", skip=False)
     else:

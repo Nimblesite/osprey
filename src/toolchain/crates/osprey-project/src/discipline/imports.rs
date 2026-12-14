@@ -178,13 +178,23 @@ impl Exports {
     /// Record the signature blocks a checker wrote for `source`.
     pub(super) fn record_checked(&mut self, source: &SourceFile, discipline: &str, text: &str) {
         let namespace = first_namespace(source);
+        let tags = source
+            .discipline
+            .as_ref()
+            .map(|checked| &checked.effect_disciplines);
         for (module, block) in blocks(text) {
-            self.insert(
-                format!("{namespace}::{module}"),
-                discipline,
-                block,
-                Vec::new(),
-            );
+            let key = format!("{namespace}::{module}");
+            self.insert(key.clone(), discipline, block, Vec::new());
+            let guarded = tags
+                .into_iter()
+                .flatten()
+                .filter(|(effect, _)| within(effect, &module));
+            let guarded = guarded
+                .map(|(effect, name)| (effect.clone(), name.clone()))
+                .collect();
+            if let Some(import) = self.signatures.get_mut(&key) {
+                import.effect_disciplines = guarded;
+            }
         }
     }
 
@@ -229,9 +239,17 @@ impl Exports {
                 discipline: discipline.to_string(),
                 signature,
                 omitted,
+                effect_disciplines: BTreeMap::new(),
             },
         ));
     }
+}
+
+/// Whether the effect path `effect` (`Module::Effect`) is declared in `module`.
+fn within(effect: &str, module: &str) -> bool {
+    effect
+        .strip_prefix(module)
+        .is_some_and(|rest| rest.starts_with("::"))
 }
 
 /// The inferred types of a module that type-checks; the first type error

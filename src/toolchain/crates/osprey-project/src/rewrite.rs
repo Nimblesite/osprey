@@ -397,8 +397,10 @@ impl Resolver<'_> {
                 body,
                 return_clause,
                 finally,
+                position,
                 ..
             } => {
+                self.guard_handler(effect, context, locals, *position);
                 self.rewrite_effect_name(effect, context, locals);
                 self.rewrite_expr(body, context, locals);
                 for clause in return_clause.iter_mut().chain(finally.iter_mut()) {

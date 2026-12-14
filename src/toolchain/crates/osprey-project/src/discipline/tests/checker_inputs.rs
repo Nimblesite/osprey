@@ -145,7 +145,7 @@ fn an_inferred_signature_names_every_exported_item_it_leaves_out() {
     let omitted = serde_json::json!(["type Shape", "value limit"]);
     let why = "a checker is told the signature is partial";
     assert_eq!(import["omitted"], omitted, "{why}");
-    assert_eq!(requests_of(&runner)[0]["version"], 2);
+    assert_eq!(requests_of(&runner)[0]["version"], 3);
 }
 
 #[test]

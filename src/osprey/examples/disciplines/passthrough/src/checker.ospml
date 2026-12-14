@@ -28,7 +28,7 @@ hmMarkerPython = "# osprey: types=hm"
 codeCheck = "check"
 codeImports = "imports"
 codeInternal = "internal"
-protocolVersion = 2
+protocolVersion = 3
 signaturePrefix = "signature "
 (** A stub for an imported module that exports nothing at all. *)
 emptyStub = "    extern __passthrough_imported (p0 : int) -> int\n"
@@ -39,7 +39,7 @@ identifierChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ012345678
 notFlat = "is not a flat `(parameters) -> result` type"
 
 (** One `rejected` protocol JSON line carrying the single diagnostic `code`, `line`, `column` and `message`; an absent position is spelled `null`. *)
-rejectedLine (code, line, column, message) = "{\"version\":2,\"result\":\"rejected\",\"signature\":\"\",\"erased\":null,\"diagnostics\":[{\"code\":\"" + code + "\",\"severity\":\"error\",\"line\":" + line + ",\"column\":" + column + ",\"message\":\"" + message + "\"}]}"
+rejectedLine (code, line, column, message) = "{\"version\":3,\"result\":\"rejected\",\"signature\":\"\",\"erased\":null,\"diagnostics\":[{\"code\":\"" + code + "\",\"severity\":\"error\",\"line\":" + line + ",\"column\":" + column + ",\"message\":\"" + message + "\"}]}"
 
 (** One `rejected` protocol JSON line from the checker's own unpositioned `internal` diagnostic. *)
 internalLine message = rejectedLine ("internal", "null", "null", message)
@@ -123,7 +123,7 @@ module Replies
     print (Replies::accepted ("f : int -> int", Erased(flavor = "ml", source = "f x = x")))
     ```
     ```output
-    {"version":2,"result":"accepted","signature":"f : int -> int","erased":{"flavor":"ml","source":"f x = x"},"diagnostics":[]}
+    {"version":3,"result":"accepted","signature":"f : int -> int","erased":{"flavor":"ml","source":"f x = x"},"diagnostics":[]}
     ```
     *)
     export accepted (text, erased) = encoded (acceptedJson (text, erased))
@@ -134,7 +134,7 @@ module Replies
     print (Replies::rejected [Diagnostic(code = "check", line = 2, column = 4, message = "unknown y")])
     ```
     ```output
-    {"version":2,"result":"rejected","signature":"","erased":null,"diagnostics":[{"code":"check","severity":"error","line":2,"column":4,"message":"unknown y"}]}
+    {"version":3,"result":"rejected","signature":"","erased":null,"diagnostics":[{"code":"check","severity":"error","line":2,"column":4,"message":"unknown y"}]}
     ```
     *)
     export rejected diagnostics = encoded (rejectedJson diagnostics)
@@ -144,7 +144,7 @@ module Replies
     print (Replies::internal "no request")
     ```
     ```output
-    {"version":2,"result":"rejected","signature":"","erased":null,"diagnostics":[{"code":"internal","severity":"error","line":null,"column":null,"message":"no request"}]}
+    {"version":3,"result":"rejected","signature":"","erased":null,"diagnostics":[{"code":"internal","severity":"error","line":null,"column":null,"message":"no request"}]}
     ```
     *)
     export internal message = refusing (codeInternal, message)
@@ -155,7 +155,7 @@ module Replies
     print (Replies::refusing ("imports", "no stub"))
     ```
     ```output
-    {"version":2,"result":"rejected","signature":"","erased":null,"diagnostics":[{"code":"imports","severity":"error","line":null,"column":null,"message":"no stub"}]}
+    {"version":3,"result":"rejected","signature":"","erased":null,"diagnostics":[{"code":"imports","severity":"error","line":null,"column":null,"message":"no stub"}]}
     ```
     *)
     export refusing (code, message) = rejected ([Diagnostic(code = code, line = -1, column = -1, message = message)])
@@ -471,7 +471,7 @@ module Checker
     print (try (Checker::answer "not json") ?: "arithmetic fault")
     ```
     ```output
-    {"version":2,"result":"rejected","signature":"","erased":null,"diagnostics":[{"code":"internal","severity":"error","line":null,"column":null,"message":"the request line is not one JSON object of the checker protocol"}]}
+    {"version":3,"result":"rejected","signature":"","erased":null,"diagnostics":[{"code":"internal","severity":"error","line":null,"column":null,"message":"the request line is not one JSON object of the checker protocol"}]}
     1..0
     # tests=0 passed=0 failed=0 skipped=0
     ```
