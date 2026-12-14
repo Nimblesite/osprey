@@ -6,6 +6,8 @@
 use super::super::apply_with;
 use super::{registry, requests_of, scripted, source_at, temp_project, Scripted};
 use crate::{ProjectConfig, ProjectError, SourceFile};
+use osprey_syntax::Flavor;
+use std::path::PathBuf;
 
 const VAULT: &str = "namespace bank\n\nmodule Vault\n    export effect Ledger\n        withdraw : int => int\n\n    export pay amount = perform Ledger.withdraw amount\n\n    export honest amount =\n        handle Ledger\n            withdraw taken => taken\n        pay amount\n";
 const VAULT_SIGNATURE: &str = "signature Vault\n    effect Ledger\n        withdraw : int => int\n    pay : int -> int\n    honest : int -> int\n";
@@ -38,13 +40,34 @@ fn built(
     tags: &serde_json::Value,
     body: &str,
 ) -> (Result<(), Vec<ProjectError>>, Scripted) {
+    built_with(name, tags, app(body))
+}
+
+fn built_with(
+    name: &str,
+    tags: &serde_json::Value,
+    application: SourceFile,
+) -> (Result<(), Vec<ProjectError>>, Scripted) {
     let config: ProjectConfig = temp_project(name);
     let runner = scripted(Ok(&answer(tags)));
-    let sources = vec![app(body), source_at("src/vault.ospml", &marked())];
+    let sources = vec![application, source_at("src/vault.ospml", &marked())];
     let outcome = apply_with(&config, sources, &runner, &registry(&config.directory))
         .and_then(|checked| crate::assemble(&config, &checked).map(|_assembled| ()));
     drop(std::fs::remove_dir_all(&config.directory));
     (outcome, runner)
+}
+
+/// An application file written in another flavor.
+fn flavored(flavor: Flavor, path: &str, text: &str) -> SourceFile {
+    let parsed = osprey_syntax::parse_program_with_flavor(text, flavor);
+    assert!(parsed.errors.is_empty(), "{path}: {:?}", parsed.errors);
+    SourceFile {
+        path: PathBuf::from(path),
+        flavor,
+        source: text.to_owned(),
+        program: parsed.program,
+        discipline: None,
+    }
 }
 
 fn tagged() -> serde_json::Value {
@@ -182,6 +205,46 @@ fn an_hm_module_cannot_mint_an_instance_of_a_guarded_effect() {
         Ok(()),
         "an unguarded effect is instantiated anywhere"
     );
+}
+
+/// The guard reads the lowered tree, so it holds in every flavor: a handler
+/// written as a Python class or a Default block is the same refused handler,
+/// and the advice spells the marker in the file's own comment syntax.
+#[test]
+fn a_handler_in_any_flavor_is_refused_on_its_own_line() {
+    let python = "# osprey: flavor=python\n# osprey: namespace=app\nfrom bank import Vault\n\n\ndef mock(amount):\n    @handler(Vault.Ledger)\n    class fake:\n        def withdraw(taken):\n            return taken + 1\n\n    with fake:\n        return Vault.pay(amount)\n";
+    let default = "namespace app\n\nimport bank::Vault\n\nfn mock(amount) = {\n    handle Vault::Ledger {\n        withdraw taken => taken + 1\n    }\n    Vault::pay(amount)\n}\n";
+    for (flavor, path, text, line, marker) in [
+        (Flavor::Python, "src/app.py", python, 8, "# osprey:"),
+        (Flavor::Default, "src/app.osp", default, 6, "// osprey:"),
+    ] {
+        let refusal = REFUSAL.replace("// osprey:", marker);
+        let (outcome, runner) = built_with("guard-flavor", &tagged(), flavored(flavor, path, text));
+        let errors = outcome.expect_err("the handler is refused");
+        let messages: Vec<_> = errors.iter().map(|error| error.message.as_str()).collect();
+        assert_eq!(messages, vec![refusal.as_str()], "{path}: {errors:?}");
+        let error = errors.first().expect("one error");
+        assert_eq!(error.line, Some(line), "{path}: {error:?}");
+        assert!(
+            error.path.as_ref().is_some_and(|at| at.ends_with(path)),
+            "{path}: {error:?}"
+        );
+        assert_eq!(
+            runner.calls.get(),
+            1,
+            "{path}: only the vault runs a checker"
+        );
+        let (free, _) = built_with(
+            "guard-flavor-free",
+            &serde_json::json!({}),
+            flavored(flavor, path, text),
+        );
+        assert_eq!(
+            free,
+            Ok(()),
+            "{path}: an untagged effect is handled anywhere"
+        );
+    }
 }
 
 #[test]
