@@ -21,7 +21,7 @@ argument-hint: "easy | hard"
 
 ## 1. Gather candidates
 
-🗺️ **Read [the backlog map](../../../docs/plans/README.md) first ([PLAN-MAP]).** It orders the workstreams, shows which issue is the root of each cluster and names each plan's issues. Take the highest workstream with unclaimed work; inside it, a root issue comes before the issues it blocks.
+🗺️ **Read the backlog, [`docs/plans/README.md`](../../../docs/plans/README.md), first ([PLAN-MAP]).** It orders the workstreams, shows which issue is the root of each cluster and names each plan's issues. Take the highest workstream with unclaimed work; inside it, a root issue comes before the issues it blocks.
 
 ```sh
 gh issue list --repo Nimblesite/osprey --state open --limit 200 \
