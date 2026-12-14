@@ -36,6 +36,9 @@ The error model shipped in v0.41.0, so the split repositories can now migrate. U
 
 The registry served nine `@osprey` packages on 2026-12-14 (`graphics`, `json`, `native`, `osc`, `signal-flow`, `synth`, `uitest`, `vscode`, `workbench`), and v0.41.0 went green with none of its 32 changed packages live. The steps that need the user's passkey are in [the spec](../../specs/ecosystem/RepoSplit.md#publishing-this-repositorys-packages-package-hosted-publish-ci).
 
+- [x] A tag release publishes every package changed since its own last publish and goes red unless each is live; a `smoke` job proves brew, scoop, the tarball, Marketplace, Open VSX, the website and the web compiler from their public endpoints ([#579](https://github.com/Nimblesite/osprey/pull/579), `d98111302`; v0.41.1 smoke all green).
+- [x] `issue_graph` depends on `@osprey/json` and `@osprey/jinja2` instead of reaching into their sources; the held-back Flutter port takes registry-legal names and lives in `src/osprey/packages/unpublished.txt` (`d98111302`, #580).
+- [ ] v0.41.1's publish refused `ir_lean` and `issue_graph` with `ci.grant`; the user registers and grants both (iMessaged 2026-12-14), then the release's failed `packages` job reruns. `@osprey/ferroui` waits on osprey-packages#211.
 - [ ] Every package under `src/osprey/packages/` with a `[package]` table is created, bound and granted on the registry, and `scripts/ci/package-live.sh` sees its newest release after a push to `main`. iMessage the user the approval link for each release ([USER-ACTION-IMESSAGE]).
 
 ## Issue graph package [ISSUE-GRAPH]
