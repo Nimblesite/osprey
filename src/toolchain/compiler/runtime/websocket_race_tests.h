@@ -36,14 +36,21 @@ static void ws_race_publish(void) {
   pthread_mutex_unlock(&runtime_mutex);
 }
 
+// Starts `body` on its own thread and returns once it has raised `started`,
+// so the caller's close or stop lands while that thread is mid-call.
+static pthread_t ws_race_start(void *(*body)(void *), atomic_int *started) {
+  pthread_t racer;
+  assert(pthread_create(&racer, NULL, body, started) == 0);
+  while (!atomic_load(started)) {
+  }
+  return racer;
+}
+
 static void test_send_racing_close(void) {
   for (int round = 0; round < WS_RACE_ROUNDS; round++) {
     ws_race_publish();
     atomic_int started = 0;
-    pthread_t sender;
-    assert(pthread_create(&sender, NULL, ws_race_sender, &started) == 0);
-    while (!atomic_load(&started)) {
-    }
+    pthread_t sender = ws_race_start(ws_race_sender, &started);
     assert(websocket_close(WS_RACE_SLOT) == 0);
     assert(pthread_join(sender, NULL) == 0);
     assert(websockets[WS_RACE_SLOT] == NULL);
@@ -79,10 +86,7 @@ static void test_broadcast_racing_stop(void) {
   for (int round = 0; round < WS_RACE_ROUNDS; round++) {
     ws_race_publish_server();
     atomic_int started = 0;
-    pthread_t broadcaster;
-    assert(pthread_create(&broadcaster, NULL, ws_race_broadcaster, &started) == 0);
-    while (!atomic_load(&started)) {
-    }
+    pthread_t broadcaster = ws_race_start(ws_race_broadcaster, &started);
     assert(websocket_stop_server(WS_RACE_SLOT) == 0);
     assert(pthread_join(broadcaster, NULL) == 0);
     assert(websocket_servers[WS_RACE_SLOT] == NULL);
@@ -104,10 +108,7 @@ static void test_listen_racing_stop(void) {
     ws_race_publish_server();
     websocket_servers[WS_RACE_SLOT]->port = test_port(12);
     atomic_int started = 0;
-    pthread_t listener;
-    assert(pthread_create(&listener, NULL, ws_race_listener, &started) == 0);
-    while (!atomic_load(&started)) {
-    }
+    pthread_t listener = ws_race_start(ws_race_listener, &started);
     assert(websocket_stop_server(WS_RACE_SLOT) == 0);
     assert(pthread_join(listener, NULL) == 0);
     assert(websocket_server_listen(WS_RACE_SLOT) == -1);
