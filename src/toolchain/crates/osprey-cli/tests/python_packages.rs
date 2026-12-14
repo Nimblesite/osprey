@@ -47,7 +47,7 @@ fn packages() -> Vec<PathBuf> {
 /// `url_launcher` and `window_size` have no suite yet. `flutter` still matches nullable Dart values
 /// as `Result`, not the `Option` the error model now gives them. They stay in the repository,
 /// unpublished and outside the backend matrix until they pass, as `unpublished.txt` lists them
-/// ([FLAVOR-DART-FLUTTER-PORT-MATRIX], plan 0063).
+/// ([FLAVOR-DART-FLUTTER-PORT-MATRIX], the Dart flavor plan).
 const UNPUBLISHED: &str = include_str!("../../../../osprey/packages/unpublished.txt");
 
 fn unpublished() -> impl Iterator<Item = &'static str> {
@@ -250,7 +250,7 @@ fn matrix_jobs(suites: &[PathBuf]) -> Vec<(&Path, &str)> {
 }
 
 #[test]
-fn the_package_matrix_runs_all_54_suite_backend_pairs_once() {
+fn the_package_matrix_runs_all_56_suite_backend_pairs_once() {
     let suites = suites();
     let jobs = matrix_jobs(&suites);
     let unique: std::collections::BTreeSet<_> = jobs.iter().copied().collect();
@@ -258,7 +258,7 @@ fn the_package_matrix_runs_all_54_suite_backend_pairs_once() {
     assert!(suites
         .iter()
         .all(|suite| !suite.starts_with(repo().join("src/osprey/examples"))));
-    assert_eq!(jobs.len(), 54, "all 27 packages need both managed backends");
+    assert_eq!(jobs.len(), 56, "all 28 packages need both managed backends");
     assert_eq!(unique.len(), jobs.len(), "duplicate job");
     for suite in &suites {
         for memory in BACKENDS {

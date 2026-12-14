@@ -1,0 +1,51 @@
+/// Concrete generic-union rebuilds under --memory=ownership (#521) [MEM-OWNERSHIP-STATIC].
+type A<M> = On { m: M } | Off { n: int }
+
+/// Rebuilds a concrete A<string> from its matched payload, moving `m` out of `a`.
+fn grab(a) -> A<string> = match a {
+    On { m } => On { m: m }
+    Off { n } => Off { n: n }
+}
+
+/// Generic twin of `grab`.
+fn grabGeneric<M>(a) -> A<M> = match a {
+    On { m } => On { m: m }
+    Off { n } => Off { n: n }
+}
+
+/// Builds a fresh string into a generic union while borrowing `a`.
+fn shout(a) = match a {
+    On { m } => On { m: m + "!" }
+    Off { n } => Off { n: n }
+}
+
+/// Copies only the scalar `int` payload, so callers keep `a`.
+fn copyOff(a: A<string>) -> A<string> = match a {
+    On { m: _ } => Off { n: 0 }
+    Off { n } => Off { n: n }
+}
+
+/// Uses a temporary rebuilt variant and then reads the pattern binder again:
+/// the temporary must borrow `m` instead of taking and freeing it before the
+/// second read.
+fn borrowBeforeRead(a: A<string>) = match a {
+    On { m } => {
+        let shadow = "${On { m: m }}"
+        "${shadow}|${m}"
+    }
+    Off { n } => "off:${toString(n)}"
+}
+
+/// Runs concrete, generic, borrowing and last-use rebuild permutations.
+fn runCases() = {
+    let heap = "h" + "i"
+    let moved = On { m: heap }
+    let kept = On { m: "yo" + "u" }
+    let yelled = shout(a: kept)
+    let scalar = Off { n: 7 }
+    let copied = copyOff(a: scalar)
+    let checked = borrowBeforeRead(a: On { m: "al" + "ive" })
+    "${grab(a: On { m: "hi" })}\n${grab(a: moved)}\n${grab(a: Off { n: 5 })}\n${grabGeneric(a: On { m: "gen" })}\n${yelled}|${kept}\n${copied}|${scalar}\n${checked}"
+}
+
+print(runCases())

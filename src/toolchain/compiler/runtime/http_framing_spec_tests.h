@@ -161,9 +161,7 @@ static void check_interim_headers_are_not_kept(void) {
   assert(handle >= 1 && http_response_status(handle) == 200);
   assert(http_response_header(handle, (char *)(uintptr_t) "Link") == NULL);
   assert(http_response_header(handle, (char *)(uintptr_t) "content-length") == NULL);
-  char *kept = http_response_header(handle, (char *)(uintptr_t) "x");
-  assert(kept != NULL && strcmp(kept, "y") == 0);
-  osp_release(kept);
+  http_test_expect_text(http_response_header(handle, (char *)(uintptr_t) "x"), "y");
   assert(http_response_free(handle) == 0);
   assert(test_alloc_live() == live && osp_io_error() == NULL);
 }

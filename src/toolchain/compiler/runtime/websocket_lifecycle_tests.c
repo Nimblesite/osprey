@@ -33,19 +33,6 @@ static int64_t started_server(void) {
   return server;
 }
 
-// A connection through its handshake and welcome frame.
-static int upgraded_client(void) {
-  int fd = ws_raw_connect(WS_LIFE_PORT);
-  ws_send_upgrade(fd, "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n");
-  char headers[1024];
-  ws_read_headers(fd, headers, sizeof headers);
-  assert(strstr(headers, "HTTP/1.1 101") == headers);
-  char *welcome = ws_read_text_frame(fd);
-  assert(strstr(welcome, "\"type\":\"welcome\"") != NULL);
-  free(welcome);
-  return fd;
-}
-
 static int64_t broadcast_until(int64_t server, int64_t recipients, int *frames_sent) {
   int64_t reached = -1;
   for (int i = 0; i < WS_POLLS && reached != recipients; i++) {
@@ -84,8 +71,8 @@ static void await_handler_count(int64_t server_id, int expected) {
 // socket reuses, is never written to: a broadcast once reached strangers that way.
 static void check_dead_connections_leave_the_list(int64_t server) {
   for (int round = 0; round < 10; round++) {
-    int stays = upgraded_client();
-    int leaves = upgraded_client();
+    int stays = ws_upgraded_client(WS_LIFE_PORT);
+    int leaves = ws_upgraded_client(WS_LIFE_PORT);
     // Both clients received their welcome frames. The first broadcast reaches both.
     assert(websocket_server_broadcast(server, PING) == 2);
     char *departing_ping = ws_read_text_frame(leaves);
@@ -116,10 +103,10 @@ static void check_dead_connections_leave_the_list(int64_t server) {
 static void check_lifetime_connections_are_unlimited(int64_t server) {
   int frames = 0;
   for (int i = 0; i < WS_PAST_THE_OLD_LIMIT; i++) {
-    close(upgraded_client());
+    close(ws_upgraded_client(WS_LIFE_PORT));
   }
   assert(broadcast_until(server, 0, &frames) == 0);
-  int last = upgraded_client();
+  int last = ws_upgraded_client(WS_LIFE_PORT);
   assert(broadcast_until(server, 1, &frames) == 1);
   char *ping = ws_read_text_frame(last);
   assert(strcmp(ping, "ping") == 0);
@@ -132,7 +119,7 @@ static void check_lifetime_connections_are_unlimited(int64_t server) {
 static void check_stalled_peer_is_dropped(int64_t server) {
   static char big[WS_BIG_FRAME + 1];
   memset(big, 'x', WS_BIG_FRAME);
-  int stalled = upgraded_client();
+  int stalled = ws_upgraded_client(WS_LIFE_PORT);
   int frames = 0;
   assert(broadcast_until(server, 1, &frames) == 1);
   int64_t reached = 1;
@@ -141,7 +128,7 @@ static void check_stalled_peer_is_dropped(int64_t server) {
   }
   assert(reached == 0);
   close(stalled);
-  int next = upgraded_client();
+  int next = ws_upgraded_client(WS_LIFE_PORT);
   assert(broadcast_until(server, 1, &frames) == 1);
   close(next);
 }
@@ -151,7 +138,7 @@ static atomic_bool churn_done;
 static void *churn_connections(void *ignored) {
   (void)ignored;
   for (int i = 0; i < WS_CHURN; i++) {
-    close(upgraded_client());
+    close(ws_upgraded_client(WS_LIFE_PORT));
   }
   atomic_store(&churn_done, true);
   return NULL;
@@ -174,8 +161,8 @@ static void check_broadcast_during_churn(int64_t server) {
 static void check_stop_ends_every_connection(void) {
   for (int round = 0; round < 8; round++) {
     int64_t server = started_server();
-    int live = upgraded_client();
-    int other = upgraded_client();
+    int live = ws_upgraded_client(WS_LIFE_PORT);
+    int other = ws_upgraded_client(WS_LIFE_PORT);
     int silent = ws_raw_connect(WS_LIFE_PORT);
     int partial = ws_raw_connect(WS_LIFE_PORT);
     assert(send(partial, "GET /life", 9, 0) == 9);
@@ -196,7 +183,7 @@ static void check_stop_ends_every_connection(void) {
 static void check_empty_frame_payloads_are_released(int64_t server) {
   const unsigned char empty[] = {0x81, 0x00};
   for (int i = 0; i < 64; i++) {
-    int fd = upgraded_client();
+    int fd = ws_upgraded_client(WS_LIFE_PORT);
     assert(send(fd, (const char *)empty, sizeof empty, 0) == (ssize_t)sizeof empty);
     assert(shutdown(fd, SHUT_WR) == 0);
     ws_expect_peer_close(fd);

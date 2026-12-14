@@ -1,0 +1,50 @@
+(** #526: Separate `test(...)` lambdas reusing a local variable name between a
+    `Result` and a plain value must never leak `result_inner` across lambdas. *)
+
+(** A small managed record for ownership and ARC leak checks. *)
+type Packet =
+    tag : string
+    code : int
+
+(** Succeeds with an integer payload. *)
+okInt n = Success(value = n)
+
+(** Fails with a string error message. *)
+failText : string -> Result<string, string>
+failText reason = Error(message = reason)
+
+(** Succeeds with a managed record payload. *)
+okPacket (tag, code) = Success(value = Packet(tag = tag, code = code))
+
+test ("result int local in first lambda", \() =>
+    decoded = okInt 7
+    matched = match decoded
+        Success n => n == 7
+        Error _ => false
+    expect (matched, true))
+
+test ("plain bool local reuses name", \() =>
+    decoded = true
+    expect (decoded, true))
+
+test ("plain string local reuses name", \() =>
+    decoded = "plain-" + "ok"
+    expect (decoded, "plain-ok"))
+
+test ("result error local reuses name", \() =>
+    decoded = failText ("bad-" + "input")
+    matched = match decoded
+        Success _ => false
+        Error m => m == "bad-input"
+    expect (matched, true))
+
+test ("result record local reuses name", \() =>
+    decoded = okPacket ("pkt", 42)
+    summary = match decoded
+        Success p => "${p.tag}:${toString p.code}"
+        Error _ => "err"
+    expect (summary, "pkt:42"))
+
+test ("plain record local reuses name", \() =>
+    decoded = Packet(tag = "raw", code = 9)
+    expect ("${decoded.tag}:${toString decoded.code}", "raw:9"))

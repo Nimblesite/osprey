@@ -1,0 +1,312 @@
+namespace prop
+
+(** Finite choice-byte stream decoupling value generation from Hypothesis-style
+internal shrinking (`[VERIFY-FALSIFY-SHRINK]`). Every draw consumes fixed-width
+bytes from `choices` so lexicographic reduction of `choices` monotonically
+simplifies every derived value while preserving generator invariants. *)
+module ChoiceStream
+    (** Immutable choice stream holding remaining choices and read cursor.
+    # Examples
+    ```osprey
+    s = ChoiceStream::fromChoices [1, 2, 3]
+    print "${ChoiceStream::consumed s} ${ChoiceStream::remaining s}"
+    ```
+    ```output
+    0 3
+    ```
+    *)
+    export type Stream =
+        choices : List<int>
+        cursor : int
+        total : int
+
+    (** Drawn integer paired with the advanced stream.
+    # Examples
+    ```osprey
+    match ChoiceStream::drawByte (ChoiceStream::fromChoices [9])
+        ChoiceStream::Drawn d => print "${d.value} ${ChoiceStream::consumed d.stream}"
+        _ => print "fail"
+    ```
+    ```output
+    9 1
+    ```
+    *)
+    export type DrawnInt =
+        value : int
+        stream : Stream
+
+    (** Outcome of drawing from a `Stream`: either a value, exhaustion, or a
+    precondition discard (`Rejected`).
+    # Examples
+    ```osprey
+    match ChoiceStream::drawByte (ChoiceStream::fromChoices [])
+        ChoiceStream::Exhausted => print "empty"
+        _ => print "other"
+    ```
+    ```output
+    empty
+    ```
+    *)
+    export type Draw = Drawn DrawnInt | Exhausted | Rejected
+
+    clampByte n = match n < 0
+        true => 0
+        false => match n > 255
+            true => 255
+            false => n
+
+    (** Construct a choice stream from an explicit list of byte values (`0..255`).
+    # Examples
+    ```osprey
+    s = ChoiceStream::fromChoices [0, 255]
+    print "${ChoiceStream::remaining s}"
+    ```
+    ```output
+    2
+    ```
+    *)
+    export fromChoices raw =
+        clean = mapList (raw, clampByte)
+        Stream(choices = clean, cursor = 0, total = listLength clean)
+
+    (** Construct a deterministic choice stream of `size` bytes from `seed`.
+    # Examples
+    ```osprey
+    s = ChoiceStream::fromSeed (42, 16)
+    print "${ChoiceStream::remaining s}"
+    ```
+    ```output
+    16
+    ```
+    *)
+    export fromSeed (seed, size) =
+        raw = Rng::bytes (seed, size)
+        Stream(choices = raw, cursor = 0, total = listLength raw)
+
+    (** Number of choice bytes consumed so far.
+    # Examples
+    ```osprey
+    s = ChoiceStream::fromChoices [5, 6]
+    print "${ChoiceStream::consumed s}"
+    ```
+    ```output
+    0
+    ```
+    *)
+    export consumed stream = stream.cursor
+
+    (** Number of unread choice bytes remaining in `stream`.
+    # Examples
+    ```osprey
+    s = ChoiceStream::fromChoices [5, 6]
+    print "${ChoiceStream::remaining s}"
+    ```
+    ```output
+    2
+    ```
+    *)
+    export remaining stream = match checkedSub (stream.total, stream.cursor)
+        Success n => n
+        Error _ => 0
+
+    takeFirst : (List<int>, int, List<int>) -> List<int>
+    takeFirst (xs, count, acc) = match count <= 0
+        true => listReverse acc
+        false => match xs
+            [] => listReverse acc
+            [h, ...t] => match checkedSub (count, 1)
+                Success nextCount => takeFirst (t, nextCount, listPrepend (acc, h))
+                Error _ => listReverse acc
+
+    (** Return the first `count` elements of integer list `xs`.
+    # Examples
+    ```osprey
+    print "${listLength (ChoiceStream::takePrefix ([1, 2, 3], 2))}"
+    ```
+    ```output
+    2
+    ```
+    *)
+    export takePrefix (xs, count) = takeFirst (xs, count, [])
+
+    (** Replace element at `idx` in integer list `xs` with `val`.
+    # Examples
+    ```osprey
+    print "${listGet (ChoiceStream::replaceAt ([1, 2, 3], 1, 9), 1) ?: -1}"
+    ```
+    ```output
+    9
+    ```
+    *)
+    export replaceAt (xs, idx, val) = match idx < 0 || idx >= listLength xs
+        true => xs
+        false =>
+            prefix = takePrefix (xs, idx)
+            suffix = listDrop (xs, satAdd (idx, 1))
+            listConcat (listAppend (prefix, val), suffix)
+
+    (** Remove `width` elements starting at `start` from integer list `xs`.
+    # Examples
+    ```osprey
+    print "${listLength (ChoiceStream::deleteRange ([1, 2, 3, 4], 1, 2))}"
+    ```
+    ```output
+    2
+    ```
+    *)
+    export deleteRange (xs, start, width) = match start < 0 || width <= 0 || start >= listLength xs
+        true => xs
+        false =>
+            prefix = takePrefix (xs, start)
+            suffix = listDrop (xs, satAdd (start, width))
+            listConcat (prefix, suffix)
+
+    (** Slice of choice bytes actually consumed by a generator run.
+    # Examples
+    ```osprey
+    match ChoiceStream::drawByte (ChoiceStream::fromChoices [7, 8, 9])
+        ChoiceStream::Drawn d => print "${listLength (ChoiceStream::usedPrefix d.stream)}"
+        _ => print "fail"
+    ```
+    ```output
+    1
+    ```
+    *)
+    export usedPrefix stream = takePrefix (stream.choices, stream.cursor)
+
+    (** Draw a single choice byte in `0..255`.
+    # Examples
+    ```osprey
+    match ChoiceStream::drawByte (ChoiceStream::fromChoices [12])
+        ChoiceStream::Drawn d => print "${d.value}"
+        _ => print "fail"
+    ```
+    ```output
+    12
+    ```
+    *)
+    export drawByte stream =
+        match listGet (stream.choices, stream.cursor)
+            Success b => match checkedAdd (stream.cursor, 1)
+                Success nextCursor =>
+                    nextStream = Stream(choices = stream.choices, cursor = nextCursor, total = stream.total)
+                    Drawn (DrawnInt(value = b, stream = nextStream))
+                Error _ => Exhausted
+            Error _ => Exhausted
+
+    drawWordLoop (stream, count, acc) = match count <= 0
+        true => Drawn (DrawnInt(value = acc, stream = stream))
+        false => match drawByte stream
+            Drawn d =>
+                combined = bitOr (shiftLeft (acc, 8), bitAnd (d.value, 255))
+                drawWordLoop (d.stream, wrapSub (count, 1), combined)
+            _ => Exhausted
+
+    (** Draw an unsigned 16-bit integer (`0..65535`) from two choice bytes.
+    # Examples
+    ```osprey
+    match ChoiceStream::drawU16 (ChoiceStream::fromChoices [1, 2])
+        ChoiceStream::Drawn d => print "${d.value}"
+        _ => print "fail"
+    ```
+    ```output
+    258
+    ```
+    *)
+    export drawU16 stream = drawWordLoop (stream, 2, 0)
+
+    (** Draw a 64-bit integer from eight choice bytes (big-endian so shrinking
+    earlier bytes toward `0` shrinks magnitude monotonically).
+    # Examples
+    ```osprey
+    match ChoiceStream::drawU64 (ChoiceStream::fromChoices [0, 0, 0, 0, 0, 0, 0, 5])
+        ChoiceStream::Drawn d => print "${d.value}"
+        _ => print "fail"
+    ```
+    ```output
+    5
+    ```
+    *)
+    export drawU64 stream = drawWordLoop (stream, 8, 0)
+
+    (** Draw a boolean (`0` -> `false`, non-zero low bit -> `true`).
+    # Examples
+    ```osprey
+    match ChoiceStream::drawBool (ChoiceStream::fromChoices [0])
+        ChoiceStream::Drawn d => print "${d.value}"
+        _ => print "fail"
+    ```
+    ```output
+    0
+    ```
+    *)
+    export drawBool stream =
+        match drawByte stream
+            Drawn d => Drawn (DrawnInt(value = bitAnd (d.value, 1), stream = d.stream))
+            _ => Exhausted
+
+    nonNegMod (raw, bound) =
+        masked = bitAnd (raw, 9223372036854775807)
+        try (masked % bound) ?: 0
+
+    drawMod (rawDraw, bound) = match rawDraw
+        Drawn d => Drawn (DrawnInt(value = nonNegMod (d.value, bound), stream = d.stream))
+        _ => Exhausted
+
+    (** Draw an integer in `0 .. bound - 1` (rejects `bound <= 0`).
+    # Examples
+    ```osprey
+    match ChoiceStream::drawBelow (ChoiceStream::fromChoices [3], 10)
+        ChoiceStream::Drawn d => print "${d.value}"
+        _ => print "fail"
+    ```
+    ```output
+    3
+    ```
+    *)
+    export drawBelow (stream, bound) = match bound <= 0
+        true => Rejected
+        false => match bound == 1
+            true => Drawn (DrawnInt(value = 0, stream = stream))
+            false => match bound <= 256
+                true => drawMod (drawByte stream, bound)
+                false => match bound <= 65536
+                    true => drawMod (drawU16 stream, bound)
+                    false => drawMod (drawU64 stream, bound)
+
+    drawSplitRange (stream, lo, hi) =
+        mid = wrapAdd (shiftRight (lo, 1), shiftRight (hi, 1))
+        rightLo = wrapAdd (mid, 1)
+        match drawBool stream
+            Drawn pick => match pick.value == 0
+                true => drawRange (pick.stream, lo, mid)
+                false => drawRange (pick.stream, rightLo, hi)
+            _ => Exhausted
+
+    drawOffset (stream, lo, span) =
+        match checkedAdd (span, 1)
+            Success width =>
+                match drawBelow (stream, width)
+                    Drawn d => Drawn (DrawnInt(value = wrapAdd (lo, d.value), stream = d.stream))
+                    _ => Exhausted
+            Error _ => drawSplitRange (stream, lo, wrapAdd (lo, span))
+
+    (** Draw an integer inside closed interval `[lo, hi]` with overflow-safe
+    width arithmetic across the full `Int64` domain. Rejects `lo > hi`.
+    # Examples
+    ```osprey
+    match ChoiceStream::drawRange (ChoiceStream::fromChoices [0], -5, 5)
+        ChoiceStream::Drawn d => print "${d.value}"
+        _ => print "fail"
+    ```
+    ```output
+    -5
+    ```
+    *)
+    export drawRange (stream, lo, hi) = match lo > hi
+        true => Rejected
+        false => match lo == hi
+            true => Drawn (DrawnInt(value = lo, stream = stream))
+            false => match checkedSub (hi, lo)
+                Success span => drawOffset (stream, lo, span)
+                Error _ => drawSplitRange (stream, lo, hi)

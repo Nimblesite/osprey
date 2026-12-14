@@ -18,6 +18,7 @@ char *ws_read_frame(int fd, unsigned char *opcode, size_t *length);
 void ws_send_all(int fd, const void *buf, size_t len);
 bool ws_read_exact(int fd, void *buf, size_t len);
 void ws_send_upgrade(int fd, const char *key_header);
+int ws_upgraded_client(int port);
 void ws_expect_peer_close(int fd);
 
 void test_websocket_lifecycle(void); // websocket_lifecycle_tests.c

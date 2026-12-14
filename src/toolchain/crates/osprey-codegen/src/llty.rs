@@ -408,13 +408,12 @@ impl Value {
 
     /// The checked payload type of a named generic container.
     pub(crate) fn element_type(&self, container: &str) -> Option<osprey_types::Type> {
-        match self.inferred_type.as_ref()? {
-            osprey_types::Type::Con { name, args } if name == container => {
-                let index = usize::from(container == osprey_types::names::MAP);
-                args.get(index).cloned()
-            }
-            _ => None,
-        }
+        container_element(self.inferred_type.as_ref()?, container)
+    }
+
+    /// The half-known reified payload type of a named generic container.
+    pub(crate) fn reified_element_type(&self, container: &str) -> Option<osprey_types::Type> {
+        container_element(self.reified.as_ref()?, container)
     }
 
     /// The exact type this value was built at ([TYPE-ANY-REIFIED]).
@@ -466,5 +465,15 @@ impl Value {
     #[must_use]
     pub(crate) fn typed(&self) -> String {
         format!("{} {}", self.llvm_ty(), self.operand)
+    }
+}
+
+fn container_element(ty: &osprey_types::Type, container: &str) -> Option<osprey_types::Type> {
+    match ty {
+        osprey_types::Type::Con { name, args } if name == container => {
+            let index = usize::from(container == osprey_types::names::MAP);
+            args.get(index).cloned()
+        }
+        _ => None,
     }
 }

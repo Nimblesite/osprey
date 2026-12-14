@@ -9,6 +9,26 @@
 #include <assert.h>
 #include <stdio.h>
 
+// Checks every HTTP test file shares.
+char *http_test_filled_body(size_t size, char fill) {
+  char *body = malloc(size + 1);
+  assert(body != NULL);
+  memset(body, fill, size);
+  body[size] = '\0';
+  return body;
+}
+
+void http_test_expect_text(char *got, const char *want) {
+  assert(got != NULL && strcmp(got, want) == 0);
+  osp_release(got);
+}
+
+void http_test_expect_reply(int64_t handle, const char *want) {
+  assert(handle >= 1);
+  http_test_expect_text(http_response_body(handle), want);
+  assert(http_response_free(handle) == 0);
+}
+
 // ---------------------------------------------------------------------------
 // Scripted origin: a raw TCP server that answers with EXACT bytes. It lets the
 // client be asserted against wire responses the Osprey server would never

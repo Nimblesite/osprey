@@ -3,18 +3,29 @@
 
 #include "string_tests_shared.h"
 
+typedef struct {
+    double in;
+    const char *want;
+} FloatStringCase;
+
+static void expect_owned_string(char *s, const char *want) {
+    assert(s != NULL && strcmp(s, want) == 0);
+    release_test_buffer(s);
+}
+
+static void check_float_string_cases(const FloatStringCase *cases, size_t count) {
+    for (size_t i = 0; i < count; i++) {
+        expect_owned_string(osp_float_to_string(cases[i].in), cases[i].want);
+    }
+}
+
 void test_float_to_string(void) {
-    struct { double in; const char *want; } cases[] = {
+    static const FloatStringCase cases[] = {
         {3.0, "3.0"},       {0.0, "0.0"},        {-2.0, "-2.0"},
         {3.5, "3.5"},       {-0.25, "-0.25"},    {100000.0, "100000.0"},
         {1e20, "1e+20"},    {2.5e-8, "2.5e-08"}, {1234567890.5, "1234567890.5"},
     };
-    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
-        char *s = osp_float_to_string(cases[i].in);
-        assert(s != NULL);
-        assert(strcmp(s, cases[i].want) == 0);
-        release_test_buffer(s);
-    }
+    check_float_string_cases(cases, sizeof(cases) / sizeof(cases[0]));
     volatile double zero = 0.0;   /* volatile: no constant-fold warnings */
     char *nan_s = osp_float_to_string(zero / zero);
     /* NaN spelling is libc-defined ("nan"); the contract is no ".0" suffix */
@@ -109,15 +120,11 @@ void test_float32_spelling_roundtrip(void) {
 }
 
 static void expect_float32_string(float value, const char *want) {
-    char *s = osp_float32_to_string(value);
-    assert(s != NULL && strcmp(s, want) == 0);
-    release_test_buffer(s);
+    expect_owned_string(osp_float32_to_string(value), want);
 }
 
 static void expect_float16_string(uint16_t bits, const char *want) {
-    char *s = osp_float16_to_string(bits);
-    assert(s != NULL && strcmp(s, want) == 0);
-    release_test_buffer(s);
+    expect_owned_string(osp_float16_to_string(bits), want);
 }
 
 void test_sized_float_strings(void) {
@@ -132,9 +139,7 @@ void test_sized_float_strings(void) {
     expect_float16_string(0x0001, "6e-08");
     expect_float16_string(0x8000, "-0.0");
     expect_float16_string(0x7C00, "inf");
-    char *s = osp_float32_to_string(NAN);
-    assert(s != NULL && strcmp(s, "nan") == 0);
-    release_test_buffer(s);
+    expect_float32_string(NAN, "nan");
     printf("  ok  sized_float_strings\n");
 }
 
@@ -261,16 +266,12 @@ void test_float16_string_matrix(void) {
    point or an exponent does not; the exponential layout starts at 1e10 for
    float and binary32, and never for binary16 (65504 is its largest). */
 void test_float_marker_matrix(void) {
-    static const struct { double in; const char *want; } rows[] = {
+    static const FloatStringCase rows[] = {
         {3.0, "3.0"}, {-2.0, "-2.0"}, {0.0, "0.0"}, {-0.0, "-0.0"}, {1e6, "1000000.0"},
         {123456789.0, "123456789.0"}, {1e15, "1e+15"}, {1e16, "1e+16"}, {1e20, "1e+20"}, {0.5, "0.5"},
         {100000.0, "100000.0"}, {1e10, "1e+10"}, {1e-5, "1e-05"}, {2.5e-8, "2.5e-08"}, {100.0, "100.0"},
     };
-    for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
-        char *s = osp_float_to_string(rows[i].in);
-        assert(s != NULL && strcmp(s, rows[i].want) == 0);
-        release_test_buffer(s);
-    }
+    check_float_string_cases(rows, sizeof rows / sizeof rows[0]);
     expect_float32_string(100.0f, "100.0");
     expect_float32_string(1e6f, "1000000.0");
     expect_float32_string(1e9f, "1000000000.0");

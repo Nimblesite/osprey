@@ -1,7 +1,15 @@
 {
-  "all": 5.19,
-  "ir": 30.37,
+  "all": 5.74,
+  "ir": 32.58,
   "ir_proved": [
+    "src/osprey/examples/proof/safety/bounded_intervals (--memory=arc) :: __osp_13x626f756e6465645f70726f6f66_11x70726f6265436f76657273",
+    "src/osprey/examples/proof/safety/bounded_intervals (--memory=arc) :: __osp_13x626f756e6465645f70726f6f66_8x70726f6265416464",
+    "src/osprey/examples/proof/safety/bounded_intervals (--memory=arc) :: __osp_13x626f756e6465645f70726f6f66_8x70726f62654d756c",
+    "src/osprey/examples/proof/safety/bounded_intervals (--memory=arc) :: __osp_13x626f756e6465645f70726f6f66_8x70726f6265537562",
+    "src/osprey/examples/proof/safety/bounded_intervals (--memory=arc) :: __osp_7x626f756e646564_6x426f756e6473_4x68656164",
+    "src/osprey/examples/proof/safety/bounded_intervals (--memory=arc) :: __osp_7x626f756e646564_6x426f756e6473_6x6c6f77657374",
+    "src/osprey/examples/proof/safety/bounded_intervals (--memory=arc) :: __osp_7x626f756e646564_6x426f756e6473_7x68696768657374",
+    "src/osprey/examples/proof/safety/bounded_intervals (--memory=arc) :: __osp_7x626f756e646564_6x426f756e6473_7x6c69746572616c",
     "src/osprey/examples/proof/safety/bounds_and_phi.osp (--memory=arc) :: safeGet",
     "src/osprey/examples/proof/safety/bounds_and_phi.osp (--memory=arc) :: safeIf",
     "src/osprey/examples/proof/safety/checked_arith.osp (--memory=arc) :: osp.any.str.union.ArithKind",

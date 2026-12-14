@@ -48,6 +48,10 @@ on:
   pull_request:
     branches: [main]
 
+# [CI-SUPPLY-CHAIN] The token only reads the repository; a job that needs more says so itself.
+permissions:
+  contents: read
+
 # [CI-PUSH-ONE-RUN] A push never cancels the run in progress: it waits as the
 # one pending run (GitHub keeps only the newest), so every run reports a result.
 concurrency:
@@ -78,7 +82,7 @@ jobs:
       benchmarks: ${{ steps.filter.outputs.benchmarks }}
       programs: ${{ steps.filter.outputs.programs }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/detect-ci-scope
         id: filter
 
@@ -115,7 +119,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 14
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Rust toolchain + clang/LLVM + the C runtime archives + the
       # release binary.
@@ -133,7 +137,7 @@ jobs:
           tar -cf target/c-runtime-tests.tar -C src/toolchain/compiler/bin cov
 
       - name: Upload instrumented C runtime suites
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: c-runtime-tests
           path: target/c-runtime-tests.tar
@@ -141,7 +145,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload compiler artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: osprey-build
           # `_vsix_bundle` reads the archives from src/toolchain/compiler/bin ($(RTB)); the
@@ -166,11 +170,11 @@ jobs:
     env:
       OSPREY_PREBUILT: 1
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Fetch extension icon and README media
         run: git lfs install --local && git lfs pull --include="src/toolchain/website/src/assets/images/logo.png,src/toolchain/vscode-extension/media/**"
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
@@ -179,7 +183,7 @@ jobs:
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
       - name: Restore artifact permissions
@@ -219,7 +223,7 @@ jobs:
         run: make _vsix_package
 
       - name: Upload extension artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: osprey-extension
           path: |
@@ -229,7 +233,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload Zed tools
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: osprey-extension-tools
           path: |
@@ -247,7 +251,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Deslop duplication gate
         run: make _deslop
 
@@ -258,9 +262,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
@@ -368,13 +372,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
           rust: "false"
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
       - name: Restore artifact permissions
@@ -397,8 +401,8 @@ jobs:
       matrix:
         shard: [packages, corpus, rest]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
 
@@ -412,7 +416,7 @@ jobs:
       # recompiled the entire instrumented workspace from zero. Keep its own cache
       # (also seeded on `main` by `cache-main.yml`).
       - name: Cache instrumented Rust test build
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: target/llvm-cov-target
           key: ${{ runner.os }}-llvm-cov-${{ matrix.shard }}-${{ hashFiles('src/toolchain/Cargo.lock', 'src/toolchain/Cargo.toml', '.github/actions/setup-osprey-compiler/action.yml') }}
@@ -441,7 +445,7 @@ jobs:
           sudo tar -xJf /tmp/wasmtime.tar.xz -C /opt/wasmtime --strip-components=1
           echo "/opt/wasmtime" >> "$GITHUB_PATH"
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
       - name: Restore artifact permissions
@@ -464,7 +468,7 @@ jobs:
 
       - name: Upload Rust coverage
         if: ${{ !cancelled() && (steps.rust-tests.outcome == 'success' || steps.recover-rust-coverage.outcome == 'success') }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-rust-${{ matrix.shard }}
           path: target/coverage/lcov.info
@@ -472,7 +476,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload test log on failure
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: test-log-rust-${{ matrix.shard }}
@@ -489,13 +493,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
           rust: "false"
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
       - name: Restore artifact permissions
@@ -504,7 +508,7 @@ jobs:
         run: make _test_packages
       - name: Upload package coverage
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-packages
           path: target/coverage/packages/
@@ -518,13 +522,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
           rust: "false"
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
       - name: Restore artifact permissions
@@ -546,12 +550,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
       - name: Restore artifact permissions
@@ -561,7 +565,7 @@ jobs:
       # saved only after the download succeeded, so a partial file is never cached.
       - name: Restore the GPT-2 checkpoint
         id: gpt2-weights
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: src/osprey/examples/llms/gpt2/weights
           key: gpt2-weights-${{ runner.os }}-${{ hashFiles('scripts/make/apps.mk') }}
@@ -570,7 +574,7 @@ jobs:
         run: make _gpt2_weights
       - name: Save the GPT-2 checkpoint
         if: steps.gpt2-weights.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: src/osprey/examples/llms/gpt2/weights
           key: ${{ steps.gpt2-weights.outputs.cache-primary-key }}
@@ -592,14 +596,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - &setup-osprey-no-rebuild
         name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
           rust: "false"
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
       - name: Restore artifact permissions
@@ -614,12 +618,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
       - name: Restore artifact permissions
@@ -627,7 +631,7 @@ jobs:
       # valgrind pins libc6-dbg to the runner's exact libc, so a fresh install pulls ~35 MB; a slow
       # Ubuntu mirror (50 kB/s on 2026-12-09) then outlasted the job's timeout. Keep the packages.
       - name: Cache valgrind packages
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/osprey-apt-valgrind
           key: ${{ runner.os }}-${{ runner.arch }}-apt-valgrind-${{ hashFiles('scripts/ci/apt-update.sh') }}
@@ -653,13 +657,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
           rust: "false"
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
       - name: Restore artifact permissions
@@ -689,13 +693,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
           rust: "false"
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
       - name: Restore artifact permissions
@@ -710,13 +714,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
           rust: "false"
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
       - name: Restore artifact permissions
@@ -768,14 +772,14 @@ jobs:
           - part: emitted IR (ARC codegen)
             gates: _test_gate_arc-codegen-ir-lean
           - part: emitted IR (bounds)
-            gates: _test_gate_bounds-phi-ir-lean
+            gates: _test_gate_bounds-phi-ir-lean _test_gate_bounded-intervals-ir-lean
           - part: emitted IR (fiber)
             gates: _test_gate_fiber-ir-lean _test_gate_deadline-ir-lean _test_gate_deadline-runtime-ir-lean
           - part: emitted IR (tail calls and inline lambdas)
             gates: _test_gate_tco-inline-ir-lean
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
 
@@ -803,7 +807,7 @@ jobs:
           echo "OSPREY_WASI_SYSROOT=/opt/wasi-sdk/share/wasi-sysroot" >> "$GITHUB_ENV"
           wasm-ld --version
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
       - name: Restore artifact permissions
@@ -827,7 +831,7 @@ jobs:
       # when a later step fails, so one cold build is never paid twice.
       - name: Restore the Lean proof tools
         id: proof-tools
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: src/toolchain/benchmarks/proof/tools/.lake
           key: proof-tools-${{ runner.os }}-${{ hashFiles('src/toolchain/benchmarks/proof/tools/lake-manifest.json', 'src/toolchain/benchmarks/proof/tools/lean-toolchain', 'src/toolchain/benchmarks/proof/tools/lakefile.toml') }}
@@ -837,7 +841,7 @@ jobs:
 
       - name: Save the Lean proof tools
         if: ${{ always() && steps.proof-tools.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: src/toolchain/benchmarks/proof/tools/.lake
           key: ${{ steps.proof-tools.outputs.cache-primary-key }}
@@ -905,7 +909,7 @@ jobs:
       # coverage job checks its counts against.
       - name: Upload the Lean each emitted-IR gate translated
         if: ${{ matrix.gates }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: proof-emitted-${{ strategy.job-index }}
           path: target/proof/*/emitted/
@@ -921,7 +925,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler
@@ -935,13 +939,13 @@ jobs:
           sudo apt-get install -y mlir-21-tools llvm-21
           echo "MLIR_BIN=/usr/lib/llvm-21/bin" >> "$GITHUB_ENV"
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey target/release/proof-coverage target/release/proof-coverage-sum
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: proof-emitted-*
           path: target/proof
@@ -959,7 +963,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler
@@ -967,13 +971,13 @@ jobs:
           build: "false"
           rust: "false"
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: c-runtime-tests
           path: target/
@@ -987,7 +991,7 @@ jobs:
         run: make _test_hunt_mock
 
       - name: Upload C runtime coverage
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-c-runtime
           path: src/toolchain/compiler/bin/cov/*/summary.txt
@@ -1007,12 +1011,12 @@ jobs:
     # without hiding a hang.
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # `pretest` compiles the extension, which copies its icon from this
       # LFS-stored logo; packaging also requires the README GIFs. Refuse pointers.
       - name: Fetch extension icon and README media
         run: git lfs install --local && git lfs pull --include="src/toolchain/website/src/assets/images/logo.png,src/toolchain/vscode-extension/media/**"
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
@@ -1024,7 +1028,7 @@ jobs:
         id: vscode-week
         run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
       - name: Cache the VS Code test build
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: src/toolchain/vscode-extension/.vscode-test
           key: vscode-test-${{ runner.os }}-${{ steps.vscode-week.outputs.week }}
@@ -1063,16 +1067,16 @@ jobs:
         run: npm ci
         working-directory: ./src/toolchain/vscode-extension
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-extension-tools
           path: target/wasm32-wasip2/debug
       # Stage 1 already compiled the extension; restoring out/ lets `tsc -b`
       # no-op instead of rebuilding what has been built once.
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-extension
           path: src/toolchain/vscode-extension/
@@ -1108,7 +1112,7 @@ jobs:
           make -C src/toolchain/zed-extension stdio-test
 
       - name: Upload extension coverage
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-extension
           path: src/toolchain/vscode-extension/coverage/
@@ -1116,7 +1120,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload extension failure evidence
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: test-log-extension
@@ -1138,8 +1142,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
 
@@ -1158,7 +1162,7 @@ jobs:
           wasm-ld --version
 
       - &download-osprey-build
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
       - &restore-osprey-permissions
@@ -1209,8 +1213,8 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
       - *install-wasm-toolchain
@@ -1236,7 +1240,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - *setup-osprey-no-rebuild
       - *download-osprey-build
       - *restore-osprey-permissions
@@ -1257,7 +1261,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 11
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         # The site's images and videos are Git LFS files.
         with:
           lfs: true
@@ -1265,13 +1269,13 @@ jobs:
         id: filter
       - name: Download compiler artifacts
         if: ${{ needs.build.result == 'success' }}
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
       - name: Make the downloaded compiler executable
         if: ${{ needs.build.result == 'success' }}
         run: chmod +x target/release/osprey
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
@@ -1279,13 +1283,13 @@ jobs:
 
       - name: Install Rust
         id: rust
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: 1.100.1
 
       - name: Cache cargo registry and target
         if: ${{ needs.build.result != 'success' }}
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry/index/
@@ -1349,7 +1353,7 @@ jobs:
 
       - name: Upload Playwright report on failure
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report
           path: src/toolchain/website/playwright-report/
@@ -1367,8 +1371,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
 
@@ -1378,7 +1382,7 @@ jobs:
           build: "false"
           rust: "false"
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
       - name: Restore artifact permissions
@@ -1447,16 +1451,16 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Rust
         id: rust
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: 1.100.1
 
       - name: Restore the compiler's cargo cache
         id: cargo
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry/index/
@@ -1471,7 +1475,7 @@ jobs:
 
       - name: Save the compiler's cargo cache
         if: steps.cargo.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry/index/
@@ -1480,7 +1484,7 @@ jobs:
             target/
           key: ${{ steps.cargo.outputs.cache-primary-key }}
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: osprey-macos
           path: target/release/osprey
@@ -1516,14 +1520,14 @@ jobs:
             minutes: 5
             run: make -C src/toolchain/targets/tests qwen-pull-headless
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           lfs: true
 
       - name: Install jq
         run: command -v jq >/dev/null || brew install jq
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-macos
           path: target/release
@@ -1549,7 +1553,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           lfs: true
       - name: Setup Osprey toolchain (no rebuild)
@@ -1558,7 +1562,7 @@ jobs:
           build: "false"
           rust: "false"
       - name: Install Rust (FerroUI's C library on a cache miss)
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: 1.100.1
       - name: FerroUI's Linux system libraries
@@ -1567,7 +1571,7 @@ jobs:
             libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev \
             libx11-dev libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev libasound2-dev libzstd-dev
           sudo chown -R "$(id -u):$(id -g)" "$HOME/.cache/osprey-apt"
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
       - name: Restore artifact permissions
@@ -1579,7 +1583,7 @@ jobs:
       # Always: a run on a new system or after a FerroUI bump carries the window PNG to commit as its golden.
       - name: Upload @osprey/ferroui coverage and window shots
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-ferroui-Linux
           path: target/coverage/ferroui/
@@ -1593,14 +1597,14 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           lfs: true
       - name: Install Rust (FerroUI's C library on a cache miss)
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: 1.100.1
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-macos
           path: target/release
@@ -1616,7 +1620,7 @@ jobs:
       # Always: a run on a new system or after a FerroUI bump carries the window PNG to commit as its golden.
       - name: Upload @osprey/ferroui coverage and window shots
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-ferroui-macOS
           path: target/coverage/ferroui/
@@ -1639,10 +1643,10 @@ jobs:
         run: |
           failed=$(jq -r 'to_entries[] | select(.value.result != "success") | "\(.key): \(.value.result)"' <<< "$NEEDS")
           if [ -n "$failed" ]; then echo "$failed"; exit 1; fi
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: ${{ !cancelled() }}
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         id: download-rust
         if: ${{ !cancelled() }}
         with:
@@ -1654,26 +1658,26 @@ jobs:
         run: |
           python3 scripts/ci/merge_lcov.py target/coverage/rust/{coverage-rust-packages,coverage-rust-corpus,coverage-rust-rest}/lcov.info > target/coverage/lcov.info.tmp
           mv target/coverage/lcov.info.tmp target/coverage/lcov.info
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         id: extension-report
         if: ${{ !cancelled() && needs.test-extension.result == 'success' }}
         with:
           name: coverage-extension
           path: src/toolchain/vscode-extension/coverage/
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         id: package-report
         if: ${{ !cancelled() && needs.test-packages.result == 'success' }}
         with:
           name: coverage-packages
           path: target/coverage/packages/
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         id: c-runtime-report
         if: ${{ !cancelled() && needs.test-c-runtime.result == 'success' }}
         with:
           name: coverage-c-runtime
           path: src/toolchain/compiler/bin/cov/
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         id: ferroui-report
         if: ${{ !cancelled() && needs.test-ferroui-linux.result == 'success' && needs.test-ferroui-macos.result == 'success' }}
         with:
@@ -1702,7 +1706,7 @@ jobs:
         run: make _coverage_check_ferroui
 
       - name: Upload combined coverage
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: coverage-report

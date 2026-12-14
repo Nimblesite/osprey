@@ -5,7 +5,7 @@ use crate::target::Target;
 use osprey_syntax::Flavor;
 
 const USAGE_TEMPLATE: &str = "usage: osprey <file-or-project> [--check | --ast | --llvm | --compile | --run | \
---symbols | --signature | --source-graph | --list-tests | --doctests | --deps] [--quiet] [--no-warnings | --analyse | --warnings-as-errors] [--debug] [--arith-trace] [--profile] [--flavor default|ml|python|typescript] \
+--symbols | --signature | --ast-json | --source-graph | --list-tests | --doctests | --deps] [--quiet] [--no-warnings | --analyse | --warnings-as-errors] [--debug] [--arith-trace] [--profile] [--flavor default|ml|python|typescript] \
 [--memory=gc|arc|ownership] {target} [--entry-only] [-o <out>] \
 [--sandbox | --no-http | --no-websocket | --no-fs | --no-ffi] [-- <program args>]\n\
        osprey build [project] [--quiet] [--no-warnings | --analyse | --warnings-as-errors] [--debug] [--arith-trace] [--memory=gc|arc|ownership] \
@@ -245,6 +245,7 @@ fn is_mode(argument: &str) -> bool {
             | "--run"
             | "--symbols"
             | "--signature"
+            | "--ast-json"
             | "--source-graph"
             | "--list-tests"
             | "--hover"

@@ -1,0 +1,296 @@
+namespace prop
+
+(** Primitive, boundary-biased, and QuickChick-style precondition-narrowing
+generators over `ChoiceStream` (`[VERIFY-FALSIFY-GENERATORS]`). Monotone
+canonical ranges use tag `0` while boundary-value pools use higher tags so
+random trials hit `0`, `±1`, `Int64.MIN/MAX`, `±0.0`, `NaN`, `±Inf`, and
+embedded-`\0` strings immediately while Hypothesis shortlex shrinking always
+converges to the exact minimal counterexample. *)
+module Gen
+    (** Successful generator output carrying a typed value and remaining stream.
+    # Examples
+    ```osprey
+    match Gen::run (Gen::intBoundary, ChoiceStream::fromChoices [0, 0])
+        Gen::Generated g => print "${g.value}"
+        _ => print "fail"
+    ```
+    ```output
+    0
+    ```
+    *)
+    export type GeneratedValue T =
+        value : T
+        stream : ChoiceStream::Stream
+
+    (** Result of running a generator on a `ChoiceStream`.
+    # Examples
+    ```osprey
+    match Gen::run (Gen::boolGen, ChoiceStream::fromChoices [])
+        Gen::NoInput => print "exhausted"
+        _ => print "other"
+    ```
+    ```output
+    exhausted
+    ```
+    *)
+    export type Outcome T = Generated (GeneratedValue T) | NoInput | Discard
+
+    int64Min = -9223372036854775808
+    int64Max = 9223372036854775807
+
+    (** Execute generator function `gen` on `stream`.
+    # Examples
+    ```osprey
+    match Gen::run (Gen::constant 7, ChoiceStream::fromChoices [])
+        Gen::Generated g => print "${g.value}"
+        _ => print "fail"
+    ```
+    ```output
+    7
+    ```
+    *)
+    export run (gen, stream) = gen stream
+
+    (** Constant generator consuming zero choices.
+    # Examples
+    ```osprey
+    match Gen::run (Gen::constant "ok", ChoiceStream::fromChoices [])
+        Gen::Generated g => print g.value
+        _ => print "fail"
+    ```
+    ```output
+    ok
+    ```
+    *)
+    export constant value = \stream => Generated (GeneratedValue(value = value, stream = stream))
+
+    (** Transform generated values with pure function `f`.
+    # Examples
+    ```osprey
+    doubled = Gen::map (Gen::intIn (1, 10), \x => wrapMul (x, 2))
+    match Gen::run (doubled, ChoiceStream::fromChoices [0, 0])
+        Gen::Generated g => print "${g.value}"
+        _ => print "fail"
+    ```
+    ```output
+    2
+    ```
+    *)
+    export map (gen, f) = \stream => match gen stream
+        Generated g => Generated (GeneratedValue(value = f g.value, stream = g.stream))
+        NoInput => NoInput
+        Discard => Discard
+
+    (** Dependent generator composition (`flatMap` / bind) for relational
+    preconditions such as generating an index after its list.
+    # Examples
+    ```osprey
+    g = Gen::flatMap (Gen::intIn (1, 5), \n => Gen::intIn (0, n))
+    match Gen::run (g, ChoiceStream::fromChoices [0, 0, 0, 0])
+        Gen::Generated out => print "${out.value >= 0}"
+        _ => print "fail"
+    ```
+    ```output
+    true
+    ```
+    *)
+    export flatMap (gen, nextGen) = \stream => match gen stream
+        Generated g => (nextGen g.value) g.stream
+        NoInput => NoInput
+        Discard => Discard
+
+    filterLoop (gen, pred, attempts, stream) = match attempts <= 0
+        true => Discard
+        false => match gen stream
+            Generated g => match pred g.value
+                true => Generated g
+                false => filterLoop (gen, pred, wrapSub (attempts, 1), g.stream)
+            NoInput => NoInput
+            Discard => Discard
+
+    (** Narrow a generator by precondition predicate `pred` with bounded retry
+    budget `maxTries` (`[VERIFY-FALSIFY-GENERATORS]`).
+    # Examples
+    ```osprey
+    evens = Gen::suchThat (Gen::intIn (0, 20), \x => bitAnd (x, 1) == 0, 16)
+    match Gen::run (evens, ChoiceStream::fromChoices [0, 0])
+        Gen::Generated g => print "${bitAnd (g.value, 1) == 0}"
+        _ => print "fail"
+    ```
+    ```output
+    true
+    ```
+    *)
+    export suchThat (gen, pred, maxTries) =
+        \stream => filterLoop (gen, pred, maxTries, stream)
+
+    (** Boolean generator (`0` -> `false`, odd -> `true`).
+    # Examples
+    ```osprey
+    match Gen::run (Gen::boolGen, ChoiceStream::fromChoices [0])
+        Gen::Generated g => print "${g.value}"
+        _ => print "fail"
+    ```
+    ```output
+    false
+    ```
+    *)
+    export boolGen stream = match ChoiceStream::drawBool stream
+        ChoiceStream::Drawn d => Generated (GeneratedValue(value = d.value != 0, stream = d.stream))
+        _ => NoInput
+
+    boundaryInts = [
+    0, 1, -1, 2, -2, 7, -7, 16, -16, 255, -256,
+    65535, -65536, 2147483647, -2147483648,
+    int64Max, int64Min, 9223372036854775806, -9223372036854775807]
+
+    drawFromList (items, stream) =
+        n = listLength items
+        match n <= 0
+            true => Discard
+            false => match ChoiceStream::drawBelow (stream, n)
+                ChoiceStream::Drawn d => match listGet (items, d.value)
+                    Success v => Generated (GeneratedValue(value = v, stream = d.stream))
+                    Error _ => Discard
+                _ => NoInput
+
+    (** Pick uniformly from a non-empty list of concrete values; earlier values
+    are simpler under Hypothesis shrinking.
+    # Examples
+    ```osprey
+    match Gen::run (Gen::elementOf [10, 20, 30], ChoiceStream::fromChoices [0])
+        Gen::Generated g => print "${g.value}"
+        _ => print "fail"
+    ```
+    ```output
+    10
+    ```
+    *)
+    export elementOf items = \stream => drawFromList (items, stream)
+
+    zigzagDecode u = match bitAnd (u, 1) == 0
+        true => shiftRightLogical (u, 1)
+        false => wrapSub (0, wrapAdd (shiftRightLogical (u, 1), 1))
+
+    drawSmallZigzag stream = match ChoiceStream::drawByte stream
+        ChoiceStream::Drawn d => Generated (GeneratedValue(value = zigzagDecode d.value, stream = d.stream))
+        _ => NoInput
+
+    drawMedZigzag stream = match ChoiceStream::drawU16 stream
+        ChoiceStream::Drawn d => Generated (GeneratedValue(value = zigzagDecode d.value, stream = d.stream))
+        _ => NoInput
+
+    drawFullInt stream = match ChoiceStream::drawU64 stream
+        ChoiceStream::Drawn d => Generated (GeneratedValue(value = d.value, stream = d.stream))
+        _ => NoInput
+
+    (** Full-range `Int64` generator with zigzag monotone small/medium tiers
+    (shrinking `0, -1, 1, -2, 2, ...` cleanly) and mandatory boundary-value bias
+    (`Int64.MIN`, `Int64.MAX`, powers of 2).
+    # Examples
+    ```osprey
+    match Gen::run (Gen::intBoundary, ChoiceStream::fromChoices [0, 0])
+        Gen::Generated g => print "${g.value}"
+        _ => print "fail"
+    ```
+    ```output
+    0
+    ```
+    *)
+    export intBoundary stream = match ChoiceStream::drawByte stream
+        ChoiceStream::Drawn tag => match bitAnd (tag.value, 3)
+            0 => drawSmallZigzag tag.stream
+            1 => drawMedZigzag tag.stream
+            2 => drawFullInt tag.stream
+            _ => drawFromList (boundaryInts, tag.stream)
+        _ => NoInput
+
+    inBounds (x, lo, hi) = x >= lo && x <= hi
+
+    rangeEdges (lo, hi) =
+        mid = match checkedSub (hi, lo)
+            Success diff => wrapAdd (lo, shiftRightLogical (diff, 1))
+            Error _ => 0
+        loPlus = match checkedAdd (lo, 1)
+            Success v => v
+            Error _ => lo
+        hiMinus = match checkedSub (hi, 1)
+            Success v => v
+            Error _ => hi
+        candidates = [0, lo, hi, 1, -1, loPlus, hiMinus, mid]
+        filterList (candidates, \x => inBounds (x, lo, hi))
+
+    (** QuickChick-style precondition-narrowing generator for closed integer
+    intervals `lo <= x && x <= hi` (zero discards), with monotone shrinking at
+    tag `0` and endpoint/boundary bias at tag `3`.
+    # Examples
+    ```osprey
+    match Gen::run (Gen::intIn (-5, 5), ChoiceStream::fromChoices [0, 0])
+        Gen::Generated g => print "${g.value}"
+        _ => print "fail"
+    ```
+    ```output
+    -5
+    ```
+    *)
+    export intIn (lo, hi) = \stream => match lo > hi
+        true => Discard
+        false => match lo == hi
+            true => Generated (GeneratedValue(value = lo, stream = stream))
+            false => match ChoiceStream::drawByte stream
+                ChoiceStream::Drawn tag => match bitAnd (tag.value, 3) == 3
+                    true => drawFromList (rangeEdges (lo, hi), tag.stream)
+                    false => match ChoiceStream::drawRange (tag.stream, lo, hi)
+                        ChoiceStream::Drawn d => Generated (GeneratedValue(value = d.value, stream = d.stream))
+                        _ => NoInput
+                _ => NoInput
+
+    (** Half-open integer interval generator `lo <= x && x < hi` (ideal for
+    array/list index preconditions `0 <= i && i < listLength xs`).
+    # Examples
+    ```osprey
+    match Gen::run (Gen::intRel (0, 3), ChoiceStream::fromChoices [0, 0])
+        Gen::Generated g => print "${g.value}"
+        _ => print "fail"
+    ```
+    ```output
+    0
+    ```
+    *)
+    export intRel (lo, hi) = match lo >= hi
+        true => \_ => Discard
+        false => intIn (lo, wrapSub (hi, 1))
+
+    boundaryFloatBits = [
+    0,
+    -9223372036854775808,
+    4607182418800017408,
+    -4616189618054758400,
+    9218868437227405312,
+    -4503599627370496,
+    9221120237041090560,
+    1,
+    9218868437227405311,
+    -4503599627370497]
+
+    (** IEEE-754 `float` generator biased toward `0.0`, `-0.0`, `±1.0`, `±Inf`,
+    `NaN`, subnormal min, and `±DBL_MAX`, plus arbitrary bit patterns.
+    # Examples
+    ```osprey
+    match Gen::run (Gen::floatBoundary, ChoiceStream::fromChoices [0, 0])
+        Gen::Generated g => print "${g.value == 0.0}"
+        _ => print "fail"
+    ```
+    ```output
+    true
+    ```
+    *)
+    export floatBoundary stream = match ChoiceStream::drawByte stream
+        ChoiceStream::Drawn tag => match bitAnd (tag.value, 1) == 0
+            true => match drawFromList (boundaryFloatBits, tag.stream)
+                Generated g => Generated (GeneratedValue(value = floatFromBits g.value, stream = g.stream))
+                _ => NoInput
+            false => match ChoiceStream::drawU64 tag.stream
+                ChoiceStream::Drawn d => Generated (GeneratedValue(value = floatFromBits d.value, stream = d.stream))
+                _ => NoInput
+        _ => NoInput

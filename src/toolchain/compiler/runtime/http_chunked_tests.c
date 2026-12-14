@@ -277,22 +277,7 @@ static void check_every_mutation(void) {
   static const char framing[] =
       "5;a=b\r\nhello\r\n1A\r\nabcdefghijklmnopqrstuvwxyz\r\n"
       "0;end\r\nX-A: 1\r\n\r\n";
-  size_t len = sizeof(framing) - 1;
-  char mutated[sizeof(framing) + 1];
-  for (size_t at = 0; at < len; at++) {
-    for (int byte = 0; byte < 256; byte++) {
-      memcpy(mutated, framing, len);
-      mutated[at] = (char)byte;
-      expect_either_outcome(mutated, len);
-      memcpy(mutated, framing, at);
-      mutated[at] = (char)byte;
-      memcpy(mutated + at + 1, framing + at, len - at);
-      expect_either_outcome(mutated, len + 1);
-    }
-    memcpy(mutated, framing, at);
-    memcpy(mutated + at, framing + at + 1, len - at - 1);
-    expect_either_outcome(mutated, len - 1);
-  }
+  http_test_mutate_bytes(framing, sizeof(framing) - 1, false, expect_either_outcome);
 }
 
 // Bodies past the 8 KiB transport buffer, in one chunk and in a hundred thousand.

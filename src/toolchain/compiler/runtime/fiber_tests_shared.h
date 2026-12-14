@@ -24,6 +24,8 @@ extern int64_t spawn_process_with_handler(const char *command,
 // Collections run so far (memory_gc.c, the collector this suite links): what a
 // case that needs a collection waits on.
 size_t osp_gc_collections(void);
+// Blocks the collector holds: what a case that must allocate none compares.
+size_t osp_gc_live_objects(void);
 
 // A fiber body that sleeps 100 ms and answers 999 (fiber_runtime_tests.c).
 
@@ -47,6 +49,9 @@ void test_alloc_fail_off(void);
 // zero-wait checks.
 uint64_t fiber_test_monotonic_ns(void);
 int64_t fiber_test_clock_now(void);
+// Collects exactly once, retrying while a fiber thread leaving its baton
+// keeps the collector from stopping the world (fiber_runtime_tests.c).
+void fiber_test_collect_once(void);
 void fiber_test_clock_freeze(int64_t tick);
 void fiber_test_clock_unfreeze(void);
 

@@ -2,8 +2,12 @@
 ; Monaco/Monarch (website playground) grammars with one canonical source.
 ; Capture names follow the tree-sitter highlight convention.
 
-; --- Comments ---
+; --- Comments, contracts & directives ---
 (line_comment) @comment
+((line_comment) @attribute
+  (#match? @attribute "^//\\s*@(law|demands|requires|ensures|recommends|decreases|invariant|type|opaque|reveal|broadcast_group|broadcast|use_group|trigger|coinductive|assert|calc|spec|proof|lemma|ghost|tracked|protocol|bound)\\b"))
+((line_comment) @preproc
+  (#match? @preproc "^//\\s*osprey:\\s*[a-z]+="))
 (doc_comment) @comment.documentation
 (inner_doc_comment) @comment.documentation
 

@@ -24,7 +24,7 @@ static const struct {
 
 static void check_close_codes(void) {
   for (size_t i = 0; i < sizeof CLOSE_CODES / sizeof CLOSE_CODES[0]; i++) {
-    int fd = frames_client();
+    int fd = ws_upgraded_client(FRAMES_PORT);
     unsigned char body[2] = {(unsigned char)(CLOSE_CODES[i].code >> 8), (unsigned char)(CLOSE_CODES[i].code & 0xFF)};
     send_frame(fd, FIN | OP_CLOSE, (const char *)body, 2, true);
     expect_close(fd, CLOSE_CODES[i].allowed ? CLOSE_CODES[i].code : 1002);
@@ -130,7 +130,7 @@ static void check_the_size_limit_is_exclusive(void) {
   static char text[AT_THE_LIMIT];
   static const int64_t SPLITS[] = {8192, 4096, 1, 16383};
   memset(text, 'm', sizeof text);
-  int fd = frames_client();
+  int fd = ws_upgraded_client(FRAMES_PORT);
   send_frame(fd, FIN | OP_TEXT, text, AT_THE_LIMIT, true);
   expect_echo_of(fd, text, AT_THE_LIMIT);
   for (size_t i = 0; i < sizeof SPLITS / sizeof SPLITS[0]; i++) {
@@ -150,7 +150,7 @@ static void check_fragment_counts(void) {
   static char text[200];
   memset(text, 'f', sizeof text);
   for (size_t i = 0; i < sizeof FRAGMENT_COUNTS / sizeof FRAGMENT_COUNTS[0]; i++) {
-    int fd = frames_client();
+    int fd = ws_upgraded_client(FRAMES_PORT);
     int64_t count = FRAGMENT_COUNTS[i];
     size_t each = sizeof text / (size_t)count;
     for (int64_t f = 0; f < count; f++) {
@@ -174,7 +174,7 @@ static const size_t PING_SIZES[] = {1, 2, 64, 124, 125};
 static void check_ping_sizes(void) {
   static char payload[125];
   memset(payload, 'q', sizeof payload);
-  int fd = frames_client();
+  int fd = ws_upgraded_client(FRAMES_PORT);
   for (size_t i = 0; i < sizeof PING_SIZES / sizeof PING_SIZES[0]; i++) {
     send_frame(fd, FIN | OP_PING, payload, PING_SIZES[i], true);
     expect_frame(fd, OP_PONG, payload, PING_SIZES[i]);

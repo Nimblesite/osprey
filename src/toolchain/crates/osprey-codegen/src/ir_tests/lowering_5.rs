@@ -443,3 +443,44 @@ fn long_immediate_f64_lists_copy_into_fresh_storage() {
         testkit::contents(&plain, &["store double "], &["call void @llvm.memcpy."]);
     }
 }
+
+#[test]
+fn consumer_only_and_list_held_channels_lower_select_and_untyped_still_rejects() {
+    // #560: consumer-only Channel(n) keeps its reified element ABI, and a
+    // fused listGet over List<Channel<string>> unboxes its pointer element.
+    lowers(
+        "fn main() -> int = match Channel(4) {\n\
+           Success { value: ch } => { print(select { v = recv(ch) => \"r:\" + toString(v)  timeout(10) => \"t\" })\n 0 }\n\
+           Error { message: _ } => 2\n\
+         }\n",
+        &["@channel_select(i64 1, i64* ", "i64 10)"],
+    );
+    lowers(
+        "fn main() -> int = match Channel(1) {\n\
+           Success { value: ch } => {\n\
+             send(ch, \"hi\")\n\
+             let chs = [ch]\n\
+             match listGet(chs, 0) {\n\
+               Success { value: c } => { print(select { s = recv(c) => s  timeout(5) => \"\" })\n 0 }\n\
+               Error { message: _ } => 1\n\
+             }\n\
+           }\n\
+           Error { message: _ } => 2\n\
+         }\n",
+        &["@channel_select(i64 1, i64* ", "inttoptr i64 "],
+    );
+    // Negative control: a handle with no Channel/Fiber element metadata is
+    // still refused loudly instead of silently reading a raw i64 word.
+    let err = compile_err(
+        "fn main() -> int = {\n\
+           let x = 0\n\
+           let _ = select { v = recv(x) => toString(v)  timeout(5) => \"\" }\n\
+           0\n\
+         }\n",
+    );
+    assert!(
+        err.to_string()
+            .contains("this channel's element type did not reach `recv`"),
+        "expected missing-element rejection for non-channel handle, got {err}"
+    );
+}

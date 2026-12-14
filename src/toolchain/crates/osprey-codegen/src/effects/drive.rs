@@ -110,7 +110,10 @@ fn enter_turn(cg: &mut Codegen, mail: &str) {
     let active = cg.open_guard(&missed);
     cg.call_void("__osprey_coro_mail_free", "i8*", &[mail]);
     let target = super::abort_ctx::abort_target_address(cg, None);
-    cg.emit(format!("store i64 1, {target}"));
+    cg.emit(format!(
+        "store i64 {}, {target}",
+        super::abort_ctx::ABORT_DEADLINE
+    ));
     cg.call_void("__osprey_coro_abort", "i8*", &["%__coro"]);
     cg.emit("ret i64 0");
     cg.start_block(&active);

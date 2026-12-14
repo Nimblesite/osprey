@@ -6,6 +6,10 @@ on:
   workflow_call:
   workflow_dispatch:
 
+# [CI-SUPPLY-CHAIN] The token only reads the repository; a job that needs more says so itself.
+permissions:
+  contents: read
+
 jobs:
   # Direct `workflow_dispatch` runs must pass the same dependency vulnerability
   # audit as the release pipeline: the audit job is unconditional and the deploy
@@ -24,7 +28,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         # The image builds the compiler, whose workspace resolves through the
 
       - name: Setup Fly.io CLI

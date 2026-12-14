@@ -128,6 +128,123 @@ fn yields_part(e: &Expr, name: &str) -> bool {
     }
 }
 
+/// Whether `node` stores a managed field or pattern-bound managed part of
+/// parameter `name` (at type `param_ty`) into a new value, requiring `name` to
+/// be passed owned so the part can be taken out of it (#521).
+fn stores_managed_part(
+    cg: &Codegen,
+    node: AstNode<'_>,
+    name: &str,
+    param_ty: Option<&osprey_types::Type>,
+) -> bool {
+    let here = match node {
+        AstNode::Expression(Expr::Lambda { .. }) => return false,
+        AstNode::Expression(Expr::Match { value, arms }) if rooted(value, name) => {
+            let scrutinee_ty = rooted_expr_type(cg, value, name, param_ty);
+            arms.iter().any(|arm| {
+                managed_pattern_binders(cg, &arm.pattern, scrutinee_ty.as_ref())
+                    .into_iter()
+                    .any(|part| {
+                        stores(AstNode::Expression(&arm.body), &part)
+                            && !rebinds(AstNode::Expression(&arm.body), &part)
+                    })
+            })
+        }
+        AstNode::Expression(
+            Expr::TypeConstructor { fields, .. }
+            | Expr::Object(fields)
+            | Expr::Update { fields, .. },
+        ) => fields.iter().any(|f| {
+            matches!(f.value, Expr::FieldAccess { .. })
+                && rooted_expr_type(cg, &f.value, name, param_ty)
+                    .is_some_and(|ty| crate::types::ltype_of(&ty).is_managed_ptr())
+        }),
+        _ => false,
+    };
+    let mut below = false;
+    node.for_each_child(|child| below = below || stores_managed_part(cg, child, name, param_ty));
+    here || below
+}
+
+fn pattern_binder_name(pattern: &osprey_ast::Pattern) -> Option<&str> {
+    match pattern {
+        osprey_ast::Pattern::Binding(name) | osprey_ast::Pattern::TypeAnnotated { name, .. } => {
+            Some(name.as_str())
+        }
+        _ => None,
+    }
+}
+
+fn managed_pattern_binders(
+    cg: &Codegen,
+    pattern: &osprey_ast::Pattern,
+    scrutinee_ty: Option<&osprey_types::Type>,
+) -> Vec<String> {
+    if let osprey_ast::Pattern::Or(alts) = pattern {
+        return alts
+            .iter()
+            .flat_map(|alt| managed_pattern_binders(cg, alt, scrutinee_ty))
+            .collect();
+    }
+    let osprey_ast::Pattern::Constructor {
+        name: variant,
+        fields,
+        sub_patterns,
+    } = pattern
+    else {
+        return Vec::new();
+    };
+    let Some(ctor) = cg.prog.ctors.get(variant) else {
+        return Vec::new();
+    };
+    let labels: Vec<&str> = if fields.is_empty() {
+        ctor.fields.iter().map(|(f, _)| f.as_str()).collect()
+    } else {
+        fields.iter().map(String::as_str).collect()
+    };
+    let pairs: Vec<(&str, &str)> = if sub_patterns.is_empty() {
+        labels.into_iter().map(|f| (f, f)).collect()
+    } else {
+        labels
+            .into_iter()
+            .zip(sub_patterns)
+            .filter_map(|(f, sub)| Some((f, pattern_binder_name(sub)?)))
+            .collect()
+    };
+    pairs
+        .into_iter()
+        .filter(|(field, _)| {
+            crate::aggregate::variant_field_type_on(cg, scrutinee_ty, variant, field)
+                .or_else(|| cg.ctor_field_ty(variant, field).cloned())
+                .is_some_and(|ty| crate::types::ltype_of(&ty).is_managed_ptr())
+        })
+        .map(|(_, binder)| binder.to_owned())
+        .collect()
+}
+
+fn rooted_expr_type(
+    cg: &Codegen,
+    expr: &Expr,
+    name: &str,
+    param_ty: Option<&osprey_types::Type>,
+) -> Option<osprey_types::Type> {
+    let mut chain = Vec::new();
+    let mut cur = expr;
+    while let Expr::FieldAccess { target, field } = cur {
+        chain.push(field.as_str());
+        cur = target.as_ref();
+    }
+    if !is_named(cur, name) {
+        return None;
+    }
+    chain
+        .into_iter()
+        .rev()
+        .try_fold(param_ty.cloned()?, |owner, step| {
+            cg.prog.field_type(&owner, step)
+        })
+}
+
 /// Whether anything under `node` binds `name` again, hiding the parameter.
 fn rebinds(node: AstNode<'_>, name: &str) -> bool {
     let here = match node {
@@ -213,12 +330,21 @@ pub(crate) fn infer(cg: &mut Codegen, program: &Program) {
         }
         // A part that is a plain number is copied out, not taken.
         let managed = cg.fn_ret_ltype(name).is_some_and(LType::is_managed_ptr);
+        let param_types = cg
+            .prog
+            .functions
+            .get(name)
+            .map(|(params, _)| params.as_slice());
         let owned: Vec<bool> = parameters
             .iter()
-            .map(|p| {
+            .enumerate()
+            .map(|(index, p)| {
+                let param_ty = param_types.and_then(|types| types.get(index));
                 (yields(body, &p.name)
                     || yields_closure_over(body, &p.name)
                     || (managed && yields_part(body, &p.name))
+                    || (managed
+                        && stores_managed_part(cg, AstNode::Expression(body), &p.name, param_ty))
                     || stores(AstNode::Expression(body), &p.name))
                     && !rebinds(AstNode::Expression(body), &p.name)
             })

@@ -98,7 +98,7 @@ pub(crate) fn begin(cg: &mut Codegen, value: &Expr, live: &BTreeSet<String>) {
         names,
         split: reads
             .split()
-            .filter(|name| !live.contains(*name))
+            .filter(|name| !live.contains(*name) && !cg.arc.movable.kept.contains_key(*name))
             .cloned()
             .collect(),
         scope: cg.scope_id(),

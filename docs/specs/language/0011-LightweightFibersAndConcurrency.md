@@ -378,7 +378,7 @@ The normative target that changes this — lexical scopes that own their fibers,
 `cancel` delivered at suspension points (and deadline polls in `div` code, [ERR-DEADLINE](#deadlines-and-divergence-err-deadline)), `finally` finalizers, `join`
 returning an `Outcome<T>`, and deadline/racing forms — is specified in
 [Structured Concurrency](0036-StructuredConcurrency.md) and delivered by
-the structured-concurrency section of [the effects plan](../../plans/algebraic-effects-and-structured-concurrency.md#structured-concurrency). Until it lands,
+the structured-concurrency section of [the effects plan](../../plans/safety/algebraic-effects-and-structured-concurrency.md#structured-concurrency). Until it lands,
 nothing in this section's target exists in the compiler.
 
 ## Choosing among channel operations [CONCURRENCY-SELECT]

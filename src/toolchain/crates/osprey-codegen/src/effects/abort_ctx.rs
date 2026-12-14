@@ -4,15 +4,18 @@
 //! Field order matches `src/toolchain/compiler/runtime/abort_ctx.h` byte for byte.
 
 use crate::builder::Codegen;
-use crate::error::{CodegenError, Result};
+use crate::error::Result;
 use crate::llty::Value;
 
+mod abi;
 mod target;
+pub(crate) use abi::{
+    arith_kind_tag, ABORT_ARITH_TAG, ABORT_CTX_TY, ABORT_DEADLINE, ABORT_HANDLER_BASE,
+    ABORT_HANDLER_TY, ABORT_NONE,
+};
 pub(crate) use target::abort_target_address;
 pub(super) use target::wasm_target_address;
 
-pub(crate) const ABORT_CTX_TY: &str = "{ i64, i64, i64, i64, i64, void (i8*)*, i8* }";
-pub(crate) const ABORT_HANDLER_TY: &str = "{ i8*, i32, i32, i64, i64 }";
 const WASM_GLOBAL: &str = "@__osprey_abort_ctx";
 
 #[derive(Clone)]
@@ -175,8 +178,10 @@ pub(crate) fn field_ptr(cg: &mut Codegen, ctx_p: &str, index: u32) -> String {
 pub(crate) fn alloc_activation_id(cg: &mut Codegen, ctx_p: &str) -> String {
     let next_p = field_ptr(cg, ctx_p, 1);
     let cur = cg.emit_reg(format!("load i64, i64* {next_p}"));
-    let low = cg.emit_reg(format!("icmp ult i64 {cur}, 3"));
-    let id = cg.emit_reg(format!("select i1 {low}, i64 3, i64 {cur}"));
+    let low = cg.emit_reg(format!("icmp ult i64 {cur}, {ABORT_HANDLER_BASE}"));
+    let id = cg.emit_reg(format!(
+        "select i1 {low}, i64 {ABORT_HANDLER_BASE}, i64 {cur}"
+    ));
     let next = cg.emit_reg(format!("add i64 {id}, 1"));
     cg.emit(format!("store i64 {next}, i64* {next_p}"));
     id
@@ -185,7 +190,7 @@ pub(crate) fn alloc_activation_id(cg: &mut Codegen, ctx_p: &str) -> String {
 pub(crate) fn check_after_call(cg: &mut Codegen) {
     let tgt_p = abort_target_address(cg, None);
     let tgt = cg.emit_reg(format!("load i64, {tgt_p}"));
-    let aborted = cg.emit_reg(format!("icmp ne i64 {tgt}, 0"));
+    let aborted = cg.emit_reg(format!("icmp ne i64 {tgt}, {ABORT_NONE}"));
     let cont = cg.fresh_label();
     let prof = cg.cold_branch_suffix();
     if matches!(
@@ -247,15 +252,6 @@ pub(crate) fn call_arith_fault(cg: &mut Codegen, operation: &str) -> Result<()> 
     let exit = abort_exit_label(cg);
     cg.emit(format!("br label %{exit}"));
     Ok(())
-}
-
-fn arith_kind_tag(operation: &str) -> Result<i64> {
-    match operation {
-        "overflow" => Ok(0),
-        "divideByZero" => Ok(1),
-        "remainderByZero" => Ok(2),
-        _ => Err(CodegenError::invalid("unknown arithmetic fault")),
-    }
 }
 
 fn emit_arith_fault_helper(cg: &mut Codegen, name: &str, operation: &str) -> Result<()> {
@@ -448,21 +444,16 @@ fn local_alloca_init(arith_sentinel: bool) -> Vec<String> {
         format!("  %__ctx = bitcast {ABORT_CTX_TY}* %__ctx.mem to i8*"),
     ];
     let (next_id, arith_id) = if arith_sentinel {
-        ("3", "2")
+        (ABORT_HANDLER_BASE, ABORT_ARITH_TAG)
     } else {
-        ("0", "0")
+        (ABORT_NONE, ABORT_NONE)
     };
-    let vals = [
-        ("i64", "0"),
-        ("i64", next_id),
-        ("i64", arith_id),
-        ("i64", "0"),
-        ("i64", "0"),
-        ("void (i8*)*", "null"),
-        ("i8*", "null"),
-    ];
-    for (idx, (ty, val)) in vals.into_iter().enumerate() {
-        out.push(format!("  %__ctx.f{idx} = getelementptr {ABORT_CTX_TY}, {ABORT_CTX_TY}* %__ctx.mem, i32 0, i32 {idx}\n  store {ty} {val}, {ty}* %__ctx.f{idx}"));
+    let words = [ABORT_NONE, next_id, arith_id, ABORT_NONE, ABORT_NONE];
+    for (idx, val) in words.into_iter().enumerate() {
+        out.push(format!("  %__ctx.f{idx} = getelementptr {ABORT_CTX_TY}, {ABORT_CTX_TY}* %__ctx.mem, i32 0, i32 {idx}\n  store i64 {val}, i64* %__ctx.f{idx}"));
+    }
+    for (idx, ty) in [(5, "void (i8*)*"), (6, "i8*")] {
+        out.push(format!("  %__ctx.f{idx} = getelementptr {ABORT_CTX_TY}, {ABORT_CTX_TY}* %__ctx.mem, i32 0, i32 {idx}\n  store {ty} null, {ty}* %__ctx.f{idx}"));
     }
     out
 }

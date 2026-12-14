@@ -1,0 +1,178 @@
+namespace prop
+
+(** Structural and collection generators (strings with embedded-`\0` bias,
+lists, pairs, triples, and unions) built over `ChoiceStream` and `Gen`
+(`[VERIFY-FALSIFY-GENERATORS]`). *)
+module GenCollections
+    (** Pair record produced by `GenCollections::pair`.
+    # Examples
+    ```osprey
+    p = GenCollections::Pair(first = 1, second = 2)
+    print "${p.first} ${p.second}"
+    ```
+    ```output
+    1 2
+    ```
+    *)
+    export type Pair A B =
+        first : A
+        second : B
+
+    (** Triple record produced by `GenCollections::triple`.
+    # Examples
+    ```osprey
+    t = GenCollections::Triple(first = 1, second = 2, third = 3)
+    print "${t.first} ${t.second} ${t.third}"
+    ```
+    ```output
+    1 2 3
+    ```
+    *)
+    export type Triple A B C =
+        first : A
+        second : B
+        third : C
+
+    boundaryStrings () =
+        ["", "a", "0", " ", "\0", "\0\0", "a\0b", "\0x", "x\0", "osprey", "λ", "π≈3.14"]
+
+    asciiCharGen stream = match ChoiceStream::drawByte stream
+        ChoiceStream::Drawn d =>
+            ch = match bitAnd (d.value, 15) == 15
+                true => "\0"
+                false => fromCodePoint (wrapAdd (32, try (d.value % 95) ?: 0)) ?: "a"
+            Gen::Generated (Gen::GeneratedValue(value = ch, stream = d.stream))
+        _ => Gen::NoInput
+
+    buildStringLoop (count, charGen, stream, acc) = match count <= 0
+        true => Gen::Generated (Gen::GeneratedValue(value = join (listReverse acc, ""), stream = stream))
+        false => match charGen stream
+            Gen::Generated g => buildStringLoop (wrapSub (count, 1), charGen, g.stream, listPrepend (acc, g.value))
+            _ => Gen::NoInput
+
+    (** String generator biased toward `""`, ASCII, UTF-8, and embedded-`\0` NUL
+    strings (`[PORT-STRING-NUL-KEYS]`). Tag `0` builds minimal length-prefixed
+    strings so shrinking monotonically drops characters toward `""`.
+    # Examples
+    ```osprey
+    match Gen::run (GenCollections::stringBoundary, ChoiceStream::fromChoices [0, 0])
+        Gen::Generated g => print "${byteLength g.value}"
+        _ => print "fail"
+    ```
+    ```output
+    0
+    ```
+    *)
+    export stringBoundary stream = match ChoiceStream::drawByte stream
+        ChoiceStream::Drawn tag => match bitAnd (tag.value, 1) == 1
+            true => Gen::run (Gen::elementOf (boundaryStrings ()), tag.stream)
+            false => match ChoiceStream::drawBelow (tag.stream, 17)
+                ChoiceStream::Drawn len => buildStringLoop (len.value, asciiCharGen, len.stream, [])
+                _ => Gen::NoInput
+        _ => Gen::NoInput
+
+    listLoop (count, elemGen, stream, acc) = match count <= 0
+        true => Gen::Generated (Gen::GeneratedValue(value = listReverse acc, stream = stream))
+        false => match elemGen stream
+            Gen::Generated g => listLoop (wrapSub (count, 1), elemGen, g.stream, listPrepend (acc, g.value))
+            _ => Gen::NoInput
+
+    (** List generator up to `maxLen`, biased toward empty `[]` and singleton
+    lists; shrinks length directly via `ChoiceStream` block deletion.
+    # Examples
+    ```osprey
+    match Gen::run (GenCollections::listOf (4, Gen::intBoundary), ChoiceStream::fromChoices [0])
+        Gen::Generated g => print "${listLength g.value}"
+        _ => print "fail"
+    ```
+    ```output
+    0
+    ```
+    *)
+    export listOf (maxLen, elemGen) = \stream => match maxLen < 0
+        true => Gen::Discard
+        false => match ChoiceStream::drawBelow (stream, wrapAdd (maxLen, 1))
+            ChoiceStream::Drawn d => listLoop (d.value, elemGen, d.stream, [])
+            _ => Gen::NoInput
+
+    (** Non-empty list generator (`1 .. maxLen`).
+    # Examples
+    ```osprey
+    match Gen::run (GenCollections::nonEmptyListOf (4, Gen::constant 1), ChoiceStream::fromChoices [0])
+        Gen::Generated g => print "${listLength g.value}"
+        _ => print "fail"
+    ```
+    ```output
+    1
+    ```
+    *)
+    export nonEmptyListOf (maxLen, elemGen) = \stream => match maxLen < 1
+        true => Gen::Discard
+        false => match ChoiceStream::drawBelow (stream, maxLen)
+            ChoiceStream::Drawn d => listLoop (wrapAdd (d.value, 1), elemGen, d.stream, [])
+            _ => Gen::NoInput
+
+    (** Combine two generators into a `Pair`.
+    # Examples
+    ```osprey
+    g = GenCollections::pair (Gen::constant 2, Gen::constant 3)
+    match Gen::run (g, ChoiceStream::fromChoices [])
+        Gen::Generated out => print "${out.value.first} ${out.value.second}"
+        _ => print "fail"
+    ```
+    ```output
+    2 3
+    ```
+    *)
+    export pair (genA, genB) = \stream => match genA stream
+        Gen::Generated a => match genB a.stream
+            Gen::Generated b => Gen::Generated (Gen::GeneratedValue(
+            value = Pair(first = a.value, second = b.value),
+            stream = b.stream))
+            _ => Gen::NoInput
+        _ => Gen::NoInput
+
+    (** Combine three generators into a `Triple`.
+    # Examples
+    ```osprey
+    g = GenCollections::triple (Gen::constant 1, Gen::constant 2, Gen::constant 3)
+    match Gen::run (g, ChoiceStream::fromChoices [])
+        Gen::Generated out => print "${out.value.first} ${out.value.second} ${out.value.third}"
+        _ => print "fail"
+    ```
+    ```output
+    1 2 3
+    ```
+    *)
+    export triple (genA, genB, genC) = \stream => match genA stream
+        Gen::Generated a => match genB a.stream
+            Gen::Generated b => match genC b.stream
+                Gen::Generated c => Gen::Generated (Gen::GeneratedValue(
+                value = Triple(first = a.value, second = b.value, third = c.value),
+                stream = c.stream))
+                _ => Gen::NoInput
+            _ => Gen::NoInput
+        _ => Gen::NoInput
+
+    (** Choose among a non-empty list of alternative generators (structural
+    union derivation).
+    # Examples
+    ```osprey
+    g = GenCollections::oneOf [Gen::constant 10, Gen::constant 20]
+    match Gen::run (g, ChoiceStream::fromChoices [1])
+        Gen::Generated out => print "${out.value}"
+        _ => print "fail"
+    ```
+    ```output
+    20
+    ```
+    *)
+    export oneOf gens = \stream =>
+        n = listLength gens
+        match n <= 0
+            true => Gen::Discard
+            false => match ChoiceStream::drawBelow (stream, n)
+                ChoiceStream::Drawn d => match listGet (gens, d.value)
+                    Success chosen => chosen d.stream
+                    Error _ => Gen::Discard
+                _ => Gen::NoInput

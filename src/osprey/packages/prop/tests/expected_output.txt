@@ -1,0 +1,26 @@
+ok 1 - bug 01: Int64 add overflow
+ok 2 - bug 02: Int64 MIN negation overflow
+ok 3 - bug 03: Int64 MIN div -1 overflow
+ok 4 - bug 04: integer division by zero
+ok 5 - bug 05: integer remainder by zero
+ok 6 - bug 06: off-by-one upper bound
+ok 7 - bug 07: off-by-one lower bound
+ok 8 - bug 08: interval subtract wrong endpoints
+ok 9 - bug 09: interval multiply missing negative corners
+ok 10 - bug 10: IEEE-754 NaN reflexivity failure
+ok 11 - bug 11: IEEE-754 negative zero sign bit
+ok 12 - bug 12: IEEE-754 infinity bound
+ok 13 - bug 13: embedded-NUL C-string truncation
+ok 14 - bug 14: embedded-NUL map key collision
+ok 15 - bug 15: list length bound shrinks to 4
+ok 16 - bug 16: unsorted list inversion shrinks to 2
+ok 17 - bug 17: binary search out-of-bounds index
+ok 18 - bug 18: stateful ring buffer capacity drift
+ok 19 - bug 19: algebraic effect Store put/get law violation
+ok 20 - bug 20: concurrent fiber channel zero-drop
+ok 21 - Shrink pass-ablation proves all 4 Hypothesis passes are necessary
+ok 22 - Generators hit Int64/float/NUL boundaries and narrow intIn with zero discards
+ok 23 - Spec 0058 @law runner, vacuity detection, fuzz corpus & passing stateful/fiber models
+ok 24 - Exhaustive Rng, ChoiceStream, Gen & GenCollections edge cases
+1..24
+# tests=24 passed=24 failed=0 skipped=0

@@ -94,6 +94,10 @@ static void t_refcount_hooks_noop(void) {
   osp_retain(NULL);
   osp_release(NULL);
   osp_release_unique(p); // a proved-unique drop is a no-op too: the collector owns reclamation
+  osp_mem_snapshot_hold(p); // snapshots are the collector's too: holding and dropping one touches nothing
+  osp_mem_snapshot_drop(p);
+  osp_mem_snapshot_hold(NULL);
+  osp_mem_snapshot_drop(NULL);
   for (int i = 0; i < 16; i++) {
     CHECK(p[i] == 3);
   }

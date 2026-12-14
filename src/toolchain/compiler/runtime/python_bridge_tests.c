@@ -87,6 +87,20 @@ static void t_null_reply_returns_static_envelope(void) {
   g_return_null = 0;
 }
 
+static void check_and_release_owned(const char *const *replies, size_t count,
+                                    size_t base) {
+  for (size_t i = 0; i < count; i++) {
+    CHECK(osp_mem_string_length(replies[i]) == (int64_t)strlen(replies[i]));
+  }
+#ifdef PYTHON_BRIDGE_COUNTED
+  CHECK(live_now() == base + count);
+#endif
+  for (size_t i = 0; i < count; i++) {
+    osp_release((void *)(uintptr_t)replies[i]);
+  }
+  CHECK(live_now() == base);
+}
+
 static void t_normal_calls_isolate_temporary_host_buffer(void) {
   size_t base = live_now();
   osprey_python_install(mock_call, mock_object);
@@ -98,16 +112,8 @@ static void t_normal_calls_isolate_temporary_host_buffer(void) {
   CHECK(strcmp(r1, "{\"ok\":\"call:math.sqrt:[9]#2\"}") == 0);
   CHECK(strcmp(r2, "{\"ok\":\"call:math.sqrt:[16]#3\"}") == 0);
   CHECK(strcmp(r3, "{\"ok\":\"obj:call:42:step:{\"args\":[]}#2\"}") == 0);
-  CHECK(osp_mem_string_length(r1) == (int64_t)strlen(r1));
-  CHECK(osp_mem_string_length(r2) == (int64_t)strlen(r2));
-  CHECK(osp_mem_string_length(r3) == (int64_t)strlen(r3));
-#ifdef PYTHON_BRIDGE_COUNTED
-  CHECK(live_now() == base + 3);
-#endif
-  osp_release((void *)(uintptr_t)r1);
-  osp_release((void *)(uintptr_t)r2);
-  osp_release((void *)(uintptr_t)r3);
-  CHECK(live_now() == base);
+  const char *replies[] = {r1, r2, r3};
+  check_and_release_owned(replies, 3, base);
 }
 
 static void t_injected_refusal_and_recovery(void) {
@@ -123,14 +129,8 @@ static void t_injected_refusal_and_recovery(void) {
   const char *ok_obj = osprey_python_object("value", 9, "", "{}");
   CHECK(strstr(ok_call, "\"ok\":\"call:os.getcwd:[]#") != NULL);
   CHECK(strstr(ok_obj, "\"ok\":\"obj:value:9::{}#") != NULL);
-  CHECK(osp_mem_string_length(ok_call) == (int64_t)strlen(ok_call));
-  CHECK(osp_mem_string_length(ok_obj) == (int64_t)strlen(ok_obj));
-#ifdef PYTHON_BRIDGE_COUNTED
-  CHECK(live_now() == base + 2);
-#endif
-  osp_release((void *)(uintptr_t)ok_call);
-  osp_release((void *)(uintptr_t)ok_obj);
-  CHECK(live_now() == base);
+  const char *replies[] = {ok_call, ok_obj};
+  check_and_release_owned(replies, 2, base);
 }
 
 static void set_env_var(const char *name, const char *value) {

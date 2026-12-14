@@ -154,6 +154,16 @@ impl Codegen {
         })
     }
 
+    /// Every in-scope binding whose operand satisfies `matches`.
+    pub(crate) fn names_matching(&self, matches: impl Fn(&str) -> bool) -> Vec<String> {
+        self.scopes
+            .iter()
+            .flat_map(|scope| scope.iter())
+            .filter(|(_, value)| matches(&value.operand))
+            .map(|(name, _)| name.clone())
+            .collect()
+    }
+
     /// Whether a binding names `operand` as a fiber or channel handle, the one
     /// value a program may share under ownership
     /// [MEM-OWNERSHIP-STATIC-HANDLES].

@@ -458,14 +458,7 @@ mod tests {
         config.typescript_sources = vec!["src/routes.ts".into()];
         config.python_sources = vec!["src/model.py".into()];
         config.entry = Some("src/main.ts".into());
-        let found = discover(&root, &config).map(|paths| {
-            let mut names: Vec<_> = paths
-                .iter()
-                .filter_map(|path| path.file_name()?.to_str().map(str::to_owned))
-                .collect();
-            names.sort();
-            names
-        });
+        let found = discovered_names(&root, &config);
         assert_eq!(
             found.ok(),
             Some(vec![
@@ -528,19 +521,23 @@ mod tests {
         let mut config = ProjectConfig::for_root(&root);
         config.dart_sources = vec!["src/widgets.dart".into()];
         config.entry = Some("src/main.dart".into());
-        let found = discover(&root, &config).map(|paths| {
+        let found = discovered_names(&root, &config);
+        assert_eq!(
+            found.ok(),
+            Some(vec!["main.dart".to_owned(), "widgets.dart".to_owned()])
+        );
+        std::fs::remove_dir_all(root)
+    }
+
+    fn discovered_names(root: &Path, config: &ProjectConfig) -> Result<Vec<String>, ProjectError> {
+        discover(root, config).map(|paths| {
             let mut names: Vec<_> = paths
                 .iter()
                 .filter_map(|path| path.file_name()?.to_str().map(str::to_owned))
                 .collect();
             names.sort();
             names
-        });
-        assert_eq!(
-            found.ok(),
-            Some(vec!["main.dart".to_owned(), "widgets.dart".to_owned()])
-        );
-        std::fs::remove_dir_all(root)
+        })
     }
 
     #[test]

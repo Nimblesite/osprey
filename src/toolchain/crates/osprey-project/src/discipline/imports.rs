@@ -178,13 +178,23 @@ impl Exports {
     /// Record the signature blocks a checker wrote for `source`.
     pub(super) fn record_checked(&mut self, source: &SourceFile, discipline: &str, text: &str) {
         let namespace = first_namespace(source);
+        let tags = source
+            .discipline
+            .as_ref()
+            .map(|checked| &checked.effect_disciplines);
         for (module, block) in blocks(text) {
-            self.insert(
-                format!("{namespace}::{module}"),
-                discipline,
-                block,
-                Vec::new(),
-            );
+            let key = format!("{namespace}::{module}");
+            self.insert(key.clone(), discipline, block, Vec::new());
+            let guarded = tags
+                .into_iter()
+                .flatten()
+                .filter(|(effect, _)| within(effect, &module));
+            let guarded = guarded
+                .map(|(effect, name)| (effect.clone(), name.clone()))
+                .collect();
+            if let Some(import) = self.signatures.get_mut(&key) {
+                import.effect_disciplines = guarded;
+            }
         }
     }
 
@@ -208,7 +218,8 @@ impl Exports {
                 .filter_map(|name| item(&assembled, &types, &namespace, &module, name))
                 .partition(Result::is_ok);
             let signature = format!(
-                "signature {module}\n{}",
+                "signature {module}\n{}{}",
+                super::signature_effects::items(source, &module),
                 items.into_iter().flatten().collect::<String>()
             );
             let mut omitted = omitted_of(source, &module);
@@ -229,9 +240,17 @@ impl Exports {
                 discipline: discipline.to_string(),
                 signature,
                 omitted,
+                effect_disciplines: BTreeMap::new(),
             },
         ));
     }
+}
+
+/// Whether the effect path `effect` (`Module::Effect`) is declared in `module`.
+fn within(effect: &str, module: &str) -> bool {
+    effect
+        .strip_prefix(module)
+        .is_some_and(|rest| rest.starts_with("::"))
 }
 
 /// The inferred types of a module that type-checks; the first type error
@@ -307,10 +326,14 @@ fn item(
     let count = renumber(&mut params, &mut ret);
     let binders = type_binders(count);
     let params = params.iter().map(ToString::to_string).collect::<Vec<_>>();
-    Some(Ok(format!(
-        "    {name}{binders} : ({}) -> {ret}\n",
-        params.join(", ")
-    )))
+    // ML spells no empty parameter list in a type: a function of nothing
+    // takes `Unit`, which a definition `name () = ...` satisfies.
+    let taken = if params.is_empty() {
+        String::from("Unit")
+    } else {
+        format!("({})", params.join(", "))
+    };
+    Some(Ok(format!("    {name}{binders} : {taken} -> {ret}\n")))
 }
 
 /// Whether `ty` mentions a structural record, which ML cannot spell.
@@ -388,25 +411,36 @@ fn exported_functions(source: &SourceFile) -> Vec<(String, String, Vec<String>)>
 }
 
 /// `kind name` for every exported item of module `module` in `source` that
-/// is not a function: what the rendered signature leaves out.
+/// the rendered signature leaves out.
 fn omitted_of(source: &SourceFile, module: &str) -> Vec<String> {
-    source
+    let rendered = super::signature_effects::rendered(source);
+    exported_items(source, module)
+        .filter(|declaration| !(rendered && matches!(declaration, Stmt::Effect { .. })))
+        .filter_map(omitted_item)
+        .collect()
+}
+
+/// The exported declarations of module `module` in `source`.
+pub(super) fn exported_items<'a>(
+    source: &'a SourceFile,
+    module: &'a str,
+) -> impl Iterator<Item = &'a Stmt> {
+    let bodies = source
         .program
         .statements
         .iter()
         .filter_map(|statement| match statement {
             Stmt::Namespace { body, .. } => Some(body),
             _ => None,
-        })
-        .flatten()
-        .filter_map(|inner| match inner {
-            Stmt::Module { path, body, .. } if path.to_string() == module => Some(body),
-            _ => None,
-        })
+        });
+    let modules = bodies.flatten().filter_map(move |inner| match inner {
+        Stmt::Module { path, body, .. } if path.to_string() == module => Some(body),
+        _ => None,
+    });
+    modules
         .flatten()
         .filter(|item| item.visibility == osprey_ast::Visibility::Exported)
-        .filter_map(|item| omitted_item(item.declaration.as_ref()))
-        .collect()
+        .map(|item| item.declaration.as_ref())
 }
 
 fn omitted_item(declaration: &Stmt) -> Option<String> {
@@ -414,6 +448,7 @@ fn omitted_item(declaration: &Stmt) -> Option<String> {
         Stmt::Function { .. } => None,
         Stmt::Type { name, .. } => Some(format!("type {name}")),
         Stmt::Let { name, .. } => Some(format!("value {name}")),
+        Stmt::Effect { name, .. } => Some(format!("effect {name}")),
         other => Some(format!("item {}", std::any::type_name_of_val(other))),
     }
 }

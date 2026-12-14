@@ -59,9 +59,14 @@ _vsix_clean:
 # CIRCUIT BREAKER (#561): the proof workbench (Osprey Native's) and the package manager
 # (Nimblesite/osprey-packages) are out of the VSIX and its CI tests until both build with the new
 # error model. Restore their bundle and test rules when #561 closes.
+# [EDITOR-VSIX-BUNDLE-REPLACE] The compiler lands as a new file renamed into place, never written
+# into the old one: an editor may still be running that file as its language server, and writing
+# into it gets every later reader killed on macOS ("Code Signature Invalid") and refused on Linux
+# ("Text file busy").
 _vsix_bundle: $(BIN)
 	@set -e; DEST="$(EXT_DIR)/bin/$(EXT_PLATFORM)"; $(MKDIR) "$$DEST"; \
-	cp $(BIN) "$$DEST/osprey$(EXE)"; \
+	cp $(BIN) "$$DEST/.osprey$(EXE).new" || { rm -f "$$DEST/.osprey$(EXE).new"; exit 1; }; \
+	mv -f "$$DEST/.osprey$(EXE).new" "$$DEST/osprey$(EXE)"; \
 	cp $(filter $(RTB)/%,$(NATIVE_RUNTIME_ARCHIVES)) "$$DEST/"; \
 	cp .github/shipwright.json $(EXT_DIR)/shipwright.json; \
 	echo "  bundled $(BIN) + all native runtime archives -> $$DEST/"

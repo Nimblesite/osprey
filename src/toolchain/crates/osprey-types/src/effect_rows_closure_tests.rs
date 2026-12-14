@@ -359,22 +359,24 @@ fn effectful_closure_cannot_escape_through_a_channel_alias() {
     );
 }
 
-/// A pure closure round-tripped through a channel alias and invoked after
-/// `recv`; both tests below assert this exact program stays callable.
-fn pure_channel_round_trip() -> String {
+/// A pure closure sent on `sender`, received from `receiver` and invoked after
+/// `recv`, with `alias` naming the same channel.
+fn pure_channel_round_trip(sender: &str, receiver: &str, closure: &str) -> String {
     format!(
-        "{ALARM}{OPEN}let alias = channel\nsend(alias, fn() => 42)\nlet delayed = recv(channel)\nlet answer = delayed()\n{CLOSE}"
+        "{ALARM}{OPEN}let alias = channel\nlet seed = 41\nsend({sender}, {closure})\nlet delayed = recv({receiver})\nlet answer = delayed()\n{CLOSE}"
     )
 }
 
 #[test]
-fn pure_dynamic_closure_survives_a_channel_alias() {
-    assert_accepted(&pure_channel_round_trip());
-}
-
-#[test]
 fn pure_closure_round_tripped_through_a_channel_alias_remains_callable() {
-    assert_accepted(&pure_channel_round_trip());
+    // Every pairing of the channel and its alias, for a closure with and without a capture.
+    for closure in ["fn() => 42", "fn() => seed"] {
+        for sender in ["alias", "channel"] {
+            for receiver in ["channel", "alias"] {
+                assert_accepted(&pure_channel_round_trip(sender, receiver, closure));
+            }
+        }
+    }
 }
 
 #[test]

@@ -1,6 +1,6 @@
 # Targets [TARGET]
 
-Status: specified; only the AST model ([TARGET-STAGES-MODELS]) is built. Delivery is tracked in [the targets plan](../../plans/compile-targets-and-code-generation.md#target-model-and-emitters-target-plan). The choice of toolkits is argued in [WASM-TARGET-DIRECT-WHY](0022-WebAssemblyTarget.md#why-direct-wasm-wasm-target-direct-why).
+Status: specified; only the AST model ([TARGET-STAGES-MODELS]) is built. Delivery is tracked in [the targets plan](../../plans/targets/compile-targets-and-code-generation.md#target-model-and-emitters-target-plan). The choice of toolkits is argued in [WASM-TARGET-DIRECT-WHY](0022-WebAssemblyTarget.md#why-direct-wasm-wasm-target-direct-why).
 
 A **target** decides where a program runs, what file is produced and which output language the compiler writes. This is the one contract every target meets. Each target's own rules stay in its own document ([WebAssembly](0022-WebAssemblyTarget.md), [iOS](iOSCodegen.md), [Android](AndroidCodegen.md), [embedded](EmbeddedTargets.md), [KLEE](KleeCodegen.md)).
 
@@ -53,7 +53,7 @@ type Target { name: String platform: Platform emitter: Emitter artifact: Artifac
 
 - A capability is a named facility a program may need: fibers, sockets, files, processes, terminal, foreign calls, one-shot continuations, GPU kernels.
 - The checker collects the capabilities a program needs. A target that lacks one rejects the program before lowering, with an error that names the feature and the target. This is the existing rule ([WASM-TARGET-CAPABILITIES](0022-WebAssemblyTarget.md#target-capability-checking-wasm-target-capabilities)), read from the target's row, not from a match on its name.
-- Multishot is deferred ([MULTI-DEFERRED](../language/0017-AlgebraicEffects.md#multiplicity--multi-axis)). Under the [target error model](../../plans/error-model.md), `control abort -> never` (and `try`) lower without capturing a continuation on every target ([`abort_needs_no_continuation`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)); only a `once` control operation needs the one-shot capability (shipped wasm32 and mobile targets still require it for `abort` until Draft 7 lands).
+- Multishot is deferred ([MULTI-DEFERRED](../language/0017-AlgebraicEffects.md#multiplicity--multi-axis)). Under the [target error model](../../plans/safety/error-model.md), `control abort -> never` (and `try`) lower without capturing a continuation on every target ([`abort_needs_no_continuation`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)); only a `once` control operation needs the one-shot capability (shipped wasm32 and mobile targets still require it for `abort` until Draft 7 lands).
 
 ## Lowered program [TARGET-LOWERED]
 
@@ -115,7 +115,7 @@ Not started. The rules are fixed now so the lowered program and every emitter le
 
 An output hook replaces the output of one unit with output the programmer wrote.
 
-- `[TARGET-HOOK-SITE]` A hook is attached to one function, or to one expression or block: a single line of Osprey can be directed. It uses the declaration attribute and block shapes the grammar already has ([META-SYNTAX-SHAPES](../language/0056-Metaprogramming.md#syntax-macros-meta-syntax)). The one new construct is the word `unsafe`, required at the site so a reader sees it. The spelling is fixed per flavor in [the metaprogramming plan](../../plans/compile-time-metaprogramming.md#surface-syntax).
+- `[TARGET-HOOK-SITE]` A hook is attached to one function, or to one expression or block: a single line of Osprey can be directed. It uses the declaration attribute and block shapes the grammar already has ([META-SYNTAX-SHAPES](../language/0056-Metaprogramming.md#syntax-macros-meta-syntax)). The one new construct is the word `unsafe`, required at the site so a reader sees it. The spelling is fixed per flavor in [the metaprogramming plan](../../plans/language/compile-time-metaprogramming.md#surface-syntax).
 - `[TARGET-HOOK-OUTLINE]` A hook on an expression means the same as moving that expression into a function whose parameters are its free variables, in order of first use, and hooking that function.
 - `[TARGET-HOOK-BODY]` The Osprey body stays and is the meaning of the code. Callers are checked against its signature and effect row. A safe build compiles the body. Compile-time evaluation always runs the body, never the hook.
 - `[TARGET-HOOK-EMITTER]` A hook names one emitter. A target with another emitter compiles the body. A site may carry at most one hook per emitter.

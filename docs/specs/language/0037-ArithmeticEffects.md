@@ -1,6 +1,6 @@
 # Arithmetic Effects
 
-**Status:** target design [ERR-MODEL-SEVEN], not implemented. Work and evidence: [error-model plan](../../plans/error-model.md).
+**Status:** target design [ERR-MODEL-SEVEN], not implemented. Work and evidence: [error-model plan](../../plans/safety/error-model.md).
 
 ## The guarantee — [ARITH-TOTAL]
 

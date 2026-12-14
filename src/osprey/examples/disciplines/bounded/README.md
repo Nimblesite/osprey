@@ -29,7 +29,7 @@ An **argument expression** at a call site is one of:
 - an integer literal, including a negative one: `150`, `-5`;
 - a parameter of the enclosing function **when that parameter is itself bounded**;
 - `a + b`, `a - b` or `a * b` of such expressions;
-- any of those in parentheses.
+- any of those in parentheses, or under a unary minus.
 
 Literals are point intervals, bounded parameters keep their declared interval, and `+`, `-` and `*` use interval arithmetic (`[lo, hi] * [lo, hi]` is the hull of the four corner products). A multiplication or addition whose endpoint overflows `int` is treated as unbounded rather than guessed.
 
@@ -41,26 +41,66 @@ Every call to an annotated function, where the callee parameter carries a bound,
 
 Parameters of the callee that carry no bound are not checked, so `scale (50, total)` above passes even though `total` is unbounded: only `p` is annotated.
 
+## Effect contracts
+
+An effect operation takes the same intervals as comment lines directly above it ([VERIFY-EFFECTS](../../../../../docs/specs/language/0058-ContractsAndVerifiedCode.md)):
+
+```osprey-ml
+    export effect Ledger
+        // @ensures result in 0..100
+        withdraw : int => int
+
+    effect Till
+        // @requires amount in 0..100
+        // @ensures result in 0..10
+        take : int => int
+```
+
+- `// @requires <name> in <lo>..<hi>` bounds the operation's parameters in order: the first line bounds the first parameter. Every `perform` in the module passes arguments inside the bound, and a handler arm may rely on it for its own parameters. A contract bounds every parameter or none, names no parameter twice and has at most one `@ensures`: anything else is a `bounded/contract` diagnostic, so a line can never land on the wrong parameter unnoticed. An arm that binds its parameter's name again (a `let`, a pattern, a lambda) loses that parameter's bound for the whole arm.
+- `// @ensures result in <lo>..<hi>` bounds what a `perform` returns, so `scale (perform Ledger.withdraw n, total)` is accepted. Every handler arm must keep it: the argument of each `resume` in the arm, or the arm's own value when it resumes nothing. An arm of a `control` operation that never resumes aborts and answers nobody.
+- An **exported** effect that promises a result is guarded: the response tags it in `effect_disciplines`, and the compiler refuses a handler for it in any module `bounded` did not check ([VERIFY-EFFECTS-ANYWHERE]). `../bounded_effects_roundtrip` proves both refusals end to end.
+- `@requires` on an exported effect is refused (`bounded/contract`): performers outside the module are not checked, so no handler could rely on it. Keep the effect private, or promise only a result.
+- A handler for an effect an *import* guards is refused: its contract is known only to the module that declares it.
+- A contract line above no operation, or an `@ensures` that bounds anything but `result`, is `bounded/contract`, never a comment that silently does nothing.
+
+A bound belongs to the name it was declared on. Code that binds the name again (a lambda parameter, a `let`, a handler arm) loses the bound for the whole function.
+
+## Every flavor, one module at a time
+
+The rules are the same in every flavor, because the checker reads the canonical AST. The marker and the annotations stand behind the flavor's own comment marker (`# osprey: types=bounded` and `# @bound p in 0..100` in Python flavor), and the erased module is answered in the flavor of the request. The suite runs a Python, a TypeScript and a Default module through the same accept and refuse cases as the ML ones.
+
+Two limits hold today and are open items of the contracts plan:
+
+- **A checked module imports no other module of its project.** The export signature comes from running the compiler on the erased file alone, which cannot resolve a project import, so such a module is refused with `bounded/check`.
+- **A bound is checked at the calls inside its own module.** A call from another module is not checked, whatever that module's discipline. Bound an exported function only where its callers live beside it.
+
 ## Erasure and the response
 
-The erased module is the source with the annotation lines removed and the marker rewritten to `// osprey: types=hm`. Its export signature is taken from the compiler itself — `options.compiler` runs `--signature` on the erased file — so a checker never carries a second inference. A source that exports no `module` has no export signature: `--signature` prints nothing and the answer carries an empty `signature`, which the seam accepts. An accepted response is `{version, result:"accepted", signature, erased:{flavor, source}, diagnostics:[]}`; a rejected one is `{version, result:"rejected", diagnostics:[{code, severity, line, column, message}]}`. Codes are unprefixed: the compiler prints them as `bounded/<code>`.
+The erased module is the source with the annotation lines removed and the marker rewritten to `// osprey: types=hm` (`# osprey: types=hm` in Python flavor). Its export signature is taken from the compiler itself — `options.compiler` runs `--signature` on the erased file — so a checker never carries a second inference. A source that exports no `module` has no export signature: `--signature` prints nothing and the answer carries an empty `signature`, which the seam accepts. An accepted response is `{version, result:"accepted", signature, erased:{flavor, source}, diagnostics:[]}`; a rejected one is `{version, result:"rejected", diagnostics:[{code, severity, line, column, message}]}`. Codes are unprefixed: the compiler prints them as `bounded/<code>`.
 
 Any internal failure — an unreadable cache directory, a compiler that refuses the erased module, a request that is not one JSON object — is a rejection with one `bounded/internal` or `bounded/check` diagnostic, exit status 0 and never an empty standard output.
 
-## The subset this template does not read
+## What it reads, and what it leaves out
 
-The scan is textual and the README is its contract. It does not:
+The checker reads the module's canonical AST (`module.ast` of the request, [TYPES-DISCIPLINE-PROTOCOL-AST](../../../../../docs/specs/language/0050-TypeDisciplines.md)), never its text: a function is a `Function` node, a call is a `Call` node, and an argument is the expression node the frontend parsed. The comments beside the AST give the annotations, and a `// @bound` comment counts only when it stands alone on its line. A request with no AST is refused with `bounded/internal`.
 
-- resolve scope: a call is matched by the bare name only, so a local binding that shadows a bounded function's name is still read as a call to it, and two modules of one file that define the same name share one bound set;
-- parse arguments beyond the arithmetic above: a nested call (`f (g 1)`), a record field, a `match`, an `if`-less conditional or a string interpolation inside an argument is `unknown`, so the call is rejected, never silently accepted;
+Every use of a bounded function's name is judged:
+
+- a call is checked argument by argument, nested calls included (`scale (scale (150, 1), 2)` reports the inner call at its own column);
+- the name passed as a value (`mapList (xs, scale)`) is `bounded/unknown`: whoever calls it later is out of sight;
+- the name inside a comment is not a use.
+
+A call node carries no position of its own, so the checker places the n-th use of a name at the n-th whole-word occurrence of that name outside comments. When the two counts differ (a string literal that spells the name, say) every use of that name is reported at the function it sits in instead of a guessed column. The verdict never depends on the text.
+
+It still does not:
+
+- resolve scope: a call is matched by the bare name, so a local binding that shadows a bounded function's name is read as a use of it, and two modules of one file that define the same name share one bound set;
+- bound an argument beyond the arithmetic above: a nested call, a record field, a `match` or a string interpolation as an argument is `unknown` (`argument 1 to `f` has no bound`), so the call is rejected, never silently accepted;
+- read a call with named arguments: it is an arity mismatch, so it is rejected;
 - follow calls across modules, or check a call site in a module that has no annotation;
-- know that a definition is nested: annotations attach to the next definition line anywhere in the file, and the enclosing function of a call is the nearest preceding definition at a smaller indentation;
-- track unary minus beyond a literal's own sign, or any operator other than `+`, `-` and `*`;
+- track any operator other than `+`, `-`, `*` and unary minus;
 - read an annotation whose interval is inverted (`100..0`) or whose endpoints are not integer literals: it is not an annotation;
 - evaluate arithmetic at run time: an argument that is a bounded parameter *plus* a bounded parameter is bounded, but the values it actually takes are not.
-- read a **curried** call to a function of more than one parameter: `f a b` is one argument text, so it is refused as `unknown` (pass the flat form, `f (a, b)`); a one-parameter function is read in both forms.
-
-Comments and string literals are not stripped before the scan, so a call spelled inside one is still read as a call.
 
 ## Layout
 
@@ -70,7 +110,7 @@ Comments and string literals are not stripped before the scan, so a call spelled
 | `src/` | the checker project: one file per module, with `src/main.ospml` the entry |
 | `tests/main.ospml`, `tests/checks.ospml` | the suite entry and the seam assertions, run by `osprey test src/osprey/examples/disciplines/bounded` |
 | `tests/rate.ospml` | a module marked `// osprey: types=bounded` that the suite's own build checks |
-| `tests/protocol.ospml` | the protocol cases: in-range, out-of-range, sum, product, unknown, annotation parsing, erasure and the exact JSON answers |
+| `tests/protocol.ospml` | the protocol cases: in-range, out-of-range, sum, product, unknown, nested calls, effect contracts and guards, annotation parsing, erasure and the exact JSON answers |
 | `tests/signature-stub.sh`, `tests/silent-stub.sh`, `tests/failing-stub.sh` | test doubles for the compiler's `--signature` step: a fixed signature, an empty one, and a compiler that refuses the erased module |
 
 The checker is a project directory because the compiler builds a checker with `<compiler> <checker-directory> --compile`, exactly like any other project: `src/main.ospml` is the entry and each module of the checker lives in its own file under `src/`. Its suite therefore reaches the discipline the same way a user does: `tests/rate.ospml` is checked by the `src/` project during the suite's own build, and `tests/protocol.ospml` drives the checker binary that same build produced, one request per case, holding each answer to a byte-exact golden. It looks for the package beside the working directory the suite was started in, so run the suite from the checkout root or from the package directory. The compiler cannot run a suite inside the checker itself: naming `test` links the TAP reporter, which writes its plan after the response and would break the one-line protocol.

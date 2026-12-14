@@ -33,10 +33,7 @@ use crate::Program;
 /// is reported rather than assumed benign.
 #[must_use]
 pub fn without_positions(program: &Program) -> String {
-    let mut program = program.clone();
-    for statement in &mut program.statements {
-        crate::mutate::statement_children_mut(statement, &mut erase_source_blocks);
-    }
+    let program = normalized(program);
     let dump = format!("{program:#?}");
     let lines: Vec<&str> = dump.lines().collect();
     let mut out = Vec::with_capacity(lines.len());
@@ -54,6 +51,19 @@ pub fn without_positions(program: &Program) -> String {
         }
     }
     out.join("\n")
+}
+
+/// `program` with every block that only wraps one expression replaced by
+/// that expression: a brace or indented body around a single value is how a
+/// flavor spells the value, not a node of its own, so the flavors agree on
+/// the tree once it is gone ([VERIFY-EMBEDDING-AST]).
+#[must_use]
+pub fn normalized(program: &Program) -> Program {
+    let mut program = program.clone();
+    for statement in &mut program.statements {
+        crate::mutate::statement_children_mut(statement, &mut erase_source_blocks);
+    }
+    program
 }
 
 fn erase_source_blocks(expression: &mut crate::Expr) {

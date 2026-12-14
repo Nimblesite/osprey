@@ -1,0 +1,176 @@
+namespace prop_tests
+
+import prop::Gen
+import prop::GenCollections
+import prop::Prop
+
+(** Twenty planted defects (`Phase 2.5`) covering `Int64` overflows, off-by-one
+bounds, interval arithmetic bugs, IEEE-754 `NaN`/`-0.0`/`±Inf` edge cases,
+embedded-`\0` strings & map keys, list/binary-search bugs, stateful ring buffer,
+algebraic effect handler law drift, and concurrent fiber channel drops. Every
+single defect is an individual named test asserting deterministic trial and
+shrink-step bounds (no flaky wall-clock assertions). *)
+module PlantedBugs
+    effect Store
+        put : int => int
+        get : int => int
+
+    assertCaught (name, outcome, checkWitness) = match outcome
+        Prop::Falsified c =>
+            expect (c.trial < 300, true)
+            expect (c.shrinkSteps <= 300, true)
+            expect (c.elapsedMs >= 0, true)
+            expect (checkWitness c.witness, true)
+            expect (listLength c.choices <= 64, true)
+        Prop::Passed _ => expect ("${name}:passed", "falsified")
+        Prop::Vacuous _ => expect ("${name}:vacuous", "falsified")
+
+    fastCfg () = Prop::Config(trials = 300, seed = 7, streamBytes = 256, shrinkBudget = 300, budgetMs = 0)
+
+    hasNulLoop (s, idx, len) = match idx >= len
+        true => false
+        false => match byteAt (s, idx)
+            Success 0 => true
+            Success _ => match checkedAdd (idx, 1)
+                Success nextIdx => hasNulLoop (s, nextIdx, len)
+                Error _ => false
+            Error _ => false
+
+    hasNul s = hasNulLoop (s, 0, byteLength s)
+
+    cStrLenLoop (s, idx, len) = match idx >= len
+        true => len
+        false => match byteAt (s, idx)
+            Success 0 => idx
+            Success _ => match checkedAdd (idx, 1)
+                Success nextIdx => cStrLenLoop (s, nextIdx, len)
+                Error _ => idx
+            Error _ => idx
+
+    cStrPrefix s = substring (s, 0, cStrLenLoop (s, 0, byteLength s)) ?: ""
+
+    isNaNVal f = f != f
+
+    isInfVal f = match isNaNVal f
+        true => false
+        false =>
+            bits = floatBits f
+            bits == 9218868437227405312 || bits == -4503599627370496
+
+    isSuccess res = match res
+        Success _ => true
+        Error _ => false
+
+    noAddOverflow x = isSuccess (checkedAdd (x, 1))
+    noNegOverflow x = isSuccess (checkedSub (0, x))
+    noDivOverflow p = isSuccess (try (intDiv (p.first, p.second)))
+    noRemZero p = isSuccess (try (p.first % p.second))
+
+    buggyIntervalSubCovers (aLo, aHi, bLo, bHi, x, y) =
+        lo = wrapSub (aLo, bLo)
+        hi = wrapSub (aHi, bHi)
+        diff = wrapSub (x, y)
+        diff >= lo && diff <= hi
+
+    buggyTwoCornerMulCovers (aLo, aHi, _bLo, bHi, x, y) =
+        c1 = wrapMul (aLo, bHi)
+        c2 = wrapMul (aHi, bHi)
+        lo = min c1 c2
+        hi = max c1 c2
+        prod = wrapMul (x, y)
+        prod >= lo && prod <= hi
+
+    noNegZeroBits f = match f == 0.0
+        true => floatBits f == 0
+        false => true
+
+    noInfFloat f = match isNaNVal f
+        true => true
+        false => match isInfVal f
+            true => false
+            false => true
+
+    noNulMapCollision s =
+        k = "${s}x"
+        m = mapSet (mapSet (Map (), cStrPrefix s, 1), cStrPrefix k, 2)
+        match hasNul s
+            true => (mapGet (m, cStrPrefix s) ?: 0) == 1
+            false => true
+
+    bsearchOobOk xs = isSuccess (listGet (xs, listLength xs))
+
+    buggyStorePut (cur, v) = match v < 0
+        true => cur
+        false => v
+
+    runBuggyStore v =
+        mut saved = 0
+        handle Store
+            put x =>
+                saved = buggyStorePut (saved, x)
+                saved
+            get _ => saved
+        _ = perform Store.put v
+        perform Store.get 0
+
+    sendAll (ch, xs) = match xs
+        [] => 0
+        [h, ...t] =>
+            send ch h
+            sendAll (ch, t)
+
+    recvBuggyDropZero (ch, rem, acc) = match rem <= 0
+        true => acc
+        false =>
+            v = recv ch
+            nextAcc = match v == 0
+                true => wrapAdd (acc, 1)
+                false => wrapAdd (acc, v)
+            match checkedSub (rem, 1)
+                Success nextRem => recvBuggyDropZero (ch, nextRem, nextAcc)
+                Error _ => nextAcc
+
+    buggyChannelSum vals = match Channel 32
+        Error _ => -1
+        Success ch =>
+            producer = spawn (deadline: 1000) (sendAll (ch, vals))
+            got = recvBuggyDropZero (ch, listLength vals, 0)
+            match await producer
+                Success _ => got
+                Error _ => -1
+
+    sumList xs = foldList (xs, 0, \(a, b) => wrapAdd (a, b))
+
+    stepRingModel (cnt, cmd) = match cmd > 0
+        true => min 3 (wrapAdd (cnt, 1))
+        false => max 0 (wrapSub (cnt, 1))
+
+    stepRingBuggy (cnt, cmd) = match cmd > 0
+        true => wrapAdd (cnt, 1)
+        false => max 0 (wrapSub (cnt, 1))
+
+    divPairGen () = GenCollections::pair (\s => Gen::intBoundary s, Gen::elementOf [-1, 1, 2])
+    divZeroGen () = GenCollections::pair (Gen::intIn (0, 50), Gen::intIn (0, 50))
+    subGen () = GenCollections::pair (Gen::intIn (0, 10), Gen::intIn (0, 10))
+    mulGen () = GenCollections::pair (Gen::intIn (-5, 2), Gen::intIn (-4, 1))
+
+    export bug01AddOverflow () = assertCaught ("bug01", Prop::check (fastCfg (), \s => Gen::intBoundary s, \x => "${x}", \x => noAddOverflow x), \w => w == "9223372036854775807")
+    export bug02MinNegation () = assertCaught ("bug02", Prop::check (fastCfg (), \s => Gen::intBoundary s, \x => "${x}", \x => noNegOverflow x), \w => w == "-9223372036854775808")
+    export bug03MinDivNeg1 () = assertCaught ("bug03", Prop::check (fastCfg (), divPairGen (), \p => "${p.first}/${p.second}", \p => noDivOverflow p), \w => w == "-9223372036854775808/-1")
+    export bug04DivZero () = assertCaught ("bug04", Prop::check (fastCfg (), divZeroGen (), \p => "${p.first}/${p.second}", \p => p.second != 0), \w => w == "0/0")
+    export bug05RemZero () = assertCaught ("bug05", Prop::check (fastCfg (), divZeroGen (), \p => "${p.first}%${p.second}", \p => noRemZero p), \w => w == "0%0")
+    export bug06OffByOneUpper () = assertCaught ("bug06", Prop::check (fastCfg (), Gen::intIn (0, 200), \x => "${x}", \x => x < 10), \w => w == "10")
+    export bug07OffByOneLower () = assertCaught ("bug07", Prop::check (fastCfg (), Gen::intIn (0, 200), \x => "${x}", \x => x > 0), \w => w == "0")
+    export bug08IntervalSub () = assertCaught ("bug08", Prop::check (fastCfg (), subGen (), \p => "${p.first},${p.second}", \p => buggyIntervalSubCovers (0, 10, 0, 10, p.first, p.second)), \w => w != "")
+    export bug09IntervalMul () = assertCaught ("bug09", Prop::check (fastCfg (), mulGen (), \p => "${p.first}*${p.second}", \p => buggyTwoCornerMulCovers (-5, 2, -4, 1, p.first, p.second)), \w => w != "")
+    export bug10FloatNan () = assertCaught ("bug10", Prop::check (fastCfg (), \s => Gen::floatBoundary s, \f => "${floatBits f}", \f => f == f), \w => w != "")
+    export bug11FloatNegZero () = assertCaught ("bug11", Prop::check (fastCfg (), \s => Gen::floatBoundary s, \f => "${floatBits f}", \f => noNegZeroBits f), \w => w == "-9223372036854775808")
+    export bug12FloatInf () = assertCaught ("bug12", Prop::check (fastCfg (), \s => Gen::floatBoundary s, \f => "${floatBits f}", \f => noInfFloat f), \w => w == "9218868437227405312" || w == "-4503599627370496")
+    export bug13NulTruncation () = assertCaught ("bug13", Prop::check (fastCfg (), \s => GenCollections::stringBoundary s, \s => "${byteLength s}", \s => cStrLenLoop (s, 0, byteLength s) == byteLength s), \w => w != "0")
+    export bug14NulMapKey () = assertCaught ("bug14", Prop::check (fastCfg (), \s => GenCollections::stringBoundary s, \s => "${byteLength s}", \s => noNulMapCollision s), \w => w != "0")
+    export bug15ListLen4 () = assertCaught ("bug15", Prop::check (fastCfg (), GenCollections::listOf (12, Gen::intIn (0, 50)), \xs => "${listLength xs}", \xs => listLength xs <= 3), \w => w == "4")
+    export bug16ListInversion () = assertCaught ("bug16", Prop::check (fastCfg (), GenCollections::listOf (10, Gen::intIn (0, 20)), \xs => "${listLength xs}", \xs => structuralEquals (xs, listSort xs)), \w => w == "2")
+    export bug17BsearchOob () = assertCaught ("bug17", Prop::check (fastCfg (), GenCollections::nonEmptyListOf (8, Gen::intIn (0, 10)), \xs => "${listLength xs}", \xs => bsearchOobOk xs), \w => w == "1")
+    export bug18RingBufferDrift () = assertCaught ("bug18", Prop::checkModel (fastCfg (), 10, 0, 0, Gen::elementOf [1, -1], \(cnt, cmd) => stepRingModel (cnt, cmd), \(cnt, cmd) => stepRingBuggy (cnt, cmd), \(m, s) => m == s, \c => "${c}"), \w => w == "[1, 1, 1, 1]")
+    export bug19EffectStoreLaw () = assertCaught ("bug19", Prop::checkLaw (fastCfg (), Gen::intIn (-20, 20), \_ => true, \v => runBuggyStore v == v, \v => "${v}"), \w => contains (w, "-"))
+    export bug20FiberChannelDrop () = assertCaught ("bug20", Prop::check (fastCfg (), GenCollections::listOf (8, Gen::intIn (0, 5)), \xs => "${listLength xs}", \xs => buggyChannelSum xs == sumList xs), \w => w == "1")

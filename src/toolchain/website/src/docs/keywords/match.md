@@ -35,4 +35,4 @@ print "${describe (Some 2)} / ${describe None}"
 
 Both examples print `2:100 / 100:100`. The `Some` arm uses its payload; the `None` arm uses the enclosing value. Nested matches restore their enclosing bindings too. A closure created inside an arm retains the binding it captured there, and a function extracted by a pattern keeps its parameter and return types.
 
-Patterns also select Result variants, list shapes and record fields. See the [pattern matching contract](/spec/0007-patternmatching/) for the full rules.
+Patterns also select Result variants, list shapes and record fields. A constructor pattern may name only the variant's own fields, and no more of them than it has; `Ctor { _ }` ignores them all. Naming one it lacks stops the build: `` `Failed` has no field `message`. Use one of its fields: `error`. `` See the [pattern matching contract](/spec/0007-patternmatching/) for the full rules.

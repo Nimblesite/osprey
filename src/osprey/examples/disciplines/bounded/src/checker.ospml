@@ -5,7 +5,10 @@ namespace bounded
 module Checker
     (** The protocol version this checker speaks; the compiler refuses another, so
         an answer to a request too broken to carry a version says this. *)
-    protocolVersion = 2
+    protocolVersion = 3
+
+    (** The name this discipline is registered under, which its guards carry. *)
+    disciplineName = "bounded"
 
     (** The erased module did not pass the compiler. *)
     codeCheck = "check"
@@ -49,21 +52,29 @@ module Checker
         source = textIn (document, "module", "source")
         cache = textIn (document, "options", "cache_dir")
         compiler = textIn (document, "options", "compiler")
+        ast = field (field (document, "module"), "ast")
         match version > 0 && !isEmpty source && !isEmpty cache && !isEmpty compiler
-            true => Words::Parsed (Words::Request(version = version, root = textIn (document, "options", "project_root"), path = textIn (document, "module", "path"), source = source, cache = cache, compiler = compiler))
+            true => Words::Parsed (Words::Request(version = version, root = textIn (document, "options", "project_root"), path = textIn (document, "module", "path"), flavor = textIn (document, "module", "flavor"), source = source, cache = cache, compiler = compiler, parsed = ast != JsonNull, tree = Tree::of (field (ast, "program")), comments = Tree::comments (field (ast, "comments")), guarded = Tree::guards (field (document, "imports"))))
             false => Words::NotRequest
 
     textIn (document, section, key) = jsonText (field (field (document, section), key)) ?: ""
 
     field (json, name) = jsonField (json, name) ?: JsonNull
 
-    (** Every call site against its bounds; the annotation lines erase. *)
-    inspect (request) =
-        readings = Annotations::collect request.source
-        Words::Judgement(problems = Calls::violations (readings.definitions, request.source), erased = readings.annotations, reads = [])
+    (** Every use of a bounded function against its bounds; the annotation
+        lines erase. A module the compiler sent no AST for is refused, never
+        read as text. *)
+    inspect (request) = match request.parsed
+        true => read (request, Annotations::collect request)
+        false => Words::Judgement(problems = [Words::Problem(code = codeInternal, line = 0, column = 0, message = "the request carries no AST for the module, so its calls cannot be checked")], erased = [], reads = [], guards = [])
+
+    read (request, readings) = judged (request, readings, Contracts::collect (request.tree, readings.notes))
+
+    judged (request, readings, contracts) =
+        Words::Judgement(problems = listConcat (Calls::violations (readings, request, contracts), Effects::violations (readings, request, contracts)), erased = readings.annotations, reads = [], guards = Contracts::guards (contracts, disciplineName))
 
     accept (request, judgement) =
         erased = Erasure::of (request.source, judgement.erased)
         match Signature::of (request, erased)
-            Words::Signed sig => Replies::accepted (request.version, sig, erased, judgement.reads)
+            Words::Signed sig => Replies::accepted (request.version, sig, Replies::erasedJson (request.flavor, erased), judgement.reads, judgement.guards)
             Words::Unsigned message => Replies::failure (request.version, codeCheck, "the erased module did not pass the compiler: " + message)

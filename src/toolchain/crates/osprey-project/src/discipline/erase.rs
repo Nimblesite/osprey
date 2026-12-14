@@ -7,8 +7,9 @@
 use super::protocol::{Diagnostic, Response};
 use super::{failure, Discipline, ERROR_PREFIX};
 use crate::{ProjectError, SourceFile};
-use osprey_ast::{Program, SignatureAscription, Stmt, SymbolPath};
+use osprey_ast::{Program, SignatureAscription, SignatureItem, Stmt, SymbolPath};
 use osprey_syntax::Flavor;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 /// The erased source for `original` from an accepted response, or the
@@ -42,6 +43,12 @@ pub(super) fn erased_source(
         discipline,
         "signature",
     )?;
+    check_tags(
+        &response.effect_disciplines,
+        &signatures,
+        original,
+        discipline,
+    )?;
     let mut program = parse(
         &erased.source,
         flavor,
@@ -55,8 +62,52 @@ pub(super) fn erased_source(
         flavor,
         source: erased.source,
         program,
-        discipline: Some(discipline.name.clone()),
+        discipline: Some(crate::Checked {
+            name: discipline.name.clone(),
+            effect_disciplines: response.effect_disciplines,
+        }),
     })
+}
+
+/// [VERIFY-EFFECTS-ANYWHERE]: a tag guards an effect the checker's signature
+/// exports, in the checker's own discipline. A tag on anything else would
+/// guard nothing, and a tag naming another discipline would speak for it, so
+/// either is the checker's fault and never a silent no-op.
+fn check_tags(
+    tags: &BTreeMap<String, String>,
+    signatures: &Program,
+    original: &SourceFile,
+    discipline: &Discipline,
+) -> Result<(), ProjectError> {
+    let exported = exported_effects(signatures);
+    let fault = tags.iter().find_map(|(effect, required)| {
+        if !exported.contains(effect) {
+            return Some(format!(
+                "tagged effect `{effect}`, which its signature does not export"
+            ));
+        }
+        (*required != discipline.name).then(|| {
+            format!("tagged effect `{effect}` with discipline `{required}`, which is not its own")
+        })
+    });
+    fault.map_or(Ok(()), |message| {
+        Err(failure(&original.path, discipline, &message))
+    })
+}
+
+/// Every effect the signatures export, as `Module::Effect`.
+fn exported_effects(signatures: &Program) -> BTreeSet<String> {
+    let effects = |statement: &Stmt| match statement {
+        Stmt::Signature { name, items, .. } => items
+            .iter()
+            .filter_map(|item| match item {
+                SignatureItem::Effect { name: effect, .. } => Some(format!("{name}::{effect}")),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    signatures.statements.iter().flat_map(effects).collect()
 }
 
 /// The first diagnostic of a rejection, prefixed `<name>/`; the rest are
@@ -108,7 +159,7 @@ fn parse(
     }
 }
 
-/// Prepend the signature statements and ascribe every module to the signature
+/// Declare the signature statements and ascribe every module to the signature
 /// of its own name; a module the checker wrote no signature for is the
 /// checker's fault ([TYPES-DISCIPLINE-SEAM]).
 fn ascribe(
@@ -133,10 +184,36 @@ fn ascribe(
             &format!("wrote no signature for module `{module}`"),
         ));
     }
-    let mut statements = signatures.statements.clone();
-    statements.append(&mut program.statements);
-    program.statements = statements;
+    declare(&mut program.statements, &signatures.statements);
     Ok(())
+}
+
+/// Put each signature in front of the statements that hold the module
+/// ascribed to it: at the top level, or inside the file-scoped `namespace`
+/// the module lives in. A signature above that `namespace` would be declared
+/// in the project's default namespace, where the module never looks.
+fn declare(statements: &mut Vec<Stmt>, signatures: &[Stmt]) {
+    for statement in statements.iter_mut() {
+        if let Stmt::Namespace { body, .. } = statement {
+            declare(body, signatures);
+        }
+    }
+    let here: Vec<Stmt> = signatures
+        .iter()
+        .filter(|one| ascribes(statements, one))
+        .cloned()
+        .collect();
+    drop(statements.splice(0..0, here));
+}
+
+/// Whether a module directly in `statements` is ascribed to `signature`.
+fn ascribes(statements: &[Stmt], signature: &Stmt) -> bool {
+    let Stmt::Signature { name, .. } = signature else {
+        return false;
+    };
+    statements.iter().any(|statement| {
+        matches!(statement, Stmt::Module { path, .. } if path.segments.join("::") == *name)
+    })
 }
 
 /// Ascribe modules at the top level and inside file-scoped namespaces,

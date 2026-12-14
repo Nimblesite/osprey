@@ -17,6 +17,7 @@ mod contract;
 mod contribution;
 mod dart_packages;
 pub mod discipline;
+mod effect_guard;
 mod field_resolve;
 mod imports;
 mod manifest;
@@ -82,7 +83,26 @@ pub struct SourceFile {
     pub program: osprey_ast::Program,
     /// The type discipline whose checker wrote this source, when it is an
     /// erased module rather than what the user wrote ([TYPES-DISCIPLINE-SEAM]).
-    pub discipline: Option<String>,
+    pub discipline: Option<Checked>,
+}
+
+/// What a discipline's checker said of the module it erased.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Checked {
+    /// The discipline's registered name.
+    pub name: String,
+    /// The module's guarded effects, keyed by path inside the namespace, each
+    /// naming the discipline a handler's module must be checked by
+    /// ([VERIFY-EFFECTS-ANYWHERE]).
+    pub effect_disciplines: BTreeMap<String, String>,
+}
+
+impl std::ops::Deref for Checked {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.name
+    }
 }
 
 /// A project-level failure tied to a source or manifest location when known.
@@ -150,7 +170,7 @@ pub struct SourceMetadata {
     pub global_line_end: u32,
     /// Set when the source is a discipline's erased module, so a type error
     /// in it is reported as that checker's fault, never as the user's.
-    pub discipline: Option<String>,
+    pub discipline: Option<Checked>,
 }
 
 impl SourceMetadata {

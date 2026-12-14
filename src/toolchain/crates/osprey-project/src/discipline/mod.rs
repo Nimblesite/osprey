@@ -12,11 +12,14 @@ mod erase;
 mod imports;
 mod inputs;
 pub mod protocol;
+mod protocol_model;
 mod prune;
 mod registry;
 mod runner;
+mod signature_effects;
 #[cfg(test)]
 mod tests;
+mod tree;
 
 pub use imports::export_signature;
 pub(crate) use registry::{locate, INSTALL_ROOT};

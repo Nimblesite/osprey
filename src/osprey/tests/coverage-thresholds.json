@@ -464,6 +464,10 @@
       "xdsl": {
         "threshold": 98.3,
         "language": "osprey"
+      },
+      "prop": {
+        "language": "osprey",
+        "threshold": 95.9
       }
     },
     "ferroui": {

@@ -127,18 +127,18 @@ static void pc_self_exe(const char *argv0, char *out, size_t cap) {
 #endif
 }
 
-// Checks stdout matches `want` and releases the returned string.
-static void pc_expect_out(int64_t handle, const char *want) {
-  char *got = osprey_run_stdout(handle);
+// Checks a captured stream string matches `want` and releases it.
+static void pc_expect_stream(char *got, const char *want) {
   assert(got != NULL && strcmp(got, want) == 0);
   osp_release(got);
 }
 
-// Checks stderr matches `want` and releases the returned string.
+static void pc_expect_out(int64_t handle, const char *want) {
+  pc_expect_stream(osprey_run_stdout(handle), want);
+}
+
 static void pc_expect_err(int64_t handle, const char *want) {
-  char *got = osprey_run_stderr(handle);
-  assert(got != NULL && strcmp(got, want) == 0);
-  osp_release(got);
+  pc_expect_stream(osprey_run_stderr(handle), want);
 }
 
 // [BUILTIN-PROCESS-ARGV] Spaces, quotes, backslashes, empty arg, and shell
@@ -272,14 +272,19 @@ static void pc_test_cwd(const char *exe) {
 
 // [BUILTIN-PROCESS-ARGV] Refuses NULL/empty program, missing program, and bad cwd.
 static void pc_test_failures(const char *exe) {
-  assert(osprey_run_argv(NULL, NULL, "") == -1 && osp_io_error() != NULL &&
-         strstr(osp_io_error(), "runArgv") != NULL);
-  assert(osprey_run_argv("", NULL, "") == -1 && osp_io_error() != NULL &&
-         strstr(osp_io_error(), "runArgv") != NULL);
-  assert(osprey_run_argv("osprey_no_such_program_99999", NULL, "") == -1 &&
-         osp_io_error() != NULL && strstr(osp_io_error(), "runArgv") != NULL);
-  assert(osprey_run_argv(exe, NULL, "/osprey/nonexistent/cwd/99999") == -1 &&
-         osp_io_error() != NULL && strstr(osp_io_error(), "runArgv") != NULL);
+  const struct {
+    const char *program;
+    const char *cwd;
+  } cases[] = {
+      {NULL, ""},
+      {"", ""},
+      {"osprey_no_such_program_99999", ""},
+      {exe, "/osprey/nonexistent/cwd/99999"},
+  };
+  for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+    assert(osprey_run_argv(cases[i].program, NULL, cases[i].cwd) == -1 &&
+           osp_io_error() != NULL && strstr(osp_io_error(), "runArgv") != NULL);
+  }
   osp_io_error_clear();
 }
 

@@ -154,27 +154,51 @@ void t_libc_shape_tables(void) {
   for (size_t b = 0; b < 16; b++) CHECK(freed[b] == 0x5C);
 }
 
+// The two entries a string comes through: the tagged one compiled code calls
+// and the direct one of the string runtime.
+static char *string_through(int direct, int64_t size) {
+  return direct ? osp_alloc_string((size_t)size) : osp_alloc_tagged(size, OSP_MEM_STRING);
+}
+
+// `fill` in every byte but a NUL in the middle: the length has to come from
+// the allocation, never from the text.
+static void string_fill(char *text, int64_t length, char fill) {
+  memset(text, fill, (size_t)length);
+  text[length / 2] = '\0';
+}
+
+#define LONGEST_STRING 4096
+
+static void check_string_keeps_length_and_bytes(int direct, int64_t length, char fill) {
+  char expected[LONGEST_STRING];
+  char *owned = string_through(direct, length);
+  CHECK(owned != NULL && osp_mem_string_length(owned) == length - 1);
+  string_fill(owned, length, fill);
+  string_fill(expected, length, fill);
+  osp_collect();
+  CHECK(osp_mem_string_length(owned) == length - 1);
+  CHECK(memcmp(owned, expected, (size_t)length) == 0);
+}
+
 // [PORT-STRING-NUL-OWNERSHIP] a STRING block's extent is its allocation minus
-// the terminator, for every length, and survives collection; NULL, a literal,
-// the stack, the libc heap, another kind and a refused size all answer -1.
+// the terminator, for every length through both entries, and survives
+// collection with every byte; NULL, a literal, the stack, the libc heap,
+// another kind and a refused size all answer -1.
 void t_string_length_table(void) {
-  static const int64_t lengths[] = {1, 2, 3, 8, 9, 10, 100, 4096};
+  static const int64_t lengths[] = {1, 2, 3, 8, 9, 10, 100, LONGEST_STRING};
   static const int64_t refused[] = {0, -1, INT64_MIN, INT64_MAX, (int64_t)UINT32_MAX + 1};
   char stack_text[8] = "stack";
   void *libc_text = malloc(8);
   CHECK(libc_text != NULL);
-  for (size_t i = 0; i < sizeof lengths / sizeof lengths[0]; i++) {
-    char *owned = osp_alloc_tagged(lengths[i], OSP_MEM_STRING);
-    CHECK(owned != NULL && osp_mem_string_length(owned) == lengths[i] - 1);
-    osp_collect();
-    CHECK(osp_mem_string_length(owned) == lengths[i] - 1);
+  for (size_t i = 0; i < 2 * (sizeof lengths / sizeof lengths[0]); i++) {
+    check_string_keeps_length_and_bytes(i % 2, lengths[i / 2], (char)('a' + i));
   }
   CHECK(osp_mem_string_length(NULL) == -1 && osp_mem_string_length("literal") == -1);
   CHECK(osp_mem_string_length(stack_text) == -1 && osp_mem_string_length(libc_text) == -1);
   CHECK(osp_mem_string_length(osp_alloc_tagged(10, OSP_MEM_RAW)) == -1);
   CHECK(osp_mem_string_length(osp_alloc_tagged(16, OSP_MEM_PTR_ARRAY)) == -1);
   for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++)
-    CHECK(osp_alloc_tagged(refused[i], OSP_MEM_STRING) == NULL);
+    CHECK(string_through(0, refused[i]) == NULL && string_through(1, refused[i]) == NULL);
   free(libc_text);
 }
 

@@ -134,37 +134,33 @@ static void check_dead_handle_words(void *dead) {
 }
 
 // "Channel(capacity) answers ... Error when the C entry point channel_create
-// answers no handle for a capacity it cannot honour. Nothing aborts": a
-// refused block inside the creation (its record or its buffer) answers NULL,
-// the refusal owns nothing, and the next channel is answered as usual. The
-// collector's own allocations (a page, a sweep) are not the runtime's, so a
-// collection runs first and the refusal point is probed: the mallocs after
-// the handle are the record, then the buffer.
-enum { REFUSAL_PROBES = 4 };
+// answers no handle for a capacity it cannot honour. Nothing aborts": each
+// block of the channel's own refused in turn (its record, then its buffer)
+// answers NULL, the refusal owns nothing, and the next channel is answered as
+// usual. The channel is made before its handle, so a refused one asks the
+// collector for nothing: the collection first sweeps away the page the handles
+// live on whenever nothing names one, and the refusal must not map it again.
+enum { CHANNEL_OWN_BLOCKS = 2 };
 
-static bool probe_a_refused_channel(long allocations_before_refusal) {
-  osp_collect(); // pressure back under the threshold: nothing collects mid-creation
+static void check_a_refused_channel(long own_blocks_before_refusal) {
+  osp_collect(); // the hard case: a page of handles nothing names is unmapped here
+  size_t managed = osp_gc_live_objects();
   long live = test_alloc_live();
-  test_alloc_fail_after(allocations_before_refusal);
+  test_alloc_fail_after(own_blocks_before_refusal);
   void *refused = channel_create(1);
   test_alloc_fail_off();
-  if (refused != NULL) { // the probe landed outside the creation: a working channel
-    assert(channel_send(refused, 1, 0) == 1 && channel_recv(refused) == 1);
-    return false;
-  }
+  assert(refused == NULL && "a channel the allocator cannot back is refused, never aborted");
   assert(test_alloc_live() <= live && "the refusal owns nothing");
+  assert(osp_gc_live_objects() == managed && "and asked the collector for nothing");
   void *after = channel_create(1);
   assert(after != NULL && "the runtime keeps answering channels after a refusal");
   assert(channel_send(after, 1, 0) == 1 && channel_recv(after) == 1);
-  return true;
 }
 
 static void check_refused_channels_own_nothing(void) {
-  bool refused = false;
-  for (long n = 0; n < REFUSAL_PROBES && !refused; n++) {
-    refused = probe_a_refused_channel(n);
+  for (long block = 0; block < CHANNEL_OWN_BLOCKS; block++) {
+    check_a_refused_channel(block);
   }
-  assert(refused && "a channel the allocator cannot back is refused, never aborted");
 }
 
 // --- [CONCURRENCY-SELECT] ----------------------------------------------------

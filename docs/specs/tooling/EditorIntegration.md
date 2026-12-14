@@ -25,16 +25,42 @@ The VS Code integration is a thin client over `[LSP-TRANSPORT]`.
   publication uses the same VSIX artifacts and an independent optional-token
   job, so either registry can succeed alone.
 
+#### Replacing the bundled compiler `[EDITOR-VSIX-BUNDLE-REPLACE]`
+
+`make _vsix_bundle` copies the built compiler to a new file and renames it over `bin/<platform>/osprey`. It never writes into the existing file, because an editor may be running that file as its language server: writing into a running program gets every later reader of it killed on macOS ("Code Signature Invalid") and is refused on Linux ("Text file busy"). The running server keeps the file it started from; the next start uses the new one. [`vsix-bundle-replace.test.mjs`](../../../scripts/ci/vsix-bundle-replace.test.mjs) bundles three times over a running program and reads the result back.
+
 #### Workbench in the VSIX `[EDITOR-VSIX-WORKBENCH]`
 
-The proof workbench is an [Osprey Native](https://github.com/Nimblesite/osprey-native) application. Native owns all of it: its Osprey source, lessons, assets, tests, VS Code host manifest and releases. **This repository holds no workbench code.** The extension only bundles it ([plan](../../plans/workbench-vsix-bundle.md)).
+The proof workbench is an [Osprey Native](https://github.com/Nimblesite/osprey-native) application. Native owns all of it: its Osprey source, lessons, assets, tests, VS Code host manifest and releases. **This repository holds no workbench code.** The extension only bundles it ([plan](../../plans/delivery/packages-and-split-repositories.md)).
 
 - **Suspended ([#561](https://github.com/Nimblesite/osprey/issues/561)).** The locked release predates the new error model and this compiler rejects it, so no VSIX bundles the workbench and **Open Workbench** is withdrawn during the suspension. Restore bundling and **Open Workbench** before closing #561.
-- **Deployed, then picked up.** Native deploys `@osprey/workbench` to the package registry; the VSIX picks up one locked release pinned by digest in `scripts/ci/workbench/osprey.lock`, using the `osprey-pkg` and `osprey-native` releases pinned by `SHA256SUMS` in `scripts/ci/workbench-release`, via `scripts/ci/workbench-bundle.sh` ([plan](../../plans/workbench-vsix-bundle.md#deploy-workbench-vsix-deploy)). `osprey-native new <name> --host none` writes the generic native host entry at build time, and the compiler the VSIX ships compiles `workbench.wasm` once on the Linux release leg for every platform VSIX.
+- **Deployed, then picked up.** Native deploys `@osprey/workbench` to the package registry; the VSIX picks up one locked release pinned by digest in `scripts/ci/workbench/osprey.lock`, using the `osprey-pkg` and `osprey-native` releases pinned by `SHA256SUMS` in `scripts/ci/workbench-release`, via `scripts/ci/workbench-bundle.sh` ([WORKBENCH-VSIX-DEPLOY]). `osprey-native new <name> --host none` writes the generic native host entry at build time, and the compiler the VSIX ships compiles `workbench.wasm` once on the Linux release leg for every platform VSIX.
 - **One native ABI.** `workbench.wasm` and the extension's renderer share the native ABI generated here by construction because the VSIX compiles the locked package with the compiler it ships; `bundle.json` still records the ABI fingerprint and packaging refuses any mismatch.
 - **Shipped whole.** Each platform VSIX carries the built bundle at `bin/<platform>/apps/workbench/`: `workbench.wasm`, `workbench/` (lessons, assets, staged proof exports and their licences), `vscode-host.json` and `bundle.json`. Packaging refuses a file that is missing, added, empty, an LFS pointer or not the digest `bundle.json` lists, and a `workbench.wasm` that lacks the native-boundary exports.
 - **Opened generically.** The extension opens every application under `bin/<platform>/apps/` in its shared native-app panel host, from the `vscode-host.json` the bundle carries, granting only the [UI-EFFECTS] capabilities that manifest lists: its own assets, its own store and the one document it was launched to open. The only workbench-specific lines here are the `osprey.workbench.open` command and its file menu entries (`.lean`, `.ndjson`, `.jsonl`, `.proof.json`) in `package.json`; packaging refuses a bundled command or declared file pattern `package.json` does not offer.
 - **Tested where it lives.** The workbench's own tests, including its VS Code journeys, run in Native's required CI. This repository tests only that the exact bundle ships and opens.
+
+##### Who owns what [WORKBENCH-VSIX-OWNER]
+
+| Osprey Native owns | This repository owns |
+|---|---|
+| The workbench: Osprey source, lessons, assets, the proof-asset stager | Picking up one pinned, deployed workbench release and staging it into `bin/<platform>/apps/workbench/` |
+| Deploying it ([WORKBENCH-VSIX-DEPLOY]) | The packaging gates and their tests: the VSIX carries the exact, complete, verified bundle |
+| Every workbench test, including its VS Code journeys | The generic native-app panel host it opens in (`osprey-ui`: session, WASI runner, renderer, panel), shared with the package workspace |
+| The VS Code host manifest: command, title, panel, stylesheet, symbols, granted capabilities | One `contributes.commands` entry in `package.json`, because VS Code reads commands only from the manifest |
+
+No file here is workbench code: no Osprey source, lesson, asset, workbench test, or TypeScript that names the workbench. The VSIX takes the workbench only from a deployed release.
+
+##### Deploy [WORKBENCH-VSIX-DEPLOY]
+
+Native deploys the workbench, and the VSIX picks it up at a pinned version, never a moving one. The pin is one file, `scripts/ci/workbench-release`.
+
+1. **Native's release bundle (superseded fallback) [WORKBENCH-VSIX-DEPLOY-RELEASE].** Native v0.6.0 attached `osprey-workbench-any.tar.gz` with cosign-signed `SHA256SUMS` as the initial bridge while the package registry route was being brought up.
+2. **Package registry, live now [WORKBENCH-VSIX-DEPLOY-PACKAGE].** `@osprey/workbench` `e1.r1` is published on the official registry from Native's `src/osprey/packages/workbench` on `main` (the workbench sources, the proof kernel's 20 modules under `kernel/` in namespace `proof`, and every runtime asset). Each release waits for the user's passkey approval at `/approvals/`; the agent that runs the release iMessages the user the link ([USER-ACTION-IMESSAGE]). The package ships no native host entry, and this repository holds no Native host code: `scripts/ci/workbench-bundle.sh` takes the entry from Osprey Native's pinned launcher (`osprey-native v0.7.1`, `osprey-native new <name> --host none`, which writes `host/entry.ospml` and `host/slices.ospml`, [NATIVE-KIT-TEMPLATE]). `scripts/ci/workbench/manifest.toml` and `scripts/ci/workbench/osprey.lock` pin `@osprey/workbench` and every transitive dependency by digest; pinned `osprey-pkg v0.9.3` fetches them and `osprey-pkg build --release` compiles them with the compiler the VSIX ships, so `workbench.wasm` is always on the extension's native ABI ([WORKBENCH-VSIX-ABI]). The release builds it once on Linux (`osprey-apps` artifact) and every VSIX leg bundles that build.
+
+###### Native ABI [WORKBENCH-VSIX-ABI]
+
+The extension's renderer and `workbench.wasm` meet at the native ABI generated here from `src/toolchain/schemas/native.td`. With the fallback, packaging refuses a bundle whose ABI digest differs from the extension's. Native builds against ospreylang's last tag, so an ABI change here needs Native to redeploy against it before the next release can bundle the workbench. The registry route avoids that ordering because the VSIX compiles the package itself.
 
 #### Colour theme `[EDITOR-VSCODE-THEME]`
 
@@ -97,7 +123,7 @@ The existing Osprey sidebar's Program and Processes headers expose a **Manage Pa
 
 ## Package registry selection `[EDITOR-PACKAGE-REGISTRY]`
 
-**Status:** the official default is the fix for a bug in the shipped extension, which defaults to `http://127.0.0.1:8787`. Override levels and stacked registries are specified, not built ([plan](../../plans/package-registry-selection.md)).
+**Status:** the official default is the fix for a bug in the shipped extension, which defaults to `http://127.0.0.1:8787`. Override levels and stacked registries are specified, not built ([plan](../../plans/tooling/package-registry-selection.md)).
 
 Every editor surface that reaches a registry (Manage Packages, the module explorer's package action, add, update, audit and fetch) asks one resolver which registry to use. It never decides for itself.
 
@@ -124,7 +150,7 @@ Acceptance: real editor E2E tests show the following.
 
 ## Module explorer `[EDITOR-MODULE-EXPLORER]`
 
-**Status: partially implemented.** Membership, sources, direct dependencies, navigation and failure states are live; the remainder of this contract is tracked in the [module explorer plan](../../plans/debugger-profiler-and-module-explorer.md). Provide a Module Explorer in the existing Osprey sidebar, analogous in purpose to Basilisk's module browser and SharpLsp's Solution Explorer.
+**Status: partially implemented.** Membership, sources, direct dependencies, navigation and failure states are live; the remainder of this contract is tracked in the [module explorer plan](../../plans/tooling/debugger-profiler-and-module-explorer.md). Provide a Module Explorer in the existing Osprey sidebar, analogous in purpose to Basilisk's module browser and SharpLsp's Solution Explorer.
 
 The tree groups workspace projects and their code under a Namespaces group as a hierarchy of namespace, module and member (function, extern, type, effect, variable): a module sits inside its namespace, never the reverse. Each row has the editor's coloured symbol icon for its kind, and a module's glyph differs from a namespace's; then each source file that belongs to no module, listed directly under the project with no Sources group (a file that declares a module is reached through that module); then direct and transitive package dependencies with organization-qualified identities. Resolve semantic membership and imports through the compiler's checked project/source graph, including all supported syntax flavors; directory names alone cannot establish module membership. Distinguish local overrides and locked releases. Do not infer that a package is removable from source-graph data alone.
 

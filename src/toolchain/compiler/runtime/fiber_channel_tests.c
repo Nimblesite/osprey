@@ -155,7 +155,8 @@ void test_channel_capacity_rejections(void) {
   assert(channel_create(INT64_MAX) == NULL && "the element count cannot overflow");
 }
 
-// A handle that holds no channel, as one whose creation was refused does.
+// A handle that holds no channel. channel_create answers none, and every
+// operation refuses one all the same.
 static void *empty_handle(void) {
   void **handle = osp_alloc_tagged(3 * sizeof(void *), OSP_MEM_CHANNEL_HANDLE);
   assert(handle != NULL);
@@ -308,10 +309,8 @@ __attribute__((noinline)) static uintptr_t scrub_stack(void) {
 
 // Collects once every fiber has had time to block; a verdict needs a collection.
 static size_t stuck_after_collecting(int channel_waits) {
-  size_t collections = osp_gc_collections();
   wait_for_channel_waits(channel_waits);
-  osp_collect();
-  assert(osp_gc_collections() == collections + 1 && "the collection ran");
+  fiber_test_collect_once();
   return osp_mem_stuck_waits();
 }
 

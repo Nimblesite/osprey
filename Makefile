@@ -136,12 +136,15 @@ typescript-lint: build
 	cd scripts/typescript && npm ci --no-audit --no-fund && node lint.mjs
 
 ## models: Regenerate the Rust models from their typeDiagram schemas with the built compiler: the
-##   AST (src/toolchain/schemas/ast.td) and the target row (src/toolchain/schemas/target.td). Expect
+##   AST (src/toolchain/schemas/ast.td), its JSON encoder [VERIFY-EMBEDDING-AST], the target row
+##   (src/toolchain/schemas/target.td) and the checker protocol (src/toolchain/schemas/discipline.td). Expect
 ##   no output; `make _check_programs` fails when a committed model differs from the generated one.
 ##   [TARGET-STAGES-MODELS] [TARGET-MODEL]
 models:
 	$(call RUST_MODEL,src/toolchain/schemas/ast.td) > $(AST_MODEL).tmp && mv $(AST_MODEL).tmp $(AST_MODEL)
 	$(call RUST_MODEL,src/toolchain/schemas/target.td) > $(TARGET_MODEL).tmp && mv $(TARGET_MODEL).tmp $(TARGET_MODEL)
+	$(call RUST_MODEL_JSON,src/toolchain/schemas/ast.td) > $(AST_MODEL_JSON).tmp && mv $(AST_MODEL_JSON).tmp $(AST_MODEL_JSON)
+	$(call RUST_MODEL,src/toolchain/schemas/discipline.td) > $(DISCIPLINE_MODEL).tmp && mv $(DISCIPLINE_MODEL).tmp $(DISCIPLINE_MODEL)
 
 ## fmt: Format all code in-place. Pass CHECK=1 for read-only check (CI use).
 fmt: $(EXT_NODE_DEPS)
@@ -199,7 +202,7 @@ _invalidate_ci_stamp:
 
 .PHONY: _ci-contracts
 _ci-contracts:
-	node --test scripts/ci/ci-scope.test.mjs scripts/ci/preflight.test.mjs scripts/ci/verify-threshold-ratchet.test.mjs scripts/ci/proof-spawn.test.mjs
+	node --test scripts/ci/ci-scope.test.mjs scripts/ci/preflight.test.mjs scripts/ci/verify-threshold-ratchet.test.mjs scripts/ci/proof-spawn.test.mjs scripts/ci/workflow-supply-chain.test.mjs scripts/ci/vsix-bundle-replace.test.mjs scripts/ci/test-editor-parity.test.mjs
 
 _runtime_wasm _runtime_wasm_direct _test_wasm_goldens _test_wasm_doctests: export PATH := $(WASM_PATH_PREFIX)$(PATH)
 

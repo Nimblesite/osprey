@@ -191,11 +191,7 @@ static void check_interrupted_read(void) {
   assert(sigaction(SIGUSR1, &action, &previous) == 0);
   int64_t handle = exchange_interrupted();
   assert(sigaction(SIGUSR1, &previous, NULL) == 0);
-  assert(handle >= 1);
-  char *got = http_response_body(handle);
-  assert(got != NULL && strcmp(got, "ok") == 0);
-  osp_release(got);
-  assert(http_response_free(handle) == 0);
+  http_test_expect_reply(handle, "ok");
 }
 
 // Running out of memory copying the headers is -9, never a chunked body handed
@@ -215,11 +211,7 @@ static void check_header_allocation_failure(void) {
   test_alloc_fail_off();
   assert(test_alloc_live() == live);
   int64_t handle = origin_exchange(reply, (size_t)len);
-  assert(handle >= 1);
-  char *body = http_response_body(handle);
-  assert(body != NULL && strcmp(body, "hi") == 0);
-  osp_release(body);
-  assert(http_response_free(handle) == 0);
+  http_test_expect_reply(handle, "hi");
 }
 
 static size_t put_chunks(char *out, const char *payload, size_t payload_len,
@@ -410,27 +402,9 @@ static void check_every_response_mutation(void) {
       "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 103 Hints\r\nLink: </a>\r\n\r\n"
       "HTTP/1.1 304 Not Modified\r\nTransfer-Encoding: chunked\r\n\r\n",
   };
-  char mutated[256];
   for (size_t r = 0; r < sizeof(responses) / sizeof(responses[0]); r++) {
     const char *good = responses[r];
-    size_t len = strlen(good);
-    assert(len + 1 < sizeof(mutated));
-    for (size_t at = 0; at < len; at++) {
-      parse_damaged(good, at);
-      memcpy(mutated, good, at);
-      memcpy(mutated + at, good + at + 1, len - at - 1);
-      parse_damaged(mutated, len - 1);
-      for (int byte = 0; byte < 256; byte++) {
-        memcpy(mutated, good, len);
-        mutated[at] = (char)byte;
-        parse_damaged(mutated, len);
-        memcpy(mutated, good, at);
-        mutated[at] = (char)byte;
-        memcpy(mutated + at + 1, good + at, len - at);
-        parse_damaged(mutated, len + 1);
-      }
-    }
-    parse_damaged(good, len);
+    http_test_mutate_bytes(good, strlen(good), true, parse_damaged);
   }
 }
 

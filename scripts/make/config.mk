@@ -60,10 +60,14 @@ AR  ?= ar
 unexport CC AR
 BIN ?= target/release/osprey
 AST_MODEL := src/toolchain/crates/osprey-ast/src/model.rs
+AST_MODEL_JSON := src/toolchain/crates/osprey-ast/src/model_json.rs
+DISCIPLINE_MODEL := src/toolchain/crates/osprey-project/src/discipline/protocol_model.rs
 TARGET_MODEL := src/toolchain/crates/osprey-cli/src/target/model.rs
 # Regeneration and the CI comparison use the same formatting as cargo fmt.
-RUST_MODEL = set -o pipefail && $(BIN) scripts/make/rust-model.py --run --quiet --no-warnings -- $(1) | \
+RUST_FROM_SCHEMA = set -o pipefail && $(BIN) scripts/make/$(1) --run --quiet --no-warnings -- $(2) | \
 	rustfmt --config-path src/toolchain/.rustfmt.toml --edition 2024 --emit stdout
+RUST_MODEL = $(call RUST_FROM_SCHEMA,rust-model.py,$(1))
+RUST_MODEL_JSON = $(call RUST_FROM_SCHEMA,rust-model-json.py,$(1))
 # The one recipe that builds BIN. A CI job that downloaded the Build job's binary sets
 # OSPREY_PREBUILT=1: it then checks the binary is there instead of compiling it again.
 COMPILER_BUILD = $(if $(OSPREY_PREBUILT),test -x $(BIN),cargo build --manifest-path src/toolchain/Cargo.toml --release -p osprey-cli)

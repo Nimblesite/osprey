@@ -9,6 +9,9 @@
 //! - A `#` comment above an item is its documentation.
 //! - `#: derive A B` adds derives to the `Debug, Clone, PartialEq` every type has.
 //! - `#: default` marks the default variant; `#: crate` makes a field crate-private.
+//! - `#: attr X` puts the attribute `#[X]` on the next field.
+//! - `U64`, `Usize`, `Map<K, V>` and `Json` are `u64`, `usize`, `BTreeMap<K, V>` and
+//!   JSON text kept as written (`discipline::tree::Tree`).
 //! - `U32`, `Box<T>` and `Pair<A, B>` are Rust's `u32`, `Box<T>` and `(A, B)`.
 //!   The arguments of `Pair` are plain names.
 //! - A field name ending in `_` drops it: `alias` and `function` are typeDiagram
@@ -716,9 +719,9 @@ pub enum Expr {
     },
     /// `spawn expr` — start a fiber.
     Spawn {
-        /// Expression evaluated by the worker fiber.: ,
+        /// Expression evaluated by the worker fiber.
         body: Box<Expr>,
-        /// Relative budget in milliseconds evaluated by the caller.: ,
+        /// Relative budget in milliseconds evaluated by the caller.
         deadline: Option<Box<Expr>>,
     },
     /// `yield`/`yield expr` from a fiber.

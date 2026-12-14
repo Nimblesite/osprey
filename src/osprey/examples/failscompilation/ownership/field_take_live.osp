@@ -1,0 +1,80 @@
+// Refused nested-field takes while the outer holder is still live or runs in a
+// loop under --memory=ownership [MEM-OWNERSHIP-STATIC-SAFETY] [MEM-OWNERSHIP-STATIC-PATHS].
+type Leaf = { n: int, text: string }
+type Inner = { leaf: Leaf }
+type Outer = { inner: Inner }
+type Box = Box { leaf: Leaf }
+type PolyBox<T> = Full { value: T } | Empty
+type Sink = Sink { b: Box }
+type PolySink = PolySink { b: PolyBox<Leaf> }
+
+fn makeText(s: string) = "${s}-heap"
+
+fn dropBox(b: Box) = {
+    let s = Sink { b: b }
+    match s { Sink { b: Box { leaf } } => leaf.n }
+}
+
+fn dropPoly(b) = {
+    let s = PolySink { b: b }
+    match s {
+        PolySink { b: Full { value } } => value.n
+        PolySink { b: Empty } => 0
+    }
+}
+
+fn makeOuter(tag, n) -> Outer =
+    Outer { inner: Inner { leaf: Leaf { n: n, text: makeText(tag) } } }
+
+// Owned parameter via stores_managed_part: match arm cannot steal o.inner.leaf
+// while outer `saved` still reads it.
+fn stealParamInMatch(o: Outer) = {
+    let saved = o.inner.leaf
+    let _ = match 1 {
+        1 => dropBox(b: Box { leaf: o.inner.leaf })
+        _ => 0
+    }
+    "${saved.text}"
+}
+
+// Owned parameter + generic ManagedWord in inner block cannot steal o.inner.leaf
+// while outer `saved` still reads it.
+fn stealParamInBlock(o: Outer) = {
+    let saved = o.inner.leaf
+    let _ = {
+        let b = Full { value: o.inner.leaf }
+        dropPoly(b: b)
+    }
+    "${saved.text}"
+}
+
+// Local binding: inner block cannot steal o.inner.leaf while outer `saved` lives.
+fn stealLocalInBlock() = {
+    let o = makeOuter(tag: "loc", n: 3)
+    let saved = o.inner.leaf
+    let _ = {
+        let b = Box { leaf: o.inner.leaf }
+        dropBox(b: b)
+    }
+    "${saved.text}"
+}
+
+// Loop body opens an inner Scope frame: iteration 0 cannot steal o.inner.leaf
+// out of the outer frame even when `o` is never read after the loop.
+fn stealAcrossLoop() = {
+    let o = makeOuter(tag: "loop", n: 4)
+    let saved = o.inner.leaf
+    let _ = forEach(range(0, 2), fn(i) => {
+        match i {
+            0 => {
+                let b = Box { leaf: o.inner.leaf }
+                let _ = dropBox(b: b)
+                print("d")
+            }
+            _ => print(saved.text)
+        }
+    })
+    "ok"
+}
+
+print("${stealParamInMatch(o: makeOuter(tag: "m", n: 1))}|${stealParamInBlock(o: makeOuter(tag: "b", n: 2))}|${stealLocalInBlock()}|${stealAcrossLoop()}")

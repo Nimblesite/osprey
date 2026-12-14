@@ -833,6 +833,14 @@
       "review": "Original Osprey JSON codec; no third-party implementation or data.",
       "source_notices": {}
     },
+    "prop": {
+      "license": "MIT",
+      "original_license_sha256": "83e3f8aa4e2be7bff07607745cb71ab8362beaedeaedb5c2ef9dd62ac817d1fa",
+      "upstreams": [],
+      "references": [],
+      "review": "Original Osprey property-based testing, Hypothesis-style shrinking, and semantic fuzzing package; no third-party implementation or data.",
+      "source_notices": {}
+    },
     "xdsl": {
       "license": "MIT AND Apache-2.0 WITH LLVM-exception",
       "original_license_sha256": "83e3f8aa4e2be7bff07607745cb71ab8362beaedeaedb5c2ef9dd62ac817d1fa",

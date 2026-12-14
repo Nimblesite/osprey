@@ -1,0 +1,233 @@
+namespace prop
+
+(** Hypothesis-style lexicographic internal reducer operating on choice-byte
+sequences (`[VERIFY-FALSIFY-SHRINK]`, MacIver & Donaldson ECOOP 2020).
+Runs four toggleable passes — block deletion, zeroing, binary-search integer
+minimization, and adjacent swap — to a shortlex fixed point so every generator
+shrinks automatically without hand-written shrinkers. *)
+module Shrink
+    (** Outcome of reducing a failing choice sequence.
+    # Examples
+    ```osprey
+    res = Shrink::reduce ([9, 8, 7], 50, \cs => listLength cs >= 1)
+    print "${listLength res.minimalChoices}"
+    ```
+    ```output
+    1
+    ```
+    *)
+    export type ShrinkResult =
+        minimalChoices : List<int>
+        shrinkSteps : int
+        originalLen : int
+        minimalLen : int
+
+    (** Configuration enabling or disabling each of the four Hypothesis passes
+    individually (used for pass-ablation verification).
+    # Examples
+    ```osprey
+    p = Shrink::allPasses ()
+    print "${p.deleteBlocks} ${p.zeroValues} ${p.binarySearch} ${p.swapAdjacent}"
+    ```
+    ```output
+    true true true true
+    ```
+    *)
+    export type Passes =
+        deleteBlocks : bool
+        zeroValues : bool
+        binarySearch : bool
+        swapAdjacent : bool
+
+    (** Standard pass configuration with all four reduction passes enabled.
+    # Examples
+    ```osprey
+    p = Shrink::allPasses ()
+    print "${p.deleteBlocks && p.swapAdjacent}"
+    ```
+    ```output
+    true
+    ```
+    *)
+    export allPasses () =
+        Passes(deleteBlocks = true, zeroValues = true, binarySearch = true, swapAdjacent = true)
+
+    type LoopState =
+        best : List<int>
+        steps : int
+        maxSteps : int
+        improved : bool
+
+    lexLess (a, b) = match a
+        [] => false
+        [ah, ...at] => match b
+            [] => false
+            [bh, ...bt] => match ah < bh
+                true => true
+                false => match ah > bh
+                    true => false
+                    false => lexLess (at, bt)
+
+    (** True iff `candidate` is strictly smaller than `current` in Hypothesis
+    shortlex order (shorter first, then lexicographically smaller).
+    # Examples
+    ```osprey
+    print "${Shrink::isSmaller ([1], [1, 0])} ${Shrink::isSmaller ([0, 9], [1, 0])}"
+    ```
+    ```output
+    true true
+    ```
+    *)
+    export isSmaller (candidate, current) =
+        lenA = listLength candidate
+        lenB = listLength current
+        match lenA < lenB
+            true => true
+            false => match lenA > lenB
+                true => false
+                false => lexLess (candidate, current)
+
+    swapAt (xs, idx, a, b) =
+        prefix = ChoiceStream::takePrefix (xs, idx)
+        suffix = listDrop (xs, wrapAdd (idx, 2))
+        listConcat (listAppend (listAppend (prefix, b), a), suffix)
+
+    tryCandidate (st, candidate, stillFails) = match st.steps >= st.maxSteps
+        true => st
+        false => match isSmaller (candidate, st.best)
+            false => st
+            true =>
+                nextSteps = wrapAdd (st.steps, 1)
+                match stillFails candidate
+                    true => LoopState(best = candidate, steps = nextSteps, maxSteps = st.maxSteps, improved = true)
+                    false => LoopState(best = st.best, steps = nextSteps, maxSteps = st.maxSteps, improved = st.improved)
+
+    deleteBlocksAt (st, width, idx, stillFails) =
+        len = listLength st.best
+        match st.steps >= st.maxSteps || width > wrapSub (len, idx)
+            true => st
+            false =>
+                cand = ChoiceStream::deleteRange (st.best, idx, width)
+                after = tryCandidate (st, cand, stillFails)
+                match listLength after.best < len
+                    true => deleteBlocksAt (after, width, idx, stillFails)
+                    false => deleteBlocksAt (after, width, wrapAdd (idx, 1), stillFails)
+
+    deletePass (st, widths, stillFails) = match widths
+        [] => st
+        [w, ...rest] =>
+            after = deleteBlocksAt (st, w, 0, stillFails)
+            deletePass (after, rest, stillFails)
+
+    zeroAt (st, idx, stillFails) = match st.steps >= st.maxSteps
+        true => st
+        false => match listGet (st.best, idx)
+            Error _ => st
+            Success cur =>
+                after = match cur == 0
+                    true => st
+                    false => tryCandidate (st, ChoiceStream::replaceAt (st.best, idx, 0), stillFails)
+                zeroAt (after, wrapAdd (idx, 1), stillFails)
+
+    binaryShrinkVal (st, idx, lo, hi, stillFails) = match st.steps >= st.maxSteps || wrapSub (hi, lo) <= 1
+        true => st
+        false =>
+            mid = wrapAdd (lo, shiftRightLogical (wrapSub (hi, lo), 1))
+            cand = ChoiceStream::replaceAt (st.best, idx, mid)
+            after = tryCandidate (st, cand, stillFails)
+            match structuralEquals (after.best, cand)
+                true => binaryShrinkVal (after, idx, lo, mid, stillFails)
+                false => binaryShrinkVal (after, idx, mid, hi, stillFails)
+
+    minimizeAt (st, idx, stillFails) = match st.steps >= st.maxSteps
+        true => st
+        false => match listGet (st.best, idx)
+            Error _ => st
+            Success cur =>
+                after = match cur <= 0
+                    true => st
+                    false => binaryShrinkVal (st, idx, 0, cur, stillFails)
+                minimizeAt (after, wrapAdd (idx, 1), stillFails)
+
+    swapPassAt (st, idx, stillFails) = match st.steps >= st.maxSteps
+        true => st
+        false => match listGet (st.best, idx)
+            Error _ => st
+            Success a => match listGet (st.best, wrapAdd (idx, 1))
+                Error _ => st
+                Success b =>
+                    after = match a > b
+                        true => tryCandidate (st, swapAt (st.best, idx, a, b), stillFails)
+                        false => st
+                    swapPassAt (after, wrapAdd (idx, 1), stillFails)
+
+    runDelete (st, passes, stillFails) = match passes.deleteBlocks
+        false => st
+        true =>
+            s1 = tryCandidate (st, [], stillFails)
+            deletePass (s1, [8, 4, 2, 1], stillFails)
+
+    runZero (st, passes, stillFails) = match passes.zeroValues
+        false => st
+        true =>
+            s1 = tryCandidate (st, mapList (st.best, \_ => 0), stillFails)
+            zeroAt (s1, 0, stillFails)
+
+    runBinary (st, passes, stillFails) = match passes.binarySearch
+        false => st
+        true => minimizeAt (st, 0, stillFails)
+
+    runSwap (st, passes, stillFails) = match passes.swapAdjacent
+        false => st
+        true => swapPassAt (st, 0, stillFails)
+
+    oneRound (st, passes, stillFails) =
+        s0 = LoopState(best = st.best, steps = st.steps, maxSteps = st.maxSteps, improved = false)
+        s1 = runDelete (s0, passes, stillFails)
+        s2 = runZero (s1, passes, stillFails)
+        s3 = runBinary (s2, passes, stillFails)
+        runSwap (s3, passes, stillFails)
+
+    fixedPoint (st, passes, stillFails) = match st.steps >= st.maxSteps
+        true => st
+        false =>
+            after = oneRound (st, passes, stillFails)
+            match after.improved
+                true => fixedPoint (after, passes, stillFails)
+                false => after
+
+    (** Reduce `initial` choice bytes using the exact subset of Hypothesis
+    passes configured in `passes`.
+    # Examples
+    ```osprey
+    onlyZero = Shrink::Passes(deleteBlocks = false, zeroValues = true, binarySearch = false, swapAdjacent = false)
+    res = Shrink::reduceWith ([9, 8], 20, onlyZero, \cs => listLength cs == 2)
+    print "${listGet (res.minimalChoices, 0) ?: -1} ${listGet (res.minimalChoices, 1) ?: -1}"
+    ```
+    ```output
+    0 0
+    ```
+    *)
+    export reduceWith (initial, maxSteps, passes, stillFails) =
+        start = LoopState(best = initial, steps = 0, maxSteps = maxSteps, improved = false)
+        done = fixedPoint (start, passes, stillFails)
+        ShrinkResult(
+        minimalChoices = done.best,
+        shrinkSteps = done.steps,
+        originalLen = listLength initial,
+        minimalLen = listLength done.best)
+
+    (** Reduce `initial` choice bytes to the shortlex-minimal sequence that still
+    satisfies `stillFails`, spending at most `maxSteps` oracle evaluations.
+    # Examples
+    ```osprey
+    check cs = (listGet (cs, 0) ?: 0) >= 10
+    res = Shrink::reduce ([200, 150, 77], 120, check)
+    print "${res.minimalLen} ${listGet (res.minimalChoices, 0) ?: -1}"
+    ```
+    ```output
+    1 10
+    ```
+    *)
+    export reduce (initial, maxSteps, stillFails) =
+        reduceWith (initial, maxSteps, allPasses (), stillFails)

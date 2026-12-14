@@ -16,6 +16,9 @@ ok varint.decode.5
 ok varint.decode.6
 ok varint.decode.7
 ok varint.decode.count
+ok handler.varint_max
+ok handler.frame_write
+ok handler.frame_read
 ok message.payload.0
 ok message.payload.1
 ok message.payload.2
@@ -258,4 +261,4 @@ ok fail.stop_all
 ok fail.start
 ok fail.no_route
 ok fail.no_file
-260 passed, 0 failed
+263 passed, 0 failed

@@ -1172,7 +1172,7 @@ A partly known `Result` is selected by its known type argument. For example,
 `Success { value: 7 }` matches `Result<int, E>` and a `Error` with payload
 type `Fault` matches `Result<T, Fault>`. A fully known `Result` matches on
 both arguments. Partly known non-string failures are tracked in the
-[type-matching plan](../../plans/any-type-matching.md#semantics-still-open).
+[type-matching plan](../../plans/language/any-type-matching.md#semantics-still-open).
 
 A record is selected by its row ([TYPE-ROW](#rows-and-record-type-unification--type-row)):
 two declared records with the same field names and field types are the same
@@ -1278,7 +1278,7 @@ element and a `Result` as `Success(…)` or `Error(…)`. A map renders as
 > `failscompilation/any_narrowing_rules.ospo` with its ML twin,
 > `any_type_parameter_arm.ospo`, `any_untyped_error.ospo` and
 > `any_open_generic_record.ospo`.
-> Open work is tracked in [the `any` type-matching plan](../../plans/any-type-matching.md).
+> Open work is tracked in [the `any` type-matching plan](../../plans/language/any-type-matching.md).
 
 ## Type Annotations — [TYPE-ANNOTATION-CHECK]
 

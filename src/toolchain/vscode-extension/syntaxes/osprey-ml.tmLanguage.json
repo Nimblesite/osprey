@@ -3,6 +3,9 @@
   "scopeName": "source.osprey-ml",
   "fileTypes": ["ospml"],
   "patterns": [
+    { "include": "#contracts" },
+    { "include": "#contracts-block" },
+    { "include": "#directives" },
     { "include": "#comments" },
     { "include": "#interpolated-strings" },
     { "include": "#types" },
@@ -18,6 +21,56 @@
     { "include": "#identifiers" }
   ],
   "repository": {
+    "contracts": {
+      "comment": "A contract line of spec 0058 ([VERIFY-SURFACE]): `// @law …`, `// @demands …`, `// @requires …`, `// @bound …`. It is a comment to the compiler and a specification to the reader, so it is coloured as code under a contract keyword, never as a comment. Listed before the comment rules, which would otherwise claim the line; `///` documentation is excluded. Only single-line rules are included, so the contract always ends with its line.",
+      "name": "meta.contract.osprey-ml",
+      "begin": "(?<!/)(//)(?!/)\\s*(@(?:law|demands|requires|ensures|recommends|decreases|invariant|type|opaque|reveal|broadcast_group|broadcast|use_group|trigger|coinductive|assert|calc|spec|proof|lemma|ghost|tracked|protocol|bound))\\b",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.contract.osprey-ml"
+        },
+        "2": {
+          "name": "keyword.other.contract.osprey-ml"
+        }
+      },
+      "end": "$",
+      "patterns": [{ "include": "source.osprey#contract-body" }]
+    },
+    "contracts-block": {
+      "comment": "Spec 0058 block contracts in Osprey ML: `(* @law … *)`, `(* @requires … *)`. Excludes `(** … *)` documentation comments.",
+      "name": "meta.contract.osprey-ml",
+      "begin": "(\\(\\*)(?!\\*)\\s*(@(?:law|demands|requires|ensures|recommends|decreases|invariant|type|opaque|reveal|broadcast_group|broadcast|use_group|trigger|coinductive|assert|calc|spec|proof|lemma|ghost|tracked|protocol|bound))\\b",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.contract.osprey-ml" },
+        "2": { "name": "keyword.other.contract.osprey-ml" }
+      },
+      "end": "\\*\\)",
+      "endCaptures": {
+        "0": { "name": "punctuation.definition.contract.osprey-ml" }
+      },
+      "patterns": [{ "include": "source.osprey#contract-body" }]
+    },
+    "directives": {
+      "comment": "The header that chooses how a file is read ([TYPES-DISCIPLINE-SELECT]): `// osprey: types=bounded flavor=ml`. It selects the module's checker, so it is coloured as a directive, never as a comment. Listed before the comment rules.",
+      "name": "meta.directive.osprey-ml",
+      "begin": "(?<!/)(//)(?!/)\\s*(osprey)(:)(?=\\s*[a-z]+=)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.directive.osprey-ml" },
+        "2": { "name": "keyword.other.directive.osprey-ml" },
+        "3": { "name": "punctuation.separator.directive.osprey-ml" }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "match": "([a-z]+)(=)([A-Za-z0-9_@/.-]+)",
+          "captures": {
+            "1": { "name": "variable.parameter.directive.osprey-ml" },
+            "2": { "name": "keyword.operator.assignment.osprey-ml" },
+            "3": { "name": "entity.name.type.discipline.osprey-ml" }
+          }
+        }
+      ]
+    },
     "comments": {
       "patterns": [
         {

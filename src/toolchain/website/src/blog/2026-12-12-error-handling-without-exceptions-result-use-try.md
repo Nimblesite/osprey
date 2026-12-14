@@ -133,6 +133,6 @@ We keep docs honest about what is in your installed binary versus what is active
 | `spawn(deadline: ms)` & `DeadlineExceeded` | — | Planned in the error-model rollout |
 | Multi-shot `control many` / `replayable` | Deferred | Rejected across all flavors (landed on dev branch) |
 
-Read the concise [Error handling guide](/docs/error-handling/) for examples in Default and ML, check [Feature status](/status/) for target support, or track each checkbox in [the error-model plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/error-model.md).
+Read the concise [Error handling guide](/docs/error-handling/) for examples in Default and ML, check [Feature status](/status/) for target support, or track each checkbox in [the error-model plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/safety/error-model.md).
 
 Osprey is actively evolving. Try it on your own projects and see how it fits your work.

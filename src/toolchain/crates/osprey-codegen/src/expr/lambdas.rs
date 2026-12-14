@@ -282,7 +282,7 @@ fn reduce_lambda_inner(
         )?;
         let final_group = rest.is_empty();
         cg.tail.position = is_tail;
-        let value = eval_lambda_body(cg, spec.body, rest, spec.own_first)?;
+        let value = eval_scoped_body(cg, spec.body, rest, spec.own_first)?;
         cg.tail.position = false;
         if final_group && !cg.tail.jumped {
             fit_lambda_return(cg, value, spec.sig)
@@ -302,13 +302,13 @@ fn reduce_lambda_inner(
     lowered
 }
 
-fn eval_lambda_body(
+pub(crate) fn eval_scoped_body(
     cg: &mut Codegen,
     body: &Expr,
     rest: &mut crate::curry::Groups<'_>,
-    own_first: bool,
+    own_scope: bool,
 ) -> Result<Value> {
-    if own_first && !matches!(body, Expr::Block { .. }) {
+    if own_scope && !matches!(body, Expr::Block { .. }) {
         crate::arc::scope_parameters(cg);
         crate::arc::begin_moves(cg, body, &std::collections::BTreeSet::new());
         let value = crate::curry::apply_groups(cg, body, rest);

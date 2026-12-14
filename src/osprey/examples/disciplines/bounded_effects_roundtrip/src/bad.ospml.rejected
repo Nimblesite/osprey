@@ -1,0 +1,9 @@
+namespace roundtrip
+
+import roundtrip::Vault
+
+// An unchecked handler would answer outside the bound `Vault::share` relies on.
+main () =
+    handle Vault::Ledger
+        withdraw _wanted => 9999
+    print (try "share 200 = ${toString (Vault::share 200)}" ?: "arithmetic fault")

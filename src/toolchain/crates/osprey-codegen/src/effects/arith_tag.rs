@@ -292,6 +292,10 @@ fn swift_err_args(typed_args: &str, err_ptr: &str) -> String {
     }
 }
 
+fn is_direct_abi(cg: &Codegen, abi: FnAbortAbi) -> bool {
+    cg.abort.abi == abi && cg.abort.regions.is_empty() && cg.local_try.is_none()
+}
+
 fn call_swift_err_callee(
     cg: &mut Codegen,
     callee: &str,
@@ -304,9 +308,7 @@ fn call_swift_err_callee(
         emit_tail_call_return(cg, callee, ret_ty, &full_args);
         return None;
     }
-    let use_param = cg.abort.abi == FnAbortAbi::SwiftError
-        && cg.abort.regions.is_empty()
-        && cg.local_try.is_none();
+    let use_param = is_direct_abi(cg, FnAbortAbi::SwiftError);
     let err_ptr = if use_param {
         "%__arith_err"
     } else {
@@ -345,8 +347,7 @@ fn dispatch_arith_fault_tag(cg: &mut Codegen, tag: &str) {
     if super::local_try::try_branch_local_tag(cg, tag) {
         return;
     }
-    if cg.abort.abi == FnAbortAbi::ArithTag && cg.abort.regions.is_empty() && cg.local_try.is_none()
-    {
+    if is_direct_abi(cg, FnAbortAbi::ArithTag) {
         let pred = cg.cur_block().to_owned();
         cg.abort.arith_exit_edges.push((pred, tag.to_owned()));
         cg.abort.used_abort_exit = true;
@@ -380,8 +381,7 @@ fn call_arith_tag_callee(
     let bad = cg.emit_reg(format!("icmp ne i64 {tag}, 0"));
     let prof = cg.cold_branch_suffix();
     let ok = cg.fresh_label();
-    if cg.abort.abi == FnAbortAbi::ArithTag && cg.abort.regions.is_empty() && cg.local_try.is_none()
-    {
+    if is_direct_abi(cg, FnAbortAbi::ArithTag) {
         cg.abort
             .arith_exit_edges
             .push((cg.cur_block().to_owned(), tag));
@@ -394,10 +394,7 @@ fn call_arith_tag_callee(
         cg.emit(format!("br i1 {bad}, label %{fault}, label %{ok}{prof}"));
         cg.start_block(&fault);
         if super::local_try::try_branch_local_tag(cg, &tag) {
-        } else if cg.abort.abi == FnAbortAbi::SwiftError
-            && cg.abort.regions.is_empty()
-            && cg.local_try.is_none()
-        {
+        } else if is_direct_abi(cg, FnAbortAbi::SwiftError) {
             let err_p = cg.emit_reg(format!("inttoptr i64 {tag} to i8*"));
             cg.emit(format!("store i8* {err_p}, i8** %__arith_err"));
             cg.abort.used_abort_exit = true;
@@ -470,7 +467,8 @@ fn ensure_arith_fault_tag_fn(cg: &mut Codegen) {
     let is_dl = cg.emit_reg("icmp eq i64 %tag, 4");
     let arith_lbl = cg.open_guard(&is_dl);
     let dl_tgt_p = abort_target_address(cg, Some(&ctx_p));
-    cg.emit(format!("store i64 1, {dl_tgt_p}\n  ret void"));
+    let deadline = super::abort_ctx::ABORT_DEADLINE;
+    cg.emit(format!("store i64 {deadline}, {dl_tgt_p}\n  ret void"));
     cg.start_block(&arith_lbl);
     let arith_p = field_ptr(cg, &ctx_p, 2);
     let arith_tgt = cg.emit_reg(format!("load i64, i64* {arith_p}"));

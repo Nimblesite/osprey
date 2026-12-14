@@ -158,7 +158,7 @@ flat twins are equal, and ML curried is not equal to Default flat.
 
 ## Shared-Core Additions
 
-`[FLAVOR-HANDLER-VALUE]` Default `handler E { ... }` and ML `handler E` with indented arms define callable handlers. Apply them with `h(work)` or `h work`; neither needs `in` or `do`. Construction, application, capture, modes and staging follow [Algebraic Effects](0017-AlgebraicEffects.md). Implementation status belongs in [the effects plan](../../plans/algebraic-effects-and-structured-concurrency.md).
+`[FLAVOR-HANDLER-VALUE]` Default `handler E { ... }` and ML `handler E` with indented arms define callable handlers. Apply them with `h(work)` or `h work`; neither needs `in` or `do`. Construction, application, capture, modes and staging follow [Algebraic Effects](0017-AlgebraicEffects.md). Implementation status belongs in [the effects plan](../../plans/safety/algebraic-effects-and-structured-concurrency.md).
 
 ## Converting Between Flavors
 

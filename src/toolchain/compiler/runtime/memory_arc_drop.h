@@ -127,8 +127,8 @@ static inline void *arc_load_child(const char *at) {
 #endif
 }
 
-static inline void arc_drop_masked_direct(char *body, uint32_t size,
-                                          uint64_t mask) {
+static inline void arc_drop_masked(char *body, uint32_t size, uint64_t mask,
+                                   int direct) {
   const size_t stride = sizeof(void *);
   while (mask != 0) {
     unsigned i = (unsigned)__builtin_ctzll(mask);
@@ -136,19 +136,12 @@ static inline void arc_drop_masked_direct(char *body, uint32_t size,
     if (((size_t)i + 1) * stride > size) {
       break;
     }
-    arc_drop_child_direct(arc_load_child(body + (size_t)i * stride));
-  }
-}
-
-static void arc_drop_masked(char *body, uint32_t size, uint64_t mask) {
-  const size_t stride = sizeof(void *);
-  while (mask != 0) {
-    unsigned i = (unsigned)__builtin_ctzll(mask);
-    mask &= mask - 1;
-    if (((size_t)i + 1) * stride > size) {
-      break;
+    void *child = arc_load_child(body + (size_t)i * stride);
+    if (direct) {
+      arc_drop_child_direct(child);
+    } else {
+      arc_drop_child(child);
     }
-    arc_drop_child(arc_load_child(body + (size_t)i * stride));
   }
 }
 
@@ -195,9 +188,9 @@ static inline void arc_drop_body(void *body) {
   OspArcHdr *h = arc_hdr(body);
   int kind = OSP_ARC_KIND(h->meta);
   if (__builtin_expect(kind == OSP_MEM_MASK_DIRECT, 1)) {
-    arc_drop_masked_direct((char *)body, h->size, OSP_ARC_MASK_BITS(h->meta));
+    arc_drop_masked((char *)body, h->size, OSP_ARC_MASK_BITS(h->meta), 1);
   } else if (kind == OSP_MEM_MASK) {
-    arc_drop_masked((char *)body, h->size, OSP_ARC_MASK_BITS(h->meta));
+    arc_drop_masked((char *)body, h->size, OSP_ARC_MASK_BITS(h->meta), 0);
   } else if (kind == OSP_MEM_LIST_HDR_PTR ||
              kind == OSP_MEM_LIST_HDR_SCALAR ||
              kind == OSP_MEM_LIST_HDR_EXTERN) {

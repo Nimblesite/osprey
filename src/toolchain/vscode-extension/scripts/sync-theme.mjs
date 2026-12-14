@@ -34,6 +34,11 @@ const WORKBENCH = {
 const SYNTAX = [
   ["syntax-comment", ["comment", "punctuation.definition.comment"], "italic"],
   ["syntax-keyword", ["keyword", "storage", "keyword.declaration"], "bold"],
+  // A contract line (`// @law …`, spec 0058) is a specification, not a remark: its keyword and its `//` take the
+  // one colour nothing else in code uses, so it is never read as a comment.
+  ["tertiary-container", ["keyword.other.contract", "punctuation.definition.contract"], "bold"],
+  ["primary-container", ["keyword.other.directive", "punctuation.definition.directive"], "bold"],
+  ["primary", ["variable.language.result"], "italic"],
   ["syntax-function", ["entity.name.function", "support.function", "meta.function-call"]],
   ["syntax-string", ["string", "punctuation.definition.string"]],
   ["syntax-number", ["constant.numeric", "constant.language", "constant.character"]],

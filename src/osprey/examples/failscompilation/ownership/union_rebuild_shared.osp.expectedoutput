@@ -1,0 +1,4 @@
+12:4: ownership: a value needs a second owner in `duplicateField`: it is returned while another value owns it [MEM-OWNERSHIP-STATIC]
+21:4: ownership: a value needs a second owner in `returnWhileReading`: it is returned while another value owns it [MEM-OWNERSHIP-STATIC]
+26:4: ownership: `kept` needs a second owner in `useAfterGive`: it is given to a function that takes ownership of it; it is read again at 27:4 [MEM-OWNERSHIP-STATIC]
+41:4: ownership: `alias` needs a second owner in `shadowedBorrower`: it is given to a function that takes ownership of it [MEM-OWNERSHIP-STATIC]

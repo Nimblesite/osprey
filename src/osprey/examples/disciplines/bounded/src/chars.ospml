@@ -24,6 +24,16 @@ module Chars
     (** The column the line's first non-blank character sits at. *)
     export indent text = spaced (text, 0)
 
+    (** The marker a comment opens with: `//`, or `#` in Python flavor. *)
+    export commentMarker text = match startsWith text "//"
+        true => "//"
+        false => match startsWith text "#"
+            true => "#"
+            false => ""
+
+    (** A comment without its marker; any other text as it is. *)
+    export uncommented text = drop (text, length (commentMarker text))
+
 (** Whole lines of a module, for a judge that reads one declaration per line. *)
 module Lines
     (** Every line whose trimmed text opens with `opening`, numbered from one,

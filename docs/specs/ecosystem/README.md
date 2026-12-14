@@ -16,3 +16,4 @@ Package registry, evidence and GitHub automation.
 - [Python-Flavor Package Ports](0043-PythonFlavorPorts.md)
 - [Performance Gate](PerformanceGate.md)
 - [Issue Graph](IssueGraph.md)
+- [Repository Split](RepoSplit.md)

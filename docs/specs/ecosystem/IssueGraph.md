@@ -1,6 +1,6 @@
 # Issue Graph [ISSUE-GRAPH]
 
-`@osprey/issue-graph` is a command-line package that draws a picture of a GitHub repository's open issues and how they relate. It reads the issues with the GitHub CLI, writes the facts as typed data, and then renders that data through a template and a stylesheet. The data knows nothing about colour, layout or markup, so one fetch can feed any number of looks. Delivery: [the issue graph plan](../../plans/issue-graph.md). Source: [`src/osprey/packages/issue_graph`](../../../src/osprey/packages/issue_graph/README.md).
+`@osprey/issue-graph` is a command-line package that draws a picture of a GitHub repository's open issues and how they relate. It reads the issues with the GitHub CLI, writes the facts as typed data, and then renders that data through a template and a stylesheet. The data knows nothing about colour, layout or markup, so one fetch can feed any number of looks. Delivery: [the issue graph plan](../../plans/delivery/packages-and-split-repositories.md). Source: [`src/osprey/packages/issue_graph`](../../../src/osprey/packages/issue_graph/README.md).
 
 It began as the [Deslop issue atlas](https://github.com/Nimblesite/Deslop/tree/main/site/src/assets/js/issues) (`graph.js` and `scripts/issues/generate_issue_report.py`, MIT, NIMBLESITE PTY LTD). That version was tied to Deslop's own lanes and priority field and drew the graph in the browser. This package works for any repository and renders ahead of time.
 

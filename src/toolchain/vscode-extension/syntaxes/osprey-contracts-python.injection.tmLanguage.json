@@ -1,0 +1,43 @@
+{
+  "name": "Osprey Contracts (Python flavor)",
+  "scopeName": "osprey.contracts.python",
+  "injectionSelector": "L:source.python -comment -string",
+  "patterns": [
+    { "include": "#contracts" },
+    { "include": "#directives" }
+  ],
+  "repository": {
+    "contracts": {
+      "comment": "Spec 0058 ([VERIFY-SURFACE]) contracts in Python-flavor Osprey: anchored to line start (the checker ignores trailing comments) and narrowed on tags shared with Python tooling (`# @type: ignore` stays a comment).",
+      "name": "meta.contract.osprey-python",
+      "begin": "^\\s*(?<!#)(#)(?!#)\\s*(@(?:(?:law|demands|requires|ensures|recommends|decreases|opaque|reveal|broadcast_group|broadcast|use_group|coinductive|calc|spec|proof|lemma|tracked|bound)\\b|(?:type|assert|protocol|trigger|invariant|ghost)\\b(?=\\s+[A-Za-z_(])(?!\\s*[\\{:])))",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.contract.osprey-python" },
+        "2": { "name": "keyword.other.contract.osprey-python" }
+      },
+      "end": "$",
+      "patterns": [{ "include": "source.osprey#contract-body" }]
+    },
+    "directives": {
+      "comment": "File-header discipline/flavor selector ([TYPES-DISCIPLINE-SELECT]): `# osprey: flavor=python types=contracts`.",
+      "name": "meta.directive.osprey-python",
+      "begin": "^\\s*(?<!#)(#)(?!#)\\s*(osprey)(:)(?=\\s*[a-z]+=)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.directive.osprey-python" },
+        "2": { "name": "keyword.other.directive.osprey-python" },
+        "3": { "name": "punctuation.separator.directive.osprey-python" }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "match": "([a-z]+)(=)([A-Za-z0-9_@/.-]+)",
+          "captures": {
+            "1": { "name": "variable.parameter.directive.osprey-python" },
+            "2": { "name": "keyword.operator.assignment.osprey-python" },
+            "3": { "name": "entity.name.type.discipline.osprey-python" }
+          }
+        }
+      ]
+    }
+  }
+}

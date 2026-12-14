@@ -1,0 +1,350 @@
+namespace prop_tests
+
+import prop::ChoiceStream
+import prop::Fuzz
+import prop::Gen
+import prop::GenCollections
+import prop::Prop
+import prop::Rng
+import prop::Shrink
+
+hasNulLoop (s, idx, len) = match idx >= len
+    true => false
+    false => match byteAt (s, idx)
+        Success 0 => true
+        Success _ => match checkedAdd (idx, 1)
+            Success nextIdx => hasNulLoop (s, nextIdx, len)
+            Error _ => false
+        Error _ => false
+
+sampleValues (gen, seed, remaining, acc) = match remaining <= 0
+    true => acc
+    false =>
+        stream = ChoiceStream::fromSeed (wrapAdd (seed, wrapMul (remaining, 7919)), 64)
+        nextAcc = match Gen::run (gen, stream)
+            Gen::Generated g => listPrepend (acc, g.value)
+            _ => acc
+        match checkedSub (remaining, 1)
+            Success nextRem => sampleValues (gen, seed, nextRem, nextAcc)
+            Error _ => nextAcc
+
+geTen cs = (listGet (cs, 0) ?: 0) >= 10
+
+sumSeven cs = match cs
+    [a, b] => wrapAdd (a, b) == 7 && a > 0 && b > 0
+    _ => false
+
+edgeOf x = match x >= 15
+    true => "hi"
+    false => "lo"
+
+edgeBucket x = match x < 5
+    true => "b0"
+    false => match x < 10
+        true => "b1"
+        false => "b2"
+
+sendAllFiber (ch, xs) = match xs
+    [] => 0
+    [h, ...t] =>
+        send ch h
+        sendAllFiber (ch, t)
+
+recvAllFiber (ch, rem, acc) = match rem <= 0
+    true => acc
+    false =>
+        v = recv ch
+        match checkedSub (rem, 1)
+            Success nextRem => recvAllFiber (ch, nextRem, wrapAdd (acc, v))
+            Error _ => acc
+
+sumFiberOk vals = match Channel 32
+    Error _ => false
+    Success ch =>
+        p = spawn (deadline: 1000) (sendAllFiber (ch, vals))
+        got = recvAllFiber (ch, listLength vals, 0)
+        match await p
+            Success _ => got == foldList (vals, 0, \(a, b) => wrapAdd (a, b))
+            Error _ => false
+
+type MutateStats =
+    validBytes : int
+    changed : int
+    grew : int
+    shrank : int
+    sameLenChanged : int
+
+allInByteRange xs = listLength (filterList (xs, \b => b < 0 || b > 255)) == 0
+
+mutateSweep (seed, remaining, st) = match remaining <= 0
+    true => st
+    false =>
+        base = [10, 20, 30, 40, 50]
+        out = Fuzz::mutate (base, seed)
+        len = listLength out
+        okBytes = allInByteRange out && len >= 1 && len <= 9
+        nextValid = match okBytes
+            true => wrapAdd (st.validBytes, 1)
+            false => st.validBytes
+        nextChanged = match !structuralEquals (out, base)
+            true => wrapAdd (st.changed, 1)
+            false => st.changed
+        nextGrew = match len > 5
+            true => wrapAdd (st.grew, 1)
+            false => st.grew
+        nextShrank = match len < 5
+            true => wrapAdd (st.shrank, 1)
+            false => st.shrank
+        nextSame = match len == 5 && !structuralEquals (out, base)
+            true => wrapAdd (st.sameLenChanged, 1)
+            false => st.sameLenChanged
+        mutateSweep (wrapAdd (seed, 1), wrapSub (remaining, 1), MutateStats(validBytes = nextValid, changed = nextChanged, grew = nextGrew, shrank = nextShrank, sameLenChanged = nextSame))
+
+countRarePicks (corpus, seed, remaining, acc) = match remaining <= 0
+    true => acc
+    false =>
+        nextAcc = match Fuzz::selectEntry (corpus, seed)
+            Success e => match e.edgeSig == "rare"
+                true => wrapAdd (acc, 1)
+                false => acc
+            Error _ => acc
+        countRarePicks (corpus, wrapAdd (seed, 1), wrapSub (remaining, 1), nextAcc)
+
+test ("bug 01: Int64 add overflow", \() => PlantedBugs::bug01AddOverflow ())
+test ("bug 02: Int64 MIN negation overflow", \() => PlantedBugs::bug02MinNegation ())
+test ("bug 03: Int64 MIN div -1 overflow", \() => PlantedBugs::bug03MinDivNeg1 ())
+test ("bug 04: integer division by zero", \() => PlantedBugs::bug04DivZero ())
+test ("bug 05: integer remainder by zero", \() => PlantedBugs::bug05RemZero ())
+test ("bug 06: off-by-one upper bound", \() => PlantedBugs::bug06OffByOneUpper ())
+test ("bug 07: off-by-one lower bound", \() => PlantedBugs::bug07OffByOneLower ())
+test ("bug 08: interval subtract wrong endpoints", \() => PlantedBugs::bug08IntervalSub ())
+test ("bug 09: interval multiply missing negative corners", \() => PlantedBugs::bug09IntervalMul ())
+test ("bug 10: IEEE-754 NaN reflexivity failure", \() => PlantedBugs::bug10FloatNan ())
+test ("bug 11: IEEE-754 negative zero sign bit", \() => PlantedBugs::bug11FloatNegZero ())
+test ("bug 12: IEEE-754 infinity bound", \() => PlantedBugs::bug12FloatInf ())
+test ("bug 13: embedded-NUL C-string truncation", \() => PlantedBugs::bug13NulTruncation ())
+test ("bug 14: embedded-NUL map key collision", \() => PlantedBugs::bug14NulMapKey ())
+test ("bug 15: list length bound shrinks to 4", \() => PlantedBugs::bug15ListLen4 ())
+test ("bug 16: unsorted list inversion shrinks to 2", \() => PlantedBugs::bug16ListInversion ())
+test ("bug 17: binary search out-of-bounds index", \() => PlantedBugs::bug17BsearchOob ())
+test ("bug 18: stateful ring buffer capacity drift", \() => PlantedBugs::bug18RingBufferDrift ())
+test ("bug 19: algebraic effect Store put/get law violation", \() => PlantedBugs::bug19EffectStoreLaw ())
+test ("bug 20: concurrent fiber channel zero-drop", \() => PlantedBugs::bug20FiberChannelDrop ())
+
+test ("Shrink pass-ablation proves all 4 Hypothesis passes are necessary", \() =>
+    noDel = Shrink::Passes(deleteBlocks = false, zeroValues = true, binarySearch = true, swapAdjacent = true)
+    rNoDel = Shrink::reduceWith ([5, 5, 5, 5], 120, noDel, \cs => listLength cs >= 1)
+    rAll1 = Shrink::reduce ([5, 5, 5, 5], 120, \cs => listLength cs >= 1)
+    expect (rNoDel.minimalLen, 4)
+    expect (rAll1.minimalLen, 1)
+    expect (listGet (rAll1.minimalChoices, 0) ?: -1, 0)
+
+    onlyZero = Shrink::Passes(deleteBlocks = false, zeroValues = true, binarySearch = false, swapAdjacent = false)
+    noZero = Shrink::Passes(deleteBlocks = false, zeroValues = false, binarySearch = false, swapAdjacent = false)
+    rNoZero = Shrink::reduceWith ([9, 8], 40, noZero, \cs => listLength cs == 2)
+    rZero = Shrink::reduceWith ([9, 8], 40, onlyZero, \cs => listLength cs == 2)
+    expect (rNoZero.minimalChoices, [9, 8])
+    expect (rZero.minimalChoices, [0, 0])
+
+    noBin = Shrink::Passes(deleteBlocks = true, zeroValues = true, binarySearch = false, swapAdjacent = true)
+    rNoBin = Shrink::reduceWith ([200], 80, noBin, \cs => geTen cs)
+    rBin = Shrink::reduce ([200], 80, \cs => geTen cs)
+    expect (rNoBin.minimalChoices, [200])
+    expect (rBin.minimalChoices, [10])
+
+    noSwap = Shrink::Passes(deleteBlocks = true, zeroValues = true, binarySearch = true, swapAdjacent = false)
+    rNoSwap = Shrink::reduceWith ([5, 2], 80, noSwap, \cs => sumSeven cs)
+    rSwap = Shrink::reduce ([5, 2], 80, \cs => sumSeven cs)
+    expect (rNoSwap.minimalChoices, [5, 2])
+    expect (rSwap.minimalChoices, [2, 5])
+    expect (Shrink::isSmaller ([1, 2], [1, 3]), true)
+    expect (Shrink::isSmaller ([1, 3], [1, 2]), false)
+    expect (Shrink::isSmaller ([1, 2], [1]), false))
+
+test ("Generators hit Int64/float/NUL boundaries and narrow intIn with zero discards", \() =>
+    ints = sampleValues (\s => Gen::intBoundary s, 13, 300, [])
+    expect (listContains (ints, 0), true)
+    expect (listContains (ints, 1), true)
+    expect (listContains (ints, -1), true)
+    expect (listContains (ints, 9223372036854775807), true)
+    expect (listContains (ints, -9223372036854775808), true)
+
+    floats = sampleValues (\s => Gen::floatBoundary s, 17, 250, [])
+    bits = mapList (floats, \f => floatBits f)
+    expect (listContains (bits, 0), true)
+    expect (listContains (bits, -9223372036854775808), true)
+    expect (listContains (bits, 9218868437227405312), true)
+    expect (listContains (bits, -4503599627370496), true)
+    hasNaN = listLength (filterList (floats, \f => f != f)) > 0
+    expect (hasNaN, true)
+
+    strs = sampleValues (\s => GenCollections::stringBoundary s, 19, 200, [])
+    expect (listContains (strs, ""), true)
+    hasEmbeddedNul = listLength (filterList (strs, \s => hasNulLoop (s, 0, byteLength s))) > 0
+    expect (hasEmbeddedNul, true)
+
+    cfg500 = Prop::Config(trials = 500, seed = 11, streamBytes = 64, shrinkBudget = 100, budgetMs = 0)
+    match Prop::check (cfg500, Gen::intIn (-100, 100), \x => "${x}", \x => x >= -100 && x <= 100)
+        Prop::Passed info =>
+            expect (info.trials, 500)
+            expect (info.discarded, 0)
+        _ => expect ("narrowing", "passed"))
+
+test ("Spec 0058 @law runner, vacuity detection, fuzz corpus & passing stateful/fiber models", \() =>
+    fastCfg = Prop::fastPreProofConfig ()
+    expect (fastCfg.trials, 100)
+    expect (fastCfg.budgetMs, 50)
+    defCfg = Prop::defaultConfig ()
+    expect (defCfg.trials, 200)
+    cfg = Prop::Config(trials = 100, seed = 1, streamBytes = 192, shrinkBudget = 250, budgetMs = 0)
+    match Prop::checkLaw (cfg, Gen::intIn (0, 10), \x => x > 100, \x => x >= 0, \x => "${x}")
+        Prop::Vacuous v => expect (v.discarded > 0, true)
+        _ => expect ("vacuous_law", "vacuous")
+
+    match Prop::checkLaw (cfg, Gen::intIn (-50, 50), \x => x >= 0, \x => wrapAdd (x, 0) == x, \x => "${x}")
+        Prop::Passed info => expect (info.trials > 0, true)
+        _ => expect ("valid_law", "passed")
+
+    expect (Fuzz::energy (-5), 32)
+    expect (Fuzz::energy 0 > Fuzz::energy 2, true)
+    expect (Fuzz::energy 2 >= Fuzz::energy 10, true)
+    expect (Fuzz::energy 2000, 1)
+    emptyCorpus = listDrop ([Fuzz::CorpusEntry(choices = [1], edgeSig = "x", hits = 1)], 1)
+    emptySel = match Fuzz::selectEntry (emptyCorpus, 1)
+        Error _ => "err"
+        Success _ => "ok"
+    expect (emptySel, "err")
+    hotEntry = Fuzz::CorpusEntry(choices = [1], edgeSig = "hot", hits = 100)
+    rareEntry = Fuzz::CorpusEntry(choices = [2], edgeSig = "rare", hits = 1)
+    rarePicks = countRarePicks ([hotEntry, rareEntry], 0, 68, 0)
+    expect (rarePicks, 64)
+    ms = mutateSweep (1, 40, MutateStats(validBytes = 0, changed = 0, grew = 0, shrank = 0, sameLenChanged = 0))
+    expect (ms.validBytes, 40)
+    expect (ms.changed >= 30, true)
+    expect (ms.grew > 0, true)
+    expect (ms.shrank > 0, true)
+    expect (ms.sameLenChanged > 0, true)
+    expect (listLength (Fuzz::mutate ([], 7)), 8)
+    expect (allInByteRange (Fuzz::mutate ([], 7)), true)
+    expect (Fuzz::splice ([], [9, 8], 5), [9, 8])
+    expect (Fuzz::splice ([1, 2], [], 5), [1, 2])
+    spliced = Fuzz::splice ([1, 2, 3], [9, 8, 7], 42)
+    expect (listGet (spliced, 0) ?: -1, 1)
+    expect (listLength spliced >= 2, true)
+    expect (listLength (filterList (spliced, \b => b != 1 && b != 2 && b != 3 && b != 7 && b != 8 && b != 9)), 0)
+    snippet = Fuzz::emitRegressionTest ("clamp_law", 7, [0, 10], "10")
+    expect (contains (snippet, "regression_clamp_law"), true)
+    expect (contains (snippet, "[0, 10]"), true)
+
+    match Prop::fuzz (cfg, Gen::intIn (0, 30), \x => "${x}", \x => edgeOf x, \x => x != 20)
+        Prop::Falsified c => expect (c.witness, "20")
+        _ => expect ("fuzz_target", "falsified")
+
+    passFuzzCfg = Prop::Config(trials = 60, seed = 3, streamBytes = 64, shrinkBudget = 50, budgetMs = 0)
+    match Prop::fuzz (passFuzzCfg, Gen::intIn (0, 14), \x => "${x}", \x => edgeBucket x, \x => x >= 0)
+        Prop::Passed info =>
+            expect (wrapAdd (info.trials, info.discarded), 60)
+            expect (info.trials >= 40, true)
+        _ => expect ("fuzz_pass", "passed")
+
+    match Prop::fuzz (passFuzzCfg, Gen::intIn (10, 5), \x => "${x}", \x => edgeBucket x, \x => x >= 0)
+        Prop::Vacuous v => expect (v.discarded, 60)
+        _ => expect ("fuzz_vacuous", "vacuous")
+
+    fiberCfg = Prop::Config(trials = 40, seed = 3, streamBytes = 128, shrinkBudget = 100, budgetMs = 0)
+    match Prop::check (fiberCfg, GenCollections::listOf (6, Gen::intIn (-10, 10)), \xs => "${listLength xs}", \xs => sumFiberOk xs)
+        Prop::Passed info => expect (info.trials, 40)
+        _ => expect ("fiber_ok", "passed"))
+
+drawKind out = match out
+    ChoiceStream::Drawn _ => "drawn"
+    ChoiceStream::Exhausted => "exhausted"
+    ChoiceStream::Rejected => "rejected"
+
+drawVal out = match out
+    ChoiceStream::Drawn d => d.value
+    _ => -999
+
+genKind out = match out
+    Gen::Generated _ => "gen"
+    Gen::NoInput => "noinput"
+    Gen::Discard => "discard"
+
+outcomeKind out = match out
+    Prop::Passed _ => "passed"
+    Prop::Vacuous _ => "vacuous"
+    Prop::Falsified _ => "falsified"
+
+test ("Exhaustive Rng, ChoiceStream, Gen & GenCollections edge cases", \() =>
+    expect (listLength (Rng::words (5, 4)), 4)
+    expect (listLength (Rng::bytes (5, 0)), 0)
+
+    clamped = ChoiceStream::fromChoices [-10, 0, 128, 300]
+    expect (ChoiceStream::consumed clamped, 0)
+    expect (ChoiceStream::remaining clamped, 4)
+    expect (listGet (clamped.choices, 0) ?: -1, 0)
+    expect (listGet (clamped.choices, 3) ?: -1, 255)
+    expect (ChoiceStream::takePrefix ([1, 2], 5), [1, 2])
+
+    emptyStream = ChoiceStream::fromChoices []
+    expect (drawKind (ChoiceStream::drawBelow (emptyStream, 0)), "rejected")
+    expect (drawVal (ChoiceStream::drawBelow (emptyStream, 1)), 0)
+    expect (drawVal (ChoiceStream::drawBelow (ChoiceStream::fromChoices [1, 2], 1000)) < 1000, true)
+    expect (drawVal (ChoiceStream::drawBelow (ChoiceStream::fromChoices [0, 0, 0, 0, 0, 0, 1, 2], 100000)) < 100000, true)
+    expect (drawKind (ChoiceStream::drawBelow (emptyStream, 1000)), "exhausted")
+    expect (drawKind (ChoiceStream::drawBelow (emptyStream, 100000)), "exhausted")
+    expect (drawVal (ChoiceStream::drawBool (ChoiceStream::fromChoices [3])), 1)
+    expect (drawKind (ChoiceStream::drawBool emptyStream), "exhausted")
+    expect (drawKind (ChoiceStream::drawRange (emptyStream, 5, 2)), "rejected")
+    expect (drawVal (ChoiceStream::drawRange (emptyStream, 7, 7)), 7)
+    expect (drawKind (ChoiceStream::drawRange (ChoiceStream::fromSeed (9, 32), -9223372036854775808, 9223372036854775807)), "drawn")
+    expect (drawKind (ChoiceStream::drawRange (ChoiceStream::fromSeed (10, 32), -9223372036854775808, 9223372036854775807)), "drawn")
+    expect (drawKind (ChoiceStream::drawRange (emptyStream, -9223372036854775808, 9223372036854775807)), "exhausted")
+    expect (drawKind (ChoiceStream::drawRange (ChoiceStream::fromChoices [0], 0, 9223372036854775807)), "exhausted")
+
+    expect (genKind (Gen::run (Gen::constant 99, emptyStream)), "gen")
+    expect (genKind (Gen::run (Gen::map (Gen::constant 5, \x => wrapMul (x, 3)), emptyStream)), "gen")
+    expect (genKind (Gen::run (Gen::map (\s => Gen::boolGen s, \b => b), emptyStream)), "noinput")
+    expect (genKind (Gen::run (Gen::map (Gen::intIn (5, 1), \x => x), emptyStream)), "discard")
+    expect (genKind (Gen::run (Gen::flatMap (Gen::constant 4, \n => Gen::intIn (n, n)), emptyStream)), "gen")
+    expect (genKind (Gen::run (Gen::flatMap (\s => Gen::boolGen s, \_ => Gen::constant 1), emptyStream)), "noinput")
+    expect (genKind (Gen::run (Gen::flatMap (Gen::intIn (5, 1), \_ => Gen::constant 1), emptyStream)), "discard")
+    expect (genKind (Gen::run (Gen::suchThat (Gen::intIn (5, 1), \_ => true, 4), emptyStream)), "discard")
+    expect (genKind (Gen::run (\s => Gen::boolGen s, ChoiceStream::fromChoices [1])), "gen")
+    expect (genKind (Gen::run (\s => Gen::boolGen s, emptyStream)), "noinput")
+    expect (genKind (Gen::run (Gen::intRel (0, 5), ChoiceStream::fromChoices [0, 2])), "gen")
+    expect (genKind (Gen::run (Gen::intRel (5, 5), emptyStream)), "discard")
+    expect (genKind (Gen::run (Gen::intIn (5, 1), emptyStream)), "discard")
+    emptyInts = listDrop ([0], 1)
+    expect (genKind (Gen::run (Gen::elementOf emptyInts, emptyStream)), "discard")
+    expect (genKind (Gen::run (Gen::elementOf [1, 2], emptyStream)), "noinput")
+
+    tri = GenCollections::triple (Gen::constant 1, Gen::constant 2, Gen::constant 3)
+    expect (genKind (Gen::run (tri, emptyStream)), "gen")
+    expect (genKind (Gen::run (GenCollections::triple (\s => Gen::boolGen s, Gen::constant 1, Gen::constant 2), emptyStream)), "noinput")
+    expect (genKind (Gen::run (GenCollections::triple (Gen::constant 1, \s => Gen::boolGen s, Gen::constant 2), emptyStream)), "noinput")
+    expect (genKind (Gen::run (GenCollections::triple (Gen::constant 1, Gen::constant 2, \s => Gen::boolGen s), emptyStream)), "noinput")
+    expect (genKind (Gen::run (GenCollections::oneOf [Gen::constant 10, Gen::constant 20], ChoiceStream::fromChoices [1])), "gen")
+    expect (genKind (Gen::run (GenCollections::oneOf [Gen::constant 10, Gen::constant 20], emptyStream)), "noinput")
+    emptyGens = listDrop ([Gen::constant 0], 1)
+    expect (genKind (Gen::run (GenCollections::oneOf emptyGens, emptyStream)), "discard")
+    expect (genKind (Gen::run (GenCollections::listOf (-1, Gen::constant 1), emptyStream)), "discard")
+    expect (genKind (Gen::run (GenCollections::nonEmptyListOf (0, Gen::constant 1), emptyStream)), "discard")
+
+    tinyCfg = Prop::Config(trials = 5, seed = 1, streamBytes = 0, shrinkBudget = 10, budgetMs = 0)
+    expect (outcomeKind (Prop::check (tinyCfg, \s => Gen::intBoundary s, \x => "${x}", \x => x == 0)), "vacuous")
+    cutCfg = Prop::Config(trials = 200000, seed = 1, streamBytes = 16, shrinkBudget = 10, budgetMs = 1)
+    match Prop::check (cutCfg, Gen::intIn (0, 10), \x => "${x}", \x => x >= 0)
+        Prop::Passed info =>
+            expect (info.trials >= 1, true)
+            expect (info.trials < 200000, true)
+        _ => expect ("budget_cut", "passed")
+    capped = Shrink::reduce ([9, 8, 7, 6], 1, \cs => listLength cs >= 1)
+    expect (capped.shrinkSteps <= 1, true)
+    expect (Shrink::isSmaller ([], [1]), true)
+    expect (Shrink::isSmaller ([1], []), false)
+    expect (Shrink::isSmaller ([1], [1]), false)
+    expect (ChoiceStream::replaceAt ([1, 2, 3], -1, 9), [1, 2, 3])
+    expect (ChoiceStream::replaceAt ([1, 2, 3], 9223372036854775807, 9), [1, 2, 3])
+    expect (ChoiceStream::deleteRange ([1, 2, 3], -1, 1), [1, 2, 3])
+    expect (ChoiceStream::deleteRange ([1, 2, 3], 1, 9223372036854775807), [1]))

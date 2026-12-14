@@ -145,7 +145,34 @@ fn an_inferred_signature_names_every_exported_item_it_leaves_out() {
     let omitted = serde_json::json!(["type Shape", "value limit"]);
     let why = "a checker is told the signature is partial";
     assert_eq!(import["omitted"], omitted, "{why}");
-    assert_eq!(requests_of(&runner)[0]["version"], 2);
+    assert_eq!(requests_of(&runner)[0]["version"], 3);
+}
+
+/// An `hm` module exporting two effects, one private effect and a type.
+const LEDGERS_HM: &str = "namespace proof\n\nmodule Shapes\n    export type Shape = Dot | Line int\n    (** Withdrawals. *)\n    export effect Ledger\n        // how much\n        withdraw : int => int\n        control once charge : (int, string) => int\n\n    effect Hidden\n        peek : Unit => int\n\n    export effect Log\n        say : string => Unit\n\n    export size s = 1\n    export zero () = 0\n";
+
+/// [TYPES-DISCIPLINE-BOUNDARY]: an exported effect is part of what a module
+/// exports, so the signature an ML module is sealed with declares it; a
+/// private effect and its operations stay out. A function of no parameters
+/// takes `Unit`: ML spells no empty parameter list in a type.
+#[test]
+fn an_inferred_signature_declares_every_exported_effect_with_its_operations() {
+    let (config, runner, registry) = seam("imports-effects", THM_SIGNATURE, THM_ERASED);
+    let sources = vec![
+        source_at("src/Shapes.ospml", LEDGERS_HM),
+        source_at("src/Thm.ospml", USES_SHAPES),
+    ];
+    drop(apply_with(&config, sources, &runner, &registry));
+    let import = &requests_of(&runner)[0]["imports"][0];
+    let signature = "signature Shapes\n    effect Ledger\n        withdraw : int => int\n        control once charge : (int, string) => int\n    effect Log\n        say : string => Unit\n    size<t0> : (t0) -> int\n    zero : Unit -> int\n";
+    assert_eq!(import["signature"], signature);
+    assert_eq!(import["omitted"], serde_json::json!(["type Shape"]));
+    let parsed = osprey_syntax::parse_program_with_flavor(signature, osprey_syntax::Flavor::Ml);
+    assert!(
+        parsed.errors.is_empty(),
+        "the signature parses: {:?}",
+        parsed.errors
+    );
 }
 
 #[test]

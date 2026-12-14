@@ -148,14 +148,14 @@ fn is_any_channel(ch: &Value) -> bool {
             .is_some_and(|ty| crate::types::ltype_of(&ty) == LType::Any)
 }
 
-fn resolve_handle_elem(handle: &mut Value) {
-    if handle.fiber_elem.is_none() {
-        let inferred = handle
-            .element_type(osprey_types::names::CHANNEL)
-            .or_else(|| handle.element_type(osprey_types::names::FIBER));
-        if inferred.is_some_and(|ty| crate::types::ltype_of(&ty) == LType::Any) {
-            handle.fiber_elem = Some(LType::Any);
-        }
+fn resolve_handle_elem(cg: &Codegen, handle: &mut Value) {
+    if handle.fiber_elem.is_some() {
+        return;
+    }
+    let ty = handle.inferred_type.as_ref().or(handle.reified.as_ref());
+    if let Some(sig) = ty.and_then(|ty| crate::builder::FiberSig::of(&cg.prog, ty)) {
+        let current = std::mem::replace(handle, Value::unit());
+        *handle = sig.restore(current);
     }
 }
 
@@ -165,7 +165,7 @@ fn adopt_from_runtime(
     (runtime, parameter, wire): (&str, &str, &str),
     missing: &str,
 ) -> Result<Value> {
-    resolve_handle_elem(&mut handle);
+    resolve_handle_elem(cg, &mut handle);
     if handle.fiber_elem.is_none() {
         return Err(CodegenError::invalid(missing));
     }
@@ -176,17 +176,23 @@ fn adopt_from_runtime(
 
 /// Unbox a wire word received for `handle` and register its +1 reference.
 fn adopt_word(cg: &mut Codegen, mut handle: Value, word: &str, missing: &str) -> Result<Value> {
-    resolve_handle_elem(&mut handle);
+    resolve_handle_elem(cg, &mut handle);
     let Some(elem) = handle.fiber_elem else {
         return Err(CodegenError::invalid(missing));
     };
     let inferred = handle
         .element_type(osprey_types::names::FIBER)
         .or_else(|| handle.element_type(osprey_types::names::CHANNEL));
+    let reified = handle
+        .reified_element_type(osprey_types::names::FIBER)
+        .or_else(|| handle.reified_element_type(osprey_types::names::CHANNEL));
     let mut out = crate::effects::unbox_coro_value(cg, word, elem, handle.fiber_elem_result_inner)
         .with_owner(handle.fiber_elem_owner);
     out.payload_owner = handle.fiber_elem_payload_owner;
     out.inferred_type = inferred;
+    if out.inferred_type.is_none() && out.reified.is_none() {
+        out.reified = reified;
+    }
     crate::arc::own(cg, &out);
     Ok(out)
 }

@@ -14,7 +14,7 @@ match Parser.parse_module(unwrap_or(readFile("module.mlir"), "")):
         print(message)
 ```
 
-Status: in progress. Only the generic form is read, not dialects' custom assembly; see [the plan](../../../../docs/plans/proof-kernel-lean-bridge-and-mathlib.md#proofs-about-the-compilers-output-ir-lean).
+Status: in progress. Only the generic form is read, not dialects' custom assembly; see [the plan](../../../../docs/plans/proofs/proof-kernel-lean-bridge-and-mathlib.md#proofs-about-the-compilers-output-ir-lean).
 
 ## Tests and oracle
 

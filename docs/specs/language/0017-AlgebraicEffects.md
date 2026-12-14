@@ -15,7 +15,7 @@ Effects let application code ask for work without fixing its implementation. A h
 A policy is a function that installs a handler around a callback; inside a block, `use <- breaker(policy)` runs the rest of that block under it ([BLOCK-USE](0008-BlockExpressions.md#flat-binding-with-use-block-use)).
 
 This is the normative effects contract shared by Default, ML and Python flavors, including staging and continuations. Examples below use Default and ML; [Python Flavor Syntax](0041-PythonFlavorSyntax.md#effect-declarations--flavor-python-effect) specifies Python's supported effect and handler notation. Delivery status and independent comparisons belong
-to [the effects plan](../../plans/algebraic-effects-and-structured-concurrency.md); the
+to [the effects plan](../../plans/safety/algebraic-effects-and-structured-concurrency.md); the
 [runnable guide](../../../src/osprey/examples/handlers/README.md) identifies what the current
 prototype can execute.
 
@@ -118,7 +118,7 @@ not permission to merge distinct instantiations.
 
 ### Implicit effects `[EFFECTS-IMPLICIT]`
 
-**Specified, not implemented** ([algebraic-effects plan](../../plans/algebraic-effects-and-structured-concurrency.md#implicit-effects-effects-implicit)).
+**Specified, not implemented** ([algebraic-effects plan](../../plans/safety/algebraic-effects-and-structured-concurrency.md#implicit-effects-effects-implicit)).
 
 An effect may be used without a declaration. Its interface is implied by the code that performs and handles it.
 
@@ -322,7 +322,7 @@ let loud = Control { label: "go", press: fn(text) => perform Alarm.ring() } // r
 
 ## Host operations `[EFFECTS-HOST]`
 
-**Specified, not implemented** ([algebraic-effects plan](../../plans/algebraic-effects-and-structured-concurrency.md#host-operations-as-effects-effects-host)).
+**Specified, not implemented** ([algebraic-effects plan](../../plans/safety/algebraic-effects-and-structured-concurrency.md#host-operations-as-effects-effects-host)).
 
 - `[EFFECTS-HOST-OPS]` Each host operation the compiler provides (console output, files, clock, network, process) is an operation of a declared builtin effect, such as `print` as `Stdout.write`. Calling the builtin performs the operation; no `perform` is written.
 - `[EFFECTS-HOST-DEFAULT]` The program entry installs each builtin effect's default interpretation, the runtime call the builtin makes today. A handler for that effect inside the program takes precedence by the innermost rule. A build in which no such handler exists compiles each host operation to the same direct call as before ([META-EFFECTS-PERF-HOST](0056-Metaprogramming.md#performance-meta-effects-perf)).
@@ -473,7 +473,7 @@ Source validation evidence, mutation authority and replay-relevant operation and
 
 ## WebAssembly — [STAGE-WASM]
 
-`[STAGE-WASM]` Static discharge requires no runtime continuation and is portable when the resulting ordinary program is supported. Dynamic value handlers likewise need no captured continuation. Under the [target error model](../../plans/error-model.md), `control abort -> never` (and `try`) lower without capturing a continuation and run on every target; only `once` depends on a target's one-shot capability (shipped wasm32 and mobile builds still reject `abort` until Draft 7 lands).
+`[STAGE-WASM]` Static discharge requires no runtime continuation and is portable when the resulting ordinary program is supported. Dynamic value handlers likewise need no captured continuation. Under the [target error model](../../plans/safety/error-model.md), `control abort -> never` (and `try`) lower without capturing a continuation and run on every target; only `once` depends on a target's one-shot capability (shipped wasm32 and mobile builds still reject `abort` until Draft 7 lands).
 
 ### Multiplicity on wasm32 — [MULTI-WASM]
 
@@ -483,7 +483,7 @@ Source validation evidence, mutation authority and replay-relevant operation and
 |---|---|
 | Static value | Validated discharge and supported residual code |
 | Dynamic value | Value dispatch without capturing a continuation |
-| Control `abort` | Non-local transfer plus exact-once cleanup on every target (no continuation capture under [ERR-MODEL-SEVEN](../../plans/error-model.md)) |
+| Control `abort` | Non-local transfer plus exact-once cleanup on every target (no continuation capture under [ERR-MODEL-SEVEN](../../plans/safety/error-model.md)) |
 | Control `once` | Second-class affine continuation (no escape) |
 
 ## Reactive signals — [STAGE-SIGNALS]
@@ -652,7 +652,7 @@ The [archived examples](../../../src/toolchain/benchmarks/proof/error-model/prob
 
 ## Cost model — [MULTI-COST]
 
-`[MULTI-COST]` Static interpretation eliminates handler dispatch; value interpretation needs no captured continuation; abort needs only non-local transfer and exact-once cleanup (no continuation capture, portable to every target under [ERR-MODEL-SEVEN](../../plans/error-model.md): a never-resumed continuation computes what direct early exit does ([`abort_needs_no_continuation`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean))); once needs a second-class affine continuation; many needs reusable branch state. CPS, persistent frames and safe stack segments are permitted implementation choices for `once`. A future `many` continuation would need a representation every target runs, with no machine-stack copying. One-shot limits uses of a captured continuation, not the number of runtime switches. No representation implies a universal performance advantage.
+`[MULTI-COST]` Static interpretation eliminates handler dispatch; value interpretation needs no captured continuation; abort needs only non-local transfer and exact-once cleanup (no continuation capture, portable to every target under [ERR-MODEL-SEVEN](../../plans/safety/error-model.md): a never-resumed continuation computes what direct early exit does ([`abort_needs_no_continuation`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean))); once needs a second-class affine continuation; many needs reusable branch state. CPS, persistent frames and safe stack segments are permitted implementation choices for `once`. A future `many` continuation would need a representation every target runs, with no machine-stack copying. One-shot limits uses of a captured continuation, not the number of runtime switches. No representation implies a universal performance advantage.
 
 `[MULTI-COST-ABORT]` Dropping a continuation runs the finalizers of abandoned regions in nesting order and releases every owned operand. The rule applies to early exit, cancellation and abort. A successful resume transfers ownership appropriately; it must not make finalizers run twice. [EFFECTS-FINALIZATION] owns lifetime and ordering; [CANCEL-FINALLY](0036-StructuredConcurrency.md#finalizers--cancel-finally) owns cancellation shielding.
 
@@ -668,6 +668,22 @@ The [archived examples](../../../src/toolchain/benchmarks/proof/error-model/prob
 
 `[MULTI-STAGE-TURN]` A reusable continuation retains logical handler ownership across its branches. Runtime serialization must permit nested resumption and cannot hold a non-reentrant physical lock while executing a branch that calls the same handler. Structured-concurrency rules govern ownership transfer and scheduling; cloneability is checked separately.
 
+## Contracts on operations — [EFFECTS-CONTRACTS]
+
+An effect operation can carry a contract written as comment lines above it. The effect system itself does not read them: a type discipline does ([TYPES-DISCIPLINE-PROTOCOL](0050-TypeDisciplines.md)), and the rules are [VERIFY-EFFECTS](0058-ContractsAndVerifiedCode.md#6-contracts-on-algebraic-effects-handlers-and-concurrent-protocols-verify-effects).
+
+```osprey-ml
+export effect Ledger
+    // @ensures result in 0..100
+    withdraw : int => int
+```
+
+- A performer passes arguments that meet `@requires` and may rely on `@ensures` for the value `perform` returns.
+- A handler arm may rely on `@requires` for its parameters and must keep `@ensures` in whatever answers the performer: the arm's own value, or the argument of each `resume`. An arm of a `control abort` operation answers the whole region ([MULTI-DECL]), so `@ensures` does not hold it.
+- A discipline that promises a result for an exported effect guards it: only a module checked by that discipline may install a handler for it, `handle E as cap` included ([VERIFY-EFFECTS-ANYWHERE](0058-ContractsAndVerifiedCode.md), [TYPES-DISCIPLINE-PROTOCOL-GUARD](0050-TypeDisciplines.md)). Performing a guarded effect is unrestricted.
+
+The reference implementation is the interval discipline `bounded` (`src/osprey/examples/disciplines/bounded/`, round trip in `bounded_effects_roundtrip/`).
+
 ## Compatibility — [STAGE-COMPAT]
 
 `[STAGE-COMPAT]` Omitting `static` selects dynamic staging. It does not weaken operation typing or select arm mode. Programs relying on accidental name capture or unchecked erased contracts are rejected or corrected with source-located diagnostics.
@@ -679,6 +695,19 @@ The [archived examples](../../../src/toolchain/benchmarks/proof/error-model/prob
 `[STAGE-FALSIFY]` Acceptance requires both-flavor tests for static/dynamic observational equivalence, shadowed captures and helpers, once-only ordered argument evaluation, wrong used/unused arm contracts, generic instances, cross-module resolution, nested regions, kernel residual effects, dependency-report precision and absence of static dispatch in IR. Shared higher-order code must work with both static and dynamic callbacks.
 
 `[MULTI-FALSIFY]` Tests cover rejection of `control many` and `replayable` in every flavor, acceptance of bare `control`, `control once` and `control abort`, rejection of escaping `resume` and second resumption, and exact-once finalization on each backend. Multishot replay and multi-branch gates remain deferred under [MULTI-DEFERRED](#multiplicity--multi-axis).
+
+## Error-model gap resolutions — [ERR-MODEL-GAPS]
+
+Six rules closed the gaps in the signed error model. Each is proved in [`GapResolutionProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/GapResolutionProofs.lean) or the proof file named beside it, and code and tests cite these IDs.
+
+| ID | Rule |
+| --- | --- |
+| `[ERR-MODEL-GAPS-PATTERN]` | Where a `match` arm names a `Result` constructor, every reachable failure needs explicit coverage. The same holds for the named cases of a closed union inside an `Error` payload. A wildcard-only match leaves the requirement inactive ([ERR-MATCH](0007-PatternMatching.md#handling-a-failure--err-match), [`FailurePatternProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/FailurePatternProofs.lean)). |
+| `[ERR-MODEL-GAPS-FINALLY]` | `try { body } finally { cleanup }` (Default) and the indented `try` / `finally` blocks (ML) desugar to the sealed `Arith` handler with its `finally` clause ([`TryFinallyProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/TryFinallyProofs.lean)). |
+| `[ERR-MODEL-GAPS-EXTERN]` | Default and ML `extern … ![]` and Python `@extern` with `@requires()` declare termination. Omitting the row propagates `div` through callers. |
+| `[ERR-MODEL-GAPS-CLOCK]` | A timed spawn evaluates its budget once in the caller, stores a saturated monotonic cutoff and returns `Result<T, DeadlineExceeded>` through ordinary `await`. |
+| `[ERR-MODEL-GAPS-DAEMON]` | Only the optional `main(daemon: DaemonToken)` receives the opaque token for `spawnDaemon(token) e`, and its `await` answers `T`. No token can be made outside `main`. |
+| `[ERR-MODEL-GAPS-GPU]` | The GPU combinators handle the kernel's `Arith` and return `Result<_, ArithFault> ! GpuBackend`, with the same lowest-index `ArithFault` kind on host and device. |
 
 ## References — [STAGE-RESEARCH]
 

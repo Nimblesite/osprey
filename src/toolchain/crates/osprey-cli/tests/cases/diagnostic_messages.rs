@@ -228,6 +228,21 @@ fn unused_parameter() -> Mistake {
     }
 }
 
+fn unknown_variant_field() -> Mistake {
+    Mistake {
+        name: "unknown_variant_field",
+        sources: [
+            ml("type Signal = Replied | Failed { error: string }\nfn why(signal: Signal) -> string = match signal {\n    Replied => \"ok\"\n    Failed { message } => message\n}\nprint(why(Failed { error: \"x\" }))\n"),
+            ml("type Signal = Replied | Failed(error : string)\nwhy signal = match signal\n    Replied => \"ok\"\n    Failed(message = message) => message\nprint (why (Failed(error = \"x\")))\n"),
+            py("@union\nclass Signal:\n    class Replied:\n        pass\n    class Failed:\n        error: str\ndef why(signal: Signal) -> str:\n    match signal:\n        case Replied():\n            return \"ok\"\n        case Failed(message=message):\n            return message\nprint(why(Failed(error=\"x\")))\n"),
+            ts("type Signal = { readonly kind: \"replied\" } | { readonly kind: \"failed\"; readonly error: string };\nfunction why(signal: Signal): string {\n  switch (signal.kind) {\n    case \"replied\":\n      return \"ok\";\n    case \"failed\":\n      return signal.message;\n  }\n}\nprint(why({ kind: \"failed\", error: \"x\" } satisfies Signal));\n"),
+        ],
+        positions: ["4:4", "4:4", "12:8", "7:4"],
+        message: "`Failed` has no field `message`. Use one of its fields: `error`.",
+        warning: false,
+    }
+}
+
 fn mistakes() -> Vec<Mistake> {
     vec![
         type_mismatch(),
@@ -239,6 +254,7 @@ fn mistakes() -> Vec<Mistake> {
         discarded_value(),
         unused_variable(),
         unused_parameter(),
+        unknown_variant_field(),
     ]
 }
 

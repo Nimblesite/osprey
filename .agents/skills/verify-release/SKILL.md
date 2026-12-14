@@ -45,6 +45,7 @@ The comment holds:
 - ✅ Close only when every step passed on the released version: `gh issue close <n> --reason completed`.
 - 🔴 Keep it open, add the `regression` label if the issue was said to be fixed, and feed it into the next `release` loop.
 - ❌ Closing via PR keywords, closing without a version-stamped evidence comment, or closing on a dev build's result.
+- 🧹 **Then clear the plans:** delete each `- [x]` item this release verified from its plan in `docs/plans/`, and a plan whose last item went; drop the closed issue from `docs/plans/README.md` and its plan's **Open issues** line. An item that failed here is unticked, not deleted.
 
 Pi agents may run repros; their evidence counts only after you rerun it yourself on the released binaries (see `release` → Pi agents).
 

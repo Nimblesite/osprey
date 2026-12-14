@@ -13,7 +13,7 @@ pub(super) fn run(cli: &Cli) -> ExitCode {
     if cli.mode == "--doctests" {
         return doctests::run(cli);
     }
-    if cli.mode == "--signature" {
+    if cli.mode == "--signature" || cli.mode == "--ast-json" {
         return crate::signature::print(cli);
     }
     let input = match load_input(cli) {

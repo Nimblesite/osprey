@@ -211,7 +211,7 @@ Exhaustiveness and reachability ([TYPE-MATCH-EXHAUSTIVE](#exhaustiveness-and-unr
 
 ## Or-patterns — [PATTERN-OR]
 
-**Status: implemented** across Default, ML, Python, TypeScript and Dart ([FLAVOR-DART-SWITCH-OR](0057-DartFlavorSyntax.md#logical-or-switch-patterns--flavor-dart-switch-or)), in the checker and on every backend. [The or-patterns and min/max plan](../../plans/or-patterns-and-min-max.md) tracks the tooling still to come (formatter, editor, flavor conversion, symbolic execution). Inside an open row, the checker compares alternatives by field name. An earlier `{ kind: "s", .. }` makes the `"s"` alternative unreachable in `{ kind: "s" | "m", size, .. }`.
+**Status: implemented** across Default, ML, Python, TypeScript and Dart ([FLAVOR-DART-SWITCH-OR](0057-DartFlavorSyntax.md#logical-or-switch-patterns--flavor-dart-switch-or)), in the checker and on every backend. [The or-patterns and min/max plan](../../plans/language/patterns-conditionals-and-flat-binding.md) tracks the tooling still to come (formatter, editor, flavor conversion, symbolic execution). Inside an open row, the checker compares alternatives by field name. An earlier `{ kind: "s", .. }` makes the `"s"` alternative unreachable in `{ kind: "s" | "m", size, .. }`.
 
 An or-pattern is two or more patterns separated by `|`. It matches a value when any of its alternatives does, so arms that share a body are written once.
 

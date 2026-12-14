@@ -1,0 +1,19 @@
+namespace bounded
+
+
+(** The names a piece of code may rely on, and their intervals. A bound holds
+    for the name it was declared on, so any code that binds the name again
+    (a lambda parameter, a `let`, a handler arm) loses it. *)
+module Scopes
+    (** `bounds` without every name the nodes of `parts` bind again. *)
+    export kept (bounds, parts) =
+        foldList (parts, bounds, \(left, part) => foldList (part.nodes, left, \(still, child) => kept (unbound (still, child), child.parts)))
+
+    (** The scope name of what `perform effect.operation` returns: no
+        identifier can spell it. *)
+    export performed (family, operation) = "perform " + family + "." + operation
+
+    // Only a use reads a name: every other node that carries it binds it.
+    unbound (bounds, node) = match node.kind == "Identifier" || isEmpty node.text
+        true => bounds
+        false => mapRemove (bounds, node.text)

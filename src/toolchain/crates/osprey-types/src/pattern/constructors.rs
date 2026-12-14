@@ -88,20 +88,77 @@ impl Checker {
         let owner_ty = ctor_owner_ty(owner, args, declared_map.clone(), is_record);
         self.push_unify(&owner_ty, disc);
 
-        // Named field destructure: `Ctor { a, b }`.
-        for fname in fields {
-            let ft = declared_map
-                .get(fname)
-                .cloned()
-                .unwrap_or_else(|| self.ctx.fresh());
-            local.insert(fname.clone(), Scheme::mono(ft));
-        }
+        // Named field destructure: `Ctor { a, b }` (or positional binders on a
+        // positionally declared variant [TYPE-UNION-POSITIONAL]).
+        self.bind_ctor_fields(name, fields, &declared, &declared_map, local);
         // Positional destructure: `Ctor(p0, p1)`.
+        if sub_patterns.len() > declared.len() {
+            self.too_many_pattern_fields(name, declared.len(), sub_patterns.len());
+        }
         for (i, sub) in sub_patterns.iter().enumerate() {
-            let field_ty = declared.get(i).map(|(_, t)| t.clone());
-            let target = field_ty.unwrap_or_else(|| self.ctx.fresh());
+            let target = declared
+                .get(i)
+                .map_or_else(|| self.ctx.fresh(), |(_, t)| t.clone());
             self.bind_pattern(sub, &target, local);
         }
+    }
+
+    fn bind_ctor_fields(
+        &mut self,
+        name: &str,
+        fields: &[String],
+        declared: &[(String, Type)],
+        declared_map: &BTreeMap<String, Type>,
+        local: &mut TypeEnv,
+    ) {
+        let positional = declared
+            .first()
+            .is_some_and(|(field, _)| osprey_ast::is_positional_field(field));
+        if positional && fields.len() > declared.len() {
+            self.too_many_pattern_fields(name, declared.len(), fields.len());
+        }
+        for (index, fname) in fields.iter().enumerate() {
+            let ft = if positional {
+                declared
+                    .get(index)
+                    .map_or_else(|| self.ctx.fresh(), |(_, ty)| ty.clone())
+            } else {
+                declared_map.get(fname).cloned().unwrap_or_else(|| {
+                    // `Ctor { _ }` ignores the fields: `_` is never a field name.
+                    if fname != "_" {
+                        self.unknown_pattern_field(name, fname, declared);
+                    }
+                    self.ctx.fresh()
+                })
+            };
+            local.insert(fname.clone(), Scheme::mono(ft));
+        }
+    }
+
+    fn unknown_pattern_field(&mut self, variant: &str, field: &str, declared: &[(String, Type)]) {
+        let message = if declared.is_empty() {
+            format!(
+                "`{variant}` has no fields, so it has no field `{field}`. Remove the `{field}` field."
+            )
+        } else {
+            let available = declared
+                .iter()
+                .map(|(name, _)| format!("`{name}`"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("`{variant}` has no field `{field}`. Use one of its fields: {available}.")
+        };
+        self.errors
+            .push(TypeError::new(message).with_pos(self.pattern_arm.or(self.expr_position)));
+    }
+
+    fn too_many_pattern_fields(&mut self, variant: &str, expected: usize, found: usize) {
+        let noun = if expected == 1 { "field" } else { "fields" };
+        let message = format!(
+            "`{variant}` has {expected} {noun}, but this pattern binds {found}. Remove the extra field pattern."
+        );
+        self.errors
+            .push(TypeError::new(message).with_pos(self.pattern_arm.or(self.expr_position)));
     }
 
     /// Whether `name` is a `Success`/`Error` pattern over a `Result`.
@@ -185,11 +242,12 @@ impl Checker {
         let owner_ty = ctor_owner_ty(owner, args, declared.iter().cloned().collect(), record);
         self.push_unify(&owner_ty, disc);
         for (label, pattern) in fields.iter().zip(patterns) {
-            match declared.iter().find(|(field, _)| field == label) {
-                Some((_, ty)) => self.bind_pattern(pattern, ty, local),
-                None => self.errors.push(TypeError::new(format!(
-                    "unknown pattern field `{label}` on `{name}`"
-                ))),
+            if let Some((_, ty)) = declared.iter().find(|(field, _)| field == label) {
+                self.bind_pattern(pattern, ty, local);
+            } else {
+                self.unknown_pattern_field(name, label, &declared);
+                let fresh = self.ctx.fresh();
+                self.bind_pattern(pattern, &fresh, local);
             }
         }
     }

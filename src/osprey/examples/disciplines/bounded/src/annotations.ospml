@@ -1,10 +1,13 @@
 namespace bounded
 
 
-(** Reading `// @bound` annotations and the definition lines they precede. *)
+(** Reading `// @bound` annotations and the function definitions they precede,
+    off the comments and the canonical AST of the request. *)
 module Annotations
-    (** The comment that opens a bound annotation. *)
-    annotationPrefix = "// @bound "
+    (** The words an annotation comment opens with: `// @bound p in 0..100`
+        above a function, `// @requires` and `// @ensures` above an effect
+        operation. *)
+    tags = ["bound", "requires", "ensures"]
 
     (** The separator between a parameter and its interval. *)
     annotationJoin = " in "
@@ -12,19 +15,24 @@ module Annotations
     (** The separator between an interval's two endpoints. *)
     rangeJoin = ".."
 
-    (** The keyword a declaration line may open with. *)
-    exportPrefix = "export "
+    (** The annotation on `text`, when the comment is one. *)
+    export of text = foldList (tags, Words::NotAnnotation, \(found, tag) => either (found, tag, trim text))
 
-    (** The annotation on `text`, when the line is one. *)
-    export of text = match startsWith (trim text) annotationPrefix
-        true => parse (drop (trim text, length annotationPrefix))
-        false => Words::NotAnnotation
+    (** Every function of the module with the bounds the annotation comments
+        above it gave, and the lines those comments stand on. *)
+    export collect (request) =
+        notes = foldList (request.comments, [], \(found, comment) => noted (found, comment, lines request.source))
+        Words::Readings(definitions = attached (functions (request.tree, []), notes, 0), annotations = mapList (notes, \note => note.line), notes = notes)
 
-    (** The function declaration on `text`, when the line is one. *)
-    export definitionOf text = declared (Chars::indent text, drop (text, Chars::indent text))
+    either (found, tag, text) = match found
+        Words::IsAnnotation _ => found
+        Words::NotAnnotation => match startsWith (Chars::uncommented text) (" @" + tag + " ")
+            true => tagged (tag, parse (drop (Chars::uncommented text, length tag + 3)))
+            false => Words::NotAnnotation
 
-    (** Every definition of the module and the lines that annotated them. *)
-    export collect source = gathered (lines source, 1, [], [], [])
+    tagged (tag, read) = match read
+        Words::IsAnnotation annotation => Words::IsAnnotation (annotation(tag = tag))
+        Words::NotAnnotation => Words::NotAnnotation
 
     parse (text) = match split (text, annotationJoin)
         Success parts => withInterval parts
@@ -50,58 +58,30 @@ module Annotations
 
     formed (param, bound) = match isEmpty (trim param) || bound.lo > bound.hi
         true => Words::NotAnnotation
-        false => Words::IsAnnotation (Words::Annotation(param = trim param, bound = bound))
+        false => Words::IsAnnotation (Words::Annotation(tag = "", param = trim param, bound = bound))
 
-    declared (indent, leading) = match startsWith leading exportPrefix
-        true => headered (indent, indent + length exportPrefix, drop (leading, length exportPrefix))
-        false => headered (indent, indent, leading)
+    // An annotation is a comment alone on its line: erasure drops the line.
+    noted (found, comment, lines) = match of comment.text
+        Words::IsAnnotation annotation => match alone (comment, listGet (lines, comment.line - 1) ?: "")
+            true => listAppend (found, Words::Note(line = comment.line, annotation = annotation))
+            false => found
+        Words::NotAnnotation => found
 
-    headered (indent, at, body) = described (indent, at, body, word (body, 0))
+    alone (comment, text) = Chars::indent text == comment.column && trim text == trim comment.text
 
-    described (indent, at, body, name) = match isEmpty name
-        true => Words::NotHeader
-        false => shaped (Words::Header(name = name, indent = indent, at = at, params = []), trimStart (drop (body, length name)))
+    functions (node, found) = foldList (node.parts, declared (node, found), \(seen, part) => foldList (part.nodes, seen, \(gathered, child) => functions (child, gathered)))
 
-    shaped (header, rest) = match startsWith rest "("
-        true => flat (header, rest)
-        false => curried (header, rest)
+    declared (node, found) = match node.kind == "Function" && node.line > 0
+        true => listAppend (found, node)
+        false => found
 
-    flat (header, rest) = closed (header, rest, Intervals::matching (rest, 0, 0))
+    // The annotations between the previous definition and this one are its own.
+    attached (functions, notes, last) = match functions
+        [] => []
+        [function, ...rest] => listPrepend (attached (rest, notes, function.line), defined (function, filterList (notes, \note => note.annotation.tag == "bound" && note.line > last && note.line < function.line)))
 
-    closed (header, rest, close) = match close < 0
-        true => Words::NotHeader
-        false => assigned (header(params = Arguments::at (substring (rest, 1, close) ?: "")), drop (rest, close + 1))
-
-    curried (header, rest) = match indexOf rest "="
-        Error _ => Words::NotHeader
-        Success position => withParameters (header, words (substring (rest, 0, position) ?: ""), rest)
-
-    withParameters (header, params, rest) = match isEmpty params
-        true => Words::NotHeader
-        false => assigned (header(params = params), rest)
-
-    assigned (header, rest) = match contains rest "="
-        true => Words::IsHeader header
-        false => Words::NotHeader
-
-    word (text, index) = match Chars::identifier (Chars::at (text, index))
-        true => Chars::at (text, index) + word (text, index + 1)
-        false => ""
-
-    gathered (lines, number, pending, definitions, marks) = match lines
-        [] => Words::Readings(definitions = definitions, annotations = marks)
-        [text, ...rest] => annotated (text, rest, number, pending, definitions, marks)
-
-    annotated (text, rest, number, pending, definitions, marks) = match definitionOf text
-        Words::IsHeader header => gathered (rest, number + 1, [], listAppend (definitions, defined (header, number, pending)), marks)
-        Words::NotHeader => comment (text, rest, number, pending, definitions, marks)
-
-    comment (text, rest, number, pending, definitions, marks) = match of text
-        Words::IsAnnotation annotation => gathered (rest, number + 1, listAppend (pending, annotation), definitions, listAppend (marks, number))
-        Words::NotAnnotation => gathered (rest, number + 1, pending, definitions, marks)
-
-    defined (header, number, pending) =
-        Words::Definition(header = header, line = number, bounds = boundMap pending)
+    defined (function, notes) =
+        Words::Definition(header = Words::Header(name = function.text, at = function.column, params = mapList (Tree::under (function, "parameters"), \parameter => parameter.text)), line = function.line, bounds = Scopes::kept (boundMap (mapList (notes, \note => note.annotation)), filterList (function.parts, \part => part.label != "parameters")))
 
     boundMap (annotations) = foldList (annotations, [=>], addBound)
 

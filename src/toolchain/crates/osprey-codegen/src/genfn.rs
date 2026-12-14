@@ -257,7 +257,7 @@ fn inline_body(
                     bind_inline_arg(cg, parameter, argument, owned);
                 }
                 cg.tail.position = is_tail;
-                let out = eval_inline_body(cg, body, &mut groups, own_scope);
+                let out = crate::expr::eval_scoped_body(cg, body, &mut groups, own_scope);
                 cg.tail.position = false;
                 out
             };
@@ -279,23 +279,6 @@ fn inline_body(
             inline_result(cg, name, value, rest.is_empty())
         }
     })
-}
-
-fn eval_inline_body(
-    cg: &mut Codegen,
-    body: &Expr,
-    groups: &mut crate::curry::Groups<'_>,
-    own_scope: bool,
-) -> Result<Value> {
-    if own_scope && !matches!(body, Expr::Block { .. }) {
-        crate::arc::scope_parameters(cg);
-        crate::arc::begin_moves(cg, body, &std::collections::BTreeSet::new());
-        let out = crate::curry::apply_groups(cg, body, groups);
-        crate::arc::end_moves(cg);
-        out
-    } else {
-        crate::curry::apply_groups(cg, body, groups)
-    }
 }
 
 fn inline_result(cg: &mut Codegen, name: &str, value: Value, final_group: bool) -> Result<Value> {

@@ -19,27 +19,33 @@ const OPEN_SECONDS = 600;
 // The sweep published 980 files on 2026-12-13 (the editor's excludes hide the
 // rest); a server that silently skips most of the repository must not pass.
 const MIN_SWEPT_FILES = 950;
+const MIN_REJECT_FILES = 300;
 const QUIET_SECONDS = 10;
 const REJECTS = ['docs/book/examples/**/failscompilation/*.osp', 'src/osprey/examples/failscompilation/*.ospo'];
 
-const tracked = (...globs) => execFileSync('git', ['ls-files', '--', ...globs], { cwd: repo, encoding: 'utf8' }).split('\n').filter(Boolean);
-const uriOf = (relative) => pathToFileURL(path.join(repo, relative)).href;
-const relativeOf = (uri) => path.relative(repo, fileURLToPath(uri));
+const tracked = (root = repo, ...globs) => execFileSync(
+  'git',
+  globs.length > 0 ? ['ls-files', '--', ...globs] : ['ls-files'],
+  { cwd: root, encoding: 'utf8' },
+).split('\n').filter(Boolean);
+const uriOf = (relative, root = repo) => pathToFileURL(path.join(root, relative)).href;
+const relativeOf = (uri, root = repo) => path.relative(root, fileURLToPath(uri));
 
 /** The diagnostics section VS Code sends from this workspace's settings. */
-function editorDiagnostics() {
-  const settings = JSON.parse(fs.readFileSync(path.join(repo, '.vscode/settings.json'), 'utf8'));
+function editorDiagnostics(root = repo) {
+  const file = path.join(root, '.vscode/settings.json');
+  const settings = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
   return { scope: 'repository', exclude: settings['osprey.diagnostics.exclude'] ?? [] };
 }
 
 /** Programs the sweep must reach: the book's accepted examples and the corpus. */
-function mustSweep() {
-  const book = tracked('docs/book/examples/*.osp').filter((file) => !file.includes('/failscompilation/'));
-  return [...book, ...tracked('src/osprey/tests/*.osp', 'src/osprey/tests/*.ospml')];
+function mustSweep(root = repo) {
+  const book = tracked(root, 'docs/book/examples/*.osp').filter((file) => !file.includes('/failscompilation/'));
+  return [...book, ...tracked(root, 'src/osprey/tests/*.osp', 'src/osprey/tests/*.ospml')];
 }
 
-async function sweepRepository(compiler) {
-  const session = new LspSession(compiler, repo, editorDiagnostics());
+async function sweepRepository(compiler, root = repo) {
+  const session = new LspSession(compiler, root, editorDiagnostics(root));
   try {
     await session.until(() => session.settled(QUIET_SECONDS), SWEEP_SECONDS);
   } finally {
@@ -48,28 +54,38 @@ async function sweepRepository(compiler) {
   return session.published;
 }
 
-function assertSweepClean(published) {
-  const red = [...published].filter(([, errors]) => errors.length > 0);
-  const report = red.map(([uri, errors]) => `${relativeOf(uri)}\n    ${errors.slice(0, 3).join('\n    ')}`).join('\n');
+export function assertSweepClean(published, options = {}) {
+  const root = options.root ?? repo;
+  const required = options.required ?? mustSweep(root);
+  const hasCorpus = required.length > 0;
+  const trackedUris = !hasCorpus && options.trackedFiles
+    ? new Set(options.trackedFiles.map((file) => uriOf(file, root)))
+    : null;
+  const entries = trackedUris ? [...published].filter(([uri]) => trackedUris.has(uri)) : [...published];
+  const red = entries.filter(([, errors]) => errors.length > 0);
+  const report = red.map(([uri, errors]) => `${relativeOf(uri, root)}\n    ${errors.slice(0, 3).join('\n    ')}`).join('\n');
   assert.equal(red.length, 0, `The editor shows errors the compiler does not in ${red.length} files:\n${report}`);
-  assert.ok(published.size >= MIN_SWEPT_FILES, `the sweep published ${published.size} files, below ${MIN_SWEPT_FILES}`);
-  const missed = mustSweep().filter((file) => !published.has(uriOf(file)));
-  assert.deepEqual(missed, [], 'the sweep reaches every book example and corpus test');
-  return published.size;
+  const minFiles = options.minFiles ?? (hasCorpus ? MIN_SWEPT_FILES : 1);
+  assert.ok(entries.length >= minFiles, `the sweep published ${entries.length} files, below ${minFiles}`);
+  if (hasCorpus) {
+    const missed = required.filter((file) => !published.has(uriOf(file, root)));
+    assert.deepEqual(missed, [], 'the sweep reaches every book example and corpus test');
+  }
+  return entries.length;
 }
 
 /** The errors a must-reject program's golden records, as `line:col: message`. */
-function goldenErrors(file) {
+function goldenErrors(file, root = repo) {
   const golden = file.endsWith('.ospo') ? `${file}.expectedoutput` : file.replace(/\.osp$/, '.expectederror');
-  const text = fs.readFileSync(path.join(repo, golden), 'utf8');
+  const text = fs.readFileSync(path.join(root, golden), 'utf8');
   return text.split('\n').filter(Boolean).map((line) => line.replace(/^[^:]*\.osp:(?=\d+:\d+: )/, '')).sort();
 }
 
-async function openRejects(compiler, files) {
-  const session = new LspSession(compiler, repo, { scope: 'openFiles', exclude: [] });
+async function openRejects(compiler, files, root = repo) {
+  const session = new LspSession(compiler, root, { scope: 'openFiles', exclude: [] });
   try {
-    for (const file of files) session.open(path.join(repo, file), fs.readFileSync(path.join(repo, file), 'utf8'));
-    await session.until(() => files.every((file) => session.published.has(uriOf(file))), OPEN_SECONDS);
+    for (const file of files) session.open(path.join(root, file), fs.readFileSync(path.join(root, file), 'utf8'));
+    await session.until(() => files.every((file) => session.published.has(uriOf(file, root))), OPEN_SECONDS);
   } finally {
     session.close();
   }
@@ -77,32 +93,65 @@ async function openRejects(compiler, files) {
 }
 
 /** Whether the editor shows exactly the golden's errors for `file`. */
-function matchesGolden(file, published) {
-  const shown = published.get(uriOf(file)).toSorted();
-  return shown.length > 0 && JSON.stringify(shown) === JSON.stringify(goldenErrors(file));
+function matchesGolden(file, published, root, readGolden) {
+  const shown = (published.get(uriOf(file, root)) ?? []).toSorted();
+  return shown.length > 0 && JSON.stringify(shown) === JSON.stringify(readGolden(file));
 }
 
 /** The programs #574 tracks: the editor cannot show their errors yet. */
-function knownGaps() {
-  return JSON.parse(fs.readFileSync(path.join(repo, 'scripts/ci/editor-parity-known-gaps.json'), 'utf8')).programs;
+export function knownGaps(root = repo) {
+  return JSON.parse(fs.readFileSync(path.join(root, 'scripts/ci/editor-parity-known-gaps.json'), 'utf8')).programs;
 }
 
-function assertRejectParity(files, published) {
-  const gaps = knownGaps();
-  const differing = files.filter((file) => !matchesGolden(file, published));
+export function assertRejectParity(files, published, options = {}) {
+  const root = options.root ?? repo;
+  const gaps = options.gaps ?? knownGaps(root);
+  const readGolden = options.readGolden ?? ((file) => goldenErrors(file, root));
+  const minFiles = options.minFiles ?? MIN_REJECT_FILES;
+  assert.ok(files.length > 0, 'no must-reject programs were found');
+  assert.ok(files.length >= minFiles, `only ${files.length} must-reject programs were found`);
+  const matched = new Set(files.filter((file) => matchesGolden(file, published, root, readGolden)));
+  const differing = files.filter((file) => !matched.has(file));
   const report = differing.filter((file) => !gaps.includes(file))
-    .map((file) => `${file}\n    editor: ${published.get(uriOf(file)).join(' | ')}\n    golden: ${goldenErrors(file).join(' | ')}`);
+    .map((file) => `${file}\n    editor: ${(published.get(uriOf(file, root)) ?? []).join(' | ')}\n    golden: ${readGolden(file).join(' | ')}`);
   assert.deepEqual(report, [], 'every must-reject program shows exactly its golden errors in the editor');
-  const closed = gaps.filter((file) => !differing.includes(file));
+  const closed = gaps.filter((file) => matched.has(file));
   assert.deepEqual(closed, [], 'these now match their goldens: delete them from scripts/ci/editor-parity-known-gaps.json');
-  assert.ok(files.length >= 300, `only ${files.length} must-reject programs were found`);
-  return files.length - differing.length;
+  const stale = options.everyGapTracked ? gaps.filter((file) => !files.includes(file)) : [];
+  assert.deepEqual(stale, [], 'these known gaps name no tracked must-reject program: delete them from scripts/ci/editor-parity-known-gaps.json');
+  return matched.size;
 }
 
-const { values } = parseArgs({ options: { compiler: { type: 'string' } } });
-assert(values.compiler, 'Pass --compiler <osprey>');
-const compiler = path.resolve(values.compiler);
-const swept = assertSweepClean(await sweepRepository(compiler));
-const rejects = tracked(...REJECTS);
-const exact = assertRejectParity(rejects, await openRejects(compiler, rejects));
-console.log(`editor parity: ${swept} swept files show no error the compiler does not; ${exact} of ${rejects.length} must-reject programs show exactly their golden errors (${knownGaps().length} known gaps, #574)`);
+// `home` is the checkout this script ships in: only another root (osprey-native's
+// overlay) may run with a narrowed index, so a corpus that leaves this repository's
+// index fails here instead of silently dropping the floors.
+export async function runParity({ compiler, root = repo, home = repo, sweep, open }) {
+  const allTracked = tracked(root);
+  assert.ok(allTracked.length > 0, 'git index tracks no files');
+  const required = mustSweep(root);
+  const hasCorpus = required.length > 0;
+  assert.ok(hasCorpus || root !== home, "the book examples and corpus tests are not in this checkout's git index; the sweep cannot narrow here");
+  const rejects = tracked(root, ...REJECTS);
+  const sweepFn = sweep ?? (() => sweepRepository(compiler, root));
+  const swept = assertSweepClean(await sweepFn(), { root, required, trackedFiles: hasCorpus ? null : allTracked });
+  if (!hasCorpus && rejects.length === 0) return { swept, exact: 0, rejects: 0, narrowed: true };
+  if (rejects.length === 0) assertRejectParity(rejects, new Map(), { root, minFiles: MIN_REJECT_FILES });
+  const openFn = open ?? ((files) => openRejects(compiler, files, root));
+  const exact = assertRejectParity(rejects, await openFn(rejects), { root, minFiles: hasCorpus ? MIN_REJECT_FILES : 1, everyGapTracked: hasCorpus });
+  return { swept, exact, rejects: rejects.length, narrowed: !hasCorpus };
+}
+
+async function main() {
+  const { values } = parseArgs({ options: { compiler: { type: 'string' }, root: { type: 'string' } } });
+  assert(values.compiler, 'Pass --compiler <osprey>');
+  const root = values.root ? fs.realpathSync(path.resolve(values.root)) : repo;
+  const result = await runParity({ compiler: path.resolve(values.compiler), root });
+  const suffix = result.narrowed && result.rejects === 0
+    ? '(narrowed index: must-reject corpus not tracked)'
+    : `${result.exact} of ${result.rejects} must-reject programs show exactly their golden errors (${knownGaps(root).length} known gaps, #574)`;
+  console.log(`editor parity: ${result.swept} swept files show no error the compiler does not; ${suffix}`);
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await main();
+}

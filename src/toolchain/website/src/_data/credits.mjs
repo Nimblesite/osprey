@@ -48,6 +48,7 @@ const ORIGINAL_PACKAGES = [
   ["ir_lean", "Osprey (LLVM IR to Lean translator)"],
   ["issue_graph", "Osprey (GitHub issue graph generator)"],
   ["json", "Osprey (JSON codec)"],
+  ["prop", "Osprey (property-based testing and shrinking)"],
   ["uitest", "Osprey (UI test library)"],
   ["vscode", "Osprey (VS Code editor SDK)"],
 ];
@@ -113,7 +114,7 @@ const APPS = [
   ["GPUI host", "GPUI (gpui.rs)", "https://github.com/zed-industries/zed/tree/main/crates/gpui", "contributors of GPUI (Zed Industries)", "Apache-2.0", `${NATIVE_REPO}/tree/main/src/toolchain/hosts/gpui`, "src/toolchain/hosts/gpui/README.md", "binding"],
   ["GPT-2", "GPT-2 (124M)", "https://huggingface.co/openai-community/gpt2", "OpenAI", "MIT", `${REPO}/tree/main/src/osprey/examples/llms/gpt2`, "src/osprey/examples/llms/gpt2/README.md"],
   ["Mathlib port and Proof Workbench", "Lean 4 and Mathlib", "https://github.com/leanprover/lean4", "the Lean and Mathlib developers", "Apache-2.0", `${REPO}/tree/main/src/osprey/examples/proof`, "src/toolchain/website/src/docs/proofs/index.md"],
-  ["Local coding model", "Qwen/Qwen3.8-27B", "https://huggingface.co/Qwen/Qwen3.8-27B", "contributors of Qwen3.8-27B", "Apache-2.0", `${REPO}/blob/main/docs/plans/local-coding-model-and-agent.md`, "docs/plans/local-coding-model-and-agent.md", "port (planned)"],
+  ["Local coding model", "Qwen/Qwen3.8-27B", "https://huggingface.co/Qwen/Qwen3.8-27B", "contributors of Qwen3.8-27B", "Apache-2.0", `${REPO}/blob/main/docs/plans/targets/local-coding-model-and-agent.md`, "docs/plans/targets/local-coding-model-and-agent.md", "port (planned)"],
 ].map(([name, project, projectUrl, authors, license, ospreyUrl, basis, relationship = "port"]) => ({
   name,
   project,

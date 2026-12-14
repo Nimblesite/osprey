@@ -17,7 +17,7 @@ shrink — currently 213 on wasm32 and 285 natively (`src/toolchain/crates/run_t
 override). The floor ratchets up as goldens are added and is never
 lowered to turn a red build green.
 
-The wasm runtime includes strings, persistent collections, JSON, file operations, random/input, test and coverage hooks, the effect-handler stack, profiler stubs, and the browser host bridge. It includes fibers and channels, which run on the one WASI thread in spawn order ([CONCURRENCY-WASM](../language/0011-LightweightFibersAndConcurrency.md#fibers-on-wasm32-concurrency-wasm)). It excludes sockets, HTTP/WebSocket, process APIs, terminal APIs, and general FFI. Effect semantics and capability requirements are defined in [Algebraic Effects](../language/0017-AlgebraicEffects.md); shipped backend support is tracked in [the effects plan](../../plans/algebraic-effects-and-structured-concurrency.md). The compiler rejects unavailable capabilities before emission or linking.
+The wasm runtime includes strings, persistent collections, JSON, file operations, random/input, test and coverage hooks, the effect-handler stack, profiler stubs, and the browser host bridge. It includes fibers and channels, which run on the one WASI thread in spawn order ([CONCURRENCY-WASM](../language/0011-LightweightFibersAndConcurrency.md#fibers-on-wasm32-concurrency-wasm)). It excludes sockets, HTTP/WebSocket, process APIs, terminal APIs, and general FFI. Effect semantics and capability requirements are defined in [Algebraic Effects](../language/0017-AlgebraicEffects.md); shipped backend support is tracked in [the effects plan](../../plans/safety/algebraic-effects-and-structured-concurrency.md). The compiler rejects unavailable capabilities before emission or linking.
 
 ## Target Triple [WASM-TARGET-TRIPLE]
 
@@ -69,7 +69,7 @@ compiler-rt archive.
 
 ## Direct emitter [WASM-TARGET-DIRECT]
 
-Status: specified, not built ([the targets plan](../../plans/compile-targets-and-code-generation.md#direct-wasm-target-wasm-target-direct)). The choice is argued in [WASM-TARGET-DIRECT-WHY](#why-direct-wasm-wasm-target-direct-why).
+Status: specified, not built ([the targets plan](../../plans/targets/compile-targets-and-code-generation.md#direct-wasm-target-wasm-target-direct)). The choice is argued in [WASM-TARGET-DIRECT-WHY](#why-direct-wasm-wasm-target-direct-why).
 
 `--target=wasm32-direct` produces the same kind of module as `wasm32` with no LLVM, clang, `wasm-ld` or WASI sysroot on the machine. It is a second target beside `wasm32`, not a replacement: the two rows of the target table ([TARGET-MODEL](Targets.md#target-description-target-model)) differ only in emitter and steps.
 
@@ -149,9 +149,9 @@ WASI accepts `extern fn perror(message: string) -> Unit` for diagnostics. The co
 
 ## Effect Support [WASM-TARGET-EFFECTS]
 
-Effect meaning is target-independent. WASM supports static discharge and value dispatch. Multishot is deferred ([MULTI-DEFERRED](../language/0017-AlgebraicEffects.md#multiplicity--multi-axis)). A `once` continuation is rejected before linking. The [target error model](../../plans/error-model.md) adds `try` and exact-once abort cleanup without continuation capture ([`abort_needs_no_continuation`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)), and fiber deadlines using the WASI monotonic clock and `poll_oneoff`.
+Effect meaning is target-independent. WASM supports static discharge and value dispatch. Multishot is deferred ([MULTI-DEFERRED](../language/0017-AlgebraicEffects.md#multiplicity--multi-axis)). A `once` continuation is rejected before linking. The [target error model](../../plans/safety/error-model.md) adds `try` and exact-once abort cleanup without continuation capture ([`abort_needs_no_continuation`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)), and fiber deadlines using the WASI monotonic clock and `poll_oneoff`.
 
-[The effects plan](../../plans/algebraic-effects-and-structured-concurrency.md) records the remaining continuation work. A `once` continuation still waits for the target's one-shot stack primitive and is rejected by name until then.
+[The effects plan](../../plans/safety/algebraic-effects-and-structured-concurrency.md) records the remaining continuation work. A `once` continuation still waits for the target's one-shot stack primitive and is rejected by name until then.
 
 ## Memory Backend [WASM-TARGET-MEMORY]
 

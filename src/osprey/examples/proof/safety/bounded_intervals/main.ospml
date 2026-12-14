@@ -1,0 +1,33 @@
+namespace bounded_proof
+
+import bounded::Words
+import bounded::Bounds
+
+probeCovers (oLo, oHi, iLo, iHi) =
+    Bounds::covers (Words::Bound(lo = oLo, hi = oHi), Words::Bound(lo = iLo, hi = iHi))
+
+probeAdd (aLo, aHi, bLo, bHi) =
+    Bounds::add (Words::Bound(lo = aLo, hi = aHi), Words::Bound(lo = bLo, hi = bHi))
+
+probeSub (aLo, aHi, bLo, bHi) =
+    Bounds::subtract (Words::Bound(lo = aLo, hi = aHi), Words::Bound(lo = bLo, hi = bHi))
+
+probeMul (aLo, aHi, bLo, bHi) =
+    Bounds::multiply (Words::Bound(lo = aLo, hi = aHi), Words::Bound(lo = bLo, hi = bHi))
+
+main () =
+    c = probeCovers (0, 10, 2, 5)
+    a = probeAdd (1, 2, 3, 4)
+    s = probeSub (10, 20, 1, 5)
+    m = probeMul (-2, 3, -4, 5)
+    lit = Bounds::literal 7
+    print "${c} ${Bounds::written lit}"
+    match a
+        Words::Known b => print "${Bounds::written b}"
+        Words::Unknown => print "u"
+    match s
+        Words::Known b => print "${Bounds::written b}"
+        Words::Unknown => print "u"
+    match m
+        Words::Known b => print "${Bounds::written b}"
+        Words::Unknown => print "u"

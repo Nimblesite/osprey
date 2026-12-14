@@ -3,6 +3,8 @@
   "scopeName": "source.osprey",
   "fileTypes": ["osp"],
   "patterns": [
+    { "include": "#contracts" },
+    { "include": "#directives" },
     { "include": "#comments" },
     { "include": "#strings" },
     { "include": "#declarations" },
@@ -18,6 +20,91 @@
     { "include": "#identifiers" }
   ],
   "repository": {
+    "contracts": {
+      "comment": "A contract line of spec 0058 ([VERIFY-SURFACE]): `// @law …`, `// @demands …`, `// @requires …`, `// @bound …`. It is a comment to the compiler and a specification to the reader, so it is coloured as code under a contract keyword, never as a comment. Listed before the comment rules, which would otherwise claim the line; `///` documentation is excluded. Only single-line rules are included, so the contract always ends with its line.",
+      "name": "meta.contract.osprey",
+      "begin": "(?<!/)(//)(?!/)\\s*(@(?:law|demands|requires|ensures|recommends|decreases|invariant|type|opaque|reveal|broadcast_group|broadcast|use_group|trigger|coinductive|assert|calc|spec|proof|lemma|ghost|tracked|protocol|bound))\\b",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.contract.osprey"
+        },
+        "2": {
+          "name": "keyword.other.contract.osprey"
+        }
+      },
+      "end": "$",
+      "patterns": [{ "include": "#contract-body" }]
+    },
+    "contract-body": {
+      "comment": "Shared contract expression grammar ([VERIFY-SURFACE]) included by Default, ML, Python, TypeScript and Dart contract grammars so there is one canonical copy.",
+      "patterns": [
+        {
+          "comment": "Single-line strings matched first so `//` or `#` inside a string stays text.",
+          "name": "string.quoted.double.osprey",
+          "match": "\"(?:[^\"\\\\]|\\\\.)*\""
+        },
+        {
+          "name": "string.quoted.single.osprey",
+          "match": "'(?:[^'\\\\]|\\\\.)*'"
+        },
+        {
+          "name": "keyword.control.contract.osprey",
+          "match": "\\b(?:when|in|from|forall|exists|perform|if|else|match|and|or|not)\\b"
+        },
+        {
+          "name": "keyword.other.contract.osprey",
+          "match": "@(?:old|by)\\b"
+        },
+        {
+          "name": "variable.language.result.osprey",
+          "match": "\\bresult\\b"
+        },
+        {
+          "name": "constant.language.boolean.osprey",
+          "match": "\\b(?:true|false|True|False)\\b"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#calls"
+        },
+        {
+          "name": "keyword.operator.range.osprey",
+          "match": "\\.\\."
+        },
+        {
+          "include": "#operators"
+        },
+        {
+          "include": "#type-names"
+        },
+        {
+          "include": "#identifiers"
+        }
+      ]
+    },
+    "directives": {
+      "comment": "The header that chooses how a file is read ([TYPES-DISCIPLINE-SELECT]): `// osprey: types=bounded flavor=ml`. It selects the module's checker, so it is coloured as a directive, never as a comment. Listed before the comment rules.",
+      "name": "meta.directive.osprey",
+      "begin": "(?<!/)(//)(?!/)\\s*(osprey)(:)(?=\\s*[a-z]+=)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.directive.osprey" },
+        "2": { "name": "keyword.other.directive.osprey" },
+        "3": { "name": "punctuation.separator.directive.osprey" }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "match": "([a-z]+)(=)([A-Za-z0-9_@/.-]+)",
+          "captures": {
+            "1": { "name": "variable.parameter.directive.osprey" },
+            "2": { "name": "keyword.operator.assignment.osprey" },
+            "3": { "name": "entity.name.type.discipline.osprey" }
+          }
+        }
+      ]
+    },
     "comments": {
       "patterns": [
         {

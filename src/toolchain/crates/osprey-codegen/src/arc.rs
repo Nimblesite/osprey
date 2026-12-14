@@ -22,7 +22,7 @@ pub(crate) use aliases::{forget as forget_aliases, same_as_word, same_value};
 mod moves;
 mod ownership;
 mod params;
-pub(crate) use borrows::{bind_alias, bind_let, note_rebound};
+pub(crate) use borrows::{bind_alias, bind_let, note_pattern_borrow, note_rebound};
 pub(crate) use params::{
     give_arguments, give_one_argument, infer as infer_owned_parameters, own_named_in_current_frame,
     own_parameter, owns as owns_parameter, owns_a_parameter, scope_parameters,
