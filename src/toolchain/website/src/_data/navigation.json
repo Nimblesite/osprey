@@ -163,6 +163,10 @@
           "url": "/docs/proofs/dependent-types/"
         },
         {
+          "text": "Contracts and property tests",
+          "url": "/docs/proofs/contracts/"
+        },
+        {
           "text": "Kernel, Workbench and Mathlib",
           "url": "/docs/proofs/"
         }

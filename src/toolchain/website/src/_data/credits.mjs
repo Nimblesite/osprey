@@ -48,6 +48,7 @@ const ORIGINAL_PACKAGES = [
   ["ir_lean", "Osprey (LLVM IR to Lean translator)"],
   ["issue_graph", "Osprey (GitHub issue graph generator)"],
   ["json", "Osprey (JSON codec)"],
+  ["prop", "Osprey (property-based testing and shrinking)"],
   ["uitest", "Osprey (UI test library)"],
   ["vscode", "Osprey (VS Code editor SDK)"],
 ];
