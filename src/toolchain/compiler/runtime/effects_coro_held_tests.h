@@ -126,6 +126,23 @@ static int64_t body_with_finally_and_suspend(void *raw) {
   return 0;
 }
 
+// Starts the finalizer body over `env` and parks it at its suspend, with `ctx`
+// as the coroutine's abort record.
+static void abandon_start(AbandonAbortEnv *env, OspAbortCtx *ctx) {
+  env->coro = __osprey_coro_new(NULL);
+  env->ctx = ctx;
+  __osprey_coro_set_abort_ctx(env->coro, ctx);
+  __osprey_coro_start(env->coro, body_with_finally_and_suspend, env, NULL);
+}
+
+// Puts an abort to handler 7 in flight, carrying the managed `payload`.
+static void abandon_in_flight(OspAbortCtx *ctx, int64_t op, void *payload) {
+  ctx->target = 7;
+  ctx->op = op;
+  ctx->payload = (int64_t)(uintptr_t)payload;
+  ctx->drop_fn = osp_release;
+}
+
 // [EFFECTS-FINALLY-TOTAL] An outer abort in flight when `abandon_body` runs
 // stays preserved after cleanup (even if cleanup uses `try`), a new abort
 // raised during `abandon_body` reaches the host thread (never swallowed by
@@ -137,16 +154,10 @@ static void t_abandon_body_preserves_and_forwards_aborts(void) {
   void *outer_payload = osp_alloc_tagged(16, OSP_MEM_RAW);
   OspAbortCtx ctx1 = {0};
   AbandonAbortEnv e1 = {
-      .coro = __osprey_coro_new(NULL),
-      .ctx = &ctx1,
       .clear_during_finally = 1,
   };
-  __osprey_coro_set_abort_ctx(e1.coro, &ctx1);
-  __osprey_coro_start(e1.coro, body_with_finally_and_suspend, &e1, NULL);
-  ctx1.target = 7;
-  ctx1.op = 2;
-  ctx1.payload = (int64_t)(uintptr_t)outer_payload;
-  ctx1.drop_fn = osp_release;
+  abandon_start(&e1, &ctx1);
+  abandon_in_flight(&ctx1, 2, outer_payload);
   __osprey_coro_abort(e1.coro);
   CHECK(e1.ran_finally == 1);
   CHECK(ctx1.target == 7 && ctx1.op == 2);
@@ -161,17 +172,11 @@ static void t_abandon_body_preserves_and_forwards_aborts(void) {
   void *superseded = osp_alloc_tagged(16, OSP_MEM_RAW);
   OspAbortCtx ctx2 = {0};
   AbandonAbortEnv e2 = {
-      .coro = __osprey_coro_new(NULL),
-      .ctx = &ctx2,
       .new_target = 11,
       .new_payload = 555,
   };
-  __osprey_coro_set_abort_ctx(e2.coro, &ctx2);
-  __osprey_coro_start(e2.coro, body_with_finally_and_suspend, &e2, NULL);
-  ctx2.target = 7;
-  ctx2.op = 1;
-  ctx2.payload = (int64_t)(uintptr_t)superseded;
-  ctx2.drop_fn = osp_release;
+  abandon_start(&e2, &ctx2);
+  abandon_in_flight(&ctx2, 1, superseded);
   __osprey_coro_abort(e2.coro);
   CHECK(e2.ran_finally == 1);
   CHECK(ctx2.target == 11 && ctx2.op == 3 && ctx2.payload == 555);
@@ -182,13 +187,10 @@ static void t_abandon_body_preserves_and_forwards_aborts(void) {
   // -> abort is delivered to host thread instead of swallowed by pthread_exit.
   OspAbortCtx ctx3 = {0};
   AbandonAbortEnv e3 = {
-      .coro = __osprey_coro_new(NULL),
-      .ctx = &ctx3,
       .new_target = 13,
       .new_payload = 987,
   };
-  __osprey_coro_set_abort_ctx(e3.coro, &ctx3);
-  __osprey_coro_start(e3.coro, body_with_finally_and_suspend, &e3, NULL);
+  abandon_start(&e3, &ctx3);
   __osprey_coro_abort(e3.coro);
   CHECK(e3.ran_finally == 1);
   CHECK(ctx3.target == 13 && ctx3.op == 3 && ctx3.payload == 987);
