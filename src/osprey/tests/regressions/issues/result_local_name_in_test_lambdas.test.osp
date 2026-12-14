@@ -1,0 +1,56 @@
+// #526: Separate `test(...)` lambdas reusing a local variable name between a
+// `Result` and a plain value must never leak `result_inner` across lambdas.
+
+/// A small managed record for ownership and ARC leak checks.
+type Packet = { tag: string, code: int }
+
+/// Succeeds with an integer payload.
+fn okInt(n) = Success { value: n }
+
+/// Fails with a string error message.
+fn failText(reason) -> Result<string, string> = Error { message: reason }
+
+/// Succeeds with a managed record payload.
+fn okPacket(tag, code) = Success { value: Packet { tag: tag, code: code } }
+
+test("result int local in first lambda", fn() => {
+        let decoded = okInt(7)
+        let matched = match decoded {
+            Success { value: n } => n == 7
+            Error { message: _ } => false
+        }
+        expect(matched, true)
+})
+
+test("plain bool local reuses name", fn() => {
+        let decoded = true
+        expect(decoded, true)
+})
+
+test("plain string local reuses name", fn() => {
+        let decoded = "plain-" + "ok"
+        expect(decoded, "plain-ok")
+})
+
+test("result error local reuses name", fn() => {
+        let decoded = failText("bad-" + "input")
+        let matched = match decoded {
+            Success { value: _ } => false
+            Error { message: m } => m == "bad-input"
+        }
+        expect(matched, true)
+})
+
+test("result record local reuses name", fn() => {
+        let decoded = okPacket("pkt", 42)
+        let summary = match decoded {
+            Success { value: p } => "${p.tag}:${toString(p.code)}"
+            Error { message: _ } => "err"
+        }
+        expect(summary, "pkt:42")
+})
+
+test("plain record local reuses name", fn() => {
+        let decoded = Packet { tag: "raw", code: 9 }
+        expect("${decoded.tag}:${toString(decoded.code)}", "raw:9")
+})

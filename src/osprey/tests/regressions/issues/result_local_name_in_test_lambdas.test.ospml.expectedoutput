@@ -1,0 +1,8 @@
+ok 1 - result int local in first lambda
+ok 2 - plain bool local reuses name
+ok 3 - plain string local reuses name
+ok 4 - result error local reuses name
+ok 5 - result record local reuses name
+ok 6 - plain record local reuses name
+1..6
+# tests=6 passed=6 failed=0 skipped=0
