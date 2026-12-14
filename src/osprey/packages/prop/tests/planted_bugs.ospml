@@ -25,7 +25,7 @@ module PlantedBugs
         Prop::Passed _ => expect ("${name}:passed", "falsified")
         Prop::Vacuous _ => expect ("${name}:vacuous", "falsified")
 
-    fastCfg () = Prop::Config(trials = 300, seed = 7, streamBytes = 256, shrinkBudget = 300, budgetMs = 200)
+    fastCfg () = Prop::Config(trials = 300, seed = 7, streamBytes = 256, shrinkBudget = 300, budgetMs = 0)
 
     hasNulLoop (s, idx, len) = match idx >= len
         true => false

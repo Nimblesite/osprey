@@ -149,7 +149,7 @@ test ("Generators hit Int64/float/NUL boundaries and narrow intIn with zero disc
     hasEmbeddedNul = listLength (filterList (strs, \s => hasNulLoop (s, 0, byteLength s))) > 0
     expect (hasEmbeddedNul, true)
 
-    cfg500 = Prop::Config(trials = 500, seed = 11, streamBytes = 64, shrinkBudget = 100, budgetMs = 500)
+    cfg500 = Prop::Config(trials = 500, seed = 11, streamBytes = 64, shrinkBudget = 100, budgetMs = 0)
     match Prop::check (cfg500, Gen::intIn (-100, 100), \x => "${x}", \x => x >= -100 && x <= 100)
         Prop::Passed info =>
             expect (info.trials, 500)
@@ -186,7 +186,7 @@ test ("Spec 0058 @law runner, vacuity detection, fuzz corpus & passing stateful/
         Prop::Falsified c => expect (c.witness, "20")
         _ => expect ("fuzz_target", "falsified")
 
-    passFuzzCfg = Prop::Config(trials = 60, seed = 3, streamBytes = 64, shrinkBudget = 50, budgetMs = 200)
+    passFuzzCfg = Prop::Config(trials = 60, seed = 3, streamBytes = 64, shrinkBudget = 50, budgetMs = 0)
     match Prop::fuzz (passFuzzCfg, Gen::intIn (0, 14), \x => "${x}", \x => edgeBucket x, \x => x >= 0)
         Prop::Passed info =>
             expect (wrapAdd (info.trials, info.discarded), 60)
@@ -197,7 +197,7 @@ test ("Spec 0058 @law runner, vacuity detection, fuzz corpus & passing stateful/
         Prop::Vacuous v => expect (v.discarded, 60)
         _ => expect ("fuzz_vacuous", "vacuous")
 
-    fiberCfg = Prop::Config(trials = 40, seed = 3, streamBytes = 128, shrinkBudget = 100, budgetMs = 500)
+    fiberCfg = Prop::Config(trials = 40, seed = 3, streamBytes = 128, shrinkBudget = 100, budgetMs = 0)
     match Prop::check (fiberCfg, GenCollections::listOf (6, Gen::intIn (-10, 10)), \xs => "${listLength xs}", \xs => sumFiberOk xs)
         Prop::Passed info => expect (info.trials, 40)
         _ => expect ("fiber_ok", "passed"))
@@ -277,8 +277,10 @@ test ("Exhaustive Rng, ChoiceStream, Gen & GenCollections edge cases", \() =>
     expect (genKind (Gen::run (GenCollections::listOf (-1, Gen::constant 1), emptyStream)), "discard")
     expect (genKind (Gen::run (GenCollections::nonEmptyListOf (0, Gen::constant 1), emptyStream)), "discard")
 
-    tinyCfg = Prop::Config(trials = 5, seed = 1, streamBytes = 0, shrinkBudget = 10, budgetMs = 100)
+    tinyCfg = Prop::Config(trials = 5, seed = 1, streamBytes = 0, shrinkBudget = 10, budgetMs = 0)
     expect (outcomeKind (Prop::check (tinyCfg, \s => Gen::intBoundary s, \x => "${x}", \x => x == 0)), "vacuous")
+    cutCfg = Prop::Config(trials = 50000, seed = 1, streamBytes = 16, shrinkBudget = 10, budgetMs = 1)
+    expect (outcomeKind (Prop::check (cutCfg, Gen::intIn (0, 10), \x => "${x}", \x => x >= 0)), "passed")
     capped = Shrink::reduce ([9, 8, 7, 6], 1, \cs => listLength cs >= 1)
     expect (capped.shrinkSteps <= 1, true)
     expect (Shrink::isSmaller ([], [1]), true)
