@@ -309,10 +309,8 @@ __attribute__((noinline)) static uintptr_t scrub_stack(void) {
 
 // Collects once every fiber has had time to block; a verdict needs a collection.
 static size_t stuck_after_collecting(int channel_waits) {
-  size_t collections = osp_gc_collections();
   wait_for_channel_waits(channel_waits);
-  osp_collect();
-  assert(osp_gc_collections() == collections + 1 && "the collection ran");
+  fiber_test_collect_once();
   return osp_mem_stuck_waits();
 }
 

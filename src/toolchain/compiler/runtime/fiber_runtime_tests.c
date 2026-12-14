@@ -107,7 +107,7 @@ static const char MANAGED_TEXT[] = "managed result";
 
 // Collects once a collection can run: a fiber thread leaving its baton is
 // not parked for an instant, and the collector waits for none.
-static void collect_once(void) {
+void fiber_test_collect_once(void) {
   size_t collections = osp_gc_collections();
   uint64_t deadline = fiber_test_monotonic_ns() + UINT64_C(10000000000);
   while (osp_gc_collections() == collections && fiber_test_monotonic_ns() < deadline) {
@@ -130,7 +130,7 @@ void test_managed_result_is_a_runtime_root(void) {
   // is in the fiber, so the result really is the block's one owner.
   wait_fiber_done(fiber);
   env.value = NULL; // the fiber's result is now the block's only owner
-  collect_once();
+  fiber_test_collect_once();
   int64_t first = fiber_await(fiber);
   int64_t second = fiber_await(fiber);
   assert(first == second && first != 0 && "every await answers the same reference");

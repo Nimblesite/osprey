@@ -49,6 +49,9 @@ void test_alloc_fail_off(void);
 // zero-wait checks.
 uint64_t fiber_test_monotonic_ns(void);
 int64_t fiber_test_clock_now(void);
+// Collects exactly once, retrying while a fiber thread leaving its baton
+// keeps the collector from stopping the world (fiber_runtime_tests.c).
+void fiber_test_collect_once(void);
 void fiber_test_clock_freeze(int64_t tick);
 void fiber_test_clock_unfreeze(void);
 
