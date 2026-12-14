@@ -7,7 +7,7 @@ fn grab(a) -> A<string> = match a {
     Off { n } => Off { n: n }
 }
 
-fn duplicateField(a: A<string>) -> Pair = match a {
+fn duplicateField(a) -> Pair = match a {
     On { m } => Pair { first: m, second: m }
     Off { n } => Pair { first: toString(n), second: "" }
 }
