@@ -59,10 +59,9 @@ fn last_read(cg: &Codegen, name: &str) -> bool {
         || (movable.names_it(name) && super::moves::other_use(cg, name).is_none())
 }
 
-/// Whether the ledger holds `operand` as a value this function owns outright
-/// and nothing reads again. One it never named is in the region that runs once
-/// per pass through here: no loop body has opened since. One it named, a
-/// binding or an owned parameter, is at its last read.
+/// Whether the ledger holds `operand` as a value this function owns outright in
+/// the innermost scope frame (no loop body has opened since) and nothing reads
+/// again [MEM-OWNERSHIP-STATIC-SAFETY].
 fn owned_at_last_read(cg: &Codegen, operand: &str) -> bool {
     let scope = cg
         .arc
@@ -70,15 +69,11 @@ fn owned_at_last_read(cg: &Codegen, operand: &str) -> bool {
         .iter()
         .rposition(|kind| *kind == FrameKind::Scope);
     let inner = scope.unwrap_or(0);
-    let frames = cg.arc.frames.iter().enumerate();
-    frames.into_iter().any(|(depth, frame)| {
+    cg.arc.frames.iter().skip(inner).any(|frame| {
         frame.iter().any(|e| {
             e.operand == operand
                 && !e.lent
-                && match &e.name {
-                    Some(name) => last_read(cg, name),
-                    None => depth >= inner,
-                }
+                && e.name.as_deref().is_none_or(|name| last_read(cg, name))
         })
     })
 }

@@ -1,0 +1,4 @@
+34:8: ownership: a value needs a second owner in `stealParamInMatch`: it is given to a function that takes ownership of it [MEM-OWNERSHIP-STATIC]
+46:8: ownership: `b` needs a second owner in `stealParamInBlock`: it is given to a function that takes ownership of it [MEM-OWNERSHIP-STATIC]
+57:8: ownership: `b` needs a second owner in `stealLocalInBlock`: it is given to a function that takes ownership of it [MEM-OWNERSHIP-STATIC]
+71:16: ownership: `b` needs a second owner in `stealAcrossLoop`: it is given to a function that takes ownership of it [MEM-OWNERSHIP-STATIC]

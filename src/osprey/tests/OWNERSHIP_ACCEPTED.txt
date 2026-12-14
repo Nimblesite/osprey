@@ -168,6 +168,7 @@ regressions/issues/string_index.test.osp
 regressions/issues/string_index.test.ospml
 regressions/issues/string_interpolation_concat_parts.test.osp
 regressions/issues/unannotated_record_string_payload.test.ts
+regressions/ownership/field_take_live.test.osp
 regressions/ownership/inherited_handler_env.test.osp
 regressions/ownership/list_prepend_chunks.test.osp
 regressions/ownership/param_shadows_generic_fn.test.osp

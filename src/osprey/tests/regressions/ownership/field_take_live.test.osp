@@ -1,0 +1,63 @@
+/// Borrowing nested fields across inner blocks, match arms, generic unions and
+/// `forEach` loops must never steal and null the outer slot under
+/// `--memory=ownership` [MEM-OWNERSHIP-STATIC-SAFETY] [MEM-OWNERSHIP-STATIC-PATHS].
+type Leaf = { n: int, text: string }
+type Inner = { leaf: Leaf }
+type Outer = { inner: Inner }
+type Box = Box { leaf: Leaf }
+type PolyBox<T> = Full { value: T } | Empty
+
+/// Allocates a fresh heap string.
+fn makeText(s: string) = "${s}-heap"
+
+/// Builds a two-level record owning a heap `Leaf`.
+fn makeOuter(tag, n) =
+    Outer { inner: Inner { leaf: Leaf { n: n, text: makeText(tag) } } }
+
+/// Inner block borrows `o.inner.leaf`; outer `o` and `alias` remain intact.
+fn innerBlockBorrow() = {
+    let o = makeOuter(tag: "blk", n: 42)
+    let alias = o.inner
+    let seen = {
+        let b = Box { leaf: o.inner.leaf }
+        match b { Box { leaf } => "${leaf.text}" }
+    }
+    "${seen}|${toString(o.inner.leaf.n)}|${alias.leaf.text}"
+}
+
+/// Generic ManagedWord constructor in an inner block borrows `o.inner.leaf`.
+fn genericBlockBorrow() = {
+    let o = makeOuter(tag: "gen", n: 7)
+    let seen = {
+        let b = Full { value: o.inner.leaf }
+        match b {
+            Full { value } => "${value.text}"
+            Empty => "empty"
+        }
+    }
+    "${seen}|${toString(o.inner.leaf.n)}"
+}
+
+/// Same-block match arm borrows `o.inner.leaf`; next statement still reads `o`.
+fn matchArmBorrow() = {
+    let o = makeOuter(tag: "arm", n: 9)
+    let b = match 1 {
+        1 => Box { leaf: o.inner.leaf }
+        _ => Box { leaf: Leaf { n: 0, text: makeText("fallback") } }
+    }
+    let seen = match b { Box { leaf } => "${leaf.text}" }
+    "${seen}|${toString(o.inner.leaf.n)}"
+}
+
+/// Loop body borrows outer `o.inner.leaf` on every iteration with no read after.
+fn loopBorrow() = {
+    let o = makeOuter(tag: "lp", n: 3)
+    let _ = forEach(range(0, 3), fn(i) => {
+        let b = Box { leaf: o.inner.leaf }
+        match b { Box { leaf } => print("${toString(i)}:${leaf.text}") }
+    })
+    0
+}
+
+let _ = loopBorrow()
+print("${innerBlockBorrow()}\n${genericBlockBorrow()}\n${matchArmBorrow()}")
