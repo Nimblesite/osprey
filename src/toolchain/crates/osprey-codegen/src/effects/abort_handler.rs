@@ -159,26 +159,19 @@ pub(super) fn link_abort_node(
     activation_id: &str,
 ) -> String {
     let node = cg.hoist_slot(ABORT_HANDLER_TY);
-    let p0 = cg.emit_reg(format!(
-        "getelementptr {ABORT_HANDLER_TY}, {ABORT_HANDLER_TY}* {node}, i32 0, i32 0"
-    ));
-    let p1 = cg.emit_reg(format!(
-        "getelementptr {ABORT_HANDLER_TY}, {ABORT_HANDLER_TY}* {node}, i32 0, i32 1"
-    ));
-    let p2 = cg.emit_reg(format!(
-        "getelementptr {ABORT_HANDLER_TY}, {ABORT_HANDLER_TY}* {node}, i32 0, i32 2"
-    ));
-    let p3 = cg.emit_reg(format!(
-        "getelementptr {ABORT_HANDLER_TY}, {ABORT_HANDLER_TY}* {node}, i32 0, i32 3"
-    ));
-    let p4 = cg.emit_reg(format!(
-        "getelementptr {ABORT_HANDLER_TY}, {ABORT_HANDLER_TY}* {node}, i32 0, i32 4"
-    ));
-    cg.emit(format!("store i8* {prev}, i8** {p0}"));
-    cg.emit(format!("store i32 {op_id}, i32* {p1}"));
-    cg.emit(format!("store i32 {arm_idx}, i32* {p2}"));
-    cg.emit(format!("store i64 {instance}, i64* {p3}"));
-    cg.emit(format!("store i64 {activation_id}, i64* {p4}"));
+    let fields = [
+        ("i8*", prev.to_owned()),
+        ("i32", op_id.to_string()),
+        ("i32", arm_idx.to_string()),
+        ("i64", instance.to_owned()),
+        ("i64", activation_id.to_owned()),
+    ];
+    for (idx, (ty, val)) in fields.into_iter().enumerate() {
+        let ptr = cg.emit_reg(format!(
+            "getelementptr {ABORT_HANDLER_TY}, {ABORT_HANDLER_TY}* {node}, i32 0, i32 {idx}"
+        ));
+        cg.emit(format!("store {ty} {val}, {ty}* {ptr}"));
+    }
     cg.emit_reg(format!("bitcast {ABORT_HANDLER_TY}* {node} to i8*"))
 }
 
