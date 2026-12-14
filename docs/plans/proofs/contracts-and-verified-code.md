@@ -1,6 +1,6 @@
 # Delivery Plan: Contracts, Verified Code, and Unified Falsification [VERIFY]
 
-**Normative specification:** [0058-ContractsAndVerifiedCode.md](../specs/language/0058-ContractsAndVerifiedCode.md) (`[VERIFY]`).
+**Normative specification:** [0058-ContractsAndVerifiedCode.md](../../specs/language/0058-ContractsAndVerifiedCode.md) (`[VERIFY]`).
 **Status:** Not started (baseline anchored to `v0.41.0` / `9be857582`). Every phase closes **only** when all acceptance gates pass in CI across GC, Perceus ARC, Compile-Time Ownership (where accepted), and WebAssembly (`wasm32`), with `discipline_purity.rs` green and `proof-coverage-floor.json` strictly ratcheted upward.
 
 > **Stabilization override.** The user authorizes this work despite stabilization mode in AGENTS.md. Every other AGENTS.md rule still applies (test-first, no panics, typed `Result`, files < 500 LOC, functions < 20 LOC, zero theory in `src/toolchain/crates/`, no AST changes for flavors or verification, deslop headroom, `EMITTED IR PROVED` ratchet-only, zero new third-party dependencies without strict justification).
@@ -11,11 +11,11 @@
 
 Anchored to the live codebase before Phase 0:
 
-- **Proof kernel & Lean bridge:** `src/osprey/examples/proof/kernel/` and `src/osprey/examples/proof/Makefile`. Phases 3–5 depend on [Milestone 1 (`[PROOF-COMPLETION-KERNEL]`)](proofs/proof-kernel-lean-bridge-and-mathlib.md#milestone-1-complete-the-reference-kernel-proof-completion-kernel) and [Milestone 2 (`[PROOF-COMPLETION-AUTOMATION]`)](proofs/proof-kernel-lean-bridge-and-mathlib.md#milestone-2-author-proofs-from-lean-source-tactics-and-search-proof-source-stages-proof-completion-automation) plus [proof-performance.md](proofs/proof-performance.md) (`[PROOF-PERF]`) for sub-second incremental replay.
+- **Proof kernel & Lean bridge:** `src/osprey/examples/proof/kernel/` and `src/osprey/examples/proof/Makefile`. Phases 3–5 depend on [Milestone 1 (`[PROOF-COMPLETION-KERNEL]`)](proof-kernel-lean-bridge-and-mathlib.md#milestone-1-complete-the-reference-kernel-proof-completion-kernel) and [Milestone 2 (`[PROOF-COMPLETION-AUTOMATION]`)](proof-kernel-lean-bridge-and-mathlib.md#milestone-2-author-proofs-from-lean-source-tactics-and-search-proof-source-stages-proof-completion-automation) plus [proof-performance.md](proof-performance.md) (`[PROOF-PERF]`) for sub-second incremental replay.
 - **Pluggable type disciplines:** Runner & Protocol v2 live in `src/toolchain/crates/osprey-project/src/discipline/{mod,runner,protocol,registry,imports,cache,erase,inputs,prune}.rs`; purity gate lives at `src/toolchain/crates/osprey-project/tests/project_suite/discipline_purity.rs`. Reference disciplines live at `src/osprey/examples/disciplines/{bounded,dependent,lean,passthrough}/`. Today, `@osprey/bounded` scans source lines with text parsing and shells out to `--signature`—**canonical AST export does not exist yet** (closed in Phase 0).
 - **Emitted-IR proof coverage floor (`src/toolchain/benchmarks/proof/proof-coverage-floor.json`):** `all = 5.19%`, `ir = 30.37%` across **91** `ir_proved` functions in 7 CI gates (`scripts/make/proof.mk`). Every phase that adds runtime/codegen/verifier theorems ratchets this floor upward (`[PROOF-COVERAGE-RATCHET]`).
 - **Arithmetic & algebraic effects:** `[ARITH-EFFECT]` (`0037-ArithmeticEffects.md`), `try ... finally`, `ArithFault`, and `[ERR-DEADLINE]` shipped in `v0.41.0`.
-- **Ownership checker:** `[MEM-OWNERSHIP-STATIC]` ([0018-MemoryManagement.md](../specs/compiler/0018-MemoryManagement.md), [memory-safety-and-compile-time-ownership.md](safety/memory-safety-and-compile-time-ownership.md)) underpins linear `@tracked` ghost types in Phase 6.
+- **Ownership checker:** `[MEM-OWNERSHIP-STATIC]` ([0018-MemoryManagement.md](../../specs/compiler/0018-MemoryManagement.md), [memory-safety-and-compile-time-ownership.md](../safety/memory-safety-and-compile-time-ownership.md)) underpins linear `@tracked` ghost types in Phase 6.
 - **Testing & fuzzing gap:** `src/toolchain/Cargo.toml` has **zero** PBT/fuzz crates, `src/osprey/packages/` has **zero** PBT/fuzz packages, and `Makefile`/`scripts/make/` have **zero** fuzz/PBT targets (`osprey hunt` KLEE 3.3 exists under `[SYMEX-TOOL]` without `[SYMEX-HARNESS-TYPED]`). Closed starting in Phase 2.
 
 ---
@@ -104,7 +104,7 @@ Builds Osprey's native, zero-dependency PBT and coverage-guided fuzzing engine e
 ## Phase 3: Program-Level `dependent` Theory (`Int64`, `MathInt`, Inductives, `match`, Collections) + Differential Oracle
 
 **Implements:** `[VERIFY-REAL-SEMANTICS]`, `[VERIFY-EMBEDDING-ARITH]`, `[VERIFY-FALSIFY-DIFFERENTIAL]`
-**Depends on:** [Milestone 1 (`[PROOF-COMPLETION-KERNEL]`)](proofs/proof-kernel-lean-bridge-and-mathlib.md#milestone-1-complete-the-reference-kernel-proof-completion-kernel)
+**Depends on:** [Milestone 1 (`[PROOF-COMPLETION-KERNEL]`)](proof-kernel-lean-bridge-and-mathlib.md#milestone-1-complete-the-reference-kernel-proof-completion-kernel)
 
 Upgrades the `dependent` surface and kernel prelude so kernel definitions can express real Osprey programs faithfully.
 
@@ -152,7 +152,7 @@ Creates `@osprey/contracts` (`src/osprey/packages/contracts/`), closing the gap 
 ## Phase 5: Certified Bit-Vectors (LRAT), Proof-Reconstructing SMT Hammer (Alethe/Z3), `@proof`, and Mariposa Stability Gate
 
 **Implements:** `[VERIFY-PROVERS-BITVEC]`, `[VERIFY-PROVERS-NONLINEAR]`, `[VERIFY-PROVERS-HAMMER]`, `[VERIFY-PROVERS-EXTERNAL]`, `[VERIFY-STABILITY-BROADCAST]`, `[VERIFY-STABILITY-TRIGGERS]`, `[VERIFY-STABILITY-MARIPOSA]`, `[VERIFY-FALSIFY-VERIFIER]`
-**Depends on:** [Milestone 2 (`[PROOF-COMPLETION-AUTOMATION]`)](proofs/proof-kernel-lean-bridge-and-mathlib.md#milestone-2-author-proofs-from-lean-source-tactics-and-search-proof-source-stages-proof-completion-automation)
+**Depends on:** [Milestone 2 (`[PROOF-COMPLETION-AUTOMATION]`)](proof-kernel-lean-bridge-and-mathlib.md#milestone-2-author-proofs-from-lean-source-tactics-and-search-proof-source-stages-proof-completion-automation)
 
 Achieves and surpasses Dafny/Verus SMT automation while strictly enforcing the de Bruijn kernel criterion and eliminating SMT instability.
 

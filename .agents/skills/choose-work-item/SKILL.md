@@ -21,12 +21,15 @@ argument-hint: "easy | hard"
 
 ## 1. Gather candidates
 
+🗺️ **Read [the backlog map](../../../docs/plans/README.md) first ([PLAN-MAP]).** It orders the workstreams, shows which issue is the root of each cluster and names each plan's issues. Take the highest workstream with unclaimed work; inside it, a root issue comes before the issues it blocks.
+
 ```sh
 gh issue list --repo Nimblesite/osprey --state open --limit 200 \
   --json number,title,labels,author,createdAt,comments,reactionGroups,body
-grep -c '^\s*- \[ \]' docs/plans/*.md          # open plan items
-grep -c '^\s*- \[x\]' docs/plans/*.md          # done plan items
+grep -c '^\s*- \[ \]' docs/plans/*/*.md        # open items per plan (plans hold open work only)
 ```
+
+An open issue the map does not list is new: add it to its workstream in the map and to its plan's **Open issues** line before you choose.
 
 Then check Too Many Cooks (`status`): drop anything another agent has locked or named in a recent message.
 
@@ -45,7 +48,7 @@ Candidates also come from the [factory's quality goal](../factory/SKILL.md#-goal
 
 Highest first:
 
-1. **Nearly finished plans:** at least 80% ticked with three or fewer open items, each small.
+1. **The map's [quick wins](../../../docs/plans/README.md#quick-wins-easy-mode)**, then plan sections with three or fewer open items, each small.
 2. **Community issues:** author is not `MelbourneDeveloper` or a bot, with a clear repro or request and a small, local fix (one area, under ~200 lines).
 3. **Docs:** a wrong, stale or missing page, a dead link, or a spec that no longer matches the code (`/spec-check`).
 4. **Small bugs:** a `bug` with a one-file repro and an obvious owner module.
@@ -56,7 +59,7 @@ Tie-break: oldest community issue first, then the most 👍.
 
 Highest first:
 
-1. **Blockers:** an issue or plan item that other issues, plans, agents or users are waiting on. Count references (`gh search issues "#<n>" --repo Nimblesite/osprey`), "blocked by" lines in plans, and requests on TMC.
+1. **Blockers:** the root issue of the highest workstream in the map's [order of attack](../../../docs/plans/README.md#order-of-attack), or any issue or plan item that other issues, plans, agents or users are waiting on. Count references (`gh search issues "#<n>" --repo Nimblesite/osprey`), "blocked by" lines in plans, and requests on TMC.
 2. **Fundamental language hurdles:** AST or type-checker changes, deep codegen or runtime bugs, compiler refactors, rebuilds of a broken subsystem, a proof-coverage gain ([PROOF-COVERAGE-RATCHET]).
 3. **Wide reach:** affects every flavor or every target, or every program that uses a common feature.
 
@@ -70,4 +73,4 @@ Tie-break: the item that unblocks the most other items, then the most 👍 and c
 
 ## 5. Report
 
-One line: the item (issue link or plan file and item), the mode, and why it won. Then start it: bugs go through `/fix-bug` (test first), the rest straight to work. Mid-item, run only its own test or repro; when it is done, run once the tests related to the touched code. ❌ `make ci`, `make test` or whole-repo suites: they run once, in `/release`. Done means tested and committed; tick the plan item or comment the commit SHA on the issue. ❌ closing issues: only `verify-release` closes them.
+One line: the item (issue link or plan file and item), the mode, and why it won. Then start it: bugs go through `/fix-bug` (test first), the rest straight to work. Mid-item, run only its own test or repro; when it is done, run once the tests related to the touched code. ❌ `make ci`, `make test` or whole-repo suites: they run once, in `/release`. Done means tested and committed: delete the finished plan item (a plan holds open work only; delete the plan with its last item) and comment the commit SHA on the issue. ❌ closing issues: only `verify-release` closes them.

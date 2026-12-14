@@ -1,6 +1,6 @@
 # Contracts and Verified Code [VERIFY]
 
-**Status:** Normative specification. Delivery phases, dependencies, and acceptance gates live in [the contracts and verified code plan](../../plans/contracts-and-verified-code.md). This specification defines required behavior; it does not claim implementation.
+**Status:** Normative specification. Delivery phases, dependencies, and acceptance gates live in [the contracts and verified code plan](../../plans/proofs/contracts-and-verified-code.md). This specification defines required behavior; it does not claim implementation.
 
 ## 1. Problem and Goal [VERIFY-GOAL]
 

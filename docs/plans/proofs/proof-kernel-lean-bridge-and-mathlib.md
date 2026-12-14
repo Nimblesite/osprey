@@ -2,7 +2,7 @@
 
 **Open issues:** [#347](https://github.com/Nimblesite/osprey/issues/347) proof kernel and plan open records · [#463](https://github.com/Nimblesite/osprey/issues/463) `synth_proof`: reflect DynamicsMath, EqMath and Channels · [#573](https://github.com/Nimblesite/osprey/issues/573) coverage campaign: IR proofs for 49 proof programs · [#429](https://github.com/Nimblesite/osprey/issues/429) workbench lessons: caret stays at 0
 
-Contract: [spec 0055](../../specs/language/0055-ProofKernelAndLeanBridge.md) · [spec 0049](../../specs/language/0049-DependentTypesAndProofs.md) · [spec 0050](../../specs/language/0050-TypeDisciplines.md) · [spec 0051](../../specs/applications/0051-ProofWorkbench.md) · [spec 0052](../../specs/applications/0052-WorkbenchLessons.md) · [MATH-CODE](../../specs/tooling/MathToCode.md) · [IR-LEAN](../../specs/tooling/IrToLean.md).
+Contract: [spec 0055](../../specs/language/0055-ProofKernelAndLeanBridge.md) · [spec 0049](../../specs/language/0049-DependentTypesAndProofs.md) · [spec 0050](../../specs/language/0050-TypeDisciplines.md) · [spec 0051](https://github.com/Nimblesite/osprey-native/blob/main/docs/specs/applications/0051-ProofWorkbench.md) · [spec 0052](https://github.com/Nimblesite/osprey-native/blob/main/docs/specs/applications/0052-WorkbenchLessons.md) · [MATH-CODE](../../specs/tooling/MathToCode.md) · [IR-LEAN](../../specs/tooling/IrToLean.md).
 
 ## Goal
 
@@ -69,7 +69,7 @@ The comparison is the production synth modules of `4f8ad8a14` against the Lean s
 
 ## Proof workbench and lessons [WORKBENCH-AIM]
 
-The application reads and writes only `.lean` as proof text, never parses, elaborates or judges it, and no service exists that only it can call ([WORKBENCH-NO-SPECIAL]). Visual oracle: [Paper & Slate handoff](../../designs/proof-workbench/README.md). `src/osprey/workbench/src/` today holds the format-1 engine (`app.ospml`, `judge.ospml`, `lesson.ospml`, `tutor.ospml`, `verdict.ospml` with `Elaborate`); there is no `document.ospml`, `lean.ospml`, `library.ospml` or `hosts/`.
+The application reads and writes only `.lean` as proof text, never parses, elaborates or judges it, and no service exists that only it can call ([WORKBENCH-NO-SPECIAL]). Visual oracle: [Paper & Slate handoff](https://github.com/Nimblesite/osprey-native/blob/main/docs/designs/proof-workbench/README.md). `src/osprey/workbench/src/` today holds the format-1 engine (`app.ospml`, `judge.ospml`, `lesson.ospml`, `tutor.ospml`, `verdict.ospml` with `Elaborate`); there is no `document.ospml`, `lean.ospml`, `library.ospml` or `hosts/`.
 
 - [ ] `src/osprey/workbench/src/document.ospml` `Document`: text and cursor, open and save as bytes, no parsing; byte-identical round trip over every `.lean` fixture in `src/toolchain/benchmarks/proof/tools/`. Acceptance: open then save equals the fixture bytes for all 22 files. [WORKBENCH-DOCUMENT]
 - [ ] `src/osprey/workbench/src/lean.ospml` `Lean`: `LeanCheck`/`LeanGoals` requests carrying a revision ticket; an older completion is dropped; `Unavailable` without a toolchain. Acceptance: fixture test drops a stale ticket. [WORKBENCH-CHECK]

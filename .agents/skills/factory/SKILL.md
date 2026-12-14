@@ -1,14 +1,14 @@
 ---
 name: factory
 description: Runs unattended for a set number of hours, looping choose-work-item (easy or hard) to pick, fix, test and commit one item after another, synchronized with every other factory agent on Too Many Cooks, then all agents switch to one release together. Use when the user says "factory", "run the factory", "work for N hours", or "grind through issues".
-argument-hint: "<hours> easy | hard [docs/plans/<file>.md | #<n> #<n> ...]"
+argument-hint: "<hours> easy | hard [docs/plans/<group>/<file>.md | #<n> #<n> ...]"
 ---
 
 # Factory
 
 `/factory 4 hard`, `/factory 2 easy docs/plans/delivery/ci-reliability.md` or `/factory 3 hard #371 #412`. Missing hours → 2; missing mode → `hard`.
 
-**Scope (optional):** a plan file or a list of GitHub issues. Given one, work only from it, ordered by the mode's scoring in `choose-work-item` (open unchecked plan items, or open issues); skip anything another agent has claimed or locked. Scope exhausted → fall back to `/choose-work-item <mode>` for the rest of the run.
+**Scope (optional):** a plan file or a list of GitHub issues; [the backlog map](../../../docs/plans/README.md) gives a ready scope for each workstream, in priority order. Given one, work only from it, ordered by the mode's scoring in `choose-work-item` (open unchecked plan items, or open issues); skip anything another agent has claimed or locked. Scope exhausted → fall back to `/choose-work-item <mode>` for the rest of the run.
 
 ```
 one branch → join or set the SHARED deadline on TMC → loop { choose → do → check → commit } until deadline
