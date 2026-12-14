@@ -306,4 +306,23 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn contracts_and_directives_override_comment_highlight() {
+        let captures = highlight_captures(
+            "// osprey: types=contracts\n// @law lo <= clamp(x, lo, hi)\n// plain comment\n",
+        );
+        assert!(
+            captures.contains(&("preproc".into(), "// osprey: types=contracts".into())),
+            "directive should capture @preproc: {captures:?}"
+        );
+        assert!(
+            captures.contains(&("attribute".into(), "// @law lo <= clamp(x, lo, hi)".into())),
+            "contract should capture @attribute: {captures:?}"
+        );
+        assert!(
+            !captures.contains(&("attribute".into(), "// plain comment".into())),
+            "plain comment must not capture @attribute: {captures:?}"
+        );
+    }
 }

@@ -17,7 +17,57 @@ const syntaxesDir = path.join(extensionRoot, "syntaxes");
 const GRAMMARS: Record<string, string> = {
   "source.osprey": "osprey.tmGrammar.json",
   "source.osprey-ml": "osprey-ml.tmLanguage.json",
+  "osprey.contracts.python": "osprey-contracts-python.injection.tmLanguage.json",
+  "osprey.contracts.slash": "osprey-contracts-slash.injection.tmLanguage.json",
 };
+
+const INJECTIONS: Record<string, string[]> = {
+  "source.python": ["osprey.contracts.python"],
+  "source.ts": ["osprey.contracts.slash"],
+  "source.tsx": ["osprey.contracts.slash"],
+  "source.dart": ["osprey.contracts.slash"],
+};
+
+function hostGrammarStub(scopeName: string): vsctm.IRawGrammar | null {
+  if (scopeName === "source.python") {
+    return vsctm.parseRawGrammar(
+      JSON.stringify({
+        scopeName,
+        patterns: [
+          { name: "string.quoted.double.python", match: '"(?:[^"\\\\]|\\\\.)*"' },
+          { name: "string.quoted.single.python", match: "'(?:[^'\\\\]|\\\\.)*'" },
+          { name: "comment.line.number-sign.python", match: "#.*$" },
+        ],
+      }),
+      `${scopeName}.tmLanguage.json`,
+    );
+  }
+  if (
+    scopeName === "source.ts" ||
+    scopeName === "source.tsx" ||
+    scopeName === "source.dart"
+  ) {
+    return vsctm.parseRawGrammar(
+      JSON.stringify({
+        scopeName,
+        patterns: [
+          { name: "string.quoted.double.host", match: '"(?:[^"\\\\]|\\\\.)*"' },
+          { name: "string.quoted.single.host", match: "'(?:[^'\\\\]|\\\\.)*'" },
+          {
+            name: "comment.block.documentation.host",
+            begin: "/\\*\\*",
+            end: "\\*/",
+          },
+          { name: "comment.block.host", begin: "/\\*", end: "\\*/" },
+          { name: "comment.line.documentation.host", match: "///.*$" },
+          { name: "comment.line.double-slash.host", match: "//.*$" },
+        ],
+      }),
+      `${scopeName}.tmLanguage.json`,
+    );
+  }
+  return null;
+}
 
 /**
  * One token: its raw text, its scopes with the grammar's root scope dropped,
@@ -49,13 +99,14 @@ async function loadRegistry(): Promise<vsctm.Registry> {
       createOnigScanner: (sources) => new oniguruma.OnigScanner(sources),
       createOnigString: (value) => new oniguruma.OnigString(value),
     }),
+    getInjections: (scope) => INJECTIONS[scope] ?? [],
     loadGrammar: async (scope) => {
       const file = GRAMMARS[scope];
-      if (!file) {
-        return null;
+      if (file) {
+        const full = path.join(syntaxesDir, file);
+        return vsctm.parseRawGrammar(fs.readFileSync(full, "utf8"), full);
       }
-      const full = path.join(syntaxesDir, file);
-      return vsctm.parseRawGrammar(fs.readFileSync(full, "utf8"), full);
+      return hostGrammarStub(scope);
     },
   });
 }

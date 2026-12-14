@@ -4,6 +4,7 @@
   "fileTypes": ["ospml"],
   "patterns": [
     { "include": "#contracts" },
+    { "include": "#contracts-block" },
     { "include": "#directives" },
     { "include": "#comments" },
     { "include": "#interpolated-strings" },
@@ -33,6 +34,23 @@
         }
       },
       "end": "$",
+      "patterns": [{ "include": "#contract-body" }]
+    },
+    "contracts-block": {
+      "comment": "Spec 0058 block contracts in Osprey ML: `(* @law … *)`, `(* @requires … *)`. Excludes `(** … *)` documentation comments.",
+      "name": "meta.contract.osprey-ml",
+      "begin": "(\\(\\*)(?!\\*)\\s*(@(?:law|demands|requires|ensures|recommends|decreases|invariant|type|opaque|reveal|broadcast_group|broadcast|use_group|trigger|coinductive|assert|calc|spec|proof|lemma|ghost|tracked|protocol|bound))\\b",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.contract.osprey-ml" },
+        "2": { "name": "keyword.other.contract.osprey-ml" }
+      },
+      "end": "\\*\\)",
+      "endCaptures": {
+        "0": { "name": "punctuation.definition.contract.osprey-ml" }
+      },
+      "patterns": [{ "include": "#contract-body" }]
+    },
+    "contract-body": {
       "patterns": [
         {
           "comment": "A string of one line; matched first so a `//` inside it is text.",
@@ -56,6 +74,16 @@
         },
         {
           "include": "#booleans"
+        },
+        {
+          "match": "\\b([a-z_][a-zA-Z0-9_]*)\\s*(?=\\()",
+          "captures": {
+            "1": { "name": "entity.name.function.osprey-ml" }
+          }
+        },
+        {
+          "name": "keyword.operator.range.osprey-ml",
+          "match": "\\.\\."
         },
         {
           "include": "#operators"

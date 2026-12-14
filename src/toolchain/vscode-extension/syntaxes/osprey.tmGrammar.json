@@ -61,6 +61,10 @@
           "include": "#calls"
         },
         {
+          "name": "keyword.operator.range.osprey",
+          "match": "\\.\\."
+        },
+        {
           "include": "#operators"
         },
         {

@@ -112,6 +112,22 @@
         "language": "osprey-ml",
         "scopeName": "source.osprey-ml",
         "path": "./syntaxes/osprey-ml.tmLanguage.json"
+      },
+      {
+        "scopeName": "osprey.contracts.python",
+        "path": "./syntaxes/osprey-contracts-python.injection.tmLanguage.json",
+        "injectTo": [
+          "source.python"
+        ]
+      },
+      {
+        "scopeName": "osprey.contracts.slash",
+        "path": "./syntaxes/osprey-contracts-slash.injection.tmLanguage.json",
+        "injectTo": [
+          "source.ts",
+          "source.tsx",
+          "source.dart"
+        ]
       }
     ],
     "snippets": [

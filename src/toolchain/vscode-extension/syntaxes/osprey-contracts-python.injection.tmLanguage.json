@@ -1,0 +1,97 @@
+{
+  "name": "Osprey Contracts (Python flavor)",
+  "scopeName": "osprey.contracts.python",
+  "injectionSelector": "L:source.python -comment -string",
+  "patterns": [
+    { "include": "#contracts" },
+    { "include": "#directives" }
+  ],
+  "repository": {
+    "contracts": {
+      "comment": "Spec 0058 ([VERIFY-SURFACE]) contracts in Python-flavor Osprey: `# @law …`, `# @demands …`, `# @requires …`, `# @ensures …`, `# @bound …`. Injected ahead of Python's `#` comment rule so contracts highlight as code, never as comments; `##` remarks stay comments.",
+      "name": "meta.contract.osprey-python",
+      "begin": "(?<!#)(#)(?!#)\\s*(@(?:law|demands|requires|ensures|recommends|decreases|invariant|type|opaque|reveal|broadcast_group|broadcast|use_group|trigger|coinductive|assert|calc|spec|proof|lemma|ghost|tracked|protocol|bound))\\b",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.contract.osprey-python" },
+        "2": { "name": "keyword.other.contract.osprey-python" }
+      },
+      "end": "$",
+      "patterns": [{ "include": "#contract-body" }]
+    },
+    "directives": {
+      "comment": "File-header discipline/flavor selector ([TYPES-DISCIPLINE-SELECT]): `# osprey: flavor=python types=contracts`.",
+      "name": "meta.directive.osprey-python",
+      "begin": "(?<!#)(#)(?!#)\\s*(osprey)(:)(?=\\s*[a-z]+=)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.directive.osprey-python" },
+        "2": { "name": "keyword.other.directive.osprey-python" },
+        "3": { "name": "punctuation.separator.directive.osprey-python" }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "match": "([a-z]+)(=)([A-Za-z0-9_@/.-]+)",
+          "captures": {
+            "1": { "name": "variable.parameter.directive.osprey-python" },
+            "2": { "name": "keyword.operator.assignment.osprey-python" },
+            "3": { "name": "entity.name.type.discipline.osprey-python" }
+          }
+        }
+      ]
+    },
+    "contract-body": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.osprey-python",
+          "match": "\"(?:[^\"\\\\]|\\\\.)*\""
+        },
+        {
+          "name": "string.quoted.single.osprey-python",
+          "match": "'(?:[^'\\\\]|\\\\.)*'"
+        },
+        {
+          "name": "keyword.control.contract.osprey-python",
+          "match": "\\b(?:when|in|from|forall|exists|perform|if|else|match|and|or|not)\\b"
+        },
+        {
+          "name": "keyword.other.contract.osprey-python",
+          "match": "@(?:old|by)\\b"
+        },
+        {
+          "name": "variable.language.result.osprey-python",
+          "match": "\\bresult\\b"
+        },
+        {
+          "name": "constant.language.boolean.osprey-python",
+          "match": "\\b(?:True|False|true|false)\\b"
+        },
+        {
+          "name": "constant.numeric.osprey-python",
+          "match": "\\b(?:0x[0-9a-fA-F_]+|[0-9][0-9_]*(?:\\.[0-9][0-9_]*)?)\\b"
+        },
+        {
+          "match": "\\b([a-z_][a-zA-Z0-9_]*)\\s*(?=\\()",
+          "captures": {
+            "1": { "name": "entity.name.function.osprey-python" }
+          }
+        },
+        {
+          "name": "keyword.operator.range.osprey-python",
+          "match": "\\.\\."
+        },
+        {
+          "name": "keyword.operator.osprey-python",
+          "match": "(==|!=|<=|>=|&&|\\|\\||=>|->|::|<|>|[+\\-*/%!])"
+        },
+        {
+          "name": "entity.name.type.osprey-python",
+          "match": "\\b[A-Z][a-zA-Z0-9_]*\\b"
+        },
+        {
+          "name": "variable.other.osprey-python",
+          "match": "\\b[a-z_][a-zA-Z0-9_]*\\b"
+        }
+      ]
+    }
+  }
+}

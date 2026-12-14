@@ -67,23 +67,42 @@ test("code in the editor is coloured like code on the website", () => {
     assert.equal(scopeColour(scope)?.foreground, tokens.get(role), `${scope} is --${role}`);
   }
   assert.equal(scopeColour("comment.block.osprey")?.fontStyle, "italic");
-  // [VERIFY-SURFACE] A contract keyword is neither comment-coloured nor keyword-coloured, in both flavors.
-  for (const scope of ["keyword.other.contract.osprey", "keyword.other.contract.osprey-ml", "punctuation.definition.contract.osprey"]) {
+  // [VERIFY-SURFACE] A contract keyword is neither comment-coloured nor keyword-coloured, in all flavors.
+  for (const scope of [
+    "keyword.other.contract.osprey",
+    "keyword.other.contract.osprey-ml",
+    "keyword.other.contract.osprey-python",
+    "keyword.other.contract.osprey-slash",
+    "punctuation.definition.contract.osprey",
+    "punctuation.definition.contract.osprey-python",
+    "punctuation.definition.contract.osprey-slash",
+  ]) {
     assert.equal(scopeColour(scope)?.foreground, tokens.get("tertiary-container"), `${scope} is --tertiary-container`);
     assert.equal(scopeColour(scope)?.fontStyle, "bold");
     assert.notEqual(scopeColour(scope)?.foreground, tokens.get("syntax-comment"));
     assert.notEqual(scopeColour(scope)?.foreground, tokens.get("syntax-keyword"));
   }
+  for (const scope of ["keyword.other.directive.osprey", "keyword.other.directive.osprey-python", "keyword.other.directive.osprey-slash"]) {
+    assert.equal(scopeColour(scope)?.foreground, tokens.get("primary-container"), `${scope} is --primary-container`);
+    assert.equal(scopeColour(scope)?.fontStyle, "bold");
+  }
+  assert.equal(scopeColour("variable.language.result.osprey")?.foreground, tokens.get("primary"));
+  assert.equal(scopeColour("variable.language.result.osprey")?.fontStyle, "italic");
   assert.equal(scopeColour("storage.modifier.static.osprey")?.foreground, tokens.get("syntax-keyword"));
   assert.equal(scopeColour("punctuation.definition.template-expression.begin.osprey")?.foreground, tokens.get("syntax-operator"));
   assert.equal(scopeColour("punctuation.accessor.osprey")?.foreground, tokens.get("on-surface-variant"));
 });
 
 test("every scope the Osprey grammars emit has a colour", () => {
-  for (const grammar of ["osprey.tmGrammar.json", "osprey-ml.tmLanguage.json"]) {
+  for (const grammar of [
+    "osprey.tmGrammar.json",
+    "osprey-ml.tmLanguage.json",
+    "osprey-contracts-python.injection.tmLanguage.json",
+    "osprey-contracts-slash.injection.tmLanguage.json",
+  ]) {
     const scopes = [...read(`../syntaxes/${grammar}`).matchAll(/"name":\s*"([^"]+)"/gu)].flatMap(([, names]) => names.split(/\s+/u))
       .filter((scope) => scope.includes(".") && !scope.startsWith("meta.") && !scope.startsWith("source."));
-    assert.ok(scopes.length > 20, `${grammar} emits scopes`);
+    assert.ok(scopes.length > (grammar.includes("injection") ? 10 : 20), `${grammar} emits scopes`);
     const uncoloured = [...new Set(scopes.filter((scope) => !scopeColour(scope)))];
     assert.deepEqual(uncoloured, [], `${grammar}: ${uncoloured.join(", ")}`);
   }

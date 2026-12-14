@@ -434,6 +434,7 @@ suite("TextMate grammars", () => {
           `punctuation.definition.contract.${flavor}`,
         );
       }
+      assertScoped(on(1), "clamp", "entity.name.function");
       assertScoped(on(1), "when", "keyword.control.contract");
       assertEveryScoped(on(1), "<=", "keyword.operator");
       assertScoped(on(2), "!=", "keyword.operator");
@@ -442,6 +443,7 @@ suite("TextMate grammars", () => {
       assertScoped(on(3), "@old", "keyword.other.contract");
       assertScoped(on(3), "@by", "keyword.other.contract");
       assertScoped(on(4), "in", "keyword.control.contract");
+      assertScoped(on(4), "..", "keyword.operator.range");
       assertScoped(on(4), "100", "constant.numeric");
       assertScoped(on(5), "forall", "keyword.control.contract");
       assertScoped(on(5), "perform", "keyword.control.contract");
@@ -498,6 +500,130 @@ suite("TextMate grammars", () => {
         !after
           .filter((t) => t.line === 2)
           .some((t) => t.scopes.includes(contract)),
+      );
+    });
+  }
+
+  test("osprey-ml block contracts (* @law ... *) highlight as code while (** doc *) stays comment", async () => {
+    const grammar = await grammarFor("source.osprey-ml");
+    const tokens = tokenize(
+      grammar,
+      [
+        "(* @law clamp(x, lo, hi) >= lo when lo <= hi *)",
+        "(** @law doc comment stays doc comment *)",
+        "(* ordinary block comment *)",
+      ].join("\n"),
+    );
+    const on = (line: number) => tokens.filter((t) => t.line === line);
+    for (const token of on(1)) {
+      assert.ok(
+        token.scopes.includes("meta.contract.osprey-ml") &&
+          !token.scopes.join("|").includes("comment"),
+        `line 1 ${JSON.stringify(token.text)} is contract, got ${token.scopes.join("|")}`,
+      );
+    }
+    assertScoped(on(1), "@law", "keyword.other.contract.osprey-ml");
+    assertScoped(on(1), "clamp", "entity.name.function.osprey-ml");
+    assertScoped(on(1), "when", "keyword.control.contract.osprey-ml");
+    for (const line of [2, 3]) {
+      for (const token of on(line)) {
+        assert.ok(
+          token.scopes.join("|").includes("comment") &&
+            !token.scopes.includes("meta.contract.osprey-ml"),
+          `line ${line} ${JSON.stringify(token.text)} stays comment, got ${token.scopes.join("|")}`,
+        );
+      }
+    }
+  });
+
+  test("Python flavor injection grammar highlights # @law and # osprey: contracts, never inside strings", async () => {
+    const grammar = await grammarFor("source.python");
+    const tokens = tokenize(
+      grammar,
+      [
+        "# osprey: flavor=python types=contracts",
+        "# @law lo <= clamp(x, lo, hi) <= hi when lo <= hi",
+        "# @ensures result == @old(total) + 1",
+        "# ordinary remark about @law",
+        "## double-hash remark about @law",
+        's = "# @law inside string stays string"',
+      ].join("\n"),
+    );
+    const on = (line: number) => tokens.filter((t) => t.line === line);
+    assertScoped(on(1), "osprey", "keyword.other.directive.osprey-python");
+    assertScoped(on(1), "contracts", "entity.name.type.discipline.osprey-python");
+    for (const line of [2, 3]) {
+      for (const token of on(line)) {
+        assert.ok(
+          token.scopes.includes("meta.contract.osprey-python") &&
+            !token.scopes.join("|").includes("comment"),
+          `py line ${line} ${JSON.stringify(token.text)} is contract, got ${token.scopes.join("|")}`,
+        );
+      }
+    }
+    assertScoped(on(2), "@law", "keyword.other.contract.osprey-python");
+    assertScoped(on(2), "clamp", "entity.name.function.osprey-python");
+    assertScoped(on(2), "when", "keyword.control.contract.osprey-python");
+    assertScoped(on(3), "result", "variable.language.result.osprey-python");
+    assertScoped(on(3), "@old", "keyword.other.contract.osprey-python");
+    for (const line of [4, 5]) {
+      for (const token of on(line)) {
+        assert.ok(
+          token.scopes.join("|").includes("comment") &&
+            !token.scopes.includes("meta.contract.osprey-python"),
+          `py line ${line} stays comment, got ${token.scopes.join("|")}`,
+        );
+      }
+    }
+    assert.ok(
+      on(6).every((t) => !t.scopes.includes("meta.contract.osprey-python")),
+      "string literal containing # @law must not trigger contract injection",
+    );
+  });
+
+  for (const hostScope of ["source.ts", "source.tsx", "source.dart"] as const) {
+    test(`${hostScope} injection grammar highlights // @law, /* @requires */ and // osprey: directives`, async () => {
+      const grammar = await grammarFor(hostScope);
+      const tokens = tokenize(
+        grammar,
+        [
+          "// osprey: flavor=typescript types=contracts",
+          "// @law lo <= clamp(x, lo, hi) <= hi when lo <= hi",
+          "/* @requires x in 0..100 */",
+          "// plain remark about @law",
+          "/// @law doc comment stays doc",
+          "/** @requires jsdoc stays doc */",
+          'const s = "// @law inside string";',
+        ].join("\n"),
+      );
+      const on = (line: number) => tokens.filter((t) => t.line === line);
+      assertScoped(on(1), "osprey", "keyword.other.directive.osprey-slash");
+      assertScoped(on(1), "contracts", "entity.name.type.discipline.osprey-slash");
+      for (const line of [2, 3]) {
+        for (const token of on(line)) {
+          assert.ok(
+            token.scopes.includes("meta.contract.osprey-slash") &&
+              !token.scopes.join("|").includes("comment"),
+            `${hostScope} line ${line} ${JSON.stringify(token.text)} is contract, got ${token.scopes.join("|")}`,
+          );
+        }
+      }
+      assertScoped(on(2), "@law", "keyword.other.contract.osprey-slash");
+      assertScoped(on(2), "clamp", "entity.name.function.osprey-slash");
+      assertScoped(on(3), "@requires", "keyword.other.contract.osprey-slash");
+      assertScoped(on(3), "..", "keyword.operator.range.osprey-slash");
+      for (const line of [4, 5, 6]) {
+        for (const token of on(line)) {
+          assert.ok(
+            token.scopes.join("|").includes("comment") &&
+              !token.scopes.includes("meta.contract.osprey-slash"),
+            `${hostScope} line ${line} stays comment, got ${token.scopes.join("|")}`,
+          );
+        }
+      }
+      assert.ok(
+        on(7).every((t) => !t.scopes.includes("meta.contract.osprey-slash")),
+        `string literal in ${hostScope} must not trigger contract injection`,
       );
     });
   }
