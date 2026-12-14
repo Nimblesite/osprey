@@ -74,15 +74,28 @@ app.use((req, res, next) => {
     next();
 })
 
-// Health check endpoint
+// Health check endpoint. `compiler` is the bundled `osprey --version` output, so
+// the release smoke test proves the live playground runs this release's compiler.
 app.get('/api', (req, res) => {
     res.json({
         status: 'ok',
         service: 'osprey-web-compiler',
-        version: '0.2.0',
+        compiler: compilerVersion(),
         timestamp: new Date().toISOString()
     })
 })
+
+let compilerVersionText = null
+function compilerVersion() {
+    if (compilerVersionText === null) {
+        try {
+            compilerVersionText = execSync(`${ospreyBinaryPath()} --version`, { encoding: 'utf8', timeout: 10000 }).trim()
+        } catch (error) {
+            return `unavailable: ${error.message}`
+        }
+    }
+    return compilerVersionText
+}
 
 function logSection(title, text) {
     console.log(title)

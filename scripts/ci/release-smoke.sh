@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# Release smoke tests: PROVE each channel shipped by installing or fetching it from
+# its PUBLIC endpoint and running it. A publish job's own success is not evidence;
+# v0.41.0 went green with its packages unpublished and the site listing v0.40.2.
+#   release-smoke.sh brew|tarball|endpoints <version> <commit-sha>
+# brew      macOS: `brew install nimblesite/tap/osprey`, then run both flavors
+# tarball   Linux: the GitHub Release archive, checksum-verified, then run both flavors
+# endpoints Marketplace + Open VSX serve <version>; the website lists v<version>;
+#           the web compiler reports and runs this exact compiler
+# Scoop (Windows) is release-smoke.ps1. Each check retries until
+# SMOKE_PROPAGATION_MINUTES (default 30) pass, for CDN and index propagation.
+set -euo pipefail
+
+CHANNEL=${1:?channel}
+VERSION=${2:?version}
+COMMIT=${3:?commit sha}
+SHORT=${COMMIT:0:8}
+REPO=Nimblesite/osprey
+DEADLINE=$((SECONDS + ${SMOKE_PROPAGATION_MINUTES:-30} * 60))
+EXPECTED_RUN="smoke 5"
+
+fail() { echo "::error title=Release smoke ($CHANNEL)::$*"; exit 1; }
+
+# Retries `$@` until it succeeds or the propagation deadline passes.
+eventually() {
+  local what=$1; shift
+  until "$@"; do
+    [ "$SECONDS" -lt "$DEADLINE" ] || fail "$what"
+    echo "waiting: $what"; sleep 30
+  done
+  echo "ok: $what"
+}
+
+# `osprey --version` must name this release's version and commit.
+check_version() {
+  local out; out=$("$1" --version)
+  [ "$(sed -n 1p <<< "$out")" = "osprey $VERSION" ] || fail "$1 --version printed: $out"
+  [[ "$(sed -n 2p <<< "$out")" == "commit $SHORT"* ]] || fail "$1 --version names commit: $out (want $SHORT)"
+  echo "ok: $1 is osprey $VERSION commit $SHORT"
+}
+
+# Both flavors compile, link and run with exact output.
+check_runs() {
+  local dir out; dir=$(mktemp -d)
+  printf 'let greeting = "smoke"\nprint("${greeting} ${2 + 3}")\n' > "$dir/smoke.osp"
+  printf 'greeting = "smoke"\nprint "${greeting} ${2 + 3}"\n' > "$dir/smoke.ospml"
+  for program in "$dir/smoke.osp" "$dir/smoke.ospml"; do
+    out=$("$1" "$program" --run --quiet) || fail "$program did not run"
+    [ "$out" = "$EXPECTED_RUN" ] || fail "$program printed '$out', want '$EXPECTED_RUN'"
+    echo "ok: ${program##*.} ran"
+  done
+}
+
+smoke_brew() {
+  brew update
+  brew install nimblesite/tap/osprey
+  local bin; bin="$(brew --prefix)/bin/osprey"
+  check_version "$bin"
+  check_runs "$bin"
+}
+
+smoke_tarball() {
+  local dir asset digest; dir=$(mktemp -d)
+  asset="osprey-$VERSION-linux-x64.tar.gz"
+  gh release download "v$VERSION" -R "$REPO" -p "$asset" -D "$dir"
+  digest=$(gh release view "v$VERSION" -R "$REPO" --json assets -q ".assets[] | select(.name == \"$asset\") | .digest")
+  [ "sha256:$(sha256sum "$dir/$asset" | cut -d' ' -f1)" = "$digest" ] || fail "$asset does not match its release digest $digest"
+  tar -xzf "$dir/$asset" -C "$dir"
+  local bin; bin=$(find "$dir" -type f -name osprey -perm -u+x | head -n 1)
+  [ -n "$bin" ] || fail "$asset holds no osprey executable"
+  check_version "$bin"
+  check_runs "$bin"
+}
+
+marketplace_serves() {
+  [ "$(curl -sS --max-time 30 -X POST https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery \
+    -H 'Content-Type: application/json' -H 'Accept: application/json;api-version=7.2-preview.1' \
+    -d '{"filters":[{"criteria":[{"filterType":7,"value":"nimblesite.osprey"}]}],"flags":1}' |
+    jq -r '.results[0].extensions[0].versions[0].version')" = "$VERSION" ]
+}
+
+openvsx_serves() {
+  [ "$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "https://open-vsx.org/api/nimblesite/osprey/$VERSION")" = 200 ]
+}
+
+site_lists_release() {
+  curl -sS --max-time 30 https://www.ospreylang.dev/docs/releases/ | grep -q "v$VERSION\b"
+}
+
+webcompiler_is_release() {
+  local about run
+  about=$(curl -sS --max-time 30 https://osprey.fly.dev/api | jq -r .compiler)
+  [[ "$about" == "osprey $VERSION"$'\n'"commit $SHORT"* ]] || { echo "web compiler reports: $about"; return 1; }
+  run=$(curl -sS --max-time 120 -X POST https://osprey.fly.dev/api/run -H 'Content-Type: application/json' \
+    -d '{"code":"let greeting = \"smoke\"\nprint(\"${greeting} ${2 + 3}\")"}' | jq -r .programOutput)
+  [ "$run" = "$EXPECTED_RUN"$'\n' ] || [ "$run" = "$EXPECTED_RUN" ]
+}
+
+smoke_endpoints() {
+  eventually "VS Code Marketplace serves nimblesite.osprey $VERSION" marketplace_serves
+  eventually "Open VSX serves nimblesite.osprey $VERSION" openvsx_serves
+  eventually "https://www.ospreylang.dev/docs/releases/ lists v$VERSION" site_lists_release
+  eventually "https://osprey.fly.dev runs osprey $VERSION commit $SHORT" webcompiler_is_release
+}
+
+case "$CHANNEL" in
+  brew) smoke_brew ;;
+  tarball) smoke_tarball ;;
+  endpoints) smoke_endpoints ;;
+  *) fail "unknown channel '$CHANNEL'" ;;
+esac

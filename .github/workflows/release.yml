@@ -1,22 +1,33 @@
 name: Release
 
-# Tag-triggered release. THIS is the only thing that publishes Osprey.
-# Pushing a tag like v1.2.3 builds per-platform binaries, cuts a GitHub Release,
-# updates the Homebrew tap + Scoop bucket, publishes the per-platform VSIX to the
-# VS Code Marketplace, and (only on success) deploys the website + web compiler.
+# Tag-triggered release. THIS is the only thing that publishes Osprey; this header
+# is the release process (the specs cover the rest).
 #
-# Trigger rules (see docs/RELEASING.md):
-#   - release  -> ONLY on tag push v*
-#   - CI       -> ONLY on PR to main (ci.yml / ci-windows.yml)
-#   - merge to main -> nothing
+# Channels a full release ships, every one required by `release-complete`:
+#   GitHub Release (3 archives) -> Homebrew tap + Scoop bucket -> per-platform VSIX
+#   to Marketplace + Open VSX -> website + web compiler -> every Osprey package
+#   changed since the previous stable tag (`packages`, via publish-packages.yml on
+#   main) -> `smoke`: installs or fetches each channel FROM ITS PUBLIC ENDPOINT and
+#   runs it. A channel counts as shipped only when its smoke test passes.
 #
-# Version stamping ([SWR-VERSION-BUILD-STAMPING]): the version is derived from
-# the tag and stamped into every artifact. Source stays at 0.0.0-dev.
+# Trigger rules: release ONLY on tag push v*; CI ONLY on PRs to main (ci.yml,
+# ci-windows.yml); a merge to main triggers nothing.
 #
-# Cost gate: the `scope` job diffs this tag against the
-# last tag whose release succeeded and gates the rest, so a website/benchmark-only tag deploys the
-# site without rebuilding the macOS/Windows binary matrix or republishing
-# brew/scoop/VSIX/Marketplace. Ruleset: .github/release-scope.json.
+# Gates: `audit` scans the exact tag SHA and every publish depends on it;
+# `preflight` fails on a missing BREW_SCOOP_PAT, OPEN_VSX_PAT, AZURE_CLIENT_ID or
+# AZURE_TENANT_ID (FLY_API_TOKEN is checked by the web compiler deploy);
+# `release-complete` (if: always()) fails on any failed, cancelled or wrongly
+# skipped channel. scripts/ci/verify-release-gates.mjs (make lint) keeps every
+# publish job in its needs; scripts/ci/test-release-gate.py pins its decisions.
+#
+# Version stamping ([SWR-VERSION-BUILD-STAMPING], [SWR-VERSION-CLI-OUTPUT]): source
+# stays at 0.0.0-dev (Cargo workspace, CLI fallback, extension package.json,
+# .github/shipwright.json); the tag's version is stamped at build time through
+# OSPREY_VERSION and the release job. A PR that sets a real version is a defect.
+#
+# Cost gate: the `scope` job diffs this tag against the last tag whose release
+# succeeded, so a website-only tag deploys the site without rebuilding binaries
+# or republishing brew/scoop/VSIX. Ruleset: .github/release-scope.json.
 #
 # Job shapes follow Shipwright's templates/gh-actions/*.yml (binary-multiplatform,
 # publish-brew-tap, publish-scoop-bucket, publish-vsix-per-platform,
@@ -330,7 +341,7 @@ jobs:
     needs: [version, scope, github-release, audit]
     if: ${{ needs.scope.outputs.full == 'true' && !contains(github.ref_name, '-') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 340
     permissions:
       contents: read
       actions: write
@@ -727,8 +738,11 @@ jobs:
   # is skipped, so a prerelease never overwrites the live site.
   deploy-site:
     name: Deploy website to GitHub Pages
-    needs: [scope, audit]
-    if: ${{ needs.scope.outputs.website == 'true' && !contains(github.ref_name, '-') }}
+    # Waits for the GitHub Release: the releases page is built from the GitHub API,
+    # and v0.41.0's site deployed first and never listed v0.41.0. A website-only tag
+    # skips github-release, which still lets the site deploy.
+    needs: [scope, audit, github-release]
+    if: ${{ always() && needs.scope.outputs.website == 'true' && !contains(github.ref_name, '-') && needs.audit.result == 'success' && (needs.github-release.result == 'success' || needs.github-release.result == 'skipped') }}
     uses: ./.github/workflows/deploy-pages.yml
     secrets: inherit
     permissions:
@@ -760,6 +774,39 @@ jobs:
   # scripts/ci/verify-release-gates.mjs asserts on every PR that this `needs:` list
   # names every other job in this file — add a publish channel without wiring it
   # in here and CI fails before a release can quietly skip it.
+  # --------------------------------------------------------------------------
+  # Smoke tests: a channel has shipped only when installing or fetching it from its
+  # PUBLIC endpoint works and runs this exact release (version AND commit).
+  # scripts/ci/release-smoke.sh documents each check; release-smoke.ps1 is Scoop.
+  # Runs even when a channel failed, so the report names every broken one.
+  smoke:
+    name: Smoke ${{ matrix.channel }}
+    needs: [scope, version, brew, scoop, publish-marketplace, publish-openvsx, deploy-site, deploy-webcompiler, packages]
+    if: ${{ always() && needs.scope.outputs.full == 'true' && !contains(github.ref_name, '-') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { channel: brew, os: macos-latest }
+          - { channel: tarball, os: ubuntu-latest }
+          - { channel: endpoints, os: ubuntu-latest }
+          - { channel: scoop, os: windows-latest }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Smoke ${{ matrix.channel }} from its public endpoint
+        if: matrix.channel != 'scoop'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci/release-smoke.sh "${{ matrix.channel }}" "${{ needs.version.outputs.version }}" "${{ github.sha }}"
+      - name: Smoke Scoop from the published bucket
+        if: matrix.channel == 'scoop'
+        shell: pwsh
+        run: scripts/ci/release-smoke.ps1 -Version "${{ needs.version.outputs.version }}" -Commit "${{ github.sha }}"
+
   release-complete:
     name: Release complete
     needs:
@@ -769,6 +816,7 @@ jobs:
       - build
       - github-release
       - packages
+      - smoke
       - preflight
       - brew
       - scoop
@@ -814,7 +862,7 @@ jobs:
             required="$required deploy-site"
           fi
           if [ "$WANT_FULL" = "true" ] && [ "$IS_PRERELEASE" != "true" ]; then
-            required="$required packages"
+            required="$required packages smoke"
           fi
 
           # Anything merely skipped here is a channel that silently did not ship.

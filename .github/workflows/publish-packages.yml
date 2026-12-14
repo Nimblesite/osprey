@@ -37,6 +37,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       packages: ${{ steps.list.outputs.packages }}
+      baseline: ${{ steps.baseline.outputs.json }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -63,6 +64,12 @@ jobs:
           done
           [ ${#names[@]} -gt 0 ] || { echo "::notice::nothing to publish: every requested package is unchanged"; echo "packages=[]" >> "$GITHUB_OUTPUT"; exit 0; }
           echo "packages=[$(IFS=,; echo "${names[*]}")]" >> "$GITHUB_OUTPUT"
+      - id: baseline
+        name: Record each package's newest live release before publishing
+        if: steps.list.outputs.packages != '[]'
+        env:
+          PACKAGES: ${{ steps.list.outputs.packages }}
+        run: echo "json=$(scripts/ci/package-live.sh baseline $(jq -r '.[]' <<< "$PACKAGES"))" >> "$GITHUB_OUTPUT"
 
   publish:
     name: Publish @osprey/${{ matrix.package }}
@@ -88,3 +95,24 @@ jobs:
         with:
           project: src/osprey/packages/${{ matrix.package }}
           breaking: ${{ inputs.breaking }}
+
+  # A green publish only means the registry accepted an intent. The run fails
+  # unless every package is actually LIVE in the public catalog: scanned,
+  # approved and served [PACKAGE-HOSTED-PUBLISH-CI] [PACKAGE-PUBLISH-ON-CHANGE].
+  live:
+    name: Every published package is live
+    needs: [plan, publish]
+    if: ${{ always() && needs.plan.outputs.packages != '[]' && needs.plan.outputs.packages != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 250
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Fail unless the public catalog serves a new release of every package
+        env:
+          BASELINE: ${{ needs.plan.outputs.baseline }}
+          PUBLISH: ${{ needs.publish.result }}
+        run: |
+          [ "$PUBLISH" = success ] || { echo "::error title=Packages not deployed::the publish matrix concluded $PUBLISH"; exit 1; }
+          scripts/ci/package-live.sh wait "$BASELINE"

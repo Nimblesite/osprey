@@ -36,6 +36,10 @@ RUN make _runtime
 
 # Build the Rust compiler binary (release). The same `osprey` binary serves the
 # language server over stdio (`osprey lsp`), so there is no separate LSP build.
+# The release passes the tag's version and commit ([SWR-VERSION-BUILD-STAMPING]) so
+# `/api` can prove which compiler the live playground runs.
+ARG OSPREY_VERSION=0.0.0-dev
+ARG OSPREY_COMMIT=unknown
 RUN CARGO_TARGET_DIR=/workspace/target cargo build --release --manifest-path src/toolchain/Cargo.toml -p osprey-cli
 
 # Runtime stage

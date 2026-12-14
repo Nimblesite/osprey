@@ -45,7 +45,7 @@ A full review of `main` HEAD against the last tag. Each confirmed regression is 
 
 - **Regressions:** branch off `main`, fix each by root cause with a pinning test, and go back to step 1.
 - **Clean on the exact HEAD:** bump from `gh release view --json tagName -q .tagName` (minor for features, patch for fixes only), then `git tag vX.Y.Z && git push origin vX.Y.Z`. Watch `release.yml` as in step 3.
-- 📦 **Every channel ships or the release failed:** GitHub Release, Homebrew, Scoop, Marketplace, Open VSX, website, web compiler and **every Osprey package changed since the last tag** (`packages` job → `publish-packages.yml` on main). Check each one live: the tap and bucket files at the new version, and each changed package's run. Each `@osprey` release needs the user's passkey cosign: iMessage them every cosign link at once.
+- 📦 **Every channel ships or the release failed:** GitHub Release, Homebrew, Scoop, Marketplace, Open VSX, website, web compiler and **every Osprey package changed since the last tag** (`packages` job → `publish-packages.yml` on main). `release.yml`'s `smoke` job proves each from its public endpoint; a red smoke is a failed release, never a flake. Each new package version waits for the owner's reviewer approval on the registry (a passkey cosign only for a new package's workflow grant): iMessage them the receipts once, together.
 
 ### 7. `verify-release`
 
