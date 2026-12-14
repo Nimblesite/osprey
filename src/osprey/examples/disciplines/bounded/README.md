@@ -65,9 +65,18 @@ An effect operation takes the same intervals as comment lines directly above it 
 
 A bound belongs to the name it was declared on. Code that binds the name again (a lambda parameter, a `let`, a handler arm) loses the bound for the whole function.
 
+## Every flavor, one module at a time
+
+The rules are the same in every flavor, because the checker reads the canonical AST. The marker and the annotations stand behind the flavor's own comment marker (`# osprey: types=bounded` and `# @bound p in 0..100` in Python flavor), and the erased module is answered in the flavor of the request. The suite runs a Python, a TypeScript and a Default module through the same accept and refuse cases as the ML ones.
+
+Two limits hold today and are open items of the contracts plan:
+
+- **A checked module imports no other module of its project.** The export signature comes from running the compiler on the erased file alone, which cannot resolve a project import, so such a module is refused with `bounded/check`.
+- **A bound is checked at the calls inside its own module.** A call from another module is not checked, whatever that module's discipline. Bound an exported function only where its callers live beside it.
+
 ## Erasure and the response
 
-The erased module is the source with the annotation lines removed and the marker rewritten to `// osprey: types=hm`. Its export signature is taken from the compiler itself — `options.compiler` runs `--signature` on the erased file — so a checker never carries a second inference. A source that exports no `module` has no export signature: `--signature` prints nothing and the answer carries an empty `signature`, which the seam accepts. An accepted response is `{version, result:"accepted", signature, erased:{flavor, source}, diagnostics:[]}`; a rejected one is `{version, result:"rejected", diagnostics:[{code, severity, line, column, message}]}`. Codes are unprefixed: the compiler prints them as `bounded/<code>`.
+The erased module is the source with the annotation lines removed and the marker rewritten to `// osprey: types=hm` (`# osprey: types=hm` in Python flavor). Its export signature is taken from the compiler itself — `options.compiler` runs `--signature` on the erased file — so a checker never carries a second inference. A source that exports no `module` has no export signature: `--signature` prints nothing and the answer carries an empty `signature`, which the seam accepts. An accepted response is `{version, result:"accepted", signature, erased:{flavor, source}, diagnostics:[]}`; a rejected one is `{version, result:"rejected", diagnostics:[{code, severity, line, column, message}]}`. Codes are unprefixed: the compiler prints them as `bounded/<code>`.
 
 Any internal failure — an unreadable cache directory, a compiler that refuses the erased module, a request that is not one JSON object — is a rejection with one `bounded/internal` or `bounded/check` diagnostic, exit status 0 and never an empty standard output.
 

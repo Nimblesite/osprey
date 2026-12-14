@@ -54,7 +54,7 @@ module Checker
         compiler = textIn (document, "options", "compiler")
         ast = field (field (document, "module"), "ast")
         match version > 0 && !isEmpty source && !isEmpty cache && !isEmpty compiler
-            true => Words::Parsed (Words::Request(version = version, root = textIn (document, "options", "project_root"), path = textIn (document, "module", "path"), source = source, cache = cache, compiler = compiler, parsed = ast != JsonNull, tree = Tree::of (field (ast, "program")), comments = Tree::comments (field (ast, "comments")), guarded = Tree::guards (field (document, "imports"))))
+            true => Words::Parsed (Words::Request(version = version, root = textIn (document, "options", "project_root"), path = textIn (document, "module", "path"), flavor = textIn (document, "module", "flavor"), source = source, cache = cache, compiler = compiler, parsed = ast != JsonNull, tree = Tree::of (field (ast, "program")), comments = Tree::comments (field (ast, "comments")), guarded = Tree::guards (field (document, "imports"))))
             false => Words::NotRequest
 
     textIn (document, section, key) = jsonText (field (field (document, section), key)) ?: ""
@@ -76,5 +76,5 @@ module Checker
     accept (request, judgement) =
         erased = Erasure::of (request.source, judgement.erased)
         match Signature::of (request, erased)
-            Words::Signed sig => Replies::accepted (request.version, sig, erased, judgement.reads, judgement.guards)
+            Words::Signed sig => Replies::accepted (request.version, sig, Replies::erasedJson (request.flavor, erased), judgement.reads, judgement.guards)
             Words::Unsigned message => Replies::failure (request.version, codeCheck, "the erased module did not pass the compiler: " + message)

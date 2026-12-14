@@ -26,8 +26,8 @@ module Annotations
 
     either (found, tag, text) = match found
         Words::IsAnnotation _ => found
-        Words::NotAnnotation => match startsWith text ("// @" + tag + " ")
-            true => tagged (tag, parse (drop (text, length tag + 5)))
+        Words::NotAnnotation => match startsWith (Chars::uncommented text) (" @" + tag + " ")
+            true => tagged (tag, parse (drop (Chars::uncommented text, length tag + 3)))
             false => Words::NotAnnotation
 
     tagged (tag, read) = match read

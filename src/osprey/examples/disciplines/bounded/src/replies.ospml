@@ -16,7 +16,7 @@ module Replies
         versionJson version,
         member ("result", JsonString "accepted"),
         member ("signature", JsonString sig),
-        member ("erased", erasedJson erased),
+        member ("erased", erased),
         member ("diagnostics", JsonArray []),
         dependencies reads], guarded guards)))
 
@@ -39,7 +39,8 @@ module Replies
 
     encoded (document) = jsonEncode document ?: fallback
 
-    erasedJson (source) = JsonObject [member ("flavor", JsonString "ml"), member ("source", JsonString source)]
+    (** The erased module, in the flavor the request named for it. *)
+    export erasedJson (flavor, source) = JsonObject [member ("flavor", JsonString flavor), member ("source", JsonString source)]
 
     described (problem) = match problem.line == 0
         true => JsonObject [codeJson problem, severity (), member ("message", JsonString problem.message)]

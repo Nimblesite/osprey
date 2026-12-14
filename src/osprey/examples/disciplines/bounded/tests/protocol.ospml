@@ -39,6 +39,31 @@ module Protocol
     asked (where) =
         acceptedCases (where)
         rejectedCases (where)
+        flavorCases (where)
+
+    // The same rules in every flavor: the annotation is read behind the
+    // flavor's own comment marker and the answer is in the module's flavor.
+    flavorCases (where) =
+        test ("accepts a Python module and answers in Python flavor", \() =>
+            expect (askAs (where, "rate.py", "python", source (pythonLines ("# osprey: types=bounded", ["# @bound p in 0..100"], "100"))), acceptedAs ("python", signatureText, source (pythonLines ("# osprey: types=hm", [], "100")), [])))
+        test ("refuses a Python call outside the bound at its own line and column", \() =>
+            expect (askAs (where, "rate.py", "python", source (pythonLines ("# osprey: types=bounded", ["# @bound p in 0..100"], "150"))), rejected [range (11, 11, "p", "scale", "[150, 150]", "[0, 100]")]))
+        test ("accepts a TypeScript module and answers in TypeScript flavor", \() =>
+            expect (askAs (where, "rate.ts", "typescript", source (scriptLines ("// osprey: types=bounded", ["// @bound p in 0..100"], "100"))), acceptedAs ("typescript", signatureText, source (scriptLines ("// osprey: types=hm", [], "100")), [])))
+        test ("refuses a TypeScript call outside the bound at its own line and column", \() =>
+            expect (askAs (where, "rate.ts", "typescript", source (scriptLines ("// osprey: types=bounded", ["// @bound p in 0..100"], "150"))), rejected [range (7, 9, "p", "scale", "[150, 150]", "[0, 100]")]))
+        test ("accepts a Default module and answers in Default flavor", \() =>
+            expect (askAs (where, "rate.osp", "default", source (defaultLines ("// osprey: types=bounded", ["// @bound p in 0..100"], "100"))), acceptedAs ("default", signatureText, source (defaultLines ("// osprey: types=hm", [], "100")), [])))
+        test ("refuses a Default call outside the bound at its own line and column", \() =>
+            expect (askAs (where, "rate.osp", "default", source (defaultLines ("// osprey: types=bounded", ["// @bound p in 0..100"], "150"))), rejected [range (4, 16, "p", "scale", "[150, 150]", "[0, 100]")]))
+
+    pythonLines (marker, bound, argument) = ["# osprey: flavor=python", marker, "", ""] + bound + ["def scale(p, total):", "    return intDiv(total * p, 100)", "", "", "def literals():", "    return scale(" + argument + ", 400)"]
+
+    scriptLines (marker, bound, argument) = [marker] + bound + ["function scale(p, total) {", "  return intDiv(total * p, 100);", "}", "function literals() {", "  return scale(" + argument + ", 400);", "}"]
+
+    defaultLines (marker, bound, argument) = [marker] + bound + ["fn scale(p, total) = intDiv(total * p, 100)", "fn literals() = scale(" + argument + ", 400)"]
+
+    askAs (where, file, flavor, text) = askText (where, encoded (requestAs (where, file, flavor, text, stub where, astIn (where, file, text), [])))
 
     acceptedCases (where) =
         test ("accepts literal, sum and product arguments inside the bound and erases the annotations", \() =>
@@ -111,9 +136,11 @@ module Protocol
     ask (where, source, compiler) = askText (where, encoded (requestFor (where, source, compiler, astOf (where, source))))
 
     (** The canonical AST the compiler under test prints for `source`. *)
-    astOf (where, source) = match writeFile (where.scratch + "/module.ospml", source)
+    astOf (where, source) = astIn (where, "module.ospml", source)
+
+    astIn (where, file, source) = match writeFile (where.scratch + "/" + file, source)
         Error _ => JsonNull
-        Success _ => match runShell (Shell::line (windows (), quote (env "OSPREY_BIN" ?: "osprey") + " " + quote (where.scratch + "/module.ospml") + " --ast-json > " + quote (where.scratch + "/ast.json")))
+        Success _ => match runShell (Shell::line (windows (), quote (env "OSPREY_BIN" ?: "osprey") + " " + quote (where.scratch + "/" + file) + " --ast-json > " + quote (where.scratch + "/ast.json")))
             0 => jsonDecode (readFile (where.scratch + "/ast.json") ?: "") ?: JsonNull
             _ => JsonNull
 
@@ -141,22 +168,26 @@ module Protocol
     // An import whose module guards one of its effects.
     guardedImport () = JsonObject [field ("module", JsonString "bank::Vault"), field ("discipline", JsonString "bounded"), field ("signature", JsonString ""), field ("effect_disciplines", JsonObject [field ("Vault::Ledger", JsonString "bounded")])]
 
-    requestWith (where, source, compiler, ast, imports) =
+    requestWith (where, source, compiler, ast, imports) = requestAs (where, "rate.ospml", "ml", source, compiler, ast, imports)
+
+    requestAs (where, file, flavor, source, compiler, ast, imports) =
         JsonObject [
             field ("version", JsonInt 3),
-            field ("module", JsonObject [field ("path", JsonString "demo/rate.ospml"), field ("flavor", JsonString "ml"), field ("source", JsonString source), field ("ast", ast)]),
+            field ("module", JsonObject [field ("path", JsonString ("demo/" + file)), field ("flavor", JsonString flavor), field ("source", JsonString source), field ("ast", ast)]),
             field ("imports", JsonArray imports),
             field ("options", JsonObject [field ("project_root", JsonString "."), field ("cache_dir", JsonString where.scratch), field ("compiler", JsonString compiler)])
         ]
 
     accepted (sig, erased) = acceptedWith (sig, erased, [])
 
-    acceptedWith (sig, erased, guards) =
+    acceptedWith (sig, erased, guards) = acceptedAs ("ml", sig, erased, guards)
+
+    acceptedAs (flavor, sig, erased, guards) =
         encoded (JsonObject (listConcat ([
             field ("version", JsonInt 3),
             field ("result", JsonString "accepted"),
             field ("signature", JsonString sig),
-            field ("erased", JsonObject [field ("flavor", JsonString "ml"), field ("source", JsonString erased)]),
+            field ("erased", JsonObject [field ("flavor", JsonString flavor), field ("source", JsonString erased)]),
             field ("diagnostics", JsonArray []),
             field ("dependencies", JsonArray [])
         ], guards)))

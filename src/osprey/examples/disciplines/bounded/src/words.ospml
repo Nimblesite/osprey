@@ -145,6 +145,7 @@ module Words
         version : int
         root : string
         path : string
+        flavor : string
         source : string
         cache : string
         compiler : string
