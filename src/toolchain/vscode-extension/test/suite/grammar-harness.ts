@@ -28,6 +28,10 @@ const INJECTIONS: Record<string, string[]> = {
   "source.dart": ["osprey.contracts.slash"],
 };
 
+// Minimal host-grammar stand-ins for Python, TypeScript and Dart: VS Code's
+// built-in host grammars are not bundled inside the extension package, so these
+// stubs verify our L: injection rules beat standard `#`, `//`, `/* */` comment
+// rules and never fire inside strings or `/**` doc comments.
 function hostGrammarStub(scopeName: string): vsctm.IRawGrammar | null {
   if (scopeName === "source.python") {
     return vsctm.parseRawGrammar(

@@ -102,7 +102,7 @@ test("every scope the Osprey grammars emit has a colour", () => {
   ]) {
     const scopes = [...read(`../syntaxes/${grammar}`).matchAll(/"name":\s*"([^"]+)"/gu)].flatMap(([, names]) => names.split(/\s+/u))
       .filter((scope) => scope.includes(".") && !scope.startsWith("meta.") && !scope.startsWith("source."));
-    assert.ok(scopes.length > (grammar.includes("injection") ? 10 : 20), `${grammar} emits scopes`);
+    assert.ok(scopes.length > (grammar.includes("injection") ? 5 : 20), `${grammar} emits scopes`);
     const uncoloured = [...new Set(scopes.filter((scope) => !scopeColour(scope)))];
     assert.deepEqual(uncoloured, [], `${grammar}: ${uncoloured.join(", ")}`);
   }

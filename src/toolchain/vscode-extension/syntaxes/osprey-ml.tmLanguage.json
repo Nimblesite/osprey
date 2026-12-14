@@ -34,7 +34,7 @@
         }
       },
       "end": "$",
-      "patterns": [{ "include": "#contract-body" }]
+      "patterns": [{ "include": "source.osprey#contract-body" }]
     },
     "contracts-block": {
       "comment": "Spec 0058 block contracts in Osprey ML: `(* @law … *)`, `(* @requires … *)`. Excludes `(** … *)` documentation comments.",
@@ -48,53 +48,7 @@
       "endCaptures": {
         "0": { "name": "punctuation.definition.contract.osprey-ml" }
       },
-      "patterns": [{ "include": "#contract-body" }]
-    },
-    "contract-body": {
-      "patterns": [
-        {
-          "comment": "A string of one line; matched first so a `//` inside it is text.",
-          "name": "string.quoted.double.osprey-ml",
-          "match": "\"(?:[^\"\\\\]|\\\\.)*\""
-        },
-        {
-          "name": "keyword.control.contract.osprey-ml",
-          "match": "\\b(?:when|in|from|forall|exists|perform|if|else|match)\\b"
-        },
-        {
-          "name": "keyword.other.contract.osprey-ml",
-          "match": "@(?:old|by)\\b"
-        },
-        {
-          "name": "variable.language.result.osprey-ml",
-          "match": "\\bresult\\b"
-        },
-        {
-          "include": "#numbers"
-        },
-        {
-          "include": "#booleans"
-        },
-        {
-          "match": "\\b([a-z_][a-zA-Z0-9_]*)\\s*(?=\\()",
-          "captures": {
-            "1": { "name": "entity.name.function.osprey-ml" }
-          }
-        },
-        {
-          "name": "keyword.operator.range.osprey-ml",
-          "match": "\\.\\."
-        },
-        {
-          "include": "#operators"
-        },
-        {
-          "include": "#type-names"
-        },
-        {
-          "include": "#identifiers"
-        }
-      ]
+      "patterns": [{ "include": "source.osprey#contract-body" }]
     },
     "directives": {
       "comment": "The header that chooses how a file is read ([TYPES-DISCIPLINE-SELECT]): `// osprey: types=bounded flavor=ml`. It selects the module's checker, so it is coloured as a directive, never as a comment. Listed before the comment rules.",

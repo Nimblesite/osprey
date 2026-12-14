@@ -9,20 +9,20 @@
   ],
   "repository": {
     "contracts-line": {
-      "comment": "Spec 0058 ([VERIFY-SURFACE]) line contracts in TypeScript/Dart flavors: `// @law …`, `// @demands …`, `// @requires …`, `// @ensures …`, `// @bound …`. Injected ahead of `//` comments; `///` doc comments stay comments.",
+      "comment": "Spec 0058 ([VERIFY-SURFACE]) line contracts in TypeScript/Dart flavors: anchored to line start, excluding `///` docs and JSDoc forms such as `// @type {Foo}`.",
       "name": "meta.contract.osprey-slash",
-      "begin": "(?<!/)(//)(?!/)\\s*(@(?:law|demands|requires|ensures|recommends|decreases|invariant|type|opaque|reveal|broadcast_group|broadcast|use_group|trigger|coinductive|assert|calc|spec|proof|lemma|ghost|tracked|protocol|bound))\\b",
+      "begin": "^\\s*(?<!/)(//)(?!/)\\s*(@(?:(?:law|demands|requires|ensures|recommends|decreases|opaque|reveal|broadcast_group|broadcast|use_group|coinductive|calc|spec|proof|lemma|tracked|bound)\\b|(?:type|assert|protocol|trigger|invariant|ghost)\\b(?=\\s+[A-Za-z_(])(?!\\s*[\\{:])))",
       "beginCaptures": {
         "1": { "name": "punctuation.definition.contract.osprey-slash" },
         "2": { "name": "keyword.other.contract.osprey-slash" }
       },
       "end": "$",
-      "patterns": [{ "include": "#contract-body" }]
+      "patterns": [{ "include": "source.osprey#contract-body" }]
     },
     "contracts-block": {
-      "comment": "Spec 0058 block contracts in TypeScript/Dart flavors: `/* @requires … */`. Excludes `/**` JSDoc/Dartdoc comments.",
+      "comment": "Spec 0058 block contracts in TypeScript/Dart flavors: `/* @requires … */`. Anchored to line start, excluding `/**` JSDoc/Dartdoc comments and `/* @type {Foo} */`.",
       "name": "meta.contract.osprey-slash",
-      "begin": "(/\\*)(?!\\*)\\s*(@(?:law|demands|requires|ensures|recommends|decreases|invariant|type|opaque|reveal|broadcast_group|broadcast|use_group|trigger|coinductive|assert|calc|spec|proof|lemma|ghost|tracked|protocol|bound))\\b",
+      "begin": "^\\s*(/\\*)(?!\\*)\\s*(@(?:(?:law|demands|requires|ensures|recommends|decreases|opaque|reveal|broadcast_group|broadcast|use_group|coinductive|calc|spec|proof|lemma|tracked|bound)\\b|(?:type|assert|protocol|trigger|invariant|ghost)\\b(?=\\s+[A-Za-z_(])(?!\\s*[\\{:])))",
       "beginCaptures": {
         "1": { "name": "punctuation.definition.contract.osprey-slash" },
         "2": { "name": "keyword.other.contract.osprey-slash" }
@@ -31,12 +31,12 @@
       "endCaptures": {
         "0": { "name": "punctuation.definition.contract.osprey-slash" }
       },
-      "patterns": [{ "include": "#contract-body" }]
+      "patterns": [{ "include": "source.osprey#contract-body" }]
     },
     "directives": {
       "comment": "File-header discipline/flavor selector ([TYPES-DISCIPLINE-SELECT]): `// osprey: flavor=typescript types=contracts`.",
       "name": "meta.directive.osprey-slash",
-      "begin": "(?<!/)(//)(?!/)\\s*(osprey)(:)(?=\\s*[a-z]+=)",
+      "begin": "^\\s*(?<!/)(//)(?!/)\\s*(osprey)(:)(?=\\s*[a-z]+=)",
       "beginCaptures": {
         "1": { "name": "punctuation.definition.directive.osprey-slash" },
         "2": { "name": "keyword.other.directive.osprey-slash" },
@@ -51,60 +51,6 @@
             "2": { "name": "keyword.operator.assignment.osprey-slash" },
             "3": { "name": "entity.name.type.discipline.osprey-slash" }
           }
-        }
-      ]
-    },
-    "contract-body": {
-      "patterns": [
-        {
-          "name": "string.quoted.double.osprey-slash",
-          "match": "\"(?:[^\"\\\\]|\\\\.)*\""
-        },
-        {
-          "name": "string.quoted.single.osprey-slash",
-          "match": "'(?:[^'\\\\]|\\\\.)*'"
-        },
-        {
-          "name": "keyword.control.contract.osprey-slash",
-          "match": "\\b(?:when|in|from|forall|exists|perform|if|else|match)\\b"
-        },
-        {
-          "name": "keyword.other.contract.osprey-slash",
-          "match": "@(?:old|by)\\b"
-        },
-        {
-          "name": "variable.language.result.osprey-slash",
-          "match": "\\bresult\\b"
-        },
-        {
-          "name": "constant.language.boolean.osprey-slash",
-          "match": "\\b(?:true|false)\\b"
-        },
-        {
-          "name": "constant.numeric.osprey-slash",
-          "match": "\\b(?:0x[0-9a-fA-F_]+|[0-9][0-9_]*(?:\\.[0-9][0-9_]*)?)\\b"
-        },
-        {
-          "match": "\\b([a-z_][a-zA-Z0-9_]*)\\s*(?=\\()",
-          "captures": {
-            "1": { "name": "entity.name.function.osprey-slash" }
-          }
-        },
-        {
-          "name": "keyword.operator.range.osprey-slash",
-          "match": "\\.\\."
-        },
-        {
-          "name": "keyword.operator.osprey-slash",
-          "match": "(===|!==|==|!=|<=|>=|&&|\\|\\||=>|->|::|<|>|[+\\-*/%!])"
-        },
-        {
-          "name": "entity.name.type.osprey-slash",
-          "match": "\\b[A-Z][a-zA-Z0-9_]*\\b"
-        },
-        {
-          "name": "variable.other.osprey-slash",
-          "match": "\\b[a-z_][a-zA-Z0-9_]*\\b"
         }
       ]
     }

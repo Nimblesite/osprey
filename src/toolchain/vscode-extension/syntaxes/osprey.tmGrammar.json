@@ -33,15 +33,23 @@
         }
       },
       "end": "$",
+      "patterns": [{ "include": "#contract-body" }]
+    },
+    "contract-body": {
+      "comment": "Shared contract expression grammar ([VERIFY-SURFACE]) included by Default, ML, Python, TypeScript and Dart contract grammars so there is one canonical copy.",
       "patterns": [
         {
-          "comment": "A string of one line; matched first so a `//` inside it is text.",
+          "comment": "Single-line strings matched first so `//` or `#` inside a string stays text.",
           "name": "string.quoted.double.osprey",
           "match": "\"(?:[^\"\\\\]|\\\\.)*\""
         },
         {
+          "name": "string.quoted.single.osprey",
+          "match": "'(?:[^'\\\\]|\\\\.)*'"
+        },
+        {
           "name": "keyword.control.contract.osprey",
-          "match": "\\b(?:when|in|from|forall|exists|perform|if|else|match)\\b"
+          "match": "\\b(?:when|in|from|forall|exists|perform|if|else|match|and|or|not)\\b"
         },
         {
           "name": "keyword.other.contract.osprey",
@@ -52,10 +60,11 @@
           "match": "\\bresult\\b"
         },
         {
-          "include": "#numbers"
+          "name": "constant.language.boolean.osprey",
+          "match": "\\b(?:true|false|True|False)\\b"
         },
         {
-          "include": "#booleans"
+          "include": "#numbers"
         },
         {
           "include": "#calls"
