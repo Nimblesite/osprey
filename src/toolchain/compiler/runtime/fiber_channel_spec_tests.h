@@ -144,12 +144,14 @@ enum { CHANNEL_OWN_BLOCKS = 2 };
 
 static void check_a_refused_channel(long own_blocks_before_refusal) {
   osp_collect(); // the hard case: a page of handles nothing names is unmapped here
+  size_t managed = osp_gc_live_objects();
   long live = test_alloc_live();
   test_alloc_fail_after(own_blocks_before_refusal);
   void *refused = channel_create(1);
   test_alloc_fail_off();
   assert(refused == NULL && "a channel the allocator cannot back is refused, never aborted");
   assert(test_alloc_live() <= live && "the refusal owns nothing");
+  assert(osp_gc_live_objects() == managed && "and asked the collector for nothing");
   void *after = channel_create(1);
   assert(after != NULL && "the runtime keeps answering channels after a refusal");
   assert(channel_send(after, 1, 0) == 1 && channel_recv(after) == 1);
