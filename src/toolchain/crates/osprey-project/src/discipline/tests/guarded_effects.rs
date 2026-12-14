@@ -213,7 +213,7 @@ fn an_hm_module_cannot_mint_an_instance_of_a_guarded_effect() {
 #[test]
 fn a_handler_in_any_flavor_is_refused_on_its_own_line() {
     let python = "# osprey: flavor=python\n# osprey: namespace=app\nfrom bank import Vault\n\n\ndef mock(amount):\n    @handler(Vault.Ledger)\n    class fake:\n        def withdraw(taken):\n            return taken + 1\n\n    with fake:\n        return Vault.pay(amount)\n";
-    let default = "namespace app\n\nimport bank::Vault\n\nfn mock(amount) = {\n    handle Vault::Ledger {\n        withdraw taken => taken + 1\n    }\n    Vault::pay(amount)\n}\n";
+    let default = "namespace app;\n\nimport bank::Vault\n\nfn mock(amount) = {\n    handle Vault::Ledger {\n        withdraw taken => taken + 1\n    }\n    Vault::pay(amount)\n}\n";
     for (flavor, path, text, line, marker) in [
         (Flavor::Python, "src/app.py", python, 8, "# osprey:"),
         (Flavor::Default, "src/app.osp", default, 6, "// osprey:"),
