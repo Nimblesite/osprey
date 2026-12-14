@@ -139,7 +139,7 @@ issue-graph-models: build
 flutter-upstream-suites: build vendored-upstreams
 	bash scripts/tests/flutter-upstream-suites.sh "$(BIN)" "$(SUITE)" "$(FLUTTER_UPSTREAM)" "$(FLUTTER_TEST_REVISION)"
 
-## flutter-test: Run the Dart-flavor @osprey/flutter and @osprey/flutter_test
+## flutter-test: Run the Dart-flavor @osprey/flutter and @osprey/flutter-test
 ##               widget test suites under both GC and ARC. [FLAVOR-DART-FLUTTER-TEST]
 .PHONY: flutter-test
 flutter-test: build

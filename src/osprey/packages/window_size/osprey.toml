@@ -5,10 +5,10 @@ dart_sources = ["src/window_size.dart"]
 default_namespace = "window_size"
 
 [package]
-name = "@osprey/window_size"
+name = "@osprey/window-size"
 license = "MIT AND Apache-2.0"
 summary = "Desktop window sizing API ported from flutter-desktop-embedding; operations are no-op stubs today"
-keywords = ["flutter", "window_size", "dart"]
+keywords = ["dart", "flutter", "window-size"]
 
 [modules]
 allow_wildcard_imports = true

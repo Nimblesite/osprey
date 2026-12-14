@@ -131,8 +131,8 @@ dependency on `clang` being resolvable.
 `branding`, typed `inputs`, and `outputs`. Releases are tag-triggered
 (`vX.Y.Z`); the Marketplace listing pins to a tag or a commit digest. Version
 fields follow the placeholder rule — no hard-coded version in source; the tag
-stamps it at build time (Shipwright contract, see
-[RELEASING.md](../../RELEASING.md)).
+stamps it at build time (Shipwright contract, see the
+[release workflow](../../../.github/workflows/release.yml)).
 
 ## Deferred: wasm Packaging [GHA-WASM-DEFERRED]
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run unmodified upstream Flutter Material & Widgets tests against @osprey/flutter
-# and @osprey/flutter_test under both GC and ARC ([FLAVOR-DART-FLUTTER-TEST]).
+# and @osprey/flutter-test under both GC and ARC ([FLAVOR-DART-FLUTTER-TEST]).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 compiler=${1:?Pass the Osprey executable}

@@ -18,8 +18,10 @@ APPS_DIR = "src/osprey"
 MIN_THRESHOLD = 90
 PROJECT_KEYS = {PACKAGES_DIR: "packages", APPS_DIR: "apps"}
 GATED_KINDS = tuple(PROJECT_KEYS)
-FLUTTER_PORT = frozenset({"flutter", "flutter_test", "go_router", "url_launcher", "window_size"})
-"""The Flutter port's packages: outside the gate until the port is finished (issue #504)."""
+FLUTTER_PORT = frozenset(
+    line for line in (Path(__file__).resolve().parents[2] / PACKAGES_DIR / "unpublished.txt").read_text().splitlines() if line and not line.startswith("#")
+)
+"""The Flutter port's packages (src/osprey/packages/unpublished.txt): outside the gate until the port is finished (issue #504)."""
 OUT_OF_CI = frozenset({"issue_graph"})
 """Packages that read live data and run only where it is published: @osprey/issue-graph draws on each site deploy ([ISSUE-GRAPH-CI])."""
 OWN_GATE = frozenset({"ferroui"})

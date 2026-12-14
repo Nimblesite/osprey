@@ -42,7 +42,12 @@ jobs:
             echo "::error title=Missing FLY_API_TOKEN::The FLY_API_TOKEN secret is empty. Mint one with 'fly tokens create deploy -a osprey' and set it via 'gh secret set FLY_API_TOKEN'."
             exit 1
           fi
-          flyctl deploy --remote-only --app osprey --config src/toolchain/webcompiler/fly.toml
+          # A tag deploy stamps the tag's version and commit into the compiler, which
+          # /api reports and the release smoke test asserts [SWR-VERSION-BUILD-STAMPING].
+          version=0.0.0-dev
+          [[ "$GITHUB_REF" == refs/tags/v* ]] && version=${GITHUB_REF_NAME#v}
+          flyctl deploy --remote-only --app osprey --config src/toolchain/webcompiler/fly.toml \
+            --build-arg OSPREY_VERSION="$version" --build-arg OSPREY_COMMIT="${GITHUB_SHA::8}"
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 

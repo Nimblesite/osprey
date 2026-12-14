@@ -2,7 +2,7 @@
 name: CI
 
 # CI runs ONLY on PRs to main. Merging to main triggers nothing; releases are
-# tag-triggered (release.yml). See docs/RELEASING.md.
+# tag-triggered: release.yml, whose header is the release process.
 #
 # ─── Shape of this pipeline ─────────────────────────────────────────────────
 # Four stages, and every test runs EXACTLY ONCE:

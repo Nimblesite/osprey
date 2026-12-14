@@ -5,10 +5,10 @@ dart_sources = ["src/link.dart"]
 default_namespace = "url_launcher"
 
 [package]
-name = "@osprey/url_launcher"
+name = "@osprey/url-launcher"
 license = "MIT AND BSD-3-Clause"
 summary = "URL launcher Link widget ported from flutter/packages url_launcher"
-keywords = ["flutter", "url_launcher", "dart"]
+keywords = ["dart", "flutter", "url-launcher"]
 
 [modules]
 allow_wildcard_imports = true

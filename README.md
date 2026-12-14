@@ -130,4 +130,4 @@ Run these from the repository root. The compiler is written to `target/release/o
 
 [Feature status](src/toolchain/website/src/status.md) lists what works on each target and what is unfinished.
 
-MIT licensed. See [LICENSE](LICENSE) and the [release process](docs/RELEASING.md).
+MIT licensed. See [LICENSE](LICENSE) and the [release workflow](.github/workflows/release.yml).

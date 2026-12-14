@@ -4,5 +4,4 @@
 - [Specifications](specs/README.md): normative language and engineering contracts.
 - [Active plans](plans/): delivery status and remaining work.
 - [Language guides](../src/toolchain/website/src/docs/index.md): using Osprey.
-- [Release process](RELEASING.md): building and publishing releases.
 - [Regressions](regressions.md): defects and loosened checks since the last release. Released bugs are GitHub issues.
