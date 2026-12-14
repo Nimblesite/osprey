@@ -6,7 +6,7 @@ name: Release
 # Channels a full release ships, every one required by `release-complete`:
 #   GitHub Release (3 archives) -> Homebrew tap + Scoop bucket -> per-platform VSIX
 #   to Marketplace + Open VSX -> website + web compiler -> every Osprey package
-#   changed since the previous stable tag (`packages`, via publish-packages.yml on
+#   changed since its own last publish (`packages`, via publish-packages.yml on
 #   main) -> `smoke`: installs or fetches each channel FROM ITS PUBLIC ENDPOINT and
 #   runs it. A channel counts as shipped only when its smoke test passes.
 #
@@ -331,11 +331,13 @@ jobs:
 
   # --------------------------------------------------------------------------
   # Osprey packages [PACKAGE-HOSTED-PUBLISH-CI] [PACKAGE-PUBLISH-ON-CHANGE].
-  # v0.41.0 shipped without them: publishing was a manual dispatch that nothing
-  # required (docs/incidents/2026-12-14-v0.41.0-packages-not-published.md).
-  # Every package whose source changed since the previous release tag publishes
-  # here. The registry grant only accepts runs on refs/heads/main, so this
-  # dispatches publish-packages.yml on main and fails unless that run succeeds.
+  # v0.41.0 shipped none of its 32 changed packages: publishing was a manual
+  # dispatch nothing required (docs/incidents/2026-12-14-v0.41.0-packages-not-published.md).
+  # Every release offers ALL packages to publish-packages.yml (dispatched on main,
+  # the only ref the registry grant accepts); its plan publishes exactly those
+  # changed since their own last successful publish, so a package that missed a
+  # release ships on the next one and an unchanged one never republishes. The job
+  # fails unless that run succeeds and every package is live in the public catalog.
   packages:
     name: Publish changed Osprey packages
     needs: [version, scope, github-release, audit]
