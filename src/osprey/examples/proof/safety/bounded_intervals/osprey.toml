@@ -1,0 +1,8 @@
+[project]
+name = "bounded-intervals-proof"
+source_roots = [".", "../../../disciplines/bounded/src/words.ospml", "../../../disciplines/bounded/src/bounds.ospml"]
+default_namespace = "bounded_proof"
+entry = "main.ospml"
+
+[modules]
+allow_wildcard_imports = false

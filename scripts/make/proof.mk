@@ -159,21 +159,39 @@ define discipline_roundtrip
 	@$(MKDIR) target/disciplines
 	$(if $(filter 1,$(DISCIPLINE_WASM)),./$(BIN) src/osprey/examples/disciplines/$(2) --target=wasm32 --compile -o target/disciplines/$(1).wasm >/dev/null 2>&1)
 	$(if $(filter 1,$(DISCIPLINE_WASM)),node scripts/wasm/wasm-smoke.mjs target/disciplines/$(1).wasm src/osprey/examples/disciplines/$(2)/expectedoutput)
-	@echo "==> [disciplines] $(1): the rejected variant is refused..."
+	$(call discipline_refused,$(1),$(2),rejected.expectedoutput,cp target/disciplines/$(2)/src/bad.ospml.rejected target/disciplines/$(2)/src/$(3)$(if $(4), && $(4)))
+endef
+
+# A copy of project $(2) changed by command $(4) must be refused with exactly
+# the diagnostics of its golden $(3): the rejected variant of a round trip, or
+# one mutation of it.
+define discipline_refused
+	@echo "==> [disciplines] $(2): refused as $(3) says..."
 	@$(RM) target/disciplines/$(2)
 	cp -R src/osprey/examples/disciplines/$(2) target/disciplines/$(2)
-	cp target/disciplines/$(2)/src/bad.ospml.rejected target/disciplines/$(2)/src/$(3)
-	$(RM) target/disciplines/$(2)/src/bad.ospml.rejected target/disciplines/$(2)/expectedoutput target/disciplines/$(2)/.osprey
+	$(RM) target/disciplines/$(2)/expectedoutput target/disciplines/$(2)/.osprey
 	sed 's|"../$(1)"|"../../../src/osprey/examples/disciplines/$(1)"|' src/osprey/examples/disciplines/$(2)/osprey.toml > target/disciplines/$(2)/osprey.toml
-	$(if $(4),$(4),@true)
-	@./$(BIN) target/disciplines/$(2) --check > target/disciplines/$(1)-rejected.txt 2>&1; test $$? -ne 0
-	$(CHECKOUT_RELATIVE) target/disciplines/$(1)-rejected.txt | $(DIFF_TEXT) - src/osprey/examples/disciplines/$(2)/rejected.expectedoutput
+	$(4)
+	$(RM) target/disciplines/$(2)/src/*.rejected
+	@./$(BIN) target/disciplines/$(2) --check > target/disciplines/$(2)-refused.txt 2>&1; test $$? -ne 0
+	$(CHECKOUT_RELATIVE) target/disciplines/$(2)-refused.txt | $(DIFF_TEXT) - src/osprey/examples/disciplines/$(2)/$(3)
 	@$(RM) src/osprey/examples/disciplines/$(1)/.osprey src/osprey/examples/disciplines/$(2)/.osprey
+endef
+
+# One mutation twin of the effects round trip: `sed` expression $(2) on the
+# checked module must be refused as mutants/$(1).expectedoutput says. No
+# expression holds a comma: `call` would split it.
+EFFECT_VAULT := target/disciplines/bounded_effects_roundtrip/src/vault.ospml
+define effect_mutant
+	$(call discipline_refused,bounded,bounded_effects_roundtrip,mutants/$(1).expectedoutput,sed '$(2)' $(EFFECT_VAULT) > $(EFFECT_VAULT).tmp && mv $(EFFECT_VAULT).tmp $(EFFECT_VAULT))
 endef
 
 # _test_disciplines: the reference type disciplines of [TYPES-DISCIPLINE-REFERENCE]
 # (spec 0050). `bounded` reads `// @bound p in 0..100`, holds every call site
-# inside the module to it by interval arithmetic, and erases to plain `int`.
+# inside the module to it by interval arithmetic, and erases to plain `int`;
+# its effects round trip holds handler arms to `// @ensures` and proves that an
+# unchecked handler of the guarded effect, and a checked arm outside the bound,
+# are both refused ([VERIFY-EFFECTS-ANYWHERE]).
 # `dependent` checks the `theorem` lines of a module with the proof kernel and
 # erases them; `leanexport` re-checks the pinned Lean certificates a module cites with
 # the same kernel ([PROOF-DISCIPLINE]). Each round trip links the erased module into
@@ -183,6 +201,12 @@ endef
 # `passthrough` proves the identity discipline.
 _test_disciplines:
 	$(call discipline_roundtrip,bounded,bounded_roundtrip,percent.ospml)
+	$(call discipline_roundtrip,bounded,bounded_effects_roundtrip,main.ospml)
+	$(call effect_mutant,requires-violated,s/amount + 50/amount + 51/)
+	$(call effect_mutant,requires-unknown,s/@bound amount in 0..50/unbounded/)
+	$(call effect_mutant,ensures-handle,s/withdraw _wanted => 25/withdraw _wanted => 250/)
+	$(call effect_mutant,ensures-handler,s/withdraw _wanted => 100/withdraw _wanted => 101/)
+	$(call effect_mutant,ensures-value,s/take _wanted => 10/take _wanted => 11/)
 	$(call discipline_roundtrip,dependent,dependent_roundtrip,access.ospml)
 	$(call discipline_roundtrip,lean,lean_roundtrip,tally.ospml,$(LEAN_TAMPER))
 	@echo "==> [disciplines] bounded: the checker's protocol assertion suite..."
@@ -219,7 +243,7 @@ _test_compiler_proofs: $(PROOF_BATCH_TARGETS)
 # verification of emitted ownership, Perceus ARC runtime, ARC codegen, checked
 # arithmetic safety, and fiber lifetime code (requires mlir-translate & mlir-opt).
 # One target per gate, so CI splits them over jobs: make _test_gate_arc-ir-lean.
-IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean host-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean tco-inline-ir-lean
+IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean host-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean tco-inline-ir-lean
 .PHONY: $(IR_LEAN_GATES:%=_test_gate_%)
 _test_ir_lean_proofs: $(IR_LEAN_GATES:%=_test_gate_%)
 _test_gate_ir-lean: $(PROOF_BATCH_TARGETS)
@@ -238,6 +262,8 @@ _test_gate_try-finally-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/try-finally-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_bounds-phi-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/bounds-phi-ir-lean.sh "$(abspath $(BIN))"
+_test_gate_bounded-intervals-ir-lean: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/bounded-intervals-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_fiber-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/fiber-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_deadline-ir-lean: $(PROOF_BATCH_TARGETS)

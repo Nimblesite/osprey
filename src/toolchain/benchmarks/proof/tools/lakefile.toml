@@ -101,3 +101,9 @@ name = "EffectRows"
 # [PROOF-TICTACTOE] A tic-tac-toe strategy that never loses (Osprey proof films).
 [[lean_lib]]
 name = "TicTacToe"
+
+# [VERIFY-KERNEL-ONLY] [VERIFY-EFFECTS-CALLER] [VERIFY-EFFECTS-HANDLER]
+# Soundness of @osprey/bounded interval arithmetic (4-corner hull + Int64 overflow) and effect contracts.
+[[lean_lib]]
+name = "BoundedIntervals"
+
