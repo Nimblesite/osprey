@@ -127,21 +127,7 @@ __attribute__((noinline)) static uintptr_t hidden_string(void) {
 // address below the lowest or above the highest base ever tracked, or a block
 // of another kind: each answers -1; a size no entry could hold is refused
 // outright rather than returned untracked.
-static void t_string_length_refuses_what_is_no_string(void) {
-  static char data_segment[] = "data"; // below every tracked base
-  int on_stack = 0;                        // above every tracked base
-  CHECK(osp_mem_string_length(NULL) == -1 && osp_mem_string_length("") == -1);
-  CHECK(osp_mem_string_length("borrowed") == -1 && osp_mem_string_length(data_segment) == -1);
-  CHECK(osp_mem_string_length(&on_stack) == -1 && on_stack == 0);
-  CHECK(osp_mem_string_length((const void *)(uintptr_t)1) == -1);
-  CHECK(osp_mem_string_length((const void *)(uintptr_t)UINTPTR_MAX) == -1);
-  void *raw = osp_alloc(24), *masked = osp_alloc_tagged(24, OSP_MEM_LAYOUT(OSP_MEM_WORD(0)));
-  CHECK(raw != NULL && masked != NULL);
-  CHECK(osp_mem_string_length(raw) == -1 && osp_mem_string_length(masked) == -1);
-  CHECK(osp_alloc_tagged(0, OSP_MEM_STRING) == NULL);
-  CHECK(osp_alloc_tagged(-1, OSP_MEM_STRING) == NULL);
-  CHECK(osp_alloc_tagged((int64_t)UINT32_MAX + 1, OSP_MEM_STRING) == NULL);
-}
+static void t_string_length_refuses_what_is_no_string(void) { check_non_string_refusals(0); }
 
 // The strings the sweep keeps reachable: one per size class, filled.
 typedef struct {

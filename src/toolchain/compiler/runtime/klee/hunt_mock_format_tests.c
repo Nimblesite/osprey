@@ -122,35 +122,37 @@ static const double_case finite_cases[] = {
 
 #define ROWS(table) (sizeof(table) / sizeof((table)[0]))
 
+#define RUN_FORMAT_TABLE(table)                                                        \
+  do {                                                                                 \
+    for (size_t i = 0; i < ROWS(table); i++) {                                         \
+      expect_format((table)[i].format, out,                                            \
+                    snprintf(out, sizeof(out), (table)[i].format, (table)[i].value),   \
+                    (table)[i].expected);                                              \
+    }                                                                                  \
+  } while (0)
+
+#define RUN_STAR_TABLE(table)                                                          \
+  do {                                                                                 \
+    for (size_t i = 0; i < ROWS(table); i++) {                                         \
+      expect_format((table)[i].format, out,                                            \
+                    snprintf(out, sizeof(out), (table)[i].format, (table)[i].star,     \
+                             (table)[i].value),                                        \
+                    (table)[i].expected);                                              \
+    }                                                                                  \
+  } while (0)
+
 static void integer_rows(void) {
   char out[OUT_MAX];
-  for (size_t i = 0; i < ROWS(int_cases); i++) {
-    expect_format(int_cases[i].format, out, snprintf(out, sizeof(out), int_cases[i].format, int_cases[i].value), int_cases[i].expected);
-  }
-  for (size_t i = 0; i < ROWS(unsigned_cases); i++) {
-    const unsigned_case *row = &unsigned_cases[i];
-    expect_format(row->format, out, snprintf(out, sizeof(out), row->format, row->value), row->expected);
-  }
-  for (size_t i = 0; i < ROWS(long_cases); i++) {
-    const long_case *row = &long_cases[i];
-    expect_format(row->format, out, snprintf(out, sizeof(out), row->format, row->value), row->expected);
-  }
+  RUN_FORMAT_TABLE(int_cases);
+  RUN_FORMAT_TABLE(unsigned_cases);
+  RUN_FORMAT_TABLE(long_cases);
 }
 
 static void string_and_float_rows(void) {
   char out[OUT_MAX];
-  for (size_t i = 0; i < ROWS(string_cases); i++) {
-    const string_case *row = &string_cases[i];
-    expect_format(row->format, out, snprintf(out, sizeof(out), row->format, row->value), row->expected);
-  }
-  for (size_t i = 0; i < ROWS(nonfinite_cases); i++) {
-    const double_case *row = &nonfinite_cases[i];
-    expect_format(row->format, out, snprintf(out, sizeof(out), row->format, row->value), row->expected);
-  }
-  for (size_t i = 0; i < ROWS(finite_cases); i++) {
-    const double_case *row = &finite_cases[i];
-    expect_format(row->format, out, snprintf(out, sizeof(out), row->format, row->value), row->expected);
-  }
+  RUN_FORMAT_TABLE(string_cases);
+  RUN_FORMAT_TABLE(nonfinite_cases);
+  RUN_FORMAT_TABLE(finite_cases);
 }
 
 typedef struct {
@@ -195,18 +197,9 @@ static const star_double_case star_double_cases[] = {
 
 static void star_rows(void) {
   char out[OUT_MAX];
-  for (size_t i = 0; i < ROWS(star_int_cases); i++) {
-    const star_int_case *row = &star_int_cases[i];
-    expect_format(row->format, out, snprintf(out, sizeof(out), row->format, row->star, row->value), row->expected);
-  }
-  for (size_t i = 0; i < ROWS(star_string_cases); i++) {
-    const star_string_case *row = &star_string_cases[i];
-    expect_format(row->format, out, snprintf(out, sizeof(out), row->format, row->star, row->value), row->expected);
-  }
-  for (size_t i = 0; i < ROWS(star_double_cases); i++) {
-    const star_double_case *row = &star_double_cases[i];
-    expect_format(row->format, out, snprintf(out, sizeof(out), row->format, row->star, row->value), row->expected);
-  }
+  RUN_STAR_TABLE(star_int_cases);
+  RUN_STAR_TABLE(star_string_cases);
+  RUN_STAR_TABLE(star_double_cases);
 }
 
 // Two stars, and every length modifier in one call: each conversion takes
@@ -220,19 +213,25 @@ static void mixed_argument_rows(void) {
   expect_format("mixed lengths", out, length, "44 4464 -1 -2 -3 4 z s 2.2 ff %");
 }
 
+static void check_truncation_cap(const char *out, size_t cap, int length, const char *full,
+                                 size_t whole, const char *msg) {
+  size_t kept = cap == 0 ? 0 : (cap - 1 < whole ? cap - 1 : whole);
+  int prefix = cap == 0 ? out[0] == '#'
+                        : strncmp(out, full, kept) == 0 && out[kept] == '\0' && out[kept + 1] == '#';
+  hunt_check(length == (int)whole && prefix, msg);
+}
+
 // snprintf returns the full length at every cap, writes at most cap - 1
 // bytes plus the terminator, and touches nothing at cap 0.
 static void every_truncation_reports_the_full_length(void) {
   const char *full = "abc|00042|2.500";
-  int whole = (int)strlen(full);
-  for (int cap = 0; cap <= whole + 2; cap++) {
+  size_t whole = strlen(full);
+  for (size_t cap = 0; cap <= whole + 2; cap++) {
     char out[32];
     memset(out, '#', sizeof(out));
-    int length = snprintf(out, (size_t)cap, "%s|%05d|%.3f", "abc", 42, 2.5);
-    int kept = cap == 0 ? 0 : (cap - 1 < whole ? cap - 1 : whole);
-    int prefix = cap == 0 ? out[0] == '#' : strncmp(out, full, (size_t)kept) == 0 && out[kept] == '\0' && out[kept + 1] == '#';
-    (void)snprintf(message, sizeof(message), "snprintf at cap %d returns %d and keeps %d bytes", cap, whole, kept);
-    hunt_check(length == whole && prefix, message);
+    int length = snprintf(out, cap, "%s|%05d|%.3f", "abc", 42, 2.5);
+    (void)snprintf(message, sizeof(message), "snprintf at cap %zu returns %zu", cap, whole);
+    check_truncation_cap(out, cap, length, full, whole, message);
   }
 }
 
@@ -245,9 +244,8 @@ static void octal_truncation_preserves_counts_and_bounds(void) {
       char out[OUT_MAX];
       memset(out, '#', sizeof(out));
       int length = snprintf(out, cap, row->format, row->value);
-      size_t kept = cap == 0 ? 0 : (cap - 1 < whole ? cap - 1 : whole);
-      int prefix = cap == 0 ? out[0] == '#' : strncmp(out, row->expected, kept) == 0 && out[kept] == '\0' && out[kept + 1] == '#';
-      hunt_check(length == (int)whole && prefix, "octal truncation keeps exact text, count and bounds");
+      check_truncation_cap(out, cap, length, row->expected, whole,
+                           "octal truncation keeps exact text, count and bounds");
     }
   }
 }

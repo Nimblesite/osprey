@@ -26,16 +26,23 @@ static void make_link(const char *target, const char *link) {
 #endif
 }
 
+static void expect_path_refused(int64_t port, const char *path) {
+  char get_req[128], head_req[128];
+  snprintf(get_req, sizeof get_req, "GET %s HTTP/1.1\r\n\r\n", path);
+  snprintf(head_req, sizeof head_req, "HEAD %s HTTP/1.1\r\n\r\n", path);
+  const Exchange refused[] = {
+      {get_req, 404, {NULL}, NULL, 0, 0},
+      {head_req, 404, {NULL}, NULL, 0, 0},
+  };
+  expect_exchanges(port, refused, sizeof refused / sizeof refused[0]);
+}
+
 static void assert_folder_symlink_refused(const char *folder, int64_t port) {
   char outside[512], link[512];
   write_outside(outside, sizeof outside, "osprey-net-outside");
   snprintf(link, sizeof link, "%s/escape.txt", folder);
   make_link(outside, link);
-  static const Exchange refused[] = {
-      {"GET /escape.txt HTTP/1.1\r\n\r\n", 404, {NULL}, NULL, 0, 0},
-      {"HEAD /escape.txt HTTP/1.1\r\n\r\n", 404, {NULL}, NULL, 0, 0},
-  };
-  expect_exchanges(port, refused, sizeof refused / sizeof refused[0]);
+  expect_path_refused(port, "/escape.txt");
   assert(unlink(link) == 0 && unlink(outside) == 0);
 }
 
@@ -44,11 +51,7 @@ static void assert_subfolder_refused(const char *folder, int64_t port) {
   char sub[512];
   snprintf(sub, sizeof sub, "%s/sub", folder);
   fs_make_folder(sub);
-  static const Exchange refused[] = {
-      {"GET /sub HTTP/1.1\r\n\r\n", 404, {NULL}, NULL, 0, 0},
-      {"HEAD /sub HTTP/1.1\r\n\r\n", 404, {NULL}, NULL, 0, 0},
-  };
-  expect_exchanges(port, refused, sizeof refused / sizeof refused[0]);
+  expect_path_refused(port, "/sub");
   assert(rmdir(sub) == 0);
 }
 
@@ -58,11 +61,7 @@ static void assert_fifo_refused(const char *folder, int64_t port) {
   char fifo[512];
   snprintf(fifo, sizeof fifo, "%s/pipe.ts", folder);
   assert(mkfifo(fifo, 0600) == 0);
-  static const Exchange refused[] = {
-      {"GET /pipe.ts HTTP/1.1\r\n\r\n", 404, {NULL}, NULL, 0, 0},
-      {"HEAD /pipe.ts HTTP/1.1\r\n\r\n", 404, {NULL}, NULL, 0, 0},
-  };
-  expect_exchanges(port, refused, sizeof refused / sizeof refused[0]);
+  expect_path_refused(port, "/pipe.ts");
   assert(unlink(fifo) == 0);
 }
 
