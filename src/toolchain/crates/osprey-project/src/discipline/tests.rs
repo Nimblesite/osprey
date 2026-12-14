@@ -427,6 +427,7 @@ fn an_hm_module_nobody_disciplined_imports_is_never_inferred_on_its_own() {
     assert_eq!(imports, Some(0));
 }
 
+mod cache_identity;
 mod canonical_ast;
 mod checker_faults;
 mod checker_inputs;

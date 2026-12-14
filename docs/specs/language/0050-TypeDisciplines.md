@@ -128,7 +128,7 @@ The checker is a separate process so that the compiler links no discipline, a ch
 
 - A response may list `dependencies[]`: files outside the request the checker read to decide (a proof certificate, say), relative to the project root. A reply that names none read nothing else.
 
-Results are cached by the hash of the request and the checker binary, beside a digest of every listed dependency; an unchanged module with unchanged imports and unchanged dependencies is not re-checked, and a dependency that changes, appears or vanishes is a miss.
+Results are cached by the hash of the request and the checker binary, beside a digest of every listed dependency. The hash only names the entry: the entry records the request line and the checker identity it answers, and a hit compares them whole, so two requests that share a hash never share an answer; an unchanged module with unchanged imports and unchanged dependencies is not re-checked, and a dependency that changes, appears or vanishes is a miss.
 
 ## Boundary `[TYPES-DISCIPLINE-BOUNDARY]`
 
