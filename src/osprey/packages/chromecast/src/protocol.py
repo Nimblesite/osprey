@@ -125,12 +125,20 @@ def varint(n):
     00 7f ac02 808001
     ```
 """
+    return varint_step(n, 0)
+
+
+def varint_step(n, step):
+    """At most ten base-128 digits encode every 64-bit integer."""
     low = bitAnd(n, 127)
     rest = shiftRightLogical(n, 7)
-    if rest == 0:
-        return Hex.byte_hex(low)
+    if step < 9:
+        if rest == 0:
+            return Hex.byte_hex(low)
+        else:
+            return Hex.byte_hex(bitOr(low, 128)) + varint_step(rest, wrapAdd(step, 1))
     else:
-        return Hex.byte_hex(bitOr(low, 128)) + varint(rest)
+        return Hex.byte_hex(low)
 
 
 def read_varint(hex, i) -> Varint:
@@ -301,13 +309,18 @@ def escaped(cp):
         return unwrap_or(fromCodePoint(cp), "")
 
 
+def hex_u16(unit):
+    """One UTF-16 code unit as `\\uXXXX`."""
+    return "\\u" + Hex.byte_hex(shiftRightLogical(unit, 8)) + Hex.byte_hex(bitAnd(unit, 255))
+
+
 def unicode_escape(cp):
     """`\\uXXXX`, or a surrogate pair for a code point above U+FFFF."""
     if cp > 65535:
         rest = cp - 65536
-        return unicode_escape(55296 + shiftRightLogical(rest, 10)) + unicode_escape(56320 + bitAnd(rest, 1023))
+        return hex_u16(55296 + shiftRightLogical(rest, 10)) + hex_u16(56320 + bitAnd(rest, 1023))
     else:
-        return "\\u" + Hex.byte_hex(shiftRightLogical(cp, 8)) + Hex.byte_hex(bitAnd(cp, 255))
+        return hex_u16(cp)
 
 
 def quote(text):

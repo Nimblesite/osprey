@@ -33,7 +33,30 @@ def varint_cases():
     n = len(Expected.VARINT_IN)
     encode = each("varint.encode", n, lambda name, i: Check.equal(name, Protocol.varint(at_int(Expected.VARINT_IN, i)), at(Expected.VARINT_HEX, i)))
     decode = each("varint.decode", n, lambda name, i: Check.equal(name, Protocol.read_varint(at(Expected.VARINT_HEX, i), 0).value, at_int(Expected.VARINT_IN, i)))
-    return listConcat(encode, decode)
+    return listConcat(listConcat(encode, decode), handler_frame_cases())
+
+
+def handler_frame_cases():
+    """#582: Protocol.varint, field, frame, quote and parse run inside Wire handler arms."""
+    @handler(Wire.Wire)
+    class in_memory_cast:
+        def write(_handle, hex):
+            reply = Protocol.frame("receiver-0", "media", "{}")
+            launched = Protocol.frame("receiver-0", "receiver", Protocol.launch(1))
+            return length(hex) + length(reply) + length(launched)
+
+        def read(_handle, _count, _timeout_ms):
+            return Protocol.frame("receiver-0", "receiver", Protocol.quote("Café 😀"))
+
+    sent = in_memory_cast(lambda: perform(Wire.Wire.write(1, Protocol.varint(-1))))
+    want_sent = length("ffffffffffffffffff01") + length(Protocol.frame("receiver-0", "media", "{}")) + length(Protocol.frame("receiver-0", "receiver", Protocol.launch(1)))
+    received_hex = in_memory_cast(lambda: perform(Wire.Wire.read(1, 0, 0)))
+    parsed = Protocol.parse(drop(received_hex, 8))
+    return [
+        Check.equal("handler.varint_max", Protocol.varint(-1), "ffffffffffffffffff01"),
+        Check.equal("handler.frame_write", toString(sent), toString(want_sent)),
+        Check.equal("handler.frame_read", parsed.payload, Protocol.quote("Café 😀")),
+    ]
 
 
 def built():
