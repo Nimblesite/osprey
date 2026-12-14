@@ -127,8 +127,8 @@ module GenCollections
     export pair (genA, genB) = \stream => match genA stream
         Gen::Generated a => match genB a.stream
             Gen::Generated b => Gen::Generated (Gen::GeneratedValue(
-                value = Pair(first = a.value, second = b.value),
-                stream = b.stream))
+            value = Pair(first = a.value, second = b.value),
+            stream = b.stream))
             _ => Gen::NoInput
         _ => Gen::NoInput
 
@@ -148,8 +148,8 @@ module GenCollections
         Gen::Generated a => match genB a.stream
             Gen::Generated b => match genC b.stream
                 Gen::Generated c => Gen::Generated (Gen::GeneratedValue(
-                    value = Triple(first = a.value, second = b.value, third = c.value),
-                    stream = c.stream))
+                value = Triple(first = a.value, second = b.value, third = c.value),
+                stream = c.stream))
                 _ => Gen::NoInput
             _ => Gen::NoInput
         _ => Gen::NoInput

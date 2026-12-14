@@ -212,10 +212,10 @@ module Shrink
         start = LoopState(best = initial, steps = 0, maxSteps = maxSteps, improved = false)
         done = fixedPoint (start, passes, stillFails)
         ShrinkResult(
-            minimalChoices = done.best,
-            shrinkSteps = done.steps,
-            originalLen = listLength initial,
-            minimalLen = listLength done.best)
+        minimalChoices = done.best,
+        shrinkSteps = done.steps,
+        originalLen = listLength initial,
+        minimalLen = listLength done.best)
 
     (** Reduce `initial` choice bytes to the shortlex-minimal sequence that still
     satisfies `stillFails`, spending at most `maxSteps` oracle evaluations.

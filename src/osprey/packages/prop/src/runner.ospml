@@ -135,12 +135,12 @@ module Prop
         witness = renderChoices (gen, show, shrunk.minimalChoices, fallbackWitness)
         elapsed = satSub (monotonicMillis (), startMs)
         Falsified (Counterexample(
-            seed = cfg.seed,
-            trial = trial,
-            shrinkSteps = shrunk.shrinkSteps,
-            witness = witness,
-            choices = shrunk.minimalChoices,
-            elapsedMs = elapsed))
+        seed = cfg.seed,
+        trial = trial,
+        shrinkSteps = shrunk.shrinkSteps,
+        witness = witness,
+        choices = shrunk.minimalChoices,
+        elapsedMs = elapsed))
 
     finishOutcome (trial, passed, discarded, elapsed) = match passed == 0 && discarded > 0
         true => Vacuous (VacuousInfo(attempted = trial, discarded = discarded, elapsedMs = elapsed))
