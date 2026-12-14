@@ -124,7 +124,10 @@ impl Checker {
                     .map_or_else(|| self.ctx.fresh(), |(_, ty)| ty.clone())
             } else {
                 declared_map.get(fname).cloned().unwrap_or_else(|| {
-                    self.unknown_pattern_field(name, fname, declared);
+                    // `Ctor { _ }` ignores the fields: `_` is never a field name.
+                    if fname != "_" {
+                        self.unknown_pattern_field(name, fname, declared);
+                    }
                     self.ctx.fresh()
                 })
             };

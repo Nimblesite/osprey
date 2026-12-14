@@ -470,7 +470,7 @@ fn constructor_pattern_rejects_unknown_fields_and_extra_positional_slots() {
          }\n",
         "`Pair` has 2 fields, but this pattern binds 3. Remove the extra field pattern.",
     );
-    // Valid controls: declared named fields, aliases, and positional fields pass.
+    // Valid controls: named fields, aliases, positional fields, `Ctor { _ }`.
     ok("type Signal = Replied | Failed { error: string }\n\
         type Pair = Pair(int, string)\n\
         fn why(s: Signal) -> string = match s {\n\
@@ -483,5 +483,17 @@ fn constructor_pattern_rejects_unknown_fields_and_extra_positional_slots() {
         }\n\
         fn firstOf(p: Pair) -> int = match p {\n\
           Pair(a, _) => a\n\
+        }\n");
+    ok("module Geo {\n\
+          export type Edge = Line { length: int } | Arc { sweep: int }\n\
+          export fn edgeName(e) = match e {\n\
+            Line { _ } => \"line\"\n\
+            Arc { sweep } => \"arc ${sweep}\"\n\
+          }\n\
+        }\n\
+        type Shape = Circle { radius: int } | Box { wide: int, tall: int }\n\
+        fn shapeName(s: Shape) -> string = match s {\n\
+          Circle { _ } => \"circle\"\n\
+          Box { _ } => \"box\"\n\
         }\n");
 }
