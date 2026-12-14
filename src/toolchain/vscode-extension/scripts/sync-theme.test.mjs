@@ -67,6 +67,13 @@ test("code in the editor is coloured like code on the website", () => {
     assert.equal(scopeColour(scope)?.foreground, tokens.get(role), `${scope} is --${role}`);
   }
   assert.equal(scopeColour("comment.block.osprey")?.fontStyle, "italic");
+  // [VERIFY-SURFACE] A contract keyword is neither comment-coloured nor keyword-coloured, in both flavors.
+  for (const scope of ["keyword.other.contract.osprey", "keyword.other.contract.osprey-ml", "punctuation.definition.contract.osprey"]) {
+    assert.equal(scopeColour(scope)?.foreground, tokens.get("tertiary-container"), `${scope} is --tertiary-container`);
+    assert.equal(scopeColour(scope)?.fontStyle, "bold");
+    assert.notEqual(scopeColour(scope)?.foreground, tokens.get("syntax-comment"));
+    assert.notEqual(scopeColour(scope)?.foreground, tokens.get("syntax-keyword"));
+  }
   assert.equal(scopeColour("storage.modifier.static.osprey")?.foreground, tokens.get("syntax-keyword"));
   assert.equal(scopeColour("punctuation.definition.template-expression.begin.osprey")?.foreground, tokens.get("syntax-operator"));
   assert.equal(scopeColour("punctuation.accessor.osprey")?.foreground, tokens.get("on-surface-variant"));
