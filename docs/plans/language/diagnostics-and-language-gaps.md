@@ -17,6 +17,7 @@ A program that passes `--check` and then fails in code generation is a false neg
 
 - [ ] [#574](https://github.com/Nimblesite/osprey/issues/574): the editor reports the 15 code-generation rejections the CLI reports, and the `listContains` error leaves line 1.
 - [x] [#578](https://github.com/Nimblesite/osprey/issues/578): TypeScript flavor: reading a missing variant field in a `switch` case is rejected by `--check` (`086a4da9f`).
+  - [x] The `Ctor { _ }` wildcard still ignores a variant's fields: the unknown-field check read `_` as a field name and broke `module_data_types.test.osp` on native and wasm32 (`a5a5143d4`).
 - [ ] [#201](https://github.com/Nimblesite/osprey/issues/201): `genfn`'s re-entry diagnostic gets a `failscompilation` case again.
 - [ ] [#371](https://github.com/Nimblesite/osprey/issues/371): compiler error modes: fastfail by default, all messages on request, yolo only by explicit flag and never in CI.
 
