@@ -19,6 +19,7 @@ Three phases, each once — ❌ mixing them:
 3. **Coverage check** — gate collected reports against `coverage-thresholds.json`; ❌ running tests
 
 - ❌ weakening gates (rulesets, job `if:`, timeouts) or merging red — fix the code. Sole required check: root `CI` job in `ci.yml` (`if: always()`, `needs:` every job). Other PR workflows via `uses:`. Skip with job-level `if:`, ❌ `paths:` filters
+- 🔐 **Supply chain ([CI-SUPPLY-CHAIN]):** every third-party action is pinned to a full commit SHA with its version in a comment (`actions/checkout@<sha> # v7.0.1`), ❌ tags or branches; every workflow has a top-level `permissions:` block, and the pull-request workflows grant `contents: read` only. `scripts/ci/workflow-supply-chain.test.mjs` fails on either
 - Releases depend on `make audit` of their exact SHA; scanner failure = release failure
 - `dependabot-upgrades` = permanent staging ([GITHUB-DEPENDABOT]). ❌ delete, retarget or change its process without user authorization
 - 🔒 **Formal verification coverage only ratchets up ([PROOF-COVERAGE-RATCHET]); EMITTED IR is the main goal:** the proof job runs `make _test_proof_coverage` after every IR-to-Lean gate, cross-checks the count against those runs, and holds `all`, `ir` and every `ir_proved` function to exactly the committed floor; `verify-threshold-ratchet.mjs` fails a floor or `ir_proved` entry lost against main. ❌ lowering a floor, deleting an `ir_proved` entry, loosening `--ratchet`, or skipping, reordering or soft-failing the step

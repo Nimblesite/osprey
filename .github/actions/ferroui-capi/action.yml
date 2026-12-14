@@ -9,7 +9,7 @@ runs:
   steps:
     - name: Restore
       id: restore
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/osprey/ferroui-capi
         key: ${{ runner.os }}-${{ runner.arch }}-ferroui-capi-${{ hashFiles('scripts/ferroui-capi-version', 'scripts/fetch-ferroui-capi.sh') }}
@@ -21,7 +21,7 @@ runs:
         echo "FERROUI_CAPI_PREFIX=$prefix" >> "$GITHUB_ENV"
     - name: Save
       if: steps.restore.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v6
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/osprey/ferroui-capi
         key: ${{ steps.restore.outputs.cache-primary-key }}

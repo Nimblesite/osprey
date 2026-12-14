@@ -7,6 +7,10 @@ on:
   workflow_call:
   workflow_dispatch:
 
+# [CI-SUPPLY-CHAIN] The token only reads the repository; a job that needs more says so itself.
+permissions:
+  contents: read
+
 concurrency:
   # Not github.workflow: a called workflow takes its caller's name, and sharing its group cancels it.
   group: ci-windows-${{ github.ref }}
@@ -24,7 +28,7 @@ jobs:
     outputs:
       code: ${{ steps.filter.outputs.code }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/detect-ci-scope
         id: filter
 
@@ -37,14 +41,14 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # No duplication gate here. Deslop measures source text, so its verdict is
       # platform-independent, so running it on a second OS would only duplicate
       # ci.yml's required `ci` job. The gate lives there.
       - name: Install Rust
         id: rust
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: 1.100.1
 
@@ -53,7 +57,7 @@ jobs:
       # build threw its cold build away and the next run started just as cold.
       - name: Restore cargo registry + target
         id: cargo-cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry/index/
@@ -97,7 +101,7 @@ jobs:
 
       - name: Save cargo registry + target
         if: steps.cargo-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry/index/
@@ -112,7 +116,7 @@ jobs:
           set -euo pipefail
           ./target/release/osprey.exe --version | grep -Fx "osprey 0.0.0-dev"
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: osprey-windows
           path: |
@@ -128,11 +132,11 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: ./.github/actions/setup-windows-msys2
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-windows
 
@@ -209,11 +213,11 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: ./.github/actions/setup-windows-msys2
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-windows
 
@@ -230,18 +234,18 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           lfs: true
 
       - uses: ./.github/actions/setup-windows-msys2
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-windows
 
       - name: Install Rust (FerroUI's C library on a cache miss)
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: 1.100.1
 
@@ -255,7 +259,7 @@ jobs:
       # Always: a first run on Windows carries the window PNG to commit as its golden.
       - name: Upload @osprey/ferroui window shots
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ferroui-shots-windows
           path: target/coverage/ferroui/*.png

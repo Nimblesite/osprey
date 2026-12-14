@@ -124,7 +124,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "No previous tag — full release." >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         if: steps.prev.outputs.previous_tag != ''
         with:
           toolchain: 1.100.1
