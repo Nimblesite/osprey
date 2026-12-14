@@ -191,11 +191,7 @@ static void check_interrupted_read(void) {
   assert(sigaction(SIGUSR1, &action, &previous) == 0);
   int64_t handle = exchange_interrupted();
   assert(sigaction(SIGUSR1, &previous, NULL) == 0);
-  assert(handle >= 1);
-  char *got = http_response_body(handle);
-  assert(got != NULL && strcmp(got, "ok") == 0);
-  osp_release(got);
-  assert(http_response_free(handle) == 0);
+  http_test_expect_reply(handle, "ok");
 }
 
 // Running out of memory copying the headers is -9, never a chunked body handed
@@ -215,11 +211,7 @@ static void check_header_allocation_failure(void) {
   test_alloc_fail_off();
   assert(test_alloc_live() == live);
   int64_t handle = origin_exchange(reply, (size_t)len);
-  assert(handle >= 1);
-  char *body = http_response_body(handle);
-  assert(body != NULL && strcmp(body, "hi") == 0);
-  osp_release(body);
-  assert(http_response_free(handle) == 0);
+  http_test_expect_reply(handle, "hi");
 }
 
 static size_t put_chunks(char *out, const char *payload, size_t payload_len,

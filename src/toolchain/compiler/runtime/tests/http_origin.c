@@ -24,6 +24,14 @@ char *http_test_filled_body(size_t size, char fill) {
   return body;
 }
 
+void http_test_expect_reply(int64_t handle, const char *want) {
+  assert(handle >= 1);
+  char *body = http_response_body(handle);
+  assert(body != NULL && strcmp(body, want) == 0);
+  osp_release(body);
+  assert(http_response_free(handle) == 0);
+}
+
 // Reads one whole HTTP request through `receive`: headers, then
 // Content-Length bytes of body. Plain and TLS origins share it.
 void origin_read_request_via(void *conn, origin_receive receive, char *out, size_t capacity) {

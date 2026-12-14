@@ -54,6 +54,9 @@ void http_test_await_claimed_client(int64_t server_id);
 // tests/http_origin.c; the caller frees it.
 char *http_test_filled_body(size_t size, char fill);
 
+// Asserts `handle` is a response whose body is exactly `want`, then frees it.
+void http_test_expect_reply(int64_t handle, const char *want);
+
 // A raw TCP origin answering with exact bytes, NULs included, defined in
 // http_origin_tests.c.
 #define ORIGIN_PORT test_port(3)
