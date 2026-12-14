@@ -67,14 +67,48 @@ sumFiberOk vals = match Channel 32
             Success _ => got == foldList (vals, 0, \(a, b) => wrapAdd (a, b))
             Error _ => false
 
-mutateSweep (seed, remaining, count) = match remaining <= 0
-    true => count
+type MutateStats =
+    validBytes : int
+    changed : int
+    grew : int
+    shrank : int
+    sameLenChanged : int
+
+allInByteRange xs = listLength (filterList (xs, \b => b < 0 || b > 255)) == 0
+
+mutateSweep (seed, remaining, st) = match remaining <= 0
+    true => st
     false =>
-        out = Fuzz::mutate ([10, 20, 30, 40, 50], seed)
-        nextCount = match listLength out >= 0
-            true => wrapAdd (count, 1)
-            false => count
-        mutateSweep (wrapAdd (seed, 1), wrapSub (remaining, 1), nextCount)
+        base = [10, 20, 30, 40, 50]
+        out = Fuzz::mutate (base, seed)
+        len = listLength out
+        okBytes = allInByteRange out && len >= 1 && len <= 9
+        nextValid = match okBytes
+            true => wrapAdd (st.validBytes, 1)
+            false => st.validBytes
+        nextChanged = match !structuralEquals (out, base)
+            true => wrapAdd (st.changed, 1)
+            false => st.changed
+        nextGrew = match len > 5
+            true => wrapAdd (st.grew, 1)
+            false => st.grew
+        nextShrank = match len < 5
+            true => wrapAdd (st.shrank, 1)
+            false => st.shrank
+        nextSame = match len == 5 && !structuralEquals (out, base)
+            true => wrapAdd (st.sameLenChanged, 1)
+            false => st.sameLenChanged
+        mutateSweep (wrapAdd (seed, 1), wrapSub (remaining, 1), MutateStats(validBytes = nextValid, changed = nextChanged, grew = nextGrew, shrank = nextShrank, sameLenChanged = nextSame))
+
+countRarePicks (corpus, seed, remaining, acc) = match remaining <= 0
+    true => acc
+    false =>
+        nextAcc = match Fuzz::selectEntry (corpus, seed)
+            Success e => match e.edgeSig == "rare"
+                true => wrapAdd (acc, 1)
+                false => acc
+            Error _ => acc
+        countRarePicks (corpus, wrapAdd (seed, 1), wrapSub (remaining, 1), nextAcc)
 
 test ("bug 01: Int64 add overflow", \() => PlantedBugs::bug01AddOverflow ())
 test ("bug 02: Int64 MIN negation overflow", \() => PlantedBugs::bug02MinNegation ())
@@ -157,9 +191,12 @@ test ("Generators hit Int64/float/NUL boundaries and narrow intIn with zero disc
         _ => expect ("narrowing", "passed"))
 
 test ("Spec 0058 @law runner, vacuity detection, fuzz corpus & passing stateful/fiber models", \() =>
-    cfg = Prop::fastPreProofConfig ()
+    fastCfg = Prop::fastPreProofConfig ()
+    expect (fastCfg.trials, 100)
+    expect (fastCfg.budgetMs, 50)
     defCfg = Prop::defaultConfig ()
     expect (defCfg.trials, 200)
+    cfg = Prop::Config(trials = 100, seed = 1, streamBytes = 192, shrinkBudget = 250, budgetMs = 0)
     match Prop::checkLaw (cfg, Gen::intIn (0, 10), \x => x > 100, \x => x >= 0, \x => "${x}")
         Prop::Vacuous v => expect (v.discarded > 0, true)
         _ => expect ("vacuous_law", "vacuous")
@@ -172,12 +209,29 @@ test ("Spec 0058 @law runner, vacuity detection, fuzz corpus & passing stateful/
     expect (Fuzz::energy 0 > Fuzz::energy 2, true)
     expect (Fuzz::energy 2 >= Fuzz::energy 10, true)
     expect (Fuzz::energy 2000, 1)
-    expect (mutateSweep (1, 40, 0), 40)
+    emptyCorpus = listDrop ([Fuzz::CorpusEntry(choices = [1], edgeSig = "x", hits = 1)], 1)
+    emptySel = match Fuzz::selectEntry (emptyCorpus, 1)
+        Error _ => "err"
+        Success _ => "ok"
+    expect (emptySel, "err")
+    hotEntry = Fuzz::CorpusEntry(choices = [1], edgeSig = "hot", hits = 100)
+    rareEntry = Fuzz::CorpusEntry(choices = [2], edgeSig = "rare", hits = 1)
+    rarePicks = countRarePicks ([hotEntry, rareEntry], 0, 68, 0)
+    expect (rarePicks, 64)
+    ms = mutateSweep (1, 40, MutateStats(validBytes = 0, changed = 0, grew = 0, shrank = 0, sameLenChanged = 0))
+    expect (ms.validBytes, 40)
+    expect (ms.changed >= 30, true)
+    expect (ms.grew > 0, true)
+    expect (ms.shrank > 0, true)
+    expect (ms.sameLenChanged > 0, true)
     expect (listLength (Fuzz::mutate ([], 7)), 8)
+    expect (allInByteRange (Fuzz::mutate ([], 7)), true)
     expect (Fuzz::splice ([], [9, 8], 5), [9, 8])
     expect (Fuzz::splice ([1, 2], [], 5), [1, 2])
     spliced = Fuzz::splice ([1, 2, 3], [9, 8, 7], 42)
-    expect (listLength spliced >= 1, true)
+    expect (listGet (spliced, 0) ?: -1, 1)
+    expect (listLength spliced >= 2, true)
+    expect (listLength (filterList (spliced, \b => b != 1 && b != 2 && b != 3 && b != 7 && b != 8 && b != 9)), 0)
     snippet = Fuzz::emitRegressionTest ("clamp_law", 7, [0, 10], "10")
     expect (contains (snippet, "regression_clamp_law"), true)
     expect (contains (snippet, "[0, 10]"), true)
@@ -279,8 +333,12 @@ test ("Exhaustive Rng, ChoiceStream, Gen & GenCollections edge cases", \() =>
 
     tinyCfg = Prop::Config(trials = 5, seed = 1, streamBytes = 0, shrinkBudget = 10, budgetMs = 0)
     expect (outcomeKind (Prop::check (tinyCfg, \s => Gen::intBoundary s, \x => "${x}", \x => x == 0)), "vacuous")
-    cutCfg = Prop::Config(trials = 50000, seed = 1, streamBytes = 16, shrinkBudget = 10, budgetMs = 1)
-    expect (outcomeKind (Prop::check (cutCfg, Gen::intIn (0, 10), \x => "${x}", \x => x >= 0)), "passed")
+    cutCfg = Prop::Config(trials = 200000, seed = 1, streamBytes = 16, shrinkBudget = 10, budgetMs = 1)
+    match Prop::check (cutCfg, Gen::intIn (0, 10), \x => "${x}", \x => x >= 0)
+        Prop::Passed info =>
+            expect (info.trials >= 1, true)
+            expect (info.trials < 200000, true)
+        _ => expect ("budget_cut", "passed")
     capped = Shrink::reduce ([9, 8, 7, 6], 1, \cs => listLength cs >= 1)
     expect (capped.shrinkSteps <= 1, true)
     expect (Shrink::isSmaller ([], [1]), true)

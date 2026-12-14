@@ -73,7 +73,7 @@ module Prop
     (** Top-level outcome of `Prop::check`, `Prop::fuzz`, or `Prop::checkModel`.
     # Examples
     ```osprey
-    cfg = Prop::defaultConfig ()
+    cfg = Prop::Config(trials = 50, seed = 1, streamBytes = 64, shrinkBudget = 100, budgetMs = 0)
     match Prop::check (cfg, Gen::intIn (0, 10), \x => "${x}", \x => x >= 0)
         Prop::Passed _ => print "pass"
         _ => print "fail"
@@ -169,7 +169,7 @@ module Prop
     `Falsified` counterexample within `cfg.budgetMs`.
     # Examples
     ```osprey
-    cfg = Prop::fastPreProofConfig ()
+    cfg = Prop::Config(trials = 100, seed = 1, streamBytes = 64, shrinkBudget = 250, budgetMs = 0)
     match Prop::check (cfg, Gen::intIn (0, 20), \x => "${x}", \x => x < 10)
         Prop::Falsified c => print c.witness
         _ => print "missed"
@@ -194,30 +194,30 @@ module Prop
             try (masked % bound) ?: 0
 
     pickCorpusChoices (corpus, seed, fallbackBytes) =
-        n = listLength corpus
-        match n <= 0
-            true =>
+        match Fuzz::selectEntry (corpus, seed)
+            Error _ =>
                 fresh = ChoiceStream::fromSeed (seed, fallbackBytes)
                 fresh.choices
-            false =>
-                idx = nonNegMod (seed, n)
-                match listGet (corpus, idx)
-                    Error _ =>
-                        fresh = ChoiceStream::fromSeed (seed, fallbackBytes)
-                        fresh.choices
-                    Success entry => match nonNegMod (seed, 4) == 0 && n > 1
-                        true =>
-                            mateIdx = nonNegMod (wrapAdd (seed, 1), n)
-                            mate = listGet (corpus, mateIdx) ?: entry
-                            Fuzz::splice (entry.choices, mate.choices, seed)
-                        false => Fuzz::mutate (entry.choices, seed)
+            Success entry => match nonNegMod (seed, 4) == 0 && listLength corpus > 1
+                true =>
+                    mate = Fuzz::selectEntry (corpus, wrapAdd (seed, 104729)) ?: entry
+                    Fuzz::splice (entry.choices, mate.choices, seed)
+                false => Fuzz::mutate (entry.choices, seed)
+
+    updateEntryHits (e, edgeSig, nextHits) = match e.edgeSig == edgeSig
+        true => Fuzz::CorpusEntry(choices = e.choices, edgeSig = e.edgeSig, hits = nextHits)
+        false => e
+
+    bumpEntryHits (corpus, edgeSig, nextHits) =
+        mapList (corpus, \e => updateEntryHits (e, edgeSig, nextHits))
 
     recordEdge (st, used, edgeSig) =
         prevHits = mapGet (st.seenEdges, edgeSig) ?: 0
-        nextSeen = mapSet (st.seenEdges, edgeSig, satAdd (prevHits, 1))
+        nextHits = satAdd (prevHits, 1)
+        nextSeen = mapSet (st.seenEdges, edgeSig, nextHits)
         nextCorpus = match prevHits == 0
             true => listAppend (st.corpus, Fuzz::CorpusEntry(choices = used, edgeSig = edgeSig, hits = 1))
-            false => st.corpus
+            false => bumpEntryHits (st.corpus, edgeSig, nextHits)
         FuzzLoopState(corpus = nextCorpus, seenEdges = nextSeen, passed = satAdd (st.passed, 1), discarded = st.discarded)
 
     fuzzLoop (cfg, gen, show, observeEdges, prop, trial, st, startMs) =
@@ -250,7 +250,7 @@ module Prop
     AFLFast energy, and shrinks any counterexample via `Shrink::reduce`.
     # Examples
     ```osprey
-    cfg = Prop::fastPreProofConfig ()
+    cfg = Prop::Config(trials = 100, seed = 1, streamBytes = 64, shrinkBudget = 250, budgetMs = 0)
     edge x = match x > 15
         true => "hi"
         false => "lo"
@@ -281,7 +281,7 @@ module Prop
     minimal form within `cfg.budgetMs`.
     # Examples
     ```osprey
-    cfg = Prop::fastPreProofConfig ()
+    cfg = Prop::Config(trials = 50, seed = 1, streamBytes = 64, shrinkBudget = 100, budgetMs = 0)
     lawOk x = x >= 0
     whenOk x = x >= 0
     match Prop::checkLaw (cfg, Gen::intIn (-10, 10), whenOk, lawOk, \x => "${x}")
@@ -303,7 +303,7 @@ module Prop
     and simplest commands.
     # Examples
     ```osprey
-    cfg = Prop::fastPreProofConfig ()
+    cfg = Prop::Config(trials = 50, seed = 1, streamBytes = 64, shrinkBudget = 100, budgetMs = 0)
     step (s, c) = wrapAdd (s, c)
     ok = Prop::checkModel (cfg, 8, 0, 0, Gen::intIn (-2, 2), step, step, \(m, s) => m == s, \c => "${c}")
     match ok

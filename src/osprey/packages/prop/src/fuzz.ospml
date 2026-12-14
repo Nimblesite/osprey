@@ -90,7 +90,8 @@ module Fuzz
     # Examples
     ```osprey
     out = Fuzz::mutate ([1, 2, 3, 4], 99)
-    print "${listLength out >= 0}"
+    allByte = listLength (filterList (out, \b => b < 0 || b > 255)) == 0
+    print "${allByte && !structuralEquals (out, [1, 2, 3, 4])}"
     ```
     ```output
     true
@@ -137,6 +138,37 @@ module Fuzz
                     cutA = satAdd (1, nonNegMod (s1.value, lenA))
                     cutB = nonNegMod (s2.value, lenB)
                     listConcat (ChoiceStream::takePrefix (left, cutA), listDrop (right, cutB))
+
+    totalEnergy entries = foldList (entries, 0, \(acc, e) => satAdd (acc, energy e.hits))
+
+    pickByWeight (entries, remaining, fallback) = match entries
+        [] => fallback
+        [e, ...rest] =>
+            w = energy e.hits
+            match remaining < w
+                true => e
+                false => pickByWeight (rest, satSub (remaining, w), e)
+
+    (** Select a corpus entry weighted by its AFLFast `Fuzz::energy` so rarer
+    edge signatures receive proportionally more mutation energy than hot ones.
+    # Examples
+    ```osprey
+    hot = Fuzz::CorpusEntry(choices = [1], edgeSig = "hot", hits = 100)
+    rare = Fuzz::CorpusEntry(choices = [2], edgeSig = "rare", hits = 1)
+    match Fuzz::selectEntry ([hot, rare], 5)
+        Success e => print e.edgeSig
+        Error _ => print "empty"
+    ```
+    ```output
+    rare
+    ```
+    *)
+    export selectEntry (corpus, seed) = match corpus
+        [] => Error(message = "empty corpus")
+        [first, ..._] =>
+            total = totalEnergy corpus
+            target = nonNegMod (seed, total)
+            Success(value = pickByWeight (corpus, target, first))
 
     (** Render a minimized failing choice sequence as a copy-pasteable Osprey
     regression test snippet (`[VERIFY-FALSIFY-COVERAGE]`).
