@@ -1,0 +1,7 @@
+ok 1 - 20-bug planted defect suite caught and shrunk in <= 200ms
+ok 2 - Shrink pass-ablation proves all 4 Hypothesis passes are necessary
+ok 3 - Generators hit Int64/float/NUL boundaries and narrow intIn with zero discards
+ok 4 - Spec 0058 @law runner, vacuity detection, fuzz corpus & passing stateful/fiber models
+ok 5 - Exhaustive Rng, ChoiceStream, Gen & GenCollections edge cases
+1..5
+# tests=5 passed=5 failed=0 skipped=0

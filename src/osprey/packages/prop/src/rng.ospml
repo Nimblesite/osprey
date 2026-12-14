@@ -1,0 +1,91 @@
+namespace prop
+
+(** Deterministic SplitMix64 pseudo-random number generator using wrapping
+64-bit arithmetic (`wrapAdd`, `wrapMul`, `bitXor`, `shiftRightLogical`).
+Pure, total, and panic-free across GC, ARC, Ownership, and WebAssembly. *)
+module Rng
+    (** Single generator step returning the mixed 64-bit output and next state.
+    # Examples
+    ```osprey
+    step = Rng::next 42
+    print "${step.value != 0}"
+    ```
+    ```output
+    true
+    ```
+    *)
+    export type Step =
+        value : int
+        nextSeed : int
+
+    gamma = -7046029254386353131
+    multA = -4658895280553007687
+    multB = -7723592293110705685
+
+    (** SplitMix64 finalizer mixing a 64-bit integer into high-entropy bits.
+    # Examples
+    ```osprey
+    print "${Rng::mix 0 == 0} ${Rng::mix 1 != Rng::mix 2}"
+    ```
+    ```output
+    true true
+    ```
+    *)
+    export mix z =
+        a = wrapMul (bitXor (z, shiftRightLogical (z, 30)), multA)
+        b = wrapMul (bitXor (a, shiftRightLogical (a, 27)), multB)
+        bitXor (b, shiftRightLogical (b, 31))
+
+    (** Advance SplitMix64 by one step from `seed`.
+    # Examples
+    ```osprey
+    s1 = Rng::next 1
+    s2 = Rng::next s1.nextSeed
+    print "${s1.value != s2.value}"
+    ```
+    ```output
+    true
+    ```
+    *)
+    export next seed =
+        updated = wrapAdd (seed, gamma)
+        Step(value = mix updated, nextSeed = updated)
+
+    collectBytes (cur, remaining, acc) = match remaining <= 0
+        true => listReverse acc
+        false =>
+            step = next cur
+            byte = bitAnd (step.value, 255)
+            collectBytes (step.nextSeed, wrapSub (remaining, 1), listPrepend (acc, byte))
+
+    (** Produce a deterministic list of `count` bytes in `0..255` from `seed`.
+    # Examples
+    ```osprey
+    bs = Rng::bytes (7, 4)
+    print "${listLength bs}"
+    ```
+    ```output
+    4
+    ```
+    *)
+    export bytes (seed, count) =
+        collectBytes (seed, count, [])
+
+    collectWords (cur, remaining, acc) = match remaining <= 0
+        true => listReverse acc
+        false =>
+            step = next cur
+            collectWords (step.nextSeed, wrapSub (remaining, 1), listPrepend (acc, step.value))
+
+    (** Produce a deterministic list of `count` 64-bit signed words from `seed`.
+    # Examples
+    ```osprey
+    ws = Rng::words (9, 3)
+    print "${listLength ws}"
+    ```
+    ```output
+    3
+    ```
+    *)
+    export words (seed, count) =
+        collectWords (seed, count, [])

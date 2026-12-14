@@ -1,0 +1,154 @@
+namespace prop
+
+(** Choice-stream corpus mutator, AFLFast-style energy scheduler, and
+deterministic `*.test.osp` regression generator (`[VERIFY-FALSIFY-COVERAGE]`).
+Consumes edge signatures produced by either compiler `--fuzz-instrument`
+feedback hooks (Phase 2.3) or caller-supplied semantic edge observers. *)
+module Fuzz
+    (** Corpus seed recording its choice sequence, observed edge signature, and
+    execution frequency (`hits`) for AFLFast energy scheduling.
+    # Examples
+    ```osprey
+    e = Fuzz::CorpusEntry(choices = [1, 2], edgeSig = "e1", hits = 0)
+    print "${Fuzz::energy e.hits}"
+    ```
+    ```output
+    32
+    ```
+    *)
+    export type CorpusEntry =
+        choices : List<int>
+        edgeSig : string
+        hits : int
+
+    (** AFLFast exponential-decay power schedule assigning higher mutation
+    energy to rare coverage paths (`hits` small) and minimal energy (`1`) to
+    hot paths.
+    # Examples
+    ```osprey
+    print "${Fuzz::energy 0} ${Fuzz::energy 3} ${Fuzz::energy 20}"
+    ```
+    ```output
+    32 3 1
+    ```
+    *)
+    export energy hits =
+        safeHits = match hits < 0
+            true => 0
+            false => match hits > 1024
+                true => 1024
+                false => hits
+        denom = satAdd (1, satMul (safeHits, safeHits))
+        raw = try (intDiv (32, denom)) ?: 1
+        match raw < 1
+            true => 1
+            false => raw
+
+    insertAt (xs, idx, chunk) =
+        prefix = ChoiceStream::takePrefix (xs, idx)
+        suffix = listDrop (xs, idx)
+        listConcat (listConcat (prefix, chunk), suffix)
+
+    interestingBytes = [0, 1, 2, 7, 15, 16, 31, 64, 127, 128, 254, 255]
+
+    nonNegMod (raw, bound) = match bound <= 0
+        true => 0
+        false =>
+            masked = bitAnd (raw, 9223372036854775807)
+            try (masked % bound) ?: 0
+
+    mutateBitFlip (xs, idx, s) = match listGet (xs, idx)
+        Error _ => xs
+        Success cur =>
+            bit = shiftLeft (1, nonNegMod (s.value, 8))
+            ChoiceStream::replaceAt (xs, idx, bitAnd (bitXor (cur, bit), 255))
+
+    mutateDelta (xs, idx, s) = match listGet (xs, idx)
+        Error _ => xs
+        Success cur =>
+            delta = wrapSub (nonNegMod (s.value, 17), 8)
+            nextVal = bitAnd (wrapAdd (cur, delta), 255)
+            ChoiceStream::replaceAt (xs, idx, nextVal)
+
+    mutateInteresting (xs, idx, s) =
+        pick = nonNegMod (s.value, listLength interestingBytes)
+        val = listGet (interestingBytes, pick) ?: 0
+        ChoiceStream::replaceAt (xs, idx, val)
+
+    mutateInsert (xs, idx, s) =
+        width = satAdd (1, nonNegMod (s.value, 4))
+        chunk = Rng::bytes (s.nextSeed, width)
+        insertAt (xs, idx, chunk)
+
+    mutateDelete (xs, idx, s) =
+        width = satAdd (1, nonNegMod (s.value, 4))
+        ChoiceStream::deleteRange (xs, idx, width)
+
+    (** Apply one deterministic FuzzChick/Zest structural mutation to choice
+    sequence `choices` using `seed` (bit-flip, arithmetic delta, boundary
+    overwrite, block insert, or block delete).
+    # Examples
+    ```osprey
+    out = Fuzz::mutate ([1, 2, 3, 4], 99)
+    print "${listLength out >= 0}"
+    ```
+    ```output
+    true
+    ```
+    *)
+    export mutate (choices, seed) =
+        s1 = Rng::next seed
+        s2 = Rng::next s1.nextSeed
+        len = listLength choices
+        match len <= 0
+            true => Rng::bytes (s2.nextSeed, 8)
+            false =>
+                idx = nonNegMod (s1.value, len)
+                op = nonNegMod (s2.value, 5)
+                s3 = Rng::next s2.nextSeed
+                match op
+                    0 => mutateBitFlip (choices, idx, s3)
+                    1 => mutateDelta (choices, idx, s3)
+                    2 => mutateInteresting (choices, idx, s3)
+                    3 => mutateInsert (choices, idx, s3)
+                    _ => mutateDelete (choices, idx, s3)
+
+    (** Splice a prefix of choice sequence `left` with a suffix of `right` at
+    deterministic cut points derived from `seed`.
+    # Examples
+    ```osprey
+    merged = Fuzz::splice ([1, 2, 3], [9, 8, 7], 5)
+    print "${listLength merged > 0}"
+    ```
+    ```output
+    true
+    ```
+    *)
+    export splice (left, right, seed) =
+        lenA = listLength left
+        lenB = listLength right
+        match lenA <= 0
+            true => right
+            false => match lenB <= 0
+                true => left
+                false =>
+                    s1 = Rng::next seed
+                    s2 = Rng::next s1.nextSeed
+                    cutA = satAdd (1, nonNegMod (s1.value, lenA))
+                    cutB = nonNegMod (s2.value, lenB)
+                    listConcat (ChoiceStream::takePrefix (left, cutA), listDrop (right, cutB))
+
+    (** Render a minimized failing choice sequence as a copy-pasteable Osprey
+    regression test snippet (`[VERIFY-FALSIFY-COVERAGE]`).
+    # Examples
+    ```osprey
+    code = Fuzz::emitRegressionTest ("abs_nonneg", 7, [0, 16], "-9223372036854775808")
+    print "${contains (code, "abs_nonneg") && contains (code, "[0, 16]")}"
+    ```
+    ```output
+    true
+    ```
+    *)
+    export emitRegressionTest (propName, seed, choices, witness) =
+        items = join (mapList (choices, \b => "${b}"), ", ")
+        "// Auto-minimized counterexample for ${propName} (seed=${seed}, witness=${witness})\ntest (\"regression_${propName}\", \\() =>\n    choices = [${items}]\n    expect (replay_${propName} choices, true))"

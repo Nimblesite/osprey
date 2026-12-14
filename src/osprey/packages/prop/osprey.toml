@@ -1,0 +1,16 @@
+[project]
+name = "prop"
+source_roots = ["src"]
+default_namespace = "prop"
+
+[package]
+name = "@osprey/prop"
+license = "MIT"
+summary = "Deterministic property-based testing, Hypothesis-style internal shrinking, coverage-guided semantic fuzzing, and stateful model checking for Osprey."
+keywords = ["testing", "property-testing", "fuzzing", "shrinking", "verification"]
+
+[modules]
+allow_wildcard_imports = false
+
+[lints]
+unexampled-export = "deny"
