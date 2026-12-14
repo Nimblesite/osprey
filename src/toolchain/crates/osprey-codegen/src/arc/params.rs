@@ -140,8 +140,9 @@ fn stores_managed_part(
     let here = match node {
         AstNode::Expression(Expr::Lambda { .. }) => return false,
         AstNode::Expression(Expr::Match { value, arms }) if rooted(value, name) => {
+            let scrutinee_ty = rooted_expr_type(cg, value, name, param_ty);
             arms.iter().any(|arm| {
-                managed_pattern_binders(cg, &arm.pattern, param_ty)
+                managed_pattern_binders(cg, &arm.pattern, scrutinee_ty.as_ref())
                     .into_iter()
                     .any(|part| {
                         stores(AstNode::Expression(&arm.body), &part)
@@ -153,9 +154,11 @@ fn stores_managed_part(
             Expr::TypeConstructor { fields, .. }
             | Expr::Object(fields)
             | Expr::Update { fields, .. },
-        ) => fields
-            .iter()
-            .any(|f| field_access_is_managed_part(cg, &f.value, name, param_ty)),
+        ) => fields.iter().any(|f| {
+            matches!(f.value, Expr::FieldAccess { .. })
+                && rooted_expr_type(cg, &f.value, name, param_ty)
+                    .is_some_and(|ty| crate::types::ltype_of(&ty).is_managed_ptr())
+        }),
         _ => false,
     };
     let mut below = false;
@@ -175,8 +178,14 @@ fn pattern_binder_name(pattern: &osprey_ast::Pattern) -> Option<&str> {
 fn managed_pattern_binders(
     cg: &Codegen,
     pattern: &osprey_ast::Pattern,
-    param_ty: Option<&osprey_types::Type>,
+    scrutinee_ty: Option<&osprey_types::Type>,
 ) -> Vec<String> {
+    if let osprey_ast::Pattern::Or(alts) = pattern {
+        return alts
+            .iter()
+            .flat_map(|alt| managed_pattern_binders(cg, alt, scrutinee_ty))
+            .collect();
+    }
     let osprey_ast::Pattern::Constructor {
         name: variant,
         fields,
@@ -188,63 +197,52 @@ fn managed_pattern_binders(
     let Some(ctor) = cg.prog.ctors.get(variant) else {
         return Vec::new();
     };
-    let pairs: Vec<(&str, &str)> = if fields.is_empty() {
-        ctor.fields
-            .iter()
-            .zip(sub_patterns)
-            .filter_map(|((f, _), sub)| Some((f.as_str(), pattern_binder_name(sub)?)))
-            .collect()
-    } else if !sub_patterns.is_empty() {
-        fields
-            .iter()
-            .zip(sub_patterns)
-            .filter_map(|(f, sub)| Some((f.as_str(), pattern_binder_name(sub)?)))
-            .collect()
+    let labels: Vec<&str> = if fields.is_empty() {
+        ctor.fields.iter().map(|(f, _)| f.as_str()).collect()
     } else {
-        fields.iter().map(|f| (f.as_str(), f.as_str())).collect()
+        fields.iter().map(String::as_str).collect()
+    };
+    let pairs: Vec<(&str, &str)> = if sub_patterns.is_empty() {
+        labels.into_iter().map(|f| (f, f)).collect()
+    } else {
+        labels
+            .into_iter()
+            .zip(sub_patterns)
+            .filter_map(|(f, sub)| Some((f, pattern_binder_name(sub)?)))
+            .collect()
     };
     pairs
         .into_iter()
-        .filter(|(field, _)| variant_field_is_managed(cg, param_ty, variant, field))
+        .filter(|(field, _)| {
+            crate::aggregate::variant_field_type_on(cg, scrutinee_ty, variant, field)
+                .or_else(|| cg.ctor_field_ty(variant, field).cloned())
+                .is_some_and(|ty| crate::types::ltype_of(&ty).is_managed_ptr())
+        })
         .map(|(_, binder)| binder.to_owned())
         .collect()
 }
 
-fn variant_field_is_managed(
-    cg: &Codegen,
-    param_ty: Option<&osprey_types::Type>,
-    variant: &str,
-    field: &str,
-) -> bool {
-    crate::aggregate::variant_field_type_on(cg, param_ty, variant, field)
-        .or_else(|| param_ty.and_then(|ty| cg.prog.field_type(ty, field)))
-        .or_else(|| cg.ctor_field_ty(variant, field).cloned())
-        .is_some_and(|ty| crate::types::ltype_of(&ty).is_managed_ptr())
-}
-
-fn field_access_is_managed_part(
+fn rooted_expr_type(
     cg: &Codegen,
     expr: &Expr,
     name: &str,
     param_ty: Option<&osprey_types::Type>,
-) -> bool {
-    let Expr::FieldAccess { target, field } = expr else {
-        return false;
-    };
-    let mut chain = vec![field.as_str()];
-    let mut cur = target.as_ref();
+) -> Option<osprey_types::Type> {
+    let mut chain = Vec::new();
+    let mut cur = expr;
     while let Expr::FieldAccess { target, field } = cur {
         chain.push(field.as_str());
         cur = target.as_ref();
     }
     if !is_named(cur, name) {
-        return false;
+        return None;
     }
-    let mut ty = param_ty.cloned();
-    for step in chain.into_iter().rev() {
-        ty = ty.and_then(|owner| cg.prog.field_type(&owner, step));
-    }
-    ty.is_some_and(|ty| crate::types::ltype_of(&ty).is_managed_ptr())
+    chain
+        .into_iter()
+        .rev()
+        .try_fold(param_ty.cloned()?, |owner, step| {
+            cg.prog.field_type(&owner, step)
+        })
 }
 
 /// Whether anything under `node` binds `name` again, hiding the parameter.

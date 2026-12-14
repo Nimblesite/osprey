@@ -225,7 +225,9 @@ impl Scanner<'_> {
             .next()
             .unwrap_or_default();
         if word.is_empty() {
-            return !before.ends_with([')', ']', '}']);
+            return !before.ends_with([')', ']', '}', '"', '\'', '`'])
+                && !before.ends_with("++")
+                && !before.ends_with("--");
         }
         BEFORE_REGEX.contains(&word)
     }
@@ -239,7 +241,12 @@ impl Scanner<'_> {
             match byte {
                 b'\n' => return,
                 b'/' if !class => return self.step(1),
-                b'\\' => self.step(1),
+                b'\\' => {
+                    self.step(1);
+                    if self.bytes.get(self.at) == Some(&b'\n') {
+                        return;
+                    }
+                }
                 b'[' => class = true,
                 b']' => class = false,
                 _ => {}
@@ -378,7 +385,7 @@ mod tests {
 
     #[test]
     fn a_typescript_regex_literal_is_not_a_comment_and_division_is_not_a_regex() {
-        let source = "const a = /\\//; // one\nconst b = x / y; // two\nconst c = /[/]\\// + 1; // three\nfunction f(s) { return /x\\/\\//.test(s) } // four\nconst d = (n) / 2 / /\\//.source.length; // five\nconst e = [/\\//, 1 / 2]; // six\nconst g = /open\n// seven\n";
+        let source = "const a = /\\//; // one\nconst b = x / y; // two\nconst c = /[/]\\// + 1; // three\nfunction f(s) { return /x\\/\\//.test(s) } // four\nconst d = (n) / 2 / /\\//.source.length; // five\nconst e = [/\\//, 1 / 2]; // six\nconst g = /open\n// seven\nconst h = i++ / 2; // eight\nconst j = \"10\" / 2; // nine\nconst k = /\\\n// ten\n";
         assert_eq!(
             found(source, Flavor::TypeScript),
             vec![
@@ -389,6 +396,9 @@ mod tests {
                 at(5, 40, "// five"),
                 at(6, 25, "// six"),
                 at(8, 0, "// seven"),
+                at(9, 19, "// eight"),
+                at(10, 20, "// nine"),
+                at(12, 0, "// ten"),
             ]
         );
     }
