@@ -128,7 +128,7 @@
       },
       "memory_gc": {
         "language": "c",
-        "threshold": 93
+        "threshold": 95
       },
       "memory_gc_table": {
         "language": "c"
@@ -374,7 +374,7 @@
         "threshold": 100.0
       },
       "gguf": {
-        "threshold": 94.3,
+        "threshold": 95.8,
         "language": "osprey"
       },
       "ir_lean": {
