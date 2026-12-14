@@ -49,13 +49,13 @@ module Protocol
         test ("refuses a Python call outside the bound at its own line and column", \() =>
             expect (askAs (where, "rate.py", "python", source (pythonLines ("# osprey: types=bounded", ["# @bound p in 0..100"], "150"))), rejected [range (11, 11, "p", "scale", "[150, 150]", "[0, 100]")]))
         test ("accepts a TypeScript module and answers in TypeScript flavor", \() =>
-            expect (askAs (where, "rate.ts", "typescript", source (scriptLines ("// osprey: types=bounded", ["// @bound p in 0..100"], "100"))), acceptedAs ("typescript", signatureText, source (scriptLines ("// osprey: types=hm", [], "100")), [])))
+            expect (askAs (where, "rate.ts", "typescript", source (scriptLines (boundedMarker, [rateBound], "100"))), acceptedAs ("typescript", signatureText, source (scriptLines (erasedMarker, [], "100")), [])))
         test ("refuses a TypeScript call outside the bound at its own line and column", \() =>
-            expect (askAs (where, "rate.ts", "typescript", source (scriptLines ("// osprey: types=bounded", ["// @bound p in 0..100"], "150"))), rejected [range (7, 9, "p", "scale", "[150, 150]", "[0, 100]")]))
+            expect (askAs (where, "rate.ts", "typescript", source (scriptLines (boundedMarker, [rateBound], "150"))), rejected [range (7, 9, "p", "scale", "[150, 150]", "[0, 100]")]))
         test ("accepts a Default module and answers in Default flavor", \() =>
-            expect (askAs (where, "rate.osp", "default", source (defaultLines ("// osprey: types=bounded", ["// @bound p in 0..100"], "100"))), acceptedAs ("default", signatureText, source (defaultLines ("// osprey: types=hm", [], "100")), [])))
+            expect (askAs (where, "rate.osp", "default", source (defaultLines (boundedMarker, [rateBound], "100"))), acceptedAs ("default", signatureText, source (defaultLines (erasedMarker, [], "100")), [])))
         test ("refuses a Default call outside the bound at its own line and column", \() =>
-            expect (askAs (where, "rate.osp", "default", source (defaultLines ("// osprey: types=bounded", ["// @bound p in 0..100"], "150"))), rejected [range (4, 16, "p", "scale", "[150, 150]", "[0, 100]")]))
+            expect (askAs (where, "rate.osp", "default", source (defaultLines (boundedMarker, [rateBound], "150"))), rejected [range (4, 16, "p", "scale", "[150, 150]", "[0, 100]")]))
 
     pythonLines (marker, bound, argument) = ["# osprey: flavor=python", marker, "", ""] + bound + ["def scale(p, total):", "    return intDiv(total * p, 100)", "", "", "def literals():", "    return scale(" + argument + ", 400)"]
 
@@ -253,14 +253,19 @@ module Protocol
 
     ignoreEvent (_pid, _kind, _data) = cleanupProcess 0
 
+    // The discipline markers and the `scale` bound the sources repeat.
+    boundedMarker = "// osprey: types=bounded"
+    erasedMarker = "// osprey: types=hm"
+    rateBound = "// @bound p in 0..100"
+
     // The namespace line and the `ok` export line the generated sources repeat.
     demoNamespace = "namespace demo"
     okExport = "    export ok () ="
 
     // The marker and module shell every source in these cases starts with.
-    boundedHeader = ["// osprey: types=bounded", demoNamespace, "", "module Rate"]
+    boundedHeader = [boundedMarker, demoNamespace, "", "module Rate"]
 
-    erasedHeader = ["// osprey: types=hm", demoNamespace, "", "module Rate"]
+    erasedHeader = [erasedMarker, demoNamespace, "", "module Rate"]
 
     // The bounded parameter and export every `scale` case shares.
     rateBounds = [
@@ -354,8 +359,8 @@ module Protocol
     ]
 
     guardSource () = source [
-        "// osprey: types=bounded",
-        "namespace demo",
+        boundedMarker,
+        demoNamespace,
         "",
         "module Rate",
         "    export effect Ledger",
@@ -369,8 +374,8 @@ module Protocol
     ]
 
     guardErased () = source [
-        "// osprey: types=hm",
-        "namespace demo",
+        erasedMarker,
+        demoNamespace,
         "",
         "module Rate",
         "    export effect Ledger",
@@ -394,15 +399,15 @@ module Protocol
     // A namespace-level function is public without `export`, which the
     // frontend refuses there: the module exports no `module`, so no signature.
     silentSource () = source [
-        "// osprey: types=bounded",
+        boundedMarker,
         demoNamespace,
         "",
-        "// @bound p in 0..100",
+        rateBound,
         "scale (p, total) = intDiv (total * p, 100)"
     ]
 
     silentErased () = source [
-        "// osprey: types=hm",
+        erasedMarker,
         demoNamespace,
         "",
         "scale (p, total) = intDiv (total * p, 100)"
