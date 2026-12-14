@@ -82,7 +82,11 @@ module Calls
 
     arity (called, place, args) =
         Words::Problem(code = codeUnknown, line = place.line, column = place.column,
-            message = "call to `" + called.header.name + "` passes " + toString (listLength args) + " arguments where it bounds " + toString (listLength called.header.params) + " parameters")
+            message = "call to `" + called.header.name + "` passes " + quantity (listLength args, "argument") + ", but `" + called.header.name + "` takes " + quantity (listLength called.header.params, "parameter") + ". Pass one argument per parameter.")
+
+    quantity (count, noun) = match count == 1
+        true => "1 " + noun
+        false => toString count + " " + noun + "s"
 
     passed (called, place) =
         Words::Problem(code = codeUnknown, line = place.line, column = place.column,

@@ -85,7 +85,7 @@ module Protocol
         test ("rejects an argument to the second of two bounded parameters", \() =>
             expect (ask (where, secondBoundSource (), stub where), rejected [range (13, 8, "b", "add", "[31, 31]", "[20, 30]")]))
         test ("places nested calls on one line at their own columns and names a non-arithmetic argument by its position", \() =>
-            expect (ask (where, nestedSource (), stub where), rejected [unknownAt (9, 8, "argument 1 to `scale` has no bound"), range (9, 15, "p", "scale", "[150, 150]", "[0, 100]"), range (9, 31, "p", "scale", "[200, 200]", "[0, 100]"), range (11, 20, "p", "scale", "[-7, -7]", "[0, 100]"), unknownAt (11, 41, "call to `scale` passes 1 arguments where it bounds 2 parameters")]))
+            expect (ask (where, nestedSource (), stub where), rejected [unknownAt (9, 8, "argument 1 to `scale` has no bound"), range (9, 15, "p", "scale", "[150, 150]", "[0, 100]"), range (9, 31, "p", "scale", "[200, 200]", "[0, 100]"), range (11, 20, "p", "scale", "[-7, -7]", "[0, 100]"), unknownAt (11, 41, "call to `scale` passes 1 argument, but `scale` takes 2 parameters. Pass one argument per parameter.")]))
         test ("ignores the name in a comment, refuses the function passed as a value, and reports at the enclosing function when a string hides the column", \() =>
             expect (ask (where, trickySource (), stub where), rejected [unknownAt (8, 11, "`scale` is used as a value, so the arguments it is later given have no bound"), range (13, 11, "p", "scale", "[101, 101]", "[0, 100]")]))
         test ("holds every perform and every handler arm of a contracted effect to its intervals, and drops a bound its name loses to a lambda", \() =>
@@ -166,7 +166,7 @@ module Protocol
     requestFor (where, source, compiler, ast) = requestWith (where, source, compiler, ast, [])
 
     // An import whose module guards one of its effects.
-    guardedImport () = JsonObject [field ("module", JsonString "bank::Vault"), field ("discipline", JsonString "bounded"), field ("signature", JsonString ""), field ("effect_disciplines", JsonObject [field ("Vault::Ledger", JsonString "bounded")])]
+    guardedImport () = JsonObject [field ("name", JsonString "bank::Vault"), field ("discipline", JsonString "bounded"), field ("signature", JsonString ""), field ("effect_disciplines", JsonObject [field ("Vault::Ledger", JsonString "bounded")])]
 
     requestWith (where, source, compiler, ast, imports) = requestAs (where, "rate.ospml", "ml", source, compiler, ast, imports)
 
