@@ -32,3 +32,4 @@ Syntax, types, expressions, effects and module semantics.
 - [Compile-time Metaprogramming [META]](0056-Metaprogramming.md): compile-time evaluation, typed staging, templates, syntax and declaration macros and providers above one kernel.
 - [Dart Flavor Syntax [FLAVOR-DART]](0057-DartFlavorSyntax.md): Dart 3 concrete syntax surface and foundational Flutter port over Osprey's canonical AST.
 - [Contracts and Verified Code [VERIFY]](0058-ContractsAndVerifiedCode.md): kernel-checked function, effect, and concurrent protocol contracts, Dafny/Verus parity and superiority architecture, and unified PBT/fuzzing falsification.
+- [Certified Datalog Fact Layer [VERIFY-DATALOG]](0059-CertifiedDatalogFacts.md): whole-program facts from the canonical AST, a compiled and incremental Datalog engine, and kernel-checked certificates for every answer; first analysis is network input reaching foreign code.

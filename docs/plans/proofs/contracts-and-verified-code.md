@@ -32,6 +32,10 @@ flowchart LR
     P3 --> P4
     M2["Proof Plan M2: Automation & Hammers"] --> P5["Phase 5: LRAT BitVec + Alethe/Z3 Hammer + @proof + Mariposa Gate"]
     P4 --> P5
+    P0 --> PD["Phase D: Certified Datalog Fact Layer (@osprey/datalog)"]
+    M1 --> PD
+    P4 --> PD
+    PD --> P7
     P5 --> P6["Phase 6: Full Effect Contracts, @tracked Ghost, Coinduction, @protocol"]
     P5 --> P7["Phase 7: trusted.json Audit, FFI Fuzzing, 5-Oracle DRT, KLEE & LSP"]
     P6 --> P7
@@ -186,6 +190,33 @@ Creates `@osprey/contracts` (`src/osprey/packages/contracts/`), closing the gap 
 
 - All accepted examples pass and all mutation twins reject with AGENTS.md-compliant diagnostics + minimal shrunk counterexamples under GC, ARC, Ownership, and Wasm32 (`0 live objects`).
 - `grep` confirms zero hand-written kernel definitions of any user function; `discipline_purity.rs` green.
+
+---
+
+## Phase D: Certified Datalog Fact Layer
+
+**Implements:** `[VERIFY-DATALOG]` ([0059-CertifiedDatalogFacts.md](../../specs/language/0059-CertifiedDatalogFacts.md)). Ordered after Phase 4 and before Phase 7 by the user. It needs Phase 0's canonical AST and the complete kernel of the proof plan's Milestone 1; Phase 4 consumes its facts in D.8.
+
+**Sign-off (the phase's spec and this plan text land only with both):** OspreyClaude2 ✅ author, draft commit recorded below · OspreyAntigravity1 ⬜ not yet reviewed. Each item below also needs both agents before it is ticked.
+
+### Checklist
+
+- [ ] **D.1 Models (`src/toolchain/schemas/facts.td`):** relations, rules, derivations and certificates in typeDiagram; generated Osprey types and tdbin codecs; a round-trip test over every type. `[VERIFY-DATALOG-FACTS-SCHEMA]`, `[VERIFY-DATALOG-CERT-FORMAT]`
+- [ ] **D.2 Semantics in Lean (`src/toolchain/benchmarks/proof/tools/Datalog*.lean`):** safe stratified Datalog, its stratified semantics, and kernel-checked proofs that it is stratification-independent and minimal, replayed on GC, ARC and wasm32. `[VERIFY-DATALOG-SEMANTICS-MODEL]`, `[VERIFY-DATALOG-PROOF-SEMANTICS]`
+- [ ] **D.3 `@osprey/datalog`, the language (`src/osprey/packages/datalog/`):** rules as plain Osprey values; safety and stratification checks that refuse by name; a naive reference evaluator used only by tests. Tests: every refusal, and the reference evaluator against the Lean model on generated programs. `[VERIFY-DATALOG-LANGUAGE]`
+- [ ] **D.4 Certificates and their checker:** proof annotations (rule, minimal height), derivation DAGs, closure certificates, negation justified by the lower stratum's closure; the checker in Osprey with its soundness theorem and its emitted IR through `ir_lean`; tampered-certificate twins all rejected. `[VERIFY-DATALOG-CERT]`, `[VERIFY-DATALOG-PROOF-CHECKER]`, `[VERIFY-DATALOG-GATE-MUTATION]`
+- [ ] **D.5 Compiled engine:** rule-to-Osprey code generation, semi-naive evaluation, automatic minimum index selection, Brie and ordered-tree relations, fiber-parallel rounds with sequential-equal output; each algorithm proved equal to the semantics and each mutant rejected. `[VERIFY-DATALOG-ENGINE]`, `[VERIFY-DATALOG-PROOF-ENGINE]`
+- [ ] **D.6 Incremental evaluation:** insert and delete of input facts through differential dataflow, proved equal to evaluation from scratch; a property test over random edit sequences (`@osprey/prop`); the language server's fact queries answered from it. `[VERIFY-DATALOG-INCREMENTAL]`
+- [ ] **D.7 Fact extraction:** extractors over the canonical AST for declarations, calls, returns, fields, closures, `perform`, handler arms, `resume` and `extern`; `unmodelled` for everything else; identical facts for equivalent programs in every flavor. `[VERIFY-DATALOG-FACTS]`
+- [ ] **D.8 Network input to foreign code:** the taint rules in the IFDS formulation, `unresolved` for unknown targets, one diagnostic per flow with its shortest path, a fixture and a clean twin per flow construct in every flavor, and certified facts available to `@osprey/contracts` obligations. `[VERIFY-DATALOG-TAINT]`, `[VERIFY-DATALOG-GATE-TAINT]`
+- [ ] **D.9 Oracle and scale gates (`make test-datalog`, `make bench-datalog`):** Soufflé as differential oracle on the generated corpus in the existing Linux proof job (no new runner); scale benchmarks over this repository's Osprey code with recorded thresholds for time, memory, incremental latency and certificate checking. `[VERIFY-DATALOG-GATE-ORACLE]`, `[VERIFY-DATALOG-GATE-SCALE]`
+- [ ] **D.10 Proof ratchet and docs:** every theorem of D.2, D.4, D.5 and D.6 in `proof-coverage-floor.json`; a website page that states what is checked and the limit of [VERIFY-DATALOG-TAINT-CLAIM]. `[VERIFY-DATALOG-PROOF-RATCHET]`
+
+### Acceptance Gate
+
+- Every reported fact and every clean result in CI carries a certificate the kernel-checked checker accepts; zero results reported as checked without one.
+- The engine equals Soufflé on the oracle corpus and the Lean model on generated programs; every mutant and tampered certificate is rejected.
+- Zero missed flows and zero reports on clean twins across GC, ARC, Ownership (where accepted) and wasm32; the proof coverage floor is higher than before the phase.
 
 ---
 

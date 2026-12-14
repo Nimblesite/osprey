@@ -306,6 +306,8 @@ flowchart TD
 
 ## 12. Trusted Computing Base, Provenance Ledger, and Auditing [VERIFY-TCB]
 
+Whole-program facts that obligations may cite (call graph, flow from network input to foreign code) come from the certified Datalog fact layer, [0059-CertifiedDatalogFacts.md](0059-CertifiedDatalogFacts.md) (`[VERIFY-DATALOG]`): a fact enters a proof only with its kernel-checked certificate.
+
 - **`[VERIFY-TCB-LEDGER]` Machine-verifiable `trusted.json`:** Every verified package emits `trusted.json` (wire/storage models declared in [typeDiagram](https://typediagram.dev/docs/language-reference.html) alongside Protocol v3) recording `kernel_digest`, `obligations_proved`, `obligations_assumed_in_user_code` (always `0`), `ir_lean_verified_functions`, and each `extern` symbol's contract, `fuzz_runs`, `fuzz_branch_coverage_pct`, `fuzz_failures`, and sanitizers (`asan`/`ubsan`/`tsan`).
 - **`[VERIFY-TCB-AUDIT]` Audit gate (`osprey verify audit`):** Fails CI on any obligation lacking a kernel receipt, any undeclared/stale/un-fuzzed `extern` contract, any non-verified handler for a contracted effect, or any drop in `proof-coverage-floor.json` ([PROOF-COVERAGE-RATCHET]).
 - **`[VERIFY-TCB-LIMITS]` Explicit honesty contract:** Proofs cover only stated contracts (speed, UI, and unstated requirements still need tests); unproved lowering/C-runtime paths remain in the TCB until `[IR-LEAN]` covers them and are reported transparently; `trusted.json` `extern` entries are assumptions, never labeled "mathematically proved."
