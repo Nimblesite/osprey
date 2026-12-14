@@ -83,6 +83,11 @@ static void t_owned_text_length(void) {
   CHECK(osp_alloc_tagged(0, OSP_MEM_STRING) == NULL && osp_alloc_tagged(INT64_MAX, OSP_MEM_STRING) == NULL);
   osp_release(text);
   CHECK(osp_mem_string_length(text) == 9); // GC retains a still-reachable value.
+  char *direct = osp_alloc_string(8);
+  CHECK(direct != NULL && memcpy(direct, "ab\0cdef", 8) == direct);
+  osp_collect();
+  CHECK(osp_mem_string_length(direct) == 7 && memcmp(direct, "ab\0cdef", 8) == 0);
+  CHECK(osp_alloc_string(0) == NULL && osp_alloc_string((size_t)UINT32_MAX + 1) == NULL);
 }
 
 // Reference-count hooks are no-ops under tracing and never disturb the object.
@@ -94,6 +99,10 @@ static void t_refcount_hooks_noop(void) {
   osp_retain(NULL);
   osp_release(NULL);
   osp_release_unique(p); // a proved-unique drop is a no-op too: the collector owns reclamation
+  osp_mem_snapshot_hold(p); // snapshots are the collector's too: holding and dropping one touches nothing
+  osp_mem_snapshot_drop(p);
+  osp_mem_snapshot_hold(NULL);
+  osp_mem_snapshot_drop(NULL);
   for (int i = 0; i < 16; i++) {
     CHECK(p[i] == 3);
   }
