@@ -56,7 +56,10 @@ impl Directives {
             }
             "namespace" if identifier(value) => &mut self.namespace,
             "module" if value.split('.').all(identifier) => &mut self.module,
-            _ => return Err(error(position, "This `osprey:` directive is unknown or malformed. Use `flavor=`, `namespace=` or `module=` with a valid value.")),
+            // Selects the checker and declares nothing ([TYPES-DISCIPLINE-SELECT]);
+            // `discipline_marker` reads the value.
+            "types" if identifier(value) => return Ok(()),
+            _ => return Err(error(position, "This `osprey:` directive is unknown or malformed. Use `flavor=`, `namespace=`, `module=` or `types=` with a valid value.")),
         };
         *slot = Some((value.into(), position));
         Ok(())

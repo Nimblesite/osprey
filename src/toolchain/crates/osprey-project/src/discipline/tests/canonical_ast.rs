@@ -421,3 +421,53 @@ fn a_record_an_effect_a_match_and_a_handler_lower_to_one_tree_in_every_flavor() 
         "an object literal"
     );
 }
+
+/// A discipline marker selects a checker and adds nothing to the tree: the
+/// request of a marked module carries the AST of the same module unmarked, in
+/// every flavor ([TYPES-DISCIPLINE-SELECT]). A request with no AST leaves a
+/// checker nothing to check.
+#[test]
+fn a_discipline_marker_parses_in_every_flavor_and_adds_nothing_to_the_tree() {
+    for (flavor, path, comment, body) in FLAVORS {
+        let prefix = comment.split('@').next().expect("comment marker");
+        let marked = format!("{prefix}osprey: types=bounded\n{body}");
+        assert_eq!(
+            osprey_syntax::discipline_marker(&marked),
+            Some("bounded"),
+            "{path}"
+        );
+        let errors = osprey_syntax::parse_program_with_flavor(&marked, flavor).errors;
+        assert!(errors.is_empty(), "{path}: {errors:?}");
+        let with = requested(flavor, path, &marked);
+        assert!(with["ast"].is_object(), "{path} carries an AST: {with}");
+        let without = requested(flavor, path, body);
+        assert_eq!(
+            placeless(&with["ast"]["program"]),
+            placeless(&without["ast"]["program"]),
+            "{path}: the marker is not a declaration"
+        );
+    }
+    for (flavor, text) in [
+        (Flavor::TypeScript, "// osprey: types=\nconst x = 1;\n"),
+        (
+            Flavor::TypeScript,
+            "// osprey: types=two words\nconst x = 1;\n",
+        ),
+        (
+            Flavor::Python,
+            "# osprey: flavor=python\n# osprey: types=\nx = 1\n",
+        ),
+        (
+            Flavor::TypeScript,
+            "// osprey: kind=bounded\nconst x = 1;\n",
+        ),
+    ] {
+        let errors = osprey_syntax::parse_program_with_flavor(text, flavor).errors;
+        let message = errors.first().map(|error| error.message.as_str());
+        assert_eq!(
+            message,
+            Some("This `osprey:` directive is unknown or malformed. Use `flavor=`, `namespace=`, `module=` or `types=` with a valid value."),
+            "{text}"
+        );
+    }
+}
