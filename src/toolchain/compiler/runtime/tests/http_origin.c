@@ -16,6 +16,14 @@
 // records the request the client actually sent [HTTP-STATUS-CLIENT].
 // ---------------------------------------------------------------------------
 
+char *http_test_filled_body(size_t size, char fill) {
+  char *body = malloc(size + 1);
+  assert(body != NULL);
+  memset(body, fill, size);
+  body[size] = '\0';
+  return body;
+}
+
 // Reads one whole HTTP request through `receive`: headers, then
 // Content-Length bytes of body. Plain and TLS origins share it.
 void origin_read_request_via(void *conn, origin_receive receive, char *out, size_t capacity) {

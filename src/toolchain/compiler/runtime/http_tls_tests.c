@@ -348,10 +348,7 @@ static void tls_expect_truncation_refused(EVP_PKEY *key, X509 *leaf) {
 static void tls_expect_peer_gone_during_body(EVP_PKEY *ca_key, X509 *ca) {
   void (*previous)(int) = signal(SIGPIPE, SIG_DFL);
   size_t size = 16 * 1024 * 1024;
-  char *body = malloc(size + 1);
-  assert(body != NULL);
-  memset(body, 'x', size);
-  body[size] = '\0';
+  char *body = http_test_filled_body(size, 'x');
   TlsLeaf pair = tls_leaf_issue(ca_key, ca, "loopback", "IP:127.0.0.1");
   TlsOrigin origin;
   tls_origin_start(&origin, pair.cert, pair.key, NULL);

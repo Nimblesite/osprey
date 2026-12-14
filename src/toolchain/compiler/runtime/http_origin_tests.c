@@ -238,10 +238,7 @@ void test_client_peer_closes_during_body(void) {
 #ifndef _WIN32
   void (*previous)(int) = signal(SIGPIPE, SIG_DFL);
   size_t size = 16 * 1024 * 1024;
-  char *body = malloc(size + 1);
-  assert(body != NULL);
-  memset(body, 'x', size);
-  body[size] = '\0';
+  char *body = http_test_filled_body(size, 'x');
   int listen_fd = test_loopback_listen(ORIGIN_PORT);
   pthread_t thread;
   assert(pthread_create(&thread, NULL, closing_origin_thread, &listen_fd) == 0);

@@ -50,6 +50,10 @@ void server_test_exchange(int port, const char *request, char *reply,
                           size_t capacity);
 void http_test_await_claimed_client(int64_t server_id);
 
+// A NUL-terminated body of `size` copies of `fill`, defined in
+// tests/http_origin.c; the caller frees it.
+char *http_test_filled_body(size_t size, char fill);
+
 // A raw TCP origin answering with exact bytes, NULs included, defined in
 // http_origin_tests.c.
 #define ORIGIN_PORT test_port(3)

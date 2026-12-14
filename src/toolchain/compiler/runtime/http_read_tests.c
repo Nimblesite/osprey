@@ -459,10 +459,7 @@ static void check_handshake_bound(void) {
 // the timeout. Unbounded, 128 MiB at that pace takes about six seconds.
 static void check_send_bound(void) {
   size_t size = (size_t)128 * 1024 * 1024;
-  char *body = malloc(size + 1);
-  assert(body != NULL);
-  memset(body, 'b', size);
-  body[size] = '\0';
+  char *body = http_test_filled_body(size, 'b');
   ScriptedOrigin origin;
   origin_start(&origin, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
   origin.trickle_bytes = TRICKLE_BYTES;
