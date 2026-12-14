@@ -4,6 +4,7 @@
 # 2026-11-25: Deslop 0.41.0 measured 22,831 duplicate lines across 581,255 lines at 08a58599f.
 # 2026-11-27: Deslop 0.41.0 measured 23,847 duplicate lines across 608,016 lines at bfc5d0277.
 # 2026-11-27: Deslop 0.41.0 measured 23,838 duplicate lines across 608,023 lines after the wasm contract assertions became loops.
+# 2026-12-14: Deslop 0.41.0 measured 20,187 duplicate lines across 599,010 lines (3.37%) after shared C test helpers, 0.11 under the ceiling [DESLOP-HEADROOM].
 [threshold]
 max_duplication_percent = 3.48
 

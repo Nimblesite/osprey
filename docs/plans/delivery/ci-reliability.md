@@ -26,13 +26,6 @@ Goal: one exact, fully verified commit reaches each branch push, no parallel age
 
 To locate duplication in a change, run `git diff --no-ext-diff origin/main -- | target/ci-tools/deslop . --diff - --only-changed --nohtml --nojson --output target/deslop-pr`; `make _deslop` (inside `make lint`, hence `make ci`) remains the whole-repository gate within the `.deslop.toml` ceiling. `node scripts/ci/preflight.mjs --list --only='gpui\.yml:|winui\.yml:'` lists the desktop replay commands, each run on its native host. A diagnostic build must surface the first source-proof specialization error [TYPE-EFFECT-PROOF-COUNT].
 
-## Duplication margin [DESLOP-HEADROOM] ([#576](https://github.com/Nimblesite/osprey/issues/576))
-
-The repository sat at 3.42% against the 3.48% ceiling; the rule needs 3.38% or less, about 250 duplicate lines fewer. Measure a subtree with the pinned release (`cd <dir> && target/ci-tools/deslop . --nohtml --nojson`, then delete its `.deslop/`); the whole-repository figure comes from `make _deslop` at release.
-
-- [ ] Confirm the whole-repository figure with `make _deslop` at release, remove what is still needed to reach 3.38% or less, then lower `max_duplication_percent` in `.deslop.toml` to the measured figure plus 0.1. The C runtime went from 2,336 to 2,061 duplicate lines (-275, pinned Deslop 0.41.0) through shared test helpers (`ws_race_start`, `ws_race_run_round`, `ws_upgraded_client`, `ws_echo_fill`, `http_test_filled_body`, `http_test_expect_reply`, `http_test_expect_text`, `http_test_mutate_bytes`, `abandon_start`, `pt_expect_err`) and deduplication across `fiber_deadline.h`, `memory_arc_drop.h`, process-capture, Python-bridge, float-string, list-take, file-server, hunt-format, HTTP/WebSocket, and Rust `osprey-codegen`/`osprey-project` (`8c3ac3eaa`, `550d6f5fa`, `e9425b00a`, `92559e0cf`).
-- Leave alone: the `getrandom`, `fopen` and `fork` interposers in `random_entropy_tests.c` and `test_spawn_seam.h` (Linux-only paths), the stack-scrub sequences in `memory_gc_alloc_tests.c` (a helper changes the stack the conservative collector scans), the JSON grammar tables and the `resume_lifo_audit` handler arms.
-
 ## Flake-fix contract
 
 Root-cause fixes only: no retries, no wider timeouts hiding a race, no skipped tests; replace sleep-then-assert with an observable signal. Tick an item only after its suite passes twice in a row under `make -j9`, beside its AddressSanitizer twin. Loopback tests take one process-wide, bindable port block selected before `main`, propagated with `OSP_TEST_PORT_BASE` and read through `test_port(offset)` [CI-TEST-PORTS]; no fixed cross-suite ports or per-translation-unit port bases.
