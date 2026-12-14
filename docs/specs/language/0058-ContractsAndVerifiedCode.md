@@ -99,11 +99,72 @@ Conversely, deductive provers cannot economically catch broken specifications in
 
 ## 5. Contract Surface, Modes, and Ghost Language [VERIFY-SURFACE]
 
+### 5.0 Laws and Inferred Demands: the Primary Surface `[VERIFY-SURFACE-LAWS]`
+
+Dafny and Verus make the programmer restate the program as clauses: name the result, split every fact into `requires` and `ensures`, quantify by hand, pick a mode, and write a separate lemma for anything that relates two functions. Osprey's primary surface has two ideas instead, and the clause forms of 5.1 are their long spelling.
+
+**1. A law is an ordinary boolean expression that calls the function** (`[VERIFY-SURFACE-LAWS]`). Its free names are universally quantified and typed by inference; `when` states the cases it speaks about.
+
+```osprey
+// osprey: types=contracts
+namespace limits
+
+// @law lo <= clamp(x, lo, hi) <= hi      when lo <= hi
+// @law clamp(x, lo, hi) == x             when lo <= x <= hi
+fn clamp(x, lo, hi) = if x < lo { lo } else if x > hi { hi } else { x }
+
+// @law sumTo(n) == n * (n + 1) / 2       when 0 <= n <= 1000000
+fn sumTo(n) = if n == 0 { 0 } else { n + sumTo(n - 1) }
+
+// @law reverse(reverse(xs)) == xs
+// @law length(reverse(xs)) == length(xs)
+// @law decode(encode(value)) == Success(value)
+```
+
+The same program in Verus needs `-> (r: i64)`, `requires`, `ensures`, `decreases`, `spec fn` twins, `as int` casts and one `proof fn` per relation between functions. Here there is no `result`, no `forall`, no mode keyword, no cast and no type annotation, and `a <= b <= c` chains.
+
+- **`[VERIFY-SURFACE-LAWS-ONE]` One line, four artifacts.** Each law is (a) a theorem the kernel checks (`[VERIFY-KERNEL-ONLY]`); (b) a property the falsifier runs first, its free names the generators and its `when` the narrowing (`[VERIFY-FALSIFY-PREPROOF]`); (c) a documented example, rendered with the function's docs; (d) a fact every caller of the functions it mentions may use, in scope exactly where those functions are called, so there is no global broadcast to tame (`[VERIFY-STABILITY-BROADCAST]`).
+- **`[VERIFY-SURFACE-LAWS-ARITH]` Mathematical reading.** Arithmetic in a law is exact (`MathInt`); the checker proves the machine result equals it or reports the overflowing input. `sumTo` above therefore also proves overflow freedom.
+- **`[VERIFY-SURFACE-LAWS-TERMINATION]` Measures are found, not written.** Structural recursion and a single decreasing lower-bounded integer argument are proved terminating with no `@decreases`; only a measure the search cannot find is written.
+- **`[VERIFY-SURFACE-LAWS-CLAUSES]` Clause equivalence.** `@ensures Q(result)` on `f` is the law `Q(f(params))`; `@requires P` is the demand `P` below. Both spellings may be mixed and mean the same obligations.
+
+**2. Demands are inferred, like effect rows** (`[VERIFY-SURFACE-INFERRED]`). Every partial step of a body — an index, a division, an arithmetic operation that can overflow, a call whose callee has a demand — raises a demand. A demand the body's own path conditions prove is discharged there. One that only mentions parameters becomes part of the function's inferred **demand row** and moves to each caller, exactly as an unhandled effect moves up an effect row, until it is proved or the fault is handled.
+
+```osprey
+fn average(total, count) = total / count          // inferred: demands count != 0
+fn mean(xs) = average(sum(xs), length(xs))         // inferred: demands length(xs) != 0
+fn report(xs) = if isEmpty(xs) { 0 } else { mean(xs) }   // discharged: nothing left to demand
+```
+
+Nobody wrote a precondition. A call that cannot meet a demand is refused with the demand, the path it came down and a shrunk witness.
+
+- **`[VERIFY-SURFACE-INFERRED-DECIDABLE]` Deterministic inference.** Inferred demands are quantifier-free formulas over parameters produced by weakest-precondition propagation along the canonical AST and decided by Tiers 1–2 (`[VERIFY-PROVERS-EVAL]`, `[VERIFY-PROVERS-LIA]`); nothing is guessed and the same source always infers the same row (bi-abduction [Calcagno et al., POPL 2009](https://doi.org/10.1145/1480881.1480917); liquid type inference [Rondon et al., PLDI 2008](https://doi.org/10.1145/1375581.1375602)). A demand outside that fragment is reported for the author to state.
+- **`[VERIFY-SURFACE-INFERRED-EXPORT]` Rows are shown, and pinned at boundaries.** Hover, `--signature` and the docs print the inferred row. An exported function may pin it with `// @demands <pred>`; the pin must imply the inferred row, so a later change that needs more from callers is an error at the definition, never a surprise downstream.
+- **`[VERIFY-SURFACE-INFERRED-ARITH]` The `Arith` effect is the fallback.** A function whose arithmetic demands are neither discharged nor pinned keeps `Arith` in its effect row and is still correct by handling; proving the demands removes the effect and the runtime check (`[VERIFY-EMBEDDING-ARITH]`).
+
+**3. Effects get their equations back** (`[VERIFY-EFFECTS-LAWS]`). Algebraic effects are operations *and equations* [Plotkin & Power, 2003](https://doi.org/10.1023/A:1023064908962); effect-handler languages kept the operations and dropped the equations. A law above an effect states one, and a handler is accepted only when it satisfies every law of the effect it handles (`[VERIFY-EFFECTS-HANDLER]`), so a mock, a test double and production are each proved a model of the same theory.
+
+```osprey
+effect Store {
+    // @law { perform Store.put(v); perform Store.get() } == v
+    // @law { perform Store.put(a); perform Store.put(b); perform Store.get() } == b
+    put: fn(int) -> Unit
+    get: fn() -> int
+}
+
+effect Ledger {
+    // @law 0 <= perform Ledger.withdraw(amount) <= amount     when amount >= 0
+    withdraw: fn(int) -> int
+}
+```
+
 ### 5.1 Contract Clauses `[VERIFY-SURFACE-CLAUSES]`
-Annotations sit directly above a function, closure, loop/iterator, type alias, effect operation, or handler factory; repeated clauses conjoin.
+The explicit long forms. Most code needs only the laws and inferred demands of 5.0; these exist for what 5.0 cannot say in one line. Annotations sit directly above a function, closure, loop/iterator, type alias, effect operation, or handler factory; repeated clauses conjoin.
 
 | Annotation | Applies To | Semantics |
 | :--- | :--- | :--- |
+| `// @law <expr> [when <pred>]` | `fn`, `effect` op, module | A universally quantified fact about the functions it calls (`[VERIFY-SURFACE-LAWS]`): theorem, property test, documented example and caller fact at once. |
+| `// @demands <pred>` | exported `fn`, `extern` | Pins the inferred demand row (`[VERIFY-SURFACE-INFERRED-EXPORT]`); must imply what the body needs. |
 | `// @requires <pred>` | `fn`, closure, `effect` op, `extern` | Caller obligation; callee assumption. Checked for satisfiability (`[VERIFY-FALSIFY-VACUITY]`). |
 | `// @ensures <pred>` | `fn`, closure, `effect` op, `extern`, loop | Callee obligation; caller assumption. May reference `result` and `@old(expr)`. |
 | `// @recommends <pred>` | `@spec` fn | Soft well-formedness hint (Verus parity); automatically re-checked on downstream proof failure. |

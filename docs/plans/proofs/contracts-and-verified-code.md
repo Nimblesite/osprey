@@ -132,12 +132,13 @@ Upgrades the `dependent` surface and kernel prelude so kernel definitions can ex
 
 ## Phase 4: `@osprey/contracts` Core — Mechanical AST Embedding, Deterministic Provers (Tiers 1–4), and Fast Falsification
 
-**Implements:** `[VERIFY-SURFACE-CLAUSES]`, `[VERIFY-SURFACE-PREDICATES]`, `[VERIFY-SURFACE-MODES]`, `[VERIFY-SURFACE-PROOFS]`, `[VERIFY-EMBEDDING]`, `[VERIFY-PIPELINE]`, `[VERIFY-PROVERS-EVAL]`, `[VERIFY-PROVERS-LIA]`, `[VERIFY-PROVERS-SIMPLIFY]`, `[VERIFY-PROVERS-INDUCTION]`, `[VERIFY-STABILITY-CACHE]`, `[VERIFY-DIAGNOSTICS-FORMAT]`, `[VERIFY-DIAGNOSTICS-COUNTEREXAMPLE]`
+**Implements:** `[VERIFY-SURFACE-LAWS]`, `[VERIFY-SURFACE-INFERRED]`, `[VERIFY-SURFACE-CLAUSES]`, `[VERIFY-SURFACE-PREDICATES]`, `[VERIFY-SURFACE-MODES]`, `[VERIFY-SURFACE-PROOFS]`, `[VERIFY-EMBEDDING]`, `[VERIFY-PIPELINE]`, `[VERIFY-PROVERS-EVAL]`, `[VERIFY-PROVERS-LIA]`, `[VERIFY-PROVERS-SIMPLIFY]`, `[VERIFY-PROVERS-INDUCTION]`, `[VERIFY-STABILITY-CACHE]`, `[VERIFY-DIAGNOSTICS-FORMAT]`, `[VERIFY-DIAGNOSTICS-COUNTEREXAMPLE]`
 
 Creates `@osprey/contracts` (`src/osprey/packages/contracts/`), closing the gap from ordinary Osprey code to kernel-checked proofs with deterministic v1 automation and sub-second counterexample falsification.
 
 ### Checklist
 
+- [ ] **4.0 Laws and inferred demands, the primary surface (`[VERIFY-SURFACE-LAWS]`, `[VERIFY-SURFACE-INFERRED]`):** Parse `// @law <expr> [when <pred>]` (free names quantified, `a <= b <= c` chains, exact arithmetic) into obligations, PBT properties, documented examples and caller facts; infer each function's demand row by weakest-precondition propagation over the canonical AST and move it to callers like an effect row; check `// @demands` pins; find structural and single-argument measures without `@decreases`. Tests first: `clamp`, `sumTo`, `average`/`mean`/`report` and `reverse` written with zero `@requires`/`@ensures`, plus one twin per law and per demand that must be refused with its witness.
 - [ ] **4.1 Contract annotation parser & 3-mode checker:** Parse `@requires`, `@ensures`, `@recommends`, `@decreases`, `@invariant`, `@type`, `@opaque`, `@reveal`, `@assert`, `@calc`, `@spec`, `@proof`, `@lemma`, and `@ghost` across Default, ML, Python, and TypeScript comment syntaxes using Phase 0's canonical AST. Enforce mode non-interference (`exec` cannot branch on ghost), total/pure predicates, and rejection of unsupported constructs (`[VERIFY-GENERATED]`).
 - [ ] **4.2 Mechanical AST-to-kernel embedder:** Generate kernel definitions for records, unions, `match`, pure functions, `mut` cells (functional state-passing), `try ... finally`, and arithmetic operations directly from canonical AST. Assert via CI grep that zero user benchmark functions have hand-written kernel definitions.
 - [ ] **4.3 Obligation generator + vacuity check:** Emit kernel obligations for `@requires` satisfiability (`[VERIFY-FALSIFY-VACUITY]`), call-site `@requires`, `@ensures`, `Arith` fault freedom, `@decreases` descent + lower bound, loop `@invariant`, `@assert`, and `@calc` steps.
@@ -188,6 +189,7 @@ Completes full Dafny + Verus feature parity and unleashes Osprey's unique superi
 
 ### Checklist
 
+- [ ] **6.0 Effect laws (`[VERIFY-EFFECTS-LAWS]`):** `// @law` above an `effect` states an equation of its operations (`{ put(v); get() } == v`); every handler of the effect is proved a model of every law, and a twin handler breaking each law is refused.
 - [ ] **6.1 Value-dependent algebraic effect contracts in `@osprey/contracts`:** Support arbitrary relational `@requires`/`@ensures` on `effect` operations (e.g., `Random.between(lo, hi)` ensuring `lo <= result && result <= hi`, `Ledger.withdraw`, `Clock.now`), higher-order effect-row polymorphic closure contracts, `control once` (`resume`), `control abort`, `return`, and total `finally` verification.
 - [ ] **6.2 Stateful handler `@invariant` & `@old`:** Verify handler-factory captured cell initialization, per-arm and `finally` invariant preservation, and two-state `@old(cell)` postconditions (e.g., strictly monotonic `Clock`, conservation of funds in `Ledger`).
 - [ ] **6.3 Linear `@tracked` ghost permissions (`[VERIFY-SURFACE-GHOST]`):** Wire `@tracked` bindings into Osprey's annotation-free compile-time ownership checker (`[MEM-OWNERSHIP-STATIC]`) so ghost resources enforce single-ownership linearity (fractional permissions, monotonic counters, resource leases) with zero Rust lifetime syntax and complete erasure before codegen.
@@ -215,6 +217,8 @@ Hardens every unproved boundary, closes the source-to-LLVM-IR optimization & tru
 - [ ] **7.4 Unified KLEE symbolic execution bridge (`[VERIFY-FALSIFY-SYMEX]`):** Implement `[SYMEX-HARNESS-TYPED]` (`docs/specs/compiler/KleeCodegen.md`) synthesizing KLEE harnesses directly from `@requires`/`@ensures` (`klee_assume` / `klee_assert`) for `osprey hunt` over C-interop and `hm` boundary modules.
 - [ ] **7.5 Verified `no-overflow` codegen elision proven via `[IR-LEAN]`:** When `@osprey/contracts` proves `Arith` cannot fault, lower verified hot paths without runtime overflow checks and prove the emitted LLVM IR matches source semantics in `ir_lean`, ratcheting `proof-coverage-floor.json` upward.
 - [ ] **7.6 Multi-flavor LSP & VS Code verification UX (`[VERIFY-DIAGNOSTICS-LSP]`):** Forward verification diagnostics, proof-status gutters, `osprey verify profile` hover hotspots, and one-click "Export counterexample to `*.test.osp`" code actions across Default, ML, Python, and TypeScript in `osprey-lsp` and `vscode-extension`.
+  - [x] Contract lines (`// @law`, `@demands`, `@requires`, `@ensures`, `@bound`, …) are coloured as code under a contract keyword in the Default and ML TextMate grammars, never as comments (`grammar.test.ts`).
+  - [ ] The same for `# @law` in Python flavor and `// @law` in TypeScript flavor, whose files use the editors' own grammars (an injection grammar).
 
 ### Acceptance Gate
 

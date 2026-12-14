@@ -69,12 +69,20 @@ suite("TextMate grammars", () => {
   test("or-pattern pipes are operators in both flavors", async () => {
     for (const scope of ["source.osprey", "source.osprey-ml"]) {
       const grammar = await grammarFor(scope);
-      const tokens = tokenize(grammar, '    Space | Tab | Digit(0 | 1) => 1');
+      const tokens = tokenize(grammar, "    Space | Tab | Digit(0 | 1) => 1");
       assertEveryScoped(tokens, "|", "keyword.operator");
-      assertScoped(tokenize(grammar, "type Glyph = Space | Tab"), "|", "punctuation.separator");
+      assertScoped(
+        tokenize(grammar, "type Glyph = Space | Tab"),
+        "|",
+        "punctuation.separator",
+      );
     }
     const grammar = await grammarFor("source.osprey");
-    assertScoped(tokenize(grammar, "let f = |x| => x"), "|", "punctuation.definition.parameters");
+    assertScoped(
+      tokenize(grammar, "let f = |x| => x"),
+      "|",
+      "punctuation.definition.parameters",
+    );
   });
 
   test("ML `?:` is one error-propagation operator", async () => {
@@ -374,4 +382,87 @@ suite("TextMate grammars", () => {
     assertScoped(tokens, "<", "punctuation.definition.typeparameters");
     assertScoped(tokens, "[", "punctuation");
   });
+
+  // A contract of spec 0058 is written as a `//` line, and both grammars
+  // coloured it as a comment: the specification of a function was the dimmest
+  // text on the screen and read as a remark nobody had to keep true.
+  for (const [scope, flavor] of [
+    ["source.osprey", "osprey"],
+    ["source.osprey-ml", "osprey-ml"],
+  ] as const) {
+    test(`${flavor} contract lines are code under a contract keyword, not comments`, async () => {
+      const grammar = await grammarFor(scope);
+      const tokens = tokenize(
+        grammar,
+        [
+          "// @law lo <= clamp(x, lo, hi) <= hi when lo <= hi",
+          "//@demands count != 0",
+          "    // @ensures result == @old(total) + 1 @by(lia)",
+          "// @bound p in 0..100",
+          "// @requires forall i in 0..n => perform Ledger.withdraw(i) <= 42",
+          "// an ordinary remark about @law and when",
+          "/// @law documentation stays documentation",
+          "// @lawless is not a contract",
+          "x = 1 // @invariant x >= 0",
+        ].join("\n"),
+      );
+      const on = (line: number) => tokens.filter((t) => t.line === line);
+      const contract = `meta.contract.${flavor}`;
+      for (const line of [1, 2, 3, 4, 5]) {
+        for (const token of on(line)) {
+          assert.ok(
+            token.scopes.includes(contract) &&
+              !token.scopes.join("|").includes("comment"),
+            `line ${line} ${JSON.stringify(token.text)} is contract code, got ${token.scopes.join("|")}`,
+          );
+        }
+      }
+      for (const [line, keyword] of [
+        [1, "@law"],
+        [2, "@demands"],
+        [3, "@ensures"],
+        [4, "@bound"],
+        [5, "@requires"],
+      ] as const) {
+        assertScoped(on(line), keyword, `keyword.other.contract.${flavor}`);
+        assertScoped(
+          on(line),
+          "//",
+          `punctuation.definition.contract.${flavor}`,
+        );
+      }
+      assertScoped(on(1), "when", "keyword.control.contract");
+      assertEveryScoped(on(1), "<=", "keyword.operator");
+      assertScoped(on(2), "!=", "keyword.operator");
+      assertScoped(on(2), "0", "constant.numeric");
+      assertScoped(on(3), "result", "variable.language.result");
+      assertScoped(on(3), "@old", "keyword.other.contract");
+      assertScoped(on(3), "@by", "keyword.other.contract");
+      assertScoped(on(4), "in", "keyword.control.contract");
+      assertScoped(on(4), "100", "constant.numeric");
+      assertScoped(on(5), "forall", "keyword.control.contract");
+      assertScoped(on(5), "perform", "keyword.control.contract");
+      assertScoped(on(5), "Ledger", "entity.name.type");
+      assertScoped(on(5), "42", "constant.numeric");
+      for (const line of [6, 7, 8]) {
+        for (const token of on(line)) {
+          assert.ok(
+            token.scopes.join("|").includes("comment") &&
+              !token.scopes.includes(contract),
+            `line ${line} ${JSON.stringify(token.text)} stays a comment, got ${token.scopes.join("|")}`,
+          );
+        }
+      }
+      // A contract after code on the same line, and the code before it.
+      assertScoped(on(9), "@invariant", `keyword.other.contract.${flavor}`);
+      assertScoped(on(9), "1", "constant.numeric");
+      // The contract ends with its line: the next line is ordinary code.
+      const after = tokenize(grammar, "// @law f(x) == x\ny = 2");
+      assert.ok(
+        !after
+          .filter((t) => t.line === 2)
+          .some((t) => t.scopes.includes(contract)),
+      );
+    });
+  }
 });

@@ -3,6 +3,7 @@
   "scopeName": "source.osprey-ml",
   "fileTypes": ["ospml"],
   "patterns": [
+    { "include": "#contracts" },
     { "include": "#comments" },
     { "include": "#interpolated-strings" },
     { "include": "#types" },
@@ -18,6 +19,49 @@
     { "include": "#identifiers" }
   ],
   "repository": {
+    "contracts": {
+      "comment": "A contract line of spec 0058 ([VERIFY-SURFACE]): `// @law …`, `// @demands …`, `// @requires …`, `// @bound …`. It is a comment to the compiler and a specification to the reader, so it is coloured as code under a contract keyword, never as a comment. Listed before the comment rules, which would otherwise claim the line; `///` documentation is excluded. Only single-line rules are included, so the contract always ends with its line.",
+      "name": "meta.contract.osprey-ml",
+      "begin": "(?<!/)(//)(?!/)\\s*(@(?:law|demands|requires|ensures|recommends|decreases|invariant|type|opaque|reveal|broadcast_group|broadcast|use_group|trigger|coinductive|assert|calc|spec|proof|lemma|ghost|tracked|protocol|bound))\\b",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.contract.osprey-ml"
+        },
+        "2": {
+          "name": "keyword.other.contract.osprey-ml"
+        }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "name": "keyword.control.contract.osprey-ml",
+          "match": "\\b(?:when|in|from|forall|exists|perform|if|else|match)\\b"
+        },
+        {
+          "name": "keyword.other.contract.osprey-ml",
+          "match": "@(?:old|by)\\b"
+        },
+        {
+          "name": "variable.language.result.osprey-ml",
+          "match": "\\bresult\\b"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#booleans"
+        },
+        {
+          "include": "#operators"
+        },
+        {
+          "include": "#type-names"
+        },
+        {
+          "include": "#identifiers"
+        }
+      ]
+    },
     "comments": {
       "patterns": [
         {
