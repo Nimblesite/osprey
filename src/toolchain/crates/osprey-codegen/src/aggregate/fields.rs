@@ -19,8 +19,13 @@ pub(crate) fn field_type(cg: &Codegen, target: &Value, owner: &str, field: &str)
 }
 
 /// Union variants instantiate against their containing union's arguments.
-fn variant_field_type(cg: &Codegen, value: &Value, variant: &str, field: &str) -> Option<Type> {
-    let Type::Con { name, args } = value.inferred_type.as_ref()? else {
+pub(crate) fn variant_field_type_on(
+    cg: &Codegen,
+    owner_ty: Option<&Type>,
+    variant: &str,
+    field: &str,
+) -> Option<Type> {
+    let Type::Con { name, args } = owner_ty? else {
         return None;
     };
     if cg.prog.ctors.get(variant)?.owner != *name {
@@ -31,6 +36,10 @@ fn variant_field_type(cg: &Codegen, value: &Value, variant: &str, field: &str) -
         args: args.clone(),
     };
     cg.prog.field_type(&instantiated, field)
+}
+
+fn variant_field_type(cg: &Codegen, value: &Value, variant: &str, field: &str) -> Option<Type> {
+    variant_field_type_on(cg, value.inferred_type.as_ref(), variant, field)
 }
 
 pub(crate) fn gen_field_access(cg: &mut Codegen, target: &Expr, field: &str) -> Result<Value> {

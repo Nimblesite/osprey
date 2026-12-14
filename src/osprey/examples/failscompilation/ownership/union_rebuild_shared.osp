@@ -1,0 +1,30 @@
+// Refused union-rebuild sharing cases under --memory=ownership (#521) [MEM-OWNERSHIP-STATIC].
+type A<M> = On { m: M } | Off { n: int }
+type Pair = Pair { first: string, second: string }
+
+fn grab(a) -> A<string> = match a {
+    On { m } => On { m: m }
+    Off { n } => Off { n: n }
+}
+
+fn duplicateField(a: A<string>) -> Pair = match a {
+    On { m } => Pair { first: m, second: m }
+    Off { n } => Pair { first: toString(n), second: "" }
+}
+
+fn returnWhileReading(a) -> A<string> = match a {
+    On { m } => {
+        let rebuilt = On { m: m }
+        let _seen = length(m)
+        rebuilt
+    }
+    Off { n } => Off { n: n }
+}
+
+fn useAfterGive() = {
+    let kept = On { m: "h" + "i" }
+    let moved = grab(a: kept)
+    "${moved}|${kept}"
+}
+
+print("${useAfterGive()}\n${duplicateField(a: On { m: "a" + "b" })}\n${returnWhileReading(a: On { m: "c" + "d" })}")

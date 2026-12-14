@@ -208,6 +208,9 @@ fn bind_variant_fields(
         let Some(value) = field(cg, disc, variant, &struct_ty, &src, &view, idx) else {
             continue;
         };
+        if value.ty.is_managed_ptr() {
+            crate::arc::note_pattern_borrow(cg, bind_name, disc);
+        }
         bind_value(cg, bind_name.clone(), value);
     }
 }

@@ -1,0 +1,7 @@
+On { m: "hi" }
+On { m: "hi" }
+Off { n: 5 }
+On { m: "gen" }
+On { m: "you!" }|On { m: "you" }
+Off { n: 7 }|Off { n: 7 }
+On { m: "alive" }|alive

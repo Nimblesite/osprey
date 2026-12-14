@@ -281,10 +281,10 @@ fn store_tagged_fields(
             continue;
         }
         // A later initializer can abandon construction through a control effect.
-        // Retain boxed children only after every initializer has completed.
+        // Move or retain boxed children only after every initializer has completed.
         if *field_meta == MetaField::ManagedWord {
             let pointer = crate::conv::unbox_from_i64(cg, &value.operand, LType::Ptr);
-            crate::arc::dup_store(cg, pointer.ty.as_str(), &pointer.operand);
+            crate::arc::store_owned(cg, pointer.ty.as_str(), &pointer.operand);
         }
         super::store_field(cg, struct_ty, obj, i + 1, *ty, &value.operand);
     }
@@ -298,6 +298,10 @@ fn hold_fields(cg: &mut Codegen, values: &[(Value, MetaField)], places: &[bool])
         .iter()
         .zip(places.iter().chain(std::iter::repeat(&false)))
         .map(|((value, meta), place)| match meta {
+            MetaField::ManagedWord if !place => {
+                let pointer = crate::conv::unbox_from_i64(cg, &value.operand, LType::Ptr);
+                crate::arc::hold_temporary(cg, &pointer)
+            }
             MetaField::PtrManaged | MetaField::PtrDirect if !place => {
                 crate::arc::hold_temporary(cg, value)
             }

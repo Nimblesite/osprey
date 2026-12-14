@@ -83,12 +83,23 @@ fn owned_at_last_read(cg: &Codegen, operand: &str) -> bool {
     })
 }
 
+/// Whether every live binding aliasing `root` is at its last read.
+fn aliases_at_last_read(cg: &Codegen, root: &str) -> bool {
+    cg.names_matching(|op| super::aliases::root(cg, op) == root)
+        .into_iter()
+        .all(|name| last_read(cg, &name))
+}
+
 /// The read that `operand` came from, when the field can be taken: every value
 /// between it and an owned temporary is at its last read.
 fn takeable(cg: &Codegen, operand: &str) -> Option<(String, FieldRead)> {
     let key = super::aliases::root(cg, operand).to_owned();
     let read = cg.arc.fields.get(&key)?.clone();
-    if !cg.ownership.on || !at_last_read(cg, operand) || !at_last_read(cg, &key) {
+    if !cg.ownership.on
+        || !at_last_read(cg, operand)
+        || !at_last_read(cg, &key)
+        || !aliases_at_last_read(cg, &key)
+    {
         return None;
     }
     let mut container = read.container.as_str();

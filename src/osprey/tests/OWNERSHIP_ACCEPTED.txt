@@ -170,3 +170,4 @@ regressions/ownership/inherited_handler_env.test.osp
 regressions/ownership/list_prepend_chunks.test.osp
 regressions/ownership/param_shadows_generic_fn.test.osp
 regressions/ownership/single_owner.test.osp
+regressions/ownership/union_rebuild.test.osp
