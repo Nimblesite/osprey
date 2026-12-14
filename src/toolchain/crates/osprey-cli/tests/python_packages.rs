@@ -47,7 +47,7 @@ fn packages() -> Vec<PathBuf> {
 /// `url_launcher` and `window_size` have no suite yet. `flutter` still matches nullable Dart values
 /// as `Result`, not the `Option` the error model now gives them; the Dart flavor is out of CI by the
 /// owner's decision (2026-12-13) until it is finished. They stay in the repository, unpublished and
-/// outside the backend matrix until they pass ([FLAVOR-DART-FLUTTER-PORT-MATRIX], plan 0063).
+/// outside the backend matrix until they pass ([FLAVOR-DART-FLUTTER-PORT-MATRIX], the Dart flavor plan).
 const IN_PROGRESS: [&str; 5] = [
     "flutter",
     "flutter_test",
