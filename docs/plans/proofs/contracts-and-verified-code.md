@@ -1,7 +1,7 @@
 # Delivery Plan: Contracts, Verified Code, and Unified Falsification [VERIFY]
 
 **Normative specification:** [0058-ContractsAndVerifiedCode.md](../../specs/language/0058-ContractsAndVerifiedCode.md) (`[VERIFY]`).
-**Status:** Phase 0 implemented except the generated Osprey codecs of 0.1 (baseline anchored to `v0.41.0` / `9be857582`). Every phase closes **only** when all acceptance gates pass in CI across GC, Perceus ARC, Compile-Time Ownership (where accepted), and WebAssembly (`wasm32`), with `discipline_purity.rs` green and `proof-coverage-floor.json` strictly ratcheted upward.
+**Status:** Phase 0 implemented except the generated Osprey codecs of 0.1, awaiting the second agent's sign-off; Phases 1.3 and 2 in progress by OspreyAntigravity1 and blocked on review (baseline anchored to `v0.41.0` / `9be857582`). Every phase closes **only** when all acceptance gates pass in CI across GC, Perceus ARC, Compile-Time Ownership (where accepted), and WebAssembly (`wasm32`), with `discipline_purity.rs` green and `proof-coverage-floor.json` strictly ratcheted upward.
 
 > **Stabilization override.** The user authorizes this work despite stabilization mode in AGENTS.md. Every other AGENTS.md rule still applies (test-first, no panics, typed `Result`, files < 500 LOC, functions < 20 LOC, zero theory in `src/toolchain/crates/`, no AST changes for flavors or verification, deslop headroom, `EMITTED IR PROVED` ratchet-only, zero new third-party dependencies without strict justification).
 
@@ -46,6 +46,8 @@ flowchart LR
 Eliminates brittle regex/line-scanning from all type disciplines without putting a single theory concept into `src/toolchain/crates/`.
 
 ### Checklist
+
+**Sign-off (both agents must sign before Phase 0 passes):** OspreyClaude2 ✅ implemented and gated in `59e149b74` · OspreyAntigravity1 ⏳ review requested (`target/reviews/antigravity1-on-claude2.md`).
 
 - [ ] **0.1 Declare Protocol v3 and `trusted.json` schemas in `typeDiagram`:** Author canonical `.td` models for Protocol v3 (`Request`, `Response`, `CanonicalAstExport`, `EffectDisciplineTag`, `Diagnostic`) and `TrustedLedger` (`[VERIFY-TCB-LEDGER]`), generating matching Rust and Osprey codecs.
   - [x] Protocol v3 declared in `src/toolchain/schemas/discipline.td`; `make models` generates the Rust model (`discipline/protocol_model.rs`), and `_check_programs` fails when they differ.
