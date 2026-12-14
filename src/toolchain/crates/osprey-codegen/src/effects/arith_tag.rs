@@ -470,7 +470,8 @@ fn ensure_arith_fault_tag_fn(cg: &mut Codegen) {
     let is_dl = cg.emit_reg("icmp eq i64 %tag, 4");
     let arith_lbl = cg.open_guard(&is_dl);
     let dl_tgt_p = abort_target_address(cg, Some(&ctx_p));
-    cg.emit(format!("store i64 1, {dl_tgt_p}\n  ret void"));
+    let deadline = super::abort_ctx::ABORT_DEADLINE;
+    cg.emit(format!("store i64 {deadline}, {dl_tgt_p}\n  ret void"));
     cg.start_block(&arith_lbl);
     let arith_p = field_ptr(cg, &ctx_p, 2);
     let arith_tgt = cg.emit_reg(format!("load i64, i64* {arith_p}"));

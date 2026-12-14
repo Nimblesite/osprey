@@ -7,7 +7,7 @@
 
 use super::abort_ctx::{
     abort_target_address, ctx_struct_ptr, emit_unhandled_die, is_wasm, wasm_target_address,
-    AbortRegion, ABORT_CTX_TY,
+    AbortRegion, ABORT_CTX_TY, ABORT_DEADLINE, ABORT_NONE,
 };
 use crate::builder::Codegen;
 use crate::error::Result;
@@ -238,7 +238,7 @@ pub(super) fn branch_to_deadline_abort(cg: &mut Codegen, hit: &str) {
 fn raise_deadline_abort(cg: &mut Codegen) {
     let ctx_p = ctx_struct_ptr(cg);
     let tgt_p = abort_target_address(cg, Some(&ctx_p));
-    cg.emit(format!("store i64 1, {tgt_p}"));
+    cg.emit(format!("store i64 {ABORT_DEADLINE}, {tgt_p}"));
     super::abort_try::branch_to_outer_abort(cg, &ctx_p);
 }
 
@@ -263,7 +263,7 @@ fn save_wasm_abort_ctx(cg: &mut Codegen) -> Option<SavedWasmAbortCtx> {
     ));
     let target = wasm_target_address(cg).map(|address| {
         let previous = cg.emit_reg(format!("load i64, {address}"));
-        cg.emit(format!("store i64 0, {address}"));
+        cg.emit(format!("store i64 {ABORT_NONE}, {address}"));
         previous
     });
     Some(SavedWasmAbortCtx {
