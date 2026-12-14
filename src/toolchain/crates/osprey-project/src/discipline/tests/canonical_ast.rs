@@ -305,3 +305,119 @@ fn no_node_of_the_request_repeats_a_member_name() {
         assert!(line.contains(needle), "{needle} in {line}");
     }
 }
+
+/// One program with a record, an effect, a `match`, a `perform` and a
+/// handler, written in each flavor that can say it.
+const RICH_DEFAULT: &str = "type Point = { x: int, y: int }\n\neffect Meter {\n    read: fn(int) -> int\n}\n\nfn grade(n) = match n >= 50 {\n    true => \"pass\"\n    false => \"fail\"\n}\n\nfn shifted(p, by) = Point { x: p.x + by, y: p.y }\n\nfn metered(n) = perform Meter.read(n) + 1\n\nfn doubled(n) = {\n    handle Meter {\n        read amount => amount * 2\n    }\n    metered(n)\n}\n";
+const RICH_ML: &str = "type Point =\n    x : int\n    y : int\n\neffect Meter\n    read : int => int\n\ngrade n =\n    match n >= 50\n        true => \"pass\"\n        false => \"fail\"\n\nshifted (p, by) = Point(x = p.x + by, y = p.y)\n\nmetered n = perform Meter.read n + 1\n\ndoubled n =\n    handle Meter\n        read amount => amount * 2\n    metered n\n";
+const RICH_PYTHON: &str = "# osprey: flavor=python\nclass Point:\n    x: int\n    y: int\n\n\n@effect\nclass Meter:\n    def read(amount: int) -> int: ...\n\n\ndef grade(n):\n    match n >= 50:\n        case True:\n            return \"pass\"\n        case False:\n            return \"fail\"\n\n\ndef shifted(p, by):\n    return Point(x=p.x + by, y=p.y)\n\n\ndef metered(n):\n    return perform(Meter.read(n)) + 1\n\n\ndef doubled(n):\n    @handler(Meter)\n    class twice:\n        def read(amount):\n            return amount * 2\n\n    with twice:\n        return metered(n)\n";
+const RICH_TYPESCRIPT: &str = "interface Point {\n  readonly x: int;\n  readonly y: int;\n}\n\nfunction grade(n) {\n  return n >= 50 ? \"pass\" : \"fail\";\n}\n\nfunction shifted(p, by) {\n  return { x: p.x + by, y: p.y };\n}\n";
+
+#[derive(serde::Deserialize)]
+struct RawLine {
+    module: RawModule,
+}
+
+#[derive(serde::Deserialize)]
+struct RawModule {
+    ast: Box<serde_json::value::RawValue>,
+}
+
+/// The `ast` member exactly as the request line spells it, with each
+/// `{"line":…,"column":…}` replaced by `null` and nothing else touched.
+fn raw_placeless(flavor: Flavor, path: &str, text: &str) -> String {
+    let config = temp_project("canonical-raw");
+    let line = Request::new(&module(flavor, path, text), &config, Vec::new())
+        .to_line()
+        .expect("request line");
+    let raw: RawLine = serde_json::from_str(&line).expect("one JSON object");
+    let mut rest = raw.module.ast.get();
+    let mut out = String::new();
+    while let Some((before, after)) = rest.split_once("{\"line\":") {
+        let (_, tail) = after.split_once('}').expect("a position closes");
+        out.push_str(before);
+        out.push_str("null");
+        rest = tail;
+    }
+    out + rest
+}
+
+fn statements(flavor: Flavor, path: &str, text: &str) -> Vec<Value> {
+    let program = placeless(&requested(flavor, path, text)["ast"]["program"]);
+    program["statements"]
+        .as_array()
+        .expect("statements")
+        .clone()
+}
+
+/// The first node of `kind` under `tree`, searched in member order.
+fn first<'tree>(tree: &'tree Value, kind: &str) -> Option<&'tree Value> {
+    match tree {
+        Value::Object(fields) if fields.get("kind").and_then(Value::as_str) == Some(kind) => {
+            Some(tree)
+        }
+        Value::Object(fields) => fields.values().find_map(|value| first(value, kind)),
+        Value::Array(items) => items.iter().find_map(|item| first(item, kind)),
+        _ => None,
+    }
+}
+
+#[test]
+fn a_record_an_effect_a_match_and_a_handler_lower_to_one_tree_in_every_flavor() {
+    let expected = statements(Flavor::Default, "r.osp", RICH_DEFAULT);
+    let shape: Vec<_> = expected
+        .iter()
+        .map(|statement| (statement["kind"].as_str(), statement["name"].as_str()))
+        .collect();
+    assert_eq!(
+        shape,
+        vec![
+            (Some("Type"), Some("Point")),
+            (Some("Effect"), Some("Meter")),
+            (Some("Function"), Some("grade")),
+            (Some("Function"), Some("shifted")),
+            (Some("Function"), Some("metered")),
+            (Some("Function"), Some("doubled")),
+        ]
+    );
+    assert_eq!(expected[1]["operations"][0]["name"], "read");
+    assert_eq!(expected[2]["body"]["kind"], "Match");
+    assert_eq!(expected[3]["body"]["kind"], "TypeConstructor");
+    assert_eq!(
+        first(&expected[4], "Perform").map(|node| &node["effect"]),
+        Some(&Value::from("Meter"))
+    );
+    let handler = first(&expected[5], "Handler").expect("the handler");
+    assert_eq!(handler["arms"][0]["operation"], "read");
+
+    // ML: the whole program, compared as the bytes of the request line.
+    assert_eq!(statements(Flavor::Ml, "r.ospml", RICH_ML), expected);
+    assert_eq!(
+        raw_placeless(Flavor::Ml, "r.ospml", RICH_ML),
+        raw_placeless(Flavor::Default, "r.osp", RICH_DEFAULT),
+        "the ML and Default request lines differ only in positions"
+    );
+
+    // Python: everything but the handler, which Python names as a value;
+    // the handler it installs has the same effect and arms.
+    let python = statements(Flavor::Python, "r.py", RICH_PYTHON);
+    assert_eq!(python.len(), 6);
+    assert_eq!(python[..5], expected[..5], "record, effect, match, perform");
+    let named = first(&python[5], "Handler").expect("Python's handler");
+    assert_eq!(named["effect"], handler["effect"]);
+    assert_eq!(named["arms"], handler["arms"]);
+    assert_eq!(
+        first(&python[5], "Let").map(|node| &node["name"]),
+        Some(&Value::from("twice"))
+    );
+
+    // TypeScript has no effects: its record and its conditional are the same.
+    let typescript = statements(Flavor::TypeScript, "r.ts", RICH_TYPESCRIPT);
+    assert_eq!(typescript.len(), 3);
+    assert_eq!(typescript[0], expected[0], "interface = record type");
+    assert_eq!(typescript[1], expected[2], "`?:` = a match on a boolean");
+    assert!(
+        first(&typescript[2], "Object").is_some(),
+        "an object literal"
+    );
+}

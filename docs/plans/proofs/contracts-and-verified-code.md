@@ -57,7 +57,8 @@ Review findings and their state:
 - [x] `--ast-json` (`c250a0f82`).
 - [x] `comments.rs`: a `//` inside a TypeScript regex literal is not a comment, division is not a regex, and Dart block comments nest (both red first). The multi-byte escape finding is refuted: a continuation byte never equals a quote, so the scan re-aligns and no result changes.
 - [x] Cache key: the 64-bit hash only names the file; each entry records the request line, discipline and checker/compiler identity it answers and a hit compares them whole, so a collision is a miss (no new dependency). Tests: a comment-only contract edit, one trailing space, a changed body and a changed import signature are each a new run; an entry that answers another request, or records none, is a miss. A checker change was already covered. Open: the request still carries absolute paths, so a cache does not move between checkouts.
-- [ ] 0.5 tests: richer cross-flavor programs (effects, handlers, match, records), raw byte comparison, markerless `hm` byte identity.
+- [x] 0.5 tests, richer programs and raw bytes: `a_record_an_effect_a_match_and_a_handler_lower_to_one_tree_in_every_flavor` compares the ML and Default request lines as bytes (positions aside), Python on all but its named handler, TypeScript on the record and the conditional.
+- [ ] 0.5 tests: markerless `hm` byte identity over the differential corpus (shared with the proof-kernel plan's [PROOF-COMPLETION-DISCIPLINES] item).
 - [x] The guard in other flavors: `a_handler_in_any_flavor_is_refused_on_its_own_line` refuses a Python `@handler` class and a Default `handle` block, each with its own line and marker spelling.
 - [ ] `trusted.td` generates nothing yet.
 
