@@ -41,12 +41,19 @@ fn exported(name: &str, file: &str, text: &str) -> Value {
 /// `tree` with every source coordinate dropped.
 fn placeless(tree: &Value) -> Value {
     match tree {
-        Value::Object(fields) if fields.len() == 2 && fields.contains_key("line") && fields.contains_key("column") => {
+        Value::Object(fields)
+            if fields.len() == 2
+                && fields.contains_key("line")
+                && fields.contains_key("column") =>
+        {
             Value::Null
         }
-        Value::Object(fields) => {
-            Value::Object(fields.iter().map(|(key, value)| (key.clone(), placeless(value))).collect())
-        }
+        Value::Object(fields) => Value::Object(
+            fields
+                .iter()
+                .map(|(key, value)| (key.clone(), placeless(value)))
+                .collect(),
+        ),
         Value::Array(items) => Value::Array(items.iter().map(placeless).collect()),
         other => other.clone(),
     }
@@ -54,8 +61,14 @@ fn placeless(tree: &Value) -> Value {
 
 #[test]
 fn ast_json_mode_prints_one_tree_for_every_flavor_with_comments_and_positions() {
-    let default = exported("default", "a.osp", "// @law double(n) == n + n\nfn double(n) = n * 2\n");
-    let statements = default["program"]["statements"].as_array().expect("statements");
+    let default = exported(
+        "default",
+        "a.osp",
+        "// @law double(n) == n + n\nfn double(n) = n * 2\n",
+    );
+    let statements = default["program"]["statements"]
+        .as_array()
+        .expect("statements");
     assert_eq!(statements.len(), 1);
     assert_eq!(statements[0]["kind"], "Function");
     assert_eq!(statements[0]["name"], "double");
@@ -66,13 +79,32 @@ fn ast_json_mode_prints_one_tree_for_every_flavor_with_comments_and_positions() 
         serde_json::json!([{ "line": 1, "column": 0, "text": "// @law double(n) == n + n" }])
     );
     let others = [
-        ("ml", "a.ospml", "// @law double(n) == n + n\ndouble (n) = n * 2\n", "// @law double(n) == n + n"),
-        ("python", "a.py", "# @law double(n) == n + n\ndef double(n):\n    return n * 2\n", "# @law double(n) == n + n"),
-        ("typescript", "a.ts", "// @law double(n) == n + n\nfunction double(n) {\n  return n * 2;\n}\n", "// @law double(n) == n + n"),
+        (
+            "ml",
+            "a.ospml",
+            "// @law double(n) == n + n\ndouble (n) = n * 2\n",
+            "// @law double(n) == n + n",
+        ),
+        (
+            "python",
+            "a.py",
+            "# @law double(n) == n + n\ndef double(n):\n    return n * 2\n",
+            "# @law double(n) == n + n",
+        ),
+        (
+            "typescript",
+            "a.ts",
+            "// @law double(n) == n + n\nfunction double(n) {\n  return n * 2;\n}\n",
+            "// @law double(n) == n + n",
+        ),
     ];
     for (name, file, text, comment) in others {
         let ast = exported(name, file, text);
-        assert_eq!(placeless(&ast["program"]), placeless(&default["program"]), "{name}");
+        assert_eq!(
+            placeless(&ast["program"]),
+            placeless(&default["program"]),
+            "{name}"
+        );
         assert_eq!(ast["comments"][0]["text"], comment, "{name}");
         assert_eq!(ast["comments"][0]["line"], 1, "{name}");
     }
@@ -93,5 +125,6 @@ fn ast_json_mode_honours_the_flavor_flag_and_refuses_what_it_cannot_parse() {
         .output()
         .expect("run osprey");
     assert_eq!(missing.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&missing.stderr).contains("cannot read /no/such/osprey_ast_json_missing.osp"));
+    assert!(String::from_utf8_lossy(&missing.stderr)
+        .contains("cannot read /no/such/osprey_ast_json_missing.osp"));
 }

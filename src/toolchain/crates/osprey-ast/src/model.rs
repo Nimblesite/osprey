@@ -11,7 +11,7 @@
 //! - `#: default` marks the default variant; `#: crate` makes a field crate-private.
 //! - `#: attr X` puts the attribute `#[X]` on the next field.
 //! - `U64`, `Usize`, `Map<K, V>` and `Json` are `u64`, `usize`, `BTreeMap<K, V>` and
-//!   `serde_json::Value`.
+//!   JSON text kept as written (`discipline::tree::Tree`).
 //! - `U32`, `Box<T>` and `Pair<A, B>` are Rust's `u32`, `Box<T>` and `(A, B)`.
 //!   The arguments of `Pair` are plain names.
 //! - A field name ending in `_` drops it: `alias` and `function` are typeDiagram
