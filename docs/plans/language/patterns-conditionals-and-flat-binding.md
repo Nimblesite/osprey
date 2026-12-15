@@ -65,6 +65,7 @@ The 1,040 existing arms are rewritten mechanically by that fix and checked with 
   `tree-sitter-osprey/grammar/expressions.js` takes a bare `expression` today. Fold the `negative`
   helper back into `label` in the Default twin, and keep a declaration-in-branch regression in every
   flavor (Default `if` and ternary, ML, Python, TypeScript, Dart) on one golden
+- [x] `df84a8e14` Report a located syntax error at the `match` keyword when ML layout drops `match` arms inside `${…}` instead of a false unlocated "This match has no arms" diagnostic ([#496](https://github.com/Nimblesite/osprey/issues/496)).
 - [ ] `bool-match` warning in every flavor that has `if`, with its quick fix
 - [ ] Rewrite the corpus's Boolean matches; IR unchanged
 - [ ] Phase 2: UCS `is` patterns with `&&` guards, pattern splits (`if x is` + indented
