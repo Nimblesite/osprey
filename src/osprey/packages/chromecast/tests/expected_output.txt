@@ -219,6 +219,10 @@ ok varint.truncated
 ok varint.truncated.next
 ok parse.truncated
 ok hex.truncated
+ok depth.points_from
+ok depth.parse_fields
+ok depth.read_varint
+ok parse.hostile_length
 ok device.lab
 ok device.ports
 ok device.cast.0
@@ -261,4 +265,4 @@ ok fail.stop_all
 ok fail.start
 ok fail.no_route
 ok fail.no_file
-263 passed, 0 failed
+267 passed, 0 failed
