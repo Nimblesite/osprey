@@ -5,7 +5,7 @@ use super::{model::Page, options::Options};
 use crate::document_entries::{collect, DocEntry};
 use osprey_syntax::Flavor;
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{btree_map::Entry, HashMap};
 use std::io;
 use std::path::Path;
 
@@ -105,10 +105,15 @@ fn render_pages(
         .collect();
     let slugs = super::user_slug_map(&entries);
     let mut pages = Vec::new();
+    // Resolving a path reads the disk, so each source's symbols are found once, not once per page.
+    let mut by_source = std::collections::BTreeMap::new();
     for (entry, source, opaque) in documented {
-        let local = local_symbols(symbols, &source.path)?;
+        let local = match by_source.entry(&source.path) {
+            Entry::Occupied(found) => found.into_mut(),
+            Entry::Vacant(slot) => slot.insert(local_symbols(symbols, &source.path)?),
+        };
         let origin = origin(source, opaque, root)?;
-        merge_page(&mut pages, page(&entry, &local, &slugs, &origin)?);
+        merge_page(&mut pages, page(&entry, local, &slugs, &origin)?);
     }
     add_members(&mut pages);
     Ok(pages)
