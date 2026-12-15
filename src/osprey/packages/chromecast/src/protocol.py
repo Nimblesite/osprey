@@ -269,8 +269,12 @@ def parse_fields(body, i, n, fields, message) -> Message:
                 return parse_fields(body, read_varint(body, key.next).next, n, wrapAdd(fields, 1), message)
             else:
                 size = read_varint(body, key.next)
-                text = Hex.to_text(unwrap_or(substring(body, 2 * size.next, 2 * (size.next + size.value)), ""))
-                return parse_fields(body, size.next + size.value, n, wrapAdd(fields, 1), keep(message, shiftRightLogical(key.value, 3), text))
+                if size.value < 0 or size.value > n - size.next:
+                    return message
+                else:
+                    end = size.next + size.value
+                    text = Hex.to_text(unwrap_or(substring(body, 2 * size.next, 2 * end), ""))
+                    return parse_fields(body, end, n, wrapAdd(fields, 1), keep(message, shiftRightLogical(key.value, 3), text))
     else:
         return message
 

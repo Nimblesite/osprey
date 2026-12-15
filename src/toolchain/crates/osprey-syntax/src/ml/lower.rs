@@ -28,7 +28,7 @@ use super::cst::{
     MlImport, MlImportSelection, MlItem, MlModuleKind, MlNamespaceName, MlParam, MlPattern,
     MlSignatureItem, MlSymbolPath, MlType, MlTypeField, MlTypeParam, MlVariance, MlVariant,
 };
-use crate::strings::{lower_interpolation, unquote};
+use crate::strings::unquote;
 use osprey_ast::{
     DocComment, DocScope, EffectOperation, EffectRef, Expr, ExternParameter, FieldAssignment,
     HandlerArm, ImportDecl, ImportMember, ImportSelection, ImportTarget, MapEntry, MatchArm,
@@ -428,6 +428,8 @@ mod types;
 pub(super) use types::*;
 mod expressions;
 pub(super) use expressions::*;
+mod interpolation;
+pub(super) use interpolation::*;
 mod patterns;
 pub(super) use patterns::*;
 #[cfg(test)]

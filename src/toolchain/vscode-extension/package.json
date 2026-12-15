@@ -569,7 +569,7 @@
         },
         {
           "command": "osprey.packages.startLocalRegistry",
-          "when": "resourceFilename == osprey.toml",
+          "when": "resourceFilename == osprey.toml && osprey.packages.localRegistryOffered",
           "group": "osprey@2"
         }
       ]

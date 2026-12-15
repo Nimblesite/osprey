@@ -1,8 +1,8 @@
 //! ML expressions lowering.
 use super::lower_pattern;
 use super::{
-    curry_position, flat_params, in_scope, is_bound, lower_interpolation, lower_items,
-    lower_lambda, params_scope, positional_construction, render_type, scope_of, type_expr, unquote,
+    curry_position, flat_params, in_scope, is_bound, lower_items, lower_lambda, lower_string,
+    params_scope, positional_construction, record_armless_match, render_type, scope_of, type_expr,
     Expr, FieldAssignment, HandlerArm, MapEntry, MatchArm, MlArm, MlClauses, MlExpr, MlField,
     MlHandleArm, MlItem, MlParam, MlPattern, MlType, Position, SymbolPath, TypeExpr,
 };
@@ -73,10 +73,11 @@ pub(in crate::ml) fn lower_expr(expr: MlExpr) -> Expr {
             otherwise,
             pos,
         } => lower_if(*condition, *then, *otherwise, pos),
-        MlExpr::Match { scrutinee, arms } => Expr::Match {
-            value: Box::new(lower_expr(*scrutinee)),
-            arms: arms.into_iter().map(lower_arm).collect(),
-        },
+        MlExpr::Match {
+            scrutinee,
+            arms,
+            pos,
+        } => lower_match(*scrutinee, arms, pos),
         MlExpr::Object(fields) => Expr::Object(fields.into_iter().map(lower_field).collect()),
         MlExpr::Record {
             name,
@@ -381,9 +382,19 @@ fn lower_perform(effect: String, operation: String, args: Vec<MlExpr>, pos: Posi
 }
 
 /// Implements [FLAVOR-ML-IF]: the same Boolean match Default's `if` lowers to.
+fn lower_match(scrutinee: MlExpr, arms: Vec<MlArm>, pos: Position) -> Expr {
+    if arms.is_empty() {
+        record_armless_match(pos);
+    }
+    Expr::Match {
+        value: Box::new(lower_expr(scrutinee)),
+        arms: arms.into_iter().map(lower_arm).collect(),
+    }
+}
+
 fn lower_if(condition: MlExpr, then: MlExpr, otherwise: MlExpr, pos: Position) -> Expr {
     crate::desugar::bool_match(
-        crate::desugar::positioned(lower_expr(condition), Some(pos)),
+        crate::desugar::condition(lower_expr(condition), pos),
         lower_expr(then),
         lower_expr(otherwise),
     )
@@ -470,37 +481,5 @@ pub(in crate::ml) fn lower_application(func: MlExpr, arg: MlExpr) -> Expr {
             .fold(lower_expr(head), |acc, a| call(acc, vec![lower_expr(a)]))
     } else {
         call_with_named(lower_expr(head), args)
-    }
-}
-
-/// Lower a raw string token to a plain or interpolated string expression,
-/// reusing the Default frontend's escape/`${…}` handling with an ML fragment
-/// parser ([FLAVOR-FRONTEND]).
-pub(in crate::ml) fn lower_string(raw: &str, pos: Option<Position>) -> Expr {
-    crate::ml::binding_ranges::literal(pos);
-    if raw.contains("${") {
-        Expr::InterpolatedStr(lower_interpolation(
-            &format!("\"{raw}\""),
-            pos,
-            crate::Flavor::Ml,
-            parse_fragment,
-        ))
-    } else {
-        Expr::Str(unquote(raw))
-    }
-}
-
-/// Parse a `${…}` fragment as an ML expression (`${toString id}` is ML
-/// application), threading the flavor through interpolation re-entry.
-pub(in crate::ml) fn parse_fragment(frag: &str) -> Expr {
-    let (items, _) = crate::ml::parser::parse(&format!(
-        "{}{frag}\n",
-        crate::strings::fragment_binding(crate::Flavor::Ml)
-    ));
-    match items.into_iter().next() {
-        Some(MlItem::Binding { body, .. }) => {
-            crate::ml::binding_ranges::isolated(|| lower_expr(body))
-        }
-        _ => Expr::Identifier(frag.trim().to_owned()),
     }
 }

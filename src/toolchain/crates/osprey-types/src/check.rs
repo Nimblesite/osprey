@@ -171,6 +171,9 @@ pub(crate) struct Checker {
     pub(crate) union_variants: HashMap<String, Vec<String>>,
     /// Function/extern name -> declared parameter names (for named arguments).
     pub(crate) fn_params: HashMap<String, Vec<String>>,
+    /// Function name -> its parameters a condition fixed to `bool`.
+    pub(crate) condition_params:
+        HashMap<String, Vec<crate::pattern::conditions::ConditionParameter>>,
     /// Function name -> the exact (params, ret) types created in pass one, so
     /// body inference reuses the very same variables the signature exported.
     fn_sigs: HashMap<String, (Vec<Type>, Type)>,

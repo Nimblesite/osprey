@@ -1748,6 +1748,9 @@ fn exerciseAbi_14() = {
     let _ = ferroui::zoomModePropertyId()
     let _ = ferroui::zoomedInViewPropertyId()
     let _ = ferroui::zoomedOutViewPropertyId()
+    let _ = ferroui::hapticFeedbackIsEnabledPropertyId()
+    let _ = ferroui::scrollViewerOverscrollEffectPropertyId()
+    let _ = ferroui::scrollViewerScrollPhysicsPropertyId()
     let _ = ferroui::accessKeyEventId()
     let _ = ferroui::accessKeyPressedEventId()
     let _ = ferroui::backRequestedEventId()
@@ -1843,17 +1846,18 @@ fn exerciseAbi_14() = {
     let _ = ferroui::textInputEventId()
     let _ = ferroui::textInputMethodClientRequestedEventId()
     let _ = ferroui::toggleRequestedEventId()
-    let _ = ferroui::toolTipClosingEventId()
-    let _ = ferroui::toolTipOpeningEventId()
-    let _ = ferroui::transitionCompletedEventId()
     0
 }
 fn exerciseAbi_15() = {
+    let _ = ferroui::toolTipClosingEventId()
+    let _ = ferroui::toolTipOpeningEventId()
+    let _ = ferroui::transitionCompletedEventId()
     let _ = ferroui::unloadedEventId()
     let _ = ferroui::valueChangedEventId()
     let _ = ferroui::verticalSnapPointsChangedEventId()
     let _ = ferroui::windowClosedEventId()
     let _ = ferroui::windowOpenedEventId()
+    let _ = ferroui::textInputMethodClientRequeryRequestedEventId()
     let _ = ferroui::registerTypes()
     let _ = ferroui::accessibilityViewName(value: ferroui::AccessibilityViewDefault)
     let _ = ferroui::accessibilityViewName(value: ferroui::AccessibilityViewRaw)
@@ -1965,13 +1969,13 @@ fn exerciseAbi_15() = {
     let _ = ferroui::bitmapBlendingModeName(value: ferroui::BitmapBlendingModeSourceAtop)
     let _ = ferroui::bitmapBlendingModeName(value: ferroui::BitmapBlendingModeDestinationAtop)
     let _ = ferroui::bitmapBlendingModeName(value: ferroui::BitmapBlendingModeXor)
+    0
+}
+fn exerciseAbi_16() = {
     let _ = ferroui::bitmapBlendingModeName(value: ferroui::BitmapBlendingModePlus)
     let _ = ferroui::bitmapBlendingModeName(value: ferroui::BitmapBlendingModeScreen)
     let _ = ferroui::bitmapBlendingModeName(value: ferroui::BitmapBlendingModeOverlay)
     let _ = ferroui::bitmapBlendingModeName(value: ferroui::BitmapBlendingModeDarken)
-    0
-}
-fn exerciseAbi_16() = {
     let _ = ferroui::bitmapBlendingModeName(value: ferroui::BitmapBlendingModeLighten)
     let _ = ferroui::bitmapBlendingModeName(value: ferroui::BitmapBlendingModeColorDodge)
     let _ = ferroui::bitmapBlendingModeName(value: ferroui::BitmapBlendingModeColorBurn)
@@ -2088,13 +2092,13 @@ fn exerciseAbi_16() = {
     let _ = ferroui::flyoutShowModeName(value: ferroui::FlyoutShowModeTransient)
     let _ = ferroui::flyoutShowModeName(value: ferroui::FlyoutShowModeTransientWithDismissOnPointerMoveAway)
     let _ = ferroui::fontCapitalsName(value: ferroui::FontCapitalsNormal)
+    0
+}
+fn exerciseAbi_17() = {
     let _ = ferroui::fontCapitalsName(value: ferroui::FontCapitalsAllSmallCaps)
     let _ = ferroui::fontCapitalsName(value: ferroui::FontCapitalsSmallCaps)
     let _ = ferroui::fontCapitalsName(value: ferroui::FontCapitalsAllPetiteCaps)
     let _ = ferroui::fontCapitalsName(value: ferroui::FontCapitalsPetiteCaps)
-    0
-}
-fn exerciseAbi_17() = {
     let _ = ferroui::fontCapitalsName(value: ferroui::FontCapitalsUnicase)
     let _ = ferroui::fontCapitalsName(value: ferroui::FontCapitalsTitling)
     let _ = ferroui::fontEastAsianLanguageName(value: ferroui::FontEastAsianLanguageNormal)
@@ -2211,13 +2215,13 @@ fn exerciseAbi_17() = {
     let _ = ferroui::inputScopeNameValueName(value: ferroui::InputScopeNameValueNumericPin)
     let _ = ferroui::inputScopeNameValueName(value: ferroui::InputScopeNameValueAlphanumericPin)
     let _ = ferroui::inputScopeNameValueName(value: ferroui::InputScopeNameValueFormulaNumber)
+    0
+}
+fn exerciseAbi_18() = {
     let _ = ferroui::inputScopeNameValueName(value: ferroui::InputScopeNameValueChatWithoutEmoji)
     let _ = ferroui::isOffscreenBehaviorName(value: ferroui::IsOffscreenBehaviorDefault)
     let _ = ferroui::isOffscreenBehaviorName(value: ferroui::IsOffscreenBehaviorOnscreen)
     let _ = ferroui::isOffscreenBehaviorName(value: ferroui::IsOffscreenBehaviorOffscreen)
-    0
-}
-fn exerciseAbi_18() = {
     let _ = ferroui::isOffscreenBehaviorName(value: ferroui::IsOffscreenBehaviorFromClip)
     let _ = ferroui::itemsUpdatingScrollModeName(value: ferroui::ItemsUpdatingScrollModeKeepItemsInView)
     let _ = ferroui::itemsUpdatingScrollModeName(value: ferroui::ItemsUpdatingScrollModeKeepScrollOffset)
@@ -2334,13 +2338,13 @@ fn exerciseAbi_18() = {
     let _ = ferroui::keyName(value: ferroui::KeyF20)
     let _ = ferroui::keyName(value: ferroui::KeyF21)
     let _ = ferroui::keyName(value: ferroui::KeyF22)
+    0
+}
+fn exerciseAbi_19() = {
     let _ = ferroui::keyName(value: ferroui::KeyF23)
     let _ = ferroui::keyName(value: ferroui::KeyF24)
     let _ = ferroui::keyName(value: ferroui::KeyNumLock)
     let _ = ferroui::keyName(value: ferroui::KeyScroll)
-    0
-}
-fn exerciseAbi_19() = {
     let _ = ferroui::keyName(value: ferroui::KeyLeftShift)
     let _ = ferroui::keyName(value: ferroui::KeyRightShift)
     let _ = ferroui::keyName(value: ferroui::KeyLeftCtrl)
@@ -2457,13 +2461,13 @@ fn exerciseAbi_19() = {
     let _ = ferroui::markerStyleName(value: ferroui::MarkerStyleMinus)
     let _ = ferroui::markerTypeName(value: ferroui::MarkerTypeNone)
     let _ = ferroui::markerTypeName(value: ferroui::MarkerTypeBullet)
+    0
+}
+fn exerciseAbi_20() = {
     let _ = ferroui::markerTypeName(value: ferroui::MarkerTypeArabic)
     let _ = ferroui::markerTypeName(value: ferroui::MarkerTypeLowercaseEnglishLetter)
     let _ = ferroui::markerTypeName(value: ferroui::MarkerTypeUppercaseEnglishLetter)
     let _ = ferroui::markerTypeName(value: ferroui::MarkerTypeLowercaseRoman)
-    0
-}
-fn exerciseAbi_20() = {
     let _ = ferroui::markerTypeName(value: ferroui::MarkerTypeUppercaseRoman)
     let _ = ferroui::markerTypeName(value: ferroui::MarkerTypeUnicodeSequence)
     let _ = ferroui::markerTypeName(value: ferroui::MarkerTypeCircledNumber)
@@ -2520,6 +2524,11 @@ fn exerciseAbi_20() = {
     let _ = ferroui::numberBoxValidationModeName(value: ferroui::NumberBoxValidationModeDisabled)
     let _ = ferroui::orientationName(value: ferroui::OrientationHorizontal)
     let _ = ferroui::orientationName(value: ferroui::OrientationVertical)
+    let _ = ferroui::overscrollEffectName(value: ferroui::OverscrollEffectPlatform)
+    let _ = ferroui::overscrollEffectName(value: ferroui::OverscrollEffectStretch)
+    let _ = ferroui::overscrollEffectName(value: ferroui::OverscrollEffectGlow)
+    let _ = ferroui::overscrollEffectName(value: ferroui::OverscrollEffectRubberBand)
+    let _ = ferroui::overscrollEffectName(value: ferroui::OverscrollEffectNone)
     let _ = ferroui::pagerControlButtonVisibilityName(value: ferroui::PagerControlButtonVisibilityVisible)
     let _ = ferroui::pagerControlButtonVisibilityName(value: ferroui::PagerControlButtonVisibilityHiddenOnEdge)
     let _ = ferroui::pagerControlButtonVisibilityName(value: ferroui::PagerControlButtonVisibilityHidden)
@@ -2575,6 +2584,9 @@ fn exerciseAbi_20() = {
     let _ = ferroui::refreshVisualizerStateName(value: ferroui::RefreshVisualizerStateRefreshing)
     let _ = ferroui::revealBrushStateName(value: ferroui::RevealBrushStateNormal)
     let _ = ferroui::revealBrushStateName(value: ferroui::RevealBrushStatePointerOver)
+    0
+}
+fn exerciseAbi_21() = {
     let _ = ferroui::revealBrushStateName(value: ferroui::RevealBrushStatePressed)
     let _ = ferroui::richEditCharacterCasingName(value: ferroui::RichEditCharacterCasingNormal)
     let _ = ferroui::richEditCharacterCasingName(value: ferroui::RichEditCharacterCasingLower)
@@ -2584,10 +2596,11 @@ fn exerciseAbi_20() = {
     let _ = ferroui::scrollBarVisibilityName(value: ferroui::ScrollBarVisibilityDisabled)
     let _ = ferroui::scrollBarVisibilityName(value: ferroui::ScrollBarVisibilityAuto)
     let _ = ferroui::scrollBarVisibilityName(value: ferroui::ScrollBarVisibilityHidden)
-    0
-}
-fn exerciseAbi_21() = {
     let _ = ferroui::scrollBarVisibilityName(value: ferroui::ScrollBarVisibilityVisible)
+    let _ = ferroui::scrollPhysicsKindName(value: ferroui::ScrollPhysicsKindPlatform)
+    let _ = ferroui::scrollPhysicsKindName(value: ferroui::ScrollPhysicsKindStandard)
+    let _ = ferroui::scrollPhysicsKindName(value: ferroui::ScrollPhysicsKindAndroid)
+    let _ = ferroui::scrollPhysicsKindName(value: ferroui::ScrollPhysicsKindApple)
     let _ = ferroui::scrollingChainModeName(value: ferroui::ScrollingChainModeAuto)
     let _ = ferroui::scrollingChainModeName(value: ferroui::ScrollingChainModeAlways)
     let _ = ferroui::scrollingChainModeName(value: ferroui::ScrollingChainModeNever)
@@ -2694,6 +2707,9 @@ fn exerciseAbi_21() = {
     let _ = ferroui::symbolName(value: ferroui::SymbolClosePane)
     let _ = ferroui::symbolName(value: ferroui::SymbolWorld)
     let _ = ferroui::symbolName(value: ferroui::SymbolFlag)
+    0
+}
+fn exerciseAbi_22() = {
     let _ = ferroui::symbolName(value: ferroui::SymbolPreviewLink)
     let _ = ferroui::symbolName(value: ferroui::SymbolGlobe)
     let _ = ferroui::symbolName(value: ferroui::SymbolTrim)
@@ -2707,9 +2723,6 @@ fn exerciseAbi_21() = {
     let _ = ferroui::symbolName(value: ferroui::SymbolComment)
     let _ = ferroui::symbolName(value: ferroui::SymbolMailFilled)
     let _ = ferroui::symbolName(value: ferroui::SymbolContactInfo)
-    0
-}
-fn exerciseAbi_22() = {
     let _ = ferroui::symbolName(value: ferroui::SymbolHangUp)
     let _ = ferroui::symbolName(value: ferroui::SymbolViewAll)
     let _ = ferroui::symbolName(value: ferroui::SymbolMapPin)
@@ -2817,6 +2830,9 @@ fn exerciseAbi_22() = {
     let _ = ferroui::symbolName(value: ferroui::SymbolCellPhone)
     let _ = ferroui::symbolName(value: ferroui::SymbolReShare)
     let _ = ferroui::symbolName(value: ferroui::SymbolTag)
+    0
+}
+fn exerciseAbi_23() = {
     let _ = ferroui::symbolName(value: ferroui::SymbolRepeatOne)
     let _ = ferroui::symbolName(value: ferroui::SymbolRepeatAll)
     let _ = ferroui::symbolName(value: ferroui::SymbolOutlineStar)
@@ -2830,9 +2846,6 @@ fn exerciseAbi_22() = {
     let _ = ferroui::symbolName(value: ferroui::SymbolMicrophone)
     let _ = ferroui::symbolName(value: ferroui::SymbolPostUpdate)
     let _ = ferroui::symbolName(value: ferroui::SymbolBackToWindow)
-    0
-}
-fn exerciseAbi_23() = {
     let _ = ferroui::symbolName(value: ferroui::SymbolFullScreen)
     let _ = ferroui::symbolName(value: ferroui::SymbolNewFolder)
     let _ = ferroui::symbolName(value: ferroui::SymbolCalendarReply)
@@ -2940,6 +2953,9 @@ fn exerciseAbi_23() = {
     let _ = ferroui::tileModeName(value: ferroui::TileModeFlipY)
     let _ = ferroui::tileModeName(value: ferroui::TileModeFlipXy)
     let _ = ferroui::tileModeName(value: ferroui::TileModeTile)
+    0
+}
+fn exerciseAbi_24() = {
     let _ = ferroui::underlineStyleName(value: ferroui::UnderlineStyleNone)
     let _ = ferroui::underlineStyleName(value: ferroui::UnderlineStyleSingle)
     let _ = ferroui::verticalAlignmentName(value: ferroui::VerticalAlignmentStretch)
@@ -2953,9 +2969,6 @@ fn exerciseAbi_23() = {
     let _ = ferroui::win32HitTestValueName(value: ferroui::Win32HitTestValueMaxButton)
     let _ = ferroui::win32HitTestValueName(value: ferroui::Win32HitTestValueLeft)
     let _ = ferroui::win32HitTestValueName(value: ferroui::Win32HitTestValueRight)
-    0
-}
-fn exerciseAbi_24() = {
     let _ = ferroui::win32HitTestValueName(value: ferroui::Win32HitTestValueTop)
     let _ = ferroui::win32HitTestValueName(value: ferroui::Win32HitTestValueTopLeft)
     let _ = ferroui::win32HitTestValueName(value: ferroui::Win32HitTestValueTopRight)
@@ -3063,6 +3076,9 @@ fn exerciseAbi_24() = {
     let _ = ferroui::ferro_type_circle_ease()
     let _ = ferroui::ferro_type_collection_view_source()
     let _ = ferroui::ferro_type_color_animation()
+    0
+}
+fn exerciseAbi_25() = {
     let _ = ferroui::ferro_type_color_animation_using_key_frames()
     let _ = ferroui::ferro_type_color_key_frame()
     let _ = ferroui::ferro_type_column_definition()
@@ -3076,9 +3092,6 @@ fn exerciseAbi_24() = {
     let _ = ferroui::ferro_type_command_bar_flyout_command_bar()
     let _ = ferroui::ferro_type_command_bar_separator()
     let _ = ferroui::ferro_type_command_bar_toggle_button()
-    0
-}
-fn exerciseAbi_25() = {
     let _ = ferroui::ferro_type_conic_gradient_brush()
     let _ = ferroui::ferro_type_connected_animation_service()
     let _ = ferroui::ferro_type_contact()
@@ -3186,6 +3199,9 @@ fn exerciseAbi_25() = {
     let _ = ferroui::ferro_type_input_scope()
     let _ = ferroui::ferro_type_input_scope_name()
     let _ = ferroui::ferro_type_interactive()
+    0
+}
+fn exerciseAbi_26() = {
     let _ = ferroui::ferro_type_interactive_burning_flame_effect()
     let _ = ferroui::ferro_type_interactive_pointer_spotlight_effect()
     let _ = ferroui::ferro_type_interactive_reactive_grid_effect()
@@ -3199,9 +3215,6 @@ fn exerciseAbi_25() = {
     let _ = ferroui::ferro_type_items_wrap_grid()
     let _ = ferroui::ferro_type_key_binding()
     let _ = ferroui::ferro_type_key_frame()
-    0
-}
-fn exerciseAbi_26() = {
     let _ = ferroui::ferro_type_key_spline()
     let _ = ferroui::ferro_type_keyboard_accelerator()
     let _ = ferroui::ferro_type_label()
@@ -3309,6 +3322,9 @@ fn exerciseAbi_26() = {
     let _ = ferroui::ferro_type_popup_overlay_layer()
     let _ = ferroui::ferro_type_popup_root()
     let _ = ferroui::ferro_type_popup_root_automation_peer()
+    0
+}
+fn exerciseAbi_27() = {
     let _ = ferroui::ferro_type_power_ease()
     let _ = ferroui::ferro_type_progress_bar()
     let _ = ferroui::ferro_type_progress_bar_automation_peer()
@@ -3322,9 +3338,6 @@ fn exerciseAbi_26() = {
     let _ = ferroui::ferro_type_quartic_ease()
     let _ = ferroui::ferro_type_quintic_ease()
     let _ = ferroui::ferro_type_radial_gradient_brush()
-    0
-}
-fn exerciseAbi_27() = {
     let _ = ferroui::ferro_type_radio_button()
     let _ = ferroui::ferro_type_radio_button_automation_peer()
     let _ = ferroui::ferro_type_radio_buttons()
@@ -3432,6 +3445,9 @@ fn exerciseAbi_27() = {
     let _ = ferroui::ferro_type_table_view_cell()
     let _ = ferroui::ferro_type_table_view_cells_presenter()
     let _ = ferroui::ferro_type_table_view_column()
+    0
+}
+fn exerciseAbi_28() = {
     let _ = ferroui::ferro_type_table_view_column_header()
     let _ = ferroui::ferro_type_table_view_column_headers_presenter()
     let _ = ferroui::ferro_type_table_view_group_header()
@@ -3445,9 +3461,6 @@ fn exerciseAbi_27() = {
     let _ = ferroui::ferro_type_text_box()
     let _ = ferroui::ferro_type_text_box_automation_peer()
     let _ = ferroui::ferro_type_text_decoration()
-    0
-}
-fn exerciseAbi_28() = {
     let _ = ferroui::ferro_type_text_element()
     let _ = ferroui::ferro_type_text_highlighter()
     let _ = ferroui::ferro_type_text_presenter()
@@ -3548,7 +3561,7 @@ fn exerciseAbi() = {
     let _ = exerciseAbi_26()
     let _ = exerciseAbi_27()
     let _ = exerciseAbi_28()
-    3428
+    3441
 }
 
 fn exerciseObjects_0() = {
@@ -5817,6 +5830,10 @@ fn exerciseObjects_18() = {
     let _ = ferroobjects::zoomModeZoomMode(object: 0, value: ferroui::ZoomModeDisabled)
     let _ = ferroobjects::zoomedInViewObject(object: 0, value: 0)
     let _ = ferroobjects::zoomedOutViewObject(object: 0, value: 0)
+    let _ = ferroobjects::hapticFeedbackIsEnabled(object: 0, value: false)
+    let _ = ferroobjects::getHapticFeedbackIsEnabled(object: 0)
+    let _ = ferroobjects::scrollViewerOverscrollEffect(object: 0, value: ferroui::OverscrollEffectPlatform)
+    let _ = ferroobjects::scrollViewerScrollPhysics(object: 0, value: ferroui::ScrollPhysicsKindPlatform)
     let _ = ferroobjects::onAccessKey(object: 0, tag: 0)
     let _ = ferroobjects::raiseAccessKey(object: 0)
     let _ = ferroobjects::onAccessKeyPressed(object: 0, tag: 0)
@@ -5882,13 +5899,13 @@ fn exerciseObjects_18() = {
     let _ = ferroobjects::onIsCheckedChanged(object: 0, tag: 0)
     let _ = ferroobjects::raiseIsCheckedChanged(object: 0)
     let _ = ferroobjects::onIsSelectedChanged(object: 0, tag: 0)
+    0
+}
+fn exerciseObjects_19() = {
     let _ = ferroobjects::raiseIsSelectedChanged(object: 0)
     let _ = ferroobjects::onIsTextTrimmedChanged(object: 0, tag: 0)
     let _ = ferroobjects::raiseIsTextTrimmedChanged(object: 0)
     let _ = ferroobjects::onKeyDown(object: 0, tag: 0)
-    0
-}
-fn exerciseObjects_19() = {
     let _ = ferroobjects::raiseKeyDown(object: 0)
     let _ = ferroobjects::onKeyUp(object: 0, tag: 0)
     let _ = ferroobjects::raiseKeyUp(object: 0)
@@ -6005,13 +6022,13 @@ fn exerciseObjects_19() = {
     let _ = ferroobjects::onTextCompositionStarted(object: 0, tag: 0)
     let _ = ferroobjects::raiseTextCompositionStarted(object: 0)
     let _ = ferroobjects::onTextInput(object: 0, tag: 0)
+    0
+}
+fn exerciseObjects_20() = {
     let _ = ferroobjects::raiseTextInput(object: 0)
     let _ = ferroobjects::onTextInputMethodClientRequested(object: 0, tag: 0)
     let _ = ferroobjects::raiseTextInputMethodClientRequested(object: 0)
     let _ = ferroobjects::onToggleRequested(object: 0, tag: 0)
-    0
-}
-fn exerciseObjects_20() = {
     let _ = ferroobjects::raiseToggleRequested(object: 0)
     let _ = ferroobjects::onToolTipClosing(object: 0, tag: 0)
     let _ = ferroobjects::raiseToolTipClosing(object: 0)
@@ -6029,6 +6046,8 @@ fn exerciseObjects_20() = {
     let _ = ferroobjects::raiseWindowClosed(object: 0)
     let _ = ferroobjects::onWindowOpened(object: 0, tag: 0)
     let _ = ferroobjects::raiseWindowOpened(object: 0)
+    let _ = ferroobjects::onTextInputMethodClientRequeryRequested(object: 0, tag: 0)
+    let _ = ferroobjects::raiseTextInputMethodClientRequeryRequested(object: 0)
     0
 }
 fn exerciseObjects() = {
@@ -6053,7 +6072,7 @@ fn exerciseObjects() = {
     let _ = exerciseObjects_18()
     let _ = exerciseObjects_19()
     let _ = exerciseObjects_20()
-    2417
+    2423
 }
 
 fn exerciseViews_0() = {
@@ -7211,6 +7230,9 @@ fn exerciseViews_9() = {
     let _ = ferroviews::zoomChainMode(value: ferroui::ScrollingChainModeAuto)
     let _ = ferroviews::zoomMode(value: ferroui::ScrollingZoomModeEnabled)
     let _ = ferroviews::zoomModeZoomMode(value: ferroui::ZoomModeDisabled)
+    let _ = ferroviews::hapticFeedbackIsEnabled(value: false)
+    let _ = ferroviews::scrollViewerOverscrollEffect(value: ferroui::OverscrollEffectPlatform)
+    let _ = ferroviews::scrollViewerScrollPhysics(value: ferroui::ScrollPhysicsKindPlatform)
     let _ = ferroviews::onAccessKey(message: 0)
     let _ = ferroviews::onAccessKeyPressed(message: 0)
     let _ = ferroviews::onBackRequested(message: 0)
@@ -7281,12 +7303,12 @@ fn exerciseViews_9() = {
     let _ = ferroviews::onRefreshRequested(message: 0)
     let _ = ferroviews::onRefreshStarted(message: 0)
     let _ = ferroviews::onRefreshStateChanged(message: 0)
-    let _ = ferroviews::onRequestBringIntoView(message: 0)
-    let _ = ferroviews::onRightTapped(message: 0)
-    let _ = ferroviews::onScrollChanged(message: 0)
     0
 }
 fn exerciseViews_10() = {
+    let _ = ferroviews::onRequestBringIntoView(message: 0)
+    let _ = ferroviews::onRightTapped(message: 0)
+    let _ = ferroviews::onScrollChanged(message: 0)
     let _ = ferroviews::onScrollGesture(message: 0)
     let _ = ferroviews::onScrollGestureEnded(message: 0)
     let _ = ferroviews::onScrollGestureInertiaStarting(message: 0)
@@ -7317,6 +7339,7 @@ fn exerciseViews_10() = {
     let _ = ferroviews::onVerticalSnapPointsChanged(message: 0)
     let _ = ferroviews::onWindowClosed(message: 0)
     let _ = ferroviews::onWindowOpened(message: 0)
+    let _ = ferroviews::onTextInputMethodClientRequeryRequested(message: 0)
     let _ = ferroviews::raiseBackRequestedAt(key: 999999)
     let _ = ferroviews::raiseClickAt(key: 999999)
     let _ = ferroviews::raiseClosedAt(key: 999999)
@@ -7365,65 +7388,175 @@ fn exerciseViews() = {
     let _ = exerciseViews_8()
     let _ = exerciseViews_9()
     let _ = exerciseViews_10()
-    1264
+    1268
 }
 
 // Every ferroui.h function, never run: its declaration reaches the IR for scripts/tests/ferroui_abi.py.
-fn reachCallback0(_a0: int) = 0
+fn reachCallback0(_a0: int, _a1: int) = 0
 fn reachCallback1(_a0: int) = ferroui::nothing()
-fn reachCallback2(_a0: Ptr, _a1: int, _a2: int) = toInt32(0)
-fn reachCallback3(_a0: Ptr, _a1: int, _a2: float, _a3: float, _a4: Ptr, _a5: Ptr) = toInt32(0)
-fn reachCallback4(_a0: Ptr, _a1: int) = toInt32(0)
-fn reachCallback5(_a0: Ptr, _a1: int, _a2: int32, _a3: int, _a4: int) = toInt32(0)
-fn reachCallback6(_a0: Ptr, _a1: int, _a2: int32, _a3: float, _a4: float, _a5: int) = toInt32(0)
-fn reachCallback7(_a0: int, _a1: int, _a2: int) = 0
-fn reachCallback8(_a0: Ptr) = ferroui::nothing()
-fn reachCallback9(_a0: Ptr, _a1: int, _a2: int) = 0
-fn reachCallback10(_a0: int, _a1: int) = 0
+fn reachCallback2(_a0: int) = 0
+fn reachCallback3(_a0: Ptr) = ferroui::nothing()
+fn reachCallback4(_a0: int, _a1: int, _a2: int32) = 0
+fn reachCallback5(_a0: int, _a1: string, _a2: int, _a3: int) = toInt32(0)
+fn reachCallback6(_a0: Ptr, _a1: int, _a2: int) = toInt32(0)
+fn reachCallback7(_a0: Ptr, _a1: int, _a2: float, _a3: float, _a4: Ptr, _a5: Ptr) = toInt32(0)
+fn reachCallback8(_a0: Ptr, _a1: int) = toInt32(0)
+fn reachCallback9(_a0: Ptr, _a1: int, _a2: int32) = toInt32(0)
+fn reachCallback10(_a0: Ptr, _a1: int, _a2: int32, _a3: int, _a4: int) = toInt32(0)
+fn reachCallback11(_a0: Ptr, _a1: int, _a2: int32, _a3: float, _a4: float, _a5: int) = toInt32(0)
+fn reachCallback12(_a0: Ptr, _a1: int, _a2: int32, _a3: float) = toInt32(0)
+fn reachCallback13(_a0: int, _a1: int, _a2: int) = 0
+fn reachCallback14(_a0: int, _a1: int, _a2: string, _a3: string) = 0
+fn reachCallback15(_a0: Ptr, _a1: int, _a2: int32) = 0
+fn reachCallback16(_a0: int, _a1: int, _a2: float) = 0
+fn reachCallback17(_a0: Ptr, _a1: int, _a2: int) = 0
+fn reachCallback18(_a0: int, _a1: int, _a2: Ptr, _a3: int) = 0
 fn reachAll_0() = {
     let _ = ferroui::ferro_abi_version()
     let _ = ferroui::ferro_add_child(parent: 0, child: 0)
+    let _ = ferroui::ferro_animation_clock_advance(seconds: 0.0)
+    let _ = ferroui::ferro_animation_clock_attach(object: 0, attach: false)
+    let _ = ferroui::ferro_animation_clock_manual(enabled: false)
+    let _ = ferroui::ferro_animation_create(duration: 0.0)
+    let _ = ferroui::ferro_animation_key_frame(animation: 0, cue: 0.0, property: 0, value: 0.0)
+    let _ = ferroui::ferro_animation_key_frame_str(animation: 0, cue: 0.0, property: 0, text: "", length: 0)
+    let _ = ferroui::ferro_animation_pause(run: 0)
+    let _ = ferroui::ferro_animation_resume(run: 0)
+    let _ = ferroui::ferro_animation_seek(run: 0, position: 0.0)
+    let _ = ferroui::ferro_animation_set_easing(animation: 0, easing: "", length: 0)
+    let _ = ferroui::ferro_animation_set_timing(animation: 0, delay: 0.0, iterations: 0, direction: toInt32(0), fill: toInt32(0), speed: 0.0)
+    let _ = ferroui::ferro_animation_start(animation: 0, target: 0, onComplete: reachCallback0, token: 0)
+    let _ = ferroui::ferro_animation_stop(run: 0)
+    let _ = ferroui::ferro_api_features()
     let _ = ferroui::ferro_api_fingerprint()
+    let _ = ferroui::ferro_app_frame(timeUs: 0)
+    let _ = ferroui::ferro_app_frames_from_host(request: reachCallback1, token: 0)
     let _ = ferroui::ferro_app_init_hosted(flags: 0)
     let _ = ferroui::ferro_app_loop_kind()
     let _ = ferroui::ferro_app_next_wake()
     let _ = ferroui::ferro_app_pump(timeoutMs: 0)
-    let _ = ferroui::ferro_app_run(options: ferroui::osprey_ffi_null(), onStart: reachCallback0, token: 0)
+    let _ = ferroui::ferro_app_run(options: ferroui::osprey_ffi_null(), onStart: reachCallback2, token: 0)
+    let _ = ferroui::ferro_app_set_clock(clock: reachCallback2, token: 0)
     let _ = ferroui::ferro_app_set_name(name: "", length: 0)
     let _ = ferroui::ferro_app_set_wake(wake: reachCallback1, token: 0)
     let _ = ferroui::ferro_app_wait_handle()
-    let _ = ferroui::ferro_class_on_apply_template(classId: 0, callback: reachCallback2)
-    let _ = ferroui::ferro_class_on_arrange(classId: 0, callback: reachCallback3)
-    let _ = ferroui::ferro_class_on_attached(classId: 0, callback: reachCallback2)
-    let _ = ferroui::ferro_class_on_create(classId: 0, callback: reachCallback4)
-    let _ = ferroui::ferro_class_on_detached(classId: 0, callback: reachCallback2)
-    let _ = ferroui::ferro_class_on_key(classId: 0, callback: reachCallback5)
-    let _ = ferroui::ferro_class_on_measure(classId: 0, callback: reachCallback3)
-    let _ = ferroui::ferro_class_on_pointer(classId: 0, callback: reachCallback6)
-    let _ = ferroui::ferro_class_on_property_changed(classId: 0, callback: reachCallback2)
-    let _ = ferroui::ferro_class_on_render(classId: 0, callback: reachCallback2)
+    let _ = ferroui::ferro_app_wants_frame()
+    let _ = ferroui::ferro_asset_add_borrowed(request: 0, data: ferroui::osprey_ffi_null(), length: 0, release: reachCallback3, userData: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_asset_add_bytes(request: 0, data: ferroui::osprey_ffi_null(), length: 0)
+    let _ = ferroui::ferro_asset_complete(request: 0, code: toInt32(0), message: "", length: 0)
+    let _ = ferroui::ferro_asset_evict(uri: "", length: 0)
+    let _ = ferroui::ferro_asset_fetch(uri: "", length: 0, done: reachCallback4, token: 0)
+    let _ = ferroui::ferro_asset_scheme(scheme: "", length: 0, loader: reachCallback5, token: 0)
+    let _ = ferroui::ferro_automation_announce(object: 0, text: "", length: 0, politeness: toInt32(0))
+    let _ = ferroui::ferro_automation_changed(object: 0, query: toInt32(0))
+    let _ = ferroui::ferro_automation_result(value: 0.0)
+    let _ = ferroui::ferro_automation_result_rect(x: 0.0, y: 0.0, width: 0.0, height: 0.0)
+    let _ = ferroui::ferro_automation_result_text(text: "", length: 0)
+    let _ = ferroui::ferro_automation_text()
+    let _ = ferroui::ferro_bitmap_create(width: toInt32(0), height: toInt32(0), format: toInt32(0), alpha: toInt32(0))
+    let _ = ferroui::ferro_bitmap_decode(data: ferroui::osprey_ffi_null(), length: 0, flags: toInt32(0))
+    let _ = ferroui::ferro_bitmap_from_pixels(width: toInt32(0), height: toInt32(0), format: toInt32(0), alpha: toInt32(0), stride: toInt32(0), pixels: ferroui::osprey_ffi_null(), length: 0)
+    let _ = ferroui::ferro_bitmap_native_format()
+    let _ = ferroui::ferro_bitmap_pixel_height(bitmap: 0)
+    let _ = ferroui::ferro_bitmap_pixel_width(bitmap: 0)
+    let _ = ferroui::ferro_buffer_field(lock: 0, field: toInt32(0))
+    let _ = ferroui::ferro_buffer_generation(object: 0)
+    let _ = ferroui::ferro_buffer_lock(object: 0, access: toInt32(0), buffer: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_buffer_read(object: 0, x: toInt32(0), y: toInt32(0), width: toInt32(0), height: toInt32(0), stride: toInt32(0), pixels: ferroui::osprey_ffi_null(), capacity: 0)
+    let _ = ferroui::ferro_buffer_release(lock: 0)
+    let _ = ferroui::ferro_buffer_write(object: 0, x: toInt32(0), y: toInt32(0), width: toInt32(0), height: toInt32(0), stride: toInt32(0), pixels: ferroui::osprey_ffi_null(), length: 0)
+    let _ = ferroui::ferro_class_on_apply_template(classId: 0, callback: reachCallback6)
+    let _ = ferroui::ferro_class_on_arrange(classId: 0, callback: reachCallback7)
+    let _ = ferroui::ferro_class_on_attached(classId: 0, callback: reachCallback6)
+    let _ = ferroui::ferro_class_on_create(classId: 0, callback: reachCallback8)
+    let _ = ferroui::ferro_class_on_detached(classId: 0, callback: reachCallback6)
+    let _ = ferroui::ferro_class_on_input(classId: 0, callback: reachCallback9)
+    let _ = ferroui::ferro_class_on_key(classId: 0, callback: reachCallback10)
+    let _ = ferroui::ferro_class_on_measure(classId: 0, callback: reachCallback7)
+    let _ = ferroui::ferro_class_on_pointer(classId: 0, callback: reachCallback11)
+    let _ = ferroui::ferro_class_on_property_changed(classId: 0, callback: reachCallback6)
+    let _ = ferroui::ferro_class_on_render(classId: 0, callback: reachCallback6)
     let _ = ferroui::ferro_class_register(name: "", length: 0, base: toInt32(0))
+    let _ = ferroui::ferro_class_set_automation(classId: 0, controlType: toInt32(0), patterns: 0, callback: reachCallback12)
     let _ = ferroui::ferro_class_set_data(classId: 0, data: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_class_set_text_input(classId: 0, enabled: false)
     let _ = ferroui::ferro_clear(object: 0, property: 0)
+    let _ = ferroui::ferro_clipboard_clear(element: 0)
+    let _ = ferroui::ferro_clipboard_get_bytes(element: 0, kind: 0, name: "", length: 0)
+    let _ = ferroui::ferro_clipboard_get_files(element: 0)
+    let _ = ferroui::ferro_clipboard_get_formats(element: 0)
+    let _ = ferroui::ferro_clipboard_get_text(element: 0)
+    let _ = ferroui::ferro_clipboard_set(element: 0, data: 0)
+    let _ = ferroui::ferro_clipboard_set_text(element: 0, text: "", length: 0)
     let _ = ferroui::ferro_close(window: 0)
+    let _ = ferroui::ferro_command_attach(object: 0, property: 0, command: 0)
+    let _ = ferroui::ferro_command_changed(command: 0)
+    let _ = ferroui::ferro_command_new(execute: reachCallback0, canExecute: reachCallback0, token: 0)
+    let _ = ferroui::ferro_command_release(command: 0)
+    let _ = ferroui::ferro_compiled_load(uri: "", length: 0, names: ferroui::osprey_ffi_null(), count: 0, elements: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_composition_animate(object: 0, property: "", length: 0, keys: ferroui::osprey_ffi_null(), values: ferroui::osprey_ffi_null(), count: toInt32(0), duration: 0.0, iterations: toInt32(0), easing: "", easingLength: 0)
+    let _ = ferroui::ferro_composition_stop(object: 0, property: "", length: 0)
     let _ = ferroui::ferro_create(typeId: 0)
+    let _ = ferroui::ferro_data_add_bytes(data: 0, kind: 0, name: "", nameLength: 0, bytes: ferroui::osprey_ffi_null(), length: 0)
+    let _ = ferroui::ferro_data_add_file(data: 0, path: "", length: 0)
+    let _ = ferroui::ferro_data_add_text(data: 0, text: "", length: 0)
+    let _ = ferroui::ferro_data_bytes(data: 0, kind: 0, name: "", nameLength: 0, bytes: ferroui::osprey_ffi_null(), length: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_data_contains(data: 0, kind: 0, name: "", length: 0)
+    let _ = ferroui::ferro_data_file(data: 0, index: 0)
+    let _ = ferroui::ferro_data_file_count(data: 0)
+    let _ = ferroui::ferro_data_format(data: 0, index: 0)
+    let _ = ferroui::ferro_data_format_count(data: 0)
+    let _ = ferroui::ferro_data_format_kind(data: 0, index: 0)
+    let _ = ferroui::ferro_data_new()
+    let _ = ferroui::ferro_data_release(data: 0)
+    let _ = ferroui::ferro_data_text(data: 0)
+    let _ = ferroui::ferro_devtools_attach(element: 0, gesture: "", length: 0)
+    let _ = ferroui::ferro_diagnostics_layout(element: 0, passes: ferroui::osprey_ffi_null(), lastMs: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_diagnostics_overlays(element: 0)
+    let _ = ferroui::ferro_diagnostics_set_overlays(element: 0, overlays: 0)
+    let _ = ferroui::ferro_drag_allow(element: 0, allow: false)
+    let _ = ferroui::ferro_drag_start(data: 0, allowedEffects: 0)
     let _ = ferroui::ferro_draw_brush(argb: 0)
+    let _ = ferroui::ferro_draw_brush_object(brush: 0)
+    let _ = ferroui::ferro_draw_conic_gradient(centerX: 0.0, centerY: 0.0, angle: 0.0, stops: ferroui::osprey_ffi_null(), count: toInt32(0), spread: toInt32(0))
     let _ = ferroui::ferro_draw_ellipse(context: 0, x: 0.0, y: 0.0, width: 0.0, height: 0.0, brush: 0, pen: 0)
+    let _ = ferroui::ferro_draw_geometry(context: 0, geometry: 0, brush: 0, pen: 0)
+    let _ = ferroui::ferro_draw_image(context: 0, image: 0, sourceX: 0.0, sourceY: 0.0, sourceWidth: 0.0, sourceHeight: 0.0, x: 0.0, y: 0.0, width: 0.0, height: 0.0, interpolation: toInt32(0))
     let _ = ferroui::ferro_draw_line(context: 0, x1: 0.0, y1: 0.0, x2: 0.0, y2: 0.0, pen: 0)
+    let _ = ferroui::ferro_draw_linear_gradient(x1: 0.0, y1: 0.0, x2: 0.0, y2: 0.0, stops: ferroui::osprey_ffi_null(), count: toInt32(0), spread: toInt32(0))
     let _ = ferroui::ferro_draw_path(context: 0, data: "", length: 0, brush: 0, pen: 0)
     let _ = ferroui::ferro_draw_pen(argb: 0, thickness: 0.0)
     let _ = ferroui::ferro_draw_pop(context: 0)
+    let _ = ferroui::ferro_draw_push_blur(context: 0, radius: 0.0, x: 0.0, y: 0.0, width: 0.0, height: 0.0)
     let _ = ferroui::ferro_draw_push_clip(context: 0, x: 0.0, y: 0.0, width: 0.0, height: 0.0)
+    let _ = ferroui::ferro_draw_push_drop_shadow(context: 0, offsetX: 0.0, offsetY: 0.0, blur: 0.0, argb: 0, x: 0.0, y: 0.0, width: 0.0, height: 0.0)
+    let _ = ferroui::ferro_draw_push_geometry_clip(context: 0, geometry: 0)
     let _ = ferroui::ferro_draw_push_opacity(context: 0, opacity: 0.0)
+    0
+}
+fn reachAll_1() = {
     let _ = ferroui::ferro_draw_push_transform(context: 0, m11: 0.0, m12: 0.0, m21: 0.0, m22: 0.0, dx: 0.0, dy: 0.0)
+    let _ = ferroui::ferro_draw_radial_gradient(centerX: 0.0, centerY: 0.0, radiusX: 0.0, radiusY: 0.0, originX: 0.0, originY: 0.0, stops: ferroui::osprey_ffi_null(), count: toInt32(0), spread: toInt32(0))
     let _ = ferroui::ferro_draw_rect(context: 0, x: 0.0, y: 0.0, width: 0.0, height: 0.0, radiusX: 0.0, radiusY: 0.0, brush: 0, pen: 0)
+    let _ = ferroui::ferro_draw_shadow(context: 0, x: 0.0, y: 0.0, width: 0.0, height: 0.0, radius: 0.0, brush: 0, argb: 0, offsetX: 0.0, offsetY: 0.0, blur: 0.0, spread: 0.0, inset: false)
+    let _ = ferroui::ferro_draw_stroke(brush: 0, thickness: 0.0, cap: toInt32(0), join: toInt32(0), miterLimit: 0.0, dashes: ferroui::osprey_ffi_null(), dashCount: toInt32(0), dashOffset: 0.0)
     let _ = ferroui::ferro_draw_text(context: 0, text: "", length: 0, x: 0.0, y: 0.0, size: 0.0, brush: 0)
+    let _ = ferroui::ferro_draw_text_layout(context: 0, layout: 0, x: 0.0, y: 0.0)
     let _ = ferroui::ferro_event_button()
+    let _ = ferroui::ferro_event_capture(object: 0)
+    let _ = ferroui::ferro_event_drag_data()
+    let _ = ferroui::ferro_event_drag_effects()
     let _ = ferroui::ferro_event_id(name: "", length: 0)
     let _ = ferroui::ferro_event_key()
+    let _ = ferroui::ferro_event_set_drag_effects(effects: 0)
+    let _ = ferroui::ferro_event_set_handled(handled: false)
+    let _ = ferroui::ferro_event_source()
+    let _ = ferroui::ferro_event_text()
+    let _ = ferroui::ferro_event_value(field: toInt32(0))
     let _ = ferroui::ferro_event_x(relativeTo: 0)
     let _ = ferroui::ferro_event_y(relativeTo: 0)
     let _ = ferroui::ferro_focus(object: 0)
+    let _ = ferroui::ferro_focus_move(from: 0, direction: toInt32(0))
     let _ = ferroui::ferro_frame_begin()
     let _ = ferroui::ferro_frame_bind(property: 0, slot: 0)
     let _ = ferroui::ferro_frame_bool(property: 0, value: false)
@@ -7432,7 +7565,7 @@ fn reachAll_0() = {
     let _ = ferroui::ferro_frame_commit(root: 0)
     let _ = ferroui::ferro_frame_commit_bytes(root: 0, data: ferroui::osprey_ffi_null(), length: 0)
     let _ = ferroui::ferro_frame_dispatch(tag: 0, sender: 0, arg: 0)
-    let _ = ferroui::ferro_frame_dispatcher(function: reachCallback7)
+    let _ = ferroui::ferro_frame_dispatcher(function: reachCallback13)
     let _ = ferroui::ferro_frame_event_f64()
     let _ = ferroui::ferro_frame_event_text()
     let _ = ferroui::ferro_frame_f64(property: 0, value: 0.0)
@@ -7445,6 +7578,13 @@ fn reachAll_0() = {
     let _ = ferroui::ferro_frame_reuse(root: 0, key: 0, version: 0, tagBase: 0)
     let _ = ferroui::ferro_frame_str(property: 0, text: "", length: 0)
     let _ = ferroui::ferro_frame_str16(property: 0, text: ferroui::osprey_ffi_null(), units: 0)
+    let _ = ferroui::ferro_geometry_combine(first: 0, second: 0, mode: toInt32(0))
+    let _ = ferroui::ferro_geometry_contains(geometry: 0, x: 0.0, y: 0.0)
+    let _ = ferroui::ferro_geometry_ellipse(x: 0.0, y: 0.0, width: 0.0, height: 0.0)
+    let _ = ferroui::ferro_geometry_rectangle(x: 0.0, y: 0.0, width: 0.0, height: 0.0, radiusX: 0.0, radiusY: 0.0)
+    let _ = ferroui::ferro_geometry_stroke_bounds(geometry: 0, pen: 0, bounds: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_geometry_stroke_contains(geometry: 0, pen: 0, x: 0.0, y: 0.0)
+    let _ = ferroui::ferro_get_api(abiVersion: toInt32(0), table: ferroui::osprey_ffi_null())
     let _ = ferroui::ferro_get_bool(object: 0, property: 0, result: ferroui::osprey_ffi_null())
     let _ = ferroui::ferro_get_bool_or(object: 0, property: 0, fallback: false)
     let _ = ferroui::ferro_get_cstr(object: 0, property: 0)
@@ -7455,10 +7595,36 @@ fn reachAll_0() = {
     let _ = ferroui::ferro_get_i64(object: 0, property: 0, result: ferroui::osprey_ffi_null())
     let _ = ferroui::ferro_get_i64_or(object: 0, property: 0, fallback: 0)
     let _ = ferroui::ferro_get_str(object: 0, property: 0, buffer: ferroui::osprey_ffi_null(), capacity: 0, length: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_get_value(object: 0, property: 0, kind: toInt32(0), value: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_get_values(records: ferroui::osprey_ffi_null(), count: 0)
+    let _ = ferroui::ferro_handle_count()
+    let _ = ferroui::ferro_handle_counts(capacity: 0, types: ferroui::osprey_ffi_null(), counts: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_headless_accessibility(window: 0, buffer: ferroui::osprey_ffi_null(), capacity: 0, length: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_headless_advance(seconds: 0.0)
+    let _ = ferroui::ferro_headless_capture(element: 0, scale: 0.0)
+    let _ = ferroui::ferro_headless_compare(actual: 0, expected: 0, tolerance: toInt32(0), diff: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_headless_focused(window: 0, focused: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_headless_init(theme: toInt32(0), accent: 0)
+    let _ = ferroui::ferro_headless_key(window: 0, action: toInt32(0), key: 0, physicalKey: 0, modifiers: 0, device: 0)
+    let _ = ferroui::ferro_headless_png_encode(object: 0, data: ferroui::osprey_ffi_null(), capacity: 0, length: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_headless_png_read(path: "", length: 0)
+    let _ = ferroui::ferro_headless_png_write(object: 0, path: "", length: 0)
+    let _ = ferroui::ferro_headless_pointer(window: 0, action: toInt32(0), x: 0.0, y: 0.0, button: 0, modifiers: 0)
+    let _ = ferroui::ferro_headless_render(window: 0)
+    let _ = ferroui::ferro_headless_resize(window: 0, width: 0.0, height: 0.0, scale: 0.0)
+    let _ = ferroui::ferro_headless_text(window: 0, text: "", length: 0)
+    let _ = ferroui::ferro_headless_time()
+    let _ = ferroui::ferro_headless_touch(window: 0, action: toInt32(0), contact: 0, x: 0.0, y: 0.0, modifiers: 0)
+    let _ = ferroui::ferro_headless_wheel(window: 0, x: 0.0, y: 0.0, deltaX: 0.0, deltaY: 0.0, modifiers: 0)
     let _ = ferroui::ferro_init()
     let _ = ferroui::ferro_is_ui_thread()
+    let _ = ferroui::ferro_items_set_list(controlArg: 0, list: 0)
+    let _ = ferroui::ferro_items_set_template(controlArg: 0, build: reachCallback13, children: reachCallback0, token: 0)
     let _ = ferroui::ferro_last_error()
     let _ = ferroui::ferro_last_error_code()
+    let _ = ferroui::ferro_last_error_location()
+    let _ = ferroui::ferro_launch_file(element: 0, path: "", length: 0)
+    let _ = ferroui::ferro_launch_uri(element: 0, uri: "", length: 0)
     let _ = ferroui::ferro_layout_arrange(object: 0, x: 0.0, y: 0.0, width: 0.0, height: 0.0)
     let _ = ferroui::ferro_layout_bounds_height(object: 0)
     let _ = ferroui::ferro_layout_bounds_width(object: 0)
@@ -7466,29 +7632,111 @@ fn reachAll_0() = {
     let _ = ferroui::ferro_layout_desired_width(object: 0)
     let _ = ferroui::ferro_layout_measure(object: 0, width: 0.0, height: 0.0)
     let _ = ferroui::ferro_layout_result(width: 0.0, height: 0.0)
+    let _ = ferroui::ferro_list_count(list: 0)
+    let _ = ferroui::ferro_list_insert(list: 0, index: 0, keys: ferroui::osprey_ffi_null(), count: 0)
+    let _ = ferroui::ferro_list_insert_key(list: 0, index: 0, key: 0)
+    let _ = ferroui::ferro_list_insert_text(list: 0, index: 0, text: "", length: 0)
+    let _ = ferroui::ferro_list_key(list: 0, index: 0)
+    let _ = ferroui::ferro_list_move(list: 0, from: 0, to: 0)
+    let _ = ferroui::ferro_list_new(kind: 0)
+    let _ = ferroui::ferro_list_release(list: 0)
+    let _ = ferroui::ferro_list_remove(list: 0, index: 0, count: 0)
+    let _ = ferroui::ferro_list_replace(list: 0, index: 0, key: 0)
+    let _ = ferroui::ferro_list_replace_text(list: 0, index: 0, text: "", length: 0)
+    let _ = ferroui::ferro_list_reset(list: 0, keys: ferroui::osprey_ffi_null(), count: 0)
+    let _ = ferroui::ferro_list_text(list: 0, index: 0)
+    let _ = ferroui::ferro_log_set_sink(function: reachCallback14, token: 0, minimumLevel: 0)
     let _ = ferroui::ferro_markup_find(root: 0, name: "", length: 0)
     let _ = ferroui::ferro_markup_load(text: "", length: 0)
+    let _ = ferroui::ferro_notification_argument()
+    let _ = ferroui::ferro_notification_input(key: "", length: 0)
+    let _ = ferroui::ferro_notification_on_invoked(function: reachCallback2, token: 0)
+    let _ = ferroui::ferro_notification_remove(notification: 0)
+    let _ = ferroui::ferro_notification_remove_all()
+    let _ = ferroui::ferro_notification_show(title: "", titleLength: 0, body: "", bodyLength: 0, argumentsText: "", argumentsLength: 0)
+    let _ = ferroui::ferro_notifications_register()
+    0
+}
+fn reachAll_2() = {
+    let _ = ferroui::ferro_notifications_supported()
     let _ = ferroui::ferro_object_data(object: 0)
-    let _ = ferroui::ferro_object_set_data(object: 0, data: ferroui::osprey_ffi_null(), release: reachCallback8)
+    let _ = ferroui::ferro_object_set_data(object: 0, data: ferroui::osprey_ffi_null(), release: reachCallback3)
+    let _ = ferroui::ferro_operation_add_bytes(operation: 0, data: ferroui::osprey_ffi_null(), length: 0)
+    let _ = ferroui::ferro_operation_add_str(operation: 0, text: "", length: 0)
+    let _ = ferroui::ferro_operation_bytes(operation: 0, index: 0, data: ferroui::osprey_ffi_null(), length: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_operation_cancel(operation: 0)
+    let _ = ferroui::ferro_operation_complete(operation: 0, code: toInt32(0), message: "", length: 0)
+    let _ = ferroui::ferro_operation_count(operation: 0)
+    let _ = ferroui::ferro_operation_cstr(operation: 0, index: 0)
+    let _ = ferroui::ferro_operation_error(operation: 0)
+    let _ = ferroui::ferro_operation_new()
+    let _ = ferroui::ferro_operation_on_complete(operation: 0, function: reachCallback4, token: 0)
+    let _ = ferroui::ferro_operation_on_complete_data(operation: 0, function: reachCallback15, userData: ferroui::osprey_ffi_null(), release: reachCallback3)
+    let _ = ferroui::ferro_operation_on_progress(operation: 0, function: reachCallback16, token: 0)
+    let _ = ferroui::ferro_operation_progress(operation: 0)
+    let _ = ferroui::ferro_operation_release(operation: 0)
+    let _ = ferroui::ferro_operation_set_progress(operation: 0, progress: 0.0)
+    let _ = ferroui::ferro_operation_set_value(operation: 0, value: 0)
+    let _ = ferroui::ferro_operation_status(operation: 0)
+    let _ = ferroui::ferro_operation_str(operation: 0, index: 0, buffer: ferroui::osprey_ffi_null(), capacity: 0, length: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_operation_value(operation: 0)
     let _ = ferroui::ferro_panel_child(object: 0, index: 0)
     let _ = ferroui::ferro_panel_child_count(object: 0)
-    let _ = ferroui::ferro_post(function: reachCallback0, token: 0)
-    let _ = ferroui::ferro_post_data(function: reachCallback8, userData: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_path_arc_to(path: 0, x: 0.0, y: 0.0, radiusX: 0.0, radiusY: 0.0, rotation: 0.0, largeArc: false, clockwise: false)
+    let _ = ferroui::ferro_path_begin(fillRule: toInt32(0))
+    let _ = ferroui::ferro_path_cubic_to(path: 0, control1X: 0.0, control1Y: 0.0, control2X: 0.0, control2Y: 0.0, x: 0.0, y: 0.0)
+    let _ = ferroui::ferro_path_end_figure(path: 0, closed: false)
+    let _ = ferroui::ferro_path_figure(path: 0, x: 0.0, y: 0.0, filled: false)
+    let _ = ferroui::ferro_path_finish(path: 0)
+    let _ = ferroui::ferro_path_line_to(path: 0, x: 0.0, y: 0.0)
+    let _ = ferroui::ferro_path_quadratic_to(path: 0, controlX: 0.0, controlY: 0.0, x: 0.0, y: 0.0)
+    let _ = ferroui::ferro_pick_files(element: 0, title: "", titleLength: 0, filter: "", filterLength: 0, multiple: false)
+    let _ = ferroui::ferro_pick_folders(element: 0, title: "", titleLength: 0, multiple: false)
+    let _ = ferroui::ferro_pick_save_file(element: 0, title: "", titleLength: 0, filter: "", filterLength: 0, suggestedName: "", suggestedNameLength: 0)
+    let _ = ferroui::ferro_post(function: reachCallback2, token: 0)
+    let _ = ferroui::ferro_post_data(function: reachCallback3, userData: ferroui::osprey_ffi_null())
     let _ = ferroui::ferro_property_id(name: "", length: 0)
     let _ = ferroui::ferro_property_register(owner: 0, name: "", length: 0, kind: toInt32(0), defaultNumber: 0.0, defaultText: "", flags: 0)
+    let _ = ferroui::ferro_pseudo_class_set(element: 0, name: "", length: 0, value: false)
     let _ = ferroui::ferro_quit()
     let _ = ferroui::ferro_raise(object: 0, event: 0)
     let _ = ferroui::ferro_release(object: 0)
+    let _ = ferroui::ferro_release_any(object: 0)
+    let _ = ferroui::ferro_release_drain()
+    let _ = ferroui::ferro_release_pending()
     let _ = ferroui::ferro_remove_child(parent: 0, child: 0)
+    let _ = ferroui::ferro_resource_find_color(element: 0, key: "", length: 0, argb: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_resource_find_f64(element: 0, key: "", length: 0, value: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_resource_find_handle(element: 0, key: "", length: 0, object: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_resource_remove(target: 0, key: "", length: 0)
+    let _ = ferroui::ferro_resource_set_color(target: 0, key: "", length: 0, argb: 0)
+    let _ = ferroui::ferro_resource_set_f64(target: 0, key: "", length: 0, value: 0.0)
+    let _ = ferroui::ferro_resource_set_handle(target: 0, key: "", length: 0, object: 0)
+    let _ = ferroui::ferro_resource_set_str(target: 0, key: "", length: 0, value: "", valueLength: 0)
+    let _ = ferroui::ferro_resources_add_dictionary(target: 0, dictionary: 0, variant: "", variantLength: 0)
+    let _ = ferroui::ferro_resources_remove_dictionary(target: 0, dictionary: 0, variant: "", variantLength: 0)
     let _ = ferroui::ferro_retain(object: 0)
     let _ = ferroui::ferro_run_jobs()
+    let _ = ferroui::ferro_screen_count(element: 0)
+    let _ = ferroui::ferro_screen_of(element: 0)
+    let _ = ferroui::ferro_screen_primary(element: 0)
+    let _ = ferroui::ferro_screen_rect(element: 0, index: 0, kind: 0, x: ferroui::osprey_ffi_null(), y: ferroui::osprey_ffi_null(), width: ferroui::osprey_ffi_null(), height: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_screen_scaling(element: 0, index: 0)
+    let _ = ferroui::ferro_screens_on_changed(element: 0, function: reachCallback13, token: 0)
+    let _ = ferroui::ferro_selection_clear(controlArg: 0)
+    let _ = ferroui::ferro_selection_count(controlArg: 0)
+    let _ = ferroui::ferro_selection_deselect(controlArg: 0, index: 0)
     let _ = ferroui::ferro_selection_fingerprint()
+    let _ = ferroui::ferro_selection_index(controlArg: 0, n: 0)
+    let _ = ferroui::ferro_selection_select(controlArg: 0, index: 0)
     let _ = ferroui::ferro_set_bool(object: 0, property: 0, value: false)
     let _ = ferroui::ferro_set_f64(object: 0, property: 0, value: 0.0)
     let _ = ferroui::ferro_set_handle(object: 0, property: 0, value: 0)
     let _ = ferroui::ferro_set_i64(object: 0, property: 0, value: 0)
     let _ = ferroui::ferro_set_str(object: 0, property: 0, text: "", length: 0)
     let _ = ferroui::ferro_set_str16(object: 0, property: 0, text: ferroui::osprey_ffi_null(), units: 0)
+    let _ = ferroui::ferro_set_value(object: 0, property: 0, value: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_set_values(records: ferroui::osprey_ffi_null(), count: 0)
     let _ = ferroui::ferro_show(window: 0)
     let _ = ferroui::ferro_signal_bind(slot: 0, object: 0, property: 0)
     let _ = ferroui::ferro_signal_free(slot: 0)
@@ -7501,9 +7749,6 @@ fn reachAll_0() = {
     let _ = ferroui::ferro_signal_set_f64(slot: 0, value: 0.0)
     let _ = ferroui::ferro_signal_set_handle(slot: 0, value: 0)
     let _ = ferroui::ferro_signal_set_i64(slot: 0, value: 0)
-    0
-}
-fn reachAll_1() = {
     let _ = ferroui::ferro_signal_set_str(slot: 0, text: "", length: 0)
     let _ = ferroui::ferro_signal_table(capacity: 0)
     let _ = ferroui::ferro_signal_take_changed(slot: 0)
@@ -7512,12 +7757,46 @@ fn reachAll_1() = {
     let _ = ferroui::ferro_signal_watch(slot: 0, object: 0, property: 0)
     let _ = ferroui::ferro_signals_apply()
     let _ = ferroui::ferro_signals_init(capacity: 0)
-    let _ = ferroui::ferro_subscribe(object: 0, event: 0, function: reachCallback7, token: 0)
-    let _ = ferroui::ferro_subscribe_data(object: 0, event: 0, function: reachCallback9, userData: ferroui::osprey_ffi_null(), release: reachCallback8)
+    let _ = ferroui::ferro_style_class_add(element: 0, name: "", length: 0)
+    let _ = ferroui::ferro_style_class_has(element: 0, name: "", length: 0)
+    let _ = ferroui::ferro_style_class_remove(element: 0, name: "", length: 0)
+    let _ = ferroui::ferro_styles_add(target: 0, styles: 0)
+    let _ = ferroui::ferro_styles_remove(target: 0, styles: 0)
+    let _ = ferroui::ferro_subscribe(object: 0, event: 0, function: reachCallback13, token: 0)
+    let _ = ferroui::ferro_subscribe_data(object: 0, event: 0, function: reachCallback17, userData: ferroui::osprey_ffi_null(), release: reachCallback3)
     let _ = ferroui::ferro_subscribe_dispatch(object: 0, event: 0, tag: 0)
+    let _ = ferroui::ferro_subscribe_routes(object: 0, event: 0, routes: toInt32(0), handledToo: false, function: reachCallback13, token: 0)
+    let _ = ferroui::ferro_subscribe_values(object: 0, event: 0, valueProperty: 0, function: reachCallback18, token: 0)
+    let _ = ferroui::ferro_system_on_changed(function: reachCallback13, token: 0)
+    let _ = ferroui::ferro_system_setting(setting: 0)
     let _ = ferroui::ferro_template_part(object: 0, name: "", length: 0)
-    let _ = ferroui::ferro_timer_start(interval: 0, function: reachCallback10, token: 0)
+    let _ = ferroui::ferro_text_input_set_caret(object: 0, x: 0.0, y: 0.0, width: 0.0, height: 0.0)
+    let _ = ferroui::ferro_text_layout_caret_rect(layout: 0, offset: 0, rect: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_text_layout_create(text: "", length: 0, family: "", familyLength: 0, size: 0.0, weight: toInt32(0), style: toInt32(0))
+    let _ = ferroui::ferro_text_layout_height(layout: 0)
+    let _ = ferroui::ferro_text_layout_hit_test(layout: 0, x: 0.0, y: 0.0, flags: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_text_layout_line(layout: 0, index: 0, line: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_text_layout_metrics(layout: 0, metrics: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_text_layout_range_rects(layout: 0, start: 0, length: 0, rects: ferroui::osprey_ffi_null(), capacity: 0)
+    0
+}
+fn reachAll_3() = {
+    let _ = ferroui::ferro_text_layout_set_alignment(layout: 0, alignment: toInt32(0))
+    let _ = ferroui::ferro_text_layout_set_brush(layout: 0, brush: 0)
+    let _ = ferroui::ferro_text_layout_set_lines(layout: 0, lineHeight: 0.0, maxLines: toInt32(0))
+    let _ = ferroui::ferro_text_layout_set_max_size(layout: 0, width: 0.0, height: 0.0)
+    let _ = ferroui::ferro_text_layout_set_trimming(layout: 0, trimming: toInt32(0))
+    let _ = ferroui::ferro_text_layout_set_wrapping(layout: 0, wrapping: toInt32(0))
+    let _ = ferroui::ferro_text_layout_width(layout: 0)
+    let _ = ferroui::ferro_text_measure(text: "", length: 0, size: 0.0, width: ferroui::osprey_ffi_null(), height: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_theme_on_changed(element: 0, function: reachCallback13, token: 0)
+    let _ = ferroui::ferro_theme_set_accent(argb: 0)
+    let _ = ferroui::ferro_theme_set_variant(target: 0, variant: "", length: 0)
+    let _ = ferroui::ferro_theme_variant(target: 0)
+    let _ = ferroui::ferro_timer_start(interval: 0, function: reachCallback0, token: 0)
     let _ = ferroui::ferro_timer_stop(timer: 0)
+    let _ = ferroui::ferro_transition_add(object: 0, property: 0, duration: 0.0, delay: 0.0, easing: "", easingLength: 0)
+    let _ = ferroui::ferro_transition_clear(object: 0)
     let _ = ferroui::ferro_type_access_text()
     let _ = ferroui::ferro_type_acrylic_brush()
     let _ = ferroui::ferro_type_adaptive_trigger()
@@ -7622,11 +7901,11 @@ fn reachAll_1() = {
     let _ = ferroui::ferro_type_drawing_group()
     let _ = ferroui::ferro_type_drawing_image()
     let _ = ferroui::ferro_type_drop_down_button()
-    let _ = ferroui::ferro_type_drop_shadow_direction_effect()
-    let _ = ferroui::ferro_type_drop_shadow_effect()
     0
 }
-fn reachAll_2() = {
+fn reachAll_4() = {
+    let _ = ferroui::ferro_type_drop_shadow_direction_effect()
+    let _ = ferroui::ferro_type_drop_shadow_effect()
     let _ = ferroui::ferro_type_drop_shadow_effect_base()
     let _ = ferroui::ferro_type_easing_color_key_frame()
     let _ = ferroui::ferro_type_easing_double_key_frame()
@@ -7745,11 +8024,11 @@ fn reachAll_2() = {
     let _ = ferroui::ferro_type_native_menu()
     let _ = ferroui::ferro_type_native_menu_bar()
     let _ = ferroui::ferro_type_native_menu_bar_automation_peer()
-    let _ = ferroui::ferro_type_native_menu_item()
-    let _ = ferroui::ferro_type_native_menu_item_base()
     0
 }
-fn reachAll_3() = {
+fn reachAll_5() = {
+    let _ = ferroui::ferro_type_native_menu_item()
+    let _ = ferroui::ferro_type_native_menu_item_base()
     let _ = ferroui::ferro_type_native_menu_item_separator()
     let _ = ferroui::ferro_type_navigation_page()
     let _ = ferroui::ferro_type_navigation_page_automation_peer()
@@ -7868,11 +8147,11 @@ fn reachAll_3() = {
     let _ = ferroui::ferro_type_run()
     let _ = ferroui::ferro_type_scale_transform()
     let _ = ferroui::ferro_type_scroll_bar()
-    let _ = ferroui::ferro_type_scroll_bar_automation_peer()
-    let _ = ferroui::ferro_type_scroll_content_presenter()
     0
 }
-fn reachAll_4() = {
+fn reachAll_6() = {
+    let _ = ferroui::ferro_type_scroll_bar_automation_peer()
+    let _ = ferroui::ferro_type_scroll_content_presenter()
     let _ = ferroui::ferro_type_scroll_gesture_recognizer()
     let _ = ferroui::ferro_type_scroll_presenter()
     let _ = ferroui::ferro_type_scroll_view()
@@ -7991,11 +8270,11 @@ fn reachAll_4() = {
     let _ = ferroui::ferro_type_tree_view_item()
     let _ = ferroui::ferro_type_tree_view_item_automation_peer()
     let _ = ferroui::ferro_type_underline()
-    let _ = ferroui::ferro_type_uniform_grid()
-    let _ = ferroui::ferro_type_unrealized_element_automation_peer()
     0
 }
-fn reachAll_5() = {
+fn reachAll_7() = {
+    let _ = ferroui::ferro_type_uniform_grid()
+    let _ = ferroui::ferro_type_unrealized_element_automation_peer()
     let _ = ferroui::ferro_type_user_control()
     let _ = ferroui::ferro_type_user_control_automation_peer()
     let _ = ferroui::ferro_type_variable_sized_wrap_grid()
@@ -8025,9 +8304,22 @@ fn reachAll_5() = {
     let _ = ferroui::ferro_unsubscribe(subscription: 0)
     let _ = ferroui::ferro_view_close(view: 0)
     let _ = ferroui::ferro_view_create(parent: ferroui::osprey_ffi_null(), kind: 0)
-    let _ = ferroui::ferro_view_native_handle(view: 0, handle: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_view_native_handle(view: 0, handleArg: ferroui::osprey_ffi_null())
     let _ = ferroui::ferro_view_set_bounds(view: 0, x: 0.0, y: 0.0, width: 0.0, height: 0.0)
+    let _ = ferroui::ferro_weak_free(weak: 0)
+    let _ = ferroui::ferro_weak_get(weak: 0)
+    let _ = ferroui::ferro_weak_new(object: 0)
+    let _ = ferroui::ferro_window_activate(window: 0)
     let _ = ferroui::ferro_window_capture_png(window: 0, path: "", length: 0)
+    let _ = ferroui::ferro_window_client_size(element: 0, width: ferroui::osprey_ffi_null(), height: ferroui::osprey_ffi_null(), scaling: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_window_on_closing(window: 0, function: reachCallback13, token: 0)
+    let _ = ferroui::ferro_window_on_event(element: 0, function: reachCallback13, token: 0)
+    let _ = ferroui::ferro_window_position(window: 0, x: ferroui::osprey_ffi_null(), y: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_window_safe_area(element: 0, left: ferroui::osprey_ffi_null(), top: ferroui::osprey_ffi_null(), right: ferroui::osprey_ffi_null(), bottom: ferroui::osprey_ffi_null())
+    let _ = ferroui::ferro_window_set_position(window: 0, x: 0, y: 0)
+    let _ = ferroui::ferro_window_set_title_bar(window: 0, extend: false, titleBarHeight: 0.0)
+    let _ = ferroui::ferro_wrapper_get(object: 0)
+    let _ = ferroui::ferro_wrapper_set(object: 0, data: ferroui::osprey_ffi_null(), destroy: reachCallback3)
     0
 }
 fn reachAll() = {
@@ -8037,7 +8329,9 @@ fn reachAll() = {
     let _ = reachAll_3()
     let _ = reachAll_4()
     let _ = reachAll_5()
-    632
+    let _ = reachAll_6()
+    let _ = reachAll_7()
+    887
 }
 fn reachAbi(enabled) = match enabled {
     true => reachAll()

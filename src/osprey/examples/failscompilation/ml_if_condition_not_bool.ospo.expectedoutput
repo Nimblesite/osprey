@@ -1,1 +1,2 @@
-5:0: The types `bool` and `int` do not match. Change one side so both have the same type.
+7:11: The condition `n` has type `int`, but it must be `bool`. Compare it, for example `n != 0`.
+9:0: This call passes `int` for `n`, but `sign` uses `n` as a condition on line 4, so it must be `bool`. Pass a `bool`, or compare `n` in that condition.

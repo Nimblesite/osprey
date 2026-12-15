@@ -206,7 +206,9 @@ fn aggregate_sources_keeps_link_directives_from_every_file() {
 
 #[test]
 fn project_symbol_mapping_changes_exact_names_and_localizes_positions() {
-    let program = osprey_syntax::parse_program("fn main() = 1\nfn remaining() = 2\n").program;
+    let shape = osprey_ast::symbol::mangle(["a", "Shape"]);
+    let circle = osprey_ast::symbol::mangle(["a", "Shape", "Circle"]);
+    let text = format!("fn main() = 1\nfn remaining(one: {shape}, two: {circle}) = 2\n");
     let source = osprey_project::SourceMetadata {
         index: 0,
         path: PathBuf::from("src/main.osp"),
@@ -216,13 +218,10 @@ fn project_symbol_mapping_changes_exact_names_and_localizes_positions() {
         global_line_end: 2,
         discipline: None,
     };
-    let mut source_names = std::collections::BTreeMap::new();
-    drop(source_names.insert("main".to_string(), "app::main".to_string()));
     let project = AssembledProject {
-        program,
+        program: osprey_syntax::parse_program(&text).program,
         sources: vec![source],
-        source_name_by_mangled: source_names,
-        ..empty_project(std::collections::BTreeMap::new())
+        ..empty_project([("main".to_string(), "app::main".to_string())].into())
     };
     let json = project_symbols_json(
         osprey_lsp::symbols_json(&project.program),
@@ -234,9 +233,11 @@ fn project_symbol_mapping_changes_exact_names_and_localizes_positions() {
         &[
             "\"name\":\"app::main\"",
             "\"name\":\"remaining\"",
+            "\"a::Shape\"",
+            "\"a::Shape::Circle\"",
             "\"path\":\"src/main.osp\"",
         ],
-        &["reapp::maining"],
+        &["reapp::maining", "__osp", "a::Shape_"],
     );
 }
 

@@ -16,6 +16,13 @@ impl Lowerer<'_> {
         self.expr_as(node, None)
     }
 
+    /// A condition anchored where it is written, so its type error names it
+    /// ([TYPE-ERROR-LOCATED]).
+    pub(super) fn condition(&mut self, node: &Expression<'_>) -> Result<Expr> {
+        let condition = self.expr(node)?;
+        Ok(crate::desugar::condition(condition, self.at(node.span())))
+    }
+
     /// Lower `node`, constructing an object literal as `expected` when the
     /// syntax supplies a record type for it.
     pub(super) fn expr_as(
@@ -31,7 +38,7 @@ impl Lowerer<'_> {
                 self.expr_as(&satisfies.expression, named.as_ref().or(expected))
             }
             Expression::ConditionalExpression(conditional) => Ok(crate::desugar::bool_match(
-                self.expr(&conditional.test)?,
+                self.condition(&conditional.test)?,
                 self.expr_as(&conditional.consequent, expected)?,
                 self.expr_as(&conditional.alternate, expected)?,
             )),

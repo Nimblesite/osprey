@@ -1,6 +1,6 @@
 //! A module-first entry to the exported library. Implements [DOC-EXPORT-HTML].
 
-use super::{describe, groups, items, layout, render as escape, Page, Site};
+use super::{describe, groups, items, layout, navigation, render as escape, Page, Site};
 use std::fmt::Write as _;
 
 pub(super) fn render(pages: &[Page], site: &Site) -> String {
@@ -50,13 +50,14 @@ fn section(pages: &[Page], group: &str) -> String {
         "<span>{}</span><span class=\"nav-count\">{count}</span>",
         escape::text(&super::group_label(group))
     );
+    let id = escape::attr(&navigation::anchor(group));
     if featured {
         format!(
-            "<section class=\"catalog-section\"><h2 class=\"section-head\">{heading}</h2><div class=\"catalog\">{entries}</div></section>"
+            "<section id=\"{id}\" class=\"catalog-section\"><h2 class=\"section-head\">{heading}</h2><div class=\"catalog\">{entries}</div></section>"
         )
     } else {
         format!(
-            "<details class=\"reference-group\"><summary class=\"section-head\"><h2>{heading}</h2></summary><div class=\"catalog\">{entries}</div></details>"
+            "<details id=\"{id}\" class=\"reference-group\"><summary class=\"section-head\"><h2>{heading}</h2></summary><div class=\"catalog\">{entries}</div></details>"
         )
     }
 }

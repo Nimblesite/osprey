@@ -6,12 +6,14 @@ use super::{
 impl Parser<'_> {
     /// `match scrutinee` + indented `pattern => body` arms.
     pub(in crate::ml) fn match_expr(&mut self) -> MlExpr {
+        let pos = self.pos();
         self.advance(); // `match`
         let scrutinee = self.expr(0);
         let arms = self.match_arms_block();
         MlExpr::Match {
             scrutinee: Box::new(scrutinee),
             arms,
+            pos,
         }
     }
 

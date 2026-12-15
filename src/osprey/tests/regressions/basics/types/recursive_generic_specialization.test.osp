@@ -12,9 +12,9 @@ fn recursiveGenericCase() = {
     let ints = walk([5, 6, 7], 2)
     let strings = walk(["a", "b"], 1)
     checkAll("recursive generic calls specialize without annotations", [
-        structuralEquals([listLength(ints), (listGet(ints, 0) ?: 0), (listGet(ints, 1) ?: 0)], [3, 5, 6]),
-        structuralEquals([(listGet(ints, 2) ?: 0), listLength(strings)], [7, 2]),
-        structuralEquals([(listGet(strings, 0) ?: ""), (listGet(strings, 1) ?: "")], ["b", "a"])
+            structuralEquals([listLength(ints), (listGet(ints, 0) ?: 0), (listGet(ints, 1) ?: 0)], [3, 5, 6]),
+            structuralEquals([(listGet(ints, 2) ?: 0), listLength(strings)], [7, 2]),
+            structuralEquals([(listGet(strings, 0) ?: ""), (listGet(strings, 1) ?: "")], ["b", "a"])
     ])
 }
 
@@ -45,11 +45,11 @@ fn withProbe(label) = {
 fn sharedGenericCase() = {
     let expanded = twoFiftySix("q")
     checkAll("shared generic ABI and Result normalization", [
-        structuralEquals([byteLength(expanded), (byteAt(expanded, 0) ?: 0)], [256, 113]),
-        structuralEquals([(byteAt(expanded, 255) ?: 0), unpack(Packet { payload: 73 })], [113, 73]),
-        structuralEquals([recover(Error { message: "bad" }), recover(Success { value: 41 })], [3, 42]),
-        structuralEquals([unpack(Packet { payload: "payload" }), withProbe("left")], ["payload", "left!"]),
-        withProbe("right") == "right!"
+            structuralEquals([byteLength(expanded), (byteAt(expanded, 0) ?: 0)], [256, 113]),
+            structuralEquals([(byteAt(expanded, 255) ?: 0), unpack(Packet { payload: 73 })], [113, 73]),
+            structuralEquals([recover(Error { message: "bad" }), recover(Success { value: 41 })], [3, 42]),
+            structuralEquals([unpack(Packet { payload: "payload" }), withProbe("left")], ["payload", "left!"]),
+            withProbe("right") == "right!"
     ])
 }
 
@@ -74,8 +74,8 @@ fn sharedResultPayloadCase() = {
     let numbers = payloadResult("ints", true, 1) ?: []
     let second = payloadResult(73, true, 1) ?: []
     checkAll("specialized Result list payloads remain lists", [
-        structuralEquals([byteLength(expanded), length(numbers), length(second)], [256, 2, 2]),
-        structuralEquals([payloadLength("marker"), payloadLength(73)], [2, 2])
+            structuralEquals([byteLength(expanded), length(numbers), length(second)], [256, 2, 2]),
+            structuralEquals([payloadLength("marker"), payloadLength(73)], [2, 2])
     ])
 }
 
@@ -90,3 +90,19 @@ fn printRebuilt(row) = print("rebuilt     -> ${rebuilt(row)}")
 let rows = [{ label: "byteAt1", i: 1 }, { label: "cpWidth", i: 2 }]
 forEachList(rows, printRebuilt)
 print("mapped rows -> ${join(mapList(rows, rebuilt), " | ")}\nkept rows   -> ${join(mapList(filterList(rows, |row| => row.i > 1), rebuilt), " | ")}")
+
+/// #201: curried mutual recursion specializes cleanly when its return type is concrete.
+fn pingCurried(xs) = fn(n) => match n {
+    0 => listLength(xs)
+    _ => pongCurried(xs)(wrapSub(n, 1))
+}
+fn pongCurried(xs) = fn(n) => pingCurried(xs)(n)
+
+fn curriedMutualRecursionCase() = {
+    checkAll("curried mutual recursion specializes on empty list", [
+            pingCurried([])(2) == 0,
+            pingCurried([])(0) == 0
+    ])
+}
+
+test("curried mutual recursion specializes cleanly", curriedMutualRecursionCase)

@@ -1,6 +1,6 @@
 # Patterns, conditionals and flat binding
 
-**Open issues:** [#513](https://github.com/Nimblesite/osprey/issues/513) non-Bool `if` condition reported at the caller's line · [#530](https://github.com/Nimblesite/osprey/issues/530) Default `if` branches reject `let` · [#464](https://github.com/Nimblesite/osprey/issues/464) multi-line `match` as a lambda body does not parse · [#496](https://github.com/Nimblesite/osprey/issues/496) ML layout drops `match` arms inside `${…}` · [#62](https://github.com/Nimblesite/osprey/issues/62) pattern matching on List and Map
+**Open issues:** [#530](https://github.com/Nimblesite/osprey/issues/530) Default `if` branches reject `let` · [#464](https://github.com/Nimblesite/osprey/issues/464) multi-line `match` as a lambda body does not parse · [#496](https://github.com/Nimblesite/osprey/issues/496) ML layout drops `match` arms inside `${…}` · [#62](https://github.com/Nimblesite/osprey/issues/62) pattern matching on List and Map
 
 Three small language plans finish here: or-patterns with `min` / `max`, the leftovers of ML conditionals ([FLAVOR-ML-IF](../../specs/language/0024-MLFlavorSyntax.md#conditionals)), and flat `use` binding with the nesting lint.
 
@@ -20,7 +20,7 @@ Tick an item only with a corpus regression that passes under GC, ARC and wasm32.
 
 ### `min` and `max`: specs
 
-- [ ] TypeScript: say whether `Math.min` and `Math.max` with two arguments lower to the builtins, in [FLAVOR-TS-EXPRESSIONS](../../specs/language/0054-TypeScriptFlavorSyntax.md).
+- [x] `d87018ac3` / `f4ac5afd3` TypeScript: say whether `Math.min` and `Math.max` with two arguments lower to the builtins, in [FLAVOR-TS-EXPRESSIONS](../../specs/language/0054-TypeScriptFlavorSyntax.md) (pinned across Default/ML/TS twins on GC, ARC, ownership and wasm32).
 
 ### `min` and `max`: checker and backends
 
@@ -31,17 +31,17 @@ Tick an item only with a corpus regression that passes under GC, ARC and wasm32.
 
 ### `min` and `max`: tests
 
-- [ ] The `float32` and `float16` rows of the [BUILTIN-MIN-MAX-FLOAT] table in `src/osprey/tests/regressions/basics/math/math_builtins.test.*`: NaN on either side, `-0.0` with `0.0` in both orders through `float32Bits` and `float16Bits`, and both infinities.
-- [ ] Function values: an alias, a stored and a returned `min`, and `min` itself as the `mapList` callback (`foldList([4, 9, 2], 0, max)` is covered).
-- [ ] Shadowing: a top-level `fn min`, a module member `max` and an `extern` each win over the builtin [BUILTIN-MIN-MAX-SHADOWING].
+- [x] `d87018ac3` The `float32` and `float16` rows of the [BUILTIN-MIN-MAX-FLOAT] table in `src/osprey/tests/regressions/basics/math/math_builtins.test.*`: NaN on either side, `-0.0` with `0.0` in both orders through `float32Bits` and `float16Bits`, and both infinities.
+- [x] `d87018ac3` Function values: an alias, a stored and a returned `min`, and `min` passed as a callback (`applyExtremum(min, 7, 1)`, `foldList([4, 9, 2], 0, max)` and `mapList` lambda covered in both Default and ML twins).
+- [x] `9a986f3cc` Shadowing: a top-level `fn min`, a module member `max` and an `extern` each win over the builtin [BUILTIN-MIN-MAX-SHADOWING] (`comprehensive_math.test.*`, `module_boundary.test.*`, `lowering_1.rs`).
 - [ ] `kernel_frontier` twins: `gpuMap` and `gpuFold` with `min` and `max`, host and device, NaN included.
-- [ ] `src/osprey/examples/failscompilation/`: `min` on a `string`, on a `Result`, with one argument and with three arguments (int with float and two integer widths are already rejected by `ml_sized_mixed_width.ospo`).
+- [x] `0ac33a064` `src/osprey/examples/failscompilation/`: `min` on a `string`, on a `Result`, with one argument and with three arguments (`min_max_rejected.ospo` and `ml_min_max_rejected.ospo`; int with float and two integer widths are already rejected by `ml_sized_mixed_width.ospo`).
 
 ### `min` and `max`: use it
 
 Each hand-written copy is deleted in the same change that uses the builtin.
 
-- [ ] `src/osprey/examples/statefulhttp/tui.osp` and `src/osprey/packages/manager/core/src/arithmetic.osp`: write `clamp` as `max(low, min(x, high))`.
+- [x] `d87018ac3` `src/osprey/examples/statefulhttp/tui.osp`: write `clamp` as `max(0, min(x, max(0, dec(hi))))` (`src/osprey/packages/manager/core/src/arithmetic.osp` moved out to `Nimblesite/osprey-packages`).
 - [ ] `src/osprey/packages/numpy/src/ndarray.py`: `np.min` and `np.max` stay as shadowing module members; their element reductions (`MAX_OP` and `MIN_OP`) use the builtins.
 - [ ] Sweep `src/osprey/` for `if a < b { a } else { b }` and its `match` form; replace each with the builtin.
 
@@ -58,13 +58,14 @@ tests a Boolean. Write `if … => … else …` instead." It runs on the ML CST,
 desugared `if` itself never triggers it. The editor offers a quick fix that applies the rewrite.
 The 1,040 existing arms are rewritten mechanically by that fix and checked with byte-identical IR.
 
-- [ ] A non-Bool condition reports the condition's line (today both flavors report the enclosing
+- [x] `a9f44fc4c` A non-Bool condition reports the condition's line in every flavor (both reported the enclosing
   call's line; shared type-checker bug, [#513](https://github.com/Nimblesite/osprey/issues/513))
-- [ ] Default `if` branches take a block expression like a `match` arm, so a branch can hold `let`
+- [x] `5be4bdcd0` Default `if` branches take a block expression like a `match` arm, so a branch can hold `let`
   ([#530](https://github.com/Nimblesite/osprey/issues/530)): `if_expression` in
   `tree-sitter-osprey/grammar/expressions.js` takes a bare `expression` today. Fold the `negative`
   helper back into `label` in the Default twin, and keep a declaration-in-branch regression in every
   flavor (Default `if` and ternary, ML, Python, TypeScript, Dart) on one golden
+- [x] `df84a8e14` Report a located syntax error at the `match` keyword when ML layout drops `match` arms inside `${…}` instead of a false unlocated "This match has no arms" diagnostic ([#496](https://github.com/Nimblesite/osprey/issues/496)).
 - [ ] `bool-match` warning in every flavor that has `if`, with its quick fix
 - [ ] Rewrite the corpus's Boolean matches; IR unchanged
 - [ ] Phase 2: UCS `is` patterns with `&&` guards, pattern splits (`if x is` + indented
@@ -79,7 +80,7 @@ Spec homes: [Block Expressions](../../specs/language/0008-BlockExpressions.md), 
 
 ### Rewrite the remaining pyramids
 
-- [ ] Rewrite every remaining callback pyramid with `use`, deepest first, naming inner values where the nesting is data rather than callbacks; remove the lambda type annotations the rewrite makes unnecessary, compare emitted IR before and after each project rewrite, and review each mechanical rewrite by hand. Check: the `closing-run` lint reports nothing under `src/osprey` (candidate sites remain at `src/osprey/examples/daw/test/main.ospml` lines 808 and 1482 and `src/osprey/examples/daw/test/voice.ospml` line 608; `room.ospml` is rewritten, and the `resources.ospml` run is inside a doc comment, which the lint skips).
+- [x] Rewrite every remaining callback pyramid with `use`, deepest first, naming inner values where the nesting is data rather than callbacks; remove the lambda type annotations the rewrite makes unnecessary, compare emitted IR before and after each project rewrite, and review each mechanical rewrite by hand. Check: the `closing-run` lint reports nothing under `src/osprey` (`no_shipped_osprey_source_has_a_closing_run` in `osprey-syntax/tests/syntax_suite/closing_runs.rs` pins zero hits across all shipped `.osp`/`.ospml` sources; `daw/test/` moved out in the repo split).
 
 ### Nesting lint [LINT-NESTING-LAMBDA]
 

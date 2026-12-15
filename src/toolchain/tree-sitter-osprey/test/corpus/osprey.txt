@@ -348,11 +348,14 @@ let t = if score >= 90 { "A" } else if score >= 80 { "B" } else { "C" }
                 (primary_expression
                   (literal
                     (integer))))))
-          consequence: (expression
-            (primary_expression
-              (literal
-                (string
-                  (string_content)))))
+          consequence: (block
+            (statement
+              (expression_statement
+                (expression
+                  (primary_expression
+                    (literal
+                      (string
+                        (string_content))))))))
           alternative: (if_expression
             condition: (expression
               (binary_expression
@@ -363,16 +366,118 @@ let t = if score >= 90 { "A" } else if score >= 80 { "B" } else { "C" }
                   (primary_expression
                     (literal
                       (integer))))))
-            consequence: (expression
-              (primary_expression
-                (literal
-                  (string
-                    (string_content)))))
-            alternative: (expression
-              (primary_expression
-                (literal
-                  (string
-                    (string_content)))))))))))
+            consequence: (block
+              (statement
+                (expression_statement
+                  (expression
+                    (primary_expression
+                      (literal
+                        (string
+                          (string_content))))))))
+            alternative: (block
+              (statement
+                (expression_statement
+                  (expression
+                    (primary_expression
+                      (literal
+                        (string
+                          (string_content))))))))))))))
+
+================================================================================
+if / else-if / else branches with let declarations (#530) [GRAMMAR-IF-ELSE]
+================================================================================
+
+fn pick(n) = if n > 0 {
+    let doubled = wrapMul(n, 2)
+    doubled
+} else if n == 0 {
+    let zero = 0
+    zero
+} else {
+    let neg = -1
+    neg
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (statement
+    (function_declaration
+      name: (identifier)
+      parameters: (parameter_list
+        (parameter
+          name: (identifier)))
+      body: (expression
+        (if_expression
+          condition: (expression
+            (binary_expression
+              left: (expression
+                (primary_expression
+                  (identifier)))
+              right: (expression
+                (primary_expression
+                  (literal
+                    (integer))))))
+          consequence: (block
+            (statement
+              (let_declaration
+                name: (identifier)
+                value: (expression
+                  (call_expression
+                    callee: (expression
+                      (primary_expression
+                        (identifier)))
+                    (argument_list
+                      (expression
+                        (primary_expression
+                          (identifier)))
+                      (expression
+                        (primary_expression
+                          (literal
+                            (integer)))))))))
+            (statement
+              (expression_statement
+                (expression
+                  (primary_expression
+                    (identifier))))))
+          alternative: (if_expression
+            condition: (expression
+              (binary_expression
+                left: (expression
+                  (primary_expression
+                    (identifier)))
+                right: (expression
+                  (primary_expression
+                    (literal
+                      (integer))))))
+            consequence: (block
+              (statement
+                (let_declaration
+                  name: (identifier)
+                  value: (expression
+                    (primary_expression
+                      (literal
+                        (integer))))))
+              (statement
+                (expression_statement
+                  (expression
+                    (primary_expression
+                      (identifier))))))
+            alternative: (block
+              (statement
+                (let_declaration
+                  name: (identifier)
+                  value: (expression
+                    (unary_expression
+                      operand: (expression
+                        (primary_expression
+                          (literal
+                            (integer))))))))
+              (statement
+                (expression_statement
+                  (expression
+                    (primary_expression
+                      (identifier))))))))))))
 
 ================================================================================
 Pipe chain (left-associative) with UFCS-style calls
@@ -913,24 +1018,30 @@ fn describe(value) = "${if value > 0 { value + 1 } else { value - 1 }}"
                           (primary_expression
                             (literal
                               (integer))))))
-                    consequence: (expression
-                      (binary_expression
-                        left: (expression
-                          (primary_expression
-                            (identifier)))
-                        right: (expression
-                          (primary_expression
-                            (literal
-                              (integer))))))
-                    alternative: (expression
-                      (binary_expression
-                        left: (expression
-                          (primary_expression
-                            (identifier)))
-                        right: (expression
-                          (primary_expression
-                            (literal
-                              (integer))))))))))))))))
+                    consequence: (block
+                      (statement
+                        (expression_statement
+                          (expression
+                            (binary_expression
+                              left: (expression
+                                (primary_expression
+                                  (identifier)))
+                              right: (expression
+                                (primary_expression
+                                  (literal
+                                    (integer)))))))))
+                    alternative: (block
+                      (statement
+                        (expression_statement
+                          (expression
+                            (binary_expression
+                              left: (expression
+                                (primary_expression
+                                  (identifier)))
+                              right: (expression
+                                (primary_expression
+                                  (literal
+                                    (integer)))))))))))))))))))
 
 ================================================================================
 use passes the rest of its block; x<-1 stays a comparison [BLOCK-USE] [LEX-USE-ARROW]

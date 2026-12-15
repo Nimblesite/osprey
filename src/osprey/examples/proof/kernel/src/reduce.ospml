@@ -421,14 +421,34 @@ module Reduce
 
     ordinaryEqual (env, context, left, right, proofs) = match Terms::equal (left, right)
         true => true
-        false => sameHeadArgs (env, context, Terms::spine left, Terms::spine right, proofs) || normal (env, context, contextual (env, context, left), contextual (env, context, right), proofs)
+        false => unfoldable (env, left, right, proofs, context) || stuck (env, context, contextual (env, context, left), contextual (env, context, right), proofs)
+
+    // Only a definition is worth comparing before it is unfolded.
+    unfoldable (env, left, right, proofs, context) =
+        spine = Terms::spine left
+        match spine.spineHead
+            Const name levels => isDefinition (Environment::unfold (env, name, levels)) && sameHead (spine, Terms::spine right) && allConvert (env, context, spine.spineArgs, (Terms::spine right).spineArgs, proofs)
+            _ => false
+
+    isDefinition unfolded = match unfolded
+        Success _ => true
+        Error _ => false
+
+    // Two weak heads under one constant are equal exactly when their arguments are. Comparing each argument once
+    // keeps a refusal linear: going prefix by prefix compared them all again at every level of nesting.
+    stuck (env, context, left, right, proofs) =
+        one = Terms::spine left
+        other = Terms::spine right
+        match sameHead (one, other)
+            true => allConvert (env, context, one.spineArgs, other.spineArgs, proofs)
+            false => normal (env, context, left, right, proofs)
 
     (** Lazy δ: one constant applied at equal levels to convertible
         arguments is equal without unfolding either side; congruence keeps
         this sound, and a failed comparison falls back to weak heads. *)
-    sameHeadArgs (env, context, left, right, proofs) = match left.spineHead
+    sameHead (left, right) = match left.spineHead
         Const a la => match right.spineHead
-            Const b lb => a == b && Terms::equalLevels (la, lb) && !isEmpty left.spineArgs && listLength left.spineArgs == listLength right.spineArgs && allConvert (env, context, left.spineArgs, right.spineArgs, proofs)
+            Const b lb => a == b && Terms::equalLevels (la, lb) && !isEmpty left.spineArgs && listLength left.spineArgs == listLength right.spineArgs
             _ => false
         _ => false
 

@@ -8,6 +8,7 @@ import {
   clientPackageGraph, compilerSourceGraph, isContained, ModuleExplorerProvider, openSource, parsePackageGraph,
   parseSourceGraph, projectChildren, type ModuleExplorerDeps, type ModuleNode, type PackageGraph, type ProjectNode,
 } from "../../client/src/module-explorer";
+import { plainSources, workspaceProjects } from "../../client/src/module-projects";
 import { runFrontendCommand } from "../../client/src/package-frontend";
 import { extensionRoot, present, resolveBuiltOsprey, uriPath, writeStubExecutable } from "./osprey-test-env";
 import { activateWithServer, connectEditorBrowser } from "./profiler-kit";
@@ -71,6 +72,8 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
       await second.waitFor();
       assert.strictEqual(await page.getByRole("treeitem", { name: /^discipline(?:,| |$)/ }).count(), 0,
         "a manifest with no [project] table is a package, never a project");
+      assert.strictEqual(await page.getByRole("treeitem", { name: /flock/ }).count(), 0,
+        "a gitignored leftover project never appears in the Modules view (#500)");
       await page.keyboard.press("Home");
       await page.keyboard.press("ArrowDown");
       await second.and(page.locator(".focused")).waitFor();
@@ -515,5 +518,190 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
     assert.deepStrictEqual(thrown, { error: "spawn failed" });
     const rejected = await clientPackageGraph({ run: () => Promise.reject("frontend vanished") })("/p");
     assert.deepStrictEqual(rejected, { error: "frontend vanished" }, "a non-Error rejection is still reported");
+  });
+
+  // #500: workspace discovery honours .gitignore and .git/info/exclude without spawning git.
+  test("workspaceProjects and plainSources exclude gitignored folders, nested rules and info/exclude", async () => {
+    const manifest = (name: string) => `[project]\nname = "${name}"\nsource_roots = ["src"]\n`;
+    const repo = project({
+      ".git/info/exclude": "local_only/\n",
+      ".gitignore": [
+        "# split leftovers and build caches",
+        "/src/osprey/examples/gpui/",
+        "!src/osprey/examples/gpui/flock/",
+        "leftover/   ",
+        "coverage/",
+        "!src/coverage/",
+        "examples/*/build/",
+        "*.bak/",
+        "?scratch/",
+        "**/generated/",
+        "a/**/deep/",
+        "tail/**",
+        "mid**wild/",
+        "wide/x**y/",
+        "set[0-9]/",
+        "neg[!a-z]/",
+        "bad[class/",
+        "back[z-a]wards/",
+        `${"*a".repeat(12)}*b/`,
+        "escaped\\ space/",
+        "\\#kept/",
+        "",
+      ].join("\r\n"),
+      "src/osprey/examples/gpui/flock/osprey.toml": manifest("flock"),
+      "other/src/osprey/examples/gpui/ok/osprey.toml": manifest("anchored-safe"),
+      "nested/leftover/stale/osprey.toml": manifest("stale"),
+      "src/coverage/app/osprey.toml": manifest("coverage-app"),
+      "examples/demo/build/app/osprey.toml": manifest("build-app"),
+      "old.bak/app/osprey.toml": manifest("bak-app"),
+      "xscratch/app/osprey.toml": manifest("scratch-app"),
+      "deep/generated/app/osprey.toml": manifest("gen-app"),
+      "a/x/y/deep/app/osprey.toml": manifest("mid-glob-app"),
+      "tail/sub/osprey.toml": manifest("tail-app"),
+      "mid123wild/app/osprey.toml": manifest("double-star-app"),
+      "wide/x/1/y/osprey.toml": manifest("stars-stay-in-one-name"),
+      "wide/x1y/app/osprey.toml": manifest("stars-in-one-name"),
+      "set7/app/osprey.toml": manifest("charclass-app"),
+      "neg9/app/osprey.toml": manifest("negclass-app"),
+      "bad[class/app/osprey.toml": manifest("unclosed-class-app"),
+      [`${"a".repeat(40)}/app/osprey.toml`]: manifest("many-stars-app"),
+      "escaped space/app/osprey.toml": manifest("escaped-space-app"),
+      "#kept/app/osprey.toml": manifest("hash-app"),
+      "local_only/app/osprey.toml": manifest("excluded-app"),
+      "sub/.gitignore": "ignored_here/\n*.skip.osp\n!keep.skip.osp\n",
+      "sub/ignored_here/app/osprey.toml": manifest("nested-ignored"),
+      "sub/kept/osprey.toml": manifest("kept"),
+      "sub/kept/src/main.osp": "print(1)\n",
+      "sub/kept/src/bad.skip.osp": "print(2)\n",
+      "sub/kept/src/keep.skip.osp": "print(3)\n",
+      "sub/ignored_here/src/hidden.osp": "print(4)\n",
+    });
+    const allManifests = [
+      "src/osprey/examples/gpui/flock/osprey.toml",
+      "other/src/osprey/examples/gpui/ok/osprey.toml",
+      "nested/leftover/stale/osprey.toml",
+      "src/coverage/app/osprey.toml",
+      "examples/demo/build/app/osprey.toml",
+      "old.bak/app/osprey.toml",
+      "xscratch/app/osprey.toml",
+      "deep/generated/app/osprey.toml",
+      "a/x/y/deep/app/osprey.toml",
+      "tail/sub/osprey.toml",
+      "mid123wild/app/osprey.toml",
+      "wide/x/1/y/osprey.toml",
+      "wide/x1y/app/osprey.toml",
+      "set7/app/osprey.toml",
+      "neg9/app/osprey.toml",
+      "bad[class/app/osprey.toml",
+      `${"a".repeat(40)}/app/osprey.toml`,
+      "escaped space/app/osprey.toml",
+      "#kept/app/osprey.toml",
+      "local_only/app/osprey.toml",
+      "sub/ignored_here/app/osprey.toml",
+      "sub/kept/osprey.toml",
+    ].map((rel) => vscode.Uri.file(path.join(repo, rel)));
+
+    const rootFolder = { uri: vscode.Uri.file(repo), name: "repo", index: 0 } satisfies vscode.WorkspaceFolder;
+    const restoreRoot = stubWorkspaceFolder(rootFolder);
+    const findStub = sinon.stub(vscode.workspace, "findFiles");
+    try {
+      findStub.resolves(allManifests);
+      const found = await workspaceProjects();
+      assert.deepStrictEqual(
+        found.map((dir) => path.relative(repo, dir).split(path.sep).join("/")),
+        [`${"a".repeat(40)}/app`, "other/src/osprey/examples/gpui/ok", "src/coverage/app", "sub/kept", "wide/x/1/y"],
+        "a pattern of many stars answers at once, a backwards range drops no other rule, and anchored, unanchored, glob, nested .gitignore, escaped # and .git/info/exclude rules all apply; negated child cannot resurrect ignored parent",
+      );
+
+      // Untrusted plainSources also skips gitignored sources.
+      findStub.resolves([
+        "sub/kept/src/main.osp",
+        "sub/kept/src/bad.skip.osp",
+        "sub/kept/src/keep.skip.osp",
+        "sub/ignored_here/src/hidden.osp",
+      ].map((rel) => vscode.Uri.file(path.join(repo, rel))));
+      const sources = await plainSources(path.join(repo, "sub"));
+      assert.deepStrictEqual(
+        sources.map((file) => path.relative(repo, file).split(path.sep).join("/")),
+        ["sub/kept/src/main.osp", "sub/kept/src/keep.skip.osp"],
+      );
+    } finally {
+      findStub.restore();
+      restoreRoot();
+    }
+
+    // Opening a subfolder inside a repo still honours the enclosing repo's .gitignore,
+    // while explicitly opening an ignored directory never hides projects inside it.
+    const subFolder = { uri: vscode.Uri.file(path.join(repo, "src")), name: "src", index: 0 } satisfies vscode.WorkspaceFolder;
+    const restoreSub = stubWorkspaceFolder(subFolder);
+    const findSub = sinon.stub(vscode.workspace, "findFiles");
+    try {
+      findSub.resolves([
+        vscode.Uri.file(path.join(repo, "src/osprey/examples/gpui/flock/osprey.toml")),
+        vscode.Uri.file(path.join(repo, "src/coverage/app/osprey.toml")),
+      ]);
+      const foundSub = await workspaceProjects();
+      assert.deepStrictEqual(
+        foundSub.map((dir) => path.relative(repo, dir).split(path.sep).join("/")),
+        ["src/coverage/app"],
+        "enclosing repo .gitignore applies when a subfolder is opened as workspace root",
+      );
+    } finally {
+      findSub.restore();
+      restoreSub();
+    }
+
+    const ignoredRoot = { uri: vscode.Uri.file(path.join(repo, "src/osprey/examples/gpui")), name: "gpui", index: 0 } satisfies vscode.WorkspaceFolder;
+    const restoreIgnored = stubWorkspaceFolder(ignoredRoot);
+    const findIgnored = sinon.stub(vscode.workspace, "findFiles");
+    try {
+      findIgnored.resolves([vscode.Uri.file(path.join(repo, "src/osprey/examples/gpui/flock/osprey.toml"))]);
+      const foundOpened = await workspaceProjects();
+      assert.deepStrictEqual(
+        foundOpened.map((dir) => path.relative(repo, dir).split(path.sep).join("/")),
+        ["src/osprey/examples/gpui/flock"],
+        "explicitly opening an ignored directory keeps projects directly inside it visible",
+      );
+    } finally {
+      findIgnored.restore();
+      restoreIgnored();
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+
+    // A `.git` file (`gitdir: ...`) leads to its own excludes in a submodule ("tree") and to the
+    // main repository's in a linked worktree ("linked").
+    const worktree = project({
+      "gitdir/info/exclude": "wt_hidden/\n",
+      "tree/.git": "gitdir: ../gitdir\n",
+      "tree/wt_hidden/app/osprey.toml": manifest("wt-hidden"),
+      "tree/wt_kept/osprey.toml": manifest("wt-kept"),
+      "main/info/exclude": "wt_hidden/\n",
+      "main/worktrees/linked/commondir": "../..\n",
+      "linked/.git": "gitdir: ../main/worktrees/linked\n",
+      "linked/wt_hidden/app/osprey.toml": manifest("linked-hidden"),
+      "linked/wt_kept/osprey.toml": manifest("linked-kept"),
+    });
+    for (const checkout of ["tree", "linked"]) {
+      const wtRoot = path.join(worktree, checkout);
+      const restoreWt = stubWorkspaceFolder({ uri: vscode.Uri.file(wtRoot), name: checkout, index: 0 });
+      const findWt = sinon.stub(vscode.workspace, "findFiles");
+      try {
+        findWt.resolves([
+          vscode.Uri.file(path.join(wtRoot, "wt_hidden/app/osprey.toml")),
+          vscode.Uri.file(path.join(wtRoot, "wt_kept/osprey.toml")),
+        ]);
+        const foundWt = await workspaceProjects();
+        assert.deepStrictEqual(
+          foundWt.map((dir) => path.relative(wtRoot, dir).split(path.sep).join("/")),
+          ["wt_kept"],
+          `a \`.git\` gitdir pointer resolves info/exclude (${checkout})`,
+        );
+      } finally {
+        findWt.restore();
+        restoreWt();
+      }
+    }
+    fs.rmSync(worktree, { recursive: true, force: true });
   });
 });

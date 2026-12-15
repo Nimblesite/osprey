@@ -39,27 +39,20 @@ module.exports = {
   // Populist Default-flavor conditional [GRAMMAR-IF-ELSE]
   // (Kotlin/Swift/Rust shape). Osprey is
   // expression-oriented, so `if` yields a value and the `else` branch is
-  // required; each branch is a single expression wrapped in braces. `else if`
-  // chains nest into `alternative`. Lowers to the same boolean `match` the
-  // ternary desugars to — no new AST node, no type/codegen changes
-  // ([FLAVOR-BOUNDARY]). The ML flavor keeps its layout `match`; this
-  // spelling is Default-only. The braces here are literal delimiters of the
-  // `if`, distinct from a `block` expression, which sidesteps the structural
-  // ternary's `cond { field } ? …` form.
+  // required; each branch is a block expression (holding optional declarations
+  // before its value, #530). `else if` chains nest into `alternative`. Lowers
+  // to the same boolean `match` the ternary desugars to — no new AST node, no
+  // type/codegen changes ([FLAVOR-BOUNDARY]). The ML flavor keeps its layout
+  // `if`; this spelling is Default-only.
   if_expression: ($) =>
     prec.right(
       PREC.ternary,
       seq(
         'if',
         field('condition', $.expression),
-        '{',
-        field('consequence', $.expression),
-        '}',
+        field('consequence', $.block),
         'else',
-        choice(
-          seq('{', field('alternative', $.expression), '}'),
-          field('alternative', $.if_expression),
-        ),
+        field('alternative', choice($.block, $.if_expression)),
       ),
     ),
 

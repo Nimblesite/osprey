@@ -395,3 +395,53 @@ fn record_type_lowers_to_single_variant_named_after_type() {
         assert_eq!(variants[0].fields[0].ty, "int");
     }
 }
+
+/// #496: When ML layout drops the arms of a `match` written inside `${…}`,
+/// lowering reports the real cause at the `match` keyword's exact line and
+/// column instead of discarding the fragment's parse errors.
+#[test]
+fn match_with_dropped_arms_inside_interpolation_reports_located_error() {
+    let expected =
+        "The arms of this `match` inside `${…}` were not read. Move the `match` into a named function.";
+    for (src, line, column) in [
+        (
+            "print \"${mapList ([1, 2], \\x => match x\n    1 => \"one\"\n    _ => \"other\")}\"\n",
+            1,
+            32,
+        ),
+        (
+            "a = 1\nprint \"${mapList (\n    [1, 2],\n    \\x => match x\n        1 => \"one\"\n        _ => \"other\")}\"\n",
+            4,
+            10,
+        ),
+        (
+            "print \"${match x\n1 => \"one\"\n_ => \"other\"}\"\n",
+            1,
+            9,
+        ),
+    ] {
+        let parsed = crate::parse_program_with_flavor(src, crate::Flavor::Ml);
+        assert!(
+            parsed
+                .errors
+                .iter()
+                .any(|e| e.message == expected && e.position == osprey_ast::Position { line, column }),
+            "expected located #496 error at {line}:{column} for {src:?}, got {:?}",
+            parsed.errors
+        );
+    }
+
+    // Controls: genuinely armless matches (even after a lambda `=>`) have no
+    // dropped arms and stay free of this syntax error so exhaustiveness checks them.
+    for empty_src in [
+        "print \"${match x}\"\n",
+        "print \"${mapList ([1, 2], \\x => match x)}\"\n",
+    ] {
+        let empty = crate::parse_program_with_flavor(empty_src, crate::Flavor::Ml);
+        assert!(
+            empty.errors.is_empty(),
+            "genuinely armless match should not trigger #496 for {empty_src:?}: {:?}",
+            empty.errors
+        );
+    }
+}

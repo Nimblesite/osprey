@@ -1,0 +1,2 @@
+4:6: The condition `n` has type `int`, but it must be `bool`. Compare it, for example `n != 0`.
+7:30: The condition `n` has type `int`, but it must be `bool`. Compare it, for example `n != 0`.

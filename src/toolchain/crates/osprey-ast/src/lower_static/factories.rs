@@ -100,6 +100,12 @@ fn pure_input(value: &Expr, immutable: &Names) -> bool {
     match value {
         Expr::Integer(_) | Expr::Float(_) | Expr::Str(_) | Expr::Bool(_) => true,
         Expr::Identifier(name) => immutable.contains(name),
+        // The source anchor a conditional form puts on its condition.
+        Expr::Block {
+            statements,
+            value: Some(anchored),
+            ..
+        } if statements.is_empty() => pure_input(anchored, immutable),
         Expr::Binary {
             op, left, right, ..
         } => {

@@ -183,10 +183,33 @@ def hex_cases():
     ]
 
 
+def repeat_double(s, times):
+    """Repeat `s` `2 ** times` times in `times` doublings."""
+    if times <= 0:
+        return s
+    else:
+        return repeat_double(s + s, times - 1)
+
+
+def depth_cases():
+    """#351: parse_fields, points_from and read_varint_from run in constant stack,
+    and hostile length varints never overflow signed arithmetic."""
+    cps = Hex.code_points(repeat_double("a", 16))
+    deep_msg = Protocol.parse(repeat_double("0800", 16) + "22026e7332026f6b")
+    deep_varint = Protocol.read_varint(repeat_double("80", 16) + "01", 0)
+    hostile = mapList(["22ffffffffffffffff7f", "22ffffffffffffffffff01"], lambda body: Protocol.parse(body).namespace + "|" + Protocol.parse(body).payload)
+    return [
+        Check.equal("depth.points_from", len(cps), 65536),
+        Check.equal("depth.parse_fields", deep_msg.namespace + "|" + deep_msg.payload, "ns|ok"),
+        Check.equal("depth.read_varint", deep_varint.next, 65537),
+        Check.equal("parse.hostile_length", hostile, ["|", "|"]),
+    ]
+
+
 def all_cases():
     """Every suite case, in a fixed order for the golden."""
     pure = listConcat(listConcat(listConcat(varint_cases(), message_cases()), parse_cases()), reading_cases())
-    more = listConcat(listConcat(listConcat(media_cases(), browse_cases()), title_cases()), hex_cases())
+    more = listConcat(listConcat(listConcat(listConcat(media_cases(), browse_cases()), title_cases()), hex_cases()), depth_cases())
     return listConcat(listConcat(pure, more), Device.cases())
 
 

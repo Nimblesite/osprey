@@ -181,15 +181,24 @@ impl Lowerer<'_> {
     }
 
     /// `if cond { a } else { b }` desugars to `match cond { true => a  false => b }`,
-    /// reusing the boolean-match path ([GRAMMAR-IF-ELSE]). `else if` is a nested
+    /// reusing the boolean-match path ([GRAMMAR-IF-ELSE]). Each branch parses as
+    /// a `block` (#530); normalizing single-expression blocks keeps the lowered
+    /// AST identical to the ML twin ([FLAVOR-IR-EQUIV]). `else if` is a nested
     /// `if_expression` in the `alternative` field, so it recurses naturally into
     /// the `false` arm.
     fn lower_if(&self, node: Node<'_>) -> Expr {
         crate::desugar::bool_match(
-            self.lower_expr_field(node, "condition"),
-            self.lower_expr_field(node, "consequence"),
-            self.lower_expr_field(node, "alternative"),
+            self.lower_condition(node, self.lower_expr_field(node, "condition")),
+            crate::desugar::normalize_block(self.lower_expr_field(node, "consequence")),
+            crate::desugar::normalize_block(self.lower_expr_field(node, "alternative")),
         )
+    }
+
+    /// A condition anchored where it is written, so its type error names it
+    /// ([TYPE-ERROR-LOCATED]).
+    fn lower_condition(&self, node: Node<'_>, condition: Expr) -> Expr {
+        let written = node.child_by_field_name("condition").unwrap_or(node);
+        crate::desugar::condition(condition, self.pos(written))
     }
 
     /// `cond ? then : else` desugars to a boolean match. The Elvis spelling
@@ -228,7 +237,11 @@ impl Lowerer<'_> {
         }
         let else_expr = self.lower_expr_field(node, "else");
         match node.child_by_field_name("then") {
-            Some(n) => crate::desugar::bool_match(condition, self.lower_expr(n), else_expr),
+            Some(n) => crate::desugar::bool_match(
+                self.lower_condition(node, condition),
+                self.lower_expr(n),
+                else_expr,
+            ),
             None => crate::desugar::result_default(condition, else_expr),
         }
     }

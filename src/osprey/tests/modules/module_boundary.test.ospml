@@ -45,6 +45,12 @@ module Ledger
     (** Renders the taxed price as `cents=<n>`. *)
     export label cents = "cents=${withTax cents}"
 
+    (** [BUILTIN-MIN-MAX-SHADOWING] a module member named `max` shadows the builtin. *)
+    export max (a, b) = wrapMul (a, b)
+
+    (** Unqualified `max` inside the same module resolves to the member, not the builtin. *)
+    export shadowedMax (a, b) = max (a, b)
+
 (** Exported functions compute across the private constant and helper. *)
 exportedSurfaceCase () = checkAll ("Tax exported surface", [
     structuralEquals [Tax::add 100, Tax::add 0, Tax::add 1] [110, 0, 1],
@@ -61,7 +67,10 @@ nestedModuleCase () = checkAll ("nested module boundary", [
 crossModuleCase () = checkAll ("cross-module consumption", [
     Ledger::withTax 200 == 220,
     Ledger::withTax 100 == Tax::add 100,
-    structuralEquals [Ledger::label 100, Ledger::label 0] ["cents=110", "cents=0"]
+    structuralEquals [Ledger::label 100, Ledger::label 0] ["cents=110", "cents=0"],
+    Ledger::max (3, 7) == 21,
+    Ledger::shadowedMax (3, 7) == 21,
+    max (3, 7) == 7
 ])
 
 try (print "${Tax::add 100} ${Tax::Rounding::down 13} ${Tax::addRounded 37} ${Ledger::label 200}") ?: expectTrue false

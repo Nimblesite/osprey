@@ -12,9 +12,12 @@ impl crate::check::Checker {
         &mut self,
         name: Option<&str>,
         function: &Type,
-        arguments: Vec<Type>,
+        mut arguments: Vec<Type>,
         env: &crate::env::TypeEnv,
     ) -> Type {
+        if let Some(name) = name {
+            self.refuse_condition_arguments(name, function, &mut arguments, env);
+        }
         self.apply_named_fn(
             name.filter(|name| env.is_builtin(name)),
             function,

@@ -380,6 +380,69 @@ fn a_finding_past_the_last_line_keeps_its_column() {
     }
 }
 
+/// #530: Default-flavor `if` / `else if` / `else` branches with `let`
+/// declarations diagnose cleanly when valid and report errors inside branches.
+#[test]
+fn default_if_branch_declarations_diagnose_cleanly() {
+    let valid = concat!(
+        "fn pick(n) = if n > 0 {\n",
+        "    let doubled = wrapMul(n, 2)\n",
+        "    doubled\n",
+        "} else if n == 0 {\n",
+        "    let zero = 0\n",
+        "    zero\n",
+        "} else {\n",
+        "    let neg = -1\n",
+        "    neg\n",
+        "}\n",
+        "print(\"${toString(pick(3))}\")\n",
+    );
+    let ok = compute(valid, "file:///if_decl_ok.osp", U16);
+    assert!(
+        ok.is_empty(),
+        "valid if-branch lets had diagnostics: {ok:?}"
+    );
+
+    let unused = concat!(
+        "fn pick(n) = if n > 0 {\n",
+        "    let dead = 1\n",
+        "    n\n",
+        "} else {\n",
+        "    0\n",
+        "}\n",
+        "print(\"${toString(pick(3))}\")\n",
+    );
+    let diags = compute(unused, "file:///if_decl_unused.osp", U16);
+    assert!(
+        diags
+            .iter()
+            .any(|d| d.range.0 == 1 && d.message.contains("dead")),
+        "expected unused-variable diagnostic at line 2 for `dead`: {diags:?}"
+    );
+}
+
+/// #496: ML `match` arms dropped by layout inside `${…}` report the real cause
+/// at the `match` keyword's exact line and column, never a false "has no arms".
+#[test]
+fn ml_match_inside_interpolation_reports_located_cause() {
+    let source = "a = 1\nprint \"${mapList ([1, 2], \\x => match x\n    1 => \"one\"\n    _ => \"other\")}\"\n";
+    let diags = compute(source, "file:///interp_match.ospml", U16);
+    assert!(
+        diags.iter().any(|d| {
+            d.range.0 == 1
+                && d.range.1 == 32
+                && d.message.contains("arms of this `match` inside `${…}`")
+        }),
+        "expected located #496 diagnostic at 2:32: {diags:?}"
+    );
+    assert!(
+        diags
+            .iter()
+            .all(|d| !d.message.contains("This match has no arms")),
+        "must not emit the false armless-match diagnostic: {diags:?}"
+    );
+}
+
 #[cfg(unix)]
 #[path = "project_tests.rs"]
 mod project_tests;

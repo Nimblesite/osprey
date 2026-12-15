@@ -136,7 +136,7 @@ impl Lowerer<'_> {
         index: usize,
         clause: &Node<'_>,
     ) -> Result<Expr> {
-        let condition = self.expr(Self::first(*clause)?)?;
+        let condition = self.condition(Self::first(*clause)?)?;
         let then = self.comprehension_from(owner, clauses, body, seed.clone(), index + 1)?;
         let Expr::Identifier(acc) = seed else {
             return self.unsupported(*clause);

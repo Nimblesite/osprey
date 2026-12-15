@@ -1,6 +1,6 @@
 # Checked documentation examples and video tutorials
 
-**Open issues:** [#494](https://github.com/Nimblesite/osprey/issues/494) `osprey --docs html` repeats the sidebar on every page · [#159](https://github.com/Nimblesite/osprey/issues/159) spec clarity audit
+**Open issues:** [#159](https://github.com/Nimblesite/osprey/issues/159) spec clarity audit
 
 > 🟥 **Missing examples must fail CI** [DOC-EXPORT-EXAMPLE-REQUIRED] [LINT-LEVELS]. On 2026-12-14 the v0.41.0 compiler reports no missing example in any package except the three Dart-deferred ones (`flutter` 116, `flutter_test` 191, `go_router` 106).
 >
@@ -14,6 +14,7 @@ Each item closes with the test, make target or website check it names. The docte
 
 ## Examples on every export `[DOC-EXPORT-EXAMPLE-REQUIRED]`
 
+- [x] `ae3a7a7af` [#494](https://github.com/Nimblesite/osprey/issues/494): an API docs page no longer carries the whole sidebar, so an export grows linearly with its pages.
 - [ ] 🐛 **Bug: the editor keeps the bundled 10:19 server, which predates both rules above.** It shows `exported function `Tensors::of` has no example` as *information* on `src/osprey/packages/gguf/src/tensors.py`, although that export has an example. The current `target/release/osprey lsp` publishes that file clean and reports real gaps as errors. In a dev checkout the extension must use the newest server: prefer `target/release/osprey` when it is newer than the bundled binary, or warn that the bundled one is stale. A test must open a package file through the extension's server resolution and assert the current binary's severity.
 
 ## Examples in several flavors `[DOC-EXAMPLE-FLAVORS]`

@@ -1,0 +1,20 @@
+# osprey: flavor=python
+# [FLAVOR-PYTHON-EXPRESSIONS] There is no truthiness: a condition is a `bool` (#513).
+def big(n: int) -> int:
+    if n:
+        return 1
+    else:
+        return 0
+
+def ranked(b: bool, n: int) -> int:
+    if b:
+        return 1
+    elif n:
+        return 2
+    else:
+        return 3
+
+def some(n: int) -> int:
+    return 1 if n else 0
+
+print(big(5))

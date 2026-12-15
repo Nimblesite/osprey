@@ -12,13 +12,15 @@ import { ChildProcess, spawn } from "child_process";
 import * as fs from "fs";
 import * as http from "http";
 import * as path from "path";
-import { commands, ExtensionContext, StatusBarAlignment, Uri, window, workspace } from "vscode";
+import { commands, ExtensionContext, StatusBarAlignment, StatusBarItem, Uri, window, workspace } from "vscode";
 import { shipwrightPlatform } from "./client-config";
 import { registryUrl } from "./package-api";
 
 export const START_COMMAND = "osprey.packages.startLocalRegistry";
 export const STOP_COMMAND = "osprey.packages.stopLocalRegistry";
 export const START_ACTION = "Start Local Registry";
+/** The `when` context key behind every start action: a loopback registry is configured (#527). */
+export const OFFERED_CONTEXT = "osprey.packages.localRegistryOffered";
 /** The hosted registry, `osprey-pkg`'s default too [EDITOR-PACKAGE-REGISTRY-DEFAULT]. */
 export const OFFICIAL_REGISTRY = "https://packages-api.ospreylang.dev";
 const LOCAL_REGISTRY = "http://127.0.0.1:8787";
@@ -123,7 +125,7 @@ export class LocalRegistry {
   private async launch(resource?: Uri): Promise<boolean> {
     const local = loopbackOrigin(this.deps.registry(resource));
     if (!local) {
-      this.deps.error(`The package registry ${this.deps.registry(resource)} is not a loopback HTTP origin, so there is no local server to start. Set osprey.packages.registry to ${LOCAL_REGISTRY}.`);
+      this.deps.info(`Osprey packages come from ${this.deps.registry(resource)}, so no local registry is needed. To use a local one, set osprey.packages.registry to ${LOCAL_REGISTRY}.`);
       return false;
     }
     if (await this.deps.healthy(local.origin)) {
@@ -278,12 +280,37 @@ export function registryFor(resource?: Uri): string {
   return resolveRegistry(resource).origin;
 }
 
+/** The first scope (window, then each folder) whose user-configured registry is a loopback origin. */
+export function localRegistryScope(): { readonly resource: Uri | undefined } | undefined {
+  const scopes = [undefined, ...(workspace.workspaceFolders ?? []).map((folder) => folder.uri)];
+  return scopes.map((resource) => ({ resource })).find(({ resource }) => {
+    try {
+      return loopbackOrigin(registryFor(resource)) !== undefined;
+    } catch {
+      return false; // An invalid value is reported by the operation that needs the registry.
+    }
+  });
+}
+
 const labels: Record<RegistryState, { text: string; tooltip: string; command: string }> = {
   stopped: { text: "$(package) Registry: off", tooltip: "Osprey local package registry is not running. Click to start it.", command: START_COMMAND },
   starting: { text: "$(loading~spin) Registry: starting", tooltip: "Osprey local package registry is loading its packages.", command: STOP_COMMAND },
   running: { text: "$(package) Registry: on", tooltip: "Osprey local package registry is running. Click to stop it.", command: STOP_COMMAND },
   external: { text: "$(package) Registry: on", tooltip: "An Osprey package registry is already answering on the configured origin.", command: START_COMMAND },
 };
+
+/**
+ * Shows the status-bar item and offers the start actions only when a loopback registry is
+ * configured ([EDITOR-PACKAGE-REGISTRY-DEFAULT]). A server this window started stays visible
+ * after the setting moves to a remote registry, so it can still be stopped.
+ */
+export function showRegistryStatus(item: StatusBarItem, state: RegistryState, offer: (offered: boolean) => void): void {
+  Object.assign(item, labels[state]);
+  const offered = localRegistryScope() !== undefined;
+  offer(offered);
+  if (offered || state === "starting" || state === "running") item.show();
+  else item.hide();
+}
 
 let registryLog: ((line: string) => void) | undefined;
 
@@ -298,10 +325,8 @@ export function registerLocalRegistry(context: ExtensionContext): LocalRegistry 
   registryLog = (line) => channel.appendLine(line);
   const item = window.createStatusBarItem("osprey.packages.localRegistry", StatusBarAlignment.Left, 0);
   item.name = "Osprey Package Registry";
-  const show = (state: RegistryState): void => {
-    Object.assign(item, labels[state]);
-    item.show();
-  };
+  const show = (state: RegistryState): void =>
+    showRegistryStatus(item, state, (offered) => void commands.executeCommand("setContext", OFFERED_CONTEXT, offered));
   const storage = context.globalStorageUri.fsPath;
   const registry = new LocalRegistry({
     registry: registryFor,
@@ -328,12 +353,17 @@ export function registerLocalRegistry(context: ExtensionContext): LocalRegistry 
     pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     changed: show,
   });
-  show("stopped");
-  void registry.refresh();
+  const follow = (): void => {
+    show(registry.current);
+    void registry.refresh(localRegistryScope()?.resource);
+  };
+  follow();
   context.subscriptions.push(
     channel,
     item,
-    commands.registerCommand(START_COMMAND, () => registry.start()),
+    workspace.onDidChangeWorkspaceFolders(follow),
+    workspace.onDidChangeConfiguration((change) => { if (change.affectsConfiguration("osprey.packages.registry")) follow(); }),
+    commands.registerCommand(START_COMMAND, (resource?: Uri) => registry.start(resource ?? localRegistryScope()?.resource)),
     commands.registerCommand(STOP_COMMAND, () => {
       if (!registry.stop()) void window.showInformationMessage("No local package registry was started from this window.");
     }),

@@ -143,6 +143,7 @@ A `switch (value.kind)` over such a union lowers to an exhaustive Osprey `match`
 | `` `total ${n}` `` | Osprey interpolation |
 | `/` | binary64 division; both operands must be `number` |
 | `intDiv(a, b)` | integer division |
+| `min(a, b)`, `max(a, b)` | two-argument numeric builtins ([BUILTIN-MIN-MAX](../runtime/0012-Built-InFunctions.md)); `Math.min` and `Math.max` do not lower (`Math` is not a builtin namespace) |
 | `%` | Osprey remainder; the result's sign follows the dividend, as in JavaScript |
 | `xs.length` | `listLength`, the number of elements of a list |
 | `console.log(value)` | `print(value)`; exactly one argument |

@@ -297,13 +297,20 @@ impl Lowerer<'_> {
             .collect()
     }
 
+    /// A condition anchored where it is written, so its type error names it
+    /// ([TYPE-ERROR-LOCATED]).
+    pub(super) fn condition(&mut self, node: Node<'_>) -> Result<Expr> {
+        let condition = self.expr(node)?;
+        Ok(crate::desugar::condition(condition, position(node)))
+    }
+
     fn conditional(&mut self, node: Node<'_>) -> Result<Expr> {
         let parts = children(node);
         let [then, condition, otherwise] = parts.as_slice() else {
             return self.unsupported(node);
         };
         Ok(crate::desugar::bool_match(
-            self.expr(*condition)?,
+            self.condition(*condition)?,
             self.expr(*then)?,
             self.expr(*otherwise)?,
         ))

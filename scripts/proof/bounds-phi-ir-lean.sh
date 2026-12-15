@@ -25,7 +25,7 @@ translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
   "$mlir_bin/mlir-translate" --import-llvm "$ir" 2> /dev/null | "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedBoundsPhiMod safeGet safeIf > "$dir/EmittedBoundsPhiMod.lean"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedBoundsPhiMod safeGet safeIf main > "$dir/EmittedBoundsPhiMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedBoundsPhiMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedBoundsPhiMod.lean" >&2
     return 1
@@ -36,7 +36,7 @@ translate() {
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedBoundsAndPhi.olean" EmittedBoundsAndPhi.lean; }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 2 of ' "$out/emitted/EmittedBoundsPhiMod.lean"
+grep -m1 'Translated 3 of ' "$out/emitted/EmittedBoundsPhiMod.lean"
 prove_module "$out/emitted"
 
 export_and_replay() {
@@ -47,10 +47,10 @@ export_and_replay() {
 
 for name in safeGet_in_bounds_first safeGet_in_bounds_last \
             safeGet_oob_negative safeGet_oob_at_len safeGet_oob_empty \
-            safeIf_both_branches; do
+            safeIf_both_branches main_runs_clean; do
   spawn export_and_replay "$name" "none"
 done
-for name in safeGet_ledger safeIf_ledger; do
+for name in safeGet_ledger safeIf_ledger main_ledger; do
   spawn export_and_replay "$name" "propext, Quot.sound"
 done
 await_all

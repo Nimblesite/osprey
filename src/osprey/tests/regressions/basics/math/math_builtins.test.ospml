@@ -116,9 +116,27 @@ infinity = floatFromBits 9218868437227405312
 (** NaN is the one float unequal to itself. *)
 nan x = x != x
 
+(** Returned builtin function value for [BUILTIN-MIN-MAX-VALUE]. *)
+chooseMin () = min
+applyExtremum (f, a, b) = f (a, b)
+
 (** [BUILTIN-MIN-MAX] every width at its limits, both argument orders, unsigned
-order, the IEEE float table and the function-value forms. No Arith handler. *)
+order, the IEEE float table (float64/32/16) and the function-value forms. No Arith handler. *)
 extremumCase () =
+    nan32 = toFloat32 quietNaN
+    one32 = toFloat32 1.0
+    pos0_32 = toFloat32 0.0
+    neg0_32 = toFloat32 (-0.0)
+    inf32 = toFloat32 infinity
+    ninf32 = toFloat32 (-infinity)
+    nan16 = toFloat16 quietNaN
+    one16 = toFloat16 1.0
+    pos0_16 = toFloat16 0.0
+    neg0_16 = toFloat16 (-0.0)
+    inf16 = toFloat16 infinity
+    ninf16 = toFloat16 (-infinity)
+    aliasMin = min
+    stored = { pick = min }
     checkAll "min and max at every numeric width" [
         min 3 7 == 3, min 7 3 == 3, max 3 7 == 7, max 7 3 == 7, min 5 5 == 5,
         min (-9223372036854775807 - 1) 9223372036854775807 == -9223372036854775807 - 1,
@@ -133,6 +151,15 @@ extremumCase () =
         floatBits (max (-0.0) 0.0) == floatBits 0.0, floatBits (max 0.0 (-0.0)) == floatBits 0.0,
         min infinity 2.0 == 2.0, max (-infinity) (-2.0) == -2.0, max infinity 2.0 == infinity,
         toFloat (min (toFloat32 2.5) (toFloat32 (-1.0))) == -1.0, toFloat (max (toFloat16 2.5) (toFloat16 (-1.0))) == 2.5,
+        nan (toFloat (min nan32 one32)), nan (toFloat (min one32 nan32)), nan (toFloat (max nan32 one32)), nan (toFloat (max one32 nan32)),
+        float32Bits (min pos0_32 neg0_32) == float32Bits neg0_32, float32Bits (min neg0_32 pos0_32) == float32Bits neg0_32,
+        float32Bits (max neg0_32 pos0_32) == float32Bits pos0_32, float32Bits (max pos0_32 neg0_32) == float32Bits pos0_32,
+        min inf32 one32 == one32, max ninf32 one32 == one32, max inf32 one32 == inf32, min ninf32 one32 == ninf32,
+        nan (toFloat (min nan16 one16)), nan (toFloat (min one16 nan16)), nan (toFloat (max nan16 one16)), nan (toFloat (max one16 nan16)),
+        float16Bits (min pos0_16 neg0_16) == float16Bits neg0_16, float16Bits (min neg0_16 pos0_16) == float16Bits neg0_16,
+        float16Bits (max neg0_16 pos0_16) == float16Bits pos0_16, float16Bits (max pos0_16 neg0_16) == float16Bits pos0_16,
+        min inf16 one16 == one16, max ninf16 one16 == one16, max inf16 one16 == inf16, min ninf16 one16 == ninf16,
+        aliasMin (8, 3) == 3, (stored.pick) (9, 2) == 2, (chooseMin ()) (6, 4) == 4, applyExtremum (min, 7, 1) == 1,
         foldList [4, 9, 2] 0 max == 9, foldList [4, 9, 2] 100 min == 2,
         structuralEquals (mapList [1, 5, 9] (\x => min x 4)) [1, 4, 4]
     ]

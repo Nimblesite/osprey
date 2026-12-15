@@ -500,7 +500,7 @@ fn update_project_symbol(
     symbol: &osprey_lsp::analysis::SymbolInfo,
     project: &AssembledProject,
 ) {
-    restore_mangled_values(entry, &project.source_name_by_mangled);
+    restore_mangled_values(entry);
     let Some(object) = entry.as_object_mut() else {
         return;
     };
@@ -517,28 +517,14 @@ fn update_project_symbol(
     drop(object.insert("path".to_string(), source.path.display().to_string().into()));
 }
 
-fn restore_mangled_values(
-    value: &mut serde_json::Value,
-    source_names: &std::collections::BTreeMap<String, String>,
-) {
+/// Show source names in every text of `value`, in one pass over each.
+fn restore_mangled_values(value: &mut serde_json::Value) {
     match value {
         serde_json::Value::String(text) => {
-            for (linkage, source) in source_names {
-                if linkage.starts_with("__osp_") {
-                    *text = text.replace(linkage, source);
-                }
-            }
+            *text = osprey_ast::symbol::demangle_message(text).into_owned();
         }
-        serde_json::Value::Array(values) => {
-            for value in values {
-                restore_mangled_values(value, source_names);
-            }
-        }
-        serde_json::Value::Object(object) => {
-            for value in object.values_mut() {
-                restore_mangled_values(value, source_names);
-            }
-        }
+        serde_json::Value::Array(values) => values.iter_mut().for_each(restore_mangled_values),
+        serde_json::Value::Object(object) => object.values_mut().for_each(restore_mangled_values),
         serde_json::Value::Null | serde_json::Value::Bool(_) | serde_json::Value::Number(_) => {}
     }
 }

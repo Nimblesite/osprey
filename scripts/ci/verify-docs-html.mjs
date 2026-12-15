@@ -412,6 +412,25 @@ check('the current page is marked for assistive tech', (await page.locator('[ari
 check('the page has exactly one h1', (await page.locator('h1').count()) === 1);
 check('navigation is open on a wide screen', await page.locator('#tree').isVisible());
 
+// The sidebar is built from the search index, so a page never carries the whole tree (#494).
+const own = pages.filter((file) => file !== path.join(SITE, 'index.html'));
+const listed = new Set(await page.evaluate(() => [...document.querySelectorAll('#tree .nav a')].map((a) => a.href)));
+const unlisted = own.filter((file) => !listed.has(`file://${file}`));
+check(`a nested page's sidebar lists every page (${listed.size})`, unlisted.length === 0 && listed.size === own.length, unlisted.slice(0, 3).join(' '));
+const heaviest = Math.max(...own.map((file) => fs.readFileSync(file, 'utf8').match(/<aside[\s\S]*<\/aside>/)[0].length));
+check('the sidebar markup is small on every page', heaviest < 6000, `${heaviest} bytes`);
+
+// Without scripting each group is one link from its full list on the landing page.
+const plain = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
+await plain.goto(url('site-osprey', 'api/index.html'));
+const reached = new Set();
+for (const href of await plain.locator('#tree .nav a[href*="#group-"]').evaluateAll((links) => links.map((a) => a.href))) {
+  await plain.goto(href);
+  const cards = plain.locator(`${new URL(href).hash} a.page-card`);
+  for (const card of await cards.evaluateAll((links) => links.map((a) => a.href))) reached.add(card);
+}
+check(`every page is reachable without scripting (${reached.size})`, own.every((file) => reached.has(`file://${file}`)));
+
 // phone
 const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 const small = await phone.newPage();

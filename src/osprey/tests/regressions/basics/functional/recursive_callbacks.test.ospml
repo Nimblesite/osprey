@@ -1,0 +1,25 @@
+//! A recursive function named as the callback of its own list walk compiles and runs. The compiler expanded the
+//! callback inside itself without end, so building this program never finished [BUILTIN-ITER-CALLBACK].
+
+(** A label and the trees below it. *)
+type Tree =
+    label : string
+    nodes : List<Tree>
+
+(** The same tree, every level rebuilt by passing the function itself. *)
+copied tree = Tree(label = tree.label, nodes = mapList (tree.nodes, copied))
+
+(** Labels in document order: `joined` names `spelled`, and `spelled` names `joined`. *)
+spelled tree = tree.label + joined tree
+joined tree = foldList (mapList (tree.nodes, spelled), "", \(text, part) => text + part)
+
+(** Every tree that holds a leaf named `x`, found by a filter that calls itself. *)
+marked tree = tree.label == "x" || !isEmpty (filterList (tree.nodes, marked))
+
+(** Subtree sizes, through a fold over a self-named map. *)
+size tree = foldList (mapList (tree.nodes, size), 1, \(total, part) => satAdd (total, part))
+
+leaf label = Tree(label = label, nodes = [])
+sample = Tree(label = "a", nodes = [Tree(label = "b", nodes = [leaf "c", leaf "x"]), leaf "d"])
+
+print "copied: ${spelled (copied sample)}\nspelled: ${spelled sample} ${spelled (leaf "solo")}\nmarked: ${marked sample} ${marked (leaf "x")} ${marked (leaf "y")}\nsize: ${size sample} ${size (leaf "one")}"

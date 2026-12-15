@@ -494,18 +494,27 @@ mod tests {
     fn one_failure_yields_one_located_diagnostic() {
         // An `if` is two arms over one scrutinee, and a call has
         // no position of its own, so its failure anchors at the enclosing function.
-        for (source, line) in [
-            ("fn f() = { let xs = [1]\n if xs { 1 } else { 2 } }\n", 2),
-            ("fn g(a: string) = a\nfn f() = g(1)\nprint(f())\n", 2),
+        for (source, line, fragment) in [
+            (
+                "fn f() = { let xs = [1]\n if xs { 1 } else { 2 } }\n",
+                2,
+                "The condition `xs` has type `List<int>`, but it must be `bool`.",
+            ),
+            (
+                "fn g(a: string) = a\nfn f() = g(1)\nprint(f())\n",
+                2,
+                "The types `string` and `int` do not match.",
+            ),
             (
                 "fn g(a: string) = a\n\nfn f() = {\n let y = g(1)\n y }\n",
                 4,
+                "The types `string` and `int` do not match.",
             ),
         ] {
             let errors = check_program(&program(source));
             assert_eq!(errors.len(), 1, "{source}: {errors:?}");
             let error = errors.first().expect("one error");
-            assert!(error.message.contains("do not match"), "{errors:?}");
+            assert!(error.message.contains(fragment), "{errors:?}");
             assert_eq!(error.position.map(|at| at.line), Some(line), "{source}");
         }
         // Two distinct failures of the same message at different places both stay.

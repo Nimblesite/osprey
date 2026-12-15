@@ -1,0 +1,7 @@
+// [BUILTIN-MIN-MAX-TYPE] `min` and `max` require two arguments of one numeric
+// type: strings, Result wrappers, and arities other than 2 are rejected.
+let a = min("x", "y")
+let b = min(Success { value: 1 }, Success { value: 2 })
+let c = min(1)
+let d = min(1, 2, 3)
+print("${a} ${b} ${c} ${d}")

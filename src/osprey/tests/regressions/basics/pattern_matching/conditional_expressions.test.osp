@@ -12,12 +12,10 @@ fn clamp(x) = if x > 10 { 10 } else { x }
 
 fn size(n) = if n >= 100 { "big" } else { "small" }
 
-fn negative(n) = {
+fn label(n) = if n < 0 {
     let shown = toString(n)
     "negative ${shown}"
-}
-
-fn label(n) = if n < 0 { negative(n) } else { "plain" }
+} else { "plain" }
 
 fn isBig(x) = "big" == (if x > 5 { "big" } else { "small" })
 

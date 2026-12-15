@@ -261,6 +261,7 @@ fn merge_run(clauses: Vec<Clause>, column: usize) -> Option<MlItem> {
         body: MlExpr::Match {
             scrutinee: Box::new(MlExpr::Ident(scrutinee)),
             arms,
+            pos,
         },
         pos,
     })
