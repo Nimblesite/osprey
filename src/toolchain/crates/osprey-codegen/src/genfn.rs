@@ -2,7 +2,12 @@
 //! calls then reuse emitted instantiations instead of duplicating nested bodies.
 //! Higher-order calls retain inline aliases and indirect closure dispatch.
 
+mod aliases;
 mod inline_lambda;
+#[cfg(test)]
+pub(crate) mod tests;
+use aliases::alias_target;
+pub(crate) use aliases::try_indirect;
 pub(crate) use inline_lambda::{called_only, inline_argument, tail_calls_param, InlineLambda};
 
 use crate::builder::Codegen;
@@ -79,6 +84,9 @@ fn checked_return(
 }
 
 /// Mutual recursion closes on the symbol registered before its body is lowered.
+/// A curried re-entry (`!rest.is_empty()`) declines spine inlining just like
+/// direct self-recursion, so the inner call specializes via [`crate::monofn`]
+/// and the remaining groups apply to its returned closure (#201).
 fn recursive_inline(
     cg: &mut Codegen,
     name: &str,
@@ -88,7 +96,7 @@ fn recursive_inline(
 ) -> Result<Option<Value>> {
     match (cg.fn_defs.get(name).cloned(), rest.is_empty()) {
         (Some((params, body, _)), true) => specialize_at(cg, name, &params, &body, args, named),
-        _ => Err(recursive_without_signature(name)),
+        _ => Ok(None),
     }
 }
 
@@ -215,13 +223,6 @@ fn specialize_at(
         .map(|(_, a)| a)
         .collect::<Vec<_>>();
     crate::monofn::specialize(cg, name, params, body, &exprs).map(Some)
-}
-
-fn recursive_without_signature(name: &str) -> crate::error::CodegenError {
-    crate::error::CodegenError::unsupported(format!(
-        "`{name}` is recursive but its signature is not fully inferred; \
-         annotate its parameters and return type so it is emitted as a real function"
-    ))
 }
 
 fn inline_body(
@@ -475,132 +476,5 @@ fn pair_args<'a>(
                     .map(|argument| (p, argument))
             })
             .collect()
-    }
-}
-
-/// When an argument is a bare name that is a callee (a function/builtin) rather
-/// than a bound value or a nullary constructor, return the callee it stands for
-/// so the parameter can redirect calls to it. A forwarded parameter of an
-/// enclosing inline is itself an alias: it resolves to that callee, not to its
-/// own name, which no symbol defines (#280).
-fn alias_target(cg: &Codegen, arg: &Expr) -> Option<String> {
-    match arg {
-        Expr::Identifier(n)
-            if cg.lookup(n).is_none()
-                && !cg.is_ctor(n)
-                && (cg.lambda_def(n).is_some() || !value_binding(cg, n)) =>
-        {
-            Some(cg.call_aliases.get(n).cloned().unwrap_or_else(|| n.clone()))
-        }
-        _ => None,
-    }
-}
-
-/// Whether `name` is a file-scope or handler-promoted binding holding a VALUE.
-///
-/// Absence from `lookup` does not mean "a bare callee name". Two ordinary
-/// bindings are deliberately not scope-bound: a `mut` a handler arm reads,
-/// which [EFFECTS-HANDLER-STATE] promotes to a heap cell, and a file-scope
-/// binding read from inside a function body, which lives in its module global
-/// ([`crate::globals`]). Reading either as a callee aliased it as a function,
-/// and codegen then demanded a signature the author never wrote. A global that
-/// really does hold a function keeps aliasing, which is what `let g = identity`
-/// needs.
-fn value_binding(cg: &Codegen, name: &str) -> bool {
-    cg.cell_slots.contains_key(name)
-        || (cg.module_globals.contains_key(name) && crate::globals::fn_type(cg, name).is_none())
-}
-
-/// If `name` is a function-typed local (a higher-order parameter or a let-bound
-/// function value), lower `f(x)` to a closure call: extract the fnptr from the
-/// cell `name` holds and call it with the cell as env ([`crate::closure`]).
-pub(crate) fn try_indirect(
-    cg: &mut Codegen,
-    name: &str,
-    args: &[Expr],
-    named: &[NamedArgument],
-) -> Result<Option<Value>> {
-    // A function value reached through a module global has no entry in this
-    // frame's tables; its ABI comes from the global's inferred type instead
-    // ([`crate::globals`]).
-    let Some(sig) = cg.fn_ptr_locals.get(name).cloned().or_else(|| {
-        crate::globals::fn_type(cg, name)
-            .as_ref()
-            .and_then(|t| Codegen::fn_value_sig(&cg.prog, t))
-    }) else {
-        return Ok(None);
-    };
-    let local = cg.cell_read(name).or_else(|| cg.lookup(name));
-    let Some(handle) = local.or_else(|| crate::globals::read(cg, name)) else {
-        return Ok(None);
-    };
-    crate::arc::share_cell_callee(cg, name, &handle);
-    let exprs = crate::expr::arg_exprs(args, named);
-    crate::closure::cell_call_exprs(cg, &handle.operand, &sig, &exprs).map(Some)
-}
-
-#[cfg(test)]
-pub(crate) mod tests {
-    use osprey_types::{names, Type};
-
-    #[test]
-    fn first_order_result_sharing_ignores_the_phantom_error_channel() {
-        let result = Type::con(names::RESULT, vec![Type::con("Term", vec![]), Type::Var(0)]);
-        assert!(super::closed_first_order(&result));
-    }
-
-    #[test]
-    fn result_sharing_still_requires_a_concrete_first_order_success_value() {
-        let unresolved = Type::con(names::RESULT, vec![Type::Var(0), Type::Var(1)]);
-        let closure = Type::Fun {
-            params: vec![],
-            ret: Box::new(Type::con(names::INT, vec![])),
-        };
-        let higher_order = Type::con(names::RESULT, vec![closure, Type::Var(0)]);
-        let fiber = Type::con(names::FIBER, vec![Type::con(names::STRING, vec![])]);
-        assert!(!super::closed_first_order(&unresolved));
-        assert!(!super::closed_first_order(&higher_order));
-        assert!(!super::closed_first_order(&fiber));
-    }
-    pub(crate) fn fanout_helpers() -> String {
-        use std::fmt::Write;
-        (1..=8).fold(String::new(), |mut source, depth| {
-            let previous = if depth == 1 {
-                "leaf".into()
-            } else {
-                format!("l{}", depth - 1)
-            };
-            writeln!(
-                source,
-                "fn l{depth}(x) = \"${{{previous}(x)}}${{{previous}(x)}}\""
-            )
-            .expect("in-memory source");
-            source
-        })
-    }
-
-    #[test]
-    fn result_fanout_shares_after_budget_and_preserves_higher_order_calls() {
-        let source = format!(
-            "fn leaf(x) = x\n{}fn checked(x) = Success {{ value: trim(x) }}\nfn apply(f, x) = f(x)\nlet warm = l8(\"z\")\nlet a = checked(\" one \")\nlet b = checked(\" two \")\nlet c = apply(|x| => x + \"!\", \"three\")\nprint(\"${{warm}} ${{a ?: \"error\"}} ${{b ?: \"error\"}} ${{c}}\")\n",
-            fanout_helpers()
-        );
-        let parsed = osprey_syntax::parse_program_for_path("result-fanout.osp", &source);
-        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
-        let ir = crate::compile_program(&parsed.program).expect("Result fanout must compile");
-        let definitions = symbol_lines(&ir, "define ", "@checked$mono");
-        let calls = symbol_lines(&ir, "call ", "@checked$mono");
-        assert_eq!(definitions, 1, "one shared checked body: {ir}");
-        assert_eq!(calls, 2, "both calls reuse the same checked body: {ir}");
-        assert!(
-            !ir.contains("@apply$mono"),
-            "higher-order aliases remain inline: {ir}"
-        );
-    }
-
-    fn symbol_lines(ir: &str, operation: &str, symbol: &str) -> usize {
-        ir.lines()
-            .filter(|line| line.contains(operation) && line.contains(symbol))
-            .count()
     }
 }
