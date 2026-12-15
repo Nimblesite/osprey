@@ -19,6 +19,7 @@ A program that passes `--check` and then fails in code generation is a false neg
 - [ ] [#574](https://github.com/Nimblesite/osprey/issues/574): the editor reports the 15 code-generation rejections the CLI reports.
 - [x] [#574](https://github.com/Nimblesite/osprey/issues/574): the `listContains` equality error is reported at its statement in the CLI and the editor, in both flavors (`here_use` in `comparison.rs`); known gaps 17 → 15.
 - [x] `de688fab0` [#201](https://github.com/Nimblesite/osprey/issues/201): `genfn`'s dead re-entry guard removed after curried mutual recursion declines spine inlining like direct self-recursion and specializes via `monofn` (failing closed via `monofn::unresolved` when return type is uninferred).
+- [ ] [#595](https://github.com/Nimblesite/osprey/issues/595): a saturated curried self-call in tail position (`tailed (satSub (n, 1)) acc`) runs as a loop in both flavors, as the tupled form does. Today 3,000,000 steps exhaust the stack.
 - [ ] [#371](https://github.com/Nimblesite/osprey/issues/371): compiler error modes: fastfail by default, all messages on request, yolo only by explicit flag and never in CI.
 
 ## 3. Parser, lexer and inference gaps

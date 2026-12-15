@@ -59,7 +59,7 @@ In this order:
 
 ### 4. Errors on the right line
 
-[#455](https://github.com/Nimblesite/osprey/issues/455) (showstopper) → [#513](https://github.com/Nimblesite/osprey/issues/513), [#402](https://github.com/Nimblesite/osprey/issues/402), [#496](https://github.com/Nimblesite/osprey/issues/496). Then checker and code generation agreeing: [#574](https://github.com/Nimblesite/osprey/issues/574), [#201](https://github.com/Nimblesite/osprey/issues/201), [#371](https://github.com/Nimblesite/osprey/issues/371). Then [#345](https://github.com/Nimblesite/osprey/issues/345) → [#465](https://github.com/Nimblesite/osprey/issues/465), [#464](https://github.com/Nimblesite/osprey/issues/464), [#530](https://github.com/Nimblesite/osprey/issues/530), [#433](https://github.com/Nimblesite/osprey/issues/433).
+[#455](https://github.com/Nimblesite/osprey/issues/455) (showstopper) → [#513](https://github.com/Nimblesite/osprey/issues/513), [#402](https://github.com/Nimblesite/osprey/issues/402), [#496](https://github.com/Nimblesite/osprey/issues/496). Then checker and code generation agreeing: [#574](https://github.com/Nimblesite/osprey/issues/574), [#201](https://github.com/Nimblesite/osprey/issues/201), [#595](https://github.com/Nimblesite/osprey/issues/595), [#371](https://github.com/Nimblesite/osprey/issues/371). Then [#345](https://github.com/Nimblesite/osprey/issues/345) → [#465](https://github.com/Nimblesite/osprey/issues/465), [#464](https://github.com/Nimblesite/osprey/issues/464), [#530](https://github.com/Nimblesite/osprey/issues/530), [#433](https://github.com/Nimblesite/osprey/issues/433).
 
 ### 5. Editor showstoppers
 
