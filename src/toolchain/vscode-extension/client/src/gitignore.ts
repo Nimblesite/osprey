@@ -7,15 +7,13 @@ interface IgnoreRule {
   readonly negated: boolean;
   readonly dirOnly: boolean;
   readonly anchored: boolean;
-  readonly regex: RegExp;
+  readonly steps: readonly Step[];
 }
 
 interface IgnoreCache {
   readonly rules: Map<string, readonly IgnoreRule[]>;
   readonly repoRoots: Map<string, string>;
 }
-
-const REGEX_META = /[.+^${}()|[\]\\]/;
 
 function stripTrailingSpaces(line: string): string {
   let end = line.length;
@@ -28,50 +26,93 @@ function stripTrailingSpaces(line: string): string {
   return line.slice(0, end);
 }
 
-function readCharClass(pattern: string, start: number): [string, number] | undefined {
-  let index = start + 1;
-  let negate = false;
-  if (pattern[index] === "!" || pattern[index] === "^") {
-    negate = true;
-    index += 1;
+/** One step of a glob: the character it takes, whether it may take more, and how many steps may be left out from here. */
+interface Step {
+  readonly takes: (ch: string) => boolean;
+  readonly repeats: boolean;
+  readonly skip: number;
+}
+
+const any = (): boolean => true;
+const notSlash = (ch: string): boolean => ch !== "/";
+const literal = (wanted: string): Step => ({ takes: (ch) => ch === wanted, repeats: false, skip: 0 });
+const run = (takes: Step["takes"]): Step => ({ takes, repeats: true, skip: 1 });
+/** `**` between slashes: no directory at all, or any number of them. */
+const DIRECTORIES: readonly Step[] = [{ takes: any, repeats: false, skip: 3 }, run(any), literal("/")];
+
+/** A class with a backwards range matches nothing, as in git. */
+function classTest(body: string, negate: boolean): Step["takes"] {
+  try {
+    const inside = new RegExp(`^[${body}]$`);
+    return (ch) => notSlash(ch) && inside.test(ch) !== negate;
+  } catch {
+    return () => false;
   }
-  const bodyStart = index;
+}
+
+function readCharClass(pattern: string, start: number): [Step[], number] | undefined {
+  const negate = pattern[start + 1] === "!" || pattern[start + 1] === "^";
+  const bodyStart = start + (negate ? 2 : 1);
+  let index = bodyStart;
   while (index < pattern.length) {
     if (pattern[index] === "\\" && index + 1 < pattern.length) index += 2;
     else if (pattern[index] === "]" && index > bodyStart) {
-      const inner = pattern.slice(bodyStart, index).replace(/\//g, "");
-      return [`[${negate ? "^" : ""}${inner}]`, index + 1];
+      const body = pattern.slice(bodyStart, index).replace(/[[\]^]/g, "\\$&");
+      return [[{ takes: classTest(body, negate), repeats: false, skip: 0 }], index + 1];
     } else index += 1;
   }
   return undefined;
 }
 
-function globToken(pattern: string, index: number): [string, number] {
-  if (pattern.startsWith("**/", index) && (index === 0 || pattern[index - 1] === "/")) return ["(?:.+/)?", index + 3];
-  if (pattern.startsWith("/**", index) && index + 3 === pattern.length) return ["/.*", index + 3];
-  if (pattern.startsWith("/**/", index)) return ["(?:/|/.+/)", index + 4];
-  if (pattern.startsWith("**", index)) return [".*", index + 2];
+/** Stars: two or more standing alone between slashes cross directories; any others stay inside one name. */
+function readStars(pattern: string, start: number): [readonly Step[], number] {
+  let end = start;
+  while (pattern[end] === "*") end += 1;
+  const alone = end - start > 1 && (start === 0 || pattern[start - 1] === "/");
+  if (alone && pattern[end] === "/") return [DIRECTORIES, end + 1];
+  return [[run(alone && end === pattern.length ? any : notSlash)], end];
+}
+
+function globToken(pattern: string, index: number): [readonly Step[], number] {
   const ch = pattern[index]!;
-  if (ch === "*") return ["[^/]*", index + 1];
-  if (ch === "?") return ["[^/]", index + 1];
-  if (ch === "\\" && index + 1 < pattern.length) return [escapeMeta(pattern[index + 1]!), index + 2];
-  if (ch === "[") return readCharClass(pattern, index) ?? ["\\[", index + 1];
-  return [escapeMeta(ch), index + 1];
+  if (ch === "*") return readStars(pattern, index);
+  if (ch === "?") return [[{ takes: notSlash, repeats: false, skip: 0 }], index + 1];
+  if (ch === "\\" && index + 1 < pattern.length) return [[literal(pattern[index + 1]!)], index + 2];
+  return (ch === "[" ? readCharClass(pattern, index) : undefined) ?? [[literal(ch)], index + 1];
 }
 
-function escapeMeta(ch: string): string {
-  return REGEX_META.test(ch) ? `\\${ch}` : ch;
-}
-
-function globToRegExp(pattern: string): RegExp {
-  let body = "";
+function globSteps(pattern: string): Step[] {
+  const steps: Step[] = [];
   let index = 0;
   while (index < pattern.length) {
-    const [token, next] = globToken(pattern, index);
-    body += token;
+    const [found, next] = globToken(pattern, index);
+    steps.push(...found);
     index = next;
   }
-  return new RegExp(`^${body}$`);
+  return steps;
+}
+
+/** Add `index` to `states`, with every later step reachable from it without taking a character. */
+function enter(steps: readonly Step[], states: Set<number>, index: number): void {
+  for (let at = index, skip = 1; skip > 0 && !states.has(at); at += skip) {
+    states.add(at);
+    skip = steps[at]?.skip ?? 0;
+  }
+}
+
+/** Follows every way to match at once, so no pattern in an untrusted workspace can make it backtrack. */
+function matches(steps: readonly Step[], text: string): boolean {
+  let states = new Set<number>();
+  enter(steps, states, 0);
+  for (const ch of text.split("")) {
+    const next = new Set<number>();
+    for (const at of states) {
+      const step = steps[at];
+      if (step?.takes(ch)) enter(steps, next, step.repeats ? at : at + 1);
+    }
+    states = next;
+  }
+  return states.has(steps.length);
 }
 
 function parseRule(rawLine: string): IgnoreRule | undefined {
@@ -84,7 +125,7 @@ function parseRule(rawLine: string): IgnoreRule | undefined {
   if (line === "") return undefined;
   const anchored = line.includes("/");
   if (line.startsWith("/")) line = line.slice(1);
-  return { negated, dirOnly, anchored, regex: globToRegExp(line) };
+  return { negated, dirOnly, anchored, steps: globSteps(line) };
 }
 
 function parseIgnoreFile(filePath: string): IgnoreRule[] {
@@ -103,7 +144,12 @@ function gitInfoExcludePath(repoRoot: string): string | undefined {
   try {
     if (fs.statSync(dotGit).isDirectory()) return path.join(dotGit, "info", "exclude");
     const match = /^gitdir:\s*(.+)\s*$/m.exec(fs.readFileSync(dotGit, "utf8"));
-    return match?.[1] ? path.resolve(repoRoot, match[1], "info", "exclude") : undefined;
+    if (!match?.[1]) return undefined;
+    const gitDir = path.resolve(repoRoot, match[1]);
+    // A linked worktree shares the main repository's excludes; a submodule has its own.
+    const shared = path.join(gitDir, "commondir");
+    const common = fs.existsSync(shared) ? fs.readFileSync(shared, "utf8").trim() : "";
+    return path.resolve(gitDir, common, "info", "exclude");
   } catch {
     return undefined;
   }
@@ -165,7 +211,7 @@ function isEntryIgnored(entryPath: string, isDir: boolean, repoRoot: string, cac
     const rel = posixRelative(dir, entryPath);
     for (const rule of rulesForDir(dir, repoRoot, cache)) {
       if (rule.dirOnly && !isDir) continue;
-      if (rule.regex.test(rule.anchored ? rel : name)) ignored = !rule.negated;
+      if (matches(rule.steps, rule.anchored ? rel : name)) ignored = !rule.negated;
     }
   }
   return ignored;

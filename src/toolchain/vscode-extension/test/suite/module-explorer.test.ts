@@ -539,9 +539,12 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
         "a/**/deep/",
         "tail/**",
         "mid**wild/",
+        "wide/x**y/",
         "set[0-9]/",
         "neg[!a-z]/",
         "bad[class/",
+        "back[z-a]wards/",
+        `${"*a".repeat(12)}*b/`,
         "escaped\\ space/",
         "\\#kept/",
         "",
@@ -557,9 +560,12 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
       "a/x/y/deep/app/osprey.toml": manifest("mid-glob-app"),
       "tail/sub/osprey.toml": manifest("tail-app"),
       "mid123wild/app/osprey.toml": manifest("double-star-app"),
+      "wide/x/1/y/osprey.toml": manifest("stars-stay-in-one-name"),
+      "wide/x1y/app/osprey.toml": manifest("stars-in-one-name"),
       "set7/app/osprey.toml": manifest("charclass-app"),
       "neg9/app/osprey.toml": manifest("negclass-app"),
       "bad[class/app/osprey.toml": manifest("unclosed-class-app"),
+      [`${"a".repeat(40)}/app/osprey.toml`]: manifest("many-stars-app"),
       "escaped space/app/osprey.toml": manifest("escaped-space-app"),
       "#kept/app/osprey.toml": manifest("hash-app"),
       "local_only/app/osprey.toml": manifest("excluded-app"),
@@ -583,9 +589,12 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
       "a/x/y/deep/app/osprey.toml",
       "tail/sub/osprey.toml",
       "mid123wild/app/osprey.toml",
+      "wide/x/1/y/osprey.toml",
+      "wide/x1y/app/osprey.toml",
       "set7/app/osprey.toml",
       "neg9/app/osprey.toml",
       "bad[class/app/osprey.toml",
+      `${"a".repeat(40)}/app/osprey.toml`,
       "escaped space/app/osprey.toml",
       "#kept/app/osprey.toml",
       "local_only/app/osprey.toml",
@@ -601,8 +610,8 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
       const found = await workspaceProjects();
       assert.deepStrictEqual(
         found.map((dir) => path.relative(repo, dir).split(path.sep).join("/")),
-        ["other/src/osprey/examples/gpui/ok", "src/coverage/app", "sub/kept"],
-        "anchored, unanchored, glob, nested .gitignore, escaped # and .git/info/exclude rules all apply; negated child cannot resurrect ignored parent",
+        [`${"a".repeat(40)}/app`, "other/src/osprey/examples/gpui/ok", "src/coverage/app", "sub/kept", "wide/x/1/y"],
+        "a pattern of many stars answers at once, a backwards range drops no other rule, and anchored, unanchored, glob, nested .gitignore, escaped # and .git/info/exclude rules all apply; negated child cannot resurrect ignored parent",
       );
 
       // Untrusted plainSources also skips gitignored sources.
@@ -660,31 +669,39 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
       fs.rmSync(repo, { recursive: true, force: true });
     }
 
-    // A linked-worktree `.git` file (`gitdir: ...`) and a non-git folder both work cleanly.
+    // A `.git` file (`gitdir: ...`) leads to its own excludes in a submodule ("tree") and to the
+    // main repository's in a linked worktree ("linked").
     const worktree = project({
       "gitdir/info/exclude": "wt_hidden/\n",
       "tree/.git": "gitdir: ../gitdir\n",
       "tree/wt_hidden/app/osprey.toml": manifest("wt-hidden"),
       "tree/wt_kept/osprey.toml": manifest("wt-kept"),
+      "main/info/exclude": "wt_hidden/\n",
+      "main/worktrees/linked/commondir": "../..\n",
+      "linked/.git": "gitdir: ../main/worktrees/linked\n",
+      "linked/wt_hidden/app/osprey.toml": manifest("linked-hidden"),
+      "linked/wt_kept/osprey.toml": manifest("linked-kept"),
     });
-    const wtRoot = path.join(worktree, "tree");
-    const restoreWt = stubWorkspaceFolder({ uri: vscode.Uri.file(wtRoot), name: "tree", index: 0 });
-    const findWt = sinon.stub(vscode.workspace, "findFiles");
-    try {
-      findWt.resolves([
-        vscode.Uri.file(path.join(wtRoot, "wt_hidden/app/osprey.toml")),
-        vscode.Uri.file(path.join(wtRoot, "wt_kept/osprey.toml")),
-      ]);
-      const foundWt = await workspaceProjects();
-      assert.deepStrictEqual(
-        foundWt.map((dir) => path.relative(wtRoot, dir).split(path.sep).join("/")),
-        ["wt_kept"],
-        "a `.git` gitdir pointer resolves info/exclude",
-      );
-    } finally {
-      findWt.restore();
-      restoreWt();
-      fs.rmSync(worktree, { recursive: true, force: true });
+    for (const checkout of ["tree", "linked"]) {
+      const wtRoot = path.join(worktree, checkout);
+      const restoreWt = stubWorkspaceFolder({ uri: vscode.Uri.file(wtRoot), name: checkout, index: 0 });
+      const findWt = sinon.stub(vscode.workspace, "findFiles");
+      try {
+        findWt.resolves([
+          vscode.Uri.file(path.join(wtRoot, "wt_hidden/app/osprey.toml")),
+          vscode.Uri.file(path.join(wtRoot, "wt_kept/osprey.toml")),
+        ]);
+        const foundWt = await workspaceProjects();
+        assert.deepStrictEqual(
+          foundWt.map((dir) => path.relative(wtRoot, dir).split(path.sep).join("/")),
+          ["wt_kept"],
+          `a \`.git\` gitdir pointer resolves info/exclude (${checkout})`,
+        );
+      } finally {
+        findWt.restore();
+        restoreWt();
+      }
     }
+    fs.rmSync(worktree, { recursive: true, force: true });
   });
 });
