@@ -276,6 +276,17 @@ pub(crate) fn positioned(value: Expr, position: Option<Position>) -> Expr {
     }
 }
 
+/// A conditional form's condition, anchored where it is written so a type error
+/// names it ([TYPE-ERROR-LOCATED]). An operator is left bare: a binary one carries
+/// its own position, and the termination, staging and tail-call passes read the
+/// comparison in place.
+pub(crate) fn condition(value: Expr, position: Position) -> Expr {
+    match value {
+        Expr::Binary { .. } | Expr::Unary { .. } | Expr::Bool(_) | Expr::Block { .. } => value,
+        unlocated => positioned(unlocated, Some(position)),
+    }
+}
+
 /// A record field's type in the canonical spelling [`osprey_ast::TypeField`]
 /// stores, shared by every frontend that lowers typed annotations.
 pub(crate) fn field_type(ty: &TypeExpr) -> String {

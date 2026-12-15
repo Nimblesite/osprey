@@ -16,11 +16,14 @@ use osprey_ast::{Expr, MatchArm, Pattern};
 use std::collections::{BTreeMap, HashMap};
 
 mod alternatives;
+pub(crate) mod conditions;
 mod constructors;
 mod erased_type;
 mod exhaustive;
 mod joins;
 mod structural;
+#[cfg(test)]
+mod tests_conditions;
 #[cfg(test)]
 mod tests_constructors;
 #[cfg(test)]
@@ -57,7 +60,8 @@ impl Checker {
     }
 
     pub(crate) fn infer_match(&mut self, value: &Expr, arms: &[MatchArm], env: &TypeEnv) -> Type {
-        let disc = self.infer_expr(value, env);
+        let found = self.infer_expr(value, env);
+        let disc = self.condition_type(value, arms, found);
         let carrier = self
             .value_carries_capability(value, env)
             .map(|(cap, _)| cap);

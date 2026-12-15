@@ -17,6 +17,7 @@ impl Checker {
             constants: Vec::new(),
             union_variants: HashMap::new(),
             fn_params: crate::staging::signal_parameter_names(),
+            condition_params: HashMap::new(),
             fn_sigs: HashMap::new(),
             handler_factories: HashSet::new(),
             lambda_tys: Vec::new(),

@@ -221,7 +221,7 @@ impl Lowerer<'_> {
         rest: Option<&[&Statement<'_>]>,
         tail: bool,
     ) -> Result<Expr> {
-        let condition = self.expr(&branch.test)?;
+        let condition = self.condition(&branch.test)?;
         let then = self.branch(&branch.consequent, tail)?;
         let otherwise = match (&branch.alternate, rest) {
             (Some(alternate), _) => self.branch(alternate, tail)?,

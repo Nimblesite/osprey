@@ -186,10 +186,17 @@ impl Lowerer<'_> {
     /// the `false` arm.
     fn lower_if(&self, node: Node<'_>) -> Expr {
         crate::desugar::bool_match(
-            self.lower_expr_field(node, "condition"),
+            self.lower_condition(node, self.lower_expr_field(node, "condition")),
             self.lower_expr_field(node, "consequence"),
             self.lower_expr_field(node, "alternative"),
         )
+    }
+
+    /// A condition anchored where it is written, so its type error names it
+    /// ([TYPE-ERROR-LOCATED]).
+    fn lower_condition(&self, node: Node<'_>, condition: Expr) -> Expr {
+        let written = node.child_by_field_name("condition").unwrap_or(node);
+        crate::desugar::condition(condition, self.pos(written))
     }
 
     /// `cond ? then : else` desugars to a boolean match. The Elvis spelling
@@ -228,7 +235,11 @@ impl Lowerer<'_> {
         }
         let else_expr = self.lower_expr_field(node, "else");
         match node.child_by_field_name("then") {
-            Some(n) => crate::desugar::bool_match(condition, self.lower_expr(n), else_expr),
+            Some(n) => crate::desugar::bool_match(
+                self.lower_condition(node, condition),
+                self.lower_expr(n),
+                else_expr,
+            ),
             None => crate::desugar::result_default(condition, else_expr),
         }
     }

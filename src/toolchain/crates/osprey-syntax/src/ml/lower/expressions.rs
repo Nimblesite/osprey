@@ -383,7 +383,7 @@ fn lower_perform(effect: String, operation: String, args: Vec<MlExpr>, pos: Posi
 /// Implements [FLAVOR-ML-IF]: the same Boolean match Default's `if` lowers to.
 fn lower_if(condition: MlExpr, then: MlExpr, otherwise: MlExpr, pos: Position) -> Expr {
     crate::desugar::bool_match(
-        crate::desugar::positioned(lower_expr(condition), Some(pos)),
+        crate::desugar::condition(lower_expr(condition), pos),
         lower_expr(then),
         lower_expr(otherwise),
     )

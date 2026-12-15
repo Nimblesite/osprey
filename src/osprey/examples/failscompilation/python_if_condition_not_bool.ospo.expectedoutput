@@ -1,0 +1,3 @@
+4:7: The condition `n` has type `int`, but it must be `bool`. Compare it, for example `n != 0`.
+12:9: The condition `n` has type `int`, but it must be `bool`. Compare it, for example `n != 0`.
+18:16: The condition `n` has type `int`, but it must be `bool`. Compare it, for example `n != 0`.

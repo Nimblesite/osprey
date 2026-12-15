@@ -1,0 +1,8 @@
+// osprey: flavor=typescript
+// A condition is a `bool`; an `int` is never truthy (#513).
+const big = (n: int): int => {
+  if (n) { return 1; }
+  return 0;
+};
+const some = (n: int): int => n ? 1 : 0;
+console.log(`${big(5)} ${some(1)}`);

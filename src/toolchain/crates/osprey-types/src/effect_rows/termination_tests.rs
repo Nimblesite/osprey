@@ -83,3 +83,32 @@ fn structural_recursion_tracks_aliases_named_args_assignments_and_local_handlers
         "may run forever",
     );
 }
+
+/// A bounded recursion is proved finite in every flavor: ML once hid the
+/// comparison in an anchor block, so `spawn` refused what Default accepted.
+#[test]
+fn a_bounded_walk_spawns_in_every_flavor() {
+    use crate::testutil::{accepts, typecheck};
+    use osprey_syntax::Flavor;
+    accepts(
+        Flavor::Ml,
+        "realWalk : (int, int) -> int\n\
+         realWalk (i, n) = if i < n => realWalk (wrapAdd (i, 1), n) else i\n\
+         realDown : int -> int\n\
+         realDown i = if i > 0 => realDown (satSub (i, 1)) else i\n\
+         a = spawn (realWalk (0, 10))\n\
+         b = spawn (realDown 10)\n",
+    );
+    let unbounded = typecheck(
+        Flavor::Ml,
+        "walk : (int, int) -> int\n\
+         walk (i, n) = if i < n => walk (i, n) else i\n\
+         a = spawn (walk (0, 10))\n",
+    );
+    assert!(
+        unbounded
+            .iter()
+            .any(|e| e.message.contains("may run forever")),
+        "{unbounded:?}"
+    );
+}

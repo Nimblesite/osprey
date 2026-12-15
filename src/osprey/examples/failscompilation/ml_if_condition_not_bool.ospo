@@ -1,5 +1,9 @@
-// [FLAVOR-ML-IF] An `if` condition must be a `bool`, as in a Boolean match.
+// [FLAVOR-ML-IF] A condition that is an `int` is refused where it is written,
+// and a call that breaks an inferred condition parameter is told why (#513).
 // osprey: flavor=ml
 sign n = if n => 1 else 0
+
+big : int -> int
+big n = if n => 1 else 0
 
 print (toString (sign 5))

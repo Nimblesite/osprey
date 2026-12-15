@@ -1,0 +1,3 @@
+5:20: The condition `n` has type `int`, but it must be `bool`. Compare it, for example `n != 0`.
+7:22: The condition `s` has type `string`, but it must be `bool`. Write a comparison that gives `true` or `false`.
+9:0: This call passes `int` for `n`, but `sign` uses `n` as a condition on line 3, so it must be `bool`. Pass a `bool`, or compare `n` in that condition.

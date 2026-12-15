@@ -72,6 +72,13 @@ impl Checker {
         env.insert(name, Scheme::mono(Type::fun(params, ret)));
     }
 
+    /// The parameter types pass one gave `name`, shared with its body.
+    pub(crate) fn signature_parameters(&self, name: &str) -> Vec<Type> {
+        self.fn_sigs
+            .get(name)
+            .map_or_default(|(params, _)| params.clone())
+    }
+
     /// Record a function/extern's positional parameter names (for named-argument
     /// reordering at call sites). Generic over the two parameter node types,
     /// which both carry a `name`.

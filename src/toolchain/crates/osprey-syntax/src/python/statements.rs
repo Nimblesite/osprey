@@ -336,7 +336,7 @@ impl Lowerer<'_> {
     }
 
     fn if_branches(&mut self, node: Node<'_>, tail: bool, join: Option<&Expr>) -> Result<Expr> {
-        let condition = self.expr(Self::field(node, "condition")?)?;
+        let condition = self.condition(Self::field(node, "condition")?)?;
         let then = self.branch(Self::field(node, "consequence")?, tail, join)?;
         let alternatives: Vec<_> = children(node)
             .into_iter()
@@ -367,7 +367,7 @@ impl Lowerer<'_> {
         if node.kind() == "else_clause" {
             return self.branch(Self::field(*node, "body")?, tail, join);
         }
-        let condition = self.expr(Self::field(*node, "condition")?)?;
+        let condition = self.condition(Self::field(*node, "condition")?)?;
         let then = self.branch(Self::field(*node, "consequence")?, tail, join)?;
         Ok(crate::desugar::positioned(
             crate::desugar::bool_match(condition, then, self.alternatives(rest, tail, join)?),

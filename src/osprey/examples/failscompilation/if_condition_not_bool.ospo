@@ -1,0 +1,9 @@
+// [GRAMMAR-IF-ELSE] A condition that is not a `bool` is refused where it is
+// written, and a call that breaks an inferred condition parameter is told why (#513).
+fn sign(n) = if n { 1 } else { 0 }
+
+fn big(n: int) = if n { 1 } else { 0 }
+
+fn named(s: string) = s ? 1 : 0
+
+print(toString(sign(5)))
