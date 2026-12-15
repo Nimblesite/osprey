@@ -2,7 +2,7 @@
 
 This is the order in which Osprey's open plans and issues get worked. [`/choose-work-item`](../../.agents/skills/choose-work-item/SKILL.md) and [`/factory`](../../.agents/skills/factory/SKILL.md) read it first: take the highest workstream that still has unclaimed work, and inside it follow the listed order. The picture of the same issues is [the issue graph](https://www.ospreylang.dev/docs/issue-graph/).
 
-Snapshot: 2026-12-15, v0.43.0, 93 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
+Snapshot: 2026-12-15, v0.43.0, 94 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
 
 ## Rules
 
@@ -65,7 +65,7 @@ In this order:
 
 - [#442](https://github.com/Nimblesite/osprey/issues/442) (showstopper) → [#502](https://github.com/Nimblesite/osprey/issues/502): Test Explorer.
 - [#344](https://github.com/Nimblesite/osprey/issues/344) (showstopper): native editor focus on macOS.
-- [#385](https://github.com/Nimblesite/osprey/issues/385) → [#445](https://github.com/Nimblesite/osprey/issues/445), [#497](https://github.com/Nimblesite/osprey/issues/497): Modules view. [#499](https://github.com/Nimblesite/osprey/issues/499), [#384](https://github.com/Nimblesite/osprey/issues/384), [#587](https://github.com/Nimblesite/osprey/issues/587).
+- [#385](https://github.com/Nimblesite/osprey/issues/385) → [#445](https://github.com/Nimblesite/osprey/issues/445), [#497](https://github.com/Nimblesite/osprey/issues/497), [#597](https://github.com/Nimblesite/osprey/issues/597): Modules view. [#499](https://github.com/Nimblesite/osprey/issues/499), [#384](https://github.com/Nimblesite/osprey/issues/384), [#587](https://github.com/Nimblesite/osprey/issues/587).
 - [Package registry selection](tooling/package-registry-selection.md): [#479](https://github.com/Nimblesite/osprey/issues/479).
 - [Checked examples and tutorials](tooling/checked-examples-and-video-tutorials.md): [#159](https://github.com/Nimblesite/osprey/issues/159). [#429](https://github.com/Nimblesite/osprey/issues/429) is Native's workbench.
 
