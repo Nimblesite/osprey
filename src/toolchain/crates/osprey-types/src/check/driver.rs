@@ -73,6 +73,16 @@ impl CheckedProgram {
         }
     }
 
+    /// Arms that catch a failure without naming it ([ERR-MATCH]).
+    #[must_use]
+    pub fn implicit_failures(&self) -> &[crate::TypeWarning] {
+        &self
+            .source_types
+            .as_ref()
+            .unwrap_or(&self.types)
+            .implicit_failures
+    }
+
     /// Redundant annotations for the checked source program, reusing its
     /// baseline snapshot when available ([ANALYZER-PERF-BASELINE]).
     #[must_use]

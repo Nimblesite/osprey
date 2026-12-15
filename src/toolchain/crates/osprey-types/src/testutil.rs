@@ -87,6 +87,20 @@ pub(crate) fn bad_with(src: &str, needle: &str) {
     rejects_with(Flavor::Default, src, needle);
 }
 
+/// Assert a Default-flavor snippet is well-typed and warns, for `arms` of its
+/// arms, that they catch a failure without naming it ([ERR-MATCH]).
+pub(crate) fn catches_implicitly(src: &str, arms: usize) {
+    ok(src);
+    let program = parses(Flavor::Default, src);
+    let found = crate::check_and_publish(&program, &[]).map(|checked| {
+        let warnings = checked.implicit_failures().iter();
+        warnings
+            .filter(|w| w.message.contains("without explicitly handling it"))
+            .count()
+    });
+    assert_eq!(found, Ok(arms), "{src}");
+}
+
 /// Assert the PARSER rejects `src` with a syntax error containing `needle`. The
 /// frontend is where some spellings are refused outright (a variance marker at
 /// a call site, an empty type-argument list), so [`rejects_with`] cannot express

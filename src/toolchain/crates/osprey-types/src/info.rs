@@ -93,6 +93,8 @@ pub(crate) type TopLevelLetKey = (String, Option<(u32, u32)>);
 /// union memberships.
 #[derive(Debug, Clone, Default)]
 pub struct ProgramTypes {
+    /// Arms that catch a failure without naming it ([ERR-MATCH]).
+    pub(crate) implicit_failures: Arc<[crate::TypeWarning]>,
     pub(crate) failure_binders: Arc<std::collections::HashSet<((u32, u32), String)>>,
     /// Checked signal metadata at source callee identities, before discharge.
     pub(crate) signal_queries: Arc<HashMap<usize, EffectRequirements>>,

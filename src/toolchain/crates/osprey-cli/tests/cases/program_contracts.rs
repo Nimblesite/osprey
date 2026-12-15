@@ -314,6 +314,8 @@ fn the_source_graph_names_each_sources_namespaces_modules_and_members() {
 
 /// `--warnings-as-errors` keeps the warning text and fails; the default stays
 /// advisory, `--no-warnings` stays silent, and errors fail as ever.
+#[path = "implicit_failure.rs"]
+mod implicit_failure;
 #[path = "lint_contracts.rs"]
 mod lint_contracts;
 

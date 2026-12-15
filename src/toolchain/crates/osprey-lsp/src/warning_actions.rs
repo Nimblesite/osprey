@@ -43,6 +43,7 @@ pub(crate) struct Warnings {
     pub(crate) redundant: Vec<RedundantAnnotation>,
     pub(crate) unused: Vec<osprey_types::UnusedSymbol>,
     pub(crate) callbacks: Vec<osprey_types::TypeWarning>,
+    pub(crate) implicit_failures: Vec<osprey_types::TypeWarning>,
 }
 
 impl Warnings {
@@ -52,6 +53,7 @@ impl Warnings {
             redundant: Vec::new(),
             unused: Vec::new(),
             callbacks: Vec::new(),
+            implicit_failures: Vec::new(),
         }
     }
 
@@ -65,6 +67,7 @@ impl Warnings {
             redundant: checked.redundant_annotation_sites(|_| true, contract),
             unused: checked.unused_symbols_for(contract),
             callbacks: checked.redundant_callbacks(),
+            implicit_failures: checked.implicit_failures().to_vec(),
         }
     }
 
@@ -76,6 +79,7 @@ impl Warnings {
     ) -> Self {
         Self {
             unused: checked.unused_symbols_for(contract),
+            implicit_failures: checked.implicit_failures().to_vec(),
             ..Self::none()
         }
     }
@@ -121,7 +125,7 @@ impl Analysis {
             self.add_annotation(source, &site, &edits, encoding);
         }
         self.add_unused(source, &warnings.unused, flavor, encoding, locate);
-        for warning in &warnings.callbacks {
+        for warning in warnings.callbacks.iter().chain(&warnings.implicit_failures) {
             if let Some(position) = warning.position.and_then(locate) {
                 self.diagnostics.push(crate::diagnostics::warning(
                     source,

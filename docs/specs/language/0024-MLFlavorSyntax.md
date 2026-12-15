@@ -402,7 +402,7 @@ field names shared with Default positional unions.
 
 ## Match
 
-`[FLAVOR-ML-MATCH]` A match has an indented list of `pattern => body` arms. A catch-all cannot match a `Error` ([ERR-MATCH](0007-PatternMatching.md#handling-a-failure--err-match); proved in [`ErrorModelKernelProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/ErrorModelKernelProofs.lean) and [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `wildcard_reaching_failure_always_rejected`).
+`[FLAVOR-ML-MATCH]` A match has an indented list of `pattern => body` arms. A catch-all that covers an `Error` is the `implicit-failure` warning ([ERR-MATCH](0007-PatternMatching.md#handling-a-failure--err-match); proved in [`ErrorModelKernelProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/ErrorModelKernelProofs.lean) and [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `wildcard_reaching_failure_always_rejected`).
 
 ```osprey-ml
 label result =

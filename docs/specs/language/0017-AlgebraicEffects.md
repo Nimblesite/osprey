@@ -702,7 +702,7 @@ Six rules closed the gaps in the signed error model. Each is proved in [`GapReso
 
 | ID | Rule |
 | --- | --- |
-| `[ERR-MODEL-GAPS-PATTERN]` | Where a `match` arm names a `Result` constructor, every reachable failure needs explicit coverage. The same holds for the named cases of a closed union inside an `Error` payload. A wildcard-only match leaves the requirement inactive ([ERR-MATCH](0007-PatternMatching.md#handling-a-failure--err-match), [`FailurePatternProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/FailurePatternProofs.lean)). |
+| `[ERR-MODEL-GAPS-PATTERN]` | Where a `match` arm names a `Result` constructor, an arm that covers a reachable failure without naming it is the `implicit-failure` warning. The same holds for the named cases of a closed union inside an `Error` payload. A wildcard-only match leaves the requirement inactive ([ERR-MATCH](0007-PatternMatching.md#handling-a-failure--err-match), [`FailurePatternProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/FailurePatternProofs.lean)). |
 | `[ERR-MODEL-GAPS-FINALLY]` | `try { body } finally { cleanup }` (Default) and the indented `try` / `finally` blocks (ML) desugar to the sealed `Arith` handler with its `finally` clause ([`TryFinallyProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/TryFinallyProofs.lean)). |
 | `[ERR-MODEL-GAPS-EXTERN]` | Default and ML `extern … ![]` and Python `@extern` with `@requires()` declare termination. Omitting the row propagates `div` through callers. |
 | `[ERR-MODEL-GAPS-CLOCK]` | A timed spawn evaluates its budget once in the caller, stores a saturated monotonic cutoff and returns `Result<T, DeadlineExceeded>` through ordinary `await`. |

@@ -48,6 +48,10 @@ pub(crate) fn collect(
     } else {
         of(input.program(), &contract, &owned, analyse, checked)
     };
+    warnings.extend(checked.iter().flat_map(|solved| {
+        let arms = solved.implicit_failures().iter();
+        arms.filter(|arm| owned(arm.position)).cloned()
+    }));
     warnings.extend(input.source_warnings());
     in_source_order(&mut warnings);
     warnings

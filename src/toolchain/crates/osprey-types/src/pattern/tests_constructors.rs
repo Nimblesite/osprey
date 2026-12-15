@@ -376,10 +376,6 @@ fn top_level_list_or_open_row_and_nested_any_matches_enforce_exhaustiveness() {
             "Error",
         ),
         (
-            "fn badResListWild(xs: List<Result<int, ArithFault>>) -> int = match xs {\n  [] => 0\n  [Success { value }, ..._] => value\n  _ => 0\n}\n",
-            "without explicitly handling it",
-        ),
-        (
             "fn badAnyList(xs: List<any>) -> string = match xs {\n  [] => \"empty\"\n  [n: int, ..._] => toString(n)\n}\n",
             "`[_, ..._]`",
         ),
@@ -422,6 +418,7 @@ fn top_level_list_or_open_row_and_nested_any_matches_enforce_exhaustiveness() {
     ] {
         bad_with(source, expected);
     }
+    crate::testutil::catches_implicitly("fn badResListWild(xs: List<Result<int, ArithFault>>) -> int = match xs {\n  [] => 0\n  [Success { value }, ..._] => value\n  _ => 0\n}\n", 1);
     // Exhaustive controls stay accepted across every form.
     ok("type Rec = { a: int, b: int }\n\
         fn listBoth(xs: List<string>) -> string = match xs {\n  [] => \"empty\"\n  [h, ..._] => h\n}\n\

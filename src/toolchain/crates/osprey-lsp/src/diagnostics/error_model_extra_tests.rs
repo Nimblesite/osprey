@@ -37,7 +37,7 @@ fn find_diag_at(
     found
 }
 
-fn assert_diag_at(
+pub(super) fn assert_diag_at(
     uri: &str,
     source: &str,
     severity: Severity,
@@ -46,6 +46,24 @@ fn assert_diag_at(
     needles: &[&str],
 ) {
     drop(find_diag_at(uri, source, severity, code, line, needles));
+}
+
+/// The arm is advice, reported once, and the file has no error ([ERR-MATCH]).
+pub(super) fn assert_implicit_failure_at(uri: &str, source: &str, line: u32, needles: &[&str]) {
+    assert_diag_at(
+        uri,
+        source,
+        Severity::Warning,
+        "implicit-failure",
+        line,
+        needles,
+    );
+    let diags = compute(source, uri, U16);
+    let reported = diags
+        .iter()
+        .filter(|d| d.code.as_deref() == Some("implicit-failure"));
+    assert_eq!(reported.count(), 1, "{uri}: {diags:?}");
+    assert_clean(uri, source);
 }
 
 fn assert_clean(uri: &str, source: &str) {
@@ -137,21 +155,21 @@ fn deadline_exceeded_result_requires_explicit_match_in_all_flavors() {
         (
             DEF,
             "fn run() -> int = {\n    let f = spawn(deadline: 50) 1\n    match await(f) {\n        Success { value } => value\n        _ => 0\n    }\n}\n",
-            "type-error",
+            "implicit-failure",
             4,
             &["Error", "Match the failure explicitly"],
         ),
         (
             ML,
             "run () =\n    f = spawn (deadline: 50) 1\n    match await f\n        Success value => value\n        _ => 0\n",
-            "type-error",
+            "implicit-failure",
             4,
             &["Error", "Match the failure explicitly"],
         ),
         (
             PY,
             "# osprey: flavor=python\ndef run() -> int:\n    f = spawn(lambda: 1, deadline=50)\n    match await_fiber(f):\n        case Success(value=v):\n            return v\n        case _:\n            return 0\n",
-            "type-error",
+            "implicit-failure",
             6,
             &["Error", "Match the failure explicitly"],
         ),
@@ -164,7 +182,10 @@ fn deadline_exceeded_result_requires_explicit_match_in_all_flavors() {
         ),
     ];
     for (uri, source, code, line, needles) in cases {
-        assert_diag_at(uri, source, Severity::Error, code, line, needles);
+        match code {
+            "implicit-failure" => assert_implicit_failure_at(uri, source, line, needles),
+            _ => assert_diag_at(uri, source, Severity::Error, code, line, needles),
+        }
     }
     for (uri, source) in [
         (

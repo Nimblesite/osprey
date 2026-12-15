@@ -29,7 +29,7 @@ A Result binder's spelling never changes the constructor's payload role. A `Succ
 
 ## Union patterns
 
-A bare variant name matches that variant and binds nothing, whether or not the variant carries a payload — except `Error` under [ERR-MATCH](#handling-a-failure--err-match), which requires an explicit `error` field. A payload has two destructuring forms, and the **form written** — not how the payload was declared — decides how binders map onto slots:
+A bare variant name matches that variant and binds nothing, whether or not the variant carries a payload — except `Error` under [ERR-MATCH](#handling-a-failure--err-match), where the `implicit-failure` lint asks for an explicit `error` field. A payload has two destructuring forms, and the **form written** — not how the payload was declared — decides how binders map onto slots:
 
 - `Ctor { a, b }` binds each binder to the field of that same name, independent
   of their order in the pattern.
@@ -276,7 +276,7 @@ TypeScript keeps rejecting fallthrough out of a case that has statements ([FLAVO
 ## Exhaustiveness and unreachable arms [TYPE-MATCH-EXHAUSTIVE]
 
 A match over `bool`, `Result`, or a known union must cover every case.
-[ERR-MATCH](#handling-a-failure--err-match) restricts catch-alls for `Result`.
+[ERR-MATCH](#handling-a-failure--err-match) warns about catch-alls for `Result`.
 Literal arms never cover a number or a
 `string`, so a match over one needs a `_` or binding arm, and a match with no
 arms covers nothing; the checker rejects both rather than let an unmatched value
@@ -311,7 +311,7 @@ match calculation {
 
 ### Handling a failure — [ERR-MATCH]
 
-Payloads are ordinary types. At each position where an arm names a `Result` constructor, every reachable failure must match `Error` with an explicit `error` field. A wildcard, binding, omitted field, rest pattern or or-pattern alternative that covers such a failure is a compile error. Within a single `match`, at any payload position where a `Error` arm names a case of a closed union, every reachable case there must be named explicitly — a sibling wildcard or catch-all covering remaining cases of that closed union inside `Error` is a compile error. A wildcard remains valid when the whole payload is ignored (`Error { message: _ }`) and no sibling arm inspects cases of that union. A separate `match` on a bound payload uses ordinary exhaustiveness; the check follows structural patterns within the match and tracks no origin through bindings or calls.
+Payloads are ordinary types. At each position where an arm names a `Result` constructor, every reachable failure should match `Error` with an explicit `error` field. A wildcard, binding, omitted field, rest pattern or or-pattern alternative that covers such a failure still compiles and runs, and the compiler reports the `implicit-failure` lint at that arm: a warning by default, and an error where a project sets `implicit-failure = "deny"` ([LINT-LEVELS](0026-DocumentationComments.md)). A failure no arm covers is always a compile error. Within a single `match`, at any payload position where a `Error` arm names a case of a closed union, every reachable case there should be named explicitly: a sibling wildcard or catch-all covering remaining cases of that closed union inside `Error` is the same lint. A wildcard remains valid when the whole payload is ignored (`Error { message: _ }`) and no sibling arm inspects cases of that union. A separate `match` on a bound payload uses ordinary exhaustiveness; the check follows structural patterns within the match and tracks no origin through bindings or calls.
 
 ```osprey
 type LoadError = Arith { fault: ArithFault } | Parse { at: int }
@@ -330,11 +330,11 @@ When an exported `LoadError = NotFound | Parse` gains `Timeout`, an unchanged co
 | Consumer | Result |
 | --- | --- |
 | Names `NotFound` and `Parse` | Rejected, naming `Timeout` |
-| Names `NotFound` beside `Error { message: _ }` in the same `match` | Rejected: closed union inspected inside `Error` cannot use a catch-all |
+| Names `NotFound` beside `Error { message: _ }` in the same `match` | Accepted with an `implicit-failure` warning naming `Timeout` |
 | Ignores the whole payload (`Error { message: _ }` alone) or matches bound `error` separately | Accepted |
 | Names `NotFound`, `Parse` and `Timeout` | Accepted |
 
-[`cross_module_exhaustiveness.sh`](../../../src/toolchain/benchmarks/proof/error-model/probes/cross_module_exhaustiveness.sh) runs each consumer against a separately compiled provider in every flavor. Kernel-checked proofs: [`Draft7AdversarialProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/Draft7AdversarialProofs.lean) (`rule7_value_check_rejects_iff_unwritten_failure_reachable`), [`ErrorModelKernelProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/ErrorModelKernelProofs.lean) (`result_match_rejects_catch_all_reaching_failure`, `guarded_failure_does_not_discharge_catch_all`), [`TrySurfaceProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/TrySurfaceProofs.lean) (`new_case_breaks_every_strict_match`), [`FailurePatternProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/FailurePatternProofs.lean) (`whole_failure_discard_accepted`, `partial_failure_wildcard_rejected`, `explicit_exhaustive_failure_accepted`, `adding_timeout_breaks_missing_arm`, `separate_ordinary_match_allows_wildcard`, and the activation theorems `wildcard_only_match_is_inactive`, `whole_result_forwarding_accepted`, `success_arm_activates_failure_check`, `every_named_case_activates_sibling_wildcard_rejection`), and [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) (`wildcard_reaching_failure_always_rejected`, `python_and_ts_short_failure_arms_accepted`).
+[`cross_module_exhaustiveness.sh`](../../../src/toolchain/benchmarks/proof/error-model/probes/cross_module_exhaustiveness.sh) runs each consumer against a separately compiled provider in every flavor. Kernel-checked proofs of which arms the lint flags (a theorem's "reject" is the lint's finding): [`Draft7AdversarialProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/Draft7AdversarialProofs.lean) (`rule7_value_check_rejects_iff_unwritten_failure_reachable`), [`ErrorModelKernelProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/ErrorModelKernelProofs.lean) (`result_match_rejects_catch_all_reaching_failure`, `guarded_failure_does_not_discharge_catch_all`), [`TrySurfaceProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/TrySurfaceProofs.lean) (`new_case_breaks_every_strict_match`), [`FailurePatternProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/FailurePatternProofs.lean) (`whole_failure_discard_accepted`, `partial_failure_wildcard_rejected`, `explicit_exhaustive_failure_accepted`, `adding_timeout_breaks_missing_arm`, `separate_ordinary_match_allows_wildcard`, and the activation theorems `wildcard_only_match_is_inactive`, `whole_result_forwarding_accepted`, `success_arm_activates_failure_check`, `every_named_case_activates_sibling_wildcard_rejection`), and [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) (`wildcard_reaching_failure_always_rejected`, `python_and_ts_short_failure_arms_accepted`).
 
 ### Non-Result Scrutinees Auto-Wrap — [PATTERN-RESULT-AUTOWRAP]
 

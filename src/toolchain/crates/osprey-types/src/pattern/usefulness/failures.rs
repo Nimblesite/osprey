@@ -1,10 +1,9 @@
 //! Explicit failure coverage ([ERR-MATCH], [ERR-MODEL-GAPS-PATTERN]).
 
 use super::{
-    matrix::project_open_row, Checker, Erasure, MatchArm, ResultSlot, Row, Space, TypeError,
-    OPEN_ROW, ROW,
+    matrix::project_open_row, Checker, Erasure, MatchArm, ResultSlot, Row, Space, OPEN_ROW, ROW,
 };
-use crate::ty::names;
+use crate::{lint_level::IMPLICIT_FAILURE, ty::names, TypeWarning};
 use osprey_ast::Expr;
 use std::collections::BTreeSet;
 
@@ -47,21 +46,23 @@ impl Checker {
         }
         for (index, (arm, row)) in arms.iter().zip(&rows).enumerate() {
             if let Some(earlier) = rows.get(..index)
-                && let Some(error) = self.failure_error(arm, earlier, row, &requirements, erasure)
+                && let Some(warning) =
+                    self.implicit_failure(arm, earlier, row, &requirements, erasure)
+                && !self.implicit_failures.contains(&warning)
             {
-                self.errors.push(error);
+                self.implicit_failures.push(warning);
             }
         }
     }
 
-    fn failure_error(
+    fn implicit_failure(
         &self,
         arm: &MatchArm,
         earlier: &[Row],
         row: &Row,
         requirements: &BTreeSet<Requirement>,
         erasure: Erasure,
-    ) -> Option<TypeError> {
+    ) -> Option<TypeWarning> {
         let space = row.first()?;
         let (required, witness) = requirements.iter().find_map(|(path, required)| {
             self.unacknowledged_witness(earlier, space, path, required, erasure)
@@ -75,13 +76,14 @@ impl Checker {
             Expr::Block { position, .. } => *position,
             _ => None,
         };
-        Some(
-            TypeError::new(format!(
+        Some(TypeWarning {
+            message: format!(
                 "This arm can catch `{}` without explicitly handling it. {remedy}",
                 self.render_row(&witness)
-            ))
-            .with_pos(position),
-        )
+            ),
+            position,
+            rule: IMPLICIT_FAILURE,
+        })
     }
 
     fn unacknowledged_witness(
@@ -287,7 +289,7 @@ fn row_fields(name: &str) -> Option<&str> {
 
 #[cfg(test)]
 mod tests {
-    use crate::testutil::{bad_with, ok};
+    use crate::testutil::{catches_implicitly, ok};
 
     #[test]
     fn wildcards_may_cover_only_values_left_by_explicit_failure_arms() {
@@ -301,7 +303,7 @@ mod tests {
         ] {
             let source =
                 format!("{prefix}fn read(r: Result<int, LoadError>) = match r {{ {arms} }}\n");
-            bad_with(&source, "without explicitly handling it");
+            catches_implicitly(&source, 1);
         }
         ok(&format!(
             "{prefix}fn read(r: Result<int, LoadError>) = match r {{ {error} {{ {field}: _ }} => 0\n_ => 1 }}\n"
@@ -313,9 +315,8 @@ mod tests {
     #[test]
     fn open_structures_and_enclosing_cases_cannot_hide_nested_failures() {
         let success = "Success { value }";
-        let diagnosis = "without explicitly handling it";
-        bad_with(&format!("type Wrapper = Boxed {{ item: Result<int, string> }}\nfn read(r: Wrapper) = match r {{ Boxed {{ item: {success} }} => value\n_ => 0 }}\n"), diagnosis);
-        bad_with(&format!("type Wrapper = {{ item: Result<int, string>, live: bool }}\nfn read(r: Wrapper) = match r {{ {{ item: {success}, live: true }} => value\n{{ live: false, .. }} => 1\n_ => 0 }}\n"), diagnosis);
-        bad_with(&format!("fn read(r: List<Result<int, string>>) = match r {{ [{success}] => value\n[head, ...tail] => 1\n[] => 0 }}\n"), diagnosis);
+        catches_implicitly(&format!("type Wrapper = Boxed {{ item: Result<int, string> }}\nfn read(r: Wrapper) = match r {{ Boxed {{ item: {success} }} => value\n_ => 0 }}\n"), 1);
+        catches_implicitly(&format!("type Wrapper = {{ item: Result<int, string>, live: bool }}\nfn read(r: Wrapper) = match r {{ {{ item: {success}, live: true }} => value\n{{ live: false, .. }} => 1\n_ => 0 }}\n"), 2);
+        catches_implicitly(&format!("fn read(r: List<Result<int, string>>) = match r {{ [{success}] => value\n[head, ...tail] => 1\n[] => 0 }}\n"), 1);
     }
 }
