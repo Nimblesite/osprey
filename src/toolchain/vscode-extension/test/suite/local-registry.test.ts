@@ -191,6 +191,23 @@ suite("local package registry", () => {
     }
   });
 
+  test("a registry setting with no local origin leaves no unhandled rejection behind", async () => {
+    const unhandled: string[] = [];
+    const record = (reason: unknown): void => { unhandled.push(String(reason)); };
+    process.on("unhandledRejection", record);
+    try {
+      for (const registry of ["ftp://not-a-registry", "http://packages.example", "not a url", OFFICIAL_REGISTRY, ""]) {
+        await withRegistrySetting(registry, async () => {
+          assert.strictEqual(localRegistryScope(), undefined, registry);
+          await new Promise((resolve) => setTimeout(resolve, 50)); // The setting's listeners run before this.
+          assert.deepStrictEqual(unhandled, [], registry);
+        }, ConfigurationTarget.Global);
+      }
+    } finally {
+      process.off("unhandledRejection", record);
+    }
+  });
+
   test("the osprey.toml start action is hidden until a local registry is offered", () => {
     const manifest = extensions.getExtension("nimblesite.osprey")?.packageJSON as { contributes: { menus: Record<string, { command: string; when?: string }[]> } };
     const actions = Object.values(manifest.contributes.menus).flat().filter((entry) => entry.command === START_COMMAND);
