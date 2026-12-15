@@ -1,6 +1,6 @@
 # Packages and split repositories
 
-**Open issues:** [#561](https://github.com/Nimblesite/osprey/issues/561) split repositories out of CI · [#580](https://github.com/Nimblesite/osprey/issues/580) `issue_graph` and `ir_lean` cannot publish · [#523](https://github.com/Nimblesite/osprey/issues/523) own the FerroUI wrapper · [#501](https://github.com/Nimblesite/osprey/issues/501) release the proof batch checker and a parse-tree export · [#370](https://github.com/Nimblesite/osprey/issues/370) synth suite fails outside the repo root · [#528](https://github.com/Nimblesite/osprey/issues/528) `Canvases::roomy` clamps spare room at 0 · [#425](https://github.com/Nimblesite/osprey/issues/425) Prism: Play says "Open a song…" · [#426](https://github.com/Nimblesite/osprey/issues/426) Prism FerroUI host delays audio-control moves
+**Open issues:** [#561](https://github.com/Nimblesite/osprey/issues/561) split repositories out of CI · [#580](https://github.com/Nimblesite/osprey/issues/580) `ir_lean` CI workflow grant · [#523](https://github.com/Nimblesite/osprey/issues/523) own the FerroUI wrapper · [#501](https://github.com/Nimblesite/osprey/issues/501) release the proof batch checker and a parse-tree export · [#370](https://github.com/Nimblesite/osprey/issues/370) synth suite fails outside the repo root · [#528](https://github.com/Nimblesite/osprey/issues/528) `Canvases::roomy` clamps spare room at 0 · [#425](https://github.com/Nimblesite/osprey/issues/425) Prism: Play says "Open a song…" · [#426](https://github.com/Nimblesite/osprey/issues/426) Prism FerroUI host delays audio-control moves
 
 Contract: [Repository Split](../../specs/ecosystem/RepoSplit.md) ([REPO-SPLIT], [REPO-SPLIT-CANARY], [PACKAGE-HOSTED-PUBLISH-CI]), [the workbench in the VSIX](../../specs/tooling/EditorIntegration.md#workbench-in-the-vsix-editor-vsix-workbench) ([EDITOR-VSIX-WORKBENCH]) and [Issue Graph](../../specs/ecosystem/IssueGraph.md).
 
@@ -38,12 +38,11 @@ The registry served nine `@osprey` packages on 2026-12-14 (`graphics`, `json`, `
 
 - [x] A tag release publishes every package changed since its own last publish and goes red unless each is live; a `smoke` job proves brew, scoop, the tarball, Marketplace, Open VSX, the website and the web compiler from their public endpoints ([#579](https://github.com/Nimblesite/osprey/pull/579), `d98111302`; v0.41.1 smoke all green).
 - [x] `issue_graph` depends on `@osprey/json` and `@osprey/jinja2` instead of reaching into their sources; the held-back Flutter port takes registry-legal names and lives in `src/osprey/packages/unpublished.txt` (`d98111302`, #580).
-- [ ] v0.41.1's publish refused `ir_lean` and `issue_graph` with `ci.grant`; the user registers and grants both (iMessaged 2026-12-14), then the release's failed `packages` job reruns. `@osprey/ferroui` waits on osprey-packages#211.
-- [ ] Every package under `src/osprey/packages/` with a `[package]` table is created, bound and granted on the registry, and `scripts/ci/package-live.sh` sees its newest release after a push to `main`. iMessage the user the approval link for each release ([USER-ACTION-IMESSAGE]).
+- [ ] `@osprey/ir-lean` (`e1.r1` live) and `@osprey/prop` need their `publish-packages.yml` (`refs/heads/main`, env `registry-release`) workflow grants on the registry; `@osprey/ferroui` waits on osprey-packages#211. `issue_graph` is an internal site-generation tool held in `src/osprey/packages/unpublished.txt` and never publishes.
+- [ ] Every publishable package under `src/osprey/packages/` (not in `unpublished.txt`) is created, bound and granted on the registry, and `scripts/ci/package-live.sh` sees its newest release after a push to `main`. iMessage the user the approval link for each release ([USER-ACTION-IMESSAGE]).
 
 ## Issue graph package [ISSUE-GRAPH]
 
 - [ ] Bring the suite into CI once the error-model branch has merged, with a coverage floor.
-- [ ] Publish `@osprey/issue-graph` to the registry through `publish-packages.yml`.
 - [ ] Emit `graph.tdbin` beside `graph.json` once Osprey has a tdbin codec.
 - [ ] Prove the layout's integer geometry (no overlapping nodes within a group) with the proof kernel.

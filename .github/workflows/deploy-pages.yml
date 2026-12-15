@@ -2,14 +2,13 @@
 name: Deploy to GitHub Pages
 
 on:
-  # Reusable site deploy. It deliberately has NO `push` trigger — the live site
-  # only updates as part of a release. release.yml calls this (workflow_call)
-  # after the stable GitHub Release is created (a release made with the default
-  # GITHUB_TOKEN does not emit a `release: published` event that can start
-  # another workflow, so the release pipeline invokes this one directly).
-  # `workflow_dispatch` allows a manual redeploy. Nothing here fires on a push
-  # to main.
-  workflow_call:
+  # Site deploy. It deliberately has NO `push` trigger — the live site only
+  # updates via explicit dispatch (never on a push to main). release.yml
+  # dispatches this workflow on `main` (workflow_dispatch) after the stable
+  # GitHub Release is created rather than calling it inline via workflow_call:
+  # actions/deploy-pages#383 silently drops tag/release deployments whose
+  # `pages_build_version` (GITHUB_SHA) was already deployed earlier, whereas
+  # workflow_dispatch always swaps the served site.
   workflow_dispatch:
 
 permissions:

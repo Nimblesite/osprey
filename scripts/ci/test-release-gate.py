@@ -25,7 +25,10 @@ import shutil
 BASH = shutil.which("bash") or "bash"
 
 WORKFLOW = pathlib.Path(".github/workflows/release.yml")
+PUBLISH_WORKFLOW = pathlib.Path(".github/workflows/publish-packages.yml")
+UNPUBLISHED = pathlib.Path("src/osprey/packages/unpublished.txt")
 STEP = "Assert the release actually happened"
+PLAN_STEP = "Refuse a package that is not one of ours; skip one unchanged since its last publish"
 RUN_BLOCK = re.compile(r"^ {8}run: \|\n(?P<body>(?: {10}.*\n|\n)*)", re.MULTILINE)
 
 # Jobs whose outcome the gate is asked about, in the order the table lists them.
@@ -84,15 +87,17 @@ def case(row):
 TABLE = tuple(case(row) for row in ROWS.splitlines())
 
 
-def step_script(text, step):
+def step_script(text, step, indent=8, workflow=WORKFLOW):
     """Read the actual workflow shell body, never a copy of its implementation."""
-    at = text.find(f"- name: {step}\n")
+    at = text.find(f"name: {step}\n")
     if at == -1:
-        sys.exit(f"{WORKFLOW}: no step named {step!r}")
-    block = RUN_BLOCK.search(text, at)
+        sys.exit(f"{workflow}: no step named {step!r}")
+    pattern = re.compile(rf"^ {{{indent}}}run: \|\n(?P<body>(?: {{{indent + 2}}}.*\n|\n)*)", re.MULTILINE)
+    block = pattern.search(text, at)
     if block is None:
-        sys.exit(f"{WORKFLOW}: found {step!r} but no `run: |` body under it")
-    return "".join(line[10:] if line.startswith(" " * 10) else line
+        sys.exit(f"{workflow}: found {step!r} but no `run: |` body under it")
+    prefix = " " * (indent + 2)
+    return "".join(line[len(prefix):] if line.startswith(prefix) else line
                    for line in block.group("body").splitlines(keepends=True))
 
 
@@ -192,6 +197,10 @@ def package_failures(text):
     # CIRCUIT BREAKER (#561): no workbench rides in the VSIX until Osprey Native builds with the new error model.
     if "workbench-bundle" in text or "osprey-apps" in text:
         failures.append("the release bundles the proof workbench while #561 holds it out")
+    if "uses: ./.github/workflows/deploy-pages.yml" in text:
+        failures.append("deploy-site must dispatch deploy-pages.yml via workflow_dispatch (actions/deploy-pages#383)")
+    if "scripts/ci/dispatch-workflow.sh deploy-pages.yml" not in text:
+        failures.append("deploy-site must wait on deploy-pages.yml through scripts/ci/dispatch-workflow.sh")
     return failures
 
 
@@ -295,9 +304,61 @@ def windows_compiler_failures():
     return failures + pin_failures(WINDOWS_TOOLCHAIN, WINDOWS_TOOLCHAIN.read_text(), "    ")
 
 
+def lay_publish_plan_fixture(root, live_rank):
+    for pkg in ("demo", "issue_graph"):
+        (root / "src/osprey/packages" / pkg).mkdir(parents=True)
+        (root / "src/osprey/packages" / pkg / "osprey.toml").write_text(f'[package]\nname = "@osprey/{pkg}"\n')
+    (root / "src/osprey/packages/unpublished.txt").write_text("issue_graph\n")
+    (root / "scripts/ci").mkdir(parents=True)
+    live = root / "scripts/ci/package-live.sh"
+    live.write_text(f'#!/bin/sh\necho \'{{"@osprey/demo":{live_rank}}}\'\n')
+    live.chmod(0o755)
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@t", "add", "."], cwd=root, check=True)
+    subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@t", "commit", "-qm", "init"], cwd=root, check=True)
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+    (root / "bin").mkdir()
+    gh = root / "bin/gh"
+    gh.write_text(f"#!/bin/sh\necho '{head}'\n")
+    gh.chmod(0o755)
+
+
+def run_publish_plan(script, requested, live_rank):
+    with tempfile.TemporaryDirectory(prefix="osprey-pubplan-") as directory:
+        root = pathlib.Path(directory)
+        lay_publish_plan_fixture(root, live_rank)
+        out = root / "github_output"
+        out.write_text("")
+        env = {"PATH": f"{root / 'bin'}{os.pathsep}{os.environ.get('PATH', '/usr/bin:/bin')}",
+               "REQUESTED": requested, "GH_TOKEN": "fake", "GITHUB_OUTPUT": str(out)}
+        res = subprocess.run([BASH, "-euo", "pipefail", "-c", script], cwd=root, env=env, capture_output=True, text=True)
+        return res, out.read_text()
+
+
+def publish_plan_failures():
+    failures = []
+    held = {line.strip() for line in UNPUBLISHED.read_text().splitlines() if line.strip() and not line.startswith("#")}
+    if "issue_graph" not in held:
+        failures.append(f"{UNPUBLISHED}: issue_graph is an internal tool and must stay unpublished")
+    script = step_script(PUBLISH_WORKFLOW.read_text(), PLAN_STEP, indent=8, workflow=PUBLISH_WORKFLOW)
+    cases = [
+        ("refuses unpublished package", "issue_graph", 1000001, False, None),
+        ("republishes unchanged package not live in catalog", "demo", 0, True, 'packages=["demo"]'),
+        ("skips unchanged package already live in catalog", "demo", 1000001, True, "packages=[]"),
+    ]
+    for label, requested, rank, expect_ok, expect_out in cases:
+        res, out = run_publish_plan(script, requested, rank)
+        ok = (res.returncode == 0) == expect_ok and (expect_out is None or expect_out in out)
+        if not ok:
+            failures.append(f"publish plan ({label}): rc={res.returncode} out={out!r}\n{res.stdout}{res.stderr}")
+        else:
+            print(f"  ok   publish plan: {label}")
+    return failures
+
+
 def main():
     text = WORKFLOW.read_text()
-    failures = package_failures(text) + windows_compiler_failures() + staging_failures(text)
+    failures = package_failures(text) + windows_compiler_failures() + staging_failures(text) + publish_plan_failures()
     with tempfile.NamedTemporaryFile(suffix=".md") as summary:
         failures.extend(decision_failures(gate_script(text), summary.name))
     if failures:
@@ -309,6 +370,7 @@ def main():
     print(f"release gate decision table: OK ({len(TABLE)} cases)")
     print(f"release packaging: OK ({2 * len(APPLE_ARCHIVES) + 2 + 2 * len(HUNT_RUNTIME)} cases)")
     print("release VSIX staging: OK (compiler, stamped manifest)")
+    print("publish plan: OK (unpublished guard + live-catalog skip check)")
     return 0
 
 
