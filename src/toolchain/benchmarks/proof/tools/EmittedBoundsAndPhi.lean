@@ -7,7 +7,9 @@
    2. `safeIf(xs, x, cond)`: conditional ARC branch/phi join — on `true`, appends
       and releases the old list exactly once; on `false`, transfers `xs` without
       releasing it (zero leaks, zero UAF on both paths for ALL `xs` and `x`).
-   3. Universal ledger soundness for both functions via `LlvmSubset.run_follows_ledger`. -/
+   3. `main()`: end-to-end list builder + `safeIf` + `safeGet` returns `10` with
+      zero live heap blocks after ARC teardown.
+   4. Universal ledger soundness for all three functions via `LlvmSubset.run_follows_ledger`. -/
 import LlvmSubset
 import EmittedBoundsPhiMod
 
@@ -101,5 +103,26 @@ theorem safeIf_ledger (xs : List Val) (x : Int) (cond : Bool) (r : St) (v : Val)
     Good r ∧ OwnershipLedger.Safe (view r.mem) :=
   run_follows_ledger EmittedBoundsPhiMod.module 16 EmittedBoundsPhiMod.«safeIf(ptr,i64,i1)»
     [.ptr 0 0, .int x, .int (if cond then 1 else 0)] (oneList xs) r v (oneList_good xs) done
+
+/-! ### 3. `main()` (end-to-end list builder + `safeIf` + `safeGet` + ARC teardown) -/
+
+def observeMain : Except Fault (Val × Nat) :=
+  (runFn EmittedBoundsPhiMod.module 64 EmittedBoundsPhiMod.«main()» [] St.empty).map fun (v, s) =>
+    (v, ((s.mem.filter (·.heap)).filter (·.live)).length)
+
+set_option maxRecDepth 64000 in
+set_option maxHeartbeats 8000000 in
+/-- `main()` builds `[10, 20, 30]`, appends `40` via `safeIf`, reads index `0` (`10`)
+    via `safeGet`, and releases every temporary list, header, and Result block, leaving
+    `0` live heap blocks. -/
+theorem main_runs_clean :
+    observeMain = .ok (.int 10, 0) := by
+  kernel_rfl
+
+theorem main_ledger (r : St) (v : Val)
+    (done : runFn EmittedBoundsPhiMod.module 64 EmittedBoundsPhiMod.«main()» [] St.empty = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedBoundsPhiMod.module 64 EmittedBoundsPhiMod.«main()»
+    [] St.empty r v St.empty_good done
 
 end EmittedBoundsAndPhi
