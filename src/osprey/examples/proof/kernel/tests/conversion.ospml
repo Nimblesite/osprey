@@ -2,6 +2,7 @@ namespace prooftests
 
 import proof::Environment
 import proof::Infer
+import proof::Reduce
 import proof::Terms
 import proof
     Zero Succ Sort BVar Const App Lam Pi Binder
@@ -19,6 +20,7 @@ module ConversionTests
         distinctData ()
         binderContext ()
         malformedProofs ()
+        deepRefusal ()
 
     (** `P` is `Prop`, while `F h1` and `F h2` differ only in which proof of
         `P` they take. *)
@@ -67,6 +69,20 @@ module ConversionTests
         test ("an unknown proof reference still refuses proof irrelevance", \() => expect (outcome (proofContext (), BVar 0, Const "Q" []), "type mismatch: `h` has type `P` but `Q` was expected"))
 
         test ("a malformed proof term is rejected before any expected Prop", \() => expect (outcome ([Binder(name = "P", ty = Sort Zero)], BVar 9, Sort Zero), "unbound variable #9"))
+
+    // Both answers come after one comparison per level; trying each argument again on the way out took 2^60 steps.
+    deepRefusal () =
+        test ("terms nested 60 deep are compared once per level, whichever way the answer goes", \() => expectAll
+            [ Reduce::defeq (Environment::empty (), nested (60, Const "a" []), nested (60, Const "b" [])) == false
+            , Reduce::defeq (Environment::empty (), nested (60, Const "a" []), nested (60, Const "a" []))
+            , Reduce::defeq (Environment::empty (), nested (60, Const "a" []), nested (59, Const "a" [])) == false
+            , Reduce::defeq (Environment::empty (), nested (60, redex ()), nested (60, Const "a" []))
+            , Reduce::defeq (Environment::empty (), nested (60, redex ()), nested (60, Const "b" [])) == false ])
+
+    nested (depth, core) = foldList (toList (range (0, depth)), core, \(inner, _) => Terms::app (Const "f" [], inner))
+
+    // `(fun x => x) a`, which computes to `a`.
+    redex () = Terms::app (Terms::lam ("x", Sort Zero, BVar 0), Const "a" [])
 
     (** The kernel's verdict, with a success reduced to `accepted` so a
         failure to render never reads as a pass. *)
