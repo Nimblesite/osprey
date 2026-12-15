@@ -7,7 +7,7 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: apps corpus examples flutter-impeller
+.PHONY: apps corpus corpus-arc corpus-ownership examples flutter-impeller
 
 ## flutter-impeller: Compare the Osprey Material frame on Impeller Metal with the same Dart widget on Flutter.
 flutter-impeller: _runtime_ios_sim_arc
@@ -20,6 +20,13 @@ examples: _ios-examples
 ## corpus: The whole test corpus in an iPhone simulator against the native goldens, without the apps.
 corpus: _runtime_ios_sim
 	$(MAKE) _test_ios_goldens
+
+## corpus-arc, corpus-ownership: The two halves of `corpus`, one per memory mode, for parallel CI jobs.
+corpus-arc: _runtime_ios_sim
+	OSPREY_CORPUS_OWNERSHIP=apart $(MAKE) _test_ios_goldens
+
+corpus-ownership: _runtime_ios_sim
+	OSPREY_TARGET=ios-sim zsh src/toolchain/crates/run_test_corpus.sh ownership
 
 ## apps: The runtime memory checks, the C ABI fixture and the SwiftUI app's smoke, without the corpus.
 apps: _ios-examples

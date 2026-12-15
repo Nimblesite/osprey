@@ -503,6 +503,7 @@ fi
 
 # Each cross-target conformance run also verifies the ownership archive with
 # the same host, stdout oracle and mandatory exit sentinel. [MEM-OWNERSHIP-STATIC-HOSTS]
-if [[ $TARGET != native && $MEMORY == arc ]]; then
+# OSPREY_CORPUS_OWNERSHIP=apart leaves it to a parallel CI job that runs `ownership` itself.
+if [[ $TARGET != native && $MEMORY == arc && ${OSPREY_CORPUS_OWNERSHIP:-with} != apart ]]; then
   zsh "$SCRIPT" ownership || exit 1
 fi
