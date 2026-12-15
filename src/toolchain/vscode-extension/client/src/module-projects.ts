@@ -6,6 +6,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { RelativePattern, Uri, workspace } from "vscode";
 import type { SortOrder } from "./module-arrange";
+import { filterGitignored } from "./gitignore";
 import { MANIFEST_FILE } from "./package-commands";
 
 /** What a project row shows of its `osprey.toml`. */
@@ -130,18 +131,23 @@ const GENERATED_GLOB = "{**/node_modules/**,**/.osprey/**,**/target/**}";
 /** Files found without running anything, for an untrusted workspace. */
 export async function plainSources(root: string): Promise<string[]> {
   const files = await workspace.findFiles(new RelativePattern(root, SOURCE_GLOB), GENERATED_GLOB);
-  return files.map((file) => file.fsPath);
+  const scope = workspace.getWorkspaceFolder(Uri.file(root))?.uri.fsPath ?? root;
+  return filterGitignored(files.map((file) => file.fsPath), () => scope);
 }
 
 /** A manifest is a project when it has a `[project]` table; a discipline-only package has none. */
 const PROJECT_TABLE = /^\s*\[project\]\s*(#.*)?$/m;
 
-/** Every workspace manifest with a `[project]` table, by directory. */
+/** Every workspace manifest with a `[project]` table, by directory, excluding gitignored paths (#500). */
 export async function workspaceProjects(): Promise<string[]> {
   const manifests = await workspace.findFiles(`**/${MANIFEST_FILE}`, GENERATED_GLOB);
-  const texts = await Promise.all(manifests.map((manifest) => workspace.fs.readFile(manifest)));
-  return manifests.flatMap((manifest, index) => {
+  const kept = filterGitignored(
+    manifests.map((manifest) => manifest.fsPath),
+    (file) => workspace.getWorkspaceFolder(Uri.file(file))?.uri.fsPath,
+  );
+  const texts = await Promise.all(kept.map((file) => workspace.fs.readFile(Uri.file(file))));
+  return kept.flatMap((file, index) => {
     const text = texts[index];
-    return text !== undefined && PROJECT_TABLE.test(Buffer.from(text).toString("utf8")) ? [path.dirname(manifest.fsPath)] : [];
+    return text !== undefined && PROJECT_TABLE.test(Buffer.from(text).toString("utf8")) ? [path.dirname(file)] : [];
   }).sort();
 }

@@ -15,6 +15,11 @@ const fixtureProjects = ["first", "second"].map((name) => {
 const disciplineOnly = path.join(fixtureProjects[1].path, "discipline");
 fs.mkdirSync(disciplineOnly);
 fs.writeFileSync(path.join(disciplineOnly, "osprey.toml"), '[package]\nname = "@fixture/discipline"\n\n[discipline]\nname = "fixture"\nchecker = "src"\n');
+// A gitignored leftover project with a missing source root: never listed by the Module Explorer (#500).
+fs.writeFileSync(path.join(fixtureProjects[1].path, ".gitignore"), "gpui/\n");
+const ignoredLeftover = path.join(fixtureProjects[1].path, "gpui", "flock");
+fs.mkdirSync(ignoredLeftover, { recursive: true });
+fs.writeFileSync(path.join(ignoredLeftover, "osprey.toml"), '[project]\nname = "flock"\nsource_roots = ["../../../packages/graphics/src"]\n');
 const fixtureWorkspace = path.join(fixtureDir, "packages.code-workspace");
 fs.writeFileSync(fixtureWorkspace, JSON.stringify({ folders: fixtureProjects }));
 process.once("exit", () => fs.rmSync(fixtureDir, { recursive: true, force: true }));
