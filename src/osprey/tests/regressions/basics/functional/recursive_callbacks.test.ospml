@@ -1,5 +1,7 @@
 //! A recursive function named as the callback of its own list walk compiles and runs. The compiler expanded the
 //! callback inside itself without end, so building this program never finished [BUILTIN-ITER-CALLBACK].
+
+(** A label and the trees below it. *)
 type Tree =
     label : string
     nodes : List<Tree>

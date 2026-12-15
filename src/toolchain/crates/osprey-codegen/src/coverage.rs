@@ -54,13 +54,24 @@ fn mark_expression_entries(expression: &mut Expr) {
 fn mark_expression_entry(expression: &mut Expr) {
     if let Expr::Block {
         statements,
-        value: Some(_),
+        value: Some(value),
         position: Some(position),
     } = expression
         && statements.is_empty()
+        && !counted_by_condition(value, *position)
     {
         statements.push(entry_statement(Some(*position)));
     }
+}
+
+/// Whether `value` is a conditional whose condition, anchored on the same line
+/// for its diagnostics, already counts this run of the line.
+fn counted_by_condition(value: &Expr, position: Position) -> bool {
+    let Expr::Match { value, .. } = value else {
+        return false;
+    };
+    matches!(&**value, Expr::Block { statements, position: Some(at), .. }
+        if !statements.is_empty() && at.line == position.line)
 }
 
 fn mark_arm_entry(arm: &mut osprey_ast::HandlerArm) {
