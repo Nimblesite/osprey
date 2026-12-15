@@ -105,10 +105,7 @@ fn screen(text, sel, msg) =
     yellow(msg)
 
 // ---- selection movement (pure) ----------------------------------------------
-fn clamp(x, hi) = match x < 0 {
-    true  => 0
-    false => match x < hi { true => x  false => match hi > 0 { true => dec(hi)  false => 0 } }
-}
+fn clamp(x, hi) = max(0, min(x, max(0, dec(hi))))
 
 // ---- the render / input loop (recursion stands in for a while-loop) ---------
 fn draw() ![Out, Model] =
