@@ -1,6 +1,6 @@
 # Packages and split repositories
 
-**Open issues:** [#561](https://github.com/Nimblesite/osprey/issues/561) split repositories out of CI · [#580](https://github.com/Nimblesite/osprey/issues/580) `ir_lean` CI workflow grant · [#523](https://github.com/Nimblesite/osprey/issues/523) own the FerroUI wrapper · [#501](https://github.com/Nimblesite/osprey/issues/501) release the proof batch checker and a parse-tree export · [#370](https://github.com/Nimblesite/osprey/issues/370) synth suite fails outside the repo root · [#528](https://github.com/Nimblesite/osprey/issues/528) `Canvases::roomy` clamps spare room at 0 · [#425](https://github.com/Nimblesite/osprey/issues/425) Prism: Play says "Open a song…" · [#426](https://github.com/Nimblesite/osprey/issues/426) Prism FerroUI host delays audio-control moves
+**Open issues:** [#561](https://github.com/Nimblesite/osprey/issues/561) split repositories out of CI · [#580](https://github.com/Nimblesite/osprey/issues/580) `ir_lean` CI workflow grant · [#501](https://github.com/Nimblesite/osprey/issues/501) release the proof batch checker and a parse-tree export · [#370](https://github.com/Nimblesite/osprey/issues/370) synth suite fails outside the repo root · [#528](https://github.com/Nimblesite/osprey/issues/528) `Canvases::roomy` clamps spare room at 0 · [#425](https://github.com/Nimblesite/osprey/issues/425) Prism: Play says "Open a song…" · [#426](https://github.com/Nimblesite/osprey/issues/426) Prism FerroUI host delays audio-control moves
 
 Contract: [Repository Split](../../specs/ecosystem/RepoSplit.md) ([REPO-SPLIT], [REPO-SPLIT-CANARY], [PACKAGE-HOSTED-PUBLISH-CI]), [the workbench in the VSIX](../../specs/tooling/EditorIntegration.md#workbench-in-the-vsix-editor-vsix-workbench) ([EDITOR-VSIX-WORKBENCH]) and [Issue Graph](../../specs/ecosystem/IssueGraph.md).
 
@@ -40,10 +40,6 @@ The registry served nine `@osprey` packages on 2026-12-14 (`graphics`, `json`, `
 - [x] `issue_graph` depends on `@osprey/json` and `@osprey/jinja2` instead of reaching into their sources; the held-back Flutter port takes registry-legal names and lives in `src/osprey/packages/unpublished.txt` (`d98111302`, #580).
 - [ ] `@osprey/ir-lean` (`e1.r1` live) and `@osprey/prop` need their `publish-packages.yml` (`refs/heads/main`, env `registry-release`) workflow grants on the registry; `@osprey/ferroui` waits on osprey-packages#211. `issue_graph` is an internal site-generation tool held in `src/osprey/packages/unpublished.txt` and never publishes.
 - [ ] Every publishable package under `src/osprey/packages/` (not in `unpublished.txt`) is created, bound and granted on the registry, and `scripts/ci/package-live.sh` sees its newest release after a push to `main`. iMessage the user the approval link for each release ([USER-ACTION-IMESSAGE]).
-
-## FerroUI bindings ([#523](https://github.com/Nimblesite/osprey/issues/523))
-
-- [x] `c5d73b55a` Pin upstream `wieslawsoltes/FerroUI` at `36bdb1a3e128` (incl. `#2115`, `#2131`, `#2271` shown-window capture) and regenerate `@osprey/ferroui` bindings (888 `ferroui.h` functions, 61 callbacks, `darwin-26` golden refreshed, 99.85% coverage).
 
 ## Issue graph package [ISSUE-GRAPH]
 

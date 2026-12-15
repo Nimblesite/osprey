@@ -1,6 +1,6 @@
 # Patterns, conditionals and flat binding
 
-**Open issues:** [#530](https://github.com/Nimblesite/osprey/issues/530) Default `if` branches reject `let` · [#464](https://github.com/Nimblesite/osprey/issues/464) multi-line `match` as a lambda body does not parse · [#496](https://github.com/Nimblesite/osprey/issues/496) ML layout drops `match` arms inside `${…}` · [#62](https://github.com/Nimblesite/osprey/issues/62) pattern matching on List and Map
+**Open issues:** [#464](https://github.com/Nimblesite/osprey/issues/464) multi-line `match` as a lambda body does not parse · [#62](https://github.com/Nimblesite/osprey/issues/62) pattern matching on List and Map
 
 Three small language plans finish here: or-patterns with `min` / `max`, the leftovers of ML conditionals ([FLAVOR-ML-IF](../../specs/language/0024-MLFlavorSyntax.md#conditionals)), and flat `use` binding with the nesting lint.
 
@@ -51,21 +51,13 @@ Each hand-written copy is deleted in the same change that uses the builtin.
 
 ## ML conditionals and Boolean matches [FLAVOR-ML-IF]
 
-`if … => … else …` shipped in the ML flavor; the spec holds its syntax and desugaring. What remains is two shared `if` bugs, the `bool-match` warning and the UCS extension (Cheng & Parreaux, *The Ultimate Conditional Syntax*, OOPSLA 2024, [doi:10.1145/3689746](https://doi.org/10.1145/3689746)).
+`if … => … else …` shipped in the ML flavor; the spec holds its syntax and desugaring. What remains is the `bool-match` warning and the UCS extension (Cheng & Parreaux, *The Ultimate Conditional Syntax*, OOPSLA 2024, [doi:10.1145/3689746](https://doi.org/10.1145/3689746)).
 
 `match c` with exactly the arms `true` and `false` gets the warning `bool-match`: "This match only
 tests a Boolean. Write `if … => … else …` instead." It runs on the ML CST, before lowering, so the
 desugared `if` itself never triggers it. The editor offers a quick fix that applies the rewrite.
 The 1,040 existing arms are rewritten mechanically by that fix and checked with byte-identical IR.
 
-- [x] `a9f44fc4c` A non-Bool condition reports the condition's line in every flavor (both reported the enclosing
-  call's line; shared type-checker bug, [#513](https://github.com/Nimblesite/osprey/issues/513))
-- [x] `5be4bdcd0` Default `if` branches take a block expression like a `match` arm, so a branch can hold `let`
-  ([#530](https://github.com/Nimblesite/osprey/issues/530)): `if_expression` in
-  `tree-sitter-osprey/grammar/expressions.js` takes a bare `expression` today. Fold the `negative`
-  helper back into `label` in the Default twin, and keep a declaration-in-branch regression in every
-  flavor (Default `if` and ternary, ML, Python, TypeScript, Dart) on one golden
-- [x] `df84a8e14` Report a located syntax error at the `match` keyword when ML layout drops `match` arms inside `${…}` instead of a false unlocated "This match has no arms" diagnostic ([#496](https://github.com/Nimblesite/osprey/issues/496)).
 - [ ] `bool-match` warning in every flavor that has `if`, with its quick fix
 - [ ] Rewrite the corpus's Boolean matches; IR unchanged
 - [ ] Phase 2: UCS `is` patterns with `&&` guards, pattern splits (`if x is` + indented
