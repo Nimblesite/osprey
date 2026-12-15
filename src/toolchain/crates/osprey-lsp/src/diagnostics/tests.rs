@@ -380,6 +380,47 @@ fn a_finding_past_the_last_line_keeps_its_column() {
     }
 }
 
+/// #530: Default-flavor `if` / `else if` / `else` branches with `let`
+/// declarations diagnose cleanly when valid and report errors inside branches.
+#[test]
+fn default_if_branch_declarations_diagnose_cleanly() {
+    let valid = concat!(
+        "fn pick(n) = if n > 0 {\n",
+        "    let doubled = wrapMul(n, 2)\n",
+        "    doubled\n",
+        "} else if n == 0 {\n",
+        "    let zero = 0\n",
+        "    zero\n",
+        "} else {\n",
+        "    let neg = -1\n",
+        "    neg\n",
+        "}\n",
+        "print(\"${toString(pick(3))}\")\n",
+    );
+    let ok = compute(valid, "file:///if_decl_ok.osp", U16);
+    assert!(
+        ok.is_empty(),
+        "valid if-branch lets had diagnostics: {ok:?}"
+    );
+
+    let unused = concat!(
+        "fn pick(n) = if n > 0 {\n",
+        "    let dead = 1\n",
+        "    n\n",
+        "} else {\n",
+        "    0\n",
+        "}\n",
+        "print(\"${toString(pick(3))}\")\n",
+    );
+    let diags = compute(unused, "file:///if_decl_unused.osp", U16);
+    assert!(
+        diags
+            .iter()
+            .any(|d| d.range.0 == 1 && d.message.contains("dead")),
+        "expected unused-variable diagnostic at line 2 for `dead`: {diags:?}"
+    );
+}
+
 #[cfg(unix)]
 #[path = "project_tests.rs"]
 mod project_tests;

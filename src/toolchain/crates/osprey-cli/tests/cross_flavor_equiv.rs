@@ -506,3 +506,133 @@ print (packet (Success(value = Packet(payload = "packet"))) + ":" + packet (Erro
         }
     }
 }
+
+const CONDITIONAL_DECL_CASES: &[(&str, &str, &str)] = &[
+    (
+        "cond_decl_default_if",
+        "osp",
+        r#"fn pick(n) = if n > 0 {
+    let doubled = wrapMul(n, 2)
+    doubled
+} else if n == 0 {
+    let zero = 0
+    zero
+} else {
+    let adjusted = wrapSub(n, 2)
+    adjusted
+}
+print("${toString(pick(3))}|${toString(pick(0))}|${toString(pick(-2))}")
+"#,
+    ),
+    (
+        "cond_decl_default_ternary",
+        "osp",
+        r#"fn pick(n) = n > 0 ? {
+    let doubled = wrapMul(n, 2)
+    doubled
+} : (n == 0 ? {
+    let zero = 0
+    zero
+} : {
+    let adjusted = wrapSub(n, 2)
+    adjusted
+})
+print("${toString(pick(3))}|${toString(pick(0))}|${toString(pick(-2))}")
+"#,
+    ),
+    (
+        "cond_decl_ml_two_way",
+        "ospml",
+        r#"pick n =
+    if n > 0 =>
+        doubled = wrapMul (n, 2)
+        doubled
+    else if n == 0 =>
+        zero = 0
+        zero
+    else
+        adjusted = wrapSub (n, 2)
+        adjusted
+print "${toString (pick 3)}|${toString (pick 0)}|${toString (pick (-2))}"
+"#,
+    ),
+    (
+        "cond_decl_ml_multi_way",
+        "ospml",
+        r#"pick n = if
+    n > 0 =>
+        doubled = wrapMul (n, 2)
+        doubled
+    n == 0 =>
+        zero = 0
+        zero
+    else =>
+        adjusted = wrapSub (n, 2)
+        adjusted
+print "${toString (pick 3)}|${toString (pick 0)}|${toString (pick (-2))}"
+"#,
+    ),
+    (
+        "cond_decl_python",
+        "py",
+        r#"def pick(n: int) -> int:
+    if n > 0:
+        doubled = wrapMul(n, 2)
+        return doubled
+    elif n == 0:
+        zero = 0
+        return zero
+    else:
+        adjusted = wrapSub(n, 2)
+        return adjusted
+print(f"{pick(3)}|{pick(0)}|{pick(-2)}")
+"#,
+    ),
+    (
+        "cond_decl_typescript",
+        "ts",
+        r"function pick(n) {
+    if (n > 0) {
+        const doubled = wrapMul(n, 2);
+        return doubled;
+    } else if (n === 0) {
+        const zero = 0;
+        return zero;
+    } else {
+        const adjusted = wrapSub(n, 2);
+        return adjusted;
+    }
+}
+console.log(`${pick(3)}|${pick(0)}|${pick(-2)}`);
+",
+    ),
+    (
+        "cond_decl_dart",
+        "dart",
+        r"int pick(int n) {
+  if (n > 0) {
+    final doubled = wrapMul(n, 2);
+    return doubled;
+  } else if (n == 0) {
+    final zero = 0;
+    return zero;
+  } else {
+    final adjusted = wrapSub(n, 2);
+    return adjusted;
+  }
+}
+void main() {
+  print('${pick(3)}|${pick(0)}|${pick(-2)}');
+}
+",
+    ),
+];
+
+/// #530 [GRAMMAR-IF-ELSE] [FLAVOR-ML-IF]: declarations inside conditional
+/// branches behave identically across every flavor and spelling on one golden.
+#[test]
+fn conditional_branch_declarations_agree_across_all_flavors() {
+    for &(name, extension, source) in CONDITIONAL_DECL_CASES {
+        effect_execution::assert_flavored_output(name, extension, source, "6|0|-4\n");
+    }
+}

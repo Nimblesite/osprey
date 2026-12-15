@@ -181,14 +181,16 @@ impl Lowerer<'_> {
     }
 
     /// `if cond { a } else { b }` desugars to `match cond { true => a  false => b }`,
-    /// reusing the boolean-match path ([GRAMMAR-IF-ELSE]). `else if` is a nested
+    /// reusing the boolean-match path ([GRAMMAR-IF-ELSE]). Each branch parses as
+    /// a `block` (#530); normalizing single-expression blocks keeps the lowered
+    /// AST identical to the ML twin ([FLAVOR-IR-EQUIV]). `else if` is a nested
     /// `if_expression` in the `alternative` field, so it recurses naturally into
     /// the `false` arm.
     fn lower_if(&self, node: Node<'_>) -> Expr {
         crate::desugar::bool_match(
             self.lower_condition(node, self.lower_expr_field(node, "condition")),
-            self.lower_expr_field(node, "consequence"),
-            self.lower_expr_field(node, "alternative"),
+            crate::desugar::normalize_block(self.lower_expr_field(node, "consequence")),
+            crate::desugar::normalize_block(self.lower_expr_field(node, "alternative")),
         )
     }
 

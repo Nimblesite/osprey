@@ -1271,7 +1271,7 @@
         "required": true,
         "types": [
           {
-            "type": "expression",
+            "type": "block",
             "named": true
           },
           {
@@ -1295,7 +1295,7 @@
         "required": true,
         "types": [
           {
-            "type": "expression",
+            "type": "block",
             "named": true
           }
         ]

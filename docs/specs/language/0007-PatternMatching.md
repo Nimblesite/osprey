@@ -416,7 +416,9 @@ ML writes the equivalent `match` directly.
 ## if / else (Syntactic Sugar) [GRAMMAR-IF-ELSE]
 
 Default also provides a boolean `if` expression. `else` is mandatory, and each
-branch is one expression. `else if` nests another `if` in the false branch.
+branch is a block expression (so it may declare `let` or `use` bindings before
+its value, like a `match` arm). `else if` nests another `if` in the false
+branch.
 
 ```osprey
 fn tier(score) = if score >= 2000 { Epic } else if score >= 500 { Solid } else { Starter }

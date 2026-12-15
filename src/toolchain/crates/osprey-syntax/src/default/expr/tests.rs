@@ -278,6 +278,57 @@ fn lowers_calls_literals_block_and_constructor() {
     }
 }
 
+/// #530: Default-flavor `if` / `else if` / `else` branches parse as block
+/// expressions (allowing `let` declarations and `use` bindings), while
+/// single-expression branches still normalize cleanly to match ML IR.
+#[test]
+fn if_branches_accept_block_declarations() {
+    let src = concat!(
+        "let r = if n > 0 {\n",
+        "    let doubled = wrapMul(n, 2)\n",
+        "    doubled\n",
+        "} else if n == 0 {\n",
+        "    let zero = 0\n",
+        "    zero\n",
+        "} else {\n",
+        "    let neg = -1\n",
+        "    neg\n",
+        "}\n",
+    );
+    let parsed = crate::parse_program(src);
+    assert!(
+        parsed.errors.is_empty(),
+        "expected no parse errors for let inside if branches: {:?}",
+        parsed.errors
+    );
+    match let_value(src) {
+        Expr::Match { arms, .. } => {
+            assert_eq!(arms.len(), 2);
+            assert!(
+                matches!(&arms[0].body, Expr::Block { statements, value: Some(_), .. } if statements.len() == 1),
+                "consequence should keep its block with let: {:?}",
+                arms[0].body
+            );
+            match &arms[1].body {
+                Expr::Match { arms: inner, .. } => {
+                    assert!(
+                        matches!(&inner[0].body, Expr::Block { statements, value: Some(_), .. } if statements.len() == 1),
+                        "else-if branch should keep its block with let: {:?}",
+                        inner[0].body
+                    );
+                    assert!(
+                        matches!(&inner[1].body, Expr::Block { statements, value: Some(_), .. } if statements.len() == 1),
+                        "else branch should keep its block with let: {:?}",
+                        inner[1].body
+                    );
+                }
+                other => panic!("expected nested match for else-if, got {other:?}"),
+            }
+        }
+        other => panic!("expected boolean match, got {other:?}"),
+    }
+}
+
 /// Horizontal space between a callee and its argument list is legal, and
 /// binds exactly as tightly as the unspaced spelling. Requiring
 /// `token.immediate('(')` to keep a following `(a, b)` tuple-pattern arm
