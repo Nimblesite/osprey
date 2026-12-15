@@ -110,7 +110,7 @@ The [Osprey extension](/docs/installation/) lists every test file and case in th
 
 Values compare whole: records, unions, lists and `Result`s at any depth. Comparing values of different types is a compile error, so `expect(5, "5")` never builds.
 
-[Error handling](/docs/error-handling/) covers the `Error` / `try` model. [Hunt for bugs](/docs/hunt/) searches for crashing inputs; [formal verification](/docs/proofs/formal-verification/) proves a property for every input. The [testing specification](/spec/0027-testingframework/) has the full contract.
+[Error handling](/docs/error-handling/) covers the `Error` / `try` model. [Guarantees](/docs/guarantees/) hold test handlers to their promises; [hunt for bugs](/docs/hunt/) finds crashing inputs; [formal verification](/docs/proofs/formal-verification/) proves a property for every input. See the [testing specification](/spec/0027-testingframework/).
 
 ## Transcript
 

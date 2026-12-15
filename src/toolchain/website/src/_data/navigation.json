@@ -141,6 +141,10 @@
           "url": "/docs/testing/"
         },
         {
+          "text": "Guarantees",
+          "url": "/docs/guarantees/"
+        },
+        {
           "text": "Hunt for bugs",
           "url": "/docs/hunt/"
         },
@@ -161,10 +165,6 @@
         {
           "text": "Dependent types",
           "url": "/docs/proofs/dependent-types/"
-        },
-        {
-          "text": "Contracts and property tests",
-          "url": "/docs/proofs/contracts/"
         },
         {
           "text": "Kernel, Workbench and Mathlib",

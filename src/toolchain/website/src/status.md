@@ -47,7 +47,7 @@ Every published version is listed on the [Releases](/docs/releases/) page. For h
 - Native HTTP, WebSocket, binary file and HTTP body (`writeFileBytes`, `httpResponseBodyBytes`), process and C FFI runtime APIs
 - Three [memory models](/docs/memory/), all memory safe: tracing GC by default, Perceus ARC (`--memory=arc`) and compile-time ownership (`--memory=ownership`)
 - [Formal verification](/docs/proofs/) of the compiler's own output: Osprey's proof kernel checks emitted code for bounds checks, checked arithmetic, `try`/`finally` cleanup, fiber deadlines and lifetimes, and the ARC and ownership runtimes. CI fails any change that lowers the share of proved code
-- [Contracts](/docs/proofs/contracts/) on effect operations: `@requires` and `@ensures` integer ranges, checked at every `perform` and in every handler by the `bounded` type discipline in all four flavors, with contracted effects handled only by checked modules; and `@osprey/prop` property tests that shrink each failure to its smallest input
+- [Guarantees](/docs/guarantees/): `@bound` integer ranges on function parameters and `@requires`/`@ensures` ranges on effect operations, checked at every call, `perform` and handler by the `bounded` type discipline in every syntax flavor, with guarded effects handled only by checked modules; and `@osprey/prop` property tests that shrink each failure to its smallest input
 - Native and `wasm32-wasip1` compilation, iOS, macOS and Android C ABI targets, and [Python-hosted native libraries](/spec/0042-pythoninterop/) with scalar calls, exception results and opaque object handles
 - Compiler-backed formatting, documentation generation, testing, profiling and
   language-server commands

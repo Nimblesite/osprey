@@ -128,7 +128,7 @@ TypeScript flavor does not yet support classes, exceptions or `async`/`await`. B
 | Syntax for each flavor | [Flavors](/docs/flavors/), [language specification](/spec/language/) |
 | Error handling | [Error handling](/docs/error-handling/), [type system spec](/spec/0004-typesystem/#resultt-e--err-result), [arithmetic spec](/spec/0037-arithmeticeffects/) |
 | Effects and handlers | [Effects and handlers](/docs/effects/), [Resumptions](/docs/resumptions/), [effects specification](/spec/0017-algebraiceffects/) |
-| Contracts and property tests | [Contracts and property tests](/docs/proofs/contracts/), [contracts specification](/spec/0058-contractsandverifiedcode/) |
+| Guarantees and property tests | [Guarantees](/docs/guarantees/), [contracts specification](/spec/0058-contractsandverifiedcode/) |
 | Builtin functions and types | [Functions](/docs/functions/), [types](/docs/types/), [keywords](/docs/keywords/), [operators](/docs/operators/) |
 | What works today and its limits | [Feature status](/status/) |
 | Every specification | [Specification index](/spec/) |

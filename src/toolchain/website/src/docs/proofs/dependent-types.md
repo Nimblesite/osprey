@@ -90,5 +90,6 @@ access.ospml:11:5: dependent/kernel: type mismatch: `a` has type `Admin` but `Ed
 
 ## Next
 
+- [Guarantees](/docs/guarantees/): ranges on functions and effects, what `bounded` enforces today, and how it relates to tests.
 - [Formal verification](/docs/proofs/formal-verification/): what proofs about compiled code look like in Osprey.
 - [Proofs, the Workbench and Mathlib](/docs/proofs/): the films, the proof kernel and the Lean library port.
