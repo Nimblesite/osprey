@@ -177,7 +177,7 @@ fn run_suites(files: &[PathBuf], opts: &Opts, jobs: usize) -> ExitCode {
             coverage_broken = true;
         }
     }
-    println!(
+    outln!(
         "# suites: {} passed, {} failed",
         files.len() - failed,
         failed

@@ -1,6 +1,6 @@
 # One error model: Results and aborts — [ERR-MODEL]
 
-**Open issues:** [#545](https://github.com/Nimblesite/osprey/issues/545) Dart overfits (OF-08) · [#526](https://github.com/Nimblesite/osprey/issues/526) Result local name leaks across test lambdas · [#577](https://github.com/Nimblesite/osprey/issues/577) `--check` cost of the capability escape analysis · [#353](https://github.com/Nimblesite/osprey/issues/353) HTTP externs changed int to Result with no migration path · [#561](https://github.com/Nimblesite/osprey/issues/561) split repositories out of CI
+**Open issues:** [#545](https://github.com/Nimblesite/osprey/issues/545) Dart overfits (OF-08) · [#577](https://github.com/Nimblesite/osprey/issues/577) `--check` cost of the capability escape analysis · [#353](https://github.com/Nimblesite/osprey/issues/353) HTTP externs changed int to Result with no migration path · [#561](https://github.com/Nimblesite/osprey/issues/561) split repositories out of CI
 
 **Target design [ERR-MODEL-SEVEN].** Unanimously signed by three TMC reviewers across Draft 7 (`a7f5b1eea`), ordinary `Result` payloads (`a642c0f17`), and all six gap resolutions (`6ff52b6ada6b`, now in the specs below). This is the single implementation plan; other plans link here and do not repeat its items.
 

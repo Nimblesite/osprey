@@ -6,6 +6,7 @@ impl Checker {
         let mut c = Checker {
             ctx: InferCtx::new(),
             errors: Vec::new(),
+            implicit_failures: Vec::new(),
             ctors: HashMap::new(),
             effects: crate::builtins::builtin_effects(),
             signal_queries: HashMap::new(),

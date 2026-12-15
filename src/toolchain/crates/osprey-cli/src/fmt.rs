@@ -130,21 +130,21 @@ fn format(source: &str, key: &str, flavor: Option<Flavor>) -> Result<String, Vec
 fn emit(formatted: &str, source: &str, path: &Path, args: &FmtArgs, tally: &mut Tally) {
     let display = path.display();
     if args.stdout {
-        print!("{formatted}");
+        out!("{formatted}");
         return;
     }
     if formatted == source {
         return;
     }
     if args.check {
-        println!("would reformat {display}");
+        outln!("would reformat {display}");
         tally.needs_format = true;
         return;
     }
     match std::fs::write(path, formatted) {
         Ok(()) => {
             if !args.quiet {
-                println!("formatted {display}");
+                outln!("formatted {display}");
             }
         }
         Err(e) => {
@@ -162,7 +162,7 @@ fn format_stdin(args: &FmtArgs) -> ExitCode {
     }
     match osprey_fmt::format_source(&source, args.flavor.unwrap_or(Flavor::Default)) {
         Ok(formatted) => {
-            print!("{formatted}");
+            out!("{formatted}");
             ExitCode::SUCCESS
         }
         Err(errors) => {

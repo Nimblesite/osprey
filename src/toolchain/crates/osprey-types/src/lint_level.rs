@@ -29,9 +29,12 @@ pub const UNUSED_IMPORT: &str = "unused-import";
 /// An unused `Result` or failure payload ([ERR-LINT-UNUSED]).
 pub(crate) const UNUSED_RESULT: &str = "unused-result";
 
+/// An arm that catches a failure without naming it ([ERR-MATCH]).
+pub(crate) const IMPLICIT_FAILURE: &str = "implicit-failure";
+
 /// Every analyzer rule a `[lints]` table may name. Any other diagnostic, such
 /// as a type error or a skipped test, has no level a project can change.
-pub const LINT_RULES: [&str; 18] = [
+pub const LINT_RULES: [&str; 19] = [
     UNDOCUMENTED_EXPORT,
     UNEXAMPLED_EXPORT,
     REDUNDANT_ANNOTATION,
@@ -45,6 +48,7 @@ pub const LINT_RULES: [&str; 18] = [
     UnusedKind::PatternBinding.rule(),
     UnusedKind::HandlerParameter.rule(),
     UNUSED_RESULT,
+    IMPLICIT_FAILURE,
     MODULE_DEEP_HIERARCHY,
     STATE_BOUNDARY,
     NAMESPACE_FOLDER_DRIFT,

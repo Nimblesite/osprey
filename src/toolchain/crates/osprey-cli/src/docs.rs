@@ -35,7 +35,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     };
     match export(&options) {
         Ok(count) => {
-            println!(
+            outln!(
                 "generated {count} documentation pages in {}",
                 options.directory.display()
             );
@@ -174,7 +174,7 @@ fn prune(functions: &Path, slugs: &HashMap<String, String>) -> std::io::Result<(
             .unwrap_or_default();
         let is_md = path.extension().is_some_and(|e| e == "md");
         if is_md && stem != "index" && !keep.contains(stem) {
-            println!("pruned stale doc {}", path.display());
+            outln!("pruned stale doc {}", path.display());
             fs::remove_file(&path)?;
         }
     }

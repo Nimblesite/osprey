@@ -7,14 +7,36 @@
 those at the very start of the pattern); `parse_flag_group` parses any flag
 group the parser meets, so a non-leading global group raises "global flags
 not at the start of the expression" with CPython's message and position.
-Only the IGNORECASE/MULTILINE/DOTALL/VERBOSE flags are supported; the `a`,
-`u` and `L` type flags are reported as "unknown flag" (a documented
-divergence).
+The IGNORECASE/MULTILINE/DOTALL/VERBOSE flags are supported, and `u` (UNICODE,
+already every str pattern's mode) is accepted as a no-op; `L` is refused with
+CPython's str-pattern message. The `a` (ASCII) flag is reported as "unknown flag"
+(a documented divergence).
 """
 
 from re import Program
 
-__all__ = ["parse_flag_group", "scan_global_flags", "flag_bit", "FlagGroup", "is_alpha"]
+__all__ = ["parse_flag_group", "scan_global_flags", "flag_bit", "FlagGroup", "is_alpha", "LOCALE_FLAG"]
+
+U_BIT = 32
+"""CPython's `re.UNICODE`: the default for str patterns, so no matcher reads it."""
+
+LOCALE_FLAG = 76
+"""`L`, which CPython refuses on a str pattern.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{LOCALE_FLAG} sets bit {flag_bit(LOCALE_FLAG)}")
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
+    ```
+    ```output
+    76 sets bit 0
+    ```
+"""
 
 
 class FlagGroup:
@@ -70,6 +92,8 @@ def flag_bit(ch):
         return Program.S_BIT
     elif ch == 120:
         return Program.X_BIT
+    elif ch == 117:
+        return U_BIT
     else:
         return 0
 
@@ -137,6 +161,8 @@ def add_group(cps, _i, j, n):
         return Success(value=FlagGroup(kind="scoped", add=add, dele=0, next=k + 1))
     elif c == 45:
         return del_group(cps, k + 1, n, add)
+    elif c == LOCALE_FLAG:
+        return Program.fail("bad inline flags: cannot use 'L' flag with a str pattern", k + 1)
     elif k >= n:
         return Program.fail("missing -, : or )", k)
     elif is_alpha(c):
@@ -151,7 +177,11 @@ def del_group(cps, j, n, add):
     dele = Program.pair_value(run)
     k = Program.pair_next(run, j)
     c = Program.at(cps, k)
-    if c == 58:
+    if k == j and not is_alpha(c):
+        return Program.fail("missing flag", k)
+    elif type_flag_at(cps, j, k + 1) >= 0:
+        return Program.fail("bad inline flags: cannot turn off flags 'a', 'u' and 'L'", type_flag_at(cps, j, k + 1) + 1)
+    elif c == 58:
         return Success(value=FlagGroup(kind="scoped", add=add, dele=dele, next=k + 1))
     elif k >= n:
         return Program.fail("missing :", k)
@@ -159,6 +189,18 @@ def del_group(cps, j, n, add):
         return Program.fail("unknown flag", k)
     else:
         return Program.fail("missing :", k)
+
+
+def type_flag_at(cps, j, stop):
+    """The index of the first `a`, `u` or `L` in cps[j:stop], or -1: type flags
+    cannot be turned off."""
+    c = Program.at(cps, j)
+    if j >= stop:
+        return -1
+    elif c == 97 or c == 117 or c == LOCALE_FLAG:
+        return j
+    else:
+        return type_flag_at(cps, j + 1, stop)
 
 
 def scan_global_flags(cps, i, n, flags):

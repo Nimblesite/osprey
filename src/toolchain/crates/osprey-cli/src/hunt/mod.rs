@@ -38,7 +38,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         .iter()
         .any(|argument| argument == "--help" || argument == "-h")
     {
-        println!("{}", options::HUNT_USAGE);
+        outln!("{}", options::HUNT_USAGE);
         return ExitCode::SUCCESS;
     }
     let options = match options::parse(args) {
@@ -47,7 +47,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     };
     match hunt(&options) {
         Ok((rendered, code)) => {
-            print!("{rendered}");
+            out!("{rendered}");
             code
         }
         Err(code) => code,

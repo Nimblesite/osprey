@@ -87,6 +87,22 @@ expect_diagnostic() {
   fi
 }
 
+# An arm that catches a failure without naming it warns, then runs [ERR-MATCH].
+expect_swallowed() {
+  local expected=$1
+  local output
+  output=$("$compiler" "$project" --check 2>&1)
+  if [[ $output != *"can catch \`$expected"*"(implicit-failure"* ]]; then
+    printf 'Expected an implicit-failure warning naming %s, got:\n%s\n' "$expected" "$output" >&2
+    return 1
+  fi
+  if "$compiler" "$project" --check --warnings-as-errors >/dev/null 2>&1; then
+    printf 'Expected --warnings-as-errors to refuse %s\n' "$expected" >&2
+    return 1
+  fi
+  expect_output swallowed
+}
+
 for entry in main.osp main.ospml main.py; do
   cat > "$project/osprey.toml" <<EOF_MANIFEST
 [project]
@@ -179,9 +195,9 @@ EOF_DEF_RES
     write_result_consumer $'        case Error:\n            return "failed"'
     expect_output failed
     write_result_consumer $'        case _:\n            return "swallowed"'
-    expect_diagnostic "Error"
+    expect_swallowed "Error { message: _ }"
     write_result_consumer $'        case Error(message=Provider.NotFound()):\n            return "not found"\n        case Error:\n            return "swallowed"'
-    expect_diagnostic "Error"
+    expect_swallowed "Error { message: catalog::Provider::Parse"
     write_result_consumer $'        case Error(message=Provider.NotFound()):\n            return "not found"\n        case Error(message=Provider.Parse()):\n            return "parse"'
     expect_diagnostic "Error { message: catalog::Provider::Timeout"
     write_result_consumer $'        case Error(message=Provider.NotFound()):\n            return "not found"\n        case Error(message=Provider.Parse()):\n            return "parse"\n        case Error(message=Provider.Timeout()):\n            return "timeout"'
@@ -189,9 +205,9 @@ EOF_DEF_RES
     write_result_consumer '    Error _ => "failed"'
     expect_output failed
     write_result_consumer '    _ => "swallowed"'
-    expect_diagnostic "Error"
+    expect_swallowed "Error { message: _ }"
     write_result_consumer $'    Error(message = Provider::NotFound _) => "not found"\n    Error _ => "swallowed"'
-    expect_diagnostic "Error"
+    expect_swallowed "Error { message: catalog::Provider::Parse"
     write_result_consumer $'    Error(message = Provider::NotFound _) => "not found"\n    Error(message = Provider::Parse _) => "parse"'
     expect_diagnostic "Error { message: catalog::Provider::Timeout"
     write_result_consumer $'    Error(message = Provider::NotFound _) => "not found"\n    Error(message = Provider::Parse _) => "parse"\n    Error(message = Provider::Timeout _) => "timeout"'
@@ -199,15 +215,15 @@ EOF_DEF_RES
     write_result_consumer '    Error { message: _ } => "failed"'
     expect_output failed
     write_result_consumer '    _ => "swallowed"'
-    expect_diagnostic "Error"
+    expect_swallowed "Error { message: _ }"
     write_result_consumer $'    Error { message: Provider::NotFound { _ } } => "not found"\n    Error { message: _ } => "swallowed"'
-    expect_diagnostic "Error"
+    expect_swallowed "Error { message: catalog::Provider::Parse"
     write_result_consumer $'    Error { message: Provider::NotFound { _ } } => "not found"\n    Error { message: Provider::Parse { _ } } => "parse"'
     expect_diagnostic "Error { message: catalog::Provider::Timeout"
     write_result_consumer $'    Error { message: Provider::NotFound { _ } } => "not found"\n    Error { message: Provider::Parse { _ } } => "parse"\n    Error { message: Provider::Timeout { _ } } => "timeout"'
   fi
   expect_output timeout
-  printf '%s PASS [ERR-MATCH]: whole Error accepted, outer/nested catch-all rejected, Timeout named\n' "$entry"
+  printf '%s PASS [ERR-MATCH]: whole Error accepted, outer/nested catch-all warns and runs, Timeout named\n' "$entry"
   unlink "$project/src/$entry"
 done
 

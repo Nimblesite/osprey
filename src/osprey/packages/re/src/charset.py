@@ -187,6 +187,8 @@ def escape_body(cps, i, n):
         return u_escape(cps, i, n)
     elif is_octal(c):
         return octal_escape(cps, i, n)
+    elif c == 78 and at(cps, i + 2) != 123:
+        return fail("missing {", i + 2)
     elif Flags.is_alpha(c):
         return fail("bad escape " + "\\" + Unicode.utf8_of(c), i)
     else:
@@ -411,20 +413,22 @@ def parse_class_item(cps, i, j, n, icase, negate, pieces):
             return Error(message=message)
         case Success(value=value):
             if value.next < n and at(cps, value.next) == 45:
-                return parse_range(cps, i, value.next, n, icase, negate, pieces, value.pieces, value.src, j)
+                return parse_range(cps, i, value.next, n, icase, negate, pieces, value.pieces, value.src)
             else:
                 return parse_class_items(cps, i, value.next, n, icase, negate, listConcat(pieces, value.pieces))
 
 
-def parse_range(cps, i, j, n, icase, negate, pieces, lo_pieces, lo_src, lo_start):
+def parse_range(cps, i, j, n, icase, negate, pieces, lo_pieces, lo_src):
     """Parse a `lo-hi` range (or a trailing literal `-`) after a class item."""
-    if j + 1 < n and at(cps, j + 1) == 93:
+    if j + 1 >= n:
+        return fail("unterminated character set", i)
+    elif at(cps, j + 1) == 93:
         return parse_class_items(cps, i, j + 1, n, icase, negate, listConcat(pieces, listConcat(lo_pieces, [Program.range_piece(45, 45)])))
     else:
-        return parse_range_hi(cps, i, j, n, icase, negate, pieces, lo_pieces, lo_src, lo_start)
+        return parse_range_hi(cps, i, j, n, icase, negate, pieces, lo_pieces, lo_src)
 
 
-def parse_range_hi(cps, i, j, n, icase, negate, pieces, lo_pieces, lo_src, lo_start):
+def parse_range_hi(cps, i, j, n, icase, negate, pieces, lo_pieces, lo_src):
     """Parse the high endpoint of a class range and emit it."""
     match class_item(cps, j + 1, n):
         case Error(message=message):
@@ -433,6 +437,7 @@ def parse_range_hi(cps, i, j, n, icase, negate, pieces, lo_pieces, lo_src, lo_st
             lo = single_cp(lo_pieces)
             hi = single_cp(value.pieces)
             if lo < 0 or hi < 0 or hi < lo:
-                return fail("bad character range " + lo_src + "-" + value.src, lo_start)
+                shown = lo_src + "-" + value.src
+                return fail("bad character range " + shown, value.next - len(Unicode.code_points(shown)))
             else:
                 return parse_class_items(cps, i, value.next, n, icase, negate, listAppend(pieces, Program.range_piece(lo, hi)))

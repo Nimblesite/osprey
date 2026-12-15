@@ -22,6 +22,7 @@ import pathlib
 import platform
 import re
 import unicodedata
+from re._casefix import _EXTRA_CASES
 
 from expected_module import write, literal
 
@@ -62,9 +63,16 @@ def fold_table(upper):
     return pairs
 
 
+def next_case_table():
+    """`re._casefix._EXTRA_CASES` as `[cp, next]` pairs: lowercase characters
+    that share an uppercase form a ring, and each pair names the next in it."""
+    rings = sorted({tuple(sorted((cp, *others))) for cp, others in _EXTRA_CASES.items()})
+    return sorted([cp, ring[(i + 1) % len(ring)]] for ring in rings for i, cp in enumerate(ring))
+
+
 def write_tables():
-    """Write src/tables.py: DIGITS (\\d), WORDS (\\w), SPACES (\\s), and the
-    simple case fold pairs LOWER and UPPER."""
+    """Write src/tables.py: DIGITS (\\d), WORDS (\\w), SPACES (\\s), the simple
+    case fold pairs LOWER and UPPER, and the NEXT_CASE rings."""
     digits = sweep_ranges(lambda cp: chr(cp).isdecimal())
     words = sweep_ranges(lambda cp: chr(cp).isalnum() or cp == 0x5F)
     spaces = sweep_ranges(lambda cp: chr(cp).isspace())
@@ -85,7 +93,7 @@ def write_tables():
         "fold pairs used by IGNORECASE. Multi-code-point folds map to themselves.",
         '"""',
         "",
-        '__all__ = ["DIGITS", "WORDS", "SPACES", "LOWER", "UPPER"]',
+        '__all__ = ["DIGITS", "WORDS", "SPACES", "LOWER", "UPPER", "NEXT_CASE"]',
         "",
         "DIGITS = " + literal(digits),
         '"""The inclusive ranges of Unicode decimal digits (`str.isdecimal`): what `\\\\d` matches (`Unicode.is_digit`)."""',
@@ -101,6 +109,9 @@ def write_tables():
         "",
         "UPPER = " + literal(upper),
         '"""The simple case fold `[cp, folded]` pairs `Unicode.fold_upper` searches: each maps a code point to its one-code-point uppercase."""',
+        "",
+        "NEXT_CASE = " + literal(next_case_table()),
+        '"""Rings of lowercase characters that share an uppercase (`re._casefix`): `[cp, next]` pairs `Unicode.next_case` searches."""',
         "",
     ]
     target = ROOT / "src" / "osprey" / "packages" / "re" / "src" / "tables.py"
@@ -206,6 +217,29 @@ def ecase(pattern, flags):
         return [pattern, str(int(flags)), str(e), str(e.pos)]
 
 
+def opcase(op, pattern, repl, text):
+    """One refused call: [op, pattern, repl, text, CPython's message], or None if it runs."""
+    calls = {"match": lambda: re.match(pattern, text), "search": lambda: re.search(pattern, text),
+             "fullmatch": lambda: re.fullmatch(pattern, text), "findall": lambda: re.findall(pattern, text),
+             "finditer": lambda: list(re.finditer(pattern, text)), "split": lambda: re.split(pattern, text),
+             "sub": lambda: re.sub(pattern, repl, text), "subn": lambda: re.subn(pattern, repl, text)}
+    try:
+        calls[op]()
+        return None
+    except (re.error, IndexError) as e:
+        return [op, pattern, repl, text, str(e)]
+
+
+def gcase(pattern, text, index):
+    """One `Match.group(index)` verdict: "1" and the text, "0" for an unset group, or "error" and the message."""
+    m = re.search(pattern, text)
+    try:
+        got = m.group(index)
+    except IndexError as e:
+        return [pattern, text, str(index), "error" + SEP + str(e)]
+    return [pattern, text, str(index), "0" if got is None else "1" + SEP + got]
+
+
 def main():
     write_tables()
 
@@ -241,6 +275,41 @@ def main():
         ("fullmatch", r"(a)\101", 0, "aA"),
         ("search", r"(?<=(a))b", 0, "ab"), ("search", r"(?<=(a)(b))c", 0, "abc"),
         ("search", r"(?<!(a))b", 0, "cb"),
+    ])
+    # [COVERAGE-RATCHET-95]: fixed-width lookbehinds, inline flag groups and class escapes.
+    match_cases.extend(mcase("search", p, 0, t) for p, t in [
+        (r"(?<=\bx)y", "xy"), (r"(?<=a{2,2})x", "aax"), (r"(?<=a{x)y", "a{xy"),
+        (r"(?<=[]a])x", "]x"), (r"(?<=[\]a])x", "]x"), (r"(?<=\d\w)x", "1ax"),
+        (r"(?<=(?#c)a)x", "ax"), (r"(?<=(?:a(?:b)))x", "abx"), (r"(?<=(?i:a))x", "Ax"),
+        (r"(?<=\Ab)x", "bx"), (r"(?<=a{3})x", "aaax"), (r"(?<=a{2}b)x", "aabx"),
+        (r"(?<=a.)x", "a-x"), (r"(?<=a(?=b))b", "ab"), (r"(?<=[\x41-\x43]{2})x", "ABx"),
+        (r"(?<=\x41\u0042)x", "ABx"), (r"(?<=(?P<n>ab))x", "abx"),
+        (r"[\b]", "a\bb"), (r"[\a\f\v\r]+", "\a\f\v\r"), ("[a-]+", "a-a"),
+        (r"[\x41-\x43]+", "ABCD"), ("a{,3}", "aaaa"), ("a{x}", "a{x}"), ("{", "{"),
+        ("a{1,2}?", "aa"), (r"(?s-i:a.)", "a\n"), (r"(?x-s:a .)", "ab"), ("(?u)a", "a"),
+        ("(?ui)a", "A"), ("(?-x:a)", "a"), ("(?i)(?m)^a", "b\nA"), ("(?i-s:A)", "a"),
+        (r"(?i)\u0130", "\u0130"), ("(?i)k", "\u212a"), ("(?i)[k]", "\u212a"),
+        # References: a group closed outside the lookbehind is fine; `(?P=n)` folds case too.
+        (r"(a)(?<=\1)x", "ax"), (r"(?<=(a))\1x", "aax"), (r"(?P<n>a)(?<=(?P=n))x", "ax"),
+        (r"((a)\2)", "aa"), (r"(a)|b\1", "b"), (r"(?i)(?P<n>a)(?P=n)", "aA"),
+        (r"(?i:(?P<n>\u0416)(?P=n))", "\u0416\u0436"), (r"(?P<n>a)(?P=n)", "aA"),
+        (r"(?<=(a))(?<=(a))x", "ax"),
+        # Possessive repeats and atomic groups never give back what they took.
+        ("a++a", "aaa"), ("a*+a", "aaa"), ("a?+a", "a"), ("a?+a", "aa"), ("a{1,2}+a", "aa"),
+        ("a{1,2}+a", "aaa"), ("(?:ab)++c", "ababc"), ("(a|ab)++c", "abc"), ("(a)++b", "aab"),
+        ("(?<=a{2}+)x", "aax"), ('"[^"]*+"', '"ab"'), ("(?>a+)a", "aa"), ("(?>a|ab)c", "abc"),
+        ("(?>(a)|b)+c", "abc"), ("(?<=(?>ab))x", "abx"), ("x|(?>a+)b", "aab"),
+        # Characters that share an uppercase match each other under IGNORECASE.
+        (r"(?i)s", "\u017f"), (r"(?i)\u00b5", "\u03bc"), (r"(?i)\u03bc", "\u00b5"), (r"(?i)\u03c2", "\u03a3"),
+        (r"(?i)\u0345", "\u1fbe"), (r"(?i)\u0345", "\u0399"), (r"(?i)\u1fbe", "\u0345"), (r"(?i)\u03b9", "\u0345"),
+        (r"(?i)\ufb05", "\ufb06"), (r"(?i)\u0390", "\u1fd3"), (r"(?i)[r-t]", "\u017f"), (r"(?i)[^s]", "\u017f"),
+        (r"(?i)i", "\u0131"), (r"(?i)(\u017f)\1", "\u017fs"), (r"(?i)\u1e9b", "\u1e60"), (r"s", "\u017f"),
+        # Identifier, brace and hex edges, and case folding of a literal in a class.
+        ("a{", "a{"), ("a{1", "a{1"), ("a{1,", "a{1,"), ("a{1,x}", "a{1,x}"), (r"\x4a\x4F", "JO"),
+        (r"(?i)\u017f", "s"), ("(?P<_1>a)(?P=_1)", "aa"),
+    ])
+    match_cases.extend(mcase("fullmatch", p, 0, t) for p, t in [
+        ("a|ab", "ab"), ("a++", "aaa"), ("(?>a|ab)", "ab"), ("a*?", "aa"), ("(a|ab)(c|bcd)", "abcd"),
     ])
 
     findall_cases = [fcase(p, f, t) for p, f, t in [
@@ -294,7 +363,31 @@ def main():
         ecase(r"(?i", 0), ecase(r"\1", 0), ecase(r"\x4", 0),
         ecase("a{3,2}", 0),
         ecase(r"(a)\18", 0), ecase(r"(a)\99", 0),
-    ] if c is not None]
+    ] + [ecase(p, 0) for p in [
+        "(?<=a|bc)x", "(?<=a*)x", "(?<=[ab]{2,})x", "(?<=a{2,3})x", "(?<=a{,2})x",
+        "(?<=(?i)a)x", "(?<=a|b*)x", "(?<=a{1,})x", r"(?<=(a)\1)x", "(?i-)a", "(?i-z:a)",
+        "(?iz)a", "(?-i)a", "(?-", "(?i-m", "(?-1:a)", "a(?i)b", "(?Q)", "(?Px)", "(?P<a",
+        "(?P<>a)", "(?P<a b>c)", "(?P<a-b>c)", "a+++", "a++?", "a++{2}", "a**+", "(?>a", "(?i1:a)", "(?i!)",
+        "a\\", r"\U00110000", r"[\U00110000]", r"\400", r"[\400]", r"[a-\x4]", r"[a-\q]", "(?#abc", r"[a-\x41]", r"[\x4]", r"[\U0001F60]", r"[\u004]", "[\\",
+        r"(a\1)", r"((a)\1)", r"(?i:(a\1))", r"(?P<n>a(?P=n))", r"(?<=(?P<n>a)(?P=n))x",
+        r"(a)(?<=\1(b)\2)x", r"(?<=(a\1))x", r"(?<=(a)(?<=\1))x", r"(?<!(a)\1)x", r"(?<=\1(a))x",
+        r"[\x41-\d]", r"[\d-a]", "[\u00e9-a]", r"[\N]", r"[\Nx]", r"\Nx", "[a-", r"[\x61-\x41]", r"[b-\a]",
+        "(?-u:a)", "(?-L:a)", "(?i-u:a)", "(?uL)", "(?iL:a)", "(?P<", "(?P=)", "(?P=n",
+        r"\x", r"[\q]", r"\N", "(?L)a", "(?:a){2}{3}", r"\U0001F60", r"\u004",
+    ]] if c is not None]
+
+    op_errors = [c for c in [opcase(op, "a(", "", "a") for op in
+                             ("match", "search", "fullmatch", "findall", "finditer", "split", "sub", "subn")]
+                 + [opcase("sub", "(a)", r, "bab") for r in [
+                     r"\q", r"\2", r"\g", r"\g<x", r"\g<>", r"\g<bad>", r"\g<5>", "x\\",
+                     r"\g<1a>", r"\g<0", r"\g<-1>", r"\z",
+                     r"\g<", r"x\g", r"x\g<y", r"\g<a-b>", r"\g<2>!", r"\N"]]
+                 + [opcase("subn", "(?P<n>a)", r, "a") for r in [r"\g<m>", r"\3", r"\g"]] if c is not None]
+
+    group_cases = [gcase(p, t, i) for p, t, i in [
+        ("(a)(b)?", "a", 0), ("(a)(b)?", "a", 1), ("(a)(b)?", "a", 2), ("(a)(b)?", "a", 5),
+        ("(a)(b)?", "ab", 2), ("x", "x", 1), ("(é)(日)?", "é", 2), ("(é)(日)?", "é日", 2),
+    ]]
 
     write(
         "re",
@@ -310,6 +403,8 @@ def main():
             "SUBN": subn_cases,
             "ESCAPE": escape_cases,
             "ERRORS": error_cases,
+            "OP_ERRORS": op_errors,
+            "GROUPS": group_cases,
         },
     )
 

@@ -655,7 +655,9 @@ def parse_template_at(cps, n, prog, i, acc) -> Result[list[TplPiece], str]:
 def template_escape(cps, n, prog, i, acc):
     """One backslash escape inside a replacement template."""
     c = Unicode.at(cps, i + 1)
-    if c >= 49 and c <= 57:
+    if i + 1 >= n:
+        return Error(message=f"bad escape (end of pattern) at position {i}")
+    elif c >= 49 and c <= 57:
         return template_digit_ref(cps, n, prog, i, acc, c - 48)
     elif c == 103:
         return template_group(cps, n, prog, i, acc)
@@ -690,32 +692,35 @@ def template_literal(cps, n, prog, i, acc, text):
 def template_group(cps, n, prog, i, acc):
     """A `\\g<name>` or `\\g<number>` template group reference."""
     if Unicode.at(cps, i + 2) != 60:
-        return Error(message="bad escape \\g at position 0")
+        return Error(message=f"missing < at position {i + 2}")
     else:
         return template_group_name(cps, n, prog, i + 3, acc)
 
 
 def template_group_name(cps, n, prog, j, acc):
-    """Read the name of a `\\g<...>` reference and resolve it to a group."""
+    """Read the name of a `\\g<...>` reference and resolve it to a group; positions
+    name the reference's first code point, as CPython's do."""
     name = Program.read_name(cps, j, n, 62)
     text = name.name
-    after = name.next
-    if after >= n:
-        return Error(message="missing group name")
-    elif text == "":
-        return Error(message="missing group name")
+    if text == "" and (name.next < n or j >= n):
+        return Error(message=f"missing group name at position {j}")
+    elif name.next >= n:
+        return Error(message=f"missing >, unterminated name at position {j}")
     elif is_digits(text):
-        return template_number_ref(cps, n, prog, after, acc, parse_int(text))
+        return template_number_ref(cps, n, prog, name.next, acc, [parse_int(text), j])
     elif mapContains(prog.names, text):
-        return parse_template_at(cps, n, prog, after + 1, listAppend(acc, TplPiece(kind=1, text="", gid=unwrap_or(mapGet(prog.names, text), 0))))
-    else:
+        return parse_template_at(cps, n, prog, name.next + 1, listAppend(acc, TplPiece(kind=1, text="", gid=unwrap_or(mapGet(prog.names, text), 0))))
+    elif Parser.valid_name(text):
         return Error(message=f"unknown group name '{text}'")
+    else:
+        return Error(message=f"bad character in group name '{text}' at position {j}")
 
 
-def template_number_ref(cps, n, prog, after, acc, gid):
-    """A numeric `\\g<1>` reference, validated against the group count."""
+def template_number_ref(cps, n, prog, after, acc, ref):
+    """A numeric `\\g<1>` reference ([group, position]), validated against the group count."""
+    gid = unwrap_or(listGet(ref, 0), 0)
     if gid > prog.groups:
-        return Error(message=f"invalid group reference {gid}")
+        return Error(message=f"invalid group reference {gid} at position {unwrap_or(listGet(ref, 1), 0)}")
     else:
         return parse_template_at(cps, n, prog, after + 1, listAppend(acc, TplPiece(kind=1, text="", gid=gid)))
 

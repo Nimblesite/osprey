@@ -84,7 +84,10 @@ openvsx_serves() {
 }
 
 site_lists_release() {
-  curl -sS --max-time 30 https://www.ospreylang.dev/docs/releases/ | grep -q "v$VERSION\b"
+  # Read the whole page first: in a pipe, grep -q stops at its match, curl then
+  # fails to write, and pipefail reports the listed release as missing.
+  local page; page=$(curl -sS --max-time 30 https://www.ospreylang.dev/docs/releases/) || return 1
+  grep -qE "v${VERSION//./\\.}([^0-9]|$)" <<< "$page"
 }
 
 webcompiler_is_release() {

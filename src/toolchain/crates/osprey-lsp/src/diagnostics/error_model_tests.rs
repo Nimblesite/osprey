@@ -3,6 +3,7 @@
 //! boundary effects, and sealed `Arith` across every flavor supporting each
 //! surface, asserting severity, exact source span, and remedy text.
 
+use super::error_model_extra_tests::{assert_diag_at, assert_implicit_failure_at};
 use super::*;
 
 const U16: PositionEncoding = PositionEncoding::Utf16;
@@ -13,21 +14,7 @@ const TS: &str = "file:///error_model.ts";
 const DART: &str = "file:///error_model.dart";
 
 fn assert_error_at(uri: &str, source: &str, code: &str, line: u32, needles: &[&str]) {
-    let diags = compute(source, uri, U16);
-    let found = diags
-        .iter()
-        .find(|d| {
-            d.severity == Severity::Error
-                && d.code.as_deref() == Some(code)
-                && needles.iter().all(|needle| d.message.contains(needle))
-        })
-        .unwrap_or_else(|| {
-            panic!("{uri}: missing `{code}` error matching {needles:?}; got {diags:?}")
-        });
-    assert_eq!(found.source.as_deref(), Some("osprey"), "{uri}: {found:?}");
-    let (sl, sc, el, ec) = found.range;
-    assert_eq!((sl, el), (line, line), "{uri}: wrong line in {found:?}");
-    assert!(ec > sc, "{uri}: empty span in {found:?}");
+    assert_diag_at(uri, source, Severity::Error, code, line, needles);
 }
 
 // 1. Multishot rejection ([MULTI-DEFERRED], [MULTI-HANDLE])
@@ -103,15 +90,19 @@ fn multishot_once_resuming_twice_and_abort_resuming_rejected_in_all_effect_flavo
 // 2. Explicit Error matching ([ERR-MATCH], [ERR-MODEL-GAPS-PATTERN])
 
 #[test]
-fn explicit_failure_matching_rejected_in_all_match_flavors() {
+fn implicit_failure_arms_warn_and_uncovered_failures_are_errors() {
     let wildcard_cases = [
-        (DEF, "fn read(r: Result<int, string>) -> int = match r {\n    Success { value } => value\n    _ => 0\n}\n", "type-error", 2, "Error", "Match the failure explicitly"),
-        (ML, "read (r: Result<int, string>) = match r\n    Success value => value\n    _ => 0\n", "type-error", 2, "Error", "Match the failure explicitly"),
-        (PY, "# osprey: flavor=python\ndef read(r: Result[int, str]) -> int:\n    match r:\n        case Success(value=v):\n            return v\n        case _:\n            return 0\n", "type-error", 5, "Error", "Match the failure explicitly"),
+        (DEF, "fn read(r: Result<int, string>) -> int = match r {\n    Success { value } => value\n    _ => 0\n}\n", "implicit-failure", 2, "Error", "Match the failure explicitly"),
+        (DEF, "fn read(r: Result<int, string>) -> int = match r {\n    Success { value } => value\n    Error => 0\n}\n", "implicit-failure", 2, "can catch `Error { message: _ }`", "Match the failure explicitly"),
+        (ML, "read (r: Result<int, string>) = match r\n    Success value => value\n    _ => 0\n", "implicit-failure", 2, "Error", "Match the failure explicitly"),
+        (PY, "# osprey: flavor=python\ndef read(r: Result[int, str]) -> int:\n    match r:\n        case Success(value=v):\n            return v\n        case _:\n            return 0\n", "implicit-failure", 5, "Error", "Match the failure explicitly"),
         (TS, "// osprey: flavor=typescript\nfunction read(r: Result<int, string>): int {\n  switch (r.kind) {\n    case \"success\": return r.value;\n    default: return 0;\n  }\n}\n", "syntax-error", 4, "default", "List every `kind` with its own `case`."),
     ];
     for (uri, source, code, line, issue, remedy) in wildcard_cases {
-        assert_error_at(uri, source, code, line, &[issue, remedy]);
+        match code {
+            "implicit-failure" => assert_implicit_failure_at(uri, source, line, &[issue, remedy]),
+            _ => assert_error_at(uri, source, code, line, &[issue, remedy]),
+        }
     }
     let union_cases = [
         (DEF, "type LoadErr = NotFound | Timeout\nfn read(r: Result<int, LoadErr>) -> int = match r {\n    Success { value } => value\n    Error { message: NotFound } => 1\n    Error { message: _ } => 2\n}\n", 4, "Timeout", "Name each reachable case"),
@@ -120,7 +111,10 @@ fn explicit_failure_matching_rejected_in_all_match_flavors() {
         (TS, "// osprey: flavor=typescript\ntype LoadErr = { kind: \"notFound\" } | { kind: \"timeout\" };\nfunction describe(error: LoadErr): int {\n  switch (error.kind) {\n    case \"notFound\": return 1;\n  }\n}\nfunction read(r: Result<int, LoadErr>): int {\n  switch (r.kind) {\n    case \"success\": return r.value;\n    case \"error\": return describe(r.error);\n  }\n}\n", 3, "Timeout", "has no arm for"),
     ];
     for (uri, source, line, issue, remedy) in union_cases {
-        assert_error_at(uri, source, "type-error", line, &[issue, remedy]);
+        match remedy {
+            "has no arm for" => assert_error_at(uri, source, "type-error", line, &[issue, remedy]),
+            _ => assert_implicit_failure_at(uri, source, line, &[issue, remedy]),
+        }
     }
 }
 

@@ -53,12 +53,17 @@ jobs:
           for name in $REQUESTED; do
             case "$name" in *[!a-z0-9_]*|'') echo "::error::package name '$name' is not a directory name"; exit 1;; esac
             [ -f "src/osprey/packages/$name/osprey.toml" ] || { echo "::error::src/osprey/packages/$name has no osprey.toml"; exit 1; }
+            ! grep -qxF "$name" src/osprey/packages/unpublished.txt || { echo "::error::$name is listed in src/osprey/packages/unpublished.txt and must not be published"; exit 1; }
             # [PACKAGE-PUBLISH-ON-CHANGE] The commit of the last successful run that published $name.
             last=$(gh run list --workflow publish-packages.yml --status success --limit 100 --json headSha,displayTitle \
               --jq "[.[] | select(.displayTitle | split(\" \") | index(\"$name\"))][0].headSha // empty")
             if [ -n "$last" ] && git cat-file -e "$last^{commit}" 2>/dev/null && git diff --quiet "$last" HEAD -- "src/osprey/packages/$name"; then
-              echo "::notice::$name is unchanged since its last publish at $last; skipped"
-              continue
+              live=$(scripts/ci/package-live.sh baseline "$name" | jq -r '.[]')
+              if [ "${live:-0}" -gt 0 ]; then
+                echo "::notice::$name is unchanged since its last publish at $last and live ($live); skipped"
+                continue
+              fi
+              echo "::notice::$name is unchanged since $last but not live in the public catalog; publishing"
             fi
             names+=("\"$name\"")
           done

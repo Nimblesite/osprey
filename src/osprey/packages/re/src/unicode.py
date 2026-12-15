@@ -15,7 +15,7 @@ from re import Tables
 
 __all__ = [
     "at", "at_str", "code_points", "text_of", "in_ranges", "fold_lower",
-    "fold_upper", "is_digit", "is_word", "is_space", "is_newline", "utf8_of",
+    "fold_upper", "next_case", "is_digit", "is_word", "is_space", "is_newline", "utf8_of",
 ]
 
 
@@ -221,6 +221,27 @@ def fold_upper(cp):
     ```
 """
     return fold_bsearch(Tables.UPPER, cp, 0, len(Tables.UPPER))
+
+
+def next_case(cp):
+    """The next lowercase character that shares `cp`'s uppercase, itself when
+    none does; three applications return to `cp` in every ring of three.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{next_case(115)} {next_case(383)} {next_case(97)}")
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
+    ```
+    ```output
+    383 115 97
+    ```
+"""
+    return fold_bsearch(Tables.NEXT_CASE, cp, 0, len(Tables.NEXT_CASE))
 
 
 def is_digit(cp):

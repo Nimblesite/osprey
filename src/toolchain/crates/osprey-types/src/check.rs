@@ -153,6 +153,8 @@ pub(crate) fn annotation_name(name: &str) -> String {
 pub(crate) struct Checker {
     pub(crate) ctx: InferCtx,
     pub(crate) errors: Vec<TypeError>,
+    /// Arms that catch a failure without naming it ([ERR-MATCH]).
+    pub(crate) implicit_failures: Vec<crate::TypeWarning>,
     signal_queries: HashMap<usize, crate::info::EffectRequirements>,
     library_exports: crate::effect_rows::LibraryExports,
     deferred_gpu_kernel: bool,

@@ -52,7 +52,7 @@ pub(crate) fn collect_suite_coverage(
     for (source, hits) in attribute_lines(file, hits) {
         if !quiet {
             let (covered, total) = line_rate(&hits);
-            println!(
+            outln!(
                 "# coverage: {} ({covered}/{total} lines) {source}",
                 percent(covered, total)
             );
@@ -223,7 +223,7 @@ pub(crate) fn report_total(report: &BTreeMap<String, LineHits>) {
         .values()
         .map(line_rate)
         .fold((0, 0), |(c, t), (sc, st)| (c + sc, t + st));
-    println!(
+    outln!(
         "# coverage total: {} ({covered}/{total} lines)",
         percent(covered, total)
     );

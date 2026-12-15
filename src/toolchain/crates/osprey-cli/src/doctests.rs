@@ -59,7 +59,7 @@ fn run_sources(cli: &Cli, sources: &SourceSet) -> ExitCode {
         }
     });
     let (passed, failed) = (passed.into_inner(), failed.into_inner());
-    println!("doctests: {passed} passed, {failed} failed");
+    outln!("doctests: {passed} passed, {failed} failed");
     if failed == 0 {
         ExitCode::SUCCESS
     } else {

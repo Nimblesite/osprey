@@ -1,6 +1,9 @@
 ok builder.plus.targets
 ok builder.alt.targets
 ok builder.count.targets
+ok builder.sub_run_frag
+ok builder.sub_run_frag.nested
+ok builder.sub_run_frag.empty
 ok unicode.code_points
 ok unicode.text_of
 ok unicode.at
@@ -41,6 +44,7 @@ ok api.flags
 ok program.flags
 ok flags.scan_global_flags
 ok flags.flag_bit
+ok flags.LOCALE_FLAG
 ok flags.kind
 ok flags.next
 ok flags.add
@@ -58,6 +62,12 @@ ok api.purge
 ok engine.Hit.pos
 ok engine.Hit.lastindex
 ok engine.Hit.saves
+ok escapes.group_ref.closed
+ok escapes.group_ref.ignorecase
+ok escapes.group_ref.open
+ok escapes.group_ref.before_lookbehind
+ok escapes.group_ref.same_lookbehind
+ok parser.valid_name
 ok charset.newline
 ok charset.class.next
 ok charset.class.code
@@ -69,7 +79,12 @@ ok charset.is_octal.three
 ok charset.is_octal.seven
 ok charset.is_octal.eight
 ok charset.is_octal.non_ascii_digit
-ok width.sub_width
+ok width.frag_width
+ok tables.NEXT_CASE.pairs
+ok tables.NEXT_CASE.open_rings
+ok unicode.next_case.pair
+ok unicode.next_case.three
+ok unicode.next_case.alone
 ok width.alternatives.kind
 ok width.alternatives.span
 ok width.escape.kind
@@ -6964,6 +6979,270 @@ ok search (?<!(a))b / cb.start
 ok search (?<!(a))b / cb.end
 ok search (?<!(a))b / cb.lastindex
 ok search (?<!(a))b / cb.g1.none
+ok search (?<=\bx)y / xy.start
+ok search (?<=\bx)y / xy.end
+ok search (?<=\bx)y / xy.lastindex
+ok search (?<=a{2,2})x / aax.start
+ok search (?<=a{2,2})x / aax.end
+ok search (?<=a{2,2})x / aax.lastindex
+ok search (?<=a{x)y / a{xy.start
+ok search (?<=a{x)y / a{xy.end
+ok search (?<=a{x)y / a{xy.lastindex
+ok search (?<=[]a])x / ]x.start
+ok search (?<=[]a])x / ]x.end
+ok search (?<=[]a])x / ]x.lastindex
+ok search (?<=[\]a])x / ]x.start
+ok search (?<=[\]a])x / ]x.end
+ok search (?<=[\]a])x / ]x.lastindex
+ok search (?<=\d\w)x / 1ax.start
+ok search (?<=\d\w)x / 1ax.end
+ok search (?<=\d\w)x / 1ax.lastindex
+ok search (?<=(?#c)a)x / ax.start
+ok search (?<=(?#c)a)x / ax.end
+ok search (?<=(?#c)a)x / ax.lastindex
+ok search (?<=(?:a(?:b)))x / abx.start
+ok search (?<=(?:a(?:b)))x / abx.end
+ok search (?<=(?:a(?:b)))x / abx.lastindex
+ok search (?<=(?i:a))x / Ax.start
+ok search (?<=(?i:a))x / Ax.end
+ok search (?<=(?i:a))x / Ax.lastindex
+ok search (?<=\Ab)x / bx.start
+ok search (?<=\Ab)x / bx.end
+ok search (?<=\Ab)x / bx.lastindex
+ok search (?<=a{3})x / aaax.start
+ok search (?<=a{3})x / aaax.end
+ok search (?<=a{3})x / aaax.lastindex
+ok search (?<=a{2}b)x / aabx.start
+ok search (?<=a{2}b)x / aabx.end
+ok search (?<=a{2}b)x / aabx.lastindex
+ok search (?<=a.)x / a-x.start
+ok search (?<=a.)x / a-x.end
+ok search (?<=a.)x / a-x.lastindex
+ok search (?<=a(?=b))b / ab.start
+ok search (?<=a(?=b))b / ab.end
+ok search (?<=a(?=b))b / ab.lastindex
+ok search (?<=[\x41-\x43]{2})x / ABx.start
+ok search (?<=[\x41-\x43]{2})x / ABx.end
+ok search (?<=[\x41-\x43]{2})x / ABx.lastindex
+ok search (?<=\x41\u0042)x / ABx.start
+ok search (?<=\x41\u0042)x / ABx.end
+ok search (?<=\x41\u0042)x / ABx.lastindex
+ok search (?<=(?P<n>ab))x / abx.start
+ok search (?<=(?P<n>ab))x / abx.end
+ok search (?<=(?P<n>ab))x / abx.lastindex
+ok search (?<=(?P<n>ab))x / abx.g1
+ok search (?<=(?P<n>ab))x / abx.n
+ok search [\b] / ab.start
+ok search [\b] / ab.end
+ok search [\b] / ab.lastindex
+ok search [\a\f\v\r]+ / .start
+ok search [\a\f\v\r]+ / .end
+ok search [\a\f\v\r]+ / .lastindex
+ok search [a-]+ / a-a.start
+ok search [a-]+ / a-a.end
+ok search [a-]+ / a-a.lastindex
+ok search [\x41-\x43]+ / ABCD.start
+ok search [\x41-\x43]+ / ABCD.end
+ok search [\x41-\x43]+ / ABCD.lastindex
+ok search a{,3} / aaaa.start
+ok search a{,3} / aaaa.end
+ok search a{,3} / aaaa.lastindex
+ok search a{x} / a{x}.start
+ok search a{x} / a{x}.end
+ok search a{x} / a{x}.lastindex
+ok search { / {.start
+ok search { / {.end
+ok search { / {.lastindex
+ok search a{1,2}? / aa.start
+ok search a{1,2}? / aa.end
+ok search a{1,2}? / aa.lastindex
+ok search (?s-i:a.) / a
+.start
+ok search (?s-i:a.) / a
+.end
+ok search (?s-i:a.) / a
+.lastindex
+ok search (?x-s:a .) / ab.start
+ok search (?x-s:a .) / ab.end
+ok search (?x-s:a .) / ab.lastindex
+ok search (?u)a / a.start
+ok search (?u)a / a.end
+ok search (?u)a / a.lastindex
+ok search (?ui)a / A.start
+ok search (?ui)a / A.end
+ok search (?ui)a / A.lastindex
+ok search (?-x:a) / a.start
+ok search (?-x:a) / a.end
+ok search (?-x:a) / a.lastindex
+ok search (?i)(?m)^a / b
+A.start
+ok search (?i)(?m)^a / b
+A.end
+ok search (?i)(?m)^a / b
+A.lastindex
+ok search (?i-s:A) / a.start
+ok search (?i-s:A) / a.end
+ok search (?i-s:A) / a.lastindex
+ok search (?i)\u0130 / İ.start
+ok search (?i)\u0130 / İ.end
+ok search (?i)\u0130 / İ.lastindex
+ok search (?i)k / K.start
+ok search (?i)k / K.end
+ok search (?i)k / K.lastindex
+ok search (?i)[k] / K.start
+ok search (?i)[k] / K.end
+ok search (?i)[k] / K.lastindex
+ok search (a)(?<=\1)x / ax.start
+ok search (a)(?<=\1)x / ax.end
+ok search (a)(?<=\1)x / ax.lastindex
+ok search (a)(?<=\1)x / ax.g1
+ok search (?<=(a))\1x / aax.start
+ok search (?<=(a))\1x / aax.end
+ok search (?<=(a))\1x / aax.lastindex
+ok search (?<=(a))\1x / aax.g1
+ok search (?P<n>a)(?<=(?P=n))x / ax.start
+ok search (?P<n>a)(?<=(?P=n))x / ax.end
+ok search (?P<n>a)(?<=(?P=n))x / ax.lastindex
+ok search (?P<n>a)(?<=(?P=n))x / ax.g1
+ok search (?P<n>a)(?<=(?P=n))x / ax.n
+ok search ((a)\2) / aa.start
+ok search ((a)\2) / aa.end
+ok search ((a)\2) / aa.lastindex
+ok search ((a)\2) / aa.g1
+ok search ((a)\2) / aa.g2
+ok search (a)|b\1 / b
+ok search (?i)(?P<n>a)(?P=n) / aA.start
+ok search (?i)(?P<n>a)(?P=n) / aA.end
+ok search (?i)(?P<n>a)(?P=n) / aA.lastindex
+ok search (?i)(?P<n>a)(?P=n) / aA.g1
+ok search (?i)(?P<n>a)(?P=n) / aA.n
+ok search (?i:(?P<n>\u0416)(?P=n)) / Жж.start
+ok search (?i:(?P<n>\u0416)(?P=n)) / Жж.end
+ok search (?i:(?P<n>\u0416)(?P=n)) / Жж.lastindex
+ok search (?i:(?P<n>\u0416)(?P=n)) / Жж.g1
+ok search (?i:(?P<n>\u0416)(?P=n)) / Жж.n
+ok search (?P<n>a)(?P=n) / aA
+ok search (?<=(a))(?<=(a))x / ax.start
+ok search (?<=(a))(?<=(a))x / ax.end
+ok search (?<=(a))(?<=(a))x / ax.lastindex
+ok search (?<=(a))(?<=(a))x / ax.g1
+ok search (?<=(a))(?<=(a))x / ax.g2
+ok search a++a / aaa
+ok search a*+a / aaa
+ok search a?+a / a
+ok search a?+a / aa.start
+ok search a?+a / aa.end
+ok search a?+a / aa.lastindex
+ok search a{1,2}+a / aa
+ok search a{1,2}+a / aaa.start
+ok search a{1,2}+a / aaa.end
+ok search a{1,2}+a / aaa.lastindex
+ok search (?:ab)++c / ababc.start
+ok search (?:ab)++c / ababc.end
+ok search (?:ab)++c / ababc.lastindex
+ok search (a|ab)++c / abc
+ok search (a)++b / aab.start
+ok search (a)++b / aab.end
+ok search (a)++b / aab.lastindex
+ok search (a)++b / aab.g1
+ok search (?<=a{2}+)x / aax.start
+ok search (?<=a{2}+)x / aax.end
+ok search (?<=a{2}+)x / aax.lastindex
+ok search "[^"]*+" / "ab".start
+ok search "[^"]*+" / "ab".end
+ok search "[^"]*+" / "ab".lastindex
+ok search (?>a+)a / aa
+ok search (?>a|ab)c / abc
+ok search (?>(a)|b)+c / abc.start
+ok search (?>(a)|b)+c / abc.end
+ok search (?>(a)|b)+c / abc.lastindex
+ok search (?>(a)|b)+c / abc.g1
+ok search (?<=(?>ab))x / abx.start
+ok search (?<=(?>ab))x / abx.end
+ok search (?<=(?>ab))x / abx.lastindex
+ok search x|(?>a+)b / aab.start
+ok search x|(?>a+)b / aab.end
+ok search x|(?>a+)b / aab.lastindex
+ok search (?i)s / ſ.start
+ok search (?i)s / ſ.end
+ok search (?i)s / ſ.lastindex
+ok search (?i)\u00b5 / μ.start
+ok search (?i)\u00b5 / μ.end
+ok search (?i)\u00b5 / μ.lastindex
+ok search (?i)\u03bc / µ.start
+ok search (?i)\u03bc / µ.end
+ok search (?i)\u03bc / µ.lastindex
+ok search (?i)\u03c2 / Σ.start
+ok search (?i)\u03c2 / Σ.end
+ok search (?i)\u03c2 / Σ.lastindex
+ok search (?i)\u0345 / ι.start
+ok search (?i)\u0345 / ι.end
+ok search (?i)\u0345 / ι.lastindex
+ok search (?i)\u0345 / Ι.start
+ok search (?i)\u0345 / Ι.end
+ok search (?i)\u0345 / Ι.lastindex
+ok search (?i)\u1fbe / ͅ.start
+ok search (?i)\u1fbe / ͅ.end
+ok search (?i)\u1fbe / ͅ.lastindex
+ok search (?i)\u03b9 / ͅ.start
+ok search (?i)\u03b9 / ͅ.end
+ok search (?i)\u03b9 / ͅ.lastindex
+ok search (?i)\ufb05 / ﬆ.start
+ok search (?i)\ufb05 / ﬆ.end
+ok search (?i)\ufb05 / ﬆ.lastindex
+ok search (?i)\u0390 / ΐ.start
+ok search (?i)\u0390 / ΐ.end
+ok search (?i)\u0390 / ΐ.lastindex
+ok search (?i)[r-t] / ſ.start
+ok search (?i)[r-t] / ſ.end
+ok search (?i)[r-t] / ſ.lastindex
+ok search (?i)[^s] / ſ
+ok search (?i)i / ı.start
+ok search (?i)i / ı.end
+ok search (?i)i / ı.lastindex
+ok search (?i)(\u017f)\1 / ſs
+ok search (?i)\u1e9b / Ṡ.start
+ok search (?i)\u1e9b / Ṡ.end
+ok search (?i)\u1e9b / Ṡ.lastindex
+ok search s / ſ
+ok search a{ / a{.start
+ok search a{ / a{.end
+ok search a{ / a{.lastindex
+ok search a{1 / a{1.start
+ok search a{1 / a{1.end
+ok search a{1 / a{1.lastindex
+ok search a{1, / a{1,.start
+ok search a{1, / a{1,.end
+ok search a{1, / a{1,.lastindex
+ok search a{1,x} / a{1,x}.start
+ok search a{1,x} / a{1,x}.end
+ok search a{1,x} / a{1,x}.lastindex
+ok search \x4a\x4F / JO.start
+ok search \x4a\x4F / JO.end
+ok search \x4a\x4F / JO.lastindex
+ok search (?i)\u017f / s.start
+ok search (?i)\u017f / s.end
+ok search (?i)\u017f / s.lastindex
+ok search (?P<_1>a)(?P=_1) / aa.start
+ok search (?P<_1>a)(?P=_1) / aa.end
+ok search (?P<_1>a)(?P=_1) / aa.lastindex
+ok search (?P<_1>a)(?P=_1) / aa.g1
+ok search (?P<_1>a)(?P=_1) / aa._1
+ok fullmatch a|ab / ab.start
+ok fullmatch a|ab / ab.end
+ok fullmatch a|ab / ab.lastindex
+ok fullmatch a++ / aaa.start
+ok fullmatch a++ / aaa.end
+ok fullmatch a++ / aaa.lastindex
+ok fullmatch (?>a|ab) / ab
+ok fullmatch a*? / aa.start
+ok fullmatch a*? / aa.end
+ok fullmatch a*? / aa.lastindex
+ok fullmatch (a|ab)(c|bcd) / abcd.start
+ok fullmatch (a|ab)(c|bcd) / abcd.end
+ok fullmatch (a|ab)(c|bcd) / abcd.lastindex
+ok fullmatch (a|ab)(c|bcd) / abcd.g1
+ok fullmatch (a|ab)(c|bcd) / abcd.g2
 ok findall a / banana.kind
 ok findall a / banana.count
 ok findall a / banana.t0
@@ -7196,6 +7475,128 @@ ok error \x4
 ok error a{3,2}
 ok error (a)\18
 ok error (a)\99
+ok error (?<=a|bc)x
+ok error (?<=a*)x
+ok error (?<=[ab]{2,})x
+ok error (?<=a{2,3})x
+ok error (?<=a{,2})x
+ok error (?<=(?i)a)x
+ok error (?<=a|b*)x
+ok error (?<=a{1,})x
+ok error (?<=(a)\1)x
+ok error (?i-)a
+ok error (?i-z:a)
+ok error (?iz)a
+ok error (?-i)a
+ok error (?-
+ok error (?i-m
+ok error (?-1:a)
+ok error a(?i)b
+ok error (?Q)
+ok error (?Px)
+ok error (?P<a
+ok error (?P<>a)
+ok error (?P<a b>c)
+ok error (?P<a-b>c)
+ok error a+++
+ok error a++?
+ok error a++{2}
+ok error a**+
+ok error (?>a
+ok error (?i1:a)
+ok error (?i!)
+ok error a\
+ok error \U00110000
+ok error [\U00110000]
+ok error \400
+ok error [\400]
+ok error [a-\x4]
+ok error [a-\q]
+ok error (?#abc
+ok error [a-\x41]
+ok error [\x4]
+ok error [\U0001F60]
+ok error [\u004]
+ok error [\
+ok error (a\1)
+ok error ((a)\1)
+ok error (?i:(a\1))
+ok error (?P<n>a(?P=n))
+ok error (?<=(?P<n>a)(?P=n))x
+ok error (a)(?<=\1(b)\2)x
+ok error (?<=(a\1))x
+ok error (?<=(a)(?<=\1))x
+ok error (?<!(a)\1)x
+ok error (?<=\1(a))x
+ok error [\x41-\d]
+ok error [\d-a]
+ok error [é-a]
+ok error [\N]
+ok error [\Nx]
+ok error \Nx
+ok error [a-
+ok error [\x61-\x41]
+ok error [b-\a]
+ok error (?-u:a)
+ok error (?-L:a)
+ok error (?i-u:a)
+ok error (?uL)
+ok error (?iL:a)
+ok error (?P<
+ok error (?P=)
+ok error (?P=n
+ok error \x
+ok error [\q]
+ok error \N
+ok error (?L)a
+ok error (?:a){2}{3}
+ok error \U0001F60
+ok error \u004
 ok error [\400]
 ok error [\777]
-6189 passed, 0 failed
+ok op_error match a( / 
+ok op_error search a( / 
+ok op_error fullmatch a( / 
+ok op_error findall a( / 
+ok op_error finditer a( / 
+ok op_error split a( / 
+ok op_error sub a( / 
+ok op_error subn a( / 
+ok op_error sub (a) / \q
+ok op_error sub (a) / \2
+ok op_error sub (a) / \g
+ok op_error sub (a) / \g<x
+ok op_error sub (a) / \g<>
+ok op_error sub (a) / \g<bad>
+ok op_error sub (a) / \g<5>
+ok op_error sub (a) / x\
+ok op_error sub (a) / \g<1a>
+ok op_error sub (a) / \g<0
+ok op_error sub (a) / \g<-1>
+ok op_error sub (a) / \z
+ok op_error sub (a) / \g<
+ok op_error sub (a) / x\g
+ok op_error sub (a) / x\g<y
+ok op_error sub (a) / \g<a-b>
+ok op_error sub (a) / \g<2>!
+ok op_error sub (a) / \N
+ok op_error subn (?P<n>a) / \g<m>
+ok op_error subn (?P<n>a) / \3
+ok op_error subn (?P<n>a) / \g
+ok group (a)(b)? / a #0.kind
+ok group (a)(b)? / a #0.text
+ok group (a)(b)? / a #1.kind
+ok group (a)(b)? / a #1.text
+ok group (a)(b)? / a #2.kind
+ok group (a)(b)? / a #2.message
+ok group (a)(b)? / a #5.kind
+ok group (a)(b)? / a #5.message
+ok group (a)(b)? / ab #2.kind
+ok group (a)(b)? / ab #2.text
+ok group x / x #1.kind
+ok group x / x #1.message
+ok group (é)(日)? / é #2.kind
+ok group (é)(日)? / é #2.message
+ok group (é)(日)? / é日 #2.kind
+ok group (é)(日)? / é日 #2.text
+6584 passed, 0 failed

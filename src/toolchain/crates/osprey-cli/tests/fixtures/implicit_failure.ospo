@@ -1,9 +1,5 @@
-// Live probe for Rule 7 (5 osprey-ast Pattern forms that silently drop Error -> 0 on 0.39.1):
-// 1. Structural { open: true } (`{ flag: false, .. }`) — ZERO warnings!
-// 2. TypeAnnotated (`other: Result<int, string>`)
-// 3. Constructor ADT wrapper (`Full { inner: Success { value } }`; `_ => 0`) — ZERO warnings!
-// 4. List rest (`[head, ...tail]`)
-// 5. Bare constructor (`Error => 0`) — ZERO warnings!
+// [ERR-MATCH] Six arms that catch a failure without naming it: open record,
+// record wildcard, type annotation, union wildcard, list rest, bare `Error`.
 type Box = Full { inner: Result<int, string> } | Empty
 type Rec = { r: Result<int, string>, flag: bool }
 

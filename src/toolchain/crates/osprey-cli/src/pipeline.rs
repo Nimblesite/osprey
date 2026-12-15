@@ -129,14 +129,14 @@ fn list_tests(input: &CompilationInput) -> String {
 
 fn print_metadata(text: &str) -> ExitCode {
     // Editor metadata remains available for parsable, ill-typed files.
-    println!("{text}");
+    outln!("{text}");
     ExitCode::SUCCESS
 }
 
 fn print_ir(cli: &Cli, input: &CompilationInput) -> ExitCode {
     match target_ir(cli, input) {
         Ok(ir) => {
-            print!("{ir}");
+            out!("{ir}");
             ExitCode::SUCCESS
         }
         Err(error) => {
@@ -268,7 +268,7 @@ pub(super) fn run_check(cli: &Cli, input: &CompilationInput) -> ExitCode {
     osprey_codegen::set_reused_check(None);
     if verdict.is_ok() {
         if !cli.quiet {
-            println!(
+            outln!(
                 "{}: ok ({} statements)",
                 input.display_path(),
                 input.program().statements.len()
@@ -366,7 +366,7 @@ pub(super) fn compile_program_to_disk(cli: &Cli, input: &CompilationInput) -> Ex
     match driver::of(cli.target).build(cli, input, &out) {
         Ok(()) => {
             if !cli.quiet {
-                println!("{}", out.display());
+                outln!("{}", out.display());
             }
             ExitCode::SUCCESS
         }

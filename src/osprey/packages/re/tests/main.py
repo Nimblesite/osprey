@@ -235,6 +235,55 @@ def escape_case(case):
     return [Check.equal("escape " + f(case, 0), Api.escape(f(case, 0)), f(case, 1))]
 
 
+def op_result(op, pattern, repl, text):
+    """The port's verdict for one call, reduced to its failure message ("" when it ran)."""
+    if op == "findall":
+        return message_of(Api.findall(pattern, text, 0))
+    elif op == "finditer":
+        return message_of(Api.finditer(pattern, text, 0))
+    elif op == "split":
+        return message_of(Api.split(pattern, text, 0, 0))
+    elif op == "sub":
+        return message_of(Api.sub(pattern, repl, text, 0, 0))
+    elif op == "subn":
+        return message_of(Api.subn(pattern, repl, text, 0, 0))
+    else:
+        return message_of(run_op(op, pattern, text, 0))
+
+
+def message_of(result):
+    """A refused call's message, or "" for one that ran."""
+    match result:
+        case Error(message=message):
+            return message
+        case Success(value=_value):
+            return ""
+
+
+def op_error_case(case):
+    """One call CPython refuses: the port must refuse it with CPython's exact message."""
+    name = "op_error " + f(case, 0) + " " + f(case, 1) + " / " + f(case, 2)
+    return [Check.equal(name, op_result(f(case, 0), f(case, 1), f(case, 2), f(case, 3)), f(case, 4))]
+
+
+def group_case(case):
+    """One `group(m, i)` verdict: the text, an unset group, or CPython's IndexError message."""
+    name = "group " + f(case, 0) + " / " + f(case, 1) + " #" + f(case, 2)
+    enc = fields(f(case, 3))
+    return success_checks(name, Api.search(f(case, 0), f(case, 1), 0),
+                          lambda result: group_verdict(name, Api.group(result.match, int_of(f(case, 2))), enc))
+
+
+def group_verdict(name, got, enc):
+    """CPython's None is the port's empty Error; its IndexError is the port's named Error."""
+    match got:
+        case Success(value=value):
+            return [Check.equal(name + ".kind", "1", f(enc, 0)), Check.equal(name + ".text", value, f(enc, 1))]
+        case Error(message=message):
+            want = "" if f(enc, 0) == "0" else f(enc, 1)
+            return [Check.equal(name + ".kind", "error" if message != "" else "0", f(enc, 0)), Check.equal(name + ".message", message, want)]
+
+
 def error_case(case):
     """One compile-error case: the port must return CPython's exact message."""
     pattern = f(case, 0)
@@ -261,6 +310,9 @@ def builder_cases():
         Check.equal("builder.plus.targets", instruction_text(Builder.repeat_frag(body, 1, -1, True)), "lit:97:0;split:2:4;lit:97:0;jmp:1:0"),
         Check.equal("builder.alt.targets", instruction_text(Builder.alt_frag(body, body)), "split:1:3;lit:97:0;jmp:4:0;lit:97:0"),
         Check.equal("builder.count.targets", instruction_text(Builder.repeat_frag(body, 2, 3, True)), "lit:97:0;lit:97:0;split:3:4;lit:97:0"),
+        Check.equal("builder.sub_run_frag", instruction_text(Builder.sub_run_frag("atomic", body, 0)), "atomic:2:0;jmp:4:0;lit:97:0;acc:0:0"),
+        Check.equal("builder.sub_run_frag.nested", instruction_text(Builder.sub_run_frag("lookahead", Builder.repeat_frag(body, 0, -1, True), 1)), "lookahead:2:1;jmp:6:0;split:3:5;lit:97:0;jmp:2:0;acc:0:0"),
+        Check.equal("builder.sub_run_frag.empty", instruction_text(Builder.sub_run_frag("lookbehind", [], 0)), "lookbehind:2:0;jmp:3:0;acc:0:0"),
     ]
 
 
@@ -279,6 +331,25 @@ def unicode_cases():
         Check.equal("unicode.is_space", Unicode.is_space(160), True),
         Check.equal("unicode.is_newline", Unicode.is_newline(10), True),
         Check.equal("unicode.non_digit", Unicode.is_digit(65), False),
+    ]
+
+
+def ring_closes(pair):
+    """Whether the shared-uppercase ring through `pair` returns to its start."""
+    start = Unicode.at(pair, 0)
+    second = Unicode.next_case(Unicode.at(pair, 1))
+    return Unicode.at(pair, 1) != start and (second == start or Unicode.next_case(second) == start)
+
+
+def next_case_cases():
+    """The rings of two and three in CPython's `_casefix`, and a letter in none."""
+    open_rings = fold(range(len(Tables.NEXT_CASE)), 0, lambda n, i: n if ring_closes(unwrap_or(listGet(Tables.NEXT_CASE, i), [])) else n + 1)
+    return [
+        Check.equal("tables.NEXT_CASE.pairs", len(Tables.NEXT_CASE), 50),
+        Check.equal("tables.NEXT_CASE.open_rings", open_rings, 0),
+        Check.ints_equal("unicode.next_case.pair", [Unicode.next_case(115), Unicode.next_case(383)], [383, 115]),
+        Check.ints_equal("unicode.next_case.three", [Unicode.next_case(837), Unicode.next_case(953), Unicode.next_case(8126)], [953, 8126, 837]),
+        Check.ints_equal("unicode.next_case.alone", [Unicode.next_case(97), Unicode.next_case(83), Unicode.next_case(0)], [97, 83, 0]),
     ]
 
 
@@ -327,6 +398,7 @@ def flag_cases():
         Check.ints_equal("program.flags", bits, [2, 8, 16, 64]),
         Check.ints_equal("flags.scan_global_flags", scanned, [10, 5]),
         Check.equal("flags.flag_bit", Flags.flag_bit(120), 64),
+        Check.ints_equal("flags.LOCALE_FLAG", [Flags.LOCALE_FLAG, Flags.flag_bit(Flags.LOCALE_FLAG)], [76, 0]),
     ], success_checks("flags.parse_flag_group", Flags.parse_flag_group(Unicode.code_points("(?i:a)"), 0, 6), flag_group_checks))
 
 
@@ -343,8 +415,31 @@ def success_checks(name, result, checks):
             return [Check.failed(name, message)]
 
 
+def reference_text(gid, behind, flags):
+    """What `group_ref` makes of group `gid`, with group 1 closed and 2 open."""
+    gs = Program.GState(names={}, count=2, group_names=["", "", ""], widths={"1": 1}, behind=behind)
+    match Escapes.group_ref(gs, gid, 6, 8, flags):
+        case Success(value=value):
+            return instruction_text(value.frag) + f" next {value.next} groups {value.gs.count}"
+        case Error(message=message):
+            return message
+
+
+def reference_cases():
+    """`group_ref` and `valid_name` over every state they tell apart."""
+    names = mapList(["year", "_1", "A9_z", "1st", "a-b", "", "a b", "é"], lambda name: toString(Parser.valid_name(name)))
+    return [
+        Check.equal("escapes.group_ref.closed", reference_text(1, -1, 0), "backref:1:0 next 8 groups 2"),
+        Check.equal("escapes.group_ref.ignorecase", reference_text(1, -1, Program.I_BIT), "backref:1:1 next 8 groups 2"),
+        Check.equal("escapes.group_ref.open", reference_text(2, -1, 0), "cannot refer to an open group at position 6"),
+        Check.equal("escapes.group_ref.before_lookbehind", reference_text(1, 1, 0), "backref:1:0 next 8 groups 2"),
+        Check.equal("escapes.group_ref.same_lookbehind", reference_text(1, 0, 0), "cannot refer to group defined in the same lookbehind subpattern at position 8"),
+        Check.equal("parser.valid_name", join(names, " "), "true true true false false false false false"),
+    ]
+
+
 def parser_cases():
-    gs = Program.GState(names={}, count=0, group_names=[""])
+    gs = Program.GState(names={}, count=0, group_names=[""], widths={}, behind=-1)
     escaped = success_checks("escapes.parse_escape", Escapes.parse_escape([92, 100], 0, 2, 0, gs), parsed_escape_checks)
     literal = [Check.equal("escapes.lit_frag", instruction_text([Escapes.lit_frag(97, 0)]), "lit:97:0"), Check.equal("escapes.cat_frag", instruction_text([Escapes.cat_frag(1)]), "class:0:0")]
     compiled = success_checks("parser.compile_pattern", Parser.compile_pattern("a", 0), compiled_checks)
@@ -352,7 +447,7 @@ def parser_cases():
 
 
 def parsed_escape_checks(value):
-    want = Program.PRes(frag=[Program.ins_class(0, 0, [Program.cat_piece(1)])], next=2, gs=Program.GState(names={}, count=0, group_names=[""]))
+    want = Program.PRes(frag=[Program.ins_class(0, 0, [Program.cat_piece(1)])], next=2, gs=Program.GState(names={}, count=0, group_names=[""], widths={}, behind=-1))
     name = Program.NameRead(name="digit", next=2)
     return [Check.equal("escapes.fragment", instruction_text(value.frag), instruction_text(want.frag)), Check.equal("escapes.next", value.next, name.next), Check.equal("escapes.groups", value.gs.count, want.gs.count)]
 
@@ -387,12 +482,12 @@ def charset_cases():
         Check.equal("charset.is_octal.seven", Charset.is_octal(55), True),
         Check.equal("charset.is_octal.eight", Charset.is_octal(56), False),
         Check.equal("charset.is_octal.non_ascii_digit", Charset.is_octal(1632), False),
-        Check.ints_equal("width.sub_width", Width.sub_width(Unicode.code_points("ab"), 0, 2), [2, 2]),
+        Check.equal("width.frag_width", Width.frag_width([Program.ins_lit(97, 0), Program.ins_lit(98, 0)], {}), 2),
     ])
 
 
 def helper_cases():
-    return listConcat(listConcat(unicode_cases(), table_cases()), listConcat(listConcat(program_cases(), flag_cases()), listConcat(parser_cases(), charset_cases())))
+    return listConcat(listConcat(unicode_cases(), table_cases()), listConcat(listConcat(program_cases(), flag_cases()), listConcat(listConcat(parser_cases(), reference_cases()), listConcat(charset_cases(), next_case_cases()))))
 
 
 def semantic_span(name, pattern, text, start, end):
@@ -447,7 +542,8 @@ def all_cases():
     subs = cases_for(Expected.SUB, sub_case)
     subns = cases_for(Expected.SUBN, subn_case)
     escapes = cases_for(Expected.ESCAPE, escape_case)
-    errors = listConcat(cases_for(Expected.ERRORS, error_case), octal_errors())
+    errors = listConcat(listConcat(cases_for(Expected.ERRORS, error_case), octal_errors()),
+                        listConcat(cases_for(Expected.OP_ERRORS, op_error_case), cases_for(Expected.GROUPS, group_case)))
     return listConcat(listConcat(listConcat(matches, findalls), listConcat(finditers, splits)), listConcat(listConcat(subs, subns), listConcat(escapes, errors)))
 
 

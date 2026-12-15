@@ -10,6 +10,8 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+#[path = "cases/closed_reader.rs"]
+mod closed_reader;
 #[path = "cases/doctest_shards.rs"]
 mod doctest_shards;
 #[cfg(unix)]

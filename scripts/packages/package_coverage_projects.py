@@ -18,12 +18,10 @@ APPS_DIR = "src/osprey"
 MIN_THRESHOLD = 90
 PROJECT_KEYS = {PACKAGES_DIR: "packages", APPS_DIR: "apps"}
 GATED_KINDS = tuple(PROJECT_KEYS)
-FLUTTER_PORT = frozenset(
+UNPUBLISHED = frozenset(
     line for line in (Path(__file__).resolve().parents[2] / PACKAGES_DIR / "unpublished.txt").read_text().splitlines() if line and not line.startswith("#")
 )
-"""The Flutter port's packages (src/osprey/packages/unpublished.txt): outside the gate until the port is finished (issue #504)."""
-OUT_OF_CI = frozenset({"issue_graph"})
-"""Packages that read live data and run only where it is published: @osprey/issue-graph draws on each site deploy ([ISSUE-GRAPH-CI])."""
+"""Unpublished packages (src/osprey/packages/unpublished.txt): internal tools (`issue_graph`, [ISSUE-GRAPH-CI]) and the deferred Flutter port (#504)."""
 OWN_GATE = frozenset({"ferroui"})
 """Packages gated by their own `projects.<name>.<name>` entry, from a CI job that has their native library
 (@osprey/ferroui: test-ferroui with libferroui_capi, scripts/tests/ferroui_coverage.py) [FERROUI-RAW]."""
@@ -98,8 +96,8 @@ def project_dirs(root: Path, kind: str) -> set[str]:
             ["git", "ls-files", "--cached", "--others", "--exclude-standard", "--", f"{kind}/*/osprey.toml"],
             cwd=root, check=True, capture_output=True, text=True,
         ).stdout.splitlines()
-        return {Path(p).parent.name for p in listed if Path(p).parent.parent == Path(kind) and (root / p).is_file()} - FLUTTER_PORT - OWN_GATE - OUT_OF_CI
-    return {path.name for path in base.iterdir() if path.is_dir() and (path / "osprey.toml").is_file()} - FLUTTER_PORT - OWN_GATE - OUT_OF_CI
+        return {Path(p).parent.name for p in listed if Path(p).parent.parent == Path(kind) and (root / p).is_file()} - UNPUBLISHED - OWN_GATE
+    return {path.name for path in base.iterdir() if path.is_dir() and (path / "osprey.toml").is_file()} - UNPUBLISHED - OWN_GATE
 
 
 def declared_roots(suite, project):

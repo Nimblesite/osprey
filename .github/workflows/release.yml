@@ -743,15 +743,29 @@ jobs:
     # Waits for the GitHub Release: the releases page is built from the GitHub API,
     # and v0.41.0's site deployed first and never listed v0.41.0. A website-only tag
     # skips github-release, which still lets the site deploy.
+    # Dispatches deploy-pages.yml via workflow_dispatch on main instead of inline
+    # workflow_call: actions/deploy-pages#383 silently drops tag/release deploys
+    # whose commit SHA was already deployed earlier (hit on v0.42.0), whereas
+    # workflow_dispatch always updates the served site.
     needs: [scope, audit, github-release]
     if: ${{ always() && needs.scope.outputs.website == 'true' && !contains(github.ref_name, '-') && needs.audit.result == 'success' && (needs.github-release.result == 'success' || needs.github-release.result == 'skipped') }}
-    uses: ./.github/workflows/deploy-pages.yml
-    secrets: inherit
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
     permissions:
       contents: read
-      issues: read
-      pages: write
-      id-token: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Dispatch deploy-pages.yml on main and wait for it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --quiet origin main
+          git diff --quiet "${{ github.ref_name }}" origin/main -- src/toolchain/website src/osprey/packages/issue_graph ||
+            { echo "::error title=Website not released::main has moved past ${{ github.ref_name }} in website/issue-graph; tag main's HEAD instead"; exit 1; }
+          scripts/ci/dispatch-workflow.sh deploy-pages.yml "Website deploy" --ref main
 
   deploy-webcompiler:
     name: Deploy web compiler
