@@ -196,8 +196,13 @@ fn comprehensiveMathCase() = {
         // the same frame slot satisfies `>= 0` above and this catches it. A
         // genuine collision is one in 2^63.
         (random() ?: 0) != (random() ?: 0),
-        eofInput
+        eofInput,
+        // [BUILTIN-MIN-MAX-SHADOWING]: top-level fn shadows the `min` builtin.
+        min(3, 7) == 10,
+        max(3, 7) == 7
     ])
 }
+
+fn min(a, b) = wrapAdd(a, b)
 
 testTrying("math showcase produces checked deterministic state", comprehensiveMathCase)

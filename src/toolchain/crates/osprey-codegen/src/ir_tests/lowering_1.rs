@@ -177,6 +177,12 @@ fn extern_declarations_keep_their_identity_when_named_like_intrinsics() {
         ));
         shows(&ir, &[&format!("call i64 @{name}(i64 41)")]);
     }
+    for name in ["min", "max"] {
+        let ir = module(&format!(
+            "extern fn {name}(a: int, b: int) -> int\nlet answer = {name}(41, 7)\n"
+        ));
+        shows(&ir, &[&format!("call i64 @{name}(i64 41, i64 7)")]);
+    }
 }
 
 #[test]
