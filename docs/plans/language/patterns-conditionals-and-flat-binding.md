@@ -20,7 +20,7 @@ Tick an item only with a corpus regression that passes under GC, ARC and wasm32.
 
 ### `min` and `max`: specs
 
-- [x] `d87018ac3` TypeScript: say whether `Math.min` and `Math.max` with two arguments lower to the builtins, in [FLAVOR-TS-EXPRESSIONS](../../specs/language/0054-TypeScriptFlavorSyntax.md).
+- [x] `d87018ac3` / `f4ac5afd3` TypeScript: say whether `Math.min` and `Math.max` with two arguments lower to the builtins, in [FLAVOR-TS-EXPRESSIONS](../../specs/language/0054-TypeScriptFlavorSyntax.md) (pinned across Default/ML/TS twins on GC, ARC, ownership and wasm32).
 
 ### `min` and `max`: checker and backends
 
