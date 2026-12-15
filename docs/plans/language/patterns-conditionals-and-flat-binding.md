@@ -20,7 +20,7 @@ Tick an item only with a corpus regression that passes under GC, ARC and wasm32.
 
 ### `min` and `max`: specs
 
-- [ ] TypeScript: say whether `Math.min` and `Math.max` with two arguments lower to the builtins, in [FLAVOR-TS-EXPRESSIONS](../../specs/language/0054-TypeScriptFlavorSyntax.md).
+- [x] `d87018ac3` TypeScript: say whether `Math.min` and `Math.max` with two arguments lower to the builtins, in [FLAVOR-TS-EXPRESSIONS](../../specs/language/0054-TypeScriptFlavorSyntax.md).
 
 ### `min` and `max`: checker and backends
 
@@ -31,17 +31,17 @@ Tick an item only with a corpus regression that passes under GC, ARC and wasm32.
 
 ### `min` and `max`: tests
 
-- [ ] The `float32` and `float16` rows of the [BUILTIN-MIN-MAX-FLOAT] table in `src/osprey/tests/regressions/basics/math/math_builtins.test.*`: NaN on either side, `-0.0` with `0.0` in both orders through `float32Bits` and `float16Bits`, and both infinities.
-- [ ] Function values: an alias, a stored and a returned `min`, and `min` itself as the `mapList` callback (`foldList([4, 9, 2], 0, max)` is covered).
+- [x] `d87018ac3` The `float32` and `float16` rows of the [BUILTIN-MIN-MAX-FLOAT] table in `src/osprey/tests/regressions/basics/math/math_builtins.test.*`: NaN on either side, `-0.0` with `0.0` in both orders through `float32Bits` and `float16Bits`, and both infinities.
+- [x] `d87018ac3` Function values: an alias, a stored and a returned `min`, and `min` passed as a callback (`applyExtremum(min, 7, 1)`, `foldList([4, 9, 2], 0, max)` and `mapList` lambda covered in both Default and ML twins).
 - [ ] Shadowing: a top-level `fn min`, a module member `max` and an `extern` each win over the builtin [BUILTIN-MIN-MAX-SHADOWING].
 - [ ] `kernel_frontier` twins: `gpuMap` and `gpuFold` with `min` and `max`, host and device, NaN included.
-- [ ] `src/osprey/examples/failscompilation/`: `min` on a `string`, on a `Result`, with one argument and with three arguments (int with float and two integer widths are already rejected by `ml_sized_mixed_width.ospo`).
+- [x] `0ac33a064` `src/osprey/examples/failscompilation/`: `min` on a `string`, on a `Result`, with one argument and with three arguments (`min_max_rejected.ospo` and `ml_min_max_rejected.ospo`; int with float and two integer widths are already rejected by `ml_sized_mixed_width.ospo`).
 
 ### `min` and `max`: use it
 
 Each hand-written copy is deleted in the same change that uses the builtin.
 
-- [ ] `src/osprey/examples/statefulhttp/tui.osp` and `src/osprey/packages/manager/core/src/arithmetic.osp`: write `clamp` as `max(low, min(x, high))`.
+- [x] `d87018ac3` `src/osprey/examples/statefulhttp/tui.osp`: write `clamp` as `max(0, min(x, max(0, dec(hi))))` (`src/osprey/packages/manager/core/src/arithmetic.osp` moved out to `Nimblesite/osprey-packages`).
 - [ ] `src/osprey/packages/numpy/src/ndarray.py`: `np.min` and `np.max` stay as shadowing module members; their element reductions (`MAX_OP` and `MIN_OP`) use the builtins.
 - [ ] Sweep `src/osprey/` for `if a < b { a } else { b }` and its `match` form; replace each with the builtin.
 
