@@ -3,7 +3,7 @@
 # successful publish, and only those [PACKAGE-HOSTED-PUBLISH-CI]
 # [PACKAGE-PUBLISH-ON-CHANGE]. Called by release.yml.
 # It offers every publishable package to publish-packages.yml, whose plan skips each one
-# unchanged since its last successful publish run. Measuring "changed" per package,
+# the registry already serves with this source. Measuring "changed" per package,
 # not since the previous tag, means a package that missed a release (v0.41.0
 # shipped none of its 32) goes out on the next one instead of being forgotten.
 # The registry grant accepts only refs/heads/main, so the run is dispatched on
