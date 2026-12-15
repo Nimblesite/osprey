@@ -140,7 +140,7 @@ test('FerroUI macOS and Linux suites wait only on their own OS compiler build an
 
 test('the required macOS gate runs every Apple part', () => {
   const apple = ciJob('test-apple')
-  for (const command of ['make -C src/toolchain/targets/ios/tests corpus\n', 'make -C src/toolchain/targets/ios/tests apps\n', 'make -C src/toolchain/targets/macos/tests examples']) {
+  for (const command of ['make -C src/toolchain/targets/ios/tests corpus-arc\n', 'make -C src/toolchain/targets/ios/tests corpus-ownership\n', 'make -C src/toolchain/targets/ios/tests apps\n', 'make -C src/toolchain/targets/macos/tests examples']) {
     assert.ok(apple.includes(command), command)
   }
   // The proof workbench and its SwiftUI host run in Osprey Native's CI [REPO-SPLIT-NATIVE-APPS].
@@ -158,7 +158,8 @@ test('the required macOS gate runs every Apple part', () => {
   // Every part runs on macos-26: its iOS SDK, and the Swift tools 6.2 Osprey Native's SwiftUI host package needs.
   assert.match(apple, /^    runs-on: macos-26$/m)
   assert.doesNotMatch(apple, /runner:/)
-  assert.match(apple, /^ {10}- part: iOS\n {12}minutes: 22\n {12}run: make -C src\/toolchain\/targets\/ios\/tests corpus$/m)
+  assert.match(apple, /^ {10}- part: iOS\n {12}minutes: 22\n {12}run: make -C src\/toolchain\/targets\/ios\/tests corpus-arc$/m)
+  assert.match(apple, /^ {10}- part: iOS ownership\n {12}minutes: 22\n {12}run: make -C src\/toolchain\/targets\/ios\/tests corpus-ownership$/m)
   assert.match(apple, /^ {10}- part: iOS apps\n {12}minutes: 22\n {12}run: make -C src\/toolchain\/targets\/ios\/tests apps$/m)
   assert.match(apple, /^ {10}lfs: true$/m)
   assert.match(ciJob('ci'), /^ {6}- test-apple$/m)

@@ -139,7 +139,8 @@ test('the coverage gates run last, after every test that feeds them', () => {
 })
 
 test('each check keeps the host CI gives it', () => {
-  assert.equal(find(/^make -C src\/toolchain\/targets\/ios\/tests corpus$/)?.host, 'macos')
+  assert.equal(find(/^make -C src\/toolchain\/targets\/ios\/tests corpus-arc$/)?.host, 'macos')
+  assert.equal(find(/^make -C src\/toolchain\/targets\/ios\/tests corpus-ownership$/)?.host, 'macos')
   assert.equal(find(/^make -C src\/toolchain\/targets\/ios\/tests apps$/)?.host, 'macos')
   assert.equal(find(/^make _vsix_bundle$/)?.host, 'linux')
   assert.equal(skipReason(find(/^make _vsix_bundle$/), 'macos'), undefined, 'a Mac runs the Linux checks')
