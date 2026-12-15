@@ -402,7 +402,7 @@
         "threshold": 98.3
       },
       "re": {
-        "threshold": 90.4,
+        "threshold": 99.0,
         "language": "osprey"
       },
       "rouge_score": {

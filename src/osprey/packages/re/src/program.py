@@ -93,8 +93,8 @@ X_BIT = 64
 class Ins:
     """One VM instruction. `op` selects the meaning of `a`, `b` and `ranges`:
     lit (a=code point, b=ignorecase), any (a=dotall), class (a=negate,
-    b=ignorecase, ranges=pieces), split/jmp/lookahead/lookbehind (a,b = pc
-    targets or width), save (a=slot), bol/eol (a=multiline, eol.b=abs-end),
+    b=ignorecase, ranges=pieces), split/jmp/lookahead/lookbehind/atomic (a,b =
+    pc targets or width), save (a=slot), bol/eol (a=multiline, eol.b=abs-end),
     wb (a=1 for \\b), backref (a=group), acc/match (none)."""
     op: str
     a: int
@@ -112,10 +112,17 @@ class Program:
 
 
 class GState:
-    """Group bookkeeping: name -> index, the count, and name per index."""
+    """Group bookkeeping: name -> index, the count, and name per index.
+
+    `widths` maps each closed group's number, as text, to its fixed width (-1 when it varies), so
+    a group missing from it is still open; `behind` is the group count where
+    the outermost enclosing lookbehind began (-1 outside one). CPython refuses
+    a reference to an open group or to one counted after `behind`."""
     names: dict[str, int]
     count: int
     group_names: list[str]
+    widths: dict[str, int]
+    behind: int
 
 
 class PRes:
@@ -452,7 +459,7 @@ def shift_ins(i, delta):
     """One instruction with its pc-target fields shifted by `delta`."""
     if i.op == "split":
         return Ins(op=i.op, a=i.a + delta, b=i.b + delta, ranges=i.ranges)
-    elif i.op == "jmp" or i.op == "lookahead" or i.op == "lookbehind" or i.op == "lookbehind_not":
+    elif i.op == "jmp" or i.op == "lookahead" or i.op == "lookbehind" or i.op == "lookbehind_not" or i.op == "atomic":
         return Ins(op=i.op, a=i.a + delta, b=i.b, ranges=i.ranges)
     else:
         return i

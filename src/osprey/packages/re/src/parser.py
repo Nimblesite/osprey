@@ -11,17 +11,16 @@ the instructions at compile time: IGNORECASE widens literals/classes, DOTALL
 widens `.`, MULTILINE widens `^`/`$`, and VERBOSE changes scanning. Fragment
 shapes come from `Builder`, escapes from `Escapes`, classes from `Charset`,
 inline flags from `Flags`, lookbehind width from `Width`. See the README for
-the unsupported extensions (possessive quantifiers, atomic groups,
-conditionals, `\\N{...}`).
+the unsupported extensions (conditionals, `\\N{...}`).
 """
 
 from re import Builder, Charset, Escapes, Flags, Program, Unicode, Width
 
-__all__ = ["compile_pattern"]
+__all__ = ["compile_pattern", "valid_name"]
 
 def init_gs():
     """The initial group state (index 0 is the whole match)."""
-    return Program.GState(names={}, count=0, group_names=[""])
+    return Program.GState(names={}, count=0, group_names=[""], widths={}, behind=-1)
 
 def is_digit(cp):
     """Whether a code point is an ASCII digit."""
@@ -37,7 +36,22 @@ def is_ident_byte(b):
 
 def valid_name(name):
     """Whether a group name is an ASCII identifier (Python's rule; Unicode
-    names are a documented divergence)."""
+    names are a documented divergence).
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{valid_name('year')} {valid_name('_1')} {valid_name('1st')} {valid_name('a-b')}")
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
+    ```
+    ```output
+    true true false false
+    ```
+"""
     if name == "":
         return False
     else:
@@ -55,7 +69,15 @@ def add_group(gs, name):
     """A group state with one more capturing group."""
     idx = gs.count + 1
     names = mapSet(gs.names, name, idx) if name != "" else gs.names
-    return Program.GState(names=names, count=idx, group_names=listAppend(gs.group_names, name))
+    return Program.GState(names=names, count=idx, group_names=listAppend(gs.group_names, name), widths=gs.widths, behind=gs.behind)
+
+def close_group(gs, idx, width):
+    """A group state with capturing group `idx` closed, `width` code points wide."""
+    return Program.GState(names=gs.names, count=gs.count, group_names=gs.group_names, widths=mapSet(gs.widths, toString(idx), width), behind=gs.behind)
+
+def with_behind(gs, behind):
+    """A group state whose outermost lookbehind began at group count `behind`."""
+    return Program.GState(names=gs.names, count=gs.count, group_names=gs.group_names, widths=gs.widths, behind=behind)
 
 def read_number(cps, j, n):
     """[value, next]: the decimal value of the digit run at `j`."""
@@ -181,19 +203,19 @@ def add_quantifier(cps, r, n, flags):
 def lazy_after(cps, r, after, n, mn, mx):
     """Apply the lazy/possessive suffix after a quantifier, then build it."""
     if after < n and Program.at(cps, after) == 63:
-        return lazy_done(cps, r, after + 1, mn, mx, False)
+        return repeated(cps, r, after + 1, Builder.repeat_frag(r.frag, mn, mx, False))
     elif after < n and Program.at(cps, after) == 43:
-        return lazy_done(cps, r, after + 1, mn, mx, True)
+        return repeated(cps, r, after + 1, Builder.sub_run_frag("atomic", Builder.repeat_frag(r.frag, mn, mx, True), 0))
     else:
-        return lazy_done(cps, r, after, mn, mx, True)
+        return repeated(cps, r, after, Builder.repeat_frag(r.frag, mn, mx, True))
 
-def lazy_done(cps, r, after, mn, mx, greedy):
-    """Build the quantified fragment with its greediness decided."""
+def repeated(cps, r, after, frag):
+    """The quantified atom `frag`, unless a second quantifier follows it."""
     c = Program.at(cps, after)
     if c == 42 or c == 43 or c == 63 or (c == 123 and len(parse_braces(cps, after, len(cps))) > 0):
         return Program.fail("multiple repeat", after)
     else:
-        return Success(value=Program.PRes(frag=Builder.repeat_frag(r.frag, mn, mx, greedy), next=after, gs=r.gs))
+        return Success(value=Program.PRes(frag=frag, next=after, gs=r.gs))
 
 def brace_quantifier(cps, r, j, n):
     """Apply a `{m,n}` quantifier, or leave a literal `{`."""
@@ -254,13 +276,12 @@ def parse_group(cps, i, n, flags, gs):
 def parse_capture(cps, i, j, n, flags, gs, name):
     """A capturing group with content at `j`, saved into two slots."""
     gs2 = add_group(gs, name)
-    return group_content(cps, i, j, n, flags, gs2, lambda value: captured_frag(gs2, value))
+    return group_content(cps, i, j, n, flags, gs2, lambda value: captured_frag(gs2.count, value))
 
-def captured_frag(gs2, value):
-    """The fragment of a capturing group: its content wrapped in two saves."""
-    idx = gs2.count
+def captured_frag(idx, value):
+    """The fragment of capturing group `idx`: its content wrapped in two saves."""
     frag = Program.concat([Program.ins_a("save", 2 * idx)], listAppend(value.frag, Program.ins_a("save", 2 * idx + 1)))
-    return Success(value=Program.PRes(frag=frag, next=value.next + 1, gs=value.gs))
+    return Success(value=Program.PRes(frag=frag, next=value.next + 1, gs=close_group(value.gs, idx, Width.frag_width(value.frag, value.gs.widths))))
 
 def parse_ext(cps, i, n, flags, gs):
     """Dispatch a `(?...)` extended group."""
@@ -273,11 +294,13 @@ def parse_ext(cps, i, n, flags, gs):
         return parse_lookahead(cps, i, i + 3, n, flags, gs, 0)
     elif c == 33:
         return parse_lookahead(cps, i, i + 3, n, flags, gs, 1)
+    elif c == 62:
+        return group_content(cps, i, i + 3, n, flags, gs, lambda value: sub_run(value, "atomic", 0))
     elif c == 60:
         return parse_lookbehind_dispatch(cps, i, n, flags, gs)
     elif c == 35:
         return parse_comment(cps, i, i + 3, n, flags, gs)
-    elif c == 45 or Flags.flag_bit(c) != 0:
+    elif c == 45 or c == Flags.LOCALE_FLAG or Flags.flag_bit(c) != 0:
         return parse_inline(cps, i, n, flags, gs)
     else:
         return Program.fail("unknown extension ?" + Unicode.utf8_of(c), i + 1)
@@ -317,7 +340,7 @@ def parse_named(cps, i, n, flags, gs):
     if c == 60:
         return parse_named_group(cps, i, k + 1, n, flags, gs)
     elif c == 61:
-        return parse_named_backref(cps, k + 1, n, gs)
+        return parse_named_backref(cps, k + 1, n, flags, gs)
     else:
         return Program.fail("unknown extension ?P" + Unicode.utf8_of(c), i + 1)
 
@@ -326,7 +349,9 @@ def parse_named_group(cps, i, ns, n, flags, gs):
     nr = Program.read_name(cps, ns, n, 62)
     name = nr.name
     after = nr.next
-    if after >= n:
+    if name == "" and (after >= n or Program.at(cps, after) == 62):
+        return Program.fail("missing group name", ns)
+    elif after >= n:
         return Program.fail("missing >, unterminated name", ns)
     elif not valid_name(name):
         return Program.fail("bad character in group name '" + name + "'", ns)
@@ -335,32 +360,27 @@ def parse_named_group(cps, i, ns, n, flags, gs):
     else:
         return parse_capture(cps, i, after + 1, n, flags, gs, name)
 
-def parse_named_backref(cps, ns, n, gs):
+def parse_named_backref(cps, ns, n, flags, gs):
     """A `(?P=name)` backreference."""
     nr = Program.read_name(cps, ns, n, 41)
     name = nr.name
     after = nr.next
-    if after >= n and name == "":
+    if name == "":
         return Program.fail("missing group name", ns)
     elif after >= n:
         return Program.fail("missing ), unterminated name", ns)
-    elif name == "":
-        return Program.fail("missing group name", ns)
     elif not mapContains(gs.names, name):
         return Program.fail("unknown group name '" + name + "'", ns)
     else:
-        gid = unwrap_or(mapGet(gs.names, name), 0)
-        return Success(value=Program.PRes(frag=[Program.ins_a("backref", gid)], next=after + 1, gs=gs))
+        return Escapes.group_ref(gs, unwrap_or(mapGet(gs.names, name), 0), ns, after + 1, flags)
 
-def zero_width_frag(r, op, operand):
-    """The fragment of a zero-width assertion: its content shifted behind a
-    jump, so it is skipped at match time."""
-    frag = listConcat([Program.ins_ab(op, 2, operand), Program.ins_a("jmp", len(r.frag) + 3)], listConcat(Program.shift(r.frag, 2), [Program.ins("acc")]))
-    return Success(value=Program.PRes(frag=frag, next=r.next + 1, gs=r.gs))
+def sub_run(r, op, operand):
+    """An assertion or atomic group whose content the instruction `op` runs."""
+    return Success(value=Program.PRes(frag=Builder.sub_run_frag(op, r.frag, operand), next=r.next + 1, gs=r.gs))
 
 def parse_lookahead(cps, i, j, n, flags, gs, negate):
     """A `(?=...)` or `(?!...)` zero-width assertion."""
-    return group_content(cps, i, j, n, flags, gs, lambda value: zero_width_frag(value, "lookahead", negate))
+    return group_content(cps, i, j, n, flags, gs, lambda value: sub_run(value, "lookahead", negate))
 
 def parse_lookbehind_dispatch(cps, i, n, flags, gs):
     """A `(?<=...)` or `(?<!...)` assertion."""
@@ -372,17 +392,20 @@ def parse_lookbehind_dispatch(cps, i, n, flags, gs):
 
 def parse_lookbehind(cps, i, j, n, flags, gs, negate):
     """A fixed-width lookbehind assertion with content at `j`."""
-    return group_content(cps, i, j, n, flags, gs, lambda value: lookbehind_frag(cps, i, j, value, negate))
+    inside = with_behind(gs, gs.count if gs.behind < 0 else gs.behind)
+    return group_content(cps, i, j, n, flags, inside, lambda value: lookbehind_frag(value, gs.behind, negate))
 
-def lookbehind_frag(cps, i, j, r, negate):
+LOOKBEHIND_WIDTH = "look-behind requires fixed-width pattern"
+"""CPython raises this one without a position: it is found after the group parses."""
+
+def lookbehind_frag(r, behind, negate):
     """Build the lookbehind fragment once the content width is known."""
-    w = Width.sub_width(cps, j, len(cps))
-    width = unwrap_or(listGet(w, 0), -1)
+    width = Width.frag_width(r.frag, r.gs.widths)
     if width < 0:
-        return Program.fail("look-behind requires fixed-width pattern", i)
+        return Error(message=LOOKBEHIND_WIDTH)
     else:
         op = "lookbehind_not" if negate == 1 else "lookbehind"
-        return zero_width_frag(r, op, width)
+        return sub_run(Program.PRes(frag=r.frag, next=r.next, gs=with_behind(r.gs, behind)), op, width)
 
 def parse_comment(cps, i, j, n, _flags, gs):
     """A `(?#...)` comment, which matches nothing."""

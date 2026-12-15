@@ -14,7 +14,7 @@ The cumulative expression for the identified material is `MIT AND Unicode-DFS-20
 
 ### unicode15
 
-Material: Derived Unicode 15.0.0 character-property tables, checked against the official UCD. Locations: `src/tables.py`.
+Material: Derived Unicode 15.0.0 character-property tables, checked against the official UCD. Locations: `src/tables.py`. Its `NEXT_CASE` pairs restate the case relations in CPython's `Lib/re/_casefix.py`, itself generated from the same Unicode data.
 Original source: [https://github.com/unicode-org/icu/tree/release-73-2](https://github.com/unicode-org/icu/blob/release-73-2/icu4c/LICENSE). Retained required text: [LICENSES/Unicode-DFS-2016.txt](LICENSES/Unicode-DFS-2016.txt).
 
 The Unicode notices cover derived property/case tables, not the regex or tokenizer engine. The table data matches Unicode 15.0.0; only the corresponding data license is retained. CPython's separate Unicode version does not determine the regex package's data version.

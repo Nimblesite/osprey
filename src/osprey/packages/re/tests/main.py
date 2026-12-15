@@ -235,6 +235,55 @@ def escape_case(case):
     return [Check.equal("escape " + f(case, 0), Api.escape(f(case, 0)), f(case, 1))]
 
 
+def op_result(op, pattern, repl, text):
+    """The port's verdict for one call, reduced to its failure message ("" when it ran)."""
+    if op == "findall":
+        return message_of(Api.findall(pattern, text, 0))
+    elif op == "finditer":
+        return message_of(Api.finditer(pattern, text, 0))
+    elif op == "split":
+        return message_of(Api.split(pattern, text, 0, 0))
+    elif op == "sub":
+        return message_of(Api.sub(pattern, repl, text, 0, 0))
+    elif op == "subn":
+        return message_of(Api.subn(pattern, repl, text, 0, 0))
+    else:
+        return message_of(run_op(op, pattern, text, 0))
+
+
+def message_of(result):
+    """A refused call's message, or "" for one that ran."""
+    match result:
+        case Error(message=message):
+            return message
+        case Success(value=_value):
+            return ""
+
+
+def op_error_case(case):
+    """One call CPython refuses: the port must refuse it with CPython's exact message."""
+    name = "op_error " + f(case, 0) + " " + f(case, 1) + " / " + f(case, 2)
+    return [Check.equal(name, op_result(f(case, 0), f(case, 1), f(case, 2), f(case, 3)), f(case, 4))]
+
+
+def group_case(case):
+    """One `group(m, i)` verdict: the text, an unset group, or CPython's IndexError message."""
+    name = "group " + f(case, 0) + " / " + f(case, 1) + " #" + f(case, 2)
+    enc = fields(f(case, 3))
+    return success_checks(name, Api.search(f(case, 0), f(case, 1), 0),
+                          lambda result: group_verdict(name, Api.group(result.match, int_of(f(case, 2))), enc))
+
+
+def group_verdict(name, got, enc):
+    """CPython's None is the port's empty Error; its IndexError is the port's named Error."""
+    match got:
+        case Success(value=value):
+            return [Check.equal(name + ".kind", "1", f(enc, 0)), Check.equal(name + ".text", value, f(enc, 1))]
+        case Error(message=message):
+            want = "" if f(enc, 0) == "0" else f(enc, 1)
+            return [Check.equal(name + ".kind", "error" if message != "" else "0", f(enc, 0)), Check.equal(name + ".message", message, want)]
+
+
 def error_case(case):
     """One compile-error case: the port must return CPython's exact message."""
     pattern = f(case, 0)
@@ -344,7 +393,7 @@ def success_checks(name, result, checks):
 
 
 def parser_cases():
-    gs = Program.GState(names={}, count=0, group_names=[""])
+    gs = Program.GState(names={}, count=0, group_names=[""], widths={}, behind=-1)
     escaped = success_checks("escapes.parse_escape", Escapes.parse_escape([92, 100], 0, 2, 0, gs), parsed_escape_checks)
     literal = [Check.equal("escapes.lit_frag", instruction_text([Escapes.lit_frag(97, 0)]), "lit:97:0"), Check.equal("escapes.cat_frag", instruction_text([Escapes.cat_frag(1)]), "class:0:0")]
     compiled = success_checks("parser.compile_pattern", Parser.compile_pattern("a", 0), compiled_checks)
@@ -352,7 +401,7 @@ def parser_cases():
 
 
 def parsed_escape_checks(value):
-    want = Program.PRes(frag=[Program.ins_class(0, 0, [Program.cat_piece(1)])], next=2, gs=Program.GState(names={}, count=0, group_names=[""]))
+    want = Program.PRes(frag=[Program.ins_class(0, 0, [Program.cat_piece(1)])], next=2, gs=Program.GState(names={}, count=0, group_names=[""], widths={}, behind=-1))
     name = Program.NameRead(name="digit", next=2)
     return [Check.equal("escapes.fragment", instruction_text(value.frag), instruction_text(want.frag)), Check.equal("escapes.next", value.next, name.next), Check.equal("escapes.groups", value.gs.count, want.gs.count)]
 
@@ -387,7 +436,7 @@ def charset_cases():
         Check.equal("charset.is_octal.seven", Charset.is_octal(55), True),
         Check.equal("charset.is_octal.eight", Charset.is_octal(56), False),
         Check.equal("charset.is_octal.non_ascii_digit", Charset.is_octal(1632), False),
-        Check.ints_equal("width.sub_width", Width.sub_width(Unicode.code_points("ab"), 0, 2), [2, 2]),
+        Check.equal("width.frag_width", Width.frag_width([Program.ins_lit(97, 0), Program.ins_lit(98, 0)], {}), 2),
     ])
 
 
@@ -447,7 +496,8 @@ def all_cases():
     subs = cases_for(Expected.SUB, sub_case)
     subns = cases_for(Expected.SUBN, subn_case)
     escapes = cases_for(Expected.ESCAPE, escape_case)
-    errors = listConcat(cases_for(Expected.ERRORS, error_case), octal_errors())
+    errors = listConcat(listConcat(cases_for(Expected.ERRORS, error_case), octal_errors()),
+                        listConcat(cases_for(Expected.OP_ERRORS, op_error_case), cases_for(Expected.GROUPS, group_case)))
     return listConcat(listConcat(listConcat(matches, findalls), listConcat(finditers, splits)), listConcat(listConcat(subs, subns), listConcat(escapes, errors)))
 
 

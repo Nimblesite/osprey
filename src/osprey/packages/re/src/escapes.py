@@ -11,7 +11,7 @@ decodes to a literal via `Charset.escape_cp`.
 
 from re import Charset, Program, Unicode
 
-__all__ = ["parse_escape", "lit_frag", "cat_frag"]
+__all__ = ["parse_escape", "lit_frag", "cat_frag", "group_ref"]
 
 
 def is_digit(cp):
@@ -86,7 +86,7 @@ def parse_escape(cps, i, n, flags, gs):
         return text
 
     def show():
-        gs = Program.GState(names={}, count=1, group_names=["", ""])
+        gs = Program.GState(names={}, count=1, group_names=["", ""], widths={"1": 1}, behind=-1)
         shown = lambda r: join(mapList(r.frag, lambda i: f"{i.op} {i.a} {i.b}"), "; ") + f" next {r.next}"
         digit = described(parse_escape(Unicode.code_points("\\\\d+"), 0, 3, 0, gs), shown)
         boundary = described(parse_escape(Unicode.code_points("a\\\\bb"), 1, 4, 0, gs), shown)
@@ -147,13 +147,53 @@ def numbered(cps, i, n, flags, gs):
 
 
 def backref(i, gs, gid, width, flags):
-    """A group backreference `width` code points long, when the group exists;
-    under IGNORECASE it compares case-folded (CPython's `GROUPREF_IGNORE`)."""
-    ignore = 1 if Program.has(flags, Program.I_BIT) else 0
+    """A numbered backreference `width` code points long, when the group exists."""
     if gid <= gs.count:
-        return Success(value=Program.PRes(frag=[Program.ins_ab("backref", gid, ignore)], next=i + width, gs=gs))
+        return group_ref(gs, gid, i, i + width, flags)
     else:
         return Program.fail(f"invalid group reference {gid}", i + 1)
+
+
+def group_ref(gs, gid, at, after, flags):
+    """A backreference to the existing group `gid`, refused while that group is
+    open or was defined in the enclosing lookbehind (CPython's `checkgroup` and
+    `checklookbehindgroup`); under IGNORECASE it compares case-folded
+    (`GROUPREF_IGNORE`).
+
+    # Examples
+    ```osprey
+    from re import Program
+
+    def show():
+        gs = Program.GState(names={}, count=2, group_names=["", "", ""], widths={"1": 1}, behind=-1)
+        match group_ref(gs, 1, 6, 8, 0):
+            case Success(value=value):
+                print(f"closed: next {value.next}")
+            case Error(message=message):
+                print(message)
+        match group_ref(gs, 2, 6, 8, 0):
+            case Success(value=value):
+                print(f"next {value.next}")
+            case Error(message=message):
+                print(f"open: {message}")
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
+    ```
+    ```output
+    closed: next 8
+    open: cannot refer to an open group at position 6
+    ```
+"""
+    ignore = 1 if Program.has(flags, Program.I_BIT) else 0
+    if not mapContains(gs.widths, toString(gid)):
+        return Program.fail("cannot refer to an open group", at)
+    elif gs.behind >= 0 and gid > gs.behind:
+        return Program.fail("cannot refer to group defined in the same lookbehind subpattern", after)
+    else:
+        return Success(value=Program.PRes(frag=[Program.ins_ab("backref", gid, ignore)], next=after, gs=gs))
 
 
 def literal_escape(cps, i, n, flags, gs):

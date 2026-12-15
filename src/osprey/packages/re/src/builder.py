@@ -1,7 +1,7 @@
 # osprey: flavor=python
 # osprey: namespace=re
 # osprey: module=Builder
-"""Quantifier and alternation fragment builders.
+"""Quantifier, alternation and sub-run fragment builders.
 
 Each builder wraps an instruction fragment in the split/jmp shape that the
 backtracking matcher in `Engine` executes: greedy quantifiers prefer the body,
@@ -11,7 +11,7 @@ CPython's leftmost-first semantics.
 
 from re import Program
 
-__all__ = ["repeat_frag", "alt_frag"]
+__all__ = ["repeat_frag", "alt_frag", "sub_run_frag"]
 
 
 def repeat_frag(body, mn, mx, greedy):
@@ -45,6 +45,30 @@ def repeat_frag(body, mn, mx, greedy):
         return opt_frag(body, greedy)
     else:
         return count_frag(body, mn, mx, greedy)
+
+
+def sub_run_frag(op, body, operand):
+    """`body` behind the instruction `op`, which runs it on its own up to `acc`;
+    the main run then takes the jump past it.
+
+    # Examples
+    ```osprey
+    from re import Program
+
+    def show():
+        print(join(mapList(sub_run_frag("atomic", [Program.ins_lit(97, 0)], 0), lambda i: f"{i.op} {i.a} {i.b}"), "; "))
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
+    ```
+    ```output
+    atomic 2 0; jmp 4 0; lit 97 0; acc 0 0
+    ```
+"""
+    head = [Program.ins_ab(op, 2, operand), Program.ins_a("jmp", len(body) + 3)]
+    return listConcat(head, listAppend(Program.shift(body, 2), Program.ins("acc")))
 
 
 def split_to(greedy, target):

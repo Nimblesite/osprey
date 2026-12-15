@@ -121,6 +121,8 @@ def assertion_step(prog, cps, n, acc_op, endpos, pc, pos, saves, frames, lastind
         return lookahead_step(prog, cps, n, acc_op, endpos, pc, pos, saves, frames, ins, lastindex)
     elif op == "lookbehind" or op == "lookbehind_not":
         return lookbehind_step(prog, cps, n, acc_op, endpos, pc, pos, saves, frames, ins, lastindex)
+    elif op == "atomic":
+        return atomic_step(prog, cps, n, acc_op, endpos, pc, pos, saves, frames, ins, lastindex)
     else:
         return backtrack(prog, cps, n, acc_op, endpos, frames)
 
@@ -173,7 +175,11 @@ def class_hit(ins, cp):
 def class_match(ranges, cp, icase):
     """Whether any class piece matches `cp` (or its case folds)."""
     if icase == 1:
-        return piece_hit(ranges, cp, 0) or piece_hit(ranges, Unicode.fold_lower(cp), 0) or piece_hit(ranges, Unicode.fold_upper(cp), 0)
+        lower = Unicode.fold_lower(cp)
+        other = Unicode.next_case(lower)
+        folded = piece_hit(ranges, lower, 0) or piece_hit(ranges, Unicode.fold_upper(cp), 0)
+        shared = piece_hit(ranges, other, 0) or piece_hit(ranges, Unicode.next_case(other), 0)
+        return piece_hit(ranges, cp, 0) or folded or shared
     else:
         return piece_hit(ranges, cp, 0)
 
@@ -286,6 +292,16 @@ def lookahead_step(prog, cps, n, acc_op, endpos, pc, pos, saves, frames, ins, la
         return fail_assertion(sub, prog, cps, n, acc_op, endpos, pc, pos, saves, frames, lastindex)
     else:
         return pass_assertion(sub, prog, cps, n, acc_op, endpos, pc, pos, frames)
+
+
+def atomic_step(prog, cps, n, acc_op, endpos, pc, pos, saves, frames, ins, lastindex):
+    """An atomic group or possessive repeat: take its first match and drop the
+    alternatives inside it, so later failures never re-enter it."""
+    match step(prog, cps, n, "acc", -1, ins.a, pos, saves, [], lastindex):
+        case Success(value=value):
+            return step(prog, cps, n, acc_op, endpos, pc + 1, value.pos, value.saves, frames, value.lastindex)
+        case Error:
+            return backtrack(prog, cps, n, acc_op, endpos, frames)
 
 
 def lookbehind_step(prog, cps, n, acc_op, endpos, pc, pos, saves, frames, ins, lastindex):
