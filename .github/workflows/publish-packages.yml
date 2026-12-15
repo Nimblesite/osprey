@@ -95,11 +95,13 @@ jobs:
         package: ${{ fromJSON(needs.plan.outputs.packages) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # v0.3.0 refused the compiler's `[analysis]` manifest table (manifest.unknown-table).
-      - uses: Nimblesite/osprey-packages/.github/actions/release@0bddb30ad4afca7cf00a6a597f442934f09573ca # v0.10.5
+      # v0.11.0 carries #211 (FFI [system.*] -> io/native); pass osprey-pkg-version
+      # explicitly because action.yml's default is still v0.9.1.
+      - uses: Nimblesite/osprey-packages/.github/actions/release@ed33aa398d86a55516bc9a2f35f8b144690b9b33 # v0.11.0
         with:
           project: src/osprey/packages/${{ matrix.package }}
           breaking: ${{ inputs.breaking }}
+          osprey-pkg-version: v0.11.0
 
   # A green publish only means the registry accepted an intent. The run fails
   # unless every package is actually LIVE in the public catalog: scanned,
