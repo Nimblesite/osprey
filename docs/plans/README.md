@@ -93,7 +93,7 @@ In this order:
 
 ### 11. Proofs
 
-[Proof performance](proofs/proof-performance.md) first, because slow replay taxes every other proof item. Then [the proof kernel](proofs/proof-kernel-lean-bridge-and-mathlib.md) ([#347](https://github.com/Nimblesite/osprey/issues/347) → [#463](https://github.com/Nimblesite/osprey/issues/463)) and [contracts and verified code](proofs/contracts-and-verified-code.md), which the user authorized despite stabilization mode.
+[Proof performance](proofs/proof-performance.md) first, because slow replay taxes every other proof item. Then [the proof kernel](proofs/proof-kernel-lean-bridge-and-mathlib.md) ([#347](https://github.com/Nimblesite/osprey/issues/347) → [#463](https://github.com/Nimblesite/osprey/issues/463); [#594](https://github.com/Nimblesite/osprey/issues/594) fixed in a9a176d7e, awaiting release) and [contracts and verified code](proofs/contracts-and-verified-code.md), which the user authorized despite stabilization mode.
 
 ### 12. Targets and GPU
 
