@@ -123,7 +123,7 @@ GPT2_GENERATOR := $(GPT2_DIR)/$(if $(filter python,$(FLAVOR)),python/generate,ge
 $(GPT2_DIR)/weights/%:
 	@$(MKDIR) $(GPT2_DIR)/weights
 	@echo "==> downloading $* from openai-community/gpt2"
-	curl -fsSL --retry 3 -o $@ $(GPT2_SOURCE)/$*
+	curl -fsSL --retry 8 --retry-max-time 480 -o $@ $(GPT2_SOURCE)/$*
 
 ## _gpt2_weights: The published GPT-2 checkpoint (model.safetensors and merges.txt, about 550 MB) in
 ##                src/osprey/examples/llms/gpt2/weights, ignored by git; downloaded once, present afterwards.
