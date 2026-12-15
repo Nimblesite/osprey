@@ -421,6 +421,28 @@ fn default_if_branch_declarations_diagnose_cleanly() {
     );
 }
 
+/// #496: ML `match` arms dropped by layout inside `${…}` report the real cause
+/// at the `match` keyword's exact line and column, never a false "has no arms".
+#[test]
+fn ml_match_inside_interpolation_reports_located_cause() {
+    let source = "a = 1\nprint \"${mapList ([1, 2], \\x => match x\n    1 => \"one\"\n    _ => \"other\")}\"\n";
+    let diags = compute(source, "file:///interp_match.ospml", U16);
+    assert!(
+        diags.iter().any(|d| {
+            d.range.0 == 1
+                && d.range.1 == 32
+                && d.message.contains("arms of this `match` inside `${…}`")
+        }),
+        "expected located #496 diagnostic at 2:32: {diags:?}"
+    );
+    assert!(
+        diags
+            .iter()
+            .all(|d| !d.message.contains("This match has no arms")),
+        "must not emit the false armless-match diagnostic: {diags:?}"
+    );
+}
+
 #[cfg(unix)]
 #[path = "project_tests.rs"]
 mod project_tests;

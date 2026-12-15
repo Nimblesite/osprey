@@ -138,6 +138,17 @@ pub(crate) fn lower_interpolation(
     flavor: Flavor,
     parse_frag: impl Fn(&str) -> Expr,
 ) -> Vec<InterpolatedPart> {
+    lower_interpolation_mapped(raw, base, flavor, |fragment| parse_frag(&fragment.text))
+}
+
+/// Like [`lower_interpolation`], passing each fragment's source coordinate map
+/// so frontends can rebase fragment diagnostics onto the enclosing file (#496).
+pub(crate) fn lower_interpolation_mapped(
+    raw: &str,
+    base: Option<Position>,
+    flavor: Flavor,
+    parse_frag: impl Fn(&FragmentMap<'_>) -> Expr,
+) -> Vec<InterpolatedPart> {
     let decoded = decode(raw);
     let mut parts = Vec::new();
     let mut start = 0;
@@ -149,7 +160,7 @@ pub(crate) fn lower_interpolation(
         );
         if let Some(fragment) = fragment_map(raw, &decoded, range.clone(), base.unwrap_or_default())
         {
-            let mut expression = parse_frag(&fragment.text);
+            let mut expression = parse_frag(&fragment);
             if base.is_some() {
                 positions::rebase_expr(&mut expression, &fragment, flavor);
             }

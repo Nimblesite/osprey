@@ -142,6 +142,8 @@ pub(crate) enum MlExpr {
         scrutinee: Box<MlExpr>,
         /// The arms.
         arms: Vec<MlArm>,
+        /// Source position of the `match` keyword.
+        pos: Position,
     },
     /// Constructor record literal `Name` + indented `field = value` lines, or
     /// the inline `Name(field = value)` — optionally with explicit
