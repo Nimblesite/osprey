@@ -60,7 +60,7 @@ The 1,040 existing arms are rewritten mechanically by that fix and checked with 
 
 - [ ] A non-Bool condition reports the condition's line (today both flavors report the enclosing
   call's line; shared type-checker bug, [#513](https://github.com/Nimblesite/osprey/issues/513))
-- [ ] Default `if` branches take a block expression like a `match` arm, so a branch can hold `let`
+- [x] `5be4bdcd0` Default `if` branches take a block expression like a `match` arm, so a branch can hold `let`
   ([#530](https://github.com/Nimblesite/osprey/issues/530)): `if_expression` in
   `tree-sitter-osprey/grammar/expressions.js` takes a bare `expression` today. Fold the `negative`
   helper back into `label` in the Default twin, and keep a declaration-in-branch regression in every
