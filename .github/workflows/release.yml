@@ -636,12 +636,13 @@ jobs:
     name: Publish VSIX to VS Code Marketplace
     needs: [version, vsix, audit]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 40
     environment: release
     permissions:
       contents: read
       id-token: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: '20' }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -653,36 +654,17 @@ jobs:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           allow-no-subscriptions: true
-      # One `vsce publish` per platform-specific VSIX — vsce silently uses only
-      # the first when several are globbed into a single call. A hyphenated tag
-      # (v1.2.3-rc.1) is a prerelease and gets --pre-release. The Marketplace
-      # token is minted from the Entra OIDC session via az; the resource GUID is
-      # the immutable first-party app id vsce authenticates against.
+      # The Marketplace token is minted from the Entra OIDC session via az; the
+      # resource GUID is the immutable first-party app id vsce authenticates against.
       - name: Publish each platform VSIX (Entra OIDC, no PAT)
         run: |
           set -euo pipefail
-          shopt -s globstar nullglob
-          flag=""
-          if [[ "${GITHUB_REF_NAME}" == *-* ]]; then
-            flag="--pre-release"
-            echo "Prerelease tag ${GITHUB_REF_NAME}; publishing with --pre-release"
-          fi
           VSCE_PAT="$(az account get-access-token \
             --resource 499b84ac-1321-427f-aa17-267ca6975798 \
             --query accessToken -o tsv)"
           echo "::add-mask::${VSCE_PAT}"
           export VSCE_PAT
-          published=0
-          for vsix in artifacts/**/*.vsix; do
-            echo "Publishing ${vsix}"
-            npx --yes @vscode/vsce@3.9.2 publish --skip-duplicate ${flag} --packagePath "${vsix}"
-            published=$((published + 1))
-          done
-          if [ "${published}" -eq 0 ]; then
-            echo "::error::no VSIX artifacts found to publish"
-            exit 1
-          fi
-          echo "Published ${published} VSIX(es) to the Marketplace"
+          scripts/ci/publish-vsix.sh "the VS Code Marketplace" npx --yes @vscode/vsce@3.9.2
 
   # --------------------------------------------------------------------------
   # Open VSX publish — serves the VS Code forks (Cursor, Windsurf, …). Open VSX
@@ -693,11 +675,12 @@ jobs:
     name: Publish VSIX to Open VSX
     needs: [version, vsix, preflight, audit]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 40
     environment: release
     permissions:
       contents: read
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: '20' }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -713,23 +696,7 @@ jobs:
             echo "::error::OPEN_VSX_PAT secret is not set; cannot publish to Open VSX"
             exit 1
           fi
-          shopt -s globstar nullglob
-          flag=""
-          if [[ "${GITHUB_REF_NAME}" == *-* ]]; then
-            flag="--pre-release"
-            echo "Prerelease tag ${GITHUB_REF_NAME}; publishing with --pre-release"
-          fi
-          published=0
-          for vsix in artifacts/**/*.vsix; do
-            echo "Publishing ${vsix}"
-            npx --yes ovsx@1.0.0 publish --skip-duplicate ${flag} --packagePath "${vsix}"
-            published=$((published + 1))
-          done
-          if [ "${published}" -eq 0 ]; then
-            echo "::error::no VSIX artifacts found to publish"
-            exit 1
-          fi
-          echo "Published ${published} VSIX(es) to Open VSX"
+          scripts/ci/publish-vsix.sh "Open VSX" npx --yes ovsx@1.0.0
 
   # --------------------------------------------------------------------------
   # Website deploy — the live site updates ONLY as part of a release (never on a
