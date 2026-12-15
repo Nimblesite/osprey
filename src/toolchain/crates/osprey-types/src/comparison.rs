@@ -39,7 +39,7 @@ impl Checker {
     /// Implements [BUILTIN-LIST-CONTAINS].
     pub(crate) fn constrain_named_comparison(&mut self, name: Option<&str>, args: &[Type]) {
         if let (Some(LIST_CONTAINS), Some(needle)) = (name, args.get(1)) {
-            let name = self.sited_use(&format!("{COMPARED_OPERAND_PREFIX}{LIST_CONTAINS}"));
+            let name = self.here_use(&format!("{COMPARED_OPERAND_PREFIX}{LIST_CONTAINS}"));
             self.builtin_uses.push((name, needle.clone()));
         }
     }

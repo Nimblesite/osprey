@@ -326,10 +326,6 @@ impl Checker {
             .collect()
     }
 
-    /// The key of a representation-sensitive use with no position of its own.
-    /// Inside a module that owns an opaque alias the key names the function, so
-    /// the late validation reads the operand as that function may
-    /// ([MODULES-OPAQUE-TYPES]).
     /// The key of a use written in the expression being checked: at its
     /// position when it has one, so the diagnostic names the line; else at
     /// its site ([`Self::sited_use`]).
@@ -340,7 +336,11 @@ impl Checker {
         }
     }
 
-    pub(crate) fn sited_use(&mut self, name: &str) -> String {
+    /// The key of a representation-sensitive use with no position of its own.
+    /// Inside a module that owns an opaque alias the key names the function, so
+    /// the late validation reads the operand as that function may
+    /// ([MODULES-OPAQUE-TYPES]).
+    fn sited_use(&mut self, name: &str) -> String {
         if !self.ctx.sees_through_aliases() {
             return name.to_owned();
         }
