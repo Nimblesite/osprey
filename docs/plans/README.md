@@ -101,11 +101,8 @@ In this order:
 
 ## Quick wins (`easy` mode)
 
-- [#527](https://github.com/Nimblesite/osprey/issues/527) and the Manage Packages header: two items finish sections 1 and 2 of [package registry selection](tooling/package-registry-selection.md).
-- Bring the issue-graph suite into CI: one item in [packages and split repositories](delivery/packages-and-split-repositories.md#issue-graph-package-issue-graph).
 - [#465](https://github.com/Nimblesite/osprey/issues/465), [#464](https://github.com/Nimblesite/osprey/issues/464), [#513](https://github.com/Nimblesite/osprey/issues/513), [#530](https://github.com/Nimblesite/osprey/issues/530): one-file reproductions.
 - [#456](https://github.com/Nimblesite/osprey/issues/456), [#494](https://github.com/Nimblesite/osprey/issues/494), [#502](https://github.com/Nimblesite/osprey/issues/502) (after #442).
-- Spec 0037 still says "target design, not implemented" although sealed `Arith` shipped in v0.41.0: run `/spec-check` over it.
 
 ## Parked
 

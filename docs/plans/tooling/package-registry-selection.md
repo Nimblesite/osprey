@@ -8,11 +8,11 @@ Tick an item only when its real-editor E2E test passes (`OSPREY_TEST_GREP='packa
 
 ## 1. The official default [EDITOR-PACKAGE-REGISTRY-DEFAULT]
 
-- [ ] With the default registry, the `Registry: off` status-bar item still offers a local start that can only fail with "not a loopback HTTP origin" ([#527](https://github.com/Nimblesite/osprey/issues/527)): show the item and the start action only for a loopback origin the user configured.
+- [x] `1c7580974` With the default registry, the `Registry: off` status-bar item still offers a local start that can only fail with "not a loopback HTTP origin" ([#527](https://github.com/Nimblesite/osprey/issues/527)): show the item and the start action only for a loopback origin the user configured.
 
 ## 2. Override levels [EDITOR-PACKAGE-REGISTRY-OVERRIDE]
 
-- [ ] The Manage Packages header shows the registry and its level.
+- [ ] The Manage Packages header shows the registry's level beside its origin. The origin is shown today; the header is drawn by the registry editor in [osprey-packages](https://github.com/Nimblesite/osprey-packages) (`src/manager/web/editor`), so that app takes the level as its third launch argument first, then the extension passes it ([REPO-SPLIT]).
 
 ## 3. Stacked registries [EDITOR-PACKAGE-REGISTRY-STACK]
 

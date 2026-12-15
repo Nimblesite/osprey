@@ -1,6 +1,6 @@
 # Arithmetic Effects
 
-**Status:** target design [ERR-MODEL-SEVEN], not implemented. Work and evidence: [error-model plan](../../plans/safety/error-model.md).
+**Status:** implemented since v0.41.0 [ERR-MODEL-SEVEN]. Remaining performance work: [error-model plan](../../plans/safety/error-model.md).
 
 ## The guarantee — [ARITH-TOTAL]
 
@@ -22,8 +22,11 @@ Arithmetic adds `Arith` to the effect row unless proved total. The row propagate
 ```osprey
 let q = try a / b ?: 0                            // (try (a / b)) ?: 0
 let ok = try n % d == 0 ?: false                  // try covers the comparison
-let r = try { let x = a * b; x + c }              // block form
 let s = try { work(conn) } finally { close(conn) } // sealed Arith handler with finally
+let r = try {                                     // block form
+    let x = a * b
+    x + c
+}
 ```
 
 ```osprey
@@ -113,7 +116,7 @@ The operator fixes the kind, on every backend and operand type. The fault never 
 A fallible site puts `Arith` in the row, exactly like `perform`. Rows propagate through calls, lambdas and higher-order functions. Program entry, a `spawn` body and a C callback must have no `Arith` left.
 
 ```text
-main.osp:3:4: `a / b` can fail with DivideByZero and nothing handles it. Write `try a / b` and handle the Result.
+main.osp:3:4: Nothing handles `Arith.divideByZero` at program entry. Wrap the arithmetic in `try` (or `attempt(() => ...)`) and handle the `Result`.
 ```
 
 ### Constant folding — [ARITH-EFFECT-CONST]

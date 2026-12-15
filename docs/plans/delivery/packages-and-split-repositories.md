@@ -43,6 +43,6 @@ The registry served nine `@osprey` packages on 2026-12-14 (`graphics`, `json`, `
 
 ## Issue graph package [ISSUE-GRAPH]
 
-- [ ] Bring the suite into CI once the error-model branch has merged, with a coverage floor.
+- [x] Decided: the suite stays out of pull-request CI, because the tool is internal and every site deploy runs it ([ISSUE-GRAPH-CI](../../specs/ecosystem/IssueGraph.md#where-it-runs-issue-graph-ci), `f9687caac`). Run `make -C src/osprey/packages issue-graph-test` after changing it (2026-12-15: golden identical under GC and ARC, 110 doctests pass).
 - [ ] Emit `graph.tdbin` beside `graph.json` once Osprey has a tdbin codec.
 - [ ] Prove the layout's integer geometry (no overlapping nodes within a group) with the proof kernel.
