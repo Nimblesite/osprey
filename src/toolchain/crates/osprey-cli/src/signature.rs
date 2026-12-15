@@ -19,7 +19,7 @@ pub(crate) fn print(cli: &Cli) -> ExitCode {
     };
     match text {
         Ok(text) => {
-            print!("{text}");
+            out!("{text}");
             ExitCode::SUCCESS
         }
         Err(message) => {

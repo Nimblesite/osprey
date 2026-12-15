@@ -47,7 +47,7 @@ pub(super) fn report_profile(cli: &Cli, exe: &Path, raw: &Path) {
         color: std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none(),
     };
     match osprey_profiler::process_profile(&opts) {
-        Ok(outcome) => print!("{}", outcome.report),
+        Ok(outcome) => out!("{}", outcome.report),
         Err(e) => eprintln!("osprey: profile post-processing failed: {e}"),
     }
 }

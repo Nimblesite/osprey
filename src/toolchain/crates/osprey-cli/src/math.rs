@@ -22,7 +22,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     };
     match osprey_math::generate(file, &source) {
         Ok(module) => {
-            print!("{module}");
+            out!("{module}");
             ExitCode::SUCCESS
         }
         Err(refusal) => {

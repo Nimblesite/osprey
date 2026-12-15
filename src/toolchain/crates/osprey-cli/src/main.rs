@@ -22,6 +22,11 @@
 //! crate, built on the lspkit crates); the `--symbols`/`--hover`
 //! outline/signature helpers it shares now live there too.
 
+#![cfg_attr(not(test), deny(clippy::print_stdout))]
+
+#[macro_use]
+mod output;
+
 mod android;
 mod debug_options;
 mod desktop;
@@ -96,7 +101,7 @@ fn main() -> ExitCode {
         .stack_size(COMPILER_STACK_BYTES)
         .spawn(run_command);
     match command.map(std::thread::JoinHandle::join) {
-        Ok(Ok(code)) => code,
+        Ok(Ok(code)) => output::verdict(code),
         Ok(Err(_panic)) => ExitCode::FAILURE,
         Err(error) => {
             eprintln!("osprey: cannot start the compiler thread: {error}");
@@ -129,12 +134,12 @@ fn report_version(args: &[String]) -> ExitCode {
     // visible without disturbing the version a probe parses.
     let commit = env!("OSPREY_COMMIT");
     if args.iter().any(|arg| arg == "--json") {
-        println!(
+        outln!(
             "{{\"manifestVersion\":1,\"name\":\"osprey\",\"version\":\"{version}\",\
 \"kind\":\"cli\",\"product\":\"osprey\",\"commit\":\"{commit}\"}}"
         );
     } else {
-        println!("osprey {version}\ncommit {commit}");
+        outln!("osprey {version}\ncommit {commit}");
     }
     ExitCode::SUCCESS
 }
@@ -155,7 +160,7 @@ fn run_arguments(args: &[String]) -> ExitCode {
 
 fn report_hover(name: &str) -> ExitCode {
     if let Some(markdown) = osprey_lsp::builtin_hover(name) {
-        println!("{markdown}");
+        outln!("{markdown}");
     }
     ExitCode::SUCCESS
 }
@@ -169,12 +174,12 @@ fn report_dependencies(cli: &Cli) -> ExitCode {
     };
     match osprey_types::signal_dependencies(input.program()) {
         Ok(dependencies) => {
-            println!(
+            outln!(
                 "# conservative signal may-read sets; runtime choices include all possible targets; <unknown> is an unresolved remainder"
             );
             for (function, operations) in dependencies {
                 if !operations.is_empty() {
-                    println!("{function}: {}", operations.join(", "));
+                    outln!("{function}: {}", operations.join(", "));
                 }
             }
             ExitCode::SUCCESS
