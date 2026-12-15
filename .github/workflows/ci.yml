@@ -560,24 +560,8 @@ jobs:
           name: osprey-build
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey
-      # About 550 MB from huggingface.co. The key is the recipe that downloads the checkpoint, so a
-      # changed source or file list is a new entry and a stale one is never restored. The entry is
-      # saved only after the download succeeded, so a partial file is never cached.
-      - name: Restore the GPT-2 checkpoint
-        id: gpt2-weights
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: src/osprey/examples/llms/gpt2/weights
-          key: gpt2-weights-${{ runner.os }}-${{ hashFiles('scripts/make/apps.mk') }}
-      - name: Download the GPT-2 checkpoint
-        if: steps.gpt2-weights.outputs.cache-hit != 'true'
-        run: make _gpt2_weights
-      - name: Save the GPT-2 checkpoint
-        if: steps.gpt2-weights.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: src/osprey/examples/llms/gpt2/weights
-          key: ${{ steps.gpt2-weights.outputs.cache-primary-key }}
+      - name: GPT-2 checkpoint
+        uses: ./.github/actions/gpt2-weights
       - name: Python-flavor generator parity with the Default generator
         run: make _test_gpt2_parity
 

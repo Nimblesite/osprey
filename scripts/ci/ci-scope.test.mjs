@@ -514,8 +514,14 @@ test('application ports have an independent complete backend gate', () => {
 // #[ignore]d test in the source.
 test('the ignored GPT-2 parity test runs in CI from a cached checkpoint, by name', () => {
   const parity = assertCodeJob('test-gpt2-parity', /run: make _test_gpt2_parity\s*$/m)
-  assert.match(parity, /- name: Restore the GPT-2 checkpoint\n\s+id: gpt2-weights\n\s+uses: actions\/cache\/restore@[0-9a-f]{40} # v[\d.]+\n\s+with:\n\s+path: src\/osprey\/examples\/llms\/gpt2\/weights\n\s+key: gpt2-weights-/)
-  assert.match(parity, /- name: Download the GPT-2 checkpoint\n\s+if: steps\.gpt2-weights\.outputs\.cache-hit != 'true'\n\s+run: make _gpt2_weights\n\s+- name: Save the GPT-2 checkpoint\n\s+if: steps\.gpt2-weights\.outputs\.cache-hit != 'true'\n\s+uses: actions\/cache\/save@[0-9a-f]{40} # v[\d.]+/)
+  assert.match(parity, /- name: GPT-2 checkpoint\n\s+uses: \.\/\.github\/actions\/gpt2-weights\n\s+- name: Python-flavor generator parity/)
+  // [CI-CACHE-MAIN] main seeds the checkpoint, so a new PR restores it instead of downloading 550 MB.
+  assert.match(readFileSync('.github/workflows/cache-main.yml', 'utf8'), /uses: \.\/\.github\/actions\/gpt2-weights$/m)
+  const weights = readFileSync('.github/actions/gpt2-weights/action.yml', 'utf8')
+  assert.match(weights, /- name: Restore\n\s+id: restore\n\s+uses: actions\/cache\/restore@[0-9a-f]{40} # v[\d.]+\n\s+with:\n\s+path: src\/osprey\/examples\/llms\/gpt2\/weights\n\s+key: gpt2-weights-/)
+  assert.match(weights, /- name: Download on a miss\n\s+if: steps\.restore\.outputs\.cache-hit != 'true'\n\s+shell: bash\n\s+run: make _gpt2_weights\n\s+- name: Save\n\s+if: steps\.restore\.outputs\.cache-hit != 'true'\n\s+uses: actions\/cache\/save@[0-9a-f]{40} # v[\d.]+/)
+  // curl doubles its wait after each HTTP 429: 8 retries last over 4 minutes, where 3 gave up after 7 seconds.
+  assert.match(readFileSync('scripts/make/apps.mk', 'utf8'), /^\tcurl -fsSL --retry 8 --retry-max-time 480 -o \$@ \$\(GPT2_SOURCE\)\/\$\*$/m)
   assert.match(parity, /run: make _test_gpt2_parity\s*$/m)
   const recipe = makeRecipe('_test_gpt2_parity').join('\n')
   assert.match(recipe, /cargo test --manifest-path src\/toolchain\/Cargo\.toml --release -p osprey-cli --test cross_flavor_equiv -- --ignored --exact \$\(GPT2_PARITY_TEST\)/)

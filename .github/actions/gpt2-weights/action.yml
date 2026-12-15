@@ -1,0 +1,25 @@
+name: GPT-2 checkpoint
+description: >
+  [FLAVOR-PYTHON-GPU] The published GPT-2 checkpoint (about 550 MB from huggingface.co), cached. The key is
+  the recipe that downloads it, so a changed source or file list is a new entry. cache-main.yml seeds it under
+  main [CI-CACHE-MAIN]: with only per-PR entries every new PR downloaded it again, and Hugging Face answered
+  one of them with HTTP 429. It is saved only after the whole download, so a partial file is never cached.
+runs:
+  using: composite
+  steps:
+    - name: Restore
+      id: restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: src/osprey/examples/llms/gpt2/weights
+        key: gpt2-weights-${{ runner.os }}-${{ hashFiles('scripts/make/apps.mk') }}
+    - name: Download on a miss
+      if: steps.restore.outputs.cache-hit != 'true'
+      shell: bash
+      run: make _gpt2_weights
+    - name: Save
+      if: steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: src/osprey/examples/llms/gpt2/weights
+        key: ${{ steps.restore.outputs.cache-primary-key }}

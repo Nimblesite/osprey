@@ -28,7 +28,7 @@ WORKFLOW = pathlib.Path(".github/workflows/release.yml")
 PUBLISH_WORKFLOW = pathlib.Path(".github/workflows/publish-packages.yml")
 UNPUBLISHED = pathlib.Path("src/osprey/packages/unpublished.txt")
 STEP = "Assert the release actually happened"
-PLAN_STEP = "Refuse a package that is not one of ours; skip one unchanged since its last publish"
+PLAN_STEP = "Refuse a package that is not one of ours; skip one already live with this source"
 RUN_BLOCK = re.compile(r"^ {8}run: \|\n(?P<body>(?: {10}.*\n|\n)*)", re.MULTILINE)
 
 # Jobs whose outcome the gate is asked about, in the order the table lists them.
@@ -304,33 +304,23 @@ def windows_compiler_failures():
     return failures + pin_failures(WINDOWS_TOOLCHAIN, WINDOWS_TOOLCHAIN.read_text(), "    ")
 
 
-def lay_publish_plan_fixture(root, live_rank):
+def lay_publish_plan_fixture(root, verdict):
     for pkg in ("demo", "issue_graph"):
         (root / "src/osprey/packages" / pkg).mkdir(parents=True)
         (root / "src/osprey/packages" / pkg / "osprey.toml").write_text(f'[package]\nname = "@osprey/{pkg}"\n')
     (root / "src/osprey/packages/unpublished.txt").write_text("issue_graph\n")
     (root / "scripts/ci").mkdir(parents=True)
-    live = root / "scripts/ci/package-live.sh"
-    live.write_text(f'#!/bin/sh\necho \'{{"@osprey/demo":{live_rank}}}\'\n')
-    live.chmod(0o755)
-    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
-    subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@t", "add", "."], cwd=root, check=True)
-    subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@t", "commit", "-qm", "init"], cwd=root, check=True)
-    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
-    (root / "bin").mkdir()
-    gh = root / "bin/gh"
-    gh.write_text(f"#!/bin/sh\necho '{head}'\n")
-    gh.chmod(0o755)
+    answer = f"console.log({verdict!r})" if verdict else "process.exit(1)"
+    (root / "scripts/ci/package-source.mjs").write_text(answer + "\n")
 
 
-def run_publish_plan(script, requested, live_rank):
+def run_publish_plan(script, requested, verdict):
     with tempfile.TemporaryDirectory(prefix="osprey-pubplan-") as directory:
         root = pathlib.Path(directory)
-        lay_publish_plan_fixture(root, live_rank)
+        lay_publish_plan_fixture(root, verdict)
         out = root / "github_output"
         out.write_text("")
-        env = {"PATH": f"{root / 'bin'}{os.pathsep}{os.environ.get('PATH', '/usr/bin:/bin')}",
-               "REQUESTED": requested, "GH_TOKEN": "fake", "GITHUB_OUTPUT": str(out)}
+        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "REQUESTED": requested, "GITHUB_OUTPUT": str(out)}
         res = subprocess.run([BASH, "-euo", "pipefail", "-c", script], cwd=root, env=env, capture_output=True, text=True)
         return res, out.read_text()
 
@@ -342,12 +332,13 @@ def publish_plan_failures():
         failures.append(f"{UNPUBLISHED}: issue_graph is an internal tool and must stay unpublished")
     script = step_script(PUBLISH_WORKFLOW.read_text(), PLAN_STEP, indent=8, workflow=PUBLISH_WORKFLOW)
     cases = [
-        ("refuses unpublished package", "issue_graph", 1000001, False, None),
-        ("republishes unchanged package not live in catalog", "demo", 0, True, 'packages=["demo"]'),
-        ("skips unchanged package already live in catalog", "demo", 1000001, True, "packages=[]"),
+        ("refuses unpublished package", "issue_graph", "changed x", False, None),
+        ("publishes a package whose source is not live", "demo", "changed src/a.osp changed", True, 'packages=["demo"]'),
+        ("skips a package live with this source", "demo", "live e1.r10", True, "packages=[]"),
+        ("stops when the registry cannot answer", "demo", None, False, None),
     ]
-    for label, requested, rank, expect_ok, expect_out in cases:
-        res, out = run_publish_plan(script, requested, rank)
+    for label, requested, verdict, expect_ok, expect_out in cases:
+        res, out = run_publish_plan(script, requested, verdict)
         ok = (res.returncode == 0) == expect_ok and (expect_out is None or expect_out in out)
         if not ok:
             failures.append(f"publish plan ({label}): rc={res.returncode} out={out!r}\n{res.stdout}{res.stderr}")
