@@ -7,7 +7,8 @@ Goal: every compile error lands on the expression that caused it, the checker re
 [#455](https://github.com/Nimblesite/osprey/issues/455) is the root: 24 of 34 `Expr` variants carry no position, 118 `TypeError::new` sites are unlocated and the language server pins each one to line 1 of the entry file. Fix the root first; its sub-issues are then one-line checks.
 
 - [ ] [#455](https://github.com/Nimblesite/osprey/issues/455): every `Expr` variant carries a position and no `TypeError` is built without one. A test fails for any unlocated error.
-- [ ] [#513](https://github.com/Nimblesite/osprey/issues/513): a non-Bool `if` condition reports the condition's line (also in [the conditionals plan](patterns-conditionals-and-flat-binding.md#ml-conditionals-and-boolean-matches-flavor-ml-if)).
+- [x] `a9f44fc4c` [#513](https://github.com/Nimblesite/osprey/issues/513): a non-Bool `if` condition reports the condition's line (also in [the conditionals plan](patterns-conditionals-and-flat-binding.md#ml-conditionals-and-boolean-matches-flavor-ml-if)).
+- [x] [#592](https://github.com/Nimblesite/osprey/issues/592): naming a recursive function as the callback of its own `mapList`, `filterList` or `foldList` compiles. Codegen expanded the callback inside itself without end; it now takes the ordinary call route, which specialises the recursion once (`recursive_callbacks.test.osp` and `.ospml`, GC and ARC).
 - [ ] [#402](https://github.com/Nimblesite/osprey/issues/402): the effect-provenance error has a position, and a method chain on an unannotated parameter no longer triggers it.
 - [ ] [#496](https://github.com/Nimblesite/osprey/issues/496): a `match` whose arms ML layout drops inside `${…}` is reported at its position.
 

@@ -63,6 +63,25 @@ pub(crate) fn calls_itself(name: &str, body: &Expr) -> bool {
     names.contains(name)
 }
 
+/// Whether the generic function `name` can reach itself through the bodies of
+/// the generic functions it names, directly or through others.
+pub(crate) fn reaches_itself(cg: &Codegen, name: &str) -> bool {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut open = vec![name.to_string()];
+    while let Some(next) = open.pop() {
+        let Some((_, body, _)) = cg.fn_defs.get(&next) else {
+            continue;
+        };
+        let mut names = std::collections::BTreeSet::new();
+        osprey_ast::freevars::free_idents(body, &mut names);
+        if names.contains(name) {
+            return true;
+        }
+        open.extend(names.into_iter().filter(|found| seen.insert(found.clone())));
+    }
+    false
+}
+
 /// Specialise `name` for this call site's argument types: emit the
 /// instantiation if it is new, then call it.
 pub(crate) fn specialize(

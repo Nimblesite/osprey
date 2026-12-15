@@ -1,6 +1,6 @@
 # Patterns, conditionals and flat binding
 
-**Open issues:** [#513](https://github.com/Nimblesite/osprey/issues/513) non-Bool `if` condition reported at the caller's line · [#530](https://github.com/Nimblesite/osprey/issues/530) Default `if` branches reject `let` · [#464](https://github.com/Nimblesite/osprey/issues/464) multi-line `match` as a lambda body does not parse · [#496](https://github.com/Nimblesite/osprey/issues/496) ML layout drops `match` arms inside `${…}` · [#62](https://github.com/Nimblesite/osprey/issues/62) pattern matching on List and Map
+**Open issues:** [#530](https://github.com/Nimblesite/osprey/issues/530) Default `if` branches reject `let` · [#464](https://github.com/Nimblesite/osprey/issues/464) multi-line `match` as a lambda body does not parse · [#496](https://github.com/Nimblesite/osprey/issues/496) ML layout drops `match` arms inside `${…}` · [#62](https://github.com/Nimblesite/osprey/issues/62) pattern matching on List and Map
 
 Three small language plans finish here: or-patterns with `min` / `max`, the leftovers of ML conditionals ([FLAVOR-ML-IF](../../specs/language/0024-MLFlavorSyntax.md#conditionals)), and flat `use` binding with the nesting lint.
 
@@ -58,7 +58,7 @@ tests a Boolean. Write `if … => … else …` instead." It runs on the ML CST,
 desugared `if` itself never triggers it. The editor offers a quick fix that applies the rewrite.
 The 1,040 existing arms are rewritten mechanically by that fix and checked with byte-identical IR.
 
-- [ ] A non-Bool condition reports the condition's line (today both flavors report the enclosing
+- [x] `a9f44fc4c` A non-Bool condition reports the condition's line in every flavor (both reported the enclosing
   call's line; shared type-checker bug, [#513](https://github.com/Nimblesite/osprey/issues/513))
 - [x] `5be4bdcd0` Default `if` branches take a block expression like a `match` arm, so a branch can hold `let`
   ([#530](https://github.com/Nimblesite/osprey/issues/530)): `if_expression` in

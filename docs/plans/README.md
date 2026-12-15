@@ -101,8 +101,8 @@ In this order:
 
 ## Quick wins (`easy` mode)
 
-- [#465](https://github.com/Nimblesite/osprey/issues/465), [#464](https://github.com/Nimblesite/osprey/issues/464), [#513](https://github.com/Nimblesite/osprey/issues/513), [#530](https://github.com/Nimblesite/osprey/issues/530): one-file reproductions.
-- [#456](https://github.com/Nimblesite/osprey/issues/456), [#494](https://github.com/Nimblesite/osprey/issues/494), [#502](https://github.com/Nimblesite/osprey/issues/502) (after #442).
+- [#465](https://github.com/Nimblesite/osprey/issues/465), [#464](https://github.com/Nimblesite/osprey/issues/464), [#530](https://github.com/Nimblesite/osprey/issues/530): one-file reproductions.
+- [#456](https://github.com/Nimblesite/osprey/issues/456), [#502](https://github.com/Nimblesite/osprey/issues/502) (after #442).
 
 ## Parked
 

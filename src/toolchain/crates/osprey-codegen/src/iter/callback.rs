@@ -115,9 +115,16 @@ fn known_lambda(
 /// it after those applications had ended, at its unresolved scheme, so a record
 /// built there was read through another layout (#393). Implements
 /// [BUILTIN-ITER-CALLBACK], [TYPE-GENERICS-FN].
+///
+/// A declaration whose body can name itself again takes the same route: its
+/// own walk would otherwise be expanded inside itself without end, while an
+/// ordinary call specialises the recursion once.
 fn named(cg: &Codegen, name: &str, callee: &Expr) -> Callback {
     match cg.fn_defs.get(name) {
-        Some((params, ..)) if matches!(callee, Expr::TypeApply { .. }) => {
+        Some((params, ..))
+            if matches!(callee, Expr::TypeApply { .. })
+                || crate::monofn::reaches_itself(cg, name) =>
+        {
             let (parameters, body) =
                 forwarding_body(&format!("{name}$argument"), params.len(), callee.clone());
             Callback::Closed(
