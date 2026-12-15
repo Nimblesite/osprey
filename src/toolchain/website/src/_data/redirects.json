@@ -23,5 +23,6 @@
   { "from": "/docs/web-apps/", "to": "https://ospreynative.dev/docs/host-web/", "title": "Web apps" },
   { "from": "/docs/tutorials/rust-ui-framework-without-rust/", "to": "https://ospreynative.dev/docs/host-ferroui-gpui/", "title": "A Rust UI framework without Rust" },
   { "from": "/docs/tutorials/ui-testing-by-label/", "to": "https://ospreynative.dev/docs/testing-and-accessibility/", "title": "UI testing by label" },
+  { "from": "/docs/proofs/contracts/", "to": "/docs/guarantees/", "title": "Guarantees" },
   { "from": "/blog/2026-12-13-how-three-agents-designed-osprey-error-model/", "to": "/blog/2026-12-13-designing-osprey-error-model-proofs-benchmarks-review/", "title": "Designing the Osprey Error Model" }
 ]

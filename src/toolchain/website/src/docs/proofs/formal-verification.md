@@ -147,6 +147,7 @@ To run the proofs yourself, use `make _test_ownership_proof` and `make _test_fib
 
 ## Read more
 
+- [Guarantees](/docs/guarantees/): the everyday end of this spectrum, where you state a range and the compiler holds every caller and handler to it without a hand-written proof.
 - [Theorem Proving in Lean 4](https://lean-lang.org/theorem_proving_in_lean4/) and [Functional Programming in Lean](https://lean-lang.org/functional_programming_in_lean/), the free official Lean books.
 - [Software Foundations](https://softwarefoundations.cis.upenn.edu/), by Benjamin Pierce and colleagues, a free course on proving programs correct.
 - [The Lean 4 Theorem Prover and Programming Language](https://doi.org/10.1007/978-3-030-79876-5_37), by Leonardo de Moura and Sebastian Ullrich.

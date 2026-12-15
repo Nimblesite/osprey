@@ -49,7 +49,12 @@ test("no built page or navigation links to a moved URL", () => {
 test("the Dependent types guide shows both disciplines, their output and their rejections", async ({ page }) => {
   await page.goto("/docs/proofs/");
   const nav = page.locator('.docs-nav-desktop a[href^="/docs/proofs/"]');
-  await expect(nav).toHaveText(["Formal verification", "Dependent types", "Contracts and property tests", "Kernel, Workbench and Mathlib"]);
+  await expect(nav).toHaveText(["Formal verification", "Dependent types", "Kernel, Workbench and Mathlib"]);
+  // Guarantees sit beside Testing, where a reader checking their code looks for them.
+  const shelf = page.locator('.docs-nav-desktop a[href="/docs/testing/"]').locator("xpath=ancestor::ul[1]").locator("a");
+  await expect(shelf.first()).toHaveText("Testing");
+  await expect(shelf.nth(1)).toHaveText("Guarantees");
+  await expect(shelf.nth(1)).toHaveAttribute("href", "/docs/guarantees/");
   await page.locator('.docs-nav-desktop a[href="/docs/proofs/dependent-types/"]').click();
   await expect(page).toHaveURL(/\/docs\/proofs\/dependent-types\/$/);
   const main = page.locator("main");
@@ -83,10 +88,10 @@ test("the guide's examples are the CI-tested discipline programs, byte for byte"
   }
 });
 
-// [VERIFY-EFFECTS] The Contracts guide quotes the effects round trip `make _test_disciplines` runs: its output,
+// [VERIFY-EFFECTS] The Guarantees guide quotes the effects round trip `make _test_disciplines` runs: its output,
 // its promises, the module it refuses and the diagnostics of three of its mutants.
-test("the Contracts guide quotes the CI-tested effects round trip, byte for byte", () => {
-  const guide = fs.readFileSync(path.resolve(__dirname, "../src/docs/proofs/contracts.md"), "utf8");
+test("the Guarantees guide quotes the CI-tested effects round trip, byte for byte", () => {
+  const guide = fs.readFileSync(path.resolve(__dirname, "../src/docs/guarantees.md"), "utf8");
   const root = path.resolve(__dirname, "../../../osprey/examples/disciplines/bounded_effects_roundtrip");
   const read = (file) => fs.readFileSync(path.join(root, file), "utf8").trim();
   for (const file of ["rejected", "mutants/ensures-handle", "mutants/requires-violated", "mutants/requires-unknown"]) {
