@@ -133,3 +133,64 @@ fn foreign_flavors_keep_their_own_bracket_style() {
         Vec::<Run>::new()
     );
 }
+
+fn osprey_sources(root: &std::path::Path) -> Vec<(std::path::PathBuf, Flavor)> {
+    let mut found = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for path in entries.flatten().map(|entry| entry.path()) {
+            if path.is_dir()
+                && path.file_name().and_then(|n| n.to_str()) != Some("failscompilation")
+            {
+                stack.push(path);
+            } else if let Some(flavor) = match path.extension().and_then(|e| e.to_str()) {
+                Some("osp") => Some(Flavor::Default),
+                Some("ospml") => Some(Flavor::Ml),
+                _ => None,
+            } {
+                found.push((path, flavor));
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn no_shipped_osprey_source_has_a_closing_run() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../src/osprey");
+    let files = osprey_sources(&root);
+    assert!(
+        files.len() >= 400,
+        "expected >=400 sources, scanned {}",
+        files.len()
+    );
+    let hits: Vec<String> = files
+        .into_iter()
+        .filter_map(|(path, flavor)| {
+            std::fs::read_to_string(&path)
+                .ok()
+                .map(|s| (path, flavor, s))
+        })
+        .flat_map(|(path, flavor, source)| {
+            let rel = path
+                .strip_prefix(&root)
+                .unwrap_or(&path)
+                .display()
+                .to_string();
+            closing_runs(&source, flavor).into_iter().map(move |run| {
+                format!(
+                    "{rel}:{}:{}: len={}",
+                    run.position.line, run.position.column, run.length
+                )
+            })
+        })
+        .collect();
+    assert!(
+        hits.is_empty(),
+        "closing-run sites found:\n{}",
+        hits.join("\n")
+    );
+}
