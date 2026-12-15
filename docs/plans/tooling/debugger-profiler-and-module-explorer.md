@@ -83,3 +83,4 @@ Osprey pins `lspkit`, `lspkit-server` and `lsp-profiler` at 0.10.1 and `@nimbles
 
 ## Module explorer
 
+- [ ] With no lock file, each dependency shows the constraint from its `osprey.toml` entry, in its description and hover; a project with no dependencies shows `No dependencies`, not the lock warning ([#597](https://github.com/Nimblesite/osprey/issues/597)).
