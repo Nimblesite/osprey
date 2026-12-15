@@ -54,5 +54,5 @@ Tick an item only with a corpus regression that passes under GC and ARC.
 
 - [ ] Prove in the Lean proof kernel that an erased match reads a payload only at a type its descriptor proved, and that a partly known value is selected only by an arm whose type fills it (AGENTS.md: what the kernel can verify, it must).
 - [ ] Run the `any` regression and the `failscompilation/any_*` fixtures under wasm32.
-- [ ] Code size rules: `src/toolchain/crates/osprey-codegen/src/monofn.rs` (629 lines) and `genfn.rs` (505 lines) were over the 500-line limit before this work and still are. Split them.
+- [x] Code size rules: `src/toolchain/crates/osprey-codegen/src/monofn.rs` (472 lines, tests moved to `monofn/tests.rs`) and `genfn.rs` (`de688fab0`, 480 lines, aliases/tests moved to `genfn/{aliases,tests}.rs`) are both under the 500-line limit.
 - [ ] Run `make ci` in full. In the container this work was done in, `make audit` stops because `osv-scanner` is not installed, and `make lint` was not completed. Two failures already existed before this work and remain: `osprey-types` `builtins::tests::registry_classifies_the_compilers_ambient_builtin_inventory` (needs `make downstream`) and `dart_flavor` `casts::dart_this_vtable_cast_and_nullable_scalar_is_tests`.
