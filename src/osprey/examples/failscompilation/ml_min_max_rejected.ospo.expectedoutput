@@ -1,0 +1,6 @@
+6:0: This call passes 1 argument, but the function takes 2. Pass exactly 2.
+7:0: This call passes 3 arguments, but the function takes 2. Pass exactly 2.
+4:0: The types `int` and `string` do not match. Change one side so both have the same type.
+5:0: The types `int` and `Result<int, t9>` do not match. Decode the `Result` with `match` or `?:` before using it as `int`.
+4:0: The operator `min` works only on `int` or `float` values, but this one is `string`. Convert it to a number first.
+5:0: The operator `min` works only on `int` or `float` values, but this one is `Result<int, t9>`. Convert it to a number first.

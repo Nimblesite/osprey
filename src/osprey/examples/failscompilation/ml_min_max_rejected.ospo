@@ -1,0 +1,8 @@
+// osprey: flavor=ml
+// [BUILTIN-MIN-MAX-TYPE] ML twin of `min_max_rejected.ospo`: strings, Result
+// wrappers, and arities other than 2 are rejected.
+a = min ("x", "y")
+b = min (Success (value = 1), Success (value = 2))
+c = min 1
+d = min (1, 2, 3)
+print "${a} ${b} ${c} ${d}"
