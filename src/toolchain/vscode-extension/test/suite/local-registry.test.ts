@@ -8,7 +8,7 @@ import * as fs from "fs";
 import * as http from "http";
 import * as os from "os";
 import * as path from "path";
-import { commands, ConfigurationTarget, extensions, workspace } from "vscode";
+import { commands, ConfigurationTarget, extensions, StatusBarItem, workspace } from "vscode";
 import { shipwrightPlatform } from "../../client/src/client-config";
 import { freePort, withRegistrySetting } from "./real-registry-kit";
 import { present } from "./osprey-test-env";
@@ -17,10 +17,14 @@ import {
   healthCheck,
   LocalRegistry,
   LocalRegistryDeps,
+  localRegistryScope,
   loopbackOrigin,
+  OFFERED_CONTEXT,
+  OFFICIAL_REGISTRY,
   RegistryState,
   serverConfig,
   ServerProcess,
+  showRegistryStatus,
   spawnServer,
   registryFor,
   START_ACTION,
@@ -145,11 +149,53 @@ suite("local package registry", () => {
     }
   });
 
-  test("a remote registry has no local server to start", async () => {
-    const r = recorded({ registry: "https://packages.example" });
-    assert.strictEqual(await new LocalRegistry(r.deps).start(), false);
-    const error = present(r.errors[0], "the reported error");
-    assert.ok(error.includes("not a loopback HTTP origin"), error);
+  test("starting a local server on a remote registry informs, never blames (#527)", async () => {
+    for (const registry of [OFFICIAL_REGISTRY, "https://packages.example"]) {
+      const r = recorded({ registry });
+      const local = new LocalRegistry(r.deps);
+      assert.strictEqual(await local.start(), false);
+      assert.deepStrictEqual(r.errors, [], "the user did nothing wrong");
+      assert.deepStrictEqual(r.infos, [`Osprey packages come from ${registry}, so no local registry is needed. To use a local one, set osprey.packages.registry to http://127.0.0.1:8787.`]);
+      assert.deepStrictEqual([r.starts, r.states, r.asked, r.configs], [[], [], [], []], "nothing starts, changes or asks");
+      assert.strictEqual(local.current, "stopped");
+    }
+  });
+
+  // [EDITOR-PACKAGE-REGISTRY-DEFAULT] The status item against the real setting (#527).
+  test("the status item and start actions exist only while a loopback registry is configured", async () => {
+    const status = (state: RegistryState): { visible: boolean; offered: boolean; text: string; command: unknown } => {
+      const seen = { visible: false, offered: false };
+      const item = { show: () => { seen.visible = true; }, hide: () => { seen.visible = false; } } as StatusBarItem;
+      showRegistryStatus(item, state, (offered) => { seen.offered = offered; });
+      return { ...seen, text: item.text, command: item.command };
+    };
+    const everyState: RegistryState[] = ["stopped", "starting", "running", "external"];
+    for (const remote of ["", OFFICIAL_REGISTRY, "https://packages.example", "ftp://not-a-registry"]) {
+      await withRegistrySetting(remote, async () => {
+        assert.strictEqual(localRegistryScope(), undefined, remote);
+        assert.deepStrictEqual(everyState.map((state) => status(state).offered), [false, false, false, false], `${remote}: no start action`);
+        assert.deepStrictEqual(everyState.map((state) => status(state).visible), [false, true, true, false],
+          `${remote}: only a server this window started stays, so it can be stopped`);
+        assert.deepStrictEqual(["starting", "running"].map((state) => status(state as RegistryState).command), [STOP_COMMAND, STOP_COMMAND]);
+      }, ConfigurationTarget.Global);
+    }
+    for (const origin of ["http://127.0.0.1:8787", "http://localhost:9911", "http://[::1]:8788"]) {
+      await withRegistrySetting(origin, async () => {
+        assert.deepStrictEqual(localRegistryScope(), { resource: undefined }, origin);
+        for (const state of everyState) {
+          assert.deepStrictEqual([status(state).visible, status(state).offered], [true, true], `${origin}: ${state}`);
+        }
+        assert.deepStrictEqual([status("stopped").text, status("stopped").command], ["$(package) Registry: off", START_COMMAND]);
+        assert.deepStrictEqual([status("running").text, status("running").command], ["$(package) Registry: on", STOP_COMMAND]);
+      }, ConfigurationTarget.Global);
+    }
+  });
+
+  test("the osprey.toml start action is hidden until a local registry is offered", () => {
+    const manifest = extensions.getExtension("nimblesite.osprey")?.packageJSON as { contributes: { menus: Record<string, { command: string; when?: string }[]> } };
+    const actions = Object.values(manifest.contributes.menus).flat().filter((entry) => entry.command === START_COMMAND);
+    assert.ok(actions.length > 0, "the action is contributed");
+    for (const action of actions) assert.ok(action.when?.includes(`&& ${OFFERED_CONTEXT}`), action.when);
   });
 
   test("a server that exits before answering is reported with its error", async () => {
