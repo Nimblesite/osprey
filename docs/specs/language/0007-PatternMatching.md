@@ -330,7 +330,7 @@ When an exported `LoadError = NotFound | Parse` gains `Timeout`, an unchanged co
 | Consumer | Result |
 | --- | --- |
 | Names `NotFound` and `Parse` | Rejected, naming `Timeout` |
-| Names `NotFound` beside `Error { message: _ }` in the same `match` | Accepted with an `implicit-failure` warning naming `Timeout` |
+| Names `NotFound` beside `Error { message: _ }` in the same `match` | Accepted with an `implicit-failure` warning naming the first case the arm hides |
 | Ignores the whole payload (`Error { message: _ }` alone) or matches bound `error` separately | Accepted |
 | Names `NotFound`, `Parse` and `Timeout` | Accepted |
 

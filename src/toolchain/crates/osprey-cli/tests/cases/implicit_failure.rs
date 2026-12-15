@@ -100,3 +100,18 @@ fn every_pattern_form_that_hides_a_failure_warns_and_runs() {
         );
     }
 }
+
+/// A failure declared in a module is named as its author wrote it.
+#[test]
+fn a_hidden_case_from_a_module_keeps_its_source_name() {
+    let script = temp_osp(
+        "implicit_failure_module",
+        "namespace app;\nmodule Store {\n    export type LoadError = NotFound { at: int } | Parse { at: int }\n}\nfn read(r: Result<int, Store::LoadError>) = match r {\n    Success { value } => value\n    Error { message: Store::NotFound { _ } } => 1\n    Error { message: _ } => 2\n}\nprint(read(Error { message: Store::Parse { at: 3 } }))\n",
+    );
+    run_file(&script, &["--check"]).expect_stderr(
+        0,
+        &["can catch `Error { message: app::Store::Parse { at: _ } }` without explicitly handling it. Name each reachable case of the inspected failure payload."],
+        &["__osp_", "error:"],
+    );
+    assert_eq!(accepted(&script, "--run", &["--quiet"]).stdout.trim(), "2");
+}

@@ -77,10 +77,11 @@ impl Checker {
             _ => None,
         };
         Some(TypeWarning {
-            message: format!(
+            message: osprey_ast::symbol::demangle_message(&format!(
                 "This arm can catch `{}` without explicitly handling it. {remedy}",
                 self.render_row(&witness)
-            ),
+            ))
+            .into_owned(),
             position,
             rule: IMPLICIT_FAILURE,
         })
