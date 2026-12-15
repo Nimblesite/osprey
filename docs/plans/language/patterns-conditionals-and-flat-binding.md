@@ -33,7 +33,7 @@ Tick an item only with a corpus regression that passes under GC, ARC and wasm32.
 
 - [x] `d87018ac3` The `float32` and `float16` rows of the [BUILTIN-MIN-MAX-FLOAT] table in `src/osprey/tests/regressions/basics/math/math_builtins.test.*`: NaN on either side, `-0.0` with `0.0` in both orders through `float32Bits` and `float16Bits`, and both infinities.
 - [x] `d87018ac3` Function values: an alias, a stored and a returned `min`, and `min` passed as a callback (`applyExtremum(min, 7, 1)`, `foldList([4, 9, 2], 0, max)` and `mapList` lambda covered in both Default and ML twins).
-- [ ] Shadowing: a top-level `fn min`, a module member `max` and an `extern` each win over the builtin [BUILTIN-MIN-MAX-SHADOWING].
+- [x] `9a986f3cc` Shadowing: a top-level `fn min`, a module member `max` and an `extern` each win over the builtin [BUILTIN-MIN-MAX-SHADOWING] (`comprehensive_math.test.*`, `module_boundary.test.*`, `lowering_1.rs`).
 - [ ] `kernel_frontier` twins: `gpuMap` and `gpuFold` with `min` and `max`, host and device, NaN included.
 - [x] `0ac33a064` `src/osprey/examples/failscompilation/`: `min` on a `string`, on a `Result`, with one argument and with three arguments (`min_max_rejected.ospo` and `ml_min_max_rejected.ospo`; int with float and two integer widths are already rejected by `ml_sized_mixed_width.ospo`).
 
