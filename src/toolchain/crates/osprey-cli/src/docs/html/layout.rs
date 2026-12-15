@@ -1,7 +1,8 @@
 //! Shared semantic shell for every documentation template. Implements [DOC-EXPORT-HTML].
 
 use super::{
-    describe, navigation, owner_of, render, root_prefix, Page, Site, SEARCH_INDEX, THEME_CSS,
+    describe, navigation, owner_of, render, root_prefix, Page, Site, SEARCH_INDEX, SITE_JS,
+    THEME_CSS,
 };
 
 /// The page shell around an already-rendered `body`. One shell serves the
@@ -15,10 +16,10 @@ pub(super) fn document(page: &Page, site: &Site, body: &str) -> String {
 <main id=\"content\" class=\"{class}\">\n<div class=\"article\">\n<p class=\"crumb\">{crumb}</p>\n{heading}{summary}\n{body}\n</div>\n<nav class=\"toc\" aria-label=\"On this page\" hidden></nav>\n</main>\n\
 </div>\n\
 <script src=\"{root}{SEARCH_INDEX}\"></script>\n\
-<script>{script}</script>\n\
+<script src=\"{root}{SITE_JS}\" data-root=\"{root}\" data-slug=\"{slug}\"></script>\n\
 </body>\n</html>\n",
         head = head(page, site, &root),
-        sidebar = navigation::sidebar(site, &page.slug, &root),
+        sidebar = navigation::sidebar(site, page, &root),
         heading = if page.slug == "index" {
             String::new()
         } else {
@@ -26,7 +27,7 @@ pub(super) fn document(page: &Page, site: &Site, body: &str) -> String {
         },
         summary = summary(page),
         crumb = crumb(page, site, &root),
-        script = scripts(&site.grammar, &root),
+        slug = render::attr(&page.slug),
         class = if page.slug == "index" {
             "overview"
         } else {
@@ -67,14 +68,14 @@ fn ancestors(page: &Page, site: &Site, root: &str) -> Vec<String> {
         .collect()
 }
 
-/// The page's one inline script: the website's grammar, already checked and
+/// The site's one script, shared by every page: the website's grammar, already checked and
 /// made classic ([`super::grammar`]), then highlighting and behaviour. All of it
 /// runs offline.
-fn scripts(grammar: &str, root: &str) -> String {
+pub(super) fn script(grammar: &str) -> String {
     format!(
         "{grammar}\n{}\n{}",
         include_str!("highlight.js"),
-        include_str!("behavior.js").replace("{root}", root)
+        include_str!("behavior.js")
     )
 }
 

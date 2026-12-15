@@ -146,6 +146,7 @@ fn a_generated_site_is_self_contained_and_navigable() {
         "assets/theme.css",
         "assets/custom-0-brand.css",
         "assets/search-index.js",
+        "assets/site.js",
     ] {
         assert!(dir.join(file).is_file(), "missing {file}");
     }
@@ -432,5 +433,8 @@ fn navigation_collapses_on_a_phone_and_opens_from_the_keyboard() {
         &["#menu>summary{display:none}", "#menu>summary{display:block"],
     );
     // The script closes it where the layout is narrow.
-    crate::testkit::shows(&html, &["menu.open=!narrow.matches"]);
+    crate::testkit::shows(
+        &read(&dir, "assets/site.js"),
+        &["menu.open=!narrow.matches"],
+    );
 }

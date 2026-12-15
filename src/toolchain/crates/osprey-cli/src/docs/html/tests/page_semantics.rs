@@ -68,11 +68,78 @@ fn navigation_groups_are_disclosures_and_every_page_remains_reachable() {
     let html = read(&dir, "api/m.html");
     assert_eq!(html.matches("class=\"nav-group\" open").count(), 2);
     assert!(html.contains("data-slug=\"api/m\" aria-current=\"page\""));
-    assert!(html.contains("href=\"../functions/read.html\""));
+    // Every group leads to its full list, so each page is one hop away without
+    // scripting; with it, the sidebar lists every record of the index.
+    let landing = read(&dir, "index.html");
+    for (group, slug) in [
+        ("module", "api/m"),
+        ("built-in-functions", "functions/read"),
+    ] {
+        assert!(
+            html.contains(&format!("href=\"../index.html#group-{group}\"")),
+            "{html}"
+        );
+        let section = landing
+            .split_once(&format!("id=\"group-{group}\""))
+            .map_or("", |(_, rest)| rest);
+        let section = section
+            .split_once("id=\"group-")
+            .map_or(section, |(own, _)| own);
+        assert!(
+            section.contains(&format!("href=\"{slug}.html\"")),
+            "{group}: {section}"
+        );
+        assert!(read(&dir, "assets/search-index.js").contains(&format!("\"slug\":\"{slug}\"")));
+    }
+    assert!(
+        html.contains("data-group=\"Module\"")
+            && html.contains("data-group=\"Built-in functions\"")
+    );
+    assert!(html.contains(
+        "<script src=\"../assets/site.js\" data-root=\"../\" data-slug=\"api/m\"></script>"
+    ));
     assert!(html.contains("class=\"article\""));
     assert!(html.contains("aria-label=\"On this page\""));
     assert!(html.contains("aria-label=\"Search results\""));
     assert!(html.contains("aria-keyshortcuts=\"/\""));
+}
+
+/// A page is the same size whatever the export holds: the tree on every page
+/// made a 1014-page package 164 MB (#494).
+#[test]
+fn a_page_does_not_grow_with_the_number_of_pages() {
+    let sizes: Vec<(usize, usize)> = [2_usize, 20, 400]
+        .into_iter()
+        .map(|count| {
+            let dir = fresh_dir(&format!("linear_{count}"));
+            let pages: Vec<_> = (0..count)
+                .map(|n| {
+                    page(
+                        &format!("api/f{n}"),
+                        &format!("f{n}"),
+                        "Function",
+                        "Adds.\n",
+                    )
+                })
+                .collect();
+            generate(&dir, &pages, "osprey", &[]).expect("site");
+            let index = read(&dir, "assets/search-index.js");
+            assert_eq!(index.matches("\"slug\":").count(), count);
+            assert_eq!(
+                read(&dir, "index.html")
+                    .matches("class=\"page-card\"")
+                    .count(),
+                count
+            );
+            (count, read(&dir, "api/f1.html").len())
+        })
+        .collect();
+    let smallest = sizes.iter().map(|(_, size)| *size).min().unwrap_or(0);
+    for (count, size) in &sizes {
+        // Only the two spellings of the group's count may differ in length.
+        assert!(size - smallest <= 4, "{count} pages: {sizes:?}");
+        assert!(*size < 4_000, "{count} pages: {sizes:?}");
+    }
 }
 
 /// The signature is the one code block the exporter writes itself, and it is

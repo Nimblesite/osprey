@@ -33,15 +33,15 @@ use std::path::Path;
 const MANIFEST: &str = ".osprey-html-pages.json";
 const THEME_CSS: &str = "assets/theme.css";
 const SEARCH_INDEX: &str = "assets/search-index.js";
+/// Highlighting and behaviour, one copy for the whole site.
+const SITE_JS: &str = "assets/site.js";
 const LANDING: &str = "index.html";
 
 /// Everything a page needs that is identical on every page.
 struct Site {
-    nav: String,
+    groups: Vec<navigation::Group>,
     links: String,
     symbols: Symbols,
-    /// The syntax grammar as a classic script, checked once per export.
-    grammar: String,
 }
 
 /// Where documentation symbol links point ([DOC-LINK]).
@@ -87,12 +87,14 @@ pub(super) fn generate(
     css: &[Stylesheet],
 ) -> io::Result<()> {
     let site = Site {
-        nav: navigation::groups(pages),
+        groups: navigation::groups(pages),
         links: stylesheet_links(css),
         symbols: symbol_targets(pages),
-        grammar: grammar::script().map_err(io::Error::other)?,
     };
-    super::output::publish(directory, &files(pages, theme, css, &site), MANIFEST)
+    let grammar = grammar::script().map_err(io::Error::other)?;
+    let mut files = files(pages, theme, css, &site);
+    files.push((SITE_JS.to_owned(), layout::script(&grammar).into_bytes()));
+    super::output::publish(directory, &files, MANIFEST)
 }
 
 /// Every file the site is made of, as the shared publisher takes them.

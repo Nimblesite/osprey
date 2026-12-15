@@ -190,6 +190,11 @@ Search does not fetch. The index is loaded as a script, because a page opened
 directly from the filesystem has an opaque origin where fetching a sibling file
 fails as a cross-origin request — with nothing on the page to say why.
 
+A page's size does not depend on how many pages the export has. The script is one
+shared file, `assets/site.js`, and a page's sidebar holds one link per group plus
+its own entry; the script fills in the rest from the search index. Without
+scripting, each group links to its full list on the landing page.
+
 ### Additional pages `[DOC-EXPORT-PAGES]`
 
 Repeat `--docs-page <file.md-or-directory>` to include authored Markdown. A
