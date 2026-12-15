@@ -973,10 +973,10 @@
         {
           "component": "FerroUI bindings/osprey and ferroui.h",
           "repository": "https://github.com/wieslawsoltes/FerroUI",
-          "reference": "a0ff19d5b22217f3a786f7562acd1c11be330a13",
+          "reference": "36bdb1a3e12821c61a844db1902627219b20c25b",
           "file": "LICENSES/FerroUI-MIT.txt",
           "sha256": "2b3a10daf2350f7b900bd7b989cdff149b6b4bd07358db9e5c112bd9560b6b46",
-          "source": "https://github.com/wieslawsoltes/FerroUI/blob/a0ff19d5b22217f3a786f7562acd1c11be330a13/LICENSE",
+          "source": "https://github.com/wieslawsoltes/FerroUI/blob/36bdb1a3e12821c61a844db1902627219b20c25b/LICENSE",
           "git_blob_sha1": "0f75d73cedaa5d4c15e9d6bf16e8b10c3b3f0790",
           "applies_to": [
             "src"

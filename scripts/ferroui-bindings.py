@@ -41,12 +41,17 @@ SCALARS = {
     "bool": "bool",
 }
 CALLBACKS = {
+    "FerroAnimationFn": "fn(int, int) -> int",
     "FerroStartFn": "fn(int) -> int",
+    "FerroAssetFn": "fn(int, string, int, int) -> int32",
+    "FerroAssetDoneFn": "fn(int, int, int32) -> int",
     "FerroPostFn": "fn(int) -> int",
     "FerroWakeFn": "fn(int) -> Unit",
+    "FerroClockFn": "fn(int) -> int",
     "FerroTimerFn": "fn(int, int) -> int",
     "FerroEventFn": "fn(int, int, int) -> int",
     "FerroEventDataFn": "fn(Ptr, int, int) -> int",
+    "FerroEventValuesFn": "fn(int, int, Ptr, int) -> int",
     "FerroPostDataFn": "fn(Ptr) -> Unit",
     "FerroReleaseFn": "fn(Ptr) -> Unit",
     "FerroReleaseDataFn": "fn(Ptr) -> Unit",
@@ -56,6 +61,15 @@ CALLBACKS = {
     "FerroNotifyFn": "fn(Ptr, int, int) -> int32",
     "FerroPointerFn": "fn(Ptr, int, int32, float, float, int) -> int32",
     "FerroKeyFn": "fn(Ptr, int, int32, int, int) -> int32",
+    "FerroInputFn": "fn(Ptr, int, int32) -> int32",
+    "FerroAutomationFn": "fn(Ptr, int, int32, float) -> int32",
+    "FerroTemplateFn": "fn(int, int, int) -> int",
+    "FerroChildrenFn": "fn(int, int) -> int",
+    "FerroCommandFn": "fn(int, int) -> int",
+    "FerroLogFn": "fn(int, int, string, string) -> int",
+    "FerroCompletionFn": "fn(int, int, int32) -> int",
+    "FerroCompletionDataFn": "fn(Ptr, int, int32) -> int",
+    "FerroProgressFn": "fn(int, int, float) -> int",
 }
 
 
@@ -231,7 +245,7 @@ def generate_all_bindings_test(abi_text: str, objects_text: str, views_text: str
         fn_name = enum_name[0].lower() + enum_name[1:] + "Name"
         for variant in variants:
             abi_stmts.append(f"let _ = ferroui::{fn_name}(value: ferroui::{variant})")
-    for entry in re.findall(r"^extern fn (ferro_type_\w+)\(\) -> int", capi_text, re.MULTILINE):
+    for entry in re.findall(r"^extern fn (ferro_type_\w+)\(\) -> int", abi_text + "\n" + capi_text, re.MULTILINE):
         abi_stmts.append(f"let _ = ferroui::{entry}()")
     abi_stmts.append("let _ = reachAbi(enabled: false)")
     stubs, reach_stmts = reach_externs([abi_text, capi_text])

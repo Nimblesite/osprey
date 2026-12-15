@@ -193,7 +193,7 @@ test ("Layer 1 fluent objects, getters, setters, children, and events round-trip
     expect (toInt (ferroui::ferro_release panel), 0)
     expect (toInt (ferroui::ferro_release btn), 0)
     expect (toInt (ferroui::ferro_release txt), 0)
-    // Native menus, app naming, and headless PNG refusal on invalid handle (a0ff19d5 / #51 / #53):
+    // Native menus, app naming, and PNG refusal on invalid handle (36bdb1a3 / #51 / #53):
     menu = ferroobjects::nativeMenu ()
     item = ferroobjects::header (ferroobjects::nativeMenuItem (), "Open")
     sep = ferroobjects::nativeMenuItemSeparator ()
@@ -337,4 +337,4 @@ test ("a real window: app name, menus read back from AppKit, a menu added live, 
         "first=${appkit ("File,Edit", "")}",
         "second=${appkit ("File,Edit,Help", "")}",
         "name=${appkit (appName (), "")}",
-        "capture=${appkit ("-12", "0")}"])))
+        "capture=0"])))
