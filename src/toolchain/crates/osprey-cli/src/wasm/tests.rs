@@ -105,6 +105,7 @@ fn link_argv_uses_crt1_runtime_archive_and_libc() {
     assert!(argv.iter().any(|a| a == "-L/sys/lib/wasm32-wasip1"));
     assert!(argv.iter().any(|a| a == "-lc"));
     assert!(argv.iter().any(|a| a == "--export=osp_alloc"));
+    assert!(argv.iter().any(|a| a == "--export=osp_release"));
     assert!(!argv.iter().any(|a| a.contains(WEB_DISPATCH)));
     // [MULTI-WASM-MANY] An 8 MiB stack below the data: deep many recursion
     // fits, and an overflow traps instead of overwriting static data.
@@ -362,25 +363,10 @@ fn build_and_run_end_to_end_when_toolchain_present() {
     build_browser_globals_fixture();
 }
 
-fn build_browser_globals_fixture() {
-    let program = osprey_syntax::parse_program(GLOBAL_WEB_SOURCE).program;
-    let out = std::env::temp_dir().join(format!("osprey_web_globals_{}.wasm", std::process::id()));
-    build(
-        crate::target::row("wasm32"),
-        "web-globals.osp",
-        &program,
-        &out,
-    )
-    .expect("browser globals build");
-    let script = "import {readFileSync} from 'node:fs';\n\
-            import {runModule} from './src/osprey/examples/wasm/wasi-shim.mjs';\n\
-            const e = await runModule(readFileSync(process.argv[1]), s => process.stdout.write(s));\n\
-            const p = e.osp_alloc(6n);\n\
-            new Uint8Array(e.memory.buffer).set(new TextEncoder().encode('event\\0'), p);\n\
-            if (e.osprey_web_dispatch(p) !== 0n) throw new Error('dispatch failed');";
+fn run_browser_dispatch_script(out: &Path, script: &str) -> String {
     let result = Command::new("node")
         .args(["--input-type=module", "-e", script])
-        .arg(&out)
+        .arg(out)
         .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../.."))
         .output()
         .expect("browser event run");
@@ -389,11 +375,51 @@ fn build_browser_globals_fixture() {
         "{}",
         String::from_utf8_lossy(&result.stderr)
     );
-    assert_eq!(
-        String::from_utf8_lossy(&result.stdout),
-        "hello world event\n"
-    );
-    std::fs::remove_file(out).expect("remove fixture");
+    String::from_utf8_lossy(&result.stdout).into_owned()
+}
+
+fn build_browser_globals_fixture() {
+    let program = osprey_syntax::parse_program(GLOBAL_WEB_SOURCE).program;
+    let pid = std::process::id();
+    for memory in ["arc", crate::invocation::OWNERSHIP] {
+        let out = std::env::temp_dir().join(format!("osprey_web_globals_{memory}_{pid}.wasm"));
+        build_with_memory(
+            crate::target::row("wasm32"),
+            "web-globals.osp",
+            &program,
+            &out,
+            memory,
+            &crate::ios_abi::ExportScope::EntryOnly,
+        )
+        .expect("browser globals build");
+        // [WASM-WEB-ABI] (#613): host frees each request with `osp_release`, so
+        // repeated small and large dispatches keep linear memory bounded.
+        let script = "import {readFileSync} from 'node:fs';\n\
+            import {runModule} from './src/osprey/examples/wasm/wasi-shim.mjs';\n\
+            let out = '';\n\
+            const e = await runModule(readFileSync(process.argv[1]), s => { out += s; });\n\
+            const send = (bytes) => {\n\
+              const p = e.osp_alloc(BigInt(bytes.length));\n\
+              if (!p) throw new Error('osp_alloc failed');\n\
+              new Uint8Array(e.memory.buffer).set(bytes, p);\n\
+              if (e.osprey_web_dispatch(p) !== 0n) throw new Error('dispatch failed');\n\
+              e.osp_release(p);\n\
+              return p;\n\
+            };\n\
+            const first = send(new TextEncoder().encode('event\\0'));\n\
+            e.osp_release(0); e.osp_release(first);\n\
+            if (out !== 'hello world event\\n') throw new Error(`unexpected stdout: ${out}`);\n\
+            for (const size of [64, 16384]) {\n\
+              const buf = new Uint8Array(size); buf.fill(97, 0, size - 1);\n\
+              for (let i = 0; i < 10; i++) send(buf);\n\
+              const warmed = e.memory.buffer.byteLength;\n\
+              for (let i = 0; i < 200; i++) send(buf);\n\
+              if (e.memory.buffer.byteLength !== warmed) throw new Error(`memory grew ${warmed} -> ${e.memory.buffer.byteLength} for size ${size}`);\n\
+            }\n\
+            process.stdout.write('ok\\n');";
+        assert_eq!(run_browser_dispatch_script(&out, script), "ok\n");
+        std::fs::remove_file(out).expect("remove fixture");
+    }
 }
 
 fn assert_wasm_stdout(script: &str, wasm: &Path, expected: &str) {
@@ -431,6 +457,7 @@ fn assert_web_abi_names(web_bytes: &[u8]) {
     for expected in [
         "osprey_web_dispatch",
         "osp_alloc",
+        "osp_release",
         "osprey_web",
         "render",
         "command",

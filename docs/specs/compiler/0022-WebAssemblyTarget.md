@@ -126,12 +126,17 @@ A program may define the event entry point:
 fn osprey_web_dispatch(message: string) -> int = 0
 ```
 
-The linker always exports `osp_alloc`. When the dispatcher exists, it also
+The linker always exports `osp_alloc` and `osp_release`. When the dispatcher exists, it also
 exports `osprey_web_dispatch`. For projects, the driver discovers the flattened
-mangled function and emits a stable forwarding thunk. The host allocates a
-NUL-terminated message with `osp_alloc`, refreshes its view of `memory.buffer`,
-copies the bytes, and calls the exported dispatcher. At the JavaScript boundary
-the `i64` allocation size and dispatcher status use `BigInt`.
+mangled function and emits a stable forwarding thunk. The host owns each message
+buffer it allocates with `osp_alloc`: it refreshes its view of `memory.buffer`,
+copies the NUL-terminated UTF-8 bytes, calls `osprey_web_dispatch(pointer)`, and
+releases the buffer with `osp_release(pointer)` once the call returns (`osprey_web_dispatch`
+borrows `message`; if Osprey retains it internally, ARC keeps the allocation
+alive until its last internal owner drops). `osp_release(0)` and a second release
+of an already-freed buffer are safe no-ops. At the JavaScript boundary the `i64`
+allocation size and dispatcher status use `BigInt`; `osp_release` takes the `i32`
+buffer pointer returned by `osp_alloc`.
 
 Modules with a browser dispatcher retain their initialized globals after the WASI entry returns, so later events can read application state. The dispatcher must handle its own effects; a handler installed only during `main` cannot satisfy a later browser call. The compiler validates that the dispatcher and both browser imports have the signature `(string) -> int` and rejects incompatible signatures before emission.
 

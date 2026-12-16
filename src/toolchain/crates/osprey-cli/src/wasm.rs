@@ -308,8 +308,9 @@ fn clang_argv(ll: &Path, obj: &Path) -> Vec<String> {
 
 /// `wasm-ld` argv: the sysroot's `crt1-command.o` `_start`, the program object,
 /// the runtime archive (on-demand), and libc from the sysroot lib dir.
-/// Exporting `osp_alloc` also roots its on-demand archive member so browser
-/// hosts can copy UTF-8 request JSON into wasm memory. [WASM-WEB-ABI]
+/// Exporting `osp_alloc` and `osp_release` roots the paired allocator symbols
+/// so browser hosts can copy UTF-8 request JSON into wasm memory and release
+/// each buffer once `osprey_web_dispatch` returns. [WASM-WEB-ABI]
 fn link_argv(
     obj: &Path,
     archive: &str,
@@ -350,6 +351,7 @@ fn base_link_argv(obj: &Path, archive: &str, libdir: &Path, out: &Path) -> Vec<S
         "-z".to_string(),
         format!("stack-size={WASM_STACK_BYTES}"),
         "--export=osp_alloc".to_string(),
+        "--export=osp_release".to_string(),
         "-o".to_string(),
         out.display().to_string(),
     ]
