@@ -13,7 +13,7 @@
 _test_rust: _runtime_wasm_direct _checkout_registry_inventory
 	@echo "==> [rust] running tests with coverage..."
 	@$(MKDIR) $(COVERAGE_DIR) $(LOG_DIR)
-	set -o pipefail && RUST_TEST_THREADS=$${RUST_TEST_THREADS:-4} cargo llvm-cov --manifest-path src/toolchain/Cargo.toml --workspace --profile ci --lcov --output-path $(RUST_LCOV) -- $(addprefix --skip ,$(RUST_SKIP_DOWNSTREAM)) 2>&1 | tee $(RUST_LOG)
+	set -o pipefail && RUST_TEST_THREADS=$${RUST_TEST_THREADS:-4} cargo llvm-cov --manifest-path src/toolchain/Cargo.toml --workspace --profile ci --no-fail-fast --lcov --output-path $(RUST_LCOV) -- $(addprefix --skip ,$(RUST_SKIP_DOWNSTREAM)) 2>&1 | tee $(RUST_LOG)
 
 # CI's shards of _test_rust: the slowest tests by name, each in its own job, and everything else.
 # The corpus shard takes the whole-corpus compile checks (RUST_SHARD_CORPUS), which pushed rest past its 25-minute budget.
