@@ -39,7 +39,7 @@ fetch_all() {
       [ "$rc" -eq 0 ] || return 1
     fi
   done
-  for p in "${pids[@]}"; do wait "$p" || rc=1; done
+  for p in ${pids[@]+"${pids[@]}"}; do wait "$p" || rc=1; done
   [ "$rc" -eq 0 ]
 }
 
@@ -71,7 +71,8 @@ wait_live() {
   trap 'rm -rf "$tmp"' RETURN
   while :; do
     # A read that fails leaves 0, so its package stays missing and the next poll asks again.
-    for idx in "${!keys[@]}"; do echo 0 >"$tmp/$idx"; done
+    idx=0
+    for _ in ${keys[@]+"${keys[@]}"}; do echo 0 >"$tmp/$idx"; idx=$((idx + 1)); done
     fetch_all "$tmp" ${keys[@]+"${keys[@]}"} || echo "The catalog did not answer every request; asking again."
     missing=()
     idx=0

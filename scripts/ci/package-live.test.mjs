@@ -52,6 +52,16 @@ test('a package that never goes live fails by name, whether the catalog answers 
   }
 });
 
+test('empty and exact-batch-size sets never hit set -u empty-array errors', () => {
+  const empty = live(['wait', '{}']);
+  assert.equal(empty.status, 0, empty.stdout + empty.stderr);
+  const eightKeys = KEYS.slice(0, 8);
+  const eightBase = JSON.stringify(Object.fromEntries(eightKeys.map((key) => [key, 1_000_004])));
+  const batch = live(['wait', eightBase]);
+  assert.equal(batch.status, 0, batch.stdout + batch.stderr);
+  assert.equal(batch.reads.length, 8);
+});
+
 test('the baseline records each newest release and refuses to guess when the catalog fails', () => {
   const answered = live(['baseline', 'math']);
   assert.equal(answered.status, 0, answered.stderr);

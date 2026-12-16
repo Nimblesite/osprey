@@ -65,7 +65,7 @@ jobs:
               [ "$rc" -eq 0 ] || exit 1
             fi
           done
-          for pid in "${pids[@]}"; do wait "$pid" || rc=1; done
+          for pid in ${pids[@]+"${pids[@]}"}; do wait "$pid" || rc=1; done
           [ "$rc" -eq 0 ] || exit 1
           names=()
           for name in "${checked[@]}"; do
