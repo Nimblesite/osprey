@@ -14,7 +14,6 @@ Each item closes with the test, make target or website check it names. The docte
 
 ## Examples on every export `[DOC-EXPORT-EXAMPLE-REQUIRED]`
 
-- [x] `ae3a7a7af` [#494](https://github.com/Nimblesite/osprey/issues/494): an API docs page no longer carries the whole sidebar, so an export grows linearly with its pages.
 - [ ] 🐛 **Bug: the editor keeps the bundled 10:19 server, which predates both rules above.** It shows `exported function `Tensors::of` has no example` as *information* on `src/osprey/packages/gguf/src/tensors.py`, although that export has an example. The current `target/release/osprey lsp` publishes that file clean and reports real gaps as errors. In a dev checkout the extension must use the newest server: prefer `target/release/osprey` when it is newer than the bundled binary, or warn that the bundled one is stale. A test must open a package file through the extension's server resolution and assert the current binary's severity.
 
 ## Examples in several flavors `[DOC-EXAMPLE-FLAVORS]`

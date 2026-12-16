@@ -1489,11 +1489,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The simulator corpus alone takes most of a part, so the apps run beside it, not after it: on a
-          # slow runner (a 5-7 minute simulator boot) corpus and apps together outran 22 minutes (PR #437).
+          # The simulator corpus alone takes most of a part, so its two memory modes and the apps run side
+          # by side: on a slow runner (a 4-7 minute simulator boot) any two together outran 22 minutes
+          # (PR #437, PR #596).
           - part: iOS
             minutes: 22
-            run: make -C src/toolchain/targets/ios/tests corpus
+            run: make -C src/toolchain/targets/ios/tests corpus-arc
+          - part: iOS ownership
+            minutes: 22
+            run: make -C src/toolchain/targets/ios/tests corpus-ownership
           - part: iOS apps
             minutes: 22
             run: make -C src/toolchain/targets/ios/tests apps

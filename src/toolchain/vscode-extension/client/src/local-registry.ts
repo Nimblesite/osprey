@@ -355,7 +355,8 @@ export function registerLocalRegistry(context: ExtensionContext): LocalRegistry 
   });
   const follow = (): void => {
     show(registry.current);
-    void registry.refresh(localRegistryScope()?.resource);
+    const scope = localRegistryScope();
+    if (scope) void registry.refresh(scope.resource);
   };
   follow();
   context.subscriptions.push(

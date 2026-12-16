@@ -6,9 +6,10 @@
 //! starts, where a comma separates items, and whether a string was left open —
 //! so the three callers cannot drift apart.
 
-/// Byte offsets of `separator` outside a basic string, and whether the scan
-/// ended inside one (an unterminated string or a trailing escape).
-fn separators(text: &str, separator: char) -> (Vec<usize>, bool) {
+/// Every character of `text` outside a basic string with its byte offset, the
+/// quotes left out, and whether the scan ended inside one (an unterminated
+/// string or a trailing escape).
+fn unquoted(text: &str) -> (Vec<(usize, char)>, bool) {
     let mut found = Vec::new();
     let mut quoted = false;
     let mut escaped = false;
@@ -19,31 +20,64 @@ fn separators(text: &str, separator: char) -> (Vec<usize>, bool) {
             escaped = true;
         } else if character == '"' {
             quoted = !quoted;
-        } else if character == separator && !quoted {
-            found.push(index);
+        } else if !quoted {
+            found.push((index, character));
         }
     }
     (found, quoted || escaped)
 }
 
+/// Byte offset of the first `separator` outside a basic string.
+fn first_separator(text: &str, separator: char) -> Option<usize> {
+    let (characters, _) = unquoted(text);
+    characters
+        .into_iter()
+        .find_map(|(index, character)| (character == separator).then_some(index))
+}
+
+/// Byte offsets of the commas that separate `inner`'s own items: those outside
+/// every string, nested array and nested inline table.
+fn item_commas(inner: &str) -> Result<Vec<usize>, String> {
+    let (characters, open) = unquoted(inner);
+    if open {
+        return Err(UNTERMINATED.to_string());
+    }
+    let mut commas = Vec::new();
+    let mut nesting = Vec::new();
+    for (index, character) in characters {
+        match character {
+            '[' | '{' => nesting.push(character),
+            ']' | '}' => close_bracket(nesting.pop(), character)?,
+            ',' if nesting.is_empty() => commas.push(index),
+            _ => {}
+        }
+    }
+    nesting
+        .pop()
+        .map_or(Ok(commas), |left| Err(format!("`{left}` is never closed")))
+}
+
+/// Whether `closer` ends the bracket `opener` it was paired with.
+fn close_bracket(opener: Option<char>, closer: char) -> Result<(), String> {
+    match (opener, closer) {
+        (Some('['), ']') | (Some('{'), '}') => Ok(()),
+        (Some(other), _) => Err(format!("`{closer}` does not close `{other}`")),
+        (None, _) => Err(format!("`{closer}` closes nothing")),
+    }
+}
+
 /// `raw` up to the first `#` outside a basic string.
 pub(super) fn strip_comment(raw: &str) -> &str {
-    let (comments, _) = separators(raw, '#');
-    comments
-        .first()
-        .map_or(raw, |start| raw.get(..*start).unwrap_or_default())
+    first_separator(raw, '#').map_or(raw, |start| raw.get(..start).unwrap_or_default())
 }
 
 /// The failure a value scan reports: it ended inside a basic string.
 const UNTERMINATED: &str = "a string in the value is unterminated";
 
 /// The comma-separated items of a list or inline table, ignoring separators
-/// inside strings.
+/// inside strings, nested arrays and nested inline tables.
 pub(super) fn split_items(inner: &str) -> Result<Vec<&str>, String> {
-    let (commas, open) = separators(inner, ',');
-    if open {
-        return Err(UNTERMINATED.to_string());
-    }
+    let commas = item_commas(inner)?;
     let mut items = Vec::with_capacity(commas.len() + 1);
     let mut start = 0;
     for comma in commas {
@@ -60,8 +94,7 @@ pub(super) fn split_items(inner: &str) -> Result<Vec<&str>, String> {
 /// `field` split at its first `=` outside a basic string, so a quoted key may
 /// hold `=` itself (`"metadata=tag" = "ignored"`).
 pub(super) fn split_assignment(field: &str) -> Option<(&str, &str)> {
-    let (equals, _) = separators(field, '=');
-    let index = *equals.first()?;
+    let index = first_separator(field, '=')?;
     Some((field.get(..index)?, field.get(index + 1..)?))
 }
 
@@ -161,7 +194,9 @@ fn hex_escape(characters: &mut std::str::Chars<'_>, digits: usize) -> Result<cha
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Dependency, ProjectConfig};
     use super::{parse_list, parse_string, split_items, strip_comment};
+    use std::path::Path;
 
     #[test]
     fn comments_ignore_hash_inside_strings() {
@@ -180,6 +215,66 @@ mod tests {
     fn separators_ignore_commas_inside_strings() {
         assert_eq!(split_items(r#""a,b", c"#), Ok(vec![r#""a,b""#, "c"]));
         assert!(split_items(r#""unterminated"#).is_err());
+    }
+
+    /// The dependencies a manifest declaring `entries` under `[dependencies]` loads.
+    fn dependencies(entries: &str) -> Result<Vec<Dependency>, String> {
+        let text = format!("[dependencies]\n{entries}\n");
+        ProjectConfig::parse(&text, Path::new("/tmp/app/osprey.toml"))
+            .map(|config| config.dependencies)
+            .map_err(|errors| format!("{errors:?}"))
+    }
+
+    #[test]
+    fn inline_tables_keep_arrays_and_nested_tables_whole() {
+        // #599: a comma inside `[…]` or `{…}` never ends a field of the table around it.
+        for value in [
+            "[]",
+            r#"["io/files"]"#,
+            r#"["io/files", "io/terminal"]"#,
+            r#"["a", "b", "c", "d",]"#,
+            r#"[["a", "b"], ["c"], []]"#,
+            r#"["a]", "b[", "{c", "d}", "e,f", "g = h"]"#,
+            r#"{ read = ["a", "b"], write = { deep = ["c", "d"] } }"#,
+            r#"[{ name = "a", on = ["b", "c"] }, { name = "d" }]"#,
+        ] {
+            let fields = [
+                format!("epoch = 1, capabilities = {value}"),
+                format!("capabilities = {value}, path = \"../pkg\""),
+                format!("path = \"../pkg\", capabilities = {value}"),
+            ];
+            for (field, path) in fields.iter().zip([None, Some("../pkg"), Some("../pkg")]) {
+                let expected = Ok(vec![Dependency {
+                    name: "@o/p".to_string(),
+                    path: path.map(Into::into),
+                }]);
+                let inline = dependencies(&format!("\"@o/p\" = {{ {field} }}"));
+                assert_eq!(inline, expected, "{field}");
+            }
+            let table = dependencies(&format!(
+                "[dependencies.\"@o/p\"]\ncapabilities = {value}\npath = \"../pkg\""
+            ));
+            let paths = table.map(|all| all.into_iter().map(|d| d.path).collect::<Vec<_>>());
+            assert_eq!(paths, Ok(vec![Some("../pkg".into())]), "{value}");
+        }
+    }
+
+    #[test]
+    fn unbalanced_brackets_in_an_inline_table_are_refused() {
+        for (value, reason) in [
+            (r#"["a", "b""#, "`[` is never closed"),
+            (r"{ a = 1, b = 2", "`{` is never closed"),
+            (r#""a"]"#, "`]` closes nothing"),
+            (r#"["a", "b"}"#, "`}` does not close `[`"),
+            (r#"["a", "b]"#, "unterminated"),
+        ] {
+            let entry = format!("\"@o/p\" = {{ capabilities = {value} }}");
+            let refused = dependencies(&entry).expect_err("an unbalanced value");
+            assert!(refused.contains(reason), "{entry}: {refused}");
+        }
+        let missing = dependencies(r#""@o/p" = { capabilities = ["a", "b"], min_release }"#);
+        let refused = missing.expect_err("a field without `=`");
+        assert!(refused.contains("got `min_release`"), "{refused}");
     }
 
     #[test]
