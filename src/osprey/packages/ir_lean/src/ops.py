@@ -25,7 +25,7 @@ from ir_lean import Ops
 print(f"{len(Ops.EXTERNS)} {unwrap_or(listGet(Ops.EXTERNS, 0), \"?\")}")
 ```
 ```output
-30 osp_alloc
+32 osp_alloc
 ```
 """
 
