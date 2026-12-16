@@ -54,6 +54,30 @@ pub(crate) fn rebinds_builtin(name: &str) -> bool {
     reads_list(name) || inserts(name)
 }
 
+/// Whether the list builtins keep their meaning inside `arm`.
+pub(crate) fn keeps_builtins(arm: &MatchArm) -> bool {
+    let bound = osprey_ast::freevars::pattern_bindings(&arm.pattern);
+    !bound.iter().any(|name| rebinds_builtin(name))
+}
+
+/// Whether `statement` gives a list builtin's name another meaning after it.
+pub(crate) fn rebinds(statement: &Stmt) -> bool {
+    matches!(statement, Stmt::Let { name, .. } | Stmt::Function { name, .. } if rebinds_builtin(name))
+}
+
+/// Whether part of `expr` may run later, keep what it captures, or read a list
+/// builtin's name as something else: it may then mention no version at all.
+fn opaque(expr: &Expr) -> bool {
+    match expr {
+        Expr::Lambda { .. } | Expr::Spawn { .. } | Expr::Handler { .. } | Expr::Select { .. } => {
+            true
+        }
+        Expr::Block { statements, .. } => statements.iter().any(rebinds),
+        Expr::Match { arms, .. } => !arms.iter().all(keeps_builtins),
+        _ => false,
+    }
+}
+
 /// The slot that holds the last list the loop made, by the address of the
 /// insert's source expression. The loop's body outlives its lowering.
 pub(crate) type OwnedInserts = HashMap<usize, String>;
@@ -92,7 +116,7 @@ impl Versions<'_> {
     /// Whether evaluating `expr` leaves every version with no new holder.
     fn only_reads(&self, expr: &Expr) -> bool {
         let reader = match expr {
-            Expr::Lambda { .. } | Expr::Spawn { .. } => return !self.mentions(expr),
+            _ if opaque(expr) => return !self.mentions(expr),
             Expr::Identifier(name) => return !self.names.contains(name),
             Expr::Call {
                 function,

@@ -2,8 +2,8 @@
 //! times any one path reads each, and whether a read may not run. A binding
 //! may give its value away only where no path reads it twice
 //! ([`super::moves`]).
-use crate::tco::accumulator::{inserts, reads_list, rebinds_builtin};
-use osprey_ast::{Expr, InterpolatedPart, MatchArm, Stmt};
+use crate::tco::accumulator::{inserts, keeps_builtins, reads_list, rebinds};
+use osprey_ast::{Expr, InterpolatedPart, Stmt};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Operators that always evaluate both operands, each once.
@@ -58,12 +58,6 @@ fn embedded(part: &InterpolatedPart) -> Option<&Expr> {
         InterpolatedPart::Expr(e) => Some(e),
         InterpolatedPart::Text(_) => None,
     }
-}
-
-/// Whether the list builtins keep their meaning inside `arm`.
-fn keeps_builtins(arm: &MatchArm) -> bool {
-    let bound = osprey_ast::freevars::pattern_bindings(&arm.pattern);
-    !bound.iter().any(|name| rebinds_builtin(name))
 }
 
 impl Reads {
@@ -252,13 +246,10 @@ impl Reads {
         let outer = self.builtins;
         for statement in statements {
             match statement {
-                Stmt::Let { name, value, .. } => {
-                    self.visit(value);
-                    self.builtins &= !rebinds_builtin(name);
-                }
-                Stmt::Expr { value, .. } => self.visit(value),
+                Stmt::Let { value, .. } | Stmt::Expr { value, .. } => self.visit(value),
                 other => self.mention_statement(other),
             }
+            self.builtins &= !rebinds(statement);
         }
         self.visit_all(tail);
         self.builtins = outer;
@@ -274,6 +265,40 @@ impl Reads {
         );
         for name in &free {
             self.add(name, MANY);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How often `listAppend(xs, element)` counts a read of `xs`.
+    fn reads_of_xs(element: &str) -> Option<u8> {
+        let parsed = osprey_syntax::parse_program(&format!("listAppend(xs, {element})\n"));
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        let [Stmt::Expr { value, .. }] = parsed.program.statements.as_slice() else {
+            panic!("one expression: {:?}", parsed.program.statements);
+        };
+        Reads::of(value, true).most.get("xs").copied()
+    }
+
+    #[test]
+    fn a_builtin_shadowed_where_it_is_called_counts_as_a_read() {
+        for element in [
+            "length(xs)",
+            "{\n let size = 1\n length(xs)\n}",
+            "{\n let first = length(xs)\n let length = first\n length\n}",
+        ] {
+            assert_eq!(reads_of_xs(element), Some(1), "{element}");
+        }
+        for element in [
+            "{\n let length = keep\n length(xs)\n}",
+            "{\n fn length(ys: List<int>) -> int = keep(ys)\n length(xs)\n}",
+            "match keep { length => length(xs) }",
+            "{\n let listGet = keep\n match 1 { _ => listGet(xs, 0) }\n}",
+        ] {
+            assert_eq!(reads_of_xs(element), Some(MANY), "{element}");
         }
     }
 }

@@ -153,9 +153,13 @@ fn a_shadowed_builtin_is_never_trusted() {
     for step in [
         "{\n let length = fn(xs: List<int>) => 1\n listAppend(out, length(out))\n}",
         "{\n let listGet = 3\n listAppend(out, listGet)\n}",
+        "listAppend(out, {\n let length = fn(xs: List<int>) => 1\n length(out)\n})",
+        "listAppend(out, {\n let f = fn(xs: List<int>) => 1\n match f { length => length(out) }\n})",
     ] {
         let ir = module(&folded(step));
         assert_eq!(owned(&ir), (0, 0), "{step}: {ir}");
+        let ir = module(&recursive(&format!("build(satAdd(i, 1), {step})")));
+        assert_eq!(owned(&ir), (0, 0), "recursion {step}: {ir}");
     }
 }
 
