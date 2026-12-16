@@ -87,10 +87,15 @@ fn every_pattern_form_that_hides_a_failure_warns_and_runs() {
             "can catch `Error { message: _ }` without",
             "can catch `Full { inner: Error { message: _ } }` without",
             "can catch `[Error { message: _ }, ..._]` without",
-            "6 warnings (implicit-failure)",
+            "12:3  warning: The Result `other` is never checked.",
+            "22:3  warning: The Result `head` is never checked.",
+            "22:3  warning: The pattern binding `tail` is never used.",
+            "9 warnings (implicit-failure, unused-pattern-binding, unused-result)",
         ],
         &["error:"],
     );
+    let caught = checked.stderr.matches("without explicitly handling it").count();
+    assert_eq!(caught, 6, "{}", checked.stderr);
     for memory in ["--memory=gc", "--memory=arc"] {
         let ran = accepted(&script, "--run", &["--quiet", memory]);
         assert_eq!(
