@@ -1,14 +1,16 @@
 ---
 layout: page
-title: "Guarantees: promises the compiler holds every caller to"
-description: "Write a promise above a function or an effect, such as 'p is between 0 and 100', and the compiler refuses every call and every handler that could break it. How guarantees sit between tests and formal proofs, with property tests for what they cannot cover yet."
+title: "Guarantees: ranges the compiler checks inside a module"
+description: "Write a promise above a function or an effect, such as 'p is between 0 and 100', and the compiler refuses calls in that module, and handlers anywhere, that could break it. How guarantees sit between tests and formal proofs, with property tests for what they cannot cover yet."
 permalink: /docs/guarantees/
 tags: [testing, guarantees, property-testing, formal-verification, algebraic-effects]
 ---
 
 {% from "native-capture.njk" import capture %}
 
-**A guarantee is a promise written above your code that the compiler checks at every use.** "This percentage is between 0 and 100." "This ledger never hands back more than you asked for." A comment says that and hopes. A test checks it for the inputs you thought of. A guarantee is checked for **every** caller and **every** handler before the program runs, and the build stops at the line that could break it.
+**A guarantee is a promise written above your code that the compiler checks for you.** "This percentage is between 0 and 100." "This ledger never hands back more than you asked for." A comment says that and hopes. A test checks it for the inputs you thought of. A guarantee on a function is checked at every call **inside the module that declares it**, and a guarantee on an effect's answer at **every** handler. Both happen before the program runs, and the build stops at the line that could break it.
+
+> **Calls from other modules are not checked yet.** `Percent::scale (5000, 200)` written in another module compiles and runs, even when `scale` promises `0..100` ([#603](https://github.com/Nimblesite/osprey/issues/603)). Until that is fixed, check the value at run time in any exported function that depends on its range.
 
 Guarantees sit on the [Test and ship](/docs/testing/) shelf because they do a tester's job: they catch wrong values. They catch them earlier, at compile time, and for all inputs a promise covers, not only the ones a test picked.
 
@@ -18,7 +20,7 @@ Guarantees sit on the [Test and ship](/docs/testing/) shelf because they do a te
 
 - **It closes a whole class of bugs, not one case.** A test proves `scale(50, 200)` works. A guarantee proves no call in the module can pass `150`.
 - **Test doubles cannot lie.** A promise on an [effect](/docs/effects/) binds every handler: the real bank, a stub and a mock. A test that passes against a stub that breaks the promise is a test of the wrong system; Osprey refuses that stub.
-- **Unknown is refused, never assumed.** If the checker cannot work out an argument's range, the call is rejected with `bounded/unknown`. Silence never means "probably fine".
+- **Unknown is refused, never assumed.** If the checker cannot work out an argument's range at a call it checks, the call is rejected with `bounded/unknown`. Two things it does not report: a call from another module, and a mistyped `@bound` line, which is ignored ([#605](https://github.com/Nimblesite/osprey/issues/605)).
 - **The promise is documentation that cannot drift.** It sits above the code and is checked on every build, so it is never out of date.
 - **It costs nothing at run time.** The checker reads the annotations, then erases them. The compiled program is the same code you would have written without them.
 
@@ -31,7 +33,7 @@ Each step below covers more inputs and asks more of the checker. Use the stronge
 | [Unit tests](/docs/testing/) | the examples you wrote | for those examples | no |
 | [Property tests](#property-tests-for-what-is-not-guaranteed-yet) | hundreds of generated inputs, shrunk to the smallest failure | for inputs it tries | no |
 | [Hunt for bugs](/docs/hunt/) | inputs a solver derives to reach each path | for paths it reaches in its budget | no |
-| **Guarantees** | every call and handler, against the stated range | before the program runs | yes, for the range it states |
+| **Guarantees** | calls inside the module, and every handler, against the stated range | before the program runs | yes, for those calls and handlers |
 | [Formal verification](/docs/proofs/formal-verification/) | a theorem, checked step by step by a proof kernel | before the program runs | yes, for the theorem |
 
 ```mermaid
@@ -46,7 +48,7 @@ flowchart LR
 
 ## Example 1: a range on a function
 
-A module opts in with `types=bounded` in its header, then states a range above a parameter:
+A module opts in with `types=bounded` in its header, then states a range above a parameter. Both ends are included, so `0..100` accepts 0 and 100:
 
 ```ospml
 // osprey: types=bounded
