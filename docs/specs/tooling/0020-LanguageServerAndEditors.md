@@ -115,6 +115,13 @@ client that advertises `window.workDoneProgress` sees "Checking Osprey files"
 progress begin when files are queued and end once every queued file has been
 published.
 
+A watched change or a closed tab re-checks only the documents it can affect,
+once the changes settle: 300 ms after the latest one, and at most 5 s after the
+first. A burst of saves therefore costs one check of its last state. A check a
+later change replaces is dropped from the queue. Opened and edited buffers never
+wait for this. One notification looks up the manifest of each folder at most
+once, however many files it names, and without holding the source cache's lock.
+
 ### Excluded files `[LSP-DIAGNOSTICS-EXCLUDE]`
 
 `osprey.diagnostics.exclude` lists glob patterns, absolute or relative to each

@@ -20,6 +20,7 @@ mod inferred;
 #[cfg(test)]
 mod inferred_views;
 pub(crate) mod keywords;
+mod memberships;
 pub(crate) mod mlrender;
 pub mod model;
 mod module_actions;

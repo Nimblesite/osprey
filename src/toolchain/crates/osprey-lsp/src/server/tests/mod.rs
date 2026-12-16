@@ -233,6 +233,7 @@ fn find_by<'a>(items: &'a [Value], pointer: &str, expected: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("{expected} at {pointer}"))
 }
 
+mod bursts;
 mod features;
 mod profiler;
 mod sync;

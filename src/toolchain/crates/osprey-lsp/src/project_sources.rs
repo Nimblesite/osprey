@@ -1,6 +1,7 @@
 //! Incremental syntax snapshots shared by diagnostics and editor features.
 //! Implements [LSP-WORKSPACE] and [LSP-PROJECT-BATCH].
 
+use crate::memberships::{Membership, Memberships};
 use crate::workspace::{
     file_path, lexical, project_root, project_roots, same_path, uri_of, Sibling,
 };
@@ -127,19 +128,13 @@ pub(crate) struct SourceCache {
     disk: BTreeMap<PathBuf, Parsed>,
     live: BTreeMap<PathBuf, Parsed>,
     /// Every loaded project's membership: cheap, and what sibling detection
-    /// answers from ([`Self::affected`]).
-    projects: BTreeMap<PathBuf, Membership>,
+    /// answers from ([`crate::memberships::affected`]).
+    projects: Memberships,
     /// The latest loaded project roots, newest first.
     recent: VecDeque<PathBuf>,
     opened: BTreeSet<PathBuf>,
     #[cfg(test)]
     pub(crate) parses: usize,
-}
-
-#[derive(Debug)]
-struct Membership {
-    config: ProjectConfig,
-    paths: BTreeSet<PathBuf>,
 }
 
 impl SourceCache {
@@ -166,23 +161,8 @@ impl SourceCache {
             .collect()
     }
 
-    /// Whether a change to `changed` can alter `document`'s project: the two
-    /// share an enclosing manifest, or a project the document was loaded into
-    /// lists the changed file. Answered from the loaded memberships alone, so a
-    /// watcher storm never walks the disk.
-    pub(crate) fn affected(&self, document: &str, changed: &str) -> bool {
-        let Some((document, changed)) = file_path(document).zip(file_path(changed)) else {
-            return false;
-        };
-        let enclosing = (project_root(&document), project_root(&changed));
-        if enclosing.0.is_some() && enclosing.0 == enclosing.1 {
-            return true;
-        }
-        self.projects.iter().any(|(root, members)| {
-            members.config.contains_source(root, &document)
-                && (enclosing.1.as_ref() == Some(root)
-                    || members.config.contains_source(root, &changed))
-        })
+    pub(crate) fn projects(&self) -> Memberships {
+        self.projects.clone()
     }
 
     /// The nearest project the document belongs to, with the files of every
@@ -309,10 +289,10 @@ impl SourceCache {
     }
 
     fn retain(&mut self, root: &Path, config: &ProjectConfig, paths: &[PathBuf]) {
-        let members = Membership {
+        let members = std::sync::Arc::new(Membership {
             config: config.clone(),
             paths: paths.iter().cloned().collect(),
-        };
+        });
         drop(self.projects.insert(root.to_path_buf(), members));
         self.recent.retain(|recent| recent != root);
         self.recent.push_front(root.to_path_buf());

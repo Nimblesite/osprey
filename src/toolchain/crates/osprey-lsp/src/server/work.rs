@@ -231,7 +231,7 @@ impl Context {
         while !self.stopped.is_cancelled() {
             let next = super::scope::lock(&self.engine).next_swept();
             let Some((doc, siblings)) = next else {
-                self.wake.notified().await;
+                self.idle().await;
                 continue;
             };
             // Announce progress before publishing any diagnostic from this
@@ -252,6 +252,16 @@ impl Context {
             }
             super::scope::lock(&self.engine).finish_swept();
             self.sweep.lock().await.show(&self).await;
+        }
+    }
+
+    /// Wait for more work, or until held documents are due.
+    async fn idle(&self) {
+        let settles = super::scope::lock(&self.engine).settles();
+        let wake = self.wake.notified();
+        match settles {
+            Some(due) => drop(tokio::time::timeout_at(due.into(), wake).await),
+            None => wake.await,
         }
     }
 
