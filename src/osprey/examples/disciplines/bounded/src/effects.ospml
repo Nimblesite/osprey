@@ -9,6 +9,9 @@ module Effects
     (** A contract the checker cannot enforce as written. *)
     codeContract = "contract"
 
+    (** The code of an annotation or contract the checker cannot hold. *)
+    export contract () = codeContract
+
     (** The effect uses `readings` and `contracts` cannot accept, in source order. *)
     export violations (readings, request, contracts) =
         watch = Words::Watch(contracts = contracts, definitions = readings.definitions, imported = request.guarded)

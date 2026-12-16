@@ -20,7 +20,7 @@ Guarantees sit on the [Test and ship](/docs/testing/) shelf because they do a te
 
 - **It closes a whole class of bugs, not one case.** A test proves `scale(50, 200)` works. A guarantee proves no call in the module can pass `150`.
 - **Test doubles cannot lie.** A promise on an [effect](/docs/effects/) binds every handler: the real bank, a stub and a mock. A test that passes against a stub that breaks the promise is a test of the wrong system; Osprey refuses that stub.
-- **Unknown is refused, never assumed.** If the checker cannot work out an argument's range at a call it checks, the call is rejected with `bounded/unknown`. Two things it does not report: a call from another module, and a mistyped `@bound` line, which is ignored ([#605](https://github.com/Nimblesite/osprey/issues/605)).
+- **Unknown is refused, never assumed.** If the checker cannot work out an argument's range at a call it checks, the call is rejected with `bounded/unknown`. A mistyped `@bound` line is an error too, never a comment. The one thing it does not report is a call from another module.
 - **The promise is documentation that cannot drift.** It sits above the code and is checked on every build, so it is never out of date.
 - **It costs nothing at run time.** The checker reads the annotations, then erases them. The compiled program is the same code you would have written without them.
 

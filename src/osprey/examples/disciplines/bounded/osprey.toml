@@ -15,7 +15,7 @@ name = "bounded"
 # under `src/` is built as a separate program rather than compiled as one of
 # the suite's sources (a checker has its own entry point). Its pure spawn-line
 # module is listed too, so the suite asserts on it directly.
-source_roots = ["tests/main.ospml", "tests/checks.ospml", "tests/protocol.ospml", "tests/effect_cases.ospml", "tests/rate.ospml", "src/shell.ospml"]
+source_roots = ["tests/main.ospml", "tests/checks.ospml", "tests/protocol.ospml", "tests/effect_cases.ospml", "tests/mistakes.ospml", "tests/rate.ospml", "src/shell.ospml"]
 default_namespace = "bounded"
 entry = "tests/main.ospml"
 

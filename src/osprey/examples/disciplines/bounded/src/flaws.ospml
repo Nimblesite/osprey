@@ -1,0 +1,75 @@
+namespace bounded
+
+
+(** Annotation comments the checker cannot hold anybody to. Left as ordinary
+    comments they would drop the guarantee their author wrote, so each one is
+    a problem at its own line ([VERIFY-EFFECTS], #605). *)
+module Flaws
+    (** The flawed annotation comments of the module, in source order. *)
+    export violations (readings, request) = foldList (request.comments, [], \(found, comment) => listConcat (found, flaw (readings, comment)))
+
+    flaw (readings, comment) = match Annotations::keyword comment.text
+        "" => []
+        word => match Annotations::of comment.text
+            Words::NotAnnotation => [problem (comment, unread (word, written comment))]
+            Words::IsAnnotation annotation => match isEmpty (filterList (readings.notes, \note => note.line == comment.line))
+                true => [problem (comment, "`" + written comment + "` shares its line with code. Move it to its own line directly above the function.")]
+                false => bounding (readings, comment, annotation)
+
+    written (comment) = trim (Chars::uncommented (trim comment.text))
+
+    problem (comment, message) = Words::Problem(code = Effects::contract (), line = comment.line, column = comment.column, message = message)
+
+    unread (word, text) = match word == toLowerCase word
+        false => "`" + word + "` is not a keyword. Write `" + toLowerCase word + "` in lower case."
+        true => match word == "@bound"
+            true => misread (text, split (text, "..") ?: [])
+            false => "`" + text + "` is not a contract this checker can read. Write it as `" + word + " " + subject word + " in 0..100`."
+
+    subject (word) = match word == "@ensures"
+        true => "result"
+        false => "p"
+
+    // With the parameter and the two dots in place, only the endpoints can be wrong.
+    misread (text, halves) = match halves
+        [front, high] => match split (front, " in ") ?: []
+            [named, low] => ends (text, drop (named, length "@bound "), parseInt (trim low), parseInt (trim high))
+            _ => shapeless text
+        _ => shapeless text
+
+    ends (text, param, low, high) = match low
+        Error _ => literals text
+        Success lowest => match high
+            Error _ => literals text
+            Success highest => match lowest > highest
+                true => "`" + text + "` is backwards: " + toString lowest + " is more than " + toString highest + ". Write the lower end first, as in `@bound " + trim param + " in " + toString highest + ".." + toString lowest + "`."
+                false => shapeless text
+
+    literals (text) = "`" + text + "` needs an integer literal at each end. Write both ends as numbers, as in `@bound p in 0..100`."
+
+    shapeless (text) = "`" + text + "` is not a bound this checker can read. Write it as `@bound p in 0..100`."
+
+    // `Contracts::stray` answers for the effect annotations.
+    bounding (readings, comment, annotation) = match annotation.tag == "bound"
+        false => []
+        true => match filterList (readings.definitions, \definition => definition.line > comment.line)
+            [] => [problem (comment, "`" + written comment + "` stands above no function. Move it directly above the function it bounds, or remove it.")]
+            [function, ..._] => mapList (idle (readings, comment, annotation.param, function), \message => problem (comment, message))
+
+    idle (readings, comment, param, function) = match listContains (function.header.params, param)
+        false => [unnamed (param, function.header)]
+        true => match mapGet (function.bounds, param)
+            Error _ => ["`" + function.header.name + "` binds `" + param + "` again, so `@bound " + param + "` cannot hold for its whole body. Rename the inner `" + param + "`."]
+            Success _ => repeated (readings, comment, param, function)
+
+    unnamed (param, header) = match header.params
+        [] => "`" + param + "` is not a parameter of `" + header.name + "`, which takes none. Remove the bound."
+        params => "`" + param + "` is not a parameter of `" + header.name + "`. Name one of its parameters: " + join (mapList (params, \name => "`" + name + "`"), ", ") + "."
+
+    // The second line for a parameter would replace the first one unnoticed.
+    repeated (readings, comment, param, function) = match isEmpty (filterList (readings.notes, \note => note.annotation.tag == "bound" && note.annotation.param == param && note.line < comment.line && note.line > previous (readings.definitions, comment)))
+        true => []
+        false => ["`" + param + "` of `" + function.header.name + "` is bounded more than once. Keep one `@bound " + param + "` line."]
+
+    // The line of the function before `comment`, where the notes of the next one start.
+    previous (definitions, comment) = foldList (filterList (definitions, \definition => definition.line < comment.line), 0, \(_, definition) => definition.line)

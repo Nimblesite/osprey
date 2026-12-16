@@ -40,6 +40,7 @@ module Protocol
         acceptedCases (where)
         rejectedCases (where)
         flavorCases (where)
+        mistakeCases (where)
 
     // The same rules in every flavor: the annotation is read behind the
     // flavor's own comment marker and the answer is in the module's flavor.
@@ -56,6 +57,33 @@ module Protocol
             expect (askAs (where, "rate.osp", "default", source (defaultLines (boundedMarker, [rateBound], "100"))), acceptedAs ("default", signatureText, source (defaultLines (erasedMarker, [], "100")), [])))
         test ("refuses a Default call outside the bound at its own line and column", \() =>
             expect (askAs (where, "rate.osp", "default", source (defaultLines (boundedMarker, [rateBound], "150"))), rejected [range (4, 16, "p", "scale", "[150, 150]", "[0, 100]")]))
+
+    // [#605] A mistyped bound drops a guarantee, so it is an error in every flavor and never a comment.
+    mistakeCases (where) =
+        forEachList (Mistakes::all (), \mistake => refusedEverywhere (where, mistake))
+        test ("leaves a comment that only mentions an annotation alone, in every flavor", \() => forEachList (Mistakes::prose (), \text => keptEverywhere (where, text)))
+        test ("refuses a bound written twice, on a name the function binds again, beside code, and above no function", \() =>
+            expect (ask (where, source (Mistakes::idle ()), stub where), rejected [
+                contractIn (6, 4, "`p` of `scale` is bounded more than once. Keep one `@bound p` line."),
+                contractIn (9, 4, "`again` binds `n` again, so `@bound n` cannot hold for its whole body. Rename the inner `n`."),
+                contractIn (14, 34, "`@bound total in 0..9` shares its line with code. Move it to its own line directly above the function."),
+                contractIn (16, 4, "`@bound total in 0..9` stands above no function. Move it directly above the function it bounds, or remove it.")]))
+
+        test ("reads an annotation with no space or several after the comment marker", \() =>
+            expect (askAs (where, "rate.py", "python", source (pythonLines ("# osprey: types=bounded", ["#@bound p in 0..100"], "150"))), rejected [range (11, 11, "p", "scale", "[150, 150]", "[0, 100]")])
+            expect (askAs (where, "rate.osp", "default", source (defaultLines (boundedMarker, ["//   @bound p in 0..100"], "150"))), rejected [range (4, 16, "p", "scale", "[150, 150]", "[0, 100]")]))
+
+    refusedEverywhere (where, mistake) = test ("refuses `" + mistake.line + "` in every flavor", \() =>
+        expect (askAs (where, "rate.py", "python", source (pythonLines ("# osprey: types=bounded", ["# " + mistake.line], "150"))), rejected [contractIn (5, 0, mistake.reason)])
+        expect (askAs (where, "rate.ts", "typescript", source (scriptLines (boundedMarker, ["// " + mistake.line], "150"))), rejected [contractIn (2, 0, mistake.reason)])
+        expect (askAs (where, "rate.osp", "default", source (defaultLines (boundedMarker, ["// " + mistake.line], "150"))), rejected [contractIn (2, 0, mistake.reason)])
+        expect (ask (where, source (boundedHeader + ["    // " + mistake.line, "    export scale (p, total) = intDiv (total * p, 100)"]), stub where), rejected [contractIn (5, 4, mistake.reason)]))
+
+    keptEverywhere (where, text) =
+        expect (askAs (where, "rate.py", "python", source (pythonLines ("# osprey: types=bounded", ["# " + text], "150"))), acceptedAs ("python", signatureText, source (pythonLines ("# osprey: types=hm", ["# " + text], "150")), []))
+        expect (askAs (where, "rate.osp", "default", source (defaultLines (boundedMarker, ["// " + text], "150"))), acceptedAs ("default", signatureText, source (defaultLines (erasedMarker, ["// " + text], "150")), []))
+
+    contractIn (line, column, message) = Expected(code = "contract", line = line, column = column, message = message)
 
     pythonLines (marker, bound, argument) = ["# osprey: flavor=python", marker, "", ""] + bound + ["def scale(p, total):", "    return intDiv(total * p, 100)", "", "", "def literals():", "    return scale(" + argument + ", 400)"]
 
@@ -87,9 +115,9 @@ module Protocol
         test ("places nested calls on one line at their own columns and names a non-arithmetic argument by its position", \() =>
             expect (ask (where, nestedSource (), stub where), rejected [unknownAt (9, 8, "argument 1 to `scale` has no bound"), range (9, 15, "p", "scale", "[150, 150]", "[0, 100]"), range (9, 31, "p", "scale", "[200, 200]", "[0, 100]"), range (11, 20, "p", "scale", "[-7, -7]", "[0, 100]"), unknownAt (11, 41, "call to `scale` passes 1 argument, but `scale` takes 2 parameters. Pass one argument per parameter.")]))
         test ("ignores the name in a comment, refuses the function passed as a value, and reports at the enclosing function when a string hides the column", \() =>
-            expect (ask (where, trickySource (), stub where), rejected [unknownAt (8, 11, "`scale` is used as a value, so the arguments it is later given have no bound"), range (13, 11, "p", "scale", "[101, 101]", "[0, 100]")]))
+            expect (ask (where, trickySource (), stub where), rejected [contractIn (13, 37, "`@bound p in 0..1` shares its line with code. Move it to its own line directly above the function."), unknownAt (8, 11, "`scale` is used as a value, so the arguments it is later given have no bound"), range (13, 11, "p", "scale", "[101, 101]", "[0, 100]")]))
         test ("holds every perform and every handler arm of a contracted effect to its intervals, and drops a bound its name loses to a lambda", \() =>
-            expect (ask (where, source (EffectCases::effects ()), stub where), rejected [unknownAt (28, 8, "argument `amount` to `pay` has no bound"), unknownAt (38, 44, "argument `q` to `scale` has no bound"), outside (21, 25, "argument `101` to `Till.take`", "[101, 101]", "[0, 100]"), unknownAt (21, 49, "argument `amount` to `Till.take` has no bound"), unknownAt (27, 12, "the answer of `Till.take` has no bound"), unknownAt (32, 12, "the answer of `Ledger.withdraw` has no bound"), outside (34, 12, "the answer of `Till.take`", "[0, 100]", "[0, 10]")]))
+            expect (ask (where, source (EffectCases::effects ()), stub where), rejected [contractIn (37, 4, "`shadow` binds `q` again, so `@bound q` cannot hold for its whole body. Rename the inner `q`."), unknownAt (28, 8, "argument `amount` to `pay` has no bound"), unknownAt (38, 44, "argument `q` to `scale` has no bound"), outside (21, 25, "argument `101` to `Till.take`", "[101, 101]", "[0, 100]"), unknownAt (21, 49, "argument `amount` to `Till.take` has no bound"), unknownAt (27, 12, "the answer of `Till.take` has no bound"), unknownAt (32, 12, "the answer of `Ledger.withdraw` has no bound"), outside (34, 12, "the answer of `Till.take`", "[0, 100]", "[0, 10]")]))
         test ("holds every `resume` of an arm to `@ensures`: one inside the bound passes, one outside and one with no bound are refused", \() =>
             expect (ask (where, source (EffectCases::resumed ()), stub where), rejected [outside (16, 12, "the value `Till.take` is resumed with", "[11, 11]", "[0, 10]"), unknownAt (21, 12, "the value `Till.take` is resumed with has no bound")]))
         test ("refuses a handler for an effect an import guards, whose contract only its own module knows", \() =>
