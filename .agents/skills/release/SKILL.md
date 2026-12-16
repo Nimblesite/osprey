@@ -1,21 +1,28 @@
 ---
 name: release
-description: Drives the current branch to a live Osprey release — CI prep, adversarial release review, PR, CI babysitting with root-cause fixes — looping until the review finds no regressions, and only then squash merges, tags and verifies the published release. Use when the user says "release", "ship a release", "get a release live", or "cut a release".
+description: Drives the current branch to a live Osprey release — CI prep, adversarial release review, PR, CI babysitting with root-cause fixes, squash merge, tag and verification, with an adversarial review at every step, before and after the merge — looping until no review finds a regression. Use when the user says "release", "ship a release", "get a release live", or "cut a release".
 ---
 
 # Release
 
 ```
-ci-prep → release-review → regressions? → fix on the branch → back to ci-prep
-                         → clean?      → submit-pr → watch CI, fix root causes
-   → review whatever changed since → squash merge on green → tag → verify-release
+ci-prep → 🔍 branch → submit-pr → CI, fix root causes → 🔍 every fix
+   → squash merge on green → 🔍 main + its deploy → tag → 🔍 the published release
+🔍 finds a regression, at any step → fix its root cause → back to ci-prep
 ```
 
 🛑 **Don't stop until the release is live and verified.** Red CI, a failed review or a broken publish is the next fix, not a stopping point.
 
-🛑 **Review BEFORE merge. Merging is releasing:** `main` deploys and publishes as soon as it moves, so a review after the merge reviews what users already have. ❌ merging, deploying or tagging code whose `/release-review` is not finished and clean.
+🛑 **Review at EVERY step, before the merge and after it.** Merging is releasing: `main` deploys and publishes as soon as it moves, so a first review after the merge reviews what users already have. One clean review never excuses the next.
 
-🛑 **ILLEGAL release:** one that ships a known regression, or one whose `/release-review` against the previous tag was skipped, partial, run after the merge, or run on files other than the ones merged and tagged.
+| 🔍 When | What to review | Blocks |
+|---|---|---|
+| Before the PR (step 2) | the whole branch against the last tag | the PR |
+| After every later commit (step 4) | that commit and everything it touches | the merge |
+| After the merge (step 6) | `main` `HEAD` against the last tag, and the deploy it started | the tag |
+| After the tag (step 7) | the published artifacts and the live services | calling it released |
+
+🛑 **ILLEGAL release:** one that ships a known regression, or one whose `/release-review` against the previous tag was skipped at any step, partial, or run on files other than the ones merged and tagged.
 
 ### 1. `/ci-prep`
 
@@ -44,15 +51,18 @@ Update the body if the PR exists. ❌ closing keywords (`fixes #n`): issues clos
 
 Merge only when every check is green **and** the PR's head is the reviewed SHA on top of the current `main` (behind → update the branch, then step 4 again). `gh pr merge <pr> --squash --delete-branch --match-head-commit <reviewed>`, then `git checkout main && git pull`. ❌ merging red, pending or skipped checks; ❌ admin overrides.
 
-### 6. Prove the merge, then tag
+### 6. `/release-review` again, then tag
 
-- **Same files:** `git diff --quiet <reviewed> HEAD` on `main` must pass. A difference is unreviewed: review it before tagging.
-- **The deploy really ran:** open the run the merge started and check that no build, rollout or publish job was skipped. A green run that skipped one deployed nothing.
+- **Review `main` `HEAD`** against the last tag: the squash, plus anything that landed on `main` beside it. Start from `git diff <reviewed> HEAD`: it must be empty, and any difference has never been reviewed.
+- **Review the deploy:** open the run the merge started and check that no build, rollout or publish job was skipped, and that the live service reports the merged commit. A green run that skipped one deployed nothing.
 - **A regression found now** is already live: fix it on a branch off `main` and go back to step 1.
+- Tag only once this review is clean too.
 - **Tag:** bump from `gh release view --json tagName -q .tagName` (minor for features, patch for fixes only), then `git tag vX.Y.Z && git push origin vX.Y.Z`. Watch `release.yml` as in step 4.
 - 📦 **Every channel ships or the release failed:** GitHub Release, Homebrew, Scoop, Marketplace, Open VSX, website, web compiler and **every Osprey package changed since its own last publish** (`packages` job → `publish-packages.yml` on main). `release.yml`'s `smoke` job proves each from its public endpoint; a red smoke is a failed release, never a flake. Each new package version waits for the owner's reviewer approval on the registry (a passkey cosign only for a new package's workflow grant): iMessage them the receipts once, together.
 
 ### 7. `verify-release`
+
+Then review what users really got: the downloads, packages and website of the tagged version, against the last release. A regression → back to step 1.
 
 ## Pi agents: use, never trust
 
@@ -75,4 +85,4 @@ Offload bounded legwork. **You own every line.**
 
 - One branch, one worktree. Commit and push every step; only the captain pushes.
 - Never kill a VS Code process.
-- Report: PR, merge commit, review verdict, tag, release URL, issues verified.
+- Report: PR, merge commit, the verdict of every 🔍 review with the SHA it covered, tag, release URL, issues verified.
