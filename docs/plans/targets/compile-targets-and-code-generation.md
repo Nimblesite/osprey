@@ -91,6 +91,21 @@ Tracking issue: #30.
 - [ ] Resolve the foreign C imports `sqlite3_open`, `fiber_set_deterministic_mode`, `osprey_net_local_address` and `websocket_stop_server` on wasm32, keeping the two documented browser host imports. Check: each is compiled to wasm or supplied by the host and its seven rows are deleted.
 - [ ] When a manifest has no rows left, delete it with its branch in `src/toolchain/crates/run_test_corpus.sh` or `scripts/hunt` and its references in specs, scripts and `.github/workflows/ci.yml`. The four child-process rows are permanent on `wasm32-wasip1` ([target contract](../../specs/compiler/0022-WebAssemblyTarget.md#target-capability-checking-wasm-target-capabilities)).
 
+## List loops [BUILTIN-LIST-APPEND]
+
+Root: [#619](https://github.com/Nimblesite/osprey/issues/619). The specs are [BUILTIN-LIST-APPEND] and [BUILTIN-LIST-GET](../../specs/runtime/0012-Built-InFunctions.md).
+
+- [x] [#517](https://github.com/Nimblesite/osprey/issues/517), [#616](https://github.com/Nimblesite/osprey/issues/616): a loop that alone holds its accumulator extends it in place under GC, ARC and ownership (`62d1ebc25`, which compiles only together with `328321062`).
+- [x] [#617](https://github.com/Nimblesite/osprey/issues/617): a loop keeps a cursor on the list chunk it is reading (`328321062`); one tree walk for every read (`ab475ea3e`).
+- [x] The instruction gate builds and measures `pixelcompare` under GC and ARC (`bbd183f85`).
+- [ ] Record the two `pixelcompare` ratios. The gate fails until they are in `instruction-ratios.json`; take them from the first CI run on x86-64 Linux, because the counts differ on other processors.
+- [ ] Run the GC, ARC and wasm corpora on these commits. Not run yet.
+- [ ] A recursive step that binds `listGet(out, i)` before it appends to `out`, and a `match` on such a read, still copy under every backend. Pinned by `a_recursive_step_that_reads_first_is_copied` and `a_list_its_match_reads_is_copied`.
+- [ ] Prove the in-place append helper's IR with the proof kernel, and raise the floor ([PROOF-COVERAGE-RATCHET]).
+- [ ] [#516](https://github.com/Nimblesite/osprey/issues/516): the collector's `gc_lookup` and per-allocation thread checks.
+- [ ] [#618](https://github.com/Nimblesite/osprey/issues/618): a packed byte list.
+- [ ] [#620](https://github.com/Nimblesite/osprey/issues/620): a bare `mut List()` filled in a handler arm passes `--check` but does not compile.
+
 ## JavaScript and .NET targets
 
 Not accepted yet: feasibility work only. Both need a new emitter and a non-C runtime; Osprey owns the control-flow transform and treats host async features as scheduling primitives, never as the meaning of effects.

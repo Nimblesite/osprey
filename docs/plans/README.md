@@ -74,6 +74,7 @@ In this order:
 ### 6. Performance
 
 - [#565](https://github.com/Nimblesite/osprey/issues/565) → runtime [#516](https://github.com/Nimblesite/osprey/issues/516), [#517](https://github.com/Nimblesite/osprey/issues/517), [#511](https://github.com/Nimblesite/osprey/issues/511); code generation [#508](https://github.com/Nimblesite/osprey/issues/508), [#512](https://github.com/Nimblesite/osprey/issues/512). [#397](https://github.com/Nimblesite/osprey/issues/397) global heap lock.
+- [#619](https://github.com/Nimblesite/osprey/issues/619) (critical): lists too slow to compare screenshots → [#517](https://github.com/Nimblesite/osprey/issues/517), [#616](https://github.com/Nimblesite/osprey/issues/616), [#617](https://github.com/Nimblesite/osprey/issues/617), [#618](https://github.com/Nimblesite/osprey/issues/618) and [#516](https://github.com/Nimblesite/osprey/issues/516). [List loops](targets/compile-targets-and-code-generation.md#list-loops-builtin-list-append).
 - [The error model's](safety/error-model.md#abort-lowering) performance findings: deadline polling, `--check` latency ([#577](https://github.com/Nimblesite/osprey/issues/577)), timed channels, the Wasm regressions.
 - [Proof performance](proofs/proof-performance.md): [#529](https://github.com/Nimblesite/osprey/issues/529).
 
