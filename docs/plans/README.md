@@ -87,7 +87,7 @@ In this order:
 
 ### 9. Code generation and overfitting
 
-[#283](https://github.com/Nimblesite/osprey/issues/283) → [#329](https://github.com/Nimblesite/osprey/issues/329); [#288](https://github.com/Nimblesite/osprey/issues/288); [#566](https://github.com/Nimblesite/osprey/issues/566) → [#545](https://github.com/Nimblesite/osprey/issues/545) (waits for Dart). Wasm: [#30](https://github.com/Nimblesite/osprey/issues/30) → [#537](https://github.com/Nimblesite/osprey/issues/537).
+[#283](https://github.com/Nimblesite/osprey/issues/283) → [#329](https://github.com/Nimblesite/osprey/issues/329); [#288](https://github.com/Nimblesite/osprey/issues/288); [#566](https://github.com/Nimblesite/osprey/issues/566) → [#545](https://github.com/Nimblesite/osprey/issues/545) (waits for Dart). Wasm: [#537](https://github.com/Nimblesite/osprey/issues/537).
 
 ### 10. Language leftovers
 
