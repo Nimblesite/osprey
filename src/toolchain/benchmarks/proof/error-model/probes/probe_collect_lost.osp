@@ -8,7 +8,7 @@ effect LossyStr {
 }
 
 fn collectLost(work) = {
-    mut items: List<string> = []
+    mut items = []
     let value = {
         handle LossyStr {
             lost msg => { items = listAppend(items, msg) }
