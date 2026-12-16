@@ -46,7 +46,7 @@ In this order:
 3. [The error model's](safety/error-model.md) open safety items: runtime exit paths ([FAILURE-EXPLICIT]), [ERR-FIBER], [EFFECTS-FIBER-PERFORM], [EFFECTS-INSTANCE] forwarding and reassigned callable cells. [#353](https://github.com/Nimblesite/osprey/issues/353).
 4. Crashes: [#320](https://github.com/Nimblesite/osprey/issues/320), [#317](https://github.com/Nimblesite/osprey/issues/317).
 5. [Ownership analysis and runtime hardening](safety/memory-safety-and-compile-time-ownership.md).
-6. [#612](https://github.com/Nimblesite/osprey/issues/612) `runStatus`, `runStdout` and `runStderr` answer for an unknown handle; [#613](https://github.com/Nimblesite/osprey/issues/613) the web bridge leaks every request.
+6. [#612](https://github.com/Nimblesite/osprey/issues/612) `runStatus`, `runStdout` and `runStderr` answer for an unknown handle; [#613](https://github.com/Nimblesite/osprey/issues/613) the web bridge leaks every request. Fixed on this branch, with [#621](https://github.com/Nimblesite/osprey/issues/621): a `mut List()` filled with strings could be read as ints.
 7. [Effects and structured concurrency](safety/algebraic-effects-and-structured-concurrency.md): [#402](https://github.com/Nimblesite/osprey/issues/402), [#346](https://github.com/Nimblesite/osprey/issues/346).
 
 ### 3. Gates that tell the truth

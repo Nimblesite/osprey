@@ -1,7 +1,7 @@
 //! Type checking: bindings.
 use super::{
-    annotation_name, names, unify_assignable, BTreeSet, Checker, Discard, Expr, Position, Type,
-    TypeEnv, TypeError, TypeExpr, VarId, DISCARD_BINDING,
+    annotation_name, names, unify_assignable, BTreeSet, Checker, Discard, Expr, Position, Scheme,
+    Type, TypeEnv, TypeError, TypeExpr, VarId, DISCARD_BINDING,
 };
 
 impl Checker {
@@ -52,22 +52,11 @@ impl Checker {
             self.top_level_let_tys
                 .push(((name.to_owned(), key), binding_ty.clone()));
         }
-        // A let-bound value carries obligations exactly as a named function
-        // does: quantifying a variable that still holds a pending arithmetic
-        // overload would hand every use its own fresh copy, so nothing could
-        // inform the choice and `let join = |a, b| => a + b` used only on
-        // strings defaulted to the CHECKED INTEGER overload — `join("a", "b")`
-        // printed `Success(<pointer>)` instead of `ab`
-        // ([`Checker::deferred_arith`]).
-        let mut scheme = self.generalize_with_obligations(env, &binding_ty);
-        let mut pinned = self.stateful_handle_vars(&binding_ty);
-        if let Expr::Call { function, .. } = value
-            && let Expr::Identifier(callee) = function.as_ref()
-            && self.handler_factories.contains(callee)
-        {
-            self.ctx.free_vars(&binding_ty, &mut pinned);
-        }
-        scheme.vars.retain(|v| !pinned.contains(v));
+        let scheme = if mutable {
+            Scheme::mono(self.ctx.apply(&binding_ty))
+        } else {
+            self.let_scheme(value, env, &binding_ty)
+        };
         drop(
             self.scheme_obligations
                 .insert(format!("let {pos:?} {name}"), scheme.obligations.clone()),
@@ -83,6 +72,30 @@ impl Checker {
         if let Some(target) = c_callee {
             env.set_c_callee(name, target);
         }
+    }
+
+    /// The scheme of an immutable binding. A `mut` never reaches here: what its
+    /// uses store and read is one cell, so quantifying its type would let a list
+    /// filled with strings be read as ints ([TYPE-BINDING-MUT]).
+    ///
+    /// A let-bound value carries obligations exactly as a named function
+    /// does: quantifying a variable that still holds a pending arithmetic
+    /// overload would hand every use its own fresh copy, so nothing could
+    /// inform the choice and `let join = |a, b| => a + b` used only on
+    /// strings defaulted to the CHECKED INTEGER overload — `join("a", "b")`
+    /// printed `Success(<pointer>)` instead of `ab`
+    /// ([`Checker::deferred_arith`]).
+    fn let_scheme(&mut self, value: &Expr, env: &TypeEnv, binding_ty: &Type) -> Scheme {
+        let mut scheme = self.generalize_with_obligations(env, binding_ty);
+        let mut pinned = self.stateful_handle_vars(binding_ty);
+        if let Expr::Call { function, .. } = value
+            && let Expr::Identifier(callee) = function.as_ref()
+            && self.handler_factories.contains(callee)
+        {
+            self.ctx.free_vars(binding_ty, &mut pinned);
+        }
+        scheme.vars.retain(|v| !pinned.contains(v));
+        scheme
     }
 
     /// Every type variable sitting inside a STATEFUL HANDLE VALUE in `ty` — the

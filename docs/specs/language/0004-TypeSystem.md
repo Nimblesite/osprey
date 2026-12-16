@@ -69,6 +69,11 @@ other form one recursive group, which is checked together and stays
 monomorphic inside the group. A function that reads a top-level `let` which has
 not run yet is checked at its own position.
 
+`[TYPE-BINDING-MUT]` A `mut` is never generic. Its uses write and read one cell, so
+they share one type: `mut xs = List()` filled with strings is a `List<string>`
+everywhere, and reading it as a `List<int>` is a type error. The empty value needs no
+annotation when a use fixes its type. An immutable `let none = List()` stays generic.
+
 ### Effects are proved once — [TYPE-EFFECT-PROOF-COUNT]
 
 A build solves its whole-program effect proofs once. The gate and codegen read that one proved result, so a staged source's export verdicts outlive its residual, and the backend never proves an effect row again. The pipeline counts effect solves and its tests assert exactly one per build.

@@ -101,10 +101,11 @@ Root: [#619](https://github.com/Nimblesite/osprey/issues/619). The specs are [BU
 - [ ] Record the two `pixelcompare` ratios. The gate fails until they are in `instruction-ratios.json`; take them from the first CI run on x86-64 Linux, because the counts differ on other processors.
 - [ ] Run the GC, ARC and wasm corpora on these commits. Not run yet.
 - [ ] A recursive step that binds `listGet(out, i)` before it appends to `out`, and a `match` on such a read, still copy under every backend. Pinned by `a_recursive_step_that_reads_first_is_copied` and `a_list_its_match_reads_is_copied`.
+- [x] Model the in-place append as a runtime entry, with a theorem that a second owner faults (`71a581e3c`).
 - [ ] Prove the in-place append helper's IR with the proof kernel, and raise the floor ([PROOF-COVERAGE-RATCHET]).
 - [ ] [#516](https://github.com/Nimblesite/osprey/issues/516): the collector's `gc_lookup` and per-allocation thread checks.
 - [ ] [#618](https://github.com/Nimblesite/osprey/issues/618): a packed byte list.
-- [ ] [#620](https://github.com/Nimblesite/osprey/issues/620): a bare `mut List()` filled in a handler arm passes `--check` but does not compile.
+- [x] [#620](https://github.com/Nimblesite/osprey/issues/620): a bare `mut List()` filled in a handler arm passes `--check` but does not compile. The checker treated a `mut` as generic, which was also a memory-safety hole ([#621](https://github.com/Nimblesite/osprey/issues/621), [TYPE-BINDING-MUT]).
 
 ## JavaScript and .NET targets
 

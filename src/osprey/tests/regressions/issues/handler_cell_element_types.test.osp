@@ -1,0 +1,88 @@
+/// A `mut` list or map that starts empty takes its element types from the
+/// handler arm that fills it [TYPE-LIST] [EFFECTS-INSTANCE] (#620).
+effect Log {
+    add: fn(string) -> int
+    weigh: fn(float) -> int
+}
+
+type Row = { label: string, size: int }
+
+fn emptyCalls() = {
+    mut names = List()
+    mut weights = List()
+    handle Log {
+        add name => {
+            names = listAppend(names, name)
+            length(names)
+        }
+        weigh value => {
+            weights = listPrepend(weights, value)
+            length(weights)
+        }
+    }
+    let before = "${length(names)} ${listGet(names, 0) ?: "-"} ${listGet(weights, 0) ?: -1.5}"
+    let counts = [perform Log.add("ada"), perform Log.add("bo"), perform Log.weigh(2.5), perform Log.weigh(0.25)]
+    "${before} | ${join(mapList(counts, toString), ",")} ${listGet(names, 1) ?: "-"} ${listGet(names, 9) ?: "-"} ${listGet(weights, 0) ?: 0.0}"
+}
+
+fn emptyLiteral() = {
+    mut names = []
+    handle Log {
+        add name => {
+            names = listAppend(names, name)
+            length(names)
+        }
+        weigh _value => 0
+    }
+    let _first = perform Log.add("cy")
+    let _second = perform Log.add("di")
+    join(names, "+")
+}
+
+fn emptyMap() = {
+    mut seen = Map()
+    handle Log {
+        add name => {
+            seen = mapSet(seen, name, "<${name}>")
+            mapLength(seen)
+        }
+        weigh _value => 0
+    }
+    let first = perform Log.add("eve")
+    let again = perform Log.add("eve")
+    "${first}${again} ${mapGet(seen, "eve") ?: "-"} ${mapGet(seen, "flo") ?: "-"}"
+}
+
+fn records() = {
+    mut rows = List()
+    handle Log {
+        add name => {
+            rows = listAppend(rows, Row { label: name, size: length(name) })
+            length(rows)
+        }
+        weigh _value => 0
+    }
+    let _first = perform Log.add("gil")
+    let _second = perform Log.add("hana")
+    join(mapList(rows, fn(row: Row) => "${row.label}=${row.size}"), " ")
+}
+
+mut kept = List()
+fn fileScope() = {
+    handle Log {
+        add name => {
+            kept = listAppend(kept, name)
+            length(kept)
+        }
+        weigh _value => 0
+    }
+    let size = perform Log.add("file scope")
+    "${size} ${listGet(kept, 0) ?: "-"}"
+}
+
+print(emptyCalls())
+print(emptyLiteral())
+print(emptyMap())
+print(records())
+print(fileScope())
+print("${length(kept)} ${listGet(kept, 0) ?: "-"}")

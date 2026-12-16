@@ -1,0 +1,16 @@
+// A `mut` holds one type: a list filled with strings is never a list of ints
+// [TYPE-BINDING-MUT] (#621).
+effect Log { add: fn(string) -> int }
+fn intAt(xs: List<int>) -> int = listGet(xs, 0) ?: -1
+fn run() -> string = {
+    mut xs = List()
+    handle Log {
+        add line => {
+            xs = listAppend(xs, line)
+            length(xs)
+        }
+    }
+    let n = perform Log.add("a")
+    "${n} as int ${intAt(xs)}"
+}
+print(run())
