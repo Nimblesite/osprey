@@ -70,11 +70,14 @@ wait_live() {
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' RETURN
   while :; do
-    fetch_all "$tmp" ${keys[@]+"${keys[@]}"}
+    # A read that fails leaves 0, so its package stays missing and the next poll asks again.
+    for idx in "${!keys[@]}"; do echo 0 >"$tmp/$idx"; done
+    fetch_all "$tmp" ${keys[@]+"${keys[@]}"} || echo "The catalog did not answer every request; asking again."
     missing=()
     idx=0
     for key in ${keys[@]+"${keys[@]}"}; do
       rank=$(cat "$tmp/$idx")
+      rank=${rank:-0}
       [ "$rank" -gt "$(jq -r --arg k "$key" '.[$k]' <<< "$base")" ] || missing+=("$key")
       idx=$((idx + 1))
     done
