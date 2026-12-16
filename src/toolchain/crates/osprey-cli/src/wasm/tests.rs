@@ -404,10 +404,9 @@ fn build_browser_globals_fixture() {
               new Uint8Array(e.memory.buffer).set(bytes, p);\n\
               if (e.osprey_web_dispatch(p) !== 0n) throw new Error('dispatch failed');\n\
               e.osp_release(p);\n\
-              return p;\n\
             };\n\
-            const first = send(new TextEncoder().encode('event\\0'));\n\
-            e.osp_release(0); e.osp_release(first);\n\
+            send(new TextEncoder().encode('event\\0'));\n\
+            e.osp_release(0);\n\
             if (out !== 'hello world event\\n') throw new Error(`unexpected stdout: ${out}`);\n\
             for (const size of [64, 16384]) {\n\
               const buf = new Uint8Array(size); buf.fill(97, 0, size - 1);\n\
