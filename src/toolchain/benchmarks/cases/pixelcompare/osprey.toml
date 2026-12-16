@@ -1,0 +1,5 @@
+[project]
+name = "pixelcompare"
+source_roots = [".", "../../shared"]
+default_namespace = "pixelcompare"
+entry = "pixelcompare.osp"

@@ -1,0 +1,4 @@
+{
+  "name": "pixelcompare",
+  "description": "Fill two lists of 2000000 integers one element at a time, then count the positions that differ — list append and indexed read in a loop"
+}
