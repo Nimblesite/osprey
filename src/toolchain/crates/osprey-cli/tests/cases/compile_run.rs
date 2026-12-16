@@ -243,8 +243,8 @@ fn run_argv_language_surface_captures_streams_and_status() {
     let source = format!(
         "match runArgv(\"{exe}\", [\"--version\"], \"\") {{\n\
              Success {{ value }} => {{\n\
-                 print(\"status=${{toString(runStatus(value))}}\")\n\
-                 print(\"out=${{toString(contains(runStdout(value), \"osprey\"))}} err=${{toString(length(runStderr(value)) == 0)}}\")\n\
+                 print(\"status=${{toString(runStatus(value) ?: -1)}}\")\n\
+                 print(\"out=${{toString(contains(runStdout(value) ?: \"\", \"osprey\"))}} err=${{toString(length(runStderr(value) ?: \"unread\") == 0)}}\")\n\
                  match runFree(value) {{\n\
                      Success {{ value: freed }} => print(\"freed=${{toString(freed)}}\")\n\
                      Error {{ message: message }} => print(\"free-err=${{message}}\")\n\

@@ -24,8 +24,11 @@ typedef struct {
   int overflow;
 } CaptureBuffer;
 
+// Slot `i` holds the run whose handle is `runs * CAPTURE_SLOTS + i`. Freeing it
+// raises `runs`, so a freed handle never names a later run [BUILTIN-PROCESS-ARGV].
 typedef struct {
   int used;
+  int64_t runs;
   int64_t status;
   char *out;
   char *err;
@@ -292,8 +295,8 @@ static int capture_spawn(char *cmdline, const char *cwd, HANDLE out, HANDLE err,
 }
 
 // Reads both pipes to end of file (stderr on a helper thread), then the status.
-static void capture_collect(HANDLE process, HANDLE out, HANDLE err, CaptureBuffer *o, CaptureBuffer *e,
-                            int64_t *status) {
+static int capture_collect(HANDLE process, HANDLE out, HANDLE err, CaptureBuffer *o, CaptureBuffer *e,
+                           int64_t *status) {
   CaptureReader reader = {err, e};
   pthread_t thread;
   int threaded = pthread_create(&thread, NULL, capture_read_pipe, &reader) == 0;
@@ -306,7 +309,9 @@ static void capture_collect(HANDLE process, HANDLE out, HANDLE err, CaptureBuffe
   }
   WaitForSingleObject(process, INFINITE);
   DWORD code = 0;
-  *status = GetExitCodeProcess(process, &code) ? (int64_t)code : -1;
+  if (!GetExitCodeProcess(process, &code)) return capture_win_errno(GetLastError());
+  *status = (int64_t)code;
+  return 0;
 }
 
 static void capture_close_handle(HANDLE h) {
@@ -352,11 +357,12 @@ static int capture_run(char *const argv[], const char *cwd, CaptureBuffer *out, 
   free(cmdline);
   CloseHandle(o[1]);
   CloseHandle(e[1]);
-  if (failure == 0) {
+  BOOL spawned = failure == 0;
+  if (spawned) {
     CloseHandle(pi.hThread);
-    capture_collect(pi.hProcess, o[0], e[0], out, err, status);
+    failure = capture_collect(pi.hProcess, o[0], e[0], out, err, status);
   }
-  capture_close4(o[0], e[0], failure == 0 ? pi.hProcess : NULL, NULL);
+  capture_close4(o[0], e[0], spawned ? pi.hProcess : NULL, NULL);
   return failure;
 }
 #endif
@@ -368,11 +374,14 @@ static int64_t capture_store(int64_t status, CaptureBuffer *out, CaptureBuffer *
   for (int64_t i = 0; slot < 0 && i < CAPTURE_SLOTS; i++) {
     slot = captures[i].used ? -1 : i;
   }
+  int64_t handle = -1;
   if (slot >= 0) {
-    captures[slot] = (Capture){1, status, out->data, err->data};
+    int64_t runs = captures[slot].runs;
+    captures[slot] = (Capture){1, runs, status, out->data, err->data};
+    handle = runs * CAPTURE_SLOTS + slot;
   }
   pthread_mutex_unlock(&capture_mutex);
-  return slot;
+  return handle;
 }
 
 static int64_t capture_failed(const char *program, int failure, CaptureBuffer *out, CaptureBuffer *err) {
@@ -428,49 +437,54 @@ int64_t osprey_run_argv(const char *program, OspreyList *args, const char *cwd) 
   return handle >= 0 ? handle : capture_failed(program, EMFILE, &out, &err);
 }
 
-// The live capture behind `handle`, or NULL. Caller holds capture_mutex.
-static Capture *capture_at(int64_t handle) {
-  return handle >= 0 && handle < CAPTURE_SLOTS && captures[handle].used ? &captures[handle] : NULL;
+// The live capture behind `handle`, or NULL with `op`'s reason recorded. Caller
+// holds capture_mutex.
+static Capture *capture_at(const char *op, int64_t handle) {
+  osp_io_error_clear();
+  Capture *capture = handle < 0 ? NULL : &captures[handle % CAPTURE_SLOTS];
+  if (capture != NULL && capture->used && capture->runs == handle / CAPTURE_SLOTS) {
+    return capture;
+  }
+  osp_io_error_text(op, "handle", "unknown handle");
+  return NULL;
 }
 
 int64_t osprey_run_status(int64_t handle) {
   pthread_mutex_lock(&capture_mutex);
-  Capture *capture = capture_at(handle);
+  Capture *capture = capture_at("runStatus", handle);
   int64_t status = capture == NULL ? -1 : capture->status;
   pthread_mutex_unlock(&capture_mutex);
   return status;
 }
 
-static char *capture_text(int64_t handle, int errors) {
+// A copy of one captured stream ("" when the program wrote nothing), or NULL.
+static char *capture_text(const char *op, int64_t handle, int errors) {
   pthread_mutex_lock(&capture_mutex);
-  Capture *capture = capture_at(handle);
+  Capture *capture = capture_at(op, handle);
   const char *text = capture == NULL ? NULL : errors ? capture->err : capture->out;
-  char *snapshot = text != NULL ? strdup(text) : NULL;
+  char *snapshot = capture == NULL ? NULL : strdup(text == NULL ? "" : text);
   pthread_mutex_unlock(&capture_mutex);
-  char *copy = osp_host_string_copy(snapshot != NULL ? snapshot : "");
+  if (capture == NULL) return NULL;
+  char *copy = snapshot == NULL ? NULL : osp_host_string_copy(snapshot);
   free(snapshot);
+  if (copy == NULL) osp_io_error_set(op, "handle", ENOMEM);
   return copy;
 }
 
-char *osprey_run_stdout(int64_t handle) { return capture_text(handle, 0); }
+char *osprey_run_stdout(int64_t handle) { return capture_text("runStdout", handle, 0); }
 
-char *osprey_run_stderr(int64_t handle) { return capture_text(handle, 1); }
+char *osprey_run_stderr(int64_t handle) { return capture_text("runStderr", handle, 1); }
 
 int64_t osprey_run_free(int64_t handle) {
-  osp_io_error_clear();
   pthread_mutex_lock(&capture_mutex);
-  Capture *capture = capture_at(handle);
+  Capture *capture = capture_at("runFree", handle);
   if (capture != NULL) {
     free(capture->out);
     free(capture->err);
-    *capture = (Capture){0};
+    *capture = (Capture){.runs = capture->runs + 1};
   }
   pthread_mutex_unlock(&capture_mutex);
-  if (capture == NULL) {
-    osp_io_error_text("runFree", "handle", "unknown handle");
-    return -1;
-  }
-  return 0;
+  return capture == NULL ? -1 : 0;
 }
 
 #endif // OSPREY_PROCESS_CAPTURE_H

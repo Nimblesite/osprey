@@ -58,7 +58,7 @@ def module(text, td):
 
 
 def generated(handle):
-    return andThen(readFile("models.td"), lambda td: writeFile("src/models.py", module(runStdout(handle), td)))
+    return andThen(readFile("models.td"), lambda td: andThen(runStdout(handle), lambda text: writeFile("src/models.py", module(text, td))))
 
 
 def main():

@@ -26,7 +26,7 @@ hardLink (target, link) =
 
 linked (target, link) = match hardLink (target, link)
     Success value =>
-        status = runStatus value
+        status = runStatus value ?: -1
         _freed = runFree value
         print "hard link ${shown link}: ${toString (status == 0)}"
     Error message => print "hard link refused: ${message}"

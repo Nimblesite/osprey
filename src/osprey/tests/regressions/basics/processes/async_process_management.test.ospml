@@ -154,7 +154,7 @@ nativePath path = if osName () == "windows" => replace (path, "/", "\\") ?: "${p
     (`ln`) or via `mklink /H` on Windows. [BUILTIN-FILE-LINKS] [BUILTIN-PROCESS-ARGV] *)
 makeHardLink (target, link) = match (if osName () == "windows" => runArgv ("cmd.exe", ["/c", "mklink", "/H", nativePath link, nativePath target], "") else runArgv ("ln", ["${target}", "${link}"], ""))
     Success value =>
-        code = runStatus value
+        code = runStatus value ?: -1
         _freed = runFree value
         code == 0
     Error _message => false

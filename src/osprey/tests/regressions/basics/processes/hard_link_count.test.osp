@@ -30,7 +30,7 @@ fn hardLink(target, link) = if osName() == "windows" {
 
 fn linked(target, link) = match hardLink(target, link) {
     Success { value } => {
-        let status = runStatus(value)
+        let status = runStatus(value) ?: -1
         let _freed = runFree(value)
         print("hard link ${shown(link)}: ${toString(status == 0)}")
     }

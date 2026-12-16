@@ -225,12 +225,63 @@ static void pc_test_streams_and_status(const char *exe) {
   osp_release(out);
   pc_expect_err(h, "err-line-1\nerr-line-2\n");
   assert(osprey_run_free(h) == 0);
-  // Freed and out-of-range handles report -1 / "" cleanly.
-  assert(osprey_run_status(h) == -1 && osprey_run_free(h) == -1);
-  assert(osprey_run_status(-1) == -1 && osprey_run_status(999) == -1);
-  pc_expect_out(h, "");
-  pc_expect_err(-1, "");
   osp_release(args);
+}
+
+static void pc_expect_unknown(const char *op) {
+  const char *reason = osp_io_error();
+  assert(reason != NULL && strstr(reason, op) != NULL && strstr(reason, "unknown handle") != NULL);
+  assert(strstr(reason, "secret.key") == NULL);
+  osp_io_error_text("readFile", "secret.key", "permission denied");
+}
+
+// All four functions refuse `handle`, each naming itself and no earlier failure.
+static void pc_expect_dead(int64_t handle) {
+  osp_io_error_text("readFile", "secret.key", "permission denied");
+  assert(osprey_run_status(handle) == -1);
+  pc_expect_unknown("runStatus");
+  assert(osprey_run_stdout(handle) == NULL);
+  pc_expect_unknown("runStdout");
+  assert(osprey_run_stderr(handle) == NULL);
+  pc_expect_unknown("runStderr");
+  assert(osprey_run_free(handle) == -1);
+  pc_expect_unknown("runFree");
+  osp_io_error_clear();
+}
+
+static int64_t pc_echo(const char *exe, const char *text) {
+  const char *const items[] = {"--capture-helper", "echo-args", text, NULL};
+  OspreyList *args = pc_args_list(items);
+  int64_t h = osprey_run_argv(exe, args, "");
+  osp_release(args);
+  assert(h >= 0 && osp_io_error() == NULL);
+  return h;
+}
+
+// [BUILTIN-PROCESS-ARGV] A freed handle stays dead while later runs use its
+// slot (#612): it never reads or frees their results.
+static void pc_test_dead_handles(const char *exe) {
+  static const int64_t never[] = {-1, INT64_MIN, 999, INT64_MAX};
+  for (size_t i = 0; i < sizeof never / sizeof never[0]; i++) {
+    pc_expect_dead(never[i]);
+  }
+  int64_t kept = pc_echo(exe, "kept");
+  int64_t freed = -1;
+  for (int round = 0; round < 8; round++) {
+    int64_t h = pc_echo(exe, "");
+    assert(h != freed && h != kept);
+    if (freed >= 0) pc_expect_dead(freed);
+    osp_io_error_text("readFile", "stale.txt", "denied");
+    assert(osprey_run_status(h) == 0 && osp_io_error() == NULL);
+    pc_expect_out(h, "[]");
+    pc_expect_err(h, "");
+    assert(osprey_run_free(h) == 0);
+    pc_expect_dead(h);
+    freed = h;
+  }
+  pc_expect_out(kept, "[kept]");
+  assert(osprey_run_free(kept) == 0);
+  pc_expect_dead(kept);
 }
 
 // Creates a temporary folder containing `marker.txt` for the `cwd` test.
@@ -358,6 +409,7 @@ static void run_process_capture_tests(const char *argv0) {
   pc_test_argv_permutations(exe);
   pc_test_batch_refused();
   pc_test_streams_and_status(exe);
+  pc_test_dead_handles(exe);
   pc_test_cwd(exe);
   pc_test_failures(exe);
   pc_test_run_free_error_isolation(exe);
