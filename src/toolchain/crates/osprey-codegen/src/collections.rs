@@ -423,10 +423,15 @@ pub(crate) fn list_get_operands(cg: &mut Codegen, args: &[Expr]) -> Result<(Valu
 /// Single-call runtime read (`osprey_list_try_get` / `osprey_map_try_get`):
 /// zero-initializes the out-slot so the Error path never loads undef, calls
 /// `try_fn(handle, key, &slot)`, and returns `(found_i32, loaded_word)`.
-fn try_read(cg: &mut Codegen, handle: &Value, key: &Value, try_fn: &str) -> (String, String) {
+pub(crate) fn try_read(
+    cg: &mut Codegen,
+    handle: &Value,
+    key: &str,
+    try_fn: &str,
+) -> (String, String) {
     let slot = cg.hoist_slot("i64");
     cg.emit(format!("store i64 0, i64* {slot}"));
-    let args = [handle.operand.as_str(), key.operand.as_str(), slot.as_str()];
+    let args = [handle.operand.as_str(), key, slot.as_str()];
     let open = cg.call("i32", try_fn, "i8*, i64, i64*", &args);
     let word = cg.emit_reg(format!("load i64, i64* {slot}"));
     (open, word)
@@ -437,7 +442,7 @@ fn try_read(cg: &mut Codegen, handle: &Value, key: &Value, try_fn: &str) -> (Str
 /// `xs[i]` form once its target turns out to be a runtime handle rather than a
 /// flat literal — so the two cannot drift apart.
 pub(crate) fn runtime_list_get(cg: &mut Codegen, l: &Value, i: &Value) -> Result<Value> {
-    let (inb, raw) = try_read(cg, l, i, "osprey_list_try_get");
+    let (inb, raw) = crate::list_cursor::read(cg, l, &i.operand);
     // The success payload is the ELEMENT's type, not the storage word's, so a
     // `List<float>` yields `Result<float, _>` [`LIST_TAG`].
     let value = elem_value(cg, l, &raw);
@@ -468,7 +473,7 @@ fn list_contains(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
     let res = cg.hoist_slot("i1");
     cg.emit(format!("store i1 0, i1* {res}"));
 
-    let lp = open_list_loop(cg, &l.operand);
+    let lp = open_list_loop(cg, &l);
     let eq = element_equals(cg, &lp.elem, &needle, &boxed.operand);
     let cont = cg.open_guard(&eq);
     cg.emit(format!("store i1 1, i1* {res}"));

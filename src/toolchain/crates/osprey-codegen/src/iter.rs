@@ -371,7 +371,7 @@ pub(crate) fn each_list_elem(
     l: &Value,
     body: impl FnOnce(&mut Codegen, &ListLoop, Value) -> Result<()>,
 ) -> Result<()> {
-    let lp = open_list_loop(cg, &l.operand);
+    let lp = open_list_loop(cg, l);
     crate::arc::push_frame(cg, crate::arc::FrameKind::Scope);
     let elem = crate::collections::elem_value(cg, l, &lp.elem);
     body(cg, &lp, elem)?;

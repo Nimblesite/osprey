@@ -283,3 +283,22 @@ OspreyList *osprey_list_sort(OspreyList *l) {
   free(scratch);
   return builder_seal_body(&b);
 }
+
+/* ---- A loop's cursor over one list [BUILTIN-LIST-GET] ---- */
+
+int osprey_list_read_chunk(OspreyList *l, int64_t i, int64_t *out, OspreyListCursor *at) {
+  if (!osprey_list_in_bounds(l, i)) {
+    return 0;
+  }
+  int64_t j = l->offset + i, first;
+  const OspreyListNode *chunk = chunk_of(l, j, &first);
+  *out = chunk->slots[j - first];
+  /* Slots before the list's first element or past its last are not its own. */
+  int64_t from = first > l->offset ? first : l->offset;
+  int64_t end = l->offset + l->length;
+  int64_t to = end - first < OSPREY_LIST_BRANCH ? end : first + OSPREY_LIST_BRANCH;
+  at->from = from - l->offset;
+  at->count = to - from;
+  at->slots = &chunk->slots[from - first];
+  return 1;
+}

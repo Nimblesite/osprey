@@ -174,6 +174,7 @@ fn enter_loop_header(
 ) -> SelfTailLoop {
     let loop_label = cg.fresh_label();
     cg.emit(format!("br label %{loop_label}"));
+    cg.enter_loop(&loop_label);
     cg.start_block(&loop_label);
     crate::arc::push_frame(cg, crate::arc::FrameKind::Scope);
     let loop_frame_depth = cg.arc.frame_depth();
@@ -195,8 +196,8 @@ fn enter_loop_header(
         position: true,
         arm_position: false,
         jumped: false,
-    };
         owned_inserts: std::mem::take(&mut cg.tail.owned_inserts),
+    };
     state
 }
 

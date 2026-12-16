@@ -22,6 +22,7 @@ pub(crate) use signatures::{FiberSig, FnSig, ParamSig};
 mod debug_scopes;
 mod debug_variables;
 mod lexical_scope;
+mod loop_entry;
 pub(crate) use lexical_scope::LexicalScopeState;
 
 use crate::error::{CodegenError, Result};
@@ -285,6 +286,8 @@ pub(crate) struct Codegen {
     /// classification). Per-function: register names restart at each
     /// `begin_function`.
     rodata_regs: HashSet<String>,
+    /// Headers of the loops being emitted, outermost first.
+    open_loops: Vec<String>,
     pub(crate) tail: crate::tco::TailState,
 }
 
@@ -334,6 +337,7 @@ pub(crate) struct SavedFn {
     /// its own epilogue, never the suspended function's [GC-ARC-PERCEUS].
     arc: crate::arc::ArcLedger,
     arc_slot_count: usize,
+    open_loops: Vec<String>,
     pub(super) tail: crate::tco::TailState,
     pub(super) inline_lambdas: HashMap<String, crate::genfn::InlineLambda>,
     rodata_regs: HashSet<String>,
@@ -442,6 +446,7 @@ impl Codegen {
             anys: crate::anybox::AnyState::default(),
             arithmetic_faults: BTreeSet::new(),
             seq_fns: HashMap::new(),
+            open_loops: Vec::new(),
             tail: crate::tco::TailState::default(),
         }
     }

@@ -305,16 +305,13 @@ fn fused_list_get(
 ) -> Result<Value> {
     let (list, index) = crate::collections::list_get_operands(cg, arguments)?;
     guard_collection_operands(cg, arguments, &list);
-    let slot = cg.hoist_slot("i64");
-    let operands = [list.operand.as_str(), index.operand.as_str(), slot.as_str()];
-    let has = cg.call("i32", "osprey_list_try_get", "i8*, i64, i64*", &operands);
+    let (has, raw) = crate::list_cursor::read(cg, &list, &index.operand);
     let cond = cg.emit_reg(format!("icmp ne i32 {has}, 0"));
     emit_fused_split(
         cg,
         &cond,
         arms,
         |cg| {
-            let raw = cg.emit_reg(format!("load i64, i64* {slot}"));
             let elem = typed_element(crate::collections::elem_value(cg, &list, &raw), payload);
             hold_collection_elem(cg, arguments, &elem);
             Ok(elem)

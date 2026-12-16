@@ -149,6 +149,7 @@ impl Codegen {
             abort: std::mem::take(&mut self.abort),
             arc: std::mem::take(&mut self.arc),
             arc_slot_count: self.arc_slot_count,
+            open_loops: std::mem::take(&mut self.open_loops),
             tail: std::mem::take(&mut self.tail),
             inline_lambdas: std::mem::take(&mut self.inline_lambdas),
             rodata_regs: std::mem::take(&mut self.rodata_regs),
@@ -216,6 +217,7 @@ impl Codegen {
         self.abort = saved.abort;
         self.arc = saved.arc;
         self.arc_slot_count = saved.arc_slot_count;
+        self.open_loops = saved.open_loops;
         self.tail = saved.tail;
         self.inline_lambdas = saved.inline_lambdas;
         self.rodata_regs = saved.rodata_regs;
@@ -275,6 +277,7 @@ impl Codegen {
         self.abort = crate::effects::AbortFnState::default();
         self.arc = crate::arc::ArcLedger::new();
         self.arc_slot_count = 0;
+        self.open_loops.clear();
         self.tail = crate::tco::TailState::default();
         // Register names restart here, so a previous function's rodata
         // registers would otherwise alias this one's heap values and silently
