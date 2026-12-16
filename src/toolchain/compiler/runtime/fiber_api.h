@@ -48,6 +48,9 @@ typedef struct {
   void *owner;
 } FiberTurn;
 void fiber_turn_hold(FiberTurn turn);
+// No thread gives its turn up from here on. A program calls it when it hands C an Osprey
+// function: a wait inside that function is a wait inside the C library that called it.
+void fiber_turn_pin(void);
 
 int64_t fiber_await(void *handle);
 int64_t fiber_sleep(int64_t milliseconds);

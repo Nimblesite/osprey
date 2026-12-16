@@ -1,4 +1,3 @@
-#include "fiber_api.h"
 #include "http_runtime_tests.h"
 #include "http_server_internal.h"
 #include "socket_platform.h"
@@ -297,78 +296,7 @@ void test_server_serves_concurrent_keep_alive_clients(void) {
   assert(!atomic_load(&g_overlapped) && "handlers must never run at once");
 }
 
-// What one handler waits for and the next handler supplies, in each way a program can wait.
-typedef enum { WAIT_RECV, WAIT_SEND, WAIT_SELECT, WAIT_AWAIT, WAIT_SLEEP, WAIT_KINDS } WaitKind;
-static WaitKind g_wait;
-static void *g_channel;
-static atomic_bool g_waiting, g_woken;
-
-static int64_t until_woken(void *unused) {
-  (void)unused;
-  while (!atomic_load(&g_woken)) usleep(HANDLER_WORK_US);
-  return 1;
-}
-
-static void wait_for_the_next_handler(void) {
-  static const int64_t receive = 0, no_word = 0;
-  int64_t received = 0;
-  atomic_store(&g_waiting, true);
-  if (g_wait == WAIT_RECV) assert(channel_recv(g_channel) == 7);
-  if (g_wait == WAIT_SEND) assert(channel_send(g_channel, 8, 0) == 1);
-  if (g_wait == WAIT_SELECT) {
-    assert(channel_select(1, &receive, &g_channel, &no_word, &received, -1) == 0 && received == 7);
-  }
-  if (g_wait == WAIT_AWAIT) {
-    void *fiber = fiber_spawn_env_owned(until_woken, NULL, 0);
-    assert(fiber_await(fiber) == 1);
-    osp_release(fiber);
-  }
-  while (g_wait == WAIT_SLEEP && !atomic_load(&g_woken)) (void)fiber_sleep(1);
-}
-
-static HttpResponse *handing_handler(char *method, char *path, char *headers, char *body) {
-  if (strcmp(path, "/wait") == 0) {
-    wait_for_the_next_handler();
-  } else if (g_wait == WAIT_SEND) {
-    assert(channel_recv(g_channel) == 1);
-  } else if (g_wait == WAIT_RECV || g_wait == WAIT_SELECT) {
-    assert(channel_send(g_channel, 7, 0) == 1);
-  }
-  atomic_store(&g_woken, strcmp(path, "/wait") != 0 || atomic_load(&g_woken));
-  return counting_handler(method, path, headers, body);
-}
-
-static void serves_while_a_handler_waits(WaitKind kind) {
-  g_wait = kind;
-  g_channel = channel_create(1);
-  atomic_store(&g_waiting, false);
-  atomic_store(&g_woken, false);
-  if (kind == WAIT_SEND) assert(channel_send(g_channel, 1, 0) == 1);
-  char reply[1024];
-  int waiting = open_client();
-  send_text(waiting, "GET /wait HTTP/1.1\r\nHost: x\r\n\r\n");
-  while (!atomic_load(&g_waiting)) usleep(HANDLER_WORK_US);
-  int next = open_client();
-  expect_reply(next, "GET /wake HTTP/1.1\r\nHost: x\r\n\r\n", KEPT);
-  read_reply(waiting, reply, sizeof(reply));
-  assert_served(reply, KEPT);
-  close(next);
-  close(waiting);
-  osp_release(g_channel);
-}
-
-// A handler that waits lets the next one run [HTTP-SERVER-CONNECTIONS]: here only
-// the second request can end the first one's wait, so neither is served otherwise.
-void test_server_serves_others_while_a_handler_waits(void) {
-  atomic_store(&g_served, 0);
-  atomic_store(&g_overlapped, false);
-  int64_t server = http_create_server(CONNECTION_TEST_PORT, (char *)(uintptr_t) "127.0.0.1");
-  assert(server > 0 && http_listen(server, handing_handler) == 0);
-  for (int kind = 0; kind < WAIT_KINDS; kind++) serves_while_a_handler_waits((WaitKind)kind);
-  assert(http_stop_server(server) == 0);
-  assert(atomic_load(&g_served) == 2 * WAIT_KINDS);
-  assert(!atomic_load(&g_overlapped) && "a handler that woke must wait for its turn");
-}
+#include "http_server_turn_spec_tests.h"
 
 // The head `http_send_response` writes for `headers` and a five-byte body, read
 // back through a socket pair. Its Date value, which changes every second, is

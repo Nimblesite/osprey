@@ -454,7 +454,7 @@ fn ffi_pointer(cg: &mut Codegen, name: &str, sig: &FnSig) -> Value {
         cg.add_extern(format!("declare {result} @{name}({parameters})"));
     }
     let (ret, params) = crate::expr::fn_ptr_parts(cg, name);
-    crate::closure::c_callback(cg, name, (&ret, &params), sig)
+    crate::closure::ffi_callback(cg, name, (&ret, &params), sig)
 }
 
 fn value_arg(cg: &mut Codegen, value: Value, sig: Option<&FnSig>, ffi: bool) -> Result<Value> {
