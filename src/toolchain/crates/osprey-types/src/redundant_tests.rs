@@ -381,3 +381,76 @@ fn any_annotations_request_erasure_and_are_never_redundant() {
          print(\"${isInside(1, 2)} ${eraseInner(3)} ${keepAll([])}\")\n",
     );
 }
+
+const TYPED_LITERALS: &str = "interface Point {
+  readonly x: int;
+  readonly y: int;
+}
+interface Segment {
+  readonly from: Point;
+  readonly to: Point;
+}
+function sum(p: Point) {
+  return satAdd(p.x, p.y);
+}
+function origin(): Point {
+  return { x: 0, y: 0 };
+}
+function chosen(flag): Point {
+  return flag ? { x: 1, y: 2 } : { x: 3, y: 4 };
+}
+interface Box<T> {
+  readonly value: T;
+}
+function go() {
+  const b: Box<int> = { value: 9 };
+  const a: Point = { x: 1, y: 2 };
+  const s: Segment = { from: { x: 3, y: 4 }, to: { x: 5, y: 6 } };
+  const named = { x: 7, y: 8 } satisfies Point;
+  return [sum(a), sum(s.from), sum(origin()), sum(chosen(true)), sum(named), b.value];
+}
+";
+
+/// [TYPE-RECORD-CONTEXT] A TypeScript literal is the record its annotation
+/// names, so the annotation is load-bearing: deleting it breaks the program.
+#[test]
+fn a_typescript_annotation_that_names_a_literals_record_is_needed() {
+    let errors = |src: &str| crate::check_program(&parses(Flavor::TypeScript, src));
+    assert_eq!(errors(TYPED_LITERALS), []);
+    for (annotated, bare) in [
+        ("const a: Point =", "const a ="),
+        ("const s: Segment =", "const s ="),
+        ("function origin(): Point", "function origin()"),
+        ("} satisfies Point;", "};"),
+    ] {
+        let stripped = TYPED_LITERALS.replace(annotated, bare);
+        assert_ne!(stripped, TYPED_LITERALS);
+        assert!(!errors(&stripped).is_empty(), "{bare} still checks");
+    }
+    for needed in ["`a`", "`b`", "`s`", "`origin`", "`chosen`"] {
+        let raised = messages(Flavor::TypeScript, TYPED_LITERALS);
+        assert!(!raised.iter().any(|m| m.contains(needed)), "{raised:?}");
+    }
+}
+
+/// [TYPE-RECORD-CONTEXT] The built-in `HttpResponse` is a declared context like
+/// a program's own record, for a return type and a binding, in both flavors.
+#[test]
+fn a_literal_takes_the_built_in_response_type_from_its_context() {
+    const FIELDS: &str = r#"{ status: 200, headers: "", contentType: "text/plain", streamFd: -1, isComplete: true, partialBody: "hi" }"#;
+    for (flavor, source) in [
+        (
+            Flavor::Default,
+            format!("fn reply() -> HttpResponse = {FIELDS}\nfn code() = {{\n    let r: HttpResponse = {FIELDS}\n    r\n}}\n"),
+        ),
+        (
+            Flavor::TypeScript,
+            format!("function reply(): HttpResponse {{\n  return {FIELDS};\n}}\nfunction code() {{\n  const r: HttpResponse = {FIELDS};\n  return r;\n}}\n"),
+        ),
+    ] {
+        assert_eq!(crate::check_program(&parses(flavor, &source)), [], "{source}");
+        silent(flavor, &source);
+        let short = source.replace(", partialBody: \"hi\"", "");
+        assert_ne!(crate::check_program(&parses(flavor, &short)), []);
+    }
+}

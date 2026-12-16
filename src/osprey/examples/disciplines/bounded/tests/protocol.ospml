@@ -46,9 +46,9 @@ module Protocol
     // flavor's own comment marker and the answer is in the module's flavor.
     flavorCases (where) =
         test ("accepts a Python module and answers in Python flavor", \() =>
-            expect (askAs (where, "rate.py", "python", source (pythonLines ("# osprey: types=bounded", ["# @bound p in 0..100"], "100"))), acceptedAs ("python", signatureText, source (pythonLines ("# osprey: types=hm", [], "100")), [])))
+            expect (askAs (where, "rate.py", "python", source (pythonLines (pythonMarker (), ["# @bound p in 0..100"], "100"))), acceptedAs ("python", signatureText, source (pythonLines ("# osprey: types=hm", [], "100")), [])))
         test ("refuses a Python call outside the bound at its own line and column", \() =>
-            expect (askAs (where, "rate.py", "python", source (pythonLines ("# osprey: types=bounded", ["# @bound p in 0..100"], "150"))), rejected [range (11, 11, "p", "scale", "[150, 150]", "[0, 100]")]))
+            expect (askAs (where, "rate.py", "python", source (pythonLines (pythonMarker (), ["# @bound p in 0..100"], "150"))), rejected [range (11, 11, "p", "scale", "[150, 150]", "[0, 100]")]))
         test ("accepts a TypeScript module and answers in TypeScript flavor", \() =>
             expect (askAs (where, "rate.ts", "typescript", source (scriptLines (boundedMarker, [rateBound], "100"))), acceptedAs ("typescript", signatureText, source (scriptLines (erasedMarker, [], "100")), [])))
         test ("refuses a TypeScript call outside the bound at its own line and column", \() =>
@@ -70,17 +70,17 @@ module Protocol
                 contractIn (16, 4, "`@bound total in 0..9` stands above no function. Move it directly above the function it bounds, or remove it.")]))
 
         test ("reads an annotation with no space or several after the comment marker", \() =>
-            expect (askAs (where, "rate.py", "python", source (pythonLines ("# osprey: types=bounded", ["#@bound p in 0..100"], "150"))), rejected [range (11, 11, "p", "scale", "[150, 150]", "[0, 100]")])
+            expect (askAs (where, "rate.py", "python", source (pythonLines (pythonMarker (), ["#@bound p in 0..100"], "150"))), rejected [range (11, 11, "p", "scale", "[150, 150]", "[0, 100]")])
             expect (askAs (where, "rate.osp", "default", source (defaultLines (boundedMarker, ["//   @bound p in 0..100"], "150"))), rejected [range (4, 16, "p", "scale", "[150, 150]", "[0, 100]")]))
 
     refusedEverywhere (where, mistake) = test ("refuses `" + mistake.line + "` in every flavor", \() =>
-        expect (askAs (where, "rate.py", "python", source (pythonLines ("# osprey: types=bounded", ["# " + mistake.line], "150"))), rejected [contractIn (5, 0, mistake.reason)])
+        expect (askAs (where, "rate.py", "python", source (pythonLines (pythonMarker (), ["# " + mistake.line], "150"))), rejected [contractIn (5, 0, mistake.reason)])
         expect (askAs (where, "rate.ts", "typescript", source (scriptLines (boundedMarker, ["// " + mistake.line], "150"))), rejected [contractIn (2, 0, mistake.reason)])
         expect (askAs (where, "rate.osp", "default", source (defaultLines (boundedMarker, ["// " + mistake.line], "150"))), rejected [contractIn (2, 0, mistake.reason)])
-        expect (ask (where, source (boundedHeader + ["    // " + mistake.line, "    export scale (p, total) = intDiv (total * p, 100)"]), stub where), rejected [contractIn (5, 4, mistake.reason)]))
+        expect (ask (where, source (boundedHeader + ["    // " + mistake.line, scaleExport ()]), stub where), rejected [contractIn (5, 4, mistake.reason)]))
 
     keptEverywhere (where, text) =
-        expect (askAs (where, "rate.py", "python", source (pythonLines ("# osprey: types=bounded", ["# " + text], "150"))), acceptedAs ("python", signatureText, source (pythonLines ("# osprey: types=hm", ["# " + text], "150")), []))
+        expect (askAs (where, "rate.py", "python", source (pythonLines (pythonMarker (), ["# " + text], "150"))), acceptedAs ("python", signatureText, source (pythonLines ("# osprey: types=hm", ["# " + text], "150")), []))
         expect (askAs (where, "rate.osp", "default", source (defaultLines (boundedMarker, ["// " + text], "150"))), acceptedAs ("default", signatureText, source (defaultLines (erasedMarker, ["// " + text], "150")), []))
 
     contractIn (line, column, message) = Expected(code = "contract", line = line, column = column, message = message)
@@ -285,6 +285,8 @@ module Protocol
     boundedMarker = "// osprey: types=bounded"
     erasedMarker = "// osprey: types=hm"
     rateBound = "// @bound p in 0..100"
+    pythonMarker () = "# osprey: types=bounded"
+    scaleExport () = "    export scale (p, total) = intDiv (total * p, 100)"
 
     // The namespace line and the `ok` export line the generated sources repeat.
     demoNamespace = "namespace demo"
@@ -296,9 +298,9 @@ module Protocol
     erasedHeader = [erasedMarker, demoNamespace, "", "module Rate"]
 
     // The bounded parameter and export every `scale` case shares.
-    rateBounds = [
+    rateBounds () = [
         "    // @bound p in 0..100",
-        "    export scale (p, total) = intDiv (total * p, 100)",
+        scaleExport (),
         ""
     ]
 
@@ -315,7 +317,7 @@ module Protocol
 
     source lines = join lines "\n" + "\n"
 
-    boundedSource body = source (boundedHeader + rateBounds + body)
+    boundedSource body = source (boundedHeader + rateBounds () + body)
 
     erasedSource body = source (erasedHeader + body)
 
@@ -329,7 +331,7 @@ module Protocol
     ]
 
     inRangeErased () = erasedSource [
-        "    export scale (p, total) = intDiv (total * p, 100)",
+        scaleExport (),
         "",
         "    export relay q =",
         "        scale (q + 5 * 9, 10)",

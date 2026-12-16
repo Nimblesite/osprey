@@ -220,7 +220,7 @@ impl Lowerer<'_> {
                 .into_iter()
                 .map(|parameter| parameter.name)
                 .collect();
-            Ok((params, lowerer.arrow_body(arrow, None)?))
+            Ok((params, lowerer.arrow_body(arrow)?))
         })
     }
 }

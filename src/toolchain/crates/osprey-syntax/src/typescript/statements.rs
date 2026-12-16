@@ -1,6 +1,6 @@
 //! TypeScript statements lower to Osprey blocks and flat functions.
 //! Implements [FLAVOR-TS-FUNCTIONS], [FLAVOR-TS-RECEIVER], [FLAVOR-TS-UNIONS].
-use super::context::{apply, unit, Expected, Lowerer, Narrowing, Result};
+use super::context::{apply, unit, Lowerer, Narrowing, Result};
 use super::types::{variant_name, KIND};
 use super::updates::{assigned_root, discard_unread, receiver_roots, statement_root};
 use osprey_ast::{Expr, MatchArm, Parameter, Pattern, Stmt};
@@ -44,7 +44,6 @@ impl Lowerer<'_> {
         let position = Some(self.at(node.span));
         self.scoped(true, true, |lowerer| {
             let parameters = lowerer.parameters(&node.params)?;
-            let returns = lowerer.expected(node.return_type.as_deref());
             let statements = Body::Statements(&body.statements, body.span);
             let (return_type, effects) = match node.return_type.as_deref() {
                 Some(annotation) => {
@@ -57,7 +56,7 @@ impl Lowerer<'_> {
                 name,
                 type_params: lowerer.type_parameters(node.type_parameters.as_deref())?,
                 return_type,
-                body: lowerer.function_body(&node.params, returns, &statements)?,
+                body: lowerer.function_body(&node.params, &statements)?,
                 parameters,
                 effect_row_present: effects.is_some(),
                 effects: effects.unwrap_or_default(),
@@ -72,17 +71,16 @@ impl Lowerer<'_> {
     pub(super) fn function_body(
         &mut self,
         parameters: &FormalParameters<'_>,
-        returns: Option<Expected>,
         body: &Body<'_, '_>,
     ) -> Result<Expr> {
         match body {
             Body::Expression(expression) => {
-                self.set_function_result(None, returns.clone());
-                self.expr_as(expression, returns.as_ref())
+                self.set_updated_parameter(None);
+                self.expr(expression)
             }
             Body::Statements(statements, span) => {
                 let updated = self.updated_parameter_of(parameters, statements, *span)?;
-                self.set_function_result(updated, returns);
+                self.set_updated_parameter(updated);
                 self.block(&statements.iter().collect::<Vec<_>>(), *span)
             }
         }
@@ -191,9 +189,8 @@ impl Lowerer<'_> {
                         "This statement comes after a `return`, so it never runs. Remove it.",
                     ));
                 }
-                let expected = self.expected_return();
                 let value = match &returned.argument {
-                    Some(argument) => self.expr_as(argument, expected.as_ref())?,
+                    Some(argument) => self.expr(argument)?,
                     None => self.implicit_result(true).unwrap_or_else(unit),
                 };
                 Ok(Some(value))
@@ -294,8 +291,7 @@ impl Lowerer<'_> {
                 let Some(init) = &declarator.init else {
                     return self.unsupported(declarator.span, "binding without a value");
                 };
-                let expected = self.expected(declarator.type_annotation.as_deref());
-                let value = self.expr_as(init, expected.as_ref())?;
+                let value = self.expr(init)?;
                 let ty = self.annotation(declarator.type_annotation.as_deref())?;
                 if declaration.kind == VariableDeclarationKind::Const {
                     self.bind_constant(&name);
@@ -322,7 +318,7 @@ impl Lowerer<'_> {
         let iterator = self.expr(&each.right)?;
         let body = self.scoped(true, false, |lowerer| {
             lowerer.bind(&name);
-            lowerer.set_function_result(None, None);
+            lowerer.set_updated_parameter(None);
             lowerer.statements_of(&each.body)
         })?;
         let callback = Expr::Lambda {

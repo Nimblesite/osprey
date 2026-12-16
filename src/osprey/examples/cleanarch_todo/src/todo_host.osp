@@ -57,7 +57,7 @@ module TodoHost {
     /// `work` with its log lines held: `{ settled, lines }`, so a probe that runs
     /// the request once per case logs nothing itself.
     export fn holdingLog(work) = {
-        mut lines: List<LogLine> = []
+        mut lines = []
         handle Log {
             info message => { lines = listAppend(lines, LogInfo { message: message }) }
             warn message => { lines = listAppend(lines, LogWarn { message: message }) }
@@ -78,7 +78,7 @@ module TodoHost {
 
     /// INotification delivery, buffered: a rewound attempt publishes nothing.
     export fn withEventReport(work) = {
-        mut buffer: List<TodoItemCompleted> = []
+        mut buffer = []
         handle Events {
             publish event => { buffer = listAppend(buffer, event) }
             mark => length(buffer)

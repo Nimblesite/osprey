@@ -5,7 +5,9 @@
 //! [FLAVOR-TS-RECEIVER].
 use super::typescript_common;
 
+use osprey_ast::Program;
 use osprey_syntax::{parse_program_with_flavor, resolve_flavor, Flavor, Parsed};
+use std::borrow::Cow;
 use typescript_common::rejected_at;
 
 fn parse(source: &str) -> Parsed {
@@ -37,6 +39,11 @@ fn first_difference(actual: &str, expected: &str) -> String {
 
 /// Asserts `source` lowers to the canonical AST of the Default program.
 fn equal(default: &str, source: &str) {
+    equal_at(default, source, |program| Cow::Borrowed(program));
+}
+
+/// Asserts both programs are the same once `stage` has run over each.
+fn equal_at(default: &str, source: &str, stage: fn(&Program) -> Cow<'_, Program>) {
     let expected = parse_program_with_flavor(default, Flavor::Default);
     assert!(
         expected.errors.is_empty(),
@@ -45,8 +52,9 @@ fn equal(default: &str, source: &str) {
     );
     let actual = parse(source);
     assert!(actual.errors.is_empty(), "{source}\n{:?}", actual.errors);
-    let actual = osprey_ast::canonical::without_positions(&actual.program);
-    let expected = osprey_ast::canonical::without_positions(&expected.program);
+    let canonical = |program| osprey_ast::canonical::without_positions(&stage(program));
+    let actual = canonical(&actual.program);
+    let expected = canonical(&expected.program);
     assert!(
         actual == expected,
         "{source}\n{}",
@@ -196,11 +204,11 @@ fn typescript_expressions_equal_default_ast() {
 fn typescript_records_unions_and_switches_equal_default_ast() {
     for (default, source) in [
         (
-            "type Point = { x: int, y: int }\nlet origin: Point = Point { x: 0, y: 0 }\nlet moved = move(Point { x: 1, y: 2 })\nlet shifted = origin { x: 5 }\n",
+            "type Point = { x: int, y: int }\nlet origin: Point = { x: 0, y: 0 }\nlet moved = move(Point { x: 1, y: 2 })\nlet shifted = origin { x: 5 }\n",
             "interface Point {\n  readonly x: int;\n  readonly y: int;\n}\nconst origin: Point = { x: 0, y: 0 };\nconst moved = move({ x: 1, y: 2 } satisfies Point);\nconst shifted = { ...origin, x: 5 };\n",
         ),
         (
-            "type Box<T> = { value: T }\nlet box: Box<int> = Box<int> { value: 42 }\nfn wrap(n) -> Box<int> = Box<int> { value: n }\n",
+            "type Box<T> = { value: T }\nlet box: Box<int> = { value: 42 }\nfn wrap(n) -> Box<int> = { value: n }\n",
             "interface Box<T> {\n  readonly value: T;\n}\nconst box: Box<int> = { value: 42 };\nfunction wrap(n): Box<int> {\n  return { value: n };\n}\n",
         ),
         (
@@ -213,6 +221,24 @@ fn typescript_records_unions_and_switches_equal_default_ast() {
         ),
     ] {
         equal(default, source);
+    }
+}
+
+/// An annotated literal is the record its annotation names once the shared
+/// elaboration has run. [TYPE-RECORD-CONTEXT]
+#[test]
+fn typescript_annotated_literals_elaborate_to_the_named_constructor() {
+    for (default, source) in [
+        (
+            "type Point = { x: int, y: int }\nlet origin: Point = Point { x: 0, y: 0 }\n",
+            "interface Point {\n  readonly x: int;\n  readonly y: int;\n}\nconst origin: Point = { x: 0, y: 0 };\n",
+        ),
+        (
+            "type Box<T> = { value: T }\nlet box: Box<int> = Box<int> { value: 42 }\nfn wrap(n) -> Box<int> = Box<int> { value: n }\n",
+            "interface Box<T> {\n  readonly value: T;\n}\nconst box: Box<int> = { value: 42 };\nfunction wrap(n): Box<int> {\n  return { value: n };\n}\n",
+        ),
+    ] {
+        equal_at(default, source, osprey_ast::contextual_records::elaborate);
     }
 }
 

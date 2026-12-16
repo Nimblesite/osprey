@@ -23,8 +23,8 @@ impl Lowerer<'_> {
         Ok(crate::desugar::condition(condition, self.at(node.span())))
     }
 
-    /// Lower `node`, constructing an object literal as `expected` when the
-    /// syntax supplies a record type for it.
+    /// Lower `node`, constructing an object literal as `expected` when a
+    /// `satisfies` names its record type.
     pub(super) fn expr_as(
         &mut self,
         node: &Expression<'_>,
@@ -156,8 +156,7 @@ impl Lowerer<'_> {
         self.scoped(true, true, |lowerer| {
             let parameters = lowerer.parameters(&arrow.params)?;
             let return_type = lowerer.annotation(arrow.return_type.as_deref())?;
-            let returns = lowerer.expected(arrow.return_type.as_deref());
-            let body = lowerer.arrow_body(arrow, returns)?;
+            let body = lowerer.arrow_body(arrow)?;
             Ok(Expr::Lambda {
                 parameters,
                 return_type,
@@ -167,11 +166,7 @@ impl Lowerer<'_> {
         })
     }
 
-    pub(super) fn arrow_body(
-        &mut self,
-        arrow: &ArrowFunctionExpression<'_>,
-        returns: Option<Expected>,
-    ) -> Result<Expr> {
+    pub(super) fn arrow_body(&mut self, arrow: &ArrowFunctionExpression<'_>) -> Result<Expr> {
         let body = match &arrow.body {
             ArrowFunctionBody::FunctionBody(body) => Body::Statements(&body.statements, body.span),
             other => match other.as_expression() {
@@ -179,7 +174,7 @@ impl Lowerer<'_> {
                 None => return self.unsupported(arrow.span, "arrow function body"),
             },
         };
-        self.function_body(&arrow.params, returns, &body)
+        self.function_body(&arrow.params, &body)
     }
 
     pub(super) fn parameters(

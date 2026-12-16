@@ -22,7 +22,7 @@ function origin(): Point {
   return { x: 0, y: 0 };
 }
 
-function longest(points: Point[]) {
+function longest(points) {
   return points.reduce((best, p) => (sum(p) > best ? sum(p) : best), 0);
 }
 

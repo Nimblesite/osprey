@@ -6,8 +6,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) type Result<T> = std::result::Result<T, SyntaxError>;
 
-/// The record type an object literal constructs, read from its syntactic
-/// context. Implements [FLAVOR-TS-UNIONS].
+/// The record type a `satisfies` expression names for its object literal.
+/// Every other declared context is the shared elaboration's
+/// ([TYPE-RECORD-CONTEXT]). Implements [FLAVOR-TS-UNIONS].
 #[derive(Clone, Debug)]
 pub(super) struct Expected {
     pub(super) name: String,
@@ -58,7 +59,6 @@ struct Scope {
     tail: bool,
     /// The parameter this function updates in place and therefore returns.
     updated: Option<String>,
-    returns: Option<Expected>,
 }
 
 pub(super) fn unit() -> Expr {
@@ -280,23 +280,14 @@ impl<'s> Lowerer<'s> {
         self.scopes.iter_mut().rev().find(|scope| scope.function)
     }
 
-    pub(super) fn set_function_result(
-        &mut self,
-        updated: Option<String>,
-        returns: Option<Expected>,
-    ) {
+    pub(super) fn set_updated_parameter(&mut self, updated: Option<String>) {
         if let Some(scope) = self.function_scope_mut() {
             scope.updated = updated;
-            scope.returns = returns;
         }
     }
 
     pub(super) fn updated_parameter(&self) -> Option<String> {
         self.function_scope()?.updated.clone()
-    }
-
-    pub(super) fn expected_return(&self) -> Option<Expected> {
-        self.function_scope()?.returns.clone()
     }
 
     /// The name a case binds `subject.field` to: the field's own name, unless
@@ -346,7 +337,6 @@ impl Scope {
             arm: false,
             tail,
             updated: None,
-            returns: None,
         }
     }
 }

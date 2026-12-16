@@ -15,7 +15,7 @@ const UNSUPPORTED_PROPERTY: &str = "method, accessor or computed property";
 const RESULT_CONSTRUCTORS: [(&str, &str); 2] = [("Success", "value"), ("Error", "message")];
 
 impl Lowerer<'_> {
-    /// `{ a: 1 }` constructs the record its context names; `{ kind: "circle", … }`
+    /// `{ a: 1 }` constructs the record a `satisfies` names; `{ kind: "circle", … }`
     /// constructs that variant; `{ ...record, a: 1 }` is a non-destructive update.
     pub(super) fn object(
         &mut self,

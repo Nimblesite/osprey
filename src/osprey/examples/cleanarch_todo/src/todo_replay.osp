@@ -74,7 +74,7 @@ module TodoReplay {
     export fn withRollback(work) = {
         mut version = 1
         mut opened = perform Store.dump()
-        mut rivals: List<string> = []
+        mut rivals = []
         handle Rollback {
             begin => {
                 opened = perform Store.dump()
