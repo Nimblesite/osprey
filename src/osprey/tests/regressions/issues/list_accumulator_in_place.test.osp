@@ -1,0 +1,53 @@
+/// A loop extends its list accumulator in place only when nothing else holds the
+/// list (#517, #616), and a loop reading a list remembers the chunk it is in
+/// (#617). Every list kept elsewhere must read back unchanged: the list a loop
+/// started from, one stored in another list at each step, and one replaced by a
+/// handler arm. Implements [BUILTIN-LIST-APPEND] [BUILTIN-LIST-PREPEND]
+/// [BUILTIN-LIST-GET].
+
+effect Log {
+    add: fn(string) -> int
+    size: fn() -> int
+}
+fn body(n) !Log = {
+    let filled = fold(range(0, n), 0, fn(a, i) => satAdd(satMul(perform Log.add("e${i}"), 0), satAdd(a, 1)))
+    satAdd(filled, perform Log.size())
+}
+fn run(n) = {
+    mut xs: List<string> = List()
+    handle Log {
+        add line => {
+            let seen = foldList(xs, 0, fn(a, x) => satAdd(a, length(x)))
+            xs = listPrepend(listAppend(xs, "${line}!${seen}"), "<${line}")
+            length(xs)
+        }
+        size => length(xs)
+    }
+    let total = body(n)
+    "${total} ${length(xs)} ${listGet(xs, 0) ?: "-"} ${listGet(xs, satSub(length(xs), 1)) ?: "-"} ${length(join(xs, ""))}"
+}
+fn nested(rows, w) = fold(range(0, length(rows)), 0, fn(a, r) => {
+    let row = listGet(rows, r) ?: List()
+    fold(range(0, satAdd(w, 3)), a, fn(b, c) => satAdd(b, length(listGet(row, satSub(w, c)) ?: "none")))
+})
+fn mk(n) = fold(range(0, n), List(), fn(o, i) => listPrepend(o, "v${i}"))
+fn grow(i, out) = match i < 100 {
+    true => grow(satAdd(i, 1), listAppend(out, "s${i}"))
+    false => out
+}
+fn front(i, out) = match i < 100 {
+    true => front(satAdd(i, 1), listPrepend(out, "p${i}"))
+    false => out
+}
+fn kept(i, out, all) = match i < 70 {
+    true => kept(satAdd(i, 1), listAppend(out, i), listAppend(all, out))
+    false => all
+}
+fn sum(xs) = foldList(xs, 0, fn(a, x) => satAdd(a, x))
+let seed = listAppend(listAppend(List(), "a"), "b")
+let one = grow(0, seed)
+let two = grow(50, seed)
+let pre = front(0, seed)
+let all = kept(0, List(), List())
+let rows = fold(range(0, 80), List(), fn(rs, r) => listAppend(rs, fold(range(0, r), List(), fn(cs, c) => listAppend(cs, satAdd(length(cs), c)))))
+print("${run(3)}\n${run(100)}\n${nested([mk(0), mk(1), mk(31), mk(33), mk(70), mk(1100)], 1099)}\n${length(seed)} ${length(one)} ${length(two)} ${length(pre)} ${length(all)}\n${join(seed, ",")} ${listGet(one, 101) ?: "-"} ${listGet(two, 2) ?: "-"} ${listGet(pre, 0) ?: "-"} ${listGet(pre, 101) ?: "-"}\n${foldList(all, 0, fn(a, xs) => satAdd(a, satAdd(length(xs), sum(xs))))} ${foldList(rows, 0, fn(a, xs) => satAdd(a, sum(xs)))}")

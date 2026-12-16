@@ -89,24 +89,9 @@ static inline int list_try_get_inline(OspreyList *l, int64_t i, int64_t *out) {
   if (l == NULL || i < 0 || i >= l->length) {
     return 0;
   }
-  int64_t j = l->offset + i;
-  int64_t off = tail_offset(l);
-  if (j >= off) {
-    *out = l->tail->slots[j - off];
-    return 1;
-  }
-  if (in_front(l, j)) {
-    *out = l->front->slots[j & OSPREY_LIST_MASK];
-    return 1;
-  }
-  OspreyListNode *node = l->root;
-  int32_t s = l->shift;
-  while (s > 0) {
-    int32_t slot = (int32_t)((j >> s) & OSPREY_LIST_MASK);
-    node = (OspreyListNode *)(uintptr_t)node->slots[slot];
-    s -= OSPREY_LIST_BITS;
-  }
-  *out = node->slots[j & OSPREY_LIST_MASK];
+  int64_t j = l->offset + i, first;
+  const OspreyListNode *chunk = chunk_of(l, j, &first);
+  *out = chunk->slots[j - first];
   return 1;
 }
 
