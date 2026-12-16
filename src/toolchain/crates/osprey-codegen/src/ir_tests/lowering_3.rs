@@ -408,7 +408,11 @@ fn a_loop_keeps_a_cursor_only_for_a_list_defined_before_it() {
         assert_calls(&text, "@osprey_list_try_get(", plain);
         assert_calls(&text, "alloca { i64, i64, i64* }", cursors);
         assert_eq!(empties(&text), cursors, "{text}");
-        assert_eq!(starts(&text), cursors, "the first index is read unset: {text}");
+        assert_eq!(
+            starts(&text),
+            cursors,
+            "the first index is read unset: {text}"
+        );
     }
     // `xs` lasts for both loops, so it is emptied once, before the outer one; `row`
     // is new on each turn of the outer loop, so it is emptied inside it.
