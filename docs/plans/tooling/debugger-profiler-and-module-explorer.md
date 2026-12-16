@@ -86,6 +86,8 @@ Osprey pins `lspkit`, `lspkit-server` and `lsp-profiler` at 0.10.1 and `@nimbles
 ## Module explorer
 
 - [x] The manifest reader accepts TOML literal strings, `'…'` ([#610](https://github.com/Nimblesite/osprey/issues/610)). (`4b3eb847a`)
-- [ ] The Modules rows read `'…'` strings too: `client/src/module-projects.ts` still matches only `"…"` ([#610](https://github.com/Nimblesite/osprey/issues/610)).
+- [x] The Modules rows read `'…'` strings too ([#610](https://github.com/Nimblesite/osprey/issues/610)). (`31b1babe1`)
+- [x] A project suite is labelled with its `[project] name`, else its folder's name ([#502](https://github.com/Nimblesite/osprey/issues/502)). (`31b1babe1`)
+- [x] A workspace with only project suites lists and runs them all, in a test ([#442](https://github.com/Nimblesite/osprey/issues/442)). (`31b1babe1`)
 - [x] The source graph accepts every project `--check` accepts ([#614](https://github.com/Nimblesite/osprey/issues/614)). (`5317102e0`)
 - [ ] With no lock file, each dependency shows the constraint from its `osprey.toml` entry, in its description and hover; a project with no dependencies shows `No dependencies`, not the lock warning ([#597](https://github.com/Nimblesite/osprey/issues/597)).
