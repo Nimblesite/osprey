@@ -15,7 +15,7 @@ from xdsl import Ir
 
 __all__ = ["instr", "term", "is_term", "EXTERNS"]
 
-EXTERNS = ["osp_alloc", "osp_alloc_tagged", "osp_alloc_tagged_noinit", "osp_ownership_free", "osp_retain", "osp_release", "osp_release_unique", "osprey_list_append_of", "osprey_list_append_take", "osprey_list_length", "osprey_list_in_bounds", "osprey_list_get", "__osprey_owner_frame_push", "__osprey_owner_frame_pop", "osp_prof_boot", "osp_mem_boot", "osprey_list_empty", "osprey_list_elem_managed", "osprey_list_builder_new_of", "osprey_list_builder_push_borrowed", "osprey_list_builder_push_of", "osprey_list_builder_seal", "osprey_list_drop", "osprey_list_view", "osprey_list_view_into", "osprey_list_try_get", "osp_strlen", "osp_string_compare", "osp_string_concat", "osp_string_concat_parts"]
+EXTERNS = ["osp_alloc", "osp_alloc_tagged", "osp_alloc_tagged_noinit", "osp_ownership_free", "osp_retain", "osp_release", "osp_release_unique", "osprey_list_append_of", "osprey_list_append_take", "osprey_list_append_take_owned", "osprey_list_length", "osprey_list_in_bounds", "osprey_list_get", "__osprey_owner_frame_push", "__osprey_owner_frame_pop", "osp_prof_boot", "osp_mem_boot", "osprey_list_empty", "osprey_list_elem_managed", "osprey_list_builder_new_of", "osprey_list_builder_push_borrowed", "osprey_list_builder_push_of", "osprey_list_builder_seal", "osprey_list_drop", "osprey_list_view", "osprey_list_view_into", "osprey_list_try_get", "osp_strlen", "osp_string_compare", "osp_string_concat", "osp_string_concat_parts"]
 """The runtime entry points `LlvmSubset.Ext` models. The two lists change together.
 
 # Examples

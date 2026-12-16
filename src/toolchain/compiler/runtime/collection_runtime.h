@@ -104,9 +104,13 @@ OspreyList *osprey_list_prepend_of(OspreyList *l, int64_t v, int elem_managed);
  * holds is extended in place and returned; any other is copied and released. */
 OspreyList *osprey_list_append_take(OspreyList *l, int64_t v, int elem_managed);
 OspreyList *osprey_list_prepend_take(OspreyList *l, int64_t v, int elem_managed);
-/* osprey_list_prepend_take on the list this loop's last prepend returned, which
- * the compiler proved the loop alone holds: extended in place, uncounted. */
-OspreyList *osprey_list_prepend_owned(OspreyList *l, int64_t v, int elem_managed);
+/* The two inserts above for a loop the compiler proved alone holds every list
+ * its inserts made. *made is the last of them, NULL before the first: given that
+ * list back, the insert extends it in place without counting its owners. */
+OspreyList *osprey_list_append_take_owned(OspreyList *l, int64_t v, int elem_managed,
+                                          OspreyList **made);
+OspreyList *osprey_list_prepend_take_owned(OspreyList *l, int64_t v, int elem_managed,
+                                           OspreyList **made);
 OspreyList *osprey_list_concat(OspreyList *a, OspreyList *b);
 OspreyList *osprey_list_drop(OspreyList *l, int64_t n);
 OspreyList *osprey_list_view(OspreyList *l, int64_t n);

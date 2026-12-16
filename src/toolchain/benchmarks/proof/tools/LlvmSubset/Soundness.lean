@@ -472,4 +472,24 @@ theorem str_compare_and_len_sound :
     (match strCompareCall (.int 131072) (.int 65536) (St.withRodata roFmt) with
      | .ok (v, _) => some v | .error _ => none) = some (.int 67) := rfl
 
+/-- A loop's second append to its own list, after the instructions `between`. -/
+private def ownedAppendFn (between : List Instr) : Func := ⟨[
+  ⟨[], [
+    .const 0 0,
+    .const 1 10,
+    .alloca 2 .ptr,
+    .store .ptr 0 2,
+    .call (some 3) (.ext .osprey_list_append_take_owned) [0, 1, 0, 2]
+  ] ++ between ++ [
+    .call (some 4) (.ext .osprey_list_append_take_owned) [3, 1, 0, 2],
+    .call (some 5) (.ext .osprey_list_length) [4]
+  ], .ret (some 5)⟩
+]⟩
+
+theorem owned_append_needs_a_sole_owner :
+    ([[], [.call none (.ext .osp_retain) [3]]].map fun between =>
+      match runFn ⟨[ownedAppendFn between]⟩ 6 0 [] St.empty with
+      | .ok (v, _) => .inl v
+      | .error e => .inr e) = [Sum.inl (Val.int 2), Sum.inr .movedFrom] := rfl
+
 end LlvmSubset

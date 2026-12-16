@@ -29,15 +29,6 @@
 
 #include "list_trie.h"
 
-/* Codegen appends in place through this layout (APPEND_IN_PLACE in
-   osprey-codegen's tco/accumulator.rs) [BUILTIN-LIST-APPEND]. */
-_Static_assert(offsetof(OspreyList, tail_count) == 12 &&
-                   offsetof(OspreyList, tail) == 16 + sizeof(void *) &&
-                   offsetof(OspreyList, elem_managed) == offsetof(OspreyList, offset) + 8 &&
-                   offsetof(OspreyList, offset) == (16 + 3 * sizeof(void *) + 7) / 8 * 8 &&
-                   OSPREY_LIST_BRANCH == 32,
-               "codegen's in-place append reads this layout");
-
 _Static_assert(sizeof(OspreyList) <= 56, "OspreyList exceeds stack view slot");
 _Static_assert(offsetof(OspreyList, length) == 0,
                "OspreyList length must sit at offset 0");
@@ -324,12 +315,16 @@ OspreyList *osprey_list_prepend_take(OspreyList *l, int64_t v, int em) {
   return grown;
 }
 
-/* osprey_list_prepend_take on a list this same loop's last prepend returned,
-   which the compiler proved nothing else holds: no owner is counted. */
-OspreyList *osprey_list_prepend_owned(OspreyList *l, int64_t v, int em) {
-  OspreyListNode *chunk = front_room(l);
-  if (chunk != NULL && em == l->elem_managed) return fill_front(l, chunk, v);
-  return osprey_list_prepend_take(l, v, em);
+/* Whether `l` is the list a loop's last insert made, of element kind `em`. The
+   compiler proved nothing else holds that list, so no owner is counted. */
+static int made_last(OspreyList *l, int em, OspreyList *const *made) {
+  return l != NULL && l == *made && em == l->elem_managed;
+}
+
+OspreyList *osprey_list_prepend_take_owned(OspreyList *l, int64_t v, int em, OspreyList **made) {
+  OspreyListNode *chunk = made_last(l, em, made) ? front_room(l) : NULL;
+  if (chunk != NULL) return fill_front(l, chunk, v);
+  return *made = osprey_list_prepend_take(l, v, em);
 }
 
 /* The tree slot `l`'s full tail chunk moves into, or NULL when it has none: the
@@ -362,19 +357,27 @@ static int append_chunk(OspreyList *l, int64_t v) {
   return 1;
 }
 
+/* Write `v` after the last element of `l`, whose tail chunk has room. */
+static OspreyList *fill_tail(OspreyList *l, int64_t v) {
+  fill_slot(&l->tail->slots[l->tail_count++], v, l->elem_managed);
+  l->length++;
+  return l;
+}
+
 /* osprey_list_append_of on a list the caller gives up. */
 OspreyList *osprey_list_append_take(OspreyList *l, int64_t v, int em) {
   if (l != NULL && l->length > 0 && em == l->elem_managed && solely_owned(l, l->tail)) {
-    if (l->tail_count < OSPREY_LIST_BRANCH) {
-      fill_slot(&l->tail->slots[l->tail_count++], v, em);
-      l->length++;
-      return l;
-    }
+    if (l->tail_count < OSPREY_LIST_BRANCH) return fill_tail(l, v);
     if (append_chunk(l, v)) return l;
   }
   OspreyList *grown = osprey_list_append_of(l, v, em);
   osp_release(l);
   return grown;
+}
+
+OspreyList *osprey_list_append_take_owned(OspreyList *l, int64_t v, int em, OspreyList **made) {
+  if (made_last(l, em, made) && l->tail_count < OSPREY_LIST_BRANCH) return fill_tail(l, v);
+  return *made = osprey_list_append_take(l, v, em);
 }
 
 /* Drop the first `n` elements as an O(1) VIEW: a fresh header sharing `l`'s

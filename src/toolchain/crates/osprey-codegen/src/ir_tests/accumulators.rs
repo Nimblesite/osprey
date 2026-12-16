@@ -3,8 +3,8 @@
 
 use super::*;
 
-const APPEND: &str = "call i8* @osprey_list_append_take.owned(";
-const PREPEND: &str = "call i8* @osprey_list_prepend_take.owned(";
+const APPEND: &str = "call i8* @osprey_list_append_take_owned(";
+const PREPEND: &str = "call i8* @osprey_list_prepend_take_owned(";
 
 /// How often the program's own code inserts in place, by side.
 fn owned(ir: &str) -> (usize, usize) {
@@ -85,11 +85,8 @@ fn an_older_version_read_again_is_copied() {
     let step = "{\n let first = listAppend(out, i)\n let second = listAppend(out, 7)\n\
                 match i > 4 { true => first false => second }\n}";
     let ir = module(&folded(step));
-    assert_eq!(
-        owned(&ir).0,
-        ir.matches("call i8* @osprey_list_append_take").count() - 1,
-        "{ir}"
-    );
+    assert_eq!(owned(&ir), (1, 0), "{ir}");
+    assert!(!ir.contains("call i8* @osprey_list_append_take("), "{ir}");
     assert!(ir.contains("call i8* @osprey_list_append_of("), "{ir}");
 }
 
@@ -129,15 +126,15 @@ fn a_list_its_match_reads_is_copied() {
 }
 
 #[test]
-fn each_loop_remembers_its_own_list_and_the_helper_is_emitted_once() {
+fn each_loop_remembers_its_own_list_and_the_entry_is_declared_once() {
     let ir = module(
         "fn row(n: int) -> List<int> = fold(range(0, n), List(), fn(out: List<int>, i: int) => listAppend(out, i))\n\
          fn rows(n: int) -> List<List<int>> = fold(range(0, n), List(), fn(out: List<List<int>>, i: int) =>\n\
              listAppend(out, fold(range(0, i), List(), fn(cells: List<int>, j: int) => listAppend(cells, j))))\n\
          print(\"${length(row(3))} ${length(rows(3))}\")\n",
     );
-    let define = "define internal i8* @osprey_list_append_take.owned(";
-    assert_eq!(ir.matches(define).count(), 1, "{ir}");
+    let declared = "declare i8* @osprey_list_append_take_owned(";
+    assert_eq!(ir.matches(declared).count(), 1, "{ir}");
     let rows = function_body(&ir, "define internal i8* @rows(i64 %$p0)");
     let slots: std::collections::BTreeSet<&str> = rows
         .lines()
@@ -145,10 +142,10 @@ fn each_loop_remembers_its_own_list_and_the_helper_is_emitted_once() {
         .filter_map(|line| line.rsplit("i8** ").next())
         .collect();
     assert_eq!(slots.len(), 2, "{rows}");
-    let forgotten = "store i8* inttoptr (i64 1 to i8*), i8** ";
+    let forgotten = "store i8* null, i8** %r";
     assert_eq!(rows.matches(forgotten).count(), 2, "{rows}");
     let plain = module("let a = listAppend(List(), 1)\nprint(\"${length(a)}\")\n");
-    assert!(!plain.contains(".owned"), "{plain}");
+    assert!(!plain.contains("_owned"), "{plain}");
 }
 
 #[test]

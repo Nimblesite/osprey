@@ -315,40 +315,56 @@ static void t_take_growth_spares_a_shared_tree(void) {
   }
 }
 
-// [BUILTIN-LIST-PREPEND] What a prepending loop runs: its first insert may
-// copy, and each later one goes to the list the last one returned. A source
-// another owner keeps is copied once and never written, and the list is
-// re-stamped by a copy when the element kind changes.
-static void t_owned_prepends_spare_the_source(void) {
+static inline OspreyList *loop_insert(int prepend, OspreyList *list, int64_t v, int managed,
+                                      OspreyList **made) {
+  return prepend ? osprey_list_prepend_take_owned(list, v, managed, made)
+                 : osprey_list_append_take_owned(list, v, managed, made);
+}
+
+// [BUILTIN-LIST-APPEND] [BUILTIN-LIST-PREPEND] What a loop that alone holds its
+// accumulator runs: the first insert copies a source another owner keeps, each
+// later one extends the list the last one made, and a new element kind copies.
+static void check_loop_inserts(int prepend, int64_t n) {
   enum { MORE = 100 };
-  for (int s = 0; s < TAKE_SIZE_COUNT; s++) {
-    int64_t n = TAKE_SIZES[s];
-    OspreyList *source = taken_scalars(1, n);
-    osp_retain(source);
-    OspreyList *grown = osprey_list_prepend_take(source, n, 0);
-    int copies = 0;
-    for (int64_t i = n + 1; i < n + MORE; i++) {
-      OspreyList *next = osprey_list_prepend_owned(grown, i, 0);
-      copies += next != grown;
-      grown = next;
-    }
-    CHECK(copies <= MORE / OSPREY_LIST_BRANCH + 1); // one for each new chunk
-    check_scalars(source, 1, n);
-    check_scalars(grown, 1, n + MORE);
-    int *managed = managed_int(5);
-    grown = osprey_list_prepend_owned(grown, word_of(managed), 1);
-    CHECK(osprey_list_elem_managed(grown) == 1 && osprey_list_get(grown, 0) == word_of(managed));
-    CHECK(osprey_list_length(grown) == n + MORE + 1 && osprey_list_get(grown, 1) == n + MORE - 1);
-    osp_release(grown);
-    osp_release(source);
+  OspreyList *source = taken_scalars(prepend, n), *made = NULL;
+  osp_retain(source);
+  OspreyList *grown = source;
+  int copies = 0;
+  for (int64_t i = n; i < n + MORE; i++) {
+    OspreyList *next = loop_insert(prepend, grown, i, 0, &made);
+    copies += next != grown;
+    CHECK(made == next && next != source);
+    grown = next;
   }
+  CHECK(copies <= MORE / OSPREY_LIST_BRANCH + 2); // the source, and one for each new chunk
+  check_scalars(source, prepend, n);
+  check_scalars(grown, prepend, n + MORE);
+  int *managed = managed_int(5);
+  grown = loop_insert(prepend, grown, word_of(managed), 1, &made);
+  CHECK(made == grown && osprey_list_elem_managed(grown) == 1);
+  CHECK(osprey_list_length(grown) == n + MORE + 1);
+  CHECK(osprey_list_get(grown, prepend ? 0 : n + MORE) == word_of(managed));
+  CHECK(osprey_list_get(grown, prepend ? 1 : n + MORE - 1) == n + MORE - 1);
+  osp_release(grown);
+  check_scalars(source, prepend, n);
+  osp_release(source);
+}
+
+static void t_loop_inserts_spare_the_source(void) {
+  for (int s = 0; s < TAKE_SIZE_COUNT; s++) {
+    check_loop_inserts(0, TAKE_SIZES[s]);
+    check_loop_inserts(1, TAKE_SIZES[s]);
+  }
+  OspreyList *made = NULL, *from_null = osprey_list_append_take_owned(NULL, 9, 0, &made);
+  CHECK(made == from_null && osprey_list_length(from_null) == 1 && osprey_list_get(from_null, 0) == 9);
+  osp_release(from_null);
 }
 
 // Every scenario above, in order.
 static void (*const g_take_scenarios[])(void) = {
     t_take_copies_a_kept_source, t_take_copies_a_drop_view,     t_take_rekinds_by_copy,
     t_take_managed_elements,    t_take_null_and_the_singleton,
-    t_take_growth_spares_a_shared_tree, t_owned_prepends_spare_the_source,
+    t_take_growth_spares_a_shared_tree, t_loop_inserts_spare_the_source,
 };
 #define TAKE_SCENARIO_COUNT ((int)(sizeof(g_take_scenarios) / sizeof(g_take_scenarios[0])))
 

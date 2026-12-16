@@ -258,15 +258,12 @@ fn own(
     }
     let sites = versions.sites;
     let slot = cg.hoist_slot("i8*");
-    cg.emit(format!("store i8* {NOTHING_MADE}, i8** {slot}"));
+    cg.emit(format!("store i8* null, i8** {slot}"));
     cg.tail
         .owned_inserts
         .extend(sites.iter().map(|at| (*at, slot.clone())));
     sites
 }
-
-/// No list has this address, not even the null one.
-const NOTHING_MADE: &str = "inttoptr (i64 1 to i8*)";
 
 /// [`own`] for parameter `index` of a self-recursive loop over `body`, whose
 /// [`super::TailState`] ends with the loop.
@@ -316,77 +313,18 @@ fn own_fold(cg: &mut Codegen, parameters: &[Parameter], body: &Expr) -> Vec<usiz
     }
 }
 
-/// The helper for `op` (`append` or `prepend`) on a list its loop may have
-/// made, emitted into the module once. It keeps the runtime entry's name as a
-/// prefix: the loop's own list is written here, any other goes there.
-fn helper(cg: &mut Codegen, op: &str) -> String {
-    let name = format!("osprey_list_{op}_take");
-    let owned = format!("{name}.owned");
-    cg.add_extern(format!("declare i8* @{name}(i8*, i64, i32)"));
-    if !cg.abort_mod.take_owned_insert(op == "append") {
-        return owned;
-    }
-    let fast = if op == "append" {
-        APPEND_IN_PLACE
-    } else {
-        cg.add_extern("declare i8* @osprey_list_prepend_owned(i8*, i64, i32)");
-        PREPEND_IN_PLACE
-    };
-    cg.add_global(format!(
-        "define internal i8* @{owned}(i8* %l, i64 %v, i32 %managed, i8** %made) alwaysinline #0 {{\n\
-         entry:\n  %last = load i8*, i8** %made\n  %mine = icmp eq i8* %l, %last\n  \
-         br i1 %mine, label %own, label %other\n{fast}\
-         other:\n  %grown = call i8* @{name}(i8* %l, i64 %v, i32 %managed)\n  \
-         store i8* %grown, i8** %made\n  ret i8* %grown\n}}"
-    ));
-    owned
-}
-
-/// Write the slot after the last element of `struct OspreyList`
-/// (`list_runtime.c` asserts this layout), while its last chunk has room.
-const APPEND_IN_PLACE: &str = "\
-own:
-  %h = bitcast i8* %l to { i64, i32, i32, i8*, i64*, i8*, i64, i32 }*
-  %count_at = getelementptr inbounds { i64, i32, i32, i8*, i64*, i8*, i64, i32 }, { i64, i32, i32, i8*, i64*, i8*, i64, i32 }* %h, i32 0, i32 2
-  %count = load i32, i32* %count_at
-  %room = icmp ult i32 %count, 32
-  %kind_at = getelementptr inbounds { i64, i32, i32, i8*, i64*, i8*, i64, i32 }, { i64, i32, i32, i8*, i64*, i8*, i64, i32 }* %h, i32 0, i32 7
-  %kind = load i32, i32* %kind_at
-  %same = icmp eq i32 %kind, %managed
-  %fits = and i1 %room, %same
-  br i1 %fits, label %fill, label %other
-fill:
-  %tail_at = getelementptr inbounds { i64, i32, i32, i8*, i64*, i8*, i64, i32 }, { i64, i32, i32, i8*, i64*, i8*, i64, i32 }* %h, i32 0, i32 4
-  %tail = load i64*, i64** %tail_at
-  %at = zext i32 %count to i64
-  %slot = getelementptr inbounds i64, i64* %tail, i64 %at
-  store i64 %v, i64* %slot
-  %counted = add nuw nsw i32 %count, 1
-  store i32 %counted, i32* %count_at
-  %length_at = getelementptr inbounds { i64, i32, i32, i8*, i64*, i8*, i64, i32 }, { i64, i32, i32, i8*, i64*, i8*, i64, i32 }* %h, i32 0, i32 0
-  %length = load i64, i64* %length_at
-  %longer = add nuw nsw i64 %length, 1
-  store i64 %longer, i64* %length_at
-  ret i8* %l
-";
-
-const PREPEND_IN_PLACE: &str = "\
-own:
-  %kept = call i8* @osprey_list_prepend_owned(i8* %l, i64 %v, i32 %managed)
-  store i8* %kept, i8** %made
-  ret i8* %kept
-";
-
 /// Call the consuming insert `op` with `operands` (list, word, element kind)
 /// for `source`, the list argument as written: in place when its loop owns it.
 pub(crate) fn insert(cg: &mut Codegen, op: &str, source: &Expr, operands: &[&str; 3]) -> String {
+    let name = format!("osprey_list_{op}_take");
     let Some(made) = cg.tail.owned_inserts.get(&site(source)).cloned() else {
-        let name = format!("osprey_list_{op}_take");
         return cg.call("i8*", &name, "i8*, i64, i32", operands);
     };
-    let helper = helper(cg, op);
-    let [list, word, managed] = operands;
-    cg.emit_reg(format!(
-        "call i8* @{helper}(i8* {list}, i64 {word}, i32 {managed}, i8** {made})"
-    ))
+    let [list, word, managed] = *operands;
+    cg.call(
+        "i8*",
+        &format!("{name}_owned"),
+        "i8*, i64, i32, i8**",
+        &[list, word, managed, &made],
+    )
 }
