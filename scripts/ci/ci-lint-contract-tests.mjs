@@ -314,6 +314,9 @@ test('release builds stage KLEE bitcode atomically, cache Windows Cargo, and reu
   const releaseBuild = job('build', '.github/workflows/release.yml')
   assert.match(releaseBuild, /Cache cargo registry \+ target \(Windows\)/)
   assert.match(releaseBuild, /sudo chown -R "\$\(id -u\):\$\(id -g\)" "\$HOME\/\.cache\/osprey-apt"/)
-  assert.match(job('deploy-site', '.github/workflows/release.yml'), /-f release_tag="\$\{\{ github\.ref_name \}\}"/)
+  const site = job('deploy-site', '.github/workflows/release.yml')
+  assert.match(site, /-f release_tag="\$RELEASE_TAG"/)
+  // A website-only tag has no GitHub Release to take a tarball from.
+  assert.match(site, /RELEASE_TAG: \$\{\{ needs\.github-release\.result == 'success' && github\.ref_name \|\| '' \}\}/)
   assert.match(job('build-and-deploy', '.github/workflows/deploy-pages.yml'), /Download prebuilt compiler from release/)
 })

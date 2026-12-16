@@ -647,9 +647,11 @@ jobs:
       - name: Verify bundled binary is inside the VSIX
         shell: bash
         working-directory: src/toolchain/vscode-extension
+        env:
+          TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          exe=""; [[ "${{ matrix.target }}" == win32-* ]] && exe=".exe"
+          exe=""; case "$TARGET" in win32-*) exe=".exe";; esac
           # The Windows runner image ships no unzip; every runner has Python's zipfile.
           py=$(command -v python3 || command -v python)
           "$py" -c 'import sys, zipfile; print("\n".join(zipfile.ZipFile(sys.argv[1]).namelist()))' ./*.vsix > "$RUNNER_TEMP/vsix-files.txt"
@@ -775,11 +777,14 @@ jobs:
       - name: Dispatch deploy-pages.yml on main and wait for it
         env:
           GH_TOKEN: ${{ github.token }}
+          # A website-only tag makes no GitHub Release, so there is no tarball to
+          # reuse: an empty tag builds the site's compiler from source.
+          RELEASE_TAG: ${{ needs.github-release.result == 'success' && github.ref_name || '' }}
         run: |
           git fetch --quiet origin main
           git diff --quiet "${{ github.ref_name }}" origin/main -- src/toolchain/website src/osprey/packages/issue_graph ||
             { echo "::error title=Website not released::main has moved past ${{ github.ref_name }} in website/issue-graph; tag main's HEAD instead"; exit 1; }
-          scripts/ci/dispatch-workflow.sh deploy-pages.yml "Website deploy" --ref main -f release_tag="${{ github.ref_name }}"
+          scripts/ci/dispatch-workflow.sh deploy-pages.yml "Website deploy" --ref main -f release_tag="$RELEASE_TAG"
 
   deploy-webcompiler:
     name: Deploy web compiler
