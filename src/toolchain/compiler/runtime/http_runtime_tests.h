@@ -189,6 +189,7 @@ void test_server_keeps_alive_as_node_does(void);
 void test_server_ends_half_closed_and_pipelined_connections(void);
 void test_server_stop_ends_idle_connections(void);
 void test_server_serves_concurrent_keep_alive_clients(void);
+void test_server_serves_others_while_a_handler_waits(void);
 void test_server_names_statuses_as_node_does(void);
 void test_server_head_is_framed_once_in_the_handlers_order(void);
 void test_server_answers_503_when_a_timed_handler_overruns(void);

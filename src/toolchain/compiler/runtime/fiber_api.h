@@ -41,7 +41,16 @@ static inline int64_t fiber_ms_left(int64_t now, int64_t cutoff) {
   return now < 0 || now >= cutoff ? 0 : cutoff - now;
 }
 
+// What this thread gives up while it waits and takes back on waking; all NULL for none.
+typedef struct {
+  void (*give)(void *owner);
+  void (*take)(void *owner);
+  void *owner;
+} FiberTurn;
+void fiber_turn_hold(FiberTurn turn);
+
 int64_t fiber_await(void *handle);
+int64_t fiber_sleep(int64_t milliseconds);
 int64_t fiber_done(void *handle);
 int64_t fiber_id(void *handle);
 

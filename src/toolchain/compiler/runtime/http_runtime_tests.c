@@ -402,6 +402,7 @@ void run_all_http_tests(void) {
   test_server_ends_half_closed_and_pipelined_connections();
   test_server_stop_ends_idle_connections();
   test_server_serves_concurrent_keep_alive_clients();
+  test_server_serves_others_while_a_handler_waits();
   test_server_names_statuses_as_node_does();
   test_server_head_is_framed_once_in_the_handlers_order();
   test_server_answers_503_when_a_timed_handler_overruns();

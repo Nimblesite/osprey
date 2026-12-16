@@ -87,9 +87,11 @@ int64_t fiber_sleep(int64_t milliseconds) {
   volatile int64_t wait = milliseconds;
   OspRegisters registers;
   OSP_SPILL_REGISTERS(registers);
+  turn_give();
   osp_mem_baton_park(&registers);
   sleep_for(wait);
   osp_mem_baton_unpark();
+  turn_take();
   return 0;
 }
 
@@ -163,7 +165,10 @@ extern int64_t await_process(int64_t process_id);
 extern void cleanup_process(int64_t process_id);
 
 int64_t fiber_await_process(int64_t process_id) {
-  return await_process(process_id);
+  turn_give();
+  int64_t code = await_process(process_id);
+  turn_take();
+  return code;
 }
 
 // Clean up process resources

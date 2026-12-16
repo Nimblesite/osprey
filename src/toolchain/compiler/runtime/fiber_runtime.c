@@ -18,6 +18,7 @@
 #include "effects_runtime.h"
 #include "fiber_api.h"
 #include "fiber_deadline.h"
+#include "fiber_turn.h"
 #include "memory_hooks.h"
 #include "memory_parked_wait.h"
 #include "osprey_thread.h"
@@ -429,10 +430,14 @@ int64_t fiber_join(Fiber *fiber) {
   return result;
 }
 
+static int64_t fiber_finished(Fiber *fiber);
+
 // `await` on a program's handle, holding the fiber while it waits.
 int64_t fiber_await(void *handle) {
   Fiber *fiber = (Fiber *)held_of_handle(handle);
+  if (fiber_finished(fiber) == 0) turn_give();
   int64_t result = fiber_join(fiber);
+  turn_take();
   fiber_release(fiber);
   return result;
 }
