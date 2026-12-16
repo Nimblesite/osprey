@@ -107,7 +107,12 @@ fn excluded(path: &Path) -> bool {
         })
 }
 
+/// A source, or a project manifest, whose own errors are reported on it
+/// [LSP-DIAGNOSTICS-MANIFEST-ERRORS].
 fn source_file(path: &Path) -> bool {
+    if path.ends_with("osprey.toml") {
+        return true;
+    }
     match path.extension().and_then(|extension| extension.to_str()) {
         Some("osp" | "ospml") => true,
         Some("py") => osprey_project::opted_in_source(path, "python"),

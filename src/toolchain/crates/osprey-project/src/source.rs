@@ -55,9 +55,20 @@ fn missing_source_root(root: &Path, source_root: &Path) -> ProjectError {
             source_root.display()
         ),
         path: Some(root.join("osprey.toml")),
-        line: None,
+        line: listed_at(root, source_root),
         column: None,
     }
+}
+
+/// The manifest line that lists `source_root`.
+fn listed_at(root: &Path, source_root: &Path) -> Option<usize> {
+    let text = std::fs::read_to_string(root.join("osprey.toml")).ok()?;
+    let spelled = ['"', '\''].map(|quote| format!("{quote}{}{quote}", source_root.display()));
+    text.lines()
+        .enumerate()
+        .skip_while(|(_, line)| !line.trim_start().starts_with("source_roots"))
+        .find(|(_, line)| spelled.iter().any(|name| line.contains(name)))
+        .map(|(index, _)| index + 1)
 }
 
 /// The rules a source-tree walk applies: which files it collects and which

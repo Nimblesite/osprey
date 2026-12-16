@@ -42,7 +42,11 @@ async fn swept(root: &Path) -> Result<Harness, Box<dyn std::error::Error>> {
     drop(h.request(800, "initialize", with_progress(folder)).await);
     h.notify("initialized", json!({})).await;
     let first = settled(&mut h, 801).await;
-    assert_eq!(reported(&first).len(), PROJECTS * FILES, "{first:?}");
+    assert_eq!(
+        reported(&first).len(),
+        PROJECTS * (FILES + 1),
+        "every source and manifest: {first:?}"
+    );
     Ok(h)
 }
 
@@ -82,8 +86,8 @@ async fn a_batch_of_changes_finds_each_manifest_once() -> Result<(), Box<dyn std
     let reports = settled(&mut h, 802).await;
     let lookups = h.engine.project_cache.lookups() - before;
     let expected = files(&[0, 1, 2, 3])
-        .iter()
-        .map(|path| sweep_uri(path))
+        .into_iter()
+        .map(|path| sweep_uri(&path))
         .collect::<Result<std::collections::BTreeSet<_>, _>>()?;
     assert_eq!(reported(&reports), expected, "the projects to re-check");
     // Each project's folder and its `src`, and the folders above them all.

@@ -122,6 +122,14 @@ later change replaces is dropped from the queue. Opened and edited buffers never
 wait for this. One notification looks up the manifest of each folder at most
 once, however many files it names, and without holding the source cache's lock.
 
+### Manifest errors `[LSP-DIAGNOSTICS-MANIFEST-ERRORS]`
+
+Every `osprey.toml` in scope is checked like a source: what stops the compiler
+reading it, a syntax error, a mistyped value or a source root that does not
+exist, is a `project-error` on the manifest itself, at its line. It needs no open
+file and no source in the project, and it clears when the manifest is fixed.
+`openFiles` checks the manifest of a project an open file belongs to.
+
 ### Excluded files `[LSP-DIAGNOSTICS-EXCLUDE]`
 
 `osprey.diagnostics.exclude` lists glob patterns, absolute or relative to each

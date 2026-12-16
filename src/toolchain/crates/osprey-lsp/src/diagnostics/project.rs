@@ -129,6 +129,22 @@ pub(super) fn assembled_type_errors(
     analysis
 }
 
+/// The errors of the manifest at `uri`, on their own lines: what the project
+/// cannot be read for, never a fault in one of its sources. Implements
+/// [LSP-DIAGNOSTICS-MANIFEST-ERRORS].
+pub(crate) fn manifest_errors(
+    text: &str,
+    uri: &str,
+    encoding: PositionEncoding,
+) -> Vec<Diagnostic> {
+    let Some(file) = file_path(uri) else {
+        return Vec::new();
+    };
+    let root = file.parent().unwrap_or(&file);
+    let errors = osprey_project::discover(root).err().unwrap_or_default();
+    project_errors(text, &file, &errors, encoding)
+}
+
 /// A project that failed to load: this file's share of the errors, and the
 /// other sources that own the rest.
 fn load_failure(
@@ -140,8 +156,8 @@ fn load_failure(
     let mut analysis: Analysis = project_load_errors(source, file, errors, encoding).into();
     analysis.owners = errors
         .iter()
-        .filter(|error| reported_by_sibling(file, error))
         .filter_map(|error| error.path.clone())
+        .filter(|owner| !same_path(owner, file) && owner.is_file())
         .collect();
     analysis.owners.dedup();
     analysis

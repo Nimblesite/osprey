@@ -27,6 +27,8 @@ pub(crate) struct Scope {
     published: BTreeSet<String>,
     /// Sources outside the sweep that own another file's load errors (#475).
     owners: BTreeSet<String>,
+    /// Manifests whose latest check found an error.
+    broken: BTreeSet<String>,
     /// Edited documents (checked with their siblings) and those siblings,
     /// checked before the sweep.
     urgent: VecDeque<(String, bool)>,
@@ -233,6 +235,15 @@ impl Scope {
         }
     }
 
+    /// Record whether the manifest at `uri` has an error.
+    pub(crate) fn manifest_checked(&mut self, uri: &str, broken: bool) {
+        if broken {
+            let _ = self.broken.insert(uri.into());
+        } else {
+            let _ = self.broken.remove(uri);
+        }
+    }
+
     pub(super) fn remember(&mut self, uri: &str) {
         let _ = self.published.insert(uri.into());
     }
@@ -324,8 +335,13 @@ pub(super) async fn refresh(engine: &OspreyEngine, bus: &DiagnosticsBus) {
 /// After a watched change or a tab close, re-check only new documents and those
 /// `changed` can affect: restarting the whole sweep on every save kept an idle
 /// server at 100% CPU (#384).
-pub(super) async fn rescope(engine: &OspreyEngine, bus: &DiagnosticsBus, changed: &[DocumentUri]) {
-    let affected = siblings(engine, changed)
+pub(super) async fn rescope(
+    engine: &OspreyEngine,
+    bus: &DiagnosticsBus,
+    changed: &[DocumentUri],
+    deleted: bool,
+) {
+    let affected = siblings(engine, changed, deleted)
         .iter()
         .chain(changed)
         .map(|doc| doc.as_str().to_string())
@@ -360,7 +376,7 @@ pub(super) fn document_edited(engine: &OspreyEngine, doc: &DocumentUri) {
 }
 
 pub(super) fn queue_siblings(engine: &OspreyEngine, changed: &DocumentUri) {
-    for doc in siblings(engine, std::slice::from_ref(changed)) {
+    for doc in siblings(engine, std::slice::from_ref(changed), false) {
         lock(engine).queue_now(doc.as_str(), false);
     }
 }
@@ -372,19 +388,28 @@ pub(super) async fn publish_siblings(
     bus: &DiagnosticsBus,
     changed: &DocumentUri,
 ) {
-    for doc in siblings(engine, std::slice::from_ref(changed)) {
+    for doc in siblings(engine, std::slice::from_ref(changed), false) {
         publish(engine, bus, doc).await;
     }
 }
 
-/// The other diagnostic documents a change to `changed` can affect.
-fn siblings(engine: &OspreyEngine, changed: &[DocumentUri]) -> Vec<DocumentUri> {
-    let mut docs = lock(engine).tracked();
+/// The other diagnostic documents a change to `changed` can affect: a manifest
+/// only when it is broken or a file was `deleted`, since nothing an edit or a
+/// new file does can break a healthy one.
+fn siblings(engine: &OspreyEngine, changed: &[DocumentUri], deleted: bool) -> Vec<DocumentUri> {
+    let (mut docs, broken) = {
+        let scope = lock(engine);
+        (scope.tracked(), scope.broken.clone())
+    };
     docs.extend(engine.project_cache.documents());
     docs.sort_by(|a, b| a.as_str().cmp(b.as_str()));
     docs.dedup();
     let mut docs = engine.project_cache.affected(docs, changed);
-    docs.retain(|doc| !changed.contains(doc));
+    docs.retain(|doc| {
+        let rechecked =
+            deleted || broken.contains(doc.as_str()) || !crate::workspace::is_manifest(doc);
+        rechecked && !changed.contains(doc)
+    });
     docs
 }
 

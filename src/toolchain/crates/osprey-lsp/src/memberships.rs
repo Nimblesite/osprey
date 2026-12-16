@@ -62,8 +62,10 @@ pub(crate) fn affected(
         .iter()
         .filter_map(|path| manifests.enclosing(path))
         .collect();
-    let lists =
-        |root: &Path, members: &Membership, path: &Path| members.config.contains_source(root, path);
+    // A project's own manifest counts: a root it lists may live elsewhere.
+    let lists = |root: &Path, members: &Membership, path: &Path| {
+        path == root.join("osprey.toml") || members.config.contains_source(root, path)
+    };
     let touched = projects
         .iter()
         .filter(|(root, members)| {

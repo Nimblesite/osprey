@@ -399,6 +399,7 @@ mod project;
 #[cfg(test)]
 #[path = "diagnostics/tests.rs"]
 mod tests;
+pub(crate) use project::manifest_errors;
 #[cfg(all(test, unix))]
 use project::project_load_errors;
 use project::{assembled_type_errors, project_diagnostics, project_errors};
