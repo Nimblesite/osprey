@@ -12,6 +12,7 @@ import { MANIFEST_FILE } from "./package-commands";
 /** What a project row shows of its `osprey.toml`. */
 export interface ManifestSummary {
   readonly packageName?: string;
+  readonly projectName?: string;
   readonly summary?: string;
   readonly version?: string;
   readonly entry?: string;
@@ -21,12 +22,13 @@ export interface ManifestSummary {
 }
 
 const TABLE = /^\s*\[([^\]]+)\]\s*(#.*)?$/;
-const PAIR = /^\s*("?)([^"=\s]+)\1\s*=\s*(.+?)\s*(#[^"]*)?$/;
-const QUOTED = /"((?:[^"\\]|\\.)*)"/g;
+const STRING = /"((?:[^"\\]|\\.)*)"|'([^']*)'/g;
+/** A key, bare or quoted, and its value up to a comment; a `#` inside a string is text. */
+const PAIR = /^\s*(["']?)([^"'=\s]+)\1\s*=\s*((?:"(?:[^"\\]|\\.)*"|'[^']*'|[^#"'])+)/;
 
-/** The quoted strings in a TOML value: one for a string, each item for an inline array. */
+/** The strings in a TOML value, basic or literal: one for a string, each item for an inline array. */
 function strings(value: string): string[] {
-  return [...value.matchAll(QUOTED)].map((match) => match[1] ?? "");
+  return [...value.matchAll(STRING)].map((match) => match[1] ?? match[2] ?? "");
 }
 
 /** The keys a project row needs, read from a manifest's tables; anything else is ignored. */
@@ -51,6 +53,7 @@ export function readManifest(text: string): ManifestSummary {
   const first = (key: string) => found[key]?.[0] || undefined;
   return {
     packageName: first("package.name"),
+    projectName: first("project.name"),
     summary: first("package.summary") ?? first("package.description") ?? first("project.description"),
     version: first("package.version") ?? first("project.version"),
     entry: first("project.entry"),
@@ -123,6 +126,11 @@ function manifestText(root: string): string {
 /** The row for the project at `root`, from its manifest and where it sits in the workspace. */
 export function describeProject(root: string): ProjectRow {
   return projectRow(root, workspaceDirectory(root), readManifest(manifestText(root)));
+}
+
+/** A project suite's Test Explorer label: its `[project] name`, else its folder's ([TESTING-VSCODE]). */
+export function suiteLabel(root: string): string {
+  return readManifest(manifestText(root)).projectName ?? path.basename(root);
 }
 
 const SOURCE_GLOB = "**/*.{osp,ospml,py}";

@@ -229,7 +229,8 @@ no source claims stays under the suite's path.
 - lists every project suite (`[TESTING-PROJECT-SUITE]`) the same way: each
   `**/osprey.toml` outside build output is listed with
   `osprey <manifest> --list-tests`, and one whose program registers a case
-  joins the tree as one item named by its manifest. Each case carries the
+  joins the tree as one item labelled with its `[project] name`, else its
+  folder's name, that opens the manifest. Each case carries the
   `file` that wrote it and sits there at that file's own line; a case written
   in a `*.test.*` file stays under that file's item only, and a manifest that
   lists no case, or fails to list before it ever did, stays out of the tree.
