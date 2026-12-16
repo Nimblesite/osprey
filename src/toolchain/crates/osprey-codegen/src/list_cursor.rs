@@ -27,9 +27,12 @@ pub(crate) fn read(cg: &mut Codegen, list: &Value, index: &str) -> (String, Stri
 fn cursor(cg: &mut Codegen, list: &str) -> Option<String> {
     let header = cg.loop_after_definition(list)?;
     let at = cg.hoist_slot(CURSOR);
-    let count = cg.fresh_reg();
-    cg.emit_on_loop_entry(&header, &format!("{count} = {}", field_of(&at, 1)));
-    cg.emit_on_loop_entry(&header, &format!("store i64 0, i64* {count}"));
+    // Both are read before the first element is, so both start defined.
+    for field in [0, 1] {
+        let slot = cg.fresh_reg();
+        cg.emit_on_loop_entry(&header, &format!("{slot} = {}", field_of(&at, field)));
+        cg.emit_on_loop_entry(&header, &format!("store i64 0, i64* {slot}"));
+    }
     Some(at)
 }
 
