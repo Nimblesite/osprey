@@ -94,7 +94,10 @@ fn every_pattern_form_that_hides_a_failure_warns_and_runs() {
         ],
         &["error:"],
     );
-    let caught = checked.stderr.matches("without explicitly handling it").count();
+    let caught = checked
+        .stderr
+        .matches("without explicitly handling it")
+        .count();
     assert_eq!(caught, 6, "{}", checked.stderr);
     for memory in ["--memory=gc", "--memory=arc"] {
         let ran = accepted(&script, "--run", &["--quiet", memory]);
