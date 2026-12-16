@@ -1,6 +1,6 @@
 {
-  "all": 5.78,
-  "ir": 32.90,
+  "all": 5.81,
+  "ir": 32.92,
   "ir_proved": [
     "src/osprey/examples/proof/safety/bounded_intervals (--memory=arc) :: __osp_13x626f756e6465645f70726f6f66_11x70726f6265436f76657273",
     "src/osprey/examples/proof/safety/bounded_intervals (--memory=arc) :: __osp_13x626f756e6465645f70726f6f66_8x70726f6265416464",
