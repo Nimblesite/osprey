@@ -292,13 +292,28 @@ test('the Windows build job saves its cargo cache straight after the build, and 
   assert.ok(restore >= 0 && compile > restore && save > compile && upload > save, `restore ${restore}, build ${compile}, save ${save}, upload ${upload}`)
   assert.match(build, /if: steps\.cargo-cache\.outputs\.cache-hit != 'true'/)
   assert.doesNotMatch(build, /name: Core language assertion corpus/)
-  for (const name of ['windows-core', 'windows-disciplines']) {
+  for (const name of ['windows-core', 'windows-core-arc', 'windows-disciplines']) {
     const tests = job(name, '.github/workflows/ci-windows.yml')
     assert.match(tests, /needs: \[changes, windows-build\]/, name)
     assert.match(tests, /uses: actions\/download-artifact@/, name)
     assert.doesNotMatch(tests, /cargo build/, name)
   }
-  assert.match(job('windows-core', '.github/workflows/ci-windows.yml'), /name: Core language assertion corpus/)
+  assert.match(job('windows-core', '.github/workflows/ci-windows.yml'), /name: Core language assertion corpus — GC/)
+  assert.match(job('windows-core-arc', '.github/workflows/ci-windows.yml'), /name: Core language assertion corpus — ARC/)
   assert.match(job('windows-disciplines', '.github/workflows/ci-windows.yml'), /make _test_disciplines DISCIPLINE_WASM=0/)
   assert.doesNotMatch(job('windows-core', '.github/workflows/ci-windows.yml'), /make _canaries/)
+})
+
+test('release builds stage KLEE bitcode atomically, cache Windows Cargo, and reuse the Linux tarball for Pages', () => {
+  const runtimeMk = readFileSync('scripts/make/runtime.mk', 'utf8')
+  const kleeBlock = runtimeMk.slice(runtimeMk.indexOf('_runtime_klee:'))
+  assert.match(kleeBlock, /mktemp -d bin\/\.klee-stage\.XXXXXX/)
+  assert.doesNotMatch(kleeBlock, /\$\$runtime -o \$\$runtime/)
+  assert.match(kleeBlock, /mv -f "\$\$stage\/gc\/final\.bc" bin\/libosprey_runtime_klee_gc\.bc/)
+  assert.match(kleeBlock, /mv -f "\$\$stage\/arc\/final\.bc" bin\/libosprey_runtime_klee_arc\.bc/)
+  const releaseBuild = job('build', '.github/workflows/release.yml')
+  assert.match(releaseBuild, /Cache cargo registry \+ target \(Windows\)/)
+  assert.match(releaseBuild, /sudo chown -R "\$\(id -u\):\$\(id -g\)" "\$HOME\/\.cache\/osprey-apt"/)
+  assert.match(job('deploy-site', '.github/workflows/release.yml'), /-f release_tag="\$\{\{ github\.ref_name \}\}"/)
+  assert.match(job('build-and-deploy', '.github/workflows/deploy-pages.yml'), /Download prebuilt compiler from release/)
 })

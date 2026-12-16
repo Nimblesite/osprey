@@ -170,6 +170,10 @@ runs:
     - name: Install LLVM and OpenSSL (macOS)
       if: runner.os == 'macOS'
       shell: bash
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: "1"
+        HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        HOMEBREW_NO_ENV_HINTS: "1"
       run: |
         brew install llvm openssl@3 pkg-config
         echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"

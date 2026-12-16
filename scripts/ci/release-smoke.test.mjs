@@ -71,3 +71,37 @@ test('each channel that does not serve the release fails the smoke by name', () 
     assert.match(out, named);
   }
 });
+
+test('endpoint checks run in parallel so independent channel waits overlap', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'osprey-release-smoke-par-'));
+  try {
+    // Deterministic 4-way barrier: each channel marks itself started and waits
+    // until all four channels have entered curl simultaneously. Serial execution
+    // blocks on channel 1 and exits 99; parallel execution unblocks immediately.
+    fs.writeFileSync(path.join(dir, 'curl'), `#!/usr/bin/env bash
+barrier() {
+  touch "${dir}/seen-$1"
+  for _ in $(seq 1 200); do
+    [ -f "${dir}/seen-marketplace" ] && [ -f "${dir}/seen-openvsx" ] && [ -f "${dir}/seen-site" ] && [ -f "${dir}/seen-fly" ] && return 0
+    sleep 0.05
+  done
+  echo "barrier timeout waiting for all 4 channels (at $1)" >&2
+  exit 99
+}
+case "$*" in
+  *marketplace.visualstudio.com*) barrier marketplace && printf '%s' '${JSON.stringify({ results: [{ extensions: [{ versions: [{ version: VERSION }] }] }] })}' ;;
+  *open-vsx.org*) barrier openvsx && printf '200' ;;
+  *docs/releases/*) barrier site && printf '<h2>v${VERSION}</h2>\\n' ;;
+  *osprey.fly.dev/api/run*) printf '%s' '${JSON.stringify({ programOutput: 'smoke 5\n' })}' ;;
+  *osprey.fly.dev/api*) barrier fly && printf '%s' '${JSON.stringify({ compiler: `osprey ${VERSION}\ncommit ${COMMIT.slice(0, 8)}` })}' ;;
+  *) exit 22 ;;
+esac
+`, { mode: 0o755 });
+    const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, SMOKE_PROPAGATION_MINUTES: '0', SMOKE_POLL_SECONDS: '1' };
+    const run = spawnSync('bash', [SCRIPT, 'endpoints', VERSION, COMMIT], { env, encoding: 'utf8', timeout: 30_000 });
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+    assert.equal((run.stdout + run.stderr).match(/^ok: /gm).length, 4);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

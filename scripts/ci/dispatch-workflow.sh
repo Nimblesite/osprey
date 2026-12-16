@@ -7,7 +7,7 @@ set -euo pipefail
 WORKFLOW=${1:?usage: dispatch-workflow.sh <workflow> <label> [gh workflow run args...]}
 LABEL=${2:?usage: dispatch-workflow.sh <workflow> <label> [gh workflow run args...]}
 shift 2
-POLL_SECONDS=${DISPATCH_POLL_SECONDS:-20}
+POLL_SECONDS=${DISPATCH_POLL_SECONDS:-10}
 
 url=$(gh workflow run "$WORKFLOW" "$@" | grep -oE 'https://[^ ]+/actions/runs/[0-9]+')
 run=${url##*/}

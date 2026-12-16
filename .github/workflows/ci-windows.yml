@@ -190,11 +190,28 @@ jobs:
 
       # Each invocation recursively exercises both Default and ML programs with
       # internal assertions, including cross-feature interaction scenarios.
+      # GC and ARC run in parallel sibling jobs (`windows-core` and `windows-core-arc`)
+      # so the two ~4.5 min corpora overlap instead of running serially.
       - name: Core language assertion corpus — GC
         shell: msys2 {0}
         run: |
           set -euo pipefail
           OSPREY_TEST_JOBS=1 ./target/release/osprey.exe test src/osprey/tests --memory=gc
+
+  windows-core-arc:
+    name: Windows Core Assertion Corpus — ARC
+    needs: [changes, windows-build]
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup-windows-msys2
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: osprey-windows
 
       - name: Core language assertion corpus — ARC
         shell: msys2 {0}

@@ -140,7 +140,17 @@ jobs:
 
       - name: Build Apple app runtime archives
         if: runner.os == 'macOS'
+        env:
+          MAKEFLAGS: -j6
         run: make _runtime_ios _runtime_ios_sim _runtime_macos
+
+      - name: Cache Homebrew downloads for KLEE (Linux/macOS)
+        if: runner.os != 'Windows'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/homebrew-cache
+          key: ${{ runner.os }}-${{ runner.arch }}-brew-klee-v1
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-brew-klee-
 
       # `osprey hunt` links this bitcode and its GC-root pass at run time
       # [SYMEX-RUNTIME-BITCODE]. `_runtime_klee` skips quietly without KLEE, so
@@ -149,6 +159,11 @@ jobs:
       - name: Build Hunt's symbolic runtime (Linux/macOS)
         if: runner.os != 'Windows'
         shell: bash
+        env:
+          HOMEBREW_CACHE: ${{ runner.temp }}/homebrew-cache
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          HOMEBREW_NO_ENV_HINTS: "1"
         run: |
           set -euo pipefail
           brew="$(command -v brew || echo /home/linuxbrew/.linuxbrew/bin/brew)"
@@ -160,10 +175,22 @@ jobs:
 
       # ---- Windows: MSYS2 (MinGW C runtime) + cargo -------------------------
       - name: Install Rust (Windows)
+        id: rust-win
         if: runner.os == 'Windows'
         uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: 1.100.1
+      - name: Cache cargo registry + target (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-cargo-osprey-${{ steps.rust-win.outputs.cachekey }}-${{ hashFiles('src/toolchain/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-osprey-
       - name: Setup MSYS2 (Windows)
         if: runner.os == 'Windows'
         uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
@@ -188,16 +215,26 @@ jobs:
           make _runtime CC=gcc AR=ar SHELL=/usr/bin/bash MKDIR='mkdir -p'
           cargo build --manifest-path src/toolchain/Cargo.toml --release -p osprey-cli
 
+      - name: Cache WASI sysroot (Linux/macOS)
+        if: runner.os != 'Windows'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/wasi-sysroot-${{ env.WASI_SDK_VERSION }}
+          key: wasi-sysroot-${{ env.WASI_SDK_VERSION }}
+
       - name: Build wasm runtime archives (macOS)
         if: runner.os == 'macOS'
         shell: bash
         run: |
           set -euo pipefail
-          curl -fsSL -o /tmp/wasi-sysroot.tar.gz \
-            "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION}/wasi-sysroot-${WASI_SDK_VERSION}.0.tar.gz"
-          mkdir -p /tmp/wasi-sysroot
-          tar -xzf /tmp/wasi-sysroot.tar.gz -C /tmp/wasi-sysroot --strip-components=1
-          export OSPREY_WASI_SYSROOT=/tmp/wasi-sysroot
+          sysroot="${RUNNER_TEMP}/wasi-sysroot-${WASI_SDK_VERSION}"
+          if [ ! -d "$sysroot/lib/wasm32-wasip1" ]; then
+            curl -fsSL -o /tmp/wasi-sysroot.tar.gz \
+              "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION}/wasi-sysroot-${WASI_SDK_VERSION}.0.tar.gz"
+            mkdir -p "$sysroot"
+            tar -xzf /tmp/wasi-sysroot.tar.gz -C "$sysroot" --strip-components=1
+          fi
+          export OSPREY_WASI_SYSROOT="$sysroot"
           make _runtime_wasm
 
       - name: Build wasm runtime archives (Linux)
@@ -205,12 +242,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get install -y lld
-          curl -fsSL -o /tmp/wasi-sysroot.tar.gz \
-            "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION}/wasi-sysroot-${WASI_SDK_VERSION}.0.tar.gz"
-          sudo mkdir -p /opt/wasi-sdk/share/wasi-sysroot
-          sudo tar -xzf /tmp/wasi-sysroot.tar.gz -C /opt/wasi-sdk/share/wasi-sysroot --strip-components=1
-          export OSPREY_WASI_SYSROOT=/opt/wasi-sdk/share/wasi-sysroot
+          sudo apt-get -o Dir::Cache::Archives="$HOME/.cache/osprey-apt" -o APT::Keep-Downloaded-Packages=true install -y lld
+          sudo chown -R "$(id -u):$(id -g)" "$HOME/.cache/osprey-apt"
+          sysroot="${RUNNER_TEMP}/wasi-sysroot-${WASI_SDK_VERSION}"
+          if [ ! -d "$sysroot/lib/wasm32-wasip1" ]; then
+            curl -fsSL -o /tmp/wasi-sysroot.tar.gz \
+              "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION}/wasi-sysroot-${WASI_SDK_VERSION}.0.tar.gz"
+            mkdir -p "$sysroot"
+            tar -xzf /tmp/wasi-sysroot.tar.gz -C "$sysroot" --strip-components=1
+          fi
+          export OSPREY_WASI_SYSROOT="$sysroot"
           make _runtime_wasm
 
       # ---- Verify version contract [SWR-VERSION-CLI-OUTPUT] ------------------
@@ -541,17 +582,20 @@ jobs:
     # release). build_matrix is guaranteed true here, so the bundled binary is
     # rebuilt at the new tag version.
     if: ${{ needs.scope.outputs.vsix == 'true' }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     # Matches the build job: every target is blocking, and a failing leg still
     # lets its siblings finish so one run shows every platform's result.
+    # Packaging is pure TypeScript + vsce zip around the already-built native
+    # tarball, so running all three legs on ubuntu-latest avoids Windows/macOS
+    # runner spin-up and uncached installs.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15,      target: darwin-arm64, artifact: darwin-arm64 }
+          - { target: darwin-arm64, artifact: darwin-arm64 }
           # darwin-x64 dropped — see the build matrix note (no Intel runner).
-          - { os: ubuntu-latest, target: linux-x64,    artifact: linux-x64 }
-          - { os: windows-latest, target: win32-x64,   artifact: win32-x64 }
+          - { target: linux-x64,    artifact: linux-x64 }
+          - { target: win32-x64,    artifact: win32-x64 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The extension icon is copied from this LFS-stored logo; without it the
@@ -561,7 +605,10 @@ jobs:
         shell: bash
         run: git lfs install --local && git lfs pull --include="src/toolchain/website/src/assets/images/logo.png,src/toolchain/vscode-extension/media/**"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: '20' }
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: src/toolchain/vscode-extension/package-lock.json
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-${{ matrix.artifact }}
@@ -588,13 +635,13 @@ jobs:
       - name: Install deps + stamp package.json
         working-directory: src/toolchain/vscode-extension
         run: |
-          npm install
+          npm ci
           npm version "${{ needs.version.outputs.version }}" --no-git-tag-version --allow-same-version
           npm run compile
       - name: Package VSIX
         working-directory: src/toolchain/vscode-extension
         run: |
-          node scripts/verify-package-client.mjs
+          node scripts/verify-package-client.mjs --target ${{ matrix.target }}
           npx vsce package --target ${{ matrix.target }}
           node scripts/verify-readme.mjs osprey-${{ matrix.target }}-${{ needs.version.outputs.version }}.vsix
       - name: Verify bundled binary is inside the VSIX
@@ -602,7 +649,7 @@ jobs:
         working-directory: src/toolchain/vscode-extension
         run: |
           set -euo pipefail
-          exe=""; [ "${{ runner.os }}" = "Windows" ] && exe=".exe"
+          exe=""; [[ "${{ matrix.target }}" == win32-* ]] && exe=".exe"
           # The Windows runner image ships no unzip; every runner has Python's zipfile.
           py=$(command -v python3 || command -v python)
           "$py" -c 'import sys, zipfile; print("\n".join(zipfile.ZipFile(sys.argv[1]).namelist()))' ./*.vsix > "$RUNNER_TEMP/vsix-files.txt"
@@ -732,7 +779,7 @@ jobs:
           git fetch --quiet origin main
           git diff --quiet "${{ github.ref_name }}" origin/main -- src/toolchain/website src/osprey/packages/issue_graph ||
             { echo "::error title=Website not released::main has moved past ${{ github.ref_name }} in website/issue-graph; tag main's HEAD instead"; exit 1; }
-          scripts/ci/dispatch-workflow.sh deploy-pages.yml "Website deploy" --ref main
+          scripts/ci/dispatch-workflow.sh deploy-pages.yml "Website deploy" --ref main -f release_tag="${{ github.ref_name }}"
 
   deploy-webcompiler:
     name: Deploy web compiler

@@ -17,6 +17,7 @@ COMMIT=${3:?commit sha}
 SHORT=${COMMIT:0:8}
 REPO=Nimblesite/osprey
 DEADLINE=$((SECONDS + ${SMOKE_PROPAGATION_MINUTES:-30} * 60))
+POLL_SECONDS=${SMOKE_POLL_SECONDS:-10}
 EXPECTED_RUN="smoke 5"
 
 fail() { echo "::error title=Release smoke ($CHANNEL)::$*"; exit 1; }
@@ -26,7 +27,7 @@ eventually() {
   local what=$1; shift
   until "$@"; do
     [ "$SECONDS" -lt "$DEADLINE" ] || fail "$what"
-    echo "waiting: $what"; sleep 30
+    echo "waiting: $what"; sleep "$POLL_SECONDS"
   done
   echo "ok: $what"
 }
@@ -100,10 +101,26 @@ webcompiler_is_release() {
 }
 
 smoke_endpoints() {
-  eventually "VS Code Marketplace serves nimblesite.osprey $VERSION" marketplace_serves
-  eventually "Open VSX serves nimblesite.osprey $VERSION" openvsx_serves
-  eventually "https://www.ospreylang.dev/docs/releases/ lists v$VERSION" site_lists_release
-  eventually "https://osprey.fly.dev runs osprey $VERSION commit $SHORT" webcompiler_is_release
+  local dir status=0 idx=0 pid
+  local pids=() logs=()
+  dir=$(mktemp -d)
+  trap 'rm -rf "$dir"' RETURN
+  for spec in \
+    "marketplace_serves|VS Code Marketplace serves nimblesite.osprey $VERSION" \
+    "openvsx_serves|Open VSX serves nimblesite.osprey $VERSION" \
+    "site_lists_release|https://www.ospreylang.dev/docs/releases/ lists v$VERSION" \
+    "webcompiler_is_release|https://osprey.fly.dev runs osprey $VERSION commit $SHORT"; do
+    local fn=${spec%%|*} label=${spec#*|} log="$dir/$idx.log"
+    idx=$((idx + 1))
+    logs+=("$log")
+    ( eventually "$label" "$fn" ) >"$log" 2>&1 &
+    pids+=("$!")
+  done
+  for idx in "${!pids[@]}"; do
+    wait "${pids[$idx]}" || status=1
+    cat "${logs[$idx]}"
+  done
+  return "$status"
 }
 
 case "$CHANNEL" in

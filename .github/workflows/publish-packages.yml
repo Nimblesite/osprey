@@ -44,13 +44,32 @@ jobs:
           REQUESTED: ${{ inputs.packages }}
         run: |
           set -euo pipefail
-          names=()
+          checked=()
           for name in $REQUESTED; do
             case "$name" in *[!a-z0-9_]*|'') echo "::error::package name '$name' is not a directory name"; exit 1;; esac
             [ -f "src/osprey/packages/$name/osprey.toml" ] || { echo "::error::src/osprey/packages/$name has no osprey.toml"; exit 1; }
             ! grep -qxF "$name" src/osprey/packages/unpublished.txt || { echo "::error::$name is listed in src/osprey/packages/unpublished.txt and must not be published"; exit 1; }
-            # [PACKAGE-PUBLISH-ON-CHANGE] The registry refuses source it already serves.
-            verdict=$(node scripts/ci/package-source.mjs "$name")
+            checked+=("$name")
+          done
+          # [PACKAGE-PUBLISH-ON-CHANGE] Check each package against the public catalog in parallel (up to 8 at once).
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          pids=()
+          rc=0
+          for name in "${checked[@]}"; do
+            node scripts/ci/package-source.mjs "$name" >"$tmp/$name" &
+            pids+=("$!")
+            if [ "${#pids[@]}" -ge 8 ]; then
+              for pid in "${pids[@]}"; do wait "$pid" || rc=1; done
+              pids=()
+              [ "$rc" -eq 0 ] || exit 1
+            fi
+          done
+          for pid in "${pids[@]}"; do wait "$pid" || rc=1; done
+          [ "$rc" -eq 0 ] || exit 1
+          names=()
+          for name in "${checked[@]}"; do
+            verdict=$(cat "$tmp/$name")
             echo "::notice::$name: $verdict"
             case "$verdict" in live\ *) continue;; esac
             names+=("\"$name\"")
