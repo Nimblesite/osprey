@@ -1,6 +1,6 @@
 ---
 name: release-review
-description: Adversarial review of the current branch (or main) against the last Osprey release, hunting regressions, memory-safety holes and weakened tests. Files each confirmed released bug as a GitHub issue. Use when the user says "release review", "adversarial review", "regression review", "review against the release", or before cutting a release.
+description: Adversarial review of the current branch (or main) against the last Osprey release, hunting regressions, memory-safety holes and weakened tests. Files each confirmed released bug as a GitHub issue. Use when the user says "release review", "adversarial review", "regression review", "review against the release", and always before a release branch is merged, never after.
 ---
 
 # Release Review
