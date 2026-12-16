@@ -12,6 +12,7 @@ import {
   assertRejectParity,
   assertSweepClean,
   knownGaps,
+  parseCliArgs,
   runParity,
 } from './test-editor-parity.mjs';
 
@@ -236,13 +237,193 @@ test('#583: completely empty git index fails loudly', async () => {
 test('the main checkout never narrows: a corpus missing from its index fails instead of dropping the floors', async () => {
   const root = makeTempRepo({ 'src/osprey/examples/app/main.ospml': 'main () = 0\n' });
   try {
-    const run = () => runParity({
+    for (const home of [root, `${root}${path.sep}`]) {
+      const run = () => runParity({
+        root,
+        home,
+        sweep: async () => new Map([[uri(root, 'src/osprey/examples/app/main.ospml'), []]]),
+        open: async () => new Map(),
+      });
+      await assert.rejects(run, /book examples and corpus tests are not in this checkout's git index/);
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('#591: overlaid workspace with .split/paths (file or symlink) narrows even when root === home', async () => {
+  const realOverlay = makeTempRepo(
+    {
+      'src/osprey/examples/app/main.ospml': 'main () = 0\n',
+      'src/osprey/tests/untracked.osp': 'broken\n',
+      '.split/paths': 'src/osprey/examples/app\n',
+    },
+    ['src/osprey/examples/app/main.ospml'],
+  );
+  const splitTarget = fs.mkdtempSync(path.join(os.tmpdir(), 'osprey-split-target-'));
+  fs.writeFileSync(path.join(splitTarget, 'paths'), 'src/osprey/packages/native\n');
+  const symlinkOverlay = makeTempRepo(
+    { 'src/osprey/packages/native/lib.ospml': 'ok () = 1\n' },
+    ['src/osprey/packages/native/lib.ospml'],
+  );
+  fs.symlinkSync(splitTarget, path.join(symlinkOverlay, '.split'));
+  try {
+    for (const [root, trackedFile] of [
+      [realOverlay, 'src/osprey/examples/app/main.ospml'],
+      [symlinkOverlay, 'src/osprey/packages/native/lib.ospml'],
+    ]) {
+      let openCalled = false;
+      const result = await runParity({
+        root,
+        home: `${root}${path.sep}`,
+        sweep: async () => new Map([
+          [uri(root, trackedFile), []],
+          [uri(root, 'src/osprey/tests/untracked.osp'), ['1:0: untracked error']],
+        ]),
+        open: async () => {
+          openCalled = true;
+          return new Map();
+        },
+      });
+      assert.equal(openCalled, false, root);
+      assert.equal(result.narrowed, true, root);
+      assert.equal(result.swept, 1, root);
+      assert.equal(result.rejects, 0, root);
+
+      await assert.rejects(
+        () => runParity({
+          root,
+          home: root,
+          sweep: async () => new Map([[uri(root, trackedFile), ['1:0: real error']]]),
+          open: async () => new Map(),
+        }),
+        /The editor shows errors the compiler does not/,
+      );
+    }
+  } finally {
+    fs.rmSync(realOverlay, { recursive: true, force: true });
+    fs.rmSync(symlinkOverlay, { recursive: true, force: true });
+    fs.rmSync(splitTarget, { recursive: true, force: true });
+  }
+});
+
+test('#591: empty, directory, or broken .split/paths never bypasses the main-checkout floor guard', async () => {
+  const emptyPaths = makeTempRepo(
+    { 'src/osprey/examples/app/main.ospml': 'main () = 0\n', '.split/paths': '   \n' },
+    ['src/osprey/examples/app/main.ospml'],
+  );
+  const dirPaths = makeTempRepo(
+    { 'src/osprey/examples/app/main.ospml': 'main () = 0\n' },
+    ['src/osprey/examples/app/main.ospml'],
+  );
+  fs.mkdirSync(path.join(dirPaths, '.split/paths'), { recursive: true });
+  const brokenLink = makeTempRepo(
+    { 'src/osprey/examples/app/main.ospml': 'main () = 0\n' },
+    ['src/osprey/examples/app/main.ospml'],
+  );
+  fs.symlinkSync(path.join(brokenLink, 'does-not-exist'), path.join(brokenLink, '.split'));
+  try {
+    for (const root of [emptyPaths, dirPaths, brokenLink]) {
+      await assert.rejects(
+        () => runParity({
+          root,
+          home: root,
+          sweep: async () => new Map([[uri(root, 'src/osprey/examples/app/main.ospml'), []]]),
+          open: async () => new Map(),
+        }),
+        /book examples and corpus tests are not in this checkout's git index/,
+        root,
+      );
+    }
+  } finally {
+    fs.rmSync(emptyPaths, { recursive: true, force: true });
+    fs.rmSync(dirPaths, { recursive: true, force: true });
+    fs.rmSync(brokenLink, { recursive: true, force: true });
+  }
+});
+
+test('#591: allowNarrowed opt-in and --allow-narrowed CLI flag permit narrowing when root === home', async () => {
+  const root = makeTempRepo({ 'src/osprey/examples/app/main.ospml': 'main () = 0\n' });
+  try {
+    const parsedDefault = parseCliArgs(['--compiler', '/tmp/osprey', '--root', root]);
+    assert.equal(parsedDefault.allowNarrowed, false);
+    assert.equal(parsedDefault.root, fs.realpathSync(root));
+
+    const parsedOptIn = parseCliArgs(['--compiler', '/tmp/osprey', '--root', root, '--allow-narrowed']);
+    assert.equal(parsedOptIn.allowNarrowed, true);
+
+    await assert.rejects(
+      () => runParity({
+        root,
+        home: root,
+        allowNarrowed: false,
+        sweep: async () => new Map([[uri(root, 'src/osprey/examples/app/main.ospml'), []]]),
+        open: async () => new Map(),
+      }),
+      /book examples and corpus tests are not in this checkout's git index/,
+    );
+
+    const result = await runParity({
       root,
       home: root,
+      allowNarrowed: true,
       sweep: async () => new Map([[uri(root, 'src/osprey/examples/app/main.ospml'), []]]),
       open: async () => new Map(),
     });
-    await assert.rejects(run, /book examples and corpus tests are not in this checkout's git index/);
+    assert.equal(result.narrowed, true);
+    assert.equal(result.swept, 1);
+    assert.equal(result.rejects, 0);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('#591: CLI process enforces the guard on root === home (even with --root .) and lets .split/paths or --allow-narrowed reach the compiler', () => {
+  const scriptSrc = fs.readFileSync(path.resolve('scripts/ci/test-editor-parity.mjs'), 'utf8');
+  const sessionSrc = fs.readFileSync(path.resolve('scripts/ci/lsp-session.mjs'), 'utf8');
+  const root = makeTempRepo(
+    {
+      'src/osprey/examples/app/main.ospml': 'main () = 0\n',
+      'scripts/ci/test-editor-parity.mjs': scriptSrc,
+      'scripts/ci/lsp-session.mjs': sessionSrc,
+    },
+    ['src/osprey/examples/app/main.ospml'],
+  );
+  const script = path.join(root, 'scripts/ci/test-editor-parity.mjs');
+  const missingCompiler = path.join(root, 'no-such-osprey-binary');
+  const runCli = (args) => execFileSync(process.execPath, [script, '--compiler', missingCompiler, ...args], {
+    cwd: root,
+    encoding: 'utf8',
+    stdio: 'pipe',
+  });
+  try {
+    for (const extraArgs of [[], ['--root', root], ['--root', '.']]) {
+      assert.throws(
+        () => runCli(extraArgs),
+        (err) => {
+          assert.match(err.stderr, /book examples and corpus tests are not in this checkout's git index/);
+          return true;
+        },
+      );
+    }
+    assert.throws(
+      () => runCli(['--allow-narrowed']),
+      (err) => {
+        assert.match(err.stderr, /ENOENT/);
+        assert.doesNotMatch(err.stderr, /cannot narrow here/);
+        return true;
+      },
+    );
+    fs.mkdirSync(path.join(root, '.split'), { recursive: true });
+    fs.writeFileSync(path.join(root, '.split/paths'), 'src/osprey/examples/app\n');
+    assert.throws(
+      () => runCli([]),
+      (err) => {
+        assert.match(err.stderr, /ENOENT/);
+        assert.doesNotMatch(err.stderr, /cannot narrow here/);
+        return true;
+      },
+    );
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
