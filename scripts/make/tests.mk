@@ -1,6 +1,6 @@
 # --- rust (src/toolchain/crates/) ---------------------------------------------------------
-# cargo test is fail-fast at the binary level by
-# default (a failing test binary aborts the run); coverage via cargo-llvm-cov.
+# `--no-fail-fast` runs every test binary, as the CI shards do, so one run names every failure;
+# any failure still fails the target. Coverage via cargo-llvm-cov.
 # `--profile ci` is the workspace's fast-compile profile (see src/toolchain/Cargo.toml).
 # `_runtime_wasm_direct` (which builds `_runtime_wasm` first) is a prerequisite: osprey-wasm's
 # tests and the wasm32-direct CLI tests join with its runtime modules, and the coverage gate below already

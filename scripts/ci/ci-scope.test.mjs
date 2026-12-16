@@ -426,7 +426,7 @@ test('the KLEE engine gates stay out of CI and make ci; the mock oracle and know
 test('the Rust shards run every test: each name the rest skips, another shard selects', () => {
   assert.match(rustJob, /run: make _test_rust_shard RUST_SHARD=\$\{\{ matrix\.shard \}\}/)
   assert.match(rustJob, /shard: \[packages, corpus, rest\]/)
-  assert.match(testsMk, /cargo llvm-cov --manifest-path src\/toolchain\/Cargo\.toml --workspace --profile ci --lcov/)
+  assert.match(testsMk, /cargo llvm-cov --manifest-path src\/toolchain\/Cargo\.toml --workspace --profile ci --no-fail-fast --lcov/)
   // The only skip outside the shards is the CIRCUIT BREAKER's (#561) named downstream list.
   for (const line of testsMk.split('\n').filter((text) => /cargo llvm-cov/.test(text))) {
     assert.doesNotMatch(line.replace(' -- $(addprefix --skip ,$(RUST_SKIP_DOWNSTREAM))', ''), /--exclude|--skip/, line)
