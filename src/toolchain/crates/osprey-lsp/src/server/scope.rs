@@ -209,13 +209,14 @@ impl Scope {
             })
             .cloned()
             .partition::<Vec<_>, _>(|uri| self.open.contains(uri));
-        self.burst.retain(|uri| documents.contains(uri));
         if affected.is_some() {
+            self.burst.retain(|uri| documents.contains(uri));
             self.pending
                 .retain(|uri| documents.contains(uri) && closed.binary_search(uri).is_err());
             self.burst
                 .hold(open.drain(..).chain(closed), Instant::now());
         } else {
+            self.burst = burst::Burst::default();
             self.pending = closed.into();
         }
         self.published = documents;

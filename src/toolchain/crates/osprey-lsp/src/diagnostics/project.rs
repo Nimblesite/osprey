@@ -141,7 +141,9 @@ pub(crate) fn manifest_errors(
         return Vec::new();
     };
     let root = file.parent().unwrap_or(&file);
-    let errors = osprey_project::discover(root).err().unwrap_or_default();
+    let errors = osprey_project::discover_manifest(root, Some(text))
+        .err()
+        .unwrap_or_default();
     project_errors(text, &file, &errors, encoding)
 }
 

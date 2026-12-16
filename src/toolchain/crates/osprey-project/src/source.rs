@@ -24,12 +24,18 @@ pub fn opted_in_source(path: &Path, flavor: &str) -> bool {
 }
 
 /// Discover Osprey sources and explicitly selected Python- and TypeScript-flavor files.
-pub(crate) fn discover(root: &Path, config: &ProjectConfig) -> Result<Vec<PathBuf>, ProjectError> {
+/// When `manifest` is `Some`, missing `source_roots` are located in that in-memory
+/// buffer rather than re-reading `osprey.toml` from disk.
+pub(crate) fn discover_with_manifest(
+    root: &Path,
+    config: &ProjectConfig,
+    manifest: Option<&str>,
+) -> Result<Vec<PathBuf>, ProjectError> {
     let mut paths = Vec::new();
     for source_root in &config.source_roots {
         let path = root.join(source_root);
         if !path.exists() {
-            return Err(missing_source_root(root, source_root));
+            return Err(missing_source_root(root, source_root, manifest));
         }
         DISCOVERY.visit(&path, &mut paths, &ProjectError::io)?;
     }
@@ -46,23 +52,34 @@ pub(crate) fn discover(root: &Path, config: &ProjectConfig) -> Result<Vec<PathBu
         .collect())
 }
 
+#[cfg(test)]
+fn discover(root: &Path, config: &ProjectConfig) -> Result<Vec<PathBuf>, ProjectError> {
+    discover_with_manifest(root, config, None)
+}
+
 /// A source root the manifest at `root` lists but the disk lacks: the manifest's error, naming the
 /// root as written [PROJECT-SOURCES].
-fn missing_source_root(root: &Path, source_root: &Path) -> ProjectError {
+fn missing_source_root(root: &Path, source_root: &Path, manifest: Option<&str>) -> ProjectError {
     ProjectError {
         message: format!(
             "The source root `{}` in osprey.toml does not exist. Remove it from `source_roots`, or create it.",
             source_root.display()
         ),
         path: Some(root.join("osprey.toml")),
-        line: listed_at(root, source_root),
+        line: listed_at(root, source_root, manifest),
         column: None,
     }
 }
 
 /// The manifest line that lists `source_root`.
-fn listed_at(root: &Path, source_root: &Path) -> Option<usize> {
-    let text = std::fs::read_to_string(root.join("osprey.toml")).ok()?;
+fn listed_at(root: &Path, source_root: &Path, manifest: Option<&str>) -> Option<usize> {
+    let owned;
+    let text = if let Some(text) = manifest {
+        text
+    } else {
+        owned = std::fs::read_to_string(root.join("osprey.toml")).ok()?;
+        &owned
+    };
     let spelled = ['"', '\''].map(|quote| format!("{quote}{}{quote}", source_root.display()));
     text.lines()
         .enumerate()

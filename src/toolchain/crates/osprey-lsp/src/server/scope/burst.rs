@@ -33,6 +33,9 @@ impl Burst {
 
     pub(super) fn retain(&mut self, keep: impl Fn(&String) -> bool) {
         self.documents.retain(keep);
+        if self.documents.is_empty() {
+            self.span = None;
+        }
     }
 
     /// When the held documents are due; `None` when nothing is held.
@@ -83,5 +86,22 @@ mod tests {
         assert_eq!(held(&mut burst, start + LONGEST), ["c"]);
         burst.hold(Vec::new(), now);
         assert_eq!(burst.due(), None, "a change that affects nothing waits");
+    }
+
+    #[test]
+    fn retaining_nothing_clears_the_burst_span() {
+        let start = Instant::now();
+        let mut burst = Burst::default();
+        burst.hold(["a".to_string()], start);
+        burst.retain(|_| false);
+        assert_eq!((burst.due(), burst.len()), (None, 0));
+        burst.hold(["b".to_string()], start + LONGEST);
+        assert_eq!(burst.due(), Some(start + LONGEST + QUIET));
+        assert_eq!(held(&mut burst, start + LONGEST), NONE);
+        assert_eq!(held(&mut burst, start + LONGEST + QUIET), ["b"]);
+        burst.hold(["c".to_string(), "d".to_string()], start);
+        burst.retain(|uri| uri == "d");
+        assert_eq!(burst.due(), Some(start + QUIET));
+        assert_eq!(held(&mut burst, start + QUIET), ["d"]);
     }
 }

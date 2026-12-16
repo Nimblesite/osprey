@@ -142,3 +142,28 @@ async fn a_burst_of_saves_is_checked_when_it_settles() -> Result<(), Box<dyn std
     std::fs::remove_dir_all(root)?;
     Ok(())
 }
+
+/// A full workspace refresh re-checks every document once and drops any
+/// pending burst, so held open and closed files are never published twice.
+#[tokio::test]
+async fn a_full_refresh_clears_a_pending_burst_instead_of_rechecking_it(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let root = workspace("refresh_clears_burst")?;
+    let mut h = swept(&root).await?;
+    let (closed, open) = (source(&root, 2, 0), source(&root, 2, 1));
+    let (closed_uri, open_uri) = (sweep_uri(&closed)?, sweep_uri(&open)?);
+    drop(h.open_at(&open_uri, &text(2, 1, 1)).await);
+    drop(settled(&mut h, 806).await);
+    std::fs::write(&closed, text(2, 0, 99))?;
+    changed(&mut h, std::slice::from_ref(&closed)).await?;
+    let cfg = json!({"settings": {"osprey": {}}});
+    h.notify("workspace/didChangeConfiguration", cfg).await;
+    let reports = settled(&mut h, 807).await;
+    for uri in [&closed_uri, &open_uri] {
+        let count = reports.iter().filter(|r| r["uri"] == *uri).count();
+        assert_eq!(count, 1, "{uri} published {count} times after refresh");
+    }
+    h.shutdown_and_exit().await;
+    std::fs::remove_dir_all(root)?;
+    Ok(())
+}

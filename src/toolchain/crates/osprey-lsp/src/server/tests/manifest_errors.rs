@@ -153,3 +153,68 @@ async fn an_open_source_reports_its_broken_manifest() -> Result<(), Box<dyn std:
     }
     Ok(())
 }
+
+/// Replace an open manifest buffer without saving to disk and return its diagnostics.
+async fn edited(
+    h: &mut Harness,
+    uri: &str,
+    version: i64,
+    text: &str,
+    barrier: i64,
+) -> Vec<(u64, String)> {
+    let params = json!({
+        "textDocument": {"uri": uri, "version": version},
+        "contentChanges": [{"text": text}],
+    });
+    h.notify("textDocument/didChange", params).await;
+    let reports = settled(h, barrier).await;
+    latest(&reports, uri).unwrap_or_else(|| panic!("{uri} never reported: {reports:?}"))
+}
+
+/// Unsaved `didChange` edits to an open `osprey.toml` diagnose the live buffer
+/// (both syntax errors and missing `source_roots`), clear when fixed before
+/// saving, and revert to the on-disk file when closed without saving (#598).
+#[tokio::test]
+async fn an_unsaved_manifest_edit_reports_on_its_own_buffer(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let root = crate::testkit::scratch_dir("manifest_unsaved")?;
+    write(&root, SOURCES[1])?;
+    let manifest = root.join("osprey.toml");
+    let uri = sweep_uri(&manifest)?;
+    let mut h = Harness::start();
+    let folder = json!({"rootUri": sweep_uri(&root)?});
+    drop(h.request(920, "initialize", with_progress(folder)).await);
+    h.notify("initialized", json!({})).await;
+    assert_eq!(latest(&settled(&mut h, 921).await, &uri), Some(Vec::new()));
+    drop(h.open_at(&uri, GOOD).await);
+    drop(settled(&mut h, 922).await);
+    let mut version = 2;
+    for (text, line, needle) in FAULTS {
+        let found = edited(&mut h, &uri, version, text, 920 + version).await;
+        assert_eq!(std::fs::read_to_string(&manifest)?, GOOD);
+        assert_fault(&found, line, needle);
+        version += 1;
+        let cleared = edited(&mut h, &uri, version, GOOD, 920 + version).await;
+        assert_eq!(cleared, Vec::new(), "fixing {needle} in memory clears it");
+        version += 1;
+    }
+    let (broken_text, line, needle) = FAULTS[0];
+    assert_fault(
+        &edited(&mut h, &uri, version, broken_text, 940).await,
+        line,
+        needle,
+    );
+    h.notify("textDocument/didClose", text_doc(&uri)).await;
+    assert_eq!(latest(&settled(&mut h, 941).await, &uri), Some(Vec::new()));
+    // Reverse: broken on disk, fixed in memory, reverts to broken on close.
+    assert_fault(&saved(&mut h, &manifest, broken_text).await, line, needle);
+    drop(h.open_at(&uri, broken_text).await);
+    drop(settled(&mut h, 942).await);
+    assert_eq!(edited(&mut h, &uri, 2, GOOD, 943).await, Vec::new());
+    h.notify("textDocument/didClose", text_doc(&uri)).await;
+    let reverted = latest(&settled(&mut h, 944).await, &uri).expect("reverted");
+    assert_fault(&reverted, line, needle);
+    h.shutdown_and_exit().await;
+    std::fs::remove_dir_all(root)?;
+    Ok(())
+}
