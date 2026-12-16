@@ -384,6 +384,10 @@ theorem viewIntoCall_preserves (dst : Nat) (src : Val) (count : Int) :
       | succ _ => exact Preserves.fault _
     | pair _ _ => exact Preserves.fault _
 
+theorem loadSlot_preserves (b off : Nat) (blk : Blk) (elems : List Val) :
+    Preserves (loadSlot b off blk elems) := by
+  unfold loadSlot; preserve
+
 theorem loadAt_preserves (ty : Ty) (v : Val) : Preserves (loadAt ty v) := by
   cases v with
   | int _ | pair _ _ => exact Preserves.fault _
@@ -393,7 +397,18 @@ theorem loadAt_preserves (ty : Ty) (v : Val) : Preserves (loadAt ty v) := by
     split
     · apply Preserves.bind (touch_preserves _ _ _); intro _; exact Preserves.pure _
     · apply Preserves.bind (resolveList_preserves _); intro _; exact Preserves.pure _
+    · exact loadSlot_preserves _ _ _ _
     · exact loadRawCell_preserves _ _ _ _
+
+theorem fillCursor_preserves (source c off : Nat) : Preserves (fillCursor source c off) := by
+  have read := resolveList_preserves
+  have stored := storeAt_preserves
+  unfold fillCursor; simp only [forceNat_eq]; preserve
+
+theorem extListReadChunk_preserves (args : List Val) : Preserves (extListReadChunk args) := by
+  have tried := tryGetAt_preserves
+  have filled := fillCursor_preserves
+  unfold extListReadChunk; preserve
 
 theorem soleWhenMade_preserves (source made : Val) : Preserves (soleWhenMade source made) := by
   unfold soleWhenMade; preserve

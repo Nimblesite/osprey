@@ -18,6 +18,7 @@ theorem callExt_preserves (fuel : Nat) (name : Ext) (args : List Val) :
   have made := allocated_preserves
   have appended := appendTo_preserves
   have owned := extListAppendTakeOwned_preserves fuel
+  have chunk := extListReadChunk_preserves
   have counted := lengthOf_preserves
   have bounded := inBoundsOf_preserves
   have indexed := getAt_preserves
