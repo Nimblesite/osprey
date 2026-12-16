@@ -8,7 +8,8 @@
 //! record's stays anonymous, and the checker reports the mismatch.
 //! Implements [TYPE-RECORD-CONTEXT] and [FLAVOR-TS-UNIONS].
 use crate::mutate::{children_mut, statement_children_mut};
-use crate::{Expr, Program, Stmt, TypeExpr};
+use crate::{AstNode, Expr, Program, Stmt, TypeExpr};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The record type a context declares for an expression.
@@ -29,9 +30,12 @@ struct Declarations {
 }
 
 /// `program` with every object literal in a declared record context rewritten
-/// into that record's constructor.
+/// into that record's constructor; `program` itself when it has no such literal.
 #[must_use]
-pub fn elaborate(program: &Program) -> Program {
+pub fn elaborate(program: &Program) -> Cow<'_, Program> {
+    if !has_object_literal(program) {
+        return Cow::Borrowed(program);
+    }
     let mut declarations = Declarations::default();
     program
         .statements
@@ -41,7 +45,18 @@ pub fn elaborate(program: &Program) -> Program {
     for statement in &mut elaborated.statements {
         declarations.statement(statement);
     }
-    elaborated
+    Cow::Owned(elaborated)
+}
+
+fn has_object_literal(program: &Program) -> bool {
+    let mut pending: Vec<_> = program.statements.iter().map(AstNode::Statement).collect();
+    while let Some(node) = pending.pop() {
+        if matches!(node, AstNode::Expression(Expr::Object(_))) {
+            return true;
+        }
+        node.for_each_child(|child| pending.push(child));
+    }
+    false
 }
 
 impl Declarations {
