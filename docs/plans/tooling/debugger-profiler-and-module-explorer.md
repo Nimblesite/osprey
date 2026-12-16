@@ -77,10 +77,15 @@ Constraints beyond the contracts: debug mode never changes Osprey language seman
 
 ## LSP memory and lspkit upgrades
 
-Osprey pins `lspkit`, `lspkit-server` and `lsp-profiler` at 0.10.1 and `@nimblesite/lsp-profiler-ui` at ^0.10.1, on Rust 1.100.0 [TOOLCHAIN-RUST-PIN]. Keep these boundaries when upgrading: no sidecar correlator (Osprey reads with `read_message` on its own loop); no `CancellationHandle::register` without proving cancellation entries are reclaimed (`Dispatcher::dispatch` registers after finding a handler); handlers capture the engine, never the dispatcher [LSPKIT-UPGRADE-SOURCE]. `SourceCache::kept` retains each open document's project plus only the most recently loaded closed projects, and `an_open_shared_file_does_not_pin_its_dependents` and `the_sweep_releases_closed_projects_and_keeps_open_ones` in `src/toolchain/crates/osprey-lsp/src/project_cache.rs` stay the retention regressions [LSPKIT-UPGRADE-OSPREY-LEAK].
+Osprey pins `lspkit`, `lspkit-server` and `lsp-profiler` at 0.10.1 and `@nimblesite/lsp-profiler-ui` at ^0.10.1, on Rust 1.100.0 [TOOLCHAIN-RUST-PIN]. Keep these boundaries when upgrading: no sidecar correlator (Osprey reads with `read_message` on its own loop); no `CancellationHandle::register` without proving cancellation entries are reclaimed (`Dispatcher::dispatch` registers after finding a handler); handlers capture the engine, never the dispatcher [LSPKIT-UPGRADE-SOURCE]. `SourceCache::kept` retains each open document's project plus only the most recently loaded closed projects, and `an_open_shared_file_does_not_pin_its_dependents` and `the_sweep_releases_closed_projects_and_keeps_open_ones` in `src/toolchain/crates/osprey-lsp/src/project_cache/tests.rs` stay the retention regressions [LSPKIT-UPGRADE-OSPREY-LEAK].
 
+- [x] A batch of changed files searches each folder for its manifest once, without the source cache's lock, and a burst of saves is checked once it settles ([#384](https://github.com/Nimblesite/osprey/issues/384)). (`1b55868a6`)
+- [ ] (verify) On the released build, `osprey lsp` settles to idle in the Perception and osprey-packages workspaces while other programs save files: record CPU time over running time ([#384](https://github.com/Nimblesite/osprey/issues/384)).
 - [ ] (verify) An idle `osprey lsp` stays below the 128 MB live-heap limit after a diagnostics sweep of this repository (last measured 16.5 MiB live with v0.31.1): re-measure with `heap -s` and record the run [LSPKIT-UPGRADE-OSPREY-LEAK].
 
 ## Module explorer
 
+- [x] The manifest reader accepts TOML literal strings, `'…'` ([#610](https://github.com/Nimblesite/osprey/issues/610)). (`4b3eb847a`)
+- [ ] The Modules rows read `'…'` strings too: `client/src/module-projects.ts` still matches only `"…"` ([#610](https://github.com/Nimblesite/osprey/issues/610)).
+- [x] The source graph accepts every project `--check` accepts ([#614](https://github.com/Nimblesite/osprey/issues/614)). (`5317102e0`)
 - [ ] With no lock file, each dependency shows the constraint from its `osprey.toml` entry, in its description and hover; a project with no dependencies shows `No dependencies`, not the lock warning ([#597](https://github.com/Nimblesite/osprey/issues/597)).
