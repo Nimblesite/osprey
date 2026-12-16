@@ -55,6 +55,8 @@ fn compile_err(src: &str) -> CodegenError {
     compile_program(&parsed(src, Flavor::Default)).unwrap_err()
 }
 
+#[path = "ir_tests/accumulators.rs"]
+mod accumulators;
 #[path = "ir_tests/gpu.rs"]
 mod gpu;
 #[path = "ir_tests/local_try.rs"]

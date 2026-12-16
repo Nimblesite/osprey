@@ -104,6 +104,9 @@ OspreyList *osprey_list_sort(OspreyList *l);
 OspreyListBuilder *osprey_list_builder_new_of(int elem_managed);
 /* TRANSFERS `v` and latches the builder's element kind. */
 void osprey_list_builder_push_of(OspreyListBuilder *b, int64_t v,
+/* osprey_list_prepend_take on the list this loop's last prepend returned, which
+ * the compiler proved the loop alone holds: extended in place, uncounted. */
+OspreyList *osprey_list_prepend_owned(OspreyList *l, int64_t v, int elem_managed);
                                  int elem_managed);
 /* Dups `v` first: for elements BORROWED out of another container. */
 void osprey_list_builder_push_borrowed(OspreyListBuilder *b, int64_t v);

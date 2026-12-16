@@ -38,7 +38,7 @@ fn statement_value(stmt: &Stmt) -> Option<&Expr> {
 /// The reads `value` makes, with each read of a borrower counted against every
 /// binding it borrows from: storing the borrower stores their value.
 fn reads_of(cg: &Codegen, value: &Expr) -> Reads {
-    let mut reads = Reads::of(value);
+    let mut reads = Reads::of(value, crate::tco::accumulator::builtins_stand(cg));
     let borrowed: Vec<(String, u8)> = reads
         .counted()
         .flat_map(|(name, many)| {

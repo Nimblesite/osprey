@@ -343,8 +343,10 @@ fn fold(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
 fn fold_range(cg: &mut Codegen, source: &Expr, args: &[Expr]) -> Result<Value> {
     let range = gen_expr(cg, source)?;
     let (acc, tmpl, combine) = acc_seed(cg, args)?;
-    each_range_elem(cg, &range, |cg, elem| {
-        acc_step(cg, &acc, &tmpl, &combine, elem)
+    crate::tco::accumulator::owning_fold(cg, &combine, |cg| {
+        each_range_elem(cg, &range, |cg, elem| {
+            acc_step(cg, &acc, &tmpl, &combine, elem)
+        })
     })?;
     Ok(acc_result(cg, &acc, &tmpl))
 }
@@ -487,8 +489,10 @@ fn fold_list(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
     }
     let l = list_arg(cg, args, 0)?;
     let (acc, tmpl, combine) = acc_seed(cg, args)?;
-    each_list_elem(cg, &l, |cg, _, elem| {
-        acc_step(cg, &acc, &tmpl, &combine, elem)
+    crate::tco::accumulator::owning_fold(cg, &combine, |cg| {
+        each_list_elem(cg, &l, |cg, _, elem| {
+            acc_step(cg, &acc, &tmpl, &combine, elem)
+        })
     })?;
     Ok(acc_result(cg, &acc, &tmpl))
 }

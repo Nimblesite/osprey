@@ -1,0 +1,171 @@
+//! [BUILTIN-LIST-APPEND] [BUILTIN-LIST-PREPEND] [GC-ARC-PERCEUS]: a loop writes
+//! its list accumulator in place exactly when it alone can hold it.
+
+use super::*;
+
+const APPEND: &str = "call i8* @osprey_list_append_take.owned(";
+const PREPEND: &str = "call i8* @osprey_list_prepend_take.owned(";
+
+/// How often the program's own code inserts in place, by side.
+fn owned(ir: &str) -> (usize, usize) {
+    (ir.matches(APPEND).count(), ir.matches(PREPEND).count())
+}
+
+fn recursive(step: &str) -> String {
+    format!(
+        "fn kept(xs: List<int>) -> List<int> = xs\n\
+         fn build(i: int, out: List<int>) -> List<int> = match i < 9 {{\n\
+             true => {step}\n\
+             false => out\n}}\nprint(\"${{length(build(0, List()))}}\")\n"
+    )
+}
+
+fn folded(step: &str) -> String {
+    format!(
+        "fn kept(xs: List<int>) -> List<int> = xs\n\
+         print(\"${{length(fold(range(0, 9), List(), fn(out: List<int>, i: int) => {step}))}}\")\n"
+    )
+}
+
+#[test]
+fn a_loop_that_alone_holds_its_accumulator_inserts_in_place() {
+    for (step, appends, prepends) in [
+        ("listAppend(out, i)", 1, 0),
+        ("listPrepend(out, i)", 0, 1),
+        ("listAppend(listAppend(out, i), 7)", 2, 0),
+        (
+            "listAppend(out, satAdd(length(out), listGet(out, 0) ?: 0))",
+            1,
+            0,
+        ),
+        (
+            "{\n let next = listAppend(out, i)\n listAppend(next, length(next))\n}",
+            2,
+            0,
+        ),
+        (
+            "match i > 4 { true => listAppend(out, i) false => out }",
+            1,
+            0,
+        ),
+        (
+            "if i > 4 { listAppend(out, i) } else { listAppend(out, 1) }",
+            2,
+            0,
+        ),
+    ] {
+        let ir = module(&folded(step));
+        assert_eq!(owned(&ir), (appends, prepends), "fold {step}: {ir}");
+        let ir = module(&recursive(&format!("build(satAdd(i, 1), {step})")));
+        assert_eq!(owned(&ir), (appends, prepends), "recursion {step}: {ir}");
+    }
+}
+
+#[test]
+fn a_list_something_else_may_hold_keeps_the_checked_insert() {
+    for step in [
+        "listAppend(kept(out), i)",
+        "{\n let other = kept(out)\n listAppend(out, length(other))\n}",
+        "{\n let box = [out]\n listAppend(out, length(box))\n}",
+        "{\n let size = fn(n: int) => satAdd(n, length(out))\n listAppend(out, size(i))\n}",
+        "{\n let out = kept(out)\n listAppend(out, i)\n}",
+        "listPrepend(listAppend(out, i), i)",
+        "listConcat(out, listAppend(out, i))",
+        "match i > 4 { true => listAppend(out, i) false => [i] }",
+    ] {
+        let ir = module(&folded(step));
+        assert_eq!(owned(&ir), (0, 0), "fold {step}: {ir}");
+        let ir = module(&recursive(&format!("build(satAdd(i, 1), {step})")));
+        assert_eq!(owned(&ir), (0, 0), "recursion {step}: {ir}");
+    }
+}
+
+#[test]
+fn an_older_version_read_again_is_copied() {
+    let step = "{\n let first = listAppend(out, i)\n let second = listAppend(out, 7)\n\
+                match i > 4 { true => first false => second }\n}";
+    let ir = module(&folded(step));
+    assert_eq!(
+        owned(&ir).0,
+        ir.matches("call i8* @osprey_list_append_take").count() - 1,
+        "{ir}"
+    );
+    assert!(ir.contains("call i8* @osprey_list_append_of("), "{ir}");
+}
+
+#[test]
+fn a_fold_step_may_read_the_list_before_it_extends_it() {
+    let step = "{\n let first = listGet(out, 0) ?: 0\n listAppend(out, satAdd(first, i))\n}";
+    let ir = module(&folded(step));
+    assert_eq!(owned(&ir), (1, 0), "{ir}");
+}
+
+/// Known limit (#517): the same two statements in one arm of a recursive loop
+/// count as two reads of `out`, since the first could lend an element.
+#[test]
+fn a_recursive_step_that_reads_first_is_copied() {
+    let step = "{\n let first = listGet(out, 0) ?: 0\n build(satAdd(i, 1), listAppend(out, satAdd(first, i)))\n}";
+    let ir = module(&recursive(step));
+    assert_eq!(owned(&ir), (0, 0), "{ir}");
+    assert_eq!(
+        ir.matches("= call i8* @osprey_list_append_of(").count(),
+        1,
+        "{ir}"
+    );
+}
+
+/// A match reads its list before an arm extends it, and the payload it bound may
+/// live in that list, so the extension stays a copy.
+#[test]
+fn a_list_its_match_reads_is_copied() {
+    let step = "match listGet(out, 0) { Success { value } => listAppend(out, value) Error { message } => listAppend(out, i) }";
+    let ir = module(&folded(step));
+    assert_eq!(owned(&ir), (0, 0), "{ir}");
+    assert_eq!(
+        ir.matches("= call i8* @osprey_list_append_of(").count(),
+        2,
+        "{ir}"
+    );
+}
+
+#[test]
+fn each_loop_remembers_its_own_list_and_the_helper_is_emitted_once() {
+    let ir = module(
+        "fn row(n: int) -> List<int> = fold(range(0, n), List(), fn(out: List<int>, i: int) => listAppend(out, i))\n\
+         fn rows(n: int) -> List<List<int>> = fold(range(0, n), List(), fn(out: List<List<int>>, i: int) =>\n\
+             listAppend(out, fold(range(0, i), List(), fn(cells: List<int>, j: int) => listAppend(cells, j))))\n\
+         print(\"${length(row(3))} ${length(rows(3))}\")\n",
+    );
+    let define = "define internal i8* @osprey_list_append_take.owned(";
+    assert_eq!(ir.matches(define).count(), 1, "{ir}");
+    let rows = function_body(&ir, "define internal i8* @rows(i64 %$p0)");
+    let slots: std::collections::BTreeSet<&str> = rows
+        .lines()
+        .filter(|line| line.contains(APPEND))
+        .filter_map(|line| line.rsplit("i8** ").next())
+        .collect();
+    assert_eq!(slots.len(), 2, "{rows}");
+    let forgotten = "store i8* inttoptr (i64 1 to i8*), i8** ";
+    assert_eq!(rows.matches(forgotten).count(), 2, "{rows}");
+    let plain = module("let a = listAppend(List(), 1)\nprint(\"${length(a)}\")\n");
+    assert!(!plain.contains(".owned"), "{plain}");
+}
+
+#[test]
+fn a_shadowed_builtin_is_never_trusted() {
+    for step in [
+        "{\n let length = fn(xs: List<int>) => 1\n listAppend(out, length(out))\n}",
+        "{\n let listGet = 3\n listAppend(out, listGet)\n}",
+    ] {
+        let ir = module(&folded(step));
+        assert_eq!(owned(&ir), (0, 0), "{step}: {ir}");
+    }
+}
+
+#[test]
+fn both_native_flavors_own_the_same_loops() {
+    let ir = ml_module(
+        "main () = print \"${length (fold (range (0, 9), [], \\(so, i) => listAppend so i))}\"\n",
+    );
+    assert_eq!(owned(&ir), (1, 0), "{ir}");
+}

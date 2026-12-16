@@ -22,6 +22,7 @@ pub(crate) struct TailState {
     pub(crate) position: bool,
     pub(crate) arm_position: bool,
     pub(crate) jumped: bool,
+    pub(crate) owned_inserts: super::accumulator::OwnedInserts,
 }
 
 /// One varying parameter slot allocated in the function entry block.
@@ -104,6 +105,9 @@ pub(crate) fn begin_self_tco(
         &is_varying,
         &borrowed_views,
     );
+    for slot in varying.iter().filter(|vp| vp.managed && !vp.borrowed_view) {
+        super::accumulator::own_parameter(cg, name, parameters, slot.index, body);
+    }
     Some(enter_loop_header(
         cg,
         name,
@@ -192,6 +196,7 @@ fn enter_loop_header(
         arm_position: false,
         jumped: false,
     };
+        owned_inserts: std::mem::take(&mut cg.tail.owned_inserts),
     state
 }
 

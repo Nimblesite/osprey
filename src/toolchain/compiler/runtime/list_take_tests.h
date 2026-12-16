@@ -32,8 +32,8 @@ void *osp_alloc(int64_t size);
 
 // Empty and one, then either side of every structural boundary of the 32-way
 // trie: the tail (31/32/33), the first tree level (63/64/65) and the second
-// (1024/1025).
-static const int64_t TAKE_SIZES[] = {0, 1, 31, 32, 33, 63, 64, 65, 1024, 1025};
+// (1024/1025, and 1056/1057, where the full tail chunk finds no room).
+static const int64_t TAKE_SIZES[] = {0, 1, 31, 32, 33, 63, 64, 65, 1024, 1025, 1056, 1057};
 #define TAKE_SIZE_COUNT ((int)(sizeof(TAKE_SIZES) / sizeof(TAKE_SIZES[0])))
 #define TAKE_APPEND_MARK (-1000000LL)
 #define TAKE_PREPEND_MARK (-2000000LL)
@@ -295,10 +295,60 @@ static inline void check_non_string_refusals(int release_allocs) {
   }
 }
 
+// [GC-ARC-PERCEUS] A list grown past several chunks from a kept source shares
+// that source's tree at first, so no chunk may be moved into a shared node:
+// the source reads back unchanged while the grown list holds both runs.
+static void t_take_growth_spares_a_shared_tree(void) {
+  enum { MORE = 100 };
+  for (int s = 1; s < TAKE_SIZE_COUNT; s++) {
+    int64_t n = TAKE_SIZES[s];
+    OspreyList *source = taken_scalars(0, n);
+    osp_retain(source);
+    OspreyList *grown = source;
+    for (int64_t i = n; i < n + MORE; i++) grown = osprey_list_append_take(grown, i, 0);
+    CHECK(grown != source);
+    check_scalars(source, 0, n);
+    check_scalars(grown, 0, n + MORE);
+    osp_release(grown);
+    check_scalars(source, 0, n);
+    osp_release(source);
+  }
+}
+
+// [BUILTIN-LIST-PREPEND] What a prepending loop runs: its first insert may
+// copy, and each later one goes to the list the last one returned. A source
+// another owner keeps is copied once and never written, and the list is
+// re-stamped by a copy when the element kind changes.
+static void t_owned_prepends_spare_the_source(void) {
+  enum { MORE = 100 };
+  for (int s = 0; s < TAKE_SIZE_COUNT; s++) {
+    int64_t n = TAKE_SIZES[s];
+    OspreyList *source = taken_scalars(1, n);
+    osp_retain(source);
+    OspreyList *grown = osprey_list_prepend_take(source, n, 0);
+    int copies = 0;
+    for (int64_t i = n + 1; i < n + MORE; i++) {
+      OspreyList *next = osprey_list_prepend_owned(grown, i, 0);
+      copies += next != grown;
+      grown = next;
+    }
+    CHECK(copies <= MORE / OSPREY_LIST_BRANCH + 1); // one for each new chunk
+    check_scalars(source, 1, n);
+    check_scalars(grown, 1, n + MORE);
+    int *managed = managed_int(5);
+    grown = osprey_list_prepend_owned(grown, word_of(managed), 1);
+    CHECK(osprey_list_elem_managed(grown) == 1 && osprey_list_get(grown, 0) == word_of(managed));
+    CHECK(osprey_list_length(grown) == n + MORE + 1 && osprey_list_get(grown, 1) == n + MORE - 1);
+    osp_release(grown);
+    osp_release(source);
+  }
+}
+
 // Every scenario above, in order.
 static void (*const g_take_scenarios[])(void) = {
     t_take_copies_a_kept_source, t_take_copies_a_drop_view,     t_take_rekinds_by_copy,
     t_take_managed_elements,    t_take_null_and_the_singleton,
+    t_take_growth_spares_a_shared_tree, t_owned_prepends_spare_the_source,
 };
 #define TAKE_SCENARIO_COUNT ((int)(sizeof(g_take_scenarios) / sizeof(g_take_scenarios[0])))
 

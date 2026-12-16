@@ -23,18 +23,20 @@ pub(crate) struct AbortRegion {
     pub(crate) unwind_label: String,
 }
 
-pub(super) const MOD_WASM_CTX: u8 = 1 << 0;
-pub(super) const MOD_LOOKUP_FN: u8 = 1 << 1;
-pub(super) const MOD_ARITH_DIE: u8 = 1 << 2;
-pub(super) const MOD_FAULT_TAG: u8 = 1 << 3;
-pub(super) const MOD_ARITH_TRACE: u8 = 1 << 4;
-const MOD_WASM_TARGET: u8 = 1 << 5;
-const MOD_WASM_SMUL: u8 = 1 << 6;
-const MOD_WASM_UMUL: u8 = 1 << 7;
+pub(super) const MOD_WASM_CTX: u16 = 1 << 0;
+pub(super) const MOD_LOOKUP_FN: u16 = 1 << 1;
+pub(super) const MOD_ARITH_DIE: u16 = 1 << 2;
+pub(super) const MOD_FAULT_TAG: u16 = 1 << 3;
+pub(super) const MOD_ARITH_TRACE: u16 = 1 << 4;
+const MOD_WASM_TARGET: u16 = 1 << 5;
+const MOD_WASM_SMUL: u16 = 1 << 6;
+const MOD_WASM_UMUL: u16 = 1 << 7;
+const MOD_OWNED_APPEND: u16 = 1 << 8;
+const MOD_OWNED_PREPEND: u16 = 1 << 9;
 
 #[derive(Default)]
 pub(crate) struct AbortModuleState {
-    emitted: u8,
+    emitted: u16,
     pub(crate) cold_prof_id: Option<usize>,
     pub(crate) arith_trace_file: Option<String>,
     pub(crate) trace_pos: Option<osprey_ast::Position>,
@@ -53,7 +55,7 @@ impl AbortModuleState {
         }
     }
 
-    pub(super) fn take_once(&mut self, bit: u8) -> bool {
+    pub(super) fn take_once(&mut self, bit: u16) -> bool {
         if self.emitted & bit != 0 {
             return false;
         }
@@ -63,6 +65,15 @@ impl AbortModuleState {
 
     pub(crate) fn take_wasm_mul(&mut self, signed: bool) -> bool {
         self.take_once(if signed { MOD_WASM_SMUL } else { MOD_WASM_UMUL })
+    }
+
+    /// Whether the in-place list insert is still to be emitted.
+    pub(crate) fn take_owned_insert(&mut self, append: bool) -> bool {
+        self.take_once(if append {
+            MOD_OWNED_APPEND
+        } else {
+            MOD_OWNED_PREPEND
+        })
     }
 }
 
