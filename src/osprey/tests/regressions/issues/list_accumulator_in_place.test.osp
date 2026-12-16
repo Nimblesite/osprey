@@ -14,7 +14,7 @@ fn body(n) !Log = {
     satAdd(filled, perform Log.size())
 }
 fn run(n) = {
-    mut xs: List<string> = List()
+    mut xs = List()
     handle Log {
         add line => {
             let seen = foldList(xs, 0, fn(a, x) => satAdd(a, length(x)))

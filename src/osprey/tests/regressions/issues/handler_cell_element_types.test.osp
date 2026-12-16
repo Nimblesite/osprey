@@ -80,9 +80,4 @@ fn fileScope() = {
     "${size} ${listGet(kept, 0) ?: "-"}"
 }
 
-print(emptyCalls())
-print(emptyLiteral())
-print(emptyMap())
-print(records())
-print(fileScope())
-print("${length(kept)} ${listGet(kept, 0) ?: "-"}")
+print("${emptyCalls()}\n${emptyLiteral()}\n${emptyMap()}\n${records()}\n${fileScope()}\n${length(kept)} ${listGet(kept, 0) ?: "-"}")
