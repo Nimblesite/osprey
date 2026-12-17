@@ -103,7 +103,7 @@ webcompiler_is_release() {
 }
 
 smoke_endpoints() {
-  local dir status=0 idx=0 pid
+  local dir status=0 idx=0
   local pids=() logs=()
   dir=$(mktemp -d)
   trap 'rm -rf "$dir"' RETURN
