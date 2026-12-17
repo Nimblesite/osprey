@@ -2,7 +2,7 @@
 
 This is the order in which Osprey's open plans and issues get worked. [`/choose-work-item`](../../.agents/skills/choose-work-item/SKILL.md) and [`/factory`](../../.agents/skills/factory/SKILL.md) read it first: take the highest workstream that still has unclaimed work, and inside it follow the listed order. The picture of the same issues is [the issue graph](https://www.ospreylang.dev/docs/issue-graph/).
 
-Snapshot: 2026-12-16, v0.43.1, 104 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
+Snapshot: 2026-12-17, v0.44.0, 119 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
 
 ## Rules
 
@@ -21,7 +21,7 @@ Snapshot: 2026-12-16, v0.43.1, 104 open issues. Recount with `grep -c '^\s*- \[ 
 | 2 | [Memory safety and soundness](#2-memory-safety-and-soundness) | Use-after-free, escapes and crashes beat everything (AGENTS.md) | [safety/](safety/) | `/factory 4 hard docs/plans/safety/memory-safety-and-compile-time-ownership.md` |
 | 3 | [Gates that tell the truth](#3-gates-that-tell-the-truth) | Every later fix is only as proven as CI is honest | [CI reliability](delivery/ci-reliability.md) | `/factory 4 hard docs/plans/delivery/ci-reliability.md` |
 | 4 | [Errors on the right line](#4-errors-on-the-right-line) | One root cause behind a showstopper and its sub-issues | [diagnostics and language gaps](language/diagnostics-and-language-gaps.md) | `/factory 4 hard docs/plans/language/diagnostics-and-language-gaps.md` |
-| 5 | [Editor showstoppers](#5-editor-showstoppers) | What a new user meets first | [debugger, profiler and module explorer](tooling/debugger-profiler-and-module-explorer.md) | `/factory 3 hard #442 #344 #385` |
+| 5 | [Editor showstoppers](#5-editor-showstoppers) | What a new user meets first | [debugger, profiler and module explorer](tooling/debugger-profiler-and-module-explorer.md) | `/factory 3 hard #344 #385` |
 | 6 | [Performance](#6-performance) | Real-time audio and `--check` cost | [error model](safety/error-model.md), [compile targets](targets/compile-targets-and-code-generation.md) | `/factory 4 hard #565` |
 | 7 | [Windows](#7-windows) | A whole platform without shell-free builtins | [compile targets](targets/compile-targets-and-code-generation.md) | `/factory 3 hard #519` |
 | 8 | [Symbolic bug hunting](#8-symbolic-bug-hunting) | The hunt gate cannot be required until it completes | [memory safety](safety/memory-safety-and-compile-time-ownership.md#symbolic-bug-hunting) | `/factory 3 hard #307 #306 #341 #567` |
@@ -63,7 +63,6 @@ In this order:
 
 ### 5. Editor showstoppers
 
-- [#442](https://github.com/Nimblesite/osprey/issues/442) (showstopper) → [#502](https://github.com/Nimblesite/osprey/issues/502): Test Explorer.
 - [#344](https://github.com/Nimblesite/osprey/issues/344) (showstopper): native editor focus on macOS.
 - Critical, reported on 0.43.0: [#601](https://github.com/Nimblesite/osprey/issues/601) package manager button always fails (waits for #561); [#600](https://github.com/Nimblesite/osprey/issues/600) hover sticks on Loading; [#598](https://github.com/Nimblesite/osprey/issues/598) a broken `osprey.toml` reports nothing; [#611](https://github.com/Nimblesite/osprey/issues/611) `osprey test` and `build` run silently; [#607](https://github.com/Nimblesite/osprey/issues/607) Format Document does nothing on a wrong indent; [#604](https://github.com/Nimblesite/osprey/issues/604) no hover on guarantees; [#602](https://github.com/Nimblesite/osprey/issues/602) package rows need Build, Run, Debug and Test.
 - [#385](https://github.com/Nimblesite/osprey/issues/385) → [#445](https://github.com/Nimblesite/osprey/issues/445), [#497](https://github.com/Nimblesite/osprey/issues/497), [#597](https://github.com/Nimblesite/osprey/issues/597), [#614](https://github.com/Nimblesite/osprey/issues/614): Modules view. [#384](https://github.com/Nimblesite/osprey/issues/384), [#587](https://github.com/Nimblesite/osprey/issues/587). [#615](https://github.com/Nimblesite/osprey/issues/615): the language server and the bounded suite clash over checker builds.
@@ -106,7 +105,7 @@ In this order:
 ## Quick wins (`easy` mode)
 
 - [#465](https://github.com/Nimblesite/osprey/issues/465), [#464](https://github.com/Nimblesite/osprey/issues/464): one-file reproductions.
-- [#456](https://github.com/Nimblesite/osprey/issues/456), [#502](https://github.com/Nimblesite/osprey/issues/502) (after #442).
+- [#456](https://github.com/Nimblesite/osprey/issues/456).
 
 ## Parked
 
