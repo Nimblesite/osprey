@@ -8,21 +8,21 @@ tags: [testing, guarantees, property-testing, formal-verification, algebraic-eff
 
 {% from "native-capture.njk" import capture %}
 
-**A guarantee is a promise written above your code that the compiler checks for you.** "This percentage is between 0 and 100." "This ledger never hands back more than you asked for." A comment says that and hopes. A test checks it for the inputs you thought of. A guarantee on a function is checked at every call **inside the module that declares it**, and a guarantee on an effect's answer at **every** handler. Both happen before the program runs, and the build stops at the line that could break it.
+**A guarantee is a promise above your code that the compiler checks before the program runs.** A comment hopes; a test checks chosen inputs. A function guarantee checks every call **inside its declaring module**, and an effect guarantee checks **every** handler, stopping the build at any line that could break it.
 
 > **Calls from other modules are not checked yet.** `Percent::scale (5000, 200)` written in another module compiles and runs, even when `scale` promises `0..100` ([#603](https://github.com/Nimblesite/osprey/issues/603)). Until that is fixed, check the value at run time in any exported function that depends on its range.
 
-Guarantees sit on the [Test and ship](/docs/testing/) shelf because they do a tester's job: they catch wrong values. They catch them earlier, at compile time, and for all inputs a promise covers, not only the ones a test picked.
+Guarantees sit on [Test and ship](/docs/testing/) because they catch wrong values at compile time across every covered input, not only chosen test cases.
 
-> **Experimental.** Today a guarantee is an integer range, `in lo..hi`, checked by the `bounded` [type discipline](/docs/proofs/dependent-types/). Guarantees with any condition (`n > 0`, `result == ...`) and `@law` equations proved for every input are specified in [spec 0058](/spec/0058-contractsandverifiedcode/) and not built yet. Writers of other languages call these *contracts*, and the annotations use that vocabulary.
+> **Experimental.** Today a guarantee is an integer range (`in lo..hi`) checked by the `bounded` [type discipline](/docs/proofs/dependent-types/). General conditions (`n > 0`, `result == ...`) and `@law` equations are specified in [spec 0058](/spec/0058-contractsandverifiedcode/) and not built yet (other languages call these *contracts*).
 
 ## Why it is worth writing one
 
-- **It closes a whole class of bugs, not one case.** A test proves `scale(50, 200)` works. A guarantee proves no call in the module can pass `150`.
-- **Test doubles cannot lie.** A promise on an [effect](/docs/effects/) binds every handler: the real bank, a stub and a mock. A test that passes against a stub that breaks the promise is a test of the wrong system; Osprey refuses that stub.
-- **Unknown is refused, never assumed.** If the checker cannot work out an argument's range at a call it checks, the call is rejected with `bounded/unknown`. A mistyped `@bound` line is an error too, never a comment. The one thing it does not report is a call from another module.
-- **The promise is documentation that cannot drift.** It sits above the code and is checked on every build, so it is never out of date.
-- **It costs nothing at run time.** The checker reads the annotations, then erases them. The compiled program is the same code you would have written without them.
+- **Closes a class of bugs.** A test checks `scale(50, 200)`; a guarantee proves no call in the module passes `150`.
+- **Test doubles cannot lie.** An [effect](/docs/effects/) promise binds every handler—real bank, stub or mock—refusing any stub that breaks it.
+- **Unknown is refused, never assumed.** Unbounded arguments at checked calls fail with `bounded/unknown`, and mistyped `@bound` lines error. Only cross-module calls go unchecked.
+- **Documentation that cannot drift.** Promises live above the code and run on every build.
+- **Zero run-time cost.** The checker erases annotations after verification, leaving the compiled code unchanged.
 
 ## Where guarantees fit: from tests to proofs
 
@@ -44,7 +44,7 @@ flowchart LR
     F -. proves the checker .-> G
 ```
 
-**How guarantees relate to formal verification.** A guarantee is a small piece of formal verification you get without writing a proof. You state the promise; the checker does the reasoning; a refusal names the line. A full proof can state anything, but someone has to write it. The two meet in the dotted arrow: the checker that enforces guarantees is itself [proved](#the-checker-is-proved-too), so you do not have to trust it blindly. The plan in [spec 0058](/spec/0058-contractsandverifiedcode/) grows guarantees into general conditions whose every acceptance is a proof the same kernel checks, so the line between the two disappears.
+**Guarantees and formal verification.** A guarantee gives you formal verification without writing a proof: you state the promise, the checker proves it, and the checker itself is [proved](#the-checker-is-proved-too). [Spec 0058](/spec/0058-contractsandverifiedcode/) extends guarantees to general conditions checked by the same kernel.
 
 ## Example 1: a range on a function
 

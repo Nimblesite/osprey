@@ -45,7 +45,7 @@ runtime_inputs_are_newer() {
     for source in "${sources[@]}"; do cksum "src/toolchain/compiler/runtime/$source.c"; done
     for source in ${OSPREY_RUNTIME_OBJC:-}; do cksum "src/toolchain/compiler/runtime/$source.m"; done
     if [[ -n ${OSPREY_RUNTIME_OBJC:-} ]]; then cksum src/toolchain/compiler/bin/gpu_shader_source.h src/toolchain/compiler/runtime/*.metal; fi
-    cksum src/toolchain/compiler/runtime/*.h scripts/mobile/ios-runtime.sh scripts/mobile/runtime-memory.sh scripts/make/ios.mk Makefile
+    cksum src/toolchain/compiler/runtime/*.h scripts/mobile/ios-runtime.sh scripts/mobile/runtime-memory.sh scripts/make/parallel-jobs.sh scripts/make/ios.mk Makefile
 } >"$scratch/inputs"
 
 if [[ ! -s "$archive" ]] || ! cmp -s "$scratch/inputs" "$fingerprint" || runtime_inputs_are_newer; then

@@ -102,13 +102,13 @@ jobs:
         package: ${{ fromJSON(needs.plan.outputs.packages) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # v0.11.0 carries #211 (FFI [system.*] -> io/native); pass osprey-pkg-version
-      # explicitly because action.yml's default is still v0.9.1.
-      - uses: Nimblesite/osprey-packages/.github/actions/release@ed33aa398d86a55516bc9a2f35f8b144690b9b33 # v0.11.0
+      # v0.12.8 fixes the Windows local-binary lookup bug (<= v0.12.6) and includes
+      # #211 (FFI [system.*] -> io/native); pass osprey-pkg-version explicitly.
+      - uses: Nimblesite/osprey-packages/.github/actions/release@e5b7328108063035e5d7caa8ea55fb4e964f48e1 # v0.12.8
         with:
           project: src/osprey/packages/${{ matrix.package }}
           breaking: ${{ inputs.breaking }}
-          osprey-pkg-version: v0.11.0
+          osprey-pkg-version: v0.12.8
 
   # A green publish only means the registry accepted an intent. The run fails
   # unless every package is actually LIVE in the public catalog: scanned,
