@@ -145,7 +145,7 @@ fn run(
     let backend = format!("--memory={memory}");
     let mut command = Command::new(env!("CARGO_BIN_EXE_osprey"));
     let _ = command
-        .current_dir(repo())
+        .current_dir(suite)
         .arg(suite)
         .args(["--run", "--quiet", &backend])
         .env("OSPREY_ARC_DEBUG", "1")

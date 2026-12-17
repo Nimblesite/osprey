@@ -16,8 +16,8 @@ from qwen_tests.ModelCases import CACHED, SINGLE, compare, fixture_params, fixtu
 
 __all__ = ["FIXTURES", "gguf_cases"]
 
-FIXTURES = "src/osprey/examples/llms/qwen/model/tests/fixtures/"
-"""Where the oracle wrote the tiny files, relative to the repository root the suite runs from."""
+FIXTURES = "fixtures/"
+"""Where the oracle wrote the tiny files, relative to this suite's own folder, where it runs."""
 Q8_CACHED = 5
 """`MODEL_Q8_HIDDEN_VALUES` index of the cached run's embeddings; its stages follow."""
 HEAD_CASE = "gguf_f32_head"

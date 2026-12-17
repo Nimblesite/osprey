@@ -10,6 +10,7 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from contextlib import closing
 from pathlib import Path
@@ -329,14 +330,19 @@ def run(built, benchmark=False, mode=None):
                 cases(port)
             print(f"FastAPI real HTTP E2E ({memory}, mode={mode}): PASS", flush=True)
         except Exception as error:
-            trace = ROOT / "target" / f"fastapi-dependency-{port}.trace"
+            trace = trace_path(port)
             if trace.exists():
                 log.write("\nDependency trace before failure:\n" + trace.read_text())
             raise RuntimeError(f"{memory} HTTP failure; server exit {process.poll()}; log {log_path}") from error
         finally:
             process.terminate()
             process.wait(timeout=10)
-            (ROOT / "target" / f"fastapi-dependency-{port}.trace").unlink(missing_ok=True)
+            trace_path(port).unlink(missing_ok=True)
+
+
+def trace_path(port):
+    """The server fixture's dependency trace, in the system temporary directory its `tempDir()` names."""
+    return Path(tempfile.gettempdir()) / f"fastapi-dependency-{port}.trace"
 
 
 def benchmark_cases(port):
@@ -345,11 +351,13 @@ def benchmark_cases(port):
     status, headers, body = request(port, "GET", "/bundle/hello%20world?tags=one&tags=two")
     assert (status, json.loads(body)) == (200, {"path": "hello world", "tags": ["one", "two"]})
     assert headers["Content-Type"] == "application/json"
-    assert not (ROOT / "target" / f"fastapi-dependency-{port}.trace").exists(), "benchmark mode must disable trace-file middleware"
+    assert not trace_path(port).exists(), "benchmark mode must disable trace-file middleware"
 
 
 def run_guarded(command, name):
     """Bound all owned descendants, retain live logs and clean up on interruption."""
+    logs = ROOT / "target/logs/fastapi"
+    logs.mkdir(parents=True, exist_ok=True)
     path = ROOT / "scripts/packages/package_process.py"
     loader = importlib.machinery.SourceFileLoader("fastapi_process_guard", str(path))
     spec = importlib.util.spec_from_file_location(loader.name, path, loader=loader)
@@ -357,7 +365,7 @@ def run_guarded(command, name):
     spec.loader.exec_module(guard)
     os.environ.setdefault("OSPREY_PACKAGE_TIMEOUT_SECONDS", "150")
     with guard.interrupts():
-        result, error = guard.run(command, ROOT, ROOT / "target/logs/fastapi" / name)
+        result, error = guard.run(command, ROOT, logs / name)
     sys.stdout.buffer.write(result.stdout)
     sys.stderr.buffer.write(result.stderr)
     if error:

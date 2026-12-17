@@ -43,7 +43,7 @@ test ("isDir reads listDir's trailing-separator directory marker", \() =>
     expect (Path::isDir (""), false))
 
 test ("tree walks real directories, nested ones included", \() =>
-    expect (walked "src/osprey/packages/fs/src", "src/osprey/packages/fs/src/path.ospml,src/osprey/packages/fs/src/walk.ospml")
+    expect (walked "../src", "../src/path.ospml,../src/walk.ospml")
     expect (walked FIXTURE, "${FIXTURE}/leaf.txt,${FIXTURE}/nested/inner.txt")
     expect (walked "${FIXTURE}/nested", "${FIXTURE}/nested/inner.txt"))
 
@@ -51,10 +51,10 @@ test ("tree reports an unreadable directory as an Error, never an empty walk", \
     // A nested directory nobody may read: the walk fails at it, and every
     // entry after it keeps the Error instead of reading as more files.
     // Each invocation owns its directory: parallel GC/ARC cannot change its permissions.
-    locked = "target/fs-tests/locked-${random () ?: 0}"
-    expect (walked "src/osprey/packages/fs/no-such-dir", "error")
-    expect (walked "src/osprey/packages/fs/osprey.toml", "error")
-    expect (shell "mkdir -p target/fs-tests && mkdir ${locked} && mkdir ${locked}/a ${locked}/c && touch ${locked}/b.txt ${locked}/c/d.txt && chmod 000 ${locked}/a", 0)
+    locked = "${tempDir ()}/osprey-fs-tests/locked-${random () ?: 0}"
+    expect (walked "../no-such-dir", "error")
+    expect (walked "../osprey.toml", "error")
+    expect (shell "mkdir -p ${tempDir ()}/osprey-fs-tests && mkdir ${locked} && mkdir ${locked}/a ${locked}/c && touch ${locked}/b.txt ${locked}/c/d.txt && chmod 000 ${locked}/a", 0)
     expect (walked locked, "error")
     expect (walked "${locked}/c", "${locked}/c/d.txt")
     expect (shell "chmod 755 ${locked}/a", 0)
@@ -78,7 +78,7 @@ shell command = match spawnProcess (command) quiet
 
 quiet (_pid, _event, _data) = cleanupProcess 0
 
-FIXTURE = "src/osprey/tests/regressions/basics/files/list_dir_fixture"
+FIXTURE = "../../../tests/regressions/basics/files/list_dir_fixture"
 
 walked root = match Walk::tree root
     Success files => join (files, ",")

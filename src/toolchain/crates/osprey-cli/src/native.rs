@@ -24,12 +24,7 @@ pub(crate) fn execute_native(
     let (exe, temporary) = selected_executable(input, options, output)?;
     let mut command = Command::new(&exe);
     let _ = command.args(args);
-    let scratch = crate::test_discovery::is_test_file(Path::new(input.display_path()))
-        .then(|| crate::toolchain::Scratch::new(input.display_path(), "run"))
-        .transpose()?;
-    if let Some(directory) = &scratch {
-        let _ = command.current_dir(&directory.path);
-    }
+    let _scratch = enter_test_scratch(&mut command, input)?;
     let status = crate::toolchain::run_watched(command);
     if temporary {
         remove_temporary(&exe);
@@ -38,6 +33,21 @@ pub(crate) fn execute_native(
         eprintln!("error: could not run {}: {error}", exe.display());
         ExitCode::FAILURE
     })
+}
+
+/// Points a standalone test file's `command` at a temporary working directory, kept until the
+/// returned guard drops. [TESTING-CLI-RUN-SCRATCH]
+pub(crate) fn enter_test_scratch(
+    command: &mut Command,
+    input: &CompilationInput,
+) -> Result<Option<crate::toolchain::Scratch>, ExitCode> {
+    let scratch = crate::test_discovery::is_test_file(Path::new(input.display_path()))
+        .then(|| crate::toolchain::Scratch::new(input.display_path(), "run"))
+        .transpose()?;
+    if let Some(directory) = &scratch {
+        let _ = command.current_dir(&directory.path);
+    }
+    Ok(scratch)
 }
 
 fn selected_executable(

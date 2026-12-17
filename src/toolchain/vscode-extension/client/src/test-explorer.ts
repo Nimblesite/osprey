@@ -141,17 +141,14 @@ async function runLeaves(
   }
   const env = testRunEnv(process.env, envFilterFor(mode, filter));
   const jsonPath = mode.kind === "coverage" ? coverageJsonPath(uri) : undefined;
-  // Profiler exports land in the process's working directory ([PROF-CLI-RUN]),
-  // so a profiling run executes in its own artifact directory instead of the
-  // suite's own directory.
-  const cwd =
+  const runMode: RunMode =
     mode.kind === "profile"
-      ? await makeProfileDir(mode.dir, uri)
-      : path.dirname(uri.fsPath);
+      ? { kind: "profile", dir: await makeProfileDir(mode.dir, uri) }
+      : mode;
   const result = await runCompiler(
     compiler,
-    runArgsFor(mode, uri.fsPath, jsonPath, filter),
-    cwd,
+    runArgsFor(runMode, uri.fsPath, jsonPath, filter),
+    path.dirname(uri.fsPath),
     env,
     token,
   );
@@ -162,8 +159,8 @@ async function runLeaves(
   if (jsonPath !== undefined) {
     await reportCoverage(uri, jsonPath, sink);
   }
-  if (mode.kind === "profile" && sink.addProfile !== undefined) {
-    sink.addProfile(uri, cwd);
+  if (runMode.kind === "profile" && sink.addProfile !== undefined) {
+    sink.addProfile(uri, runMode.dir);
   }
 }
 

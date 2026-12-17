@@ -4,17 +4,20 @@
 
 namespace hunt
 
-main () = match Inventory::discover ()
+// The app runs from the repository root.
+REPO = "."
+
+main () = match Inventory::discover (REPO)
     Error message => print "hunt: cannot walk the corpus: ${message}"
     Success programs => listedThen programs
 
-listedThen programs = match Inventory::unportable ()
+listedThen programs = match Inventory::unportable (REPO)
     Error message => print "hunt: cannot read the unportable list: ${message}"
     Success rows => checkedThen (programs, rows, Inventory::stale (programs, rows))
 
 // A stale row hides nothing it claims to, so the sweep refuses to run on one (#341).
 checkedThen (programs, rows, stale) = match stale
-    [] => deliver (Sweep::run (programs, rows))
+    [] => deliver (Sweep::run (REPO, programs, rows))
     _ => print "hunt: ${Inventory::UNPORTABLE} lists programs the hunt does not sweep; delete or fix these rows:\n${join (stale, "\n")}"
 
 deliver outcomes = match Report::write (Report::OUT, outcomes)

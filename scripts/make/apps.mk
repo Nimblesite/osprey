@@ -189,7 +189,7 @@ _qwen-client:
 
 _qwen-suite:
 	mkdir -p $(QWEN_OUT)
-	$(if $(QWEN_GPU),OSPREY_GPU=$(QWEN_GPU)) $(BIN) $(QWEN_DIR)/model/tests --run --quiet --memory=$(MEMORY) > $(QWEN_RUN).out 2> $(QWEN_RUN).err
+	cd $(QWEN_DIR)/model/tests && $(if $(QWEN_GPU),OSPREY_GPU=$(QWEN_GPU)) $(abspath $(BIN)) . --run --quiet --memory=$(MEMORY) > $(abspath $(QWEN_RUN).out) 2> $(abspath $(QWEN_RUN).err)
 	cmp $(QWEN_RUN).out $(QWEN_DIR)/model/tests/expected_output.txt
 	test "$(QWEN_GPU)" != metal || grep -q '^\[gpu\] metal:.*completed dispatch' $(QWEN_RUN).err || { echo 'qwen: no Metal dispatch completed; the suite ran on the host' >&2; exit 1; }
 

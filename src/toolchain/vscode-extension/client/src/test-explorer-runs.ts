@@ -2,6 +2,8 @@
 // environment a plain or coverage run passes the compiler, and the per-line
 // coverage JSON it reports back.
 
+import * as path from "path";
+
 /** One file's coverage: 1-based source line → hit count ([TESTING-COVERAGE-JSON]). */
 export type LineHits = ReadonlyMap<number, number>;
 
@@ -44,9 +46,8 @@ export const COVERAGE_RUN: RunMode = { kind: "coverage" };
 
 /**
  * The CLI arguments for one run of `filePath` under `mode`. Only the coverage
- * mode consumes `jsonPath`; the profiler needs no argument beyond `--profile`
- * because its artifacts land in the process's working directory
- * ([PROF-CLI-RUN]).
+ * mode consumes `jsonPath`; `-o` sends the profiler's artifacts to the mode's
+ * directory ([PROF-CLI-RUN]), so every mode runs in the suite's own folder.
  */
 export function runArgsFor(
   mode: RunMode,
@@ -58,7 +59,7 @@ export function runArgsFor(
     return coverageRunArgs(filePath, jsonPath, filter);
   }
   if (mode.kind === "profile") {
-    return [filePath, "--run", "--profile"];
+    return [filePath, "--run", "--profile", "-o", path.join(mode.dir, path.basename(filePath))];
   }
   return [filePath, "--run"];
 }
