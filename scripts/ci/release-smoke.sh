@@ -5,7 +5,7 @@
 #   release-smoke.sh brew|tarball|endpoints <version> <commit-sha>
 # brew      macOS: `brew install nimblesite/tap/osprey`, then run both flavors
 # tarball   Linux: the GitHub Release archive, checksum-verified, then run both flavors
-# endpoints Marketplace + Open VSX serve <version>; the website lists v<version>;
+# endpoints Marketplace (every platform validated) + Open VSX serve <version>; the website lists v<version>;
 #           the web compiler reports and runs this exact compiler
 # Scoop (Windows) is release-smoke.ps1. Each check retries until
 # SMOKE_PROPAGATION_MINUTES (default 30) pass, for CDN and index propagation.
@@ -73,11 +73,13 @@ smoke_tarball() {
   check_runs "$bin"
 }
 
+# A listed version installs on a platform only once the Marketplace has validated it there.
 marketplace_serves() {
   [ "$(curl -sS --max-time 30 -X POST https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery \
     -H 'Content-Type: application/json' -H 'Accept: application/json;api-version=7.2-preview.1' \
-    -d '{"filters":[{"criteria":[{"filterType":7,"value":"nimblesite.osprey"}]}],"flags":1}' |
-    jq -r '.results[0].extensions[0].versions[0].version')" = "$VERSION" ]
+    -d '{"filters":[{"criteria":[{"filterType":7,"value":"nimblesite.osprey"}]}],"flags":17}' |
+    jq -r --arg version "$VERSION" '[.results[0].extensions[0].versions[]
+      | select(.version == $version and .flags == "validated") | .targetPlatform] | sort | join(" ")')" = "darwin-arm64 linux-x64 win32-x64" ]
 }
 
 openvsx_serves() {

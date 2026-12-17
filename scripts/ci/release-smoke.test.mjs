@@ -15,12 +15,19 @@ const VERSION = '9.8.7';
 // Far past a pipe's 64 KiB, so a reader that stops early breaks the writer.
 const PADDING = '<li>an older release</li>\n'.repeat(40_000);
 
+const PLATFORMS = ['darwin-arm64', 'linux-x64', 'win32-x64'];
+
+/** The Marketplace's answer for one version; only `validated` platforms can be installed. */
+const marketplace = (validated = PLATFORMS, listed = PLATFORMS, version = VERSION) => JSON.stringify({ results: [{ extensions: [{
+  versions: listed.map((targetPlatform) => ({ version, targetPlatform, flags: validated.includes(targetPlatform) ? 'validated' : 'none' })),
+}] }] });
+
 /** Runs the endpoint smoke against a `curl` that serves `channels` by URL. */
 function smoke(channels) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'osprey-release-smoke-'));
   try {
     const serve = {
-      marketplace: JSON.stringify({ results: [{ extensions: [{ versions: [{ version: VERSION }] }] }] }),
+      marketplace: marketplace(),
       openvsx: '200',
       site: `<h2>v${VERSION}</h2>\n${PADDING}`,
       run: JSON.stringify({ programOutput: 'smoke 5\n' }),
@@ -63,6 +70,11 @@ test('each channel that does not serve the release fails the smoke by name', () 
     [{ site: '' }, /::error.*docs\/releases\/ lists v9\.8\.7/],
     [{ openvsx: '404' }, /::error.*Open VSX serves/],
     [{ marketplace: '{}' }, /::error.*Marketplace serves/],
+    // v0.44.0 was listed for every platform and passed while only Windows could install it.
+    [{ marketplace: marketplace(['win32-x64']) }, /::error.*Marketplace serves/],
+    [{ marketplace: marketplace([]) }, /::error.*Marketplace serves/],
+    [{ marketplace: marketplace(PLATFORMS, ['darwin-arm64', 'linux-x64']) }, /::error.*Marketplace serves/],
+    [{ marketplace: marketplace(PLATFORMS, PLATFORMS, '9.8.6') }, /::error.*Marketplace serves/],
     [{ about: JSON.stringify({ compiler: 'osprey 9.8.6\ncommit 00000000' }) }, /::error.*fly\.dev runs osprey/],
     [{ run: JSON.stringify({ programOutput: 'smoke 4\n' }) }, /::error.*fly\.dev runs osprey/],
   ]) {
@@ -89,7 +101,7 @@ barrier() {
   exit 99
 }
 case "$*" in
-  *marketplace.visualstudio.com*) barrier marketplace && printf '%s' '${JSON.stringify({ results: [{ extensions: [{ versions: [{ version: VERSION }] }] }] })}' ;;
+  *marketplace.visualstudio.com*) barrier marketplace && printf '%s' '${marketplace()}' ;;
   *open-vsx.org*) barrier openvsx && printf '200' ;;
   *docs/releases/*) barrier site && printf '<h2>v${VERSION}</h2>\\n' ;;
   *osprey.fly.dev/api/run*) printf '%s' '${JSON.stringify({ programOutput: 'smoke 5\n' })}' ;;
