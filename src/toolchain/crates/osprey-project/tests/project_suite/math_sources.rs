@@ -9,6 +9,7 @@
 )]
 
 use osprey_project::{discover, load_and_assemble, AssembledProject, ProjectError};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -131,6 +132,70 @@ fn a_lean_source_builds_as_the_module_generated_from_it() {
     drop(project.assembled());
     let regenerated = fs::read_to_string(&stored).expect("stored module");
     assert_eq!(regenerated, GENERATED.replace("6.283185307179586", "6.25"));
+}
+
+/// Every file under `root` with its bytes, in path order.
+fn inventory(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut files = BTreeMap::new();
+    for entry in fs::read_dir(root).expect("release").flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            files.extend(inventory(&path));
+        } else {
+            drop(files.insert(path.clone(), fs::read(&path).expect("release file")));
+        }
+    }
+    files
+}
+
+/// An installed release is verified by its digest (#657): its generated modules belong to the
+/// project that installed it, one store per release, and the release itself never changes.
+#[test]
+fn an_installed_package_is_never_written_to() {
+    let project = Project::new("installed");
+    let root = project.0.join("osprey.toml");
+    let manifest = fs::read_to_string(&root).expect("manifest");
+    project.write(
+        "osprey.toml",
+        &format!("{manifest}\n[dependencies]\n\"@o/kernels\" = {{ epoch = 1, min_release = 1 }}\n"),
+    );
+    let release = ".osprey/packages/@o/kernels/digest";
+    project.write(
+        &format!("{release}/osprey.toml"),
+        "[project]\nname = \"kernels\"\nsource_roots = [\"src\"]\ndefault_namespace = \"synth\"\n[package]\nname = \"@o/kernels\"\n",
+    );
+    project.write(&format!("{release}/src/Kernels.lean"), KERNELS);
+    let installed = inventory(&project.0.join(release));
+    assert_eq!(installed.len(), 2, "{installed:?}");
+
+    let stored = project.stored(&format!("{release}/src/Kernels.lean.ospml"));
+    for build in ["first", "repeat"] {
+        let assembled = project.assembled();
+        assert_eq!(
+            inventory(&project.0.join(release)),
+            installed,
+            "{build} build"
+        );
+        assert_eq!(
+            fs::read_to_string(&stored).expect("module"),
+            GENERATED,
+            "{build} build"
+        );
+        assert!(
+            assembled.sources.iter().any(|source| source.path == stored),
+            "{build} build"
+        );
+        assert_eq!(
+            drift(&assembled),
+            0,
+            "{build} build: {:?}",
+            assembled.warnings
+        );
+    }
+    assert_eq!(
+        fs::read_to_string(project.stored(".gitignore")).expect("ignore"),
+        "*\n"
+    );
 }
 
 #[test]
