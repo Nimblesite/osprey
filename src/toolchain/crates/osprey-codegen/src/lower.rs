@@ -257,7 +257,9 @@ fn compile_module(program: &Program, options: CodegenOptions, library: bool) -> 
         crate::stmt::gen_local_stmt(&mut cg, stmt)?;
         crate::stmt::publish_binding(&mut cg, stmt)?;
         let rest = top_level.get(i + 1..).unwrap_or(&[]);
-        crate::arc::release_dead_after(&mut cg, rest, None);
+        // A declared `main` runs after them all, so it is still to read them.
+        let entry = user_main.map(|(body, _)| body);
+        crate::arc::release_dead_after(&mut cg, rest, entry);
     }
     let mut exit_status = None;
     if let Some((body, position)) = user_main {

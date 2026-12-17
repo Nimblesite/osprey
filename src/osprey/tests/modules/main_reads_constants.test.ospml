@@ -1,0 +1,59 @@
+(** ML surface for [MODULES-INIT] [GC-ARC-PERCEUS]: `main` is a later
+    reader of every constant, so none is dropped before its body runs. *)
+
+(** Named constants of every shape, each a literal. *)
+module Data
+    (** A record with one number. *)
+    export type Point =
+        x : int
+
+    (** A whole-number list. *)
+    export ints = [1, 2, 3]
+    (** A fractional list. *)
+    export floats = [1.5, 2.5]
+    (** A list of flags. *)
+    export flags = [true, false, true]
+    (** A list of text. *)
+    export words = ["a" + "b", "c"]
+    (** A list of lists. *)
+    export rows = [[1, 2], [3]]
+    (** A list of records. *)
+    export points = [Point(x = 4), Point(x = 5)]
+    (** One record. *)
+    export point = Point(x = 6)
+    (** A map. *)
+    export ages = ["ann" => 30, "bob" => 40]
+
+(** A constant of the file itself. *)
+local = [7, 8]
+
+(** Reads constants from outside `main`. *)
+totals () = "${listLength Data::ints} ${listLength local}"
+
+(** The sum of a list. *)
+sum items = foldList (items, 0, satAdd)
+
+(** Runs every case from a declared `main`, the shape that lost its constants. *)
+main () =
+    testTrying ("main reads constant lists", \() => checkAll ("lists", [
+    listLength Data::ints == 3,
+    sum Data::ints == 6,
+    structuralEquals (mapList (Data::ints, \n => satMul n 2)) [2, 4, 6],
+    "${Data::floats}" == "[1.5, 2.5]",
+    "${Data::flags}" == "[true, false, true]",
+    join Data::words "-" == "ab-c",
+    listLength Data::rows == 2,
+    structuralEquals (mapList (Data::points, \point => point.x)) [4, 5]
+    ]))
+    total = sum Data::ints
+    count = listLength Data::ints
+    rows = listLength Data::rows
+    joined = join Data::words "+"
+    testTrying ("main reads them again in its own body", \() => checkAll ("direct", [
+    structuralEquals [total, count, rows, Data::point.x] [6, 3, 2, 6],
+    joined == "ab+c",
+    structuralEquals [sum local, sum local, listLength local] [15, 15, 2],
+    (Data::ages["bob"] ?: 0) == 40,
+    totals () == "3 2"
+    ]))
+    print "${listLength Data::ints} ${sum Data::ints} ${Data::floats} ${Data::flags} ${sum local}"

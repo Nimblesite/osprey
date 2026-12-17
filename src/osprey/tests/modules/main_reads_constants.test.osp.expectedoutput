@@ -1,0 +1,5 @@
+ok 1 - main reads constant lists
+ok 2 - main reads them again in its own body
+3 6 [1.5, 2.5] [true, false, true] 15
+1..2
+# tests=2 passed=2 failed=0 skipped=0
