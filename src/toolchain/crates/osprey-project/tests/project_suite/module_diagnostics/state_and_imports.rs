@@ -132,6 +132,43 @@ fn a_module_constant_can_depend_on_another_constant() {
 }
 
 #[test]
+fn a_union_constant_names_the_argument_that_is_not_constant() {
+    // Implements [MODULES-INIT]: a case is constant only when all it carries is.
+    let types =
+        "namespace app;\ntype Size = Small | Large\ntype Prop = Sized { size: Size, gap: int }\n";
+    let ml_types =
+        "namespace app\ntype Size = Small | Large\ntype Prop = Sized(size : Size, gap : int)\n";
+    for (argument, default, ml) in [
+        (
+            "size",
+            "Sized { size: pick(), gap: 1 }",
+            "Sized(size = pick (), gap = 1)",
+        ),
+        (
+            "gap",
+            "Sized { size: Small, gap: wide() }",
+            "Sized(size = Small, gap = wide ())",
+        ),
+        (
+            "gap",
+            "[Sized { size: Small, gap: wide() }]",
+            "[Sized(size = Small, gap = wide ())]",
+        ),
+        (
+            "gap",
+            "Sized { size: Small, gap: 1 + wide() }",
+            "Sized(size = Small, gap = 1 + wide ())",
+        ),
+    ] {
+        both_report(
+            &format!("initializer for `app::M::bad` must be a compile-time constant, and its argument `{argument}` is not"),
+            &format!("{types}module M {{\n    fn pick() = Small\n    fn wide() = 2\n    export let bad = {default}\n}}\n"),
+            &format!("{ml_types}module M\n    pick () = Small\n    wide () = 2\n    export bad = {ml}\n"),
+        );
+    }
+}
+
+#[test]
 fn misspelled_import_targets_offer_ranked_public_candidates() {
     both_report(
         "unknown import target `app::Dats`; candidates: `app::Data`, `app::Dates`, `app::Datum`",
