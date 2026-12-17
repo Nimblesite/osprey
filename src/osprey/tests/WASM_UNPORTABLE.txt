@@ -45,6 +45,10 @@ src/osprey/tests/regressions/basics/processes/callback_stdout_demo.test.osp proc
 src/osprey/tests/regressions/basics/processes/callback_stdout_demo.test.ospml process spawning builtin `spawnProcess`
 src/osprey/tests/regressions/basics/processes/hard_link_count.test.osp process spawning builtin `runArgv`
 src/osprey/tests/regressions/basics/processes/hard_link_count.test.ospml process spawning builtin `runArgv`
+src/osprey/tests/regressions/basics/processes/run_handles.test.osp process spawning builtin `runArgv`
+src/osprey/tests/regressions/basics/processes/run_handles.test.ospml process spawning builtin `runArgv`
+src/osprey/tests/regressions/basics/processes/run_handles.test.osp process spawning builtin `runArgv`
+src/osprey/tests/regressions/basics/processes/run_handles.test.ospml process spawning builtin `runArgv`
 src/osprey/tests/regressions/db/database_effect.test.osp foreign C import `sqlite3_open`
 src/osprey/tests/regressions/db/database_effect.test.ospml foreign C import `sqlite3_open`
 src/osprey/tests/regressions/effects/abort_vs_resume.test.osp a continuation for `Step.run` (wasm32 acquires one-shot continuations when the stack-switching proposal lands)
