@@ -45,8 +45,8 @@ const REQUIRED: readonly (keyof BoundaryExports)[] = ["memory", "_start", "mallo
   "osp_native_child", "osp_native_length", "osp_native_view", "osp_native_release"];
 
 const LEASE_BYTES = 64;
-/** Everything the bridge may hold at once, and the chunk and owner budgets. */
-const BYTES = 64n << 20n;
+/** Everything the bridge may hold at once, as on every native host, and the chunk and owner budgets. */
+const BYTES = 512n << 20n;
 const CHUNKS = 256n;
 const OWNERS = 256n;
 

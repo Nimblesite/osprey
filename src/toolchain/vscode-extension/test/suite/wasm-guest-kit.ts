@@ -136,6 +136,8 @@ export interface StubBodies {
   readonly argument?: readonly number[];
   readonly open?: readonly number[];
   readonly event?: readonly number[];
+  /** Runs before the bridge opens; its i64 local 2 is the bytes the host allows. */
+  readonly bridge?: readonly number[];
   readonly commit?: readonly number[];
   readonly length?: readonly number[];
   readonly view?: readonly number[];
@@ -160,7 +162,7 @@ export function stubApplication(bodies: StubBodies = {}): Uint8Array {
     exported("osprey_app_argument", bodies.argument ?? wide(0)),
     exported("osprey_app_open", bodies.open ?? wide(0), bodies.locals?.open),
     exported("osprey_app_event", bodies.event ?? wide(0), bodies.locals?.event),
-    exported("osp_native_open", [0x20, 5, ...integer(1), 0x36, 2, 0, ...ok32]),
+    exported("osp_native_open", [...(bodies.bridge ?? []), 0x20, 5, ...integer(1), 0x36, 2, 0, ...ok32]),
     exported("osp_native_frame_commit", bodies.commit ?? ok32),
     exported("osp_native_acquire", ok32),
     exported("osp_native_child", ok32),
