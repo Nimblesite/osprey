@@ -325,7 +325,7 @@ def lifespan_case(path, port, mode, trace):
 
 
 def lifespan_cases(port):
-    path = f"target/fastapi-lifespan-{port}.trace"
+    path = f"{tempDir()}/fastapi-lifespan-{port}.trace"
     expect(lifespan_case(path, port, "startup", "start\n"), Error(message="startup refused"))
     expect(lifespan_case(path, port, "normal", LIFESPAN_LOG), Success(value=42))
     expect(lifespan_case(path, port, "work", LIFESPAN_LOG), Error(message="work failed"))
@@ -338,7 +338,7 @@ def lifecycle():
         case Success(value=opened):
             occupied_listener(opened.second)
             fallback_listener(opened.second)
-            match lifespan_case(f"target/fastapi-lifespan-{opened.second}.trace", opened.second, "bind", "start\nstop\n"):
+            match lifespan_case(f"{tempDir()}/fastapi-lifespan-{opened.second}.trace", opened.second, "bind", "start\nstop\n"):
                 case Error(message=message):
                     expect(message != "", True)
                 case Success():
@@ -427,7 +427,7 @@ def wire_record(client, document, headers):
 
 def parameter_cases(client):
     document = jsonDecode(Expected.CASES_JSON)
-    headers = andThen(readFile("src/osprey/packages/fastapi/tests/parameters.headers.bin"), lambda text: split(text, "\x1e"))
+    headers = andThen(readFile("parameters.headers.bin"), lambda text: split(text, "\x1e"))
     source = andThen(document, lambda item: B.mapped(headers, lambda wire: M.Pair(first=item, second=wire)))
     return attempt(source, "oracle corpus", "readable JSON and Latin-1 wire fixtures",
                    lambda pair: oracle_document(client, pair.first, pair.second))
@@ -458,8 +458,8 @@ def cors_mode(mode):
 
 
 def cors_client(port, mode):
-    # The real socket client checks all reference bytes/headers, including OPTIONS.
-    command = f"python3 src/osprey/packages/fastapi/tests/e2e.cpython --cors-port {port} {mode}"
+# The real socket client checks all reference bytes/headers, including OPTIONS.
+    command = f"python3 e2e.cpython --cors-port {port} {mode}"
     return acceptance_client(command)
 
 
@@ -483,5 +483,5 @@ def body_lifecycle():
         case Error(message=message):
             return check("body listener", "success", message)
         case Success(value=opened):
-            acceptance_client(f"python3 src/osprey/packages/fastapi/tests/e2e.cpython --body-port {opened.second}")
+            acceptance_client(f"python3 e2e.cpython --body-port {opened.second}")
             return expect(httpStopServer(opened.first), Success(value=0))

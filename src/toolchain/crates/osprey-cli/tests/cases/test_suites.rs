@@ -205,6 +205,56 @@ fn run_keeps_test_file_output_out_of_the_callers_directory() {
     }
 }
 
+// [TESTING-PROJECT-SUITE] A project suite's relative paths mean its own folder, wherever it is
+// launched from and whether the folder or its manifest is named.
+#[test]
+fn project_suites_run_in_their_own_folder_wherever_they_are_launched() {
+    let root = temp_dir("suite_project_cwd");
+    let (project, elsewhere) = (root.join("suite"), root.join("elsewhere"));
+    drop(std::fs::create_dir_all(&project));
+    drop(std::fs::create_dir_all(&elsewhere));
+    drop(write_in(
+        &project,
+        "osprey.toml",
+        "[project]\nname = \"cwd_suite\"\nsource_roots = [\".\"]\nentry = \"main.osp\"\n",
+    ));
+    drop(write_in(&project, "fixture.txt", "beside the manifest"));
+    drop(write_in(&project, "main.osp", "test(\"own folder\", fn() => expect(readFile(\"fixture.txt\") ?: \"lost\", \"beside the manifest\"))\n"));
+    let manifest = project.join("osprey.toml");
+    for (from, path) in [
+        (&root, Path::new("suite")),
+        (&root, Path::new("suite/osprey.toml")),
+        (&project, Path::new(".")),
+        (&project, Path::new("osprey.toml")),
+        (&elsewhere, project.as_path()),
+        (&elsewhere, manifest.as_path()),
+    ] {
+        for coverage in [None, Some("--coverage")] {
+            let mut cmd = osprey();
+            let _ = cmd.arg("test").arg(path).args(coverage).current_dir(from);
+            let output = finish(&mut cmd);
+            let run = format!("{} from {} {coverage:?}", path.display(), from.display());
+            assert_eq!(
+                output.code,
+                Some(0),
+                "{run}: {}{}",
+                output.stdout,
+                output.stderr
+            );
+            assert!(
+                output.stdout.contains("ok 1 - own folder"),
+                "{run}: {}",
+                output.stdout
+            );
+            assert!(
+                output.stdout.contains("# suites: 1 passed, 0 failed"),
+                "{run}: {}",
+                output.stdout
+            );
+        }
+    }
+}
+
 // A compile-error suite fails the run; an empty discovery set is loud.
 #[test]
 fn test_subcommand_reports_broken_and_missing_suites() {

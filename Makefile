@@ -220,6 +220,11 @@ setup: $(EXT_NODE_DEPS) $(WEBCOMPILER_NODE_DEPS) $(WEBSITE_NODE_DEPS)
 	node scripts/ci/link-skills.mjs
 	@echo "==> Setup complete. Run 'make ci' to validate."
 
+## loc: Count lines of code per project with a pinned cloc into docs/contributing/lines-of-code.md (REF=<commit>, default HEAD). Expect "<report>: <n> lines of code at <commit>".
+.PHONY: loc
+loc:
+	node scripts/make/loc.mjs $(REF)
+
 ## help: List every public target with its usage and expected result.
 .PHONY: help
 help:

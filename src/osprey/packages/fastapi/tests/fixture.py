@@ -97,7 +97,7 @@ def metrics(_request):
     return E.json_response(200, JsonObject([JsonMember("latency", JsonFloat(exp(1000.0)))]), "")
 
 def trace_path(port):
-    return f"target/fastapi-dependency-{port}.trace"
+    return f"{tempDir()}/fastapi-dependency-{port}.trace"
 
 def exception_routes():
     return [Routing.route("GET", "/contract/exception", lambda _request: E.exception_response(E.exception(429, "limit reached", "Retry-After: 2"))),

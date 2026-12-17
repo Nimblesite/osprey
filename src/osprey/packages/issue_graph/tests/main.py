@@ -6,7 +6,7 @@ The scenarios port Deslop's `scripts/issues/test_generate_issue_report.py`
 (https://github.com/Nimblesite/Deslop, MIT): its issue numbers, titles,
 bodies and expected values, with expected excerpts computed by Deslop's own
 `plain_excerpt`. Where the generic tool differs on purpose, the case says so.
-Run from the package directory: `make -C src/osprey/packages/issue_graph test`.
+Run with `make issue-graph-test` ([ISSUE-GRAPH-CI]).
 """
 
 from issue_graph import Cli, Codec
@@ -17,7 +17,10 @@ PUBLISHED = "2026-09-14T22:00:00Z"
 PRIORITY = "--priority-labels"
 GROUP_PREFIX = "--group-prefix"
 STATUS_OUT = "target/issue-graph-tests"
-FIX = "tests/fixtures"
+FIX = "fixtures"
+CSS = "../themes/default.css"
+THEME = ["--template", "../themes/graph.svg.j2", "--css", CSS]
+"""The package's own theme: the command's default is relative to the package, not to this suite."""
 ELLIPSIS_BODY = "é"
 
 
@@ -152,7 +155,7 @@ def excerpts():
 
 def empty():
     """A repository with no open issues still draws: an empty canvas, no groups."""
-    return checked("empty", run(["build", "--input", f"{FIX}/empty.json", "--out", out("empty")]), lambda g: [
+    return checked("empty", run(listConcat(["build", "--input", f"{FIX}/empty.json", "--out", out("empty")], THEME)), lambda g: [
         Check.equal("empty.summary", [g.summary.open, g.summary.linked, g.summary.edges, g.summary.urgent], [0, 0, 0, 0]),
         Check.equal("empty.groups", len(g.groups), 0),
         Check.equal("empty.ladder", mapList(g.priorities, lambda p: f"{p.id}:{p.count}"), ["normal:0"]),
@@ -194,7 +197,7 @@ def linked_svg(svg):
 
 
 def build_svg(name, argv, checks):
-    match andThen(run(argv), lambda _: readFile(f"{out(name)}/graph.svg")):
+    match andThen(run(listConcat(argv, THEME)), lambda _: readFile(f"{out(name)}/graph.svg")):
         case Success(value=svg):
             return checks(svg)
         case Error(message=e):
@@ -203,7 +206,7 @@ def build_svg(name, argv, checks):
 
 def renders():
     built = build_svg("render", ["build", "--input", f"{FIX}/excerpts.json", "--out", out("render")], rendered)
-    again = build_svg("render-again", ["render", "--data", f"{out('render')}/graph.json", "--out", out("render-again"), "--css", "themes/default.css"], lambda svg: [
+    again = build_svg("render-again", ["render", "--data", f"{out('render')}/graph.json", "--out", out("render-again"), "--css", CSS], lambda svg: [
         svg_has("render.default.css", svg, ".ig .g0 { --c: #d1495b; }"),
         svg_has("render.same.nodes", svg, "<a id=\"ig-n7\"")])
     linked = build_svg("render-links", ["build", "--input", f"{FIX}/relations.json", "--out", out("render-links"), PRIORITY, "showstopper,critical"], linked_svg)
@@ -240,7 +243,7 @@ def failures():
         fails("data.not.graph", ["render", "--data", f"{FIX}/broken.json", "--out", out("x")], "The data file is not JSON:"),
         fails("data.no.issues", ["render", "--data", f"{FIX}/not-pages.json", "--out", out("x")], "The data file is not an issue graph: it has no issues list."),
         fails("template.missing", ["build", "--input", f"{FIX}/references.json", "--out", out("x"), "--template", "nope.j2"], "Could not read nope.j2:"),
-        fails("template.broken", ["build", "--input", f"{FIX}/references.json", "--out", out("x"), "--template", f"{FIX}/broken.j2"], "The theme template failed:"),
+        fails("template.broken", ["build", "--input", f"{FIX}/references.json", "--out", out("x"), "--css", CSS, "--template", f"{FIX}/broken.j2"], "The theme template failed:"),
         fails("out.unwritable", ["data", "--input", f"{FIX}/references.json", "--out", f"{FIX}/references.json/inside"], f"Could not create {FIX}/references.json/inside:")]
 
 

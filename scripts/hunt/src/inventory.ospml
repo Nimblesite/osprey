@@ -27,13 +27,18 @@ module Inventory
         Success so => step (so, item)
         Error error => Error(message = error)
 
-    (** Every program under ROOTS, sorted, or the first walk or read Error. *)
-    export discover () = match gather (ROOTS, \(files, root) => grown (files, Walk::tree root))
-        Success files => sourced files
+    (** `path`, given from the repository root, as the working directory reaches
+        it: `repo` is that root. *)
+    export inRepo (repo, path) = "${repo}/${path}"
+
+    (** Every program under ROOTS in the repository at `repo`, sorted and named
+        from its root, or the first walk or read Error. *)
+    export discover repo = match gather (ROOTS, \(files, root) => grown (files, Walk::tree (inRepo (repo, root))))
+        Success files => sourced (repo, mapList (files, \f => drop (f, length (inRepo (repo, "")))))
         Error error => Error(message = error)
 
     // Only manifests and .py files are read: they decide what is a program.
-    sourced files = match gather (filterList (files, \f => isManifest f || endsWith (f, ".py")), \(sources, path) => withText (sources, path, readFile path))
+    sourced (repo, files) = match gather (filterList (files, \f => isManifest f || endsWith (f, ".py")), \(sources, path) => withText (sources, path, readFile (inRepo (repo, path))))
         Success sources => Success(value = programsIn (files, \path => textOf (sources, path)))
         Error message => Error(message = message)
 
@@ -89,7 +94,7 @@ module Inventory
     owned (file, owners) = length (filterList (owners, \dir => file == dir || Path::under (file, dir))) > 0
 
     (** HUNT_UNPORTABLE.txt rows: `<program> <reason>`, comments and blanks dropped. *)
-    export unportable () = match readFile (UNPORTABLE)
+    export unportable repo = match readFile (inRepo (repo, UNPORTABLE))
         Success text => Success(value = filterList (lines text, \row => row != "" && !startsWith (row, "#")))
         Error message => Error(message = message)
 

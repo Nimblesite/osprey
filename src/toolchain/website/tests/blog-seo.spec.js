@@ -3,8 +3,7 @@
 // https://developers.google.com/search/docs/appearance/structured-data/article
 const fs = require("node:fs");
 const path = require("node:path");
-const { test, expect } = require("@playwright/test");
-const { SITE, builtPages, collectProblems } = require("./helpers");
+const { test, expect, BLOCKED_EXTERNAL_HOSTS, SITE, builtPages, collectProblems, waitForSiteRequests } = require("./helpers");
 
 const ORIGIN = "https://www.ospreylang.dev";
 const FILLER_ALT = /\b(?:screenshot|image|photo|picture)\s+of\b/i;
@@ -32,19 +31,56 @@ function checkImageObject(obj, label) {
   expect(obj.acquireLicensePage, label).toMatch(/^https:\/\//);
 }
 
-async function readRenderedImage(img) {
-  await img.scrollIntoViewIfNeeded();
-  return img.evaluate(async (el) => {
-    await el.decode();
-    return {
-      current: new URL(el.currentSrc).pathname,
-      w: Number(el.getAttribute("width")),
-      h: Number(el.getAttribute("height")),
-      nw: el.naturalWidth,
-      nh: el.naturalHeight,
-      alt: el.getAttribute("alt") || "",
+const SEO_META_SELECTORS = [
+  'meta[property="og:image"]',
+  'meta[property="og:image:secure_url"]',
+  'meta[property="og:image:type"]',
+  'meta[property="og:image:width"]',
+  'meta[property="og:image:height"]',
+  'meta[property="og:image:alt"]',
+  'meta[name="twitter:image"]',
+  'meta[name="twitter:image:alt"]',
+  'meta[property="article:published_time"]',
+  'meta[property="article:modified_time"]',
+];
+
+function collectBlogMedia(page) {
+  return page.evaluate(async () => {
+    const decodeImg = async (el) => {
+      el.scrollIntoView({ behavior: "instant" });
+      await el.decode();
+      return {
+        current: new URL(el.currentSrc).pathname, w: Number(el.getAttribute("width")), h: Number(el.getAttribute("height")),
+        nw: el.naturalWidth, nh: el.naturalHeight, alt: el.getAttribute("alt") || "",
+        loading: el.getAttribute("loading"), decoding: el.getAttribute("decoding"), fetchpriority: el.getAttribute("fetchpriority"),
+      };
     };
+    const article = document.querySelector("article.prose");
+    const heroInfos = [], figInfos = [];
+    for (const el of article.querySelectorAll(".prose-hero")) heroInfos.push(await decodeImg(el));
+    for (const fig of article.querySelectorAll("figure.prose-figure")) {
+      figInfos.push({ img: await decodeImg(fig.querySelector("img")), caption: (fig.querySelector("figcaption")?.textContent || "").trim() });
+    }
+    const videos = [...article.querySelectorAll("figure.video video")].map((v) => ({ loading: v.getAttribute("loading"), preload: v.getAttribute("preload") }));
+    return { heroInfos, figInfos, videos };
   });
+}
+
+function collectBlogMetadata(page) {
+  return page.evaluate((metaSelectors) => {
+    const clone = document.querySelector("article.prose").cloneNode(true);
+    clone.querySelectorAll("pre, script, style, figcaption").forEach((n) => n.remove());
+    const proseWords = (clone.textContent || "").trim().split(/\s+/).filter(Boolean).length;
+    const robots = document.querySelector('meta[name="robots"]')?.getAttribute("content") ?? null;
+    const metas = Object.fromEntries(metaSelectors.map((sel) => [sel, document.querySelector(sel)?.getAttribute("content") ?? ""]));
+    const ldJson = document.querySelector('script[type="application/ld+json"]')?.textContent || "";
+    return { proseWords, robots, metas, ldJson };
+  }, SEO_META_SELECTORS);
+}
+
+async function collectBlogSnapshot(page) {
+  const [media, meta] = await Promise.all([collectBlogMedia(page), collectBlogMetadata(page)]);
+  return { ...media, ...meta };
 }
 
 function assertGoodImage(info, label, minWidth) {
@@ -55,47 +91,30 @@ function assertGoodImage(info, label, minWidth) {
   expect(info.alt, `${label} alt filler`).not.toMatch(FILLER_ALT);
 }
 
-async function auditArticleImages(page, route) {
-  const article = page.locator("article.prose");
-  const hero = article.locator(".prose-hero");
-  await expect(hero, `${route} hero`).toHaveCount(1);
-  await expect(hero, `${route} hero eager`).toHaveAttribute("loading", "eager");
-  await expect(hero, `${route} hero priority`).toHaveAttribute("fetchpriority", "high");
-  assertGoodImage(await readRenderedImage(hero), `${route} hero`, 1200);
+function assertArticleImages(snapshot, route) {
+  expect(snapshot.heroInfos.length, `${route} hero`).toBe(1);
+  const hero = snapshot.heroInfos[0];
+  expect(hero.loading, `${route} hero eager`).toBe("eager");
+  expect(hero.fetchpriority, `${route} hero priority`).toBe("high");
+  assertGoodImage(hero, `${route} hero`, 1200);
 
-  const figures = article.locator("figure.prose-figure");
-  const figCount = await figures.count();
-  expect(figCount, `${route} body screenshots`).toBeGreaterThanOrEqual(1);
-  for (const fig of await figures.all()) {
-    const img = fig.locator("img");
-    await expect(img, `${route} lazy body`).toHaveAttribute("loading", "lazy");
-    await expect(img, `${route} async decoding`).toHaveAttribute("decoding", "async");
-    assertGoodImage(await readRenderedImage(img), `${route} body`, 1);
-    expect(((await fig.locator("figcaption").textContent()) || "").trim().length, `${route} caption`).toBeGreaterThanOrEqual(15);
+  expect(snapshot.figInfos.length, `${route} body screenshots`).toBeGreaterThanOrEqual(1);
+  for (const { img, caption } of snapshot.figInfos) {
+    expect(img.loading, `${route} lazy body`).toBe("lazy");
+    expect(img.decoding, `${route} async decoding`).toBe("async");
+    assertGoodImage(img, `${route} body`, 1);
+    expect(caption.length, `${route} caption`).toBeGreaterThanOrEqual(15);
   }
-  return figCount;
+  return snapshot.figInfos.length;
 }
 
-async function auditArticleSeo(page, route, totalImages, videoCount) {
-  const robots = await page.locator('meta[name="robots"]').getAttribute("content");
-  expect(robots, `${route} max-image-preview`).toContain("max-image-preview:large");
-  if (videoCount > 0) expect(robots, `${route} max-video-preview`).toContain("max-video-preview:-1");
-  for (const selector of [
-    'meta[property="og:image"]',
-    'meta[property="og:image:secure_url"]',
-    'meta[property="og:image:type"]',
-    'meta[property="og:image:width"]',
-    'meta[property="og:image:height"]',
-    'meta[property="og:image:alt"]',
-    'meta[name="twitter:image"]',
-    'meta[name="twitter:image:alt"]',
-    'meta[property="article:published_time"]',
-    'meta[property="article:modified_time"]',
-  ]) {
-    expect((await page.locator(selector).getAttribute("content"))?.trim().length, `${route} ${selector}`).toBeGreaterThan(0);
+function assertArticleSeo(snapshot, route, totalImages, videoCount) {
+  expect(snapshot.robots, `${route} max-image-preview`).toContain("max-image-preview:large");
+  if (videoCount > 0) expect(snapshot.robots, `${route} max-video-preview`).toContain("max-video-preview:-1");
+  for (const selector of SEO_META_SELECTORS) {
+    expect(snapshot.metas[selector].trim().length, `${route} ${selector}`).toBeGreaterThan(0);
   }
-
-  const graph = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent())["@graph"];
+  const graph = JSON.parse(snapshot.ldJson)["@graph"];
   const post = graph.find((item) => item["@type"] === "BlogPosting");
   expect(post, `${route} BlogPosting`).toBeTruthy();
   expect(post.wordCount, `${route} wordCount`).toBeGreaterThan(50);
@@ -131,31 +150,27 @@ test("every blog post meets Google image/video metadata, WebP delivery, and visu
   const routes = listBlogPosts();
   expect(routes.length).toBeGreaterThanOrEqual(22);
   const imageXml = fs.readFileSync(path.join(SITE, "image-sitemap.xml"), "utf8");
+  const problems = collectProblems(page, "blog-seo");
 
   for (const route of routes) {
-    const problems = collectProblems(page, route);
-    const resp = await page.goto(route, { waitUntil: "domcontentloaded" });
+    problems.pageErrors.length = 0;
+    problems.failedRequests.length = 0;
+    const resp = await page.goto(route, { waitUntil: "load" });
     expect(resp.status(), route).toBe(200);
-    await page.waitForLoadState("load");
-    const bodyImgCount = await auditArticleImages(page, route);
-    const videos = page.locator("article.prose figure.video video");
-    const videoCount = await videos.count();
-    for (const vid of await videos.all()) {
-      await expect(vid, `${route} lazy video`).toHaveAttribute("loading", "lazy");
-      await expect(vid, `${route} preload none`).toHaveAttribute("preload", "none");
+    const snapshot = await collectBlogSnapshot(page);
+    const bodyImgCount = assertArticleImages(snapshot, route);
+    for (const vid of snapshot.videos) {
+      expect(vid.loading, `${route} lazy video`).toBe("lazy");
+      expect(vid.preload, `${route} preload none`).toBe("none");
     }
-    const proseWords = await page.locator("article.prose").evaluate((el) => {
-      const clone = el.cloneNode(true);
-      clone.querySelectorAll("pre, script, style, figcaption").forEach((n) => n.remove());
-      return (clone.textContent || "").trim().split(/\s+/).filter(Boolean).length;
-    });
-    const visuals = bodyImgCount + videoCount;
-    expect(visuals, `${route}: ${proseWords} words with ${visuals} visuals`).toBeGreaterThanOrEqual(Math.ceil(proseWords / 400));
+    const visuals = bodyImgCount + snapshot.videos.length;
+    expect(visuals, `${route}: ${snapshot.proseWords} words with ${visuals} visuals`).toBeGreaterThanOrEqual(Math.ceil(snapshot.proseWords / 400));
 
-    const post = await auditArticleSeo(page, route, bodyImgCount + 1, videoCount);
+    const post = assertArticleSeo(snapshot, route, bodyImgCount + 1, snapshot.videos.length);
     for (const imgObj of post.image) {
       expect(imageXml, `${route} sitemap has ${imgObj.url}`).toContain(`<image:loc>${imgObj.url}</image:loc>`);
     }
+    await waitForSiteRequests(page, problems, route);
     expect(problems.pageErrors, `${route} pageErrors`).toEqual([]);
     expect(problems.failedRequests, `${route} failedRequests`).toEqual([]);
   }
@@ -171,4 +186,15 @@ test("reframed error-model post highlights proofs, benchmarks, and adversarial r
     await expect(page.locator("article.prose figure.prose-figure")).toHaveCount(6);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${vp.width}px`).toBeLessThanOrEqual(2);
   }
+});
+
+test("external analytics and font hosts are aborted so page load never stalls on third-party networks", async ({ page }) => {
+  const finished = [];
+  const aborted = [];
+  page.on("requestfinished", (req) => { if (BLOCKED_EXTERNAL_HOSTS.test(req.url())) finished.push(req.url()); });
+  page.on("requestfailed", (req) => { if (BLOCKED_EXTERNAL_HOSTS.test(req.url())) aborted.push(req.url()); });
+  const resp = await page.goto("/blog/2026-12-13-designing-osprey-error-model-proofs-benchmarks-review/", { waitUntil: "load" });
+  expect(resp.status()).toBe(200);
+  expect(finished).toEqual([]);
+  expect(aborted.length).toBeGreaterThanOrEqual(2);
 });

@@ -2,7 +2,7 @@
 
 This is the order in which Osprey's open plans and issues get worked. [`/choose-work-item`](../../.agents/skills/choose-work-item/SKILL.md) and [`/factory`](../../.agents/skills/factory/SKILL.md) read it first: take the highest workstream that still has unclaimed work, and inside it follow the listed order. The picture of the same issues is [the issue graph](https://www.ospreylang.dev/docs/issue-graph/).
 
-Snapshot: 2026-12-16, v0.43.1, 104 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
+Snapshot: 2026-12-17, v0.44.0, 119 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
 
 ## Rules
 
@@ -21,7 +21,7 @@ Snapshot: 2026-12-16, v0.43.1, 104 open issues. Recount with `grep -c '^\s*- \[ 
 | 2 | [Memory safety and soundness](#2-memory-safety-and-soundness) | Use-after-free, escapes and crashes beat everything (AGENTS.md) | [safety/](safety/) | `/factory 4 hard docs/plans/safety/memory-safety-and-compile-time-ownership.md` |
 | 3 | [Gates that tell the truth](#3-gates-that-tell-the-truth) | Every later fix is only as proven as CI is honest | [CI reliability](delivery/ci-reliability.md) | `/factory 4 hard docs/plans/delivery/ci-reliability.md` |
 | 4 | [Errors on the right line](#4-errors-on-the-right-line) | One root cause behind a showstopper and its sub-issues | [diagnostics and language gaps](language/diagnostics-and-language-gaps.md) | `/factory 4 hard docs/plans/language/diagnostics-and-language-gaps.md` |
-| 5 | [Editor showstoppers](#5-editor-showstoppers) | What a new user meets first | [debugger, profiler and module explorer](tooling/debugger-profiler-and-module-explorer.md) | `/factory 3 hard #442 #344 #385` |
+| 5 | [Editor showstoppers](#5-editor-showstoppers) | What a new user meets first | [debugger, profiler and module explorer](tooling/debugger-profiler-and-module-explorer.md) | `/factory 3 hard #344 #385` |
 | 6 | [Performance](#6-performance) | Real-time audio and `--check` cost | [error model](safety/error-model.md), [compile targets](targets/compile-targets-and-code-generation.md) | `/factory 4 hard #565` |
 | 7 | [Windows](#7-windows) | A whole platform without shell-free builtins | [compile targets](targets/compile-targets-and-code-generation.md) | `/factory 3 hard #519` |
 | 8 | [Symbolic bug hunting](#8-symbolic-bug-hunting) | The hunt gate cannot be required until it completes | [memory safety](safety/memory-safety-and-compile-time-ownership.md#symbolic-bug-hunting) | `/factory 3 hard #307 #306 #341 #567` |
@@ -46,15 +46,14 @@ In this order:
 3. [The error model's](safety/error-model.md) open safety items: runtime exit paths ([FAILURE-EXPLICIT]), [ERR-FIBER], [EFFECTS-FIBER-PERFORM], [EFFECTS-INSTANCE] forwarding and reassigned callable cells. [#353](https://github.com/Nimblesite/osprey/issues/353).
 4. Crashes: [#320](https://github.com/Nimblesite/osprey/issues/320), [#317](https://github.com/Nimblesite/osprey/issues/317).
 5. [Ownership analysis and runtime hardening](safety/memory-safety-and-compile-time-ownership.md).
-6. [#612](https://github.com/Nimblesite/osprey/issues/612) `runStatus`, `runStdout` and `runStderr` answer for an unknown handle; [#613](https://github.com/Nimblesite/osprey/issues/613) the web bridge leaks every request. Fixed on this branch, with [#621](https://github.com/Nimblesite/osprey/issues/621): a `mut List()` filled with strings could be read as ints.
-7. [Effects and structured concurrency](safety/algebraic-effects-and-structured-concurrency.md): [#402](https://github.com/Nimblesite/osprey/issues/402), [#346](https://github.com/Nimblesite/osprey/issues/346).
+6. [Effects and structured concurrency](safety/algebraic-effects-and-structured-concurrency.md): [#402](https://github.com/Nimblesite/osprey/issues/402), [#346](https://github.com/Nimblesite/osprey/issues/346).
 
 ### 3. Gates that tell the truth
 
 - [#352](https://github.com/Nimblesite/osprey/issues/352) loosened tests; [#573](https://github.com/Nimblesite/osprey/issues/573) coverage floors.
 - [#349](https://github.com/Nimblesite/osprey/issues/349) deslop depth limit.
 - [#348](https://github.com/Nimblesite/osprey/issues/348) → [#203](https://github.com/Nimblesite/osprey/issues/203), [#202](https://github.com/Nimblesite/osprey/issues/202), [#456](https://github.com/Nimblesite/osprey/issues/456).
-- [#386](https://github.com/Nimblesite/osprey/issues/386), [#308](https://github.com/Nimblesite/osprey/issues/308), [#487](https://github.com/Nimblesite/osprey/issues/487), [#591](https://github.com/Nimblesite/osprey/issues/591).
+- [#386](https://github.com/Nimblesite/osprey/issues/386), [#308](https://github.com/Nimblesite/osprey/issues/308), [#487](https://github.com/Nimblesite/osprey/issues/487).
 
 **State, 15 December 2026.** Verified and closed on v0.42.0: `#197`, `#198`, `#199`, `#200`, `#204`, `#215`, `#220`, `#225`, `#226`, `#232`, `#521`, `#526`, `#560`, `#571`, `#572`, `#576`, `#578`, `#582`, `#583`. Waiting for owner close: [#352](https://github.com/Nimblesite/osprey/issues/352). Still open work: [#349](https://github.com/Nimblesite/osprey/issues/349) (one file, a Deslop depth limit), [#573](https://github.com/Nimblesite/osprey/issues/573), [#348](https://github.com/Nimblesite/osprey/issues/348) with [#203](https://github.com/Nimblesite/osprey/issues/203) and [#202](https://github.com/Nimblesite/osprey/issues/202), [#386](https://github.com/Nimblesite/osprey/issues/386), [#487](https://github.com/Nimblesite/osprey/issues/487). Outside this repository: [#456](https://github.com/Nimblesite/osprey/issues/456) (osprey-native `ios.sh`), [#308](https://github.com/Nimblesite/osprey/issues/308) (GitHub pre-receive hook).
 
@@ -64,9 +63,8 @@ In this order:
 
 ### 5. Editor showstoppers
 
-- [#442](https://github.com/Nimblesite/osprey/issues/442) (showstopper) → [#502](https://github.com/Nimblesite/osprey/issues/502): Test Explorer.
 - [#344](https://github.com/Nimblesite/osprey/issues/344) (showstopper): native editor focus on macOS.
-- Critical, reported on 0.43.0: [#601](https://github.com/Nimblesite/osprey/issues/601) package manager button always fails (waits for #561); [#600](https://github.com/Nimblesite/osprey/issues/600) hover sticks on Loading; [#598](https://github.com/Nimblesite/osprey/issues/598) a broken `osprey.toml` reports nothing; [#610](https://github.com/Nimblesite/osprey/issues/610) single-quoted strings in `osprey.toml` are refused; [#611](https://github.com/Nimblesite/osprey/issues/611) `osprey test` and `build` run silently; [#607](https://github.com/Nimblesite/osprey/issues/607) Format Document does nothing on a wrong indent; [#604](https://github.com/Nimblesite/osprey/issues/604) no hover on guarantees; [#602](https://github.com/Nimblesite/osprey/issues/602) package rows need Build, Run, Debug and Test.
+- Critical, reported on 0.43.0: [#601](https://github.com/Nimblesite/osprey/issues/601) package manager button always fails (waits for #561); [#600](https://github.com/Nimblesite/osprey/issues/600) hover sticks on Loading; [#598](https://github.com/Nimblesite/osprey/issues/598) a broken `osprey.toml` reports nothing; [#611](https://github.com/Nimblesite/osprey/issues/611) `osprey test` and `build` run silently; [#607](https://github.com/Nimblesite/osprey/issues/607) Format Document does nothing on a wrong indent; [#604](https://github.com/Nimblesite/osprey/issues/604) no hover on guarantees; [#602](https://github.com/Nimblesite/osprey/issues/602) package rows need Build, Run, Debug and Test.
 - [#385](https://github.com/Nimblesite/osprey/issues/385) → [#445](https://github.com/Nimblesite/osprey/issues/445), [#497](https://github.com/Nimblesite/osprey/issues/497), [#597](https://github.com/Nimblesite/osprey/issues/597), [#614](https://github.com/Nimblesite/osprey/issues/614): Modules view. [#384](https://github.com/Nimblesite/osprey/issues/384), [#587](https://github.com/Nimblesite/osprey/issues/587). [#615](https://github.com/Nimblesite/osprey/issues/615): the language server and the bounded suite clash over checker builds.
 - [Package registry selection](tooling/package-registry-selection.md): [#479](https://github.com/Nimblesite/osprey/issues/479).
 - [Checked examples and tutorials](tooling/checked-examples-and-video-tutorials.md): [#159](https://github.com/Nimblesite/osprey/issues/159). [#429](https://github.com/Nimblesite/osprey/issues/429) is Native's workbench.
@@ -74,7 +72,7 @@ In this order:
 ### 6. Performance
 
 - [#565](https://github.com/Nimblesite/osprey/issues/565) → runtime [#516](https://github.com/Nimblesite/osprey/issues/516), [#517](https://github.com/Nimblesite/osprey/issues/517), [#511](https://github.com/Nimblesite/osprey/issues/511); code generation [#508](https://github.com/Nimblesite/osprey/issues/508), [#512](https://github.com/Nimblesite/osprey/issues/512). [#397](https://github.com/Nimblesite/osprey/issues/397) global heap lock.
-- [#619](https://github.com/Nimblesite/osprey/issues/619) (critical): lists too slow to compare screenshots → [#517](https://github.com/Nimblesite/osprey/issues/517), [#616](https://github.com/Nimblesite/osprey/issues/616), [#617](https://github.com/Nimblesite/osprey/issues/617), [#618](https://github.com/Nimblesite/osprey/issues/618) and [#516](https://github.com/Nimblesite/osprey/issues/516). [List loops](targets/compile-targets-and-code-generation.md#list-loops-builtin-list-append).
+- [#619](https://github.com/Nimblesite/osprey/issues/619) (critical): lists too slow to compare screenshots → [#517](https://github.com/Nimblesite/osprey/issues/517), [#617](https://github.com/Nimblesite/osprey/issues/617), [#618](https://github.com/Nimblesite/osprey/issues/618) and [#516](https://github.com/Nimblesite/osprey/issues/516). [List loops](targets/compile-targets-and-code-generation.md#list-loops-builtin-list-append).
 - [The error model's](safety/error-model.md#abort-lowering) performance findings: deadline polling, `--check` latency ([#577](https://github.com/Nimblesite/osprey/issues/577)), timed channels, the Wasm regressions.
 - [Proof performance](proofs/proof-performance.md): [#529](https://github.com/Nimblesite/osprey/issues/529).
 
@@ -96,7 +94,7 @@ In this order:
 
 ### 11. Proofs
 
-[#603](https://github.com/Nimblesite/osprey/issues/603) (critical) first: `@bound` guarantees are not enforced across modules; then [#605](https://github.com/Nimblesite/osprey/issues/605) mistyped `@bound` lines are ignored, [#606](https://github.com/Nimblesite/osprey/issues/606) the guarantees docs page and [#609](https://github.com/Nimblesite/osprey/issues/609) Lean math sources lack `min`, `max` and rounding.
+[#603](https://github.com/Nimblesite/osprey/issues/603) (critical) first: `@bound` guarantees are not enforced across modules; then [#606](https://github.com/Nimblesite/osprey/issues/606) the guarantees docs page and [#609](https://github.com/Nimblesite/osprey/issues/609) Lean math sources lack `min`, `max` and rounding.
 
 [Proof performance](proofs/proof-performance.md) next, because slow replay taxes every other proof item. Then [the proof kernel](proofs/proof-kernel-lean-bridge-and-mathlib.md) ([#347](https://github.com/Nimblesite/osprey/issues/347) → [#463](https://github.com/Nimblesite/osprey/issues/463)) and [contracts and verified code](proofs/contracts-and-verified-code.md), which the user authorized despite stabilization mode.
 
@@ -107,7 +105,7 @@ In this order:
 ## Quick wins (`easy` mode)
 
 - [#465](https://github.com/Nimblesite/osprey/issues/465), [#464](https://github.com/Nimblesite/osprey/issues/464): one-file reproductions.
-- [#456](https://github.com/Nimblesite/osprey/issues/456), [#502](https://github.com/Nimblesite/osprey/issues/502) (after #442).
+- [#456](https://github.com/Nimblesite/osprey/issues/456).
 
 ## Parked
 

@@ -9,15 +9,19 @@ import hunt::Inventory
 import hunt::Report
 import hunt::Sweep
 
+// The repository root, from this suite's own folder, where it runs.
+REPO = "../../.."
+inRepo path = Inventory::inRepo (REPO, path)
+
 FILES = [
-    "r/app/osprey.toml", "r/app/src/main.ospml", "r/app/src/util.osp", "r/app/tool.py",
-    "r/lib/osprey.toml", "r/lib/src/lib.ospml",
-    "r/loose.osp", "r/loose.ospml", "r/bad.osp", "r/bad.expectederror",
-    "r/failscompilation/x.osp", "r/failscompilation/proj/osprey.toml",
-    "r/script.py", "r/plain.py", "r/readme.md", "r/data.json",
-    "r/nest/osprey.toml", "r/nest/inner/osprey.toml", "r/nest/inner/main.osp",
-    "r/shared/model.osp", "r/shared/one.ospml", "r/gen/osprey.toml", "r/gen/main.ospml",
-    "src/osprey/tests/hunt/crash.osp", "src/osprey/tests/hunt/python/osprey.toml"]
+"r/app/osprey.toml", "r/app/src/main.ospml", "r/app/src/util.osp", "r/app/tool.py",
+"r/lib/osprey.toml", "r/lib/src/lib.ospml",
+"r/loose.osp", "r/loose.ospml", "r/bad.osp", "r/bad.expectederror",
+"r/failscompilation/x.osp", "r/failscompilation/proj/osprey.toml",
+"r/script.py", "r/plain.py", "r/readme.md", "r/data.json",
+"r/nest/osprey.toml", "r/nest/inner/osprey.toml", "r/nest/inner/main.osp",
+"r/shared/model.osp", "r/shared/one.ospml", "r/gen/osprey.toml", "r/gen/main.ospml",
+"src/osprey/tests/hunt/crash.osp", "src/osprey/tests/hunt/python/osprey.toml"]
 
 APP = "[project]\nname = \"app\"\nentry = \"src/main.ospml\"\n"
 LIB = "[project]\nname = \"lib\"\n# no entry: a library\n"
@@ -49,7 +53,7 @@ test ("programsIn keeps apps and loose programs, sorted, and nothing else", \() 
     expect (programs ["r/plain.py", "r/script.py", "r/readme.md"], "r/script.py"))
 
 test ("discover inventories the real corpus", \() =>
-    corpus = Inventory::discover () ?: []
+    corpus = Inventory::discover REPO ?: []
     expect (listContains (corpus, "src/osprey/examples/llms/gpt2/generate"), true)
     expect (listContains (corpus, "src/osprey/tests/hunt/crash.osp"), false)
     expect (listContains (corpus, "src/osprey/examples/llms/gpt2/model/backends.osp"), false)
@@ -65,8 +69,8 @@ test ("reasonFor answers a listed program's reason and nothing for others", \() 
     expect (Inventory::reasonFor ("a/c", ROWS), "the `x` call")
     expect (Inventory::reasonFor ("a/b", ROWS), "")
     expect (Inventory::reasonFor ("a/b.osp", []), "")
-    expect (length (Inventory::unportable () ?: []) > 50, true)
-    expect (Inventory::reasonFor ("src/osprey/examples/tui/api_browser.osp", Inventory::unportable () ?: []), "HTTP needs sockets: `http_create_client` is outside the module"))
+    expect (length (Inventory::unportable REPO ?: []) > 50, true)
+    expect (Inventory::reasonFor ("src/osprey/examples/tui/api_browser.osp", Inventory::unportable REPO ?: []), "HTTP needs sockets: `http_create_client` is outside the module"))
 
 BROWSER = "src/osprey/examples/tui/api_browser.osp"
 BOGUS = "src/osprey/examples/no_such_program.osp a reason that skips nothing"
@@ -77,8 +81,8 @@ test ("stale answers every unportable row whose program the hunt does not sweep 
     expect (length (Inventory::stale (["a/b.osp", "a/b.ospml", "a/c"], ROWS)), 0)
     expect (length (Inventory::stale (["a/b.osp"], [])), 0)
     expect (join (Inventory::stale (["a/b"], ["a/b.osp x"]), "|"), "a/b.osp x")
-    corpus = Inventory::discover () ?: []
-    rows = Inventory::unportable () ?: []
+    corpus = Inventory::discover REPO ?: []
+    rows = Inventory::unportable REPO ?: []
     expect (join (Inventory::stale (corpus, rows), "\n"), "")
     expect (listContains (Inventory::stale (filterList (corpus, \p => p != BROWSER), rows), "${BROWSER} ${Inventory::reasonFor (BROWSER, rows)}"), true)
     expect (join (Inventory::stale (corpus, listAppend (rows, BOGUS)), "|"), BOGUS))
@@ -140,13 +144,13 @@ test ("the HTML report escapes every run's text and counts each status", \() =>
 BROKEN = "target/hunt-tests/broken.osp"
 
 test ("a real sweep turns engine-free failures into tool errors, in order", \() =>
-    expect (succeeded (makeDir "target/hunt-tests"), true)
-    expect (succeeded (writeFile (BROKEN, "fn broken( = \n")), true)
-    swept = Sweep::run ([BROKEN, "target/hunt-tests/missing.osp"], ["target/hunt-tests/missing.osp gone on purpose"])
+    expect (succeeded (makeDir (inRepo "target/hunt-tests")), true)
+    expect (succeeded (writeFile (inRepo BROKEN, "fn broken( = \n")), true)
+    swept = Sweep::run (REPO, [BROKEN, "target/hunt-tests/missing.osp"], ["target/hunt-tests/missing.osp gone on purpose"])
     expect (join (mapList (swept, \o => "${o.program} ${o.status} ${toString o.exit} ${o.unportable}"), "|"), "${BROKEN} tool_error 1 |target/hunt-tests/missing.osp tool_error 2 gone on purpose")
     expect (join (mapList (swept, \o => toString (length o.findings)), ","), "1,1")
-    expect (succeeded (Report::write ("target/hunt-tests/report.html", swept)), true)
-    expect (contains (readFile "target/hunt-tests/report.html" ?: "", "missing.osp"), true))
+    expect (succeeded (Report::write ((inRepo "target/hunt-tests/report.html"), swept)), true)
+    expect (contains (readFile (inRepo "target/hunt-tests/report.html") ?: "", "missing.osp"), true))
 
 succeeded result = match result
     Success _ => true

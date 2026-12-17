@@ -5,9 +5,7 @@
 // sitemap, and honours the ?t= deep links its key moments point at.
 const fs = require("node:fs");
 const path = require("node:path");
-const { test, expect } = require("@playwright/test");
-
-const { SITE, builtPages, expectVideoPlays } = require("./helpers");
+const { test, expect, SITE, builtPages, expectVideoPlays } = require("./helpers");
 const ORIGIN = "https://www.ospreylang.dev";
 const WATCH = "/docs/tutorials/chromecast-from-mac/";
 /** Every watch page, each with its own video. */

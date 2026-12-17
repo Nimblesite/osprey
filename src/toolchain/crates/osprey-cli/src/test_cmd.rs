@@ -273,14 +273,15 @@ fn execute_suite(file: &Path, opts: &Opts, index: usize) -> SuiteOutput {
     }
 }
 
+/// A project suite runs in its own folder ([TESTING-PROJECT-SUITE]); a file suite in a scratch one.
 fn run_suite(
     file: &Path,
     opts: &Opts,
     dump: Option<&Path>,
 ) -> std::io::Result<std::process::Output> {
     let source = osprey_project::paths::canonical(file)?;
-    let scratch = source
-        .is_file()
+    let project = crate::project::is_project_path(&source.to_string_lossy());
+    let scratch = (!project)
         .then(|| crate::toolchain::Scratch::new(&source.to_string_lossy(), "test-suite"))
         .transpose()
         .map_err(|error| {
@@ -292,9 +293,10 @@ fn run_suite(
         dump,
         opts.memory.as_deref(),
     )?;
-    if let Some(directory) = &scratch {
-        let _ = command.current_dir(&directory.path);
-    }
+    let _ = command.current_dir(scratch.as_ref().map_or_else(
+        || crate::project::project_root(&source),
+        |directory| directory.path.clone(),
+    ));
     crate::toolchain::runner_alive()?;
     command.output()
 }

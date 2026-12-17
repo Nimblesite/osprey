@@ -4,6 +4,7 @@
 // test-profile.test.ts.
 
 import * as assert from "assert";
+import * as path from "path";
 import {
   failureMarkdown,
   isDocumented,
@@ -315,10 +316,10 @@ suite("Test documentation (pure)", () => {
       );
     });
 
-    test("the profile mode adds --profile and nothing else", () => {
+    test("the profile mode sends its artifacts to its own directory", () => {
       assert.deepStrictEqual(
         runArgsFor(PROFILE_RUN, "/w/s.test.osp", undefined, "one case"),
-        ["/w/s.test.osp", "--run", "--profile"],
+        ["/w/s.test.osp", "--run", "--profile", "-o", path.join("/tmp/profile-root", "s.test.osp")],
       );
     });
 

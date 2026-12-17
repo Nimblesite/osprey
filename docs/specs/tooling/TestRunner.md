@@ -21,7 +21,7 @@ suite fails to compile, fails to run, or skips a case without naming a reason
 (`[TESTING-SKIP-REASON]`), otherwise `0`. An empty discovery set fails with
 `no test files found`.
 
-Standalone file suites run in separate temporary working directories, removed after each suite finishes, including failures. Source paths and the selected cache directory are resolved before changing directories. Relative output files therefore stay out of the caller's directory. Project suites retain the caller's working directory.
+Standalone file suites run in separate temporary working directories, removed after each suite finishes, including failures. Source paths and the selected cache directory are resolved before changing directories. Relative output files therefore stay out of the caller's directory. A project suite runs in its own folder, the one holding its `osprey.toml`, whatever folder the caller is in (`[TESTING-PROJECT-SUITE]`).
 
 **`[TESTING-CLI-RUN-SCRATCH]`** `osprey <file>.test.osp --run` and `osprey <file>.test.ospml --run` get the same treatment: the program runs in a temporary working directory removed when it exits, so a test run by hand cannot write into the repository root. Ordinary programs and project directories keep the caller's working directory.
 
@@ -33,7 +33,9 @@ Standalone file suites run in separate temporary working directories, removed af
 `osprey.toml` is one project suite. It runs like `osprey <dir> --run`: the
 manifest's `entry` and `source_roots` are assembled into one program, so a
 suite's tests can live in one source root and the code they exercise in
-others. The directory is never walked, and its own `*.test.*` files are sources
+others. The suite runs in that folder, so
+relative paths in its tests resolve beside the manifest from a terminal, an
+editor and CI alike. The directory is never walked, and its own `*.test.*` files are sources
 of that suite, not suites of their own. Only the `path` given is checked; a
 project directory found while walking another directory is walked like any
 other.
@@ -289,8 +291,8 @@ Documentation is refreshed wholesale per file on every resolve, so deleting a
 
 **`[TESTING-PROFILE]`** A third, non-default run profile — **Profile** — runs
 the same discovery, filtering, and TAP mapping as Run, but executes each suite
-as `osprey <file> --run --profile` (`[PROF-CLI-RUN]`) inside a per-suite
-directory beneath one per-request artifact root, so several suites in one
+as `osprey <file> --run --profile -o <dir>/<file>` (`[PROF-CLI-RUN]`) in the
+suite's own folder, with `<dir>` a per-suite directory beneath one per-request artifact root, so several suites in one
 request cannot overwrite each other's exports. Verdicts are reported exactly as
 a plain run reports them; when the suite produced artifacts, the run
 additionally opens the flame-graph webview (`[PROF-VSCODE-FLAME]`) and applies

@@ -1,6 +1,6 @@
 //! Profile execution and exports [PROF-CLI-RUN].
 use crate::invocation::Cli;
-use crate::native::{build_input, child_exit_code, scratch_stem, stem_of};
+use crate::native::{build_input, child_exit_code, enter_test_scratch, scratch_stem, stem_of};
 use crate::project::CompilationInput;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -14,6 +14,7 @@ pub(super) fn execute_profiled(cli: &Cli, input: &CompilationInput) -> Result<u8
     let raw = std::env::temp_dir().join(format!("{}.osprof.json", scratch_stem(&cli.path)));
     let mut command = Command::new(&exe);
     let _ = command.env("OSPREY_PROFILE", &raw);
+    let _scratch = enter_test_scratch(&mut command, input)?;
     let status = crate::toolchain::run_watched(command).map_err(|error| {
         eprintln!("error: could not run {}: {error}", exe.display());
         ExitCode::FAILURE

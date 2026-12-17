@@ -3,9 +3,8 @@
 // carry only well-formed upstream links, and never expose an email address.
 const fs = require("node:fs");
 const path = require("node:path");
-const { test, expect } = require("@playwright/test");
+const { test, expect, SITE } = require("./helpers");
 
-const SITE = path.resolve(__dirname, "../_site");
 const AUDIT = JSON.parse(
   fs.readFileSync(path.resolve(__dirname, "../../../osprey/packages/license-audit.json"), "utf8")
 );

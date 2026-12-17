@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const { mkdir, writeFile } = require("node:fs/promises");
 const { execFileSync } = require("node:child_process");
 const path = require("node:path");
-const { expect } = require("@playwright/test");
+const { test: baseTest, expect } = require("@playwright/test");
 
 // The built site. api-docs.spec.js generates its fixture inside it, under
 // DOCS_FIXTURE_PREFIX, so the docs can be served under a URL prefix.
@@ -75,6 +75,7 @@ const KNOWN_ERRORS = [];
 // editor and the Google Analytics beacon (gtag.js + /g/collect), whose async
 // analytics requests are aborted by headless Chromium and are not site defects.
 const IGNORED_REQUEST_HOSTS = /monaco|cdnjs|jsdelivr|unpkg|googleapis|gstatic|googletagmanager|google-analytics/;
+const BLOCKED_EXTERNAL_HOSTS = /^https?:\/\/[^/]*(?:googletagmanager\.com|google-analytics\.com|fonts\.googleapis\.com|fonts\.gstatic\.com)(?:\/|$)/i;
 const ignoredRequest = (value) => {
   try {
     return IGNORED_REQUEST_HOSTS.test(new URL(value).hostname);
@@ -82,6 +83,16 @@ const ignoredRequest = (value) => {
     return false;
   }
 };
+
+// Keep every Playwright test deterministic and offline from Google Analytics
+// and Google Fonts: a stalled third-party request otherwise holds `load` past
+// the 30s test budget. Localhost assets and Monaco (`cdn.jsdelivr.net`) stay live.
+const test = baseTest.extend({
+  page: async ({ page }, use) => {
+    await page.route(BLOCKED_EXTERNAL_HOSTS, (route) => route.abort());
+    await use(page);
+  },
+});
 
 // Attaches console-error / pageerror / failed-request collectors to a page.
 function collectProblems(page, pageName) {
@@ -113,6 +124,18 @@ function collectProblems(page, pageName) {
     if (r.status() >= 400 && !ignoredRequest(r.url())) failedRequests.push(`${r.status()} ${r.url()}`);
   });
   return { consoleErrors, pageErrors, failedRequests, pendingRequests };
+}
+
+// Mermaid renders diagrams in two async stages (`mermaid.esm.min.mjs`, then
+// per-diagram chunks on `mermaid.render()`). Wait for every `pre.mermaid` to
+// replace its source with an `<svg>` before declaring site requests settled,
+// or a fast navigation aborts the second-stage chunks (`net::ERR_ABORTED`).
+async function waitForSiteRequests(page, problems, label) {
+  await expect.poll(
+    () => page.evaluate(() => [...document.querySelectorAll("pre.mermaid")].filter((el) => !el.querySelector("svg")).length),
+    { message: `${label} mermaid diagrams` },
+  ).toBe(0);
+  await expect.poll(() => problems.pendingRequests.size, { message: `${label} site requests` }).toBe(0);
 }
 
 // Plain text paints one colour, so highlighted code is any code surface whose
@@ -194,4 +217,4 @@ async function expectRedirect(request, from, to) {
   return html;
 }
 
-module.exports = { SITE, expectRedirect, DOCS_FIXTURE_PREFIX, builtPages, PAGES, VIEWPORTS, collectProblems, paintedColours, deadlineScale, scaledTimeout, runOsprey, expectVideoPlays, executeExample, exampleResult, openInstallation };
+module.exports = { test, expect, BLOCKED_EXTERNAL_HOSTS, SITE, expectRedirect, DOCS_FIXTURE_PREFIX, builtPages, PAGES, VIEWPORTS, collectProblems, waitForSiteRequests, paintedColours, deadlineScale, scaledTimeout, runOsprey, expectVideoPlays, executeExample, exampleResult, openInstallation };

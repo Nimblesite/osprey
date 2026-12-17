@@ -425,7 +425,7 @@ pub(crate) fn format_project_errors(errors: &[ProjectError], fallback: &str) -> 
         .join("\n")
 }
 
-fn project_root(path: &Path) -> PathBuf {
+pub(crate) fn project_root(path: &Path) -> PathBuf {
     let root = if path.is_dir() {
         path
     } else {

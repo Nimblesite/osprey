@@ -95,19 +95,13 @@ Tracking issue: #30.
 
 Root: [#619](https://github.com/Nimblesite/osprey/issues/619). The specs are [BUILTIN-LIST-APPEND] and [BUILTIN-LIST-GET](../../specs/runtime/0012-Built-InFunctions.md).
 
-- [x] [#517](https://github.com/Nimblesite/osprey/issues/517), [#616](https://github.com/Nimblesite/osprey/issues/616): a loop that alone holds its accumulator extends it in place under GC, ARC and ownership (`62d1ebc25`, which compiles only together with `328321062`).
-- [x] [#617](https://github.com/Nimblesite/osprey/issues/617): a loop keeps a cursor on the list chunk it is reading (`328321062`); one tree walk for every read (`ab475ea3e`).
+- [ ] [#617](https://github.com/Nimblesite/osprey/issues/617): reading a list in a loop takes 2.5 times as long under GC as under ARC in 0.44.0 (0.86 s against 0.34 s), though the loop allocates nothing.
 - [ ] [#617](https://github.com/Nimblesite/osprey/issues/617) follow-up: the Lean model of `osprey_list_read_chunk` returns one run that starts at index 0, so no proof sees a non-zero start. Model the 32-slot runs the C returns, so a proof fails if the compiler forgets to subtract the start.
-- [x] The instruction gate builds and measures `pixelcompare` under GC and ARC (`bbd183f85`).
-- [x] Record the two `pixelcompare` ratios, as CI measured them on x86-64 Linux: 6.306 under ARC and 6.788 under GC.
-- [ ] [#644](https://github.com/Nimblesite/osprey/issues/644): bring both ratios down. GCC turns `-ftrapv` into a helper call for every signed add, two for each in-place append; clang checks inline.
-- [ ] Run the GC, ARC and wasm corpora on these commits. Not run yet.
-- [ ] A recursive step that binds `listGet(out, i)` before it appends to `out`, and a `match` on such a read, still copy under every backend. Pinned by `a_recursive_step_that_reads_first_is_copied` and `a_list_its_match_reads_is_copied`.
-- [x] Model the in-place append as a runtime entry, with a theorem that a second owner faults (`71a581e3c`).
+- [ ] [#644](https://github.com/Nimblesite/osprey/issues/644): bring the `pixelcompare` instruction ratios down (6.306 under ARC, 6.788 under GC, on x86-64 Linux). GCC turns `-ftrapv` into a helper call for every signed add, two for each in-place append; clang checks inline.
+- [ ] [#517](https://github.com/Nimblesite/osprey/issues/517): a recursive step that binds `listGet(out, i)` before it appends to `out`, and a `match` on such a read, still copy under every backend. Pinned by `a_recursive_step_that_reads_first_is_copied` and `a_list_its_match_reads_is_copied`.
 - [ ] Prove the in-place append helper's IR with the proof kernel, and raise the floor ([PROOF-COVERAGE-RATCHET]).
 - [ ] [#516](https://github.com/Nimblesite/osprey/issues/516): the collector's `gc_lookup` and per-allocation thread checks.
 - [ ] [#618](https://github.com/Nimblesite/osprey/issues/618): a packed byte list.
-- [x] [#620](https://github.com/Nimblesite/osprey/issues/620): a bare `mut List()` filled in a handler arm passes `--check` but does not compile. The checker treated a `mut` as generic, which was also a memory-safety hole ([#621](https://github.com/Nimblesite/osprey/issues/621), [TYPE-BINDING-MUT]).
 
 ## JavaScript and .NET targets
 

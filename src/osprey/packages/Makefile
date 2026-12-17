@@ -124,8 +124,8 @@ issue-graph: $(if $(OSPREY_PREBUILT),,_runtime)
 ##                   0 failed" and "doctests: 110 passed, 0 failed". Out of CI. [ISSUE-GRAPH-CI]
 .PHONY: issue-graph-test
 issue-graph-test: build
-	cd src/osprey/packages/issue_graph && for memory in gc arc; do \
-		$(abspath $(BIN)) tests --run --memory=$$memory --quiet --no-warnings | diff - tests/expected_output.txt || exit 1; done; rm -rf target
+	cd src/osprey/packages/issue_graph/tests && for memory in gc arc; do \
+		$(abspath $(BIN)) . --run --memory=$$memory --quiet --no-warnings | diff - expected_output.txt || exit 1; done; rm -rf target
 	$(BIN) src/osprey/packages/issue_graph --doctests
 
 ## issue-graph-models: Regenerate @osprey/issue-graph's src/models.py from models.td
