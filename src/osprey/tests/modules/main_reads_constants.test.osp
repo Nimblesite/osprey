@@ -1,3 +1,4 @@
+// osprey: keep-main #658 is a declared `main` reading constants after every file-scope statement ran; a bare program does not exercise it.
 /// Default surface for [MODULES-INIT] [GC-ARC-PERCEUS]: `main` is a later
 /// reader of every constant, so none is dropped before its body runs.
 
