@@ -85,13 +85,10 @@ Osprey pins `lspkit`, `lspkit-server` and `lsp-profiler` at 0.10.1 and `@nimbles
 
 ## Module explorer
 
-- [x] The language server reports a broken `osprey.toml` on the file itself, at its line ([#598](https://github.com/Nimblesite/osprey/issues/598)). (`0cf820af4`)
 - [ ] The Modules view's row for a project with a broken manifest is red while collapsed, its parent rows show it, and `Analysis failed` opens the manifest at the line ([#598](https://github.com/Nimblesite/osprey/issues/598)).
 - [ ] The manifest reader accepts arrays written over several lines: today `source_roots = [` followed by one entry per line is refused ([#598](https://github.com/Nimblesite/osprey/issues/598)).
 - [ ] The compiler reports an unknown key in `osprey.toml`; today `nme = "x"` is accepted silently ([#598](https://github.com/Nimblesite/osprey/issues/598)).
-- [x] The manifest reader accepts TOML literal strings, `'…'` ([#610](https://github.com/Nimblesite/osprey/issues/610)). (`4b3eb847a`)
-- [x] The Modules rows read `'…'` strings too ([#610](https://github.com/Nimblesite/osprey/issues/610)). (`31b1babe1`)
 - [x] A project suite is labelled with its `[project] name`, else its folder's name ([#502](https://github.com/Nimblesite/osprey/issues/502)). (`31b1babe1`)
 - [x] A workspace with only project suites lists and runs them all, in a test ([#442](https://github.com/Nimblesite/osprey/issues/442)). (`31b1babe1`)
-- [x] The source graph accepts every project `--check` accepts ([#614](https://github.com/Nimblesite/osprey/issues/614)). (`5317102e0`)
+- [ ] CI runs `--check` and `--source-graph` over every example project, and tests record literals typed by context in the flavors other than Default ([#614](https://github.com/Nimblesite/osprey/issues/614)). All 120 projects that 0.44.0 accepts have a source graph.
 - [ ] With no lock file, each dependency shows the constraint from its `osprey.toml` entry, in its description and hover; a project with no dependencies shows `No dependencies`, not the lock warning ([#597](https://github.com/Nimblesite/osprey/issues/597)).
