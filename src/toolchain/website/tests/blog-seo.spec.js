@@ -3,7 +3,7 @@
 // https://developers.google.com/search/docs/appearance/structured-data/article
 const fs = require("node:fs");
 const path = require("node:path");
-const { test, expect, BLOCKED_EXTERNAL_HOSTS, SITE, builtPages, collectProblems } = require("./helpers");
+const { test, expect, BLOCKED_EXTERNAL_HOSTS, SITE, builtPages, collectProblems, waitForSiteRequests } = require("./helpers");
 
 const ORIGIN = "https://www.ospreylang.dev";
 const FILLER_ALT = /\b(?:screenshot|image|photo|picture)\s+of\b/i;
@@ -170,7 +170,7 @@ test("every blog post meets Google image/video metadata, WebP delivery, and visu
     for (const imgObj of post.image) {
       expect(imageXml, `${route} sitemap has ${imgObj.url}`).toContain(`<image:loc>${imgObj.url}</image:loc>`);
     }
-    await expect.poll(() => problems.pendingRequests.size, `${route} site requests`).toBe(0);
+    await waitForSiteRequests(page, problems, route);
     expect(problems.pageErrors, `${route} pageErrors`).toEqual([]);
     expect(problems.failedRequests, `${route} failedRequests`).toEqual([]);
   }

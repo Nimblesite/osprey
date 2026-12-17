@@ -126,6 +126,18 @@ function collectProblems(page, pageName) {
   return { consoleErrors, pageErrors, failedRequests, pendingRequests };
 }
 
+// Mermaid renders diagrams in two async stages (`mermaid.esm.min.mjs`, then
+// per-diagram chunks on `mermaid.render()`). Wait for every `pre.mermaid` to
+// replace its source with an `<svg>` before declaring site requests settled,
+// or a fast navigation aborts the second-stage chunks (`net::ERR_ABORTED`).
+async function waitForSiteRequests(page, problems, label) {
+  await expect.poll(
+    () => page.evaluate(() => [...document.querySelectorAll("pre.mermaid")].filter((el) => !el.querySelector("svg")).length),
+    { message: `${label} mermaid diagrams` },
+  ).toBe(0);
+  await expect.poll(() => problems.pendingRequests.size, { message: `${label} site requests` }).toBe(0);
+}
+
 // Plain text paints one colour, so highlighted code is any code surface whose
 // text carriers paint more than one.
 const paintedColours = (carriers) =>
@@ -205,4 +217,4 @@ async function expectRedirect(request, from, to) {
   return html;
 }
 
-module.exports = { test, expect, BLOCKED_EXTERNAL_HOSTS, SITE, expectRedirect, DOCS_FIXTURE_PREFIX, builtPages, PAGES, VIEWPORTS, collectProblems, paintedColours, deadlineScale, scaledTimeout, runOsprey, expectVideoPlays, executeExample, exampleResult, openInstallation };
+module.exports = { test, expect, BLOCKED_EXTERNAL_HOSTS, SITE, expectRedirect, DOCS_FIXTURE_PREFIX, builtPages, PAGES, VIEWPORTS, collectProblems, waitForSiteRequests, paintedColours, deadlineScale, scaledTimeout, runOsprey, expectVideoPlays, executeExample, exampleResult, openInstallation };
