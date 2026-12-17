@@ -99,7 +99,8 @@ Root: [#619](https://github.com/Nimblesite/osprey/issues/619). The specs are [BU
 - [x] [#617](https://github.com/Nimblesite/osprey/issues/617): a loop keeps a cursor on the list chunk it is reading (`328321062`); one tree walk for every read (`ab475ea3e`).
 - [ ] [#617](https://github.com/Nimblesite/osprey/issues/617) follow-up: the Lean model of `osprey_list_read_chunk` returns one run that starts at index 0, so no proof sees a non-zero start. Model the 32-slot runs the C returns, so a proof fails if the compiler forgets to subtract the start.
 - [x] The instruction gate builds and measures `pixelcompare` under GC and ARC (`bbd183f85`).
-- [ ] Record the two `pixelcompare` ratios. The gate fails until they are in `instruction-ratios.json`; take them from the first CI run on x86-64 Linux, because the counts differ on other processors.
+- [x] Record the two `pixelcompare` ratios, as CI measured them on x86-64 Linux: 6.306 under ARC and 6.788 under GC.
+- [ ] Bring both ratios down. Each in-place append is a runtime call of about 27 instructions on arm64, where Rust's is inlined.
 - [ ] Run the GC, ARC and wasm corpora on these commits. Not run yet.
 - [ ] A recursive step that binds `listGet(out, i)` before it appends to `out`, and a `match` on such a read, still copy under every backend. Pinned by `a_recursive_step_that_reads_first_is_copied` and `a_list_its_match_reads_is_copied`.
 - [x] Model the in-place append as a runtime entry, with a theorem that a second owner faults (`71a581e3c`).
