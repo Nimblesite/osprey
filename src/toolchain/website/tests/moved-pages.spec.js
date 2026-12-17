@@ -4,9 +4,8 @@
 // [WEBSITE-REDIRECTS] [REPO-SPLIT-NATIVE-APPS]
 const fs = require("node:fs");
 const path = require("node:path");
-const { test, expect } = require("@playwright/test");
+const { test, expect, SITE } = require("./helpers");
 
-const SITE = path.resolve(__dirname, "../_site");
 const REDIRECTS = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../src/_data/redirects.json"), "utf8"));
 const internal = REDIRECTS.filter(({ to }) => to.startsWith("/"));
 

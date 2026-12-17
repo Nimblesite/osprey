@@ -5,8 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { readFile } = require("node:fs/promises");
 const { execFileSync } = require("node:child_process");
-const { test, expect } = require("@playwright/test");
-const { VIEWPORTS, collectProblems, scaledTimeout, executeExample, exampleResult, openInstallation } = require("./helpers");
+const { test, expect, VIEWPORTS, collectProblems, scaledTimeout, executeExample, exampleResult, openInstallation } = require("./helpers");
 
 const hero = require("../src/_data/heroExample.json");
 const productionDisk = { default: ["    handle Files { write path text => writeFile(path, text) }\n", ""], ml: ["    handle Files\n        write path text => writeFile path text\n", ""],

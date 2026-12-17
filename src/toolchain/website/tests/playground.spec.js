@@ -1,8 +1,7 @@
-const { test, expect } = require('@playwright/test');
 const { writeFile } = require('node:fs/promises');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
-const { scaledTimeout, runOsprey } = require('./helpers');
+const { test, expect, scaledTimeout, runOsprey } = require('./helpers');
 
 const sample = path.resolve(__dirname, '../../../osprey/tests/effects/install/install.test');
 const pythonOutput = readFileSync(`${sample}.osp.expectedoutput`, 'utf8');

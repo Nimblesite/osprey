@@ -1,5 +1,4 @@
-const { test, expect } = require("@playwright/test");
-const { paintedColours, openInstallation, scaledTimeout } = require("./helpers");
+const { test, expect, paintedColours, openInstallation, scaledTimeout } = require("./helpers");
 
 const hero = require("../src/_data/heroExample.json");
 

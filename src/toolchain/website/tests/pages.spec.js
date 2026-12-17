@@ -3,8 +3,7 @@
 // site chrome present, the logo image resolving, and Osprey code highlighted.
 const fs = require("node:fs");
 const path = require("node:path");
-const { test, expect } = require("@playwright/test");
-const { SITE, builtPages, PAGES, VIEWPORTS, collectProblems, paintedColours, expectRedirect } = require("./helpers");
+const { test, expect, SITE, builtPages, PAGES, VIEWPORTS, collectProblems, paintedColours, expectRedirect } = require("./helpers");
 
 const OSPREY_CODE = /<code([^>]*)class="language-(?:osprey(?:-ml)?|ospml|osp)"[^>]*>([\s\S]*?)<\/code>/g;
 const COMMENT_TOKEN = /<span class="token comment">[\s\S]*?<\/span>/g;

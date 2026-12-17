@@ -1,6 +1,5 @@
 // [WEBSITE-PROSE-NAVIGATION] Page tree and article outline.
-const { test, expect } = require("@playwright/test");
-const { expectRedirect } = require("./helpers");
+const { test, expect, expectRedirect } = require("./helpers");
 
 const DOC_SECTIONS = ["Start", "Flavors", "Build applications", "Language", "Profiling", "Test and ship", "Proofs", "Reference"];
 

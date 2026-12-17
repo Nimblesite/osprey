@@ -1,12 +1,11 @@
 // Actual generated sites, loaded without a server and under a static URL prefix.
 // Implements [DOC-EXPORT-HTML], [DOC-EXPORT-PAGES], [DOC-EXPORT-CSS], [DOC-LINK].
-const { test: base, expect } = require("@playwright/test");
 const fs = require("node:fs");
 const { fileURLToPath } = require("node:url");
 const os = require("node:os");
 const path = require("node:path");
 const { fixture, THEMES, CODE_SAMPLES } = require("./docs-fixture.cjs");
-const { runOsprey } = require("./helpers");
+const { test: base, expect, runOsprey } = require("./helpers");
 
 const test = base.extend({
   docs: [async ({}, use) => {
