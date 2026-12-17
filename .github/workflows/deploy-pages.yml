@@ -10,6 +10,12 @@ on:
   # `pages_build_version` (GITHUB_SHA) was already deployed earlier, whereas
   # workflow_dispatch always swaps the served site.
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag whose linux-x64 tarball supplies the prebuilt osprey binary and runtimes (empty builds from source)"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -59,14 +65,40 @@ jobs:
           # whose cached memory backing store goes stale on `memory.grow`
           # before Node 24 — see the comment on the ci.yml wasm job.
           node-version: "24"
+          cache: "npm"
+          cache-dependency-path: src/toolchain/website/package-lock.json
+
+      - name: Download prebuilt compiler from release
+        if: inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          ver="${RELEASE_TAG#v}"
+          asset="osprey-${ver}-linux-x64.tar.gz"
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          gh release download "$RELEASE_TAG" -p "$asset" -D "$dir"
+          tar -xzf "$dir/$asset" -C "$dir"
+          mkdir -p target/release src/toolchain/compiler/bin src/toolchain/compiler/lib
+          cp "$dir/osprey-${ver}-linux-x64/osprey" target/release/osprey
+          chmod +x target/release/osprey
+          cp "$dir/osprey-${ver}-linux-x64"/lib*.a src/toolchain/compiler/bin/
+          cp "$dir/osprey-${ver}-linux-x64"/lib*.a src/toolchain/compiler/lib/
+          target/release/osprey --version | grep -Fx "osprey ${ver}"
+          echo "OSPREY_PREBUILT=1" >> "$GITHUB_ENV"
+          echo "WEBSITE_PREBUILT_COMPILER=1" >> "$GITHUB_ENV"
 
       - name: Install Rust
+        if: inputs.release_tag == ''
         id: rust
         uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: 1.100.1
 
       - name: Cache cargo registry and target
+        if: inputs.release_tag == ''
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -77,17 +109,35 @@ jobs:
           key: ${{ runner.os }}-cargo-pages-wasm-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('src/toolchain/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-pages-wasm-
 
+      - name: Cache apt packages and WASI sysroot
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/osprey-apt-pages
+            ~/.cache/wasi-sysroot
+          key: ${{ runner.os }}-${{ runner.arch }}-pages-wasm-v25-${{ hashFiles('.github/workflows/deploy-pages.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-pages-wasm-v25-
+
       - name: Install wasm toolchain
         run: |
+          set -euo pipefail
+          APT_CACHE="$HOME/.cache/osprey-apt-pages"
+          mkdir -p "$APT_CACHE/partial"
           bash scripts/ci/apt-update.sh
-          sudo apt-get install -y clang llvm lld wabt zsh pkg-config libssl-dev libsqlite3-dev
-          WASI_VERSION=24
-          curl -fsSL -o /tmp/wasi-sysroot.tar.gz \
-            "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_VERSION}/wasi-sysroot-${WASI_VERSION}.0.tar.gz"
-          sudo mkdir -p /opt/wasi-sdk/share/wasi-sysroot
-          sudo tar -xzf /tmp/wasi-sysroot.tar.gz -C /opt/wasi-sdk/share/wasi-sysroot --strip-components=1
-          test -d /opt/wasi-sdk/share/wasi-sysroot/lib/wasm32-wasip1
-          echo "OSPREY_WASI_SYSROOT=/opt/wasi-sdk/share/wasi-sysroot" >> "$GITHUB_ENV"
+          sudo apt-get -o Dir::Cache::Archives="$APT_CACHE" -o APT::Keep-Downloaded-Packages=true install -y \
+            clang llvm lld wabt zsh pkg-config libssl-dev libsqlite3-dev
+          sudo chown -R "$(id -u):$(id -g)" "$APT_CACHE"
+          WASI_VERSION=25
+          SYSROOT="$HOME/.cache/wasi-sysroot/wasi-sysroot-${WASI_VERSION}"
+          if [ ! -d "$SYSROOT/lib/wasm32-wasip1" ]; then
+            curl -fsSL -o /tmp/wasi-sysroot.tar.gz \
+              "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_VERSION}/wasi-sysroot-${WASI_VERSION}.0.tar.gz"
+            mkdir -p "$SYSROOT"
+            tar -xzf /tmp/wasi-sysroot.tar.gz -C "$SYSROOT" --strip-components=1
+          fi
+          test -d "$SYSROOT/lib/wasm32-wasip1"
+          echo "OSPREY_WASI_SYSROOT=$SYSROOT" >> "$GITHUB_ENV"
           wasm-ld --version
 
       - name: Install website dependencies
@@ -95,7 +145,10 @@ jobs:
         run: npm ci
 
       - name: Build runtimes and website WebAssembly demo
-        run: make _runtime && make -C src/toolchain/website wasm-site
+        run: |
+          set -euo pipefail
+          if [ "${OSPREY_PREBUILT:-}" != "1" ]; then make _runtime; fi
+          make -C src/toolchain/website wasm-site
 
       # The website inlines target/issue-graph/graph.svg on /docs/issue-graph/, so
       # every release publishes the issues and relationships open at that moment.

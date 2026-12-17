@@ -5,6 +5,7 @@
 //! `i64` iff `(a + b) + c` does, so left-associating into `%tco.acc` preserves
 //! both the value and every `Arith.overflow` trap.
 
+pub(crate) mod accumulator;
 mod arith;
 pub(crate) mod remainder;
 mod scan;

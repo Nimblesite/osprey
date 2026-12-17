@@ -1115,7 +1115,7 @@ runStderr(handle: int) -> Result<string, string>
 runFree(handle: int) -> Result<int, string>
 ```
 
-`runArgv` executes `program` directly with `args` and no intermediate shell (`fork` + `execvp` on POSIX, `CreateProcessA` with `CommandLineToArgvW` quoting on Windows), inside `cwd` (or the current directory when `cwd` is `""`), waiting until it exits and capturing stdout, stderr (each capped at 64 MiB) and the exit status behind a handle. Every argument arrives verbatim on every OS without shell quoting, variable expansion or redirection. A missing program, invalid `cwd`, stream overflow or exhausted handle table (256 concurrent handles) returns `Error` naming the reason. Read the captured fields with `runStatus`, `runStdout` and `runStderr`, then release the handle once with `runFree`. Invalid or freed handles return `Error` from all four. `--no-process` refuses all five functions, and wasm32 rejects them at compile time.
+`runArgv` executes `program` directly with `args` and no intermediate shell (`fork` + `execvp` on POSIX, `CreateProcessA` with `CommandLineToArgvW` quoting on Windows), inside `cwd` (or the current directory when `cwd` is `""`), waiting until it exits and capturing stdout, stderr (each capped at 64 MiB) and the exit status behind a handle. Every argument arrives verbatim on every OS without shell quoting, variable expansion or redirection. A missing program, invalid `cwd`, stream overflow or exhausted handle table (256 concurrent handles) returns `Error` naming the reason. Read the captured fields with `runStatus`, `runStdout` and `runStderr`, then release the handle once with `runFree`. Invalid or freed handles return `Error` from all four. A freed handle stays dead: its slot's next run gets a new handle, so the old one never reads or frees that run. A run that wrote nothing is `Success("")`. `--no-process` refuses all five functions, and wasm32 rejects them at compile time.
 
 ```osprey
 match runArgv("git", ["rev-parse", "--short", "HEAD"], "") {
@@ -1334,11 +1334,15 @@ The record is a prelude unit of its own, attached beside every list read. A prog
 
 A string list bound to a name — the result of `lines`, `words` or `split` — is settled into the runtime representation once, at the binding, so every `listGet` on the bound name is a constant-time read and never a copy of the list.
 
+A loop that reads a list defined before it remembers the 32-element chunk it last read, so reading neighbouring elements does not look the chunk up again (#617).
+
 #### `listPrepend(list: List<T>, value: T) -> List<T>` — [BUILTIN-LIST-PREPEND]
 Returns a list with `value` at the front. The result shares the original list's storage and the cost is amortised constant, so building a list by repeated prepends, or rebuilding one element by element through `[head, ...tail]`, takes time linear in its length.
 
 #### `listAppend(list: List<T>, value: T) -> List<T>` — [BUILTIN-LIST-APPEND]
-Returns a list with `value` at the end.
+Returns a list with `value` at the end. `list` itself never changes.
+
+A loop that builds a list this way fills it in place, under every memory backend, when nothing but the loop can hold the list. That is so when each step of a `fold`, `foldList` or self-recursive loop only appends to the accumulator, reads it with `length`, `listLength`, `isEmpty` or `listGet`, or passes it on. The same holds for a loop that only prepends. Any other use, such as storing the list, capturing it or giving it to another function, makes the append copy when the list is shared. The result is the same either way ([`list_accumulator_in_place.test.osp`](../../../src/osprey/tests/regressions/issues/list_accumulator_in_place.test.osp), #517, #616).
 
 #### `listConcat(left: List<T>, right: List<T>) -> List<T>` — [BUILTIN-LIST-CONCAT]
 Concatenates two lists. `left + right` is equivalent.

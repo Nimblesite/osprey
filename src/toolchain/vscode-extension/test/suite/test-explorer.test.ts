@@ -7,7 +7,6 @@ import * as assert from "assert";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import * as sinon from "sinon";
 import * as vscode from "vscode";
 import { fileTestId, leafTestId } from "../../client/src/test-explorer-parse";
 import { COVERAGE_RUN, PLAIN_RUN } from "../../client/src/test-explorer-runs";
@@ -20,7 +19,6 @@ import {
 } from "../../client/src/test-explorer-report";
 import {
   makeDiscovery,
-  makeDiscoveryQueue,
   PROJECT_SUITE_GLOB,
   fileItems,
   isBuildOutput,
@@ -31,6 +29,7 @@ import {
   requestedItems,
   testFileLabel,
 } from "../../client/src/test-explorer-items";
+import { makeDiscoveryQueue } from "../../client/src/test-discovery-queue";
 import { runCompiler } from "../../client/src/test-explorer-process";
 import {
   assertSkipWarningLayout,
@@ -62,6 +61,7 @@ import {
   SKIP_FIXTURE,
   SKIP_REPARKED_FIXTURE,
   STRAY_FIXTURE,
+  stubFixtureWorkspace,
   UNEXPLAINED_SKIP_FIXTURE,
 } from "./test-explorer-harness";
 
@@ -106,35 +106,6 @@ suite("Osprey Test Explorer", () => {
     const uri = vscode.Uri.file(path.join(dir, name));
     fs.writeFileSync(uri.fsPath, content);
     return uri;
-  }
-
-  /**
-   * Pretend the temp fixture dir is the open workspace folder: discovery asks
-   * `getWorkspaceFolder` for it and labels files with `asRelativePath`.
-   */
-  function stubFixtureWorkspace() {
-    const workspaceFolder = {
-      uri: vscode.Uri.file(fixtures.path),
-      name: "fixture",
-      index: 0,
-    } satisfies vscode.WorkspaceFolder;
-    const getWorkspaceFolder = sinon
-      .stub(vscode.workspace, "getWorkspaceFolder")
-      .returns(workspaceFolder);
-    const asRelativePath = sinon
-      .stub(vscode.workspace, "asRelativePath")
-      .callsFake((resource: vscode.Uri | string) =>
-        path.relative(
-          fixtures.path,
-          typeof resource === "string" ? resource : resource.fsPath,
-        ),
-      );
-    return {
-      restore(): void {
-        getWorkspaceFolder.restore();
-        asRelativePath.restore();
-      },
-    };
   }
 
   suiteSetup(() => {
@@ -245,7 +216,7 @@ suite("Osprey Test Explorer", () => {
     test("refreshTestFile groups workspace test files by folder", async function () {
       const testDir = path.join(fixtures.path, "tests", "core", "arithmetic");
       const uri = writeInto(testDir, "calculator.test.osp", PASS_FIXTURE);
-      const workspace = stubFixtureWorkspace();
+      const workspace = stubFixtureWorkspace(fixtures.path);
       try {
         const { controller, item: file } = await discovering(this, uri);
         const tests = onlyItem(controller.items);
@@ -270,7 +241,7 @@ suite("Osprey Test Explorer", () => {
     test("removeTestFile prunes the directory chain it emptied", async function () {
       const nestedDir = path.join(fixtures.path, "suites", "unit");
       const uri = writeInto(nestedDir, "nested.test.osp", PASS_FIXTURE);
-      const workspace = stubFixtureWorkspace();
+      const workspace = stubFixtureWorkspace(fixtures.path);
       try {
         // The workspace-relative path is the label, not the basename.
         assert.strictEqual(

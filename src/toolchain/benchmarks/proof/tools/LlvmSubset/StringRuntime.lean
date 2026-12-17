@@ -1,7 +1,8 @@
 /- [IR-LEAN-STRING-RUNTIME] Modeled Osprey C-runtime string operations,
    in-place list views (`osprey_list_view_into`), and validated 64-bit decimal
    `sprintf(buf, "%lld", i64)`, plus flat `callExt` dispatch. -/
-import LlvmSubset.Runtime
+import LlvmSubset.OwnedInsert
+import LlvmSubset.ListCursor
 namespace LlvmSubset
 
 /-- Look up a constant rodata string by its non-null module global address. -/
@@ -235,6 +236,8 @@ def callExt (fuel : Nat) (name : Ext) (args : List Val) : M Val :=
   | .osp_release_unique => extRelease fuel args
   | .osprey_list_append_of => extListAppendOf args
   | .osprey_list_append_take => extListAppendTake fuel args
+  | .osprey_list_append_take_owned => extListAppendTakeOwned fuel args
+  | .osprey_list_read_chunk => extListReadChunk args
   | .osprey_list_length => extListLength args
   | .osprey_list_in_bounds => extListInBounds args
   | .osprey_list_get => extListGet args

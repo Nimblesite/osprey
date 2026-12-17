@@ -64,7 +64,7 @@ The operation table follows xDSL's LLVM dialect: operand order, the property nam
 | Operations | `const`, `alloca`, `store`, `load`, `gep`, casts (`bitcast`, `ptrtoint`, `inttoptr`, `zext`, `sext`, `trunc`), `add`, `sub`, `mul`, `and`, `or`, `xor`, `shl`, `icmp`, `select`, `call` |
 | Terminators | `ret`, `br`, `condBr`, `unreachable` |
 | Types | integers, pointers, structs, arrays; sizes and field offsets follow clang's 64-bit layout |
-| Runtime calls (`Ext`) | `osp_alloc`, `osp_alloc_tagged`, `osp_alloc_tagged_noinit`, `osp_ownership_free`, `osprey_list_append_of`, `osprey_list_length` |
+| Runtime calls (`Ext`) | `osp_alloc`, `osp_alloc_tagged`, `osp_alloc_tagged_noinit`, `osp_ownership_free`, `osprey_list_append_of`, `osprey_list_append_take`, `osprey_list_append_take_owned`, `osprey_list_read_chunk`, `osprey_list_length` |
 
 `Ext` in Lean and `EXTERNS` in `ir_lean/src/ops.py` name the same entry points and change together.
 

@@ -22,6 +22,11 @@ pub struct Sibling {
 
 pub(crate) use osprey_project::project_root;
 
+/// Whether `uri` names a project manifest.
+pub(crate) fn is_manifest(uri: &lspkit::vfs::DocumentUri) -> bool {
+    file_path(uri.as_str()).is_some_and(|path| path.ends_with("osprey.toml"))
+}
+
 /// How many ancestors are searched for neighbouring projects outside a repository.
 const NEIGHBOUR_DEPTH: usize = 4;
 

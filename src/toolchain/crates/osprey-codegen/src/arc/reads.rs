@@ -2,6 +2,7 @@
 //! times any one path reads each, and whether a read may not run. A binding
 //! may give its value away only where no path reads it twice
 //! ([`super::moves`]).
+use crate::tco::accumulator::{inserts, keeps_builtins, reads_list, rebinds};
 use osprey_ast::{Expr, InterpolatedPart, Stmt};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -23,6 +24,12 @@ pub(super) struct Reads {
     whole: BTreeSet<String>,
     /// The field paths read out of each name on every path, with how often.
     parts: BTreeMap<String, BTreeMap<String, u8>>,
+    /// Lists whose next version is being made, while the element is computed.
+    /// The insert takes the list only after that, so a builtin reading it there
+    /// is not a second read: `listAppend(xs, length(xs))` may move `xs`.
+    growing: Vec<String>,
+    /// Whether the list builtins' names still mean the builtins.
+    builtins: bool,
 }
 
 /// The binding a chain of field reads starts at, and the path it follows:
@@ -54,8 +61,12 @@ fn embedded(part: &InterpolatedPart) -> Option<&Expr> {
 }
 
 impl Reads {
-    pub(super) fn of(value: &Expr) -> Reads {
-        let mut reads = Reads::default();
+    /// The reads of `value`; `builtins` says the list builtins are not redefined.
+    pub(super) fn of(value: &Expr, builtins: bool) -> Reads {
+        let mut reads = Reads {
+            builtins,
+            ..Reads::default()
+        };
         reads.visit(value);
         reads
     }
@@ -147,7 +158,7 @@ impl Reads {
                 named_arguments,
             } => {
                 self.visit(function);
-                self.visit_all(arguments);
+                self.arguments(function, arguments);
                 self.visit_all(named_arguments.iter().map(|argument| &argument.value));
             }
             Expr::Binary {
@@ -155,12 +166,38 @@ impl Reads {
             } => self.binary(op, left, right),
             Expr::Match { value, arms } => {
                 self.visit(value);
-                self.branches(arms.iter().map(|arm| &arm.body));
+                let builtins = self.builtins;
+                self.branches(
+                    arms.iter()
+                        .map(|arm| (builtins && keeps_builtins(arm), &arm.body)),
+                );
             }
             Expr::Block {
                 statements, value, ..
             } => self.block(statements, value.as_deref()),
             _ => self.mention(e, MANY),
+        }
+    }
+
+    /// A call's positional arguments, in the order they run.
+    fn arguments(&mut self, function: &Expr, arguments: &[Expr]) {
+        let builtin = match crate::expr::unapplied(function) {
+            Expr::Identifier(name) if self.builtins => name.as_str(),
+            _ => "",
+        };
+        match arguments {
+            [Expr::Identifier(list), element] if inserts(builtin) => {
+                self.add(list, 1);
+                self.growing.push(list.clone());
+                self.visit(element);
+                drop(self.growing.pop());
+            }
+            [Expr::Identifier(list), rest @ ..]
+                if reads_list(builtin) && self.growing.contains(list) =>
+            {
+                self.visit_all(rest);
+            }
+            _ => self.visit_all(arguments),
         }
     }
 
@@ -176,16 +213,23 @@ impl Reads {
         if STRICT.contains(&op) {
             self.visit(right);
         } else {
-            self.branches([right]);
+            self.branches([(self.builtins, right)]);
         }
     }
 
     /// Exactly one of `bodies` runs, or none: a path reads each name as often
-    /// as the body that reads it most.
-    fn branches<'a>(&mut self, bodies: impl IntoIterator<Item = &'a Expr>) {
+    /// as the body that reads it most. Each body comes with whether the list
+    /// builtins keep their meaning in it.
+    fn branches<'a>(&mut self, bodies: impl IntoIterator<Item = (bool, &'a Expr)>) {
         let mut joined: BTreeMap<String, u8> = BTreeMap::new();
-        for body in bodies {
-            for (name, most) in Reads::of(body).most {
+        for (builtins, body) in bodies {
+            let mut reads = Reads {
+                growing: self.growing.clone(),
+                builtins,
+                ..Reads::default()
+            };
+            reads.visit(body);
+            for (name, most) in reads.most {
                 let widest = joined.entry(name).or_default();
                 *widest = (*widest).max(most);
             }
@@ -199,13 +243,16 @@ impl Reads {
 
     /// A block runs its statements in order, then its tail.
     fn block(&mut self, statements: &[Stmt], tail: Option<&Expr>) {
+        let outer = self.builtins;
         for statement in statements {
             match statement {
                 Stmt::Let { value, .. } | Stmt::Expr { value, .. } => self.visit(value),
                 other => self.mention_statement(other),
             }
+            self.builtins &= !rebinds(statement);
         }
         self.visit_all(tail);
+        self.builtins = outer;
     }
 
     /// Any other statement may read what it mentions any number of times.
@@ -218,6 +265,40 @@ impl Reads {
         );
         for name in &free {
             self.add(name, MANY);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How often `listAppend(xs, element)` counts a read of `xs`.
+    fn reads_of_xs(element: &str) -> Option<u8> {
+        let parsed = osprey_syntax::parse_program(&format!("listAppend(xs, {element})\n"));
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        let [Stmt::Expr { value, .. }] = parsed.program.statements.as_slice() else {
+            panic!("one expression: {:?}", parsed.program.statements);
+        };
+        Reads::of(value, true).most.get("xs").copied()
+    }
+
+    #[test]
+    fn a_builtin_shadowed_where_it_is_called_counts_as_a_read() {
+        for element in [
+            "length(xs)",
+            "{\n let size = 1\n length(xs)\n}",
+            "{\n let first = length(xs)\n let length = first\n length\n}",
+        ] {
+            assert_eq!(reads_of_xs(element), Some(1), "{element}");
+        }
+        for element in [
+            "{\n let length = keep\n length(xs)\n}",
+            "{\n fn length(ys: List<int>) -> int = keep(ys)\n length(xs)\n}",
+            "match keep { length => length(xs) }",
+            "{\n let listGet = keep\n match 1 { _ => listGet(xs, 0) }\n}",
+        ] {
+            assert_eq!(reads_of_xs(element), Some(MANY), "{element}");
         }
     }
 }

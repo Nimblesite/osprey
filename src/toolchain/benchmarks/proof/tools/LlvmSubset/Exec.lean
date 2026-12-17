@@ -77,6 +77,7 @@ def loadAt (ty : Ty) : Val → M Val
     | .listView _ _, 0, .int 64 => do
       let (_, elems, _, _) ← resolveList b
       pure (.int elems.length)
+    | .list elems _ _, _, .int 64 => loadSlot b off blk elems
     | _, _, _ => loadRawCell ty b off blk
 
 /-- Offset the indices after the first add, walking into `ty`. -/

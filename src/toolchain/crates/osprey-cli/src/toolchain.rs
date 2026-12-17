@@ -163,7 +163,7 @@ fn named_runner() -> Runner {
         match named {
             None => Runner::Unnamed,
             Some(runner) if is_parent(runner) => Runner::Parent(runner),
-            Some(runner) if process_exists(runner) => Runner::Unnamed,
+            Some(runner) if process_runs(runner) => Runner::Unnamed,
             Some(runner) => Runner::Dead(runner),
         }
     })
@@ -191,25 +191,26 @@ fn is_parent(_runner: u32) -> bool {
     false
 }
 
-/// Whether a process with this id exists. A probe that cannot run says it does,
-/// so a host without `kill` watches nothing rather than refusing every run.
+/// Whether the process with this id still runs. A killed process nobody has
+/// reaped yet keeps its id but runs nothing. A probe that cannot run says yes,
+/// so a host without `ps -p` watches nothing rather than refusing every run.
 #[cfg(unix)]
-fn process_exists(pid: u32) -> bool {
-    let probe = Command::new("kill")
-        .args(["-0", &pid.to_string()])
+fn process_runs(pid: u32) -> bool {
+    let probe = Command::new("ps")
+        .args(["-o", "stat=", "-p", &pid.to_string()])
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
         .output();
     probe.map_or(true, |run| {
-        run.status.success() || !String::from_utf8_lossy(&run.stderr).contains("No such process")
+        let state = String::from_utf8_lossy(&run.stdout);
+        let state = state.trim();
+        !run.stderr.is_empty() || !(state.is_empty() || state.starts_with('Z'))
     })
 }
 
 /// The runner watch is POSIX-only. An MSYS `kill` probes its emulated PID
 /// namespace, while the Windows compiler passes native process IDs.
 #[cfg(not(unix))]
-const fn process_exists(_pid: u32) -> bool {
+const fn process_runs(_pid: u32) -> bool {
     true
 }
 

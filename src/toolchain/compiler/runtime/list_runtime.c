@@ -80,24 +80,9 @@ static inline int list_try_get_inline(OspreyList *l, int64_t i, int64_t *out) {
   if (l == NULL || i < 0 || i >= l->length) {
     return 0;
   }
-  int64_t j = l->offset + i;
-  int64_t off = tail_offset(l);
-  if (j >= off) {
-    *out = l->tail->slots[j - off];
-    return 1;
-  }
-  if (in_front(l, j)) {
-    *out = l->front->slots[j & OSPREY_LIST_MASK];
-    return 1;
-  }
-  OspreyListNode *node = l->root;
-  int32_t s = l->shift;
-  while (s > 0) {
-    int32_t slot = (int32_t)((j >> s) & OSPREY_LIST_MASK);
-    node = (OspreyListNode *)(uintptr_t)node->slots[slot];
-    s -= OSPREY_LIST_BITS;
-  }
-  *out = node->slots[j & OSPREY_LIST_MASK];
+  int64_t j = l->offset + i, first;
+  const OspreyListNode *chunk = chunk_of(l, j, &first);
+  *out = chunk->slots[j - first];
   return 1;
 }
 
@@ -288,13 +273,12 @@ OspreyList *osprey_list_append_of(OspreyList *l, int64_t v, int em) {
 }
 
 /* [GC-ARC-PERCEUS] Reuse (Perceus TR §2.4): whether `l`'s header and `chunk`
-   have this caller as their only owner and hold elements of kind `em`, so a
-   slot no reader can see may be written in place. A lent view never passes:
-   its header carries no list layout. */
-static int extends_in_place(OspreyList *l, OspreyListNode *chunk, int em) {
-  return chunk != NULL && em == l->elem_managed &&
-         osp_mem_sole_owner(l, LIST_HDR_LAYOUT) &&
-         osp_mem_sole_owner(chunk, node_layout(0, em));
+   have this caller as their only owner, so a slot no reader can see may be
+   written in place. A lent view never passes: its header carries no list
+   layout. */
+static int solely_owned(OspreyList *l, OspreyListNode *chunk) {
+  return chunk != NULL && osp_mem_sole_owner(l, LIST_HDR_LAYOUT) &&
+         osp_mem_sole_owner(chunk, node_layout(0, l->elem_managed));
 }
 
 /* Move `v` into `slot`, which lies outside every live list: a stale element a
@@ -305,35 +289,95 @@ static void fill_slot(int64_t *slot, int64_t v, int em) {
   release_elem(stale, em);
 }
 
+/* The chunk holding the free slot before `l`'s first element, or NULL. */
+static OspreyListNode *front_room(OspreyList *l) {
+  if (l == NULL || l->length == 0 || l->offset == 0) return NULL;
+  int64_t j = l->offset - 1;
+  return j >= tail_offset(l) ? l->tail : (in_front(l, j) ? l->front : NULL);
+}
+
+/* Write `v` before the first element of `l`, in `chunk`, its front_room. */
+static OspreyList *fill_front(OspreyList *l, OspreyListNode *chunk, int64_t v) {
+  int64_t j = --l->offset;
+  l->length++;
+  fill_slot(&chunk->slots[j & OSPREY_LIST_MASK], v, l->elem_managed);
+  return l;
+}
+
 /* osprey_list_prepend_of on a list the caller gives up. */
 OspreyList *osprey_list_prepend_take(OspreyList *l, int64_t v, int em) {
-  int64_t j = (l == NULL || l->length == 0) ? -1 : l->offset - 1;
-  if (j >= 0) {
-    int64_t off = tail_offset(l);
-    OspreyListNode *chunk = j >= off ? l->tail : (in_front(l, j) ? l->front : NULL);
-    if (extends_in_place(l, chunk, em)) {
-      fill_slot(&chunk->slots[j >= off ? j - off : (j & OSPREY_LIST_MASK)], v, em);
-      l->offset = j;
-      l->length++;
-      return l;
-    }
+  OspreyListNode *chunk = front_room(l);
+  if (chunk != NULL && em == l->elem_managed && solely_owned(l, chunk)) {
+    return fill_front(l, chunk, v);
   }
   OspreyList *grown = osprey_list_prepend_of(l, v, em);
   osp_release(l);
   return grown;
 }
 
+/* Whether `l` is the list a loop's last insert made, of element kind `em`. The
+   compiler proved nothing else holds that list, so no owner is counted. */
+static int made_last(OspreyList *l, int em, OspreyList *const *made) {
+  return l != NULL && l == *made && em == l->elem_managed;
+}
+
+OspreyList *osprey_list_prepend_take_owned(OspreyList *l, int64_t v, int em, OspreyList **made) {
+  OspreyListNode *chunk = made_last(l, em, made) ? front_room(l) : NULL;
+  if (chunk != NULL) return fill_front(l, chunk, v);
+  return *made = osprey_list_prepend_take(l, v, em);
+}
+
+/* The tree slot `l`'s full tail chunk moves into, or NULL when it has none: the
+   tree must grow a level first, or a node on the way has another owner.
+   *level is the slot's height above the leaves. */
+static int64_t *tail_room(OspreyList *l, int32_t *level) {
+  int64_t j = tail_offset(l);
+  OspreyListNode *node = l->root;
+  if (node == NULL || (j >> OSPREY_LIST_BITS) >> l->shift != 0) return NULL;
+  for (*level = l->shift; node != NULL && *level > 0; *level -= OSPREY_LIST_BITS) {
+    if (!osp_mem_sole_owner(node, NODE_PTRS_LAYOUT)) return NULL;
+    int64_t *slot = &node->slots[(j >> *level) & OSPREY_LIST_MASK];
+    if (*level == OSPREY_LIST_BITS || *slot == 0) return slot;
+    node = as_node_ptr(*slot);
+  }
+  return NULL;
+}
+
+/* Append `v` to `l`, which has one owner and a full tail chunk, by moving that
+   chunk into the tree and opening a new one. Whether there was room for it. */
+static int append_chunk(OspreyList *l, int64_t v) {
+  int32_t level = 0;
+  int64_t *slot = tail_room(l, &level);
+  if (slot == NULL) return 0;
+  OspreyListNode *path = wrap_path(l->tail, level - OSPREY_LIST_BITS);
+  fill_slot(slot, (int64_t)(uintptr_t)path, 1);
+  l->tail = leaf_of(v, l->elem_managed);
+  l->tail_count = 1;
+  l->length++;
+  return 1;
+}
+
+/* Write `v` after the last element of `l`, whose tail chunk has room. */
+static OspreyList *fill_tail(OspreyList *l, int64_t v) {
+  fill_slot(&l->tail->slots[l->tail_count++], v, l->elem_managed);
+  l->length++;
+  return l;
+}
+
 /* osprey_list_append_of on a list the caller gives up. */
 OspreyList *osprey_list_append_take(OspreyList *l, int64_t v, int em) {
-  if (l != NULL && l->length > 0 && l->tail_count < OSPREY_LIST_BRANCH &&
-      extends_in_place(l, l->tail, em)) {
-    fill_slot(&l->tail->slots[l->tail_count++], v, em);
-    l->length++;
-    return l;
+  if (l != NULL && l->length > 0 && em == l->elem_managed && solely_owned(l, l->tail)) {
+    if (l->tail_count < OSPREY_LIST_BRANCH) return fill_tail(l, v);
+    if (append_chunk(l, v)) return l;
   }
   OspreyList *grown = osprey_list_append_of(l, v, em);
   osp_release(l);
   return grown;
+}
+
+OspreyList *osprey_list_append_take_owned(OspreyList *l, int64_t v, int em, OspreyList **made) {
+  if (made_last(l, em, made) && l->tail_count < OSPREY_LIST_BRANCH) return fill_tail(l, v);
+  return *made = osprey_list_append_take(l, v, em);
 }
 
 /* Drop the first `n` elements as an O(1) VIEW: a fresh header sharing `l`'s

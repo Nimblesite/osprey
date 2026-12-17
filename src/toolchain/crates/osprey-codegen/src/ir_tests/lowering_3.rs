@@ -16,11 +16,6 @@ fn main_calls_once(ir: &str, needle: &str) -> String {
     main
 }
 
-/// Assert `text` contains `needle` exactly `n` times.
-fn assert_calls(text: &str, needle: &str, n: usize) {
-    assert_eq!(text.matches(needle).count(), n, "{needle} in:\n{text}");
-}
-
 /// A program whose whole body is one `fn main() -> Unit`.
 fn main_body(body: &str) -> String {
     module(&["fn main() -> Unit = {\n", body, "\n}\n"].concat())
@@ -372,7 +367,7 @@ fn a_bound_string_list_is_settled_once_at_its_binding() {
          print(total)",
     );
     let main = main_calls_once(&ir, "call i8* @osprey_list_builder_new_of(i32 1)");
-    sealed_before(&main, "@osprey_list_try_get");
+    sealed_before(&main, "@osprey_list_read_chunk");
 }
 
 #[test]
@@ -440,5 +435,34 @@ fn effect_result_parameters_preserve_shape_in_direct_and_resuming_abis() {
                             && second.contains("to { i64, i8, i8* }*"))),
             "the Fiber<Result> parameter must retain its Result element shape:\n{ir}"
         );
+    }
+}
+
+/// [HTTP-SERVER-CONNECTIONS] C that holds an Osprey function may wait inside it, so
+/// handing one over stops HTTP handlers giving up their turn. A program that hands C
+/// none, or only data, says nothing.
+#[test]
+fn handing_c_an_osprey_function_pins_the_handler_turn() {
+    let pin = "call void @fiber_turn_pin()";
+    let taker = "extern fn keep(function: fn(int) -> int, data: int) -> int32\n";
+    for argument in ["count", "fn(n) => n", "bound", "same"] {
+        let ir = module(&format!(
+            "{taker}fn count(n: int) = n\nfn same(n) = n\nlet bound = fn(n) => n\n\
+             let a = keep(function: {argument}, data: 1)\n"
+        ));
+        let main = main_calls_once(&ir, pin);
+        assert!(main.find(pin) < main.find("@keep("), "{argument}: {main}");
+        assert_calls(&ir, "declare void @fiber_turn_pin()", 1);
+    }
+    let ml = ml_module(
+        "extern keep (function : int -> int) (data : int) -> int32\n\
+         count (n : int) = n\na = keep (count, 1)\n",
+    );
+    assert_calls(&ml, pin, 1);
+    for quiet in [
+        "extern fn take(data: int) -> int32\nlet a = take(data: 1)\n",
+        "fn twice(f: fn(int) -> int) = f(f(1))\nprint(\"${twice(fn(n) => n)}\")\n",
+    ] {
+        assert!(!module(quiet).contains("fiber_turn_pin"), "{quiet}");
     }
 }

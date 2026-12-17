@@ -181,11 +181,7 @@ impl Lowerer<'_> {
         }
     }
 
-    /// The record an annotation names, for an object literal bound under it.
-    pub(super) fn expected(&self, annotation: Option<&TSTypeAnnotation<'_>>) -> Option<Expected> {
-        self.expected_type(&annotation?.type_annotation)
-    }
-
+    /// The record a `satisfies` type names.
     pub(super) fn expected_type(&self, ty: &TSType<'_>) -> Option<Expected> {
         let TSType::TSTypeReference(reference) = ty else {
             return None;

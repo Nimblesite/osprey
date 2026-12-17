@@ -13,7 +13,15 @@ import { parseArgs } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { LspSession } from './lsp-session.mjs';
 
-const repo = fileURLToPath(new URL('../../', import.meta.url));
+function canonicalPath(target) {
+  try {
+    return fs.realpathSync(path.resolve(target));
+  } catch {
+    return path.resolve(target);
+  }
+}
+
+const repo = canonicalPath(fileURLToPath(new URL('../../', import.meta.url)));
 const SWEEP_SECONDS = 900;
 const OPEN_SECONDS = 600;
 // The sweep published 980 files on 2026-12-13 (the editor's excludes hide the
@@ -122,15 +130,34 @@ export function assertRejectParity(files, published, options = {}) {
   return matched.size;
 }
 
-// `home` is the checkout this script ships in: only another root (osprey-native's
-// overlay) may run with a narrowed index, so a corpus that leaves this repository's
-// index fails here instead of silently dropping the floors.
-export async function runParity({ compiler, root = repo, home = repo, sweep, open }) {
+/** A [REPO-SPLIT] overlay keeps the split repository's `paths` manifest under `.split/paths`. */
+function hasSplitOverlay(root) {
+  const file = path.join(root, '.split/paths');
+  try {
+    return fs.statSync(file).isFile() && fs.readFileSync(file, 'utf8').trim().length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether `root` may narrow to its tracked files instead of requiring ospreylang's full corpus. */
+function canNarrow(root, home, allowNarrowed) {
+  return Boolean(allowNarrowed) || canonicalPath(root) !== canonicalPath(home) || hasSplitOverlay(root);
+}
+
+// `home` is the checkout this script ships in: ospreylang's own checkout must never
+// narrow silently, so a missing corpus fails here instead of dropping the floors.
+// Split-repository overlays (`.split/paths`), another `--root`, or `--allow-narrowed`
+// narrow to their tracked files (#583, #591).
+export async function runParity({ compiler, root = repo, home = repo, allowNarrowed = false, sweep, open }) {
   const allTracked = tracked(root);
   assert.ok(allTracked.length > 0, 'git index tracks no files');
   const required = mustSweep(root);
   const hasCorpus = required.length > 0;
-  assert.ok(hasCorpus || root !== home, "the book examples and corpus tests are not in this checkout's git index; the sweep cannot narrow here");
+  assert.ok(
+    hasCorpus || canNarrow(root, home, allowNarrowed),
+    "the book examples and corpus tests are not in this checkout's git index; the sweep cannot narrow here (pass --allow-narrowed or lay a .split/paths overlay)",
+  );
   const rejects = tracked(root, ...REJECTS);
   const sweepFn = sweep ?? (() => sweepRepository(compiler, root));
   const swept = assertSweepClean(await sweepFn(), { root, required, trackedFiles: hasCorpus ? null : allTracked });
@@ -141,17 +168,32 @@ export async function runParity({ compiler, root = repo, home = repo, sweep, ope
   return { swept, exact, rejects: rejects.length, narrowed: !hasCorpus };
 }
 
-async function main() {
-  const { values } = parseArgs({ options: { compiler: { type: 'string' }, root: { type: 'string' } } });
+export function parseCliArgs(argv = process.argv.slice(2)) {
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      compiler: { type: 'string' },
+      root: { type: 'string' },
+      'allow-narrowed': { type: 'boolean', default: false },
+    },
+  });
   assert(values.compiler, 'Pass --compiler <osprey>');
-  const root = values.root ? fs.realpathSync(path.resolve(values.root)) : repo;
-  const result = await runParity({ compiler: path.resolve(values.compiler), root });
+  return {
+    compiler: path.resolve(values.compiler),
+    root: values.root ? canonicalPath(values.root) : repo,
+    allowNarrowed: values['allow-narrowed'],
+  };
+}
+
+async function main() {
+  const cli = parseCliArgs();
+  const result = await runParity(cli);
   const suffix = result.narrowed && result.rejects === 0
     ? '(narrowed index: must-reject corpus not tracked)'
-    : `${result.exact} of ${result.rejects} must-reject programs show exactly their golden errors (${knownGaps(root).length} known gaps, #574)`;
+    : `${result.exact} of ${result.rejects} must-reject programs show exactly their golden errors (${knownGaps(cli.root).length} known gaps, #574)`;
   console.log(`editor parity: ${result.swept} swept files show no error the compiler does not; ${suffix}`);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && canonicalPath(process.argv[1]) === canonicalPath(fileURLToPath(import.meta.url))) {
   await main();
 }

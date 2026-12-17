@@ -20,6 +20,8 @@ BENCHMARKS = Path(__file__).resolve().parent
 OSPREY = BENCHMARKS.parents[2] / "target" / "release" / "osprey"
 RATIOS = BENCHMARKS / "instruction-ratios.json"
 CASES = ("collatz", "coprime", "digitsum", "fib", "gcdsum", "hanoi", "isqrt", "tak")
+# Cases also held under a named memory backend, whose list and release paths differ (#619).
+BACKENDS = {"pixelcompare": ("gc", "arc")}
 # Cachegrind differs by well under 1% between runs and between runners.
 TOLERANCE = 1.01
 INSTRUCTIONS = re.compile(r"I\s+refs:\s+([\d,]+)")
@@ -64,13 +66,24 @@ def count_instructions(binary: Path) -> int:
     return parse_instructions(result.stderr)
 
 
-def measure(case: str, build: Path) -> float:
-    """The Osprey / rust-checked instruction ratio of one benchmark case."""
+def measurements() -> dict[str, tuple[str, list[str]]]:
+    """Each recorded name with its case and the compiler flags that build it."""
+    plain = {case: (case, []) for case in CASES}
+    held = {
+        f"{case}-{memory}": (case, [f"--memory={memory}"])
+        for case, backends in BACKENDS.items()
+        for memory in backends
+    }
+    return plain | held
+
+
+def measure(case: str, flags: list[str], build: Path) -> float:
+    """The Osprey / rust-checked instruction ratio of one benchmark case built with `flags`."""
     source = BENCHMARKS / "cases" / case
     osprey = build / f"{case}-osprey"
     rust = build / f"{case}-rust"
     subprocess.run(
-        [str(OSPREY), str(source), "--compile", "--quiet", "--no-warnings", "-o", str(osprey)],
+        [str(OSPREY), str(source), "--compile", "--quiet", "--no-warnings", *flags, "-o", str(osprey)],
         check=True,
     )
     subprocess.run(
@@ -83,7 +96,7 @@ def measure(case: str, build: Path) -> float:
 def main() -> int:
     recorded = json.loads(RATIOS.read_text()) if RATIOS.exists() else {}
     with tempfile.TemporaryDirectory() as build:
-        measured = {case: measure(case, Path(build)) for case in CASES}
+        measured = {name: measure(case, flags, Path(build)) for name, (case, flags) in measurements().items()}
     for case, ratio in sorted(measured.items()):
         print(f"{case}: {ratio:.3f} (recorded {recorded.get(case, 'none')})")
     if "--record" in sys.argv:

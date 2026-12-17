@@ -1,6 +1,6 @@
 # --- rust (src/toolchain/crates/) ---------------------------------------------------------
-# cargo test is fail-fast at the binary level by
-# default (a failing test binary aborts the run); coverage via cargo-llvm-cov.
+# `--no-fail-fast` runs every test binary, as the CI shards do, so one run names every failure;
+# any failure still fails the target. Coverage via cargo-llvm-cov.
 # `--profile ci` is the workspace's fast-compile profile (see src/toolchain/Cargo.toml).
 # `_runtime_wasm_direct` (which builds `_runtime_wasm` first) is a prerequisite: osprey-wasm's
 # tests and the wasm32-direct CLI tests join with its runtime modules, and the coverage gate below already
@@ -13,7 +13,7 @@
 _test_rust: _runtime_wasm_direct _checkout_registry_inventory
 	@echo "==> [rust] running tests with coverage..."
 	@$(MKDIR) $(COVERAGE_DIR) $(LOG_DIR)
-	set -o pipefail && RUST_TEST_THREADS=$${RUST_TEST_THREADS:-4} cargo llvm-cov --manifest-path src/toolchain/Cargo.toml --workspace --profile ci --lcov --output-path $(RUST_LCOV) -- $(addprefix --skip ,$(RUST_SKIP_DOWNSTREAM)) 2>&1 | tee $(RUST_LOG)
+	set -o pipefail && RUST_TEST_THREADS=$${RUST_TEST_THREADS:-4} cargo llvm-cov --manifest-path src/toolchain/Cargo.toml --workspace --profile ci --no-fail-fast --lcov --output-path $(RUST_LCOV) -- $(addprefix --skip ,$(RUST_SKIP_DOWNSTREAM)) 2>&1 | tee $(RUST_LOG)
 
 # CI's shards of _test_rust: the slowest tests by name, each in its own job, and everything else.
 # The corpus shard takes the whole-corpus compile checks (RUST_SHARD_CORPUS), which pushed rest past its 25-minute budget.

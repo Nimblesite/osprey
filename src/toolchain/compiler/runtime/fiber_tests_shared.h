@@ -11,7 +11,6 @@
 
 #include "fiber_api.h"
 
-extern int64_t fiber_sleep(int64_t milliseconds);
 extern int64_t fiber_yield(int64_t value);
 extern int64_t fiber_set_deterministic_mode(bool enabled);
 extern void fiber_cleanup_results(void);

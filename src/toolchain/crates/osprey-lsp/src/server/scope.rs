@@ -12,7 +12,9 @@ use serde_json::Value;
 use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{MutexGuard, PoisonError};
+use std::time::Instant;
 
+mod burst;
 mod files;
 
 #[derive(Debug, Default)]
@@ -25,11 +27,15 @@ pub(crate) struct Scope {
     published: BTreeSet<String>,
     /// Sources outside the sweep that own another file's load errors (#475).
     owners: BTreeSet<String>,
+    /// Manifests whose latest check found an error.
+    broken: BTreeSet<String>,
     /// Edited documents (checked with their siblings) and those siblings,
     /// checked before the sweep.
     urgent: VecDeque<(String, bool)>,
     /// Closed documents the sweep still has to check; requests go first.
     pending: VecDeque<String>,
+    /// Documents a watched change affects, until its burst settles.
+    burst: burst::Burst,
     in_flight: usize,
     progress: bool,
 }
@@ -78,7 +84,7 @@ impl Scope {
     /// How many queued documents are left to check, counting the one being
     /// checked.
     pub(super) fn sweep_left(&self) -> usize {
-        self.urgent.len() + self.pending.len() + self.in_flight
+        self.urgent.len() + self.pending.len() + self.burst.len() + self.in_flight
     }
 
     /// Check `uri` off the request path, ahead of the repository sweep, then
@@ -93,12 +99,24 @@ impl Scope {
     /// The next document to check, edited ones before the repository sweep,
     /// and whether its siblings follow it.
     pub(super) fn next_swept(&mut self) -> Option<(DocumentUri, bool)> {
+        for uri in self.burst.settled(Instant::now()) {
+            if self.open.contains(&uri) {
+                self.urgent.push_back((uri, false));
+            } else if !self.pending.contains(&uri) {
+                self.pending.push_back(uri);
+            }
+        }
         let (next, siblings) = self
             .urgent
             .pop_front()
             .or_else(|| self.pending.pop_front().map(|uri| (uri, false)))?;
         self.in_flight += 1;
         Some((DocumentUri::new(next), siblings))
+    }
+
+    /// When the documents of the latest burst of changes are due.
+    pub(super) fn settles(&self) -> Option<Instant> {
+        self.burst.due()
     }
 
     /// Whether `uri` is still in scope for publishing its swept diagnostics,
@@ -179,6 +197,32 @@ impl Scope {
         documents
     }
 
+    /// Queue the documents to re-check; returns the open ones to publish now
+    /// and those that left the scope.
+    fn rescanned(&mut self, affected: Option<&BTreeSet<String>>) -> (Vec<String>, Vec<String>) {
+        let documents = self.documents();
+        let removed = self.published.difference(&documents).cloned().collect();
+        let (mut open, closed) = documents
+            .iter()
+            .filter(|uri| {
+                affected.is_none_or(|set| set.contains(*uri) || !self.published.contains(*uri))
+            })
+            .cloned()
+            .partition::<Vec<_>, _>(|uri| self.open.contains(uri));
+        if affected.is_some() {
+            self.burst.retain(|uri| documents.contains(uri));
+            self.pending
+                .retain(|uri| documents.contains(uri) && closed.binary_search(uri).is_err());
+            self.burst
+                .hold(open.drain(..).chain(closed), Instant::now());
+        } else {
+            self.burst = burst::Burst::default();
+            self.pending = closed.into();
+        }
+        self.published = documents;
+        (open, removed)
+    }
+
     /// Publish the sources that own a project's load errors where they are,
     /// since the files they block no longer repeat them [LSP-DIAGNOSTICS].
     pub(crate) fn adopt(&mut self, owners: &[PathBuf]) {
@@ -189,6 +233,15 @@ impl Scope {
             if !self.published.contains(&uri) && self.owners.insert(uri.clone()) {
                 self.queue_now(&uri, false);
             }
+        }
+    }
+
+    /// Record whether the manifest at `uri` has an error.
+    pub(crate) fn manifest_checked(&mut self, uri: &str, broken: bool) {
+        if broken {
+            let _ = self.broken.insert(uri.into());
+        } else {
+            let _ = self.broken.remove(uri);
         }
     }
 
@@ -283,50 +336,25 @@ pub(super) async fn refresh(engine: &OspreyEngine, bus: &DiagnosticsBus) {
 /// After a watched change or a tab close, re-check only new documents and those
 /// `changed` can affect: restarting the whole sweep on every save kept an idle
 /// server at 100% CPU (#384).
-pub(super) async fn rescope(engine: &OspreyEngine, bus: &DiagnosticsBus, changed: &[DocumentUri]) {
-    let affected = changed
+pub(super) async fn rescope(
+    engine: &OspreyEngine,
+    bus: &DiagnosticsBus,
+    changed: &[DocumentUri],
+    deleted: bool,
+) {
+    let affected = siblings(engine, changed, deleted)
         .iter()
-        .flat_map(|doc| siblings(engine, doc).into_iter().chain([doc.clone()]))
+        .chain(changed)
         .map(|doc| doc.as_str().to_string())
         .collect();
     rescan(engine, bus, Some(affected)).await;
 }
 
-/// Clear what left the scope, publish the open documents to re-check now, and
-/// queue the closed ones: every document, or with `affected` only those and
-/// the newly discovered, keeping the sweep already queued.
+/// Clear what left the scope and re-check the rest: every document now, or with
+/// `affected` only those and the newly discovered, once their burst of changes
+/// settles, keeping the sweep already queued.
 async fn rescan(engine: &OspreyEngine, bus: &DiagnosticsBus, affected: Option<BTreeSet<String>>) {
-    let (open, removed) = {
-        let mut scope = lock(engine);
-        let documents = scope.documents();
-        let removed = scope
-            .published
-            .difference(&documents)
-            .cloned()
-            .collect::<Vec<_>>();
-        let recheck = |uri: &&String| {
-            affected
-                .as_ref()
-                .is_none_or(|set| set.contains(*uri) || !scope.published.contains(*uri))
-        };
-        let (open, closed) = documents
-            .iter()
-            .filter(recheck)
-            .cloned()
-            .partition::<Vec<_>, _>(|uri| scope.open.contains(uri));
-        if affected.is_none() {
-            scope.pending.clear();
-        }
-        scope.pending.retain(|uri| documents.contains(uri));
-        for uri in closed {
-            if !scope.pending.contains(&uri) {
-                scope.pending.push_back(uri);
-            }
-        }
-        scope.published = documents;
-        drop(scope);
-        (open, removed)
-    };
+    let (open, removed) = lock(engine).rescanned(affected.as_ref());
     for uri in removed {
         bus.publish(DiagnosticsBatch::new(
             DocumentUri::new(uri),
@@ -349,7 +377,7 @@ pub(super) fn document_edited(engine: &OspreyEngine, doc: &DocumentUri) {
 }
 
 pub(super) fn queue_siblings(engine: &OspreyEngine, changed: &DocumentUri) {
-    for doc in siblings(engine, changed) {
+    for doc in siblings(engine, std::slice::from_ref(changed), false) {
         lock(engine).queue_now(doc.as_str(), false);
     }
 }
@@ -361,22 +389,27 @@ pub(super) async fn publish_siblings(
     bus: &DiagnosticsBus,
     changed: &DocumentUri,
 ) {
-    for doc in siblings(engine, changed) {
+    for doc in siblings(engine, std::slice::from_ref(changed), false) {
         publish(engine, bus, doc).await;
     }
 }
 
-/// The diagnostic documents an edit to `changed` can affect.
-fn siblings(engine: &OspreyEngine, changed: &DocumentUri) -> Vec<DocumentUri> {
-    let mut docs = lock(engine).tracked();
+/// The other diagnostic documents a change to `changed` can affect: a manifest
+/// only when it is broken or a file was `deleted`, since nothing an edit or a
+/// new file does can break a healthy one.
+fn siblings(engine: &OspreyEngine, changed: &[DocumentUri], deleted: bool) -> Vec<DocumentUri> {
+    let (mut docs, broken) = {
+        let scope = lock(engine);
+        (scope.tracked(), scope.broken.clone())
+    };
     docs.extend(engine.project_cache.documents());
     docs.sort_by(|a, b| a.as_str().cmp(b.as_str()));
     docs.dedup();
+    let mut docs = engine.project_cache.affected(docs, changed);
     docs.retain(|doc| {
-        doc != changed
-            && engine
-                .project_cache
-                .affected(doc.as_str(), changed.as_str())
+        let rechecked =
+            deleted || broken.contains(doc.as_str()) || !crate::workspace::is_manifest(doc);
+        rechecked && !changed.contains(doc)
     });
     docs
 }

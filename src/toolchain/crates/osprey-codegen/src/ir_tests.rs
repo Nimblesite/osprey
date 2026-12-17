@@ -49,14 +49,23 @@ fn function_body(ir: &str, header: &str) -> String {
         .to_string()
 }
 
+/// Assert `text` contains `needle` exactly `n` times.
+fn assert_calls(text: &str, needle: &str, n: usize) {
+    assert_eq!(text.matches(needle).count(), n, "{needle} in:\n{text}");
+}
+
 /// Compile `src` and assert codegen rejected it (used for the loud-failure
 /// branches that have no surface syntax of their own).
 fn compile_err(src: &str) -> CodegenError {
     compile_program(&parsed(src, Flavor::Default)).unwrap_err()
 }
 
+#[path = "ir_tests/accumulators.rs"]
+mod accumulators;
 #[path = "ir_tests/gpu.rs"]
 mod gpu;
+#[path = "ir_tests/list_cursors.rs"]
+mod list_cursors;
 #[path = "ir_tests/local_try.rs"]
 mod local_try;
 #[path = "ir_tests/lowering_1.rs"]

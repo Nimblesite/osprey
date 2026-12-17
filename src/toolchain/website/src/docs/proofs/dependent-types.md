@@ -19,12 +19,12 @@ Two disciplines ship today, each as an Osprey package you add to `osprey.toml`:
 
 | Discipline | What you write | What it checks |
 | --- | --- | --- |
-| `bounded` | `// @bound x in lo..hi` comments | every call keeps that argument inside its range |
+| `bounded` | `// @bound x in lo..hi` comments | every call inside the module keeps that argument inside its range |
 | `dependent` | Lean-style `theorem` declarations | Osprey's proof kernel accepts each theorem's proof |
 
 ## Example 1: ranges that the checker enforces
 
-A percentage only makes sense between 0 and 100. With `bounded`, you say so once and every caller is checked.
+A percentage only makes sense between 0 and 100. With `bounded`, you say so once and every call inside the module is checked. Calls from other modules are [not checked yet](/docs/guarantees/).
 
 ```ospml
 // osprey: types=bounded

@@ -38,7 +38,8 @@ struct HttpPool {
   // Signals both a queued connection and a finished handler; each waiter
   // rechecks its own condition, so every wake is a broadcast.
   pthread_cond_t work;
-  // One handler runs at a time; the others wait, parked, for it to finish.
+  // One handler runs at a time; the others wait, parked, for it to finish or to
+  // wait itself (fiber_turn.h).
   bool handling;
   bool stopping;
   // Connections with a request waiting, oldest first; workers take them.
@@ -401,8 +402,8 @@ void http_pool_shutdown_clients(HttpServer *server) {
 #include "tests/http_server_pool_seam.h"
 #endif
 
-void http_pool_enter_handler(HttpServer *server) {
-  HttpPool *pool = server->pool;
+static void take_turn(void *owner) {
+  HttpPool *pool = (HttpPool *)owner;
   pthread_mutex_lock(&pool->mutex);
   while (pool->handling) {
     (void)osp_parked_wait(&pool->work, &pool->mutex, NULL);
@@ -411,10 +412,24 @@ void http_pool_enter_handler(HttpServer *server) {
   pthread_mutex_unlock(&pool->mutex);
 }
 
-void http_pool_leave_handler(HttpServer *server) {
-  HttpPool *pool = server->pool;
+static void give_turn(void *owner) {
+  HttpPool *pool = (HttpPool *)owner;
   pthread_mutex_lock(&pool->mutex);
   pool->handling = false;
   pthread_cond_broadcast(&pool->work);
   pthread_mutex_unlock(&pool->mutex);
+}
+
+// `pool` outlives the handler, waits included: it is destroyed only once every
+// worker has been joined.
+void http_pool_enter_handler(HttpServer *server) {
+  HttpPool *pool = server->pool;
+  take_turn(pool);
+  fiber_turn_hold((FiberTurn){.give = give_turn, .take = take_turn, .owner = pool});
+}
+
+void http_pool_leave_handler(HttpServer *server) {
+  HttpPool *pool = server->pool;
+  fiber_turn_hold((FiberTurn){0});
+  give_turn(pool);
 }

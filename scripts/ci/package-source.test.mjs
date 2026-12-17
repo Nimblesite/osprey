@@ -17,15 +17,21 @@ const PUBLISHED = execFileSync('git', ['ls-files', '-z', 'src', 'osprey.toml', '
   .split('\0').filter(Boolean).map((path) => ({ path, text: fs.readFileSync(`${MATH}${path}`, 'utf8') }));
 
 /** The verdict on `math` against a registry serving `releases`, newest source `files`. */
-async function verdict({ releases = [{ epoch: 1, ordinal: 2, digest: 'old' }, { epoch: 1, ordinal: 10, digest: 'new' }], files = PUBLISHED, status = 200 } = {}) {
+async function verdict({ releases = [{ epoch: 1, ordinal: 2, digest: 'old' }, { epoch: 1, ordinal: 10, digest: 'new' }], files = PUBLISHED, status = 200, failFirst = 0 } = {}) {
   const asked = [];
+  let transientLeft = failFirst;
   const server = http.createServer((request, reply) => {
     asked.push(request.url);
+    if (transientLeft > 0) {
+      transientLeft -= 1;
+      reply.writeHead(503).end('service unavailable');
+      return;
+    }
     const body = { '/packages/@osprey/math': { releases }, '/releases/new/source': { files } }[request.url];
     reply.writeHead(body ? status : 404).end(JSON.stringify(body ?? {}));
   });
   await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
-  const env = { ...process.env, OSPREY_REGISTRY_API: `http://127.0.0.1:${server.address().port}` };
+  const env = { ...process.env, OSPREY_REGISTRY_API: `http://127.0.0.1:${server.address().port}`, OSPREY_REGISTRY_RETRY_MS: '10' };
   try {
     const { stdout } = await promisify(execFile)(process.execPath, [SCRIPT, 'math'], { env });
     return { out: stdout.trim(), asked };
@@ -49,6 +55,12 @@ test('a changed, missing or added published file publishes, and so does a packag
   assert.equal((await verdict({ files: rest })).out, `changed ${first.path} is new`);
   assert.equal((await verdict({ files: [...PUBLISHED, { path: 'src/gone.osp', text: '' }] })).out, 'changed src/gone.osp was removed');
   assert.equal((await verdict({ releases: [] })).out, 'changed no release is live');
+});
+
+test('a transient 503 recovers on retry without failing the release plan', async () => {
+  const { out, asked } = await verdict({ failFirst: 2 });
+  assert.equal(out, 'live e1.r10');
+  assert.deepEqual(asked, ['/packages/@osprey/math', '/packages/@osprey/math', '/packages/@osprey/math', '/releases/new/source']);
 });
 
 test('a registry that cannot answer fails the plan instead of guessing', async () => {

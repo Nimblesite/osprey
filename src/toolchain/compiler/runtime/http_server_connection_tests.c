@@ -296,6 +296,8 @@ void test_server_serves_concurrent_keep_alive_clients(void) {
   assert(!atomic_load(&g_overlapped) && "handlers must never run at once");
 }
 
+#include "http_server_turn_spec_tests.h"
+
 // The head `http_send_response` writes for `headers` and a five-byte body, read
 // back through a socket pair. Its Date value, which changes every second, is
 // checked for IMF-fixdate's shape and then written as `<date>`.

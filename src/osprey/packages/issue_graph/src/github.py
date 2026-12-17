@@ -23,13 +23,13 @@ def released(out, handle) -> Result[str, str]:
 
 def captured(handle, status):
     """stdout when `gh` exited 0, else its stderr as the reason."""
-    return Success(value=runStdout(handle)) if status == 0 else Error(message=f"gh exited with status {status}: {trim(runStderr(handle))}")
+    return runStdout(handle) if status == 0 else andThen(runStderr(handle), lambda why: Error(message=f"gh exited with status {status}: {trim(why)}"))
 
 
 def gh(arguments):
     match runArgv("gh", arguments, ""):
         case Success(value=handle):
-            return released(captured(handle, runStatus(handle)), handle)
+            return released(andThen(runStatus(handle), lambda status: captured(handle, status)), handle)
         case Error(message=e):
             return Error(message=f"Could not run gh: {e}. Install the GitHub CLI and run gh auth login.")
 

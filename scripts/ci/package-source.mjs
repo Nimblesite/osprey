@@ -11,6 +11,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('../../src/osprey/packages/', import.meta.url));
 const API = process.env.OSPREY_REGISTRY_API ?? 'https://packages-api.ospreylang.dev/v1';
 const TIMEOUT_MS = 30_000;
+const RETRY_ATTEMPTS = 3;
+const RETRY_DELAY_MS = Number(process.env.OSPREY_REGISTRY_RETRY_MS ?? 2000);
 // Root files the registry always includes [PACKAGE-LICENSE-DISTRIBUTION].
 const ALWAYS = /^(licen[cs]e|copying|notices?|authors|third_party_notices|readme)(\.(txt|md))?$/i;
 
@@ -37,10 +39,23 @@ export function difference(local, files) {
 }
 
 async function get(route) {
-  const reply = await fetch(`${API}${route}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
-  if (reply.status === 404) return undefined;
-  if (!reply.ok) throw new Error(`${API}${route} answered ${reply.status}`);
-  return reply.json();
+  let lastError;
+  for (let attempt = 1; attempt <= RETRY_ATTEMPTS; attempt++) {
+    try {
+      const reply = await fetch(`${API}${route}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+      if (reply.status === 404) return undefined;
+      if (reply.ok) return reply.json();
+      lastError = new Error(`${API}${route} answered ${reply.status}`);
+      if (reply.status < 500) throw lastError;
+    } catch (error) {
+      if (error === lastError) throw error;
+      lastError = error;
+    }
+    if (attempt < RETRY_ATTEMPTS && RETRY_DELAY_MS > 0) {
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS * attempt));
+    }
+  }
+  throw lastError;
 }
 
 async function verdict(dir) {

@@ -22,6 +22,8 @@ A **bound annotation** is a comment line directly above a function definition:
 // @bound <parameter> in <lo>..<hi>
 ```
 
+A line that opens with `@bound`, `@requires` or `@ensures` in any letter case and is not a valid annotation is a `bounded/contract` error at that line, never a comment: a backwards range, an endpoint that is not an integer literal, a missing `in` or `..`, a name that is no parameter of the function, a parameter bounded twice or bound again by the body, a line shared with code, or a line above no function.
+
 Several annotations may precede one definition; each bounds one parameter, and the interval is inclusive. The annotation applies to the next definition in the file — `name (a, b) = …` or `name a = …` at the top level of a module or namespace.
 
 An **argument expression** at a call site is one of:
@@ -99,7 +101,6 @@ It still does not:
 - read a call with named arguments: it is an arity mismatch, so it is rejected;
 - follow calls across modules, or check a call site in a module that has no annotation;
 - track any operator other than `+`, `-`, `*` and unary minus;
-- read an annotation whose interval is inverted (`100..0`) or whose endpoints are not integer literals: it is not an annotation;
 - evaluate arithmetic at run time: an argument that is a bounded parameter *plus* a bounded parameter is bounded, but the values it actually takes are not.
 
 ## Layout

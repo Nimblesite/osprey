@@ -179,7 +179,7 @@ fn makeHardLink(target, link) = match (if osName() == "windows" {
     runArgv("ln", ["${target}", "${link}"], "")
 }) {
     Success { value } => {
-        let code = runStatus(value)
+        let code = runStatus(value) ?: -1
         let _freed = runFree(value)
         code == 0
     }

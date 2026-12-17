@@ -14,33 +14,40 @@ RUN apt-get update && apt-get upgrade -y \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy the Rust workspace + the C runtime sources (root Makefile builds both)
-COPY src/toolchain/Cargo.toml src/toolchain/Cargo.lock /workspace/src/toolchain/
+# Copy the C runtime build inputs first so Docker caches the C archives across
+# Rust-only changes, then copy the Rust workspace.
 COPY Makefile /workspace/
-COPY src/toolchain/.rustfmt.toml src/toolchain/.clippy.toml /workspace/src/toolchain/
 COPY scripts /workspace/scripts
-COPY src/toolchain/crates /workspace/src/toolchain/crates
-COPY src/toolchain/tree-sitter-osprey /workspace/src/toolchain/tree-sitter-osprey
-COPY src/toolchain/tree-sitter-osprey-ml /workspace/src/toolchain/tree-sitter-osprey-ml
-COPY src/toolchain/benchmarks/proof/osprey-proof-coverage /workspace/src/toolchain/benchmarks/proof/osprey-proof-coverage
-COPY src/toolchain/zed-extension /workspace/src/toolchain/zed-extension
 COPY src/toolchain/compiler/runtime /workspace/src/toolchain/compiler/runtime
-# The compiler embeds this shared grammar in generated HTML documentation.
-COPY src/toolchain/website/src/js/osprey-grammar.mjs /workspace/src/toolchain/website/src/js/osprey-grammar.mjs
-# Hunt reports embed the same design tokens as the website.
-COPY src/toolchain/website/src/css/variables.css /workspace/src/toolchain/website/src/css/variables.css
 WORKDIR /workspace
 
 # Build the C runtime archives (src/toolchain/compiler/lib/lib*_runtime.a)
 RUN make _runtime
 
+COPY src/toolchain/Cargo.toml src/toolchain/Cargo.lock /workspace/src/toolchain/
+COPY src/toolchain/.rustfmt.toml src/toolchain/.clippy.toml /workspace/src/toolchain/
+COPY src/toolchain/crates /workspace/src/toolchain/crates
+COPY src/toolchain/tree-sitter-osprey /workspace/src/toolchain/tree-sitter-osprey
+COPY src/toolchain/tree-sitter-osprey-ml /workspace/src/toolchain/tree-sitter-osprey-ml
+COPY src/toolchain/benchmarks/proof/osprey-proof-coverage /workspace/src/toolchain/benchmarks/proof/osprey-proof-coverage
+COPY src/toolchain/zed-extension /workspace/src/toolchain/zed-extension
+# The compiler embeds this shared grammar in generated HTML documentation.
+COPY src/toolchain/website/src/js/osprey-grammar.mjs /workspace/src/toolchain/website/src/js/osprey-grammar.mjs
+# Hunt reports embed the same design tokens as the website.
+COPY src/toolchain/website/src/css/variables.css /workspace/src/toolchain/website/src/css/variables.css
+
 # Build the Rust compiler binary (release). The same `osprey` binary serves the
 # language server over stdio (`osprey lsp`), so there is no separate LSP build.
 # The release passes the tag's version and commit ([SWR-VERSION-BUILD-STAMPING]) so
 # `/api` can prove which compiler the live playground runs.
+# BuildKit cache mounts persist compiled dependencies across Fly.io deploys.
 ARG OSPREY_VERSION=0.0.0-dev
 ARG OSPREY_COMMIT=unknown
-RUN CARGO_TARGET_DIR=/workspace/target cargo build --release --manifest-path src/toolchain/Cargo.toml -p osprey-cli
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    --mount=type=cache,target=/workspace/target \
+    CARGO_TARGET_DIR=/workspace/target cargo build --release --manifest-path src/toolchain/Cargo.toml -p osprey-cli \
+    && cp /workspace/target/release/osprey /usr/local/bin/osprey
 
 # Runtime stage
 FROM node:26-bookworm
@@ -80,7 +87,7 @@ WORKDIR /app
 
 # Copy the built Osprey compiler (Rust binary, installed under the `osprey`
 # name the server spawns) from the build stage
-COPY --from=osprey-builder /workspace/target/release/osprey /usr/local/bin/osprey
+COPY --from=osprey-builder /usr/local/bin/osprey /usr/local/bin/osprey
 
 # Copy the C runtime archives osprey links at --run time (the HTTP archive is a
 # superset containing the websocket + system objects). One pair per memory

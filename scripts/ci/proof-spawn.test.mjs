@@ -15,27 +15,35 @@ const replay = join(process.cwd(), 'scripts', 'proof', 'replay.sh').split('\\').
 // so `ended[name]` is its place in the end order.
 const pool = (jobs, body) => {
   const dir = mkdtempSync(join(tmpdir(), 'proof-spawn-')).split('\\').join('/')
-  const script = `set -u; source '${replay}'
-job() { sleep "$2"; echo "$1" >> '${dir}/log'; return "\${3:-0}"; }
+  const script = `set -u; source '${replay}'; log='${dir}/log'
+job() { sleep "$2"; echo "$1" >> "$log"; return "\${3:-0}"; }
 ${body}`
-  const started = Date.now()
   const run = spawnSync('bash', ['-c', script], { env: { ...process.env, PROOF_JOBS: String(jobs) }, encoding: 'utf8' })
   const log = readdirSync(dir).includes('log') ? readFileSync(join(dir, 'log'), 'utf8') : ''
   const ended = Object.fromEntries(log.trim().split('\n').filter(Boolean).map((name, place) => [name, place]))
-  return { status: run.status, stdout: run.stdout, stderr: run.stderr, ended, ms: Date.now() - started }
+  return { status: run.status, stdout: run.stdout, stderr: run.stderr, ended }
 }
 
 test('a free slot takes the next replay while the oldest is still running', () => {
-  const { status, ended, stderr, ms } = pool(2, `spawn job slow 3
-for n in a b c d e; do spawn job "$n" 0.2; done
-await_all && echo ok`)
+  // The slow replay ends once the five others have, so only a pool that gives its
+  // other slot to each of them finishes. One that queues them behind it gives up.
+  const body = `slow() {
+  for _ in $(seq 1 "$1"); do
+    [ "$(grep -c . "$log" 2>/dev/null)" = 5 ] && { job slow 0; return; }
+    sleep 0.1
+  done
+  job gave-up 0
+}
+spawn slow TRIES
+for n in a b c d e; do spawn job "$n" 0; done
+await_all && echo ok`
+  const { status, stdout, ended, stderr } = pool(2, body.replace('TRIES', '600'))
   assert.equal(status, 0, stderr)
+  assert.match(stdout, /^ok$/m)
   assert.deepEqual(Object.keys(ended).sort(), ['a', 'b', 'c', 'd', 'e', 'slow'])
-  for (const name of ['a', 'b', 'c', 'd', 'e']) {
-    assert.ok(ended[name] < ended.slow, `${name} ended after the slow replay: it queued behind it`)
-  }
   assert.equal(ended.slow, 5, 'the slow replay ends last')
-  assert.ok(ms < 6000, `the pool took ${ms} ms: the fast replays did not overlap the slow one`)
+  const queued = pool(1, body.replace('TRIES', '3'))
+  assert.equal(queued.ended['gave-up'], 0, 'one slot queues every replay behind the slow one')
 })
 
 test('the pool never runs more than PROOF_JOBS replays at once', () => {

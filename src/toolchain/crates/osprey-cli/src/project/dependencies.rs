@@ -9,8 +9,12 @@ impl CompilationInput {
         let CompilationUnit::Project(project) = &self.unit else {
             return Err("source dependency graphs require a project".into());
         };
-        let reads = osprey_types::checked_method_reads(&project.program)
-            .map_err(|errors| format!("source dependency analysis failed: {errors:?}"))?;
+        let reads = osprey_types::checked_method_reads(&project.program).map_err(|errors| {
+            let lines = errors
+                .iter()
+                .map(|error| self.diagnostic(error.position, &error.message));
+            lines.collect::<Vec<_>>().join("\n")
+        })?;
         let mut edges: BTreeSet<_> = project.source_dependencies.iter().cloned().collect();
         for statement in &project.program.statements {
             collect(

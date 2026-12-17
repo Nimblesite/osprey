@@ -1,0 +1,22 @@
+// Two screenshots' worth of pixels: fill two lists element by element, then count the
+// positions that differ. Appending and reading a list in a loop [BUILTIN-LIST-APPEND]
+// [BUILTIN-LIST-GET] (#619).
+fn build(n, k, i, out) = match i < n {
+    true => build(n, k, satAdd(i, 1), listAppend(out, satMul(i, k)))
+    false => out
+}
+fn differing(a, b, i, n, count) = match i < n {
+    true => {
+        let x = listGet(a, i) ?: 0
+        let y = listGet(b, i) ?: 0
+        differing(a, b, satAdd(i, 1), n, match x == y { true => count false => satAdd(count, 1) })
+    }
+    false => count
+}
+fn main() = {
+    let n = 2000000
+    let a = build(n, 7, 0, [])
+    let b = build(n, 7, 0, [])
+    let c = build(n, 3, 0, [])
+    print("${differing(a, b, 0, n, 0)} ${differing(a, c, 0, n, 0)}")
+}

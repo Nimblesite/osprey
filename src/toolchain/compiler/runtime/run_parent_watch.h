@@ -17,9 +17,11 @@
 #include <time.h>
 #include <unistd.h>
 #if defined(__linux__)
+#include <string.h>
 #include <sys/prctl.h>
 #else
 #include <dispatch/dispatch.h>
+#include <sys/sysctl.h>
 #endif
 
 #define OSP_RUN_ORPHANED_STATUS 1
@@ -76,6 +78,42 @@ static inline void run_parent_arm(pid_t runner) {
 #endif
 }
 
+#if defined(__linux__)
+// The state letter in /proc/<pid>/stat, after the parenthesised program name,
+// or 0 when it cannot be read.
+static inline char run_process_state(pid_t pid) {
+  char path[32];
+  char stat[512];
+  (void)snprintf(path, sizeof path, "/proc/%ld/stat", (long)pid);
+  FILE *file = fopen(path, "r");
+  size_t got = file ? fread(stat, 1, sizeof stat - 1, file) : 0;
+  if (file) {
+    (void)fclose(file);
+  }
+  stat[got] = '\0';
+  const char *name_end = strrchr(stat, ')');
+  return name_end && name_end[1] == ' ' ? name_end[2] : 0;
+}
+#endif
+
+// Whether `runner` still runs. A killed process nobody has reaped yet keeps its
+// id and still accepts signals, so `kill(runner, 0)` alone calls it alive. One
+// this user may not signal, or whose state cannot be read, counts as running.
+static inline int run_runner_alive(pid_t runner) {
+  if (kill(runner, 0) != 0 && errno == ESRCH) {
+    return 0;
+  }
+#if defined(__linux__)
+  char state = run_process_state(runner);
+  return state != 'Z' && state != 'X';
+#else
+  struct kinfo_proc info;
+  size_t size = sizeof info;
+  int query[] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, (int)runner};
+  return sysctl(query, 4, &info, &size, NULL, 0) != 0 || (size != 0 && info.kp_proc.p_stat != SZOMB);
+#endif
+}
+
 static inline void run_parent_watch(void) {
   const char *named = getenv("OSPREY_RUN_PARENT");
   long runner = named ? strtol(named, NULL, 10) : 0;
@@ -85,8 +123,8 @@ static inline void run_parent_watch(void) {
   (void)unsetenv("OSPREY_RUN_PARENT"); // a process this program starts has another parent
   if (getppid() == (pid_t)runner) {
     run_parent_arm((pid_t)runner);
-  } else if (kill((pid_t)runner, 0) == 0 || errno != ESRCH) {
-    return; // the named runner exists (even one this user may not signal) and is not this program's parent
+  } else if (run_runner_alive((pid_t)runner)) {
+    return; // the named runner was inherited from further up and is not this program's parent
   }
   if (getppid() != (pid_t)runner) {
     run_parent_died(NULL); // the runner died before the watch was armed

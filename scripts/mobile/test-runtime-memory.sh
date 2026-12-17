@@ -38,7 +38,7 @@ import sys
 project = Path(sys.argv[1]) / "apple-cache"
 for folder in ["scripts/mobile", "scripts/make", "src/toolchain/compiler/runtime", "src/toolchain/compiler/bin"]:
     (project / folder).mkdir(parents=True, exist_ok=True)
-for name in ["scripts/mobile/ios-runtime.sh", "scripts/mobile/runtime-memory.sh", "scripts/make/ios.mk", "Makefile"]:
+for name in ["scripts/mobile/ios-runtime.sh", "scripts/mobile/runtime-memory.sh", "scripts/make/parallel-jobs.sh", "scripts/make/ios.mk", "Makefile"]:
     shutil.copyfile(name, project / name)
 header = project / "src/toolchain/compiler/runtime/cache_fixture.h"
 header.write_text("#define CACHE_VALUE 1\n")

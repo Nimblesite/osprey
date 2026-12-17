@@ -6,7 +6,7 @@
    2. `tailSumList(xs, i, acc)` (#507): self-tail loop over invariant `xs` and
       varying scalar slots `i`, `acc` — zero recursive call, exact sum, zero leaks.
    3. `tailGrowList(xs, n)` (#507): self-tail loop over varying MANAGED `List<int>`
-      parameter `xs` using `osprey_list_append_take` and per-iteration ARC frames —
+      parameter `xs` using `osprey_list_append_take_owned` and per-iteration ARC frames —
       for ALL `xs`, exact result with `rc = 1` and every intermediate list freed.
    4. `tailCarried(xs, i, acc)` (#512 + #507): inline lambda beta-reduction inside
       generic `carried` composed with self-tail loop — ZERO recursive call, ZERO

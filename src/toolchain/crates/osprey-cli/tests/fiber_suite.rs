@@ -14,3 +14,6 @@ mod repo_root;
 mod fiber_gc_memory;
 #[path = "fiber_suite/fiber_result_arc.rs"]
 mod fiber_result_arc;
+#[cfg(unix)]
+#[path = "fiber_suite/run_parent_death.rs"]
+mod run_parent_death;

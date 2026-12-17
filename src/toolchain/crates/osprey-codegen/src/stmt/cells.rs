@@ -17,7 +17,7 @@ pub(super) fn gen_cell_define(
     let pure_rhs = !crate::arc::expr_may_mutate(cg, value);
     let v = crate::arc::with_elided_cell_pin(cg, pure_rhs, |cg| gen_expr(cg, value))?;
     let v = crate::listlit::escaping(cg, v);
-    let v = super::bindings::fit_literal(cg, name, position, v)?;
+    let v = super::bindings::fit_binding(cg, name, position, v)?;
     if v.result_inner.is_some() {
         return Err(CodegenError::invalid(
             "mutable Result state must be handled before storage",

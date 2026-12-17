@@ -253,6 +253,52 @@ static void test_get_boundaries(void) {
           osprey_list_get(l,rows[k].i)==(rows[k].ok ? rows[k].i : 0)); check_range(l,0,rows[k].n); }
 }
 
+// [BUILTIN-LIST-GET] Every element of `l` read through one cursor, as a loop reads
+// it: forwards, backwards and in strides, with `base + i` at index i.
+static void check_cursor(OspreyList *l, int64_t base, int64_t n) {
+  static const int64_t strides[] = {1, -1, 7, 31, 33};
+  for (size_t s = 0; s < sizeof strides / sizeof strides[0]; s++) {
+    OspreyListCursor at = {0, 0, NULL};
+    int64_t step = strides[s], misses = 0;
+    for (int64_t i = step > 0 ? 0 : n - 1; i >= 0 && i < n; i += step) {
+      int64_t out = -999;
+      if ((uint64_t)(i - at.from) < (uint64_t)at.count) {
+        out = at.slots[i - at.from];
+      } else {
+        misses++;
+        CHECK(osprey_list_read_chunk(l, i, &out, &at) == 1);
+      }
+      CHECK(out == base + i);
+      CHECK(at.from >= 0 && at.count >= 1 && at.count <= 32 && at.from + at.count <= n);
+    }
+    CHECK(step * step > 1 || misses <= n / 32 + 2);
+    OspreyListCursor before = at;
+    int64_t out = -999;
+    CHECK(osprey_list_read_chunk(l, -1, &out, &at) == 0 && osprey_list_read_chunk(l, n, &out, &at) == 0 &&
+          osprey_list_read_chunk(l, INT64_MIN, &out, &at) == 0 &&
+          osprey_list_read_chunk(l, INT64_MAX, &out, &at) == 0);
+    CHECK(out == -999 && at.from == before.from && at.count == before.count && at.slots == before.slots);
+  }
+}
+
+static void test_cursor(void) {
+  static const int64_t sizes[] = {0, 1, 31, 32, 33, 63, 64, 65, 1023, 1024, 1025, 1056, 1057, 2100};
+  for (size_t k = 0; k < sizeof sizes / sizeof sizes[0]; k++) {
+    int64_t n = sizes[k];
+    OspreyList *l = make_range_list(0, n);
+    check_cursor(l, 0, n);
+    for (int64_t cut = 1; cut < n; cut += 29) check_cursor(osprey_list_drop(l, cut), cut, n - cut);
+    OspreyList *grown = l;
+    for (int64_t p = 1; p <= 40; p++) {
+      grown = osprey_list_prepend_of(grown, -p, 0);
+      check_cursor(grown, -p, n + p);
+    }
+  }
+  OspreyListCursor at = {0, 0, NULL};
+  int64_t out = -999;
+  CHECK(osprey_list_read_chunk(NULL, 0, &out, &at) == 0 && out == -999 && at.count == 0);
+}
+
 static void test_view_into(void) {
   int64_t storage[7];
   OspreyList *dst = (OspreyList *)(void *)storage;
@@ -289,6 +335,7 @@ void run_list_tests(void) {
   test_prepend_deep();
   test_prepend_scales();
   test_get_boundaries();
+  test_cursor();
   test_branching_persistence();
   test_persistent_boundaries();
   test_random_ops();

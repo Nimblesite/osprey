@@ -152,12 +152,12 @@ async fn notify(
                 scope::lock(engine).opened(doc.as_str(), false);
                 engine.project_cache.opened(doc.as_str(), false);
                 scope::publish_siblings(engine, bus, &doc).await;
-                scope::rescope(engine, bus, &[doc]).await;
+                scope::rescope(engine, bus, &[doc], false).await;
             }
         }
         "workspace/didChangeWatchedFiles" => {
             forget_deleted(engine, &params);
-            scope::rescope(engine, bus, &watched(&params)).await;
+            scope::rescope(engine, bus, &watched(&params), deletes(&params)).await;
         }
         "$/cancelRequest" => {
             if let Some(id) = cancel_id(&params) {
@@ -170,6 +170,15 @@ async fn notify(
 
 /// LSP `FileChangeType.Deleted`.
 const DELETED: u64 = 3;
+
+/// Whether a `didChangeWatchedFiles` notification names a deleted file.
+fn deletes(params: &Value) -> bool {
+    let changes = params.get("changes").and_then(Value::as_array);
+    changes
+        .into_iter()
+        .flatten()
+        .any(|change| change.get("type").and_then(Value::as_u64) == Some(DELETED))
+}
 
 /// A file deleted on disk leaves the project even while its tab stays open, so
 /// the refresh clears its diagnostics; an edit to that buffer reopens it.

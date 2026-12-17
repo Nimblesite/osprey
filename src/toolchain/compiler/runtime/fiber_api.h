@@ -41,7 +41,19 @@ static inline int64_t fiber_ms_left(int64_t now, int64_t cutoff) {
   return now < 0 || now >= cutoff ? 0 : cutoff - now;
 }
 
+// What this thread gives up while it waits and takes back on waking; all NULL for none.
+typedef struct {
+  void (*give)(void *owner);
+  void (*take)(void *owner);
+  void *owner;
+} FiberTurn;
+void fiber_turn_hold(FiberTurn turn);
+// No thread gives its turn up from here on. A program calls it when it hands C an Osprey
+// function: a wait inside that function is a wait inside the C library that called it.
+void fiber_turn_pin(void);
+
 int64_t fiber_await(void *handle);
+int64_t fiber_sleep(int64_t milliseconds);
 int64_t fiber_done(void *handle);
 int64_t fiber_id(void *handle);
 

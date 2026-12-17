@@ -1,0 +1,354 @@
+//! List accumulators a loop owns outright [BUILTIN-LIST-APPEND]
+//! [GC-ARC-PERCEUS].
+//!
+//! `build(i + 1, listAppend(out, x))` and `fold(xs, [], |out, x| =>
+//! listAppend(out, x))` give up each version of `out` for the next. When the
+//! loop does nothing else with a version that could outlive the step, every
+//! list the loop itself made has the loop as its only holder, so the next
+//! insert writes it in place: no copy under the tracing collector, which
+//! counts no owners, and no ownership check under the others. The loop
+//! remembers the last list it made in a stack slot; any other list, such as
+//! the one it started from, is copied once. A frame runs once: the runtime
+//! refuses to resume a continuation twice ([EFFECTS-RESUME]).
+//!
+//! The proof is syntactic. An accumulator, or a `let` that names its next
+//! version, may only be inserted into, read by [`READS`], handed to the next
+//! step or, where a recursive loop ends, used freely.
+
+use super::unwrap_block;
+use crate::builder::Codegen;
+use crate::error::Result;
+use crate::iter::Callback;
+use osprey_ast::{AstNode, Expr, MatchArm, Parameter, Stmt};
+use std::collections::{BTreeSet, HashMap};
+
+/// Builtins that read a list, keep no part of its spine and take no owner.
+const READS: [&str; 4] = ["listGet", "length", "listLength", "isEmpty"];
+
+/// The builtins that make a list's next version, and their runtime operation.
+const INSERTS: [(&str, &str); 2] = [("listAppend", "append"), ("listPrepend", "prepend")];
+
+/// Whether `name` reads the list it is given first and only reads it.
+pub(crate) fn reads_list(name: &str) -> bool {
+    READS.contains(&name)
+}
+
+/// Whether `name` makes the next version of the list it is given first.
+pub(crate) fn inserts(name: &str) -> bool {
+    INSERTS.iter().any(|(builtin, _)| *builtin == name)
+}
+
+/// Whether the program gives `name` a meaning of its own here.
+fn redefined(cg: &Codegen, name: &str) -> bool {
+    crate::builtin_values::shadowed(cg, name) || cg.inline_lambdas.contains_key(name)
+}
+
+/// Whether [`reads_list`] and [`inserts`] name the builtins here.
+pub(crate) fn builtins_stand(cg: &Codegen) -> bool {
+    let inserts = INSERTS.iter().map(|(builtin, _)| builtin);
+    !READS.iter().chain(inserts).any(|name| redefined(cg, name))
+}
+
+/// Whether binding `name` would change what the proof's builtins mean.
+pub(crate) fn rebinds_builtin(name: &str) -> bool {
+    reads_list(name) || inserts(name)
+}
+
+/// Whether the list builtins keep their meaning inside `arm`.
+pub(crate) fn keeps_builtins(arm: &MatchArm) -> bool {
+    let bound = osprey_ast::freevars::pattern_bindings(&arm.pattern);
+    !bound.iter().any(|name| rebinds_builtin(name))
+}
+
+/// Whether `statement` gives a list builtin's name another meaning after it.
+pub(crate) fn rebinds(statement: &Stmt) -> bool {
+    matches!(statement, Stmt::Let { name, .. } | Stmt::Function { name, .. } if rebinds_builtin(name))
+}
+
+/// Whether part of `expr` may run later, keep what it captures, or read a list
+/// builtin's name as something else: it may then mention no version at all.
+fn opaque(expr: &Expr) -> bool {
+    match expr {
+        Expr::Lambda { .. } | Expr::Spawn { .. } | Expr::Handler { .. } | Expr::Select { .. } => {
+            true
+        }
+        Expr::Block { statements, .. } => statements.iter().any(rebinds),
+        Expr::Match { arms, .. } => !arms.iter().all(keeps_builtins),
+        _ => false,
+    }
+}
+
+/// The slot that holds the last list the loop made, by the address of the
+/// insert's source expression. The loop's body outlives its lowering.
+pub(crate) type OwnedInserts = HashMap<usize, String>;
+
+fn site(source: &Expr) -> usize {
+    std::ptr::from_ref(source).addr()
+}
+
+/// The names of one accumulator's versions and the inserts that make them.
+struct Versions<'a> {
+    cg: &'a Codegen,
+    names: BTreeSet<String>,
+    sites: Vec<usize>,
+    inserts: BTreeSet<&'static str>,
+    /// The recursive loop's function and the accumulator's parameter index.
+    recursion: Option<(&'a str, usize, usize)>,
+}
+
+impl Versions<'_> {
+    fn mentions(&self, expr: &Expr) -> bool {
+        let mut free = BTreeSet::new();
+        osprey_ast::freevars::free_idents(expr, &mut free);
+        !free.is_disjoint(&self.names)
+    }
+
+    fn is_version(&self, expr: &Expr) -> bool {
+        matches!(unwrap_block(expr), Expr::Identifier(name) if self.names.contains(name))
+    }
+
+    /// The builtin `function` names, unless the program defines its own.
+    fn builtin<'e>(&self, function: &'e Expr) -> Option<&'e str> {
+        let name = super::scan::callee_ident(function)?;
+        (!redefined(self.cg, name)).then_some(name)
+    }
+
+    /// Whether evaluating `expr` leaves every version with no new holder.
+    fn only_reads(&self, expr: &Expr) -> bool {
+        let reader = match expr {
+            _ if opaque(expr) => return !self.mentions(expr),
+            Expr::Identifier(name) => return !self.names.contains(name),
+            Expr::Call {
+                function,
+                arguments,
+                ..
+            } => {
+                self.builtin(function).is_some_and(reads_list)
+                    && arguments.first().is_some_and(|list| self.is_version(list))
+            }
+            _ => false,
+        };
+        let mut sound = true;
+        let mut first = reader;
+        AstNode::Expression(expr).for_each_child(|child| match child {
+            AstNode::Expression(inner) if first && self.is_version(inner) => first = false,
+            AstNode::Expression(inner) => sound &= self.only_reads(inner),
+            AstNode::Statement(statement) => sound &= !self.statement_mentions(statement),
+        });
+        sound
+    }
+
+    fn statement_mentions(&self, statement: &Stmt) -> bool {
+        let mut found =
+            matches!(statement, Stmt::Assignment { name, .. } if self.names.contains(name));
+        AstNode::Statement(statement).for_each_child(|child| match child {
+            AstNode::Expression(inner) => found |= self.mentions(inner),
+            AstNode::Statement(inner) => found |= self.statement_mentions(inner),
+        });
+        found
+    }
+
+    /// Whether `expr` evaluates to a version: one of the names, or an insert
+    /// into a version. Records the inserts it holds.
+    fn next_version(&mut self, expr: &Expr) -> bool {
+        match unwrap_block(expr) {
+            Expr::Identifier(name) => self.names.contains(name),
+            Expr::Call {
+                function,
+                arguments,
+                named_arguments,
+            } => {
+                let callee = self.builtin(function);
+                let Some((_, insert)) = INSERTS.iter().find(|(name, _)| callee == Some(name))
+                else {
+                    return false;
+                };
+                let [source, element] = arguments.as_slice() else {
+                    return false;
+                };
+                let made = named_arguments.is_empty()
+                    && self.next_version(source)
+                    && self.only_reads(element);
+                self.sites.push(site(source));
+                let _ = self.inserts.insert(insert);
+                made
+            }
+            Expr::Match { value, arms } => {
+                self.only_reads(value) && self.each_arm(arms, Self::next_version)
+            }
+            Expr::Block {
+                statements,
+                value: Some(tail),
+                ..
+            } => self.in_block(statements, tail, Self::next_version),
+            _ => false,
+        }
+    }
+
+    /// Whether every path of a recursive loop's body through `expr` passes a
+    /// version to the next step or ends the loop.
+    fn step(&mut self, expr: &Expr) -> bool {
+        let Some((name, arity, index)) = self.recursion else {
+            return self.next_version(expr);
+        };
+        match unwrap_block(expr) {
+            Expr::Match { value, arms } => {
+                self.only_reads(value) && self.each_arm(arms, Self::step)
+            }
+            Expr::Block {
+                statements,
+                value: Some(tail),
+                ..
+            } => self.in_block(statements, tail, Self::step),
+            body => match super::as_self_call(body, name, arity) {
+                Some(arguments) => arguments.iter().enumerate().all(|(at, argument)| {
+                    if at == index {
+                        self.next_version(argument)
+                    } else {
+                        self.only_reads(argument)
+                    }
+                }),
+                None => !super::references_name(body, name),
+            },
+        }
+    }
+
+    /// Whether binding `name` again would mislead the proof.
+    fn reserves(&self, name: &str) -> bool {
+        self.names.contains(name) || rebinds_builtin(name)
+    }
+
+    fn each_arm(&mut self, arms: &[MatchArm], follow: fn(&mut Self, &Expr) -> bool) -> bool {
+        arms.iter().all(|arm| {
+            let bound = osprey_ast::freevars::pattern_bindings(&arm.pattern);
+            !bound.iter().any(|name| self.reserves(name)) && follow(self, &arm.body)
+        })
+    }
+
+    /// A block's `let`s may name the next version; nothing else in it may hold
+    /// one, nor bind a version's name again. The names end with the block.
+    fn in_block(
+        &mut self,
+        statements: &[Stmt],
+        tail: &Expr,
+        follow: fn(&mut Self, &Expr) -> bool,
+    ) -> bool {
+        let outer = self.names.clone();
+        let sound = statements.iter().all(|statement| match statement {
+            Stmt::Let {
+                name,
+                mutable,
+                value,
+                ..
+            } => self.binds(name, *mutable, value),
+            Stmt::Function { name, .. } if self.reserves(name) => false,
+            other => !self.statement_mentions(other),
+        }) && follow(self, tail);
+        self.names = outer;
+        sound
+    }
+
+    fn binds(&mut self, name: &str, mutable: bool, value: &Expr) -> bool {
+        if self.reserves(name) {
+            return false;
+        }
+        if self.only_reads(value) {
+            return true;
+        }
+        let made = !mutable && self.next_version(value);
+        made && self.names.insert(name.to_owned())
+    }
+}
+
+/// Own the inserts `accumulator` takes through `body`, when the loop is proved
+/// its only holder; the caller has not opened the loop yet. Appends leave a
+/// fresh last chunk and prepends a fresh first one, so a loop that does both
+/// keeps the checked path.
+fn own(
+    cg: &mut Codegen,
+    accumulator: &str,
+    body: &Expr,
+    recursion: Option<(&str, usize, usize)>,
+) -> Vec<usize> {
+    let mut versions = Versions {
+        cg,
+        names: BTreeSet::from([accumulator.to_owned()]),
+        sites: Vec::new(),
+        inserts: BTreeSet::new(),
+        recursion,
+    };
+    if !versions.step(body) || versions.inserts.len() != 1 {
+        return Vec::new();
+    }
+    let sites = versions.sites;
+    let slot = cg.hoist_slot("i8*");
+    cg.emit(format!("store i8* null, i8** {slot}"));
+    cg.tail
+        .owned_inserts
+        .extend(sites.iter().map(|at| (*at, slot.clone())));
+    sites
+}
+
+/// [`own`] for parameter `index` of a self-recursive loop over `body`, whose
+/// [`super::TailState`] ends with the loop.
+pub(super) fn own_parameter(
+    cg: &mut Codegen,
+    function: &str,
+    parameters: &[Parameter],
+    index: usize,
+    body: &Expr,
+) {
+    if let Some(parameter) = parameters.get(index) {
+        let recursion = Some((function, parameters.len(), index));
+        drop(own(cg, &parameter.name, body, recursion));
+    }
+}
+
+/// Emit a fold's loop with `emit`, [`own`]ing its accumulator when `combine` is
+/// a lambda that proves it. Its inserts are forgotten with the loop.
+pub(crate) fn owning_fold<T>(
+    cg: &mut Codegen,
+    combine: &Callback,
+    emit: impl FnOnce(&mut Codegen) -> Result<T>,
+) -> Result<T> {
+    let sites = match combine {
+        Callback::Lambda(parameters, body, ..) => own_fold(cg, parameters, body),
+        Callback::Closed(env, parameters, body, ..) => {
+            crate::closure::within_env(cg, env, body, |cg| Ok(own_fold(cg, parameters, body)))?
+        }
+        _ => Vec::new(),
+    };
+    let emitted = emit(cg);
+    for at in sites {
+        drop(cg.tail.owned_inserts.remove(&at));
+    }
+    emitted
+}
+
+fn own_fold(cg: &mut Codegen, parameters: &[Parameter], body: &Expr) -> Vec<usize> {
+    let names: BTreeSet<&str> = parameters.iter().map(|p| p.name.as_str()).collect();
+    match parameters {
+        [accumulator, ..]
+            if names.len() == parameters.len() && !names.iter().any(|n| rebinds_builtin(n)) =>
+        {
+            own(cg, &accumulator.name, body, None)
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Call the consuming insert `op` with `operands` (list, word, element kind)
+/// for `source`, the list argument as written: in place when its loop owns it.
+pub(crate) fn insert(cg: &mut Codegen, op: &str, source: &Expr, operands: &[&str; 3]) -> String {
+    let name = format!("osprey_list_{op}_take");
+    let Some(made) = cg.tail.owned_inserts.get(&site(source)).cloned() else {
+        return cg.call("i8*", &name, "i8*, i64, i32", operands);
+    };
+    let [list, word, managed] = *operands;
+    cg.call(
+        "i8*",
+        &format!("{name}_owned"),
+        "i8*, i64, i32, i8**",
+        &[list, word, managed, &made],
+    )
+}

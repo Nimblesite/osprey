@@ -8,8 +8,23 @@
 //! record's stays anonymous, and the checker reports the mismatch.
 //! Implements [TYPE-RECORD-CONTEXT] and [FLAVOR-TS-UNIONS].
 use crate::mutate::{children_mut, statement_children_mut};
-use crate::{Expr, Program, Stmt, TypeExpr};
+use crate::{AstNode, Expr, Program, Stmt, TypeExpr};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
+
+/// The built-in record an HTTP handler returns, which no program declares. Its
+/// fields and their order are `struct HttpResponse` in `runtime/http_shared.h`:
+/// the C HTTP runtime reads the returned struct by this layout.
+pub const HTTP_RESPONSE: &str = "HttpResponse";
+/// The fields of [`HTTP_RESPONSE`] with their declared types, in layout order.
+pub const HTTP_RESPONSE_FIELDS: [(&str, &str); 6] = [
+    ("status", "int"),
+    ("headers", "string"),
+    ("contentType", "string"),
+    ("streamFd", "int"),
+    ("isComplete", "bool"),
+    ("partialBody", "string"),
+];
 
 /// The record type a context declares for an expression.
 #[derive(Clone)]
@@ -19,7 +34,6 @@ enum Expected {
 }
 
 /// The declarations a context is read from.
-#[derive(Default)]
 struct Declarations {
     /// Each record type's declared fields, by field name.
     records: BTreeMap<String, BTreeMap<String, String>>,
@@ -29,10 +43,13 @@ struct Declarations {
 }
 
 /// `program` with every object literal in a declared record context rewritten
-/// into that record's constructor.
+/// into that record's constructor; `program` itself when it has no such literal.
 #[must_use]
-pub fn elaborate(program: &Program) -> Program {
-    let mut declarations = Declarations::default();
+pub fn elaborate(program: &Program) -> Cow<'_, Program> {
+    if !has_object_literal(program) {
+        return Cow::Borrowed(program);
+    }
+    let mut declarations = Declarations::built_in();
     program
         .statements
         .iter()
@@ -41,10 +58,33 @@ pub fn elaborate(program: &Program) -> Program {
     for statement in &mut elaborated.statements {
         declarations.statement(statement);
     }
-    elaborated
+    Cow::Owned(elaborated)
+}
+
+fn has_object_literal(program: &Program) -> bool {
+    let mut pending: Vec<_> = program.statements.iter().map(AstNode::Statement).collect();
+    while let Some(node) = pending.pop() {
+        if matches!(node, AstNode::Expression(Expr::Object(_))) {
+            return true;
+        }
+        node.for_each_child(|child| pending.push(child));
+    }
+    false
 }
 
 impl Declarations {
+    /// The records every program starts with; a declaration of the same name
+    /// replaces one.
+    fn built_in() -> Self {
+        let fields = HTTP_RESPONSE_FIELDS
+            .map(|(name, ty)| (name.to_owned(), ty.to_owned()))
+            .into();
+        Self {
+            records: BTreeMap::from([(HTTP_RESPONSE.to_owned(), fields)]),
+            parameters: BTreeMap::new(),
+        }
+    }
+
     fn collect(&mut self, statement: &Stmt) {
         match statement {
             Stmt::Namespace { body, .. } => {

@@ -5,6 +5,7 @@ import * as assert from "assert";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+import * as sinon from "sinon";
 import * as vscode from "vscode";
 import { registerOspreyTestExplorer } from "../../client/src/test-explorer";
 import { type TestRunSink } from "../../client/src/test-explorer-report";
@@ -375,11 +376,38 @@ export function makeFixtureDir(prefix: string): FixtureDir {
     path: dir,
     write(name, content) {
       const filePath = path.join(dir, name);
+      fs.mkdirSync(path.dirname(filePath), { recursive: true });
       fs.writeFileSync(filePath, content);
       return vscode.Uri.file(filePath);
     },
     remove() {
       fs.rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+/**
+ * Pretend `root` is the open workspace folder: discovery asks
+ * `getWorkspaceFolder` for it and labels files with `asRelativePath`.
+ */
+export function stubFixtureWorkspace(root: string): { restore(): void } {
+  const workspaceFolder = {
+    uri: vscode.Uri.file(root),
+    name: "fixture",
+    index: 0,
+  } satisfies vscode.WorkspaceFolder;
+  const getWorkspaceFolder = sinon
+    .stub(vscode.workspace, "getWorkspaceFolder")
+    .returns(workspaceFolder);
+  const asRelativePath = sinon
+    .stub(vscode.workspace, "asRelativePath")
+    .callsFake((resource: vscode.Uri | string) =>
+      path.relative(root, typeof resource === "string" ? resource : resource.fsPath),
+    );
+  return {
+    restore(): void {
+      getWorkspaceFolder.restore();
+      asRelativePath.restore();
     },
   };
 }

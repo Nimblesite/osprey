@@ -88,13 +88,13 @@ mutate() {
     in_grow && in_l5 && !done_mut && fault == "double-free-grow" && /store i8\* null, i8\*\* %arc\.s1/ {
       changed++; done_mut = 1; next
     }
-    fault == "leak-grow-append" && /^declare i8\* @osprey_list_append_take\(/ {
-      sub(/_take\(/, "_of(")
+    fault == "leak-grow-append" && /^declare i8\* @osprey_list_append_take_owned\(/ {
+      sub(/_take_owned\(/, "_of("); sub(/, i8\*\*\)/, ")")
     }
-    in_grow && !done_mut && fault == "leak-grow-append" && /@osprey_list_append_take\(/ {
-      changed += sub(/_take\(/, "_of("); done_mut = 1
+    in_grow && !done_mut && fault == "leak-grow-append" && /@osprey_list_append_take_owned\(/ {
+      changed += sub(/_take_owned\(/, "_of(") && sub(/, i8\*\* %r[0-9]+\)/, ")"); done_mut = 1
     }
-    in_sum && !done_mut && fault == "drop-loop-store" && /store i64 %r16, i64\* %r0/ {
+    in_sum && !done_mut && fault == "drop-loop-store" && /store i64 %r[0-9]+, i64\* %r0$/ {
       changed++; done_mut = 1; next
     }
     {print}

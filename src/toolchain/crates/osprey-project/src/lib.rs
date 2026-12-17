@@ -334,10 +334,27 @@ pub(crate) fn compiler_binary() -> PathBuf {
 /// # Errors
 /// Returns manifest and source-root discovery failures.
 pub fn discover(root: &Path) -> Result<(ProjectConfig, Vec<PathBuf>), Vec<ProjectError>> {
+    let text = read_manifest(&root.join("osprey.toml"))?;
+    discover_manifest(root, text.as_deref())
+}
+
+/// Discover a project from in-memory `manifest` text (an editor's unsaved
+/// `osprey.toml` buffer) instead of reading the manifest from disk.
+///
+/// # Errors
+/// Returns manifest and source-root discovery failures.
+pub fn discover_manifest(
+    root: &Path,
+    manifest: Option<&str>,
+) -> Result<(ProjectConfig, Vec<PathBuf>), Vec<ProjectError>> {
     let manifest_path = root.join("osprey.toml");
-    let mut config = load_config(root, &manifest_path)?;
+    let mut config = match manifest {
+        Some(text) => parse_config(text, &manifest_path)?,
+        None => ProjectConfig::for_root(root),
+    };
     workspace::adopt(root, &mut config);
-    let found = source::discover(&paths::plain(root), &config).map_err(|error| vec![error])?;
+    let found = source::discover_with_manifest(&paths::plain(root), &config, manifest)
+        .map_err(|error| vec![error])?;
     Ok((config, found))
 }
 
@@ -415,13 +432,23 @@ pub fn load_and_assemble(root: &Path) -> Result<AssembledProject, Vec<ProjectErr
     assemble(&config, &sources)
 }
 
+fn read_manifest(manifest_path: &Path) -> Result<Option<String>, Vec<ProjectError>> {
+    manifest_path
+        .is_file()
+        .then(|| std::fs::read_to_string(manifest_path))
+        .transpose()
+        .map_err(|error| vec![ProjectError::io(manifest_path, &error)])
+}
+
 fn load_config(root: &Path, manifest_path: &Path) -> Result<ProjectConfig, Vec<ProjectError>> {
-    if !manifest_path.is_file() {
+    let Some(text) = read_manifest(manifest_path)? else {
         return Ok(ProjectConfig::for_root(root));
-    }
-    let text = std::fs::read_to_string(manifest_path)
-        .map_err(|error| vec![ProjectError::io(manifest_path, &error)])?;
-    ProjectConfig::parse(&text, manifest_path).map_err(|mut errors| {
+    };
+    parse_config(&text, manifest_path)
+}
+
+fn parse_config(text: &str, manifest_path: &Path) -> Result<ProjectConfig, Vec<ProjectError>> {
+    ProjectConfig::parse(text, manifest_path).map_err(|mut errors| {
         for error in &mut errors {
             error.path = Some(manifest_path.to_path_buf());
         }

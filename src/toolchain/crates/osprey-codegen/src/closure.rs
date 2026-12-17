@@ -197,7 +197,24 @@ pub(crate) fn raw_callback_lambda(
     let boundary_type = if sig.2.is_some() { LType::Ptr } else { sig.1 };
     cg.exit_c_callback(saved, (&ret_spelling, boundary_type), &name, &params);
     emitted?;
-    Ok(c_callback(cg, &name, (&ret_spelling, &plist), sig))
+    Ok(ffi_callback(cg, &name, (&ret_spelling, &plist), sig))
+}
+
+/// The [`c_callback`] pointer of a function handed to a user's `extern`. A wait
+/// inside it is a wait inside that C library, so from here on no HTTP handler gives
+/// up its turn while it waits. Wasm has no listener. Implements
+/// [HTTP-SERVER-CONNECTIONS].
+pub(crate) fn ffi_callback(
+    cg: &mut Codegen,
+    symbol: &str,
+    abi: (&str, &str),
+    sig: &FnSig,
+) -> Value {
+    if !crate::effects::is_wasm(cg) {
+        cg.add_extern("declare void @fiber_turn_pin()");
+        cg.emit("call void @fiber_turn_pin()");
+    }
+    c_callback(cg, symbol, abi, sig)
 }
 
 /// The raw C code pointer of `symbol` for a callback slot of signature `sig`.

@@ -83,6 +83,20 @@ int osprey_list_in_bounds(OspreyList *l, int64_t i);
 int64_t osprey_list_get(OspreyList *l, int64_t i);
 /* Single-call bounds-checked read: returns 1 and writes *out when in bounds, else 0. BORROWED. */
 int osprey_list_try_get(OspreyList *l, int64_t i, int64_t *out);
+
+/* The run of elements a loop last read from [BUILTIN-LIST-GET]: `count`
+ * elements from logical index `from`, at `slots`. Codegen declares the same
+ * struct (list_cursor.rs), zeroes `count` on entry to the loop, and reads an
+ * index inside the run itself. It borrows the list's chunk, so it is only for a
+ * list that outlives the loop. */
+typedef struct {
+  int64_t from;
+  int64_t count;
+  const int64_t *slots;
+} OspreyListCursor;
+/* osprey_list_try_get that also points `at` to the chunk it read. An index out
+ * of range returns 0 and leaves both outputs as they were. */
+int osprey_list_read_chunk(OspreyList *l, int64_t i, int64_t *out, OspreyListCursor *at);
 /* The element kind comes from the call site. */
 OspreyList *osprey_list_append_of(OspreyList *l, int64_t v, int elem_managed);
 OspreyList *osprey_list_prepend_of(OspreyList *l, int64_t v, int elem_managed);
@@ -90,6 +104,13 @@ OspreyList *osprey_list_prepend_of(OspreyList *l, int64_t v, int elem_managed);
  * holds is extended in place and returned; any other is copied and released. */
 OspreyList *osprey_list_append_take(OspreyList *l, int64_t v, int elem_managed);
 OspreyList *osprey_list_prepend_take(OspreyList *l, int64_t v, int elem_managed);
+/* The two inserts above for a loop the compiler proved alone holds every list
+ * its inserts made. *made is the last of them, NULL before the first: given that
+ * list back, the insert extends it in place without counting its owners. */
+OspreyList *osprey_list_append_take_owned(OspreyList *l, int64_t v, int elem_managed,
+                                          OspreyList **made);
+OspreyList *osprey_list_prepend_take_owned(OspreyList *l, int64_t v, int elem_managed,
+                                           OspreyList **made);
 OspreyList *osprey_list_concat(OspreyList *a, OspreyList *b);
 OspreyList *osprey_list_drop(OspreyList *l, int64_t n);
 OspreyList *osprey_list_view(OspreyList *l, int64_t n);

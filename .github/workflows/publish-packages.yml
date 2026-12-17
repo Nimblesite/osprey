@@ -44,13 +44,32 @@ jobs:
           REQUESTED: ${{ inputs.packages }}
         run: |
           set -euo pipefail
-          names=()
+          checked=()
           for name in $REQUESTED; do
             case "$name" in *[!a-z0-9_]*|'') echo "::error::package name '$name' is not a directory name"; exit 1;; esac
             [ -f "src/osprey/packages/$name/osprey.toml" ] || { echo "::error::src/osprey/packages/$name has no osprey.toml"; exit 1; }
             ! grep -qxF "$name" src/osprey/packages/unpublished.txt || { echo "::error::$name is listed in src/osprey/packages/unpublished.txt and must not be published"; exit 1; }
-            # [PACKAGE-PUBLISH-ON-CHANGE] The registry refuses source it already serves.
-            verdict=$(node scripts/ci/package-source.mjs "$name")
+            checked+=("$name")
+          done
+          # [PACKAGE-PUBLISH-ON-CHANGE] Check each package against the public catalog in parallel (up to 8 at once).
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          pids=()
+          rc=0
+          for name in "${checked[@]}"; do
+            node scripts/ci/package-source.mjs "$name" >"$tmp/$name" &
+            pids+=("$!")
+            if [ "${#pids[@]}" -ge 8 ]; then
+              for pid in "${pids[@]}"; do wait "$pid" || rc=1; done
+              pids=()
+              [ "$rc" -eq 0 ] || exit 1
+            fi
+          done
+          for pid in ${pids[@]+"${pids[@]}"}; do wait "$pid" || rc=1; done
+          [ "$rc" -eq 0 ] || exit 1
+          names=()
+          for name in "${checked[@]}"; do
+            verdict=$(cat "$tmp/$name")
             echo "::notice::$name: $verdict"
             case "$verdict" in live\ *) continue;; esac
             names+=("\"$name\"")
@@ -83,13 +102,13 @@ jobs:
         package: ${{ fromJSON(needs.plan.outputs.packages) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # v0.11.0 carries #211 (FFI [system.*] -> io/native); pass osprey-pkg-version
-      # explicitly because action.yml's default is still v0.9.1.
-      - uses: Nimblesite/osprey-packages/.github/actions/release@ed33aa398d86a55516bc9a2f35f8b144690b9b33 # v0.11.0
+      # v0.12.8 fixes the Windows local-binary lookup bug (<= v0.12.6) and includes
+      # #211 (FFI [system.*] -> io/native); pass osprey-pkg-version explicitly.
+      - uses: Nimblesite/osprey-packages/.github/actions/release@e5b7328108063035e5d7caa8ea55fb4e964f48e1 # v0.12.8
         with:
           project: src/osprey/packages/${{ matrix.package }}
           breaking: ${{ inputs.breaking }}
-          osprey-pkg-version: v0.11.0
+          osprey-pkg-version: v0.12.8
 
   # A green publish only means the registry accepted an intent. The run fails
   # unless every package is actually LIVE in the public catalog: scanned,

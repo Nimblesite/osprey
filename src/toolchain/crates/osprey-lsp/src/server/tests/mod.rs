@@ -148,6 +148,7 @@ impl Harness {
     }
 }
 
+mod manifest_errors;
 mod manifest_quiet;
 mod project_features;
 mod project_tests;
@@ -233,6 +234,7 @@ fn find_by<'a>(items: &'a [Value], pointer: &str, expected: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("{expected} at {pointer}"))
 }
 
+mod bursts;
 mod features;
 mod profiler;
 mod sync;

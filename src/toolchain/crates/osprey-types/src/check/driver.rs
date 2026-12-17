@@ -206,6 +206,9 @@ pub fn infer_program(program: &Program) -> crate::info::ProgramTypes {
     publish_program(&program, checked_program(&program), true)
 }
 /// Diagnostics need one checked solve and no backend call elaboration.
+/// Every solve reads object literals in their declared record context, as
+/// lowering does, so no analysis rejects a program `--check` accepts. Results
+/// are published by site order, which that rewrite keeps. [TYPE-RECORD-CONTEXT]
 pub(crate) fn infer_checked(
     program: &Program,
 ) -> Result<crate::info::ProgramTypes, Vec<TypeError>> {
@@ -255,7 +258,8 @@ pub(crate) fn infer_annotation_trial(
     program: &Program,
     probe: Option<(&str, &crate::ty::Type)>,
 ) -> Result<Option<(crate::info::ProgramTypes, bool)>, Vec<TypeError>> {
-    let program = crate::prelude::with_prelude(program);
+    let program = osprey_ast::contextual_records::elaborate(program);
+    let program = crate::prelude::with_prelude(&program);
     let mut checker = Checker::new();
     checker.expression_types = None;
     if check_data_contracts(&program, false, &mut checker, probe).is_break() {
@@ -276,7 +280,8 @@ fn infer_checked_with_rejection(
     program: &Program,
     reject_invalid: bool,
 ) -> Result<crate::info::ProgramTypes, Vec<TypeError>> {
-    let program = crate::prelude::with_prelude(program);
+    let program = osprey_ast::contextual_records::elaborate(program);
+    let program = crate::prelude::with_prelude(&program);
     let checker = checked_program_with_exports(&program, &[], false, reject_invalid);
     if checker.errors.is_empty() {
         Ok(publish_program(&program, checker, false))

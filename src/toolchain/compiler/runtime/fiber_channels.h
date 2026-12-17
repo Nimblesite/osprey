@@ -119,6 +119,7 @@ static void channel_wait(Channel *channel, pthread_cond_t *changed, const void *
       return;
     }
   }
+  turn_give();
   OspChannelWait wait = {.handle = handle, .record = thread_fiber};
   if (remaining < 0) osp_mem_wait_enter(&wait);
   // Counted only once the wait is registered: the count then reads as the
@@ -132,7 +133,7 @@ static void channel_wait(Channel *channel, pthread_cond_t *changed, const void *
 // Send value to channel. `managed` says the value is a heap object whose
 // reference the channel now owns until a `recv` adopts it, or until the
 // channel is freed with it still buffered [CONCURRENCY-CHANNEL].
-int64_t channel_send(void *handle, int64_t value, int64_t managed) {
+static int64_t send_to(void *handle, int64_t value, int64_t managed) {
   Fiber *fiber = thread_fiber;
   if (fiber_is_expired(fiber)) {
     return channel_send_rejected(value, managed);
@@ -182,8 +183,14 @@ int64_t channel_send(void *handle, int64_t value, int64_t managed) {
   return 1; // Success
 }
 
+int64_t channel_send(void *handle, int64_t value, int64_t managed) {
+  int64_t sent = send_to(handle, value, managed);
+  turn_take();
+  return sent;
+}
+
 // Receive from channel
-int64_t channel_recv(void *handle) {
+static int64_t receive_from(void *handle) {
   Channel *channel = (Channel *)held_of_handle(handle);
   if (!channel)
     return -1;
@@ -232,6 +239,12 @@ int64_t channel_recv(void *handle) {
   held_release(&channel->held);
   select_notify();
 
+  return value;
+}
+
+int64_t channel_recv(void *handle) {
+  int64_t value = receive_from(handle);
+  turn_take();
   return value;
 }
 
@@ -344,6 +357,7 @@ static bool select_wait(uint64_t seen, const SelectCutoff *cutoff) {
   pthread_mutex_lock(&select_mutex);
   int64_t remaining = select_remaining(cutoff);
   while (select_generation == seen && remaining != 0) {
+    turn_give();
     (void)osp_parked_wait_ms(&select_changed, &select_mutex, remaining);
     remaining = select_remaining(cutoff);
   }
@@ -403,6 +417,7 @@ int64_t channel_select(int64_t count, const int64_t *kinds, void *const *channel
   if (!deterministic_mode || (chosen == count && timeout_ms < 0)) {
     chosen = select_until_ready(count, kinds, channels, words, received, timeout_ms);
   }
+  turn_take();
   for (int64_t arm = 0; arm < count; arm++) {
     if (arm != chosen && kinds[arm] == SELECT_SEND_MANAGED) {
       osp_release((void *)(uintptr_t)words[arm]);

@@ -10,6 +10,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import threads = require("node:worker_threads");
 import * as sinon from "sinon";
+import { ASK_ROW_BYTES, SCENE_SHAPE_BYTES, VIEW_ROW_BYTES } from "../../client/src/osprey-ui/generated/native-abi";
 import { compileWasi, createWasi, wasiImports } from "../../client/src/osprey-ui/wasi";
 import { startNativeRuntime, type NativeRuntime } from "../../client/src/osprey-ui/wasi-runner";
 import { readFrame } from "../../client/src/osprey-ui/webview/rows";
@@ -91,6 +92,27 @@ suite("WASI worker failure boundary", () => {
   test("worker startup failures and unexpected exits reject without a stale result (extra: a module without the bridge is named)", async () => {
     const runtime = startNativeRuntime(await compileWasi(guestModule([], [{ name: "_start", params: [], body: [] }])));
     try { await assert.rejects(runtime.open(open), /does not export malloc/); } finally { runtime.dispose(); }
+  });
+
+  // A commit charges the new frame while the last one is still held, so the bridge needs room for two
+  // of the largest frames `native_bridge.h` lets an application send (#641).
+  test("the bridge is allowed two of the largest frames an application may send", async () => {
+    const header = fs.readFileSync(path.resolve(__dirname, "../../../../compiler/runtime/native_bridge.h"), "utf8");
+    const limit = (name: string): number => {
+      const shift = new RegExp(`#define OSP_NATIVE_${name} \\(1 << (\\d+)\\)`).exec(header)?.[1];
+      return 2 ** Number(present(shift, name));
+    };
+    const largest = limit("SCENE_ROWS") * SCENE_SHAPE_BYTES + limit("VIEW_LIMIT") * VIEW_ROW_BYTES
+      + limit("TEXT_LIMIT") + limit("ASK_LIMIT") * ASK_ROW_BYTES;
+    const refusedBelow = (bytes: number): number[] => [0x20, 2, ...wide(bytes), 0x54, 0x04, 0x40, ...integer(2), 0x0f, 0x0b];
+    for (const frames of [1, 2]) {
+      await withStub({ bridge: refusedBelow(frames * largest) }, async (runtime) => {
+        assert.strictEqual((await runtime.open(open)).status, 0, `${frames} of ${largest} bytes`);
+        assert.strictEqual((await runtime.event(touch)).status, 0);
+      });
+    }
+    await withStub({ bridge: refusedBelow(2 ** 40) }, (runtime) =>
+      assert.rejects(runtime.open(open), /refused the frame: its memory budget is spent/));
   });
 
   test("malformed worker replies never become successful WASI output", async () => {

@@ -140,7 +140,18 @@ fn typed_initializer(
     let inner = binding_result_inner(cg, name, position, declaration);
     let generated = generate_initializer(cg, name, value, position)?;
     let fitted = fit_result(cg, generated, inner)?;
-    let fitted = fit_literal(cg, name, position, fitted)?;
+    fit_binding(cg, name, position, fitted)
+}
+
+/// `value` as the checker typed the binding `name`: a numeric literal at its
+/// width, and an empty list or map with the element types its later uses gave it.
+pub(super) fn fit_binding(
+    cg: &mut Codegen,
+    name: &str,
+    position: Option<Position>,
+    value: Value,
+) -> Result<Value> {
+    let fitted = fit_literal(cg, name, position, value)?;
     let bound = tag_handle_element(cg, name, position, fitted);
     infer_binding(cg, name, position, bound)
 }
@@ -148,7 +159,7 @@ fn typed_initializer(
 /// A literal reaches a sized binding with its default spelling — `int` as
 /// `i64`, `float` as `double`: `let x: uint8 = if c { 1 } else { 2 }`,
 /// `let w: float32 = 1.5`. It holds the value exactly ([TYPE-NUMERIC-LITERAL]).
-pub(super) fn fit_literal(
+fn fit_literal(
     cg: &mut Codegen,
     name: &str,
     position: Option<Position>,

@@ -1,0 +1,22 @@
+(** [BUILTIN-PROCESS-ARGV] A `runArgv` handle answers until it is freed and is an
+    `Error` from then on, even while a later run uses its slot (#612). *)
+echoed text = (if osName () == "windows" => runArgv ("cmd.exe", ["/c", "echo", text], "") else runArgv ("echo", [text], "")) ?: -1
+
+quiet () = (if osName () == "windows" => runArgv ("cmd.exe", ["/c", "exit", "3"], "") else runArgv ("sh", ["-c", "exit 3"], "")) ?: -1
+
+refused (name, result) = match result
+    Success _value => "${name} answered"
+    Error message => if contains (message, name) && contains (message, "unknown handle") => "-" else message
+
+dead run = "${refused ("runStatus", runStatus run)}${refused ("runStdout", runStdout run)}${refused ("runStderr", runStderr run)}${refused ("runFree", runFree run)}"
+
+read run = "${runStatus run ?: -1} [${trim (runStdout run ?: "unread")}] [${trim (runStderr run ?: "unread")}]"
+
+first = echoed "first"
+before = read first
+freed = runFree first ?: -1
+second = echoed "second"
+third = quiet ()
+print "first ${before} freed ${freed}\nnever issued ${dead 999} ${dead (-1)}\nfreed ${dead first} reused ${first == second}\nsecond ${read second}\nthird ${read third}"
+_second = runFree second
+print "second ${dead second} third ${read third} freed ${runFree third ?: -1} ${dead third}"

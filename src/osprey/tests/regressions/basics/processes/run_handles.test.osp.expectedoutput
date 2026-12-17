@@ -1,0 +1,6 @@
+first 0 [first] [] freed 0
+never issued ---- ----
+freed ---- reused false
+second 0 [second] []
+third 3 [] []
+second ---- third 3 [] [] freed 0 ----

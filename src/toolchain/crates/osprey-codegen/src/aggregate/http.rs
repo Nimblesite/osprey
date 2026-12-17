@@ -1,8 +1,7 @@
 //! Native HTTP response record ABI. [TYPE-RECORD-C-ABI]
 use super::{gen_expr, Codegen, CodegenError, FieldAssignment, Result, Value};
 
-/// The built-in HTTP response record name.
-pub(crate) const HTTP_RESPONSE: &str = "HttpResponse";
+pub(crate) use osprey_ast::contextual_records::HTTP_RESPONSE;
 
 /// `{ i64 status, i8* headers, i8* contentType, i64 streamFd, i8 isComplete,
 /// i8* partialBody }` — the C `struct HttpResponse` (`runtime/http_shared.h`),

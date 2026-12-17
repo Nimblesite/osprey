@@ -1,4 +1,5 @@
-//! Lexing one `osprey.toml` value: comments, list separators and basic strings.
+//! Lexing one `osprey.toml` value: comments, list separators and strings,
+//! basic (`"…"`) or literal (`'…'`).
 
 // Implements [MODULES-PROJECT].
 //!
@@ -6,28 +7,34 @@
 //! starts, where a comma separates items, and whether a string was left open —
 //! so the three callers cannot drift apart.
 
-/// Every character of `text` outside a basic string with its byte offset, the
-/// quotes left out, and whether the scan ended inside one (an unterminated
-/// string or a trailing escape).
+const BASIC: char = '"';
+const LITERAL: char = '\'';
+
+/// Every character of `text` outside a string with its byte offset, the quotes
+/// left out, and whether the scan ended inside one (an unterminated string or a
+/// trailing escape). Only a basic string has escapes; a literal one ends at the
+/// next `'`.
 fn unquoted(text: &str) -> (Vec<(usize, char)>, bool) {
     let mut found = Vec::new();
-    let mut quoted = false;
+    let mut quote = None;
     let mut escaped = false;
     for (index, character) in text.char_indices() {
         if escaped {
             escaped = false;
-        } else if character == '\\' && quoted {
+        } else if character == '\\' && quote == Some(BASIC) {
             escaped = true;
-        } else if character == '"' {
-            quoted = !quoted;
-        } else if !quoted {
+        } else if quote == Some(character) {
+            quote = None;
+        } else if quote.is_none() && matches!(character, BASIC | LITERAL) {
+            quote = Some(character);
+        } else if quote.is_none() {
             found.push((index, character));
         }
     }
-    (found, quoted || escaped)
+    (found, quote.is_some())
 }
 
-/// Byte offset of the first `separator` outside a basic string.
+/// Byte offset of the first `separator` outside a string.
 fn first_separator(text: &str, separator: char) -> Option<usize> {
     let (characters, _) = unquoted(text);
     characters
@@ -66,12 +73,12 @@ fn close_bracket(opener: Option<char>, closer: char) -> Result<(), String> {
     }
 }
 
-/// `raw` up to the first `#` outside a basic string.
+/// `raw` up to the first `#` outside a string.
 pub(super) fn strip_comment(raw: &str) -> &str {
     first_separator(raw, '#').map_or(raw, |start| raw.get(..start).unwrap_or_default())
 }
 
-/// The failure a value scan reports: it ended inside a basic string.
+/// The failure a value scan reports: it ended inside a string.
 const UNTERMINATED: &str = "a string in the value is unterminated";
 
 /// The comma-separated items of a list or inline table, ignoring separators
@@ -91,18 +98,18 @@ pub(super) fn split_items(inner: &str) -> Result<Vec<&str>, String> {
     Ok(items)
 }
 
-/// `field` split at its first `=` outside a basic string, so a quoted key may
+/// `field` split at its first `=` outside a string, so a quoted key may
 /// hold `=` itself (`"metadata=tag" = "ignored"`).
 pub(super) fn split_assignment(field: &str) -> Option<(&str, &str)> {
     let index = first_separator(field, '=')?;
     Some((field.get(..index)?, field.get(index + 1..)?))
 }
 
-/// A table key as written: bare, or a quoted basic string with its escapes
+/// A table key as written: bare, or a quoted string with its escapes
 /// decoded, so `path`, `"path"` and `"\u0070ath"` name one supported field.
 pub(super) fn key_name(key: &str) -> Result<String, String> {
     let key = key.trim();
-    if key.starts_with('"') {
+    if key.starts_with([BASIC, LITERAL]) {
         return parse_string(key);
     }
     if key.is_empty() {
@@ -111,13 +118,25 @@ pub(super) fn key_name(key: &str) -> Result<String, String> {
     Ok(key.to_string())
 }
 
-/// One quoted basic string, with its escapes decoded.
+/// One quoted string: a basic one with its escapes decoded, or a literal one as written.
 pub(super) fn parse_string(value: &str) -> Result<String, String> {
-    let inner = value
-        .strip_prefix('"')
-        .and_then(|rest| rest.strip_suffix('"'))
-        .ok_or_else(|| "expected a quoted string".to_string())?;
-    decode_basic(inner)
+    let enclosed = |quote: char| value.strip_prefix(quote)?.strip_suffix(quote);
+    if let Some(inner) = enclosed(LITERAL) {
+        return literal(inner);
+    }
+    decode_basic(enclosed(BASIC).ok_or("expected a quoted string")?)
+}
+
+/// A literal string's content: no escapes, so every character stands for itself.
+fn literal(inner: &str) -> Result<String, String> {
+    if inner.contains(LITERAL) {
+        return Err("a `'` inside a `'…'` string".to_string());
+    }
+    let mut decoded = String::with_capacity(inner.len());
+    inner
+        .chars()
+        .try_for_each(|character| push_plain(&mut decoded, character))?;
+    Ok(decoded)
 }
 
 /// A quoted string list.
@@ -256,6 +275,53 @@ mod tests {
             ));
             let paths = table.map(|all| all.into_iter().map(|d| d.path).collect::<Vec<_>>());
             assert_eq!(paths, Ok(vec![Some("../pkg".into())]), "{value}");
+        }
+    }
+
+    #[test]
+    fn literal_strings_hide_every_separator_and_keep_backslashes() {
+        // #610: a TOML literal string ends at the next `'`, and nothing inside it is syntax.
+        for inner in [
+            "a,b", "a]", "[a", "a}", "{a", "a#b", "a=b", "a\"b", r"a\b", r"a\", "é", "",
+        ] {
+            let text = inner.to_string();
+            assert_eq!(parse_string(&format!("'{inner}'")), Ok(text.clone()));
+            let list = format!("[ '{inner}', \"it's\", '{inner}' ] # it's a note");
+            let expected = Ok(vec![text.clone(), "it's".to_string(), text.clone()]);
+            assert_eq!(parse_list(strip_comment(&list).trim()), expected, "{list}");
+            let manifest = format!(
+                "[project]\nname = '{inner}' # it's\nsource_roots = ['src', '{inner}']\n\
+                 [dependencies]\n'@o/p' = {{ x = '{inner}', y = ['{inner}'], 'path' = '{inner}' }}\n"
+            );
+            let config = ProjectConfig::parse(&manifest, Path::new("/tmp/app/osprey.toml"))
+                .unwrap_or_else(|errors| panic!("{manifest}: {errors:?}"));
+            assert_eq!(config.name, text);
+            assert_eq!(config.source_roots, [Path::new("src"), Path::new(inner)]);
+            let dependency = Dependency {
+                name: "@o/p".to_string(),
+                path: Some(inner.into()),
+            };
+            assert_eq!(config.dependencies, [dependency], "{manifest}");
+        }
+    }
+
+    #[test]
+    fn malformed_literal_strings_are_refused() {
+        for bad in [
+            "'",
+            "'a",
+            "a'",
+            "'a\"",
+            "\"a'",
+            "'a'b'",
+            "'a\u{1}'",
+            "'a\u{7f}'",
+        ] {
+            assert!(parse_string(bad).is_err(), "{bad:?} must be refused");
+        }
+        for open in ["{ x = 'a }", "{ x = 'a, path = '../p' }", "{ x = [ 'a ] }"] {
+            let refused = dependencies(&format!("\"@o/p\" = {open}"));
+            assert!(refused.is_err(), "{open}: {refused:?}");
         }
     }
 

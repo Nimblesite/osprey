@@ -23,7 +23,9 @@ function nativeModule(artifact, label) {
   }
 }
 const os = process.platform === "win32" ? "win32" : process.platform === "darwin" ? "darwin" : "linux";
-const bundle = path.join(extension, "bin", `${os}-${process.arch === "arm64" ? "arm64" : "x64"}`);
+const targetFlag = process.argv.indexOf("--target");
+const targetTriple = targetFlag >= 0 && process.argv[targetFlag + 1] ? process.argv[targetFlag + 1] : `${os}-${process.arch === "arm64" ? "arm64" : "x64"}`;
+const bundle = path.join(extension, "bin", targetTriple);
 // The Osprey Native applications bundled whole from their deployed releases [EDITOR-VSIX-WORKBENCH]:
 // `--apps <command>...` names the commands package.json declares for them; each must be bundled,
 // complete, built for this extension's native ABI, and no bundled application may go undeclared.

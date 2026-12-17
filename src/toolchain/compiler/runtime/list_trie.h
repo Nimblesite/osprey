@@ -83,6 +83,26 @@ struct OspreyList {
   int32_t elem_managed;
 };
 
+/* The chunk holding PHYSICAL index `j` of a list that has it: the tail, the
+ * prepend chunk, or a leaf of the tree. *first is the physical index of its
+ * slot 0. */
+static inline const OspreyListNode *chunk_of(const OspreyList *l, int64_t j, int64_t *first) {
+  int64_t tail = l->offset + l->length - (int64_t)l->tail_count;
+  if (j >= tail) {
+    *first = tail;
+    return l->tail;
+  }
+  *first = j & ~(int64_t)OSPREY_LIST_MASK;
+  if (l->front != NULL && *first <= l->offset) {
+    return l->front;
+  }
+  const OspreyListNode *node = l->root;
+  for (int32_t s = l->shift; s > 0; s -= OSPREY_LIST_BITS) {
+    node = (const OspreyListNode *)(uintptr_t)node->slots[(j >> s) & OSPREY_LIST_MASK];
+  }
+  return node;
+}
+
 struct OspreyListBuilder {
   int64_t length;
   int32_t shift;

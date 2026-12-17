@@ -283,7 +283,7 @@ fn built_type(v: &Value) -> Option<osprey_types::Type> {
 
 /// Shared runtime map lookup → `Result<V, _>` (also used by `m[key]` indexing).
 pub(crate) fn runtime_map_get(cg: &mut Codegen, m: &Value, k: &Value) -> Result<Value> {
-    let (has, got) = try_read(cg, m, k, "osprey_map_try_get");
+    let (has, got) = try_read(cg, m, &k.operand, "osprey_map_try_get");
     // The success payload is the VALUE's type, not the storage word's, so a
     // `Map<string, string>` yields `Result<string, _>` [`MAP_TAG`].
     let value = element_word(cg, m, &got, osprey_types::names::MAP, MAP_TAG);

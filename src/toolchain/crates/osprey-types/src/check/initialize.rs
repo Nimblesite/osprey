@@ -1,5 +1,6 @@
 //! Type checking: initialize.
 use super::{names, Checker, CtorInfo, HashMap, HashSet, InferCtx, Variance};
+use osprey_ast::contextual_records::{HTTP_RESPONSE, HTTP_RESPONSE_FIELDS};
 
 impl Checker {
     pub(super) fn new() -> Checker {
@@ -115,24 +116,18 @@ impl Checker {
             vec![names::SUCCESS.into(), names::ERROR.into()],
         ));
         // Built-in HttpResponse record returned by HTTP request handlers.
-        drop(self.ctors.insert(
-            "HttpResponse".into(),
-            CtorInfo {
-                owner: "HttpResponse".into(),
-                owner_is_record: true,
-                type_params: Vec::new(),
-                // Field set + order match `struct HttpResponse` in
-                // `runtime/http_shared.h` exactly — the C HTTP runtime reads the
-                // handler's returned struct by this layout.
-                fields: vec![
-                    ("status".into(), "int".into()),
-                    ("headers".into(), "string".into()),
-                    ("contentType".into(), "string".into()),
-                    ("streamFd".into(), "int".into()),
-                    ("isComplete".into(), "bool".into()),
-                    ("partialBody".into(), "string".into()),
-                ],
-            },
-        ));
+        drop(
+            self.ctors.insert(
+                HTTP_RESPONSE.into(),
+                CtorInfo {
+                    owner: HTTP_RESPONSE.into(),
+                    owner_is_record: true,
+                    type_params: Vec::new(),
+                    fields: HTTP_RESPONSE_FIELDS
+                        .map(|(name, ty)| (name.into(), ty.into()))
+                        .into(),
+                },
+            ),
+        );
     }
 }

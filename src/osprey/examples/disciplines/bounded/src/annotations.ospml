@@ -24,10 +24,27 @@ module Annotations
         notes = foldList (request.comments, [], \(found, comment) => noted (found, comment, lines request.source))
         Words::Readings(definitions = attached (functions (request.tree, []), notes, 0), annotations = mapList (notes, \note => note.line), notes = notes)
 
+    (** The annotation keyword `text` opens with as it is written, `@Bound`
+        say, or nothing when the comment opens with none. *)
+    export keyword text = match startsWith (opened (trim text)) "@" && !isEmpty (Chars::commentMarker (trim text))
+        true => known (word (opened (trim text), 1))
+        false => ""
+
+    known (word) = match listContains (tags, toLowerCase (drop (word, 1)))
+        true => word
+        false => ""
+
+    // The `@` and the identifier characters after it.
+    word (text, end) = match Chars::identifier (Chars::at (text, end))
+        true => word (text, end + 1)
+        false => substring (text, 0, end) ?: ""
+
+    opened (text) = trim (Chars::uncommented text)
+
     either (found, tag, text) = match found
         Words::IsAnnotation _ => found
-        Words::NotAnnotation => match startsWith (Chars::uncommented text) (" @" + tag + " ")
-            true => tagged (tag, parse (drop (Chars::uncommented text, length tag + 3)))
+        Words::NotAnnotation => match startsWith (opened text) ("@" + tag + " ")
+            true => tagged (tag, parse (drop (opened text, length tag + 2)))
             false => Words::NotAnnotation
 
     tagged (tag, read) = match read

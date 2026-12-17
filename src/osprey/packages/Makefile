@@ -113,8 +113,8 @@ bookstore-mobile-reference:
 ##              "Wrote .../graph.svg: N open issues, M relationships." Out of PR CI; every
 ##              site deploy (each stable release) runs it. [ISSUE-GRAPH-CI]
 .PHONY: issue-graph
-issue-graph: _runtime
-	cargo build --manifest-path src/toolchain/Cargo.toml --release -p osprey-cli
+issue-graph: $(if $(OSPREY_PREBUILT),,_runtime)
+	$(COMPILER_BUILD)
 	cd src/osprey/packages/issue_graph && $(abspath $(BIN)) . --run --quiet --no-warnings -- build --repo Nimblesite/osprey --width 960 \
 		--out $(abspath target/issue-graph) --group-prefix area/ --priority-labels showstopper,critical \
 		--css $(abspath src/toolchain/website/issue-graph/osprey.css)

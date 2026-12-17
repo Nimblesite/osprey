@@ -1,6 +1,6 @@
 # Package registry selection in the editor
 
-**Open issues:** [#479](https://github.com/Nimblesite/osprey/issues/479) package manager panel unusable in Perception
+**Open issues:** [#479](https://github.com/Nimblesite/osprey/issues/479) package manager panel unusable in Perception · [#601](https://github.com/Nimblesite/osprey/issues/601) the package manager button always fails in the released extension
 
 The official registry (`https://packages-api.ospreylang.dev`) is the default of `osprey.packages.registry` ([EDITOR-PACKAGE-REGISTRY-DEFAULT], shipped), and each setting level overrides the one below it. What remains is showing the chosen registry, stacking registries by scope and making every `osprey-pkg` call use the resolved origin.
 

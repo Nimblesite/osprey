@@ -42,8 +42,8 @@ pub(crate) fn lower_proved(program: &Program) -> Result<LoweredProgram, Vec<Type
     // anything is checked or lowered, so both see one constructor and the
     // record's declared layout. [TYPE-RECORD-CONTEXT]
     let elaborated = osprey_ast::contextual_records::elaborate(program);
-    let unchanged_source = elaborated == *program;
-    let program = &elaborated;
+    let unchanged_source = *elaborated == *program;
+    let program = elaborated.as_ref();
     // The backend lowers what this returns, so the prelude a program uses is
     // attached here, once, ahead of every later phase ([BUILTIN-JSON-TYPED]).
     let attached = crate::prelude::with_prelude(program);

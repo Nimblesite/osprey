@@ -41,6 +41,7 @@ mod gpu;
 mod gpu_device;
 mod gpu_kernel;
 mod iter;
+mod list_cursor;
 mod listlit;
 mod llty;
 mod loops;

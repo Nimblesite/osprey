@@ -6,5 +6,7 @@
   "gcdsum": 0.737,
   "hanoi": 1.219,
   "isqrt": 1.052,
+  "pixelcompare-arc": 6.306,
+  "pixelcompare-gc": 6.788,
   "tak": 1.148
 }

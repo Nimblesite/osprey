@@ -7,6 +7,7 @@
 //! `close_*` emits the increment and back-edge.
 
 use crate::builder::Codegen;
+use crate::llty::Value;
 
 /// The counter frame behind every counted loop: an entry-block `i64` slot,
 /// so a loop nested in another reuses it, initialised on entry to
@@ -30,6 +31,7 @@ fn open_counter(cg: &mut Codegen, start: &str, bound: &str) -> Counter {
     let endl = cg.fresh_label();
     cg.emit(format!("br label %{cond}"));
 
+    cg.enter_loop(&cond);
     cg.start_block(&cond);
     let i = cg.emit_reg(format!("load i64, i64* {slot}"));
     let more = cg.emit_reg(format!("icmp slt i64 {i}, {bound}"));
@@ -51,6 +53,7 @@ fn close_counter(cg: &mut Codegen, c: &Counter, step: &str) {
     let next = cg.emit_reg(format!("add i64 {}, {step}", c.i));
     cg.emit(format!("store i64 {next}, i64* {}", c.slot));
     cg.emit(format!("br label %{}", c.cond));
+    cg.leave_loop();
     cg.start_block(&c.endl);
 }
 
@@ -61,10 +64,10 @@ pub(crate) struct ListLoop {
     pub elem: String,
 }
 
-pub(crate) fn open_list_loop(cg: &mut Codegen, l: &str) -> ListLoop {
-    let len = cg.call("i64", "osprey_list_length", "i8*", &[l]);
+pub(crate) fn open_list_loop(cg: &mut Codegen, l: &Value) -> ListLoop {
+    let len = crate::collections::list_length(cg, l);
     let counter = open_counter(cg, "0", &len);
-    let elem = cg.call("i64", "osprey_list_get", "i8*, i64", &[l, &counter.i]);
+    let (_, elem) = crate::list_cursor::read(cg, l, &counter.i);
     ListLoop { counter, elem }
 }
 

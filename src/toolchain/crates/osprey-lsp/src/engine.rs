@@ -81,6 +81,12 @@ impl OspreyEngine {
             // An open document gets the redundancy proof; a closed file the sweep
             // reads from disk gets the cheap advice ([LSP-MEMORY-RETENTION]).
             Query::Diagnostics(uri) => Report::Diagnostics(match self.diagnostic_text(&uri) {
+                Ok(text) if crate::workspace::is_manifest(&uri) => {
+                    let errors = diagnostics::manifest_errors(&text, uri.as_str(), enc);
+                    crate::server::scope::lock(self)
+                        .manifest_checked(uri.as_str(), !errors.is_empty());
+                    errors
+                }
                 Ok(text) => {
                     let analysis = diagnostics::analyze_cached(
                         &text,
