@@ -18,6 +18,7 @@ A program that passes `--check` and then fails in code generation is a false neg
 - [ ] [#595](https://github.com/Nimblesite/osprey/issues/595): a saturated curried self-call in tail position (`tailed (satSub (n, 1)) acc`) runs as a loop in both flavors, as the tupled form does. Today 3,000,000 steps exhaust the stack.
 - [x] [#669](https://github.com/Nimblesite/osprey/issues/669): an inline generic constructor (`Some { value: Dark }`) is typed by its fields, so it renders and compares by name instead of as a heap word.
 - [ ] [#661](https://github.com/Nimblesite/osprey/issues/661): a shared field read from the `Some` binding of an `if`-built `Option` compiles (pinned with #669's fix); the quarantined-field-access message still has no line or column.
+- [x] [#631](https://github.com/Nimblesite/osprey/issues/631): a `List` inside the `Result` an effect operation answers keeps its owner, so `length` and indexing read the list, not its pointer as a string.
 - [ ] [#371](https://github.com/Nimblesite/osprey/issues/371): compiler error modes: fastfail by default, all messages on request, yolo only by explicit flag and never in CI.
 
 ## 3. Parser, lexer and inference gaps

@@ -93,6 +93,26 @@ let localBad = integerDefault(-1, fn() => 10 % 0)
 // Floating division is recovered by an explicit value policy.
 print("local remainder policy  10 % 3 -> ${toString(localOk)}   10 % 0 -> ${toString(localBad)}\nfloat policy for 10 / 0 = ${toString(floatDefault(fn() => 10 / 0))}\n=== pipeline complete ===")
 
+/// #631: a `List` inside the `Result` an operation answers keeps its list type,
+/// so `length` and `isEmpty` read the list, never its pointer as a string.
+effect Source {
+    /// The first `count` integers, or why there are none.
+    draw: fn(int) -> Result<List<int>, string>
+}
+
+fn drawn(count) = match perform Source.draw(count) {
+    Success { value } => "${length(value)}/${listLength(value)}/${listGet(value, 3) ?: -1}/${isEmpty(value)}"
+    Error { message: message } => message
+}
+
+let draws = {
+    handle Source {
+        draw count => Success { value: range(0, count) |> toList }
+    }
+    "${drawn(50)} ${drawn(5)} ${drawn(0)}"
+}
+print("drawn lists: ${draws}")
+
 /// Verifies rescued failures beside healthy Result, nested collections, and local fallbacks.
 fn resultAndEffectsCase() = {
     let hundreds = recoveredValues(100)
