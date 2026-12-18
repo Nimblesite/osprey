@@ -64,7 +64,7 @@ Backend coverage and graphics convergence:
 - [ ] WebGPU/WGSL backend paired with wasm32 [GPU-BACKEND-PORTABILITY]; WGSL and SPIR-V are one device sublanguage with two spellings.
 - [ ] Optional CUDA interop through the shared backend contract; test that removing CUDA leaves non-CUDA GPU execution available.
 - [ ] Extend the differential harness (`src/toolchain/crates/run_test_corpus.sh`) so every backend must match the host goldens byte-for-byte.
-- [ ] Metal kernel and graphics coverage in macOS CI: compute kernels already reach Metal through `src/toolchain/crates/osprey-codegen/src/gpu_device.rs`; graphics convergence reuses that path and the uniform ABI `src/osprey/examples/graphics/ospgfx_abi.h`.
+- [ ] Metal kernel and graphics coverage in macOS CI: compute kernels already reach Metal through `src/toolchain/crates/osprey-codegen/src/gpu_device.rs`; graphics convergence reuses that path and the uniform ABI [`ospgfx_abi.h`](https://github.com/Nimblesite/osprey-examples/blob/main/src/osprey/examples/graphics/ospgfx_abi.h) in osprey-examples.
 - [ ] Graphics convergence: a device shader emitter over the extracted-kernel ABI [GPU-KERNEL-EXTRACT], MSL first, with `ospgfx_abi.h`'s slot protocol as the uniform binding. Check: one scene's fragment body written as an Osprey kernel renders a frame byte-identical to the hand-written shader at matched uniforms, and `base.metal` becomes generated output with the hand-written library kept as the differential reference.
 - [ ] When convergence lands, add `[GFX-HOST-PORTABLE]` to [GraphicsBackends](../../specs/runtime/GraphicsBackends.md) and reference `[GFX-ABI]`, `[GFX-SHADER-LIB]` and `[GFX-UNIFORMS]` from the implementing code.
 

@@ -4,6 +4,25 @@
 
 # Osprey
 
+<table align="center">
+  <thead>
+    <tr><th colspan="3">The Osprey repositories</th></tr>
+    <tr><th>Repository</th><th>What lives there</th><th>Site</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><b><a href="https://github.com/Nimblesite/osprey">osprey</a></b> (you are here)</td><td>The language, compiler, runtime, language server, editor extensions and website</td><td><a href="https://www.ospreylang.dev/">ospreylang.dev</a></td></tr>
+    <tr><td><b><a href="https://github.com/Nimblesite/osprey-native">osprey-native</a></b></td><td>One Osprey app, drawn with SwiftUI, WinUI, Android widgets or in the browser</td><td><a href="https://ospreynative.dev/">ospreynative.dev</a></td></tr>
+    <tr><td><b><a href="https://github.com/Nimblesite/osprey-packages">osprey-packages</a></b></td><td>The package registry and package manager</td><td><a href="https://packages.ospreylang.dev/">packages.ospreylang.dev</a></td></tr>
+    <tr><td><b><a href="https://github.com/Nimblesite/osprey-examples">osprey-examples</a></b></td><td>Showcase apps and the AST map, built against each release</td><td>&mdash;</td></tr>
+    <tr><td><b><a href="https://github.com/Nimblesite/osprey-ai">osprey-ai</a></b></td><td>Python-flavor AI/ML packages, GPT-2 and the local coding model</td><td>&mdash;</td></tr>
+    <tr><td><b><a href="https://github.com/Nimblesite/osprey-flutter">osprey-flutter</a></b></td><td>Dart-flavor Flutter port and Flutter example apps</td><td>&mdash;</td></tr>
+    <tr><td><b><a href="https://github.com/Nimblesite/perception">perception</a></b></td><td>A music studio written in Osprey</td><td><a href="https://perceptionsynth.studio/">perceptionsynth.studio</a></td></tr>
+  </tbody>
+  <tfoot>
+    <tr><td colspan="3"><code>make canaries</code> and <code>make split-canaries</code> test each one against this compiler.</td></tr>
+  </tfoot>
+</table>
+
 Osprey is uncompromising: **safe, elegant and fast**, with no trade between them. It already runs real apps on Mac, Windows, iPhone and Android, web servers, and AI models on the GPU.
 
 Write the logic once and the compiler checks all of it. Handlers decide where it runs: SwiftUI or WinUI, CPU or GPU, the real disk or a test.
@@ -92,18 +111,6 @@ See the [installation guide](https://www.ospreylang.dev/docs/installation/) for 
 | [src/toolchain/vscode-extension/](src/toolchain/vscode-extension/README.md), [src/toolchain/webcompiler/](src/toolchain/webcompiler) | Editor integration and online compiler |
 | [scripts/](scripts/README.md) | Build rules, validation, platform tooling and packaging support |
 | [docs/book/](docs/book/README.md), [src/toolchain/benchmarks/](src/toolchain/benchmarks/README.md) | The Osprey book and measured comparisons |
-
-## Built with Osprey
-
-Each has its own repository and website. `make canaries` tests each one against this compiler.
-
-| Product | What it is |
-| --- | --- |
-| [Osprey Native](https://ospreynative.dev/) | One Osprey app, drawn with SwiftUI, WinUI, Android widgets or in the browser |
-| [Osprey Packages](https://packages.ospreylang.dev/) | The package registry and package manager |
-| [Perception](https://perceptionsynth.studio/) | A music studio written in Osprey |
-| [Osprey AI](https://github.com/Nimblesite/osprey-ai) | Python-flavor AI/ML packages, GPT-2 and the local coding model |
-| [Osprey Flutter](https://github.com/Nimblesite/osprey-flutter) | Dart-flavor Flutter port and Flutter example apps |
 
 The [repository map](docs/contributing/repository-map.md) explains the compilation pipeline, build entry points and where a change belongs. The [contributing guide](CONTRIBUTING.md) covers setup and coordination.
 
