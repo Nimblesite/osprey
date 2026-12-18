@@ -364,7 +364,11 @@ impl Parser<'_> {
             }
             other => {
                 self.error(format!("Osprey did not expect {} in this expression. Remove it, or check the code just before it.", crate::ml::token::described(&other)));
-                self.advance();
+                if other == TokKind::Indent {
+                    self.skip_block();
+                } else {
+                    self.advance();
+                }
                 MlExpr::Bool(false)
             }
         }

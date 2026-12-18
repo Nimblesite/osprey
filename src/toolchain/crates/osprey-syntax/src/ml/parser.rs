@@ -239,6 +239,28 @@ impl Parser<'_> {
         }
     }
 
+    /// Drop an unexpected indented block whole, through its matching dedent,
+    /// so a line indented one level too deep is one error, not one per line
+    /// under it (#607).
+    pub(super) fn skip_block(&mut self) {
+        let mut depth = 0_usize;
+        loop {
+            match self.peek() {
+                TokKind::Eof => return,
+                TokKind::Indent => depth += 1,
+                TokKind::Dedent => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        self.i += 1;
+                        return;
+                    }
+                }
+                _ => {}
+            }
+            self.i += 1;
+        }
+    }
+
     pub(super) fn skip_separators(&mut self) {
         while matches!(self.peek(), TokKind::Newline) {
             self.i += 1;

@@ -486,6 +486,11 @@ fn a_wrong_indent_never_advises_removing_a_needed_export() {
             !output.contains(advice),
             "no export advice after a syntax error: {output}"
         );
+        assert_eq!(
+            output.matches("main.ospml:").count(),
+            1,
+            "one error for one wrong indent: {output}"
+        );
     }
     let (code, output) = check(&scratch, "ospml", "namespace demo\n\nexport b = 2\n");
     assert_eq!(code, 1, "{output}");
