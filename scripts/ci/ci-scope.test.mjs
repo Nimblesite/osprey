@@ -87,6 +87,18 @@ test('build and check-programs gate on the programs output too', () => {
   assert.match(ciText, /^      programs: \$\{\{ steps\.filter\.outputs\.programs \}\}$/m)
 })
 
+// [PROOF-COVERAGE-RATCHET] The Lean proof sources live under src/toolchain/benchmarks/proof, a `benchmarks`
+// change: every job that needs `build` and runs on benchmarks must find `build` running too, or it skips.
+test('a job gated on benchmarks never waits on a build that skips them', () => {
+  const buildIf = ciJob('build').match(/^    if: (.+)$/m)[1]
+  for (const name of ['test-proof', 'test-proof-coverage']) {
+    const body = ciJob(name)
+    assert.match(body, /needs\.changes\.outputs\.benchmarks == 'true'/, name)
+    assert.match(body, /needs: \[changes, build[,\]]/, name)
+    assert.match(buildIf, /needs\.changes\.outputs\.benchmarks == 'true'/, `build skips the benchmarks ${name} runs on`)
+  }
+})
+
 test('extension tests receive and reuse the build job\'s complete bundle', () => {
   assert.match(ciJob('build-extension'), /^ +target\/wasm32-wasip2\/debug\/osprey_zed\.wasm\s*$/m)
   const prerequisites = testsMk.match(/^_test_vscode_extension:(.*)$/m)?.[1] ?? ''

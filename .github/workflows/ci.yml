@@ -115,7 +115,7 @@ jobs:
   build:
     name: Build
     needs: changes
-    if: ${{ needs.changes.outputs.code == 'true' || needs.changes.outputs.programs == 'true' }}
+    if: ${{ needs.changes.outputs.code == 'true' || needs.changes.outputs.programs == 'true' || needs.changes.outputs.benchmarks == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 14
     steps:
@@ -748,8 +748,8 @@ jobs:
   # not faster, 0 when it is; every non-zero exit fails this job.
   # src/osprey/examples/proof/** classifies as code and src/toolchain/benchmarks/proof/** as
   # benchmarks, so both gate this job the way the changes job gates its own
-  # benchmark steps. `build` still runs only for code changes, so a
-  # benchmarks-only PR stages no binary and this job is skipped with it.
+  # benchmark steps. `build` runs on benchmarks too, so a PR that changes only the Lean proof sources
+  # under src/toolchain/benchmarks/proof still runs every proof gate.
   test-proof:
     name: "Tests: proof kernel and ${{ matrix.part }}"
     needs: [changes, build]
