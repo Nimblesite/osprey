@@ -92,7 +92,7 @@ export function dependencyNodes(
     .map((code) => code === NO_LOCK_CODE
       ? stateNode(self, code, "No lock file", "Versions are unknown until the project is locked.", "info")
       : stateNode(self, code, "Verification finding", code, "warning"));
-  const direct = graph.direct.map((key) => packageNode(self, key, graph, [], asked[key]));
+  const direct = graph.direct.map((key) => packageNode(self, key, graph, [], Object.prototype.hasOwnProperty.call(asked, key) ? asked[key] : undefined));
   return states.length || direct.length
     ? [...states, ...direct]
     : [stateNode(self, "none", "No dependencies", "The package client reports none.", "info")];

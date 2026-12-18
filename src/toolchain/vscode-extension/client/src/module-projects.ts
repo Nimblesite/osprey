@@ -33,12 +33,42 @@ function strings(value: string): string[] {
   return [...value.matchAll(STRING)].map((match) => match[1] ?? match[2] ?? "");
 }
 
+/** `line` before its first `#` outside a string, and how many `[` it leaves open. */
+function scanLine(line: string): { readonly code: string; readonly open: number } {
+  let quote = "";
+  let open = 0;
+  for (let index = 0; index < line.length; index += 1) {
+    const character = line.charAt(index);
+    if (quote) {
+      if (character === "\\" && quote === '"') index += 1;
+      else if (character === quote) quote = "";
+    } else if (character === '"' || character === "'") quote = character;
+    else if (character === "#") return { code: line.slice(0, index), open };
+    else if (character === "[") open += 1;
+    else if (character === "]") open -= 1;
+  }
+  return { code: line, open };
+}
+
+/** The manifest's logical lines: an assignment whose `[` is open takes the lines that close it (#598). */
+function logicalLines(text: string): string[] {
+  const lines: string[] = [];
+  let open = 0;
+  for (const raw of text.split(/\r?\n/)) {
+    const { code, open: opened } = scanLine(raw);
+    if (open > 0) lines[lines.length - 1] += ` ${code.trim()}`;
+    else lines.push(code);
+    open = open > 0 ? open + opened : code.includes("=") ? opened : 0;
+  }
+  return lines;
+}
+
 const CONSTRAINT_PART = /(\w+)\s*=\s*("[^"]*"|\[[^\]]*\]|[^,}\s]+)/g;
 
 /** A dependency entry as words: `{ epoch = 1, min_release = 10 }` reads "epoch 1, release 10 or later". */
 function constraintText(value: string): string {
   const parts = [...value.matchAll(CONSTRAINT_PART)].flatMap(([, key = "", raw = ""]) => {
-    const text = raw.replace(/^"|"$/g, "");
+    const text = raw.replace(/^["']|["']$/g, "");
     if (key === "epoch") return [`epoch ${text}`];
     if (key === "min_release") return [text === "0" ? "any release" : `release ${text} or later`];
     return [];
@@ -50,10 +80,10 @@ function constraintText(value: string): string {
 export function readManifest(text: string): ManifestSummary {
   const found: Record<string, string[]> = {};
   const dependencies: string[] = [];
-  const constraints: Record<string, string> = Object.create(null) as Record<string, string>;
+  const constraints: Record<string, string> = {};
   const capabilities: string[] = [];
   let table = "";
-  for (const line of text.split(/\r?\n/)) {
+  for (const line of logicalLines(text)) {
     const header = TABLE.exec(line);
     if (header) {
       table = (header[1] ?? "").trim();
