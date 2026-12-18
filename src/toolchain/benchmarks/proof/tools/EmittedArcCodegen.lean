@@ -143,6 +143,19 @@ theorem compiledArcRelabelLedger (n : Int) (r : St) (v : Val)
   run_follows_ledger EmittedArcCodegenMod.module 12 EmittedArcCodegenMod.«relabel(ptr,ptr)» _
     (relabelSeed n) r v (relabelSeed_good n) done
 
+/-! ### 4. `closures(n) -> string` (a captured box shared by closures, a record of
+    a closure, a nested record and a fold whose body builds a closure) -/
+
+/-- Ledger soundness for `closures` under `--memory=arc`: from an empty heap,
+    every run that finishes leaves the heap well formed and the ownership
+    ledger safe (no use after free, double free or out-of-bounds access). -/
+theorem compiledArcClosuresLedger (n : Int) (r : St) (v : Val)
+    (done : runFn EmittedArcCodegenMod.module 64 EmittedArcCodegenMod.«closures(i64)»
+        [.int n] St.empty = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedArcCodegenMod.module 64 EmittedArcCodegenMod.«closures(i64)» _
+    St.empty r v St.empty_good done
+
 /-- Retain and release calls in program order. -/
 private def ownershipCalls (block : Block) : List (Bool × Nat) :=
   block.body.filterMap fun

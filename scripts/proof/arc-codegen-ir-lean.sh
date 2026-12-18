@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # [IR-LEAN-ARC-CODEGEN] [GC-ARC-PERCEUS] Prove the compiler's own `--memory=arc`
-# LLVM IR for `single_owner.test.osp` (`foeName`, `pairUp`, `relabel`, and the closures and fold of `tagger`, `joiner`, `folded`):
+# LLVM IR for `single_owner.test.osp` (`foeName`, `pairUp`, `relabel`, and the closures and fold of `tagger`, `joiner`, `folded`, and the ledger of `closures`):
 #   osprey --llvm --memory=arc -> mlir-translate | mlir-opt -> ir_lean -> Lean
 # Every theorem is replayed in Osprey's proof kernel across gc, arc and wasm32,
 # and four compiler-bug LLVM IR mutants (missing retain, leak, double-release,
@@ -25,7 +25,7 @@ translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
   "$mlir_bin/mlir-translate" --import-llvm "$ir" 2> /dev/null | "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedArcCodegenMod relabel foe pairUp span elements lastUses paths pick wrapped literals errors find divide borrows takes detailed told verdict updates wide stores linkText heldText missing tagger joiner folded > "$dir/EmittedArcCodegenMod.lean"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedArcCodegenMod relabel foe pairUp span elements lastUses paths pick wrapped literals errors find divide borrows takes detailed told verdict updates wide stores linkText heldText missing tagger joiner folded closures > "$dir/EmittedArcCodegenMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedArcCodegenMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedArcCodegenMod.lean" >&2
     return 1
@@ -36,7 +36,7 @@ translate() {
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/$2.olean" "$2.lean"; }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 33 of ' "$out/emitted/EmittedArcCodegenMod.lean"
+grep -m1 'Translated 34 of ' "$out/emitted/EmittedArcCodegenMod.lean"
 spawn prove_module "$out/emitted" EmittedArcCodegen
 spawn prove_module "$out/emitted" EmittedArcCodegenStrings
 await_all
@@ -51,7 +51,7 @@ for name in compiledArcUpdates compiledArcTakes compiledArcStoresZero \
 done
 
 arc_specs=()
-for name in compiledArcFoeNameLedger compiledArcPairUpLedger compiledArcRelabelLedger; do
+for name in compiledArcFoeNameLedger compiledArcPairUpLedger compiledArcRelabelLedger compiledArcClosuresLedger; do
   arc_specs+=("EmittedArcCodegen.$name=propext, Quot.sound")
 done
 arc_specs+=("EmittedArcCodegen.compiledArcFoeNameOrder=none")
