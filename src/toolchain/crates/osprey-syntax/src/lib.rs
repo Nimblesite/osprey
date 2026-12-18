@@ -67,6 +67,35 @@ pub(crate) fn float_out_of_range(literal: &str) -> String {
     format!("The float literal `{literal}` is too large for a 64-bit float. Use a smaller value.")
 }
 
+/// What either flavor reports for `1.0e30`: exponent notation is not a literal
+/// ([LEX-NUMBER-EXPONENT]).
+pub(crate) fn exponent_not_accepted(literal: &str) -> String {
+    format!("Osprey does not accept exponent notation such as `{literal}`. Write the number out in full.")
+}
+
+/// The byte length of the exponent-notation literal (`1.0e30`, `1e-9`,
+/// `2.5E+3`) at the start of `text`, if one is there ([LEX-NUMBER-EXPONENT]).
+pub(crate) fn exponent_literal_len(text: &[u8]) -> Option<usize> {
+    let digits = |from: usize| {
+        text.get(from..).map_or(0, |rest| {
+            rest.iter().take_while(|b| b.is_ascii_digit()).count()
+        })
+    };
+    let mut end = digits(0);
+    if end > 0 && text.get(end) == Some(&b'.') && digits(end + 1) > 0 {
+        end += 1 + digits(end + 1);
+    }
+    if end == 0 || !matches!(text.get(end), Some(b'e' | b'E')) {
+        return None;
+    }
+    end += 1;
+    if matches!(text.get(end), Some(b'+' | b'-')) {
+        end += 1;
+    }
+    let exponent = digits(end);
+    (exponent > 0).then_some(end + exponent)
+}
+
 /// What a `handle` outside any block reports, in either flavor: it governs the
 /// rest of its containing block, so it needs one. Implements [EFFECTS-HANDLE-REST].
 pub(crate) const HANDLE_NEEDS_A_BLOCK: &str =
@@ -96,6 +125,8 @@ mod dart;
 mod default;
 mod desugar;
 mod docparse;
+#[cfg(test)]
+mod exponent_literal_tests;
 mod file_header;
 mod fragment_ranges;
 mod kernel;

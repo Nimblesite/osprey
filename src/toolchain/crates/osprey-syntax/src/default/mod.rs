@@ -158,6 +158,9 @@ const SNIPPET_CHARS: usize = 40;
 /// is a C-style terminator Osprey does not have; anything else quotes the
 /// first line of the text the parser could not place.
 fn error_node_message(node: Node<'_>, src: &[u8]) -> SyntaxError {
+    if let Some(error) = exponent_error(node, src) {
+        return error;
+    }
     match semicolon_in(node) {
         Some(semicolon) => SyntaxError {
             message: "This `;` is not needed, because Osprey ends a statement at the line break. Delete it."
@@ -169,6 +172,35 @@ fn error_node_message(node: Node<'_>, src: &[u8]) -> SyntaxError {
             position: position_from_point(node.start_position()),
         },
     }
+}
+
+/// An ERROR node that starts inside an exponent-notation literal is that
+/// literal, refused by name ([LEX-NUMBER-EXPONENT]).
+fn exponent_error(node: Node<'_>, src: &[u8]) -> Option<SyntaxError> {
+    let at = node.start_byte();
+    let before = src.get(..at)?;
+    let back = before
+        .iter()
+        .rev()
+        .take_while(|b| b.is_ascii_digit() || **b == b'.')
+        .count();
+    let start = at - back;
+    let word_char = |b: &u8| b.is_ascii_alphanumeric() || *b == b'_';
+    if start
+        .checked_sub(1)
+        .and_then(|i| src.get(i))
+        .is_some_and(word_char)
+    {
+        return None;
+    }
+    let len = crate::exponent_literal_len(src.get(start..)?)?;
+    let literal = std::str::from_utf8(src.get(start..start + len)?).ok()?;
+    let mut position = position_from_point(node.start_position());
+    position.column = position.column.checked_sub(u32::try_from(back).ok()?)?;
+    Some(SyntaxError {
+        message: crate::exponent_not_accepted(literal),
+        position,
+    })
 }
 
 /// The first `;` token inside an ERROR node, at any depth.

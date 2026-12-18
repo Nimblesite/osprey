@@ -303,6 +303,30 @@ impl Scanner {
         }
     }
 
+    /// Consumes an exponent-notation literal that starts at `start` and
+    /// refuses it with one diagnostic ([LEX-NUMBER-EXPONENT]).
+    fn scan_exponent(&mut self, start: usize, pos: Position) -> Option<TokKind> {
+        if !matches!(self.peek(0), Some('e' | 'E')) {
+            return None;
+        }
+        let text: String = self
+            .chars
+            .get(start..)
+            .unwrap_or_default()
+            .iter()
+            .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '+' | '-'))
+            .collect();
+        let len = crate::exponent_literal_len(text.as_bytes())?;
+        while self.i < start + len {
+            let _ = self.bump();
+        }
+        self.error(
+            pos,
+            crate::exponent_not_accepted(text.get(..len).unwrap_or_default()),
+        );
+        Some(TokKind::Float(0.0))
+    }
+
     fn scan_number(&mut self, pos: Position) -> TokKind {
         let start = self.i;
         while matches!(self.peek(0), Some('0'..='9')) {
@@ -314,6 +338,9 @@ impl Scanner {
             while matches!(self.peek(0), Some('0'..='9')) {
                 let _ = self.bump();
             }
+        }
+        if let Some(refused) = self.scan_exponent(start, pos) {
+            return refused;
         }
         let text: String = self
             .chars

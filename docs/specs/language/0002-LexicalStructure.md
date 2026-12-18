@@ -45,6 +45,13 @@ Negative values apply unary `-`; the sign is not part of the token. Integer
 literals infer as `int` and decimal literals as `float`. Exponent notation,
 numeric separators, and non-decimal bases are not accepted.
 
+#### Exponent notation is refused by name — [LEX-NUMBER-EXPONENT]
+
+Both flavors refuse `1.0e30`, `1e-9` and `2.5E+3` with one diagnostic at the
+literal's first character that quotes the whole literal and says to write the
+number out in full, never an "unknown identifier" error for its exponent. A
+name such as `e` on the next line is not an exponent.
+
 #### Finite float literals — [FLOAT-LITERAL-RANGE]
 
 A decimal float literal must round to a finite 64-bit floating-point value.
