@@ -276,7 +276,7 @@ impl Checker {
             return;
         }
         self.errors.push(TypeError::new(format!(
-            "`?:` needs a Result on its left, found {pruned}"
+            "`?:` needs a `Result` on its left, but this is `{pruned}`. Match on its cases instead, or make the left side a `Result`."
         )));
     }
 

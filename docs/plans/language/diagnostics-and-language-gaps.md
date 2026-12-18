@@ -35,6 +35,7 @@ Sub-issues of the review umbrella [#345](https://github.com/Nimblesite/osprey/is
 - [ ] [#650](https://github.com/Nimblesite/osprey/issues/650): `"\$5"` keeps its backslash. [LEX-STRING-LITERAL] preserves unknown escapes, so either `\$` becomes an escape or it is refused: a spec decision.
 - [ ] [#652](https://github.com/Nimblesite/osprey/issues/652): ML: a single typed lambda parameter needs parentheses (`\p : P =>`; accepting it is a surface decision).
   - [x] Until then it is refused once at the `:` with the parenthesised spelling ([FLAVOR-ML-LAMBDA-TYPED-PARAM]).
+- [ ] [#648](https://github.com/Nimblesite/osprey/issues/648): `?:` on an `Option` (a feature: [PATTERN-RESULT-DEFAULT] takes only a `Result`). Its message now says what to do; it still cascades into a type mismatch and an `Option` exhaustiveness error that should be suppressed.
 - [ ] [#433](https://github.com/Nimblesite/osprey/issues/433): Python flavor: a name assigned in both branches of an `if` can be read after it.
 - [ ] [#345](https://github.com/Nimblesite/osprey/issues/345): the remaining rows of the umbrella's table, each reproduced or struck out.
 
