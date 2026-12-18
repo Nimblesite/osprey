@@ -81,7 +81,7 @@ pub(crate) fn parse(source: &str) -> Parsed {
 /// Returns [`None`] if the embedded Osprey grammar cannot be loaded or
 /// tree-sitter declines to produce a tree (neither happens for a valid build).
 #[must_use]
-pub fn parse_tree(source: &str) -> Option<Tree> {
+pub(crate) fn parse_tree(source: &str) -> Option<Tree> {
     let mut parser = Parser::new();
     parser
         .set_language(&tree_sitter_osprey::LANGUAGE.into())

@@ -153,10 +153,8 @@ fn fiber_done_requires_an_argument() {
 
 #[test]
 fn codegen_constructors_are_callable_directly() {
-    // builder.rs Codegen::new + Default (not used by compile_program, which
-    // takes inferred types) — exercised directly for the public surface.
+    // builder.rs Codegen::new, the test-only constructor without inferred types.
     let _a = builder::Codegen::new();
-    let _b = builder::Codegen::default();
 }
 
 #[test]

@@ -280,13 +280,13 @@ impl Lowerer<'_> {
             let tail = self.lower_stmts_tail(rest, ipos);
             return Some(finish_block(
                 std::mem::take(out_stmts),
-                Some(bool_match(c, t, tail)),
+                Some(crate::desugar::bool_match(c, t, tail)),
                 ipos,
             ));
         } else {
             unit_expr()
         };
-        let matched = bool_match(c, t, e);
+        let matched = crate::desugar::bool_match(c, t, e);
         if is_last {
             return Some(finish_block(std::mem::take(out_stmts), Some(matched), ipos));
         }
@@ -625,7 +625,7 @@ impl Lowerer<'_> {
             branch(then_expr, lift_then, else_is_double),
             branch(else_expr, lift_else, then_is_double),
         );
-        bool_match(self.lower_expr(cond), then_value, else_value)
+        crate::desugar::bool_match(self.lower_expr(cond), then_value, else_value)
     }
 
     fn lower_or_chain(&mut self, left: &DartExpr, right: &DartExpr, pos: Position) -> Option<Expr> {
@@ -640,7 +640,7 @@ impl Lowerer<'_> {
         {
             let lhs = self.lower_expr(left);
             let rhs = self.with_promoted(name, ty, |this| this.lower_expr(right));
-            return Some(bool_match(lhs, Expr::Bool(true), rhs));
+            return Some(crate::desugar::bool_match(lhs, Expr::Bool(true), rhs));
         }
         if let DartExpr::Binary {
             op,
@@ -719,7 +719,7 @@ impl Lowerer<'_> {
                     this.lower_and_operands(rest, pos, true)
                         .unwrap_or(Expr::Bool(true))
                 });
-                return Some(bool_match(lhs, rhs, Expr::Bool(false)));
+                return Some(crate::desugar::bool_match(lhs, rhs, Expr::Bool(false)));
             }
             if let Some((arm_ty, src_nullable, members)) = self.erased_and_promotion(expr, ty) {
                 let value = self.lower_expr(expr);
@@ -737,7 +737,7 @@ impl Lowerer<'_> {
                         },
                         &members,
                     );
-                    bool_match(tag_check, bound_rhs, Expr::Bool(false))
+                    crate::desugar::bool_match(tag_check, bound_rhs, Expr::Bool(false))
                 } else {
                     bound_rhs
                 };
@@ -2147,22 +2147,6 @@ pub(super) fn finish_block(statements: Vec<Stmt>, value: Option<Expr>, pos: Posi
         statements,
         value: value.map(Box::new),
         position: Some(pos),
-    }
-}
-
-fn bool_match(cond: Expr, then_branch: Expr, else_branch: Expr) -> Expr {
-    Expr::Match {
-        value: Box::new(cond),
-        arms: vec![
-            MatchArm {
-                pattern: Pattern::Literal(Box::new(Expr::Bool(true))),
-                body: then_branch,
-            },
-            MatchArm {
-                pattern: Pattern::Literal(Box::new(Expr::Bool(false))),
-                body: else_branch,
-            },
-        ],
     }
 }
 

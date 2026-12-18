@@ -286,41 +286,6 @@ fn non_empty(s: &str) -> Option<String> {
     (!t.is_empty()).then(|| t.to_string())
 }
 
-/// Find every `[Symbol]` intra-doc link in a rendered doc string — the spans
-/// the LSP turns into hoverable/clickable references ([DOC-LINK]). A link is
-/// `[ident]` or `[Ident.op]`; `[]` and links containing spaces or markdown
-/// link syntax (`](`) are ignored.
-#[must_use]
-pub fn doc_links(text: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    // Walk each `[` and pair it with the next `]`; a UTF-8-safe scan via
-    // `char_indices` (no byte indexing, so multi-byte prose can't panic).
-    let mut rest = text;
-    while let Some(open) = rest.find('[') {
-        let after_open = rest.get(open + 1..).unwrap_or_default();
-        let Some(close) = after_open.find(']') else {
-            break;
-        };
-        let inner = after_open.get(..close).unwrap_or_default();
-        rest = after_open.get(close + 1..).unwrap_or_default();
-        let after = rest.chars().next();
-        if is_symbol_link(inner) && after != Some('(') {
-            out.push(inner.to_string());
-        }
-    }
-    out
-}
-
-/// A `[Symbol]` link body: a dotted identifier path, no spaces.
-fn is_symbol_link(inner: &str) -> bool {
-    !inner.is_empty()
-        && !inner.contains(char::is_whitespace)
-        && inner
-            .chars()
-            .all(|c| c.is_alphanumeric() || c == '_' || c == '.')
-        && inner.chars().next().is_some_and(char::is_alphabetic)
-}
-
 #[cfg(test)]
 #[expect(
     clippy::indexing_slicing,
@@ -437,23 +402,6 @@ mod tests {
             assert!(d.example_problems[0].contains("`output` fence"), "{raw}");
             assert!(d.examples.iter().all(|example| !example.run), "{raw}");
         }
-    }
-
-    #[test]
-    fn symbol_links_are_found_and_markdown_links_ignored() {
-        // [DOC-LINK] bare/dotted symbols are links; ordinary Markdown is not.
-        let links = doc_links("See [safeDivide] and [Console.emit], not [text](http://x).");
-        assert_eq!(
-            links,
-            vec!["safeDivide".to_string(), "Console.emit".to_string()]
-        );
-    }
-
-    #[test]
-    fn unclosed_bracket_stops_the_link_scan_without_panicking() {
-        // A `[` with no matching `]` ends the scan; earlier links still surface.
-        assert_eq!(doc_links("[ok] then [dangling"), vec!["ok".to_string()]);
-        assert!(doc_links("[]").is_empty(), "empty brackets are not links");
     }
 
     #[test]

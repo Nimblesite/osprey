@@ -1,4 +1,6 @@
 use super::*;
+use crate::error::CodegenError;
+use crate::llty::{LType, Value};
 use crate::testkit::shows;
 use osprey_syntax::{parse_program, parse_program_with_flavor, Flavor};
 

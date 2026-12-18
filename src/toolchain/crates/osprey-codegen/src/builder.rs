@@ -349,12 +349,14 @@ pub(crate) struct SavedFn {
 }
 
 impl Codegen {
+    #[cfg(test)]
     pub(crate) fn new() -> Codegen {
         Codegen::with_types(ProgramTypes::default())
     }
 
     /// Build with the inferred program types that drive parameter/return/value
     /// typing.
+    #[cfg(test)]
     pub(crate) fn with_types(prog: ProgramTypes) -> Codegen {
         Codegen::with_options(prog, CodegenOptions::default())
     }
@@ -491,12 +493,6 @@ pub(crate) struct CtorView {
     /// erased `LType`s: an all-declared-union field set upgrades to the
     /// probe-free `KIND_MASK_DIRECT`). [GC-ARC-PERCEUS]
     pub meta: i64,
-}
-
-impl Default for Codegen {
-    fn default() -> Self {
-        Codegen::new()
-    }
 }
 
 /// Escape a Rust string into an LLVM `c"..."` body, returning the escaped text

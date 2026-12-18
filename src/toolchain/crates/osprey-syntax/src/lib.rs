@@ -112,8 +112,7 @@ mod typescript;
 pub use annotation_edits::{annotation_edits, AnnotationEdit, AnnotationTarget, SourceEdit};
 pub use binding_ranges::{binding_ranges, binding_scope, BindingKind, BindingRange};
 pub use closing_runs::{closing_runs, ClosingRun, MIN_CLOSING_RUN};
-pub use default::parse_tree;
-pub use docparse::doc_links;
+pub(crate) use default::parse_tree;
 pub use ml::ml_line_layout;
 pub use prose::prose_ranges;
 pub use python::parse_python_tree;
@@ -261,6 +260,7 @@ pub fn parse_program_with_flavor(source: &str, flavor: Flavor) -> Parsed {
 
 pub use dart::library::DartLibrary;
 pub use dart::DartLibraryBatch;
+pub use dart::BUNDLED_NAMESPACE as DART_BUNDLED_NAMESPACE;
 
 /// Lower Dart libraries and return the joined source text for library owners.
 /// `entry_namespace` is the namespace the project gives a source that names

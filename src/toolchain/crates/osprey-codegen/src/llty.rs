@@ -9,7 +9,7 @@ use std::fmt;
 
 /// An LLVM first-class type the emitter knows how to name and move around.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum LType {
+pub(crate) enum LType {
     /// A number of one of the ten numeric types ([TYPE-NUMERIC-SIZED]); its
     /// LLVM spelling, tag and device form come from the one numeric table.
     Num(Numeric),
@@ -33,11 +33,11 @@ pub enum LType {
 
 impl LType {
     /// 64-bit integer — Osprey `int`, and the uniform container word.
-    pub const I64: LType = LType::Num(Numeric::INT);
+    pub(crate) const I64: LType = LType::Num(Numeric::INT);
     /// 32-bit integer — Osprey `int32`, the C `main` return and libc results.
-    pub const I32: LType = LType::Num(Numeric::INT32);
+    pub(crate) const I32: LType = LType::Num(Numeric::INT32);
     /// `double` — Osprey `float`.
-    pub const F64: LType = LType::Num(Numeric::FLOAT);
+    pub(crate) const F64: LType = LType::Num(Numeric::FLOAT);
 }
 
 /// The generator role of a parameter register, in the shared role table of
@@ -251,7 +251,7 @@ pub(crate) fn comma_join<T>(xs: &[T], f: impl Fn(&T) -> String) -> String {
 /// An SSA value: a textual operand (`%3`, a literal like `42`, or a `getelementptr`
 /// result) paired with its LLVM type.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Value {
+pub(crate) struct Value {
     /// The textual LLVM operand: a register (`%3`), a literal (`42`), or an
     /// instruction result.
     pub(crate) operand: String,

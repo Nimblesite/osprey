@@ -42,7 +42,7 @@ const KERNEL_PREFIX: &str = "__gpu_kernel_";
 /// Which lowering the GPU combinators use for their kernels
 /// [GPU-KERNEL-EXTRACT].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum GpuKernelMode {
+pub(crate) enum GpuKernelMode {
     /// Lift each admissible kernel to a module-scope function.
     #[default]
     Extract,
