@@ -1526,7 +1526,13 @@ Usage is resolved by lexical binding identity. A shadowing declaration cannot co
 
 Names beginning with `_` explicitly opt out. Module and top-level declaration names are excluded because they can be used through exports or native entry points; a private module member is checked by [TYPE-WARNINGS-UNUSED-PRIVATE] instead. Parameters in their function bodies are still checked. Pattern binders inside a top-level expression remain local to that expression and are checked normally. Foreign declarations, effect operation declarations and signature members have no body to analyze and do not receive unused-parameter warnings. Compiler-generated curry or annotation-checking bindings are not user declarations and must not be reported as unused variables. An invalid program receives no speculative unused-symbol warnings.
 
+A method's receiver parameter `this`, which the Dart flavor adds to every lowered instance method, is part of the calling convention: it is never reported as an unused parameter.
+
 Unused warnings offer no automatic deletion: an unread binding can still evaluate an effectful initializer, and a parameter can be part of a call contract. Removing either would require a separate proof.
+
+### Bundled library code is not the user's `[TYPE-WARNINGS-BUNDLED]`
+
+Code the compiler bundles into a program is the compiler's, not the user's, so no lint reports it: no redundant annotation, unused binding or undocumented export in it ever reaches the user. Today that is the Dart flavor's `dart_core` namespace, the `dart:core` library added to every Dart program. Before #664 its annotations were reported on lines of the user's first file and its exports failed every Dart package's documentation lint.
 
 ## Unused private module members `[TYPE-WARNINGS-UNUSED-PRIVATE]`
 

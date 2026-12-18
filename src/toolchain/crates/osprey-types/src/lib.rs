@@ -34,6 +34,7 @@ mod builtin_docs_sys;
 mod builtin_docs_transport;
 mod builtin_type_names;
 mod builtins;
+mod bundled;
 mod callback;
 #[cfg(test)]
 mod callback_tests;

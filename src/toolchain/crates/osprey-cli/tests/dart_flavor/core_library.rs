@@ -100,8 +100,8 @@ void main() {
     ),
 ];
 
-/// [TYPE-BUILTIN-NAMES] #672: `dart:core`'s `Iterator` lowers onto the core
-/// library's own `DartIterator`, never Osprey's built-in `Iterator`, so an
+/// [TYPE-BUILTIN-NAMES] #672: `dart:core`'s `Iterator` is the core library's
+/// namespaced `dart_core::Core::Iterator`, never Osprey's built-in one, so an
 /// iterator over ints, strings and records reads its current element under GC
 /// and ARC. (Osprey's `current` starts on the first element.)
 #[test]

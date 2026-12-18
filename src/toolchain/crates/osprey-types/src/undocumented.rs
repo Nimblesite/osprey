@@ -58,6 +58,7 @@ const fn doc_comment(flavor: Flavor) -> &'static str {
 fn statements(statements: &[Stmt], warnings: &mut Vec<TypeWarning>) {
     for statement in statements {
         match statement {
+            Stmt::Namespace { name, .. } if crate::bundled::is_bundled_namespace(name.label()) => {}
             Stmt::Namespace { body, .. } => self::statements(body, warnings),
             Stmt::Module { .. } => module(statement, "", false, warnings),
             _ => {}

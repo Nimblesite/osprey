@@ -401,7 +401,7 @@ pub(super) fn install_core_lib(outputs: &mut [Parsed]) {
 pub(super) fn core_lib_import() -> Stmt {
     Stmt::Import(ImportDecl {
         target: ImportTarget {
-            namespace: NamespaceName::Identifier("dart_core".to_owned()),
+            namespace: NamespaceName::Identifier(super::BUNDLED_NAMESPACE.to_owned()),
             path: SymbolPath::single("Core".to_owned()),
         },
         selection: ImportSelection::Wildcard,

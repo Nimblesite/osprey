@@ -22,6 +22,10 @@ mod index_writes;
 mod inherit_concrete;
 mod lexer;
 pub(crate) mod library;
+
+/// The namespace of the `dart:core` library the compiler bundles into every
+/// Dart program. Its code is the compiler's, so no lint reports it to the user.
+pub const BUNDLED_NAMESPACE: &str = "dart_core";
 mod library_parts;
 mod lone_abstract;
 mod loop_lower;
