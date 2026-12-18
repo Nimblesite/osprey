@@ -153,6 +153,12 @@ models:
 	$(call RUST_MODEL_JSON,src/toolchain/schemas/ast.td) > $(AST_MODEL_JSON).tmp && mv $(AST_MODEL_JSON).tmp $(AST_MODEL_JSON)
 	$(call RUST_MODEL,src/toolchain/schemas/discipline.td) > $(DISCIPLINE_MODEL).tmp && mv $(DISCIPLINE_MODEL).tmp $(DISCIPLINE_MODEL)
 
+## ast-compare: Regenerate docs/designs/ast-comparison/{python,typescript,csharp,rust}.td from each
+##   language's own compiler and verify each against that compiler parsing real code. Expect one
+##   verification line per language and one "parsed" line per .td; any mismatch fails. [AST-COMPARE]
+ast-compare:
+	scripts/ast-compare/run.sh
+
 ## fmt: Format all code in-place. Pass CHECK=1 for read-only check (CI use).
 fmt: $(EXT_NODE_DEPS)
 	@echo "==> Formatting$(if $(CHECK), (check mode),)..."
