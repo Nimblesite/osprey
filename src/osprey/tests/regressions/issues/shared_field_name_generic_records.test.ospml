@@ -62,5 +62,24 @@ held () =
     passed = wrapped ([0.25], Four(a = [], b = [], c = [1.0, 2.0, 3.0], step = 6))
     "${empty.held.step} ${length empty.held.c} ${filled.held.step} ${length filled.held.c} ${two.held.step} ${length two.params} ${names.held.step} ${length names.held.a} ${bound.held.step} ${length bound.held.sum} ${passed.held.step} ${length passed.held.c}"
 
+(** #661: a field two records declare is read from the `Some` binding of an
+    `Option` an `if` built inline: the constructor inside `Some` is typed by
+    its fields, so `one.preset` is `Setting.preset`. *)
+type Setting =
+    preset : int
+    other : int
+
+type Exhibited =
+    preset : int
+    name : string
+
+pickPreset (shown : Exhibited, n) = match (if n > 0 => Some(value = Setting(preset = n, other = 1)) else None)
+    Some one => shown(preset = one.preset)
+    None => shown
+
+presets () =
+    base = Exhibited(preset = 0, name = "x")
+    "${(pickPreset (base, 3)).preset} ${(pickPreset (base, 0)).preset} ${(pickPreset (base, 9)).name}"
+
 tree = Tabs<Act>(tabs = [Tab<Act>(name = "t", child = Leaf<Act>(label = "a"))])
-print "${labelOf tree} ${held ()}"
+print "${labelOf tree} ${held ()} ${presets ()}"
