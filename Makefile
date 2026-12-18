@@ -38,7 +38,8 @@ downstream:
 ## canaries: Two smoke journeys of each split repository's app against this compiler: Osprey Native's
 ##           casting player, Perception Studio and the package manager's CLI. Expect two
 ##           "# tests=1 passed=1" lines per app; each app's full suite runs in its own CI. [REPO-SPLIT-CANARY]
-##           CI runs them on Linux (test-canary), macOS (test-apple Canaries) and Windows (windows-canaries).
+##           CI only (downstream refuses to lay files over a local checkout): Linux test-canary, macOS
+##           test-apple Canaries, Windows windows-canaries.
 canaries: build downstream
 	$(MAKE) _canaries
 

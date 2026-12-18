@@ -336,6 +336,11 @@ test('the app smoke canaries run on Linux, macOS and Windows under the root CI c
   assert.match(action, /repository: Nimblesite\/\$\{\{ inputs\.name \}\}\n +ref: main\n/)
   assert.ok(!existsSync('scripts/ci/downstream.json'), 'no pins file')
   assert.match(readFileSync('scripts/ci/downstream.sh', 'utf8'), /--branch main/)
+  // A split repository's files are laid only on a CI runner, never over a developer's checkout.
+  const refused = spawnSync('bash', ['scripts/ci/downstream.sh', 'osprey-native'], { encoding: 'utf8', env: { ...process.env, CI: '' } })
+  assert.equal(refused.status, 2, refused.stderr)
+  assert.match(refused.stderr, /lays split repositories only in CI/)
+  assert.ok(!existsSync('src/osprey/examples/casting'), 'nothing was laid')
 })
 
 test('coverage identifies failed or skipped report producers before downloading artifacts', () => {
