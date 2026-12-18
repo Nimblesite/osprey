@@ -24,9 +24,11 @@ function canonicalPath(target) {
 const repo = canonicalPath(fileURLToPath(new URL('../../', import.meta.url)));
 const SWEEP_SECONDS = 900;
 const OPEN_SECONDS = 600;
-// The sweep published 980 files on 2026-12-13 (the editor's excludes hide the
-// rest); a server that silently skips most of the repository must not pass.
-const MIN_SWEPT_FILES = 950;
+// The sweep published 807 files on 2026-12-18, after the Flutter, AI and showcase
+// example code moved to its own repositories, whose CI sweeps it (980 before; the
+// editor's excludes hide the rest). A server that silently skips most of the
+// repository must not pass; mustSweep still names every corpus file it requires.
+const MIN_SWEPT_FILES = 780;
 const MIN_REJECT_FILES = 300;
 const QUIET_SECONDS = 10;
 const REJECTS = ['docs/book/examples/**/failscompilation/*.osp', 'src/osprey/examples/failscompilation/*.ospo'];
