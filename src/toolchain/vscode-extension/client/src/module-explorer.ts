@@ -158,8 +158,9 @@ function analysisFailed(project: ProjectNode, error: string): ModuleNode {
   return file && line ? { ...row, location: { file, line: Number(line), column: 0 } } : row;
 }
 
-/** How a failed project looks: red, collapsed or not (#598). */
+/** How a failed or healthy project looks, collapsed or not (#598). */
 const FAILED = { icon: "error", color: "list.errorForeground" } as const;
+const HEALTHY = { icon: "project", color: undefined } as const;
 
 /** Whether the project's analysis failed. */
 const analysisFailedIn = (project: ProjectNode, children: readonly ModuleNode[]) =>
@@ -218,6 +219,8 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
   private readonly hovers = new Map<string, Promise<string | undefined>>();
   /** Projects whose last analysis failed, kept red across repaints. */
   private readonly failed = new Set<string>();
+  /** Rendered project nodes and their last manifest-broken state, so repaints never drop an expanding node. */
+  private readonly projects = new Map<string, { node: ProjectNode; broken: boolean }>();
   readonly onDidChangeTreeData: Event<ModuleNode | undefined> = this.changed.event;
 
   sortOrder: SortOrder = "alphabetical";
@@ -242,6 +245,7 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
     this.loaded.clear();
     this.hovers.clear();
     this.failed.clear();
+    this.projects.clear();
     this.changed.fire(undefined);
   }
 
@@ -279,11 +283,7 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
   }
 
   async getChildren(node?: ModuleNode): Promise<ModuleNode[]> {
-    if (!node) {
-      const projects = (await this.deps.projectRoots()).map((root): ProjectNode =>
-        ({ id: root, projectRoot: root, icon: "project", ...describeProject(root), ...(this.isFailed(root) ? FAILED : {}) }));
-      return sortProjects(projects, this.sortOrder);
-    }
+    if (!node) return this.projectNodes();
     if (!isProject(node)) {
       const shown = arrange(node.children ?? [], this.sortOrder, this.filterText);
       return shown.length || !node.children?.length ? shown : [stateNode(node, "no-match", "No matches", this.filterText, "info")];
@@ -302,9 +302,28 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
     return [...rows.slice(0, firstCode), ...body, ...rows.slice(lastCode + 1)];
   }
 
-  /** Repaint the project rows, as the language server's manifest errors changed. */
+  /** Repaint only projects whose manifest-broken status changed, keeping root node identities intact while expanding. */
   repaint(): void {
-    this.changed.fire(undefined);
+    for (const [root, entry] of this.projects) {
+      const broken = this.deps.manifestBroken?.(root) === true;
+      if (broken === entry.broken) continue;
+      entry.broken = broken;
+      Object.assign(entry.node, this.isFailed(root) ? FAILED : HEALTHY);
+      this.changed.fire(entry.node);
+    }
+  }
+
+  private async projectNodes(): Promise<ProjectNode[]> {
+    const roots = await this.deps.projectRoots();
+    this.projects.clear();
+    return sortProjects(roots.map((root): ProjectNode => {
+      const broken = this.deps.manifestBroken?.(root) === true;
+      const project: ProjectNode = {
+        id: root, projectRoot: root, ...describeProject(root), ...(this.failed.has(root) || broken ? FAILED : HEALTHY),
+      };
+      this.projects.set(root, { node: project, broken });
+      return project;
+    }), this.sortOrder);
   }
 
   private isFailed(root: string): boolean {
@@ -326,11 +345,11 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
     }
     const [graph, packages] = await Promise.all([this.deps.sourceGraph(root), this.deps.packageGraph(root)]);
     const children = projectChildren(project, graph, packages);
-    const failed = analysisFailedIn(project, children);
-    if (failed) Object.assign(project, FAILED);
-    if (failed !== this.failed.has(root)) {
-      if (failed) this.failed.add(root); else this.failed.delete(root);
-      this.changed.fire(undefined);
+    if (analysisFailedIn(project, children)) {
+      const notify = !this.isFailed(root);
+      this.failed.add(root);
+      Object.assign(project, FAILED);
+      if (notify) setTimeout(() => { if (this.projects.get(root)?.node === project) this.changed.fire(project); }, 0);
     }
     return this.deps.hasUnsavedEdits(root)
       ? [stateNode(project, "stale", "Unsaved edits are not analysed", "Save to refresh this project.", "warning"), ...children]
