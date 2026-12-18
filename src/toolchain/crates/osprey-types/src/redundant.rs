@@ -119,7 +119,7 @@ pub fn redundant_annotations(program: &Program) -> Vec<TypeWarning> {
 /// Select one jointly removable set for the entire program, then report the
 /// requested source annotations. Reports for separate files share that set.
 #[must_use]
-pub fn redundant_annotations_where(
+pub(crate) fn redundant_annotations_where(
     program: &Program,
     include: impl Fn(Option<Position>) -> bool,
 ) -> Vec<TypeWarning> {
@@ -137,7 +137,7 @@ pub fn redundant_annotation_sites(program: &Program) -> Vec<RedundantAnnotation>
 
 /// Select source identities without changing the redundancy oracle or its set.
 #[must_use]
-pub fn redundant_annotation_sites_where(
+pub(crate) fn redundant_annotation_sites_where(
     program: &Program,
     include: impl Fn(Option<Position>) -> bool,
 ) -> Vec<RedundantAnnotation> {

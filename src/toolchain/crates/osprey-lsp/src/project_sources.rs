@@ -6,9 +6,10 @@ use crate::workspace::{
     file_path, lexical, project_root, project_roots, same_path, uri_of, Sibling,
 };
 use lspkit::vfs::{DocumentUri, Vfs};
+use osprey_project::paths::canonical_or_given;
 use osprey_project::{ProjectConfig, ProjectError, SourceFile};
 use osprey_syntax::Flavor;
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone)]
@@ -77,12 +78,15 @@ impl Sources {
     /// Take another project's files as neighbours, skipping files already
     /// present. Assembling them with this project's would declare a shared
     /// file twice and give the program two entries.
+    /// Each path resolves once: comparing every pair with `same_path` cost two
+    /// `realpath` calls per pair, quadratic in a repository of projects.
     fn adopt(&mut self, other: Sources) {
+        let mut known: HashSet<PathBuf> = self
+            .everyone()
+            .map(|file| canonical_or_given(&file.path))
+            .collect();
         for file in other.files {
-            if !self
-                .everyone()
-                .any(|known| same_path(&known.path, &file.path))
-            {
+            if known.insert(canonical_or_given(&file.path)) {
                 self.neighbours.push(file);
             }
         }

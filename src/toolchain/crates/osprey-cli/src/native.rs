@@ -206,7 +206,7 @@ pub(super) fn opt_flag(kind: osprey_debug::BuildKind) -> String {
 /// matching toolchain (e.g. forcing the MinGW clang on Windows so it links the
 /// MinGW-built C runtime archive rather than the system MSVC clang).
 pub(super) fn c_compiler() -> String {
-    std::env::var("OSPREY_CC").unwrap_or_else(|_| "clang".to_string())
+    crate::toolchain::tool("OSPREY_CC", "clang")
 }
 
 /// The target a Windows build names on every driver call. The shipped C runtime is MinGW-w64,

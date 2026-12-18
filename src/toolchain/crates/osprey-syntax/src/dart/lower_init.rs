@@ -91,7 +91,8 @@ impl Lowerer<'_> {
             .iter()
             .map(|param| Parameter {
                 name: param.name.clone(),
-                ty: constructor_parameter_type(class, param).map(|ty| self.lower_type(ty)),
+                ty: constructor_parameter_type(class, param)
+                    .map(|ty| super::synthetic_type(self.lower_type(ty))),
                 inline_constraint: false,
             })
             .collect();
@@ -102,7 +103,7 @@ impl Lowerer<'_> {
             name: initializer_name(&class.name),
             type_params: Vec::new(),
             parameters,
-            return_type: Some(TypeExpr::named(&class.name)),
+            return_type: Some(super::synthetic_named(&class.name)),
             effects: Vec::new(),
             effect_tail: None,
             effect_row_present: false,
@@ -144,7 +145,10 @@ impl Lowerer<'_> {
             statements.push(Stmt::Let {
                 name: binding,
                 mutable: false,
-                ty: field.ty.as_ref().map(|ty| self.lower_type(ty)),
+                ty: field
+                    .ty
+                    .as_ref()
+                    .map(|ty| super::synthetic_type(self.lower_type(ty))),
                 value: self.lower_typed_value(value, field.ty.as_ref()),
                 doc: None,
                 position: Some(ctor.pos),

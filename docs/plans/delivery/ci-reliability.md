@@ -46,6 +46,19 @@ Root-cause fixes only: no retries, no wider timeouts hiding a race, no skipped t
 - [ ] (verify) The hosted gates last observed green at `4f3215fa8` stay green on the current push: the FerroUI dependency audit, the desktop replays within the 20-minute limit, the Linux DAW suite and the WinUI Prism replay.
 
 
+## Change sensitivity [CI-SCOPE]
+
+The rule: a job runs only when the change can affect what it tests. Audited job by job on 2026-12-18, and each fix carries a contract test in `scripts/ci/ci-scope.test.mjs`:
+
+- [x] A PR that changes only the Lean proof sources (`src/toolchain/benchmarks/proof`) ran no proof gate, because `build` skipped on `benchmarks`. `build` now runs on it too.
+- [x] `test-website` ran on every PR. The classifier's `site` output now fails closed: only plans and agent instructions (`docs/plans`, `.agents`, `.claude`, `AGENTS.md`, `CLAUDE.md`) skip it.
+- [x] `cache-main.yml` reseeded every cache after every merge. It now runs only after a merge that changed code, because the scope action diffs a push against its `before` commit.
+- [x] Every new PR's nine proof legs built the Lean proof tools from source. `cache-main.yml` now seeds them under the key the legs restore.
+- [x] `ci-windows.yml` ran a second classifier job. It now takes ci.yml's `code` as an input.
+- [x] The Python app ports, GPT-2 parity, Qwen and vendored-Flutter jobs moved to osprey-ai and osprey-flutter. Here only their canaries run (about 30 s, [REPO-SPLIT-CANARY-FLUTTER-AI]).
+- Rejected: per-area buckets (extension-only, FerroUI-only). None of main's last 261 squashed commits touched only one of those areas, so the buckets would save nothing, and the coverage gate would need a redesign to accept skipped producers.
+- Kept: the PR-time `make audit`. It catches a new advisory before the release audit refuses the tag.
+
 ## App and UI harness timing
 
 - [ ] WinUI: `Undrawn` in `osprey-native/src/toolchain/hosts/winui/OspreyHost/SelfTest.cs` still takes an undrawn layout as drawn after 3 s (fail-open); `goldens.ps1` compares raw pixels sensitive to font, GPU, DPI and compositor changes (pin rendering inputs or assert structurally on text-bearing regions); `self-test.ps1` names the unfinished step when the journey budget expires.

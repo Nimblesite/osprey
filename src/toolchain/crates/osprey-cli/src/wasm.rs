@@ -39,7 +39,6 @@ const RUNTIME_LIB_ARC: &str = "libosprey_runtime_wasm_arc.a";
 /// The ownership twin `--memory=ownership` links: the same units over a heap that
 /// frees each value at its one release and counts nothing [MEM-OWNERSHIP-STATIC].
 const RUNTIME_LIB_OWNERSHIP: &str = "libosprey_runtime_wasm_ownership.a";
-/// The managed backend a wasm32 build links when the user left `--memory` off.
 /// Source-level browser event entry point. When present it is rooted and
 /// exported from the otherwise command-oriented WASI module. [WASM-WEB-ABI]
 const WEB_DISPATCH: &str = "osprey_web_dispatch";

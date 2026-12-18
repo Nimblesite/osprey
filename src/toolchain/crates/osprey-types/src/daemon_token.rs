@@ -1,6 +1,7 @@
 //! [ERR-MODEL-GAPS-DAEMON] Only `main(daemon: DaemonToken)` receives the
 //! token an untimed `spawnDaemon(token)` worker needs, so no program can forge
-//! one: `main` takes nothing else, and no `extern` or `type` may produce one.
+//! one: `main` takes nothing else, no `extern` may produce one, and no `type`
+//! may take its name ([TYPE-BUILTIN-NAMES], `builtin_type_names`).
 
 use crate::names::DAEMON_TOKEN;
 use crate::TypeError;
@@ -9,8 +10,6 @@ use std::collections::BTreeSet;
 
 const MAIN_SIGNATURE: &str = "`main` takes no parameters, or exactly one `daemon: DaemonToken`. Remove the other parameters.";
 const FORGED_BY_EXTERN: &str = "An `extern` cannot take or return a `DaemonToken`: only `main(daemon: DaemonToken)` receives one. Pass the token down from `main` instead.";
-const FORGED_BY_TYPE: &str =
-    "`DaemonToken` is a built-in type only `main` receives. Rename this type.";
 
 /// Every way a program could forge or mis-declare the daemon token.
 pub(crate) fn check(program: &Program) -> Vec<TypeError> {
@@ -88,9 +87,6 @@ fn misuse(statement: &Stmt, carriers: &BTreeSet<String>) -> Option<TypeError> {
                     .as_ref()
                     .is_some_and(|ty| mentions(ty, carriers));
             forged.then(|| TypeError::new(FORGED_BY_EXTERN).with_pos(*position))
-        }
-        Stmt::Type { name, position, .. } if name == DAEMON_TOKEN => {
-            Some(TypeError::new(FORGED_BY_TYPE).with_pos(*position))
         }
         _ => None,
     }

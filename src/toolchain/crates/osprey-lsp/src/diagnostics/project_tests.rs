@@ -13,7 +13,8 @@ fn repo_file(relative: &str) -> (PathBuf, String) {
 
 #[test]
 fn module_files_use_the_assembled_project_graph() {
-    let (path, source) = repo_file("src/osprey/examples/talon/backend/main.ospml");
+    let (path, source) =
+        repo_file("target/downstream/osprey-examples/src/osprey/examples/talon/backend/main.ospml");
     let uri = format!("file://{}", path.display());
     let diagnostics = compute(&source, &uri, U16);
     // The backend is lint-clean, and its `Ledger::`, `Api::` and `Metrics::`
@@ -44,7 +45,7 @@ fn module_bearing_files_outside_project_roots_are_assembled_standalone() {
     // that graph, not check the raw AST and spray unknown identifiers. The
     // inferred implementations carry no redundant annotations, every export
     // is documented, and the `_` handler parameters leave nothing unused.
-    let (path, source) = repo_file("src/osprey/examples/talon/backend/test/accounts.test.ospml");
+    let (path, source) = repo_file("target/downstream/osprey-examples/src/osprey/examples/talon/backend/test/accounts.test.ospml");
     let diagnostics = compute(&source, &format!("file://{}", path.display()), U16);
     assert_warnings(&diagnostics, &[]);
     // The editor regression: a self-contained suite with no manifest above it
@@ -85,7 +86,8 @@ fn assert_code(source: &str, uri: &str, code: &str) {
 #[cfg(unix)]
 #[test]
 fn project_diagnostics_map_resolution_and_type_errors_to_the_open_file() {
-    let (main_path, main) = repo_file("src/osprey/examples/talon/backend/main.ospml");
+    let (main_path, main) =
+        repo_file("target/downstream/osprey-examples/src/osprey/examples/talon/backend/main.ospml");
     assert!(main.contains("namespace bank\n"));
     let unresolved = main.replace(
         "namespace bank\n",
@@ -172,7 +174,8 @@ fn file_uri_decoding_is_strict_and_handles_spaces() {
 
 #[test]
 fn graphics_examples_discharge_arithmetic_effects() -> Result<(), Box<dyn std::error::Error>> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../osprey/examples/graphics");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../../target/downstream/osprey-examples/src/osprey/examples/graphics");
     for scene in ["character", "kali", "opal"] {
         let path = root.join(scene).join("scene.osp");
         let source = std::fs::read_to_string(&path)?;

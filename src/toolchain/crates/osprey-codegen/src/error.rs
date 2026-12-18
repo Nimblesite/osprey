@@ -14,7 +14,7 @@ pub enum CodegenError {
     /// A structurally invalid program (e.g. a call with no callee).
     Invalid(String),
     /// Values `--memory=ownership` could not give one owner [MEM-OWNERSHIP-STATIC].
-    Ownership(Vec<crate::SecondOwner>),
+    Ownership(Vec<crate::arc::SecondOwner>),
 }
 
 impl CodegenError {

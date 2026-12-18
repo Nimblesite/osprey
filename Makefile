@@ -1,7 +1,7 @@
 # Build from the repository root. See docs/contributing/repository-map.md.
 # This file holds the repository-wide targets. Every other public target lives
-# in a folder Makefile, one folder per area, as docs/book/Makefile does: the platform folders macos/, windows/, ios/,
-# android/ and web/ (every app, its tests in <platform>/tests/), tests/ (host-free), llms/, src/osprey/packages/, src/osprey/tests/hunt/, src/toolchain/vscode-extension/, src/toolchain/website/, src/toolchain/benchmarks/ and
+# in a folder Makefile, one folder per area, as docs/book/Makefile does: the platform folders macos/, windows/, ios/
+# and android/ (every app, its tests in <platform>/tests/), tests/ (host-free), src/osprey/packages/, src/osprey/tests/hunt/, src/toolchain/vscode-extension/, src/toolchain/website/, src/toolchain/benchmarks/ and
 # src/osprey/examples/proof/. A folder Makefile defines each of its targets once and runs it
 # from here through scripts/make/forward.mk; the included fragments hold the configuration and shared private steps. Keep `NAME := value` lines in the
 # fragments: those panels list them as targets.
@@ -31,26 +31,26 @@ build: _runtime _runtime_klee $(EXT_NODE_DEPS)
 ## downstream: The main branches of the split repositories in target/downstream: Nimblesite/osprey-packages
 ##             with its released toolchain, Nimblesite/perception with its locked packages, Osprey Native
 ##             laid over this checkout (gitignored paths), for the tests that read them. Expect "downstream: <name> at main <commit>" for each. [REPO-SPLIT-CANARY]
-.PHONY: downstream canaries flutter-ios bookstore-ios
+.PHONY: downstream canaries
 downstream:
 	bash scripts/ci/downstream.sh
 
 ## canaries: Two smoke journeys of each split repository's app against this compiler: Osprey Native's
 ##           casting player, Perception Studio and the package manager's CLI. Expect two
 ##           "# tests=1 passed=1" lines per app; each app's full suite runs in its own CI. [REPO-SPLIT-CANARY]
-##           CIRCUIT BREAKER: out of CI until #561 closes; run by hand against migrated downstream branches.
+##           CI only (downstream refuses to lay files over a local checkout): Linux test-canary, macOS
+##           test-apple Canaries, Windows windows-canaries.
 canaries: build downstream
 	$(MAKE) _canaries
 
-## flutter-ios: Build a Dart-flavor Flutter example app and launch it on the iOS Simulator.
-##              APP=counter|calculator|stopwatch|todo (default counter); OSPREY_IOS_HEADLESS=1 skips opening the Simulator window.
-##              Expect "Deployed Flutter<App> (org.ospreylang.flutter<app>) to iOS Simulator <udid>".
-flutter-ios:
-	$(MAKE) _flutter-ios
-
-## bookstore-ios: Build the unchanged Bookstore app and its exact vendored dependencies and launch it on the iOS Simulator (CHECK_ONLY=1: compiler check only).
-bookstore-ios:
-	$(MAKE) _bookstore-ios
+## split-canaries: osprey-ai's einops and vector-search suites, osprey-flutter's counter app and every
+##                 osprey-examples check (the AST map against this checkout's ast.td), from each repository's
+##                 main, under GC and ARC against this compiler; a canary tripped in scripts/ci/canary-breaker.txt prints "BREAKER" instead. Expect "4 checks, 0 failed" twice, then
+##                 "<n> checks, 0 failed". CI runs it in test-split-canaries. [REPO-SPLIT-CANARY-FLUTTER-AI]
+##                 [EXAMPLES-CANARY]
+.PHONY: split-canaries
+split-canaries:
+	bash scripts/ci/split-canaries.sh target/release/osprey
 
 _canaries:
 	$(MAKE) -k -C src/toolchain/targets/tests casting perception packages OSPREY_PREBUILT=1
@@ -79,7 +79,6 @@ test: build _build_c_runtime_tests
 	$(MAKE) _check_programs
 	$(MAKE) _test_packages
 	$(MAKE) _coverage_check_packages
-	$(MAKE) _test_python_app_ports
 	$(MAKE) _test_c_runtime
 	$(MAKE) _test_hunt_mock
 # The KLEE engine gates (_test_hunt, _test_hunt_crashes, _test_hunt_clean) are
@@ -92,7 +91,7 @@ test: build _build_c_runtime_tests
 # byte-exact golden in a single pass (see its header), so the golden run is
 # strictly the stronger of the two observations. Executing the same assertions
 # twice buys nothing and doubles the slowest stage in the build. The `osprey
-# test` subcommand itself stays covered by `make -C src/toolchain/targets/tests bank` and the CLI e2e suite.
+# test` subcommand itself stays covered by the CLI e2e suite and the osprey-examples canary.
 	$(MAKE) _conformance-gc
 	$(MAKE) _conformance-arc
 	$(MAKE) _doctests-gc
@@ -180,16 +179,13 @@ define check_ci_source
 		echo 'CI approval requires a clean checkout of the starting commit' >&2; exit 1; }
 endef
 
-## ci: dependency audit + lint + test + build + hawk + the bank and docs suites (full CI simulation)
-##     CIRCUIT BREAKER (#561, critical): the Osprey Native web bank, inbox and bank-app canaries are out
-##     until #561 closes; put them back here then.
+## ci: dependency audit + lint + test + build + hawk + the docs suite (full CI simulation)
 ci: _invalidate_ci_stamp
 	$(MAKE) audit
 	$(MAKE) _ci-contracts
 	$(MAKE) lint
 	$(MAKE) test
 	$(MAKE) -C src/toolchain hawk
-	$(MAKE) -C src/toolchain/targets/tests bank
 	$(MAKE) -C src/toolchain/website docs-html-test
 	$(check_ci_source)
 	mkdir -p target && echo $(CI_HEAD) > target/ci-green

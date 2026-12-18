@@ -113,7 +113,7 @@ fn decode_prefix(text: &str) -> Option<(String, usize)> {
     let mut consumed = PREFIX.len();
     while let Some((segment, tail)) = rest.strip_prefix('_').and_then(decode_segment) {
         consumed += rest.len() - tail.len();
-        segments.push(segment);
+        segments.push(demangle(&segment).unwrap_or(segment));
         rest = tail;
     }
     let joined = segments
@@ -252,6 +252,26 @@ mod tests {
                 "declare void @__osprey_handler_pop() and {BANK_SERVE}"
             )),
             "declare void @__osprey_handler_pop() and bank::serve"
+        );
+    }
+
+    #[test]
+    fn nested_mangled_dart_library_namespace_demangles_cleanly() {
+        let library = mangle(["bookstore", "src/data/author.dart"]);
+        let symbol = mangle([library.as_str(), "Library", "Author"]);
+        assert_eq!(
+            demangle(&symbol).as_deref(),
+            Some("bookstore::src/data/author.dart::Library::Author")
+        );
+        assert_eq!(
+            demangle_message(&format!("The type `List<{symbol}>` is redundant.")),
+            "The type `List<bookstore::src/data/author.dart::Library::Author>` is redundant."
+        );
+        assert_eq!(
+            demangle_message(&format!(
+                "The type `{library}::Library::Author` is redundant."
+            )),
+            "The type `bookstore::src/data/author.dart::Library::Author` is redundant."
         );
     }
 }

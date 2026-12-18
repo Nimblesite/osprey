@@ -81,12 +81,6 @@ fn expr_reaches(
             (local_arith_mode && osprey_ast::effect_name::base(effect) == osprey_ast::ARITH_EFFECT)
                 || expr_reaches(cg, body, local_arith_mode, shadowed, needs_effect)
         }
-        Expr::Pipe { left, right } => {
-            expr_reaches(cg, left, local_arith_mode, shadowed, needs_effect)
-                || expr_reaches(cg, right, local_arith_mode, shadowed, needs_effect)
-                || (!matches!(right.as_ref(), Expr::Call { .. })
-                    && call_reaches(cg, right, local_arith_mode, shadowed, needs_effect))
-        }
         Expr::Match { value, arms } => {
             expr_reaches(cg, value, local_arith_mode, shadowed, needs_effect)
                 || arms.iter().any(|arm| {

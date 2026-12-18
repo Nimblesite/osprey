@@ -111,7 +111,7 @@ fn expression_children<'a>(expression: &'a Expr, visit: &mut impl FnMut(AstNode<
         Expr::Object(fields)
         | Expr::TypeConstructor { fields, .. }
         | Expr::Update { fields, .. } => visit_each(fields, visit, |field| &field.value),
-        Expr::Binary { left, right, .. } | Expr::Pipe { left, right } => {
+        Expr::Binary { left, right, .. } => {
             visit(AstNode::Expression(left));
             visit(AstNode::Expression(right));
         }

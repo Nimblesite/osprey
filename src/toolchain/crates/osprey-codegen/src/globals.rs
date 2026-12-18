@@ -413,6 +413,13 @@ fn destination(cg: &mut Codegen, slot: &GlobalSlot) -> (String, LType) {
 /// sees a balanced program [MEM-BACKENDS]. A cell global releases the cell it
 /// points at; the value the cell holds is released by the cell's own drop mask.
 pub(crate) fn release_all(cg: &mut Codegen) {
+    // A server held open by `httpKeepAlive` still runs handlers that read these
+    // globals, so wait for it before dropping them, not after in `atexit`
+    // [HTTP-SERVER-KEEPALIVE] (#679).
+    if cg.declares("http_keep_alive") {
+        cg.add_extern("declare void @http_await_servers()");
+        cg.emit("call void @http_await_servers()");
+    }
     for slot in cg.module_globals.values().cloned().collect::<Vec<_>>() {
         if !slot.storage().is_managed_ptr() {
             continue;

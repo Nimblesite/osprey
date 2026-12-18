@@ -92,6 +92,6 @@ print "nav@${toString (signalRevisionOf second "nav")} kept@${toString (signalRe
 
 This prints `nav@2 kept@2`: the region rebuilt because `Route` changed, and the frames read back from JSON keep that revision for the next render. `signalRetained` supplies the snapshot to refresh for a key — an unseen or forced key carries `<unknown>` dependencies and therefore rebuilds, and its placeholder value is never reused unless nothing the region read changed. `signalForced(frames, key)` rebuilds one key at its next refresh whatever changed, and `signalRevisionOf(frames, key)` reads a key's kept revision.
 
-Run the [complete dashboard examples](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/handlers), in Default and ML, with `python3 src/osprey/examples/handlers/run.py all --demo staged-rows --check`. They rebuild only the views a change affects, and keep the rest.
+Run the [complete dashboard examples](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/handlers), in Default and ML, with `python3 src/osprey/examples/handlers/run.py all --demo staged-rows --check`. They rebuild only the views a change affects, and keep the rest.
 
 The [effects specification](/spec/0017-algebraiceffects/#reactive-signals--stage-signals) defines the contract.

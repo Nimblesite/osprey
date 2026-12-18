@@ -4,7 +4,7 @@ use osprey_ast::{walk_program, AstVisitor, Program, Stmt};
 
 /// A memory-safety lint and the runtimes in which its operation retains memory.
 #[derive(Debug)]
-pub struct MemoryLint {
+pub(crate) struct MemoryLint {
     /// Stable lint identifier for diagnostics and manifest overrides.
     pub rule: &'static str,
     /// Memory strategies affected by this operation.
@@ -21,7 +21,7 @@ const GROWTH: MemoryLint = MemoryLint {
 };
 
 /// Each row describes the actual implementations in the runtime archives.
-pub const MEMORY_SAFETY_LINTS: &[MemoryLint] = &[
+pub(crate) const MEMORY_SAFETY_LINTS: &[MemoryLint] = &[
     GROWTH,
     MemoryLint {
         rule: "memory-gc-scanned-root",

@@ -225,7 +225,7 @@ fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
             position,
             ..
         } => crate::closure::lambda_value(cg, parameters, body, *position),
-        other => Err(CodegenError::unsupported(describe(other))),
+        Expr::Path(_) => Err(CodegenError::unsupported("expression")),
     }
 }
 
@@ -350,25 +350,4 @@ pub(crate) fn first_arg<'a>(arguments: &'a [Expr], named: &'a [NamedArgument]) -
 /// calls) that bind by position rather than reordering by parameter name.
 pub(crate) fn arg_exprs<'a>(args: &'a [Expr], named: &'a [NamedArgument]) -> Vec<&'a Expr> {
     args.iter().chain(named.iter().map(|n| &n.value)).collect()
-}
-
-fn describe(expr: &Expr) -> String {
-    let kind = match expr {
-        Expr::List(..) => "list literal",
-        Expr::Map(_) => "map literal",
-        Expr::Object(_) => "object literal",
-        Expr::Pipe { .. } => "pipe expression",
-        Expr::FieldAccess { .. } => "field access",
-        Expr::MethodCall { .. } => "method call",
-        Expr::Index { .. } => "index expression",
-        Expr::Lambda { .. } => "lambda",
-        Expr::TypeConstructor { .. } => "type constructor",
-        Expr::Update { .. } => "record update",
-        Expr::Spawn { .. } => "spawn",
-        Expr::Await(_) => "await",
-        Expr::Perform { .. } => "perform",
-        Expr::Handler { .. } => "handler",
-        _ => "expression",
-    };
-    kind.to_string()
 }

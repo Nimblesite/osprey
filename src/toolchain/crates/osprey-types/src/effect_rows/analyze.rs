@@ -256,7 +256,6 @@ impl Analyzer<'_> {
                 out.union(self.expression(right, scope, env));
                 out
             }
-            Expr::Pipe { left, right } => self.pipe_call(left, right, scope, env),
             Expr::TypeApply { function: operand, .. } | Expr::Unary { operand, .. }
             | Expr::FieldAccess {
                 target: operand, ..

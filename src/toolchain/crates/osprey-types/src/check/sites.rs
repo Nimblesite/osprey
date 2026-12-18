@@ -17,7 +17,7 @@ pub(super) fn erased_type_params(type_params: &[String]) -> HashMap<String, Type
 /// is declared `U`, and only the parameter's position says that `U` is the
 /// second argument. Implements [TYPE-GENERICS-DECL].
 #[must_use]
-pub fn erased_var(index: usize) -> u32 {
+fn erased_var(index: usize) -> u32 {
     u32::try_from(index).unwrap_or(u32::MAX)
 }
 /// Resolve one operation signature against the final substitution.

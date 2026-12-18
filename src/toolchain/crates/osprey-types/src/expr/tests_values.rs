@@ -13,46 +13,14 @@ fn record_update_on_record_and_field_assign() {
 }
 
 #[test]
-fn pipe_and_update_ast_nodes() {
-    // The parser desugars `|>` into a `Call` and record-update `r { f }` into a
-    // `TypeConstructor`, so `Expr::Pipe`/`Expr::Update` are built directly.
-    use osprey_ast::{Expr, FieldAssignment, Parameter, Program, Stmt, TypeExpr};
-    let inc = Stmt::Function {
-        name: "inc".into(),
-        type_params: Vec::new(),
-        parameters: vec![Parameter {
-            name: "n".into(),
-            ty: Some(TypeExpr::named("int")),
-            inline_constraint: false,
-        }],
-        return_type: Some(TypeExpr::named("int")),
-        body: Expr::Identifier("n".into()),
-        effects: Vec::new(),
-        effect_tail: None,
-        effect_row_present: false,
-        doc: None,
-        position: None,
-    };
-    // Pipe, non-call form: `10 |> inc` applies `inc(10)`.
-    let bare_pipe = bind(
-        "piped",
-        Expr::Pipe {
-            left: Box::new(Expr::Integer(10)),
-            right: Box::new(Expr::Identifier("inc".into())),
-        },
-    );
-    // Pipe, call form: `10 |> inc(0)` prepends `10`, becoming `inc(10, 0)`
-    // (an arity mismatch — but the call-form branch is what we exercise).
-    let call_pipe = bind(
-        "call_piped",
-        Expr::Pipe {
-            left: Box::new(Expr::Integer(10)),
-            right: Box::new(Expr::Call {
-                function: Box::new(Expr::Identifier("inc".into())),
-                arguments: vec![Expr::Integer(0)],
-                named_arguments: Vec::new(),
-            }),
-        },
+fn pipe_lowering_and_update_ast_node() {
+    use osprey_ast::{Expr, FieldAssignment, Program};
+    // The parser lowers `|>` into `Expr::Call`; check both bare and call forms
+    // through source, and build `Expr::Update` directly for a non-record write.
+    ok("fn inc(n: int) -> int = n\nlet piped = 10 |> inc\n");
+    bad_with(
+        "fn inc(n: int) -> int = n\nlet call_piped = 10 |> inc(0)\n",
+        "This call passes 2 arguments, but the function takes 1. Pass exactly 1.",
     );
     // `Expr::Update` over a non-record binding is a field write on an
     // `int`, rejected like the read would be ([TYPE-RECORD-UPDATE]); it
@@ -68,23 +36,14 @@ fn pipe_and_update_ast_nodes() {
         },
     );
     let prog = Program {
-        statements: vec![
-            inc,
-            bind("n", Expr::Integer(2)),
-            bare_pipe,
-            call_pipe,
-            update,
-        ],
+        statements: vec![bind("n", Expr::Integer(2)), update],
         doc: None,
     };
-    // Only the deliberate pipe arity mismatch and the update are expected.
     let errs = check_program(&prog);
     assert!(
         errs.iter().all(|e| e
             .message
-            .contains("This call passes 2 arguments, but the function takes 1. Pass exactly 1.")
-            || e.message
-                .contains("`int` is not a record, so it has no field `x`")),
+            .contains("`int` is not a record, so it has no field `x`")),
         "unexpected errors: {errs:?}"
     );
     assert!(

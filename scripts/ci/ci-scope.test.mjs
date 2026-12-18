@@ -53,23 +53,43 @@ const cases = [
   ['benchmark harness script only', ['src/toolchain/benchmarks/run.sh'], false, false, true, false],
 ]
 for (const [label, files, code, book, benchmarks, programs] of cases) {
-  test(label, () => assert.deepEqual(classify(files), { code, website: false, book, benchmarks, programs }))
+  test(label, () => assert.deepEqual(classify(files), { code, website: false, book, benchmarks, programs, site: true }))
 }
 
+// Plans and agent instructions are the only files the website never reads; anything else, a new
+// docs folder included, runs its E2E suite (fails closed).
+test('only plans and agent instructions skip the website suite', () => {
+  for (const files of [['docs/plans/delivery/ci-reliability.md'], ['.agents/rules/ci.md', '.agents/skills/release/SKILL.md'],
+    ['AGENTS.md', 'CLAUDE.md', '.claude/CLAUDE.md'], ['docs/plans/README.md', 'AGENTS.md']]) {
+    assert.equal(classify(files).site, false, files.join(' '))
+    assert.equal(classify(files).code, false, files.join(' '))
+  }
+  for (const files of [['docs/plans/x.md', 'docs/specs/language/0007-PatternMatching.md'], ['docs/tutorials/intro.md'],
+    ['README.md'], ['docs/new-section/page.md'], ['.agents/rules/ci.md', 'scripts/ci/ci-scope.mjs'], ['docs/plans.md']]) {
+    assert.equal(classify(files).site, true, files.join(' '))
+  }
+})
+
 test('website content skips compiler checks but the embedded grammar never does', () => {
-  assert.deepEqual(classify(['src/toolchain/website/src/benchmarks.md']), { code: false, website: true, book: false, benchmarks: false, programs: false })
+  assert.deepEqual(classify(['src/toolchain/website/src/benchmarks.md']), { code: false, website: true, book: false, benchmarks: false, programs: false, site: true })
   assert.equal(classify(['src/toolchain/website/src/js/osprey-grammar.mjs']).code, true)
 })
 
 test('mixed content and compiler changes retain every applicable check', () => {
   assert.deepEqual(classify(['docs/book/book.json', 'src/toolchain/benchmarks/run.sh', 'src/toolchain/compiler/runtime/memory.c']),
-    { code: true, website: false, book: true, benchmarks: true, programs: false })
+    { code: true, website: false, book: true, benchmarks: true, programs: false, site: true })
 })
 
 test('all workflows use the shared classifier and content checks remain required', () => {
   const windows = readFileSync('.github/workflows/ci-windows.yml', 'utf8')
   assert.equal(ciText.split('uses: ./.github/actions/detect-ci-scope').length - 1, 2)
-  assert.match(windows, /uses: \.\/\.github\/actions\/detect-ci-scope/)
+  // Windows reads ci.yml's classification as an input instead of classifying again; a manual run tests everything.
+  assert.doesNotMatch(windows, /detect-ci-scope|^  changes:/m)
+  assert.match(windows, /workflow_call:\n    inputs:\n      code:\n        type: string\n        default: 'true'\n/)
+  assert.match(ciJob('windows'), /needs: changes\n[\s\S]*with:\n      code: \$\{\{ needs\.changes\.outputs\.code \}\}/)
+  for (const name of ['windows-build', 'windows-core', 'windows-core-arc', 'windows-disciplines', 'windows-ferroui']) {
+    assert.match(job(name, '.github/workflows/ci-windows.yml'), /^    if: \$\{\{ inputs\.code != 'false' \}\}$/m, name)
+  }
   assert.match(ciText, /python3 src\/toolchain\/benchmarks\/test_merge_results.py --tooling-only/)
   assert.match(ciText, /make -C docs\/book check-examples/)
   assert.match(ciText, /make -C docs\/book check\n/)
@@ -85,6 +105,41 @@ test('build and check-programs gate on the programs output too', () => {
     assert.match(conditional, /needs\.changes\.outputs\.code == 'true'/, name)
   }
   assert.match(ciText, /^      programs: \$\{\{ steps\.filter\.outputs\.programs \}\}$/m)
+})
+
+// [CI-CACHE-MAIN] A merge that changes no code reseeds nothing: every cache key hashes code paths only.
+test('main reseeds its caches only after a merge that changed code', () => {
+  const cacheMainFile = '.github/workflows/cache-main.yml'
+  const cacheMain = readFileSync(cacheMainFile, 'utf8')
+  const seeding = [...cacheMain.slice(cacheMain.indexOf('\njobs:\n')).matchAll(/^  ([a-z-]+):\n/gm)].map(([, name]) => name).filter((name) => name !== 'changes')
+  assert.deepEqual(seeding, ['linux', 'macos', 'windows', 'proof-tools'])
+  assert.match(job('changes', cacheMainFile), /uses: \.\/\.github\/actions\/detect-ci-scope\n\s+id: filter/)
+  // The Lean proof tools live under src/toolchain/benchmarks/proof/tools: seeded under the key every proof leg restores.
+  const proofTools = job('proof-tools', cacheMainFile)
+  assert.match(proofTools, /^    needs: changes\n    if: \$\{\{ needs\.changes\.outputs\.benchmarks == 'true' \}\}$/m)
+  const key = (text) => text.match(/key: (proof-tools-\$\{\{ runner\.os \}\}-\$\{\{ hashFiles\([^\n]+\) \}\})\n/)?.[1]
+  assert.ok(key(ciJob('test-proof')), 'test-proof restores the proof tools by key')
+  assert.equal(key(proofTools), key(ciJob('test-proof')))
+  assert.match(proofTools, /lake build lean4export lean4checker IdImp/)
+  for (const name of seeding.filter((name) => name !== 'proof-tools')) {
+    assert.match(job(name, cacheMainFile), /^    needs: changes\n    if: \$\{\{ needs\.changes\.outputs\.code == 'true' \}\}$/m, name)
+  }
+  // A push is diffed against the commit main held before it; a new branch or dispatch classifies everything.
+  const action = readFileSync('.github/actions/detect-ci-scope/action.yml', 'utf8')
+  assert.match(action, /PUSH_BEFORE: \$\{\{ github\.event\.before \}\}/)
+  assert.match(action, /elif \[\[ "\$GITHUB_EVENT_NAME" == push && ! "\$\{PUSH_BEFORE:-0\}" =~ \^0\+\$ \]\]; then\n +git fetch --no-tags --depth=1 origin "\$PUSH_BEFORE"\n +git diff --no-renames --name-only -z "\$PUSH_BEFORE" HEAD -- \| node scripts\/ci\/ci-scope\.mjs\n/)
+})
+
+// [PROOF-COVERAGE-RATCHET] The Lean proof sources live under src/toolchain/benchmarks/proof, a `benchmarks`
+// change: every job that needs `build` and runs on benchmarks must find `build` running too, or it skips.
+test('a job gated on benchmarks never waits on a build that skips them', () => {
+  const buildIf = ciJob('build').match(/^    if: (.+)$/m)[1]
+  for (const name of ['test-proof', 'test-proof-coverage']) {
+    const body = ciJob(name)
+    assert.match(body, /needs\.changes\.outputs\.benchmarks == 'true'/, name)
+    assert.match(body, /needs: \[changes, build[,\]]/, name)
+    assert.match(buildIf, /needs\.changes\.outputs\.benchmarks == 'true'/, `build skips the benchmarks ${name} runs on`)
+  }
 })
 
 test('extension tests receive and reuse the build job\'s complete bundle', () => {
@@ -237,23 +292,99 @@ test('the UI suites, the proof workbench and GPUI live in Osprey Native [REPO-SP
   }
 })
 
-test('CIRCUIT BREAKER (#561): no CI job lays a split repository or runs its canaries', () => {
-  // [REPO-SPLIT-CANARY] Osprey Native, Perception and the package manager are out of CI until each
-  // builds with the new error model; restoring them closes #561.
-  assert.equal(makeRecipe('ci').filter((line) => line === '$(MAKE) test').length, 1)
-  assert.ok(!testRecipe.some((line) => /downstream|_canaries|_test_registry|targets\/tests synth/.test(line)), testRecipe.join('\n'))
-  for (const file of ['ci.yml', 'ci-windows.yml', 'cache-main.yml', 'release.yml']) {
-    const text = readFileSync(`.github/workflows/${file}`, 'utf8')
-    assert.doesNotMatch(text, /actions\/downstream|_canaries|test-canary|windows-canaries|part: Canaries/, file)
+// [REPO-SPLIT-CANARY-FLUTTER-AI] [EXAMPLES-CANARY] osprey-ai, osprey-flutter and osprey-examples build with this compiler:
+// a few of the first two's suites and every example's checks run on code changes.
+test('the Flutter, AI and examples canaries run their repositories own checks against the build artifact', () => {
+  const job = ciText.slice(ciText.indexOf('\n  test-split-canaries:\n'))
+  const body = job.slice(0, job.indexOf('\n\n'))
+  assert.match(body, /needs: \[changes, build\]/)
+  assert.match(body, /if: \$\{\{ needs\.changes\.outputs\.code == 'true' \}\}/)
+  assert.match(body, /name: osprey-build/)
+  assert.match(body, /run: make split-canaries$/)
+  assert.match(ciText, /\n      - test-split-canaries\n/, 'the root CI job needs it')
+  assert.deepEqual(makeRecipe('split-canaries'), ['bash scripts/ci/split-canaries.sh target/release/osprey'])
+  const script = readFileSync('scripts/ci/split-canaries.sh', 'utf8')
+  assert.match(script, /osprey-ai\) only=\(einops vector-search\)/)
+  assert.match(script, /osprey-flutter\) only=\(flutter_counter\)/)
+  assert.match(script, /downstream\.sh" --checkout-only/)
+  assert.match(script, /make setup COMPILER="\$compiler" && python3 scripts\/test\.py --compiler "\$compiler" --only/)
+  assert.match(script, /set -- osprey-ai osprey-flutter osprey-examples$/m, 'every example runs by default')
+  assert.match(script, /OSPREY_AST="\$root\/src\/toolchain\/schemas\/ast\.td" scripts\/test\.sh "\$compiler"/)
+})
+
+// [REPO-SPLIT-CANARY-BREAKER] A tripped canary is skipped loudly, only with the issue tracking its repository's fix,
+// and every canary runs through the breaker; an untripped one runs as before.
+test('the canary circuit breaker skips only named canaries, each with its tracking issue', () => {
+  const names = ['casting', 'packages', 'perception', 'osprey-ai', 'osprey-flutter', 'osprey-examples']
+  const tripped = readFileSync('scripts/ci/canary-breaker.txt', 'utf8').split('\n')
+    .filter((line) => line.trim() && !line.startsWith('#'))
+  for (const line of tripped) {
+    const [name] = line.split(/\s+/)
+    assert.ok(names.includes(name), `${name} is a canary`)
+    assert.match(line, /# osprey#\d+: \S/, `${name} names the issue tracking its fix`)
+    const run = spawnSync('bash', ['scripts/ci/canary-breaker.sh', name], { encoding: 'utf8' })
+    assert.equal(run.status, 0)
+    assert.match(run.stdout, new RegExp(`^BREAKER ${name}: tripped, skipped \\(osprey#\\d+: `))
   }
-  // The canaries stay runnable by hand against migrated downstream branches.
+  for (const name of names.filter((n) => !tripped.some((line) => line.split(/\s+/)[0] === n))) {
+    const run = spawnSync('bash', ['scripts/ci/canary-breaker.sh', name], { encoding: 'utf8' })
+    assert.equal(run.status, 1, `${name} runs`)
+    assert.equal(run.stdout, '')
+  }
+  assert.equal(spawnSync('bash', ['scripts/ci/canary-breaker.sh'], { encoding: 'utf8' }).status, 1, 'a name is required')
+  const targets = readFileSync('src/toolchain/targets/tests/Makefile', 'utf8')
+  for (const app of ['casting', 'packages', 'perception']) {
+    const recipe = targets.slice(targets.indexOf(`\n${app}: _runtime\n`)).split('\n\n')[0]
+    assert.match(recipe, /\t\$\(quiet_breaker\) \$\(COMPILER_BUILD\)\n\t\$\(breaker\) /, `${app} runs through the breaker`)
+  }
+  assert.match(readFileSync('scripts/ci/split-canaries.sh', 'utf8'),
+    /if bash "\$root\/scripts\/ci\/canary-breaker\.sh" "\$name"; then continue; fi\n +bash "\$root\/scripts\/ci\/downstream\.sh"/)
+})
+
+// [EXAMPLES-CANARY] The showcase examples and the AST map live in osprey-examples; the tests that read them
+// read its clone in target/downstream, never a copy here.
+test('the showcase examples live in osprey-examples, and their readers use its clone', () => {
+  for (const path of ['src/osprey/examples/cleanarch_todo', 'src/osprey/examples/cms', 'src/osprey/examples/graphics',
+    'src/osprey/examples/handlers', 'src/osprey/examples/ios', 'src/osprey/examples/talon', 'src/osprey/examples/tui',
+    'src/osprey/examples/statefulhttp', 'src/osprey/examples/tensor_backends', 'src/osprey/examples/projects',
+    'src/osprey/examples/profiling', 'scripts/ast-compare', 'docs/designs/ast-comparison']) {
+    assert.equal(spawnSync('git', ['ls-files', path], { encoding: 'utf8' }).stdout, '', `${path} lives in osprey-examples`)
+  }
+  assert.deepEqual(makeRecipe('_checkout_examples'), ['bash scripts/ci/downstream.sh --checkout-only osprey-examples'])
+})
+
+// [REPO-SPLIT-CANARY] #561: Osprey Native, Perception and the package manager are laid from their main
+// branches and their app smoke canaries run on Linux, macOS and Windows on every code change.
+test('the app smoke canaries run on Linux, macOS and Windows under the root CI check', () => {
+  assert.equal(makeRecipe('ci').filter((line) => line === '$(MAKE) test').length, 1)
   assert.deepEqual(makeRecipe('_canaries'), ['$(MAKE) -k -C src/toolchain/targets/tests casting perception packages OSPREY_PREBUILT=1'])
   assert.ok(makeRecipe('canaries').includes('$(MAKE) _canaries'))
   assert.deepEqual(makeRecipe('downstream'), ['bash scripts/ci/downstream.sh'])
+  const windowsText = readFileSync('.github/workflows/ci-windows.yml', 'utf8')
+  const jobs = [['linux', ciJob('test-canary'), /run: make _canaries$/m],
+    ['macos', ciJob('test-apple'), /- part: Canaries\n +minutes: \d+\n +run: make _canaries\n/],
+    ['windows', windowsText.slice(windowsText.indexOf('\n  windows-canaries:\n')), /run: make _canaries OSPREY_PREBUILT=1 CC=gcc AR=ar$/m]]
+  for (const [platform, job, run] of jobs) {
+    assert.match(job, run, platform)
+    for (const name of ['osprey-native', 'osprey-packages', 'perception']) {
+      assert.match(job, new RegExp(`uses: \\./\\.github/actions/downstream\\n +(?:if: [^\\n]+\\n +)?with:\\n +name: ${name}\\n`), `${platform} lays ${name}`)
+    }
+  }
+  assert.match(ciText, /\n      - test-canary\n/, 'the root CI job needs the Linux canaries')
+  assert.match(windowsText, /\n  windows-canaries:\n    name: Windows Canaries\n    needs: windows-build\n    if: \$\{\{ inputs\.code != 'false' \}\}\n/)
+  for (const file of ['ci.yml', 'ci-windows.yml', 'Makefile']) {
+    const text = readFileSync(file === 'Makefile' ? file : `.github/workflows/${file}`, 'utf8')
+    assert.doesNotMatch(text, /CIRCUIT BREAKER \(#561/, `${file} still has the #561 breaker`)
+  }
   const action = readFileSync('.github/actions/downstream/action.yml', 'utf8')
   assert.match(action, /repository: Nimblesite\/\$\{\{ inputs\.name \}\}\n +ref: main\n/)
   assert.ok(!existsSync('scripts/ci/downstream.json'), 'no pins file')
   assert.match(readFileSync('scripts/ci/downstream.sh', 'utf8'), /--branch main/)
+  // A split repository's files are laid only on a CI runner, never over a developer's checkout.
+  const refused = spawnSync('bash', ['scripts/ci/downstream.sh', 'osprey-native'], { encoding: 'utf8', env: { ...process.env, CI: '' } })
+  assert.equal(refused.status, 2, refused.stderr)
+  assert.match(refused.stderr, /lays split repositories only in CI/)
+  assert.ok(!existsSync('src/osprey/examples/casting'), 'nothing was laid')
 })
 
 test('coverage identifies failed or skipped report producers before downloading artifacts', () => {
@@ -309,7 +440,7 @@ test('malformed detection input fails the gate instead of skipping required jobs
   assert.notEqual(run('docs/book/book.json').status, 0)
   const paths = Array.from({ length: 8000 }, (_, index) => `docs/book/manuscript/chapter ${index}.md`)
   assert.equal(run(`${paths.join('\0')}\0`).status, 0)
-  assert.match(readFileSync(env.GITHUB_OUTPUT, 'utf8'), /^code=false\nwebsite=false\nbook=true\nbenchmarks=false\nprograms=false\n$/)
+  assert.match(readFileSync(env.GITHUB_OUTPUT, 'utf8'), /^code=false\nwebsite=false\nbook=true\nbenchmarks=false\nprograms=false\nsite=true\n$/)
 }))
 
 // A workspace of `crates/one`, `crates/two` and `outside`, a member beyond
@@ -391,7 +522,7 @@ test('Rust coverage reports the two deferred Dart paths and enforces equivalent 
 })
 
 test('package coverage preserves the complete test recipe and checks without rerunning suites', () => {
-  for (const target of ['_test_packages', '_coverage_check_packages', '_test_python_app_ports', '_conformance-gc',
+  for (const target of ['_test_packages', '_coverage_check_packages', '_conformance-gc',
     '_conformance-arc', '_test_profiler', '_test_vscode_extension', '_coverage_check_vscode_extension', '_test_bench_tools']) {
     assert.equal(testRecipe.filter((line) => line === `$(MAKE) ${target}`).length, 1, target)
   }
@@ -459,8 +590,8 @@ test('CIRCUIT BREAKER (#561): Rust reads the registry inventory and skips only d
     'the_daw_renderer_exits_one_on_every_failure_and_zero_when_it_writes', 'assembled_native_app_type_checks',
     'package_docs_export_the_signal_flow_package_with_its_ui_dependency'])
   assert.match(testsMk, /^_checkout_registry_inventory:\n\tbash scripts\/ci\/downstream\.sh --checkout-only osprey-packages$/m)
-  assert.match(testsMk, /^_test_rust: _runtime_wasm_direct _checkout_registry_inventory$/m)
-  assert.match(testsMk, /^_test_rust_shard: _runtime_wasm_direct \$\(if \$\(filter rest,\$\(RUST_SHARD\)\),_checkout_registry_inventory\)$/m)
+  assert.match(testsMk, /^_test_rust: _runtime_wasm_direct _checkout_registry_inventory _checkout_examples$/m)
+  assert.match(testsMk, /^_test_rust_shard: _runtime_wasm_direct _checkout_examples \$\(if \$\(filter rest,\$\(RUST_SHARD\)\),_checkout_registry_inventory\)$/m)
   assert.match(testsMk, /^RUST_SHARD_ARGS_rest := .*\$\(RUST_SKIP_DOWNSTREAM\)\)$/m)
   assert.doesNotMatch(rustJob, /actions\/downstream|Install DAW render tools/)
 })
@@ -504,34 +635,14 @@ test('C runtime coverage consumes reports from a single instrumented test run', 
   assert.match(coverageJob, /run: make _coverage_check_c_runtime/)
 })
 
-test('application ports have an independent complete backend gate', () => {
-  assertCodeJob('test-python-app-ports', /run: make _test_python_app_ports/)
-})
-
-// [CI-GPT2-PARITY] The GPT-2 cross-flavor parity test is #[ignore]d for its checkpoint, so the
-// Rust shards never run it: the dedicated job must restore the checkpoint from cache before it
-// downloads one, save it only after that download, and run the ignored test by its exact name.
-// `--exact` on a renamed test runs nothing and passes, so the name the recipe passes is held to the
-// #[ignore]d test in the source.
-test('the ignored GPT-2 parity test runs in CI from a cached checkpoint, by name', () => {
-  const parity = assertCodeJob('test-gpt2-parity', /run: make _test_gpt2_parity\s*$/m)
-  assert.match(parity, /- name: GPT-2 checkpoint\n\s+uses: \.\/\.github\/actions\/gpt2-weights\n\s+- name: Python-flavor generator parity/)
-  // [CI-CACHE-MAIN] main seeds the checkpoint, so a new PR restores it instead of downloading 550 MB.
-  assert.match(readFileSync('.github/workflows/cache-main.yml', 'utf8'), /uses: \.\/\.github\/actions\/gpt2-weights$/m)
-  const weights = readFileSync('.github/actions/gpt2-weights/action.yml', 'utf8')
-  assert.match(weights, /- name: Restore\n\s+id: restore\n\s+uses: actions\/cache\/restore@[0-9a-f]{40} # v[\d.]+\n\s+with:\n\s+path: src\/osprey\/examples\/llms\/gpt2\/weights\n\s+key: gpt2-weights-/)
-  assert.match(weights, /- name: Download on a miss\n\s+if: steps\.restore\.outputs\.cache-hit != 'true'\n\s+shell: bash\n\s+run: make _gpt2_weights\n\s+- name: Save\n\s+if: steps\.restore\.outputs\.cache-hit != 'true'\n\s+uses: actions\/cache\/save@[0-9a-f]{40} # v[\d.]+/)
-  // curl doubles its wait after each HTTP 429: 8 retries last over 4 minutes, where 3 gave up after 7 seconds.
-  assert.match(readFileSync('scripts/make/apps.mk', 'utf8'), /^\tcurl -fsSL --retry 8 --retry-max-time 480 -o \$@ \$\(GPT2_SOURCE\)\/\$\*$/m)
-  assert.match(parity, /run: make _test_gpt2_parity\s*$/m)
-  const recipe = makeRecipe('_test_gpt2_parity').join('\n')
-  assert.match(recipe, /cargo test --manifest-path src\/toolchain\/Cargo\.toml --release -p osprey-cli --test cross_flavor_equiv -- --ignored --exact \$\(GPT2_PARITY_TEST\)/)
-  assert.match(testsMk, /^_test_gpt2_parity: _gpt2_weights$/m)
-  assert.deepEqual(makeRecipe('_gpt2_weights'), [])
-  const name = testsMk.match(/^GPT2_PARITY_TEST := ([\w]+)$/m)?.[1]
-  assert.ok(name, 'the recipe must name the test in one variable')
-  const source = readFileSync('src/toolchain/crates/osprey-cli/tests/cross_flavor_equiv.rs', 'utf8')
-  assert.match(source, new RegExp(`#\\[ignore[^\\n]*\\nfn ${name}\\(\\)`), `${name} must be the #[ignore]d test`)
+// [REPO-SPLIT] The Python app ports, GPT-2 parity, Qwen and vendored-Flutter suites run in osprey-ai's
+// and osprey-flutter's own CI; only their canaries run here.
+test('the moved Flutter and AI suites run in their own repositories', () => {
+  const workflows = readdirSync('.github/workflows').map((name) => readFileSync(`.github/workflows/${name}`, 'utf8')).join('\n')
+  for (const gone of [/test-python-app-ports/, /test-gpt2-parity/, /gpt2-weights/, /test-qwen/, /_test_flutter|flutter-upstream/, /bookstore/]) {
+    assert.doesNotMatch(workflows, gone, String(gone))
+  }
+  assert.ok(!existsSync('.github/actions/gpt2-weights'), 'the GPT-2 weights action moved to osprey-ai')
 })
 
 registerProofContracts(ciJob('test-proof'))

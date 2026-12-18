@@ -122,7 +122,7 @@ ok 4 - dispatch: doctor on a broken host
 # tests=98 passed=98 failed=0 skipped=0
 ```
 
-For an ML-flavor spy, see [`accounts.test.ospml`](https://github.com/Nimblesite/osprey/blob/main/src/osprey/examples/talon/backend/test/accounts.test.ospml). Its `guardCase` handler sets `touched` if storage is called, and the test asserts it stays `false` for an invalid payment.
+For an ML-flavor spy, see [`accounts.test.ospml`](https://github.com/Nimblesite/osprey-examples/blob/main/src/osprey/examples/talon/backend/test/accounts.test.ospml). Its `guardCase` handler sets `touched` if storage is called, and the test asserts it stays `false` for an invalid payment.
 
 ## Python flavor
 
@@ -371,7 +371,7 @@ stopped: another install holds osprey.toml
 - `busy` does not resume. The install stops at its first line, nothing is written, and the caller gets the reason as an ordinary value. There is no exception to catch.
 - A test installs `busy` to check the "already running" path without starting two processes.
 
-[`@osprey/numpy`](https://github.com/Nimblesite/osprey/blob/main/src/osprey/packages/numpy/src/errors.py) stops work the same way: its `ValueError.fail` is a control operation, so a shape mismatch deep inside a matrix product stops the whole calculation and the caller receives numpy's error message as a `Error`.
+[`@osprey/numpy`](https://github.com/Nimblesite/osprey-ai/blob/main/src/osprey/packages/numpy/src/errors.py) stops work the same way: its `ValueError.fail` is a control operation, so a shape mismatch deep inside a matrix product stops the whole calculation and the caller receives numpy's error message as a `Error`.
 
 {{ capture("/assets/images/guides/effects-resume.png", "The Playground running the project-lock example: locked osprey.toml, writing osprey.lock, unlocked osprey.toml, installed, then stopped: another install holds osprey.toml.", "The lock example in the Playground: free resumes the install and unlocks after it; busy stops it.", 1440, 780) }}
 
@@ -390,6 +390,6 @@ A `control` handler can stop early, like `busy` above, or resume once on each pa
 
 - [Talon Bank](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/talon) uses handlers for server storage and auditing; its one Native app asks its host for HTTP as a typed capability.
 - [Issue Inbox](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/mobile) turns application requests into commands for its Swift and Android hosts.
-- [Runnable handler examples](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/handlers) cover factories, control flow, return clauses and static selection.
+- [Runnable handler examples](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/handlers) cover factories, control flow, return clauses and static selection.
 
 [Error handling](/docs/error-handling/) covers `Result`, `use`, and safe math with `try`. [Feature status](/status/#algebraic-effects) lists what remains unfinished. The [effects specification](/spec/0017-algebraiceffects/) defines the full contract.

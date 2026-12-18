@@ -1,5 +1,0 @@
-[project]
-name = "character"
-source_roots = ["../base", "."]
-default_namespace = "graphics"
-entry = "scene.osp"

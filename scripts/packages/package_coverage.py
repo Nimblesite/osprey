@@ -34,7 +34,7 @@ from package_coverage_evidence import (
 )
 from package_coverage_projects import (
     GATED_KINDS, MIN_THRESHOLD, PACKAGES_DIR, PROJECT_KEYS, gate_entries, kind_map_problems, kind_noun, project_dirs,
-    minimum, project_label, unfinished_problem, report_name, required_source_files, own_source_file, own_source_relative,
+    project_label, unfinished_problem, report_name, required_source_files, own_source_file, own_source_relative,
 )
 
 EXIT_OK = 0
@@ -89,9 +89,9 @@ def validate_entry(root: Path, kind: str, name: str, entry: object, verify_golde
     label = project_label(kind, name)
     if not isinstance(entry, dict):
         return [f"{label}: gate entry must be an object"]
-    floor = minimum(entry)
+    floor = MIN_THRESHOLD
     threshold = entry.get("threshold", floor)
-    problems = [f"{label}: {problem}" for problem in unfinished_problem(kind, name, entry)]
+    problems = [f"{label}: {problem}" for problem in unfinished_problem(entry)]
     if isinstance(threshold, bool) or not isinstance(threshold, (int, float)):
         problems.append(f"{label}: threshold must be numeric")
     elif not floor <= threshold <= MAX_THRESHOLD:
@@ -198,7 +198,7 @@ def percentage(covered: int, total: int) -> float | None:
 def result_template(name: str, configured: dict) -> dict:
     return {
         "name": name,
-        "threshold": configured.get("threshold", minimum(configured)),
+        "threshold": configured.get("threshold", MIN_THRESHOLD),
         "language": configured["language"],
         "covered": 0,
         "total": 0,

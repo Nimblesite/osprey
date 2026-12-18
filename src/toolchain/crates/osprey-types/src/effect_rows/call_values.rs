@@ -437,49 +437,4 @@ impl Analyzer<'_> {
     pub(super) fn receiver_first<'b>(receiver: &'b Expr, arguments: &'b [Expr]) -> ExprArgs<'b> {
         ExprArgs::with_receiver(receiver, arguments)
     }
-
-    /// `left |> right` answered by `apply` as the call it desugars to: the
-    /// receiver leads a call's arguments, or is a bare callee's one argument.
-    pub(super) fn piped<'b, T>(
-        left: &'b Expr,
-        right: &'b Expr,
-        apply: impl FnOnce(&'b Expr, ExprArgs<'b>, &'b [NamedArgument]) -> T,
-    ) -> T {
-        match right {
-            Expr::Call {
-                function,
-                arguments,
-                named_arguments,
-            } => apply(
-                function,
-                Self::receiver_first(left, arguments),
-                named_arguments,
-            ),
-            _ => apply(right, ExprArgs::new(std::slice::from_ref(left)), &[]),
-        }
-    }
-
-    pub(super) fn pipe_call(
-        &self,
-        left: &Expr,
-        right: &Expr,
-        scope: &[String],
-        env: &CallableEnv,
-    ) -> Summary {
-        Self::piped(left, right, |function, arguments, named| {
-            self.call(function, arguments, named, scope, env)
-        })
-    }
-
-    pub(super) fn pipe_value(
-        &self,
-        left: &Expr,
-        right: &Expr,
-        scope: &[String],
-        env: &CallableEnv,
-    ) -> Option<Value> {
-        Self::piped(left, right, |function, arguments, named| {
-            self.call_value(function, arguments, named, scope, env)
-        })
-    }
 }

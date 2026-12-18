@@ -16,7 +16,7 @@ A policy is a function that installs a handler around a callback; inside a block
 
 This is the normative effects contract shared by Default, ML and Python flavors, including staging and continuations. Examples below use Default and ML; [Python Flavor Syntax](0041-PythonFlavorSyntax.md#effect-declarations--flavor-python-effect) specifies Python's supported effect and handler notation. Delivery status and independent comparisons belong
 to [the effects plan](../../plans/safety/algebraic-effects-and-structured-concurrency.md); the
-[runnable guide](../../../src/osprey/examples/handlers/README.md) identifies what the current
+[runnable guide](https://github.com/Nimblesite/osprey-examples/blob/main/src/osprey/examples/handlers/README.md) identifies what the current
 prototype can execute.
 
 ## Worked example: bounded retries [EFFECT-WORKFLOW-RESILIENCE]

@@ -10,7 +10,7 @@
 # floor. Without this line the archive is whatever an earlier target happened to
 # leave behind, so a plain `make clean && make ci` fails on a coverage number
 # that says nothing about the code that changed. Build what the gate measures.
-_test_rust: _runtime_wasm_direct _checkout_registry_inventory
+_test_rust: _runtime_wasm_direct _checkout_registry_inventory _checkout_examples
 	@echo "==> [rust] running tests with coverage..."
 	@$(MKDIR) $(COVERAGE_DIR) $(LOG_DIR)
 	set -o pipefail && RUST_TEST_THREADS=$${RUST_TEST_THREADS:-4} cargo llvm-cov --manifest-path src/toolchain/Cargo.toml --workspace --profile ci --no-fail-fast --lcov --output-path $(RUST_LCOV) -- $(addprefix --skip ,$(RUST_SKIP_DOWNSTREAM)) 2>&1 | tee $(RUST_LOG)
@@ -28,28 +28,21 @@ RUST_SHARD_ARGS_packages := --test python_packages --test fiber_lifetime -- $(RU
 RUST_SHARD_ARGS_corpus := --test emitted_ir_is_wellformed --test examples_compile --test cross_flavor_ir_equiv --test example_warning_hygiene --test corpus --test annotations_suite -- $(RUST_SHARD_CORPUS)
 RUST_SHARD_ARGS_rest := -- $(addprefix --skip ,$(RUST_SHARD_PACKAGES) $(RUST_SHARD_FIBERS) $(RUST_SHARD_CORPUS) $(RUST_SKIP_DOWNSTREAM))
 
-.PHONY: _checkout_registry_inventory _test_rust_shard
+.PHONY: _checkout_registry_inventory _checkout_examples _test_rust_shard
 _checkout_registry_inventory:
 	bash scripts/ci/downstream.sh --checkout-only osprey-packages
 
-_test_rust_shard: _runtime_wasm_direct $(if $(filter rest,$(RUST_SHARD)),_checkout_registry_inventory)
+# osprey-examples' main in $(EXAMPLES_ROOT) [EXAMPLES-CANARY]: the compiler, formatter and language server
+# tests read its programs (Talon Bank's server, the graphics scenes, the handlers), as do the Apple and
+# Windows host targets.
+_checkout_examples:
+	bash scripts/ci/downstream.sh --checkout-only osprey-examples
+
+_test_rust_shard: _runtime_wasm_direct _checkout_examples $(if $(filter rest,$(RUST_SHARD)),_checkout_registry_inventory)
 	@echo "==> [rust] running shard $(RUST_SHARD) with coverage..."
 	@$(MKDIR) $(COVERAGE_DIR) $(LOG_DIR)
 	set -o pipefail && RUST_TEST_THREADS=$${RUST_TEST_THREADS:-4} cargo llvm-cov --manifest-path src/toolchain/Cargo.toml --workspace --profile ci --no-fail-fast --lcov --output-path $(RUST_LCOV) $(RUST_SHARD_ARGS_$(RUST_SHARD)) 2>&1 | tee $(RUST_LOG)
 
-# [FLAVOR-PYTHON-GPU] The Python-flavor GPT-2 generator prints the Default generator's bytes on every
-# surface this host has (osprey-cli/tests/cross_flavor_equiv.rs). That test is #[ignore]d because it needs
-# the published checkpoint, so no shard above runs it: CI's test-gpt2-parity job restores the checkpoint
-# from cache and runs it here by name. `--release` makes the binary the test spawns (CARGO_BIN_EXE_osprey)
-# target/release/osprey, the one the Build job staged; scripts/ci/ci-scope.test.mjs holds the name to
-# the test, because `--exact` on a renamed test would run nothing and pass [CI-GPT2-PARITY].
-## _test_gpt2_parity: The ignored GPT-2 cross-flavor parity test by name, after _gpt2_weights downloads
-##       the checkpoint once. Expected: `test python_gpt2_generator_output_is_byte_identical_to_the_default_generator ... ok`.
-.PHONY: _test_gpt2_parity
-GPT2_PARITY_TEST := python_gpt2_generator_output_is_byte_identical_to_the_default_generator
-_test_gpt2_parity: _gpt2_weights
-	@echo "==> [gpt2] Python-flavor generator parity with the Default generator..."
-	cargo test --manifest-path src/toolchain/Cargo.toml --release -p osprey-cli --test cross_flavor_equiv -- --ignored --exact $(GPT2_PARITY_TEST)
 
 # Every crate under src/toolchain/crates/ must have a valid threshold and measured lines.
 # Check inventory before results so an omitted crate cannot silently pass.
@@ -264,7 +257,7 @@ C_LIBS_http_runtime_tests = -pthread $(OSSL_LIBS)
 # union, so splitting these tests across transports would lower the number
 # while testing exactly as much.
 C_FLAGS_http_shared_tests = $(OSSL_CFLAGS)
-C_SRC_http_shared_tests = runtime/http_shared_tests.c runtime/http_shared.c runtime/http_fields.c runtime/random_runtime.c
+C_SRC_http_shared_tests = runtime/http_shared_tests.c runtime/http_shared.c runtime/http_fields.c runtime/random_runtime.c $(C_TEST_MEMORY_SRC)
 C_LIBS_http_shared_tests = -pthread $(OSSL_LIBS)
 # Owns websocket_client_runtime.c and websocket_server_runtime.c. Binds real
 # loopback ports (18086/18087) and runs a real accept loop, so it is single
@@ -279,7 +272,7 @@ C_LIBS_net_runtime_tests = -pthread $(OSSL_LIBS)
 # Owns file_server_runtime.c: a plain TCP client against the one-file and folder
 # server on port 0. Windows CI runs it too (_test_file_server), where the server's
 # Winsock start-up lives in http_shared.c.
-FILE_SERVER_WINSOCK = $(if $(MSYSTEM),runtime/http_shared.c runtime/http_fields.c runtime/random_runtime.c)
+FILE_SERVER_WINSOCK = $(if $(MSYSTEM),runtime/http_shared.c runtime/http_fields.c runtime/random_runtime.c $(C_TEST_MEMORY_SRC))
 C_FLAGS_file_server_tests = -DOSP_FILE_SERVER_TEST_WAIT=1 $(if $(MSYSTEM),$(OSSL_CFLAGS))
 C_SRC_file_server_tests = runtime/file_server_tests.c runtime/file_server_link_tests.c runtime/file_server_test_files.c runtime/file_server_runtime.c $(FILE_SERVER_WINSOCK)
 C_LIBS_file_server_tests = -pthread $(if $(MSYSTEM),$(OSSL_LIBS) -lbcrypt -lws2_32)
@@ -506,7 +499,7 @@ _test_profiler:
 # exactly the kind of failure a developer cannot reproduce from a green CI run.
 # Restaging keeps `make test` honest about which compiler it just tested.
 # CI consumes the exact stage-1 bundle; public `make test` builds it first.
-_test_vscode_extension: _vsix_abi _vsix_verify $(EXT_NODE_DEPS)
+_test_vscode_extension: _vsix_abi _vsix_verify _checkout_examples $(EXT_NODE_DEPS)
 	bash scripts/ci/downstream.sh --checkout-only osprey-native
 	@echo "==> [vscode-extension] staging osprey as 'osprey' for LSP integration..."
 	$(MKDIR) target/path-bin
@@ -555,12 +548,6 @@ _coverage_check_vscode_extension:
 # Repo-Specific Targets
 # =============================================================================
 
-# _tui: Build, then launch the interactive TUI demo (live GitHub API browser).
-#       Runs in the current terminal so the raw-mode key reader gets real stdin.
-_tui: build
-	@echo "==> launching TUI demo (live GitHub API browser)"
-	./$(BIN) src/osprey/examples/tui/api_browser.osp --run
-
 # _gpu-demo: Render the gpu* kernel demo (fractal, shaded sphere, composite)
 #            on the host backend [GPU-BACKEND-HOST]; the raster suite uses
 #            gpuScan/gpuFilter, which have no device form yet, so a selected
@@ -569,15 +556,6 @@ _tui: build
 _gpu-demo: build
 	@echo "==> rendering gpu* kernel demo on the host backend (CPU)"
 	./$(BIN) src/osprey/tests/core/gpu/raster.test.$(if $(filter ml,$(FLAVOR)),ospml,osp) --run
-
-# The same suite against an ALREADY-BUILT binary. No prerequisites, so the
-# staged pipeline can run it on the downloaded `osprey-build` artifact. Going
-# through the `bank` suite there rebuilt the whole workspace and then ran `tsc -b`
-# in vscode-extension, whose node_modules that job never installs — three
-# TS2688 errors and a dead stage, for work the build job had already done.
-_bank_test:
-	@echo "==> Bank native tests (osprey test)..."
-	./$(BIN) test src/osprey/examples/talon/backend/test
 
 # _language-test: Run the assertion-driven Default + ML core language corpus.
 _language-test: build
@@ -595,7 +573,6 @@ _lint: $(EXT_NODE_DEPS)
 	python3 scripts/ci/test-release-gate.py
 	python3 scripts/packages/test-package-coverage.py
 	python3 scripts/packages/test-package-coverage-projects.py
-	python3 scripts/packages/test-python-app-ports-contracts.py
 	cargo fmt --manifest-path src/toolchain/Cargo.toml --all --check
 	cargo clippy --manifest-path src/toolchain/Cargo.toml --workspace --all-targets -- -D warnings
 	cd $(EXT_DIR) && npm run lint
@@ -645,16 +622,6 @@ _test_packages:
 
 _coverage_check_packages:
 	python3 scripts/packages/package_coverage.py --compiler $(BIN) --reports $(COVERAGE_DIR)/packages --thresholds $(COVERAGE_THRESHOLDS_FILE)
-
-.PHONY: _test_cleanarch
-# The Clean Architecture todo port's use cases and what-if probes, under GC and ARC. [EXAMPLE-CLEANARCH-INV-TESTS]
-_test_cleanarch:
-	for memory in gc arc; do $(BIN) test src/osprey/examples/cleanarch_todo/test --memory=$$memory || exit 1; done
-
-.PHONY: _test_python_app_ports
-
-_test_python_app_ports:
-	python3 scripts/packages/test-python-app-ports.py --compiler $(BIN)
 
 .PHONY: _test_ferroui _coverage_check_ferroui
 # @osprey/ferroui's suite against the pinned libferroui_capi, headless and (Mac) windowed, GC and ARC. [FERROUI-RAW]

@@ -62,10 +62,9 @@ mod testing;
 mod testkit;
 mod types;
 
-pub use arc::{set_gc_mode, set_ownership_check, Need, OtherUse, SecondOwner};
-pub use error::{CodegenError, Result};
-pub use gpu_kernel::{GpuKernelMode, GPU_KERNELS_ENV};
-pub use llty::{LType, Value};
+pub use arc::{set_gc_mode, set_ownership_check};
+pub use error::Result;
+pub use gpu_kernel::GPU_KERNELS_ENV;
 pub use lower::{
     compile_direct_wasm, compile_host_program, compile_library, compile_program,
     compile_program_arith_trace, compile_program_coverage, compile_program_debug,

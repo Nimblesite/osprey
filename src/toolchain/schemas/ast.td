@@ -630,13 +630,6 @@ union Expr {
         # Source position of the callee, for application diagnostics.
         position: Option<Position>
     }
-    # `a |> b` pipe.
-    Pipe {
-        # Piped value.
-        left: Box<Expr>
-        # Function applied to it.
-        right: Box<Expr>
-    }
     # `obj.field` field access.
     FieldAccess {
         # The record/handle expression.

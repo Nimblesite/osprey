@@ -201,7 +201,8 @@ impl Type {
         /// The `any` top type.
         pub(crate) any = ANY;
         /// The opaque foreign-pointer type [FFI-PTR].
-        pub ptr = PTR;
+        #[cfg(test)]
+        pub(crate) ptr = PTR;
     }
 
     /// A function type from the given parameters to the given return type.
@@ -308,7 +309,7 @@ pub fn any_type_var(ty: &Type, found: &impl Fn(VarId) -> bool) -> bool {
 /// *cannot unify `_` with int*, exactly as a typo would. A rendered type
 /// carrying a hole is therefore a description of what is known, never a
 /// paste-back annotation ([TYPE-RENDER-HOLES] records the caveat).
-pub const HOLE: &str = "_";
+pub(crate) const HOLE: &str = "_";
 
 /// Render a type for a READER: every unsolved variable spelled [`HOLE`], and
 /// every DECLARED record spelled by its name AND its row.
@@ -457,7 +458,7 @@ fn for_reader(ty: &Type) -> Type {
 /// A polymorphic type scheme `forall vars. ty` — the engine of
 /// let-polymorphism: generalize at bindings, instantiate at uses.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Scheme {
+pub(crate) struct Scheme {
     /// The universally quantified type variables.
     pub(crate) vars: Vec<VarId>,
     /// The quantified type body.

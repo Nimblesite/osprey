@@ -16,7 +16,7 @@ use osprey_ast::{
 use crate::TypeWarning;
 
 /// Shared rule identifier for compiler and editor diagnostics.
-pub const REPEATED_LITERAL: &str = "repeated-literal";
+pub(crate) const REPEATED_LITERAL: &str = "repeated-literal";
 
 /// The shortest literal, as written, that is worth naming.
 const MIN_CHARS: usize = 12;
@@ -30,7 +30,7 @@ const SHOWN_CHARS: usize = 32;
 /// Every literal of `program` written [`MIN_COUNT`] or more times, in the
 /// order of each one's first use.
 #[must_use]
-pub fn repeated_literals(program: &Program) -> Vec<TypeWarning> {
+pub(crate) fn repeated_literals(program: &Program) -> Vec<TypeWarning> {
     let mut literals = Literals::default();
     walk_program(program, &mut literals);
     let mut repeated: Vec<&Seen> = literals
@@ -136,7 +136,6 @@ impl Literals {
                     self.mark_escaping(&named.value);
                 }
             }
-            Expr::Pipe { left, .. } => self.mark_escaping(left),
             Expr::TypeConstructor { fields, .. } => {
                 for field in fields {
                     self.mark_escaping(&field.value);

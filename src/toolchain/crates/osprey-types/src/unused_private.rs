@@ -14,11 +14,11 @@ use osprey_ast::{
 use crate::{undocumented::qualified, TypeWarning};
 
 /// Shared rule identifier for compiler and editor diagnostics.
-pub const UNUSED_PRIVATE: &str = "unused-private";
+pub(crate) const UNUSED_PRIVATE: &str = "unused-private";
 
 /// Unreachable private module functions and unread values, in source order.
 #[must_use]
-pub fn unused_privates(program: &Program) -> Vec<TypeWarning> {
+pub(crate) fn unused_privates(program: &Program) -> Vec<TypeWarning> {
     let mut warnings = Vec::new();
     statements(&program.statements, "", &mut warnings);
     warnings

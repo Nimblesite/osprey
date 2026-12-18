@@ -46,11 +46,11 @@ Vigil reviews a Mac for signs of spyware: hidden startup paths in launch definit
 Osprey's HTTP and WebSocket servers run on fibers. Storage and the network sit behind effects, so a test swaps the real database for a fake one.
 
 - [Express on Osprey](/docs/tutorials/express-typescript/): Express applications in TypeScript flavor, compiled to a native binary.
-- Examples: [stateful HTTP](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/statefulhttp), [WebSocket server](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/websocketserver), [PostgreSQL](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/db_postgres) and [Talon Bank's server](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/talon/backend).
+- Examples: [stateful HTTP](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/statefulhttp), [TUI API browser](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/tui) and [Talon Bank's server](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/talon/backend).
 
 ## AI and machine learning
 
-[GPT-2](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/llms/gpt2/python) runs from its published Hugging Face weights, generating text and taking training steps. It is written in Python flavor on Osprey's ports of `numpy`, `torch` and `transformers`.
+[GPT-2](https://github.com/Nimblesite/osprey-ai/tree/main/src/osprey/examples/llms/gpt2/python) runs from its published Hugging Face weights, generating text and taking training steps. It is written in Python flavor on Osprey's ports of `numpy`, `torch` and `transformers`.
 
 **The model's maths is written once; a handler decides whether it runs on the CPU or the GPU.** The model asks for operations such as "multiply these matrices" through an [algebraic effect](/docs/effects/) called `Tensor`. One handler answers with lists on the CPU; another answers with GPU buffers on Metal or OpenCL. `Tensor` is a static effect, so the compiler builds a separate copy of the model for each handler and nothing is looked up at run time.
 
@@ -68,13 +68,13 @@ The GPU handler passes the GPU's `Result` straight back, so a failed product or 
 
 {{ capture("/assets/images/guides/product-metal.png", "The same Osprey matrix product running on Metal and returning first element 7", "The same source on a Metal GPU: the same answer.", 1440, 920) }}
 
-Run it from a built checkout. The first output line names the backend:
+Run it from a built [osprey-ai](https://github.com/Nimblesite/osprey-ai) checkout, after installing Osprey. The first output line names the backend:
 
 ```sh
 make -C src/toolchain/targets/llms gpt2 FLAVOR=python GPU=metal PROMPT="The capital of France is" TOKENS=20
 ```
 
-The compiler checks that both handlers answer every operation with matching types and that GPU kernels perform no effects. A [regression test](https://github.com/Nimblesite/osprey/blob/main/src/osprey/tests/effects/staged/tensor_backends.test.osp) runs a small transformer under both handlers. **Limits:** device-kernel faults currently abort instead of reaching an arithmetic handler, kernels are not fused, and GPU maths can differ from the CPU's in the last digit ([GPU specification](/spec/0034-gpucomputation/)). [GPT-2's README](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/llms/gpt2) has timings.
+The compiler checks that both handlers answer every operation with matching types and that GPU kernels perform no effects. A [regression test](https://github.com/Nimblesite/osprey/blob/main/src/osprey/tests/effects/staged/tensor_backends.test.osp) runs a small transformer under both handlers. **Limits:** device-kernel faults currently abort instead of reaching an arithmetic handler, kernels are not fused, and GPU maths can differ from the CPU's in the last digit ([GPU specification](/spec/0034-gpucomputation/)). [GPT-2's README](https://github.com/Nimblesite/osprey-ai/tree/main/src/osprey/examples/llms/gpt2) has timings.
 
 A Qwen model and an Ollama-compatible server are [in progress](/docs/flavors/#local-llms). See also [Python packages](/docs/flavors/#python-packages).
 

@@ -158,7 +158,7 @@ source_roots = ["src"]
 entry = "src/main.osp"
 "#;
 
-const PORT_IDENTITIES_EXPECTED: &str = "@osprey/flash-attn\n@osprey/rouge-score\n";
+const PORT_IDENTITIES_EXPECTED: &str = "@osprey/ir-lean\n@osprey/issue-graph\n";
 
 const PORT_IDENTITY_SOURCES: [(&str, &str); 5] = [
     (
@@ -260,8 +260,8 @@ fn identityOf(text) = match Manifest::accepted(Manifest::parse(text)) {
 }
 
 fn main() = {
-    print(identityOf(readFile("src/osprey/packages/flash_attn/osprey.toml") ?: ""))
-    print(identityOf(readFile("src/osprey/packages/rouge_score/osprey.toml") ?: ""))
+    print(identityOf(readFile("src/osprey/packages/ir_lean/osprey.toml") ?: ""))
+    print(identityOf(readFile("src/osprey/packages/issue_graph/osprey.toml") ?: ""))
 }
 "#,
     ),

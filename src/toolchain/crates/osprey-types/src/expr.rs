@@ -139,7 +139,6 @@ impl Checker {
                 arguments,
                 named_arguments,
             } => self.infer_call(e, function, arguments, named_arguments, env),
-            Expr::Pipe { left, right } => self.infer_pipe(left, right, env),
             Expr::FieldAccess { target, field } => self.infer_field_access(target, field, env),
             Expr::MethodCall { .. } => match crate::methods::parts(e) {
                 Some(parts) => self.infer_method_call(e, parts, env),

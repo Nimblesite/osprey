@@ -417,6 +417,10 @@ Primitive spellings are case-sensitive.
 | `Map<K, V>`      | Immutable key/value collection                                     |
 | `Iterator<T>`    | Opaque range pipeline (see [Iterators](0010-LoopConstructsAndFunctionalIterators.md)) |
 
+### Built-in type names are reserved — [TYPE-BUILTIN-NAMES]
+
+A program cannot declare a file-scope type named after a built-in type, in any flavor (`type`, `class` or `interface`): a primitive (`int`, every sized width such as `int8` or `float32`, `float`, `string`, `bool`, `any`, `never`) or `Unit`, `List`, `Map`, `Iterator`, `Fiber`, `Channel`, `Ptr`, `SignalSnapshot`, `GpuBuffer`, `Capability` or `DaemonToken`. A type inside a `namespace` may take one of these names: its name is qualified by the namespace, so it never meets the built-in. The compiler reports the declaration: "`Unit` is a built-in type, so a type with that name would be mistaken for it. Rename this type." Each of these names already means a built-in type, and a declaration that shared one was treated as that type. A record named `Unit` was stored as the unit word, so a list of them was built as a list of scalars and the memory manager freed records the list still held ([#672](https://github.com/Nimblesite/osprey/issues/672)). `Function` stays declarable ([TYPE-ANY-FAMILY]), and the prelude's own types (`Option`, `ArithFault` and the rest) attach only to programs that do not declare them.
+
 Mixed arithmetic between `int` and `float` promotes the `int` to `float`; that is the only implicit numeric conversion ([TYPE-NUMERIC-SAME-TYPE](#one-type-per-operation--type-numeric-same-type)). Integer `+`, `-`, `*`, `%`, and unary `-` have the operand's integer type; `/` has type `float` for every integer type; floating-point `+`, `-`, `*`, `/` and unary `-` have the operand's float type. Arithmetic is checked: no trap, no panic, no silent wrap, no unspecified value, and no undischarged fault ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked), [ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
 
 ### The `never` type — [TYPE-NEVER-BOTTOM]
@@ -1522,7 +1526,13 @@ Usage is resolved by lexical binding identity. A shadowing declaration cannot co
 
 Names beginning with `_` explicitly opt out. Module and top-level declaration names are excluded because they can be used through exports or native entry points; a private module member is checked by [TYPE-WARNINGS-UNUSED-PRIVATE] instead. Parameters in their function bodies are still checked. Pattern binders inside a top-level expression remain local to that expression and are checked normally. Foreign declarations, effect operation declarations and signature members have no body to analyze and do not receive unused-parameter warnings. Compiler-generated curry or annotation-checking bindings are not user declarations and must not be reported as unused variables. An invalid program receives no speculative unused-symbol warnings.
 
+A method's receiver parameter `this`, which the Dart flavor adds to every lowered instance method, is part of the calling convention: it is never reported as an unused parameter.
+
 Unused warnings offer no automatic deletion: an unread binding can still evaluate an effectful initializer, and a parameter can be part of a call contract. Removing either would require a separate proof.
+
+### Bundled library code is not the user's `[TYPE-WARNINGS-BUNDLED]`
+
+Code the compiler bundles or synthesizes into a program is the compiler's, not the user's, so no lint reports it: no redundant annotation, unused binding, namespace-folder spread warning or undocumented export in it ever reaches the user. Today that covers the Dart flavor's `dart_core` namespace (`dart:core` and `dart_core::Errors`, even when emitted across multiple folders) and every type annotation synthesized by Dart lowering (mutable-store runners `__store`/`__acc`/`__item`, cascades `__dart#cascade`, typed list/cast/nullable helpers, lowered receivers and constructor helpers, #664, #687). Diagnostics always render types and symbols in source form, never internal `__osp_…` linkage names.
 
 ## Unused private module members `[TYPE-WARNINGS-UNUSED-PRIVATE]`
 

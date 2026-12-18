@@ -21,7 +21,7 @@ GATED_KINDS = tuple(PROJECT_KEYS)
 UNPUBLISHED = frozenset(
     line for line in (Path(__file__).resolve().parents[2] / PACKAGES_DIR / "unpublished.txt").read_text().splitlines() if line and not line.startswith("#")
 )
-"""Unpublished packages (src/osprey/packages/unpublished.txt): internal tools (`issue_graph`, [ISSUE-GRAPH-CI]) and the deferred Flutter port (#504)."""
+"""Unpublished packages (src/osprey/packages/unpublished.txt): internal tools (`issue_graph`, [ISSUE-GRAPH-CI])."""
 OWN_GATE = frozenset({"ferroui"})
 """Packages gated by their own `projects.<name>.<name>` entry, from a CI job that has their native library
 (@osprey/ferroui: test-ferroui with libferroui_capi, scripts/tests/ferroui_coverage.py) [FERROUI-RAW]."""
@@ -185,15 +185,6 @@ def required_source_files(root: Path, kind: str, name: str) -> set[str]:
     return set(files)
 
 
-UNFINISHED_ALLOWED = frozenset({(PACKAGES_DIR, "transformers")})
-"""The only projects the user approved to drop the floor; any other `unfinished` key is a config error."""
-
-
-def unfinished_problem(kind: str, name: str, entry: dict) -> list[str]:
-    allowed = entry.get("unfinished") is True and (kind, name) in UNFINISHED_ALLOWED
-    return [] if entry.get("unfinished", False) is False or allowed else ["unfinished may only be true, and only for transformers"]
-
-
-def minimum(entry: dict) -> int:
-    """An allowlisted `"unfinished": true` project still reports coverage but has no 90% floor."""
-    return 0 if entry.get("unfinished") is True else MIN_THRESHOLD
+def unfinished_problem(entry: dict) -> list[str]:
+    """No project may drop the 90% floor: an `unfinished` key is a config error (#352)."""
+    return ["unfinished is not allowed: every project keeps the 90% floor"] if "unfinished" in entry else []

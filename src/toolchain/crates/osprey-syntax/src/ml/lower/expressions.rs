@@ -326,7 +326,7 @@ pub(in crate::ml) fn lower_binary(op: &str, left: MlExpr, right: MlExpr, pos: Po
         return pipe_into(left, right);
     }
     if op == crate::ml::parser::ELVIS_OP {
-        return result_default(left, right);
+        return crate::desugar::result_default(left, right);
     }
     Expr::Binary {
         position: Some(pos),
@@ -363,12 +363,6 @@ pub(in crate::ml) fn lower_block(
         (lower_items(items), value.map(|v| Box::new(lower_expr(*v))))
     });
     crate::desugar::block(statements, value, position)
-}
-
-/// `e ?: d` — the explicit Result default ([PATTERN-RESULT-DEFAULT]). Both
-/// flavors emit the same exhaustive Success/Error match.
-pub(in crate::ml) fn result_default(scrutinee: Expr, fallback: Expr) -> Expr {
-    crate::desugar::result_default(scrutinee, fallback)
 }
 
 fn lower_perform(effect: String, operation: String, args: Vec<MlExpr>, pos: Position) -> Expr {

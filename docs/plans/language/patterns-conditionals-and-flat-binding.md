@@ -42,7 +42,6 @@ Tick an item only with a corpus regression that passes under GC, ARC and wasm32.
 Each hand-written copy is deleted in the same change that uses the builtin.
 
 - [x] `d87018ac3` `src/osprey/examples/statefulhttp/tui.osp`: write `clamp` as `max(0, min(x, max(0, dec(hi))))` (`src/osprey/packages/manager/core/src/arithmetic.osp` moved out to `Nimblesite/osprey-packages`).
-- [ ] `src/osprey/packages/numpy/src/ndarray.py`: `np.min` and `np.max` stay as shadowing module members; their element reductions (`MAX_OP` and `MIN_OP`) use the builtins.
 - [ ] Sweep `src/osprey/` for `if a < b { a } else { b }` and its `match` form; replace each with the builtin.
 
 ### Gate

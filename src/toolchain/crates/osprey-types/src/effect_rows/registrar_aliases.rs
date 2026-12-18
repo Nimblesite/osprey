@@ -1,9 +1,9 @@
 //! Aliased and forwarded C-callback registration functions ([ERR-FIBER], [FFI-CALLBACKS]).
-use super::{call_site, direct_callback_summary, walk_boundary_children, CallSite, Crossing};
+use super::{call_site, direct_callback_summary, CallSite, Crossing};
 use crate::effect_rows::{
-    expression_name, ordered_values, type_can_call, value_shapes, Analyzer, BTreeSet,
-    CCallbackRegistrar, CallArguments, Callable, CallableEnv, Expr, KnownCallable, Position,
-    Summary, Value,
+    expression_name, ordered_values, type_can_call, value_shapes, walk_children, Analyzer,
+    BTreeSet, CCallbackRegistrar, CallArguments, Callable, CallableEnv, Expr, KnownCallable,
+    Position, Summary, Value,
 };
 
 pub(super) fn registrar_callbacks(
@@ -138,7 +138,7 @@ fn collect_bound_registrar_calls(
     if let Some(site) = call_site(expression, scope, env) {
         check_bound_call_site(crossing, &site, depth, out);
     }
-    walk_boundary_children(expression, |child| {
+    walk_children(expression, |child| {
         collect_bound_registrar_calls(crossing, child, scope, env, depth, out);
     });
 }

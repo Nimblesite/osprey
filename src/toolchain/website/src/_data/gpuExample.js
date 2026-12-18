@@ -1,17 +1,15 @@
-const { readFileSync } = require("node:fs");
-const path = require("node:path");
-const root = path.resolve(__dirname, "../../../../osprey/examples/llms/gpt2/python");
-const read = file => readFileSync(path.join(root, file), "utf8");
-const required = (source, pattern) => {
-  const text = source.match(pattern)?.[0];
-  if (!text) throw new Error(`GPT-2 excerpt moved: ${pattern}`);
-  return text.trimEnd();
-};
-module.exports = () => {
-  const tensor = read("backends.py");
-  const gpu = read("gpu.py");
-  return {
-    gpuProduct: required(gpu, /^    def mat_mul\(a, b, rows, inner, cols\):\n.*$/m).replace(/^    /gm, ""),
-    tensor: `@static_effect\nclass Tensor[B]:\n${tensor.split("\n").filter(line => /^    def (build|get|mat_mul|load|device)\(/.test(line)).join("\n")}`,
-  };
-};
+// Verbatim excerpts from the Python-flavor GPT-2 backend, which lives in
+// Nimblesite/osprey-ai (src/osprey/examples/llms/gpt2/python/{backends,gpu}.py).
+// Committed here so the docs build without that checkout.
+const tensor = `@static_effect
+class Tensor[B]:
+    def build(size: int, kernel: Kernel) -> Result[B, str]:
+    def get(buffer: B, index: int) -> float32:
+    def mat_mul(a: B, b: B, rows: int, inner: int, cols: int) -> Result[B, str]:
+    def load(path: str, name: str) -> Result[B, str]:
+    def device() -> str:`;
+
+const gpuProduct = `def mat_mul(a, b, rows, inner, cols):
+    return answered(gpuMatMul(a, b, rows, inner, cols))`;
+
+module.exports = () => ({ tensor, gpuProduct });

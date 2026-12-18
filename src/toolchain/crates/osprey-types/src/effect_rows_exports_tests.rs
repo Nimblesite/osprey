@@ -1,6 +1,7 @@
 //! Library exports are independent effect roots. [IOS-HOST-ABI]
 
-use crate::{check_program, check_program_exports};
+use crate::check::check_program_exports;
+use crate::check_program;
 
 #[test]
 fn omitted_foreign_totality_propagates_through_wrappers_and_aliases() -> Result<(), String> {

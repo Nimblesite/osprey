@@ -19,7 +19,8 @@ mod driver;
 mod validation;
 pub use driver::check_and_publish;
 pub use driver::check_program;
-pub use driver::check_program_exports;
+#[cfg(test)]
+pub(crate) use driver::check_program_exports;
 pub use driver::effect_check_count;
 pub use driver::infer_program;
 pub use driver::CheckedProgram;
@@ -46,7 +47,6 @@ use sites::dedupe_sites;
 /// (`None` at file scope) and the source position ([`crate::info::SiteTable`]).
 pub(crate) type Site = (Option<String>, Position);
 use sites::erased_type_params;
-pub use sites::erased_var;
 use sites::open_lambda_vars;
 use sites::push_site_candidate;
 use sites::resolve_aliases;

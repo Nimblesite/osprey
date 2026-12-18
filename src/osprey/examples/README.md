@@ -1,19 +1,17 @@
 # Osprey Examples
 
-Start with algebraic effects: declare an operation, request it with `perform`, and run the same work under different callable handlers.
+The showcase examples live in **[osprey-examples](https://github.com/Nimblesite/osprey-examples)**: the AST map, the Clean Architecture to-do port, the Git CMS, Talon Bank's server, the effect handlers beside Koka and OCaml, the graphics scenes, the iPhone counter, the tensor backends, the four-flavor project, the stateful HTTP server, the TUI API browser and the profiling programs. They build with the released compiler, and `make split-canaries` runs every one of their checks against this build before a change merges ([EXAMPLES-CANARY]). The compiler, formatter and language server tests that read them use the clone `make _checkout_examples` puts in `target/downstream/osprey-examples`.
 
-| Example | What to try |
+What stays here is what the compiler's own tests read:
+
+| Folder | What it is |
 | --- | --- |
-| [Handlers](handlers/README.md) | Reusable policies, return transformations, static selection, and comparisons with Koka and OCaml |
-| [Talon Bank](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/talon/README.md) (Osprey Native) | Shared web/iOS/Android application; its [server](talon/backend) is here: SQLite and mock storage, auditing, metrics, and platform rendering |
-| [Issue Inbox](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/mobile/README.md) (Osprey Native) | Shared iOS/Android state and UI, with SQL/HTTP requests interpreted by a platform-command handler |
-| [iPhone counter](ios/README.md) | A native logging callback behind a value effect |
-| [Storage browser](macos/README.md) | One SwiftUI app for the Mac and iPhone: Osprey owns every screen of a folder-by-folder storage browser, with hidden files on or off |
-| [Graphics scenes](graphics/README.md) | Osprey runs three real-time scenes; a Swift Metal host draws them on macOS and a Direct3D 12 bridge on Windows |
-| [GPT-2](llms/gpt2/README.md) | The published GPT-2 weights, generation and a training step written once against a static `Tensor` effect and run by two handlers — host lists or the GPU surface, on the CPU or on Metal or OpenCL — with identical output on the CPU, checked against a pure-Python reference |
-| [Python application ports](python/ports/README.md) | Train a micrograd classifier, rank vectors with a FAISS-style index, and evaluate text with ROUGE using Osprey's Python syntax flavor |
-
-`handler E { ... }` creates a callable implementation; `h(work)` installs it while the callback runs. `handle E { ... }` handles the rest of its block. Default (`.osp`) and ML (`.ospml`) support these forms; the [Python syntax flavor](../../toolchain/website/src/docs/flavors.md) uses decorators for effects and handlers. See the [effects contract](../../../docs/specs/language/0017-AlgebraicEffects.md) and [current limits](../../../docs/plans/safety/algebraic-effects-and-structured-concurrency.md).
+| [`failscompilation/`](failscompilation) | Programs the compiler must reject, each with its expected diagnostic |
+| [`proof/`](proof) | The proof kernel's corpora and the emitted-IR proof coverage |
+| [`disciplines/`](disciplines) | Discipline programs the checker holds to their rules |
+| [`wasm/`](wasm/README.md) | The WebAssembly target's programs and its browser page |
+| [`python/`](python) | The Python target's interop program, which `src/toolchain/python` tests |
+| [`testing/`](testing) | A small project the `osprey test` and hunt inventories use |
 
 ## Syntax flavors
 
@@ -47,11 +45,6 @@ proving both flavors print the same bytes.
   internal state assertions and edge cases.
 - **`failscompilation/`** — programs the compiler must reject, each paired with the
   expected diagnostic.
-- **`api/`, `db_postgres/`, `statefulhttp/`, `websocketserver/`, `tui/`, `wasm/`** —
-  larger application/runtime examples.
-- **`bugs/`** — regression reproductions.
-- **[`ios/`](ios)** — a SwiftUI iPhone app calling Osprey logic through a generated C header, with device/simulator builds and executable smoke checks.
-- **[`macos/`](macos/README.md)** — a SwiftUI storage browser for the Mac and iPhone on the same C boundary: Osprey owns the screens, Swift draws them and measures the disk.
 - **[Issue Inbox](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/mobile/README.md)** (Osprey Native) — the same reactive issue inbox on iOS and Android, with Osprey modules defining the native screen tree, state, SQLite persistence, GitHub requests, and triage workflows.
 
 ## Mobile targets

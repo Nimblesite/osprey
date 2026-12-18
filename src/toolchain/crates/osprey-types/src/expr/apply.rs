@@ -141,42 +141,6 @@ impl Checker {
         matches!(self.ctx.apply(ty), Type::Con { name, .. } if name == names::ITERATOR)
     }
 
-    pub(super) fn infer_pipe(&mut self, left: &Expr, right: &Expr, env: &TypeEnv) -> Type {
-        if let Expr::Call {
-            function,
-            arguments,
-            named_arguments,
-        } = right
-        {
-            let mut args = Vec::with_capacity(arguments.len() + 1);
-            args.push(left.clone());
-            args.extend(arguments.iter().cloned());
-            let call = Expr::Call {
-                function: function.clone(),
-                arguments: args,
-                named_arguments: named_arguments.clone(),
-            };
-            let ty = self.infer_expr(&call, env);
-            if let (
-                Some(types),
-                Expr::Call {
-                    arguments: cloned, ..
-                },
-            ) = (&mut self.expression_types, &call)
-            {
-                for (source, original) in cloned.iter().zip(std::iter::once(left).chain(arguments))
-                {
-                    crate::arithmetic::transfer(source, original, types);
-                }
-            }
-            ty
-        } else {
-            let (name, ft) = self.infer_callee(right, env);
-            let lt = self.infer_expr(left, env);
-            self.apply_bound_fn(name.as_deref(), &ft, vec![lt], env)
-        }
-    }
-
     /// `target[index]`. A target no use has typed yet keeps the read as a
     /// relation, so a parameter indexed in a generic helper takes its
     /// container's own result at each call. Implements [BUILTIN-LIST-GET].

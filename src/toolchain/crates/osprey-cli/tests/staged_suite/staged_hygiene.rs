@@ -15,11 +15,6 @@ fn assert_cases(cases: &[(&str, &str, &str)]) {
 /// Lexical scoping cases: shadowing, captures, recursion and namespaces.
 const LEXICAL_CASES: &[(&str, &str, &str)] = &[
     (
-        "lexical",
-        include_str!("../../../../../osprey/examples/handlers/staging-scope.osp"),
-        "static=1 dynamic=1\n",
-    ),
-    (
         "helper_shadow",
         r#"
 static effect Read { get: fn() -> int }
@@ -137,8 +132,11 @@ print("${total}")
 ];
 
 #[test]
-fn lexical_bindings_survive_static_discharge() {
+fn lexical_bindings_survive_static_discharge() -> Result<(), String> {
+    let scope = super::examples::example("handlers/staging-scope.osp")?;
+    assert_cases(&[("lexical", &scope, "static=1 dynamic=1\n")]);
     assert_cases(LEXICAL_CASES);
+    Ok(())
 }
 
 /// Binder, argument-order and signal cases.

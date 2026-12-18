@@ -235,7 +235,7 @@ impl Lowerer<'_> {
             name: static_cell_get(class, &field.name),
             type_params: Vec::new(),
             parameters: Vec::new(),
-            return_type: Some(ty.clone()),
+            return_type: Some(super::synthetic_type(ty.clone())),
             effects: Vec::new(),
             effect_tail: None,
             effect_row_present: false,

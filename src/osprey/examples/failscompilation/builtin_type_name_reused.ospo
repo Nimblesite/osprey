@@ -1,0 +1,27 @@
+// [TYPE-BUILTIN-NAMES] #672: no program type takes a built-in type's name. A
+// record named `Unit` was stored as the unit word, so a list of them was a list
+// of scalars and the collector freed the records it held.
+type Unit = { name: string, refs: List<string> }
+type Map = Plain | Fancy { level: int }
+type Capability = Run { args: List<string> } | Stop
+type List = { first: int }
+type Iterator = { at: int }
+type Fiber = { id: int }
+type Channel = { id: int }
+type Ptr = { address: int }
+type SignalSnapshot = { frame: int }
+type GpuBuffer = { size: int }
+type int = { label: string }
+type float32 = { label: string }
+type string = { label: string }
+type bool = Yes | No
+type any = { label: string }
+type never = { label: string }
+
+// Names that only begin like a built-in stay legal.
+type Units = { count: int }
+type MapEntry = { key: string }
+type int64 = { bits: int }
+
+fn shout(u: Unit) = u.name
+print(shout(print("hi")))

@@ -14,6 +14,12 @@ set -euo pipefail
 root=$(git rev-parse --show-toplevel)
 checkout_only=false
 if [ "${1:-}" = --checkout-only ]; then checkout_only=true; shift; fi
+# Laying writes thousands of untracked files over this checkout: only a CI runner's throwaway checkout
+# takes them. Locally, a split repository's tests run in its own repository.
+if ! "$checkout_only" && [ -z "${CI:-}" ]; then
+    echo "downstream: lays split repositories only in CI; run their suites in their own repositories" >&2
+    exit 2
+fi
 [ "$#" -gt 0 ] || set -- osprey-native osprey-packages perception
 for name in "$@"; do
     dir="$root/target/downstream/$name"

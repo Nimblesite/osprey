@@ -17,7 +17,8 @@ mod applications;
 #[cfg(test)]
 mod applications_tests;
 mod memory_safety;
-pub use memory_safety::{memory_safety_warnings, MemoryLint, MEMORY_SAFETY_LINTS};
+pub use memory_safety::memory_safety_warnings;
+pub(crate) use memory_safety::MEMORY_SAFETY_LINTS;
 mod arithmetic;
 mod binders;
 mod select;
@@ -31,7 +32,9 @@ mod builtin_docs_native;
 mod builtin_docs_signals;
 mod builtin_docs_sys;
 mod builtin_docs_transport;
+mod builtin_type_names;
 mod builtins;
+mod bundled;
 mod callback;
 #[cfg(test)]
 mod callback_tests;
@@ -150,36 +153,34 @@ pub use builtins::{
 };
 pub use callback::{redundant_callbacks, REDUNDANT_CALLBACK};
 pub use check::{
-    check_and_publish, check_program, check_program_exports, effect_check_count, erased_var,
-    infer_program, CheckedProgram,
+    check_and_publish, check_program, effect_check_count, infer_program, CheckedProgram,
 };
-pub use consecutive_print::{consecutive_prints, CONSECUTIVE_PRINT};
+pub(crate) use consecutive_print::{consecutive_prints, CONSECUTIVE_PRINT};
 pub use effect_rows::LibraryExports;
 pub use error::TypeError;
 pub use info::{
     CtorLayout, EffectRequirements, HandlerSite, Named, OpType, PerformSite, ProgramTypes,
-    SiteTable, Typed,
 };
 pub use lint_level::{
     LintLevel, LintLevels, LINT_RULES, MODULE_DEEP_HIERARCHY, NAMESPACE_FOLDER_DRIFT,
     NAMESPACE_REVERSE_DOMAIN, STATE_BOUNDARY, UNUSED_IMPORT,
 };
 pub use redundant::{
-    redundant_annotation_sites, redundant_annotation_sites_for, redundant_annotation_sites_where,
-    redundant_annotations, redundant_annotations_where, RedundantAnnotation, RedundantTarget,
-    TypeWarning, REDUNDANT_ANNOTATION,
+    redundant_annotation_sites, redundant_annotation_sites_for, redundant_annotations,
+    RedundantAnnotation, RedundantTarget, TypeWarning, REDUNDANT_ANNOTATION,
 };
-pub use repeated_literal::{repeated_literals, REPEATED_LITERAL};
+pub(crate) use repeated_literal::{repeated_literals, REPEATED_LITERAL};
 pub use source_warnings::source_warnings;
 pub use staging::{lower_static_checked, signal_dependencies};
 pub use ty::{
     any_type_var, effect_instance_key, has_type_var, names, render_with_holes, with_constraints,
-    Scheme, Type, VarId, HOLE,
+    Type, VarId,
 };
-pub use undocumented::{documentation_warnings, UNDOCUMENTED_EXPORT, UNEXAMPLED_EXPORT};
+pub(crate) use undocumented::documentation_warnings;
+pub use undocumented::{UNDOCUMENTED_EXPORT, UNEXAMPLED_EXPORT};
 pub use unused::{
     checked_method_reads, unused_symbols, unused_symbols_for, UnusedKind, UnusedSymbol,
 };
-pub use unused_private::{unused_privates, UNUSED_PRIVATE};
+pub(crate) use unused_private::{unused_privates, UNUSED_PRIVATE};
 #[cfg(test)]
 mod tests;

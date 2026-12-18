@@ -124,7 +124,7 @@ pub(crate) fn is_pure_with(expression: &Expr, hoisted: &BTreeSet<String>) -> boo
             matches!(function.as_ref(), Expr::Identifier(name) if hoisted.contains(name))
                 && call_values(arguments, named_arguments).all(|value| is_pure_with(value, hoisted))
         }
-        Expr::Binary { left, right, .. } | Expr::Pipe { left, right } => {
+        Expr::Binary { left, right, .. } => {
             is_pure_with(left, hoisted) && is_pure_with(right, hoisted)
         }
         Expr::Unary { operand, .. }
@@ -223,8 +223,7 @@ pub(crate) fn allocates_heap(expression: &Expr) -> bool {
                 || allocates_heap(left)
                 || allocates_heap(right)
         }
-        Expr::Pipe { left, right }
-        | Expr::Index {
+        Expr::Index {
             target: left,
             index: right,
         } => allocates_heap(left) || allocates_heap(right),
@@ -296,7 +295,6 @@ pub(crate) fn is_monomorphic(
             statements, value, ..
         } => is_monomorphic_block(statements, value.as_deref(), hoisted, generic_ctors),
         Expr::Binary { left, right, .. }
-        | Expr::Pipe { left, right }
         | Expr::Index {
             target: left,
             index: right,

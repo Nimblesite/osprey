@@ -1,6 +1,7 @@
 # Graphics: settings and the platform hosts behind `make -C src/toolchain/targets/macos graphics` (or windows) and
-# `make -C src/toolchain/targets/macos/tests graphics` (or src/toolchain/targets/windows/tests).
-GFX_DIR := src/osprey/examples/graphics
+# `make -C src/toolchain/targets/macos/tests graphics` (or src/toolchain/targets/windows/tests). The scenes are
+# osprey-examples' (`make _checkout_examples`); each runs from that clone's root, where it names its shader.
+GFX_DIR := $(EXAMPLES)/graphics
 GFX_WARN ?= -Wall -Werror
 SCENE ?= kali
 
@@ -30,6 +31,7 @@ ifeq ($(MSYSTEM),)
 _graphics _graphics-shader _graphics-smoke:
 	@Write-Host "make -C src/toolchain/targets/windows graphics needs the MSYS2 UCRT64 shell -- see $(GFX_DIR)/README.md"
 else
+$(GFX_SRC): _checkout_examples
 $(GFX_LIB): $(GFX_SRC) $(GFX_DIR)/ospgfx_d3d12.h $(GFX_DIR)/ospgfx_abi.h
 	@echo "==> building Osprey -> Direct3D 12 graphics bridge"
 	$(CC) -shared -O2 $(GFX_WARN) -o $(GFX_DLL) $(GFX_SRC) \
@@ -40,7 +42,7 @@ $(GFX_LIB): $(GFX_SRC) $(GFX_DIR)/ospgfx_d3d12.h $(GFX_DIR)/ospgfx_abi.h
 # D3DCompile is, so checking here checks exactly what the bridge will do. The
 # Windows SDK ships it off PATH, so the newest SDK's copy is used when PATH has
 # none, and the check skips only when neither exists.
-_graphics-shader:
+_graphics-shader: _checkout_examples
 	@fxc=$$(command -v fxc.exe || ls -d "/c/Program Files (x86)/Windows Kits/10/bin/"10.*/x64/fxc.exe 2>/dev/null | sort -V | tail -1); \
 	if [ -n "$$fxc" ]; then \
 		for entry in $(GFX_ENTRIES); do \
@@ -57,7 +59,7 @@ _graphics-shader:
 # loader is pointed at it for the length of the run.
 _graphics: build $(GFX_LIB) _graphics-shader
 	@echo "==> launching Osprey graphics demo: $(SCENE) (close the window to exit)"
-	PATH="$(CURDIR)/$(GFX_DIR):$$PATH" ./$(BIN) $(GFX_DIR)/$(SCENE) --run
+	cd $(EXAMPLES_ROOT) && PATH="$(CURDIR)/$(GFX_DIR):$$PATH" "$(CURDIR)/$(BIN)" src/osprey/examples/graphics/$(SCENE) --run
 
 # _graphics-smoke: every scene compiled to $(GFX_OUT) with the compiler at $(BIN)
 # and run for GFX_SMOKE_FRAMES frames on Direct3D 12; each must report them. A
@@ -67,7 +69,7 @@ _graphics-smoke: $(GFX_LIB) _graphics-shader
 	@mkdir -p $(GFX_OUT)
 	@for scene in $(GFX_SCENES); do \
 		./$(BIN) $(GFX_DIR)/$$scene --compile --no-warnings -o $(GFX_OUT)/$$scene.exe || exit 1; \
-		report=$$(PATH="$(CURDIR)/$(GFX_DIR):$$PATH" OSPREY_GFX_FRAMES=$(GFX_SMOKE_FRAMES) timeout $(GFX_SMOKE_SECONDS) $(GFX_OUT)/$$scene.exe) || exit 1; \
+		report=$$(cd $(EXAMPLES_ROOT) && PATH="$(CURDIR)/$(GFX_DIR):$$PATH" OSPREY_GFX_FRAMES=$(GFX_SMOKE_FRAMES) timeout $(GFX_SMOKE_SECONDS) "$(CURDIR)/$(GFX_OUT)/$$scene.exe") || exit 1; \
 		echo "$$report"; \
 		case "$$report" in *": $(GFX_SMOKE_FRAMES) frames in "*) ;; \
 			*) echo "graphics-smoke: $$scene did not draw $(GFX_SMOKE_FRAMES) frames" >&2; exit 1 ;; esac; \
@@ -84,7 +86,7 @@ GFX_SMOKE_FRAMES ?= 60
 # when the Metal toolchain is installed, and skip quietly when it is not. Xcode
 # 26 and later ship `metal` as a stub until the toolchain component downloads,
 # so availability is asked of the compiler itself rather than of `xcrun --find`.
-_graphics-shader:
+_graphics-shader: _checkout_examples
 	@if xcrun -sdk macosx metal --version >/dev/null 2>&1; then \
 		echo "==> checking $(GFX_SHADER)"; \
 		xcrun -sdk macosx metal -c $(GFX_SHADER) -o /dev/null; \
@@ -97,38 +99,18 @@ _graphics-shader:
 # [IOS-TARGET-MACOS]
 _graphics: build _runtime_macos _graphics-shader
 	@echo "==> launching Osprey graphics demo: $(SCENE) (close the window to exit)"
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash $(GFX_DIR)/macos/run.sh $(SCENE)
+	OSPREY_REPO="$(CURDIR)" OSPREY_BIN="$(CURDIR)/$(BIN)" bash $(GFX_DIR)/macos/run.sh $(SCENE)
 
 # _graphics-smoke: every scene for GFX_SMOKE_FRAMES frames on Metal.
 _graphics-smoke: build _runtime_macos _graphics-shader
 	@for scene in $(GFX_SCENES); do \
-		report=$$(OSPREY_GFX_FRAMES=$(GFX_SMOKE_FRAMES) OSPREY_BIN="$(CURDIR)/$(BIN)" \
+		report=$$(OSPREY_GFX_FRAMES=$(GFX_SMOKE_FRAMES) OSPREY_REPO="$(CURDIR)" OSPREY_BIN="$(CURDIR)/$(BIN)" \
 			bash $(GFX_DIR)/macos/run.sh $$scene) || exit 1; \
 		echo "$$report"; \
 		case "$$report" in *": $(GFX_SMOKE_FRAMES) frames in "*) ;; \
 			*) echo "graphics-smoke: $$scene did not draw $(GFX_SMOKE_FRAMES) frames" >&2; exit 1 ;; esac; \
 	done
 endif
-
-# GPT-2 settings and the one-time weight download behind gpt2, gpt2-train and _test_gpt2_parity.
-GPT2_DIR    := src/osprey/examples/llms/gpt2
-GPT2_SOURCE := https://huggingface.co/openai-community/gpt2/resolve/main
-PROMPT      ?= The capital of France is
-TOKENS      ?= 20
-BACKEND     ?= gpu
-GPU         ?= auto
-FLAVOR      ?= default
-GPT2_GENERATOR := $(GPT2_DIR)/$(if $(filter python,$(FLAVOR)),python/generate,generate)
-
-$(GPT2_DIR)/weights/%:
-	@$(MKDIR) $(GPT2_DIR)/weights
-	@echo "==> downloading $* from openai-community/gpt2"
-	curl -fsSL --retry 8 --retry-max-time 480 -o $@ $(GPT2_SOURCE)/$*
-
-## _gpt2_weights: The published GPT-2 checkpoint (model.safetensors and merges.txt, about 550 MB) in
-##                src/osprey/examples/llms/gpt2/weights, ignored by git; downloaded once, present afterwards.
-.PHONY: _gpt2_weights
-_gpt2_weights: $(GPT2_DIR)/weights/model.safetensors $(GPT2_DIR)/weights/merges.txt
 
 # _uninstall: Remove osprey + runtime archives from the system
 _uninstall:
@@ -162,37 +144,4 @@ ifneq ($(APP_SUITE_PREBUILT),1)
 	$(COMPILER_BUILD)
 endif
 	for suite in $(SUITES); do $(BIN) test $$suite || exit 1; done
-
-## _qwen-serve: Compile the Qwen server and serve the GGUF pull.sh names (pulled first if missing,
-##              QWEN_QUANT picks the quant) on Metal at QWEN_PORT. Uses the compiler and runtime as built.
-## _qwen-suite: The Qwen model suite under MEMORY, on the device QWEN_GPU names (the host when empty),
-##              its stdout equal to the golden byte for byte; on metal at least one Metal dispatch must
-##              complete, or the run proves nothing about the device.
-## _qwen-lanes: The Qwen server suite's LANES (gc, arc: the fixture table; real, pydantic: the pulled GGUF; ui: Osprey Native's Agent window, in its workspace) through
-##              the real ollama and openai clients in QWEN_PYTHON's environment.
-## _qwen-client: The ollama command's interactive chat against the server at QWEN_PORT.
-QWEN_DIR := src/osprey/examples/llms/qwen
-QWEN_OUT := target/llms/qwen-model
-QWEN_SERVER := target/llms/qwen-server/server-arc
-QWEN_PORT ?= 11435
-QWEN_MODEL := qwen3.8:27b
-QWEN_PYTHON ?= $(HOME)/.cache/osprey-llm/oracle-venv/bin/python
-QWEN_RUN = $(QWEN_OUT)/$(or $(QWEN_GPU),host)-$(MEMORY)
-.PHONY: _qwen-serve _qwen-suite _qwen-lanes _qwen-client
-_qwen-serve:
-	mkdir -p $(dir $(QWEN_SERVER))
-	./$(BIN) $(QWEN_DIR)/server --compile --memory=arc -o $(QWEN_SERVER)
-	GGUF=$$(sh $(QWEN_DIR)/pull.sh) && printf '%s\n%s\n' "$(QWEN_PORT)" "$$GGUF" | OSPREY_GPU=metal $(QWEN_SERVER)
-
-_qwen-client:
-	OLLAMA_HOST=127.0.0.1:$(QWEN_PORT) ollama run $(QWEN_MODEL)
-
-_qwen-suite:
-	mkdir -p $(QWEN_OUT)
-	cd $(QWEN_DIR)/model/tests && $(if $(QWEN_GPU),OSPREY_GPU=$(QWEN_GPU)) $(abspath $(BIN)) . --run --quiet --memory=$(MEMORY) > $(abspath $(QWEN_RUN).out) 2> $(abspath $(QWEN_RUN).err)
-	cmp $(QWEN_RUN).out $(QWEN_DIR)/model/tests/expected_output.txt
-	test "$(QWEN_GPU)" != metal || grep -q '^\[gpu\] metal:.*completed dispatch' $(QWEN_RUN).err || { echo 'qwen: no Metal dispatch completed; the suite ran on the host' >&2; exit 1; }
-
-_qwen-lanes:
-	$(if $(filter real pydantic ui,$(LANES)),GGUF=$$(sh $(QWEN_DIR)/pull.sh) &&) OSPREY_QWEN_GGUF="$$GGUF" OSPREY_COMPILER="$(CURDIR)/$(BIN)" $(QWEN_PYTHON) -I $(QWEN_DIR)/server/tests/clients.cpython $(LANES)
 

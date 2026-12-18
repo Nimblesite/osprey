@@ -33,7 +33,9 @@ impl SymbolKey {
     }
 
     pub(crate) fn source_name(&self) -> String {
-        std::iter::once(self.namespace.as_str())
+        let decoded = osprey_ast::symbol::demangle(&self.namespace);
+        let namespace = decoded.as_deref().unwrap_or(self.namespace.as_str());
+        std::iter::once(namespace)
             .chain(self.path.iter().map(String::as_str))
             .filter(|segment| !segment.is_empty())
             .collect::<Vec<_>>()

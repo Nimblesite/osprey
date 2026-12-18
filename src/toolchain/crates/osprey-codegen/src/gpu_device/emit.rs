@@ -212,7 +212,6 @@ impl Emitter<'_> {
                 arguments,
                 named_arguments,
             } => self.call(callee(function), arguments, named_arguments),
-            Expr::Pipe { left, right } => self.pipe(left, right),
             Expr::Match { value, arms } => self.matching(value, arms),
             Expr::Block {
                 statements, value, ..
@@ -461,25 +460,6 @@ impl Emitter<'_> {
                 )),
             },
             _ => Err("gpuLength of a computed buffer has no device form".into()),
-        }
-    }
-
-    fn pipe(&mut self, left: &Expr, right: &Expr) -> Emitted {
-        match callee(right) {
-            Expr::Call {
-                function,
-                arguments,
-                named_arguments,
-            } => {
-                let mut all = vec![left.clone()];
-                all.extend(arguments.iter().cloned());
-                self.call(callee(function), &all, named_arguments)
-            }
-            function @ Expr::Identifier(_) => self.call(function, std::slice::from_ref(left), &[]),
-            other => Err(format!(
-                "a pipe into {} has no device form",
-                describe(other)
-            )),
         }
     }
 

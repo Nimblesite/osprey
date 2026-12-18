@@ -277,7 +277,7 @@ impl<'a> Lowerer<'a> {
                         alias: None,
                     }]),
                     None,
-                    class.pos,
+                    None,
                 ));
             }
         }
@@ -482,7 +482,7 @@ impl<'a> Lowerer<'a> {
                     ("flutter".to_owned(), "Painting".to_owned()),
                     selection,
                     alias,
-                    pos,
+                    Some(pos),
                 )];
             }
             return Vec::new();
@@ -538,10 +538,21 @@ impl<'a> Lowerer<'a> {
         {
             return selections
                 .into_iter()
-                .map(|(module, selection)| import_stmt(module, selection, None, pos))
+                .map(|(module, selection)| {
+                    // Only a selective import targeting `root` itself keeps `pos`;
+                    // barrel re-exports and unqualified library imports are synthetic
+                    // expansions and must not warn under a different library's name (#685).
+                    let position = (!show.is_empty() && module == root).then_some(pos);
+                    import_stmt(module, selection, None, position)
+                })
                 .collect();
         }
-        vec![import_stmt(root, import_selection(show, alias), alias, pos)]
+        vec![import_stmt(
+            root,
+            import_selection(show, alias),
+            alias,
+            Some(pos),
+        )]
     }
 
     fn lower_typedef(
@@ -851,7 +862,7 @@ impl<'a> Lowerer<'a> {
             name: format!("{}_{named}", class.name),
             type_params: lower_type_params(&class.type_params),
             parameters: params,
-            return_type: Some(TypeExpr::named(owner_type.to_owned())),
+            return_type: Some(super::synthetic_named(owner_type.to_owned())),
             effects: Vec::new(),
             effect_tail: None,
             effect_row_present: false,
@@ -907,7 +918,7 @@ impl<'a> Lowerer<'a> {
         if let Some(ty_name) = self_type {
             parameters.push(Parameter {
                 name: "this".to_owned(),
-                ty: Some(TypeExpr::named(ty_name.to_owned())),
+                ty: Some(super::synthetic_named(ty_name.to_owned())),
                 inline_constraint: false,
             });
         }
@@ -1316,7 +1327,7 @@ fn import_stmt(
     (namespace, module): (String, String),
     selection: ImportSelection,
     alias: Option<&str>,
-    pos: Position,
+    position: Option<Position>,
 ) -> Stmt {
     Stmt::Import(ImportDecl {
         target: ImportTarget {
@@ -1325,7 +1336,7 @@ fn import_stmt(
         },
         alias: alias.map(str::to_owned),
         selection,
-        position: Some(pos),
+        position,
     })
 }
 

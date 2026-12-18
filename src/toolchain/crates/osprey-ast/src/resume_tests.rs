@@ -59,10 +59,6 @@ fn container_forms() -> Vec<Expr> {
             left: b(Expr::Integer(1)),
             right: b(r()),
         },
-        Expr::Pipe {
-            left: b(r()),
-            right: b(Expr::Identifier("f".into())),
-        },
         Expr::Unary {
             op: "-".into(),
             operand: b(r()),

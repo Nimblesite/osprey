@@ -139,7 +139,7 @@ TypeScript flavor does not yet support classes, exceptions or `async`/`await`. B
 | Proofs | [Formal verification](/docs/proofs/formal-verification/) |
 | Tests, crash search, API docs, profiling | [Testing](/docs/testing/), [hunt](/docs/hunt/), [documentation](/docs/documentation/), [profiling](/docs/profiling/) |
 | Runnable examples | [`src/osprey/examples/`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples), tests in [`src/osprey/tests/`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/tests) |
-| The largest Python-flavor program | [GPT-2](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/llms/gpt2/python) |
+| The largest Python-flavor program | [GPT-2](https://github.com/Nimblesite/osprey-ai/tree/main/src/osprey/examples/llms/gpt2/python) |
 
 ## Report failures
 

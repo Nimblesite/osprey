@@ -1,2 +1,0 @@
-# src/osprey/examples/llms/qwen/eval dependencies for the local coding model plan Phase 0 [LLM-BASELINE]; stdlib otherwise.
-jsonschema==4.26.0

@@ -211,7 +211,7 @@ impl StateCells<'_> {
         let empty = self.snapshot_of(self.init(), |f| Expr::Bool(f == FRESH));
         let next = Parameter {
             name: NEXT.to_owned(),
-            ty: Some(TypeExpr::named(&snapshot)),
+            ty: Some(super::synthetic_named(&snapshot)),
             inline_constraint: false,
         };
         let take = perform_op(self.effect, "snapshot", Vec::new(), take_pos);
@@ -365,7 +365,7 @@ impl StateCells<'_> {
         };
         let parameter = Parameter {
             name: WIDGET.to_owned(),
-            ty: Some(TypeExpr::named(widget)),
+            ty: Some(super::synthetic_named(widget)),
             inline_constraint: false,
         };
         let body = Expr::Handler {

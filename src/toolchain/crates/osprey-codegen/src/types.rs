@@ -226,7 +226,7 @@ pub(crate) fn record_owner<'o>(prog: &ProgramTypes, owner: Option<&'o str>) -> O
 }
 
 /// Replace each erased type parameter with the type argument at its position
-/// ([`osprey_types::erased_var`]).
+/// (`osprey_types` `erased_var`).
 fn substituted(ty: &Type, args: &[Type]) -> Type {
     match ty {
         Type::Var(id) => usize::try_from(*id)

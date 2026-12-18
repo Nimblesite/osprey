@@ -128,7 +128,7 @@ test('#583: full corpus mode enforces sweep minimum, required files, and rejects
         root,
         required: ['src/osprey/tests/sample.osp'],
       }),
-      /below 950/,
+      /below 780/,
     );
   } finally {
     fs.rmSync(root, { recursive: true, force: true });

@@ -111,7 +111,7 @@ ${table('Language', files, 'language')}
 ## What is counted
 
 - Lines of code in tracked files. Blank lines, comments, prose, data files and the generated tree-sitter parsers are excluded.
-- Ported and vendored packages are included. \`flutter\` and \`flutter_test\` hold most of the Dart.
+- Ported and vendored packages are included.
 - A file is test code by its path, so Rust tests written inside a source file count as non-test.
 - cloc has no Osprey support. The script defines it, with \`//\` and \`(* *)\` comments.
 `

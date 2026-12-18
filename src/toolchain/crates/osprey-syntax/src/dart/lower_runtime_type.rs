@@ -429,7 +429,7 @@ impl Lowerer<'_> {
         let bind = Stmt::Let {
             name: CAST_BINDER.to_owned(),
             mutable: false,
-            ty: Some(self.lower_type(ty)),
+            ty: Some(super::synthetic_type(self.lower_type(ty))),
             value,
             doc: None,
             position: Some(pos),

@@ -1,5 +1,5 @@
 // A GPT-2 shaped transformer at width 4, written with the kernels of the GPT-2
-// port in src/osprey/examples/llms/gpt2: float32 gpuMatMul products [GPU-MATMUL], the float
+// port in osprey-ai (src/osprey/examples/llms/gpt2): float32 gpuMatMul products [GPU-MATMUL], the float
 // functions [BUILTIN-MATH] inside kernels and as kernels, LayerNorm, GELU,
 // causal multi-head attention with its softmax, token and position embeddings,
 // one pre-norm block and the tied greedy readout — plus the weight loaders
@@ -326,7 +326,7 @@ attentionWith (grid0, grid1, grid2, grid3, grid4, grid5, grid6) =
         nearsFrom(a, 0, [-0.07964593172073364, 0.43734419345855713, -1.2230308055877686, 1.212903618812561, -0.06741555035114288, 0.41647619009017944, -1.243087649345398, 1.3210810422897339])
     ])))
 (** The KV-cached step: the newest position attends through the earlier rows with the full pass's arithmetic, and LayerNorm and linear are row-wise, so one row's pass
-    equals that row of the two-row pass bit for bit — which is why src/osprey/examples/llms/gpt2's generate can grow a cache instead of recomputing. *)
+    equals that row of the two-row pass bit for bit — which is why osprey-ai's GPT-2 generate can grow a cache instead of recomputing. *)
 cachedStepCase () = withPairGrids (\(grid0, grid1, grid2, grid3, grid4, grid5, grid6) => withIndices (1, \grid7 => cachedStepWith (grid0, grid1, grid2, grid3, grid4, grid5, grid6, grid7)))
 (** Row r of a [rows, n] buffer, and whether a [1, n] buffer equals that row exactly. *)
 rowOf (x, r, n, grid0) = grid0 |> gpuMap (\c => at (x, r * n + c))

@@ -103,6 +103,29 @@ function within(root: string, file: string): boolean {
   return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
 }
 
+function sameOrWithin(root: string, file: string): boolean {
+  const resolvedRoot = path.resolve(root);
+  const resolvedFile = path.resolve(file);
+  return resolvedRoot === resolvedFile || within(resolvedRoot, resolvedFile);
+}
+
+/** Whether `manifest` at `root` is a project suite (`[TESTING-PROJECT-SUITE]`) that owns `file`. */
+export function manifestOwnsSource(root: string, manifest: ManifestSummary, file: string): boolean {
+  if (manifest.entry === undefined) return false;
+  const roots = manifest.sourceRoots.length > 0
+    ? manifest.sourceRoots
+    : [fs.existsSync(path.join(root, "src")) ? "src" : "."];
+  return (
+    sameOrWithin(path.resolve(root, manifest.entry), file) ||
+    roots.some((sourceRoot) => sameOrWithin(path.resolve(root, sourceRoot), file))
+  );
+}
+
+/** Whether the project manifest at `root` owns `file` as one of its sources (#680). */
+export function projectSuiteOwns(root: string, file: string): boolean {
+  return manifestOwnsSource(root, readManifest(manifestText(root)), file);
+}
+
 /** The project's own sources first, then those its manifest reaches outside it, each by path. */
 export function orderSources(root: string, files: readonly string[]): string[] {
   const own = files.filter((file) => within(root, file)).sort();

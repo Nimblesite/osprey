@@ -115,9 +115,15 @@ pub(crate) fn unused_symbols_with_types(
     analysis.bindings.into_iter().filter_map(unused).collect()
 }
 
+/// The receiver every lowered method takes. A method that never reads it
+/// still cannot drop it, so it is never reported (#664).
+const RECEIVER: &str = "this";
+
 fn unused(binding: Binding) -> Option<UnusedSymbol> {
     let name = &binding.symbol.name;
-    (!binding.used && !name.is_empty() && !name.starts_with(['_', '$'])).then_some(binding.symbol)
+    let receiver = binding.symbol.kind == UnusedKind::Parameter && name == RECEIVER;
+    (!binding.used && !receiver && !name.is_empty() && !name.starts_with(['_', '$']))
+        .then_some(binding.symbol)
 }
 
 impl Analysis<'_> {

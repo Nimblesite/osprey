@@ -355,7 +355,6 @@ impl Analyzer<'_> {
             },
             Expr::MethodCall { .. } => crate::methods::parts(expression)
                 .and_then(|parts| self.method_value(expression, &parts, scope, env)),
-            Expr::Pipe { left, right } => self.pipe_value(left, right, scope, env),
             // An `abort` operation has no answer ([MULTI-DECL-ABORT-RESULT]):
             // it contributes nothing to a join it sits in ([TYPE-NEVER-BOTTOM]).
             Expr::Perform {

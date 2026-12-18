@@ -266,7 +266,6 @@ fn scan_expr(expr: &Expr, bound: &mut BTreeSet<String>, mut ctx: ScanCtx<'_>) ->
         | Expr::Instance { .. } => true,
         Expr::Perform { .. }
         | Expr::MethodCall { .. }
-        | Expr::Pipe { .. }
         | Expr::Resume(_)
         | Expr::Spawn { .. }
         | Expr::Yield(_)

@@ -396,13 +396,14 @@ fn checked(
 /// Keep the element's declared representation across the native list's word ABI.
 pub(super) fn fit_payload(value: Expr, ty: &TypeExpr, pos: Position) -> Expr {
     let name = "__dart#payload".to_owned();
+    let synth = super::synthetic_type(ty.clone());
     let function = Expr::Lambda {
         parameters: vec![Parameter {
             name: name.clone(),
-            ty: Some(ty.clone()),
+            ty: Some(synth.clone()),
             inline_constraint: false,
         }],
-        return_type: Some(ty.clone()),
+        return_type: Some(synth),
         body: Box::new(Expr::Identifier(name)),
         position: Some(pos),
     };

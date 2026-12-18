@@ -145,7 +145,6 @@ pub(crate) fn collect(
         fn expression(&mut self, expression: &Expr) {
             let site = match expression {
                 Expr::Call { function, .. } => Some(function.as_ref()),
-                Expr::Pipe { right, .. } => Some(right.as_ref()),
                 Expr::MethodCall { .. } | Expr::Identifier(_) | Expr::Path(_) => Some(expression),
                 _ => None,
             };
@@ -231,7 +230,6 @@ fn elaborate_expr(expression: &mut Expr, index: &mut usize, types: &mut ProgramT
     } else {
         match expression {
             Expr::Call { function, .. } => function.as_mut(),
-            Expr::Pipe { right, .. } => right.as_mut(),
             _ => return,
         }
     };

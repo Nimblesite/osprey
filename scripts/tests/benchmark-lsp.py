@@ -3,7 +3,7 @@
 
 Run after building the compiler:
   python3 scripts/tests/benchmark-lsp.py --compiler target/release/osprey
-  python3 scripts/tests/benchmark-lsp.py --project src/osprey/examples/talon/backend
+  python3 scripts/tests/benchmark-lsp.py --project target/downstream/osprey-examples/src/osprey/examples/talon/backend  # after make _checkout_examples
 
 A request queued after each edit measures completion of the server's serial
 notification handler, even when identical diagnostic publishes are coalesced.

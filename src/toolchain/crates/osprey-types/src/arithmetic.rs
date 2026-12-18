@@ -5,8 +5,7 @@ use crate::effect_rows::ExprArgs;
 use crate::error::TypeError;
 use crate::numeric::Numeric;
 use crate::ty::Type;
-use osprey_ast::{AstNode, Expr, Position};
-use std::collections::HashMap;
+use osprey_ast::{Expr, Position};
 
 /// [BUILTIN-ABS]: one numeric overload per use; wrappers retain its open type
 /// until their call sites resolve it, just like other arithmetic operators.
@@ -391,23 +390,6 @@ pub(crate) fn total_builtin_operations(
             total
         }
         _ => Vec::new(),
-    }
-}
-
-/// Preserve inferred site identities when pipe inference borrows a cloned call.
-pub(crate) fn transfer(source: &Expr, original: &Expr, types: &mut HashMap<usize, Type>) {
-    let mut pending = vec![(AstNode::Expression(source), AstNode::Expression(original))];
-    while let Some((source, original)) = pending.pop() {
-        if let (AstNode::Expression(source), AstNode::Expression(original)) = (source, original)
-            && let Some(ty) = types.get(&std::ptr::from_ref(source).addr()).cloned()
-        {
-            drop(types.insert(std::ptr::from_ref(original).addr(), ty));
-        }
-        let mut source_children = Vec::new();
-        let mut original_children = Vec::new();
-        source.for_each_child(|child| source_children.push(child));
-        original.for_each_child(|child| original_children.push(child));
-        pending.extend(source_children.into_iter().zip(original_children));
     }
 }
 

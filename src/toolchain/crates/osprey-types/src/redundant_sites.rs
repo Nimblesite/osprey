@@ -82,6 +82,15 @@ impl Slot {
             Self::Binding { .. } => None,
         }
     }
+
+    /// Whether this annotation is in a library the compiler bundles: the user
+    /// cannot edit it, so it is never judged ([TYPE-WARNINGS-BUNDLED]).
+    fn bundled(&self) -> bool {
+        match self {
+            Self::Binding { name } => crate::bundled::is_bundled(name),
+            _ => self.owner().is_some_and(crate::bundled::is_bundled),
+        }
+    }
 }
 
 /// The callback every traversal function here threads through the tree: it
@@ -118,10 +127,17 @@ pub(crate) fn sites(program: &Program) -> Vec<Site> {
         .collect();
     let judged = all
         .into_iter()
-        .filter(|(site, any)| !any && (site.source.is_none() || !erased.contains(&site.source)))
+        .filter(|(site, any)| !any && !site.slot.bundled() && !synthetic(site.source))
+        .filter(|(site, _)| site.source.is_none() || !erased.contains(&site.source))
         .map(|(site, _)| site)
         .collect();
     group_signatures(judged)
+}
+
+/// Whether a frontend wrote this annotation itself: lowering marks those with
+/// line 0, which no source line has, and no lint judges them (#687).
+fn synthetic(source: Option<Position>) -> bool {
+    source.is_some_and(|at| at.line == 0)
 }
 
 /// Whether an annotation names `any` anywhere: it asks for an erased value,

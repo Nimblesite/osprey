@@ -1,8 +1,8 @@
 # Dart Flavor Syntax
 
-**Status: implemented, with known gaps.** Some `dart:core` calls still return a fixed value instead of Dart's result (`identical`, `RegExp` matching, `String.fromCharCodes`, URI percent-encoding, `DateTime.now`); [#518](https://github.com/Nimblesite/osprey/issues/518) lists them. Concrete Dart 3 syntax surface over Osprey's canonical AST, with no Dart VM, targeting a foundational port of Flutter (`@osprey/flutter`) that runs a basic Flutter application natively on Osprey.
+**Status: implemented, with known gaps.** Some `dart:core` calls still return a fixed value instead of Dart's result (`identical`, `RegExp` matching, `String.fromCharCodes`, URI percent-encoding, `DateTime.now`); [#518](https://github.com/Nimblesite/osprey/issues/518) lists them. Concrete Dart 3 syntax surface over Osprey's canonical AST, with no Dart VM.
 
-This specification adds a Dart surface to [Language Flavors](0023-LanguageFlavors.md), not a Dart runtime. Its first package port is `@osprey/flutter`, porting Flutter's foundational layers (`foundation`, `painting`, `rendering`, `widgets`, `material`) onto Osprey's immutable values, algebraic data types, Hindley–Milner type system and host-independent frame/event model (modeled on `@osprey/native`).
+This specification adds a Dart surface to [Language Flavors](0023-LanguageFlavors.md), not a Dart runtime. The Flutter port built on it (`@osprey/flutter`, `foundation` through `material`) lives in [Nimblesite/osprey-flutter](https://github.com/Nimblesite/osprey-flutter).
 
 ## One language, no Dart VM — [FLAVOR-DART-BOUNDARY]
 
@@ -247,7 +247,7 @@ Osprey has no futures, so Dart's asynchronous spelling is accepted and lowers to
 - `await e` lowers to `e`. `await` and `async` remain ordinary identifiers where they name a value (`await + 1`).
 - `Future<T>` lowers to `T`.
 
-This lets ported `flutter_test` suites keep Flutter's `testWidgets('…', (WidgetTester tester) async { await tester.pumpWidget(…); })` text ([FLAVOR-DART-FLUTTER-TEST]).
+This lets a ported test suite keep its `await` calls unchanged.
 
 ## Nullable types — [FLAVOR-DART-NULLABLE]
 
@@ -285,22 +285,3 @@ Tested end to end under GC and ARC by `src/toolchain/crates/osprey-cli/tests/dar
 - Relative `import 'widgets.dart'` lowers to `Stmt::Import` in the current file's namespace.
 - `show A, B` lowers to `ImportSelection::Members`; `as alias` sets `alias` with `ImportSelection::Whole`; plain imports lower to `ImportSelection::Wildcard`.
 - `dart:*` core imports are ignored because Osprey's prelude supplies built-in primitives and collections.
-
-## Foundational Flutter port — [FLAVOR-DART-FLUTTER]
-
-Package `@osprey/flutter` (`src/osprey/packages/flutter/`) ports enough of Flutter's foundational layers in Dart-flavor Osprey to build, lay out, render, and interactively drive a basic Flutter application (e.g., the Flutter counter app), following `@osprey/native`'s host-independent immutable frame and control-ordinal dispatch model:
-
-- **[FLAVOR-DART-FLUTTER-FOUNDATION]** `src/foundation.dart`: `Key` (`ValueKey`, `UniqueKey`, `NoKey`), `VoidCallback`, `ValueChanged<T>`, `DiagnosticLevel`, immutable state transitions.
-- **[FLAVOR-DART-FLUTTER-PAINTING]** `src/painting.dart`: `Color` (`Color.fromARGB`, `Colors` palette), `Offset`, `Size`, `Rect`, `EdgeInsets` (`all`, `symmetric`, `only`, `zero`), `FontWeight`, `TextStyle`, `Alignment`, `MainAxisAlignment`, `CrossAxisAlignment`, `Axis`, `BoxConstraints` (`tight`, `loose`, `constrain`).
-- **[FLAVOR-DART-FLUTTER-RENDERING]** `src/rendering.dart`: `DrawOp` canvas commands (`DrawRect`, `DrawCircle`, `DrawText` — `dart:ui` Canvas), `RenderNode` layout tree, `layoutWidget` box layout engine, `paintRenderTree` canvas painter and `mapDrawOps` host sink. `src/gestures.dart` holds `tapRenderTree`, which finds the widget under a pointer and fires its callback where the widget is matched ([FLAVOR-DART-FIELD-ROWS]). Hosts only render a GPU canvas (`ui::Drawing`) and forward raw `(x, y, down)` touches and viewport resizes — zero host widget mapping.
-- **[FLAVOR-DART-FLUTTER-WIDGETS]** `src/widgets.dart`: `BuildContext`, `IconData`, `Icons`, `Widget` algebraic sum type (`Text`, `Icon`, `Center`, `Padding`, `SizedBox`, `Container`, `Column`, `Row`, `ElevatedButton`, `FloatingActionButton`, `AppBar`, `Scaffold`, `MaterialApp`, `Builder`), `FlutterApp<S>` / `runApp` session runner with control-ordinal tap dispatch (`Result`-checked, never panicking) and frame rebuilds.
-- **[FLAVOR-DART-FLUTTER-MATERIAL]** `src/material.dart`: `ColorScheme`, `ThemeData` (`light`, `dark`), Material widget constructors and re-exports matching `package:flutter/material.dart`. `runApp(app)` draws one frame on `RootBinding`, a `ChangeNotifier` the host scopes with `RootBinding_scope`: it lays the app out on the surface the host set (`setSurface`), delivers the tap the host reported (`setPointer`) and paints; the host reads the frame with `frameOps()`. An app's `void main() { runApp(const MyApp()); }` is the standard Flutter entry and the host calls it once per event.
-
-## Flutter testing library — [FLAVOR-DART-FLUTTER-TEST]
-
-Package `@osprey/flutter-test` (`src/osprey/packages/flutter_test/`) ports Flutter's `flutter_test` widget testing framework to Dart-flavor Osprey, driven directly against `@osprey/flutter`'s `layoutWidget`, `paintRenderTree`, and `hitTestRenderTree`:
-
-- **[FLAVOR-DART-FLUTTER-TEST-FINDERS]** `src/finders.dart`: `Finder` sum type and `find` constructors (`findText`, `findTextContaining`, `findByKind`, `findByTooltip`, `findByIcon`, `findDescendant`, `findAt`, `findFirst`, `findLast`) plus `findNodes(RenderNode, Finder) -> List<RenderNode>`.
-- **[FLAVOR-DART-FLUTTER-TEST-MATCHERS]** `src/matchers.dart`: `WidgetMatcher` (`findsNothing`, `findsOneWidget`, `findsNWidgets`, `findsWidgets`, `findsAtLeastNWidgets`), `expectFinder` returning `Result<Unit, String>`, plus geometry/value assertion helpers (`expectInt`, `expectDouble`, `expectString`, `expectSize`, `expectOffset`).
-- **[FLAVOR-DART-FLUTTER-TEST-TESTER]** `src/widget_tester.dart`: `WidgetTester<S, A>` supporting `pumpWidget`, `pump`, `tap(Finder)`, `tapAt(Offset)`, `setSurfaceSize(Size)`, `getSize(Finder)`, `getTopLeft(Finder)`, `getCenter(Finder)`, `getBottomRight(Finder)`, `paintOps()`, and `testWidgets` runner reporting pass/fail counts with zero panics ([FAILURE-EXPLICIT]).
-- **[FLAVOR-DART-FLUTTER-TEST-WIDGETS]** Ported widget test suites under `src/osprey/packages/flutter_test/tests/` covering `Text`, `Padding`, `Center`, `SizedBox`, `Container`, `Column`, `Row`, `Icon`, `ElevatedButton`, `FloatingActionButton`, `AppBar`, `Scaffold`, and `MaterialApp`, running under both GC and ARC.

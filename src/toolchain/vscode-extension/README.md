@@ -40,7 +40,7 @@ test("a full disk rolls back", fn() => {
 })
 ```
 
-No type annotations. Drop the `Error` case or the handler and it won't compile. Write it with braces, ML indentation or the Python flavor; the [GPT-2 port](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/llms/gpt2) is Python flavor, on CPU or GPU.
+No type annotations. Drop the `Error` case or the handler and it won't compile. Write it with braces, ML indentation or the Python flavor; the [GPT-2 port](https://github.com/Nimblesite/osprey-ai/tree/main/src/osprey/examples/llms/gpt2) is Python flavor, on CPU or GPU.
 
 > Osprey is actively evolving. Try it on your projects and assess the risks before relying on it in production.
 

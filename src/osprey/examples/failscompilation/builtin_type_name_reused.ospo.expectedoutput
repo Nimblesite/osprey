@@ -1,0 +1,16 @@
+4:0: `Unit` is a built-in type, so a type with that name would be mistaken for it. Rename this type.
+5:0: `Map` is a built-in type, so a type with that name would be mistaken for it. Rename this type.
+6:0: `Capability` is a built-in type, so a type with that name would be mistaken for it. Rename this type.
+7:0: `List` is a built-in type, so a type with that name would be mistaken for it. Rename this type.
+8:0: `Iterator` is a built-in type, so a type with that name would be mistaken for it. Rename this type.
+9:0: `Fiber` is a built-in type, so a type with that name would be mistaken for it. Rename this type.
+10:0: `Channel` is a built-in type, so a type with that name would be mistaken for it. Rename this type.
+11:0: `Ptr` is a built-in type, so a type with that name would be mistaken for it. Rename this type.
+12:0: `SignalSnapshot` is a built-in type, so a type with that name would be mistaken for it. Rename this type.
+13:0: `GpuBuffer` is a built-in type, so a type with that name would be mistaken for it. Rename this type.
+14:0: `int` is a built-in type, so a type with that name would be mistaken for it. Rename this type.
+15:0: `float32` is a built-in type, so a type with that name would be mistaken for it. Rename this type.
+16:0: `string` is a built-in type, so a type with that name would be mistaken for it. Rename this type.
+17:0: `bool` is a built-in type, so a type with that name would be mistaken for it. Rename this type.
+18:0: `any` is a built-in type, so a type with that name would be mistaken for it. Rename this type.
+19:0: `never` is a built-in type, so a type with that name would be mistaken for it. Rename this type.

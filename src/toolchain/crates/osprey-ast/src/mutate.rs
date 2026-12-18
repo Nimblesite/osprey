@@ -41,7 +41,7 @@ pub fn children_mut(expression: &mut Expr, visit: &mut impl FnMut(&mut Expr)) {
                 visit(&mut field.value);
             }
         }
-        Expr::Binary { left, right, .. } | Expr::Pipe { left, right } => {
+        Expr::Binary { left, right, .. } => {
             visit(left);
             visit(right);
         }

@@ -10,7 +10,7 @@
 .PHONY: build test lint fmt clean ci setup run install \
 	\
 	_language-test _deslop _gpu-demo _graphics-shader \
-	_test_gc_stack_root _test_c_runtime _test_gpu_device _coverage_check_c_runtime _bank_test _test_bench_tools _canaries \
+	_test_gc_stack_root _test_c_runtime _test_gpu_device _coverage_check_c_runtime _test_bench_tools _canaries \
 	_runtime_klee _test_hunt_mock \
 	_vsix_rebuild_reinstall _vsix_windows_tools _vsix_clean _vsix_bundle _vsix_package _vsix_install _graphics _graphics-smoke
 
@@ -49,7 +49,7 @@ endif
 COVERAGE_THRESHOLDS_FILE ?= src/osprey/tests/coverage-thresholds.json
 
 # The folder Makefiles `make help` lists after the root's own targets.
-MAKE_FOLDERS ?= src/toolchain src/toolchain/targets/macos src/toolchain/targets/macos/tests src/toolchain/targets/windows src/toolchain/targets/windows/tests src/toolchain/targets/ios src/toolchain/targets/ios/tests src/toolchain/targets/android src/toolchain/targets/android/tests src/toolchain/targets/web src/toolchain/targets/web/tests src/toolchain/targets/llms src/toolchain/targets/tests src/osprey/packages src/osprey/tests/hunt src/toolchain/vscode-extension src/toolchain/zed-extension src/toolchain/website src/toolchain/osprey-native-website src/toolchain/benchmarks src/osprey/examples/proof
+MAKE_FOLDERS ?= src/toolchain src/toolchain/targets/macos src/toolchain/targets/macos/tests src/toolchain/targets/windows src/toolchain/targets/windows/tests src/toolchain/targets/ios src/toolchain/targets/ios/tests src/toolchain/targets/android src/toolchain/targets/android/tests src/toolchain/targets/tests src/osprey/packages src/osprey/tests/hunt src/toolchain/vscode-extension src/toolchain/zed-extension src/toolchain/website src/toolchain/osprey-native-website src/toolchain/benchmarks src/osprey/examples/proof
 
 # Toolchain / paths. BIN: the built CLI. RTB: C-runtime archive output dir
 # (osprey searches src/toolchain/compiler/bin at --run time).
@@ -107,9 +107,7 @@ MSYS2_ROOT     ?= C:/msys64
 # "tsc: command not found" — `npm run compile` silently assumed the install had
 # already happened somewhere else. A build target that only works after an
 # undocumented manual step is not a build target, and it fails as a missing
-# binary rather than as the missing install it actually is. The comment above
-# `_bank_test` records the same trap being routed around in CI instead of
-# fixed.
+# binary rather than as the missing install it actually is.
 #
 # npm writes node_modules/.package-lock.json as the last act of a successful
 # install, so it is a truthful stamp: newer than package-lock.json exactly when
@@ -119,8 +117,10 @@ MSYS2_ROOT     ?= C:/msys64
 # because it refuses to paper over a package.json that disagrees with its lock.
 EXT_NODE_DEPS         = $(EXT_DIR)/node_modules/.package-lock.json
 WEBSITE_NODE_DEPS     = src/toolchain/website/node_modules/.package-lock.json
+# osprey-examples' main, cloned by `make _checkout_examples` [EXAMPLES-CANARY]; EXAMPLES is its examples folder.
+EXAMPLES_ROOT         = target/downstream/osprey-examples
+EXAMPLES              = $(EXAMPLES_ROOT)/src/osprey/examples
 WEBCOMPILER_NODE_DEPS = src/toolchain/webcompiler/node_modules/.package-lock.json
-CMS_E2E_NODE_DEPS     = src/osprey/examples/cms/tests/node_modules/.package-lock.json
 
 # Build logs and coverage reports live under target/, never in the repo root.
 LOG_DIR      = target/logs

@@ -258,7 +258,7 @@ impl Resolver<'_> {
                     }
                 }
             }
-            Expr::Binary { left, right, .. } | Expr::Pipe { left, right } => {
+            Expr::Binary { left, right, .. } => {
                 self.rewrite_expr(left, context, locals);
                 self.rewrite_expr(right, context, locals);
             }
