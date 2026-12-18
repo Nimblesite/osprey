@@ -204,7 +204,7 @@ int64_t http_perform(int64_t client_id, int64_t method, char *path,
                      char *headers, char *body, char **out_raw,
                      size_t *out_len, bool *out_closed) {
   if (!valid_client_id(client_id)) return transport_fail_text("http request", "client", "invalid client handle", -1);
-  ClientTarget target;
+  ClientTarget target = {0};
   int64_t rc = client_target(client_id, &target);
   if (rc != 0) return rc;
   if (!path) {
