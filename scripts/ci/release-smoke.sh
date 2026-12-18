@@ -55,9 +55,20 @@ check_runs() {
 smoke_brew() {
   brew update
   brew install nimblesite/tap/osprey
-  local bin; bin="$(brew --prefix)/bin/osprey"
+  local bin prefix
+  bin="$(brew --prefix)/bin/osprey"
+  prefix="$(brew --prefix osprey)"
   check_version "$bin"
   check_runs "$bin"
+  for artifact in \
+    lib/libosprey_runtime_klee_gc.bc \
+    lib/libosprey_runtime_klee_arc.bc \
+    lib/libosprey_gc_roots.so \
+    share/osprey/wasi-shim.mjs \
+    share/osprey/proof-tools/ir_lean; do
+    [ -e "$prefix/$artifact" ] || fail "Homebrew install missing $artifact"
+  done
+  echo "ok: Homebrew install carries KLEE bitcode, GC roots pass, wasi-shim.mjs and proof-tools"
 }
 
 smoke_tarball() {

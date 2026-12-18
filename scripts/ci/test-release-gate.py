@@ -347,9 +347,53 @@ def publish_plan_failures():
     return failures
 
 
+def homebrew_formula_failures(text):
+    """Runs the Write formula step and verifies Formula/osprey.rb installs
+    every runtime artifact the tarball ships (#636)."""
+    script = step_script(text, "Write formula")
+    with tempfile.TemporaryDirectory(prefix="osprey-brew-") as directory:
+        root = pathlib.Path(directory)
+        (root / "dist").mkdir()
+        for platform, digest in (("darwin-arm64", "a" * 64), ("linux-x64", "b" * 64)):
+            (root / "dist" / f"osprey-0.0.0-test-{platform}.tar.gz.sha256").write_text(
+                f"{digest}  osprey-0.0.0-test-{platform}.tar.gz\n"
+            )
+        env = {
+            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            "VERSION": "0.0.0-test",
+            "PRODUCT_REPO": "Nimblesite/osprey",
+            "DESCRIPTION": "Osprey",
+            "HOMEPAGE": "https://ospreylang.dev",
+        }
+        res = subprocess.run([BASH, "-euo", "pipefail", "-c", script], cwd=root, env=env, capture_output=True, text=True)
+        if res.returncode != 0:
+            return [f"Write formula failed:\n{res.stdout}{res.stderr}"]
+        formula_path = root / "tap/Formula/osprey.rb"
+        formula = formula_path.read_text()
+        failures = []
+        if shutil.which("ruby"):
+            syntax = subprocess.run(["ruby", "-c", str(formula_path)], capture_output=True, text=True)
+            if syntax.returncode != 0:
+                failures.append(f"Formula/osprey.rb Ruby syntax error:\n{syntax.stdout}{syntax.stderr}")
+        for required in ('lib*.a', 'lib*.bc', 'lib*.so', 'wasi-shim.mjs', 'proof-tools'):
+            if required not in formula:
+                failures.append(f"Homebrew formula drops `{required}` shipped in release tarballs (#636)")
+        smoke = pathlib.Path("scripts/ci/release-smoke.sh").read_text()
+        for artifact in ("libosprey_runtime_klee_gc.bc", "libosprey_runtime_klee_arc.bc", "libosprey_gc_roots.so", "wasi-shim.mjs", "proof-tools/ir_lean"):
+            if artifact not in smoke:
+                failures.append(f"release-smoke.sh smoke_brew does not verify `{artifact}` (#636)")
+        return failures
+
+
 def main():
     text = WORKFLOW.read_text()
-    failures = package_failures(text) + windows_compiler_failures() + staging_failures(text) + publish_plan_failures()
+    failures = (
+        package_failures(text)
+        + homebrew_formula_failures(text)
+        + windows_compiler_failures()
+        + staging_failures(text)
+        + publish_plan_failures()
+    )
     with tempfile.NamedTemporaryFile(suffix=".md") as summary:
         failures.extend(decision_failures(gate_script(text), summary.name))
     if failures:
@@ -361,6 +405,7 @@ def main():
     print(f"release gate decision table: OK ({len(TABLE)} cases)")
     print(f"release packaging: OK ({2 * len(APPLE_ARCHIVES) + 2 + 2 * len(HUNT_RUNTIME)} cases)")
     print("release VSIX staging: OK (compiler, stamped manifest)")
+    print("Homebrew formula artifacts: OK (lib*.a, lib*.bc, lib*.so, wasi-shim.mjs, proof-tools)")
     print("publish plan: OK (unpublished guard + live-catalog skip check)")
     return 0
 
