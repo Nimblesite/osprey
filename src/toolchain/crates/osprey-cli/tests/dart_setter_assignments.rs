@@ -416,3 +416,48 @@ void main() {
         "1 false\n1 5.0 7.0 def true\n-1 -1.0 2.0 hi true\n9 def true\n-1 3.0 4.0 -\n2 -1.0 4.0 ok\n8 6.0 9.0 calc true\n-1 -1.0 5.0 calc false\ntrue 15 Save\ntrue -1 -\nfilled 0.0 Body\noutlined 4.0 Edge",
     )
 }
+
+/// A bare setter name also reaches a setter the class only promises: one an
+/// interface it implements declares, written by the concrete subclass.
+#[test]
+fn bare_setter_name_reaches_a_setter_declared_by_an_implemented_interface() -> Checked {
+    let source = r"// osprey: flavor=dart
+abstract class Indexed {
+  int get index;
+  set index(int v);
+}
+
+abstract class Stepper implements Indexed {
+  void step() {
+    index = index + 1;
+  }
+
+  void jump(int by) {
+    index += by;
+  }
+}
+
+class Impl extends Stepper {
+  int _i = 0;
+  int _writes = 0;
+  @override
+  int get index => _i;
+  @override
+  set index(int v) {
+    _i = v;
+    _writes = _writes + 1;
+  }
+
+  int get writes => _writes;
+}
+
+void main() {
+  final i = Impl();
+  i.step();
+  i.step();
+  i.jump(10);
+  print('${i.index} ${i.writes}');
+}
+";
+    assert_prints_under_gc_and_arc(source, "interface-setter", "12 3")
+}

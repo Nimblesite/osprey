@@ -692,7 +692,8 @@ impl Lowerer<'_> {
         }
     }
 
-    /// Walks `class_name`, its superclasses and mixins until `find` answers `Some`.
+    /// Walks `class_name` and every class it extends, mixes in, implements or
+    /// (a mixin) is constrained `on`, until `find` answers `Some`.
     fn class_hierarchy_find<T>(
         &self,
         class_name: &str,
@@ -715,6 +716,8 @@ impl Lowerer<'_> {
                 cls.superclass
                     .iter()
                     .chain(&cls.mixins)
+                    .chain(&cls.interfaces)
+                    .chain(&cls.constraints)
                     .filter_map(|ty| match ty {
                         DartType::Named { name, .. } => Some(name.clone()),
                         _ => None,
@@ -836,13 +839,22 @@ impl Lowerer<'_> {
             temps.push(self.bind_setter_temp(receiver, None, pos, &mut statements));
             DartExpr::Ident(temps.concat())
         };
+        // The class's own getter is read by its bare name, which also reaches
+        // one that only an implemented interface declares.
+        let own = matches!(&recv, DartExpr::Ident(name) if name == "this")
+            && !self.bindings.contains_key(field);
+        let current = if own {
+            DartExpr::Ident(field.clone())
+        } else {
+            DartExpr::Field {
+                target: Box::new(recv.clone()),
+                field: field.clone(),
+            }
+        };
         let assigned = match op {
             Some(bin_op) => DartExpr::Binary {
                 op: bin_op.to_owned(),
-                left: Box::new(DartExpr::Field {
-                    target: Box::new(recv.clone()),
-                    field: field.clone(),
-                }),
+                left: Box::new(current),
                 right: Box::new(value.clone()),
                 pos,
             },

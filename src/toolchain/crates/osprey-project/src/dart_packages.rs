@@ -149,12 +149,14 @@ pub(crate) fn parse_batch(
         .collect();
     let entry_namespace = config.default_namespace.as_deref().unwrap_or(&config.name);
     let mut batch = osprey_syntax::parse_dart_library_batch(&inputs, Some(entry_namespace));
-    let foreign_entry = results.iter_mut().flatten().find(|file| {
+    // The configured entry, or with none configured every source of another
+    // flavor: only one that declares `main` is changed.
+    let foreign_entries = results.iter_mut().flatten().filter(|file| {
         entry
             .as_ref()
-            .is_some_and(|configured| paths::canonical_or_given(&file.path) == *configured)
+            .is_none_or(|configured| paths::canonical_or_given(&file.path) == *configured)
     });
-    if let Some(file) = foreign_entry {
+    for file in foreign_entries {
         batch.entry_handlers.wrap_main(&mut file.program);
     }
     for (input, ((idx, path, source), file)) in entries.into_iter().zip(batch.files).enumerate() {

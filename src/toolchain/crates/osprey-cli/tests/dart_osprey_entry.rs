@@ -117,12 +117,16 @@ main () = Widgets::press (Widgets::plain ())
 ";
 
 fn project(name: &str, entry: &str) -> PathBuf {
+    project_with(name, entry, MANIFEST)
+}
+
+fn project_with(name: &str, entry: &str, manifest: &str) -> PathBuf {
     let dir = launcher::repo_root().join(format!(
         "target/dart-osprey-entry/{}-{name}",
         std::process::id()
     ));
     drop(std::fs::remove_dir_all(&dir));
-    write_file::write(&dir.join("osprey.toml"), MANIFEST);
+    write_file::write(&dir.join("osprey.toml"), manifest);
     write_file::write(&dir.join("lib.dart"), LIBRARY);
     write_file::write(&dir.join("main.ospml"), entry);
     dir
@@ -176,5 +180,17 @@ fn osprey_entry_without_a_dart_throw_handler_is_told_to_add_only_that_one() -> s
         "{stderr}"
     );
     assert!(!stderr.contains("TabController_Store"), "{stderr}");
+    std::fs::remove_dir_all(&dir)
+}
+
+/// A manifest that names no `entry`: the source that declares `main` is found.
+#[test]
+fn osprey_entry_is_found_when_the_manifest_names_none() -> std::io::Result<()> {
+    let manifest = MANIFEST.replace("entry = \"main.ospml\"\n", "");
+    assert!(!manifest.contains("entry ="), "{manifest}");
+    let dir = project_with("no-entry", MUTATES, &manifest);
+    for memory in ["gc", "arc"] {
+        runtime_output::assert_run(&run(&dir, memory)?, "7 12 20\n9\n", "no-entry", memory);
+    }
     std::fs::remove_dir_all(&dir)
 }
