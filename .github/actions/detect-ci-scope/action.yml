@@ -27,10 +27,14 @@ runs:
       shell: bash
       env:
         PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        PUSH_BEFORE: ${{ github.event.before }}
       run: |
         if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
           git fetch --no-tags --depth=1 origin "${PR_BASE_SHA:?Missing pull request base SHA}"
           git diff --no-renames --name-only -z "$PR_BASE_SHA" HEAD -- | node scripts/ci/ci-scope.mjs
+        elif [[ "$GITHUB_EVENT_NAME" == push && ! "${PUSH_BEFORE:-0}" =~ ^0+$ ]]; then
+          git fetch --no-tags --depth=1 origin "$PUSH_BEFORE"
+          git diff --no-renames --name-only -z "$PUSH_BEFORE" HEAD -- | node scripts/ci/ci-scope.mjs
         else
           node scripts/ci/ci-scope.mjs --all
         fi

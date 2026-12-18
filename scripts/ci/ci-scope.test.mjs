@@ -101,6 +101,22 @@ test('build and check-programs gate on the programs output too', () => {
   assert.match(ciText, /^      programs: \$\{\{ steps\.filter\.outputs\.programs \}\}$/m)
 })
 
+// [CI-CACHE-MAIN] A merge that changes no code reseeds nothing: every cache key hashes code paths only.
+test('main reseeds its caches only after a merge that changed code', () => {
+  const cacheMainFile = '.github/workflows/cache-main.yml'
+  const cacheMain = readFileSync(cacheMainFile, 'utf8')
+  const seeding = [...cacheMain.slice(cacheMain.indexOf('\njobs:\n')).matchAll(/^  ([a-z-]+):\n/gm)].map(([, name]) => name).filter((name) => name !== 'changes')
+  assert.deepEqual(seeding, ['linux', 'macos', 'windows'])
+  assert.match(job('changes', cacheMainFile), /uses: \.\/\.github\/actions\/detect-ci-scope\n\s+id: filter/)
+  for (const name of seeding) {
+    assert.match(job(name, cacheMainFile), /^    needs: changes\n    if: \$\{\{ needs\.changes\.outputs\.code == 'true' \}\}$/m, name)
+  }
+  // A push is diffed against the commit main held before it; a new branch or dispatch classifies everything.
+  const action = readFileSync('.github/actions/detect-ci-scope/action.yml', 'utf8')
+  assert.match(action, /PUSH_BEFORE: \$\{\{ github\.event\.before \}\}/)
+  assert.match(action, /elif \[\[ "\$GITHUB_EVENT_NAME" == push && ! "\$\{PUSH_BEFORE:-0\}" =~ \^0\+\$ \]\]; then\n +git fetch --no-tags --depth=1 origin "\$PUSH_BEFORE"\n +git diff --no-renames --name-only -z "\$PUSH_BEFORE" HEAD -- \| node scripts\/ci\/ci-scope\.mjs\n/)
+})
+
 // [PROOF-COVERAGE-RATCHET] The Lean proof sources live under src/toolchain/benchmarks/proof, a `benchmarks`
 // change: every job that needs `build` and runs on benchmarks must find `build` running too, or it skips.
 test('a job gated on benchmarks never waits on a build that skips them', () => {
@@ -547,34 +563,14 @@ test('C runtime coverage consumes reports from a single instrumented test run', 
   assert.match(coverageJob, /run: make _coverage_check_c_runtime/)
 })
 
-test('application ports have an independent complete backend gate', () => {
-  assertCodeJob('test-python-app-ports', /run: make _test_python_app_ports/)
-})
-
-// [CI-GPT2-PARITY] The GPT-2 cross-flavor parity test is #[ignore]d for its checkpoint, so the
-// Rust shards never run it: the dedicated job must restore the checkpoint from cache before it
-// downloads one, save it only after that download, and run the ignored test by its exact name.
-// `--exact` on a renamed test runs nothing and passes, so the name the recipe passes is held to the
-// #[ignore]d test in the source.
-test('the ignored GPT-2 parity test runs in CI from a cached checkpoint, by name', () => {
-  const parity = assertCodeJob('test-gpt2-parity', /run: make _test_gpt2_parity\s*$/m)
-  assert.match(parity, /- name: GPT-2 checkpoint\n\s+uses: \.\/\.github\/actions\/gpt2-weights\n\s+- name: Python-flavor generator parity/)
-  // [CI-CACHE-MAIN] main seeds the checkpoint, so a new PR restores it instead of downloading 550 MB.
-  assert.match(readFileSync('.github/workflows/cache-main.yml', 'utf8'), /uses: \.\/\.github\/actions\/gpt2-weights$/m)
-  const weights = readFileSync('.github/actions/gpt2-weights/action.yml', 'utf8')
-  assert.match(weights, /- name: Restore\n\s+id: restore\n\s+uses: actions\/cache\/restore@[0-9a-f]{40} # v[\d.]+\n\s+with:\n\s+path: src\/osprey\/examples\/llms\/gpt2\/weights\n\s+key: gpt2-weights-/)
-  assert.match(weights, /- name: Download on a miss\n\s+if: steps\.restore\.outputs\.cache-hit != 'true'\n\s+shell: bash\n\s+run: make _gpt2_weights\n\s+- name: Save\n\s+if: steps\.restore\.outputs\.cache-hit != 'true'\n\s+uses: actions\/cache\/save@[0-9a-f]{40} # v[\d.]+/)
-  // curl doubles its wait after each HTTP 429: 8 retries last over 4 minutes, where 3 gave up after 7 seconds.
-  assert.match(readFileSync('scripts/make/apps.mk', 'utf8'), /^\tcurl -fsSL --retry 8 --retry-max-time 480 -o \$@ \$\(GPT2_SOURCE\)\/\$\*$/m)
-  assert.match(parity, /run: make _test_gpt2_parity\s*$/m)
-  const recipe = makeRecipe('_test_gpt2_parity').join('\n')
-  assert.match(recipe, /cargo test --manifest-path src\/toolchain\/Cargo\.toml --release -p osprey-cli --test cross_flavor_equiv -- --ignored --exact \$\(GPT2_PARITY_TEST\)/)
-  assert.match(testsMk, /^_test_gpt2_parity: _gpt2_weights$/m)
-  assert.deepEqual(makeRecipe('_gpt2_weights'), [])
-  const name = testsMk.match(/^GPT2_PARITY_TEST := ([\w]+)$/m)?.[1]
-  assert.ok(name, 'the recipe must name the test in one variable')
-  const source = readFileSync('src/toolchain/crates/osprey-cli/tests/cross_flavor_equiv.rs', 'utf8')
-  assert.match(source, new RegExp(`#\\[ignore[^\\n]*\\nfn ${name}\\(\\)`), `${name} must be the #[ignore]d test`)
+// [REPO-SPLIT] The Python app ports, GPT-2 parity, Qwen and vendored-Flutter suites run in osprey-ai's
+// and osprey-flutter's own CI; only their canaries run here.
+test('the moved Flutter and AI suites run in their own repositories', () => {
+  const workflows = readdirSync('.github/workflows').map((name) => readFileSync(`.github/workflows/${name}`, 'utf8')).join('\n')
+  for (const gone of [/test-python-app-ports/, /test-gpt2-parity/, /gpt2-weights/, /test-qwen/, /_test_flutter|flutter-upstream/, /bookstore/]) {
+    assert.doesNotMatch(workflows, gone, String(gone))
+  }
+  assert.ok(!existsSync('.github/actions/gpt2-weights'), 'the GPT-2 weights action moved to osprey-ai')
 })
 
 registerProofContracts(ciJob('test-proof'))
