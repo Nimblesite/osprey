@@ -53,10 +53,11 @@ comments are ordinary comments, not documentation.
 `[FLAVOR-ML-BIND]` `name = expression` introduces an immutable binding.
 A binding's name is an identifier, never a keyword: `send (envelope, event) = …`
 is rejected at the declaration with
-``"`send` is a reserved word and cannot name a binding; choose another name"``,
+``"`send` is a reserved word, so it cannot name a binding. Choose another name."``,
 because the line would otherwise parse as a `send` expression
 ([FLAVOR-ML-CONCURRENCY](#fibers-and-channels)) and fail at unrelated call
-sites instead.
+sites instead. A `mut` cell named by a keyword (`mut state = 0`, inside a
+function or at file scope) gets the same single diagnostic at the name.
 `mut name = expression` introduces a **mutable cell**, and `name := expression`
 assigns to it. As in the Default flavor ([Bindings](0003-Syntax.md#bindings)),
 `mut` is **not** a general imperative variable: a `mut` cell exists to back
