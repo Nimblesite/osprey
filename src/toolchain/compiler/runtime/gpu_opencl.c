@@ -51,8 +51,19 @@ static char cl_failure[1024];
 static const OspreyOpenCLApi *test_driver;
 #endif
 
+#if defined(__APPLE__)
+#define CL_FALLBACK_HINT "Run with OSPREY_GPU=metal or OSPREY_GPU=host."
+#else
+#define CL_FALLBACK_HINT "Run with OSPREY_GPU=host."
+#endif
+
 static int failed(const char *operation, int status) {
   (void)snprintf(cl_failure, sizeof cl_failure, "%s failed (OpenCL status %d)", operation, status);
+  return -1;
+}
+
+static int unavailable(const char *reason, int status) {
+  (void)snprintf(cl_failure, sizeof cl_failure, "%s (OpenCL status %d). %s", reason, status, CL_FALLBACK_HINT);
   return -1;
 }
 
@@ -96,7 +107,10 @@ static int symbol(void *library, const char *name, void *slot, size_t size) {
 #define LOAD(field, name) if (symbol(library, name, &cl.field, sizeof cl.field)) return -1;
 static int load_api(void) {
   void *library = load_driver();
-  if (!library) return failed("OpenCL driver unavailable", -1);
+  if (!library) {
+    (void)snprintf(cl_failure, sizeof cl_failure, "OpenCL driver unavailable on this machine. %s", CL_FALLBACK_HINT);
+    return -1;
+  }
   CL_FUNCTIONS(LOAD)
   return 0;
 }
@@ -114,20 +128,28 @@ static void release_context(void) {
   if (cl_queue) (void)cl.release_queue(cl_queue);
   if (cl_context) (void)cl.release_context(cl_context);
   cl_queue = cl_context = NULL;
+  cl_name[0] = '\0';
 }
 
 static int find_device(void) {
   unsigned count = 0;
   int status = cl.platforms(0, NULL, &count);
-  if (status || !count) return failed("GPU platform discovery", status);
+  if (status || !count) return unavailable("OpenCL found no GPU platform on this machine", status);
   void **platforms = calloc(count, sizeof *platforms);
   if (!platforms) return failed("platform allocation", -1);
   status = cl.platforms(count, platforms, NULL);
+  int dev_status = 0;
   for (unsigned i = 0; !status && i < count; i++) {
-    if (cl.devices(platforms[i], CL_DEVICE_TYPE_GPU, 1, &cl_device, NULL) == 0 && cl_device) break;
+    void *candidate = NULL;
+    dev_status = cl.devices(platforms[i], CL_DEVICE_TYPE_GPU, 1, &candidate, NULL);
+    if (dev_status == 0 && candidate) {
+      cl_device = candidate;
+      break;
+    }
   }
   free(platforms);
-  if (status || !cl_device) return failed("compute GPU discovery", status);
+  if (status) return unavailable("OpenCL found no GPU platform on this machine", status);
+  if (!cl_device) return unavailable("OpenCL has no GPU device on this machine", dev_status);
   char name[192] = {0};
   status = cl.info(cl_device, CL_DEVICE_NAME, sizeof name, name, NULL);
   if (status) return failed("device name", status);
@@ -307,7 +329,10 @@ void osprey_gpu_opencl_release(void *object) {
 int osprey_gpu_opencl_dispatch(const OspreyGpuDispatch *d) {
   (void)pthread_mutex_lock(&cl_lock);
   int status = dispatch_locked(d);
-  if (status < 0) osp_io_error_text(d->kernel, cl_name[0] ? cl_name : "OpenCL", cl_failure);
+  if (status < 0) {
+    osp_io_error_text(d->kernel, cl_name[0] ? cl_name : "OpenCL", cl_failure);
+    if (cl_ready < 0) osprey_gpu_report_unavailable("opencl", cl_failure);
+  }
   (void)pthread_mutex_unlock(&cl_lock);
   return status;
 }
@@ -321,5 +346,7 @@ void osprey_gpu_opencl_test_driver(const OspreyOpenCLApi *api) {
   cl_source = NULL;
   cl_ready = 0;
   cl_completed = 0;
+  cl_name[0] = '\0';
+  cl_failure[0] = '\0';
 }
 #endif

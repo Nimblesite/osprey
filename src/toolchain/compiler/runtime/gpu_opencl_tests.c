@@ -13,6 +13,9 @@
 static unsigned calls, fail_at, live, next_handle, programs, kernels;
 static size_t expected_threads = 1;
 static size_t dense_bytes;
+static int mock_device_status;
+static unsigned mock_platform_count = 1;
+static int mock_null_device;
 static int status(void) { return ++calls == fail_at ? -7 : 0; }
 static void *handle(int *error) {
   *error = status();
@@ -21,14 +24,15 @@ static void *handle(int *error) {
   return (void *)(uintptr_t)++next_handle;
 }
 static int OSP_CL_CALL platforms(unsigned count, void **out, unsigned *n) {
-  if (n) *n = 1;
+  if (n) *n = mock_platform_count;
   if (count && out) *out = (void *)(uintptr_t)42;
   return status();
 }
 static int OSP_CL_CALL devices(void *platform, uint64_t type, unsigned count, void **out, unsigned *n) {
   assert(platform && type == 4 && count == 1 && !n);
+  if (mock_device_status) return mock_device_status;
   int error = status();
-  if (!error) *out = (void *)(uintptr_t)43;
+  if (!error) *out = mock_null_device ? NULL : (void *)(uintptr_t)43;
   return error;
 }
 static int OSP_CL_CALL info(void *device, unsigned key, size_t size, void *out, size_t *n) {
@@ -128,22 +132,76 @@ static void traced_dispatches(void) {
   assert(product(&out) == 1);
 }
 
-// [GPU-BACKEND-DEVICE] Assert the same trace a running program emits.
-static void trace_case(void) {
+static void capture_stderr(void (*fn)(void), char *text, size_t size) {
   FILE *log = tmpfile();
   assert(log && fflush(stderr) == 0);
   int saved = dup(STDERR_FILENO);
   assert(saved >= 0 && dup2(fileno(log), STDERR_FILENO) == STDERR_FILENO);
-  traced_dispatches();
+  fn();
   assert(fflush(stderr) == 0 && dup2(saved, STDERR_FILENO) == STDERR_FILENO && close(saved) == 0);
   rewind(log);
-  char text[256] = {0};
-  assert(fread(text, 1, sizeof text - 1, log) < sizeof text - 1 && feof(log));
+  size_t read = fread(text, 1, size - 1, log);
+  assert(read < size - 1 && feof(log));
+  text[read] = '\0';
   assert(fclose(log) == 0);
+}
+
+// [GPU-BACKEND-DEVICE] Assert the same trace a running program emits.
+static void trace_case(void) {
+  char text[512] = {0};
+  capture_stderr(traced_dispatches, text, sizeof text);
   assert(strcmp(text,
     "[gpu] opencl:0 (mock): completed dispatch 1: osprey_matmul64 over 1 threads\n"
     "[gpu] opencl:0 (mock): completed dispatch 3: osprey_matmul64 over 1 threads\n"
     "[gpu] opencl:0 (mock): completed dispatch 4: osprey_matmul64 over 1 threads\n") == 0);
+}
+
+static void dispatch_unavailable_once(void) {
+  int64_t out = 99;
+  osp_io_error_clear();
+  assert(product(&out) == -1 && out == 99);
+}
+
+// [#666] [FAILURE-EXPLICIT]: when OpenCL has no GPU device or platform, preserve
+// the real OpenCL status, include the remediation hint, and emit a `[gpu] opencl: unavailable`
+// trace line whenever `OSPREY_GPU_TRACE=1` (and stay silent on stderr when untraced).
+static void no_device_case(void) {
+  char text[512] = {0};
+  // Platform present, clGetDeviceIDs returns CL_DEVICE_NOT_FOUND (-1) (macOS VM runner).
+  osprey_gpu_opencl_test_driver(&mock);
+  calls = 0; fail_at = 0; mock_platform_count = 1; mock_device_status = -1; mock_null_device = 0;
+  assert(setenv("OSPREY_GPU_TRACE", "1", 1) == 0);
+  capture_stderr(dispatch_unavailable_once, text, sizeof text);
+  const char *err = osp_io_error();
+  assert(err && strstr(err, "OpenCL has no GPU device on this machine (OpenCL status -1)") != NULL);
+  assert(strstr(err, "Run with OSPREY_GPU=") != NULL && strstr(err, "status 0") == NULL);
+  assert(strstr(text, "[gpu] opencl: unavailable: OpenCL has no GPU device on this machine (OpenCL status -1)") != NULL);
+  assert(strstr(text, "Run with OSPREY_GPU=") != NULL);
+  assert(strcmp(osprey_gpu_opencl_name(), "opencl:unavailable") == 0);
+
+  // Untraced run stays silent on stderr while still reporting the full error via osp_io_error.
+  assert(setenv("OSPREY_GPU_TRACE", "0", 1) == 0);
+  capture_stderr(dispatch_unavailable_once, text, sizeof text);
+  assert(text[0] == '\0');
+  assert(osp_io_error() && strstr(osp_io_error(), "OpenCL status -1") != NULL);
+
+  // Zero platforms found.
+  osprey_gpu_opencl_test_driver(&mock);
+  calls = 0; fail_at = 0; mock_platform_count = 0; mock_device_status = 0; mock_null_device = 0;
+  assert(setenv("OSPREY_GPU_TRACE", "1", 1) == 0);
+  capture_stderr(dispatch_unavailable_once, text, sizeof text);
+  assert(osp_io_error() && strstr(osp_io_error(), "OpenCL found no GPU platform on this machine (OpenCL status 0)") != NULL);
+  assert(strstr(text, "[gpu] opencl: unavailable: OpenCL found no GPU platform on this machine") != NULL);
+
+  // clGetDeviceIDs returns 0 but writes NULL device.
+  osprey_gpu_opencl_test_driver(&mock);
+  calls = 0; fail_at = 0; mock_platform_count = 1; mock_device_status = 0; mock_null_device = 1;
+  assert(setenv("OSPREY_GPU_TRACE", "0", 1) == 0);
+  capture_stderr(dispatch_unavailable_once, text, sizeof text);
+  assert(osp_io_error() && strstr(osp_io_error(), "OpenCL has no GPU device on this machine (OpenCL status 0)") != NULL);
+  assert(text[0] == '\0');
+
+  mock_platform_count = 1; mock_device_status = 0; mock_null_device = 0;
 }
 
 static int compiled(const char *name, const char *source, int64_t *out, size_t threads) {
@@ -255,6 +313,7 @@ int main(void) {
   resident_case();
   dense_transfers();
   trace_case();
+  no_device_case();
   osprey_gpu_opencl_test_driver(&mock);
   assert(live == 0);
   puts("[ok] OpenCL driver: product and compiled-kernel dispatch, program recompilation, kernel reuse, resident buffers created once and read back on demand, every initialization/transfer/launch/readback failure releases resources");

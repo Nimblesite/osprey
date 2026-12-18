@@ -60,8 +60,10 @@ const char *osprey_gpu_device_name(void) {
   return selected < 0 ? "invalid:device" : "unavailable:device";
 }
 
-static int no_adapter(const char *kernel, const char *what) {
+static int no_adapter(const char *kernel, const char *what, int selected) {
+  const char *backend = selected == 2 ? "metal" : selected == 3 ? "opencl" : "gpu";
   osp_io_error_text(kernel, what, "no GPU adapter in this runtime build");
+  osprey_gpu_report_unavailable(backend, "no GPU adapter in this runtime build");
   return -1;
 }
 
@@ -69,7 +71,12 @@ static int no_adapter(const char *kernel, const char *what) {
 // run completes at once; a device, once selected, never falls back to the host.
 int osprey_gpu_device_dispatch(OspreyGpuDispatch *dispatch) {
   int selected = device_selection();
-  if (selected <= 0) return selected;
+  if (selected < 0) {
+    const char *mode = getenv("OSPREY_GPU");
+    osprey_gpu_report_unavailable(mode && *mode ? mode : "gpu", "unknown backend; expected host, auto, metal, or opencl");
+    return selected;
+  }
+  if (selected == 0) return 0;
   if (dispatch->count >= OSPREY_GPU_MAX_ARGS) {
     osp_io_error_text(dispatch->kernel, "device dispatch", "too many kernel arguments");
     return -1;
@@ -81,7 +88,7 @@ int osprey_gpu_device_dispatch(OspreyGpuDispatch *dispatch) {
 #if defined(OSPREY_GPU_OPENCL)
   if (selected == 3) return osprey_gpu_opencl_dispatch(dispatch);
 #endif
-  return no_adapter(dispatch->kernel, "device selection");
+  return no_adapter(dispatch->kernel, "device selection", selected);
 }
 
 // Read a device object's words back through the selected adapter [GPU-BUFFER-RESIDENT].
@@ -93,11 +100,10 @@ int osprey_gpu_device_download(void *object, void *out, uint64_t count) {
 #if defined(OSPREY_GPU_OPENCL)
   if (selected == 3) return osprey_gpu_opencl_download(object, out, count);
 #endif
-  (void)selected;
   (void)object;
   (void)out;
   (void)count;
-  return no_adapter("gpu", "device readback");
+  return no_adapter("gpu", "device readback", selected);
 }
 
 static void scalar_argument(OspreyGpuDispatch *dispatch, int64_t word) {
