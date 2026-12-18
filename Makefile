@@ -152,6 +152,8 @@ ast-compare:
 ##   docs/designs/ast-comparison and scripts/ast-compare/map/concepts.txt, running every probe in it
 ##   through $(BIN), and refresh the tables in the comparison README. Expect a last line ending
 ##   "0 problems", then open target/ast-map/index.html in a browser. [AST-COMPARE-MAP]
+# OSPREY_GC_HEAP_MB keeps the collector from running: a collection frees live objects in this
+# program (https://github.com/Nimblesite/osprey/issues/672). Delete it when that issue closes.
 ast-map:
 	mkdir -p target/ast-map/probes
 	set -o pipefail && OSPREY_BIN=$(BIN) OSPREY_GC_HEAP_MB=2048 $(BIN) scripts/ast-compare/map/ast-map.py --run --quiet --no-warnings | awk '{print; last = $$0} END {exit last !~ / 0 problems$$/}'
