@@ -14,12 +14,20 @@ extern ferroui_shot_path -> string ![]
 effect Log
     record : string => Unit
 
+effect RawLog
+    recordRaw : string => Unit
+
 mut events = [""]
+mut rawEventTexts = [""]
 
 onDispatched (tag, _sender, _arg) =
     handle Log
         record item => events := listConcat events [item]
-    perform Log.record "${tag}:${ferroviews::eventText ()}"
+    handle RawLog
+        recordRaw raw => rawEventTexts := listConcat rawEventTexts [raw]
+    raw = ferroviews::eventText ()
+    perform RawLog.recordRaw raw
+    perform Log.record "${tag}:${raw}"
     0
 
 onPosted token =
@@ -243,6 +251,18 @@ test ("Layer 2 frames, memo reuse, bound signals, messageAt, and script helpers 
         ferroviews::button ([ferroviews::key 12, ferroviews::content "Go", ferroviews::onClick "clicked"], [])])
     expect (ferroviews::renderInto (root, v1), Success(value = "ok"))
     expect (ferroviews::renderInto (root, v1), Success(value = "ok"))
+    // #593: ferroviews::eventText() must return an owned copy that survives later events
+    // overwriting or clearing FerroUI's internal event buffer under GC and ARC.
+    expect (toInt (ferroui::ferro_frame_dispatcher onDispatched), 0)
+    field = ferroviews::findKeyIn (root, 11)
+    expect (toInt (ferroui::ferro_set_str (field, ferroui::textPropertyId (), "first-event", -1)), 0)
+    expect (toInt (ferroui::ferro_run_jobs ()), 0)
+    expect (toInt (ferroui::ferro_set_str (field, ferroui::textPropertyId (), "second-event-longer-buffer", -1)), 0)
+    expect (toInt (ferroui::ferro_run_jobs ()), 0)
+    _ = ferroobjects::raiseClick (ferroviews::findKeyIn (root, 12))
+    expect (toInt (ferroui::ferro_run_jobs ()), 0)
+    expect (listContains (rawEventTexts, "first-event"), true)
+    expect (listContains (rawEventTexts, "second-event-longer-buffer"), true)
     expect ("key1=${ferroviews::findKeyIn (root, 1) > 0}", "key1=true")
     expect ("key12=${ferroviews::findKeyIn (root, 12) > 0}", "key12=true")
     expect (ferroviews::findKey 999999, 0)

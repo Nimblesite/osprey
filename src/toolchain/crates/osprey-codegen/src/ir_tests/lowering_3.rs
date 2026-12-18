@@ -466,3 +466,30 @@ fn handing_c_an_osprey_function_pins_the_handler_turn() {
         assert!(!module(quiet).contains("fiber_turn_pin"), "{quiet}");
     }
 }
+
+/// A lone interpolated extern string (`"${c_borrowed()}"`) must allocate an
+/// owned copy via `osp_string_concat` rather than returning the C library's
+/// borrowed buffer directly (#593).
+#[test]
+fn single_interpolated_extern_string_copies_borrowed_buffer() {
+    let source = "extern fn borrowed() -> string ![]\n\
+                  fn copied() = \"${borrowed()}\"\n\
+                  print(copied())\n";
+    let ir = module(source);
+    let body = function_body(&ir, "define internal i8* @copied()");
+    assert!(
+        body.contains("call i8* @borrowed()") && body.contains("call i8* @osp_string_concat("),
+        "single interpolated extern string must copy through osp_string_concat:\n{body}"
+    );
+    let ml = ml_module(
+        "extern borrowed -> string ![]\n\
+         copied () = \"${borrowed ()}\"\n\
+         _ = print (copied ())\n",
+    );
+    let ml_body = function_body(&ml, "define internal i8* @copied()");
+    assert!(
+        ml_body.contains("call i8* @borrowed()")
+            && ml_body.contains("call i8* @osp_string_concat("),
+        "ML single interpolated extern string must copy through osp_string_concat:\n{ml_body}"
+    );
+}
