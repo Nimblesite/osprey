@@ -67,9 +67,17 @@ pub(super) fn guarantee_hover(text: &str, line: u32) -> Option<String> {
 /// The guarantees written directly above the declaration on 1-based `line`,
 /// for that function's own hover, at its declaration and its calls.
 pub(crate) fn declared(text: &str, line: u32) -> Option<String> {
-    let listed: Vec<String> = above(text, line)
+    let promises = above(text, line)
         .into_iter()
-        .map(|b| format!("- {}", promise(Contract::Bound, b)))
+        .map(|b| promise(Contract::Bound, b));
+    listing(text, &promises.collect::<Vec<_>>())
+}
+
+/// Promises listed under **Guarantees**, with what checks them; `None` for none.
+fn listing(text: &str, promises: &[String]) -> Option<String> {
+    let listed: Vec<String> = promises
+        .iter()
+        .map(|promise| format!("- {promise}"))
         .collect();
     (!listed.is_empty()).then(|| {
         format!(
@@ -113,22 +121,11 @@ pub(super) fn with_parameter_range(
 /// The `@requires`/`@ensures` guarantees written directly above the effect
 /// operation declared on 1-based `line`, for the operation's own hover.
 pub(crate) fn operation_contracts(text: &str, line: u32) -> Option<String> {
-    let found: Vec<_> = contracts_above(text, line)
+    let promises = contracts_above(text, line)
         .into_iter()
         .filter(|(contract, _)| *contract != Contract::Bound)
-        .collect();
-    let listed: Vec<String> = found
-        .iter()
-        .map(|(c, b)| format!("- {}", promise(*c, *b)))
-        .collect();
-
-    (!listed.is_empty()).then(|| {
-        format!(
-            "**Guarantees**\n\n{}\n\n{}",
-            listed.join("\n"),
-            enforcement(text)
-        )
-    })
+        .map(|(contract, bound)| promise(contract, bound));
+    listing(text, &promises.collect::<Vec<_>>())
 }
 
 /// The `@bound` lines directly above 1-based `line`, top first.
