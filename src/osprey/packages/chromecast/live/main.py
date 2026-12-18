@@ -105,6 +105,7 @@ def live(name):
 def main():
     name = trim(unwrap_or(readFile(".osprey/live-cast-tv"), ""))
     if name == "":
-        return print("skipped: write a TV's name to .osprey/live-cast-tv to cast to it")
+        print("skipped: write a TV's name to .osprey/live-cast-tv to cast to it")
+        return 0
     else:
-        return Check.run_or_print(lambda: Check.report(Wire.Native(lambda: live(name))), "live check")
+        return Check.run(lambda: Wire.Native(lambda: live(name)))

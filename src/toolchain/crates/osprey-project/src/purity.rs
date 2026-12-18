@@ -1,9 +1,9 @@
 //! Conservative compile-time initializer purity and hoisting classification.
 
 use crate::collect_support::Diagnostics;
-use crate::model::{ProjectGraph, SymbolKey};
+use crate::model::{DeclKind, ProjectGraph, SymbolKey};
 use crate::resolve::{Context, Locals, Resolver};
-use osprey_ast::{Expr, InterpolatedPart, Stmt};
+use osprey_ast::{Expr, InterpolatedPart, NamedArgument, Stmt};
 use std::collections::BTreeSet;
 
 /// How a resolved module constant is referenced at use sites (#509).
@@ -22,8 +22,21 @@ pub(crate) fn is_function_reference(expression: &Expr, graph: &ProjectGraph) -> 
         return false;
     };
     graph.declarations.iter().any(|(key, declaration)| {
-        declaration.kind == crate::model::DeclKind::Function && key.mangled() == name.as_str()
+        declaration.kind == DeclKind::Function && key.mangled() == name.as_str()
     })
+}
+
+/// The link name of every union constructor. Naming or applying one builds
+/// data and executes nothing, so it is as constant as what it carries
+/// ([MODULES-INIT]).
+pub(crate) fn constructors(graph: &ProjectGraph) -> BTreeSet<String> {
+    let declared = graph
+        .declarations
+        .iter()
+        .filter(|(_, declaration)| declaration.kind == DeclKind::Constructor)
+        .map(|(key, _)| key.mangled());
+    let builtin = GENERIC_BUILTIN_CTORS.iter().map(ToString::to_string);
+    declared.chain(builtin).collect()
 }
 
 /// Mangled constructor names belonging to generic types (which may leave a
@@ -102,6 +115,15 @@ pub(crate) fn is_pure_with(expression: &Expr, hoisted: &BTreeSet<String>) -> boo
         | Expr::Update { fields, .. } => fields
             .iter()
             .all(|field| is_pure_with(&field.value, hoisted)),
+        // Only a constructor is both callable and constant.
+        Expr::Call {
+            function,
+            arguments,
+            named_arguments,
+        } => {
+            matches!(function.as_ref(), Expr::Identifier(name) if hoisted.contains(name))
+                && call_values(arguments, named_arguments).all(|value| is_pure_with(value, hoisted))
+        }
         Expr::Binary { left, right, .. } | Expr::Pipe { left, right } => {
             is_pure_with(left, hoisted) && is_pure_with(right, hoisted)
         }
@@ -114,6 +136,45 @@ pub(crate) fn is_pure_with(expression: &Expr, hoisted: &BTreeSet<String>) -> boo
         }
         _ => false,
     }
+}
+
+/// Every value a call passes, positional ones first.
+fn call_values<'a>(
+    arguments: &'a [Expr],
+    named: &'a [NamedArgument],
+) -> impl Iterator<Item = &'a Expr> {
+    arguments
+        .iter()
+        .chain(named.iter().map(|argument| &argument.value))
+}
+
+/// The innermost constructor argument in `expression` that is not constant:
+/// its field name in backticks, or its position.
+fn impure_argument(expression: &Expr, constants: &BTreeSet<String>) -> Option<String> {
+    let arguments: Vec<(String, &Expr)> = match expression {
+        Expr::List(items, _) => {
+            return items
+                .iter()
+                .find_map(|item| impure_argument(item, constants));
+        }
+        Expr::TypeConstructor { fields, .. } => fields
+            .iter()
+            .map(|field| (format!("`{}`", field.name), &field.value))
+            .collect(),
+        Expr::Call {
+            function,
+            arguments,
+            ..
+        } if is_pure_with(function, constants) => (1..)
+            .map(|position: usize| position.to_string())
+            .zip(arguments)
+            .collect(),
+        _ => Vec::new(),
+    };
+    let (label, value) = arguments
+        .into_iter()
+        .find(|(_, value)| !is_pure_with(value, constants))?;
+    impure_argument(value, constants).or(Some(label))
 }
 
 fn is_pure_block(statements: &[Stmt], value: Option<&Expr>, hoisted: &BTreeSet<String>) -> bool {
@@ -144,7 +205,7 @@ pub(crate) fn allocates_heap(expression: &Expr) -> bool {
         Expr::List(items, _) => !items.is_empty(),
         Expr::Map(entries) => !entries.is_empty(),
         Expr::Object(fields) | Expr::TypeConstructor { fields, .. } => !fields.is_empty(),
-        Expr::Update { .. } => true,
+        Expr::Call { .. } | Expr::Update { .. } => true,
         Expr::InterpolatedStr(parts) => parts
             .iter()
             .any(|part| matches!(part, InterpolatedPart::Expr(_))),
@@ -189,7 +250,7 @@ pub(crate) fn is_monomorphic(
 ) -> bool {
     match expression {
         Expr::Integer(_) | Expr::Float(_) | Expr::Str(_) | Expr::Bool(_) => true,
-        Expr::Identifier(name) => hoisted.contains(name),
+        Expr::Identifier(name) => hoisted.contains(name) && !generic_ctors.contains(name),
         Expr::InterpolatedStr(parts) => parts.iter().all(|part| match part {
             InterpolatedPart::Text(_) => true,
             InterpolatedPart::Expr(value) => is_monomorphic(value, hoisted, generic_ctors),
@@ -206,6 +267,15 @@ pub(crate) fn is_monomorphic(
                     is_monomorphic(&entry.key, hoisted, generic_ctors)
                         && is_monomorphic(&entry.value, hoisted, generic_ctors)
                 })
+        }
+        Expr::Call {
+            function,
+            arguments,
+            named_arguments,
+        } => {
+            is_monomorphic(function, hoisted, generic_ctors)
+                && call_values(arguments, named_arguments)
+                    .all(|value| is_monomorphic(value, hoisted, generic_ctors))
         }
         Expr::Object(fields) => fields
             .iter()
@@ -298,7 +368,10 @@ impl Resolver<'_> {
         let mut value = constant.value;
         self.rewrite_expr(&mut value, &context, &mut Locals::default());
         let _ = self.constant_active.remove(key);
-        let pure = is_pure_with(&value, &self.hoisted_link_names);
+        let pure = is_pure_with(&value, &self.constant_names);
+        if let Some(argument) = impure_argument(&value, &self.constant_names) {
+            drop(self.impure_arguments.insert(key.clone(), argument));
+        }
         if !(pure || is_function_reference(&value, self.graph))
             || self.invalid_constants.contains(key)
         {
@@ -312,6 +385,18 @@ impl Resolver<'_> {
         }
         drop(self.constant_cache.insert(key.clone(), value.clone()));
         Some(ResolvedConstant::Inline(value))
+    }
+
+    /// Why `key`'s initializer is refused, naming the argument at fault.
+    pub(crate) fn not_constant(&self, key: &SymbolKey) -> String {
+        let argument = self
+            .impure_arguments
+            .get(key)
+            .map_or_default(|argument| format!(", and its argument {argument} is not"));
+        format!(
+            "initializer for `{}` must be a compile-time constant{argument}",
+            key.source_name()
+        )
     }
 
     fn record_constant_cycle(&mut self, key: &SymbolKey) {
@@ -343,8 +428,7 @@ impl Resolver<'_> {
         else {
             return None;
         };
-        if ty.is_none() && !is_monomorphic(resolved, &self.hoisted_link_names, &self.generic_ctors)
-        {
+        if ty.is_none() && !is_monomorphic(resolved, &self.constant_names, &self.generic_ctors) {
             return None;
         }
         if let Some(ty) = ty {
@@ -353,7 +437,7 @@ impl Resolver<'_> {
         let link = self.link_name(key, false);
         name.clone_from(&link);
         *value = resolved.clone();
-        let _ = self.hoisted_link_names.insert(link.clone());
+        let _ = self.constant_names.insert(link.clone());
         drop(self.hoisted_constants.insert(key.clone(), binding));
         self.hoisted_order.push(key.clone());
         Some(link)

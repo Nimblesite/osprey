@@ -297,7 +297,10 @@ Effect identity is generative by declaration, not by name: two modules declaring
 ## Initialisation `[MODULES-INIT]`
 
 Imports have no runtime effect. Pure immutable constants may be inlined during
-assembly. Effectful setup belongs in an explicit function. State cells are
+assembly. A record, a list, a map or a union case is a constant when everything
+it carries is, so `Small` and `Sized(size = Small)` are constants in every
+flavor; a refused initializer names the argument that is not constant.
+Effectful setup belongs in an explicit function. State cells are
 initialized inside a qualifying installer, so each call gets fresh cells.
 
 Constant initializer cycles and type-alias cycles are rejected before code

@@ -43,4 +43,5 @@ ok strictly.overflow
 ok strictly.division
 ok strictly.remainder
 ok attempt.division
-42 passed, 0 failed
+ok run.stopped_status
+43 passed, 0 failed

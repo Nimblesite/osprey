@@ -434,3 +434,61 @@ fn test_subcommand_serializes_socket_binding_twins() -> std::io::Result<()> {
     );
     Ok(())
 }
+
+/// A Python suite reporting through the testing package is judged by its process status (#656):
+/// a failed check, or work its policy stopped, exits 1 and fails the suite under every runner.
+#[test]
+fn a_python_suite_with_a_failed_check_fails() {
+    let root = temp_dir("check_run_status");
+    let check =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../osprey/packages/testing/src/check.py");
+    drop(write_in(&root, "check.py", &read_text(&check)));
+    let manifest = "[project]\nname = \"checks\"\nentry = \"main.py\"\nsource_roots = [\".\"]\npython_sources = [\"check.py\", \"main.py\"]\ndefault_namespace = \"checks\"\n";
+    drop(write_in(&root, "osprey.toml", manifest));
+    let held = "Check.equal(\"held\", 1, 1)";
+    let missed = "Check.equal(\"missed\", 1, 2)";
+    let overflow = "Check.equal(\"overflow\", plus(9223372036854775807, 1), 0)";
+    let path = root.to_string_lossy().into_owned();
+    for (cases, code, report, verdict) in [
+        (
+            held.to_string(),
+            0,
+            "ok held\n1 passed, 0 failed\n",
+            "1 passed, 0 failed",
+        ),
+        (
+            missed.to_string(),
+            1,
+            "FAIL missed: got 1, want 2\n0 passed, 1 failed\n",
+            "0 passed, 1 failed",
+        ),
+        (
+            format!("{missed}, {held}"),
+            1,
+            "FAIL missed: got 1, want 2\nok held\n1 passed, 1 failed\n",
+            "0 passed, 1 failed",
+        ),
+        (
+            format!("{held}, {overflow}"),
+            1,
+            "suite stopped: integer overflow\n",
+            "0 passed, 1 failed",
+        ),
+    ] {
+        drop(write_in(
+            &root,
+            "main.py",
+            &format!("# osprey: flavor=python\nfrom testing import Check\n\n\ndef plus(a, b):\n    return a + b\n\n\ndef main():\n    return Check.run(lambda: [{cases}])\n"),
+        ));
+        for memory in ["--memory=gc", "--memory=arc"] {
+            let ran = run_args(&[&path, "--run", "--quiet", memory]);
+            assert_eq!(ran.stdout, report, "{memory} {cases}: {}", ran.stderr);
+            assert_eq!(ran.code, Some(code), "{memory} {cases}: {}", ran.stderr);
+        }
+        run_args(&["test", &path]).expect_stdout(
+            code,
+            &[report, &format!("# suites: {verdict}")],
+            &[],
+        );
+    }
+}

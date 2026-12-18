@@ -244,6 +244,11 @@ def line(outcome):
     return f"ok {outcome.name}" if outcome.ok else f"FAIL {outcome.name}: {outcome.detail}"
 
 
+def held(outcomes):
+    """How many outcomes passed."""
+    return foldList(outcomes, 0, lambda n, outcome: n + 1 if outcome.ok else n)
+
+
 def summary(outcomes):
     """`N passed, M failed` over a suite's outcomes.
 
@@ -258,20 +263,21 @@ def summary(outcomes):
     [2 passed, 1 failed]
     ```
     """
-    good = fold(range(len(outcomes)), 0, lambda n, i: n + 1 if unwrap_or(listGet(outcomes, i), failed("", "")).ok else n)
+    good = held(outcomes)
     return f"{good} passed, {len(outcomes) - good} failed"
 
 
 def report(outcomes):
-    """Print every outcome, then the totals line a golden pins.
+    """Print every outcome, then the totals line a golden pins. Returns the
+    status a suite's `main` ends with: 0 when every check held, 1 otherwise.
 
     # Examples
     ```osprey
     from testing import Check
 
     match attempt(lambda: Check.report([Check.passed("equal.zero"), Check.failed("equal.one", "got 1, want 0")])):
-        case Success(_):
-            pass
+        case Success(value=status):
+            print(f"status {status}")
         case Error(message=e):
             print(e)
     ```
@@ -279,10 +285,12 @@ def report(outcomes):
     ok equal.zero
     FAIL equal.one: got 1, want 0
     1 passed, 1 failed
+    status 1
     ```
     """
     forEachList(outcomes, lambda outcome: print(line(outcome)))
-    return print(summary(outcomes))
+    print(summary(outcomes))
+    return 0 if held(outcomes) == len(outcomes) else 1
 
 
 @effect
@@ -329,7 +337,7 @@ def _arith_fault_label(fault: ArithFault):
             return "remainder by zero"
 
 
-def strictly(work) -> Result[None, str]:
+def strictly(work):
     """Runs a suite under sealed `Arith` (`attempt`): Success when it finishes,
     Error naming the first overflow, zero division or zero remainder. A fault
     in a port is a bug, so it stops the suite rather than substitute a value.
@@ -364,7 +372,8 @@ def strictly(work) -> Result[None, str]:
 
 def run(cases):
     """A suite's entry point: reports `cases()` under `strictly`, or prints why
-    the suite stopped.
+    the suite stopped. `main` returns its status, so a failed check or a
+    stopped suite exits 1 and fails `osprey test`.
 
     # Examples
     ```osprey native
@@ -373,13 +382,24 @@ def run(cases):
     def plus(a, b):
         return a + b
 
-    Check.run(lambda: [Check.equal("equal.overflow", plus(9223372036854775807, 1), 0)])
+    status = Check.run(lambda: [Check.equal("equal.overflow", plus(9223372036854775807, 1), 0)])
+    print(f"status {status}")
     ```
     ```output
     suite stopped: integer overflow
+    status 1
     ```
     """
-    return run_or_print(lambda: report(cases()), "suite")
+    match strictly(lambda: report(cases())):
+        case Success(value=status):
+            return status
+        case Error(message=message):
+            print(stopped("suite", message))
+            return 1
+
+
+def stopped(label, message):
+    return f"{label} stopped: {message}"
 
 
 def run_or_print(work, label):
@@ -405,7 +425,7 @@ def run_or_print(work, label):
         case Success(value=value):
             return value
         case Error(message=message):
-            return print(f"{label} stopped: {message}")
+            return print(stopped(label, message))
 
 
 def specials():

@@ -6,7 +6,7 @@ use crate::collect_support::Diagnostics;
 use crate::contribution::Contribution;
 use crate::imports::ImportScope;
 use crate::model::{DeclKind, ProjectGraph, SymbolKey};
-use crate::purity::{generic_constructors, is_pure_with};
+use crate::purity::{constructors, generic_constructors, is_pure_with};
 use crate::{state, ProjectError, SourceMetadata};
 use osprey_ast::{Expr, ModuleItem, ModuleKind, Program, Stmt, TypeExpr};
 use std::collections::{BTreeMap, BTreeSet};
@@ -70,10 +70,14 @@ pub(crate) struct Resolver<'a> {
     pub constant_cache: BTreeMap<SymbolKey, Expr>,
     pub hoisted_constants: BTreeMap<SymbolKey, Stmt>,
     pub hoisted_order: Vec<SymbolKey>,
-    pub hoisted_link_names: BTreeSet<String>,
+    /// Link names that stand for constants: the hoisted globals and every
+    /// union constructor ([MODULES-INIT]).
+    pub constant_names: BTreeSet<String>,
     pub generic_ctors: BTreeSet<String>,
     pub constant_active: BTreeSet<SymbolKey>,
     pub invalid_constants: BTreeSet<SymbolKey>,
+    /// The argument that keeps a rejected initializer from being constant.
+    pub impure_arguments: BTreeMap<SymbolKey, String>,
     pub runtime_constants: BTreeSet<SymbolKey>,
     pub entry_runtime_names: BTreeSet<String>,
     pub(crate) program: Vec<Stmt>,
@@ -114,10 +118,11 @@ pub(crate) fn flatten(
         constant_cache: BTreeMap::new(),
         hoisted_constants: BTreeMap::new(),
         hoisted_order: Vec::new(),
-        hoisted_link_names: BTreeSet::new(),
+        constant_names: constructors(graph),
         generic_ctors,
         constant_active: BTreeSet::new(),
         invalid_constants: BTreeSet::new(),
+        impure_arguments: BTreeMap::new(),
         runtime_constants: BTreeSet::new(),
         entry_runtime_names: BTreeSet::new(),
         program: Vec::new(),
@@ -246,14 +251,8 @@ impl Resolver<'_> {
                     let _ = self.entry_runtime_names.insert(name.clone());
                 }
             } else if !self.invalid_constants.contains(&key) {
-                self.error(
-                    info.source,
-                    info.position,
-                    format!(
-                        "initializer for `{}` must be a compile-time constant",
-                        key.source_name()
-                    ),
-                );
+                let message = self.not_constant(&key);
+                self.error(info.source, info.position, message);
                 let _ = self.invalid_constants.insert(key);
             }
         }
@@ -414,7 +413,7 @@ impl Resolver<'_> {
             {
                 let mut value = value.clone();
                 self.rewrite_expr(&mut value, &nested, &mut Locals::default());
-                if !is_pure_with(&value, &self.hoisted_link_names) {
+                if !is_pure_with(&value, &self.constant_names) {
                     self.error(
                         context.source,
                         *position,

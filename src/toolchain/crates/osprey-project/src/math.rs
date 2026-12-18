@@ -4,6 +4,7 @@
 //! generates its module, which is stored under `.osprey/math/` and is what
 //! the project compiles ([MATH-CODE-UNTRACKED]).
 
+use crate::discipline::INSTALL_ROOT;
 use crate::{ProjectError, SourceFile};
 use osprey_syntax::Flavor;
 use std::path::{Component, Path, PathBuf};
@@ -37,20 +38,26 @@ pub(crate) fn parse(path: &Path, source: &str) -> Result<SourceFile, Vec<Project
     crate::parse_text(generated, text, Some(Flavor::Ml))
 }
 
-/// The project a source belongs to: the nearest directory above it that
-/// holds a manifest, else the source's own directory.
-fn owner(path: &Path) -> &Path {
+/// The project that stores a source's generated module: for a source inside
+/// an installed package, the app the package is installed in, because a
+/// verified release is never written to; else the nearest directory above it
+/// that holds a manifest; else the source's own directory.
+fn owner(path: &Path) -> PathBuf {
+    if let Some((app, _)) = split_around(path, INSTALL_ROOT) {
+        return app;
+    }
     let parent = path.parent().unwrap_or(Path::new("."));
     parent
         .ancestors()
         .find(|directory| directory.join("osprey.toml").is_file())
         .unwrap_or(parent)
+        .to_path_buf()
 }
 
 /// `<project>/.osprey/math/<source path>.ospml`.
 fn generated_path(path: &Path) -> PathBuf {
     let owner = owner(path);
-    let relative = path.strip_prefix(owner).unwrap_or(path);
+    let relative = path.strip_prefix(&owner).unwrap_or(path);
     let mut name = owner.join(GENERATED).join(relative).into_os_string();
     name.push(".ospml");
     PathBuf::from(name)
@@ -77,17 +84,21 @@ fn store(generated: &Path, text: &str) -> std::io::Result<()> {
 /// module lives beside the `.lean` source it came from, not in the store.
 pub(crate) fn folder(path: &Path) -> Option<PathBuf> {
     let parent = path.parent()?;
-    let parts: Vec<Component<'_>> = parent.components().collect();
-    let store: Vec<Component<'_>> = Path::new(GENERATED).components().collect();
+    Some(
+        split_around(parent, GENERATED)
+            .map_or_else(|| parent.to_path_buf(), |(owner, rest)| owner.join(rest)),
+    )
+}
+
+/// What comes before and after the outermost `marker` folder in `path`.
+fn split_around(path: &Path, marker: &str) -> Option<(PathBuf, PathBuf)> {
+    let parts: Vec<Component<'_>> = path.components().collect();
+    let marker: Vec<Component<'_>> = Path::new(marker).components().collect();
     let at = parts
-        .windows(store.len())
-        .position(|window| window == store.as_slice());
-    Some(match at {
-        Some(at) => parts
-            .iter()
-            .take(at)
-            .chain(parts.iter().skip(at + store.len()))
-            .collect(),
-        None => parent.to_path_buf(),
-    })
+        .windows(marker.len())
+        .position(|window| window == marker.as_slice())?;
+    Some((
+        parts.iter().take(at).collect(),
+        parts.iter().skip(at + marker.len()).collect(),
+    ))
 }

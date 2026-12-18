@@ -96,7 +96,7 @@ One math source generates one ML-flavor module.
 
 ### Untracked by default [MATH-CODE-UNTRACKED]
 
-The module is written to `<project>/.osprey/math/<source path>.ospml`, and only when its bytes change. The generator writes a `.gitignore` holding `*` into `.osprey/math/`, so in any repository generated modules are untracked unless someone deliberately runs `git add -f`. A generated module is never a source of truth: a build regenerates it from the `.lean` file and overwrites any edit.
+The module is written to `<project>/.osprey/math/<source path>.ospml`, and only when its bytes change. For a source inside an installed package, `<project>` is the app the package is installed in, never the package: an installed release is verified by its digest, so a build writes nothing into it. The generator writes a `.gitignore` holding `*` into `.osprey/math/`, so in any repository generated modules are untracked unless someone deliberately runs `git add -f`. A generated module is never a source of truth: a build regenerates it from the `.lean` file and overwrites any edit.
 
 ## Refusals [MATH-CODE-REFUSALS]
 

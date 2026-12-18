@@ -104,3 +104,77 @@ fn assert_project_output(root: &Path, source: &str, expected: &str) -> TestResul
     }
     Ok(())
 }
+
+const TYPESCRIPT_OPTIONS: &str = r#"// osprey: flavor=typescript
+// osprey: namespace=app
+// osprey: module=Ts
+
+export type Size = { readonly kind: "small" } | { readonly kind: "wide"; readonly by: int };
+
+export const small: Size = { kind: "small" };
+export const wide: Size = { kind: "wide", by: 3 };
+export function shown(size: Size): string {
+    switch (size.kind) {
+        case "small":
+            return "small";
+        case "wide":
+            return "wide";
+    }
+}
+"#;
+
+const PYTHON_OPTIONS: &str = r#"# osprey: flavor=python
+# osprey: namespace=app
+# osprey: module=Py
+"""Options held as constants."""
+
+__all__ = ["Size", "small", "wide"]
+
+
+@union
+class Size:
+    class Small:
+        pass
+
+    class Wide:
+        by: int
+
+
+small = Small()
+wide = Wide(by=3)
+"#;
+
+const DART_OPTIONS: &str = r"// osprey: flavor=dart
+// osprey: namespace=app
+// osprey: module=Da
+
+enum Size { small, large }
+
+const picked = Size.small;
+
+String shown(Size size) => switch (size) { Size.small => 'small', Size.large => 'large' };
+";
+
+/// [MODULES-INIT] A union case is a module constant in every flavor (#655).
+#[test]
+fn a_union_case_is_a_module_constant_in_every_flavor() -> TestResult {
+    let (root, _) = temp_project("union_constants");
+    let sources = root.join("src");
+    fs::create_dir(&sources)?;
+    fs::write(
+        root.join("osprey.toml"),
+        "[project]\nname = \"app\"\nentry = \"src/main.osp\"\ntypescript_sources = [\"src/ts.ts\"]\npython_sources = [\"src/py.py\"]\ndart_sources = [\"src/da.dart\"]\n",
+    )?;
+    fs::write(sources.join("ts.ts"), TYPESCRIPT_OPTIONS)?;
+    fs::write(sources.join("py.py"), PYTHON_OPTIONS)?;
+    fs::write(sources.join("da.dart"), DART_OPTIONS)?;
+    assert_project_output(
+        &root,
+        r#"namespace app;
+fn main() = print("${Ts::shown(Ts::small)} ${Ts::shown(Ts::wide)}|${Py::small} ${Py::wide}|${Da::shown(Da::picked())}")
+"#,
+        "small wide|Small Wide { by: 3 }|small\n",
+    )?;
+    fs::remove_dir_all(root)?;
+    Ok(())
+}

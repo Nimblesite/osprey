@@ -1,0 +1,65 @@
+/// Default surface for [MODULES-INIT]: union cases as module constants (#655).
+
+namespace options;
+
+/// Named options held as constants: a union case is as constant as a record
+/// when everything it carries is ([MODULES-INIT]).
+module Options {
+    /// A size with no payload.
+    export type Size = Small | Large
+
+    /// A property that carries a size, a label or another property.
+    export type Prop = Sized { size: Size } | Labelled { text: string, size: Size } | Nested { inner: Prop }
+
+    /// A record that holds a union case.
+    export type Style = { size: Size, gap: int }
+
+    /// A property of any type, or none.
+    export type Maybe<T> = Nothing | Just { value: T }
+
+    /// A case with no payload.
+    export let small = Small
+    /// A case that carries a case.
+    export let large = Sized { size: Large }
+    /// A case that carries another constant.
+    export let titled = Labelled { text: "a" + "b", size: small }
+    /// A case inside a case.
+    export let nested = Nested { inner: Sized { size: Small } }
+    /// A record that holds a case.
+    export let style = Style { size: Large, gap: 2 + 2 }
+    /// A list of cases.
+    export let sizes = [Small, Large, small]
+    /// A list of cases with payloads.
+    export let props = [large, titled, nested]
+    /// A generic case with a payload.
+    export let just = Just { value: 7 }
+    /// A generic case with none, used at two types.
+    export let nothing = Nothing
+
+    /// The value inside, or `fallback`.
+    export fn orElse(maybe, fallback) = match maybe {
+        Just { value } => value
+        Nothing => fallback
+    }
+
+    /// Renders a property.
+    export fn shown(prop) = match prop {
+        Sized { size } => "sized ${size}"
+        Labelled { text, size } => "${text} ${size}"
+        Nested { _ } => "nested"
+    }
+}
+
+/// Union cases work as module constants wherever a record does.
+fn unionConstantCase() = checkAll("module constants hold union cases", [
+        structuralEquals(["${Options::small}", Options::shown(Options::large)], ["Small", "sized Large"]),
+        structuralEquals([Options::shown(Options::titled), Options::shown(Options::nested)], ["ab Small", "nested"]),
+        "${Options::style.size} ${Options::style.gap}" == "Large 4",
+        structuralEquals(mapList(Options::sizes, fn(size) => "${size}"), ["Small", "Large", "Small"]),
+        structuralEquals(mapList(Options::props, Options::shown), ["sized Large", "ab Small", "nested"]),
+        Options::orElse(Options::just, 0) == 7,
+        Options::orElse(Options::nothing, 5) == 5,
+        Options::orElse(Options::nothing, "none") == "none"
+])
+
+testTrying("module constants hold union cases", unionConstantCase)
