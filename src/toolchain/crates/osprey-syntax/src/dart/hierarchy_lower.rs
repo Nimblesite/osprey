@@ -636,10 +636,10 @@ fn vtable_ctor_fns(
         type_params: tparams.clone(),
         parameters: vec![Parameter {
             name: "__self".to_owned(),
-            ty: Some(receiver.clone()),
+            ty: Some(super::synthetic_type(receiver.clone())),
             inline_constraint: false,
         }],
-        return_type: Some(root.clone()),
+        return_type: Some(super::synthetic_type(root.clone())),
         effects: Vec::new(),
         effect_tail: None,
         effect_row_present: false,
@@ -689,10 +689,10 @@ fn stateless_wrapper(
     let build_closure = Expr::Lambda {
         parameters: vec![Parameter {
             name: "context".to_owned(),
-            ty: Some(TypeExpr::named("BuildContext")),
+            ty: Some(super::synthetic_named("BuildContext")),
             inline_constraint: false,
         }],
-        return_type: Some(TypeExpr::named("Widget")),
+        return_type: Some(super::synthetic_named("Widget")),
         body: Box::new(build_body),
         position: Some(class.pos),
     };
@@ -800,7 +800,7 @@ fn stateful_ctor_fn(
                 Expr::Identifier("__self".to_owned()),
                 Expr::Lambda {
                     parameters: Vec::new(),
-                    return_type: Some(TypeExpr::named("Widget")),
+                    return_type: Some(super::synthetic_named("Widget")),
                     body: Box::new(work_body),
                     position: Some(class.pos),
                 },
@@ -967,7 +967,7 @@ fn ctor_fn_stmt(
         name: format!("{class_name}_new"),
         type_params,
         parameters,
-        return_type: Some(ret_type),
+        return_type: Some(super::synthetic_type(ret_type)),
         effects: Vec::new(),
         effect_tail: None,
         effect_row_present: false,

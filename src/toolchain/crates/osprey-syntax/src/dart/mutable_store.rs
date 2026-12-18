@@ -430,7 +430,7 @@ pub(super) fn op_decl(
         .into_iter()
         .map(|(pname, pty)| Parameter {
             name: pname.to_owned(),
-            ty: Some(TypeExpr::named(pty)),
+            ty: Some(super::synthetic_named(pty)),
             inline_constraint: false,
         })
         .collect();
@@ -664,7 +664,7 @@ impl Lowerer<'_> {
                 Stmt::Let {
                     name: "this".to_owned(),
                     mutable: false,
-                    ty: Some(TypeExpr::named(&class.name)),
+                    ty: Some(super::synthetic_named(&class.name)),
                     value: handle,
                     doc: None,
                     position: Some(ctor.pos),
@@ -700,7 +700,9 @@ impl Lowerer<'_> {
                     });
                     Parameter {
                         name: p.name.clone(),
-                        ty: ty.as_ref().map(|t| self.lower_type(t)),
+                        ty: ty
+                            .as_ref()
+                            .map(|t| super::synthetic_type(self.lower_type(t))),
                         inline_constraint: false,
                     }
                 })
@@ -724,7 +726,7 @@ impl Lowerer<'_> {
             name: alloc_fn_name(&class.name),
             type_params: Vec::new(),
             parameters: params,
-            return_type: Some(TypeExpr::named(&class.name)),
+            return_type: Some(super::synthetic_named(&class.name)),
             effects: Vec::new(),
             effect_tail: None,
             effect_row_present: false,
@@ -737,10 +739,10 @@ impl Lowerer<'_> {
     fn build_store_runner(&mut self, class: &DartClass, eff: &str, fields_name: &str) -> Stmt {
         let handler_pos = self.next_synth_pos(class.pos);
         let lambda_pos = self.next_synth_pos(class.pos);
-        let list_ty = TypeExpr {
+        let list_ty = super::synthetic_type(TypeExpr {
             generic_params: vec![TypeExpr::named(fields_name)],
             ..TypeExpr::named("List")
-        };
+        });
         let alloc_body = store_alloc_body(class.pos);
         let read_body = super::lower_forms::match_result(
             positional_call(
@@ -860,7 +862,9 @@ impl Lowerer<'_> {
             accessor(&class.name, SET, &field.name),
             Some(Parameter {
                 name: "value".to_owned(),
-                ty: field_ty.as_ref().map(|t| self.lower_type(t)),
+                ty: field_ty
+                    .as_ref()
+                    .map(|t| super::synthetic_type(self.lower_type(t))),
                 inline_constraint: false,
             }),
             &field.name,
@@ -893,7 +897,7 @@ impl Lowerer<'_> {
                 accessor(&class.name, "dartAdd", &field.name),
                 Some(Parameter {
                     name: "item".to_owned(),
-                    ty: Some(self.lower_type(elem_ty)),
+                    ty: Some(super::synthetic_type(self.lower_type(elem_ty))),
                     inline_constraint: false,
                 }),
                 &field.name,
@@ -1393,7 +1397,7 @@ fn wrap_main_in_slice(statements: &mut [Stmt], runners: &[String]) {
                     function: Box::new(Expr::Identifier(runner.clone())),
                     arguments: vec![Expr::Lambda {
                         parameters: Vec::new(),
-                        return_type: Some(TypeExpr::named("Unit")),
+                        return_type: Some(super::synthetic_named("Unit")),
                         body: Box::new(inner),
                         position: Some(Position {
                             line: 1,
@@ -1451,7 +1455,7 @@ fn store_update_lambda(
             },
             Parameter {
                 name: "__item".to_owned(),
-                ty: Some(TypeExpr::named(fields_name)),
+                ty: Some(super::synthetic_named(fields_name)),
                 inline_constraint: false,
             },
         ],

@@ -26,6 +26,18 @@ pub(crate) mod library;
 /// The namespace of the `dart:core` library the compiler bundles into every
 /// Dart program. Its code is the compiler's, so no lint reports it to the user.
 pub const BUNDLED_NAMESPACE: &str = "dart_core";
+
+/// Mark a type annotation synthesized by Dart lowering so redundant-annotation
+/// lints never judge annotations the user did not write ([TYPE-WARNINGS-BUNDLED], #687).
+pub(super) fn synthetic_type(mut ty: osprey_ast::TypeExpr) -> osprey_ast::TypeExpr {
+    ty.position = Some(osprey_ast::Position { line: 0, column: 0 });
+    ty
+}
+
+/// A named [`TypeExpr`](osprey_ast::TypeExpr) synthesized by Dart lowering.
+pub(super) fn synthetic_named(name: impl Into<String>) -> osprey_ast::TypeExpr {
+    synthetic_type(osprey_ast::TypeExpr::named(name))
+}
 mod library_parts;
 mod lone_abstract;
 mod loop_lower;

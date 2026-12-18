@@ -862,7 +862,7 @@ impl<'a> Lowerer<'a> {
             name: format!("{}_{named}", class.name),
             type_params: lower_type_params(&class.type_params),
             parameters: params,
-            return_type: Some(TypeExpr::named(owner_type.to_owned())),
+            return_type: Some(super::synthetic_named(owner_type.to_owned())),
             effects: Vec::new(),
             effect_tail: None,
             effect_row_present: false,
@@ -918,7 +918,7 @@ impl<'a> Lowerer<'a> {
         if let Some(ty_name) = self_type {
             parameters.push(Parameter {
                 name: "this".to_owned(),
-                ty: Some(TypeExpr::named(ty_name.to_owned())),
+                ty: Some(super::synthetic_named(ty_name.to_owned())),
                 inline_constraint: false,
             });
         }

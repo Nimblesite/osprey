@@ -180,7 +180,9 @@ impl Lowerer<'_> {
         let mut statements = vec![Stmt::Let {
             name: CASCADE_BINDER.to_owned(),
             mutable: false,
-            ty: ty.as_ref().map(|ty| self.lower_type(ty)),
+            ty: ty
+                .as_ref()
+                .map(|ty| super::synthetic_type(self.lower_type(ty))),
             value: self.lower_expr(receiver),
             doc: None,
             position: None,
@@ -1826,16 +1828,19 @@ pub(super) fn param(name: &str, ty: Option<osprey_ast::TypeExpr>) -> Parameter {
 pub(super) fn plain_fn(
     name: String,
     type_params: Vec<osprey_ast::TypeParam>,
-    parameters: Vec<Parameter>,
+    mut parameters: Vec<Parameter>,
     return_type: Option<osprey_ast::TypeExpr>,
     body: Expr,
     position: Option<Position>,
 ) -> Stmt {
+    for parameter in &mut parameters {
+        parameter.ty = parameter.ty.take().map(super::synthetic_type);
+    }
     Stmt::Function {
         name,
         type_params,
         parameters,
-        return_type,
+        return_type: return_type.map(super::synthetic_type),
         effects: Vec::new(),
         effect_tail: None,
         effect_row_present: false,

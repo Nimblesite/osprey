@@ -976,7 +976,7 @@ impl Lowerer<'_> {
             vec![Stmt::Let {
                 name: name.clone(),
                 mutable: false,
-                ty: Some(self.lower_type(ty)),
+                ty: Some(super::synthetic_type(self.lower_type(ty))),
                 value,
                 doc: None,
                 position: Some(pos),
@@ -1866,7 +1866,10 @@ impl Lowerer<'_> {
                 .enumerate()
                 .map(|(index, param)| osprey_ast::Parameter {
                     name: format!("__dart#ctorArg{index}"),
-                    ty: param.ty.as_ref().map(|ty| self.lower_type(ty)),
+                    ty: param
+                        .ty
+                        .as_ref()
+                        .map(|ty| super::synthetic_type(self.lower_type(ty))),
                     inline_constraint: false,
                 })
                 .collect(),

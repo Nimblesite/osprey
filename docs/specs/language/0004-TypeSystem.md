@@ -1532,7 +1532,7 @@ Unused warnings offer no automatic deletion: an unread binding can still evaluat
 
 ### Bundled library code is not the user's `[TYPE-WARNINGS-BUNDLED]`
 
-Code the compiler bundles into a program is the compiler's, not the user's, so no lint reports it: no redundant annotation, unused binding or undocumented export in it ever reaches the user. Today that is the Dart flavor's `dart_core` namespace, the `dart:core` library added to every Dart program. Before #664 its annotations were reported on lines of the user's first file and its exports failed every Dart package's documentation lint.
+Code the compiler bundles or synthesizes into a program is the compiler's, not the user's, so no lint reports it: no redundant annotation, unused binding, namespace-folder spread warning or undocumented export in it ever reaches the user. Today that covers the Dart flavor's `dart_core` namespace (`dart:core` and `dart_core::Errors`, even when emitted across multiple folders) and every type annotation synthesized by Dart lowering (mutable-store runners `__store`/`__acc`/`__item`, cascades `__dart#cascade`, typed list/cast/nullable helpers, lowered receivers and constructor helpers, #664, #687). Diagnostics always render types and symbols in source form, never internal `__osp_…` linkage names.
 
 ## Unused private module members `[TYPE-WARNINGS-UNUSED-PRIVATE]`
 

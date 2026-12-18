@@ -194,6 +194,87 @@ fn dart_check_reports_only_the_users_own_code() -> Result<(), Box<dyn std::error
     Ok(())
 }
 
+/// Exact #687 regression: Dart lowering's compiler-synthesized annotations
+/// (`__store`, `__acc`, `__item`, `__dart#cascade`, typed list / cast / init
+/// helpers) and the bundled `dart_core` namespace across multiple folders must
+/// produce zero warnings, while a user-written redundant annotation on a
+/// Dart-library type still warns in source form without `__osp_…`.
+#[test]
+fn dart_lowering_synthetics_and_bundled_folders_never_warn_or_mangle(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let root = std::env::temp_dir().join(format!("osprey_dart_synth_{}", std::process::id()));
+    drop(std::fs::remove_dir_all(&root));
+    std::fs::create_dir_all(&root)?;
+    let root = std::fs::canonicalize(&root)?;
+    let manifest = "[project]\nname = \"bookstore\"\nsource_roots = [\"lib\", \"test\"]\ndart_sources = [\"lib/src/data/author.dart\", \"lib/src/data/library.dart\", \"test/library_test.dart\"]\nentry = \"test/library_test.dart\"\n[modules]\nallow_wildcard_imports = true\n";
+    let author = "class Author {\n  String name;\n  List<String> titles = [];\n  Author(this.name);\n  void addTitle(String title) {\n    titles.add(title);\n  }\n}\n";
+    let library = "import 'author.dart';\n\nclass Library {\n  List<Author> authors = [];\n  Library();\n  void addAuthor(String name, String title) {\n    final author = Author(name)..addTitle(title);\n    authors.add(author);\n  }\n  void seed(Library target) {\n    final same = target..addAuthor('Ada', 'Notes')..addAuthor('Grace', 'Compilers');\n    print(same.authors.length);\n  }\n}\n";
+    let clean_test = "import 'package:bookstore/src/data/author.dart';\nimport 'package:bookstore/src/data/library.dart';\n\nmain() {\n  final lib = Library();\n  lib.seed(lib);\n  if (lib.authors.length == 0) {\n    throw 'empty';\n  }\n  final extra = <int>[1, 2];\n  final solo = Author('Solo');\n  final tag = lib.authors.length > 0 ? solo.name : null;\n  print(tag!);\n  print(extra[0]);\n}\n";
+    let file = |p: &str, t: &str| (root.join(p), t.to_owned());
+
+    let clean_files = vec![
+        file("clean/osprey.toml", manifest),
+        file("clean/lib/src/data/author.dart", author),
+        file("clean/lib/src/data/library.dart", library),
+        file("clean/test/library_test.dart", clean_test),
+    ];
+    let (passed, text) = check(&clean_files, &root.join("clean"))?;
+    assert_only(&root.join("clean"), passed, &text, &[]);
+
+    let noisy_test = "import 'package:bookstore/src/data/author.dart';\nimport 'package:bookstore/src/data/library.dart';\n\nmain() {\n  final lib = Library()..addAuthor('Ada', 'Notes');\n  final Author first = Author('Solo');\n  print(lib.authors.length);\n  print(first.name);\n}\n";
+    let noisy_files = vec![
+        file("noisy/osprey.toml", manifest),
+        file("noisy/lib/src/data/author.dart", author),
+        file("noisy/lib/src/data/library.dart", library),
+        file("noisy/test/library_test.dart", noisy_test),
+    ];
+    let (passed, text) = check(&noisy_files, &root.join("noisy"))?;
+    assert_only(
+        &root.join("noisy"),
+        passed,
+        &text,
+        &[(
+            "6:",
+            "The type `bookstore::src/data/author.dart::Library::Author` on `first` is not needed because Osprey already infers it. Remove it.",
+        )],
+    );
+    assert!(
+        !text.contains("__osp_")
+            && !text.contains("__store")
+            && !text.contains("__acc")
+            && !text.contains("__item")
+            && !text.contains("__dart#")
+            && !text.contains("dart_core"),
+        "Dart warning leaked compiler internals:\n{text}"
+    );
+
+    let single = "class Counter {\n  int value;\n  Counter(this.value);\n  bump() {\n    value = value + 1;\n  }\n}\n\nclass Point {\n  final int x;\n  Point(int v) : x = v;\n}\n\nmain() {\n  final Counter c = Counter(0);\n  final same = c..bump()..bump();\n  final p = Point(same.value);\n  print(p.x);\n}\n";
+    let (passed, text) = check(
+        &[file("single/main.dart", single)],
+        &root.join("single/main.dart"),
+    )?;
+    assert_only(
+        &root.join("single/main.dart"),
+        passed,
+        &text,
+        &[(
+            "15:",
+            "The type `single::Counter` on `c` is not needed because Osprey already infers it. Remove it.",
+        )],
+    );
+    assert!(
+        !text.contains("__dart#cascade")
+            && !text.contains("__store")
+            && !text.contains("__acc")
+            && !text.contains("__item")
+            && !text.contains("__dart.fieldInit"),
+        "Single-file Dart warning leaked compiler internals:\n{text}"
+    );
+
+    std::fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
 /// Exact #685 regression: a Dart file importing a sibling barrel (`rendering.dart`
 /// with `export 'widgets.dart' show RenderView;`) or a selective sibling `show`
 /// gets zero false `unused-import` warnings, while a genuinely unused Dart

@@ -95,6 +95,7 @@ fn namespace_warnings(
     let mut seen = BTreeSet::new();
     contributions
         .iter()
+        .filter(|item| item.namespace.label() != osprey_syntax::DART_BUNDLED_NAMESPACE)
         .filter(|item| seen.insert((item.source, item.namespace.label())))
         .flat_map(|item| {
             namespace_advice(
@@ -153,6 +154,9 @@ fn namespace_folders<'a>(
 ) -> BTreeMap<&'a str, BTreeSet<std::path::PathBuf>> {
     let mut folders: BTreeMap<&str, BTreeSet<std::path::PathBuf>> = BTreeMap::new();
     for contribution in contributions {
+        if contribution.namespace.label() == osprey_syntax::DART_BUNDLED_NAMESPACE {
+            continue;
+        }
         if let Some(parent) = sources
             .get(contribution.source)
             .and_then(|source| crate::math::folder(&source.path))
@@ -179,7 +183,9 @@ fn namespace_advice(
     folders: usize,
     sources: &[SourceMetadata],
 ) -> Vec<ProjectWarning> {
-    let name = item.namespace.label();
+    let raw = item.namespace.label();
+    let decoded = osprey_ast::symbol::demangle(raw);
+    let name = decoded.as_deref().unwrap_or(raw);
     let at = position(item.position, item.source, sources);
     let mut warnings = Vec::new();
     if folders > 1 {
