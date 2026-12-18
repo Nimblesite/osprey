@@ -1,41 +1,36 @@
 ---
 name: submit-pr
-description: Opens or updates the pull request for the current branch once /ci-prep has it green, with a description written only from the diff, then drives it to merge. Use when the user asks to submit, create, or open a pull request.
+description: Takes the push captaincy, pushes the branch, opens or updates its PR, then races the PR's CI with the same jobs run locally and fixes every red at its root before CI reports it, until the PR is green. Use when the user asks to submit, create or open a PR, and from /release.
 ---
-<!-- agent-pmo:74cf183 -->
+# Submit PR 🚀
 
-# Submit PR
+🔄 **[TMC-SYNC](../../../AGENTS.md):** read TMC every 5 minutes in a loop; joining mid-way → read the captain's plan, claim an `open:` job, start now; report each step to the captain, move only on its `GO`.
 
-🎯 A PR whose description matches its diff, green CI, merged. Everything except the write-up is [/ci-prep](../ci-prep/SKILL.md). 🤝 **Every step starts and ends with a TMC post; no agent moves on until all agree.**
+## 0. Captain or assist
 
-## Step 0 — 🤝 Plan on TMC
+- `lock query captain:osprey`.
+  - **Held** → not captain. Send the holder "ACK <name>: <uncommitted files or none>"; take only its assignments. ❌ pushes.
+  - **Free** → `lock acquire` it, reason `<branch> <PR>`, renew it at least every 5 minutes, also while watching CI (`gh pr checks <pr> --watch` in a loop that renews). Expired → the next agent takes over with the same branch and PR.
+- Captain broadcasts: "PR[<branch>] captain <name>. FREEZE. Only I push. Commit locally, send SHAs." Agents ACK within 10 minutes; a silent agent's uncommitted work is committed by the captain if it passes its checks, else patched to `target/parked/`.
 
-[/ci-prep](../ci-prep/SKILL.md) Step 0, plus: announce the PR, agree who holds `PUSH-<branch>`, what lands first and when the tree freezes.
+## 1. Push and open the PR
 
-## Step 1 — ✅ /ci-prep
+Captain: never from `main` (branch first); clean tree; `git push`; `gh pr create --body-file` from [the template](../../../.github/pull_request_template.md), sourced **only from the diff** (`git diff origin/main...HEAD`): TL;DR, details, and the named tests with what each asserts. Issues by number; ❌ closing keywords: issues close only after `/verify-release`. PR exists → update its body.
 
-Run [/ci-prep](../ci-prep/SKILL.md) to the end, unless the CI checks already passed on this `HEAD`. 📢 Post the green `HEAD`.
+## 2. Race it
 
-## Step 2 — 📝 Write up the diff
+1. **Run the full suite locally WHILE CI runs** (`/ci-prep`), split across agents by the captain, fastest first. ❌ ever holding a push to wait for it.
+2. **Every red, not the first.** Read ALL failures: `gh run view <id> --log-failed` for every failed job, plus every local red. One agent per failure, fixed in parallel; the push carries them all.
+3. Each red → run only the failing test, fix the **root cause** (`/fix-bug`), rerun it, send the SHA. The captain pushes **the moment every known red is fixed**. ❌ waiting for the local suite, ❌ holding a known-red run alive.
+4. Remote red local missed → teach `/ci-prep` or the `make` target to catch it.
+5. Flake → reproduce it, remove the nondeterminism. ❌ `gh run rerun`, "unrelated flake", retry loops.
 
-1. `git fetch origin main && git diff origin/main...HEAD > target/pr-diff.txt`; large → read per path.
-2. ✂️ Each agent posts on TMC a summary of the diff areas it owns, with test names; the lock holder assembles the body.
-3. Source **only the diff** (❌ commit messages, branch names, plans) into [`.github/pull_request_template.md`](../../../.github/pull_request_template.md): **TL;DR** in one sentence; **Details** (behaviour changes, deps, removals, why each deleted test went); **How the tests prove it** (named tests and what each asserts, ❌ "tests pass").
-4. Issues by number; ❌ closing keywords (`fixes #n`).
+❌ skipped or weakened tests, raised thresholds or timeouts, lint `allow`s, `continue-on-error`, new `if:` skips.
 
-## Step 3 — 🚀 Open or update the PR
+## 3. Green
 
-The lock holder pushes, then `gh pr create --body-file <body>` (or `gh pr edit`). 📢 Post the PR URL.
+Every check green on the last push (`gh pr checks <pr>`: no fail, pending or skipped) → done. ❌ merge here: the user's call, or `/release`'s next step. Outside a release, release the lock and broadcast "PR[<branch>] green. Pushes open."
 
-## Step 4 — 👀 Watch to green
+## Pi
 
-`gh pr checks <pr> --watch`. Red → 📢 divide the failures on TMC and go back to [/ci-prep](../ci-prep/SKILL.md) Step 1. Diff changed → update the body.
-
-## Step 5 — 🔀 Merge
-
-🛑 **Nobody merges until every test passes.** Every check on the PR green (`gh pr checks <pr>` lists no fail, pending or skipped), then `gh pr merge <pr> --squash --delete-branch`. ❌ admin overrides, ❌ `--auto` on red, ❌ weakened tests or gates. GitHub enforces the root `CI` check (ruleset `Main`, no bypass actors). 📢 Post the merge commit, release the lock, unfreeze.
-
-## ✅ Success criteria
-
-- /ci-prep green on the pushed `HEAD`; the body matches the diff and names its tests.
-- PR merged; every agent saw each step on TMC. Report the PR URL and merge commit.
+ALWAYS `zai/glm-5.4`. You launched it, you own its output: review every line and fix whatever it breaks.

@@ -17,7 +17,7 @@ argument-hint: "easy | hard"
 1. **Find loose work:** `git status --short`, `git stash list`, `git branch --no-merged HEAD`, `git branch -r --no-merged HEAD`, and open PRs from `gh pr list --author @me`.
 2. **Pick the branch:** the current feature branch; on `main`, create one (`git switch -c <topic>`).
 3. **Merge it all in:** commit uncommitted files (explicit paths; another agent's files only after its TMC owner commits them or ignores a 10-minute deadline), `git stash pop` each stash and commit it, `git merge` each unmerged branch. Resolve conflicts by keeping both changes' intent; build after each merge.
-4. **Push and prune:** push under [CI-PUSH-LOCK], then delete every branch now merged into it, local and remote (`git branch -d`, `git push origin --delete`), and close their superseded PRs with a comment naming the branch that carries them.
+4. **Push and prune:** the captain pushes ([CI-PUSH-LOCK]), then delete every branch now merged into it, local and remote (`git branch -d`, `git push origin --delete`), and close their superseded PRs with a comment naming the branch that carries them.
 
 ## 1. Gather candidates
 
@@ -73,4 +73,4 @@ Tie-break: the item that unblocks the most other items, then the most 👍 and c
 
 ## 5. Report
 
-One line: the item (issue link or plan file and item), the mode, and why it won. Then start it: bugs go through `/fix-bug` (test first), the rest straight to work. Mid-item, run only its own test or repro; when it is done, run once the tests related to the touched code. ❌ `make ci`, `make test` or whole-repo suites: they run once, in `/release`. Done means tested and committed: ✅ tick the plan item `- [x]` with the commit SHA in that same commit (add the item first if the work had none; ❌ deleting it, `verify-release` does that) and comment the SHA on the issue. ❌ closing issues: only `verify-release` closes them.
+One line: the item (issue link or plan file and item), the mode, and why it won. Then start it: bugs go through `/fix-bug` (test first), the rest straight to work. Mid-item, run only its own test or repro; when it is done, run once the tests related to the touched code. ❌ `make ci`, `make test` or whole-repo suites mid-item: they run in `/submit-pr`, alongside CI. Done means tested and committed: ✅ tick the plan item `- [x]` with the commit SHA in that same commit (add the item first if the work had none; ❌ deleting it, `verify-release` does that) and comment the SHA on the issue. ❌ closing issues: only `verify-release` closes them.

@@ -16,7 +16,7 @@ Goal: one exact, fully verified commit reaches each branch push, no parallel age
 
 ## Push protocol
 
-- **[CI-PUSH-LOCK]** Only the agent holding the TMC lock `PUSH-<branch>` pushes; every other agent commits locally and messages the holder which commits to include.
+- **[CI-PUSH-LOCK]** Only the agent holding the TMC lock `captain:osprey` (`factory:<F>` in a factory loop) pushes; every other agent commits locally and messages the holder which commits to include.
 - **[CI-PUSH-GREEN]** A push follows a `make ci` pass on the exact commit being pushed: `target/ci-green` equals `git rev-parse HEAD`. CI checks for a clean checkout at both ends of the run, verifies that HEAD still names the starting commit before writing approval, and finishes source validation and the dependency audit before lint and test even with parallel Make.
 - **[CI-PUSH-ONE-RUN]** No push while a CI run on the branch is queued or in progress; the only exception is the fix for that run's red, pushed after it finishes.
 - **[CI-PUSH-RED-OWNER]** The lock holder owns the run to green: on red, fix locally, run `make ci` again and push once with `git push origin "$tested:refs/heads/$branch"`.
