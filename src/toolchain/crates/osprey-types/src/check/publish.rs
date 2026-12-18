@@ -2,8 +2,8 @@
 use std::sync::Arc;
 
 use super::{
-    dedupe_sites, erased_type_params, open_lambda_vars, resolve_aliases, resolve_op,
-    resolve_positioned, type_name_to_type, Checker, HashMap, HashSet, Program, Type,
+    dedupe_sites, erased_type_params, open_lambda_vars, resolve_aliases, resolve_named_positioned,
+    resolve_op, resolve_positioned, type_name_to_type, Checker, HashMap, HashSet, Program, Type,
 };
 
 pub(super) fn resolved_signatures(
@@ -116,7 +116,7 @@ pub(super) fn publish_program(
     let unions = checker.union_variants.clone();
     let effects = publish_effects(&checker);
     let mut lambdas = resolve_positioned(&mut checker.ctx, &checker.lambda_tys);
-    let mut lets = resolve_positioned(&mut checker.ctx, &checker.let_tys);
+    let mut lets = resolve_named_positioned(&mut checker.ctx, &checker.let_tys);
     let mut lists = resolve_positioned(&mut checker.ctx, &checker.list_tys);
     let handler_sites: HashSet<_> = checker
         .handler_tys

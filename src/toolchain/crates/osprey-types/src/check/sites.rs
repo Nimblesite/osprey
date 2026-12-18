@@ -93,6 +93,24 @@ pub(super) fn resolve_positioned(
     table
 }
 
+/// Resolve named `let` bindings so two synthetic bindings inside one function
+/// that share a `(line, column)` never overwrite each other (#662).
+pub(super) fn resolve_named_positioned(
+    ctx: &mut InferCtx,
+    tys: &[(super::Site, String, Type)],
+) -> crate::info::SiteTable {
+    let mut table = crate::info::SiteTable::default();
+    for ((function, pos), name, ty) in tys {
+        table.insert_named(
+            function.as_deref(),
+            Some(name.as_str()),
+            (pos.line, pos.column),
+            ctx.apply(ty),
+        );
+    }
+    table
+}
+
 /// The variables a published LAMBDA type still leaves open: a closure cell has
 /// one ABI, so these are the variables an agreeing use may resolve. A handler
 /// VALUE's open type is part of its quarantine contract

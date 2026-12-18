@@ -51,8 +51,8 @@ use sites::open_lambda_vars;
 use sites::push_site_candidate;
 use sites::resolve_aliases;
 use sites::resolve_op;
-use sites::resolve_positioned;
 use sites::type_is_resolved;
+use sites::{resolve_named_positioned, resolve_positioned};
 #[cfg(test)]
 mod tests;
 
@@ -186,10 +186,10 @@ pub(crate) struct Checker {
     /// Every match-arm pattern binder's and lambda parameter's inferred type.
     /// Implements [LSP-HOVER-BINDERS]
     pub(crate) binder_tys: crate::binders::Binders,
-    /// Every `let` binding's inferred type, keyed by its source position, so
-    /// editor hover can show the type of an unannotated binding. Resolved and
-    /// published by [`infer_program`]. Implements [LSP-HOVER-VARIABLES]
-    let_tys: Vec<(Site, Type)>,
+    /// Every `let` binding's inferred type, keyed by source position and name,
+    /// so editor hover and codegen never confuse distinct bindings that share a
+    /// synthetic position (#662). Implements [LSP-HOVER-VARIABLES]
+    let_tys: Vec<(Site, String, Type)>,
     /// File-scope `let` binding types keyed by `(linkage name, source position)`
     /// so multi-file hoisted constants sharing a `(line, column)` (#509) AND
     /// sibling file-scope lambda locals sharing a short name never collide.

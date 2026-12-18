@@ -739,11 +739,13 @@ impl Lowerer<'_> {
     fn build_store_runner(&mut self, class: &DartClass, eff: &str, fields_name: &str) -> Stmt {
         let handler_pos = self.next_synth_pos(class.pos);
         let lambda_pos = self.next_synth_pos(class.pos);
+        let store_pos = self.next_synth_pos(class.pos);
+        let alloc_id_pos = self.next_synth_pos(class.pos);
         let list_ty = super::synthetic_type(TypeExpr {
             generic_params: vec![TypeExpr::named(fields_name)],
             ..TypeExpr::named("List")
         });
-        let alloc_body = store_alloc_body(class.pos);
+        let alloc_body = store_alloc_body(class.pos, alloc_id_pos);
         let read_body = super::lower_forms::match_result(
             positional_call(
                 "listGet",
@@ -778,9 +780,9 @@ impl Lowerer<'_> {
                 name: "__store".to_owned(),
                 mutable: true,
                 ty: Some(list_ty),
-                value: Expr::List(Vec::new(), Some(class.pos)),
+                value: Expr::List(Vec::new(), Some(store_pos)),
                 doc: None,
-                position: Some(class.pos),
+                position: Some(store_pos),
             }],
             value: Some(Box::new(Expr::Handler {
                 stage: Stage::Dynamic,
@@ -1416,7 +1418,7 @@ fn wrap_main_in_slice(statements: &mut [Stmt], runners: &[String]) {
     }
 }
 
-fn store_alloc_body(pos: Position) -> Expr {
+fn store_alloc_body(pos: Position, id_pos: Position) -> Expr {
     Expr::Block {
         statements: vec![
             Stmt::Let {
@@ -1425,7 +1427,7 @@ fn store_alloc_body(pos: Position) -> Expr {
                 ty: None,
                 value: positional_call("listLength", vec![Expr::Identifier("__store".to_owned())]),
                 doc: None,
-                position: Some(pos),
+                position: Some(id_pos),
             },
             Stmt::Assignment {
                 name: "__store".to_owned(),

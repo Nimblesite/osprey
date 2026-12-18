@@ -49,6 +49,7 @@ Contracts: [MEM-OWNERSHIP-STATIC](../../specs/compiler/0018-MemoryManagement.md#
 ## Runtime hardening
 
 - [x] [#575](https://github.com/Nimblesite/osprey/issues/575) (MS6): centralize abort ABI constants in `osprey-codegen` and contract-test against `abort_ctx.h` (`c098fb6c0`).
+- [x] [#662](https://github.com/Nimblesite/osprey/issues/662): key `SiteTable` `let` entries by `(function, binding name, position)` and assign distinct synthetic positions in Dart `mutable_store.rs` so handler-captured `mut` `List` cells never alias inner `int` bindings into `ptrtoint`/`i64` ARC UAF (`stmt::cells` IR regression + `bookstore/test/library_test.dart` GC+ARC).
 - [ ] [#575](https://github.com/Nimblesite/osprey/issues/575) (MS1): decide and implement default-deny sandbox policy for CLI runs.
 
 - [ ] Extend [MEM-HEAP-CEILING] to Windows and WebAssembly. Replace runtime exits for a full heap, refused builtin allocation and stack exhaustion with typed failure paths ([MEM-REFUSED-STOP]). Start with the existing heap, sort and recursion refusal fixtures.

@@ -343,9 +343,9 @@ impl ProgramTypes {
     }
 
     /// Like [`Self::let_type`], preferring `(name, position)` at file scope
-    /// (`function.is_none()`) so hoisted module constants from different files
-    /// sharing a `(line, column)` (#509) AND sibling file-scope lambdas reusing
-    /// a local variable name never collide.
+    /// (`function.is_none()`) and matching the binding's name within a function
+    /// so synthetic desugared bindings sharing a source position (#662) and
+    /// cross-file hoisted constants (#509) never overwrite each other.
     #[must_use]
     pub fn let_type_named(
         &self,
@@ -363,7 +363,7 @@ impl ProgramTypes {
                 return Some(ty);
             }
         }
-        self.lets.get(function, position)
+        self.lets.get_named(function, name, position)
     }
 
     /// A binding's original inferred type, unchanged by backend specialization or layout conversion.
@@ -408,12 +408,12 @@ pub(crate) struct SiteTable {
     entries: HashMap<(u32, u32), Arc<[Entry]>>,
 }
 
-/// One recorded entry: the enclosing top-level function and the resolved type.
-type Entry = (Option<String>, Type);
+/// One recorded entry: enclosing function, optional binding name, resolved type.
+type Entry = (Option<String>, Option<String>, Type);
 
 impl SiteTable {
     fn specialize(&mut self, function: Option<&str>, substitute: &impl Fn(&mut Type)) {
-        let moves = |(owner, ty): &Entry| {
+        let moves = |(owner, _, ty): &Entry| {
             function.is_none_or(|f| owner.as_deref() == Some(f)) && crate::has_type_var(ty)
         };
         self.entries
@@ -421,21 +421,31 @@ impl SiteTable {
             .filter(|recorded| recorded.iter().any(moves))
             .flat_map(|recorded| Arc::make_mut(recorded).iter_mut())
             .filter(|entry| moves(entry))
-            .for_each(|(_, ty)| substitute(ty));
+            .for_each(|(_, _, ty)| substitute(ty));
     }
 
     pub(crate) fn insert(&mut self, function: Option<&str>, position: (u32, u32), ty: Type) {
+        self.insert_named(function, None, position, ty);
+    }
+
+    pub(crate) fn insert_named(
+        &mut self,
+        function: Option<&str>,
+        name: Option<&str>,
+        position: (u32, u32),
+        ty: Type,
+    ) {
         let recorded = self.entries.entry(position).or_default();
         if let Some(slot) = Arc::make_mut(recorded)
             .iter_mut()
-            .find(|(owner, _)| owner.as_deref() == function)
+            .find(|(owner, binding, _)| owner.as_deref() == function && binding.as_deref() == name)
         {
-            slot.1 = ty;
+            slot.2 = ty;
         } else {
             *recorded = recorded
                 .iter()
                 .cloned()
-                .chain([(function.map(str::to_owned), ty)])
+                .chain([(function.map(str::to_owned), name.map(str::to_owned), ty)])
                 .collect();
         }
     }
@@ -451,9 +461,38 @@ impl SiteTable {
         let recorded = self.entries.get(&(position?.line, position?.column))?;
         recorded
             .iter()
-            .find(|(owner, _)| owner.as_deref() == function)
+            .find(|(owner, _, _)| owner.as_deref() == function)
             .or_else(|| recorded.last())
-            .map(|(_, ty)| ty)
+            .map(|(_, _, ty)| ty)
+    }
+
+    /// Like [`Self::get`], matching the binding's name before falling back so
+    /// distinct bindings that share a synthetic position never alias (#662).
+    #[must_use]
+    pub(crate) fn get_named(
+        &self,
+        function: Option<&str>,
+        name: &str,
+        position: Option<osprey_ast::Position>,
+    ) -> Option<&Type> {
+        let recorded = self.entries.get(&(position?.line, position?.column))?;
+        recorded
+            .iter()
+            .find(|(owner, binding, _)| {
+                owner.as_deref() == function && binding.as_deref() == Some(name)
+            })
+            .or_else(|| {
+                recorded
+                    .iter()
+                    .find(|(_, binding, _)| binding.as_deref() == Some(name))
+            })
+            .or_else(|| {
+                recorded
+                    .iter()
+                    .find(|(owner, _, _)| owner.as_deref() == function)
+            })
+            .or_else(|| recorded.last())
+            .map(|(_, _, ty)| ty)
     }
 
     /// Whether nothing was recorded.
@@ -469,14 +508,14 @@ impl SiteTable {
         self.entries
             .values()
             .flat_map(|recorded| recorded.iter())
-            .map(|(_, ty)| ty)
+            .map(|(_, _, ty)| ty)
     }
 
     pub(crate) fn values_mut(&mut self) -> impl Iterator<Item = &mut Type> {
         self.entries
             .values_mut()
             .flat_map(|recorded| Arc::make_mut(recorded).iter_mut())
-            .map(|(_, ty)| ty)
+            .map(|(_, _, ty)| ty)
     }
 
     /// Every entry as its position and type; a position copied into several
@@ -484,7 +523,7 @@ impl SiteTable {
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&(u32, u32), &Type)> {
         self.entries
             .iter()
-            .flat_map(|(position, recorded)| recorded.iter().map(move |(_, ty)| (position, ty)))
+            .flat_map(|(position, recorded)| recorded.iter().map(move |(_, _, ty)| (position, ty)))
     }
 }
 
@@ -570,6 +609,32 @@ mod site_table_tests {
         assert_eq!(
             info.let_type_named(None, "a", Some(at((20, 4)))),
             Some(&Type::prim("any"))
+        );
+    }
+
+    /// Two synthetic `let` bindings inside the same function sharing a source
+    /// position keep their own types under `let_type_named` (#662).
+    #[test]
+    fn function_let_lookup_distinguishes_name_at_shared_position() {
+        let mut lets = SiteTable::default();
+        lets.insert_named(
+            Some("Store_run"),
+            Some("__store"),
+            SHARED,
+            Type::list(Type::int()),
+        );
+        lets.insert_named(Some("Store_run"), Some("__id"), SHARED, Type::int());
+        let info = super::ProgramTypes {
+            lets,
+            ..super::ProgramTypes::default()
+        };
+        assert_eq!(
+            info.let_type_named(Some("Store_run"), "__store", Some(at(SHARED))),
+            Some(&Type::list(Type::int()))
+        );
+        assert_eq!(
+            info.let_type_named(Some("Store_run"), "__id", Some(at(SHARED))),
+            Some(&Type::int())
         );
     }
 }
