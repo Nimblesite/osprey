@@ -2,10 +2,13 @@
 //! timed `httpListen` runs each request under a per-request deadline budget,
 //! runs `finally` cleanup exact-once on expiry, answers 503 with `Connection: close`
 //! without leaking ARC objects, leaves app-generated 503 responses intact, and
-//! accepts untimed total handlers in Default and ML.
+//! accepts untimed total handlers in Default and ML. `keep_alive` covers a
+//! server that outlives `main` [HTTP-SERVER-KEEPALIVE].
 
 #![cfg(unix)]
 
+#[path = "http_server_deadline/keep_alive.rs"]
+mod keep_alive;
 #[path = "common/repo_root.rs"]
 mod repo_root;
 #[path = "../../testkit.rs"]

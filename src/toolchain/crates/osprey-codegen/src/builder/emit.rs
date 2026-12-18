@@ -118,6 +118,12 @@ impl Codegen {
         block
     }
 
+    /// Whether a lowered call already declared the runtime function `symbol`.
+    pub(crate) fn declares(&self, symbol: &str) -> bool {
+        let call = format!("@{symbol}(");
+        self.externs.iter().any(|decl| decl.contains(&call))
+    }
+
     pub(crate) fn add_extern(&mut self, decl: impl Into<String>) {
         let decl = decl.into();
         if decl.contains("@__osprey_arith_last_site(") && self.abort_mod.arith_trace_file.is_some()
