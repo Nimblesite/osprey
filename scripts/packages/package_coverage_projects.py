@@ -21,7 +21,7 @@ GATED_KINDS = tuple(PROJECT_KEYS)
 UNPUBLISHED = frozenset(
     line for line in (Path(__file__).resolve().parents[2] / PACKAGES_DIR / "unpublished.txt").read_text().splitlines() if line and not line.startswith("#")
 )
-"""Unpublished packages (src/osprey/packages/unpublished.txt): internal tools (`issue_graph`, [ISSUE-GRAPH-CI]) and the deferred Flutter port (#504)."""
+"""Unpublished packages (src/osprey/packages/unpublished.txt): internal tools (`issue_graph`, [ISSUE-GRAPH-CI])."""
 OWN_GATE = frozenset({"ferroui"})
 """Packages gated by their own `projects.<name>.<name>` entry, from a CI job that has their native library
 (@osprey/ferroui: test-ferroui with libferroui_capi, scripts/tests/ferroui_coverage.py) [FERROUI-RAW]."""
