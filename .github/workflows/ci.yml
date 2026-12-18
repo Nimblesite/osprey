@@ -211,7 +211,6 @@ jobs:
       - name: Build the wasm runtime archive
         run: make _runtime_wasm
 
-      # CIRCUIT BREAKER (#561): no Osprey Native app or package client until the split repositories migrate.
       - name: Build the extension bundle
         run: make _vsix_bundle
 
@@ -530,6 +529,43 @@ jobs:
         run: chmod +x target/release/osprey
       - name: Split canaries
         run: make split-canaries
+
+  # The split repositories' app smoke canaries [REPO-SPLIT-CANARY]: two journeys each of Osprey Native's
+  # casting player, Perception Studio and the package manager's CLI, laid from each repository's main,
+  # with this build's compiler; their full suites run in their own CI. A change here that turns one red
+  # is fixed on that repository's main first. macOS runs them in test-apple, Windows in windows-canaries.
+  test-canary:
+    name: "Tests: app smoke canaries"
+    needs: [changes, build]
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
+      - name: Setup Osprey toolchain (no rebuild)
+        uses: ./.github/actions/setup-osprey-compiler
+        with:
+          build: "false"
+          rust: "false"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: osprey-build
+      - name: Restore artifact permissions
+        run: chmod +x target/release/osprey
+      - name: Lay the package manager (Nimblesite/osprey-packages)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-packages
+      - name: Lay Perception (Nimblesite/perception)
+        uses: ./.github/actions/downstream
+        with:
+          name: perception
+      - name: App smoke canaries
+        run: make _canaries
 
   # The assertion corpus, once per memory backend. `run_test_corpus.sh` checks
   # BOTH the in-language assertions and the byte-exact stdout golden in a
@@ -1426,6 +1462,9 @@ jobs:
           - part: macOS
             minutes: 15
             run: make -C src/toolchain/targets/macos/tests examples
+          - part: Canaries
+            minutes: 15
+            run: make _canaries
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1442,6 +1481,23 @@ jobs:
       # OSPREY_PREBUILT tells every make recipe to use this binary rather than compile its own.
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey && echo OSPREY_PREBUILT=1 >> "$GITHUB_ENV"
+
+      # The app smoke canaries [REPO-SPLIT-CANARY], from each split repository's main.
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        if: ${{ matrix.part == 'Canaries' }}
+        with:
+          name: osprey-native
+      - name: Lay the package manager (Nimblesite/osprey-packages)
+        uses: ./.github/actions/downstream
+        if: ${{ matrix.part == 'Canaries' }}
+        with:
+          name: osprey-packages
+      - name: Lay Perception (Nimblesite/perception)
+        uses: ./.github/actions/downstream
+        if: ${{ matrix.part == 'Canaries' }}
+        with:
+          name: perception
 
       - name: ${{ matrix.part }} builds, ABI, goldens and app tests
         env:
@@ -1657,6 +1713,7 @@ jobs:
       - test-rust
       - test-packages
       - test-split-canaries
+      - test-canary
       - test-corpus-gc
       - test-instructions
       - test-corpus-arc

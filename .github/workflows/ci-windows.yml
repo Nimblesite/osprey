@@ -210,6 +210,39 @@ jobs:
           set -euo pipefail
           OSPREY_ARC_DEBUG=1 OSPREY_TEST_JOBS=1 ./target/release/osprey.exe test src/osprey/tests --memory=arc
 
+  # The split repositories' app smoke canaries on Windows [REPO-SPLIT-CANARY], as Linux and macOS run
+  # them: two journeys each of Osprey Native's casting player, Perception Studio and the package
+  # manager's CLI, from each repository's main, with this build's compiler, beside the corpora.
+  windows-canaries:
+    name: Windows Canaries
+    needs: windows-build
+    if: ${{ inputs.code != 'false' }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
+      - uses: ./.github/actions/setup-windows-msys2
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: osprey-windows
+
+      - name: Lay the package manager (Nimblesite/osprey-packages)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-packages
+      - name: Lay Perception (Nimblesite/perception)
+        uses: ./.github/actions/downstream
+        with:
+          name: perception
+      - name: App smoke canaries
+        shell: msys2 {0}
+        run: make _canaries OSPREY_PREBUILT=1 CC=gcc AR=ar
+
   # [TYPES-DISCIPLINE-REFERENCE] Every reference discipline through the whole seam on
   # Windows: each checker built by osprey.exe and spawned through cmd.exe, the
   # round trips under GC and ARC, the rejected variants against their goldens and

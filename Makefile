@@ -38,7 +38,7 @@ downstream:
 ## canaries: Two smoke journeys of each split repository's app against this compiler: Osprey Native's
 ##           casting player, Perception Studio and the package manager's CLI. Expect two
 ##           "# tests=1 passed=1" lines per app; each app's full suite runs in its own CI. [REPO-SPLIT-CANARY]
-##           CIRCUIT BREAKER: out of CI until #561 closes; run by hand against migrated downstream branches.
+##           CI runs them on Linux (test-canary), macOS (test-apple Canaries) and Windows (windows-canaries).
 canaries: build downstream
 	$(MAKE) _canaries
 
@@ -195,8 +195,6 @@ define check_ci_source
 endef
 
 ## ci: dependency audit + lint + test + build + hawk + the bank and docs suites (full CI simulation)
-##     CIRCUIT BREAKER (#561, critical): the Osprey Native web bank, inbox and bank-app canaries are out
-##     until #561 closes; put them back here then.
 ci: _invalidate_ci_stamp
 	$(MAKE) audit
 	$(MAKE) _ci-contracts
