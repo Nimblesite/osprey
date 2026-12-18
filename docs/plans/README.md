@@ -2,7 +2,7 @@
 
 This is the order in which Osprey's open plans and issues get worked. [`/choose-work-item`](../../.agents/skills/choose-work-item/SKILL.md) and [`/factory`](../../.agents/skills/factory/SKILL.md) read it first: take the highest workstream that still has unclaimed work, and inside it follow the listed order. The picture of the same issues is [the issue graph](https://www.ospreylang.dev/docs/issue-graph/).
 
-Snapshot: 2026-12-17, v0.44.0, 119 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
+Snapshot: 2026-12-18, v0.45.0, 142 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
 
 ## Rules
 
@@ -12,6 +12,17 @@ Snapshot: 2026-12-17, v0.44.0, 119 open issues. Recount with `grep -c '^\s*- \[ 
 - **A plan with a few items left is folded into its neighbour**, items word for word, never dropped.
 - **Root before leaves.** Where an issue has sub-issues or blocks another, the root is listed first: fixing it usually closes the rest.
 - Issues close only through `/verify-release`, on the released binaries.
+
+## Plans in the split repositories [PLAN-MAP-SPLIT]
+
+These products moved to their own repositories ([REPO-SPLIT]) and keep their plans there. Their backlogs carry the same weight as this one: a canary or circuit-breaker item here ([#561](https://github.com/Nimblesite/osprey/issues/561), [#686](https://github.com/Nimblesite/osprey/issues/686)) is usually closed by work in one of them.
+
+- [Osprey Native](https://github.com/Nimblesite/osprey-native/blob/main/docs/plans/README.md): native apps, FerroUI and the shared-memory hosts, design systems, the proof workbench.
+- [Perception](https://github.com/Nimblesite/perception/tree/main/docs/plans): the synth, Studio, Orchestra and devices.
+- [Package manager](https://github.com/Nimblesite/osprey-packages/tree/main/docs/plans): `osprey-pkg`, the registry and hosted publishing.
+- [Osprey AI](https://github.com/Nimblesite/osprey-ai/blob/main/docs/plans/README.md): Python ports and the local coding model.
+- [Osprey Flutter](https://github.com/Nimblesite/osprey-flutter/blob/main/docs/plans/README.md): the Flutter port and its example apps.
+- [Showcase examples](https://github.com/Nimblesite/osprey-examples/blob/main/docs/plans/README.md): the example apps run as canaries here.
 
 ## Order of attack
 
@@ -25,7 +36,7 @@ Snapshot: 2026-12-17, v0.44.0, 119 open issues. Recount with `grep -c '^\s*- \[ 
 | 6 | [Performance](#6-performance) | Real-time audio and `--check` cost | [error model](safety/error-model.md), [compile targets](targets/compile-targets-and-code-generation.md) | `/factory 4 hard #565` |
 | 7 | [Windows](#7-windows) | A whole platform without shell-free builtins | [compile targets](targets/compile-targets-and-code-generation.md) | `/factory 3 hard #519` |
 | 8 | [Symbolic bug hunting](#8-symbolic-bug-hunting) | The hunt gate cannot be required until it completes | [memory safety](safety/memory-safety-and-compile-time-ownership.md#symbolic-bug-hunting) | `/factory 3 hard #307 #306 #341 #567` |
-| 9 | [Code generation and overfitting](#9-code-generation-and-overfitting) | Programs that pass `--check` and fail to build | [compile targets](targets/compile-targets-and-code-generation.md) | `/factory 3 hard #283 #329 #566` |
+| 9 | [Code generation and overfitting](#9-code-generation-and-overfitting) | Programs that pass `--check` and fail to build | [compile targets](targets/compile-targets-and-code-generation.md) | `/factory 3 hard #566` |
 | 10 | [Language leftovers](#10-language-leftovers) | Small plans that only need finishing | [language/](language/) | `/factory 2 easy docs/plans/language/patterns-conditionals-and-flat-binding.md` |
 | 11 | [Proofs](#11-proofs) | The ratchet only goes up | [proofs/](proofs/) | `/factory 4 hard docs/plans/proofs/proof-performance.md` |
 | 12 | [Targets and GPU](#12-targets-and-gpu) | The largest backlog, lowest urgency | [targets/](targets/) | `/factory 4 hard docs/plans/targets/gpu-and-sized-numerics.md` |
@@ -35,7 +46,7 @@ Issue arrows: `A → B` means A blocks B or B is A's sub-issue, so do A first.
 
 ### 1. Circuit breaker
 
-[#561](https://github.com/Nimblesite/osprey/issues/561) (showstopper). The error model shipped, so Native, Perception and osprey-packages can migrate; each fix lands on that repository's `main` first. Closing it unblocks: the canaries, the workbench in the VSIX (4 items), the split-repository leftovers (5 items), the Tally program gate and publishing every package. Also here: [#580](https://github.com/Nimblesite/osprey/issues/580), [#581](https://github.com/Nimblesite/osprey/issues/581), [#501](https://github.com/Nimblesite/osprey/issues/501), [#370](https://github.com/Nimblesite/osprey/issues/370), [#528](https://github.com/Nimblesite/osprey/issues/528), [#425](https://github.com/Nimblesite/osprey/issues/425), [#426](https://github.com/Nimblesite/osprey/issues/426).
+[#561](https://github.com/Nimblesite/osprey/issues/561) (showstopper). The error model shipped, so Native, Perception and osprey-packages can migrate; each fix lands on that repository's `main` first. Closing it unblocks: the canaries, the workbench in the VSIX (4 items), the split-repository leftovers (5 items), the Tally program gate and publishing every package. Also here: [#501](https://github.com/Nimblesite/osprey/issues/501), [#370](https://github.com/Nimblesite/osprey/issues/370), [#528](https://github.com/Nimblesite/osprey/issues/528), [#426](https://github.com/Nimblesite/osprey/issues/426).
 
 ### 2. Memory safety and soundness
 
@@ -50,12 +61,12 @@ In this order:
 
 ### 3. Gates that tell the truth
 
-- [#352](https://github.com/Nimblesite/osprey/issues/352) loosened tests; [#573](https://github.com/Nimblesite/osprey/issues/573) coverage floors.
+- [#573](https://github.com/Nimblesite/osprey/issues/573) coverage floors.
 - [#349](https://github.com/Nimblesite/osprey/issues/349) deslop depth limit.
-- [#348](https://github.com/Nimblesite/osprey/issues/348) → [#203](https://github.com/Nimblesite/osprey/issues/203), [#202](https://github.com/Nimblesite/osprey/issues/202), [#456](https://github.com/Nimblesite/osprey/issues/456).
-- [#386](https://github.com/Nimblesite/osprey/issues/386), [#308](https://github.com/Nimblesite/osprey/issues/308), [#487](https://github.com/Nimblesite/osprey/issues/487).
+- [#348](https://github.com/Nimblesite/osprey/issues/348) → [#456](https://github.com/Nimblesite/osprey/issues/456).
+- [#386](https://github.com/Nimblesite/osprey/issues/386), [#487](https://github.com/Nimblesite/osprey/issues/487).
 
-**State, 15 December 2026.** Verified and closed on v0.42.0: `#197`, `#198`, `#199`, `#200`, `#204`, `#215`, `#220`, `#225`, `#226`, `#232`, `#521`, `#526`, `#560`, `#571`, `#572`, `#576`, `#578`, `#582`, `#583`. Waiting for owner close: [#352](https://github.com/Nimblesite/osprey/issues/352). Still open work: [#349](https://github.com/Nimblesite/osprey/issues/349) (one file, a Deslop depth limit), [#573](https://github.com/Nimblesite/osprey/issues/573), [#348](https://github.com/Nimblesite/osprey/issues/348) with [#203](https://github.com/Nimblesite/osprey/issues/203) and [#202](https://github.com/Nimblesite/osprey/issues/202), [#386](https://github.com/Nimblesite/osprey/issues/386), [#487](https://github.com/Nimblesite/osprey/issues/487). Outside this repository: [#456](https://github.com/Nimblesite/osprey/issues/456) (osprey-native `ios.sh`), [#308](https://github.com/Nimblesite/osprey/issues/308) (GitHub pre-receive hook).
+**State, 15 December 2026.** Verified and closed on v0.42.0: `#197`, `#198`, `#199`, `#200`, `#204`, `#215`, `#220`, `#225`, `#226`, `#232`, `#521`, `#526`, `#560`, `#571`, `#572`, `#576`, `#578`, `#582`, `#583`. Still open work: [#349](https://github.com/Nimblesite/osprey/issues/349) (one file, a Deslop depth limit), [#573](https://github.com/Nimblesite/osprey/issues/573), [#348](https://github.com/Nimblesite/osprey/issues/348), [#386](https://github.com/Nimblesite/osprey/issues/386), [#487](https://github.com/Nimblesite/osprey/issues/487). Outside this repository: [#456](https://github.com/Nimblesite/osprey/issues/456) (osprey-native `ios.sh`).
 
 ### 4. Errors on the right line
 
@@ -63,6 +74,7 @@ In this order:
 
 ### 5. Editor showstoppers
 
+- **User priority, first:** the Modules view has no context menus on any row ([#602](https://github.com/Nimblesite/osprey/issues/602), [#497](https://github.com/Nimblesite/osprey/issues/497), [#385](https://github.com/Nimblesite/osprey/issues/385)), and its Dependencies group shows "Dependencies unavailable" because `osprey-pkg` refuses `source_roots` the compiler accepts ([osprey-packages#248](https://github.com/Nimblesite/osprey-packages/issues/248)).
 - [#344](https://github.com/Nimblesite/osprey/issues/344) (showstopper): native editor focus on macOS.
 - Critical, reported on 0.43.0: [#601](https://github.com/Nimblesite/osprey/issues/601) package manager button always fails (waits for #561); [#600](https://github.com/Nimblesite/osprey/issues/600) hover sticks on Loading; [#598](https://github.com/Nimblesite/osprey/issues/598) a broken `osprey.toml` reports nothing; [#611](https://github.com/Nimblesite/osprey/issues/611) `osprey test` and `build` run silently; [#607](https://github.com/Nimblesite/osprey/issues/607) Format Document does nothing on a wrong indent; [#604](https://github.com/Nimblesite/osprey/issues/604) no hover on guarantees; [#602](https://github.com/Nimblesite/osprey/issues/602) package rows need Build, Run, Debug and Test.
 - [#385](https://github.com/Nimblesite/osprey/issues/385) → [#445](https://github.com/Nimblesite/osprey/issues/445), [#497](https://github.com/Nimblesite/osprey/issues/497), [#597](https://github.com/Nimblesite/osprey/issues/597), [#614](https://github.com/Nimblesite/osprey/issues/614): Modules view. [#384](https://github.com/Nimblesite/osprey/issues/384), [#587](https://github.com/Nimblesite/osprey/issues/587). [#615](https://github.com/Nimblesite/osprey/issues/615): the language server and the bounded suite clash over checker builds.
@@ -86,7 +98,7 @@ In this order:
 
 ### 9. Code generation and overfitting
 
-[#283](https://github.com/Nimblesite/osprey/issues/283) → [#329](https://github.com/Nimblesite/osprey/issues/329); [#288](https://github.com/Nimblesite/osprey/issues/288); [#566](https://github.com/Nimblesite/osprey/issues/566) → [#545](https://github.com/Nimblesite/osprey/issues/545) (waits for Dart). Wasm: [#537](https://github.com/Nimblesite/osprey/issues/537).
+[#566](https://github.com/Nimblesite/osprey/issues/566) → [#545](https://github.com/Nimblesite/osprey/issues/545) (waits for Dart). Wasm: [#537](https://github.com/Nimblesite/osprey/issues/537).
 
 ### 10. Language leftovers
 
