@@ -151,15 +151,15 @@ fn a_guarantee_line_hovers_with_its_promise_in_plain_words() {
             &answer,
             &[
                 "`p` must be from 0 to 100.",
-                "The `bounded` discipline checks every call to this function inside its module",
-                "Calls from other modules are not checked yet.",
+                "Only the `bounded` type discipline this file selects checks it",
+                "Only the `bounded` type discipline this file selects checks it",
             ],
         );
         assert!(!answer.contains("contravariant"), "{answer}");
     }
     let unchecked = checked.replace("// osprey: types=bounded\n", "");
     let answer = hover(&unchecked, "file:///p.ospml", 4, 9, U16).expect("a guarantee hover");
-    shows(&answer, &["`p` must be from 0 to 100.", "This file does not select the `bounded` discipline (`// osprey: types=bounded`), so nothing checks this guarantee."]);
+    shows(&answer, &["`p` must be from 0 to 100.", "This file selects no type discipline (`// osprey: types=<name>`), so nothing checks this guarantee."]);
     for (range, words) in [
         ("0..9223372036854775807", "`n` must be 0 or more."),
         ("-5..9223372036854775807", "`n` must be -5 or more."),
@@ -212,7 +212,7 @@ fn a_function_hover_lists_its_guarantees() {
                 "**Guarantees**",
                 "- `p` must be from 0 to 100.",
                 "- `total` must be 0 or more.",
-                "Calls from other modules are not checked yet.",
+                "Only the `bounded` type discipline this file selects checks it",
                 "percent of",
             ],
         );
@@ -305,7 +305,7 @@ fn a_call_from_another_file_hovers_with_the_callees_guarantees() -> std::io::Res
         &[
             "**Guarantees**",
             "- `p` must be from 0 to 100.",
-            "Calls from other modules are not checked yet.",
+            "Only the `bounded` type discipline this file selects checks it",
         ],
     );
     Ok(())
@@ -322,7 +322,7 @@ fn effect_contract_lines_hover_with_their_promise() {
         &[
             "**Guarantee**",
             "`amount` must be from 0 to 100.",
-            "checks every `perform` of this operation inside its module",
+            "Only the `bounded` type discipline this file selects checks it",
         ],
     );
     let ensures = hover(src, "file:///l.ospml", 6, 20, U16).expect("an ensures hover");
@@ -331,7 +331,7 @@ fn effect_contract_lines_hover_with_their_promise() {
         &[
             "**Guarantee**",
             "The result must be from 0 to 10.",
-            "checks that every handler arm keeps it",
+            "Only the `bounded` type discipline this file selects checks it",
         ],
     );
     let unchecked = src.replace("// osprey: types=bounded\n", "");
@@ -371,8 +371,8 @@ fn an_effect_operation_hover_lists_its_contracts() {
                 "**Guarantees**",
                 "- `amount` must be from 0 to 100.",
                 "- The result must be from 0 to 10.",
-                "checks every `perform` of this operation",
-                "every handler arm keeps it",
+                "Only the `bounded` type discipline this file selects checks it",
+                "Only the `bounded` type discipline this file selects checks it",
             ],
         );
     }
@@ -393,7 +393,7 @@ fn signature_help_shows_the_callees_guarantees() {
         &[
             "**Guarantees**",
             "- `p` must be from 0 to 100.",
-            "Calls from other modules are not checked yet.",
+            "Only the `bounded` type discipline this file selects checks it",
         ],
     );
 }

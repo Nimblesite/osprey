@@ -6,11 +6,8 @@ use crate::features::nth_line;
 
 /// The line comment markers a guarantee line opens with.
 const MARKERS: [&str; 2] = ["//", "#"];
-/// The discipline that checks them.
-const BOUNDED: &str = "bounded";
-const UNCHECKED: &str = "This file does not select the `bounded` discipline (`// osprey: types=bounded`), so nothing checks this guarantee.";
-
-/// The three guarantees the `bounded` discipline reads.
+/// The guarantees a type discipline reads ([TYPES-DISCIPLINE-REGISTRY]: the
+/// language server names no discipline; the file's own marker does).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Contract {
     /// A function parameter's interval.
@@ -32,15 +29,6 @@ impl Contract {
         }
     }
 
-    /// What checks it in a file that selects the discipline.
-    const fn checks(self) -> &'static str {
-        match self {
-            Self::Bound => "The `bounded` discipline checks every call to this function inside its module. Calls from other modules are not checked yet.",
-            Self::Requires => "The `bounded` discipline checks every `perform` of this operation inside its module, and a handler arm may rely on it.",
-            Self::Ensures => "The `bounded` discipline checks that every handler arm keeps it, so a `perform` may rely on it.",
-        }
-    }
-
     /// What a readable line promises in plain words.
     fn promise(self, (name, lo, hi): (&str, i64, i64)) -> String {
         match self {
@@ -50,12 +38,12 @@ impl Contract {
     }
 
     fn unreadable(self) -> String {
-        let name = if self == Self::Ensures {
-            "result"
+        let (name, example) = if self == Self::Ensures {
+            ("result", "result")
         } else {
-            "<parameter>"
+            ("<parameter>", "p")
         };
-        format!("This guarantee cannot be read. Write `{} {name} in <lo>..<hi>`, for example `// {} {} in 0..100`.", self.tag(), self.tag(), if self == Self::Ensures { "result" } else { "p" })
+        format!("This guarantee cannot be read. Write `{} {name} in <lo>..<hi>`, for example `// {} {example} in 0..100`.", self.tag(), self.tag())
     }
 }
 
@@ -72,7 +60,7 @@ pub(super) fn guarantee_hover(text: &str, line: u32) -> Option<String> {
     Some(format!(
         "**Guarantee**\n\n{}\n\n{}",
         promise(contract, bound),
-        enforcement(text, contract)
+        enforcement(text)
     ))
 }
 
@@ -87,7 +75,7 @@ pub(crate) fn declared(text: &str, line: u32) -> Option<String> {
         format!(
             "**Guarantees**\n\n{}\n\n{}",
             listed.join("\n"),
-            enforcement(text, Contract::Bound)
+            enforcement(text)
         )
     })
 }
@@ -133,13 +121,12 @@ pub(crate) fn operation_contracts(text: &str, line: u32) -> Option<String> {
         .iter()
         .map(|(c, b)| format!("- {}", promise(*c, *b)))
         .collect();
-    let mut checks: Vec<&str> = found.iter().map(|(c, _)| enforcement(text, *c)).collect();
-    checks.dedup();
+
     (!listed.is_empty()).then(|| {
         format!(
             "**Guarantees**\n\n{}\n\n{}",
             listed.join("\n"),
-            checks.join(" ")
+            enforcement(text)
         )
     })
 }
@@ -214,11 +201,11 @@ fn range(lo: i64, hi: i64) -> String {
     }
 }
 
-/// What checks the guarantee in this file, as far as it goes today.
-fn enforcement(text: &str, contract: Contract) -> &'static str {
-    if osprey_syntax::discipline_marker(text) == Some(BOUNDED) {
-        contract.checks()
-    } else {
-        UNCHECKED
+/// What checks the guarantee in this file: only the type discipline its
+/// marker selects, by that discipline's own rules; plain type checking never.
+fn enforcement(text: &str) -> String {
+    match osprey_syntax::discipline_marker(text).filter(|name| *name != osprey_syntax::HM_DISCIPLINE) {
+        Some(name) => format!("Only the `{name}` type discipline this file selects checks it, by its own rules; plain type checking does not."),
+        None => "This file selects no type discipline (`// osprey: types=<name>`), so nothing checks this guarantee.".to_owned(),
     }
 }
