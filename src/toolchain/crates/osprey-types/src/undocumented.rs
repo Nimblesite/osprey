@@ -10,6 +10,7 @@
 //! effect operation) must also show an example. Types, modules and signatures
 //! are covered by the examples of the members that use them.
 
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
 use osprey_ast::{DocComment, ModuleItem, Position, Program, Stmt, Visibility};
@@ -91,23 +92,63 @@ fn module(statement: &Stmt, owner: &str, exported: bool, warnings: &mut Vec<Type
             UNDOCUMENTED_EXPORT,
         ));
     }
-    for item in body {
-        self::item(item, &name, warnings);
+    for (item, group) in body.iter().zip(groups(body)) {
+        self::item(item, &name, group, warnings);
     }
 }
 
-fn item(item: &ModuleItem, owner: &str, warnings: &mut Vec<TypeWarning>) {
+/// Each item's place in the group of items sharing its source position.
+fn groups(body: &[ModuleItem]) -> Vec<Group> {
+    let mut sizes: HashMap<(u32, u32), usize> = HashMap::new();
+    for at in body.iter().filter_map(source) {
+        *sizes.entry(at).or_default() += 1;
+    }
+    let mut seen = HashSet::new();
+    body.iter()
+        .map(|item| {
+            source(item).map_or(Group::Alone, |at| {
+                match (seen.insert(at), sizes.get(&at).copied()) {
+                    (false, _) => Group::Companion,
+                    (true, Some(1) | None) => Group::Alone,
+                    (true, Some(_)) => Group::Leader,
+                }
+            })
+        })
+        .collect()
+}
+
+/// Declarations a flavor's lowering generates from one source declaration
+/// share its position ([DOC-EXPORT-COMPANION]). The first of them, the
+/// leader, carries the source declaration's documentation, which covers its
+/// companions; like a type, a leader is covered by the examples of the
+/// members that use it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Group {
+    Alone,
+    Leader,
+    Companion,
+}
+
+fn source(item: &ModuleItem) -> Option<(u32, u32)> {
+    let at = item.declaration.documented()?.position?;
+    Some((at.line, at.column))
+}
+
+fn item(item: &ModuleItem, owner: &str, group: Group, warnings: &mut Vec<TypeWarning>) {
     let exported = item.visibility == Visibility::Exported;
     let declaration = item.declaration.as_ref();
-    if exported {
-        if let Some((kind, name, position)) = undocumented(declaration) {
-            let name = qualified(owner, &name);
-            warnings.push(warning(
-                format!("The exported {kind} `{name}` has no doc comment."),
-                position,
-                UNDOCUMENTED_EXPORT,
-            ));
-        }
+    if exported
+        && group != Group::Companion
+        && let Some((kind, name, position)) = undocumented(declaration)
+    {
+        let name = qualified(owner, &name);
+        warnings.push(warning(
+            format!("The exported {kind} `{name}` has no doc comment."),
+            position,
+            UNDOCUMENTED_EXPORT,
+        ));
+    }
+    if exported && group == Group::Alone {
         unexampled(declaration, owner, warnings);
     }
     module(declaration, owner, exported, warnings);

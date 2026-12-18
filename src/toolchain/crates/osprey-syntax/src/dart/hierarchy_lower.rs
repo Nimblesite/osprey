@@ -4,7 +4,8 @@ use super::ast::{DartArg, DartClass, DartField, DartFn, DartType};
 use super::hierarchy::{widget_subclass_kind, ProjectIndex, VtableBase, WidgetKind};
 use super::lower::{dart_lower_type, dart_type_string, lower_type_params, Lowerer};
 use osprey_ast::{
-    Expr, FieldAssignment, Parameter, Position, Stmt, TypeExpr, TypeField, TypeParam, TypeVariant,
+    DocComment, Expr, FieldAssignment, Parameter, Position, Stmt, TypeExpr, TypeField, TypeParam,
+    TypeVariant,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -163,6 +164,7 @@ impl Lowerer<'_> {
             root_type,
             &type_params,
             class.pos,
+            self.doc_before(class.start),
         )];
         self.lower_class_static_members(class, &mut out);
         out
@@ -200,7 +202,7 @@ impl Lowerer<'_> {
             alias: None,
             validation_func: None,
             opaque: false,
-            doc: None,
+            doc: self.doc_before(class.start),
             position: Some(class.pos),
         }];
         if !class.is_abstract
@@ -263,6 +265,7 @@ impl Lowerer<'_> {
                 root_type.clone(),
                 &type_params,
                 class.pos,
+                self.doc_before(class.start),
             ));
         }
         out.push(fields_record_stmt(
@@ -341,7 +344,13 @@ impl Lowerer<'_> {
             .collect();
         let receiver = TypeExpr::named(format!("{}_Fields", class.name));
         let mut out = vec![
-            type_alias_stmt(&class.name, TypeExpr::named("Widget"), &[], class.pos),
+            type_alias_stmt(
+                &class.name,
+                TypeExpr::named("Widget"),
+                &[],
+                class.pos,
+                self.doc_before(class.start),
+            ),
             fields_record_stmt(
                 &receiver.name,
                 &fields,
@@ -512,7 +521,14 @@ impl Lowerer<'_> {
     // `lower_class_static_members` lives on `Lowerer` in `lower_forms.rs`.
 }
 
-fn type_alias_stmt(name: &str, target: TypeExpr, type_params: &[TypeParam], pos: Position) -> Stmt {
+/// The type a lowered class names, carrying the class's own doc comment.
+fn type_alias_stmt(
+    name: &str,
+    target: TypeExpr,
+    type_params: &[TypeParam],
+    pos: Position,
+    doc: Option<DocComment>,
+) -> Stmt {
     Stmt::Type {
         name: name.to_owned(),
         type_params: type_params.to_vec(),
@@ -520,7 +536,7 @@ fn type_alias_stmt(name: &str, target: TypeExpr, type_params: &[TypeParam], pos:
         alias: Some(target),
         validation_func: None,
         opaque: false,
-        doc: None,
+        doc,
         position: Some(pos),
     }
 }
@@ -904,7 +920,10 @@ pub(super) fn method_closure_expr(
     }
     Expr::Lambda {
         parameters,
-        return_type: method.return_type.as_ref().map(dart_lower_type),
+        return_type: method
+            .return_type
+            .as_ref()
+            .map(|ty| super::synthetic_type(dart_lower_type(ty))),
         body: Box::new(call),
         position: Some(method.pos),
     }

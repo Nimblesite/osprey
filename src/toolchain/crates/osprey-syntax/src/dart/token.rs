@@ -24,6 +24,9 @@ pub(super) struct Comment {
     pub(super) is_doc: bool,
     pub(super) pos: Position,
     pub(super) start: usize,
+    /// Where the code after the comment starts, past any annotations: the
+    /// declaration a doc block ending here documents ([FLAVOR-DART-DOCS]).
+    pub(super) documents: usize,
 }
 
 /// Token kinds covering the Dart 3 subset needed for Flutter.

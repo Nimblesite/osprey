@@ -204,7 +204,7 @@ impl Lowerer<'_> {
             alias,
             validation_func: None,
             opaque: false,
-            doc: None,
+            doc: self.doc_before(class.start),
             position: Some(class.pos),
         };
         let fresh_pos = self.next_perform_pos(class.pos);
@@ -231,15 +231,9 @@ impl Lowerer<'_> {
             init_fn,
             cells.scope_fn(handler_pos),
             cells.run_fn(run_pos),
-            state_flag_fn(&class.name, "takeFresh", &eff_name, "takeFresh", fresh_pos),
-            state_flag_fn(&class.name, "isDirty", &eff_name, "isDirty", dirty_pos),
-            state_flag_fn(
-                &class.name,
-                "isDisposed",
-                &eff_name,
-                "isDisposed",
-                disposed_pos,
-            ),
+            state_flag_fn(class, &eff_name, "takeFresh", fresh_pos),
+            state_flag_fn(class, &eff_name, "isDirty", dirty_pos),
+            state_flag_fn(class, &eff_name, "isDisposed", disposed_pos),
         ]);
         self.synth_seq = cells.seq.get();
         if is_listenable_notifier
@@ -251,7 +245,7 @@ impl Lowerer<'_> {
         if has_ticker {
             for op in ["createTicker", "tickerActive"] {
                 let p = self.next_perform_pos(class.pos);
-                out.push(state_flag_fn(&class.name, op, &eff_name, op, p));
+                out.push(state_flag_fn(class, &eff_name, op, p));
             }
         }
         self.lower_state_methods(class, widget_ty, widget_record_ty, eff_name, &mut out);
@@ -558,24 +552,21 @@ fn has_ticker_mixin(class: &DartClass) -> bool {
     })
 }
 
-fn state_flag_fn(
-    class_name: &str,
-    suffix: &str,
-    eff_name: &str,
-    op_name: &str,
-    pos: Position,
-) -> Stmt {
+/// `C_<op>()`: performs the state effect's flag operation `op` at the
+/// unique `perform` site; the function itself sits at its class, so it is a
+/// companion of the class's own documentation ([DOC-EXPORT-COMPANION]).
+fn state_flag_fn(class: &DartClass, eff_name: &str, op: &str, perform: Position) -> Stmt {
     Stmt::Function {
-        name: format!("{class_name}_{suffix}"),
+        name: format!("{}_{op}", class.name),
         type_params: Vec::new(),
         parameters: Vec::new(),
         return_type: Some(super::synthetic_named("bool")),
         effects: Vec::new(),
         effect_tail: None,
         effect_row_present: false,
-        body: perform_op(eff_name, op_name, Vec::new(), pos),
+        body: perform_op(eff_name, op, Vec::new(), perform),
         doc: None,
-        position: Some(pos),
+        position: Some(class.pos),
     }
 }
 

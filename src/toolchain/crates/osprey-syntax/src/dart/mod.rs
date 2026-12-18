@@ -10,6 +10,7 @@ mod collection_lists;
 mod collection_maps;
 mod core_lib;
 mod core_methods;
+mod docs;
 mod enum_fields;
 mod extensions;
 mod field_rows;

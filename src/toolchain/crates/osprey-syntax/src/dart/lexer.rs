@@ -12,6 +12,7 @@ pub(super) struct LexOutput {
 pub(super) fn lex(source: &str) -> LexOutput {
     let mut lexer = Lexer::new(source);
     lexer.run();
+    super::docs::link(&mut lexer.comments, &lexer.tokens);
     LexOutput {
         tokens: lexer.tokens,
         comments: lexer.comments,
@@ -123,6 +124,7 @@ impl<'a> Lexer<'a> {
                 is_doc,
                 pos,
                 start,
+                documents: usize::MAX,
             });
             return;
         }
@@ -148,6 +150,7 @@ impl<'a> Lexer<'a> {
             is_doc,
             pos,
             start,
+            documents: usize::MAX,
         });
     }
 

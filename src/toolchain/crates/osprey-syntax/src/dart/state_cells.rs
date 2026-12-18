@@ -133,7 +133,11 @@ impl StateCells<'_> {
     /// The scope's cells: the fields from their initializers, and the
     /// lifecycle flags.
     fn cells(&self) -> Vec<Stmt> {
-        let fields = self.local(FIELDS, Some(TypeExpr::named(self.fields)), self.init());
+        let fields = self.local(
+            FIELDS,
+            Some(super::synthetic_named(self.fields)),
+            self.init(),
+        );
         let flags = self
             .flags()
             .into_iter()
