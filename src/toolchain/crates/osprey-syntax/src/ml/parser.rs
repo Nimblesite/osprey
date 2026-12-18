@@ -239,6 +239,25 @@ impl Parser<'_> {
         }
     }
 
+    /// A line indented deeper than one that opens no block: name the indent
+    /// it should have, the line before it's (#607). A position the lexer
+    /// already reported is not reported twice.
+    pub(super) fn deeper_line(&mut self) {
+        let at = self.pos();
+        if self.errors.iter().any(|error| error.position == at) {
+            return;
+        }
+        let line = usize::try_from(at.line).unwrap_or(0);
+        let before = self
+            .source
+            .lines()
+            .take(line.saturating_sub(1))
+            .filter(|text| !text.trim().is_empty())
+            .last()
+            .map_or(0, |text| text.len() - text.trim_start().len());
+        self.error_at(at, format!("This line is indented deeper than the line before it, which does not open a block. Line it up with the line before it ({before} spaces)."));
+    }
+
     /// Drop an unexpected indented block whole, through its matching dedent,
     /// so a line indented one level too deep is one error, not one per line
     /// under it (#607).

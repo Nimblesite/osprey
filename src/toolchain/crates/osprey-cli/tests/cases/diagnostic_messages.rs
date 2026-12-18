@@ -491,7 +491,19 @@ fn a_wrong_indent_never_advises_removing_a_needed_export() {
             1,
             "one error for one wrong indent: {output}"
         );
+        let deeper = "main.ospml:5:8: This line is indented deeper than the line before it, which does not open a block. Line it up with the line before it (4 spaces).";
+        assert!(
+            output.contains(deeper),
+            "the error names the indent it expected: {output}"
+        );
+        assert_well_formed("deeper", deeper.trim_start_matches("main.ospml:5:8: "));
     }
+    // At the top level the expected indent is none.
+    let (_, top) = check(&scratch, "ospml", "a = 1\n    b = 2\n");
+    assert!(
+        top.contains("main.ospml:2:4: This line is indented deeper than the line before it, which does not open a block. Line it up with the line before it (0 spaces)."),
+        "{top}"
+    );
     let (code, output) = check(&scratch, "ospml", "namespace demo\n\nexport b = 2\n");
     assert_eq!(code, 1, "{output}");
     assert!(
