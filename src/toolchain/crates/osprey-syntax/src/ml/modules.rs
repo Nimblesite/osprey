@@ -6,8 +6,20 @@ use crate::SyntaxError;
 use osprey_ast::Position;
 
 pub(super) fn validate(items: &[MlItem], errors: &mut Vec<SyntaxError>) {
+    let parsed_cleanly = errors.is_empty();
     validate_items(items, None, errors);
+    // A syntax error can end a module early, so the export advice for the lines
+    // after it would remove an `export` the code needs (#607).
+    if !parsed_cleanly {
+        errors.retain(|error| !EXPORT_CONTEXT.contains(&error.message.as_str()));
+    }
 }
+
+/// The advice that an `export` is not needed where it stands.
+const EXPORT_CONTEXT: [&str; 2] = [
+    "Namespace declarations are already public, so `export` is not needed here. Remove it.",
+    "A module with a signature exports exactly that signature, so `export` is not needed here. Remove it.",
+];
 
 fn validate_items(items: &[MlItem], module_ascribed: Option<bool>, errors: &mut Vec<SyntaxError>) {
     for (index, item) in items.iter().enumerate() {
@@ -67,16 +79,8 @@ fn validate_export_context(
     errors: &mut Vec<SyntaxError>,
 ) {
     match module_ascribed {
-        None => push_error(
-            errors,
-            pos,
-            "Namespace declarations are already public, so `export` is not needed here. Remove it.",
-        ),
-        Some(true) => push_error(
-            errors,
-            pos,
-            "A module with a signature exports exactly that signature, so `export` is not needed here. Remove it.",
-        ),
+        None => push_error(errors, pos, EXPORT_CONTEXT[0]),
+        Some(true) => push_error(errors, pos, EXPORT_CONTEXT[1]),
         Some(false) => {}
     }
 }

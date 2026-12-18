@@ -459,3 +459,38 @@ fn python_min_and_max_forms_name_the_two_argument_form() {
         "a program's own `min` is not the builtin: {output}"
     );
 }
+
+/// A wrong indent reports where it is, and never "remove `export`" advice on
+/// the correct lines after it: the broken indent ended the module early, so
+/// that advice would break working code (#607). A namespace's own redundant
+/// `export`, in a file that parses, still gets it.
+#[test]
+fn a_wrong_indent_never_advises_removing_a_needed_export() {
+    let scratch = Scratch::new("ml_indent_export");
+    let advice =
+        "Namespace declarations are already public, so `export` is not needed here. Remove it.";
+    for deep in [
+        "        export walk n = match n >= 1\n        true => 0\n        false => 1\n",
+        "        export walk n = 1\n",
+    ] {
+        let source = format!(
+            "namespace demo\n\nmodule M\n    a = 1\n{deep}\n    export b = 2\n    export c = 3\n"
+        );
+        let (code, output) = check(&scratch, "ospml", &source);
+        assert_eq!(code, 1, "{output}");
+        assert!(
+            output.contains("main.ospml:5:"),
+            "the error is at the wrong indent: {output}"
+        );
+        assert!(
+            !output.contains(advice),
+            "no export advice after a syntax error: {output}"
+        );
+    }
+    let (code, output) = check(&scratch, "ospml", "namespace demo\n\nexport b = 2\n");
+    assert_eq!(code, 1, "{output}");
+    assert!(
+        output.contains(&format!("main.ospml:3:0: {advice}")),
+        "{output}"
+    );
+}
