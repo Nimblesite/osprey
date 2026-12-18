@@ -239,3 +239,45 @@ fn a_bounded_parameter_hovers_with_its_range() {
     let total = hover(src, "file:///p.ospml", 6, column, U16).unwrap_or_default();
     assert!(!total.contains("must be"), "total is unbounded: {total}");
 }
+
+/// A function and its parameters hover with their inferred types wherever the
+/// function is declared: top level, namespace, module and nested module, in ML
+/// and Default (#696).
+#[test]
+fn functions_hover_with_inferred_types_in_every_scope() {
+    for (uri, src) in [
+        ("file:///a.ospml", "scale (p, total) = total * p\n"),
+        ("file:///b.ospml", "namespace demo\n\nscale (p, total) = total * p\n"),
+        ("file:///c.ospml", "namespace demo\n\nmodule Percent\n    export scale (p, total) = total * p\n"),
+        ("file:///d.ospml", "module Outer\n    module Percent\n        export scale (p, total) = total * p\n"),
+        ("file:///e.osp", "namespace demo {\n    module Percent {\n        export fn scale(p, total) = total * p\n    }\n}\n"),
+    ] {
+        let line = src.lines().position(|l| l.contains("scale")).expect("declaration");
+        let text = src.lines().nth(line).expect("line");
+        let at = |needle: &str| u32::try_from(text.find(needle).expect("needle")).expect("column");
+        let line = u32::try_from(line).expect("line");
+        let total = hover(src, uri, line, at("total)"), U16).unwrap_or_default();
+        assert!(total.contains("total") && total.contains("int"), "{uri}: total: {total}");
+        let scale = hover(src, uri, line, at("scale"), U16).unwrap_or_default();
+        assert!(scale.contains("int") && !scale.contains('_'), "{uri}: scale: {scale}");
+    }
+    // A same-named function elsewhere in the file never lends its types: a
+    // document checked alone cannot tell the two apart, so neither borrows.
+    let src = "namespace demo\n\nmodule Percent\n    export scale (p, total) = total * p\n\nmodule Words\n    export scale (s) = s + \"!\"\n";
+    for (line, needle, other) in [(3, "scale", "string"), (6, "scale", "int")] {
+        let text = src.lines().nth(line).expect("line");
+        let column = u32::try_from(text.find(needle).expect("needle")).expect("column");
+        let answer = hover(
+            src,
+            "file:///f.ospml",
+            u32::try_from(line).expect("line"),
+            column,
+            U16,
+        )
+        .unwrap_or_default();
+        assert!(
+            answer.contains("scale") && !answer.contains(other),
+            "line {line}: {answer}"
+        );
+    }
+}

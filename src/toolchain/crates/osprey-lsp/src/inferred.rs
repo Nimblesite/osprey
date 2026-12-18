@@ -45,19 +45,43 @@ pub(crate) struct Inferred {
     functions: Functions,
     /// Lines of the assembled program that precede the document's first.
     lines_before: u32,
+    /// For a document checked alone: the function names it declares once, by
+    /// their last segment, the only ones a shorter name can stand for (#696).
+    unique: Arc<std::collections::HashSet<String>>,
 }
 
 impl Inferred {
     /// The answers for `program` checked on its own.
     pub(crate) fn file(program: &Program) -> Self {
-        Self::placed(
-            Arc::new(osprey_types::infer_program(program)),
-            Arc::default(),
-            0,
-        )
+        let mut counts = std::collections::HashMap::<String, usize>::new();
+        for symbol in crate::analysis::collect_all_symbols(program) {
+            if symbol.kind == crate::analysis::SymbolKind::Function {
+                let last = symbol
+                    .name
+                    .rsplit("::")
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned();
+                *counts.entry(last).or_default() += 1;
+            }
+        }
+        Self {
+            unique: Arc::new(
+                counts
+                    .into_iter()
+                    .filter(|(_, n)| *n == 1)
+                    .map(|(name, _)| name)
+                    .collect(),
+            ),
+            ..Self::placed(
+                Arc::new(osprey_types::infer_program(program)),
+                Arc::default(),
+                0,
+            )
+        }
     }
 
-    pub(crate) const fn placed(
+    pub(crate) fn placed(
         types: Arc<ProgramTypes>,
         functions: Functions,
         lines_before: u32,
@@ -66,17 +90,34 @@ impl Inferred {
             types,
             functions,
             lines_before,
+            unique: Arc::default(),
         }
     }
 
     /// The checker's name for the function the document declares as
     /// `function`.
+    /// A document checked alone names a namespace or module member by a
+    /// shorter path than its qualified one (`scale` for `demo::scale`), so
+    /// the longest suffix the checker knows is its name (#696).
     fn key<'a>(&'a self, function: &'a SymbolInfo) -> &'a str {
-        function
+        let placed = function
             .position
             .map(|at| self.at(at))
-            .and_then(|at| self.functions.get(&(at.line, at.column)))
-            .map_or(&function.name, String::as_str)
+            .and_then(|at| self.functions.get(&(at.line, at.column)));
+        placed.map_or_else(
+            || {
+                std::iter::successors(Some(function.name.as_str()), |name| {
+                    name.split_once("::").map(|(_, rest)| rest)
+                })
+                .find(|name| {
+                    self.types.param_types(name).is_some()
+                        && (*name == function.name
+                            || self.unique.contains(function.source_name.as_str()))
+                })
+                .unwrap_or(&function.name)
+            },
+            String::as_str,
+        )
     }
 
     fn at(&self, position: Position) -> Position {
