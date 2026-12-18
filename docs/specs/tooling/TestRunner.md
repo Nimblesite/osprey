@@ -233,9 +233,12 @@ no source claims stays under the suite's path.
   `osprey <manifest> --list-tests`, and one whose program registers a case
   joins the tree as one item labelled with its `[project] name`, else its
   folder's name, that opens the manifest. Each case carries the
-  `file` that wrote it and sits there at that file's own line; a case written
-  in a `*.test.*` file stays under that file's item only, and a manifest that
-  lists no case, or fails to list before it ever did, stays out of the tree.
+  `file` that wrote it and sits there at that file's own line; a `*.test.*`
+  file listed among a project suite's sources (a manifest with an explicit
+  `entry`) belongs to that project suite rather than joining the tree on its
+  own, while an independent `*.test.*` file outside those roots keeps its own
+  item, and a manifest that lists no case, or fails to list before it ever did,
+  stays out of the tree.
   Any source change re-lists every project suite, since a manifest's roots may
   lie outside its directory;
 - keeps the tree current without a manual step: a test file created or

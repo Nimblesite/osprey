@@ -17,7 +17,7 @@ import {
   type DiscoveredTest,
   type TestListParse,
 } from "./test-explorer-parse";
-import { suiteLabel } from "./module-projects";
+import { projectSuiteOwns, suiteLabel } from "./module-projects";
 import { makeDiscoveryQueue } from "./test-discovery-queue";
 import { runCompiler } from "./test-explorer-process";
 import { dropSkipWarnings } from "./test-explorer-skips";
@@ -308,8 +308,17 @@ export function isBuildOutput(uri: vscode.Uri): boolean {
     .some((part) => part === "target" || part === "node_modules");
 }
 
-/** Whether `uri` names a test file ([TESTING-FILE-CONVENTION]). */
+/** Whether `uri` is a source owned by an enclosing project suite ([TESTING-PROJECT-SUITE], #680). */
+function isProjectSuiteSource(uri: vscode.Uri): boolean {
+  const root = enclosingProject(uri.fsPath);
+  return root !== undefined && projectSuiteOwns(root, uri.fsPath);
+}
+
+/** Whether `uri` names a standalone test file ([TESTING-FILE-CONVENTION]). */
 export function isTestFile(uri: vscode.Uri): boolean {
+  if (isProjectSuiteSource(uri)) {
+    return false;
+  }
   return (
     /\.test\.osp(ml)?$/.test(uri.fsPath) ||
     (isSharedSuite(uri) &&
@@ -422,19 +431,21 @@ export function makeDiscovery(
         ),
     );
   };
+  const isStandaloneFile = (uri: vscode.Uri): boolean =>
+    !isProjectSuiteSource(uri) && (isSharedSuite(uri) || isTestFile(uri));
   const rescan = () => scanWorkspaceTestFiles(controller, schedule, findFiles);
   const changed = (uri: vscode.Uri): Promise<void> =>
     isBuildOutput(uri)
       ? Promise.resolve()
       : path.basename(uri.fsPath) === "osprey.toml"
         ? rescan()
-        : isSharedSuite(uri) || isTestFile(uri)
+        : isStandaloneFile(uri)
           ? schedule([uri])
           : project(uri);
   return {
     changed,
     deleted: (uri) => {
-      if (isSharedSuite(uri) || isTestFile(uri)) {
+      if (isStandaloneFile(uri)) {
         removeTestFile(controller, uri);
         return Promise.resolve();
       }
