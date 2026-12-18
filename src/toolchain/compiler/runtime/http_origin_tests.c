@@ -282,15 +282,29 @@ void test_client_large_request_body(void) {
   free(body);
 }
 
-// Transport failures each report their own code rather than a status
-// [HTTP-STATUS-CLIENT].
+// Transport failures each report their own code AND a descriptive reason on
+// osp_io_error() rather than falling back to "Error" (#671) [HTTP-STATUS-CLIENT].
+static void expect_io_reason(const char *a, const char *b) {
+  const char *err = osp_io_error();
+  assert(err != NULL);
+  assert(strstr(err, a) != NULL);
+  assert(b == NULL || strstr(err, b) != NULL);
+  osp_io_error_clear();
+}
+
 void test_client_transport_failures(void) {
+  osp_io_error_clear();
   assert(http_create_client(NULL, 5000) == -1);
+  expect_io_reason("http client:", "base URL");
   assert(http_create_client(wire("http://h"), -1) == -2);
+  expect_io_reason("http client:", "timeout");
   assert(http_create_client(wire("http://:0/"), 5000) == -4);
+  expect_io_reason("http client:", "invalid URL");
 
   int64_t refused = expect_client_get("http://127.0.0.1:1", "/", -5);
+  expect_io_reason("http connect: 127.0.0.1:", NULL);
   assert(http_get(refused, NULL, wire("")) == -2);
+  expect_io_reason("http request:", "path");
   http_close_client(refused);
 
   char long_host[400];
@@ -298,6 +312,16 @@ void test_client_transport_failures(void) {
   memset(long_host + 7, 'a', sizeof(long_host) - 10);
   memcpy(long_host + sizeof(long_host) - 3, "/x", 3);
   http_close_client(expect_client_get(long_host, "/", -4));
+  expect_io_reason("http connect:", "DNS lookup failed");
+
+  ScriptedOrigin empty;
+  origin_start(&empty, "");
+  int64_t empty_client = origin_client();
+  osp_io_error_clear();
+  assert(http_get(empty_client, wire("/empty"), wire("")) == -7);
+  expect_io_reason("http response:", "empty response");
+  origin_stop(&empty);
+  http_close_client(empty_client);
 }
 
 // A client handle outside the table must be REJECTED, never used as an index:

@@ -1,8 +1,10 @@
 #include "http_client_internal.h"
 #include "http_shared.h"
 #include "io_error.h"
+#include "socket_safety.h"
 #include "string_runtime.h"
 
+#include <errno.h>
 #include <limits.h>
 #include <stdbool.h>
 
@@ -30,19 +32,23 @@ static bool valid_client_id(int64_t client_id) {
 // Create HTTP client - returns client_id or negative error
 int64_t http_create_client(char *base_url, int64_t timeout) {
   if (!base_url) {
+    osp_io_error_text("http client", "<null>", "base URL is empty");
     return -1;
   }
 
   if (timeout < 0) {
+    osp_io_error_text("http client", base_url, "timeout must be non-negative");
     return -2;
   }
 
   int64_t id = get_next_id();
   if (!valid_client_id(id)) {
+    osp_io_error_text("http client", base_url, "client handle table full");
     return -5; // handle table exhausted: refuse rather than write past its end
   }
   HttpClient *client = malloc(sizeof(HttpClient));
   if (!client) {
+    osp_io_error_set("http client", base_url, ENOMEM);
     return -3;
   }
 
@@ -58,6 +64,7 @@ int64_t http_create_client(char *base_url, int64_t timeout) {
   if (parse_url(base_url, &client->host, &client->port, &path) != 0) {
     free(client->base_url);
     free(client);
+    osp_io_error_text("http client", base_url, "invalid URL");
     return -4;
   }
   free(path); // We only need host and port for client
@@ -73,8 +80,10 @@ typedef struct {
   char *buf;
   size_t cap;
   size_t len;
-  bool closed; // the peer closed in good order
+  bool closed;    // the peer closed in good order
   bool done;
+  bool timed_out; // wait timed out before framing completed
+  int sock_err;   // socket error on a hard recv failure
   HttpFrameScan scan;
 } ResponseRead;
 
@@ -106,8 +115,10 @@ static int64_t response_took(ResponseRead *r, size_t n) {
 // One read and, if it has to, one wait. Returns 0, or a negative code.
 static int64_t read_turn(const Transport *t, ResponseRead *r) {
   if (!response_room(r)) {
+    osp_io_error_set("http response", t->host, ENOMEM);
     return -9;
   }
+  osp_socket_error_clear();
   ssize_t n = transport_recv(t, r->buf + r->len, CHUNK_SIZE);
   if (n > 0) {
     return response_took(r, (size_t)n);
@@ -115,6 +126,9 @@ static int64_t read_turn(const Transport *t, ResponseRead *r) {
   short wanted = transport_wants(t, n, POLLIN);
   if (!wanted) {
     r->closed = transport_closed(t, n);
+    if (!r->closed && n < 0) {
+      r->sock_err = osp_socket_error();
+    }
     r->done = true;
     return 0;
   }
@@ -123,7 +137,8 @@ static int64_t read_turn(const Transport *t, ResponseRead *r) {
     osp_io_error_text("http response", "read", "over the time limit");
     return -16;
   }
-  r->done = waited == TURN_TIMED_OUT;
+  r->timed_out = waited == TURN_TIMED_OUT;
+  r->done = r->timed_out;
   return 0;
 }
 
@@ -133,6 +148,7 @@ static int64_t read_turn(const Transport *t, ResponseRead *r) {
 static int64_t read_response(const Transport *t, char **out_raw, size_t *out_len, bool *out_closed) {
   ResponseRead r = {.buf = malloc(MAX_HTTP_BUFFER), .cap = MAX_HTTP_BUFFER};
   if (!r.buf) {
+    osp_io_error_set("http response", t->host, ENOMEM);
     return -9;
   }
   int64_t rc = 0;
@@ -140,6 +156,13 @@ static int64_t read_response(const Transport *t, char **out_raw, size_t *out_len
     rc = read_turn(t, &r);
   }
   if (rc == 0 && r.len == 0) {
+    if (r.timed_out) {
+      transport_report_timeout("http response", t->host, t->timeout_ms);
+    } else if (r.sock_err != 0) {
+      transport_report_socket_error("http response", t->host, r.sock_err, t->timeout_ms);
+    } else {
+      osp_io_error_text("http response", t->host, "empty response from server");
+    }
     rc = -7;
   }
   if (rc != 0) {
@@ -173,6 +196,7 @@ static int64_t send_request(const char *host, const Transport *t, int64_t method
                  "%s %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n%s%s\r\n",
                  method_str, path, host, extra, extra_end);
   if (head_len < 0 || (size_t)head_len >= sizeof(head)) {
+    osp_io_error_text("http request", host, "request headers exceed buffer limit");
     return -6; // a head that does not fit is refused, never sent truncated
   }
   int64_t rc = transport_send_all(t, head, (size_t)head_len);
@@ -200,9 +224,14 @@ static int64_t client_target(int64_t client_id, ClientTarget *out) {
   }
   pthread_mutex_unlock(&runtime_mutex);
   if (!client) {
+    osp_io_error_text("http request", "client", "invalid client handle");
     return -1;
   }
-  return out->host ? 0 : -9;
+  if (!out->host) {
+    osp_io_error_set("http request", "host", ENOMEM);
+    return -9;
+  }
+  return 0;
 }
 
 // http_perform connects, sends the request and reads the response. For https:// clients
@@ -212,6 +241,7 @@ int64_t http_perform(int64_t client_id, int64_t method, char *path,
                      char *headers, char *body, char **out_raw,
                      size_t *out_len, bool *out_closed) {
   if (!valid_client_id(client_id)) {
+    osp_io_error_text("http request", "client", "invalid client handle");
     return -1;
   }
   ClientTarget target;
@@ -220,10 +250,11 @@ int64_t http_perform(int64_t client_id, int64_t method, char *path,
     return rc;
   }
   if (!path) {
+    osp_io_error_text("http request", target.host, "request path is empty");
     free(target.host);
     return -2;
   }
-  Transport t = transport_open(target.timeout);
+  Transport t = transport_open(target.timeout, target.host);
   rc = transport_connect(&t, target.host, target.port);
   if (rc == 0 && target.is_https) {
     rc = transport_secure(&t, target.host);
@@ -251,6 +282,9 @@ static int64_t http_request(int64_t client_id, int64_t method, char *path,
   }
   int64_t status = http_parse_status_line(http_final_response(raw));
   free(raw);
+  if (status < 0) {
+    osp_io_error_text("http response", "status line", "not HTTP/1.x");
+  }
   return status;
 }
 

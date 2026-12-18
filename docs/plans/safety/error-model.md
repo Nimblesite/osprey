@@ -1,6 +1,6 @@
 # One error model: Results and aborts — [ERR-MODEL]
 
-**Open issues:** [#545](https://github.com/Nimblesite/osprey/issues/545) Dart overfits (OF-08) · [#577](https://github.com/Nimblesite/osprey/issues/577) `--check` cost of the capability escape analysis · [#353](https://github.com/Nimblesite/osprey/issues/353) HTTP externs changed int to Result with no migration path · [#561](https://github.com/Nimblesite/osprey/issues/561) split repositories out of CI
+**Open issues:** [#545](https://github.com/Nimblesite/osprey/issues/545) Dart overfits (OF-08) · [#577](https://github.com/Nimblesite/osprey/issues/577) `--check` cost of the capability escape analysis · [#353](https://github.com/Nimblesite/osprey/issues/353) HTTP externs changed int to Result with no migration path · [#561](https://github.com/Nimblesite/osprey/issues/561) split repositories out of CI · [#671](https://github.com/Nimblesite/osprey/issues/671) HTTP client error messages name refused/DNS/timeout/TLS instead of `"Error"`
 
 **Target design [ERR-MODEL-SEVEN].** Unanimously signed by three TMC reviewers across Draft 7 (`a7f5b1eea`), ordinary `Result` payloads (`a642c0f17`), and all six gap resolutions (`6ff52b6ada6b`, now in the specs below). This is the single implementation plan; other plans link here and do not repeat its items.
 
@@ -17,6 +17,7 @@ The design shipped in v0.41.0 (PR #562). Every finished item and the sign-off re
 ## Results
 
 - Dart development is deferred. Its standalone test binaries need `--features dart` and are outside the corpus shard. By the owner's order, the Dart flavor is out of CI until it is finished: the `flutter` package leaves the package backend matrix (54 pairs), because its nullable values of type `Option<T>` are still matched with `Result` constructors. It returns to the matrix once the port matches them as `Option`.
+- [x] [#671](https://github.com/Nimblesite/osprey/issues/671): HTTP client failure paths (`http_client_transport.c`, `http_client_runtime.c`, `http_client_response.c`) record specific `osp_io_error` messages (invalid URL, DNS lookup failed, nonblocking connect refused/timeout, TLS cert/handshake reason, read timeout, empty response, handle/table/OOM errors) across POSIX and Windows (`http_origin_tests.c`, `http_tls_tests.c`, `http_client_error_messages.rs`).
 - [ ] Deferred with Dart: fix the three Dart overfits (OF-08, [#545](https://github.com/Nimblesite/osprey/issues/545)): `record_patterns.rs:53` lowers a record `switch` only when the scrutinee is an inline record literal (a bound `pair` is rejected), `operators.rs:151` widens `double == int` only for a positive int literal (`x == -1` and `x == n` are rejected), and `operators.rs:201` uses a user `operator ==` only on non-generic classes (`Box<String>` is rejected). Repros are in the audit; they stay open until the Dart work resumes.
 
 ## Abort lowering

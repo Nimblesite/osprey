@@ -205,8 +205,12 @@ static void tls_assert_refused(TlsLeaf pair, const char *host) {
   tls_origin_start(&origin, pair.cert, pair.key,
                    "HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nbad");
   int64_t client_id = tls_client(host);
+  osp_io_error_clear();
   assert(http_get(client_id, (char *)(uintptr_t) "/x",
                   (char *)(uintptr_t) "") == -12);
+  assert(osp_io_error() != NULL && strstr(osp_io_error(), "http tls:") != NULL &&
+         strstr(osp_io_error(), host) != NULL);
+  osp_io_error_clear();
   tls_origin_stop(&origin);
   X509_free(pair.cert);
   EVP_PKEY_free(pair.key);

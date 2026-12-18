@@ -48,11 +48,14 @@ typedef struct {
   int sock;
   int timeout_ms;      // each wait for the peer; none when 0
   int64_t deadline_ms; // the whole request, on the monotonic clock
+  const char *host;    // target host for error messages (#671)
 } Transport;
 
 typedef enum { TURN_READY, TURN_TIMED_OUT, TURN_OVERDUE } TurnWait;
 
-Transport transport_open(int timeout_ms);
+Transport transport_open(int timeout_ms, const char *host);
+void transport_report_timeout(const char *op, const char *host, int timeout_ms);
+void transport_report_socket_error(const char *op, const char *host, int err, int timeout_ms);
 int64_t transport_connect(Transport *t, const char *host, int port);
 int64_t transport_secure(Transport *t, char *host);
 int64_t transport_send_all(const Transport *t, const char *buf, size_t len);
