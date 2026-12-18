@@ -91,7 +91,7 @@ The server exposes:
 | Document symbols | `textDocument/documentSymbol`     | Flat `DocumentSymbol`s; range on the **name**, not the `fn`/`let`/`type` keyword.                                                                                                           |
 | Signature help   | `textDocument/signatureHelp`      | Active-parameter tracking; ignores `,`/`(`/`)` inside strings and `//` comments. Triggers on the **callee name** as well as inside its parentheses. `[LSP-WORKSPACE]`                       |
 | Completion       | `textDocument/completion`         | Position-filtered keywords/snippets + project declarations. `[LSP-COMPLETION-CONTEXT]`, `[LSP-WORKSPACE]`                                                                                    |
-| Formatting       | `textDocument/formatting`         | Returns one whole-document edit when formatting changes the buffer, otherwise no edits.                                                                                                    |
+| Formatting       | `textDocument/formatting`         | Returns one whole-document edit when formatting changes the buffer, otherwise no edits. A file it cannot read answers a `RequestFailed` error naming the first line and why, never a silent null. |
 | Quick fixes | `textDocument/codeAction` | Proven annotation erasure; `quickfix` and `source.fixAll.osprey`. `[LSP-CODE-ACTIONS-ANNOTATIONS]` |
 
 ## Diagnostics `[LSP-DIAGNOSTICS]`
