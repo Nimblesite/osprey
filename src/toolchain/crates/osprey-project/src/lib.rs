@@ -338,6 +338,20 @@ pub fn discover(root: &Path) -> Result<(ProjectConfig, Vec<PathBuf>), Vec<Projec
     discover_manifest(root, text.as_deref())
 }
 
+/// The configuration of the project at `root`, or `None` when its manifest or
+/// source roots cannot be read.
+#[must_use]
+pub fn manifest_config(root: &Path) -> Option<ProjectConfig> {
+    discover(root).ok().map(|(config, _)| config)
+}
+
+/// Whether the project at `root` lists `file` among its sources; `None` when
+/// the project cannot be read at all.
+#[must_use]
+pub fn lists_source(root: &Path, file: &Path) -> Option<bool> {
+    manifest_config(root).map(|config| config.contains_source(root, file))
+}
+
 /// Discover a project from in-memory `manifest` text (an editor's unsaved
 /// `osprey.toml` buffer) instead of reading the manifest from disk.
 ///
