@@ -1,4 +1,5 @@
 #include "http_shared.h"
+#include "memory_parked_wait.h"
 #include "random_runtime.h"
 #include <time.h>
 
@@ -62,11 +63,17 @@ static bool keep_alive_pending(void) {
   return pending;
 }
 
-// Runs at exit: returns once no holding server is left listening.
+// Returns once no holding server is left listening. The end of `main` runs it
+// before releasing file-scope values (#679), and exit runs it again. The wait
+// is parked, so handler threads can still collect while `main` sleeps here.
 void http_await_servers(void) {
+  OspRegisters registers;
+  OSP_SPILL_REGISTERS(registers);
+  osp_mem_baton_park(&registers);
   while (keep_alive_pending()) {
     usleep(KEEP_ALIVE_POLL_US);
   }
+  osp_mem_baton_unpark();
 }
 
 // Marks `server_id` as holding the process open after the program's entry

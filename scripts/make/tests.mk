@@ -257,7 +257,7 @@ C_LIBS_http_runtime_tests = -pthread $(OSSL_LIBS)
 # union, so splitting these tests across transports would lower the number
 # while testing exactly as much.
 C_FLAGS_http_shared_tests = $(OSSL_CFLAGS)
-C_SRC_http_shared_tests = runtime/http_shared_tests.c runtime/http_shared.c runtime/http_fields.c runtime/random_runtime.c
+C_SRC_http_shared_tests = runtime/http_shared_tests.c runtime/http_shared.c runtime/http_fields.c runtime/random_runtime.c $(C_TEST_MEMORY_SRC)
 C_LIBS_http_shared_tests = -pthread $(OSSL_LIBS)
 # Owns websocket_client_runtime.c and websocket_server_runtime.c. Binds real
 # loopback ports (18086/18087) and runs a real accept loop, so it is single
