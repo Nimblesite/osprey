@@ -26,6 +26,11 @@ Sub-issues of the review umbrella [#345](https://github.com/Nimblesite/osprey/is
   - [x] Until then both flavors refuse the literal by name instead of `e30` is not defined ([LEX-NUMBER-EXPONENT]).
 - [ ] [#464](https://github.com/Nimblesite/osprey/issues/464): a multi-line `match` parses as a lambda body (parked: [FLAVOR-ML-LAYOUT] suppresses layout in brackets).
   - [x] Until then the bracketed `match` is refused once, by name, and parsing resumes after the bracket ([FLAVOR-ML-MATCH-IN-BRACKETS]).
+- [ ] [#647](https://github.com/Nimblesite/osprey/issues/647): a multi-line `match` inside parentheses parses (parked with #464).
+  - [x] Until then it is refused once at the `match` (fc7a9f701, [FLAVOR-ML-MATCH-IN-BRACKETS]).
+- [x] [#643](https://github.com/Nimblesite/osprey/issues/643): a `mut` cell named by a keyword (`mut state = 0`) is reported once at the name (0b96cecef, [FLAVOR-ML-BIND]).
+- [ ] [#650](https://github.com/Nimblesite/osprey/issues/650): `"\$5"` keeps its backslash. [LEX-STRING-LITERAL] preserves unknown escapes, so either `\$` becomes an escape or it is refused: a spec decision.
+- [ ] [#652](https://github.com/Nimblesite/osprey/issues/652): ML: a single typed lambda parameter needs parentheses (`\p : P =>`).
 - [ ] [#433](https://github.com/Nimblesite/osprey/issues/433): Python flavor: a name assigned in both branches of an `if` can be read after it.
 - [ ] [#345](https://github.com/Nimblesite/osprey/issues/345): the remaining rows of the umbrella's table, each reproduced or struck out.
 
