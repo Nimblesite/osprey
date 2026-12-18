@@ -78,7 +78,7 @@ pub(super) fn guarantee_hover(text: &str, line: u32) -> Option<String> {
 
 /// The guarantees written directly above the declaration on 1-based `line`,
 /// for that function's own hover, at its declaration and its calls.
-pub(super) fn declared(text: &str, line: u32) -> Option<String> {
+pub(crate) fn declared(text: &str, line: u32) -> Option<String> {
     let listed: Vec<String> = above(text, line)
         .into_iter()
         .map(|b| format!("- {}", promise(Contract::Bound, b)))

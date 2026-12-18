@@ -272,19 +272,31 @@ pub(crate) fn signature_help(
     let flavor = project.flavor(path, text);
     let program = project.program(path, text);
     let doc = project.typed(text, &program);
-    let lookup =
-        |name: &str| function_named(&doc, name).or_else(|| project_function(project, name));
+    let lookup = |name: &str| {
+        function_named(&doc, name)
+            .map(|symbol| (symbol, text))
+            .or_else(|| project_function(project, name))
+    };
     let pointed = word_under(text, line, character, enc)
         .and_then(|name| lookup(&name))
         .map(|symbol| (symbol, 0));
-    let (sym, active) = pointed.or_else(|| {
+    let ((sym, declared_in), active) = pointed.or_else(|| {
         let (name, active) = call_target(text, line, character, enc)?;
         Some((lookup(&name)?, active))
     })?;
+    let guarantees = sym
+        .position
+        .and_then(|at| crate::hover::guarantee::declared(declared_in, at.line));
     let params: Vec<String> = sym.parameters.iter().map(param_label).collect();
     let last = u32::try_from(params.len().saturating_sub(1)).unwrap_or(0);
     Some(SignatureInfo {
-        documentation: crate::analysis::requirements::description(sym.effect_requirements.as_ref()),
+        documentation: [
+            crate::analysis::requirements::description(sym.effect_requirements.as_ref()),
+            guarantees,
+        ]
+        .into_iter()
+        .flatten()
+        .reduce(|both, next| format!("{both}\n\n{next}")),
         label: mlrender::signature(flavor, &sym.signature.unwrap_or(sym.name)),
         parameters: params,
         active_parameter: active.min(last),
@@ -315,12 +327,12 @@ fn function_named(doc: &crate::inferred::Typed<'_>, name: &str) -> Option<Symbol
         .find(|s| symbol_matches(s, name) && s.kind == SymbolKind::Function)
 }
 
-/// A function declared in a sibling file. Implements [LSP-WORKSPACE].
-fn project_function(project: &workspace::View, name: &str) -> Option<SymbolInfo> {
-    project
-        .siblings
-        .iter()
-        .find_map(|sibling| function_named(&project.typed_sibling(sibling), name))
+/// A function declared in a sibling file, with that file's source. Implements [LSP-WORKSPACE].
+fn project_function<'a>(project: &'a workspace::View, name: &str) -> Option<(SymbolInfo, &'a str)> {
+    project.siblings.iter().find_map(|sibling| {
+        function_named(&project.typed_sibling(sibling), name)
+            .map(|symbol| (symbol, sibling.source.as_str()))
+    })
 }
 
 pub(crate) fn word_under(

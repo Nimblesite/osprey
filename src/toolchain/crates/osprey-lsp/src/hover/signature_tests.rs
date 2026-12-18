@@ -377,3 +377,23 @@ fn an_effect_operation_hover_lists_its_contracts() {
         );
     }
 }
+
+/// Signature help for a call shows the callee's guarantees beside its effect
+/// requirements, in the same words as hover (#604).
+#[test]
+fn signature_help_shows_the_callees_guarantees() {
+    let src = "// osprey: types=bounded\n\nnamespace demo\n\nmodule Percent\n    // @bound p in 0..100\n    export scale (p, total) = intDiv (total * p, 100)\n\n    export half total = scale (50, total)\n";
+    let line = src.lines().nth(8).expect("call line");
+    let column = u32::try_from(line.find("(50").expect("call") + 1).expect("column");
+    let sig = crate::test_support::signature_help(src, "file:///p.ospml", 8, column, U16)
+        .expect("signature help");
+    let documentation = sig.documentation.unwrap_or_default();
+    shows(
+        &documentation,
+        &[
+            "**Guarantees**",
+            "- `p` must be from 0 to 100.",
+            "Calls from other modules are not checked yet.",
+        ],
+    );
+}
