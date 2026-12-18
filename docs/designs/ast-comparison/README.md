@@ -33,7 +33,7 @@ by hand. [ast-map.py](../../../scripts/ast-compare/map/ast-map.py), an Osprey pr
   node, and a probe marked rejected must be rejected. The map shows each probe with the
   compiler's own answer.
 - **Dead nodes are marked.** `Expr.Pipe` is declared in Osprey's AST, but `a |> f` compiles to
-  `Expr.Call` in every flavor, so no source produces it.
+  `Expr.Call` in the default and ML flavors, and no parser builds a `Pipe`.
 
 Which C#, Rust, Python or TypeScript node belongs to which concept is a judgement by name and
 shape; only its Osprey side is proven.
