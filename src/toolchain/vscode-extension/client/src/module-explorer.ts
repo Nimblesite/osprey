@@ -13,6 +13,7 @@ import type { Event, ExtensionContext, Hover, TreeDataProvider } from "vscode";
 import type { FrontendRunner } from "./package-commands";
 import { arrange, nextOrder, SORT_ORDERS } from "./module-arrange";
 import { contextValueOf, registerModuleMenus } from "./module-explorer-menu";
+import { attach, dependencyNodes, parsePackageGraph, stateNode, type PackageGraph } from "./module-packages";
 import { describeProject, orderSources, plainSources, sortProjects, workspaceProjects } from "./module-projects";
 import type { SortOrder } from "./module-arrange";
 
@@ -27,7 +28,6 @@ const FILTER_COMMAND = "osprey.modules.filter";
 const CLEAR_FILTER_COMMAND = "osprey.modules.clearFilter";
 const SORT_KEY = "osprey.modules.sortOrder";
 const GRAPH_TIMEOUT_MS = 120_000;
-const NO_LOCK_CODE = "tree.no-lock";
 
 /** One namespace, module or member a source declares. Lines are one-based, columns zero-based. */
 export interface Declaration {
@@ -92,16 +92,6 @@ export function parseSourceGraph(text: string): SourceGraph | undefined {
   }
 }
 
-function attach(parent: ModuleNode, build: (self: ModuleNode) => readonly ModuleNode[]): ModuleNode {
-  const self = parent as { children?: readonly ModuleNode[] };
-  self.children = build(parent);
-  return parent;
-}
-
-function stateNode(parent: ModuleNode, key: string, label: string, detail: string, icon = "error"): ModuleNode {
-  return { id: `${parent.id}/${key}`, parent, label, description: detail, tooltip: detail, icon };
-}
-
 /** A source row: its file name, its folder from the workspace beside it, and the icon theme's icon. */
 function fileNode(parent: ModuleNode, file: string): ModuleNode {
   return {
@@ -154,76 +144,6 @@ function declarationNodes(parent: ModuleNode, items: readonly Declaration[]): Mo
   return build(parent, "");
 }
 
-/** One package of `osprey-pkg tree --graph`, the editor's projection of the lock. */
-export interface LockedPackage {
-  readonly key: string;
-  readonly version: string;
-  readonly dependencies: readonly string[];
-  readonly findings: readonly string[];
-  readonly present: boolean;
-  /** The local checkout standing in for this release, when one does. */
-  readonly override?: string;
-}
-
-export interface PackageGraph {
-  readonly direct: readonly string[];
-  readonly packages: readonly LockedPackage[];
-  readonly findings: readonly string[];
-}
-
-const isTextList = (value: any): value is string[] =>
-  Array.isArray(value) && value.every((item) => typeof item === "string");
-
-function isLockedPackage(item: any): item is LockedPackage {
-  return typeof item?.key === "string" && typeof item?.version === "string" && typeof item?.present === "boolean" &&
-    isTextList(item?.dependencies) && isTextList(item?.findings) &&
-    (item?.override === undefined || typeof item.override === "string");
-}
-
-/** Reject anything but a complete graph, so a partial one cannot read as a safe dependency. */
-export function parsePackageGraph(text: string): PackageGraph | undefined {
-  try {
-    const graph = JSON.parse(text);
-    return isTextList(graph?.direct) && isTextList(graph?.findings) &&
-      Array.isArray(graph?.packages) && graph.packages.every(isLockedPackage)
-      ? { direct: graph.direct, packages: graph.packages, findings: graph.findings }
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function packageNode(owner: ModuleNode, key: string, graph: PackageGraph, ancestors: readonly string[]): ModuleNode {
-  const locked = graph.packages.find((item) => item.key === key);
-  const role = ancestors.length ? "transitive" : "direct";
-  const problems = [...(locked?.findings ?? []), ...(locked && !locked.present ? ["not installed"] : [])];
-  const node: ModuleNode = {
-    id: `${owner.id}/${key}`, parent: owner, label: key, packageKey: key,
-    icon: !locked || problems.length ? "warning" : "package",
-    description: [
-      locked?.version ?? "not locked", role, ...(locked?.override ? [`local: ${locked.override}`] : []), ...problems,
-    ].join(" · "),
-    tooltip: problems.join("\n") || undefined,
-  };
-  const trail = [...ancestors, key];
-  return attach(node, (self) => (locked?.dependencies ?? [])
-    .filter((next) => !trail.includes(next))
-    .map((next) => packageNode(self, next, graph, trail)));
-}
-
-function dependencyNodes(self: ModuleNode, packages: Loaded<PackageGraph>): readonly ModuleNode[] {
-  if ("error" in packages) {
-    return [stateNode(self, "unavailable", "Dependencies unavailable", packages.error)];
-  }
-  const graph = packages.ok;
-  const states = graph.findings.map((code) => code === NO_LOCK_CODE
-    ? stateNode(self, code, "No lock file", "Versions are unknown until the project is locked.", "warning")
-    : stateNode(self, code, "Verification finding", code, "warning"));
-  const direct = graph.direct.map((key) => packageNode(self, key, graph, []));
-  return states.length || direct.length
-    ? [...states, ...direct]
-    : [stateNode(self, "none", "No dependencies", "The package client reports none.", "info")];
-}
 
 /** The groups under one project, from what the compiler and package client answered. */
 export function projectChildren(

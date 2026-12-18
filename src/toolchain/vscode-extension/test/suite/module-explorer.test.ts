@@ -5,9 +5,10 @@ import * as path from "path";
 import * as sinon from "sinon";
 import * as vscode from "vscode";
 import {
-  clientPackageGraph, compilerSourceGraph, isContained, ModuleExplorerProvider, openSource, parsePackageGraph,
-  parseSourceGraph, projectChildren, type ModuleExplorerDeps, type ModuleNode, type PackageGraph, type ProjectNode,
+  clientPackageGraph, compilerSourceGraph, isContained, ModuleExplorerProvider, openSource,
+  parseSourceGraph, projectChildren, type ModuleExplorerDeps, type ModuleNode, type ProjectNode,
 } from "../../client/src/module-explorer";
+import { parsePackageGraph, type PackageGraph } from "../../client/src/module-packages";
 import { plainSources, workspaceProjects } from "../../client/src/module-projects";
 import { runFrontendCommand } from "../../client/src/package-frontend";
 import { extensionRoot, present, resolveBuiltOsprey, uriPath, writeStubExecutable } from "./osprey-test-env";
@@ -414,13 +415,13 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
     const one = roots.find((node) => node.projectRoot === first);
     const two = roots.find((node) => node.projectRoot === second);
     assert.ok(one && two, "both projects");
-    assert.deepStrictEqual(labels(await dependencies(one)), ["No lock file"]);
+    assert.deepStrictEqual(labels(await dependencies(one)), ["No dependencies"]);
     assert.deepStrictEqual(labels(await dependencies(two)), ["No lock file", "@org/other"]);
     assert.strictEqual(present((await dependencies(two))[1], "the @org/other row").description, "not locked · direct");
 
     // An edit made outside the view shows after a refresh.
     fs.writeFileSync(path.join(first, "osprey.toml"), manifest('"@org/added" = { epoch = 2 }\n'));
-    assert.deepStrictEqual(labels(await dependencies(one)), ["No lock file"], "the loaded answer holds until a refresh");
+    assert.deepStrictEqual(labels(await dependencies(one)), ["No dependencies"], "the loaded answer holds until a refresh");
     tree.refresh();
     assert.deepStrictEqual(labels(await dependencies(one)), ["No lock file", "@org/added"]);
     assert.deepStrictEqual(labels(await dependencies(two)), ["No lock file", "@org/other"]);
@@ -485,7 +486,11 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
     const [lockState, bare] = present(projectChildren(owner, source, { ok: NO_LOCK(["@org/a"]) })[2], "the Dependencies group").children ?? [];
     assert.ok(lockState && bare, "the lock-state row and the bare dependency");
     assert.strictEqual(lockState.label, "No lock file");
+    assert.strictEqual(lockState.icon, "info", "a missing lock file is a normal state, not a warning (#597)");
     assert.strictEqual(bare.description, "not locked · direct");
+    const bareNone = present(projectChildren(owner, source, { ok: NO_LOCK([]) })[2], "the Dependencies group").children ?? [];
+    assert.deepStrictEqual(labels(bareNone), ["No dependencies"], "nothing to lock, so no lock row (#597)");
+    assert.strictEqual(present(bareNone[0], "the none row").icon, "info");
     const failed = present(projectChildren(owner, source, { error: "lock.corrupt" })[2], "the Dependencies group").children ?? [];
     assert.deepStrictEqual(labels(failed), ["Dependencies unavailable"]);
     assert.strictEqual(present(failed[0], "the failed row").description, "lock.corrupt");
