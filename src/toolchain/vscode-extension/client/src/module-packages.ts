@@ -76,7 +76,7 @@ function packageNode(
   const locked = graph.packages.find((item) => item.key === key);
   const problems = [...(locked?.findings ?? []), ...(locked && !locked.present ? ["not installed"] : [])];
   const node: ModuleNode = {
-    id: `${owner.id}/${key}`, parent: owner, label: key, packageKey: key,
+    id: `${owner.id}/${key}`, parent: owner, label: key, packageKey: key, checkout: locked?.override,
     // Only a real finding warns; an unlocked dependency is a state its description and hover state (#497).
     icon: problems.length ? "warning" : "package",
     color: problems.length ? undefined : "symbolIcon.packageForeground",

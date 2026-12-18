@@ -67,6 +67,8 @@ export interface ModuleNode {
   readonly qualified?: string;
   /** A dependency row's package. */
   readonly packageKey?: string;
+  /** A dependency's local checkout, as the lock writes it, relative to its project (#497). */
+  readonly checkout?: string;
 }
 
 /** A workspace project's root node, whose children load from the compiler and package client. */

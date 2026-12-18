@@ -114,6 +114,10 @@ suite("Module Explorer menus [EDITOR-MODULE-EXPLORER-MENUS]", () => {
       }, kind);
     }
     assert.deepStrictEqual(menuOf(CONTEXT.dependency), { inline: [], menu: ["copyName", "managePackagesFor", "openManifest"] });
+    // A dependency with a local checkout also reveals and copies that folder (#497).
+    assert.deepStrictEqual(menuOf(CONTEXT.localDependency), {
+      inline: [], menu: ["copyName", "copyPath", "managePackagesFor", "openManifest", "revealInOS"],
+    });
     assert.deepStrictEqual(menuOf(undefined), { inline: [], menu: [] }, "a state row offers nothing");
     for (const entry of MENUS.filter((item) => item.when?.includes("osprey.moduleExplorer"))) {
       assert.match(entry.when ?? "", /viewItem/, `${entry.command} names the rows it serves`);
@@ -192,10 +196,19 @@ suite("Module Explorer menus [EDITOR-MODULE-EXPLORER-MENUS]", () => {
       await actions["osprey.modules.revealInExplorer"]?.(node);
       await actions["osprey.modules.revealInOS"]?.(node);
     }
+    const local = flatten(projectChildren(owner, { ok: { sources: [], declarations: [] } }, {
+      ok: { direct: ["@org/left"], packages: [{ ...LOCKED, override: "../left" }], findings: [] },
+    })).find((node) => node.packageKey === "@org/left");
+    assert.strictEqual(local && contextOf(local), CONTEXT.localDependency);
+    assert.strictEqual(contextOf(dependency), CONTEXT.dependency, "a registry dependency has no folder to reveal");
+    assert.ok(local, "the local dependency row");
+    await actions["osprey.modules.revealInOS"]?.(local);
+    await actions["osprey.modules.revealInOS"]?.(dependency);
     assert.deepStrictEqual(invoked.map(([id, uri]) => [id, (uri as { fsPath?: string } | undefined)?.fsPath]), [
       ["revealInExplorer", path.join(root, "osprey.toml")], ["revealFileInOS", path.join(root, "osprey.toml")],
       ["revealInExplorer", helper], ["revealFileInOS", helper],
       ["revealInExplorer", main], ["revealFileInOS", main],
+      ["revealFileInOS", path.resolve(root, "../left")],
     ]);
 
     // Manage Packages opens the package manager on the row's own project, from a dependency too.

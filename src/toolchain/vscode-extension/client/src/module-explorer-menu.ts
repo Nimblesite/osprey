@@ -14,6 +14,7 @@ import { readManifest } from "./module-projects";
 
 export const CONTEXT = {
   project: "ospreyProject", file: "ospreyFile", code: "ospreyCode", dependency: "ospreyDependency",
+  localDependency: "ospreyDependency.local",
 } as const;
 
 /** The compiler arguments of each terminal action, given the project or file it acts on. */
@@ -29,7 +30,7 @@ const ACTION_TITLES: Readonly<Record<string, string>> = { build: "Build", run: "
 /** The `contextValue` that selects a row's menu; rows that stand for nothing a user can act on get none. */
 export function contextValueOf(node: ModuleNode): string | undefined {
   if (node.projectRoot !== undefined) return CONTEXT.project;
-  if (node.packageKey !== undefined) return CONTEXT.dependency;
+  if (node.packageKey !== undefined) return node.checkout ? CONTEXT.localDependency : CONTEXT.dependency;
   if (node.kind !== undefined) return `${CONTEXT.code}.${node.kind}`;
   if (node.resource !== undefined) return CONTEXT.file;
   return undefined;
@@ -41,9 +42,10 @@ export function owningProject(node: ModuleNode | undefined): string | undefined 
   return undefined;
 }
 
-/** The file a row stands for: a project's manifest, a source, or the file that declares a code element. */
+/** The file a row stands for: a project's manifest, a dependency's local checkout, a source, or a code element's file. */
 export function rowFile(node: ModuleNode): string | undefined {
   if (node.projectRoot !== undefined) return path.join(node.projectRoot, "osprey.toml");
+  if (node.checkout !== undefined) return path.resolve(owningProject(node) ?? "", node.checkout);
   return node.resource ?? node.location?.file;
 }
 

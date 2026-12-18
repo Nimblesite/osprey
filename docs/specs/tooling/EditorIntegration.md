@@ -169,7 +169,7 @@ Every row a user can act on has a right-click menu (`module-explorer-menu.ts`):
   - Debug launches the manifest's `entry`. A project without one is refused with a message that says how to add it.
 - **A source file:** Run, Debug, Test, Check, Reveal and Copy Path, on that file alone.
 - **A code element:** Find All References and Rename Symbol, through the language server at the element's name, plus Copy Name (the qualified name), Reveal and Copy Path of its declaring file.
-- **A dependency:** Manage Packages on its own project, Open osprey.toml at the dependency's own entry (the top of the manifest for one it does not list), and Copy Name.
+- **A dependency:** Manage Packages on its own project, Open osprey.toml at the dependency's own entry (the top of the manifest for one it does not list), and Copy Name. A dependency with a local checkout (`ospreyDependency.local`) also offers Reveal in File Manager and Copy Path for that folder.
 
 State rows (loading, failures, "No lock file") have no menu.
 

@@ -702,12 +702,12 @@
         },
         {
           "command": "osprey.modules.managePackagesFor",
-          "when": "view == osprey.moduleExplorer && viewItem =~ /^osprey(Project|Dependency)$/",
+          "when": "view == osprey.moduleExplorer && viewItem =~ /^osprey(Project|Dependency(\\.local)?)$/",
           "group": "2_packages@1"
         },
         {
           "command": "osprey.modules.openManifest",
-          "when": "view == osprey.moduleExplorer && viewItem =~ /^osprey(Project|Dependency)$/",
+          "when": "view == osprey.moduleExplorer && viewItem =~ /^osprey(Project|Dependency(\\.local)?)$/",
           "group": "3_open@1"
         },
         {
@@ -717,7 +717,7 @@
         },
         {
           "command": "osprey.modules.revealInOS",
-          "when": "view == osprey.moduleExplorer && viewItem =~ /^osprey(Project|File|Code\\.)/",
+          "when": "view == osprey.moduleExplorer && viewItem =~ /^osprey(Project|File|Code\\.|Dependency\\.local)/",
           "group": "8_reveal@2"
         },
         {
@@ -727,7 +727,7 @@
         },
         {
           "command": "osprey.modules.copyPath",
-          "when": "view == osprey.moduleExplorer && viewItem =~ /^osprey(Project|File|Code\\.)/",
+          "when": "view == osprey.moduleExplorer && viewItem =~ /^osprey(Project|File|Code\\.|Dependency\\.local)/",
           "group": "9_copy@2"
         },
         {
