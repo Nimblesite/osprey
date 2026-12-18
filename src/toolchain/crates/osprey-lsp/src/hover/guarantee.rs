@@ -63,7 +63,7 @@ impl Contract {
 type Bound<'a> = Result<(&'a str, i64, i64), Unreadable>;
 
 /// A `@bound` line whose form is not `<parameter> in <lo>..<hi>`.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct Unreadable;
 
 /// The hover of `line` when it is a guarantee line.
@@ -122,15 +122,45 @@ pub(super) fn with_parameter_range(
     }
 }
 
+/// The `@requires`/`@ensures` guarantees written directly above the effect
+/// operation declared on 1-based `line`, for the operation's own hover.
+pub(crate) fn operation_contracts(text: &str, line: u32) -> Option<String> {
+    let found: Vec<_> = contracts_above(text, line)
+        .into_iter()
+        .filter(|(contract, _)| *contract != Contract::Bound)
+        .collect();
+    let listed: Vec<String> = found
+        .iter()
+        .map(|(c, b)| format!("- {}", promise(*c, *b)))
+        .collect();
+    let mut checks: Vec<&str> = found.iter().map(|(c, _)| enforcement(text, *c)).collect();
+    checks.dedup();
+    (!listed.is_empty()).then(|| {
+        format!(
+            "**Guarantees**\n\n{}\n\n{}",
+            listed.join("\n"),
+            checks.join(" ")
+        )
+    })
+}
+
 /// The `@bound` lines directly above 1-based `line`, top first.
 fn above(text: &str, line: u32) -> Vec<Bound<'_>> {
+    contracts_above(text, line)
+        .into_iter()
+        .filter(|(contract, _)| *contract == Contract::Bound)
+        .map(|(_, bound)| bound)
+        .collect()
+}
+
+/// The guarantee lines directly above 1-based `line`, top first.
+fn contracts_above(text: &str, line: u32) -> Vec<(Contract, Bound<'_>)> {
     let take = usize::try_from(line).unwrap_or(0).saturating_sub(1);
     let lines: Vec<&str> = text.lines().take(take).collect();
     let mut found: Vec<_> = lines
         .iter()
         .rev()
-        .map_while(|src| contract_line(src).filter(|(c, _)| *c == Contract::Bound))
-        .map(|(_, bound)| bound)
+        .map_while(|src| contract_line(src))
         .collect();
     found.reverse();
     found

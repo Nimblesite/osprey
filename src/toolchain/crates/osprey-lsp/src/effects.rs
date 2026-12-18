@@ -71,26 +71,37 @@ pub(crate) fn operation_hover(
 ) -> Option<String> {
     let index = effect_index(program);
     let id = target_at(&index, source, line, character, encoding, flavor)?;
-    let declaration = declaration(&index, siblings, &id)?;
-    Some(render_hover(&declaration, flavor))
+    let (declaration, declared_in) = declaration(&index, source, siblings, &id)?;
+    let hover = render_hover(&declaration, flavor);
+    let contracts = declaration
+        .position
+        .and_then(|at| crate::hover::guarantee::operation_contracts(declared_in, at.line));
+    Some(match contracts {
+        Some(listed) => format!("{hover}\n\n{listed}"),
+        None => hover,
+    })
 }
 
-fn declaration(
+/// The operation `id` declares, and the source of the file declaring it.
+fn declaration<'a>(
     index: &EffectIndex,
-    siblings: &[workspace::Sibling],
+    source: &'a str,
+    siblings: &'a [workspace::Sibling],
     id: &OperationId,
-) -> Option<Declaration> {
+) -> Option<(Declaration, &'a str)> {
     index
         .declarations
         .iter()
         .find(|declaration| same_operation(&declaration.id, id))
         .cloned()
+        .map(|declaration| (declaration, source))
         .or_else(|| {
             siblings.iter().find_map(|sibling| {
                 effect_index(&sibling.program)
                     .declarations
                     .into_iter()
                     .find(|declaration| same_operation(&declaration.id, id))
+                    .map(|declaration| (declaration, sibling.source.as_str()))
             })
         })
 }

@@ -347,3 +347,33 @@ fn effect_contract_lines_hover_with_their_promise() {
     .expect("a bad ensures hover");
     shows(&bad, &["This guarantee cannot be read."]);
 }
+
+/// An effect operation's own hover lists its `@requires` and `@ensures`
+/// guarantees, with what checks each (#604).
+#[test]
+fn an_effect_operation_hover_lists_its_contracts() {
+    let src = "// osprey: types=bounded\n\nnamespace demo\n\neffect Ledger\n    // @requires amount in 0..100\n    // @ensures result in 0..10\n    withdraw : int -> int\n\nspend n = perform Ledger.withdraw n\n";
+    for (line, needle) in [(7, "withdraw"), (9, "withdraw")] {
+        let text = src.lines().nth(line).expect("line");
+        let column = u32::try_from(text.find(needle).expect("needle")).expect("column");
+        let answer = hover(
+            src,
+            "file:///l.ospml",
+            u32::try_from(line).expect("line"),
+            column,
+            U16,
+        )
+        .expect("an operation hover");
+        shows(
+            &answer,
+            &[
+                "withdraw",
+                "**Guarantees**",
+                "- `amount` must be from 0 to 100.",
+                "- The result must be from 0 to 10.",
+                "checks every `perform` of this operation",
+                "every handler arm keeps it",
+            ],
+        );
+    }
+}

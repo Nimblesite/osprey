@@ -351,7 +351,7 @@ fn inferred_parameter(doc: &Typed<'_>, function: &SymbolInfo, index: usize) -> O
     Some(Inferred::rendered(ty))
 }
 
-mod guarantee;
+pub(crate) mod guarantee;
 #[cfg(test)]
 mod signature_tests;
 #[cfg(test)]
