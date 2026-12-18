@@ -9,11 +9,33 @@ impl Parser<'_> {
         let pos = self.pos();
         self.advance(); // `match`
         let scrutinee = self.expr(0);
+        if self.peek() == &TokKind::FatArrow {
+            self.error_at(pos, crate::MATCH_IN_BRACKETS);
+            self.skip_to_closing_bracket();
+        }
         let arms = self.match_arms_block();
         MlExpr::Match {
             scrutinee: Box::new(scrutinee),
             arms,
             pos,
+        }
+    }
+
+    /// Drops the arms of a `match` that brackets flattened onto one line, up to
+    /// (not including) the bracket that closes the enclosing group, so the
+    /// caller reads that bracket and parsing resumes after it
+    /// ([FLAVOR-ML-MATCH-IN-BRACKETS]).
+    fn skip_to_closing_bracket(&mut self) {
+        let mut depth = 0usize;
+        loop {
+            match self.peek() {
+                TokKind::LParen | TokKind::LBracket | TokKind::LBrace => depth += 1,
+                TokKind::RParen | TokKind::RBracket | TokKind::RBrace if depth == 0 => return,
+                TokKind::RParen | TokKind::RBracket | TokKind::RBrace => depth -= 1,
+                TokKind::Eof => return,
+                _ => {}
+            }
+            self.advance();
         }
     }
 
