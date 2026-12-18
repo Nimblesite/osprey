@@ -206,6 +206,11 @@ impl Lowerer<'_> {
                             .as_ref()
                             .map(|init| self.lower_typed_value(init, field.ty.as_ref()))
                     })
+                    .or_else(|| {
+                        // Dart initialises a nullable field nobody initialises to `null`.
+                        matches!(field.ty, Some(super::ast::DartType::Nullable(_)))
+                            .then(|| self.lower_typed_value(&DartExpr::Null, field.ty.as_ref()))
+                    })
                     .unwrap_or_else(|| {
                         self.unlowered("a field missing its constructor initializer", ctor.pos)
                     });

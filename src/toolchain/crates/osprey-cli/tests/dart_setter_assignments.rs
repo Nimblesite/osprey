@@ -292,3 +292,34 @@ void main() {
         "3.0\n4.0\n2.5\n9\n-1\n4.0\n15 15\n12 12 RV\n40 40 RVRV\n80 RVRVRV\n81\n79",
     )
 }
+
+/// A nullable field nobody initialises starts as `null`, also in a class
+/// whose constructor has an initializer list.
+#[test]
+fn uninitialised_nullable_fields_start_null_beside_an_initializer_list() -> Checked {
+    let source = r"// osprey: flavor=dart
+class Codec {
+  final int base;
+  const Codec(this.base);
+}
+
+class Parser {
+  Parser({required this.seed, required int extra}) : _codec = Codec(seed + extra);
+  final int seed;
+  final Codec _codec;
+  int? _last;
+  String? note;
+  final List<int> _seen = <int>[];
+  int get base => _codec.base;
+  String describe() => '${_last ?? -1}:${note ?? 'none'}:${_seen.length}';
+}
+
+void main() {
+  final p = Parser(seed: 3, extra: 4);
+  final q = Parser(seed: 10, extra: -1);
+  print('${p.base} ${p.describe()}');
+  print('${q.base} ${q.seed} ${q.describe()}');
+}
+";
+    assert_prints_under_gc_and_arc(source, "null-fields", "7 -1:none:0\n9 10 -1:none:0")
+}
