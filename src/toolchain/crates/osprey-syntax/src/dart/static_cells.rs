@@ -1,6 +1,6 @@
 //! [FLAVOR-DART-STATIC-CELLS] Mutable static class fields backed by a single-slot
 //! Osprey algebraic effect (`C_f_Cell`), with getter `C_f_get`, setter `C_f_set`,
-//! and entry handler `C_f_run` installed alongside mutable-class stores.
+//! and entry handler `C_f_Cell_run` installed alongside mutable-class stores.
 use super::ast::{DartClass, DartDecl, DartExpr, DartField, DartFile, DartFnBody, DartStmt};
 use super::lower::Lowerer;
 use super::mutable_store::op_decl;
@@ -21,7 +21,7 @@ pub(super) fn static_cell_set(class: &str, field: &str) -> String {
 }
 
 pub(super) fn static_cell_runner(class: &str, field: &str) -> String {
-    format!("{class}_{field}_run")
+    format!("{class}_{field}_Cell_run")
 }
 
 /// Discover `(class, field)` pairs for static fields mutated anywhere in the project.

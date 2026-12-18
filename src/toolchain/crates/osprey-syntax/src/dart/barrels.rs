@@ -157,6 +157,9 @@ fn collect_class_exports(class: &DartClass, index: &ProjectIndex, out: &mut Name
     if let Some(ctor) = index.subclass_ctors.get(&class.name) {
         let _ = out.insert(ctor.fn_name.clone());
     }
+    if index.initialized_constructor(&class.name).is_some() {
+        let _ = out.insert(super::lower_init::initializer_name(&class.name));
+    }
     if super::hierarchy::widget_subclass_kind(index, &class.name)
         .is_some_and(|k| k != super::hierarchy::WidgetKind::Stateless)
     {

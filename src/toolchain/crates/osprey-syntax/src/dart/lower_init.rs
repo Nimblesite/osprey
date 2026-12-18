@@ -11,16 +11,18 @@ impl ProjectIndex {
         let ctor = class.unnamed_constructor()?;
         if class.is_abstract
             || class.is_sealed
+            || self.mutable_classes.contains(name)
+            || super::state::state_base(class).is_some()
             || !class.type_params.is_empty()
             || !class.mixins.is_empty()
             || ctor.is_factory
             || ctor.initializers.is_empty()
             || ctor.body.is_some()
             || ctor.redirect.is_some()
-            || ctor.params.iter().any(|p| {
-                p.is_named
-                    || (p.is_optional && constructor_default(class, p, &DartExpr::Null).is_none())
-            })
+            || ctor
+                .params
+                .iter()
+                .any(|p| p.is_optional && constructor_default(class, p, &DartExpr::Null).is_none())
         {
             return None;
         }
@@ -69,18 +71,40 @@ impl Lowerer<'_> {
                 self.unlowered("arguments for a constructor with field initializers", pos),
             );
         };
-        let arguments = bound
-            .into_iter()
-            .zip(&ctor.params)
-            .map(|((_, value), param)| {
-                self.lower_constructor_arg(value, constructor_parameter_type(class, param))
-            })
-            .collect();
-        Some(Expr::Call {
+        let (bindings, arguments) = self.order_initialized_args(class, ctor, bound, pos);
+        let call = Expr::Call {
             function: Box::new(Expr::Identifier(initializer_name(name))),
             arguments,
             named_arguments: Vec::new(),
-        })
+        };
+        Some(super::lower_expr::finish_block(bindings, Some(call), pos))
+    }
+
+    fn order_initialized_args(
+        &mut self,
+        class: &DartClass,
+        ctor: &DartCtor,
+        bound: Vec<(&str, &DartExpr)>,
+        pos: osprey_ast::Position,
+    ) -> (Vec<Stmt>, Vec<Expr>) {
+        let mut bindings = Vec::new();
+        let mut by_name: BTreeMap<&str, Expr> = BTreeMap::new();
+        for (param_name, expr) in bound {
+            let expected = ctor
+                .params
+                .iter()
+                .find(|p| p.name == param_name)
+                .and_then(|p| constructor_parameter_type(class, p));
+            let lowered = self.lower_constructor_arg(expr, expected);
+            let value = self.capture_if_effectful(lowered, pos, &mut bindings);
+            drop(by_name.insert(param_name, value));
+        }
+        let arguments = ctor
+            .params
+            .iter()
+            .filter_map(|p| by_name.remove(p.name.as_str()))
+            .collect();
+        (bindings, arguments)
     }
 
     pub(super) fn lower_initialized_constructor(&mut self, class: &DartClass) -> Option<Stmt> {
@@ -233,7 +257,7 @@ pub(super) fn field_initializer(expr: &DartExpr) -> Option<(&str, &DartExpr)> {
     Some((name, value))
 }
 
-fn initializer_name(name: &str) -> String {
+pub(super) fn initializer_name(name: &str) -> String {
     format!("{name}.dartInitializer")
 }
 
@@ -405,6 +429,26 @@ fn constructor_default<'a>(
 }
 
 impl Lowerer<'_> {
+    fn capture_if_effectful(
+        &mut self,
+        value: Expr,
+        pos: osprey_ast::Position,
+        bindings: &mut Vec<Stmt>,
+    ) -> Expr {
+        if inline_constructor_field(&value) {
+            return value;
+        }
+        self.synth_seq = self.synth_seq.saturating_add(1);
+        let name = format!("__dart#ctorArgument{}", self.synth_seq);
+        bindings.push(capture_constructor_argument(
+            name.clone(),
+            value,
+            pos,
+            self.synth_seq,
+        ));
+        Expr::Identifier(name)
+    }
+
     pub(super) fn ordered_direct_construction(
         &mut self,
         name: &str,
@@ -414,17 +458,8 @@ impl Lowerer<'_> {
     ) -> Expr {
         let mut bindings = Vec::new();
         for field in &mut fields {
-            if !inline_constructor_field(&field.value) {
-                self.synth_seq = self.synth_seq.saturating_add(1);
-                let name = format!("__dart#ctorArgument{}", self.synth_seq);
-                let value = std::mem::replace(&mut field.value, Expr::Identifier(name.clone()));
-                bindings.push(capture_constructor_argument(
-                    name,
-                    value,
-                    pos,
-                    self.synth_seq,
-                ));
-            }
+            let value = std::mem::replace(&mut field.value, Expr::Bool(false));
+            field.value = self.capture_if_effectful(value, pos, &mut bindings);
         }
         fields.extend(self.runtime_tag_assignment(name));
         let value = Expr::TypeConstructor {
