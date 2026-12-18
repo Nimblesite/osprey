@@ -4,7 +4,7 @@
 // (which manifests are projects) lives here too.
 import * as fs from "fs";
 import * as path from "path";
-import { RelativePattern, Uri, workspace } from "vscode";
+import { DiagnosticSeverity, languages, RelativePattern, Uri, workspace } from "vscode";
 import type { SortOrder } from "./module-arrange";
 import { filterGitignored } from "./gitignore";
 import { MANIFEST_FILE } from "./package-commands";
@@ -204,6 +204,12 @@ export function describeProject(root: string): ProjectRow {
 /** What each dependency of the project at `root` asks for, read fresh from its manifest. */
 export function manifestConstraints(root: string): Readonly<Record<string, string>> {
   return readManifest(manifestText(root)).constraints;
+}
+
+/** Whether the language server reports an error on the project's `osprey.toml` ([LSP-DIAGNOSTICS-MANIFEST-ERRORS], #598). */
+export function manifestBroken(root: string): boolean {
+  return languages.getDiagnostics(Uri.file(path.join(root, MANIFEST_FILE)))
+    .some((diagnostic) => diagnostic.severity === DiagnosticSeverity.Error);
 }
 
 /** A project suite's Test Explorer label: its `[project] name`, else its folder's ([TESTING-VSCODE]). */

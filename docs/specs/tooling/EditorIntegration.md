@@ -179,7 +179,7 @@ When the package client cannot answer, the Dependencies group says why:
 - If it is not installed, the message says how to install it or point `osprey.packages.frontendPath` at it.
 - If it refuses the project, the message gives its own reason, even when it exited non-zero.
 
-When the compiler cannot analyse a project, its row turns red (it stays red collapsed), and its `Analysis failed` row opens the first file and line the compiler named, `osprey.toml` included.
+When the compiler cannot analyse a project, its row turns red (it stays red collapsed and across repaints), and its `Analysis failed` row opens the first file and line the compiler named, `osprey.toml` included. A project whose `osprey.toml` carries a language-server error ([LSP-DIAGNOSTICS-MANIFEST-ERRORS]) is red before it is ever expanded, and turns plain again when that error clears; the view runs no compiler for this.
 
 Without a lock file, "No lock file" is an info row, and each direct dependency shows what its `osprey.toml` entry asks for (`epoch 1, release 10 or later · direct · not locked`). A locked dependency shows its locked version, and its hover still says what was asked (`Requires epoch 1, release 10 or later`). A project with no dependencies shows `No dependencies` and no lock row.
 

@@ -9,7 +9,7 @@ import {
   parseSourceGraph, projectChildren, type ModuleExplorerDeps, type ModuleNode, type ProjectNode,
 } from "../../client/src/module-explorer";
 import { parsePackageGraph, type PackageGraph } from "../../client/src/module-packages";
-import { plainSources, workspaceProjects } from "../../client/src/module-projects";
+import { manifestBroken, plainSources, workspaceProjects } from "../../client/src/module-projects";
 import { runFrontendCommand } from "../../client/src/package-frontend";
 import { extensionRoot, present, resolveBuiltOsprey, uriPath, writeStubExecutable } from "./osprey-test-env";
 import { activateWithServer, connectEditorBrowser } from "./profiler-kit";
@@ -340,6 +340,27 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
     const failedItem = tree.getTreeItem(present(node, "the broken project"));
     assert.strictEqual((failedItem.iconPath as vscode.ThemeIcon).id, "error", "a project whose analysis failed is red, collapsed too (#598)");
     assert.strictEqual(((failedItem.iconPath as vscode.ThemeIcon).color as vscode.ThemeColor).id, "list.errorForeground");
+    const iconOf = (row: ModuleNode | undefined) => (tree.getTreeItem(present(row, "a project row")).iconPath as vscode.ThemeIcon).id;
+    tree.filterBy("main");
+    assert.strictEqual(iconOf((await tree.getChildren())[0]), "error", "a failed project stays red when the tree repaints (#598)");
+    tree.filterBy("");
+
+    // A manifest the language server reports broken is red before the project is ever expanded (#598).
+    const reported = new Set([broken]);
+    const unexpanded = provider([broken, "/healthy"], [], { manifestBroken: (root) => reported.has(root) });
+    const iconsById = async () => Object.fromEntries((await unexpanded.getChildren()).map((row) => [row.id, iconOf(row)]));
+    assert.deepStrictEqual(await iconsById(), { [broken]: "error", "/healthy": "project" });
+    reported.clear();
+    assert.deepStrictEqual(await iconsById(), { [broken]: "project", "/healthy": "project" }, "and plain again once it is fixed");
+    const manifestUri = vscode.Uri.file(path.join(broken, "osprey.toml"));
+    const lsp = vscode.languages.createDiagnosticCollection("osprey-test-manifest");
+    assert.strictEqual(manifestBroken(broken), false, "no diagnostics, not broken");
+    lsp.set(manifestUri, [new vscode.Diagnostic(new vscode.Range(2, 0, 2, 5), "unknown", vscode.DiagnosticSeverity.Warning)]);
+    assert.strictEqual(manifestBroken(broken), false, "a warning alone is not broken");
+    lsp.set(manifestUri, [new vscode.Diagnostic(new vscode.Range(2, 0, 2, 5), "bad value", vscode.DiagnosticSeverity.Error)]);
+    assert.strictEqual(manifestBroken(broken), true, "an error on osprey.toml is broken");
+    assert.strictEqual(manifestBroken("/healthy"), false, "only that project's manifest counts");
+    lsp.dispose();
 
     // A manifest the compiler cannot read opens at its own line.
     const badManifest = project({ "osprey.toml": "[project]\nname = \"demo\"\nsource_roots = 5\n", "src/main.ospml": 'print "x"\n' });

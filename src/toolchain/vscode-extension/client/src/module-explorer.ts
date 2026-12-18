@@ -6,15 +6,16 @@ import { execFile } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import {
-  commands, EventEmitter, MarkdownString, Position, Selection, ThemeColor, ThemeIcon, TreeItem,
+  commands, EventEmitter, languages, MarkdownString, Selection, ThemeColor, ThemeIcon, TreeItem,
   TreeItemCollapsibleState, Uri, window, workspace,
 } from "vscode";
-import type { Event, ExtensionContext, Hover, TreeDataProvider } from "vscode";
+import type { Event, ExtensionContext, TreeDataProvider } from "vscode";
 import type { FrontendRunner } from "./package-commands";
 import { arrange, nextOrder, SORT_ORDERS } from "./module-arrange";
+import { editorHover, HOVER_LIMIT_MS, hoverKey, hoversInEditor, within } from "./module-hover";
 import { contextValueOf, registerModuleMenus } from "./module-explorer-menu";
 import { attach, dependencyNodes, parsePackageGraph, stateNode, type PackageGraph } from "./module-packages";
-import { describeProject, manifestConstraints, orderSources, plainSources, sortProjects, workspaceProjects } from "./module-projects";
+import { describeProject, manifestBroken, manifestConstraints, orderSources, plainSources, sortProjects, workspaceProjects } from "./module-projects";
 import type { SortOrder } from "./module-arrange";
 
 export const MODULE_EXPLORER_VIEW = "osprey.moduleExplorer";
@@ -157,12 +158,12 @@ function analysisFailed(project: ProjectNode, error: string): ModuleNode {
   return file && line ? { ...row, location: { file, line: Number(line), column: 0 } } : row;
 }
 
-/** A project whose analysis failed is red, collapsed or not (#598). */
-function markFailed(project: ProjectNode, children: readonly ModuleNode[]): boolean {
-  if (!children.some((child) => child.id === `${project.id}/analysis`)) return false;
-  Object.assign(project, { icon: "error", color: "list.errorForeground" });
-  return true;
-}
+/** How a failed project looks: red, collapsed or not (#598). */
+const FAILED = { icon: "error", color: "list.errorForeground" } as const;
+
+/** Whether the project's analysis failed. */
+const analysisFailedIn = (project: ProjectNode, children: readonly ModuleNode[]) =>
+  children.some((child) => child.id === `${project.id}/analysis`);
 
 /** The groups under one project, from what the compiler and package client answered. */
 export function projectChildren(
@@ -204,59 +205,10 @@ export interface ModuleExplorerDeps {
   /** Whether this project has unsaved edits the compiler cannot see. */
   hasUnsavedEdits(root: string): boolean;
   trusted(): boolean;
+  /** Whether the language server reports the project's manifest broken, before it is ever expanded. */
+  manifestBroken?(root: string): boolean;
   /** How long a row waits for the editor's hover; {@link HOVER_LIMIT_MS} unless set. */
   hoverLimitMs?: number;
-}
-
-const HOVER_SEPARATOR = "\n\n---\n\n";
-const SYMBOL_ICON = "symbol-";
-/** A code element (namespace, module or member) leaves its tooltip undefined, as VS Code resolves only that, for the editor's hover. */
-const hoversInEditor = (node: ModuleNode) => node.icon?.startsWith(SYMBOL_ICON) === true && node.location !== undefined;
-
-/** Every hover's text: a string part as itself, a Markdown part by its value, separated by rules. */
-function hoverText(hovers: readonly Hover[]): string {
-  return hovers.flatMap((hover) => hover.contents)
-    .map((part) => (typeof part === "string" ? part : part.value))
-    .join(HOVER_SEPARATOR);
-}
-
-/** The column of `label` on `line` at or after `from`; undefined when it is not there. */
-function labelColumn(line: string, label: string, from: number): number | undefined {
-  const column = line.indexOf(label, from);
-  return column < 0 ? undefined : column;
-}
-
-/** The editor's own hover at a node's name in its file; undefined when the name or any hover is missing. */
-async function editorHover(node: ModuleNode): Promise<string | undefined> {
-  const location = node.location;
-  if (!location) return undefined;
-  const document = await workspace.openTextDocument(Uri.file(location.file));
-  const line = location.line - 1;
-  if (line < 0 || line >= document.lineCount) return undefined;
-  const column = labelColumn(document.lineAt(line).text, node.label, location.column);
-  if (column === undefined) return undefined;
-  const hovers = await commands.executeCommand<Hover[]>("vscode.executeHoverProvider", document.uri, new Position(line, column));
-  return hovers.length ? hoverText(hovers) : undefined;
-}
-
-/** How long a row waits for the editor's hover before showing its own kind and name (#600). */
-const HOVER_LIMIT_MS = 300;
-
-/** `work`'s answer, or `undefined` once `limit` milliseconds pass first. */
-function within<T>(work: Promise<T | undefined>, limit: number): Promise<T | undefined> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<undefined>((resolve) => { timer = setTimeout(() => resolve(undefined), limit); });
-  return Promise.race([work, late]).finally(() => clearTimeout(timer));
-}
-
-/** A hover is reused while its file is unchanged: the row's id and the file's modification time. */
-function hoverKey(node: ModuleNode): string {
-  const file = node.location?.file ?? "";
-  try {
-    return `${node.id}\n${fs.statSync(file).mtimeMs}`;
-  } catch {
-    return `${node.id}\n`;
-  }
 }
 
 /** The tree; a project's children load on expansion and reload on refresh. */
@@ -264,6 +216,8 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
   private readonly changed = new EventEmitter<ModuleNode | undefined>();
   private readonly loaded = new Map<string, Promise<ModuleNode[]>>();
   private readonly hovers = new Map<string, Promise<string | undefined>>();
+  /** Projects whose last analysis failed, kept red across repaints. */
+  private readonly failed = new Set<string>();
   readonly onDidChangeTreeData: Event<ModuleNode | undefined> = this.changed.event;
 
   sortOrder: SortOrder = "alphabetical";
@@ -326,7 +280,7 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
   async getChildren(node?: ModuleNode): Promise<ModuleNode[]> {
     if (!node) {
       const projects = (await this.deps.projectRoots()).map((root): ProjectNode =>
-        ({ id: root, projectRoot: root, icon: "project", ...describeProject(root) }));
+        ({ id: root, projectRoot: root, icon: "project", ...describeProject(root), ...(this.isFailed(root) ? FAILED : {}) }));
       return sortProjects(projects, this.sortOrder);
     }
     if (!isProject(node)) {
@@ -347,6 +301,15 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
     return [...rows.slice(0, firstCode), ...body, ...rows.slice(lastCode + 1)];
   }
 
+  /** Repaint the project rows, as the language server's manifest errors changed. */
+  repaint(): void {
+    this.changed.fire(undefined);
+  }
+
+  private isFailed(root: string): boolean {
+    return this.failed.has(root) || this.deps.manifestBroken?.(root) === true;
+  }
+
   private withLoading(work: Promise<ModuleNode[]>): Promise<ModuleNode[]> {
     return Promise.resolve(window.withProgress({ location: { viewId: MODULE_EXPLORER_VIEW } }, () => work));
   }
@@ -362,7 +325,12 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
     }
     const [graph, packages] = await Promise.all([this.deps.sourceGraph(root), this.deps.packageGraph(root)]);
     const children = projectChildren(project, graph, packages);
-    if (markFailed(project, children)) this.changed.fire(project);
+    const failed = analysisFailedIn(project, children);
+    if (failed) Object.assign(project, FAILED);
+    if (failed !== this.failed.has(root)) {
+      if (failed) this.failed.add(root); else this.failed.delete(root);
+      this.changed.fire(undefined);
+    }
     return this.deps.hasUnsavedEdits(root)
       ? [stateNode(project, "stale", "Unsaved edits are not analysed", "Save to refresh this project.", "warning"), ...children]
       : children;
@@ -442,6 +410,7 @@ export function registerModuleExplorer(
     sourceGraph: compilerSourceGraph(compiler),
     packageGraph: clientPackageGraph(frontend),
     plainSources,
+    manifestBroken,
     hasUnsavedEdits: (root) => workspace.textDocuments.some((doc) => doc.isDirty && isWithin(root, doc.fileName)),
     trusted: () => workspace.isTrusted,
   });
@@ -475,6 +444,9 @@ export function registerModuleExplorer(
       openSource(location, roots())),
     commands.registerCommand(MANAGE_PACKAGES_COMMAND, (node?: ModuleNode) =>
       commands.executeCommand("osprey.packages.open", node?.projectRoot ? Uri.file(node.projectRoot) : undefined)),
+    languages.onDidChangeDiagnostics((change) => {
+      if (change.uris.some((uri) => path.basename(uri.fsPath) === "osprey.toml")) provider.repaint();
+    }),
     watcher.onDidChange(() => provider.refresh()),
     watcher.onDidCreate(() => provider.refresh()),
     watcher.onDidDelete(() => provider.refresh()),
