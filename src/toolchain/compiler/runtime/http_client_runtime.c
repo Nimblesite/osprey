@@ -31,26 +31,13 @@ static bool valid_client_id(int64_t client_id) {
 
 // Create HTTP client - returns client_id or negative error
 int64_t http_create_client(char *base_url, int64_t timeout) {
-  if (!base_url) {
-    osp_io_error_text("http client", "<null>", "base URL is empty");
-    return -1;
-  }
-
-  if (timeout < 0) {
-    osp_io_error_text("http client", base_url, "timeout must be non-negative");
-    return -2;
-  }
+  if (!base_url) return transport_fail_text("http client", "<null>", "base URL is empty", -1);
+  if (timeout < 0) return transport_fail_text("http client", base_url, "timeout must be non-negative", -2);
 
   int64_t id = get_next_id();
-  if (!valid_client_id(id)) {
-    osp_io_error_text("http client", base_url, "client handle table full");
-    return -5; // handle table exhausted: refuse rather than write past its end
-  }
+  if (!valid_client_id(id)) return transport_fail_text("http client", base_url, "client handle table full", -5);
   HttpClient *client = malloc(sizeof(HttpClient));
-  if (!client) {
-    osp_io_error_set("http client", base_url, ENOMEM);
-    return -3;
-  }
+  if (!client) return transport_fail_errno("http client", base_url, ENOMEM, -3);
 
   client->id = id;
   client->base_url = strdup(base_url);
@@ -114,10 +101,7 @@ static int64_t response_took(ResponseRead *r, size_t n) {
 
 // One read and, if it has to, one wait. Returns 0, or a negative code.
 static int64_t read_turn(const Transport *t, ResponseRead *r) {
-  if (!response_room(r)) {
-    osp_io_error_set("http response", t->host, ENOMEM);
-    return -9;
-  }
+  if (!response_room(r)) return transport_fail_errno("http response", t->host, ENOMEM, -9);
   osp_socket_error_clear();
   ssize_t n = transport_recv(t, r->buf + r->len, CHUNK_SIZE);
   if (n > 0) {
@@ -126,17 +110,12 @@ static int64_t read_turn(const Transport *t, ResponseRead *r) {
   short wanted = transport_wants(t, n, POLLIN);
   if (!wanted) {
     r->closed = transport_closed(t, n);
-    if (!r->closed && n < 0) {
-      r->sock_err = osp_socket_error();
-    }
+    if (!r->closed && n < 0) r->sock_err = osp_socket_error();
     r->done = true;
     return 0;
   }
   TurnWait waited = transport_wait(t, wanted);
-  if (waited == TURN_OVERDUE) {
-    osp_io_error_text("http response", "read", "over the time limit");
-    return -16;
-  }
+  if (waited == TURN_OVERDUE) return transport_fail_text("http response", "read", "over the time limit", -16);
   r->timed_out = waited == TURN_TIMED_OUT;
   r->done = r->timed_out;
   return 0;
@@ -147,22 +126,15 @@ static int64_t read_turn(const Transport *t, ResponseRead *r) {
 // request's time limit is passed. Implements [HTTP-RESPONSE-FRAMING].
 static int64_t read_response(const Transport *t, char **out_raw, size_t *out_len, bool *out_closed) {
   ResponseRead r = {.buf = malloc(MAX_HTTP_BUFFER), .cap = MAX_HTTP_BUFFER};
-  if (!r.buf) {
-    osp_io_error_set("http response", t->host, ENOMEM);
-    return -9;
-  }
+  if (!r.buf) return transport_fail_errno("http response", t->host, ENOMEM, -9);
   int64_t rc = 0;
   while (rc == 0 && !r.done) {
     rc = read_turn(t, &r);
   }
   if (rc == 0 && r.len == 0) {
-    if (r.timed_out) {
-      transport_report_timeout("http response", t->host, t->timeout_ms);
-    } else if (r.sock_err != 0) {
-      transport_report_socket_error("http response", t->host, r.sock_err, t->timeout_ms);
-    } else {
-      osp_io_error_text("http response", t->host, "empty response from server");
-    }
+    if (r.timed_out) transport_report_timeout("http response", t->host, t->timeout_ms);
+    else if (r.sock_err != 0) transport_report_socket_error("http response", t->host, r.sock_err, t->timeout_ms);
+    else osp_io_error_text("http response", t->host, "empty response from server");
     rc = -7;
   }
   if (rc != 0) {
@@ -195,10 +167,7 @@ static int64_t send_request(const char *host, const Transport *t, int64_t method
       : snprintf(head, sizeof(head),
                  "%s %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n%s%s\r\n",
                  method_str, path, host, extra, extra_end);
-  if (head_len < 0 || (size_t)head_len >= sizeof(head)) {
-    osp_io_error_text("http request", host, "request headers exceed buffer limit");
-    return -6; // a head that does not fit is refused, never sent truncated
-  }
+  if (head_len < 0 || (size_t)head_len >= sizeof(head)) return transport_fail_text("http request", host, "request headers exceed buffer limit", -6);
   int64_t rc = transport_send_all(t, head, (size_t)head_len);
   return rc == 0 ? transport_send_all(t, body, body_len) : rc;
 }
@@ -223,14 +192,8 @@ static int64_t client_target(int64_t client_id, ClientTarget *out) {
     *out = (ClientTarget){strdup(client->host), client->port, client->timeout, client->is_https};
   }
   pthread_mutex_unlock(&runtime_mutex);
-  if (!client) {
-    osp_io_error_text("http request", "client", "invalid client handle");
-    return -1;
-  }
-  if (!out->host) {
-    osp_io_error_set("http request", "host", ENOMEM);
-    return -9;
-  }
+  if (!client) return transport_fail_text("http request", "client", "invalid client handle", -1);
+  if (!out->host) return transport_fail_errno("http request", "host", ENOMEM, -9);
   return 0;
 }
 
@@ -240,19 +203,13 @@ static int64_t client_target(int64_t client_id, ClientTarget *out) {
 int64_t http_perform(int64_t client_id, int64_t method, char *path,
                      char *headers, char *body, char **out_raw,
                      size_t *out_len, bool *out_closed) {
-  if (!valid_client_id(client_id)) {
-    osp_io_error_text("http request", "client", "invalid client handle");
-    return -1;
-  }
+  if (!valid_client_id(client_id)) return transport_fail_text("http request", "client", "invalid client handle", -1);
   ClientTarget target;
   int64_t rc = client_target(client_id, &target);
-  if (rc != 0) {
-    return rc;
-  }
+  if (rc != 0) return rc;
   if (!path) {
-    osp_io_error_text("http request", target.host, "request path is empty");
     free(target.host);
-    return -2;
+    return transport_fail_text("http request", "path", "request path is empty", -2);
   }
   Transport t = transport_open(target.timeout, target.host);
   rc = transport_connect(&t, target.host, target.port);

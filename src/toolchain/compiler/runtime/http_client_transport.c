@@ -36,14 +36,23 @@ Transport transport_open(int timeout_ms, const char *host) {
                      .host = host};
 }
 
+int64_t transport_fail_text(const char *op, const char *target, const char *reason, int64_t code) {
+  osp_io_error_text(op, target, reason);
+  return code;
+}
+
+int64_t transport_fail_errno(const char *op, const char *target, int err, int64_t code) {
+  osp_io_error_set(op, target, err);
+  return code;
+}
+
 void transport_report_timeout(const char *op, const char *host, int timeout_ms) {
   char reason[64];
-  if (timeout_ms > 0) {
-    (void)snprintf(reason, sizeof(reason), "timed out after %d ms", timeout_ms);
-  } else {
-    (void)snprintf(reason, sizeof(reason), "timed out");
-  }
-  osp_io_error_text(op, host, reason);
+  const char *msg =
+      timeout_ms > 0
+          ? ((void)snprintf(reason, sizeof(reason), "timed out after %d ms", timeout_ms), reason)
+          : "timed out";
+  osp_io_error_text(op, host, msg);
 }
 
 void transport_report_socket_error(const char *op, const char *host, int err, int timeout_ms) {
@@ -67,11 +76,8 @@ void transport_report_socket_error(const char *op, const char *host, int err, in
   (void)snprintf(fallback, sizeof(fallback), "socket error %d", err);
   osp_io_error_text(op, host, fallback);
 #else
-  if (err == ETIMEDOUT) {
-    transport_report_timeout(op, host, timeout_ms);
-    return;
-  }
-  osp_io_error_set(op, host, err);
+  if (err == ETIMEDOUT) transport_report_timeout(op, host, timeout_ms);
+  else osp_io_error_set(op, host, err);
 #endif
 }
 
@@ -134,51 +140,14 @@ static bool transport_without_blocking(int sock) {
 #endif
 }
 
-static bool connect_in_progress(int err) {
-#ifdef _WIN32
-  return err == WSAEWOULDBLOCK || err == WSAEINPROGRESS;
-#else
-  return err == EINPROGRESS;
-#endif
-}
-
-static int64_t transport_finish_connect(const Transport *t, const char *host) {
-  TurnWait waited = transport_wait(t, POLLOUT);
-  if (waited != TURN_READY) {
-    transport_report_timeout("http connect", host, t->timeout_ms);
-    return -5;
-  }
-  int so_err = 0;
-  socklen_t so_len = (socklen_t)sizeof(so_err);
-  if (getsockopt(t->sock, SOL_SOCKET, SO_ERROR, (char *)&so_err, &so_len) < 0) {
-    transport_report_socket_error("http connect", host, osp_socket_error(), t->timeout_ms);
-    return -5;
-  }
-  if (so_err != 0) {
-    transport_report_socket_error("http connect", host, so_err, t->timeout_ms);
-    return -5;
-  }
-  return 0;
-}
-
 static void report_tls_error(const Transport *t, int ssl_err, unsigned long ossl_err,
                              int sock_err) {
   long verify = SSL_get_verify_result(t->ssl);
-  if (verify != X509_V_OK) {
-    osp_io_error_text("http tls", t->host, X509_verify_cert_error_string(verify));
-    return;
-  }
-  if (ossl_err != 0) {
-    char buf[128];
-    ERR_error_string_n(ossl_err, buf, sizeof(buf));
-    osp_io_error_text("http tls", t->host, buf);
-    return;
-  }
-  if (ssl_err == SSL_ERROR_SYSCALL && sock_err != 0) {
-    transport_report_socket_error("http tls", t->host, sock_err, t->timeout_ms);
-    return;
-  }
-  osp_io_error_text("http tls", t->host, "TLS handshake failed");
+  char buf[128];
+  if (verify != X509_V_OK) osp_io_error_text("http tls", t->host, X509_verify_cert_error_string(verify));
+  else if (ossl_err != 0) osp_io_error_text("http tls", t->host, (ERR_error_string_n(ossl_err, buf, sizeof(buf)), buf));
+  else if (ssl_err == SSL_ERROR_SYSCALL && sock_err != 0) transport_report_socket_error("http tls", t->host, sock_err, t->timeout_ms);
+  else osp_io_error_text("http tls", t->host, "TLS handshake failed");
 }
 
 // Waits out a short or stalled attempt; 0 once the socket is ready again, else
@@ -187,12 +156,8 @@ static int64_t transport_await(const Transport *t, ssize_t n, short events, cons
                                int64_t fail) {
   short wanted = transport_wants(t, n, events);
   if (!wanted) {
-    if (t->ssl) {
-      report_tls_error(t, SSL_get_error(t->ssl, (int)n), ERR_peek_last_error(),
-                       osp_socket_error());
-    } else {
-      transport_report_socket_error("http send", t->host, osp_socket_error(), t->timeout_ms);
-    }
+    if (t->ssl) report_tls_error(t, SSL_get_error(t->ssl, (int)n), ERR_peek_last_error(), osp_socket_error());
+    else transport_report_socket_error("http send", t->host, osp_socket_error(), t->timeout_ms);
     return fail;
   }
   TurnWait waited = transport_wait(t, wanted);
@@ -206,30 +171,18 @@ static int64_t transport_await(const Transport *t, ssize_t n, short events, cons
 int64_t transport_connect(Transport *t, const char *host, int port) {
   t->host = host;
   t->sock = socket(AF_INET, SOCK_STREAM, 0);
-  if (t->sock < 0) {
-    transport_report_socket_error("http connect", host, osp_socket_error(), t->timeout_ms);
-    return -3;
-  }
+  if (t->sock < 0) return transport_fail_errno("http connect", host, osp_socket_error(), -3);
   osp_socket_deadline(t->sock, t->timeout_ms);
   (void)osp_socket_configure_no_sigpipe(t->sock); // TLS writes reach the socket too
   struct sockaddr_in server_addr = {.sin_family = AF_INET, .sin_port = htons((uint16_t)port)};
-  if (!osp_socket_resolve_ipv4(host, &server_addr.sin_addr)) {
-    osp_io_error_text("http connect", host, "DNS lookup failed");
-    return -4;
-  }
-  if (!transport_without_blocking(t->sock)) {
-    transport_report_socket_error("http connect", host, osp_socket_error(), t->timeout_ms);
-    return -3;
-  }
+  if (!osp_socket_resolve_ipv4(host, &server_addr.sin_addr)) return transport_fail_text("http connect", host, "DNS lookup failed", -4);
   if (connect(t->sock, (struct sockaddr *)&server_addr, sizeof(server_addr)) < 0) {
-    int err = osp_socket_error();
-    if (connect_in_progress(err)) {
-      return transport_finish_connect(t, host);
-    }
-    transport_report_socket_error("http connect", host, err, t->timeout_ms);
+    transport_report_socket_error("http connect", host, osp_socket_error(), t->timeout_ms);
     return -5;
   }
-  return 0;
+  return transport_without_blocking(t->sock)
+             ? 0
+             : transport_fail_errno("http connect", host, osp_socket_error(), -3);
 }
 
 #ifdef _WIN32
@@ -309,12 +262,12 @@ static int tls_expect_peer(SSL *ssl, const char *host) {
 static int64_t transport_handshake(const Transport *t) {
   for (;;) {
     ERR_clear_error();
-    int done = SSL_connect(t->ssl);
+    int done = osp_tls_connect(t->ssl);
     if (done == 1) {
       long verify = SSL_get_verify_result(t->ssl);
-      if (verify == X509_V_OK) return 0;
-      osp_io_error_text("http tls", t->host, X509_verify_cert_error_string(verify));
-      return -12;
+      return verify == X509_V_OK
+                 ? 0
+                 : transport_fail_text("http tls", t->host, X509_verify_cert_error_string(verify), -12);
     }
     int64_t stalled = transport_await(t, done, POLLIN, "handshake", -12);
     if (stalled != 0) return stalled;
@@ -328,21 +281,12 @@ static int64_t transport_handshake(const Transport *t) {
 // takes it as void *. Returns 0, or a negative code.
 int64_t transport_secure(Transport *t, char *host) {
   t->ctx = tls_client_ctx();
-  if (!t->ctx) {
-    osp_io_error_text("http tls", host, "TLS trust store unavailable");
-    return -13; // trust store/verification prerequisites unavailable
-  }
+  if (!t->ctx) return transport_fail_text("http tls", host, "TLS trust store unavailable", -13);
   t->ssl = SSL_new(t->ctx);
-  if (!t->ssl) {
-    osp_io_error_text("http tls", host, "TLS session allocation failed");
-    return -11;
-  }
+  if (!t->ssl) return transport_fail_text("http tls", host, "TLS session allocation failed", -11);
   SSL_set_fd(t->ssl, t->sock);
   SSL_set_tlsext_host_name(t->ssl, host);
-  if (tls_expect_peer(t->ssl, host) != 1) {
-    osp_io_error_text("http tls", host, "invalid TLS peer name");
-    return -11;
-  }
+  if (tls_expect_peer(t->ssl, host) != 1) return transport_fail_text("http tls", host, "invalid TLS peer name", -11);
   return transport_handshake(t);
 }
 

@@ -54,6 +54,8 @@ typedef struct {
 typedef enum { TURN_READY, TURN_TIMED_OUT, TURN_OVERDUE } TurnWait;
 
 Transport transport_open(int timeout_ms, const char *host);
+int64_t transport_fail_text(const char *op, const char *target, const char *reason, int64_t code);
+int64_t transport_fail_errno(const char *op, const char *target, int err, int64_t code);
 void transport_report_timeout(const char *op, const char *host, int timeout_ms);
 void transport_report_socket_error(const char *op, const char *host, int err, int timeout_ms);
 int64_t transport_connect(Transport *t, const char *host, int port);

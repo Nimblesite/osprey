@@ -4,7 +4,7 @@
 
 #![cfg(unix)]
 
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
 use std::net::TcpListener;
 use std::path::Path;
 use std::process::Command;
@@ -38,8 +38,11 @@ fn spawn_plain_tls_rejector(accepts: usize) -> std::io::Result<(u16, thread::Joi
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let port = listener.local_addr()?.port();
     let handle = thread::spawn(move || {
+        let mut buf = [0u8; 64];
         for _ in 0..accepts {
             if let Ok((mut stream, _)) = listener.accept() {
+                drop(stream.set_read_timeout(Some(Duration::from_millis(500))));
+                drop(stream.read(&mut buf));
                 drop(stream.write_all(b"HTTP/1.1 200 OK\r\n\r\nplain"));
             }
         }
