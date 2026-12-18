@@ -104,7 +104,7 @@ Osprey pins `lspkit`, `lspkit-server` and `lsp-profiler` at 0.10.1 and `@nimbles
 - [x] `0d19d0f8d` A syntax error never brings "remove `export`" advice on the lines after it (`a_wrong_indent_never_advises_removing_a_needed_export`, [#607](https://github.com/Nimblesite/osprey/issues/607)).
 - [x] `c0c00bb64` A line indented one level too deep reports one error, at that line: the block under it no longer adds an error per line (`a_wrong_indent_never_advises_removing_a_needed_export`, `ml_layout_inconsistent_indent` golden, [#607](https://github.com/Nimblesite/osprey/issues/607)).
 - [x] `2614d1cde` That error names the indent it expects ("Line it up with the line before it (4 spaces)."), instead of "Remove it", and a line the lexer already flagged is not reported twice ([#607](https://github.com/Nimblesite/osprey/issues/607)).
-- [ ] A quick fix applies that indent ([#607](https://github.com/Nimblesite/osprey/issues/607)).
+- [x] `6d748b52f` A quick fix applies that indent (`a_line_indented_too_deep_has_a_quick_fix_that_lines_it_up`, [LSP-CODE-ACTIONS-INDENT], [#607](https://github.com/Nimblesite/osprey/issues/607)).
 - [ ] Drill into a dependency's namespaces and types, path dependencies linked to their project, and the Add/Remove/Update/Lock menu commands ([#497](https://github.com/Nimblesite/osprey/issues/497) items 3 to 5).
 - [ ] CI runs `--check` and `--source-graph` over every example project ([#614](https://github.com/Nimblesite/osprey/issues/614)). All 120 projects that 0.44.0 accepts have a source graph.
 - [x] `5c708dabe` Record literals typed by context check, run and graph alike in ML and TypeScript (`every_flavor_reads_a_contextual_record_alike_in_check_run_and_source_graph`).
