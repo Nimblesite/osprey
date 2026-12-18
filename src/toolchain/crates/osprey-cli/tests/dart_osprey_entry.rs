@@ -1,0 +1,180 @@
+//! #703: a project whose entry is an Osprey file and whose Dart library holds a
+//! class with mutable state. The entry's `main` runs under every class store,
+//! as a Dart `main` does, and keeps its own result; what an uncaught Dart
+//! exception means is the entry's decision, made with one `DartThrow` handler.
+//! Implements [FLAVOR-DART-CELLS].
+
+#[path = "common/launcher.rs"]
+mod launcher;
+#[path = "common/runtime_output.rs"]
+mod runtime_output;
+#[path = "common/write_file.rs"]
+mod write_file;
+
+use std::path::{Path, PathBuf};
+
+const MANIFEST: &str = "[project]
+name = \"osprey_entry\"
+source_roots = [\".\"]
+dart_sources = [\"lib.dart\"]
+default_namespace = \"app\"
+entry = \"main.ospml\"
+[modules]
+allow_wildcard_imports = true
+";
+
+const LIBRARY: &str = "// osprey: namespace=ui
+// osprey: module=Widgets
+class TabController {
+  int _index = 0;
+  int get index => _index;
+  set index(int value) {
+    _index = value;
+  }
+}
+
+class TabBar {
+  final TabController? controller;
+  final void Function() onTap;
+  const TabBar({this.controller, required this.onTap});
+}
+
+int press(TabBar bar) {
+  bar.onTap();
+  return 7;
+}
+
+TabBar plain() => TabBar(onTap: () {});
+
+int pickTab(int tab) {
+  final c = TabController();
+  final bar = TabBar(controller: c, onTap: () {
+    c.index = c.index + tab;
+  });
+  bar.onTap();
+  bar.onTap();
+  return c.index + (bar.controller?.index ?? -100);
+}
+
+int? maybe(int value) => value > 0 ? value : null;
+
+int need(int? value) => value!;
+";
+
+const NEVER_ALLOCATES: &str = "namespace app
+
+import ui::Widgets
+
+report () =
+    print (toString (Widgets::press (Widgets::plain ())))
+    0
+
+main () =
+    handle dart_core::Errors::DartThrow
+        raise _ => 1
+    report ()
+";
+
+const MUTATES: &str = "namespace app
+
+import ui::Widgets
+
+report () =
+    print \"${Widgets::press (Widgets::plain ())} ${Widgets::pickTab 3} ${Widgets::pickTab 5}\"
+    print (toString (Widgets::need (Widgets::maybe 9)))
+    0
+
+main () =
+    handle dart_core::Errors::DartThrow
+        raise _ => 1
+    report ()
+";
+
+const THROWS: &str = "namespace app
+
+import ui::Widgets
+
+report () =
+    print (toString (Widgets::pickTab 1))
+    print (toString (Widgets::need (Widgets::maybe 0)))
+    1
+
+caught message =
+    print \"caught ${message}\"
+    0
+
+main () =
+    handle dart_core::Errors::DartThrow
+        raise message => caught message
+    report ()
+";
+
+const UNHANDLED: &str = "namespace app
+
+import ui::Widgets
+
+main () = Widgets::press (Widgets::plain ())
+";
+
+fn project(name: &str, entry: &str) -> PathBuf {
+    let dir = launcher::repo_root().join(format!(
+        "target/dart-osprey-entry/{}-{name}",
+        std::process::id()
+    ));
+    drop(std::fs::remove_dir_all(&dir));
+    write_file::write(&dir.join("osprey.toml"), MANIFEST);
+    write_file::write(&dir.join("lib.dart"), LIBRARY);
+    write_file::write(&dir.join("main.ospml"), entry);
+    dir
+}
+
+fn run(dir: &Path, memory: &str) -> std::io::Result<std::process::Output> {
+    let mut command = launcher::osprey();
+    let _ = command
+        .arg(dir)
+        .args(["--run", "--quiet", &format!("--memory={memory}")]);
+    runtime_output::runtime_environment(&mut command, memory);
+    command.output()
+}
+
+/// Runs `entry` under GC and ARC: both exit 0 having printed `expected`.
+fn assert_entry_prints(name: &str, entry: &str, expected: &str) -> std::io::Result<()> {
+    let dir = project(name, entry);
+    for memory in ["gc", "arc"] {
+        runtime_output::assert_run(&run(&dir, memory)?, expected, name, memory);
+    }
+    std::fs::remove_dir_all(&dir)
+}
+
+#[test]
+fn osprey_entry_runs_dart_code_that_never_allocates_the_mutable_class() -> std::io::Result<()> {
+    assert_entry_prints("never-allocates", NEVER_ALLOCATES, "7\n")
+}
+
+#[test]
+fn osprey_entry_allocates_and_mutates_dart_objects_through_callbacks() -> std::io::Result<()> {
+    assert_entry_prints("mutates", MUTATES, "7 12 20\n9\n")
+}
+
+#[test]
+fn osprey_entry_decides_what_an_uncaught_dart_exception_means() -> std::io::Result<()> {
+    assert_entry_prints(
+        "throws",
+        THROWS,
+        "4\ncaught Null check operator used on a null value\n",
+    )
+}
+
+#[test]
+fn osprey_entry_without_a_dart_throw_handler_is_told_to_add_only_that_one() -> std::io::Result<()> {
+    let dir = project("unhandled", UNHANDLED);
+    let output = run(&dir, "gc")?;
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "must not build: {stderr}");
+    assert!(
+        stderr.contains("Nothing handles `dart_core::Errors::DartThrow.raise` at program entry"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("TabController_Store"), "{stderr}");
+    std::fs::remove_dir_all(&dir)
+}

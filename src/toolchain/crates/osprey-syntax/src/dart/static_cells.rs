@@ -482,14 +482,8 @@ fn static_cell_runner_fn(
     pos: Position,
     handler_pos: Position,
 ) -> Stmt {
-    super::lower_forms::plain_fn(
+    super::mutable_store::runner_fn(
         static_cell_runner(class, field_name),
-        Vec::new(),
-        vec![super::lower_forms::param(
-            "work",
-            Some(TypeExpr::named("() -> Unit")),
-        )],
-        Some(TypeExpr::named("Unit")),
         Expr::Block {
             statements: vec![Stmt::Let {
                 name: "cell".to_owned(),
@@ -535,6 +529,6 @@ fn static_cell_runner_fn(
             })),
             position: Some(pos),
         },
-        Some(pos),
+        pos,
     )
 }

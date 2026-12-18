@@ -818,17 +818,7 @@ impl Lowerer<'_> {
             })),
             position: Some(class.pos),
         };
-        super::lower_forms::plain_fn(
-            store_runner_name(&class.name),
-            Vec::new(),
-            vec![super::lower_forms::param(
-                "work",
-                Some(TypeExpr::named("() -> Unit")),
-            )],
-            Some(TypeExpr::named("Unit")),
-            body,
-            Some(class.pos),
-        )
+        runner_fn(store_runner_name(&class.name), body, class.pos)
     }
 
     fn emit_field_accessors(
@@ -1259,16 +1249,53 @@ impl Lowerer<'_> {
     }
 }
 
+/// The handlers a program's entry runs under: every `C_Store_run` of a
+/// mutable-store class, static cell and `State` scope of the batch, each with
+/// the import that names it from another library.
+#[derive(Debug, Default)]
+pub struct EntryHandlers {
+    runners: Vec<(Option<Stmt>, String)>,
+}
+
+impl EntryHandlers {
+    /// Runs the `main` of `program`, an entry no Dart source declares, under
+    /// these handlers, as a Dart `main` runs; `main` keeps its result. What an
+    /// uncaught Dart exception means there is the entry's own decision: the
+    /// stores run inside the `DartThrow` handlers that open its body (#703).
+    pub fn wrap_main(&self, program: &mut osprey_ast::Program) {
+        if !self.runners.is_empty() {
+            let _ = self.wrap_main_in(&mut program.statements);
+        }
+    }
+
+    fn wrap_main_in(&self, statements: &mut Vec<Stmt>) -> bool {
+        let main = statements.iter_mut().find_map(|stmt| match stmt {
+            Stmt::Function { name, body, .. } if name == "main" => Some(body),
+            _ => None,
+        });
+        let Some(body) = main else {
+            return statements.iter_mut().any(|stmt| match stmt {
+                Stmt::Namespace { body, .. } => self.wrap_main_in(body),
+                _ => false,
+            });
+        };
+        let runners = self.runners.iter().map(|(_, runner)| runner);
+        wrap_in_runners(inside_throw_handlers(body), runners, None);
+        let imports = self.runners.iter().filter_map(|(import, _)| import.clone());
+        drop(statements.splice(0..0, imports));
+        true
+    }
+}
+
 /// Wrap the Dart entry `main()` in every `C_Store_run` handler needed by
-/// mutable-store classes and every `State` scope across all project libraries.
+/// mutable-store classes and every `State` scope across all project
+/// libraries. With no entry in the batch, returns them for the entry another
+/// flavor declares.
 pub(super) fn install_store_handlers(
     outputs: &mut [Parsed],
     sources: &[(&str, Option<DartLibrary<'_>>)],
     index: &ProjectIndex,
-) {
-    let Some(entry) = find_entry_index(outputs, sources) else {
-        return;
-    };
+) -> Vec<(Option<Stmt>, String)> {
     let mut runners: Vec<(Option<Stmt>, String)> = Vec::new();
     for output in outputs.iter() {
         let statements = &output.program.statements;
@@ -1292,15 +1319,24 @@ pub(super) fn install_store_handlers(
             }
         }
     }
-    if runners.is_empty() {
-        return;
-    }
+    let Some(entry) = find_entry_index(outputs, sources) else {
+        return runners;
+    };
     let entry_lib = sources.get(entry).and_then(|(_, l)| *l);
-    if let Some(output) = outputs.get_mut(entry) {
+    if let Some(output) = outputs.get_mut(entry)
+        && !runners.is_empty()
+    {
         let (imports, runner_names): (Vec<_>, Vec<_>) = runners.into_iter().unzip();
         wrap_main_with_runners(&mut output.program.statements, entry_lib, &runner_names);
         let imports = imports.into_iter().flatten();
         drop(output.program.statements.splice(0..0, imports));
+    }
+    Vec::new()
+}
+
+impl EntryHandlers {
+    pub(super) fn new(runners: Vec<(Option<Stmt>, String)>) -> Self {
+        Self { runners }
     }
 }
 
@@ -1381,6 +1417,17 @@ fn wrap_main_with_runners(
     }
 }
 
+/// The work an entry's own `DartThrow` handlers guard: the stores run inside
+/// them, so a store's refusal of a foreign handle reaches the entry's arm.
+fn inside_throw_handlers(expr: &mut Expr) -> &mut Expr {
+    if matches!(expr, Expr::Handler { effect, .. } if nullable::THROW_EFFECT.ends_with(effect.as_str()))
+        && let Expr::Handler { body, .. } = expr
+    {
+        return inside_throw_handlers(body.as_mut());
+    }
+    expr
+}
+
 fn unwrap_entry_handlers(expr: &mut Expr) -> &mut Expr {
     if matches!(expr, Expr::Handler { effect, .. } if effect.contains("DartError"))
         && let Expr::Handler { body, .. } = expr
@@ -1395,24 +1442,11 @@ fn wrap_main_in_slice(statements: &mut [Stmt], runners: &[String]) {
         if let Stmt::Function { name, body, .. } = stmt
             && name == "main"
         {
-            let target = unwrap_entry_handlers(body);
-            for (idx, runner) in runners.iter().rev().enumerate() {
-                let inner = target.clone();
-                let col = 220_000_u32.saturating_add(u32::try_from(idx).unwrap_or(0));
-                *target = Expr::Call {
-                    function: Box::new(Expr::Identifier(runner.clone())),
-                    arguments: vec![Expr::Lambda {
-                        parameters: Vec::new(),
-                        return_type: Some(super::synthetic_named("Unit")),
-                        body: Box::new(inner),
-                        position: Some(Position {
-                            line: 1,
-                            column: col,
-                        }),
-                    }],
-                    named_arguments: Vec::new(),
-                };
-            }
+            wrap_in_runners(
+                unwrap_entry_handlers(body),
+                runners.iter(),
+                Some(&super::synthetic_named("Unit")),
+            );
             return;
         }
     }
@@ -1492,4 +1526,49 @@ fn store_update_lambda(
         }),
         position: Some(lambda_pos),
     }
+}
+
+/// `target` run inside each of `runners`, the first outermost, as work of
+/// type `result` (inferred when `None`).
+fn wrap_in_runners<'a>(
+    target: &mut Expr,
+    runners: impl DoubleEndedIterator<Item = &'a String>,
+    result: Option<&TypeExpr>,
+) {
+    for (idx, runner) in runners.rev().enumerate() {
+        let inner = target.clone();
+        let col = 220_000_u32.saturating_add(u32::try_from(idx).unwrap_or(0));
+        *target = Expr::Call {
+            function: Box::new(Expr::Identifier(runner.clone())),
+            arguments: vec![Expr::Lambda {
+                parameters: Vec::new(),
+                return_type: result.cloned(),
+                body: Box::new(inner),
+                position: Some(Position {
+                    line: 1,
+                    column: col,
+                }),
+            }],
+            named_arguments: Vec::new(),
+        };
+    }
+}
+
+/// `name<T>(work: () -> T) -> T = body`: an entry handler runner, which
+/// hands back what `work` answers so any entry can run under it.
+pub(super) fn runner_fn(name: String, body: Expr, pos: Position) -> Stmt {
+    super::lower_forms::plain_fn(
+        name,
+        vec![osprey_ast::TypeParam {
+            name: "T".to_owned(),
+            variance: osprey_ast::Variance::Invariant,
+        }],
+        vec![super::lower_forms::param(
+            "work",
+            Some(TypeExpr::named("() -> T")),
+        )],
+        Some(TypeExpr::named("T")),
+        body,
+        Some(pos),
+    )
 }

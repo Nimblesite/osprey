@@ -149,6 +149,14 @@ pub(crate) fn parse_batch(
         .collect();
     let entry_namespace = config.default_namespace.as_deref().unwrap_or(&config.name);
     let mut batch = osprey_syntax::parse_dart_library_batch(&inputs, Some(entry_namespace));
+    let foreign_entry = results.iter_mut().flatten().find(|file| {
+        entry
+            .as_ref()
+            .is_some_and(|configured| paths::canonical_or_given(&file.path) == *configured)
+    });
+    if let Some(file) = foreign_entry {
+        batch.entry_handlers.wrap_main(&mut file.program);
+    }
     for (input, ((idx, path, source), file)) in entries.into_iter().zip(batch.files).enumerate() {
         let outline_only = discipline::marker(&source)
             .or(types)
