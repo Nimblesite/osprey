@@ -220,3 +220,22 @@ fn a_function_hover_lists_its_guarantees() {
     let plain = hover(src, "file:///p.ospml", 10, 12, U16).expect("a hover on half");
     assert!(!plain.contains("Guarantees"), "half has none: {plain}");
 }
+
+/// A bounded parameter's hover shows its range, in the parameter list and in
+/// the body; an unbounded one shows none (#604).
+#[test]
+fn a_bounded_parameter_hovers_with_its_range() {
+    let src = "// osprey: types=bounded\n\nnamespace demo\n\nmodule Percent\n    // @bound p in 0..100\n    export scale (p, total) = intDiv (total * p, 100)\n";
+    let line = src.lines().nth(6).expect("the declaration");
+    for column in [
+        line.find("(p").expect("param") + 1,
+        line.rfind("* p").expect("body") + 2,
+    ] {
+        let column = u32::try_from(column).expect("column");
+        let answer = hover(src, "file:///p.ospml", 6, column, U16).expect("a hover on p");
+        shows(&answer, &["p", "`p` must be from 0 to 100."]);
+    }
+    let column = u32::try_from(line.find("total)").expect("total")).expect("column");
+    let total = hover(src, "file:///p.ospml", 6, column, U16).unwrap_or_default();
+    assert!(!total.contains("must be"), "total is unbounded: {total}");
+}

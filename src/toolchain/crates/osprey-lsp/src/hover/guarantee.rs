@@ -11,9 +11,16 @@ const BOUND: &str = "@bound";
 const BOUNDED: &str = "bounded";
 const UNREADABLE: &str = "This guarantee cannot be read. Write `@bound <parameter> in <lo>..<hi>`, for example `// @bound p in 0..100`.";
 
+/// A `@bound` line's parameter and inclusive interval, or that it cannot be read.
+type Bound<'a> = Result<(&'a str, i64, i64), Unreadable>;
+
+/// A `@bound` line whose form is not `<parameter> in <lo>..<hi>`.
+#[derive(Clone, Copy)]
+struct Unreadable;
+
 /// The hover of `line` when it is a `@bound` guarantee line.
 pub(super) fn guarantee_hover(text: &str, line: u32) -> Option<String> {
-    let promise = promise(nth_line(text, line)?)?;
+    let promise = promise(bound_line(nth_line(text, line)?)?);
     Some(format!(
         "**Guarantee**\n\n{promise}\n\n{}",
         enforcement(text)
@@ -23,15 +30,10 @@ pub(super) fn guarantee_hover(text: &str, line: u32) -> Option<String> {
 /// The guarantees written directly above the declaration on 1-based `line`,
 /// for that function's own hover, at its declaration and its calls.
 pub(super) fn declared(text: &str, line: u32) -> Option<String> {
-    let above = usize::try_from(line).ok()?.saturating_sub(1);
-    let lines: Vec<&str> = text.lines().take(above).collect();
-    let mut listed: Vec<String> = lines
-        .iter()
-        .rev()
-        .map_while(|src| promise(src))
-        .map(|p| format!("- {p}"))
+    let listed: Vec<String> = above(text, line)
+        .into_iter()
+        .map(|b| format!("- {}", promise(b)))
         .collect();
-    listed.reverse();
     (!listed.is_empty()).then(|| {
         format!(
             "**Guarantees**\n\n{}\n\n{}",
@@ -41,8 +43,51 @@ pub(super) fn declared(text: &str, line: u32) -> Option<String> {
     })
 }
 
-/// What a `@bound` line promises, or that it cannot be read; `None` for any other line.
-fn promise(src: &str) -> Option<String> {
+/// `answer` with the range a `@bound` line gives `word`, when `word` is a
+/// parameter of the function enclosing 0-based `line`; the range alone when
+/// nothing else answers.
+pub(super) fn with_parameter_range(
+    answer: Option<String>,
+    text: &str,
+    symbols: &[crate::analysis::SymbolInfo],
+    word: &str,
+    line: u32,
+    flavor: osprey_syntax::Flavor,
+) -> Option<String> {
+    let range = crate::features::scope::enclosing_function(symbols, line)
+        .filter(|owner| owner.parameters.iter().any(|(name, _)| name == word))
+        .and_then(|owner| owner.position)
+        .and_then(|at| {
+            above(text, at.line)
+                .into_iter()
+                .find(|b| matches!(b, Ok((name, _, _)) if *name == word))
+                .map(promise)
+        });
+    match (answer, range) {
+        (Some(answer), Some(range)) => Some(format!("{answer}\n\n{range}")),
+        (None, Some(range)) => Some(format!(
+            "{}\n\n{range}",
+            crate::mlrender::fenced(flavor, word)
+        )),
+        (answer, None) => answer,
+    }
+}
+
+/// The `@bound` lines directly above 1-based `line`, top first.
+fn above(text: &str, line: u32) -> Vec<Bound<'_>> {
+    let take = usize::try_from(line).unwrap_or(0).saturating_sub(1);
+    let lines: Vec<&str> = text.lines().take(take).collect();
+    let mut found: Vec<_> = lines
+        .iter()
+        .rev()
+        .map_while(|src| bound_line(src))
+        .collect();
+    found.reverse();
+    found
+}
+
+/// A `@bound` line's bound; `None` for any other line.
+fn bound_line(src: &str) -> Option<Bound<'_>> {
     let src = src.trim_start();
     let body = MARKERS
         .iter()
@@ -52,10 +97,15 @@ fn promise(src: &str) -> Option<String> {
         .get(..BOUND.len())
         .filter(|head| head.eq_ignore_ascii_case(BOUND))
         .and_then(|_| body.get(BOUND.len()..))?;
-    Some(bound(rest).map_or_else(
-        || UNREADABLE.to_owned(),
+    Some(bound(rest).ok_or(Unreadable))
+}
+
+/// What a bound promises in plain words, or that it cannot be read.
+fn promise(bound: Bound<'_>) -> String {
+    bound.map_or_else(
+        |Unreadable| UNREADABLE.to_owned(),
         |(name, lo, hi)| format!("`{name}` must be {}.", range(lo, hi)),
-    ))
+    )
 }
 
 /// `<parameter> in <lo>..<hi>`, with `lo <= hi`.

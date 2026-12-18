@@ -76,7 +76,7 @@ pub(crate) fn hover(
     if let Some(hov) = binder_hover(text, &doc, flavor, &word, (line, character), enc) {
         return Some(hov);
     }
-    match best_match(&symbols, &word, line) {
+    let answer = match best_match(&symbols, &word, line) {
         Some(sym) => Some(
             [
                 Some(symbol_hover(sym, &doc, flavor)),
@@ -99,7 +99,8 @@ pub(crate) fn hover(
                     .then(|| keyword_hover(&word, flavor))
                     .flatten()
             }),
-    }
+    };
+    guarantee::with_parameter_range(answer, text, &symbols, &word, line, flavor)
 }
 
 /// A match-arm pattern binder or lambda parameter, where it is bound and where
