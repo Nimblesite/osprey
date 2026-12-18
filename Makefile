@@ -1,7 +1,7 @@
 # Build from the repository root. See docs/contributing/repository-map.md.
 # This file holds the repository-wide targets. Every other public target lives
-# in a folder Makefile, one folder per area, as docs/book/Makefile does: the platform folders macos/, windows/, ios/,
-# android/ and web/ (every app, its tests in <platform>/tests/), tests/ (host-free), src/osprey/packages/, src/osprey/tests/hunt/, src/toolchain/vscode-extension/, src/toolchain/website/, src/toolchain/benchmarks/ and
+# in a folder Makefile, one folder per area, as docs/book/Makefile does: the platform folders macos/, windows/, ios/
+# and android/ (every app, its tests in <platform>/tests/), tests/ (host-free), src/osprey/packages/, src/osprey/tests/hunt/, src/toolchain/vscode-extension/, src/toolchain/website/, src/toolchain/benchmarks/ and
 # src/osprey/examples/proof/. A folder Makefile defines each of its targets once and runs it
 # from here through scripts/make/forward.mk; the included fragments hold the configuration and shared private steps. Keep `NAME := value` lines in the
 # fragments: those panels list them as targets.
@@ -43,9 +43,11 @@ downstream:
 canaries: build downstream
 	$(MAKE) _canaries
 
-## split-canaries: osprey-ai's einops and vector-search suites and osprey-flutter's counter app, from each
-##                 repository's main, under GC and ARC against this compiler. Expect "4 checks, 0 failed"
-##                 twice. CI runs it in test-split-canaries. [REPO-SPLIT-CANARY-FLUTTER-AI]
+## split-canaries: osprey-ai's einops and vector-search suites, osprey-flutter's counter app and every
+##                 osprey-examples check (the AST map against this checkout's ast.td), from each repository's
+##                 main, under GC and ARC against this compiler. Expect "4 checks, 0 failed" twice, then
+##                 "<n> checks, 0 failed". CI runs it in test-split-canaries. [REPO-SPLIT-CANARY-FLUTTER-AI]
+##                 [EXAMPLES-CANARY]
 .PHONY: split-canaries
 split-canaries:
 	bash scripts/ci/split-canaries.sh target/release/osprey
@@ -89,7 +91,7 @@ test: build _build_c_runtime_tests
 # byte-exact golden in a single pass (see its header), so the golden run is
 # strictly the stronger of the two observations. Executing the same assertions
 # twice buys nothing and doubles the slowest stage in the build. The `osprey
-# test` subcommand itself stays covered by `make -C src/toolchain/targets/tests bank` and the CLI e2e suite.
+# test` subcommand itself stays covered by the CLI e2e suite and the osprey-examples canary.
 	$(MAKE) _conformance-gc
 	$(MAKE) _conformance-arc
 	$(MAKE) _doctests-gc
@@ -143,24 +145,6 @@ models:
 	$(call RUST_MODEL_JSON,src/toolchain/schemas/ast.td) > $(AST_MODEL_JSON).tmp && mv $(AST_MODEL_JSON).tmp $(AST_MODEL_JSON)
 	$(call RUST_MODEL,src/toolchain/schemas/discipline.td) > $(DISCIPLINE_MODEL).tmp && mv $(DISCIPLINE_MODEL).tmp $(DISCIPLINE_MODEL)
 
-## ast-compare: Regenerate docs/designs/ast-comparison/{python,typescript,csharp,rust}.td from each
-##   language's own compiler and verify each against that compiler parsing real code. Expect one
-##   verification line per language and one "parsed" line per .td; any mismatch fails. [AST-COMPARE]
-ast-compare:
-	scripts/ast-compare/run.sh
-
-## ast-map: Build the AST comparison map from Osprey's AST, the four models in
-##   docs/designs/ast-comparison and scripts/ast-compare/map/concepts.txt, running every probe in it
-##   through $(BIN), and refresh the tables in the comparison README. Expect a last line ending
-##   "0 problems", then open target/ast-map/index.html in a browser. [AST-COMPARE-MAP]
-# OSPREY_GC_HEAP_MB keeps the collector from running: a collection frees live objects in this
-# program (https://github.com/Nimblesite/osprey/issues/672). Delete it when that issue closes.
-ast-map:
-	mkdir -p target/ast-map/probes
-	set -o pipefail && OSPREY_BIN=$(BIN) OSPREY_GC_HEAP_MB=2048 $(BIN) scripts/ast-compare/map/ast-map.py --run --quiet --no-warnings | awk '{print; last = $$0} END {exit last !~ / 0 problems$$/}'
-	cp scripts/ast-compare/map/index.html scripts/ast-compare/map/map.css scripts/ast-compare/map/*.js target/ast-map/
-	@echo "open target/ast-map/index.html"
-
 ## fmt: Format all code in-place. Pass CHECK=1 for read-only check (CI use).
 fmt: $(EXT_NODE_DEPS)
 	@echo "==> Formatting$(if $(CHECK), (check mode),)..."
@@ -195,14 +179,13 @@ define check_ci_source
 		echo 'CI approval requires a clean checkout of the starting commit' >&2; exit 1; }
 endef
 
-## ci: dependency audit + lint + test + build + hawk + the bank and docs suites (full CI simulation)
+## ci: dependency audit + lint + test + build + hawk + the docs suite (full CI simulation)
 ci: _invalidate_ci_stamp
 	$(MAKE) audit
 	$(MAKE) _ci-contracts
 	$(MAKE) lint
 	$(MAKE) test
 	$(MAKE) -C src/toolchain hawk
-	$(MAKE) -C src/toolchain/targets/tests bank
 	$(MAKE) -C src/toolchain/website docs-html-test
 	$(check_ci_source)
 	mkdir -p target && echo $(CI_HEAD) > target/ci-green

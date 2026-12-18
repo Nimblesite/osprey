@@ -1,6 +1,6 @@
 //! The profiling walkthrough's programs [PROF-VSCODE-SHARED] [GC-ARC-PERCEUS].
 //!
-//! `src/osprey/examples/profiling` is what the documentation and its tutorial film run:
+//! osprey-examples' `src/osprey/examples/profiling` (cloned by `make _checkout_examples`) is what the documentation and its tutorial film run:
 //! `busy.osp` is the program the VS Code profiler attaches to, and `words.osp`
 //! is the leak check. Each claim the walkthrough makes about them is held
 //! here against this build's compiler, so the docs cannot drift from it.
@@ -11,7 +11,7 @@ use std::process::{Command, Output};
 
 fn example(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../osprey/examples/profiling")
+        .join("../../../../target/downstream/osprey-examples/src/osprey/examples/profiling")
         .join(name)
 }
 

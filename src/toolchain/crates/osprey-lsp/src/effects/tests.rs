@@ -6,7 +6,7 @@ mod on_disk {
     /// line makes an unrelated comment fail these tests.
     const CREDIT_PERFORM: &str = "credit id cents note";
     const CREDIT_OPERATION: &str = "credit";
-    /// `src/osprey/examples/tensor_backends/model/backends.osp` declares `Tensor`; cpu.osp and gpu.osp
+    /// osprey-examples' `tensor_backends/model/backends.osp` (cloned by `make _checkout_examples`) declares `Tensor`; cpu.osp and gpu.osp
     /// discharge it once each, and model.osp performs it. All four are
     /// siblings through the generate and train manifests' `../model` source
     /// root.
@@ -24,11 +24,13 @@ mod on_disk {
 
     fn example_source(relative: &str) -> (String, String) {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../osprey/examples")
+            .join("../../../../target/downstream/osprey-examples/src/osprey/examples")
             .join(relative);
         let source = std::fs::read_to_string(&path)
             .unwrap_or_else(|error| panic!("read {relative}: {error}"));
-        let uri = crate::test_support::repo_uri(&format!("../../../osprey/examples/{relative}"));
+        let uri = crate::test_support::repo_uri(&format!(
+            "../../../../target/downstream/osprey-examples/src/osprey/examples/{relative}"
+        ));
         (source, uri)
     }
 

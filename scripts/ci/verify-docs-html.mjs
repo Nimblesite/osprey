@@ -75,11 +75,11 @@ for (const theme of THEMES) {
     '--docs-page', path.join(WORK, 'guides'),
     '--docs-css', path.join(WORK, 'brand.css'),
     '--docs-css', path.join(WORK, 'override.css'),
-    path.join(REPO, 'src/osprey/examples/talon/backend'),
+    path.join(REPO, 'target/downstream/osprey-examples/src/osprey/examples/talon/backend'),
   ]);
   // …and without, so the themes can be compared as themselves rather than as
   // the override that was deliberately forced on all three above.
-  generate(`plain-${theme}`, ['--docs-theme', theme, path.join(REPO, 'src/osprey/examples/talon/backend')]);
+  generate(`plain-${theme}`, ['--docs-theme', theme, path.join(REPO, 'target/downstream/osprey-examples/src/osprey/examples/talon/backend')]);
 }
 generate('site-symbols', [path.join(WORK, 'symbols')]);
 
@@ -251,7 +251,7 @@ check('each effect links to the page documenting it',
   declaration.effects.length === 2 && declaration.effects.every((href) => fs.existsSync(
     path.resolve(WORK, 'plain-osprey/api', href))), JSON.stringify(declaration.effects));
 const routeFile = 'api/routes.ospml';
-const routeSource = fs.readFileSync(path.join(REPO, 'src/osprey/examples/talon/backend', routeFile), 'utf8');
+const routeSource = fs.readFileSync(path.join(REPO, 'target/downstream/osprey-examples/src/osprey/examples/talon/backend', routeFile), 'utf8');
 const routeLine = routeSource.split('\n').findIndex(line => /^\s*route method path body =/.test(line)) + 1;
 check('the page says which file and line declares it',
   routeLine > 0 && declaration.provenance === `Defined in ${routeFile}, line ${routeLine}.`,

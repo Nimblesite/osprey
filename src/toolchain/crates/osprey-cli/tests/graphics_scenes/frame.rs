@@ -58,7 +58,7 @@ const ABI_HEADER: &str = "ospgfx_abi.h";
 /// share is itself compiled and checked on every platform that runs this
 /// suite, not only where a bridge builds.
 pub(super) fn verify(root: &Path) -> Result<(), String> {
-    let graphics = root.join("src/osprey/examples/graphics");
+    let graphics = root.join("target/downstream/osprey-examples/src/osprey/examples/graphics");
     let source =
         fs::read_to_string(graphics.join("ospgfx_d3d12.c")).map_err(|error| error.to_string())?;
     let bodies = FUNCTIONS

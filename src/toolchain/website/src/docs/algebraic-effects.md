@@ -122,7 +122,7 @@ ok 4 - dispatch: doctor on a broken host
 # tests=98 passed=98 failed=0 skipped=0
 ```
 
-For an ML-flavor spy, see [`accounts.test.ospml`](https://github.com/Nimblesite/osprey/blob/main/src/osprey/examples/talon/backend/test/accounts.test.ospml). Its `guardCase` handler sets `touched` if storage is called, and the test asserts it stays `false` for an invalid payment.
+For an ML-flavor spy, see [`accounts.test.ospml`](https://github.com/Nimblesite/osprey-examples/blob/main/src/osprey/examples/talon/backend/test/accounts.test.ospml). Its `guardCase` handler sets `touched` if storage is called, and the test asserts it stays `false` for an invalid payment.
 
 ## Python flavor
 
@@ -390,6 +390,6 @@ A `control` handler can stop early, like `busy` above, or resume once on each pa
 
 - [Talon Bank](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/talon) uses handlers for server storage and auditing; its one Native app asks its host for HTTP as a typed capability.
 - [Issue Inbox](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/mobile) turns application requests into commands for its Swift and Android hosts.
-- [Runnable handler examples](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/handlers) cover factories, control flow, return clauses and static selection.
+- [Runnable handler examples](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/handlers) cover factories, control flow, return clauses and static selection.
 
 [Error handling](/docs/error-handling/) covers `Result`, `use`, and safe math with `try`. [Feature status](/status/#algebraic-effects) lists what remains unfinished. The [effects specification](/spec/0017-algebraiceffects/) defines the full contract.

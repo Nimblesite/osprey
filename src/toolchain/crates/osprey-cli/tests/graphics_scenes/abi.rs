@@ -63,7 +63,7 @@ const HEADER_OWNED: [&str; 5] = [
 ];
 
 fn graphics() -> PathBuf {
-    repo_root().join("src/osprey/examples/graphics")
+    repo_root().join("target/downstream/osprey-examples/src/osprey/examples/graphics")
 }
 
 /// The integer following `needle` in `source`, e.g. the `24` in

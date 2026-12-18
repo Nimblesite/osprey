@@ -15,14 +15,14 @@ fn return_clauses_transform_completion_and_resume_but_not_control_answers() {
     assert_flavored_output(
         "handler_returns",
         "osp",
-        include_str!("../../../../../osprey/examples/handlers/returns.osp"),
-        include_str!("../../../../../osprey/examples/handlers/returns.expectedoutput"),
+        &super::examples::example("handlers/returns.osp"),
+        &super::examples::example("handlers/returns.expectedoutput"),
     );
     assert_flavored_output(
         "handler_returns",
         "ospml",
-        include_str!("../../../../../osprey/examples/handlers/returns.ospml"),
-        include_str!("../../../../../osprey/examples/handlers/returns.expectedoutput"),
+        &super::examples::example("handlers/returns.ospml"),
+        &super::examples::example("handlers/returns.expectedoutput"),
     );
 }
 

@@ -24,7 +24,8 @@ Profiling shows where a program spends its time. The Osprey VS Code extension sa
 Build with `--profile` so samples carry source lines, start the program, then press the flame on its row in **Processes**. Hover the row to see its CPU and memory.
 
 ```sh
-cd src/osprey/examples/profiling
+git clone https://github.com/Nimblesite/osprey-examples
+cd osprey-examples/src/osprey/examples/profiling
 osprey busy.osp --compile --profile -o busy
 ./busy
 ```
@@ -47,7 +48,7 @@ OSPREY_ARC_DEBUG=1 ./words
 
 `OSPREY_ARC_DEBUG=2` also lists each live object by kind. The profiler does not track the heap yet.
 
-Both programs are in [`src/osprey/examples/profiling`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/profiling).
+Both programs are in [`src/osprey/examples/profiling`](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/profiling).
 
 ## Transcript
 

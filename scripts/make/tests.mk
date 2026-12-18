@@ -10,7 +10,7 @@
 # floor. Without this line the archive is whatever an earlier target happened to
 # leave behind, so a plain `make clean && make ci` fails on a coverage number
 # that says nothing about the code that changed. Build what the gate measures.
-_test_rust: _runtime_wasm_direct _checkout_registry_inventory
+_test_rust: _runtime_wasm_direct _checkout_registry_inventory _checkout_examples
 	@echo "==> [rust] running tests with coverage..."
 	@$(MKDIR) $(COVERAGE_DIR) $(LOG_DIR)
 	set -o pipefail && RUST_TEST_THREADS=$${RUST_TEST_THREADS:-4} cargo llvm-cov --manifest-path src/toolchain/Cargo.toml --workspace --profile ci --no-fail-fast --lcov --output-path $(RUST_LCOV) -- $(addprefix --skip ,$(RUST_SKIP_DOWNSTREAM)) 2>&1 | tee $(RUST_LOG)
@@ -28,11 +28,17 @@ RUST_SHARD_ARGS_packages := --test python_packages --test fiber_lifetime -- $(RU
 RUST_SHARD_ARGS_corpus := --test emitted_ir_is_wellformed --test examples_compile --test cross_flavor_ir_equiv --test example_warning_hygiene --test corpus --test annotations_suite -- $(RUST_SHARD_CORPUS)
 RUST_SHARD_ARGS_rest := -- $(addprefix --skip ,$(RUST_SHARD_PACKAGES) $(RUST_SHARD_FIBERS) $(RUST_SHARD_CORPUS) $(RUST_SKIP_DOWNSTREAM))
 
-.PHONY: _checkout_registry_inventory _test_rust_shard
+.PHONY: _checkout_registry_inventory _checkout_examples _test_rust_shard
 _checkout_registry_inventory:
 	bash scripts/ci/downstream.sh --checkout-only osprey-packages
 
-_test_rust_shard: _runtime_wasm_direct $(if $(filter rest,$(RUST_SHARD)),_checkout_registry_inventory)
+# osprey-examples' main in $(EXAMPLES_ROOT) [EXAMPLES-CANARY]: the compiler, formatter and language server
+# tests read its programs (Talon Bank's server, the graphics scenes, the handlers), as do the Apple and
+# Windows host targets.
+_checkout_examples:
+	bash scripts/ci/downstream.sh --checkout-only osprey-examples
+
+_test_rust_shard: _runtime_wasm_direct _checkout_examples $(if $(filter rest,$(RUST_SHARD)),_checkout_registry_inventory)
 	@echo "==> [rust] running shard $(RUST_SHARD) with coverage..."
 	@$(MKDIR) $(COVERAGE_DIR) $(LOG_DIR)
 	set -o pipefail && RUST_TEST_THREADS=$${RUST_TEST_THREADS:-4} cargo llvm-cov --manifest-path src/toolchain/Cargo.toml --workspace --profile ci --no-fail-fast --lcov --output-path $(RUST_LCOV) $(RUST_SHARD_ARGS_$(RUST_SHARD)) 2>&1 | tee $(RUST_LOG)
@@ -542,12 +548,6 @@ _coverage_check_vscode_extension:
 # Repo-Specific Targets
 # =============================================================================
 
-# _tui: Build, then launch the interactive TUI demo (live GitHub API browser).
-#       Runs in the current terminal so the raw-mode key reader gets real stdin.
-_tui: build
-	@echo "==> launching TUI demo (live GitHub API browser)"
-	./$(BIN) src/osprey/examples/tui/api_browser.osp --run
-
 # _gpu-demo: Render the gpu* kernel demo (fractal, shaded sphere, composite)
 #            on the host backend [GPU-BACKEND-HOST]; the raster suite uses
 #            gpuScan/gpuFilter, which have no device form yet, so a selected
@@ -556,15 +556,6 @@ _tui: build
 _gpu-demo: build
 	@echo "==> rendering gpu* kernel demo on the host backend (CPU)"
 	./$(BIN) src/osprey/tests/core/gpu/raster.test.$(if $(filter ml,$(FLAVOR)),ospml,osp) --run
-
-# The same suite against an ALREADY-BUILT binary. No prerequisites, so the
-# staged pipeline can run it on the downloaded `osprey-build` artifact. Going
-# through the `bank` suite there rebuilt the whole workspace and then ran `tsc -b`
-# in vscode-extension, whose node_modules that job never installs — three
-# TS2688 errors and a dead stage, for work the build job had already done.
-_bank_test:
-	@echo "==> Bank native tests (osprey test)..."
-	./$(BIN) test src/osprey/examples/talon/backend/test
 
 # _language-test: Run the assertion-driven Default + ML core language corpus.
 _language-test: build
@@ -631,11 +622,6 @@ _test_packages:
 
 _coverage_check_packages:
 	python3 scripts/packages/package_coverage.py --compiler $(BIN) --reports $(COVERAGE_DIR)/packages --thresholds $(COVERAGE_THRESHOLDS_FILE)
-
-.PHONY: _test_cleanarch
-# The Clean Architecture todo port's use cases and what-if probes, under GC and ARC. [EXAMPLE-CLEANARCH-INV-TESTS]
-_test_cleanarch:
-	for memory in gc arc; do $(BIN) test src/osprey/examples/cleanarch_todo/test --memory=$$memory || exit 1; done
 
 .PHONY: _test_ferroui _coverage_check_ferroui
 # @osprey/ferroui's suite against the pinned libferroui_capi, headless and (Mac) windowed, GC and ARC. [FERROUI-RAW]

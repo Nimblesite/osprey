@@ -1,6 +1,6 @@
 //! Regression coverage for the shared real-time graphics examples.
 //!
-//! `src/osprey/examples/graphics` is one shared Osprey host (`base/base.osp`), one shader
+//! osprey-examples' `src/osprey/examples/graphics` (cloned into `target/downstream/osprey-examples/src/osprey/examples` by `make _checkout_examples`) is one shared Osprey host (`base/base.osp`), one shader
 //! library per GPU API (`base.metal`, `base.hlsl`), one bridge per platform,
 //! and one thin entry per scene. Four things can silently rot in that
 //! arrangement, and this file pins all four: a scene can start duplicating the
@@ -52,7 +52,8 @@ fn source_lines(source: &str) -> usize {
 
 #[test]
 fn graphics_scenes_share_one_host_and_one_shader() {
-    let graphics = repo_root().join("src/osprey/examples/graphics");
+    let graphics =
+        repo_root().join("target/downstream/osprey-examples/src/osprey/examples/graphics");
     let host = read_required(&graphics.join("base/base.osp"));
 
     for (scene, entry) in [
@@ -135,7 +136,8 @@ fn graphics_scenes_share_one_host_and_one_shader() {
 
 #[test]
 fn kali_grade_moved_into_osprey_without_changing_a_pixel() {
-    let graphics = repo_root().join("src/osprey/examples/graphics");
+    let graphics =
+        repo_root().join("target/downstream/osprey-examples/src/osprey/examples/graphics");
     let host = read_required(&graphics.join("base/base.osp"));
     let shader = read_required(&graphics.join("base.metal"));
 
@@ -224,7 +226,8 @@ fn kali_grade_moved_into_osprey_without_changing_a_pixel() {
 
 #[test]
 fn every_named_fragment_entry_lives_in_both_shader_libraries() {
-    let graphics = repo_root().join("src/osprey/examples/graphics");
+    let graphics =
+        repo_root().join("target/downstream/osprey-examples/src/osprey/examples/graphics");
     let metal = read_required(&graphics.join("base.metal"));
     let hlsl = read_required(&graphics.join("base.hlsl"));
     let host = read_required(&graphics.join("base/base.osp"));
@@ -317,7 +320,8 @@ fn shader_constants(source: &str) -> BTreeSet<String> {
 
 #[test]
 fn the_two_shader_libraries_declare_the_same_constants() {
-    let graphics = repo_root().join("src/osprey/examples/graphics");
+    let graphics =
+        repo_root().join("target/downstream/osprey-examples/src/osprey/examples/graphics");
     let metal = shader_constants(&read_required(&graphics.join("base.metal")));
     let hlsl_source = read_required(&graphics.join("base.hlsl"));
     let hlsl = shader_constants(&hlsl_source);
@@ -349,7 +353,10 @@ fn the_two_shader_libraries_declare_the_same_constants() {
 
 #[test]
 fn the_hlsl_constant_buffer_cannot_quietly_unpack_itself() {
-    let hlsl = read_required(&repo_root().join("src/osprey/examples/graphics/base.hlsl"));
+    let hlsl = read_required(
+        &repo_root()
+            .join("target/downstream/osprey-examples/src/osprey/examples/graphics/base.hlsl"),
+    );
 
     // The silent corruption this backend is most exposed to. A `float[24]` in
     // an HLSL constant buffer takes one 16-byte register PER ELEMENT, so it

@@ -1,7 +1,0 @@
-macos/build/
-ospgfx.dll
-libospgfx.dll.a
-ospgfx.lib
-ospgfx.exp
-*.obj
-.shadercheck.cso

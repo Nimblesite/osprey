@@ -9,7 +9,7 @@ APP_PS1 ?= pwsh -NoProfile -File $(ROOT)/src/toolchain/hosts/winui/app.ps1
 
 ## graphics: Build the Direct3D 12 graphics host and run the animated GPU demo from the MSYS2 UCRT64
 ##           shell. The Osprey sources are the same files macOS draws through Metal; SCENE=kali|opal|character
-##           picks the scene. See src/osprey/examples/graphics/README.md.
+##           picks the scene. See https://github.com/Nimblesite/osprey-examples/blob/main/src/osprey/examples/graphics/README.md.
 graphics:
 	$(MAKE) -C $(ROOT) _graphics
 

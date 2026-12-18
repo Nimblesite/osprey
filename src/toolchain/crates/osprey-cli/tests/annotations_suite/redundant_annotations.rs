@@ -24,7 +24,7 @@ use std::path::Path;
 ///
 /// `Unit` used to sit here too, and it was a FALSE exemption by the time this
 /// gate went green: it made every `-> Unit` unreportable, hiding removable ones
-/// at `json_document_query.test.osp:25` and in `src/osprey/examples/statefulhttp`. The
+/// at `json_document_query.test.osp:25` and in osprey-examples' `statefulhttp`. The
 /// exemption was only ever load-bearing because the outline itself faked `Unit`
 /// for a return type nobody proved — annotated and bare read identically, so
 /// the oracle could not tell a written `Unit` from an absent one. That fallback
@@ -310,7 +310,7 @@ fn the_scanner_reads_every_shape_a_declaration_can_take() {
     // `Unit` itself is NOT exempt, and this is the case that proves it. It was
     // on the exemption list until this branch, which made every `-> Unit`
     // unreportable and hid removable ones in `json_document_query` and
-    // `src/osprey/examples/statefulhttp`. `print` returns `Unit`, so the checker reaches
+    // osprey-examples' `statefulhttp`. `print` returns `Unit`, so the checker reaches
     // the same answer without the annotation and it must be reported.
     assert!(compiles(probe, PROVABLE_UNIT), "the probe must compile");
     assert_eq!(

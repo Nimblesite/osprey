@@ -507,14 +507,15 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  # [REPO-SPLIT-CANARY-FLUTTER-AI] osprey-ai's and osprey-flutter's own suites, a few of each, against this
-  # compiler: about 30 seconds. Their full suites run in their own CI.
+  # [REPO-SPLIT-CANARY-FLUTTER-AI] [EXAMPLES-CANARY] osprey-ai's and osprey-flutter's own suites, a few of each, and
+  # every osprey-examples check (the AST map against this checkout's ast.td), against this compiler. Their full
+  # suites run in their own CI.
   test-split-canaries:
-    name: "Tests: osprey-ai and osprey-flutter canaries"
+    name: "Tests: osprey-ai, osprey-flutter and osprey-examples canaries"
     needs: [changes, build]
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Osprey toolchain (no rebuild)
@@ -1307,7 +1308,7 @@ jobs:
   # the containerised web compiler and the shared mobile build tools. Osprey Native's
   # Android host runs in its own CI [REPO-SPLIT].
   test-integration:
-    name: "Tests: integration (bank, profiler, web compiler)"
+    name: "Tests: integration (profiler, docs export, web compiler)"
     needs: [changes, build]
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
@@ -1330,11 +1331,6 @@ jobs:
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey
 
-      # Exercises the `osprey test` subcommand itself — the one execution path
-      # the corpus harness does not take, since it runs programs with `--run`.
-      - name: Bank native tests (osprey test)
-        run: make _bank_test
-
       # glibc's allocator internals need build-id symbols for the offline
       # symbolization assertion [PROF-SYMBOLIZE-OFFLINE].
       - name: Profiler suite
@@ -1348,16 +1344,14 @@ jobs:
           python3 scripts/mobile/test-mobile-tools.py
           node --test scripts/mobile/goldens.test.mjs
 
-      - name: Clean Architecture todo suite (GC and ARC)
-        run: make _test_cleanarch
-
       # The HTML documentation export is a shipped artifact with navigation,
       # search, themes and a mobile layout. Its unit tests assert what the
       # exporter writes; only a browser asserts what a reader gets — and every
       # defect this step has caught passed those unit tests first. Chromium comes
-      # from the website's Playwright install.
+      # from the website's Playwright install. It documents osprey-examples' Talon Bank server.
       - name: Documentation HTML browser acceptance
         run: |
+          make _checkout_examples
           make src/toolchain/website/node_modules/.package-lock.json
           (cd src/toolchain/website && npx playwright install --with-deps chromium)
           node scripts/ci/verify-docs-html.mjs target/release/osprey

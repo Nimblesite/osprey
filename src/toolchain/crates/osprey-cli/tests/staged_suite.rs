@@ -2,6 +2,8 @@
 
 #[path = "common/effect_execution.rs"]
 mod effect_execution;
+#[path = "common/examples.rs"]
+mod examples;
 #[path = "common/parse_clean.rs"]
 mod parse_clean;
 #[path = "common/residue.rs"]

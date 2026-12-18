@@ -56,11 +56,13 @@ def run_swift_probe(source, binary, *inputs):
     subprocess.run([str(binary)], check=True, timeout=10)
 
 def counter_host_probe():
-    host = ROOT / "src/osprey/examples/ios/OspreyCounter/OspreyCounterApp.swift"
+    # osprey-examples' iPhone counter, cloned by `make _checkout_examples` [EXAMPLES-CANARY].
+    ios = ROOT / "target/downstream/osprey-examples/src/osprey/examples/ios"
+    host = ios / "OspreyCounter/OspreyCounterApp.swift"
     compiler = os.environ.get("OSPREY_BIN", str(ROOT / "target/release/osprey"))
     with tempfile.TemporaryDirectory(prefix="osprey-counter-ownership-") as scratch:
         source, archive = Path(scratch) / "probe.swift", Path(scratch) / "counter.a"
-        subprocess.run([compiler, str(ROOT / "src/osprey/examples/ios/app.osp"), "--compile", "--target=macos",
+        subprocess.run([compiler, str(ios / "app.osp"), "--compile", "--target=macos",
                         "--memory=arc", "--quiet", "--no-warnings", "-o", str(archive)],
                        check=True, timeout=60)
         helper = "func ospreyString(" + host.read_text().split("func ospreyString(", 1)[1]

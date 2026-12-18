@@ -98,7 +98,6 @@ fn ml_corpus_formats_idempotently() {
     let paths = sources("ospml");
     for required in [
         "src/toolchain/benchmarks/cases/binarytrees/binarytrees.ospml",
-        "src/osprey/examples/talon/backend/main.ospml",
         "src/osprey/examples/wasm/studio.ospml",
         "src/osprey/tests/core/collections/list_basics.test.ospml",
         "src/osprey/tests/core/feature_composition/feature_omnibus.test.ospml",

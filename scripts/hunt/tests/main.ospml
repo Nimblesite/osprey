@@ -54,9 +54,9 @@ test ("programsIn keeps apps and loose programs, sorted, and nothing else", \() 
 
 test ("discover inventories the real corpus", \() =>
     corpus = Inventory::discover REPO ?: []
-    expect (listContains (corpus, "src/osprey/examples/cleanarch_todo"), true)
+    expect (listContains (corpus, "src/osprey/examples/testing/tests"), true)
     expect (listContains (corpus, "src/osprey/tests/hunt/crash.osp"), false)
-    expect (listContains (corpus, "src/osprey/examples/cleanarch_todo/src/main.osp"), false)
+    expect (listContains (corpus, "src/osprey/examples/testing/src/checkout.osp"), false)
     expect (length (filterList (corpus, \p => contains (p, "failscompilation"))), 0)
     expect (length (filterList (corpus, \p => contains (p, "/src/"))) < 50, true)
     expect (length (corpus) > 200, true))
@@ -70,9 +70,9 @@ test ("reasonFor answers a listed program's reason and nothing for others", \() 
     expect (Inventory::reasonFor ("a/b", ROWS), "")
     expect (Inventory::reasonFor ("a/b.osp", []), "")
     expect (length (Inventory::unportable REPO ?: []) > 50, true)
-    expect (Inventory::reasonFor ("src/osprey/examples/tui/api_browser.osp", Inventory::unportable REPO ?: []), "HTTP needs sockets: `http_create_client` is outside the module"))
+    expect (Inventory::reasonFor ("src/osprey/examples/python/interop.osp", Inventory::unportable REPO ?: []), "`osprey_python_call` is native code outside the module (not in the portable runtime)"))
 
-BROWSER = "src/osprey/examples/tui/api_browser.osp"
+BROWSER = "src/osprey/examples/python/interop.osp"
 BOGUS = "src/osprey/examples/no_such_program.osp a reason that skips nothing"
 
 test ("stale answers every unportable row whose program the hunt does not sweep (#341)", \() =>

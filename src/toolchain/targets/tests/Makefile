@@ -1,5 +1,5 @@
 # Each app's headless tests: no host, no window and no network, so they run the same on every
-# platform. One target runs one app. Tests on a real host: src/toolchain/targets/macos/tests, src/toolchain/targets/windows/tests, src/toolchain/targets/ios/tests, src/toolchain/targets/android/tests and src/toolchain/targets/web/tests.
+# platform. One target runs one app. Tests on a real host: src/toolchain/targets/macos/tests, src/toolchain/targets/windows/tests, src/toolchain/targets/ios/tests, src/toolchain/targets/ios/tests and src/toolchain/targets/android/tests.
 ROOT ?= ../../../..
 ifeq ($(wildcard scripts/make/forward.mk),)
 include $(ROOT)/scripts/make/forward.mk
@@ -7,11 +7,7 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: bank casting cleanarch cms packages perception
-
-## bank: Talon Bank's pure domain layer.
-bank: build
-	$(MAKE) _bank_test
+.PHONY: casting packages perception
 
 ## casting: Two smoke journeys of Osprey Native's casting player (laid by `make downstream`), host-free:
 ##          a whole cast and the skins. Its full suite runs in Native's CI. [REPO-SPLIT-CANARY]
@@ -20,17 +16,6 @@ casting: _runtime
 	bash scripts/ci/app-smoke.sh $(BIN) . src/osprey/examples/casting/test default \
 	  "a whole cast: find TVs, open a file, play, pause, seek, change volume and speed, stop and replay" \
 	  "skins change the palette, never the controls"
-
-## cms: The Git CMS server's HTTP API under GC and ARC over a throwaway site: edit, save, publish,
-##      upload in parts and every unsafe path. [CMS-E2E]
-cms: export PATH := $(WASM_PATH_PREFIX)$(PATH)
-cms: build _runtime_wasm
-	OSPREY="$(CURDIR)/$(BIN)" node src/osprey/examples/cms/tests/e2e.mjs
-
-## cleanarch: The Clean Architecture todo port's use cases under GC and ARC. [EXAMPLE-CLEANARCH-INV-TESTS]
-cleanarch: _runtime
-	$(COMPILER_BUILD)
-	$(MAKE) _test_cleanarch
 
 ## packages: Two smoke journeys of the package manager's CLI (Nimblesite/osprey-packages, laid by `make
 ##           downstream`) under GC: doctor on a healthy host and verified installed bytes. Its full suite

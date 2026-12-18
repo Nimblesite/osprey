@@ -25,7 +25,7 @@ fn perception() -> PathBuf {
 }
 
 fn fixture() -> PathBuf {
-    repo_root().join("src/osprey/examples/talon/backend")
+    repo_root().join("target/downstream/osprey-examples/src/osprey/examples/talon/backend")
 }
 
 struct Output {
@@ -433,7 +433,8 @@ mod project_diagnostics;
 /// line under both memory backends.
 #[test]
 fn a_project_imports_between_all_four_flavors() {
-    let project = repo_root().join("src/osprey/examples/projects/four_flavors");
+    let project = repo_root()
+        .join("target/downstream/osprey-examples/src/osprey/examples/projects/four_flavors");
     let expected =
         std::fs::read_to_string(project.join("expectedoutput")).expect("expected output");
     for memory in ["--memory=gc", "--memory=arc"] {

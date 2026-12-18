@@ -292,8 +292,9 @@ test('the UI suites, the proof workbench and GPUI live in Osprey Native [REPO-SP
   }
 })
 
-// [REPO-SPLIT-CANARY-FLUTTER-AI] osprey-ai and osprey-flutter build with this compiler: a few of their own suites run on code changes.
-test('the Flutter and AI canaries run their repositories own suites against the build artifact', () => {
+// [REPO-SPLIT-CANARY-FLUTTER-AI] [EXAMPLES-CANARY] osprey-ai, osprey-flutter and osprey-examples build with this compiler:
+// a few of the first two's suites and every example's checks run on code changes.
+test('the Flutter, AI and examples canaries run their repositories own checks against the build artifact', () => {
   const job = ciText.slice(ciText.indexOf('\n  test-split-canaries:\n'))
   const body = job.slice(0, job.indexOf('\n\n'))
   assert.match(body, /needs: \[changes, build\]/)
@@ -307,6 +308,20 @@ test('the Flutter and AI canaries run their repositories own suites against the 
   assert.match(script, /osprey-flutter\) only=\(flutter_counter\)/)
   assert.match(script, /downstream\.sh" --checkout-only/)
   assert.match(script, /make setup COMPILER="\$compiler" && python3 scripts\/test\.py --compiler "\$compiler" --only/)
+  assert.match(script, /set -- osprey-ai osprey-flutter osprey-examples$/m, 'every example runs by default')
+  assert.match(script, /OSPREY_AST="\$root\/src\/toolchain\/schemas\/ast\.td" scripts\/test\.sh "\$compiler"/)
+})
+
+// [EXAMPLES-CANARY] The showcase examples and the AST map live in osprey-examples; the tests that read them
+// read its clone in target/downstream, never a copy here.
+test('the showcase examples live in osprey-examples, and their readers use its clone', () => {
+  for (const path of ['src/osprey/examples/cleanarch_todo', 'src/osprey/examples/cms', 'src/osprey/examples/graphics',
+    'src/osprey/examples/handlers', 'src/osprey/examples/ios', 'src/osprey/examples/talon', 'src/osprey/examples/tui',
+    'src/osprey/examples/statefulhttp', 'src/osprey/examples/tensor_backends', 'src/osprey/examples/projects',
+    'src/osprey/examples/profiling', 'scripts/ast-compare', 'docs/designs/ast-comparison']) {
+    assert.equal(spawnSync('git', ['ls-files', path], { encoding: 'utf8' }).stdout, '', `${path} lives in osprey-examples`)
+  }
+  assert.deepEqual(makeRecipe('_checkout_examples'), ['bash scripts/ci/downstream.sh --checkout-only osprey-examples'])
 })
 
 // [REPO-SPLIT-CANARY] #561: Osprey Native, Perception and the package manager are laid from their main
@@ -546,8 +561,8 @@ test('CIRCUIT BREAKER (#561): Rust reads the registry inventory and skips only d
     'the_daw_renderer_exits_one_on_every_failure_and_zero_when_it_writes', 'assembled_native_app_type_checks',
     'package_docs_export_the_signal_flow_package_with_its_ui_dependency'])
   assert.match(testsMk, /^_checkout_registry_inventory:\n\tbash scripts\/ci\/downstream\.sh --checkout-only osprey-packages$/m)
-  assert.match(testsMk, /^_test_rust: _runtime_wasm_direct _checkout_registry_inventory$/m)
-  assert.match(testsMk, /^_test_rust_shard: _runtime_wasm_direct \$\(if \$\(filter rest,\$\(RUST_SHARD\)\),_checkout_registry_inventory\)$/m)
+  assert.match(testsMk, /^_test_rust: _runtime_wasm_direct _checkout_registry_inventory _checkout_examples$/m)
+  assert.match(testsMk, /^_test_rust_shard: _runtime_wasm_direct _checkout_examples \$\(if \$\(filter rest,\$\(RUST_SHARD\)\),_checkout_registry_inventory\)$/m)
   assert.match(testsMk, /^RUST_SHARD_ARGS_rest := .*\$\(RUST_SKIP_DOWNSTREAM\)\)$/m)
   assert.doesNotMatch(rustJob, /actions\/downstream|Install DAW render tools/)
 })
