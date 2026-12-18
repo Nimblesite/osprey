@@ -183,8 +183,11 @@ fn resolve_link(
 /// and should not be shown it. Implements [LSP-FLAVOR-RENDER], [FLAVOR-ML-FN].
 fn symbol_hover(s: &SymbolInfo, doc: &Typed<'_>, flavor: Flavor) -> String {
     let filled = inferred_symbol(s, doc);
-    let code = match (filled.kind, &filled.signature) {
-        (_, Some(sig)) => sig.clone(),
+    let declared = (filled.kind == SymbolKind::Type)
+        .then(|| crate::features::variants::type_declaration(&doc.program.statements, &filled.name))
+        .flatten();
+    let code = match (filled.kind, declared.or_else(|| filled.signature.clone())) {
+        (_, Some(sig)) => sig,
         (SymbolKind::Namespace | SymbolKind::Module | SymbolKind::Signature, None) => {
             format!("{} {}", filled.kind.as_str(), filled.name)
         }

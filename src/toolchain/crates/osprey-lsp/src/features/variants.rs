@@ -69,6 +69,52 @@ fn written_fields(variant: &TypeVariant) -> String {
     }
 }
 
+/// The `type` declaration named `name` in `stmts`, looking inside namespaces and modules.
+fn type_stmt<'a>(stmts: &mut dyn Iterator<Item = &'a Stmt>, name: &str) -> Option<&'a Stmt> {
+    for stmt in stmts {
+        let found = match stmt {
+            Stmt::Namespace { body, .. } => type_stmt(&mut body.iter(), name),
+            Stmt::Module { body, .. } => {
+                type_stmt(&mut body.iter().map(|item| item.declaration.as_ref()), name)
+            }
+            Stmt::Type { name: declared, .. } if declared == name => Some(stmt),
+            _ => None,
+        };
+        if found.is_some() {
+            return found;
+        }
+    }
+    None
+}
+
+/// The type `name` as its hover shows it: a record's fields, a union's variants
+/// with what each carries, or an alias's representation (#600).
+pub(crate) fn type_declaration(stmts: &[Stmt], name: &str) -> Option<String> {
+    let Some(Stmt::Type {
+        type_params,
+        variants,
+        alias,
+        ..
+    }) = type_stmt(&mut stmts.iter(), leaf(name))
+    else {
+        return None;
+    };
+    let body = match (alias, variants.as_slice()) {
+        (Some(alias), _) => crate::analysis::render_type(alias),
+        (None, []) => return None,
+        (None, [record]) if record.name == leaf(name) => {
+            written_fields(record).trim_start().to_string()
+        }
+        (None, union) => union
+            .iter()
+            .map(|variant| format!("{}{}", variant.name, written_fields(variant)))
+            .collect::<Vec<_>>()
+            .join(" | "),
+    };
+    let binder = crate::analysis::render_type_params(type_params);
+    Some(format!("type {}{binder} = {body}", leaf(name)))
+}
+
 /// The hover for `word` when it names a variant in `stmts`: the variant, what it
 /// carries, its union, and the union's documentation.
 pub(crate) fn hover(stmts: &[Stmt], word: &str, flavor: Flavor) -> Option<String> {

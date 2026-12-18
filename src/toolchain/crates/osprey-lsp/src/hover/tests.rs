@@ -484,3 +484,29 @@ fn hovering_a_namespace_or_module_name_shows_its_docs_in_both_flavors() {
     let module = hover(plain, "file:///main.osp", 4, 7, U16).expect("module hover");
     shows(&module, &["module app::Outer", "Outer groups values."]);
 }
+
+#[test]
+fn hover_on_a_type_shows_its_declaration_and_its_docs() {
+    // #600: hovering a type answered only `name : type`, with no fields,
+    // variants or documentation, in the editor and in the Modules view.
+    let src = "/// A point on the plane.\ntype Point = { x: int, y: int }\n\n\
+               /// Light or dark.\ntype Shade = Light | Dark\n\n\
+               fn origin() -> Point = Point { x: 0, y: 0 }\n";
+    let record = hover(src, "file:///a.osp", 1, 5, U16).expect("hover over `Point`");
+    shows(
+        &record,
+        &["Point", "x: int", "y: int", "A point on the plane."],
+    );
+    let union = hover(src, "file:///a.osp", 4, 5, U16).expect("hover over `Shade`");
+    shows(&union, &["Shade", "Light", "Dark", "Light or dark."]);
+    let used = hover(src, "file:///a.osp", 6, 16, U16).expect("hover over a use of `Point`");
+    shows(&used, &["x: int", "A point on the plane."]);
+    let more = "type UserId = int\ntype Opt<T> = Has { value: T } | Empty\n";
+    let alias = hover(more, "file:///b.osp", 0, 5, U16).expect("hover over an alias");
+    shows(&alias, &["type UserId = int"]);
+    let generic = hover(more, "file:///b.osp", 1, 5, U16).expect("hover over a generic union");
+    shows(&generic, &["type Opt<T> = Has { value: T } | Empty"]);
+    let ml = "(** A point on the plane. *)\ntype Point =\n    x : int\n    y : int\n";
+    let ml_record = hover(ml, "file:///a.ospml", 1, 5, U16).expect("hover over ML `Point`");
+    shows(&ml_record, &["Point", "x", "int", "A point on the plane."]);
+}
