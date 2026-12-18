@@ -24,7 +24,7 @@ translate() {
   mkdir -p "$dir"
   clang -Wno-override-module -c -x ir "$ir" -o /dev/null
   "$mlir_bin/mlir-translate" --import-llvm "$ir" | "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" Emitted 'grow$mono' 'growWhen$mono' 'keep$mono' relabel foe pairUp span elements lastUses paths pick wrapped literals errors find divide borrows takes detailed told verdict updates wide stores linkText heldText missing > "$dir/Emitted.lean"
+  "$out/ir_lean" "$dir/emitted.mlir" Emitted 'grow$mono' 'growWhen$mono' 'keep$mono' relabel foe pairUp span elements lastUses paths pick wrapped literals errors find divide borrows takes detailed told verdict updates wide stores linkText heldText missing tagger joiner folded closures > "$dir/Emitted.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/Emitted.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/Emitted.lean" >&2
     return 1
@@ -114,13 +114,15 @@ for name in compiledSpans compiledSpanDot compiledElements compiledLastUses \
   compiledFoe compiledFoeBox compiledVerdictZero compiledToldZero \
   compiledDetailedZero compiledWide \
   compiledLinkTextSolo compiledHeldText compiledMissingZero compiledMissingKeptZero \
-  compiledMissingKeptPos compiledPairUpOwned; do
+  compiledMissingKeptPos compiledPairUpOwned compiledJoinerMoves compiledTaggerMoves \
+  compiledFoldedZero compiledFoldedThree; do
   strings_none+=("EmittedOwnershipStrings.$name=none")
 done
 strings_ledger=()
 for name in compiledSpansLedger compiledElementsLedger compiledLastUsesLedger \
   compiledPathsLedger compiledLiteralsLedger compiledErrorsLedger compiledBorrowsLedger \
-  compiledTakesLedger compiledUpdatesLedger compiledStoresLedger compiledMissingKeptLedger; do
+  compiledTakesLedger compiledUpdatesLedger compiledStoresLedger compiledMissingKeptLedger \
+  compiledJoinerLedger compiledTaggerLedger compiledFoldedLedger compiledClosuresLedger; do
   strings_ledger+=("EmittedOwnershipStrings.$name=propext, Quot.sound")
 done
 spawn_replay_chunks "$out/emitted" EmittedOwnershipStrings EmittedOwnershipStrings.none 12 "${strings_none[@]}"
