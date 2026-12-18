@@ -59,6 +59,17 @@ function versionParts(locked: LockedPackage | undefined, asked: string | undefin
   return asked ? [asked, role, "not locked"] : ["not locked", role];
 }
 
+/** A dependency's hover: its lock state, its role, what was asked of it, where it comes from and what verification found (#497). */
+function packageHover(locked: LockedPackage | undefined, direct: boolean, asked: string | undefined, problems: readonly string[]): string {
+  return [
+    locked ? `Locked at ${locked.version}` : "Not locked",
+    direct ? "Direct dependency" : "Transitive dependency",
+    ...(asked ? [`Requires ${asked}`] : []),
+    ...(locked?.override ? [`Local checkout: ${locked.override}`] : []),
+    ...problems,
+  ].join("\n");
+}
+
 function packageNode(
   owner: ModuleNode, key: string, graph: PackageGraph, ancestors: readonly string[], asked?: string,
 ): ModuleNode {
@@ -66,12 +77,14 @@ function packageNode(
   const problems = [...(locked?.findings ?? []), ...(locked && !locked.present ? ["not installed"] : [])];
   const node: ModuleNode = {
     id: `${owner.id}/${key}`, parent: owner, label: key, packageKey: key,
-    icon: !locked || problems.length ? "warning" : "package",
+    // Only a real finding warns; an unlocked dependency is a state its description and hover state (#497).
+    icon: problems.length ? "warning" : "package",
+    color: problems.length ? undefined : "symbolIcon.packageForeground",
     description: [
       ...versionParts(locked, asked, ancestors.length ? "transitive" : "direct"),
       ...(locked?.override ? [`local: ${locked.override}`] : []), ...problems,
     ].join(" · "),
-    tooltip: [...(asked ? [`Requires ${asked}`] : []), ...problems].join("\n") || undefined,
+    tooltip: packageHover(locked, !ancestors.length, asked, problems),
   };
   const trail = [...ancestors, key];
   return attach(node, (self) => (locked?.dependencies ?? [])

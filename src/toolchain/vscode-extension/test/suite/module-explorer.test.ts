@@ -111,11 +111,11 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
 
     const groups = await tree.getChildren(node);
     // Namespaces sit directly under the project (no Namespaces grouping node, #468); only a file in no module is listed beside them.
-    assert.deepStrictEqual(labels(groups), ["app", "script.osp", "Dependencies"]);
+    assert.deepStrictEqual(labels(groups), ["Dependencies", "app", "script.osp"], "Dependencies comes first (#497)");
     assert.ok(!labels(groups).includes("Namespaces"), "no Namespaces grouping node");
     assert.ok(!labels(groups).includes("Sources"), "no Sources group");
-    const [mainApp, loose, dependencies] = groups;
-    assert.ok(mainApp && loose && dependencies, "the namespace, the loose file and Dependencies");
+    const [dependencies, mainApp, loose] = groups;
+    assert.ok(mainApp && loose && dependencies, "Dependencies, the namespace and the loose file");
     const child = async (parent: ModuleNode, label: string) => {
       const found = (await tree.getChildren(parent)).find((item) => item.label === label);
       assert.ok(found, `${label} under ${parent.label}`);
@@ -175,7 +175,7 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
     // The filter keeps what matches, case-insensitively, and the scopes that lead to it.
     tree.filterBy("THR");
     assert.strictEqual(tree.filterText, "thr");
-    assert.deepStrictEqual(labels(await tree.getChildren(node)), ["app", "script.osp", "Dependencies"]);
+    assert.deepStrictEqual(labels(await tree.getChildren(node)), ["Dependencies", "app", "script.osp"]);
     assert.deepStrictEqual(labels(await tree.getChildren(mainApp)), ["Deep"]);
     assert.deepStrictEqual(labels(await tree.getChildren(deep)), ["three"]);
     tree.filterBy("o");
@@ -186,12 +186,12 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
     tree.nextSort();
     tree.nextSort();
     tree.filterBy("zzz");
-    const none = present((await tree.getChildren(node))[0], "the no-matches row");
+    const none = present((await tree.getChildren(node))[1], "the no-matches row (after Dependencies)");
     assert.deepStrictEqual([none.label, none.description, none.icon], ["No matches", "zzz", "info"], "a filter that hides all says so");
     tree.filterBy("  ");
     assert.strictEqual(tree.filterText, "");
     assert.deepStrictEqual(labels(await tree.getChildren(mainApp)), ["Counter", "Deep", "Extra", "limit", "Outer", "strlen", "total"]);
-    assert.deepStrictEqual(labels(await tree.getChildren(node)), ["app", "script.osp", "Dependencies"], "clearing the filter restores the project's rows");
+    assert.deepStrictEqual(labels(await tree.getChildren(node)), ["Dependencies", "app", "script.osp"], "clearing the filter restores the project's rows");
     assert.strictEqual((await child(moreApp, "strlen")).location?.file, path.join(root, "src", "more.osp"));
     assert.strictEqual((await child(mainApp, "limit")).location?.file, path.join(root, "src", "main.ospml"));
 
@@ -266,7 +266,7 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
     fs.writeFileSync(path.join(root, "src", "more.osp"), "namespace app;\n\nmodule Renamed {\n    export fn two() = 2\n}\n");
     tree.refresh();
     const again = await tree.getChildren(node);
-    const againApp = present(again[0], "the refreshed namespace node");
+    const againApp = present(again[1], "the refreshed namespace node, after Dependencies");
     assert.strictEqual(againApp.id, mainApp.id);
     assert.deepStrictEqual(labels(await tree.getChildren(againApp)), ["Counter", "Deep", "limit", "Outer", "Renamed"]);
     await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
@@ -316,8 +316,8 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
       const cli = present(projects[2], "the cli tests project");
       const children = await tree.getChildren(cli);
       // None of these files declares a module, so each is listed directly under the project beside its namespaces, with no Namespaces or Sources group.
-      assert.deepStrictEqual(labels(children), ["cli_tests", "core", "a_tests.osp", "main.osp", "shared.osp", "Dependencies"], "namespaces, own sources first, then the shared root");
-      const rows = children.slice(2, 5);
+      assert.deepStrictEqual(labels(children), ["Dependencies", "cli_tests", "core", "a_tests.osp", "main.osp", "shared.osp"], "Dependencies, then namespaces, own sources first, then the shared root");
+      const rows = children.slice(3, 6);
       assert.deepStrictEqual(rows.map((row) => row.description), ["cli/tests/src", "cli/tests/src", "core/src"]);
       assert.ok(rows.every((row) => !row.label.includes("..") && !row.description?.includes("..")), "no source reads as ../");
       assert.ok(rows.every((row) => row.parent === cli), "each file sits directly under its project");
@@ -457,12 +457,12 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
     const owner: ProjectNode = { id: "p", label: "p", projectRoot: "/p" };
     const moduleFile = { kind: "module", name: "app::M", source: "/p/m.osp", line: 3, column: 0 };
     const source = { ok: { sources: ["/p/a.osp", "/p/m.osp"], declarations: [moduleFile] } };
-    const [modules, loose, none, extra] = projectChildren(owner, source, { ok: { direct: [], packages: [], findings: [] } });
-    assert.ok(modules && loose && none, "the declaration, the loose file and Dependencies");
+    const [none, modules, loose, extra] = projectChildren(owner, source, { ok: { direct: [], packages: [], findings: [] } });
+    assert.ok(modules && loose && none, "Dependencies, the declaration and the loose file");
     assert.strictEqual(modules.label, "app::M");
     assert.strictEqual(extra, undefined, "the module's file is not listed again");
-    assert.strictEqual(projectChildren(owner, { ok: { sources: ["/p/a.osp"], declarations: [] } }, { ok: NO_LOCK([]) })[0]?.label, "No declarations", "files alone are not code elements");
-    const empty = present(projectChildren(owner, { ok: { sources: [], declarations: [] } }, { ok: NO_LOCK([]) })[0], "the empty project notice");
+    assert.strictEqual(projectChildren(owner, { ok: { sources: ["/p/a.osp"], declarations: [] } }, { ok: NO_LOCK([]) })[1]?.label, "No declarations", "files alone are not code elements");
+    const empty = present(projectChildren(owner, { ok: { sources: [], declarations: [] } }, { ok: NO_LOCK([]) })[1], "the empty project notice");
     assert.strictEqual(empty.label, "No sources");
     assert.deepStrictEqual([loose.label, loose.parent, loose.location?.file], ["a.osp", owner, "/p/a.osp"], "a file in no module sits under the project");
     assert.deepStrictEqual(labels(none.children ?? []), ["No dependencies"]);
@@ -477,35 +477,39 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
         { ...clean, key: "@org/gone", version: "e1.r0", findings: ["verify.missing"], present: false },
       ],
     };
-    const dependencies = present(projectChildren(owner, source, { ok: graph })[2], "the Dependencies group");
+    const dependencies = present(projectChildren(owner, source, { ok: graph })[0], "the Dependencies group");
     const [global, a, unlocked] = dependencies.children ?? [];
     assert.ok(global && a && unlocked, "the three top-level rows");
     assert.strictEqual(global.description, "verify.lock");
     assert.strictEqual(a.description, "e1.r2 · direct");
     assert.strictEqual(a.icon, "package");
     assert.strictEqual(unlocked.description, "not locked · direct");
-    assert.strictEqual(unlocked.icon, "warning");
+    assert.deepStrictEqual([unlocked.icon, unlocked.color], ["package", "symbolIcon.packageForeground"], "unlocked is a state, not a warning (#497)");
+    assert.strictEqual(a.color, "symbolIcon.packageForeground", "a dependency's icon carries a theme colour");
     const [b, gone] = a.children ?? [];
     assert.ok(b && gone, "both transitive rows");
     assert.strictEqual(b.description, "e3.r0 · transitive · verify.digest");
     assert.strictEqual(b.icon, "warning");
+    assert.strictEqual(b.tooltip, "Locked at e3.r0\nTransitive dependency\nverify.digest", "a dependency's hover says what it is (#497)");
+    assert.strictEqual(a.tooltip, "Locked at e1.r2\nDirect dependency");
     assert.deepStrictEqual(b.children, [], "a cycle back to @org/a stops");
     assert.strictEqual(gone.description, "e1.r0 · transitive · verify.missing · not installed");
     assert.strictEqual(a.parent, dependencies);
 
     const local = present(projectChildren(owner, source, { ok: {
       direct: ["@org/a"], findings: [], packages: [{ ...clean, key: "@org/a", version: "e1.r2", override: "../a" }],
-    } })[2], "the Dependencies group").children ?? [];
+    } })[0], "the Dependencies group").children ?? [];
     const localA = present(local[0], "the local @org/a row");
     assert.strictEqual(localA.description, "e1.r2 · direct · local: ../a");
     assert.strictEqual(localA.icon, "package");
+    assert.strictEqual(localA.tooltip, "Locked at e1.r2\nDirect dependency\nLocal checkout: ../a");
 
-    const [lockState, bare] = present(projectChildren(owner, source, { ok: NO_LOCK(["@org/a"]) })[2], "the Dependencies group").children ?? [];
+    const [lockState, bare] = present(projectChildren(owner, source, { ok: NO_LOCK(["@org/a"]) })[0], "the Dependencies group").children ?? [];
     assert.ok(lockState && bare, "the lock-state row and the bare dependency");
     assert.strictEqual(lockState.label, "No lock file");
     assert.strictEqual(lockState.icon, "info", "a missing lock file is a normal state, not a warning (#597)");
     assert.strictEqual(bare.description, "not locked · direct");
-    const bareNone = present(projectChildren(owner, source, { ok: NO_LOCK([]) })[2], "the Dependencies group").children ?? [];
+    const bareNone = present(projectChildren(owner, source, { ok: NO_LOCK([]) })[0], "the Dependencies group").children ?? [];
     assert.deepStrictEqual(labels(bareNone), ["No dependencies"], "nothing to lock, so no lock row (#597)");
     assert.strictEqual(present(bareNone[0], "the none row").icon, "info");
 
@@ -513,21 +517,21 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
     const manifest = (deps: string) => `[project]\nname = "demo"\n\n[dependencies]\n${deps}\n[package]\nname = "@org/demo"\n`;
     const asked = project({ "osprey.toml": manifest('"@org/a" = { epoch = 1, min_release = 10 }\n"@org/any" = { epoch = 2, min_release = 0, capabilities = ["io/process"] }\n@org/bare = "e3"\n') });
     const ownerAt: ProjectNode = { id: "q", label: "q", projectRoot: asked };
-    const rows = (packages: PackageGraph) => present(projectChildren(ownerAt, source, { ok: packages })[2], "the Dependencies group").children ?? [];
+    const rows = (packages: PackageGraph) => present(projectChildren(ownerAt, source, { ok: packages })[0], "the Dependencies group").children ?? [];
     const [, ten, any, bareText] = rows(NO_LOCK(["@org/a", "@org/any", "@org/bare"]));
     assert.ok(ten && any && bareText, "three constrained rows");
     assert.strictEqual(ten.description, "epoch 1, release 10 or later · direct · not locked");
-    assert.strictEqual(ten.tooltip, "Requires epoch 1, release 10 or later");
+    assert.strictEqual(ten.tooltip, "Not locked\nDirect dependency\nRequires epoch 1, release 10 or later");
     assert.strictEqual(any.description, "epoch 2, any release · direct · not locked");
     assert.strictEqual(bareText.description, "e3 · direct · not locked");
     const [lockedTen] = rows({ direct: ["@org/a"], findings: [], packages: [{ ...clean, key: "@org/a", version: "e1.r12" }] });
     assert.strictEqual(present(lockedTen, "the locked row").description, "e1.r12 · direct", "the lock's version, not the constraint");
-    assert.strictEqual(lockedTen?.tooltip, "Requires epoch 1, release 10 or later", "the hover still compares it with what was asked");
+    assert.strictEqual(lockedTen?.tooltip, "Locked at e1.r12\nDirect dependency\nRequires epoch 1, release 10 or later", "the hover still compares it with what was asked");
     fs.writeFileSync(path.join(asked, "osprey.toml"), manifest('"@org/a" = { epoch = 1, min_release = 11 }\n'));
     assert.strictEqual(rows(NO_LOCK(["@org/a"]))[1]?.description, "epoch 1, release 11 or later · direct · not locked", "an edited constraint shows on the next read");
     assert.strictEqual(rows(NO_LOCK(["@org/unlisted"]))[1]?.description, "not locked · direct", "a dependency the manifest does not list keeps the bare row");
     fs.rmSync(asked, { recursive: true, force: true });
-    const failed = present(projectChildren(owner, source, { error: "lock.corrupt" })[2], "the Dependencies group").children ?? [];
+    const failed = present(projectChildren(owner, source, { error: "lock.corrupt" })[0], "the Dependencies group").children ?? [];
     assert.deepStrictEqual(labels(failed), ["Dependencies unavailable"]);
     assert.strictEqual(present(failed[0], "the failed row").description, "lock.corrupt");
   });

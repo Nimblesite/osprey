@@ -179,11 +179,8 @@ export function projectChildren(
     : graph.ok.declarations.length
       ? declarationNodes(project, graph.ok.declarations)
       : [stateNode(project, "empty", "No declarations", "The compiler found none in this project.", "info")];
-  return [
-    ...declarations,
-    ...looseFiles(project, root, graph.ok.sources, graph.ok.declarations),
-    dependencies,
-  ];
+  // Dependencies first, above the code (#497).
+  return [dependencies, ...declarations, ...looseFiles(project, root, graph.ok.sources, graph.ok.declarations)];
 }
 
 /** The first module declared in `file`, searched depth first. */

@@ -79,7 +79,7 @@ suite("Extension Workflows", () => {
         ],
       },
     }, { ok: { direct: [], packages: [], findings: [] } });
-    const ns = rows[0]!;
+    const ns = rows[1]!;
     assert.strictEqual(ns.children?.[0]?.icon, "symbol-misc");
     const tree = makeProvider("/demo", "/demo/a.osp");
     tree.filterBy("zz_no_match");

@@ -173,6 +173,8 @@ Every row a user can act on has a right-click menu (`module-explorer-menu.ts`):
 
 State rows (loading, failures, "No lock file") have no menu.
 
+A project's first child is its Dependencies group, above its namespaces and files. Each dependency has the theme-coloured package icon; only a real finding (a verification failure, a package not installed) shows the warning icon. Its hover says whether it is locked and at which version, whether it is direct or transitive, what the manifest asks for, its local checkout and any findings.
+
 When the package client cannot answer, the Dependencies group says why:
 - If it is not installed, the message says how to install it or point `osprey.packages.frontendPath` at it.
 - If it refuses the project, the message gives its own reason, even when it exited non-zero.
