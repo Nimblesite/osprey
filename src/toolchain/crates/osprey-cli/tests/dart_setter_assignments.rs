@@ -241,11 +241,7 @@ void main() {
   print('${m.v}:${m.writes}');
 }
 ";
-    assert_prints_under_gc_and_arc(
-        source,
-        "implicit-this",
-        "6\n8\n18\n5\n10\n99\n2\n42\n10:4",
-    )
+    assert_prints_under_gc_and_arc(source, "implicit-this", "6\n8\n18\n5\n10\n99\n2\n42\n10:4")
 }
 
 #[test]
