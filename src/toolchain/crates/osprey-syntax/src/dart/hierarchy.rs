@@ -454,38 +454,6 @@ impl ProjectIndex {
                     );
                 }
             }
-            for ctor in &cls.constructors {
-                if let Some(named) = &ctor.named {
-                    let key = format!("{}_{named}", cls.name);
-                    drop(self.top_fn_returns.insert(
-                        key.clone(),
-                        DartType::Named {
-                            name: cls.name.clone(),
-                            args: Vec::new(),
-                            pos: ctor.pos,
-                        },
-                    ));
-                    let prepared = ctor
-                        .redirect
-                        .as_ref()
-                        .and_then(|_| super::lower_factory::prepare_redirect(self, ctor).ok());
-                    let params = prepared
-                        .as_ref()
-                        .map_or(ctor.params.as_slice(), |(_, params)| params);
-                    drop(self.static_sigs.insert(key, params_to_static_sig(params)));
-                } else if ctor.is_factory
-                    && ctor.body.is_some()
-                    && ctor.redirect.is_none()
-                    && !self.mutable_classes.contains(&cls.name)
-                {
-                    let key = format!("{}_new", cls.name);
-                    let _ = self.factory_ctors.insert(cls.name.clone());
-                    drop(
-                        self.static_sigs
-                            .insert(key, params_to_static_sig(&ctor.params)),
-                    );
-                }
-            }
         }
     }
 
@@ -631,11 +599,52 @@ impl ProjectIndex {
             if self.cycles.contains(&class.name) {
                 continue;
             }
-            let sig = build_ctor_sig(class, &self.inherited_fields(&class.name));
+            let fields = self.inherited_fields(&class.name);
+            self.collect_named_ctor_sigs(class, &fields);
+            let sig = build_ctor_sig(class, &fields);
             if let Some(sub_ctor) = self.build_subclass_ctor(class, sig.as_ref()) {
                 drop(self.subclass_ctors.insert(class.name.clone(), sub_ctor));
             } else if let Some(s) = sig {
                 drop(self.ctors.insert(class.name.clone(), s));
+            }
+        }
+    }
+
+    fn collect_named_ctor_sigs(&mut self, cls: &DartClass, fields: &[DartField]) {
+        for ctor in &cls.constructors {
+            if let Some(named) = &ctor.named {
+                let key = format!("{}_{named}", cls.name);
+                drop(self.top_fn_returns.insert(
+                    key.clone(),
+                    DartType::Named {
+                        name: cls.name.clone(),
+                        args: Vec::new(),
+                        pos: ctor.pos,
+                    },
+                ));
+                let prepared = ctor
+                    .redirect
+                    .as_ref()
+                    .and_then(|_| super::lower_factory::prepare_redirect(self, ctor).ok());
+                let raw = prepared
+                    .as_ref()
+                    .map_or(ctor.params.as_slice(), |(_, params)| params);
+                let resolved = resolve_ctor_params(raw, fields);
+                drop(
+                    self.static_sigs
+                        .insert(key, params_to_static_sig(&resolved)),
+                );
+            } else if ctor.is_factory
+                && ctor.body.is_some()
+                && ctor.redirect.is_none()
+                && !self.mutable_classes.contains(&cls.name)
+            {
+                let key = format!("{}_new", cls.name);
+                let _ = self.factory_ctors.insert(cls.name.clone());
+                drop(
+                    self.static_sigs
+                        .insert(key, params_to_static_sig(&ctor.params)),
+                );
             }
         }
     }
@@ -855,6 +864,24 @@ fn file_header_ns_mod(comments: &[Comment]) -> Option<(String, String)> {
 fn resolve_export_uri(uri: &str, current_ns: &str) -> (String, String) {
     let (pkg, stem) = super::lower_forms::split_dart_uri(uri);
     (pkg.unwrap_or(current_ns).to_owned(), pascal_case(stem))
+}
+
+/// Fills missing types on initializing parameters (`this.x`, `super.x`) from
+/// the class's own and inherited fields (#718).
+pub(super) fn resolve_ctor_params(params: &[DartParam], fields: &[DartField]) -> Vec<DartParam> {
+    params
+        .iter()
+        .map(|p| {
+            let mut cloned = p.clone();
+            if cloned.ty.is_none() {
+                cloned.ty = fields
+                    .iter()
+                    .find(|f| !f.is_static && f.name == p.name)
+                    .and_then(|f| f.ty.clone());
+            }
+            cloned
+        })
+        .collect()
 }
 
 fn params_to_static_sig(params: &[DartParam]) -> StaticCallSig {

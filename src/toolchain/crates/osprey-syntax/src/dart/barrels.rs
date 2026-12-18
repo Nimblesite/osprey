@@ -196,7 +196,11 @@ fn collect_class_exports(class: &DartClass, index: &ProjectIndex, out: &mut Name
     for ctor in &class.constructors {
         if let Some(named) = &ctor.named
             && !named.starts_with('_')
-            && (ctor.body.is_some() || ctor.redirect.is_some())
+            && (ctor.body.is_some()
+                || ctor.redirect.is_some()
+                || (!ctor.is_factory
+                    && (index.mutable_classes.contains(&class.name)
+                        || !super::lower_init::direct_constructor(class, ctor))))
         {
             let _ = out.insert(format!("{}_{named}", class.name));
         } else if ctor.named.is_none()

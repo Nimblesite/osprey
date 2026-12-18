@@ -1295,18 +1295,23 @@ impl Lowerer<'_> {
             drop(by_name.insert(pname, val));
         }
         let mut ordered = Vec::with_capacity(params.len());
-        for (pname, is_double, default, _) in params {
+        for (pname, is_double, default, param_ty) in params {
             if let Some(val) = by_name.remove(pname) {
                 ordered.push(val);
             } else if let Some(def) = default {
-                let val = self.lower_default_arg(def, *is_double);
+                let val = self.lower_default_arg(def, *is_double, param_ty.as_ref());
                 ordered.push(val);
             }
         }
         (ordered, Vec::new())
     }
 
-    fn lower_default_arg(&mut self, def: &DartExpr, is_double: bool) -> Expr {
+    fn lower_default_arg(
+        &mut self,
+        def: &DartExpr,
+        is_double: bool,
+        param_ty: Option<&super::ast::DartType>,
+    ) -> Expr {
         if let DartExpr::Field { target, field } = def
             && let DartExpr::Ident(owner) = target.as_ref()
             && let Some(project) = self.project
@@ -1319,16 +1324,26 @@ impl Lowerer<'_> {
                 "Library",
                 member.as_str(),
             ]));
-            if project.top_getters.contains(&member) {
-                return Expr::Call {
+            let value = if project.top_getters.contains(&member) {
+                Expr::Call {
                     function: Box::new(path),
                     arguments: Vec::new(),
                     named_arguments: Vec::new(),
-                };
-            }
-            return path;
+                }
+            } else {
+                path
+            };
+            return if matches!(param_ty, Some(super::ast::DartType::Nullable(_))) {
+                nullable::some_expr(value)
+            } else {
+                value
+            };
         }
-        self.lower_numeric_arg(def, is_double)
+        if is_double {
+            self.lower_numeric_arg(def, true)
+        } else {
+            self.lower_typed_value(def, param_ty)
+        }
     }
 
     /// Wrap each positional argument a top-level function expects as a

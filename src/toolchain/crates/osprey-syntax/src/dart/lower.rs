@@ -789,7 +789,11 @@ impl<'a> Lowerer<'a> {
         // Named constructors & factory constructors become `ClassName_ctorName` (or `ClassName_new`).
         for ctor in &class.constructors {
             if let Some(named) = &ctor.named {
-                if ctor.redirect.is_some() || (ctor.is_factory && ctor.body.is_none()) {
+                if ctor.redirect.is_some()
+                    || (ctor.is_factory && ctor.body.is_none())
+                    || (!self.is_mutable_class(&class.name)
+                        && super::lower_init::direct_constructor(class, ctor))
+                {
                     continue;
                 }
                 out.push(self.lower_named_ctor(class, owner_type, ctor, named));
@@ -811,21 +815,18 @@ impl<'a> Lowerer<'a> {
         ctor: &super::ast::DartCtor,
         named: &str,
     ) -> Stmt {
-        let resolved_params: Vec<DartParam> = ctor
-            .params
-            .iter()
-            .map(|p| {
-                let mut cloned = p.clone();
-                if cloned.ty.is_none() {
-                    cloned.ty = class
-                        .fields
-                        .iter()
-                        .find(|f| !f.is_static && f.name == p.name)
-                        .and_then(|f| f.ty.clone());
-                }
-                cloned
-            })
-            .collect();
+        let all_fields = self.project.map_or_else(
+            || {
+                class
+                    .fields
+                    .iter()
+                    .filter(|f| !f.is_static)
+                    .cloned()
+                    .collect()
+            },
+            |p| p.inherited_fields(&class.name),
+        );
+        let resolved_params = super::hierarchy::resolve_ctor_params(&ctor.params, &all_fields);
         let params: Vec<Parameter> = resolved_params
             .iter()
             .zip(&ctor.params)

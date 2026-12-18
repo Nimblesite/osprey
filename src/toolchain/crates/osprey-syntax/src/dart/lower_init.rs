@@ -19,6 +19,7 @@ impl ProjectIndex {
             || ctor.initializers.is_empty()
             || ctor.body.is_some()
             || ctor.redirect.is_some()
+            || direct_constructor(class, ctor)
             || ctor
                 .params
                 .iter()
@@ -63,8 +64,15 @@ impl Lowerer<'_> {
         pos: osprey_ast::Position,
     ) -> Option<Expr> {
         let index = self.project?;
-        let ctor = index.initialized_constructor(name)?;
         let (_, class) = index.classes.get(name)?;
+        if let Some(ctor) = class.unnamed_constructor()
+            && !index.mutable_classes.contains(name)
+            && !ctor.initializers.is_empty()
+            && direct_constructor(class, ctor)
+        {
+            return self.lower_direct_ctor_call(name, class, ctor, args, pos);
+        }
+        let ctor = index.initialized_constructor(name)?;
         let absent = DartExpr::Null;
         let Some(bound) = bind_constructor_arguments(class, ctor, args, &absent) else {
             return Some(
@@ -285,14 +293,49 @@ impl Lowerer<'_> {
         if index.mutable_classes.contains(owner) || !direct_constructor(class, ctor) {
             return None;
         }
+        self.lower_direct_ctor_call(owner, class, ctor, args, pos)
+    }
+
+    fn lower_direct_ctor_call(
+        &mut self,
+        owner: &str,
+        class: &DartClass,
+        ctor: &DartCtor,
+        args: &[DartArg],
+        pos: osprey_ast::Position,
+    ) -> Option<Expr> {
+        use std::collections::BTreeSet;
+
         let absent = DartExpr::Null;
-        let fields = bind_constructor_arguments(class, ctor, args, &absent)?
-            .into_iter()
-            .map(|(field, value)| FieldAssignment {
+        let bound = bind_constructor_arguments(class, ctor, args, &absent)?;
+        let mut seen = BTreeSet::new();
+        let mut fields = Vec::new();
+        for (field, value) in bound {
+            let _ = seen.insert(field);
+            fields.push(FieldAssignment {
                 name: field.to_owned(),
                 value: self.lower_direct_field_arg(owner, field, value),
-            })
+            });
+        }
+        let init_map: BTreeMap<&str, &DartExpr> = ctor
+            .initializers
+            .iter()
+            .filter_map(field_initializer)
             .collect();
+        for field in class.fields.iter().filter(|f| !f.is_static) {
+            if seen.contains(field.name.as_str()) {
+                continue;
+            }
+            let value = init_map
+                .get(field.name.as_str())
+                .copied()
+                .or(field.init.as_ref())
+                .unwrap_or(&absent);
+            fields.push(FieldAssignment {
+                name: field.name.clone(),
+                value: self.lower_direct_field_arg(owner, &field.name, value),
+            });
+        }
         Some(self.ordered_direct_construction(owner, Vec::new(), fields, pos))
     }
 
@@ -328,7 +371,7 @@ impl Lowerer<'_> {
     }
 }
 
-fn direct_constructor(class: &DartClass, ctor: &DartCtor) -> bool {
+pub(super) fn direct_constructor(class: &DartClass, ctor: &DartCtor) -> bool {
     use super::ast::ParamFormal;
     use std::collections::BTreeSet;
 
@@ -340,22 +383,48 @@ fn direct_constructor(class: &DartClass, ctor: &DartCtor) -> bool {
         || ctor.is_factory
         || ctor.body.is_some()
         || ctor.redirect.is_some()
-        || !ctor.initializers.is_empty()
-        || ctor
-            .params
-            .iter()
-            .any(|param| param.formal != ParamFormal::This)
+        || ctor.params.iter().any(|param| {
+            param.formal != ParamFormal::This
+                || (param.is_optional
+                    && constructor_default(class, param, &DartExpr::Null).is_none())
+        })
     {
         return false;
+    }
+    let mut inits = BTreeMap::new();
+    for init in &ctor.initializers {
+        let Some((name, expr)) = field_initializer(init) else {
+            return false;
+        };
+        if !is_simple_const_init(expr) {
+            return false;
+        }
+        let _ = inits.insert(name, expr);
     }
     let formals: BTreeSet<_> = ctor
         .params
         .iter()
         .map(|param| param.name.as_str())
         .collect();
-    let mut fields = class.fields.iter().filter(|field| !field.is_static);
-    fields.clone().count() == formals.len()
-        && fields.all(|field| field.init.is_none() && formals.contains(field.name.as_str()))
+    class.fields.iter().filter(|f| !f.is_static).all(|field| {
+        let name = field.name.as_str();
+        formals.contains(name)
+            || inits.contains_key(name)
+            || field.init.as_ref().is_some_and(is_simple_const_init)
+            || matches!(field.ty, Some(super::ast::DartType::Nullable(_)))
+    })
+}
+
+fn is_simple_const_init(expr: &DartExpr) -> bool {
+    match expr {
+        DartExpr::Bool(_)
+        | DartExpr::Int(_)
+        | DartExpr::Float(_)
+        | DartExpr::Str(_)
+        | DartExpr::Null => true,
+        DartExpr::Unary { op, operand } if op == "-" || op == "!" => is_simple_const_init(operand),
+        _ => false,
+    }
 }
 
 fn bind_constructor_arguments<'a>(
