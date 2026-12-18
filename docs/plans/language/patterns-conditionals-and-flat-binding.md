@@ -24,7 +24,7 @@ Tick an item only with a corpus regression that passes under GC, ARC and wasm32.
 
 ### `min` and `max`: checker and backends
 
-- [x] (SHA) A mixed call is rejected naming the function and both types: "`min` needs two values of one numeric type: got int and float" [BUILTIN-MIN-MAX-TYPE]. Check: `src/osprey/examples/failscompilation/ml_sized_mixed_width.ospo` pins that wording (`int32`/`int`, `uint8`/`float`, `int`/`float`, plus same-type calls that stay accepted).
+- [x] `d5762a6b6` A mixed call is rejected naming the function and both types: "`min` needs two values of one numeric type: got int and float" [BUILTIN-MIN-MAX-TYPE]. Check: `src/osprey/examples/failscompilation/ml_sized_mixed_width.ospo` pins that wording (`int32`/`int`, `uint8`/`float`, `int`/`float`, plus same-type calls that stay accepted).
 - [ ] Constant folding of two literal arguments, NaN and signed zeros included [ARITH-EFFECT-CONST].
 - [ ] GPU (`src/toolchain/crates/osprey-codegen/src/gpu_device/numeric.rs`): a kernel may call or name both; WGSL `min` and `max` leave NaN undefined, so the device form selects explicitly and the device result equals the host's [BUILTIN-MIN-MAX-VALUE].
 - [ ] Python frontend: `min(a, b)` and `max(a, b)` resolve to the builtins unless shadowed; one argument, three arguments, `key=` and `default=` are rejected with a diagnostic naming the two-argument form.
