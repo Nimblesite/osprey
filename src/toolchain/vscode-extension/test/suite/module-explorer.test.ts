@@ -102,7 +102,8 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
       "src/more.osp": "namespace app;\n\n\nmodule Extra {\n    export fn two() = 2\n    export type Shape = Circle | Square\n}\n\nextern fn strlen(s: string) -> int\n\nlet total = 0\n",
       "src/script.osp": "namespace app;\n\n// Notes kept beside the code, in no module.\n",
     });
-    const tree = provider([root], ["@org/left", "@org/right"]);
+    // The real server's hover is compared whole, so it gets as long as it needs; the 300 ms limit has its own test.
+    const tree = provider([root], ["@org/left", "@org/right"], { hoverLimitMs: 60_000 });
     const [node] = await tree.getChildren();
     assert.ok(node, "the project node");
     assert.strictEqual(node.label, path.basename(root));

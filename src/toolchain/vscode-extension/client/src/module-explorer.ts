@@ -205,6 +205,8 @@ export interface ModuleExplorerDeps {
   /** Whether this project has unsaved edits the compiler cannot see. */
   hasUnsavedEdits(root: string): boolean;
   trusted(): boolean;
+  /** How long a row waits for the editor's hover; {@link HOVER_LIMIT_MS} unless set. */
+  hoverLimitMs?: number;
 }
 
 const HOVER_SEPARATOR = "\n\n---\n\n";
@@ -238,10 +240,31 @@ async function editorHover(node: ModuleNode): Promise<string | undefined> {
   return hovers.length ? hoverText(hovers) : undefined;
 }
 
+/** How long a row waits for the editor's hover before showing its own kind and name (#600). */
+const HOVER_LIMIT_MS = 300;
+
+/** `work`'s answer, or `undefined` once `limit` milliseconds pass first. */
+function within<T>(work: Promise<T | undefined>, limit: number): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>((resolve) => { timer = setTimeout(() => resolve(undefined), limit); });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
+/** A hover is reused while its file is unchanged: the row's id and the file's modification time. */
+function hoverKey(node: ModuleNode): string {
+  const file = node.location?.file ?? "";
+  try {
+    return `${node.id}\n${fs.statSync(file).mtimeMs}`;
+  } catch {
+    return `${node.id}\n`;
+  }
+}
+
 /** The tree; a project's children load on expansion and reload on refresh. */
 export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
   private readonly changed = new EventEmitter<ModuleNode | undefined>();
   private readonly loaded = new Map<string, Promise<ModuleNode[]>>();
+  private readonly hovers = new Map<string, Promise<string | undefined>>();
   readonly onDidChangeTreeData: Event<ModuleNode | undefined> = this.changed.event;
 
   sortOrder: SortOrder = "alphabetical";
@@ -264,6 +287,7 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
 
   refresh(): void {
     this.loaded.clear();
+    this.hovers.clear();
     this.changed.fire(undefined);
   }
 
@@ -286,9 +310,17 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
     return item;
   }
 
-  /** A code element's hover is the editor's hover at its name, or its kind and name when the editor has none. */
+  /**
+   * A code element's hover is the editor's hover at its name, or its kind and name when the editor has none or is
+   * slower than {@link HOVER_LIMIT_MS}. An answer is kept for its unchanged file, so a late one shows next time (#600).
+   */
   async resolveTreeItem(item: TreeItem, node: ModuleNode): Promise<TreeItem> {
-    if (hoversInEditor(node)) item.tooltip = await editorHover(node).then((hover) => (hover ? new MarkdownString(hover) : node.tooltip));
+    if (!hoversInEditor(node)) return item;
+    const key = hoverKey(node);
+    const answer = this.hovers.get(key) ?? editorHover(node).catch(() => undefined);
+    this.hovers.set(key, answer);
+    const hover = await within(answer, this.deps.hoverLimitMs ?? HOVER_LIMIT_MS);
+    item.tooltip = hover ? new MarkdownString(hover) : node.tooltip;
     return item;
   }
 
