@@ -250,14 +250,22 @@ function workspaceRoot(): string {
 function copyExamples(workspace: string): void {
   const source = process.env.OSPREY_VSIX_SOURCE_EXTENSION;
   assert.ok(source, "Installed VSIX runner must name the source checkout");
+  const examplesRoot = path.join(
+    source,
+    "..",
+    "..",
+    "..",
+    "target",
+    "downstream",
+    "osprey-examples",
+    "src",
+    "osprey",
+    "examples",
+  );
   for (const [from, to] of COPIES) {
-    fs.cpSync(
-      path.join(source, "..", "..", "osprey", "examples", from),
-      path.join(workspace, to),
-      {
-        recursive: true,
-      },
-    );
+    fs.cpSync(path.join(examplesRoot, from), path.join(workspace, to), {
+      recursive: true,
+    });
   }
 }
 
