@@ -40,6 +40,9 @@ Sub-issues of the review umbrella [#345](https://github.com/Nimblesite/osprey/is
 - [x] [#649](https://github.com/Nimblesite/osprey/issues/649): ML: a record update on a field (`one.inner(gap = 4)`) parses; the parser binds the field to a fresh name (668f82c0b, [FLAVOR-ML-RECORD-UPDATE-FIELD]).
 - [ ] [#433](https://github.com/Nimblesite/osprey/issues/433): Python flavor: a name assigned in both branches of an `if` can be read after it.
 - [ ] [#345](https://github.com/Nimblesite/osprey/issues/345): the remaining rows of the umbrella's table, each reproduced or struck out.
+  - [x] LSP test-shadow detection: a parameter or `let` named `test` shadows the built-in in its scope, so no phantom editor tests ([TESTING-SHADOWING]).
+  - [x] Nested constructor patterns (`P(X(n))`) work on HEAD; struck out.
+  - [x] `Result` values in lists work on HEAD; maps and channels are still refused by name (a feature).
 
 ## 4. Collections
 

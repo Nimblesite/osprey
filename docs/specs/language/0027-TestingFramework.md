@@ -76,6 +76,9 @@ A file that shadows `test` declares no test cases, so the editor surfaces none
 either: static discovery (`[TESTING-LIST]`), the test-case hover
 (`[TESTING-DOC-HOVER]`), and skip warnings (`[TESTING-SKIP-WARNING]`) all treat
 its `test(...)` calls as ordinary calls to the user's own function.
+A parameter or `let` named `test` shadows it the same way, inside its own
+scope only: a function or lambda with a `test` parameter, or a block with a
+`let test`, contributes no cases, while its siblings keep theirs.
 
 ### Arithmetic in tests — `[TESTING-ARITH-POLICY]`
 
