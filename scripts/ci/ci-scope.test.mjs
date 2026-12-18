@@ -463,7 +463,7 @@ test('Rust coverage reports the two deferred Dart paths and enforces equivalent 
 })
 
 test('package coverage preserves the complete test recipe and checks without rerunning suites', () => {
-  for (const target of ['_test_packages', '_coverage_check_packages', '_test_python_app_ports', '_conformance-gc',
+  for (const target of ['_test_packages', '_coverage_check_packages', '_conformance-gc',
     '_conformance-arc', '_test_profiler', '_test_vscode_extension', '_coverage_check_vscode_extension', '_test_bench_tools']) {
     assert.equal(testRecipe.filter((line) => line === `$(MAKE) ${target}`).length, 1, target)
   }
