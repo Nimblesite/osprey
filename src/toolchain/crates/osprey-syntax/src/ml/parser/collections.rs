@@ -1,5 +1,5 @@
 //! ML collections parsing.
-use super::{MlExpr, MlField, MlType, Parser, TokKind};
+use super::{MlExpr, MlField, MlItem, MlType, Parser, Position, TokKind};
 
 impl Parser<'_> {
     /// Parse the first expression before distinguishing a list from a map.
@@ -22,7 +22,7 @@ impl Parser<'_> {
         self.list_tail(first, open)
     }
 
-    fn list_tail(&mut self, first: MlExpr, open: super::Position) -> MlExpr {
+    fn list_tail(&mut self, first: MlExpr, open: Position) -> MlExpr {
         let mut items = vec![first];
         while self.more_in_list(&TokKind::RBracket) {
             items.push(self.expr(0));
@@ -94,6 +94,26 @@ impl Parser<'_> {
             name,
             type_args,
             fields,
+        }
+    }
+
+    /// `recv.field(f = v)` updates the record a field access reads. It binds
+    /// the access to a fresh name and updates that name, so it needs no new
+    /// AST node ([FLAVOR-ML-RECORD-UPDATE-FIELD]).
+    pub(in crate::ml) fn field_update(&mut self, receiver: MlExpr, pos: Position) -> MlExpr {
+        let name = format!("__update_{}_{}", pos.line, pos.column);
+        let update = self.inline_record(name.clone(), Vec::new());
+        MlExpr::Block {
+            items: vec![MlItem::Binding {
+                mutable: false,
+                name,
+                params: Vec::new(),
+                uncurried: false,
+                body: receiver,
+                pos,
+            }],
+            value: Some(Box::new(update)),
+            pos: Some(pos),
         }
     }
 

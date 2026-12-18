@@ -87,6 +87,9 @@ impl Parser<'_> {
                 func = self.inline_record(name, type_args);
             }
         }
+        if matches!(func, MlExpr::Field { .. }) && self.at_inline_record() {
+            func = self.field_update(func, pos);
+        }
         if record_head(&func).is_some() && self.glued() && self.at_type_application() {
             let args = match self.ty_generic_args(String::new()) {
                 MlType::App { args, .. } => args,

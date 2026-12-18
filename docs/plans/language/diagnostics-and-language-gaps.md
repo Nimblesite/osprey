@@ -36,6 +36,7 @@ Sub-issues of the review umbrella [#345](https://github.com/Nimblesite/osprey/is
 - [ ] [#652](https://github.com/Nimblesite/osprey/issues/652): ML: a single typed lambda parameter needs parentheses (`\p : P =>`; accepting it is a surface decision).
   - [x] Until then it is refused once at the `:` with the parenthesised spelling ([FLAVOR-ML-LAMBDA-TYPED-PARAM]).
 - [ ] [#648](https://github.com/Nimblesite/osprey/issues/648): `?:` on an `Option` (a feature: [PATTERN-RESULT-DEFAULT] takes only a `Result`). Its message now says what to do; it still cascades into a type mismatch and an `Option` exhaustiveness error that should be suppressed.
+- [x] [#649](https://github.com/Nimblesite/osprey/issues/649): ML: a record update on a field (`one.inner(gap = 4)`) parses; the parser binds the field to a fresh name ([FLAVOR-ML-RECORD-UPDATE-FIELD]).
 - [ ] [#433](https://github.com/Nimblesite/osprey/issues/433): Python flavor: a name assigned in both branches of an `if` can be read after it.
 - [ ] [#345](https://github.com/Nimblesite/osprey/issues/345): the remaining rows of the umbrella's table, each reproduced or struck out.
 

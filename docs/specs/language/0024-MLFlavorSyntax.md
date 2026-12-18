@@ -521,6 +521,11 @@ Uppercase heads lower to `Expr::TypeConstructor`. A lowercase inline head is a
 non-destructive record update and lowers to `Expr::Update`.
 The legal type name `_` also constructs: `_(x = 1)` is a record construction, while `_` in a pattern is still a wildcard.
 
+`[FLAVOR-ML-RECORD-UPDATE-FIELD]` A field access may head an update:
+`one(inner = one.inner(gap = 4))` updates the record `one.inner` holds, at any
+depth. The parser binds the field access to a fresh name and updates that name,
+so it adds no AST node.
+
 `[FLAVOR-ML-RECORD-ANON]` A headless brace literal is an anonymous record
 ([TYPE-RECORD-ANON](0004-TypeSystem.md#anonymous-records--type-record-anon)),
 written ML-style with `=` between field and value. Braces are unambiguous in

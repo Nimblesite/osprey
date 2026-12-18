@@ -81,5 +81,30 @@ presets () =
     base = Exhibited(preset = 0, name = "x")
     "${(pickPreset (base, 3)).preset} ${(pickPreset (base, 0)).preset} ${(pickPreset (base, 9)).name}"
 
+(** #649: a record update on a field (`one.inner(gap = 4)`) updates the
+    record that field holds, at any depth and inside another update. *)
+type Inner =
+    gap : int
+    tag : string
+
+type Outer =
+    inner : Inner
+    count : int
+
+type Deep =
+    outer : Outer
+
+widened (one : Outer) = one(inner = one.inner(gap = 4))
+
+deeper (d : Deep) = d(outer = d.outer(inner = d.outer.inner(gap = 11, tag = "z"), count = 2))
+
+nested () =
+    one = Outer(inner = Inner(gap = 1, tag = "q"), count = 0)
+    deep = deeper (Deep(outer = one))
+    alone = one.inner(tag = "r")
+    stepped = Step(params = [1], held = Two(sum = [2], step = 1))
+    moved = stepped.held(step = 8)
+    "${(widened one).inner.gap} ${(widened one).inner.tag} ${one.inner.gap} ${deep.outer.inner.gap} ${deep.outer.inner.tag} ${deep.outer.count} ${alone.tag} ${alone.gap} ${moved.step} ${length moved.sum}"
+
 tree = Tabs<Act>(tabs = [Tab<Act>(name = "t", child = Leaf<Act>(label = "a"))])
-print "${labelOf tree} ${held ()} ${presets ()}"
+print "${labelOf tree} ${held ()} ${presets ()} ${nested ()}"
