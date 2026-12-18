@@ -435,20 +435,25 @@ async fn answer(engine: &OspreyEngine, query: Query, cancel: CancellationToken) 
 /// Why Format Document changed nothing, at the first line the formatter could
 /// not read (`line:column: message`), so the editor can say so (#607).
 fn format_failed(errors: &[String]) -> HandlerResult {
+    HandlerResult::Err(JsonRpcError::new(REQUEST_FAILED, format_failure(errors)))
+}
+
+/// The message: a line the author can fix, or the formatter's own refusal,
+/// which no edit of theirs mends.
+fn format_failure(errors: &[String]) -> String {
     let first = errors.first().map_or("", String::as_str);
-    let reason = match first.splitn(3, ':').collect::<Vec<_>>().as_slice() {
+    match first.splitn(3, ':').collect::<Vec<_>>().as_slice() {
         [line, column, message] if line.parse::<u32>().is_ok() && column.parse::<u32>().is_ok() => {
-            format!("line {line}, column {column}:{message}")
+            format!(
+                "Format Document left this file unchanged: line {line}, column {column}:{}. Fix that line, then format again.",
+                message.trim_end_matches('.')
+            )
         }
-        _ => first.to_owned(),
-    };
-    HandlerResult::Err(JsonRpcError::new(
-        REQUEST_FAILED,
-        format!(
-            "Format Document left this file unchanged: {}. Fix that line, then format again.",
-            reason.trim_end_matches('.')
+        _ => format!(
+            "Format Document left this file unchanged: {}.",
+            first.trim_end_matches('.')
         ),
-    ))
+    }
 }
 
 fn result(value: Value) -> HandlerResult {

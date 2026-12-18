@@ -42,6 +42,14 @@ async fn formatting_reindents_the_open_document() {
             "{message}"
         );
     }
+    // The formatter refusing its own output is no line of the author's.
+    let declined = format_failure(&[osprey_fmt::DECLINED.to_owned()]);
+    assert!(
+        declined.starts_with("Format Document left this file unchanged: formatter declined")
+            && !declined.contains("Fix that line")
+            && !declined.contains(".."),
+        "{declined}"
+    );
     h.shutdown_and_exit().await;
 }
 
