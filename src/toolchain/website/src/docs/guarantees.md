@@ -75,6 +75,8 @@ It prints `half 200 = 100` and `quarter 200 = 50`. Now change one literal, `scal
 percent.ospml:16:27: bounded/out-of-range: argument `p` to `scale` is in [150, 150], outside [0, 100]
 ```
 
+{{ capture("/assets/images/guides/guarantees-range-refused.png", "percent.ospml declares scale with @bound p in 0..100, then half and quarter. The terminal runs the project, which prints scale 50 200 = 100, half 200 = 100 and quarter 200 = 50, then checks a copy whose quarter calls scale (150, total): it is refused at line 16, column 27 with bounded/out-of-range, 150 outside 0 to 100.", "The example runs; one changed literal and the compiler refuses the call at its line.", 1440, 770) }}
+
 The checker follows `+`, `-` and `*` through bounded parameters with interval arithmetic. Inside a function whose own `p` is bounded `0..50`, `scale (p + 10, total)` is in `[10, 60]` and accepted; bound that `p` `0..95` instead and the same call is refused as `[10, 105]`.
 
 The same rules hold in every [syntax flavor](/docs/flavors/), behind that flavor's own comment marker:
@@ -167,6 +169,8 @@ percent.ospml:11:8: bounded/unknown: argument `most` to `scale` has no bound
 2. **Pass a literal directly.** Replace a local constant (`most = 25; scale (most, total)`) with the literal (`scale (25, total)`).
 3. **Produce the value through a promised effect.** Declare `// @ensures result in 0..100` on an effect operation so `scale (perform Ledger.withdraw total, total)` is proved in range (see [Example 2](#example-2-an-effect-that-promises-its-answer)).
 4. **Validate dynamic input outside the checked core.** When a value comes from user input, a builtin such as `min`/`max`, or a field, keep the runtime check in an ordinary `hm` caller module that imports the bounded leaf module (below).
+
+{{ capture("/assets/images/guides/guarantees-unknown-fixed.png", "percent.ospml with a checked function whose match tests total before calling scale (total, 4). Without a bound on total the check is refused with bounded/unknown at line 20; with // @bound total in 0..100 above the function, the same project checks ok.", "A runtime test does not give a value a range; bounding the caller's parameter does.", 1440, 724) }}
 
 ## `@bound` syntax, rebinding, and bounding an index
 
