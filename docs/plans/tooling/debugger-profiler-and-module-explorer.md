@@ -102,7 +102,8 @@ Osprey pins `lspkit`, `lspkit-server` and `lsp-profiler` at 0.10.1 and `@nimbles
 - [x] `1208ca004` The language server answers a Format Document it cannot do with an error naming the line and why, not a silent null (`formatting_reindents_the_open_document`, [#607](https://github.com/Nimblesite/osprey/issues/607)).
 - [ ] Format Document repairs a declaration indented one level too deep when there is one reading, and formats the rest when there is not ([#607](https://github.com/Nimblesite/osprey/issues/607)).
 - [x] `0d19d0f8d` A syntax error never brings "remove `export`" advice on the lines after it (`a_wrong_indent_never_advises_removing_a_needed_export`, [#607](https://github.com/Nimblesite/osprey/issues/607)).
-- [ ] A wrong ML indent reports one error at that line, naming the expected indent, with a quick fix that applies it ([#607](https://github.com/Nimblesite/osprey/issues/607)).
+- [x] `c0c00bb64` A line indented one level too deep reports one error, at that line: the block under it no longer adds an error per line (`a_wrong_indent_never_advises_removing_a_needed_export`, `ml_layout_inconsistent_indent` golden, [#607](https://github.com/Nimblesite/osprey/issues/607)).
+- [ ] That error names the expected indent and offers a quick fix that applies it ([#607](https://github.com/Nimblesite/osprey/issues/607)).
 - [ ] Drill into a dependency's namespaces and types, path dependencies linked to their project, and the Add/Remove/Update/Lock menu commands ([#497](https://github.com/Nimblesite/osprey/issues/497) items 3 to 5).
 - [ ] CI runs `--check` and `--source-graph` over every example project ([#614](https://github.com/Nimblesite/osprey/issues/614)). All 120 projects that 0.44.0 accepts have a source graph.
 - [x] `5c708dabe` Record literals typed by context check, run and graph alike in ML and TypeScript (`every_flavor_reads_a_contextual_record_alike_in_check_run_and_source_graph`).
