@@ -13,18 +13,6 @@ mod signatures;
 mod tests;
 const WILDCARD_PARAM: &str = "_";
 
-/// Strip one doc-comment line's leading whitespace, its `///`/`//!` marker, and
-/// one optional following space — leaving the prose. Implements
-/// [DOC-SIGIL-DEFAULT].
-fn strip_doc_line(line: &str) -> &str {
-    let t = line.trim_start();
-    let rest = t
-        .strip_prefix("///")
-        .or_else(|| t.strip_prefix("//!"))
-        .unwrap_or(line);
-    rest.strip_prefix(' ').unwrap_or(rest)
-}
-
 /// Holds the source bytes so node text can be sliced during lowering.
 #[derive(Debug)]
 pub(crate) struct Lowerer<'a> {
@@ -92,7 +80,10 @@ impl<'a> Lowerer<'a> {
     /// Both sigils differ only in which node kind carries them.
     fn doc_of_kind(&self, node: Node<'_>, kind: &str, scope: DocScope) -> Option<DocComment> {
         let text = self.text(self.first_child_of_kind(node, kind)?);
-        let body: Vec<&str> = text.lines().map(strip_doc_line).collect();
+        let body: Vec<&str> = text
+            .lines()
+            .map(crate::docparse::strip_slash_doc_line)
+            .collect();
         Some(crate::docparse::parse_doc(&body.join("\n"), scope))
     }
 

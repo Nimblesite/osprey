@@ -51,7 +51,7 @@ impl Lowerer<'_> {
     }
 
     fn parsed_doc(&self, span: Span, scope: DocScope) -> DocComment {
-        crate::docparse::parse_doc(&clean(self.text(span)), scope)
+        crate::docparse::parse_doc(&crate::docparse::clean_block_doc(self.text(span)), scope)
     }
 }
 
@@ -64,22 +64,4 @@ fn doc_slot(statement: &mut Stmt) -> Option<&mut Option<DocComment>> {
         | Stmt::Effect { doc, .. } => Some(doc),
         _ => None,
     }
-}
-
-/// A `/** … */` comment's text without its delimiters and line-leading `*`.
-fn clean(comment: &str) -> String {
-    let body = comment
-        .strip_prefix("/**")
-        .and_then(|rest| rest.strip_suffix("*/"))
-        .unwrap_or(comment);
-    body.lines()
-        .map(|line| {
-            let line = line.trim_start();
-            let line = line.strip_prefix('*').unwrap_or(line);
-            line.strip_prefix(' ').unwrap_or(line).trim_end()
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-        .trim()
-        .to_owned()
 }
