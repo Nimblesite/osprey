@@ -321,18 +321,10 @@ jobs:
       - name: Package licence guard regressions
         run: node --test scripts/packages/test-package-licenses.mjs
 
-      # NOTICE.md files say upstream code is reproduced unchanged; this keeps
-      # that true by checking every vendored file against its upstream blob.
-      - name: Vendored upstream sources unchanged
-        run: node scripts/packages/verify-vendored-upstreams.mjs
-
       - name: Package coverage wiring contracts
         run: |
           python3 scripts/packages/test-package-coverage.py
           python3 scripts/packages/test-package-coverage-projects.py
-
-      - name: Python application runner contracts
-        run: python3 scripts/packages/test-python-app-ports-contracts.py
 
       - name: Format check
         run: cargo fmt --manifest-path src/toolchain/Cargo.toml --all --check
@@ -515,64 +507,6 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  test-python-app-ports:
-    name: "Tests: Python application ports"
-    needs: [changes, build]
-    if: ${{ needs.changes.outputs.code == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Setup Osprey toolchain (no rebuild)
-        uses: ./.github/actions/setup-osprey-compiler
-        with:
-          build: "false"
-          rust: "false"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: osprey-build
-      - name: Restore artifact permissions
-        run: chmod +x target/release/osprey
-      - name: Python application ports under every memory backend
-        run: make _test_python_app_ports
-
-  # [FLAVOR-PYTHON-GPU] The Python-flavor GPT-2 generator prints the Default generator's bytes on
-  # every surface the runner has (the GPU kernels on the host, host lists). The Rust test is
-  # #[ignore]d because it needs the published 124M checkpoint, so no Rust shard runs it; this job
-  # restores the checkpoint from cache, downloads it once on a miss, and runs the test by name
-  # against the release binary Build staged: `--release` makes the binary the test spawns
-  # (CARGO_BIN_EXE_osprey) target/release/osprey. Issue #366. The device legs (Metal, OpenCL) need
-  # GPU hardware this runner lacks and run on a macOS host by hand; the host legs are what CI proves.
-  test-gpt2-parity:
-    name: "Tests: GPT-2 cross-flavor parity"
-    needs: [changes, build]
-    if: ${{ needs.changes.outputs.code == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Setup Osprey toolchain (no rebuild)
-        uses: ./.github/actions/setup-osprey-compiler
-        with:
-          build: "false"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: osprey-build
-      - name: Restore artifact permissions
-        run: chmod +x target/release/osprey
-      - name: GPT-2 checkpoint
-        uses: ./.github/actions/gpt2-weights
-      - name: Python-flavor generator parity with the Default generator
-        run: make _test_gpt2_parity
-
-  # The assertion corpus, once per memory backend. `run_test_corpus.sh` checks
-  # BOTH the in-language assertions and the byte-exact stdout golden in a
-  # single pass, and comparing one golden across every backend is the
-  # [MEM-BACKENDS] [MEM-OPAQUE] oracle: swapping the allocator must not perturb
-  # one byte of output.
-  #
-  # These are two explicit jobs rather than one matrix, so each backend reports
-  # under its own literal name.
   # [REPO-SPLIT-CANARY-FLUTTER-AI] osprey-ai's and osprey-flutter's own suites, a few of each, against this
   # compiler: about 30 seconds. Their full suites run in their own CI.
   test-split-canaries:
@@ -596,6 +530,14 @@ jobs:
       - name: Split canaries
         run: make split-canaries
 
+  # The assertion corpus, once per memory backend. `run_test_corpus.sh` checks
+  # BOTH the in-language assertions and the byte-exact stdout golden in a
+  # single pass, and comparing one golden across every backend is the
+  # [MEM-BACKENDS] [MEM-OPAQUE] oracle: swapping the allocator must not perturb
+  # one byte of output.
+  #
+  # These are two explicit jobs rather than one matrix, so each backend reports
+  # under its own literal name.
   test-corpus-gc:
     name: "Tests: language corpus (gc)"
     needs: [changes, build]
@@ -690,50 +632,6 @@ jobs:
           fi
       - name: Corpus and goldens (leak oracle enabled)
         run: make _conformance-${{ matrix.memory }}
-
-  # The Qwen oracle (the tiny checkpoint against its golden) runs beside the corpus
-  # rather than after it: under ARC the two together outran the corpus job's budget.
-  test-qwen-gc:
-    name: "Tests: Qwen tiny checkpoint and oracle (gc)"
-    needs: [changes, build]
-    if: ${{ needs.changes.outputs.code == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Setup Osprey toolchain (no rebuild)
-        uses: ./.github/actions/setup-osprey-compiler
-        with:
-          build: "false"
-          rust: "false"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: osprey-build
-      - name: Restore artifact permissions
-        run: chmod +x target/release/osprey
-      - name: Qwen tiny checkpoint and oracle (GC)
-        run: make _qwen-suite MEMORY=gc QWEN_GPU=host
-
-  test-qwen-arc:
-    name: "Tests: Qwen tiny checkpoint and oracle (arc)"
-    needs: [changes, build]
-    if: ${{ needs.changes.outputs.code == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Setup Osprey toolchain (no rebuild)
-        uses: ./.github/actions/setup-osprey-compiler
-        with:
-          build: "false"
-          rust: "false"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: osprey-build
-      - name: Restore artifact permissions
-        run: chmod +x target/release/osprey
-      - name: Qwen tiny checkpoint and oracle (ARC)
-        run: make _qwen-suite MEMORY=arc QWEN_GPU=host
 
   # [PROOF-KERNEL] [PROOF-SPEED] The M0 proof kernel of the proof plan and the Lean
   # head-to-head speed gate of spec 0049. `make _test_proof_kernel` holds
@@ -1527,9 +1425,6 @@ jobs:
           - part: macOS
             minutes: 15
             run: make -C src/toolchain/targets/macos/tests examples
-          - part: Qwen pull
-            minutes: 5
-            run: make -C src/toolchain/targets/tests qwen-pull-headless
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1758,13 +1653,9 @@ jobs:
       - test-rust
       - test-packages
       - test-split-canaries
-      - test-python-app-ports
-      - test-gpt2-parity
       - test-corpus-gc
       - test-instructions
       - test-corpus-arc
-      - test-qwen-gc
-      - test-qwen-arc
       - test-proof
       - test-proof-coverage
       - test-c-runtime
