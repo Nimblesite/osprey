@@ -94,7 +94,7 @@ Osprey pins `lspkit`, `lspkit-server` and `lsp-profiler` at 0.10.1 and `@nimbles
 - [ ] The language server answers a declaration's hover without waiting for whole-project analysis ([#600](https://github.com/Nimblesite/osprey/issues/600)).
 - [x] `e7646af39` Dependencies is a project's first child; a dependency warns only for a real finding and otherwise has the coloured package icon; its hover gives lock state, version, role, constraint, local checkout and findings ([#497](https://github.com/Nimblesite/osprey/issues/497) items 1, 2 and 6).
 - [x] `d5d7b5334` A dependency's menu opens its own entry in `osprey.toml` ([#497](https://github.com/Nimblesite/osprey/issues/497) item 5).
-- [x] (SHA) A dependency with a local checkout reveals that folder in the file manager and copies its path ([#497](https://github.com/Nimblesite/osprey/issues/497) item 5).
+- [x] `bcfc023e7` A dependency with a local checkout reveals that folder in the file manager and copies its path ([#497](https://github.com/Nimblesite/osprey/issues/497) item 5).
 - [ ] Drill into a dependency's namespaces and types, path dependencies linked to their project, and the Add/Remove/Update/Lock menu commands ([#497](https://github.com/Nimblesite/osprey/issues/497) items 3 to 5).
 - [ ] CI runs `--check` and `--source-graph` over every example project ([#614](https://github.com/Nimblesite/osprey/issues/614)). All 120 projects that 0.44.0 accepts have a source graph.
 - [x] `5c708dabe` Record literals typed by context check, run and graph alike in ML and TypeScript (`every_flavor_reads_a_contextual_record_alike_in_check_run_and_source_graph`).
