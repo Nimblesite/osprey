@@ -145,6 +145,23 @@ function declarationNodes(parent: ModuleNode, items: readonly Declaration[]): Mo
 }
 
 
+/** The first `file:line:` the compiler reported, as a place to open. */
+const REPORTED_LINE = /^(.+?):(\d+):/m;
+
+/** "Analysis failed", opening the first line the compiler named, when it named one (#598). */
+function analysisFailed(project: ProjectNode, error: string): ModuleNode {
+  const row = stateNode(project, "analysis", "Analysis failed", error);
+  const [, file, line] = REPORTED_LINE.exec(error) ?? [];
+  return file && line ? { ...row, location: { file, line: Number(line), column: 0 } } : row;
+}
+
+/** A project whose analysis failed is red, collapsed or not (#598). */
+function markFailed(project: ProjectNode, children: readonly ModuleNode[]): boolean {
+  if (!children.some((child) => child.id === `${project.id}/analysis`)) return false;
+  Object.assign(project, { icon: "error", color: "list.errorForeground" });
+  return true;
+}
+
 /** The groups under one project, from what the compiler and package client answered. */
 export function projectChildren(
   project: ProjectNode, graph: Loaded<SourceGraph>, packages: Loaded<PackageGraph>,
@@ -155,7 +172,7 @@ export function projectChildren(
   const dependencies = attach(group("dependencies", "Dependencies", "package"), (self) =>
     dependencyNodes(self, packages, manifestConstraints(root)));
   if ("error" in graph) {
-    return [stateNode(project, "analysis", "Analysis failed", graph.error), dependencies];
+    return [analysisFailed(project, graph.error), dependencies];
   }
   const declarations = !graph.ok.sources.length
     ? [stateNode(project, "none", "No sources", "The compiler found none in this project.", "info")]
@@ -314,6 +331,7 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
     }
     const [graph, packages] = await Promise.all([this.deps.sourceGraph(root), this.deps.packageGraph(root)]);
     const children = projectChildren(project, graph, packages);
+    if (markFailed(project, children)) this.changed.fire(project);
     return this.deps.hasUnsavedEdits(root)
       ? [stateNode(project, "stale", "Unsaved edits are not analysed", "Save to refresh this project.", "warning"), ...children]
       : children;

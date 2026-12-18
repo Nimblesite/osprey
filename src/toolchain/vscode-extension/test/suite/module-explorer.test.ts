@@ -334,6 +334,22 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
     assert.deepStrictEqual(labels(groups), ["Analysis failed", "Dependencies"]);
     const failedGroup = present(groups[0], "the failed group");
     assert.ok(failedGroup.description?.includes("main.ospml"), failedGroup.description);
+    assert.deepStrictEqual([failedGroup.location?.file, failedGroup.location?.line], [path.join(broken, "src", "main.ospml"), 1],
+      "Analysis failed opens the first reported line (#598)");
+    const failedItem = tree.getTreeItem(present(node, "the broken project"));
+    assert.strictEqual((failedItem.iconPath as vscode.ThemeIcon).id, "error", "a project whose analysis failed is red, collapsed too (#598)");
+    assert.strictEqual(((failedItem.iconPath as vscode.ThemeIcon).color as vscode.ThemeColor).id, "list.errorForeground");
+
+    // A manifest the compiler cannot read opens at its own line.
+    const badManifest = project({ "osprey.toml": "[project]\nname = \"demo\"\nsource_roots = 5\n", "src/main.ospml": 'print "x"\n' });
+    const manifestTree = provider([badManifest], []);
+    const [manifestNode] = await manifestTree.getChildren();
+    const [manifestFailed] = await manifestTree.getChildren(present(manifestNode, "the bad-manifest project"));
+    assert.strictEqual(present(manifestFailed, "its failure row").label, "Analysis failed");
+    assert.deepStrictEqual([manifestFailed?.location?.file, manifestFailed?.location?.line], [path.join(badManifest, "osprey.toml"), 3]);
+    fs.rmSync(badManifest, { recursive: true, force: true });
+    const healthy = projectChildren({ id: "p", label: "p", projectRoot: "/p" }, { error: "The compiler answered no source graph." }, { ok: NO_LOCK([]) });
+    assert.strictEqual(healthy[0]?.location, undefined, "a failure naming no line opens nothing");
     const [state] = await tree.getChildren(present(groups[1], "the Dependencies group"));
     assert.ok(state, "the dependency state row");
     assert.strictEqual(state.label, "Dependencies unavailable");
