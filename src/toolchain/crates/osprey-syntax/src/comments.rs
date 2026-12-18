@@ -102,14 +102,7 @@ const fn syntax(flavor: Flavor) -> Syntax {
 /// Every comment of `source`, in source order.
 #[must_use]
 pub fn comments(source: &str, flavor: Flavor) -> Vec<Comment> {
-    let mut scanner = Scanner {
-        source,
-        bytes: source.as_bytes(),
-        at: 0,
-        syntax: syntax(flavor),
-        spans: Vec::new(),
-    };
-    scanner.code(false);
+    let scanner = scanned(source, flavor);
     let starts = line_starts(source.as_bytes());
     let located = |(from, to): (usize, usize)| {
         let text = source.get(from..to)?.trim_end_matches('\r').to_owned();
@@ -119,6 +112,31 @@ pub fn comments(source: &str, flavor: Flavor) -> Vec<Comment> {
         })
     };
     scanner.spans.into_iter().filter_map(located).collect()
+}
+
+/// Byte ranges of every comment and every string's literal text in `source`
+/// (#604): the prose of a flavor without a syntax-tree prose reader.
+pub(crate) fn prose_spans(source: &str, flavor: Flavor) -> Vec<std::ops::Range<usize>> {
+    let scanner = scanned(source, flavor);
+    scanner
+        .spans
+        .into_iter()
+        .chain(scanner.texts)
+        .map(|(from, to)| from..to)
+        .collect()
+}
+
+fn scanned(source: &str, flavor: Flavor) -> Scanner<'_> {
+    let mut scanner = Scanner {
+        source,
+        bytes: source.as_bytes(),
+        at: 0,
+        syntax: syntax(flavor),
+        spans: Vec::new(),
+        texts: Vec::new(),
+    };
+    scanner.code(false);
+    scanner
 }
 
 fn line_starts(bytes: &[u8]) -> Vec<usize> {
@@ -144,6 +162,8 @@ struct Scanner<'a> {
     syntax: Syntax,
     /// Byte range of each comment found.
     spans: Vec<(usize, usize)>,
+    /// Byte range of each string's literal text, outside its `${…}` holes.
+    texts: Vec<(usize, usize)>,
 }
 
 impl Scanner<'_> {
@@ -299,19 +319,25 @@ impl Scanner<'_> {
             fence.get(..1).unwrap_or_default()
         };
         self.step(close.len());
+        let mut text = self.at;
         while let Some(&byte) = self.bytes.get(self.at) {
             if self.starts(close) {
+                self.texts.push((text, self.at));
                 return self.step(close.len());
             } else if byte == b'\n' && !tripled && self.syntax.one_line.contains(&quote) {
-                return;
+                break;
             } else if !raw && self.syntax.holed.contains(&quote) && self.starts(b"${") {
+                self.texts.push((text, self.at));
                 self.step(2);
                 self.code(true);
                 self.step(1);
+                text = self.at;
             } else {
                 self.step(if byte == b'\\' && !raw { 2 } else { 1 });
             }
         }
+        // An unclosed string's text is prose up to where the scan stopped.
+        self.texts.push((text, self.at));
     }
 }
 

@@ -9,7 +9,7 @@ use std::ops::Range;
 use crate::Flavor;
 
 /// The byte ranges of `source` that are prose in `flavor`. TypeScript and Dart
-/// give their comments only; ML source that does not lex yields none, so a
+/// read theirs with the comment scanner; ML source that does not lex yields none, so a
 /// search over it stays as wide as before rather than hiding a real use.
 #[must_use]
 pub fn prose_ranges(source: &str, flavor: Flavor) -> Vec<Range<usize>> {
@@ -19,26 +19,8 @@ pub fn prose_ranges(source: &str, flavor: Flavor) -> Vec<Range<usize>> {
         Flavor::Python => crate::python::parse_python_tree(source)
             .map_or_else(|_| Vec::new(), |tree| nodes_of(&tree, &PYTHON_PROSE)),
         Flavor::Ml => crate::ml::prose_ranges(source),
-        Flavor::TypeScript | Flavor::Dart => comment_ranges(source, flavor),
+        Flavor::TypeScript | Flavor::Dart => crate::comments::prose_spans(source, flavor),
     }
-}
-
-/// Byte ranges of every comment of `source`, from the flavor-wide comment
-/// scanner, for a flavor without a prose tree reader (#604).
-fn comment_ranges(source: &str, flavor: Flavor) -> Vec<Range<usize>> {
-    let starts: Vec<usize> = std::iter::once(0)
-        .chain(source.match_indices('\n').map(|(at, _)| at + 1))
-        .collect();
-    crate::comments::comments(source, flavor)
-        .into_iter()
-        .filter_map(|comment| {
-            let line = usize::try_from(comment.position.line)
-                .ok()?
-                .checked_sub(1)?;
-            let start = starts.get(line)? + usize::try_from(comment.position.column).ok()?;
-            Some(start..start + comment.text.len())
-        })
-        .collect()
 }
 
 /// Default node kinds whose text is prose; an interpolation is its own node.

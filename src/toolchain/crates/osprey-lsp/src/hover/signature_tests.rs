@@ -94,7 +94,11 @@ fn keyword_help_never_answers_inside_a_comment_or_a_string() {
         ),
         (
             "file:///a.ts",
-            "// in a match comment\n/* in a block */\nconst k = 1;\n",
+            "// in a match comment\n/* in a block */\nconst s = \"in a match string\";\nconst t = `a ${s} in a match string`;\n",
+        ),
+        (
+            "file:///a.dart",
+            "// in a match comment\n/* in a block */\nvar s = 'in a match string';\n",
         ),
     ];
     for (uri, src) in cases {
