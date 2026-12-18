@@ -36,8 +36,30 @@ suite("package real subprocess protocol", () => {
   });
   test("a real process failure overrides printed success", async () => {
     await withProcess('console.log(JSON.stringify({status:0,lines:["success"]})); process.exitCode=17;', async (root, spawn) => {
-      await assert.rejects(runFrontendCommand("frontend", "--json add @org/package", root, spawn), /frontend failed/);
+      await assert.rejects(runFrontendCommand("frontend", "--json add @org/package", root, spawn), /package client failed/);
     });
+  });
+  test("a failed exit that answers a failing report keeps the client's own reason", async () => {
+    for (const code of [1, 2, 64]) {
+      const source = `process.stdin.resume(); console.log(JSON.stringify({status:${code},lines:["manifest.project.source-roots at 3:1"]})); console.log("status: ${code}"); process.exitCode=${code};`;
+      await withProcess(source, async (root, spawn) => {
+        const report = await runFrontendCommand("frontend", "--json tree --graph --project .", root, spawn);
+        assert.deepStrictEqual(report, { status: code, lines: ["manifest.project.source-roots at 3:1"] }, `exit ${code}`);
+      });
+    }
+  });
+  test("a client that is not installed says how to install it", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "osprey no client "));
+    try {
+      for (const missing of [path.join(root, "osprey-pkg"), "osprey-pkg-not-installed-anywhere"]) {
+        await assert.rejects(runFrontendCommand(missing, "--json tree --graph --project .", root), (error: Error) => {
+          assert.ok(error.message.includes(`\`${missing}\` was not found`), error.message);
+          assert.ok(error.message.includes("brew install nimblesite/tap/osprey-pkg"), error.message);
+          assert.ok(error.message.includes("osprey.packages.frontendPath"), error.message);
+          return true;
+        });
+      }
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
   });
   test("a child closing stdin early rejects without crashing the extension", async () => {
     await withProcess('process.exit(3);', async (root, spawn) => {

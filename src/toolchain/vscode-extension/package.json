@@ -257,6 +257,84 @@
         "icon": "$(debug-stop)"
       },
       {
+        "command": "osprey.modules.build",
+        "title": "Build",
+        "category": "Osprey Modules",
+        "icon": "$(tools)"
+      },
+      {
+        "command": "osprey.modules.run",
+        "title": "Run",
+        "category": "Osprey Modules",
+        "icon": "$(play)"
+      },
+      {
+        "command": "osprey.modules.debug",
+        "title": "Debug",
+        "category": "Osprey Modules",
+        "icon": "$(debug-alt)"
+      },
+      {
+        "command": "osprey.modules.test",
+        "title": "Test",
+        "category": "Osprey Modules",
+        "icon": "$(beaker)"
+      },
+      {
+        "command": "osprey.modules.check",
+        "title": "Check",
+        "category": "Osprey Modules",
+        "icon": "$(check-all)"
+      },
+      {
+        "command": "osprey.modules.openManifest",
+        "title": "Open osprey.toml",
+        "category": "Osprey Modules",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "osprey.modules.findReferences",
+        "title": "Find All References",
+        "category": "Osprey Modules",
+        "icon": "$(references)"
+      },
+      {
+        "command": "osprey.modules.rename",
+        "title": "Rename Symbol",
+        "category": "Osprey Modules",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "osprey.modules.copyName",
+        "title": "Copy Name",
+        "category": "Osprey Modules",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "osprey.modules.copyPath",
+        "title": "Copy Path",
+        "category": "Osprey Modules",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "osprey.modules.revealInExplorer",
+        "title": "Reveal in Explorer View",
+        "category": "Osprey Modules",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "osprey.modules.revealInOS",
+        "title": "Reveal in File Manager",
+        "category": "Osprey Modules",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "osprey.modules.managePackagesFor",
+        "title": "Manage Packages",
+        "category": "Osprey Modules",
+        "icon": "$(package)"
+      },
+      {
         "command": "osprey.profiler.profileStart",
         "title": "Start Profiling",
         "category": "Osprey",
@@ -416,6 +494,58 @@
           "when": "resourceLangId == osprey || resourceLangId == osprey-ml"
         },
         {
+          "command": "osprey.modules.build",
+          "when": "false"
+        },
+        {
+          "command": "osprey.modules.run",
+          "when": "false"
+        },
+        {
+          "command": "osprey.modules.debug",
+          "when": "false"
+        },
+        {
+          "command": "osprey.modules.test",
+          "when": "false"
+        },
+        {
+          "command": "osprey.modules.check",
+          "when": "false"
+        },
+        {
+          "command": "osprey.modules.openManifest",
+          "when": "false"
+        },
+        {
+          "command": "osprey.modules.findReferences",
+          "when": "false"
+        },
+        {
+          "command": "osprey.modules.rename",
+          "when": "false"
+        },
+        {
+          "command": "osprey.modules.copyName",
+          "when": "false"
+        },
+        {
+          "command": "osprey.modules.copyPath",
+          "when": "false"
+        },
+        {
+          "command": "osprey.modules.revealInExplorer",
+          "when": "false"
+        },
+        {
+          "command": "osprey.modules.revealInOS",
+          "when": "false"
+        },
+        {
+          "command": "osprey.modules.managePackagesFor",
+          "when": "false"
+        },
+        {
           "command": "osprey.profiler.profileProcess",
           "when": "false"
         },
@@ -524,6 +654,81 @@
           "command": "osprey.modules.managePackages",
           "when": "view == osprey.moduleExplorer && viewItem == ospreyProject",
           "group": "inline@0"
+        },
+        {
+          "command": "osprey.modules.run",
+          "when": "view == osprey.moduleExplorer && viewItem =~ /^osprey(Project|File)$/",
+          "group": "inline@1"
+        },
+        {
+          "command": "osprey.modules.debug",
+          "when": "view == osprey.moduleExplorer && viewItem =~ /^osprey(Project|File)$/",
+          "group": "inline@2"
+        },
+        {
+          "command": "osprey.modules.build",
+          "when": "view == osprey.moduleExplorer && viewItem == ospreyProject",
+          "group": "1_run@1"
+        },
+        {
+          "command": "osprey.modules.run",
+          "when": "view == osprey.moduleExplorer && viewItem =~ /^osprey(Project|File)$/",
+          "group": "1_run@2"
+        },
+        {
+          "command": "osprey.modules.debug",
+          "when": "view == osprey.moduleExplorer && viewItem =~ /^osprey(Project|File)$/",
+          "group": "1_run@3"
+        },
+        {
+          "command": "osprey.modules.test",
+          "when": "view == osprey.moduleExplorer && viewItem =~ /^osprey(Project|File)$/",
+          "group": "1_run@4"
+        },
+        {
+          "command": "osprey.modules.check",
+          "when": "view == osprey.moduleExplorer && viewItem =~ /^osprey(Project|File)$/",
+          "group": "1_run@5"
+        },
+        {
+          "command": "osprey.modules.findReferences",
+          "when": "view == osprey.moduleExplorer && viewItem =~ /^ospreyCode\\./",
+          "group": "1_navigation@1"
+        },
+        {
+          "command": "osprey.modules.rename",
+          "when": "view == osprey.moduleExplorer && viewItem =~ /^ospreyCode\\./",
+          "group": "1_navigation@2"
+        },
+        {
+          "command": "osprey.modules.managePackagesFor",
+          "when": "view == osprey.moduleExplorer && viewItem =~ /^osprey(Project|Dependency)$/",
+          "group": "2_packages@1"
+        },
+        {
+          "command": "osprey.modules.openManifest",
+          "when": "view == osprey.moduleExplorer && viewItem == ospreyProject",
+          "group": "3_open@1"
+        },
+        {
+          "command": "osprey.modules.revealInExplorer",
+          "when": "view == osprey.moduleExplorer && viewItem =~ /^osprey(Project|File|Code\\.)/",
+          "group": "8_reveal@1"
+        },
+        {
+          "command": "osprey.modules.revealInOS",
+          "when": "view == osprey.moduleExplorer && viewItem =~ /^osprey(Project|File|Code\\.)/",
+          "group": "8_reveal@2"
+        },
+        {
+          "command": "osprey.modules.copyName",
+          "when": "view == osprey.moduleExplorer && viewItem =~ /^osprey(Code\\.|Dependency)/",
+          "group": "9_copy@1"
+        },
+        {
+          "command": "osprey.modules.copyPath",
+          "when": "view == osprey.moduleExplorer && viewItem =~ /^osprey(Project|File|Code\\.)/",
+          "group": "9_copy@2"
         },
         {
           "command": "osprey.profiler.profileStop",

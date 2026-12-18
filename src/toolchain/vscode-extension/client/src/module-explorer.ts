@@ -12,6 +12,7 @@ import {
 import type { Event, ExtensionContext, Hover, TreeDataProvider } from "vscode";
 import type { FrontendRunner } from "./package-commands";
 import { arrange, nextOrder, SORT_ORDERS } from "./module-arrange";
+import { contextValueOf, registerModuleMenus } from "./module-explorer-menu";
 import { describeProject, orderSources, plainSources, sortProjects, workspaceProjects } from "./module-projects";
 import type { SortOrder } from "./module-arrange";
 
@@ -62,6 +63,10 @@ export interface ModuleNode {
   readonly kind?: string;
   /** The file a source row stands for, so the file-icon theme draws it. */
   readonly resource?: string;
+  /** A code element's fully qualified name. */
+  readonly qualified?: string;
+  /** A dependency row's package. */
+  readonly packageKey?: string;
 }
 
 /** A workspace project's root node, whose children load from the compiler and package client. */
@@ -132,7 +137,7 @@ function declarationNode(parent: ModuleNode, item: Declaration, scope: string): 
   const home = isScope(item) ? "" : `@${item.source}`;
   return {
     id: `${parent.id}/${item.kind}:${label}${home}`, parent, label, icon, color, tooltip: `${item.kind} ${item.name}`,
-    kind: item.kind, location: { file: item.source, line: item.line, column: item.column },
+    kind: item.kind, qualified: item.name, location: { file: item.source, line: item.line, column: item.column },
   };
 }
 
@@ -193,7 +198,7 @@ function packageNode(owner: ModuleNode, key: string, graph: PackageGraph, ancest
   const role = ancestors.length ? "transitive" : "direct";
   const problems = [...(locked?.findings ?? []), ...(locked && !locked.present ? ["not installed"] : [])];
   const node: ModuleNode = {
-    id: `${owner.id}/${key}`, parent: owner, label: key,
+    id: `${owner.id}/${key}`, parent: owner, label: key, packageKey: key,
     icon: !locked || problems.length ? "warning" : "package",
     description: [
       locked?.version ?? "not locked", role, ...(locked?.override ? [`local: ${locked.override}`] : []), ...problems,
@@ -337,7 +342,7 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
     item.tooltip = hoversInEditor(node) ? undefined : isProject(node) && node.tooltip ? new MarkdownString(node.tooltip) : node.tooltip;
     item.iconPath = node.icon ? new ThemeIcon(node.icon, node.color ? new ThemeColor(node.color) : undefined) : undefined;
     item.resourceUri = node.resource ? Uri.file(node.resource) : undefined;
-    item.contextValue = node.projectRoot ? "ospreyProject" : undefined;
+    item.contextValue = contextValueOf(node);
     item.command = node.location
       ? { command: OPEN_SOURCE_COMMAND, title: "Open", arguments: [node.location] }
       : undefined;
@@ -424,7 +429,8 @@ export function clientPackageGraph(frontend: FrontendRunner): (root: string) => 
       const report = await frontend.run("--json tree --graph --project .", root);
       const line = report.lines.length === 1 ? report.lines[0] : undefined;
       const graph = report.status === 0 && line !== undefined ? parsePackageGraph(line) : undefined;
-      return graph ? { ok: graph } : { error: report.lines.join("; ") || `The package client answered status ${report.status}.` };
+      const reason = report.lines.join("; ") || `status ${report.status}`;
+      return graph ? { ok: graph } : { error: `The package client could not read this project (${reason}).` };
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error) };
     }
@@ -480,6 +486,8 @@ export function registerModuleExplorer(
     view.description = provider.filterText ? `Filter: ${provider.filterText}` : undefined;
     void commands.executeCommand("setContext", "osprey.modules.filtered", provider.filterText !== "");
   };
+  const roots = () => (workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
+  registerModuleMenus(context, compiler, (location) => openSource(location, roots()));
   const saved = context.workspaceState.get<SortOrder>(SORT_KEY);
   provider.sortOrder = saved && SORT_ORDERS.includes(saved) ? saved : provider.sortOrder;
   showSort(provider.sortOrder);
@@ -495,7 +503,7 @@ export function registerModuleExplorer(
     }),
     commands.registerCommand(CLEAR_FILTER_COMMAND, () => showFilter("")),
     commands.registerCommand(OPEN_SOURCE_COMMAND, (location: NonNullable<ModuleNode["location"]>) =>
-      openSource(location, (workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath))),
+      openSource(location, roots())),
     commands.registerCommand(MANAGE_PACKAGES_COMMAND, (node?: ModuleNode) =>
       commands.executeCommand("osprey.packages.open", node?.projectRoot ? Uri.file(node.projectRoot) : undefined)),
     watcher.onDidChange(() => provider.refresh()),

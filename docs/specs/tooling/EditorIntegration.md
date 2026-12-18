@@ -160,4 +160,21 @@ Opening a source item navigates to its actual document and declaration range whe
 
 Loading, stale data, missing locks and failed project analysis have explicit states; unavailable information is never shown as an empty successful tree or invented zero counts. Display package verification findings with the affected item; do not expose a dependency inventory that cannot report its available security warnings. Never label an unchecked package safe. Read-only navigation works in untrusted workspaces; operations requiring trust are refused explicitly. Exclude generated caches and prevent navigation outside authorized workspace/dependency roots through traversal or symlinks.
 
+### Row actions `[EDITOR-MODULE-EXPLORER-MENUS]`
+
+Every row a user can act on has a right-click menu (`module-explorer-menu.ts`):
+
+- **A project:** Build, Run, Debug, Test, Check, Manage Packages, Open osprey.toml, Reveal in Explorer View, Reveal in File Manager, and Copy Path. Run and Debug are also inline buttons.
+  - Build, Run, Test and Check run the compiler (`osprey build`, `--run`, `osprey test`, `--check`) as a terminal task in the project folder.
+  - Debug launches the manifest's `entry`. A project without one is refused with a message that says how to add it.
+- **A source file:** Run, Debug, Test, Check, Reveal and Copy Path, on that file alone.
+- **A code element:** Find All References and Rename Symbol, through the language server at the element's name, plus Copy Name (the qualified name), Reveal and Copy Path of its declaring file.
+- **A dependency:** Manage Packages on its own project, and Copy Name.
+
+State rows (loading, failures, "No lock file") have no menu.
+
+When the package client cannot answer, the Dependencies group says why:
+- If it is not installed, the message says how to install it or point `osprey.packages.frontendPath` at it.
+- If it refuses the project, the message gives its own reason, even when it exited non-zero.
+
 Acceptance requires real editor E2E tests against multi-root projects, cross-flavor modules, local overrides and locked dependencies. Assert source navigation, project-scoped Manage Packages, cancellation, refresh after edits/add/remove, failed analysis, verification findings and keyboard operation. Tests must prove compiler-backed membership rather than a synthetic tree fixture.
