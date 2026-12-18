@@ -1,0 +1,2 @@
+target/disciplines/bounded_roundtrip/src/percent.ospml:9:4: bounded/contract: `shadowed` binds `p` again, so `@bound p` cannot hold for its whole body. Rename the inner `p`.
+bounded/unknown: argument `p` to `scale` has no bound

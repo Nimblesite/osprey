@@ -1,0 +1,7 @@
+// osprey: types=bounded
+
+namespace roundtrip
+
+module Percent
+    // @bound i in 0..length items
+    export pick (i, items) = i

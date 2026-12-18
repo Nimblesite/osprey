@@ -1,6 +1,6 @@
 # Delivery Plan: Contracts, Verified Code, and Unified Falsification [VERIFY]
 
-**Open issues:** [#603](https://github.com/Nimblesite/osprey/issues/603) `@bound` guarantees are not enforced across modules · [#606](https://github.com/Nimblesite/osprey/issues/606) the guarantees docs page · [#609](https://github.com/Nimblesite/osprey/issues/609) Lean math sources lack `min`, `max`, rounding and float-to-integer conversion
+**Open issues:** [#603](https://github.com/Nimblesite/osprey/issues/603) `@bound` guarantees are not enforced across modules · [#606](https://github.com/Nimblesite/osprey/issues/606) the guarantees docs page (implemented on branch, awaiting release verification) · [#609](https://github.com/Nimblesite/osprey/issues/609) Lean math sources lack `min`, `max`, rounding and float-to-integer conversion
 
 **Normative specification:** [0058-ContractsAndVerifiedCode.md](../../specs/language/0058-ContractsAndVerifiedCode.md) (`[VERIFY]`).
 **Status:** Phases 0 (0.2 to 0.5), 1 and 2 (2.1, 2.2, 2.4) built and signed by both agents, each with its open sub-items listed; 0.1, 2.3, 2.5 and Phases 3 to 7 open (baseline anchored to `v0.41.0` / `9be857582`). Every phase closes **only** when all acceptance gates pass in CI across GC, Perceus ARC, Compile-Time Ownership (where accepted), and WebAssembly (`wasm32`), with `discipline_purity.rs` green and `proof-coverage-floor.json` strictly ratcheted upward.
