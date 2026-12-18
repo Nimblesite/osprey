@@ -41,7 +41,7 @@ Tick an item only with a corpus regression that passes under GC and ARC.
 
 - [ ] Dart: a family test (`is List`, `is Map`, `is Function`) does not promote the local. It stays `Object`.
 - [ ] Dart: `is List<num>`, `is List<Widget>` and other collections of a type that has subtypes are not lowered. Exact arms test one exact type, so these need a test that walks the subtype set.
-- [ ] Dart: type-indexed lookup (`context.watch<T>()`, `Provider.of<T>`), tracked in [the Dart plan](../flavors/dart-flavor-and-flutter.md).
+- [ ] Dart: type-indexed lookup (`context.watch<T>()`, `Provider.of<T>`), tracked in [the Dart plan](../flavors/dart-flavor.md).
 - [ ] Python and TypeScript: lower `isinstance(x, list)`, `isinstance(x, dict)`, `callable(x)` and `Array.isArray(x)` over a dynamic value onto family arms, and say so in each flavor's spec.
 - [ ] The Clojure flavor will need `list?`, `map?`, `fn?`, `string?`, `int?` and friends. They are family and exact arms over `any`; the flavor adds no runtime type information.
 

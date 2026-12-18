@@ -1,6 +1,6 @@
 # Application frameworks
 
-Reactive mobile applications, the proof workbench and its lessons, the Osprey Agent, host protocols, and the local coding model.
+Reactive mobile applications, the proof workbench and its lessons, the Osprey Agent and host protocols.
 
 [All specification subjects](../README.md)
 
@@ -11,5 +11,4 @@ Reactive mobile applications, the proof workbench and its lessons, the Osprey Ag
 - [Shared-memory views](https://github.com/Nimblesite/osprey-native/blob/main/docs/specs/applications/0053-NativeSharedViews.md)
 - [Osprey Native and its hosts [NATIVE-HOSTS]](https://github.com/Nimblesite/osprey-native/blob/main/docs/specs/applications/0047-OspreyNativeHosts.md)
 - [Osprey Agent](https://github.com/Nimblesite/osprey-native/blob/main/docs/specs/applications/OspreyAgent.md), in Osprey Native
-- [Local coding model [LLM]](LocalCodingModel.md)
 - [Clean Architecture todo example [EXAMPLE-CLEANARCH]](CleanArchTodo.md)

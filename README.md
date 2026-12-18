@@ -81,7 +81,7 @@ See the [installation guide](https://www.ospreylang.dev/docs/installation/) for 
 
 | Start here | What you will find |
 | --- | --- |
-| [src/osprey/examples/](src/osprey/examples/README.md) | Runnable programs, effect handlers, GPT-2 and the iPhone and Mac targets |
+| [src/osprey/examples/](src/osprey/examples/README.md) | Runnable programs, effect handlers and the iPhone and Mac targets |
 | [src/toolchain/crates/](src/toolchain/crates) | Rust compiler, type checker, code generation, formatter, language server and debugger |
 | [src/osprey/packages/](src/osprey/packages/README.md) | Osprey libraries in every syntax flavor |
 | [src/toolchain/compiler/runtime/](src/toolchain/compiler/runtime) | C runtime and GPU adapters |
@@ -102,6 +102,8 @@ Each has its own repository and website. `make canaries` tests each one against 
 | [Osprey Native](https://ospreynative.dev/) | One Osprey app, drawn with SwiftUI, WinUI, Android widgets or in the browser |
 | [Osprey Packages](https://packages.ospreylang.dev/) | The package registry and package manager |
 | [Perception](https://perceptionsynth.studio/) | A music studio written in Osprey |
+| [Osprey AI](https://github.com/Nimblesite/osprey-ai) | Python-flavor AI/ML packages, GPT-2 and the local coding model |
+| [Osprey Flutter](https://github.com/Nimblesite/osprey-flutter) | Dart-flavor Flutter port and Flutter example apps |
 
 The [repository map](docs/contributing/repository-map.md) explains the compilation pipeline, build entry points and where a change belongs. The [contributing guide](CONTRIBUTING.md) covers setup and coordination.
 
@@ -126,7 +128,7 @@ Run these from the repository root. The compiler is written to `target/release/o
 - **Arithmetic:** integer overflow and division by zero follow an explicit `Arith` policy. [Contract](docs/specs/language/0037-ArithmeticEffects.md).
 - **Memory:** tracing GC by default. `--memory=arc` frees memory at known points with no pauses; `--memory=ownership` checks ownership at compile time. [Choosing one](docs/specs/compiler/0018-MemoryManagement.md#backend-selection-mem-backends).
 
-[Talon Bank](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/talon/README.md) shares its logic between web and mobile. [Issue Inbox](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/mobile/README.md) runs the same state and screens on iOS and Android. [GPT-2](src/osprey/examples/llms/gpt2/README.md) runs on the CPU or the GPU by switching one handler.
+[Talon Bank](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/talon/README.md) shares its logic between web and mobile. [Issue Inbox](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/mobile/README.md) runs the same state and screens on iOS and Android. [GPT-2](https://github.com/Nimblesite/osprey-ai/blob/main/src/osprey/examples/llms/gpt2/README.md), in [osprey-ai](https://github.com/Nimblesite/osprey-ai), runs on the CPU or the GPU by switching one handler.
 
 [Feature status](src/toolchain/website/src/status.md) lists what works on each target and what is unfinished.
 

@@ -24,6 +24,7 @@ The error model shipped in v0.41.0, so the split repositories can now migrate. U
 - [ ] Osprey Native's CI runs the GPUI apps' smoke, self-tests and Windows windows, and its website takes the GPUI blog posts and the `rust-ui-framework-without-rust` tutorial, which ospreylang then deletes
 - [ ] Osprey Native's CI runs the journeys ospreylang dropped: iOS Inbox, Tally and Talon Bank, the Workbench memory soak, the Osprey Agent UI, the Android host (Inbox, Tally, Talon Bank and lint), and WinUI Signal Flow, Casting, Studio, Agent and the probe
 - [ ] Make Light Orchestra's phone controller a Perception Studio controller, with Studio holding its capabilities
+- [ ] Bump `osprey-ai` and `osprey-flutter`'s `osprey-version` past the release that drops the moved files from this repository; move any remaining `tensor_backends.test.osp` / `targets/llms` links in `apps.md` once `osprey-ai` hosts them
 
 ## Workbench in the VSIX [EDITOR-VSIX-WORKBENCH]
 
@@ -37,7 +38,7 @@ The error model shipped in v0.41.0, so the split repositories can now migrate. U
 The registry served nine `@osprey` packages on 2026-12-14 (`graphics`, `json`, `native`, `osc`, `signal-flow`, `synth`, `uitest`, `vscode`, `workbench`), and v0.41.0 went green with none of its 32 changed packages live. The steps that need the user's passkey are in [the spec](../../specs/ecosystem/RepoSplit.md#publishing-this-repositorys-packages-package-hosted-publish-ci).
 
 - [x] A tag release publishes every package changed since its own last publish and goes red unless each is live; a `smoke` job proves brew, scoop, the tarball, Marketplace, Open VSX, the website and the web compiler from their public endpoints ([#579](https://github.com/Nimblesite/osprey/pull/579), `d98111302`; v0.41.1 smoke all green).
-- [x] `issue_graph` depends on `@osprey/json` and `@osprey/jinja2` instead of reaching into their sources; the held-back Flutter port takes registry-legal names and lives in `src/osprey/packages/unpublished.txt` (`d98111302`, #580).
+- [x] `issue_graph` depends on `@osprey/json` and `@osprey/jinja2` instead of reaching into their sources (`d98111302`, #580).
 - [ ] `@osprey/ir-lean` (`e1.r1` live) and `@osprey/prop` need their `publish-packages.yml` (`refs/heads/main`, env `registry-release`) workflow grants on the registry; `@osprey/ferroui` waits on osprey-packages#211. `issue_graph` is an internal site-generation tool held in `src/osprey/packages/unpublished.txt` and never publishes.
 - [ ] Every publishable package under `src/osprey/packages/` (not in `unpublished.txt`) is created, bound and granted on the registry, and `scripts/ci/package-live.sh` sees its newest release after a push to `main`. iMessage the user the approval link for each release ([USER-ACTION-IMESSAGE]).
 

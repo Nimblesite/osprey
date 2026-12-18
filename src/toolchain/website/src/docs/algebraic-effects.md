@@ -371,7 +371,7 @@ stopped: another install holds osprey.toml
 - `busy` does not resume. The install stops at its first line, nothing is written, and the caller gets the reason as an ordinary value. There is no exception to catch.
 - A test installs `busy` to check the "already running" path without starting two processes.
 
-[`@osprey/numpy`](https://github.com/Nimblesite/osprey/blob/main/src/osprey/packages/numpy/src/errors.py) stops work the same way: its `ValueError.fail` is a control operation, so a shape mismatch deep inside a matrix product stops the whole calculation and the caller receives numpy's error message as a `Error`.
+[`@osprey/numpy`](https://github.com/Nimblesite/osprey-ai/blob/main/src/osprey/packages/numpy/src/errors.py) stops work the same way: its `ValueError.fail` is a control operation, so a shape mismatch deep inside a matrix product stops the whole calculation and the caller receives numpy's error message as a `Error`.
 
 {{ capture("/assets/images/guides/effects-resume.png", "The Playground running the project-lock example: locked osprey.toml, writing osprey.lock, unlocked osprey.toml, installed, then stopped: another install holds osprey.toml.", "The lock example in the Playground: free resumes the install and unlocks after it; busy stops it.", 1440, 780) }}
 

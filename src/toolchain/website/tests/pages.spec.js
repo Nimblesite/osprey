@@ -491,15 +491,18 @@ test("Flavors page explains flavors, runs one program in all four, and shows Pyt
   const account = await page.locator("pre > code.language-python", { hasText: "class Account:" }).textContent();
   expect(await executeExample(account, testInfo.outputPath("account/account.py"))).toBe("log: Alice withdraws 30\nlog: Alice withdraws 300\nAlice now has 70\ndeclined: Alice has only 100\n");
   await expect(page.locator('img[src="/assets/images/guides/python-flavor-static-types.png"]')).toHaveCount(1);
-  // Imports reach Osprey's ports of Python packages; the quoted import is real.
+  // Imports reach Osprey's ports of Python packages; AI ports link to osprey-ai and core ports live here.
   const text = await page.locator(".prose").innerText();
-  for (const name of ["numpy", "torch", "transformers", "scipy", "sklearn", "tokenizers", "tiktoken", "safetensors", "faiss", "einops", "jinja2", "pydantic_ai", "fastapi", "express"]) {
+  for (const name of ["jinja2", "fastapi", "express"]) {
     expect(text, name).toContain(`@osprey/${name}`);
     expect(fs.existsSync(path.resolve(__dirname, `../../../osprey/packages/${name}/src`)), name).toBe(true);
   }
+  for (const name of ["numpy", "torch", "transformers", "scipy", "sklearn", "tokenizers", "tiktoken", "safetensors", "faiss", "einops", "pydantic_ai"]) {
+    expect(text, name).toContain(`@osprey/${name}`);
+    expect(await page.locator(`.prose a[href="https://github.com/Nimblesite/osprey-ai/tree/main/src/osprey/packages/${name}"]`).count(), name).toBeGreaterThanOrEqual(1);
+  }
   const imports = await page.locator("pre > code.language-python", { hasText: "from numpy import Array, Errors, Host" }).textContent();
-  const port = fs.readFileSync(path.resolve(__dirname, "../../../osprey/examples/python/ports/vector-search/main.py"), "utf8");
-  for (const line of imports.trim().split("\n")) expect(port).toContain(line);
+  expect(imports).toContain("from faiss import Flat, Normalize");
   // The LLM section keeps GPT-2 and names the in-progress Qwen model and server.
   await expect(page.locator("#local-llms")).toHaveCount(1);
   for (const phrase of ["GPT-2", "Qwen3.8-27B", "Ollama-compatible server", "local coding model plan"]) expect(text).toContain(phrase);

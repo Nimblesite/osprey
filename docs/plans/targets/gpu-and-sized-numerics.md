@@ -8,7 +8,7 @@ Contract: [spec 0034 GPU computation](../../specs/runtime/0034-GPUComputation.md
 
 Eight sized types exist beside `int` and `float` as ordinary primitives, `GpuBuffer<T>` stores `T` at its own width, and a `float32` kernel runs native binary32 on the device, bit for bit the host's result for `+ - * /`, `sqrt` and the comparisons; nothing widens silently and the emulation builtins are gone. The types, host arithmetic, dense buffers, device dialect, loaders and FFI are landed. What remains is the GPU failure-path migration under [FAILURE-EXPLICIT], the forced-Metal gate on the ML workloads, and the final verification.
 
-Specs: [0004 Type System](../../specs/language/0004-TypeSystem.md) (`TYPE-NUMERIC-*`, with the type table and the literal, overflow and conversion rules), [0012 Built-ins](../../specs/runtime/0012-Built-InFunctions.md) (`BUILTIN-CONVERT-*`, `BUILTIN-FLOAT-BITS`), [0034 GPU computation](../../specs/runtime/0034-GPUComputation.md) (`GPU-BUFFER-ELEM`, `GPU-DEVICE-NATIVE`) and [0019 FFI](../../specs/compiler/0019-ForeignFunctionInterface.md) (`FFI-NUMERIC-WIDTH`). A change that affects a sized type moves every call site in `src/osprey/examples/`, `src/osprey/packages/` and `src/osprey/tests/` in the same commit. Out of scope, owned by [the local coding model plan](local-coding-model-and-agent.md): memory-mapped weight buffers, block-quantized weights and the single-owner mutable state buffer.
+Specs: [0004 Type System](../../specs/language/0004-TypeSystem.md) (`TYPE-NUMERIC-*`, with the type table and the literal, overflow and conversion rules), [0012 Built-ins](../../specs/runtime/0012-Built-InFunctions.md) (`BUILTIN-CONVERT-*`, `BUILTIN-FLOAT-BITS`), [0034 GPU computation](../../specs/runtime/0034-GPUComputation.md) (`GPU-BUFFER-ELEM`, `GPU-DEVICE-NATIVE`) and [0019 FFI](../../specs/compiler/0019-ForeignFunctionInterface.md) (`FFI-NUMERIC-WIDTH`). A change that affects a sized type moves every call site in `src/osprey/examples/`, `src/osprey/packages/` and `src/osprey/tests/` in the same commit.
 
 ### GPU failure paths [FAILURE-EXPLICIT]
 
@@ -24,7 +24,7 @@ Both ML workload corpus twins (`src/osprey/tests/core/gpu/mlkernels.test.*`) com
 - [ ] `rowDot` declines in cases 15 and 16: give the kernel a device form.
 - [ ] Twin parity on the device: the 2026-11-05 run showed the ML twin declining `degenerate` in cases 10 and 11 where the Default twin compiles it, and the 2026-11-12 run did not; twins must emit identical IR, so find out why they can diverge and add the IR-parity regression.
 - [ ] `src/toolchain/compiler/runtime/gpu_shader_tests.c`: the full binary32 scalar-operation oracle, device half loads and stores, and the checked sized-integer operations, bit for bit against the host (spec 0034 lists them as this plan's remaining gates). Then record a forced Metal run of `src/osprey/tests/core/gpu/*` in the spec with the date and device, and run the same gates on OpenCL hardware or record in the spec why it is unavailable.
-- [ ] Run the gate in both flavors under gc and arc on Metal and record the GPT-2 token time the gate requires. Check: `mlkernels.test.*` over `float32` buffers produces the host golden under forced Metal.
+- [ ] Run the gate in both flavors under gc and arc on Metal and record the gate's device time. Check: `mlkernels.test.*` over `float32` buffers produces the host golden under forced Metal.
 
 ### Numeric contract
 
@@ -40,33 +40,27 @@ Both ML workload corpus twins (`src/osprey/tests/core/gpu/mlkernels.test.*`) com
 
 ## GPU computation and graphics backends
 
-Contract: [spec 0034](../../specs/runtime/0034-GPUComputation.md). `gpuScan` and `gpuFilter` have device forms; GPT-2 runs every kernel and product on the selected device; Half A is done and the 2× native-reference gate (Half B) is not.
+Contract: [spec 0034](../../specs/runtime/0034-GPUComputation.md). `gpuScan` and `gpuFilter` have device forms; Half A is done and the 2× native-reference gate (Half B) is not.
 
 Device coverage gates:
 
 Arithmetic fault recovery is in the [error-model plan](../safety/error-model.md).
 
 - [ ] Transcendental determinism [FLOAT-IEEE-RESULTS]: one shared host/device `exp`/`ln`/`tanh` (`gpu32_exp`/`gpu32_tanh` in `gpu_device_lib.metal` already agree bit for bit with the host), verified exact across vendors before it is claimed; `gpu_shader_tests.c` proves there is no universal correct rounding.
-- [ ] Kernel-to-kernel fusion and capability negotiation beyond the two adapters ([GPU-BACKEND-HOST], [GPU-BACKEND-PORTABILITY]; the [LLM-SPEED] lever, with [the local coding model plan](local-coding-model-and-agent.md)): the package model's token still spends about 2,000 small generated kernels per pass. Check: an `OSPREY_GPU_TIMING=2` profile shows fewer dispatches and less device time per token than the recorded 2,230-dispatch profile, with the numbers under `src/toolchain/benchmarks/`.
-- [ ] Device-index arithmetic without workarounds: let a kernel take a run-time non-zero divisor without a fault word (`may_fault` in `gpu_runtime.c`), prove host and device agree, then delete `Div`, `quot` and `rem` from `src/osprey/examples/llms/qwen/model/src/device.py`.
+- [ ] Device-index arithmetic without workarounds: let a kernel take a run-time non-zero divisor without a fault word (`may_fault` in `gpu_runtime.c`) and prove host and device agree.
 - [ ] Make the selected device visible: `OSPREY_GPU` unset means the host oracle, so `osprey test` should name the adapter in its summary, with a test for host and Metal.
-- [ ] Add a required forced-Metal lane for `src/osprey/packages/transformers/tests` beside the core GPU corpus in `.github/workflows/ci.yml`.
-- [ ] Host and Metal differential over the real Qwen workload: compare the stages' bytes between the two, or record the tolerance per stage with its reason [FLOAT-IEEE-RESULTS].
 - [ ] Vendor-neutral substrate checkpoint [GPU-BACKEND-PORTABILITY]: record the shared device representation and launch/transfer interface for Metal, SPIR-V and WebGPU (optional CUDA never determines the common ABI or requires CUDA tooling), with benchmark evidence.
 - [ ] CI with and without GPUs: adapter code compiles on its platforms, and hardware lanes verify completed device dispatch and host parity on Apple, AMD, Intel and NVIDIA; a CUDA-only lane cannot close portable GPU delivery.
-- [ ] Benchmark gate: within 2× of a native reference on the same GPU at matching precision for the stencil and reduction micro-benchmarks and for GPT-2 Half B before the device flag is promoted; record the numbers under `src/toolchain/benchmarks/`.
-- [ ] GPT-2 Half B: unchanged `src/osprey/examples/llms/gpt2/` source against a native reference on the same GPU at matching precision within 2×, with CUDA as the NVIDIA comparison only; record completed device commands and prove execution without CUDA on a non-NVIDIA GPU.
+- [ ] Benchmark gate: within 2× of a native reference on the same GPU at matching precision for the stencil and reduction micro-benchmarks before the device flag is promoted; record the numbers under `src/toolchain/benchmarks/`.
 
 Effect-selected execution:
 
 - [ ] Lexical adapter selection [GPU-DEVICE]: a handler-scoped selector replaces the `OSPREY_GPU` environment bootstrap; unknown selections keep failing in `src/toolchain/compiler/runtime/gpu_selection_tests.c::invalid_case`.
-- [ ] Platform kernel sets as static handlers ([LLM-KERNELS-STATIC], [the local coding model plan](local-coding-model-and-agent.md)): one effect over the products and attention with reference, mac (MLX through mlx-c) and cuda (cuBLASLt and cuDNN on Windows) handlers chosen at compile time, plus a CI job that compiles the cuda build on a hosted Windows runner without a GPU.
 - [ ] Design review against Xie et al. (ICFP 2024) on handler commutation before any device interpretation reorders operations.
 
 Backend coverage and graphics convergence:
 
-- [ ] Multi-dimensional index spaces (rank-2/rank-3) shared by the device adapters: a `build2`/`get2` pair with declared shapes in the `Tensor<B>` effect, designed against the attention and LayerNorm in `src/osprey/examples/llms/gpt2/model/model.osp` ([GPU-BUFFER] rank-1 limit; [GPU-MATMUL] shape arguments).
-- [ ] SPIR-V compute coverage for AMD, Intel and NVIDIA without CUDA: unchanged-source GPT-2 and the differential device gates [GPU-BACKEND-PORTABILITY].
+- [ ] SPIR-V compute coverage for AMD, Intel and NVIDIA without CUDA: the differential device gates [GPU-BACKEND-PORTABILITY].
 - [ ] WebGPU/WGSL backend paired with wasm32 [GPU-BACKEND-PORTABILITY]; WGSL and SPIR-V are one device sublanguage with two spellings.
 - [ ] Optional CUDA interop through the shared backend contract; test that removing CUDA leaves non-CUDA GPU execution available.
 - [ ] Extend the differential harness (`src/toolchain/crates/run_test_corpus.sh`) so every backend must match the host goldens byte-for-byte.
@@ -92,11 +86,11 @@ Autodiff and schedules:
 
 MLIR investigation (decides only, and builds nothing; MLIR may be a backend but never changes source semantics [STAGE-DIALECT-INDEPENDENT], and the goal is the simplest design that keeps the hand-rolled path's fine-grained control):
 
-- [ ] Map every device construct to an upstream dialect and record each gap: `gpuMap`/`gpuZipWith` → `linalg.generic`, `gpuFold` → `linalg.reduce`, `gpuScan`/`gpuFilter` → `scf` + `gpu` (or say why not), `gpuMatMul`/`gpuMatMulQuant` → `linalg.matmul` plus a Q4_K dequantize op, and buffers → `memref`/`tensor` with [GPU-BUFFER-RESIDENT] residency.
+- [ ] Map every device construct to an upstream dialect and record each gap: `gpuMap`/`gpuZipWith` → `linalg.generic`, `gpuFold` → `linalg.reduce`, `gpuScan`/`gpuFilter` → `scf` + `gpu` (or say why not), `gpuMatMul`/`gpuMatMulQuant` → `linalg.matmul`, and buffers → `memref`/`tensor` with [GPU-BUFFER-RESIDENT] residency.
 - [ ] Checked arithmetic: design `osprey.checked_*` ops whose conversion lowers to overflow-flagged `arith` plus the `try` exit to `Error`, so [ARITH-TOTAL] holds on every device (the one construct with no upstream equivalent).
-- [ ] Prototype: lower one admitted kernel (the GPT-2 GELU map) and one product through `linalg → scf.parallel → gpu → nvvm/spirv`, and diff the output against the host goldens and the current Metal path.
-- [ ] Measure dispatch count and device time per GPT-2 and Qwen token against the 2,230-dispatch baseline; `linalg` fusion and tiling are the main reason to switch, so the prototype must show them.
-- [ ] Speed gate, head to head: benchmark both lowerings of every admitted kernel shape in `src/osprey/tests/core/gpu`, `gpuMatMul`/`gpuMatMulQuant` at the GPT-2 and Qwen shapes, and a whole GPT-2 and Qwen token on the same GPU at matched precision, with repeated runs and variance committed under `src/toolchain/benchmarks/`. A construct moves to MLIR only when MLIR matches or beats the hand-rolled path; a kept hand-rolled lowering cites its measurement.
+- [ ] Prototype: lower one admitted kernel (a `gelu` map) and one product through `linalg → scf.parallel → gpu → nvvm/spirv`, and diff the output against the host goldens and the current Metal path.
+- [ ] Measure dispatch count and device time per kernel against the recorded dispatch baseline; `linalg` fusion and tiling are the main reason to switch, so the prototype must show them.
+- [ ] Speed gate, head to head: benchmark both lowerings of every admitted kernel shape in `src/osprey/tests/core/gpu`, `gpuMatMul`/`gpuMatMulQuant` at the recorded shapes, and a whole model pass on the same GPU at matched precision, with repeated runs and variance committed under `src/toolchain/benchmarks/`. A construct moves to MLIR only when MLIR matches or beats the hand-rolled path; a kept hand-rolled lowering cites its measurement.
 - [ ] Cost: build and ship size of the MLIR C++ libraries, Rust access through [`melior`](https://github.com/raviqqe/melior) or the C API, the Windows (MSVC) and wasm32 toolchains, and CI time; the release (Shipwright, Homebrew, Scoop) must not need a user-installed LLVM/MLIR.
 - [ ] Metal, which MLIR has no target for: decide between SPIR-V → MSL (SPIRV-Cross) and keeping the Metal emitter, and measure the cost against today's native path on Apple GPUs.
 - [ ] Where MLIR enters the pipeline: (a) a GPU-only backend fed from the typed AST at the kernel-extraction seam [GPU-KERNEL-EXTRACT], (b) an Osprey dialect for the whole program with effects, handlers and static discharge as conversion passes [EFFECTS-STATIC-DISCHARGE], or (c) MLIR types and ops carried in the AST. Test (a) first; (c) couples the language core to a C++ framework.

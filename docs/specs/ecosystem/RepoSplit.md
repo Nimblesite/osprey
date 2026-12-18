@@ -1,13 +1,13 @@
 # Repository Split [REPO-SPLIT]
 
-The package manager, Perception and Osprey Native live in their own repositories. This page is the contract between them and this repository. Open work: [the packages and split repositories plan](../../plans/delivery/packages-and-split-repositories.md).
+The package manager, Perception, Osprey Native, the AI and LLM work and the Flutter port live in their own repositories. This page is the contract between them and this repository. Open work: [the packages and split repositories plan](../../plans/delivery/packages-and-split-repositories.md).
 
 ## Answers
 
 | Question | Answer |
 |---|---|
-| Split now? | **Yes, all three: done.** |
-| How many now? | **3: the Package manager ([Nimblesite/osprey-packages](https://packages.ospreylang.dev/)), Perception ([Nimblesite/perception](https://perceptionsynth.studio/)) and Osprey Native ([Nimblesite/osprey-native](https://ospreynative.dev/)).** All are public. Native split before its gate ([REPO-SPLIT-NATIVE-GATE]) by the owner's decision. |
+| Split now? | **Yes, all five: done.** |
+| How many now? | **5: the Package manager ([Nimblesite/osprey-packages](https://packages.ospreylang.dev/)), Perception ([Nimblesite/perception](https://perceptionsynth.studio/)), Osprey Native ([Nimblesite/osprey-native](https://ospreynative.dev/)), Osprey AI ([Nimblesite/osprey-ai](https://github.com/Nimblesite/osprey-ai)) and Osprey Flutter ([Nimblesite/osprey-flutter](https://github.com/Nimblesite/osprey-flutter)).** All are public. Native split before its gate ([REPO-SPLIT-NATIVE-GATE]) by the owner's decision. |
 | Submodules? | **No.** Only CI tests read the split repos: `make downstream` clones each one's `main` and lays its files over this checkout at their original, gitignored paths ([REPO-SPLIT-MAIN]). Nothing else here depends on them. |
 
 ### Goals [REPO-SPLIT-GOALS]
@@ -40,7 +40,7 @@ The owner split Native before these held. So the apps, hosts and tests here that
 - **Tests read main.** There is no pins file. Every CI run tests the compiler against each split repo's `main`, so a split repo's change is checked against the compiler at once, and nothing in ospreylang needs a bump.
 - **Only tests depend on them.** The build, the releases, the VSIX and the website read nothing from a split repo. Only the canaries, the compiler-side tests, the extension's package tests, the FFT proof and the Windows Prism self-test lay them.
 - **No dependency cycle.** Each split repo pins ospreylang by **release tag** in `osprey-version`. Its `scripts/workspace.sh` checks that tag out and lays the repo over it, the reverse of `make downstream`, so its recipes run unchanged. Perception hashes with the package manager's `bytes.osp` and `sha256.osp`, which its `osprey-version` tag (v0.33.0) still carries, so neither split repo reads the other.
-- **No keys.** No deploy key, token or secret reads a split repo: all three repos are public, so every checkout is a plain one.
+- **No keys.** No deploy key, token or secret reads a split repo: all five repos are public, so every checkout is a plain one.
 
 ## Repos [REPO-SPLIT-REPOS]
 
@@ -51,6 +51,8 @@ Each repo keeps its history (`git filter-repo --path`), its own CI and its own G
 | `Nimblesite/osprey-packages` | `src/osprey/packages/manager/`, `src/toolchain/schemas/package-registry.td`, `src/toolchain/hosts/web/src/registry-{form,catalog}.mjs`, `scripts/ci/ci-registry-contract-tests.mjs`, the registry scripts in `scripts/packages/` | `scripts/make/osprey-packages.mk` | <https://packages.ospreylang.dev/> (the registry site, `registry-pages`) |
 | `Nimblesite/perception` | `src/osprey/examples/daw/`, `src/toolchain/hosts/synth_vst/` (FerroUI, an Osprey Native package and the preferred renderer, moved to `Nimblesite/osprey-native`), `scripts/make/daw-{profile,video}.sh`, `scripts/make/daw-playback-rate.mjs`, `src/toolchain/targets/macos/tests/prism-icon.sh` | `scripts/make/perception.mk` | <https://perceptionsynth.studio/> (`daw/website`) |
 | `Nimblesite/osprey-native` | `src/osprey/packages/{native,ferroui_native}/`, `src/toolchain/osprey-native-website/`, `src/toolchain/hosts/{gpui,winui,swift,android,web}/` | `scripts/make/osprey-native.mk` | <https://ospreynative.dev/> (`osprey-native-website`) |
+| `Nimblesite/osprey-ai` | `src/osprey/packages/{torch,transformers,tokenizers,tiktoken,safetensors,gguf,faiss,sklearn,scipy,numpy,einops,micrograd,flash_attn,sacrebleu,rouge_score,pydantic_ai}/`, `src/osprey/examples/{llms,python/ports}/`, LLM specs & plan | `Makefile` in `osprey-ai` | <https://github.com/Nimblesite/osprey-ai> |
+| `Nimblesite/osprey-flutter` | `src/osprey/packages/{flutter,flutter_test,go_router,collection,logging,meta,url_launcher,url_launcher_platform_interface,window_size,adaptive_breakpoints,adaptive_navigation,plugin_platform_interface,test}/`, `src/osprey/examples/{bookstore,flutter_*}/`, mobile/Impeller scripts & plan | `Makefile` in `osprey-flutter` | <https://github.com/Nimblesite/osprey-flutter> |
 
 `@osprey/ferroui` (FerroUI's own Osprey bindings), `scripts/ferroui-bindings.py`, `scripts/fetch-ferroui-capi.sh` and `scripts/ferroui-capi-version` moved back here ([FERROUI-RAW], #523): ospreylang tests the wrapper (`make ferroui-test`), and publishes only that Osprey package to the registry. It never vendors or ships FerroUI's C ABI: `libferroui_capi` is built from FerroUI's own source at the pin. Osprey Native takes the package at `scripts/osprey-version`. `@osprey/signal_flow` stays here as a standard package; `@osprey/synth` moved to Perception (`src/synth`, c20ce2c9e). The package manager is osprey-packages' to ship: neither the releases nor the VSIX carry `osprey-pkg`, `osprey-registry` or the package workspace. The extension reads them from `osprey.packages.frontendPath`, `osprey.packages.appPath` and `osprey.packages.localRegistry.serverPath`. The package hashing test, the local registry stager and `registry-serve` moved to osprey-packages. `daw-clicks.swift` and `sample-attribution.py` moved to Perception.
 

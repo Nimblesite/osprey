@@ -31,10 +31,10 @@ The root Makefile defines every public target, so `make` and editor task panels,
 | `scripts/make/config.mk` | Platform selection, paths, warning profiles and tool settings |
 | `scripts/make/runtime.mk` | Native and WASI runtime archives and incremental inputs |
 | `scripts/make/tests.mk` | Test runners, lint gates and coverage enforcement |
-| `scripts/make/apps.mk` | Graphics hosts, GPT-2 weights, benchmark tooling and website steps |
+| `scripts/make/apps.mk` | Graphics hosts, benchmark tooling and website steps |
 | `scripts/make/extension.mk` | Extension packaging and installation verification |
 
-Every app's targets live in a folder under `src/toolchain/targets/` named for its platform: `src/toolchain/targets/macos/`, `src/toolchain/targets/windows/`, `src/toolchain/targets/ios/`, `src/toolchain/targets/android/` and `src/toolchain/targets/web/` open or build each app, and each one's `tests/` folder holds that app's tests on the platform. `src/toolchain/targets/tests/` holds the host-free suites, the same on every platform, and `src/toolchain/targets/llms/` runs and fetches the language models. The root holds no app targets. A recipe two folders need is one private `_` step in a fragment, never a copy.
+Every app's targets live in a folder under `src/toolchain/targets/` named for its platform: `src/toolchain/targets/macos/`, `src/toolchain/targets/windows/`, `src/toolchain/targets/ios/`, `src/toolchain/targets/android/` and `src/toolchain/targets/web/` open or build each app, and each one's `tests/` folder holds that app's tests on the platform. `src/toolchain/targets/tests/` holds the host-free suites, the same on every platform. The root holds no app targets. A recipe two folders need is one private `_` step in a fragment, never a copy.
 
 `scripts/make/ios.mk` and `scripts/make/android.mk` own the mobile runtime archives, the iOS, macOS and Android app builds the platform folders share, and their test steps. Add a public target to the root Makefile and its private steps to the fragment for their responsibility; preserve its prerequisite checks. Keep `NAME := value` assignments in the fragments, because task panels list them as targets. The node dependency guard follows nested includes, so a moved recipe retains the same enforcement. Release detection classifies the shared fragments as binary inputs.
 

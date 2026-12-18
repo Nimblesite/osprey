@@ -48,4 +48,4 @@ Qwen landed after v0.28.2. CI compiles its programs and runs host Qwen fixtures.
 real Qwen weights and verified the Agent's command, file edit, rerun and native UI goldens with an exact
 edit supplied in the task. The Pydantic lane passed six checks, including a negative control for the direct
 Qwen judge. Cold prefill measurements still trail the Ollama reference, and long-context acceptance remains
-open in [The local coding model plan](plans/targets/local-coding-model-and-agent.md).
+open in [the local coding model plan](https://github.com/Nimblesite/osprey-ai/blob/main/docs/plans/local-coding-model.md) (moved to `osprey-ai`).
