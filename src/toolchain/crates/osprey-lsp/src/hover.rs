@@ -130,7 +130,14 @@ fn project_hover(project: &workspace::View, word: &str, flavor: Flavor) -> Optio
     project.siblings.iter().find_map(|sibling| {
         let symbols = collect_all_symbols(&sibling.program);
         let found = symbols.iter().find(|s| symbol_matches(s, word))?;
-        Some(symbol_hover(found, &project.typed_sibling(sibling), flavor))
+        let hover = symbol_hover(found, &project.typed_sibling(sibling), flavor);
+        let guarantees = found
+            .position
+            .and_then(|at| guarantee::declared(&sibling.source, at.line));
+        Some(match guarantees {
+            Some(listed) => format!("{hover}\n\n{listed}"),
+            None => hover,
+        })
     })
 }
 

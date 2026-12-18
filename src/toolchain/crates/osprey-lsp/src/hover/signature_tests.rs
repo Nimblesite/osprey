@@ -281,3 +281,32 @@ fn functions_hover_with_inferred_types_in_every_scope() {
         );
     }
 }
+
+/// A call from another file of the project hovers with the callee's
+/// guarantees, and says that such calls are not checked yet (#604).
+#[test]
+fn a_call_from_another_file_hovers_with_the_callees_guarantees() -> std::io::Result<()> {
+    let fixture = crate::test_support::ProjectFixture::new("ospml")?;
+    let declaring = "// osprey: types=bounded\n\nnamespace demo\n\nmodule Percent\n    // @bound p in 0..100\n    export scale (p, total) = intDiv (total * p, 100)\n";
+    let using = "namespace demo\n\nhalf total = Percent::scale (50, total)\n";
+    let _declared = fixture.write("percent", declaring)?;
+    let uri = fixture.write("main", using)?;
+    let column = u32::try_from(
+        using
+            .lines()
+            .nth(2)
+            .and_then(|l| l.find("scale"))
+            .unwrap_or(0),
+    )
+    .unwrap_or(0);
+    let shown = hover(using, &uri, 2, column, U16).expect("hover across the project");
+    shows(
+        &shown,
+        &[
+            "**Guarantees**",
+            "- `p` must be from 0 to 100.",
+            "Calls from other modules are not checked yet.",
+        ],
+    );
+    Ok(())
+}
