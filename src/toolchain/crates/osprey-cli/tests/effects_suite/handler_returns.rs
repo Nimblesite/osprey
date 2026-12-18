@@ -11,19 +11,20 @@ fn assert_both(name: &str, default: &str, ml: &str, expected: &str) {
 }
 
 #[test]
-fn return_clauses_transform_completion_and_resume_but_not_control_answers() {
+fn return_clauses_transform_completion_and_resume_but_not_control_answers() -> Result<(), String> {
     assert_flavored_output(
         "handler_returns",
         "osp",
-        &super::examples::example("handlers/returns.osp"),
-        &super::examples::example("handlers/returns.expectedoutput"),
+        &super::examples::example("handlers/returns.osp")?,
+        &super::examples::example("handlers/returns.expectedoutput")?,
     );
     assert_flavored_output(
         "handler_returns",
         "ospml",
-        &super::examples::example("handlers/returns.ospml"),
-        &super::examples::example("handlers/returns.expectedoutput"),
+        &super::examples::example("handlers/returns.ospml")?,
+        &super::examples::example("handlers/returns.expectedoutput")?,
     );
+    Ok(())
 }
 
 #[test]

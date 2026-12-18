@@ -132,10 +132,11 @@ print("${total}")
 ];
 
 #[test]
-fn lexical_bindings_survive_static_discharge() {
-    let scope = super::examples::example("handlers/staging-scope.osp");
+fn lexical_bindings_survive_static_discharge() -> Result<(), String> {
+    let scope = super::examples::example("handlers/staging-scope.osp")?;
     assert_cases(&[("lexical", &scope, "static=1 dynamic=1\n")]);
     assert_cases(LEXICAL_CASES);
+    Ok(())
 }
 
 /// Binder, argument-order and signal cases.

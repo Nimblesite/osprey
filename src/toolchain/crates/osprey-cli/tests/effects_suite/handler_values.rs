@@ -48,20 +48,21 @@ main () =
 }
 
 #[test]
-fn returned_handlers_keep_their_captures_and_callable_argument_types() {
-    let expected = &super::examples::example("handlers/handlers.expectedoutput");
+fn returned_handlers_keep_their_captures_and_callable_argument_types() -> Result<(), String> {
+    let expected = &super::examples::example("handlers/handlers.expectedoutput")?;
     assert_flavored_output(
         "factory",
         "osp",
-        &super::examples::example("handlers/handlers.osp"),
+        &super::examples::example("handlers/handlers.osp")?,
         expected,
     );
     assert_flavored_output(
         "factory",
         "ospml",
-        &super::examples::example("handlers/handlers.ospml"),
+        &super::examples::example("handlers/handlers.ospml")?,
         expected,
     );
+    Ok(())
 }
 
 #[test]
@@ -81,20 +82,21 @@ fn open_row_callback_effects_reach_the_selected_handler_in_both_flavors() {
 }
 
 #[test]
-fn the_same_open_row_helper_runs_under_static_and_dynamic_handlers() {
-    let expected = &super::examples::example("handlers/staged-rows.expectedoutput");
+fn the_same_open_row_helper_runs_under_static_and_dynamic_handlers() -> Result<(), String> {
+    let expected = &super::examples::example("handlers/staged-rows.expectedoutput")?;
     assert_flavored_output(
         "staged_rows",
         "osp",
-        &super::examples::example("handlers/staged-rows.osp"),
+        &super::examples::example("handlers/staged-rows.osp")?,
         expected,
     );
     assert_flavored_output(
         "staged_rows",
         "ospml",
-        &super::examples::example("handlers/staged-rows.ospml"),
+        &super::examples::example("handlers/staged-rows.ospml")?,
         expected,
     );
+    Ok(())
 }
 
 #[test]
