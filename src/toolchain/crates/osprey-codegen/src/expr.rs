@@ -42,6 +42,10 @@ pub(crate) fn static_type(cg: &Codegen, expr: &Expr) -> Option<osprey_types::Typ
         Expr::Bool(_) => scalar(osprey_types::names::BOOL),
         Expr::Str(_) | Expr::InterpolatedStr(_) => scalar(osprey_types::names::STRING),
         Expr::Call { function, .. } => call_return_type(cg, function),
+        // An inline generic constructor carries no published type; its fields
+        // fix it, so `Some { value: Dark }` renders and compares as
+        // `Option<Shade>`, not with an untyped payload word (#669).
+        Expr::TypeConstructor { .. } => crate::structural_equals::operand_type(cg, expr),
         Expr::List(_, position) => list_type(cg, *position),
         Expr::Perform { position, .. } => position
             .and_then(|p| cg.prog.performs.get(&(p.line, p.column)))

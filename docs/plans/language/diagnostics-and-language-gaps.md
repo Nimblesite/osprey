@@ -16,6 +16,7 @@ A program that passes `--check` and then fails in code generation is a false neg
 
 - [ ] [#574](https://github.com/Nimblesite/osprey/issues/574): the editor reports the 15 code-generation rejections the CLI reports.
 - [ ] [#595](https://github.com/Nimblesite/osprey/issues/595): a saturated curried self-call in tail position (`tailed (satSub (n, 1)) acc`) runs as a loop in both flavors, as the tupled form does. Today 3,000,000 steps exhaust the stack.
+- [x] [#669](https://github.com/Nimblesite/osprey/issues/669): an inline generic constructor (`Some { value: Dark }`) is typed by its fields, so it renders and compares by name instead of as a heap word.
 - [ ] [#371](https://github.com/Nimblesite/osprey/issues/371): compiler error modes: fastfail by default, all messages on request, yolo only by explicit flag and never in CI.
 
 ## 3. Parser, lexer and inference gaps
