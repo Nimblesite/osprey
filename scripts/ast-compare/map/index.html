@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AST map: Osprey beside Python, TypeScript, C# and Rust</title>
+<link rel="stylesheet" href="map.css">
+</head>
+<body>
+<header>
+  <h1>AST map</h1>
+  <div id="langs" class="chips" role="group" aria-label="Languages shown"></div>
+  <div id="groups" class="chips" role="group" aria-label="Concept groups shown"></div>
+  <input id="search" type="search" placeholder="Find a node or concept" aria-label="Find a node or concept">
+  <button id="fit">Fit</button>
+  <button id="collapse">Close all</button>
+</header>
+<main>
+  <aside id="compare" aria-label="Comparison tables"></aside>
+  <svg id="map" role="group" aria-label="Map of language features, concepts and AST nodes">
+    <g id="world"><g id="links"></g><g id="nodes"></g></g>
+  </svg>
+  <aside id="panel" aria-label="Details of the selection" aria-live="polite"></aside>
+</main>
+<script src="data.js"></script>
+<script src="model.js"></script>
+<script src="layout.js"></script>
+<script src="view.js"></script>
+<script src="panel.js"></script>
+</body>
+</html>

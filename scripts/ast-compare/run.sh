@@ -61,4 +61,4 @@ for f in "$OUT"/*.td "$ROOT/src/toolchain/schemas/ast.td"; do
   npx --yes typediagram@0.13.0 --to rust "$f" > /dev/null
   echo "parsed $f"
 done
-node "$HERE/stats.mjs" "$ROOT/src/toolchain/schemas/ast.td" "$OUT"
+make -C "$ROOT" ast-map

@@ -1,0 +1,724 @@
+# [AST-COMPARE-MAP] Which AST nodes of each language serve which language concept.
+#
+# feature <id> <title>      a broad language feature: one bubble on the map
+# about <text>              one sentence under the feature
+# concept <id> <title>      one idea inside the feature that the languages can be compared on
+# tag <name>                files the concept under a group the map hides until asked (plumbing, tokens)
+# osprey = <nodes>          Osprey AST nodes that exist for this concept
+# osprey ~ <nodes>          Osprey has no node for it: these nodes, owned by another concept, carry it
+# osprey ! <nodes>          Osprey AST nodes of this concept that no source compiles to
+# python|typescript|csharp|rust <nodes>
+# probe <flavor> ok|no <source>   `osprey --ast-json --flavor <flavor>` must accept (ok) or reject (no)
+#                           the source. Every `=` and `~` variant must appear in an accepted probe's
+#                           tree, every accepted probe must hold one of them, and no `!` variant may appear
+#
+# A node is a declaration of the language's .td, or `Union.Variant`. Naming one variant splits that
+# union: every variant then needs a concept. `Name*`, `*Name` and `*Name*` match many; the exact
+# name wins over a pattern and the longer pattern over the shorter. C# names drop `Syntax`.
+# The generator fails on a node no concept claims, a node two claim, and a line that matches nothing.
+
+feature literals Literals and names
+about The leaves of every tree: constants, identifiers and the strings that embed expressions.
+
+concept literal Literal values
+osprey = Expr.Integer Expr.Float Expr.Str Expr.Bool
+python expr.Constant Constant
+typescript StringLiteral NumericLiteral BigIntLiteral NullLiteral TrueLiteral FalseLiteral RegularExpressionLiteral NoSubstitutionTemplateLiteral BooleanLiteral LiteralExpression LiteralLikeNode
+csharp LiteralExpression LiteralExpressionKind LiteralExpressionToken
+rust ExprKind.Lit ExprKind.IncludedBytes StrLit StrStyle TokenLit ByteSymbol char
+probe default ok let a = 1\nlet b = 2.5\nlet c = "x"\nlet d = true
+probe typescript ok const a = 1\nconst b = "x"\nconst c = true\nconst d = 2.5
+
+concept name Names and paths
+osprey = Expr.Identifier Expr.Path SymbolPath
+python expr.Name expr_context
+typescript Identifier QualifiedName PrivateIdentifier EntityName MemberName __String PropertyName ComputedPropertyName
+csharp IdentifierName QualifiedName AliasQualifiedName Name SimpleName IdentifierNameIdentifier
+rust ExprKind.Path Path PathSegment QSelf Ident Symbol
+probe default ok let a = b\nlet c = billing::Tax::rate
+probe python ok a = b
+
+concept interpolation String interpolation
+osprey = Expr.InterpolatedStr InterpolatedPart
+python expr.JoinedStr expr.FormattedValue expr.TemplateStr expr.Interpolation
+typescript TemplateExpression TemplateSpan TemplateHead TemplateMiddle TemplateTail TemplateLiteral TemplateLiteralLikeNode TemplateSpanLiteral
+csharp InterpolatedString* Interpolation InterpolationAlignmentClause InterpolationFormatClause
+rust ExprKind.FormatArgs FormatArgs
+probe default ok let a = "total ${b} due"
+probe python ok a = f"total {b} due"
+probe typescript ok const a = `total ${b} due`
+
+concept tagged-template Tagged templates
+typescript TaggedTemplateExpression
+probe typescript no const a = tag`x ${b}`
+
+feature operators Operators
+about Arithmetic, logic, comparison and conversion between values.
+
+concept binary Binary operators
+osprey = Expr.Binary
+python expr.BinOp expr.BoolOp expr.Compare operator boolop cmpop
+typescript BinaryExpression BinaryOperator
+csharp BinaryExpression BinaryExpressionKind
+rust ExprKind.Binary BinOpKind BinOp
+probe default ok let a = b + 1
+probe python ok a = b + 1
+probe typescript ok const a = b + 1
+
+concept unary Unary operators
+osprey = Expr.Unary
+python expr.UnaryOp unaryop
+typescript PrefixUnaryExpression PostfixUnaryExpression PrefixUnaryOperator PostfixUnaryOperator UnaryExpression UpdateExpression VoidExpression
+csharp PrefixUnaryExpression PostfixUnaryExpression PrefixUnaryExpressionKind PostfixUnaryExpressionKind
+rust ExprKind.Unary UnOp
+probe default ok let a = !b
+probe python ok a = not b
+probe typescript ok const a = !b
+
+concept cast Casts and type tests
+typescript AsExpression TypeAssertion SatisfiesExpression NonNullExpression TypeOfExpression
+csharp CastExpression TypeOfExpression DefaultExpression
+rust ExprKind.Cast ExprKind.Type
+probe typescript no const a = b as number
+
+concept checked Overflow-checked arithmetic
+csharp CheckedExpression CheckedExpressionKind CheckedStatement CheckedStatementKind
+
+concept range Range expressions
+csharp RangeExpression
+rust ExprKind.Range RangeLimits
+
+concept null-conditional Null-conditional access
+csharp ConditionalAccessExpression MemberBindingExpression ElementBindingExpression
+probe typescript no const a = b?.name
+
+concept parentheses Parentheses kept in the tree
+tag plumbing
+typescript ParenthesizedExpression ParenthesizedTypeNode
+csharp ParenthesizedExpression ParenthesizedPattern
+rust ExprKind.Paren TyKind.Paren PatKind.Paren Parens
+
+feature collections Collections and data literals
+about Building, reading and transforming lists, maps, tuples and records.
+
+concept list List and array literals
+osprey = Expr.List
+python expr.List
+typescript ArrayLiteralExpression OmittedExpression
+csharp CollectionExpression CollectionElement ExpressionElement WithElement ArrayCreationExpression ImplicitArrayCreationExpression OmittedArraySizeExpression InitializerExpression InitializerExpressionKind
+rust ExprKind.Array ExprKind.Repeat
+probe default ok let a = [1, 2, 3]
+probe python ok a = [1, 2]
+probe typescript ok const a = [1, 2]
+
+concept map Map literals
+osprey = Expr.Map MapEntry
+python expr.Dict
+probe default ok let a = { "k": 1, "j": 2 }
+probe python ok a = {"k": 1}
+
+concept set Set literals
+python expr.Set
+probe python no a = {1, 2}
+
+concept tuple Tuples
+python expr.Tuple
+typescript TupleTypeNode NamedTupleMember TupleTypeNodeElements
+csharp TupleExpression TupleType TupleElement
+rust ExprKind.Tup TyKind.Tup PatKind.Tuple
+probe python no a = (1, 2)
+probe typescript no const a: [number, string] = [1, "x"]
+
+concept record Record and object literals
+osprey = Expr.Object Expr.TypeConstructor FieldAssignment
+typescript ObjectLiteralExpression ObjectLiteralExpressionBase ObjectLiteralElement ObjectLiteralElementLike PropertyAssignment ShorthandPropertyAssignment
+csharp ObjectCreationExpression ImplicitObjectCreationExpression BaseObjectCreationExpression AnonymousObjectCreationExpression AnonymousObjectMemberDeclarator
+rust ExprKind.Struct StructExpr ExprField
+probe default ok let a = { name: "x", age: 3 }\nlet b = Point { x: 1, y: 2 }
+probe typescript ok const a = { name: "x", age: 3 }
+
+concept record-update Record update
+osprey = Expr.Update
+csharp WithExpression
+rust StructRest
+probe default ok let b = a { x: 2 }
+probe typescript ok const a = { ...b, x: 2 }
+
+concept spread Spread and unpacking
+python expr.Starred
+typescript SpreadElement SpreadAssignment
+csharp SpreadElement
+probe python no a = [*b, 1]
+probe typescript no const a = [...b, 1]
+
+concept index Indexing and slicing
+osprey = Expr.Index
+python expr.Subscript expr.Slice slice
+typescript ElementAccessExpression
+csharp ElementAccessExpression BracketedArgumentList ImplicitElementAccess
+rust ExprKind.Index
+probe default ok let a = b[0]
+probe python ok a = b[0]
+probe typescript ok const a = b[0]
+probe python no a = b[1:2]
+
+concept member-access Member access
+osprey = Expr.FieldAccess
+python expr.Attribute
+typescript PropertyAccessExpression
+csharp MemberAccessExpression MemberAccessExpressionKind
+rust ExprKind.Field
+probe default ok let a = b.name
+probe python ok a = b.name
+probe typescript ok const a = b.name
+
+concept comprehension Comprehensions
+osprey ~ Expr.Call Expr.Lambda
+python expr.ListComp expr.SetComp expr.DictComp expr.GeneratorExp comprehension
+probe python ok def f(xs):\n    return [x + 1 for x in xs]
+
+concept query Query expressions
+csharp QueryExpression QueryBody QueryClause SelectOrGroupClause FromClause LetClause JoinClause JoinIntoClause WhereClause OrderByClause Ordering OrderingKind OrderingAscendingOrDescendingKeyword SelectClause GroupClause QueryContinuation
+
+feature functions Functions
+about Declaring, calling and composing functions.
+
+concept function Function declarations
+osprey = Stmt.Function Parameter
+python stmt.FunctionDef arguments arg
+typescript FunctionDeclaration ParameterDeclaration SignatureDeclaration SignatureDeclarationBase
+csharp LocalFunctionStatement ParameterList Parameter BaseParameterList BaseParameter ParameterIdentifier ArrowExpressionClause
+rust ItemKind.Fn Fn FnSig FnDecl FnHeader Param FnRetTy
+probe default ok fn add(a: int, b: int) -> int = a + b
+probe python ok def add(a: int, b: int) -> int:\n    return a + b
+probe typescript ok function add(a: number, b: number): number { return a + b }
+
+concept lambda Lambdas and closures
+osprey = Expr.Lambda
+python expr.Lambda
+typescript ArrowFunction FunctionExpression ConciseBody
+csharp SimpleLambdaExpression ParenthesizedLambdaExpression LambdaExpression AnonymousFunctionExpression AnonymousMethodExpression
+rust ExprKind.Closure Closure CaptureBy ClosureBinder Movability
+probe default ok let f = fn(x) => x + 1
+probe python ok f = lambda x: x + 1
+probe typescript ok const f = (x: number) => x + 1
+
+concept call Calls and arguments
+osprey = Expr.Call NamedArgument
+python expr.Call keyword
+typescript CallExpression
+csharp InvocationExpression ArgumentList Argument BaseArgumentList ArgumentRefKindKeyword NameColon ExpressionColon BaseExpressionColon
+rust ExprKind.Call
+probe default ok let a = add(1, 2)
+probe python ok a = f(1, key=2)
+probe typescript ok const a = f(1, 2)
+
+concept method-call Method calls
+osprey = Expr.MethodCall
+rust ExprKind.MethodCall MethodCall
+probe default ok let a = b.size()
+probe typescript ok const a = b.size()
+
+concept pipe Pipe operator
+osprey ! Expr.Pipe
+osprey ~ Expr.Call
+probe default ok let a = b |> double
+probe ml ok total = 1 |> double
+
+concept return Return
+osprey ~ Stmt.Function
+python stmt.Return
+typescript ReturnStatement
+csharp ReturnStatement
+rust ExprKind.Ret
+probe python ok def f(x):\n    return x
+probe typescript ok function f(x: number): number { return x }
+
+concept generator Generators
+python expr.Yield expr.YieldFrom
+typescript YieldExpression
+csharp YieldStatement YieldStatementKind
+rust ExprKind.Yield ExprKind.Gen YieldKind CoroutineKind CoroutineMarker
+probe python no def f(x):\n    yield x
+probe typescript no function* f(x: number) { yield x }
+
+feature control Control flow
+about Choosing between paths and repeating work.
+
+concept conditional if and else
+osprey ~ Expr.Match
+python stmt.If expr.IfExp
+typescript IfStatement ConditionalExpression
+csharp IfStatement ElseClause ConditionalExpression
+rust ExprKind.If
+probe python ok def f(x):\n    if x > 1:\n        return 1\n    else:\n        return x
+probe typescript ok const a = b > 1 ? 1 : b
+
+concept for-each Iterating a collection
+osprey ~ Expr.Call Expr.Lambda
+python stmt.For
+typescript ForOfStatement ForInStatement
+csharp ForEachStatement ForEachVariableStatement CommonForEachStatement
+rust ExprKind.ForLoop ForLoop ForLoopKind
+probe python ok def f(xs):\n    for x in xs:\n        print(x)
+probe typescript ok function f(xs: number[]): void {\n  for (const x of xs) { console.log(x) }\n}
+
+concept while Condition loops
+python stmt.While
+typescript WhileStatement DoStatement ForStatement IterationStatement ForInitializer
+csharp WhileStatement DoStatement ForStatement
+rust ExprKind.While ExprKind.Loop
+probe python no def f(x):\n    while x > 0:\n        x = x - 1
+probe typescript no function f(x: number): void {\n  while (x > 0) { x = x - 1 }\n}
+
+concept jump break, continue, goto and labels
+python stmt.Break stmt.Continue
+typescript BreakStatement ContinueStatement LabeledStatement
+csharp BreakStatement ContinueStatement GotoStatement GotoStatementKind GotoStatementCaseOrDefaultKeyword LabeledStatement
+rust ExprKind.Break ExprKind.Continue ExprKind.Become Label
+probe python no def f(xs):\n    for x in xs:\n        break
+probe typescript no function f(xs: number[]): void {\n  for (const x of xs) { break }\n}
+
+concept block Blocks
+osprey = Expr.Block
+typescript Block
+csharp Block
+rust ExprKind.Block Block
+probe default ok let a = {\n    let b = 1\n    b + 1\n}
+probe typescript ok function f(): number {\n  const a = 1\n  return a + 1\n}
+
+concept expression-statement Expression statements
+osprey = Stmt.Expr
+python stmt.Expr
+typescript ExpressionStatement
+csharp ExpressionStatement
+rust StmtKind.Expr StmtKind.Semi
+probe default ok print("x")
+probe python ok print("x")
+
+concept empty-statement Empty statements
+tag plumbing
+python stmt.Pass
+typescript EmptyStatement SemicolonClassElement DebuggerStatement
+csharp EmptyStatement
+rust StmtKind.Empty
+
+feature patterns Pattern matching
+about Taking values apart by shape.
+
+concept match Match expressions
+osprey = Expr.Match MatchArm Pattern
+python stmt.Match match_case pattern
+csharp SwitchExpression SwitchExpressionArm IsPatternExpression WhenClause CasePatternSwitchLabel Pattern
+rust ExprKind.Match ExprKind.Let Arm MatchKind Guard Pat PatKind
+probe default ok let a = match b {\n    1 => "one"\n    _ => "many"\n}
+probe python ok def f(x):\n    match x:\n        case 1:\n            return "one"\n        case _:\n            return "many"
+
+concept switch Switch on a value
+osprey ~ Expr.Match
+typescript SwitchStatement CaseBlock CaseClause DefaultClause CaseOrDefaultClause
+csharp SwitchStatement SwitchSection SwitchLabel CaseSwitchLabel DefaultSwitchLabel
+probe typescript ok type Shape = { kind: "circle", r: number } | { kind: "square", s: number }\nfunction f(v: Shape): number {\n  switch (v.kind) {\n    case "circle": return v.r\n    case "square": return v.s\n  }\n}
+probe typescript no function f(x: number): string {\n  switch (x) {\n    case 1: return "one"\n    default: return "many"\n  }\n}
+
+concept pattern-wildcard Wildcard pattern
+osprey = Pattern.Wildcard
+csharp DiscardPattern
+rust PatKind.Wild
+probe default ok let a = match b {\n    1 => "one"\n    _ => "many"\n}
+
+concept pattern-literal Literal pattern
+osprey = Pattern.Literal
+python pattern.MatchValue pattern.MatchSingleton
+csharp ConstantPattern
+rust PatKind.Expr
+probe default ok let a = match b {\n    1 => "one"\n    _ => "many"\n}
+
+concept pattern-constructor Constructor pattern
+osprey = Pattern.Constructor
+python pattern.MatchClass
+csharp RecursivePattern PositionalPatternClause Subpattern
+rust PatKind.TupleStruct PatKind.Path
+probe default ok let a = match b {\n    Success { value } => value\n    Error { message } => 0\n}
+
+concept pattern-type Type-test pattern
+osprey = Pattern.TypeAnnotated
+csharp DeclarationPattern TypePattern VarPattern
+probe default ok let a = match b {\n    n: int => n\n    _ => 0\n}
+
+concept pattern-fields Field pattern
+osprey = Pattern.Structural
+python pattern.MatchMapping
+csharp PropertyPatternClause
+rust PatKind.Struct PatField PatFieldsRest
+probe default ok let a = match b {\n    { name, age } => age\n}
+
+concept pattern-list List pattern
+osprey = Pattern.List
+python pattern.MatchSequence pattern.MatchStar
+csharp ListPattern SlicePattern
+rust PatKind.Slice PatKind.Rest
+probe default ok let a = match b {\n    [first, ...rest] => first\n    [] => 0\n}
+
+concept pattern-binding Binding pattern
+osprey = Pattern.Binding
+python pattern.MatchAs
+csharp VariableDesignation SingleVariableDesignation DiscardDesignation
+rust PatKind.Ident BindingMode ByRef
+probe default ok let a = match b {\n    other => other\n}
+
+concept pattern-or Alternative patterns
+osprey = Pattern.Or
+python pattern.MatchOr
+csharp BinaryPattern BinaryPatternKind UnaryPattern
+rust PatKind.Or
+probe default ok let a = match b {\n    1 | 2 => "low"\n    _ => "high"\n}
+
+concept pattern-range Range and comparison patterns
+csharp RelationalPattern RelationalPatternOperatorToken
+rust PatKind.Range RangeEnd RangeSyntax
+
+concept pattern-reference Reference and guard patterns
+rust PatKind.Ref PatKind.Deref PatKind.Never PatKind.Guard
+
+concept destructuring Destructuring declarations
+typescript ObjectBindingPattern ArrayBindingPattern BindingElement BindingName BindingPattern ArrayBindingElement
+csharp DeclarationExpression ParenthesizedVariableDesignation
+probe typescript no const { name, age } = person
+
+feature bindings Bindings and mutation
+about Naming values and changing them.
+
+concept let Variable declarations
+osprey = Stmt.Let
+python stmt.Assign stmt.AnnAssign expr.NamedExpr
+typescript VariableStatement VariableDeclarationList VariableDeclaration
+csharp LocalDeclarationStatement VariableDeclaration VariableDeclarator EqualsValueClause
+rust StmtKind.Let Local LocalKind ItemKind.Static ItemKind.Const StaticItem ConstItem
+probe default ok let a = 1
+probe python ok a = 1
+probe typescript ok let a = 1
+probe python no if (n := g()) > 1:\n    print(n)
+
+concept assign Assignment
+osprey = Stmt.Assignment
+python stmt.AugAssign
+csharp AssignmentExpression AssignmentExpressionKind
+rust ExprKind.Assign ExprKind.AssignOp AssignOpKind AssignOp
+probe default ok fn f() = {\n    mut a = 1\n    a = 2\n    a\n}
+probe python ok def f():\n    a = 1\n    a = 2\n    return a
+probe python no def f(x):\n    x += 1\n    return x
+
+concept scope-statements Deleting names and reaching outer scopes
+python stmt.Delete stmt.Global stmt.Nonlocal
+typescript DeleteExpression WithStatement
+probe python no def f():\n    global x\n    del x
+probe typescript no delete a.b
+
+feature types Type annotations
+about Writing types down next to the code they describe.
+
+concept type-reference Named, array and built-in types
+osprey = TypeExpr
+typescript TypeReferenceNode KeywordTypeNode TypeNode ThisTypeNode ArrayTypeNode LiteralTypeNode LiteralTypeNodeLiteral TypeQueryNode ImportTypeNode ImportTypeAssertionContainer OptionalTypeNode RestTypeNode
+csharp PredefinedType PredefinedTypeKeyword Type ArrayType ArrayRankSpecifier NullableType
+rust Ty TyKind TyKind.Path TyKind.Slice TyKind.Array TyKind.Never TyKind.Infer TyKind.ImplicitSelf TyKind.CVarArgs AnonConst
+probe default ok fn f(x: int, xs: List<int>) -> int = x
+
+concept function-type Function types
+osprey ~ TypeExpr
+typescript FunctionTypeNode ConstructorTypeNode FunctionOrConstructorTypeNodeBase
+rust TyKind.FnPtr FnPtrTy
+probe default ok fn apply(f: fn(int) -> int, x: int) -> int = f(x)
+probe typescript ok type F = (x: number) => number
+
+concept type-algebra Union, intersection and computed types
+typescript UnionTypeNode IntersectionTypeNode ConditionalTypeNode InferTypeNode TypeOperatorNode TypeOperatorNodeOperator IndexedAccessTypeNode MappedTypeNode MappedTypeNodeReadonlyToken MappedTypeNodeQuestionToken TemplateLiteralTypeNode TemplateLiteralTypeSpan TemplateLiteralTypeSpanLiteral TypePredicateNode TypePredicateNodeParameterName TypeLiteralNode
+rust TyKind.TraitObject TyKind.ImplTrait TraitObjectSyntax PreciseCapturingArg TyKind.Pat TyPat TyPatKind TyKind.FieldOf TyKind.View
+probe typescript no type R = { [K in Keys]: number }
+
+concept type-alias Type aliases
+osprey ~ Stmt.Type
+python stmt.TypeAlias
+typescript TypeAliasDeclaration
+rust ItemKind.TyAlias TyAlias
+probe default ok type Id = int
+probe python ok type Id = int
+probe typescript ok type Id = number
+
+feature generics Generics
+about Code and types parameterised by other types.
+
+concept type-parameters Type parameters
+osprey = TypeParam Variance
+python type_param
+typescript TypeParameterDeclaration
+csharp TypeParameterList TypeParameter TypeParameterVarianceKeyword
+rust Generics GenericParam GenericParamKind
+probe default ok fn first<T>(xs: List<T>) -> T = xs[0]
+probe python ok def first[T](xs: list[T]) -> T:\n    return xs[0]
+probe typescript ok function first<T>(xs: T[]): T { return xs[0] }
+
+concept type-arguments Type arguments
+osprey = Expr.TypeApply
+typescript ExpressionWithTypeArguments NodeWithTypeArguments
+csharp GenericName TypeArgumentList OmittedTypeArgument
+rust GenericArgs GenericArg AngleBracketedArgs AngleBracketedArg ParenthesizedArgs
+probe default ok let a = make<int>(1)
+
+concept bounds Bounds and where clauses
+csharp TypeParameterConstraintClause TypeParameterConstraint ConstructorConstraint ClassOrStructConstraint ClassOrStructConstraintKind TypeConstraint DefaultConstraint AllowsConstraintClause AllowsConstraint RefStructConstraint
+rust WhereClause WherePredicate WherePredicateKind WhereBoundPredicate WhereRegionPredicate GenericBound GenericBounds TraitBoundModifiers BoundPolarity BoundConstness BoundAsyncness PolyTraitRef TraitRef AssocItemConstraint AssocItemConstraintKind Term
+
+feature data Data type declarations
+about Declaring the shapes that values take.
+
+concept sum-type Records, enums and tagged unions
+osprey = Stmt.Type TypeVariant TypeField
+typescript EnumDeclaration EnumMember
+csharp EnumDeclaration EnumMemberDeclaration UnionDeclaration RecordDeclaration RecordDeclarationKind RecordDeclarationClassOrStructKeyword StructDeclaration
+rust ItemKind.Enum ItemKind.Struct ItemKind.Union EnumDef Variant VariantData FieldDef FieldDefExtras
+probe default ok type Shape = Circle { radius: int } | Square { side: int }
+probe typescript ok type Shape = { kind: "circle", r: number } | { kind: "square", s: number }
+probe typescript no enum Color { Red, Green }
+
+feature objects Classes, interfaces and traits
+about Bundling data with behaviour, and describing behaviour apart from data.
+
+concept class Classes and inheritance
+osprey ~ Stmt.Type
+python stmt.ClassDef
+typescript ClassDeclaration ClassExpression ClassLikeDeclaration ClassLikeDeclarationBase ClassElement HeritageClause HeritageClauseToken ObjectTypeDeclaration
+csharp ClassDeclaration TypeDeclaration BaseTypeDeclaration BaseList BaseType SimpleBaseType PrimaryConstructorBaseType
+probe python ok class Point:\n    x: int\n    y: int
+probe typescript no class Point {\n  x: number = 0\n}
+
+concept class-member Fields, methods and properties
+typescript PropertyDeclaration MethodDeclaration GetAccessorDeclaration SetAccessorDeclaration AccessorDeclaration IndexSignatureDeclaration ClassStaticBlockDeclaration
+csharp FieldDeclaration BaseFieldDeclaration MethodDeclaration BaseMethodDeclaration PropertyDeclaration BasePropertyDeclaration AccessorList AccessorDeclaration AccessorDeclarationKind IndexerDeclaration BracketedParameterList EventDeclaration EventFieldDeclaration MemberDeclaration ExplicitInterfaceSpecifier
+probe python no class Point:\n    x: int\n    def size(self):\n        return self.x
+
+concept constructor Constructors and destructors
+typescript ConstructorDeclaration NewExpression
+csharp ConstructorDeclaration ConstructorInitializer ConstructorInitializerKind DestructorDeclaration
+probe typescript no const a = new Point()
+
+concept this this and base
+typescript ThisExpression SuperExpression
+csharp ThisExpression BaseExpression InstanceExpression
+
+concept operator-overload User-defined operators and conversions
+csharp OperatorDeclaration OperatorDeclarationOperatorToken ConversionOperatorDeclaration ConversionOperatorDeclarationImplicitOrExplicitKeyword
+
+concept interface Interfaces and traits
+osprey ~ Stmt.Type
+typescript InterfaceDeclaration TypeElement PropertySignature MethodSignature CallSignatureDeclaration ConstructSignatureDeclaration
+csharp InterfaceDeclaration
+rust ItemKind.Trait ItemKind.TraitAlias Trait TraitAlias IsAuto
+probe typescript ok interface Shape { area: number }
+
+concept implementation Implementations and extension members
+csharp ExtensionBlockDeclaration
+rust ItemKind.Impl Impl TraitImplHeader ImplPolarity Defaultness AssocItemKind AssocItemKind.Const AssocItemKind.Fn AssocItemKind.Type AssocItem
+
+concept delegate Delegate types
+csharp DelegateDeclaration
+
+concept modifiers Modifier keywords
+tag tokens
+typescript Modifier ModifierLike
+rust Const
+
+feature modules Modules, imports and visibility
+about Splitting a program into parts and controlling what each part shows.
+
+concept import Imports
+osprey = Stmt.Import ImportDecl ImportTarget ImportMember ImportSelection NamespaceName
+python stmt.Import stmt.ImportFrom alias_
+typescript ImportDeclaration ImportClause NamedImports ImportSpecifier NamespaceImport ImportEqualsDeclaration ExternalModuleReference ModuleReference NamedImportBindings ImportAttribute ImportAttributes ImportAttributeName ImportAttributesToken ImportPhaseModifierSyntaxKind ImportExpression MetaProperty MetaPropertyKeywordToken
+csharp UsingDirective ExternAliasDirective NameEquals
+rust ItemKind.Use ItemKind.ExternCrate UseTree UseTreeKind UseTreeAndId
+probe default ok import ui::Doc
+probe python ok import math\nfrom os import path
+
+concept export Exports
+typescript ExportDeclaration NamedExports ExportSpecifier ExportAssignment NamespaceExport NamespaceExportDeclaration NamedExportBindings ExportDeclarationName ExportAssignmentName ModuleExportName
+
+concept visibility Visibility
+osprey = Visibility
+rust Visibility VisibilityKind ImplRestriction MutRestriction RestrictionKind
+probe default ok module Counter {\n    export fn next(n: int) -> int = n + 1\n    fn hidden(n: int) -> int = n\n}
+
+concept namespace Namespaces
+osprey = Stmt.Namespace
+typescript ModuleDeclaration ModuleBlock ModuleBody NamespaceBody JSDocNamespaceBody ModuleName ModuleDeclarationBody
+csharp NamespaceDeclaration FileScopedNamespaceDeclaration BaseNamespaceDeclaration
+rust ItemKind.Mod ModKind ModSpans Inline
+probe default ok namespace todo;\nlet a = 1
+probe typescript no namespace N { export const a = 1 }
+
+concept ml-module Modules with signatures
+osprey = Stmt.Module Stmt.Signature SignatureItem SignatureType SignatureAscription ModuleItem ModuleKind
+probe ml ok signature TaxApi\n    addTax : int -> int\n\nmodule Tax : TaxApi\n    addTax cents = cents + 1
+
+concept foreign Foreign function declarations
+osprey = Stmt.Extern ExternParameter
+rust ItemKind.ForeignMod ForeignMod ForeignItemKind ForeignItemKind.Static ForeignItemKind.Fn ForeignItemKind.TyAlias ForeignItem Extern
+probe default ok extern fn c_abs(value: int) -> int
+
+feature effects Errors and effects
+about What a computation can do besides return a value, and who answers for it.
+
+concept exception Exceptions
+python stmt.Raise stmt.Try stmt.TryStar excepthandler
+typescript ThrowStatement TryStatement CatchClause
+csharp ThrowStatement ThrowExpression TryStatement CatchClause CatchDeclaration CatchFilterClause FinallyClause
+probe python no def f(x):\n    try:\n        y = g(x)\n    except ValueError:\n        y = 0\n    return y
+probe typescript no function f(x: number): number {\n  try { return g(x) } catch (e) { return 0 }\n}
+
+concept error-propagation Error propagation operators
+rust ExprKind.Try ExprKind.TryBlock ExprKind.Yeet
+
+concept assertion Assertions
+python stmt.Assert
+probe python no assert x > 1
+
+concept effect-declaration Effect declarations
+osprey = Stmt.Effect EffectOperation EffectRef OperationMode Multiplicity Stage
+probe default ok effect Log {\n    write: fn(string) -> Unit\n}
+
+concept effect-handler Performing and handling effects
+osprey = Expr.Perform Expr.Handler Expr.Mask Expr.Instance Expr.Resume HandlerArm
+probe default ok fn f() = {\n    handle static Close as cap {\n        mark code => { resume(code) }\n    }\n    perform cap.mark(1)\n}
+probe default ok fn g() = mask Close { work(1) }
+
+feature concurrency Concurrency
+about Running work at the same time and passing values between it.
+
+concept async async and await
+osprey = Expr.Await
+python expr.Await stmt.AsyncFunctionDef stmt.AsyncFor stmt.AsyncWith
+typescript AwaitExpression
+csharp AwaitExpression
+rust ExprKind.Await
+probe default ok let a = await(spawn work(1))
+probe python no async def f(x):\n    return await g(x)
+probe typescript no async function f(x: number) { return await g(x) }
+
+concept fiber Fibers
+osprey = Expr.Spawn Expr.Yield
+probe default ok let a = spawn work(1)\nlet b = yield(1)
+
+concept channel Channels and select
+osprey = Expr.Send Expr.Recv Expr.Select SelectOperation
+probe default ok let a = send(ch, 1)\nlet b = recv(ch)\nlet c = select {\n    recv(ch) => 1\n}
+
+concept lock Locks
+csharp LockStatement
+
+feature resources Resource scopes
+about Releasing something when a block ends.
+
+concept scoped-resource Scoped resources
+python stmt.With withitem
+csharp UsingStatement
+probe python no with open("f") as h:\n    print(h)
+
+feature meta Metaprogramming
+about Code that describes, generates or conditionally includes other code.
+
+concept attribute Attributes and decorators
+typescript Decorator
+csharp AttributeList Attribute AttributeArgumentList AttributeArgument AttributeTargetSpecifier
+rust Attribute AttrKind NormalAttr AttrItem AttrArgs DelimArgs AttrStyle AttrVec AttrId SyntheticAttr CfgEntry
+probe python no @cache\ndef f(x):\n    return x
+
+concept macro Macros
+rust MacCall MacCallStmt MacStmtStyle MacroDef ItemKind.MacCall ItemKind.MacroDef ExprKind.MacCall StmtKind.MacCall TyKind.MacCall PatKind.MacCall AssocItemKind.MacCall ForeignItemKind.MacCall TokenStream Delimiter DelimSpan ExprKind.GcaMacro TyKind.GcaMacro ExprKind.OffsetOf
+
+concept preprocessor Preprocessor and file directives
+python type_ignore
+typescript AmdDependency FileReference
+csharp *DirectiveTrivia LineDirectivePosition LineDirectiveTriviaLine PragmaWarningDirectiveTriviaDisableOrRestoreKeyword NullableDirectiveTriviaSettingToken NullableDirectiveTriviaTargetToken
+
+concept const-evaluation Compile-time blocks
+rust ExprKind.ConstBlock ItemKind.ConstBlock ConstBlockItem
+
+concept unstable Unstable compiler features
+rust Delegation DelegationMac DelegationSource DelegationSuffixes ItemKind.Delegation ItemKind.DelegationMac AssocItemKind.Delegation AssocItemKind.DelegationMac EiiDecl EiiImpl FnContract TestBinder* ItemKind.TestBinderConstraints UnsafeBinderTy UnsafeBinderCastKind ExprKind.UnsafeBinderCast TyKind.UnsafeBinder
+
+feature lowlevel Unsafe and low-level code
+about Reaching past the language's safety: raw memory, borrowed references and machine code.
+
+concept unsafe-block Unsafe blocks
+csharp UnsafeStatement UnsafeExpression FixedStatement
+rust BlockCheckMode UnsafeSource Safety
+
+concept pointer Pointers and raw memory
+csharp PointerType FunctionPointer* SizeOfExpression StackAllocArrayCreationExpression ImplicitStackAllocArrayCreationExpression
+rust TyKind.Ptr
+
+concept reference References and borrowing
+csharp RefType RefExpression ScopedType RefTypeExpression RefValueExpression MakeRefExpression FieldExpression
+rust ExprKind.AddrOf ExprKind.Move ExprKind.Use BorrowKind TyKind.Ref TyKind.PinnedRef MutTy Mutability Pinnedness Lifetime
+
+concept inline-assembly Inline assembly
+rust InlineAsm* AsmMacro ExprKind.InlineAsm ItemKind.GlobalAsm
+
+feature docs Documentation and markup
+about Languages nested inside the language: doc comments and embedded markup.
+
+concept doc-comment Structured doc comments
+osprey = DocComment DocExample DocScope
+typescript JSDoc* HasJSDoc
+csharp DocumentationCommentTrivia DocumentationCommentTriviaKind Xml* *Cref* Cref
+rust CommentKind
+probe default ok /// Adds one.\nfn inc(x: int) -> int = x + 1
+
+concept markup Embedded markup
+typescript Jsx*
+
+feature structure Tree plumbing
+about What the tree needs to hold itself together: roots, node categories, positions and repairs.
+
+concept root Program root
+osprey = Program
+python mod
+typescript SourceFile Bundle
+csharp CompilationUnit GlobalStatement
+rust Crate
+probe default ok let a = 1
+
+concept category Node categories
+tag plumbing
+osprey = Expr Stmt
+python expr stmt
+typescript Expression Statement Declaration NamedDeclaration DeclarationStatement LeftHandSideExpression MemberExpression PrimaryExpression LocalsContainer FlowContainer DeclarationWithTypeParameterChildren JSDocContainer
+csharp CSharpNode Expression Statement ExpressionOrPattern StructuredTrivia
+rust Expr ExprKind Stmt StmtKind StmtKind.Item Item ItemKind
+
+concept position Source positions
+tag plumbing
+osprey = Position
+rust Span Spanned LocalExpnId NodeId
+
+concept token Tokens
+tag tokens
+typescript Token EndOfFileToken SyntaxList
+csharp Token
+
+concept recovery Error recovery
+tag plumbing
+typescript MissingDeclaration
+csharp IncompleteMember SkippedTokensTrivia
+rust ExprKind.Err ExprKind.Dummy ExprKind.Underscore TyKind.Err TyKind.Dummy PatKind.Err PatKind.Missing Recovered ErrorGuaranteed Result
+
+concept parent-pointer Parent pointers
+tag plumbing
+typescript *Parent
+
+concept internal Compiler-internal helpers
+tag plumbing
+osprey = U32 Box Pair
+typescript PartiallyEmittedExpression SyntheticExpression SyntheticExpressionTupleNameSource NotEmittedStatement NotEmittedTypeElement CommaListExpression LanguageVariant ScriptTarget ResolutionMode Type
+rust Opaque Cow Tuple2 Tuple3

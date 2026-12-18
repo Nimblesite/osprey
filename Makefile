@@ -148,6 +148,16 @@ models:
 ast-compare:
 	scripts/ast-compare/run.sh
 
+## ast-map: Build the AST comparison map from Osprey's AST, the four models in
+##   docs/designs/ast-comparison and scripts/ast-compare/map/concepts.txt, running every probe in it
+##   through $(BIN), and refresh the tables in the comparison README. Expect a last line ending
+##   "0 problems", then open target/ast-map/index.html in a browser. [AST-COMPARE-MAP]
+ast-map:
+	mkdir -p target/ast-map/probes
+	set -o pipefail && OSPREY_BIN=$(BIN) OSPREY_GC_HEAP_MB=2048 $(BIN) scripts/ast-compare/map/ast-map.py --run --quiet --no-warnings | awk '{print; last = $$0} END {exit last !~ / 0 problems$$/}'
+	cp scripts/ast-compare/map/index.html scripts/ast-compare/map/map.css scripts/ast-compare/map/*.js target/ast-map/
+	@echo "open target/ast-map/index.html"
+
 ## fmt: Format all code in-place. Pass CHECK=1 for read-only check (CI use).
 fmt: $(EXT_NODE_DEPS)
 	@echo "==> Formatting$(if $(CHECK), (check mode),)..."
