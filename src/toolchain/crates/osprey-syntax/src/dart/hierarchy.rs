@@ -66,6 +66,8 @@ pub(super) struct ProjectIndex {
     pub(super) mutable_statics: BTreeSet<(String, String)>,
     /// Defining library namespace for each class (`Author` -> mangled `author.dart` namespace).
     pub(super) class_namespaces: BTreeMap<String, String>,
+    /// Defining library namespace for each top-level variable.
+    pub(super) top_var_namespaces: BTreeMap<String, String>,
     /// Defining `(namespace, module)` for each class (for cross-namespace vtable slots).
     pub(super) class_modules: BTreeMap<String, (String, String)>,
     /// Inferred/declared Dart types for top-level variables (`libraryInstance` -> `Library`).
@@ -133,7 +135,7 @@ impl ProjectIndex {
             }
         }
         index.collect_enums(files, libraries);
-        index.collect_top_getters(files);
+        index.collect_top_getters(files, libraries);
         index.collect_exports(files, libraries);
         index.collect_getters_and_statics();
         index.collect_extensions(files);
@@ -149,6 +151,13 @@ impl ProjectIndex {
             &index.vtable_bases,
         );
         index.mutable_statics = super::static_cells::collect_mutable_statics(files, &index.classes);
+        index.top_getters.extend(
+            index
+                .mutable_statics
+                .iter()
+                .filter(|(cls, _)| cls.is_empty())
+                .map(|(_, name)| name.clone()),
+        );
         index.cells = super::cells::collect_cells(&index);
         let stores = index
             .cells
@@ -200,8 +209,12 @@ impl ProjectIndex {
         }
     }
 
-    fn collect_top_getters(&mut self, files: &[(&DartFile, &[Comment])]) {
-        for (file, _) in files {
+    fn collect_top_getters(
+        &mut self,
+        files: &[(&DartFile, &[Comment])],
+        libraries: &[Option<DartLibrary<'_>>],
+    ) {
+        for ((file, _), lib) in files.iter().zip(libraries) {
             for decl in &file.decls {
                 match decl {
                     DartDecl::Function(func) => {
@@ -234,13 +247,16 @@ impl ProjectIndex {
                                 .or_insert_with(|| params_to_static_sig(&func.params));
                         }
                     }
-                    DartDecl::Var(var) if !super::lower::is_const_top_var(var) => {
-                        let _ = self.top_getters.insert(var.name.clone());
-                        if let Some(ty) = top_var_inferred_type(var) {
-                            drop(self.top_var_types.insert(var.name.clone(), ty));
-                        }
-                    }
                     DartDecl::Var(var) => {
+                        if !super::lower::is_const_top_var(var) {
+                            let _ = self.top_getters.insert(var.name.clone());
+                        }
+                        if let Some(library) = lib {
+                            drop(
+                                self.top_var_namespaces
+                                    .insert(var.name.clone(), library.namespace()),
+                            );
+                        }
                         if let Some(ty) = top_var_inferred_type(var) {
                             drop(self.top_var_types.insert(var.name.clone(), ty));
                         }
@@ -270,7 +286,7 @@ impl ProjectIndex {
     }
 }
 
-fn top_var_inferred_type(var: &super::ast::DartVar) -> Option<DartType> {
+pub(super) fn top_var_inferred_type(var: &super::ast::DartVar) -> Option<DartType> {
     if let Some(ty) = &var.ty {
         return Some(ty.clone());
     }
@@ -278,22 +294,25 @@ fn top_var_inferred_type(var: &super::ast::DartVar) -> Option<DartType> {
     while let DartExpr::Cascade { target, .. } = expr {
         expr = target;
     }
-    if let DartExpr::Call {
-        callee,
-        type_args,
-        pos,
-        ..
-    } = expr
-        && let DartExpr::Ident(name) = callee.as_ref()
-        && name.chars().next().is_some_and(char::is_uppercase)
-    {
-        return Some(DartType::Named {
-            name: name.clone(),
-            args: type_args.clone(),
-            pos: *pos,
-        });
-    }
-    None
+    let (name, args, pos) = match expr {
+        DartExpr::Int(_) => ("int".to_owned(), Vec::new(), var.pos),
+        DartExpr::Float(_) => ("double".to_owned(), Vec::new(), var.pos),
+        DartExpr::Bool(_) => ("bool".to_owned(), Vec::new(), var.pos),
+        DartExpr::Str(_) => ("String".to_owned(), Vec::new(), var.pos),
+        DartExpr::Call {
+            callee,
+            type_args,
+            pos,
+            ..
+        } => match callee.as_ref() {
+            DartExpr::Ident(n) if n.chars().next().is_some_and(char::is_uppercase) => {
+                (n.clone(), type_args.clone(), *pos)
+            }
+            _ => return None,
+        },
+        _ => return None,
+    };
+    Some(DartType::Named { name, args, pos })
 }
 
 impl ProjectIndex {
@@ -873,7 +892,7 @@ pub(super) fn resolve_ctor_params(params: &[DartParam], fields: &[DartField]) ->
         .iter()
         .map(|p| {
             let mut cloned = p.clone();
-            if cloned.ty.is_none() {
+            if cloned.ty.is_none() && cloned.initializes_field() {
                 cloned.ty = fields
                     .iter()
                     .find(|f| !f.is_static && f.name == p.name)

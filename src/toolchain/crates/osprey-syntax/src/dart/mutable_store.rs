@@ -709,7 +709,8 @@ impl Lowerer<'_> {
                 .collect()
         });
         let prev_bindings = if let Some(c) = ctor {
-            self.install_parameter_types(&c.params)
+            let resolved = super::hierarchy::resolve_ctor_params(&c.params, &class.fields);
+            self.install_parameter_types(&resolved)
         } else {
             self.bindings.clone()
         };

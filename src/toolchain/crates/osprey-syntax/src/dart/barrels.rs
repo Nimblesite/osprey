@@ -146,6 +146,12 @@ impl Barrels {
                     let _ = out.insert(name);
                 }
             } else {
+                if index
+                    .mutable_statics
+                    .contains(&(String::new(), name.clone()))
+                {
+                    let _ = out.insert(super::static_cells::static_cell_set("", &name));
+                }
                 let _ = out.insert(name);
             }
         }

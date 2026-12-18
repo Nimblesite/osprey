@@ -118,17 +118,19 @@ impl Lowerer<'_> {
     pub(super) fn lower_initialized_constructor(&mut self, class: &DartClass) -> Option<Stmt> {
         let project = self.project?;
         let ctor = project.initialized_constructor(&class.name)?;
-        let parameters = ctor
-            .params
+        let resolved = super::hierarchy::resolve_ctor_params(&ctor.params, &class.fields);
+        let parameters = resolved
             .iter()
             .map(|param| Parameter {
                 name: param.name.clone(),
-                ty: constructor_parameter_type(class, param)
+                ty: param
+                    .ty
+                    .as_ref()
                     .map(|ty| super::synthetic_type(self.lower_type(ty))),
                 inline_constraint: false,
             })
             .collect();
-        let previous = self.install_parameter_types(&ctor.params);
+        let previous = self.install_parameter_types(&resolved);
         let body = self.initialized_body(class, ctor);
         self.bindings = previous;
         Some(Stmt::Function {

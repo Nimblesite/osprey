@@ -308,4 +308,46 @@ theorem compiledClosuresLedger (n : Int) (r : St) (v : Val)
   run_follows_ledger Emitted.module 64 Emitted.«closures(i64)» [.int n] St.empty r v
     St.empty_good done
 
+/-- `pickOne true` moves `left` into its closure and frees `right`: freeing the
+    returned closure frees the closure, `left`, and its string with zero leaks. -/
+theorem compiledPickOneTrue :
+    observeOwnedRelease Emitted.«pickOne(ptr,ptr,i1)» [.ptr 2 0, .ptr 3 0, .int 1] twoBoxes
+      = some (3, []) := by kernel_rfl
+
+/-- `pickOne false` moves `right` into its closure and frees `left`: freeing
+    the returned closure frees the closure, `right`, and its string with zero leaks. -/
+theorem compiledPickOneFalse :
+    observeOwnedRelease Emitted.«pickOne(ptr,ptr,i1)» [.ptr 2 0, .ptr 3 0, .int 0] twoBoxes
+      = some (3, []) := by kernel_rfl
+
+theorem compiledPickOneLedger (first : Int) (r : St) (v : Val)
+    (done : runFn Emitted.module 10 Emitted.«pickOne(ptr,ptr,i1)» [.ptr 2 0, .ptr 3 0, .int first] twoBoxes = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger Emitted.module 10 Emitted.«pickOne(ptr,ptr,i1)» [.ptr 2 0, .ptr 3 0, .int first] twoBoxes r v
+    twoBoxes_good done
+
+theorem compiledNameWhenLedger (f : Val) (wanted : Int) (r : St) (v : Val)
+    (done : runFn Emitted.module 20 Emitted.«nameWhen(ptr,i1)» [f, .int wanted] St.empty = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger Emitted.module 20 Emitted.«nameWhen(ptr,i1)» [f, .int wanted] St.empty r v
+    St.empty_good done
+
+theorem compiledBoxOfLedger (f : Val) (r : St) (v : Val)
+    (done : runFn Emitted.module 20 Emitted.«boxOf(ptr)» [f] St.empty = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger Emitted.module 20 Emitted.«boxOf(ptr)» [f] St.empty r v
+    St.empty_good done
+
+theorem compiledRunWithLedger (f c : Val) (n : Int) (r : St) (v : Val)
+    (done : runFn Emitted.module 20 Emitted.«runWith(ptr,ptr,i64)» [f, c, .int n] St.empty = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger Emitted.module 20 Emitted.«runWith(ptr,ptr,i64)» [f, c, .int n] St.empty r v
+    St.empty_good done
+
+theorem compiledReturnedLedger (n : Int) (r : St) (v : Val)
+    (done : runFn Emitted.module 64 Emitted.«returned(i64)» [.int n] St.empty = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger Emitted.module 64 Emitted.«returned(i64)» [.int n] St.empty r v
+    St.empty_good done
+
 end EmittedOwnershipStrings
