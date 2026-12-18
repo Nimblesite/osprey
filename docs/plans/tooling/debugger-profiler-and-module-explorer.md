@@ -88,5 +88,6 @@ Osprey pins `lspkit`, `lspkit-server` and `lsp-profiler` at 0.10.1 and `@nimbles
 - [ ] The Modules view's row for a project with a broken manifest is red while collapsed, its parent rows show it, and `Analysis failed` opens the manifest at the line ([#598](https://github.com/Nimblesite/osprey/issues/598)).
 - [ ] The manifest reader accepts arrays written over several lines: today `source_roots = [` followed by one entry per line is refused ([#598](https://github.com/Nimblesite/osprey/issues/598)).
 - [ ] The compiler reports an unknown key in `osprey.toml`; today `nme = "x"` is accepted silently ([#598](https://github.com/Nimblesite/osprey/issues/598)).
-- [ ] CI runs `--check` and `--source-graph` over every example project, and tests record literals typed by context in the flavors other than Default ([#614](https://github.com/Nimblesite/osprey/issues/614)). All 120 projects that 0.44.0 accepts have a source graph.
+- [ ] CI runs `--check` and `--source-graph` over every example project ([#614](https://github.com/Nimblesite/osprey/issues/614)). All 120 projects that 0.44.0 accepts have a source graph.
+- [x] (SHA) Record literals typed by context check, run and graph alike in ML and TypeScript (`every_flavor_reads_a_contextual_record_alike_in_check_run_and_source_graph`).
 - [ ] With no lock file, each dependency shows the constraint from its `osprey.toml` entry, in its description and hover; a project with no dependencies shows `No dependencies`, not the lock warning ([#597](https://github.com/Nimblesite/osprey/issues/597)).
