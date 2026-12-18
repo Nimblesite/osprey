@@ -13,7 +13,37 @@ const UNREADABLE: &str = "This guarantee cannot be read. Write `@bound <paramete
 
 /// The hover of `line` when it is a `@bound` guarantee line.
 pub(super) fn guarantee_hover(text: &str, line: u32) -> Option<String> {
-    let src = nth_line(text, line)?.trim_start();
+    let promise = promise(nth_line(text, line)?)?;
+    Some(format!(
+        "**Guarantee**\n\n{promise}\n\n{}",
+        enforcement(text)
+    ))
+}
+
+/// The guarantees written directly above the declaration on 1-based `line`,
+/// for that function's own hover, at its declaration and its calls.
+pub(super) fn declared(text: &str, line: u32) -> Option<String> {
+    let above = usize::try_from(line).ok()?.saturating_sub(1);
+    let lines: Vec<&str> = text.lines().take(above).collect();
+    let mut listed: Vec<String> = lines
+        .iter()
+        .rev()
+        .map_while(|src| promise(src))
+        .map(|p| format!("- {p}"))
+        .collect();
+    listed.reverse();
+    (!listed.is_empty()).then(|| {
+        format!(
+            "**Guarantees**\n\n{}\n\n{}",
+            listed.join("\n"),
+            enforcement(text)
+        )
+    })
+}
+
+/// What a `@bound` line promises, or that it cannot be read; `None` for any other line.
+fn promise(src: &str) -> Option<String> {
+    let src = src.trim_start();
     let body = MARKERS
         .iter()
         .find_map(|marker| src.strip_prefix(marker))?
@@ -22,13 +52,9 @@ pub(super) fn guarantee_hover(text: &str, line: u32) -> Option<String> {
         .get(..BOUND.len())
         .filter(|head| head.eq_ignore_ascii_case(BOUND))
         .and_then(|_| body.get(BOUND.len()..))?;
-    let promise = bound(rest).map_or_else(
+    Some(bound(rest).map_or_else(
         || UNREADABLE.to_owned(),
         |(name, lo, hi)| format!("`{name}` must be {}.", range(lo, hi)),
-    );
-    Some(format!(
-        "**Guarantee**\n\n{promise}\n\n{}",
-        enforcement(text)
     ))
 }
 

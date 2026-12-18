@@ -198,3 +198,25 @@ fn a_guarantee_line_hovers_with_its_promise_in_plain_words() {
     )
     .is_none_or(|h| !h.contains("Guarantee")));
 }
+
+/// A function's hover lists the guarantees written above it, at its
+/// declaration and at a call, with what checks them (#604).
+#[test]
+fn a_function_hover_lists_its_guarantees() {
+    let src = "// osprey: types=bounded\n\nnamespace demo\n\nmodule Percent\n    (** `p` percent of `total`. *)\n    // @bound p in 0..100\n    // @bound total in 0..9223372036854775807\n    export scale (p, total) = intDiv (total * p, 100)\n\n    export half total = scale (50, total)\n";
+    for (line, column) in [(8, 12), (10, 24)] {
+        let answer = hover(src, "file:///p.ospml", line, column, U16).expect("a hover on scale");
+        shows(
+            &answer,
+            &[
+                "**Guarantees**",
+                "- `p` must be from 0 to 100.",
+                "- `total` must be 0 or more.",
+                "Calls from other modules are not checked yet.",
+                "percent of",
+            ],
+        );
+    }
+    let plain = hover(src, "file:///p.ospml", 10, 12, U16).expect("a hover on half");
+    assert!(!plain.contains("Guarantees"), "half has none: {plain}");
+}

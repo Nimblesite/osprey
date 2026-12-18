@@ -77,7 +77,17 @@ pub(crate) fn hover(
         return Some(hov);
     }
     match best_match(&symbols, &word, line) {
-        Some(sym) => Some(symbol_hover(sym, &doc, flavor)),
+        Some(sym) => Some(
+            [
+                Some(symbol_hover(sym, &doc, flavor)),
+                sym.position
+                    .and_then(|at| guarantee::declared(text, at.line)),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join("\n\n"),
+        ),
         None => crate::features::variants::hover(&program.statements, &word, flavor)
             .or_else(|| builtin_doc(word.rsplit("::").next().unwrap_or(&word), flavor))
             .or_else(|| written_hover(&symbols, &word, line, &doc, flavor))
