@@ -63,7 +63,7 @@ pub(crate) fn completion(
     if cursor == Cursor::Binder {
         return Vec::new();
     }
-    let doc = project.typed(text, &program);
+    let doc = project.typed(path, text, &program);
     if cursor == Cursor::Pattern {
         return pattern_items(&doc, project);
     }

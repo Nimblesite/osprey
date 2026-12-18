@@ -81,6 +81,30 @@ impl Inferred {
         }
     }
 
+    /// The answers for a lone document that declares a namespace or module:
+    /// assembled by itself, as the CLI checks it; `None` when it needs no
+    /// assembly or does not assemble (#700).
+    pub(crate) fn standalone(
+        path: &str,
+        text: &str,
+        flavor: osprey_syntax::Flavor,
+        program: &Program,
+    ) -> Option<Self> {
+        if !osprey_project::needs_assembly(program) {
+            return None;
+        }
+        let project = osprey_project::assemble_one(osprey_project::SourceFile {
+            path: crate::workspace::file_path(path).unwrap_or_else(|| path.into()),
+            flavor,
+            source: text.to_owned(),
+            program: program.clone(),
+            discipline: None,
+        })
+        .ok()?;
+        let (types, functions) = crate::project_cache::typed(&project);
+        Some(Self::placed(types, functions, 0))
+    }
+
     pub(crate) fn placed(
         types: Arc<ProgramTypes>,
         functions: Functions,

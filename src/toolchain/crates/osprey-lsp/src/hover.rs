@@ -59,7 +59,7 @@ pub(crate) fn hover(
         return Some(hov);
     }
     let symbols = collect_all_symbols(&program);
-    let doc = project.typed(text, &program);
+    let doc = project.typed(path, text, &program);
     // A `[Symbol]` intra-doc link under the cursor resolves to the referenced
     // element's own hover — the whole dotted target (`Effect.op`), not just the
     // sub-word the cursor happens to sit on ([DOC-LINK]).
