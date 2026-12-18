@@ -158,6 +158,8 @@ fn normalize(chars: &[char], comments: &mut Comments) -> (String, i32, bool) {
                 .skip(i)
                 .take_while(|x| **x == ' ' || **x == '\t')
                 .count();
+        } else if !commented && is_arrow(chars, i) {
+            i = spaced_arrow(chars, i, &mut out);
         } else {
             delta += bracket_delta(c);
             out.push(c);
@@ -172,6 +174,40 @@ fn normalize(chars: &[char], comments: &mut Comments) -> (String, i32, bool) {
         out.trim_end().to_string()
     };
     (content, delta, open_string)
+}
+
+/// Characters that, before `=>`, make it part of a longer operator.
+const OPERATOR_CHARS: &str = "=<>!:-+*/%&|^~";
+
+/// Whether a match arm's or lambda's `=>` starts at `i`; the empty map `[=>]` is not one.
+fn is_arrow(chars: &[char], i: usize) -> bool {
+    let empty_map = i
+        .checked_sub(1)
+        .and_then(|before| chars.get(before))
+        .is_some_and(|c| *c == '[')
+        && chars.get(i + 2) == Some(&']');
+    !empty_map
+        && chars.get(i) == Some(&'=')
+        && chars.get(i + 1) == Some(&'>')
+        && !i
+            .checked_sub(1)
+            .and_then(|before| chars.get(before))
+            .is_some_and(|c| OPERATOR_CHARS.contains(*c))
+        && !chars
+            .get(i + 2)
+            .is_some_and(|c| OPERATOR_CHARS.contains(*c))
+}
+
+/// Copy the `=>` at `i` with one space on each side (#607); answers the index after it.
+fn spaced_arrow(chars: &[char], i: usize, out: &mut String) -> usize {
+    if !out.is_empty() && !out.ends_with(' ') {
+        out.push(' ');
+    }
+    out.push_str("=>");
+    if chars.get(i + 2).is_some_and(|c| *c != ' ' && *c != '\t') {
+        out.push(' ');
+    }
+    i + 2
 }
 
 /// The nesting contribution of a single character: `+1` to open a block-forming

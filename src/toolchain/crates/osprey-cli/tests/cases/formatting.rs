@@ -132,3 +132,33 @@ fn ml_formatter_rejects_syntax_that_indenting_cannot_repair() {
         rejected.stderr
     );
 }
+
+/// A match arm's or lambda's `=>` gets one space on each side, however it was
+/// written, in ML and Default; a `=>` inside a string or a comment stays as
+/// written, and formatting twice changes nothing more (#607).
+#[test]
+fn arrows_get_one_space_each_side_outside_strings_and_comments() {
+    let cases = [
+        (
+            "ml",
+            "walk n = match n >= 1\n    true    =>   0\n    false=>1\n\nshow s = match s\n    \"a=>b\"=>\"x=>y\" // keep=>this\n    _ =>\"z\"\n\nempty = [=>]\n",
+            "walk n = match n >= 1\n    true => 0\n    false => 1\n\nshow s = match s\n    \"a=>b\" => \"x=>y\" // keep=>this\n    _ => \"z\"\n\nempty = [=>]\n",
+        ),
+        (
+            "default",
+            "fn walk(n) = match n {\n0=>1\n_    =>2\n}\nlet f = fn(x)=>x\nlet s = \"a=>b\" // c=>d\n",
+            "fn walk(n) = match n {\n    0 => 1\n    _ => 2\n}\nlet f = fn(x) => x\nlet s = \"a=>b\" // c=>d\n",
+        ),
+    ];
+    for (flavor, source, expected) in cases {
+        let flag = format!("--flavor={flavor}");
+        let once = run_args_with_stdin(&["fmt", &flag, "-"], source);
+        assert_eq!(once.code, Some(0), "{flavor}: {}", once.stderr);
+        assert_eq!(once.stdout, expected, "{flavor}");
+        let twice = run_args_with_stdin(&["fmt", &flag, "-"], &once.stdout);
+        assert_eq!(
+            twice.stdout, expected,
+            "{flavor}: formatting twice changes nothing more"
+        );
+    }
+}
