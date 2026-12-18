@@ -43,6 +43,7 @@ Sub-issues of the review umbrella [#345](https://github.com/Nimblesite/osprey/is
   - [x] LSP test-shadow detection: a parameter or `let` named `test` shadows the built-in in its scope, so no phantom editor tests ([TESTING-SHADOWING]).
   - [x] Nested constructor patterns (`P(X(n))`) work on HEAD; struck out.
   - [x] `Result` values in lists work on HEAD; maps and channels are still refused by name (a feature).
+  - [ ] A function an operation returns, called in a function the handler runs (`let f = perform Src.read(); f(4)` inside `useIt`), is refused with "a function value is called whose effects cannot be tracked", under a lexical `handle` and a handler value alike. Cause: `effect_rows/calls.rs` marks the call `unresolved_dynamic_call` because the value only carries `performed: [requirement]`; the summary needs a deferred "call the answer of this requirement" that the handler's `handler_returns` resolves when it projects the invocation.
 
 ## 4. Collections
 
