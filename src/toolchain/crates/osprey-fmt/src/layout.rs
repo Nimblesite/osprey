@@ -53,6 +53,39 @@ pub(crate) fn repair_dedented_suffix(
     None
 }
 
+/// Line up a line indented deeper than one that opens no block with the indent
+/// its error names, accepted only when the whole document then parses: the one
+/// sensible reading (#607).
+pub(crate) fn repair_deeper_line(
+    src: &str,
+    errors: &[osprey_syntax::SyntaxError],
+) -> Option<String> {
+    errors.iter().find_map(|error| {
+        let (_, spaces) = error
+            .message
+            .strip_suffix(" spaces).")?
+            .rsplit_once(osprey_syntax::DEEPER_LINE_FIX)?;
+        let spaces: usize = spaces.parse().ok()?;
+        let target = usize::try_from(error.position.line.checked_sub(1)?).ok()?;
+        let repaired = src
+            .split('\n')
+            .enumerate()
+            .map(|(idx, line)| {
+                if idx == target {
+                    format!("{}{}", " ".repeat(spaces), line.trim_start())
+                } else {
+                    line.to_owned()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        osprey_syntax::parse_program_with_flavor(&repaired, crate::Flavor::Ml)
+            .errors
+            .is_empty()
+            .then_some(repaired)
+    })
+}
+
 /// Match the physical layout to scanned lines, which can span a string literal.
 fn code_layout<'a>(src: &'a str, lines: &[Line]) -> Vec<(Option<i32>, Option<&'a str>)> {
     let layout = osprey_syntax::ml_line_layout(src).into_iter();

@@ -162,3 +162,26 @@ fn arrows_get_one_space_each_side_outside_strings_and_comments() {
         );
     }
 }
+
+/// A line indented one level too deep is repaired when lining it up with the
+/// line before it makes the file parse: the one sensible reading. A wrong
+/// indent with no such reading is still refused, unchanged (#607).
+#[test]
+fn ml_formatter_lines_up_a_line_indented_too_deep() {
+    for (source, expected) in [
+        (
+            "namespace demo\n\nmodule M\n    a = 1\n        export walk n = match n >= 1\n        true => 0\n        false => 1\n\n    b = 2\n",
+            "namespace demo\n\nmodule M\n    a = 1\n    export walk n = match n >= 1\n        true => 0\n        false => 1\n\n    b = 2\n",
+        ),
+        ("a = 1\n    b = 2\nc = 3\n", "a = 1\nb = 2\nc = 3\n"),
+    ] {
+        let repaired = run_args_with_stdin(&["fmt", "--flavor=ml", "-"], source);
+        assert_eq!(repaired.code, Some(0), "{}", repaired.stderr);
+        assert_eq!(repaired.stdout, expected);
+        let again = run_args_with_stdin(&["fmt", "--flavor=ml", "-"], &repaired.stdout);
+        assert_eq!(again.stdout, expected, "formatting twice changes nothing more");
+    }
+    let unclear = run_args_with_stdin(&["fmt", "--flavor=ml", "-"], "a = 1\n    b = = 2\n");
+    assert_ne!(unclear.code, Some(0), "{}", unclear.stdout);
+    assert!(unclear.stdout.is_empty(), "{}", unclear.stdout);
+}
