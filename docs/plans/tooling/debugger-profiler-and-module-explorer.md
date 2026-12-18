@@ -91,4 +91,4 @@ Osprey pins `lspkit`, `lspkit-server` and `lsp-profiler` at 0.10.1 and `@nimbles
 - [ ] CI runs `--check` and `--source-graph` over every example project ([#614](https://github.com/Nimblesite/osprey/issues/614)). All 120 projects that 0.44.0 accepts have a source graph.
 - [x] `5c708dabe` Record literals typed by context check, run and graph alike in ML and TypeScript (`every_flavor_reads_a_contextual_record_alike_in_check_run_and_source_graph`).
 - [ ] With no lock file, each dependency shows the constraint from its `osprey.toml` entry, in its description and hover ([#597](https://github.com/Nimblesite/osprey/issues/597)).
-- [x] (SHA) A project with no dependencies shows `No dependencies`, not the lock warning, and a missing lock file is an info row, not a warning ([#597](https://github.com/Nimblesite/osprey/issues/597)).
+- [x] `cd86cd726` A project with no dependencies shows `No dependencies`, not the lock warning, and a missing lock file is an info row, not a warning ([#597](https://github.com/Nimblesite/osprey/issues/597)).
