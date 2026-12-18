@@ -412,6 +412,10 @@ declarations:
   a one-line summary instead. A **declared** type resolves to its declaration
   and never reaches this table.
 
+### Guarantee lines `[LSP-HOVER-GUARANTEE]`
+
+Anywhere on a `@bound` guarantee line (`// @bound p in 0..100`, `#` in Python, any letter case), hover says what it promises in plain words ("`p` must be from 0 to 100."; an open end reads "0 or more" or "7 or less", never a 19-digit number) and what checks it: in a file that selects `// osprey: types=bounded`, the `bounded` discipline checks every call inside its module, and calls from other modules are not checked yet; in any other file, nothing checks it. A line it cannot read says so and shows the form to write. A word inside a comment or a string never shows keyword help.
+
 ### Keywords `[LSP-HOVER-KEYWORD]`
 
 Every reserved keyword hovers to a one-line meaning — `match`, `handle`, `in`,

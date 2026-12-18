@@ -41,6 +41,9 @@ pub(crate) fn hover(
     enc: PositionEncoding,
     project: &workspace::View,
 ) -> Option<String> {
+    if let Some(hov) = guarantee::guarantee_hover(text, line) {
+        return Some(hov);
+    }
     let siblings = &project.siblings;
     let word = word_under(text, line, character, enc)?;
     let flavor = project.flavor(path, text);
@@ -330,6 +333,7 @@ fn inferred_parameter(doc: &Typed<'_>, function: &SymbolInfo, index: usize) -> O
     Some(Inferred::rendered(ty))
 }
 
+mod guarantee;
 #[cfg(test)]
 mod signature_tests;
 #[cfg(test)]

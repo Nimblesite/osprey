@@ -138,3 +138,63 @@ fn keyword_help_never_answers_inside_a_comment_or_a_string() {
         assert!(answer.contains("match"), "{uri}: {answer}");
     }
 }
+
+/// Anywhere on a `@bound` guarantee line, the hover says what it promises in
+/// plain words and what checks it, never more than is enforced
+/// ([LSP-HOVER-GUARANTEE], #604).
+#[test]
+fn a_guarantee_line_hovers_with_its_promise_in_plain_words() {
+    let checked = "// osprey: types=bounded\n\nnamespace demo\n\nmodule Percent\n    // @bound p in 0..100\n    export scale (p, total) = intDiv (total * p, 100)\n";
+    for column in [7, 14, 16, 19, 21] {
+        let answer = hover(checked, "file:///p.ospml", 5, column, U16).expect("a guarantee hover");
+        shows(
+            &answer,
+            &[
+                "`p` must be from 0 to 100.",
+                "The `bounded` discipline checks every call to this function inside its module",
+                "Calls from other modules are not checked yet.",
+            ],
+        );
+        assert!(!answer.contains("contravariant"), "{answer}");
+    }
+    let unchecked = checked.replace("// osprey: types=bounded\n", "");
+    let answer = hover(&unchecked, "file:///p.ospml", 4, 9, U16).expect("a guarantee hover");
+    shows(&answer, &["`p` must be from 0 to 100.", "This file does not select the `bounded` discipline (`// osprey: types=bounded`), so nothing checks this guarantee."]);
+    for (range, words) in [
+        ("0..9223372036854775807", "`n` must be 0 or more."),
+        ("-5..9223372036854775807", "`n` must be -5 or more."),
+        ("-9223372036854775808..7", "`n` must be 7 or less."),
+        ("-3..-3", "`n` must be from -3 to -3."),
+    ] {
+        let src = format!(
+            "// osprey: types=bounded\nmodule M\n    // @BOUND n in {range}\n    export f n = n\n"
+        );
+        let answer = hover(&src, "file:///m.ospml", 2, 10, U16).expect("a guarantee hover");
+        shows(&answer, &[words]);
+    }
+    for bad in [
+        "// @bound p in 100..0",
+        "// @bound p 0..100",
+        "// @bound p in 0..x",
+        "// @bound in 0..100",
+    ] {
+        let src = format!("module M\n    {bad}\n    export f p = p\n");
+        let answer =
+            hover(&src, "file:///m.ospml", 1, 8, U16).expect("an unreadable guarantee hover");
+        shows(
+            &answer,
+            &["This guarantee cannot be read. Write `@bound <parameter> in <lo>..<hi>`"],
+        );
+    }
+    let python = "# osprey: flavor=python\n# osprey: types=bounded\n# @bound p in 1..9\ndef f(p):\n    return p\n";
+    let answer = hover(python, "file:///p.py", 2, 4, U16).expect("a Python guarantee hover");
+    shows(&answer, &["`p` must be from 1 to 9."]);
+    assert!(hover(
+        "// a plain comment\nlet x = 1\n",
+        "file:///a.osp",
+        0,
+        5,
+        U16
+    )
+    .is_none_or(|h| !h.contains("Guarantee")));
+}
