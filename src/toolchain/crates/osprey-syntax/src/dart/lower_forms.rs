@@ -399,6 +399,13 @@ impl Lowerer<'_> {
             return None;
         }
         drop((self.lower_expr(target), self.lower_expr(value)));
+        if let Some(message) = self.field_assign_error(target, op) {
+            self.errors.push(crate::SyntaxError {
+                message,
+                position: pos,
+            });
+            return None;
+        }
         let construct = format!("`{}=` on a field or index", op.unwrap_or(""));
         self.unlowered_stmt(&construct, pos)
     }
@@ -416,7 +423,7 @@ impl Lowerer<'_> {
         match op {
             None => self
                 .lower_mutable_field_assign(target, value)
-                .or_else(|| self.lower_simple_assignment(target, None, value)),
+                .or_else(|| self.lower_simple_assignment(target, None, value, pos)),
             Some(bin_op) => self
                 .lower_mutable_field_compound_assign(target, bin_op, value, pos)
                 .or_else(|| self.lower_compound_setter_assign(target, bin_op, value, pos))
@@ -439,7 +446,7 @@ impl Lowerer<'_> {
             return None;
         };
         let project = self.project?;
-        if !project.setters.contains(field) {
+        if !self.receiver_has_setter(receiver, field) {
             return None;
         }
         let recv_name = "__dart#set_recv";
@@ -711,34 +718,157 @@ impl Lowerer<'_> {
         target: &DartExpr,
         op: Option<&str>,
         value: &DartExpr,
+        pos: Position,
     ) -> Option<Expr> {
         if op.is_none()
             && let DartExpr::Index { target, index, .. } = target
         {
             return self.lower_index_operator(target, index, Some(value));
         }
-        let (
-            DartExpr::Field {
-                target: receiver,
-                field,
-            },
-            None,
-        ) = (target, op)
+        if op.is_none() {
+            return self.lower_setter_assign(target, value, false, pos);
+        }
+        None
+    }
+
+    /// Class name of `receiver` when statically known from locals, fields or calls.
+    fn receiver_class_name(&self, receiver: &DartExpr) -> Option<String> {
+        let ty = match self.expression_type_hint(receiver)? {
+            DartType::Nullable(inner) => *inner,
+            other => other,
+        };
+        match ty {
+            DartType::Named { name, .. } => Some(name),
+            _ => None,
+        }
+    }
+
+    /// Walks `class_name` and its superclasses looking for any class matching `pred`.
+    fn class_hierarchy_any(
+        &self,
+        class_name: &str,
+        pred: impl Fn(&super::ast::DartClass) -> bool,
+    ) -> bool {
+        let Some(project) = self.project else {
+            return false;
+        };
+        let mut current = Some(class_name);
+        for _ in 0..32 {
+            let Some(name) = current else { break };
+            let Some((_, cls)) = project.classes.get(name) else {
+                break;
+            };
+            if pred(cls) {
+                return true;
+            }
+            current = match cls.superclass.as_ref() {
+                Some(DartType::Named { name, .. }) => Some(name.as_str()),
+                _ => None,
+            };
+        }
+        false
+    }
+
+    /// Whether `receiver` can invoke a declared `set <field>(...)` setter (#678).
+    fn receiver_has_setter(&self, receiver: &DartExpr, field: &str) -> bool {
+        let Some(project) = self.project else {
+            return false;
+        };
+        if !project.setters.contains(field) {
+            return false;
+        }
+        let Some(class_name) = self.receiver_class_name(receiver) else {
+            return true;
+        };
+        if !project.classes.contains_key(&class_name) {
+            return true;
+        }
+        let setter_name = format!("set_{field}");
+        self.class_hierarchy_any(&class_name, |cls| {
+            cls.methods
+                .iter()
+                .any(|m| m.is_setter && m.name == setter_name)
+        })
+    }
+
+    /// Lower `receiver.field = value` to a setter call with Dart's left-to-right
+    /// evaluation order (receiver once, then value, then setter; returning value
+    /// when `as_expr` is true) (#678).
+    pub(super) fn lower_setter_assign(
+        &mut self,
+        target: &DartExpr,
+        value: &DartExpr,
+        as_expr: bool,
+        pos: Position,
+    ) -> Option<Expr> {
+        let DartExpr::Field {
+            target: receiver,
+            field,
+        } = target
         else {
             return None;
         };
-        if !self
-            .project
-            .is_some_and(|project| project.setters.contains(field))
-        {
+        if !self.receiver_has_setter(receiver, field) {
             return None;
         }
         let setter = self.receiver_member(receiver, &format!("set_{field}"));
-        Some(setter_call(
-            self.lower_expr(receiver),
+        let recv_expr = self.lower_expr(receiver);
+        let val_expr = self.lower_expr(value);
+        if !as_expr {
+            return Some(setter_call(recv_expr, setter, val_expr));
+        }
+        let recv_name = "__dart#set_recv";
+        let val_name = "__dart#set_val";
+        let call = setter_call(
+            Expr::Identifier(recv_name.to_owned()),
             setter,
-            self.lower_expr(value),
-        ))
+            Expr::Identifier(val_name.to_owned()),
+        );
+        let body = Expr::Block {
+            statements: vec![
+                let_stmt(recv_name, recv_expr, Some(pos)),
+                let_stmt(val_name, val_expr, Some(pos)),
+                Stmt::Expr {
+                    value: call,
+                    doc: None,
+                    position: Some(pos),
+                },
+            ],
+            value: Some(Box::new(Expr::Identifier(val_name.to_owned()))),
+            position: Some(pos),
+        };
+        Some(body)
+    }
+
+    /// Clear diagnostic when assigning to a `final` or setterless field on a known class (#678).
+    fn field_assign_error(&self, target: &DartExpr, op: Option<&str>) -> Option<String> {
+        let DartExpr::Field {
+            target: receiver,
+            field,
+        } = target
+        else {
+            return None;
+        };
+        let class_name = self.receiver_class_name(receiver)?;
+        let project = self.project?;
+        if !project.classes.contains_key(&class_name) {
+            return None;
+        }
+        let is_final = self.class_hierarchy_any(&class_name, |cls| {
+            cls.fields
+                .iter()
+                .any(|f| !f.is_static && f.is_final && f.name == *field)
+        });
+        if is_final {
+            return Some(format!(
+                "Cannot assign to final field `{field}` on `{class_name}`. Declare `set {field}(...)` or remove `final`."
+            ));
+        }
+        op.is_none().then(|| {
+            format!(
+                "Class `{class_name}` has no setter or mutable field `{field}`. Declare `set {field}(...)` or a non-final field."
+            )
+        })
     }
 
     /// A statement form lowering does not support yet.

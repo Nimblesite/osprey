@@ -176,6 +176,31 @@ impl Parser {
         getter
     }
 
+    /// `set` introducing a setter (`set name(`), not a method named `set(...)`.
+    pub(super) fn eat_setter_keyword(&mut self) -> bool {
+        let setter = self.at_word("set")
+            && self.peek_at(1).is_some_and(|k| {
+                matches!(k, TokenKind::Ident(_)) || k.builtin_identifier().is_some()
+            })
+            && self.peek_at(2) == Some(&TokenKind::LParen);
+        if setter {
+            self.bump();
+        }
+        setter
+    }
+
+    /// Optional return type plus `get` or `set` accessor keyword (`set x(...)`,
+    /// `void set x(...)`, `T get x`, `get x`) (#678).
+    pub(super) fn parse_accessor_prefix(&mut self) -> (Option<DartType>, bool, bool) {
+        if self.eat_setter_keyword() {
+            return (None, false, true);
+        }
+        let return_type = self.try_parse_type_before_ident();
+        let is_getter = self.eat_getter_keyword();
+        let setter_decl = !is_getter && self.eat_setter_keyword();
+        (return_type, is_getter, setter_decl)
+    }
+
     /// `<A, B Function(C)>`: type arguments, as in an annotation.
     pub(super) fn parse_type_params_as_types(&mut self) -> Vec<DartType> {
         self.expect(&TokenKind::Lt, "`<`");
@@ -416,14 +441,7 @@ impl Parser {
     fn parse_top_fn_or_var(&mut self) -> DartDecl {
         let start = self.current().start;
         let pos = self.pos();
-        let return_type = self.try_parse_type_before_ident();
-        let is_getter = self.eat_getter_keyword();
-        let setter_decl = self.at_word("set")
-            && matches!(self.peek_at(1), Some(TokenKind::Ident(_)))
-            && self.peek_at(2) == Some(&TokenKind::LParen);
-        if setter_decl {
-            self.bump();
-        }
+        let (return_type, is_getter, setter_decl) = self.parse_accessor_prefix();
         let name = self.expect_ident("declaration name");
         if is_getter || setter_decl || matches!(self.peek(), TokenKind::LParen | TokenKind::Lt) {
             let (type_params, params) = if is_getter {
