@@ -15,9 +15,13 @@ const SHADOW_TYPES: [ShadowType; 4] = [
     ("Map<K,V>", ", K, V", ", _, _", ", 1, 2"),
 ];
 
+/// A union spelled like a collection keeps its callbacks' effects. Since #672 a
+/// program type may not take a built-in's name ([TYPE-BUILTIN-NAMES]), so each
+/// shape runs as `Bag`/`Table` and its `List`/`Map` spelling is refused.
 #[test]
 fn shadowed_collection_unions_retain_pure_and_handled_callbacks() {
-    for (index, shape) in SHADOW_TYPES.into_iter().enumerate() {
+    for (index, builtin) in SHADOW_TYPES.into_iter().enumerate() {
+        let shape = renamed(builtin);
         for handled in [false, true] {
             let (callback, invocation) = callback_parts(handled);
             let source = shadowed_callback_source(shape, callback, invocation);
@@ -29,6 +33,29 @@ fn shadowed_collection_unions_retain_pure_and_handled_callbacks() {
             );
         }
         assert_shadowed_alarm_refused(index, shape);
+        assert_builtin_name_refused(index, builtin);
+    }
+}
+
+/// `shape` under a name no built-in type has.
+fn renamed((name, fields, pattern, values): ShadowType) -> ShadowType {
+    let name = if name.starts_with("List") {
+        name.replacen("List", "Bag", 1)
+    } else {
+        name.replacen("Map", "Table", 1)
+    };
+    (name.leak(), fields, pattern, values)
+}
+
+fn assert_builtin_name_refused(index: usize, shape: ShadowType) {
+    let (callback, invocation) = callback_parts(false);
+    let source = shadowed_callback_source(shape, callback, invocation);
+    let builtin = shape.0.split('<').next().unwrap_or(shape.0);
+    for memory in ["gc", "arc"] {
+        assert_refusal(
+            effect_execution::execute(&format!("shadowed_{index}_builtin"), "osp", &source, memory),
+            &format!("`{builtin}` is a built-in type, so a type with that name would be mistaken for it. Rename this type."),
+        );
     }
 }
 
