@@ -10,7 +10,7 @@ use osprey_ast::{walk_program, AstVisitor, Expr, Position, Program, Stmt};
 use crate::TypeWarning;
 
 /// Shared rule identifier for compiler and editor diagnostics.
-pub const CONSECUTIVE_PRINT: &str = "consecutive-print";
+pub(crate) const CONSECUTIVE_PRINT: &str = "consecutive-print";
 
 /// The builtin this rule watches.
 const PRINT: &str = "print";
@@ -25,7 +25,7 @@ enum Step {
 
 /// Every run of two or more `print` calls in `program`, in source order.
 #[must_use]
-pub fn consecutive_prints(program: &Program) -> Vec<TypeWarning> {
+pub(crate) fn consecutive_prints(program: &Program) -> Vec<TypeWarning> {
     let mut runs = Runs::default();
     runs.sequence(program.statements.iter().map(statement_step));
     walk_program(program, &mut runs);

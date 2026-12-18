@@ -235,7 +235,7 @@ impl Codegen {
     /// Reset per-function state and open a fresh `entry` block + scope.
     /// Lower part of top-level source function `name` — its own body, or a
     /// generic body inlined elsewhere — so its position-keyed inferred types
-    /// resolve to that function's copy ([`osprey_types::SiteTable`]), then
+    /// resolve to that function's copy (`osprey_types` `SiteTable`), then
     /// restore the enclosing function. What the ownership check reports while
     /// lowering it names `name`, not the caller it is inlined into
     /// [MEM-OWNERSHIP-STATIC].

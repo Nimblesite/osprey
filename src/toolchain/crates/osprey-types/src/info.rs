@@ -402,7 +402,7 @@ impl ProgramTypes {
 /// matching function (an inlined generic body) answers with the last entry,
 /// which is what a flat position map always did.
 #[derive(Debug, Clone, Default)]
-pub struct SiteTable {
+pub(crate) struct SiteTable {
     /// Shared per position: specializing a generic call copies a table for every call, and rewrites
     /// only the few positions that still mention a type variable.
     entries: HashMap<(u32, u32), Arc<[Entry]>>,
@@ -443,7 +443,7 @@ impl SiteTable {
     /// The type recorded at `position` for `function`, else the last one
     /// recorded there.
     #[must_use]
-    pub fn get(
+    pub(crate) fn get(
         &self,
         function: Option<&str>,
         position: Option<osprey_ast::Position>,
@@ -457,13 +457,15 @@ impl SiteTable {
     }
 
     /// Whether nothing was recorded.
+    #[cfg(test)]
     #[must_use]
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
 
     /// Every recorded type, in no particular order.
-    pub fn values(&self) -> impl Iterator<Item = &Type> {
+    #[cfg(test)]
+    pub(crate) fn values(&self) -> impl Iterator<Item = &Type> {
         self.entries
             .values()
             .flat_map(|recorded| recorded.iter())
@@ -479,7 +481,7 @@ impl SiteTable {
 
     /// Every entry as its position and type; a position copied into several
     /// functions appears once per copy.
-    pub fn iter(&self) -> impl Iterator<Item = (&(u32, u32), &Type)> {
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&(u32, u32), &Type)> {
         self.entries
             .iter()
             .flat_map(|(position, recorded)| recorded.iter().map(move |(_, ty)| (position, ty)))

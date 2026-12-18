@@ -110,7 +110,7 @@ pub(crate) struct Codegen {
     pub(crate) abort_mod: crate::effects::AbortModuleState,
     /// The top-level source function being lowered, which selects that
     /// function's copy of every position-keyed inferred type
-    /// ([`osprey_types::SiteTable`]).
+    /// (`osprey_types` `SiteTable`).
     pub(crate) source_function: Option<String>,
     /// Erased-`any` descriptors, deep-box functions and the candidate row
     /// table ([`crate::anybox`], [TYPE-ANY]).

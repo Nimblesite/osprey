@@ -27,7 +27,7 @@ pub const UNEXAMPLED_EXPORT: &str = "unexampled-export";
 /// `flavor`, in source order. Each warning names the missing piece, then
 /// how to add it in the flavor's own doc comment.
 #[must_use]
-pub fn documentation_warnings(program: &Program, flavor: Flavor) -> Vec<TypeWarning> {
+pub(crate) fn documentation_warnings(program: &Program, flavor: Flavor) -> Vec<TypeWarning> {
     let mut warnings = Vec::new();
     statements(&program.statements, &mut warnings);
     let comment = doc_comment(flavor);

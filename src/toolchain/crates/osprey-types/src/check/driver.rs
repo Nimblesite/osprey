@@ -153,7 +153,7 @@ pub fn check_program(program: &Program) -> Vec<TypeError> {
 /// Check a program and require each named library export to discharge its own
 /// effects, independently of handlers installed by `main`. [IOS-HOST-ABI]
 #[must_use]
-pub fn check_program_exports(program: &Program, exports: &[&str]) -> Vec<TypeError> {
+pub(crate) fn check_program_exports(program: &Program, exports: &[&str]) -> Vec<TypeError> {
     match check_and_publish(program, exports) {
         Ok(_) => Vec::new(),
         Err(errors) => errors,
