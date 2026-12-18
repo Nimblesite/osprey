@@ -310,3 +310,40 @@ fn a_call_from_another_file_hovers_with_the_callees_guarantees() -> std::io::Res
     );
     Ok(())
 }
+
+/// `@requires` and `@ensures` lines on an effect operation hover with what
+/// they promise and what checks them, in plain words (#604).
+#[test]
+fn effect_contract_lines_hover_with_their_promise() {
+    let src = "// osprey: types=bounded\n\nnamespace demo\n\neffect Ledger\n    // @requires amount in 0..100\n    // @ensures result in 0..10\n    withdraw : int -> int\n";
+    let requires = hover(src, "file:///l.ospml", 5, 9, U16).expect("a requires hover");
+    shows(
+        &requires,
+        &[
+            "**Guarantee**",
+            "`amount` must be from 0 to 100.",
+            "checks every `perform` of this operation inside its module",
+        ],
+    );
+    let ensures = hover(src, "file:///l.ospml", 6, 20, U16).expect("an ensures hover");
+    shows(
+        &ensures,
+        &[
+            "**Guarantee**",
+            "The result must be from 0 to 10.",
+            "checks that every handler arm keeps it",
+        ],
+    );
+    let unchecked = src.replace("// osprey: types=bounded\n", "");
+    let plain = hover(&unchecked, "file:///l.ospml", 4, 9, U16).expect("a requires hover");
+    shows(&plain, &["nothing checks this guarantee"]);
+    let bad = hover(
+        "effect E\n    // @ENSURES total in 0..10\n    op : int -> int\n",
+        "file:///e.ospml",
+        1,
+        10,
+        U16,
+    )
+    .expect("a bad ensures hover");
+    shows(&bad, &["This guarantee cannot be read."]);
+}

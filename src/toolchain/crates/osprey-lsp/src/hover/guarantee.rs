@@ -1,15 +1,63 @@
-//! The hover of a `@bound` guarantee line: what it promises in plain words and
-//! what checks it, never more than is enforced ([LSP-HOVER-GUARANTEE], #604).
+//! The hover of a guarantee line (`@bound`, `@requires`, `@ensures`): what it
+//! promises in plain words and what checks it, never more than is enforced
+//! ([LSP-HOVER-GUARANTEE], #604).
 
 use crate::features::nth_line;
 
 /// The line comment markers a guarantee line opens with.
 const MARKERS: [&str; 2] = ["//", "#"];
-/// The annotation the `bounded` discipline reads.
-const BOUND: &str = "@bound";
-/// The discipline that checks it.
+/// The discipline that checks them.
 const BOUNDED: &str = "bounded";
-const UNREADABLE: &str = "This guarantee cannot be read. Write `@bound <parameter> in <lo>..<hi>`, for example `// @bound p in 0..100`.";
+const UNCHECKED: &str = "This file does not select the `bounded` discipline (`// osprey: types=bounded`), so nothing checks this guarantee.";
+
+/// The three guarantees the `bounded` discipline reads.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Contract {
+    /// A function parameter's interval.
+    Bound,
+    /// An effect operation parameter's interval.
+    Requires,
+    /// An effect operation result's interval.
+    Ensures,
+}
+
+impl Contract {
+    const ALL: [Self; 3] = [Self::Bound, Self::Requires, Self::Ensures];
+
+    const fn tag(self) -> &'static str {
+        match self {
+            Self::Bound => "@bound",
+            Self::Requires => "@requires",
+            Self::Ensures => "@ensures",
+        }
+    }
+
+    /// What checks it in a file that selects the discipline.
+    const fn checks(self) -> &'static str {
+        match self {
+            Self::Bound => "The `bounded` discipline checks every call to this function inside its module. Calls from other modules are not checked yet.",
+            Self::Requires => "The `bounded` discipline checks every `perform` of this operation inside its module, and a handler arm may rely on it.",
+            Self::Ensures => "The `bounded` discipline checks that every handler arm keeps it, so a `perform` may rely on it.",
+        }
+    }
+
+    /// What a readable line promises in plain words.
+    fn promise(self, (name, lo, hi): (&str, i64, i64)) -> String {
+        match self {
+            Self::Ensures => format!("The result must be {}.", range(lo, hi)),
+            Self::Bound | Self::Requires => format!("`{name}` must be {}.", range(lo, hi)),
+        }
+    }
+
+    fn unreadable(self) -> String {
+        let name = if self == Self::Ensures {
+            "result"
+        } else {
+            "<parameter>"
+        };
+        format!("This guarantee cannot be read. Write `{} {name} in <lo>..<hi>`, for example `// {} {} in 0..100`.", self.tag(), self.tag(), if self == Self::Ensures { "result" } else { "p" })
+    }
+}
 
 /// A `@bound` line's parameter and inclusive interval, or that it cannot be read.
 type Bound<'a> = Result<(&'a str, i64, i64), Unreadable>;
@@ -18,12 +66,13 @@ type Bound<'a> = Result<(&'a str, i64, i64), Unreadable>;
 #[derive(Clone, Copy)]
 struct Unreadable;
 
-/// The hover of `line` when it is a `@bound` guarantee line.
+/// The hover of `line` when it is a guarantee line.
 pub(super) fn guarantee_hover(text: &str, line: u32) -> Option<String> {
-    let promise = promise(bound_line(nth_line(text, line)?)?);
+    let (contract, bound) = contract_line(nth_line(text, line)?)?;
     Some(format!(
-        "**Guarantee**\n\n{promise}\n\n{}",
-        enforcement(text)
+        "**Guarantee**\n\n{}\n\n{}",
+        promise(contract, bound),
+        enforcement(text, contract)
     ))
 }
 
@@ -32,13 +81,13 @@ pub(super) fn guarantee_hover(text: &str, line: u32) -> Option<String> {
 pub(super) fn declared(text: &str, line: u32) -> Option<String> {
     let listed: Vec<String> = above(text, line)
         .into_iter()
-        .map(|b| format!("- {}", promise(b)))
+        .map(|b| format!("- {}", promise(Contract::Bound, b)))
         .collect();
     (!listed.is_empty()).then(|| {
         format!(
             "**Guarantees**\n\n{}\n\n{}",
             listed.join("\n"),
-            enforcement(text)
+            enforcement(text, Contract::Bound)
         )
     })
 }
@@ -61,7 +110,7 @@ pub(super) fn with_parameter_range(
             above(text, at.line)
                 .into_iter()
                 .find(|b| matches!(b, Ok((name, _, _)) if *name == word))
-                .map(promise)
+                .map(|b| promise(Contract::Bound, b))
         });
     match (answer, range) {
         (Some(answer), Some(range)) => Some(format!("{answer}\n\n{range}")),
@@ -80,32 +129,36 @@ fn above(text: &str, line: u32) -> Vec<Bound<'_>> {
     let mut found: Vec<_> = lines
         .iter()
         .rev()
-        .map_while(|src| bound_line(src))
+        .map_while(|src| contract_line(src).filter(|(c, _)| *c == Contract::Bound))
+        .map(|(_, bound)| bound)
         .collect();
     found.reverse();
     found
 }
 
-/// A `@bound` line's bound; `None` for any other line.
-fn bound_line(src: &str) -> Option<Bound<'_>> {
+/// A guarantee line's contract and bound; `None` for any other line.
+fn contract_line(src: &str) -> Option<(Contract, Bound<'_>)> {
     let src = src.trim_start();
     let body = MARKERS
         .iter()
         .find_map(|marker| src.strip_prefix(marker))?
         .trim_start();
-    let rest = body
-        .get(..BOUND.len())
-        .filter(|head| head.eq_ignore_ascii_case(BOUND))
-        .and_then(|_| body.get(BOUND.len()..))?;
-    Some(bound(rest).ok_or(Unreadable))
+    Contract::ALL.into_iter().find_map(|contract| {
+        let tag = contract.tag();
+        let rest = body
+            .get(..tag.len())
+            .filter(|head| head.eq_ignore_ascii_case(tag))
+            .and_then(|_| body.get(tag.len()..))
+            .filter(|rest| rest.starts_with(char::is_whitespace))?;
+        let parsed =
+            bound(rest).filter(|(name, _, _)| contract != Contract::Ensures || *name == "result");
+        Some((contract, parsed.ok_or(Unreadable)))
+    })
 }
 
-/// What a bound promises in plain words, or that it cannot be read.
-fn promise(bound: Bound<'_>) -> String {
-    bound.map_or_else(
-        |Unreadable| UNREADABLE.to_owned(),
-        |(name, lo, hi)| format!("`{name}` must be {}.", range(lo, hi)),
-    )
+/// What a guarantee promises in plain words, or that it cannot be read.
+fn promise(contract: Contract, bound: Bound<'_>) -> String {
+    bound.map_or_else(|Unreadable| contract.unreadable(), |b| contract.promise(b))
 }
 
 /// `<parameter> in <lo>..<hi>`, with `lo <= hi`.
@@ -132,10 +185,10 @@ fn range(lo: i64, hi: i64) -> String {
 }
 
 /// What checks the guarantee in this file, as far as it goes today.
-fn enforcement(text: &str) -> &'static str {
+fn enforcement(text: &str, contract: Contract) -> &'static str {
     if osprey_syntax::discipline_marker(text) == Some(BOUNDED) {
-        "The `bounded` discipline checks every call to this function inside its module. Calls from other modules are not checked yet."
+        contract.checks()
     } else {
-        "This file does not select the `bounded` discipline (`// osprey: types=bounded`), so nothing checks this guarantee."
+        UNCHECKED
     }
 }
