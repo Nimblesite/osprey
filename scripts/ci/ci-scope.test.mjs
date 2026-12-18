@@ -106,9 +106,16 @@ test('main reseeds its caches only after a merge that changed code', () => {
   const cacheMainFile = '.github/workflows/cache-main.yml'
   const cacheMain = readFileSync(cacheMainFile, 'utf8')
   const seeding = [...cacheMain.slice(cacheMain.indexOf('\njobs:\n')).matchAll(/^  ([a-z-]+):\n/gm)].map(([, name]) => name).filter((name) => name !== 'changes')
-  assert.deepEqual(seeding, ['linux', 'macos', 'windows'])
+  assert.deepEqual(seeding, ['linux', 'macos', 'windows', 'proof-tools'])
   assert.match(job('changes', cacheMainFile), /uses: \.\/\.github\/actions\/detect-ci-scope\n\s+id: filter/)
-  for (const name of seeding) {
+  // The Lean proof tools live under src/toolchain/benchmarks/proof/tools: seeded under the key every proof leg restores.
+  const proofTools = job('proof-tools', cacheMainFile)
+  assert.match(proofTools, /^    needs: changes\n    if: \$\{\{ needs\.changes\.outputs\.benchmarks == 'true' \}\}$/m)
+  const key = (text) => text.match(/key: (proof-tools-\$\{\{ runner\.os \}\}-\$\{\{ hashFiles\([^\n]+\) \}\})\n/)?.[1]
+  assert.ok(key(ciJob('test-proof')), 'test-proof restores the proof tools by key')
+  assert.equal(key(proofTools), key(ciJob('test-proof')))
+  assert.match(proofTools, /lake build lean4export lean4checker IdImp/)
+  for (const name of seeding.filter((name) => name !== 'proof-tools')) {
     assert.match(job(name, cacheMainFile), /^    needs: changes\n    if: \$\{\{ needs\.changes\.outputs\.code == 'true' \}\}$/m, name)
   }
   // A push is diffed against the commit main held before it; a new branch or dispatch classifies everything.

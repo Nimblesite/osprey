@@ -26,6 +26,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       code: ${{ steps.filter.outputs.code }}
+      benchmarks: ${{ steps.filter.outputs.benchmarks }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/detect-ci-scope
@@ -113,3 +114,34 @@ jobs:
         run: cargo build --manifest-path src/toolchain/Cargo.toml --release -p osprey-cli
       - name: Seed FerroUI C library cache (Windows)
         uses: ./.github/actions/ferroui-capi
+
+  # The Lean proof tools every test-proof leg restores (lean4export, lean4checker, IdImp). Without
+  # this each new PR's first run builds them from source in all of its legs at once.
+  proof-tools:
+    name: Seed the Lean proof tools
+    needs: changes
+    if: ${{ needs.changes.outputs.benchmarks == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Lean (elan, pinned toolchain)
+        run: |
+          set -euo pipefail
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain "$(cat src/toolchain/benchmarks/proof/tools/lean-toolchain)"
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Restore the Lean proof tools
+        id: proof-tools
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src/toolchain/benchmarks/proof/tools/.lake
+          key: proof-tools-${{ runner.os }}-${{ hashFiles('src/toolchain/benchmarks/proof/tools/lake-manifest.json', 'src/toolchain/benchmarks/proof/tools/lean-toolchain', 'src/toolchain/benchmarks/proof/tools/lakefile.toml') }}
+      - name: Build the Lean proof tools
+        if: ${{ steps.proof-tools.outputs.cache-hit != 'true' }}
+        run: cd src/toolchain/benchmarks/proof/tools && lake build lean4export lean4checker IdImp
+      - name: Save the Lean proof tools
+        if: ${{ steps.proof-tools.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src/toolchain/benchmarks/proof/tools/.lake
+          key: ${{ steps.proof-tools.outputs.cache-primary-key }}
