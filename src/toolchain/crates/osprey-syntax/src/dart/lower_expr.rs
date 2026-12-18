@@ -372,9 +372,13 @@ impl Lowerer<'_> {
         if let Some(expr) = self.lower_static_cell_assign(target, op, value, postfix, pos) {
             return expr;
         }
-        if op.is_none()
-            && !postfix
-            && let Some(expr) = self.lower_setter_assign(target, value, true, pos)
+        let own_setter = match target {
+            DartExpr::Ident(name) if self.is_own_setter(name) => Some(this_field(name)),
+            _ => None,
+        };
+        if !postfix
+            && let Some(expr) =
+                self.lower_setter_assign(own_setter.as_ref().unwrap_or(target), op, value, true, pos)
         {
             return expr;
         }
@@ -912,14 +916,12 @@ impl Lowerer<'_> {
             out_stmts.push(stmt);
             return None;
         }
-        if self.current_fields.contains(name) && !self.bindings.contains_key(name) {
-            // An implicit `this.name = value` writes the field; it never
-            // declares a local that shadows it.
-            let field = DartExpr::Field {
-                target: Box::new(DartExpr::Ident("this".to_owned())),
-                field: name.to_owned(),
-            };
-            return self.lower_member_assign(&field, op, value, apos, out_stmts);
+        if (self.current_fields.contains(name) && !self.bindings.contains_key(name))
+            || self.is_own_setter(name)
+        {
+            // An implicit `this.name = value` writes the field or calls the
+            // setter; it never declares a local that shadows it.
+            return self.lower_member_assign(&this_field(name), op, value, apos, out_stmts);
         }
         let rhs_hint = self.expression_type_hint(value);
         let rhs =
@@ -2144,6 +2146,14 @@ fn expression_statement(
         position: Some(pos),
     });
     None
+}
+
+/// `this.name`, the member a bare `name` means inside its class.
+fn this_field(name: &str) -> DartExpr {
+    DartExpr::Field {
+        target: Box::new(DartExpr::Ident("this".to_owned())),
+        field: name.to_owned(),
+    }
 }
 
 pub(super) fn finish_block(statements: Vec<Stmt>, value: Option<Expr>, pos: Position) -> Expr {

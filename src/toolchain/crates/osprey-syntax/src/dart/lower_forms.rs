@@ -426,57 +426,9 @@ impl Lowerer<'_> {
                 .or_else(|| self.lower_simple_assignment(target, None, value, pos)),
             Some(bin_op) => self
                 .lower_mutable_field_compound_assign(target, bin_op, value, pos)
-                .or_else(|| self.lower_compound_setter_assign(target, bin_op, value, pos))
+                .or_else(|| self.lower_setter_assign(target, Some(bin_op), value, false, pos))
                 .or_else(|| self.lower_compound_index_op(target, bin_op, value, pos)),
         }
-    }
-
-    fn lower_compound_setter_assign(
-        &mut self,
-        target: &DartExpr,
-        op: &str,
-        value: &DartExpr,
-        pos: Position,
-    ) -> Option<Expr> {
-        let DartExpr::Field {
-            target: receiver,
-            field,
-        } = target
-        else {
-            return None;
-        };
-        let project = self.project?;
-        if !self.receiver_has_setter(receiver, field) {
-            return None;
-        }
-        let recv_name = "__dart#set_recv";
-        let recv_expr = self.lower_expr(receiver);
-        let current = if project.getters.contains(field) {
-            Expr::MethodCall {
-                target: Box::new(Expr::Identifier(recv_name.to_owned())),
-                method: self.receiver_member(receiver, field),
-                arguments: Vec::new(),
-                named_arguments: Vec::new(),
-            }
-        } else {
-            Expr::FieldAccess {
-                target: Box::new(Expr::Identifier(recv_name.to_owned())),
-                field: field.clone(),
-            }
-        };
-        let target_hint = self.expression_type_hint(target);
-        let value_hint = self.expression_type_hint(value);
-        let next = apply_compound_op(
-            op,
-            target_hint.as_ref(),
-            value_hint.as_ref(),
-            current,
-            self.lower_expr(value),
-            pos,
-        );
-        let setter = self.receiver_member(receiver, &format!("set_{field}"));
-        let write = setter_call(Expr::Identifier(recv_name.to_owned()), setter, next);
-        Some(self.let_block(recv_name, recv_expr, write, pos))
     }
 
     fn lower_compound_index_op(
@@ -725,10 +677,7 @@ impl Lowerer<'_> {
         {
             return self.lower_index_operator(target, index, Some(value));
         }
-        if op.is_none() {
-            return self.lower_setter_assign(target, value, false, pos);
-        }
-        None
+        self.lower_setter_assign(target, op, value, false, pos)
     }
 
     /// Class name of `receiver` when statically known from locals, fields or calls.
@@ -743,7 +692,7 @@ impl Lowerer<'_> {
         }
     }
 
-    /// Walks `class_name` and its superclasses looking for any class matching `pred`.
+    /// Whether `pred` holds for `class_name`, a superclass or a mixin of either.
     fn class_hierarchy_any(
         &self,
         class_name: &str,
@@ -752,21 +701,45 @@ impl Lowerer<'_> {
         let Some(project) = self.project else {
             return false;
         };
-        let mut current = Some(class_name);
-        for _ in 0..32 {
-            let Some(name) = current else { break };
-            let Some((_, cls)) = project.classes.get(name) else {
-                break;
+        let mut pending = vec![class_name.to_owned()];
+        let mut seen = std::collections::BTreeSet::new();
+        while let Some(name) = pending.pop() {
+            let Some((_, cls)) = project.classes.get(&name) else {
+                continue;
             };
+            if !seen.insert(name) {
+                continue;
+            }
             if pred(cls) {
                 return true;
             }
-            current = match cls.superclass.as_ref() {
-                Some(DartType::Named { name, .. }) => Some(name.as_str()),
-                _ => None,
-            };
+            pending.extend(cls.superclass.iter().chain(&cls.mixins).filter_map(|ty| {
+                match ty {
+                    DartType::Named { name, .. } => Some(name.clone()),
+                    _ => None,
+                }
+            }));
         }
         false
+    }
+
+    /// Whether `class_name` declares, inherits or mixes in an instance `set <field>(...)`.
+    fn class_has_setter(&self, class_name: &str, field: &str) -> bool {
+        let setter_name = format!("set_{field}");
+        self.class_hierarchy_any(class_name, |cls| {
+            cls.methods
+                .iter()
+                .any(|m| m.is_setter && !m.is_static && m.name == setter_name)
+        })
+    }
+
+    /// Whether a bare `name = value` here writes the enclosing class's
+    /// `set <name>(...)`: no local or parameter shadows it (#678).
+    pub(super) fn is_own_setter(&self, name: &str) -> bool {
+        !self.bindings.contains_key(name)
+            && self
+                .class_scope
+                .is_some_and(|class| self.class_has_setter(&class.name, name))
     }
 
     /// Whether `receiver` can invoke a declared `set <field>(...)` setter (#678).
@@ -780,23 +753,34 @@ impl Lowerer<'_> {
         let Some(class_name) = self.receiver_class_name(receiver) else {
             return true;
         };
-        if !project.classes.contains_key(&class_name) {
-            return true;
-        }
-        let setter_name = format!("set_{field}");
-        self.class_hierarchy_any(&class_name, |cls| {
-            cls.methods
-                .iter()
-                .any(|m| m.is_setter && m.name == setter_name)
-        })
+        !project.classes.contains_key(&class_name) || self.class_has_setter(&class_name, field)
     }
 
-    /// Lower `receiver.field = value` to a setter call with Dart's left-to-right
-    /// evaluation order (receiver once, then value, then setter; returning value
-    /// when `as_expr` is true) (#678).
+    /// `expr` bound to a fresh local, so it is evaluated once and later uses
+    /// read the local. The caller unbinds the returned name when it is done.
+    fn bind_setter_temp(
+        &mut self,
+        expr: &DartExpr,
+        pos: Position,
+        statements: &mut Vec<Stmt>,
+    ) -> String {
+        self.synth_seq = self.synth_seq.saturating_add(1);
+        let name = format!("__dart#set_{}", self.synth_seq);
+        let hint = self.expression_type_hint(expr);
+        statements.push(let_stmt(&name, self.lower_expr(expr), Some(pos)));
+        drop(self.bindings.insert(name.clone(), hint));
+        name
+    }
+
+    /// `receiver.field = value` or `receiver.field op= value` as a call of the
+    /// declared setter, lowered like any other method call so arguments,
+    /// `this`, inherited and mixed-in setters resolve the same way. Dart's
+    /// order holds: receiver once, then the value, then the setter; `as_expr`
+    /// yields the assigned value (#678).
     pub(super) fn lower_setter_assign(
         &mut self,
         target: &DartExpr,
+        op: Option<&str>,
         value: &DartExpr,
         as_expr: bool,
         pos: Position,
@@ -811,33 +795,56 @@ impl Lowerer<'_> {
         if !self.receiver_has_setter(receiver, field) {
             return None;
         }
-        let setter = self.receiver_member(receiver, &format!("set_{field}"));
-        let recv_expr = self.lower_expr(receiver);
-        let val_expr = self.lower_expr(value);
-        if !as_expr {
-            return Some(setter_call(recv_expr, setter, val_expr));
-        }
-        let recv_name = "__dart#set_recv";
-        let val_name = "__dart#set_val";
-        let call = setter_call(
-            Expr::Identifier(recv_name.to_owned()),
-            setter,
-            Expr::Identifier(val_name.to_owned()),
-        );
-        let body = Expr::Block {
-            statements: vec![
-                let_stmt(recv_name, recv_expr, Some(pos)),
-                let_stmt(val_name, val_expr, Some(pos)),
-                Stmt::Expr {
-                    value: call,
-                    doc: None,
-                    position: Some(pos),
-                },
-            ],
-            value: Some(Box::new(Expr::Identifier(val_name.to_owned()))),
-            position: Some(pos),
+        let mut statements = Vec::new();
+        let mut temps = Vec::new();
+        let recv = if matches!(receiver.as_ref(), DartExpr::Ident(_)) {
+            receiver.as_ref().clone()
+        } else {
+            temps.push(self.bind_setter_temp(receiver, pos, &mut statements));
+            DartExpr::Ident(temps.concat())
         };
-        Some(body)
+        let assigned = match op {
+            Some(bin_op) => DartExpr::Binary {
+                op: bin_op.to_owned(),
+                left: Box::new(DartExpr::Field {
+                    target: Box::new(recv.clone()),
+                    field: field.clone(),
+                }),
+                right: Box::new(value.clone()),
+                pos,
+            },
+            None => value.clone(),
+        };
+        let yielded = as_expr.then(|| self.bind_setter_temp(&assigned, pos, &mut statements));
+        let argument = yielded.clone().map_or(assigned, DartExpr::Ident);
+        let call = self.lower_expr(&DartExpr::Call {
+            callee: Box::new(DartExpr::Field {
+                target: Box::new(recv),
+                field: format!("set_{field}"),
+            }),
+            type_args: Vec::new(),
+            args: vec![super::ast::DartArg {
+                name: None,
+                value: argument,
+            }],
+            pos,
+        });
+        for name in temps.iter().chain(&yielded) {
+            drop(self.bindings.remove(name));
+        }
+        if statements.is_empty() {
+            return Some(call);
+        }
+        statements.push(Stmt::Expr {
+            value: call,
+            doc: None,
+            position: Some(pos),
+        });
+        Some(Expr::Block {
+            statements,
+            value: yielded.map(|name| Box::new(Expr::Identifier(name))),
+            position: Some(pos),
+        })
     }
 
     /// Clear diagnostic when assigning to a `final` or setterless field on a known class (#678).
@@ -1124,15 +1131,6 @@ fn cascade_assignment_diagnostic(
         (_, Some(_), _) => "compound cascade writes",
         (_, None, true) => "cascade setter writes outside local declarations",
         _ => "cascade writes to fields without a declared setter",
-    }
-}
-
-fn setter_call(receiver: Expr, setter: String, value: Expr) -> Expr {
-    Expr::MethodCall {
-        target: Box::new(receiver),
-        method: setter,
-        arguments: vec![value],
-        named_arguments: Vec::new(),
     }
 }
 

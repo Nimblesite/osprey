@@ -3,6 +3,9 @@
 //! - Strict Dart left-to-right evaluation order (receiver evaluated once before value)
 //! - Expression-context setter assignment (`final x = (c.index = 42);`)
 //! - Compound setter assignment (`c.index += 3;`)
+//! - A bare `prop = value` inside the class calls its setter; a parameter or local of that name shadows it
+//! - Setter values convert like arguments (`int` literal to `double`, `T` to `T?`), and
+//!   compound setter assignments yield their value in expression context
 //! - Negative control: assigning to a `final` field on a class without a setter produces
 //!   a clear class/field diagnostic even when another class declares `set index`.
 
@@ -51,6 +54,27 @@ fn check_dart(source: &str, name: &str) -> Checked<Output> {
         .output()?;
     drop(fs::remove_dir_all(&dir));
     Ok(out)
+}
+
+/// Runs `source` under GC and ARC: both print `expected`, and ARC frees every object.
+fn assert_prints_under_gc_and_arc(source: &str, name: &str, expected: &str) -> Checked {
+    for memory in ["gc", "arc"] {
+        let out = run_dart(source, name, memory)?;
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            out.status.success(),
+            "{memory} failed:\nstdout:\n{stdout}\nstderr:\n{stderr}"
+        );
+        assert_eq!(stdout.trim(), expected, "{memory} output mismatch");
+        if memory == "arc" {
+            assert!(
+                stderr.contains("0 live objects"),
+                "ARC leaked objects:\n{stderr}"
+            );
+        }
+    }
+    Ok(())
 }
 
 #[test]
@@ -139,27 +163,7 @@ void main() {
 }
 ";
 
-    for memory in ["gc", "arc"] {
-        let out = run_dart(source, "setter", memory)?;
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        assert!(
-            out.status.success(),
-            "{memory} failed:\nstdout:\n{stdout}\nstderr:\n{stderr}"
-        );
-        assert_eq!(
-            stdout.trim(),
-            "9:9:4:books:1:RV",
-            "{memory} output mismatch"
-        );
-        if memory == "arc" {
-            assert!(
-                stderr.contains("0 live objects"),
-                "ARC leaked objects:\n{stderr}"
-            );
-        }
-    }
-    Ok(())
+    assert_prints_under_gc_and_arc(source, "setter", "9:9:4:books:1:RV")
 }
 
 #[test]
@@ -205,4 +209,90 @@ void main() {
         "must not emit misleading unsupported-syntax error:\n{combined}"
     );
     Ok(())
+}
+
+#[test]
+fn bare_setter_name_inside_its_class_calls_the_setter_unless_shadowed() -> Checked {
+    let source = r"// osprey: flavor=dart
+class Meter {
+  int _v = 0;
+  int _writes = 0;
+  int get v => _v;
+  set v(int x) {
+    _v = x * 2;
+    _writes = _writes + 1;
+  }
+  int get writes => _writes;
+  void plain() { v = 3; }
+  void explicit() { this.v = 4; }
+  void compound() { v += 1; }
+  int asExpr() { final r = (v = 5); return r; }
+  int shadowParam(int v) { v = 99; return v; }
+  int shadowLocal() { var v = 1; v = 2; return v; }
+}
+int free() { var v = 0; v = 41; v += 1; return v; }
+void main() {
+  final m = Meter();
+  m.plain(); print(m.v);
+  m.explicit(); print(m.v);
+  m.compound(); print(m.v);
+  print(m.asExpr()); print(m.v);
+  print(m.shadowParam(7)); print(m.shadowLocal()); print(free());
+  print('${m.v}:${m.writes}');
+}
+";
+    assert_prints_under_gc_and_arc(
+        source,
+        "implicit-this",
+        "6\n8\n18\n5\n10\n99\n2\n42\n10:4",
+    )
+}
+
+#[test]
+fn setter_values_convert_like_arguments_and_compound_assignments_yield_values() -> Checked {
+    let source = r"// osprey: flavor=dart
+class Slider {
+  double _value = 0;
+  int? _ticks;
+  double? _hint;
+  int _count = 10;
+  double get value => _value;
+  set value(double x) { _value = x; }
+  int? get ticks => _ticks;
+  set ticks(int? x) { _ticks = x; }
+  double? get hint => _hint;
+  set hint(double? x) { _hint = x; }
+  int get count => _count;
+  set count(int x) { _count = x; }
+}
+class Panel {
+  final Slider _slider;
+  String _trace = '';
+  Panel(this._slider);
+  Slider pick() { _trace = '${_trace}R'; return _slider; }
+  int amount(int v) { _trace = '${_trace}V'; return v; }
+  String get trace => _trace;
+}
+void main() {
+  final s = Slider();
+  final p = Panel(s);
+  s.value = 3; print(s.value);
+  s.value += 1; print(s.value);
+  s.value = 2.5; print(s.value);
+  s.ticks = 9; print(s.ticks ?? -1);
+  s.ticks = null; print(s.ticks ?? -1);
+  s.hint = 4; print(s.hint ?? -1.0);
+  final a = (s.count += 5); print('$a ${s.count}');
+  final b = (p.pick().count -= p.amount(3)); print('$b ${s.count} ${p.trace}');
+  final c = (p.pick().count = p.amount(40)); print('$c ${s.count} ${p.trace}');
+  p.pick().count *= p.amount(2); print('${s.count} ${p.trace}');
+  s.count++; print(s.count);
+  s.count--; s.count--; print(s.count);
+}
+";
+    assert_prints_under_gc_and_arc(
+        source,
+        "setter-values",
+        "3.0\n4.0\n2.5\n9\n-1\n4.0\n15 15\n12 12 RV\n40 40 RVRV\n80 RVRVRV\n81\n79",
+    )
 }
