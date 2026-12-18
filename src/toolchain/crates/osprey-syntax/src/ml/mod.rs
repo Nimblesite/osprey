@@ -154,3 +154,7 @@ pub(crate) fn prose_ranges(source: &str) -> Vec<std::ops::Range<usize>> {
     }
     ranges
 }
+
+/// The remedy of a line indented deeper than one that opens no block, before
+/// the indent it should have: the editor's quick fix reads that indent (#607).
+pub const DEEPER_LINE_FIX: &str = "Line it up with the line before it (";

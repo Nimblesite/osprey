@@ -231,6 +231,10 @@ Unused-symbol diagnostics use the four rules in [TYPE-WARNINGS-UNUSED](../langua
 
 An `unused-import` warning ([MODULES-IMPORT-UNUSED]), whether the import is never used or is redundant because its module is in the file's own namespace, offers the `quickfix` "Remove unused import". It deletes the whole lines the import is written on, and is offered only when nothing else is written on them. The server recomputes the warning from current source, as for annotation fixes, and the extension applies the edit only against the exact document and open project it was proved on. The fix is not part of `source.fixAll.osprey`.
 
+## Over-indented line quick fix `[LSP-CODE-ACTIONS-INDENT]`
+
+An ML line indented deeper than a line that opens no block is one syntax error, at that line, naming the indent it expects: "This line is indented deeper than the line before it, which does not open a block. Line it up with the line before it (4 spaces)." The block under it is not reported again. The error offers the `quickfix` "Line it up with the line before it", which replaces that line's indent with the one named; the lines under it keep their own indent, so a block it opens stays one level below it. The fix is not part of `source.fixAll.osprey`.
+
 ## Hover `[LSP-HOVER]`
 
 `textDocument/hover` locates the word through `[LSP-REUSE-LSPKIT]`, walks the

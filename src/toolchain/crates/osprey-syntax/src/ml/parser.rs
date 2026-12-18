@@ -255,7 +255,7 @@ impl Parser<'_> {
             .filter(|text| !text.trim().is_empty())
             .last()
             .map_or(0, |text| text.len() - text.trim_start().len());
-        self.error_at(at, format!("This line is indented deeper than the line before it, which does not open a block. Line it up with the line before it ({before} spaces)."));
+        self.error_at(at, format!("This line is indented deeper than the line before it, which does not open a block. {}{before} spaces).", super::DEEPER_LINE_FIX));
     }
 
     /// Drop an unexpected indented block whole, through its matching dedent,

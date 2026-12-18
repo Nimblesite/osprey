@@ -151,6 +151,7 @@ pub use binding_ranges::{binding_ranges, binding_scope, BindingKind, BindingRang
 pub use closing_runs::{closing_runs, ClosingRun, MIN_CLOSING_RUN};
 pub(crate) use default::parse_tree;
 pub use ml::ml_line_layout;
+pub use ml::DEEPER_LINE_FIX;
 pub use prose::prose_ranges;
 pub use python::parse_python_tree;
 
