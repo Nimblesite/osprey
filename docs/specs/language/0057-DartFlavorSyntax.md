@@ -34,7 +34,11 @@ Calls on Dart's core types (`String`, `Uri`, `List` and the other `dart:core` an
 
 The compiler parses Dart 3 in process with a hand-written lexer and recursive-descent parser in `src/toolchain/crates/osprey-syntax/src/dart/` (zero extra third-party crates). Recursive descent is bounded by the shared `MAX_SYNTAX_DEPTH` (512); deeper nesting returns `syntax nesting limit exceeded` at the offending position without recursing past the limit. Positions are 1-based lines and 0-based byte columns.
 
-- Leading `///` and `/** ... */` comments attach as `DocComment` to the following declaration.
+- Leading `///` and `/** ... */` comments attach as `DocComment` to the following declaration ([FLAVOR-DART-DOCS]).
+
+### Doc comments — [FLAVOR-DART-DOCS]
+
+A doc block is a run of `///` lines, or one `/** ... */` comment, on consecutive lines; a blank line or an ordinary comment ends it. A block documents the declaration that starts right after it, past any annotations: a method's doc never reaches the next class. A field's block documents the field. In a `// osprey: module=` file, the first block above the first declaration that is not that declaration's own documents the module, so a module header doc is written as its own block, separated from the next declaration's doc by a blank line. Every lowered form keeps its source doc: typedefs, abstract, derived, sealed and mutable classes, sealed subclasses and their fields (`osprey-syntax/src/dart/docs.rs`).
 - Annotations (`@override`, `@immutable`, `@protected`, `@pragma(...)`) are accepted on declarations, members and parameters.
 - Single-quoted, double-quoted, raw (`r'...'`), and triple-quoted strings are supported, including Dart interpolation (`'$ident'`, `'${expr}'`) lowered directly to `Expr::InterpolatedStr`.
 

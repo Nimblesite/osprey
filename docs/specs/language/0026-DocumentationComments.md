@@ -162,6 +162,19 @@ The warning names the declaration with its module path, for example
 type covers its variants and fields, which take no documentation of their
 own. Private declarations are not reported.
 
+### Generated companions `[DOC-EXPORT-COMPANION]`
+
+A flavor's lowering can turn one source declaration into several exports:
+a Dart class becomes its type plus `*_Fields`, `*_new`, a storage effect and
+accessors. Each of them sits at its source declaration's position. In a
+module, the first export at a position is the leader: it carries the source
+declaration's documentation and is reported as `undocumented-export` when that
+is missing. The rest are its companions and are never reported, since the
+user cannot document them. Like a type, a leader with companions is covered by
+the examples of the members that use it. Two declarations the user wrote never
+share a position, so the rule hides no export the user wrote
+(`osprey-types/src/undocumented.rs`).
+
 ### Exported examples `[DOC-EXPORT-EXAMPLE-REQUIRED]`
 
 In a package, `unexampled-export` is a warning by default, in every mode and

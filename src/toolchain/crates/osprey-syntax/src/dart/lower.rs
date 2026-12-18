@@ -7,9 +7,8 @@ use super::token::Comment;
 use crate::file_header::{identifier, Directives};
 use crate::SyntaxError;
 use osprey_ast::{
-    DocComment, DocScope, Expr, ImportDecl, ImportMember, ImportSelection, ImportTarget,
-    NamespaceName, Parameter, Position, Program, Stmt, SymbolPath, TypeExpr, TypeParam,
-    TypeVariant, Variance,
+    DocComment, Expr, ImportDecl, ImportMember, ImportSelection, ImportTarget, NamespaceName,
+    Parameter, Position, Program, Stmt, SymbolPath, TypeExpr, TypeParam, TypeVariant, Variance,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -185,9 +184,11 @@ impl<'a> Lowerer<'a> {
                     target,
                     record,
                     pos,
+                    start,
                 } => {
                     let target = record.as_deref().ok_or(target);
-                    statements.push(self.lower_typedef(name, type_params, target, *pos));
+                    let doc = self.doc_before(*start);
+                    statements.push(self.lower_typedef(name, type_params, target, *pos, doc));
                 }
                 DartDecl::Enum {
                     name,
@@ -236,10 +237,11 @@ impl<'a> Lowerer<'a> {
             super::nullable::wrap_dart_main(&mut statements);
         }
         let in_module = header.module.is_some();
+        let module_doc = super::docs::leading_doc(self.comments, first_decl_start(file));
         let mut statements = header.module_contribution(
             statements,
             |name| !name.starts_with('_') || super::field_rows::is_exported_private(name),
-            None,
+            module_doc.filter(|_| in_module),
         );
         if self.library.is_some_and(|lib| lib.entry != Some(false)) && declares_main(file) {
             statements.extend(library_main_forwarder());
@@ -422,33 +424,13 @@ impl<'a> Lowerer<'a> {
         superclass_name(class).is_some_and(|base| self.sealed_bases.contains_key(&base))
     }
 
-    fn doc_before(&self, start: usize) -> Option<DocComment> {
-        let mut lines = Vec::new();
-        for comment in self.comments.iter().rev() {
-            if comment.start >= start {
-                continue;
-            }
-            if comment.is_doc {
-                let body = comment.text.strip_prefix("///").map_or_else(
-                    || {
-                        comment
-                            .text
-                            .trim_start_matches("/**")
-                            .trim_end_matches("*/")
-                            .trim()
-                    },
-                    str::trim,
-                );
-                lines.push(body.to_owned());
-            } else {
-                break;
-            }
-        }
-        if lines.is_empty() {
-            return None;
-        }
-        lines.reverse();
-        Some(DocComment::new(lines.join("\n"), "", DocScope::Outer))
+    pub(super) fn doc_before(&self, start: usize) -> Option<DocComment> {
+        super::docs::doc_before(self.comments, start)
+    }
+
+    /// The doc block ending on the line above `line`: a field's own doc.
+    pub(super) fn doc_above_line(&self, line: u32) -> Option<DocComment> {
+        super::docs::doc_above_line(self.comments, line)
     }
 
     fn file_doc(&self, file: &DartFile) -> Option<DocComment> {
@@ -561,6 +543,7 @@ impl<'a> Lowerer<'a> {
         type_params: &[String],
         target: Result<&[(String, DartType)], &DartType>,
         pos: Position,
+        doc: Option<DocComment>,
     ) -> Stmt {
         let (variants, alias) = match target {
             Ok(fields) => (vec![self.record_variant(name, fields, pos)], None),
@@ -573,7 +556,7 @@ impl<'a> Lowerer<'a> {
             alias,
             validation_func: None,
             opaque: false,
-            doc: None,
+            doc,
             position: Some(pos),
         }
     }
@@ -727,7 +710,7 @@ impl<'a> Lowerer<'a> {
                     alias: None,
                     validation_func: None,
                     opaque: false,
-                    doc: None,
+                    doc: self.doc_before(sub.start),
                     position: Some(sub.pos),
                 });
                 self.with_class_scope(Some(sub), |this| {
@@ -1436,20 +1419,17 @@ pub(super) fn enum_variant_name(enum_name: &str, variant: &str) -> String {
 }
 
 fn first_decl_start(file: &DartFile) -> usize {
-    file.decls.first().map_or(usize::MAX, |d| match d {
-        DartDecl::Enum { start, .. } => *start,
-        DartDecl::Class(c) => c.start,
-        DartDecl::Function(f) => f.start,
-        DartDecl::Var(v) => v.start,
-        DartDecl::Library { .. }
-        | DartDecl::Import { .. }
-        | DartDecl::Export { .. }
-        | DartDecl::Part { .. }
-        | DartDecl::PartOf { .. }
-        | DartDecl::Unlowered { .. }
-        | DartDecl::Extension(_)
-        | DartDecl::Typedef { .. } => usize::MAX,
-    })
+    file.decls
+        .iter()
+        .filter_map(|d| match d {
+            DartDecl::Enum { start, .. } | DartDecl::Typedef { start, .. } => Some(*start),
+            DartDecl::Class(c) => Some(c.start),
+            DartDecl::Function(f) => Some(f.start),
+            DartDecl::Var(v) => Some(v.start),
+            _ => None,
+        })
+        .min()
+        .unwrap_or(usize::MAX)
 }
 
 pub(super) fn superclass_name(class: &DartClass) -> Option<String> {

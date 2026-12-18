@@ -140,6 +140,7 @@ impl Parser {
     /// `typedef Name<T> = Type;`.
     pub(super) fn parse_typedef(&mut self) -> DartDecl {
         let pos = self.pos();
+        let start = self.current().start;
         self.bump();
         let name = self.expect_ident("typedef name");
         let type_params = self.parse_type_params();
@@ -161,6 +162,7 @@ impl Parser {
             target,
             record,
             pos,
+            start,
         }
     }
 

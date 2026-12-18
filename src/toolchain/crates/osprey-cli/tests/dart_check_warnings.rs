@@ -194,6 +194,160 @@ fn dart_check_reports_only_the_users_own_code() -> Result<(), Box<dyn std::error
     Ok(())
 }
 
+/// Every Dart declaration form with its `///` doc (#689): the module's
+/// leading block, a typedef, abstract, derived, sealed and mutable classes,
+/// and a field. The declarations lowering generates from them (`*_Fields`,
+/// `*_new`, `*_Store`, accessors, the vtable closure's return type) are
+/// covered by those docs. Implements [FLAVOR-DART-DOCS] and
+/// [DOC-EXPORT-COMPANION].
+const DOCUMENTED: &str = "// osprey: namespace=docs
+// osprey: module=Shapes
+
+/// Shapes, what they are made of, and the callbacks that draw them.
+
+/// Called with nothing when a shape is tapped.
+typedef VoidCallback = void Function();
+
+/// The base of every shape.
+abstract class Shape {
+  /// Builds a shape.
+  const Shape();
+
+  /// The shape's area.
+  double area();
+}
+
+/// A square with one side length.
+class Square extends Shape {
+  /// The length of each side.
+  final double side;
+
+  /// A square of [side].
+  const Square(this.side);
+
+  /// The side squared.
+  @override
+  double area() => side * side;
+}
+
+/// What a shape is made of.
+sealed class Stuff {}
+
+/// A solid material.
+class Solid extends Stuff {
+  /// How dense it is.
+  final int density;
+
+  /// A solid of [density].
+  Solid(this.density);
+}
+
+/// A counter whose value changes.
+class Counter {
+  /// The current count.
+  int count = 0;
+
+  /// Starts again from zero.
+  void reset() {
+    count = 0;
+  }
+}
+";
+
+/// The `///` lines [`DOCUMENTED`] loses in its undocumented twin.
+const DROPPED: [&str; 5] = [
+    "/// Shapes, what they are made of, and the callbacks that draw them.\n",
+    "/// Called with nothing when a shape is tapped.\n",
+    "/// A square with one side length.\n",
+    "/// A solid material.\n",
+    "/// The current count.\n",
+];
+
+const SHAPES: &str = "[project]
+name = \"docs\"
+source_roots = [\"lib\"]
+dart_sources = [\"lib/shapes.dart\"]
+
+[package]
+name = \"@osprey/docs\"
+license = \"MIT\"
+summary = \"Dart docs on every declaration form\"
+";
+
+#[test]
+fn dart_docs_reach_every_declaration_and_cover_what_lowering_generates(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let root = std::env::temp_dir().join(format!("osprey_dart_docs_{}", std::process::id()));
+    drop(std::fs::remove_dir_all(&root));
+    let undocumented = DROPPED
+        .iter()
+        .fold(DOCUMENTED.to_owned(), |text, line| text.replace(line, ""));
+    let documented: Expected = &[
+        (
+            "28:",
+            "The exported function `Shapes::Square_area` has no example.",
+        ),
+        (
+            "49:",
+            "The exported function `Shapes::Counter_reset` has no example.",
+        ),
+    ];
+    let bare: Expected = &[
+        (
+            "2:",
+            "The module `Shapes` exports code but has no doc comment.",
+        ),
+        (
+            "5:",
+            "The exported type `Shapes::VoidCallback` has no doc comment.",
+        ),
+        (
+            "16:",
+            "The exported type `Shapes::Square` has no doc comment.",
+        ),
+        (
+            "25:",
+            "The exported function `Shapes::Square_area` has no example.",
+        ),
+        (
+            "31:",
+            "The exported type `Shapes::Solid_Data` has no doc comment.",
+        ),
+        ("41:", "`Shapes::Counter_dartGet_count` has no doc comment."),
+        (
+            "44:",
+            "The exported function `Shapes::Counter_reset` has no example.",
+        ),
+    ];
+    for (name, text, expected) in [
+        ("documented", DOCUMENTED, documented),
+        ("undocumented", undocumented.as_str(), bare),
+    ] {
+        let dir = root.join(name);
+        let files = [
+            (dir.join("osprey.toml"), SHAPES.to_owned()),
+            (dir.join("lib/shapes.dart"), text.to_owned()),
+        ];
+        let (passed, output) = check(&files, &dir)?;
+        assert_only(&dir, passed, &output, expected);
+        for generated in [
+            "_Fields",
+            "_new",
+            "_Store",
+            "_alloc",
+            "_dartSet_",
+            "<lambda>",
+        ] {
+            assert!(
+                !output.contains(generated),
+                "{name}: {generated} reported:\n{output}"
+            );
+        }
+    }
+    std::fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
 /// Exact #687 regression: Dart lowering's compiler-synthesized annotations
 /// (`__store`, `__acc`, `__item`, `__dart#cascade`, typed list / cast / init
 /// helpers) and the bundled `dart_core` namespace across multiple folders must

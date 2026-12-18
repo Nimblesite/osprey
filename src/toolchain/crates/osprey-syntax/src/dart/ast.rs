@@ -42,6 +42,7 @@ pub(super) enum DartDecl {
         /// ([FLAVOR-DART-RECORDS]).
         record: Option<Vec<(String, DartType)>>,
         pos: Position,
+        start: usize,
     },
     Enum {
         name: String,

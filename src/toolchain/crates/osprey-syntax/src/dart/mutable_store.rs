@@ -510,7 +510,7 @@ impl Lowerer<'_> {
                 alias: None,
                 validation_func: None,
                 opaque: false,
-                doc: None,
+                doc: self.doc_before(class.start),
                 position: Some(class.pos),
             },
             Stmt::Type {
@@ -841,7 +841,7 @@ impl Lowerer<'_> {
         let field_ty = inferred_field_type(field);
         let this_id = super::lower_forms::field_access_ident("this", HANDLE_FIELD);
         let get_pos = self.next_synth_pos(field.pos);
-        out.push(super::lower_forms::plain_fn(
+        let mut getter = super::lower_forms::plain_fn(
             accessor(&class.name, GET, &field.name),
             Vec::new(),
             vec![super::lower_forms::param(
@@ -854,7 +854,11 @@ impl Lowerer<'_> {
                 field: field.name.clone(),
             },
             Some(field.pos),
-        ));
+        );
+        if let Stmt::Function { doc, .. } = &mut getter {
+            *doc = self.doc_above_line(field.pos.line);
+        }
+        out.push(getter);
         let set_read_pos = self.next_synth_pos(field.pos);
         let set_write_pos = self.next_synth_pos(field.pos);
         out.push(Self::build_update_fn(
