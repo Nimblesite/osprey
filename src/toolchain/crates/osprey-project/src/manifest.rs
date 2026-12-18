@@ -180,8 +180,8 @@ impl ProjectConfig {
         let mut config = Self::for_root(root);
         let mut errors = Vec::new();
         let mut section = String::new();
-        for (index, raw) in text.lines().enumerate() {
-            parse_line(raw, index + 1, &mut section, &mut config, &mut errors);
+        for (line, content) in codec::logical_lines(text) {
+            parse_line(&content, line, &mut section, &mut config, &mut errors);
         }
         if errors.is_empty() {
             Ok(config)

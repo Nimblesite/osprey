@@ -71,13 +71,13 @@ fn sibling(root: &Path, key: &str) -> Option<(PathBuf, ProjectConfig)> {
 
 /// `[package].name`, which the compiler otherwise leaves to the package client.
 fn package_key(manifest: &str) -> Option<String> {
-    let mut section = "";
-    for line in manifest.lines().map(str::trim) {
+    let mut section = String::new();
+    for (_, line) in codec::logical_lines(manifest) {
         if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
-            section = name.trim();
+            section = name.trim().to_string();
         } else if section == "package"
             && let Some(("name", value)) =
-                codec::split_assignment(line).map(|(key, value)| (key.trim(), value.trim()))
+                codec::split_assignment(&line).map(|(key, value)| (key.trim(), value.trim()))
         {
             return codec::parse_string(value).ok();
         }

@@ -207,3 +207,53 @@ fn recursive_result_groups_need_an_annotation_only_for_an_open_payload() -> Test
     std::fs::remove_dir_all(project)?;
     Ok(())
 }
+
+/// TOML lets an array span lines. A manifest that lists its roots one per
+/// line, with comments and a trailing comma, reads like the one-line form;
+/// an error after the array still names its own physical line, and an array
+/// never closed names the line it opened on (#598).
+#[test]
+fn a_manifest_array_may_span_lines_and_errors_keep_their_lines() -> TestResult {
+    let (root, _) = temp_project("multiline_roots");
+    std::fs::create_dir_all(root.join("src"))?;
+    std::fs::create_dir_all(root.join("lib"))?;
+    std::fs::write(
+        root.join("src/main.osp"),
+        "fn main() = print(\"${twice(21)}\")\n",
+    )?;
+    std::fs::write(root.join("lib/twice.osp"), "fn twice(n) = wrapMul(n, 2)\n")?;
+    let manifest = |tail: &str| {
+        format!(
+            "[project]\nname = \"demo\"\nsource_roots = [\n    \"src\", # the app\n    'lib',\n]\n\
+             entry = \"src/main.osp\"\n{tail}"
+        )
+    };
+    let manifest_path = root.join("osprey.toml");
+    for tail in ["", "capabilities = [\n  \"io/process\",\n  # none yet\n]\n"] {
+        std::fs::write(&manifest_path, manifest(tail))?;
+        let ran = run(&[arg(&root), "--run".into()]);
+        assert_eq!(
+            (ran.code, ran.stdout.as_str()),
+            (Some(0), "42\n"),
+            "{tail}: {}",
+            ran.stderr
+        );
+    }
+    for (tail, line) in [("name = 5\n", 8), ("dart_sources = [\n  \"d\",\n", 8)] {
+        std::fs::write(&manifest_path, manifest(tail))?;
+        let refused = run(&[arg(&root), "--check".into()]);
+        assert_eq!(refused.code, Some(2), "{tail}");
+        assert!(
+            refused.stderr.contains(&format!("osprey.toml:{line}:")),
+            "{tail}: {}",
+            refused.stderr
+        );
+        assert!(
+            !refused.stderr.contains("osprey.toml:4:"),
+            "{tail}: {}",
+            refused.stderr
+        );
+    }
+    std::fs::remove_dir_all(root)?;
+    Ok(())
+}

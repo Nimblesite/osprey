@@ -73,6 +73,40 @@ fn close_bracket(opener: Option<char>, closer: char) -> Result<(), String> {
     }
 }
 
+/// Whether an assignment's `[` is still open at the end of `content`.
+fn array_open(content: &str) -> bool {
+    let (characters, _) = unquoted(content);
+    let depth = characters
+        .iter()
+        .fold(0_i64, |depth, (_, character)| match character {
+            '[' => depth + 1,
+            ']' => depth - 1,
+            _ => depth,
+        });
+    depth > 0 && split_assignment(content).is_some()
+}
+
+/// The manifest's logical lines, comments stripped, each with the number of
+/// its first physical line. TOML lets an array span lines (#598), so an
+/// assignment whose `[` is open takes the lines that follow until it closes;
+/// one never closed runs to the end and is reported at its first line.
+pub(super) fn logical_lines(text: &str) -> Vec<(usize, String)> {
+    let mut lines: Vec<(usize, String)> = Vec::new();
+    let mut open = false;
+    for (index, raw) in text.lines().enumerate() {
+        let content = strip_comment(raw).trim();
+        match lines.last_mut() {
+            Some((_, joined)) if open => {
+                joined.push(' ');
+                joined.push_str(content);
+            }
+            _ => lines.push((index + 1, content.to_string())),
+        }
+        open = lines.last().is_some_and(|(_, joined)| array_open(joined));
+    }
+    lines
+}
+
 /// `raw` up to the first `#` outside a string.
 pub(super) fn strip_comment(raw: &str) -> &str {
     first_separator(raw, '#').map_or(raw, |start| raw.get(..start).unwrap_or_default())
