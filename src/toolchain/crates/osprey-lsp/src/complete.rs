@@ -70,7 +70,7 @@ pub(crate) fn completion(
     if let Cursor::Member(receiver) = &cursor {
         return member_items(receiver, &doc, line);
     }
-    let symbols = visible_symbols(&doc, project);
+    let symbols = visible_symbols(&doc, project, text);
     keyword_items(flavor, &cursor)
         .into_iter()
         .chain(symbol_items(&cursor, &symbols, flavor))
@@ -79,40 +79,65 @@ pub(crate) fn completion(
 
 /// Every symbol the open document can name: its own declarations plus those of
 /// every sibling file the project links with it. Implements [LSP-WORKSPACE].
-fn visible_symbols(doc: &Typed<'_>, project: &workspace::View) -> Vec<SymbolInfo> {
+fn visible_symbols(
+    doc: &Typed<'_>,
+    project: &workspace::View,
+    text: &str,
+) -> Vec<(SymbolInfo, Option<String>)> {
     // Inferred, because a completion item SHOWS the symbol's type
     // ([`inferred_symbols`]) — a deleted annotation must not empty it.
-    let mut symbols = inferred_symbols(doc);
+    // Each carries the guarantees written above it in its own file (#604).
+    let with_guarantees =
+        |symbols: Vec<SymbolInfo>, source: &str| -> Vec<(SymbolInfo, Option<String>)> {
+            symbols
+                .into_iter()
+                .map(|symbol| {
+                    let listed = symbol
+                        .position
+                        .and_then(|at| crate::hover::guarantee::declared(source, at.line));
+                    (symbol, listed)
+                })
+                .collect()
+        };
+    let mut symbols = with_guarantees(inferred_symbols(doc), text);
     for sibling in &project.siblings {
-        symbols.extend(inferred_symbols(&project.typed_sibling(sibling)));
+        symbols.extend(with_guarantees(
+            inferred_symbols(&project.typed_sibling(sibling)),
+            &sibling.source,
+        ));
     }
     // First wins, so the open buffer's own declaration shadows an imported one
     // of the same qualified name. `dedup_by` would not do: duplicates land in
     // different files and are therefore never adjacent.
     let mut seen = std::collections::HashSet::new();
-    symbols.retain(|symbol| seen.insert(symbol.name.clone()));
+    symbols.retain(|(symbol, _)| seen.insert(symbol.name.clone()));
     symbols
 }
 
 /// The declared symbols legal at `cursor`.
-fn symbol_items(cursor: &Cursor, symbols: &[SymbolInfo], flavor: Flavor) -> Vec<CompletionItem> {
+fn symbol_items(
+    cursor: &Cursor,
+    symbols: &[(SymbolInfo, Option<String>)],
+    flavor: Flavor,
+) -> Vec<CompletionItem> {
     match cursor {
         // A written type takes type names only — a function or a binding there
         // is not merely unhelpful, it does not parse.
         Cursor::Type => type_items(symbols, flavor),
-        Cursor::Value | Cursor::Declaration => {
-            symbols.iter().map(|s| symbol_item(s, flavor)).collect()
-        }
+        Cursor::Value | Cursor::Declaration => symbols
+            .iter()
+            .map(|(s, listed)| symbol_item(s, listed.as_deref(), flavor))
+            .collect(),
         Cursor::Member(_) | Cursor::Binder | Cursor::Pattern => Vec::new(),
     }
 }
 
 /// Declared types and effects, plus the built-in type names.
-fn type_items(symbols: &[SymbolInfo], flavor: Flavor) -> Vec<CompletionItem> {
+fn type_items(symbols: &[(SymbolInfo, Option<String>)], flavor: Flavor) -> Vec<CompletionItem> {
     symbols
         .iter()
-        .filter(|s| s.kind == SymbolKind::Type)
-        .map(|s| symbol_item(s, flavor))
+        .filter(|(s, _)| s.kind == SymbolKind::Type)
+        .map(|(s, _)| symbol_item(s, None, flavor))
         .chain(BUILTIN_TYPES.iter().map(|name| CompletionItem {
             label: (*name).to_owned(),
             kind: CompletionKind::Type,
@@ -289,7 +314,7 @@ fn bare_type_name(rendered: &str) -> String {
         .to_owned()
 }
 
-fn symbol_item(s: &SymbolInfo, flavor: Flavor) -> CompletionItem {
+fn symbol_item(s: &SymbolInfo, guarantees: Option<&str>, flavor: Flavor) -> CompletionItem {
     let kind = match s.kind {
         SymbolKind::Function => CompletionKind::Function,
         SymbolKind::Variable => CompletionKind::Variable,
@@ -299,7 +324,13 @@ fn symbol_item(s: &SymbolInfo, flavor: Flavor) -> CompletionItem {
     };
     CompletionItem {
         label: s.name.clone(),
-        documentation: crate::analysis::requirements::description(s.effect_requirements.as_ref()),
+        documentation: [
+            crate::analysis::requirements::description(s.effect_requirements.as_ref()),
+            guarantees.map(str::to_owned),
+        ]
+        .into_iter()
+        .flatten()
+        .reduce(|both, next| format!("{both}\n\n{next}")),
         kind,
         detail: Some(mlrender::signature(flavor, &s.ty)),
         insert_text: None,

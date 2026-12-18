@@ -397,3 +397,30 @@ fn signature_help_shows_the_callees_guarantees() {
         ],
     );
 }
+
+/// A completion item for a function shows its guarantees (#604).
+#[test]
+fn a_completion_item_shows_the_functions_guarantees() {
+    let src = "// osprey: types=bounded\n\nnamespace demo\n\nmodule Percent\n    // @bound p in 0..100\n    export scale (p, total) = intDiv (total * p, 100)\n\n    export half total = sc\n";
+    let items = crate::test_support::completion(src, "file:///p.ospml", 8, 26, U16);
+    let scale = items
+        .iter()
+        .find(|item| item.label.ends_with("scale"))
+        .expect("a scale item");
+    shows(
+        scale.documentation.as_deref().unwrap_or_default(),
+        &["**Guarantees**", "- `p` must be from 0 to 100."],
+    );
+    let half = items
+        .iter()
+        .find(|item| item.label.ends_with("half"))
+        .expect("a half item");
+    assert!(
+        !half
+            .documentation
+            .as_deref()
+            .unwrap_or_default()
+            .contains("Guarantees"),
+        "{half:?}"
+    );
+}
