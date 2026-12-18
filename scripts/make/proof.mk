@@ -213,6 +213,7 @@ _test_disciplines:
 	$(call bounded_mutant,const-unknown)
 	$(call bounded_mutant,rebind-contract)
 	$(call bounded_mutant,index-contract)
+	$(call bounded_mutant,syntax-error)
 	$(call discipline_roundtrip,bounded,bounded_effects_roundtrip,main.ospml)
 	$(call effect_mutant,requires-violated,s/amount + 50/amount + 51/)
 	$(call effect_mutant,requires-unknown,s/@bound amount in 0..50/unbounded/)
