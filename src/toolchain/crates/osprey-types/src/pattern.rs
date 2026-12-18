@@ -62,6 +62,9 @@ impl Checker {
     pub(crate) fn infer_match(&mut self, value: &Expr, arms: &[MatchArm], env: &TypeEnv) -> Type {
         let found = self.infer_expr(value, env);
         let disc = self.condition_type(value, arms, found);
+        if let Some(fallback) = self.plain_result_default(arms, &disc) {
+            return self.infer_expr(fallback, env);
+        }
         let carrier = self
             .value_carries_capability(value, env)
             .map(|(cap, _)| cap);

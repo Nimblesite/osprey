@@ -4,4 +4,10 @@
 // arithmetic yields a plain value; a variable's fallible unary negation
 // requires an Arith policy. [PATTERN-RESULT-DEFAULT] [ARITH-EFFECT]
 let dead = 5 ?: -1
-print("${dead}")
+// An `Option` is not a `Result` either. The rejection is reported once: the
+// desugared match's arm mismatch and missing `Some`/`None` arms do not
+// cascade from it (#648).
+fn pick(n) = if n > 0 { Some { value: n } } else { None }
+let picked = pick(3) ?: 0
+let chained = toString(pick(4) ?: 1)
+print("${dead} ${picked} ${chained}")
