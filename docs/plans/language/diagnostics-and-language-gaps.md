@@ -17,6 +17,9 @@ A program that passes `--check` and then fails in code generation is a false neg
 - [ ] [#574](https://github.com/Nimblesite/osprey/issues/574): the editor reports the 15 code-generation rejections the CLI reports.
 - [ ] [#595](https://github.com/Nimblesite/osprey/issues/595): a saturated curried self-call in tail position (`tailed (satSub (n, 1)) acc`) runs as a loop in both flavors, as the tupled form does. Today 3,000,000 steps exhaust the stack.
 - [x] [#669](https://github.com/Nimblesite/osprey/issues/669): an inline generic constructor (`Some { value: Dark }`) is typed by its fields, so it renders and compares by name instead of as a heap word.
+- [ ] [#694](https://github.com/Nimblesite/osprey/issues/694): the CLI and the LSP report the same redundant annotations.
+  - [x] A source reached through `source_roots` whose enclosing `osprey.toml` does not list it is checked by the project that reaches it ([ANALYZER-PERF-ROOTS]).
+  - [ ] The LSP flags annotations on recursive functions the compiler needs (`Exhibits::applied`).
 - [ ] [#670](https://github.com/Nimblesite/osprey/issues/670): a generic function a conditional selects as a value (`f = if flag => id else id`).
   - [x] Specialised at the binding's checked type when that type is concrete.
   - [ ] When the checker generalises the binding (a parameter annotated `s: string` makes `f` polymorphic), it is still refused; the refusal also has no line or column.

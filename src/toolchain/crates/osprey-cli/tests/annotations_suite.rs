@@ -7,6 +7,8 @@ mod common;
 mod effect_execution;
 #[path = "common/outlined.rs"]
 mod outlined;
+#[path = "../../testkit.rs"]
+mod testkit;
 
 #[path = "annotations_suite/redundant_annotations.rs"]
 mod redundant_annotations;

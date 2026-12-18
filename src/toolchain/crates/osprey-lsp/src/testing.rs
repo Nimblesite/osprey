@@ -171,7 +171,9 @@ fn shadows_test_builtin(stmts: &[Stmt]) -> bool {
 /// Whether a parameter named `test` shadows the built-in in its function's
 /// body, as codegen resolves the call ([TESTING-SHADOWING]).
 fn binds_test(parameters: &[osprey_ast::Parameter]) -> bool {
-    parameters.iter().any(|parameter| parameter.name == TEST_BUILTIN)
+    parameters
+        .iter()
+        .any(|parameter| parameter.name == TEST_BUILTIN)
 }
 
 /// The declarations a module body contributes to its own scope.

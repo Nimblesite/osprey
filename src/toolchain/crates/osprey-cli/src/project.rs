@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 mod coverage;
 mod dependencies;
+mod foreign;
 mod owned_suite;
 
 /// A parsed script or an assembled multi-file project ready for dispatch.
@@ -336,8 +337,10 @@ impl CompilationInput {
     }
 
     /// Global line ranges of assembled sources that belong to ANOTHER project's
-    /// manifest (outside this project's root, with their own `osprey.toml`).
-    /// Those sites are proved when their own project is checked ([ANALYZER-PERF-ROOTS]).
+    /// manifest (outside this project's root, inside an `osprey.toml` that
+    /// lists them). Those sites are proved when their own project is checked
+    /// ([ANALYZER-PERF-ROOTS]). A source the enclosing manifest does not list
+    /// has no other project to prove it, so it is this one's (#694).
     pub(crate) fn foreign_project_ranges(&self) -> Vec<(u32, u32)> {
         let (CompilationUnit::Project(project), OutputDefault::Project { root, .. }) =
             (&self.unit, &self.output)
@@ -345,14 +348,17 @@ impl CompilationInput {
             return Vec::new();
         };
         let norm_root = normalize_path(root);
+        let mut manifests = foreign::Manifests::new();
         project
             .sources
             .iter()
             .filter(|source| {
                 let path = normalize_path(&source.path);
                 !path.starts_with(&norm_root)
-                    && osprey_project::project_root(&path)
-                        .is_some_and(|owner| normalize_path(&owner) != norm_root)
+                    && osprey_project::project_root(&path).is_some_and(|owner| {
+                        normalize_path(&owner) != norm_root
+                            && foreign::lists_source(&mut manifests, &owner, &path)
+                    })
             })
             .map(|source| (source.global_line_start, source.global_line_end))
             .collect()

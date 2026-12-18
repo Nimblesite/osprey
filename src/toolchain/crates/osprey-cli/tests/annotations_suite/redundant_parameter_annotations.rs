@@ -181,3 +181,61 @@ fn no_corpus_program_carries_a_removable_parameter_annotation() {
         offenders.join("\n")
     );
 }
+
+/// A project reports the redundant annotations of a source it reaches through
+/// `source_roots` outside its own root, unless another manifest lists that
+/// source and so proves it itself ([ANALYZER-PERF-ROOTS], #694). The enclosing
+/// manifest found by walking up is not enough: before this, a manifest that did
+/// not list the source hid its findings from every CLI run.
+#[test]
+fn a_project_reports_redundant_annotations_in_sources_no_other_manifest_lists() {
+    let root = super::testkit::scratch_dir("redundant_foreign_roots").expect("scratch");
+    let write = |relative: &str, text: &str| {
+        let path = root.join(relative);
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
+        std::fs::write(path, text).expect("write");
+    };
+    write("src/lib.ospml", "namespace lib\n\nlabel (n : int) = toString n\nwrapped (s : string) = (\\(x : string) => \"${x}!\") s\n");
+    write(
+        "tests/main.ospml",
+        "namespace app\n\nimport lib\n\nprint (lib::wrapped (lib::label 3))\n",
+    );
+    write("tests/osprey.toml", "[project]\nname = \"f694\"\nsource_roots = [\".\", \"../src\"]\ndefault_namespace = \"app\"\nentry = \"main.ospml\"\n");
+    write("other/o.ospml", "namespace other\n\nx = 1\n");
+    let unlisted = "[project]\nname = \"outer\"\nsource_roots = [\"other\"]\n";
+    let listed = "[project]\nname = \"outer\"\nsource_roots = [\"src\"]\n";
+    for (outer, reported) in [(None, true), (Some(unlisted), true), (Some(listed), false)] {
+        drop(std::fs::remove_file(root.join("osprey.toml")));
+        if let Some(manifest) = outer {
+            write("osprey.toml", manifest);
+        }
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_osprey"))
+            .current_dir(super::common::repo_root())
+            .arg(root.join("tests"))
+            .args(["--check", "--warnings-as-errors"])
+            .output()
+            .expect("run osprey");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let finding = "The type `string` on parameter `s` of `lib::wrapped` is not needed";
+        assert_eq!(
+            output.status.success(),
+            !reported,
+            "outer={outer:?}\n{stderr}"
+        );
+        assert_eq!(
+            stderr.contains(finding),
+            reported,
+            "outer={outer:?}\n{stderr}"
+        );
+        assert_eq!(
+            stderr.contains("lib.ospml"),
+            reported,
+            "outer={outer:?}\n{stderr}"
+        );
+        assert!(
+            !stderr.contains("main.ospml"),
+            "the entry has nothing to report:\n{stderr}"
+        );
+    }
+    drop(std::fs::remove_dir_all(root));
+}

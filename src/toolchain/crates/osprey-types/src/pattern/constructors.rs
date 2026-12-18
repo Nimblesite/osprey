@@ -267,8 +267,13 @@ impl Checker {
         disc: &Type,
     ) -> Option<&'a Expr> {
         let [ok, fallback] = arms else { return None };
-        let Pattern::Constructor { fields, .. } = &ok.pattern else { return None };
-        if !fields.iter().any(|f| f == osprey_ast::RESULT_DEFAULT_PAYLOAD) {
+        let Pattern::Constructor { fields, .. } = &ok.pattern else {
+            return None;
+        };
+        if !fields
+            .iter()
+            .any(|f| f == osprey_ast::RESULT_DEFAULT_PAYLOAD)
+        {
             return None;
         }
         let pruned = self.ctx.expose_settled(disc);
