@@ -16,6 +16,9 @@ outputs:
   programs:
     description: Possible Osprey programs (.osp, .ospml, .ospo, .py) or osprey.toml manifests changed, wherever they live
     value: ${{ steps.scope.outputs.programs }}
+  site:
+    description: Anything the website build or its E2E suite reads; only plans and agent instructions are not
+    value: ${{ steps.scope.outputs.site }}
 runs:
   using: composite
   steps:

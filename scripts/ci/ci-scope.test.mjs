@@ -53,17 +53,31 @@ const cases = [
   ['benchmark harness script only', ['src/toolchain/benchmarks/run.sh'], false, false, true, false],
 ]
 for (const [label, files, code, book, benchmarks, programs] of cases) {
-  test(label, () => assert.deepEqual(classify(files), { code, website: false, book, benchmarks, programs }))
+  test(label, () => assert.deepEqual(classify(files), { code, website: false, book, benchmarks, programs, site: true }))
 }
 
+// Plans and agent instructions are the only files the website never reads; anything else, a new
+// docs folder included, runs its E2E suite (fails closed).
+test('only plans and agent instructions skip the website suite', () => {
+  for (const files of [['docs/plans/delivery/ci-reliability.md'], ['.agents/rules/ci.md', '.agents/skills/release/SKILL.md'],
+    ['AGENTS.md', 'CLAUDE.md', '.claude/CLAUDE.md'], ['docs/plans/README.md', 'AGENTS.md']]) {
+    assert.equal(classify(files).site, false, files.join(' '))
+    assert.equal(classify(files).code, false, files.join(' '))
+  }
+  for (const files of [['docs/plans/x.md', 'docs/specs/language/0007-PatternMatching.md'], ['docs/tutorials/intro.md'],
+    ['README.md'], ['docs/new-section/page.md'], ['.agents/rules/ci.md', 'scripts/ci/ci-scope.mjs'], ['docs/plans.md']]) {
+    assert.equal(classify(files).site, true, files.join(' '))
+  }
+})
+
 test('website content skips compiler checks but the embedded grammar never does', () => {
-  assert.deepEqual(classify(['src/toolchain/website/src/benchmarks.md']), { code: false, website: true, book: false, benchmarks: false, programs: false })
+  assert.deepEqual(classify(['src/toolchain/website/src/benchmarks.md']), { code: false, website: true, book: false, benchmarks: false, programs: false, site: true })
   assert.equal(classify(['src/toolchain/website/src/js/osprey-grammar.mjs']).code, true)
 })
 
 test('mixed content and compiler changes retain every applicable check', () => {
   assert.deepEqual(classify(['docs/book/book.json', 'src/toolchain/benchmarks/run.sh', 'src/toolchain/compiler/runtime/memory.c']),
-    { code: true, website: false, book: true, benchmarks: true, programs: false })
+    { code: true, website: false, book: true, benchmarks: true, programs: false, site: true })
 })
 
 test('all workflows use the shared classifier and content checks remain required', () => {
@@ -338,7 +352,7 @@ test('malformed detection input fails the gate instead of skipping required jobs
   assert.notEqual(run('docs/book/book.json').status, 0)
   const paths = Array.from({ length: 8000 }, (_, index) => `docs/book/manuscript/chapter ${index}.md`)
   assert.equal(run(`${paths.join('\0')}\0`).status, 0)
-  assert.match(readFileSync(env.GITHUB_OUTPUT, 'utf8'), /^code=false\nwebsite=false\nbook=true\nbenchmarks=false\nprograms=false\n$/)
+  assert.match(readFileSync(env.GITHUB_OUTPUT, 'utf8'), /^code=false\nwebsite=false\nbook=true\nbenchmarks=false\nprograms=false\nsite=true\n$/)
 }))
 
 // A workspace of `crates/one`, `crates/two` and `outside`, a member beyond

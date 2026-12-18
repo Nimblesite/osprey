@@ -60,8 +60,9 @@ test('analysis checks the workspace without rebuilding the release compiler', ()
 
 test('Website E2E reuses the current build and can still run when it is skipped', () => {
   const website = job('test-website', ciFile)
-  assert.match(website, /^    needs: build$/m)
-  assert.match(website, /^    if: \$\{\{ !cancelled\(\) \}\}$/m)
+  assert.match(website, /^    needs: \[changes, build\]$/m)
+  // Plans and agent instructions are all the site never reads: a PR of only those skips it.
+  assert.match(website, /^    if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.site == 'true' \}\}$/m)
   assert.match(website, /Download compiler artifacts\n        if: \$\{\{ needs\.build\.result == 'success' \}\}[\s\S]*?name: osprey-build/)
   assert.match(website, /run: npm test\n[\s\S]*?WEBSITE_PREBUILT_COMPILER: \$\{\{ needs\.build\.result == 'success' && '1' \|\| '' \}\}/)
   const makefile = readFileSync('src/toolchain/website/Makefile', 'utf8')
