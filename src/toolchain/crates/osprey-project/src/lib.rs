@@ -352,7 +352,7 @@ pub fn discover_manifest(
         Some(text) => parse_config(text, &manifest_path)?,
         None => ProjectConfig::for_root(root),
     };
-    workspace::adopt(root, &mut config);
+    workspace::adopt(root, &mut config)?;
     let found = source::discover_with_manifest(&paths::plain(root), &config, manifest)
         .map_err(|error| vec![error])?;
     Ok((config, found))

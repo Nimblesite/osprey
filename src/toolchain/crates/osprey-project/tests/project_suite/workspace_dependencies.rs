@@ -287,3 +287,141 @@ fn a_namespace_shared_with_a_dependency_is_not_folder_drift() {
         project.warnings
     );
 }
+
+fn install_release(app: &Path, key: &str, digest: &str, body: &str) {
+    let release = app.join(".osprey/packages").join(key).join(digest);
+    fs::create_dir_all(release.join("src")).expect("release source");
+    fs::write(
+        release.join("osprey.toml"),
+        format!(
+            "[project]\nname = \"dep\"\nsource_roots = [\"src\"]\n[package]\nname = \"{key}\"\n"
+        ),
+    )
+    .expect("release manifest");
+    write_source(&release, "src/lib.ospml", body);
+}
+
+fn write_lock(app: &Path, scope: &str, name: &str, digest: &str) {
+    let lock = format!(
+        "{{\"format\":0,\"packages\":[{{\"dependencies\":[],\"release\":{{\"digest\":\"{digest}\",\"epoch\":1,\"ordinal\":12,\"package\":{{\"name\":\"{name}\",\"scope\":\"{scope}\"}}}},\"surface\":[]}}],\"root\":{{\"dependencies\":[]}}}}"
+    );
+    fs::write(app.join("osprey.lock"), lock).expect("osprey.lock");
+}
+
+/// Exact #635 regression: when `.osprey/packages/<key>/` contains an older
+/// digest that sorts alphabetically AFTER the locked digest, `osprey` must
+/// select the digest pinned in `osprey.lock` (never `releases.sort(); pop()`),
+/// reject ambiguous multi-digest directories when no lock pins one, reject a
+/// missing locked digest instead of silently using a stale one, and reject
+/// path-traversal digests in `osprey.lock`.
+#[test]
+fn installed_releases_follow_osprey_lock_and_reject_ambiguity() {
+    let workspace = Workspace::new("lock-digest");
+    let app = workspace.package_depending("app", "@o/app", &["@osprey/native"]);
+    let locked_digest = "6f5b63de00000000000000000000000000000000000000000000000000000001";
+    let stale_higher_digest = "d21a2bc400000000000000000000000000000000000000000000000000000002";
+    install_release(
+        &app,
+        "@osprey/native",
+        locked_digest,
+        "namespace native\nlockedVal = 42\n",
+    );
+    install_release(
+        &app,
+        "@osprey/native",
+        stale_higher_digest,
+        "namespace native\nstaleVal = 0\n",
+    );
+    write_source(
+        &app,
+        "src/lib.ospml",
+        "namespace app\nfn main() = print(\"${native::lockedVal}\")\n",
+    );
+
+    // 1. Without osprey.lock, multiple installed digests must be rejected.
+    let err = discover(&app).expect_err("ambiguous multi-digest directory must error");
+    assert!(
+        err.iter()
+            .any(|e| e.message.contains("@osprey/native") && e.message.contains("osprey.lock")),
+        "expected ambiguity diagnostic naming @osprey/native and osprey.lock, got: {err:?}"
+    );
+
+    // 2. With osprey.lock pinning `sha256:6f5b63de...`, that exact digest wins
+    //    even though `d21a2bc4...` sorts later alphabetically.
+    write_lock(&app, "osprey", "native", &format!("sha256:{locked_digest}"));
+    let paths = found(&app);
+    assert_eq!(
+        paths,
+        [
+            format!("{locked_digest}/lib.ospml"),
+            "app/lib.ospml".to_owned()
+        ]
+    );
+    let project = assembled(&app);
+    assert_eq!(project.sources.len(), 2);
+
+    // 3. If osprey.lock pins a digest not installed on disk, do NOT fall back
+    //    to the stale digest.
+    write_lock(
+        &app,
+        "osprey",
+        "native",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    );
+    let missing = discover(&app).expect_err("missing locked digest must not fall back to stale");
+    assert!(
+        missing
+            .iter()
+            .any(|e| e.message.contains("osprey.lock") && e.message.contains("osprey-pkg fetch")),
+        "expected missing-digest diagnostic, got: {missing:?}"
+    );
+
+    // 4. Path-traversal digest in osprey.lock is rejected.
+    write_lock(&app, "osprey", "native", "sha256:../../outside");
+    let traversal = discover(&app).expect_err("path traversal digest must be rejected");
+    assert!(
+        traversal
+            .iter()
+            .any(|e| e.message.contains("osprey.lock") && e.message.contains("digest")),
+        "expected invalid-digest diagnostic, got: {traversal:?}"
+    );
+
+    // 5. Malformed osprey.lock reports a diagnostic on osprey.lock.
+    fs::write(app.join("osprey.lock"), "{not json").expect("malformed lock");
+    let malformed = discover(&app).expect_err("malformed osprey.lock must error");
+    assert!(
+        malformed
+            .iter()
+            .any(|e| e.message.contains("osprey.lock") && e.message.contains("malformed")),
+        "expected malformed-lock diagnostic, got: {malformed:?}"
+    );
+
+    // 6. Discipline registry discovery also obeys osprey.lock over higher-sorting digests.
+    let disc_app = workspace.package_depending("disc_app", "@o/disc_app", &["@o/bounded"]);
+    for (digest, checker) in [
+        (locked_digest, "src/locked_checker.ospml"),
+        (stale_higher_digest, "src/stale_checker.ospml"),
+    ] {
+        let dir = disc_app.join(".osprey/packages/@o/bounded").join(digest);
+        fs::create_dir_all(dir.join("src")).expect("discipline dir");
+        fs::write(
+            dir.join("osprey.toml"),
+            format!("[project]\nname = \"bounded\"\nsource_roots = [\"src\"]\n[package]\nname = \"@o/bounded\"\n[discipline]\nname = \"bounded\"\nchecker = \"{checker}\"\n"),
+        )
+        .expect("discipline manifest");
+    }
+    write_lock(
+        &disc_app,
+        "o",
+        "bounded",
+        &format!("sha256:{locked_digest}"),
+    );
+    let (cfg, _) = discover(&disc_app).expect("discover discipline app");
+    let registry = osprey_project::discipline::Registry::discover(&cfg).expect("registry");
+    let disc = registry.get("bounded").expect("bounded discipline");
+    assert!(
+        disc.checker.ends_with("src/locked_checker.ospml"),
+        "Registry::discover picked stale digest: {:?}",
+        disc.checker
+    );
+}

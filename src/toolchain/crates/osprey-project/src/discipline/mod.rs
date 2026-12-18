@@ -22,7 +22,7 @@ mod tests;
 mod tree;
 
 pub use imports::export_signature;
-pub(crate) use registry::{locate, INSTALL_ROOT};
+pub(crate) use registry::{locate, LockDigests, INSTALL_ROOT};
 pub use registry::{Discipline, Registry};
 pub use runner::{CheckerRunner, ProcessRunner};
 
