@@ -266,8 +266,14 @@ class Panel {
   String _trace = '';
   Panel(this._slider);
   Slider pick() { _trace = '${_trace}R'; return _slider; }
+  Slider get ctrl { _trace = '${_trace}G'; return _slider; }
   int amount(int v) { _trace = '${_trace}V'; return v; }
   String get trace => _trace;
+  void bumpThroughGetter() {
+    ctrl.count += amount(4);
+    final res = (ctrl.value = 6);
+    print('bump=$res ${_slider.value} ${_slider.count} $_trace');
+  }
 }
 void main() {
   final s = Slider();
@@ -275,8 +281,10 @@ void main() {
   s.value = 3; print(s.value);
   s.value += 1; print(s.value);
   s.value = 2.5; print(s.value);
-  s.ticks = 9; print(s.ticks ?? -1);
-  s.ticks = null; print(s.ticks ?? -1);
+  final dv = (s.value = 5); print('$dv ${s.value}');
+  final dh = (s.hint = 7); print('${dh ?? -1.0} ${s.hint ?? -1.0}');
+  final dt = (s.ticks = 9); print('${dt ?? -1} ${s.ticks ?? -1}');
+  final dn = (s.ticks = null); print('${dn ?? -1} ${s.ticks ?? -1}');
   s.hint = 4; print(s.hint ?? -1.0);
   final a = (s.count += 5); print('$a ${s.count}');
   final b = (p.pick().count -= p.amount(3)); print('$b ${s.count} ${p.trace}');
@@ -284,12 +292,13 @@ void main() {
   p.pick().count *= p.amount(2); print('${s.count} ${p.trace}');
   s.count++; print(s.count);
   s.count--; s.count--; print(s.count);
+  p.bumpThroughGetter();
 }
 ";
     assert_prints_under_gc_and_arc(
         source,
         "setter-values",
-        "3.0\n4.0\n2.5\n9\n-1\n4.0\n15 15\n12 12 RV\n40 40 RVRV\n80 RVRVRV\n81\n79",
+        "3.0\n4.0\n2.5\n5.0 5.0\n7.0 7.0\n9 9\n-1 -1\n4.0\n15 15\n12 12 RV\n40 40 RVRV\n80 RVRVRV\n81\n79\nbump=6.0 6.0 83 RVRVRVGVG",
     )
 }
 

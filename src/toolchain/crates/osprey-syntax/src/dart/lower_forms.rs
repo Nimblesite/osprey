@@ -692,15 +692,13 @@ impl Lowerer<'_> {
         }
     }
 
-    /// Whether `pred` holds for `class_name`, a superclass or a mixin of either.
-    fn class_hierarchy_any(
+    /// Walks `class_name`, its superclasses and mixins until `find` answers `Some`.
+    fn class_hierarchy_find<T>(
         &self,
         class_name: &str,
-        pred: impl Fn(&super::ast::DartClass) -> bool,
-    ) -> bool {
-        let Some(project) = self.project else {
-            return false;
-        };
+        mut find: impl FnMut(&super::ast::DartClass) -> Option<T>,
+    ) -> Option<T> {
+        let project = self.project?;
         let mut pending = vec![class_name.to_owned()];
         let mut seen = std::collections::BTreeSet::new();
         while let Some(name) = pending.pop() {
@@ -710,8 +708,8 @@ impl Lowerer<'_> {
             if !seen.insert(name) {
                 continue;
             }
-            if pred(cls) {
-                return true;
+            if let Some(found) = find(cls) {
+                return Some(found);
             }
             pending.extend(
                 cls.superclass
@@ -723,7 +721,29 @@ impl Lowerer<'_> {
                     }),
             );
         }
-        false
+        None
+    }
+
+    /// Whether `pred` holds for `class_name`, a superclass or a mixin of either.
+    fn class_hierarchy_any(
+        &self,
+        class_name: &str,
+        pred: impl Fn(&super::ast::DartClass) -> bool,
+    ) -> bool {
+        self.class_hierarchy_find(class_name, |cls| pred(cls).then_some(()))
+            .is_some()
+    }
+
+    /// Parameter type of `receiver`'s declared `set <field>(...)` setter, if statically known.
+    fn setter_param_type(&self, receiver: &DartExpr, field: &str) -> Option<DartType> {
+        let class_name = self.receiver_class_name(receiver)?;
+        let setter_name = format!("set_{field}");
+        self.class_hierarchy_find(&class_name, |cls| {
+            cls.methods
+                .iter()
+                .find(|m| m.is_setter && !m.is_static && m.name == setter_name)
+                .and_then(|m| m.params.first()?.ty.clone())
+        })
     }
 
     /// Whether `class_name` declares, inherits or mixes in an instance `set <field>(...)`.
@@ -760,17 +780,23 @@ impl Lowerer<'_> {
     }
 
     /// `expr` bound to a fresh local, so it is evaluated once and later uses
-    /// read the local. The caller unbinds the returned name when it is done.
+    /// read the local. When `expected` is set, lowers `expr` against that
+    /// parameter type (coercing `int` literals to `double` and lifting `T` to `T?`).
+    /// The caller unbinds the returned name when it is done.
     fn bind_setter_temp(
         &mut self,
         expr: &DartExpr,
+        expected: Option<&DartType>,
         pos: Position,
         statements: &mut Vec<Stmt>,
     ) -> String {
         self.synth_seq = self.synth_seq.saturating_add(1);
         let name = format!("__dart#set_{}", self.synth_seq);
-        let hint = self.expression_type_hint(expr);
-        statements.push(let_stmt(&name, self.lower_expr(expr), Some(pos)));
+        let hint = expected
+            .cloned()
+            .or_else(|| self.expression_type_hint(expr));
+        let lowered = self.lower_typed_value(expr, expected);
+        statements.push(let_stmt(&name, lowered, Some(pos)));
         drop(self.bindings.insert(name.clone(), hint));
         name
     }
@@ -800,10 +826,14 @@ impl Lowerer<'_> {
         }
         let mut statements = Vec::new();
         let mut temps = Vec::new();
-        let recv = if matches!(receiver.as_ref(), DartExpr::Ident(_)) {
+        let pure_recv = matches!(
+            receiver.as_ref(),
+            DartExpr::Ident(name) if name == "this" || self.bindings.contains_key(name)
+        );
+        let recv = if pure_recv {
             receiver.as_ref().clone()
         } else {
-            temps.push(self.bind_setter_temp(receiver, pos, &mut statements));
+            temps.push(self.bind_setter_temp(receiver, None, pos, &mut statements));
             DartExpr::Ident(temps.concat())
         };
         let assigned = match op {
@@ -818,7 +848,11 @@ impl Lowerer<'_> {
             },
             None => value.clone(),
         };
-        let yielded = as_expr.then(|| self.bind_setter_temp(&assigned, pos, &mut statements));
+        let param_ty = as_expr
+            .then(|| self.setter_param_type(receiver, field))
+            .flatten();
+        let yielded = as_expr
+            .then(|| self.bind_setter_temp(&assigned, param_ty.as_ref(), pos, &mut statements));
         let argument = yielded.clone().map_or(assigned, DartExpr::Ident);
         let call = self.lower_expr(&DartExpr::Call {
             callee: Box::new(DartExpr::Field {
