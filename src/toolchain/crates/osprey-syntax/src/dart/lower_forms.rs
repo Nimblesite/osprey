@@ -417,7 +417,7 @@ impl Lowerer<'_> {
         value: &DartExpr,
         pos: Position,
     ) -> Option<Expr> {
-        if let Some(expr) = self.lower_static_cell_assign(target, op, value, false, pos) {
+        if let Some(expr) = self.lower_static_cell_assign(target, op, value, false, false, pos) {
             return Some(expr);
         }
         match op {
@@ -1360,6 +1360,9 @@ impl Lowerer<'_> {
             .iter()
             .any(|field| field.is_static && field.name == name)
         {
+            if let Some(expr) = self.lower_static_cell_read(&class.name, name) {
+                return Some(expr);
+            }
             return Some(self.lower_static_member_reference(&class.name, name));
         }
         let method = class

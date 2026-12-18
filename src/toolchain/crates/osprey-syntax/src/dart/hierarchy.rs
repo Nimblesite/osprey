@@ -58,6 +58,8 @@ pub(super) struct ProjectIndex {
     pub(super) getters: BTreeSet<String>,
     /// Top-level Dart getters and runtime-initialized top-level variables (`foo` -> `foo()`).
     pub(super) top_getters: BTreeSet<String>,
+    /// Top-level Dart setter property names (`foo = v` -> `set_foo(v)`).
+    pub(super) top_setters: BTreeSet<String>,
     /// Concrete classes backed by an algebraic-effect mutable store (`C_Store`).
     pub(super) mutable_classes: BTreeSet<String>,
     /// Mutated static fields `(Class, field)` backed by single-slot effects.
@@ -206,6 +208,11 @@ impl ProjectIndex {
                         if func.is_getter {
                             let _ = self.top_getters.insert(func.name.clone());
                         } else {
+                            if func.is_setter
+                                && let Some(prop) = func.name.strip_prefix("set_")
+                            {
+                                let _ = self.top_setters.insert(prop.to_owned());
+                            }
                             let params: Vec<Option<DartType>> = func
                                 .params
                                 .iter()

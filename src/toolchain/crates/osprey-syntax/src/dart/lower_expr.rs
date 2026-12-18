@@ -369,7 +369,12 @@ impl Lowerer<'_> {
                 }
             }
         }
-        if let Some(expr) = self.lower_static_cell_assign(target, op, value, postfix, pos) {
+        if let Some(expr) = self.lower_static_cell_assign(target, op, value, postfix, true, pos) {
+            return expr;
+        }
+        if let DartExpr::Ident(name) = target
+            && let Some(expr) = self.lower_top_setter_assign(name, op, value, postfix, true, pos)
+        {
             return expr;
         }
         let own_setter = match target {
@@ -927,6 +932,18 @@ impl Lowerer<'_> {
             // An implicit `this.name = value` writes the field or calls the
             // setter; it never declares a local that shadows it.
             return self.lower_member_assign(&this_field(name), op, value, apos, out_stmts);
+        }
+        let target = DartExpr::Ident(name.to_owned());
+        if let Some(expr) = self
+            .lower_static_cell_assign(&target, op, value, false, false, apos)
+            .or_else(|| self.lower_top_setter_assign(name, op, value, false, false, apos))
+        {
+            out_stmts.push(Stmt::Expr {
+                value: expr,
+                doc: None,
+                position: Some(apos),
+            });
+            return None;
         }
         let rhs_hint = self.expression_type_hint(value);
         let rhs =

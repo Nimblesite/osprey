@@ -34,28 +34,29 @@ pub(super) fn collect_mutable_statics(
         for decl in &file.decls {
             match decl {
                 DartDecl::Class(class) => {
+                    let owner = Some(class.name.as_str());
                     for ctor in &class.constructors {
                         for init in &ctor.initializers {
-                            scan_expr(init, classes, &mut found);
+                            scan_expr(owner, init, classes, &mut found);
                         }
                         if let Some(body) = &ctor.body {
-                            scan_body(body, classes, &mut found);
+                            scan_body(owner, body, classes, &mut found);
                         }
                     }
                     for method in &class.methods {
                         if let Some(body) = &method.body {
-                            scan_body(body, classes, &mut found);
+                            scan_body(owner, body, classes, &mut found);
                         }
                     }
                 }
                 DartDecl::Function(func) => {
                     if let Some(body) = &func.body {
-                        scan_body(body, classes, &mut found);
+                        scan_body(None, body, classes, &mut found);
                     }
                 }
                 DartDecl::Var(var) => {
                     if let Some(init) = &var.init {
-                        scan_expr(init, classes, &mut found);
+                        scan_expr(None, init, classes, &mut found);
                     }
                 }
                 _ => {}
@@ -65,108 +66,142 @@ pub(super) fn collect_mutable_statics(
     found
 }
 
+fn record_static_field(
+    cls: &str,
+    field: &str,
+    classes: &BTreeMap<String, (usize, DartClass)>,
+    found: &mut BTreeSet<(String, String)>,
+) {
+    if classes.get(cls).is_some_and(|(_, c)| {
+        c.fields
+            .iter()
+            .any(|f| f.is_static && !f.is_final && f.name == field)
+    }) {
+        let _ = found.insert((cls.to_owned(), field.to_owned()));
+    }
+}
+
+fn record_unqualified_static(
+    owner: Option<&str>,
+    field: &str,
+    classes: &BTreeMap<String, (usize, DartClass)>,
+    found: &mut BTreeSet<(String, String)>,
+) {
+    let Some(cls) = owner else { return };
+    if classes
+        .get(cls)
+        .is_some_and(|(_, c)| c.fields.iter().any(|f| !f.is_static && f.name == field))
+    {
+        return;
+    }
+    record_static_field(cls, field, classes, found);
+}
+
 fn record_if_static(
+    owner: Option<&str>,
     target: &DartExpr,
     classes: &BTreeMap<String, (usize, DartClass)>,
     found: &mut BTreeSet<(String, String)>,
 ) {
-    let DartExpr::Field {
-        target: owner,
-        field,
-    } = target
-    else {
-        return;
-    };
-    let DartExpr::Ident(cls) = owner.as_ref() else {
-        return;
-    };
-    if classes
-        .get(cls)
-        .is_some_and(|(_, c)| c.fields.iter().any(|f| f.is_static && f.name == *field))
-    {
-        let _ = found.insert((cls.clone(), field.clone()));
+    match target {
+        DartExpr::Field {
+            target: recv,
+            field,
+        } => {
+            if let DartExpr::Ident(cls) = recv.as_ref() {
+                record_static_field(cls, field, classes, found);
+            }
+        }
+        DartExpr::Ident(field) => record_unqualified_static(owner, field, classes, found),
+        _ => {}
     }
 }
 
 fn scan_body(
+    owner: Option<&str>,
     body: &DartFnBody,
     classes: &BTreeMap<String, (usize, DartClass)>,
     found: &mut BTreeSet<(String, String)>,
 ) {
     match body {
-        DartFnBody::Expr(expr) => scan_expr(expr, classes, found),
+        DartFnBody::Expr(expr) => scan_expr(owner, expr, classes, found),
         DartFnBody::Block(stmts, _) => {
             for stmt in stmts {
-                scan_stmt(stmt, classes, found);
+                scan_stmt(owner, stmt, classes, found);
             }
         }
     }
 }
 
 fn scan_stmt(
+    owner: Option<&str>,
     stmt: &DartStmt,
     classes: &BTreeMap<String, (usize, DartClass)>,
     found: &mut BTreeSet<(String, String)>,
 ) {
     match stmt {
         DartStmt::MemberAssign { target, value, .. } => {
-            record_if_static(target, classes, found);
-            scan_expr(target, classes, found);
-            scan_expr(value, classes, found);
+            record_if_static(owner, target, classes, found);
+            scan_expr(owner, target, classes, found);
+            scan_expr(owner, value, classes, found);
+        }
+        DartStmt::Assign { name, value, .. } => {
+            record_unqualified_static(owner, name, classes, found);
+            scan_expr(owner, value, classes, found);
         }
         DartStmt::Vars(vars) => {
             for var in vars {
                 if let Some(init) = &var.init {
-                    scan_expr(init, classes, found);
+                    scan_expr(owner, init, classes, found);
                 }
             }
         }
-        DartStmt::Assign { value, .. }
-        | DartStmt::Expr(value, _)
+        DartStmt::Expr(value, _)
         | DartStmt::Return(Some(value), _)
         | DartStmt::Assert {
             condition: value, ..
-        } => scan_expr(value, classes, found),
-        DartStmt::If { cond, .. } => scan_expr(cond, classes, found),
-        DartStmt::Switch { scrutinee, .. } => scan_expr(scrutinee, classes, found),
-        DartStmt::ForIn(each) => scan_expr(&each.iterable, classes, found),
+        } => scan_expr(owner, value, classes, found),
+        DartStmt::If { cond, .. } => scan_expr(owner, cond, classes, found),
+        DartStmt::Switch { scrutinee, .. } => scan_expr(owner, scrutinee, classes, found),
+        DartStmt::ForIn(each) => scan_expr(owner, &each.iterable, classes, found),
         _ => {}
     }
     for nested in stmt.nested_statements() {
-        scan_stmt(nested, classes, found);
+        scan_stmt(owner, nested, classes, found);
     }
 }
 
 fn scan_expr(
+    owner: Option<&str>,
     expr: &DartExpr,
     classes: &BTreeMap<String, (usize, DartClass)>,
     found: &mut BTreeSet<(String, String)>,
 ) {
     match expr {
         DartExpr::Assign { target, value, .. } => {
-            record_if_static(target, classes, found);
-            scan_expr(target, classes, found);
-            scan_expr(value, classes, found);
+            record_if_static(owner, target, classes, found);
+            scan_expr(owner, target, classes, found);
+            scan_expr(owner, value, classes, found);
         }
         DartExpr::Call { callee, args, .. } => {
-            scan_expr(callee, classes, found);
+            scan_expr(owner, callee, classes, found);
             for arg in args {
-                scan_expr(&arg.value, classes, found);
+                scan_expr(owner, &arg.value, classes, found);
             }
         }
-        DartExpr::Lambda { body, .. } => scan_body(body, classes, found),
+        DartExpr::Lambda { body, .. } => scan_body(owner, body, classes, found),
         DartExpr::Binary { left, right, .. } => {
-            scan_expr(left, classes, found);
-            scan_expr(right, classes, found);
+            scan_expr(owner, left, classes, found);
+            scan_expr(owner, right, classes, found);
         }
         DartExpr::Ternary {
             cond,
             then_expr,
             else_expr,
         } => {
-            scan_expr(cond, classes, found);
-            scan_expr(then_expr, classes, found);
-            scan_expr(else_expr, classes, found);
+            scan_expr(owner, cond, classes, found);
+            scan_expr(owner, then_expr, classes, found);
+            scan_expr(owner, else_expr, classes, found);
         }
         DartExpr::Field { target, .. }
         | DartExpr::Unary {
@@ -175,14 +210,14 @@ fn scan_expr(
         | DartExpr::NullCheck(target, _)
         | DartExpr::Throw(target)
         | DartExpr::Cast { expr: target, .. }
-        | DartExpr::Is { expr: target, .. } => scan_expr(target, classes, found),
+        | DartExpr::Is { expr: target, .. } => scan_expr(owner, target, classes, found),
         DartExpr::Index { target, index, .. } => {
-            scan_expr(target, classes, found);
-            scan_expr(index, classes, found);
+            scan_expr(owner, target, classes, found);
+            scan_expr(owner, index, classes, found);
         }
         DartExpr::List(items, _, _) | DartExpr::Record(items) => {
             for item in items {
-                scan_expr(item, classes, found);
+                scan_expr(owner, item, classes, found);
             }
         }
         _ => {}
@@ -279,45 +314,65 @@ impl Lowerer<'_> {
         })
     }
 
-    pub(super) fn lower_static_cell_assign(
-        &mut self,
-        target: &DartExpr,
-        op: Option<&str>,
-        value: &DartExpr,
-        postfix: bool,
-        pos: Position,
-    ) -> Option<Expr> {
-        let DartExpr::Field {
-            target: owner,
-            field,
-        } = target
-        else {
-            return None;
-        };
-        let DartExpr::Ident(class) = owner.as_ref() else {
-            return None;
-        };
-        if !self.is_mutable_static(class, field) {
-            return None;
+    fn resolve_static_target(&self, target: &DartExpr) -> Option<(String, String)> {
+        match target {
+            DartExpr::Field {
+                target: owner,
+                field,
+            } => {
+                let DartExpr::Ident(cls) = owner.as_ref() else {
+                    return None;
+                };
+                (!self.bindings.contains_key(cls)
+                    && self.project.is_some_and(|p| p.classes.contains_key(cls)))
+                .then(|| (cls.clone(), field.clone()))
+            }
+            DartExpr::Ident(field) => {
+                if self.bindings.contains_key(field) || self.current_fields.contains(field) {
+                    return None;
+                }
+                let class = self.class_scope?;
+                let is_static = class.fields.iter().any(|f| f.is_static && f.name == *field)
+                    || self.has_static_setter(&class.name, field);
+                is_static.then(|| (class.name.clone(), field.clone()))
+            }
+            _ => None,
         }
-        let getter = static_cell_get(class, field);
-        let setter = static_cell_set(class, field);
-        self.record_mutable_import(class, &getter);
-        self.record_mutable_import(class, &setter);
+    }
+
+    fn has_static_setter(&self, class: &str, field: &str) -> bool {
+        let setter_name = format!("set_{field}");
+        self.project
+            .and_then(|p| p.classes.get(class))
+            .is_some_and(|(_, cls)| {
+                cls.methods
+                    .iter()
+                    .any(|m| m.is_static && m.is_setter && m.name == setter_name)
+            })
+    }
+
+    fn emit_setter_assign(
+        &mut self,
+        read: Option<Expr>,
+        setter: &str,
+        value: &DartExpr,
+        mode: AssignMode<'_>,
+        pos: Position,
+    ) -> Expr {
         let rhs = self.lower_expr(value);
+        let call_setter = |arg: Expr| Expr::Call {
+            function: Box::new(Expr::Identifier(setter.to_owned())),
+            arguments: vec![arg],
+            named_arguments: Vec::new(),
+        };
+        if mode.op.is_none() && !mode.as_expr {
+            return call_setter(rhs);
+        }
         let old = "__dart#static_old";
         let next = "__dart#static_next";
         let mut stmts = Vec::new();
-        let next_expr = if let Some(bin_op) = op {
-            stmts.push(let_imm(
-                old,
-                Expr::Call {
-                    function: Box::new(Expr::Identifier(getter)),
-                    arguments: Vec::new(),
-                    named_arguments: Vec::new(),
-                },
-                pos,
-            ));
+        let next_expr = if let (Some(bin_op), Some(read_expr)) = (mode.op, read) {
+            stmts.push(let_imm(old, read_expr, pos));
             let value_hint = self.expression_type_hint(value);
             super::lower_forms::apply_compound_op(
                 bin_op,
@@ -332,25 +387,87 @@ impl Lowerer<'_> {
         };
         stmts.push(let_imm(next, next_expr, pos));
         stmts.push(Stmt::Expr {
-            value: Expr::Call {
-                function: Box::new(Expr::Identifier(setter)),
-                arguments: vec![Expr::Identifier(next.to_owned())],
-                named_arguments: Vec::new(),
-            },
+            value: call_setter(Expr::Identifier(next.to_owned())),
             doc: None,
             position: Some(pos),
         });
-        let result = if postfix && op.is_some() {
+        let result = if mode.postfix && mode.op.is_some() {
             Expr::Identifier(old.to_owned())
         } else {
             Expr::Identifier(next.to_owned())
         };
-        Some(Expr::Block {
+        Expr::Block {
             statements: stmts,
-            value: Some(Box::new(result)),
+            value: mode.as_expr.then(|| Box::new(result)),
             position: Some(pos),
-        })
+        }
     }
+
+    pub(super) fn lower_static_cell_assign(
+        &mut self,
+        target: &DartExpr,
+        op: Option<&str>,
+        value: &DartExpr,
+        postfix: bool,
+        as_expr: bool,
+        pos: Position,
+    ) -> Option<Expr> {
+        let mode = AssignMode {
+            op,
+            postfix,
+            as_expr,
+        };
+        let (class, field) = self.resolve_static_target(target)?;
+        if self.is_mutable_static(&class, &field) {
+            let getter = static_cell_get(&class, &field);
+            let setter = static_cell_set(&class, &field);
+            self.record_mutable_import(&class, &getter);
+            self.record_mutable_import(&class, &setter);
+            let read = op.map(|_| Expr::Call {
+                function: Box::new(Expr::Identifier(getter)),
+                arguments: Vec::new(),
+                named_arguments: Vec::new(),
+            });
+            return Some(self.emit_setter_assign(read, &setter, value, mode, pos));
+        }
+        if self.has_static_setter(&class, &field) {
+            let read = op.map(|_| self.lower_static_member_reference(&class, &field));
+            let setter = format!("{class}_set_{field}");
+            return Some(self.emit_setter_assign(read, &setter, value, mode, pos));
+        }
+        None
+    }
+
+    pub(super) fn lower_top_setter_assign(
+        &mut self,
+        name: &str,
+        op: Option<&str>,
+        value: &DartExpr,
+        postfix: bool,
+        as_expr: bool,
+        pos: Position,
+    ) -> Option<Expr> {
+        if self.bindings.contains_key(name)
+            || !self.project.is_some_and(|p| p.top_setters.contains(name))
+        {
+            return None;
+        }
+        let read = op.map(|_| self.lower_ident(name));
+        let setter = format!("set_{name}");
+        let mode = AssignMode {
+            op,
+            postfix,
+            as_expr,
+        };
+        Some(self.emit_setter_assign(read, &setter, value, mode, pos))
+    }
+}
+
+#[derive(Clone, Copy)]
+struct AssignMode<'a> {
+    op: Option<&'a str>,
+    postfix: bool,
+    as_expr: bool,
 }
 
 fn let_imm(name: &str, value: Expr, pos: Position) -> Stmt {

@@ -340,3 +340,121 @@ fn dart_private_class_store_runners_export_across_libraries_under_gc_and_arc(
     std::fs::remove_dir_all(&root)?;
     Ok(())
 }
+
+const STATIC_AND_TOP_SETTERS_SOURCE: &str = r"// osprey: flavor=dart
+class Config {
+  static int _level = 0;
+
+  static void put(int x) {
+    _level = x;
+  }
+
+  static int bump(int delta) {
+    _level += delta;
+    final prev = _level++;
+    return prev;
+  }
+
+  static int shadow(int _level) {
+    _level = 99;
+    return _level;
+  }
+
+  static int read() {
+    return _level;
+  }
+
+  static int get level => _level;
+
+  static set level(int x) {
+    _level = x;
+  }
+
+  static void setViaOwnSetter(int x) {
+    level = x;
+  }
+}
+
+class _TopBox {
+  static int _v = 0;
+}
+
+int get top => _TopBox._v;
+
+void set top(int x) {
+  _TopBox._v = x;
+}
+
+void main() {
+  Config.put(3);
+  final a = Config.read();
+  final prev = Config.bump(2);
+  final afterBump = Config.read();
+  final shadowed = Config.shadow(7);
+  final afterShadow = Config.read();
+  Config._level = 8;
+  final afterQual = Config.read();
+  Config.level = 11;
+  Config.level += 4;
+  final fromExpr = (Config.level = 18);
+  Config.setViaOwnSetter(20);
+  top = 30;
+  top += 5;
+  final topExpr = (top = 42);
+  print('$a:$prev:$afterBump:$shadowed:$afterShadow:$afterQual:$fromExpr:${Config.level}:$topExpr:$top');
+}
+";
+
+/// #702 regression: unqualified static field writes/reads, statement-context
+/// static writes, static setters, and top-level setters work under GC and ARC
+/// without shadowing locals or triggering false warnings.
+#[test]
+fn dart_unqualified_static_writes_static_setters_and_top_level_setters_gc_and_arc(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let root = std::env::temp_dir().join(format!("osprey_dart_p702_{}", std::process::id()));
+    drop(std::fs::remove_dir_all(&root));
+    std::fs::create_dir_all(&root)?;
+    let file = root.join("main.dart");
+    std::fs::write(&file, STATIC_AND_TOP_SETTERS_SOURCE)?;
+
+    let check = Command::new(env!("CARGO_BIN_EXE_osprey"))
+        .arg(&file)
+        .arg("--check")
+        .output()?;
+    let check_text = String::from_utf8_lossy(&check.stderr).into_owned()
+        + &String::from_utf8_lossy(&check.stdout);
+    assert!(check.status.success(), "#702 check failed:\n{check_text}");
+    assert!(
+        !check_text.contains("This statement computes a value")
+            && !check_text.contains("is never used"),
+        "#702 unexpected warning on static/setter writes:\n{check_text}"
+    );
+
+    for memory in ["gc", "arc"] {
+        let out = Command::new(env!("CARGO_BIN_EXE_osprey"))
+            .arg(&file)
+            .args(["--run", "--quiet", &format!("--memory={memory}")])
+            .env("OSPREY_ARC_DEBUG", "1")
+            .output()?;
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            out.status.success(),
+            "#702 {memory} run failed:\nstdout:\n{stdout}\nstderr:\n{stderr}"
+        );
+        assert_eq!(
+            stdout.trim(),
+            "3:5:6:99:6:8:18:20:42:42",
+            "#702 {memory} output mismatch"
+        );
+        if memory == "arc" {
+            assert!(
+                stderr.contains("0 live objects"),
+                "#702 ARC leaked:\n{stderr}"
+            );
+        }
+    }
+
+    std::fs::remove_dir_all(&root)?;
+    Ok(())
+}
