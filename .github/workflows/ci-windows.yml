@@ -5,6 +5,10 @@ name: CI (Windows)
 # triggers nothing.
 on:
   workflow_call:
+    inputs:
+      code:
+        type: string
+        default: 'true'
   workflow_dispatch:
 
 # [CI-SUPPLY-CHAIN] The token only reads the repository; a job that needs more says so itself.
@@ -17,27 +21,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Website-only PRs don't touch the compiler, so `windows-core` skips — but it
-  # must skip at the JOB level, never via an `on: paths-ignore:` filter. A
-  # workflow that path-filtering skipped never reports, which leaves ci.yml's
-  # root job waiting; a job skipped by `if:` reports as PASSING.
-  changes:
-    name: Detect changed areas (Windows)
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      code: ${{ steps.filter.outputs.code }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/detect-ci-scope
-        id: filter
-
+  # ci.yml classifies the change once and passes `code` in: a PR without code changes skips every job
+  # here at the JOB level, which reports as passing (never `on: paths-ignore:`, which never reports and
+  # leaves ci.yml's root job waiting). A manual run tests everything.
   # The runtime archives and the release osprey.exe, built once. The smoke tests
   # and corpora, and the type disciplines, run beside each other on that build.
   windows-build:
     name: Windows Build
-    needs: changes
-    if: ${{ needs.changes.outputs.code == 'true' }}
+    if: ${{ inputs.code != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -127,8 +118,8 @@ jobs:
 
   windows-core:
     name: Windows Core Smoke Test & Corpora
-    needs: [changes, windows-build]
-    if: ${{ needs.changes.outputs.code == 'true' }}
+    needs: windows-build
+    if: ${{ inputs.code != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -200,8 +191,8 @@ jobs:
 
   windows-core-arc:
     name: Windows Core Assertion Corpus — ARC
-    needs: [changes, windows-build]
-    if: ${{ needs.changes.outputs.code == 'true' }}
+    needs: windows-build
+    if: ${{ inputs.code != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -225,8 +216,8 @@ jobs:
   # both checker suites. Linux CI runs the wasm32 legs; this runner has no WASI sysroot.
   windows-disciplines:
     name: Windows Type Disciplines
-    needs: [changes, windows-build]
-    if: ${{ needs.changes.outputs.code == 'true' }}
+    needs: windows-build
+    if: ${{ inputs.code != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -246,8 +237,8 @@ jobs:
   # cached, then the wrapper's checks and headless suite as Linux and macOS run them (make _test_ferroui).
   windows-ferroui:
     name: Windows @osprey/ferroui
-    needs: [changes, windows-build]
-    if: ${{ needs.changes.outputs.code == 'true' }}
+    needs: windows-build
+    if: ${{ inputs.code != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:

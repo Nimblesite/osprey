@@ -83,7 +83,13 @@ test('mixed content and compiler changes retain every applicable check', () => {
 test('all workflows use the shared classifier and content checks remain required', () => {
   const windows = readFileSync('.github/workflows/ci-windows.yml', 'utf8')
   assert.equal(ciText.split('uses: ./.github/actions/detect-ci-scope').length - 1, 2)
-  assert.match(windows, /uses: \.\/\.github\/actions\/detect-ci-scope/)
+  // Windows reads ci.yml's classification as an input instead of classifying again; a manual run tests everything.
+  assert.doesNotMatch(windows, /detect-ci-scope|^  changes:/m)
+  assert.match(windows, /workflow_call:\n    inputs:\n      code:\n        type: string\n        default: 'true'\n/)
+  assert.match(ciJob('windows'), /needs: changes\n[\s\S]*with:\n      code: \$\{\{ needs\.changes\.outputs\.code \}\}/)
+  for (const name of ['windows-build', 'windows-core', 'windows-core-arc', 'windows-disciplines', 'windows-ferroui']) {
+    assert.match(job(name, '.github/workflows/ci-windows.yml'), /^    if: \$\{\{ inputs\.code != 'false' \}\}$/m, name)
+  }
   assert.match(ciText, /python3 src\/toolchain\/benchmarks\/test_merge_results.py --tooling-only/)
   assert.match(ciText, /make -C docs\/book check-examples/)
   assert.match(ciText, /make -C docs\/book check\n/)

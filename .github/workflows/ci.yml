@@ -1628,8 +1628,11 @@ jobs:
   # Called here rather than run by itself, so the root job below needs it.
   windows:
     name: CI (Windows)
+    needs: changes
     uses: ./.github/workflows/ci-windows.yml
     secrets: inherit
+    with:
+      code: ${{ needs.changes.outputs.code }}
 
   # The release gate's own audit, so a PR cannot merge what `make audit` will refuse to release.
   audit:
