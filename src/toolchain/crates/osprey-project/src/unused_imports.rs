@@ -43,23 +43,21 @@ pub(crate) fn warnings(
             contribution
                 .imports
                 .iter()
+                .filter(|import| import.position.is_some())
                 .filter(move |import| copies(contributions, index, import).next() == Some(index))
                 .filter(move |import| {
                     copies(contributions, index, import).all(|copy| unused(copy, import, used))
                 })
                 .filter(move |import| !python_sibling(contribution, import, sources))
-                .map(move |import| ProjectWarning {
-                    rule: UNUSED_IMPORT,
-                    message: message(
-                        &copies(contributions, index, import).collect::<Vec<_>>(),
+                .filter_map(move |import| {
+                    warning_for(
+                        contributions,
+                        index,
+                        contribution,
                         import,
                         referenced,
-                    ),
-                    position: crate::advice::position(
-                        import.position,
-                        contribution.source,
                         sources,
-                    ),
+                    )
                 })
         })
         .collect()
@@ -110,27 +108,85 @@ fn unused(index: usize, import: &ImportDecl, used: &BTreeSet<(usize, String)>) -
             .all(|binding| !used.contains(&(index, binding)))
 }
 
-/// "never used" when no name of the file refers to the imported target at
-/// all; "redundant" when names do, through the file's own namespace.
-fn message(
+fn warning_for(
+    contributions: &[Contribution],
+    index: usize,
+    contribution: &Contribution,
+    import: &ImportDecl,
+    referenced: &BTreeSet<(usize, SymbolKey)>,
+    sources: &[SourceMetadata],
+) -> Option<ProjectWarning> {
+    let owners: Vec<_> = copies(contributions, index, import).collect();
+    let named = references_import(&owners, import, referenced);
+    let source = sources.get(contribution.source);
+    let is_dart = source.is_some_and(|meta| meta.flavor == osprey_syntax::Flavor::Dart);
+    // In Dart every file is its own library, so importing a sibling file in
+    // the same lowered namespace is required whenever the file uses it (#685).
+    if is_dart && named && import.target.namespace.label() == contribution.namespace.label() {
+        return None;
+    }
+    let display = is_dart
+        .then(|| source.and_then(|meta| written_dart_import(meta, import.position)))
+        .flatten()
+        .unwrap_or_else(|| spelled(import));
+    Some(ProjectWarning {
+        rule: UNUSED_IMPORT,
+        message: message(import, &display, named),
+        position: crate::advice::position(import.position, contribution.source, sources),
+    })
+}
+
+/// Whether any symbol of `import` (or its specific selected members) is
+/// referenced by `owners`.
+fn references_import(
     owners: &[usize],
     import: &ImportDecl,
     referenced: &BTreeSet<(usize, SymbolKey)>,
-) -> String {
+) -> bool {
     let target = target(import);
-    let named = referenced.iter().any(|(owner, key)| {
+    referenced.iter().any(|(owner, key)| {
         owners.contains(owner)
             && key.namespace == target.namespace
             && key.path.starts_with(&target.path)
-    });
+            && member_referenced(&import.selection, key.path.get(target.path.len()))
+    })
+}
+
+fn member_referenced(selection: &ImportSelection, symbol: Option<&String>) -> bool {
+    match selection {
+        ImportSelection::Members(members) => symbol.is_some_and(|sym| {
+            members
+                .iter()
+                .any(|m| sym == &m.name || sym.starts_with(&format!("{}_", m.name)))
+        }),
+        ImportSelection::Whole | ImportSelection::Wildcard => true,
+    }
+}
+
+/// The Dart import clause as the user wrote it (without leading `import` or
+/// trailing `;`), so diagnostics name the user's import rather than a lowered
+/// Osprey module path (#685).
+fn written_dart_import(
+    meta: &SourceMetadata,
+    position: Option<osprey_ast::Position>,
+) -> Option<String> {
+    let line = usize::try_from(position?.line.checked_sub(meta.global_line_start)?).ok()?;
+    let raw = meta.source.lines().nth(line)?.trim();
+    let stmt = raw.split(';').next().unwrap_or(raw).trim();
+    let clause = stmt.strip_prefix("import")?.trim();
+    (!clause.is_empty()).then(|| clause.to_owned())
+}
+
+/// "never used" when no name of the file refers to the imported target at
+/// all; "redundant" when names do, through the file's own namespace.
+fn message(import: &ImportDecl, display: &str, named: bool) -> String {
     if named {
-        let module = target.source_name();
+        let module = target(import).source_name();
         format!(
-            "The import `{}` is not needed because `{module}` is already in this file's namespace. Remove it.",
-            spelled(import)
+            "The import `{display}` is not needed because `{module}` is already in this file's namespace. Remove it."
         )
     } else {
-        format!("The import `{}` is never used. Remove it.", spelled(import))
+        format!("The import `{display}` is never used. Remove it.")
     }
 }
 

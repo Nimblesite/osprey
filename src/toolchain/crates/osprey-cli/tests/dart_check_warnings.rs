@@ -193,3 +193,67 @@ fn dart_check_reports_only_the_users_own_code() -> Result<(), Box<dyn std::error
     std::fs::remove_dir_all(&root)?;
     Ok(())
 }
+
+/// Exact #685 regression: a Dart file importing a sibling barrel (`rendering.dart`
+/// with `export 'widgets.dart' show RenderView;`) or a selective sibling `show`
+/// gets zero false `unused-import` warnings, while a genuinely unused Dart
+/// import warns using the import as the user wrote it.
+#[test]
+fn dart_unused_import_respects_dart_barrels_siblings_and_written_spelling(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let root = std::env::temp_dir().join(format!("osprey_dart_imports_{}", std::process::id()));
+    drop(std::fs::remove_dir_all(&root));
+    let manifest = "[project]\nname = \"dart_imports\"\nsource_roots = [\"lib\"]\ndart_sources = [\"lib/widgets.dart\", \"lib/rendering.dart\", \"lib/idle.dart\", \"lib/gestures.dart\", \"lib/main.dart\"]\nentry = \"lib/main.dart\"\n[modules]\nallow_wildcard_imports = true\n";
+    let widgets = "// osprey: namespace=flutter\n// osprey: module=Widgets\nclass RenderView { final int width; RenderView(this.width); }\nclass Widget { final int id; Widget(this.id); }\nclass Unused { final int z; Unused(this.z); }\n";
+    let rendering = "// osprey: namespace=flutter\n// osprey: module=Rendering\nimport 'widgets.dart';\nexport 'widgets.dart' show RenderView;\nclass RenderObject { final int size; RenderObject(this.size); }\n";
+    let idle = "// osprey: namespace=other\n// osprey: module=Idle\nint nothing() => 0;\n";
+    let clean_gestures = "// osprey: namespace=flutter\n// osprey: module=Gestures\nimport 'widgets.dart';\nimport 'rendering.dart';\nint measure() => RenderObject(2).size + Widget(1).id;\n";
+    let clean_main = "// osprey: namespace=flutter\n// osprey: module=Main\nimport 'widgets.dart' show RenderView;\nimport 'gestures.dart';\nmain() { print(measure() + RenderView(10).width); }\n";
+    let file = |p: &str, t: &str| (root.join(p), t.to_owned());
+
+    let clean_files = vec![
+        file("clean/osprey.toml", manifest),
+        file("clean/lib/widgets.dart", widgets),
+        file("clean/lib/rendering.dart", rendering),
+        file("clean/lib/idle.dart", idle),
+        file("clean/lib/gestures.dart", clean_gestures),
+        file("clean/lib/main.dart", clean_main),
+    ];
+    let (passed, text) = check(&clean_files, &root.join("clean"))?;
+    assert_only(&root.join("clean"), passed, &text, &[]);
+
+    let noisy_main = "// osprey: namespace=flutter\n// osprey: module=Main\nimport 'widgets.dart' show RenderView;\nimport 'widgets.dart' show Unused;\nimport 'package:other/idle.dart' as idle;\nimport 'gestures.dart';\nmain() { print(measure() + RenderView(10).width); }\n";
+    let noisy_files = vec![
+        file("noisy/osprey.toml", manifest),
+        file("noisy/lib/widgets.dart", widgets),
+        file("noisy/lib/rendering.dart", rendering),
+        file("noisy/lib/idle.dart", idle),
+        file("noisy/lib/gestures.dart", clean_gestures),
+        file("noisy/lib/main.dart", noisy_main),
+    ];
+    let (passed, text) = check(&noisy_files, &root.join("noisy"))?;
+    assert_only(
+        &root.join("noisy"),
+        passed,
+        &text,
+        &[
+            (
+                "4:",
+                "The import `'widgets.dart' show Unused` is never used. Remove it.",
+            ),
+            (
+                "5:",
+                "The import `'package:other/idle.dart' as idle` is never used. Remove it.",
+            ),
+        ],
+    );
+    assert!(
+        !text.contains("already in this file's namespace")
+            && !text.contains("flutter::Widgets")
+            && !text.contains("other::Idle"),
+        "Dart import warning leaked lowered Osprey spelling:\n{text}"
+    );
+
+    std::fs::remove_dir_all(&root)?;
+    Ok(())
+}
