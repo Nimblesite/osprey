@@ -344,6 +344,10 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
     tree.filterBy("main");
     assert.strictEqual(iconOf((await tree.getChildren())[0]), "error", "a failed project stays red when the tree repaints (#598)");
     tree.filterBy("");
+    tree.refresh();
+    assert.strictEqual(iconOf((await tree.getChildren())[0]), "project", "a refresh forgets it until the project loads again, so a fixed project is never left red");
+    await tree.getChildren(present((await tree.getChildren())[0], "the reloaded project"));
+    assert.strictEqual(iconOf((await tree.getChildren())[0]), "error", "and red again once it loads and still fails");
 
     // A manifest the language server reports broken is red before the project is ever expanded (#598).
     const reported = new Set([broken]);

@@ -241,6 +241,7 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
   refresh(): void {
     this.loaded.clear();
     this.hovers.clear();
+    this.failed.clear();
     this.changed.fire(undefined);
   }
 
