@@ -177,4 +177,6 @@ When the package client cannot answer, the Dependencies group says why:
 - If it is not installed, the message says how to install it or point `osprey.packages.frontendPath` at it.
 - If it refuses the project, the message gives its own reason, even when it exited non-zero.
 
+Without a lock file, "No lock file" is an info row, and each direct dependency shows what its `osprey.toml` entry asks for (`epoch 1, release 10 or later · direct · not locked`). A locked dependency shows its locked version, and its hover still says what was asked (`Requires epoch 1, release 10 or later`). A project with no dependencies shows `No dependencies` and no lock row.
+
 Acceptance requires real editor E2E tests against multi-root projects, cross-flavor modules, local overrides and locked dependencies. Assert source navigation, project-scoped Manage Packages, cancellation, refresh after edits/add/remove, failed analysis, verification findings and keyboard operation. Tests must prove compiler-backed membership rather than a synthetic tree fixture.

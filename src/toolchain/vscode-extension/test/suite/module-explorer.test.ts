@@ -417,7 +417,7 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
     assert.ok(one && two, "both projects");
     assert.deepStrictEqual(labels(await dependencies(one)), ["No dependencies"]);
     assert.deepStrictEqual(labels(await dependencies(two)), ["No lock file", "@org/other"]);
-    assert.strictEqual(present((await dependencies(two))[1], "the @org/other row").description, "not locked · direct");
+    assert.strictEqual(present((await dependencies(two))[1], "the @org/other row").description, "epoch 1 · direct · not locked");
 
     // An edit made outside the view shows after a refresh.
     fs.writeFileSync(path.join(first, "osprey.toml"), manifest('"@org/added" = { epoch = 2 }\n'));
@@ -491,6 +491,25 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
     const bareNone = present(projectChildren(owner, source, { ok: NO_LOCK([]) })[2], "the Dependencies group").children ?? [];
     assert.deepStrictEqual(labels(bareNone), ["No dependencies"], "nothing to lock, so no lock row (#597)");
     assert.strictEqual(present(bareNone[0], "the none row").icon, "info");
+
+    // With no lock, each direct dependency shows what its manifest entry asks for, and so does its hover (#597).
+    const manifest = (deps: string) => `[project]\nname = "demo"\n\n[dependencies]\n${deps}\n[package]\nname = "@org/demo"\n`;
+    const asked = project({ "osprey.toml": manifest('"@org/a" = { epoch = 1, min_release = 10 }\n"@org/any" = { epoch = 2, min_release = 0, capabilities = ["io/process"] }\n@org/bare = "e3"\n') });
+    const ownerAt: ProjectNode = { id: "q", label: "q", projectRoot: asked };
+    const rows = (packages: PackageGraph) => present(projectChildren(ownerAt, source, { ok: packages })[2], "the Dependencies group").children ?? [];
+    const [, ten, any, bareText] = rows(NO_LOCK(["@org/a", "@org/any", "@org/bare"]));
+    assert.ok(ten && any && bareText, "three constrained rows");
+    assert.strictEqual(ten.description, "epoch 1, release 10 or later · direct · not locked");
+    assert.strictEqual(ten.tooltip, "Requires epoch 1, release 10 or later");
+    assert.strictEqual(any.description, "epoch 2, any release · direct · not locked");
+    assert.strictEqual(bareText.description, "e3 · direct · not locked");
+    const [lockedTen] = rows({ direct: ["@org/a"], findings: [], packages: [{ ...clean, key: "@org/a", version: "e1.r12" }] });
+    assert.strictEqual(present(lockedTen, "the locked row").description, "e1.r12 · direct", "the lock's version, not the constraint");
+    assert.strictEqual(lockedTen?.tooltip, "Requires epoch 1, release 10 or later", "the hover still compares it with what was asked");
+    fs.writeFileSync(path.join(asked, "osprey.toml"), manifest('"@org/a" = { epoch = 1, min_release = 11 }\n'));
+    assert.strictEqual(rows(NO_LOCK(["@org/a"]))[1]?.description, "epoch 1, release 11 or later · direct · not locked", "an edited constraint shows on the next read");
+    assert.strictEqual(rows(NO_LOCK(["@org/unlisted"]))[1]?.description, "not locked · direct", "a dependency the manifest does not list keeps the bare row");
+    fs.rmSync(asked, { recursive: true, force: true });
     const failed = present(projectChildren(owner, source, { error: "lock.corrupt" })[2], "the Dependencies group").children ?? [];
     assert.deepStrictEqual(labels(failed), ["Dependencies unavailable"]);
     assert.strictEqual(present(failed[0], "the failed row").description, "lock.corrupt");

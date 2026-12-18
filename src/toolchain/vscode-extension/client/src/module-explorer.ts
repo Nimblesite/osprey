@@ -14,7 +14,7 @@ import type { FrontendRunner } from "./package-commands";
 import { arrange, nextOrder, SORT_ORDERS } from "./module-arrange";
 import { contextValueOf, registerModuleMenus } from "./module-explorer-menu";
 import { attach, dependencyNodes, parsePackageGraph, stateNode, type PackageGraph } from "./module-packages";
-import { describeProject, orderSources, plainSources, sortProjects, workspaceProjects } from "./module-projects";
+import { describeProject, manifestConstraints, orderSources, plainSources, sortProjects, workspaceProjects } from "./module-projects";
 import type { SortOrder } from "./module-arrange";
 
 export const MODULE_EXPLORER_VIEW = "osprey.moduleExplorer";
@@ -153,7 +153,7 @@ export function projectChildren(
   const group = (key: string, label: string, icon: string) =>
     ({ id: `${project.id}/${key}`, parent: project, label, icon }) as ModuleNode;
   const dependencies = attach(group("dependencies", "Dependencies", "package"), (self) =>
-    dependencyNodes(self, packages));
+    dependencyNodes(self, packages, manifestConstraints(root)));
   if ("error" in graph) {
     return [stateNode(project, "analysis", "Analysis failed", graph.error), dependencies];
   }

@@ -53,17 +53,25 @@ export function parsePackageGraph(text: string): PackageGraph | undefined {
   }
 }
 
-function packageNode(owner: ModuleNode, key: string, graph: PackageGraph, ancestors: readonly string[]): ModuleNode {
+/** The version part of a row: the lock's version, else what the manifest asks for, else "not locked". */
+function versionParts(locked: LockedPackage | undefined, asked: string | undefined, role: string): string[] {
+  if (locked) return [locked.version, role];
+  return asked ? [asked, role, "not locked"] : ["not locked", role];
+}
+
+function packageNode(
+  owner: ModuleNode, key: string, graph: PackageGraph, ancestors: readonly string[], asked?: string,
+): ModuleNode {
   const locked = graph.packages.find((item) => item.key === key);
-  const role = ancestors.length ? "transitive" : "direct";
   const problems = [...(locked?.findings ?? []), ...(locked && !locked.present ? ["not installed"] : [])];
   const node: ModuleNode = {
     id: `${owner.id}/${key}`, parent: owner, label: key, packageKey: key,
     icon: !locked || problems.length ? "warning" : "package",
     description: [
-      locked?.version ?? "not locked", role, ...(locked?.override ? [`local: ${locked.override}`] : []), ...problems,
+      ...versionParts(locked, asked, ancestors.length ? "transitive" : "direct"),
+      ...(locked?.override ? [`local: ${locked.override}`] : []), ...problems,
     ].join(" · "),
-    tooltip: problems.join("\n") || undefined,
+    tooltip: [...(asked ? [`Requires ${asked}`] : []), ...problems].join("\n") || undefined,
   };
   const trail = [...ancestors, key];
   return attach(node, (self) => (locked?.dependencies ?? [])
@@ -71,7 +79,10 @@ function packageNode(owner: ModuleNode, key: string, graph: PackageGraph, ancest
     .map((next) => packageNode(self, next, graph, trail)));
 }
 
-export function dependencyNodes(self: ModuleNode, packages: Loaded<PackageGraph>): readonly ModuleNode[] {
+/** A project's Dependencies rows; `asked` is what its manifest asks of each direct dependency (#597). */
+export function dependencyNodes(
+  self: ModuleNode, packages: Loaded<PackageGraph>, asked: Readonly<Record<string, string>> = {},
+): readonly ModuleNode[] {
   if ("error" in packages) {
     return [stateNode(self, "unavailable", "Dependencies unavailable", packages.error)];
   }
@@ -81,7 +92,7 @@ export function dependencyNodes(self: ModuleNode, packages: Loaded<PackageGraph>
     .map((code) => code === NO_LOCK_CODE
       ? stateNode(self, code, "No lock file", "Versions are unknown until the project is locked.", "info")
       : stateNode(self, code, "Verification finding", code, "warning"));
-  const direct = graph.direct.map((key) => packageNode(self, key, graph, []));
+  const direct = graph.direct.map((key) => packageNode(self, key, graph, [], asked[key]));
   return states.length || direct.length
     ? [...states, ...direct]
     : [stateNode(self, "none", "No dependencies", "The package client reports none.", "info")];
