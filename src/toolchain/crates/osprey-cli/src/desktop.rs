@@ -5,7 +5,7 @@
 //! slice is the `macos` target. [GPUI-HOST-TARGETS]
 
 use crate::target::Target;
-use crate::toolchain::{fail, publish, run_tool, write, Scratch};
+use crate::toolchain::{fail, publish, run_tool, tool, write, Scratch};
 use crate::{find_runtime_lib, ios_abi, Cli};
 use osprey_ast::Program;
 use std::path::Path;
@@ -178,10 +178,6 @@ pub(crate) fn dll_args(ll: &Path, runtime: &str, dll: &Path, http: bool) -> Vec<
 }
 
 const HINT: &str = "install clang and llvm-ar (LLVM), or set OSPREY_CC and OSPREY_AR";
-
-fn tool(variable: &str, default: &str) -> String {
-    std::env::var(variable).unwrap_or_else(|_| default.to_owned())
-}
 
 fn compile_args(ll: &Path, obj: &Path) -> Vec<String> {
     object_argv(&["-O2", "-fPIC"].map(String::from), ll, obj)
