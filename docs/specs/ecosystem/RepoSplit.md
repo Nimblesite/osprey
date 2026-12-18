@@ -62,7 +62,9 @@ Each repo keeps its history (`git filter-repo --path`), its own CI and its own G
 
 ## Canary tests ospreylang keeps [REPO-SPLIT-CANARY]
 
-🔌 **Suspended by the circuit breaker [#561](https://github.com/Nimblesite/osprey/issues/561):** no canary runs in CI until Osprey Native, Perception and osprey-packages build with the new error model.
+🔌 **Suspended by the circuit breaker [#561](https://github.com/Nimblesite/osprey/issues/561):** no canary of Osprey Native, Perception or osprey-packages runs in CI until they build with the new error model.
+
+**Flutter and AI [REPO-SPLIT-CANARY-FLUTTER-AI]:** [osprey-flutter](https://github.com/Nimblesite/osprey-flutter) and [osprey-ai](https://github.com/Nimblesite/osprey-ai) already build with this compiler, so the breaker does not hold them. `test-split-canaries` (Linux, code changes only) runs `make split-canaries` (`scripts/ci/split-canaries.sh`) against the `build` artifact. It checks out each repository's `main`, lays its registry packages with that repository's own `make setup`, and runs a few of its own suites under GC and ARC through its own `scripts/test.py`: `einops` and the `vector-search` port in osprey-ai, and `flutter_counter` in osprey-flutter. The run takes about 30 seconds, and each repository's full suite runs in its own CI.
 
 Each split repo has **one** `make canary` target holding its major end-to-end tests. Ospreylang calls it (`make _canaries`) and never copies its recipe.
 

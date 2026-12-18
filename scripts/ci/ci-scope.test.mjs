@@ -237,6 +237,23 @@ test('the UI suites, the proof workbench and GPUI live in Osprey Native [REPO-SP
   }
 })
 
+// [REPO-SPLIT-CANARY-FLUTTER-AI] osprey-ai and osprey-flutter build with this compiler: a few of their own suites run on code changes.
+test('the Flutter and AI canaries run their repositories own suites against the build artifact', () => {
+  const job = ciText.slice(ciText.indexOf('\n  test-split-canaries:\n'))
+  const body = job.slice(0, job.indexOf('\n\n'))
+  assert.match(body, /needs: \[changes, build\]/)
+  assert.match(body, /if: \$\{\{ needs\.changes\.outputs\.code == 'true' \}\}/)
+  assert.match(body, /name: osprey-build/)
+  assert.match(body, /run: make split-canaries$/)
+  assert.match(ciText, /\n      - test-split-canaries\n/, 'the root CI job needs it')
+  assert.deepEqual(makeRecipe('split-canaries'), ['bash scripts/ci/split-canaries.sh target/release/osprey'])
+  const script = readFileSync('scripts/ci/split-canaries.sh', 'utf8')
+  assert.match(script, /osprey-ai\) only=\(einops vector-search\)/)
+  assert.match(script, /osprey-flutter\) only=\(flutter_counter\)/)
+  assert.match(script, /downstream\.sh" --checkout-only/)
+  assert.match(script, /make setup COMPILER="\$compiler" && python3 scripts\/test\.py --compiler "\$compiler" --only/)
+})
+
 test('CIRCUIT BREAKER (#561): no CI job lays a split repository or runs its canaries', () => {
   // [REPO-SPLIT-CANARY] Osprey Native, Perception and the package manager are out of CI until each
   // builds with the new error model; restoring them closes #561.

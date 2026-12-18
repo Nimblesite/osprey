@@ -42,6 +42,13 @@ downstream:
 canaries: build downstream
 	$(MAKE) _canaries
 
+## split-canaries: osprey-ai's einops and vector-search suites and osprey-flutter's counter app, from each
+##                 repository's main, under GC and ARC against this compiler. Expect "4 checks, 0 failed"
+##                 twice. CI runs it in test-split-canaries. [REPO-SPLIT-CANARY-FLUTTER-AI]
+.PHONY: split-canaries
+split-canaries:
+	bash scripts/ci/split-canaries.sh target/release/osprey
+
 ## flutter-ios: Build a Dart-flavor Flutter example app and launch it on the iOS Simulator.
 ##              APP=counter|calculator|stopwatch|todo (default counter); OSPREY_IOS_HEADLESS=1 skips opening the Simulator window.
 ##              Expect "Deployed Flutter<App> (org.ospreylang.flutter<app>) to iOS Simulator <udid>".

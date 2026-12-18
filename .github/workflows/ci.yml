@@ -573,6 +573,29 @@ jobs:
   #
   # These are two explicit jobs rather than one matrix, so each backend reports
   # under its own literal name.
+  # [REPO-SPLIT-CANARY-FLUTTER-AI] osprey-ai's and osprey-flutter's own suites, a few of each, against this
+  # compiler: about 30 seconds. Their full suites run in their own CI.
+  test-split-canaries:
+    name: "Tests: osprey-ai and osprey-flutter canaries"
+    needs: [changes, build]
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Osprey toolchain (no rebuild)
+        uses: ./.github/actions/setup-osprey-compiler
+        with:
+          build: "false"
+          rust: "false"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: osprey-build
+      - name: Restore artifact permissions
+        run: chmod +x target/release/osprey
+      - name: Split canaries
+        run: make split-canaries
+
   test-corpus-gc:
     name: "Tests: language corpus (gc)"
     needs: [changes, build]
@@ -1734,6 +1757,7 @@ jobs:
       - check-programs
       - test-rust
       - test-packages
+      - test-split-canaries
       - test-python-app-ports
       - test-gpt2-parity
       - test-corpus-gc
