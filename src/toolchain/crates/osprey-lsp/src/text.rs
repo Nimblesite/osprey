@@ -196,22 +196,35 @@ pub(crate) fn code_occurrences(
     flavor: osprey_syntax::Flavor,
 ) -> Vec<Occurrence> {
     let prose = osprey_syntax::prose_ranges(text, flavor);
-    let starts: Vec<usize> = std::iter::once(0)
-        .chain(text.match_indices('\n').map(|(at, _)| at + 1))
-        .collect();
     occurrences(text, name, encoding)
         .into_iter()
         .filter(|found| {
-            let offset = usize::try_from(found.line)
-                .ok()
-                .and_then(|line| starts.get(line))
-                .and_then(|start| {
-                    let rest = text.get(*start..)?;
-                    Some(start + prefix_to(rest, found.start, encoding).len())
-                });
-            offset.is_none_or(|at| !prose.iter().any(|range| range.contains(&at)))
+            byte_offset(text, found.line, found.start, encoding)
+                .is_none_or(|at| !prose.iter().any(|range| range.contains(&at)))
         })
         .collect()
+}
+
+/// Whether `(line, character)` sits in a comment or a string's text in `flavor`.
+pub(crate) fn in_prose(
+    text: &str,
+    (line, character): (u32, u32),
+    encoding: PositionEncoding,
+    flavor: osprey_syntax::Flavor,
+) -> bool {
+    byte_offset(text, line, character, encoding).is_some_and(|at| {
+        osprey_syntax::prose_ranges(text, flavor)
+            .iter()
+            .any(|range| range.contains(&at))
+    })
+}
+
+/// The byte offset in `text` of `(line, character)`.
+fn byte_offset(text: &str, line: u32, character: u32, encoding: PositionEncoding) -> Option<usize> {
+    let start = std::iter::once(0)
+        .chain(text.match_indices('\n').map(|(at, _)| at + 1))
+        .nth(usize::try_from(line).ok()?)?;
+    Some(start + prefix_to(text.get(start..)?, character, encoding).len())
 }
 
 fn line_occurrences(

@@ -80,7 +80,12 @@ pub(crate) fn hover(
             .or_else(|| written_hover(&symbols, &word, line, &doc, flavor))
             .or_else(|| project_hover(project, &word, flavor))
             .or_else(|| project_variant_hover(siblings, &word, flavor))
-            .or_else(|| keyword_hover(&word, flavor)),
+            // A word in a comment or a string is prose, never a keyword (#604).
+            .or_else(|| {
+                (!crate::text::in_prose(text, (line, character), enc, flavor))
+                    .then(|| keyword_hover(&word, flavor))
+                    .flatten()
+            }),
     }
 }
 

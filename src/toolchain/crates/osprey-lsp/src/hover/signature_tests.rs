@@ -63,3 +63,74 @@ fn an_inferred_signature_fills_resolved_slots_and_holes_the_unsolved_ones() {
     .expect("hover an ML constrained fn");
     crate::testkit::contents(&ml, &["twice : printable -> string"], &["_"]);
 }
+
+/// A keyword's word inside a comment or a string is prose: it shows no
+/// keyword help, in any flavor, while the same keyword in code still does
+/// ([LSP-HOVER-KEYWORD], #604: `in` on a `// @bound p in 0..100` line showed
+/// the contravariant-parameter help).
+#[test]
+fn keyword_help_never_answers_inside_a_comment_or_a_string() {
+    let at = |src: &str, needle: &str| -> (u32, u32) {
+        let before = src.split(needle).next().expect("needle in source");
+        let line = before.matches('\n').count();
+        let column = before.rsplit('\n').next().map_or(0, str::len);
+        (
+            u32::try_from(line).expect("line"),
+            u32::try_from(column).expect("column"),
+        )
+    };
+    let cases = [
+        (
+            "file:///a.osp",
+            "let k = match 1 { _ => 2 }\n// in a match comment\nlet s = \"in a match string\"\n",
+        ),
+        (
+            "file:///a.ospml",
+            "// @bound p in 0..100\nscale (p, total) = total * p\nk = match 1 with\n  _ -> 2\n",
+        ),
+        (
+            "file:///a.py",
+            "# a match in a comment\nk = 1\ns = \"in a match string\"\n",
+        ),
+        (
+            "file:///a.ts",
+            "// in a match comment\n/* in a block */\nconst k = 1;\n",
+        ),
+    ];
+    for (uri, src) in cases {
+        for needle in [
+            "in a match comment",
+            "in 0..100",
+            "match in a comment",
+            "in a block",
+            "in */",
+        ] {
+            if src.contains(needle) {
+                let (line, column) = at(src, needle);
+                let answer = hover(src, uri, line, column, U16).unwrap_or_default();
+                assert!(
+                    !answer.contains("contravariant"),
+                    "{uri}: `{needle}` is a comment: {answer}"
+                );
+            }
+        }
+        for needle in ["match comment", "match string", "match in a comment"] {
+            if src.contains(needle) {
+                let (line, column) = at(src, needle);
+                let answer = hover(src, uri, line, column, U16).unwrap_or_default();
+                assert!(
+                    answer.is_empty(),
+                    "{uri}: `{needle}` is prose, not the `match` keyword: {answer}"
+                );
+            }
+        }
+    }
+    for (uri, src, needle) in [
+        ("file:///a.osp", "let k = match 1 { _ => 2 }\n", "match 1"),
+        ("file:///a.ospml", "k = match 1 with\n  _ -> 2\n", "match 1"),
+    ] {
+        let (line, column) = at(src, needle);
+        let answer = hover(src, uri, line, column, U16).expect("the keyword in code still answers");
+        assert!(answer.contains("match"), "{uri}: {answer}");
+    }
+}
