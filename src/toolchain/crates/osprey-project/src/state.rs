@@ -231,7 +231,7 @@ impl<'a> Inspector<'a> {
                     position,
                 );
             }
-            Expr::Binary { left, right, .. } | Expr::Pipe { left, right } => {
+            Expr::Binary { left, right, .. } => {
                 self.expr(left, in_owner_arm, position);
                 self.expr(right, in_owner_arm, position);
             }

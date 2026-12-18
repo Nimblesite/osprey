@@ -207,12 +207,9 @@ fn an_indexed_element_of_an_unprovable_list_still_fails_closed() {
 // ---------------------------------------------------------------------------
 // Hand-built AST nodes.
 //
-// Both surface lowerers desugar `x |> f` into a call and `t.m(..)` into a call,
-// so neither an `Expr::Pipe` nor an `Expr::MethodCall` ever survives parsing.
-// Discharge still handles them, because every other consumer of the AST does
-// and a node that reached the checker unhandled would be a silent fail-open.
-// Building the node directly is the only way to exercise that handling — the
-// same approach `expr.rs` already takes for `infer_method_call`.
+// Surface lowerers desugar `t.m(..)` into a call in the default flavor, so
+// `Expr::MethodCall` is built directly to exercise its discharge handling —
+// the same approach `expr.rs` takes for `infer_method_call`.
 // ---------------------------------------------------------------------------
 
 /// A base program whose `wake` performs, whose `pick` RETURNS the performer,
@@ -265,40 +262,31 @@ fn method_call(method: &str) -> Expr {
     }
 }
 
-/// The two pipe shapes, as `Expr::Pipe` nodes: a bare callee on the right, and
-/// a call on the right that the piped value is prepended to.
-fn pipes(callee: &str) -> [Expr; 2] {
-    [
-        Expr::Pipe {
-            left: Box::new(Expr::Integer(1)),
-            right: Box::new(identifier(callee)),
-        },
-        Expr::Pipe {
-            left: Box::new(Expr::Integer(1)),
-            right: Box::new(call(identifier(callee), Vec::new())),
-        },
-    ]
-}
-
 #[test]
-fn a_pipe_node_carries_the_row_of_whatever_stands_on_its_right() {
-    for piped in pipes("wake") {
-        assert_synthetic_mentions(vec![bind("piped", piped)], "Alarm.ring");
+fn piped_calls_carry_the_row_and_provenance_of_the_callee() {
+    // Both default and ML flavors lower `|>` into `Expr::Call`; the row and
+    // returned-callable provenance must survive through both bare and call forms.
+    for extra in ["let piped = 1 |> wake\n", "let piped = 1 |> wake()\n"] {
+        let parsed =
+            parse_program_with_flavor(&format!("{SYNTHETIC_BASE}{extra}"), Flavor::Default);
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        let errors = check_program(&parsed.program);
+        assert!(
+            errors.iter().any(|e| e.message.contains("Alarm.ring")),
+            "expected Alarm.ring for `{extra}`, got: {errors:#?}"
+        );
     }
-}
-
-#[test]
-fn a_pipe_node_carries_the_provenance_of_the_callable_it_yields() {
-    // `pick` RETURNS `ring`, so the pipe's value — not just its row — has to
-    // survive: invoking the result must resolve to a known performer rather
-    // than to an unprovable dynamic call.
-    for piped in pipes("pick") {
-        assert_synthetic_mentions(
-            vec![
-                bind("piped", piped),
-                bind("answer", call(identifier("piped"), Vec::new())),
-            ],
-            "Alarm.ring",
+    for extra in [
+        "let piped = 1 |> pick\nlet answer = piped()\n",
+        "let piped = 1 |> pick()\nlet answer = piped()\n",
+    ] {
+        let parsed =
+            parse_program_with_flavor(&format!("{SYNTHETIC_BASE}{extra}"), Flavor::Default);
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        let errors = check_program(&parsed.program);
+        assert!(
+            errors.iter().any(|e| e.message.contains("Alarm.ring")),
+            "expected Alarm.ring for `{extra}`, got: {errors:#?}"
         );
     }
 }

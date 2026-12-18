@@ -11,10 +11,9 @@ mod boundary_scan;
 #[path = "registrar_aliases.rs"]
 mod registrar_aliases;
 use super::super::{
-    expression_name, ordered_values, type_can_call, Analyzer, Callable, CallableEnv, Expr, HashMap,
-    Position, Summary,
+    expression_name, ordered_values, type_can_call, walk_children, Analyzer, Callable, CallableEnv,
+    Expr, HashMap, Position, Summary,
 };
-pub(super) use boundary_calls::walk_boundary_children;
 use boundary_calls::{call_parts, call_site, CallSite};
 use boundary_scan::{is_lambda_call, BoundaryScan};
 pub(in crate::effect_rows) use registrar_aliases::extern_callable_value;
@@ -230,7 +229,7 @@ fn collect_forwarded_uses(
     for (row, _) in boundary_rows(crossing, expression, scope, env) {
         out.parameter_uses.extend(row.parameter_uses);
     }
-    walk_boundary_children(expression, |child| {
+    walk_children(expression, |child| {
         collect_forwarded_uses(crossing, child, scope, env, out);
     });
 }

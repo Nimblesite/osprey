@@ -1,5 +1,5 @@
 //! Single-pass AST pre-scan and reverse-caller worklist for [`super::callback_boundaries`].
-use super::{call_parts, walk_boundary_children, Boundary, CallSite};
+use super::{call_parts, Boundary, CallSite};
 use crate::effect_rows::{
     expression_name, walk_children, Analyzer, Callable, CallableEnv, Expr, IndexedCallable, Value,
 };
@@ -172,7 +172,7 @@ fn scan_expr(
                 *mask |= FINALLY;
             }
         }
-        Expr::Call { .. } | Expr::Pipe { .. } => {
+        Expr::Call { .. } => {
             if let Some((callee, _, _)) = call_parts(expr)
                 && let Some(callee_id) = resolved_callee_id(analyzer, scope, callee)
                 && let Some(set) = callers.get_mut(callee_id)
@@ -185,7 +185,7 @@ fn scan_expr(
         }
         _ => {}
     }
-    walk_boundary_children(expr, |child| {
+    walk_children(expr, |child| {
         scan_expr(
             analyzer,
             scope,
@@ -252,8 +252,7 @@ fn expr_may_carry_registrar(
 pub(super) fn is_lambda_call(expr: &Expr) -> bool {
     matches!(
         expr,
-        Expr::Call { function, .. } | Expr::Pipe { right: function, .. }
-            if matches!(function.as_ref(), Expr::Lambda { .. })
+        Expr::Call { function, .. } if matches!(function.as_ref(), Expr::Lambda { .. })
     )
 }
 

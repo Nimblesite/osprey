@@ -302,10 +302,6 @@ fn every_container_with_a_nested_let() -> Vec<Expr> {
             left: b("binl"),
             right: b("binr"),
         },
-        Expr::Pipe {
-            left: b("pipel"),
-            right: b("piper"),
-        },
         Expr::Unary {
             op: "-".into(),
             operand: b("unary"),
@@ -390,7 +386,7 @@ fn every_container_with_a_nested_let() -> Vec<Expr> {
 
 /// The `let` names `every_container_with_a_nested_let` buries, in creation
 /// order — every one must surface through the deep walker.
-const EVERY_CONTAINER_LET_NAMES: &str = "list mapk mapv obj binl binr pipel piper unary interp callfn callarg callnamed mtarget marg mnamed fatarget idxt idxi lambda matchval matcharm tc update spawn await recv yield sendc sendv select perform performnamed handlerarm handlerbody";
+const EVERY_CONTAINER_LET_NAMES: &str = "list mapk mapv obj binl binr unary interp callfn callarg callnamed mtarget marg mnamed fatarget idxt idxi lambda matchval matcharm tc update spawn await recv yield sendc sendv select perform performnamed handlerarm handlerbody";
 
 #[test]
 fn collect_all_symbols_descends_into_every_expression_form() {

@@ -253,9 +253,6 @@ fn expression_is_sink(expression: &Expr, scope: &Scope, known: &Known<'_>) -> bo
             arguments,
             named_arguments,
         } => call_is_sink(function, arguments, named_arguments, scope, known),
-        Expr::Pipe { left, right } => {
-            call_is_sink(right, std::slice::from_ref(left), &[], scope, known)
-        }
         _ => releases(expression).any(|value| mentions(value, &scope.carriers)),
     }
 }

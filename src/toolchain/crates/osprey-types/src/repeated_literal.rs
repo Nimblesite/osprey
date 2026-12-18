@@ -136,7 +136,6 @@ impl Literals {
                     self.mark_escaping(&named.value);
                 }
             }
-            Expr::Pipe { left, .. } => self.mark_escaping(left),
             Expr::TypeConstructor { fields, .. } => {
                 for field in fields {
                     self.mark_escaping(&field.value);

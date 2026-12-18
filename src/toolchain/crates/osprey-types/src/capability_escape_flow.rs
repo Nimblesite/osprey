@@ -158,9 +158,6 @@ impl Checker {
                 named_arguments,
                 ..
             } => self.call_carries_capability(target, arguments, named_arguments, env),
-            Expr::Pipe { left, right } => self
-                .value_carries_capability(left, env)
-                .or_else(|| self.value_carries_capability(right, env)),
             Expr::Perform {
                 arguments,
                 named_arguments,

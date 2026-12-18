@@ -220,7 +220,6 @@ probe default ok let a = b.size()
 probe typescript ok const a = b.size()
 
 concept pipe Pipe operator
-osprey ! Expr.Pipe
 osprey ~ Expr.Call
 probe default ok let a = b |> double
 probe ml ok total = 1 |> double

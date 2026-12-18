@@ -244,10 +244,6 @@ fn offset_expr(expr: &mut Expr, offset: u32) {
             offset_expr(left, offset);
             offset_expr(right, offset);
         }
-        Expr::Pipe { left, right } => {
-            offset_expr(left, offset);
-            offset_expr(right, offset);
-        }
         Expr::TypeApply {
             function,
             type_args,

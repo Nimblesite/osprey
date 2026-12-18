@@ -200,7 +200,7 @@ fn value_free_idents(expr: &Expr, out: &mut BTreeSet<String>) {
                 value_free_idents(&named.value, out);
             }
         }
-        Expr::Pipe { left, right } | Expr::Binary { left, right, .. } => {
+        Expr::Binary { left, right, .. } => {
             value_free_idents(left, out);
             value_free_idents(right, out);
         }

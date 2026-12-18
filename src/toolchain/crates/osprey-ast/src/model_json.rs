@@ -424,7 +424,6 @@ impl ToJson for crate::Expr {
             Self::Unary { op, operand } => object(out, Some("Unary"), &[("op", op), ("operand", operand)]),
             Self::Call { function, arguments, named_arguments } => object(out, Some("Call"), &[("function", function), ("arguments", arguments), ("named_arguments", named_arguments)]),
             Self::TypeApply { function, type_args, position } => object(out, Some("TypeApply"), &[("function", function), ("type_args", type_args), ("position", position)]),
-            Self::Pipe { left, right } => object(out, Some("Pipe"), &[("left", left), ("right", right)]),
             Self::FieldAccess { target, field } => object(out, Some("FieldAccess"), &[("target", target), ("field", field)]),
             Self::MethodCall { target, method, arguments, named_arguments } => object(out, Some("MethodCall"), &[("target", target), ("method", method), ("arguments", arguments), ("named_arguments", named_arguments)]),
             Self::Index { target, index } => object(out, Some("Index"), &[("target", target), ("index", index)]),
