@@ -72,3 +72,32 @@ test "nested match arms that all tail-return still join" (\() => checkAll "pick"
 test "closure in a nested match arm keeps its concrete instantiation" (\() => checkAll "detail" [
     runCase () == "b"
 ])
+
+(** A generic function a conditional selects as a value takes the binding's
+   concrete type, so it is specialised like a direct use (#670). *)
+same x = x
+tripled n = satMul n 3
+left (x, _y) = x
+right (_x, y) = y
+
+chooseNumber (flag, v) =
+    f = if flag => same else tripled
+    f v
+
+chooseText (flag, s) =
+    f = if flag => same else same
+    f s
+
+pickSide (n, a, b) =
+    f = match n
+        0 => left
+        1 => right
+        _ => left
+    f (a, b)
+
+test "a generic function selected by a conditional is specialised" (\() => checkAll "selected" [
+    chooseNumber (true, 4) == 4, chooseNumber (false, 4) == 12, chooseNumber (false, 0) == 0,
+    chooseText (true, "a") == "a", chooseText (false, "b") == "b",
+    pickSide (0, 1, 2) == 1, pickSide (1, 1, 2) == 2, pickSide (7, 1, 2) == 1,
+    pickSide (0, "x", "y") == "x", pickSide (1, "x", "y") == "y"
+])

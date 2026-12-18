@@ -69,9 +69,8 @@ fn lambda_type(cg: &Codegen, position: Option<Position>) -> Result<osprey_types:
 
 fn specialized_lambda_type(cg: &Codegen, position: Option<Position>) -> Result<osprey_types::Type> {
     cg.expected_lambda.as_ref()
-        .filter(|(sites, ty)| position.is_some_and(|position| sites.contains(&position))
-            && crate::types::fn_value_concrete(ty))
-        .map(|(_, ty)| ty.clone())
+        .filter(|expected| position.is_some_and(|position| expected.lambdas.contains(&position)))
+        .map(|expected| expected.ty.clone())
         .ok_or_else(|| CodegenError::unsupported(format!(
             "a closure value with a still-generic type (wrap it in a function with concrete parameter/return types){}",
             lambda_site(cg, position),

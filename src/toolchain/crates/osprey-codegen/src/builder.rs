@@ -158,7 +158,7 @@ pub(crate) struct Codegen {
     env_count: usize,
     /// A call-site-concrete ABI for the single returned lambda currently
     /// produced by an inlined handler factory.
-    pub(crate) expected_lambda: Option<(Vec<Position>, Type)>,
+    pub(crate) expected_lambda: Option<crate::stmt::ExpectedFnValue>,
     /// Top-level functions already wrapped as closure cells (name → the cell's
     /// constant global), so the forwarder is emitted once per module.
     pub(crate) fnval_cells: HashMap<String, String>,
@@ -321,7 +321,7 @@ pub(crate) struct SavedFn {
     labels: usize,
     scopes: Vec<HashMap<String, Value>>,
     scope_ids: Vec<usize>,
-    expected_lambda: Option<(Vec<Position>, Type)>,
+    expected_lambda: Option<crate::stmt::ExpectedFnValue>,
     /// Stream-fusion stages are per-function: they name operands of the
     /// function that recorded them.
     iter_stages: HashMap<String, Vec<crate::iter::IterOp>>,
