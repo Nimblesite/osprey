@@ -45,7 +45,7 @@ canaries: build downstream
 
 ## split-canaries: osprey-ai's einops and vector-search suites, osprey-flutter's counter app and every
 ##                 osprey-examples check (the AST map against this checkout's ast.td), from each repository's
-##                 main, under GC and ARC against this compiler. Expect "4 checks, 0 failed" twice, then
+##                 main (osprey-flutter: the pinned commit of its PR #3 until it merges, #686), under GC and ARC against this compiler. Expect "4 checks, 0 failed" twice, then
 ##                 "<n> checks, 0 failed". CI runs it in test-split-canaries. [REPO-SPLIT-CANARY-FLUTTER-AI]
 ##                 [EXAMPLES-CANARY]
 .PHONY: split-canaries
