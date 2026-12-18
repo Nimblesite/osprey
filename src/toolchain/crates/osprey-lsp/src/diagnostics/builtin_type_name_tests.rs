@@ -12,7 +12,19 @@ const PY: &str = "file:///builtin_type_name.py";
 const TS: &str = "file:///builtin_type_name.ts";
 
 /// Every built-in type name a program could declare before #672.
+/// Names TypeScript reserves for its own predefined types.
+const TS_PREDEFINED: &[&str] = &["string", "any", "never"];
+
 const RESERVED: &[&str] = &[
+    "int",
+    "int8",
+    "uint32",
+    "float",
+    "float16",
+    "string",
+    "bool",
+    "any",
+    "never",
     "Unit",
     "List",
     "Map",
@@ -49,7 +61,19 @@ fn every_builtin_type_name_is_rejected_in_every_flavor() {
             format!("# osprey: flavor=python\nclass {name}:\n    label: str\n\n\nprint(\"ok\")\n");
         assert_rejected(PY, &py, 1, name);
         let ts = format!("// osprey: flavor=typescript\ninterface {name} {{\n  label: string;\n}}\nprint(\"ok\");\n");
-        assert_rejected(TS, &ts, 1, name);
+        if TS_PREDEFINED.contains(name) {
+            // TypeScript itself forbids these interface names.
+            assert_diag_at(
+                TS,
+                &ts,
+                Severity::Error,
+                "syntax-error",
+                1,
+                &["cannot be", name],
+            );
+        } else {
+            assert_rejected(TS, &ts, 1, name);
+        }
     }
 }
 
@@ -61,8 +85,34 @@ fn a_union_and_a_later_declaration_are_rejected_on_their_own_lines() {
 }
 
 #[test]
+fn a_namespaced_type_may_reuse_a_builtin_name() {
+    for name in ["Unit", "Capability", "Map", "int"] {
+        let def = format!(
+            "namespace synth;\ntype {name} = Amplitude | Hertz\nfn pick() = Hertz\nprint(\"ok\")\n"
+        );
+        let ml = format!("namespace ui\n\ntype {name} =\n    label : string\n\nprint \"ok\"\n");
+        for (uri, source) in [(DEF, def), (ML, ml)] {
+            let diags = compute(&source, uri, PositionEncoding::Utf16);
+            assert!(
+                diags.iter().all(|d| !d.message.contains("built-in type")),
+                "{uri} {name}: a namespaced type was rejected {diags:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_name_that_only_starts_like_a_builtin_stays_legal() {
-    for name in ["Units", "MapEntry", "ListItem", "UnitOfWork", "Function"] {
+    for name in [
+        "Units",
+        "MapEntry",
+        "ListItem",
+        "UnitOfWork",
+        "Function",
+        "Int64",
+        "Float",
+        "Strings",
+    ] {
         let source = format!("type {name} = {{ label: string }}\nlet x = {name} {{ label: \"a\" }}\nprint(x.label)\n");
         let diags = compute(&source, DEF, PositionEncoding::Utf16);
         assert!(
