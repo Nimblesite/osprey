@@ -1,0 +1,6 @@
+# Canary circuit breaker [REPO-SPLIT-CANARY-BREAKER]: a canary named here is skipped by `make _canaries` and
+# `make split-canaries`, which print "BREAKER <name>: tripped" instead. Trip one only while its repository's main
+# is red for a reason this repository cannot fix, with the issue that tracks the fix; delete its line the moment
+# that main is green again.
+casting          # osprey#688: Native's casting test reads its machine file from the wrong directory (fixed in osprey-native#101)
+osprey-flutter   # osprey#686: flutter_counter's unused parameters (fixed in osprey-flutter#3, which waits for this release)

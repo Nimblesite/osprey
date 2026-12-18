@@ -312,6 +312,35 @@ test('the Flutter, AI and examples canaries run their repositories own checks ag
   assert.match(script, /OSPREY_AST="\$root\/src\/toolchain\/schemas\/ast\.td" scripts\/test\.sh "\$compiler"/)
 })
 
+// [REPO-SPLIT-CANARY-BREAKER] A tripped canary is skipped loudly, only with the issue tracking its repository's fix,
+// and every canary runs through the breaker; an untripped one runs as before.
+test('the canary circuit breaker skips only named canaries, each with its tracking issue', () => {
+  const names = ['casting', 'packages', 'perception', 'osprey-ai', 'osprey-flutter', 'osprey-examples']
+  const tripped = readFileSync('scripts/ci/canary-breaker.txt', 'utf8').split('\n')
+    .filter((line) => line.trim() && !line.startsWith('#'))
+  for (const line of tripped) {
+    const [name] = line.split(/\s+/)
+    assert.ok(names.includes(name), `${name} is a canary`)
+    assert.match(line, /# osprey#\d+: \S/, `${name} names the issue tracking its fix`)
+    const run = spawnSync('bash', ['scripts/ci/canary-breaker.sh', name], { encoding: 'utf8' })
+    assert.equal(run.status, 0)
+    assert.match(run.stdout, new RegExp(`^BREAKER ${name}: tripped, skipped \\(osprey#\\d+: `))
+  }
+  for (const name of names.filter((n) => !tripped.some((line) => line.split(/\s+/)[0] === n))) {
+    const run = spawnSync('bash', ['scripts/ci/canary-breaker.sh', name], { encoding: 'utf8' })
+    assert.equal(run.status, 1, `${name} runs`)
+    assert.equal(run.stdout, '')
+  }
+  assert.equal(spawnSync('bash', ['scripts/ci/canary-breaker.sh'], { encoding: 'utf8' }).status, 1, 'a name is required')
+  const targets = readFileSync('src/toolchain/targets/tests/Makefile', 'utf8')
+  for (const app of ['casting', 'packages', 'perception']) {
+    const recipe = targets.slice(targets.indexOf(`\n${app}: _runtime\n`)).split('\n\n')[0]
+    assert.match(recipe, /\t\$\(quiet_breaker\) \$\(COMPILER_BUILD\)\n\t\$\(breaker\) /, `${app} runs through the breaker`)
+  }
+  assert.match(readFileSync('scripts/ci/split-canaries.sh', 'utf8'),
+    /if bash "\$root\/scripts\/ci\/canary-breaker\.sh" "\$name"; then continue; fi\n +bash "\$root\/scripts\/ci\/downstream\.sh"/)
+})
+
 // [EXAMPLES-CANARY] The showcase examples and the AST map live in osprey-examples; the tests that read them
 // read its clone in target/downstream, never a copy here.
 test('the showcase examples live in osprey-examples, and their readers use its clone', () => {

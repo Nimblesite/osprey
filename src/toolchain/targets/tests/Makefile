@@ -9,11 +9,16 @@ include Makefile
 
 .PHONY: casting packages perception
 
+# A canary tripped in scripts/ci/canary-breaker.txt skips every recipe line and says so once
+# [REPO-SPLIT-CANARY-BREAKER].
+quiet_breaker = bash scripts/ci/canary-breaker.sh $@ >/dev/null ||
+breaker = bash scripts/ci/canary-breaker.sh $@ ||
+
 ## casting: Two smoke journeys of Osprey Native's casting player (laid by `make downstream`), host-free:
 ##          a whole cast and the skins. Its full suite runs in Native's CI. [REPO-SPLIT-CANARY]
 casting: _runtime
-	$(COMPILER_BUILD)
-	bash scripts/ci/app-smoke.sh $(BIN) . src/osprey/examples/casting/test default \
+	$(quiet_breaker) $(COMPILER_BUILD)
+	$(breaker) bash scripts/ci/app-smoke.sh $(BIN) . src/osprey/examples/casting/test default \
 	  "a whole cast: find TVs, open a file, play, pause, seek, change volume and speed, stop and replay" \
 	  "skins change the palette, never the controls"
 
@@ -21,16 +26,16 @@ casting: _runtime
 ##           downstream`) under GC: doctor on a healthy host and verified installed bytes. Its full suite
 ##           runs in its own CI. [REPO-SPLIT-CANARY]
 packages: _runtime
-	$(COMPILER_BUILD)
-	OSPREY_E2E_COMPILER="$(abspath $(BIN))" OSPREY_E2E_MEMORY=gc bash scripts/ci/app-smoke.sh $(BIN) target/downstream/osprey-packages \
+	$(quiet_breaker) $(COMPILER_BUILD)
+	$(breaker) OSPREY_E2E_COMPILER="$(abspath $(BIN))" OSPREY_E2E_MEMORY=gc bash scripts/ci/app-smoke.sh $(BIN) target/downstream/osprey-packages \
 	  src/manager/cli/tests gc "dispatch: doctor on a healthy host" "fetch: installed bytes are verified"
 
 ## perception: Two smoke journeys of Perception Studio, run in its own checkout (`make downstream`):
 ##             every example song opens, and the note cache's SHA-256 address. Its full suite runs in
 ##             its own CI. [REPO-SPLIT-CANARY]
 perception: _runtime
-	$(COMPILER_BUILD)
-	bash scripts/ci/app-smoke.sh $(BIN) target/downstream/perception src/studio/test default \
+	$(quiet_breaker) $(COMPILER_BUILD)
+	$(breaker) bash scripts/ci/app-smoke.sh $(BIN) target/downstream/perception src/studio/test default \
 	  "every example song opens with playable tracks" "the note cache's content address is the FIPS 180-4 SHA-256 of the key"
 
 endif
