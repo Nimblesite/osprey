@@ -1340,9 +1340,7 @@ jobs:
           make _test_profiler
 
       - name: Shared mobile build-tool regressions
-        run: |
-          python3 scripts/mobile/test-mobile-tools.py
-          node --test scripts/mobile/goldens.test.mjs
+        run: python3 scripts/mobile/test-mobile-tools.py
 
       # The HTML documentation export is a shipped artifact with navigation,
       # search, themes and a mobile layout. Its unit tests assert what the
