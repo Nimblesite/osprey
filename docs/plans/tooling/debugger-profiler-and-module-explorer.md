@@ -85,7 +85,7 @@ Osprey pins `lspkit`, `lspkit-server` and `lsp-profiler` at 0.10.1 and `@nimbles
 
 ## Module explorer
 
-- [x] (SHA) A project whose analysis failed turns red once loaded and stays red collapsed, and `Analysis failed` opens the manifest (or source) at the reported line ([#598](https://github.com/Nimblesite/osprey/issues/598)).
+- [x] `34b242d27` A project whose analysis failed turns red once loaded and stays red collapsed, and `Analysis failed` opens the manifest (or source) at the reported line ([#598](https://github.com/Nimblesite/osprey/issues/598)).
 - [ ] The row is red before the project is first expanded, without running the compiler for every project at startup ([#598](https://github.com/Nimblesite/osprey/issues/598)).
 - [x] `f80e16dd9` The manifest reader accepts arrays written over several lines (`a_manifest_array_may_span_lines_and_errors_keep_their_lines`; the editor's reader too, `3d78c9c47`); before, `source_roots = [` followed by one entry per line was refused ([#598](https://github.com/Nimblesite/osprey/issues/598)).
 - [ ] The compiler reports an unknown key in `osprey.toml`; today `nme = "x"` is accepted silently ([#598](https://github.com/Nimblesite/osprey/issues/598)).
