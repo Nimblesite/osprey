@@ -117,15 +117,16 @@ fn graphics_scenes_share_one_host_and_one_shader() {
 
     // These are the committed Kali timings. The shared host carries other
     // profiles, but the original must continue to use these exact values.
+    // A sway is a swing a quarter turn on, so slots 1 and 7 keep their phase.
     for exact_original in [
-        "0 => swing(t, 27000, 4055, 1105)",
-        "1 => sway(t, 37000, 3768, 1064)",
-        "2 => swing(t, 41000, 4300, 1350)",
-        "3 => phase(t, 73000)",
-        "4 => phase(t, 19000)",
-        "5 => swing(t, 11000, 1150, 720)",
-        "6 => swing(t, 53000, 0, 700)",
-        "_ => sway(t, 61000, 0, 620)",
+        "fn originalMotion() = sceneMotion(",
+        "oscillator(27000, 4055, 1105), oscillator(37000, 3768, 1064), oscillator(41000, 4300, 1350),",
+        "Turn { period: 73000, wrapped: false }, Turn { period: 19000, wrapped: false },",
+        "oscillator(11000, 1150, 720), oscillator(53000, 0, 700), oscillator(61000, 0, 620)",
+        "oscillation(foldX, 0), oscillation(foldY, quarterTurn()), oscillation(zoom, 0),",
+        "oscillation(glow, 0), oscillation(panX, 0), oscillation(panY, quarterTurn())",
+        "centre + intDiv(fsin(phase(t, period) + offset) * amplitude, unit())",
+        "Turn { period, wrapped: false } => phase(t, period)",
     ] {
         assert!(
             host.contains(exact_original),
