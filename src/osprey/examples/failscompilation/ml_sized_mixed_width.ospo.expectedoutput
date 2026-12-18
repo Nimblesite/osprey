@@ -3,5 +3,6 @@
 11:21: The types `int32` and `uint8` do not match. Change one side so both have the same type.
 12:21: The types `int32` and `float` do not match. Change one side so both have the same type.
 12:0: The types `int32` and `float` do not match. Change one side so both have the same type.
-13:0: The types `int32` and `int` do not match. Change one side so both have the same type.
-14:0: The types `uint8` and `float` do not match. Change one side so both have the same type.
+13:0: `min` needs two values of one numeric type: got `int32` and `int`. Convert one argument so both have the same type.
+14:0: `max` needs two values of one numeric type: got `uint8` and `float`. Convert one argument so both have the same type.
+15:0: `min` needs two values of one numeric type: got `int` and `float`. Convert one argument so both have the same type.

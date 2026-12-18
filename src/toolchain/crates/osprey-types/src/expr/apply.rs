@@ -5,6 +5,7 @@ use super::res_math_like;
 use crate::check::Checker;
 use crate::env::TypeEnv;
 use crate::error::TypeError;
+use crate::numeric::Numeric;
 use crate::ty::names;
 use crate::ty::Type;
 use crate::unify::unify;
@@ -101,10 +102,37 @@ impl Checker {
         self.constrain_named_comparison(name, &args);
         self.constrain_structural_equals(name, &args);
         self.constrain_assertion(name, &args);
+        if self.mixed_min_max(name, &args) {
+            return self.ctx.fresh();
+        }
         let fused = self.fuse_gpu_source(name, ft, &args);
         // Preserve unresolved argument variables until the surrounding expression
         // can refine them; the recorded constraint validates the final type.
         self.apply_fn(fused.as_ref().unwrap_or(ft), args, constrained_builtin)
+    }
+
+    /// [BUILTIN-MIN-MAX-TYPE] The builtin `min` or `max` given two different
+    /// numeric types: report it naming the function and both types, rather
+    /// than the generic mismatch. Anything else (a variable, `never`, a
+    /// non-numeric type) takes the ordinary path. `true` once reported.
+    fn mixed_min_max(&mut self, name: Option<&str>, args: &[Type]) -> bool {
+        let (Some(op @ ("min" | "max")), [left, right]) = (name, args) else {
+            return false;
+        };
+        let (left, right) = (self.ctx.displayed(left), self.ctx.displayed(right));
+        let (Some(l), Some(r)) = (Numeric::of_type(&left), Numeric::of_type(&right)) else {
+            return false;
+        };
+        if l == r {
+            return false;
+        }
+        self.errors.push(
+            TypeError::new(format!(
+                "`{op}` needs two values of one numeric type: got `{left}` and `{right}`. Convert one argument so both have the same type."
+            ))
+            .with_pos(self.expr_position),
+        );
+        true
     }
 
     /// `toGpu` is written over `List<t>`, but an iterator pipeline is an
