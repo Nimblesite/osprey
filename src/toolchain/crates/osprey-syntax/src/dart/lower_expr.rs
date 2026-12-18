@@ -369,12 +369,26 @@ impl Lowerer<'_> {
                 }
             }
         }
-        if let Some(expr) = self.lower_static_cell_assign(target, op, value, postfix, pos) {
+        if let Some(expr) = self.lower_static_cell_assign(target, op, value, postfix, true, pos) {
             return expr;
         }
-        if op.is_none()
-            && !postfix
-            && let Some(expr) = self.lower_setter_assign(target, value, true, pos)
+        if let DartExpr::Ident(name) = target
+            && let Some(expr) = self.lower_top_setter_assign(name, op, value, postfix, true, pos)
+        {
+            return expr;
+        }
+        let own_setter = match target {
+            DartExpr::Ident(name) if self.is_own_setter(name) => Some(this_field(name)),
+            _ => None,
+        };
+        if !postfix
+            && let Some(expr) = self.lower_setter_assign(
+                own_setter.as_ref().unwrap_or(target),
+                op,
+                value,
+                true,
+                pos,
+            )
         {
             return expr;
         }
@@ -912,14 +926,24 @@ impl Lowerer<'_> {
             out_stmts.push(stmt);
             return None;
         }
-        if self.current_fields.contains(name) && !self.bindings.contains_key(name) {
-            // An implicit `this.name = value` writes the field; it never
-            // declares a local that shadows it.
-            let field = DartExpr::Field {
-                target: Box::new(DartExpr::Ident("this".to_owned())),
-                field: name.to_owned(),
-            };
-            return self.lower_member_assign(&field, op, value, apos, out_stmts);
+        if (self.current_fields.contains(name) && !self.bindings.contains_key(name))
+            || self.is_own_setter(name)
+        {
+            // An implicit `this.name = value` writes the field or calls the
+            // setter; it never declares a local that shadows it.
+            return self.lower_member_assign(&this_field(name), op, value, apos, out_stmts);
+        }
+        let target = DartExpr::Ident(name.to_owned());
+        if let Some(expr) = self
+            .lower_static_cell_assign(&target, op, value, false, false, apos)
+            .or_else(|| self.lower_top_setter_assign(name, op, value, false, false, apos))
+        {
+            out_stmts.push(Stmt::Expr {
+                value: expr,
+                doc: None,
+                position: Some(apos),
+            });
+            return None;
         }
         let rhs_hint = self.expression_type_hint(value);
         let rhs =
@@ -1271,18 +1295,23 @@ impl Lowerer<'_> {
             drop(by_name.insert(pname, val));
         }
         let mut ordered = Vec::with_capacity(params.len());
-        for (pname, is_double, default, _) in params {
+        for (pname, is_double, default, param_ty) in params {
             if let Some(val) = by_name.remove(pname) {
                 ordered.push(val);
             } else if let Some(def) = default {
-                let val = self.lower_default_arg(def, *is_double);
+                let val = self.lower_default_arg(def, *is_double, param_ty.as_ref());
                 ordered.push(val);
             }
         }
         (ordered, Vec::new())
     }
 
-    fn lower_default_arg(&mut self, def: &DartExpr, is_double: bool) -> Expr {
+    fn lower_default_arg(
+        &mut self,
+        def: &DartExpr,
+        is_double: bool,
+        param_ty: Option<&super::ast::DartType>,
+    ) -> Expr {
         if let DartExpr::Field { target, field } = def
             && let DartExpr::Ident(owner) = target.as_ref()
             && let Some(project) = self.project
@@ -1295,16 +1324,26 @@ impl Lowerer<'_> {
                 "Library",
                 member.as_str(),
             ]));
-            if project.top_getters.contains(&member) {
-                return Expr::Call {
+            let value = if project.top_getters.contains(&member) {
+                Expr::Call {
                     function: Box::new(path),
                     arguments: Vec::new(),
                     named_arguments: Vec::new(),
-                };
-            }
-            return path;
+                }
+            } else {
+                path
+            };
+            return if matches!(param_ty, Some(super::ast::DartType::Nullable(_))) {
+                nullable::some_expr(value)
+            } else {
+                value
+            };
         }
-        self.lower_numeric_arg(def, is_double)
+        if is_double {
+            self.lower_numeric_arg(def, true)
+        } else {
+            self.lower_typed_value(def, param_ty)
+        }
     }
 
     /// Wrap each positional argument a top-level function expects as a
@@ -2144,6 +2183,14 @@ fn expression_statement(
         position: Some(pos),
     });
     None
+}
+
+/// `this.name`, the member a bare `name` means inside its class.
+fn this_field(name: &str) -> DartExpr {
+    DartExpr::Field {
+        target: Box::new(DartExpr::Ident("this".to_owned())),
+        field: name.to_owned(),
+    }
 }
 
 pub(super) fn finish_block(statements: Vec<Stmt>, value: Option<Expr>, pos: Position) -> Expr {

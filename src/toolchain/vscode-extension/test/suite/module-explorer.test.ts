@@ -330,8 +330,14 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
   test("failures show as failures, never as an empty project", async () => {
     const broken = project({ "osprey.toml": MANIFEST, "src/main.ospml": "module\n" });
     const tree = provider([broken], "The package client is not installed.");
+    const fired: Array<ModuleNode | undefined> = [];
+    const sub = tree.onDidChangeTreeData((target) => fired.push(target));
     const [node] = await tree.getChildren();
     const groups = await tree.getChildren(node);
+    assert.deepStrictEqual(fired, [], "expanding a failing project must not synchronously fire a root refresh mid-expand");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.deepStrictEqual(fired, [node], "a newly failed project repaints only itself after getChildren resolves");
+    sub.dispose();
     assert.deepStrictEqual(labels(groups), ["Analysis failed", "Dependencies"]);
     const failedGroup = present(groups[0], "the failed group");
     assert.ok(failedGroup.description?.includes("main.ospml"), failedGroup.description);
@@ -354,6 +360,23 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
     const unexpanded = provider([broken, "/healthy"], [], { manifestBroken: (root) => reported.has(root) });
     const iconsById = async () => Object.fromEntries((await unexpanded.getChildren()).map((row) => [row.id, iconOf(row)]));
     assert.deepStrictEqual(await iconsById(), { [broken]: "error", "/healthy": "project" });
+    const repainted: Array<ModuleNode | undefined> = [];
+    const repaintSub = unexpanded.onDidChangeTreeData((target) => repainted.push(target));
+    const takeRepainted = () => repainted.splice(0, repainted.length);
+    unexpanded.repaint();
+    assert.deepStrictEqual(takeRepainted(), [], "repaint with unchanged manifest diagnostics fires nothing");
+    reported.clear();
+    unexpanded.repaint();
+    const restored = takeRepainted();
+    assert.strictEqual(restored.length, 1, "repaint fires only the project whose manifest status changed");
+    assert.strictEqual(restored[0]?.id, broken);
+    assert.strictEqual(iconOf(restored[0]), "project", "fixed manifest restores the project icon in place");
+    reported.add(broken);
+    unexpanded.repaint();
+    const brokenAgain = takeRepainted();
+    assert.strictEqual(brokenAgain.length, 1);
+    assert.strictEqual(iconOf(brokenAgain[0]), "error", "broken manifest paints the project red in place");
+    repaintSub.dispose();
     reported.clear();
     assert.deepStrictEqual(await iconsById(), { [broken]: "project", "/healthy": "project" }, "and plain again once it is fixed");
     const manifestUri = vscode.Uri.file(path.join(broken, "osprey.toml"));

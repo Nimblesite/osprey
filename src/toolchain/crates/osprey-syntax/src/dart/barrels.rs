@@ -146,6 +146,12 @@ impl Barrels {
                     let _ = out.insert(name);
                 }
             } else {
+                if index
+                    .mutable_statics
+                    .contains(&(String::new(), name.clone()))
+                {
+                    let _ = out.insert(super::static_cells::static_cell_set("", &name));
+                }
                 let _ = out.insert(name);
             }
         }
@@ -156,6 +162,9 @@ impl Barrels {
 fn collect_class_exports(class: &DartClass, index: &ProjectIndex, out: &mut Names) {
     if let Some(ctor) = index.subclass_ctors.get(&class.name) {
         let _ = out.insert(ctor.fn_name.clone());
+    }
+    if index.initialized_constructor(&class.name).is_some() {
+        let _ = out.insert(super::lower_init::initializer_name(&class.name));
     }
     if super::hierarchy::widget_subclass_kind(index, &class.name)
         .is_some_and(|k| k != super::hierarchy::WidgetKind::Stateless)
@@ -193,7 +202,11 @@ fn collect_class_exports(class: &DartClass, index: &ProjectIndex, out: &mut Name
     for ctor in &class.constructors {
         if let Some(named) = &ctor.named
             && !named.starts_with('_')
-            && (ctor.body.is_some() || ctor.redirect.is_some())
+            && (ctor.body.is_some()
+                || ctor.redirect.is_some()
+                || (!ctor.is_factory
+                    && (index.mutable_classes.contains(&class.name)
+                        || !super::lower_init::direct_constructor(class, ctor))))
         {
             let _ = out.insert(format!("{}_{named}", class.name));
         } else if ctor.named.is_none()

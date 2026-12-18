@@ -271,7 +271,7 @@ pub(crate) fn signature_help(
 ) -> Option<SignatureInfo> {
     let flavor = project.flavor(path, text);
     let program = project.program(path, text);
-    let doc = project.typed(text, &program);
+    let doc = project.typed(path, text, &program);
     let lookup = |name: &str| {
         function_named(&doc, name)
             .map(|symbol| (symbol, text))

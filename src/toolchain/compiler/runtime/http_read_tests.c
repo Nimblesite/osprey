@@ -460,13 +460,15 @@ static void check_handshake_bound(void) {
 static void check_send_bound(void) {
   size_t size = (size_t)128 * 1024 * 1024;
   char *body = http_test_filled_body(size, 'b');
+  int64_t client = http_create_client(TEST_URL("http", ORIGIN_PORT), BOUND_TIMEOUT_MS);
+  assert(client > 0);
+  // Sample in a single-threaded window (test_alloc.h), before origin_start
+  // spawns its pthread and after origin_stop joins it.
+  long live = test_alloc_live();
   ScriptedOrigin origin;
   origin_start(&origin, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
   origin.trickle_bytes = TRICKLE_BYTES;
   origin.trickle_us = TRICKLE_US;
-  int64_t client = http_create_client(TEST_URL("http", ORIGIN_PORT), BOUND_TIMEOUT_MS);
-  assert(client > 0);
-  long live = test_alloc_live();
   uint64_t started = osp_monotonic_ms();
   int64_t code = http_post(client, (char *)(uintptr_t) "/up", body, (char *)(uintptr_t) "");
   origin_stop(&origin);

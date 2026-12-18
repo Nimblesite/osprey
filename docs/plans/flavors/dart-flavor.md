@@ -1,6 +1,6 @@
 # Dart flavor
 
-**Open issues:** [#545](https://github.com/Nimblesite/osprey/issues/545) Dart overfits (OF-08) · [#518](https://github.com/Nimblesite/osprey/issues/518) `dart:core` shims return fixed values · [#29](https://github.com/Nimblesite/osprey/issues/29) `.dill` output target · [#687](https://github.com/Nimblesite/osprey/issues/687) Dart lowering synthetic warnings · [#692](https://github.com/Nimblesite/osprey/issues/692) Dart `///` doc `# Examples` parsing
+**Open issues:** [#545](https://github.com/Nimblesite/osprey/issues/545) Dart overfits (OF-08) · [#518](https://github.com/Nimblesite/osprey/issues/518) `dart:core` shims return fixed values · [#29](https://github.com/Nimblesite/osprey/issues/29) `.dill` output target
 
 Goal: add Dart 3 syntax as an Osprey language flavor (`--flavor dart`, `.dart`, `dart_sources`) lowering to the canonical `osprey_ast::Program`. The Flutter port and Flutter example apps built on this flavor live in [Nimblesite/osprey-flutter](https://github.com/Nimblesite/osprey-flutter).
 
@@ -41,9 +41,3 @@ Osprey has no universal type and the AST may not change, so the Dart frontend mu
 - [ ] A Dart static-type pass over the CST: declared types of locals, fields, parameters and returns across the project index; literal and constructor types; method return types through the class hierarchy.
 - [ ] `Object`/`dynamic` lower to one generated sum: `int`, `double`, `String`, `bool`, `null`, and an instance case carrying the root vtable with its `__asX` slots ([FLAVOR-DART-RUNTIME-TYPE]). The pass boxes a value where its static type flows into `Object`/`dynamic` and unboxes on `as`/`is`.
 - [ ] `==` on `Object` dispatches to the class's `operator ==` slot, else identity, as Dart does.
-
-## Dart docs and diagnostics [FLAVOR-DART-DOCS]
-
-- [x] [#692](https://github.com/Nimblesite/osprey/issues/692): Dart `///` and `/** ... */` doc comments parse through `docparse::parse_doc` (sharing `strip_slash_doc_line`/`clean_block_doc` across flavors), and Dart `--doctests` snippets lower with the project's Dart `ProjectIndex` (`dart_doctests.rs`, `88aea6458`).
-- [x] [#687](https://github.com/Nimblesite/osprey/issues/687): suppress remaining compiler-synthesized `redundant-annotation` warnings (`void main()` / `__dartMain`, `*_new`, `*_snapshot`/`*_restore`/`*_widget`/`*_empty`, vtable/listenable stub lambdas, untyped Dart lambdas receiving expected callback types, `this.field` named ctors, redirecting factories; `dart_synthetic_warnings.rs`).
-- [x] [#678](https://github.com/Nimblesite/osprey/issues/678): support Dart `set prop(T v)` and `void set prop(T v)` property setter assignments in statement, expression and compound forms with strict Dart left-to-right evaluation order and clear `final`-field diagnostics (`dart_setter_assignments.rs` GC+ARC).

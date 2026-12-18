@@ -113,9 +113,11 @@ impl OspreyEngine {
             Query::Symbols(uri) => {
                 let (view, text) = (self.typed_view(uri.as_str()), self.text(&uri));
                 let program = view.program(uri.as_str(), &text);
-                Report::Symbols(crate::analysis::inferred_symbols(
-                    &view.typed(&text, &program),
-                ))
+                Report::Symbols(crate::analysis::inferred_symbols(&view.typed(
+                    uri.as_str(),
+                    &text,
+                    &program,
+                )))
             }
             Query::Hover(at) => Report::Hover(self.hover(&at)),
             Query::Definition(at) => Report::Locations(self.locate(&at, true, false)),

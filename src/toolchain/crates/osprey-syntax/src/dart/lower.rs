@@ -222,7 +222,7 @@ impl<'a> Lowerer<'a> {
                     }
                 }
                 DartDecl::Var(var) => {
-                    statements.push(self.lower_top_var(var));
+                    self.lower_top_var(var, &mut statements);
                 }
             }
         }
@@ -369,7 +369,7 @@ impl<'a> Lowerer<'a> {
                 let _ = self.local_top_getters.insert(func.name.clone());
             }
             if let DartDecl::Var(var) = decl
-                && !is_const_top_var(var)
+                && (!is_const_top_var(var) || self.is_mutable_static("", &var.name))
             {
                 let _ = self.local_top_getters.insert(var.name.clone());
             }
@@ -789,7 +789,11 @@ impl<'a> Lowerer<'a> {
         // Named constructors & factory constructors become `ClassName_ctorName` (or `ClassName_new`).
         for ctor in &class.constructors {
             if let Some(named) = &ctor.named {
-                if ctor.redirect.is_some() || (ctor.is_factory && ctor.body.is_none()) {
+                if ctor.redirect.is_some()
+                    || (ctor.is_factory && ctor.body.is_none())
+                    || (!self.is_mutable_class(&class.name)
+                        && super::lower_init::direct_constructor(class, ctor))
+                {
                     continue;
                 }
                 out.push(self.lower_named_ctor(class, owner_type, ctor, named));
@@ -811,21 +815,18 @@ impl<'a> Lowerer<'a> {
         ctor: &super::ast::DartCtor,
         named: &str,
     ) -> Stmt {
-        let resolved_params: Vec<DartParam> = ctor
-            .params
-            .iter()
-            .map(|p| {
-                let mut cloned = p.clone();
-                if cloned.ty.is_none() {
-                    cloned.ty = class
-                        .fields
-                        .iter()
-                        .find(|f| !f.is_static && f.name == p.name)
-                        .and_then(|f| f.ty.clone());
-                }
-                cloned
-            })
-            .collect();
+        let all_fields = self.project.map_or_else(
+            || {
+                class
+                    .fields
+                    .iter()
+                    .filter(|f| !f.is_static)
+                    .cloned()
+                    .collect()
+            },
+            |p| p.inherited_fields(&class.name),
+        );
+        let resolved_params = super::hierarchy::resolve_ctor_params(&ctor.params, &all_fields);
         let params: Vec<Parameter> = resolved_params
             .iter()
             .zip(&ctor.params)
@@ -1028,33 +1029,38 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    fn lower_top_var(&mut self, var: &DartVar) -> Stmt {
+    fn lower_top_var(&mut self, var: &DartVar, out: &mut Vec<Stmt>) {
+        if self.is_mutable_static("", &var.name) {
+            self.lower_mutable_top_var(var, out);
+            return;
+        }
         let value = var
             .init
             .as_ref()
             .map_or_else(super::nullable::null_expr, |init| self.lower_expr(init));
-        if is_const_top_var(var) {
-            return Stmt::Let {
+        out.push(if is_const_top_var(var) {
+            Stmt::Let {
                 name: var.name.clone(),
                 mutable: false,
                 ty: var.ty.as_ref().map(|t| self.lower_type(t)),
                 value,
                 doc: self.doc_before(var.start),
                 position: Some(var.pos),
-            };
-        }
-        Stmt::Function {
-            name: var.name.clone(),
-            type_params: Vec::new(),
-            parameters: Vec::new(),
-            return_type: var.ty.as_ref().map(|t| self.lower_type(t)),
-            effects: Vec::new(),
-            effect_tail: None,
-            effect_row_present: false,
-            body: value,
-            doc: self.doc_before(var.start),
-            position: Some(var.pos),
-        }
+            }
+        } else {
+            Stmt::Function {
+                name: var.name.clone(),
+                type_params: Vec::new(),
+                parameters: Vec::new(),
+                return_type: var.ty.as_ref().map(|t| self.lower_type(t)),
+                effects: Vec::new(),
+                effect_tail: None,
+                effect_row_present: false,
+                body: value,
+                doc: self.doc_before(var.start),
+                position: Some(var.pos),
+            }
+        });
     }
 
     /// A function body; in a `T?` function every returned value is lifted.

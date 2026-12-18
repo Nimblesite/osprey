@@ -298,6 +298,7 @@ pub fn parse_program_with_flavor(source: &str, flavor: Flavor) -> Parsed {
 
 pub use dart::library::DartLibrary;
 pub use dart::DartLibraryBatch;
+pub use dart::EntryHandlers;
 pub use dart::BUNDLED_NAMESPACE as DART_BUNDLED_NAMESPACE;
 
 /// Lower Dart libraries and return the joined source text for library owners.

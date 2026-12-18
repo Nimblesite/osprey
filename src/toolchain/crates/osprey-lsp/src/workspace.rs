@@ -244,12 +244,19 @@ impl View {
 
     /// `program` — the open document with `text` — with the project's types
     /// when `text` is what the project was checked with ([LSP-HOVER-PROJECT]).
-    pub(crate) fn typed<'a>(&self, text: &str, program: &'a Program) -> Typed<'a> {
+    /// A document outside any project that declares a namespace or module is
+    /// assembled on its own, as the CLI checks it, so a qualified call
+    /// (`Percent::scale`) resolves (#700).
+    pub(crate) fn typed<'a>(&self, path: &str, text: &str, program: &'a Program) -> Typed<'a> {
         let current = self.current.as_ref().filter(|file| file.source == text);
-        Typed {
-            program,
-            project: current.and_then(|file| self.placed(&file.path)),
-        }
+        let project = match current {
+            Some(file) => self.placed(&file.path),
+            None if self.checked.is_none() => {
+                crate::inferred::Inferred::standalone(path, text, self.flavor(path, text), program)
+            }
+            None => None,
+        };
+        Typed { program, project }
     }
 
     /// A sibling's program with the project's types.

@@ -106,13 +106,19 @@ fn is_dart_runtime_effect(name: &str) -> bool {
 }
 
 /// Whether a private class's member `name` is exported all the same: its
-/// storage effect, which a field row in another library names, and its scope
-/// runner, which the entry's `main` runs under.
+/// storage effect, which a field row in another library names, and its entry
+/// handler runner (`*_Store_run`, `*_Cell_run`, `*_scope`), which the entry's
+/// `main` runs under.
 pub(super) fn is_exported_private(name: &str) -> bool {
-    has_runtime_suffix(name) || name.ends_with(SCOPE_SUFFIX)
+    has_runtime_suffix(name) || has_runner_suffix(name)
 }
 
-const SCOPE_SUFFIX: &str = "_scope";
+const RUNTIME_RUNNER_SUFFIXES: [&str; 3] = ["_Store_run", "_Cell_run", "_scope"];
+
+/// Whether `name` is an entry handler runner generated for a Dart class's storage.
+fn has_runner_suffix(name: &str) -> bool {
+    RUNTIME_RUNNER_SUFFIXES.iter().any(|s| name.ends_with(s))
+}
 
 /// Whether `name` is an effect a lowered Dart class declares for its storage.
 fn has_runtime_suffix(name: &str) -> bool {

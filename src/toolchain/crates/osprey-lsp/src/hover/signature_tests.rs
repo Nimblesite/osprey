@@ -282,6 +282,63 @@ fn functions_hover_with_inferred_types_in_every_scope() {
     }
 }
 
+/// A function that calls a module function by its qualified name hovers with
+/// the types the checker inferred, as do its parameters, in every scope and
+/// call shape, in ML and Default (#700).
+#[test]
+fn callers_of_a_qualified_module_function_hover_with_inferred_types() {
+    let module = "namespace demo\n\nmodule Percent\n    export scale (p, total) = total * p\n\n";
+    let default = "namespace demo {\n    module Percent {\n        export fn scale(p, total) = total * p\n    }\n";
+    for (uri, src) in [
+        (
+            "file:///a.ospml",
+            format!("{module}caller x = Percent::scale (x, 50)\n"),
+        ),
+        (
+            "file:///b.ospml",
+            format!("{module}caller x = demo::Percent::scale (x, 50)\n"),
+        ),
+        (
+            "file:///c.ospml",
+            format!("{module}caller x = x |> Percent::scale 50\n"),
+        ),
+        (
+            "file:///d.ospml",
+            format!("{module}module Use\n    export caller x = Percent::scale (x, 50)\n"),
+        ),
+        (
+            "file:///e.ospml",
+            format!("{module}caller x = (\\y => Percent::scale (y, 50)) x\n"),
+        ),
+        (
+            "file:///f.osp",
+            format!("{default}    fn caller(x) = Percent::scale(x, 50)\n}}\n"),
+        ),
+    ] {
+        let line = src
+            .lines()
+            .position(|l| l.contains("caller"))
+            .expect("caller");
+        let text = src.lines().nth(line).expect("line");
+        let at = |needle: &str| u32::try_from(text.find(needle).expect("needle")).expect("column");
+        let line = u32::try_from(line).expect("line");
+        let caller = hover(&src, uri, line, at("caller"), U16).unwrap_or_default();
+        let typed =
+            caller.contains("caller : int -> int") || caller.contains("caller(x: int) -> int");
+        assert!(typed && !caller.contains('_'), "{uri}: caller: {caller}");
+        let param = if text.contains("fn caller(") {
+            "x)"
+        } else {
+            "x ="
+        };
+        let x = hover(&src, uri, line, at(param), U16).unwrap_or_default();
+        assert!(
+            x.contains("x : int") || x.contains("x: int"),
+            "{uri}: x: {x}"
+        );
+    }
+}
+
 /// A call from another file of the project hovers with the callee's
 /// guarantees, and says that such calls are not checked yet (#604).
 #[test]

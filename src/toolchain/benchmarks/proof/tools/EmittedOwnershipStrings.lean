@@ -230,4 +230,124 @@ theorem compiledPairUpOwned :
      | .error _ => none)
     = some 0 := by kernel_rfl
 
+private theorem allocated_good (s : St) (h : Good s) (size layout : Nat)
+    (cells : List (Nat × Val)) (obj : Obj) : Good (s.allocated true size layout cells obj) :=
+  allocBlk_preserves true size layout cells obj s s.mem.length _ rfl h
+
+/-! ### Closures and folds under single ownership: moved captures, zero leaks after free -/
+
+/-- Live heap blocks as `(size, string bytes)`, to name exactly what survives. -/
+def liveShapes (s : St) : List (Nat × Option (List Nat)) :=
+  (s.mem.filter fun b => b.heap && b.live).map fun b =>
+    (b.size, match b.obj with | .str bs => some bs | _ => none)
+
+/-- Run `fn`, then free its result: `(live count at return, what survives free)`. -/
+def observeOwnedRelease (fn : Nat) (args : List Val) (s0 : St) (fuel : Nat := 10) :
+    Option (Nat × List (Nat × Option (List Nat))) :=
+  match runFn Emitted.module fuel fn args s0 with
+  | .ok (result, after) =>
+    match freeVal 16 result after with
+    | .ok (_, drained) => some (liveHeapCount after, liveShapes drained)
+    | .error _ => none
+  | .error _ => none
+
+/-- Two boxes, each owning a one-byte string in its pointer slot. -/
+def twoBoxes : St :=
+  let l := (St.withRodata Emitted.rodata).allocated true 2 0 [] (.str [108])
+  let r := l.allocated true 2 0 [] (.str [114])
+  let x := r.allocated true 16 513 [(0, .int 0), (8, .ptr 0 0)] .raw
+  x.allocated true 16 513 [(0, .int 0), (8, .ptr 1 0)] .raw
+
+theorem twoBoxes_good : Good twoBoxes := by
+  unfold twoBoxes
+  repeat first | exact St.withRodata_good _ | apply allocated_good
+
+/-- `joiner` moves both boxes into its closure: freeing the closure frees it,
+    both boxes, and both strings with zero leaks. -/
+theorem compiledJoinerMoves :
+    observeOwnedRelease Emitted.«joiner(ptr,ptr)» [.ptr 2 0, .ptr 3 0] twoBoxes
+      = some (5, []) := by kernel_rfl
+
+/-- `tagger` moves its tag into the closure beside the `"l!"` mark it built:
+    freeing the closure frees the closure, the tag, and the mark. -/
+theorem compiledTaggerMoves :
+    observeOwnedRelease Emitted.«tagger(ptr)» [.ptr 0 0] twoBoxes
+      = some (6, [(2, some [114]), (16, none), (16, none)]) := by kernel_rfl
+
+/-- `folded 0` returns the static empty list: nothing is allocated. -/
+theorem compiledFoldedZero :
+    observeOwnedRelease Emitted.«folded(i64)» [.int 0] (St.withRodata Emitted.rodata) 40
+      = some (0, []) := by kernel_rfl
+
+/-- `folded 3` appends three fresh strings to the accumulator it owns: freeing
+    the returned list leaves zero live heap blocks. -/
+theorem compiledFoldedThree :
+    observeOwnedRelease Emitted.«folded(i64)» [.int 3] (St.withRodata Emitted.rodata) 40
+      = some (4, []) := by kernel_rfl
+
+theorem compiledJoinerLedger (r : St) (v : Val)
+    (done : runFn Emitted.module 10 Emitted.«joiner(ptr,ptr)» [.ptr 2 0, .ptr 3 0] twoBoxes = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger Emitted.module 10 Emitted.«joiner(ptr,ptr)» [.ptr 2 0, .ptr 3 0] twoBoxes r v
+    twoBoxes_good done
+
+theorem compiledTaggerLedger (r : St) (v : Val)
+    (done : runFn Emitted.module 10 Emitted.«tagger(ptr)» [.ptr 0 0] twoBoxes = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger Emitted.module 10 Emitted.«tagger(ptr)» [.ptr 0 0] twoBoxes r v
+    twoBoxes_good done
+
+theorem compiledFoldedLedger (r : St) (v : Val)
+    (done : runFn Emitted.module 40 Emitted.«folded(i64)» [.int 3]
+        (St.withRodata Emitted.rodata) = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) := ledger_of _ _ _ r v done
+
+theorem compiledClosuresLedger (n : Int) (r : St) (v : Val)
+    (done : runFn Emitted.module 64 Emitted.«closures(i64)» [.int n] St.empty = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger Emitted.module 64 Emitted.«closures(i64)» [.int n] St.empty r v
+    St.empty_good done
+
+/-- `pickOne true` moves `left` into its closure and frees `right`: freeing the
+    returned closure frees the closure, `left`, and its string with zero leaks. -/
+theorem compiledPickOneTrue :
+    observeOwnedRelease Emitted.«pickOne(ptr,ptr,i1)» [.ptr 2 0, .ptr 3 0, .int 1] twoBoxes
+      = some (3, []) := by kernel_rfl
+
+/-- `pickOne false` moves `right` into its closure and frees `left`: freeing
+    the returned closure frees the closure, `right`, and its string with zero leaks. -/
+theorem compiledPickOneFalse :
+    observeOwnedRelease Emitted.«pickOne(ptr,ptr,i1)» [.ptr 2 0, .ptr 3 0, .int 0] twoBoxes
+      = some (3, []) := by kernel_rfl
+
+theorem compiledPickOneLedger (first : Int) (r : St) (v : Val)
+    (done : runFn Emitted.module 10 Emitted.«pickOne(ptr,ptr,i1)» [.ptr 2 0, .ptr 3 0, .int first] twoBoxes = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger Emitted.module 10 Emitted.«pickOne(ptr,ptr,i1)» [.ptr 2 0, .ptr 3 0, .int first] twoBoxes r v
+    twoBoxes_good done
+
+theorem compiledNameWhenLedger (f : Val) (wanted : Int) (r : St) (v : Val)
+    (done : runFn Emitted.module 20 Emitted.«nameWhen(ptr,i1)» [f, .int wanted] St.empty = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger Emitted.module 20 Emitted.«nameWhen(ptr,i1)» [f, .int wanted] St.empty r v
+    St.empty_good done
+
+theorem compiledBoxOfLedger (f : Val) (r : St) (v : Val)
+    (done : runFn Emitted.module 20 Emitted.«boxOf(ptr)» [f] St.empty = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger Emitted.module 20 Emitted.«boxOf(ptr)» [f] St.empty r v
+    St.empty_good done
+
+theorem compiledRunWithLedger (f c : Val) (n : Int) (r : St) (v : Val)
+    (done : runFn Emitted.module 20 Emitted.«runWith(ptr,ptr,i64)» [f, c, .int n] St.empty = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger Emitted.module 20 Emitted.«runWith(ptr,ptr,i64)» [f, c, .int n] St.empty r v
+    St.empty_good done
+
+theorem compiledReturnedLedger (n : Int) (r : St) (v : Val)
+    (done : runFn Emitted.module 64 Emitted.«returned(i64)» [.int n] St.empty = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger Emitted.module 64 Emitted.«returned(i64)» [.int n] St.empty r v
+    St.empty_good done
+
 end EmittedOwnershipStrings

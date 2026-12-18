@@ -96,7 +96,12 @@ pub struct DartLibraryBatch {
     pub files: Vec<Parsed>,
     /// Logical owner source text, indexed by the owner input's position.
     pub joined: std::collections::BTreeMap<usize, String>,
+    /// What an entry of another flavor runs under: empty when a Dart source
+    /// is the entry, since its `main` is already wrapped.
+    pub entry_handlers: EntryHandlers,
 }
+
+pub use mutable_store::EntryHandlers;
 
 pub(crate) fn parse_project(
     sources: &library_parts::SourceInputs<'_>,
@@ -148,7 +153,7 @@ pub(crate) fn parse_project(
         })
         .collect();
     library_parts::remap_diagnostics(&groups, sources, &mut lowered);
-    mutable_store::install_store_handlers(&mut lowered, sources, &index);
+    let runners = mutable_store::install_store_handlers(&mut lowered, sources, &index);
     if throws {
         nullable::install_throw_effect(&mut lowered, sources);
     }
@@ -157,6 +162,7 @@ pub(crate) fn parse_project(
     DartLibraryBatch {
         files: lowered,
         joined,
+        entry_handlers: EntryHandlers::new(runners),
     }
 }
 

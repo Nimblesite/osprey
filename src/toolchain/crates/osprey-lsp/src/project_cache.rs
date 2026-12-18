@@ -45,6 +45,18 @@ pub(crate) struct Checked {
     typed: std::sync::OnceLock<(Arc<osprey_types::ProgramTypes>, crate::inferred::Functions)>,
 }
 
+/// An assembled program's types and where it declares each function.
+pub(crate) fn typed(
+    project: &AssembledProject,
+) -> (Arc<osprey_types::ProgramTypes>, crate::inferred::Functions) {
+    let mut declared = Declared::default();
+    osprey_ast::walk_program(&project.program, &mut declared);
+    (
+        Arc::new(osprey_types::infer_program(&project.source_program())),
+        Arc::new(declared.0),
+    )
+}
+
 /// Collects where an assembled program declares each function.
 #[derive(Default)]
 struct Declared(std::collections::BTreeMap<(u32, u32), String>);
@@ -71,14 +83,7 @@ impl Checked {
             .sources
             .iter()
             .find(|source| crate::workspace::same_path(&source.path, path))?;
-        let (types, functions) = self.typed.get_or_init(|| {
-            let mut declared = Declared::default();
-            osprey_ast::walk_program(&project.program, &mut declared);
-            (
-                Arc::new(osprey_types::infer_program(&project.source_program())),
-                Arc::new(declared.0),
-            )
-        });
+        let (types, functions) = self.typed.get_or_init(|| typed(project));
         Some(crate::inferred::Inferred::placed(
             Arc::clone(types),
             Arc::clone(functions),
