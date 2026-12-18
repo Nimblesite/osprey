@@ -33,16 +33,16 @@ test('reviewed packages retain their MIT grants and scoped material notices', ()
 }))
 
 test('required original attribution cannot be removed while retaining generic license text', () => inFixture((root) => {
-  const path = join(root, 'src/osprey/packages/scipy/NOTICE.md')
+  const path = join(root, 'src/osprey/packages/fastapi/NOTICE.md')
   const original = readFileSync(path, 'utf8')
-  const credit = '(C) Copyright John Maddock 2006.'
+  const credit = 'Encode OSS Ltd'
   assert.ok(original.includes(credit))
   writeFileSync(path, original.replaceAll(credit, ''))
   assert.notEqual(verify(root).status, 0, 'Missing original copyright must fail the license gate')
 }))
 
 test('only NIMBLESITE PTY LTD holds the copyright in a package LICENSE', () => inFixture((root) => {
-  const license = join(root, 'src/osprey/packages/numpy/LICENSE')
+  const license = join(root, 'src/osprey/packages/json/LICENSE')
   const holders = readFileSync(license, 'utf8').match(/^Copyright .*$/gm)
   assert.deepEqual(holders, ['Copyright (c) 2026 NIMBLESITE PTY LTD, Australia'])
   writeFileSync(license, readFileSync(license, 'utf8') + 'Copyright (c) 2026 Another Holder\n')
@@ -50,7 +50,7 @@ test('only NIMBLESITE PTY LTD holds the copyright in a package LICENSE', () => i
 }))
 
 test('an API reference does not authorize an unreviewed upstream license copy', () => inFixture((root) => {
-  const dir = join(root, 'src/osprey/packages/einops/LICENSES')
+  const dir = join(root, 'src/osprey/packages/json/LICENSES')
   mkdirSync(dir)
   writeFileSync(join(dir, 'unrequired.txt'), 'Unreviewed upstream license text')
   assert.notEqual(verify(root).status, 0)

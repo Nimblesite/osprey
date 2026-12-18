@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Package coverage gates, proven by driving the checker through a throwaway checkout:
-a 90% floor unless `unfinished`, higher thresholds, own-source accounting and evidence rules."""
+a 90% floor, higher thresholds, own-source accounting and evidence rules."""
 import json
 import os
 import runpy
@@ -32,10 +32,10 @@ class PackageThresholdTests(CoverageTestCase):
         for group in config["projects"].values():
             for name, entry in group.items():
                 self.assertTrue(set(entry).isdisjoint({"covered", "total", "percentage"}))
-                if "threshold" in entry and not entry.get("unfinished"):
+                if "threshold" in entry:
                     self.assertGreater(entry["threshold"], 90, name)
         marked = [name for group in config["projects"].values() for name, entry in group.items() if "unfinished" in entry]
-        self.assertEqual(marked, ["transformers"], "[#352] only the user-approved project drops the floor")
+        self.assertEqual(marked, [], "[#352] no project drops the floor")
 
     def test_oracle_literals_roundtrip_every_control_character_and_unicode(self):
         runner = runpy.run_path(str(ROOT / "src/osprey/packages/testing/oracle/oracle.cpython"))
@@ -85,16 +85,17 @@ class CheckerTests(CoverageTestCase):
                 self.assertEqual(fixture.measurements()["packages"]["demo"]["covered"], covered)
                 self.assertNotIn("threshold", fixture.config()["projects"]["packages"]["demo"])
 
-    def test_unfinished_drops_the_floor_only_for_its_user_approved_allowlist(self):
-        # [#352] Any other package, spelling or value is a config error (2), never a free pass.
-        refused = [(n, True, None, 2) for n in ("demo", "torch", "Transformers", "transformers2")] + [("transformers", f, None, 2) for f in (1, "true", None, [True])]
-        for name, flag, threshold, code in [("transformers", True, None, 0), ("transformers", True, 5, 0), ("transformers", True, 50, 1), ("transformers", False, None, 1), ("transformers", False, 5, 2), *refused]:
+    def test_unfinished_never_drops_the_floor(self):
+        # [#352] Every package, spelling and value of `unfinished` is a config error (2), never a free pass.
+        flags = (True, False, 1, "true", None, [True])
+        cases = [(n, f, t) for n in ("demo", "torch", "transformers", "Transformers") for f in flags for t in (None, 5, 50, 95)]
+        for name, flag, threshold in cases:
             fixture, gate = self.simple_fixture(name, lines=10), {"language": "osprey", "unfinished": flag} | ({} if threshold is None else {"threshold": threshold})
             write_json(fixture.root / "coverage-thresholds.json", {"projects": {"packages": {name: gate}}})
             fixture.write_report(name, own_report(name, 1, 10))
             result = fixture.check()
-            self.assert_exit(result, code, f"{name=} {flag=} {threshold=}: ")
-            self.assertEqual(f"{name}: unfinished may only be true, and only for transformers" in result.stdout + result.stderr, code == 2 and flag is not False, f"{name=} {flag=} {result.stdout}")
+            self.assert_exit(result, 2, f"{name=} {flag=} {threshold=}: ")
+            self.assertIn(f"{name}: unfinished is not allowed: every project keeps the 90% floor", result.stdout + result.stderr, f"{name=} {flag=} {result.stdout}")
 
     def test_higher_package_threshold_still_rejects_90_percent(self):
         fixture = self.threshold_fixture(95, 100)

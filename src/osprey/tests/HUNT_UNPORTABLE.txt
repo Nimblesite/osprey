@@ -9,9 +9,6 @@
 # Work to shrink it: docs/plans/targets/compile-targets-and-code-generation.md [CORPUS-TARGET-GAPS].
 #
 src/osprey/examples/db_postgres/pg_smoke.osp `PQlibVersion` is native code outside the module (not in the portable runtime)
-src/osprey/examples/llms/gpt2/generate fibers and continuations: `__osprey_coro_new` is the native fiber runtime, outside the module
-src/osprey/examples/llms/gpt2/python/generate fibers and continuations: `__osprey_coro_new` is the native fiber runtime, outside the module
-src/osprey/examples/llms/gpt2/train fibers and continuations: `__osprey_coro_new` is the native fiber runtime, outside the module
 src/osprey/examples/graphics/character `osp_gfx_open` is native code outside the module (not in the portable runtime)
 src/osprey/examples/graphics/kali `osp_gfx_open` is native code outside the module (not in the portable runtime)
 src/osprey/examples/graphics/opal `osp_gfx_open` is native code outside the module (not in the portable runtime)

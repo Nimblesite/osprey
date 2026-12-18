@@ -54,9 +54,9 @@ test ("programsIn keeps apps and loose programs, sorted, and nothing else", \() 
 
 test ("discover inventories the real corpus", \() =>
     corpus = Inventory::discover REPO ?: []
-    expect (listContains (corpus, "src/osprey/examples/llms/gpt2/generate"), true)
+    expect (listContains (corpus, "src/osprey/examples/cleanarch_todo"), true)
     expect (listContains (corpus, "src/osprey/tests/hunt/crash.osp"), false)
-    expect (listContains (corpus, "src/osprey/examples/llms/gpt2/model/backends.osp"), false)
+    expect (listContains (corpus, "src/osprey/examples/cleanarch_todo/src/main.osp"), false)
     expect (length (filterList (corpus, \p => contains (p, "failscompilation"))), 0)
     expect (length (filterList (corpus, \p => contains (p, "/src/"))) < 50, true)
     expect (length (corpus) > 200, true))
