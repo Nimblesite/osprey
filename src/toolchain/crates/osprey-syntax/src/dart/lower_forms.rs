@@ -713,12 +713,15 @@ impl Lowerer<'_> {
             if pred(cls) {
                 return true;
             }
-            pending.extend(cls.superclass.iter().chain(&cls.mixins).filter_map(|ty| {
-                match ty {
-                    DartType::Named { name, .. } => Some(name.clone()),
-                    _ => None,
-                }
-            }));
+            pending.extend(
+                cls.superclass
+                    .iter()
+                    .chain(&cls.mixins)
+                    .filter_map(|ty| match ty {
+                        DartType::Named { name, .. } => Some(name.clone()),
+                        _ => None,
+                    }),
+            );
         }
         false
     }

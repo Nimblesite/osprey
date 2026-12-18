@@ -377,8 +377,13 @@ impl Lowerer<'_> {
             _ => None,
         };
         if !postfix
-            && let Some(expr) =
-                self.lower_setter_assign(own_setter.as_ref().unwrap_or(target), op, value, true, pos)
+            && let Some(expr) = self.lower_setter_assign(
+                own_setter.as_ref().unwrap_or(target),
+                op,
+                value,
+                true,
+                pos,
+            )
         {
             return expr;
         }
