@@ -39,7 +39,7 @@ Candidates also come from the [factory's quality goal](../factory/SKILL.md#-goal
 
 - **Stabilization mode** ([AGENTS.md](../../../AGENTS.md)): harden what exists. ❌ new features, unless a plan already commits to them and the item finishes that plan.
 - **Safety first:** an open memory-safety or security issue, or a `showstopper`/`critical` label, beats everything in either mode.
-- ❌ items that need another repository (Osprey Native, Osprey Packages, Perception) to change first; message that repository's agent instead.
+- ❌ items that need another repository (Osprey Native, osprey-packages, Perception, osprey-ai, osprey-flutter, osprey-examples) to change first; message that repository's agent instead. Their plans: [docs/plans/README.md](../../../docs/plans/README.md#plans-in-the-split-repositories-plan-map-split).
 - ❌ items already fixed: reproduce on `main` HEAD first (a quick `osprey` run or the issue's own repro). Fixed but open → comment the evidence, leave it for `verify-release`.
 
 ## 3. Score
