@@ -89,6 +89,26 @@ async function atElement(node: ModuleNode, open: (location: NonNullable<ModuleNo
   await commands.executeCommand(action);
 }
 
+/** The 1-based line of `key`'s entry under `[dependencies]`, or 1 when the manifest does not list it. */
+function dependencyLine(text: string, key: string): number {
+  let table = "";
+  for (const [index, line] of text.split(/\r?\n/).entries()) {
+    const header = /^\s*\[([^\]]+)\]/.exec(line);
+    if (header) table = header[1]?.trim() ?? "";
+    else if (table === "dependencies" && /^\s*(["']?)([^"'=\s]+)\1\s*=/.exec(line)?.[2] === key) return index + 1;
+  }
+  return 1;
+}
+
+/** A project's manifest, at a dependency's own entry when the row is one (#497). */
+function openManifest(node: ModuleNode, open: (location: NonNullable<ModuleNode["location"]>) => Promise<void>): Promise<void> | undefined {
+  const root = owningProject(node);
+  if (!root) return undefined;
+  const file = path.join(root, "osprey.toml");
+  const line = node.packageKey !== undefined && fs.existsSync(file) ? dependencyLine(fs.readFileSync(file, "utf8"), node.packageKey) : 1;
+  return open({ file, line, column: 0 });
+}
+
 /** Every menu command, by id: what each one does with the row it was invoked on. */
 export function menuCommands(
   compiler: () => string,
@@ -100,7 +120,7 @@ export function menuCommands(
     "osprey.modules.test": (node) => runTask("test", node, compiler),
     "osprey.modules.check": (node) => runTask("check", node, compiler),
     "osprey.modules.debug": (node) => debugRow(node),
-    "osprey.modules.openManifest": (node) => node.projectRoot && open({ file: path.join(node.projectRoot, "osprey.toml"), line: 1, column: 0 }),
+    "osprey.modules.openManifest": (node) => openManifest(node, open),
     "osprey.modules.findReferences": (node) => atElement(node, open, "editor.action.referenceSearch.trigger"),
     "osprey.modules.rename": (node) => atElement(node, open, "editor.action.rename"),
     "osprey.modules.copyName": (node) => env.clipboard.writeText(node.qualified ?? node.packageKey ?? node.label),

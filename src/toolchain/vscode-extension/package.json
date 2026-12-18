@@ -707,7 +707,7 @@
         },
         {
           "command": "osprey.modules.openManifest",
-          "when": "view == osprey.moduleExplorer && viewItem == ospreyProject",
+          "when": "view == osprey.moduleExplorer && viewItem =~ /^osprey(Project|Dependency)$/",
           "group": "3_open@1"
         },
         {

@@ -58,7 +58,7 @@ suite("Module Explorer menus [EDITOR-MODULE-EXPLORER-MENUS]", () => {
   test("every row a user can act on has its menu, and each action acts on that row", async function () {
     this.timeout(180_000);
     const root = project({
-      "osprey.toml": '[project]\nname = "menus"\nsource_roots = ["src"]\nentry = "src/main.osp"\n',
+      "osprey.toml": '[project]\nname = "menus"\nsource_roots = ["src"]\nentry = "src/main.osp"\n\n[dependencies]\n"@org/left" = { epoch = 1 }\n',
       "src/main.osp": "fn greet() = \"hi\"\nprint(greet())\n",
       "src/helper.osp": "print(\"helper\")\n",
     });
@@ -113,7 +113,7 @@ suite("Module Explorer menus [EDITOR-MODULE-EXPLORER-MENUS]", () => {
         inline: [], menu: ["copyName", "findReferences", "rename", ...reveal].sort(),
       }, kind);
     }
-    assert.deepStrictEqual(menuOf(CONTEXT.dependency), { inline: [], menu: ["copyName", "managePackagesFor"] });
+    assert.deepStrictEqual(menuOf(CONTEXT.dependency), { inline: [], menu: ["copyName", "managePackagesFor", "openManifest"] });
     assert.deepStrictEqual(menuOf(undefined), { inline: [], menu: [] }, "a state row offers nothing");
     for (const entry of MENUS.filter((item) => item.when?.includes("osprey.moduleExplorer"))) {
       assert.match(entry.when ?? "", /viewItem/, `${entry.command} names the rows it serves`);
@@ -176,8 +176,13 @@ suite("Module Explorer menus [EDITOR-MODULE-EXPLORER-MENUS]", () => {
     await actions["osprey.modules.findReferences"]?.(fn);
     await actions["osprey.modules.rename"]?.(type);
     await actions["osprey.modules.openManifest"]?.(owner);
+    // A dependency opens its own entry in its project's manifest; one the manifest does not list opens the manifest (#497).
+    await actions["osprey.modules.openManifest"]?.(dependency);
+    await actions["osprey.modules.openManifest"]?.({ ...dependency, id: "x", label: "@org/deep", packageKey: "@org/deep" });
+    const toml = path.join(root, "osprey.toml");
     assert.deepStrictEqual(opened, [
-      { file: main, line: 1, column: 3 }, { file: main, line: 2, column: 5 }, { file: path.join(root, "osprey.toml"), line: 1, column: 0 },
+      { file: main, line: 1, column: 3 }, { file: main, line: 2, column: 5 }, { file: toml, line: 1, column: 0 },
+      { file: toml, line: 7, column: 0 }, { file: toml, line: 1, column: 0 },
     ]);
     assert.deepStrictEqual(invoked, [["editor.action.referenceSearch.trigger"], ["editor.action.rename"]]);
 
