@@ -102,13 +102,60 @@ impl Checker {
         self.constrain_named_comparison(name, &args);
         self.constrain_structural_equals(name, &args);
         self.constrain_assertion(name, &args);
-        if self.mixed_min_max(name, &args) {
+        if self.min_max_arity(name, args.len()) || self.mixed_min_max(name, &args) {
             return self.ctx.fresh();
         }
         let fused = self.fuse_gpu_source(name, ft, &args);
         // Preserve unresolved argument variables until the surrounding expression
         // can refine them; the recorded constraint validates the final type.
         self.apply_fn(fused.as_ref().unwrap_or(ft), args, constrained_builtin)
+    }
+
+    /// [BUILTIN-MIN-MAX-TYPE] The builtin `min` or `max` given a named argument
+    /// (Python's `key=` or `default=`): it takes two plain values, so name the
+    /// argument and the two-argument form. `true` once reported.
+    pub(super) fn min_max_named(
+        &mut self,
+        name: Option<&str>,
+        named: &[osprey_ast::NamedArgument],
+        env: &TypeEnv,
+    ) -> bool {
+        let (Some(op @ ("min" | "max")), Some(first)) = (name, named.first()) else {
+            return false;
+        };
+        if !env.is_builtin(op) {
+            return false;
+        }
+        self.errors.push(
+            TypeError::new(format!(
+                "`{op}` takes no named arguments, but this call passes `{}=`. Write `{op}(a, b)` with two values of one numeric type.",
+                first.name
+            ))
+            .with_pos(self.expr_position),
+        );
+        true
+    }
+
+    /// [BUILTIN-MIN-MAX-TYPE] The builtin `min` or `max` called with other than
+    /// two values: name the two-argument form and how to compare more, in
+    /// every flavor (Python's one-iterable and three-value forms included).
+    /// `true` once reported.
+    fn min_max_arity(&mut self, name: Option<&str>, count: usize) -> bool {
+        let Some(op @ ("min" | "max")) = name.filter(|_| count != 2) else {
+            return false;
+        };
+        let passes = if count == 1 {
+            "1 value".to_owned()
+        } else {
+            format!("{count}")
+        };
+        self.errors.push(
+            TypeError::new(format!(
+                "`{op}` compares exactly two values, but this call passes {passes}. Write `{op}(a, b)`, and nest calls to compare more: `{op}(a, {op}(b, c))`."
+            ))
+            .with_pos(self.expr_position),
+        );
+        true
     }
 
     /// [BUILTIN-MIN-MAX-TYPE] The builtin `min` or `max` given two different

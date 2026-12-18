@@ -243,11 +243,29 @@ fn unknown_variant_field() -> Mistake {
     }
 }
 
+/// `min` and `max` take exactly two values in every flavor; the message names
+/// the two-argument form and how to compare more ([BUILTIN-MIN-MAX-TYPE]).
+fn min_max_argument_count() -> Mistake {
+    Mistake {
+        name: "min_max_argument_count",
+        sources: [
+            ml("print(\"${min(1, 2, 3)}\")\n"),
+            ml("print \"${min 1 2 3}\"\n"),
+            py("print(f\"{min(1, 2, 3)}\")\n"),
+            ts("print(`${min(1, 2, 3)}`);\n"),
+        ],
+        positions: ["1:0", "1:0", "2:0", "2:0"],
+        message: "`min` compares exactly two values, but this call passes 3. Write `min(a, b)`, and nest calls to compare more: `min(a, min(b, c))`.",
+        warning: false,
+    }
+}
+
 fn mistakes() -> Vec<Mistake> {
     vec![
         type_mismatch(),
         unknown_name(),
         wrong_argument_count(),
+        min_max_argument_count(),
         not_a_function(),
         unhandled_arithmetic(),
         unhandled_effect(),
@@ -415,4 +433,29 @@ fn argument_counts_read_as_plain_english() {
         );
         assert_eq!(code, 1, "{call}\n{output}");
     }
+}
+
+/// Python spells `min` and `max` with one iterable or with `key=` and
+/// `default=`; Osprey's builtins take two values, so each Python-only form
+/// names what it passed and the two-argument form ([BUILTIN-MIN-MAX-TYPE]).
+/// A program that defines its own `min` keeps its own.
+#[test]
+fn python_min_and_max_forms_name_the_two_argument_form() {
+    let scratch = Scratch::new("python_min_max");
+    for (call, message) in [
+        ("max([1, 2])", "`max` compares exactly two values, but this call passes 1 value. Write `max(a, b)`, and nest calls to compare more: `max(a, max(b, c))`."),
+        ("min(1, 2, key=abs)", "`min` takes no named arguments, but this call passes `key=`. Write `min(a, b)` with two values of one numeric type."),
+        ("max(1, 2, default=0)", "`max` takes no named arguments, but this call passes `default=`. Write `max(a, b)` with two values of one numeric type."),
+    ] {
+        assert_well_formed(call, message);
+        let (code, output) = check(&scratch, "py", &py(&format!("print(f\"{{{call}}}\")\n")));
+        assert_eq!(code, 1, "{call}: {output}");
+        assert!(output.contains(&format!("main.py:2:0: {message}")), "{call}: {output}");
+    }
+    let own = py("def min(a, b, c):\n    return f\"{a}{b}{c}\"\n\nprint(f\"{min(1, 2, 3)}\")\n");
+    let (code, output) = check(&scratch, "py", &own);
+    assert_eq!(
+        code, 0,
+        "a program's own `min` is not the builtin: {output}"
+    );
 }
