@@ -6,7 +6,7 @@
 // [LSP-IMPLEMENTATIONS-EFFECT-HANDLERS] [LSP-DEFINITION-EFFECT-OPERATIONS]
 // [LSP-DEFINITION-LOCAL]
 //
-// gpt2 is the Default flavor across three projects that share `../model`;
+// tensor_backends is the Default flavor across three projects that share `../model`;
 // talon is the ML flavor with a qualified handler value, a `handler` bound
 // to a name, and an effect promised by a `signature`.
 
@@ -29,22 +29,22 @@ interface Case {
   expect: Site[];
 }
 
-const BACKENDS = "gpt2/model/backends.osp";
-const CPU = "gpt2/model/cpu.osp";
-const GPU = "gpt2/model/gpu.osp";
-const MODEL = "gpt2/model/model.osp";
-const GENERATE = "gpt2/generate/generate.osp";
-const TRAIN = "gpt2/train/train.osp";
+const BACKENDS = "tensor_backends/model/backends.osp";
+const CPU = "tensor_backends/model/cpu.osp";
+const GPU = "tensor_backends/model/gpu.osp";
+const MODEL = "tensor_backends/model/model.osp";
+const GENERATE = "tensor_backends/generate/generate.osp";
+const TRAIN = "tensor_backends/train/train.osp";
 const LEDGER = "talon/backend/store/ledger.ospml";
 const METRICS = "talon/backend/store/metrics.ospml";
 const ROUTES = "talon/backend/api/routes.ospml";
 const MAIN = "talon/backend/main.ospml";
 
-/** Example directories copied into the workspace; gpt2's weights are not. */
+/** Example directories copied into the workspace. */
 const COPIES: [string, string][] = [
-  ["llms/gpt2/model", "gpt2/model"],
-  ["llms/gpt2/generate", "gpt2/generate"],
-  ["llms/gpt2/train", "gpt2/train"],
+  ["tensor_backends/model", "tensor_backends/model"],
+  ["tensor_backends/generate", "tensor_backends/generate"],
+  ["tensor_backends/train", "tensor_backends/train"],
   ["talon/backend/osprey.toml", "talon/backend/osprey.toml"],
   ...["main.ospml", "api", "domain", "lib", "store"].map((part): [string, string] => [`talon/backend/${part}`, `talon/backend/${part}`]),
 ];
@@ -59,7 +59,7 @@ const site = (
 const occurrences = (count: number): number[] =>
   Array.from({ length: count }, (_, index) => index);
 
-// --- gpt2 (Default): `Tensor` and its ten operations ------------------------
+// --- tensor_backends (Default): `Tensor` and its ten operations -------------
 
 /** Which project files perform each `Tensor` operation. */
 const TENSOR_PERFORMS: Record<string, string[]> = {
@@ -107,7 +107,7 @@ const tensorEffectCases = (): Case[] =>
     ),
   ].map((from) => ({ from, expect: TENSOR_HEADS }));
 
-// --- gpt2: the `Fault` control effect ---------------------------------------
+// --- tensor_backends: the `Fault` control effect ----------------------------
 
 const FAULT_HEAD = site(BACKENDS, "handle Fault {", "Fault");
 const HALT_ARM = site(BACKENDS, "halt fault =>", "halt");

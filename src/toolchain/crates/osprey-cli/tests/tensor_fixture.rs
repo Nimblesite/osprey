@@ -1,5 +1,5 @@
 //! Native end-to-end pins for the file-backed tensor loaders — [GPU-BUFFER-TENSOR],
-//! [GPU-BUFFER-LOAD], [BUILTIN-FILE-TENSOR], [GPU-MATMUL] and GPT-2's two handlers.
+//! [GPU-BUFFER-LOAD], [BUILTIN-FILE-TENSOR] and [GPU-MATMUL].
 //!
 //! The corpus harness cannot read a committed file — wasm runs in a fresh
 //! preopened sandbox and the mobile hosts chdir into a scratch directory — so

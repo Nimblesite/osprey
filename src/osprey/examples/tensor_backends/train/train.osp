@@ -1,0 +1,31 @@
+// One gradient step on host lists: scale the upstream gradient, then descend.
+
+namespace train;
+
+import tensors::Backends
+import tensors::Cpu
+
+type Out = { dx: List<float32> }
+
+fn shown(result) = match result {
+    Success { value } => toString(value)
+    Error { message: message } => message
+}
+
+fn descend(p, g) = perform Backends::Tensor.zipWith(p, g, fn(a, d) => a - toFloat32(0.5) * d)
+
+fn stepFrom(params, gate) = match gate {
+    Success { value: g } => print("step ${shown(descend(params, g))}")
+    Error { message: message } => print(message)
+}
+
+fn step() = {
+    let out = Out { dx: [toFloat32(2.0), toFloat32(4.0)] }
+    let ones = perform Backends::Tensor.build(2, fn(_) => toFloat32(1.0))
+    let halves = perform Backends::Tensor.fromList([toFloat32(1.0), toFloat32(0.5)])
+    let gate = perform Backends::Tensor.zipWith(out.dx, halves ?: [], fn(g, x) => g * x)
+    print("gate ${shown(gate)}")
+    stepFrom(ones ?: [], gate)
+}
+
+Backends::reported(Backends::strictly(fn() => Cpu::onLists(step)))

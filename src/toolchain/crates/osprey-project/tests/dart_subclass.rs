@@ -237,8 +237,8 @@ dart_sources = ["lib/main.dart","lib/src/data/book.dart","lib/src/data/author.da
 [modules]
 allow_wildcard_imports = true
 "#),
-        ("lib/src/data/author.dart", include_str!("../../../../osprey/examples/bookstore/lib/src/data/author.dart")),
-        ("lib/src/data/book.dart", include_str!("../../../../osprey/examples/bookstore/lib/src/data/book.dart")),
+        ("lib/src/data/author.dart", include_str!("fixtures/flutter/bookstore/author.dart")),
+        ("lib/src/data/book.dart", include_str!("fixtures/flutter/bookstore/book.dart")),
         ("lib/main.dart", "import 'src/data/author.dart';\nimport 'src/data/book.dart';\nList<Book> bibliography(Author a) => a.books;\nvoid main() { final a = Author(1, 'Ursula'); final b = Book(2, 'Lathe', false, true, a); print(bibliography(b.author)); }"),
     ])
 }
@@ -498,14 +498,7 @@ void main() {
 
 #[test]
 fn unchanged_flutter_animation_status_enum_getters_typecheck() -> Result<(), String> {
-    let animation =
-        include_str!("../../../../osprey/packages/flutter/lib/src/animation/animation.dart");
-    let (_, declaration) = animation
-        .split_once("/// The status of an animation.\n")
-        .ok_or("missing AnimationStatus declaration")?;
-    let (declaration, _) = declaration
-        .split_once("/// Signature for listeners attached")
-        .ok_or("missing boundary after AnimationStatus")?;
+    let declaration = include_str!("fixtures/flutter/animation/animation_status.dart");
     load_and_check(
         "flutter_animation_status",
         &[

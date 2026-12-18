@@ -1,0 +1,37 @@
+// Builds, combines, reduces, searches and multiplies tensors on host lists,
+// then on GPU buffers, through the one model.
+
+namespace generate;
+
+import tensors::Backends
+import tensors::Cpu
+import tensors::Gpu
+import tensors::Model
+
+fn ramp(n) = perform Backends::Tensor.build(n, fn(i) => toFloat32(i + 1))
+
+fn shown(label, result) = match result {
+    Success { value } => print("${label} ${value}")
+    Error { message: message } => print("${label} ${message}")
+}
+
+fn report(v) = {
+    shown("total", Model::total(v))
+    shown("find", Model::find(v, toFloat32(6.0)))
+    print("size ${Model::size(v)} at ${Model::at(v, 1)}")
+    match Model::product(v, v, 2, 2, 2) {
+        Success { value } => print("product ${Model::at(value, 0)} ${Model::at(value, 3)}")
+        Error { message: message } => print(message)
+    }
+}
+
+fn run() = match ramp(4) {
+    Success { value } => match Model::plus(value, value) {
+        Success { value: doubled } => report(doubled)
+        Error { message: message } => print(message)
+    }
+    Error { message: message } => print(message)
+}
+
+Backends::reported(Backends::strictly(fn() => Cpu::onLists(run)))
+Backends::reported(Backends::strictly(fn() => Gpu::onGpu(run)))

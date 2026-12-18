@@ -6,14 +6,14 @@ mod on_disk {
     /// line makes an unrelated comment fail these tests.
     const CREDIT_PERFORM: &str = "credit id cents note";
     const CREDIT_OPERATION: &str = "credit";
-    /// src/osprey/examples/llms/gpt2/model/backends.osp declares `Tensor`; cpu.osp and gpu.osp
+    /// `src/osprey/examples/tensor_backends/model/backends.osp` declares `Tensor`; cpu.osp and gpu.osp
     /// discharge it once each, and model.osp performs it. All four are
     /// siblings through the generate and train manifests' `../model` source
     /// root.
-    const BACKENDS: &str = "llms/gpt2/model/backends.osp";
-    const CPU: &str = "llms/gpt2/model/cpu.osp";
-    const GPU: &str = "llms/gpt2/model/gpu.osp";
-    const MODEL: &str = "llms/gpt2/model/model.osp";
+    const BACKENDS: &str = "tensor_backends/model/backends.osp";
+    const CPU: &str = "tensor_backends/model/cpu.osp";
+    const GPU: &str = "tensor_backends/model/gpu.osp";
+    const MODEL: &str = "tensor_backends/model/model.osp";
     const TENSOR: &str = "Tensor";
     const TENSOR_HANDLES: [&str; 2] = [
         "handle static Tensor<List<float32>>",
@@ -254,7 +254,7 @@ mod on_disk {
     }
 
     /// Where `zipWith` is declared, answered and performed, in each flavor's
-    /// GPT-2. The Python flavor spells the operation `zip_with`.
+    /// tensor backends example. The Python flavor spells the operation `zip_with`.
     const ZIP_DEFAULT: Operation = Operation {
         word: "zipWith",
         declaration: (BACKENDS, "zipWith: fn(B, B, Combine) -> Result<B, string>"),
@@ -265,24 +265,24 @@ mod on_disk {
         performs: &[
             (MODEL, "perform Backends::Tensor.zipWith(a, b, addF)"),
             (
-                "llms/gpt2/train/train.osp",
+                "tensor_backends/train/train.osp",
                 "perform Backends::Tensor.zipWith(out.dx",
             ),
             (
-                "llms/gpt2/train/train.osp",
+                "tensor_backends/train/train.osp",
                 "perform Backends::Tensor.zipWith(p, g",
             ),
         ],
     };
     const ZIP_PYTHON: Operation = Operation {
         word: "zip_with",
-        declaration: ("llms/gpt2/python/backends.py", "zip_with(a: B, b: B"),
+        declaration: ("tensor_backends/python/backends.py", "zip_with(a: B, b: B"),
         arms: [
-            ("llms/gpt2/python/cpu.py", "def zip_with(a, b, f)"),
-            ("llms/gpt2/python/gpu.py", "def zip_with(a, b, f)"),
+            ("tensor_backends/python/cpu.py", "def zip_with(a, b, f)"),
+            ("tensor_backends/python/gpu.py", "def zip_with(a, b, f)"),
         ],
         performs: &[(
-            "llms/gpt2/python/model.py",
+            "tensor_backends/python/model.py",
             "perform(Tensor.zip_with(a, b, add_f))",
         )],
     };

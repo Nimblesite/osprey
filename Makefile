@@ -1,7 +1,7 @@
 # Build from the repository root. See docs/contributing/repository-map.md.
 # This file holds the repository-wide targets. Every other public target lives
 # in a folder Makefile, one folder per area, as docs/book/Makefile does: the platform folders macos/, windows/, ios/,
-# android/ and web/ (every app, its tests in <platform>/tests/), tests/ (host-free), llms/, src/osprey/packages/, src/osprey/tests/hunt/, src/toolchain/vscode-extension/, src/toolchain/website/, src/toolchain/benchmarks/ and
+# android/ and web/ (every app, its tests in <platform>/tests/), tests/ (host-free), src/osprey/packages/, src/osprey/tests/hunt/, src/toolchain/vscode-extension/, src/toolchain/website/, src/toolchain/benchmarks/ and
 # src/osprey/examples/proof/. A folder Makefile defines each of its targets once and runs it
 # from here through scripts/make/forward.mk; the included fragments hold the configuration and shared private steps. Keep `NAME := value` lines in the
 # fragments: those panels list them as targets.
@@ -31,7 +31,7 @@ build: _runtime _runtime_klee $(EXT_NODE_DEPS)
 ## downstream: The main branches of the split repositories in target/downstream: Nimblesite/osprey-packages
 ##             with its released toolchain, Nimblesite/perception with its locked packages, Osprey Native
 ##             laid over this checkout (gitignored paths), for the tests that read them. Expect "downstream: <name> at main <commit>" for each. [REPO-SPLIT-CANARY]
-.PHONY: downstream canaries flutter-ios bookstore-ios
+.PHONY: downstream canaries
 downstream:
 	bash scripts/ci/downstream.sh
 
@@ -48,16 +48,6 @@ canaries: build downstream
 .PHONY: split-canaries
 split-canaries:
 	bash scripts/ci/split-canaries.sh target/release/osprey
-
-## flutter-ios: Build a Dart-flavor Flutter example app and launch it on the iOS Simulator.
-##              APP=counter|calculator|stopwatch|todo (default counter); OSPREY_IOS_HEADLESS=1 skips opening the Simulator window.
-##              Expect "Deployed Flutter<App> (org.ospreylang.flutter<app>) to iOS Simulator <udid>".
-flutter-ios:
-	$(MAKE) _flutter-ios
-
-## bookstore-ios: Build the unchanged Bookstore app and its exact vendored dependencies and launch it on the iOS Simulator (CHECK_ONLY=1: compiler check only).
-bookstore-ios:
-	$(MAKE) _bookstore-ios
 
 _canaries:
 	$(MAKE) -k -C src/toolchain/targets/tests casting perception packages OSPREY_PREBUILT=1
@@ -86,7 +76,6 @@ test: build _build_c_runtime_tests
 	$(MAKE) _check_programs
 	$(MAKE) _test_packages
 	$(MAKE) _coverage_check_packages
-	$(MAKE) _test_python_app_ports
 	$(MAKE) _test_c_runtime
 	$(MAKE) _test_hunt_mock
 # The KLEE engine gates (_test_hunt, _test_hunt_crashes, _test_hunt_clean) are

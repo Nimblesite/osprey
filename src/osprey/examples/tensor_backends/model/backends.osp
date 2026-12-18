@@ -1,0 +1,65 @@
+// The tensor operations a model performs; `Cpu` and `Gpu` answer them, and a
+// `Fault` stops the run. Implements [STAGE-BACKEND].
+
+namespace tensors;
+
+/// The `Tensor` effect, the kernel types its operations take, and the `Fault`
+/// that ends a run.
+module Backends {
+    /// An index to the element it builds.
+    export type Kernel = fn(int) -> float32
+    /// Two elements to one: the step of a `zipWith` or a `reduce`.
+    export type Combine = fn(float32, float32) -> float32
+
+    /// What a model needs from a buffer. `B` is the representation the
+    /// installed handler picks; a step that cannot be done answers `Error`.
+    export static effect Tensor<B> {
+        build: fn(int, Kernel) -> Result<B, string>
+        get: fn(B, int) -> float32
+        length: fn(B) -> int
+        zipWith: fn(B, B, Combine) -> Result<B, string>
+        reduce: fn(B, float32, Combine) -> Result<float32, string>
+        indexOf: fn(B, float32) -> Result<int, string>
+        matMul: fn(B, B, int, int, int) -> Result<B, string>
+        fromList: fn(List<float32>) -> Result<B, string>
+        load: fn(string, string) -> Result<B, string>
+        device: fn() -> string
+    }
+
+    /// Element `i`'s name in an `indexOf`: itself when it holds `x`, else `n`.
+    export fn hit(v, x, i, n) = match v == x { true => i  false => n }
+
+    /// The smaller of two names, so folding `hit` ends at the first index holding `x`.
+    export fn minI(a, i) = match i < a { true => i  false => a }
+
+    /// Why a product refuses operands whose length disagrees with the stated shape.
+    export fn productLengths(side, has, needs) = "gpuMatMul: ${side} operand: has ${has} elements, the stated shape needs ${needs}"
+
+    /// A fault ends the run: its arm answers the whole region.
+    effect Fault {
+        control halt: fn(string) -> int
+    }
+
+    /// Stops the run with `reason`; the surrounding `strictly` answers Error naming it.
+    export fn stop(reason) = perform Fault.halt(reason)
+
+    /// Runs `work`: Success with its value, or Error naming the first fault,
+    /// an arithmetic fault included.
+    export fn strictly(work) = {
+        handle Fault { halt fault => Error { message: fault } }
+        match try work() {
+            Success { value } => Success { value: value }
+            Error { message: error } => Error { message: match error.kind {
+                Overflow => "integer overflow"
+                DivideByZero => "division by zero"
+                RemainderByZero => "remainder by zero"
+            } }
+        }
+    }
+
+    /// Reports a run `strictly` stopped; a finished run already printed its own lines.
+    export fn reported(outcome) = match outcome {
+        Success { value } => value
+        Error { message: message } => print("stopped: ${message}")
+    }
+}

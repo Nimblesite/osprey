@@ -5,7 +5,7 @@ keeps it ordinary CPython: a release refuses any `.py` file without the Python-f
 ([PACKAGE-SOURCE-CANONICAL]). Running one directly would also put its directory first on
 `sys.path` and make its own `import numpy` find itself. This runner keeps the directory off the path, registers the
 shared writer under its module name, loads `<package>/oracle/<name>.cpython` (or an example model's
-`examples/llms/<model>/model/oracle/<name>.cpython`) from its file and calls `main()`.
+`<project>/oracle/<name>.cpython`) from its file and calls `main()`.
 """
 import importlib.machinery
 import importlib.util

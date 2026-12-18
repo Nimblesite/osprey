@@ -1,0 +1,53 @@
+// The GPU interpretation of `tensors::Backends::Tensor`: every operation is a
+// kernel, a product or a loader of the GPU surface. Implements [STAGE-BACKEND], [GPU-DEVICE].
+
+namespace tensors;
+
+import tensors::Backends::{Tensor, hit, minI}
+
+/// `onGpu` answers every `Tensor` operation on GPU buffers.
+module Gpu {
+    /// A GPU result with the runtime's failure reason as text.
+    fn answered(result) = match result {
+        Success { value } => Success { value: value }
+        Error { message: message } => Error { message: toString(message) }
+    }
+
+    /// Runs `work` with every `Tensor` operation answered on GPU buffers.
+    export fn onGpu(work) = {
+        handle static Tensor<GpuBuffer<float32>> {
+            build n f => {
+                handle GpuBackend { fail fault => Error { message: "${fault.operation}: ${fault.message}" } }
+                match gpuIota(n) {
+                    Success { value } => answered(gpuMap(value, f))
+                    Error { message: message } => Error { message: toString(message) }
+                }
+            }
+            get b i => gpuGet(b, i) ?: toFloat32(0.0)
+            length b => gpuLength(b)
+            zipWith a b f => {
+                handle GpuBackend { fail fault => Error { message: "${fault.operation}: ${fault.message}" } }
+                answered(gpuZipWith(a, b, f))
+            }
+            reduce b seed f => {
+                handle GpuBackend { fail fault => Error { message: "${fault.operation}: ${fault.message}" } }
+                answered(gpuFold(b, seed, f))
+            }
+            indexOf b x => {
+                handle GpuBackend { fail fault => Error { message: "${fault.operation}: ${fault.message}" } }
+                match gpuIota(gpuLength(b)) {
+                    Success { value } => match gpuMap(value, fn(i) => hit(gpuGet(b, i) ?: toFloat32(0.0), x, i, gpuLength(b))) {
+                        Success { value } => answered(gpuFold(value, gpuLength(b), minI))
+                        Error { message: message } => Error { message: toString(message) }
+                    }
+                    Error { message: message } => Error { message: toString(message) }
+                }
+            }
+            matMul a b rows inner cols => answered(gpuMatMul(a, b, rows, inner, cols))
+            fromList xs => answered(toGpu(xs))
+            load path name => answered(gpuLoadTensor(path, name))
+            device => gpuDevice()
+        }
+        work()
+    }
+}

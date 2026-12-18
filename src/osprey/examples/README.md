@@ -5,6 +5,7 @@ Start with algebraic effects: declare an operation, request it with `perform`, a
 | Example | What to try |
 | --- | --- |
 | [Handlers](handlers/README.md) | Reusable policies, return transformations, static selection, and comparisons with Koka and OCaml |
+| [Tensor backends](tensor_backends/README.md) | One static `Tensor` effect answered on host lists or GPU buffers across files, in Default and Python flavor |
 | [Talon Bank](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/talon/README.md) (Osprey Native) | Shared web/iOS/Android application; its [server](talon/backend) is here: SQLite and mock storage, auditing, metrics, and platform rendering |
 | [Issue Inbox](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/mobile/README.md) (Osprey Native) | Shared iOS/Android state and UI, with SQL/HTTP requests interpreted by a platform-command handler |
 | [iPhone counter](ios/README.md) | A native logging callback behind a value effect |

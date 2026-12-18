@@ -1,0 +1,40 @@
+// A model written once against `tensors::Backends::Tensor`: it performs every
+// operation and never names a buffer type.
+
+namespace tensors;
+
+/// Each `Tensor` operation through whichever handler is installed.
+module Model {
+    /// Two elements to one by addition.
+    export fn addF(a, x) = a + x
+
+    /// A buffer of `n` elements, element `i` being `f(i)`.
+    export fn built(n, f) = perform Backends::Tensor.build(n, f)
+
+    /// Element `i` of tensor `m`.
+    export fn at(m, i) = perform Backends::Tensor.get(m, i)
+
+    /// The element count of `b`.
+    export fn size(b) = perform Backends::Tensor.length(b)
+
+    /// `a` and `b` added element by element.
+    export fn plus(a, b) = perform Backends::Tensor.zipWith(a, b, addF)
+
+    /// The sum of `b`'s elements.
+    export fn total(b) = perform Backends::Tensor.reduce(b, toFloat32(0.0), addF)
+
+    /// The first index of `b` holding `x`, or its length when none does.
+    export fn find(b, x) = perform Backends::Tensor.indexOf(b, x)
+
+    /// The rows x cols product of `a` and `b`.
+    export fn product(a, b, rows, inner, cols) = perform Backends::Tensor.matMul(a, b, rows, inner, cols)
+
+    /// A host list lifted into the handler's representation.
+    export fn lifted(xs) = perform Backends::Tensor.fromList(xs)
+
+    /// Tensor `name` of the safetensors file at `path`.
+    export fn loaded(path, name) = perform Backends::Tensor.load(path, name)
+
+    /// Which interpretation is answering.
+    export fn device() = perform Backends::Tensor.device()
+}
