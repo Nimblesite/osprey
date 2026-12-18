@@ -864,7 +864,10 @@ pub(super) fn method_closure_expr(
         .iter()
         .map(|p| Parameter {
             name: p.name.clone(),
-            ty: p.ty.as_ref().map(dart_lower_type),
+            ty: p
+                .ty
+                .as_ref()
+                .map(|ty| super::synthetic_type(dart_lower_type(ty))),
             inline_constraint: false,
         })
         .collect();
@@ -977,7 +980,7 @@ fn ctor_fn_stmt(
             name: f.name.clone(),
             ty: f.ty.as_ref().map(|t| {
                 let padded = project.map_or_else(|| t.clone(), |p| p.pad_raw_generics(t));
-                dart_lower_type(&padded)
+                super::synthetic_type(dart_lower_type(&padded))
             }),
             inline_constraint: false,
         })

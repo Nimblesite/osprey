@@ -20,7 +20,23 @@ impl Lowerer<'_> {
                     .ok_or("factory has no project index")
                     .and_then(|index| redirecting_factory(index, class, ctor))
                 {
-                    Ok(function) => self.lower_function(&function, None),
+                    Ok(function) => {
+                        let mut stmt = self.lower_function(&function, None)?;
+                        if let Stmt::Function {
+                            return_type,
+                            parameters,
+                            ..
+                        } = &mut stmt
+                        {
+                            *return_type = return_type.take().map(super::synthetic_type);
+                            for (index, param) in parameters.iter_mut().enumerate() {
+                                if ctor.params.get(index).is_none_or(|p| p.ty.is_none()) {
+                                    param.ty = param.ty.take().map(super::synthetic_type);
+                                }
+                            }
+                        }
+                        Some(stmt)
+                    }
                     Err(message) => {
                         self.errors.push(SyntaxError {
                             message: format!("Dart flavor: {message}"),

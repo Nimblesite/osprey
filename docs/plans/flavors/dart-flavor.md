@@ -44,5 +44,5 @@ Osprey has no universal type and the AST may not change, so the Dart frontend mu
 
 ## Dart docs and diagnostics [FLAVOR-DART-DOCS]
 
-- [x] [#692](https://github.com/Nimblesite/osprey/issues/692): Dart `///` and `/** ... */` doc comments parse through `docparse::parse_doc` (sharing `strip_slash_doc_line`/`clean_block_doc` across flavors), and Dart `--doctests` snippets lower with the project's Dart `ProjectIndex` (`dart_doctests.rs`).
-- [ ] [#687](https://github.com/Nimblesite/osprey/issues/687): suppress remaining compiler-synthesized `redundant-annotation` warnings (`__dartMain`, `*_new`/`*_snapshot`/`*_restore`/`*_widget`, untyped Dart lambdas).
+- [x] [#692](https://github.com/Nimblesite/osprey/issues/692): Dart `///` and `/** ... */` doc comments parse through `docparse::parse_doc` (sharing `strip_slash_doc_line`/`clean_block_doc` across flavors), and Dart `--doctests` snippets lower with the project's Dart `ProjectIndex` (`dart_doctests.rs`, `88aea6458`).
+- [x] [#687](https://github.com/Nimblesite/osprey/issues/687): suppress remaining compiler-synthesized `redundant-annotation` warnings (`void main()` / `__dartMain`, `*_new`, `*_snapshot`/`*_restore`/`*_widget`/`*_empty`, vtable/listenable stub lambdas, untyped Dart lambdas receiving expected callback types, `this.field` named ctors, redirecting factories; `dart_synthetic_warnings.rs`).

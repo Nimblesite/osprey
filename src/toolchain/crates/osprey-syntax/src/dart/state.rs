@@ -317,7 +317,7 @@ impl Lowerer<'_> {
                                 .as_ref()
                                 .is_some_and(|t| t.name == wt && t.generic_params.is_empty())
                             {
-                                param.ty = Some(TypeExpr::named(wt_fields));
+                                param.ty = Some(super::synthetic_named(wt_fields));
                             }
                         }
                     }
@@ -593,7 +593,10 @@ fn listenable_notifier_ctor_fn(
             .iter()
             .map(|p| Parameter {
                 name: format!("_{}", p.name),
-                ty: p.ty.as_ref().map(super::lower::dart_lower_type),
+                ty: p
+                    .ty
+                    .as_ref()
+                    .map(|t| super::synthetic_type(super::lower::dart_lower_type(t))),
                 inline_constraint: false,
             })
             .collect();
