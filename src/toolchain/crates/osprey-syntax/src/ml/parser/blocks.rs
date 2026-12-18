@@ -7,7 +7,8 @@ impl Parser<'_> {
     pub(in crate::ml) fn lambda(&mut self) -> MlExpr {
         let pos = self.pos();
         self.advance(); // `\`
-        let (params, uncurried) = self.head_params();
+        let (mut params, uncurried) = self.head_params();
+        self.unparenthesised_typed_param(&mut params);
         // Clause heads are a *definition* form; a lambda has nowhere to put the
         // alternative arms ([FLAVOR-ML-CLAUSES]).
         if params.iter().any(|p| matches!(p, MlParam::Pattern(_))) {
@@ -25,6 +26,30 @@ impl Parser<'_> {
             uncurried,
             body: Box::new(body),
             pos,
+        }
+    }
+
+    /// `\p : P =>`: the type of a lambda parameter goes in parentheses. Say
+    /// so once, at the `:`, and read the type onto the last parameter so the
+    /// rest of the lambda parses ([FLAVOR-ML-LAMBDA-TYPED-PARAM], #652).
+    fn unparenthesised_typed_param(&mut self, params: &mut [MlParam]) {
+        let colon = self.pos();
+        if self.peek() != &TokKind::Colon {
+            return;
+        }
+        let Some(MlParam::Named(binder)) = params.last().cloned() else {
+            return;
+        };
+        self.advance(); // `:`
+        let start = self.i;
+        let ty = self.ty();
+        let written = self.source_between(start, self.i);
+        self.error_at(
+            colon,
+            super::super::token::typed_lambda_param(&binder.name, &written),
+        );
+        if let Some(last) = params.last_mut() {
+            *last = MlParam::Typed(binder, ty, colon);
         }
     }
 

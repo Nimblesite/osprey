@@ -226,6 +226,19 @@ impl Parser<'_> {
         }
     }
 
+    /// The source text of tokens `start..end`, as written.
+    pub(super) fn source_between(&self, start: usize, end: usize) -> String {
+        let from = self.toks.get(start).map(|t| t.range.start);
+        let to = end
+            .checked_sub(1)
+            .and_then(|last| self.toks.get(last))
+            .map(|t| t.range.end);
+        match (from, to) {
+            (Some(from), Some(to)) => self.source.get(from..to).unwrap_or_default().to_owned(),
+            _ => String::new(),
+        }
+    }
+
     pub(super) fn skip_separators(&mut self) {
         while matches!(self.peek(), TokKind::Newline) {
             self.i += 1;

@@ -30,7 +30,8 @@ Sub-issues of the review umbrella [#345](https://github.com/Nimblesite/osprey/is
   - [x] Until then it is refused once at the `match` (fc7a9f701, [FLAVOR-ML-MATCH-IN-BRACKETS]).
 - [x] [#643](https://github.com/Nimblesite/osprey/issues/643): a `mut` cell named by a keyword (`mut state = 0`) is reported once at the name (0b96cecef, [FLAVOR-ML-BIND]).
 - [ ] [#650](https://github.com/Nimblesite/osprey/issues/650): `"\$5"` keeps its backslash. [LEX-STRING-LITERAL] preserves unknown escapes, so either `\$` becomes an escape or it is refused: a spec decision.
-- [ ] [#652](https://github.com/Nimblesite/osprey/issues/652): ML: a single typed lambda parameter needs parentheses (`\p : P =>`).
+- [ ] [#652](https://github.com/Nimblesite/osprey/issues/652): ML: a single typed lambda parameter needs parentheses (`\p : P =>`; accepting it is a surface decision).
+  - [x] Until then it is refused once at the `:` with the parenthesised spelling ([FLAVOR-ML-LAMBDA-TYPED-PARAM]).
 - [ ] [#433](https://github.com/Nimblesite/osprey/issues/433): Python flavor: a name assigned in both branches of an `if` can be read after it.
 - [ ] [#345](https://github.com/Nimblesite/osprey/issues/345): the remaining rows of the umbrella's table, each reproduced or struck out.
 

@@ -221,6 +221,12 @@ pub(crate) fn keyword_cannot_name(word: &str) -> String {
     format!("`{word}` is a reserved word, so it cannot name a binding. Choose another name.")
 }
 
+/// What a lambda parameter typed without parentheses reports
+/// ([FLAVOR-ML-LAMBDA-TYPED-PARAM]).
+pub(crate) fn typed_lambda_param(name: &str, ty: &str) -> String {
+    format!("A typed lambda parameter needs parentheses. Write `\\({name} : {ty}) =>`.")
+}
+
 /// Map a bare identifier spelling to its keyword/reserved kind, or treat it as
 /// an ordinary identifier.
 pub(crate) fn keyword_or_ident(text: &str) -> TokKind {

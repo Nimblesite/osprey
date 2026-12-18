@@ -163,6 +163,11 @@ Lambdas follow the same split: `\x y => body` is curried and
 `\(x, y) => body` is flat. `name () = body` is a zero-parameter function;
 `name = body` is a value binding.
 
+`[FLAVOR-ML-LAMBDA-TYPED-PARAM]` A typed lambda parameter is parenthesised:
+`\(p : P) => p.x`. `\p : P =>` is refused once, at the `:`, with
+``"A typed lambda parameter needs parentheses. Write `\(p : P) =>`."``, and
+the rest of the lambda still parses.
+
 `[FLAVOR-ML-CLAUSES]` Adjacent same-name bindings with a refutable parameter
 form one function by cases:
 
