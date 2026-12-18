@@ -12,9 +12,9 @@ shift
 [ "$#" -gt 0 ] || set -- osprey-ai osprey-flutter osprey-examples
 for name in "$@"; do
     case "$name" in
-        osprey-ai) only=(einops vector-search) ;;
-        osprey-flutter) only=(flutter_counter) ;;
-        osprey-examples) only=() ;;
+        osprey-ai) only=(einops vector-search) setup=setup ;;
+        osprey-flutter) only=(flutter_counter) setup=_setup ;;
+        osprey-examples) only=() setup=setup ;;
         *) echo "split-canaries: unknown repository $name" >&2; exit 2 ;;
     esac
     if bash "$root/scripts/ci/canary-breaker.sh" "$name"; then continue; fi
@@ -23,6 +23,6 @@ for name in "$@"; do
     if [ "$name" = osprey-examples ]; then
         (cd "$dir" && make setup COMPILER="$compiler" && OSPREY_AST="$root/src/toolchain/schemas/ast.td" scripts/test.sh "$compiler")
     else
-        (cd "$dir" && make setup COMPILER="$compiler" && python3 scripts/test.py --compiler "$compiler" --only "${only[@]}")
+        (cd "$dir" && make "$setup" COMPILER="$compiler" && python3 scripts/test.py --compiler "$compiler" --only "${only[@]}")
     fi
 done

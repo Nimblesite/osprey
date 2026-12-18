@@ -8,9 +8,9 @@ use std::ops::Range;
 
 use crate::Flavor;
 
-/// The byte ranges of `source` that are prose in `flavor`. A flavor without a
-/// prose reader, or ML source that does not lex, yields none, so a search
-/// over it stays as wide as before rather than hiding a real use.
+/// The byte ranges of `source` that are prose in `flavor`. TypeScript and Dart
+/// read theirs with the comment scanner; ML source that does not lex yields none, so a
+/// search over it stays as wide as before rather than hiding a real use.
 #[must_use]
 pub fn prose_ranges(source: &str, flavor: Flavor) -> Vec<Range<usize>> {
     match flavor {
@@ -19,7 +19,7 @@ pub fn prose_ranges(source: &str, flavor: Flavor) -> Vec<Range<usize>> {
         Flavor::Python => crate::python::parse_python_tree(source)
             .map_or_else(|_| Vec::new(), |tree| nodes_of(&tree, &PYTHON_PROSE)),
         Flavor::Ml => crate::ml::prose_ranges(source),
-        Flavor::TypeScript | Flavor::Dart => Vec::new(),
+        Flavor::TypeScript | Flavor::Dart => crate::comments::prose_spans(source, flavor),
     }
 }
 

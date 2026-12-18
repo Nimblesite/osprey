@@ -49,6 +49,7 @@ Contracts: [MEM-OWNERSHIP-STATIC](../../specs/compiler/0018-MemoryManagement.md#
 ## Runtime hardening
 
 - [x] [#575](https://github.com/Nimblesite/osprey/issues/575) (MS6): centralize abort ABI constants in `osprey-codegen` and contract-test against `abort_ctx.h` (`c098fb6c0`).
+- [x] [#662](https://github.com/Nimblesite/osprey/issues/662): key `SiteTable` `let` entries by `(function, binding name, position)` and assign distinct synthetic positions in Dart `mutable_store.rs` so handler-captured `mut` `List` cells never alias inner `int` bindings into `ptrtoint`/`i64` ARC UAF (`stmt::cells` IR regression + `bookstore/test/library_test.dart` GC+ARC).
 - [ ] [#575](https://github.com/Nimblesite/osprey/issues/575) (MS1): decide and implement default-deny sandbox policy for CLI runs.
 
 - [ ] Extend [MEM-HEAP-CEILING] to Windows and WebAssembly. Replace runtime exits for a full heap, refused builtin allocation and stack exhaustion with typed failure paths ([MEM-REFUSED-STOP]). Start with the existing heap, sort and recursion refusal fixtures.
@@ -60,6 +61,7 @@ Contracts: [MEM-OWNERSHIP-STATIC](../../specs/compiler/0018-MemoryManagement.md#
 
 `osprey hunt` ships with the mock C library, `_runtime_klee`, native replay and the corpus scripts. The KLEE engine targets (`_test_hunt`, `_test_hunt_crashes`, `_test_hunt_clean`) run by hand only while #306 and #307 are open, and hosted CI runs `_test_hunt_mock` (`scripts/make/tests.mk`). The programs `src/osprey/tests/HUNT_UNPORTABLE.txt` skips belong to [the targets plan](../targets/compile-targets-and-code-generation.md).
 
+- [x] Skip `swifterror` arguments (`%__arith_err`) and `alloca swifterror` slots (`%__local_arith_err`) in `OspreyGcRootsPass` (`src/toolchain/compiler/llvm/gc_roots.cpp`) so `opt -verify-each` never aborts on arithmetic error channels while real GC roots in the same frames stay rooted ([#637](https://github.com/Nimblesite/osprey/issues/637)).
 - [ ] Fix complete exploration of `src/osprey/tests/hunt/clean.osp` (#306): the digit and length queries over an unconstrained symbolic integer need about 49 s of solver work against the 30 s budget on gc and arc. Keep the 64-byte/30-second settings and do not retry the dead ends already measured and reverted at `f6085332` (details in `src/osprey/tests/hunt/known-bugs/README.md`); `--max-solver-time=30s` with the forked solver is mandatory [SYMEX-CLI]. Check: `make _test_hunt_clean` exits 0 on both backends.
 - [ ] Remove `clean` from `KNOWN_BUGS` in `src/toolchain/crates/osprey-cli/tests/hunt_engine.rs`. Check: `make _test_hunt` runs `clean.osp` without skipping and passes [SYMEX-CLI].
 - [ ] Typed function harness: emit `__osprey_klee_entry` for `--fn <name>`, parse `--fn`/`--all-fns` in `src/toolchain/crates/osprey-cli/src/hunt/options.rs` (both are refused today), pass `--entry-point=__osprey_klee_entry` to KLEE and add the `osp_sym_*` builders to `src/toolchain/compiler/runtime/klee/` per the builders table [SYMEX-HARNESS-TYPED]. Check: `klee_entry_is_built_from_inferred_types` passes; a planted bug in a function taking `List<int>` and a union is found with `--fn`; `--all-fns` reports skips with reasons.

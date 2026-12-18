@@ -28,6 +28,12 @@ a line at a lower column closes blocks until its indentation matches. Blank and
 comment-only lines do not affect layout. Parentheses and brackets suppress
 layout tokens until their matching delimiter.
 
+`[FLAVOR-ML-MATCH-IN-BRACKETS]` So a `match` whose arms sit on their own lines
+inside `(`, `[` or `{`, such as a lambda body passed as an argument, cannot be
+read. It is refused with one diagnostic at the `match` that says to move it into
+a named function or out of the brackets, and parsing resumes at the closing
+bracket.
+
 The implementation is in `src/toolchain/crates/osprey-syntax/src/ml/lexer.rs` and
 `parser.rs`. Every token carries a source position.
 
@@ -47,10 +53,11 @@ comments are ordinary comments, not documentation.
 `[FLAVOR-ML-BIND]` `name = expression` introduces an immutable binding.
 A binding's name is an identifier, never a keyword: `send (envelope, event) = …`
 is rejected at the declaration with
-``"`send` is a reserved word and cannot name a binding; choose another name"``,
+``"`send` is a reserved word, so it cannot name a binding. Choose another name."``,
 because the line would otherwise parse as a `send` expression
 ([FLAVOR-ML-CONCURRENCY](#fibers-and-channels)) and fail at unrelated call
-sites instead.
+sites instead. A `mut` cell named by a keyword (`mut state = 0`, inside a
+function or at file scope) gets the same single diagnostic at the name.
 `mut name = expression` introduces a **mutable cell**, and `name := expression`
 assigns to it. As in the Default flavor ([Bindings](0003-Syntax.md#bindings)),
 `mut` is **not** a general imperative variable: a `mut` cell exists to back
@@ -155,6 +162,11 @@ parenthesised list when it is not.
 Lambdas follow the same split: `\x y => body` is curried and
 `\(x, y) => body` is flat. `name () = body` is a zero-parameter function;
 `name = body` is a value binding.
+
+`[FLAVOR-ML-LAMBDA-TYPED-PARAM]` A typed lambda parameter is parenthesised:
+`\(p : P) => p.x`. `\p : P =>` is refused once, at the `:`, with
+``"A typed lambda parameter needs parentheses. Write `\(p : P) =>`."``, and
+the rest of the lambda still parses.
 
 `[FLAVOR-ML-CLAUSES]` Adjacent same-name bindings with a refutable parameter
 form one function by cases:
@@ -508,6 +520,11 @@ updated = point(x = 50)
 Uppercase heads lower to `Expr::TypeConstructor`. A lowercase inline head is a
 non-destructive record update and lowers to `Expr::Update`.
 The legal type name `_` also constructs: `_(x = 1)` is a record construction, while `_` in a pattern is still a wildcard.
+
+`[FLAVOR-ML-RECORD-UPDATE-FIELD]` A field access may head an update:
+`one(inner = one.inner(gap = 4))` updates the record `one.inner` holds, at any
+depth. The parser binds the field access to a fresh name and updates that name,
+so it adds no AST node.
 
 `[FLAVOR-ML-RECORD-ANON]` A headless brace literal is an anonymous record
 ([TYPE-RECORD-ANON](0004-TypeSystem.md#anonymous-records--type-record-anon)),

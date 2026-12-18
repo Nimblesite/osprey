@@ -677,14 +677,16 @@ impl Lowerer<'_> {
         let awaited_ret = super::lower::awaited(&expected_ret);
         let is_void_ret = matches!(awaited_ret, DartType::Named { name, .. } if name == "void");
         let is_nullable_ret = matches!(awaited_ret, DartType::Nullable(_));
-        if is_void_ret && let super::ast::DartFnBody::Expr(expr) = body {
+        let expr = if is_void_ret && let super::ast::DartFnBody::Expr(expr) = body {
             let discarded = super::ast::DartFnBody::Block(
                 vec![super::ast::DartStmt::Expr(expr.clone(), pos)],
                 pos,
             );
-            return Some(self.lower_lambda_expr(&typed_params, &discarded, false, pos));
-        }
-        Some(self.lower_lambda_expr(&typed_params, body, is_nullable_ret, pos))
+            self.lower_lambda_expr(&typed_params, &discarded, false, pos)
+        } else {
+            self.lower_lambda_expr(&typed_params, body, is_nullable_ret, pos)
+        };
+        Some(mark_synthesized_lambda_params(expr, params))
     }
 
     /// Whether `ty` is a bare name some class declares as a type parameter
@@ -915,4 +917,20 @@ fn fold_initial<'e>(callee: &DartExpr, call: &'e DartExpr) -> Option<&'e DartExp
 /// The static type of a literal of the Dart type `name`.
 fn literal_type(name: &str) -> DartType {
     named_dart_type(name, Position { line: 1, column: 1 })
+}
+
+/// Mark parameter types inferred from a Dart callback's expected function type
+/// as synthetic when the source lambda wrote no type annotation (#687).
+fn mark_synthesized_lambda_params(mut expr: Expr, original: &[DartParam]) -> Expr {
+    if let Expr::Lambda {
+        ref mut parameters, ..
+    } = expr
+    {
+        for (param, orig) in parameters.iter_mut().zip(original) {
+            if orig.ty.is_none() {
+                param.ty = param.ty.take().map(super::synthetic_type);
+            }
+        }
+    }
+    expr
 }

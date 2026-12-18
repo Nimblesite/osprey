@@ -828,7 +828,14 @@ impl<'a> Lowerer<'a> {
             .collect();
         let params: Vec<Parameter> = resolved_params
             .iter()
-            .map(|p| self.lower_param(p))
+            .zip(&ctor.params)
+            .map(|(resolved, original)| {
+                let mut param = self.lower_param(resolved);
+                if original.ty.is_none() {
+                    param.ty = param.ty.take().map(super::synthetic_type);
+                }
+                param
+            })
             .collect();
         let prev_bindings = self.install_parameter_types(&resolved_params);
         let lowered_body = if !ctor.is_factory && self.is_mutable_class(&class.name) {
@@ -913,23 +920,29 @@ impl<'a> Lowerer<'a> {
                 func.return_type.as_ref(),
                 Some(DartType::Named { name, args, .. }) if name == "Never" && args.is_empty()
             );
+        let is_void = matches!(
+            func.return_type.as_ref().map(awaited),
+            Some(DartType::Named { name, .. }) if name == "void"
+        );
         let return_type = if is_never_return {
-            Some(TypeExpr::named("__dart_never"))
+            Some(super::synthetic_named("__dart_never"))
         } else {
             // A raw generic class (`Matcher get isNull`) is `Matcher<dynamic>`
             // in Dart: inference names the argument the body gives it.
-            func.return_type
+            let lowered = func
+                .return_type
                 .as_ref()
                 .filter(|t| !self.is_raw_generic_class(t))
-                .map(|t| self.lower_type(t))
+                .map(|t| self.lower_type(t));
+            if self_type.is_none() && func.name == "main" && is_void {
+                lowered.map(super::synthetic_type)
+            } else {
+                lowered
+            }
         };
         let nullable = matches!(
             func.return_type.as_ref().map(awaited),
             Some(DartType::Nullable(_))
-        );
-        let is_void = matches!(
-            func.return_type.as_ref().map(awaited),
-            Some(DartType::Named { name, .. }) if name == "void"
         );
         let is_double = matches!(
             func.return_type.as_ref().map(awaited),

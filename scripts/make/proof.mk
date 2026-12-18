@@ -186,6 +186,13 @@ define effect_mutant
 	$(call discipline_refused,bounded,bounded_effects_roundtrip,mutants/$(1).expectedoutput,sed '$(2)' $(EFFECT_VAULT) > $(EFFECT_VAULT).tmp && mv $(EFFECT_VAULT).tmp $(EFFECT_VAULT))
 endef
 
+# One refused module of the bounded round trip (quoted on /docs/guarantees/):
+# mutants/$(1).ospml.rejected replaces src/percent.ospml and must be refused
+# with mutants/$(1).expectedoutput.
+define bounded_mutant
+	$(call discipline_refused,bounded,bounded_roundtrip,mutants/$(1).expectedoutput,cp src/osprey/examples/disciplines/bounded_roundtrip/mutants/$(1).ospml.rejected target/disciplines/bounded_roundtrip/src/percent.ospml)
+endef
+
 # _test_disciplines: the reference type disciplines of [TYPES-DISCIPLINE-REFERENCE]
 # (spec 0050). `bounded` reads `// @bound p in 0..100`, holds every call site
 # inside the module to it by interval arithmetic, and erases to plain `int`;
@@ -201,6 +208,12 @@ endef
 # `passthrough` proves the identity discipline.
 _test_disciplines:
 	$(call discipline_roundtrip,bounded,bounded_roundtrip,percent.ospml)
+	$(call bounded_mutant,guard-unknown)
+	$(call bounded_mutant,builtins-unknown)
+	$(call bounded_mutant,const-unknown)
+	$(call bounded_mutant,rebind-contract)
+	$(call bounded_mutant,index-contract)
+	$(call bounded_mutant,syntax-error)
 	$(call discipline_roundtrip,bounded,bounded_effects_roundtrip,main.ospml)
 	$(call effect_mutant,requires-violated,s/amount + 50/amount + 51/)
 	$(call effect_mutant,requires-unknown,s/@bound amount in 0..50/unbounded/)

@@ -7,6 +7,42 @@
 
 use osprey_ast::{DocComment, DocExample, DocScope};
 
+/// Strip one `///` or `//!` doc line's leading whitespace, marker, and one
+/// optional following space — leaving prose, code-fence indentation, and
+/// trailing spaces intact (only stripping a trailing `\r`).
+/// Implements [DOC-SIGIL-DEFAULT], [FLAVOR-DART-DOCS].
+#[must_use]
+pub(crate) fn strip_slash_doc_line(line: &str) -> &str {
+    let trimmed = line.trim_start();
+    let rest = trimmed
+        .strip_prefix("///")
+        .or_else(|| trimmed.strip_prefix("//!"))
+        .unwrap_or(line);
+    let rest = rest.strip_prefix(' ').unwrap_or(rest);
+    rest.strip_suffix('\r').unwrap_or(rest)
+}
+
+/// Strip a `/** … */` block doc comment's delimiters and line-leading `*`
+/// markers (plus one optional following space). Implements [FLAVOR-TS-CST],
+/// [FLAVOR-DART-DOCS].
+#[must_use]
+pub(crate) fn clean_block_doc(comment: &str) -> String {
+    let body = comment
+        .strip_prefix("/**")
+        .and_then(|rest| rest.strip_suffix("*/"))
+        .unwrap_or(comment);
+    body.lines()
+        .map(|line| {
+            let line = line.trim_start();
+            let line = line.strip_prefix('*').unwrap_or(line);
+            line.strip_prefix(' ').unwrap_or(line).trim_end()
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+        .trim()
+        .to_owned()
+}
+
 /// Lower raw doc text (sigil already stripped) into a structured
 /// [`DocComment`]. `scope` records whether the source sigil was outer or inner.
 #[must_use]

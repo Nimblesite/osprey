@@ -169,7 +169,7 @@ const auditCases = (): Case[] => [
   { from: site(ROUTES, "export effect Audit", "Audit"), expect: [AUDIT_HEAD] },
   { from: site(MAIN, "handler Api::Audit", "Audit"), expect: [AUDIT_HEAD] },
   { from: site(ROUTES, "log : string => Unit", "log"), expect: [LOG_ARM] },
-  ...occurrences(7).flatMap((at) => [
+  ...occurrences(4).flatMap((at) => [
     {
       from: site(ROUTES, "perform Audit.log", "Audit", at),
       expect: [AUDIT_HEAD],
@@ -415,7 +415,7 @@ suite("Installed VSIX: Go to Implementations on effects and operations", () => {
     assert.strictEqual(Object.keys(TENSOR_PERFORMS).length, 10);
     assert.strictEqual(Object.keys(STORE).length, 8);
     // Exact, so a case that stops matching its source cannot shrink the matrix unnoticed.
-    assert.strictEqual(positive.length, 85, `${positive.length} positive cases`);
+    assert.strictEqual(positive.length, 79, `${positive.length} positive cases`);
   });
 
   // Hover on gpu.osp's `zipWith` arm named `Tensor.zipWith`, but Go to

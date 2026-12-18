@@ -1765,6 +1765,10 @@
         },
         {
           "type": "SYMBOL",
+          "name": "field_update"
+        },
+        {
+          "type": "SYMBOL",
           "name": "field_access"
         },
         {
@@ -6829,6 +6833,10 @@
       "members": [
         {
           "type": "SYMBOL",
+          "name": "field_update"
+        },
+        {
+          "type": "SYMBOL",
           "name": "field_access"
         },
         {
@@ -6840,6 +6848,45 @@
           "name": "primary_expression"
         }
       ]
+    },
+    "field_update": {
+      "type": "PREC_DYNAMIC",
+      "value": 2,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "FIELD",
+            "name": "record",
+            "content": {
+              "type": "SYMBOL",
+              "name": "field_access"
+            }
+          },
+          {
+            "type": "ALIAS",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_open_paren"
+            },
+            "named": false,
+            "value": "("
+          },
+          {
+            "type": "SYMBOL",
+            "name": "field_assignments"
+          },
+          {
+            "type": "ALIAS",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_close_paren"
+            },
+            "named": false,
+            "value": ")"
+          }
+        ]
+      }
     },
     "field_access": {
       "type": "PREC_LEFT",
@@ -7680,6 +7727,15 @@
     [
       "expression",
       "ml_postfix"
+    ],
+    [
+      "ml_postfix",
+      "field_update"
+    ],
+    [
+      "expression",
+      "ml_postfix",
+      "field_update"
     ],
     [
       "type_constructor",

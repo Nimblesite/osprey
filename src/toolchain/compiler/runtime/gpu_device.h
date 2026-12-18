@@ -89,16 +89,26 @@ int32_t osprey_gpu_readable(void *buffer, int64_t index);
 #define OSPREY_GPU_NO_FAULT UINT32_MAX
 
 // The first completed dispatch is always reported; `OSPREY_GPU_TRACE=1`
-// reports every one.
-static inline int osprey_gpu_traced(uint64_t count) {
+// reports every dispatch and any backend that failed to initialize.
+static inline int osprey_gpu_trace_enabled(void) {
   const char *trace = getenv("OSPREY_GPU_TRACE");
-  return count == 1 || (trace != NULL && strcmp(trace, "1") == 0);
+  return trace != NULL && strcmp(trace, "1") == 0;
+}
+
+static inline int osprey_gpu_traced(uint64_t count) {
+  return count == 1 || osprey_gpu_trace_enabled();
 }
 
 static inline void osprey_gpu_report(const char *device, uint64_t count, const OspreyGpuDispatch *dispatch) {
   if (osprey_gpu_traced(count))
     (void)fprintf(stderr, "[gpu] %s: completed dispatch %llu: %s over %llu threads\n", device,
                   (unsigned long long)count, dispatch->kernel, (unsigned long long)dispatch->threads);
+}
+
+static inline void osprey_gpu_report_unavailable(const char *backend, const char *reason) {
+  if (osprey_gpu_trace_enabled())
+    (void)fprintf(stderr, "[gpu] %s: unavailable: %s\n", backend,
+                  reason && *reason ? reason : "initialization failed");
 }
 
 // Zero storage an empty buffer uploads at its element width; `count` keeps

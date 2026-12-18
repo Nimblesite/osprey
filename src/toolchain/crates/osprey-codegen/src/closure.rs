@@ -394,8 +394,11 @@ fn specialized_named_cell(
     body: &Expr,
     position: Option<Position>,
 ) -> Result<Value> {
-    let ty = cg.callee_fn_type(&Expr::Identifier(name.to_owned()));
-    let Some(ty) = ty.filter(crate::types::fn_value_concrete) else {
+    let ty = cg
+        .callee_fn_type(&Expr::Identifier(name.to_owned()))
+        .filter(crate::types::fn_value_concrete)
+        .or_else(|| selected_type(cg, name));
+    let Some(ty) = ty else {
         return Err(CodegenError::unsupported(
             "a generic function as a function value",
         ));
@@ -408,6 +411,16 @@ fn specialized_named_cell(
     })?;
     value.inferred_type = Some(ty);
     Ok(value)
+}
+
+/// The checked type of the binding whose initializer selects `name` as a
+/// value (`f = if flag => id else id`): a generic function is specialised at
+/// it (#670).
+fn selected_type(cg: &Codegen, name: &str) -> Option<osprey_types::Type> {
+    cg.expected_lambda
+        .as_ref()
+        .filter(|expected| expected.functions.iter().any(|f| f == name))
+        .map(|expected| expected.ty.clone())
 }
 
 /// Emit `@__fnval_{name}` (env-dropping forwarder) and its constant cell;

@@ -55,7 +55,9 @@ const UNSEARCHED: [&str; 9] = [
 pub(crate) fn project_roots(file: &Path) -> Vec<PathBuf> {
     // A manifest that cannot be read still owns the file: its errors are the
     // diagnostics the editor must show.
-    if let Some(root) = project_root(file).filter(|root| includes(root, file) != Some(false)) {
+    if let Some(root) =
+        project_root(file).filter(|root| osprey_project::lists_source(root, file) != Some(false))
+    {
         return vec![root];
     }
     let mut roots = Vec::new();
@@ -67,7 +69,7 @@ pub(crate) fn project_roots(file: &Path) -> Vec<PathBuf> {
             roots.extend(manifests_under(folder));
         }
     }
-    roots.retain(|root| includes(root, file) == Some(true));
+    roots.retain(|root| osprey_project::lists_source(root, file) == Some(true));
     roots.sort_by_key(|root| (std::cmp::Reverse(shared_depth(root, file)), root.clone()));
     roots.dedup();
     roots
@@ -115,14 +117,6 @@ fn manifests_within(directory: &Path, found: &mut Vec<PathBuf>) {
             manifests_within(&child.path(), found);
         }
     }
-}
-
-/// Whether the project at `root` lists `file` among its sources; `None` when
-/// the project cannot be read at all.
-fn includes(root: &Path, file: &Path) -> Option<bool> {
-    osprey_project::discover(root)
-        .ok()
-        .map(|(config, _)| config.contains_source(root, file))
 }
 
 pub(crate) use osprey_project::paths::lexical;

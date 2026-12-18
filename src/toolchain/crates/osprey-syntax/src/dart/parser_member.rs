@@ -158,18 +158,7 @@ impl Parser {
         start: usize,
         members: &mut Members,
     ) {
-        let setter_decl = self.at_word("set")
-            && matches!(self.peek_at(1), Some(TokenKind::Ident(_)))
-            && self.peek_at(2) == Some(&TokenKind::LParen);
-        let (return_type, is_getter) = if setter_decl {
-            self.bump();
-            (None, false)
-        } else {
-            (
-                self.try_parse_type_before_ident(),
-                self.eat_getter_keyword(),
-            )
-        };
+        let (return_type, is_getter, setter_decl) = self.parse_accessor_prefix();
         let name = self
             .parse_operator_name()
             .unwrap_or_else(|| self.expect_ident("member name"));

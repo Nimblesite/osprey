@@ -427,3 +427,32 @@ fn byte_ranges_are_encoded_without_splitting_unicode() {
         None
     );
 }
+
+/// A line indented deeper than one that opens no block offers a quick fix that
+/// lines it up with the line before it; the block under it moves with the
+/// meaning it had ([LSP-CODE-ACTIONS-INDENT], #607).
+#[test]
+fn a_line_indented_too_deep_has_a_quick_fix_that_lines_it_up() -> Result<(), String> {
+    for (source, expected) in [
+        (
+            "namespace demo\n\nmodule M\n    a = 1\n        export walk n = match n >= 1\n        true => 0\n        false => 1\n",
+            "    a = 1\n    export walk n = match n >= 1\n        true => 0\n",
+        ),
+        ("a = 1\n    b = 2\n", "a = 1\nb = 2\n"),
+        ("a = 1\n\n\t\tb = 2\n", "a = 1\n\nb = 2\n"),
+    ] {
+        let (vfs, uri) = document(source, "ospml");
+        let result = actions(&vfs, &uri, (0, 0, 99, 0), &["quickfix".into()]);
+        let fix = result
+            .iter()
+            .find(|action| action.title == "Line it up with the line before it")
+            .ok_or_else(|| format!("{source:?}: {result:?}"))?;
+        assert_eq!((fix.kind, fix.edits.len()), ("quickfix", 1));
+        assert!(!fix.diagnostics.is_empty());
+        let repaired = apply(&vfs, &uri, fix);
+        assert!(repaired.contains(expected), "{repaired}");
+    }
+    let (vfs, uri) = document("a = 1\nb = 2\n", "ospml");
+    assert!(actions(&vfs, &uri, (0, 0, 99, 0), &["quickfix".into()]).is_empty());
+    Ok(())
+}

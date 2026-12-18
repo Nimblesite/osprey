@@ -226,6 +226,60 @@ impl Parser<'_> {
         }
     }
 
+    /// The source text of tokens `start..end`, as written.
+    pub(super) fn source_between(&self, start: usize, end: usize) -> String {
+        let from = self.toks.get(start).map(|t| t.range.start);
+        let to = end
+            .checked_sub(1)
+            .and_then(|last| self.toks.get(last))
+            .map(|t| t.range.end);
+        match (from, to) {
+            (Some(from), Some(to)) => self.source.get(from..to).unwrap_or_default().to_owned(),
+            _ => String::new(),
+        }
+    }
+
+    /// A line indented deeper than one that opens no block: name the indent
+    /// it should have, the line before it's (#607). A position the lexer
+    /// already reported is not reported twice.
+    pub(super) fn deeper_line(&mut self) {
+        let at = self.pos();
+        if self.errors.iter().any(|error| error.position == at) {
+            return;
+        }
+        let line = usize::try_from(at.line).unwrap_or(0);
+        let before = self
+            .source
+            .lines()
+            .take(line.saturating_sub(1))
+            .filter(|text| !text.trim().is_empty())
+            .last()
+            .map_or(0, |text| text.len() - text.trim_start().len());
+        self.error_at(at, format!("This line is indented deeper than the line before it, which does not open a block. {}{before} spaces).", super::DEEPER_LINE_FIX));
+    }
+
+    /// Drop an unexpected indented block whole, through its matching dedent,
+    /// so a line indented one level too deep is one error, not one per line
+    /// under it (#607).
+    pub(super) fn skip_block(&mut self) {
+        let mut depth = 0_usize;
+        loop {
+            match self.peek() {
+                TokKind::Eof => return,
+                TokKind::Indent => depth += 1,
+                TokKind::Dedent => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        self.i += 1;
+                        return;
+                    }
+                }
+                _ => {}
+            }
+            self.i += 1;
+        }
+    }
+
     pub(super) fn skip_separators(&mut self) {
         while matches!(self.peek(), TokKind::Newline) {
             self.i += 1;

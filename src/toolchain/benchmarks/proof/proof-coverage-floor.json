@@ -1,6 +1,6 @@
 {
-  "all": 5.81,
-  "ir": 32.92,
+  "all": 6.06,
+  "ir": 34.63,
   "ir_proved": [
     "src/osprey/examples/proof/safety/bounded_intervals (--memory=arc) :: __osp_13x626f756e6465645f70726f6f66_11x70726f6265436f76657273",
     "src/osprey/examples/proof/safety/bounded_intervals (--memory=arc) :: __osp_13x626f756e6465645f70726f6f66_8x70726f6265416464",
@@ -40,6 +40,7 @@
     "src/osprey/examples/proof/safety/try_finally.osp (--memory=arc) :: tryNestedCleanup",
     "src/osprey/examples/proof/safety/try_finally.osp (--memory=arc) :: tryWithCleanup",
     "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc) :: borrows",
+    "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc) :: closures",
     "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc) :: detailed",
     "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc) :: divide",
     "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc) :: elements",

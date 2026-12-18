@@ -1,1 +1,3 @@
-6:0: `?:` needs a Result on its left, found int
+6:0: `?:` needs a `Result` on its left, but this is `int`. Match on its cases instead, or make the left side a `Result`.
+11:0: `?:` needs a `Result` on its left, but this is `Option<int>`. Match on its cases instead, or make the left side a `Result`.
+12:0: `?:` needs a `Result` on its left, but this is `Option<int>`. Match on its cases instead, or make the left side a `Result`.

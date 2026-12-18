@@ -91,7 +91,7 @@ The server exposes:
 | Document symbols | `textDocument/documentSymbol`     | Flat `DocumentSymbol`s; range on the **name**, not the `fn`/`let`/`type` keyword.                                                                                                           |
 | Signature help   | `textDocument/signatureHelp`      | Active-parameter tracking; ignores `,`/`(`/`)` inside strings and `//` comments. Triggers on the **callee name** as well as inside its parentheses. `[LSP-WORKSPACE]`                       |
 | Completion       | `textDocument/completion`         | Position-filtered keywords/snippets + project declarations. `[LSP-COMPLETION-CONTEXT]`, `[LSP-WORKSPACE]`                                                                                    |
-| Formatting       | `textDocument/formatting`         | Returns one whole-document edit when formatting changes the buffer, otherwise no edits.                                                                                                    |
+| Formatting       | `textDocument/formatting`         | Returns one whole-document edit when formatting changes the buffer, otherwise no edits. A file it cannot read answers a `RequestFailed` error naming the first line and why, never a silent null. |
 | Quick fixes | `textDocument/codeAction` | Proven annotation erasure; `quickfix` and `source.fixAll.osprey`. `[LSP-CODE-ACTIONS-ANNOTATIONS]` |
 
 ## Diagnostics `[LSP-DIAGNOSTICS]`
@@ -230,6 +230,10 @@ Unused-symbol diagnostics use the four rules in [TYPE-WARNINGS-UNUSED](../langua
 ## Unused import quick fix `[LSP-CODE-ACTIONS-IMPORTS]`
 
 An `unused-import` warning ([MODULES-IMPORT-UNUSED]), whether the import is never used or is redundant because its module is in the file's own namespace, offers the `quickfix` "Remove unused import". It deletes the whole lines the import is written on, and is offered only when nothing else is written on them. The server recomputes the warning from current source, as for annotation fixes, and the extension applies the edit only against the exact document and open project it was proved on. The fix is not part of `source.fixAll.osprey`.
+
+## Over-indented line quick fix `[LSP-CODE-ACTIONS-INDENT]`
+
+An ML line indented deeper than a line that opens no block is one syntax error, at that line, naming the indent it expects: "This line is indented deeper than the line before it, which does not open a block. Line it up with the line before it (4 spaces)." The block under it is not reported again. The error offers the `quickfix` "Line it up with the line before it", which replaces that line's indent with the one named; the lines under it keep their own indent, so a block it opens stays one level below it. The fix is not part of `source.fixAll.osprey`.
 
 ## Hover `[LSP-HOVER]`
 
@@ -407,6 +411,10 @@ declarations:
   source file declares these, so there is nothing to navigate to; hover carries
   a one-line summary instead. A **declared** type resolves to its declaration
   and never reaches this table.
+
+### Guarantee lines `[LSP-HOVER-GUARANTEE]`
+
+Anywhere on a guarantee line (`// @bound p in 0..100`, `// @requires amount in 0..100`, `// @ensures result in 0..10`; `#` in Python; any letter case), hover says what it promises in plain words ("`p` must be from 0 to 100."; an open end reads "0 or more" or "7 or less", never a 19-digit number) and what checks it: only the type discipline the file's own `// osprey: types=<name>` marker selects, by that discipline's rules, and never plain type checking; a file that selects none says nothing checks it. The server names no discipline itself ([TYPES-DISCIPLINE-REGISTRY]). A line it cannot read says so and shows the form to write. A function's own hover, at its declaration and at calls in any file of the project, lists under **Guarantees** every `@bound` line written directly above it, with the same words. A bounded parameter, in the parameter list and the body, adds its range to its hover. An effect operation's hover, at its declaration and at a `perform`, lists its `@requires` and `@ensures` lines the same way. Signature help for a call, and a function's completion item, show its **Guarantees** beside its effect requirements. A word inside a comment or a string never shows keyword help.
 
 ### Keywords `[LSP-HOVER-KEYWORD]`
 

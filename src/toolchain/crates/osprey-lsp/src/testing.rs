@@ -139,7 +139,7 @@ fn push_field(out: &mut String, key: &str, value: &str) {
 }
 
 /// Collect every statically-visible test case, in source order. A program that
-/// declares its own `test` function or `extern` has SHADOWED the built-in
+/// declares its own `test` function, `extern` or `let` has SHADOWED the built-in
 /// ([TESTING-SHADOWING]), so none of its `test(...)` calls are test cases and
 /// none are listed, hovered, or warned about.
 #[must_use]
@@ -161,9 +161,19 @@ pub(crate) fn collect_tests(program: &Program) -> Vec<TestCase> {
 /// call site can even see.
 fn shadows_test_builtin(stmts: &[Stmt]) -> bool {
     stmts.iter().any(|stmt| match stmt {
-        Stmt::Function { name, .. } | Stmt::Extern { name, .. } => name == TEST_BUILTIN,
+        Stmt::Function { name, .. } | Stmt::Extern { name, .. } | Stmt::Let { name, .. } => {
+            name == TEST_BUILTIN
+        }
         _ => false,
     })
+}
+
+/// Whether a parameter named `test` shadows the built-in in its function's
+/// body, as codegen resolves the call ([TESTING-SHADOWING]).
+fn binds_test(parameters: &[osprey_ast::Parameter]) -> bool {
+    parameters
+        .iter()
+        .any(|parameter| parameter.name == TEST_BUILTIN)
 }
 
 /// The declarations a module body contributes to its own scope.
@@ -208,7 +218,12 @@ fn walk_stmt(stmt: &Stmt, pos: Option<Position>, out: &mut Vec<TestCase>) {
         | Stmt::Assignment {
             value, position, ..
         } => walk_value(value, position.or(pos), None, out),
-        Stmt::Function { body, position, .. } => walk_value(body, position.or(pos), None, out),
+        Stmt::Function {
+            body,
+            position,
+            parameters,
+            ..
+        } if !binds_test(parameters) => walk_value(body, position.or(pos), None, out),
         // A container that declares its own `test` shadows the built-in for the
         // calls INSIDE it, and only those: its siblings keep the built-in.
         Stmt::Namespace { body, .. } => {
@@ -243,13 +258,18 @@ fn walk_value(
         } => record_test_call(function, arguments, pos, doc, out),
         Expr::Block {
             statements, value, ..
-        } => {
+        } if !shadows_test_builtin(statements) => {
             walk_stmts(statements, pos, out);
             if let Some(v) = value {
                 walk_value(v, trailing_position(v).or(pos), None, out);
             }
         }
-        Expr::Lambda { body, position, .. } => walk_value(body, position.or(pos), None, out),
+        Expr::Lambda {
+            body,
+            position,
+            parameters,
+            ..
+        } if !binds_test(parameters) => walk_value(body, position.or(pos), None, out),
         Expr::Handler {
             arms,
             body,

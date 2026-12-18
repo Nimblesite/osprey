@@ -116,6 +116,28 @@ fn a_user_defined_test_function_shadows_the_builtin_and_declares_no_cases() {
     );
     assert!(collect_tests(&externed).is_empty(), "shadowed by an extern");
 
+    // A parameter or a `let` named `test` shadows it inside its own scope,
+    // as codegen resolves the call (#345): no phantom editor tests.
+    for source in [
+        "fn wrap(test) = test(\"param\", 2)\n",
+        "let run = fn(test) => test(\"lambda param\", 3)\n",
+        "let test = fn(label, n) => n\ntest(\"let value\", 1)\n",
+        "fn go() = {\n    let test = fn(label, n) => n\n    test(\"block let\", 4)\n}\n",
+    ] {
+        let local = program(source);
+        assert_eq!(
+            test_case_names(&local),
+            Vec::<String>::new(),
+            "a local `test` must shadow the built-in in:\n{source}"
+        );
+    }
+    // A sibling function's parameter shadows only inside that function.
+    let sibling = program(
+        "fn wrap(test) = test(\"param\", 2)\n\
+         test(\"still a case\", fn() => Skip(\"parked\"))\n",
+    );
+    assert_eq!(test_case_names(&sibling), ["still a case"]);
+
     // WITHOUT the shadowing declaration the very same call IS a case, so
     // the rule turns on the declaration and nothing else.
     let real = program("test(\"a case\", fn() => Skip(\"parked\"))\n");

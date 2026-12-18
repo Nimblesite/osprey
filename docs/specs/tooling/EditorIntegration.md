@@ -160,4 +160,27 @@ Opening a source item navigates to its actual document and declaration range whe
 
 Loading, stale data, missing locks and failed project analysis have explicit states; unavailable information is never shown as an empty successful tree or invented zero counts. Display package verification findings with the affected item; do not expose a dependency inventory that cannot report its available security warnings. Never label an unchecked package safe. Read-only navigation works in untrusted workspaces; operations requiring trust are refused explicitly. Exclude generated caches and prevent navigation outside authorized workspace/dependency roots through traversal or symlinks.
 
+### Row actions `[EDITOR-MODULE-EXPLORER-MENUS]`
+
+Every row a user can act on has a right-click menu (`module-explorer-menu.ts`):
+
+- **A project:** Build, Run, Debug, Test, Check, Manage Packages, Open osprey.toml, Reveal in Explorer View, Reveal in File Manager, and Copy Path. Run and Debug are also inline buttons.
+  - Build, Run, Test and Check run the compiler (`osprey build`, `--run`, `osprey test`, `--check`) as a terminal task in the project folder.
+  - Debug launches the manifest's `entry`. A project without one is refused with a message that says how to add it.
+- **A source file:** Run, Debug, Test, Check, Reveal and Copy Path, on that file alone.
+- **A code element:** Find All References and Rename Symbol, through the language server at the element's name, plus Copy Name (the qualified name), Reveal and Copy Path of its declaring file.
+- **A dependency:** Manage Packages on its own project, Open osprey.toml at the dependency's own entry (the top of the manifest for one it does not list), and Copy Name. A dependency with a local checkout (`ospreyDependency.local`) also offers Reveal in File Manager and Copy Path for that folder.
+
+State rows (loading, failures, "No lock file") have no menu.
+
+A project's first child is its Dependencies group, above its namespaces and files. Each dependency has the theme-coloured package icon; only a real finding (a verification failure, a package not installed) shows the warning icon. Its hover says whether it is locked and at which version, whether it is direct or transitive, what the manifest asks for, its local checkout and any findings.
+
+When the package client cannot answer, the Dependencies group says why:
+- If it is not installed, the message says how to install it or point `osprey.packages.frontendPath` at it.
+- If it refuses the project, the message gives its own reason, even when it exited non-zero.
+
+When the compiler cannot analyse a project, its row turns red (it stays red collapsed and across repaints), and its `Analysis failed` row opens the first file and line the compiler named, `osprey.toml` included. A project whose `osprey.toml` carries a language-server error ([LSP-DIAGNOSTICS-MANIFEST-ERRORS]) is red before it is ever expanded, and turns plain again when that error clears; the view runs no compiler for this.
+
+Without a lock file, "No lock file" is an info row, and each direct dependency shows what its `osprey.toml` entry asks for (`epoch 1, release 10 or later · direct · not locked`). A locked dependency shows its locked version, and its hover still says what was asked (`Requires epoch 1, release 10 or later`). A project with no dependencies shows `No dependencies` and no lock row.
+
 Acceptance requires real editor E2E tests against multi-root projects, cross-flavor modules, local overrides and locked dependencies. Assert source navigation, project-scoped Manage Packages, cancellation, refresh after edits/add/remove, failed analysis, verification findings and keyboard operation. Tests must prove compiler-backed membership rather than a synthetic tree fixture.

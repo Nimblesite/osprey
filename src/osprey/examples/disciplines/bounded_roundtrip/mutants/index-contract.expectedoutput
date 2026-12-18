@@ -1,0 +1,1 @@
+target/disciplines/bounded_roundtrip/src/percent.ospml:6:4: bounded/contract: `@bound i in 0..length items` needs an integer literal at each end. Write both ends as numbers, as in `@bound p in 0..100`.

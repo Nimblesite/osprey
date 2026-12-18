@@ -22,7 +22,7 @@ mod tests;
 mod tree;
 
 pub use imports::export_signature;
-pub(crate) use registry::{locate, INSTALL_ROOT};
+pub(crate) use registry::{locate, LockDigests, INSTALL_ROOT};
 pub use registry::{Discipline, Registry};
 pub use runner::{CheckerRunner, ProcessRunner};
 
@@ -159,9 +159,28 @@ fn check_module(
     let response = cache::run_cached(config, discipline, runner, &request)
         .map_err(|message| failure(&source.path, discipline, &message))?;
     let signature = response.signature.clone();
-    let erased = erase::erased_source(&source, discipline, response)?;
+    let erased = erase::erased_source(&source, discipline, response)
+        .map_err(|error| unparsed(&source, error))?;
     exports.record_checked(&erased, name, &signature);
     Ok(erased)
+}
+
+/// A checker that refuses a module without saying where, when the module does
+/// not parse, is answered by the syntax error first: its line, its column and
+/// its remedy, then everything the checker said (#698).
+fn unparsed(source: &SourceFile, error: ProjectError) -> ProjectError {
+    if error.line.is_some() {
+        return error;
+    }
+    match protocol::Ast::parse(&source.source, source.flavor) {
+        Ok(_) => error,
+        Err(syntax) => ProjectError {
+            message: format!("{}\n{}", syntax.message, error.message),
+            line: usize::try_from(syntax.position.line).ok(),
+            column: usize::try_from(syntax.position.column).ok(),
+            ..error
+        },
+    }
 }
 
 fn unknown(path: &Path, name: &str, source: &str) -> ProjectError {

@@ -52,6 +52,27 @@ declare i64 @free(ptr)
 define void @unused_return(ptr %p, i1 %flag) { entry: br i1 %flag, label %yes, label %no yes: %ignored = call i64 @free(ptr %p) br label %end no: br label %end end: %dead = phi i64 [ %ignored, %yes ], [ 0, %no ] ret void }
 ";
 
+const SWIFTERROR: &str = r#"target datalayout = "e-p:64:64"
+declare void @collect()
+define internal ptr @arith_callee(ptr %live, ptr swifterror %__arith_err) {
+  call void @collect()
+  store ptr inttoptr (i64 1 to ptr), ptr %__arith_err
+  ret ptr %live
+}
+define ptr @arith_caller(ptr %live) {
+  %__local_arith_err = alloca swifterror ptr, align 8
+  store ptr null, ptr %__local_arith_err
+  %out = call ptr @arith_callee(ptr %live, ptr swifterror %__local_arith_err)
+  %err = load ptr, ptr %__local_arith_err
+  %bad = icmp ne ptr %err, null
+  br i1 %bad, label %fail, label %ok
+fail:
+  ret ptr null
+ok:
+  ret ptr %out
+}
+"#;
+
 const UNTERMINATED: &str = "#include <stdint.h>
 long osp_hunt_input_bytes = 2;
 char *osp_input(void);
@@ -179,6 +200,36 @@ fn rooting_drops_stale_effects_and_is_idempotent() -> Checked {
     assert!(
         !ir.contains("store volatile i64 %ignored"),
         "rooting must not invent a use of a void C return"
+    );
+    Ok(())
+}
+
+/// [#637] `swifterror` parameters (`%__arith_err`) and `alloca swifterror` slots
+/// (`%__local_arith_err`) carry only tagged integer error sentinels and cannot be
+/// stored as values or cast with `ptrtoint`; skipping them keeps LLVM IR valid
+/// while real GC roots in the same frames stay rooted.
+#[test]
+#[ignore = "needs LLVM 19 and KLEE"]
+fn swifterror_slots_and_params_stay_valid_through_rooting() -> Checked {
+    let ir = rooted("swifterror", SWIFTERROR, DOUBLE_PASS)?;
+    let target_fn = body(&ir, "arith_callee")?;
+    let entry_fn = body(&ir, "arith_caller")?;
+    assert!(
+        target_fn.contains("osp.gc.frame") && target_fn.contains("store volatile ptr %live"),
+        "real pointer param in swifterror callee must stay rooted:\n{target_fn}"
+    );
+    assert!(
+        !target_fn.contains("store volatile ptr %__arith_err"),
+        "swifterror param must never be spilled:\n{target_fn}"
+    );
+    assert!(
+        entry_fn.contains("osp.gc.frame") && entry_fn.contains("store volatile ptr %live"),
+        "real pointer param in swifterror caller must stay rooted:\n{entry_fn}"
+    );
+    assert!(
+        !entry_fn.contains("ptrtoint ptr %__local_arith_err")
+            && !entry_fn.contains("store volatile ptr %__local_arith_err"),
+        "swifterror alloca must never be published or spilled:\n{entry_fn}"
     );
     Ok(())
 }

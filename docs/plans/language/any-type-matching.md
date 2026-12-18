@@ -47,8 +47,8 @@ Tick an item only with a corpus regression that passes under GC and ARC.
 
 ## Tests in every flavor
 
-- [ ] `any_checked_scalar_arms.test.osp` exists only in the default flavor. ML, Python and TypeScript have no twin covering exact, family, handle, type-parameter, partly known and iterator arms. Only `any_narrowing_rules.ospo` has an ML twin.
-- [ ] Only the default-flavor parser gives a type arm's annotation a source position. Every other frontend that produces a type arm must do the same, or a type-parameter arm there cannot be specialized.
+- [ ] `any_checked_scalar_arms.test.osp` exists only in the default flavor (parked: needs a new surface). ML has no annotation-pattern spelling (`n: int =>`; `ml_any_narrowing_rules.ospo` says the same), and the Python and TypeScript frontends build no `Pattern::TypeAnnotated`, so none of them can write a type arm. A twin waits for the user to lift stabilization mode for that surface. Only `any_narrowing_rules.ospo` has an ML twin.
+- [ ] Only Default and Dart build type arms (`Pattern::TypeAnnotated`). Dart's come from `TypeExpr::named` with no source position (`dart/lower_expr.rs`, `lower_forms.rs`, `try_lower.rs`), so a type-parameter arm there cannot be specialized; parked with [the Dart flavor](../flavors/dart-flavor.md).
 
 ## Verification
 

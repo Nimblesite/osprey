@@ -4,7 +4,7 @@
 // (which manifests are projects) lives here too.
 import * as fs from "fs";
 import * as path from "path";
-import { RelativePattern, Uri, workspace } from "vscode";
+import { DiagnosticSeverity, languages, RelativePattern, Uri, workspace } from "vscode";
 import type { SortOrder } from "./module-arrange";
 import { filterGitignored } from "./gitignore";
 import { MANIFEST_FILE } from "./package-commands";
@@ -18,6 +18,8 @@ export interface ManifestSummary {
   readonly entry?: string;
   readonly sourceRoots: readonly string[];
   readonly dependencies: readonly string[];
+  /** What each `[dependencies]` entry asks for, as a reader would say it. */
+  readonly constraints: Readonly<Record<string, string>>;
   readonly capabilities: readonly string[];
 }
 
@@ -31,13 +33,57 @@ function strings(value: string): string[] {
   return [...value.matchAll(STRING)].map((match) => match[1] ?? match[2] ?? "");
 }
 
+/** `line` before its first `#` outside a string, and how many `[` it leaves open. */
+function scanLine(line: string): { readonly code: string; readonly open: number } {
+  let quote = "";
+  let open = 0;
+  for (let index = 0; index < line.length; index += 1) {
+    const character = line.charAt(index);
+    if (quote) {
+      if (character === "\\" && quote === '"') index += 1;
+      else if (character === quote) quote = "";
+    } else if (character === '"' || character === "'") quote = character;
+    else if (character === "#") return { code: line.slice(0, index), open };
+    else if (character === "[") open += 1;
+    else if (character === "]") open -= 1;
+  }
+  return { code: line, open };
+}
+
+/** The manifest's logical lines: an assignment whose `[` is open takes the lines that close it (#598). */
+function logicalLines(text: string): string[] {
+  const lines: string[] = [];
+  let open = 0;
+  for (const raw of text.split(/\r?\n/)) {
+    const { code, open: opened } = scanLine(raw);
+    if (open > 0) lines[lines.length - 1] += ` ${code.trim()}`;
+    else lines.push(code);
+    open = open > 0 ? open + opened : code.includes("=") ? opened : 0;
+  }
+  return lines;
+}
+
+const CONSTRAINT_PART = /(\w+)\s*=\s*("[^"]*"|\[[^\]]*\]|[^,}\s]+)/g;
+
+/** A dependency entry as words: `{ epoch = 1, min_release = 10 }` reads "epoch 1, release 10 or later". */
+function constraintText(value: string): string {
+  const parts = [...value.matchAll(CONSTRAINT_PART)].flatMap(([, key = "", raw = ""]) => {
+    const text = raw.replace(/^["']|["']$/g, "");
+    if (key === "epoch") return [`epoch ${text}`];
+    if (key === "min_release") return [text === "0" ? "any release" : `release ${text} or later`];
+    return [];
+  });
+  return parts.length ? parts.join(", ") : strings(value).join(", ");
+}
+
 /** The keys a project row needs, read from a manifest's tables; anything else is ignored. */
 export function readManifest(text: string): ManifestSummary {
   const found: Record<string, string[]> = {};
   const dependencies: string[] = [];
+  const constraints: Record<string, string> = {};
   const capabilities: string[] = [];
   let table = "";
-  for (const line of text.split(/\r?\n/)) {
+  for (const line of logicalLines(text)) {
     const header = TABLE.exec(line);
     if (header) {
       table = (header[1] ?? "").trim();
@@ -46,7 +92,10 @@ export function readManifest(text: string): ManifestSummary {
     const pair = PAIR.exec(line);
     if (!pair) continue;
     const [, , key = "", value = ""] = pair;
-    if (table === "dependencies") dependencies.push(key);
+    if (table === "dependencies") {
+      dependencies.push(key);
+      constraints[key] = constraintText(value);
+    }
     else if (key === "capability") capabilities.push(...strings(value));
     else found[`${table}.${key}`] ??= strings(value);
   }
@@ -59,6 +108,7 @@ export function readManifest(text: string): ManifestSummary {
     entry: first("project.entry"),
     sourceRoots: found["project.source_roots"] ?? [],
     dependencies,
+    constraints,
     capabilities,
   };
 }
@@ -149,6 +199,17 @@ function manifestText(root: string): string {
 /** The row for the project at `root`, from its manifest and where it sits in the workspace. */
 export function describeProject(root: string): ProjectRow {
   return projectRow(root, workspaceDirectory(root), readManifest(manifestText(root)));
+}
+
+/** What each dependency of the project at `root` asks for, read fresh from its manifest. */
+export function manifestConstraints(root: string): Readonly<Record<string, string>> {
+  return readManifest(manifestText(root)).constraints;
+}
+
+/** Whether the language server reports an error on the project's `osprey.toml` ([LSP-DIAGNOSTICS-MANIFEST-ERRORS], #598). */
+export function manifestBroken(root: string): boolean {
+  return languages.getDiagnostics(Uri.file(path.join(root, MANIFEST_FILE)))
+    .some((diagnostic) => diagnostic.severity === DiagnosticSeverity.Error);
 }
 
 /** A project suite's Test Explorer label: its `[project] name`, else its folder's ([TESTING-VSCODE]). */

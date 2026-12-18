@@ -134,16 +134,17 @@ fn last_line(comment: &Comment) -> u32 {
 }
 
 fn joined<'c>(block: impl IntoIterator<Item = &'c Comment>, scope: DocScope) -> Option<DocComment> {
-    let lines: Vec<&str> = block
+    let lines: Vec<String> = block
         .into_iter()
         .map(|comment| body(&comment.text))
         .collect();
-    (!lines.is_empty()).then(|| DocComment::new(lines.join("\n"), "", scope))
+    (!lines.is_empty()).then(|| crate::docparse::parse_doc(&lines.join("\n"), scope))
 }
 
-fn body(text: &str) -> &str {
-    text.strip_prefix("///").map_or_else(
-        || text.trim_start_matches("/**").trim_end_matches("*/").trim(),
-        str::trim,
-    )
+fn body(text: &str) -> String {
+    if text.trim_start().starts_with("///") {
+        crate::docparse::strip_slash_doc_line(text).to_owned()
+    } else {
+        crate::docparse::clean_block_doc(text)
+    }
 }

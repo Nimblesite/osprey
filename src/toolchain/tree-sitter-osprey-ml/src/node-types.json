@@ -407,6 +407,10 @@
           "named": true
         },
         {
+          "type": "field_update",
+          "named": true
+        },
+        {
           "type": "handler_expression",
           "named": true
         },
@@ -690,6 +694,32 @@
           }
         ]
       }
+    }
+  },
+  {
+    "type": "field_update",
+    "named": true,
+    "fields": {
+      "record": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "field_access",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "field_assignments",
+          "named": true
+        }
+      ]
     }
   },
   {
@@ -1241,6 +1271,10 @@
         },
         {
           "type": "field_access",
+          "named": true
+        },
+        {
+          "type": "field_update",
           "named": true
         },
         {
@@ -1936,6 +1970,10 @@
       "types": [
         {
           "type": "field_access",
+          "named": true
+        },
+        {
+          "type": "field_update",
           "named": true
         },
         {

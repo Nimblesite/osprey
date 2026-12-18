@@ -2,9 +2,9 @@
 //! under `.osprey/packages`, else a workspace package beside the one naming it.
 //! Implements [PACKAGE-WORKSPACE].
 
-use crate::discipline::{locate, INSTALL_ROOT};
+use crate::discipline::{locate, LockDigests, INSTALL_ROOT};
 use crate::manifest_codec as codec;
-use crate::ProjectConfig;
+use crate::{ProjectConfig, ProjectError};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -14,16 +14,24 @@ use std::path::{Path, PathBuf};
 /// touched, and neither is a package whose manifest declares `[discipline]`: a
 /// checker is a program the compiler builds and runs, never source it compiles
 /// into the project, however the package client installed it.
-pub(crate) fn adopt(root: &Path, config: &mut ProjectConfig) {
+pub(crate) fn adopt(root: &Path, config: &mut ProjectConfig) -> Result<(), Vec<ProjectError>> {
+    let locked = LockDigests::load(root).map_err(|error| vec![error])?;
     let mut pending = config.dependencies.clone();
     let mut seen = BTreeSet::new();
+    let mut errors = Vec::new();
     while let Some(dependency) = pending.pop() {
         if !seen.insert(dependency.name.clone()) || dependency.path.is_some() {
             continue;
         }
-        let Some((prefix, sibling)) =
-            release(root, &dependency.name).or_else(|| sibling(root, &dependency.name))
-        else {
+        let found = match release(root, &dependency.name, locked.as_ref()) {
+            Ok(Some(found)) => Some(found),
+            Ok(None) => sibling(root, &dependency.name),
+            Err(error) => {
+                errors.push(error);
+                continue;
+            }
+        };
+        let Some((prefix, sibling)) = found else {
             continue;
         };
         if sibling.discipline.is_some() {
@@ -39,14 +47,33 @@ pub(crate) fn adopt(root: &Path, config: &mut ProjectConfig) {
         extend(&mut config.dart_sources, &prefix, &sibling.dart_sources);
         pending.extend(sibling.dependencies);
     }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors)
+    }
 }
 
 /// The installed release of `key` and its manifest, as a path relative to `root`.
-fn release(root: &Path, key: &str) -> Option<(PathBuf, ProjectConfig)> {
-    let directory = locate(root, key)?;
+fn release(
+    root: &Path,
+    key: &str,
+    locked: Option<&LockDigests>,
+) -> Result<Option<(PathBuf, ProjectConfig)>, ProjectError> {
+    let Some(directory) = locate(root, key, locked)? else {
+        return Ok(None);
+    };
     let manifest = directory.join("osprey.toml");
-    let config = ProjectConfig::parse(&std::fs::read_to_string(&manifest).ok()?, &manifest).ok()?;
-    Some((directory.strip_prefix(root).ok()?.to_path_buf(), config))
+    let Some(text) = std::fs::read_to_string(&manifest).ok() else {
+        return Ok(None);
+    };
+    let Some(config) = ProjectConfig::parse(&text, &manifest).ok() else {
+        return Ok(None);
+    };
+    let Some(prefix) = directory.strip_prefix(root).ok() else {
+        return Ok(None);
+    };
+    Ok(Some((prefix.to_path_buf(), config)))
 }
 
 /// The directory named by the key's last segment beside `root`, when its
@@ -71,13 +98,13 @@ fn sibling(root: &Path, key: &str) -> Option<(PathBuf, ProjectConfig)> {
 
 /// `[package].name`, which the compiler otherwise leaves to the package client.
 fn package_key(manifest: &str) -> Option<String> {
-    let mut section = "";
-    for line in manifest.lines().map(str::trim) {
+    let mut section = String::new();
+    for (_, line) in codec::logical_lines(manifest) {
         if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
-            section = name.trim();
+            section = name.trim().to_string();
         } else if section == "package"
             && let Some(("name", value)) =
-                codec::split_assignment(line).map(|(key, value)| (key.trim(), value.trim()))
+                codec::split_assignment(&line).map(|(key, value)| (key.trim(), value.trim()))
         {
             return codec::parse_string(value).ok();
         }

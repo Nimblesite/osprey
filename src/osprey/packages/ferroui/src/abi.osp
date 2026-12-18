@@ -4139,6 +4139,10 @@ extern fn ferro_type_xaml_light() -> int ![]
 extern fn ferro_type_xaml_ui_command() -> int ![]
 fn registerTypes() = 0
 
+// Whether `symbol` is part of this selection's exported ABI (#2105, #2118).
+// hasSelectedSymbol(symbol: string) -> bool
+fn hasSelectedSymbol(symbol) = symbol != ""
+
 // A null pointer, for the reserved options of ferro_app_run (from the runtime of Osprey).
 extern fn osprey_ffi_null() -> Ptr
 

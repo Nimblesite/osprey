@@ -28,6 +28,9 @@ impl Checker {
         if self.callback_arity_mismatch(fname.as_deref(), &ft, arguments) {
             return self.ctx.fresh();
         }
+        if self.min_max_named(fname.as_deref(), named, env) {
+            return self.ctx.fresh();
+        }
         if fname.as_deref() == Some("httpListen") && !arguments.is_empty() && !named.is_empty() {
             return self.infer_timed_http_listen(&ft, arguments, named, env);
         }

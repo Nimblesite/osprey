@@ -7,7 +7,7 @@ import * as os from "os";
 import * as path from "path";
 import * as sinon from "sinon";
 import * as vscode from "vscode";
-import { ModuleExplorerProvider, projectChildren, type ProjectNode } from "../../client/src/module-explorer";
+import { ModuleExplorerProvider, projectChildren, type ModuleNode, type ProjectNode } from "../../client/src/module-explorer";
 import { renderFrame } from "../../client/src/osprey-ui/frame";
 import { renderShown } from "../../client/src/osprey-ui/webview/render";
 import { FLAGS, type Control, type Shown } from "../../client/src/osprey-ui/webview/rows";
@@ -79,7 +79,7 @@ suite("Extension Workflows", () => {
         ],
       },
     }, { ok: { direct: [], packages: [], findings: [] } });
-    const ns = rows[0]!;
+    const ns = rows[1]!;
     assert.strictEqual(ns.children?.[0]?.icon, "symbol-misc");
     const tree = makeProvider("/demo", "/demo/a.osp");
     tree.filterBy("zz_no_match");
@@ -94,15 +94,29 @@ suite("Extension Workflows", () => {
     const sandbox = sinon.createSandbox();
     try {
       const tree = makeProvider(dir, file);
-      sandbox.stub(vscode.commands, "executeCommand").callThrough()
-        .withArgs("vscode.executeHoverProvider", sinon.match.any, sinon.match.any)
-        .onFirstCall().resolves([{ contents: ["plain hover text"] } as unknown as vscode.Hover])
-        .onSecondCall().resolves([]);
+      const hover = sandbox.stub(vscode.commands, "executeCommand").callThrough()
+        .withArgs("vscode.executeHoverProvider", sinon.match.any, sinon.match.any);
+      hover.onFirstCall().resolves([{ contents: ["plain hover text"] } as unknown as vscode.Hover]).resolves([]);
       const node = { id: "s1", label: "alpha", icon: "symbol-function", tooltip: "fallback", location: { file, line: 1, column: 0 } };
-      assert.strictEqual(((await tree.resolveTreeItem(tree.getTreeItem(node), node)).tooltip as vscode.MarkdownString).value, "plain hover text");
-      assert.strictEqual((await tree.resolveTreeItem(tree.getTreeItem(node), node)).tooltip, "fallback");
+      const shown = async (row: ModuleNode) => (await tree.resolveTreeItem(tree.getTreeItem(row), row)).tooltip;
+      assert.strictEqual((await shown(node) as vscode.MarkdownString).value, "plain hover text");
+      assert.strictEqual((await shown(node) as vscode.MarkdownString).value, "plain hover text", "an unchanged file reuses its answer (#600)");
+      assert.strictEqual(hover.callCount, 1, "and asks the server once");
+      tree.refresh();
+      assert.strictEqual(await shown(node), "fallback", "a refresh asks again");
+      assert.strictEqual(hover.callCount, 2);
+
+      // A server that never answers still leaves the row its kind and name, in time (#600).
+      hover.resetBehavior();
+      hover.returns(new Promise<never>(() => undefined));
+      const slow = { ...node, id: "s0" };
+      const started = Date.now();
+      assert.strictEqual(await shown(slow), "fallback");
+      assert.ok(Date.now() - started < 2000, `answered after ${Date.now() - started} ms`);
+      hover.resetBehavior();
+      hover.resolves([]);
       const badLine = { ...node, id: "s2", location: { file, line: 99, column: 0 } };
-      assert.strictEqual((await tree.resolveTreeItem(tree.getTreeItem(badLine), badLine)).tooltip, "fallback");
+      assert.strictEqual(await shown(badLine), "fallback");
       const badLabel = { ...node, id: "s3", label: "missingName" };
       assert.strictEqual((await tree.resolveTreeItem(tree.getTreeItem(badLabel), badLabel)).tooltip, "fallback");
       const plain = { id: "p1", label: "Dependencies", tooltip: "kept" };

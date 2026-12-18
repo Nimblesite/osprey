@@ -10,7 +10,7 @@ use crate::error::TypeError;
 use crate::ty::names;
 use crate::ty::Scheme;
 use crate::ty::Type;
-use osprey_ast::Pattern;
+use osprey_ast::{Expr, MatchArm, Pattern};
 use std::collections::BTreeMap;
 
 impl Checker {
@@ -79,7 +79,6 @@ impl Checker {
         // matched as if wrapped in `Success`). This also lets validated record
         // constructions be matched without a real Result.
         if owner == names::RESULT {
-            self.reject_plain_result_default(fields, disc);
             self.bind_result_fields(name, fields, disc, local);
             return;
         }
@@ -252,32 +251,39 @@ impl Checker {
         }
     }
 
-    /// Bind the built-in `Result` pattern fields against `disc`: `value` is the
-    /// success payload (the discriminant itself when it is not a `Result` — the
-    /// match auto-wrap rule), `message` is the error payload.
     /// `?:` is an explicit Result handling operation, so it does NOT get the
     /// ordinary `Success`-arm auto-wrap: [PATTERN-RESULT-DEFAULT] states that
     /// its scrutinee must be a `Result` and that it "never reinterprets a plain
-    /// value as `Success`". Inheriting auto-wrap made `5 ?: -1` well-typed with
-    /// an unreachable fallback. Only the desugarer's unspellable payload binder
-    /// distinguishes the two, since both are a `Success`/`Error` match.
+    /// value as `Success`". Only the desugarer's unspellable payload binder
+    /// tells a `?:` match from a written `Success`/`Error` match. A rejected
+    /// `?:` reports once and yields its fallback, so the arms' mismatch and
+    /// exhaustiveness errors do not cascade from it (#648).
     ///
     /// An unresolved scrutinee is left alone: this checker unifies eagerly, so a
     /// type variable here may still become a `Result` later.
-    fn reject_plain_result_default(&mut self, fields: &[String], disc: &Type) {
+    pub(crate) fn plain_result_default<'a>(
+        &mut self,
+        arms: &'a [MatchArm],
+        disc: &Type,
+    ) -> Option<&'a Expr> {
+        let [ok, fallback] = arms else { return None };
+        let Pattern::Constructor { fields, .. } = &ok.pattern else {
+            return None;
+        };
         if !fields
             .iter()
             .any(|f| f == osprey_ast::RESULT_DEFAULT_PAYLOAD)
         {
-            return;
+            return None;
         }
         let pruned = self.ctx.expose_settled(disc);
         if is_result(&pruned) || matches!(pruned, Type::Var(_)) {
-            return;
+            return None;
         }
         self.errors.push(TypeError::new(format!(
-            "`?:` needs a Result on its left, found {pruned}"
+            "`?:` needs a `Result` on its left, but this is `{pruned}`. Match on its cases instead, or make the left side a `Result`."
         )));
+        Some(&fallback.body)
     }
 
     /// The payload a `Success`/`Error` pattern matches: the success value or
@@ -323,6 +329,9 @@ impl Checker {
         (ok, err)
     }
 
+    /// Bind the built-in `Result` pattern fields against `disc`: `value` is the
+    /// success payload (the discriminant itself when it is not a `Result`: the
+    /// match auto-wrap rule), `message` is the error payload.
     fn bind_result_fields(
         &mut self,
         variant: &str,

@@ -4,7 +4,9 @@ mod on_disk {
     /// Sites are located by their source text rather than by line number: they
     /// live in demo projects edited for their own reasons, and a hard-coded
     /// line makes an unrelated comment fail these tests.
-    const CREDIT_PERFORM: &str = "credit id cents note";
+    /// Talon's routes perform `Store.credit`; its ledger handles it in this arm.
+    const CREDIT_CALL: &str = "Ledger::Store.credit m.account";
+    const CREDIT_ARM: &str = "credit id cents note";
     const CREDIT_OPERATION: &str = "credit";
     /// osprey-examples' `tensor_backends/model/backends.osp` (cloned by `make _checkout_examples`) declares `Tensor`; cpu.osp and gpu.osp
     /// discharge it once each, and model.osp performs it. All four are
@@ -101,8 +103,14 @@ mod on_disk {
             .collect()
     }
 
+    /// Where `routes.ospml` performs `credit`, on the operation's name.
+    fn credit_call(source: &str) -> (u32, u32) {
+        let (line, column, _, _) = span_in(source, CREDIT_CALL, CREDIT_OPERATION);
+        (line, column)
+    }
+
     fn credit_hover(source: &str, uri: &str) -> String {
-        let (line, column) = locate(source, CREDIT_PERFORM);
+        let (line, column) = credit_call(source);
         let parsed = osprey_syntax::parse_program_for_path(uri, source);
         operation_hover(
             &parsed.program,
@@ -127,7 +135,7 @@ mod on_disk {
             &hover,
             &["bank::Ledger::Store.credit", "(int, int, string) => int"],
         );
-        let (line, column) = locate(&source, CREDIT_PERFORM);
+        let (line, column) = credit_call(&source);
         let locations = crate::test_support::implementations(
             &source,
             &uri,
@@ -139,7 +147,7 @@ mod on_disk {
         let handler = locations.first().expect("one Store.credit handler");
         assert!(handler.uri.ends_with("store/ledger.ospml"), "{handler:?}");
         let (ledger, _) = example_source("talon/backend/store/ledger.ospml");
-        let (line, column) = locate(&ledger, CREDIT_PERFORM);
+        let (line, column) = locate(&ledger, CREDIT_ARM);
         let end = column.saturating_add(width(CREDIT_OPERATION));
         assert_eq!(handler.span, (line, column, line, end));
     }

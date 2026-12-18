@@ -225,6 +225,17 @@ suite("Project suites in the Test Explorer", () => {
     assert.strictEqual(read.entry, "src/main.osp");
     assert.deepStrictEqual(read.sourceRoots, ["src", "../lib"]);
     assert.deepStrictEqual(read.dependencies, ["@osprey/json", "@osprey/xml"]);
+    assert.deepStrictEqual(read.constraints, { "@osprey/json": "epoch 1, release 0.1.0 or later", "@osprey/xml": "epoch 1" });
     assert.strictEqual(readManifest("[project]\nname = kit\n").projectName, undefined, "a bare word is no name");
+
+    // An array may span lines, with comments (holding quotes and brackets) and a trailing comma (#598).
+    const spread = readManifest([
+      "[project]", "source_roots = [", '  "src", # the app\'s "main" [code]', "  'lib',", "", "]", 'entry = "src/main.osp"',
+      "[dependencies]", '"@osprey/json" = { epoch = 2, min_release = 3 }',
+    ].join("\n"));
+    assert.deepStrictEqual(spread.sourceRoots, ["src", "lib"]);
+    assert.strictEqual(spread.entry, "src/main.osp", "the key after the array still reads");
+    assert.deepStrictEqual(spread.dependencies, ["@osprey/json"]);
+    assert.strictEqual(manifestOwnsSource(fixtures.path, spread, path.join(fixtures.path, "lib", "x.test.osp")), true);
   });
 });

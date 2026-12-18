@@ -102,6 +102,16 @@ test("the Guarantees guide quotes the CI-tested effects round trip, byte for byt
     .filter((line) => /^\s*(\/\/ @(requires|ensures)|export (effect|scale|share|quarter))/.test(line));
   expect(promises.length).toBeGreaterThanOrEqual(8);
   for (const line of promises) expect(guide, line).toContain(line);
+
+  // [#606] Every refused and multi-module snippet on /docs/guarantees/ runs in `make _test_disciplines`.
+  const bounded = path.resolve(__dirname, "../../../osprey/examples/disciplines/bounded_roundtrip");
+  const readBounded = (file) => fs.readFileSync(path.join(bounded, file), "utf8").trim();
+  expect(guide, "multi-module caller").toContain(readBounded("src/main.ospml"));
+  for (const mutant of ["guard-unknown", "builtins-unknown", "const-unknown", "rebind-contract", "index-contract"]) {
+    expect(guide, `${mutant} source`).toContain(readBounded(`mutants/${mutant}.ospml.rejected`));
+    const expected = readBounded(`mutants/${mutant}.expectedoutput`).replace(/^target\/disciplines\/bounded_roundtrip\/src\//gm, "");
+    expect(guide, `${mutant} diagnostic`).toContain(expected);
+  }
 });
 
 test("plain text code blocks show their angle brackets on every page", () => {

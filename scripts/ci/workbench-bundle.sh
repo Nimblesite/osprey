@@ -30,6 +30,13 @@ released() {
   fetched "$url/$4" "$FOLDER/$4" "$(awk -v name="$4" '$2 == name { print $1 }' "$FOLDER/SHA256SUMS")"
   case "$4" in *.zip) unzip -oq "$FOLDER/$4" -d "$FOLDER";; *) tar -xzf "$FOLDER/$4" -C "$FOLDER";; esac
 }
+# launcher <tag> <asset>: Osprey Native publishes one checksum per tarball, so each platform's tarball is
+# pinned by its own digest (launcher_<platform>=) and unpacked into $FOLDER once it checks out.
+launcher() {
+  FOLDER="$WORK/osprey-native/$1"
+  fetched "https://github.com/Nimblesite/osprey-native/releases/download/$1/$2" "$FOLDER/$2" "$(pinned "launcher_$PLATFORM")"
+  tar -xzf "$FOLDER/$2" -C "$FOLDER"
+}
 case "$(uname -s)-$(uname -m)" in
   Darwin-arm64) PLATFORM=darwin-arm64 ZIP=tar.gz EXE= ;;
   Linux-x86_64) PLATFORM=linux-x64 ZIP=tar.gz EXE= ;;
@@ -53,7 +60,7 @@ CLIENT=$(pinned client); LAUNCHER=$(pinned launcher)
 if [ -n "${OSPREY_PKG:-}" ]; then PKG="$OSPREY_PKG"
 else released osprey-packages "$CLIENT" client_sums "osprey-pkg-$CLIENT-$PLATFORM.$ZIP"; PKG="$FOLDER/osprey-pkg-$CLIENT-$PLATFORM/osprey-pkg$EXE"; fi
 if [ -n "${OSPREY_NATIVE:-}" ]; then NATIVE="$OSPREY_NATIVE"
-else released osprey-native "$LAUNCHER" launcher_sums "osprey-native-${LAUNCHER#v}-$PLATFORM.tar.gz"; NATIVE="$FOLDER/osprey-native$EXE"; fi
+else launcher "$LAUNCHER" "osprey-native-${LAUNCHER#v}-$PLATFORM.tar.gz"; NATIVE="$FOLDER/osprey-native$EXE"; fi
 export OSPREY_PKG="$PKG" OSPREY_BIN="$COMPILER" OSPREY_NATIVE_HOME="$WORK/native-home"
 PROJECT="$WORK/vsix"
 SCAFFOLD=$(mktemp -d); STAGE=$(mktemp -d); trap 'rm -rf "$SCAFFOLD" "$STAGE"' EXIT

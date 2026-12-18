@@ -44,8 +44,11 @@ impl Checker {
         // position (resolved against the final substitution in `infer_program`).
         // Implements [LSP-HOVER-VARIABLES]
         if let Some(p) = pos {
-            self.let_tys
-                .push(((self.current_fn.clone(), p), binding_ty.clone()));
+            self.let_tys.push((
+                (self.current_fn.clone(), p),
+                name.to_owned(),
+                binding_ty.clone(),
+            ));
         }
         if self.current_fn.is_none() {
             let key = pos.map(|p| (p.line, p.column));

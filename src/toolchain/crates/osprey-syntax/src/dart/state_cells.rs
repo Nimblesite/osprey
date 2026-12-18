@@ -198,7 +198,7 @@ impl StateCells<'_> {
             name: format!("{}_{name}", self.class),
             type_params: Vec::new(),
             parameters,
-            return_type: ret.map(TypeExpr::named),
+            return_type: ret.map(super::synthetic_named),
             effects: Vec::new(),
             effect_tail: None,
             effect_row_present: false,

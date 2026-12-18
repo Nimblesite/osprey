@@ -18,6 +18,38 @@ async fn formatting_reindents_the_open_document() {
         .request(91, "textDocument/formatting", text_doc(URI))
         .await;
     assert_eq!(resp2.result, Some(Value::Array(Vec::new())));
+
+    // A file the formatter cannot read says so, naming the line, instead of a
+    // silent null that leaves the editor doing nothing (#607).
+    for (id, broken, line) in [
+        (92, "fn main() = {\nprint(1\n", "line 1"),
+        (93, "fn main() = {\n    print(1)\n}\nlet = 5\n", "line 4"),
+    ] {
+        let _broken = h.open(broken).await;
+        let failed = h
+            .request(id, "textDocument/formatting", text_doc(URI))
+            .await;
+        assert!(failed.result.is_none(), "{failed:?}");
+        let message = failed
+            .error
+            .as_ref()
+            .map_or_else(String::new, |e| e.message.clone());
+        assert!(
+            message.starts_with("Format Document left this file unchanged: ")
+                && message.contains(line)
+                && message.ends_with("Fix that line, then format again.")
+                && !message.contains(".."),
+            "{message}"
+        );
+    }
+    // The formatter refusing its own output is no line of the author's.
+    let declined = format_failure(&[osprey_fmt::DECLINED.to_owned()]);
+    assert!(
+        declined.starts_with("Format Document left this file unchanged: formatter declined")
+            && !declined.contains("Fix that line")
+            && !declined.contains(".."),
+        "{declined}"
+    );
     h.shutdown_and_exit().await;
 }
 

@@ -1,4 +1,5 @@
 ok 1 - nested match arms that all tail-return still join
 ok 2 - closure in a nested match arm keeps its concrete instantiation
-1..2
-# tests=2 passed=2 failed=0 skipped=0
+ok 3 - a generic function selected by a conditional is specialised
+1..3
+# tests=3 passed=3 failed=0 skipped=0

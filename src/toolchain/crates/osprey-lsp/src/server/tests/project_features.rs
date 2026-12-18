@@ -416,7 +416,9 @@ async fn analysis_scope_setting_turns_project_inference_off_and_on() -> Fallible
     let function = crate::test_support::col_of(logo, 3, "segment");
     for (id, scope, binder_type, signature) in [
         (910, None, "x : float", "List<float> -> ui::PathStep"),
-        (920, Some("file"), "x : _", "_ -> _"),
+        // Checked alone, the file still proves `row` is a list; only what
+        // another file fixes stays a hole (#696: it was all holes before).
+        (920, Some("file"), "x : _", "List<_> -> _"),
         (
             930,
             Some("project"),

@@ -130,7 +130,7 @@ fn run_example(
         .sources
         .get(source_index)
         .ok_or("documentation source is missing")?;
-    let parsed = osprey_syntax::parse_program_with_flavor(&example.code, source.flavor);
+    let parsed = parse_example(sources, source, &example.code)?;
     if crate::report_syntax_errors(name, &parsed.errors) {
         return Err("documentation example contains syntax errors".into());
     }
@@ -159,4 +159,43 @@ fn run_example(
     let checked = synthesize::reachable(synthesized.checked, &own);
     let input = CompilationInput::doctest(name, source, checked, warnings);
     execute::check(cli, &input, synthesized.backend, example)
+}
+
+/// Parse one doctest snippet in its owning source's flavor. Dart examples lower
+/// alongside the project's Dart sources so class constructors and methods in
+/// scope resolve through the same `ProjectIndex` (#692).
+fn parse_example(
+    sources: &SourceSet,
+    source: &osprey_project::SourceFile,
+    code: &str,
+) -> Result<osprey_syntax::Parsed, String> {
+    if source.flavor != osprey_syntax::Flavor::Dart {
+        return Ok(osprey_syntax::parse_program_with_flavor(
+            code,
+            source.flavor,
+        ));
+    }
+    let mut batch: Vec<_> = sources
+        .sources
+        .iter()
+        .filter(|file| file.flavor == osprey_syntax::Flavor::Dart)
+        .map(|file| (file.source.as_str(), None))
+        .collect();
+    batch.push((code, None));
+    let mut parsed = osprey_syntax::parse_dart_library_batch(&batch, None)
+        .files
+        .pop()
+        .ok_or("Dart documentation example produced no syntax output")?;
+    strip_dart_bundled(&mut parsed.program);
+    Ok(parsed)
+}
+
+fn strip_dart_bundled(program: &mut osprey_ast::Program) {
+    program.statements.retain(|stmt| {
+        !matches!(
+            stmt,
+            osprey_ast::Stmt::Namespace { name, .. }
+                if name.label() == osprey_syntax::DART_BUNDLED_NAMESPACE
+        )
+    });
 }

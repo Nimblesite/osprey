@@ -53,7 +53,9 @@ pub(crate) fn actions(
                 .iter()
                 .filter(|diagnostic| overlaps(range, diagnostic.range))
                 .filter_map(|diagnostic| {
-                    import_removal(uri, version.get(), &source, vfs.encoding(), diagnostic)
+                    import_removal(uri, version.get(), &source, vfs.encoding(), diagnostic).or_else(
+                        || indent_fix(uri, version.get(), &source, vfs.encoding(), diagnostic),
+                    )
                 }),
         );
     }
@@ -111,6 +113,36 @@ fn import_removal(
         edits: vec![TextChange {
             range: (start, 0, end + 1, 0),
             new_text: String::new(),
+        }],
+    })
+}
+
+/// Re-indent a line written deeper than one that opens no block to the indent
+/// its diagnostic names ([LSP-CODE-ACTIONS-INDENT], #607).
+fn indent_fix(
+    uri: &DocumentUri,
+    version: i32,
+    source: &str,
+    encoding: PositionEncoding,
+    diagnostic: &Diagnostic,
+) -> Option<CodeAction> {
+    let (_, spaces) = diagnostic
+        .message
+        .strip_suffix(" spaces).")?
+        .rsplit_once(osprey_syntax::DEEPER_LINE_FIX)?;
+    let spaces: usize = spaces.parse().ok()?;
+    let line = diagnostic.range.0;
+    let text = source.lines().nth(usize::try_from(line).ok()?)?;
+    let indent = measure(text, encoding) - measure(text.trim_start(), encoding);
+    Some(CodeAction {
+        title: "Line it up with the line before it",
+        kind: "quickfix",
+        uri: uri.as_str().to_string(),
+        version,
+        diagnostics: vec![diagnostic.clone()],
+        edits: vec![TextChange {
+            range: (line, 0, line, indent),
+            new_text: " ".repeat(spaces),
         }],
     })
 }

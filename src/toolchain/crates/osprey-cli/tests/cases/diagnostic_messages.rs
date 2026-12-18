@@ -243,11 +243,29 @@ fn unknown_variant_field() -> Mistake {
     }
 }
 
+/// `min` and `max` take exactly two values in every flavor; the message names
+/// the two-argument form and how to compare more ([BUILTIN-MIN-MAX-TYPE]).
+fn min_max_argument_count() -> Mistake {
+    Mistake {
+        name: "min_max_argument_count",
+        sources: [
+            ml("print(\"${min(1, 2, 3)}\")\n"),
+            ml("print \"${min 1 2 3}\"\n"),
+            py("print(f\"{min(1, 2, 3)}\")\n"),
+            ts("print(`${min(1, 2, 3)}`);\n"),
+        ],
+        positions: ["1:0", "1:0", "2:0", "2:0"],
+        message: "`min` compares exactly two values, but this call passes 3. Write `min(a, b)`, and nest calls to compare more: `min(a, min(b, c))`.",
+        warning: false,
+    }
+}
+
 fn mistakes() -> Vec<Mistake> {
     vec![
         type_mismatch(),
         unknown_name(),
         wrong_argument_count(),
+        min_max_argument_count(),
         not_a_function(),
         unhandled_arithmetic(),
         unhandled_effect(),
@@ -415,4 +433,81 @@ fn argument_counts_read_as_plain_english() {
         );
         assert_eq!(code, 1, "{call}\n{output}");
     }
+}
+
+/// Python spells `min` and `max` with one iterable or with `key=` and
+/// `default=`; Osprey's builtins take two values, so each Python-only form
+/// names what it passed and the two-argument form ([BUILTIN-MIN-MAX-TYPE]).
+/// A program that defines its own `min` keeps its own.
+#[test]
+fn python_min_and_max_forms_name_the_two_argument_form() {
+    let scratch = Scratch::new("python_min_max");
+    for (call, message) in [
+        ("max([1, 2])", "`max` compares exactly two values, but this call passes 1 value. Write `max(a, b)`, and nest calls to compare more: `max(a, max(b, c))`."),
+        ("min(1, 2, key=abs)", "`min` takes no named arguments, but this call passes `key=`. Write `min(a, b)` with two values of one numeric type."),
+        ("max(1, 2, default=0)", "`max` takes no named arguments, but this call passes `default=`. Write `max(a, b)` with two values of one numeric type."),
+    ] {
+        assert_well_formed(call, message);
+        let (code, output) = check(&scratch, "py", &py(&format!("print(f\"{{{call}}}\")\n")));
+        assert_eq!(code, 1, "{call}: {output}");
+        assert!(output.contains(&format!("main.py:2:0: {message}")), "{call}: {output}");
+    }
+    let own = py("def min(a, b, c):\n    return f\"{a}{b}{c}\"\n\nprint(f\"{min(1, 2, 3)}\")\n");
+    let (code, output) = check(&scratch, "py", &own);
+    assert_eq!(
+        code, 0,
+        "a program's own `min` is not the builtin: {output}"
+    );
+}
+
+/// A wrong indent reports where it is, and never "remove `export`" advice on
+/// the correct lines after it: the broken indent ended the module early, so
+/// that advice would break working code (#607). A namespace's own redundant
+/// `export`, in a file that parses, still gets it.
+#[test]
+fn a_wrong_indent_never_advises_removing_a_needed_export() {
+    let scratch = Scratch::new("ml_indent_export");
+    let advice =
+        "Namespace declarations are already public, so `export` is not needed here. Remove it.";
+    for deep in [
+        "        export walk n = match n >= 1\n        true => 0\n        false => 1\n",
+        "        export walk n = 1\n",
+    ] {
+        let source = format!(
+            "namespace demo\n\nmodule M\n    a = 1\n{deep}\n    export b = 2\n    export c = 3\n"
+        );
+        let (code, output) = check(&scratch, "ospml", &source);
+        assert_eq!(code, 1, "{output}");
+        assert!(
+            output.contains("main.ospml:5:"),
+            "the error is at the wrong indent: {output}"
+        );
+        assert!(
+            !output.contains(advice),
+            "no export advice after a syntax error: {output}"
+        );
+        assert_eq!(
+            output.matches("main.ospml:").count(),
+            1,
+            "one error for one wrong indent: {output}"
+        );
+        let deeper = "main.ospml:5:8: This line is indented deeper than the line before it, which does not open a block. Line it up with the line before it (4 spaces).";
+        assert!(
+            output.contains(deeper),
+            "the error names the indent it expected: {output}"
+        );
+        assert_well_formed("deeper", deeper.trim_start_matches("main.ospml:5:8: "));
+    }
+    // At the top level the expected indent is none.
+    let (_, top) = check(&scratch, "ospml", "a = 1\n    b = 2\n");
+    assert!(
+        top.contains("main.ospml:2:4: This line is indented deeper than the line before it, which does not open a block. Line it up with the line before it (0 spaces)."),
+        "{top}"
+    );
+    let (code, output) = check(&scratch, "ospml", "namespace demo\n\nexport b = 2\n");
+    assert_eq!(code, 1, "{output}");
+    assert!(
+        output.contains(&format!("main.ospml:3:0: {advice}")),
+        "{output}"
+    );
 }

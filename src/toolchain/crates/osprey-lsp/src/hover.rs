@@ -41,6 +41,9 @@ pub(crate) fn hover(
     enc: PositionEncoding,
     project: &workspace::View,
 ) -> Option<String> {
+    if let Some(hov) = guarantee::guarantee_hover(text, line) {
+        return Some(hov);
+    }
     let siblings = &project.siblings;
     let word = word_under(text, line, character, enc)?;
     let flavor = project.flavor(path, text);
@@ -73,15 +76,31 @@ pub(crate) fn hover(
     if let Some(hov) = binder_hover(text, &doc, flavor, &word, (line, character), enc) {
         return Some(hov);
     }
-    match best_match(&symbols, &word, line) {
-        Some(sym) => Some(symbol_hover(sym, &doc, flavor)),
+    let answer = match best_match(&symbols, &word, line) {
+        Some(sym) => Some(
+            [
+                Some(symbol_hover(sym, &doc, flavor)),
+                sym.position
+                    .and_then(|at| guarantee::declared(text, at.line)),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join("\n\n"),
+        ),
         None => crate::features::variants::hover(&program.statements, &word, flavor)
             .or_else(|| builtin_doc(word.rsplit("::").next().unwrap_or(&word), flavor))
             .or_else(|| written_hover(&symbols, &word, line, &doc, flavor))
             .or_else(|| project_hover(project, &word, flavor))
             .or_else(|| project_variant_hover(siblings, &word, flavor))
-            .or_else(|| keyword_hover(&word, flavor)),
-    }
+            // A word in a comment or a string is prose, never a keyword (#604).
+            .or_else(|| {
+                (!crate::text::in_prose(text, (line, character), enc, flavor))
+                    .then(|| keyword_hover(&word, flavor))
+                    .flatten()
+            }),
+    };
+    guarantee::with_parameter_range(answer, text, &symbols, &word, line, flavor)
 }
 
 /// A match-arm pattern binder or lambda parameter, where it is bound and where
@@ -111,7 +130,14 @@ fn project_hover(project: &workspace::View, word: &str, flavor: Flavor) -> Optio
     project.siblings.iter().find_map(|sibling| {
         let symbols = collect_all_symbols(&sibling.program);
         let found = symbols.iter().find(|s| symbol_matches(s, word))?;
-        Some(symbol_hover(found, &project.typed_sibling(sibling), flavor))
+        let hover = symbol_hover(found, &project.typed_sibling(sibling), flavor);
+        let guarantees = found
+            .position
+            .and_then(|at| guarantee::declared(&sibling.source, at.line));
+        Some(match guarantees {
+            Some(listed) => format!("{hover}\n\n{listed}"),
+            None => hover,
+        })
     })
 }
 
@@ -183,8 +209,11 @@ fn resolve_link(
 /// and should not be shown it. Implements [LSP-FLAVOR-RENDER], [FLAVOR-ML-FN].
 fn symbol_hover(s: &SymbolInfo, doc: &Typed<'_>, flavor: Flavor) -> String {
     let filled = inferred_symbol(s, doc);
-    let code = match (filled.kind, &filled.signature) {
-        (_, Some(sig)) => sig.clone(),
+    let declared = (filled.kind == SymbolKind::Type)
+        .then(|| crate::features::variants::type_declaration(&doc.program.statements, &filled.name))
+        .flatten();
+    let code = match (filled.kind, declared.or_else(|| filled.signature.clone())) {
+        (_, Some(sig)) => sig,
         (SymbolKind::Namespace | SymbolKind::Module | SymbolKind::Signature, None) => {
             format!("{} {}", filled.kind.as_str(), filled.name)
         }
@@ -322,6 +351,7 @@ fn inferred_parameter(doc: &Typed<'_>, function: &SymbolInfo, index: usize) -> O
     Some(Inferred::rendered(ty))
 }
 
+pub(crate) mod guarantee;
 #[cfg(test)]
 mod signature_tests;
 #[cfg(test)]

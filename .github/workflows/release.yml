@@ -477,11 +477,17 @@ jobs:
 
             def install
               bin.install "osprey"
-              lib.install Dir["lib*.a"]
+              lib.install Dir["lib*.a", "lib*.bc", "lib*.so"]
+              pkgshare.install "wasi-shim.mjs", "proof-tools"
             end
 
             test do
               assert_match "osprey ${VERSION}", shell_output("#{bin}/osprey --version")
+              assert_predicate lib/"libosprey_runtime_klee_gc.bc", :exist?
+              assert_predicate lib/"libosprey_runtime_klee_arc.bc", :exist?
+              assert_predicate lib/"libosprey_gc_roots.so", :exist?
+              assert_predicate pkgshare/"wasi-shim.mjs", :exist?
+              assert_predicate pkgshare/"proof-tools/ir_lean", :executable?
             end
           end
           RUBY

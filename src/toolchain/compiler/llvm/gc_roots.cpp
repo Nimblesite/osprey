@@ -167,8 +167,17 @@ SmallVector<Instruction *, 128> snapshotBody(const Function &F) {
   return Original;
 }
 
+// `swifterror` arguments and allocas only carry tagged integer error sentinels
+// (`%__arith_err`, `%__local_arith_err`), and LLVM forbids storing them as
+// values or passing them to `ptrtoint` (#637).
+bool isSwiftErrorValue(const Value *V) {
+  if (const auto *A = dyn_cast<Argument>(V)) return A->hasSwiftErrorAttr();
+  if (const auto *AI = dyn_cast<AllocaInst>(V)) return AI->isSwiftError();
+  return false;
+}
+
 void noteSlot(SlotPlan &P, Value *V, const DataLayout &DL) {
-  if (V->use_empty() || !isRootWordType(V->getType()) || P.index.count(V)) return;
+  if (V->use_empty() || isSwiftErrorValue(V) || !isRootWordType(V->getType()) || P.index.count(V)) return;
   if (DL.getTypeAllocSize(V->getType()).getKnownMinValue() < DL.getPointerSize()) return;
   P.index[V] = P.values.size();
   P.values.push_back(V);
@@ -195,7 +204,7 @@ bool validateAlloca(const AllocaInst &AI, const Function &F, const DataLayout &D
 bool planAllocas(Function &F, const DataLayout &DL, unsigned SlotCount, ArrayRef<Instruction *> Original, AllocaPlan &Out) {
   for (Instruction *I : Original) {
     auto *AI = dyn_cast<AllocaInst>(I);
-    if (!AI) continue;
+    if (!AI || AI->isSwiftError()) continue;
     if (!validateAlloca(*AI, F, DL)) return false;
     Out.index[AI] = SlotCount + Out.items.size();
     Out.items.push_back(AI);
@@ -297,7 +306,7 @@ void spillDefinitions(ArrayRef<Instruction *> Original, const FunctionPlan &P) {
     if (!Next || (I->getType()->isVoidTy() && !isa<AllocaInst>(I))) continue; // a terminator never defines a word
     IRBuilder<> B(Next);
     spill(B, I, P);
-    if (auto *AI = dyn_cast<AllocaInst>(I)) publishAllocaRange(B, AI, P);
+    if (auto *AI = dyn_cast<AllocaInst>(I); AI && P.allocas.index.count(AI)) publishAllocaRange(B, AI, P);
   }
 }
 

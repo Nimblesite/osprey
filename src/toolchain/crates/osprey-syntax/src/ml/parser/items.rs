@@ -1,4 +1,5 @@
 //! ML items parsing.
+use super::super::token::keyword_cannot_name;
 use super::{
     keyword_spelling, MlItem, MlModuleKind, MlSig, MlTypeParam, Parser, Position, Stage, TokKind,
     STATIC_STAGE_KEYWORD,
@@ -80,9 +81,7 @@ impl Parser<'_> {
             TokKind::Ident(_) => self.ident_item(),
             kind if self.at_keyword_named_binding() => {
                 let word = keyword_spelling(kind).unwrap_or_default();
-                self.error(format!(
-                    "`{word}` is a reserved word and cannot name a binding; choose another name"
-                ));
+                self.error(keyword_cannot_name(word));
                 None
             }
             _ => Some(self.expr_item()),
@@ -153,10 +152,24 @@ impl Parser<'_> {
     }
 
     /// `mut name = body` → a mutable binding.
+    /// The name a binding declares. A keyword there is reported once, at the
+    /// name, and read as that name so the rest of the line still parses
+    /// (#643, [FLAVOR-ML-BIND]).
+    fn binding_name(&mut self) -> Option<String> {
+        match keyword_spelling(self.peek()) {
+            Some(word) => {
+                self.error(keyword_cannot_name(word));
+                self.advance();
+                Some(word.to_owned())
+            }
+            None => self.ident(),
+        }
+    }
+
     pub(in crate::ml) fn mut_binding(&mut self) -> Option<MlItem> {
         let pos = self.pos();
         self.advance(); // `mut`
-        let name = self.ident()?;
+        let name = self.binding_name()?;
         let _ = self.expect_eq();
         let body = self.body_after_eq();
         Some(MlItem::Binding {

@@ -5,8 +5,11 @@
 
 mod bindings;
 mod cells;
+mod expected;
 use bindings::gen_bind;
 use cells::{gen_cell_define, gen_cell_store, gen_global_store};
+use expected::expected_fn_value;
+pub(crate) use expected::ExpectedFnValue;
 
 use crate::builder::{Codegen, FnSig};
 use crate::error::{CodegenError, Result};
@@ -216,44 +219,6 @@ fn generic_returned_lambda(cg: &Codegen, value: &Expr) -> Option<ReturnedLambda>
         (**lambda_body).clone(),
         *position,
     ))
-}
-
-fn factory_lambda_abi(
-    cg: &Codegen,
-    name: &str,
-    value: &Expr,
-    position: Option<Position>,
-) -> Option<(Vec<Position>, osprey_types::Type)> {
-    let callee = crate::expr::callee_name(value)?;
-    let (_, body, _) = cg.fn_defs.get(callee)?;
-    let mut lambdas = Vec::new();
-    returned_lambda_positions(body, &mut lambdas);
-    if lambdas.is_empty() {
-        return None;
-    }
-    let ty = cg
-        .prog
-        .let_type_named(cg.source_function.as_deref(), name, position)?
-        .clone();
-    crate::types::fn_value_concrete(&ty).then_some((lambdas, ty))
-}
-
-fn returned_lambda_positions(body: &Expr, positions: &mut Vec<Position>) {
-    match body {
-        Expr::Lambda {
-            position: Some(position),
-            ..
-        } => positions.push(*position),
-        Expr::Block {
-            value: Some(value), ..
-        } => returned_lambda_positions(value, positions),
-        Expr::Match { arms, .. } => {
-            for arm in arms {
-                returned_lambda_positions(&arm.body, positions);
-            }
-        }
-        _ => {}
-    }
 }
 
 /// Whether a generic returned lambda reads the producing call's parameters.

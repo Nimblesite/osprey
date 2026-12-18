@@ -1,0 +1,112 @@
+// The Module Explorer's Dependencies rows [EDITOR-MODULE-EXPLORER]: the package client's
+// `tree --graph` answer, parsed and shown as rows under a project.
+import type { Loaded, ModuleNode } from "./module-explorer";
+
+const NO_LOCK_CODE = "tree.no-lock";
+
+export function attach(parent: ModuleNode, build: (self: ModuleNode) => readonly ModuleNode[]): ModuleNode {
+  const self = parent as { children?: readonly ModuleNode[] };
+  self.children = build(parent);
+  return parent;
+}
+
+export function stateNode(parent: ModuleNode, key: string, label: string, detail: string, icon = "error"): ModuleNode {
+  return { id: `${parent.id}/${key}`, parent, label, description: detail, tooltip: detail, icon };
+}
+
+/** One package of `osprey-pkg tree --graph`, the editor's projection of the lock. */
+export interface LockedPackage {
+  readonly key: string;
+  readonly version: string;
+  readonly dependencies: readonly string[];
+  readonly findings: readonly string[];
+  readonly present: boolean;
+  /** The local checkout standing in for this release, when one does. */
+  readonly override?: string;
+}
+
+export interface PackageGraph {
+  readonly direct: readonly string[];
+  readonly packages: readonly LockedPackage[];
+  readonly findings: readonly string[];
+}
+
+const isTextList = (value: any): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === "string");
+
+function isLockedPackage(item: any): item is LockedPackage {
+  return typeof item?.key === "string" && typeof item?.version === "string" && typeof item?.present === "boolean" &&
+    isTextList(item?.dependencies) && isTextList(item?.findings) &&
+    (item?.override === undefined || typeof item.override === "string");
+}
+
+/** Reject anything but a complete graph, so a partial one cannot read as a safe dependency. */
+export function parsePackageGraph(text: string): PackageGraph | undefined {
+  try {
+    const graph = JSON.parse(text);
+    return isTextList(graph?.direct) && isTextList(graph?.findings) &&
+      Array.isArray(graph?.packages) && graph.packages.every(isLockedPackage)
+      ? { direct: graph.direct, packages: graph.packages, findings: graph.findings }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The version part of a row: the lock's version, else what the manifest asks for, else "not locked". */
+function versionParts(locked: LockedPackage | undefined, asked: string | undefined, role: string): string[] {
+  if (locked) return [locked.version, role];
+  return asked ? [asked, role, "not locked"] : ["not locked", role];
+}
+
+/** A dependency's hover: its lock state, its role, what was asked of it, where it comes from and what verification found (#497). */
+function packageHover(locked: LockedPackage | undefined, direct: boolean, asked: string | undefined, problems: readonly string[]): string {
+  return [
+    locked ? `Locked at ${locked.version}` : "Not locked",
+    direct ? "Direct dependency" : "Transitive dependency",
+    ...(asked ? [`Requires ${asked}`] : []),
+    ...(locked?.override ? [`Local checkout: ${locked.override}`] : []),
+    ...problems,
+  ].join("\n");
+}
+
+function packageNode(
+  owner: ModuleNode, key: string, graph: PackageGraph, ancestors: readonly string[], asked?: string,
+): ModuleNode {
+  const locked = graph.packages.find((item) => item.key === key);
+  const problems = [...(locked?.findings ?? []), ...(locked && !locked.present ? ["not installed"] : [])];
+  const node: ModuleNode = {
+    id: `${owner.id}/${key}`, parent: owner, label: key, packageKey: key, checkout: locked?.override,
+    // Only a real finding warns; an unlocked dependency is a state its description and hover state (#497).
+    icon: problems.length ? "warning" : "package",
+    color: problems.length ? undefined : "symbolIcon.packageForeground",
+    description: [
+      ...versionParts(locked, asked, ancestors.length ? "transitive" : "direct"),
+      ...(locked?.override ? [`local: ${locked.override}`] : []), ...problems,
+    ].join(" · "),
+    tooltip: packageHover(locked, !ancestors.length, asked, problems),
+  };
+  const trail = [...ancestors, key];
+  return attach(node, (self) => (locked?.dependencies ?? [])
+    .filter((next) => !trail.includes(next))
+    .map((next) => packageNode(self, next, graph, trail)));
+}
+
+/** A project's Dependencies rows; `asked` is what its manifest asks of each direct dependency (#597). */
+export function dependencyNodes(
+  self: ModuleNode, packages: Loaded<PackageGraph>, asked: Readonly<Record<string, string>> = {},
+): readonly ModuleNode[] {
+  if ("error" in packages) {
+    return [stateNode(self, "unavailable", "Dependencies unavailable", packages.error)];
+  }
+  const graph = packages.ok;
+  // A missing lock file is a normal state, and with nothing to lock no state at all (#597).
+  const states = graph.findings.filter((code) => code !== NO_LOCK_CODE || graph.direct.length)
+    .map((code) => code === NO_LOCK_CODE
+      ? stateNode(self, code, "No lock file", "Versions are unknown until the project is locked.", "info")
+      : stateNode(self, code, "Verification finding", code, "warning"));
+  const direct = graph.direct.map((key) => packageNode(self, key, graph, [], Object.prototype.hasOwnProperty.call(asked, key) ? asked[key] : undefined));
+  return states.length || direct.length
+    ? [...states, ...direct]
+    : [stateNode(self, "none", "No dependencies", "The package client reports none.", "info")];
+}

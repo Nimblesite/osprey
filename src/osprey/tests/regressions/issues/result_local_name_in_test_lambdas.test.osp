@@ -54,3 +54,31 @@ test("plain record local reuses name", fn() => {
         let decoded = Packet { tag: "raw", code: 9 }
         expect("${decoded.tag}:${toString(decoded.code)}", "raw:9")
 })
+
+// #669: an inline generic constructor is rendered at its full type, so a
+// payload-free variant inside it compares and prints by name, never as the
+// heap word of its singleton.
+
+/// Two payload-free variants.
+type Shade = Light | Dark
+
+/// A one-field generic record.
+type Box<T> = { held: T }
+
+/// `Some` of a variant for "a", else `None`.
+fn pick(name) = match name == "a" {
+    true => Some { value: Dark }
+    false => None
+}
+
+test("inline Some of a payload-free variant equals itself", fn() => {
+        expect(pick("a"), Some { value: Dark })
+})
+
+test("inline Some on the actual side", fn() => {
+        expect(Some { value: Light }, Some { value: Light })
+})
+
+test("inline generic constructors render by name", fn() => {
+        expect("${Some { value: Dark }} ${Box { held: Light }} ${Some { value: Some { value: Dark } }}", "Some { value: Dark } { held: Light } Some { value: Some { value: Dark } }")
+})

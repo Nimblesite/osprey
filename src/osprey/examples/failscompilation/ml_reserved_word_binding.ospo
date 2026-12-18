@@ -3,10 +3,19 @@
 // keyword ([FLAVOR-ML-CONCURRENCY]), so `send (envelope, event) = …` parsed as
 // a send expression: the error landed at unrelated call sites and every later
 // `export` in the module was misreported. The declaration itself is reported.
+// A `mut` cell named by a keyword (`mut state`, `state` declares handler-owned
+// state) is reported once at the name, not as two missing names and a stray
+// `=` (#643).
 namespace app
 
 module Drive
     export send (envelope, event) = "${envelope}:${event}"
     export other value = value
+
+counter start =
+    mut state = start
+    start
+
+mut yield = 0
 
 print (Drive::other "ok")

@@ -1,8 +1,10 @@
 #include "collection_runtime.h"
 #include "http_client_internal.h"
 #include "http_shared.h"
+#include "io_error.h"
 #include "string_runtime.h"
 
+#include <errno.h>
 #include <pthread.h>
 
 // Generic response-handle implementation, split from the client transport
@@ -51,6 +53,7 @@ static int64_t http_request_capture(int64_t client_id, int64_t method,
   char *resp_headers = NULL;
   if (!http_copy_response_headers(head, sep, &resp_headers)) {
     free(raw);
+    osp_io_error_set("http response", "headers", ENOMEM);
     return -9; // without its headers, a chunked body would pass for a plain one
   }
 
@@ -82,6 +85,7 @@ static int64_t http_request_capture(int64_t client_id, int64_t method,
   if (handle < 0) {
     free(resp_body.data);
     free(resp_headers);
+    osp_io_error_text("http response", "table", "response handle table full");
     return -10; // response table full
   }
   return handle;

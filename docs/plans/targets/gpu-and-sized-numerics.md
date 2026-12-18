@@ -1,6 +1,6 @@
 # GPU computation, graphics backends and sized numerics
 
-**Open issues:** [#346](https://github.com/Nimblesite/osprey/issues/346) GPU and staged-effects spec and coverage gaps · [#368](https://github.com/Nimblesite/osprey/issues/368) Windows GC: garbage GPU buffer length
+**Open issues:** [#346](https://github.com/Nimblesite/osprey/issues/346) GPU and staged-effects spec and coverage gaps · [#368](https://github.com/Nimblesite/osprey/issues/368) Windows GC: garbage GPU buffer length · [#666](https://github.com/Nimblesite/osprey/issues/666) OpenCL no-device error and trace reporting
 
 Contract: [spec 0034 GPU computation](../../specs/runtime/0034-GPUComputation.md), [graphics backends](../../specs/runtime/GraphicsBackends.md) and the numeric contract in [the type system](../../specs/language/0004-TypeSystem.md). The other targets are in [the compile targets plan](compile-targets-and-code-generation.md).
 
@@ -14,6 +14,7 @@ Specs: [0004 Type System](../../specs/language/0004-TypeSystem.md) (`TYPE-NUMERI
 
 `toGpu`, `fromGpu`, `gpuIota`, `gpuMap`, `gpuZipWith`, `gpuFold`, `gpuScan`, `gpuFilter`, `gpuGet` and `gpuMatMul` return `Result`, and the corpus, fixture, app and documentation callers handle it. The runtime suites and the IR regressions `gpu_get_checks_readback_before_loading_a_scalar` and `gpu_materialization_checks_readback_before_loading_any_scalar` verify those gates only, not every language caller or real-device failure.
 
+- [x] Report OpenCL/Metal initialization unavailability with the real OpenCL status, plain-English fallback guidance (`OSPREY_GPU=metal`/`host`), and a `[gpu] <backend>: unavailable:` trace line under `OSPREY_GPU_TRACE=1` ([#666](https://github.com/Nimblesite/osprey/issues/666)).
 - [ ] Remove the remaining GPU allocation, dispatch, readback and decline panic paths and fabricated empty allocation results; return `Error` and migrate callers. Check: `src/toolchain/compiler/runtime/gpu_*.c` and `osprey-codegen` decline paths hold no abort or exit outside a commented quarantine with its failing test, no failure returns a fabricated empty buffer, and every language caller propagates the producer's `Error`.
 
 ### Forced-Metal gate [GPU-DEVICE-NATIVE]

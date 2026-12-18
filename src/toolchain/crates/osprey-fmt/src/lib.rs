@@ -34,7 +34,8 @@ const INDENT_WIDTH: usize = 4;
 ///
 /// # Errors
 /// Returns the source's syntax errors (as `line:col: message` strings) when the
-/// input does not parse, except for a recoverable dedented ML suffix; or
+/// input does not parse, except for a recoverable dedented ML suffix or an ML
+/// line indented one level too deep; or
 /// [`DECLINED`] when the formatter's own output fails the meaning-preservation
 /// guard in [`accept`].
 pub fn format_source(src: &str, flavor: Flavor) -> Result<String, Vec<String>> {
@@ -43,6 +44,7 @@ pub fn format_source(src: &str, flavor: Flavor) -> Result<String, Vec<String>> {
     if !parsed.errors.is_empty()
         && flavor == Flavor::Ml
         && let Some(repaired) = layout::repair_dedented_suffix(&source, &parsed.errors)
+            .or_else(|| layout::repair_deeper_line(&source, &parsed.errors))
     {
         source = repaired;
         parsed = osprey_syntax::parse_program_with_flavor(&source, flavor);

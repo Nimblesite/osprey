@@ -1,1 +1,3 @@
-9:11: `send` is a reserved word and cannot name a binding; choose another name
+12:11: `send` is a reserved word, so it cannot name a binding. Choose another name.
+16:8: `state` is a reserved word, so it cannot name a binding. Choose another name.
+19:4: `yield` is a reserved word, so it cannot name a binding. Choose another name.

@@ -52,10 +52,19 @@ export interface FrontendSpawnDeps {
   execFile: typeof execFile;
 }
 
-function completeFrontend(error: Error | null, stdout: string, stderr: string,
+/** Why the client could not run, in words the user can act on. */
+function launchFailure(error: Error & { code?: unknown }, executable: string): Error {
+  return error.code === "ENOENT"
+    ? new Error(`The Osprey package client \`${executable}\` was not found. Install it with \`brew install nimblesite/tap/osprey-pkg\`, or set \`osprey.packages.frontendPath\`.`)
+    : new Error(`The Osprey package client failed: ${error.message}`);
+}
+
+function completeFrontend(executable: string, error: Error | null, stdout: string, stderr: string,
   resolve: (report: PkgReport) => void, reject: (reason: Error) => void): void {
-  if (error) { reject(new Error(`Osprey package frontend failed: ${error.message}`)); return; }
   const report = parseFrontendReport(stdout);
+  // A failed exit that still answered a failing report carries the client's own reason.
+  if (error && report && report.status !== 0) { resolve(report); return; }
+  if (error) { reject(launchFailure(error, executable)); return; }
   if (report) resolve(report);
   else reject(new Error(`The Osprey package frontend did not answer with a JSON report: ${String(stderr || stdout).trim()}`));
 }
@@ -68,7 +77,7 @@ export function runFrontendCommand(
   return new Promise((resolve, reject) => {
     const child = spawn.execFile(executable, [],
       { cwd, timeout: 120_000, maxBuffer: 16 * 1024 * 1024, windowsHide: true },
-      (error, stdout, stderr) => completeFrontend(error, String(stdout), String(stderr), resolve, reject));
+      (error, stdout, stderr) => completeFrontend(executable, error, String(stdout), String(stderr), resolve, reject));
     child?.stdin?.once?.("error", reject);
     child?.stdin?.end(command + "\n", () => undefined);
   });

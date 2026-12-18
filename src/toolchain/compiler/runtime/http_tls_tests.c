@@ -205,8 +205,12 @@ static void tls_assert_refused(TlsLeaf pair, const char *host) {
   tls_origin_start(&origin, pair.cert, pair.key,
                    "HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nbad");
   int64_t client_id = tls_client(host);
+  osp_io_error_clear();
   assert(http_get(client_id, (char *)(uintptr_t) "/x",
                   (char *)(uintptr_t) "") == -12);
+  assert(osp_io_error() != NULL && strstr(osp_io_error(), "http tls:") != NULL &&
+         strstr(osp_io_error(), host) != NULL);
+  osp_io_error_clear();
   tls_origin_stop(&origin);
   X509_free(pair.cert);
   EVP_PKEY_free(pair.key);
@@ -341,6 +345,25 @@ static void tls_expect_truncation_refused(EVP_PKEY *key, X509 *leaf) {
   osp_io_error_clear();
 }
 
+static void *raw_hangup_serve(void *arg) {
+  int fd = accept(*(int *)arg, NULL, NULL);
+  if (fd >= 0) close(fd);
+  return NULL;
+}
+
+// Peer closing during TLS handshake returns a TLS error, never SIGPIPE (#671).
+static void tls_expect_peer_gone_during_handshake(int64_t cid) {
+  int lfd = test_loopback_listen(TLS_PORT);
+  pthread_t tid;
+  assert(pthread_create(&tid, NULL, raw_hangup_serve, &lfd) == 0);
+  osp_io_error_clear();
+  assert(http_get(cid, (char *)(uintptr_t) "/hangup", (char *)(uintptr_t) "") == -12);
+  assert(strstr(osp_io_error(), "http tls") != NULL);
+  pthread_join(tid, NULL);
+  close(lfd);
+  osp_io_error_clear();
+}
+
 // An https:// origin that hangs up while a body is being sent is an error for the
 // caller, not a SIGPIPE that kills the process. OpenSSL writes the socket with
 // write(), which MSG_NOSIGNAL never reaches, so Linux needs its own guard (#351)
@@ -356,6 +379,7 @@ static void tls_expect_peer_gone_during_body(EVP_PKEY *ca_key, X509 *ca) {
   int64_t client_id = tls_client("127.0.0.1");
   assert(http_post(client_id, (char *)(uintptr_t) "/gone", body, (char *)(uintptr_t) "") < 0);
   tls_origin_stop(&origin);
+  tls_expect_peer_gone_during_handshake(client_id);
   assert(http_close_client(client_id) == 0);
   free(body);
   X509_free(pair.cert);
@@ -467,7 +491,6 @@ void test_client_tls_peer_verification(void) {
   tls_expect_framing_enforced(ca_key, ca);
   tls_expect_close_mid_request(ca_key, ca);
   tls_expect_peer_gone_during_body(ca_key, ca);
-
   X509_free(ca);
   EVP_PKEY_free(ca_key);
   tls_ca_file_restore(ca_file, saved);

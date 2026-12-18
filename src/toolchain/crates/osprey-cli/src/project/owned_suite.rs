@@ -17,8 +17,7 @@ impl CompilationInput {
             return None;
         }
         let root = osprey_project::project_root(file)?;
-        let (config, _) = osprey_project::discover(&root).ok()?;
-        if !config.contains_source(&root, file) {
+        if osprey_project::lists_source(&root, file) != Some(true) {
             return None;
         }
         let suite = canonical(file);

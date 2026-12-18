@@ -436,3 +436,46 @@ fn rejected_surfaces_report_their_diagnostic() {
         assert_rejected(src, expected);
     }
 }
+
+/// [FLAVOR-ML-LAMBDA-TYPED-PARAM] (#652) A typed lambda parameter is written in
+/// parentheses. Without them the lambda is refused once, at the `:`, with the
+/// spelling to use, and the rest of the line still parses: no stray `=>` or
+/// `)` errors after it.
+#[test]
+fn an_unparenthesised_typed_lambda_parameter_names_the_parenthesised_form() {
+    for (src, name, ty, column) in [
+        ("n = mapList ([1], \\p : int => p + 1)\n", "p", "int", 21),
+        (
+            "type P =\n    x : int\n\nn = mapList ([P (x = 1)], \\p : P => p.x)\n",
+            "p",
+            "P",
+            29,
+        ),
+        (
+            "f = \\item : List<string> => length item\n",
+            "item",
+            "List<string>",
+            10,
+        ),
+        ("g = \\a b : int => a + b\n", "b", "int", 9),
+    ] {
+        let parsed = parse_program_with_flavor(src, Flavor::Ml);
+        let messages: Vec<_> = parsed
+            .errors
+            .iter()
+            .map(|e| (e.message.clone(), e.position.line, e.position.column))
+            .collect();
+        let line = u32::try_from(src.lines().count()).expect("line count");
+        let expected =
+            format!("A typed lambda parameter needs parentheses. Write `\\({name} : {ty}) =>`.");
+        assert_eq!(messages, vec![(expected, line, column)], "{src:?}");
+    }
+    // Controls: the parenthesised and untyped spellings stay clean.
+    for src in [
+        "n = mapList ([1], \\(p : int) => p + 1)\n",
+        "n = mapList ([1], \\p => p + 1)\n",
+        "g = \\a (b : int) => a + b\n",
+    ] {
+        assert!(!ml_ok(src).is_empty(), "{src:?}");
+    }
+}

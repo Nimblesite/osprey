@@ -1,6 +1,6 @@
 //! Binding initialization, callable transport and source-variable declarations.
 use super::{
-    alias_target, factory_lambda_abi, fn_result_type, generic_returned_lambda, lambda_cell,
+    alias_target, expected_fn_value, fn_result_type, generic_returned_lambda, lambda_cell,
 };
 use crate::builder::Codegen;
 use crate::error::Result;
@@ -196,7 +196,7 @@ fn generate_initializer(
     value: &Expr,
     position: Option<Position>,
 ) -> Result<Value> {
-    let expected = factory_lambda_abi(cg, name, value, position);
+    let expected = expected_fn_value(cg, name, value, position);
     let prior = std::mem::replace(&mut cg.expected_lambda, expected);
     let generated = gen_expr(cg, value);
     cg.expected_lambda = prior;

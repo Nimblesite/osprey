@@ -127,13 +127,15 @@ refused(region(123, 1))\nrefused(region(124, 100000))\nrefused(region(-4, 1))\n"
         let (output, stdout, stderr) = finished(run_plain(&program, Some(gpu)), gpu)?;
         assert!(output.status.success(), "{gpu}: {stderr}");
         let unavailable = if cfg!(target_os = "linux") && gpu == "auto" {
-            let errors = [
-                "osprey_matmul32: OpenCL: OpenCL driver unavailable failed (OpenCL status -1)",
-                "osprey_matmul32: OpenCL: GPU platform discovery failed (OpenCL status -1001)",
-                "osprey_matmul32: OpenCL: GPU platform discovery failed (OpenCL status 0)",
-                "osprey_matmul32: OpenCL: compute GPU discovery failed (OpenCL status 0)",
+            let prefixes = [
+                "osprey_matmul32: OpenCL: OpenCL driver unavailable on this machine.",
+                "osprey_matmul32: OpenCL: OpenCL found no GPU platform on this machine",
+                "osprey_matmul32: OpenCL: OpenCL has no GPU device on this machine",
             ];
-            stdout.lines().nth(1).filter(|line| errors.contains(line))
+            stdout.lines().nth(1).filter(|line| {
+                prefixes.iter().any(|prefix| line.starts_with(prefix))
+                    && line.ends_with(". Run with OSPREY_GPU=host.")
+            })
         } else {
             None
         };

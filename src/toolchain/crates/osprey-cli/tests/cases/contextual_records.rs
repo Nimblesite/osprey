@@ -90,3 +90,59 @@ fn a_source_graph_failure_reads_like_the_compilers() -> TestResult {
     fs::remove_dir_all(root)?;
     Ok(())
 }
+
+/// The same contexts in the flavors other than Default: an annotated
+/// binding, a list of records, a declared parameter (ML) and a declared
+/// return type (TypeScript). Each flavor prints, checks and graphs alike.
+const FLAVORS: [(&str, &str, &str, [&str; 3]); 2] = [
+    (
+        "main.ospml",
+        "type Case =\n    name : string\n    size : int\n\none : Case\none = { name = \"a\", size = 1 }\n\n\
+         many : List<Case>\nmany = [{ name = \"b\", size = 2 }, { size = 3, name = \"c\" }]\n\n\
+         sized (c : Case) = c.size\n\nprint \"${one.size} ${listLength many} ${sized { name = \"d\", size = 4 }}\"\n",
+        "1 2 4",
+        ["Case", "one", "many"],
+    ),
+    (
+        "main.ts",
+        "interface Case {\n  readonly name: string;\n  readonly size: int;\n}\n\n\
+         function made(): Case {\n  return { name: \"a\", size: 1 };\n}\n\n\
+         const many: List<Case> = [{ name: \"b\", size: 2 }, { size: 3, name: \"c\" }];\n\n\
+         print(`${made().size} ${listLength(many)}`);\n",
+        "1 2",
+        ["Case", "made", "many"],
+    ),
+];
+
+#[test]
+fn every_flavor_reads_a_contextual_record_alike_in_check_run_and_source_graph() -> TestResult {
+    for (entry, source, printed, declared) in FLAVORS {
+        let (root, _) = temp_project(&format!("contextual_flavor_{entry}"));
+        fs::create_dir_all(root.join("src"))?;
+        fs::write(
+            root.join("osprey.toml"),
+            format!(
+                "[project]\nname = \"app\"\nsource_roots = [\"src\"]\nentry = \"src/{entry}\"\n"
+            ),
+        )?;
+        fs::write(root.join("src").join(entry), source)?;
+        let check = checked(run_in(&root, &[".", "--check", "--no-warnings"]));
+        assert!(check.stdout.contains("ok ("), "{entry}: {}", check.stdout);
+        let ran = checked(run_in(&root, &[&format!("src/{entry}"), "--run"]));
+        assert_eq!(ran.stdout.trim_end(), printed, "{entry}");
+        let graph = checked(run_in(&root, &[".", "--source-graph", "--no-warnings"]));
+        let graph: serde_json::Value = serde_json::from_str(&graph.stdout)?;
+        let names: Vec<_> = graph
+            .get("declarations")
+            .and_then(serde_json::Value::as_array)
+            .ok_or("declarations")?
+            .iter()
+            .filter_map(|entry| entry.get("name").and_then(serde_json::Value::as_str))
+            .collect();
+        for name in declared {
+            assert!(names.contains(&name), "{entry}: {names:?} lacks {name}");
+        }
+        fs::remove_dir_all(root)?;
+    }
+    Ok(())
+}

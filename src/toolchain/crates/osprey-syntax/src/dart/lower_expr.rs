@@ -372,6 +372,12 @@ impl Lowerer<'_> {
         if let Some(expr) = self.lower_static_cell_assign(target, op, value, postfix, pos) {
             return expr;
         }
+        if op.is_none()
+            && !postfix
+            && let Some(expr) = self.lower_setter_assign(target, value, true, pos)
+        {
+            return expr;
+        }
         self.unlowered("assignment expressions", pos)
     }
 

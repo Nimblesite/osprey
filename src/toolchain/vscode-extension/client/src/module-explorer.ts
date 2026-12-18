@@ -6,13 +6,16 @@ import { execFile } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import {
-  commands, EventEmitter, MarkdownString, Position, Selection, ThemeColor, ThemeIcon, TreeItem,
+  commands, EventEmitter, languages, MarkdownString, Selection, ThemeColor, ThemeIcon, TreeItem,
   TreeItemCollapsibleState, Uri, window, workspace,
 } from "vscode";
-import type { Event, ExtensionContext, Hover, TreeDataProvider } from "vscode";
+import type { Event, ExtensionContext, TreeDataProvider } from "vscode";
 import type { FrontendRunner } from "./package-commands";
 import { arrange, nextOrder, SORT_ORDERS } from "./module-arrange";
-import { describeProject, orderSources, plainSources, sortProjects, workspaceProjects } from "./module-projects";
+import { editorHover, HOVER_LIMIT_MS, hoverKey, hoversInEditor, within } from "./module-hover";
+import { contextValueOf, registerModuleMenus } from "./module-explorer-menu";
+import { attach, dependencyNodes, parsePackageGraph, stateNode, type PackageGraph } from "./module-packages";
+import { describeProject, manifestBroken, manifestConstraints, orderSources, plainSources, sortProjects, workspaceProjects } from "./module-projects";
 import type { SortOrder } from "./module-arrange";
 
 export const MODULE_EXPLORER_VIEW = "osprey.moduleExplorer";
@@ -26,7 +29,6 @@ const FILTER_COMMAND = "osprey.modules.filter";
 const CLEAR_FILTER_COMMAND = "osprey.modules.clearFilter";
 const SORT_KEY = "osprey.modules.sortOrder";
 const GRAPH_TIMEOUT_MS = 120_000;
-const NO_LOCK_CODE = "tree.no-lock";
 
 /** One namespace, module or member a source declares. Lines are one-based, columns zero-based. */
 export interface Declaration {
@@ -62,6 +64,12 @@ export interface ModuleNode {
   readonly kind?: string;
   /** The file a source row stands for, so the file-icon theme draws it. */
   readonly resource?: string;
+  /** A code element's fully qualified name. */
+  readonly qualified?: string;
+  /** A dependency row's package. */
+  readonly packageKey?: string;
+  /** A dependency's local checkout, as the lock writes it, relative to its project (#497). */
+  readonly checkout?: string;
 }
 
 /** A workspace project's root node, whose children load from the compiler and package client. */
@@ -85,16 +93,6 @@ export function parseSourceGraph(text: string): SourceGraph | undefined {
   } catch {
     return undefined;
   }
-}
-
-function attach(parent: ModuleNode, build: (self: ModuleNode) => readonly ModuleNode[]): ModuleNode {
-  const self = parent as { children?: readonly ModuleNode[] };
-  self.children = build(parent);
-  return parent;
-}
-
-function stateNode(parent: ModuleNode, key: string, label: string, detail: string, icon = "error"): ModuleNode {
-  return { id: `${parent.id}/${key}`, parent, label, description: detail, tooltip: detail, icon };
 }
 
 /** A source row: its file name, its folder from the workspace beside it, and the icon theme's icon. */
@@ -132,7 +130,7 @@ function declarationNode(parent: ModuleNode, item: Declaration, scope: string): 
   const home = isScope(item) ? "" : `@${item.source}`;
   return {
     id: `${parent.id}/${item.kind}:${label}${home}`, parent, label, icon, color, tooltip: `${item.kind} ${item.name}`,
-    kind: item.kind, location: { file: item.source, line: item.line, column: item.column },
+    kind: item.kind, qualified: item.name, location: { file: item.source, line: item.line, column: item.column },
   };
 }
 
@@ -149,76 +147,23 @@ function declarationNodes(parent: ModuleNode, items: readonly Declaration[]): Mo
   return build(parent, "");
 }
 
-/** One package of `osprey-pkg tree --graph`, the editor's projection of the lock. */
-export interface LockedPackage {
-  readonly key: string;
-  readonly version: string;
-  readonly dependencies: readonly string[];
-  readonly findings: readonly string[];
-  readonly present: boolean;
-  /** The local checkout standing in for this release, when one does. */
-  readonly override?: string;
+
+/** The first `file:line:` the compiler reported, as a place to open. */
+const REPORTED_LINE = /^(.+?):(\d+):/m;
+
+/** "Analysis failed", opening the first line the compiler named, when it named one (#598). */
+function analysisFailed(project: ProjectNode, error: string): ModuleNode {
+  const row = stateNode(project, "analysis", "Analysis failed", error);
+  const [, file, line] = REPORTED_LINE.exec(error) ?? [];
+  return file && line ? { ...row, location: { file, line: Number(line), column: 0 } } : row;
 }
 
-export interface PackageGraph {
-  readonly direct: readonly string[];
-  readonly packages: readonly LockedPackage[];
-  readonly findings: readonly string[];
-}
+/** How a failed project looks: red, collapsed or not (#598). */
+const FAILED = { icon: "error", color: "list.errorForeground" } as const;
 
-const isTextList = (value: any): value is string[] =>
-  Array.isArray(value) && value.every((item) => typeof item === "string");
-
-function isLockedPackage(item: any): item is LockedPackage {
-  return typeof item?.key === "string" && typeof item?.version === "string" && typeof item?.present === "boolean" &&
-    isTextList(item?.dependencies) && isTextList(item?.findings) &&
-    (item?.override === undefined || typeof item.override === "string");
-}
-
-/** Reject anything but a complete graph, so a partial one cannot read as a safe dependency. */
-export function parsePackageGraph(text: string): PackageGraph | undefined {
-  try {
-    const graph = JSON.parse(text);
-    return isTextList(graph?.direct) && isTextList(graph?.findings) &&
-      Array.isArray(graph?.packages) && graph.packages.every(isLockedPackage)
-      ? { direct: graph.direct, packages: graph.packages, findings: graph.findings }
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function packageNode(owner: ModuleNode, key: string, graph: PackageGraph, ancestors: readonly string[]): ModuleNode {
-  const locked = graph.packages.find((item) => item.key === key);
-  const role = ancestors.length ? "transitive" : "direct";
-  const problems = [...(locked?.findings ?? []), ...(locked && !locked.present ? ["not installed"] : [])];
-  const node: ModuleNode = {
-    id: `${owner.id}/${key}`, parent: owner, label: key,
-    icon: !locked || problems.length ? "warning" : "package",
-    description: [
-      locked?.version ?? "not locked", role, ...(locked?.override ? [`local: ${locked.override}`] : []), ...problems,
-    ].join(" · "),
-    tooltip: problems.join("\n") || undefined,
-  };
-  const trail = [...ancestors, key];
-  return attach(node, (self) => (locked?.dependencies ?? [])
-    .filter((next) => !trail.includes(next))
-    .map((next) => packageNode(self, next, graph, trail)));
-}
-
-function dependencyNodes(self: ModuleNode, packages: Loaded<PackageGraph>): readonly ModuleNode[] {
-  if ("error" in packages) {
-    return [stateNode(self, "unavailable", "Dependencies unavailable", packages.error)];
-  }
-  const graph = packages.ok;
-  const states = graph.findings.map((code) => code === NO_LOCK_CODE
-    ? stateNode(self, code, "No lock file", "Versions are unknown until the project is locked.", "warning")
-    : stateNode(self, code, "Verification finding", code, "warning"));
-  const direct = graph.direct.map((key) => packageNode(self, key, graph, []));
-  return states.length || direct.length
-    ? [...states, ...direct]
-    : [stateNode(self, "none", "No dependencies", "The package client reports none.", "info")];
-}
+/** Whether the project's analysis failed. */
+const analysisFailedIn = (project: ProjectNode, children: readonly ModuleNode[]) =>
+  children.some((child) => child.id === `${project.id}/analysis`);
 
 /** The groups under one project, from what the compiler and package client answered. */
 export function projectChildren(
@@ -228,20 +173,17 @@ export function projectChildren(
   const group = (key: string, label: string, icon: string) =>
     ({ id: `${project.id}/${key}`, parent: project, label, icon }) as ModuleNode;
   const dependencies = attach(group("dependencies", "Dependencies", "package"), (self) =>
-    dependencyNodes(self, packages));
+    dependencyNodes(self, packages, manifestConstraints(root)));
   if ("error" in graph) {
-    return [stateNode(project, "analysis", "Analysis failed", graph.error), dependencies];
+    return [analysisFailed(project, graph.error), dependencies];
   }
   const declarations = !graph.ok.sources.length
     ? [stateNode(project, "none", "No sources", "The compiler found none in this project.", "info")]
     : graph.ok.declarations.length
       ? declarationNodes(project, graph.ok.declarations)
       : [stateNode(project, "empty", "No declarations", "The compiler found none in this project.", "info")];
-  return [
-    ...declarations,
-    ...looseFiles(project, root, graph.ok.sources, graph.ok.declarations),
-    dependencies,
-  ];
+  // Dependencies first, above the code (#497).
+  return [dependencies, ...declarations, ...looseFiles(project, root, graph.ok.sources, graph.ok.declarations)];
 }
 
 /** The first module declared in `file`, searched depth first. */
@@ -263,43 +205,19 @@ export interface ModuleExplorerDeps {
   /** Whether this project has unsaved edits the compiler cannot see. */
   hasUnsavedEdits(root: string): boolean;
   trusted(): boolean;
-}
-
-const HOVER_SEPARATOR = "\n\n---\n\n";
-const SYMBOL_ICON = "symbol-";
-/** A code element (namespace, module or member) leaves its tooltip undefined, as VS Code resolves only that, for the editor's hover. */
-const hoversInEditor = (node: ModuleNode) => node.icon?.startsWith(SYMBOL_ICON) === true && node.location !== undefined;
-
-/** Every hover's text: a string part as itself, a Markdown part by its value, separated by rules. */
-function hoverText(hovers: readonly Hover[]): string {
-  return hovers.flatMap((hover) => hover.contents)
-    .map((part) => (typeof part === "string" ? part : part.value))
-    .join(HOVER_SEPARATOR);
-}
-
-/** The column of `label` on `line` at or after `from`; undefined when it is not there. */
-function labelColumn(line: string, label: string, from: number): number | undefined {
-  const column = line.indexOf(label, from);
-  return column < 0 ? undefined : column;
-}
-
-/** The editor's own hover at a node's name in its file; undefined when the name or any hover is missing. */
-async function editorHover(node: ModuleNode): Promise<string | undefined> {
-  const location = node.location;
-  if (!location) return undefined;
-  const document = await workspace.openTextDocument(Uri.file(location.file));
-  const line = location.line - 1;
-  if (line < 0 || line >= document.lineCount) return undefined;
-  const column = labelColumn(document.lineAt(line).text, node.label, location.column);
-  if (column === undefined) return undefined;
-  const hovers = await commands.executeCommand<Hover[]>("vscode.executeHoverProvider", document.uri, new Position(line, column));
-  return hovers.length ? hoverText(hovers) : undefined;
+  /** Whether the language server reports the project's manifest broken, before it is ever expanded. */
+  manifestBroken?(root: string): boolean;
+  /** How long a row waits for the editor's hover; {@link HOVER_LIMIT_MS} unless set. */
+  hoverLimitMs?: number;
 }
 
 /** The tree; a project's children load on expansion and reload on refresh. */
 export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
   private readonly changed = new EventEmitter<ModuleNode | undefined>();
   private readonly loaded = new Map<string, Promise<ModuleNode[]>>();
+  private readonly hovers = new Map<string, Promise<string | undefined>>();
+  /** Projects whose last analysis failed, kept red across repaints. */
+  private readonly failed = new Set<string>();
   readonly onDidChangeTreeData: Event<ModuleNode | undefined> = this.changed.event;
 
   sortOrder: SortOrder = "alphabetical";
@@ -322,6 +240,8 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
 
   refresh(): void {
     this.loaded.clear();
+    this.hovers.clear();
+    this.failed.clear();
     this.changed.fire(undefined);
   }
 
@@ -337,23 +257,31 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
     item.tooltip = hoversInEditor(node) ? undefined : isProject(node) && node.tooltip ? new MarkdownString(node.tooltip) : node.tooltip;
     item.iconPath = node.icon ? new ThemeIcon(node.icon, node.color ? new ThemeColor(node.color) : undefined) : undefined;
     item.resourceUri = node.resource ? Uri.file(node.resource) : undefined;
-    item.contextValue = node.projectRoot ? "ospreyProject" : undefined;
+    item.contextValue = contextValueOf(node);
     item.command = node.location
       ? { command: OPEN_SOURCE_COMMAND, title: "Open", arguments: [node.location] }
       : undefined;
     return item;
   }
 
-  /** A code element's hover is the editor's hover at its name, or its kind and name when the editor has none. */
+  /**
+   * A code element's hover is the editor's hover at its name, or its kind and name when the editor has none or is
+   * slower than {@link HOVER_LIMIT_MS}. An answer is kept for its unchanged file, so a late one shows next time (#600).
+   */
   async resolveTreeItem(item: TreeItem, node: ModuleNode): Promise<TreeItem> {
-    if (hoversInEditor(node)) item.tooltip = await editorHover(node).then((hover) => (hover ? new MarkdownString(hover) : node.tooltip));
+    if (!hoversInEditor(node)) return item;
+    const key = hoverKey(node);
+    const answer = this.hovers.get(key) ?? editorHover(node).catch(() => undefined);
+    this.hovers.set(key, answer);
+    const hover = await within(answer, this.deps.hoverLimitMs ?? HOVER_LIMIT_MS);
+    item.tooltip = hover ? new MarkdownString(hover) : node.tooltip;
     return item;
   }
 
   async getChildren(node?: ModuleNode): Promise<ModuleNode[]> {
     if (!node) {
       const projects = (await this.deps.projectRoots()).map((root): ProjectNode =>
-        ({ id: root, projectRoot: root, icon: "project", ...describeProject(root) }));
+        ({ id: root, projectRoot: root, icon: "project", ...describeProject(root), ...(this.isFailed(root) ? FAILED : {}) }));
       return sortProjects(projects, this.sortOrder);
     }
     if (!isProject(node)) {
@@ -374,6 +302,15 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
     return [...rows.slice(0, firstCode), ...body, ...rows.slice(lastCode + 1)];
   }
 
+  /** Repaint the project rows, as the language server's manifest errors changed. */
+  repaint(): void {
+    this.changed.fire(undefined);
+  }
+
+  private isFailed(root: string): boolean {
+    return this.failed.has(root) || this.deps.manifestBroken?.(root) === true;
+  }
+
   private withLoading(work: Promise<ModuleNode[]>): Promise<ModuleNode[]> {
     return Promise.resolve(window.withProgress({ location: { viewId: MODULE_EXPLORER_VIEW } }, () => work));
   }
@@ -389,6 +326,12 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
     }
     const [graph, packages] = await Promise.all([this.deps.sourceGraph(root), this.deps.packageGraph(root)]);
     const children = projectChildren(project, graph, packages);
+    const failed = analysisFailedIn(project, children);
+    if (failed) Object.assign(project, FAILED);
+    if (failed !== this.failed.has(root)) {
+      if (failed) this.failed.add(root); else this.failed.delete(root);
+      this.changed.fire(undefined);
+    }
     return this.deps.hasUnsavedEdits(root)
       ? [stateNode(project, "stale", "Unsaved edits are not analysed", "Save to refresh this project.", "warning"), ...children]
       : children;
@@ -424,7 +367,8 @@ export function clientPackageGraph(frontend: FrontendRunner): (root: string) => 
       const report = await frontend.run("--json tree --graph --project .", root);
       const line = report.lines.length === 1 ? report.lines[0] : undefined;
       const graph = report.status === 0 && line !== undefined ? parsePackageGraph(line) : undefined;
-      return graph ? { ok: graph } : { error: report.lines.join("; ") || `The package client answered status ${report.status}.` };
+      const reason = report.lines.join("; ") || `status ${report.status}`;
+      return graph ? { ok: graph } : { error: `The package client could not read this project (${reason}).` };
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error) };
     }
@@ -467,6 +411,7 @@ export function registerModuleExplorer(
     sourceGraph: compilerSourceGraph(compiler),
     packageGraph: clientPackageGraph(frontend),
     plainSources,
+    manifestBroken,
     hasUnsavedEdits: (root) => workspace.textDocuments.some((doc) => doc.isDirty && isWithin(root, doc.fileName)),
     trusted: () => workspace.isTrusted,
   });
@@ -480,6 +425,8 @@ export function registerModuleExplorer(
     view.description = provider.filterText ? `Filter: ${provider.filterText}` : undefined;
     void commands.executeCommand("setContext", "osprey.modules.filtered", provider.filterText !== "");
   };
+  const roots = () => (workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
+  registerModuleMenus(context, compiler, (location) => openSource(location, roots()));
   const saved = context.workspaceState.get<SortOrder>(SORT_KEY);
   provider.sortOrder = saved && SORT_ORDERS.includes(saved) ? saved : provider.sortOrder;
   showSort(provider.sortOrder);
@@ -495,9 +442,12 @@ export function registerModuleExplorer(
     }),
     commands.registerCommand(CLEAR_FILTER_COMMAND, () => showFilter("")),
     commands.registerCommand(OPEN_SOURCE_COMMAND, (location: NonNullable<ModuleNode["location"]>) =>
-      openSource(location, (workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath))),
+      openSource(location, roots())),
     commands.registerCommand(MANAGE_PACKAGES_COMMAND, (node?: ModuleNode) =>
       commands.executeCommand("osprey.packages.open", node?.projectRoot ? Uri.file(node.projectRoot) : undefined)),
+    languages.onDidChangeDiagnostics((change) => {
+      if (change.uris.some((uri) => path.basename(uri.fsPath) === "osprey.toml")) provider.repaint();
+    }),
     watcher.onDidChange(() => provider.refresh()),
     watcher.onDidCreate(() => provider.refresh()),
     watcher.onDidDelete(() => provider.refresh()),

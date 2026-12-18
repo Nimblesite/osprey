@@ -8,6 +8,13 @@
 #include "socket_safety.h"
 #include <openssl/ssl.h>
 
+static inline int osp_tls_connect(SSL *ssl) {
+  OspPipeGuard guard = osp_pipe_guard_begin();
+  int n = SSL_connect(ssl);
+  osp_pipe_guard_end(&guard);
+  return n;
+}
+
 static inline int osp_tls_write(SSL *ssl, const void *buf, int len) {
   OspPipeGuard guard = osp_pipe_guard_begin();
   int n = SSL_write(ssl, buf, len);

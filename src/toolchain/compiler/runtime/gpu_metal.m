@@ -429,6 +429,7 @@ static int encode(const OspreyGpuDispatch *d, id<MTLComputePipelineState> state)
 static int dispatch_locked(const OspreyGpuDispatch *d) {
   if (!ensure_library(d->source)) {
     osp_io_error_text(d->kernel, "Metal", gpu_failure);
+    if (gpu_queue == nil) osprey_gpu_report_unavailable("metal", gpu_failure);
     return -1;
   }
   if (!within_limits(d)) {

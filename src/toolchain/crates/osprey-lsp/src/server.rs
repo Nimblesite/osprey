@@ -30,6 +30,8 @@ mod work;
 const ENCODING: PositionEncoding = PositionEncoding::Utf16;
 /// JSON-RPC "method not found".
 const METHOD_NOT_FOUND: i32 = -32601;
+/// LSP `RequestFailed`: the request was valid but could not be answered.
+const REQUEST_FAILED: i32 = -32803;
 
 /// A type-erased async output sink. Type erasure (rather than a generic writer)
 /// keeps a single [`serve`] instantiation: the stdio server boxes `stdout`, and
@@ -371,8 +373,10 @@ fn build_dispatcher(engine: &OspreyEngine) -> Dispatcher {
             let text = e.vfs().text(&DocumentUri::new(uri.clone()))?;
             let project = e.project_cache.view(&uri, e.vfs());
             let flavor = osprey_syntax::resolve_flavor(project.configured, &uri, &text).ok()?;
-            let formatted = osprey_fmt::format_source(&text, flavor).ok()?;
-            Some(result(wire::formatting_result(&formatted, &text, ENCODING)))
+            Some(match osprey_fmt::format_source(&text, flavor) {
+                Ok(formatted) => result(wire::formatting_result(&formatted, &text, ENCODING)),
+                Err(errors) => format_failed(&errors),
+            })
         },
     );
     dispatcher
@@ -426,6 +430,30 @@ fn at(params: &Value) -> Option<At> {
 /// Run a query, returning the report or `None` if the engine is unavailable.
 async fn answer(engine: &OspreyEngine, query: Query, cancel: CancellationToken) -> Option<Report> {
     engine.report(query, cancel).await.ok().map(|s| s.data)
+}
+
+/// Why Format Document changed nothing, at the first line the formatter could
+/// not read (`line:column: message`), so the editor can say so (#607).
+fn format_failed(errors: &[String]) -> HandlerResult {
+    HandlerResult::Err(JsonRpcError::new(REQUEST_FAILED, format_failure(errors)))
+}
+
+/// The message: a line the author can fix, or the formatter's own refusal,
+/// which no edit of theirs mends.
+fn format_failure(errors: &[String]) -> String {
+    let first = errors.first().map_or("", String::as_str);
+    match first.splitn(3, ':').collect::<Vec<_>>().as_slice() {
+        [line, column, message] if line.parse::<u32>().is_ok() && column.parse::<u32>().is_ok() => {
+            format!(
+                "Format Document left this file unchanged: line {line}, column {column}:{}. Fix that line, then format again.",
+                message.trim_end_matches('.')
+            )
+        }
+        _ => format!(
+            "Format Document left this file unchanged: {}.",
+            first.trim_end_matches('.')
+        ),
+    }
 }
 
 fn result(value: Value) -> HandlerResult {
