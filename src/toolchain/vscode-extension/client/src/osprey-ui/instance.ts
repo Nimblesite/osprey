@@ -196,10 +196,11 @@ function evented(memory: Memory, bridge: number, request: Extract<WorkerRequest,
     request.x, request.y, request.down ? 1 : 0, request.shift ? 1 : 0))));
 }
 
-/** Instantiate `module`, run its top level once and answer each request with its frame. */
-export function startInstance(module: WebAssembly.Module, host: GuestHost): (request: WorkerRequest) => FrameResult {
+/** Instantiate `module` asynchronously (so modules over 8 MB start on a browser's main thread, #668),
+ * run its top level once and answer each request with its frame. */
+export async function startInstance(module: WebAssembly.Module, host: GuestHost): Promise<(request: WorkerRequest) => FrameResult> {
   const slices = new HeldSlices();
-  const instance = new WebAssembly.Instance(module, { ...host.imports(() => slices.live?.memory.buffer),
+  const instance = await WebAssembly.instantiate(module, { ...host.imports(() => slices.live?.memory.buffer),
     env: { native_slice: (key: number) => slices.answer(key) } });
   const api = boundary(instance);
   slices.live = api;

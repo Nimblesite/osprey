@@ -7,24 +7,35 @@ import { parentPort, workerData, type MessagePort } from "node:worker_threads";
 import { startInstance } from "./instance";
 import { record } from "./nodes";
 import { createWasi, wasiImports } from "./wasi";
-import type { WorkerRequest } from "./wasi-runner";
+import type { FrameResult, WorkerRequest } from "./wasi-runner";
+
+type FrameCall = (request: WorkerRequest) => FrameResult;
+
+async function handle(ready: Promise<FrameCall>, port: MessagePort, request: WorkerRequest): Promise<void> {
+  const call = await ready.catch(() => undefined);
+  if (call === undefined) return;
+  try {
+    const result = call(request);
+    port.postMessage({ id: request.id, result }, [result.runs.shapes, result.runs.views, result.runs.text, result.runs.asks]);
+  } catch (error) {
+    port.postMessage({ id: request.id, error: error instanceof Error ? error.message : String(error) });
+  }
+}
 
 function start(module: WebAssembly.Module, port: MessagePort): void {
   const wasi = createWasi();
-  const call = startInstance(module, {
+  const ready = startInstance(module, {
     imports: (memory) => wasiImports(wasi, memory),
     start: (instance) => wasi.start(instance),
     random: (bytes) => { randomFillSync(bytes); },
   });
+  let queue: Promise<void> = Promise.resolve();
   port.on("message", (raw: unknown) => {
     if (!record(raw) || typeof raw.id !== "number" || (raw.call !== "open" && raw.call !== "event")) return;
-    const request = raw as unknown as WorkerRequest;
-    try {
-      const result = call(request);
-      port.postMessage({ id: request.id, result }, [result.runs.shapes, result.runs.views, result.runs.text, result.runs.asks]);
-    } catch (error) {
-      port.postMessage({ id: request.id, error: error instanceof Error ? error.message : String(error) });
-    }
+    queue = queue.then(() => handle(ready, port, raw as unknown as WorkerRequest));
+  });
+  void ready.catch((error: unknown) => {
+    setImmediate(() => { throw error; });
   });
 }
 

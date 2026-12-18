@@ -10,7 +10,9 @@ import * as os from "node:os";
 import * as path from "node:path";
 import threads = require("node:worker_threads");
 import * as sinon from "sinon";
+import { randomFillSync } from "node:crypto";
 import { ASK_ROW_BYTES, SCENE_SHAPE_BYTES, VIEW_ROW_BYTES } from "../../client/src/osprey-ui/generated/native-abi";
+import { startInstance } from "../../client/src/osprey-ui/instance";
 import { compileWasi, createWasi, wasiImports } from "../../client/src/osprey-ui/wasi";
 import { startNativeRuntime, type NativeRuntime } from "../../client/src/osprey-ui/wasi-runner";
 import { readFrame } from "../../client/src/osprey-ui/webview/rows";
@@ -92,6 +94,30 @@ suite("WASI worker failure boundary", () => {
   test("worker startup failures and unexpected exits reject without a stale result (extra: a module without the bridge is named)", async () => {
     const runtime = startNativeRuntime(await compileWasi(guestModule([], [{ name: "_start", params: [], body: [] }])));
     try { await assert.rejects(runtime.open(open), /does not export malloc/); } finally { runtime.dispose(); }
+  });
+
+  // [#668] Chrome forbids synchronous `new WebAssembly.Instance` on the main thread for modules > 8 MB.
+  test("startInstance uses async WebAssembly.instantiate instead of sync WebAssembly.Instance", async () => {
+    const module = await compileWasi(stubApplication());
+    const wasiHost = createWasi();
+    const syncRefused = sinon.stub(WebAssembly, "Instance").throws(
+      new RangeError("WebAssembly.Instance is disallowed on the main thread, if the buffer size is larger than 8MB."),
+    );
+    const instantiateSpy = sinon.spy(WebAssembly, "instantiate");
+    try {
+      const call = await startInstance(module, {
+        imports: (memory) => wasiImports(wasiHost, memory),
+        start: (instance) => wasiHost.start(instance),
+        random: (bytes) => { randomFillSync(bytes); },
+      });
+      assert.strictEqual(syncRefused.callCount, 0, "startInstance must not call sync new WebAssembly.Instance");
+      assert.strictEqual(instantiateSpy.callCount, 1, "startInstance must call WebAssembly.instantiate");
+      assert.strictEqual(call({ id: 1, call: "open", ...open, slices: [] }).status, 0);
+      assert.strictEqual(call({ id: 2, call: "event", now: 2, ...touch, slices: [] }).status, 0);
+    } finally {
+      syncRefused.restore();
+      instantiateSpy.restore();
+    }
   });
 
   // A commit charges the new frame while the last one is still held, so the bridge needs room for two
