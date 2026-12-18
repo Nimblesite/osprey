@@ -361,22 +361,6 @@
         "threshold": 98.5,
         "language": "osprey"
       },
-      "einops": {
-        "threshold": 96.4,
-        "language": "osprey"
-      },
-      "faiss": {
-        "language": "osprey",
-        "threshold": 95.6
-      },
-      "flash_attn": {
-        "language": "osprey",
-        "threshold": 100.0
-      },
-      "gguf": {
-        "threshold": 95.8,
-        "language": "osprey"
-      },
       "ir_lean": {
         "threshold": 98.7,
         "language": "osprey"
@@ -385,65 +369,17 @@
         "threshold": 97.4,
         "language": "osprey"
       },
-      "pydantic_ai": {
-        "language": "osprey",
-        "threshold": 95.4
-      },
-      "micrograd": {
-        "language": "osprey",
-        "threshold": 97.5
-      },
       "chromecast": {
         "language": "osprey",
         "threshold": 90.8
-      },
-      "numpy": {
-        "language": "osprey",
-        "threshold": 98.3
       },
       "re": {
         "threshold": 99.0,
         "language": "osprey"
       },
-      "rouge_score": {
-        "language": "osprey",
-        "threshold": 96.8
-      },
-      "sacrebleu": {
-        "language": "osprey",
-        "threshold": 99.6
-      },
-      "safetensors": {
-        "language": "osprey",
-        "threshold": 98.5
-      },
-      "scipy": {
-        "language": "osprey",
-        "threshold": 92.5
-      },
-      "sklearn": {
-        "language": "osprey",
-        "threshold": 99.2
-      },
       "testing": {
         "threshold": 98.6,
         "language": "osprey"
-      },
-      "tiktoken": {
-        "language": "osprey",
-        "threshold": 95.3
-      },
-      "tokenizers": {
-        "language": "osprey",
-        "threshold": 98.0
-      },
-      "torch": {
-        "threshold": 98.9,
-        "language": "osprey"
-      },
-      "transformers": {
-        "language": "osprey",
-        "unfinished": true
       },
       "math": {
         "language": "osprey",

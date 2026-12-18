@@ -7,7 +7,7 @@ include $(ROOT)/scripts/make/forward.mk
 else
 override ROOT := .
 include Makefile
-.PHONY: examples graphics qwen qwen-headless tally tally-headless
+.PHONY: examples graphics tally tally-headless
 
 ## tally-headless: Tally as a C library under its reference host, which seals each frame and reads
 ##                 every control in place from shared memory. [NATIVE-SHM-VIEW]
@@ -29,16 +29,4 @@ examples: _macos-examples _runtime
 graphics:
 	$(MAKE) _graphics-smoke
 
-## qwen: The Qwen server on the real weights and Metal: generate, chat with tools, the OpenAI route,
-##       checkpoint reuse and the num_ctx limit, through the real ollama and openai clients; the GGUF is
-##       pulled first if it is missing. Unload Ollama's resident model first.
-qwen: _runtime
-	$(COMPILER_BUILD)
-	$(MAKE) -C $(ROOT) _qwen-lanes LANES=real
-
-## qwen-headless: The Qwen model suite on the Metal device, equal to the golden byte for byte, with at
-##                least one Metal dispatch completed (the local coding model plan Phase 3).
-qwen-headless: _runtime
-	$(COMPILER_BUILD)
-	$(MAKE) -C $(ROOT) _qwen-suite MEMORY=arc QWEN_GPU=metal
 endif

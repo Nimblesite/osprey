@@ -52,16 +52,6 @@ jobs:
       - name: Seed FerroUI C library cache (Linux)
         uses: ./.github/actions/ferroui-capi
 
-  # Its own job: the cargo caches above save only when their whole job passes, so a failed download must not cost them.
-  gpt2:
-    name: Seed GPT-2 checkpoint cache
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: GPT-2 checkpoint
-        uses: ./.github/actions/gpt2-weights
-
   macos:
     name: Seed macOS caches
     runs-on: macos-15

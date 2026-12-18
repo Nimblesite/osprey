@@ -8,7 +8,7 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: examples graphics qwen-server qwen-server-quick qwen-client
+.PHONY: examples graphics
 
 ## examples: Build the Mac runtime, the compiler and the three graphics scenes, each a Swift host linked to the Mac slice. Requires an Apple silicon
 ##           Mac with Xcode. [IOS-TARGET-MACOS]
@@ -20,23 +20,5 @@ examples: _macos-examples
 ##           the scene; GFX_WARN overrides the C warning set. See src/osprey/examples/graphics/README.md.
 graphics:
 	$(MAKE) _graphics
-
-## qwen-server: Rebuild the compiler and the runtime, then serve Qwen3.8-27B from the real weights on Metal at
-##       http://127.0.0.1:11435 (QWEN_PORT), answering the Ollama and OpenAI routes; Ctrl-C stops it. The
-##       GGUF is pulled first if it is missing (QWEN_QUANT, UD-Q4_K_XL by default). Unload Ollama's
-##       resident model first (ollama stop <model>): on 36 GB the two do not fit together. [LLM-SERVING]
-qwen-server: _runtime
-	$(COMPILER_BUILD)
-	$(MAKE) -C $(ROOT) _qwen-serve
-
-## qwen-server-quick: The same server without rebuilding anything but the server: assumes
-##                    target/release/osprey and the runtime are already fresh.
-qwen-server-quick:
-	$(MAKE) -C $(ROOT) _qwen-serve
-
-## qwen-client: Chat with the running qwen-server (start it first, in another terminal) through the
-##              ollama command: type a message, /bye to leave. Needs the ollama CLI (brew install ollama).
-qwen-client:
-	$(MAKE) -C $(ROOT) _qwen-client
 
 endif

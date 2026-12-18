@@ -10,7 +10,7 @@ include Makefile
 
 .PHONY: package-coverage package-checks package-coverage-record
 
-## package-coverage: per-package source coverage — collect, then gate all 24.
+## package-coverage: per-package source coverage — collect, then gate each one.
 ##                   Reruns each src/osprey/packages/<name>/tests suite with `osprey test
 ##                   --coverage-json` and enforces every threshold under
 ##                   projects.packages (90% floor, one report per package).
@@ -23,7 +23,6 @@ package-coverage: build
 ##   hashing, workspace and registry suites run in Nimblesite/osprey-packages. [REPO-SPLIT]
 package-checks: build
 	node scripts/packages/verify-package-licenses.mjs
-	node scripts/packages/verify-vendored-upstreams.mjs
 	node --test scripts/packages/test-package-licenses.mjs
 
 ## package-coverage-record: Write dated measurements to
@@ -71,42 +70,6 @@ express-bench:
 express-oracle:
 	cd $(ROOT)/src/osprey/packages/express/oracle && npm ci --no-audit --no-fund && node record.mjs
 
-FLUTTER_UPSTREAM ?= ../flutter-upstream
-FLUTTER_TEST_REVISION := d3dd271dd42ddc96885bbb1a085665a12dd3a290
-
-## vendored-upstreams: Fetch each pinned upstream's trees (no blobs, no clone) and
-##   check every vendored Flutter, go_router, url_launcher, window_size and
-##   platform-interface file against its upstream Git blob. Expect
-##   "Vendored upstreams: 833 files blob-identical". [PACKAGE-LICENSES]
-.PHONY: vendored-upstreams
-vendored-upstreams:
-	node scripts/packages/verify-vendored-upstreams.mjs
-
-## flutter-adaptive-reference: Run Bookstore's upstream adaptive widget and package suites on Flutter.
-.PHONY: flutter-adaptive-reference
-flutter-adaptive-reference: vendored-upstreams
-	bash scripts/tests/flutter-adaptive-reference.sh "$(FLUTTER_UPSTREAM)" "$(FLUTTER_TEST_REVISION)"
-
-FLUTTER_SAMPLES ?= target/flutter-hello/flutter-samples
-BOOKSTORE_REVISION := 0bb92c1cb5da8fb3eeb379ec1e38fd6202e190c4
-
-## bookstore-source: Compare Bookstore application sources with the pinned flutter/samples clone.
-.PHONY: bookstore-source
-bookstore-source:
-	@set -eu; app=src/osprey/examples/bookstore; upstream=navigation_and_routing; \
-	expected=$$(git -C "$(FLUTTER_SAMPLES)" ls-tree -r --name-only "$(BOOKSTORE_REVISION):$$upstream" lib); \
-	actual=$$(cd "$$app" && find lib -type f | LC_ALL=C sort); \
-	test -n "$$expected" && test "$$expected" = "$$actual" || { echo 'Bookstore source inventory differs' >&2; exit 1; }; \
-	for rel in $$expected test/library_test.dart; do \
-	  blob=$$(git -C "$(FLUTTER_SAMPLES)" rev-parse --verify "$(BOOKSTORE_REVISION):$$upstream/$$rel"); \
-	  test "$$(git hash-object --no-filters "$$app/$$rel")" = "$$blob" || { echo "Bookstore source differs: $$rel" >&2; exit 1; }; \
-	done
-
-## bookstore-mobile-reference: Run the original Bookstore navigation journey on a stock Flutter device (DEVICE=<id>).
-.PHONY: bookstore-mobile-reference
-bookstore-mobile-reference:
-	bash scripts/mobile/test-bookstore-reference.sh "$(DEVICE)"
-
 ## issue-graph: Draw this repository's open-issue graph in the website's Osprey theme
 ##              (needs `gh auth login`). Writes target/issue-graph/graph.json and graph.svg,
 ##              which the /docs/issue-graph/ page inlines. Expected result:
@@ -133,19 +96,5 @@ issue-graph-test: build
 .PHONY: issue-graph-models
 issue-graph-models: build
 	cd src/osprey/packages/issue_graph && $(abspath $(BIN)) generate_models.py --run --quiet --no-warnings
-
-## flutter-upstream-suites: Run the pinned Flutter Material and widget suites under GC and ARC (SUITE=material/divider_test.dart).
-.PHONY: flutter-upstream-suites
-flutter-upstream-suites: build vendored-upstreams
-	bash scripts/tests/flutter-upstream-suites.sh "$(BIN)" "$(SUITE)" "$(FLUTTER_UPSTREAM)" "$(FLUTTER_TEST_REVISION)"
-
-## flutter-test: Run the Dart-flavor @osprey/flutter and @osprey/flutter-test
-##               widget test suites under both GC and ARC. [FLAVOR-DART-FLUTTER-TEST]
-.PHONY: flutter-test
-flutter-test: build
-	$(BIN) src/osprey/packages/flutter/tests --run --quiet --no-warnings | diff - src/osprey/packages/flutter/tests/expected_output.txt
-	$(BIN) src/osprey/packages/flutter/tests --memory=arc --run --quiet --no-warnings | diff - src/osprey/packages/flutter/tests/expected_output.txt
-	$(BIN) src/osprey/packages/flutter_test/tests --run
-	$(BIN) src/osprey/packages/flutter_test/tests --memory=arc --run
 
 endif

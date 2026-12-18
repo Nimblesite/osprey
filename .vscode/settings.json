@@ -35,17 +35,7 @@
     "**/osprey-types/src/prelude/errors.osp",
     "**/osprey-types/src/prelude/arith_fault.osp",
     "**/src/toolchain/benchmarks/proof/error-model/**",
-    "**/vscode-extension/test/fixtures/tally/**",
-    "**/packages/url_launcher_platform_interface/**",
-    "**/packages/collection/**",
-    "**/packages/logging/**",
-    "**/packages/meta/**",
-    "**/packages/adaptive_breakpoints/**",
-    "**/packages/adaptive_navigation/**",
-    "**/packages/plugin_platform_interface/**",
-    "**/packages/test/**",
-    "**/examples/bookstore/**",
-    "**/scripts/mobile/flutter_host/**"
+    "**/vscode-extension/test/fixtures/tally/**"
   ],
   "claudeCode.initialPermissionMode": "bypassPermissions",
   "claudeCode.allowDangerouslySkipPermissions": true

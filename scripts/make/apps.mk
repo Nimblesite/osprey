@@ -110,26 +110,6 @@ _graphics-smoke: build _runtime_macos _graphics-shader
 	done
 endif
 
-# GPT-2 settings and the one-time weight download behind gpt2, gpt2-train and _test_gpt2_parity.
-GPT2_DIR    := src/osprey/examples/llms/gpt2
-GPT2_SOURCE := https://huggingface.co/openai-community/gpt2/resolve/main
-PROMPT      ?= The capital of France is
-TOKENS      ?= 20
-BACKEND     ?= gpu
-GPU         ?= auto
-FLAVOR      ?= default
-GPT2_GENERATOR := $(GPT2_DIR)/$(if $(filter python,$(FLAVOR)),python/generate,generate)
-
-$(GPT2_DIR)/weights/%:
-	@$(MKDIR) $(GPT2_DIR)/weights
-	@echo "==> downloading $* from openai-community/gpt2"
-	curl -fsSL --retry 8 --retry-max-time 480 -o $@ $(GPT2_SOURCE)/$*
-
-## _gpt2_weights: The published GPT-2 checkpoint (model.safetensors and merges.txt, about 550 MB) in
-##                src/osprey/examples/llms/gpt2/weights, ignored by git; downloaded once, present afterwards.
-.PHONY: _gpt2_weights
-_gpt2_weights: $(GPT2_DIR)/weights/model.safetensors $(GPT2_DIR)/weights/merges.txt
-
 # _uninstall: Remove osprey + runtime archives from the system
 _uninstall:
 	cargo uninstall osprey-cli 2>/dev/null || true
@@ -162,37 +142,4 @@ ifneq ($(APP_SUITE_PREBUILT),1)
 	$(COMPILER_BUILD)
 endif
 	for suite in $(SUITES); do $(BIN) test $$suite || exit 1; done
-
-## _qwen-serve: Compile the Qwen server and serve the GGUF pull.sh names (pulled first if missing,
-##              QWEN_QUANT picks the quant) on Metal at QWEN_PORT. Uses the compiler and runtime as built.
-## _qwen-suite: The Qwen model suite under MEMORY, on the device QWEN_GPU names (the host when empty),
-##              its stdout equal to the golden byte for byte; on metal at least one Metal dispatch must
-##              complete, or the run proves nothing about the device.
-## _qwen-lanes: The Qwen server suite's LANES (gc, arc: the fixture table; real, pydantic: the pulled GGUF; ui: Osprey Native's Agent window, in its workspace) through
-##              the real ollama and openai clients in QWEN_PYTHON's environment.
-## _qwen-client: The ollama command's interactive chat against the server at QWEN_PORT.
-QWEN_DIR := src/osprey/examples/llms/qwen
-QWEN_OUT := target/llms/qwen-model
-QWEN_SERVER := target/llms/qwen-server/server-arc
-QWEN_PORT ?= 11435
-QWEN_MODEL := qwen3.8:27b
-QWEN_PYTHON ?= $(HOME)/.cache/osprey-llm/oracle-venv/bin/python
-QWEN_RUN = $(QWEN_OUT)/$(or $(QWEN_GPU),host)-$(MEMORY)
-.PHONY: _qwen-serve _qwen-suite _qwen-lanes _qwen-client
-_qwen-serve:
-	mkdir -p $(dir $(QWEN_SERVER))
-	./$(BIN) $(QWEN_DIR)/server --compile --memory=arc -o $(QWEN_SERVER)
-	GGUF=$$(sh $(QWEN_DIR)/pull.sh) && printf '%s\n%s\n' "$(QWEN_PORT)" "$$GGUF" | OSPREY_GPU=metal $(QWEN_SERVER)
-
-_qwen-client:
-	OLLAMA_HOST=127.0.0.1:$(QWEN_PORT) ollama run $(QWEN_MODEL)
-
-_qwen-suite:
-	mkdir -p $(QWEN_OUT)
-	cd $(QWEN_DIR)/model/tests && $(if $(QWEN_GPU),OSPREY_GPU=$(QWEN_GPU)) $(abspath $(BIN)) . --run --quiet --memory=$(MEMORY) > $(abspath $(QWEN_RUN).out) 2> $(abspath $(QWEN_RUN).err)
-	cmp $(QWEN_RUN).out $(QWEN_DIR)/model/tests/expected_output.txt
-	test "$(QWEN_GPU)" != metal || grep -q '^\[gpu\] metal:.*completed dispatch' $(QWEN_RUN).err || { echo 'qwen: no Metal dispatch completed; the suite ran on the host' >&2; exit 1; }
-
-_qwen-lanes:
-	$(if $(filter real pydantic ui,$(LANES)),GGUF=$$(sh $(QWEN_DIR)/pull.sh) &&) OSPREY_QWEN_GGUF="$$GGUF" OSPREY_COMPILER="$(CURDIR)/$(BIN)" $(QWEN_PYTHON) -I $(QWEN_DIR)/server/tests/clients.cpython $(LANES)
 

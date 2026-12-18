@@ -7,7 +7,7 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: bank casting cleanarch cms packages perception python-app-ports qwen qwen-pull-headless
+.PHONY: bank casting cleanarch cms packages perception
 
 ## bank: Talon Bank's pure domain layer.
 bank: build
@@ -47,22 +47,5 @@ perception: _runtime
 	$(COMPILER_BUILD)
 	bash scripts/ci/app-smoke.sh $(BIN) target/downstream/perception src/studio/test default \
 	  "every example song opens with playable tracks" "the note cache's content address is the FIPS 180-4 SHA-256 of the key"
-
-## python-app-ports: Verify the classifier, vector search and text evaluation ports.
-python-app-ports: build
-	$(MAKE) _test_python_app_ports
-
-## qwen: The Qwen model suite on the host under GC and ARC, each equal to the golden byte for byte, and
-##       the server's fixture-table lanes through the real ollama and openai clients
-##       (~/.cache/osprey-llm/oracle-venv). The Metal run: src/toolchain/targets/macos/tests qwen-headless.
-qwen: _runtime
-	$(COMPILER_BUILD)
-	$(MAKE) _qwen-suite MEMORY=gc
-	$(MAKE) _qwen-suite MEMORY=arc
-	$(MAKE) _qwen-lanes LANES="gc arc"
-
-## qwen-pull-headless: The GGUF pull against a local Range-capable server: fresh, resumed, corrupt, present and missing cases, offline.
-qwen-pull-headless:
-	sh src/osprey/examples/llms/qwen/pull_test.sh
 
 endif

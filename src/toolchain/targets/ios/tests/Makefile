@@ -7,11 +7,7 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: apps corpus corpus-arc corpus-ownership examples flutter-impeller
-
-## flutter-impeller: Compare the Osprey Material frame on Impeller Metal with the same Dart widget on Flutter.
-flutter-impeller: _runtime_ios_sim_arc
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash scripts/mobile/test-ios-flutter-impeller.sh
+.PHONY: apps corpus corpus-arc corpus-ownership examples
 
 ## examples: Validate C ABI calls, language goldens and the SwiftUI simulator app: corpus and apps together.
 examples: _ios-examples

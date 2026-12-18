@@ -2,15 +2,7 @@
 # package coverage matrix and backend suites.
 # - `issue_graph`: internal site-generation CLI for /docs/issue-graph/
 #   ([ISSUE-GRAPH-CI]); not a core library and never published to the registry.
-# - The Flutter port (`flutter`..`window_size`): the Dart flavor is out of CI
-#   by the owner's decision (2026-12-13) until it is finished (issue #504,
-#   plan 0063, [FLAVOR-DART-FLUTTER-PORT-MATRIX]).
 # Read by scripts/ci/release-packages.sh, .github/workflows/publish-packages.yml,
 # scripts/packages/package_coverage_projects.py and
 # src/toolchain/crates/osprey-cli/tests/python_packages.rs.
 issue_graph
-flutter
-flutter_test
-go_router
-url_launcher
-window_size
