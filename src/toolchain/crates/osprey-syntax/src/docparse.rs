@@ -8,7 +8,8 @@
 use osprey_ast::{DocComment, DocExample, DocScope};
 
 /// Strip one `///` or `//!` doc line's leading whitespace, marker, and one
-/// optional following space — leaving prose and code-fence indentation intact.
+/// optional following space — leaving prose, code-fence indentation, and
+/// trailing spaces intact (only stripping a trailing `\r`).
 /// Implements [DOC-SIGIL-DEFAULT], [FLAVOR-DART-DOCS].
 #[must_use]
 pub(crate) fn strip_slash_doc_line(line: &str) -> &str {
@@ -17,7 +18,8 @@ pub(crate) fn strip_slash_doc_line(line: &str) -> &str {
         .strip_prefix("///")
         .or_else(|| trimmed.strip_prefix("//!"))
         .unwrap_or(line);
-    rest.strip_prefix(' ').unwrap_or(rest).trim_end()
+    let rest = rest.strip_prefix(' ').unwrap_or(rest);
+    rest.strip_suffix('\r').unwrap_or(rest)
 }
 
 /// Strip a `/** … */` block doc comment's delimiters and line-leading `*`
