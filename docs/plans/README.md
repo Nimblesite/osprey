@@ -63,6 +63,7 @@ In this order:
 
 - [#573](https://github.com/Nimblesite/osprey/issues/573) coverage floors.
 - [#349](https://github.com/Nimblesite/osprey/issues/349): every row resolved or obsolete under Deslop 0.53.2 on 18 December 2026; closes once a release is checked.
+- [#697](https://github.com/Nimblesite/osprey/issues/697): flaky LSP cross-file hover test under parallel load.
 - [#348](https://github.com/Nimblesite/osprey/issues/348) → [#456](https://github.com/Nimblesite/osprey/issues/456).
 - [#386](https://github.com/Nimblesite/osprey/issues/386), [#487](https://github.com/Nimblesite/osprey/issues/487).
 
