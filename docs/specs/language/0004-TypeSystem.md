@@ -417,6 +417,10 @@ Primitive spellings are case-sensitive.
 | `Map<K, V>`      | Immutable key/value collection                                     |
 | `Iterator<T>`    | Opaque range pipeline (see [Iterators](0010-LoopConstructsAndFunctionalIterators.md)) |
 
+### Built-in type names are reserved — [TYPE-BUILTIN-NAMES]
+
+A program cannot declare a type named `Unit`, `List`, `Map`, `Iterator`, `Fiber`, `Channel`, `Ptr`, `SignalSnapshot`, `GpuBuffer`, `Capability` or `DaemonToken`, in any flavor (`type`, `class` or `interface`). The compiler reports the declaration: "`Unit` is a built-in type, so a type with that name would be mistaken for it. Rename this type." Each of these names already means a built-in type, and a declaration that shared one was treated as that type. A record named `Unit` was stored as the unit word, so a list of them was built as a list of scalars and the memory manager freed records the list still held ([#672](https://github.com/Nimblesite/osprey/issues/672)). `Function` stays declarable ([TYPE-ANY-FAMILY]), and the prelude's own types (`Option`, `ArithFault` and the rest) attach only to programs that do not declare them.
+
 Mixed arithmetic between `int` and `float` promotes the `int` to `float`; that is the only implicit numeric conversion ([TYPE-NUMERIC-SAME-TYPE](#one-type-per-operation--type-numeric-same-type)). Integer `+`, `-`, `*`, `%`, and unary `-` have the operand's integer type; `/` has type `float` for every integer type; floating-point `+`, `-`, `*`, `/` and unary `-` have the operand's float type. Arithmetic is checked: no trap, no panic, no silent wrap, no unspecified value, and no undischarged fault ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked), [ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
 
 ### The `never` type — [TYPE-NEVER-BOTTOM]

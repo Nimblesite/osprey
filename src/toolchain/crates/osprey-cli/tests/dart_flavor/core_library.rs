@@ -67,3 +67,48 @@ fn string_uri_and_list_calls_match_the_dart_sdk() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(!stderr.contains("warning"), "{stderr}");
 }
+
+const ITERATOR_FILES: &[(&str, &str)] = &[
+    (
+        "osprey.toml",
+        r#"[project]
+name = "dart_core_iterator"
+entry = "lib/main.dart"
+source_roots = ["lib"]
+dart_sources = ["lib/main.dart"]
+"#,
+    ),
+    (
+        "lib/main.dart",
+        r"
+class Tag {
+  Tag(this.label, this.weight);
+  final String label;
+  final int weight;
+}
+
+void main() {
+  final numbers = <int>[7, 8, 9];
+  final words = <String>['kite', 'osprey'];
+  final tags = <Tag>[Tag('first', 3), Tag('second', 4)];
+  final n = numbers.iterator;
+  final w = words.iterator;
+  final t = tags.iterator;
+  print('${n.current} ${w.current} ${t.current.label}:${t.current.weight}');
+}
+",
+    ),
+];
+
+/// [TYPE-BUILTIN-NAMES] #672: `dart:core`'s `Iterator` lowers onto the core
+/// library's own `DartIterator`, never Osprey's built-in `Iterator`, so an
+/// iterator over ints, strings and records reads its current element under GC
+/// and ARC. (Osprey's `current` starts on the first element.)
+#[test]
+fn a_dart_iterator_reads_ints_strings_and_records() -> Result<(), Box<dyn std::error::Error>> {
+    super::assert_dart_project(
+        "osprey_dart_core_iterator",
+        ITERATOR_FILES,
+        "7 kite first:3\n",
+    )
+}
