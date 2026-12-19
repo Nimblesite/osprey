@@ -31,6 +31,6 @@ match spawnProcess "echo hello" onEvent
     Error message => print "Process failed: ${message}"
 ```
 
-The callback prints output and exit events; the final line reports the status returned by `awaitProcess`. Call `cleanupProcess` after waiting. `killProcess` ends a process and every process it started, for example to enforce a timeout; `awaitProcess` then returns `-1`. The ML callback uses a flat three-argument signature to match the runtime slot.
+The callback prints output and exit events; the final line reports the status returned by `awaitProcess`. Call `cleanupProcess` after waiting; releasing a process that still runs ends it and everything it started. No child outlives the Osprey program, however the program ends. `killProcess` ends a process and every process it started, for example to enforce a timeout; `awaitProcess` then returns `-1`. The ML callback uses a flat three-argument signature to match the runtime slot.
 
 Process spawning is a native capability; `--sandbox` rejects it. WebAssembly, mobile archive and Python-host targets do not provide it.

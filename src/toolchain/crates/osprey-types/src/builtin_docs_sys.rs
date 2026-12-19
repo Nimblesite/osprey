@@ -581,7 +581,7 @@ pub(crate) static TERMINAL: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "cleanupProcess",
-        "Cleans up resources associated with a completed process. Should be called after awaitProcess.",
+        "Releases a process handle. A process still running is ended first, with every process it started, and its last events arrive before this returns. Call it once you no longer need the handle; awaitProcess and killProcess refuse it afterwards.",
         ["handle" => "Process ID from spawnProcess"],
         PROCESS_EXAMPLE,
     ),
@@ -593,7 +593,7 @@ pub(crate) static TERMINAL: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "runArgv",
-        "Runs `program` (found on `PATH`) with `args` in the directory `cwd` (`\"\"` for the current one) through no shell, waits for it, and captures its stdout, stderr and exit status. Each argument reaches the program exactly as given on every OS. Returns `Result<int, string>`: a handle for `runStatus`, `runStdout` and `runStderr`, released by `runFree`. A program that cannot start is an `Error` naming the reason.",
+        "Runs `program` (found on `PATH`) with `args` in the directory `cwd` (`\"\"` for the current one) through no shell, waits for it, and captures its stdout, stderr and exit status. Each argument reaches the program exactly as given on every OS. Returns `Result<int, string>`: a handle for `runStatus`, `runStdout` and `runStderr`, released by `runFree`. A program that cannot start is an `Error` naming the reason. Anything the program leaves running ends when it exits.",
         ["program" => "Program name or path", "args" => "Arguments, passed through unchanged", "cwd" => "Working directory, or \"\" for the current one"],
         RUN_EXAMPLE,
     ),
