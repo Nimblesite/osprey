@@ -147,3 +147,57 @@ void main() {
         "41\n2\nCc 15 c\n2\n",
     );
 }
+
+/// #721/#752: a named factory that forwards its parameters to a constructor
+/// of its own class builds the record at the call site, so a callback that
+/// writes a mutable store fits the field's effect row as a `this.` parameter
+/// does. Positional and named forwarding, defaults, an omitted optional
+/// callback, and a side-effecting argument that still runs in call order.
+#[test]
+fn dart_forwarding_factories_store_callbacks_like_field_formals() {
+    assert_flavored_output(
+        "dart_forwarding_factories",
+        "dart",
+        r"
+typedef VoidCallback = void Function();
+
+class Button {
+  final VoidCallback? onPressed;
+  final String label;
+  final bool tonal;
+  final int weight;
+  const Button({required this.onPressed, required this.label}) : tonal = false, weight = 1;
+  const Button.tonal({required this.onPressed, required this.label}) : tonal = true, weight = 2;
+  factory Button.forwarded({required VoidCallback? onPressed, required String label, int weight = 5}) =>
+      Button._(onPressed, label, true, weight);
+  factory Button.quiet(String label, [VoidCallback? onPressed]) => Button._(onPressed, label, false, 0);
+  const Button._(this.onPressed, this.label, this.tonal, this.weight);
+}
+
+class Counter {
+  int taps = 0;
+  final List<String> log = [];
+  void bump() { taps = taps + 1; }
+  String note(String s) { log.add(s); return s; }
+}
+
+void main() {
+  final c = Counter();
+  final buttons = [
+    Button(onPressed: () { c.bump(); }, label: 'a'),
+    Button.tonal(onPressed: () { c.bump(); c.bump(); }, label: 'b'),
+    Button.forwarded(onPressed: () { c.taps = c.taps + 10; }, label: 'c'),
+    Button.forwarded(label: c.note('d'), onPressed: () { c.taps = c.taps * 2; }, weight: 9),
+    Button.quiet(c.note('e'), () { c.bump(); }),
+    Button.quiet('f'),
+    Button(onPressed: null, label: 'g'),
+  ];
+  for (final b in buttons) {
+    b.onPressed?.call();
+    print('${b.label} ${b.tonal} ${b.weight} ${c.taps} ${b.onPressed == null}');
+  }
+  print(c.log.join(','));
+}",
+        "a false 1 1 false\nb true 2 3 false\nc true 5 13 false\nd true 9 26 false\ne false 0 27 false\nf false 0 27 true\ng false 1 27 true\nd,e\n",
+    );
+}

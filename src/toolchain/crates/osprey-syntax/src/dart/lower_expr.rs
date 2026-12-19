@@ -1802,7 +1802,9 @@ impl Lowerer<'_> {
             return None;
         }
         if type_args.is_empty()
-            && let Some(value) = self.lower_direct_named_ctor(name, field, args, pos)
+            && let Some(value) = self
+                .lower_forwarding_factory(name, field, args, pos)
+                .or_else(|| self.lower_direct_named_ctor(name, field, args, pos))
         {
             return Some(value);
         }

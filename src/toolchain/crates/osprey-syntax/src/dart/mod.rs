@@ -45,6 +45,7 @@ pub(super) fn synthetic_type(mut ty: osprey_ast::TypeExpr) -> osprey_ast::TypeEx
 pub(super) fn synthetic_named(name: impl Into<String>) -> osprey_ast::TypeExpr {
     synthetic_type(osprey_ast::TypeExpr::named(name))
 }
+mod forwarding_factory;
 mod late_fields;
 mod lazy_cells;
 mod library_parts;

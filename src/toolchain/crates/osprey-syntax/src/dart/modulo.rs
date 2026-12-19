@@ -23,7 +23,11 @@ pub(super) fn lower_dart_modulo(
     }
     // A literal divisor stays inline so the checker sees it is nonzero.
     let literal = matches!(right, Expr::Integer(_));
-    let divisor = if literal { right.clone() } else { Expr::Identifier(RIGHT.to_owned()) };
+    let divisor = if literal {
+        right.clone()
+    } else {
+        Expr::Identifier(RIGHT.to_owned())
+    };
     let mut statements = vec![let_stmt(LEFT, left, None)];
     if !literal {
         statements.push(let_stmt(RIGHT, right, None));
@@ -36,7 +40,10 @@ pub(super) fn lower_dart_modulo(
     };
     Expr::Block {
         statements,
-        value: Some(Box::new(positional_call("dartIntModSign", vec![remainder, divisor]))),
+        value: Some(Box::new(positional_call(
+            "dartIntModSign",
+            vec![remainder, divisor],
+        ))),
         position: None,
     }
 }

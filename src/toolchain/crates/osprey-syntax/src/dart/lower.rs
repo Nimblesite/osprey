@@ -825,9 +825,10 @@ impl<'a> Lowerer<'a> {
                 if ctor.redirect.is_some()
                     || (ctor.is_factory && ctor.body.is_none())
                     || (!self.is_mutable_class(&class.name)
-                        && self.project.is_some_and(|index| {
-                            super::lower_init::builds_record_at_call(index, class, ctor)
-                        }))
+                        && (super::forwarding_factory::forwarded_call(class, ctor).is_some()
+                            || self.project.is_some_and(|index| {
+                                super::lower_init::builds_record_at_call(index, class, ctor)
+                            })))
                 {
                     continue;
                 }

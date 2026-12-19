@@ -794,7 +794,7 @@ impl Lowerer<'_> {
     /// read the local. When `expected` is set, lowers `expr` against that
     /// parameter type (coercing `int` literals to `double` and lifting `T` to `T?`).
     /// The caller unbinds the returned name when it is done.
-    fn bind_setter_temp(
+    pub(super) fn bind_setter_temp(
         &mut self,
         expr: &DartExpr,
         expected: Option<&DartType>,
