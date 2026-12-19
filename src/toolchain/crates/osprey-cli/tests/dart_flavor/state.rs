@@ -192,3 +192,104 @@ void main() {
         "[n:0][+]|true|false|[n:2][+]|[n:3][+]\n",
     );
 }
+
+/// A constructor with a body still stores a `State` app's callbacks: the call
+/// site builds the record, so each stored function keeps its own effects,
+/// then the body runs on it (#769, the shape of `dart:async`'s `Timer`)
+/// ([FLAVOR-DART-CONSTRUCTOR-BODY]).
+#[test]
+fn constructor_bodies_keep_stored_state_callbacks_under_gc_and_arc() {
+    assert_flavored_output(
+        "dart_state_ctor_body_callbacks",
+        "dart",
+        r"
+typedef VoidCallback = void Function();
+
+class Scheduler {
+  int queued = 0;
+  int totalMs = 0;
+  String log = '';
+  void schedule(Timer t) {
+    queued = queued + 1;
+    totalMs = totalMs + t.ms;
+    log = '$log${t.ms},';
+  }
+}
+
+final Scheduler scheduler = Scheduler();
+
+class Timer {
+  final int ms;
+  final VoidCallback? callback;
+  final void Function(Timer timer)? periodicCallback;
+
+  Timer(this.ms, this.callback, [this.periodicCallback]) {
+    scheduler.schedule(this);
+  }
+
+  Timer.periodic(this.ms, this.periodicCallback, [this.callback]) {
+    scheduler.schedule(this);
+    scheduler.log = '${scheduler.log}p$ms,';
+  }
+
+  Timer.quiet(this.ms, this.callback, [this.periodicCallback]);
+
+  void fire() {
+    final p = periodicCallback;
+    if (p != null) {
+      p(this);
+    }
+    callback?.call();
+  }
+}
+
+class Clock {
+  final String title;
+  const Clock({required this.title});
+}
+
+class _ClockState extends State<Clock> {
+  int ticks = 0;
+  bool running = false;
+
+  void tick() {
+    setState(() {
+      ticks++;
+    });
+  }
+
+  void toggle() {
+    setState(() {
+      running = !running;
+    });
+    final every = Timer.periodic(1000, (Timer _) {
+      tick();
+    });
+    final once = Timer(250, () {
+      tick();
+      tick();
+    });
+    final silent = Timer.quiet(5, tick);
+    every.fire();
+    every.fire();
+    once.fire();
+    silent.fire();
+  }
+
+  String build() {
+    toggle();
+    return '${widget.title}:$ticks:$running';
+  }
+}
+
+void main() {
+  print(_ClockState_run(const Clock(title: 'clock'), () => build()));
+  print('${scheduler.queued} ${scheduler.totalMs} ${scheduler.log}');
+  final t = Timer(7, () { print('direct'); });
+  t.fire();
+  print('${scheduler.queued} ${scheduler.totalMs}');
+}
+",
+        "clock:5:true\n2 1250 1000,p1000,250,\ndirect\n3 1257\n",
+    );
+}

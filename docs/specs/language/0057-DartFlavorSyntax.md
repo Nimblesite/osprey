@@ -162,7 +162,7 @@ An enum may declare final instance fields without initializers and one unnamed, 
 
 ### Direct named constructors — [FLAVOR-DART-DIRECT-NAMED-CONSTRUCTORS]
 
-A non-generic class without a superclass can use a named generative constructor whose initializing formals assign every stored field. Supported bodyless constructors lower to the existing Osprey constructor expression, with simple scalar defaults and omitted nullable arguments. Supplied argument expressions evaluate once in source order, including when written out of field order. An integer literal can initialize a declared double field. The built-in `double.infinity` and `double.negativeInfinity` lower to their floating-point constants. Dart constant interning remains open.
+A non-generic class without a superclass can use a named generative constructor whose initializing formals assign every stored field. Supported constructors lower to the existing Osprey constructor expression (a body then runs on it, [FLAVOR-DART-CONSTRUCTOR-BODY]), with simple scalar defaults and omitted nullable arguments. Supplied argument expressions evaluate once in source order, including when written out of field order. An integer literal can initialize a declared double field. The built-in `double.infinity` and `double.negativeInfinity` lower to their floating-point constants. Dart constant interning remains open.
 
 ### Redirecting factories — [FLAVOR-DART-FACTORY-REDIRECT]
 
@@ -178,7 +178,11 @@ A named factory can forward positional and named arguments to a supported constr
 
 ### Constructor field initializers — [FLAVOR-DART-CONSTRUCTOR-INITIALIZERS]
 
-An unnamed generative constructor on a concrete non-generic class can combine positional parameters and field formals with a list of field assignments. Direct calls accept optional positional parameters with scalar literal defaults or implicit null defaults for nullable parameters. Tear-offs require positional parameters without defaults. The frontend lowers the initializer expressions in the declaring library and evaluates them in source order before allocating the instance. Direct constructor calls and tear-offs share this lowering. It also supports vtable subclasses whose ancestors have no instance fields, mixins, or constructor work. Constructor bodies, initializer assertions, and declaration defaults combined with initializer lists remain open. [Dart initializer lists](https://dart.dev/language/constructors#use-an-initializer-list)
+An unnamed generative constructor on a concrete non-generic class can combine positional parameters and field formals with a list of field assignments. Direct calls accept optional positional parameters with scalar literal defaults or implicit null defaults for nullable parameters. Tear-offs require positional parameters without defaults. The frontend lowers the initializer expressions in the declaring library and evaluates them in source order before allocating the instance. Direct constructor calls and tear-offs share this lowering. It also supports vtable subclasses whose ancestors have no instance fields, mixins, or constructor work. A body on such a constructor runs as [FLAVOR-DART-CONSTRUCTOR-BODY] describes. Initializer assertions and declaration defaults combined with initializer lists remain open. [Dart initializer lists](https://dart.dev/language/constructors#use-an-initializer-list)
+
+### Constructor bodies — [FLAVOR-DART-CONSTRUCTOR-BODY]
+
+A generative constructor's body runs once, after every field is set, as in Dart. On a plain class whose constructor parameters are all `this.field` formals, the call site builds the record exactly as it would without the body, so a callback stored in a function-typed field keeps the effects of the function written there, then a function `C.dartBody` (or `C.dartBody_name` for `C.name`) runs the body on that record and answers it. A mutable-store class runs the body in its allocation function. Named constructors of other shapes run their bodies inside `C_name`. A body on a constructor with plain (non-field) parameters, a superclass or type parameters remains open. [Dart constructors](https://dart.dev/language/constructors)
 
 ### Abort effects and `throw` — [FLAVOR-DART-THROW]
 

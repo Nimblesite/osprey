@@ -654,7 +654,7 @@ impl Lowerer<'_> {
         super::lower_forms::single_field_ctor(&class.name, HANDLE_FIELD, id_expr)
     }
 
-    pub(super) fn lower_mutable_named_ctor_body(
+    pub(super) fn lower_mutable_ctor_body(
         &mut self,
         class: &DartClass,
         ctor: &super::ast::DartCtor,
@@ -731,8 +731,10 @@ impl Lowerer<'_> {
             && let Some(factory_body) = &c.body
         {
             self.lower_fn_body(factory_body, false)
+        } else if let Some(c) = ctor {
+            self.lower_mutable_ctor_body(class, c)
         } else {
-            self.build_alloc_handle(class, eff, fields_name, instance_fields, ctor)
+            self.build_alloc_handle(class, eff, fields_name, instance_fields, None)
         };
         self.bindings = prev_bindings;
         Stmt::Function {

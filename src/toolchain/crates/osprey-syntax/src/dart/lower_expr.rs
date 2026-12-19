@@ -1954,7 +1954,8 @@ impl Lowerer<'_> {
         }
         self.fill_ctor_initializer_fields(name, &mut fields, pos);
         let targs = self.clamped_ctor_type_args(name, type_args);
-        self.ordered_direct_construction(name, targs, fields, pos)
+        let record = self.ordered_direct_construction(name, targs, fields, pos);
+        self.run_constructor_body(name, None, record)
     }
 
     fn fill_ctor_initializer_fields(

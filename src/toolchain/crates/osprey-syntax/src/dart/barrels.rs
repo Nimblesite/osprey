@@ -200,7 +200,15 @@ fn collect_class_exports(class: &DartClass, index: &ProjectIndex, out: &mut Name
         let _ = out.insert(format!("{}_{}", class.name, method.name));
     }
     for ctor in &class.constructors {
-        if let Some(named) = &ctor.named
+        if super::ctor_bodies::has_body_fn(index, class, ctor) {
+            if !ctor
+                .named
+                .as_ref()
+                .is_some_and(|named| named.starts_with('_'))
+            {
+                let _ = out.insert(super::ctor_bodies::body_fn_name(&class.name, ctor));
+            }
+        } else if let Some(named) = &ctor.named
             && !named.starts_with('_')
             && (ctor.body.is_some()
                 || ctor.redirect.is_some()

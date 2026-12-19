@@ -454,3 +454,95 @@ void main() {
         "ok\n",
     );
 }
+
+/// Every generative constructor runs its body after its fields are set, on
+/// plain and mutable classes, unnamed and named, with an initializer list
+/// and with a body that only reads fields (#779) ([FLAVOR-DART-CONSTRUCTOR-BODY]).
+#[test]
+fn constructor_bodies_run_on_plain_and_mutable_classes() {
+    assert_flavored_output(
+        "dart_ctor_bodies_run",
+        "dart",
+        r"
+class Log {
+  String text = '';
+  int entries = 0;
+  void add(String s) { text = '$text$s;'; entries++; }
+}
+
+final Log log = Log();
+
+class Box {
+  int v;
+  int seen = 0;
+  Box(this.v) {
+    log.add('box $v');
+    seen = v * 2;
+  }
+  Box.named(this.v) {
+    log.add('named $v');
+  }
+  void bump() { v++; }
+}
+
+class Plain {
+  final int a;
+  final int b;
+  Plain(this.a, this.b) {
+    log.add('plain ${a + b}');
+  }
+  Plain.two(this.a, this.b) {
+    log.add('two ${a * b}');
+  }
+  Plain.silent(this.a, this.b);
+}
+
+class Sum {
+  final int a;
+  final int b;
+  final int total;
+  Sum(this.a, this.b) : total = a + b {
+    log.add('sum $total');
+  }
+}
+
+class Arrow {
+  final int n;
+  Arrow(this.n) => log.add('arrow $n');
+}
+
+class Twice {
+  final int n;
+  Twice(this.n) {
+    if (n > 1) {
+      log.add('big $n');
+    } else {
+      log.add('small $n');
+    }
+    for (var i = 0; i < n; i++) {
+      log.add('i$i');
+    }
+  }
+}
+
+void main() {
+  final b = Box(3);
+  b.bump();
+  final n = Box.named(9);
+  print('${b.v} ${b.seen} ${n.v} ${n.seen}');
+  final p = Plain(1, 2);
+  final q = Plain.two(3, 4);
+  final r = Plain.silent(5, 6);
+  print('${p.a} ${q.b} ${r.a + r.b}');
+  final s = Sum(10, 20);
+  final a = Arrow(4);
+  final t1 = Twice(1);
+  final t2 = Twice(2);
+  print('${s.total} ${a.n} ${t1.n + t2.n}');
+  print(log.entries);
+  print(log.text);
+}
+",
+        "4 6 9 0\n1 4 11\n30 4 3\n11\nbox 3;named 9;plain 3;two 12;sum 30;arrow 4;small 1;i0;big 2;i0;i1;\n",
+    );
+}

@@ -211,6 +211,7 @@ impl<'a> Lowerer<'a> {
                     this.type_scope.extend(class.type_params.iter().cloned());
                     statements.extend(this.lower_redirecting_factories(class));
                     statements.extend(this.lower_initialized_constructor(class));
+                    statements.extend(this.lower_constructor_bodies(class));
                     if !this.is_sealed_subclass(class) {
                         statements.extend(this.lower_class(class, idx, file));
                     }
@@ -792,7 +793,9 @@ impl<'a> Lowerer<'a> {
                 if ctor.redirect.is_some()
                     || (ctor.is_factory && ctor.body.is_none())
                     || (!self.is_mutable_class(&class.name)
-                        && super::lower_init::direct_constructor(class, ctor))
+                        && self.project.is_some_and(|index| {
+                            super::lower_init::builds_record_at_call(index, class, ctor)
+                        }))
                 {
                     continue;
                 }
@@ -840,7 +843,7 @@ impl<'a> Lowerer<'a> {
             .collect();
         let prev_bindings = self.install_parameter_types(&resolved_params);
         let lowered_body = if !ctor.is_factory && self.is_mutable_class(&class.name) {
-            self.lower_mutable_named_ctor_body(class, ctor)
+            self.lower_mutable_ctor_body(class, ctor)
         } else if !ctor.is_factory {
             self.lower_plain_named_ctor_body(class, owner_type, ctor, &resolved_params)
         } else if let Some(body) = &ctor.body {
@@ -1156,7 +1159,7 @@ impl<'a> Lowerer<'a> {
         self.lower_plain_ctor_with_body(class, ctor, &assignments, &all_fields, body)
     }
 
-    fn lower_plain_ctor_with_body(
+    pub(super) fn lower_plain_ctor_with_body(
         &mut self,
         class: &DartClass,
         ctor: &super::ast::DartCtor,
@@ -1202,7 +1205,7 @@ impl<'a> Lowerer<'a> {
             name: "this".to_owned(),
             mutable: false,
             ty: None,
-            value: init_record.clone(),
+            value: init_record,
             doc: None,
             position: Some(ctor.pos),
         });
@@ -1242,7 +1245,12 @@ impl<'a> Lowerer<'a> {
         };
         self.fn_ret.void = prev_void;
         self.bindings = saved_bindings;
-        wrap_ctor_body_result(body_stmts_expr, init_record, ctor.pos)
+        // Answering `this` keeps the binding used ([FLAVOR-DART-CONSTRUCTOR-BODY]).
+        wrap_ctor_body_result(
+            body_stmts_expr,
+            Expr::Identifier("this".to_owned()),
+            ctor.pos,
+        )
     }
 
     pub(super) fn type_string(&self, ty: &DartType) -> String {
@@ -1551,7 +1559,7 @@ fn import_selection(show: &[String], alias: Option<&str>) -> ImportSelection {
     }
 }
 
-fn wrap_ctor_body_result(body_stmts_expr: Expr, init_record: Expr, pos: Position) -> Expr {
+fn wrap_ctor_body_result(body_stmts_expr: Expr, result: Expr, pos: Position) -> Expr {
     match body_stmts_expr {
         Expr::Block {
             mut statements,
@@ -1570,7 +1578,7 @@ fn wrap_ctor_body_result(body_stmts_expr: Expr, init_record: Expr, pos: Position
             }
             Expr::Block {
                 statements,
-                value: Some(Box::new(init_record)),
+                value: Some(Box::new(result)),
                 position,
             }
         }
@@ -1583,7 +1591,7 @@ fn wrap_ctor_body_result(body_stmts_expr: Expr, init_record: Expr, pos: Position
                 doc: None,
                 position: Some(pos),
             }],
-            value: Some(Box::new(init_record)),
+            value: Some(Box::new(result)),
             position: Some(pos),
         },
     }
