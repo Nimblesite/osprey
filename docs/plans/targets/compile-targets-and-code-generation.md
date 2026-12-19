@@ -93,6 +93,9 @@ Tracking issue: #30.
 
 ## List loops [BUILTIN-LIST-APPEND]
 
+- [x] [#508](https://github.com/Nimblesite/osprey/issues/508) under [#565](https://github.com/Nimblesite/osprey/issues/565) — reuse private fold records and move the list field on append (8923a5560, regression 09a7b63b2).
+- [ ] [#512](https://github.com/Nimblesite/osprey/issues/512) — avoid allocating a transient Result in a validation loop.
+
 Root: [#619](https://github.com/Nimblesite/osprey/issues/619). The specs are [BUILTIN-LIST-APPEND] and [BUILTIN-LIST-GET](../../specs/runtime/0012-Built-InFunctions.md).
 
 - [ ] [#617](https://github.com/Nimblesite/osprey/issues/617): reading a list in a loop takes 2.5 times as long under GC as under ARC in 0.44.0 (0.86 s against 0.34 s), though the loop allocates nothing.
