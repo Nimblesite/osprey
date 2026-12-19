@@ -202,6 +202,7 @@ impl Lowerer<'_> {
             DartStmt::If { pos, .. } | DartStmt::Switch { pos, .. } => *pos,
             _ => Position::default(),
         };
+        let mut filled = None;
         let (shape, value) = match stmt {
             DartStmt::If {
                 cond,
@@ -213,7 +214,11 @@ impl Lowerer<'_> {
                     then_branch.as_slice(),
                     else_branch.as_deref().unwrap_or(&[]),
                 ];
-                let shape = self.branch_shape(&branches);
+                let mut shape = self.branch_shape(&branches);
+                filled = self.null_filled(cond, branches[0], branches[1]);
+                if let Some((name, _)) = &filled {
+                    let _was_nullable = shape.carried_nullable.remove(name);
+                }
                 if shape.carried.is_empty() && !shape.flow {
                     return None;
                 }
@@ -261,6 +266,9 @@ impl Lowerer<'_> {
         }
         for name in &shape.carried {
             prefix.push(let_stmt(name, field(JOIN, name)));
+        }
+        if let Some((name, ty)) = filled {
+            drop(self.bindings.insert(name, Some(ty)));
         }
         if shape.ret {
             prefix.push(self.join_let(NULL_RET, field(JOIN, RET), line));

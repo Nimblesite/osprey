@@ -1010,6 +1010,22 @@ impl Lowerer<'_> {
             });
             return None;
         }
+        if op == Some("??")
+            && matches!(
+                self.bindings.get(name),
+                Some(Some(super::ast::DartType::Nullable(_)))
+            )
+        {
+            // `w ??= v` on a nullable local is `w = w ?? v`: Dart promotes `w`
+            // to non-null after it, so it rebinds to the unwrapped value (#727).
+            let joined = DartExpr::Binary {
+                op: "??".to_owned(),
+                left: Box::new(target),
+                right: Box::new(value.clone()),
+                pos: apos,
+            };
+            return self.lower_assign_stmt(name, None, &joined, apos, out_stmts);
+        }
         let rhs_hint = self.expression_type_hint(value);
         let rhs =
             if op == Some("??") && matches!(value, DartExpr::Ident(n) if n == "defaultCompare") {
