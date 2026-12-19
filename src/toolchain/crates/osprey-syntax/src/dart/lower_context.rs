@@ -543,9 +543,15 @@ impl Lowerer<'_> {
             return Some(ret);
         }
         let project = self.project?;
-        project
-            .instance_method_return(&owner, field)
-            .or_else(|| project.instance_member_type(&owner, field))
+        // Calling a function-typed field or getter yields what the function
+        // returns, not the function (#732).
+        project.instance_method_return(&owner, field).or_else(|| {
+            let member = project.instance_member_type(&owner, field)?;
+            Some(
+                self.resolve_fn_signature(&member)
+                    .map_or(member, |(_, ret)| ret),
+            )
+        })
     }
 
     fn null_aware_member_type(

@@ -222,3 +222,43 @@ void main() {
         "-1.4142135623730951\n-1.4142135623730951\n-2.0\n6.0\n5.0\n3.0\n1.0\n0.0\n3 2.5 -1\n5.0\n",
     );
 }
+
+/// #732: a call through a function-typed field yields the function's return
+/// type, so its `double` result keeps widening an `int` through a
+/// conditional; nullable function fields called with `?.call()` too.
+#[test]
+fn dart_function_field_calls_return_their_functions_result_type() {
+    assert_flavored_output(
+        "dart_function_field_calls",
+        "dart",
+        r"
+class Role {
+  final double Function(bool) tone;
+  final int Function(int, int) mix;
+  final String Function()? label;
+  const Role(this.tone, this.mix, this.label);
+}
+
+double light(bool dark) => dark ? 80.0 : 40.0;
+int add(int a, int b) => a + b;
+String name() => 'role';
+
+double spread(Role role, bool dark) {
+  final expansionDir = dark ? 1 : -1;
+  final initial = role.tone(dark);
+  final picked = initial > 50.0 ? initial : 30.0;
+  return picked * expansionDir;
+}
+
+void main() {
+  final r = Role(light, add, name);
+  print(spread(r, true));
+  print(spread(r, false));
+  final n = r.mix(3, 4) * 2;
+  print('$n ${r.tone(false) / 4} ${r.label?.call() ?? 'none'}');
+  final q = Role(light, add, null);
+  print(q.label?.call() ?? 'none');
+}",
+        "80.0\n-30.0\n14 10.0 role\nnone\n",
+    );
+}
