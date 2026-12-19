@@ -95,7 +95,7 @@ static OspreyList *read_packed(FILE *file, size_t capacity, int64_t count, int *
       if (ferror(file)) *failure = errno ? errno : EIO;
       break;
     }
-    if (capacity > SIZE_MAX / 2 || capacity > INT64_MAX / 2) { *failure = ENOMEM; break; }
+    if (capacity > (size_t)INT64_MAX / 2) { *failure = ENOMEM; break; }
     capacity = (uint64_t)count < capacity * 2 ? (size_t)count : capacity * 2;
     bytes = resize_bytes(bytes, &data, capacity, used);
     data[used++] = (unsigned char)extra;

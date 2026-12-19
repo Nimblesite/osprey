@@ -48,7 +48,7 @@ OspreyList *osprey_list_empty(void) {
 OspreyList *osprey_list_byte_buffer(size_t length, unsigned char **data) {
   *data = NULL;
   if (!length) return osprey_list_empty();
-  if (length > INT64_MAX) osp_alloc_refused("byte list", length);
+  if ((uint64_t)length > INT64_MAX) osp_alloc_refused("byte list", length);
   void *root = alloc_trie_storage(length, NODE_SCALAR_LAYOUT, 0);
   OspreyList *list = alloc_list((int64_t)length, OSP_LIST_BYTES, 0, root, NULL, 0, 0, NULL);
   *data = root;
