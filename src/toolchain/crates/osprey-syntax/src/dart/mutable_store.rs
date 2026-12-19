@@ -542,7 +542,12 @@ impl Lowerer<'_> {
                 type_params: Vec::new(),
                 operations: vec![
                     op_decl("alloc", vec![("init", &fields_name)], "int", class.pos),
-                    op_decl("read", vec![("id", "int")], &fields_name, class.pos),
+                    op_decl(
+                        "read",
+                        vec![("id", "int")],
+                        &read_type(&fields_name),
+                        class.pos,
+                    ),
                     op_decl(
                         "write",
                         vec![("id", "int"), ("next", &fields_name)],
@@ -555,6 +560,13 @@ impl Lowerer<'_> {
             },
             self.build_alloc_fn(class, &eff, &fields_name, &instance_fields),
             self.build_store_runner(class, &eff, &fields_name),
+            store_reader(
+                &class.name,
+                &eff,
+                &fields_name,
+                class.pos,
+                self.next_synth_pos(class.pos),
+            ),
         ];
         for field in &instance_fields {
             self.emit_field_accessors(class, field, &instance_fields, &eff, &fields_name, &mut out);
@@ -747,17 +759,12 @@ impl Lowerer<'_> {
             ..TypeExpr::named("List")
         });
         let alloc_body = store_alloc_body(class.pos, alloc_id_pos);
-        let read_body = super::lower_forms::match_result(
-            positional_call(
-                "listGet",
-                vec![
-                    Expr::Identifier("__store".to_owned()),
-                    Expr::Identifier("id".to_owned()),
-                ],
-            ),
-            vec!["value".to_owned()],
-            Expr::Identifier("value".to_owned()),
-            nullable::raise_error("Invalid mutable object handle"),
+        let read_body = positional_call(
+            "listGet",
+            vec![
+                Expr::Identifier("__store".to_owned()),
+                Expr::Identifier("id".to_owned()),
+            ],
         );
         let update_lambda = store_update_lambda(fields_name, &list_ty, class.pos, lambda_pos);
         let write_body = Expr::Block {
@@ -833,7 +840,6 @@ impl Lowerer<'_> {
     ) {
         let field_ty = inferred_field_type(field);
         let this_id = super::lower_forms::field_access_ident("this", HANDLE_FIELD);
-        let get_pos = self.next_synth_pos(field.pos);
         let mut getter = super::lower_forms::plain_fn(
             accessor(&class.name, GET, &field.name),
             Vec::new(),
@@ -843,7 +849,10 @@ impl Lowerer<'_> {
             )],
             field_ty.as_ref().map(|t| self.lower_type(t)),
             Expr::FieldAccess {
-                target: Box::new(perform_op(eff, "read", vec![this_id.clone()], get_pos)),
+                target: Box::new(positional_call(
+                    &store_reader_name(&class.name),
+                    vec![this_id.clone()],
+                )),
                 field: field.name.clone(),
             },
             Some(field.pos),
@@ -852,7 +861,6 @@ impl Lowerer<'_> {
             *doc = self.doc_above_line(field.pos.line);
         }
         out.push(getter);
-        let set_read_pos = self.next_synth_pos(field.pos);
         let set_write_pos = self.next_synth_pos(field.pos);
         out.push(Self::build_update_fn(
             class,
@@ -869,7 +877,6 @@ impl Lowerer<'_> {
             all_fields,
             eff,
             fields_name,
-            set_read_pos,
             set_write_pos,
             field.pos,
         ));
@@ -877,7 +884,6 @@ impl Lowerer<'_> {
             .as_ref()
             .and_then(super::stdlib_methods::list_element_of)
         {
-            let add_read_pos = self.next_synth_pos(field.pos);
             let add_write_pos = self.next_synth_pos(field.pos);
             let appended = positional_call(
                 "listAppend",
@@ -902,7 +908,6 @@ impl Lowerer<'_> {
                 all_fields,
                 eff,
                 fields_name,
-                add_read_pos,
                 add_write_pos,
                 field.pos,
             ));
@@ -943,7 +948,6 @@ impl Lowerer<'_> {
         empty_value: &Expr,
         out: &mut Vec<Stmt>,
     ) {
-        let clr_read_pos = self.next_synth_pos(field.pos);
         let clr_write_pos = self.next_synth_pos(field.pos);
         out.push(Self::build_update_fn(
             class,
@@ -954,7 +958,6 @@ impl Lowerer<'_> {
             all_fields,
             eff,
             fields_name,
-            clr_read_pos,
             clr_write_pos,
             field.pos,
         ));
@@ -970,7 +973,6 @@ impl Lowerer<'_> {
         all_fields: &[&DartField],
         eff: &str,
         fields_name: &str,
-        read_pos: Position,
         write_pos: Position,
         pos: Position,
     ) -> Stmt {
@@ -997,7 +999,7 @@ impl Lowerer<'_> {
             statements: vec![
                 super::lower_forms::let_stmt(
                     "__cur",
-                    perform_op(eff, "read", vec![this_id.clone()], read_pos),
+                    positional_call(&store_reader_name(&class.name), vec![this_id.clone()]),
                     Some(pos),
                 ),
                 Stmt::Expr {
@@ -1259,31 +1261,56 @@ pub struct EntryHandlers {
 }
 
 impl EntryHandlers {
-    /// Runs the `main` of `program`, an entry no Dart source declares, under
-    /// these handlers, as a Dart `main` runs; `main` keeps its result. What an
-    /// uncaught Dart exception means there is the entry's own decision: the
-    /// stores run inside the `DartThrow` handlers that open its body (#703).
-    pub fn wrap_main(&self, program: &mut osprey_ast::Program) {
-        if !self.runners.is_empty() {
-            let _ = self.wrap_main_in(&mut program.statements);
+    /// The function another flavor calls at a boundary the host enters, such
+    /// as a C export: `dartRun (\() => work)` runs `work` under every handler
+    /// a Dart `main` runs under, and hands back what it answers.
+    pub const RUNNER: &'static str = "dartRun";
+
+    /// Prepares `program`, a source no Dart file declares. As `entry`, its
+    /// `main` runs under these handlers as a Dart `main` does and keeps its
+    /// result; a `source` that names [`Self::RUNNER`] is given it (#703).
+    pub fn install(&self, program: &mut osprey_ast::Program, source: &str, entry: bool) {
+        let runner = source.contains(Self::RUNNER);
+        if runner || (entry && !self.runners.is_empty()) {
+            let _ = self.install_in(&mut program.statements, runner, entry);
         }
     }
 
-    fn wrap_main_in(&self, statements: &mut Vec<Stmt>) -> bool {
-        let main = statements.iter_mut().find_map(|stmt| match stmt {
-            Stmt::Function { name, body, .. } if name == "main" => Some(body),
-            _ => None,
-        });
-        let Some(body) = main else {
+    /// Works on the statements that declare the functions: the top level, or
+    /// the namespace body that holds them.
+    fn install_in(&self, statements: &mut Vec<Stmt>, runner: bool, entry: bool) -> bool {
+        let named = |stmt: &Stmt, wanted: &str| matches!(stmt, Stmt::Function { name, .. } if name == wanted);
+        if !statements
+            .iter()
+            .any(|stmt| matches!(stmt, Stmt::Function { .. }))
+        {
             return statements.iter_mut().any(|stmt| match stmt {
-                Stmt::Namespace { body, .. } => self.wrap_main_in(body),
+                Stmt::Namespace { body, .. } => self.install_in(body, runner, entry),
                 _ => false,
             });
-        };
-        let runners = self.runners.iter().map(|(_, runner)| runner);
-        wrap_in_runners(inside_throw_handlers(body), runners, None);
-        let imports = self.runners.iter().filter_map(|(import, _)| import.clone());
-        drop(statements.splice(0..0, imports));
+        }
+        let runners = || self.runners.iter().map(|(_, runner)| runner);
+        let main = statements.iter_mut().find_map(|stmt| match stmt {
+            Stmt::Function { name, body, .. } if entry && name == "main" => Some(body),
+            _ => None,
+        });
+        let wrapped = main
+            .map(|body| wrap_in_runners(body, runners(), None))
+            .is_some();
+        let declare = runner && !statements.iter().any(|stmt| named(stmt, Self::RUNNER));
+        if declare {
+            let mut body = positional_call("work", Vec::new());
+            wrap_in_runners(&mut body, runners(), None);
+            let pos = Position {
+                line: 1,
+                column: 219_999,
+            };
+            statements.push(runner_fn(Self::RUNNER.to_owned(), body, pos));
+        }
+        if wrapped || declare {
+            let imports = self.runners.iter().filter_map(|(import, _)| import.clone());
+            drop(statements.splice(0..0, imports));
+        }
         true
     }
 }
@@ -1418,17 +1445,6 @@ fn wrap_main_with_runners(
     }
 }
 
-/// The work an entry's own `DartThrow` handlers guard: the stores run inside
-/// them, so a store's refusal of a foreign handle reaches the entry's arm.
-fn inside_throw_handlers(expr: &mut Expr) -> &mut Expr {
-    if matches!(expr, Expr::Handler { effect, .. } if nullable::THROW_EFFECT.ends_with(effect.as_str()))
-        && let Expr::Handler { body, .. } = expr
-    {
-        return inside_throw_handlers(body.as_mut());
-    }
-    expr
-}
-
 fn unwrap_entry_handlers(expr: &mut Expr) -> &mut Expr {
     if matches!(expr, Expr::Handler { effect, .. } if effect.contains("DartError"))
         && let Expr::Handler { body, .. } = expr
@@ -1451,6 +1467,50 @@ fn wrap_main_in_slice(statements: &mut [Stmt], runners: &[String]) {
             return;
         }
     }
+}
+
+/// What a store's `read` answers: the fields a handle names, or the list
+/// fault for a handle the store never minted.
+fn read_type(fields_name: &str) -> String {
+    format!("Result<{fields_name}, IndexOutOfBounds>")
+}
+
+fn store_reader_name(class_name: &str) -> String {
+    format!("{class_name}_Store_at")
+}
+
+/// `C_Store_at(id)`: the fields object `id` names. The code that reads a
+/// handle its store never minted throws there, so a store runner performs
+/// nothing of its own (#703).
+fn store_reader(
+    class: &str,
+    eff: &str,
+    fields_name: &str,
+    pos: Position,
+    read_pos: Position,
+) -> Stmt {
+    let body = super::lower_forms::match_result(
+        perform_op(
+            eff,
+            "read",
+            vec![Expr::Identifier("id".to_owned())],
+            read_pos,
+        ),
+        vec!["value".to_owned()],
+        Expr::Identifier("value".to_owned()),
+        nullable::raise_error("Invalid mutable object handle"),
+    );
+    super::lower_forms::plain_fn(
+        store_reader_name(class),
+        Vec::new(),
+        vec![super::lower_forms::param(
+            "id",
+            Some(TypeExpr::named("int")),
+        )],
+        Some(super::synthetic_named(fields_name)),
+        body,
+        Some(pos),
+    )
 }
 
 fn store_alloc_body(pos: Position, id_pos: Position) -> Expr {
