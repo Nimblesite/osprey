@@ -144,14 +144,15 @@ static bool guard_restart(void) {
 // the child, because nothing would end it with this process.
 static bool guard_child(pid_t group) {
   pthread_mutex_lock(&guard_mutex);
-  bool tied = guarded_count < GUARD_MAX;
+  bool tied = osp_guard_has_room((int64_t)guarded_count, GUARD_MAX);
   errno = tied ? 0 : EAGAIN;
   if (tied) {
     guarded[guarded_count++] = group;
     // Replace the watchdog only once it is known to be gone: closing a live
     // one's socket would make it end every child.
-    tied = (guard_fd >= 0 && guard_send('+', group)) ||
-           ((guard_fd < 0 || errno == EPIPE || errno == ECONNRESET) && guard_restart());
+    bool connected = guard_fd >= 0;
+    tied = (connected && guard_send('+', group)) ||
+           (osp_guard_replace(connected, errno == EPIPE || errno == ECONNRESET) && guard_restart());
     if (!tied)
       guarded_count--;
   }

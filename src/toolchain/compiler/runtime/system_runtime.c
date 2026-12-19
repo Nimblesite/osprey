@@ -387,6 +387,14 @@ bool osp_process_record_freed(int64_t users_left, bool released) {
   return released && users_left == 0;
 }
 
+bool osp_guard_replace(bool connected, bool peer_gone) {
+  return !connected || peer_gone;
+}
+
+bool osp_guard_has_room(int64_t count, int64_t capacity) {
+  return count < capacity;
+}
+
 // The reason an Osprey `Error` carries for a failed kill [BUILTIN-FILE-ERRMSG].
 static int64_t report_kill_outcome(int64_t process_id, int64_t outcome) {
   char subject[32];

@@ -1,4 +1,5 @@
 /- [IR-LEAN-PROCESS-RULES] [BUILTIN-PROCESS-KILL] [BUILTIN-PROCESS-RECYCLE] [BUILTIN-PROCESS-RELEASE]
+   [BUILTIN-PROCESS-ORPHANS]
    Proves the compiled C of the process table's pure decisions in
    `src/toolchain/compiler/runtime/system_runtime.c` (declared in `process_rules.h`),
    the functions `kill_process`, `await_process` and `cleanup_process` call:
@@ -12,6 +13,9 @@
    - `osp_process_record_freed`: a record is freed only by the last use after
      `cleanupProcess` took it out of the table, so an `awaitProcess` still holding it
      never reads freed memory [BUILTIN-PROCESS-RELEASE].
+   - `osp_guard_replace` and `osp_guard_has_room`: the child watchdog is replaced only
+     when there is none or its peer is gone, never while it lives (that would end every
+     child), and a full table refuses another group [BUILTIN-PROCESS-ORPHANS].
 
    `EmittedProcessRt` is generated on every run by `scripts/proof/process-rules-ir-lean.sh`
    from clang-compiled LLVM IR of `system_runtime.c` via `ir_lean`. -/
@@ -100,6 +104,29 @@ theorem kept_while_used :
 theorem kept_in_table :
     run EmittedProcessRt.«osp_process_record_freed» [.int 0, flag false] = .ok (.int 0) ∧
     run EmittedProcessRt.«osp_process_record_freed» [.int 2, flag false] = .ok (.int 0) := by
+  constructor <;> kernel_rfl
+
+/-! ### `osp_guard_replace` (connected, then whether the peer is gone) -/
+
+/-- Replace exactly when there is no watchdog or its peer is gone. -/
+theorem replace_exact (connected peerGone : Bool) :
+    run EmittedProcessRt.«osp_guard_replace» [flag connected, flag peerGone]
+      = .ok (.int (if !connected || peerGone then 1 else 0)) := by
+  cases connected <;> cases peerGone <;> kernel_rfl
+/-- A live watchdog that failed a send for another reason is kept. -/
+theorem live_watchdog_kept :
+    run EmittedProcessRt.«osp_guard_replace» [flag true, flag false] = .ok (.int 0) := by
+  kernel_rfl
+
+/-! ### `osp_guard_has_room` (groups held, then capacity) -/
+
+theorem room_below_capacity :
+    run EmittedProcessRt.«osp_guard_has_room» [.int 0, .int 4096] = .ok (.int 1) ∧
+    run EmittedProcessRt.«osp_guard_has_room» [.int 4095, .int 4096] = .ok (.int 1) := by
+  constructor <;> kernel_rfl
+theorem full_table_refused :
+    run EmittedProcessRt.«osp_guard_has_room» [.int 4096, .int 4096] = .ok (.int 0) ∧
+    run EmittedProcessRt.«osp_guard_has_room» [.int 5000, .int 4096] = .ok (.int 0) := by
   constructor <;> kernel_rfl
 
 end EmittedProcessRules

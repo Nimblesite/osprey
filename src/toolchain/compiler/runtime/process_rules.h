@@ -20,4 +20,12 @@ int64_t osp_process_kill_outcome(bool live, bool running, bool refused);
 // cleanupProcess took it out of the table, never while a use remains.
 bool osp_process_record_freed(int64_t users_left, bool released);
 
+// The child watchdog [BUILTIN-PROCESS-ORPHANS] is replaced only when there is
+// none or its peer is gone: replacing a live one closes its socket, and a
+// watchdog that reads end of file ends every child.
+bool osp_guard_replace(bool connected, bool peer_gone);
+
+// Another group fits in the watchdog's table of `capacity` groups.
+bool osp_guard_has_room(int64_t count, int64_t capacity);
+
 #endif // OSPREY_PROCESS_RULES_H
