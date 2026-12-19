@@ -156,7 +156,10 @@ pub(crate) fn parse_project(
         .collect();
     library_parts::remap_diagnostics(&groups, sources, &mut lowered);
     let runners = mutable_store::install_store_handlers(&mut lowered, sources, &index);
-    if throws {
+    // A closed function-field row needs a runtime effect to name: `![]`
+    // would refuse a stored function that prints, and no row leaves a call
+    // through the field untracked (#711, #763).
+    if throws || field_rows::declares_closed_rows(&lowered) {
         nullable::install_throw_effect(&mut lowered, sources);
     }
     core_lib::install_core_lib(&mut lowered);
