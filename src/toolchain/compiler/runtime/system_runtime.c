@@ -94,6 +94,8 @@ typedef struct {
   HANDLE stdout_rd; // read end of child's stdout
   HANDLE stderr_rd; // read end of child's stderr
   HANDLE process;   // child process handle
+  HANDLE job;       // Job Object holding the child and every descendant
+  bool killed;      // kill_process ended it: report -1, as a signal does on POSIX
   ProcessEventHandler handler;
 } ProcessResult;
 
@@ -110,6 +112,8 @@ extern BOOL osp_win_seam_create_process(LPCSTR app, LPSTR cmd, LPSECURITY_ATTRIB
                                         LPVOID env, LPCSTR dir, LPSTARTUPINFOA si,
                                         LPPROCESS_INFORMATION pi);
 extern int osp_win_seam_thread_start(pthread_t *t, void *(*fn)(void *), void *arg, bool detached);
+extern HANDLE osp_win_seam_create_job(void);
+extern BOOL osp_win_seam_assign_job(HANDLE job, HANDLE process);
 #define OSP_WIN_MALLOC(sz) osp_win_seam_malloc(sz)
 #define OSP_WIN_STRDUP(s) osp_win_seam_strdup(s)
 #define OSP_WIN_MUTEX_INIT(m, a) osp_win_seam_mutex_init(m, a)
@@ -118,6 +122,8 @@ extern int osp_win_seam_thread_start(pthread_t *t, void *(*fn)(void *), void *ar
 #define OSP_WIN_CREATE_PROCESS(a, c, pa, ta, i, fl, e, d, si, pi) \
   osp_win_seam_create_process(a, c, pa, ta, i, fl, e, d, si, pi)
 #define OSP_WIN_THREAD_START(t, fn, arg, det) osp_win_seam_thread_start(t, fn, arg, det)
+#define OSP_WIN_CREATE_JOB() osp_win_seam_create_job()
+#define OSP_WIN_ASSIGN_JOB(job, process) osp_win_seam_assign_job(job, process)
 #else
 #define OSP_WIN_MALLOC(sz) malloc(sz)
 #define OSP_WIN_STRDUP(s) strdup(s)
@@ -127,6 +133,8 @@ extern int osp_win_seam_thread_start(pthread_t *t, void *(*fn)(void *), void *ar
 #define OSP_WIN_CREATE_PROCESS(a, c, pa, ta, i, fl, e, d, si, pi) \
   CreateProcessA(a, c, pa, ta, i, fl, e, d, si, pi)
 #define OSP_WIN_THREAD_START(t, fn, arg, det) osp_thread_start(t, fn, arg, det)
+#define OSP_WIN_CREATE_JOB() CreateJobObjectA(NULL, NULL)
+#define OSP_WIN_ASSIGN_JOB(job, process) AssignProcessToJobObject(job, process)
 #endif
 
 // Close both ends of a handle pair created for a process that will not run.
@@ -167,7 +175,7 @@ static void *process_monitor_thread(void *arg) {
       GetExitCodeProcess(proc->process, &code);
       pthread_mutex_lock(&proc->mutex);
       proc->is_running = false;
-      proc->exit_code = (int64_t)code;
+      proc->exit_code = proc->killed ? -1 : (int64_t)code;
       pthread_mutex_unlock(&proc->mutex);
 
       char exit_code_str[32];
@@ -259,20 +267,37 @@ static int64_t spawn_process(const char *command, ProcessCallback callback) {
   si.hStdError = err_wr;
   si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
 
+  // The child starts suspended and joins its Job Object before it runs, so
+  // nothing it starts can escape kill_process [BUILTIN-PROCESS-KILL].
+  HANDLE job = OSP_WIN_CREATE_JOB();
   PROCESS_INFORMATION pi = {0};
-  BOOL ok = OSP_WIN_CREATE_PROCESS(NULL, cmdline, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi);
+  BOOL ok = job && OSP_WIN_CREATE_PROCESS(NULL, cmdline, NULL, NULL, TRUE, CREATE_SUSPENDED,
+                                          NULL, NULL, &si, &pi);
 
   // The write ends belong to the child now; close our copies so reads see EOF.
   CloseHandle(out_wr);
   CloseHandle(err_wr);
 
+  if (ok && !OSP_WIN_ASSIGN_JOB(job, pi.hProcess)) {
+    // Never resumed, so it ran nothing: end it and wait before letting go.
+    (void)TerminateProcess(pi.hProcess, 1);
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    close_handle_pair(pi.hProcess, pi.hThread);
+    ok = FALSE;
+  }
   if (!ok) {
+    if (job) {
+      CloseHandle(job);
+    }
     close_handle_pair(out_rd, err_rd);
     return abandon_process(proc, -6);
   }
 
+  ResumeThread(pi.hThread);
   CloseHandle(pi.hThread);
   proc->process = pi.hProcess;
+  proc->job = job;
+  proc->killed = false;
   proc->stdout_rd = out_rd;
   proc->stderr_rd = err_rd;
   processes[process_slot(process_id)] = proc;
@@ -288,9 +313,9 @@ static int64_t spawn_process(const char *command, ProcessCallback callback) {
     // branches wait. This cannot park the way a SIGTERM can: the handle came
     // from CreateProcess with full access and termination is not something the
     // target may decline.
-    (void)TerminateProcess(proc->process, 1);
+    (void)TerminateJobObject(proc->job, 1);
     WaitForSingleObject(proc->process, INFINITE);
-    CloseHandle(proc->process);
+    close_handle_pair(proc->process, proc->job);
     close_handle_pair(out_rd, err_rd);
     processes[process_slot(process_id)] = NULL;
     return abandon_process(proc, -5);
@@ -309,6 +334,9 @@ void cleanup_process(int64_t process_id) {
     if (proc->process) {
       CloseHandle(proc->process);
     }
+    if (proc->job) {
+      CloseHandle(proc->job);
+    }
     if (proc->command) {
       free(proc->command);
     }
@@ -316,6 +344,18 @@ void cleanup_process(int64_t process_id) {
     free(proc);
   }
   pthread_mutex_unlock(&process_mutex);
+}
+
+// Ends the whole job, so descendants go with the shell. A process that has
+// already exited has nothing left to end, so that is success too. -2: Windows
+// refused. Caller holds process_mutex, so `proc` cannot be freed.
+static int64_t kill_process_tree(ProcessResult *proc) {
+  pthread_mutex_lock(&proc->mutex);
+  bool live = proc->is_running && WaitForSingleObject(proc->process, 0) == WAIT_TIMEOUT;
+  bool refused = live && !TerminateJobObject(proc->job, 1);
+  proc->killed = proc->killed || (live && !refused);
+  pthread_mutex_unlock(&proc->mutex);
+  return refused ? -2 : 0;
 }
 
 #endif // _WIN32
@@ -328,6 +368,17 @@ int64_t spawn_process_with_handler(const char *command, ProcessEventHandler hand
 // An Osprey function value, such as a capturing lambda [BUILTIN-PROCESS-CLOSURE].
 int64_t spawn_process_with_closure(const char *command, void *closure) {
   return spawn_process(command, (ProcessCallback){NULL, closure});
+}
+
+// Implements [BUILTIN-PROCESS-KILL]: 0 once the tree is ended or had already
+// exited, -1 for a handle never issued or already released, -2 when the
+// platform refused.
+int64_t kill_process(int64_t process_id) {
+  pthread_mutex_lock(&process_mutex);
+  ProcessResult *proc = process_at(process_id);
+  int64_t result = proc ? kill_process_tree(proc) : -1;
+  pthread_mutex_unlock(&process_mutex);
+  return result;
 }
 
 // Both platform records share this lifecycle [BUILTIN-PROCESS-FAILURE].

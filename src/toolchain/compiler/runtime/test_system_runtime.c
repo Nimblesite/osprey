@@ -307,6 +307,7 @@ int main(int argc, char **argv) {
   test_signalled_child_reports_minus_one();
   test_exit_drains_buffered_output();
   run_process_capture_tests(argv[0]);
+  run_process_kill_tests();
   // LAST: fills the process table, then releases it.
   run_descriptor_exhaustion_tests();
 

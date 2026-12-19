@@ -1,4 +1,5 @@
-// Win32 parity suite for [BUILTIN-PROCESS-FAILURE], [BUILTIN-PROCESS-RECYCLE]
+// Win32 parity suite for [BUILTIN-PROCESS-FAILURE], [BUILTIN-PROCESS-RECYCLE],
+// [BUILTIN-PROCESS-KILL]
 // (#228) and the Win32 drain_pipe >1023-byte buffered output regression.
 // Built only in windows_runtime_tests with -DOSP_WIN_SPAWN_SEAMS=1; the shipped
 // archives never compile these seams.
@@ -22,6 +23,7 @@ extern int64_t spawn_process_with_handler(const char *command,
                                           void (*handler)(int64_t, int64_t, char *));
 extern int64_t await_process(int64_t process_id);
 extern void cleanup_process(int64_t process_id);
+extern int64_t kill_process(int64_t process_id);
 
 // Seam counters: negative = disarmed; 0 = fail this call; N > 0 = decrement.
 static int ws_fail_malloc = -1;
@@ -31,6 +33,9 @@ static int ws_fail_pipe = -1;
 static int ws_fail_inherit = -1;
 static int ws_fail_process = -1;
 static int ws_fail_thread = -1;
+static int ws_fail_job = -1;
+static int ws_fail_assign = -1;
+static HANDLE ws_observed_job;
 static int ws_capture_child;
 static HANDLE ws_observed_child;
 
@@ -93,6 +98,27 @@ BOOL osp_win_seam_create_process(LPCSTR app, LPSTR cmd, LPSECURITY_ATTRIBUTES pa
                            &ws_observed_child, 0, FALSE, DUPLICATE_SAME_ACCESS) != 0);
   }
   return ok;
+}
+
+HANDLE osp_win_seam_create_job(void) {
+  if (ws_trip(&ws_fail_job)) {
+    SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+    return NULL;
+  }
+  HANDLE job = CreateJobObjectA(NULL, NULL);
+  if (job && ws_capture_child) {
+    assert(DuplicateHandle(GetCurrentProcess(), job, GetCurrentProcess(), &ws_observed_job, 0,
+                           FALSE, DUPLICATE_SAME_ACCESS) != 0);
+  }
+  return job;
+}
+
+BOOL osp_win_seam_assign_job(HANDLE job, HANDLE process) {
+  if (ws_trip(&ws_fail_assign)) {
+    SetLastError(ERROR_ACCESS_DENIED);
+    return FALSE;
+  }
+  return AssignProcessToJobObject(job, process);
 }
 
 int osp_win_seam_thread_start(pthread_t *t, void *(*fn)(void *), void *arg, bool detached) {
@@ -174,6 +200,55 @@ static void t_win_spawn_unwind_arms(void) {
   ws_check_failure("exit /b 0", &ws_fail_inherit, 0, -4, 1);
   ws_check_failure("exit /b 0", &ws_fail_inherit, 1, -4, 1);
   ws_check_failure("exit /b 0", &ws_fail_process, 0, -6, 1);
+  ws_check_failure("exit /b 0", &ws_fail_job, 0, -6, 1);
+  ws_check_failure("exit /b 0", &ws_fail_assign, 0, -6, 1);
+}
+
+// Processes still alive in the job the runtime gave its child.
+static DWORD ws_job_active(HANDLE job) {
+  JOBOBJECT_BASIC_ACCOUNTING_INFORMATION info;
+  assert(QueryInformationJobObject(job, JobObjectBasicAccountingInformation, &info,
+                                   sizeof info, NULL) != 0);
+  return info.ActiveProcesses;
+}
+
+// [BUILTIN-PROCESS-KILL] cmd.exe -> cmd.exe -> a 30 s sleeper: one kill ends all
+// three well inside the sleep, await reports -1, and kill stays Success after.
+static void t_win_kill_ends_the_whole_tree(const char *exe) {
+  char cmd[1200];
+  snprintf(cmd, sizeof cmd, "cmd /c \"\"%s\" --win-sleep-helper\"", exe);
+  ws_exit_events = 0;
+  ws_capture_child = 1;
+  ws_observed_child = NULL;
+  ws_observed_job = NULL;
+  int64_t id = spawn_process_with_handler(cmd, ws_handler);
+  ws_capture_child = 0;
+  assert(id > 0 && ws_observed_job != NULL);
+  while (ws_job_active(ws_observed_job) < 3) {
+    Sleep(10);
+  }
+  ULONGLONG started = GetTickCount64();
+  assert(kill_process(id) == 0);
+  assert(await_process(id) == -1);
+  assert(GetTickCount64() - started < 10000);
+  assert(ws_job_active(ws_observed_job) == 0);
+  assert(ws_exit_events == 1 && ws_exit_code == -1);
+  assert(kill_process(id) == 0 && await_process(id) == -1);
+  cleanup_process(id);
+  assert(kill_process(id) == -1);
+  CloseHandle(ws_observed_job);
+  CloseHandle(ws_observed_child);
+}
+
+// [BUILTIN-PROCESS-KILL] a finished process keeps its own status; unknown
+// handles are refused.
+static void t_win_kill_after_exit_and_unknown(void) {
+  int64_t id = spawn_process_with_handler("exit /b 3", ws_handler);
+  assert(id > 0 && await_process(id) == 3);
+  assert(kill_process(id) == 0 && await_process(id) == 3);
+  cleanup_process(id);
+  assert(kill_process(id) == -1);
+  assert(kill_process(0) == -1 && kill_process(-3) == -1 && kill_process(999999) == -1);
 }
 
 // [BUILTIN-PROCESS-FAILURE] -5 terminates and waits on the live child before returning.
@@ -215,6 +290,8 @@ static void run_win_spawn_failure_tests(const char *exe) {
   t_win_spawn_unwind_arms();
   t_win_spawn_thread_failure(exe);
   t_win_spawn_failures_never_exhaust_table();
+  t_win_kill_ends_the_whole_tree(exe);
+  t_win_kill_after_exit_and_unknown();
 }
 #endif // _WIN32
 

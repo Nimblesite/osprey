@@ -18,6 +18,10 @@ void capture_handler(int64_t process_id, int64_t event_type, char *data);
 // process with one thread and no children of its own.
 void run_spawn_failure_tests(void);
 
+// killProcess on a grandchild, after exit, on unknown handles and racing
+// spawn and exit [BUILTIN-PROCESS-KILL].
+void run_process_kill_tests(void);
+
 // The out-of-descriptors and out-of-handles paths. Runs LAST: it burns the
 // handle space for the rest of the program.
 void run_descriptor_exhaustion_tests(void);
