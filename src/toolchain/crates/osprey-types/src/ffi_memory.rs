@@ -93,6 +93,10 @@ pub fn declaration(
         )
     })?;
     let kind = classify_field(name, "element", ty, lookup, &mut Vec::new())
-        .map_err(|_| format!("Extern `{name}` cannot copy `{ty}`. Use a fixed-width scalar, Ptr or a C-compatible record."))?;
+        .map_err(|err| match &err {
+            super::FfiRecordError::InvalidField { record, .. } if record == name =>
+                format!("Extern `{name}` cannot copy `{ty}`. Use a fixed-width scalar, Ptr or a C-compatible record."),
+            _ => super::record_error_message(name, &err),
+        })?;
     Ok(Some((access, kind)))
 }
