@@ -414,6 +414,13 @@ endef
 # [ERR-MODEL-SEVEN] Replay every error-model Lean proof in the GC, ARC and wasm32
 # kernels, require each to reject its mutants, and require named theorems for all
 # twelve rules (src/toolchain/benchmarks/proof/error-model/rule_coverage.sh).
+# [MATH-CODE-ORACLE] Every tracked .lean file outside the proof corpora is a math source:
+# Lean must accept it and compute the same bits as the generated Osprey modules. A Lean
+# proof file belongs under src/toolchain/benchmarks/proof/, never under docs/.
+.PHONY: _test_math_oracle
+_test_math_oracle:
+	python3 scripts/math/math-oracle.py --compiler "$(abspath $(BIN))"
+
 .PHONY: _check_error_model_proofs
 _check_error_model_proofs: $(PROOF_BATCH_TARGETS)
 	bash src/toolchain/benchmarks/proof/error-model/verify_osprey_kernel.sh

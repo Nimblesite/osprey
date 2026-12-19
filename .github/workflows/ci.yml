@@ -814,7 +814,7 @@ jobs:
       # Lean, and Lean computes the same bits as the generated Osprey modules.
       - name: Math sources agree with Lean
         if: ${{ matrix.part == 'Lean speed gate' }}
-        run: python3 scripts/math/math-oracle.py --compiler target/release/osprey
+        run: make _test_math_oracle
 
       # One bounded Make graph builds fresh checkers once for both complete
       # corpora and Unicode. The speed gate runs after all checks finish.
