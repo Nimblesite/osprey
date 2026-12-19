@@ -343,4 +343,33 @@ theorem compiledArcReturnedLedger (n : Int) (r : St) (v : Val)
   run_follows_ledger EmittedArcCodegenMod.module 64 EmittedArcCodegenMod.«returned(i64)» [.int n] St.empty r v
     St.empty_good done
 
+/-- Successful runs starting in any valid caller heap preserve the ledger.
+    In particular the initial list may be shared, and the payload of a match
+    may already be live in the caller [GC-ARC-PERCEUS] [BUILTIN-LIST-APPEND]. -/
+theorem compiledArcAccumulatorLedger (start : St) (valid : Good start)
+    (fuel fn : Nat) (args : List Val) (r : St) (v : Val)
+    (_case : fn ∈ [EmittedArcCodegenMod.«grown(ptr,i64)»,
+                   EmittedArcCodegenMod.«gather(i64,ptr)»,
+                   EmittedArcCodegenMod.«choose(ptr,i64)»,
+                   EmittedArcCodegenMod.«vetted(ptr,i1)»,
+                   EmittedArcCodegenMod.«deepest(ptr)»,
+                   EmittedArcCodegenMod.«reasonOf(ptr)»])
+    (done : runFn EmittedArcCodegenMod.module fuel fn args start = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedArcCodegenMod.module fuel fn args start r v valid done
+
+/-- Start each run with one private empty list, then release the result.
+    An integer loop leaves just the list live, a string append also holds
+    the string, and neither leaks a block [BUILTIN-LIST-APPEND]. -/
+def privateList : St :=
+  (St.withRodata EmittedArcCodegenMod.rodata).allocated true 56 0 [(0, .int 0)] (.list [] false false)
+
+theorem compiledArcGatherThree :
+    observeArcRelease EmittedArcCodegenMod.«gather(i64,ptr)» [.int 3, .ptr 0 0] privateList 50
+      = some ([1], []) := by kernel_rfl
+
+theorem compiledArcGrown :
+    observeArcRelease EmittedArcCodegenMod.«grown(ptr,i64)» [.ptr 0 0, .int 3] privateList 50
+      = some ([1, 1], []) := by kernel_rfl
+
 end EmittedArcCodegenStrings
