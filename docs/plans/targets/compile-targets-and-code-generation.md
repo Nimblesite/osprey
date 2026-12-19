@@ -101,7 +101,7 @@ Root: [#619](https://github.com/Nimblesite/osprey/issues/619). The specs are [BU
 - [ ] [#617](https://github.com/Nimblesite/osprey/issues/617): reading a list in a loop takes 2.5 times as long under GC as under ARC in 0.44.0 (0.86 s against 0.34 s), though the loop allocates nothing.
 - [ ] [#617](https://github.com/Nimblesite/osprey/issues/617) follow-up: the Lean model of `osprey_list_read_chunk` returns one run that starts at index 0, so no proof sees a non-zero start. Model the 32-slot runs the C returns, so a proof fails if the compiler forgets to subtract the start.
 - [ ] [#644](https://github.com/Nimblesite/osprey/issues/644): bring the `pixelcompare` instruction ratios down (6.306 under ARC, 6.788 under GC, on x86-64 Linux). GCC turns `-ftrapv` into a helper call for every signed add, two for each in-place append; clang checks inline.
-- [ ] [#517](https://github.com/Nimblesite/osprey/issues/517): a recursive step that binds `listGet(out, i)` before it appends to `out`, and a `match` on such a read, still copy under every backend. Pinned by `a_recursive_step_that_reads_first_is_copied` and `a_list_its_match_reads_is_copied`.
+- [x] [#517](https://github.com/Nimblesite/osprey/issues/517) — an early scalar read in a recursive step or a match allows consuming append. Managed elements keep the copy (0db0ff57d, regression 22fbb24ff).
 - [ ] Prove the in-place append helper's IR with the proof kernel, and raise the floor ([PROOF-COVERAGE-RATCHET]).
 - [ ] [#516](https://github.com/Nimblesite/osprey/issues/516): the collector's `gc_lookup` and per-allocation thread checks.
 - [ ] [#618](https://github.com/Nimblesite/osprey/issues/618): a packed byte list.
