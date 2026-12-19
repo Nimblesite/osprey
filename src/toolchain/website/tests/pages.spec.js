@@ -453,6 +453,22 @@ test("long authored guides retain a useful image or inline video per 500 prose w
 });
 
 // [FLAVOR-BOUNDARY] The Flavors page explains the concept first, then shows one program in every
+test("Dart flavor page maps Dart to Osprey, shows dartRun, links the spec and is listed in llms.txt", async ({ page, request }) => {
+  await page.goto("/docs/dart/");
+  const headings = await page.locator(".prose h2").allTextContents();
+  for (const heading of ["How Dart becomes Osprey", "Call Dart from another flavor", "What Dart flavor does not do yet", "Use Dart in a project", "Specification"]) expect(headings).toContain(heading);
+  const rows = page.locator(".prose table").first().locator("tbody tr");
+  expect(await rows.count()).toBeGreaterThanOrEqual(13);
+  for (const cell of ["A record", "A numbered slot in a store", "One union type", "A module", "DartThrow"]) await expect(page.locator(".prose table").first()).toContainText(cell);
+  await expect(page.locator("pre > code.language-dart")).toContainText("// osprey: flavor=dart");
+  await expect(page.locator("pre > code.language-osprey-ml")).toContainText("dartRun");
+  await expect(page.locator("pre > code.language-toml")).toContainText("dart_sources");
+  await expect(page.locator('.prose a[href="/spec/0057-dartflavorsyntax/"]')).not.toHaveCount(0);
+  const llms = await (await request.get("/llms.txt")).text();
+  expect(llms).toContain("Dart flavor: Dart 3 and Flutter code compiled by Osprey");
+  expect(llms).toContain("/docs/dart/");
+});
+
 // flavor; each block compiles natively and prints the same line.
 test("Flavors page explains flavors, runs one program in all four, and shows Python's rejections and ports", async ({ page }, testInfo) => {
   const { execFileSync } = require("node:child_process");
@@ -460,7 +476,8 @@ test("Flavors page explains flavors, runs one program in all four, and shows Pyt
   await page.goto("/docs/flavors/");
   const headings = await page.locator(".prose h2").allTextContents();
   expect(headings[0]).toBe("What a flavor is");
-  for (const heading of ["One program, every flavor", "Choose a flavor", "Mix flavors in a project", "Python flavor", "TypeScript flavor", "Converting between flavors"]) expect(headings).toContain(heading);
+  for (const heading of ["One program, every flavor", "Choose a flavor", "Mix flavors in a project", "Python flavor", "TypeScript flavor", "Dart flavor", "Converting between flavors"]) expect(headings).toContain(heading);
+  await expect(page.locator('.prose a[href="/docs/dart/"]')).toHaveCount(1);
   const intro = page.locator(".prose p").first();
   for (const phrase of ["syntax flavor", "Default", "ML", "Python", "TypeScript", "Dart"]) await expect(intro).toContainText(phrase);
   // Each flavor's Square arm; dropping it must fail with the same shared diagnostic.
