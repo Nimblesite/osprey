@@ -93,7 +93,7 @@ Tracking issue: #30.
 
 ## Checked C memory [FFI-CHECKED-MEMORY]
 
-- [ ] [#798](https://github.com/Nimblesite/osprey/issues/798) — test typed cells, struct writes and checked array reads using the target C layout.
+- [x] [#798](https://github.com/Nimblesite/osprey/issues/798) — test typed cells, struct writes and checked array reads using the target C layout (208347a75, 72bc1981e, 8882a556f, proofs 3105612fd).
 
 ## List loops [BUILTIN-LIST-APPEND]
 
