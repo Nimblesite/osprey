@@ -152,6 +152,13 @@ static void t_read_file_bytes(void) {
     CHECK(list != NULL);
     CHECK(osp_io_error() == NULL);
     CHECK(osprey_list_length(list) == spans[s].expected);
+    if (spans[s].expected > 0) {
+      OspreyListCursor cursor = {0};
+      int64_t word = -1;
+      CHECK(osprey_list_read_chunk(list, 0, &word, &cursor));
+      CHECK(word == image[spans[s].offset]);
+      CHECK(cursor.count == 0); /* Packed bytes cannot expose i64 slots. */
+    }
     for (int64_t i = 0; i < spans[s].expected; i++) {
       CHECK(osprey_list_get(list, i) == image[spans[s].offset + i]);
     }
