@@ -55,7 +55,7 @@ Issue arrows: `A → B` means A blocks B or B is A's sub-issue, so do A first.
 
 In this order:
 
-0. **User priority, first:** [`killProcess`](safety/memory-safety-and-compile-time-ownership.md#runtime-hardening) [BUILTIN-PROCESS-KILL]. Osprey can start a process but not stop it, so a hung child can never be timed out. It blocks a mutation-testing framework written in Osprey.
+0. **User priority, first:** [#765](https://github.com/Nimblesite/osprey/issues/765) [`killProcess`](safety/memory-safety-and-compile-time-ownership.md#runtime-hardening) [BUILTIN-PROCESS-KILL]. Osprey can start a process but not stop it, so a hung child can never be timed out. It blocks a mutation-testing framework written in Osprey.
 1. [#355](https://github.com/Nimblesite/osprey/issues/355) store writes escape through symlinks; [#575](https://github.com/Nimblesite/osprey/issues/575) sandbox defaults to allow_all. (Verified & closed on v0.46.0: `#593`, `#662`, `#637`.)
 2. [#356](https://github.com/Nimblesite/osprey/issues/356) → [#368](https://github.com/Nimblesite/osprey/issues/368) Windows GC roots.
 3. [The error model's](safety/error-model.md) open safety items: runtime exit paths ([FAILURE-EXPLICIT]), [ERR-FIBER], [EFFECTS-FIBER-PERFORM], [EFFECTS-INSTANCE] forwarding and reassigned callable cells. [#353](https://github.com/Nimblesite/osprey/issues/353).
