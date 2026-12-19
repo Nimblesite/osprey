@@ -1,5 +1,6 @@
 //! [FLAVOR-DART-ARITH] Dart integer `+ - *` desugar to `wrap*`, `/` desugars to
-//! `floatDiv`, and `~/` / `%` keep sealed `Arith` handled by `attempt(() => ...)`.
+//! `floatDiv`, and `~/` / `%` keep sealed `Arith` handled by `attempt(() => ...)`;
+//! `%` is Dart's non-negative modulo for ints and doubles ([FLAVOR-DART-MODULO], #735).
 
 use super::assert_flavored_output;
 
@@ -9,6 +10,10 @@ int negOne() => -1;
 int maxInt() => 9223372036854775807;
 int minInt() => -9223372036854775807 - 1;
 double zeroF() => 0.0;
+int wrapAngle(int angle) {
+  angle %= 360;
+  return angle;
+}
 
 void main() {
   int a = maxInt();
@@ -28,6 +33,15 @@ void main() {
   print(attempt(() => 10 ~/ 3));
   print(attempt(() => 10 % zero()));
   print(attempt(() => 10 % 3));
+  print(attempt(() => -30 % 360));
+  print(attempt(() => 30 % -360));
+  print(attempt(() => -7 % -3));
+  print(attempt(() => -9 % 3));
+  print(attempt(() => -7 ~/ 2));
+  print(attempt(() => wrapAngle(-390)));
+  print(-30.0 % 360.0);
+  print(7.5 % -2.0);
+  print(-0.5 % 2.0);
 }";
 
 const EXPECTED_OUTPUT: &str = "\
@@ -44,7 +58,16 @@ Error({ kind: DivideByZero })\n\
 Error({ kind: Overflow })\n\
 Success(3)\n\
 Error({ kind: RemainderByZero })\n\
-Success(1)\n";
+Success(1)\n\
+Success(330)\n\
+Success(30)\n\
+Success(2)\n\
+Success(0)\n\
+Success(-3)\n\
+Success(330)\n\
+330.0\n\
+1.5\n\
+1.5\n";
 
 #[test]
 fn dart_arith_wraps_ints_uses_float_div_and_keeps_sealed_arith_for_int_div_and_mod() {

@@ -288,6 +288,14 @@ module Core {
         false => generatedFrom(wrapAdd(index, 1), count, gen, listAppend(built, gen(index)))
     }
     export fn DateTime_now() -> DateTime = DateTime { millisecondsSinceEpoch: 0, microsecondsSinceEpoch: 0 }
+    export fn dartIntModSign(r: int, b: int) -> int = match r < 0 {
+        true => match b < 0 { true => wrapSub(r, b) false => wrapAdd(r, b) }
+        false => r
+    }
+    export fn dartFloatMod(a: float, b: float) -> float = {
+        let r = fmod(a, b)
+        match r < 0.0 { true => match b < 0.0 { true => r - b false => r + b } false => r }
+    }
     export fn identical(_a: any, _b: any) -> bool = false
     export fn identityHashCode(_a: any) -> int = 0
     export fn dartShow(v: any) -> string = dartMapKey(v)

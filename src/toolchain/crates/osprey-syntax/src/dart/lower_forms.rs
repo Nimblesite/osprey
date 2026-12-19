@@ -1065,6 +1065,7 @@ pub(super) fn lower_arith_binary(
 ) -> Option<Expr> {
     match op {
         "~/" => Some(positional_call("intDiv", vec![left, right])),
+        "%" => Some(super::modulo::lower_dart_modulo(left_hint, right_hint, left, right)),
         "/" => Some(positional_call(
             "floatDiv",
             vec![
