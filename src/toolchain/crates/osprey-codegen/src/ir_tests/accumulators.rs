@@ -207,3 +207,22 @@ fn an_element_borrowed_from_the_old_list_keeps_the_copy() {
         );
     }
 }
+
+#[test]
+fn scalar_helpers_borrowing_the_fold_accumulator_do_not_force_a_copy() {
+    let helpers = "fn at(xs: List<int>, i: int) -> int = listGet(xs, i) ?: 0\n\
+        fn earlier(xs: List<int>, i: int) -> int = match i > 0 {\n\
+        true => at(xs, satSub(length(xs), 1)) false => 0 }\n";
+    for (read, expected) in [
+        ("earlier(out, i)", 1),
+        ("satAdd(earlier(out, i), earlier(out, i))", 1),
+        ("earlier(kept(out), i)", 0),
+    ] {
+        let src = folded(&format!("listAppend(out, {read})"));
+        assert_eq!(
+            owned(&module(&format!("{helpers}{src}"))),
+            (expected, 0),
+            "{read}"
+        );
+    }
+}
