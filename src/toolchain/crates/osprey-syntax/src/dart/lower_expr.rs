@@ -502,6 +502,9 @@ impl Lowerer<'_> {
     }
 
     pub(super) fn lower_expr(&mut self, expr: &DartExpr) -> Expr {
+        if let Some(value) = self.math_constant(expr) {
+            return Expr::Float(value);
+        }
         match expr {
             DartExpr::ConstructorTearOff { target, pos } => {
                 self.lower_constructor_tear_off(target, *pos)

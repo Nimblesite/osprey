@@ -262,3 +262,34 @@ void main() {
         "80.0\n-30.0\n14 10.0 role\nnone\n",
     );
 }
+
+/// #729: `dart:math`'s `log`, `pi` and `e`, bare and prefixed, and the
+/// `num` members `sign`, `isEven`, `isOdd`, `clamp` and `abs` on int and
+/// double receivers, literal and variable ([FLAVOR-DART-MATH]).
+#[test]
+fn dart_math_constants_and_num_members_match_dart() {
+    assert_flavored_output(
+        "dart_math_num_members",
+        "dart",
+        r"
+import 'dart:math';
+import 'dart:math' as math;
+
+void main() {
+  final x = -2.5;
+  final n = 7;
+  print('${log(2.0)} $pi $e ${math.pi} ${math.e} ${math.log(1.0)}');
+  print('${2 * pi} ${pi / 2} ${n * math.pi > 21.9}');
+  print('${(2.5).sign} ${x.sign} ${(0.0).sign} ${n.sign} ${(-3).sign} ${0.sign}');
+  print('${n.isEven} ${n.isOdd} ${(4).isEven} ${(-3).isOdd} ${(-4).isEven}');
+  print('${(2.4).clamp(0.0, 1.0)} ${x.clamp(-1.0, 1.0)} ${(0.5).clamp(0.0, 1.0)} ${n.clamp(0, 5)} ${(-4).clamp(-2, 2)}');
+  print('${x.abs()} ${(-2.5).abs()} ${(2.25).abs()}');
+  try {
+    print(n.clamp(9, 1));
+  } catch (err) {
+    print('$err');
+  }
+}",
+        "0.6931471805599453 3.141592653589793 2.718281828459045 3.141592653589793 2.718281828459045 0.0\n6.283185307179586 1.5707963267948966 true\n1.0 -1.0 0.0 1 -1 0\nfalse true true true true\n1.0 -1.0 0.5 5 -2\n2.5 2.5 2.25\nInvalid argument(s): 9\n",
+    );
+}

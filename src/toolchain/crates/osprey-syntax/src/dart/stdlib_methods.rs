@@ -31,6 +31,12 @@ impl Lowerer<'_> {
         if let Some(size) = size_builtin(&ty).filter(|_| SIZE_MEMBERS.contains(&field)) {
             return size_member(field, size, self.lower_expr(target));
         }
+        if let DartType::Named { name, .. } = DartType::non_nullable(&ty)
+            && matches!(name.as_str(), "int" | "double")
+            && let Some(member) = self.lower_number_field(target, field, &name.clone())
+        {
+            return Some(member);
+        }
         if matches!(
             DartType::non_nullable(&ty),
             DartType::Named { name, .. } if matches!(name.as_str(), "double" | "num")

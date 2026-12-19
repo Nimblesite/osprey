@@ -96,6 +96,13 @@ impl Lowerer<'_> {
     }
 
     pub(super) fn expression_type_hint(&self, expression: &DartExpr) -> Option<DartType> {
+        if self.math_constant(expression).is_some() {
+            return Some(DartType::Named {
+                name: "double".to_owned(),
+                args: Vec::new(),
+                pos: Position::default(),
+            });
+        }
         if let Some(ty) = self.declared_expression_type(expression) {
             return Some(ty.clone());
         }
@@ -274,6 +281,15 @@ impl Lowerer<'_> {
     }
 
     fn field_type_hint(&self, target: &DartExpr, field: &str) -> Option<DartType> {
+        if matches!(field, "sign" | "isEven" | "isOdd")
+            && let Some(DartType::Named { name, .. }) = self
+                .expression_type_hint(target)
+                .as_ref()
+                .map(DartType::non_nullable)
+            && let Some(ret) = super::numbers::number_method_type(name, field)
+        {
+            return Some(named_dart_type(ret, Position::default()));
+        }
         // `Enum.case` is a value of `Enum`, so `Enum.case.field` reads the enum's field getter.
         if let DartExpr::Ident(owner) = target
             && !self.bindings.contains_key(owner)

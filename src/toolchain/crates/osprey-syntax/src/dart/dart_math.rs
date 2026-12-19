@@ -3,7 +3,8 @@
 //! the Osprey builtin of the same meaning (`log` is `ln`), named bare or
 //! through the import's prefix. Every float function returns a `double`, so an
 //! `int` beside it in arithmetic widens as it would beside any `double`
-//! (#731).
+//! (#731). Its constants (`pi`, `e`, `ln2`, `sqrt2`, …) are `double`
+//! literals, named the same two ways (#729).
 use super::ast::{DartArg, DartExpr, DartType};
 use super::lower::Lowerer;
 use osprey_ast::{Expr, Position};
@@ -21,6 +22,18 @@ const FLOAT_FUNCTIONS: [(&str, &str); 11] = [
     ("acos", "acos"),
     ("atan", "atan"),
     ("atan2", "atan2"),
+];
+
+/// Each `dart:math` constant and its value.
+const CONSTANTS: [(&str, f64); 8] = [
+    ("pi", std::f64::consts::PI),
+    ("e", std::f64::consts::E),
+    ("ln2", std::f64::consts::LN_2),
+    ("ln10", std::f64::consts::LN_10),
+    ("log2e", std::f64::consts::LOG2_E),
+    ("log10e", std::f64::consts::LOG10_E),
+    ("sqrt2", std::f64::consts::SQRT_2),
+    ("sqrt1_2", std::f64::consts::FRAC_1_SQRT_2),
 ];
 
 /// The Osprey builtin a `dart:math` float function lowers to.
@@ -64,6 +77,23 @@ impl Lowerer<'_> {
             }
             _ => None,
         }
+    }
+
+    /// The value of the `dart:math` constant `expr` names, unless the
+    /// program declares that name itself.
+    pub(super) fn math_constant(&self, expr: &DartExpr) -> Option<f64> {
+        let name = self.math_function(expr)?;
+        if matches!(expr, DartExpr::Ident(_))
+            && self
+                .project
+                .is_some_and(|p| p.top_var_types.contains_key(name) || p.top_getters.contains(name))
+        {
+            return None;
+        }
+        CONSTANTS
+            .iter()
+            .find(|(dart, _)| *dart == name)
+            .map(|(_, value)| *value)
     }
 
     /// The `double` a `dart:math` float function call returns.
