@@ -301,6 +301,8 @@ module Core {
         let d = x - t
         match d >= 0.5 { true => t + 1.0 false => match d <= -0.5 { true => t - 1.0 false => t } }
     }
+    export fn dartMapAddAll<V>(m: Map<string, V>, other: Map<string, V>) -> Map<string, V> =
+        foldList(dartMapEntries(other), m, fn(acc, e) => mapSet(acc, e.key, e.value))
     export fn identical(_a: any, _b: any) -> bool = false
     export fn identityHashCode(_a: any) -> int = 0
     export fn dartShow(v: any) -> string = dartMapKey(v)

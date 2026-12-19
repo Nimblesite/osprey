@@ -172,3 +172,68 @@ void main() {
         "a Box(3) b|e Box(3) f|Box(3)|Box(9)\n[a, b]|[5, 7]|[true, false]|[Box(1), Box(2)]|[[x], [y, z]]\n{k: 1, j: 2}|{one: Box(1)}|{1, 2}|{p, q}|Color.green|Color.red\nInstance of 'Bare'|Instance of 'Bare'|1\nBox(3)\n[a, b]\n[Box(1), Box(2)]\nColor.green\n{k: 1, j: 2}\n[5, 7]\n7\nplain\n",
     );
 }
+
+/// `Map` mutators keep their writes in straight-line code, loops, a class's
+/// own field and a top-level map: `remove`, `putIfAbsent`, `addAll` and
+/// `clear`; `forEach` visits every entry; `isInfinite` reports infinities
+/// ([FLAVOR-DART-COLLECTION-WRITES]).
+#[test]
+fn dart_map_mutators_and_for_each_keep_every_write() {
+    assert_flavored_output(
+        "dart_map_mutators",
+        "dart",
+        r"
+final Map<String, int> registry = {};
+
+void register(String name) {
+  registry.putIfAbsent(name, () => registry.length);
+}
+
+class Cache {
+  Map<String, int> _hits = {};
+  void hit(String k) {
+    _hits.putIfAbsent(k, () => 0);
+    _hits[k] = _hits[k]! + 1;
+  }
+  void forget(String k) { _hits.remove(k); }
+  int get size => _hits.length;
+}
+
+void main() {
+  final m = <String, int>{'a': 1, 'b': 2};
+  m.remove('a');
+  print(m.length);
+  m.putIfAbsent('b', () => 99);
+  m.putIfAbsent('c', () => 3);
+  print('${m['b']} ${m['c']}');
+  m.addAll({'d': 4, 'e': 5});
+  print(m.length);
+  m.forEach((k, v) {
+    if (k == 'c') {
+      print('$k=$v');
+    }
+  });
+  <String, int>{'z': 26}.forEach((k, v) => print(k.length + v));
+  for (var i = 0; i < 3; i++) {
+    m.remove('d');
+    m.putIfAbsent('k$i', () => i);
+  }
+  print('${m.length} ${m['k2']}');
+  m.clear();
+  print(m.isEmpty);
+  register('x');
+  register('y');
+  register('x');
+  print('${registry.length} ${registry['y']}');
+  final c = Cache();
+  c.hit('p');
+  c.hit('p');
+  c.hit('q');
+  print(c.size);
+  c.forget('p');
+  print(c.size);
+  print('${(1.0 / 0.0).isInfinite} ${(-1.0 / 0.0).isInfinite} ${2.5.isInfinite} ${(0.0 / 0.0).isInfinite}');
+}",
+        "1\n2 3\n4\nc=3\n27\n6 2\ntrue\n2 1\n2\n1\ntrue true false false\n",
+    );
+}

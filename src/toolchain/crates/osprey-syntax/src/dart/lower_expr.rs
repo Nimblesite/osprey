@@ -192,7 +192,7 @@ impl Lowerer<'_> {
                 cases,
                 pos: spos,
             } => self.lower_switch_stmt(scrutinee, cases, *spos, is_last, out_stmts),
-            DartStmt::Expr(expr, epos) => match self.list_mutation_as_assign(expr, *epos) {
+            DartStmt::Expr(expr, epos) => match self.collection_mutation_as_assign(expr, *epos) {
                 Some(assign) => self.lower_one_stmt(&assign, is_last, rest, out_stmts),
                 None => self.lower_expr_stmt(expr, *epos, is_last, out_stmts),
             },

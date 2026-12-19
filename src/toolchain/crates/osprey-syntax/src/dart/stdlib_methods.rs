@@ -87,9 +87,16 @@ impl Lowerer<'_> {
                 let v = self.lower_expr(target);
                 Some(super::lower_forms::bin_op("==", v.clone(), v, None))
             }
+            // An infinity is the one number `x` where `x == x` but `x - x` is NaN.
             "isInfinite" => {
-                drop(self.lower_expr(target));
-                Some(Expr::Bool(false))
+                let v = self.lower_expr(target);
+                let nan = super::lower_forms::bin_op("-", v.clone(), v.clone(), None);
+                Some(super::lower_forms::bin_op(
+                    "&&",
+                    super::lower_forms::bin_op("==", v.clone(), v, None),
+                    super::lower_forms::bin_op("!=", nan.clone(), nan, None),
+                    None,
+                ))
             }
             "isNegative" => Some(super::lower_forms::bin_op(
                 "<",
