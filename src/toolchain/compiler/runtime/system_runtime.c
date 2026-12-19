@@ -76,6 +76,7 @@ static void close_process_handles(ProcessResult *proc) { (void)proc; }
 
 #include "system_process_records.h"
 #include "process_guard.h"
+#include "process_tree_posix.h"
 #include "system_process_posix.h"
 
 #else // _WIN32 — Win32 process runtime

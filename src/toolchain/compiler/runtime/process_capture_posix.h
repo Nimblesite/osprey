@@ -5,26 +5,68 @@
 
 #include <poll.h>
 
-// Reads whichever of the two pipes is ready until both reach end of file.
-static void capture_drain(int out_fd, int err_fd, CaptureBuffer *out, CaptureBuffer *err) {
+// How long each capture_drain poll waits before it checks whether the program
+// has exited (#786).
+#define CAPTURE_POLL_MS 50
+
+// Reads one ready pipe into its buffer; 0 once that pipe has hit end of file.
+// A read that made no progress is end of file or a hard error: both end it.
+static int capture_read_ready(int fd, CaptureBuffer *sink, char *chunk, size_t cap) {
+  ssize_t got = read(fd, chunk, cap);
+  if (got > 0)
+    capture_append(sink, chunk, (size_t)got);
+  return !(got == 0 || (got < 0 && errno != EINTR));
+}
+
+// Whether `pid` has exited, without reaping it: capture_reap does that once
+// the pipes are done [BUILTIN-PROCESS-ARGV].
+static bool capture_exited(pid_t pid) {
+  siginfo_t info;
+  memset(&info, 0, sizeof info);
+  return waitid(P_PID, pid, &info, WEXITED | WNOHANG | WNOWAIT) == 0 && info.si_pid == pid;
+}
+
+// Chunks read from each pipe after the program exits: a pipe buffer holds at
+// most 64 KiB of what it wrote, so this bound only stops a grandchild that
+// keeps writing from holding the run open.
+#define CAPTURE_TAIL_CHUNKS 64
+
+// Reads whatever is already waiting on the pipes without blocking, so the
+// program's last output is never lost when its exit ends the drain.
+static void capture_drain_buffered(const int fds[2], CaptureBuffer *sinks[2]) {
+  char chunk[8192];
+  for (int i = 0; i < 2; i++) {
+    struct pollfd ready = {fds[i], POLLIN, 0};
+    for (int n = 0; fds[i] >= 0 && n < CAPTURE_TAIL_CHUNKS && poll(&ready, 1, 0) > 0 &&
+                    capture_read_ready(fds[i], sinks[i], chunk, sizeof chunk);
+         n++) {
+    }
+  }
+}
+
+// Reads whichever of the two pipes is ready until both reach end of file or
+// the program exits, whichever comes first (#786). Waiting for end of file
+// alone hung runArgv on a grandchild that escaped into its own session and
+// kept the pipes open long after the program was gone [BUILTIN-PROCESS-ARGV].
+static void capture_drain(int out_fd, int err_fd, pid_t pid, CaptureBuffer *out, CaptureBuffer *err) {
   struct pollfd fds[2] = {{out_fd, POLLIN, 0}, {err_fd, POLLIN, 0}};
+  int live[2] = {out_fd, err_fd};
   CaptureBuffer *sinks[2] = {out, err};
   char chunk[8192];
-  while (fds[0].fd >= 0 || fds[1].fd >= 0) {
-    int ready = poll(fds, 2, -1);
+  while (live[0] >= 0 || live[1] >= 0) {
+    int ready = poll(fds, 2, CAPTURE_POLL_MS);
     if (ready < 0) {
       if (errno == EINTR) continue;
       return;
     }
     for (int i = 0; i < 2; i++) {
-      if (fds[i].fd >= 0 && fds[i].revents != 0) {
-        ssize_t got = read(fds[i].fd, chunk, sizeof chunk);
-        if (got > 0) {
-          capture_append(sinks[i], chunk, (size_t)got);
-        } else if (got == 0 || errno != EINTR) {
-          fds[i].fd = -1;
-        }
-      }
+      if (live[i] < 0) continue;
+      if (fds[i].revents != 0 && !capture_read_ready(live[i], sinks[i], chunk, sizeof chunk))
+        live[i] = fds[i].fd = -1;
+    }
+    if (capture_exited(pid)) {
+      capture_drain_buffered(live, sinks);
+      return;
     }
   }
 }
@@ -140,7 +182,7 @@ static int capture_run(char *const argv[], const char *cwd, CaptureBuffer *out, 
   failure = pid < 0 ? errno : capture_read_errno(r[0]);
   failure = failure ? failure : unguarded;
   if (pid > 0 && failure == 0)
-    capture_drain(o[0], e[0], out, err);
+    capture_drain(o[0], e[0], pid, out, err);
   capture_close(o[0], e[0], r[0]);
   int raw = pid > 0 ? capture_reap(pid, !unguarded) : 0;
   *status = WIFEXITED(raw) ? WEXITSTATUS(raw) : 128 + WTERMSIG(raw);

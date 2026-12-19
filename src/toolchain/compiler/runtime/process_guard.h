@@ -33,16 +33,28 @@ static pid_t guard_fork(void) { return fork(); }
 // `+ <pgid>` registers, `- <pgid>` unregisters; end of input kills the rest.
 // The launcher shell starts the watchdog in the background reading fd 3 (the
 // socket) and exits at once, so the watchdog belongs to init, never to this
-// process: no waitpid here ever sees it.
+// process: no waitpid here ever sees it. At end of input it freezes each
+// tree as process_tree_posix.h does, with `ps` snapshots: SIGSTOP to every
+// group, then to each process whose parent or group is in the set, until a
+// snapshot adds nothing; then SIGKILL to them all, so a descendant in a new
+// session ends too [BUILTIN-PROCESS-TREE].
 static char guard_script[] =
     "trap '' INT HUP TERM QUIT PIPE; "
     "( L=; while read op g; do case $op in "
     "+) L=\"$L $g\" ;; "
     "-) n=; for x in $L; do [ \"$x\" = \"$g\" ] || n=\"$n $x\"; done; L=$n ;; "
     "esac; done; "
+    "PATH=/bin:/usr/bin; G=\" $L \"; S=\" $L \"; "
+    "for g in $L; do kill -s STOP -- \"-$g\" 2>/dev/null; done; "
+    "r=0; a=1; while [ $a = 1 ] && [ $r -lt 64 ]; do a=0; r=$((r+1)); "
+    "set -- $(ps -A -o pid= -o ppid= -o pgid=); "
+    "while [ $# -ge 3 ]; do case \"$S$G\" in *\" $2 \"*|*\" $3 \"*) case \"$S\" in "
+    "*\" $1 \"*) ;; *) kill -s STOP \"$1\" 2>/dev/null; S=\"$S$1 \"; a=1 ;; esac ;; esac; "
+    "shift 3; done; done; "
+    "for p in $S; do kill -s KILL \"$p\" 2>/dev/null; done; "
     "for g in $L; do kill -s KILL -- \"-$g\" 2>/dev/null; done ) <&3 3<&- &";
 static char guard_shell[] = "sh";
-// The watchdog runs only shell builtins, so it needs no environment.
+// The watchdog runs shell builtins and `ps` by full PATH, so it needs no environment.
 static char *guard_env[] = {NULL};
 static char guard_dash_c[] = "-c";
 

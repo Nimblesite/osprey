@@ -102,13 +102,16 @@ static bool group_kill_refused(pid_t pid) {
 }
 
 // Ends the whole tree of a running process, reporting whether that was
-// refused: the shell leads its own process group, so one signal to the group
+// refused: the tree is frozen and its members that left the shell's group are
+// ended one by one [BUILTIN-PROCESS-TREE], then one signal to the group
 // reaches every descendant that stayed in it. A group with nothing left to end
 // is not a refusal: Linux reports it as ESRCH, macOS as EPERM when only the
 // unreaped shell is left. macOS also says EPERM for a shell caught mid-exit,
 // before waitid sees it, so a refusal is retried for up to 50 ms before it
 // counts. Caller holds proc->mutex.
 static bool signal_process_tree(ProcessResult *proc) {
+  TreeSet tree = tree_freeze(proc->pid);
+  tree_end_members(&tree);
   for (int tries = 0; tries < 50; tries++) {
     if (!group_kill_refused(proc->pid))
       return false;

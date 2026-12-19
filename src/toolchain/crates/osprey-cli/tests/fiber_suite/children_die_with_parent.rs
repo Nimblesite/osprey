@@ -1,5 +1,7 @@
 //! Every process an Osprey program starts ends with that program, however the
-//! program was ended, SIGKILL included. [BUILTIN-PROCESS-ORPHANS] (#770)
+//! program was ended, SIGKILL included, and so does a descendant that left
+//! the group for a session of its own. [BUILTIN-PROCESS-ORPHANS] (#770)
+//! [BUILTIN-PROCESS-TREE] (#787)
 
 use crate::testkit;
 
@@ -16,20 +18,27 @@ const REAP_BUDGET: Duration = Duration::from_secs(1);
 /// How often a case polls the pid file and the process table.
 const POLL: Duration = Duration::from_millis(25);
 
-/// [BUILTIN-PROCESS-ORPHANS] A program that started a shell, which started a
-/// sleeper, is killed by every signal a runner or a user sends, under both
-/// memory backends and through both process builtins. The shell and the
-/// sleeper must both be gone within one second. Every case names the process
-/// that outlived its parent.
+/// How a case's sleeper is started: in the shell's group, or in a session of
+/// its own (`setsid`), which no process-group kill reaches (#787).
+const SLEEPERS: [&str; 2] = ["group", "session"];
+
+/// [BUILTIN-PROCESS-ORPHANS] [BUILTIN-PROCESS-TREE] A program that started a
+/// shell, which started a sleeper in its group or in a new session, is killed
+/// by every signal a runner or a user sends, under both memory backends and
+/// through both process builtins. The shell and the sleeper must both be gone
+/// within one second. Every case names the process that outlived its parent.
 #[test]
 fn children_die_with_their_killed_parent() -> io::Result<()> {
     let mut wrong = Vec::new();
     for builtin in ["spawnProcess", "runArgv"] {
-        for memory in ["gc", "arc"] {
-            for signal in ["KILL", "TERM"] {
-                let case = format!("{builtin}_{memory}_{signal}");
-                if let Some(fault) = orphan_case(&case, builtin, memory, signal)? {
-                    wrong.push(format!("{case}: {fault}"));
+        for sleeper in SLEEPERS {
+            for memory in ["gc", "arc"] {
+                for signal in ["KILL", "TERM"] {
+                    let case = format!("{builtin}_{sleeper}_{memory}_{signal}");
+                    let source = program(builtin, sleeper);
+                    if let Some(fault) = orphan_case(&case, &source, memory, Some(signal))? {
+                        wrong.push(format!("{case}: {fault}"));
+                    }
                 }
             }
         }
@@ -38,10 +47,49 @@ fn children_die_with_their_killed_parent() -> io::Result<()> {
     Ok(())
 }
 
-/// The program for one case: its shell writes "<shell pid> <sleeper pid>" to
-/// `pids`, then waits on the sleeper, so the parent blocks for good.
-fn program(builtin: &str, pids: &Path) -> String {
-    let script = format!("sleep 600 & echo $$ $! > {}; wait", pids.display());
+/// [BUILTIN-PROCESS-TREE] `killProcess` ends a sleeper that left the shell's
+/// group for a session of its own, as well as one that stayed (#787): the
+/// program kills its shell once both pids are written, prints the kill's
+/// result and exits, and both descendants are gone within one second.
+#[test]
+fn kill_process_ends_descendants_in_new_sessions() -> io::Result<()> {
+    let mut wrong = Vec::new();
+    for sleeper in SLEEPERS {
+        for memory in ["gc", "arc"] {
+            let case = format!("kill_{sleeper}_{memory}");
+            let source = killing_program(sleeper);
+            if let Some(fault) = orphan_case(&case, &source, memory, None)? {
+                wrong.push(format!("{case}: {fault}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// The shell script for one case: it starts the sleeper in its group or in a
+/// new session, writes "<shell pid> <sleeper pid>" to `PIDS`, then waits on
+/// the sleeper, so the parent blocks for good. `PIDS` is replaced per case.
+fn script(sleeper: &str) -> String {
+    let start = if sleeper == "session" {
+        "perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' sleep 600"
+    } else {
+        "sleep 600"
+    };
+    format!("{start} & echo $$ $! > PIDS; wait")
+}
+
+/// A program that kills its shell once the pids file exists, then exits.
+fn killing_program(sleeper: &str) -> String {
+    let script = script(sleeper);
+    format!(
+        "fn onEvent(_pid, _kind, _data) = print(\"\")\nfn waitFor(shell) = match readFile(\"PIDS\") {{\n  Success {{ value: _ }} => shell\n  Error {{ message: _ }} => {{\n    sleep(25)\n    waitFor(shell)\n  }}\n}}\nmatch spawnProcess(\"{script}\", onEvent) {{\n  Success {{ value }} => {{\n    let shell = waitFor(value)\n    sleep(100)\n    let ended = match killProcess(shell) {{\n      Success {{ value: _ }} => \"ok\"\n      Error {{ message: e }} => e\n    }}\n    print(\"kill=${{ended}} await=${{awaitProcess(shell)}}\")\n    cleanupProcess(shell)\n  }}\n  Error {{ message: message }} => print(message)\n}}\n"
+    )
+}
+
+/// The program for one case: the shell blocks on its sleeper for good.
+fn program(builtin: &str, sleeper: &str) -> String {
+    let script = script(sleeper);
     match builtin {
         "spawnProcess" => format!(
             "fn onEvent(_pid, _kind, _data) = print(\"\")\nmatch spawnProcess(\"{script}\", onEvent) {{\n  Success {{ value }} => print(\"${{awaitProcess(value)}}\")\n  Error {{ message: message }} => print(message)\n}}\n"
@@ -52,16 +100,20 @@ fn program(builtin: &str, pids: &Path) -> String {
     }
 }
 
-/// One case: why it failed, or `None` when both descendants ended with the program.
+/// One case: why it failed, or `None` when both descendants ended with the
+/// program, which `signal` kills, or which ends by itself when it is `None`.
 fn orphan_case(
     case: &str,
-    builtin: &str,
+    program: &str,
     memory: &str,
-    signal: &str,
+    signal: Option<&str>,
 ) -> io::Result<Option<String>> {
     let dir = testkit::scratch_dir(&format!("orphans_{case}"))?;
     let (source, exe, pids) = (dir.join("case.osp"), dir.join("case.out"), dir.join("pids"));
-    std::fs::write(&source, program(builtin, &pids))?;
+    std::fs::write(
+        &source,
+        program.replace("PIDS", &pids.display().to_string()),
+    )?;
     let built = Command::new(env!("CARGO_BIN_EXE_osprey"))
         .arg(&source)
         .args(["--compile", "--quiet", &format!("--memory={memory}"), "-o"])
@@ -85,18 +137,24 @@ fn orphan_case(
     Ok(fault)
 }
 
-/// Waits for the shell to report both pids, signals only the parent, then
-/// requires both pids gone within `REAP_BUDGET`.
-fn kill_and_watch(parent: &mut Child, pids: &Path, signal: &str) -> io::Result<Option<String>> {
+/// Waits for the shell to report both pids, signals only the parent (or lets
+/// it end by itself), then requires both pids gone within `REAP_BUDGET`.
+fn kill_and_watch(
+    parent: &mut Child,
+    pids: &Path,
+    signal: Option<&str>,
+) -> io::Result<Option<String>> {
     if !poll(|| descendants(pids).len() == 2, START_BUDGET) {
         return Ok(Some("the shell never reported its pids".to_string()));
     }
-    drop(
-        Command::new("kill")
-            .arg(format!("-{signal}"))
-            .arg(parent.id().to_string())
-            .output()?,
-    );
+    if let Some(signal) = signal {
+        drop(
+            Command::new("kill")
+                .arg(format!("-{signal}"))
+                .arg(parent.id().to_string())
+                .output()?,
+        );
+    }
     drop(parent.wait());
     let survivors = || {
         descendants(pids)

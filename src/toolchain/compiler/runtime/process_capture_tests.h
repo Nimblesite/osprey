@@ -21,6 +21,8 @@
 #include <pthread.h>
 #include <signal.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 #endif
 
@@ -64,6 +66,20 @@ static int pc_helper_cwd(void) {
   return 0;
 }
 
+// POSIX helper: leaves a grandchild in its own session holding the pipes open
+// for 5 s, writes `parent-out`, and exits at once.
+static int pc_helper_setsid_sleeper(void) {
+  pid_t grandchild = fork();
+  if (grandchild == 0) {
+    setsid();
+    sleep(5);
+    _exit(0);
+  }
+  fputs("parent-out", stdout);
+  fflush(stdout);
+  return 0;
+}
+
 // Returns 1 and writes exit code to `*out_code` if argv invoked helper mode.
 static int pc_maybe_run_helper(int argc, char **argv, int *out_code) {
   if (argc < 3 || strcmp(argv[1], "--capture-helper") != 0) return 0;
@@ -92,6 +108,10 @@ static int pc_maybe_run_helper(int argc, char **argv, int *out_code) {
   if (strcmp(argv[2], "self-kill") == 0) {
     raise(SIGKILL);
     *out_code = 1;
+    return 1;
+  }
+  if (strcmp(argv[2], "setsid-sleeper") == 0) {
+    *out_code = pc_helper_setsid_sleeper();
     return 1;
   }
 #endif
@@ -420,6 +440,31 @@ static void pc_test_posix_leftovers_end(void) {
   }
   osp_release(args);
 }
+
+// Monotonic milliseconds, for the wall-clock bound on the hang regression.
+static int64_t pc_now_ms(void) {
+  struct timespec ts;
+  assert(clock_gettime(CLOCK_MONOTONIC, &ts) == 0);
+  return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+// [BUILTIN-PROCESS-ARGV] (#786) A grandchild that escapes into its own session
+// keeps the pipes open after the program exits; runArgv must still return once
+// the program has, with everything the program wrote, instead of waiting for
+// end of file. Killing the escapee is [BUILTIN-PROCESS-ORPHANS]' job.
+static void pc_test_posix_inherited_pipes(const char *exe) {
+  static const char *const items[] = {"--capture-helper", "setsid-sleeper", NULL};
+  OspreyList *args = pc_args_list(items);
+  int64_t started = pc_now_ms();
+  int64_t h = osprey_run_argv(exe, args, "");
+  int64_t elapsed = pc_now_ms() - started;
+  assert(h >= 0 && osp_io_error() == NULL && osprey_run_status(h) == 0);
+  assert(elapsed < 2000 && "runArgv waited for the grandchild's pipes");
+  pc_expect_out(h, "parent-out");
+  pc_expect_err(h, "");
+  assert(osprey_run_free(h) == 0);
+  osp_release(args);
+}
 #endif
 
 static void run_process_capture_tests(const char *argv0) {
@@ -436,6 +481,7 @@ static void run_process_capture_tests(const char *argv0) {
 #ifndef _WIN32
   pc_test_posix_signal_and_concurrent(exe);
   pc_test_posix_leftovers_end();
+  pc_test_posix_inherited_pipes(exe);
 #endif
 }
 

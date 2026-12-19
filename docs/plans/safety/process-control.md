@@ -18,14 +18,14 @@ One convention for `awaitProcess`, the exit event and `runStatus`, the one Pytho
 
 ## Whole descendant trees [BUILTIN-PROCESS-TREE] (#787)
 
-A process group is not a tree: `setsid()` or `setpgid(0, 0)` leaves it. Each guarded child gets a tree cookie, `OSPREY_TREE=<parent pid>.<sequence>`, in its environment, built in the parent before `fork`. Descendants inherit it, including ones that leave the group or are orphaned. Ending a tree sends `SIGKILL` to the group, then to every process whose environment carries the cookie (`KERN_PROCARGS2` on macOS, `/proc/<pid>/environ` on Linux). The watchdog does the same on parent death with `ps`/`grep`. Windows already holds the whole tree in a Job Object.
+A process group is not a tree: `setsid()` or `setpgid(0, 0)` leaves it. Ending a tree freezes it (`SIGSTOP` to the group, then to each process whose parent or group is in the set, until a snapshot adds nothing) and then kills every member. Windows already holds the whole tree in a Job Object.
 
-- [ ] Test first: the issue's two repros (`killProcess` and parent `SIGKILL` with a `start_new_session` grandchild) in `children_die_with_parent.rs`.
-- [ ] Runtime cookie, tree scan in `kill_process`, leftovers and the watchdog.
-- [ ] Spec: the `setsid` limitation line in [BUILTIN-PROCESS-KILL] replaced by the cookie rule; the one remaining limit (a descendant that clears its environment and leaves the group) stated.
+- [x] Test first: the issue's two repros (`killProcess` and parent `SIGKILL` with a `start_new_session` grandchild) in `children_die_with_parent.rs`.
+- [x] Runtime tree freeze in `kill_process` and the watchdog (`process_tree_posix.h`); macOS hides other processes' environments, so the cookie gave way to a parent/group walk.
+- [x] Spec: the `setsid` limitation line in [BUILTIN-PROCESS-KILL] replaced by [BUILTIN-PROCESS-TREE]; the one remaining limit (a descendant orphaned before the freeze) stated.
 
 ## Killable argv runs with file stdio [BUILTIN-PROCESS-SPAWN-ARGV] (#786)
 
-- [ ] `runArgv` stops waiting when its program exits: it ends the tree, drains what is already buffered and returns, so a grandchild holding the pipes cannot hang it. Test: the issue's `spawn_setsid_exit.py` repro returns in under a second.
+- [x] `runArgv` stops waiting when its program exits: it drains what is already buffered and returns, so a grandchild holding the pipes cannot hang it. Test: `pc_test_posix_inherited_pipes` returns in under two seconds.
 - [ ] `spawnArgv(program, args, cwd, stdio, callback) -> Result<int, string>`: no shell, `cwd`, a handle that `awaitProcess`, `killProcess` and `cleanupProcess` accept. `stdio` is three strings for stdin, stdout and stderr: `"pipe"`, `"null"`, `"<path"` (stdin read from a file) or `">path"` (stdout or stderr into a file created new, `O_CREAT | O_EXCL`).
 - [ ] Spec, website function page, end-to-end tests across every stdio mode and a kill.
