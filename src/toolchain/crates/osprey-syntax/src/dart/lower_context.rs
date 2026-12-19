@@ -119,11 +119,6 @@ impl Lowerer<'_> {
                 binder,
                 rest,
             } => self.null_aware_member_type(target, binder, rest),
-            DartExpr::List(_, pos, Some(elem)) => Some(DartType::Named {
-                name: "List".to_owned(),
-                args: vec![elem.clone()],
-                pos: *pos,
-            }),
             DartExpr::List(items, pos, None) => items.first().and_then(|first| match first {
                 DartExpr::Spread { value, .. } => self.expression_type_hint(value),
                 other => self

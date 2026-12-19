@@ -8,6 +8,7 @@ mod barrels;
 mod cells;
 mod collection_lists;
 mod collection_maps;
+mod collection_writes;
 mod core_lib;
 mod core_methods;
 mod ctor_bodies;

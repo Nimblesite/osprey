@@ -388,7 +388,8 @@ impl Lowerer<'_> {
             return None;
         }
         if let Some(write) = self
-            .lower_mutable_index_assign(target, op, value, pos)
+            .lower_top_index_assign(target, op, value, pos)
+            .or_else(|| self.lower_mutable_index_assign(target, op, value, pos))
             .or_else(|| self.lower_state_index_assign(target, op, value, pos))
         {
             out_stmts.push(Stmt::Expr {

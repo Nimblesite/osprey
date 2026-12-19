@@ -466,6 +466,9 @@ fn scan(
     in_loop: bool,
 ) {
     for stmt in stmts {
+        if let Some(name) = super::collection_writes::mutated_in_place(stmt) {
+            let _ = assigned.insert(name.to_owned());
+        }
         match stmt {
             DartStmt::Assign { name, .. } => {
                 let _ = assigned.insert(name.clone());

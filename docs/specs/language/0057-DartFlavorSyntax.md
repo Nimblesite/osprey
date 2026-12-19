@@ -188,6 +188,10 @@ A generative constructor's body runs once, after every field is set, as in Dart.
 
 A value in a string interpolation, or passed to `print`, reads as Dart's `toString` would, chosen by its static type: a class's own `toString()`, `Instance of 'C'` for a class without one, `E.case` for an enum, and `[a, b]`, `{a, b}` and `{k: v}` for lists, sets and maps, each element shown the same way. An untyped set literal is still typed as a list, so it shows as `[a, b]`; a declared `Set<T>` shows as Dart does. [Dart toString](https://api.dart.dev/dart-core/Object/toString.html)
 
+### In-place collection writes — [FLAVOR-DART-COLLECTION-WRITES]
+
+A local or top-level `List` or `Map` is an Osprey value, so a Dart write in place rebinds the variable: `xs.add(e)` is `xs = [...xs, e]`, `xs.addAll(ys)` is `xs = [...xs, ...ys]`, `xs.clear()` is `xs = <T>[]`, and `m[k] = v` updates a copy and rebinds it. A top-level variable written this way anywhere in the program becomes a static cell ([FLAVOR-DART-STATIC-CELLS]), so a write inside a function is seen by every later read. A loop carries each local written this way out of every iteration, as it carries an assigned one.
+
 ### Abort effects and `throw` — [FLAVOR-DART-THROW]
 
 Nothing in Osprey throws or panics ([`Result`](0004-TypeSystem.md#resultt-e--err-result)). Dart `throw value` lowers only to a `control abort -> never` operation of a declared, row-tracked effect — never an untyped exception or hidden `any` catch-all. `try`/`catch` handles only a declared abort effect, and never another effect's abort ([`handler_catches_own_abort`, `handler_passes_other_abort`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)); arithmetic faults are handled only by `attempt(() => e)` (`Result<T, ArithFault>`, [ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)). `finally` uses the [shared totality rules](0017-AlgebraicEffects.md#finalization-effects-finalization).

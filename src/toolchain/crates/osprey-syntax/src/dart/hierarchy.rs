@@ -303,6 +303,8 @@ pub(super) fn top_var_inferred_type(var: &super::ast::DartVar) -> Option<DartTyp
         DartExpr::Float(_) => ("double".to_owned(), Vec::new(), var.pos),
         DartExpr::Bool(_) => ("bool".to_owned(), Vec::new(), var.pos),
         DartExpr::Str(_) => ("String".to_owned(), Vec::new(), var.pos),
+        DartExpr::List(_, _, Some(ty)) => return Some(ty.clone()),
+        DartExpr::Map(_) | DartExpr::MapElements(..) => ("Map".to_owned(), Vec::new(), var.pos),
         DartExpr::Call {
             callee,
             type_args,

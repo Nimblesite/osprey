@@ -212,6 +212,9 @@ fn scan_stmt(
     shadowed: &mut BTreeSet<String>,
     ctx: &mut ScanCtx<'_>,
 ) {
+    if let Some(name) = super::collection_writes::mutated_in_place(stmt) {
+        record_unqualified(owner, name, shadowed, ctx);
+    }
     match stmt {
         DartStmt::MemberAssign { target, value, .. } => {
             record_target(owner, target, shadowed, ctx);
@@ -606,6 +609,28 @@ impl Lowerer<'_> {
         None
     }
 
+    /// The setter of the top-level cell `name`, imported when another
+    /// library declares it.
+    pub(super) fn top_cell_setter(&mut self, name: &str) -> String {
+        let setter = static_cell_set("", name);
+        if let Some(ns) = self
+            .project
+            .and_then(|p| p.top_var_namespaces.get(name))
+            .cloned()
+            && self.library.is_none_or(|l| l.namespace() != ns)
+        {
+            let _ = self.mutable_imports.insert((ns, setter.clone()));
+        }
+        setter
+    }
+
+    /// The declared or inferred type of the top-level variable `name`.
+    pub(super) fn top_var_type(&self, name: &str) -> Option<DartType> {
+        self.project
+            .and_then(|p| p.top_var_types.get(name))
+            .cloned()
+    }
+
     pub(super) fn lower_top_setter_assign(
         &mut self,
         name: &str,
@@ -624,20 +649,9 @@ impl Lowerer<'_> {
             as_expr,
         };
         if self.is_mutable_static("", name) {
-            let setter = static_cell_set("", name);
-            if let Some(ns) = self
-                .project
-                .and_then(|p| p.top_var_namespaces.get(name))
-                .cloned()
-                && self.library.is_none_or(|l| l.namespace() != ns)
-            {
-                let _ = self.mutable_imports.insert((ns, setter.clone()));
-            }
+            let setter = self.top_cell_setter(name);
             let read = op.map(|_| self.lower_ident(name));
-            let expected = self
-                .project
-                .and_then(|p| p.top_var_types.get(name))
-                .cloned();
+            let expected = self.top_var_type(name);
             return Some(self.emit_setter_assign(
                 read,
                 &setter,

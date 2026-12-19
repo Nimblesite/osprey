@@ -224,3 +224,70 @@ fn dart_for_in_bodies_and_nested_loop_scopes_match_dart() {
         "44\n0\nbbb\nnone\n25\nzomz\n702\n36\n0=a 1=b \n",
     );
 }
+
+/// Local and top-level collections keep every in-place write: `add`,
+/// `addAll` and `clear` in straight-line code (#750), and index writes and
+/// `add` inside `for`, `while` and `for`-`in` loops (#730)
+/// ([FLAVOR-DART-IMPERATIVE]).
+#[test]
+fn dart_collection_writes_in_straight_line_code_and_loops_are_kept() {
+    assert_flavored_output(
+        "dart_collection_writes",
+        "dart",
+        r"
+final List<int> log = [];
+var seen = <String, int>{};
+
+void record(int n) {
+  log.add(n);
+  seen['n$n'] = n;
+}
+
+void main() {
+  List<int> xs = [];
+  xs.add(3);
+  print(xs.length);
+  xs = [...xs, 9];
+  print(xs.length);
+  xs.addAll([4, 5]);
+  print(xs);
+  xs.clear();
+  print(xs.length);
+
+  final cache = <int, int>{};
+  final list = <int>[0, 0, 0];
+  final grow = <int>[];
+  for (var i = 0; i < 3; i++) {
+    cache[i] = i + 10;
+    list[i] = i + 20;
+    grow.add(i + 30);
+  }
+  var j = 0;
+  while (j < 3) {
+    cache[j + 5] = j;
+    j++;
+  }
+  print(cache[2] ?? -1);
+  print(list[2]);
+  print(grow.length);
+  print(cache[7] ?? -1);
+
+  final words = <String>[];
+  for (final w in ['a', 'bb', 'ccc']) {
+    if (w.length > 1) {
+      words.add(w);
+    }
+  }
+  print(words);
+
+  record(1);
+  record(2);
+  for (var k = 3; k < 5; k++) {
+    record(k);
+  }
+  print('${log.length} ${log.last} ${seen.length} ${seen['n4'] ?? -1}');
+}
+",
+        "1\n2\n[3, 9, 4, 5]\n0\n12\n22\n3\n2\n[bb, ccc]\n4 4 4 4\n",
+    );
+}
