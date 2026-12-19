@@ -1319,6 +1319,8 @@ impl Lowerer<'_> {
         }
         if self.bindings.contains_key(name) {
             Expr::Identifier(name.to_owned())
+        } else if let Some(read) = self.lower_local_cell_read(name) {
+            read
         } else if name == "runtimeType"
             && let Some(class) = self.class_scope
         {

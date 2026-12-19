@@ -83,6 +83,9 @@ pub(super) struct Lowerer<'a> {
     /// Functions a body's loops lowered to, emitted after the file's
     /// declarations ([FLAVOR-DART-IMPERATIVE]).
     pub(super) hoisted: Vec<Stmt>,
+    /// Locals a closure writes, each its cell's effect and type, innermost
+    /// declaration winning ([FLAVOR-DART-LOCAL-CELLS]).
+    pub(super) local_cells: BTreeMap<String, (String, DartType)>,
     /// Tagged classes whose `__dartTag_<C>` function this file already holds.
     pub(super) tag_functions: BTreeSet<String>,
     /// Statements hoisted out of assignment expressions (`x++`, `++x`, `a = b = c`)
@@ -132,6 +135,7 @@ impl<'a> Lowerer<'a> {
             synth_seq: 0,
             temp_seq: 0,
             hoisted: Vec::new(),
+            local_cells: BTreeMap::new(),
             tag_functions: BTreeSet::new(),
             pending_stmts: None,
             catching: Vec::new(),

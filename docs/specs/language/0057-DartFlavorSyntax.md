@@ -196,6 +196,10 @@ A generative constructor whose initializer list is `: this(args)` or `: this.nam
 
 Dart `%` never returns a negative number: `-30 % 360` is `330` and `30 % -360` is `30`, for `int` and `double` alike. An `int` `%` by zero still raises `Arith.remainderByZero`; a `double` `%` by zero gives NaN, as in Dart. [Dart num %](https://api.dart.dev/dart-core/num/operator_modulo.html)
 
+### Locals a closure writes — [FLAVOR-DART-LOCAL-CELLS]
+
+A Dart closure captures a local by reference, so a write inside a lambda or local function is seen by every later read, inside the closure or after it. A local that a closure or local function writes (by assignment, a compound or `++`/`--` operator, an index write, or an in-place `List`/`Map` write) lowers to a single-slot effect cell: its declaration opens a handler over the rest of the block, every read performs `get` and every write performs `set`. Each run of the block gets its own cell, so a function called twice starts from a fresh value. A local that closures only read stays a plain binding. An expression-bodied lambda whose body is a `void` collection write (`(x) => xs.add(x)`) writes as the statement form does.
+
 ### Initialize once, on first read — [FLAVOR-DART-LAZY-CELLS]
 
 A top-level variable or static field whose initializer is more than plain data (literals, and collections or operators over them) runs that initializer once, on first read, as Dart does. It is a static cell ([FLAVOR-DART-STATIC-CELLS]) whose slot holds `T?` and starts `null`; the getter runs the initializer, stores the value and returns it, and every later read returns the stored value. A read made before the first use runs nothing, so `final copy = counter;` captures `counter` at its first read, not at startup. Because the getter runs inside every cell's handler, one initializer may read a variable declared after it. A top-level `let` holds only a literal; any other plain-data initializer lowers to a function, since the entry's handler closures cannot capture a runtime binding.

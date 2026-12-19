@@ -42,6 +42,25 @@ struct ScanCtx<'a> {
     classes: &'a BTreeMap<String, (usize, DartClass)>,
     top_vars: BTreeSet<&'a str>,
     found: BTreeSet<(String, String)>,
+    /// How many closures the scan is inside, and whether only writes made
+    /// inside one count ([FLAVOR-DART-LOCAL-CELLS]).
+    closures: usize,
+    closures_only: bool,
+}
+
+/// Whether a closure or local function in `stmts` writes the local `name`
+/// ([FLAVOR-DART-LOCAL-CELLS]).
+pub(super) fn closure_writes(stmts: &[DartStmt], name: &str) -> bool {
+    let classes = BTreeMap::new();
+    let mut ctx = ScanCtx {
+        classes: &classes,
+        top_vars: BTreeSet::from([name]),
+        found: BTreeSet::new(),
+        closures: 0,
+        closures_only: true,
+    };
+    scan_block(None, stmts, &BTreeSet::new(), &mut ctx);
+    !ctx.found.is_empty()
 }
 
 /// Discover mutated `(class, field)` static fields and `("", name)` top-level
@@ -65,6 +84,8 @@ pub(super) fn collect_mutable_statics(
         classes,
         top_vars,
         found: BTreeSet::new(),
+        closures: 0,
+        closures_only: false,
     };
     let empty = BTreeSet::new();
     let typed = super::lazy_cells::KnownTypes::of(files);
@@ -179,7 +200,7 @@ fn record_unqualified(
     {
         return;
     }
-    if ctx.top_vars.contains(name) {
+    if ctx.top_vars.contains(name) && (!ctx.closures_only || ctx.closures > 0) {
         let _ = ctx.found.insert((String::new(), name.to_owned()));
     }
 }
@@ -211,7 +232,13 @@ fn scan_body(
     ctx: &mut ScanCtx<'_>,
 ) {
     match body {
-        DartFnBody::Expr(expr) => scan_expr(owner, expr, shadowed, ctx),
+        DartFnBody::Expr(expr) => {
+            let stmt = DartStmt::Expr(expr.clone(), Position::default());
+            if let Some(name) = super::collection_writes::mutated_in_place(&stmt) {
+                record_unqualified(owner, name, shadowed, ctx);
+            }
+            scan_expr(owner, expr, shadowed, ctx);
+        }
         DartFnBody::Block(stmts, _) => scan_block(owner, stmts, shadowed, ctx),
     }
 }
@@ -331,7 +358,9 @@ fn scan_expr(
             }
         }
         DartExpr::Lambda { params, body, .. } => {
+            ctx.closures = ctx.closures.saturating_add(1);
             scan_body(owner, body, &with_params(shadowed, params), ctx);
+            ctx.closures = ctx.closures.saturating_sub(1);
         }
         DartExpr::Binary { left, right, .. }
         | DartExpr::Index {
@@ -468,10 +497,12 @@ impl Lowerer<'_> {
         }
     }
 
-    fn emit_setter_assign(
+    /// `value` (combined with `read` by a compound `mode`) written through
+    /// `setter`, which builds the write from the new value.
+    pub(super) fn emit_setter_assign(
         &mut self,
         read: Option<Expr>,
-        setter: &str,
+        setter: &dyn Fn(Expr) -> Expr,
         value: &DartExpr,
         expected: Option<&DartType>,
         mode: AssignMode<'_>,
@@ -483,7 +514,7 @@ impl Lowerer<'_> {
             self.lower_expr(value)
         };
         if mode.op.is_none() && !mode.as_expr {
-            return positional_call(setter, vec![rhs]);
+            return setter(rhs);
         }
         let (old, next) = ("__dart#static_old", "__dart#static_next");
         let mut stmts = Vec::new();
@@ -503,7 +534,7 @@ impl Lowerer<'_> {
         };
         stmts.push(let_imm(next, next_expr, pos));
         stmts.push(Stmt::Expr {
-            value: positional_call(setter, vec![Expr::Identifier(next.to_owned())]),
+            value: setter(Expr::Identifier(next.to_owned())),
             doc: None,
             position: Some(pos),
         });
@@ -548,7 +579,7 @@ impl Lowerer<'_> {
             let expected = self.static_member_type(&class, &field, false);
             return Some(self.emit_setter_assign(
                 read,
-                &setter,
+                &|v| positional_call(&setter, vec![v]),
                 value,
                 expected.as_ref(),
                 mode,
@@ -560,7 +591,7 @@ impl Lowerer<'_> {
             let expected = self.static_member_type(&class, &field, true);
             return Some(self.emit_setter_assign(
                 read,
-                &format!("{class}_set_{field}"),
+                &|v| positional_call(&format!("{class}_set_{field}"), vec![v]),
                 value,
                 expected.as_ref(),
                 mode,
@@ -615,7 +646,7 @@ impl Lowerer<'_> {
             let expected = self.top_var_type(name);
             return Some(self.emit_setter_assign(
                 read,
-                &setter,
+                &|v| positional_call(&setter, vec![v]),
                 value,
                 expected.as_ref(),
                 mode,
@@ -630,15 +661,22 @@ impl Lowerer<'_> {
         let expected = self
             .project
             .and_then(|p| p.top_fn_params.get(&setter)?.first()?.clone());
-        Some(self.emit_setter_assign(read, &setter, value, expected.as_ref(), mode, pos))
+        Some(self.emit_setter_assign(
+            read,
+            &|v| positional_call(&setter, vec![v]),
+            value,
+            expected.as_ref(),
+            mode,
+            pos,
+        ))
     }
 }
 
 #[derive(Clone, Copy)]
-struct AssignMode<'a> {
-    op: Option<&'a str>,
-    postfix: bool,
-    as_expr: bool,
+pub(super) struct AssignMode<'a> {
+    pub(super) op: Option<&'a str>,
+    pub(super) postfix: bool,
+    pub(super) as_expr: bool,
 }
 
 fn let_imm(name: &str, value: Expr, pos: Position) -> Stmt {

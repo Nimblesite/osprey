@@ -45,6 +45,7 @@ pub(super) fn synthetic_named(name: impl Into<String>) -> osprey_ast::TypeExpr {
 }
 mod lazy_cells;
 mod library_parts;
+mod local_cells;
 mod lone_abstract;
 mod loop_lower;
 mod lower;

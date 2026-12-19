@@ -53,8 +53,10 @@ impl Lowerer<'_> {
             DartExpr::Ident(name) => match self.bindings.get(name) {
                 Some(ty) => ty.as_ref(),
                 None => self
-                    .field_types
+                    .local_cells
                     .get(name)
+                    .map(|(_, ty)| ty)
+                    .or_else(|| self.field_types.get(name))
                     .or_else(|| {
                         self.class_scope.and_then(|cls| {
                             cls.methods

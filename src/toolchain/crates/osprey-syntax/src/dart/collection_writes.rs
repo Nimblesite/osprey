@@ -166,20 +166,21 @@ impl Lowerer<'_> {
         Some(DartExpr::List(items, pos, Some(list_type)))
     }
 
-    /// The type of `name` when it names a `List` local, or a `List` top-level
-    /// variable kept in a cell.
+    /// The type of `name` when it names a `List` local, a `List` local a
+    /// closure writes, or a `List` top-level variable kept in a cell.
     fn list_type_of_variable(&self, name: &str) -> Option<DartType> {
         let ty = match self.bindings.get(name) {
             Some(bound) => bound.clone()?,
             None if self.is_mutable_static("", name) => self.top_var_type(name)?,
-            None => return None,
+            None => self.local_cells.get(name)?.1.clone(),
         };
         matches!(&ty, DartType::Named { name, args, .. } if name == "List" && args.len() == 1)
             .then_some(ty)
     }
 
-    /// `name[k] op= v` on a top-level `List` or `Map` kept in a cell: the
-    /// cell's collection, updated at `k`, written back.
+    /// `name[k] op= v` on a `List` or `Map` kept in a cell, top-level or a
+    /// local a closure writes: the cell's collection, updated at `k`,
+    /// written back.
     pub(super) fn lower_top_index_assign(
         &mut self,
         target: &DartExpr,
@@ -198,15 +199,11 @@ impl Lowerer<'_> {
         let DartExpr::Ident(name) = recv.as_ref() else {
             return None;
         };
-        if self.bindings.contains_key(name) || !self.is_mutable_static("", name) {
-            return None;
-        }
-        let ty = self.top_var_type(name)?;
+        let (ty, write) = self.cell_writer(name, pos)?;
         let (kind, element) = self.index_kind(&ty)?;
         let read = self.lower_ident(name);
         let copy = "__dart#top_collection";
         let updated = self.indexed_update(kind, copy, index, op, value, element, pos);
-        let setter = self.top_cell_setter(name);
         Some(Expr::Block {
             statements: vec![Stmt::Let {
                 name: copy.to_owned(),
@@ -216,11 +213,35 @@ impl Lowerer<'_> {
                 doc: None,
                 position: Some(pos),
             }],
-            value: Some(Box::new(super::lower_forms::positional_call(
-                &setter,
-                vec![updated],
-            ))),
+            value: Some(Box::new(write(updated))),
             position: Some(pos),
         })
     }
+
+    /// The type of the cell `name` and how to write it: a local a closure
+    /// writes, or a top-level variable kept in a cell.
+    fn cell_writer(&mut self, name: &str, pos: Position) -> Option<(DartType, CellWrite)> {
+        if self.bindings.contains_key(name) {
+            return None;
+        }
+        if let Some((effect, ty)) = self.local_cells.get(name).cloned() {
+            let at = self.next_synth_pos(pos);
+            return Some((
+                ty,
+                Box::new(move |v| super::state::perform_op(&effect, "set", vec![v], at)),
+            ));
+        }
+        if !self.is_mutable_static("", name) {
+            return None;
+        }
+        let ty = self.top_var_type(name)?;
+        let setter = self.top_cell_setter(name);
+        Some((
+            ty,
+            Box::new(move |v| super::lower_forms::positional_call(&setter, vec![v])),
+        ))
+    }
 }
+
+/// Builds the write of a cell from its new value.
+type CellWrite = Box<dyn Fn(Expr) -> Expr>;

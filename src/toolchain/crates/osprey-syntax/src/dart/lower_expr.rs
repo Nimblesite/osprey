@@ -140,12 +140,7 @@ impl Lowerer<'_> {
             } => self.lower_member_assign(target, op.as_deref(), value, *pos, out_stmts),
             DartStmt::Unlowered { construct, pos } => self.unlowered_stmt(construct, *pos),
             DartStmt::Block(inner, bpos) => self.lower_block_stmt(inner, rest, *bpos, out_stmts),
-            DartStmt::Vars(variables) => {
-                for variable in variables {
-                    self.lower_local(variable, out_stmts);
-                }
-                None
-            }
+            DartStmt::Vars(variables) => self.lower_vars(variables, rest, out_stmts),
             DartStmt::Assign {
                 name,
                 op,
@@ -197,6 +192,29 @@ impl Lowerer<'_> {
                 None => self.lower_expr_stmt(expr, *epos, is_last, out_stmts),
             },
         }
+    }
+
+    /// Each of `variables` in turn; one a closure in `rest` writes becomes a
+    /// cell whose handler ends the block ([FLAVOR-DART-LOCAL-CELLS]).
+    fn lower_vars(
+        &mut self,
+        variables: &[super::ast::DartVar],
+        rest: &[DartStmt],
+        out_stmts: &mut Vec<Stmt>,
+    ) -> Option<Expr> {
+        for (i, variable) in variables.iter().enumerate() {
+            let later = variables.get(i + 1..).unwrap_or(&[]);
+            let mut tail = Vec::with_capacity(rest.len() + 1);
+            if !later.is_empty() {
+                tail.push(DartStmt::Vars(later.to_vec()));
+            }
+            tail.extend_from_slice(rest);
+            if let Some(done) = self.lower_local_cell(variable, &tail, out_stmts) {
+                return Some(done);
+            }
+            self.lower_local(variable, out_stmts);
+        }
+        None
     }
 
     fn lower_expr_stmt(
@@ -372,6 +390,14 @@ impl Lowerer<'_> {
                 }
             }
         }
+        let mode = super::static_cells::AssignMode {
+            op,
+            postfix,
+            as_expr: true,
+        };
+        if let Some(expr) = self.lower_local_cell_assign(target, mode, value, pos) {
+            return expr;
+        }
         if let Some(expr) = self.lower_static_cell_assign(target, op, value, postfix, true, pos) {
             return expr;
         }
@@ -429,6 +455,15 @@ impl Lowerer<'_> {
         pos: Position,
     ) -> Expr {
         let lowered_params = params.iter().map(|p| self.lower_param(p)).collect();
+        // `(x) => xs.add(x)` writes `xs` in place, as a statement would.
+        let written;
+        let body = match body {
+            super::ast::DartFnBody::Expr(e) if is_void_collection_write(e) => {
+                written = super::ast::DartFnBody::Block(vec![DartStmt::Expr(e.clone(), pos)], pos);
+                &written
+            }
+            other => other,
+        };
         let previous = self.install_parameter_types(params);
         let prev_pending = self.pending_stmts.take();
         let prev_void = std::mem::replace(&mut self.fn_ret.void, false);
@@ -941,8 +976,14 @@ impl Lowerer<'_> {
             return self.lower_member_assign(&this_field(name), op, value, apos, out_stmts);
         }
         let target = DartExpr::Ident(name.to_owned());
+        let mode = super::static_cells::AssignMode {
+            op,
+            postfix: false,
+            as_expr: false,
+        };
         if let Some(expr) = self
-            .lower_static_cell_assign(&target, op, value, false, false, apos)
+            .lower_local_cell_assign(&target, mode, value, apos)
+            .or_else(|| self.lower_static_cell_assign(&target, op, value, false, false, apos))
             .or_else(|| self.lower_top_setter_assign(name, op, value, false, false, apos))
         {
             out_stmts.push(Stmt::Expr {
@@ -2382,4 +2423,11 @@ fn int_literal_as_double(item: &DartExpr) -> DartExpr {
         }
         other => other.clone(),
     }
+}
+
+/// Whether `expr` is a `List` or `Map` write whose Dart result is `void`.
+fn is_void_collection_write(expr: &DartExpr) -> bool {
+    matches!(expr, DartExpr::Call { callee, .. }
+        if matches!(callee.as_ref(), DartExpr::Field { field, .. }
+            if matches!(field.as_str(), "add" | "addAll" | "clear")))
 }

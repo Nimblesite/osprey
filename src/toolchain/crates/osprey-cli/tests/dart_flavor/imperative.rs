@@ -308,3 +308,82 @@ void main() {
         "1.5 2.5 7.5 -1.0\n1\n2\n[3, 9, 4, 5]\n0\n12\n22\n3\n2\n[bb, ccc]\n4 4 4 4\n",
     );
 }
+
+/// A closure or local function that writes a local of its enclosing function
+/// writes the one variable every later read sees (#783,
+/// [FLAVOR-DART-LOCAL-CELLS]): block and expression lambdas, `+=`, `++`,
+/// `-=`, `*=`, list `add` and map index writes, writes inside a loop, early
+/// returns past the cell, a fresh cell on every call, and a closure that only
+/// reads its local.
+#[test]
+fn dart_closures_write_the_locals_they_capture() {
+    assert_flavored_output(
+        "dart_closure_captures",
+        "dart",
+        r"
+int sumAll(List<int> xs) {
+  var total = 0;
+  xs.forEach((x) {
+    total += x;
+  });
+  return total;
+}
+
+String trail(int n) {
+  var log = '';
+  void step(String s) {
+    log = log + s;
+  }
+  for (var i = 0; i < n; i++) {
+    step('$i');
+  }
+  if (n > 3) {
+    return 'long $log';
+  }
+  return log;
+}
+
+void main() {
+  var count = 0;
+  void bump() { count++; }
+  void drop() { count -= 3; }
+  bump();
+  bump();
+  bump();
+  drop();
+  bump();
+  print('count $count');
+  final List<int> seen = [];
+  [4, 5, 6].forEach((x) => seen.add(x * 2));
+  print('seen ${seen.length} ${seen[0]} ${seen[2]}');
+  print('sums ${sumAll([1, 2, 3])} ${sumAll([10, 20])} ${sumAll([])}');
+  print('trails ${trail(3)} ${trail(5)} ${trail(0)}.');
+  var product = 1;
+  var calls = 0;
+  void times(int k) {
+    product *= k;
+    calls++;
+  }
+  times(2);
+  times(3);
+  product = product + 100;
+  times(2);
+  print('product $product calls $calls');
+  final Map<String, int> tally = {};
+  ['a', 'b', 'a'].forEach((w) {
+    tally[w] = (tally[w] ?? 0) + 1;
+  });
+  print('tally ${tally['a']} ${tally['b']} ${tally.length}');
+  var reads = 5;
+  int peek() => reads;
+  print('peek ${peek()} ${reads}');
+  var n = 0;
+  final add = (int by) {
+    n += by;
+    return n;
+  };
+  print('add ${add(2)} ${add(5)} $n');
+}",
+        "count 1\nseen 3 8 12\nsums 6 30 0\ntrails 012 long 01234 .\nproduct 212 calls 3\ntally 2 1 2\npeek 5 5\nadd 2 7 7\n",
+    );
+}
