@@ -125,7 +125,7 @@ pub(crate) fn parse_project(
     let joined = join_parts(sources, &groups, &mut parsed_files, &mut pre_errors);
     let all_libraries: Vec<_> = sources.iter().map(|(_, library)| *library).collect();
     reachability::prune(&mut parsed_files, &all_libraries);
-    inherit_concrete::copy_inherited_methods(&mut parsed_files);
+    inherit_concrete::copy_inherited_members(&mut parsed_files);
     let valid_files: Vec<(&ast::DartFile, &[token::Comment])> = parsed_files
         .iter()
         .filter_map(|entry| entry.as_ref().map(|(f, c)| (f, c.as_slice())))
