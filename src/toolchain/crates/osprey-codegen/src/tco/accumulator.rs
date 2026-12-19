@@ -83,7 +83,7 @@ fn opaque(expr: &Expr) -> bool {
 /// insert's source expression. The loop's body outlives its lowering.
 pub(crate) type OwnedInserts = HashMap<usize, String>;
 
-fn site(source: &Expr) -> usize {
+pub(crate) fn site(source: &Expr) -> usize {
     std::ptr::from_ref(source).addr()
 }
 

@@ -13,7 +13,8 @@ const MANY: u8 = 2;
 
 /// The reads one expression makes.
 #[derive(Default)]
-pub(super) struct Reads {
+pub(super) struct Reads<'a> {
+    cg: Option<&'a super::Codegen>,
     /// The most reads of each name along any one path, capped at [`MANY`].
     most: BTreeMap<String, u8>,
     /// Names with a read that runs on only some paths.
@@ -60,10 +61,12 @@ fn embedded(part: &InterpolatedPart) -> Option<&Expr> {
     }
 }
 
-impl Reads {
+impl<'ctx> Reads<'ctx> {
     /// The reads of `value`; `builtins` says the list builtins are not redefined.
-    pub(super) fn of(value: &Expr, builtins: bool) -> Reads {
+    pub(super) fn of(value: &Expr, cg: Option<&'ctx super::Codegen>) -> Self {
+        let builtins = cg.is_none_or(crate::tco::accumulator::builtins_stand);
         let mut reads = Reads {
+            cg,
             builtins,
             ..Reads::default()
         };
@@ -165,7 +168,7 @@ impl Reads {
                 op, left, right, ..
             } => self.binary(op, left, right),
             Expr::Match { value, arms } => {
-                self.visit(value);
+                self.before_insert(value, arms.iter().map(|arm| &arm.body));
                 let builtins = self.builtins;
                 self.branches(
                     arms.iter()
@@ -224,6 +227,7 @@ impl Reads {
         let mut joined: BTreeMap<String, u8> = BTreeMap::new();
         for (builtins, body) in bodies {
             let mut reads = Reads {
+                cg: self.cg,
                 growing: self.growing.clone(),
                 builtins,
                 ..Reads::default()
@@ -246,6 +250,9 @@ impl Reads {
         let outer = self.builtins;
         for statement in statements {
             match statement {
+                Stmt::Let { value, .. } if statements.len() == 1 => {
+                    self.before_insert(value, tail.into_iter());
+                }
                 Stmt::Let { value, .. } | Stmt::Expr { value, .. } => self.visit(value),
                 other => self.mention_statement(other),
             }
@@ -269,6 +276,59 @@ impl Reads {
     }
 }
 
+/// A scalar read finishes before the next version consumes the list (#517).
+/// Keep counting borrowed payloads and any use after the insert.
+impl Reads<'_> {
+    fn before_insert<'a>(&mut self, value: &Expr, mut next: impl Iterator<Item = &'a Expr>) {
+        let list = self.cg.and_then(|cg| {
+            scalar_read(cg, value)
+                .filter(|list| self.builtins && next.any(|tail| extends(cg, tail, list)))
+        });
+        if let Some(name) = list {
+            self.growing.push(name.to_owned());
+            self.visit(value);
+            drop(self.growing.pop());
+        } else {
+            self.visit(value);
+        }
+    }
+}
+
+fn scalar_read<'a>(cg: &super::Codegen, value: &'a Expr) -> Option<&'a str> {
+    let call = match value {
+        Expr::Match { value, .. } => value.as_ref(),
+        _ => value,
+    };
+    if cg.ownership.on || crate::expr::callee_name(call)? != "listGet" {
+        return None;
+    }
+    let Expr::Call { arguments, .. } = call else {
+        return None;
+    };
+    let Expr::Identifier(list) = arguments.first()? else {
+        return None;
+    };
+    let tag = crate::collections::tagged_elem(&cg.lookup(list)?)?;
+    (!crate::llty::elem_of_spelling(&tag).0.is_managed_ptr()).then_some(list)
+}
+
+fn extends(cg: &super::Codegen, tail: &Expr, list: &str) -> bool {
+    let Expr::Call { arguments, .. } = crate::tco::unwrap_block(tail) else {
+        return false;
+    };
+    arguments.iter().any(|arg| match arg {
+        Expr::Identifier(name) => {
+            name == list
+                && cg
+                    .tail
+                    .owned_inserts
+                    .contains_key(&crate::tco::accumulator::site(arg))
+        }
+        Expr::Call { .. } => extends(cg, arg, list),
+        _ => false,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -280,7 +340,7 @@ mod tests {
         let [Stmt::Expr { value, .. }] = parsed.program.statements.as_slice() else {
             panic!("one expression: {:?}", parsed.program.statements);
         };
-        Reads::of(value, true).most.get("xs").copied()
+        Reads::of(value, None).most.get("xs").copied()
     }
 
     #[test]
