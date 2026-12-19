@@ -1078,12 +1078,43 @@ let result = spawnProcess("echo 'Hello'", processEventHandler)
 
 The callback may be any function value, including a lambda that captures its surroundings. A named function is passed as its code pointer; any other function value is passed as its closure, and the runtime calls the closure with its environment. The closure stays alive until `cleanupProcess` releases the handle, because the monitor thread may still call it. Before this, a lambda passed here was called as if it were plain code and the program crashed.
 
-### `awaitProcess(processId: int) -> Result<int, string>`
-Waits for process completion and returns the exit code, or `Error` if the
-handle is outside the valid range or has no process.
+### `awaitProcess(processId: int) -> int`
+Waits for process completion and returns the exit code. It returns `-1` when the
+handle was never issued or has been released, and for a process ended by a
+signal or by `killProcess`.
 
 ### `cleanupProcess(processId: int) -> Unit`
 Releases process resources.
+
+### `killProcess(processId: int) -> Result<Unit, string>` — [BUILTIN-PROCESS-KILL]
+
+Ends a spawned process and every process it started, so a caller can enforce a
+timeout around `awaitProcess`. A hung child, such as a test suite stuck in an
+infinite loop, otherwise holds its handle and its caller for ever.
+
+```osprey
+fn onEvent(_pid, _kind, data) = print(trim(data))
+match spawnProcess("sleep 60", onEvent) {
+    Success { value } => {
+        let ended = match killProcess(value) {
+            Success { value: _ } => "ended"
+            Error { message: error } => error
+        }
+        print("${ended}; exit: ${awaitProcess(value)}")
+        cleanupProcess(value)
+    }
+    Error { message: error } => print("Process failed: ${error}")
+}
+```
+
+- **The whole tree.** On POSIX each spawned shell leads its own process group, and the kill sends `SIGKILL` to the group. On Windows each child starts suspended inside its own Job Object, and the kill ends the job. Either way the shell and everything it started end together.
+- **Status.** After a kill, `awaitProcess` returns `-1`, the exit event reports `-1`, and the handle stays occupied until `cleanupProcess` releases it under [BUILTIN-PROCESS-RECYCLE].
+- **Idempotent.** Killing a handle twice, or killing a process that has already exited, is `Success` and changes nothing: the process keeps its own exit status.
+- **Refused handles.** A handle never issued, or already released by `cleanupProcess`, is an `Error` that names the handle. So is a kill the operating system refuses.
+- **No recycled pids.** The kill and the runtime's reaping of the shell take the same lock, so the kill only ever signals a shell that has not been reaped. Its process id, which is also its group id, cannot yet belong to another process.
+- **Foreground.** Because the child leads its own process group, it is not in the terminal's foreground job. A Ctrl-C at the terminal reaches the Osprey program but not its children, and a child that reads from the terminal is stopped. Pass input through a file or a pipe in the command instead.
+- **Targets.** Like the other process builtins, `killProcess` is rejected at compile time on WebAssembly, iOS and Android, and by `--sandbox`.
+- **Proof.** The two decisions the runtime makes, what a kill returns and whether a handle is still live, are pure C functions in `process_rules.h`. [IR-LEAN-PROCESS-RULES] proves their compiled LLVM IR in Osprey's proof kernel (`make _test_gate_process-rules-ir-lean`). A dead handle is refused for every combination of flags, only a refused kill of a running tree is `-2`, and a released handle stays dead after a later handle reuses its slot.
 
 ### Failure and resource release — [BUILTIN-PROCESS-FAILURE]
 
