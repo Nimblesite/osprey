@@ -204,7 +204,7 @@ static int64_t abandon_unguarded_process(ProcessResult *proc) {
 }
 
 static int64_t launch_process(ProcessResult *proc) {
-  proc->pid = fork();
+  proc->pid = guard_fork();
   if (proc->pid == 0)
     execute_process_child(proc);
   if (proc->pid < 0) {

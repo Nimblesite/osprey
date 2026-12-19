@@ -130,7 +130,7 @@ static int capture_run(char *const argv[], const char *cwd, CaptureBuffer *out, 
                        int64_t *status) {
   int o[2] = {-1, -1}, e[2] = {-1, -1}, r[2] = {-1, -1};
   int failure = capture_pipes3(o, e, r);
-  pid_t pid = failure ? -1 : fork();
+  pid_t pid = failure ? -1 : guard_fork();
   if (pid == 0)
     capture_child(argv, cwd, o, e, r);
   if (failure)

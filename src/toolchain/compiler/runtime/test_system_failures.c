@@ -16,6 +16,7 @@
 
 #include "io_error.h"
 #include "test_alloc.h"
+#include "test_gcov.h"
 #include "test_spawn_seam.h"
 #include "test_system_shared.h"
 
@@ -24,6 +25,9 @@ extern int64_t spawn_process_with_handler(const char *command,
                                                           char *));
 extern int64_t await_process(int64_t process_id);
 extern void cleanup_process(int64_t process_id);
+extern int64_t osprey_run_argv(const char *program, void *args, const char *cwd);
+extern int64_t osprey_run_status(int64_t handle);
+extern int64_t osprey_run_free(int64_t handle);
 
 // system_runtime.c caps concurrently tracked processes at MAX_PROCESSES. The
 // probes below bound themselves well past that cap rather than guessing it.
@@ -346,7 +350,32 @@ static void test_auto_reaped_child_reports_unknown_exit(void) {
   assert(sigaction(SIGCHLD, &previous, NULL) == 0);
 }
 
+// When stdio (0, 1, 2) is closed, runArgv's pipes release fds 1 and 3 before
+// the watchdog starts, so socketpair hands back pair[1] == 3 with FD_CLOEXEC.
+// On macOS, posix_spawn_file_actions_adddup2(3, 3) leaves FD_CLOEXEC set and
+// the watchdog fails with EBADF unless guard_spawn moves fd 3 first.
+static void test_watchdog_starts_with_stdio_closed(void) {
+  pid_t child = fork();
+  assert(child >= 0);
+  if (child == 0) {
+    close(STDIN_FILENO);
+    close(STDOUT_FILENO);
+    close(STDERR_FILENO);
+    close(3);
+    int64_t h = osprey_run_argv("true", NULL, "");
+    int ok = h >= 0 && osprey_run_status(h) == 0 && osprey_run_free(h) == 0;
+    OSP_GCOV_DUMP();
+    _exit(ok ? 0 : 1);
+  }
+  int status = 0;
+  while (waitpid(child, &status, 0) < 0 && errno == EINTR) {
+  }
+  assert(WIFEXITED(status) && WEXITSTATUS(status) == 0 &&
+         "runArgv must succeed when stdio is closed and the watchdog socket lands on fd 3");
+}
+
 void run_spawn_failure_tests(void) {
+  test_watchdog_starts_with_stdio_closed();
   test_unguarded_child_is_ended();
   test_auto_reaped_child_reports_unknown_exit();
   test_record_allocation_failures_are_reported();

@@ -22,6 +22,7 @@ static bool guard_child(pid_t group) {
   return true;
 }
 static void guard_release(pid_t group) { (void)group; }
+static pid_t guard_fork(void) { return fork(); }
 #else
 #include <spawn.h>
 #include <sys/socket.h>
@@ -68,13 +69,24 @@ static bool guard_socket(int pair[2]) {
   return true;
 }
 
+// Moves `input` onto fd 3 with FD_CLOEXEC cleared; macOS adddup2(3, 3) keeps
+// FD_CLOEXEC, so fd 3 bounces through fd 0 (replaced by /dev/null right after).
+static void guard_dup_input(posix_spawn_file_actions_t *actions, int input) {
+  if (input == 3) {
+    posix_spawn_file_actions_adddup2(actions, 3, STDIN_FILENO);
+    posix_spawn_file_actions_adddup2(actions, STDIN_FILENO, 3);
+  } else {
+    posix_spawn_file_actions_adddup2(actions, input, 3);
+  }
+}
+
 // The watchdog's launcher, handed `input` as fd 3, in a process group of its
 // own; 0 or the posix_spawn error.
 static int guard_spawn(int input, pid_t *pid) {
   posix_spawn_file_actions_t actions;
   posix_spawnattr_t attributes;
   posix_spawn_file_actions_init(&actions);
-  posix_spawn_file_actions_adddup2(&actions, input, 3);
+  guard_dup_input(&actions, input);
   posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
   posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
   posix_spawn_file_actions_adddup2(&actions, STDOUT_FILENO, STDERR_FILENO);
@@ -173,6 +185,17 @@ static void guard_release(pid_t group) {
     }
   }
   pthread_mutex_unlock(&guard_mutex);
+}
+
+// Serializes fork() against guard_socket() so that on platforms without
+// SOCK_CLOEXEC (macOS) no concurrent child inherits pair[0] before
+// fcntl(FD_CLOEXEC) runs and holds the watchdog socket open.
+static pid_t guard_fork(void) {
+  pthread_mutex_lock(&guard_mutex);
+  pid_t pid = fork();
+  if (pid != 0)
+    pthread_mutex_unlock(&guard_mutex);
+  return pid;
 }
 
 #endif // OSP_SYMBOLIC
