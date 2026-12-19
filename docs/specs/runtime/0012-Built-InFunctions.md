@@ -1173,7 +1173,7 @@ runStderr(handle: int) -> Result<string, string>
 runFree(handle: int) -> Result<int, string>
 ```
 
-`runArgv` executes `program` directly with `args` and no intermediate shell (`fork` + `execvp` on POSIX, `CreateProcessA` with `CommandLineToArgvW` quoting on Windows), inside `cwd` (or the current directory when `cwd` is `""`), waiting until it exits and capturing stdout, stderr (each capped at 64 MiB) and the exit status behind a handle. The run ends when the program exits, not when its pipes close: a descendant in a session of its own that still holds them cannot hang `runArgv` (#786). Output already written when the program exits is kept. Every argument arrives verbatim on every OS without shell quoting, variable expansion or redirection. A missing program, invalid `cwd`, stream overflow or exhausted handle table (256 concurrent handles) returns `Error` naming the reason. Read the captured fields with `runStatus`, `runStdout` and `runStderr`, then release the handle once with `runFree`. Invalid or freed handles return `Error` from all four. A freed handle stays dead: its slot's next run gets a new handle, so the old one never reads or frees that run. A run that wrote nothing is `Success("")`. `--no-process` refuses all five functions, and wasm32 rejects them at compile time.
+`runArgv` executes `program` directly with `args` and no intermediate shell (`fork` + `execvp` on POSIX, `CreateProcessA` with `CommandLineToArgvW` quoting on Windows), inside `cwd` (or the current directory when `cwd` is `""`), waiting until it exits and capturing stdout, stderr (each capped at 64 MiB) and the exit status behind a handle. The run ends when the program exits, not when its pipes close: a descendant in a session of its own that still holds them cannot hang `runArgv` (#786). Output already written when the program exits is kept. Every argument arrives verbatim on every OS without shell quoting, variable expansion or redirection. A missing program, invalid `cwd`, stream overflow or exhausted handle table (256 concurrent handles) returns `Error` naming the reason. Read the captured fields with `runStatus`, `runStdout` and `runStderr`, then release the handle once with `runFree`. Invalid or freed handles return `Error` from all four. A freed handle stays dead: its slot's next run gets a new handle, so the old one never reads or frees that run. A run that wrote nothing is `Success("")`. `--sandbox` refuses all five functions, and wasm32 rejects them at compile time.
 
 ```osprey
 match runArgv("git", ["rev-parse", "--short", "HEAD"], "") {
@@ -1188,6 +1188,34 @@ match runArgv("git", ["rev-parse", "--short", "HEAD"], "") {
 #### Batch scripts are refused — [BUILTIN-PROCESS-ARGV-BATCH]
 
 A `.bat` or `.cmd` script only runs through `cmd.exe`, and `cmd.exe` re-parses its arguments: `&`, `|`, `%`, `!` and `"` act as commands, so no argument quoting makes them safe. `runArgv` therefore returns `Error` for any program whose name ends in `.bat` or `.cmd`, in any case and ignoring the trailing dots and spaces Windows drops from a name. It does this on every host, before anything runs. A program that really needs `cmd.exe` names it, `runArgv("cmd.exe", ["/c", ...], cwd)`, and passes only trusted text.
+
+### Killable argv processes with file stdio — [BUILTIN-PROCESS-SPAWN-ARGV]
+
+```osprey
+spawnArgv(program: string, args: List<string>, cwd: string, stdio: List<string>, callback: fn(int, int, string) -> Unit) -> Result<int, string>
+```
+
+`spawnArgv` starts `program` with `args` and no shell, in `cwd` (the current directory when `""`), and returns at once with a handle that `awaitProcess`, `killProcess` and `cleanupProcess` take, exactly as a `spawnProcess` handle. Untrusted text never passes through a shell, and a caller can enforce a deadline with `killProcess`. Issue [#786](https://github.com/Nimblesite/osprey/issues/786).
+
+`stdio` lists three modes, for stdin, stdout and stderr:
+
+- `"pipe"` (stdout, stderr): the stream reaches the callback as events `1` and `2`.
+- `"null"`: the null device (`/dev/null`, `NUL`).
+- `"<path"` (stdin): read from the file at `path`.
+- `">path"` (stdout, stderr): written to a file created new at `path`; an existing file is an `Error` and is never truncated (`O_CREAT | O_EXCL`, `CREATE_NEW`).
+
+A missing program, a bad `cwd`, a bad mode, a file that cannot be opened or created, and a batch script ([BUILTIN-PROCESS-ARGV-BATCH]) are each an `Error` naming the cause, returned before the handle exists: the runtime waits for the child's `exec` before it returns. The child leads its own group or job, so [BUILTIN-PROCESS-KILL], [BUILTIN-PROCESS-TREE] and [BUILTIN-PROCESS-ORPHANS] hold for it. Like `runArgv`, it is refused by `--sandbox` and rejected at compile time on WebAssembly, iOS and Android.
+
+```osprey
+fn onEvent(_pid, kind, data) = match kind {
+    1 => print("out: ${data}")
+    _ => print("")
+}
+match spawnArgv("sort", [], "", ["<input.txt", "pipe", "null"], onEvent) {
+    Success { value } => print("exit ${awaitProcess(value)}")
+    Error { message: error } => print(error)
+}
+```
 
 ## JSON Document Functions — [BUILTIN-JSON]
 
