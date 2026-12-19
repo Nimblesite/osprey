@@ -188,6 +188,10 @@ A generative constructor's body runs once, after every field is set, as in Dart.
 
 A value in a string interpolation, or passed to `print`, reads as Dart's `toString` would, chosen by its static type: a class's own `toString()`, `Instance of 'C'` for a class without one, `E.case` for an enum, and `[a, b]`, `{a, b}` and `{k: v}` for lists, sets and maps, each element shown the same way. An untyped set literal is still typed as a list, so it shows as `[a, b]`; a declared `Set<T>` shows as Dart does. [Dart toString](https://api.dart.dev/dart-core/Object/toString.html)
 
+### Redirecting constructors — [FLAVOR-DART-CONSTRUCTOR-REDIRECT]
+
+A generative constructor whose initializer list is `: this(args)` or `: this.name(args)` builds exactly what its target builds: every argument it passes reaches the target, and the target's defaults fill the rest. [Dart redirecting constructors](https://dart.dev/language/constructors#redirecting-constructors)
+
 ### Modulo — [FLAVOR-DART-MODULO]
 
 Dart `%` never returns a negative number: `-30 % 360` is `330` and `30 % -360` is `30`, for `int` and `double` alike. An `int` `%` by zero still raises `Arith.remainderByZero`; a `double` `%` by zero gives NaN, as in Dart. [Dart num %](https://api.dart.dev/dart-core/num/operator_modulo.html)

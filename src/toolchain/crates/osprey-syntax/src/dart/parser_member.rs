@@ -1,7 +1,7 @@
 //! Members of a class, mixin, extension or enhanced enum: fields with several
 //! declarators, constructors (redirecting factories included), getters,
 //! setters, operators and methods.
-use super::ast::{DartCtor, DartExpr, DartField, DartFn, DartType};
+use super::ast::{DartCtor, DartExpr, DartField, DartFn, DartFnBody, DartType};
 use super::parser::Parser;
 use super::token::TokenKind;
 use osprey_ast::Position;
@@ -89,7 +89,7 @@ impl Parser {
     }
 
     fn parse_constructor(&mut self, pos: Position, ctors: &mut Vec<DartCtor>) {
-        self.bump();
+        let class_name = self.expect_ident("constructor name");
         let named = if self.eat(&TokenKind::Dot) {
             Some(self.expect_ident("constructor name"))
         } else {
@@ -102,9 +102,14 @@ impl Parser {
             Vec::new()
         };
         let body = self.parse_optional_fn_body();
+        let (is_factory, body, initializers) = match body {
+            None => redirect_body(&class_name, &initializers, pos)
+                .map_or((false, None, initializers), |redirect| (true, Some(redirect), Vec::new())),
+            body => (false, body, initializers),
+        };
         ctors.push(DartCtor {
             named,
-            is_factory: false,
+            is_factory,
             params,
             body,
             initializers,
@@ -211,7 +216,7 @@ impl Parser {
         );
     }
 
-    fn parse_member_body(&mut self) -> (Option<super::ast::DartFnBody>, Vec<DartType>) {
+    fn parse_member_body(&mut self) -> (Option<DartFnBody>, Vec<DartType>) {
         self.receiver_tests = Some(Vec::new());
         let body = self.parse_optional_fn_body();
         (body, self.receiver_tests.take().unwrap_or_default())
@@ -257,3 +262,32 @@ impl Parser {
         self.expect(&TokenKind::Semi, "`;`");
     }
 }
+
+/// [FLAVOR-DART-CONSTRUCTOR-REDIRECT] `C.a(…) : this(args)` builds exactly
+/// what `C(args)` builds, so it is the factory body `=> C(args)` (and
+/// `: this.b(args)` is `=> C.b(args)`): every argument reaches the target and
+/// the target's defaults fill the rest (#719).
+fn redirect_body(
+    class_name: &str,
+    initializers: &[DartExpr],
+    pos: Position,
+) -> Option<DartFnBody> {
+    let [DartExpr::Call { callee, type_args, args, .. }] = initializers else {
+        return None;
+    };
+    let class = Box::new(DartExpr::Ident(class_name.to_owned()));
+    let target = match callee.as_ref() {
+        DartExpr::Ident(this) if this == "this" => class,
+        DartExpr::Field { target, field } if matches!(target.as_ref(), DartExpr::Ident(t) if t == "this") => {
+            Box::new(DartExpr::Field { target: class, field: field.clone() })
+        }
+        _ => return None,
+    };
+    Some(DartFnBody::Expr(DartExpr::Call {
+        callee: target,
+        type_args: type_args.clone(),
+        args: args.clone(),
+        pos,
+    }))
+}
+
