@@ -1,33 +1,108 @@
-// Generic FFI pointer helpers for the Osprey foreign-function interface.
-//
-// These let Osprey call C APIs that use OUT-PARAMETERS (e.g. sqlite3_open's
-// `sqlite3 **` or sqlite3_prepare_v2's `sqlite3_stmt **`) without any
-// library-specific runtime code: allocate a pointer cell, pass it to the C call,
-// then read the stored pointer back. They are deliberately library-agnostic —
-// every C binding (SQLite, libpq, compression, ...) reuses the same primitives.
-//
-// All return/accept an opaque `void*`, which the Osprey `Ptr` type lowers to.
-
-#include <stdint.h>
+// C out parameters and bounded arrays [FFI-PTR] [FFI-CHECKED-MEMORY].
+#include "ffi_runtime.h"
+#include <stddef.h>
+#include <stdatomic.h>
 #include <stdlib.h>
+#include <string.h>
 
-// osprey_ffi_cell allocates a zeroed pointer-sized cell for use as a C
-// out-parameter. The caller owns it and must release it with osprey_ffi_free.
-void *osprey_ffi_cell(void) { return calloc(1, sizeof(void *)); }
+// Lookup by identity before dereferencing anything. A Ptr received from C
+// has no hidden header. The lock covers copies and removal, never user code.
+typedef struct Cell {
+  struct Cell *next;
+  int64_t count, stride;
+  _Alignas(max_align_t) unsigned char data[];
+} Cell;
 
-// osprey_ffi_deref reads the pointer stored in a cell (i.e. *(void**)cell).
-void *osprey_ffi_deref(void *cell) {
-  if (cell == NULL) {
-    return NULL;
-  }
+static Cell *cells;
+static atomic_flag guard = ATOMIC_FLAG_INIT;
+static void lock_cells(void) {
+  while (atomic_flag_test_and_set_explicit(&guard, memory_order_acquire)) {}
+}
+static void unlock_cells(void) { atomic_flag_clear_explicit(&guard, memory_order_release); }
 
-  return *(void **)cell;
+static Cell **lookup(const void *base) {
+  Cell **at = &cells;
+  while (*at && (*at)->data != base) at = &(*at)->next;
+  return at;
 }
 
-// osprey_ffi_free releases a cell allocated by osprey_ffi_cell.
-int64_t osprey_ffi_free(void *cell) {
-  free(cell);
+// A representable span also bounds index * stride for 0 <= index < count.
+static int valid_span(int64_t count, int64_t stride) {
+  return count > 0 && stride > 0 &&
+         (uint64_t)count <= (PTRDIFF_MAX - sizeof(Cell)) / (uint64_t)stride;
+}
 
+void *osp_ffi_allocate(int64_t count, int64_t stride, const void *initial) {
+  if (!initial || !valid_span(count, stride)) return NULL;
+  size_t width = (size_t)stride;
+  Cell *cell = malloc(sizeof(Cell) + (size_t)count * width);
+  if (!cell) return NULL;
+  cell->count = count;
+  cell->stride = stride;
+  for (size_t i = 0; i < (size_t)count; i++) memcpy(cell->data + i * width, initial, width);
+  lock_cells();
+  cell->next = cells;
+  cells = cell;
+  unlock_cells();
+  return cell->data;
+}
+
+static void *element(Cell *cell, int64_t index, int64_t stride) {
+  if (!cell || stride != cell->stride || index < 0 || index >= cell->count) return NULL;
+  return cell->data + (size_t)index * (size_t)stride;
+}
+
+int64_t osp_ffi_read(const void *base, int64_t index, int64_t stride, void *out) {
+  lock_cells();
+  const void *src = element(*lookup(base), index, stride);
+  int ok = src && out;
+  if (ok) memcpy(out, src, (size_t)stride);
+  unlock_cells();
+  return ok;
+}
+
+int64_t osp_ffi_write(void *base, int64_t index, int64_t stride, const void *value) {
+  lock_cells();
+  void *dst = element(*lookup(base), index, stride);
+  int ok = dst && value;
+  if (ok) memcpy(dst, value, (size_t)stride);
+  unlock_cells();
+  return ok;
+}
+
+// An external C array must remain live for the call. A caller-supplied
+// bound may narrow a runtime allocation, never enlarge or reinterpret it.
+int64_t osp_ffi_borrow(const void *base, int64_t count, int64_t index, int64_t stride, void *out) {
+  if (!base || !out || index < 0 || index >= count || !valid_span(count, stride)) return 0;
+  size_t bytes = (size_t)count * (size_t)stride;
+  if ((uintptr_t)base > UINTPTR_MAX - bytes) return 0;
+  lock_cells();
+  Cell *cell = *lookup(base);
+  int ok = !cell || (cell->stride == stride && count <= cell->count);
+  if (ok) memcpy(out, (const unsigned char *)base + (size_t)index * (size_t)stride, (size_t)stride);
+  unlock_cells();
+  return ok;
+}
+
+void *osprey_ffi_cell(void) {
+  void *empty = NULL;
+  return osp_ffi_allocate(1, sizeof empty, &empty);
+}
+
+void *osprey_ffi_deref(void *cell) {
+  void *value = NULL;
+  return osp_ffi_read(cell, 0, sizeof value, &value) ? value : NULL;
+}
+
+int64_t osprey_ffi_free(void *cell) {
+  if (!cell) return 0;
+  lock_cells();
+  Cell **at = lookup(cell);
+  Cell *found = *at;
+  if (found) *at = found->next;
+  unlock_cells();
+  if (!found) return -1;
+  free(found);
   return 0;
 }
 
