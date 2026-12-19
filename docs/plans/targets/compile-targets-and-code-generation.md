@@ -100,6 +100,8 @@ Tracking issue: #30.
 
 Root: [#619](https://github.com/Nimblesite/osprey/issues/619). The specs are [BUILTIN-LIST-APPEND] and [BUILTIN-LIST-GET](../../specs/runtime/0012-Built-InFunctions.md).
 
+- [x] [#619](https://github.com/Nimblesite/osprey/issues/619) — fold through read-only pixel predictors without copying the output per pixel (516199e7f, regression 430b0d9c8). Both backends matched all 13,004,800 pixels of the Native screenshot.
+
 - [ ] [#617](https://github.com/Nimblesite/osprey/issues/617): reading a list in a loop takes 2.5 times as long under GC as under ARC in 0.44.0 (0.86 s against 0.34 s), though the loop allocates nothing.
 - [ ] [#617](https://github.com/Nimblesite/osprey/issues/617) follow-up: the Lean model of `osprey_list_read_chunk` returns one run that starts at index 0, so no proof sees a non-zero start. Model the 32-slot runs the C returns, so a proof fails if the compiler forgets to subtract the start.
 - [ ] [#644](https://github.com/Nimblesite/osprey/issues/644): bring the `pixelcompare` instruction ratios down (6.306 under ARC, 6.788 under GC, on x86-64 Linux). GCC turns `-ftrapv` into a helper call for every signed add, two for each in-place append; clang checks inline.
