@@ -76,4 +76,30 @@ theorem random_max_refused :
     run EmittedHostRt.«osp_random_count_ok» [.int 9223372036854775807] = .ok (.int 0) := by
   kernel_rfl
 
+/-! ### Checked C array boundaries [FFI-CHECKED-MEMORY] -/
+
+theorem ffi_first :
+    run EmittedHostRt.«osp_ffi_index_ok» [.int 0, .int 1] = .ok (.int 1) := by
+  kernel_rfl
+
+theorem ffi_last :
+    run EmittedHostRt.«osp_ffi_index_ok» [.int 1, .int 2] = .ok (.int 1) := by
+  kernel_rfl
+
+theorem ffi_empty :
+    run EmittedHostRt.«osp_ffi_index_ok» [.int 0, .int 0] = .ok (.int 0) := by
+  kernel_rfl
+
+theorem ffi_negative :
+    run EmittedHostRt.«osp_ffi_index_ok» [.int (-1), .int 1] = .ok (.int 0) := by
+  kernel_rfl
+
+theorem ffi_past_end :
+    run EmittedHostRt.«osp_ffi_index_ok» [.int 2, .int 2] = .ok (.int 0) := by
+  kernel_rfl
+
+theorem ffi_max :
+    run EmittedHostRt.«osp_ffi_index_ok» [.int 9223372036854775807, .int 9223372036854775807] = .ok (.int 0) := by
+  kernel_rfl
+
 end EmittedHostRules

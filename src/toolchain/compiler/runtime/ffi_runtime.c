@@ -47,8 +47,13 @@ void *osp_ffi_allocate(int64_t count, int64_t stride, const void *initial) {
   return cell->data;
 }
 
+// The same predicate guards registered cells and live C arrays.
+static int osp_ffi_index_ok(int64_t index, int64_t count) {
+  return index >= 0 && index < count;
+}
+
 static void *element(Cell *cell, int64_t index, int64_t stride) {
-  if (!cell || stride != cell->stride || index < 0 || index >= cell->count) return NULL;
+  if (!cell || stride != cell->stride || !osp_ffi_index_ok(index, cell->count)) return NULL;
   return cell->data + (size_t)index * (size_t)stride;
 }
 
@@ -73,7 +78,7 @@ int64_t osp_ffi_write(void *base, int64_t index, int64_t stride, const void *val
 // An external C array must remain live for the call. A caller-supplied
 // bound may narrow a runtime allocation, never enlarge or reinterpret it.
 int64_t osp_ffi_borrow(const void *base, int64_t count, int64_t index, int64_t stride, void *out) {
-  if (!base || !out || index < 0 || index >= count || !valid_span(count, stride)) return 0;
+  if (!base || !out || !osp_ffi_index_ok(index, count) || !valid_span(count, stride)) return 0;
   size_t bytes = (size_t)count * (size_t)stride;
   if ((uintptr_t)base > UINTPTR_MAX - bytes) return 0;
   lock_cells();

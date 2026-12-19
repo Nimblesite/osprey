@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # [IR-LEAN-HOST-RULES] [BUILTIN-FILE-RULES] [FAILURE-EXPLICIT]
 # Prove the compiled C of the host builtins' pure decisions in `file_runtime.c`
-# (`osp_win_mode_bits`, `osp_path_absent`, `osp_random_count_ok`) via `ir_lean`, replay
-# its theorems in Osprey's proof kernel across gc, arc and wasm32, then verify four
+# (`osp_win_mode_bits`, `osp_path_absent`, `osp_random_count_ok`) via `ir_lean`
+# and the index guard of ffi_runtime.c [FFI-CHECKED-MEMORY]. Replay
+# its theorems in Osprey's proof kernel across gc, arc and wasm32, then verify five
 # LLVM IR mutants lose their theorems in Lean's kernel.
 #   host-rules-ir-lean.sh <osprey> [cc]
 set -euo pipefail
@@ -15,8 +16,15 @@ cc=${2:-${OSPREY_PROOF_CLANG:-cc}}
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/mutations"
 "$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
-"$cc" -S -emit-llvm -O2 -fno-inline -std=c11 -D_GNU_SOURCE -I "$runtime" "$runtime/file_runtime.c" -o "$out/runtime.ll"
-"$mlir_bin/llvm-extract" -S --func=osp_win_mode_bits --func=osp_path_absent --func=osp_random_count_ok "$out/runtime.ll" \
+extract() {
+  local unit=$1
+  shift
+  "$cc" -S -emit-llvm -O2 -fno-inline -std=c11 -D_GNU_SOURCE -I "$runtime" "$runtime/$unit.c" -o "$out/$unit.ll"
+  "$mlir_bin/llvm-extract" "$@" "$out/$unit.ll" -o "$out/$unit.bc"
+}
+extract file_runtime --func=osp_win_mode_bits --func=osp_path_absent --func=osp_random_count_ok
+extract ffi_runtime --func=osp_ffi_index_ok
+"$mlir_bin/llvm-link" -S "$out/file_runtime.bc" "$out/ffi_runtime.bc" \
   | sed -E 's/, !tbaa ![0-9]+//' > "$out/emitted.ll"
 cd "$tools"
 lake build LlvmSubset lean4export
@@ -38,7 +46,7 @@ translate() {
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedHostRules.olean" EmittedHostRules.lean; }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 3 of 3' "$out/emitted/EmittedHostRt.lean"
+grep -m1 'Translated 4 of 4' "$out/emitted/EmittedHostRt.lean"
 prove_module "$out/emitted"
 
 export_and_replay() {
@@ -53,7 +61,7 @@ export_and_replay() {
 for name in win_mode_exact win_mode_file_writable win_mode_file_readonly win_mode_dir_writable \
             win_mode_dir_readonly absent_enoent absent_enotdir present_no_error present_eacces \
             present_eisdir present_negative random_zero_ok random_cap_ok random_past_cap_refused \
-            random_max_refused; do
+            random_max_refused ffi_first ffi_last ffi_empty ffi_negative ffi_past_end ffi_max; do
   spawn export_and_replay "$name" "none"
 done
 await_all
@@ -86,3 +94,5 @@ reject file-executable 's/i64 292, i64 438/i64 292, i64 511/' win_mode_file_writ
 reject enotdir-present 's/icmp eq i64 %0, 20/icmp eq i64 %0, 21/' absent_enotdir present_eisdir
 # 4. The random cap off by one (65536 refused).
 reject random-cap-short 's/icmp ult i64 %0, 65537/icmp ult i64 %0, 65536/' random_cap_ok
+# 5. Accepting index == count reads past the array.
+reject ffi-inclusive 's/icmp slt i64 %0, %1/icmp sle i64 %0, %1/' ffi_empty ffi_past_end
