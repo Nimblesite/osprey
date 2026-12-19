@@ -1,6 +1,6 @@
 ---
 name: update-docs
-description: Brings Osprey's docs (website docs and blog under src/toolchain/website/src, READMEs, docs/specs, docs/plans) in line with the code. Fixes factual errors and stale info first, verifies every documented step by running it on the released compiler, cuts fluff, structures every page concept → examples → screenshots, and audits the changed pages. Use when the user says "update docs", "fix the docs", "docs are wrong", after a feature lands, and from /submit-pr before every push.
+description: Brings Osprey's docs (website docs and blog under src/toolchain/website/src, READMEs, docs/specs, docs/plans) in line with the code. Fixes factual errors and stale info first, verifies every documented step by running it on the released compiler, cuts fluff, structures every page concept → examples → screenshots, and quick-checks the changed pages. Use when the user says "update docs", "fix the docs", "docs are wrong", after a feature lands, and from /submit-pr before every push.
 ---
 
 # Update Docs 📝
@@ -35,8 +35,8 @@ Delete filler ("seamlessly", "robust", "powerful", "leverage", "simply", "compre
 3. **Screenshots or video** where the editor or an app is involved (Git LFS; descriptive `alt`). Retake stale ones.
 4. Rules and limits last, as a short list or table.
 
-## 5. 🌐 Audit and build
-`/website-audit` on the changed pages and the homepage only. `cd src/toolchain/website && npm run build` must pass; the Playwright suite runs in `/ci-prep`.
+## 5. 🌐 Quick check
+Website pages changed → `cd src/toolchain/website && npm run build` must pass, then glance at each changed page for broken links and missing title or description. ❌ full `/website-audit` here.
 
 ## 6. 🏁 Finish
-Commit with explicit paths. Report: facts fixed, steps run (command → result), fluff cut, audit findings.
+Commit with explicit paths. Report: facts fixed, steps run (command → result), fluff cut, quick-check result.
