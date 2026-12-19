@@ -22,8 +22,8 @@ oxc_syntax = "=0.161.0"
 [lints]
 workspace = true
 
-# Dart is a non-goal on the ae_errors branch: its suites run only with
-# `--features dart`, so CI's workspace test run skips them.
+# `--features dart` adds the `dart` suite, whose upstream parse tests need a
+# Flutter source checkout this repository no longer vendors.
 [features]
 dart = []
 
@@ -32,12 +32,3 @@ name = "dart"
 path = "tests/dart.rs"
 required-features = ["dart"]
 
-[[test]]
-name = "dart_state"
-path = "tests/dart_state.rs"
-required-features = ["dart"]
-
-[[test]]
-name = "dart_subclass"
-path = "tests/dart_subclass.rs"
-required-features = ["dart"]

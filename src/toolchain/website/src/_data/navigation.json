@@ -64,6 +64,10 @@
           "url": "/docs/flavors/"
         },
         {
+          "text": "Dart flavor",
+          "url": "/docs/dart/"
+        },
+        {
           "text": "Python interop",
           "url": "/docs/python/interop/"
         }

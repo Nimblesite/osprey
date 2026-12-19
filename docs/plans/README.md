@@ -2,6 +2,9 @@
 
 This is the order in which Osprey's open plans and issues get worked. [`/choose-work-item`](../../.agents/skills/choose-work-item/SKILL.md) and [`/factory`](../../.agents/skills/factory/SKILL.md) read it first: take the highest workstream that still has unclaimed work, and inside it follow the listed order. The picture of the same issues is [the issue graph](https://www.ospreylang.dev/docs/issue-graph/).
 
+Delete plans after you have proven they are complete
+Update this doc every time the set of plans changes
+
 Snapshot: 2026-12-19, v0.46.0, 123 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
 
 ## Rules
@@ -52,6 +55,7 @@ Issue arrows: `A → B` means A blocks B or B is A's sub-issue, so do A first.
 
 In this order:
 
+0. **User priority, first:** [#765](https://github.com/Nimblesite/osprey/issues/765) [`killProcess`](safety/memory-safety-and-compile-time-ownership.md#runtime-hardening) [BUILTIN-PROCESS-KILL]. Osprey can start a process but not stop it, so a hung child can never be timed out. It blocks a mutation-testing framework written in Osprey.
 1. [#355](https://github.com/Nimblesite/osprey/issues/355) store writes escape through symlinks; [#575](https://github.com/Nimblesite/osprey/issues/575) sandbox defaults to allow_all. (Verified & closed on v0.46.0: `#593`, `#662`, `#637`.)
 2. [#356](https://github.com/Nimblesite/osprey/issues/356) → [#368](https://github.com/Nimblesite/osprey/issues/368) Windows GC roots.
 3. [The error model's](safety/error-model.md) open safety items: runtime exit paths ([FAILURE-EXPLICIT]), [ERR-FIBER], [EFFECTS-FIBER-PERFORM], [EFFECTS-INSTANCE] forwarding and reassigned callable cells. [#353](https://github.com/Nimblesite/osprey/issues/353).

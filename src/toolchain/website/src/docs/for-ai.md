@@ -151,15 +151,6 @@ Dart flavor is Dart 3 syntax over Osprey semantics, with no Dart VM and no `pub`
 3. `main` runs under every Dart store and `State` scope automatically.
 4. Any other function a host calls (a C export of a library target) wraps its Dart work in `dartRun (\() => …)`. `dartRun` names no class, so a class that gains mutable state breaks no host.
 
-```osprey-ml
-frame (tab : int) = dartRun (\() => guarded (\() => Widgets::pickTab tab))
-
-guarded work =
-    handle dart_core::Errors::DartThrow
-        raise _ => -1
-    work ()
-```
-
 **A stored callback** (a function-typed field) may perform every Dart runtime effect of the project, so its caller needs those handlers too.
 
 **Wrong output without an error.** Check the open [Dart flavor issues](https://github.com/Nimblesite/osprey/issues?q=is%3Aissue+is%3Aopen+%22Dart+flavor%22) before relying on these: `list.add` on a local list ([#750](https://github.com/Nimblesite/osprey/issues/750)), collection writes inside loops ([#730](https://github.com/Nimblesite/osprey/issues/730)), `print` of a nullable value ([#749](https://github.com/Nimblesite/osprey/issues/749)), interpolating an object ([#741](https://github.com/Nimblesite/osprey/issues/741)), `%` on a negative number ([#735](https://github.com/Nimblesite/osprey/issues/735)), a redirecting constructor with defaulted named arguments ([#719](https://github.com/Nimblesite/osprey/issues/719)).
@@ -170,6 +161,7 @@ guarded work =
 | --- | --- |
 | A site index for agents | [/llms.txt](/llms.txt) |
 | Syntax for each flavor | [Flavors](/docs/flavors/), [language specification](/spec/language/) |
+| Dart flavor | [Dart flavor](/docs/dart/), [specification](/spec/0057-dartflavorsyntax/) |
 | Error handling | [Error handling](/docs/error-handling/), [type system spec](/spec/0004-typesystem/#resultt-e--err-result), [arithmetic spec](/spec/0037-arithmeticeffects/) |
 | Effects and handlers | [Effects and handlers](/docs/effects/), [Resumptions](/docs/resumptions/), [effects specification](/spec/0017-algebraiceffects/) |
 | Guarantees and property tests | [Guarantees](/docs/guarantees/), [contracts specification](/spec/0058-contractsandverifiedcode/) |

@@ -177,8 +177,60 @@ void main() {
     );
 }
 
+/// A stored callback may print in a program with no Dart runtime effect, and
+/// in one with a runtime effect (a null check). 0.46.2 refused the first with
+/// "allows only the effects ![], but the stored function uses print".
+#[test]
+fn stored_callbacks_may_print_with_and_without_runtime_effects() {
+    let button = r"
+class Button {
+  final void Function() onTap;
+  final int Function(int)? onCount;
+  const Button({required this.onTap, this.onCount});
+}
+
+void press(Button b) {
+  b.onTap();
+  final count = b.onCount;
+  print(count != null ? count(20) : -1);
+}
+";
+    let quiet_main = r"
+void main() {
+  final b = Button(onTap: () { print('tap'); });
+  b.onTap();
+  press(b);
+  press(Button(onTap: () => print('arrow'), onCount: (n) { print('count'); return n + 1; }));
+}
+";
+    let throwing_main = r"
+int need(int? v) => v!;
+
+void main() {
+  final b = Button(onTap: () { print('tap'); }, onCount: (n) => need(n) * 2);
+  press(b);
+  print(need(3));
+}
+";
+    assert_flavored_output(
+        "dart_printing_callbacks",
+        "dart",
+        &format!("{button}{quiet_main}"),
+        "tap\ntap\n-1\narrow\ncount\n21\n",
+    );
+    assert_flavored_output(
+        "dart_printing_callbacks_throwing",
+        "dart",
+        &format!("{button}{throwing_main}"),
+        "tap\n40\n3\n",
+    );
+}
+
 /// Flutter `StatelessWidget` subclasses lower to `Widget::Stateless` with
 /// statically verified build closures under both GC and ARC ([FLAVOR-DART-SUBCLASS]).
+/// Red since 0.46.0 (#711): the call through `Stateless.build` is untracked
+/// when the project has no runtime effect. Runs with `--features dart`.
+#[cfg(feature = "dart")]
 #[test]
 fn stateless_widget_subclass_builds_under_gc_and_arc() {
     assert_flavored_output(

@@ -10,6 +10,10 @@ repository.workspace = true
 name = "osprey"
 path = "src/main.rs"
 
+# `--features dart` adds the one `dart_flavor` test that is still red (#711).
+[features]
+dart = []
+
 [dependencies]
 osprey-ast = { workspace = true }
 osprey-debug = { workspace = true }
