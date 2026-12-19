@@ -169,6 +169,12 @@ impl Analysis<'_> {
         index
     }
 
+    fn mark_used(&mut self, index: usize) {
+        if let Some(binding) = self.bindings.get_mut(index) {
+            binding.used = true;
+        }
+    }
+
     fn find_in_scope(&self, name: &str) -> Option<usize> {
         self.scope.iter().rev().copied().find(|index| {
             self.bindings
@@ -199,9 +205,7 @@ impl Analysis<'_> {
         let Some(root) = self.bindings.get(src_i).and_then(|b| b.failure_origin) else {
             return false;
         };
-        if let Some(b) = self.bindings.get_mut(src_i) {
-            b.used = true;
-        }
+        self.mark_used(src_i);
         if name.starts_with('_') {
             if let Some(o) = self.bindings.get_mut(root) {
                 o.failure_consumed = true;
@@ -282,16 +286,19 @@ impl Analysis<'_> {
             BindingScope::Local => true,
             BindingScope::OtherDeclaration => false,
         };
+        // A `let` with no source position is the compiler's own: a flavor's
+        // loop or branch join rebinding a local it carries. The user's
+        // variable lives on through it, so neither it nor the binding it
+        // shadows is the user's unused variable (#715, #745).
+        let synthetic = owner.position.is_none();
+        if synthetic && let Some(shadowed) = self.find_in_scope(owner.name) {
+            self.mark_used(shadowed);
+        }
         candidate.then(|| {
             let index = self.declare(owner.name, UnusedKind::Variable, owner);
             self.check_result_type(index, ty);
-            // A `let` with no source position is the compiler's own (a
-            // flavor's loop or branch join rebinding a carried local): it
-            // still shadows, but it is never the user's unused variable (#715).
-            if owner.position.is_none()
-                && let Some(binding) = self.bindings.get_mut(index)
-            {
-                binding.used = true;
+            if synthetic {
+                self.mark_used(index);
             }
             index
         })

@@ -375,6 +375,12 @@ impl Lowerer<'_> {
             }
         }
         if let DartExpr::Field { target, field } = callee
+            && field == "map"
+            && let Some(mapped) = self.list_map_type(target, type_args, expression, pos)
+        {
+            return Some(mapped);
+        }
+        if let DartExpr::Field { target, field } = callee
             && let Some(ret) = self.method_call_type_hint(target, field, type_args, pos)
         {
             return Some(ret);
@@ -385,6 +391,32 @@ impl Lowerer<'_> {
             return Some(ret);
         }
         self.constructor_type(expression)
+    }
+
+    /// `xs.map(f)` on a list: a list of what `f` answers (#733).
+    fn list_map_type(
+        &self,
+        target: &DartExpr,
+        type_args: &[DartType],
+        expression: &DartExpr,
+        pos: Position,
+    ) -> Option<DartType> {
+        let owner = self.expression_type_hint(target)?;
+        if super::stdlib_methods::list_element_of(&owner).is_none() {
+            return None;
+        }
+        let result = match (type_args.first(), expression) {
+            (Some(explicit), _) => explicit.clone(),
+            (None, DartExpr::Call { args, .. }) => match args.as_slice() {
+                [super::ast::DartArg { name: None, value: DartExpr::Lambda { body, .. } }] => match body.as_ref() {
+                    super::ast::DartFnBody::Expr(value) => self.expression_type_hint(value)?,
+                    super::ast::DartFnBody::Block(..) => return None,
+                },
+                _ => return None,
+            },
+            _ => return None,
+        };
+        Some(DartType::Named { name: "List".to_owned(), args: vec![result], pos })
     }
 
     fn static_call_type_hint(&self, owner: &str, field: &str, pos: Position) -> Option<DartType> {

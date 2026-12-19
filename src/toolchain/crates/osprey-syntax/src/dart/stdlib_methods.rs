@@ -270,24 +270,19 @@ impl Lowerer<'_> {
             && let Some(first) = params.first()
             && first.ty.is_none()
         {
-            let lowered_params = params.iter().map(|p| self.lower_param(p)).collect();
-            let previous = self.install_parameter_types(params);
-            drop(
-                self.bindings
-                    .insert(first.name.clone(), Some(elem_ty.clone())),
-            );
-            let prev_void = std::mem::replace(&mut self.fn_ret.void, false);
-            let prev_double = std::mem::replace(&mut self.fn_ret.double, false);
-            let lowered_body = self.lower_fn_body(body, false);
-            self.fn_ret.double = prev_double;
-            self.fn_ret.void = prev_void;
-            self.bindings = previous;
-            return Expr::Lambda {
-                parameters: lowered_params,
-                return_type: None,
-                body: Box::new(lowered_body),
-                position: Some(*pos),
-            };
+            // The element type reaches the body; the parameter stays
+            // unannotated, as the user wrote it.
+            let mut typed = params.clone();
+            if let Some(first) = typed.first_mut() {
+                first.ty = Some(elem_ty.clone());
+            }
+            let mut lowered = self.lower_lambda(&typed, body, false, *pos);
+            if let Expr::Lambda { parameters, .. } = &mut lowered
+                && let Some(first) = parameters.first_mut()
+            {
+                first.ty = None;
+            }
+            return lowered;
         }
         self.lower_expr(expr)
     }

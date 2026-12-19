@@ -421,7 +421,7 @@ impl Lowerer<'_> {
         self.lower_lambda(params, body, returns_nullable, pos)
     }
 
-    fn lower_lambda(
+    pub(super) fn lower_lambda(
         &mut self,
         params: &[super::ast::DartParam],
         body: &super::ast::DartFnBody,
@@ -439,7 +439,7 @@ impl Lowerer<'_> {
         self.pending_stmts = prev_pending;
         self.bindings = previous;
         Expr::Lambda {
-            parameters: lowered_params,
+            parameters: quiet_unread_params(lowered_params, &lowered_body),
             return_type: None,
             body: Box::new(lowered_body),
             position: Some(pos),
@@ -2337,6 +2337,23 @@ impl Lowerer<'_> {
         }
         self.lower_numeric_arg(operand, faces_double)
     }
+}
+
+/// A Dart callback's parameters are fixed by the function type it is passed
+/// as, and Dart never flags one its body ignores, so an unread one takes the
+/// conventional `_` prefix and is never an unused parameter (#746).
+fn quiet_unread_params(params: Vec<osprey_ast::Parameter>, body: &Expr) -> Vec<osprey_ast::Parameter> {
+    let mut read = std::collections::BTreeSet::new();
+    osprey_ast::freevars::free_idents(body, &mut read);
+    params
+        .into_iter()
+        .map(|mut param| {
+            if !param.name.starts_with('_') && !read.contains(&param.name) {
+                param.name = format!("_{}", param.name);
+            }
+            param
+        })
+        .collect()
 }
 
 /// Whether a Dart static type is `double`.
