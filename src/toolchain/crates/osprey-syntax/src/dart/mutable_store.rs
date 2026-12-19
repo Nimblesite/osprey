@@ -522,9 +522,12 @@ impl Lowerer<'_> {
                         .iter()
                         .map(|f| TypeField {
                             name: f.name.clone(),
-                            ty: inferred_field_type(f)
-                                .as_ref()
-                                .map_or_else(|| "any".to_owned(), |t| self.type_string(t)),
+                            ty: super::late_fields::slot_type(
+                                super::late_fields::is_late_slot(class, f),
+                                inferred_field_type(f),
+                            )
+                            .as_ref()
+                            .map_or_else(|| "any".to_owned(), |t| self.type_string(t)),
                             constraint: None,
                             effects: None,
                         })
@@ -841,6 +844,7 @@ impl Lowerer<'_> {
         out: &mut Vec<Stmt>,
     ) {
         let field_ty = inferred_field_type(field);
+        let late = super::late_fields::is_late_slot(class, field);
         let this_id = super::lower_forms::field_access_ident("this", HANDLE_FIELD);
         let mut getter = super::lower_forms::plain_fn(
             accessor(&class.name, GET, &field.name),
@@ -850,13 +854,17 @@ impl Lowerer<'_> {
                 Some(TypeExpr::named(&class.name)),
             )],
             field_ty.as_ref().map(|t| self.lower_type(t)),
-            Expr::FieldAccess {
-                target: Box::new(positional_call(
-                    &store_reader_name(&class.name),
-                    vec![this_id.clone()],
-                )),
-                field: field.name.clone(),
-            },
+            super::late_fields::read(
+                late,
+                Expr::FieldAccess {
+                    target: Box::new(positional_call(
+                        &store_reader_name(&class.name),
+                        vec![this_id.clone()],
+                    )),
+                    field: field.name.clone(),
+                },
+                &field.name,
+            ),
             Some(field.pos),
         );
         if let Stmt::Function { doc, .. } = &mut getter {
@@ -875,7 +883,7 @@ impl Lowerer<'_> {
                 inline_constraint: false,
             }),
             &field.name,
-            &Expr::Identifier("value".to_owned()),
+            &super::late_fields::write(late, Expr::Identifier("value".to_owned())),
             all_fields,
             eff,
             fields_name,
@@ -887,16 +895,7 @@ impl Lowerer<'_> {
             .and_then(super::stdlib_methods::list_element_of)
         {
             let add_write_pos = self.next_synth_pos(field.pos);
-            let appended = positional_call(
-                "listAppend",
-                vec![
-                    Expr::FieldAccess {
-                        target: Box::new(Expr::Identifier("__cur".to_owned())),
-                        field: field.name.clone(),
-                    },
-                    Expr::Identifier("item".to_owned()),
-                ],
-            );
+            let appended = super::late_fields::appended(late, &field.name);
             out.push(Self::build_update_fn(
                 class,
                 accessor(&class.name, "dartAdd", &field.name),
@@ -919,7 +918,7 @@ impl Lowerer<'_> {
                 all_fields,
                 eff,
                 fields_name,
-                &Expr::List(Vec::new(), Some(field.pos)),
+                &super::late_fields::write(late, Expr::List(Vec::new(), Some(field.pos))),
                 out,
             );
         } else if matches!(
@@ -933,7 +932,7 @@ impl Lowerer<'_> {
                 all_fields,
                 eff,
                 fields_name,
-                &Expr::Map(Vec::new()),
+                &super::late_fields::write(late, Expr::Map(Vec::new())),
                 out,
             );
         }

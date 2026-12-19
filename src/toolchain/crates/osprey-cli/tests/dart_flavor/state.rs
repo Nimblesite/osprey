@@ -424,3 +424,38 @@ void main() {
         "0\n1 1 2 2\nv3 v3\n6 5\n6 6\n6 6\n8 7 8\n8 8\n91 9\n10\n110 10\n6 2 6 100\n12 3\n",
     );
 }
+
+/// #704: a mutable class's `late` fields (a class type, a list, a `late
+/// final`, one set in the constructor body) start unset, take their first
+/// write, and raise Dart's `LateInitializationError` on an earlier read.
+#[test]
+fn dart_late_fields_of_mutable_classes_hold_their_first_write() {
+    assert_flavored_output(
+        "dart_late_fields",
+        "dart",
+        r"
+class C { int _v = 0; int get v => _v; void put(int x) { _v = x; } }
+class H { late C _c; void init() { _c = C(); } void go(int x) { _c.put(x); } int cur() => _c.v; }
+class L {
+  late List<int> items;
+  late final String name;
+  late C box;
+  L() { box = C(); }
+  void open(String n) { name = n; items = [1]; }
+  void push(int x) { items.add(x); }
+  void reset() { items.clear(); }
+  String show() => '$name ${items.length} ${box.v}';
+}
+class Q { late int n; int get twice => n * 2; void set(int k) { n = k; } }
+void main() {
+  final h = H(); h.init(); h.go(4); print(h.cur());
+  final l = L(); l.box.put(9); l.open('a'); l.push(2); l.push(3); print(l.show());
+  l.reset(); l.push(7); print('${l.show()} ${l.items}');
+  final q = Q();
+  try { print(q.twice); } catch (e) { print('caught $e'); }
+  q.set(21); print(q.twice);
+  q.set(-4); print(q.twice);
+}",
+        "4\na 3 9\na 1 9 [7]\ncaught LateInitializationError: Field 'n' has not been initialized.\n42\n-8\n",
+    );
+}
