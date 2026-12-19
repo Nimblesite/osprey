@@ -5,16 +5,16 @@ Spec: [BUILTIN-PROCESS] in [0012-Built-InFunctions.md](../../specs/runtime/0012-
 
 ## Termination status [BUILTIN-PROCESS-STATUS] (#788)
 
-One convention for `awaitProcess`, the exit event and `runStatus`, the one Python's `returncode` uses:
+A normal exit and a death by signal never share a number:
 
-- A normal exit is its exit code, `0` to `255`.
-- Death by signal `N` is `-N`: `SIGSEGV` is `-11`, `SIGABRT` `-6`, `SIGKILL` `-9`. `exit 139` stays `139`, so the two never collide.
-- `killProcess` returns `Success(true)` when it ended a running process and `Success(false)` when the process had already exited and keeps its own status. A caller that saw `true` knows its kill, not a fault, ended the run.
-- Windows has no signals: an exit code is reported as is, and a process `killProcess` ended reports `-9`, as on POSIX.
+- `awaitProcess` and the exit event report a normal exit as its code, `0` to `255`, and death by signal `N` as `-N` (Python's `returncode` rule): `SIGSEGV` is `-11`, `SIGABRT` `-6`, `SIGKILL` `-9`. `exit 139` stays `139`. A process `killProcess` ended reports `-9` on every platform, so a caller that killed it and sees `-9` knows its own kill ended it, and a fault (`-11`, `-6`, `-8`, `-10`, `-4`, `-5`) is never mistaken for one. `-1` still also means a dead handle; a caller holds its own live handle, so only `SIGHUP` shares it.
+- `runStatus` is `Success(code)` for a normal exit and `Error` naming the signal for a signal death ("process 3 ended by signal 11 (SIGSEGV)"): `Result<int>` builtins read a negative C return as `Error`, and `128 + N` collided with real exit codes.
+- New `runSignal(handle) -> Result<int, string>`: the signal number, `0` for a normal exit, `Error` for a dead handle.
+- Windows has no signals: exit codes are reported as is and `runSignal` is `0`, except a `killProcess` kill, which reports `-9`.
 
-- [ ] Test first: the issue's probe as an end-to-end test (exit 0/1/139, `kill -11/-6/-9 $$`) through both `spawnProcess` and `runArgv`, plus a `killProcess` returning `true` then `false`.
-- [ ] Runtime: `process_status_code` and `capture_run` report `-WTERMSIG`; POSIX and Windows records mark a caller kill.
-- [ ] `killProcess : Int -> Result<Bool, string>` in `builtins/host.rs`, codegen and docs; spec and website pages updated.
+- [ ] Test first: the issue's probe as an end-to-end test (exit 0/1/139, `kill -11/-6/-9 $$`) through both `spawnProcess` and `runArgv`, plus `killProcess` then `awaitProcess == -9`.
+- [ ] Runtime: `process_status_code` reports `-WTERMSIG`; `capture_run` keeps the exit code and the signal apart; Windows reports `-9` for a kill.
+- [ ] `runSignal` in `builtins/host.rs`, `extern_call.rs`, sandbox and target refusals, builtin docs; spec and website pages updated.
 
 ## Whole descendant trees [BUILTIN-PROCESS-TREE] (#787)
 
