@@ -97,3 +97,57 @@ fn dart_arith_wraps_ints_uses_float_div_and_keeps_sealed_arith_for_int_div_and_m
         );
     }
 }
+
+/// An int literal where Dart expects a `double` is a double: returned from a
+/// `double` function, bound to a `double` variable or parameter default,
+/// compared with or combined with a double, written to a `double` field and
+/// listed in a `List<double>` (#725) ([FLAVOR-DART-ARITH]).
+#[test]
+fn dart_int_literals_are_doubles_in_double_contexts() {
+    assert_flavored_output(
+        "dart_int_literal_doubles",
+        "dart",
+        r"
+double half(double x) => x / 2;
+
+double pick(double x) {
+  if (x < 0) {
+    return 0;
+  }
+  final double y = 1;
+  final List<double> row = [1, 2.5];
+  return x + y + row[0] + half(3);
+}
+
+double clampTo(double v, {double lo = 0, double hi = 10}) =>
+    v < lo ? lo : (v > hi ? hi : v);
+
+class Gauge {
+  double level = 0;
+  void fill() {
+    level = 4;
+    level += 1;
+  }
+}
+
+void main() {
+  print(pick(2.0));
+  print(pick(-1.0));
+  print(clampTo(-3.0));
+  print(clampTo(12.5));
+  print(clampTo(2.5, hi: 2));
+  double d = 3;
+  d = d * 2 + 1;
+  print(d);
+  print(0 < d);
+  print(d == 7);
+  final g = Gauge();
+  g.fill();
+  print(g.level);
+  final List<double> xs = [1, -2, 3.5];
+  print(xs[1]);
+  print(xs.length);
+}",
+        "5.5\n0.0\n0.0\n10.0\n2.0\n7.0\ntrue\ntrue\n5.0\n-2.0\n3\n",
+    );
+}

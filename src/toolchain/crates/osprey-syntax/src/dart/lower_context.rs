@@ -558,6 +558,17 @@ impl Lowerer<'_> {
     }
 
     pub(super) fn lower_typed_value(&mut self, value: &DartExpr, ty: Option<&DartType>) -> Expr {
+        // An untyped list literal takes the declared `List<T>` (#725).
+        let typed_list;
+        let value = match (value, ty.map(DartType::non_nullable)) {
+            (DartExpr::List(items, pos, None), Some(list @ DartType::Named { name, .. }))
+                if name == "List" =>
+            {
+                typed_list = DartExpr::List(items.clone(), *pos, Some(list.clone()));
+                &typed_list
+            }
+            _ => value,
+        };
         if let Some(expr) = ty.and_then(|ty| self.contextual_witness_constructor(value, ty)) {
             return expr;
         }

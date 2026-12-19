@@ -896,8 +896,9 @@ impl Lowerer<'_> {
             None => {
                 let lh = self.expression_type_hint(left);
                 let rh = self.expression_type_hint(right);
-                let l_expr = self.lower_expr(left);
-                let r_expr = self.lower_expr(right);
+                // An int literal facing a double is a double, as in Dart (#725).
+                let l_expr = self.lower_numeric_arg(left, is_double_type(rh.as_ref()));
+                let r_expr = self.lower_numeric_arg(right, is_double_type(lh.as_ref()));
                 super::lower_forms::lower_arith_binary(
                     op,
                     lh.as_ref(),
@@ -1002,7 +1003,14 @@ impl Lowerer<'_> {
         pos: Position,
         ty: Option<&super::ast::DartType>,
     ) -> Expr {
-        let value = self.lower_list_elements(items, pos);
+        let value = match ty {
+            // A `List<double>` lists its int literals as doubles (#725).
+            Some(super::ast::DartType::Named { args, .. }) if is_double_type(args.first()) => {
+                let items: Vec<DartExpr> = items.iter().map(int_literal_as_double).collect();
+                self.lower_list_elements(&items, pos)
+            }
+            _ => self.lower_list_elements(items, pos),
+        };
         let Some(ty) = ty else { return value };
         let name = "__dartList".to_owned();
         finish_block(
@@ -2304,5 +2312,24 @@ fn default_compare_lambda(apos: Position) -> Expr {
         return_type: None,
         body: Box::new(body),
         position: Some(apos),
+    }
+}
+
+/// Whether a Dart static type is `double`.
+pub(super) fn is_double_type(ty: Option<&super::ast::DartType>) -> bool {
+    matches!(
+        ty.map(super::ast::DartType::non_nullable),
+        Some(super::ast::DartType::Named { name, .. }) if name == "double"
+    )
+}
+
+/// An int literal (or its negation) as the double literal Dart reads it as.
+fn int_literal_as_double(item: &DartExpr) -> DartExpr {
+    match item {
+        DartExpr::Int(n) => i32::try_from(*n).map_or_else(|_| item.clone(), |exact| DartExpr::Float(f64::from(exact))),
+        DartExpr::Unary { op, operand } if op == "-" && matches!(operand.as_ref(), DartExpr::Int(_)) => {
+            DartExpr::Unary { op: op.clone(), operand: Box::new(int_literal_as_double(operand)) }
+        }
+        other => other.clone(),
     }
 }
