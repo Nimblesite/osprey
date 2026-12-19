@@ -24,7 +24,7 @@ impl Parser {
         let pos = self.pos();
         self.expect(&TokenKind::LBrace, "`{`");
         if self.eat(&TokenKind::RBrace) {
-            return DartExpr::Map(Vec::new());
+            return DartExpr::Map(Vec::new(), None);
         }
         let saved = (self.idx, self.errors.len());
         let items = self.with_map_elements(true, |parser| parser.parse_items(&TokenKind::RBrace));
@@ -42,7 +42,9 @@ impl Parser {
                 pos,
             };
         }
-        plain_entries(&items).map_or(DartExpr::MapElements(items, pos), DartExpr::Map)
+        plain_entries(&items).map_or(DartExpr::MapElements(items, pos), |entries| {
+            DartExpr::Map(entries, None)
+        })
     }
 
     /// Parse elements with map entries enabled or disabled, restoring the
@@ -82,7 +84,7 @@ impl Parser {
 /// holds, for walkers that visit every subexpression; none for anything else.
 pub(super) fn literal_children(expr: &DartExpr) -> Vec<&DartExpr> {
     match expr {
-        DartExpr::Map(entries) => entries
+        DartExpr::Map(entries, _) => entries
             .iter()
             .flat_map(|(key, value)| [key, value])
             .collect(),
@@ -138,7 +140,7 @@ fn map_part(item: &DartExpr) -> DartExpr {
             true => DartExpr::Binary {
                 op: "??".to_owned(),
                 left: value.clone(),
-                right: Box::new(DartExpr::Map(Vec::new())),
+                right: Box::new(DartExpr::Map(Vec::new(), None)),
                 pos: *pos,
             },
         },
@@ -199,7 +201,8 @@ impl Lowerer<'_> {
     /// A map literal's type, and a `Map` index read's `V?`.
     pub(super) fn map_type_hint(&self, expression: &DartExpr) -> Option<DartType> {
         match expression {
-            DartExpr::Map(entries) => {
+            DartExpr::Map(_, Some(ty)) => Some(ty.clone()),
+            DartExpr::Map(entries, None) => {
                 let args = entries
                     .first()
                     .and_then(|(k, v)| {

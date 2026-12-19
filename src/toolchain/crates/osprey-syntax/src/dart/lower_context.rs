@@ -102,7 +102,7 @@ impl Lowerer<'_> {
         match expression {
             DartExpr::Ident(name) => self.ident_type_hint(name),
             DartExpr::Cast { ty, .. } => Some(ty.clone()),
-            DartExpr::Index { .. } | DartExpr::Map(_) | DartExpr::MapElements(..) => {
+            DartExpr::Index { .. } | DartExpr::Map(..) | DartExpr::MapElements(..) => {
                 self.map_type_hint(expression)
             }
             DartExpr::NullCheck(value, _) => match self.expression_type_hint(value)? {

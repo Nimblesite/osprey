@@ -387,3 +387,35 @@ void main() {
         "count 1\nseen 3 8 12\nsums 6 30 0\ntrails 012 long 01234 .\nproduct 212 calls 3\ntally 2 1 2\npeek 5 5\nadd 2 7 7\n",
     );
 }
+
+/// A typed map literal keeps its `Map<K, V>` type, so `m[k]` reads a `V?`
+/// that prints as Dart prints it, and an expression-bodied callback that
+/// stores into a captured `List` or `Map` keeps every store (#726,
+/// [FLAVOR-DART-LOCAL-CELLS]).
+#[test]
+fn dart_typed_map_literals_and_lambda_index_writes_match_dart() {
+    assert_flavored_output(
+        "dart_lambda_index_writes",
+        "dart",
+        r"
+void main() {
+  final typed = <String, int>{};
+  typed['x'] = (typed['x'] ?? 0) + 1;
+  print(typed['x']);
+  print(typed['missing']);
+  final cache = <int, int>{};
+  final colors = [10, 20, 30];
+  [5, 6, 7].forEach((tone) => cache[tone] = colors[tone - 5]);
+  print('${cache.length} ${cache[6]} ${cache[7]}');
+  final names = <String, int>{};
+  ['a', 'bb', 'a'].forEach((w) => names[w] = w.length);
+  final hits = <String, int>{};
+  ['x', 'y', 'x'].forEach((w) => hits[w] = (hits[w] ?? 0) + 1);
+  print('${names.length} ${names['bb']} ${hits['x']} ${hits['y']}');
+  final List<int> sq = [0, 0, 0];
+  [0, 1, 2].forEach((i) => sq[i] = i * i);
+  print(sq);
+}",
+        "1\nnull\n3 20 30\n2 2 2 1\n[0, 1, 4]\n",
+    );
+}

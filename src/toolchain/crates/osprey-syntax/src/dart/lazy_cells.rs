@@ -35,7 +35,7 @@ pub(super) fn is_pure_data(expr: &DartExpr) -> bool {
         }),
         DartExpr::List(items, ..) | DartExpr::Record(items) => items.iter().all(is_pure_data),
         DartExpr::NamedRecord(items) => items.iter().all(|(_, e)| is_pure_data(e)),
-        DartExpr::Map(pairs) => pairs
+        DartExpr::Map(pairs, _) => pairs
             .iter()
             .all(|(k, v)| is_pure_data(k) && is_pure_data(v)),
         DartExpr::Unary { operand, .. } => is_pure_data(operand),

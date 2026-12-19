@@ -462,6 +462,23 @@ impl Lowerer<'_> {
                 written = super::ast::DartFnBody::Block(vec![DartStmt::Expr(e.clone(), pos)], pos);
                 &written
             }
+            // `(k) => m[k] = v` stores `v` at `k`, as the statement does.
+            super::ast::DartFnBody::Expr(DartExpr::Assign {
+                target,
+                op,
+                value,
+                postfix: false,
+                ..
+            }) if matches!(target.as_ref(), DartExpr::Index { .. }) => {
+                let store = DartStmt::MemberAssign {
+                    target: target.as_ref().clone(),
+                    op: op.clone(),
+                    value: value.as_ref().clone(),
+                    pos,
+                };
+                written = super::ast::DartFnBody::Block(vec![store], pos);
+                &written
+            }
             other => other,
         };
         let previous = self.install_parameter_types(params);
@@ -519,7 +536,7 @@ impl Lowerer<'_> {
             }
             DartExpr::MapElements(items, pos) => self.lower_map_elements(items, *pos),
             DartExpr::MapEntry { key, value } => self.lower_map_entry(key, value),
-            DartExpr::Map(entries) => self.lower_map(entries),
+            DartExpr::Map(entries, _) => self.lower_map(entries),
             DartExpr::Unary { op, operand } => self.lower_unary(op, operand),
             DartExpr::Binary {
                 op,

@@ -221,6 +221,12 @@ fn record_target(
             }
         }
         DartExpr::Ident(name) => record_unqualified(owner, name, shadowed, ctx),
+        // `xs[i] = v` writes `xs` in place.
+        DartExpr::Index { target: recv, .. } => {
+            if let DartExpr::Ident(name) = recv.as_ref() {
+                record_unqualified(owner, name, shadowed, ctx);
+            }
+        }
         _ => {}
     }
 }

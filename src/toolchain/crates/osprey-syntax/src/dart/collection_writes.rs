@@ -70,13 +70,11 @@ impl Lowerer<'_> {
 
     /// The rebuilt `Map` a mutator leaves `name` holding.
     fn map_mutation(&self, name: &str, field: &str, args: &[DartArg]) -> Option<DartExpr> {
-        let is_map = matches!(
-            self.expression_type_hint(&DartExpr::Ident(name.to_owned())).as_ref().map(DartType::non_nullable),
-            Some(DartType::Named { name, .. }) if name == "Map"
-        );
-        if !is_map {
-            return None;
-        }
+        let current_type = self
+            .expression_type_hint(&DartExpr::Ident(name.to_owned()))
+            .map(|t| t.non_nullable().clone())
+            .filter(|t| matches!(t, DartType::Named { name, .. } if name == "Map"));
+        let _map = current_type.as_ref()?;
         let current = DartExpr::Ident(name.to_owned());
         let call = |function: &str, args: Vec<DartExpr>| DartExpr::Call {
             callee: Box::new(DartExpr::Ident(function.to_owned())),
@@ -90,7 +88,7 @@ impl Lowerer<'_> {
         // Map keys are stored as their `toString`.
         let key = |k: &DartExpr| DartExpr::Interpolated(vec![DartInterpPart::Expr(k.clone())]);
         match (field, args) {
-            ("clear", []) => Some(DartExpr::Map(Vec::new())),
+            ("clear", []) => Some(DartExpr::Map(Vec::new(), current_type)),
             (
                 "remove",
                 [DartArg {
