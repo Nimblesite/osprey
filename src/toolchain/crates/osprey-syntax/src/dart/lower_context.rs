@@ -376,6 +376,9 @@ impl Lowerer<'_> {
                 });
             }
         }
+        if let Some(ty) = self.math_call_type(callee, pos) {
+            return Some(ty);
+        }
         if let DartExpr::Field { target, field } = callee
             && field == "map"
             && let Some(mapped) = self.list_map_type(target, type_args, expression, pos)

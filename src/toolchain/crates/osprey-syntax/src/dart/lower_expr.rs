@@ -1542,6 +1542,9 @@ impl Lowerer<'_> {
         if let Some(call) = self.lower_self_call(callee, type_args, args, pos) {
             return call;
         }
+        if let Some(call) = self.lower_math_call(callee, args, pos) {
+            return call;
+        }
         if let DartExpr::Field { target, field } = callee {
             return self.lower_field_call(target, field, type_args, args, pos);
         }

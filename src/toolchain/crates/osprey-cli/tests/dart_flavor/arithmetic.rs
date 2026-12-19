@@ -191,3 +191,34 @@ void main() {
 1.5\n-4.0\n7.0\n-7.0\n3.0\n-2.0\n4\n4.5\n10\ntrue\nfalse false 59.5 150.0\n",
     );
 }
+
+/// #731: `dart:math`'s float functions, called bare or through the import's
+/// prefix, return `double`, so an `int` beside one widens as beside any
+/// `double`; `log` is the natural log and `min`/`max` keep Dart's meaning.
+#[test]
+fn dart_math_functions_return_doubles_bare_or_prefixed() {
+    assert_flavored_output(
+        "dart_math_functions",
+        "dart",
+        r"
+import 'dart:math' as math;
+import 'dart:math';
+
+int signum(double x) => x < 0.0 ? -1 : 1;
+
+void main() {
+  print(signum(-1.0) * pow(2.0, 0.5));
+  print(pow(2.0, 0.5) * signum(-1.0));
+  print(signum(-3.0) * math.pow(4.0, 0.5));
+  print(2 * sqrt(9.0));
+  print(math.sqrt(16.0) + 1);
+  print(3 - math.sin(0.0));
+  print(math.log(1.0) + exp(0.0));
+  print(math.atan2(0.0, 1.0) * 5);
+  print('${math.min(3, 7)} ${math.max(2.5, 1.5)} ${min(-1, 4)}');
+  final k = 4;
+  print(k / math.cos(0.0) + k ~/ 3);
+}",
+        "-1.4142135623730951\n-1.4142135623730951\n-2.0\n6.0\n5.0\n3.0\n1.0\n0.0\n3 2.5 -1\n5.0\n",
+    );
+}

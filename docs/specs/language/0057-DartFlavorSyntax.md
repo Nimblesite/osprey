@@ -192,6 +192,10 @@ A value in a string interpolation, or passed to `print`, reads as Dart's `toStri
 
 A generative constructor whose initializer list is `: this(args)` or `: this.name(args)` builds exactly what its target builds: every argument it passes reaches the target, and the target's defaults fill the rest. [Dart redirecting constructors](https://dart.dev/language/constructors#redirecting-constructors)
 
+### `dart:math` — [FLAVOR-DART-MATH]
+
+`import 'dart:math'` and `import 'dart:math' as math` bring in no module. Each top-level function lowers to the Osprey builtin of the same meaning, called bare or through the prefix: `pow`, `sqrt`, `exp`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan` and `atan2` keep their names, `log` is `ln`, and `min`/`max` keep Dart's meaning for `int` and `double`. Each float function returns a `double`, so an `int` beside it in arithmetic widens as it does beside any `double`: `signum(x) * math.pow(2.0, 0.5)` is a `double` product (#731). A program's own function of the same name wins over the bare form.
+
 ### Modulo — [FLAVOR-DART-MODULO]
 
 Dart `%` never returns a negative number: `-30 % 360` is `330` and `30 % -360` is `30`, for `int` and `double` alike. An `int` `%` by zero still raises `Arith.remainderByZero`; a `double` `%` by zero gives NaN, as in Dart. [Dart num %](https://api.dart.dev/dart-core/num/operator_modulo.html)

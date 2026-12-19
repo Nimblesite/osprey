@@ -125,16 +125,6 @@ impl Lowerer<'_> {
                 "FormatException: Invalid radix-10 number",
             ));
         }
-        if let [first, second] = args
-            && matches!(target, DartExpr::Ident(name) if name == "math")
-            && matches!(field, "min" | "max")
-            && first.name.is_none()
-            && second.name.is_none()
-        {
-            let a = self.lower_expr(&first.value);
-            let b = self.lower_expr(&second.value);
-            return Some(self.lower_min_max(a, b, field == "min", pos));
-        }
         if field == "call" {
             let func = self.lower_expr(target);
             let mut pos_args = Vec::new();
@@ -445,7 +435,7 @@ fn last_list_element(list: Expr) -> Expr {
 }
 
 impl Lowerer<'_> {
-    fn lower_min_max(&mut self, a: Expr, b: Expr, is_min: bool, pos: Position) -> Expr {
+    pub(super) fn lower_min_max(&mut self, a: Expr, b: Expr, is_min: bool, pos: Position) -> Expr {
         const LHS: &str = "__dart#minmax_a";
         const RHS: &str = "__dart#minmax_b";
         let cmp = super::lower_forms::bin_op(

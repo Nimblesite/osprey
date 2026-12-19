@@ -66,6 +66,10 @@ pub(super) struct Lowerer<'a> {
     pub(super) local_top_getters: BTreeSet<String>,
     /// Import prefix aliases (`import '...' as alias;`) declared in this file.
     pub(super) import_aliases: BTreeSet<String>,
+    /// The prefixes of `import 'dart:math' as p;` ([FLAVOR-DART-MATH]).
+    pub(super) math_aliases: BTreeSet<String>,
+    /// Whether `dart:math` is imported with no prefix.
+    pub(super) math_unprefixed: bool,
     pub(super) ctors: BTreeMap<String, CtorSig>,
     pub(super) current_fields: BTreeSet<String>,
     pub(super) field_types: BTreeMap<String, DartType>,
@@ -121,6 +125,8 @@ impl<'a> Lowerer<'a> {
             static_modules: BTreeSet::new(),
             local_top_getters: BTreeSet::new(),
             import_aliases: BTreeSet::new(),
+            math_aliases: BTreeSet::new(),
+            math_unprefixed: false,
             ctors: BTreeMap::new(),
             current_fields: BTreeSet::new(),
             field_types: BTreeMap::new(),
@@ -475,6 +481,10 @@ impl<'a> Lowerer<'a> {
                     Some(pos),
                 )];
             }
+            return Vec::new();
+        }
+        if uri == "dart:math" {
+            self.note_math_import(alias);
             return Vec::new();
         }
         if uri.starts_with("dart:") {

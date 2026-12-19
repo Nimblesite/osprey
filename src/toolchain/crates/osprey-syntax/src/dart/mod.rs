@@ -12,6 +12,7 @@ mod collection_writes;
 mod core_lib;
 mod core_methods;
 mod ctor_bodies;
+mod dart_math;
 mod docs;
 mod enum_fields;
 mod extensions;
