@@ -681,8 +681,15 @@ impl Lowerer<'_> {
         self.lower_setter_assign(target, op, value, false, pos)
     }
 
-    /// Class name of `receiver` when statically known from locals, fields or calls.
+    /// Class name of `receiver` when statically known: `this` in the
+    /// enclosing class (#748), or a local, field or call with a declared class.
     fn receiver_class_name(&self, receiver: &DartExpr) -> Option<String> {
+        if matches!(receiver, DartExpr::Ident(name) if name == "this")
+            && !self.bindings.contains_key("this")
+            && let Some(class) = self.class_scope
+        {
+            return Some(class.name.clone());
+        }
         let ty = match self.expression_type_hint(receiver)? {
             DartType::Nullable(inner) => *inner,
             other => other,
