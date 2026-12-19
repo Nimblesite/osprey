@@ -66,15 +66,32 @@ static int pc_helper_cwd(void) {
   return 0;
 }
 
-// POSIX helper: leaves a grandchild in its own session holding the pipes open
-// for 5 s, writes `parent-out`, and exits at once.
-static int pc_helper_setsid_sleeper(void) {
-  pid_t grandchild = fork();
-  if (grandchild == 0) {
+// Helper: leaves a grandchild holding the pipes open for 5 s (on POSIX in a
+// session of its own, on Windows an inheriting copy of this program), writes
+// `parent-out`, and exits at once.
+static int pc_helper_escaped_sleeper(void) {
+#ifdef _WIN32
+  char exe[MAX_PATH];
+  char line[MAX_PATH + 64];
+  STARTUPINFOA si = {0};
+  PROCESS_INFORMATION pi;
+  si.cb = sizeof si;
+  si.dwFlags = STARTF_USESTDHANDLES;
+  si.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE);
+  si.hStdError = GetStdHandle(STD_ERROR_HANDLE);
+  DWORD n = GetModuleFileNameA(NULL, exe, sizeof exe);
+  snprintf(line, sizeof line, "\"%s\" --capture-helper sleep-long", exe);
+  if (n == 0 || !CreateProcessA(NULL, line, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi))
+    return 3;
+  CloseHandle(pi.hThread);
+  CloseHandle(pi.hProcess);
+#else
+  if (fork() == 0) {
     setsid();
     sleep(5);
     _exit(0);
   }
+#endif
   fputs("parent-out", stdout);
   fflush(stdout);
   return 0;
@@ -110,11 +127,20 @@ static int pc_maybe_run_helper(int argc, char **argv, int *out_code) {
     *out_code = 1;
     return 1;
   }
-  if (strcmp(argv[2], "setsid-sleeper") == 0) {
-    *out_code = pc_helper_setsid_sleeper();
+#endif
+  if (strcmp(argv[2], "escaped-sleeper") == 0) {
+    *out_code = pc_helper_escaped_sleeper();
     return 1;
   }
+  if (strcmp(argv[2], "sleep-long") == 0) {
+#ifdef _WIN32
+    Sleep(5000);
+#else
+    sleep(5);
 #endif
+    *out_code = 0;
+    return 1;
+  }
   *out_code = 99;
   return 1;
 }
@@ -441,19 +467,25 @@ static void pc_test_posix_leftovers_end(void) {
   osp_release(args);
 }
 
+#endif
+
 // Monotonic milliseconds, for the wall-clock bound on the hang regression.
 static int64_t pc_now_ms(void) {
+#ifdef _WIN32
+  return (int64_t)GetTickCount64();
+#else
   struct timespec ts;
   assert(clock_gettime(CLOCK_MONOTONIC, &ts) == 0);
   return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+#endif
 }
 
 // [BUILTIN-PROCESS-ARGV] (#786) A grandchild that escapes into its own session
-// keeps the pipes open after the program exits; runArgv must still return once
-// the program has, with everything the program wrote, instead of waiting for
-// end of file. Killing the escapee is [BUILTIN-PROCESS-ORPHANS]' job.
-static void pc_test_posix_inherited_pipes(const char *exe) {
-  static const char *const items[] = {"--capture-helper", "setsid-sleeper", NULL};
+// (on Windows, any inheriting grandchild) keeps the pipes open after the
+// program exits; runArgv must still return once the program has, with
+// everything the program wrote, instead of waiting for end of file.
+static void pc_test_inherited_pipes(const char *exe) {
+  static const char *const items[] = {"--capture-helper", "escaped-sleeper", NULL};
   OspreyList *args = pc_args_list(items);
   int64_t started = pc_now_ms();
   int64_t h = osprey_run_argv(exe, args, "");
@@ -465,7 +497,6 @@ static void pc_test_posix_inherited_pipes(const char *exe) {
   assert(osprey_run_free(h) == 0);
   osp_release(args);
 }
-#endif
 
 static void run_process_capture_tests(const char *argv0) {
   char exe[1024];
@@ -481,8 +512,8 @@ static void run_process_capture_tests(const char *argv0) {
 #ifndef _WIN32
   pc_test_posix_signal_and_concurrent(exe);
   pc_test_posix_leftovers_end();
-  pc_test_posix_inherited_pipes(exe);
 #endif
+  pc_test_inherited_pipes(exe);
 }
 
 #endif // OSPREY_PROCESS_CAPTURE_TESTS_H

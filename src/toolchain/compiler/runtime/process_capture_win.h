@@ -106,20 +106,27 @@ static int capture_spawn(char *cmdline, const char *cwd, HANDLE out, HANDLE err,
   return failure;
 }
 
-// Reads both pipes to end of file (stderr on a helper thread), then the status.
-static int capture_collect(HANDLE process, HANDLE out, HANDLE err, CaptureBuffer *o, CaptureBuffer *e,
-                           int64_t *status) {
-  CaptureReader reader = {err, e};
-  pthread_t thread;
-  int threaded = pthread_create(&thread, NULL, capture_read_pipe, &reader) == 0;
-  CaptureReader main_reader = {out, o};
-  (void)capture_read_pipe(&main_reader);
-  if (threaded) {
-    pthread_join(thread, NULL);
-  } else {
-    (void)capture_read_pipe(&reader);
+// Reads both pipes on helper threads while waiting for the program, then ends
+// its job, so a descendant still holding the pipes cannot keep the run open
+// (#786) [BUILTIN-PROCESS-ARGV]; then the status. A pipe no thread could take
+// is read here to end of file first, as before.
+static int capture_collect(HANDLE process, HANDLE job, HANDLE out, HANDLE err, CaptureBuffer *o,
+                           CaptureBuffer *e, int64_t *status) {
+  CaptureReader readers[2] = {{out, o}, {err, e}};
+  pthread_t threads[2];
+  bool threaded[2];
+  for (int i = 0; i < 2; i++)
+    threaded[i] = pthread_create(&threads[i], NULL, capture_read_pipe, &readers[i]) == 0;
+  for (int i = 0; i < 2; i++) {
+    if (!threaded[i])
+      (void)capture_read_pipe(&readers[i]);
   }
   WaitForSingleObject(process, INFINITE);
+  (void)TerminateJobObject(job, 1);
+  for (int i = 0; i < 2; i++) {
+    if (threaded[i])
+      pthread_join(threads[i], NULL);
+  }
   DWORD code = 0;
   if (!GetExitCodeProcess(process, &code)) return capture_win_errno(GetLastError());
   *status = (int64_t)code;
@@ -188,7 +195,7 @@ static int capture_run(char *const argv[], const char *cwd, CaptureBuffer *out, 
   failure = failure ? failure : capture_adopt(job, &pi);
   bool spawned = failure == 0;
   if (spawned)
-    failure = capture_collect(pi.hProcess, o[0], e[0], out, err, status);
+    failure = capture_collect(pi.hProcess, job, o[0], e[0], out, err, status);
   // Closing the job ends anything the program left running.
   capture_close4(o[0], e[0], spawned ? pi.hProcess : NULL, job);
   return failure;
