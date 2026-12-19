@@ -212,6 +212,20 @@ static OspreyList *join_bytes(OspreyList *a, OspreyList *b) {
   return joined;
 }
 
+/* Copy the first tail before extending it. Both inputs are borrowed and
+ * may even be views of the same trie. Each insertion takes its element. */
+static OspreyList *append_block(OspreyList *left, OspreyList *block) {
+  int em = left->elem_managed;
+  OspreyList *made = NULL;
+  for (int64_t i = 0; i < block->length; i++) {
+    int64_t word = osprey_list_get(block, i);
+    retain_elem(word, em);
+    if (!i) made = osprey_list_append_of(left, word, em);
+    else (void)osprey_list_append_take_owned(made, word, em, &made);
+  }
+  return made;
+}
+
 OspreyList *osprey_list_concat(OspreyList *a, OspreyList *b) {
   if (osprey_list_byte_data(a) && osprey_list_byte_data(b)) return join_bytes(a, b);
   /* Alias returns carry a fresh +1 (retain-on-return): the caller owns every
@@ -227,6 +241,10 @@ OspreyList *osprey_list_concat(OspreyList *a, OspreyList *b) {
     osp_retain(a);
     return (OspreyList *)a;
   }
+  /* Periodically rebuild a sliding window to discard its trimmed history. */
+  int small = b->length <= OSPREY_LIST_BRANCH || b->length <= a->length / OSPREY_LIST_BRANCH;
+  if (small && a->length > OSPREY_LIST_BRANCH &&
+      a->offset <= a->length && !osprey_list_byte_data(a)) return append_block(a, b);
   OspreyListBuilder bld = {0};
   bld.elem_managed = osprey_list_elem_managed(a);
   builder_push_all(&bld, a);
