@@ -1,0 +1,205 @@
+//! [FLAVOR-DART-SHOW] A value shown in a string interpolation or by `print`
+//! reads as Dart's `toString` would, picked by its static type: a class's own
+//! `toString()`, `Instance of 'C'` for a class without one, `E.case` for an
+//! enum, and `[a, b]` / `{a, b}` / `{k: v}` for lists, sets and maps, each
+//! element shown the same way (#741).
+use super::ast::{DartArg, DartExpr, DartFnBody, DartInterpPart, DartParam, DartType, ParamFormal};
+use super::lower::{enum_variant_name, Lowerer};
+use osprey_ast::{Expr, MatchArm, Pattern};
+
+impl Lowerer<'_> {
+    /// `expr` shown as Dart's `toString` would, when its static type `ty`
+    /// needs more than Osprey's own display.
+    pub(super) fn dart_show(&mut self, expr: &DartExpr, ty: &DartType) -> Option<Expr> {
+        let DartType::Named { name, args, pos } = ty else {
+            return None;
+        };
+        let index = self.project?;
+        if let Some(cases) = index.enum_members.get(name) {
+            let lowered = self.lower_expr(expr);
+            return Some(show_enum(name, cases.iter(), lowered));
+        }
+        if let Some((_, class)) = index.classes.get(name) {
+            let has_to_string = index
+                .inherited_methods(&class.name)
+                .iter()
+                .any(|m| m.name == "toString" && m.params.is_empty());
+            if has_to_string {
+                return Some(self.lower_expr(&method_call(expr.clone(), "toString", Vec::new())));
+            }
+            let lowered = self.lower_expr(expr);
+            return Some(evaluated_then(lowered, format!("Instance of '{name}'")));
+        }
+        let (open, close) = match name.as_str() {
+            "List" | "Iterable" => ("[", "]"),
+            "Set" => ("{", "}"),
+            "Map" => return self.show_map(expr, args, *pos),
+            _ => return None,
+        };
+        let element = args.first()?;
+        if element_shown_natively(element) && name != "Set" {
+            return Some(self.lower_expr(expr));
+        }
+        let binder = self.show_binder();
+        let item = show_lambda(
+            &binder,
+            element.clone(),
+            interpolate(DartExpr::Ident(binder.clone())),
+            *pos,
+        );
+        Some(self.lower_expr(&joined(expr.clone(), item, open, close)))
+    }
+
+    fn show_map(
+        &mut self,
+        expr: &DartExpr,
+        args: &[DartType],
+        pos: osprey_ast::Position,
+    ) -> Option<Expr> {
+        let [key, value] = args else {
+            return None;
+        };
+        let binder = self.show_binder();
+        let entry = DartExpr::Ident(binder.clone());
+        let field = |name: &str| DartExpr::Field {
+            target: Box::new(entry.clone()),
+            field: name.to_owned(),
+        };
+        let shown = DartExpr::Interpolated(vec![
+            DartInterpPart::Expr(field("key")),
+            DartInterpPart::Text(": ".to_owned()),
+            DartInterpPart::Expr(field("value")),
+        ]);
+        let entry_ty = DartType::Named {
+            name: "MapEntry".to_owned(),
+            args: vec![key.clone(), value.clone()],
+            pos,
+        };
+        let entries = DartExpr::Field {
+            target: Box::new(expr.clone()),
+            field: "entries".to_owned(),
+        };
+        let item = show_lambda(&binder, entry_ty, shown, pos);
+        Some(self.lower_expr(&joined(entries, item, "{", "}")))
+    }
+
+    /// `print(x)` of a value that is not a `String` prints `'$x'`, Dart's
+    /// `toString` of it.
+    pub(super) fn lower_dart_print(&mut self, callee: &DartExpr, args: &[DartArg]) -> Option<Expr> {
+        let DartExpr::Ident(name) = callee else {
+            return None;
+        };
+        let [arg] = args else {
+            return None;
+        };
+        if name != "print" || arg.name.is_some() || self.bindings.contains_key(name) {
+            return None;
+        }
+        let hint = self.expression_type_hint(&arg.value)?;
+        if matches!(&hint, DartType::Named { name, .. } if matches!(name.as_str(), "String" | "string"))
+        {
+            return None;
+        }
+        let shown = self.lower_expr(&interpolate(arg.value.clone()));
+        Some(super::lower_forms::positional_call("print", vec![shown]))
+    }
+
+    fn show_binder(&mut self) -> String {
+        self.synth_seq = self.synth_seq.saturating_add(1);
+        format!("__dartShown{}", self.synth_seq)
+    }
+}
+
+/// `value` evaluated for its effects, then `text`.
+fn evaluated_then(value: Expr, text: String) -> Expr {
+    Expr::Block {
+        statements: vec![osprey_ast::Stmt::Let {
+            name: "_".to_owned(),
+            mutable: false,
+            ty: None,
+            value,
+            doc: None,
+            position: None,
+        }],
+        value: Some(Box::new(Expr::Str(text))),
+        position: None,
+    }
+}
+
+/// Element types whose Osprey display inside a list is Dart's: numbers and
+/// booleans (a string element would show quoted).
+fn element_shown_natively(ty: &DartType) -> bool {
+    matches!(ty, DartType::Named { name, .. } if matches!(name.as_str(), "int" | "double" | "num" | "bool"))
+}
+
+fn show_enum<'a>(name: &str, cases: impl Iterator<Item = &'a String>, value: Expr) -> Expr {
+    Expr::Match {
+        value: Box::new(value),
+        arms: cases
+            .map(|case| MatchArm {
+                pattern: Pattern::Constructor {
+                    name: enum_variant_name(name, case),
+                    fields: Vec::new(),
+                    sub_patterns: Vec::new(),
+                },
+                body: Expr::Str(format!("{name}.{case}")),
+            })
+            .collect(),
+    }
+}
+
+fn interpolate(expr: DartExpr) -> DartExpr {
+    DartExpr::Interpolated(vec![DartInterpPart::Expr(expr)])
+}
+
+fn method_call(target: DartExpr, method: &str, args: Vec<DartArg>) -> DartExpr {
+    DartExpr::Call {
+        callee: Box::new(DartExpr::Field {
+            target: Box::new(target),
+            field: method.to_owned(),
+        }),
+        type_args: Vec::new(),
+        args,
+        pos: osprey_ast::Position { line: 0, column: 0 },
+    }
+}
+
+fn show_lambda(binder: &str, ty: DartType, body: DartExpr, pos: osprey_ast::Position) -> DartExpr {
+    DartExpr::Lambda {
+        params: vec![DartParam {
+            name: binder.to_owned(),
+            ty: Some(ty),
+            is_named: false,
+            is_optional: false,
+            formal: ParamFormal::Plain,
+            default: None,
+        }],
+        body: Box::new(DartFnBody::Expr(body)),
+        pos,
+    }
+}
+
+/// `'<open>${items.map(item).join(', ')}<close>'`.
+fn joined(items: DartExpr, item: DartExpr, open: &str, close: &str) -> DartExpr {
+    let mapped = method_call(
+        items,
+        "map",
+        vec![DartArg {
+            name: None,
+            value: item,
+        }],
+    );
+    let text = method_call(
+        mapped,
+        "join",
+        vec![DartArg {
+            name: None,
+            value: DartExpr::Str(", ".to_owned()),
+        }],
+    );
+    DartExpr::Interpolated(vec![
+        DartInterpPart::Text(open.to_owned()),
+        DartInterpPart::Expr(text),
+        DartInterpPart::Text(close.to_owned()),
+    ])
+}

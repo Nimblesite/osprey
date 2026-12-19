@@ -112,3 +112,63 @@ fn a_dart_iterator_reads_ints_strings_and_records() -> Result<(), Box<dyn std::e
         "7 kite first:3\n",
     )
 }
+
+/// Interpolation and `print` show a value as Dart's `toString` would (#741):
+/// a class's own `toString`, `Instance of 'C'` without one,
+/// `E.case` for enums, `[a, b]` for lists of strings and objects, `{a}` for
+/// sets and `{k: v}` for maps, nested ([FLAVOR-DART-SHOW]).
+#[test]
+fn interpolation_and_print_show_values_as_dart_to_string() {
+    assert_flavored_output(
+        "dart_show_values",
+        "dart",
+        r"
+enum Color { red, green }
+
+class Box {
+  final int v;
+  Box(this.v);
+  @override
+  String toString() => 'Box($v)';
+}
+
+class Bare {
+  final int n;
+  Bare(this.n);
+}
+
+int made = 0;
+Bare fresh() {
+  made++;
+  return Bare(made);
+}
+
+void main() {
+  final b = Box(3);
+  final names = ['a', 'b'];
+  final nums = [5, 7];
+  final flags = [true, false];
+  final boxes = [Box(1), Box(2)];
+  final grid = [['x'], ['y', 'z']];
+  final m = {'k': 1, 'j': 2};
+  final byName = {'one': Box(1)};
+  final Set<int> s = {1, 2};
+  final Set<String> tags = {'p', 'q'};
+  final c = Color.green;
+  print('a ${b} b|e $b f|${b.toString()}|${Box(9)}');
+  print('$names|$nums|$flags|$boxes|$grid');
+  print('$m|$byName|$s|$tags|$c|${Color.red}');
+  print('${Bare(1)}|${fresh()}|$made');
+  print(b);
+  print(names);
+  print(boxes);
+  print(c);
+  print(m);
+  print(nums);
+  print(7);
+  print('plain');
+}
+",
+        "a Box(3) b|e Box(3) f|Box(3)|Box(9)\n[a, b]|[5, 7]|[true, false]|[Box(1), Box(2)]|[[x], [y, z]]\n{k: 1, j: 2}|{one: Box(1)}|{1, 2}|{p, q}|Color.green|Color.red\nInstance of 'Bare'|Instance of 'Bare'|1\nBox(3)\n[a, b]\n[Box(1), Box(2)]\nColor.green\n{k: 1, j: 2}\n[5, 7]\n7\nplain\n",
+    );
+}

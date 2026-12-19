@@ -326,6 +326,12 @@ impl Lowerer<'_> {
                 Some(DartType::Named { name, .. })
                     if !matches!(name.as_str(), "String" | "string" | "int" | "double" | "num" | "float" | "bool" | "Object" | "dynamic")
             );
+        if needs_show
+            && let Some(ty) = hint.as_ref()
+            && let Some(shown) = self.dart_show(expr, ty)
+        {
+            return shown;
+        }
         let lowered = self.lower_expr(expr);
         if is_uri && !nullable && self.project.is_some() {
             return Expr::Call {

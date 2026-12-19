@@ -1445,6 +1445,9 @@ impl Lowerer<'_> {
         {
             return self.lower_attempt(args, pos);
         }
+        if let Some(call) = self.lower_dart_print(callee, args) {
+            return call;
+        }
         if let Some(call) = self.lower_witness_factory_call(callee, type_args, args, pos) {
             return call;
         }

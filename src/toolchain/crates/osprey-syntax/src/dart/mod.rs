@@ -69,6 +69,7 @@ mod receiver_witness;
 mod record_patterns;
 mod runtime_tag;
 mod sealed;
+mod show;
 mod state;
 mod state_cells;
 mod static_cells;

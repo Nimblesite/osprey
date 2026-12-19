@@ -1140,13 +1140,19 @@ impl Lowerer<'_> {
                 else {
                     return None;
                 };
-                if !targs.is_empty() || !self.is_mutable_class(&name) {
+                if !targs.is_empty()
+                    || !self.is_mutable_class(&name)
+                    || !self.is_list_field(&name, field)
+                {
                     return None;
                 }
                 (self.lower_expr(recv), field.as_str(), name, true)
             }
             _ => return None,
         };
+        if !self.is_list_field(&owner_class, field_name) {
+            return None;
+        }
         let lowered_args = match args {
             [first, ..] if kind == "dartAdd" => vec![self.lower_expr(&first.value)],
             _ if kind == "dartAdd" => return None,
@@ -1162,6 +1168,23 @@ impl Lowerer<'_> {
             arguments: lowered_args,
             named_arguments: Vec::new(),
         })
+    }
+
+    /// Whether `class` declares `field` as a `List`, so `field.add(x)` is the
+    /// collection's own `add`, not a method of the field's class (#768).
+    fn is_list_field(&self, class: &str, field: &str) -> bool {
+        self.project
+            .and_then(|p| p.classes.get(class))
+            .and_then(|(_, cls)| cls.fields.iter().find(|f| !f.is_static && f.name == field))
+            .is_some_and(|f| match &f.ty {
+                Some(ty) => matches!(ty, DartType::Named { name, .. } if name == "List"),
+                None => !matches!(
+                    &f.init,
+                    Some(DartExpr::Call { callee, .. })
+                        if matches!(callee.as_ref(), DartExpr::Ident(n)
+                            if self.project.is_some_and(|p| p.classes.contains_key(n)))
+                ),
+            })
     }
 
     pub(super) fn resolve_mutable_field_target(
