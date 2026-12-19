@@ -68,7 +68,7 @@ impl Lowerer<'_> {
             return record;
         }
         let name = body_fn_name(owner, ctor);
-        self.record_mutable_import(owner, &name);
+        self.record_member_import(owner, &name);
         positional_call(&name, vec![record])
     }
 

@@ -57,6 +57,8 @@ pub(super) struct Lowerer<'a> {
     pub(super) project: Option<&'a ProjectIndex>,
     pub(super) errors: Vec<SyntaxError>,
     pub(super) namespace: Option<String>,
+    /// The module this file declares, beside [`Self::namespace`].
+    pub(super) module: Option<String>,
     pub(super) sealed_bases: BTreeMap<String, Vec<usize>>,
     pub(super) class_scope: Option<&'a DartClass>,
     pub(super) enum_names: BTreeSet<String>,
@@ -80,7 +82,7 @@ pub(super) struct Lowerer<'a> {
     pub(super) bindings: BTreeMap<String, Option<DartType>>,
     pub(super) state_effect: Option<String>,
     pub(super) current_mutable: Option<super::mutable_store::MutableOwner>,
-    pub(super) mutable_imports: BTreeSet<(String, String)>,
+    pub(super) member_imports: BTreeSet<((String, String), String)>,
     pub(super) synth_seq: u32,
     /// Ordinal of the last synthetic temporary's site ([`Self::let_block`]).
     pub(super) temp_seq: u32,
@@ -117,6 +119,7 @@ impl<'a> Lowerer<'a> {
             project,
             errors: Vec::new(),
             namespace: None,
+            module: None,
             sealed_bases: BTreeMap::new(),
             class_scope: None,
             enum_names: BTreeSet::new(),
@@ -137,7 +140,7 @@ impl<'a> Lowerer<'a> {
             bindings: BTreeMap::new(),
             state_effect: None,
             current_mutable: None,
-            mutable_imports: BTreeSet::new(),
+            member_imports: BTreeSet::new(),
             synth_seq: 0,
             temp_seq: 0,
             hoisted: Vec::new(),
@@ -152,11 +155,15 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    /// The imports of every mutable-store member this file uses.
-    fn mutable_import_decls(&self) -> Vec<Stmt> {
-        self.mutable_imports
+    /// The imports of every member of another module this file uses.
+    fn member_import_decls(&self) -> Vec<Stmt> {
+        self.member_imports
             .iter()
-            .map(|(ns, member)| super::lower_forms::library_member_import(ns, member))
+            .map(|(module, member)| {
+                let name = member.clone();
+                let only = ImportSelection::Members(vec![ImportMember { name, alias: None }]);
+                import_stmt(module.clone(), only, None, None)
+            })
             .collect()
     }
 
@@ -242,7 +249,7 @@ impl<'a> Lowerer<'a> {
         }
 
         statements.append(&mut self.hoisted);
-        drop(statements.splice(0..0, self.mutable_import_decls()));
+        drop(statements.splice(0..0, self.member_import_decls()));
         drop(statements.splice(0..0, self.vtable_root_import_decls(file)));
         if self.project.is_some() {
             statements.insert(0, super::core_lib::core_lib_import());
@@ -326,6 +333,7 @@ impl<'a> Lowerer<'a> {
             header.module = Some(("Library".to_owned(), pos));
         }
         self.namespace = header.namespace.as_ref().map(|(n, _)| n.clone());
+        self.module = header.module.as_ref().map(|(m, _)| m.clone());
         header
     }
 

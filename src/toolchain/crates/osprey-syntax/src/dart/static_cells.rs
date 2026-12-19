@@ -445,7 +445,7 @@ impl Lowerer<'_> {
             return None;
         }
         let getter = static_cell_get(class, field);
-        self.record_mutable_import(class, &getter);
+        self.record_member_import(class, &getter);
         Some(positional_call(&getter, Vec::new()))
     }
 
@@ -579,8 +579,8 @@ impl Lowerer<'_> {
                 static_cell_get(&class, &field),
                 static_cell_set(&class, &field),
             );
-            self.record_mutable_import(&class, &getter);
-            self.record_mutable_import(&class, &setter);
+            self.record_member_import(&class, &getter);
+            self.record_member_import(&class, &setter);
             let read = op.map(|_| positional_call(&getter, Vec::new()));
             let expected = self.static_member_type(&class, &field, false);
             return Some(self.emit_setter_assign(
@@ -617,7 +617,8 @@ impl Lowerer<'_> {
             .cloned()
             && self.library.is_none_or(|l| l.namespace() != ns)
         {
-            let _ = self.mutable_imports.insert((ns, setter.clone()));
+            let library = (ns, "Library".to_owned());
+            let _ = self.member_imports.insert((library, setter.clone()));
         }
         setter
     }

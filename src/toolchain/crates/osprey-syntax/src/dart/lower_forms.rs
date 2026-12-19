@@ -1706,21 +1706,6 @@ pub(super) fn arg_key(
         .unwrap_or_else(|| format!("_{}", *pos_idx))
 }
 
-pub(super) fn library_member_import(ns: &str, member: &str) -> Stmt {
-    Stmt::Import(osprey_ast::ImportDecl {
-        target: osprey_ast::ImportTarget {
-            namespace: osprey_ast::NamespaceName::Identifier(ns.to_owned()),
-            path: osprey_ast::SymbolPath::single("Library".to_owned()),
-        },
-        selection: osprey_ast::ImportSelection::Members(vec![osprey_ast::ImportMember {
-            name: member.to_owned(),
-            alias: None,
-        }]),
-        alias: None,
-        position: None,
-    })
-}
-
 pub(super) fn match_or_default(
     value: Expr,
     pattern: Pattern,

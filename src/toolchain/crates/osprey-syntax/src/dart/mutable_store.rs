@@ -1104,7 +1104,7 @@ impl Lowerer<'_> {
     ) -> Option<Expr> {
         let name = self.mutable_field_owner_class(target, field)?;
         let method = accessor(&name, GET, field);
-        self.record_mutable_import(&name, &method);
+        self.record_member_import(&name, &method);
         Some(Expr::MethodCall {
             target: Box::new(self.lower_expr(target)),
             method,
@@ -1113,18 +1113,22 @@ impl Lowerer<'_> {
         })
     }
 
-    pub(super) fn record_mutable_import(&mut self, class_name: &str, member: &str) {
-        let Some(ns) = self
+    pub(super) fn record_member_import(&mut self, class_name: &str, member: &str) {
+        let Some((ns, module)) = self
             .project
-            .and_then(|p| p.class_namespaces.get(class_name))
+            .and_then(|p| p.class_modules.get(class_name))
             .cloned()
         else {
             return;
         };
-        if self.library.is_some_and(|l| l.namespace() == ns) {
+        if self.namespace.as_deref() == Some(ns.as_str())
+            && self.module.as_deref() == Some(module.as_str())
+        {
             return;
         }
-        let _ = self.mutable_imports.insert((ns, member.to_owned()));
+        let _ = self
+            .member_imports
+            .insert(((ns, module), member.to_owned()));
     }
 
     /// Lower `obj.listField.add(x)` / `listField.add(x)` / `.clear()` on a mutable-store class.
@@ -1174,7 +1178,7 @@ impl Lowerer<'_> {
         };
         let full_method = accessor(&owner_class, kind, field_name);
         if external {
-            self.record_mutable_import(&owner_class, &full_method);
+            self.record_member_import(&owner_class, &full_method);
         }
         Some(Expr::MethodCall {
             target: Box::new(owner_expr),
@@ -1233,7 +1237,7 @@ impl Lowerer<'_> {
     ) -> Option<Expr> {
         let (owner_expr, field_name, owner_class) = self.resolve_mutable_field_target(target)?;
         let setter = accessor(&owner_class, SET, &field_name);
-        self.record_mutable_import(&owner_class, &setter);
+        self.record_member_import(&owner_class, &setter);
         let field_hint = self.expression_type_hint(target);
         Some(Expr::MethodCall {
             target: Box::new(owner_expr),
@@ -1254,8 +1258,8 @@ impl Lowerer<'_> {
         let (owner_expr, field_name, owner_class) = self.resolve_mutable_field_target(target)?;
         let getter = accessor(&owner_class, GET, &field_name);
         let setter = accessor(&owner_class, SET, &field_name);
-        self.record_mutable_import(&owner_class, &getter);
-        self.record_mutable_import(&owner_class, &setter);
+        self.record_member_import(&owner_class, &getter);
+        self.record_member_import(&owner_class, &setter);
         let recv_name = "__dart#mut_recv";
         let current = Expr::MethodCall {
             target: Box::new(Expr::Identifier(recv_name.to_owned())),
