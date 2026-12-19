@@ -136,6 +136,7 @@ MODULES = [
     ("LogicalTurn", True),
     ("LiteralCopyProofs", True),
     ("KnotProofs", True),
+    ("TraitProofs", False),
 ]
 on_disk = {str(p.relative_to(here))[:-5] for p in [*here.glob("*.lean"), *here.glob("probes/*.lean")]}
 missing = on_disk - {path for path, _ in MODULES}

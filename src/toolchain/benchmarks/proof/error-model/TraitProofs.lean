@@ -1,6 +1,7 @@
 /-
-Machine-checked core of the traits proposal (traits.md).
-Plain Lean 4, no Mathlib. Check with: lean traits.lean
+Machine-checked core of the traits proposal (docs/plans/language/traits.md).
+Plain Lean 4, no Mathlib. Every public theorem replays in Osprey's own kernel on
+gc, arc and wasm through verify_osprey_kernel.sh (`make _check_error_model_proofs`).
 Every theorem cites the proposal rule it supports.
 -/
 namespace TraitSoundness
@@ -389,13 +390,13 @@ def Holed.fill (f : Holed T) (a : T) : Nat × List T := (f.head, insertAt f.hole
 theorem insertAt_inj : ∀ (i : Nat) (a b : T) (xs ys : List T),
     i ≤ xs.length → i ≤ ys.length → insertAt i a xs = insertAt i b ys → a = b ∧ xs = ys
   | 0, a, b, xs, ys, _, _, h => by
-    simp [insertAt] at h; exact h
-  | i + 1, a, b, [], ys, hx, _, _ => by simp at hx
-  | i + 1, a, b, _ :: _, [], _, hy, _ => by simp at hy
+    injection h with h1 h2; exact ⟨h1, h2⟩
+  | i + 1, a, b, [], ys, hx, _, _ => absurd hx (Nat.not_succ_le_zero i)
+  | i + 1, a, b, _ :: _, [], _, hy, _ => absurd hy (Nat.not_succ_le_zero i)
   | i + 1, a, b, x :: xs, y :: ys, hx, hy, h => by
-    simp [insertAt] at h
-    have ih := insertAt_inj i a b xs ys (by simpa using hx) (by simpa using hy) h.2
-    exact ⟨ih.1, by rw [h.1, ih.2]⟩
+    injection h with hhead htail
+    have ih := insertAt_inj i a b xs ys (Nat.le_of_succ_le_succ hx) (Nat.le_of_succ_le_succ hy) htail
+    exact ⟨ih.1, by rw [hhead, ih.2]⟩
 
 /-- [TRAIT-CONTAINER-HOLE]: `impl c i` says the trait is implemented for head `c` with
 the hole at position `i`. When a head has at most one hole position, the equation
@@ -419,13 +420,18 @@ theorem hole_deterministic (impl : Nat → Nat → Prop)
       have := insertAt_inj _ a b fr gr hf hg hargs
       exact ⟨by rw [this.2], this.1⟩
 
+/-- Two type arguments for the example below. -/
+inductive Arg where
+  | int
+  | string
+
 /-- Without that rule the equation really is ambiguous, which is why an unconstrained
 `F<A> = Result<int, string>` is an error and not a guess: both `Result<_, string>` with
 `int` and `Result<int, _>` with `string` solve it. -/
 theorem hole_ambiguous_without_rule :
-    ∃ (f g : Holed String) (a b : String), f.fill a = g.fill b ∧ f ≠ g ∧ a ≠ b :=
-  ⟨⟨0, 0, ["string"]⟩, ⟨0, 1, ["int"]⟩, "int", "string", by decide,
-    (by intro h; cases h), by decide⟩
+    ∃ (f g : Holed Arg) (a b : Arg), f.fill a = g.fill b ∧ f ≠ g ∧ a ≠ b :=
+  ⟨⟨0, 0, [.string]⟩, ⟨0, 1, [.int]⟩, .int, .string, rfl,
+    (by intro h; cases h), (by intro h; cases h)⟩
 
 end Hole
 

@@ -203,7 +203,7 @@ The bigger change is to the pipeline, not the AST. Today `Stage::Static` effects
 
 **In plain English:** "sound" means the design cannot quietly do the wrong thing: a trait call always finds exactly one implementation, finding it always finishes, the result is the same whether the compiler treats it as an effect or as a direct call, a trait can never sneak in a side effect, and the code the compiler generates is well typed and means what you wrote. Every theorem below is stated in ordinary mathematics and proved in Lean, with the proof checked by Lean's kernel.
 
-[traits.lean](traits.lean) holds the proofs: plain Lean 4, no Mathlib, no `sorry`. `lean docs/plans/language/traits.lean` accepts it under Lean 4.25.0, and the theorems use no axioms beyond Lean's three standard ones (`propext`, `Quot.sound`, `Classical.choice`). Each theorem below names its Lean counterpart. The file is a model of the design, not of the Osprey compiler; [the last part](#what-the-proofs-do-not-cover) says exactly where the model stops.
+[TraitProofs.lean](../../../src/toolchain/benchmarks/proof/error-model/TraitProofs.lean) holds the proofs: plain Lean 4, no Mathlib, no `sorry`. `lean src/toolchain/benchmarks/proof/error-model/TraitProofs.lean` accepts it under Lean 4.25.0, `make _check_error_model_proofs` replays every theorem in Osprey's own proof kernel on gc, arc and wasm, and the theorems use no axioms beyond Lean's three standard ones (`propext`, `Quot.sound`, `Classical.choice`). Each theorem below names its Lean counterpart. The file is a model of the design, not of the Osprey compiler; [the last part](#what-the-proofs-do-not-cover) says exactly where the model stops.
 
 ### Theorem 1: a trait is an effect whose handler is a dictionary
 
@@ -494,6 +494,6 @@ Then the default $\mathsf{map}(m, f) = \mathsf{flatMap}(m,\, \lambda a.\, \maths
 - [ ] [TRAIT-SUPER], [TRAIT-DEFAULT], [TRAIT-ASSOC], [TRAIT-MULTI].
 - [ ] [TRAIT-DERIVE] as a macro, including `via`.
 - [ ] [TRAIT-LAWS]: kernel proofs for every prelude implementation, and generated property tests under `hm`.
-- [ ] Soundness: wire [traits.lean](traits.lean) into a proof gate when implementation starts, extend its model to everything listed in [What the proofs do not cover](#what-the-proofs-do-not-cover), and prove each compiler pass against it.
+- [ ] Soundness: [TraitProofs.lean](../../../src/toolchain/benchmarks/proof/error-model/TraitProofs.lean) already replays in Osprey's kernel (`make _check_error_model_proofs`); when implementation starts, extend its model to everything listed in [What the proofs do not cover](#what-the-proofs-do-not-cover), and prove each compiler pass against it.
 - [ ] [TRAIT-ROWS], after [EFFECTS-ROW-POLY] lands.
 - [ ] [TRAIT-FLAVORS]: Python, TypeScript and Dart lowerings, with diagnostics tested in every flavor.
