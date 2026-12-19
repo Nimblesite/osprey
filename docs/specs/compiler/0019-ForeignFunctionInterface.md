@@ -93,6 +93,38 @@ extern osprey_ffi_free (cell : Ptr) -> int    // release the cell
 extern osprey_ffi_null -> Ptr             // a NULL argument
 ```
 
+## Checked C memory [FFI-CHECKED-MEMORY]
+
+Use a typed cell when C writes a number or a record through an out-parameter. These native `extern` declarations have reserved prefixes. Choose a suffix for each binding, such as `offset` or `capture`. The compiler takes the element type from the signature. It uses the same alignment, field order and padding as a C value parameter. The suffix has no effect on the layout.
+
+| Declaration shape | What it does |
+| --- | --- |
+| `osprey_ffi_new_name(count: int, initial: T) -> Ptr` | Allocate a contiguous array and fill each element with `initial`. A single cell has count 1. Check for null before passing it to C. |
+| `osprey_ffi_read_name(p: Ptr, index: int) -> Result<T, string>` | Copy an element out of an Osprey allocation. |
+| `osprey_ffi_write_name(p: Ptr, index: int, value: T) -> bool` | Replace an element in an Osprey allocation. A refused write returns false and leaves the array unchanged. |
+| `osprey_ffi_borrow_name(p: Ptr, count: int, index: int) -> Result<T, string>` | Copy one element from a live C array with the stated element count. |
+
+Here `T` stands for a concrete [numeric type](#numeric-widths-ffi-numeric-width), `bool`, `Ptr` or a named C-compatible record. Use the exact C field types, including the underlying integer type of an enum. Read or replace a whole record, then access its fields in Osprey. A copied pointer field still borrows its pointee. For example, declare `osprey_ffi_borrow_capture` with return type `Result<Capture, string>` and pass the match's captures pointer, capture count and zero-based index before advancing the cursor.
+
+A null address, negative index, index at or beyond the count, or unrepresentable byte span fails the read. The runtime also checks the element width and actual extent of registered allocations. Allocation returns null for a nonpositive count, overflow or allocation failure. Release a successful allocation once with `osprey_ffi_free` after its last use. Freeing a foreign pointer is refused.
+
+**Foreign lifetime.** The binding must supply the true layout, a live pointer and a readable extent for a borrowed array. The runtime cannot infer these from an opaque C address or detect a wrong type of the same width. Keep C writes and destruction separate from reads. Never pass a freed pointer or count bytes as elements. The compiler copies through a private slot, so no address arithmetic is needed in Osprey. The normal `--no-ffi` restriction applies.
+
+```osprey-ml
+extern osprey_ffi_new_offset (count : int, initial : uint32) -> Ptr
+extern osprey_ffi_read_offset (cell : Ptr, index : int) -> Result<uint32, string>
+extern osprey_ffi_is_null (p : Ptr) -> int
+extern osprey_ffi_free (p : Ptr) -> int
+main () =
+    cell = osprey_ffi_new_offset (1, 42)
+    match osprey_ffi_is_null cell
+        0 =>
+            found = osprey_ffi_read_offset (cell, 0)
+            released = osprey_ffi_free cell
+            print "${found} ${released}"
+        _ => print "Allocation failed"
+```
+
 ## Callbacks and Effects [FFI-CALLBACKS]
 
 A named top-level function or capture-free lambda passed to `extern fn` lowers to a raw C code pointer. Captures are a compile error. Under [ERR-FIBER](../language/0011-LightweightFibersAndConcurrency.md#fibers-and-c-callbacks-err-fiber), a C callback handles its abort and `once` effects internally and rejects `div` in its row (proved in [`EffectRowSoundness.lean`](../../../src/toolchain/benchmarks/proof/error-model/EffectRowSoundness.lean) and [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `c_callback_rejects_control_and_div`). A foreign thread enters through a thunk that creates a fresh effect context.
