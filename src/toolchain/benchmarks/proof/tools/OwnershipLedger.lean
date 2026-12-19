@@ -423,4 +423,13 @@ theorem local_check_ends (slot destination : Slot) :
     step dead (.move slot destination) = none := by
   simp [List.foldlM, step, owned, dead]
 
+/-- [BUILTIN-LIST-CONCAT] Extending a shared prefix one borrowed element
+    at a time gives the same order as rebuilding, even for overlapping
+    views. The elements are arbitrary, including repeated owners (#511). -/
+theorem append_block_order {α : Type} (left block : List α) :
+    block.foldl (fun xs x => xs ++ [x]) left = left ++ block := by
+  induction block generalizing left with
+  | nil => exact (List.append_nil left).symm
+  | cons x xs ih => rw [List.foldl_cons, ih, List.append_assoc]; rfl
+
 end OwnershipLedger
