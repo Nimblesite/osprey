@@ -2,16 +2,16 @@
 mlTwins: manual
 layout: page
 title: "Flavors: write Osprey in the syntax you know"
-description: "Write Osprey in the syntax you know: Default, ML, Python or TypeScript today, with more on the way and your own syntax soon. Each is the same language with the same compiler, types and effects. Pick your syntax and use packages ported from your language's ecosystem."
+description: "Write Osprey in the syntax you know: Default, ML, Python, TypeScript or Dart today, with more on the way and your own syntax soon. Each is the same language with the same compiler, types and effects. Pick your syntax and use packages ported from your language's ecosystem."
 permalink: /docs/flavors/
-tags: [flavors, python, typescript, ml]
+tags: [flavors, python, typescript, dart, ml]
 ---
 
 {% from "native-capture.njk" import capture %}
 
 ## What a flavor is
 
-A **syntax flavor**, or flavor, is a way to write Osprey. Today you can write **Default**, **ML**, **Python** or **TypeScript**. The set is open: a **Dart** flavor, aimed at Flutter developers, is next, more are on the way, and soon you will be able to bring your own syntax or invent one.
+A **syntax flavor**, or flavor, is a way to write Osprey. Today you can write **Default**, **ML**, **Python**, **TypeScript** or **Dart**. The set is open: more are on the way, and soon you will be able to bring your own syntax or invent one.
 
 Every flavor is the same language. The compiler parses each one into the same syntax tree, then checks and builds it the same way. So:
 
@@ -119,9 +119,9 @@ In every flavor, drop a case from the `match` or `switch` and the program does n
 | ML | OCaml, Haskell, F# | `.ospml` | Osprey |
 | Python | typed Python | `.py` starting `# osprey: flavor=python` | NumPy, SciPy, PyTorch, Transformers, FastAPI and more |
 | TypeScript | TypeScript | `.ts` starting `// osprey: flavor=typescript`, or listed in `osprey.toml` | Express |
-| Dart | Dart, Flutter | coming | coming |
+| Dart | Dart 3, Flutter | `.dart` starting `// osprey: flavor=dart`, or listed in `osprey.toml` | [Osprey Flutter](https://github.com/Nimblesite/osprey-flutter) |
 
-The compiler picks the flavor from the file extension, the first-line marker, or `--flavor default|ml|python|typescript`. `osprey fmt` formats every flavor.
+The compiler picks the flavor from the file extension, the first-line marker, or `--flavor default|ml|python|typescript|dart`. `osprey fmt` formats every flavor.
 
 ## Mix flavors in a project
 
@@ -302,6 +302,62 @@ Not built yet: classes, exceptions, `async`/`await`, and object literals with no
 
 Its first port is [`@osprey/express`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/express), Express 5 in TypeScript flavor. The Express README example compiles unchanged. [Express on Osprey](/docs/tutorials/express-typescript/) serves it natively and measures it against Express on Node.js.
 
+## Dart flavor
+
+Dart flavor is Dart 3 syntax compiled by Osprey. There is no Dart VM, no `pub` and no garbage-collected Dart heap: a `.dart` file becomes the same syntax tree every other flavor becomes, then the same native binary. It exists so Flutter code can run on Osprey; the Flutter port is [Osprey Flutter](https://github.com/Nimblesite/osprey-flutter).
+
+```dart
+// osprey: flavor=dart
+class Counter {
+  int _count = 0;
+  int get count => _count;
+  set count(int value) {
+    _count = value;
+  }
+}
+
+void main() {
+  final counter = Counter();
+  counter.count = counter.count + 2;
+  print(counter.count); // 2
+}
+```
+
+### How Dart becomes Osprey
+
+Osprey has no objects, no mutation and no exceptions. Each Dart feature is rewritten into something Osprey does have:
+
+| You write in Dart | Osprey compiles it as |
+| --- | --- |
+| A class with only `final` fields | A record. Each method is a plain function whose first parameter is `this` |
+| A class whose fields change (a setter, `_count++`, `list[i] = v`) | A numbered slot in a store. The object is the slot's number; an effect handler holds the fields |
+| A static field or top-level variable that changes | One cell held by an effect handler |
+| `sealed class` and its subclasses | One union type; `switch` must cover every case |
+| `abstract class` with subclasses | One record holding the fields and a closure per method, so a call picks the subclass's method |
+| A class of only `static` members | A module |
+| `enum` | A union of plain cases |
+| A getter, setter or named constructor | The functions `Class_name`, `Class_set_name` and `Class_ctorName` |
+| `T?` and `null` | `Option<T>`: `Some` or `None` |
+| `throw` and `try`/`catch` | The `DartThrow` effect and a handler for it |
+| `State<W>` and `setState` | An effect that holds the state's fields between builds |
+| `async`, `await`, `Future<T>` | Dropped: the call has finished when it returns |
+| `int` `+ - *` | Wrapping arithmetic, as in Dart |
+
+### Calling Dart from another flavor
+
+A Dart library is an Osprey module: `import flutter::Widgets`, then `Widgets::build (…)`. Two effects reach the caller:
+
+- **`DartThrow`.** Dart code that can throw needs `handle dart_core::Errors::DartThrow` around it.
+- **Stores.** Dart objects that change live in stores. A `main` runs under every store automatically. Any other function the host calls, such as a C export, wraps its work in `dartRun`:
+
+```osprey-ml
+frame (tab : int) = dartRun (\() => Widgets::pickTab tab)
+```
+
+### What Dart flavor does not do yet
+
+The supported surface is listed, rule by rule, in the [Dart flavor specification](/spec/0057-dartflavorsyntax/). Open gaps are tracked as [Dart flavor issues](https://github.com/Nimblesite/osprey/issues?q=is%3Aissue+is%3Aopen+%22Dart+flavor%22).
+
 ## Converting between flavors
 
 A converter is planned: it will print a file in another flavor and refuse to write unless the result parses back to the same program. Until then, moving a file between flavors is a manual rewrite.
@@ -309,6 +365,6 @@ A converter is planned: it will print a file in another flavor and refuse to wri
 ## Specifications
 
 - [Language flavors](/spec/0023-languageflavors/): how every flavor lowers into the shared syntax tree.
-- [ML](/spec/0024-mlflavorsyntax/), [Python](/spec/0041-pythonflavorsyntax/) and [TypeScript](/spec/0054-typescriptflavorsyntax/) syntax.
+- [ML](/spec/0024-mlflavorsyntax/), [Python](/spec/0041-pythonflavorsyntax/), [TypeScript](/spec/0054-typescriptflavorsyntax/) and [Dart](/spec/0057-dartflavorsyntax/) syntax.
 - [Error handling](/docs/error-handling/): `Result`, `Error` and `try`.
 - [Osprey for AI agents](/docs/for-ai/): directives, commands and rejected constructs for coding agents.

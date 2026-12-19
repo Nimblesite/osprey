@@ -1264,6 +1264,7 @@ impl EntryHandlers {
     /// The function another flavor calls at a boundary the host enters, such
     /// as a C export: `dartRun (\() => work)` runs `work` under every handler
     /// a Dart `main` runs under, and hands back what it answers.
+    /// Implements [FLAVOR-DART-ENTRY].
     pub const RUNNER: &'static str = "dartRun";
 
     /// Prepares `program`, a source no Dart file declares. As `entry`, its

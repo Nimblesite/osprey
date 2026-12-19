@@ -2,7 +2,8 @@
 //! class with mutable state. The entry's `main` runs under every class store,
 //! as a Dart `main` does, and keeps its own result; what an uncaught Dart
 //! exception means is the entry's decision, made with one `DartThrow` handler.
-//! Implements [FLAVOR-DART-CELLS].
+//! A host boundary that is not `main` runs its Dart work under `dartRun`.
+//! Implements [FLAVOR-DART-CELLS] and [FLAVOR-DART-ENTRY].
 
 #[path = "common/launcher.rs"]
 mod launcher;
