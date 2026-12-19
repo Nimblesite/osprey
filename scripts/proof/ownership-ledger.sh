@@ -31,6 +31,8 @@ lent_field_not_freed propext
 lent_then_released propext, Quot.sound, Classical.choice
 lent_twice_released propext, Quot.sound, Classical.choice
 take_moves_owner propext
+fold_field_owner propext
+local_check_ends propext, Quot.sound
 taken_field_not_freed propext
 take_needs_no_loan propext
 taken_freed_once propext, Quot.sound

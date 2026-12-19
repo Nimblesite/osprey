@@ -406,4 +406,21 @@ theorem retained_text_lower_bound (bytes : Nat → Nat)
   | zero => exact Nat.le_refl _
   | succ n ih => exact Nat.le_trans (Nat.succ_le_succ ih) (grows n)
 
+/-- A private record lends its list to no observer. Each consuming append
+    takes the list and puts the owned result back before the next iteration.
+    The in-place branch keeps precisely the field's original owner (#508). -/
+theorem fold_field_owner (field appendSlot : Slot) (iterations : Nat) :
+    (List.replicate iterations [Action.move field appendSlot, .move appendSlot field]).flatten.foldlM
+      step (owned field) = some (owned field) := by
+  induction iterations with
+  | zero => rfl
+  | succ n ih => simp [List.replicate_succ, List.foldlM, step, ih]
+
+/-- The temporary status and payload are read before leaving the match.
+    Neither branch may move the local slot out after it ends (#512). -/
+theorem local_check_ends (slot destination : Slot) :
+    [Action.alloc slot, .read slot, .read slot, .free slot].foldlM step dead = some dead ∧
+    step dead (.move slot destination) = none := by
+  simp [List.foldlM, step, owned, dead]
+
 end OwnershipLedger

@@ -94,7 +94,7 @@ Tracking issue: #30.
 ## List loops [BUILTIN-LIST-APPEND]
 
 - [x] [#508](https://github.com/Nimblesite/osprey/issues/508) under [#565](https://github.com/Nimblesite/osprey/issues/565) — reuse private fold records and move the list field on append (8923a5560, regression 09a7b63b2).
-- [ ] [#512](https://github.com/Nimblesite/osprey/issues/512) — avoid allocating a transient Result in a validation loop.
+- [x] [#512](https://github.com/Nimblesite/osprey/issues/512) — keep immediately matched float validation results local (f4677e00d, regression ccadc5bbb).
 
 Root: [#619](https://github.com/Nimblesite/osprey/issues/619). The specs are [BUILTIN-LIST-APPEND] and [BUILTIN-LIST-GET](../../specs/runtime/0012-Built-InFunctions.md).
 
