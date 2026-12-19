@@ -8,5 +8,9 @@
 #define SIGPIPE 13
 #define SIGTERM 15
 typedef int sig_atomic_t;
+typedef struct {
+  pid_t si_pid;
+  int si_status;
+} siginfo_t;
 int kill(pid_t pid, int signal);
 #endif

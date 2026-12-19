@@ -16,6 +16,7 @@ extern int64_t fiber_set_deterministic_mode(bool enabled);
 extern void fiber_cleanup_results(void);
 extern int64_t fiber_await_process(int64_t process_id);
 extern void fiber_cleanup_process(int64_t process_id);
+extern int64_t fiber_kill_process(int64_t process_id);
 extern int64_t spawn_process_with_handler(const char *command,
                                           void (*handler)(int64_t, int64_t,
                                                           char *));

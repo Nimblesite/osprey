@@ -232,7 +232,7 @@ C_LIBS_json_runtime_tests = -pthread
 C_SRC_effects_runtime_tests = runtime/effects_runtime_tests.c runtime/effects_runtime.c runtime/effects_coro.c runtime/memory_arc.c runtime/gpu_runtime.c runtime/gpu_lifetime.c runtime/gpu_map_file.c runtime/gpu_elements.c $(FILE_RUNTIME_SRC) $(PROF_SRC)
 C_LIBS_effects_runtime_tests = -pthread
 C_SRC_builtins_runtime_tests = runtime/builtins_runtime_tests.c runtime/builtins_tap_tests.c runtime/random_entropy_tests.c runtime/term_tty_tests.c runtime/ffi_runtime.c runtime/random_runtime.c runtime/term_runtime.c runtime/test_runtime.c
-C_SRC_test_system_runtime = runtime/test_system_runtime.c runtime/test_system_failures.c $(RT_THREADS) $(C_TEST_MEMORY_SRC)
+C_SRC_test_system_runtime = runtime/test_system_runtime.c runtime/test_system_failures.c runtime/process_kill_tests.c $(RT_THREADS) $(C_TEST_MEMORY_SRC)
 C_LIBS_test_system_runtime = -pthread
 C_SRC_test_file_runtime = runtime/test_file_runtime.c $(FILE_RUNTIME_SRC) $(C_TEST_MEMORY_SRC)
 C_LIBS_test_file_runtime = -pthread
@@ -322,7 +322,7 @@ _test_gc_stack_root:
 C_COV_DIR ?= src/toolchain/compiler/bin/cov
 C_BUILD_TARGETS = $(addprefix _build_c_suite_,$(C_TEST_SUITES))
 C_TEST_TARGETS = $(addprefix _test_c_suite_,$(C_TEST_SUITES))
-C_ASAN_SUITES ?= fiber_runtime_tests http_runtime_tests net_runtime_tests websocket_runtime_tests file_server_tests memory_ownership_tests list_take_arc_tests python_bridge_arc_tests python_bridge_ownership_tests
+C_ASAN_SUITES ?= fiber_runtime_tests test_system_runtime http_runtime_tests net_runtime_tests websocket_runtime_tests file_server_tests memory_ownership_tests list_take_arc_tests python_bridge_arc_tests python_bridge_ownership_tests
 C_ASAN_BUILD_TARGETS = $(addprefix _build_c_asan_,$(C_ASAN_SUITES))
 C_ASAN_TEST_TARGETS = $(addprefix _test_c_asan_,$(C_ASAN_SUITES))
 .PHONY: _build_c_runtime_tests $(C_BUILD_TARGETS) $(C_TEST_TARGETS) $(C_ASAN_BUILD_TARGETS) $(C_ASAN_TEST_TARGETS)

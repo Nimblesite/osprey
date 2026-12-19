@@ -49,14 +49,10 @@ static void poll_process_output(ProcessResult *proc) {
     forward_ready_output(proc, &ready);
 }
 
-static void complete_process(ProcessResult *proc, int64_t code) {
-  pthread_mutex_lock(&proc->mutex);
-  proc->is_running = false;
-  proc->exit_code = code;
-  pthread_mutex_unlock(&proc->mutex);
+static void report_process_exit(ProcessResult *proc) {
   drain_process_output(proc);
   char text[32];
-  snprintf(text, sizeof(text), "%lld", (long long)code);
+  snprintf(text, sizeof(text), "%lld", (long long)proc->exit_code);
   process_event(proc, PROCESS_EXIT, text);
 }
 
@@ -66,14 +62,59 @@ static int64_t process_status_code(const ProcessResult *proc, int status) {
   return WIFSIGNALED(status) ? -1 : proc->exit_code;
 }
 
+// The shell has exited but is not reaped yet. Caller holds proc->mutex, so the
+// monitor cannot reap it between this look and the caller's decision.
+static bool process_leader_exited(pid_t pid) {
+  siginfo_t info;
+  memset(&info, 0, sizeof(info));
+  return waitid(P_PID, pid, &info, WEXITED | WNOHANG | WNOWAIT) == 0 && info.si_pid == pid;
+}
+
+// The reap happens under the record's mutex, as kill_process's signal does
+// [BUILTIN-PROCESS-KILL]: while is_running holds under that mutex the shell is
+// unreaped, so its pid, which is also its process group id, cannot have been
+// reused by an unrelated process. Whatever the shell left running in its
+// group ends before the reap, so the tree never outlives its shell
+// [BUILTIN-PROCESS-ORPHANS].
 static void poll_process_exit(ProcessResult *proc) {
   int status;
+  pthread_mutex_lock(&proc->mutex);
+  if (process_leader_exited(proc->pid))
+    (void)kill(-proc->pid, SIGKILL);
   pid_t result = waitpid(proc->pid, &status, WNOHANG);
-  if (result > 0)
-    complete_process(proc, process_status_code(proc, status));
-  else if (result < 0 && errno != EINTR)
-    // ECHILD: the host reaped the child, so its status is unavailable.
-    complete_process(proc, -1);
+  // ECHILD: the host reaped the child, so its status is unavailable.
+  bool done = result > 0 || (result < 0 && errno != EINTR);
+  if (done) {
+    proc->is_running = false;
+    proc->exit_code = result > 0 ? process_status_code(proc, status) : -1;
+    guard_release(proc->pid);
+  }
+  pthread_mutex_unlock(&proc->mutex);
+  if (done)
+    report_process_exit(proc);
+}
+
+
+// One SIGKILL to the group; true when it was refused.
+static bool group_kill_refused(pid_t pid) {
+  return kill(-pid, SIGKILL) != 0 && errno != ESRCH &&
+         !(errno == EPERM && process_leader_exited(pid));
+}
+
+// Ends the whole tree of a running process, reporting whether that was
+// refused: the shell leads its own process group, so one signal to the group
+// reaches every descendant that stayed in it. A group with nothing left to end
+// is not a refusal: Linux reports it as ESRCH, macOS as EPERM when only the
+// unreaped shell is left. macOS also says EPERM for a shell caught mid-exit,
+// before waitid sees it, so a refusal is retried for up to 50 ms before it
+// counts. Caller holds proc->mutex.
+static bool signal_process_tree(ProcessResult *proc) {
+  for (int tries = 0; tries < 50; tries++) {
+    if (!group_kill_refused(proc->pid))
+      return false;
+    usleep(1000);
+  }
+  return true;
 }
 
 static void *process_monitor_thread(void *arg) {
@@ -125,6 +166,8 @@ static int64_t prepare_process(ProcessResult *proc, const char *command) {
 }
 
 static void execute_process_child(const ProcessResult *proc) {
+  // Lead a new process group, so kill_process can end every descendant.
+  setpgid(0, 0);
   close(proc->stdout_pipe[0]);
   close(proc->stderr_pipe[0]);
   dup2(proc->stdout_pipe[1], STDOUT_FILENO);
@@ -139,15 +182,29 @@ static int64_t abandon_unmonitored_process(ProcessResult *proc) {
   close_pipe_pair(proc->stdout_pipe);
   close_pipe_pair(proc->stderr_pipe);
   // An unmonitored child that ignores TERM must not park process_mutex forever.
-  kill(proc->pid, SIGKILL);
+  // Its whole group goes, so nothing it started outlives the failed spawn.
+  kill(-proc->pid, SIGKILL);
   while (waitpid(proc->pid, NULL, 0) < 0 && errno == EINTR) {
   }
+  guard_release(proc->pid);
   processes[process_slot(proc->process_id)] = NULL;
   return abandon_process(proc, -5);
 }
 
+// A child nothing would end with this process is ended now: the spawn fails
+// rather than leave an orphan-to-be [BUILTIN-PROCESS-ORPHANS].
+static int64_t abandon_unguarded_process(ProcessResult *proc) {
+  osp_io_error_set("spawnProcess", "the child watchdog", errno);
+  close_pipe_pair(proc->stdout_pipe);
+  close_pipe_pair(proc->stderr_pipe);
+  kill(-proc->pid, SIGKILL);
+  while (waitpid(proc->pid, NULL, 0) < 0 && errno == EINTR) {
+  }
+  return abandon_process(proc, -6);
+}
+
 static int64_t launch_process(ProcessResult *proc) {
-  proc->pid = fork();
+  proc->pid = guard_fork();
   if (proc->pid == 0)
     execute_process_child(proc);
   if (proc->pid < 0) {
@@ -155,6 +212,12 @@ static int64_t launch_process(ProcessResult *proc) {
     close_pipe_pair(proc->stderr_pipe);
     return abandon_process(proc, -6);
   }
+  // The parent sets the group too, so it exists before the handle is returned
+  // even when the child has not run yet. EACCES means the child already exec'd,
+  // which it does only after setting the group itself.
+  setpgid(proc->pid, proc->pid);
+  if (!guard_child(proc->pid))
+    return abandon_unguarded_process(proc);
   processes[process_slot(proc->process_id)] = proc;
   // Callbacks allocate concurrently with the caller: lock the shared heap first.
   osp_mem_notify_multithreaded();

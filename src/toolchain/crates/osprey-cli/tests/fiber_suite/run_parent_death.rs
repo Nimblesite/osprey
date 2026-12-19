@@ -1,8 +1,7 @@
 //! A program never outlives the compiler that runs it, however that compiler was
 //! killed. [RUN-PARENT-DEATH]
 
-#[path = "../../../testkit.rs"]
-mod testkit;
+use crate::testkit;
 
 use std::io;
 use std::os::unix::process::CommandExt;

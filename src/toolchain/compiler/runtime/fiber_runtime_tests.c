@@ -429,7 +429,12 @@ void test_fiber_process_bridge(void) {
   assert(fiber_await_process(999999) == -1);
   int64_t ok = await_exit_code("true", 0);
   assert(fiber_await_process(ok) == -1); // cleaned up: id no longer resolves
+  assert(fiber_kill_process(ok) == -1 && fiber_kill_process(-1) == -1);
   (void)await_exit_code("sh -c 'exit 5'", 5);
+  // [BUILTIN-PROCESS-KILL] through the bridge: the kill lands, await reports -1.
+  int64_t slow = spawn_process_with_handler("sleep 60", fiber_proc_event_sink);
+  assert(slow > 0 && fiber_kill_process(slow) == 0 && fiber_await_process(slow) == -1);
+  fiber_cleanup_process(slow);
 }
 
 #include "fiber_runtime_spec_tests.h"

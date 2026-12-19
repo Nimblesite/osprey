@@ -45,10 +45,13 @@ struct ScanCtx<'a> {
     found: BTreeSet<(String, String)>,
 }
 
-/// Discover mutated `(class, field)` static fields and `("", name)` top-level variables.
+/// Discover mutated `(class, field)` static fields and `("", name)` top-level
+/// variables. A top-level variable holding a mutable-store object is a cell
+/// too, so its initializer runs once and every use sees that one object (#767).
 pub(super) fn collect_mutable_statics(
     files: &[(&DartFile, &[Comment])],
     classes: &BTreeMap<String, (usize, DartClass)>,
+    mutable_classes: &BTreeSet<String>,
 ) -> BTreeSet<(String, String)> {
     let top_vars = files
         .iter()
@@ -67,9 +70,22 @@ pub(super) fn collect_mutable_statics(
     for (file, _) in files {
         for decl in &file.decls {
             scan_decl(decl, &empty, &mut ctx);
+            if let DartDecl::Var(var) = decl
+                && holds_store_object(var, mutable_classes)
+            {
+                let _ = ctx.found.insert((String::new(), var.name.clone()));
+            }
         }
     }
     ctx.found
+}
+
+fn holds_store_object(var: &DartVar, mutable_classes: &BTreeSet<String>) -> bool {
+    let mut ty = super::hierarchy::top_var_inferred_type(var);
+    while let Some(DartType::Nullable(inner)) = ty {
+        ty = Some(*inner);
+    }
+    matches!(ty, Some(DartType::Named { name, .. }) if mutable_classes.contains(&name))
 }
 
 fn scan_decl(decl: &DartDecl, empty: &BTreeSet<String>, ctx: &mut ScanCtx<'_>) {

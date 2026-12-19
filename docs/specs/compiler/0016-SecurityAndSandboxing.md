@@ -16,7 +16,7 @@ that disabled it.
   modules and namespaces.
 
 The granular flags are independent. Process builtins (`spawnProcess`,
-`awaitProcess`, and `cleanupProcess`) have no granular flag and are disabled by
+`awaitProcess`, `killProcess`, and `cleanupProcess`) have no granular flag and are disabled by
 `--sandbox`.
 
 ## Network gates

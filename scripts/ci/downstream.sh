@@ -24,7 +24,16 @@ fi
 for name in "$@"; do
     dir="$root/target/downstream/$name"
     if [ ! -e "$dir/.git" ]; then
-        git clone --quiet --depth 1 --branch main "https://github.com/Nimblesite/$name.git" "$dir"
+        ok=false
+        for attempt in 1 2 3; do
+            rm -rf "$dir"
+            if git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=45 clone --quiet --depth 1 --branch main "https://github.com/Nimblesite/$name.git" "$dir"; then
+                ok=true
+                break
+            fi
+            [ "$attempt" -lt 3 ] && sleep 5
+        done
+        "$ok" || { echo "downstream: failed to clone $name after 3 attempts" >&2; exit 1; }
     elif [ -z "${CI:-}" ]; then
         git -C "$dir" fetch --quiet --depth 1 origin main
         git -C "$dir" reset --quiet --hard FETCH_HEAD

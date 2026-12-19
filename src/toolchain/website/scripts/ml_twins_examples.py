@@ -163,7 +163,7 @@ HAND_TWINS.update({
     **pages(["__jsonDecodeOpen", "__jsonDecodeClose", "__jsonNodeKind", "__jsonNodeFirst", "__jsonNodeEnd", "__jsonNodeKey", "__jsonNodeText", "__jsonNodeInt", "__jsonNodeFloat"], JSON_DECODE),
     **pages(["__jsonWriterOpen", "__jsonWriteRaw", "__jsonWriteString", "__jsonWriteInt", "__jsonWriteFloat", "__jsonWriterClose"], JSON_ENCODE),
     **pages(["jsonParse", "jsonGet", "jsonLength", "jsonFree"], JSON_DOCUMENT),
-    **pages(["spawnProcess", "awaitProcess", "cleanupProcess"], PROCESS),
+    **pages(["spawnProcess", "awaitProcess", "killProcess", "cleanupProcess"], PROCESS),
     **pages(["httpCreateClient", "httpCloseClient"], HTTP_CLIENT),
     **pages(["httpGet", "httpCreateServer", "httpListen", "httpStopServer"], http_example('toString (httpGet (client, "/", ""))')),
     "functions/httppost.md": http_example('toString (httpPost (client, "/", "hello", "Content-Type: text/plain"))'),

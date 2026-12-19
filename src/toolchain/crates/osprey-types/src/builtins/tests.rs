@@ -94,6 +94,10 @@ fn process_builtins_match_the_result_returning_runtime() {
         builtin_signature("cleanupProcess").as_deref(),
         Some("cleanupProcess : (int) -> Unit")
     );
+    assert_eq!(
+        builtin_signature("killProcess").as_deref(),
+        Some("killProcess : (int) -> Result<Unit, string>")
+    );
 }
 
 #[test]

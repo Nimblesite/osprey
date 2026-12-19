@@ -163,6 +163,7 @@ int64_t fiber_id(void *handle) {
 #if !defined(OSPREY_IOS) && !defined(OSPREY_ANDROID) && !defined(__wasi__)
 extern int64_t await_process(int64_t process_id);
 extern void cleanup_process(int64_t process_id);
+extern int64_t kill_process(int64_t process_id);
 
 int64_t fiber_await_process(int64_t process_id) {
   turn_give();
@@ -173,6 +174,10 @@ int64_t fiber_await_process(int64_t process_id) {
 
 // Clean up process resources
 void fiber_cleanup_process(int64_t process_id) { cleanup_process(process_id); }
+
+// Ends a process tree [BUILTIN-PROCESS-KILL]. It never blocks, so the fiber
+// keeps its turn.
+int64_t fiber_kill_process(int64_t process_id) { return kill_process(process_id); }
 #endif
 
 #endif

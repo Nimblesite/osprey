@@ -256,7 +256,7 @@ _test_compiler_proofs: $(PROOF_BATCH_TARGETS)
 # verification of emitted ownership, Perceus ARC runtime, ARC codegen, checked
 # arithmetic safety, and fiber lifetime code (requires mlir-translate & mlir-opt).
 # One target per gate, so CI splits them over jobs: make _test_gate_arc-ir-lean.
-IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean host-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean tco-inline-ir-lean
+IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean host-rules-ir-lean process-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean tco-inline-ir-lean
 .PHONY: $(IR_LEAN_GATES:%=_test_gate_%)
 _test_ir_lean_proofs: $(IR_LEAN_GATES:%=_test_gate_%)
 _test_gate_ir-lean: $(PROOF_BATCH_TARGETS)
@@ -267,6 +267,8 @@ _test_gate_ownership-runtime-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/ownership-runtime-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_host-rules-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/host-rules-ir-lean.sh "$(abspath $(BIN))"
+_test_gate_process-rules-ir-lean: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/process-rules-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_arc-codegen-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/arc-codegen-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_safety-ir-lean: $(PROOF_BATCH_TARGETS)
@@ -412,6 +414,13 @@ endef
 # [ERR-MODEL-SEVEN] Replay every error-model Lean proof in the GC, ARC and wasm32
 # kernels, require each to reject its mutants, and require named theorems for all
 # twelve rules (src/toolchain/benchmarks/proof/error-model/rule_coverage.sh).
+# [MATH-CODE-ORACLE] Every tracked .lean file outside the proof corpora is a math source:
+# Lean must accept it and compute the same bits as the generated Osprey modules. A Lean
+# proof file belongs under src/toolchain/benchmarks/proof/, never under docs/.
+.PHONY: _test_math_oracle
+_test_math_oracle:
+	python3 scripts/math/math-oracle.py --compiler "$(abspath $(BIN))"
+
 .PHONY: _check_error_model_proofs
 _check_error_model_proofs: $(PROOF_BATCH_TARGETS)
 	bash src/toolchain/benchmarks/proof/error-model/verify_osprey_kernel.sh

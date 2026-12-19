@@ -112,6 +112,7 @@ pub(crate) const PROCESS_FNS: &[&str] = &[
     "spawnProcess",
     "awaitProcess",
     "cleanupProcess",
+    "killProcess",
     "runArgv",
     "runStatus",
     "runStdout",

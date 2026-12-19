@@ -74,6 +74,20 @@ int select(int count, fd_set *readable, fd_set *writable, fd_set *failed, struct
   UNSUPPORTED("select");
 }
 
+int waitid(int idtype, pid_t id, siginfo_t *info, int options) {
+  (void)idtype;
+  (void)id;
+  (void)info;
+  (void)options;
+  UNSUPPORTED("waitid");
+}
+
+int setpgid(pid_t pid, pid_t group) {
+  (void)pid;
+  (void)group;
+  UNSUPPORTED("setpgid");
+}
+
 int kill(pid_t pid, int signal) {
   (void)pid;
   (void)signal;

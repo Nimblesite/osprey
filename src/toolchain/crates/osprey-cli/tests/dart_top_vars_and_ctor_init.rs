@@ -1,5 +1,6 @@
 //! E2E regression tests for Dart mutable top-level variables (#739) and
-//! constructor initializer arithmetic over `this.` formals (#742).
+//! constructor initializer arithmetic over `this.` formals (#742), and top-level
+//! `final`s that hold one mutable object (#767).
 
 #[path = "common/repo_root.rs"]
 mod repo_root;
@@ -118,6 +119,67 @@ void main() {
     Ok(())
 }
 
+/// #767: a top-level `final` holding a mutable object is one object, as in
+/// Dart: every write through the name lands on it (stock Dart prints the same).
+#[test]
+fn top_level_final_mutable_objects_keep_every_write_under_gc_and_arc() -> Checked {
+    let dir = repo_root::repo_root().join(format!(
+        "target/dart-top-vars-tests/{}-final-objects",
+        std::process::id()
+    ));
+    drop(fs::remove_dir_all(&dir));
+    fs::create_dir_all(&dir)?;
+    let file = dir.join("main.dart");
+    fs::write(
+        &file,
+        r"// osprey: flavor=dart
+class Counter {
+  int count = 0;
+  void bump() { count = count + 1; }
+}
+class Queue {
+  List<int> items = [];
+  int total = 0;
+  void push(int n) { items.add(n); total += n; }
+}
+final Counter counter = Counter();
+final inferred = Counter();
+final Counter seeded = Counter()..count = 40;
+final Queue queue = Queue();
+const int limit = 3;
+void bumpBoth() {
+  counter.bump();
+  inferred.bump();
+}
+int readCount() => counter.count;
+void main() {
+  counter.bump();
+  counter.bump();
+  print(counter.count);
+  bumpBoth();
+  print('${readCount()} ${inferred.count}');
+  for (var i = 0; i < limit; i++) {
+    inferred.bump();
+  }
+  inferred.count += 10;
+  seeded.bump();
+  seeded.count = seeded.count * 2;
+  print('${inferred.count} ${seeded.count}');
+  queue.push(5);
+  queue.push(7);
+  print('${queue.items.length} ${queue.total}');
+  print(queue.items);
+  final alias = counter;
+  alias.bump();
+  print('${counter.count} ${alias.count}');
+}
+",
+    )?;
+    assert_prints(&file, "2\n3 1\n14 82\n2 12\n[5, 7]\n4 4")?;
+    drop(fs::remove_dir_all(&dir));
+    Ok(())
+}
+
 #[test]
 fn top_level_mutable_vars_work_across_libraries_and_barrels_under_gc_and_arc() -> Checked {
     let dir = repo_root::repo_root().join(format!(
@@ -137,6 +199,12 @@ int get secret => _secret;
 set secret(int v) { _secret = v < 0 ? 0 : v; }
 int shared = 1;
 void bumpShared(int d) { shared += d; }
+class Tally {
+  int hits = 0;
+  void hit() { hits++; }
+}
+final Tally tally = Tally();
+void hitTally() { tally.hit(); }
 ",
     )?;
     fs::write(dir.join("lib/barrel.dart"), "export 'state.dart';\n")?;
@@ -149,10 +217,14 @@ void main() {
   shared = 10;
   bumpShared(7);
   print('$secret $shared');
+  hitTally();
+  tally.hit();
+  hitTally();
+  print(tally.hits);
 }
 ",
     )?;
-    assert_prints(&dir, "30 17")?;
+    assert_prints(&dir, "30 17\n3")?;
     drop(fs::remove_dir_all(&dir));
     Ok(())
 }

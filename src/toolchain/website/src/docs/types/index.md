@@ -28,7 +28,7 @@ A 64-bit signed integer type. Can represent whole numbers from -9,223,372,036,85
 
 ## [Process handle (int)](processhandle/)
 
-`spawnProcess` returns an integer process ID inside Result. Use it to wait for completion and release runtime resources; the callback receives output and exit events.
+`spawnProcess` returns an integer process ID inside Result. Use it to wait for completion, end a hung process with `killProcess`, and release runtime resources; the callback receives output and exit events.
 
 ## [String](string/)
 
