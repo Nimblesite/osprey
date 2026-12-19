@@ -38,6 +38,14 @@ impl ProjectIndex {
         if !self.shared_cast_layout(source, target, &root, shadowed) {
             return Err("vtable casts across different or unresolved receiver layouts");
         }
+        if !self.same_family_view(source, target, &root) {
+            // A sibling instantiation (`Named` is `Animation<String>`): the
+            // cast always throws, as in Dart (#755).
+            return match closed_subtype(self, source, target) {
+                Some(false) => Ok(Some(Vec::new())),
+                _ => Err("vtable casts across different or unresolved receiver layouts"),
+            };
+        }
         if closed_subtype(self, source, target) == Some(true) {
             return Ok(None);
         }
@@ -77,6 +85,18 @@ impl ProjectIndex {
         {
             return false;
         }
+        // Both views are the family root: one record layout, whatever type
+        // arguments each instantiates it with.
+        let source_view = self.instantiated_supertype(source, root);
+        let target_view = self.instantiated_supertype(target, root);
+        matches!((source_view, target_view), (
+            Some(DartType::Named { name: source, .. }),
+            Some(DartType::Named { name: target, .. }),
+        ) if source == target)
+    }
+
+    /// Whether `source` and `target` instantiate the family root alike.
+    fn same_family_view(&self, source: &DartType, target: &DartType, root: &str) -> bool {
         let source_view = self.instantiated_supertype(source, root);
         let target_view = self.instantiated_supertype(target, root);
         matches!((source_view, target_view), (Some(source), Some(target))
@@ -426,6 +446,10 @@ impl Lowerer<'_> {
             Err(construct) => return self.unlowered(construct, pos),
         };
         let value = self.lower_expr(expr);
+        if members.as_ref().is_some_and(Vec::is_empty) {
+            self.raises_null_check = true;
+            return cast_failure(value, ty);
+        }
         let bind = Stmt::Let {
             name: CAST_BINDER.to_owned(),
             mutable: false,
@@ -703,15 +727,20 @@ pub(super) fn discard_and_bool(value: Expr, answer: bool) -> Expr {
     }
 }
 
-fn cast_guard(value: Expr, members: Vec<String>, ty: &DartType, pos: Position) -> Stmt {
+/// Dart's failed-cast error for `value` at `ty`.
+fn cast_failure(value: Expr, ty: &DartType) -> Expr {
     let target = super::receiver_witness::witness_key(ty).unwrap_or_else(|| dart_type_string(ty));
-    let failure = nullable::raise_string(Expr::InterpolatedStr(vec![
+    nullable::raise_string(Expr::InterpolatedStr(vec![
         InterpolatedPart::Text("type '".to_owned()),
-        InterpolatedPart::Expr(runtime_type_of(value.clone())),
+        InterpolatedPart::Expr(runtime_type_of(value)),
         InterpolatedPart::Text(format!(
             "' is not a subtype of type '{target}' in type cast"
         )),
-    ]));
+    ]))
+}
+
+fn cast_guard(value: Expr, members: Vec<String>, ty: &DartType, pos: Position) -> Stmt {
+    let failure = cast_failure(value.clone(), ty);
     let guard = crate::desugar::bool_match(
         matches_runtime_type(value, members, false),
         super::lower_expr::unit_expr(),

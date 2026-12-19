@@ -1,4 +1,4 @@
-use super::assert_dart_project;
+use super::{assert_dart_project, assert_flavored_output};
 
 const FILES: &[(&str, &str)] = &[
     (
@@ -173,7 +173,7 @@ fn dart_this_vtable_cast_and_nullable_scalar_is_tests() -> Result<(), Box<dyn st
 /// leaves it nullable.
 #[test]
 fn dart_if_null_fills_promote_nullable_locals_and_parameters() {
-    super::effect_execution::assert_flavored_output(
+    assert_flavored_output(
         "dart_if_null_fills_promote",
         "dart",
         r"
@@ -218,5 +218,63 @@ void main() {
   print(total([1, 5, 2, 0]));
 }",
         "2.0 4.0\n8 3\nfilling\nhi WORLD\nhi ANN\n5 null 3\n27\n",
+    );
+}
+
+/// #755: `this as Animation<double>` in a generic abstract base whose
+/// subclasses instantiate it differently: both share the family's record, so
+/// the cast checks the runtime type; a sibling instantiation (`Named` is an
+/// `Animation<String>`) always throws Dart's cast error.
+#[test]
+fn dart_this_casts_across_sibling_instantiations_check_at_runtime() {
+    assert_flavored_output(
+        "dart_sibling_instantiation_casts",
+        "dart",
+        r"
+abstract class Animatable<T> {
+  T transform(double t);
+  T at(Animation<double> parent) => transform(parent.value);
+}
+
+class Doubler extends Animatable<double> {
+  @override
+  double transform(double t) => t * 2;
+}
+
+abstract class Animation<T> {
+  const Animation();
+  T get value;
+  double driveDouble(Animatable<double> child) {
+    return child.at(this as Animation<double>);
+  }
+}
+
+class Fixed extends Animation<double> {
+  const Fixed(this.v);
+  final double v;
+  @override
+  double get value => v;
+}
+
+class Named extends Animation<String> {
+  Named(this.name, this.size);
+  final String name;
+  final int size;
+  @override
+  String get value => name;
+}
+
+void main() {
+  print(Fixed(-1.5).driveDouble(Doubler()));
+  print(Fixed(0.0).value + Named('xyz', 3).size);
+  print(Fixed(21.0).driveDouble(Doubler()));
+  print(Named('a', 1).value);
+  try {
+    print(Named('b', 2).driveDouble(Doubler()));
+  } catch (e) {
+    print('$e');
+  }
+}",
+        "-3.0\n3.0\n42.0\na\ntype 'Named' is not a subtype of type 'Animation<double>' in type cast\n",
     );
 }
