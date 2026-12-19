@@ -332,6 +332,31 @@ pub(crate) fn owning_fold<T>(
     emitted
 }
 
+/// A direct fold insert may also read its input through helper functions
+/// whose parameters the view analysis proved cannot escape (#619).
+fn borrowing_insert(cg: &Codegen, params: &[Parameter], body: &Expr) -> Option<usize> {
+    let call = unwrap_block(body);
+    let Expr::Call {
+        arguments,
+        named_arguments,
+        ..
+    } = call
+    else {
+        return None;
+    };
+    let [source @ Expr::Identifier(name), element] = arguments.as_slice() else {
+        return None;
+    };
+    if name != &params.first()?.name
+        || !named_arguments.is_empty()
+        || !inserts(crate::expr::callee_name(call)?)
+        || !builtins_stand(cg)
+    {
+        return None;
+    }
+    crate::arc::fold_element_borrows(cg, element, name, params).then(|| site(source))
+}
+
 fn own_fold(cg: &mut Codegen, seed: &Expr, parameters: &[Parameter], body: &Expr) -> Vec<usize> {
     let names: BTreeSet<&str> = parameters.iter().map(|p| p.name.as_str()).collect();
     match parameters {
@@ -341,7 +366,13 @@ fn own_fold(cg: &mut Codegen, seed: &Expr, parameters: &[Parameter], body: &Expr
             if let Some(at) = record::source(cg, seed, parameters, body) {
                 return remember(cg, vec![at]);
             }
-            own(cg, &accumulator.name, body, None)
+            let sites = own(cg, &accumulator.name, body, None);
+            if sites.is_empty()
+                && let Some(at) = borrowing_insert(cg, parameters, body)
+            {
+                return remember(cg, vec![at]);
+            }
+            sites
         }
         _ => Vec::new(),
     }

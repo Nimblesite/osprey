@@ -189,11 +189,23 @@ impl<'ctx> Reads<'ctx> {
             _ => "",
         };
         match arguments {
-            [Expr::Identifier(list), element] if inserts(builtin) => {
+            [source @ Expr::Identifier(list), element] if inserts(builtin) => {
                 self.add(list, 1);
+                // An owned insert has already proved that every intermediate read
+                // ends before the move. Keep all other argument reads.
+                let prior = self.most.get(list).copied().filter(|_| {
+                    self.cg.is_some_and(|cg| {
+                        cg.tail
+                            .owned_inserts
+                            .contains_key(&crate::tco::accumulator::site(source))
+                    })
+                });
                 self.growing.push(list.clone());
                 self.visit(element);
                 drop(self.growing.pop());
+                if let Some(count) = prior {
+                    let _ = self.most.insert(list.clone(), count);
+                }
             }
             [Expr::Identifier(list), rest @ ..]
                 if reads_list(builtin) && self.growing.contains(list) =>

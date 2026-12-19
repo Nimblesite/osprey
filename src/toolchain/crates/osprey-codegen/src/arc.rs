@@ -528,6 +528,6 @@ pub(crate) use scrutinee::{
 pub(crate) use takes::note_field;
 pub(crate) use unwind::{instrument as instrument_unwind, program_has_control};
 pub(crate) use views::{
-    expr_non_escaping, infer as infer_non_escaping_params, is_non_escaping_param, returns_rodata,
-    NonEscapingParams,
+    expr_non_escaping, fold_element_borrows, infer as infer_non_escaping_params,
+    is_non_escaping_param, returns_rodata, NonEscapingParams,
 };
