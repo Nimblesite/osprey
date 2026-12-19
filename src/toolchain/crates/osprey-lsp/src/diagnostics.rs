@@ -109,6 +109,9 @@ fn analyze_every_rule(
     strategy: &str,
 ) -> Analysis {
     let snapshot = cache.sources(path, vfs, Some(source));
+    if snapshot.is_none() && crate::workspace::stock_dart(Path::new(path), source) {
+        return Vec::new().into();
+    }
     let view = snapshot
         .as_ref()
         .and_then(|result| result.as_ref().ok())

@@ -137,8 +137,18 @@ pub(crate) struct SourceCache {
     /// The latest loaded project roots, newest first.
     recent: VecDeque<PathBuf>,
     opened: BTreeSet<PathBuf>,
+    /// Each Dart project's last batch: its inputs and what they parsed to.
+    batches: BTreeMap<PathBuf, Batch>,
     #[cfg(test)]
     pub(crate) parses: usize,
+}
+
+/// A project's sources parsed together, as the CLI parses a project with
+/// Dart files: each Dart library sees its package siblings (#760).
+#[derive(Debug)]
+struct Batch {
+    texts: Vec<(PathBuf, String)>,
+    results: Vec<Result<SourceFile, Vec<ProjectError>>>,
 }
 
 impl SourceCache {
@@ -206,6 +216,12 @@ impl SourceCache {
         let paths = self.members(root, current, &config, paths);
         let mut sources = Sources::new(root, config);
         self.retain(root, &sources.config, &paths);
+        if holds_dart(&paths, &sources.config) {
+            self.add_batch(root, &mut sources, paths, |path| {
+                live_text(path, current, text, vfs)
+            });
+            return sources;
+        }
         for path in paths {
             let live = live_text(&path, current, text, vfs);
             self.add(&mut sources, path, live);
@@ -213,26 +229,67 @@ impl SourceCache {
         sources
     }
 
+    /// Every source of `root`'s project parsed in one batch, reusing the last
+    /// batch while no text changed.
+    fn add_batch(
+        &mut self,
+        root: &Path,
+        sources: &mut Sources,
+        paths: Vec<PathBuf>,
+        live: impl Fn(&Path) -> Option<String>,
+    ) {
+        let mut texts = Vec::new();
+        for path in paths {
+            match live(&path).map_or_else(|| read(&path), Ok) {
+                Ok(text) => texts.push((path, text)),
+                Err(errors) => sources.errors.extend(errors),
+            }
+        }
+        let cached = self.batches.get(root).filter(|batch| batch.texts == texts);
+        let results = if let Some(batch) = cached {
+            batch.results.clone()
+        } else {
+            let results = osprey_project::parse_texts(texts.clone(), &sources.config);
+            let batch = Batch {
+                texts,
+                results: results.clone(),
+            };
+            drop(self.batches.insert(root.to_path_buf(), batch));
+            results
+        };
+        for result in results {
+            match result {
+                Ok(file) => sources.files.push(file),
+                Err(errors) => sources.errors.extend(errors),
+            }
+        }
+    }
+
     fn members(
         &self,
         root: &Path,
         current: &Path,
         config: &ProjectConfig,
-        mut paths: Vec<PathBuf>,
+        discovered: Vec<PathBuf>,
     ) -> Vec<PathBuf> {
-        paths.extend(
-            self.opened
-                .iter()
-                .map(PathBuf::as_path)
-                .chain(std::iter::once(current))
-                .filter(|path| config.contains_source(root, path))
-                .map(Path::to_path_buf),
-        );
+        // The editor's spelling of a file comes first, so it is the one kept.
+        let editor = self
+            .opened
+            .iter()
+            .map(PathBuf::as_path)
+            .chain(std::iter::once(current))
+            .filter(|path| config.contains_source(root, path))
+            .map(Path::to_path_buf);
         // `source_roots = ["../model"]` discovers `generate/../model/m.osp`
-        // while the editor opened `model/m.osp`: one file, listed once.
-        let mut paths: Vec<PathBuf> = paths.iter().map(|path| lexical(path)).collect();
+        // while the editor opened `model/m.osp`, and a symlinked folder
+        // (`/var`, `/private/var`) names one file twice: listed once.
+        let mut seen = HashSet::new();
+        let mut paths: Vec<PathBuf> = editor
+            .chain(discovered)
+            .map(|path| lexical(&path))
+            .filter(|path| seen.insert(canonical_or_given(path)))
+            .collect();
         paths.sort();
-        paths.dedup();
         paths
     }
 
@@ -309,6 +366,7 @@ impl SourceCache {
         };
         self.disk.retain(keep);
         self.live.retain(keep);
+        self.batches.retain(|root, _| kept.contains(root));
     }
 
     /// The project roots whose memory stays: each open document's own
@@ -337,6 +395,14 @@ impl SourceCache {
                 .map(|(root, _)| root.clone())
         })
     }
+}
+
+/// Whether a project parses its sources as one batch: it holds Dart files.
+fn holds_dart(paths: &[PathBuf], config: &ProjectConfig) -> bool {
+    config.flavor == Some(Flavor::Dart)
+        || paths
+            .iter()
+            .any(|path| path.extension().is_some_and(|ext| ext == "dart"))
 }
 
 fn read(path: &Path) -> Result<String, Vec<ProjectError>> {
