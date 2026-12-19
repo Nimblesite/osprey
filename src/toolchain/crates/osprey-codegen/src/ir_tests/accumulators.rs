@@ -170,3 +170,24 @@ fn both_native_flavors_own_the_same_loops() {
     );
     assert_eq!(owned(&ir), (1, 0), "{ir}");
 }
+
+#[test]
+fn fresh_record_fold_moves_its_list_and_reuses_the_record() {
+    for (seed, expected) in [("Held(y = 0.0, out = [])", 1), ("initial", 0)] {
+        let ir = ml_module(&format!(r"type Held =
+    y : float
+    out : List<float>
+
+step (h, x) =
+    y = h.y + 0.01 * (x - h.y)
+    h(y = y, out = listAppend h.out y)
+
+render (input, initial) = length (foldList (input, {seed}, step)).out
+
+main () = print (toString (render ([1.0, 2.0], Held(y = 0.0, out = []))))
+"));
+        let body = ir.split("call i64 @osprey_list_length(").nth(1).expect("fold").split("\n}").next().expect("body");
+        assert_eq!(owned(body), (expected, 0), "{body}");
+        assert_eq!(body.matches("call i8* @osp_alloc_tagged_noinit").count(), 1 - expected, "{body}");
+    }
+}
