@@ -8,6 +8,9 @@ mod bounded;
 mod bounded_program;
 #[path = "common/repo_root.rs"]
 mod repo_root;
+#[cfg(unix)]
+#[path = "../../testkit.rs"]
+mod testkit;
 
 #[cfg(unix)]
 #[path = "fiber_suite/children_die_with_parent.rs"]

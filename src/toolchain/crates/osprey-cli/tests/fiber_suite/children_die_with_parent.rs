@@ -1,8 +1,7 @@
 //! Every process an Osprey program starts ends with that program, however the
 //! program was ended, SIGKILL included. [BUILTIN-PROCESS-ORPHANS] (#770)
 
-#[path = "../../../testkit.rs"]
-mod testkit;
+use crate::testkit;
 
 use std::io;
 use std::os::unix::process::CommandExt;

@@ -275,6 +275,7 @@ static void t_win_spawn_thread_failure(const char *exe) {
   DWORD before = ws_handle_count();
   ws_capture_child = 1;
   ws_observed_child = NULL;
+  ws_observed_job = NULL;
   ws_fail_thread = 0;
   assert(spawn_process_with_handler(cmd, ws_handler) == -5);
   ws_capture_child = 0;
@@ -284,6 +285,9 @@ static void t_win_spawn_thread_failure(const char *exe) {
   assert(GetExitCodeProcess(ws_observed_child, &code) != 0 && code == 1);
   CloseHandle(ws_observed_child);
   ws_observed_child = NULL;
+  // The seam's duplicate of the job is the test's own handle, not a leak.
+  assert(ws_observed_job != NULL && CloseHandle(ws_observed_job));
+  ws_observed_job = NULL;
   assert(ws_handle_count() == before && await_process(spent) == -1);
 }
 

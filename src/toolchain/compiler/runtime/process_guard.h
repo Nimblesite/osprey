@@ -26,8 +26,6 @@ static void guard_release(pid_t group) { (void)group; }
 #include <spawn.h>
 #include <sys/socket.h>
 
-extern char **environ;
-
 // Live guarded groups: spawnProcess's 1000 slots plus concurrent runArgv runs.
 #define GUARD_MAX 4096
 
@@ -43,6 +41,8 @@ static char guard_script[] =
     "esac; done; "
     "for g in $L; do kill -s KILL -- \"-$g\" 2>/dev/null; done ) <&3 3<&- &";
 static char guard_shell[] = "sh";
+// The watchdog runs only shell builtins, so it needs no environment.
+static char *guard_env[] = {NULL};
 static char guard_dash_c[] = "-c";
 
 static pthread_mutex_t guard_mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -82,7 +82,7 @@ static int guard_spawn(int input, pid_t *pid) {
   posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETPGROUP);
   posix_spawnattr_setpgroup(&attributes, 0);
   char *argv[] = {guard_shell, guard_dash_c, guard_script, NULL};
-  int failed = posix_spawn(pid, "/bin/sh", &actions, &attributes, argv, environ);
+  int failed = posix_spawn(pid, "/bin/sh", &actions, &attributes, argv, guard_env);
   posix_spawn_file_actions_destroy(&actions);
   posix_spawnattr_destroy(&attributes);
   return failed;
