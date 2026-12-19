@@ -254,6 +254,8 @@ __attribute__((noinline)) static void make_layout_pair(
   *ignored_out = (uintptr_t)ignored ^ HIDE_MASK;
 }
 
+static void t_tagged_raw_and_zero_mask_are_leaves(void);
+
 void t_layout_allocation_matches_set_layout(void) {
   volatile uintptr_t holder = 0, traced = 0, ignored = 0;
   make_layout_pair(&holder, &traced, &ignored);
@@ -273,6 +275,44 @@ void t_layout_allocation_matches_set_layout(void) {
     memset(zeroed, 0xA5, size);
     CHECK(osp_gc_alloc_layout(size, OSP_MEM_RAW, 0) != NULL);
   }
+  t_tagged_raw_and_zero_mask_are_leaves();
+}
+
+// (#516) osp_alloc_tagged stamps GC_LEAF directly for OSP_MEM_RAW and zero-mask
+// record layouts so scalar records are never traced, while non-zero masks trace.
+static uintptr_t tagged_victim_for(int64_t meta, int noinit) {
+  char *victim = osp_alloc_tagged(7, OSP_MEM_STRING);
+  void **holder = noinit ? osp_alloc_tagged_noinit(2 * WORD, meta)
+                         : osp_alloc_tagged(2 * WORD, meta);
+  CHECK(victim && holder);
+  memcpy(victim, "victim", 7);
+  holder[0] = victim;
+  holder[1] = NULL;
+  osp_mem_immortal(holder);
+  return (uintptr_t)victim ^ HIDE_MASK;
+}
+
+__attribute__((noinline)) static void make_tagged_leaves(volatile uintptr_t out[5]) {
+  out[0] = tagged_victim_for(OSP_MEM_RAW, 0);
+  out[1] = tagged_victim_for(OSP_MEM_LAYOUT(0), 0);
+  out[2] = tagged_victim_for(OSP_MEM_LAYOUT_DIRECT(0), 1);
+  out[3] = tagged_victim_for(OSP_MEM_LAYOUT(1), 0);
+  out[4] = tagged_victim_for(OSP_MEM_PTR_ARRAY, 1);
+}
+
+static void t_tagged_raw_and_zero_mask_are_leaves(void) {
+  volatile uintptr_t victims[5] = {0};
+  make_tagged_leaves(victims);
+  scrub_stack();
+  (void)alloc_churn(100000, 48);
+  scrub_stack();
+  osp_collect();
+  osp_collect();
+  CHECK(osp_mem_string_length((const char *)(victims[0] ^ HIDE_MASK)) == -1);
+  CHECK(osp_mem_string_length((const char *)(victims[1] ^ HIDE_MASK)) == -1);
+  CHECK(osp_mem_string_length((const char *)(victims[2] ^ HIDE_MASK)) == -1);
+  CHECK(osp_mem_string_length((const char *)(victims[3] ^ HIDE_MASK)) == 6);
+  CHECK(osp_mem_string_length((const char *)(victims[4] ^ HIDE_MASK)) == 6);
 }
 
 // (#516) Every small size class (16..1024) maps cell bases exactly via reciprocal
