@@ -394,3 +394,82 @@ void main() {
         "7\n7 3 15 30\n1 2 1\n",
     );
 }
+
+const CLASH_FILES: &[(&str, &str)] = &[
+    (
+        "osprey.toml",
+        r#"[project]
+name = "clash_tests"
+source_roots = ["lib"]
+dart_sources = ["lib/hct.dart", "lib/scheme.dart", "lib/main.dart"]
+default_namespace = "clash_tests"
+entry = "lib/main.dart"
+"#,
+    ),
+    (
+        "lib/hct.dart",
+        r"// osprey: namespace=pkg
+// osprey: module=Hct
+
+/// A color.
+class Hct {
+  /// Hue.
+  final double hue;
+
+  /// A color with [hue].
+  const Hct(this.hue);
+}
+",
+    ),
+    (
+        "lib/scheme.dart",
+        r"// osprey: namespace=pkg
+// osprey: module=Scheme
+
+import 'hct.dart';
+
+/// A scheme.
+class Scheme {
+  /// Its source.
+  final Hct source;
+
+  /// Its accents.
+  final List<Hct> accents;
+
+  /// A scheme from [source].
+  const Scheme(this.source, this.accents);
+
+  /// The hue of [h] plus the source's.
+  double sum(Hct h) => h.hue + source.hue;
+
+  /// A shifted color, or none.
+  Hct? shifted(double by) => by == 0.0 ? null : Hct(source.hue + by);
+}
+",
+    ),
+    (
+        "lib/main.dart",
+        r"import 'package:pkg/hct.dart';
+import 'package:pkg/scheme.dart';
+
+void main() {
+  const Scheme s = Scheme(Hct(21.0), [Hct(1.0), Hct(2.0)]);
+  print(s.source.hue);
+  print('${s.accents.length} ${s.sum(Hct(4.0))} ${s.shifted(1.5)?.hue} ${s.shifted(0.0)?.hue}');
+}
+",
+    ),
+];
+
+/// #723: a class named like its file's module (`hct.dart`, `class Hct`) is a
+/// type and a constructor in another module of the same namespace, in
+/// fields, lists, parameters, nullable returns and calls.
+#[test]
+fn dart_classes_named_like_their_module_resolve_from_sibling_modules(
+) -> Result<(), Box<dyn std::error::Error>> {
+    super::assert_dart_project(
+        "dart_module_named_classes",
+        CLASH_FILES,
+        "21.0\n2 25.0 22.5 null\n",
+    )
+}

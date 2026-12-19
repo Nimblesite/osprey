@@ -26,6 +26,7 @@ mod index_writes;
 mod inherit_concrete;
 mod lexer;
 pub(crate) mod library;
+mod module_types;
 mod modulo;
 mod numbers;
 

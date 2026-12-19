@@ -248,12 +248,7 @@ impl<'a> Lowerer<'a> {
             }
         }
 
-        statements.append(&mut self.hoisted);
-        drop(statements.splice(0..0, self.member_import_decls()));
-        drop(statements.splice(0..0, self.vtable_root_import_decls(file)));
-        if self.project.is_some() {
-            statements.insert(0, super::core_lib::core_lib_import());
-        }
+        self.finish_statements(file, &mut statements);
         if self.raises_null_check && self.library.is_none() {
             super::nullable::wrap_dart_main(&mut statements);
         }
@@ -270,6 +265,18 @@ impl<'a> Lowerer<'a> {
         Program {
             statements: header.namespace_contribution(statements),
             doc: if in_module { None } else { self.file_doc(file) },
+        }
+    }
+
+    /// Append the hoisted declarations, qualify module-named constructors
+    /// and prepend the imports the lowered body needs.
+    fn finish_statements(&mut self, file: &DartFile, statements: &mut Vec<Stmt>) {
+        statements.append(&mut self.hoisted);
+        self.qualify_module_constructors(statements);
+        drop(statements.splice(0..0, self.member_import_decls()));
+        drop(statements.splice(0..0, self.vtable_root_import_decls(file)));
+        if self.project.is_some() {
+            statements.insert(0, super::core_lib::core_lib_import());
         }
     }
 
@@ -1283,12 +1290,13 @@ impl<'a> Lowerer<'a> {
         let padded = self
             .project
             .map_or_else(|| widened.clone(), |p| p.pad_raw_generics(&widened));
-        dart_type_string(&padded)
+        dart_type_string(&self.qualify_module_types(&padded))
     }
 
     pub(super) fn lower_type(&self, ty: &DartType) -> TypeExpr {
         let widened = self.sealed_widened(ty);
-        self.pad_raw_generic_type(&widened, dart_lower_type(&widened))
+        let lowered = dart_lower_type(&self.qualify_module_types(&widened));
+        self.pad_raw_generic_type(&widened, lowered)
     }
 
     fn is_raw_generic_class(&self, ty: &DartType) -> bool {
