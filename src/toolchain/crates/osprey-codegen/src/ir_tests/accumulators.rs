@@ -97,32 +97,15 @@ fn a_fold_step_may_read_the_list_before_it_extends_it() {
     assert_eq!(owned(&ir), (1, 0), "{ir}");
 }
 
-/// Known limit (#517): the same two statements in one arm of a recursive loop
-/// count as two reads of `out`, since the first could lend an element.
 #[test]
-fn a_recursive_step_that_reads_first_is_copied() {
+fn scalar_reads_before_an_insert_need_no_copy() {
     let step = "{\n let first = listGet(out, 0) ?: 0\n build(satAdd(i, 1), listAppend(out, satAdd(first, i)))\n}";
-    let ir = module(&recursive(step));
-    assert_eq!(owned(&ir), (0, 0), "{ir}");
-    assert_eq!(
-        ir.matches("= call i8* @osprey_list_append_of(").count(),
-        1,
-        "{ir}"
-    );
-}
-
-/// A match reads its list before an arm extends it, and the payload it bound may
-/// live in that list, so the extension stays a copy.
-#[test]
-fn a_list_its_match_reads_is_copied() {
-    let step = "match listGet(out, 0) { Success { value } => listAppend(out, value) Error { message } => listAppend(out, i) }";
-    let ir = module(&folded(step));
-    assert_eq!(owned(&ir), (0, 0), "{ir}");
-    assert_eq!(
-        ir.matches("= call i8* @osprey_list_append_of(").count(),
-        2,
-        "{ir}"
-    );
+    let branch = "match listGet(out, 0) { Success { value } => listAppend(out, value) Error { message } => listAppend(out, i) }";
+    for (source, count) in [(recursive(step), 1), (folded(branch), 2)] {
+        let ir = module(&source);
+        assert_eq!(owned(&ir), (count, 0), "{ir}");
+        assert_eq!(ir.matches("= call i8* (").count(), 0, "{ir}");
+    }
 }
 
 #[test]
@@ -200,6 +183,27 @@ main () = print (toString (render ([1.0, 2.0], Held(y = 0.0, out = []))))
             body.matches("call i8* @osp_alloc_tagged_noinit").count(),
             1 - expected,
             "{body}"
+        );
+    }
+}
+
+#[test]
+fn an_element_borrowed_from_the_old_list_keeps_the_copy() {
+    let step = r#"{
+        let first = listGet(out, 0) ?: ""
+        build(satAdd(i, 1), listAppend(out, first))
+    }"#;
+    let branch = r#"match listGet(out, 0) {
+        Success { value } => listAppend(out, value)
+        Error { message } => listAppend(out, "first")
+    }"#;
+    for (source, count) in [(recursive(step), 1), (folded(branch), 2)] {
+        let ir = module(&source.replace("List<int>", "List<string>"));
+        assert_eq!(owned(&ir), (0, 0), "{ir}");
+        assert_eq!(
+            ir.matches("= call i8* @osprey_list_append_of(").count(),
+            count,
+            "{ir}"
         );
     }
 }
