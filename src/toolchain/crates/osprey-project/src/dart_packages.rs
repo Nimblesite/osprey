@@ -151,14 +151,13 @@ pub(crate) fn parse_batch(
     let mut batch = osprey_syntax::parse_dart_library_batch(&inputs, Some(entry_namespace));
     // The entry is the configured one, or with none configured any source of
     // another flavor that declares `main`.
-    batch
-        .entry_handlers
-        .install(results.iter_mut().flatten().map(|file| {
-            let is_entry = entry
-                .as_ref()
-                .is_none_or(|configured| paths::canonical_or_given(&file.path) == *configured);
-            (&mut file.program, is_entry)
-        }));
+    let foreign = results.iter_mut().flatten().map(|file| {
+        let is_entry = entry
+            .as_ref()
+            .is_none_or(|configured| paths::canonical_or_given(&file.path) == *configured);
+        (&mut file.program, is_entry)
+    });
+    batch.entry_handlers.install(foreign, entry_namespace);
     for (input, ((idx, path, source), file)) in entries.into_iter().zip(batch.files).enumerate() {
         let outline_only = discipline::marker(&source)
             .or(types)

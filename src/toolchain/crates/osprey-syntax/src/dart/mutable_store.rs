@@ -1272,20 +1272,24 @@ impl EntryHandlers {
     /// Prepares the sources no Dart file declares, each with whether it is
     /// the entry. An entry's `main` runs under these handlers as a Dart
     /// `main` does and keeps its result. A namespace whose code calls
-    /// [`Self::RUNNER`] is given it once, unless it declares its own (#703).
+    /// [`Self::RUNNER`] is given it once, unless it declares its own; a
+    /// source that names no namespace is in `default_namespace` (#703).
     pub fn install<'a>(
         &self,
         sources: impl IntoIterator<Item = (&'a mut osprey_ast::Program, bool)>,
+        default_namespace: &str,
     ) {
+        let label = |program: &osprey_ast::Program| {
+            namespace_label(&program.statements).unwrap_or_else(|| default_namespace.to_owned())
+        };
         let mut sources: Vec<_> = sources.into_iter().collect();
         let mut declared: BTreeSet<String> = sources
             .iter()
-            .filter(|(program, _)| runner_use(program).declared)
-            .map(|(program, _)| namespace_label(&program.statements))
+            .filter(|(program, _)| home_declares_runner(&program.statements))
+            .map(|(program, _)| label(program))
             .collect();
         for (program, entry) in &mut sources {
-            let declare =
-                runner_use(program).called && declared.insert(namespace_label(&program.statements));
+            let declare = calls_runner(program) && declared.insert(label(program));
             let wrap = *entry && self.wraps_main && !self.runners.is_empty();
             if declare || wrap {
                 in_home(&mut program.statements, &|home| {
@@ -1320,40 +1324,39 @@ impl EntryHandlers {
     }
 }
 
-/// Whether a program calls or declares [`EntryHandlers::RUNNER`].
-#[derive(Default)]
-struct RunnerUse {
-    called: bool,
-    declared: bool,
-}
-
-impl osprey_ast::AstVisitor for RunnerUse {
-    fn statement(&mut self, statement: &Stmt) {
-        self.declared |=
-            matches!(statement, Stmt::Function { name, .. } if name == EntryHandlers::RUNNER);
+/// Whether a program calls [`EntryHandlers::RUNNER`] by its bare name.
+fn calls_runner(program: &osprey_ast::Program) -> bool {
+    struct Calls(bool);
+    impl osprey_ast::AstVisitor for Calls {
+        fn expression(&mut self, expression: &Expr) {
+            self.0 |= matches!(expression, Expr::Identifier(name) if name == EntryHandlers::RUNNER);
+        }
     }
-
-    fn expression(&mut self, expression: &Expr) {
-        self.called |=
-            matches!(expression, Expr::Identifier(name) if name == EntryHandlers::RUNNER);
-    }
+    let mut calls = Calls(false);
+    osprey_ast::walk_program(program, &mut calls);
+    calls.0
 }
 
-fn runner_use(program: &osprey_ast::Program) -> RunnerUse {
-    let mut found = RunnerUse::default();
-    osprey_ast::walk_program(program, &mut found);
-    found
+/// Whether a source's namespace declares [`EntryHandlers::RUNNER`] itself; one
+/// a module of it declares is that module's own.
+fn home_declares_runner(statements: &[Stmt]) -> bool {
+    let nested = statements.iter().find_map(|stmt| match stmt {
+        Stmt::Namespace { body, .. } => Some(home_declares_runner(body)),
+        _ => None,
+    });
+    nested.unwrap_or_else(|| {
+        statements.iter().any(
+            |stmt| matches!(stmt, Stmt::Function { name, .. } if name == EntryHandlers::RUNNER),
+        )
+    })
 }
 
-/// The namespace a source's declarations live in; empty for the default one.
-fn namespace_label(statements: &[Stmt]) -> String {
-    statements
-        .iter()
-        .find_map(|stmt| match stmt {
-            Stmt::Namespace { name, .. } => Some(name.label().to_owned()),
-            _ => None,
-        })
-        .unwrap_or_default()
+/// The namespace a source names for its declarations.
+fn namespace_label(statements: &[Stmt]) -> Option<String> {
+    statements.iter().find_map(|stmt| match stmt {
+        Stmt::Namespace { name, .. } => Some(name.label().to_owned()),
+        _ => None,
+    })
 }
 
 /// Runs `apply` on the statements a source's namespace holds: its namespace

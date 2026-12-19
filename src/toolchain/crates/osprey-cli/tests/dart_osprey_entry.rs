@@ -322,6 +322,25 @@ main () =
     0
 ";
 
+/// A source with no `namespace` line, so it lands in the manifest's default
+/// one, `app`, beside the sources that name it.
+const UNNAMED: &str = "import ui::Widgets
+
+third (tab : int) = dartRun (\\() => Widgets::pickTab tab)
+";
+
+/// Another namespace: its module declares a `dartRun` of its own, and its
+/// namespace-level code calls the compiler's.
+const OTHER_NAMESPACE: &str = "namespace other
+
+import ui::Widgets
+
+fourth (tab : int) = dartRun (\\() => Widgets::pickTab tab) + Own::dartRun 1
+
+module Own
+    export dartRun x = x * 1000
+";
+
 fn assert_library_ok(dir: &Path) -> std::io::Result<()> {
     let (ok, text) = check_library(dir)?;
     assert!(ok, "{text}");
@@ -345,6 +364,9 @@ fn dart_run_is_declared_once_per_namespace_and_reached_from_modules() -> std::io
     let dir = project("boundary-siblings-run", &entry);
     write_file::write(&dir.join("extra.ospml"), SIBLING);
     write_file::write(&dir.join("notes.ospml"), MENTIONS);
+    write_file::write(&dir.join("unnamed.ospml"), UNNAMED);
+    write_file::write(&dir.join("other.ospml"), OTHER_NAMESPACE);
+    assert_library_ok(&dir)?;
     for memory in ["gc", "arc"] {
         runtime_output::assert_run(&run(&dir, memory)?, "4 12 9 -1\n", "siblings", memory);
     }

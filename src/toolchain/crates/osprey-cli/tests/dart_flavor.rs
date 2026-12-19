@@ -177,8 +177,6 @@ void main() {
     );
 }
 
-/// Flutter `StatelessWidget` subclasses lower to `Widget::Stateless` with
-/// statically verified build closures under both GC and ARC ([FLAVOR-DART-SUBCLASS]).
 /// A stored callback may print in a program with no Dart runtime effect, and
 /// in one with a runtime effect (a null check). 0.46.2 refused the first with
 /// "allows only the effects ![], but the stored function uses print".
@@ -228,6 +226,8 @@ void main() {
     );
 }
 
+/// Flutter `StatelessWidget` subclasses lower to `Widget::Stateless` with
+/// statically verified build closures under both GC and ARC ([FLAVOR-DART-SUBCLASS]).
 /// Red since 0.46.0 (#711): the call through `Stateless.build` is untracked
 /// when the project has no runtime effect. Runs with `--features dart`.
 #[cfg(feature = "dart")]
