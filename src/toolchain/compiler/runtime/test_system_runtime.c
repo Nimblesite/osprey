@@ -127,17 +127,9 @@ void test_multiple_processes(void) {
 // The handler above only counts; this one ACCUMULATES payloads so tests can
 // assert the exact bytes a child wrote and the exact exit code it reported.
 
-typedef struct {
-  char out[4096];
-  char err[4096];
-  int exit_events;
-  int64_t exit_code;
-  pthread_mutex_t mutex;
-} CaptureData;
+CaptureData g_capture = {.mutex = PTHREAD_MUTEX_INITIALIZER};
 
-static CaptureData g_capture = {.mutex = PTHREAD_MUTEX_INITIALIZER};
-
-static void capture_reset(void) {
+void capture_reset(void) {
   pthread_mutex_lock(&g_capture.mutex);
   g_capture.out[0] = '\0';
   g_capture.err[0] = '\0';

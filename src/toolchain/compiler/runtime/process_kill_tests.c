@@ -25,35 +25,6 @@ extern int64_t kill_process(int64_t process_id);
 // SIGALRM's default action turns that hang into a reported death.
 enum { KILL_STALL_BUDGET_SECONDS = 20, KILL_WITHIN_MS = 5000, RACE_ROUNDS = 64 };
 
-typedef struct {
-  char out[256];
-  int exit_events;
-  int64_t exit_code;
-  pthread_mutex_t mutex;
-} KillCapture;
-
-static KillCapture g_kill = {.mutex = PTHREAD_MUTEX_INITIALIZER};
-
-static void kill_capture_reset(void) {
-  pthread_mutex_lock(&g_kill.mutex);
-  g_kill.out[0] = '\0';
-  g_kill.exit_events = 0;
-  g_kill.exit_code = -12345;
-  pthread_mutex_unlock(&g_kill.mutex);
-}
-
-static void kill_handler(int64_t process_id, int64_t event_type, char *data) {
-  (void)process_id;
-  pthread_mutex_lock(&g_kill.mutex);
-  if (event_type == 1) {
-    strncat(g_kill.out, data, sizeof g_kill.out - strlen(g_kill.out) - 1);
-  } else if (event_type == 3) {
-    g_kill.exit_events++;
-    g_kill.exit_code = atoll(data);
-  }
-  pthread_mutex_unlock(&g_kill.mutex);
-}
-
 static int64_t elapsed_ms(const struct timespec *since) {
   struct timespec now;
   assert(clock_gettime(CLOCK_MONOTONIC, &now) == 0);
@@ -68,9 +39,9 @@ static void sleep_ms(long ms) {
 // The pid the tracked shell printed, once its first line has arrived.
 static pid_t await_printed_pid(void) {
   for (int waited = 0; waited < KILL_WITHIN_MS; waited += 5) {
-    pthread_mutex_lock(&g_kill.mutex);
-    pid_t pid = strchr(g_kill.out, '\n') ? (pid_t)atol(g_kill.out) : 0;
-    pthread_mutex_unlock(&g_kill.mutex);
+    pthread_mutex_lock(&g_capture.mutex);
+    pid_t pid = strchr(g_capture.out, '\n') ? (pid_t)atol(g_capture.out) : 0;
+    pthread_mutex_unlock(&g_capture.mutex);
     if (pid > 0)
       return pid;
     sleep_ms(5);
@@ -94,9 +65,9 @@ static void assert_gone(pid_t pid) {
 // One kill ends both well inside the timeout, the exit event fires exactly
 // once with -1, and a second kill is still Success.
 static void test_kill_ends_a_grandchild_inside_the_timeout(void) {
-  kill_capture_reset();
+  capture_reset();
   alarm(KILL_STALL_BUDGET_SECONDS);
-  int64_t id = spawn_process_with_handler("sleep 60 & echo $!; wait", kill_handler);
+  int64_t id = spawn_process_with_handler("sleep 60 & echo $!; wait", capture_handler);
   assert(id > 0);
   pid_t sleeper = await_printed_pid();
   assert(kill(sleeper, 0) == 0 && "the grandchild is running before the kill");
@@ -107,9 +78,9 @@ static void test_kill_ends_a_grandchild_inside_the_timeout(void) {
   assert(elapsed_ms(&started) < KILL_WITHIN_MS);
   assert_gone(sleeper);
   alarm(0);
-  pthread_mutex_lock(&g_kill.mutex);
-  assert(g_kill.exit_events == 1 && g_kill.exit_code == -1);
-  pthread_mutex_unlock(&g_kill.mutex);
+  pthread_mutex_lock(&g_capture.mutex);
+  assert(g_capture.exit_events == 1 && g_capture.exit_code == -1);
+  pthread_mutex_unlock(&g_capture.mutex);
   assert(kill_process(id) == 0 && "killing twice is Success");
   assert(await_process(id) == -1 && "a second kill does not change the status");
   cleanup_process(id);
@@ -119,15 +90,15 @@ static void test_kill_ends_a_grandchild_inside_the_timeout(void) {
 // A process that already finished keeps its own exit status: kill has nothing
 // to end, so it is Success and changes nothing.
 static void test_kill_after_natural_exit_keeps_the_status(void) {
-  kill_capture_reset();
-  int64_t id = spawn_process_with_handler("exit 3", kill_handler);
+  capture_reset();
+  int64_t id = spawn_process_with_handler("exit 3", capture_handler);
   assert(id > 0 && await_process(id) == 3);
   assert(kill_process(id) == 0);
   assert(kill_process(id) == 0);
   assert(await_process(id) == 3);
-  pthread_mutex_lock(&g_kill.mutex);
-  assert(g_kill.exit_events == 1 && g_kill.exit_code == 3);
-  pthread_mutex_unlock(&g_kill.mutex);
+  pthread_mutex_lock(&g_capture.mutex);
+  assert(g_capture.exit_events == 1 && g_capture.exit_code == 3);
+  pthread_mutex_unlock(&g_capture.mutex);
   cleanup_process(id);
 }
 
@@ -138,7 +109,7 @@ static void test_kill_refuses_unknown_handles(void) {
   assert(kill_process(-3) == -1);
   assert(kill_process(999) == -1);
   assert(kill_process(999999) == -1);
-  int64_t live = spawn_process_with_handler("sleep 60", kill_handler);
+  int64_t live = spawn_process_with_handler("sleep 60", capture_handler);
   assert(live > 0);
   assert(kill_process(live + 1) == -1 && kill_process(live - 1000) == -1);
   assert(kill_process(live) == 0 && await_process(live) == -1);
@@ -151,11 +122,11 @@ static void test_kill_refuses_unknown_handles(void) {
 // either the natural 0 or the killed -1, never anything else.
 static void test_kill_races_spawn_and_exit(void) {
   alarm(KILL_STALL_BUDGET_SECONDS);
-  int64_t early = spawn_process_with_handler("sleep 60", kill_handler);
+  int64_t early = spawn_process_with_handler("sleep 60", capture_handler);
   assert(early > 0 && kill_process(early) == 0 && await_process(early) == -1);
   cleanup_process(early);
   for (int round = 0; round < RACE_ROUNDS; round++) {
-    int64_t id = spawn_process_with_handler("true", kill_handler);
+    int64_t id = spawn_process_with_handler("true", capture_handler);
     assert(id > 0);
     if (round % 2)
       sleep_ms(round % 7);

@@ -8,7 +8,22 @@
 #ifndef OSPREY_TEST_SYSTEM_SHARED_H
 #define OSPREY_TEST_SYSTEM_SHARED_H
 
+#include <pthread.h>
 #include <stdint.h>
+
+// Everything capture_handler saw since the last capture_reset.
+typedef struct {
+  char out[4096];
+  char err[4096];
+  int exit_events;
+  int64_t exit_code;
+  pthread_mutex_t mutex;
+} CaptureData;
+
+extern CaptureData g_capture;
+
+// Empties g_capture before a run.
+void capture_reset(void);
 
 // Records every event the runtime reports about a process.
 void capture_handler(int64_t process_id, int64_t event_type, char *data);
