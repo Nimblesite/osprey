@@ -190,3 +190,64 @@ print("${ok} ${bad} ${show(osprey_ffi_read_capture(items, 0))} ${show(osprey_ffi
         );
     }
 }
+
+// [FFI-NUMERIC-WIDTH] Cross the real target ABI at all widths in one program.
+#[test]
+fn checked_foreign_scalar_widths() {
+    let mut source = String::from("extern fn osprey_ffi_free(p: Ptr) -> int\n");
+    let mut expected = String::new();
+    for (ty, value) in [
+        ("int8", "-120"),
+        ("int16", "-32767"),
+        ("int32", "-2000000000"),
+        ("int", "-5000000000"),
+        ("uint8", "255"),
+        ("uint16", "65535"),
+        ("uint32", "4294967295"),
+        ("float16", "1.5"),
+        ("float32", "-123.25"),
+        ("float", "-234.5"),
+        ("bool", "true"),
+    ] {
+        source.push_str(&scalar_round_trip(ty, value));
+        expected.push_str(&format!("true {value} 0\n"));
+    }
+    for mode in ["--memory=arc", "--memory=gc"] {
+        let out = super::run_source("ffi_width", &source, &["--run", "--quiet", mode]);
+        assert_eq!(out.code, Some(0), "{}", out.stderr);
+        assert_eq!(out.stdout, expected);
+    }
+}
+
+fn scalar_round_trip(ty: &str, value: &str) -> String {
+    format!(
+        r#"
+extern fn osprey_ffi_new_{ty}(n: int, value: {ty}) -> Ptr
+extern fn osprey_ffi_read_{ty}(p: Ptr, i: int) -> Result<{ty}, string>
+extern fn osprey_ffi_write_{ty}(p: Ptr, i: int, value: {ty}) -> bool
+let p{ty} = osprey_ffi_new_{ty}(2, {value})
+let w{ty} = osprey_ffi_write_{ty}(p{ty}, 1, {value})
+let v{ty} = match osprey_ffi_read_{ty}(p{ty}, 1) {{
+    Success {{ value }} => toString(value)
+    Error {{ message }} => message
+}}
+print("${{w{ty}}} ${{v{ty}}} ${{osprey_ffi_free(p{ty})}}")
+"#
+    )
+}
+
+#[test]
+fn checked_foreign_memory_refuses_invalid_signatures() {
+    for (decl, reason) in [
+        ("read_x(p: Ptr) -> int", "wrong signature"),
+        ("new_x(n: int, value: string) -> Ptr", "cannot copy"),
+        (
+            "borrow_x(p: Ptr, n: int, i: int) -> Result<List<int>, string>",
+            "cannot copy",
+        ),
+        ("write_x(p: Ptr, i: int, x: int) -> int", "wrong signature"),
+    ] {
+        let source = format!("extern fn osprey_ffi_{decl}\n");
+        super::run_source("bad_memory", &source, &["--check"]).expect_rejected(&[reason]);
+    }
+}
