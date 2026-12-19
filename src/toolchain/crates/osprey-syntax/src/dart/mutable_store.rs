@@ -1258,6 +1258,8 @@ impl Lowerer<'_> {
 #[derive(Debug, Default)]
 pub struct EntryHandlers {
     runners: Vec<(Option<Stmt>, String)>,
+    /// Whether no Dart source is the entry, so another flavor's `main` is.
+    wraps_main: bool,
 }
 
 impl EntryHandlers {
@@ -1267,38 +1269,41 @@ impl EntryHandlers {
     /// Implements [FLAVOR-DART-ENTRY].
     pub const RUNNER: &'static str = "dartRun";
 
-    /// Prepares `program`, a source no Dart file declares. As `entry`, its
-    /// `main` runs under these handlers as a Dart `main` does and keeps its
-    /// result; a `source` that names [`Self::RUNNER`] is given it (#703).
-    pub fn install(&self, program: &mut osprey_ast::Program, source: &str, entry: bool) {
-        let runner = source.contains(Self::RUNNER);
-        if runner || (entry && !self.runners.is_empty()) {
-            let _ = self.install_in(&mut program.statements, runner, entry);
+    /// Prepares the sources no Dart file declares, each with whether it is
+    /// the entry. An entry's `main` runs under these handlers as a Dart
+    /// `main` does and keeps its result. A namespace whose code calls
+    /// [`Self::RUNNER`] is given it once, unless it declares its own (#703).
+    pub fn install<'a>(
+        &self,
+        sources: impl IntoIterator<Item = (&'a mut osprey_ast::Program, bool)>,
+    ) {
+        let mut sources: Vec<_> = sources.into_iter().collect();
+        let mut declared: BTreeSet<String> = sources
+            .iter()
+            .filter(|(program, _)| runner_use(program).declared)
+            .map(|(program, _)| namespace_label(&program.statements))
+            .collect();
+        for (program, entry) in &mut sources {
+            let declare =
+                runner_use(program).called && declared.insert(namespace_label(&program.statements));
+            let wrap = *entry && self.wraps_main && !self.runners.is_empty();
+            if declare || wrap {
+                in_home(&mut program.statements, &|home| {
+                    self.prepare(home, declare, wrap);
+                });
+            }
         }
     }
 
-    /// Works on the statements that declare the functions: the top level, or
-    /// the namespace body that holds them.
-    fn install_in(&self, statements: &mut Vec<Stmt>, runner: bool, entry: bool) -> bool {
-        let named = |stmt: &Stmt, wanted: &str| matches!(stmt, Stmt::Function { name, .. } if name == wanted);
-        if !statements
-            .iter()
-            .any(|stmt| matches!(stmt, Stmt::Function { .. }))
-        {
-            return statements.iter_mut().any(|stmt| match stmt {
-                Stmt::Namespace { body, .. } => self.install_in(body, runner, entry),
-                _ => false,
-            });
-        }
+    fn prepare(&self, home: &mut Vec<Stmt>, declare: bool, wrap: bool) {
         let runners = || self.runners.iter().map(|(_, runner)| runner);
-        let main = statements.iter_mut().find_map(|stmt| match stmt {
-            Stmt::Function { name, body, .. } if entry && name == "main" => Some(body),
+        let main = home.iter_mut().find_map(|stmt| match stmt {
+            Stmt::Function { name, body, .. } if wrap && name == "main" => Some(body),
             _ => None,
         });
         let wrapped = main
             .map(|body| wrap_in_runners(body, runners(), None))
             .is_some();
-        let declare = runner && !statements.iter().any(|stmt| named(stmt, Self::RUNNER));
         if declare {
             let mut body = positional_call("work", Vec::new());
             wrap_in_runners(&mut body, runners(), None);
@@ -1306,25 +1311,71 @@ impl EntryHandlers {
                 line: 1,
                 column: 219_999,
             };
-            statements.push(runner_fn(Self::RUNNER.to_owned(), body, pos));
+            home.push(runner_fn(Self::RUNNER.to_owned(), body, pos));
         }
         if wrapped || declare {
             let imports = self.runners.iter().filter_map(|(import, _)| import.clone());
-            drop(statements.splice(0..0, imports));
+            drop(home.splice(0..0, imports));
         }
-        true
     }
+}
+
+/// Whether a program calls or declares [`EntryHandlers::RUNNER`].
+#[derive(Default)]
+struct RunnerUse {
+    called: bool,
+    declared: bool,
+}
+
+impl osprey_ast::AstVisitor for RunnerUse {
+    fn statement(&mut self, statement: &Stmt) {
+        self.declared |=
+            matches!(statement, Stmt::Function { name, .. } if name == EntryHandlers::RUNNER);
+    }
+
+    fn expression(&mut self, expression: &Expr) {
+        self.called |=
+            matches!(expression, Expr::Identifier(name) if name == EntryHandlers::RUNNER);
+    }
+}
+
+fn runner_use(program: &osprey_ast::Program) -> RunnerUse {
+    let mut found = RunnerUse::default();
+    osprey_ast::walk_program(program, &mut found);
+    found
+}
+
+/// The namespace a source's declarations live in; empty for the default one.
+fn namespace_label(statements: &[Stmt]) -> String {
+    statements
+        .iter()
+        .find_map(|stmt| match stmt {
+            Stmt::Namespace { name, .. } => Some(name.label().to_owned()),
+            _ => None,
+        })
+        .unwrap_or_default()
+}
+
+/// Runs `apply` on the statements a source's namespace holds: its namespace
+/// body, or the top level when it names none.
+fn in_home(statements: &mut Vec<Stmt>, apply: &dyn Fn(&mut Vec<Stmt>)) {
+    for stmt in statements.iter_mut() {
+        if let Stmt::Namespace { body, .. } = stmt {
+            return in_home(body, apply);
+        }
+    }
+    apply(statements);
 }
 
 /// Wrap the Dart entry `main()` in every `C_Store_run` handler needed by
 /// mutable-store classes and every `State` scope across all project
-/// libraries. With no entry in the batch, returns them for the entry another
-/// flavor declares.
+/// libraries. Returns the runners, and whether no Dart source is the entry,
+/// so the entry is another flavor's.
 pub(super) fn install_store_handlers(
     outputs: &mut [Parsed],
     sources: &[(&str, Option<DartLibrary<'_>>)],
     index: &ProjectIndex,
-) -> Vec<(Option<Stmt>, String)> {
+) -> (Vec<(Option<Stmt>, String)>, bool) {
     let mut runners: Vec<(Option<Stmt>, String)> = Vec::new();
     for output in outputs.iter() {
         let statements = &output.program.statements;
@@ -1349,23 +1400,26 @@ pub(super) fn install_store_handlers(
         }
     }
     let Some(entry) = find_entry_index(outputs, sources) else {
-        return runners;
+        return (runners, true);
     };
     let entry_lib = sources.get(entry).and_then(|(_, l)| *l);
     if let Some(output) = outputs.get_mut(entry)
         && !runners.is_empty()
     {
-        let (imports, runner_names): (Vec<_>, Vec<_>) = runners.into_iter().unzip();
+        let (imports, runner_names): (Vec<_>, Vec<_>) = runners.iter().cloned().unzip();
         wrap_main_with_runners(&mut output.program.statements, entry_lib, &runner_names);
         let imports = imports.into_iter().flatten();
         drop(output.program.statements.splice(0..0, imports));
     }
-    Vec::new()
+    (runners, false)
 }
 
 impl EntryHandlers {
-    pub(super) fn new(runners: Vec<(Option<Stmt>, String)>) -> Self {
-        Self { runners }
+    pub(super) fn new((runners, wraps_main): (Vec<(Option<Stmt>, String)>, bool)) -> Self {
+        Self {
+            runners,
+            wraps_main,
+        }
     }
 }
 

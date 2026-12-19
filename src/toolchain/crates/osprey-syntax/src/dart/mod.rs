@@ -96,8 +96,8 @@ pub struct DartLibraryBatch {
     pub files: Vec<Parsed>,
     /// Logical owner source text, indexed by the owner input's position.
     pub joined: std::collections::BTreeMap<usize, String>,
-    /// What an entry of another flavor runs under: empty when a Dart source
-    /// is the entry, since its `main` is already wrapped.
+    /// What an entry of another flavor, and its `dartRun` boundaries, run
+    /// under.
     pub entry_handlers: EntryHandlers,
 }
 

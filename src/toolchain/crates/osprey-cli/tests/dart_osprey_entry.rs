@@ -288,3 +288,125 @@ fn library_exports_run_dart_work_under_dart_run() -> std::io::Result<()> {
     let entry = format!("{BOUNDARY}{BOUNDARY_MAIN}");
     assert_entry_prints("boundary-run", &entry, "4 12 9 -1\n")
 }
+
+/// A second source of the entry's namespace: its own export under `dartRun`.
+const SIBLING: &str = "namespace app
+
+import ui::Widgets
+
+second (tab : int) = dartRun (\\() => guarded (\\() => Widgets::pickTab tab))
+";
+
+/// A source that only talks about `dartRun`, in a comment and in a string.
+const MENTIONS: &str = "namespace app
+
+// main uses dartRun at its boundary.
+label () = \"dartRun\"
+";
+
+/// The boundary inside a module of the namespace.
+const IN_MODULE: &str = "namespace app
+
+import ui::Widgets
+
+module Host
+    guarded work =
+        handle dart_core::Errors::DartThrow
+            raise _ => -1
+        work ()
+
+    export frame (tab : int) = dartRun (\\() => guarded (\\() => Widgets::pickTab tab))
+
+main () =
+    print \"${Host::frame 1} ${Host::frame 3}\"
+    0
+";
+
+fn assert_library_ok(dir: &Path) -> std::io::Result<()> {
+    let (ok, text) = check_library(dir)?;
+    assert!(ok, "{text}");
+    assert!(text.contains("ok ("), "{text}");
+    assert!(!text.contains("duplicate declaration"), "{text}");
+    Ok(())
+}
+
+/// #764: `dartRun` is declared once for a namespace, however many of its
+/// sources call it; a source that only mentions the word gets nothing; and a
+/// call inside a module of the namespace reaches it.
+#[test]
+fn dart_run_is_declared_once_per_namespace_and_reached_from_modules() -> std::io::Result<()> {
+    let dir = project("boundary-siblings", BOUNDARY);
+    write_file::write(&dir.join("extra.ospml"), SIBLING);
+    write_file::write(&dir.join("notes.ospml"), MENTIONS);
+    assert_library_ok(&dir)?;
+    std::fs::remove_dir_all(&dir)?;
+
+    let entry = format!("{BOUNDARY}{BOUNDARY_MAIN}");
+    let dir = project("boundary-siblings-run", &entry);
+    write_file::write(&dir.join("extra.ospml"), SIBLING);
+    write_file::write(&dir.join("notes.ospml"), MENTIONS);
+    for memory in ["gc", "arc"] {
+        runtime_output::assert_run(&run(&dir, memory)?, "4 12 9 -1\n", "siblings", memory);
+    }
+    std::fs::remove_dir_all(&dir)?;
+
+    let dir = project("boundary-mentions-only", NEVER_ALLOCATES);
+    write_file::write(&dir.join("notes.ospml"), MENTIONS);
+    for memory in ["gc", "arc"] {
+        runtime_output::assert_run(&run(&dir, memory)?, "7\n", "mentions", memory);
+    }
+    std::fs::remove_dir_all(&dir)?;
+
+    assert_entry_prints("boundary-module", IN_MODULE, "4 12\n")
+}
+
+const DART_MAIN: &str = "// osprey: namespace=ui
+// osprey: module=Main
+import 'widgets.dart';
+
+void run() {
+  print(pickTab(2));
+}
+";
+
+const DART_MAIN_MANIFEST: &str = "[project]
+name = \"osprey_entry\"
+source_roots = [\".\", \"lib\"]
+dart_sources = [\"lib/widgets.dart\", \"lib/main.dart\"]
+default_namespace = \"app\"
+entry = \"lib/main.dart\"
+[modules]
+allow_wildcard_imports = true
+";
+
+const PACKAGE_CONFIG: &str =
+    "{\"configVersion\":2,\"packages\":[{\"name\":\"ui\",\"rootUri\":\"../\",\"packageUri\":\"lib/\"}]}";
+
+/// #764: when a Dart source is the entry, a source of another flavor still
+/// gets a `dartRun` that installs the stores: its exports need no store.
+#[test]
+fn dart_run_installs_the_stores_when_the_entry_is_a_dart_source() -> std::io::Result<()> {
+    let dir = launcher::repo_root().join(format!(
+        "target/dart-osprey-entry/{}-dart-entry",
+        std::process::id()
+    ));
+    drop(std::fs::remove_dir_all(&dir));
+    write_file::write(&dir.join("osprey.toml"), DART_MAIN_MANIFEST);
+    write_file::write(&dir.join(".dart_tool/package_config.json"), PACKAGE_CONFIG);
+    write_file::write(&dir.join("lib/widgets.dart"), LIBRARY);
+    write_file::write(&dir.join("lib/main.dart"), DART_MAIN);
+    write_file::write(&dir.join("host.ospml"), BOUNDARY);
+    let output = launcher::osprey().arg(&dir).arg("--symbols").output()?;
+    let symbols = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{symbols}");
+    for export in ["app::frame", "app::missing", "app::dartRun"] {
+        let named = format!("\"name\":\"{export}\"");
+        let entry = symbols
+            .split("{\"column\"")
+            .find(|entry| entry.contains(&named));
+        let entry = entry.unwrap_or_default();
+        assert!(entry.contains(&named), "{export} is missing: {symbols}");
+        assert!(!entry.contains("TabController_Store"), "{export}: {entry}");
+    }
+    std::fs::remove_dir_all(&dir)
+}

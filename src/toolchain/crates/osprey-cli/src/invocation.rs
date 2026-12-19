@@ -12,7 +12,7 @@ const USAGE_TEMPLATE: &str = "usage: osprey <file-or-project> [--check | --ast |
 {target} [-o <out>]\n\
        osprey test [path] [--filter <name>] [--quiet] [--coverage] \
 [--coverage-json <path>] [--memory=gc|arc|ownership]\n\
-       osprey fmt [--check | --stdout] [--flavor default|ml|python|typescript] <path...>\n\
+       osprey fmt [--check | --stdout] [--flavor default|ml|python|typescript|dart] <path...>\n\
        osprey math <file.lean>\n\
        osprey hunt <file> [--max-time <seconds>] [--max-memory <mb>] [--input-bytes <n>] [--out <dir>] [--json] [--no-replay] [--quiet]\n\
        osprey --hover <name>\n\
