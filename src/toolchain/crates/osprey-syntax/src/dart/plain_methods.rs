@@ -140,35 +140,55 @@ fn is_plain(class: &DartClass) -> bool {
 impl Lowerer<'_> {
     /// The method name `target.member` calls: its plain declaring class's
     /// function when `target`'s declared class is known, else `member`.
-    pub(super) fn receiver_member(&self, target: &DartExpr, member: &str) -> String {
+    pub(super) fn receiver_member(&mut self, target: &DartExpr, member: &str) -> String {
+        let (scoped, declarer) = self.resolve_receiver_member(target, member);
+        if let Some(declarer) = declarer {
+            // Dart calls a method on any value it holds, imported or not:
+            // the declaring library's function is imported for it (#734).
+            self.record_member_import(&declarer, &scoped);
+        }
+        scoped
+    }
+
+    /// The function `target.member` lowers to, and the class declaring it
+    /// when that is known statically.
+    fn resolve_receiver_member(&self, target: &DartExpr, member: &str) -> (String, Option<String>) {
         if matches!(target, DartExpr::Ident(name) if name == "this")
             && let Some(dispatch) = self.self_dispatch.as_ref().filter(|d| d.is_plain())
             && let Some(scoped) = self
                 .project
                 .and_then(|project| project.scoped_member(dispatch.class(), member))
         {
-            return scoped;
+            return (scoped, None);
         }
         let Some(project) = self.project else {
-            return member.to_owned();
+            return (member.to_owned(), None);
         };
         let owner = match self.expression_type_hint(target).map(non_nullable) {
             Some(DartType::Named { name, .. }) => Some(name),
             _ => None,
         };
+        let declared = owner.as_deref().and_then(|owner| {
+            let scoped = project.scoped_member(owner, member)?;
+            Some((scoped, project.member_declarer(owner, member)))
+        });
+        if let Some(declared) = declared {
+            return declared;
+        }
         let scoped = match owner.as_deref() {
-            Some(owner) => project.scoped_member(owner, member).or_else(|| {
-                project
-                    .enum_methods
-                    .get(owner)
-                    .is_some_and(|methods| methods.contains(member))
-                    .then(|| member_fn_name(owner, member))
-            }),
-            None => project.sole_scoped_member(member),
+            Some(owner) => project
+                .enum_methods
+                .get(owner)
+                .is_some_and(|methods| methods.contains(member))
+                .then(|| (member_fn_name(owner, member), Some(owner.to_owned()))),
+            None => project
+                .sole_scoped_member(member)
+                .map(|scoped| (scoped, None)),
         };
-        scoped
-            .or_else(|| project.extension_member(owner.as_deref(), member))
-            .unwrap_or_else(|| member.to_owned())
+        scoped.unwrap_or_else(|| {
+            let extension = project.extension_member(owner.as_deref(), member);
+            (extension.unwrap_or_else(|| member.to_owned()), None)
+        })
     }
 
     /// Lower a plain class's members with its own instance methods dispatched

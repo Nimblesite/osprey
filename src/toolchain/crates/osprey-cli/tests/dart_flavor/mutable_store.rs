@@ -351,3 +351,115 @@ void main() {
         "inner=99\n2|3|2|outer=1\n",
     )
 }
+
+/// A user class's own `add`/`clear` called through a field dispatches to that
+/// class, not to `List.add` (#768); a real `List` field's `add` still mutates
+/// in place ([FLAVOR-DART-CLASSES]).
+#[test]
+fn dart_user_add_and_clear_through_fields_dispatch_to_the_class_gc_and_arc(
+) -> Result<(), Box<dyn std::error::Error>> {
+    assert_single_dart_main(
+        "dart_user_add_through_field",
+        r"
+class Holder {
+  final void Function() callback;
+  const Holder(this.callback);
+}
+
+class Queue {
+  List<Holder> held = const <Holder>[];
+  int cleared = 0;
+  void add(Holder h) { held = [...held, h]; }
+  void clear() { held = const <Holder>[]; cleared++; }
+  void fire() { for (final h in held) { h.callback(); } }
+}
+
+class Bag {
+  List<int> items = [];
+  int sum = 0;
+  void add(int n) { items.add(n); sum += n; }
+}
+
+class Watch {
+  final Queue queue;
+  final Bag bag;
+  int seconds = 0;
+  List<int> marks = [];
+  Watch(this.queue, this.bag);
+  void start() {
+    queue.add(Holder(() { seconds = seconds + 1; }));
+    bag.add(4);
+    marks.add(seconds);
+  }
+  void reset() {
+    queue.clear();
+    marks.clear();
+  }
+}
+
+void main() {
+  final q = Queue();
+  final b = Bag();
+  final w = Watch(q, b);
+  w.start();
+  q.fire();
+  q.fire();
+  print(w.seconds);
+  w.start();
+  q.fire();
+  print('${w.seconds} ${q.held.length} ${b.sum} ${b.items.length} ${w.marks.length}');
+  w.reset();
+  q.fire();
+  print('${w.seconds} ${q.held.length} ${q.cleared} ${w.marks.length}');
+  w.queue.add(Holder(() { w.seconds = 100; }));
+  w.bag.add(6);
+  q.fire();
+  print('${w.seconds} ${b.sum} ${b.items}');
+}
+",
+        "2\n4 2 8 2 2\n4 0 1 0\n100 14 [4, 4, 6]\n",
+    )
+}
+
+/// #706: a subclass of a concrete class with initialized fields inherits
+/// those fields and the methods that write them, overrides included, beside
+/// its own fields and constructor parameters.
+#[test]
+fn dart_subclasses_inherit_a_concrete_base_with_fields() {
+    super::effect_execution::assert_flavored_output(
+        "dart_inherit_fields",
+        "dart",
+        r"
+class Base { int _v = 0; final List<String> log = []; int get v => _v; void put(int x) { _v = x; log.add('put $x'); } }
+class Derived extends Base { }
+class Holder { final Derived d; Holder(this.d); void go() { d.put(5); } }
+class Keyed extends Base {
+  final String key;
+  Keyed(this.key);
+  String show() => '$key=$v ${log.length}';
+}
+class Twice extends Base {
+  @override
+  void put(int x) { _v = x * 2; }
+}
+class Counter { int count = 0; String label = 'c'; void inc() { count++; } }
+class Named extends Counter {
+  int extra = 1;
+  void both() { inc(); extra = extra * 2; }
+  @override
+  void inc() { count = count + 10; }
+}
+void main() {
+  final h = Holder(Derived()); h.go(); print('${h.d.v} ${h.d.log}');
+  final b = Base(); b.put(3); print(b.v);
+  final k = Keyed('a'); k.put(4); k.put(6); print(k.show());
+  final t = Twice(); t.put(7); print('${t.v} ${t.log.length}');
+  final ks = [Keyed('x'), Keyed('yy')];
+  for (final e in ks) { e.put(e.key.length); }
+  print(ks.map((e) => e.show()).join(','));
+  final n = Named(); n.both(); n.both(); print('${n.count} ${n.extra} ${n.label}');
+  final c = Counter(); c.inc(); print(c.count);
+}",
+        "5 [put 5]\n3\na=6 2\n14 0\nx=1 1,yy=2 1\n20 4 c\n1\n",
+    );
+}

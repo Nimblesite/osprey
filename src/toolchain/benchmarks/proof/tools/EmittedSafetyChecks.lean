@@ -316,6 +316,26 @@ theorem quoteCode_ledger (a b stock : Int) (r : St) (v : Val)
   run_follows_ledger EmittedSafetyMod.module 8 EmittedSafetyMod.«quoteCode(i64,i64,i64)»
     [.int a, .int b, .int stock] St.empty r v St.empty_good done
 
+/-! ### `main`: every checked step composed end to end
+
+`main` threads `1 + 2`, `- 1`, `* 3`, squaring, `/ 2`, `% 5`, a float remainder
+and `tryMulAdd` through nested `Result` matches into `quoteCode`: no step
+faults, so it quotes `3`, and nothing it allocated outlives it. -/
+
+/-- The value `main` returns and the heap blocks still live afterwards. -/
+def observeMain : Option (Int × Nat) :=
+  match runFn EmittedSafetyMod.module 16 EmittedSafetyMod.«main()» [] St.empty with
+  | .ok (.int n, after) => some (n, (after.mem.filter fun b => b.heap && b.live).length)
+  | _ => none
+
+theorem main_quotes_three : observeMain = some (3, 0) := by kernel_rfl
+
+theorem main_ledger (r : St) (v : Val)
+    (done : runFn EmittedSafetyMod.module 16 EmittedSafetyMod.«main()» [] St.empty = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedSafetyMod.module 16 EmittedSafetyMod.«main()» [] St.empty r v
+    St.empty_good done
+
 /-! ### `osp.any.str.union.ArithKind`: exact tag-to-name dispatch for `ArithKind` -/
 
 def oneTag (tag : Int) : St :=

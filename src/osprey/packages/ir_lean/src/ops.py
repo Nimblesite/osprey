@@ -10,6 +10,7 @@ predicate numbering are the dialect's. An operation, an extern or a constant
 the Lean semantics has no meaning for is an `Error` naming it.
 """
 
+from ir_lean import Floats
 from ir_lean import Types
 from xdsl import Ir
 
@@ -84,19 +85,14 @@ def is_f64_type(attr):
 NOT_INT_CONST = "a constant that is not an integer"
 
 
-def float_zero_bits(op):
-    """`0.0` or `-0.0` float constant of type `f64` as a 64-bit signed bit word."""
+def float_bits(op):
+    """A whole-number `f64` constant as the signed 64-bit word of its bits."""
     if not is_f64_type(unwrap_or(listGet(op.result_types, 0), Ir.UnitAttr())):
         return Error(message=NOT_INT_CONST)
     else:
         match Ir.get_attr(op.properties, "value"):
             case Success(value=Ir.UnregisteredAttr(text=text)):
-                if text == "0.000000e+00" or text == "0.0":
-                    return Success(value=0)
-                elif text == "-0.000000e+00" or text == "- 0.000000e+00" or text == "-0.0" or text == "- 0.0":
-                    return Success(value=-9223372036854775808)
-                else:
-                    return Error(message=NOT_INT_CONST)
+                return Floats.whole_bits(text)
             case Success(value=_):
                 return Error(message=NOT_INT_CONST)
             case Error(message=_):
@@ -104,12 +100,12 @@ def float_zero_bits(op):
 
 
 def constant(scope: Types.Scope, op):
-    """`llvm.mlir.constant` with an integer value or an `f64` zero constant."""
+    """`llvm.mlir.constant` with an integer value or a whole-number `f64` value."""
     match Ir.int_attr(op.properties, "value"):
         case Success(value=value):
             return andThen(result(scope, op), lambda d: Success(value=f".const {d} {lean_int(value)}"))
         case Error:
-            return andThen(float_zero_bits(op), lambda bits: andThen(result(scope, op), lambda d: Success(value=f".const {d} {lean_int(bits)}")))
+            return andThen(float_bits(op), lambda bits: andThen(result(scope, op), lambda d: Success(value=f".const {d} {lean_int(bits)}")))
 
 
 def scalar(attr):

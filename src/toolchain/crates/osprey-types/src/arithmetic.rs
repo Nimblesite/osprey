@@ -371,9 +371,10 @@ pub(crate) fn total_builtin_operations(
     };
     let minimum = width.and_then(Numeric::range).map(|(low, _)| low);
     let unsigned = width.is_some_and(|n| n.is_integer() && !n.is_signed());
+    let float = width.is_some_and(Numeric::is_float);
     let above_minimum = |index| integer(index).zip(minimum).is_some_and(|(n, low)| n != low);
     match name {
-        "abs" if unsigned || above_minimum(0) => vec!["overflow"],
+        "abs" if unsigned || float || above_minimum(0) => vec!["overflow"],
         _ if Numeric::conversion_target(name)
             .is_some_and(|to| integer(0).is_some_and(|n| to.fits(n))) =>
         {

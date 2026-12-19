@@ -362,7 +362,7 @@
         "language": "osprey"
       },
       "ir_lean": {
-        "threshold": 98.7,
+        "threshold": 99.1,
         "language": "osprey"
       },
       "jinja2": {

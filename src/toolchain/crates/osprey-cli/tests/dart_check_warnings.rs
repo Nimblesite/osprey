@@ -45,14 +45,10 @@ main() {
 }
 ";
 
-const FLAWED_EXPECTED: Expected = &[
-    ("6:", "The parameter `volume` is never used."),
-    ("7:", "The return type `string` on"),
-];
-
-/// In a project `whisper` is an exported member, whose signature is API, so
-/// only the unused parameter remains.
-const FLAWED_PROJECT: Expected = &[("6:", "The parameter `volume` is never used.")];
+/// A Dart signature's declared types are its API (`String whisper()`), so
+/// in a single file and in a project alike only the unused parameter warns
+/// (#708).
+const FLAWED_EXPECTED: Expected = &[("6:", "The parameter `volume` is never used.")];
 
 const PROJECT: &str = "[project]
 name = \"dart_check_warnings\"
@@ -179,7 +175,7 @@ fn dart_check_reports_only_the_users_own_code() -> Result<(), Box<dyn std::error
     let unread: Expected = &[("16:", "The parameter `volume` is never used.")];
     let runs: [(&str, &str, [Expected; 3]); 2] = [
         (CLEAN, LIBRARY, [&[], &[], &[]]),
-        (FLAWED, UNREAD, [FLAWED_EXPECTED, FLAWED_PROJECT, unread]),
+        (FLAWED, UNREAD, [FLAWED_EXPECTED, FLAWED_EXPECTED, unread]),
     ];
     for (program, library, expectations) in runs {
         for ((files, target), expected) in layouts(&root, program, library)
@@ -423,6 +419,31 @@ fn dart_lowering_synthetics_and_bundled_folders_never_warn_or_mangle(
             && !text.contains("__item")
             && !text.contains("__dart.fieldInit"),
         "Single-file Dart warning leaked compiler internals:\n{text}"
+    );
+
+    // The fault messages lowering inserts (#744) are the compiler's own, so
+    // however often they appear none is a repeated literal of the user's.
+    let faults = "/// A sum of every checked read.\nint total(List<int> xs, int? maybe, double d) {\n  final a = xs[0] + xs[1] + xs[2] + xs[3];\n  final b = maybe! + maybe! + maybe!;\n  final c = d.toInt() + d.floor() + d.round() + d.ceil();\n  final e = xs.first + xs.last + xs.first;\n  return a + b + c + e;\n}\n\nmain() {\n  print(total([1, 2, 3, 4], 5, 2.5));\n}\n";
+    let (passed, text) = check(
+        &[file("faults/main.dart", faults)],
+        &root.join("faults/main.dart"),
+    )?;
+    assert_only(&root.join("faults/main.dart"), passed, &text, &[]);
+
+    // A loop or branch join rebinds every local it carries; that rebinding
+    // is the compiler's, never an unused variable of the user's (#715), nor is
+    // a `var` both branches overwrite (#745) or a callback parameter its
+    // function type fixes (#746), while a local never read still warns.
+    let joins = "/// The last hue seen.\ndouble bisect(List<double> hues) {\n  var left = 0.0;\n  var right = 0.0;\n  var started = false;\n  for (var n = 0; n < hues.length; n++) {\n    final h = hues[n];\n    if (!started) {\n      left = h;\n      started = true;\n      continue;\n    }\n    if (h > left) {\n      right = h;\n    } else {\n      left = h;\n    }\n  }\n  var j = 0;\n  while (j < 2) {\n    j++;\n  }\n  final spare = 3;\n  var plane = -1;\n  if (hues.length > 2) {\n    plane = 1;\n  } else {\n    plane = 2;\n  }\n  final zeros = hues.map((h) => 0.0).toList();\n  return plane + zeros.length + 0.5;\n}\n\nmain() {\n  print(bisect([1.0, 3.0, 2.0]));\n}\n";
+    let (passed, text) = check(
+        &[file("joins/main.dart", joins)],
+        &root.join("joins/main.dart"),
+    )?;
+    assert_only(
+        &root.join("joins/main.dart"),
+        passed,
+        &text,
+        &[("23:", "The variable `spare` is never used.")],
     );
 
     std::fs::remove_dir_all(&root)?;

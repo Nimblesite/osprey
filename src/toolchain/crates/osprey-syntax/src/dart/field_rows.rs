@@ -172,6 +172,27 @@ fn collect_stmt_effects(
     }
 }
 
+/// Whether any lowered record field holds a function with a closed row.
+pub(super) fn declares_closed_rows(outputs: &[Parsed]) -> bool {
+    outputs
+        .iter()
+        .any(|output| stmts_declare_closed_rows(&output.program.statements))
+}
+
+fn stmts_declare_closed_rows(stmts: &[Stmt]) -> bool {
+    stmts.iter().any(|stmt| match stmt {
+        Stmt::Namespace { body, .. } => stmts_declare_closed_rows(body),
+        Stmt::Module { body, .. } => body
+            .iter()
+            .any(|item| stmts_declare_closed_rows(std::slice::from_ref(&item.declaration))),
+        Stmt::Type { variants, .. } => variants
+            .iter()
+            .flat_map(|variant| &variant.fields)
+            .any(|field| field.effects.as_ref().is_some_and(Vec::is_empty)),
+        _ => false,
+    })
+}
+
 fn apply_batch_effects(stmts: &mut [Stmt], effects: &[EffectRef]) {
     for stmt in stmts {
         apply_stmt_effects(stmt, effects);
@@ -189,7 +210,7 @@ fn apply_stmt_effects(stmt: &mut Stmt, effects: &[EffectRef]) {
         Stmt::Type { variants, .. } => {
             for variant in variants {
                 for field in &mut variant.fields {
-                    // With no runtime effect in the project the row is left off:
+                    // With no runtime effect in the batch the row is left off:
                     // `![]` would refuse a stored function that prints.
                     if field.effects.as_ref().is_some_and(Vec::is_empty) {
                         field.effects = (!effects.is_empty()).then(|| effects.to_vec());

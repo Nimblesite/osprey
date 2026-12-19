@@ -294,3 +294,58 @@ fn a_siblings_load_errors_are_reported_once_on_their_own_file() {
         notice.message
     );
 }
+
+/// A Dart file is checked by the projects whose `dart_sources` name it, also
+/// from a sibling folder (#760), and a stock Dart package (`pubspec.yaml`)
+/// that no `osprey.toml` owns is left alone (#766) [LSP-WORKSPACE].
+#[test]
+fn dart_files_are_checked_only_through_the_projects_that_list_them() {
+    let repo = std::env::temp_dir().join(format!("osprey-lsp-760-{}", std::process::id()));
+    drop(std::fs::remove_dir_all(&repo));
+    let write = |relative: &str, text: &str| {
+        let path = repo.join(relative);
+        std::fs::create_dir_all(path.parent().unwrap_or(&repo)).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::write(&path, text).unwrap_or_else(|e| panic!("{e}"));
+        path
+    };
+    std::fs::create_dir_all(repo.join(".git")).unwrap_or_else(|e| panic!("{e}"));
+    drop(write(
+        "frame/osprey.toml",
+        "[project]\nname = \"frame\"\nsource_roots = [\".\", \"../fixtures\"]\ndart_sources = [\"widgets.dart\", \"../fixtures/buttons.dart\", \"main.dart\"]\nentry = \"main.dart\"\n",
+    ));
+    drop(write(
+        "frame/widgets.dart",
+        "// osprey: namespace=frame\n// osprey: module=Widgets\nenum MainAxisSize { min, max }\n\nclass Row {\n  final MainAxisSize mainAxisSize;\n  const Row({required this.mainAxisSize});\n}\n",
+    ));
+    drop(write(
+        "frame/main.dart",
+        "// osprey: namespace=frame\nimport 'widgets.dart';\nimport '../fixtures/buttons.dart';\n\nvoid main() {\n  print(buttons().mainAxisSize == MainAxisSize.min);\n}\n",
+    ));
+    let buttons_text = "// osprey: namespace=frame\n// osprey: module=Buttons\nimport '../frame/widgets.dart';\n\nRow buttons() => Row(mainAxisSize: .min);\n";
+    let buttons = write("fixtures/buttons.dart", buttons_text);
+    let listed = compute(
+        buttons_text,
+        &format!("file://{}", buttons.display()),
+        PositionEncoding::Utf16,
+    );
+    assert!(
+        listed.iter().all(|d| d.severity != Severity::Error),
+        "a fixture listed by ../frame is checked in that project: {listed:?}"
+    );
+    drop(write("reference/pubspec.yaml", "name: reference\n"));
+    let stock_text = "import 'package:flutter/material.dart';\n\nvoid main() {\n  final c = Container();\n  c.color = Colors.red;\n  var (a, b) = (1, 2);\n}\n";
+    let stock = write("reference/lib/main.dart", stock_text);
+    let suite = write("reference/test/main_test.dart", stock_text);
+    for path in [stock, suite] {
+        let shown = compute(
+            stock_text,
+            &format!("file://{}", path.display()),
+            PositionEncoding::Utf16,
+        );
+        assert!(
+            shown.is_empty(),
+            "a pubspec package no osprey.toml owns gets no Osprey diagnostics: {shown:?}"
+        );
+    }
+    drop(std::fs::remove_dir_all(&repo));
+}

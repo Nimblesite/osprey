@@ -155,6 +155,10 @@ impl Lowerer<'_> {
             "Uri" => self.lower_uri_call(target, field, args, pos),
             "StringBuffer" => self.lower_string_buffer_call(target, field, args, pos),
             "RegExp" => self.lower_regexp_call(target, field, args, pos),
+            "int" | "double" => {
+                let ty = name.clone();
+                self.lower_number_call(target, field, args, &ty)
+            }
             "RegExpMatch" => self.lower_regexp_match_call(target, field, args, pos),
             "Completer" | "StreamController" => {
                 self.lower_async_ctrl_call(target, field, args, pos)
@@ -445,6 +449,66 @@ impl Lowerer<'_> {
         }
     }
 
+    /// `m.forEach((k, v) => …)`: the callback on every entry, in key order.
+    fn lower_map_for_each(
+        &mut self,
+        target: &DartExpr,
+        callback: &DartExpr,
+        pos: Position,
+    ) -> Expr {
+        let entries = positional_call("dartMapEntries", vec![self.lower_expr(target)]);
+        // The callback's untyped `(k, v)` take the map's key and value types.
+        let typed;
+        let callback = match (callback, self.expression_type_hint(target)) {
+            (DartExpr::Lambda { params, body, pos }, Some(DartType::Named { args, .. }))
+                if args.len() == 2 =>
+            {
+                let mut params = params.clone();
+                for (param, ty) in params.iter_mut().zip(&args) {
+                    if param.ty.is_none() {
+                        param.ty = Some(ty.clone());
+                    }
+                }
+                typed = DartExpr::Lambda {
+                    params,
+                    body: body.clone(),
+                    pos: *pos,
+                };
+                &typed
+            }
+            _ => callback,
+        };
+        let callback = self.lower_expr(callback);
+        let entry = || Expr::Identifier("__dart#entry".to_owned());
+        let field = |name: &str| Expr::FieldAccess {
+            target: Box::new(entry()),
+            field: name.to_owned(),
+        };
+        let body = Expr::Call {
+            function: Box::new(callback),
+            arguments: vec![field("key"), field("value")],
+            named_arguments: Vec::new(),
+        };
+        let parameter = |name: &str| Parameter {
+            name: name.to_owned(),
+            ty: None,
+            inline_constraint: false,
+        };
+        positional_call(
+            "foldList",
+            vec![
+                entries,
+                unit_expr(pos),
+                Expr::Lambda {
+                    parameters: vec![parameter("_acc"), parameter("__dart#entry")],
+                    return_type: None,
+                    body: Box::new(body),
+                    position: Some(pos),
+                },
+            ],
+        )
+    }
+
     fn lower_list_foreach(
         &mut self,
         target: &DartExpr,
@@ -704,9 +768,17 @@ impl Lowerer<'_> {
                 };
                 Some(self.lower_map_transform(target, &only.value, pos))
             }
-            "removeWhere" | "addAll" | "clear" | "forEach" => {
-                self.discard_target_and_args(target, args);
-                Some(unit_expr(pos))
+            "forEach" => {
+                let [only] = args else {
+                    return None;
+                };
+                Some(self.lower_map_for_each(target, &only.value, pos))
+            }
+            // A statement `m.clear()` / `addAll` / `remove` / `putIfAbsent` on a
+            // variable or field rebinds it ([FLAVOR-DART-COLLECTION-WRITES]);
+            // any other in-place write is refused, never silently dropped.
+            "removeWhere" | "addAll" | "clear" => {
+                Some(self.unlowered("this in-place `Map` write here", pos))
             }
             "cast" => Some(self.lower_expr(target)),
             _ => None,

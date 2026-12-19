@@ -228,9 +228,8 @@ void main() {
 
 /// Flutter `StatelessWidget` subclasses lower to `Widget::Stateless` with
 /// statically verified build closures under both GC and ARC ([FLAVOR-DART-SUBCLASS]).
-/// Red since 0.46.0 (#711): the call through `Stateless.build` is untracked
-/// when the project has no runtime effect. Runs with `--features dart`.
-#[cfg(feature = "dart")]
+/// The call through `Stateless.build` is tracked even in a program with no
+/// runtime effect of its own (#711).
 #[test]
 fn stateless_widget_subclass_builds_under_gc_and_arc() {
     assert_flavored_output(

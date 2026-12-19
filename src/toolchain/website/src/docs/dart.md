@@ -35,6 +35,7 @@ Osprey has no objects, no mutation and no exceptions. Each Dart feature is rewri
 | A class with only `final` fields | A record. Each method is a plain function whose first parameter is `this` |
 | A class whose fields change (a setter, `_count++`, `list[i] = v`) | A numbered slot in a store. The object is the slot's number; an effect handler holds the fields |
 | A static field or top-level variable that changes | One cell held by an effect handler |
+| `xs.add(e)`, `m.remove(k)`, `m[k] = v` on a local, field or top-level `List` or `Map` | A new list or map bound to the same name, carried out of loops and branches |
 | `sealed class` and its subclasses | One union type; `switch` must cover every case |
 | `abstract class` with subclasses | One record holding the fields and a closure per method, so a call picks the subclass's method |
 | A class of only `static` members | A module |

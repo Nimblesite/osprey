@@ -167,3 +167,56 @@ fn dart_this_vtable_cast_and_nullable_scalar_is_tests() -> Result<(), Box<dyn st
         "DoubleCtrl 4.5\ntrue false false true false true false\nfalse true true false true true false\nabsent operand\ntrue\npresent operand\nfalse\ntrue true false true true false true\n",
     )
 }
+
+/// #727: `x ??= v` and `if (x == null) { x = v; }` promote a nullable local or
+/// parameter to non-null after them, as Dart does; a fill inside one branch
+/// leaves it nullable.
+#[test]
+fn dart_if_null_fills_promote_nullable_locals_and_parameters() {
+    super::effect_execution::assert_flavored_output(
+        "dart_if_null_fills_promote",
+        "dart",
+        r"
+double second({List<double>? w}) {
+  w ??= [1.0, 2.0];
+  return w[1];
+}
+int bump(int? n) {
+  if (n == null) {
+    n = 7;
+  }
+  return n + 1;
+}
+String greet(String? who) {
+  if (null == who) {
+    print('filling');
+    who = 'world';
+  }
+  return 'hi ${who.toUpperCase()}';
+}
+int? maybe(int? n, bool fill) {
+  if (fill) {
+    n ??= 5;
+  }
+  return n;
+}
+int total(List<int> xs) {
+  var sum = 0;
+  for (final x in xs) {
+    int? v = x > 1 ? x : null;
+    v ??= 10;
+    sum = sum + v;
+  }
+  return sum;
+}
+void main() {
+  print('${second()} ${second(w: [3.0, 4.0])}');
+  print('${bump(null)} ${bump(2)}');
+  print(greet(null));
+  print(greet('ann'));
+  print('${maybe(null, true)} ${maybe(null, false)} ${maybe(3, true)}');
+  print(total([1, 5, 2, 0]));
+}",
+        "2.0 4.0\n8 3\nfilling\nhi WORLD\nhi ANN\n5 null 3\n27\n",
+    );
+}

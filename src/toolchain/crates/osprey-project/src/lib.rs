@@ -474,12 +474,82 @@ fn parse_sources(
     paths: Vec<PathBuf>,
     config: &ProjectConfig,
 ) -> Result<Vec<SourceFile>, Vec<ProjectError>> {
+    let mut errors = Vec::new();
+    let texts = paths
+        .into_iter()
+        .filter_map(|path| {
+            if math::is_math(&path) {
+                return Some((path, String::new()));
+            }
+            match std::fs::read_to_string(&path) {
+                Ok(text) => Some((path, text)),
+                Err(error) => {
+                    errors.push(ProjectError::io(&path, &error));
+                    None
+                }
+            }
+        })
+        .collect();
+    let (results, parse_errors) = parse_loaded(texts, config);
+    errors.extend(parse_errors);
+    if errors.is_empty() {
+        Ok(results.into_iter().flatten().collect())
+    } else {
+        Err(errors)
+    }
+}
+
+/// Parse a project's sources from the given texts (an editor's live
+/// buffers), exactly as a load parses them from disk: every Dart source in one
+/// batch, so each library sees its package siblings ([LSP-WORKSPACE]). Each
+/// result pairs with its input, holding that file's own errors.
+#[must_use]
+pub fn parse_texts(
+    texts: Vec<(PathBuf, String)>,
+    config: &ProjectConfig,
+) -> Vec<Result<SourceFile, Vec<ProjectError>>> {
+    let paths: Vec<PathBuf> = texts.iter().map(|(path, _)| path.clone()).collect();
+    let (results, errors) = parse_loaded(texts, config);
+    let errors_of = |path: Option<&Path>| -> Vec<ProjectError> {
+        errors
+            .iter()
+            .filter(|error| match path {
+                Some(path) => error.path.as_deref() == Some(path),
+                None => error
+                    .path
+                    .as_ref()
+                    .is_none_or(|owner| !paths.contains(owner)),
+            })
+            .cloned()
+            .collect()
+    };
+    paths
+        .iter()
+        .zip(results)
+        .map(|(path, result)| {
+            let own = errors_of(Some(path));
+            match result {
+                Some(file) if own.is_empty() => Ok(file),
+                // Nothing of its own: the batch failed as a whole.
+                None if own.is_empty() => Err(errors_of(None)),
+                _ => Err(own),
+            }
+        })
+        .collect()
+}
+
+/// Every `(path, text)` parsed by its flavor, Dart sources as one batch; a
+/// math source is read from its path.
+fn parse_loaded(
+    texts: Vec<(PathBuf, String)>,
+    config: &ProjectConfig,
+) -> (Vec<Option<SourceFile>>, Vec<ProjectError>) {
     let configured = config.flavor;
     let types = config.types.as_deref();
     let mut dart_entries: Vec<(usize, PathBuf, String)> = Vec::new();
-    let mut results: Vec<Option<SourceFile>> = vec![None; paths.len()];
+    let mut results: Vec<Option<SourceFile>> = vec![None; texts.len()];
     let mut errors = Vec::new();
-    for (idx, path) in paths.into_iter().enumerate() {
+    for (idx, (path, source)) in texts.into_iter().enumerate() {
         if math::is_math(&path) {
             match parse_source(path, configured, types) {
                 Ok(source) => {
@@ -491,13 +561,6 @@ fn parse_sources(
             }
             continue;
         }
-        let source = match std::fs::read_to_string(&path) {
-            Ok(text) => text,
-            Err(error) => {
-                errors.push(ProjectError::io(&path, &error));
-                continue;
-            }
-        };
         let label = path.to_string_lossy();
         match osprey_syntax::resolve_flavor(configured, &label, &source) {
             Ok(Flavor::Dart) => dart_entries.push((idx, path, source)),
@@ -518,11 +581,7 @@ fn parse_sources(
         }
     }
     dart_packages::parse_batch(dart_entries, config, &mut results, &mut errors);
-    if errors.is_empty() {
-        Ok(results.into_iter().flatten().collect())
-    } else {
-        Err(errors)
-    }
+    (results, errors)
 }
 
 fn parse_source(

@@ -145,3 +145,52 @@ fn dart_try_catch_finally_and_rethrow_match_dart() {
         "throws true false\ncaught bare 4\n-4\nquiet quiet\nfine 1\ncaught direct 2\nfinally 1\n10\ncaught too big: 5\nfinally 5\n-1\nok 0\nok 1\nok 2\n3002\ninner finally 1\nclean\ninner finally 4\nouter too big: 4\nvalue 20\nfirst too big: 3\nagain too big: 3\n",
     );
 }
+
+/// #740: with a `throw` in the program, a function-typed field's row carries
+/// `Arith` beside `DartThrow`, so a stored closure may call `double.abs()`
+/// or `%` and still throw.
+#[test]
+fn dart_function_field_rows_carry_arith_beside_dart_throw() {
+    assert_flavored_output(
+        "dart_field_rows_arith",
+        "dart",
+        r"
+class Role {
+  final double Function(double) tone;
+  final int Function(int) wrap;
+  const Role({required this.tone, required this.wrap});
+}
+
+double checked(double x) => x > 1000.0 ? throw ArgumentError('big') : x;
+
+class Roles {
+  static final Role primary = Role(tone: (s) => checked(s).abs(), wrap: (n) => n % 7);
+}
+
+void main() {
+  final a = switch (attempt(() => Roles.primary.tone(-4.5))) {
+    Success(value: final v) => '$v',
+    _ => 'fault',
+  };
+  final b = switch (attempt(() => Roles.primary.tone(2.25) + Roles.primary.wrap(-3))) {
+    Success(value: final v) => '$v',
+    _ => 'fault',
+  };
+  final c = switch (attempt(() => Roles.primary.wrap(23))) {
+    Success(value: final v) => '$v',
+    _ => 'fault',
+  };
+  print('$a $b $c');
+  try {
+    final d = switch (attempt(() => Roles.primary.tone(5000.0))) {
+      Success(value: final v) => '$v',
+      _ => 'fault',
+    };
+    print(d);
+  } catch (e) {
+    print('caught');
+  }
+}",
+        "4.5 6.25 2\ncaught\n",
+    );
+}

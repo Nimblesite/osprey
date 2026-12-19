@@ -121,6 +121,7 @@ regressions/basics/types/deferred_arith_abs_tolerance.test.osp
 regressions/basics/types/deferred_arith_abs_tolerance.test.ospml
 regressions/basics/types/empty_list_field_receiver.test.osp
 regressions/basics/types/empty_list_field_receiver.test.ospml
+regressions/basics/types/float_abs_is_total.test.osp
 regressions/basics/types/generic_self_recursion_fold.test.osp
 regressions/basics/types/generic_self_recursion_fold.test.ospml
 regressions/basics/types/sized_floats.test.osp

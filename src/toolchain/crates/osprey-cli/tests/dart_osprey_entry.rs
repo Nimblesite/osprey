@@ -59,6 +59,29 @@ int pickTab(int tab) {
 
 int? maybe(int value) => value > 0 ? value : null;
 
+int element(int i) {
+  try {
+    return [10, 20, 30][i];
+  } catch (_) {
+    return -2;
+  }
+}
+
+int sized(int n) {
+  final base = n * 0;
+  try {
+    var total = n;
+    total = total + n;
+    if (n > 5) {
+      throw ArgumentError('big');
+    } else {
+      return total * 2;
+    }
+  } catch (e) {
+    return base - n;
+  }
+}
+
 int need(int? value) => value!;
 ";
 
@@ -241,6 +264,23 @@ fn osprey_entry_is_found_when_the_manifest_names_none() -> std::io::Result<()> {
 fn osprey_entry_needs_no_dart_throw_handler_when_every_dart_call_is_guarded() -> std::io::Result<()>
 {
     assert_entry_prints("inner-handled", INNER_HANDLED, "4 12\n-1\n")
+}
+
+/// #747: a tail `try` whose body and catch-all clause both return discharges
+/// `DartThrow` itself, so an Osprey entry calls it with no handler.
+const TAIL_TRY: &str = "namespace app
+
+import ui::Widgets
+
+main () =
+    print \"${Widgets::element 0} ${Widgets::element 2} ${Widgets::element 3} ${Widgets::element (0 - 1)}\"
+    print \"${Widgets::sized 3} ${Widgets::sized 5} ${Widgets::sized 6} ${Widgets::sized 40}\"
+    0
+";
+
+#[test]
+fn osprey_entry_calls_a_dart_catch_all_without_a_handler() -> std::io::Result<()> {
+    assert_entry_prints("tail-try", TAIL_TRY, "10 30 -2 -2\n12 20 -6 -40\n")
 }
 
 fn check_library(dir: &Path) -> std::io::Result<(bool, String)> {

@@ -40,8 +40,8 @@ impl Lowerer<'_> {
             .clone()?;
         let (kind, elem_ty) = self.index_kind(&ty)?;
         let (getter, setter) = (accessor(&class, GET, &field), accessor(&class, SET, &field));
-        self.record_mutable_import(&class, &getter);
-        self.record_mutable_import(&class, &setter);
+        self.record_member_import(&class, &getter);
+        self.record_member_import(&class, &setter);
         let owner = Expr::Identifier(INDEX_OWNER.to_owned());
         let read = Expr::MethodCall {
             target: Box::new(owner.clone()),

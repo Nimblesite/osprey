@@ -348,3 +348,31 @@ fn dart_same_named_methods_of_plain_classes_dispatch_by_receiver(
         "9 10 6 12 14\nsquare 9 9 12\nrect 10 14\nlabel hey 3\ntrue false true true\n3 67\n*hey* 3 6 7 -1\n",
     )
 }
+
+/// #707: a class applying a mixin with fields takes its fields and methods,
+/// with Dart's precedence: own members, the last mixin, earlier mixins, then
+/// the superclass. `is` still sees every mixin.
+#[test]
+fn dart_mixins_with_fields_lend_their_members_to_each_class() {
+    super::effect_execution::assert_flavored_output(
+        "dart_mixin_fields",
+        "dart",
+        r"
+mixin Indexable { int _i = 0; int get index => _i; void put(int v) { _i = v; } String tag() => 'idx'; }
+mixin Named { String name = 'anon'; String tag() => 'named:$name'; void rename(String n) { name = n; } }
+class Base { int hits = 0; void hit() { hits++; } String tag() => 'base'; }
+class T with Indexable { }
+class U with Indexable, Named { String show() => '${tag()} $index'; }
+class V extends Base with Named { }
+class X extends Base with Indexable { int own = 1; String tag() => 'x$own'; }
+void main() {
+  final t = T(); t.put(4); print('${t.index} ${t.tag()}');
+  final t2 = T(); print('${t2.index} ${t.index}');
+  final u = U(); u.put(2); u.rename('u'); print(u.show());
+  final v = V(); v.hit(); v.hit(); v.rename('vee'); print('${v.hits} ${v.tag()} ${v.name}');
+  final x = X(); x.put(9); x.hit(); x.own = 3; print('${x.index} ${x.hits} ${x.tag()}');
+  print('${t is Indexable} ${u is Named} ${v is Base} ${x is Indexable}');
+}",
+        "4 idx\n0 4\nnamed:u 2\n2 named:vee vee\n9 1 x3\ntrue true true true\n",
+    );
+}

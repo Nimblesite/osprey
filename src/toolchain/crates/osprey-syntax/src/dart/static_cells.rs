@@ -5,10 +5,9 @@ use super::ast::{
     DartVar,
 };
 use super::lower::Lowerer;
-use super::lower_forms::{plain_fn, positional_call};
-use super::mutable_store::op_decl;
+use super::lower_forms::positional_call;
 use super::token::Comment;
-use osprey_ast::{Expr, HandlerArm, Position, Stage, Stmt, TypeExpr};
+use osprey_ast::{Expr, Position, Stmt};
 use std::collections::{BTreeMap, BTreeSet};
 
 fn cell_name(class: &str, field: &str, suffix: &str) -> String {
@@ -43,11 +42,31 @@ struct ScanCtx<'a> {
     classes: &'a BTreeMap<String, (usize, DartClass)>,
     top_vars: BTreeSet<&'a str>,
     found: BTreeSet<(String, String)>,
+    /// How many closures the scan is inside, and whether only writes made
+    /// inside one count ([FLAVOR-DART-LOCAL-CELLS]).
+    closures: usize,
+    closures_only: bool,
+}
+
+/// Whether a closure or local function in `stmts` writes the local `name`
+/// ([FLAVOR-DART-LOCAL-CELLS]).
+pub(super) fn closure_writes(stmts: &[DartStmt], name: &str) -> bool {
+    let classes = BTreeMap::new();
+    let mut ctx = ScanCtx {
+        classes: &classes,
+        top_vars: BTreeSet::from([name]),
+        found: BTreeSet::new(),
+        closures: 0,
+        closures_only: true,
+    };
+    scan_block(None, stmts, &BTreeSet::new(), &mut ctx);
+    !ctx.found.is_empty()
 }
 
 /// Discover mutated `(class, field)` static fields and `("", name)` top-level
 /// variables. A top-level variable holding a mutable-store object is a cell
-/// too, so its initializer runs once and every use sees that one object (#767).
+/// too, so its initializer runs once and every use sees that one object (#767),
+/// as is one whose initializer is more than plain data ([FLAVOR-DART-LAZY-CELLS]).
 pub(super) fn collect_mutable_statics(
     files: &[(&DartFile, &[Comment])],
     classes: &BTreeMap<String, (usize, DartClass)>,
@@ -65,19 +84,43 @@ pub(super) fn collect_mutable_statics(
         classes,
         top_vars,
         found: BTreeSet::new(),
+        closures: 0,
+        closures_only: false,
     };
     let empty = BTreeSet::new();
+    let typed = super::lazy_cells::KnownTypes::of(files);
     for (file, _) in files {
         for decl in &file.decls {
             scan_decl(decl, &empty, &mut ctx);
-            if let DartDecl::Var(var) = decl
-                && holds_store_object(var, mutable_classes)
-            {
-                let _ = ctx.found.insert((String::new(), var.name.clone()));
-            }
+            ctx.found.extend(once_cells(decl, mutable_classes, &typed));
         }
     }
     ctx.found
+}
+
+/// The cells `decl` needs so an initializer runs once: a top-level variable
+/// holding a store object, and a top-level variable or static field computed
+/// by more than plain data whose type is known, since its slot is typed.
+fn once_cells(
+    decl: &DartDecl,
+    mutable_classes: &BTreeSet<String>,
+    typed: &super::lazy_cells::KnownTypes<'_>,
+) -> Vec<(String, String)> {
+    match decl {
+        DartDecl::Var(var)
+            if holds_store_object(var, mutable_classes)
+                || typed.once(var.ty.as_ref(), var.init.as_ref()) =>
+        {
+            vec![(String::new(), var.name.clone())]
+        }
+        DartDecl::Class(class) => class
+            .fields
+            .iter()
+            .filter(|f| f.is_static && typed.once(f.ty.as_ref(), f.init.as_ref()))
+            .map(|f| (class.name.clone(), f.name.clone()))
+            .collect(),
+        _ => Vec::new(),
+    }
 }
 
 fn holds_store_object(var: &DartVar, mutable_classes: &BTreeSet<String>) -> bool {
@@ -157,7 +200,7 @@ fn record_unqualified(
     {
         return;
     }
-    if ctx.top_vars.contains(name) {
+    if ctx.top_vars.contains(name) && (!ctx.closures_only || ctx.closures > 0) {
         let _ = ctx.found.insert((String::new(), name.to_owned()));
     }
 }
@@ -178,6 +221,12 @@ fn record_target(
             }
         }
         DartExpr::Ident(name) => record_unqualified(owner, name, shadowed, ctx),
+        // `xs[i] = v` writes `xs` in place.
+        DartExpr::Index { target: recv, .. } => {
+            if let DartExpr::Ident(name) = recv.as_ref() {
+                record_unqualified(owner, name, shadowed, ctx);
+            }
+        }
         _ => {}
     }
 }
@@ -189,7 +238,13 @@ fn scan_body(
     ctx: &mut ScanCtx<'_>,
 ) {
     match body {
-        DartFnBody::Expr(expr) => scan_expr(owner, expr, shadowed, ctx),
+        DartFnBody::Expr(expr) => {
+            let stmt = DartStmt::Expr(expr.clone(), Position::default());
+            if let Some(name) = super::collection_writes::mutated_in_place(&stmt) {
+                record_unqualified(owner, name, shadowed, ctx);
+            }
+            scan_expr(owner, expr, shadowed, ctx);
+        }
         DartFnBody::Block(stmts, _) => scan_block(owner, stmts, shadowed, ctx),
     }
 }
@@ -212,6 +267,9 @@ fn scan_stmt(
     shadowed: &mut BTreeSet<String>,
     ctx: &mut ScanCtx<'_>,
 ) {
+    if let Some(name) = super::collection_writes::mutated_in_place(stmt) {
+        record_unqualified(owner, name, shadowed, ctx);
+    }
     match stmt {
         DartStmt::MemberAssign { target, value, .. } => {
             record_target(owner, target, shadowed, ctx);
@@ -306,7 +364,9 @@ fn scan_expr(
             }
         }
         DartExpr::Lambda { params, body, .. } => {
+            ctx.closures = ctx.closures.saturating_add(1);
             scan_body(owner, body, &with_params(shadowed, params), ctx);
+            ctx.closures = ctx.closures.saturating_sub(1);
         }
         DartExpr::Binary { left, right, .. }
         | DartExpr::Index {
@@ -357,16 +417,15 @@ impl Lowerer<'_> {
         field: &DartField,
         out: &mut Vec<Stmt>,
     ) {
-        if field.init.is_some() {
-            self.lower_mutable_cell(
-                class,
-                &field.name,
-                field.ty.as_ref(),
-                field.init.as_ref(),
-                field.pos,
-                out,
-            );
-        }
+        // A static with no initializer starts as `null`, as in Dart (#737).
+        self.lower_mutable_cell(
+            class,
+            &field.name,
+            field.ty.as_ref(),
+            field.init.as_ref(),
+            field.pos,
+            out,
+        );
     }
 
     pub(super) fn lower_mutable_top_var(&mut self, var: &DartVar, out: &mut Vec<Stmt>) {
@@ -374,71 +433,11 @@ impl Lowerer<'_> {
             .ty
             .clone()
             .or_else(|| super::hierarchy::top_var_inferred_type(var));
+        let getter = out.len();
         self.lower_mutable_cell("", &var.name, ty.as_ref(), var.init.as_ref(), var.pos, out);
-    }
-
-    fn lower_mutable_cell(
-        &mut self,
-        class: &str,
-        name: &str,
-        field_ty: Option<&DartType>,
-        init_expr: Option<&DartExpr>,
-        pos: Position,
-        out: &mut Vec<Stmt>,
-    ) {
-        let ty_str = field_ty.map_or_else(|| "any".to_owned(), |t| self.type_string(t));
-        let ty = field_ty.map_or_else(|| TypeExpr::named("any"), |t| self.lower_type(t));
-        let eff = static_cell_effect(class, name);
-        let init = init_expr.map_or_else(super::nullable::null_expr, |e| {
-            self.lower_typed_value(e, field_ty)
-        });
-        let (get_pos, set_pos, handler_pos) = (
-            self.next_synth_pos(pos),
-            self.next_synth_pos(pos),
-            self.next_synth_pos(pos),
-        );
-        out.push(Stmt::Effect {
-            stage: Stage::Dynamic,
-            name: eff.clone(),
-            type_params: Vec::new(),
-            operations: vec![
-                op_decl("get", Vec::new(), &ty_str, pos),
-                op_decl("set", vec![("value", &ty_str)], "Unit", pos),
-            ],
-            doc: None,
-            position: Some(pos),
-        });
-        out.push(plain_fn(
-            static_cell_get(class, name),
-            Vec::new(),
-            Vec::new(),
-            Some(super::synthetic_type(ty.clone())),
-            super::state::perform_op(&eff, "get", Vec::new(), get_pos),
-            Some(pos),
-        ));
-        out.push(plain_fn(
-            static_cell_set(class, name),
-            Vec::new(),
-            vec![super::lower_forms::param("value", Some(ty.clone()))],
-            Some(TypeExpr::named("Unit")),
-            super::state::perform_op(
-                &eff,
-                "set",
-                vec![Expr::Identifier("value".to_owned())],
-                set_pos,
-            ),
-            Some(pos),
-        ));
-        let cell_ty = field_ty.map(|_| super::synthetic_type(ty));
-        out.push(static_cell_runner_fn(
-            class,
-            name,
-            eff,
-            cell_ty,
-            init,
-            pos,
-            handler_pos,
-        ));
+        if let Some(Stmt::Function { doc, .. }) = out.get_mut(getter) {
+            *doc = self.doc_before(var.start);
+        }
     }
 
     pub(super) fn lower_static_cell_read(&mut self, class: &str, field: &str) -> Option<Expr> {
@@ -446,7 +445,7 @@ impl Lowerer<'_> {
             return None;
         }
         let getter = static_cell_get(class, field);
-        self.record_mutable_import(class, &getter);
+        self.record_member_import(class, &getter);
         Some(positional_call(&getter, Vec::new()))
     }
 
@@ -504,10 +503,12 @@ impl Lowerer<'_> {
         }
     }
 
-    fn emit_setter_assign(
+    /// `value` (combined with `read` by a compound `mode`) written through
+    /// `setter`, which builds the write from the new value.
+    pub(super) fn emit_setter_assign(
         &mut self,
         read: Option<Expr>,
-        setter: &str,
+        setter: &dyn Fn(Expr) -> Expr,
         value: &DartExpr,
         expected: Option<&DartType>,
         mode: AssignMode<'_>,
@@ -519,7 +520,7 @@ impl Lowerer<'_> {
             self.lower_expr(value)
         };
         if mode.op.is_none() && !mode.as_expr {
-            return positional_call(setter, vec![rhs]);
+            return setter(rhs);
         }
         let (old, next) = ("__dart#static_old", "__dart#static_next");
         let mut stmts = Vec::new();
@@ -539,7 +540,7 @@ impl Lowerer<'_> {
         };
         stmts.push(let_imm(next, next_expr, pos));
         stmts.push(Stmt::Expr {
-            value: positional_call(setter, vec![Expr::Identifier(next.to_owned())]),
+            value: setter(Expr::Identifier(next.to_owned())),
             doc: None,
             position: Some(pos),
         });
@@ -578,13 +579,13 @@ impl Lowerer<'_> {
                 static_cell_get(&class, &field),
                 static_cell_set(&class, &field),
             );
-            self.record_mutable_import(&class, &getter);
-            self.record_mutable_import(&class, &setter);
+            self.record_member_import(&class, &getter);
+            self.record_member_import(&class, &setter);
             let read = op.map(|_| positional_call(&getter, Vec::new()));
             let expected = self.static_member_type(&class, &field, false);
             return Some(self.emit_setter_assign(
                 read,
-                &setter,
+                &|v| positional_call(&setter, vec![v]),
                 value,
                 expected.as_ref(),
                 mode,
@@ -596,7 +597,7 @@ impl Lowerer<'_> {
             let expected = self.static_member_type(&class, &field, true);
             return Some(self.emit_setter_assign(
                 read,
-                &format!("{class}_set_{field}"),
+                &|v| positional_call(&format!("{class}_set_{field}"), vec![v]),
                 value,
                 expected.as_ref(),
                 mode,
@@ -604,6 +605,29 @@ impl Lowerer<'_> {
             ));
         }
         None
+    }
+
+    /// The setter of the top-level cell `name`, imported when another
+    /// library declares it.
+    pub(super) fn top_cell_setter(&mut self, name: &str) -> String {
+        let setter = static_cell_set("", name);
+        if let Some(ns) = self
+            .project
+            .and_then(|p| p.top_var_namespaces.get(name))
+            .cloned()
+            && self.library.is_none_or(|l| l.namespace() != ns)
+        {
+            let library = (ns, "Library".to_owned());
+            let _ = self.member_imports.insert((library, setter.clone()));
+        }
+        setter
+    }
+
+    /// The declared or inferred type of the top-level variable `name`.
+    pub(super) fn top_var_type(&self, name: &str) -> Option<DartType> {
+        self.project
+            .and_then(|p| p.top_var_types.get(name))
+            .cloned()
     }
 
     pub(super) fn lower_top_setter_assign(
@@ -624,23 +648,12 @@ impl Lowerer<'_> {
             as_expr,
         };
         if self.is_mutable_static("", name) {
-            let setter = static_cell_set("", name);
-            if let Some(ns) = self
-                .project
-                .and_then(|p| p.top_var_namespaces.get(name))
-                .cloned()
-                && self.library.is_none_or(|l| l.namespace() != ns)
-            {
-                let _ = self.mutable_imports.insert((ns, setter.clone()));
-            }
+            let setter = self.top_cell_setter(name);
             let read = op.map(|_| self.lower_ident(name));
-            let expected = self
-                .project
-                .and_then(|p| p.top_var_types.get(name))
-                .cloned();
+            let expected = self.top_var_type(name);
             return Some(self.emit_setter_assign(
                 read,
-                &setter,
+                &|v| positional_call(&setter, vec![v]),
                 value,
                 expected.as_ref(),
                 mode,
@@ -655,75 +668,24 @@ impl Lowerer<'_> {
         let expected = self
             .project
             .and_then(|p| p.top_fn_params.get(&setter)?.first()?.clone());
-        Some(self.emit_setter_assign(read, &setter, value, expected.as_ref(), mode, pos))
+        Some(self.emit_setter_assign(
+            read,
+            &|v| positional_call(&setter, vec![v]),
+            value,
+            expected.as_ref(),
+            mode,
+            pos,
+        ))
     }
 }
 
 #[derive(Clone, Copy)]
-struct AssignMode<'a> {
-    op: Option<&'a str>,
-    postfix: bool,
-    as_expr: bool,
+pub(super) struct AssignMode<'a> {
+    pub(super) op: Option<&'a str>,
+    pub(super) postfix: bool,
+    pub(super) as_expr: bool,
 }
 
 fn let_imm(name: &str, value: Expr, pos: Position) -> Stmt {
     super::lower_forms::let_stmt(name, value, Some(pos))
-}
-
-fn static_cell_runner_fn(
-    class: &str,
-    field_name: &str,
-    eff: String,
-    cell_ty: Option<TypeExpr>,
-    init: Expr,
-    pos: Position,
-    handler_pos: Position,
-) -> Stmt {
-    let set_body = Expr::Block {
-        statements: vec![Stmt::Assignment {
-            name: "cell".to_owned(),
-            value: Expr::Identifier("next".to_owned()),
-            position: Some(pos),
-        }],
-        value: Some(Box::new(super::lower_expr::unit_expr())),
-        position: Some(pos),
-    };
-    let handler = Expr::Handler {
-        stage: Stage::Dynamic,
-        effect: eff,
-        arms: vec![
-            HandlerArm {
-                operation: "get".to_owned(),
-                params: Vec::new(),
-                body: Expr::Identifier("cell".to_owned()),
-                position: Some(pos),
-            },
-            HandlerArm {
-                operation: "set".to_owned(),
-                params: vec!["next".to_owned()],
-                body: set_body,
-                position: Some(pos),
-            },
-        ],
-        return_clause: None,
-        finally: None,
-        body: Box::new(positional_call("work", Vec::new())),
-        position: Some(handler_pos),
-    };
-    super::mutable_store::runner_fn(
-        static_cell_runner(class, field_name),
-        Expr::Block {
-            statements: vec![Stmt::Let {
-                name: "cell".to_owned(),
-                mutable: true,
-                ty: cell_ty,
-                value: init,
-                doc: None,
-                position: Some(pos),
-            }],
-            value: Some(Box::new(handler)),
-            position: Some(pos),
-        },
-        pos,
-    )
 }

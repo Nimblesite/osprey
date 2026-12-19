@@ -388,7 +388,8 @@ impl Lowerer<'_> {
             return None;
         }
         if let Some(write) = self
-            .lower_mutable_index_assign(target, op, value, pos)
+            .lower_top_index_assign(target, op, value, pos)
+            .or_else(|| self.lower_mutable_index_assign(target, op, value, pos))
             .or_else(|| self.lower_state_index_assign(target, op, value, pos))
         {
             out_stmts.push(Stmt::Expr {
@@ -680,8 +681,15 @@ impl Lowerer<'_> {
         self.lower_setter_assign(target, op, value, false, pos)
     }
 
-    /// Class name of `receiver` when statically known from locals, fields or calls.
+    /// Class name of `receiver` when statically known: `this` in the
+    /// enclosing class (#748), or a local, field or call with a declared class.
     fn receiver_class_name(&self, receiver: &DartExpr) -> Option<String> {
+        if matches!(receiver, DartExpr::Ident(name) if name == "this")
+            && !self.bindings.contains_key("this")
+            && let Some(class) = self.class_scope
+        {
+            return Some(class.name.clone());
+        }
         let ty = match self.expression_type_hint(receiver)? {
             DartType::Nullable(inner) => *inner,
             other => other,
@@ -786,7 +794,7 @@ impl Lowerer<'_> {
     /// read the local. When `expected` is set, lowers `expr` against that
     /// parameter type (coercing `int` literals to `double` and lifting `T` to `T?`).
     /// The caller unbinds the returned name when it is done.
-    fn bind_setter_temp(
+    pub(super) fn bind_setter_temp(
         &mut self,
         expr: &DartExpr,
         expected: Option<&DartType>,
@@ -1064,6 +1072,9 @@ pub(super) fn lower_arith_binary(
 ) -> Option<Expr> {
     match op {
         "~/" => Some(positional_call("intDiv", vec![left, right])),
+        "%" => Some(super::modulo::lower_dart_modulo(
+            left_hint, right_hint, left, right,
+        )),
         "/" => Some(positional_call(
             "floatDiv",
             vec![
@@ -1315,6 +1326,8 @@ impl Lowerer<'_> {
         }
         if self.bindings.contains_key(name) {
             Expr::Identifier(name.to_owned())
+        } else if let Some(read) = self.lower_local_cell_read(name) {
+            read
         } else if name == "runtimeType"
             && let Some(class) = self.class_scope
         {
@@ -1700,21 +1713,6 @@ pub(super) fn arg_key(
         .unwrap_or_else(|| format!("_{}", *pos_idx))
 }
 
-pub(super) fn library_member_import(ns: &str, member: &str) -> Stmt {
-    Stmt::Import(osprey_ast::ImportDecl {
-        target: osprey_ast::ImportTarget {
-            namespace: osprey_ast::NamespaceName::Identifier(ns.to_owned()),
-            path: osprey_ast::SymbolPath::single("Library".to_owned()),
-        },
-        selection: osprey_ast::ImportSelection::Members(vec![osprey_ast::ImportMember {
-            name: member.to_owned(),
-            alias: None,
-        }]),
-        alias: None,
-        position: None,
-    })
-}
-
 pub(super) fn match_or_default(
     value: Expr,
     pattern: Pattern,
@@ -1946,7 +1944,7 @@ impl Lowerer<'_> {
     /// with another binding (`let xs = { let idx = 1; set(xs, idx, v) }`) would
     /// read that binding's type. Each temp gets its own ordinal above every
     /// source column, so no two sites in a file coincide.
-    fn temp_pos(&mut self, pos: Position) -> Position {
+    pub(super) fn temp_pos(&mut self, pos: Position) -> Position {
         const SYNTHETIC_COLUMN: u32 = 0x8000_0000;
         self.temp_seq = self.temp_seq.saturating_add(1);
         Position {

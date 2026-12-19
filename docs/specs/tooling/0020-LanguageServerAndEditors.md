@@ -174,6 +174,13 @@ short-circuit type checking. A syntax-error-free parse is assembled and type-che
 the same single-source assembly path as the CLI. Closing the document removes it
 from the live VFS.
 
+A Dart file belongs to every project whose `dart_sources` names it, also from a
+sibling folder, and a project holding Dart files is parsed as one batch, as the
+CLI parses it, so each Dart library sees the declarations of its siblings.
+A `.dart` file that no project lists, inside a `pubspec.yaml` package and with no
+`// osprey:` directive, is stock Dart run by the Dart or Flutter SDK: the server
+publishes no Osprey diagnostics for it. `[LSP-WORKSPACE]`
+
 Diagnostics are not all errors. A test case whose body statically yields the
 `Skip` verdict publishes a **Warning** (code `test-skipped`, source `osprey`)
 spanning its `test` line — unless the skip names no reason, which publishes the

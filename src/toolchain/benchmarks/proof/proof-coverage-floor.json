@@ -1,6 +1,6 @@
 {
-  "all": 6.73,
-  "ir": 38.64,
+  "all": 6.83,
+  "ir": 39.59,
   "ir_proved": [
     "src/osprey/examples/proof/safety/bounded_intervals (--memory=arc) :: __osp_13x626f756e6465645f70726f6f66_11x70726f6265436f76657273",
     "src/osprey/examples/proof/safety/bounded_intervals (--memory=arc) :: __osp_13x626f756e6465645f70726f6f66_8x70726f6265416464",
@@ -13,6 +13,7 @@
     "src/osprey/examples/proof/safety/bounds_and_phi.osp (--memory=arc) :: main",
     "src/osprey/examples/proof/safety/bounds_and_phi.osp (--memory=arc) :: safeGet",
     "src/osprey/examples/proof/safety/bounds_and_phi.osp (--memory=arc) :: safeIf",
+    "src/osprey/examples/proof/safety/checked_arith.osp (--memory=arc) :: main",
     "src/osprey/examples/proof/safety/checked_arith.osp (--memory=arc) :: osp.any.str.union.ArithKind",
     "src/osprey/examples/proof/safety/checked_arith.osp (--memory=arc) :: price",
     "src/osprey/examples/proof/safety/checked_arith.osp (--memory=arc) :: quoteCode",

@@ -24,10 +24,12 @@ const CAUGHT: &str = "__dart#caught";
 const PENDING: &str = "__dart#pending";
 
 impl Lowerer<'_> {
-    /// `t` as its outcome under `shape`.
-    pub(super) fn lower_try(&mut self, t: &DartTry, shape: &Shape) -> Expr {
+    /// `t` as its outcome under `shape`, or, with no shape, as the value of
+    /// the function's tail: every path returns or throws, so no join and no
+    /// unreachable fallback is needed outside the handler (#747).
+    pub(super) fn lower_try(&mut self, t: &DartTry, shape: Option<&Shape>) -> Expr {
         self.raises_null_check = true;
-        let body = self.lower_region(&t.body, shape, t.pos);
+        let body = self.lower_try_region(&t.body, shape, t.pos);
         let caught = if t.catches.is_empty() {
             body
         } else {
@@ -55,7 +57,32 @@ impl Lowerer<'_> {
         }
     }
 
-    fn catch_clauses(&mut self, clauses: &[DartCatch], shape: &Shape, pos: Position) -> HandlerArm {
+    /// A tail `try` with no `finally` whose body and clauses all return or
+    /// throw, lowered as the function's value ([FLAVOR-DART-THROW]).
+    pub(super) fn exits_as_tail(t: &DartTry) -> bool {
+        t.finally.is_none()
+            && always_exits(&t.body)
+            && t.catches.iter().all(|c| always_exits(&c.body))
+    }
+
+    fn lower_try_region(
+        &mut self,
+        stmts: &[DartStmt],
+        shape: Option<&Shape>,
+        pos: Position,
+    ) -> Expr {
+        match shape {
+            Some(shape) => self.lower_region(stmts, shape, pos),
+            None => self.lower_stmts_tail(stmts, pos),
+        }
+    }
+
+    fn catch_clauses(
+        &mut self,
+        clauses: &[DartCatch],
+        shape: Option<&Shape>,
+        pos: Position,
+    ) -> HandlerArm {
         let mut fallback = raise_string(Expr::Identifier(CAUGHT.to_owned()));
         for clause in clauses.iter().rev() {
             fallback = self.lower_catch_clause(clause, shape, fallback, pos);
@@ -66,7 +93,7 @@ impl Lowerer<'_> {
     fn lower_catch_clause(
         &mut self,
         clause: &DartCatch,
-        shape: &Shape,
+        shape: Option<&Shape>,
         fallback: Expr,
         pos: Position,
     ) -> Expr {
@@ -86,7 +113,7 @@ impl Lowerer<'_> {
             drop(self.bindings.insert(stack.clone(), Some(string_type(pos))));
         }
         self.catching.push(CAUGHT.to_owned());
-        let body = self.lower_region(&clause.body, shape, pos);
+        let body = self.lower_try_region(&clause.body, shape, pos);
         drop(self.catching.pop());
         self.bindings = saved;
         let mut prefix = Vec::new();
