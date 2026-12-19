@@ -44,10 +44,19 @@ Hostile review of `main` HEAD against the last tag. Split the files across agent
 
 Release green → release `captain:osprey`; broadcast "RELEASE[<branch>] vX.Y.Z live. Pushes open, branch off main."
 
-## 6. `/verify-release`
+## 6. `/verify-release`, then clear the plan index
+
+🛑 **The release is not done while [the plan index](../../../docs/plans/README.md) or any plan still lists a closed issue.** After `/verify-release` closes the issues it proved:
+
+```sh
+comm -12 <(grep -rhoE 'osprey/issues/[0-9]+' docs/plans | grep -oE '[0-9]+$' | sort -u) \
+         <(gh issue list --state closed --limit 5000 --json number -q '.[].number' | sort -u)
+```
+
+It must print nothing. For each number it prints: delete the issue from `docs/plans/README.md` and from its plan's **Open issues** line, delete its verified `- [x]` items, delete a plan whose last item went and its row in the index, then refresh the index's `Snapshot:` line (date, version, open-issue count). Commit, send the captain the SHA, rerun until empty.
 
 ## Rules
 
 - One branch, one worktree. Commit every step; only the captain pushes. ❌ kill VS Code processes.
 - Pi: ALWAYS `zai/glm-5.4`. You launched it, you own its output: review every line and fix whatever it breaks.
-- Report: captain, PR, pushes (count, why), merge commit, review verdict, tag, release URL, issues verified.
+- Report: captain, PR, pushes (count, why), merge commit, review verdict, tag, release URL, issues verified, closed issues removed from the plan index (the step 6 check printing nothing).
