@@ -115,6 +115,9 @@ fn processes(e: &mut TypeEnv) {
     );
     mono(e, "awaitProcess", vec![i()], i());
     mono(e, "cleanupProcess", vec![i()], u());
+    // [BUILTIN-PROCESS-KILL] Ends the process and its whole tree; Error for a
+    // handle never issued or already released.
+    mono(e, "killProcess", vec![i()], res(u()));
     // [BUILTIN-PROCESS-ARGV] A program from an argv list, no shell, captured
     // to completion; the handle is read by the accessors and freed by runFree.
     mono(e, "runArgv", vec![s(), Type::list(s()), s()], res(i()));

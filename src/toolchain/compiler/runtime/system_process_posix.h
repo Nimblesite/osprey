@@ -86,21 +86,17 @@ static void poll_process_exit(ProcessResult *proc) {
 static bool process_leader_exited(pid_t pid) {
   siginfo_t info;
   memset(&info, 0, sizeof(info));
-  return waitid(P_PID, (id_t)pid, &info, WEXITED | WNOHANG | WNOWAIT) == 0 && info.si_pid == pid;
+  return waitid(P_PID, pid, &info, WEXITED | WNOHANG | WNOWAIT) == 0 && info.si_pid == pid;
 }
 
-// Ends the whole tree: the shell leads its own process group, so one signal to
-// the group reaches every descendant that stayed in it. A process that has
-// already exited has nothing left to end, so that is success too: Linux reports
-// such a group as ESRCH, macOS as EPERM when only the unreaped shell is left.
-// -2: the signal was refused. Caller holds process_mutex, so `proc` cannot be
-// freed.
-static int64_t kill_process_tree(ProcessResult *proc) {
-  pthread_mutex_lock(&proc->mutex);
-  bool refused = proc->is_running && kill(-proc->pid, SIGKILL) != 0 && errno != ESRCH &&
-                 !(errno == EPERM && process_leader_exited(proc->pid));
-  pthread_mutex_unlock(&proc->mutex);
-  return refused ? -2 : 0;
+// Ends the whole tree of a running process, reporting whether that was
+// refused: the shell leads its own process group, so one signal to the group
+// reaches every descendant that stayed in it. A group with nothing left to end
+// is not a refusal: Linux reports it as ESRCH, macOS as EPERM when only the
+// unreaped shell is left. Caller holds proc->mutex.
+static bool signal_process_tree(ProcessResult *proc) {
+  return kill(-proc->pid, SIGKILL) != 0 && errno != ESRCH &&
+         !(errno == EPERM && process_leader_exited(proc->pid));
 }
 
 static void *process_monitor_thread(void *arg) {

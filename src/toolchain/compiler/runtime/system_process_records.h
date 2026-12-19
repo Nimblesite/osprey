@@ -19,8 +19,10 @@ static size_t process_slot(int64_t process_id) {
 // The live record of `process_id`, or NULL for a handle never issued or
 // already released. Caller holds process_mutex.
 static ProcessResult *process_at(int64_t process_id) {
-  ProcessResult *proc = process_id < 1 ? NULL : processes[process_slot(process_id)];
-  return proc && proc->process_id == process_id ? proc : NULL;
+  if (process_id < 1)
+    return NULL;
+  ProcessResult *proc = processes[process_slot(process_id)];
+  return proc && osp_process_handle_live(proc->process_id, process_id) ? proc : NULL;
 }
 
 // The next handle whose slot is free, or -2 when every slot holds a record.

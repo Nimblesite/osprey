@@ -36,6 +36,9 @@ enum Ret {
     /// `Result<int, _>`: the C `i64` is the success value; `< 0` ⇒ Error,
     /// with the same fallback rule as `ResultStr`.
     ResultInt(Option<&'static str>),
+    /// `Result<Unit, _>`: a C `i64` status, `< 0` ⇒ Error, with the same
+    /// fallback rule as `ResultStr`.
+    ResultUnit(Option<&'static str>),
     /// `Result<string, _>`: the C `i8*` is the success value; `null` ⇒ Error.
     /// `Some(msg)` is the FALLBACK reason, used only when the call recorded
     /// none of its own on the failure channel [BUILTIN-FILE-ERRMSG].
@@ -160,6 +163,11 @@ fn lookup(name: &str) -> Option<Sig> {
         ),
         "awaitProcess" => sig("fiber_await_process", &[I64], Ret::Int),
         "cleanupProcess" => sig("fiber_cleanup_process", &[I64], Ret::Unit),
+        "killProcess" => sig(
+            "fiber_kill_process",
+            &[I64],
+            Ret::ResultUnit(Some("killProcess: the process could not be ended")),
+        ),
         // [BUILTIN-PROCESS-ARGV] (process_capture.h): argv, no shell, captured.
         "runArgv" => sig("osprey_run_argv", &[Str, Ptr, Str], Ret::ResultInt(None)),
         "runStatus" => sig("osprey_run_status", &[I64], Ret::ResultInt(None)),
@@ -533,6 +541,20 @@ fn emit(cg: &mut Codegen, sig: &Sig, ops: &[String]) -> Result<Value> {
             let r = cg.call("i64", sig.cname, &params, &op_refs);
             let reason = take_io_error(cg);
             result_from_i64(cg, &r, err, Some(&reason))
+        }
+        Ret::ResultUnit(err) => {
+            clear_io_error(cg);
+            let r = cg.call("i64", sig.cname, &params, &op_refs);
+            let reason = take_io_error(cg);
+            let failed = cg.emit_reg(format!("icmp slt i64 {r}, 0"));
+            crate::result::make_result_if_err_because(
+                cg,
+                Value::unit(),
+                LType::I64,
+                &failed,
+                err,
+                Some(&reason),
+            )
         }
         Ret::ResultStr(err) => {
             clear_io_error(cg);

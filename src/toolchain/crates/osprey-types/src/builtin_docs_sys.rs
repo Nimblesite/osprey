@@ -16,6 +16,8 @@ const JSON_DOCUMENT_EXAMPLE: &str = "fn inspect(document) = {\n    let summary =
 
 const PROCESS_EXAMPLE: &str = "fn onEvent(_pid, kind, data) = print(\"${kind}: ${trim(data)}\")\nmatch spawnProcess(\"echo hello\", onEvent) {\n    Success { value } => {\n        let exitCode = awaitProcess(value)\n        cleanupProcess(value)\n        print(\"exit: ${exitCode}\")\n    }\n    Error { message: error } => print(\"Process failed: ${error}\")\n}";
 
+const KILL_EXAMPLE: &str = "fn onEvent(_pid, _kind, data) = print(trim(data))\nmatch spawnProcess(\"sleep 60\", onEvent) {\n    Success { value } => {\n        let ended = match killProcess(value) {\n            Success { value: _ } => \"ended\"\n            Error { message: error } => error\n        }\n        print(\"${ended}; exit: ${awaitProcess(value)}\")\n        cleanupProcess(value)\n    }\n    Error { message: error } => print(\"Process failed: ${error}\")\n}";
+
 const HTTP_CLIENT_EXAMPLE: &str = "let port = testPort(2)\nprint(match httpCreateClient(\"http://127.0.0.1:${port}\", 1000) {\n    Success { value } => \"closed: ${httpCloseClient(value) ?: -1}\"\n    Error { message: error } => \"client error: ${error}\"\n})";
 
 const RAW_KEY_EXAMPLE: &str = "// Run in an interactive terminal; raw mode is restored before printing.\ntermRawMode(1)\nlet key = termReadKey()\ntermRawMode(0)\nprint(key)";
@@ -582,6 +584,12 @@ pub(crate) static TERMINAL: &[BuiltinDoc] = &[
         "Cleans up resources associated with a completed process. Should be called after awaitProcess.",
         ["handle" => "Process ID from spawnProcess"],
         PROCESS_EXAMPLE,
+    ),
+    builtin_doc!(
+        "killProcess",
+        "Ends a spawned process and every process it started, so a hung child can be timed out. Returns `Result<Unit, string>`: `Success` once the tree is ended, or when the process had already finished (its exit code is kept). A handle never issued or already released by cleanupProcess is an `Error`. After a kill, awaitProcess returns -1.",
+        ["handle" => "Process ID from spawnProcess"],
+        KILL_EXAMPLE,
     ),
     builtin_doc!(
         "runArgv",

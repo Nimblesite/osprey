@@ -173,7 +173,7 @@ fn transport_builtins_build_natively_and_reject_on_wasm() -> std::io::Result<()>
 #[test]
 fn unsupported_runtime_builtins_reject_through_aliases() -> std::io::Result<()> {
     for target in RESTRICTED_TARGETS {
-        for name in ["httpGet", "websocketConnect", "spawnProcess"] {
+        for name in ["httpGet", "websocketConnect", "spawnProcess", "killProcess"] {
             rejects(&format!("let aliased = {name}\n"), target, name)?;
         }
     }

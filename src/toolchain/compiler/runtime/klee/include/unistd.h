@@ -14,6 +14,7 @@ int isatty(int fd);
 int dup2(int from, int to);
 int pipe(int fds[2]);
 pid_t fork(void);
+int setpgid(pid_t pid, pid_t group);
 int execl(const char *path, const char *argument, ...);
 int execvp(const char *file, char *const argv[]);
 void _exit(int status) __attribute__((noreturn));

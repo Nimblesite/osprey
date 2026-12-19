@@ -8,6 +8,8 @@
 #include "effects_runtime.h"
 #include "memory_hooks.h"
 #include "osprey_thread.h"
+#include "io_error.h"
+#include "process_rules.h"
 
 // The process runtime spawns children and streams their output. POSIX uses
 // fork/exec/pipe/select; Windows uses the Win32 process APIs from <windows.h>
@@ -346,16 +348,16 @@ void cleanup_process(int64_t process_id) {
   pthread_mutex_unlock(&process_mutex);
 }
 
-// Ends the whole job, so descendants go with the shell. A process that has
-// already exited has nothing left to end, so that is success too. -2: Windows
-// refused. Caller holds process_mutex, so `proc` cannot be freed.
-static int64_t kill_process_tree(ProcessResult *proc) {
-  pthread_mutex_lock(&proc->mutex);
-  bool live = proc->is_running && WaitForSingleObject(proc->process, 0) == WAIT_TIMEOUT;
-  bool refused = live && !TerminateJobObject(proc->job, 1);
-  proc->killed = proc->killed || (live && !refused);
-  pthread_mutex_unlock(&proc->mutex);
-  return refused ? -2 : 0;
+// Ends the whole job of a running process, so descendants go with the shell,
+// reporting whether Windows refused. A shell that already exited has nothing
+// left to end and keeps its own status. Caller holds proc->mutex.
+static bool signal_process_tree(ProcessResult *proc) {
+  if (WaitForSingleObject(proc->process, 0) != WAIT_TIMEOUT)
+    return false;
+  if (!TerminateJobObject(proc->job, 1))
+    return true;
+  proc->killed = true;
+  return false;
 }
 
 #endif // _WIN32
@@ -370,15 +372,43 @@ int64_t spawn_process_with_closure(const char *command, void *closure) {
   return spawn_process(command, (ProcessCallback){NULL, closure});
 }
 
-// Implements [BUILTIN-PROCESS-KILL]: 0 once the tree is ended or had already
-// exited, -1 for a handle never issued or already released, -2 when the
-// platform refused.
+bool osp_process_handle_live(int64_t occupant, int64_t handle) {
+  return handle >= 1 && occupant == handle;
+}
+
+int64_t osp_process_kill_outcome(bool live, bool running, bool refused) {
+  if (!live)
+    return -1;
+  return running && refused ? -2 : 0;
+}
+
+// The reason an Osprey `Error` carries for a failed kill [BUILTIN-FILE-ERRMSG].
+static int64_t report_kill_outcome(int64_t process_id, int64_t outcome) {
+  char subject[32];
+  snprintf(subject, sizeof(subject), "process %lld", (long long)process_id);
+  if (outcome == -1)
+    osp_io_error_text("killProcess", subject, "no such handle: never issued or already released");
+  if (outcome == -2)
+    osp_io_error_text("killProcess", subject, "the operating system refused to end it");
+  return outcome;
+}
+
+// Implements [BUILTIN-PROCESS-KILL]. process_mutex keeps the record from being
+// freed; its own mutex keeps the monitor from reaping the shell mid-kill.
 int64_t kill_process(int64_t process_id) {
+  osp_io_error_clear();
   pthread_mutex_lock(&process_mutex);
   ProcessResult *proc = process_at(process_id);
-  int64_t result = proc ? kill_process_tree(proc) : -1;
+  bool running = false;
+  bool refused = false;
+  if (proc) {
+    pthread_mutex_lock(&proc->mutex);
+    running = proc->is_running;
+    refused = running && signal_process_tree(proc);
+    pthread_mutex_unlock(&proc->mutex);
+  }
   pthread_mutex_unlock(&process_mutex);
-  return result;
+  return report_kill_outcome(process_id, osp_process_kill_outcome(proc != NULL, running, refused));
 }
 
 // Both platform records share this lifecycle [BUILTIN-PROCESS-FAILURE].

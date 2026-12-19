@@ -4,6 +4,8 @@
 #define OSP_HUNT_ERRNO_H
 extern int osp_hunt_errno;
 #define errno osp_hunt_errno
+#define EPERM 1
+#define ESRCH 3
 #define EINTR 4
 #define EIO 5
 #define EBADF 9

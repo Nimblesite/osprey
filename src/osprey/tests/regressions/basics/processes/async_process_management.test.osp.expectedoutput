@@ -32,5 +32,6 @@ ok 2 - process handles only increase and released handles await to -1
 [EXIT] Process 1510 exited with code: 0
 ok 3 - released process slots are reused for later spawns
 ok 4 - hard links raise and lower linkCount
-1..4
-# tests=4 passed=4 failed=0 skipped=0
+ok 5 - killProcess ends a process tree well inside its timeout
+1..5
+# tests=5 passed=5 failed=0 skipped=0
