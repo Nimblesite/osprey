@@ -427,6 +427,18 @@ fn dart_lowering_synthetics_and_bundled_folders_never_warn_or_mangle(
     let (passed, text) = check(&[file("faults/main.dart", faults)], &root.join("faults/main.dart"))?;
     assert_only(&root.join("faults/main.dart"), passed, &text, &[]);
 
+    // A loop or branch join rebinds every local it carries; that rebinding
+    // is the compiler's, never an unused variable of the user's (#715), while
+    // a local the user really never reads still warns.
+    let joins = "/// The last hue seen.\ndouble bisect(List<double> hues) {\n  var left = 0.0;\n  var right = 0.0;\n  var started = false;\n  for (var n = 0; n < hues.length; n++) {\n    final h = hues[n];\n    if (!started) {\n      left = h;\n      started = true;\n      continue;\n    }\n    if (h > left) {\n      right = h;\n    } else {\n      left = h;\n    }\n  }\n  var j = 0;\n  while (j < 2) {\n    j++;\n  }\n  final spare = 3;\n  return 1.0;\n}\n\nmain() {\n  print(bisect([1.0, 3.0, 2.0]));\n}\n";
+    let (passed, text) = check(&[file("joins/main.dart", joins)], &root.join("joins/main.dart"))?;
+    assert_only(
+        &root.join("joins/main.dart"),
+        passed,
+        &text,
+        &[("23:", "The variable `spare` is never used.")],
+    );
+
     std::fs::remove_dir_all(&root)?;
     Ok(())
 }

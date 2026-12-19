@@ -62,6 +62,7 @@ impl Lowerer<'_> {
         for branch in branches {
             scan(branch, &mut assigned, &mut declared, &mut exits, false);
         }
+        assigned.append(&mut exits.in_place);
         let carried: Vec<String> = assigned
             .into_iter()
             .filter(|name| self.bindings.contains_key(name) && !declared.contains(name))
@@ -441,6 +442,9 @@ pub(super) fn let_stmt(name: &str, value: Expr) -> Stmt {
 struct Exits {
     ret: bool,
     jump: bool,
+    /// Locals written in place (`xs.add(e)`, `xs[i] = v`): a region carries
+    /// them out, but they keep a Dart type promotion (#730).
+    in_place: BTreeSet<String>,
 }
 
 /// Whether `stmts` assign the local `name` anywhere, nested blocks included.
@@ -467,7 +471,7 @@ fn scan(
 ) {
     for stmt in stmts {
         if let Some(name) = super::collection_writes::mutated_in_place(stmt) {
-            let _ = assigned.insert(name.to_owned());
+            let _ = exits.in_place.insert(name.to_owned());
         }
         match stmt {
             DartStmt::Assign { name, .. } => {

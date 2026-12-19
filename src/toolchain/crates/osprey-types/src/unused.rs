@@ -285,6 +285,14 @@ impl Analysis<'_> {
         candidate.then(|| {
             let index = self.declare(owner.name, UnusedKind::Variable, owner);
             self.check_result_type(index, ty);
+            // A `let` with no source position is the compiler's own (a
+            // flavor's loop or branch join rebinding a carried local): it
+            // still shadows, but it is never the user's unused variable (#715).
+            if owner.position.is_none()
+                && let Some(binding) = self.bindings.get_mut(index)
+            {
+                binding.used = true;
+            }
             index
         })
     }

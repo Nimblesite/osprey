@@ -896,9 +896,9 @@ impl Lowerer<'_> {
             None => {
                 let lh = self.expression_type_hint(left);
                 let rh = self.expression_type_hint(right);
-                // An int literal facing a double is a double, as in Dart (#725).
-                let l_expr = self.lower_numeric_arg(left, is_double_type(rh.as_ref()));
-                let r_expr = self.lower_numeric_arg(right, is_double_type(lh.as_ref()));
+                // An int facing a double is a double, as in Dart (#725, #710).
+                let l_expr = self.lower_num_operand(left, lh.as_ref(), rh.as_ref());
+                let r_expr = self.lower_num_operand(right, rh.as_ref(), lh.as_ref());
                 if op == "~/" && (is_double_type(lh.as_ref()) || is_double_type(rh.as_ref())) {
                     return self.lower_double_int_div(l_expr, r_expr);
                 }
@@ -2315,6 +2315,27 @@ fn default_compare_lambda(apos: Position) -> Expr {
         return_type: None,
         body: Box::new(body),
         position: Some(apos),
+    }
+}
+
+impl Lowerer<'_> {
+    /// One operand of a binary operator: an int literal or `int` value facing
+    /// a `double` operand widens to a double, as Dart's `num` operators do.
+    fn lower_num_operand(
+        &mut self,
+        operand: &DartExpr,
+        own: Option<&super::ast::DartType>,
+        other: Option<&super::ast::DartType>,
+    ) -> Expr {
+        let faces_double = is_double_type(other);
+        let is_int = matches!(
+            own.map(super::ast::DartType::non_nullable),
+            Some(super::ast::DartType::Named { name, .. }) if name == "int"
+        );
+        if faces_double && is_int && !matches!(operand, DartExpr::Int(_)) {
+            return super::lower_forms::positional_call("toFloat", vec![self.lower_expr(operand)]);
+        }
+        self.lower_numeric_arg(operand, faces_double)
     }
 }
 

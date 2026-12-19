@@ -243,7 +243,24 @@ void record(int n) {
   seen['n$n'] = n;
 }
 
+List<double> fill(List<double>? array) {
+  if (array != null) {
+    array[0] = 1.5;
+    return array;
+  } else {
+    return [2.5];
+  }
+}
+
+double touch(List<double>? a) {
+  if (a != null) {
+    a[0] = 7.5;
+  }
+  return a?[0] ?? -1.0;
+}
+
 void main() {
+  print('${fill([0.0, 0.0])[0]} ${fill(null)[0]} ${touch([0.0])} ${touch(null)}');
   List<int> xs = [];
   xs.add(3);
   print(xs.length);
@@ -288,6 +305,6 @@ void main() {
   print('${log.length} ${log.last} ${seen.length} ${seen['n4'] ?? -1}');
 }
 ",
-        "1\n2\n[3, 9, 4, 5]\n0\n12\n22\n3\n2\n[bb, ccc]\n4 4 4 4\n",
+        "1.5 2.5 7.5 -1.0\n1\n2\n[3, 9, 4, 5]\n0\n12\n22\n3\n2\n[bb, ccc]\n4 4 4 4\n",
     );
 }

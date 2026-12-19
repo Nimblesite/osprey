@@ -184,8 +184,10 @@ void main() {
   print(4.toDouble() + 0.5);
   print(5.toInt() + 5.round());
   print(1.0 / 3 * 3 == 1.0);
+  final tone = 59.6;
+  print('${tone.round() < 60.0} ${tone.round() <= 49.0} ${tone.floor() + 0.5} ${2.5 * tone.ceil()}');
 }",
         "2 3 2 2 2 3\n-3 -3 -2 -2 -2 -2\n7 8 7 7 7 8\n-8 -8 -7 -7 -7 -7\n0 0 0 0 0 0\n\
-1.5\n-4.0\n7.0\n-7.0\n3.0\n-2.0\n4\n4.5\n10\ntrue\n",
+1.5\n-4.0\n7.0\n-7.0\n3.0\n-2.0\n4\n4.5\n10\ntrue\nfalse false 59.5 150.0\n",
     );
 }
