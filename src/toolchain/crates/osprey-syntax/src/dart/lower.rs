@@ -916,8 +916,12 @@ impl<'a> Lowerer<'a> {
                 inline_constraint: false,
             });
         }
+        // A Dart signature's declared types are its API, which Effective Dart
+        // asks for: the redundant-annotation analyser never flags them (#708).
         for p in &func.params {
-            parameters.push(self.lower_param(p));
+            let mut parameter = self.lower_param(p);
+            parameter.ty = parameter.ty.map(super::synthetic_type);
+            parameters.push(parameter);
         }
         let is_never_return = func.type_params.is_empty()
             && matches!(
@@ -938,11 +942,7 @@ impl<'a> Lowerer<'a> {
                 .as_ref()
                 .filter(|t| !self.is_raw_generic_class(t))
                 .map(|t| self.lower_type(t));
-            if self_type.is_none() && func.name == "main" && is_void {
-                lowered.map(super::synthetic_type)
-            } else {
-                lowered
-            }
+            lowered.map(super::synthetic_type)
         };
         let nullable = matches!(
             func.return_type.as_ref().map(awaited),

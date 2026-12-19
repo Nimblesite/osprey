@@ -45,14 +45,10 @@ main() {
 }
 ";
 
-const FLAWED_EXPECTED: Expected = &[
-    ("6:", "The parameter `volume` is never used."),
-    ("7:", "The return type `string` on"),
-];
-
-/// In a project `whisper` is an exported member, whose signature is API, so
-/// only the unused parameter remains.
-const FLAWED_PROJECT: Expected = &[("6:", "The parameter `volume` is never used.")];
+/// A Dart signature's declared types are its API (`String whisper()`), so
+/// in a single file and in a project alike only the unused parameter warns
+/// (#708).
+const FLAWED_EXPECTED: Expected = &[("6:", "The parameter `volume` is never used.")];
 
 const PROJECT: &str = "[project]
 name = \"dart_check_warnings\"
@@ -179,7 +175,7 @@ fn dart_check_reports_only_the_users_own_code() -> Result<(), Box<dyn std::error
     let unread: Expected = &[("16:", "The parameter `volume` is never used.")];
     let runs: [(&str, &str, [Expected; 3]); 2] = [
         (CLEAN, LIBRARY, [&[], &[], &[]]),
-        (FLAWED, UNREAD, [FLAWED_EXPECTED, FLAWED_PROJECT, unread]),
+        (FLAWED, UNREAD, [FLAWED_EXPECTED, FLAWED_EXPECTED, unread]),
     ];
     for (program, library, expectations) in runs {
         for ((files, target), expected) in layouts(&root, program, library)
@@ -424,6 +420,12 @@ fn dart_lowering_synthetics_and_bundled_folders_never_warn_or_mangle(
             && !text.contains("__dart.fieldInit"),
         "Single-file Dart warning leaked compiler internals:\n{text}"
     );
+
+    // The fault messages lowering inserts (#744) are the compiler's own, so
+    // however often they appear none is a repeated literal of the user's.
+    let faults = "/// A sum of every checked read.\nint total(List<int> xs, int? maybe, double d) {\n  final a = xs[0] + xs[1] + xs[2] + xs[3];\n  final b = maybe! + maybe! + maybe!;\n  final c = d.toInt() + d.floor() + d.round() + d.ceil();\n  final e = xs.first + xs.last + xs.first;\n  return a + b + c + e;\n}\n\nmain() {\n  print(total([1, 2, 3, 4], 5, 2.5));\n}\n";
+    let (passed, text) = check(&[file("faults/main.dart", faults)], &root.join("faults/main.dart"))?;
+    assert_only(&root.join("faults/main.dart"), passed, &text, &[]);
 
     std::fs::remove_dir_all(&root)?;
     Ok(())

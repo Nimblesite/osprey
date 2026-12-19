@@ -151,3 +151,41 @@ void main() {
         "5.5\n0.0\n0.0\n10.0\n2.0\n7.0\ntrue\ntrue\n5.0\n-2.0\n3\n",
     );
 }
+
+/// `double` rounding methods answer an `int` as Dart's do, `*ToDouble`
+/// variants answer a `double`, `int.toDouble()` widens and `~/` on doubles
+/// truncates to an `int`; a NaN or infinite value raises Dart's
+/// `UnsupportedError` (#710) ([FLAVOR-DART-ARITH]).
+#[test]
+fn dart_double_rounding_answers_ints_and_int_to_double_widens() {
+    assert_flavored_output(
+        "dart_double_rounding",
+        "dart",
+        r"
+int a(double x) => x.floor();
+int b(double x) => x.round();
+int c(double x) => x.toInt();
+int d(double x) => x.truncate();
+int e(double x) => x ~/ 1.0;
+double f(int i) => i.toDouble();
+int g(double x) => x.ceil();
+
+void main() {
+  for (final x in [2.5, -2.5, 7.9, -7.9, 0.0]) {
+    print('${a(x)} ${b(x)} ${c(x)} ${d(x)} ${e(x)} ${g(x)}');
+  }
+  print(f(3) / 2);
+  print(f(-4));
+  print(7.5.floorToDouble());
+  print((-7.5).ceilToDouble());
+  print(2.5.roundToDouble());
+  print(-2.7.truncateToDouble());
+  print(9.0 ~/ 2.0);
+  print(4.toDouble() + 0.5);
+  print(5.toInt() + 5.round());
+  print(1.0 / 3 * 3 == 1.0);
+}",
+        "2 3 2 2 2 3\n-3 -3 -2 -2 -2 -2\n7 8 7 7 7 8\n-8 -8 -7 -7 -7 -7\n0 0 0 0 0 0\n\
+1.5\n-4.0\n7.0\n-7.0\n3.0\n-2.0\n4\n4.5\n10\ntrue\n",
+    );
+}

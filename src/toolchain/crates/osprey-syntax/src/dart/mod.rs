@@ -10,6 +10,7 @@ mod collection_lists;
 mod collection_maps;
 mod collection_writes;
 mod modulo;
+mod numbers;
 mod core_lib;
 mod core_methods;
 mod ctor_bodies;

@@ -430,6 +430,12 @@ impl Lowerer<'_> {
                 .unwrap_or_else(|| named_dart_type("Object", pos));
             return Some(DartType::Nullable(Box::new(inner)));
         }
+        if let Some(DartType::Named { name, .. }) =
+            self.expression_type_hint(target).as_ref().map(DartType::non_nullable)
+            && let Some(ret) = super::numbers::number_method_type(name, field)
+        {
+            return Some(named_dart_type(ret, pos));
+        }
         if field == "split" {
             return Some(DartType::Named {
                 name: "List".to_owned(),

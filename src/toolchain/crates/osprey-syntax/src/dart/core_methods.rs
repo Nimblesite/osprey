@@ -155,6 +155,10 @@ impl Lowerer<'_> {
             "Uri" => self.lower_uri_call(target, field, args, pos),
             "StringBuffer" => self.lower_string_buffer_call(target, field, args, pos),
             "RegExp" => self.lower_regexp_call(target, field, args, pos),
+            "int" | "double" => {
+                let ty = name.clone();
+                self.lower_number_call(target, field, args, &ty)
+            }
             "RegExpMatch" => self.lower_regexp_match_call(target, field, args, pos),
             "Completer" | "StreamController" => {
                 self.lower_async_ctrl_call(target, field, args, pos)

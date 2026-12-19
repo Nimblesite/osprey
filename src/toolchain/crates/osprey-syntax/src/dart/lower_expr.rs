@@ -899,6 +899,9 @@ impl Lowerer<'_> {
                 // An int literal facing a double is a double, as in Dart (#725).
                 let l_expr = self.lower_numeric_arg(left, is_double_type(rh.as_ref()));
                 let r_expr = self.lower_numeric_arg(right, is_double_type(lh.as_ref()));
+                if op == "~/" && (is_double_type(lh.as_ref()) || is_double_type(rh.as_ref())) {
+                    return self.lower_double_int_div(l_expr, r_expr);
+                }
                 super::lower_forms::lower_arith_binary(
                     op,
                     lh.as_ref(),
