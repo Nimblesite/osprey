@@ -93,7 +93,7 @@ Tracking issue: #30.
 
 ## List loops [BUILTIN-LIST-APPEND]
 
-- [ ] [#511](https://github.com/Nimblesite/osprey/issues/511) — share the prefix when a short block enters an audio delay line [BUILTIN-LIST-CONCAT].
+- [x] [#511](https://github.com/Nimblesite/osprey/issues/511) — share the prefix when a short block enters an audio delay line [BUILTIN-LIST-CONCAT] (b449f1530, regression 7befd7068).
 
 - [x] [#508](https://github.com/Nimblesite/osprey/issues/508) under [#565](https://github.com/Nimblesite/osprey/issues/565) — reuse private fold records and move the list field on append (8923a5560, regression 09a7b63b2).
 - [x] [#512](https://github.com/Nimblesite/osprey/issues/512) — keep immediately matched float validation results local (f4677e00d, regression ccadc5bbb).
