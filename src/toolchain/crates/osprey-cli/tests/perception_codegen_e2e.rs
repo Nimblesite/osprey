@@ -420,6 +420,7 @@ main () =
     with_fixture("issue_512_clo", "clo.ospml", src, |_, file| {
         assert_ir_for(file, &["arc", "gc"], |memory, ir| {
             let body = fn_body(ir, "@viaClosure(");
+            assert!(!body.contains("@checked("), "#512 ({memory}) transient validation Result escaped:\n{body}");
             assert!(
                 !body.contains("__closure_fn_"),
                 "#512 ({memory}): viaClosure must beta-reduce lambda with zero closure:\n{body}"
