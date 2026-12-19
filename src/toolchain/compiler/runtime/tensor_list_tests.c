@@ -170,6 +170,14 @@ static void t_byte_views(OspreyList *list, const unsigned char *image) {
 // count past the end stops at the end; the caller's bad numbers and a missing
 // file are errors naming the operation and the subject.
 static void t_read_file_bytes(void) {
+#ifndef _WIN32
+  /* A character device has no regular-file length hint. Read past two
+   * buffer boundaries and verify the byte consumed when probing for EOF. */
+  OspreyList *zeros = osprey_read_file_bytes("/dev/zero", 0, 131073);
+  CHECK(zeros != NULL && osprey_list_length(zeros) == 131073);
+  CHECK(osprey_list_get(zeros, 65536) == 0 && osprey_list_get(zeros, 131072) == 0);
+  osp_release(zeros);
+#endif
   unsigned char image[1024];
   for (size_t i = 0; i < sizeof image; i++) image[i] = (unsigned char)(i * 7);
   image[0] = 0;
