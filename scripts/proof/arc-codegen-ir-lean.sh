@@ -25,7 +25,7 @@ translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
   "$mlir_bin/mlir-translate" --import-llvm "$ir" 2> /dev/null | "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedArcCodegenMod relabel foe pairUp span elements lastUses paths pick wrapped literals errors find divide borrows takes detailed told verdict updates wide stores linkText heldText missing tagger joiner folded closures > "$dir/EmittedArcCodegenMod.lean"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedArcCodegenMod relabel foe pairUp span elements lastUses paths pick wrapped literals errors find divide borrows takes detailed told verdict updates wide stores linkText heldText missing tagger joiner folded closures pickOne runWith returned nameWhen boxOf > "$dir/EmittedArcCodegenMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedArcCodegenMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedArcCodegenMod.lean" >&2
     return 1
@@ -36,7 +36,7 @@ translate() {
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/$2.olean" "$2.lean"; }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 34 of ' "$out/emitted/EmittedArcCodegenMod.lean"
+grep -m1 'Translated 38 of ' "$out/emitted/EmittedArcCodegenMod.lean"
 spawn prove_module "$out/emitted" EmittedArcCodegen
 spawn prove_module "$out/emitted" EmittedArcCodegenStrings
 await_all
@@ -65,14 +65,16 @@ for name in compiledArcSpans compiledArcSpanDot compiledArcElements compiledArcL
   compiledArcDetailedZero compiledArcWide \
   compiledArcLinkTextSolo compiledArcHeldText compiledArcMissingZero compiledArcMissingKeptZero \
   compiledArcMissingKeptPos compiledArcJoinerMoves compiledArcTaggerMoves compiledArcFoldedZero \
-  compiledArcFoldedThree; do
+  compiledArcFoldedThree compiledArcPickOneTrue compiledArcPickOneFalse; do
   arc_string_none+=("EmittedArcCodegenStrings.$name=none")
 done
 arc_string_ledger=()
 for name in compiledArcSpansLedger compiledArcElementsLedger compiledArcLastUsesLedger \
   compiledArcPathsLedger compiledArcLiteralsLedger compiledArcErrorsLedger compiledArcBorrowsLedger \
   compiledArcTakesLedger compiledArcUpdatesLedger compiledArcStoresLedger compiledArcMissingKeptLedger \
-  compiledArcJoinerLedger compiledArcTaggerLedger compiledArcFoldedLedger; do
+  compiledArcJoinerLedger compiledArcTaggerLedger compiledArcFoldedLedger \
+  compiledArcPickOneLedger compiledArcNameWhenLedger compiledArcBoxOfLedger \
+  compiledArcRunWithLedger compiledArcReturnedLedger; do
   arc_string_ledger+=("EmittedArcCodegenStrings.$name=propext, Quot.sound")
 done
 spawn_replay_chunks "$out/emitted" EmittedArcCodegenStrings EmittedArcCodegenStrings.none 13 "${arc_string_none[@]}"

@@ -301,4 +301,46 @@ theorem compiledArcFoldedLedger (r : St) (v : Val)
         (St.withRodata EmittedArcCodegenMod.rodata) = .ok (v, r)) :
     Good r ∧ OwnershipLedger.Safe (view r.mem) := ledger_of _ _ _ r v done
 
+/-- `pickOne true` moves `left` into its closure and releases `right`: every
+    surviving block has `rc = 1`, and releasing the closure leaves zero leaks. -/
+theorem compiledArcPickOneTrue :
+    observeArcRelease EmittedArcCodegenMod.«pickOne(ptr,ptr,i1)» [.ptr 2 0, .ptr 3 0, .int 1] twoBoxes
+      = some ([1, 1, 1], []) := by kernel_rfl
+
+/-- `pickOne false` moves `right` into its closure and releases `left`: every
+    surviving block has `rc = 1`, and releasing the closure leaves zero leaks. -/
+theorem compiledArcPickOneFalse :
+    observeArcRelease EmittedArcCodegenMod.«pickOne(ptr,ptr,i1)» [.ptr 2 0, .ptr 3 0, .int 0] twoBoxes
+      = some ([1, 1, 1], []) := by kernel_rfl
+
+theorem compiledArcPickOneLedger (first : Int) (r : St) (v : Val)
+    (done : runFn EmittedArcCodegenMod.module 10 EmittedArcCodegenMod.«pickOne(ptr,ptr,i1)» [.ptr 2 0, .ptr 3 0, .int first] twoBoxes = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedArcCodegenMod.module 10 EmittedArcCodegenMod.«pickOne(ptr,ptr,i1)» [.ptr 2 0, .ptr 3 0, .int first] twoBoxes r v
+    twoBoxes_good done
+
+theorem compiledArcNameWhenLedger (f : Val) (wanted : Int) (r : St) (v : Val)
+    (done : runFn EmittedArcCodegenMod.module 20 EmittedArcCodegenMod.«nameWhen(ptr,i1)» [f, .int wanted] St.empty = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedArcCodegenMod.module 20 EmittedArcCodegenMod.«nameWhen(ptr,i1)» [f, .int wanted] St.empty r v
+    St.empty_good done
+
+theorem compiledArcBoxOfLedger (f : Val) (r : St) (v : Val)
+    (done : runFn EmittedArcCodegenMod.module 20 EmittedArcCodegenMod.«boxOf(ptr)» [f] St.empty = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedArcCodegenMod.module 20 EmittedArcCodegenMod.«boxOf(ptr)» [f] St.empty r v
+    St.empty_good done
+
+theorem compiledArcRunWithLedger (f c : Val) (n : Int) (r : St) (v : Val)
+    (done : runFn EmittedArcCodegenMod.module 20 EmittedArcCodegenMod.«runWith(ptr,ptr,i64)» [f, c, .int n] St.empty = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedArcCodegenMod.module 20 EmittedArcCodegenMod.«runWith(ptr,ptr,i64)» [f, c, .int n] St.empty r v
+    St.empty_good done
+
+theorem compiledArcReturnedLedger (n : Int) (r : St) (v : Val)
+    (done : runFn EmittedArcCodegenMod.module 64 EmittedArcCodegenMod.«returned(i64)» [.int n] St.empty = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedArcCodegenMod.module 64 EmittedArcCodegenMod.«returned(i64)» [.int n] St.empty r v
+    St.empty_good done
+
 end EmittedArcCodegenStrings
