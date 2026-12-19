@@ -5,7 +5,7 @@ use crate::target::Target;
 use osprey_syntax::Flavor;
 
 const USAGE_TEMPLATE: &str = "usage: osprey <file-or-project> [--check | --ast | --llvm | --compile | --run | \
---symbols | --signature | --ast-json | --source-graph | --list-tests | --doctests | --deps] [--quiet] [--no-warnings | --analyse | --warnings-as-errors] [--debug] [--arith-trace] [--profile] [--flavor default|ml|python|typescript] \
+--symbols | --signature | --ast-json | --source-graph | --list-tests | --doctests | --deps] [--quiet] [--no-warnings | --analyse | --warnings-as-errors] [--debug] [--arith-trace] [--profile] [--flavor default|ml|python|typescript|dart] \
 [--memory=gc|arc|ownership] {target} [--entry-only] [-o <out>] \
 [--sandbox | --no-http | --no-websocket | --no-fs | --no-ffi] [-- <program args>]\n\
        osprey build [project] [--quiet] [--no-warnings | --analyse | --warnings-as-errors] [--debug] [--arith-trace] [--memory=gc|arc|ownership] \
@@ -309,7 +309,7 @@ fn parse_value_option(
         "--flavor" => {
             cli.flavor = Some(parse_flavor(required_value(
                 rest,
-                "--flavor requires a value (default|ml|python|typescript)",
+                "--flavor requires a value (default|ml|python|typescript|dart)",
             )?)?);
         }
         flag if flag.starts_with("--") => return parse_named_value(cli, flag, memory_given),

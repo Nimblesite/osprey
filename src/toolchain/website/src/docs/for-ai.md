@@ -1,7 +1,7 @@
 ---
 layout: page
 title: "Osprey for AI agents"
-description: "Directives and an index for AI coding agents: install, write, check, test and ship Osprey code in any flavor, which repository owns what (compiler, Osprey Native, Osprey Packages, Perception), and how to report failures."
+description: "Directives and an index for AI coding agents: install, write, check, test and ship Osprey code in any flavor (Default, ML, Python, TypeScript, Dart), which repository owns what (compiler, Osprey Native, Osprey Packages, Perception), and how to report failures."
 permalink: /docs/for-ai/
 audience: ai
 tags: [ai-agents, reference]
@@ -11,14 +11,14 @@ tags: [ai-agents, reference]
 
 ## Directives
 
-1. **Compile with `osprey`.** Never run Osprey source with `python`, `node`, `tsc` or another language's runtime, even when the file ends in `.py` or `.ts`.
+1. **Compile with `osprey`.** Never run Osprey source with `python`, `node`, `tsc`, `dart` or another language's runtime, even when the file ends in `.py`, `.ts` or `.dart`.
 2. **Check before you finish.** `osprey <file-or-project>` type-checks. Fix every error and every warning, then run it with `--run` or `osprey test`.
 3. **Omit inferable type annotations.** Types are inferred (Hindley-Milner). A redundant annotation is a warning. Annotate only empty literals with no context, `extern` declarations and effect operation signatures.
 4. **Model expected failure as `Result<T, E>`.** Return `Success { value }` or `Error { message }` and match each reachable outcome explicitly when decoding the result.
 5. **Keep data immutable.** Build new values; `update` returns a changed copy of a record. Mutable state lives only inside handlers.
 6. **Put I/O behind effects.** Declare an `effect`, `perform` its operations, and answer them with a handler. Tests install a fake handler ([testing](/docs/testing/)). The compiler rejects any operation no handler answers.
-7. **Handle arithmetic faults at the expression boundary.** Use `try` in Default and ML or `attempt` in Python and TypeScript. See [arithmetic policy](#arithmetic-policy).
-8. **Use one flavor per file.** Pick the [syntax flavor](/docs/flavors/) the project already uses. Python-flavor files start `# osprey: flavor=python`; TypeScript-flavor files start `// osprey: flavor=typescript` or are listed in `osprey.toml`.
+7. **Handle arithmetic faults at the expression boundary.** Use `try` in Default and ML or `attempt` in Python, TypeScript and Dart. See [arithmetic policy](#arithmetic-policy).
+8. **Use one flavor per file.** Pick the [syntax flavor](/docs/flavors/) the project already uses. Python-flavor files start `# osprey: flavor=python`; TypeScript-flavor files start `// osprey: flavor=typescript` or are listed in `osprey.toml`; Dart-flavor files start `// osprey: flavor=dart` or are listed in `dart_sources`.
 9. **Use ported packages, not the originals.** In Python flavor, `from numpy import …` imports Osprey's port. A library with no port is called through [Python interop](/docs/python/interop/), never imported directly.
 10. **Format before you finish:** `osprey fmt <path>`.
 11. **Report every compiler failure as a Bug.** See [report failures](#report-failures). Do not silently work around one.
@@ -60,7 +60,7 @@ Native builds need LLVM clang 15 or newer on `PATH`, or set `OSPREY_CC`. [Instal
 | `osprey f.osp --memory=gc\|arc\|ownership` | Pick memory management. `gc` is the default; Windows native builds need `arc` |
 | `osprey f.osp --target=wasm32` | Build WebAssembly. Also `ios`, `ios-sim`, `macos`, `android-arm64`, `android-x64`, `linux-x64`, `linux-arm64`, `windows-x64`, `python` |
 | `osprey f.osp --run --sandbox` | Deny network, file system, process and FFI access (or `--no-http`, `--no-websocket`, `--no-fs`, `--no-ffi`) |
-| `osprey f.osp --flavor python` | Force a flavor: `default`, `ml`, `python`, `typescript` |
+| `osprey f.osp --flavor python` | Force a flavor: `default`, `ml`, `python`, `typescript`, `dart` |
 | `osprey hunt <file>` | Search for crashing inputs with KLEE ([guide](/docs/hunt/)) |
 | `osprey --docs <project> --docs-dir out` | Generate API documentation ([guide](/docs/documentation/)) |
 | `osprey --hover <name>` | Print a builtin's signature and documentation |
@@ -82,9 +82,10 @@ default_namespace = "tool"
 entry = "src/main.osp"
 python_sources = ["src/pricing.py"]      # Python-flavor files, listed explicitly
 typescript_sources = ["src/routes.ts"]   # TypeScript-flavor files, listed explicitly
+dart_sources = ["lib/widgets.dart"]      # Dart-flavor files, listed explicitly, imports before importers
 ```
 
-Unlisted `.py` and `.ts` files are ignored. Modules in any flavor import each other.
+Unlisted `.py`, `.ts` and `.dart` files are ignored. Modules in any flavor import each other.
 
 ## Arithmetic policy
 
@@ -118,7 +119,50 @@ Python flavor is Python syntax over Osprey semantics. These are rejected; write 
 | format specs `f"{x:.2f}"` | plain `{x}` |
 | `if __name__ == "__main__":` | `def main():` |
 
-TypeScript flavor does not yet support classes, exceptions or `async`/`await`. Both flavors' full contracts: [Python](/spec/0041-pythonflavorsyntax/), [TypeScript](/spec/0054-typescriptflavorsyntax/).
+TypeScript flavor does not yet support classes, exceptions or `async`/`await`. Full contracts: [Python](/spec/0041-pythonflavorsyntax/), [TypeScript](/spec/0054-typescriptflavorsyntax/), [Dart](/spec/0057-dartflavorsyntax/).
+
+## Dart flavor
+
+Dart flavor is Dart 3 syntax over Osprey semantics, with no Dart VM and no `pub`. Keep ported Dart as close to the original as the compiler accepts. The full contract is the [Dart flavor specification](/spec/0057-dartflavorsyntax/); its first section maps every Dart construct to what Osprey compiles.
+
+**Files.** Start a file with `// osprey: flavor=dart`. Add `// osprey: namespace=<ns>` and `// osprey: module=<Mod>` to name its module, or let `library name;` name the namespace. In a project, list every Dart file in `dart_sources`. `package:` imports resolve through `.dart_tool/package_config.json`; `dart:` imports are ignored.
+
+**What Dart becomes.**
+
+| Dart | Osprey |
+| --- | --- |
+| class with only `final` fields | record; methods are functions `Class_method(this, …)` |
+| class whose fields are assigned | handle into a store effect `Class_Store` (`alloc`, `read`, `write`) |
+| assigned static field or top-level variable | cell effect with `get` and `set` |
+| `sealed class` + subclasses | union type |
+| `abstract class` + subclasses | vtable record: fields plus one closure per method |
+| `enum` | union of unit variants `Name_a` |
+| `T?`, `null` | `Option<T>`, `None` |
+| `throw`, `try`/`catch`, `e!`, list index | `dart_core::Errors::DartThrow` effect and its handler |
+| `State<W>`, `setState` | `<State>_scope`, `<State>_snapshot`, `<State>_restore`, `<State>_empty` |
+| `async`, `await`, `Future<T>` | dropped; `Future<T>` is `T` |
+| `int` `+ - *` | `wrapAdd`, `wrapSub`, `wrapMul` |
+| `%`, `~/` | `Arith`; wrap in `attempt(() => …)` |
+
+**Calling Dart from Default or ML.**
+
+1. Import the module: `import flutter::Widgets`, then `Widgets::name (…)`.
+2. Handle throws where you want them to stop: `handle dart_core::Errors::DartThrow` with a `raise` arm.
+3. `main` runs under every Dart store and `State` scope automatically.
+4. Any other function a host calls (a C export of a library target) wraps its Dart work in `dartRun (\() => …)`. `dartRun` names no class, so a class that gains mutable state breaks no host.
+
+```osprey-ml
+frame (tab : int) = dartRun (\() => guarded (\() => Widgets::pickTab tab))
+
+guarded work =
+    handle dart_core::Errors::DartThrow
+        raise _ => -1
+    work ()
+```
+
+**A stored callback** (a function-typed field) may perform every Dart runtime effect of the project, so its caller needs those handlers too.
+
+**Wrong output without an error.** Check the open [Dart flavor issues](https://github.com/Nimblesite/osprey/issues?q=is%3Aissue+is%3Aopen+%22Dart+flavor%22) before relying on these: `list.add` on a local list ([#750](https://github.com/Nimblesite/osprey/issues/750)), collection writes inside loops ([#730](https://github.com/Nimblesite/osprey/issues/730)), `print` of a nullable value ([#749](https://github.com/Nimblesite/osprey/issues/749)), interpolating an object ([#741](https://github.com/Nimblesite/osprey/issues/741)), `%` on a negative number ([#735](https://github.com/Nimblesite/osprey/issues/735)), a redirecting constructor with defaulted named arguments ([#719](https://github.com/Nimblesite/osprey/issues/719)).
 
 ## Index
 

@@ -1,14 +1,48 @@
 # Dart Flavor Syntax
 
-**Status: implemented, with known gaps.** Some `dart:core` calls still return a fixed value instead of Dart's result (`identical`, `RegExp` matching, `String.fromCharCodes`, URI percent-encoding, `DateTime.now`); [#518](https://github.com/Nimblesite/osprey/issues/518) lists them. Concrete Dart 3 syntax surface over Osprey's canonical AST, with no Dart VM.
+**Status: implemented, with known gaps.** Dart 3 syntax compiled by Osprey, with no Dart VM. The Flutter port built on it is [Nimblesite/osprey-flutter](https://github.com/Nimblesite/osprey-flutter). Open gaps are the [Dart flavor issues](https://github.com/Nimblesite/osprey/issues?q=is%3Aissue+is%3Aopen+%22Dart+flavor%22); `dart:core` calls that still return a fixed value are listed in [#518](https://github.com/Nimblesite/osprey/issues/518).
 
-This specification adds a Dart surface to [Language Flavors](0023-LanguageFlavors.md), not a Dart runtime. The Flutter port built on it (`@osprey/flutter`, `foundation` through `material`) lives in [Nimblesite/osprey-flutter](https://github.com/Nimblesite/osprey-flutter).
+## How Dart becomes Osprey — [FLAVOR-DART-MAP]
+
+Osprey has no objects, no mutation, no `null` and no exceptions. The Dart frontend parses a `.dart` file into a Dart syntax tree, then rewrites each Dart feature into something Osprey already has. The result is the ordinary Osprey syntax tree (`osprey_ast::Program`). Nothing after that step knows the source was Dart.
+
+**The rule:** every Dart feature is handled by rewriting inside `src/toolchain/crates/osprey-syntax/src/dart/`. The Osprey syntax tree never gains a class, a mutable field, a subtype or any other Dart idea.
+
+| You write in Dart | The frontend rewrites it to | Details |
+| --- | --- | --- |
+| A class with only `final` fields | A record type. Each method is a function `Class_method` whose first parameter is `this` | [FLAVOR-DART-CLASSES], [FLAVOR-DART-METHODS] |
+| A class whose methods assign its fields (a setter, `_n++`, `xs[i] = v`) | A store. The object is a number naming a slot; the fields live in an effect handler, `Class_Store`, with `alloc`, `read` and `write`. `Class_Store_run` installs the handler | [FLAVOR-DART-CELLS] |
+| `obj.prop = v`, `obj.prop += v` on a setter | A call of the setter function | [FLAVOR-DART-METHODS] |
+| A static field or top-level variable that is assigned | One cell in an effect handler with `get` and `set` | [FLAVOR-DART-CLASS-STATIC-SCOPE] |
+| `sealed class` with subclasses | One union type; each subclass is a variant | [FLAVOR-DART-CLASSES] |
+| `abstract class` with subclasses | One record for the whole family: the fields plus one closure per method. Each constructor fills in its own class's closures | [FLAVOR-DART-SUBCLASS] |
+| A class with only `static` members | A module | [FLAVOR-DART-CLASSES] |
+| `enum` | A union of unit variants `Name_a`, `Name_b` | [FLAVOR-DART-CLASSES] |
+| A constructor | A record literal, or a function `Class_ctorName` for a named or factory constructor | [FLAVOR-DART-CONSTRUCTOR-INITIALIZERS] |
+| `extension E on T` | Functions `E_method` whose first parameter is `this` | [FLAVOR-DART-EXTENSIONS] |
+| `T?`, `null`, `??`, `?.`, `!` | `Option<T>`, `None`, and matches on it | [FLAVOR-DART-NULLABLE] |
+| `throw`, `try`/`catch`, `assert` | An abort effect (`DartThrow`) and a handler | [FLAVOR-DART-THROW] |
+| `State<W>`, `setState` | An effect that keeps the state's fields between builds | [FLAVOR-DART-STATE] |
+| A function-typed field (`VoidCallback`) | A function with a closed effect row listing the project's Dart runtime effects | [FLAVOR-DART-FIELD-ROWS] |
+| `x = v`, `x += v`, `x++` on a local | A new binding that shadows the old one | [FLAVOR-DART-FUNCTIONS] |
+| `if`, `?:`, `switch` | `match` | [FLAVOR-DART-CONTROL] |
+| `async`, `await`, `Future<T>` | Dropped; `Future<T>` is `T` | [FLAVOR-DART-ASYNC] |
+| `int` `+ - *`, double `/` | `wrapAdd`, `wrapSub`, `wrapMul`, `floatDiv` | [FLAVOR-DART-ARITH] |
+| `import`, `export`, `part` | Osprey imports of the library's module | [FLAVOR-DART-INTEROP] |
+
+### Who installs the handlers — [FLAVOR-DART-ENTRY]
+
+Stores, cells and `State` scopes are effect handlers, so something must install them.
+
+- A Dart `main` runs under all of them and under a handler that reports an uncaught `throw`.
+- A `main` written in another flavor runs under all of them too, and keeps its own result. It decides what a Dart `throw` means with its own `handle dart_core::Errors::DartThrow`.
+- Any other function a host calls, such as a C export of a library target, calls `dartRun (\() => work)`. The compiler gives `dartRun` to every non-Dart source that names it. It runs `work` under every store, cell and `State` scope of the project and returns what `work` returns. It names no class, so a class that gains mutable state breaks no host.
+
+A store handler performs no effect of its own. Reading a slot the store never handed out throws `DartThrow` in the Dart code that reads it, so only code that touches a mutable object can throw for it.
 
 ## One language, no Dart VM — [FLAVOR-DART-BOUNDARY]
 
-The concrete syntax is Dart 3; the canonical AST is Osprey. The frontend parses Dart source in process, validates the supported surface, and lowers directly to `osprey_ast::Program`. Dart spelling disappears before project assembly, Hindley–Milner inference, effect checking, static specialization, memory management and LLVM generation. These phases must not inspect the source flavor ([FLAVOR-BOUNDARY]).
-
-There is no Dart VM, isolate heap, garbage-collected object graph shared with Dart, `dart:async` event loop, `Future`/`Stream` runtime, Skia/Impeller C++ engine, or `pub` dependency in a compiled program. Existing Osprey types, the error model, closures, effects, handlers and memory backends (GC and ARC) retain their meaning. Osprey never panics, aborts or exits ([FAILURE-EXPLICIT]): every fallible operation returns `Result<T, E>` or performs a handled effect.
+After lowering, project assembly, type inference, effect checking, memory management and code generation never inspect the source flavor ([FLAVOR-BOUNDARY]). A compiled program has no Dart VM, isolate, event loop, `Future`/`Stream` runtime, Flutter C++ engine or `pub` dependency. Osprey's types, error model, effects and memory backends (GC and ARC) keep their meaning, and nothing panics, aborts or exits ([FAILURE-EXPLICIT]).
 
 ## Source selection — [FLAVOR-DART-SELECT]
 

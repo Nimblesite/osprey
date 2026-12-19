@@ -2,7 +2,8 @@
 //! class with mutable state. The entry's `main` runs under every class store,
 //! as a Dart `main` does, and keeps its own result; what an uncaught Dart
 //! exception means is the entry's decision, made with one `DartThrow` handler.
-//! Implements [FLAVOR-DART-CELLS].
+//! A host boundary that is not `main` runs its Dart work under `dartRun`.
+//! Implements [FLAVOR-DART-CELLS] and [FLAVOR-DART-ENTRY].
 
 #[path = "common/launcher.rs"]
 mod launcher;
@@ -116,6 +117,45 @@ import ui::Widgets
 main () = Widgets::press (Widgets::plain ())
 ";
 
+/// Every Dart call that can throw runs inside `guarded`'s handler, so `main`
+/// itself needs none.
+const INNER_HANDLED: &str = "namespace app
+
+import ui::Widgets
+
+guarded work =
+    handle dart_core::Errors::DartThrow
+        raise _ => -1
+    work ()
+
+main () =
+    print \"${guarded (\\() => Widgets::pickTab 1)} ${guarded (\\() => Widgets::pickTab 3)}\"
+    print (toString (guarded (\\() => Widgets::need (Widgets::maybe 0))))
+    0
+";
+
+/// A library the host enters through `frame` and `missing`: each runs its
+/// Dart work under `dartRun`.
+const BOUNDARY: &str = "namespace app
+
+import ui::Widgets
+
+guarded work =
+    handle dart_core::Errors::DartThrow
+        raise _ => -1
+    work ()
+
+frame (tab : int) = dartRun (\\() => guarded (\\() => Widgets::pickTab tab))
+
+missing (value : int) = dartRun (\\() => guarded (\\() => Widgets::need (Widgets::maybe value)))
+";
+
+const BOUNDARY_MAIN: &str = "
+main () =
+    print \"${frame 1} ${frame 3} ${missing 9} ${missing 0}\"
+    0
+";
+
 fn project(name: &str, entry: &str) -> PathBuf {
     project_with(name, entry, MANIFEST)
 }
@@ -193,4 +233,58 @@ fn osprey_entry_is_found_when_the_manifest_names_none() -> std::io::Result<()> {
         runtime_output::assert_run(&run(&dir, memory)?, "7 12 20\n9\n", "no-entry", memory);
     }
     std::fs::remove_dir_all(&dir)
+}
+
+/// #703: a store runner performs nothing of its own, so an entry whose Dart
+/// calls are all guarded deeper down needs no `DartThrow` handler in `main`.
+#[test]
+fn osprey_entry_needs_no_dart_throw_handler_when_every_dart_call_is_guarded() -> std::io::Result<()>
+{
+    assert_entry_prints("inner-handled", INNER_HANDLED, "4 12\n-1\n")
+}
+
+fn check_library(dir: &Path) -> std::io::Result<(bool, String)> {
+    let output = launcher::osprey()
+        .arg(dir)
+        .args(["--check", "--target=macos"])
+        .output()?;
+    let text = [output.stdout, output.stderr].concat();
+    Ok((
+        output.status.success(),
+        String::from_utf8_lossy(&text).into_owned(),
+    ))
+}
+
+/// #703: a C export runs its Dart work under `dartRun`, which names no class,
+/// so a class that gains mutable state breaks no host. Without it the export
+/// is refused by the store's name and nothing else.
+#[test]
+fn library_exports_run_dart_work_under_dart_run() -> std::io::Result<()> {
+    let dir = project("boundary", BOUNDARY);
+    let (ok, text) = check_library(&dir)?;
+    assert!(ok, "{text}");
+    assert!(text.contains("ok ("), "{text}");
+    std::fs::remove_dir_all(&dir)?;
+
+    let bare = format!(
+        "{}\nplain work = work ()\n",
+        BOUNDARY.replace("dartRun", "plain")
+    );
+    assert!(!bare.contains("dartRun"), "{bare}");
+    let dir = project("boundary-bare", &bare);
+    let (ok, text) = check_library(&dir)?;
+    assert!(!ok, "{text}");
+    for operation in ["alloc", "read", "write"] {
+        assert!(
+            text.contains(&format!("`ui::Widgets::TabController_Store.{operation}`")),
+            "{text}"
+        );
+    }
+    assert!(text.contains("at library export `app::frame`"), "{text}");
+    assert!(!text.contains("library export `app::missing`"), "{text}");
+    assert!(!text.contains("DartThrow"), "{text}");
+    std::fs::remove_dir_all(&dir)?;
+
+    let entry = format!("{BOUNDARY}{BOUNDARY_MAIN}");
+    assert_entry_prints("boundary-run", &entry, "4 12 9 -1\n")
 }
