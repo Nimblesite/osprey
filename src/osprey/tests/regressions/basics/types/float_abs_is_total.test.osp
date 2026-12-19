@@ -1,0 +1,9 @@
+/// `abs` on a float never overflows (there is no float minimum to negate),
+/// so it needs no `Arith` handler, called directly or as a method (#740).
+/// An int `%` by a nonzero literal is total too. Implements [ARITH-EFFECT].
+
+fn mag(x: float) = x.abs()
+fn direct(x: float) = abs(x)
+fn wrap(n: int) = n % 7
+
+print("${toString(mag(-4.5))} ${toString(mag(2.25))} ${toString(mag(0.0))}\n${toString(direct(-1.5))} ${toString(direct(3.0))}\n${toString(wrap(23))} ${toString(wrap(-3))} ${toString(wrap(0))}")

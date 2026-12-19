@@ -21,18 +21,22 @@ pub(super) fn lower_dart_modulo(
     if is_double(left_hint, &left) || is_double(right_hint, &right) {
         return positional_call("dartFloatMod", vec![left, right]);
     }
+    // A literal divisor stays inline so the checker sees it is nonzero.
+    let literal = matches!(right, Expr::Integer(_));
+    let divisor = if literal { right.clone() } else { Expr::Identifier(RIGHT.to_owned()) };
+    let mut statements = vec![let_stmt(LEFT, left, None)];
+    if !literal {
+        statements.push(let_stmt(RIGHT, right, None));
+    }
     let remainder = Expr::Binary {
         op: "%".to_owned(),
         left: Box::new(Expr::Identifier(LEFT.to_owned())),
-        right: Box::new(Expr::Identifier(RIGHT.to_owned())),
+        right: Box::new(divisor.clone()),
         position: None,
     };
     Expr::Block {
-        statements: vec![let_stmt(LEFT, left, None), let_stmt(RIGHT, right, None)],
-        value: Some(Box::new(positional_call(
-            "dartIntModSign",
-            vec![remainder, Expr::Identifier(RIGHT.to_owned())],
-        ))),
+        statements,
+        value: Some(Box::new(positional_call("dartIntModSign", vec![remainder, divisor]))),
         position: None,
     }
 }
