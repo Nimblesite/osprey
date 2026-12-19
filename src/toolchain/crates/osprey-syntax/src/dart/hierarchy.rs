@@ -150,7 +150,11 @@ impl ProjectIndex {
             &index.classes,
             &index.vtable_bases,
         );
-        index.mutable_statics = super::static_cells::collect_mutable_statics(files, &index.classes);
+        index.mutable_statics = super::static_cells::collect_mutable_statics(
+            files,
+            &index.classes,
+            &index.mutable_classes,
+        );
         index.top_getters.extend(
             index
                 .mutable_statics
