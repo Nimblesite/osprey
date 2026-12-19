@@ -102,7 +102,7 @@ impl Lowerer<'_> {
         let joinable = match stmt {
             DartStmt::Loop(lp) => Some(lp.pos),
             DartStmt::ForIn(each) => Some(each.pos),
-            DartStmt::Try(t) => Some(t.pos),
+            DartStmt::Try(t) if !(is_last && Self::exits_as_tail(t)) => Some(t.pos),
             DartStmt::If { pos, .. } | DartStmt::Switch { pos, .. } if !is_last => Some(*pos),
             _ => None,
         };
@@ -115,10 +115,13 @@ impl Lowerer<'_> {
         }
         match stmt {
             DartStmt::Loop(lp) => Some(self.unlowered("a loop", lp.pos)),
-            DartStmt::Try(t) => Some(self.unlowered("a `try` statement", t.pos)),
+            DartStmt::Try(t) => {
+                let value = self.lower_try(t, None);
+                Some(finish_block(std::mem::take(out_stmts), Some(value), t.pos))
+            }
             DartStmt::Rethrow(pos) => {
                 let value = self.lower_rethrow(*pos);
-                Some(value)
+                Some(finish_block(std::mem::take(out_stmts), Some(value), *pos))
             }
             DartStmt::Break(pos) | DartStmt::Continue(pos) => {
                 self.unlowered_stmt("`break` or `continue` inside `for`-`in`", *pos)

@@ -255,7 +255,7 @@ impl Lowerer<'_> {
                 let mut branches = vec![t.body.as_slice()];
                 branches.extend(t.catches.iter().map(|c| c.body.as_slice()));
                 let shape = self.branch_shape(&branches);
-                let value = self.lower_try(t, &shape);
+                let value = self.lower_try(t, Some(&shape));
                 (shape, value)
             }
             _ => return None,
