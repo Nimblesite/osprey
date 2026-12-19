@@ -91,6 +91,10 @@ Tracking issue: #30.
 - [ ] Resolve the foreign C imports `sqlite3_open`, `fiber_set_deterministic_mode`, `osprey_net_local_address` and `websocket_stop_server` on wasm32, keeping the two documented browser host imports. Check: each is compiled to wasm or supplied by the host and its seven rows are deleted.
 - [ ] When a manifest has no rows left, delete it with its branch in `src/toolchain/crates/run_test_corpus.sh` or `scripts/hunt` and its references in specs, scripts and `.github/workflows/ci.yml`. The four child-process rows are permanent on `wasm32-wasip1` ([target contract](../../specs/compiler/0022-WebAssemblyTarget.md#target-capability-checking-wasm-target-capabilities)).
 
+## Checked C memory [FFI-CHECKED-MEMORY]
+
+- [ ] [#798](https://github.com/Nimblesite/osprey/issues/798) — test typed cells, struct writes and checked array reads using the target C layout.
+
 ## List loops [BUILTIN-LIST-APPEND]
 
 - [x] [#511](https://github.com/Nimblesite/osprey/issues/511) — share the prefix when a short block enters an audio delay line [BUILTIN-LIST-CONCAT] (b449f1530, regression 7befd7068).

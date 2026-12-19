@@ -147,3 +147,46 @@ fn a_package_memory_setting_controls_linting_and_codegen() {
     }
     std::fs::remove_dir_all(root).expect("remove fixture");
 }
+
+// [FFI-CHECKED-MEMORY] A C out parameter and records sharing a pointer field (#798).
+#[test]
+fn checked_foreign_cells_and_capture_arrays() {
+    let source = temp_osp(
+        "ffi_memory",
+        r#"
+type Capture = { id: uint32, pattern: uint16, count: uint16, data: Ptr }
+extern fn osprey_ffi_null() -> Ptr
+extern fn osprey_ffi_is_null(p: Ptr) -> int
+extern fn osprey_ffi_free(p: Ptr) -> int
+extern fn osprey_ffi_new_offset(n: int, value: uint32) -> Ptr
+extern fn osprey_ffi_read_offset(p: Ptr, i: int) -> Result<uint32, string>
+extern fn osprey_ffi_new_capture(n: int, value: Capture) -> Ptr
+extern fn osprey_ffi_write_capture(p: Ptr, i: int, value: Capture) -> bool
+extern fn osprey_ffi_read_capture(p: Ptr, i: int) -> Result<Capture, string>
+extern fn osprey_ffi_borrow_capture(p: Ptr, n: int, i: int) -> Result<Capture, string>
+extern fn memset(p: Ptr, value: int32, count: int) -> Ptr
+fn show(r: Result<Capture, string>) = match r {
+    Success { value: c } => "${c.id}:${c.pattern}:${c.count}:${osprey_ffi_is_null(c.data)}"
+    Error { message: _ } => "refused"
+}
+let nil = osprey_ffi_null()
+let cell = osprey_ffi_new_offset(1, 0)
+let _filled = memset(cell, 1, 4)
+let offset = osprey_ffi_read_offset(cell, 0) ?: 0
+let first = Capture { id: offset, pattern: 9, count: 3, data: nil }
+let second = Capture { id: 7, pattern: 65535, count: 4, data: cell }
+let items = osprey_ffi_new_capture(2, first)
+let ok = osprey_ffi_write_capture(items, 1, second)
+let bad = osprey_ffi_write_capture(items, 2, second)
+print("${ok} ${bad} ${show(osprey_ffi_read_capture(items, 0))} ${show(osprey_ffi_borrow_capture(items, 2, 1))}\n${show(osprey_ffi_read_capture(items, -1))} ${show(osprey_ffi_borrow_capture(items, 1, 1))} ${show(osprey_ffi_read_capture(cell, 0))} ${show(osprey_ffi_borrow_capture(nil, 1, 0))}\n${osprey_ffi_free(items)} ${osprey_ffi_free(cell)}")
+"#,
+    );
+    for mode in ["--memory=arc", "--memory=gc"] {
+        let out = super::finish(osprey().arg(&source).args(["--run", "--quiet", mode]));
+        assert_eq!(out.code, Some(0), "{}", out.stderr);
+        assert_eq!(
+            out.stdout,
+            "true false 16843009:9:3:1 7:65535:4:0\nrefused refused refused refused\n0 0\n"
+        );
+    }
+}
