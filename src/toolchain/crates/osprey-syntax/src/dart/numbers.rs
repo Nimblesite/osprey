@@ -30,7 +30,9 @@ pub(super) fn number_method_type(receiver: &str, method: &str) -> Option<&'stati
     match (receiver, method) {
         ("int" | "double", "toInt" | "floor" | "ceil" | "round" | "truncate") => Some("int"),
         ("int" | "double", "toDouble") => Some("double"),
-        ("double", _) if method.ends_with("ToDouble") && float_builtin(method).is_some() => Some("double"),
+        ("double", _) if method.ends_with("ToDouble") && float_builtin(method).is_some() => {
+            Some("double")
+        }
         _ => None,
     }
 }
@@ -48,7 +50,9 @@ impl Lowerer<'_> {
             return None;
         }
         match (ty, field) {
-            ("int", "toInt" | "floor" | "ceil" | "round" | "truncate") => Some(self.lower_expr(target)),
+            ("int", "toInt" | "floor" | "ceil" | "round" | "truncate") => {
+                Some(self.lower_expr(target))
+            }
             ("int", "toDouble") => Some(positional_call("toFloat", vec![self.lower_expr(target)])),
             ("double", "toDouble") => Some(self.lower_expr(target)),
             ("double", "toInt") => {
@@ -58,7 +62,11 @@ impl Lowerer<'_> {
             ("double", _) => {
                 let builtin = float_builtin(field)?;
                 let rounded = positional_call(builtin, vec![self.lower_expr(target)]);
-                Some(if field.ends_with("ToDouble") { rounded } else { self.float_to_int(rounded) })
+                Some(if field.ends_with("ToDouble") {
+                    rounded
+                } else {
+                    self.float_to_int(rounded)
+                })
             }
             _ => None,
         }

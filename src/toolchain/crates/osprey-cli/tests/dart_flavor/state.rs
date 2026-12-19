@@ -362,3 +362,65 @@ void main() {
         "-1 none\n6 2 x\n4\n9\n7\n2\n2 2 0.5\n1 2 n\n1 none\n",
     );
 }
+
+/// A top-level or static variable whose initializer is more than plain data
+/// runs that initializer once, on first read, as Dart does
+/// ([FLAVOR-DART-LAZY-CELLS]): every read sees the same value, reads before
+/// the first use see nothing run, and one initializer may read another
+/// declared after it.
+#[test]
+fn dart_top_level_and_static_initializers_run_once_on_first_read() {
+    assert_flavored_output(
+        "dart_lazy_cells",
+        "dart",
+        r"
+int calls = 0;
+
+int tick() {
+  calls = calls + 1;
+  return calls;
+}
+
+class Box {
+  final int n;
+  Box(this.n);
+}
+
+class Clock {
+  static final int started = tick();
+  static int laps = tick() * 10;
+}
+
+final int first = tick();
+final second = tick();
+final label = 'v${tick()}';
+final List<int> made = [tick(), tick()];
+final Box box = Box(tick());
+final copy = calls;
+final after = later + 1;
+final later = tick();
+var counted = tick();
+const fixed = 3 * 4;
+final plain = [1, 2, 3];
+
+void main() {
+  print(calls);
+  print('${second} ${second} ${first} ${first}');
+  print('${label} ${label}');
+  print('${made.length + made[0]} ${made[1]}');
+  print('${box.n} ${box.n}');
+  print('${copy} ${copy}');
+  print('${after} ${later} ${after}');
+  print('${Clock.started} ${Clock.started}');
+  Clock.laps = Clock.laps + 1;
+  print('${Clock.laps} ${calls}');
+  print(counted);
+  counted = counted + 100;
+  print('${counted} ${calls}');
+  calls = 100;
+  print('${copy} ${first} ${box.n} ${calls}');
+  print('${fixed} ${plain.length}');
+}",
+        "0\n1 1 2 2\nv3 v3\n6 5\n6 6\n6 6\n8 7 8\n8 8\n91 9\n10\n110 10\n6 2 6 100\n12 3\n",
+    );
+}

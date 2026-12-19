@@ -1048,11 +1048,17 @@ impl Lowerer<'_> {
             .constructors
             .iter()
             .find(|c| c.named.is_none())
-            .map(|c| super::hierarchy::resolve_ctor_params(&c.params, &class.fields))
-            .unwrap_or_default();
+            .map_or_else(Vec::new, |c| {
+                super::hierarchy::resolve_ctor_params(&c.params, &class.fields)
+            });
         // Each argument lowers against its parameter's type, so a plain value
         // reaches a nullable `this.x` as Dart lifts it (#743).
-        let param_type = |key: &str| params.iter().find(|p| p.name == key).and_then(|p| p.ty.clone());
+        let param_type = |key: &str| {
+            params
+                .iter()
+                .find(|p| p.name == key)
+                .and_then(|p| p.ty.clone())
+        };
         let mut by_name: BTreeMap<String, Expr> = BTreeMap::new();
         let mut pos_idx = 0;
         for arg in args {
@@ -1066,7 +1072,10 @@ impl Lowerer<'_> {
                 drop(by_name.insert(def_name.clone(), value));
             }
         }
-        let ordered: Vec<Expr> = params.iter().filter_map(|p| by_name.remove(&p.name)).collect();
+        let ordered: Vec<Expr> = params
+            .iter()
+            .filter_map(|p| by_name.remove(&p.name))
+            .collect();
         Some(Expr::Call {
             function: Box::new(Expr::Identifier(alloc_fn_name(name))),
             arguments: ordered,

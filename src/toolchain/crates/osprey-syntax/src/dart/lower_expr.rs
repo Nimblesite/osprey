@@ -2342,7 +2342,10 @@ impl Lowerer<'_> {
 /// A Dart callback's parameters are fixed by the function type it is passed
 /// as, and Dart never flags one its body ignores, so an unread one takes the
 /// conventional `_` prefix and is never an unused parameter (#746).
-fn quiet_unread_params(params: Vec<osprey_ast::Parameter>, body: &Expr) -> Vec<osprey_ast::Parameter> {
+fn quiet_unread_params(
+    params: Vec<osprey_ast::Parameter>,
+    body: &Expr,
+) -> Vec<osprey_ast::Parameter> {
     let mut read = std::collections::BTreeSet::new();
     osprey_ast::freevars::free_idents(body, &mut read);
     params
@@ -2367,9 +2370,15 @@ pub(super) fn is_double_type(ty: Option<&super::ast::DartType>) -> bool {
 /// An int literal (or its negation) as the double literal Dart reads it as.
 fn int_literal_as_double(item: &DartExpr) -> DartExpr {
     match item {
-        DartExpr::Int(n) => i32::try_from(*n).map_or_else(|_| item.clone(), |exact| DartExpr::Float(f64::from(exact))),
-        DartExpr::Unary { op, operand } if op == "-" && matches!(operand.as_ref(), DartExpr::Int(_)) => {
-            DartExpr::Unary { op: op.clone(), operand: Box::new(int_literal_as_double(operand)) }
+        DartExpr::Int(n) => i32::try_from(*n)
+            .map_or_else(|_| item.clone(), |exact| DartExpr::Float(f64::from(exact))),
+        DartExpr::Unary { op, operand }
+            if op == "-" && matches!(operand.as_ref(), DartExpr::Int(_)) =>
+        {
+            DartExpr::Unary {
+                op: op.clone(),
+                operand: Box::new(int_literal_as_double(operand)),
+            }
         }
         other => other.clone(),
     }

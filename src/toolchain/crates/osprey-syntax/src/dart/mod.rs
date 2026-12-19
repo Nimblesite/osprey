@@ -9,8 +9,6 @@ mod cells;
 mod collection_lists;
 mod collection_maps;
 mod collection_writes;
-mod modulo;
-mod numbers;
 mod core_lib;
 mod core_methods;
 mod ctor_bodies;
@@ -27,6 +25,8 @@ mod index_writes;
 mod inherit_concrete;
 mod lexer;
 pub(crate) mod library;
+mod modulo;
+mod numbers;
 
 /// The namespace of the `dart:core` library the compiler bundles into every
 /// Dart program. Its code is the compiler's, so no lint reports it to the user.
@@ -43,6 +43,7 @@ pub(super) fn synthetic_type(mut ty: osprey_ast::TypeExpr) -> osprey_ast::TypeEx
 pub(super) fn synthetic_named(name: impl Into<String>) -> osprey_ast::TypeExpr {
     synthetic_type(osprey_ast::TypeExpr::named(name))
 }
+mod lazy_cells;
 mod library_parts;
 mod lone_abstract;
 mod loop_lower;

@@ -5,10 +5,9 @@ use super::ast::{
     DartVar,
 };
 use super::lower::Lowerer;
-use super::lower_forms::{plain_fn, positional_call};
-use super::mutable_store::op_decl;
+use super::lower_forms::positional_call;
 use super::token::Comment;
-use osprey_ast::{Expr, HandlerArm, Position, Stage, Stmt, TypeExpr};
+use osprey_ast::{Expr, Position, Stmt};
 use std::collections::{BTreeMap, BTreeSet};
 
 fn cell_name(class: &str, field: &str, suffix: &str) -> String {
@@ -47,7 +46,8 @@ struct ScanCtx<'a> {
 
 /// Discover mutated `(class, field)` static fields and `("", name)` top-level
 /// variables. A top-level variable holding a mutable-store object is a cell
-/// too, so its initializer runs once and every use sees that one object (#767).
+/// too, so its initializer runs once and every use sees that one object (#767),
+/// as is one whose initializer is more than plain data ([FLAVOR-DART-LAZY-CELLS]).
 pub(super) fn collect_mutable_statics(
     files: &[(&DartFile, &[Comment])],
     classes: &BTreeMap<String, (usize, DartClass)>,
@@ -67,17 +67,39 @@ pub(super) fn collect_mutable_statics(
         found: BTreeSet::new(),
     };
     let empty = BTreeSet::new();
+    let typed = super::lazy_cells::KnownTypes::of(files);
     for (file, _) in files {
         for decl in &file.decls {
             scan_decl(decl, &empty, &mut ctx);
-            if let DartDecl::Var(var) = decl
-                && holds_store_object(var, mutable_classes)
-            {
-                let _ = ctx.found.insert((String::new(), var.name.clone()));
-            }
+            ctx.found.extend(once_cells(decl, mutable_classes, &typed));
         }
     }
     ctx.found
+}
+
+/// The cells `decl` needs so an initializer runs once: a top-level variable
+/// holding a store object, and a top-level variable or static field computed
+/// by more than plain data whose type is known, since its slot is typed.
+fn once_cells(
+    decl: &DartDecl,
+    mutable_classes: &BTreeSet<String>,
+    typed: &super::lazy_cells::KnownTypes<'_>,
+) -> Vec<(String, String)> {
+    match decl {
+        DartDecl::Var(var)
+            if holds_store_object(var, mutable_classes)
+                || typed.once(var.ty.as_ref(), var.init.as_ref()) =>
+        {
+            vec![(String::new(), var.name.clone())]
+        }
+        DartDecl::Class(class) => class
+            .fields
+            .iter()
+            .filter(|f| f.is_static && typed.once(f.ty.as_ref(), f.init.as_ref()))
+            .map(|f| (class.name.clone(), f.name.clone()))
+            .collect(),
+        _ => Vec::new(),
+    }
 }
 
 fn holds_store_object(var: &DartVar, mutable_classes: &BTreeSet<String>) -> bool {
@@ -376,71 +398,11 @@ impl Lowerer<'_> {
             .ty
             .clone()
             .or_else(|| super::hierarchy::top_var_inferred_type(var));
+        let getter = out.len();
         self.lower_mutable_cell("", &var.name, ty.as_ref(), var.init.as_ref(), var.pos, out);
-    }
-
-    fn lower_mutable_cell(
-        &mut self,
-        class: &str,
-        name: &str,
-        field_ty: Option<&DartType>,
-        init_expr: Option<&DartExpr>,
-        pos: Position,
-        out: &mut Vec<Stmt>,
-    ) {
-        let ty_str = field_ty.map_or_else(|| "any".to_owned(), |t| self.type_string(t));
-        let ty = field_ty.map_or_else(|| TypeExpr::named("any"), |t| self.lower_type(t));
-        let eff = static_cell_effect(class, name);
-        let init = init_expr.map_or_else(super::nullable::null_expr, |e| {
-            self.lower_typed_value(e, field_ty)
-        });
-        let (get_pos, set_pos, handler_pos) = (
-            self.next_synth_pos(pos),
-            self.next_synth_pos(pos),
-            self.next_synth_pos(pos),
-        );
-        out.push(Stmt::Effect {
-            stage: Stage::Dynamic,
-            name: eff.clone(),
-            type_params: Vec::new(),
-            operations: vec![
-                op_decl("get", Vec::new(), &ty_str, pos),
-                op_decl("set", vec![("value", &ty_str)], "Unit", pos),
-            ],
-            doc: None,
-            position: Some(pos),
-        });
-        out.push(plain_fn(
-            static_cell_get(class, name),
-            Vec::new(),
-            Vec::new(),
-            Some(super::synthetic_type(ty.clone())),
-            super::state::perform_op(&eff, "get", Vec::new(), get_pos),
-            Some(pos),
-        ));
-        out.push(plain_fn(
-            static_cell_set(class, name),
-            Vec::new(),
-            vec![super::lower_forms::param("value", Some(ty.clone()))],
-            Some(TypeExpr::named("Unit")),
-            super::state::perform_op(
-                &eff,
-                "set",
-                vec![Expr::Identifier("value".to_owned())],
-                set_pos,
-            ),
-            Some(pos),
-        ));
-        let cell_ty = field_ty.map(|_| super::synthetic_type(ty));
-        out.push(static_cell_runner_fn(
-            class,
-            name,
-            eff,
-            cell_ty,
-            init,
-            pos,
-            handler_pos,
-        ));
+        if let Some(Stmt::Function { doc, .. }) = out.get_mut(getter) {
+            *doc = self.doc_before(var.start);
+        }
     }
 
     pub(super) fn lower_static_cell_read(&mut self, class: &str, field: &str) -> Option<Expr> {
@@ -681,62 +643,4 @@ struct AssignMode<'a> {
 
 fn let_imm(name: &str, value: Expr, pos: Position) -> Stmt {
     super::lower_forms::let_stmt(name, value, Some(pos))
-}
-
-fn static_cell_runner_fn(
-    class: &str,
-    field_name: &str,
-    eff: String,
-    cell_ty: Option<TypeExpr>,
-    init: Expr,
-    pos: Position,
-    handler_pos: Position,
-) -> Stmt {
-    let set_body = Expr::Block {
-        statements: vec![Stmt::Assignment {
-            name: "cell".to_owned(),
-            value: Expr::Identifier("next".to_owned()),
-            position: Some(pos),
-        }],
-        value: Some(Box::new(super::lower_expr::unit_expr())),
-        position: Some(pos),
-    };
-    let handler = Expr::Handler {
-        stage: Stage::Dynamic,
-        effect: eff,
-        arms: vec![
-            HandlerArm {
-                operation: "get".to_owned(),
-                params: Vec::new(),
-                body: Expr::Identifier("cell".to_owned()),
-                position: Some(pos),
-            },
-            HandlerArm {
-                operation: "set".to_owned(),
-                params: vec!["next".to_owned()],
-                body: set_body,
-                position: Some(pos),
-            },
-        ],
-        return_clause: None,
-        finally: None,
-        body: Box::new(positional_call("work", Vec::new())),
-        position: Some(handler_pos),
-    };
-    super::mutable_store::runner_fn(
-        static_cell_runner(class, field_name),
-        Expr::Block {
-            statements: vec![Stmt::Let {
-                name: "cell".to_owned(),
-                mutable: true,
-                ty: cell_ty,
-                value: init,
-                doc: None,
-                position: Some(pos),
-            }],
-            value: Some(Box::new(handler)),
-            position: Some(pos),
-        },
-        pos,
-    )
 }

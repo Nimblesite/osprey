@@ -402,13 +402,14 @@ impl Lowerer<'_> {
         pos: Position,
     ) -> Option<DartType> {
         let owner = self.expression_type_hint(target)?;
-        if super::stdlib_methods::list_element_of(&owner).is_none() {
-            return None;
-        }
+        let _element = super::stdlib_methods::list_element_of(&owner)?;
         let result = match (type_args.first(), expression) {
             (Some(explicit), _) => explicit.clone(),
             (None, DartExpr::Call { args, .. }) => match args.as_slice() {
-                [super::ast::DartArg { name: None, value: DartExpr::Lambda { body, .. } }] => match body.as_ref() {
+                [super::ast::DartArg {
+                    name: None,
+                    value: DartExpr::Lambda { body, .. },
+                }] => match body.as_ref() {
                     super::ast::DartFnBody::Expr(value) => self.expression_type_hint(value)?,
                     super::ast::DartFnBody::Block(..) => return None,
                 },
@@ -416,7 +417,11 @@ impl Lowerer<'_> {
             },
             _ => return None,
         };
-        Some(DartType::Named { name: "List".to_owned(), args: vec![result], pos })
+        Some(DartType::Named {
+            name: "List".to_owned(),
+            args: vec![result],
+            pos,
+        })
     }
 
     fn static_call_type_hint(&self, owner: &str, field: &str, pos: Position) -> Option<DartType> {
@@ -462,8 +467,10 @@ impl Lowerer<'_> {
                 .unwrap_or_else(|| named_dart_type("Object", pos));
             return Some(DartType::Nullable(Box::new(inner)));
         }
-        if let Some(DartType::Named { name, .. }) =
-            self.expression_type_hint(target).as_ref().map(DartType::non_nullable)
+        if let Some(DartType::Named { name, .. }) = self
+            .expression_type_hint(target)
+            .as_ref()
+            .map(DartType::non_nullable)
             && let Some(ret) = super::numbers::number_method_type(name, field)
         {
             return Some(named_dart_type(ret, pos));

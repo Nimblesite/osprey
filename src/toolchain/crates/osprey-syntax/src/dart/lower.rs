@@ -1513,8 +1513,8 @@ pub(super) fn param_is_nullable(class: &DartClass, param: &DartParam) -> bool {
     matches!(declared, Some(DartType::Nullable(_)))
 }
 
-/// Whether a top-level Dart variable's initializer is a simple compile-time
-/// constant that Osprey's module `let` accepts directly; runtime initializers
+/// Whether a top-level Dart variable's initializer is a literal that Osprey's
+/// module `let` accepts directly; runtime initializers
 /// lower as 0-arg functions so they evaluate without violating module constant rules.
 pub(super) fn is_const_top_var(var: &DartVar) -> bool {
     var.init.as_ref().is_none_or(is_const_dart_expr)
@@ -1523,10 +1523,9 @@ pub(super) fn is_const_top_var(var: &DartVar) -> bool {
 pub(super) fn is_const_dart_expr(expr: &DartExpr) -> bool {
     match expr {
         DartExpr::Int(_) | DartExpr::Float(_) | DartExpr::Bool(_) | DartExpr::Str(_) => true,
+        // Arithmetic performs `Arith`, so a binding holding it is a runtime one
+        // the entry's handler closures cannot capture: it lowers as a function.
         DartExpr::Unary { operand, .. } => is_const_dart_expr(operand),
-        DartExpr::Binary { left, right, .. } => {
-            is_const_dart_expr(left) && is_const_dart_expr(right)
-        }
         _ => false,
     }
 }

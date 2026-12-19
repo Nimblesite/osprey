@@ -42,7 +42,11 @@ impl Lowerer<'_> {
     /// `xs.add(e)` and its kin on a `List` local or top-level variable, or
     /// `m.remove(k)` and its kin on a `Map` variable or field, as the
     /// assignment that rebinds it; `None` for any other statement.
-    pub(super) fn collection_mutation_as_assign(&self, expr: &DartExpr, pos: Position) -> Option<DartStmt> {
+    pub(super) fn collection_mutation_as_assign(
+        &self,
+        expr: &DartExpr,
+        pos: Position,
+    ) -> Option<DartStmt> {
         let DartExpr::Call { callee, args, .. } = expr else {
             return None;
         };
@@ -56,7 +60,12 @@ impl Lowerer<'_> {
             Some(value) => value,
             None => self.list_mutation(name, field, args, pos)?,
         };
-        Some(DartStmt::Assign { name: name.clone(), op: None, value, pos })
+        Some(DartStmt::Assign {
+            name: name.clone(),
+            op: None,
+            value,
+            pos,
+        })
     }
 
     /// The rebuilt `Map` a mutator leaves `name` holding.
@@ -72,39 +81,69 @@ impl Lowerer<'_> {
         let call = |function: &str, args: Vec<DartExpr>| DartExpr::Call {
             callee: Box::new(DartExpr::Ident(function.to_owned())),
             type_args: Vec::new(),
-            args: args.into_iter().map(|value| DartArg { name: None, value }).collect(),
+            args: args
+                .into_iter()
+                .map(|value| DartArg { name: None, value })
+                .collect(),
             pos: Position::default(),
         };
         // Map keys are stored as their `toString`.
         let key = |k: &DartExpr| DartExpr::Interpolated(vec![DartInterpPart::Expr(k.clone())]);
         match (field, args) {
             ("clear", []) => Some(DartExpr::Map(Vec::new())),
-            ("remove", [DartArg { name: None, value: k }]) => Some(call("mapRemove", vec![current, key(k)])),
-            ("addAll", [DartArg { name: None, value: other }]) => {
-                Some(call("dartMapAddAll", vec![current, other.clone()]))
-            }
-            ("putIfAbsent", [DartArg { name: None, value: k }, DartArg { name: None, value: make }]) => {
-                Some(DartExpr::Ternary {
-                    cond: Box::new(call("mapContains", vec![current.clone(), key(k)])),
-                    then_expr: Box::new(current.clone()),
-                    else_expr: Box::new(call(
-                        "mapSet",
-                        vec![current, key(k), DartExpr::Call {
+            (
+                "remove",
+                [DartArg {
+                    name: None,
+                    value: k,
+                }],
+            ) => Some(call("mapRemove", vec![current, key(k)])),
+            (
+                "addAll",
+                [DartArg {
+                    name: None,
+                    value: other,
+                }],
+            ) => Some(call("dartMapAddAll", vec![current, other.clone()])),
+            (
+                "putIfAbsent",
+                [DartArg {
+                    name: None,
+                    value: k,
+                }, DartArg {
+                    name: None,
+                    value: make,
+                }],
+            ) => Some(DartExpr::Ternary {
+                cond: Box::new(call("mapContains", vec![current.clone(), key(k)])),
+                then_expr: Box::new(current.clone()),
+                else_expr: Box::new(call(
+                    "mapSet",
+                    vec![
+                        current,
+                        key(k),
+                        DartExpr::Call {
                             callee: Box::new(make.clone()),
                             type_args: Vec::new(),
                             args: Vec::new(),
                             pos: Position::default(),
-                        }],
-                    )),
-                })
-            }
+                        },
+                    ],
+                )),
+            }),
             _ => None,
         }
     }
 
     /// The rebuilt `List` a mutator leaves the `List` local or top-level
     /// variable `name` holding.
-    fn list_mutation(&self, name: &str, field: &str, args: &[DartArg], pos: Position) -> Option<DartExpr> {
+    fn list_mutation(
+        &self,
+        name: &str,
+        field: &str,
+        args: &[DartArg],
+        pos: Position,
+    ) -> Option<DartExpr> {
         let list_type = self.list_type_of_variable(name)?;
         let current = DartExpr::Spread {
             value: Box::new(DartExpr::Ident(name.to_owned())),
@@ -148,7 +187,12 @@ impl Lowerer<'_> {
         value: &DartExpr,
         pos: Position,
     ) -> Option<Expr> {
-        let DartExpr::Index { target: recv, index, .. } = target else {
+        let DartExpr::Index {
+            target: recv,
+            index,
+            ..
+        } = target
+        else {
             return None;
         };
         let DartExpr::Ident(name) = recv.as_ref() else {
@@ -172,7 +216,10 @@ impl Lowerer<'_> {
                 doc: None,
                 position: Some(pos),
             }],
-            value: Some(Box::new(super::lower_forms::positional_call(&setter, vec![updated]))),
+            value: Some(Box::new(super::lower_forms::positional_call(
+                &setter,
+                vec![updated],
+            ))),
             position: Some(pos),
         })
     }

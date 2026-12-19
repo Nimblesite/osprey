@@ -450,32 +450,50 @@ impl Lowerer<'_> {
     }
 
     /// `m.forEach((k, v) => …)`: the callback on every entry, in key order.
-    fn lower_map_for_each(&mut self, target: &DartExpr, callback: &DartExpr, pos: Position) -> Expr {
+    fn lower_map_for_each(
+        &mut self,
+        target: &DartExpr,
+        callback: &DartExpr,
+        pos: Position,
+    ) -> Expr {
         let entries = positional_call("dartMapEntries", vec![self.lower_expr(target)]);
         // The callback's untyped `(k, v)` take the map's key and value types.
         let typed;
         let callback = match (callback, self.expression_type_hint(target)) {
-            (DartExpr::Lambda { params, body, pos }, Some(DartType::Named { args, .. })) if args.len() == 2 => {
+            (DartExpr::Lambda { params, body, pos }, Some(DartType::Named { args, .. }))
+                if args.len() == 2 =>
+            {
                 let mut params = params.clone();
                 for (param, ty) in params.iter_mut().zip(&args) {
                     if param.ty.is_none() {
                         param.ty = Some(ty.clone());
                     }
                 }
-                typed = DartExpr::Lambda { params, body: body.clone(), pos: *pos };
+                typed = DartExpr::Lambda {
+                    params,
+                    body: body.clone(),
+                    pos: *pos,
+                };
                 &typed
             }
             _ => callback,
         };
         let callback = self.lower_expr(callback);
         let entry = || Expr::Identifier("__dart#entry".to_owned());
-        let field = |name: &str| Expr::FieldAccess { target: Box::new(entry()), field: name.to_owned() };
+        let field = |name: &str| Expr::FieldAccess {
+            target: Box::new(entry()),
+            field: name.to_owned(),
+        };
         let body = Expr::Call {
             function: Box::new(callback),
             arguments: vec![field("key"), field("value")],
             named_arguments: Vec::new(),
         };
-        let parameter = |name: &str| Parameter { name: name.to_owned(), ty: None, inline_constraint: false };
+        let parameter = |name: &str| Parameter {
+            name: name.to_owned(),
+            ty: None,
+            inline_constraint: false,
+        };
         positional_call(
             "foldList",
             vec![

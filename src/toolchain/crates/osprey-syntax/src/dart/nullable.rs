@@ -280,14 +280,12 @@ const FAULTS: [&str; 12] = [
 
 /// [`CORE_SOURCE`] with one `message<i>()` function per [`FAULTS`] message.
 fn errors_module_source() -> String {
-    let faults: String = FAULTS
+    let faults: Vec<String> = FAULTS
         .iter()
         .enumerate()
-        .map(|(index, message)| {
-            format!("    export fn message{index}() -> string = {message:?}\n")
-        })
+        .map(|(index, message)| format!("    export fn message{index}() -> string = {message:?}\n"))
         .collect();
-    format!("{CORE_SOURCE}{faults}}}\n")
+    format!("{CORE_SOURCE}{}}}\n", faults.concat())
 }
 
 /// `Some(value)` for an `Object?` slot: `dartSomeAny` erases the payload to
@@ -317,18 +315,21 @@ pub(super) fn raise_error(message: &str) -> Expr {
 /// A fault message: a call to its `dart_core::Errors::message<i>()` when it
 /// is one of [`FAULTS`], else the literal.
 fn message_expr(message: &str) -> Expr {
-    FAULTS.iter().position(|fault| *fault == message).map_or_else(
-        || Expr::Str(message.to_owned()),
-        |index| Expr::Call {
-            function: Box::new(Expr::Path(osprey_ast::SymbolPath::new([
-                RAISE_PATH[0].to_owned(),
-                RAISE_PATH[1].to_owned(),
-                format!("message{index}"),
-            ]))),
-            arguments: Vec::new(),
-            named_arguments: Vec::new(),
-        },
-    )
+    FAULTS
+        .iter()
+        .position(|fault| *fault == message)
+        .map_or_else(
+            || Expr::Str(message.to_owned()),
+            |index| Expr::Call {
+                function: Box::new(Expr::Path(osprey_ast::SymbolPath::new([
+                    RAISE_PATH[0].to_owned(),
+                    RAISE_PATH[1].to_owned(),
+                    format!("message{index}"),
+                ]))),
+                arguments: Vec::new(),
+                named_arguments: Vec::new(),
+            },
+        )
 }
 
 /// `throw value`, for a value of any type.

@@ -294,17 +294,26 @@ pub(super) fn top_var_inferred_type(var: &super::ast::DartVar) -> Option<DartTyp
     if let Some(ty) = &var.ty {
         return Some(ty.clone());
     }
-    let mut expr = var.init.as_ref()?;
+    written_type(var.init.as_ref()?, var.pos)
+}
+
+/// The type a literal or constructor call plainly has, an untyped list
+/// literal taking its first element's.
+pub(super) fn written_type(mut expr: &DartExpr, at: osprey_ast::Position) -> Option<DartType> {
     while let DartExpr::Cascade { target, .. } = expr {
         expr = target;
     }
     let (name, args, pos) = match expr {
-        DartExpr::Int(_) => ("int".to_owned(), Vec::new(), var.pos),
-        DartExpr::Float(_) => ("double".to_owned(), Vec::new(), var.pos),
-        DartExpr::Bool(_) => ("bool".to_owned(), Vec::new(), var.pos),
-        DartExpr::Str(_) => ("String".to_owned(), Vec::new(), var.pos),
+        DartExpr::Int(_) => ("int".to_owned(), Vec::new(), at),
+        DartExpr::Float(_) => ("double".to_owned(), Vec::new(), at),
+        DartExpr::Bool(_) => ("bool".to_owned(), Vec::new(), at),
+        DartExpr::Str(_) | DartExpr::Interpolated(_) => ("String".to_owned(), Vec::new(), at),
         DartExpr::List(_, _, Some(ty)) => return Some(ty.clone()),
-        DartExpr::Map(_) | DartExpr::MapElements(..) => ("Map".to_owned(), Vec::new(), var.pos),
+        DartExpr::List(items, pos, None) => {
+            let elem = written_type(items.first()?, *pos)?;
+            ("List".to_owned(), vec![elem], *pos)
+        }
+        DartExpr::Map(_) | DartExpr::MapElements(..) => ("Map".to_owned(), Vec::new(), at),
         DartExpr::Call {
             callee,
             type_args,

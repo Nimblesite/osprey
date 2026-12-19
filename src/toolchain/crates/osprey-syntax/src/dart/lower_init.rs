@@ -233,7 +233,11 @@ impl Lowerer<'_> {
             .collect()
     }
 
-    fn initialized_allocation(&mut self, class: &DartClass, mut fields: Vec<FieldAssignment>) -> Expr {
+    fn initialized_allocation(
+        &mut self,
+        class: &DartClass,
+        mut fields: Vec<FieldAssignment>,
+    ) -> Expr {
         if let Some(ctor) = self
             .project
             .and_then(|index| index.subclass_ctors.get(&class.name))

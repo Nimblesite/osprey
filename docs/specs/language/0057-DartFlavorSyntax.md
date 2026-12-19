@@ -196,6 +196,10 @@ A generative constructor whose initializer list is `: this(args)` or `: this.nam
 
 Dart `%` never returns a negative number: `-30 % 360` is `330` and `30 % -360` is `30`, for `int` and `double` alike. An `int` `%` by zero still raises `Arith.remainderByZero`; a `double` `%` by zero gives NaN, as in Dart. [Dart num %](https://api.dart.dev/dart-core/num/operator_modulo.html)
 
+### Initialize once, on first read — [FLAVOR-DART-LAZY-CELLS]
+
+A top-level variable or static field whose initializer is more than plain data (literals, and collections or operators over them) runs that initializer once, on first read, as Dart does. It is a static cell ([FLAVOR-DART-STATIC-CELLS]) whose slot holds `T?` and starts `null`; the getter runs the initializer, stores the value and returns it, and every later read returns the stored value. A read made before the first use runs nothing, so `final copy = counter;` captures `counter` at its first read, not at startup. Because the getter runs inside every cell's handler, one initializer may read a variable declared after it. A top-level `let` holds only a literal; any other plain-data initializer lowers to a function, since the entry's handler closures cannot capture a runtime binding.
+
 ### In-place collection writes — [FLAVOR-DART-COLLECTION-WRITES]
 
 A local or top-level `List` or `Map` is an Osprey value, so a Dart write in place rebinds the variable: `xs.add(e)` is `xs = [...xs, e]`, `xs.addAll(ys)` is `xs = [...xs, ...ys]`, `xs.clear()` is `xs = <T>[]`, and `m[k] = v` updates a copy and rebinds it. A top-level variable written this way anywhere in the program becomes a static cell ([FLAVOR-DART-STATIC-CELLS]), so a write inside a function is seen by every later read. A loop carries each local written this way out of every iteration, as it carries an assigned one.

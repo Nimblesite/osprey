@@ -104,7 +104,9 @@ impl Parser {
         let body = self.parse_optional_fn_body();
         let (is_factory, body, initializers) = match body {
             None => redirect_body(&class_name, &initializers, pos)
-                .map_or((false, None, initializers), |redirect| (true, Some(redirect), Vec::new())),
+                .map_or((false, None, initializers), |redirect| {
+                    (true, Some(redirect), Vec::new())
+                }),
             body => (false, body, initializers),
         };
         ctors.push(DartCtor {
@@ -267,19 +269,24 @@ impl Parser {
 /// what `C(args)` builds, so it is the factory body `=> C(args)` (and
 /// `: this.b(args)` is `=> C.b(args)`): every argument reaches the target and
 /// the target's defaults fill the rest (#719).
-fn redirect_body(
-    class_name: &str,
-    initializers: &[DartExpr],
-    pos: Position,
-) -> Option<DartFnBody> {
-    let [DartExpr::Call { callee, type_args, args, .. }] = initializers else {
+fn redirect_body(class_name: &str, initializers: &[DartExpr], pos: Position) -> Option<DartFnBody> {
+    let [DartExpr::Call {
+        callee,
+        type_args,
+        args,
+        ..
+    }] = initializers
+    else {
         return None;
     };
     let class = Box::new(DartExpr::Ident(class_name.to_owned()));
     let target = match callee.as_ref() {
         DartExpr::Ident(this) if this == "this" => class,
         DartExpr::Field { target, field } if matches!(target.as_ref(), DartExpr::Ident(t) if t == "this") => {
-            Box::new(DartExpr::Field { target: class, field: field.clone() })
+            Box::new(DartExpr::Field {
+                target: class,
+                field: field.clone(),
+            })
         }
         _ => return None,
     };
@@ -290,4 +297,3 @@ fn redirect_body(
         pos,
     }))
 }
-
