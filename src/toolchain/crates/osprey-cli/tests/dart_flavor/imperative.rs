@@ -419,3 +419,44 @@ void main() {
         "1\nnull\n3 20 30\n2 2 2 1\n[0, 1, 4]\n",
     );
 }
+
+/// #713: a method whose `else if` chain returns a field kept the field's type
+/// through the join; the codegen used to read the `double` back as `i64`.
+#[test]
+fn dart_methods_returning_fields_from_else_if_chains_keep_their_types() {
+    assert_flavored_output(
+        "dart_else_if_field_returns",
+        "dart",
+        r"
+class Curve {
+  final double low;
+  final double high;
+  final String name;
+  Curve(this.low, this.high, this.name);
+  double pick(double level) {
+    if (level <= -1.0) {
+      return low;
+    } else if (level < 0.0) {
+      return high;
+    }
+    return low + high;
+  }
+  String label(int tier) {
+    if (tier == 0) {
+      return name;
+    } else if (tier == 1) {
+      return '$name+';
+    } else if (tier == 2) {
+      return 'top';
+    }
+    return '?';
+  }
+}
+void main() {
+  final c = Curve(1.5, 2.25, 'soft');
+  print('${c.pick(-2.0)} ${c.pick(-0.5)} ${c.pick(0.5)}');
+  print('${c.label(0)} ${c.label(1)} ${c.label(2)} ${c.label(9)}');
+}",
+        "1.5 2.25 3.75\nsoft soft+ top ?\n",
+    );
+}

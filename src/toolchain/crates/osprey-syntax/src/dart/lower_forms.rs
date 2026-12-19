@@ -1952,7 +1952,7 @@ impl Lowerer<'_> {
     /// with another binding (`let xs = { let idx = 1; set(xs, idx, v) }`) would
     /// read that binding's type. Each temp gets its own ordinal above every
     /// source column, so no two sites in a file coincide.
-    fn temp_pos(&mut self, pos: Position) -> Position {
+    pub(super) fn temp_pos(&mut self, pos: Position) -> Position {
         const SYNTHETIC_COLUMN: u32 = 0x8000_0000;
         self.temp_seq = self.temp_seq.saturating_add(1);
         Position {
