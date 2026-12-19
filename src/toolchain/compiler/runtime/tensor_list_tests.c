@@ -107,6 +107,11 @@ static void t_write_file_bytes(void) {
     for (int64_t i = 0; back != NULL && i < lengths[n]; i++) {
       CHECK(osprey_list_get(back, i) == osprey_list_get(bytes, i));
     }
+    CHECK(osprey_write_file_bytes(path, back) == lengths[n]);
+    OspreyList *copy = osprey_read_file_bytes(path, 0, INT64_MAX);
+    CHECK(copy != NULL && osprey_list_int_equal(copy, back));
+    CHECK(osprey_list_int_equal(copy, bytes));
+    osp_release(copy);
     osp_release(back);
     osp_release(bytes);
   }
@@ -148,6 +153,9 @@ static void t_byte_views(OspreyList *list, const unsigned char *image) {
   OspreyList *mixed = osprey_list_concat(wide, rest);
   CHECK(!osprey_list_byte_data(mixed));
   CHECK(osprey_list_int_equal(mixed, twice));
+  OspreyList *different = osprey_list_append_of(view, -1, 0);
+  CHECK(!osprey_list_int_equal(different, wide));
+  osp_release(different);
   CHECK(!osprey_list_int_equal(view, twice));
   CHECK(!osprey_list_int_equal(view, osprey_list_empty()));
   CHECK(osprey_list_int_equal(view, view));
