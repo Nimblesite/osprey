@@ -293,3 +293,72 @@ void main() {
         "clock:5:true\n2 1250 1000,p1000,250,\ndirect\n3 1257\n",
     );
 }
+
+/// Field shapes Dart allows that once failed to compile: a static field
+/// with no initializer (#737), fields initialised with a constructor call or a non-empty list literal
+/// (#705, #728), and a nullable `this.x` parameter of a mutable class given a
+/// plain value (#743). Each keeps every write under GC and ARC.
+#[test]
+fn dart_field_initializers_late_and_static_fields_keep_every_write() {
+    assert_flavored_output(
+        "dart_field_shapes",
+        "dart",
+        r"
+class Counter {
+  static int? last;
+  static int total = 0;
+  static String? label;
+}
+
+class C {
+  int _v = 0;
+  int get v => _v;
+  set v(int x) { _v = x; }
+  void put(int x) { _v = x; }
+}
+
+class B {
+  final C c = C();
+  final List<int> seeds = [3, 4];
+}
+
+class Holder {
+  final int a;
+  final List<double> scratch = <double>[0.0, 0.5];
+  Holder(this.a);
+}
+
+class Handler {
+  Handler({required int seed, this.note}) : _seed = seed;
+  final int _seed;
+  final String? note;
+  final List<int> _history = <int>[];
+  int run() { _history.add(_seed); return _history.length; }
+}
+
+void main() {
+  print('${Counter.last ?? -1} ${Counter.label ?? 'none'}');
+  Counter.last = 4;
+  Counter.total = 2;
+  Counter.label = 'x';
+  Counter.last = Counter.last! + Counter.total;
+  print('${Counter.last ?? -1} ${Counter.total} ${Counter.label}');
+  final direct = C();
+  direct.put(4);
+  print(direct.v);
+  direct.v = 9;
+  print(direct.v);
+  final b = B();
+  b.c.v = 7;
+  print(b.c.v);
+  print(B().c.v + b.seeds.length);
+  final hold = Holder(2);
+  print('${hold.a} ${hold.scratch.length} ${hold.scratch[1]}');
+  final named = Handler(seed: 1, note: 'n');
+  final plain = Handler(seed: 5);
+  print('${named.run()} ${named.run()} ${named.note ?? 'none'}');
+  print('${plain.run()} ${plain.note ?? 'none'}');
+}",
+        "-1 none\n6 2 x\n4\n9\n7\n2\n2 2 0.5\n1 2 n\n1 none\n",
+    );
+}

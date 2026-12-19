@@ -360,16 +360,15 @@ impl Lowerer<'_> {
         field: &DartField,
         out: &mut Vec<Stmt>,
     ) {
-        if field.init.is_some() {
-            self.lower_mutable_cell(
-                class,
-                &field.name,
-                field.ty.as_ref(),
-                field.init.as_ref(),
-                field.pos,
-                out,
-            );
-        }
+        // A static with no initializer starts as `null`, as in Dart (#737).
+        self.lower_mutable_cell(
+            class,
+            &field.name,
+            field.ty.as_ref(),
+            field.init.as_ref(),
+            field.pos,
+            out,
+        );
     }
 
     pub(super) fn lower_mutable_top_var(&mut self, var: &DartVar, out: &mut Vec<Stmt>) {

@@ -1043,24 +1043,30 @@ impl Lowerer<'_> {
             return None;
         }
         let ctor = self.ctors.get(name)?.clone();
+        let (_, class) = self.project?.classes.get(name)?;
+        let params = class
+            .constructors
+            .iter()
+            .find(|c| c.named.is_none())
+            .map(|c| super::hierarchy::resolve_ctor_params(&c.params, &class.fields))
+            .unwrap_or_default();
+        // Each argument lowers against its parameter's type, so a plain value
+        // reaches a nullable `this.x` as Dart lifts it (#743).
+        let param_type = |key: &str| params.iter().find(|p| p.name == key).and_then(|p| p.ty.clone());
         let mut by_name: BTreeMap<String, Expr> = BTreeMap::new();
         let mut pos_idx = 0;
         for arg in args {
             let key = super::lower_forms::arg_key(arg, &ctor.positional, &mut pos_idx);
-            drop(by_name.insert(key, self.lower_expr(&arg.value)));
+            let value = self.lower_typed_value(&arg.value, param_type(&key).as_ref());
+            drop(by_name.insert(key, value));
         }
         for (def_name, def_expr) in &ctor.defaults {
             if !by_name.contains_key(def_name) {
-                drop(by_name.insert(def_name.clone(), self.lower_expr(def_expr)));
+                let value = self.lower_typed_value(def_expr, param_type(def_name).as_ref());
+                drop(by_name.insert(def_name.clone(), value));
             }
         }
-        let (_, class) = self.project?.classes.get(name)?;
-        let unnamed = class.constructors.iter().find(|c| c.named.is_none());
-        let ordered: Vec<Expr> = unnamed
-            .into_iter()
-            .flat_map(|c| &c.params)
-            .filter_map(|p| by_name.remove(&p.name))
-            .collect();
+        let ordered: Vec<Expr> = params.iter().filter_map(|p| by_name.remove(&p.name)).collect();
         Some(Expr::Call {
             function: Box::new(Expr::Identifier(alloc_fn_name(name))),
             arguments: ordered,

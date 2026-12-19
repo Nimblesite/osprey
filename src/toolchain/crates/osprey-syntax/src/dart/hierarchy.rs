@@ -836,20 +836,9 @@ pub(super) fn build_ctor_sig(class: &DartClass, all_fields: &[DartField]) -> Opt
         all_fields
             .iter()
             .filter(|field| !field.is_static)
-            .filter_map(|field| {
-                let init = field.init.as_ref()?;
-                match init {
-                    DartExpr::List(items, _, _) if items.is_empty() => {
-                        Some((field.name.clone(), init.clone()))
-                    }
-                    DartExpr::Int(_)
-                    | DartExpr::Float(_)
-                    | DartExpr::Bool(_)
-                    | DartExpr::Str(_)
-                    | DartExpr::Null => Some((field.name.clone(), init.clone())),
-                    _ => None,
-                }
-            }),
+            // A Dart instance-field initializer cannot read `this`, so it is
+            // evaluated afresh for each construction (#705, #728).
+            .filter_map(|field| Some((field.name.clone(), field.init.clone()?))),
     );
     Some(CtorSig {
         positional,
