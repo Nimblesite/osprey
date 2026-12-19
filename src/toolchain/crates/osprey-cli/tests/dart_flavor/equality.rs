@@ -125,3 +125,25 @@ void main() {
         "match /books\ntrue true true false\n",
     );
 }
+
+/// #738: a class with static members and an instance method, but no
+/// constructor or instance field, is constructible; an all-static class
+/// still has no instances.
+#[test]
+fn dart_classes_with_statics_and_instance_methods_construct() {
+    assert_flavored_output(
+        "dart_static_and_instance_members",
+        "dart",
+        r"
+class B { static int n = 10; int go(int hits) { hits = hits + 1; return hits; } }
+class C { static String tag() => 'c'; String me() => 'C${tag()}'; int plus(int k) => k + B.n; }
+class D { static int count = 0; static void bump() { count++; } }
+void main() {
+  print('${B().go(40)}');
+  print(B().go(1));
+  print('${C().me()} ${C().plus(5)} ${C.tag()}');
+  D.bump(); D.bump(); print(D.count);
+}",
+        "41\n2\nCc 15 c\n2\n",
+    );
+}

@@ -820,9 +820,12 @@ pub(super) fn build_ctor_sig(class: &DartClass, all_fields: &[DartField]) -> Opt
     let ctor = class.constructors.iter().find(|c| c.named.is_none());
     if ctor.is_none() {
         let has_instance_fields = all_fields.iter().any(|field| !field.is_static);
+        // A class with an instance method is constructible even when every
+        // member beside it is static (#738).
         let static_only = !has_instance_fields
             && (class.fields.iter().any(|f| f.is_static)
-                || class.methods.iter().any(|m| m.is_static));
+                || class.methods.iter().any(|m| m.is_static))
+            && class.methods.iter().all(|m| m.is_static);
         if class.is_abstract || class.is_sealed || !class.constructors.is_empty() || static_only {
             return None;
         }
