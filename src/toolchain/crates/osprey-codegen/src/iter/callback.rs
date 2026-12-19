@@ -230,3 +230,22 @@ pub(super) fn invoke_fold_step(
         }
     }
 }
+
+/// Keep a record step's type application active until its body is emitted,
+/// exposing the step itself to the ownership proof [GC-ARC-PERCEUS].
+pub(super) fn with_step<T>(
+    cg: &mut Codegen,
+    seed: &Expr,
+    step: &Expr,
+    lower: impl FnOnce(&mut Codegen, &Expr) -> Result<T>,
+) -> Result<T> {
+    if matches!(seed, Expr::TypeConstructor { .. })
+        && let Expr::TypeApply {
+            function, position, ..
+        } = step
+        && matches!(function.as_ref(), Expr::Identifier(_))
+    {
+        return crate::expr::with_application(cg, function, *position, |cg| lower(cg, function));
+    }
+    lower(cg, step)
+}
