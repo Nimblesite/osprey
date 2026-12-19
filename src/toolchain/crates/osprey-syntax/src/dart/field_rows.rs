@@ -189,8 +189,10 @@ fn apply_stmt_effects(stmt: &mut Stmt, effects: &[EffectRef]) {
         Stmt::Type { variants, .. } => {
             for variant in variants {
                 for field in &mut variant.fields {
+                    // With no runtime effect in the project the row is left off:
+                    // `![]` would refuse a stored function that prints.
                     if field.effects.as_ref().is_some_and(Vec::is_empty) {
-                        field.effects = Some(effects.to_vec());
+                        field.effects = (!effects.is_empty()).then(|| effects.to_vec());
                     }
                 }
             }
