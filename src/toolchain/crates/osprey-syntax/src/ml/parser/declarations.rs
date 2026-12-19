@@ -268,18 +268,17 @@ impl Parser<'_> {
         fields
     }
 
-    /// `extern name (pname : ptype)* -> rettype` — an external (FFI) function
-    /// declaration ([FLAVOR-ML-EXTERN]). Each parameter is a parenthesised
-    /// `name : type`; an optional trailing `-> type` gives the return type.
+    /// `extern name (pname : ptype, …)* -> rettype` — an external (FFI) function
+    /// declaration ([FLAVOR-ML-EXTERN]). Parameters may appear in one
+    /// comma-separated parenthesised list or in separate parenthesised groups;
+    /// an optional trailing `-> type` gives the return type.
     pub(in crate::ml) fn extern_decl(&mut self) -> Option<MlItem> {
         let pos = self.pos();
         self.advance(); // `extern`
         let name = self.ident()?;
         let mut params = Vec::new();
         while matches!(self.peek(), TokKind::LParen) {
-            if let Some(param) = self.extern_param() {
-                params.push(param);
-            }
+            self.extern_param_group(&mut params);
         }
         let return_type = if self.eat(&TokKind::Arrow) {
             Some(self.ty())
@@ -307,13 +306,23 @@ impl Parser<'_> {
         false
     }
 
-    /// One `( name : type )` parameter of an `extern` declaration.
-    pub(in crate::ml) fn extern_param(&mut self) -> Option<MlExternParam> {
+    /// One `( [name : type (, name : type)* [,]] )` parameter group of an
+    /// `extern` declaration ([FLAVOR-ML-EXTERN]).
+    pub(in crate::ml) fn extern_param_group(&mut self, params: &mut Vec<MlExternParam>) {
         self.advance(); // `(`
-        let (name, ty) = self.name_and_type(&crate::missing(":", " in this extern parameter"))?;
+        while !matches!(self.peek(), TokKind::RParen | TokKind::Eof) {
+            let Some((name, ty)) =
+                self.name_and_type(&crate::missing(":", " in this extern parameter"))
+            else {
+                break;
+            };
+            params.push(MlExternParam { name, ty });
+            if !self.eat(&TokKind::Comma) {
+                break;
+            }
+        }
         if !self.eat(&TokKind::RParen) {
             self.error(crate::missing(")", ""));
         }
-        Some(MlExternParam { name, ty })
     }
 }

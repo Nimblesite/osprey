@@ -256,11 +256,13 @@ must be imported with an alias.
 
 ## External Functions
 
-`[FLAVOR-ML-EXTERN]` An external declaration names each parameter inside its
-own parentheses. The return type is optional, and a trailing `![]` marks a terminating foreign call without `div` ([FFI-CALLBACKS](../compiler/0019-ForeignFunctionInterface.md#callbacks-and-effects-ffi-callbacks)).
+`[FLAVOR-ML-EXTERN]` An external declaration lists its typed parameters inside
+a comma-separated parenthesised list (or across separate parenthesised groups),
+matching [FFI-NUMERIC-WIDTH](../compiler/0019-ForeignFunctionInterface.md#numeric-widths-ffi-numeric-width). Zero-parameter declarations may omit the parentheses or write `()`. The return type is optional, and a trailing `![]` marks a terminating foreign call without `div` ([FFI-CALLBACKS](../compiler/0019-ForeignFunctionInterface.md#callbacks-and-effects-ffi-callbacks)).
 
 ```osprey-ml
 extern puts (text : string) -> int
+extern memset (p : Ptr, value : int32, count : int) -> Ptr
 extern log (message : string) ![]
 ```
 

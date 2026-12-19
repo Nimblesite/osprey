@@ -186,6 +186,54 @@ fn extern_declarations_keep_their_identity_when_named_like_intrinsics() {
 }
 
 #[test]
+fn ffi_spec_multi_param_extern_compiles_identically_in_every_flavor() {
+    // [FFI-NUMERIC-WIDTH] [FLAVOR-ML-EXTERN] [FLAVOR-IR-EQUIV]
+    let cases = [
+        (
+            Flavor::Default,
+            "extern fn osprey_ffi_null() -> Ptr\n\
+             extern fn memset(p: Ptr, value: int32, count: int) -> Ptr\n\
+             fn run(value: int32) -> Ptr = memset(osprey_ffi_null(), value, 16)\n",
+        ),
+        (
+            Flavor::Ml,
+            "extern osprey_ffi_null -> Ptr\n\
+             extern memset (p : Ptr, value : int32, count : int) -> Ptr\n\
+             run (value : int32) = memset (osprey_ffi_null ()) value 16\n",
+        ),
+        (
+            Flavor::Ml,
+            "extern osprey_ffi_null () -> Ptr\n\
+             extern memset (p : Ptr) (value : int32) (count : int) -> Ptr\n\
+             run (value : int32) = memset (osprey_ffi_null ()) value 16\n",
+        ),
+        (
+            Flavor::Python,
+            concat!(
+                "@extern\n",
+                "def osprey_ffi_null() -> Ptr: ...\n",
+                "@extern\n",
+                "def memset(p: Ptr, value: int32, count: int) -> Ptr: ...\n",
+                "def run(value: int32) -> Ptr:\n",
+                "    return memset(osprey_ffi_null(), value, 16)\n",
+            ),
+        ),
+    ];
+    for (flavor, src) in cases {
+        let ir = compile_program(&parsed(src, flavor))
+            .unwrap_or_else(|e| panic!("{flavor:?} compile failed: {e}"));
+        shows(
+            &ir,
+            &[
+                "declare i8* @osprey_ffi_null()",
+                "declare i8* @memset(i8*, i32, i64)",
+                "call i8* @memset(i8*",
+            ],
+        );
+    }
+}
+
+#[test]
 fn extern_callbacks_and_iterators_keep_their_declared_identity() {
     for name in ["print", "toString", "length", "abs"] {
         for body in [

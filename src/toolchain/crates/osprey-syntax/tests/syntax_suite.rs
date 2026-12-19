@@ -115,3 +115,77 @@ fn foreign_totality_has_a_shared_surface_contract() {
         .iter()
         .any(|error| error.message.contains("Use `@requires()`")));
 }
+
+/// The FFI spec's multi-parameter `memset` example ([FFI-NUMERIC-WIDTH], #796)
+/// lowers to the same canonical `Stmt::Extern` across every flavor with `extern`.
+#[test]
+fn ffi_spec_multi_param_extern_parses_identically_in_every_flavor() {
+    use osprey_ast::Stmt;
+    use osprey_syntax::{parse_program_with_flavor, Flavor};
+
+    let examples = [
+        (
+            Flavor::Default,
+            "extern fn memset(p: Ptr, value: int32, count: int) -> Ptr",
+        ),
+        (
+            Flavor::Ml,
+            "extern memset (p : Ptr, value : int32, count : int) -> Ptr\n",
+        ),
+        (
+            Flavor::Ml,
+            "extern memset (p : Ptr) (value : int32) (count : int) -> Ptr\n",
+        ),
+        (
+            Flavor::Python,
+            "@extern\ndef memset(p: Ptr, value: int32, count: int) -> Ptr: ...",
+        ),
+    ];
+    let mut canonical = None;
+    for (flavor, source) in examples {
+        let parsed = parse_program_with_flavor(source, flavor);
+        assert!(
+            parsed.errors.is_empty(),
+            "{flavor:?} `{source}`: {:?}",
+            parsed.errors
+        );
+        let [Stmt::Extern {
+            name,
+            parameters,
+            return_type,
+            terminates,
+            ..
+        }] = parsed.program.statements.as_slice()
+        else {
+            panic!("{flavor:?}: {:?}", parsed.program.statements);
+        };
+        let shape = (
+            name.clone(),
+            parameters
+                .iter()
+                .map(|p| (p.name.clone(), p.ty.name.clone()))
+                .collect::<Vec<_>>(),
+            return_type.as_ref().map(|r| r.name.clone()),
+            *terminates,
+        );
+        assert_eq!(
+            shape,
+            (
+                "memset".to_owned(),
+                vec![
+                    ("p".to_owned(), "Ptr".to_owned()),
+                    ("value".to_owned(), "int32".to_owned()),
+                    ("count".to_owned(), "int".to_owned()),
+                ],
+                Some("Ptr".to_owned()),
+                false,
+            ),
+            "{flavor:?} `{source}`"
+        );
+        if let Some(expected) = &canonical {
+            assert_eq!(expected, &shape, "{flavor:?} `{source}`");
+        } else {
+            canonical = Some(shape);
+        }
+    }
+}
