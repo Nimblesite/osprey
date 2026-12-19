@@ -75,6 +75,7 @@ static void poll_process_exit(ProcessResult *proc) {
   if (done) {
     proc->is_running = false;
     proc->exit_code = result > 0 ? process_status_code(proc, status) : -1;
+    guard_release(proc->pid);
   }
   pthread_mutex_unlock(&proc->mutex);
   if (done)
@@ -168,8 +169,21 @@ static int64_t abandon_unmonitored_process(ProcessResult *proc) {
   kill(-proc->pid, SIGKILL);
   while (waitpid(proc->pid, NULL, 0) < 0 && errno == EINTR) {
   }
+  guard_release(proc->pid);
   processes[process_slot(proc->process_id)] = NULL;
   return abandon_process(proc, -5);
+}
+
+// A child nothing would end with this process is ended now: the spawn fails
+// rather than leave an orphan-to-be [BUILTIN-PROCESS-ORPHANS].
+static int64_t abandon_unguarded_process(ProcessResult *proc) {
+  osp_io_error_set("spawnProcess", "the child watchdog", errno);
+  close_pipe_pair(proc->stdout_pipe);
+  close_pipe_pair(proc->stderr_pipe);
+  kill(-proc->pid, SIGKILL);
+  while (waitpid(proc->pid, NULL, 0) < 0 && errno == EINTR) {
+  }
+  return abandon_process(proc, -6);
 }
 
 static int64_t launch_process(ProcessResult *proc) {
@@ -185,6 +199,8 @@ static int64_t launch_process(ProcessResult *proc) {
   // even when the child has not run yet. EACCES means the child already exec'd,
   // which it does only after setting the group itself.
   setpgid(proc->pid, proc->pid);
+  if (!guard_child(proc->pid))
+    return abandon_unguarded_process(proc);
   processes[process_slot(proc->process_id)] = proc;
   // Callbacks allocate concurrently with the caller: lock the shared heap first.
   osp_mem_notify_multithreaded();

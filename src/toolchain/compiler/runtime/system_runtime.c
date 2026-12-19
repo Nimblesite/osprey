@@ -63,6 +63,7 @@ typedef struct {
 } ProcessResult;
 
 #include "system_process_records.h"
+#include "process_guard.h"
 #include "system_process_posix.h"
 
 // Clean up process resources

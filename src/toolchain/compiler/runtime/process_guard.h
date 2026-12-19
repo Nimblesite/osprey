@@ -1,0 +1,177 @@
+// process_guard.h — every child ends with its Osprey parent, however the parent
+// ends, SIGKILL included [BUILTIN-PROCESS-ORPHANS] (#770). POSIX only; Windows
+// gets the same guarantee from each child's Job Object.
+//
+// The first guarded child starts a watchdog: a /bin/sh in its own process
+// group that ignores the terminal's signals and reads its stdin from a socket
+// whose other end only this process holds (close-on-exec, so no child
+// inherits it). Each spawned child leads its own process group and is
+// registered by group id; it is unregistered once reaped. When this process
+// ends for any reason the kernel closes the socket, the watchdog reads end of
+// file and SIGKILLs every group still registered.
+//
+// Included once by system_runtime.c's POSIX half, before the spawn code.
+#ifndef OSPREY_PROCESS_GUARD_H
+#define OSPREY_PROCESS_GUARD_H
+
+#ifdef OSP_SYMBOLIC
+// The symbolic runtime never gets this far: fork is unmodelled and stops the
+// path first [SYMEX-MOCK-UNSUPPORTED].
+static bool guard_child(pid_t group) {
+  (void)group;
+  return true;
+}
+static void guard_release(pid_t group) { (void)group; }
+#else
+#include <spawn.h>
+#include <sys/socket.h>
+
+extern char **environ;
+
+// Live guarded groups: spawnProcess's 1000 slots plus concurrent runArgv runs.
+#define GUARD_MAX 4096
+
+// `+ <pgid>` registers, `- <pgid>` unregisters; end of input kills the rest.
+static char guard_script[] =
+    "trap '' INT HUP TERM QUIT PIPE; L=; "
+    "while read op g; do case $op in "
+    "+) L=\"$L $g\" ;; "
+    "-) n=; for x in $L; do [ \"$x\" = \"$g\" ] || n=\"$n $x\"; done; L=$n ;; "
+    "esac; done; "
+    "for g in $L; do kill -s KILL -- \"-$g\" 2>/dev/null; done";
+static char guard_shell[] = "sh";
+static char guard_dash_c[] = "-c";
+
+static pthread_mutex_t guard_mutex = PTHREAD_MUTEX_INITIALIZER;
+static int guard_fd = -1;
+static pid_t guard_pid = 0;
+static pid_t guarded[GUARD_MAX];
+static size_t guarded_count = 0;
+
+// A socket pair no child inherits; this end never raises SIGPIPE.
+static bool guard_socket(int pair[2]) {
+#ifdef SOCK_CLOEXEC
+  int type = SOCK_STREAM | SOCK_CLOEXEC;
+#else
+  int type = SOCK_STREAM;
+#endif
+  if (socketpair(AF_UNIX, type, 0, pair) != 0)
+    return false;
+  fcntl(pair[0], F_SETFD, FD_CLOEXEC);
+  fcntl(pair[1], F_SETFD, FD_CLOEXEC);
+#ifdef SO_NOSIGPIPE
+  int one = 1;
+  setsockopt(pair[0], SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+#endif
+  return true;
+}
+
+// The watchdog, reading `input` as its stdin, in a process group of its own;
+// 0 or the posix_spawn error.
+static int guard_spawn(int input, pid_t *pid) {
+  posix_spawn_file_actions_t actions;
+  posix_spawnattr_t attributes;
+  posix_spawn_file_actions_init(&actions);
+  posix_spawn_file_actions_adddup2(&actions, input, STDIN_FILENO);
+  posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
+  posix_spawn_file_actions_adddup2(&actions, STDOUT_FILENO, STDERR_FILENO);
+  posix_spawnattr_init(&attributes);
+  posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETPGROUP);
+  posix_spawnattr_setpgroup(&attributes, 0);
+  char *argv[] = {guard_shell, guard_dash_c, guard_script, NULL};
+  int failed = posix_spawn(pid, "/bin/sh", &actions, &attributes, argv, environ);
+  posix_spawn_file_actions_destroy(&actions);
+  posix_spawnattr_destroy(&attributes);
+  return failed;
+}
+
+// Starts the watchdog on a fresh socket; false with errno set. Caller holds
+// guard_mutex.
+static bool guard_start(void) {
+  int pair[2];
+  if (!guard_socket(pair))
+    return false;
+  pid_t pid = 0;
+  int failed = guard_spawn(pair[1], &pid);
+  close(pair[1]);
+  if (failed != 0) {
+    close(pair[0]);
+    errno = failed;
+    return false;
+  }
+  guard_fd = pair[0];
+  guard_pid = pid;
+  return true;
+}
+
+// One `+`/`-` line to the watchdog. Caller holds guard_mutex.
+static bool guard_send(char op, pid_t group) {
+  char line[32];
+  int length = snprintf(line, sizeof(line), "%c %ld\n", op, (long)group);
+#ifdef MSG_NOSIGNAL
+  int flags = MSG_NOSIGNAL;
+#else
+  int flags = 0;
+#endif
+  ssize_t sent;
+  do {
+    sent = send(guard_fd, line, (size_t)length, flags);
+  } while (sent < 0 && errno == EINTR);
+  return sent == length;
+}
+
+// A watchdog that is gone (killed from outside) is replaced and told every
+// group again. Caller holds guard_mutex.
+static bool guard_restart(void) {
+  if (guard_fd >= 0)
+    close(guard_fd);
+  guard_fd = -1;
+  if (guard_pid > 0)
+    waitpid(guard_pid, NULL, WNOHANG);
+  guard_pid = 0;
+  if (!guard_start())
+    return false;
+  for (size_t i = 0; i < guarded_count; i++) {
+    if (!guard_send('+', guarded[i]))
+      return false;
+  }
+  return true;
+}
+
+// Ties process group `group` to this process's life. False when the
+// watchdog cannot be reached or the table is full; the caller must then end
+// the child, because nothing would end it with this process.
+static bool guard_child(pid_t group) {
+  pthread_mutex_lock(&guard_mutex);
+  bool tied = guarded_count < GUARD_MAX;
+  errno = tied ? 0 : EAGAIN;
+  if (tied) {
+    guarded[guarded_count++] = group;
+    // Replace the watchdog only once it is known to be gone: closing a live
+    // one's socket would make it end every child.
+    tied = (guard_fd >= 0 && guard_send('+', group)) ||
+           ((guard_fd < 0 || errno == EPIPE || errno == ECONNRESET) && guard_restart());
+    if (!tied)
+      guarded_count--;
+  }
+  pthread_mutex_unlock(&guard_mutex);
+  return tied;
+}
+
+// The child was reaped: its group id may now be reused, so the watchdog must
+// forget it. A failed send needs nothing more: a restart resends the table.
+static void guard_release(pid_t group) {
+  pthread_mutex_lock(&guard_mutex);
+  for (size_t i = 0; i < guarded_count; i++) {
+    if (guarded[i] == group) {
+      guarded[i] = guarded[--guarded_count];
+      if (guard_fd >= 0)
+        (void)guard_send('-', group);
+      break;
+    }
+  }
+  pthread_mutex_unlock(&guard_mutex);
+}
+
+#endif // OSP_SYMBOLIC
+#endif // OSPREY_PROCESS_GUARD_H

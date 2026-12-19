@@ -10,6 +10,9 @@ mod bounded_program;
 mod repo_root;
 
 #[cfg(unix)]
+#[path = "fiber_suite/children_die_with_parent.rs"]
+mod children_die_with_parent;
+#[cfg(unix)]
 #[path = "fiber_suite/fiber_gc_memory.rs"]
 mod fiber_gc_memory;
 #[path = "fiber_suite/fiber_result_arc.rs"]

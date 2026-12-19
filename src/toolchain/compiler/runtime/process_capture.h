@@ -125,6 +125,8 @@ static void capture_close(int a, int b, int c) {
 // its errno down `report[1]` and exits.
 static void capture_child(char *const argv[], const char *cwd, const int out[2], const int err[2],
                           const int report[2]) {
+  // Lead a group the watchdog can end with this process [BUILTIN-PROCESS-ORPHANS].
+  setpgid(0, 0);
   int null_in = open("/dev/null", O_RDONLY);
   if (null_in >= 0) {
     dup2(null_in, STDIN_FILENO);
@@ -181,7 +183,16 @@ static int capture_run(char *const argv[], const char *cwd, CaptureBuffer *out, 
     capture_child(argv, cwd, o, e, r);
   }
   capture_close(o[1], e[1], r[1]);
+  int unguarded = 0;
+  if (pid > 0) {
+    setpgid(pid, pid);
+    if (!guard_child(pid)) {
+      unguarded = errno ? errno : EAGAIN;
+      kill(-pid, SIGKILL);
+    }
+  }
   int failure = pid < 0 ? errno : capture_read_errno(r[0]);
+  failure = failure ? failure : unguarded;
   if (pid > 0 && failure == 0) {
     capture_drain(o[0], e[0], out, err);
   }
@@ -189,6 +200,8 @@ static int capture_run(char *const argv[], const char *cwd, CaptureBuffer *out, 
   int raw = 0;
   while (pid > 0 && waitpid(pid, &raw, 0) < 0 && errno == EINTR) {
   }
+  if (pid > 0 && !unguarded)
+    guard_release(pid);
   *status = WIFEXITED(raw) ? WEXITSTATUS(raw) : 128 + WTERMSIG(raw);
   return failure;
 }
