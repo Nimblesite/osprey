@@ -234,10 +234,12 @@ OspreyList *osprey_list_concat(OspreyList *a, OspreyList *b) {
     if (b == NULL) {
       return osprey_list_empty();
     }
+    osp_list_share_spine(b);
     osp_retain(b);
     return (OspreyList *)b;
   }
   if (osprey_list_length(b) == 0) {
+    osp_list_share_spine(a);
     osp_retain(a);
     return (OspreyList *)a;
   }

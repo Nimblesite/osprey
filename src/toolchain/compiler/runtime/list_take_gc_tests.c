@@ -188,6 +188,126 @@ static void t_string_length_follows_the_entry(void) {
   CHECK(osp_mem_string_length(raw) == -1 && osp_mem_string_length(masked) == -1);
 }
 
+// [BUILTIN-LIST-APPEND] [MEM-BACKENDS] Build a list of `n` elements through the
+// `made`-tracked loop path; return the header changes across appends.
+static int build_made_scalars(OspreyList *seed, int64_t extra, int64_t tag, OspreyList **out) {
+  OspreyList *list = seed, *made = NULL;
+  int copies = 0;
+  for (int64_t i = 0; i < extra; i++) {
+    OspreyList *next = osprey_list_append_take_owned(list, tag + i, 0, &made);
+    copies += next != list;
+    CHECK(made == next);
+    list = next;
+  }
+  *out = list;
+  return copies;
+}
+
+// Verify `list[start..start+count)` holds `tag + 0..count-1`.
+static void check_tagged_run(OspreyList *list, int64_t start, int64_t count, int64_t tag) {
+  for (int64_t i = 0; i < count; i++) {
+    CHECK(osprey_list_get(list, start + i) == tag + i);
+  }
+}
+
+// [BUILTIN-LIST-APPEND] [MEM-BACKENDS] Under GC, `append_take_owned` appends
+// full 32-element chunks in place on an owned spine, reallocating the header
+// only when the trie grows a level — never on every 32nd element (#617).
+static void t_made_append_reuses_owned_spine_under_gc(void) {
+  enum { N = 4096 };
+  OspreyList *list = NULL;
+  int copies = build_made_scalars(osprey_list_empty(), N, 0, &list);
+  CHECK(osprey_list_length(list) == N);
+  // Only level growths (1, 33, 65, 1057) allocate a new header; 128 chunk flips stay in place.
+  CHECK(copies <= 5);
+  check_tagged_run(list, 0, N, 0);
+}
+
+// Fork two independent `made`-tracked loops off `base` and verify neither
+// corrupts `base` or the other branch across multiple chunk and level flips.
+static void check_forked_made_loops(int64_t base_len) {
+  enum { EXTRA = 200 };
+  OspreyList *base = NULL, *a = NULL, *b = NULL;
+  (void)build_made_scalars(osprey_list_empty(), base_len, 0, &base);
+  int copies_a = build_made_scalars(base, EXTRA, 10000, &a);
+  int copies_b = build_made_scalars(base, EXTRA, 20000, &b);
+  CHECK(copies_a <= 4 && copies_b <= 4);
+  CHECK(osprey_list_length(base) == base_len);
+  CHECK(osprey_list_length(a) == base_len + EXTRA && osprey_list_length(b) == base_len + EXTRA);
+  check_tagged_run(base, 0, base_len, 0);
+  check_tagged_run(a, 0, base_len, 0);
+  check_tagged_run(a, base_len, EXTRA, 10000);
+  check_tagged_run(b, 0, base_len, 0);
+  check_tagged_run(b, base_len, EXTRA, 20000);
+}
+
+// Verify drop/view/prepend/append_of sharers built from an owned-spine base
+// stay intact when a new `made`-tracked loop grows off that same base (#617).
+static void check_view_sharers_after_growth(void) {
+  OspreyList *base = NULL, *grown = NULL;
+  (void)build_made_scalars(osprey_list_empty(), 96, 0, &base);
+  OspreyList *dropped = osprey_list_drop(base, 10);
+  OspreyList *viewed = osprey_list_view(base, 20);
+  OspreyList *prep = osprey_list_prepend_of(base, -1, 0);
+  OspreyList *app = osprey_list_append_of(base, 999, 0);
+  int copies = build_made_scalars(base, 128, 5000, &grown);
+  CHECK(copies <= 3);
+  CHECK(osprey_list_length(dropped) == 86 && osprey_list_length(viewed) == 76);
+  CHECK(osprey_list_length(prep) == 97 && osprey_list_length(app) == 97);
+  check_tagged_run(dropped, 0, 86, 10);
+  check_tagged_run(viewed, 0, 76, 20);
+  CHECK(osprey_list_get(prep, 0) == -1 && osprey_list_get(app, 96) == 999);
+  check_tagged_run(prep, 1, 96, 0);
+  check_tagged_run(app, 0, 96, 0);
+  check_tagged_run(grown, 0, 96, 0);
+  check_tagged_run(grown, 96, 128, 5000);
+}
+
+// [BUILTIN-LIST-APPEND] [MEM-OWNERSHIP-STATIC-SHARING] Aliasing a list built
+// with an owned spine — via a forked loop, drop view, lent view, prepend, or
+// append_of — must clear spine ownership so later in-place chunks never corrupt
+// any sharer (#617).
+static void t_owned_spine_spares_all_sharers(void) {
+  static const int64_t sizes[] = {1, 31, 32, 33, 64, 65, 96, 992, 1024, 1025, 1056};
+  for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++) {
+    check_forked_made_loops(sizes[i]);
+  }
+  check_view_sharers_after_growth();
+}
+
+// Verify aliasing `l` mid-loop (while `*made == l` still holds) clears
+// `owned_spine` so the very next chunk flip path-copies instead of mutating
+// any shared internal spine (#617).
+static void t_mid_loop_sharing_clears_owned_spine(void) {
+  OspreyList *made = NULL;
+  OspreyList *list = osprey_list_empty();
+  for (int64_t i = 0; i < 64; i++) {
+    list = osprey_list_append_take_owned(list, i, 0, &made);
+  }
+  CHECK(made == list);
+  OspreyList *alias = osprey_list_drop(list, 0);
+  OspreyList *dropped = osprey_list_drop(list, 10);
+  OspreyList *viewed = osprey_list_view(list, 5);
+  OspreyList *app = osprey_list_append_of(list, 777, 0);
+  OspreyList *prep = osprey_list_prepend_of(list, -9, 0);
+  OspreyList *before = list;
+  list = osprey_list_append_take_owned(list, 64, 0, &made);
+  CHECK(list != before);
+  for (int64_t i = 65; i < 160; i++) {
+    list = osprey_list_append_take_owned(list, i, 0, &made);
+  }
+  CHECK(osprey_list_length(alias) == 64 && osprey_list_length(dropped) == 54);
+  CHECK(osprey_list_length(viewed) == 59 && osprey_list_length(app) == 65);
+  CHECK(osprey_list_length(prep) == 65 && osprey_list_get(app, 64) == 777);
+  CHECK(osprey_list_get(prep, 0) == -9);
+  check_tagged_run(alias, 0, 64, 0);
+  check_tagged_run(dropped, 0, 54, 10);
+  check_tagged_run(viewed, 0, 59, 5);
+  check_tagged_run(app, 0, 64, 0);
+  check_tagged_run(prep, 1, 64, 0);
+  check_tagged_run(list, 0, 160, 0);
+}
+
 int main(void) {
   osp_mem_boot();
   (void)osprey_list_empty();
@@ -196,6 +316,9 @@ int main(void) {
   }
   t_sole_owner_is_never_true();
   t_take_is_a_copy_that_leaves_the_source_whole();
+  t_made_append_reuses_owned_spine_under_gc();
+  t_owned_spine_spares_all_sharers();
+  t_mid_loop_sharing_clears_owned_spine();
   t_string_length_refuses_what_is_no_string();
   t_string_length_is_the_owned_length();
   t_string_length_follows_the_entry();
