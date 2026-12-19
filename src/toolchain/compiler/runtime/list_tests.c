@@ -134,6 +134,13 @@ static void test_concat_matrix(void) {
       check_elems(c, mc, x + y);
       check_elems(a, ma, x); /* both inputs untouched */
       check_elems(b, mb, y);
+      if (x > 32 && y > 0 && y <= 32) {
+        OspreyListCursor first = {0}, joined = {0};
+        int64_t word;
+        CHECK(osprey_list_read_chunk(a, 0, &word, &first));
+        CHECK(osprey_list_read_chunk(c, 0, &word, &joined));
+        CHECK(first.slots == joined.slots); /* #511: share the untouched prefix */
+      }
       if (x == 0) CHECK(c == b);      /* aliased empty-left return */
       else if (y == 0) CHECK(c == a); /* aliased empty-right return */
       free(ma);
