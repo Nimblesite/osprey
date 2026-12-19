@@ -46,10 +46,10 @@ The Dart flavor is about 36K of this (`osprey-syntax/src/dart`, the `dart*` test
 
 | Area | Lines | What it is |
 | --- | ---: | --- |
-| `src/toolchain/website` | 2.2M | almost all binary media counted as lines: `.mp4` 1.96M, `.png` 193K, `.gif` 39K, `.webp` 27K |
-| `src/osprey/examples/proof` | 319K | 305K is `.ndjson` proof exports: `lean-core` 145K, `openai-number-theory` 131K |
-| `src/toolchain/tree-sitter-osprey-ml` | 245K | generated `parser.c`, `grammar.json`, `node-types.json` |
-| `src/toolchain/tree-sitter-osprey` | 111K | the same, for the default flavor |
+| `src/toolchain/website/src/assets/videos` | not code | 26 `.mp4` files, **479 MB**; `wc -l` miscounts binary as 1.96M "lines". Largest: `osprey-express-typescript.mp4` 78 MB, `osprey-chromecast-from-mac.mp4` 73 MB, `osprey-profiler.mp4` 48 MB, `osprey-static-typing-python.mp4` 45 MB, `osprey-testing.mp4` 38 MB |
+| `src/osprey/examples/proof/*/exports` | 305K | 29 `.ndjson` proof exports, 14.9 MB. Largest: `openai-number-theory/exports/five-color-orientation-original.ndjson` 4.3 MB, `lean-core/exports/nat-lemmas.ndjson` 4.2 MB |
+| `src/toolchain/tree-sitter-osprey-ml/src/parser.c` | 245K | generated, 6.4 MB |
+| `src/toolchain/tree-sitter-osprey/src/parser.c` | 111K | generated, 2.7 MB |
 | `docs/designs` | 69K | website and logo design assets |
 | `src/toolchain/vscode-extension/media` | 39K | extension media |
 | `src/toolchain/benchmarks` | 41K | excluded in `.deslop.toml` |
