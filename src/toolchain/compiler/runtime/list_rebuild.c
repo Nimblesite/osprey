@@ -176,6 +176,11 @@ static void builder_append_slice(OspreyListBuilder *b, const int64_t *slots,
 
 /* Copy `src`'s elements into `b` in leaf-sized chunks; BORROWS what it reads. */
 static void builder_push_all(OspreyListBuilder *b, OspreyList *src) {
+  const unsigned char *bytes = osprey_list_byte_data(src);
+  if (bytes) {
+    for (int64_t i = 0; i < src->length; i++) osprey_list_builder_push_of(b, bytes[i], 0);
+    return;
+  }
   int64_t n = osprey_list_length(src);
   for (int64_t i = 0; i < n;) {
     int64_t *slots = NULL;
@@ -186,7 +191,29 @@ static void builder_push_all(OspreyListBuilder *b, OspreyList *src) {
   }
 }
 
+int osprey_list_int_equal(OspreyList *a, OspreyList *b) {
+  int64_t n = osprey_list_length(a);
+  if (n != osprey_list_length(b)) return 0;
+  const unsigned char *x = osprey_list_byte_data(a), *y = osprey_list_byte_data(b);
+  if (x && y) return memcmp(x, y, (size_t)n) == 0;
+  for (int64_t i = 0; i < n; i++) {
+    if (osprey_list_get(a, i) != osprey_list_get(b, i)) return 0;
+  }
+  return 1;
+}
+
+static OspreyList *join_bytes(OspreyList *a, OspreyList *b) {
+  size_t left = (size_t)a->length, right = (size_t)b->length;
+  if (left > SIZE_MAX - right) osp_alloc_refused("byte concat", SIZE_MAX);
+  unsigned char *data;
+  OspreyList *joined = osprey_list_byte_buffer(left + right, &data);
+  memcpy(data, osprey_list_byte_data(a), left);
+  memcpy(data + left, osprey_list_byte_data(b), right);
+  return joined;
+}
+
 OspreyList *osprey_list_concat(OspreyList *a, OspreyList *b) {
+  if (osprey_list_byte_data(a) && osprey_list_byte_data(b)) return join_bytes(a, b);
   /* Alias returns carry a fresh +1 (retain-on-return): the caller owns every
    * returned handle, aliased or not [GC-ARC-PERCEUS]. */
   if (osprey_list_length(a) == 0) {
@@ -289,6 +316,11 @@ OspreyList *osprey_list_sort(OspreyList *l) {
 int osprey_list_read_chunk(OspreyList *l, int64_t i, int64_t *out, OspreyListCursor *at) {
   if (!osprey_list_in_bounds(l, i)) {
     return 0;
+  }
+  if (l->shift == OSP_LIST_BYTES) {
+    *out = osprey_list_byte_data(l)[i];
+    *at = (OspreyListCursor){0};
+    return 1;
   }
   int64_t j = l->offset + i, first;
   const OspreyListNode *chunk = chunk_of(l, j, &first);

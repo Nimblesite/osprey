@@ -26,6 +26,10 @@ impl Exits {
 /// handles and reads elements through the list runtime as uniform words.
 pub(super) fn compare_list(cg: &mut Codegen, elem: &Type, a: &str, b: &str) -> Result<String> {
     let (la, lb) = (word_ptr(cg, a), word_ptr(cg, b));
+    if matches!(elem, Type::Con {name, ..} if name == osprey_types::names::INT) {
+        let same = cg.call("i32", "osprey_list_int_equal", "i8*, i8*", &[&la, &lb]);
+        return Ok(cg.emit_reg(format!("icmp ne i32 {same}, 0")));
+    }
     let (na, same) = equal_lengths(cg, "osprey_list_length", &la, &lb);
     let res = true_slot(cg);
     let (mismatch, join, lenok) = (cg.fresh_label(), cg.fresh_label(), cg.fresh_label());

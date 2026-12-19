@@ -62,6 +62,10 @@ static inline void release_elem(int64_t v, int em) {
   if (em) osp_release(as_node_ptr(v));
 }
 
+/* A negative shift distinguishes a packed raw byte root, with no trie nodes.
+ * Views keep the same root and offset convention [BUILTIN-FILE-BYTES]. */
+#define OSP_LIST_BYTES (-1)
+
 struct OspreyList {
   int64_t length;    /* LOGICAL length (elements visible through this header) */
   int32_t shift;     /* 0 == root is a leaf; 5, 10, … one level deeper each */

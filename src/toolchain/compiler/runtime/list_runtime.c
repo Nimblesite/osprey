@@ -45,6 +45,33 @@ OspreyList *osprey_list_empty(void) {
   return singleton_empty;
 }
 
+OspreyList *osprey_list_byte_buffer(size_t length, unsigned char **data) {
+  *data = NULL;
+  if (!length) return osprey_list_empty();
+  if (length > INT64_MAX) osp_alloc_refused("byte list", length);
+  void *root = alloc_trie_storage(length, NODE_SCALAR_LAYOUT, 0);
+  OspreyList *list = alloc_list((int64_t)length, OSP_LIST_BYTES, 0, root, NULL, 0, 0, NULL);
+  *data = root;
+  return list;
+}
+
+const unsigned char *osprey_list_byte_data(const OspreyList *list) {
+  if (!list || list->shift != OSP_LIST_BYTES) return NULL;
+  return (const unsigned char *)list->root + list->offset;
+}
+
+/* Arbitrary List<int> inserts can exceed a byte. Widen once, leaving the
+ * packed source and any other views of it unchanged. */
+static OspreyList *widen_insert(OspreyList *list, int64_t value, int prepend) {
+  const unsigned char *bytes = osprey_list_byte_data(list);
+  OspreyList *result = NULL, *made = NULL;
+  if (prepend) result = osprey_list_append_of(NULL, value, 0);
+  for (int64_t i = 0; i < list->length; i++) {
+    result = osprey_list_append_take_owned(result, bytes[i], 0, &made);
+  }
+  return prepend ? result : osprey_list_append_take_owned(result, value, 0, &made);
+}
+
 int64_t osprey_list_length(OspreyList *l) {
   if (l == NULL) {
     return 0;
@@ -79,6 +106,10 @@ static int in_front(OspreyList *l, int64_t j) {
 static inline int list_try_get_inline(OspreyList *l, int64_t i, int64_t *out) {
   if (l == NULL || i < 0 || i >= l->length) {
     return 0;
+  }
+  if (l->shift == OSP_LIST_BYTES) {
+    *out = osprey_list_byte_data(l)[i];
+    return 1;
   }
   int64_t j = l->offset + i, first;
   const OspreyListNode *chunk = chunk_of(l, j, &first);
@@ -208,6 +239,7 @@ static OspreyList *prepend_new_front(OspreyList h, int64_t v) {
    trimmed front is reused. `v` is TRANSFERRED. Because drop is an O(1) view
    too, cons-style `[head, ...tail]` rebuilding is linear. */
 OspreyList *osprey_list_prepend_of(OspreyList *l, int64_t v, int em) {
+  if (osprey_list_byte_data(l)) return widen_insert(l, v, 1);
   if (l == NULL || l->length == 0) {
     /* Place the first prepended element at slot 31 so prepends 2..32 fill
      * slots 30..0 in place without allocating an extra root and front node. */
@@ -251,6 +283,7 @@ static OspreyListNode *grow_root(OspreyList *l, int32_t *shift) {
  * erasing it into the i64 element ABI), so nothing here retains it again.
  * [GC-ARC-PERCEUS] */
 OspreyList *osprey_list_append_of(OspreyList *l, int64_t v, int em) {
+  if (osprey_list_byte_data(l)) return widen_insert(l, v, 0);
   if (l == NULL || l->length == 0) {
     return alloc_list(1, 0, 1, NULL, leaf_of(v, em), 0, em, NULL);
   }
@@ -291,7 +324,7 @@ static void fill_slot(int64_t *slot, int64_t v, int em) {
 
 /* The chunk holding the free slot before `l`'s first element, or NULL. */
 static OspreyListNode *front_room(OspreyList *l) {
-  if (l == NULL || l->length == 0 || l->offset == 0) return NULL;
+  if (l == NULL || l->length == 0 || l->offset == 0 || l->shift == OSP_LIST_BYTES) return NULL;
   int64_t j = l->offset - 1;
   return j >= tail_offset(l) ? l->tail : (in_front(l, j) ? l->front : NULL);
 }
@@ -318,7 +351,7 @@ OspreyList *osprey_list_prepend_take(OspreyList *l, int64_t v, int em) {
 /* Whether `l` is the list a loop's last insert made, of element kind `em`. The
    compiler proved nothing else holds that list, so no owner is counted. */
 static int made_last(OspreyList *l, int em, OspreyList *const *made) {
-  return l != NULL && l == *made && em == l->elem_managed;
+  return l != NULL && l == *made && em == l->elem_managed && l->shift != OSP_LIST_BYTES;
 }
 
 OspreyList *osprey_list_prepend_take_owned(OspreyList *l, int64_t v, int em, OspreyList **made) {

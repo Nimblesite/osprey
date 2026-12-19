@@ -134,6 +134,30 @@ static void t_write_file_bytes(void) {
   osp_release(one);
 }
 
+// [BUILTIN-FILE-BYTES] Joins preserve packing across an unaligned drop.
+// A mixed join widens once, preserving structural equality with ordinary lists.
+static void t_byte_views(OspreyList *list, const unsigned char *image) {
+  CHECK(memcmp(osprey_list_byte_data(list), image, 1024) == 0);
+  OspreyList *view = osprey_list_drop(list, 31);
+  CHECK(osprey_list_byte_data(view) == osprey_list_byte_data(list) + 31);
+  OspreyList *twice = osprey_list_concat(view, view);
+  CHECK(osprey_list_length(twice) == 1986);
+  CHECK(memcmp(osprey_list_byte_data(twice) + 993, image + 31, 993) == 0);
+  OspreyList *wide = osprey_list_append_of(view, image[31], 0);
+  OspreyList *rest = osprey_list_drop(view, 1);
+  OspreyList *mixed = osprey_list_concat(wide, rest);
+  CHECK(!osprey_list_byte_data(mixed));
+  CHECK(osprey_list_int_equal(mixed, twice));
+  CHECK(!osprey_list_int_equal(view, twice));
+  CHECK(!osprey_list_int_equal(view, osprey_list_empty()));
+  CHECK(osprey_list_int_equal(view, view));
+  osp_release(mixed);
+  osp_release(rest);
+  osp_release(wide);
+  osp_release(twice);
+  osp_release(view);
+}
+
 // [BUILTIN-FILE-BYTES] Bytes come back unsigned and whole through every NUL; a
 // count past the end stops at the end; the caller's bad numbers and a missing
 // file are errors naming the operation and the subject.
@@ -152,6 +176,7 @@ static void t_read_file_bytes(void) {
     CHECK(list != NULL);
     CHECK(osp_io_error() == NULL);
     CHECK(osprey_list_length(list) == spans[s].expected);
+    if (s == 0) t_byte_views(list, image);
     if (spans[s].expected > 0) {
       OspreyListCursor cursor = {0};
       int64_t word = -1;

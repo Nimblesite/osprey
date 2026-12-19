@@ -2,6 +2,7 @@
 #define OSPREY_COLLECTION_RUNTIME_H
 
 #include <stdint.h>
+#include <stddef.h>
 
 /*
  * Shared types and ABI for List<T> and Map<K,V>.
@@ -14,7 +15,7 @@
  * [BUILTIN-MAP]. The `*_length` entry points back both [BUILTIN-COLLECTION-LENGTH] and
  * [BUILTIN-COLLECTION-ISEMPTY] (`isEmpty` is `length == 0`, folded at codegen).
  *
- * Every element is stored as an int64_t. Pointers (strings, nested
+ * Every element crosses the ABI as an int64_t. Byte sources store one byte per element. Pointers (strings, nested
  * collections, records) are cast to int64_t at storage time. Codegen on the
  * Codegen is responsible for boxing and unboxing.
  *
@@ -81,6 +82,11 @@ int osprey_list_elem_managed(OspreyList *l);
 int osprey_list_in_bounds(OspreyList *l, int64_t i);
 /* Caller must ensure osprey_list_in_bounds(l, i) before calling. BORROWED. */
 int64_t osprey_list_get(OspreyList *l, int64_t i);
+/* [BUILTIN-FILE-BYTES] Fill a fresh byte buffer before publishing the list.
+ * Reading borrows the visible slice, or returns NULL for a word trie. */
+OspreyList *osprey_list_byte_buffer(size_t length, unsigned char **data);
+const unsigned char *osprey_list_byte_data(const OspreyList *list);
+int osprey_list_int_equal(OspreyList *a, OspreyList *b);
 /* Single-call bounds-checked read: returns 1 and writes *out when in bounds, else 0. BORROWED. */
 int osprey_list_try_get(OspreyList *l, int64_t i, int64_t *out);
 
@@ -94,7 +100,7 @@ typedef struct {
   int64_t count;
   const int64_t *slots;
 } OspreyListCursor;
-/* osprey_list_try_get that also points `at` to the chunk it read. An index out
+/* osprey_list_try_get that also points `at` to the chunk it read. Packed bytes return the word with an empty cursor. An index out
  * of range returns 0 and leaves both outputs as they were. */
 int osprey_list_read_chunk(OspreyList *l, int64_t i, int64_t *out, OspreyListCursor *at);
 /* The element kind comes from the call site. */

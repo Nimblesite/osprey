@@ -355,7 +355,30 @@ static void t_views_and_try_get_under_arc(void) {
 }
 
 // The cases only a reference count can pose; each holds its own baseline.
+// A packed view owns its bytes even after the file result is released.
+// A consuming insert must never treat those bytes as a writable trie.
+static void t_take_packed_bytes(void) {
+  size_t base = osp_arc_live_objects();
+  unsigned char *data;
+  OspreyList *list = osprey_list_byte_buffer(65, &data);
+  for (int i = 0; i < 65; i++) data[i] = (unsigned char)i;
+  OspreyList *tail = osprey_list_drop(list, 32);
+  OspreyList *front = osprey_list_drop(list, 1);
+  osp_release(list);
+  CHECK(osprey_list_get(tail, 32) == 64);
+  OspreyList *a = osprey_list_append_take(tail, 256, 0);
+  OspreyList *b = osprey_list_prepend_take(front, -1, 0);
+  CHECK(osprey_list_get(a, 33) == 256);
+  CHECK(osprey_list_get(b, 0) == -1);
+  for (int i = 0; i < 33; i++) CHECK(osprey_list_get(a, i) == 32 + i);
+  for (int i = 1; i <= 64; i++) CHECK(osprey_list_get(b, i) == i);
+  osp_release(a);
+  osp_release(b);
+  CHECK(osp_arc_live_objects() == base);
+}
+
 static void run_arc_only_scenarios(void) {
+  t_take_packed_bytes();
   t_take_extends_a_sole_owner_in_place();
   t_sole_owner_gates_the_in_place_write();
   t_take_releases_a_stale_slot_once();
