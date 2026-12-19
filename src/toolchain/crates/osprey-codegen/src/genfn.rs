@@ -6,6 +6,7 @@ mod aliases;
 mod inline_lambda;
 #[cfg(test)]
 pub(crate) mod tests;
+pub(crate) mod validation;
 use aliases::alias_target;
 pub(crate) use aliases::try_indirect;
 pub(crate) use inline_lambda::{called_only, inline_argument, tail_calls_param, InlineLambda};
@@ -390,7 +391,10 @@ fn lower_inline_arg(
     if let Some(callee) = alias_target(cg, a) {
         return Ok(InlineArg::Alias(callee));
     }
-    let v = gen_expr(cg, a)?;
+    let v = match validation::matched(cg, callee_body, &p.name, a)? {
+        Some(value) => return Ok(InlineArg::Value(Box::new(value), None)),
+        None => gen_expr(cg, a)?,
+    };
     crate::arc::share_cell_argument_for(cg, Some(callee), a, &v);
     let v = if p
         .ty

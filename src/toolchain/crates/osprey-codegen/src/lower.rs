@@ -352,6 +352,7 @@ fn record_declarations(cg: &mut Codegen, program: &Program) {
                     );
                     cg.cov_note_inline_fn(name, *position);
                 } else {
+                    crate::genfn::validation::record(cg, name, parameters, body);
                     crate::tco::record_arith_summary(cg, name, parameters, body);
                 }
             }
