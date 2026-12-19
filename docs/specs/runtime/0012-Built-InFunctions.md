@@ -904,6 +904,8 @@ those sources as empty and truncates or overruns their contents.
 
 ### `readFileBytes(path: string, offset: int, count: int) -> Result<List<int>, string>` — [BUILTIN-FILE-BYTES]
 
+File reads and HTTP response bodies store each byte in one byte of memory. `listDrop` shares the buffer. Joining two packed lists copies both spans in bulk, and `structuralEquals` compares their bytes. Appending or prepending an integer widens the result so it can hold values outside 0 to 255.
+
 Reads at most `count` bytes of the file at `path`, starting at byte `offset`, as a list of integers from 0 to 255. It reads binary, so NUL is an ordinary byte; `readFile` returns text and a string ends at its first NUL. The list is shorter than `count` only because the file ended, and an `offset` at or past the end is an empty list. A negative `offset` or `count`, a file that can't be opened and a failed read are each a `Error` naming the reason; none of them yields a shorter list. `--no-fs` refuses it.
 
 ```osprey

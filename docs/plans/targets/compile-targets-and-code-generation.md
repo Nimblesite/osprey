@@ -104,7 +104,7 @@ Root: [#619](https://github.com/Nimblesite/osprey/issues/619). The specs are [BU
 - [x] [#517](https://github.com/Nimblesite/osprey/issues/517) — an early scalar read in a recursive step or a match allows consuming append. Managed elements keep the copy (0db0ff57d, regression 22fbb24ff).
 - [ ] Prove the in-place append helper's IR with the proof kernel, and raise the floor ([PROOF-COVERAGE-RATCHET]).
 - [ ] [#516](https://github.com/Nimblesite/osprey/issues/516): the collector's `gc_lookup` and per-allocation thread checks.
-- [ ] [#618](https://github.com/Nimblesite/osprey/issues/618): a packed byte list.
+- [x] [#618](https://github.com/Nimblesite/osprey/issues/618) — packed byte sources, shared slices, block joins and comparisons (bd7260348, regression 1dd7c5160).
 
 ## JavaScript and .NET targets
 
