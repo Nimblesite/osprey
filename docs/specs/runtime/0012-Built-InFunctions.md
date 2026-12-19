@@ -1083,8 +1083,15 @@ Waits for process completion and returns the exit code. It returns `-1` when the
 handle was never issued or has been released, and for a process ended by a
 signal or by `killProcess`.
 
-### `cleanupProcess(processId: int) -> Unit`
-Releases process resources.
+### `cleanupProcess(processId: int) -> Unit` — [BUILTIN-PROCESS-RELEASE]
+
+Releases a handle and everything the runtime holds for it. A process that is still running is ended first, with its whole tree, as `killProcess` would end it. The release then waits for the runtime's monitor of that process to finish, so its last events have arrived before `cleanupProcess` returns and none arrive after. A released handle is dead: `awaitProcess` and `killProcess` refuse it, and a second `cleanupProcess` does nothing.
+
+`awaitProcess` may be called any number of times, from any number of threads or fibers, and each call returns the same status. A release that races an `awaitProcess` never frees the process record while the await is reading it: the last of them to finish frees it. Called from the process's own event callback, `cleanupProcess` does nothing and `awaitProcess` returns `-1`, because the monitor running the callback cannot wait for itself.
+
+Before this, releasing a running process freed its record while the monitor still read it (a use-after-free that AddressSanitizer reports), and a second `awaitProcess` joined an already-joined thread.
+
+[IR-LEAN-PROCESS-RULES] proves the free rule on its compiled LLVM IR: the record is freed only by the last use after the release, never while it is in the table and never while an await holds it.
 
 ### `killProcess(processId: int) -> Result<Unit, string>` — [BUILTIN-PROCESS-KILL]
 
@@ -1112,9 +1119,19 @@ match spawnProcess("sleep 60", onEvent) {
 - **Idempotent.** Killing a handle twice, or killing a process that has already exited, is `Success` and changes nothing: the process keeps its own exit status.
 - **Refused handles.** A handle never issued, or already released by `cleanupProcess`, is an `Error` that names the handle. So is a kill the operating system refuses.
 - **No recycled pids.** The kill and the runtime's reaping of the shell take the same lock, so the kill only ever signals a shell that has not been reaped. Its process id, which is also its group id, cannot yet belong to another process.
+- **Leftovers.** When the shell exits, anything it left running in its group or job is ended before the runtime collects the shell's status. A process tree never outlives its shell, so `spawnProcess("server &", ...)` does not leave a server behind. A descendant that leaves the group on purpose, with `setsid` for example, is beyond the runtime's reach on POSIX.
 - **Foreground.** Because the child leads its own process group, it is not in the terminal's foreground job. A Ctrl-C at the terminal reaches the Osprey program but not its children, and a child that reads from the terminal is stopped. Pass input through a file or a pipe in the command instead.
 - **Targets.** Like the other process builtins, `killProcess` is rejected at compile time on WebAssembly, iOS and Android, and by `--sandbox`.
 - **Proof.** The two decisions the runtime makes, what a kill returns and whether a handle is still live, are pure C functions in `process_rules.h`. [IR-LEAN-PROCESS-RULES] proves their compiled LLVM IR in Osprey's proof kernel (`make _test_gate_process-rules-ir-lean`). A dead handle is refused for every combination of flags, only a refused kill of a running tree is `-2`, and a released handle stays dead after a later handle reuses its slot.
+
+### Children end with their parent — [BUILTIN-PROCESS-ORPHANS]
+
+A child of `spawnProcess` or `runArgv` never outlives the Osprey program that started it, however the program ends: a normal exit, a crash, `SIGKILL` or `TerminateProcess`. Issue [#770](https://github.com/Nimblesite/osprey/issues/770).
+
+- **POSIX.** The first child starts a watchdog: a `/bin/sh` that init adopts, in its own process group, ignoring the terminal's signals. It reads from a socket whose other end only the Osprey program holds; no child inherits that end. Each child leads its own process group and is registered with the watchdog until it is reaped. When the program ends for any reason, the kernel closes its end of the socket, the watchdog reads end of file and sends `SIGKILL` to every group still registered. A watchdog killed from outside is replaced on the next spawn, and the replacement is told every live group again. If no watchdog can be started, the spawn fails with an `Error` and the child is ended at once rather than left unguarded.
+- **Windows.** Each child runs in its own Job Object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`. The child starts suspended and joins the job before it runs. When the program ends, Windows closes the job handle and ends every process in the job.
+- **`runArgv`.** The program's tree also ends when the program exits: anything it left running is ended before `runArgv` returns, on both platforms.
+- **Tests.** `children_die_with_their_killed_parent` (`src/toolchain/crates/osprey-cli/tests/fiber_suite/children_die_with_parent.rs`) compiles a program that starts a shell with a `sleep` grandchild through each of `spawnProcess` and `runArgv`, under GC and ARC, kills the program with `SIGKILL` and `SIGTERM`, and requires the shell and the sleeper gone within one second. The C suites cover leftovers after a natural exit, release of a running tree, and the job's kill-on-close limit on Windows.
 
 ### Failure and resource release — [BUILTIN-PROCESS-FAILURE]
 

@@ -1,4 +1,5 @@
-// killProcess on POSIX [BUILTIN-PROCESS-KILL]
+// killProcess and releasing a running process on POSIX [BUILTIN-PROCESS-KILL]
+// [BUILTIN-PROCESS-RELEASE]
 // (docs/specs/runtime/0012-Built-InFunctions.md): one kill ends the shell and
 // every descendant in its process group, then await reports -1 and the handle
 // keeps its lifecycle under [BUILTIN-PROCESS-RECYCLE].
@@ -58,7 +59,7 @@ static void assert_gone(pid_t pid) {
       return;
     sleep_ms(5);
   }
-  assert(!"a descendant outlived killProcess");
+  assert(!"a descendant outlived the end of its tree");
 }
 
 // The acceptance case: the shell starts `sleep 60` as a grandchild and waits.
@@ -140,7 +141,79 @@ static void test_kill_races_spawn_and_exit(void) {
   alarm(0);
 }
 
+// Releasing a running process ends its whole tree, waits for its monitor and
+// only then frees the record: no event arrives after the release, nothing the
+// shell started survives it, and the handle is dead [BUILTIN-PROCESS-RELEASE].
+static void test_release_while_running_ends_the_tree(void) {
+  capture_reset();
+  alarm(KILL_STALL_BUDGET_SECONDS);
+  int64_t id = spawn_process_with_handler("sleep 60 & echo $!; wait; echo late", capture_handler);
+  assert(id > 0);
+  pid_t sleeper = await_printed_pid();
+  struct timespec started;
+  assert(clock_gettime(CLOCK_MONOTONIC, &started) == 0);
+  cleanup_process(id);
+  assert(elapsed_ms(&started) < KILL_WITHIN_MS);
+  assert_gone(sleeper);
+  alarm(0);
+  pthread_mutex_lock(&g_capture.mutex);
+  int events = g_capture.exit_events;
+  assert(events == 1 && g_capture.exit_code == -1 && !strstr(g_capture.out, "late"));
+  pthread_mutex_unlock(&g_capture.mutex);
+  sleep_ms(200);
+  assert(g_capture.exit_events == events && "no event after the release");
+  assert(kill_process(id) == -1 && await_process(id) == -1);
+  cleanup_process(id);
+}
+
+// A shell that leaves a sleeper running and exits takes it down: a spawned
+// tree never outlives its shell [BUILTIN-PROCESS-ORPHANS].
+static void test_shell_exit_ends_its_leftovers(void) {
+  capture_reset();
+  int64_t id = spawn_process_with_handler("sleep 60 >/dev/null 2>&1 & echo $!", capture_handler);
+  assert(id > 0);
+  pid_t sleeper = await_printed_pid();
+  assert(await_process(id) == 0);
+  assert_gone(sleeper);
+  cleanup_process(id);
+}
+
+static void *await_in_thread(void *arg) {
+  int64_t *slot = arg;
+  slot[1] = await_process(slot[0]);
+  return NULL;
+}
+
+// Many threads awaiting one process, then awaiting it again, each get its
+// status: the monitor is joined exactly once. A release racing the awaits
+// either lets them finish first or makes them refuse the dead handle.
+static void test_awaits_join_the_monitor_once(void) {
+  enum { AWAITERS = 6 };
+  for (int round = 0; round < 2; round++) {
+    int64_t id = spawn_process_with_handler("sleep 0.1; exit 7", capture_handler);
+    assert(id > 0);
+    pthread_t threads[AWAITERS];
+    int64_t slots[AWAITERS][2];
+    for (int t = 0; t < AWAITERS; t++) {
+      slots[t][0] = id;
+      assert(pthread_create(&threads[t], NULL, await_in_thread, slots[t]) == 0);
+    }
+    if (round == 1)
+      cleanup_process(id);
+    for (int t = 0; t < AWAITERS; t++) {
+      assert(pthread_join(threads[t], NULL) == 0);
+      assert(slots[t][1] == 7 || (round == 1 && slots[t][1] == -1));
+    }
+    assert(await_process(id) == (round == 0 ? 7 : -1));
+    cleanup_process(id);
+    cleanup_process(id);
+  }
+}
+
 void run_process_kill_tests(void) {
+  test_release_while_running_ends_the_tree();
+  test_awaits_join_the_monitor_once();
+  test_shell_exit_ends_its_leftovers();
   test_kill_ends_a_grandchild_inside_the_timeout();
   test_kill_after_natural_exit_keeps_the_status();
   test_kill_refuses_unknown_handles();

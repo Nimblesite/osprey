@@ -62,13 +62,25 @@ static int64_t process_status_code(const ProcessResult *proc, int status) {
   return WIFSIGNALED(status) ? -1 : proc->exit_code;
 }
 
+// The shell has exited but is not reaped yet. Caller holds proc->mutex, so the
+// monitor cannot reap it between this look and the caller's decision.
+static bool process_leader_exited(pid_t pid) {
+  siginfo_t info;
+  memset(&info, 0, sizeof(info));
+  return waitid(P_PID, pid, &info, WEXITED | WNOHANG | WNOWAIT) == 0 && info.si_pid == pid;
+}
+
 // The reap happens under the record's mutex, as kill_process's signal does
 // [BUILTIN-PROCESS-KILL]: while is_running holds under that mutex the shell is
 // unreaped, so its pid, which is also its process group id, cannot have been
-// reused by an unrelated process.
+// reused by an unrelated process. Whatever the shell left running in its
+// group ends before the reap, so the tree never outlives its shell
+// [BUILTIN-PROCESS-ORPHANS].
 static void poll_process_exit(ProcessResult *proc) {
   int status;
   pthread_mutex_lock(&proc->mutex);
+  if (process_leader_exited(proc->pid))
+    (void)kill(-proc->pid, SIGKILL);
   pid_t result = waitpid(proc->pid, &status, WNOHANG);
   // ECHILD: the host reaped the child, so its status is unavailable.
   bool done = result > 0 || (result < 0 && errno != EINTR);
@@ -82,22 +94,27 @@ static void poll_process_exit(ProcessResult *proc) {
     report_process_exit(proc);
 }
 
-// The shell has exited but is not reaped yet. Caller holds proc->mutex, so the
-// monitor cannot reap it between this look and the caller's decision.
-static bool process_leader_exited(pid_t pid) {
-  siginfo_t info;
-  memset(&info, 0, sizeof(info));
-  return waitid(P_PID, pid, &info, WEXITED | WNOHANG | WNOWAIT) == 0 && info.si_pid == pid;
+
+// One SIGKILL to the group; true when it was refused.
+static bool group_kill_refused(pid_t pid) {
+  return kill(-pid, SIGKILL) != 0 && errno != ESRCH &&
+         !(errno == EPERM && process_leader_exited(pid));
 }
 
 // Ends the whole tree of a running process, reporting whether that was
 // refused: the shell leads its own process group, so one signal to the group
 // reaches every descendant that stayed in it. A group with nothing left to end
 // is not a refusal: Linux reports it as ESRCH, macOS as EPERM when only the
-// unreaped shell is left. Caller holds proc->mutex.
+// unreaped shell is left. macOS also says EPERM for a shell caught mid-exit,
+// before waitid sees it, so a refusal is retried for up to 50 ms before it
+// counts. Caller holds proc->mutex.
 static bool signal_process_tree(ProcessResult *proc) {
-  return kill(-proc->pid, SIGKILL) != 0 && errno != ESRCH &&
-         !(errno == EPERM && process_leader_exited(proc->pid));
+  for (int tries = 0; tries < 50; tries++) {
+    if (!group_kill_refused(proc->pid))
+      return false;
+    usleep(1000);
+  }
+  return true;
 }
 
 static void *process_monitor_thread(void *arg) {

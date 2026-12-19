@@ -2,8 +2,8 @@
 // ends, SIGKILL included [BUILTIN-PROCESS-ORPHANS] (#770). POSIX only; Windows
 // gets the same guarantee from each child's Job Object.
 //
-// The first guarded child starts a watchdog: a /bin/sh in its own process
-// group that ignores the terminal's signals and reads its stdin from a socket
+// The first guarded child starts a watchdog: a /bin/sh, adopted by init, in
+// its own process group that ignores the terminal's signals and reads its stdin from a socket
 // whose other end only this process holds (close-on-exec, so no child
 // inherits it). Each spawned child leads its own process group and is
 // registered by group id; it is unregistered once reaped. When this process
@@ -32,19 +32,21 @@ extern char **environ;
 #define GUARD_MAX 4096
 
 // `+ <pgid>` registers, `- <pgid>` unregisters; end of input kills the rest.
+// The launcher shell starts the watchdog in the background reading fd 3 (the
+// socket) and exits at once, so the watchdog belongs to init, never to this
+// process: no waitpid here ever sees it.
 static char guard_script[] =
-    "trap '' INT HUP TERM QUIT PIPE; L=; "
-    "while read op g; do case $op in "
+    "trap '' INT HUP TERM QUIT PIPE; "
+    "( L=; while read op g; do case $op in "
     "+) L=\"$L $g\" ;; "
     "-) n=; for x in $L; do [ \"$x\" = \"$g\" ] || n=\"$n $x\"; done; L=$n ;; "
     "esac; done; "
-    "for g in $L; do kill -s KILL -- \"-$g\" 2>/dev/null; done";
+    "for g in $L; do kill -s KILL -- \"-$g\" 2>/dev/null; done ) <&3 3<&- &";
 static char guard_shell[] = "sh";
 static char guard_dash_c[] = "-c";
 
 static pthread_mutex_t guard_mutex = PTHREAD_MUTEX_INITIALIZER;
 static int guard_fd = -1;
-static pid_t guard_pid = 0;
 static pid_t guarded[GUARD_MAX];
 static size_t guarded_count = 0;
 
@@ -66,13 +68,14 @@ static bool guard_socket(int pair[2]) {
   return true;
 }
 
-// The watchdog, reading `input` as its stdin, in a process group of its own;
-// 0 or the posix_spawn error.
+// The watchdog's launcher, handed `input` as fd 3, in a process group of its
+// own; 0 or the posix_spawn error.
 static int guard_spawn(int input, pid_t *pid) {
   posix_spawn_file_actions_t actions;
   posix_spawnattr_t attributes;
   posix_spawn_file_actions_init(&actions);
-  posix_spawn_file_actions_adddup2(&actions, input, STDIN_FILENO);
+  posix_spawn_file_actions_adddup2(&actions, input, 3);
+  posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
   posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
   posix_spawn_file_actions_adddup2(&actions, STDOUT_FILENO, STDERR_FILENO);
   posix_spawnattr_init(&attributes);
@@ -94,13 +97,14 @@ static bool guard_start(void) {
   pid_t pid = 0;
   int failed = guard_spawn(pair[1], &pid);
   close(pair[1]);
+  while (failed == 0 && waitpid(pid, NULL, 0) < 0 && errno == EINTR) {
+  }
   if (failed != 0) {
     close(pair[0]);
     errno = failed;
     return false;
   }
   guard_fd = pair[0];
-  guard_pid = pid;
   return true;
 }
 
@@ -126,9 +130,6 @@ static bool guard_restart(void) {
   if (guard_fd >= 0)
     close(guard_fd);
   guard_fd = -1;
-  if (guard_pid > 0)
-    waitpid(guard_pid, NULL, WNOHANG);
-  guard_pid = 0;
   if (!guard_start())
     return false;
   for (size_t i = 0; i < guarded_count; i++) {

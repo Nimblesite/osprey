@@ -24,6 +24,7 @@ extern int64_t spawn_process_with_handler(const char *command,
 extern int64_t await_process(int64_t process_id);
 extern void cleanup_process(int64_t process_id);
 extern int64_t kill_process(int64_t process_id);
+extern HANDLE osp_win_create_job(void);
 
 // Seam counters: negative = disarmed; 0 = fail this call; N > 0 = decrement.
 static int ws_fail_malloc = -1;
@@ -105,7 +106,7 @@ HANDLE osp_win_seam_create_job(void) {
     SetLastError(ERROR_NOT_ENOUGH_MEMORY);
     return NULL;
   }
-  HANDLE job = CreateJobObjectA(NULL, NULL);
+  HANDLE job = osp_win_create_job();
   if (job && ws_capture_child) {
     assert(DuplicateHandle(GetCurrentProcess(), job, GetCurrentProcess(), &ws_observed_job, 0,
                            FALSE, DUPLICATE_SAME_ACCESS) != 0);
@@ -212,9 +213,10 @@ static DWORD ws_job_active(HANDLE job) {
   return info.ActiveProcesses;
 }
 
-// [BUILTIN-PROCESS-KILL] cmd.exe -> cmd.exe -> a 30 s sleeper: one kill ends all
-// three well inside the sleep, await reports -1, and kill stays Success after.
-static void t_win_kill_ends_the_whole_tree(const char *exe) {
+// The job a cmd.exe -> cmd.exe -> 30 s sleeper tree runs in, once all three
+// are running. Its limits end the tree when the job's last handle closes, so
+// a parent killed with TerminateProcess leaves no orphan [BUILTIN-PROCESS-ORPHANS].
+static int64_t ws_spawn_sleeper_tree(const char *exe) {
   char cmd[1200];
   snprintf(cmd, sizeof cmd, "cmd /c \"\"%s\" --win-sleep-helper\"", exe);
   ws_exit_events = 0;
@@ -224,16 +226,30 @@ static void t_win_kill_ends_the_whole_tree(const char *exe) {
   int64_t id = spawn_process_with_handler(cmd, ws_handler);
   ws_capture_child = 0;
   assert(id > 0 && ws_observed_job != NULL);
+  JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits;
+  assert(QueryInformationJobObject(ws_observed_job, JobObjectExtendedLimitInformation, &limits,
+                                   sizeof limits, NULL) != 0);
+  assert(limits.BasicLimitInformation.LimitFlags & JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE);
   while (ws_job_active(ws_observed_job) < 3) {
     Sleep(10);
   }
+  return id;
+}
+
+// [BUILTIN-PROCESS-KILL] one kill, or [BUILTIN-PROCESS-RELEASE] releasing the
+// running tree, ends all three well inside the sleep and reports -1 once. A
+// killed handle stays Success to kill again; a released one is dead.
+static void t_win_end_the_whole_tree(const char *exe, int release) {
+  int64_t id = ws_spawn_sleeper_tree(exe);
   ULONGLONG started = GetTickCount64();
-  assert(kill_process(id) == 0);
-  assert(await_process(id) == -1);
+  if (release)
+    cleanup_process(id);
+  else
+    assert(kill_process(id) == 0 && await_process(id) == -1);
   assert(GetTickCount64() - started < 10000);
   assert(ws_job_active(ws_observed_job) == 0);
   assert(ws_exit_events == 1 && ws_exit_code == -1);
-  assert(kill_process(id) == 0 && await_process(id) == -1);
+  assert(kill_process(id) == (release ? -1 : 0) && await_process(id) == -1);
   cleanup_process(id);
   assert(kill_process(id) == -1);
   CloseHandle(ws_observed_job);
@@ -290,7 +306,8 @@ static void run_win_spawn_failure_tests(const char *exe) {
   t_win_spawn_unwind_arms();
   t_win_spawn_thread_failure(exe);
   t_win_spawn_failures_never_exhaust_table();
-  t_win_kill_ends_the_whole_tree(exe);
+  t_win_end_the_whole_tree(exe, 0);
+  t_win_end_the_whole_tree(exe, 1);
   t_win_kill_after_exit_and_unknown();
 }
 #endif // _WIN32

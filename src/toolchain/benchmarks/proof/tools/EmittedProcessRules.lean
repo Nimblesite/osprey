@@ -1,4 +1,4 @@
-/- [IR-LEAN-PROCESS-RULES] [BUILTIN-PROCESS-KILL] [BUILTIN-PROCESS-RECYCLE]
+/- [IR-LEAN-PROCESS-RULES] [BUILTIN-PROCESS-KILL] [BUILTIN-PROCESS-RECYCLE] [BUILTIN-PROCESS-RELEASE]
    Proves the compiled C of the process table's pure decisions in
    `src/toolchain/compiler/runtime/system_runtime.c` (declared in `process_rules.h`),
    the functions `kill_process`, `await_process` and `cleanup_process` call:
@@ -9,6 +9,9 @@
    - `osp_process_handle_live`: a handle is live only in a slot holding its own number,
      so a released handle stays dead after a later handle reuses its slot, and handle 0
      and negative handles are never live.
+   - `osp_process_record_freed`: a record is freed only by the last use after
+     `cleanupProcess` took it out of the table, so an `awaitProcess` still holding it
+     never reads freed memory [BUILTIN-PROCESS-RELEASE].
 
    `EmittedProcessRt` is generated on every run by `scripts/proof/process-rules-ir-lean.sh`
    from clang-compiled LLVM IR of `system_runtime.c` via `ir_lean`. -/
@@ -81,5 +84,22 @@ theorem dead_zero_handle :
 theorem dead_negative_handle :
     run EmittedProcessRt.«osp_process_handle_live» [.int (-5), .int (-5)] = .ok (.int 0) := by
   kernel_rfl
+
+/-! ### `osp_process_record_freed` (uses left, then whether the record left the table) -/
+
+/-- The last use to finish after the release frees the record. -/
+theorem freed_by_last_use :
+    run EmittedProcessRt.«osp_process_record_freed» [.int 0, flag true] = .ok (.int 1) := by
+  kernel_rfl
+/-- A release while an await still holds the record leaves it to that await. -/
+theorem kept_while_used :
+    run EmittedProcessRt.«osp_process_record_freed» [.int 1, flag true] = .ok (.int 0) ∧
+    run EmittedProcessRt.«osp_process_record_freed» [.int 7, flag true] = .ok (.int 0) := by
+  constructor <;> kernel_rfl
+/-- A record still in the table is never freed, however many uses come and go. -/
+theorem kept_in_table :
+    run EmittedProcessRt.«osp_process_record_freed» [.int 0, flag false] = .ok (.int 0) ∧
+    run EmittedProcessRt.«osp_process_record_freed» [.int 2, flag false] = .ok (.int 0) := by
+  constructor <;> kernel_rfl
 
 end EmittedProcessRules

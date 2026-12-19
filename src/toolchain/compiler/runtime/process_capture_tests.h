@@ -400,6 +400,26 @@ static void pc_test_posix_signal_and_concurrent(const char *exe) {
   osp_release(fast_args);
   assert(pthread_join(thread, NULL) == 0 && sleeper.ok);
 }
+
+// [BUILTIN-PROCESS-ORPHANS] A program that leaves a sleeper running in the
+// background takes it down when it exits: the run's tree never outlives it.
+static void pc_test_posix_leftovers_end(void) {
+  static const char *const items[] = {"-c", "sleep 60 >/dev/null 2>&1 & echo $!", NULL};
+  OspreyList *args = pc_args_list(items);
+  for (int round = 0; round < 3; round++) {
+    int64_t h = osprey_run_argv("/bin/sh", args, "");
+    assert(h >= 0 && osprey_run_status(h) == 0);
+    char *out = osprey_run_stdout(h);
+    pid_t sleeper = (pid_t)atol(out);
+    osp_release(out);
+    assert(sleeper > 0 && osprey_run_free(h) == 0);
+    int waited = 0;
+    while (kill(sleeper, 0) == 0 && waited++ < 400)
+      usleep(5000);
+    assert(waited <= 400 && "a leftover outlived runArgv");
+  }
+  osp_release(args);
+}
 #endif
 
 static void run_process_capture_tests(const char *argv0) {
@@ -415,6 +435,7 @@ static void run_process_capture_tests(const char *argv0) {
   pc_test_run_free_error_isolation(exe);
 #ifndef _WIN32
   pc_test_posix_signal_and_concurrent(exe);
+  pc_test_posix_leftovers_end();
 #endif
 }
 

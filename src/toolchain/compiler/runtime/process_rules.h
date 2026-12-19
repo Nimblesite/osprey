@@ -16,4 +16,8 @@ bool osp_process_handle_live(int64_t occupant, int64_t handle);
 // end a running tree, otherwise 0 (ended now, or nothing left to end).
 int64_t osp_process_kill_outcome(bool live, bool running, bool refused);
 
+// A record is freed exactly once: by whoever drops the last use after
+// cleanupProcess took it out of the table, never while a use remains.
+bool osp_process_record_freed(int64_t users_left, bool released);
+
 #endif // OSPREY_PROCESS_RULES_H

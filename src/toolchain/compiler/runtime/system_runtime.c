@@ -47,6 +47,14 @@ typedef void (*ProcessEventHandler)(int64_t process_id, int64_t event_type,
 // Max concurrently tracked processes (shared by both platform implementations).
 #define MAX_PROCESSES 1000
 
+// Who may still touch a record, shared by both platform records
+// [BUILTIN-PROCESS-RELEASE]. All three fields are guarded by process_mutex.
+typedef struct {
+  int64_t users;  // awaits and cleanups currently holding the record
+  int monitor;    // MONITOR_RUNNING, MONITOR_JOINING or MONITOR_JOINED
+  bool released;  // out of the table: the last user frees it
+} ProcessLifecycle;
+
 #ifndef _WIN32
 // Process result structure
 typedef struct {
@@ -60,27 +68,15 @@ typedef struct {
   int stderr_pipe[2];          // Pipes for capturing stderr
   pid_t pid;                   // Actual process PID
   ProcessEventHandler handler; // Callback for events
+  ProcessLifecycle life;       // Who may still touch this record
 } ProcessResult;
+
+// A POSIX record holds no handle once its monitor has closed the pipes.
+static void close_process_handles(ProcessResult *proc) { (void)proc; }
 
 #include "system_process_records.h"
 #include "process_guard.h"
 #include "system_process_posix.h"
-
-// Clean up process resources
-void cleanup_process(int64_t process_id) {
-  pthread_mutex_lock(&process_mutex);
-  ProcessResult *proc = process_at(process_id);
-  if (proc) {
-    processes[process_slot(process_id)] = NULL;
-    forget_process_callback(process_id);
-
-    if (proc->command)
-      free(proc->command);
-    pthread_mutex_destroy(&proc->mutex);
-    free(proc);
-  }
-  pthread_mutex_unlock(&process_mutex);
-}
 
 #else // _WIN32 — Win32 process runtime
 
@@ -100,9 +96,32 @@ typedef struct {
   HANDLE job;       // Job Object holding the child and every descendant
   bool killed;      // kill_process ended it: report -1, as a signal does on POSIX
   ProcessEventHandler handler;
+  ProcessLifecycle life; // Who may still touch this record
 } ProcessResult;
 
+// The handles a monitored record holds; its monitor has finished.
+static void close_process_handles(ProcessResult *proc) {
+  CloseHandle(proc->process);
+  CloseHandle(proc->job);
+}
+
 #include "system_process_records.h"
+
+// A Job Object that ends every process in it when its last handle closes,
+// which includes this process dying by TerminateProcess: no child outlives
+// its Osprey parent [BUILTIN-PROCESS-ORPHANS]. NULL with the last error set.
+HANDLE osp_win_create_job(void) {
+  HANDLE job = CreateJobObjectA(NULL, NULL);
+  JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits;
+  memset(&limits, 0, sizeof(limits));
+  limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+  if (job && !SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits,
+                                      sizeof(limits))) {
+    CloseHandle(job);
+    return NULL;
+  }
+  return job;
+}
 
 #ifdef OSP_WIN_SPAWN_SEAMS
 extern void *osp_win_seam_malloc(size_t size);
@@ -136,7 +155,7 @@ extern BOOL osp_win_seam_assign_job(HANDLE job, HANDLE process);
 #define OSP_WIN_CREATE_PROCESS(a, c, pa, ta, i, fl, e, d, si, pi) \
   CreateProcessA(a, c, pa, ta, i, fl, e, d, si, pi)
 #define OSP_WIN_THREAD_START(t, fn, arg, det) osp_thread_start(t, fn, arg, det)
-#define OSP_WIN_CREATE_JOB() CreateJobObjectA(NULL, NULL)
+#define OSP_WIN_CREATE_JOB() osp_win_create_job()
 #define OSP_WIN_ASSIGN_JOB(job, process) AssignProcessToJobObject(job, process)
 #endif
 
@@ -176,6 +195,8 @@ static void *process_monitor_thread(void *arg) {
 
       DWORD code = 0;
       GetExitCodeProcess(proc->process, &code);
+      // The shell's leftovers end with it [BUILTIN-PROCESS-ORPHANS].
+      (void)TerminateJobObject(proc->job, 1);
       pthread_mutex_lock(&proc->mutex);
       proc->is_running = false;
       proc->exit_code = proc->killed ? -1 : (int64_t)code;
@@ -328,27 +349,6 @@ static int64_t spawn_process(const char *command, ProcessCallback callback) {
   return process_id;
 }
 
-void cleanup_process(int64_t process_id) {
-  pthread_mutex_lock(&process_mutex);
-  ProcessResult *proc = process_at(process_id);
-  if (proc) {
-    processes[process_slot(process_id)] = NULL;
-    forget_process_callback(process_id);
-    if (proc->process) {
-      CloseHandle(proc->process);
-    }
-    if (proc->job) {
-      CloseHandle(proc->job);
-    }
-    if (proc->command) {
-      free(proc->command);
-    }
-    pthread_mutex_destroy(&proc->mutex);
-    free(proc);
-  }
-  pthread_mutex_unlock(&process_mutex);
-}
-
 // Ends the whole job of a running process, so descendants go with the shell,
 // reporting whether Windows refused. A shell that already exited has nothing
 // left to end and keeps its own status. Caller holds proc->mutex.
@@ -383,6 +383,10 @@ int64_t osp_process_kill_outcome(bool live, bool running, bool refused) {
   return running && refused ? -2 : 0;
 }
 
+bool osp_process_record_freed(int64_t users_left, bool released) {
+  return released && users_left == 0;
+}
+
 // The reason an Osprey `Error` carries for a failed kill [BUILTIN-FILE-ERRMSG].
 static int64_t report_kill_outcome(int64_t process_id, int64_t outcome) {
   char subject[32];
@@ -392,6 +396,14 @@ static int64_t report_kill_outcome(int64_t process_id, int64_t outcome) {
   if (outcome == -2)
     osp_io_error_text("killProcess", subject, "the operating system refused to end it");
   return outcome;
+}
+
+// Ends a running tree for cleanup_process. Caller holds process_mutex.
+static void end_running_tree(ProcessResult *proc) {
+  pthread_mutex_lock(&proc->mutex);
+  if (proc->is_running)
+    (void)signal_process_tree(proc);
+  pthread_mutex_unlock(&proc->mutex);
 }
 
 // Implements [BUILTIN-PROCESS-KILL]. process_mutex keeps the record from being
@@ -412,16 +424,35 @@ int64_t kill_process(int64_t process_id) {
   return report_kill_outcome(process_id, osp_process_kill_outcome(proc != NULL, running, refused));
 }
 
-// Both platform records share this lifecycle [BUILTIN-PROCESS-FAILURE].
+// Ends a running tree, joins its monitor, then takes the record out of the
+// table [BUILTIN-PROCESS-RELEASE]. The slot and its callback stay until the
+// monitor has finished, so a later handle in the slot never gets this one's
+// events. From the record's own callback the monitor cannot be joined, so the
+// handle stays live until released from elsewhere.
+void cleanup_process(int64_t process_id) {
+  pthread_mutex_lock(&process_mutex);
+  ProcessResult *proc = process_use(process_id);
+  if (proc && !on_own_monitor(proc)) {
+    end_running_tree(proc);
+    join_monitor(proc);
+    release_slot(proc);
+  }
+  process_unuse(proc);
+  pthread_mutex_unlock(&process_mutex);
+}
+
+// The exit status; -1 for a dead handle or from the record's own callback.
 int64_t await_process(int64_t process_id) {
   pthread_mutex_lock(&process_mutex);
-  ProcessResult *proc = process_at(process_id);
-  pthread_mutex_unlock(&process_mutex);
-  if (!proc) {
-    return -1;
+  ProcessResult *proc = process_use(process_id);
+  int64_t code = -1;
+  if (proc && !on_own_monitor(proc)) {
+    join_monitor(proc);
+    code = proc->exit_code;
   }
-  pthread_join(proc->monitor_thread, NULL);
-  return proc->exit_code;
+  process_unuse(proc);
+  pthread_mutex_unlock(&process_mutex);
+  return code;
 }
 
 #ifndef OSP_SYMBOLIC
