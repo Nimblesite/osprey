@@ -7,7 +7,7 @@ externs, signature names and coverage rows. Each case is MLIR generic syntax as
 compiler's own IR, and each expectation is what the translator prints for it;
 the IR to Lean proof gates (`scripts/proof/*-ir-lean.sh`) check that output
 against Osprey's proof kernel."""
-from ir_lean import Emit, Ops, Types
+from ir_lean import Emit, Floats, Ops, Types
 from ir_lean_expected import Expected
 from xdsl import Ir
 
@@ -358,6 +358,23 @@ def collect_cases():
     return expect(shown(andThen(Types.collect(letters(), refuse, 0, []), lambda texts: Success(value=join(texts, " ")))), "error no b")
 
 
+def bits(text):
+    """`Floats.whole_bits` of `text` as text: the word, or `error` and the reason."""
+    match Floats.whole_bits(text):
+        case Success(value=word):
+            return f"{word}"
+        case Error(message=message):
+            return f"error {message}"
+
+
+def whole_bits_cases():
+    """Whole-number literals in every spelling read as their exact bits; every other literal is refused."""
+    words = ["5.000000e+00", "1.500000e+01", "-1.500000e+01", "3", "1.000000e+02", "1.0", "- 0.000000e+00", "0.000000e+00", "9.007199254740991e+15"]
+    expect(join(mapList(words, bits), " "), "4617315517961601024 4624633867356078080 -4598738169498697728 4613937818241073152 4636737291354636288 4607182418800017408 -9223372036854775808 0 4845873199050653695")
+    refusals = ["1.5", "1.000000e-01", "-1.000000e-01", "2.500000e-01", "1.0eX", "12345678901234567", "1.0e-20", "1.000000e+16", "abc", "9.007199254740992e+15"]
+    return forEachList(refusals, lambda text: expect(bits(text), "error a constant that is not an integer"))
+
+
 def main():
     test("binary operations translate as the proof gates check them, one outside the subset refused", binary_cases)
     test("every cast translates with its source and target types", cast_cases)
@@ -371,4 +388,5 @@ def main():
     test("function selection, signature names and coverage rows", module_cases)
     test("the translator's parts and unreadable input", direct_cases)
     test("collect converts in order and stops at the first failure", collect_cases)
+    test("whole-number float literals read as their exact bits; every other literal is refused", whole_bits_cases)
     return test("the real xDSL reader sees the same functions, counts, signatures and declarations", oracle_cases)

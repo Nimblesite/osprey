@@ -116,7 +116,8 @@ def whole_bits(text):
     ```
     """
     negative = startsWith(text, "-")
-    unsigned = unwrap_or(replace(unwrap_or(replace(text, "-", ""), text), " ", ""), text)
+    signless = drop(text, 1) if negative else text
+    unsigned = unwrap_or(replace(signless, " ", ""), signless)
     match magnitude(unsigned):
         case Success(value=n):
             bits = 0 if n == 0 else magnitude_bits(n)
