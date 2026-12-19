@@ -10,16 +10,6 @@ repository.workspace = true
 name = "osprey"
 path = "src/main.rs"
 
-# Dart is a non-goal on the ae_errors branch: its suites run only with
-# `--features dart`, so CI's workspace test run skips them.
-[features]
-dart = []
-
-[[test]]
-name = "dart_flavor"
-path = "tests/dart_flavor.rs"
-required-features = ["dart"]
-
 [dependencies]
 osprey-ast = { workspace = true }
 osprey-debug = { workspace = true }
