@@ -1480,6 +1480,15 @@ impl Lowerer<'_> {
         if !is_upper(name) || args.is_empty() || args.iter().any(|a| a.name.is_none()) {
             return None;
         }
+        // `TonalSpot(source: 21)` may call a capitalised top-level function
+        // or a closure, not build a record (#736).
+        let is_function = self.bindings.contains_key(name)
+            || self.project.is_some_and(|p| {
+                p.top_fn_params.contains_key(name) || p.top_fn_returns.contains_key(name)
+            });
+        if is_function {
+            return None;
+        }
         let tag = self.runtime_tag_assignment(name);
         let fields = args
             .iter()

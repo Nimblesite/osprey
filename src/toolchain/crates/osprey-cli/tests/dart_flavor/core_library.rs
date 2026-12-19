@@ -237,3 +237,160 @@ void main() {
         "1\n2 3\n4\nc=3\n27\n6 2\ntrue\n2 1\n2\n1\ntrue true false false\n",
     );
 }
+
+const REACH_FILES: &[(&str, &str)] = &[
+    (
+        "osprey.toml",
+        r#"[project]
+name = "reach_tests"
+source_roots = ["lib"]
+dart_sources = ["lib/palette_lib.dart", "lib/scheme_lib.dart", "lib/roles_lib.dart", "lib/main.dart"]
+default_namespace = "reach_tests"
+entry = "lib/main.dart"
+"#,
+    ),
+    (
+        "lib/palette_lib.dart",
+        r"// osprey: namespace=pkg
+// osprey: module=PaletteLib
+
+/// A tone.
+enum Tone {
+  /// Light.
+  light,
+
+  /// Dark.
+  dark;
+
+  /// Its label.
+  String label() => this == Tone.light ? 'L' : 'D';
+}
+
+/// A palette.
+class Palette {
+  /// Its base.
+  final int base;
+
+  /// A palette from [base].
+  const Palette(this.base);
+
+  /// The color at [tone].
+  int at(int tone) => base + tone;
+
+  /// Twice [at].
+  int twice(int tone) => at(tone) * 2;
+}
+
+/// A counter.
+class Counter {
+  /// Its count.
+  int count = 0;
+
+  /// Add one.
+  void bump() {
+    count++;
+  }
+}
+",
+    ),
+    (
+        "lib/scheme_lib.dart",
+        r"// osprey: namespace=pkg
+// osprey: module=SchemeLib
+
+import 'palette_lib.dart';
+
+/// A scheme.
+class Scheme {
+  /// Its palette.
+  final Palette palette;
+
+  /// Its tone.
+  final Tone tone;
+
+  /// Its counter.
+  final Counter counter;
+
+  /// A scheme from its parts.
+  const Scheme(this.palette, this.tone, this.counter);
+
+  /// The palette's color at 1, called within the palette's importer.
+  int first() => palette.at(1);
+}
+",
+    ),
+    (
+        "lib/roles_lib.dart",
+        r"// osprey: namespace=pkg
+// osprey: module=RolesLib
+
+import 'scheme_lib.dart';
+
+/// Every role of [s], through members whose library this file does not import.
+String roles(Scheme s) {
+  s.counter.bump();
+  s.counter.bump();
+  return '${s.palette.at(40)} ${s.palette.twice(3)} ${s.tone.label()} ${s.counter.count} ${s.first()}';
+}
+",
+    ),
+    (
+        "lib/main.dart",
+        r"import 'package:pkg/palette_lib.dart';
+import 'package:pkg/scheme_lib.dart';
+import 'package:pkg/roles_lib.dart';
+
+void main() {
+  print(roles(Scheme(Palette(2), Tone.dark, Counter())));
+  print(roles(Scheme(Palette(-5), Tone.light, Counter())));
+}
+",
+    ),
+];
+
+/// #734: Dart calls a method on any value it holds, whether or not the file
+/// imports the library declaring its class; the lowering imports the
+/// declaring module's function for it.
+#[test]
+fn dart_methods_of_classes_from_unimported_libraries_resolve(
+) -> Result<(), Box<dyn std::error::Error>> {
+    super::assert_dart_project(
+        "dart_unimported_methods",
+        REACH_FILES,
+        "42 10 D 2 3\n35 -4 L 2 -4\n",
+    )
+}
+
+/// #736: a capitalised top-level function called with named arguments is a
+/// call, not a constructor; a class of the same shape still constructs.
+#[test]
+fn dart_capitalised_functions_with_named_arguments_are_calls() {
+    assert_flavored_output(
+        "dart_capitalised_functions",
+        "dart",
+        r"
+class Scheme {
+  final int source;
+  final int variant;
+  Scheme({required this.source, required this.variant});
+}
+
+// ignore: non_constant_identifier_names
+Scheme TonalSpot({required int source}) => Scheme(source: source, variant: 7);
+// ignore: non_constant_identifier_names
+Scheme Vibrant({required int source, int boost = 2}) => Scheme(source: source + boost, variant: 3);
+// ignore: non_constant_identifier_names
+int Twice(int x) => x * 2;
+
+void main() {
+  final s = TonalSpot(source: 21);
+  print(s.variant);
+  final v = Vibrant(source: 5);
+  final w = Vibrant(source: 5, boost: 10);
+  print('${v.source} ${v.variant} ${w.source} ${Twice(w.source)}');
+  final direct = Scheme(source: 1, variant: 2);
+  print('${direct.source} ${direct.variant} ${TonalSpot(source: direct.source).source}');
+}",
+        "7\n7 3 15 30\n1 2 1\n",
+    );
+}
