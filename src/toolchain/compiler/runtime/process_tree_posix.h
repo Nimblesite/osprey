@@ -128,16 +128,18 @@ static size_t tree_snapshot(TreeEntry **entries) {
 }
 #endif
 
-// Stops and adds every entry whose parent or group is in the set; whether
-// one was added. Repeats over the snapshot, whose order is arbitrary.
-static bool tree_grow(TreeSet *set, pid_t group, const TreeEntry *entries, size_t count) {
+// Stops and adds every entry whose parent is in the set or whose group a
+// member leads; whether one was added. Repeats over the snapshot, whose order is arbitrary.
+static bool tree_grow(TreeSet *set, const TreeEntry *entries, size_t count) {
   bool added = false;
   bool again = true;
   while (again) {
     again = false;
     for (size_t i = 0; i < count; i++) {
       const TreeEntry *e = &entries[i];
-      bool member = e->group == group || tree_has(set, e->parent);
+      // A group led by a member holds the orphans of a member that left
+      // with setsid() and exited: their parent is init, their group is not.
+      bool member = tree_has(set, e->group) || tree_has(set, e->parent);
       if (member && e->pid != getpid() && !tree_has(set, e->pid) && tree_add(set, e->pid)) {
         (void)kill(e->pid, SIGSTOP);
         again = added = true;
@@ -152,12 +154,12 @@ static bool tree_grow(TreeSet *set, pid_t group, const TreeEntry *entries, size_
 static TreeSet tree_freeze(pid_t leader) {
   TreeSet set = {NULL, 0, 0};
   (void)kill(-leader, SIGSTOP);
-  (void)tree_add(&set, leader);
-  bool grew = true;
+  // Out of memory: the group signal alone ends what it can, as before.
+  bool grew = tree_add(&set, leader);
   for (int round = 0; grew && round < TREE_MAX_ROUNDS; round++) {
     TreeEntry *entries = NULL;
     size_t count = tree_snapshot(&entries);
-    grew = tree_grow(&set, leader, entries, count);
+    grew = tree_grow(&set, entries, count);
     free(entries);
   }
   return set;

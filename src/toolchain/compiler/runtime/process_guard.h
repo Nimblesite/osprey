@@ -35,21 +35,24 @@ static pid_t guard_fork(void) { return fork(); }
 // socket) and exits at once, so the watchdog belongs to init, never to this
 // process: no waitpid here ever sees it. At end of input it freezes each
 // tree as process_tree_posix.h does, with `ps` snapshots: SIGSTOP to every
-// group, then to each process whose parent or group is in the set, until a
-// snapshot adds nothing; then SIGKILL to them all, so a descendant in a new
-// session ends too [BUILTIN-PROCESS-TREE].
+// group, then to each process in a registered group, or whose parent or group
+// is in the set, until a snapshot adds nothing; then SIGKILL to them all, so
+// a descendant in a new session ends too [BUILTIN-PROCESS-TREE]. The set
+// starts empty, not with the group ids: a leader already reaped by init may
+// have its pid reused by an unrelated process, which no group test matches.
 static char guard_script[] =
     "trap '' INT HUP TERM QUIT PIPE; "
     "( L=; while read op g; do case $op in "
     "+) L=\"$L $g\" ;; "
     "-) n=; for x in $L; do [ \"$x\" = \"$g\" ] || n=\"$n $x\"; done; L=$n ;; "
     "esac; done; "
-    "PATH=/bin:/usr/bin; G=\" $L \"; S=\" $L \"; "
+    "[ -n \"$L\" ] || exit 0; PATH=/bin:/usr/bin; G=\" $L \"; S=\" \"; "
     "for g in $L; do kill -s STOP -- \"-$g\" 2>/dev/null; done; "
     "r=0; a=1; while [ $a = 1 ] && [ $r -lt 64 ]; do a=0; r=$((r+1)); "
     "set -- $(ps -A -o pid= -o ppid= -o pgid=); "
-    "while [ $# -ge 3 ]; do case \"$S$G\" in *\" $2 \"*|*\" $3 \"*) case \"$S\" in "
-    "*\" $1 \"*) ;; *) kill -s STOP \"$1\" 2>/dev/null; S=\"$S$1 \"; a=1 ;; esac ;; esac; "
+    "while [ $# -ge 3 ]; do m=; case \"$S\" in *\" $2 \"*|*\" $3 \"*) m=1 ;; esac; "
+    "case \"$G\" in *\" $3 \"*) m=1 ;; esac; case \"$S\" in *\" $1 \"*) m= ;; esac; "
+    "[ -z \"$m\" ] || { kill -s STOP \"$1\" 2>/dev/null; S=\"$S$1 \"; a=1; }; "
     "shift 3; done; done; "
     "for p in $S; do kill -s KILL \"$p\" 2>/dev/null; done; "
     "for g in $L; do kill -s KILL -- \"-$g\" 2>/dev/null; done ) <&3 3<&- &";

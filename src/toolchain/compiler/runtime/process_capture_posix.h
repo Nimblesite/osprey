@@ -31,13 +31,22 @@ static bool capture_exited(pid_t pid) {
 // keeps writing from holding the run open.
 #define CAPTURE_TAIL_CHUNKS 64
 
+// Whether one pipe has data or end of file waiting now, across EINTR.
+static bool capture_ready_now(struct pollfd *ready) {
+  int got;
+  do {
+    got = poll(ready, 1, 0);
+  } while (got < 0 && errno == EINTR);
+  return got > 0;
+}
+
 // Reads whatever is already waiting on the pipes without blocking, so the
 // program's last output is never lost when its exit ends the drain.
 static void capture_drain_buffered(const int fds[2], CaptureBuffer *sinks[2]) {
   char chunk[8192];
   for (int i = 0; i < 2; i++) {
     struct pollfd ready = {fds[i], POLLIN, 0};
-    for (int n = 0; fds[i] >= 0 && n < CAPTURE_TAIL_CHUNKS && poll(&ready, 1, 0) > 0 &&
+    for (int n = 0; fds[i] >= 0 && n < CAPTURE_TAIL_CHUNKS && capture_ready_now(&ready) &&
                     capture_read_ready(fds[i], sinks[i], chunk, sizeof chunk);
          n++) {
     }
@@ -108,28 +117,6 @@ static void capture_child(char *const argv[], const char *cwd, const int out[2],
   _exit(127);
 }
 
-// Creates a pipe with FD_CLOEXEC on both ends so concurrent forks never inherit it.
-static int capture_pipe_cloexec(int pair[2]) {
-  if (pipe(pair) != 0) return -1;
-  if (fcntl(pair[0], F_SETFD, FD_CLOEXEC) != 0 || fcntl(pair[1], F_SETFD, FD_CLOEXEC) != 0) {
-    return -1;
-  }
-  return 0;
-}
-
-// Reads the child's exec/chdir errno from `fd`, retrying across EINTR.
-static int capture_read_errno(int fd) {
-  int failure = 0;
-  size_t got = 0;
-  while (got < sizeof failure) {
-    ssize_t n = read(fd, (char *)&failure + got, sizeof failure - got);
-    if (n < 0 && errno == EINTR) continue;
-    if (n <= 0) return 0;
-    got += (size_t)n;
-  }
-  return failure;
-}
-
 // Ties the child's group to this process; 0, or the errno that leaves it
 // untied, in which case the group is already ended [BUILTIN-PROCESS-ORPHANS].
 static int capture_guard(pid_t pid) {
@@ -158,7 +145,7 @@ static int capture_reap(pid_t pid, bool tied) {
 }
 
 static int capture_pipes3(int o[2], int e[2], int r[2]) {
-  if (capture_pipe_cloexec(o) == 0 && capture_pipe_cloexec(e) == 0 && capture_pipe_cloexec(r) == 0)
+  if (pipe_cloexec(o) == 0 && pipe_cloexec(e) == 0 && pipe_cloexec(r) == 0)
     return 0;
   int saved = errno;
   capture_close(o[0], o[1], e[0]);
@@ -179,7 +166,7 @@ static int capture_run(char *const argv[], const char *cwd, CaptureBuffer *out, 
     return failure;
   capture_close(o[1], e[1], r[1]);
   int unguarded = pid > 0 ? capture_guard(pid) : 0;
-  failure = pid < 0 ? errno : capture_read_errno(r[0]);
+  failure = pid < 0 ? errno : read_child_errno(r[0]);
   failure = failure ? failure : unguarded;
   if (pid > 0 && failure == 0)
     capture_drain(o[0], e[0], pid, out, err);

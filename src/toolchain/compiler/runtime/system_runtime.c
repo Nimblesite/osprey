@@ -55,6 +55,19 @@ typedef struct {
   bool released;  // out of the table: the last user frees it
 } ProcessLifecycle;
 
+// What a spawned child runs and what replaces its stdio
+// [BUILTIN-PROCESS-SPAWN-ARGV]. `argv` NULL runs `command` through the shell;
+// a `stdio` entry of -1 keeps the default (stdin inherited, stdout and stderr
+// piped to the callback). Borrowed: valid only while the spawn call runs,
+// which waits for the child's exec.
+typedef struct {
+  char *const *argv;
+  const char *cwd;
+  intptr_t stdio[3]; // a POSIX descriptor or a Win32 HANDLE
+} ChildPlan;
+
+static const ChildPlan SHELL_PLAN = {NULL, NULL, {-1, -1, -1}};
+
 #ifndef _WIN32
 // Process result structure
 typedef struct {
@@ -69,6 +82,7 @@ typedef struct {
   pid_t pid;                   // Actual process PID
   ProcessEventHandler handler; // Callback for events
   ProcessLifecycle life;       // Who may still touch this record
+  const ChildPlan *plan;       // What the child runs; only during the spawn
 } ProcessResult;
 
 // A POSIX record holds no handle once its monitor has closed the pipes.
@@ -226,11 +240,35 @@ static void *process_monitor_thread(void *arg) {
 // second one does not strand the first, the record's mutex destroyed on every
 // teardown, and the unmonitorable child both ended and WAITED FOR before its
 // handle is released.
-static int64_t spawn_process(const char *command, ProcessCallback callback) {
+// Defined with runArgv in process_capture_win.h, included below.
+static char *capture_line(char *const argv[]);
+static int capture_win_errno(DWORD error);
+
+// The command line: spawnArgv's argv quoted for CommandLineToArgvW, or the
+// shell command after `cmd.exe /c`; -1 when it does not fit.
+static int spawn_command_line(char *cmdline, size_t room, const char *command,
+                              const ChildPlan *plan) {
+  if (!plan->argv)
+    return snprintf(cmdline, room, "cmd.exe /c %s", command);
+  char *line = capture_line(plan->argv);
+  int written = line ? snprintf(cmdline, room, "%s", line) : -1;
+  free(line);
+  return written;
+}
+
+// The handle the child takes for one stream: the plan's file, or `fallback`.
+static HANDLE plan_handle(const ChildPlan *plan, int stream, HANDLE fallback) {
+  return plan->stdio[stream] == -1 ? fallback : (HANDLE)plan->stdio[stream];
+}
+
+static int64_t spawn_process(const char *command, ProcessCallback callback,
+                             const ChildPlan *plan) {
   // A command longer than the command line is refused before anything is
   // created: truncating it would run a different, cut-off command.
   char cmdline[WIN_COMMAND_LINE_MAX];
-  int written = command && process_callback_present(callback) ? snprintf(cmdline, sizeof(cmdline), "cmd.exe /c %s", command) : -1;
+  int written = command && process_callback_present(callback)
+                    ? spawn_command_line(cmdline, sizeof(cmdline), command, plan)
+                    : -1;
   if (written < 0 || (size_t)written >= sizeof(cmdline)) {
     return -1;
   }
@@ -288,16 +326,19 @@ static int64_t spawn_process(const char *command, ProcessCallback callback) {
   STARTUPINFOA si = {0};
   si.cb = sizeof(si);
   si.dwFlags = STARTF_USESTDHANDLES;
-  si.hStdOutput = out_wr;
-  si.hStdError = err_wr;
-  si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+  si.hStdOutput = plan_handle(plan, 1, out_wr);
+  si.hStdError = plan_handle(plan, 2, err_wr);
+  si.hStdInput = plan_handle(plan, 0, GetStdHandle(STD_INPUT_HANDLE));
+  const char *cwd = plan->cwd && plan->cwd[0] != '\0' ? plan->cwd : NULL;
 
   // The child starts suspended and joins its Job Object before it runs, so
   // nothing it starts can escape kill_process [BUILTIN-PROCESS-KILL].
   HANDLE job = OSP_WIN_CREATE_JOB();
   PROCESS_INFORMATION pi = {0};
   BOOL ok = job && OSP_WIN_CREATE_PROCESS(NULL, cmdline, NULL, NULL, TRUE, CREATE_SUSPENDED,
-                                          NULL, NULL, &si, &pi);
+                                          NULL, cwd, &si, &pi);
+  if (!ok && plan->argv)
+    osp_io_error_set("spawnArgv", command, capture_win_errno(GetLastError()));
 
   // The write ends belong to the child now; close our copies so reads see EOF.
   CloseHandle(out_wr);
@@ -366,12 +407,12 @@ static bool signal_process_tree(ProcessResult *proc) {
 
 // A raw C function: a named Osprey function lowered to its code pointer.
 int64_t spawn_process_with_handler(const char *command, ProcessEventHandler handler) {
-  return spawn_process(command, (ProcessCallback){handler, NULL});
+  return spawn_process(command, (ProcessCallback){handler, NULL}, &SHELL_PLAN);
 }
 
 // An Osprey function value, such as a capturing lambda [BUILTIN-PROCESS-CLOSURE].
 int64_t spawn_process_with_closure(const char *command, void *closure) {
-  return spawn_process(command, (ProcessCallback){NULL, closure});
+  return spawn_process(command, (ProcessCallback){NULL, closure}, &SHELL_PLAN);
 }
 
 bool osp_process_handle_live(int64_t occupant, int64_t handle) {
@@ -467,6 +508,8 @@ int64_t await_process(int64_t process_id) {
 #ifndef OSP_SYMBOLIC
 // runArgv: argv with no shell, captured to completion (#519).
 #include "process_capture.h"
+// spawnArgv: argv with no shell, killable, stdio to files (#786).
+#include "process_spawn_argv.h"
 #else
 #include "collection_runtime.h"
 
@@ -494,6 +537,26 @@ char *osprey_run_stderr(int64_t handle) {
 
 int64_t osprey_run_free(int64_t handle) {
   (void)handle;
+  return -1;
+}
+
+int64_t spawn_argv_with_handler(const char *program, OspreyList *args, const char *cwd,
+                                OspreyList *modes, ProcessEventHandler handler) {
+  (void)program;
+  (void)args;
+  (void)cwd;
+  (void)modes;
+  (void)handler;
+  return -1;
+}
+
+int64_t spawn_argv_with_closure(const char *program, OspreyList *args, const char *cwd,
+                                OspreyList *modes, void *closure) {
+  (void)program;
+  (void)args;
+  (void)cwd;
+  (void)modes;
+  (void)closure;
   return -1;
 }
 #endif

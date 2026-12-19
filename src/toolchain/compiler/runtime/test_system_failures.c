@@ -166,10 +166,12 @@ static void test_partial_pipe_failure_returns_its_descriptors(void) {
          "a failed spawn must return every descriptor it took");
 }
 
-#define TWO_PIPES_WORTH_OF_DESCRIPTORS 4
+// stdout's and stderr's pipes plus the pipe the child reports a failed exec
+// on, which stays open until the child is guarded.
+#define THREE_PIPES_WORTH_OF_DESCRIPTORS 6
 
-// Both pipes open, the child forked, and no descriptor left for the watchdog's
-// socket: nothing would end that child with this process, so the spawn ends it
+// Both pipes and the exec report open, the child forked, and no descriptor
+// left for the watchdog's socket: nothing would end that child with this process, so the spawn ends it
 // and fails rather than leave an orphan-to-be [BUILTIN-PROCESS-ORPHANS].
 static void probe_spawn_without_a_watchdog(void) {
   assert(spawn_process_with_handler("sleep 30", capture_handler) == -6 &&
@@ -186,7 +188,7 @@ static void probe_spawn_without_a_watchdog(void) {
 // number past the refusal, whose slot stayed empty.
 static void test_unguarded_child_is_ended(void) {
   int before = lowest_free_descriptor();
-  with_descriptor_budget(TWO_PIPES_WORTH_OF_DESCRIPTORS, probe_spawn_without_a_watchdog);
+  with_descriptor_budget(THREE_PIPES_WORTH_OF_DESCRIPTORS, probe_spawn_without_a_watchdog);
   assert(lowest_free_descriptor() == before && "the refusal returns every descriptor");
   int64_t guarded = spawn_process_with_handler("true", capture_handler);
   assert(guarded > 1 && await_process(guarded) == 0);

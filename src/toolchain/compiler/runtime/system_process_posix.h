@@ -2,11 +2,26 @@
 #define OSPREY_SYSTEM_PROCESS_POSIX_H
 
 // Private implementation included once by system_runtime.c's POSIX branch.
-static bool forward_process_output(ProcessResult *proc, int fd, int64_t event) {
+
+// Closes a monitored descriptor once and marks it gone.
+static void close_monitored(int *fd) {
+  if (*fd >= 0)
+    close(*fd);
+  *fd = -1;
+}
+
+// One read from a pipe, forwarded as `event`; false when nothing was read. End
+// of file or a hard error closes the pipe, so a child that closed its output
+// (or whose output goes to a file) never makes the monitor spin.
+static bool forward_process_output(ProcessResult *proc, int *fd, int64_t event) {
+  if (*fd < 0)
+    return false;
   char buffer[1024];
-  ssize_t bytes = read(fd, buffer, sizeof(buffer) - 1);
+  ssize_t bytes = read(*fd, buffer, sizeof(buffer) - 1);
   if (bytes < 0 && errno == EINTR)
     return true;
+  if (bytes == 0 || (bytes < 0 && errno != EAGAIN && errno != EWOULDBLOCK))
+    close_monitored(fd);
   if (bytes <= 0)
     return false;
   buffer[bytes] = '\0';
@@ -16,37 +31,42 @@ static bool forward_process_output(ProcessResult *proc, int fd, int64_t event) {
 
 // Implements [BUILTIN-PROCESS]: buffered bytes must precede the exit event.
 static void drain_process_output(ProcessResult *proc) {
-  while (forward_process_output(proc, proc->stdout_pipe[0], PROCESS_STDOUT_DATA)) {
+  while (forward_process_output(proc, &proc->stdout_pipe[0], PROCESS_STDOUT_DATA)) {
   }
-  while (forward_process_output(proc, proc->stderr_pipe[0], PROCESS_STDERR_DATA)) {
+  while (forward_process_output(proc, &proc->stderr_pipe[0], PROCESS_STDERR_DATA)) {
   }
 }
 
 static void prepare_process_monitor(ProcessResult *proc) {
-  close(proc->stdout_pipe[1]);
-  close(proc->stderr_pipe[1]);
-  fcntl(proc->stdout_pipe[0], F_SETFL, O_NONBLOCK);
-  fcntl(proc->stderr_pipe[0], F_SETFL, O_NONBLOCK);
+  close_monitored(&proc->stdout_pipe[1]);
+  close_monitored(&proc->stderr_pipe[1]);
+  if (proc->stdout_pipe[0] >= 0)
+    fcntl(proc->stdout_pipe[0], F_SETFL, O_NONBLOCK);
+  if (proc->stderr_pipe[0] >= 0)
+    fcntl(proc->stderr_pipe[0], F_SETFL, O_NONBLOCK);
 }
 
-static void forward_ready_output(ProcessResult *proc, const fd_set *ready) {
-  if (FD_ISSET(proc->stdout_pipe[0], ready))
-    forward_process_output(proc, proc->stdout_pipe[0], PROCESS_STDOUT_DATA);
-  if (FD_ISSET(proc->stderr_pipe[0], ready))
-    forward_process_output(proc, proc->stderr_pipe[0], PROCESS_STDERR_DATA);
+// Adds a live descriptor to `set`; the highest descriptor seen so far.
+static int watch_fd(int fd, fd_set *set, int max_fd) {
+  if (fd < 0)
+    return max_fd;
+  FD_SET(fd, set);
+  return fd > max_fd ? fd : max_fd;
 }
 
+// Waits up to 100 ms for output on the pipes still open, then forwards it.
 static void poll_process_output(ProcessResult *proc) {
   fd_set ready;
   FD_ZERO(&ready);
-  FD_SET(proc->stdout_pipe[0], &ready);
-  FD_SET(proc->stderr_pipe[0], &ready);
+  int max_fd = watch_fd(proc->stdout_pipe[0], &ready, -1);
+  max_fd = watch_fd(proc->stderr_pipe[0], &ready, max_fd);
   struct timeval timeout = {.tv_sec = 0, .tv_usec = 100000};
-  int max_fd = proc->stdout_pipe[0] > proc->stderr_pipe[0]
-                   ? proc->stdout_pipe[0]
-                   : proc->stderr_pipe[0];
-  if (select(max_fd + 1, &ready, NULL, NULL, &timeout) > 0)
-    forward_ready_output(proc, &ready);
+  if (select(max_fd + 1, max_fd >= 0 ? &ready : NULL, NULL, NULL, &timeout) <= 0)
+    return;
+  if (proc->stdout_pipe[0] >= 0 && FD_ISSET(proc->stdout_pipe[0], &ready))
+    forward_process_output(proc, &proc->stdout_pipe[0], PROCESS_STDOUT_DATA);
+  if (proc->stderr_pipe[0] >= 0 && FD_ISSET(proc->stderr_pipe[0], &ready))
+    forward_process_output(proc, &proc->stderr_pipe[0], PROCESS_STDERR_DATA);
 }
 
 static void report_process_exit(ProcessResult *proc) {
@@ -127,17 +147,46 @@ static void *process_monitor_thread(void *arg) {
     poll_process_output(proc);
     poll_process_exit(proc);
   }
-  close(proc->stdout_pipe[0]);
-  close(proc->stderr_pipe[0]);
+  close_monitored(&proc->stdout_pipe[0]);
+  close_monitored(&proc->stderr_pipe[0]);
   // The callbacks ran Osprey code here: without this, each process kept its
   // monitor thread's 16 KiB handler stack to exit. [BUILTIN-PROCESS]
   __osprey_handler_stack_cleanup();
   return NULL;
 }
 
-static void close_pipe_pair(const int fds[2]) {
-  close(fds[0]);
-  close(fds[1]);
+static void close_pipe_pair(int fds[2]) {
+  close_monitored(&fds[0]);
+  close_monitored(&fds[1]);
+}
+
+// A pipe with FD_CLOEXEC on both ends, so concurrent forks never inherit it;
+// 0, or -1 with errno set and nothing left open.
+static int pipe_cloexec(int pair[2]) {
+  if (pipe(pair) != 0)
+    return -1;
+  if (fcntl(pair[0], F_SETFD, FD_CLOEXEC) == 0 && fcntl(pair[1], F_SETFD, FD_CLOEXEC) == 0)
+    return 0;
+  int saved = errno;
+  close_pipe_pair(pair);
+  errno = saved;
+  return -1;
+}
+
+// The errno a child wrote down `fd` before failing to exec, retrying across
+// EINTR; 0 once the exec closed the pipe.
+static int read_child_errno(int fd) {
+  int failure = 0;
+  size_t got = 0;
+  while (got < sizeof failure) {
+    ssize_t n = read(fd, (char *)&failure + got, sizeof failure - got);
+    if (n < 0 && errno == EINTR)
+      continue;
+    if (n <= 0)
+      return 0;
+    got += (size_t)n;
+  }
+  return failure;
 }
 
 static ProcessResult *create_process(int64_t id, ProcessCallback callback) {
@@ -147,6 +196,9 @@ static ProcessResult *create_process(int64_t id, ProcessCallback callback) {
   proc->process_id = id;
   proc->exit_code = -999;
   proc->is_running = true;
+  proc->plan = &SHELL_PLAN;
+  proc->stdout_pipe[0] = proc->stdout_pipe[1] = -1;
+  proc->stderr_pipe[0] = proc->stderr_pipe[1] = -1;
   if (pthread_mutex_init(&proc->mutex, NULL) != 0) {
     free(proc);
     return NULL;
@@ -155,30 +207,67 @@ static ProcessResult *create_process(int64_t id, ProcessCallback callback) {
   return proc;
 }
 
+// Pipes for the streams the plan leaves to the callback; a stream sent to a
+// file or to /dev/null gets none [BUILTIN-PROCESS-SPAWN-ARGV].
 static int64_t prepare_process(ProcessResult *proc, const char *command) {
   proc->command = strdup(command);
   if (!proc->command)
     return -3;
-  if (pipe(proc->stdout_pipe) != 0)
+  if (proc->plan->stdio[1] < 0 && pipe_cloexec(proc->stdout_pipe) != 0)
     return -4;
-  if (pipe(proc->stderr_pipe) != 0) {
+  if (proc->plan->stdio[2] < 0 && pipe_cloexec(proc->stderr_pipe) != 0) {
     close_pipe_pair(proc->stdout_pipe);
     return -4;
   }
   return 0;
 }
 
-static void execute_process_child(const ProcessResult *proc) {
+// Moves `fd` onto `target` in the child; -1 leaves `target` as it is. The
+// descriptors are close-on-exec, so only the copy on `target` survives exec.
+static void child_take(int fd, int target) {
+  if (fd >= 0 && fd != target)
+    dup2(fd, target);
+  else if (fd == target)
+    fcntl(fd, F_SETFD, 0);
+}
+
+// The child: its own group, its stdio, its directory, then exec. A failure
+// writes its errno down `report` and exits.
+static void execute_process_child(const ProcessResult *proc, int report) {
   // Lead a new process group, so kill_process can end every descendant.
   setpgid(0, 0);
-  close(proc->stdout_pipe[0]);
-  close(proc->stderr_pipe[0]);
-  dup2(proc->stdout_pipe[1], STDOUT_FILENO);
-  dup2(proc->stderr_pipe[1], STDERR_FILENO);
-  close(proc->stdout_pipe[1]);
-  close(proc->stderr_pipe[1]);
-  execl("/bin/sh", "sh", "-c", proc->command, (char *)NULL);
+  const ChildPlan *plan = proc->plan;
+  child_take((int)plan->stdio[0], STDIN_FILENO);
+  child_take(plan->stdio[1] >= 0 ? (int)plan->stdio[1] : proc->stdout_pipe[1], STDOUT_FILENO);
+  child_take(plan->stdio[2] >= 0 ? (int)plan->stdio[2] : proc->stderr_pipe[1], STDERR_FILENO);
+  if (plan->cwd && plan->cwd[0] != '\0' && chdir(plan->cwd) != 0) {
+  } else if (plan->argv) {
+    execvp(plan->argv[0], plan->argv);
+  } else {
+    execl("/bin/sh", "sh", "-c", proc->command, (char *)NULL);
+  }
+  int failure = errno;
+  ssize_t wrote = write(report, &failure, sizeof failure);
+  (void)wrote;
   _exit(127);
+}
+
+// The name an Error carries for a failed spawn [BUILTIN-FILE-ERRMSG].
+static const char *spawn_op(const ProcessResult *proc) {
+  return proc->plan->argv ? "spawnArgv" : "spawnProcess";
+}
+
+// The child could not change directory or exec: it has exited, so it is
+// reaped here and the spawn fails with its reason.
+static int64_t abandon_failed_exec(ProcessResult *proc, int failure) {
+  osp_io_error_set(spawn_op(proc), proc->command, failure);
+  close_pipe_pair(proc->stdout_pipe);
+  close_pipe_pair(proc->stderr_pipe);
+  kill(-proc->pid, SIGKILL);
+  while (waitpid(proc->pid, NULL, 0) < 0 && errno == EINTR) {
+  }
+  guard_release(proc->pid);
+  return abandon_process(proc, -7);
 }
 
 static int64_t abandon_unmonitored_process(ProcessResult *proc) {
@@ -197,7 +286,7 @@ static int64_t abandon_unmonitored_process(ProcessResult *proc) {
 // A child nothing would end with this process is ended now: the spawn fails
 // rather than leave an orphan-to-be [BUILTIN-PROCESS-ORPHANS].
 static int64_t abandon_unguarded_process(ProcessResult *proc) {
-  osp_io_error_set("spawnProcess", "the child watchdog", errno);
+  osp_io_error_set(spawn_op(proc), "the child watchdog", errno);
   close_pipe_pair(proc->stdout_pipe);
   close_pipe_pair(proc->stderr_pipe);
   kill(-proc->pid, SIGKILL);
@@ -206,20 +295,44 @@ static int64_t abandon_unguarded_process(ProcessResult *proc) {
   return abandon_process(proc, -6);
 }
 
+// Forks the child; its pid, or -1 when the report pipe or the fork failed.
+// `*report` is the read end the child's exec failure arrives on; the parent
+// reads it once the child is guarded, so a missing program or directory is
+// the spawn's Error and the plan's borrowed strings outlive their use.
+static pid_t fork_child(ProcessResult *proc, int *report) {
+  int pair[2];
+  *report = -1;
+  if (pipe_cloexec(pair) != 0)
+    return -1;
+  pid_t pid = guard_fork();
+  if (pid == 0)
+    execute_process_child(proc, pair[1]);
+  close(pair[1]);
+  if (pid < 0) {
+    close(pair[0]);
+    return pid;
+  }
+  // The parent sets the group too, so it exists before the handle is
+  // returned. EACCES means the child already exec'd, after setting it.
+  setpgid(pid, pid);
+  *report = pair[0];
+  return pid;
+}
+
 static int64_t launch_process(ProcessResult *proc) {
-  proc->pid = guard_fork();
-  if (proc->pid == 0)
-    execute_process_child(proc);
+  int report = -1;
+  proc->pid = fork_child(proc, &report);
   if (proc->pid < 0) {
     close_pipe_pair(proc->stdout_pipe);
     close_pipe_pair(proc->stderr_pipe);
     return abandon_process(proc, -6);
   }
-  // The parent sets the group too, so it exists before the handle is returned
-  // even when the child has not run yet. EACCES means the child already exec'd,
-  // which it does only after setting the group itself.
-  setpgid(proc->pid, proc->pid);
-  if (!guard_child(proc->pid))
+  bool tied = guard_child(proc->pid);
+  int failure = tied ? read_child_errno(report) : 0;
+  close(report);
+  if (failure != 0)
+    return abandon_failed_exec(proc, failure);
+  if (!tied)
     return abandon_unguarded_process(proc);
   processes[process_slot(proc->process_id)] = proc;
   // Callbacks allocate concurrently with the caller: lock the shared heap first.
@@ -231,19 +344,21 @@ static int64_t launch_process(ProcessResult *proc) {
 }
 
 static int64_t spawn_allocated_process(int64_t id, const char *command,
-                                      ProcessCallback callback) {
+                                      ProcessCallback callback, const ChildPlan *plan) {
   ProcessResult *proc = create_process(id, callback);
   if (!proc) {
     pthread_mutex_unlock(&process_mutex);
     return -3;
   }
+  proc->plan = plan;
   int64_t error = prepare_process(proc, command);
   return error != 0 ? abandon_process(proc, error) : launch_process(proc);
 }
 
 // Implements [BUILTIN-PROCESS-FAILURE]: argument checks precede capacity checks;
 // failed spawns release every resource and spend exactly one handle number.
-static int64_t spawn_process(const char *command, ProcessCallback callback) {
+static int64_t spawn_process(const char *command, ProcessCallback callback,
+                             const ChildPlan *plan) {
   if (!command || !process_callback_present(callback))
     return -1;
   pthread_mutex_lock(&process_mutex);
@@ -252,7 +367,7 @@ static int64_t spawn_process(const char *command, ProcessCallback callback) {
     pthread_mutex_unlock(&process_mutex);
     return id;
   }
-  return spawn_allocated_process(id, command, callback);
+  return spawn_allocated_process(id, command, callback, plan);
 }
 
 #endif
