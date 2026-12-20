@@ -119,13 +119,16 @@ fn scalar_fields(name: &str, variants: &[crate::TypeVariant]) -> Option<(String,
     })
 }
 
-/// Every function and extern name the program declares at the top level.
+/// Every function, extern and `let` name the program declares at the top
+/// level: any of them can shadow a builtin a rewrite relies on.
 fn top_level_names(program: &Program) -> BTreeSet<&str> {
     program
         .statements
         .iter()
         .filter_map(|statement| match statement {
-            Stmt::Function { name, .. } | Stmt::Extern { name, .. } => Some(name.as_str()),
+            Stmt::Function { name, .. } | Stmt::Extern { name, .. } | Stmt::Let { name, .. } => {
+                Some(name.as_str())
+            }
             _ => None,
         })
         .collect()

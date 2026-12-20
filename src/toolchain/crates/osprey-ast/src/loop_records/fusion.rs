@@ -48,8 +48,14 @@ impl Context<'_> {
         binds(self.body, name) || self.parameters.iter().any(|p| p.name == name)
     }
 
+    /// Whether `name` means something other than the builtin here: bound in
+    /// this function, or a top-level function, extern or `let`.
+    fn rebound(&self, name: &str) -> bool {
+        self.locally_bound(name) || self.top_level.contains(name)
+    }
+
     fn pure_builtin(&self, name: &str) -> bool {
-        PURE_SCALAR.contains(&name) && !self.locally_bound(name) && !self.top_level.contains(name)
+        PURE_SCALAR.contains(&name) && !self.rebound(name)
     }
 
     fn fresh_item(&mut self, avoid: &BTreeSet<String>, exprs: &[&Expr]) -> String {
@@ -86,7 +92,7 @@ pub(super) fn fuse(program: &Program) -> Option<Program> {
             mutable,
             fresh: 0,
         };
-        if !ctx.locally_bound("foldList") {
+        if !ctx.rebound("foldList") {
             rewrite(body, &mut ctx, &mut changed);
         }
     }
@@ -121,12 +127,12 @@ fn rewrite(expression: &mut Expr, ctx: &mut Context<'_>, changed: &mut bool) {
 fn fused(expression: &Expr, ctx: &mut Context<'_>) -> Option<Expr> {
     let fold = fold_of(expression)?;
     let list = fold.list?;
-    if !ctx.locally_bound("filterList")
+    if !ctx.rebound("filterList")
         && let Some(step) = fuse_filter(expression, &fold, list, ctx)
     {
         return Some(step);
     }
-    if !ctx.locally_bound("mapList")
+    if !ctx.rebound("mapList")
         && let Some(step) = fuse_map(expression, &fold, list, ctx)
     {
         return Some(step);

@@ -821,6 +821,8 @@ The rewrite never changes what a program computes. It is skipped under source co
 
 The loops this emits are verified against the IR-to-Lean interpreter: [`loop-records-ir-lean.sh`](../../../scripts/proof/loop-records-ir-lean.sh) proves, for every starting field value, that `step$split`, `bump$split` and `run$fold0$split` call `osp_alloc` in no block of their loop and on every way out of it, and return the exact fields after exactly one allocation ([IR-LEAN-EMITTED](../tooling/IrToLean.md#theorems-about-emitted-code-ir-lean-emitted)).
 
+**Shadowed builtins.** The fold, filter and map rewrites rely on the builtins they name (`foldList`, `fold`, `range`, `filterList`, `mapList`) and on the builtins the written-out loop calls (`listGet`, `listLength`, `satAdd`). A rewrite is skipped when any of them means something else at that point: a binding inside the function, a parameter, or a top-level `fn`, `extern` or `let` of that name. A scalar builtin in a map body counts as pure only under the same rule ([`fusion_file_scope_shadow.test.osp`](../../../src/osprey/tests/regressions/basics/loops/fusion_file_scope_shadow.test.osp), [`fold_lift_file_scope_shadow.test.osp`](../../../src/osprey/tests/regressions/basics/loops/fold_lift_file_scope_shadow.test.osp)).
+
 ### A fold over a filtered list — [OPT-FOLD-FILTER-FUSION]
 
 `foldList(filterList(xs, fn(n) => test), seed, fn(acc, x) => step)` is compiled as one pass over `xs` that runs `step` on the items `test` accepts. No list is built in between, so a fold that runs once per audio sample allocates nothing for its filter.

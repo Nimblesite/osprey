@@ -275,3 +275,33 @@ fn a_fold_in_a_generic_function_does_not_cost_the_others_their_loop() {
         "the generic fold is not lifted"
     );
 }
+
+/// A file-scope `let` named after a builtin replaces it for the whole program,
+/// so no rewrite that relies on that builtin may fire: the fold stays a call
+/// of the user's function and the filter keeps its list.
+#[test]
+fn a_file_scope_let_named_after_a_builtin_stops_every_rewrite_that_uses_it() {
+    let lifted = "type State = { sum: int, count: int }\n\
+                  let foldList = fn(xs, seed, step) => seed\n\
+                  fn run(xs: List<int>) = foldList(xs, State { sum: 0, count: 0 }, fn(s, x) =>\n\
+                  \x20   State { sum: satAdd(s.sum, x), count: satAdd(s.count, 1) })\n\
+                  print(run([1, 2]).sum)\n";
+    assert!(
+        !module(lifted).contains("@run$fold0"),
+        "the user's foldList is not lifted"
+    );
+    // The user's satAdd is no pure builtin, so a map body that calls it is
+    // not run inside the fold: the mapped list is still built. (A shadowed
+    // filterList builds no list at all; its program is the
+    // fusion_file_scope_shadow regression.)
+    for (shadow, built) in [("let satAdd = fn(a, b) => a", 1), ("let unrelated = 1", 0)] {
+        let source = format!(
+            "{shadow}\nfn total(xs: List<int>) = foldList(mapList(xs, fn(y) => satAdd(y, 1)), 0, fn(acc, z) => wrapAdd(acc, z))\nprint(total([1, 2, 3]))\n"
+        );
+        assert_calls(
+            &total_body(&source),
+            "call i8* @osprey_list_builder_new_of(",
+            built,
+        );
+    }
+}
