@@ -36,12 +36,12 @@ def public_theorems(src: pathlib.Path):
     for line in src.read_text().splitlines():
         m_ns = re.match(r'^namespace\s+(\S+)', line)
         m_end = re.match(r'^end\s+(\S+)', line)
-        m_thm = re.match(r'^(?:private\s+)?theorem\s+([A-Za-z0-9_.\']+)', line)
+        m_thm = re.match(r'^\s*theorem\s+([A-Za-z0-9_.\']+)', line)
         if m_ns:
             ns.append(m_ns.group(1))
         elif m_end and ns and ns[-1] == m_end.group(1):
             ns.pop()
-        elif m_thm and not line.startswith("private"):
+        elif m_thm:
             thms.append((".".join(ns) + "." if ns else "") + m_thm.group(1))
     return thms
 
