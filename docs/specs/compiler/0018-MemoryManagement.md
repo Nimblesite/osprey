@@ -47,6 +47,8 @@ A resumable handler runs its body on its own thread and passes one baton with it
 
 A body thread has 256 MiB of address space for its stack, committed as it's touched, so deep recursion inside a handler behaves like deep recursion outside one.
 
+When a control arm ends in `resume` and retiring its mailbox preserves the current logical turn, the dispatcher retires the arm frame and mailbox before resuming the body. Each completed round then releases its GC roots before the next dispatch. An arm whose mailbox still holds the turn resumes inline to preserve deep resumption ownership ([SERIAL-TURN]).
+
 ## Collecting While Fibers Run [MEM-GC-SAFEPOINT]
 
 Fibers run at the same time, so tracing needs them all stopped. A thread that wants a collection asks, and the others stop at their next allocation or wherever they block in the runtime: `await`, a channel, `select` or `sleep`. Whichever arrives last collects, and each parked stack is scanned from its spilled registers up. A fiber's capture cell and result, and a channel's buffered values, are scanned blocks.
