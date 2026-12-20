@@ -43,7 +43,5 @@ fn each(sizes, i) = match i < listLength(sizes) {
     false => 0
 }
 
-fn main() = {
-    let _ = each([0, 1, 2, 7, 31, 32, 33, 100, 1000], 0)
-    print("done")
-}
+let _ = each([0, 1, 2, 7, 31, 32, 33, 100, 1000], 0)
+print("done")

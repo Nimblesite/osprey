@@ -1,6 +1,6 @@
-/// [OPT-FOLD-MAP-FUSION] [OPT-FILTER-LENGTH-FUSION] [OPT-FOLD-FILTER-FUSION] (#565)
-/// ML-flavor twin: fused foldList(mapList), chained mapList/filterList, and
-/// listLength(filterList) agree with unfused baselines across sizes.
+(** [OPT-FOLD-MAP-FUSION] [OPT-FILTER-LENGTH-FUSION] [OPT-FOLD-FILTER-FUSION] (#565)
+    ML-flavor twin: fused foldList(mapList), chained mapList/filterList, and
+    listLength(filterList) agree with unfused baselines across sizes. *)
 
 type Note =
     at : int
@@ -45,6 +45,5 @@ each (sizes, i) = match i < listLength sizes
         each (sizes, satAdd i 1)
     false => 0
 
-main () =
-    _ = each ([0, 1, 2, 7, 31, 32, 33, 100, 1000], 0)
-    print "done"
+_ = each ([0, 1, 2, 7, 31, 32, 33, 100, 1000], 0)
+print "done"

@@ -1,6 +1,6 @@
-// [OPT-LOOP-RECORD-SPLIT] (#565) A fold whose step builds a record of numbers computes what
-// the plain fold does: over a list and over a range, closing over parameters and locals, with
-// a step that shadows what it closes over, returns the record unchanged, or nests another fold.
+(** [OPT-LOOP-RECORD-SPLIT] (#565) A fold whose step builds a record of numbers computes what
+    the plain fold does: over a list and over a range, closing over parameters and locals, with
+    a step that shadows what it closes over, returns the record unchanged, or nests another fold. *)
 type Filter =
     x1 : float
     x2 : float
@@ -34,14 +34,13 @@ grid (rows, cols) = fold (range (0, rows), Stats(count = 0, total = 0, peak = 0)
     row = fold (range (0, cols), Stats(count = 0, total = 0, peak = 0), \(inner, c) => Stats(count = satAdd inner.count 1, total = satAdd inner.total (satMul r c), peak = satAdd r c))
     Stats(count = satAdd outer.count row.count, total = satAdd outer.total row.total, peak = satAdd outer.peak row.peak))
 
-main () =
-    samples = toList (map (range (0, 4000), \i => wave i))
-    zero = Filter(x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0, sum = 0.0)
-    f = biquad (samples, 0.2, 0.5, zero)
-    again = biquad (samples, 0.1, 0.25, f)
-    none = biquad (listDrop (samples, 4000), 0.2, 0.5, Filter(x1 = 1.5, x2 = 2.5, y1 = 3.5, y2 = 4.5, sum = 5.5))
-    s = stats (1000, 3)
-    empty = stats (0, 3)
-    deep = stats (2000000, 1)
-    g = grid (7, 9)
-    print "biquad ${round (f.sum * 1000.0)} ${round (f.y1 * 1000000.0)} | ${round (again.sum * 1000.0)} ${round (again.x2 * 1000.0)} | ${none.x1} ${none.x2} ${none.y1} ${none.y2} ${none.sum}\nstats ${s.count} ${s.total} ${s.peak} | ${empty.count} ${empty.total} ${empty.peak} | ${deep.count} ${deep.peak}\ngrid ${g.count} ${g.total} ${g.peak}"
+samples = toList (map (range (0, 4000), \i => wave i))
+zero = Filter(x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0, sum = 0.0)
+f = biquad (samples, 0.2, 0.5, zero)
+again = biquad (samples, 0.1, 0.25, f)
+none = biquad (listDrop (samples, 4000), 0.2, 0.5, Filter(x1 = 1.5, x2 = 2.5, y1 = 3.5, y2 = 4.5, sum = 5.5))
+s = stats (1000, 3)
+empty = stats (0, 3)
+deep = stats (2000000, 1)
+g = grid (7, 9)
+print "biquad ${round (f.sum * 1000.0)} ${round (f.y1 * 1000000.0)} | ${round (again.sum * 1000.0)} ${round (again.x2 * 1000.0)} | ${none.x1} ${none.x2} ${none.y1} ${none.y2} ${none.sum}\nstats ${s.count} ${s.total} ${s.peak} | ${empty.count} ${empty.total} ${empty.peak} | ${deep.count} ${deep.peak}\ngrid ${g.count} ${g.total} ${g.peak}"

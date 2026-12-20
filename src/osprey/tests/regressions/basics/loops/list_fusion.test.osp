@@ -1,7 +1,7 @@
-// [OPT-FOLD-MAP-FUSION] [OPT-FILTER-LENGTH-FUSION] [OPT-FOLD-FILTER-FUSION] (#565)
-// Fused foldList(mapList(..)), chained mapList/filterList pipelines, and
-// listLength(filterList(..)) agree with unfused baselines on every size and
-// preserve hygiene, evaluation order, mutables, effects, and ARC cleanup.
+/// [OPT-FOLD-MAP-FUSION] [OPT-FILTER-LENGTH-FUSION] [OPT-FOLD-FILTER-FUSION] (#565)
+/// Fused foldList(mapList(..)), chained mapList/filterList pipelines, and
+/// listLength(filterList(..)) agree with unfused baselines on every size and
+/// preserve hygiene, evaluation order, mutables, effects, and ARC cleanup.
 type Note = { at: int, key: int, loud: float }
 type Tally = { hits: int, sum: int }
 
@@ -69,11 +69,9 @@ fn each(sizes, i) = match i < listLength(sizes) {
     false => 0
 }
 
-fn main() = {
-    let _ = each([0, 1, 2, 7, 31, 32, 33, 100, 1000], 0)
-    let effectCount = listLength(filterList([1, 2, 3], fn(x) => {
-        print("seen:${x}")
-        x > 1
-    }))
-    print("words=${countWords(["a", "b", "a", "c", "a"], "a!")} empty=${countWords([], "a!")} eff=${effectCount} mut=${mutGuard([1, 2, 3])} shad=${shadowedLocal([10, 20, 30])}")
-}
+let _ = each([0, 1, 2, 7, 31, 32, 33, 100, 1000], 0)
+let effectCount = listLength(filterList([1, 2, 3], fn(x) => {
+    print("seen:${x}")
+    x > 1
+}))
+print("words=${countWords(["a", "b", "a", "c", "a"], "a!")} empty=${countWords([], "a!")} eff=${effectCount} mut=${mutGuard([1, 2, 3])} shad=${shadowedLocal([10, 20, 30])}")
