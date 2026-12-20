@@ -372,7 +372,7 @@ test('the handlers and todo app canaries live in this repository and run in CI',
 // branches and their app smoke canaries run on Linux, macOS and Windows on every code change.
 test('the app smoke canaries run on Linux, macOS and Windows under the root CI check', () => {
   assert.equal(makeRecipe('ci').filter((line) => line === '$(MAKE) test').length, 1)
-  assert.deepEqual(makeRecipe('_canaries'), ['$(MAKE) -k -C src/toolchain/targets/tests casting perception packages OSPREY_PREBUILT=1'])
+  assert.deepEqual(makeRecipe('_canaries'), ['$(MAKE) -j3 -k -C src/toolchain/targets/tests casting perception packages OSPREY_PREBUILT=1'])
   assert.ok(makeRecipe('canaries').includes('$(MAKE) _canaries'))
   assert.deepEqual(makeRecipe('downstream'), ['bash scripts/ci/downstream.sh'])
   const windowsText = readFileSync('.github/workflows/ci-windows.yml', 'utf8')

@@ -53,7 +53,7 @@ split-canaries:
 	bash scripts/ci/split-canaries.sh target/release/osprey
 
 _canaries:
-	$(MAKE) -k -C src/toolchain/targets/tests casting perception packages OSPREY_PREBUILT=1
+	$(MAKE) -j3 -k -C src/toolchain/targets/tests casting perception packages OSPREY_PREBUILT=1
 
 ## example-canaries: The in-repo app canary [EXAMPLES-CANARY-IN-REPO]: the Clean Architecture todo app builds with
 ##                   warnings as errors and its whole suite passes under GC and ARC, on this checkout's @osprey/json.
