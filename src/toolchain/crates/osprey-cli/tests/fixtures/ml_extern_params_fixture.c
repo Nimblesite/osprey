@@ -66,3 +66,36 @@ int64_t ext_void_read(void) { return g_void_state; }
 int64_t ext_total_p4(int8_t a, int16_t b, int32_t c, int64_t d) {
   return (int64_t)a + (int64_t)b * 2 + (int64_t)c * 3 + d * 4;
 }
+
+int64_t ext_check_mins6(int8_t a, uint8_t b, int16_t c, uint16_t d, int32_t e, uint32_t f) {
+  int64_t bad = 0;
+  if (a != INT8_MIN) bad |= 1 << 0;
+  if (b != 0u) bad |= 1 << 1;
+  if (c != INT16_MIN) bad |= 1 << 2;
+  if (d != 0u) bad |= 1 << 3;
+  if (e != INT32_MIN) bad |= 1 << 4;
+  if (f != 0u) bad |= 1 << 5;
+  return bad;
+}
+
+int64_t ext_check_maxs6(int8_t a, uint8_t b, int16_t c, uint16_t d, int32_t e, uint32_t f) {
+  int64_t bad = 0;
+  if (a != INT8_MAX) bad |= 1 << 0;
+  if (b != UINT8_MAX) bad |= 1 << 1;
+  if (c != INT16_MAX) bad |= 1 << 2;
+  if (d != UINT16_MAX) bad |= 1 << 3;
+  if (e != INT32_MAX) bad |= 1 << 4;
+  if (f != UINT32_MAX) bad |= 1 << 5;
+  return bad;
+}
+
+int64_t ext_check_maxs6_curried(int8_t a, uint8_t b, int16_t c, uint16_t d, int32_t e, uint32_t f) {
+  return ext_check_maxs6(a, b, c, d, e, f);
+}
+
+int64_t ext_check_i64_bounds(int64_t lo, int64_t hi) {
+  int64_t bad = 0;
+  if (lo != INT64_MIN) bad |= 1 << 0;
+  if (hi != INT64_MAX) bad |= 1 << 1;
+  return bad;
+}

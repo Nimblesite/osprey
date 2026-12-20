@@ -18,6 +18,10 @@ extern fn ext_p6_curried(a: int8, b: int16, c: int32, d: int, e: float32, f: flo
 extern fn ext_void_set(slot: Ptr, tag: int32, val: int)
 extern fn ext_void_read() -> int
 extern fn ext_total_p4(a: int8, b: int16, c: int32, d: int) -> int ![]
+extern fn ext_check_mins6(a: int8, b: uint8, c: int16, d: uint16, e: int32, f: uint32) -> int
+extern fn ext_check_maxs6(a: int8, b: uint8, c: int16, d: uint16, e: int32, f: uint32) -> int
+extern fn ext_check_maxs6_curried(a: int8, b: uint8, c: int16, d: uint16, e: int32, f: uint32) -> int
+extern fn ext_check_i64_bounds(lo: int, hi: int) -> int
 
 effect TotalCheck {
     calc: fn(int8, int16, int32, int) -> int
@@ -43,6 +47,10 @@ fn main() = {
     ext_void_set(slot, toInt32(42), 789)
     let vr = ext_void_read()
     let tot = perform TotalCheck.calc(toInt8(5), toInt16(-10), toInt32(20), 30)
+    let minMask = ext_check_mins6(toInt8(-128), toUint8(0), toInt16(-32768), toUint16(0), toInt32(-2147483648), toUint32(0))
+    let maxMask = ext_check_maxs6(toInt8(127), toUint8(255), toInt16(32767), toUint16(65535), toInt32(2147483647), toUint32(4294967295))
+    let maxMaskC = ext_check_maxs6_curried(toInt8(127), toUint8(255), toInt16(32767), toUint16(65535), toInt32(2147483647), toUint32(4294967295))
+    let i64Mask = ext_check_i64_bounds(wrapSub(-9223372036854775807, 1), 9223372036854775807)
     let freed = osprey_ffi_free(slot)
-    print("${z0},${z1}|${p2a},${p2b},${p2c}|${p3}|${p4a},${p4b}|${p5}|${p6a},${p6b}|${vr}|${tot}|${freed}")
+    print("${z0},${z1}|${p2a},${p2b},${p2c}|${p3}|${p4a},${p4b}|${p5}|${p6a},${p6b}|${vr}|${tot}|${minMask},${maxMask},${maxMaskC},${i64Mask}|${freed}")
 }
