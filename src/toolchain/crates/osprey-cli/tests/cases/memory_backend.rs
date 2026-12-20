@@ -194,6 +194,7 @@ print("${ok} ${bad} ${show(osprey_ffi_read_capture(items, 0))} ${show(osprey_ffi
 // [FFI-NUMERIC-WIDTH] Cross the real target ABI at all widths in one program.
 #[test]
 fn checked_foreign_scalar_widths() {
+    use std::fmt::Write as _;
     let mut source = String::from("extern fn osprey_ffi_free(p: Ptr) -> int\n");
     let mut expected = String::new();
     for (ty, value) in [
@@ -210,7 +211,7 @@ fn checked_foreign_scalar_widths() {
         ("bool", "true"),
     ] {
         source.push_str(&scalar_round_trip(ty, value));
-        expected.push_str(&format!("true {value} 0\n"));
+        writeln!(expected, "true {value} 0").expect("writing to a String");
     }
     for mode in ["--memory=arc", "--memory=gc"] {
         let out = super::run_source("ffi_width", &source, &["--run", "--quiet", mode]);
