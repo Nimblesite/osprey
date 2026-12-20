@@ -24,7 +24,7 @@ use osprey_ast::{Expr, FieldAssignment};
 mod construct;
 pub(crate) use construct::{
     arith_fault, arith_fault_with_kind, arith_kind_singleton, gen_constructor, gpu_backend_fault,
-    index_out_of_bounds, option_from_nullable_str,
+    index_out_of_bounds, materialize_values, option_from_nullable_str,
 };
 pub(crate) mod erasure;
 

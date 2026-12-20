@@ -133,6 +133,21 @@ fn materialize_held(
     Ok(made)
 }
 
+/// Build a named record directly from already-lowered `(Value, MetaField)`
+/// pairs (used to re-box C struct-by-value FFI returns [FFI-STRUCT-VALUE]).
+pub(crate) fn materialize_values(
+    cg: &mut Codegen,
+    name: &str,
+    values: &[(Value, MetaField)],
+) -> Result<Value> {
+    let view = cg
+        .ctor_layout(name)
+        .ok_or_else(|| CodegenError::unknown(name))?;
+    let mut record = materialize(cg, name, view, values, &[])?;
+    record.inferred_type = Some(Type::con(name, vec![]));
+    Ok(record)
+}
+
 /// The built-in record a failed list read holds, from its two words.
 /// Implements [BUILTIN-LIST-GET].
 pub(crate) fn index_out_of_bounds(cg: &mut Codegen, index: &str, length: &str) -> Result<Value> {
@@ -276,7 +291,7 @@ fn store_tagged_fields(
     super::store_tag(cg, struct_ty, obj, view.tag);
     let fields = view.fields.iter().zip(values).zip(held).enumerate();
     for (i, (((_, ty), (value, field_meta)), held)) in fields {
-        if *held != Held::Stored {
+        if *held != Held::Stored || *field_meta == MetaField::PtrOpaque {
             super::store_held_field(cg, struct_ty, obj, i + 1, *ty, &value.operand);
             continue;
         }

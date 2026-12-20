@@ -33,6 +33,69 @@ impl Checker {
         }
     }
 
+    /// Reject every `extern` signature that names an anonymous record, a
+    /// non-FFI-safe record (generic, opaque, empty, recursive, or holding
+    /// non-C fields), a union, or a struct-by-value callback parameter
+    /// ([FFI-STRUCT-VALUE]). Runs after pass one so declaration order never
+    /// matters.
+    pub(super) fn validate_extern_signatures(&mut self, program: &osprey_ast::Program) {
+        for stmt in &program.statements {
+            self.validate_extern_stmt(stmt);
+        }
+    }
+
+    fn validate_extern_stmt(&mut self, stmt: &osprey_ast::Stmt) {
+        match stmt {
+            osprey_ast::Stmt::Extern { name, position, .. } => {
+                self.validate_one_extern(name, *position);
+            }
+            osprey_ast::Stmt::Namespace { body, .. } => {
+                for inner in body {
+                    self.validate_extern_stmt(inner);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn validate_one_extern(&mut self, name: &str, position: Option<osprey_ast::Position>) {
+        let Some((params, ret)) = self.fn_sigs.get(name).cloned() else {
+            return;
+        };
+        let lookup = |rec: &str| self.ffi_record_descriptor(rec);
+        match crate::numeric::ffi::memory::declaration(name, &params, &ret, &lookup) {
+            Err(msg) => return self.record_err(TypeError::new(msg), position),
+            Ok(Some(_)) => return,
+            Ok(None) => {}
+        }
+        let is_union = |ty_name: &str| self.union_variants.contains_key(ty_name);
+        let errors: Vec<String> = params
+            .iter()
+            .chain(std::iter::once(&ret))
+            .filter_map(|ty| {
+                crate::numeric::ffi::extern_type_error(name, ty, false, &lookup, &is_union)
+            })
+            .collect();
+        for msg in errors {
+            self.record_err(TypeError::new(msg), position);
+        }
+    }
+
+    fn ffi_record_descriptor(&self, name: &str) -> Option<crate::numeric::ffi::RecordDescriptor> {
+        let info = self.ctors.get(name).filter(|c| c.owner_is_record)?;
+        let empty = HashMap::new();
+        let fields = info
+            .fields
+            .iter()
+            .map(|(fname, fty)| (fname.clone(), type_name_to_type(fty, &empty)))
+            .collect();
+        Some(crate::numeric::ffi::RecordDescriptor {
+            is_generic: !info.type_params.is_empty(),
+            is_opaque: self.opaque_types.contains(name),
+            fields,
+        })
+    }
+
     /// Reject every discarded value that is not `Unit`: a bare statement runs
     /// for its effects, and `let _ =` may drop anything but a `Result`. A type
     /// variable that never resolved is left alone, since nothing proves it is

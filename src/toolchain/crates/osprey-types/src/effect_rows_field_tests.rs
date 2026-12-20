@@ -272,14 +272,15 @@ fn empty_collection_operands_preserve_known_absent_callbacks() {
 
 #[test]
 fn handler_assignments_do_not_keep_stale_callback_absence() {
-    for (value, rejected) in [("Open", false), ("makeBox().gate", true)] {
+    for (value, rejected) in [("Open", false), ("pair.gate", true)] {
         let source = format!(
             "{EMPTY_GATE}\
-            type Pair = {{ gate: Gate<int> }}\nextern fn makeBox() -> Pair\n\
+            type Pair = {{ gate: Gate<int> }}\n\
             effect Replace {{ replace: fn() -> Unit }}\n\
-            let answer = {{ mut gate = Open\n\
+            fn run(pair: Pair) = {{ mut gate = Open\n\
                 handle Replace {{ replace => {{ gate = {value} }} }}\n\
-                perform Replace.replace()\nrunGate(gate) }}\n"
+                perform Replace.replace()\nrunGate(gate) }}\n\
+            let answer = match Channel(1) {{ Success {{ value: ch }} => run(recv(ch)) Error {{ message: _ }} => false }}\n"
         );
         if rejected {
             assert_rejected_with(
@@ -296,11 +297,12 @@ fn handler_assignments_do_not_keep_stale_callback_absence() {
 fn arm_local_mutations_do_not_escape_their_scope() {
     assert_accepted(&format!(
         "{EMPTY_GATE}\
-        type Pair = {{ gate: Gate<int> }}\nextern fn makeBox() -> Pair ![]\n\
+        type Pair = {{ gate: Gate<int> }}\n\
         effect Replace {{ replace: fn() -> Unit }}\n\
-        let answer = {{ mut gate = Open\n\
-            handle Replace {{ replace => {{ mut gate = Open\ngate = makeBox().gate }} }}\n\
-            perform Replace.replace()\nrunGate(gate) }}\n"
+        fn run(pair: Pair) = {{ mut gate = Open\n\
+            handle Replace {{ replace => {{ mut gate = Open\ngate = pair.gate }} }}\n\
+            perform Replace.replace()\nrunGate(gate) }}\n\
+        let answer = match Channel(1) {{ Success {{ value: ch }} => run(recv(ch)) Error {{ message: _ }} => false }}\n"
     ));
 }
 
@@ -310,8 +312,9 @@ fn appending_an_unmodelled_element_keeps_its_callback_unknown() {
         assert_rejected_with(
             &format!(
                 "{EMPTY_GATE}\
-            type Pair = {{ gate: Gate<int> }}\nextern fn makeBox() -> Pair\n\
-            let answers = mapList({operation}([Open], makeBox().gate), fn(gate) => runGate(gate))\n"
+            type Pair = {{ gate: Gate<int> }}\n\
+            fn run(pair: Pair) = mapList({operation}([Open], pair.gate), fn(gate) => runGate(gate))\n\
+            let answers = match Channel(1) {{ Success {{ value: ch }} => run(recv(ch)) Error {{ message: _ }} => [] }}\n"
             ),
             &["a function value is called whose effects cannot be tracked"],
         );
@@ -323,9 +326,12 @@ fn joining_function_returns_does_not_drop_an_opaque_callback_value() {
     assert_rejected_with(
         &format!(
             "{EMPTY_GATE}\
-        type Pair = {{ gate: Gate<int> }}\nextern fn makeBox() -> Pair\n\
-        fn choose(flag) = match flag {{ true => fn() => Open false => fn() => makeBox().gate }}\n\
-        print(runGate(choose(false)()))\n"
+        type Pair = {{ gate: Gate<int> }}\n\
+        fn run(pair: Pair) = {{\n\
+            fn choose(flag) = match flag {{ true => fn() => Open false => fn() => pair.gate }}\n\
+            print(runGate(choose(false)()))\n\
+        }}\n\
+        let _ = match Channel(1) {{ Success {{ value: ch }} => run(recv(ch)) Error {{ message: _ }} => Unit }}\n"
         ),
         &["a function value is called whose effects cannot be tracked"],
     );

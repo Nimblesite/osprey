@@ -393,6 +393,7 @@ fn check_data_contracts(
 pub(super) fn finish_data_contracts(checker: &mut Checker, program: &Program) {
     checker.validate_builtin_uses();
     checker.validate_discards();
+    checker.validate_extern_signatures(program);
     checker.errors.extend(crate::init_order::check(program));
 }
 

@@ -270,6 +270,8 @@ pub(crate) struct Codegen {
     pub(crate) symbolic: bool,
     /// The host adapter owns C import conversion for this module.
     pub(crate) import_abi: ImportAbi,
+    /// Target C calling convention for `extern` boundaries ([FFI-STRUCT-VALUE]).
+    pub(crate) c_abi: crate::c_struct::CAbi,
     /// The Perceus ownership ledger for the in-progress function
     /// [GC-ARC-PERCEUS] (see `crate::arc`).
     pub(crate) arc: crate::arc::ArcLedger,
@@ -364,6 +366,9 @@ impl Codegen {
 
     /// Build with inferred program types and explicit code generation options.
     pub(crate) fn with_options(prog: ProgramTypes, options: CodegenOptions) -> Codegen {
+        let c_abi = options
+            .c_abi
+            .unwrap_or_else(|| crate::c_struct::CAbi::host(options.target_layout));
         Codegen {
             externs: BTreeSet::new(),
             globals: Vec::new(),
@@ -391,9 +396,7 @@ impl Codegen {
             file_lambdas: HashMap::new(),
             application_caller: None,
             expression_type: None,
-            pointer_bytes: crate::meta::pointer_bytes_for(
-                options.target_layout != TargetLayout::Native,
-            ),
+            pointer_bytes: c_abi.pointer_bytes(),
             file_lambda_prefix: HashMap::new(),
             file_aliases: HashMap::new(),
             lambda_envs: HashMap::new(),
@@ -442,6 +445,7 @@ impl Codegen {
                 .then(crate::coverage::CoverageState::default),
             symbolic: options.symbolic,
             import_abi: options.import_abi,
+            c_abi,
             arc: crate::arc::ArcLedger::new(),
             ownership: crate::arc::OwnershipCheck::requested(),
             device: crate::gpu_device::DeviceState::default(),

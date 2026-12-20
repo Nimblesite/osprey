@@ -30,7 +30,10 @@ fn with_kernel_mode(options: CodegenOptions) -> Result<CodegenOptions> {
 }
 
 /// An executable exports only its entry point [CODEGEN-LINKAGE].
-fn compile_program_with_options(program: &Program, options: CodegenOptions) -> Result<String> {
+pub(crate) fn compile_program_with_options(
+    program: &Program,
+    options: CodegenOptions,
+) -> Result<String> {
     let options = CodegenOptions {
         linkage: Linkage::Executable,
         ..options

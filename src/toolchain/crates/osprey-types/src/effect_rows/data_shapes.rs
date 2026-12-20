@@ -20,6 +20,16 @@ pub(crate) struct DataTypes {
     declared: BTreeSet<String>,
 }
 
+impl DataTypes {
+    /// Whether `name` is a declared non-empty function-free record (such as an
+    /// FFI C value struct) whose values can never carry a closure or effect.
+    pub(super) fn is_data_record(&self, name: &str) -> bool {
+        self.fields
+            .get(name)
+            .is_some_and(|fields| !fields.is_empty())
+    }
+}
+
 /// Every declared type no value of which can hold a function, mapped to its
 /// field names (none for a union, whose values have no fields of their own).
 /// A generic type is never included: its parameter may be a function. A
@@ -148,7 +158,13 @@ fn builtin_data(name: &str) -> bool {
     crate::numeric::Numeric::of_name(name).is_some()
         || matches!(
             name,
-            names::BOOL | names::STRING | names::UNIT | names::LIST | names::MAP | names::RESULT
+            names::BOOL
+                | names::STRING
+                | names::UNIT
+                | names::PTR
+                | names::LIST
+                | names::MAP
+                | names::RESULT
         )
 }
 

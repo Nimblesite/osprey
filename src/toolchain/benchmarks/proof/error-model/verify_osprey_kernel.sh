@@ -137,6 +137,7 @@ MODULES = [
     ("LiteralCopyProofs", True),
     ("KnotProofs", True),
     ("TraitProofs", False),
+    ("FfiStructAbiProofs", False),
 ]
 on_disk = {str(p.relative_to(here))[:-5] for p in [*here.glob("*.lean"), *here.glob("probes/*.lean")]}
 missing = on_disk - {path for path, _ in MODULES}
@@ -627,6 +628,26 @@ mutant_cases = (
     + [(literal_copy_txt, "literal-copy-drops-suffix",
         "| [], rest => front ++ rest", "| [], _ => front",
         "sequential_stores_equal_copy", "the copy discards untouched slots")]
+    + [((here / "FfiStructAbiProofs.lean").read_text(), "ffi-alignup-skips-pad",
+        "if rem = 0 then offset else offset + (align - rem)",
+        "if rem = 0 then offset else offset",
+        "alignUp_mod_zero", "alignUp forgets padding bytes")]
+    + [((here / "FfiStructAbiProofs.lean").read_text(), "ffi-placed-overlaps",
+        "(off, sz, al) :: placedFields (off + sz) rest",
+        "(off, sz, al) :: placedFields off rest",
+        "placedFields_no_overlap", "placedFields omits field size and overlaps")]
+    + [((here / "FfiStructAbiProofs.lean").read_text(), "ffi-total-drops-tail-pad",
+        "alignUp (layoutEndOffset 0 fields) (layoutMaxAlign 1 fields)",
+        "layoutEndOffset 0 fields",
+        "layoutTotalSize_mod_align_zero", "layoutTotalSize omits tail alignment padding")]
+    + [((here / "FfiStructAbiProofs.lean").read_text(), "ffi-tsnode-passed-direct",
+        "else if totalSize <= 16 then .direct\n    else .indirectCopy",
+        "else if totalSize <= 16 then .direct\n    else .direct",
+        "ts_node_never_direct_param", "ARM64 passes >16B TSNode directly instead of indirect copy")]
+    + [((here / "FfiStructAbiProofs.lean").read_text(), "ffi-arm64-slot-underalloc",
+        "else if totalSize <= 8 then 8",
+        "else if totalSize <= 8 then totalSize",
+        "arm64_slot_covers_small_and_medium", "ARM64 small struct slot under-allocates i64 read")]
 )
 def check_mutant(item):
     src_txt, mname, old, new, theorem, why = item
