@@ -147,6 +147,7 @@ pub(crate) struct SourceCache {
 /// Dart files: each Dart library sees its package siblings (#760).
 #[derive(Debug)]
 struct Batch {
+    config: ProjectConfig,
     texts: Vec<(PathBuf, String)>,
     results: Vec<Result<SourceFile, Vec<ProjectError>>>,
 }
@@ -245,12 +246,16 @@ impl SourceCache {
                 Err(errors) => sources.errors.extend(errors),
             }
         }
-        let cached = self.batches.get(root).filter(|batch| batch.texts == texts);
+        let cached = self
+            .batches
+            .get(root)
+            .filter(|batch| batch.config == sources.config && batch.texts == texts);
         let results = if let Some(batch) = cached {
             batch.results.clone()
         } else {
             let results = osprey_project::parse_texts(texts.clone(), &sources.config);
             let batch = Batch {
+                config: sources.config.clone(),
                 texts,
                 results: results.clone(),
             };

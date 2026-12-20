@@ -349,3 +349,50 @@ fn dart_files_are_checked_only_through_the_projects_that_list_them() {
     }
     drop(std::fs::remove_dir_all(&repo));
 }
+
+fn dart_manifest_programs(
+    cache: &mut crate::project_sources::SourceCache,
+    uri: &str,
+) -> Result<Vec<Program>, String> {
+    let sources = cache
+        .load(uri, None, None)
+        .ok_or("project not found")?
+        .map_err(|errors| format!("{errors:?}"))?;
+    assert_eq!(sources.files.len(), 2, "{sources:?}");
+    assert!(sources.errors.is_empty(), "{sources:?}");
+    Ok(sources
+        .files
+        .into_iter()
+        .map(|source| source.program)
+        .collect())
+}
+
+fn dart_manifest_fixture() -> std::io::Result<PathBuf> {
+    let root =
+        std::env::temp_dir().join(format!("osprey-lsp-manifest-edit-{}", std::process::id()));
+    std::fs::create_dir_all(root.join("lib"))?;
+    std::fs::write(root.join("lib/main.dart"), "void main() { print(1); }\n")?;
+    std::fs::write(root.join("lib/other.dart"), "void main() { print(2); }\n")?;
+    Ok(root)
+}
+
+/// [LSP-WORKSPACE] Manifest edits must refresh a Dart batch even if every
+/// source file and its path stays unchanged.
+#[test]
+fn dart_project_reparses_unchanged_sources_after_the_manifest_entry_changes(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let root = dart_manifest_fixture()?;
+    let manifest = root.join("osprey.toml");
+    let uri = format!("file://{}", root.join("lib/main.dart").display());
+    let config = "[project]\nname = \"main\"\nsource_roots = [\"lib\"]\ndart_sources = [\"lib/main.dart\", \"lib/other.dart\"]\n";
+    std::fs::write(&manifest, format!("{config}entry = \"lib/main.dart\"\n"))?;
+    let mut cache = crate::project_sources::SourceCache::default();
+    let before = dart_manifest_programs(&mut cache, &uri)?;
+    std::fs::write(&manifest, format!("{config}entry = \"lib/other.dart\"\n"))?;
+    let after = dart_manifest_programs(&mut cache, &uri)?;
+    let fresh = dart_manifest_programs(&mut crate::project_sources::SourceCache::default(), &uri)?;
+    drop(std::fs::remove_dir_all(&root));
+    assert_ne!(before, fresh);
+    assert_eq!(after, fresh);
+    Ok(())
+}
