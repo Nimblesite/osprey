@@ -1,5 +1,5 @@
-// Attack: a list filled by an append loop (flat storage) must behave exactly like the same
-// list built element by element through the builder (trie), under every list operation.
+/// Attack: a list filled by an append loop (flat storage) must behave exactly like the same
+/// list built element by element through the builder (trie), under every list operation.
 fn fill(n, i, out) = match i < n {
     true => fill(n, satAdd(i, 1), listAppend(out, satSub(satMul(i, 7), 3)))
     false => out
@@ -41,7 +41,5 @@ fn each(ns, i) = match i < listLength(ns) {
     }
     false => 0
 }
-fn main() = {
-    let _ = each([0, 1, 2, 31, 32, 33, 63, 64, 65, 127, 128, 129, 255, 256, 257, 1023, 1024, 1025, 4095, 4096, 4097, 5000, 16385, 70000], 0)
-    print("done")
-}
+let _ = each([0, 1, 2, 31, 32, 33, 63, 64, 65, 127, 128, 129, 255, 256, 257, 1023, 1024, 1025, 4095, 4096, 4097, 5000, 16385, 70000], 0)
+print("done")

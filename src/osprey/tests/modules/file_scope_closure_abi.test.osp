@@ -1,5 +1,5 @@
-// [MODULES-FILE-SCOPE-BINDING] (#807) A global virtual call uses the ABI of
-// the lambda cell its initializer creates, including a lambda inside a block.
+/// [MODULES-FILE-SCOPE-BINDING] (#807) A global virtual call uses the ABI of
+/// the lambda cell its initializer creates, including a lambda inside a block.
 let wrapped = { fn(xs) => xs }
 let selected = match length(wrapped([0])) == 1 {
     true => { fn(xs) => xs }
@@ -9,4 +9,4 @@ let selected = match length(wrapped([0])) == 1 {
 fn width(xs: List<int>) = length(wrapped(xs))
 fn selectedWidth(xs: List<int>) = length(selected(xs))
 
-fn main() = print("${width([])} ${width([1])} ${width([1, 2, 3])} ${width(toList(range(0, 65)))}\n${selectedWidth([])} ${selectedWidth([1, 2, 3])}")
+print("${width([])} ${width([1])} ${width([1, 2, 3])} ${width(toList(range(0, 65)))}\n${selectedWidth([])} ${selectedWidth([1, 2, 3])}")

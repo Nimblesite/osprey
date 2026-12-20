@@ -1,4 +1,4 @@
-// [OPT-LOOP-RECORD-SPLIT] (#565) The Default twin of loop_record_spellings.test.ospml.
+/// [OPT-LOOP-RECORD-SPLIT] (#565) The Default twin of loop_record_spellings.test.ospml.
 type Filter = { x1: float, x2: float, y1: float, y2: float, sum: float }
 type Pair = { left: int, right: int }
 

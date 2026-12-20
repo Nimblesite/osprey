@@ -1,7 +1,7 @@
-// [OPT-LOOP-RECORD-SPLIT] (#565) A file-scope binding named foldList replaces
-// the builtin for the whole program: a fold whose step builds a record of
-// numbers is still the user's function, so it is never written out as a loop.
-// The user's foldList answers its seed untouched, on every list.
+/// [OPT-LOOP-RECORD-SPLIT] (#565) A file-scope binding named foldList replaces
+/// the builtin for the whole program: a fold whose step builds a record of
+/// numbers is still the user's function, so it is never written out as a loop.
+/// The user's foldList answers its seed untouched, on every list.
 type State = { sum: int, last: int, steps: int }
 
 let foldList = fn(_xs, seed, _step) => seed

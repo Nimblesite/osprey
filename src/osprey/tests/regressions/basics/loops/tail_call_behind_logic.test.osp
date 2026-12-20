@@ -1,5 +1,5 @@
-// [OPT-TAIL-SHORT-CIRCUIT] A self-call behind `||` and `&&` runs as a loop: three million steps
-// deep, with the same answers as the released compiler at every size, stop point and operator mix.
+/// [OPT-TAIL-SHORT-CIRCUIT] A self-call behind `||` and `&&` runs as a loop: three million steps
+/// deep, with the same answers as the released compiler at every size, stop point and operator mix.
 fn fine(x) = x < 1000000.0 && x > -1000000.0
 fn inRange(xs, i, n) = i >= n || fine(listGet(xs, i) ?: 0.0) && inRange(xs, satAdd(i, 1), n)
 fn anyOver(xs, i, limit) = i < listLength(xs) && ((listGet(xs, i) ?: 0.0) > limit || anyOver(xs, satAdd(i, 1), limit))
@@ -23,8 +23,6 @@ fn each(sizes, i) = match i < listLength(sizes) {
     }
     false => 0
 }
-fn main() = {
-    let _ = each([0, 1, 2, 31, 32, 33, 255, 256, 257, 1025, 70000], 0)
-    let deep = samples(3000000, 2999999)
-    print("deep ${inRange(deep, 0, 3000000)} ${inRange(deep, 0, 2999999)} ${anyOver(deep, 0, 1000.0)} ${countdown(3000000)} ${countdown(-1)}")
-}
+let _ = each([0, 1, 2, 31, 32, 33, 255, 256, 257, 1025, 70000], 0)
+let deep = samples(3000000, 2999999)
+print("deep ${inRange(deep, 0, 3000000)} ${inRange(deep, 0, 2999999)} ${anyOver(deep, 0, 1000.0)} ${countdown(3000000)} ${countdown(-1)}")

@@ -1,5 +1,5 @@
-// [OPT-FOLD-FILTER-FUSION] A fold over a filtered list gives the same answer fused or not:
-// tests on fields, closed-over values, names shared with the step, and tests left unfused.
+/// [OPT-FOLD-FILTER-FUSION] A fold over a filtered list gives the same answer fused or not:
+/// tests on fields, closed-over values, names shared with the step, and tests left unfused.
 type Note = { at: int, key: int, loud: float }
 type Tally = { hits: int, keys: int, level: float }
 fn notes(n) = toList(map(range(0, n), fn(i) => Note { at: bitAnd(i, 7), key: satAdd(40, bitAnd(satMul(i, 5), 31)), loud: toFloat(bitAnd(i, 3)) * 0.25 }))
@@ -25,7 +25,5 @@ fn each(sizes, i) = match i < listLength(sizes) {
     }
     false => 0
 }
-fn main() = {
-    let _ = each([0, 1, 2, 7, 8, 9, 31, 32, 33, 100, 1000, 5000], 0)
-    print("done")
-}
+let _ = each([0, 1, 2, 7, 8, 9, 31, 32, 33, 100, 1000, 5000], 0)
+print("done")

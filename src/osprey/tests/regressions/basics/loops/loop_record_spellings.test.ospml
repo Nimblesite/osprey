@@ -1,6 +1,6 @@
-// [OPT-LOOP-RECORD-SPLIT] (#565) The ML spelling of a loop that threads a record of numbers
-// through its steps: constructor arguments by name, a step that hands the record on unchanged,
-// two records in one loop, and a record that is stored on every step.
+(** [OPT-LOOP-RECORD-SPLIT] (#565) The ML spelling of a loop that threads a record of numbers
+    through its steps: constructor arguments by name, a step that hands the record on unchanged,
+    two records in one loop, and a record that is stored on every step. *)
 type Filter =
     x1 : float
     x2 : float

@@ -1,6 +1,6 @@
-// [OPT-LOOP-RECORD-SPLIT] (#565) A loop that threads a record of numbers through its steps
-// computes what the same loop over separate values does, however the record is built, read,
-// handed on, updated, returned, shadowed or captured.
+/// [OPT-LOOP-RECORD-SPLIT] (#565) A loop that threads a record of numbers through its steps
+/// computes what the same loop over separate values does, however the record is built, read,
+/// handed on, updated, returned, shadowed or captured.
 type Filter = { x1: float, x2: float, y1: float, y2: float, sum: float }
 type Tally = { count: int, total: int, seen: bool }
 type Named = { label: string, hits: int }
@@ -8,7 +8,7 @@ type Pair = { left: int, right: int }
 
 fn wave(i) = toFloat(satSub(bitAnd(satMul(i, 37), 255), 128)) * 0.0078125
 
-// Every field rebuilt by a constructor; the record is returned whole at the end.
+/// Every field rebuilt by a constructor; the record is returned whole at the end.
 fn biquad(i, n, s) = match i < n {
     true => {
         let x = wave(i)
@@ -18,7 +18,7 @@ fn biquad(i, n, s) = match i < n {
     false => s
 }
 
-// Record update syntax, a branch that hands the record on unchanged, mixed int and bool fields.
+/// Record update syntax, a branch that hands the record on unchanged, mixed int and bool fields.
 fn tally(i, n, t: Tally) = match i < n {
     true => match bitAnd(i, 3) == 0 {
         true => tally(satAdd(i, 1), n, t)
@@ -27,20 +27,20 @@ fn tally(i, n, t: Tally) = match i < n {
     false => t
 }
 
-// The record handed to another function and read through a helper on every step.
+/// The record handed to another function and read through a helper on every step.
 fn weigh(t: Tally) = satAdd(satMul(t.count, 2), t.total)
 fn audited(i, n, t, acc) = match i < n {
     true => audited(satAdd(i, 1), n, Tally { count: satAdd(t.count, 1), total: satAdd(t.total, weigh(t)), seen: t.seen }, satAdd(acc, weigh(t)))
     false => satAdd(acc, t.total)
 }
 
-// Two record parameters in one loop, each rebuilt from the other.
+/// Two record parameters in one loop, each rebuilt from the other.
 fn swap(i, a, b) = match i < 5 {
     true => swap(satAdd(i, 1), Pair { left: b.right, right: satAdd(a.left, i) }, Pair { left: satAdd(a.right, 1), right: b.left })
     false => satAdd(satAdd(satMul(a.left, 1000), satMul(a.right, 100)), satAdd(satMul(b.left, 10), b.right))
 }
 
-// A lambda that captures the record, and a list that stores every version of it.
+/// A lambda that captures the record, and a list that stores every version of it.
 fn snapshots(i, p, kept) = match i < 4 {
     true => snapshots(satAdd(i, 1), Pair { left: satAdd(p.left, 1), right: satMul(p.right, 2) }, listAppend(kept, p))
     false => join(toList(map(range(0, listLength(kept)), fn(k) => match listGet(kept, k) {
@@ -56,7 +56,7 @@ fn scaled(i, p) = match i < 3 {
     false => satAdd(satMul(p.left, 1000), p.right)
 }
 
-// A local binding that shadows the record parameter, and a pattern that does.
+/// A local binding that shadows the record parameter, and a pattern that does.
 fn shadowed(i, p) = match i < 3 {
     true => {
         let next = Pair { left: satAdd(p.left, 1), right: p.right }
@@ -66,8 +66,8 @@ fn shadowed(i, p) = match i < 3 {
     false => satAdd(satMul(p.left, 100), p.right)
 }
 
-// Fields written out of layout order, a record with a managed field, and a self-call that is
-// not the last thing a step does: none is split, all still compute the same values.
+/// Fields written out of layout order, a record with a managed field, and a self-call that is
+/// not the last thing a step does: none is split, all still compute the same values.
 fn reordered(i, p) = match i < 4 {
     true => reordered(satAdd(i, 1), Pair { right: satAdd(p.left, p.right), left: p.right })
     false => satAdd(satMul(p.left, 100), p.right)
@@ -81,8 +81,8 @@ fn depth(i, p) = match i < 4 {
     false => p.left
 }
 
-// One branch builds the record and the other takes it from a helper: three million steps in
-// constant stack, so both self-calls stay jumps of one loop.
+/// One branch builds the record and the other takes it from a helper: three million steps in
+/// constant stack, so both self-calls stay jumps of one loop.
 fn bump(p: Pair) = Pair { left: satAdd(p.left, 2), right: p.right }
 fn mixed(i, n, p) = match i < n {
     true => match bitAnd(i, 1) == 0 {
@@ -92,17 +92,15 @@ fn mixed(i, n, p) = match i < n {
     false => p
 }
 
-fn main() = {
-    let f = biquad(0, 100000, Filter { x1: 0.0, x2: 0.0, y1: 0.0, y2: 0.0, sum: 0.0 })
-    print("biquad ${round(f.sum * 1000.0)} ${round(f.x1 * 1000.0)} ${round(f.x2 * 1000.0)} ${round(f.y1 * 1000000.0)} ${round(f.y2 * 1000000.0)}")
-    let none = biquad(5, 5, Filter { x1: 1.5, x2: 2.5, y1: 3.5, y2: 4.5, sum: 5.5 })
-    print("biquad none ${none.x1} ${none.x2} ${none.y1} ${none.y2} ${none.sum}")
-    let t = tally(0, 1000, Tally { count: 0, total: 0, seen: false })
-    let idle = tally(0, 1, Tally { count: 7, total: 9, seen: false })
-    let audit = "${audited(0, 12, Tally { count: 1, total: 2, seen: true }, 0)} ${audited(3, 3, Tally { count: 1, total: 2, seen: true }, 40)}"
-    let swapped = swap(0, Pair { left: 1, right: 2 }, Pair { left: 3, right: 4 })
-    let kept = snapshots(0, Pair { left: 1, right: 1 }, [])
-    print("tally ${t.count} ${t.total} ${t.seen} | ${idle.count} ${idle.total} ${idle.seen}\naudited ${audit}\nswap ${swapped}\nsnapshots ${kept}\nscaled ${scaled(0, Pair { left: 1, right: 2 })} shadowed ${shadowed(0, Pair { left: 1, right: 2 })}")
-    let deep = mixed(0, 3000000, Pair { left: 0, right: 0 })
-    print("mixed ${deep.left} ${deep.right}\nreordered ${reordered(0, Pair { left: 1, right: 2 })} named ${named(0, Named { label: "a", hits: 0 })} depth ${depth(0, Pair { left: 10, right: 0 })}")
-}
+let f = biquad(0, 100000, Filter { x1: 0.0, x2: 0.0, y1: 0.0, y2: 0.0, sum: 0.0 })
+print("biquad ${round(f.sum * 1000.0)} ${round(f.x1 * 1000.0)} ${round(f.x2 * 1000.0)} ${round(f.y1 * 1000000.0)} ${round(f.y2 * 1000000.0)}")
+let none = biquad(5, 5, Filter { x1: 1.5, x2: 2.5, y1: 3.5, y2: 4.5, sum: 5.5 })
+print("biquad none ${none.x1} ${none.x2} ${none.y1} ${none.y2} ${none.sum}")
+let t = tally(0, 1000, Tally { count: 0, total: 0, seen: false })
+let idle = tally(0, 1, Tally { count: 7, total: 9, seen: false })
+let audit = "${audited(0, 12, Tally { count: 1, total: 2, seen: true }, 0)} ${audited(3, 3, Tally { count: 1, total: 2, seen: true }, 40)}"
+let swapped = swap(0, Pair { left: 1, right: 2 }, Pair { left: 3, right: 4 })
+let kept = snapshots(0, Pair { left: 1, right: 1 }, [])
+print("tally ${t.count} ${t.total} ${t.seen} | ${idle.count} ${idle.total} ${idle.seen}\naudited ${audit}\nswap ${swapped}\nsnapshots ${kept}\nscaled ${scaled(0, Pair { left: 1, right: 2 })} shadowed ${shadowed(0, Pair { left: 1, right: 2 })}")
+let deep = mixed(0, 3000000, Pair { left: 0, right: 0 })
+print("mixed ${deep.left} ${deep.right}\nreordered ${reordered(0, Pair { left: 1, right: 2 })} named ${named(0, Named { label: "a", hits: 0 })} depth ${depth(0, Pair { left: 10, right: 0 })}")

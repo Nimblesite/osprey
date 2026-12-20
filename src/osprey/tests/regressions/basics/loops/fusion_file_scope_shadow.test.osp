@@ -1,7 +1,7 @@
-// [OPT-FOLD-FILTER-FUSION] [OPT-FOLD-MAP-FUSION] [OPT-FILTER-LENGTH-FUSION] (#565)
-// File-scope bindings named filterList and mapList replace the builtins for
-// the whole program, so no pipeline below may be fused into one pass: each
-// answer is what the user's own functions give, on every size.
+/// [OPT-FOLD-FILTER-FUSION] [OPT-FOLD-MAP-FUSION] [OPT-FILTER-LENGTH-FUSION] (#565)
+/// File-scope bindings named filterList and mapList replace the builtins for
+/// the whole program, so no pipeline below may be fused into one pass: each
+/// answer is what the user's own functions give, on every size.
 let filterList = fn(xs, _keep) => xs
 let mapList = fn(xs, _f) => xs
 
