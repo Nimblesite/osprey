@@ -187,6 +187,25 @@ let ok = osprey_ffi_write_capture(items, 1, second)
 let badEnd = osprey_ffi_write_capture(items, 2, second)
 let badNegW = osprey_ffi_write_capture(items, -1, second)
 let badStrideW = osprey_ffi_write_capture(cell, 0, second)
+// [FFI-CHECKED-MEMORY] read copies an element out; borrow copies one from a
+// live array whose count the caller states, and may narrow it.
+let copies = "${show(osprey_ffi_read_capture(items, 0))} ${show(osprey_ffi_read_capture(items, 1))} ${show(osprey_ffi_borrow_capture(items, 2, 1))} ${show(osprey_ffi_borrow_capture(items, 1, 0))}"
+// A refused write returns false and leaves the array unchanged.
+let unchanged = "${show(osprey_ffi_read_capture(items, 0))}|${show(osprey_ffi_read_capture(items, 1))}"
+// A negative index, an index at or beyond the count, a null address, an
+// unrepresentable span and a bound enlarging the allocation each fail.
+let reads = "${show(osprey_ffi_read_capture(items, -1))} ${show(osprey_ffi_read_capture(items, 2))} ${show(osprey_ffi_read_capture(items, 9223372036854775807))} ${show(osprey_ffi_read_capture(nil, 0))}"
+let borrows = "${show(osprey_ffi_borrow_capture(items, 1, 1))} ${show(osprey_ffi_borrow_capture(items, 2, -1))} ${show(osprey_ffi_borrow_capture(items, 0, 0))} ${show(osprey_ffi_borrow_capture(items, 4611686018427387904, 0))} ${show(osprey_ffi_borrow_capture(items, 3, 0))}"
+// A whole record replaces an element and reads back exactly; its copied
+// pointer field still borrows `cell`, whose value reads through it.
+let replaced = osprey_ffi_write_capture(items, 0, second)
+let pointee = match osprey_ffi_read_capture(items, 0) {
+    Success { value: c } => osprey_ffi_read_offset(c.data, 0) ?: 0
+    Error { message: _ } => 0
+}
+print("${copies} ${unchanged}")
+print("${reads} ${borrows}")
+print("${replaced} ${show(osprey_ffi_read_capture(items, 0))} ${pointee}")
 let fItems = osprey_ffi_free(items)
 let uafRead = show(osprey_ffi_read_capture(items, 0))
 let uafWrite = osprey_ffi_write_capture(items, 0, second)
@@ -196,6 +215,9 @@ print("${show(osprey_ffi_borrow_capture(nil, 1, 0))} ${show(osprey_ffi_read_capt
 "#,
     );
     let expected = concat!(
+        "16843009:9:3:1 7:65535:4:0 7:65535:4:0 16843009:9:3:1 16843009:9:3:1|7:65535:4:0\n",
+        "exact-err exact-err exact-err exact-err exact-err exact-err exact-err exact-err exact-err\n",
+        "true 7:65535:4:0 16843009\n",
         "true false false false 1 1 1\n",
         "exact-err exact-err 0 exact-err false -1 0 0\n",
     );
