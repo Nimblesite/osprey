@@ -35,7 +35,7 @@ The callback prints output and exit events. The final line reports the status re
 
 ## Without a shell (`spawnArgv` and `runArgv`)
 
-`spawnArgv(program, args, cwd, stdio, callback)` starts `program` directly with `args` and no shell, inside `cwd` (`""` keeps the current directory), and returns a handle that `awaitProcess`, `killProcess` and `cleanupProcess` accept. Use `"null"` for any stream, `"<path"` for stdin, and `"pipe"` or `">path"` for stdout and stderr. File paths are relative to the caller's working directory. Output files must be new, and spawning fails if a file already exists at the requested output path.
+`spawnArgv(program, args, cwd, stdio, callback)` starts `program` directly with `args` and no shell, inside `cwd` (`""` keeps the current directory), and returns a handle that `awaitProcess`, `killProcess` and `cleanupProcess` accept. The three `stdio` entries control stdin, stdout and stderr in that order. Use `"null"` for any stream, `"<path"` for stdin, and `"pipe"` or `">path"` for stdout and stderr. Relative paths resolve from the caller's working directory. Output files must be new, and spawning fails if a file already exists at the requested output path.
 
 `runArgv(program, args, cwd)` runs `program` directly without a shell, waits until it exits without hanging on escaped grandchildren, and returns a capture handle read via `runStatus`, `runSignal`, `runStdout` and `runStderr`, then released once with `runFree`. `runStatus` returns `Success(code)` for normal exits and `Error` when a signal ended the run; `runSignal` returns `Success(0)` for normal exits or `Success(N)` for signal `N`.
 
