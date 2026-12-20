@@ -37,9 +37,15 @@ fn tailCarried(xs, i, acc) =
     }
   }
 
+fn earlier(xs, dist) = listGet(xs, wrapSub(listLength(xs), dist)) ?: 0
+
+fn predictRow(seed, n) =
+  fold(range(0, n), seed, fn(out, x) => listAppend(out, wrapAdd(x, earlier(out, 1))))
+
 fn main() = {
   let ys = tailGrowList([10, 20], 2)
   let s = tailSumList(ys, 0, 0)
   let c = tailCarried(ys, 0, 0)
-  wrapAdd(s, c)
+  let p = predictRow(ys, 1)
+  wrapAdd(wrapAdd(s, c), listLength(p))
 }

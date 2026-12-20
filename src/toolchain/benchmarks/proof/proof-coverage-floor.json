@@ -1,6 +1,6 @@
 {
-  "all": 7.26,
-  "ir": 42.58,
+  "all": 7.30,
+  "ir": 42.74,
   "ir_proved": [
     "src/osprey/examples/proof/safety/bounded_intervals (--memory=arc) :: __osp_13x626f756e6465645f70726f6f66_11x70726f6265436f76657273",
     "src/osprey/examples/proof/safety/bounded_intervals (--memory=arc) :: __osp_13x626f756e6465645f70726f6f66_8x70726f6265416464",
@@ -33,7 +33,9 @@
     "src/osprey/examples/proof/safety/deadline_poll.osp (--memory=arc) :: timedBoxed",
     "src/osprey/examples/proof/safety/deadline_poll.osp (--memory=arc) :: timedSpin",
     "src/osprey/examples/proof/safety/tco_and_inline.osp (--memory=arc) :: checkPos",
+    "src/osprey/examples/proof/safety/tco_and_inline.osp (--memory=arc) :: earlier",
     "src/osprey/examples/proof/safety/tco_and_inline.osp (--memory=arc) :: main",
+    "src/osprey/examples/proof/safety/tco_and_inline.osp (--memory=arc) :: predictRow",
     "src/osprey/examples/proof/safety/tco_and_inline.osp (--memory=arc) :: tailCarried",
     "src/osprey/examples/proof/safety/tco_and_inline.osp (--memory=arc) :: tailGrowList",
     "src/osprey/examples/proof/safety/tco_and_inline.osp (--memory=arc) :: tailSumList",
