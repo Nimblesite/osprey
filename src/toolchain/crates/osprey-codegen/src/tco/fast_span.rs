@@ -449,6 +449,7 @@ fn install_tail_state(
         varying: prep.varying.clone(),
         invariants: prep.invariants.clone(),
         wasm_remainder: prep.wasm_remainder.clone(),
+        non_tail_self_ref: prep.non_tail_self_ref,
     };
     cg.tail = TailState {
         active: Some(state),

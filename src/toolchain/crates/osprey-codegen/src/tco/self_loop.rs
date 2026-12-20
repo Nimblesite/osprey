@@ -68,6 +68,7 @@ pub(super) struct PreparedSelfTco {
     pub(super) invariants: Vec<(usize, String)>,
     pub(super) wasm_remainder: Option<String>,
     pub(super) write_candidates: Vec<WriteCandidate>,
+    pub(super) non_tail_self_ref: bool,
 }
 
 /// Result of attempting self-tail-call lowering for a function body.
@@ -102,6 +103,7 @@ pub(crate) struct SelfTailLoop {
     pub(crate) varying: Vec<VaryingParam>,
     pub(crate) invariants: Vec<(usize, String)>,
     pub(crate) wasm_remainder: Option<String>,
+    pub(crate) non_tail_self_ref: bool,
 }
 
 impl SelfTailLoop {
@@ -151,14 +153,7 @@ pub(crate) fn try_lower_self_tco<R>(
         )?;
         return Ok(SelfTcoOutcome::FastSpan(ret));
     }
-    drop(enter_loop_header(
-        cg,
-        &prep.name,
-        prep.param_names,
-        prep.varying,
-        prep.invariants,
-        prep.wasm_remainder,
-    ));
+    drop(enter_loop_header(cg, prep));
     Ok(SelfTcoOutcome::Standard)
 }
 
@@ -174,7 +169,11 @@ fn prepare_self_tco(cg: &mut Codegen, input: &SelfTcoInput<'_>) -> Option<Prepar
         return None;
     }
     let param_names: Vec<String> = parameters.iter().map(|p| p.name.clone()).collect();
-    let (is_varying, view_only) = scan_self_tail(cg, name, &param_names, body)?;
+    let super::scan::SelfTailScan {
+        varying: is_varying,
+        view_only,
+        non_tail_self_ref,
+    } = scan_self_tail(cg, name, &param_names, body)?;
     if takes_list_literal(param_sig, &is_varying) {
         return None;
     }
@@ -224,6 +223,7 @@ fn prepare_self_tco(cg: &mut Codegen, input: &SelfTcoInput<'_>) -> Option<Prepar
         invariants,
         wasm_remainder,
         write_candidates,
+        non_tail_self_ref,
     })
 }
 
@@ -273,32 +273,26 @@ fn ownership_allows_varying(
         })
 }
 
-fn enter_loop_header(
-    cg: &mut Codegen,
-    name: &str,
-    param_names: Vec<String>,
-    varying: Vec<VaryingParam>,
-    invariants: Vec<(usize, String)>,
-    wasm_remainder: Option<String>,
-) -> SelfTailLoop {
+fn enter_loop_header(cg: &mut Codegen, prep: PreparedSelfTco) -> SelfTailLoop {
     let loop_label = cg.fresh_label();
     cg.emit(format!("br label %{loop_label}"));
     cg.enter_loop(&loop_label);
     cg.start_block(&loop_label);
     crate::arc::push_frame(cg, crate::arc::FrameKind::Scope);
     let loop_frame_depth = cg.arc.frame_depth();
-    drop(load_varying_params(cg, &varying));
-    if crate::effects::fn_needs_deadline_poll(cg, name) {
+    drop(load_varying_params(cg, &prep.varying));
+    if crate::effects::fn_needs_deadline_poll(cg, &prep.name) {
         crate::effects::emit_deadline_poll(cg);
     }
     let state = SelfTailLoop {
-        name: name.to_owned(),
-        param_names,
+        name: prep.name,
+        param_names: prep.param_names,
         loop_label,
         loop_frame_depth,
-        varying,
-        invariants,
-        wasm_remainder,
+        varying: prep.varying,
+        invariants: prep.invariants,
+        wasm_remainder: prep.wasm_remainder,
+        non_tail_self_ref: prep.non_tail_self_ref,
     };
     cg.tail = TailState {
         active: Some(state.clone()),

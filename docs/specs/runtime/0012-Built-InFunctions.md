@@ -1457,6 +1457,7 @@ The record is a prelude unit of its own, attached beside every list read. A prog
 A string list bound to a name — the result of `lines`, `words` or `split` — is settled into the runtime representation once, at the binding, so every `listGet` on the bound name is a constant-time read and never a copy of the list.
 
 A loop that reads a list defined before it remembers the 32-element chunk it last read, so reading neighbouring elements does not look the chunk up again (#617).
+In ownership mode, a function that also recurses outside tail position uses ordinary list reads to keep cursor scratch space out of each recursive stack frame ([OPT-TAIL-SHORT-CIRCUIT]).
 
 #### `listPrepend(list: List<T>, value: T) -> List<T>` — [BUILTIN-LIST-PREPEND]
 Returns a list with `value` at the front. The result shares the original list's storage and the cost is amortised constant, so building a list by repeated prepends, or rebuilding one element by element through `[head, ...tail]`, takes time linear in its length.

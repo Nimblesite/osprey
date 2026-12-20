@@ -41,6 +41,17 @@ pub(crate) fn read(cg: &mut Codegen, list: &Value, index: &str) -> (String, Stri
 /// before is entered — or on the current loop for an append-only `fold`
 /// accumulator whose cursors are invalidated when `next != prev` (#619).
 fn cursor(cg: &mut Codegen, list: &str) -> Option<ReadCursor> {
+    // The cold-path scratch escapes to C. Avoid paying for it in every
+    // native stack frame when some recursive calls still need a frame.
+    if cg.ownership.on
+        && cg
+            .tail
+            .active
+            .as_ref()
+            .is_some_and(|loop_| loop_.non_tail_self_ref)
+    {
+        return None;
+    }
     if let Some(header) = cg.loop_after_definition(list) {
         return Some(alloc_cursor(cg, &header));
     }

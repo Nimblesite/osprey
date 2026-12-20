@@ -48,7 +48,13 @@ pub(super) fn match_call_args<'a>(
         .collect()
 }
 
-/// Scan `body` for tail-position self-calls; returns `Some((varying, view_only))`
+pub(super) struct SelfTailScan {
+    pub(super) varying: Vec<bool>,
+    pub(super) view_only: Vec<bool>,
+    pub(super) non_tail_self_ref: bool,
+}
+
+/// Scan `body` for tail-position self-calls; returns `Some`
 /// when at least one self-tail call exists. `view_only[i]` is true when every
 /// self-tail call passes either parameter `i` itself or a `...rest` pattern tail
 /// derived directly from parameter `i`.
@@ -57,15 +63,18 @@ pub(super) fn scan_self_tail(
     name: &str,
     param_names: &[String],
     body: &Expr,
-) -> Option<(Vec<bool>, Vec<bool>)> {
+) -> Option<SelfTailScan> {
     let mut scan = TailScan::new(cg, name, param_names);
     let views: Vec<BTreeSet<String>> = param_names
         .iter()
         .map(|p| BTreeSet::from([p.clone()]))
         .collect();
     scan.visit(body, &BTreeSet::new(), &views);
-    scan.found_tail_call
-        .then_some((scan.varying, scan.view_only))
+    scan.found_tail_call.then_some(SelfTailScan {
+        varying: scan.varying,
+        view_only: scan.view_only,
+        non_tail_self_ref: scan.non_tail_self_ref,
+    })
 }
 
 struct TailScan<'a> {
@@ -73,6 +82,7 @@ struct TailScan<'a> {
     name: &'a str,
     param_names: &'a [String],
     found_tail_call: bool,
+    non_tail_self_ref: bool,
     varying: Vec<bool>,
     view_only: Vec<bool>,
     visited_helpers: BTreeSet<String>,
@@ -85,6 +95,7 @@ impl<'a> TailScan<'a> {
             name,
             param_names,
             found_tail_call: false,
+            non_tail_self_ref: false,
             varying: vec![false; param_names.len()],
             view_only: vec![true; param_names.len()],
             visited_helpers: BTreeSet::new(),
@@ -107,7 +118,15 @@ impl<'a> TailScan<'a> {
                 arguments,
                 named_arguments,
             } => self.visit_call(function, arguments, named_arguments, shadowed, views),
-            _ => {}
+            _ => self.record_non_tail_expr(expr),
+        }
+    }
+
+    fn record_non_tail_expr(&mut self, expr: &Expr) {
+        if !self.non_tail_self_ref {
+            let mut free = BTreeSet::new();
+            osprey_ast::freevars::free_idents(expr, &mut free);
+            self.non_tail_self_ref = free.contains(self.name);
         }
     }
 
@@ -118,6 +137,11 @@ impl<'a> TailScan<'a> {
         shadowed: &BTreeSet<String>,
         views: &[BTreeSet<String>],
     ) {
+        if !self.non_tail_self_ref {
+            let mut free = BTreeSet::new();
+            osprey_ast::freevars::free_idents_of_stmts(stmts, None, &mut free);
+            self.non_tail_self_ref = free.contains(self.name);
+        }
         let mut inner = shadowed.clone();
         let mut next_views = views.to_vec();
         for stmt in stmts {
@@ -141,6 +165,7 @@ impl<'a> TailScan<'a> {
         shadowed: &BTreeSet<String>,
         views: &[BTreeSet<String>],
     ) {
+        self.record_non_tail_expr(value);
         let scrut = match unwrap_block(value) {
             Expr::Identifier(id) if !shadowed.contains(id) => Some(id.as_str()),
             _ => None,
@@ -212,6 +237,13 @@ impl<'a> TailScan<'a> {
         if callee_ident(function) == Some(self.name) {
             self.record_self_call(arguments, named_arguments, shadowed, views);
         } else {
+            self.record_non_tail_expr(function);
+            for expr in arguments
+                .iter()
+                .chain(named_arguments.iter().map(|arg| &arg.value))
+            {
+                self.record_non_tail_expr(expr);
+            }
             self.visit_inline_helper_tail(function, arguments, named_arguments, shadowed);
         }
     }
@@ -227,6 +259,9 @@ impl<'a> TailScan<'a> {
             return;
         };
         self.found_tail_call = true;
+        for arg in &args {
+            self.record_non_tail_expr(arg);
+        }
         for (i, (param, arg)) in self.param_names.iter().zip(args).enumerate() {
             let same = !shadowed.contains(param)
                 && matches!(unwrap_block(arg), Expr::Identifier(id) if id == param);
