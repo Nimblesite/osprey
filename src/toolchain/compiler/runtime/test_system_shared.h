@@ -13,9 +13,6 @@
 
 #include "collection_runtime.h"
 
-// Builds a List<string> from a NULL-terminated array of C strings.
-OspreyList *pc_args_list(const char *const *items);
-
 // Everything capture_handler saw since the last capture_reset.
 typedef struct {
   char out[4096];

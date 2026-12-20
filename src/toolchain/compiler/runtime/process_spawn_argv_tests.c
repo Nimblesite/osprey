@@ -18,6 +18,7 @@
 #include <unistd.h>
 
 #include "io_error.h"
+#include "test_process_args.h"
 #include "memory_hooks.h"
 #include "test_system_shared.h"
 

@@ -28,6 +28,7 @@
 
 #include "collection_runtime.h"
 #include "io_error.h"
+#include "test_process_args.h"
 #include "memory_hooks.h"
 #include "string_runtime.h"
 

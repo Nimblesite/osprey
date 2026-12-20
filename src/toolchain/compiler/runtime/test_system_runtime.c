@@ -163,19 +163,6 @@ void capture_handler(int64_t process_id, int64_t event_type, char *data) {
   pthread_mutex_unlock(&g_capture.mutex);
 }
 
-OspreyList *pc_args_list(const char *const *items) {
-  OspreyListBuilder *b = osprey_list_builder_new_of(1);
-  assert(b != NULL);
-  for (size_t i = 0; items[i] != NULL; i++) {
-    char *copy = osp_host_string_copy(items[i]);
-    assert(copy != NULL);
-    osprey_list_builder_push_of(b, (int64_t)(intptr_t)copy, 1);
-  }
-  OspreyList *list = osprey_list_builder_seal(b);
-  assert(list != NULL);
-  return list;
-}
-
 // Runs one command to completion under capture_handler and asserts the full
 // contract: await's result, the exact captured bytes on both streams, a
 // single exit event, and the handler-observed exit code.
