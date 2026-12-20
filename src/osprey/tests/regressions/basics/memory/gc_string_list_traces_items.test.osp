@@ -1,42 +1,49 @@
-/// [GC-TRACE-CONSERVATIVE] `split`, `lines`, and `words` store their heap
-/// string pointers inside an `OSP_MEM_RAW` `char*[]` array (`osp_string_list.items`).
-/// Stamping `GC_LEAF` on `OSP_MEM_RAW` caused tracing GC to sweep those strings
-/// while the list was still live (UAF). Every element must survive heavy GC churn
+/// [GC-TRACE-CONSERVATIVE] `split`, `lines`, and `words` store each piece's heap
+/// string pointer in an `OSP_MEM_RAW` `char*[]` array (`osp_string_list.items`)
+/// while they cut. Allocating piece k+1 can collect, and pieces 0..k are then
+/// reachable ONLY through that array, so stamping `GC_LEAF` on `OSP_MEM_RAW`
+/// (dea1eed38) swept them mid-cut and later pieces reused their cells (UAF).
+/// Each text is over the collector's 4 MiB floor, so a collection lands inside
+/// the cut; every kind × piece width must rejoin to its exact source text,
 /// identically under `--memory=gc` and `--memory=arc`.
 
-fn churn(n, acc) =
-    if n <= 0 {
-        acc
+fn piece(n, width) = "${n}-${repeat("x", width) ?: ""}"
+
+fn sepOf(kind) = if kind == 0 { "," } else { if kind == 1 { "\n" } else { " " } }
+
+fn fits(parts, sep, text, count) = length(parts) == count && join(parts, sep) == text
+
+fn cutFits(kind, text, count) =
+    if kind == 0 {
+        fits(split(text, ",") ?: [], ",", text, count)
     } else {
-        let junk = "junk-payload-padding-0123456789-${n}"
-        churn(wrapSub(n, 1), satAdd(acc, length(junk)))
+        if kind == 1 { fits(lines(text), "\n", text, count) } else { fits(words(text), " ", text, count) }
     }
 
-fn makePayload(tag) =
-    "${tag}-alpha,${tag}-beta,${tag}-gamma,${tag}-delta,${tag}-epsilon,${tag}-zeta"
+fn rounds(i, kind, text, count, ok) =
+    if i <= 0 { ok } else { rounds(wrapSub(i, 1), kind, text, count, ok && cutFits(kind, text, count)) }
+
+fn survives(kind, pieces, width) =
+    rounds(6, kind, join(toList(map(range(0, pieces), fn(n) => piece(n, width))), sepOf(kind)), pieces, true)
+
+fn row(kind) =
+    "${survives(kind, 160000, 24)} ${survives(kind, 40000, 100)} ${survives(kind, 8000, 600)} ${survives(kind, 1000, 5000)}"
+
+print("split ${row(0)}\nlines ${row(1)}\nwords ${row(2)}")
 
 fn verifyRawStringList() = {
-    let csv = makePayload("live")
+    let csv = "live-alpha,live-beta,,live-zeta"
     let parts = split(csv, ",") ?: []
-    let rows = lines("row-one-live\nrow-two-live\nrow-three-live")
-    let tokens = words("tok-first tok-second tok-third tok-fourth")
-    let total = churn(200000, 0)
-    let joinedParts = join(parts, "|")
-    let joinedRows = join(rows, ";")
-    let joinedTokens = join(tokens, "/")
-    checkAll("OSP_MEM_RAW string list items survive GC collection", [
-        total > 0,
-        joinedParts == "live-alpha|live-beta|live-gamma|live-delta|live-epsilon|live-zeta",
-        joinedRows == "row-one-live;row-two-live;row-three-live",
-        joinedTokens == "tok-first/tok-second/tok-third/tok-fourth"
+    let rows = lines("row-one\n\nrow-three")
+    let tokens = words("  tok-first\ttok-second \n tok-third  ")
+    checkAll("OSP_MEM_RAW string list items keep their exact pieces", [
+        length(parts) == 4,
+        join(parts, "|") == "live-alpha|live-beta||live-zeta",
+        length(rows) == 3,
+        join(rows, ";") == "row-one;;row-three",
+        length(tokens) == 3,
+        join(tokens, "/") == "tok-first/tok-second/tok-third"
     ])
 }
 
-let csv = makePayload("top")
-let parts = split(csv, ",") ?: []
-let rows = lines("line-a\nline-b\nline-c")
-let tokens = words("w1 w2 w3")
-let _ = churn(200000, 0)
-print("${join(parts, "|")}\n${join(rows, ";")}\n${join(tokens, "/")}")
-
-testTrying("OSP_MEM_RAW string list items survive GC churn", verifyRawStringList)
+testTrying("OSP_MEM_RAW string list items keep their exact pieces", verifyRawStringList)
