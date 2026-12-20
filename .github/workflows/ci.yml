@@ -708,10 +708,10 @@ jobs:
         include:
           - part: Lean speed gate
           - part: error-model, fiber and compiler proofs
-          - part: emitted IR (ARC runtime)
-            gates: _test_gate_arc-ir-lean
+          - part: emitted IR (ARC, process and list rules)
+            gates: _test_gate_arc-ir-lean _test_gate_process-rules-ir-lean _test_gate_list-rules-ir-lean
           - part: emitted IR (ownership runtime, host rules, safety)
-            gates: _test_gate_ownership-runtime-ir-lean _test_gate_host-rules-ir-lean _test_gate_process-rules-ir-lean _test_gate_list-rules-ir-lean _test_gate_safety-ir-lean _test_gate_try-finally-ir-lean
+            gates: _test_gate_ownership-runtime-ir-lean _test_gate_host-rules-ir-lean _test_gate_safety-ir-lean _test_gate_try-finally-ir-lean
           - part: emitted IR (ownership)
             gates: _test_gate_ir-lean
           - part: emitted IR (ARC codegen)
