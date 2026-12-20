@@ -4,7 +4,7 @@
 # (`osp_process_kill_outcome`, `osp_process_handle_live`, `osp_process_record_freed`,
 # `osp_process_exit_status`, `osp_capture_status_outcome`, `osp_capture_signal_outcome`) and of
 # the child watchdog's (`osp_guard_replace`, `osp_guard_has_room`) via `ir_lean`, replay its
-# theorems in Osprey's proof kernel across gc, arc and wasm32, then verify twelve LLVM IR
+# theorems in Osprey's proof kernel across gc, arc and wasm32, then verify fourteen LLVM IR
 # mutants lose their theorems in Lean's kernel.
 #   process-rules-ir-lean.sh <osprey> [cc]
 set -euo pipefail
@@ -55,9 +55,15 @@ for name in kill_outcome_exact kill_dead_handle kill_after_exit kill_running_end
             kill_running_refused live_own_handle live_first_handle dead_after_slot_reuse \
             dead_before_issue dead_zero_handle dead_negative_handle freed_by_last_use \
             kept_while_used kept_in_table replace_exact live_watchdog_kept room_below_capacity \
-            full_table_refused exit_status_normal exit_status_signals exit_status_fallback \
-            capture_dead_handle_refused capture_exit_vs_signal_disjoint capture_negative_signal_refused; do
+            full_table_refused exit_status_exact exit_status_exited_forall exit_status_normal \
+            exit_status_signals exit_status_fallback capture_status_exact \
+            capture_status_dead_forall capture_dead_handle_refused \
+            capture_exit_vs_signal_disjoint capture_negative_signal_refused; do
   spawn export_and_replay "$name" "none"
+done
+for name in capture_signal_exact capture_signal_dead_forall \
+            capture_signal_negative_refused_forall; do
+  spawn export_and_replay "$name" "propext, Quot.sound"
 done
 await_all
 
@@ -100,8 +106,12 @@ reject replace-live 's/xor i1 %0, true/xor i1 %0, false/' live_watchdog_kept
 # 9. A group registered past the end of a full table.
 reject full-table-accepted 's/icmp slt i64 %0, %1/icmp sle i64 %0, %1/' full_table_refused
 # 10. A signal death reported as positive +N instead of -N (collides with exit codes).
-reject signal-not-negated 's/sub nsw i64 0, %3/add nsw i64 0, %3/' exit_status_signals
-# 11. runStatus reports exit code even when a signal ended the process.
-reject capture-signal-ignored 's/i64 -2, i64 %1/i64 %1, i64 %1/' capture_exit_vs_signal_disjoint
-# 12. runSignal accepts a negative signal on a live handle.
-reject capture-neg-signal-accepted '/@osp_capture_signal_outcome/,/^}/ s/select i1 %0, i64 %3, i64 -1/select i1 %0, i64 %1, i64 -1/' capture_negative_signal_refused
+reject signal-not-negated 's/sub nsw i64 0, %3/add nsw i64 0, %3/' exit_status_exact exit_status_signals
+# 11. Normal exit code dropped in favor of the signal/fallback path.
+reject exit-status-drops-exited '/@osp_process_exit_status/,/^}/ s/select i1 %0, i64 %1, i64 %9/select i1 %0, i64 %9, i64 %9/' exit_status_exact exit_status_normal
+# 12. runStatus reports exit code even when a signal ended the process.
+reject capture-signal-ignored 's/i64 -2, i64 %1/i64 %1, i64 %1/' capture_status_exact capture_exit_vs_signal_disjoint
+# 13. Dead capture handle leaks exit code instead of -1 in runStatus.
+reject capture-dead-status-leaks '/@osp_capture_status_outcome/,/^}/ s/select i1 %0, i64 %5, i64 -1/select i1 %0, i64 %5, i64 %1/' capture_status_exact capture_dead_handle_refused
+# 14. runSignal accepts a negative signal on a live handle.
+reject capture-neg-signal-accepted '/@osp_capture_signal_outcome/,/^}/ s/select i1 %0, i64 %3, i64 -1/select i1 %0, i64 %1, i64 -1/' capture_signal_exact capture_negative_signal_refused
