@@ -1,7 +1,5 @@
 //! List pattern lowering.
-use super::{
-    bind_value, close_chain, finish_checked_arm, finish_phi, match_state, open_guarded_arm,
-};
+use super::{bind_value, close_chain, finish_checked_arm, finish_phi, match_state};
 use crate::builder::Codegen;
 use crate::error::Result;
 use crate::llty::{LType, Value};
@@ -50,7 +48,7 @@ pub(super) fn gen_list_match(
         let n = elements.len();
         let op = if rest.is_some() { "sge" } else { "eq" };
         let cond = cg.emit_reg(format!("icmp {op} i64 {len}, {n}"));
-        let next_lbl = open_guarded_arm(cg, &cond);
+        let next_lbl = cg.open_guard(&cond);
         let captured = super::nested::elements(cg, &list_val, elements, &next_lbl)?;
         finish_checked_arm(cg, arm, &mut phi_in, &next_lbl, i == last, |cg| {
             super::nested::bind(cg, captured)?;

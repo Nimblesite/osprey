@@ -1,5 +1,5 @@
 //! Union pattern lowering.
-use super::{bind_value, close_chain, emit_arm, finish_phi, match_mark, nested, open_guarded_arm};
+use super::{bind_value, close_chain, emit_arm, finish_phi, match_mark, nested};
 use crate::builder::Codegen;
 use crate::builder::CtorView;
 use crate::error::Result;
@@ -117,7 +117,7 @@ pub(super) fn gen_union_match(
             let vpos = variants.iter().position(|v| *v == name).unwrap_or(0);
             let vtag = i64::try_from(vpos).unwrap_or(0);
             let cond = cg.emit_reg(format!("icmp eq i64 {tag}, {vtag}"));
-            let next_lbl = open_guarded_arm(cg, &cond);
+            let next_lbl = cg.open_guard(&cond);
             emit_arm(cg, arm, &mut phi_in, |cg| {
                 bind_variant_fields(cg, disc, &name, &fields, mode);
             })?;

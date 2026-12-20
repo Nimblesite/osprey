@@ -6,10 +6,9 @@ use std::path::{Path, PathBuf};
 /// Builtins that contend for a host port or interleave child output; matching
 /// `run_test_corpus.sh`, suites naming any of these run serially so sibling
 /// flavor twins sharing a port never collide under parallel `osprey test`.
-const SERIALIZED_BUILTINS: [&str; 7] = [
+const SERIALIZED_BUILTINS: [&str; 6] = [
     "httpListen",
     "httpCreateServer",
-    "websocketListen",
     "websocketServerListen",
     "websocketCreateServer",
     "spawnProcess",

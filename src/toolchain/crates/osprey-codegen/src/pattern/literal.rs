@@ -1,5 +1,5 @@
 //! Literal pattern lowering.
-use super::{close_chain, finish_guarded_arm, finish_phi, match_state, open_guarded_arm};
+use super::{close_chain, finish_checked_arm, finish_phi, match_state};
 use crate::builder::Codegen;
 use crate::error::Result;
 use crate::expr::gen_expr;
@@ -27,8 +27,8 @@ pub(super) fn gen_literal_match(
             break;
         };
         let cond = gen_eq(cg, disc, lit)?;
-        let next_lbl = open_guarded_arm(cg, &cond);
-        finish_guarded_arm(cg, arm, &mut phi_in, &next_lbl, i == last, |_| {})?;
+        let next_lbl = cg.open_guard(&cond);
+        finish_checked_arm(cg, arm, &mut phi_in, &next_lbl, i == last, |_| Ok(()))?;
     }
 
     finish_phi(cg, &phi_in, &end, mark)

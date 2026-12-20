@@ -89,7 +89,6 @@ thread_local! {
 }
 
 /// Offer (or clear) the gate's retained solve for the next codegen entry point.
-#[doc(hidden)]
 pub fn set_reused_check(checked: Option<osprey_types::CheckedProgram>) {
     REUSED_CHECK.with(|slot| slot.set(checked));
 }

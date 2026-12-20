@@ -14,7 +14,7 @@ use std::process::ExitCode;
 
 use osprey_syntax::Flavor;
 
-const USAGE: &str = "usage: osprey fmt [--check | --stdout] [--flavor default|ml] [--quiet] \
+const USAGE: &str = "usage: osprey fmt [--check | --stdout] [--flavor default|ml|python|typescript|dart] [--quiet] \
 <path...>\n       osprey fmt -   (format stdin to stdout)";
 
 /// The parsed `fmt` invocation.
@@ -60,9 +60,11 @@ fn parse(args: &[String]) -> Result<FmtArgs, String> {
             "--stdout" => out.stdout = true,
             "--quiet" => out.quiet = true,
             "--flavor" => {
-                let value = it
-                    .next()
-                    .ok_or_else(|| format!("--flavor requires a value (default|ml)\n{USAGE}"))?;
+                let value = it.next().ok_or_else(|| {
+                    format!(
+                        "--flavor requires a value (default|ml|python|typescript|dart)\n{USAGE}"
+                    )
+                })?;
                 out.flavor = Some(super::parse_flavor(value)?);
             }
             flag if flag.starts_with("--flavor=") => {

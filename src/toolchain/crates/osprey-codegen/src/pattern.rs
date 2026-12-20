@@ -93,12 +93,6 @@ fn gen_match_arms(
     arms: &[MatchArm],
     is_tail: bool,
 ) -> Result<Value> {
-    if std::env::var("OSPREY_DBG_MATCH").is_ok() {
-        eprintln!(
-            "DBG gen_match in {:?}: scrutinee {:?}  arms {:?}",
-            cg.source_function, value, arms
-        );
-    }
     if let Some(fused) = result::gen_list_get_match(cg, value, arms)? {
         return Ok(fused);
     }
@@ -245,27 +239,7 @@ fn try_emit_arm(
     })
 }
 
-/// Open a guarded arm: branch on `cond` into a fresh body block, make that
-/// block current, and hand back the fall-through label the next arm starts at.
-fn open_guarded_arm(cg: &mut Codegen, cond: &str) -> String {
-    cg.open_guard(cond)
-}
-
 /// Complete a guarded arm after its shape-specific bindings have been emitted.
-fn finish_guarded_arm(
-    cg: &mut Codegen,
-    arm: &MatchArm,
-    phi_in: &mut Vec<(Value, String)>,
-    next: &str,
-    is_last: bool,
-    bind: impl FnOnce(&mut Codegen),
-) -> Result<()> {
-    finish_checked_arm(cg, arm, phi_in, next, is_last, |cg| {
-        bind(cg);
-        Ok(())
-    })
-}
-
 fn finish_checked_arm(
     cg: &mut Codegen,
     arm: &MatchArm,
