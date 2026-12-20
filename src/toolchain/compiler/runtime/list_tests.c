@@ -34,6 +34,27 @@
 int64_t g_checks = 0;
 void test_persistent_boundaries(void);
 
+// [BUILTIN-LIST-CONCAT] Sharing halfway through a tail must also invalidate
+// the last insertion's permission to mutate the aliased header (#617).
+static void test_alias_during_append(void) {
+  static const int64_t sizes[] = {65, 95, 96, 1025, 1056, 2081};
+  for (size_t n = 0; n < NELEMS(sizes); ++n) {
+    OspreyList *made = NULL, *list = osprey_list_empty();
+    int64_t size = sizes[n];
+    for (int64_t i = 0; i < size; ++i)
+      list = osprey_list_append_take_owned(list, i, 0, &made);
+    OspreyList *alias = osprey_list_concat(list, NULL);
+    OspreyList *joined = osprey_list_concat(list, osprey_list_drop(list, size - 32));
+    for (int64_t i = size; i < size + 96; ++i)
+      list = osprey_list_append_take_owned(list, i, 0, &made);
+    CHECK(osprey_list_length(alias) == size);
+    CHECK(osprey_list_length(joined) == size + 32);
+    for (int64_t i = 0; i < size + 96; ++i) CHECK(osprey_list_get(list, i) == i);
+    for (int64_t i = 0; i < size + 32; ++i)
+      CHECK(osprey_list_get(joined, i) == (i < size ? i : i - 32));
+  }
+}
+
 /* Tests ------------------------------------------------------------ */
 static void test_empty_singleton(void) {
   OspreyList *e = osprey_list_empty();
@@ -337,6 +358,7 @@ void run_list_tests(void) {
   test_view_into();
   test_view_derived_ops();
   test_concat_matrix();
+  test_alias_during_append();
   test_reverse();
   test_prepend();
   test_prepend_deep();
