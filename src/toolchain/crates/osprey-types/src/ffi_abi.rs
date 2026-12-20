@@ -67,7 +67,7 @@ pub struct RecordDescriptor {
 /// # Errors
 /// Returns [`FfiRecordError`] when `name` is a declared record that cannot be
 /// laid out as a C value struct.
-pub fn classify_ffi_record<F>(
+pub(crate) fn classify_ffi_record<F>(
     name: &str,
     lookup: &F,
 ) -> Result<Option<Vec<(String, FfiFieldKind)>>, FfiRecordError>

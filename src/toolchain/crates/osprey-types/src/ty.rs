@@ -36,7 +36,7 @@ pub mod names {
     /// The bottom type of expressions that cannot return a value.
     pub const NEVER: &str = "never";
     /// The `Option<value>` sum type ([ERR-RESULT]).
-    pub const OPTION: &str = "Option";
+    pub(crate) const OPTION: &str = "Option";
     /// `Option`'s present-variant constructor (`Some { value }`).
     pub const SOME: &str = "Some";
     /// `Option`'s absent-variant constructor (`None`).
@@ -68,7 +68,7 @@ pub mod names {
     pub const MAP: &str = "Map";
     /// The written name of a signal snapshot's structural record
     /// ([STAGE-SIGNALS-CACHE]).
-    pub const SIGNAL_SNAPSHOT: &str = "SignalSnapshot";
+    pub(crate) const SIGNAL_SNAPSHOT: &str = "SignalSnapshot";
     /// A fused range pipeline, materialized only while lowering iterator calls.
     pub const ITERATOR: &str = "Iterator";
     /// The lightweight concurrent execution context type.
@@ -219,7 +219,7 @@ impl Type {
     /// structural, so a record literal with these fields is one, and it is
     /// spelled `SignalSnapshot<T>` in a signature.
     #[must_use]
-    pub fn signal_snapshot(value: Type) -> Type {
+    pub(crate) fn signal_snapshot(value: Type) -> Type {
         Type::Record {
             name: String::new(),
             fields: BTreeMap::from([

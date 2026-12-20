@@ -21,7 +21,7 @@ static NEXT_ARTIFACT: AtomicU64 = AtomicU64::new(0);
 
 /// Something that answers a request line with a response line. The process
 /// runner is the real one; tests substitute scripted answers.
-pub trait CheckerRunner {
+pub(crate) trait CheckerRunner {
     /// Answer `request` for `discipline`, or explain why it could not.
     ///
     /// # Errors
@@ -40,7 +40,7 @@ pub trait CheckerRunner {
 /// Builds each checker once with the ordinary compiler and runs it under its
 /// discipline's time limit.
 #[derive(Debug, Clone)]
-pub struct ProcessRunner {
+pub(crate) struct ProcessRunner {
     compiler: PathBuf,
     build_dir: PathBuf,
 }
@@ -48,7 +48,7 @@ pub struct ProcessRunner {
 impl ProcessRunner {
     /// A runner building with `compiler` into `build_dir`.
     #[must_use]
-    pub fn new(compiler: PathBuf, build_dir: PathBuf) -> Self {
+    pub(crate) fn new(compiler: PathBuf, build_dir: PathBuf) -> Self {
         Self {
             compiler,
             build_dir,

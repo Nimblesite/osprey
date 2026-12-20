@@ -152,7 +152,8 @@ pub use builtins::{
     arith_checked, builtin_callback_type, builtin_function_type, builtin_signature,
     c_callback_slot, list_read,
 };
-pub use callback::{redundant_callbacks, REDUNDANT_CALLBACK};
+pub use callback::redundant_callbacks;
+pub(crate) use callback::REDUNDANT_CALLBACK;
 pub use check::{
     check_and_publish, check_program, effect_check_count, infer_program, CheckedProgram,
 };
