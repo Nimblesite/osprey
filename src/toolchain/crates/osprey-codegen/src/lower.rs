@@ -108,7 +108,7 @@ pub fn retained_check(
         .filter(|checked| checked.matches_source(program))
     {
         Some(checked) => Ok(checked),
-        None => osprey_types::check_and_publish(program, &[]),
+        None => osprey_types::check_and_publish(program),
     }
 }
 
@@ -136,7 +136,7 @@ fn solve_fresh(
     // CPS-lowered `Many__Jump` trampolines). Fall back only when coverage
     // instruments the lowered AST or a legacy test compiles an unchecked source.
     if !options.coverage
-        && let Ok(checked) = osprey_types::check_and_publish(program, &[])
+        && let Ok(checked) = osprey_types::check_and_publish(program)
     {
         return Ok(checked.into_parts());
     }

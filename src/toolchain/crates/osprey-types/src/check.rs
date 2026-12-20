@@ -20,6 +20,7 @@ mod validation;
 pub use driver::check_and_publish;
 pub use driver::check_program;
 #[cfg(test)]
+#[cfg(test)]
 pub(crate) use driver::check_program_exports;
 pub use driver::effect_check_count;
 pub use driver::infer_program;

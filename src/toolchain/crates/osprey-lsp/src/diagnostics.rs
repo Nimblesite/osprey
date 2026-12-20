@@ -223,7 +223,7 @@ fn type_diagnostics(
     flavor: osprey_syntax::Flavor,
     encoding: PositionEncoding,
 ) -> Analysis {
-    match osprey_types::check_and_publish(program, &[]) {
+    match osprey_types::check_and_publish(program) {
         Ok(checked) => {
             let mut analysis = Analysis::default();
             analysis.add_warnings_checked(source, &checked, flavor, encoding, &Some);
@@ -285,7 +285,7 @@ fn assembly_diagnostics(
     encoding: PositionEncoding,
 ) -> Analysis {
     match assembled {
-        Ok(project) => match osprey_types::check_and_publish(&project.program, &[]) {
+        Ok(project) => match osprey_types::check_and_publish(&project.program) {
             Ok(checked) => {
                 let warnings = crate::warning_actions::Warnings::of_checked(&checked, &|symbol| {
                     project.exported_member(symbol)
