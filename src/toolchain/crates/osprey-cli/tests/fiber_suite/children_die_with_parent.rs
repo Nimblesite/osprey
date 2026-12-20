@@ -132,7 +132,11 @@ fn orphan_case(case: &str, program: &str, memory: &str, end: End) -> io::Result<
             String::from_utf8_lossy(&built.stderr)
         )));
     }
-    let mut parent = Command::new(&exe)
+    // Reset SIGHUP to default before exec so test harnesses that ignore SIGHUP
+    // still exercise the POSIX orphaned-group SIGHUP+SIGCONT race (#787).
+    let mut parent = Command::new("perl")
+        .args(["-e", "$SIG{HUP} = 'DEFAULT'; exec @ARGV"])
+        .arg(&exe)
         .stdin(Stdio::null())
         .stdout(std::fs::File::create(dir.join("stdout"))?)
         .stderr(Stdio::null())

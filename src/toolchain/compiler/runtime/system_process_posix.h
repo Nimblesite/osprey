@@ -109,10 +109,10 @@ static bool process_leader_exited(pid_t pid) { return process_leader_look(pid) =
 static void poll_process_exit(ProcessResult *proc) {
   int status;
   pthread_mutex_lock(&proc->mutex);
-  int look = process_leader_look(proc->pid);
-  if (look == 1)
+  int64_t action = osp_process_reap_action(process_leader_look(proc->pid));
+  if (action == OSP_REAP_KILL_AND_WAIT)
     (void)kill(-proc->pid, SIGKILL);
-  pid_t result = look != 0 ? waitpid(proc->pid, &status, WNOHANG) : 0;
+  pid_t result = action != OSP_REAP_NONE ? waitpid(proc->pid, &status, WNOHANG) : 0;
   // ECHILD: the host reaped the child, so its status is unavailable.
   bool done = result > 0 || (result < 0 && errno != EINTR);
   if (done) {
@@ -174,14 +174,15 @@ static void close_pipe_pair(int fds[2]) {
 // A pipe with FD_CLOEXEC on both ends, so concurrent forks never inherit it;
 // 0, or -1 with errno set and nothing left open.
 static int pipe_cloexec(int pair[2]) {
+#ifdef __linux__
+  return pipe2(pair, O_CLOEXEC);
+#else
   if (pipe(pair) != 0)
     return -1;
-  if (fcntl(pair[0], F_SETFD, FD_CLOEXEC) == 0 && fcntl(pair[1], F_SETFD, FD_CLOEXEC) == 0)
-    return 0;
-  int saved = errno;
-  close_pipe_pair(pair);
-  errno = saved;
-  return -1;
+  fcntl(pair[0], F_SETFD, FD_CLOEXEC);
+  fcntl(pair[1], F_SETFD, FD_CLOEXEC);
+  return 0;
+#endif
 }
 
 // The errno a child wrote down `fd` before failing to exec, retrying across
@@ -247,11 +248,13 @@ static void child_take(int fd, int target) {
     fcntl(fd, F_SETFD, 0);
 }
 
-// The child: its own group, its stdio, its directory, then exec. A failure
-// writes its errno down `report` and exits.
+// The child: its own group, watchdog registration gate, its stdio, its
+// directory, then exec. A failure writes its errno down `report` and exits.
 static void execute_process_child(const ProcessResult *proc, int report) {
   // Lead a new process group, so kill_process can end every descendant.
   setpgid(0, 0);
+  if (!guard_await_go(report))
+    _exit(127);
   const ChildPlan *plan = proc->plan;
   child_take((int)plan->stdio[0], STDIN_FILENO);
   child_take(plan->stdio[1] >= 0 ? (int)plan->stdio[1] : proc->stdout_pipe[1], STDOUT_FILENO);
@@ -268,13 +271,13 @@ static void execute_process_child(const ProcessResult *proc, int report) {
   _exit(127);
 }
 
-// The child could not change directory or exec: it has exited, so it is
-// reaped here and the spawn fails with its reason.
+// The child could not change directory or exec: it wrote its errno and exits
+// at once (having spawned nothing), so reaping it without SIGKILL lets it exit
+// cleanly and record coverage.
 static int64_t abandon_failed_exec(ProcessResult *proc, int failure) {
   osp_io_error_set(spawn_op(proc), proc->command, failure);
   close_pipe_pair(proc->stdout_pipe);
   close_pipe_pair(proc->stderr_pipe);
-  kill(-proc->pid, SIGKILL);
   while (waitpid(proc->pid, NULL, 0) < 0 && errno == EINTR) {
   }
   guard_release(proc->pid);
@@ -306,25 +309,25 @@ static int64_t abandon_unguarded_process(ProcessResult *proc) {
   return abandon_process(proc, -6);
 }
 
-// Forks the child; its pid, or -1 when the report pipe or the fork failed.
-// `*report` is the read end the child's exec failure arrives on; the parent
-// reads it once the child is guarded, so a missing program or directory is
-// the spawn's Error and the plan's borrowed strings outlive their use.
+// Forks the child; its pid, or -1 when the report socket or the fork failed.
+// `*report` is bidirectional: the child waits on it until the parent registers
+// its group with the watchdog and sends the go byte (#787), then writes any
+// exec failure back down it (or closes it via FD_CLOEXEC on exec).
 static pid_t fork_child(ProcessResult *proc, int *report) {
   int pair[2];
   *report = -1;
-  if (pipe_cloexec(pair) != 0)
+  if (!guard_socket(pair))
     return -1;
   pid_t pid = guard_fork();
-  if (pid == 0)
+  if (pid == 0) {
+    close(pair[0]);
     execute_process_child(proc, pair[1]);
+  }
   close(pair[1]);
   if (pid < 0) {
     close(pair[0]);
     return pid;
   }
-  // The parent sets the group too, so it exists before the handle is
-  // returned. EACCES means the child already exec'd, after setting it.
   setpgid(pid, pid);
   *report = pair[0];
   return pid;
@@ -340,6 +343,8 @@ static int64_t launch_process(ProcessResult *proc) {
     return abandon_process(proc, -6);
   }
   bool tied = guard_child(proc->pid);
+  if (tied)
+    guard_release_go(report);
   int failure = tied ? read_child_errno(report) : 0;
   close(report);
   if (failure != 0)

@@ -139,8 +139,9 @@ static bool tree_grow(TreeSet *set, const TreeEntry *entries, size_t count) {
       const TreeEntry *e = &entries[i];
       // A group led by a member holds the orphans of a member that left
       // with setsid() and exited: their parent is init, their group is not.
-      bool member = tree_has(set, e->group) || tree_has(set, e->parent);
-      if (member && e->pid != getpid() && !tree_has(set, e->pid) && tree_add(set, e->pid)) {
+      if (osp_tree_should_add(tree_has(set, e->group), tree_has(set, e->parent),
+                              e->pid == getpid(), tree_has(set, e->pid)) &&
+          tree_add(set, e->pid)) {
         (void)kill(e->pid, SIGSTOP);
         again = added = true;
       }
@@ -156,7 +157,7 @@ static TreeSet tree_freeze(pid_t leader) {
   (void)kill(-leader, SIGSTOP);
   // Out of memory: the group signal alone ends what it can, as before.
   bool grew = tree_add(&set, leader);
-  for (int round = 0; grew && round < TREE_MAX_ROUNDS; round++) {
+  for (int round = 0; osp_tree_freeze_more(grew, round, TREE_MAX_ROUNDS); round++) {
     TreeEntry *entries = NULL;
     size_t count = tree_snapshot(&entries);
     grew = tree_grow(&set, entries, count);

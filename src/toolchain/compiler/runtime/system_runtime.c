@@ -454,6 +454,33 @@ int64_t osp_capture_signal_outcome(bool live, int64_t term_signal) {
   return live && term_signal >= 0 ? term_signal : -1;
 }
 
+int64_t osp_stdio_mode_kind(int64_t stream, bool is_pipe, bool is_null, bool reads, bool writes,
+                            bool has_path) {
+  int64_t output = is_pipe ? OSP_STDIO_KEEP
+                           : (writes && has_path ? OSP_STDIO_WRITE_FILE : OSP_STDIO_BAD);
+  int64_t input = reads && has_path ? OSP_STDIO_READ_FILE : OSP_STDIO_BAD;
+  int64_t kind = stream == 0 ? input : output;
+  return stream < 0 || stream > 2 ? OSP_STDIO_BAD : (is_null ? OSP_STDIO_NUL : kind);
+}
+
+bool osp_capture_tail_more(int64_t taken, int64_t cap, bool ready) {
+  return ready && taken < cap;
+}
+
+bool osp_tree_should_add(bool group_in_set, bool parent_in_set, bool is_self, bool already_in_set) {
+  return (group_in_set || parent_in_set) && !is_self && !already_in_set;
+}
+
+bool osp_tree_freeze_more(bool grew, int64_t round, int64_t max_rounds) {
+  return grew && round < max_rounds;
+}
+
+int64_t osp_process_reap_action(int64_t look) {
+  if (look == 1)
+    return OSP_REAP_KILL_AND_WAIT;
+  return look < 0 ? OSP_REAP_WAIT_ONLY : OSP_REAP_NONE;
+}
+
 // The reason an Osprey `Error` carries for a failed kill [BUILTIN-FILE-ERRMSG].
 static int64_t report_kill_outcome(int64_t process_id, int64_t outcome) {
   char subject[32];

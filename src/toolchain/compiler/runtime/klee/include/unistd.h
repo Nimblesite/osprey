@@ -13,6 +13,8 @@ int close(int fd);
 int isatty(int fd);
 int dup2(int from, int to);
 int pipe(int fds[2]);
+int pipe2(int fds[2], int flags);
+int chdir(const char *path);
 pid_t fork(void);
 int setpgid(pid_t pid, pid_t group);
 int execl(const char *path, const char *argument, ...);

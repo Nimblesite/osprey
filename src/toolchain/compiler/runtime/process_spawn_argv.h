@@ -15,20 +15,30 @@ static const char STDIO_MODES[] =
 // A stdio entry that names no mode its stream accepts.
 #define STDIO_BAD (-2)
 
+// The kind of one stdio entry for `stream`, from the mode's words, its lead
+// character and whether a path follows it. `mode[1]` is read only past a
+// non-NUL lead: "" ends at `mode[0]`.
+static int64_t stdio_kind(const char *mode, int stream) {
+  bool has_path = mode[0] != '\0' && mode[1] != '\0';
+  return osp_stdio_mode_kind(stream, strcmp(mode, "pipe") == 0, strcmp(mode, "null") == 0,
+                             mode[0] == '<', mode[0] == '>', has_path);
+}
+
 #ifndef _WIN32
 // The descriptor one stdio entry opens for stream 0, 1 or 2, STDIO_KEEP, or
 // STDIO_BAD; -1 from open() leaves errno set. A file for output is created
 // new: an existing one is an Error, never truncated.
 static intptr_t stdio_open(const char *mode, int stream) {
-  if (stream > 0 && strcmp(mode, "pipe") == 0)
+  int64_t kind = stdio_kind(mode, stream);
+  if (kind == OSP_STDIO_BAD)
+    return STDIO_BAD;
+  if (kind == OSP_STDIO_KEEP)
     return STDIO_KEEP;
-  if (strcmp(mode, "null") == 0)
+  if (kind == OSP_STDIO_NUL)
     return open("/dev/null", (stream == 0 ? O_RDONLY : O_WRONLY) | O_CLOEXEC);
-  if (stream == 0 && mode[0] == '<' && mode[1] != '\0')
+  if (kind == OSP_STDIO_READ_FILE)
     return open(mode + 1, O_RDONLY | O_CLOEXEC);
-  if (stream > 0 && mode[0] == '>' && mode[1] != '\0')
-    return open(mode + 1, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
-  return STDIO_BAD;
+  return open(mode + 1, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
 }
 
 static void stdio_close(intptr_t stdio[3]) {
@@ -43,16 +53,16 @@ static void stdio_close(intptr_t stdio[3]) {
 // STDIO_KEEP, or STDIO_BAD; -1 (INVALID_HANDLE_VALUE) from CreateFileA sets
 // errno. A file for output is created new: an existing one is an Error.
 static intptr_t stdio_open(const char *mode, int stream) {
-  if (stream > 0 && strcmp(mode, "pipe") == 0)
-    return STDIO_KEEP;
-  bool null = strcmp(mode, "null") == 0;
-  bool in = stream == 0 && mode[0] == '<' && mode[1] != '\0';
-  bool out = stream > 0 && mode[0] == '>' && mode[1] != '\0';
-  if (!null && !in && !out)
+  int64_t kind = stdio_kind(mode, stream);
+  if (kind == OSP_STDIO_BAD)
     return STDIO_BAD;
+  if (kind == OSP_STDIO_KEEP)
+    return STDIO_KEEP;
   SECURITY_ATTRIBUTES sa = {sizeof(sa), NULL, TRUE};
-  HANDLE h = CreateFileA(null ? "NUL" : mode + 1, stream == 0 ? GENERIC_READ : GENERIC_WRITE,
-                         FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, out ? CREATE_NEW : OPEN_EXISTING,
+  HANDLE h = CreateFileA(kind == OSP_STDIO_NUL ? "NUL" : mode + 1,
+                         stream == 0 ? GENERIC_READ : GENERIC_WRITE,
+                         FILE_SHARE_READ | FILE_SHARE_WRITE, &sa,
+                         kind == OSP_STDIO_WRITE_FILE ? CREATE_NEW : OPEN_EXISTING,
                          FILE_ATTRIBUTE_NORMAL, NULL);
   if (h == INVALID_HANDLE_VALUE)
     errno = capture_win_errno(GetLastError());

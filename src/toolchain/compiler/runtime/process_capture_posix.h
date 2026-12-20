@@ -41,12 +41,14 @@ static bool capture_ready_now(struct pollfd *ready) {
 }
 
 // Reads whatever is already waiting on the pipes without blocking, so the
-// program's last output is never lost when its exit ends the drain.
+// program's last output is never lost when its exit ends the drain: a ready
+// pipe yields chunks while `osp_capture_tail_more` says the tail has more.
 static void capture_drain_buffered(const int fds[2], CaptureBuffer *sinks[2]) {
   char chunk[8192];
   for (int i = 0; i < 2; i++) {
     struct pollfd ready = {fds[i], POLLIN, 0};
-    for (int n = 0; fds[i] >= 0 && n < CAPTURE_TAIL_CHUNKS && capture_ready_now(&ready) &&
+    for (int n = 0; fds[i] >= 0 &&
+                    osp_capture_tail_more(n, CAPTURE_TAIL_CHUNKS, capture_ready_now(&ready)) &&
                     capture_read_ready(fds[i], sinks[i], chunk, sizeof chunk);
          n++) {
     }
@@ -99,6 +101,9 @@ static void capture_child(char *const argv[], const char *cwd, const int out[2],
                           const int report[2]) {
   // Lead a group the watchdog can end with this process [BUILTIN-PROCESS-ORPHANS].
   setpgid(0, 0);
+  capture_close_fd(report[0]);
+  if (!guard_await_go(report[1]))
+    _exit(127);
   int null_in = open("/dev/null", O_RDONLY);
   if (null_in >= 0) {
     dup2(null_in, STDIN_FILENO);
@@ -107,7 +112,7 @@ static void capture_child(char *const argv[], const char *cwd, const int out[2],
   dup2(out[1], STDOUT_FILENO);
   dup2(err[1], STDERR_FILENO);
   capture_close(out[0], out[1], err[0]);
-  capture_close(err[1], report[0], -1);
+  capture_close_fd(err[1]);
   if (cwd[0] == '\0' || chdir(cwd) == 0) {
     execvp(argv[0], argv);
   }
@@ -148,7 +153,7 @@ static bool capture_reap(pid_t pid, bool tied, int *raw_out) {
 }
 
 static int capture_pipes3(int o[2], int e[2], int r[2]) {
-  if (pipe_cloexec(o) == 0 && pipe_cloexec(e) == 0 && pipe_cloexec(r) == 0)
+  if (pipe_cloexec(o) == 0 && pipe_cloexec(e) == 0 && guard_socket(r))
     return 0;
   int saved = errno;
   capture_close(o[0], o[1], e[0]);
@@ -170,7 +175,9 @@ static int capture_run(char *const argv[], const char *cwd, CaptureBuffer *out, 
     return failure;
   capture_close(o[1], e[1], r[1]);
   int unguarded = pid > 0 ? capture_guard(pid) : 0;
-  failure = pid < 0 ? errno : read_child_errno(r[0]);
+  if (pid > 0 && unguarded == 0)
+    guard_release_go(r[0]);
+  failure = pid < 0 ? errno : (unguarded == 0 ? read_child_errno(r[0]) : 0);
   failure = failure ? failure : unguarded;
   if (pid > 0 && failure == 0)
     capture_drain(o[0], e[0], pid, out, err);

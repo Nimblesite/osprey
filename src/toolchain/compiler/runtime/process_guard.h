@@ -23,6 +23,15 @@ static bool guard_child(pid_t group) {
 }
 static void guard_release(pid_t group) { (void)group; }
 static pid_t guard_fork(void) { return fork(); }
+static bool guard_socket(int pair[2]) {
+  (void)pair;
+  return false;
+}
+static bool guard_await_go(int fd) {
+  (void)fd;
+  return true;
+}
+static void guard_release_go(int fd) { (void)fd; }
 #else
 #include <spawn.h>
 #include <sys/socket.h>
@@ -40,19 +49,32 @@ static pid_t guard_fork(void) { return fork(); }
 // a descendant in a new session ends too [BUILTIN-PROCESS-TREE]. The set
 // starts empty, not with the group ids: a leader already reaped by init may
 // have its pid reused by an unrelated process, which no group test matches.
+// Wait for the dying parent `$1` to finish reparenting its guarded leaders
+// before sending SIGSTOP: stopping a child while the parent is between closing
+// its file descriptors (`exit_files`) and reparenting (`exit_notify`) causes
+// POSIX to deliver SIGHUP+SIGCONT to the newly orphaned process group, which
+// kills the shell before `ps` can discover escaped descendants (#787).
+// Prepending members (`S=" $1$S"`) also kills leaves before parents.
 static char guard_script[] =
-    "trap '' INT HUP TERM QUIT PIPE; "
+    "P=$1; trap '' INT HUP TERM QUIT PIPE; "
     "( L=; while read op g; do case $op in "
     "+) L=\"$L $g\" ;; "
     "-) n=; for x in $L; do [ \"$x\" = \"$g\" ] || n=\"$n $x\"; done; L=$n ;; "
     "esac; done; "
     "[ -n \"$L\" ] || exit 0; PATH=/bin:/usr/bin; G=\" $L \"; S=\" \"; "
+    "w=0; o=1; while [ $o = 1 ] && [ $w -lt 64 ]; do o=0; w=$((w+1)); "
+    "set -- $(ps -A -o pid= -o ppid= -o pgid=); "
+    "while [ $# -ge 3 ]; do m=; case \"$S\" in *\" $2 \"*|*\" $3 \"*) m=1 ;; esac; "
+    "case \"$G\" in *\" $3 \"*) m=1; [ \"$2\" = \"$P\" ] && o=1 ;; esac; "
+    "case \"$S\" in *\" $1 \"*) m= ;; esac; "
+    "[ -z \"$m\" ] || S=\" $1$S\"; shift 3; done; done; "
     "for g in $L; do kill -s STOP -- \"-$g\" 2>/dev/null; done; "
+    "for p in $S; do kill -s STOP \"$p\" 2>/dev/null; done; "
     "r=0; a=1; while [ $a = 1 ] && [ $r -lt 64 ]; do a=0; r=$((r+1)); "
     "set -- $(ps -A -o pid= -o ppid= -o pgid=); "
     "while [ $# -ge 3 ]; do m=; case \"$S\" in *\" $2 \"*|*\" $3 \"*) m=1 ;; esac; "
     "case \"$G\" in *\" $3 \"*) m=1 ;; esac; case \"$S\" in *\" $1 \"*) m= ;; esac; "
-    "[ -z \"$m\" ] || { kill -s STOP \"$1\" 2>/dev/null; S=\"$S$1 \"; a=1; }; "
+    "[ -z \"$m\" ] || { kill -s STOP \"$1\" 2>/dev/null; S=\" $1$S\"; a=1; }; "
     "shift 3; done; done; "
     "for p in $S; do kill -s KILL \"$p\" 2>/dev/null; done; "
     "for g in $L; do kill -s KILL -- \"-$g\" 2>/dev/null; done ) <&3 3<&- &";
@@ -108,7 +130,9 @@ static int guard_spawn(int input, pid_t *pid) {
   posix_spawnattr_init(&attributes);
   posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETPGROUP);
   posix_spawnattr_setpgroup(&attributes, 0);
-  char *argv[] = {guard_shell, guard_dash_c, guard_script, NULL};
+  char parent[32];
+  snprintf(parent, sizeof(parent), "%ld", (long)getpid());
+  char *argv[] = {guard_shell, guard_dash_c, guard_script, guard_shell, parent, NULL};
   int failed = posix_spawn(pid, "/bin/sh", &actions, &attributes, argv, guard_env);
   posix_spawn_file_actions_destroy(&actions);
   posix_spawnattr_destroy(&attributes);
@@ -204,13 +228,43 @@ static void guard_release(pid_t group) {
 
 // Serializes fork() against guard_socket() so that on platforms without
 // SOCK_CLOEXEC (macOS) no concurrent child inherits pair[0] before
-// fcntl(FD_CLOEXEC) runs and holds the watchdog socket open.
+// fcntl(FD_CLOEXEC) runs, and closes any open watchdog socket in the child
+// right after fork() so it never holds the watchdog open before exec().
 static pid_t guard_fork(void) {
   pthread_mutex_lock(&guard_mutex);
   pid_t pid = fork();
-  if (pid != 0)
+  if (pid == 0 && guard_fd >= 0) {
+    close(guard_fd);
+    guard_fd = -1;
+  } else if (pid != 0) {
     pthread_mutex_unlock(&guard_mutex);
+  }
   return pid;
+}
+
+// Waits on the bidirectional exec-report socket for the parent's go-ahead byte
+// after the child's group is registered with the watchdog; false means the
+// parent died or refused to guard us, so the child exits before exec (#787).
+static bool guard_await_go(int fd) {
+  char byte = 0;
+  ssize_t got;
+  do {
+    got = read(fd, &byte, 1);
+  } while (got < 0 && errno == EINTR);
+  return got == 1;
+}
+
+// Sends the go-ahead byte on the bidirectional exec-report socket once the
+// child's group is registered with the watchdog; never raises SIGPIPE.
+static void guard_release_go(int fd) {
+  char byte = 'g';
+#ifdef MSG_NOSIGNAL
+  int flags = MSG_NOSIGNAL;
+#else
+  int flags = 0;
+#endif
+  while (send(fd, &byte, 1, flags) < 0 && errno == EINTR) {
+  }
 }
 
 #endif // OSP_SYMBOLIC
