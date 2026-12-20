@@ -23,6 +23,7 @@
 mod emit;
 mod folds;
 mod fusion;
+mod tails;
 
 use crate::freevars::{binds, free_idents};
 use crate::{mutate, AstNode, Expr, FieldAssignment, Parameter, Program, Stmt};
@@ -68,6 +69,7 @@ impl Split<'_> {
 #[must_use]
 pub fn split(program: &Program) -> Option<Program> {
     let fused = fusion::fuse(program);
+    let fused = tails::straighten(fused.as_ref().unwrap_or(program)).or(fused);
     let program = fused.as_ref().unwrap_or(program);
     let records = scalar_records(program);
     if records.is_empty() {

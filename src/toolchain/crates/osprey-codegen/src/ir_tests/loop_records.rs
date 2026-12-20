@@ -195,3 +195,36 @@ fn a_fold_over_a_filter_the_rules_do_not_cover_keeps_its_list() {
         assert_calls(&total_body(&source), FILTER_PUSH, 1);
     }
 }
+
+/// [OPT-TAIL-SHORT-CIRCUIT] A self-call behind `||` and `&&` in tail position
+/// is a tail call: the scan is a loop that reads its list through a cursor.
+#[test]
+fn a_self_call_behind_or_and_and_is_a_loop() {
+    for body in [
+        "i >= n || (listGet(xs, i) ?: 0.0) < 9.0 && scan(xs, satAdd(i, 1), n)",
+        "i < n && ((listGet(xs, i) ?: 0.0) > 9.0 || scan(xs, satAdd(i, 1), n))",
+        "match i >= n {\n true => true\n false => (listGet(xs, i) ?: 0.0) < 9.0 && scan(xs, satAdd(i, 1), n)\n}",
+    ] {
+        let source = format!("fn scan(xs: List<float>, i: int, n: int) = {body}\nprint(scan([1.0, 2.0], 0, 2))\n");
+        let ir = module(&source);
+        let (_, rest) = ir.split_once("define internal i1 @scan(").expect("scan is defined");
+        let scan = rest.split_once("\n}\n").expect("scan ends").0;
+        assert_eq!(scan.matches("call i1 @scan(").count(), 0, "{body}");
+        assert_eq!(scan.matches("@osprey_list_read_chunk(").count(), 1, "{body}");
+    }
+}
+
+/// Left as written: a self-call on the left of the operator, or one whose
+/// answer is used again, is no tail call.
+#[test]
+fn a_self_call_that_is_not_last_stays_a_call() {
+    for body in [
+        "i >= n || scan(xs, satAdd(i, 1), n) && (listGet(xs, i) ?: 0.0) < 9.0",
+        "i >= n || !scan(xs, satAdd(i, 1), n)",
+    ] {
+        let source = format!(
+            "fn scan(xs: List<float>, i: int, n: int) = {body}\nprint(scan([1.0, 2.0], 0, 2))\n"
+        );
+        assert!(module(&source).contains("call i1 @scan(i8*"), "{body}");
+    }
+}
