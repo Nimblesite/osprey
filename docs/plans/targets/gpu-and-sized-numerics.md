@@ -74,7 +74,7 @@ Graphics plumbing (the WinUI scene window, for [plan 0037](https://github.com/Ni
 - [ ] WinUI window: `OspreyHost.exe --scene <scene.dll>` with a `SwapChainPanel`, the `ospgfx_host_bind` callbacks (attach, state, title), a composition swap chain (`CreateSwapChainForComposition`), the scene loop on its own thread and the WARP fallback; `make -C src/toolchain/targets/macos graphics SCENE=kali` on Windows builds the scene DLL, bridge and host.
 - [ ] Extend `src/toolchain/crates/osprey-cli/tests/graphics_scenes/frame.rs`: stub `CreateSwapChainForComposition` and the host callbacks; injected-failure cases for a failed attach, a closed window and a resize.
 - [ ] Thread test: the ARC runtime on Windows must not assume a particular thread.
-- [ ] Graphics smoke: `OSPREY_GFX_FRAMES=120 make -C src/toolchain/targets/macos/tests graphics` renders each scene and fails on a single-colour frame.
+- [ ] osprey-examples: a graphics smoke (`OSPREY_GFX_FRAMES=120`) renders each scene and fails on a single-colour frame.
 - [ ] Delete the Win32 window path (osprey-examples' `src/osprey/examples/graphics/ospgfx_d3d12_window.c` and the message pump) once the WinUI window renders; update that example's README.
 - [ ] osprey-native: add the graphics job to its Windows CI: fxc every entry, the bridge with `-Wall -Werror`, a drift guard and a 120-frame WARP smoke of all three scenes.
 
