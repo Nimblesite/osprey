@@ -42,12 +42,6 @@ translate "$out/emitted.ll" "$out/emitted"
 grep -m1 'Translated 11 of ' "$out/emitted/EmittedTcoInlineMod.lean"
 prove_module "$out/emitted"
 
-export_and_replay() {
-  local name=$1 axioms=${2:-none}
-  LEAN_PATH="$out/emitted:$lean_path" "$exporter" EmittedTcoAndInline -- "EmittedTcoAndInline.$name" > "$out/emitted/$name.ndjson"
-  replay "$name.ndjson" "EmittedTcoAndInline.$name" "$axioms" "$out/emitted"
-}
-
 # Lean's kernel checks heavy loop reductions (tailGrowList_two, aliasFold_two,
 # codedGuard_two, predictRow_zero, predictRow_one, predictRow_two_shared,
 # scanViaHelper_two, main_runs_clean) on every row (prove_module above);
@@ -55,24 +49,45 @@ export_and_replay() {
 # unmemoized check-batch.gc past 5m on predictRow_zero. Osprey's kernel replays
 # all 34 structural, single-step, and universal ledger theorems across gc, arc,
 # and wasm32.
-for name in tailSumList_no_self_call tailGrowList_no_self_call \
-            tailCarried_no_self_call tailCarried_no_indirect_call \
-            predictRow_uses_owned_insert predictRow_no_append_copy predictRow_no_indirect_call \
-            predictRow_uses_cursor predictRow_no_try_get predictRow_invalidates_cursor \
-            aliasFold_no_owned_insert \
-            codedGuard_no_self_call codedGuard_uses_owned_insert codedGuard_no_append_copy \
-            scanViaHelper_uses_cursor scanViaHelper_no_try_get \
-            main_no_indirect_call \
-            checkPos_positive checkPos_negative \
-            tailSumList_empty tailSumList_three \
-            tailGrowList_zero tailGrowList_one; do
-  spawn export_and_replay "$name" "none"
-done
-for name in checkPos_ledger tailSumList_ledger tailGrowList_ledger tailCarried_ledger \
-            earlier_ledger predictRow_ledger aliasFold_ledger codedGuard_ledger \
-            atHelper_ledger scanViaHelper_ledger main_ledger; do
-  spawn export_and_replay "$name" "propext, Quot.sound"
-done
+# Start the two costly list-growth cases first, one certificate per batch, so
+# their GC, ARC and Wasm replays run independently of the shorter cases.
+spawn_replay_chunks "$out/emitted" EmittedTcoAndInline growth 1 \
+  EmittedTcoAndInline.tailGrowList_one=none \
+  EmittedTcoAndInline.tailGrowList_zero=none
+spawn_replay_chunks "$out/emitted" EmittedTcoAndInline structural 3 \
+  EmittedTcoAndInline.tailSumList_no_self_call=none \
+  EmittedTcoAndInline.tailGrowList_no_self_call=none \
+  EmittedTcoAndInline.tailCarried_no_self_call=none \
+  EmittedTcoAndInline.tailCarried_no_indirect_call=none \
+  EmittedTcoAndInline.predictRow_uses_owned_insert=none \
+  EmittedTcoAndInline.predictRow_no_append_copy=none \
+  EmittedTcoAndInline.predictRow_no_indirect_call=none \
+  EmittedTcoAndInline.predictRow_uses_cursor=none \
+  EmittedTcoAndInline.predictRow_no_try_get=none \
+  EmittedTcoAndInline.predictRow_invalidates_cursor=none \
+  EmittedTcoAndInline.aliasFold_no_owned_insert=none \
+  EmittedTcoAndInline.codedGuard_no_self_call=none \
+  EmittedTcoAndInline.codedGuard_uses_owned_insert=none \
+  EmittedTcoAndInline.codedGuard_no_append_copy=none \
+  EmittedTcoAndInline.scanViaHelper_uses_cursor=none \
+  EmittedTcoAndInline.scanViaHelper_no_try_get=none \
+  EmittedTcoAndInline.main_no_indirect_call=none \
+  EmittedTcoAndInline.checkPos_positive=none \
+  EmittedTcoAndInline.checkPos_negative=none \
+  EmittedTcoAndInline.tailSumList_empty=none \
+  EmittedTcoAndInline.tailSumList_three=none
+spawn_replay_chunks "$out/emitted" EmittedTcoAndInline ledger 3 \
+  "EmittedTcoAndInline.checkPos_ledger=propext, Quot.sound" \
+  "EmittedTcoAndInline.tailSumList_ledger=propext, Quot.sound" \
+  "EmittedTcoAndInline.tailGrowList_ledger=propext, Quot.sound" \
+  "EmittedTcoAndInline.tailCarried_ledger=propext, Quot.sound" \
+  "EmittedTcoAndInline.earlier_ledger=propext, Quot.sound" \
+  "EmittedTcoAndInline.predictRow_ledger=propext, Quot.sound" \
+  "EmittedTcoAndInline.aliasFold_ledger=propext, Quot.sound" \
+  "EmittedTcoAndInline.codedGuard_ledger=propext, Quot.sound" \
+  "EmittedTcoAndInline.atHelper_ledger=propext, Quot.sound" \
+  "EmittedTcoAndInline.scanViaHelper_ledger=propext, Quot.sound" \
+  "EmittedTcoAndInline.main_ledger=propext, Quot.sound"
 await_all
 
 mutate() {
@@ -142,7 +157,7 @@ mutate() {
   ' "$2" > "$3"
 }
 
-reject() {
+check_rejected() {
   local fault=$1 dir="$out/mutations/$1"
   shift
   mutate "$fault" "$out/emitted.ll" "$dir.ll"
@@ -158,6 +173,8 @@ reject() {
   done
 }
 
+reject() { spawn check_rejected "$@"; }
+
 reject leak-tail-carried tailCarried_two
 reject double-free-grow tailGrowList_two
 reject drop-inline-flat-store tailGrowList_two
@@ -170,3 +187,4 @@ reject alias-fold-drop-snap-retain aliasFold_two
 reject coded-guard-leak-append codedGuard_uses_owned_insert codedGuard_no_append_copy codedGuard_two
 reject scan-helper-drops-cursor scanViaHelper_uses_cursor scanViaHelper_no_try_get
 reject leak-main-ys main_runs_clean
+await_all
