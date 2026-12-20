@@ -351,7 +351,8 @@ fn classify_sysv_param(layout: &CStructLayout, gp: &mut usize, sse: &mut usize) 
             .total_size
             .max(u64::try_from(ebs.len()).unwrap_or(2) * 8),
         8,
-    );
+    )
+    .unwrap_or(16);
     ParamPassing::Direct {
         parts: ebs.into_iter().map(|(p, _)| p).collect(),
         slot_bytes,
@@ -379,7 +380,8 @@ fn classify_sysv_return(layout: &CStructLayout) -> ReturnPassing {
             .total_size
             .max(u64::try_from(parts.len()).unwrap_or(2) * 8),
         8,
-    );
+    )
+    .unwrap_or(16);
     ReturnPassing::Direct {
         llvm_ty,
         parts,

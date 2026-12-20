@@ -382,3 +382,12 @@ fn check_layout_equation(
     );
     Ok(())
 }
+
+#[test]
+fn align_up_rejects_u64_overflow() {
+    assert!(super::align_up(u64::MAX, 8).is_err());
+    assert!(super::align_up(u64::MAX - 2, 8).is_err());
+    assert_eq!(super::align_up(u64::MAX - 7, 8).ok(), Some(u64::MAX - 7));
+    assert_eq!(super::align_up(u64::MAX, 1).ok(), Some(u64::MAX));
+    assert_eq!(super::align_up(0, 8).ok(), Some(0));
+}

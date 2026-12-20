@@ -151,9 +151,11 @@ impl CStructLayout {
         let mut llvm_fields = Vec::with_capacity(raw_fields.len());
         for (_, kind) in raw_fields {
             let (field_layout, size, align, llvm) = lower_field(prog, kind, ptr_bytes)?;
-            offset = align_up(offset, align);
-            push_leaves(&field_layout, offset, size, &mut leaves);
-            offset += size;
+            offset = align_up(offset, align)?;
+            push_leaves(&field_layout, offset, size, &mut leaves)?;
+            offset = offset
+                .checked_add(size)
+                .ok_or_else(|| CodegenError::invalid("C struct layout overflow"))?;
             max_align = max_align.max(align);
             llvm_fields.push(llvm);
             fields.push(CField { kind: field_layout });
@@ -162,7 +164,7 @@ impl CStructLayout {
             name: name.to_owned(),
             fields,
             leaves,
-            total_size: align_up(offset, max_align),
+            total_size: align_up(offset, max_align)?,
             align: max_align,
             llvm_ty: format!("{{ {} }}", llvm_fields.join(", ")),
         })
@@ -195,7 +197,7 @@ fn lower_field(
     }
 }
 
-fn push_leaves(field: &CFieldLayout, base: u64, size: u64, out: &mut Vec<CLeaf>) {
+fn push_leaves(field: &CFieldLayout, base: u64, size: u64, out: &mut Vec<CLeaf>) -> Result<()> {
     match field {
         CFieldLayout::Numeric(num) => {
             let kind = match *num {
@@ -224,8 +226,11 @@ fn push_leaves(field: &CFieldLayout, base: u64, size: u64, out: &mut Vec<CLeaf>)
         }),
         CFieldLayout::Record(sub) => {
             for leaf in &sub.leaves {
+                let offset = base
+                    .checked_add(leaf.offset)
+                    .ok_or_else(|| CodegenError::invalid("C struct leaf offset overflow"))?;
                 out.push(CLeaf {
-                    offset: base + leaf.offset,
+                    offset,
                     size: leaf.size,
                     kind: leaf.kind,
                     llvm_ty: leaf.llvm_ty,
@@ -233,17 +238,21 @@ fn push_leaves(field: &CFieldLayout, base: u64, size: u64, out: &mut Vec<CLeaf>)
             }
         }
     }
+    Ok(())
 }
 
-/// Round `value` up to a multiple of `align` (a power of two >= 1).
-pub(crate) const fn align_up(value: u64, align: u64) -> u64 {
+/// Round `value` up to a multiple of `align` (a power of two >= 1), failing
+/// cleanly on `u64` overflow instead of wrapping.
+pub(crate) fn align_up(value: u64, align: u64) -> Result<u64> {
     if align <= 1 {
-        return value;
+        return Ok(value);
     }
     let rem = value % align;
     if rem == 0 {
-        value
+        Ok(value)
     } else {
-        value + (align - rem)
+        value
+            .checked_add(align - rem)
+            .ok_or_else(|| CodegenError::invalid("C struct layout overflow"))
     }
 }
