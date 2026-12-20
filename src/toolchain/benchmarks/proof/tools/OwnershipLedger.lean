@@ -432,4 +432,23 @@ theorem append_block_order {α : Type} (left block : List α) :
   | nil => exact (List.append_nil left).symm
   | cons x xs ih => rw [List.foldl_cons, ih, List.append_assoc]; rfl
 
+/-- [FFI-CHECKED-MEMORY] For every accepted span, the entire allocation
+    (including its header) fits and the last byte copied is inside the span. -/
+theorem ffi_copy_bounds (i count stride header limit : Nat)
+    (positive : 0 < stride) (headerFits : header ≤ limit)
+    (span : count ≤ (limit - header) / stride) (index : i < count) :
+    header + count * stride ≤ limit ∧ i * stride + stride ≤ count * stride := by
+  constructor
+  · rw [Nat.add_comm]
+    exact (Nat.le_sub_iff_add_le headerFits).mp ((Nat.le_div_iff_mul_le positive).mp span)
+  · rw [← Nat.succ_mul]
+    exact Nat.mul_le_mul_right stride index
+
+/-- A live C borrow also has enough address space for its entire copy. -/
+theorem ffi_borrow_bounds (base bytes offset width maxAddr : Nat)
+    (fits : bytes ≤ maxAddr) (address : base ≤ maxAddr - bytes)
+    (inside : offset + width ≤ bytes) : base + offset + width ≤ maxAddr := by
+  rw [Nat.add_assoc]
+  exact Nat.le_trans (Nat.add_le_add_left inside base) ((Nat.le_sub_iff_add_le fits).mp address)
+
 end OwnershipLedger
