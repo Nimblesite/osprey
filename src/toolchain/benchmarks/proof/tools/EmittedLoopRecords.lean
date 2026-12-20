@@ -2,18 +2,29 @@
    Theorems about the LLVM IR the Osprey compiler emits under `--memory=arc` for
    `src/osprey/examples/proof/safety/loop_records.osp`, a loop threading a
    `State { sum, last, steps }` record of ints:
-   1. `step$split`, `bump$split` and `run$fold0$split`: the loops the split
-      emits, one parameter per field.
-      - each is a loop: no call to itself, to the function it came from, or
-        through a register; exactly one back edge; no block of that loop calls
-        `osp_alloc`, and every way from the loop to `ret` enters an allocating
-        block, so the record is built once, where the loop returns it;
-      - for EVERY starting field values, zero, one and three steps return the
-        exact fields after exactly one allocation: the record itself.
-   2. `step`, `bump`, `run$fold0` and `run`: the functions as written read the
-      fields once, call the loop, and hand its record back, for EVERY field
-      value and EVERY pair of list elements.
-   3. `main()` runs every one of them and leaves nothing live.
+   1. `step$split` and `bump$split`: single back-edge loops (blocks `[1, 2]`)
+      with one parameter per field; `run$fold0$split`: two back-edge loops
+      (counted flat-span fast loop `[4, 5, 6]` and general cursor fallback loop
+      `[13..21]`).
+      - None of the three calls itself, its wrapper, or any function through a
+        register (`*_is_loop`); `backEdges` includes self-loops (`s ≤ idx`) and
+        `loopBlocks` searches the entire CFG (`*_loop`).
+      - No block of any loop calls `osp_alloc`, `rets` is non-empty and
+        reachable, and every path from the entry/header to any `ret` (across
+        edges in any direction) passes an allocating block (`*_alloc_exit`).
+      - Behavioural theorems (`observe` checks returned fields, allocation
+        count, and live RCs):
+        * `step$split`, `bump$split`: universal `∀ a b c : Int` for 0, 1, and 3
+          steps (1 allocation).
+        * `run$fold0$split`: universal `∀ xs a b c` for empty (`n = 0`),
+          universal `∀ a b c` for past-end (`xs = []`, `n = 3`), universal
+          `∀ p` for 1-element `[p]` from `{0, 0, 0}`, and universal `∀ p q` for
+          2-element `[p, q]` on both the fast loop (`n = 2`) and the slow
+          cursor fallback loop (`n = 3`), each with 1 allocation.
+   2. `step`, `bump`, `run$fold0`, `run`: wrappers returning the split loop's
+      record for `∀ a b c` (`step_three`, `bump_three`) and `∀ p` (`runFold_one`,
+      `run_one`).
+   3. `main()` runs all three and leaves zero live heap objects.
    4. Universal ledger soundness for every function via `LlvmSubset.run_follows_ledger`. -/
 import LlvmSubset
 import EmittedLoopRecordsMod
@@ -103,43 +114,73 @@ def blockAt : List Block → Nat → Option Block
   | blk :: _, 0 => some blk
   | _ :: rest, b + 1 => blockAt rest b
 
-/-- Every branch to an earlier block of `f`, as `(latch, header)`. -/
+/-- Monomorphic membership test (avoids polymorphic `List.any` closure overhead
+    in kernel replay). -/
+def memNat (x : Nat) : List Nat → Bool
+  | [] => false
+  | y :: ys => if Nat.beq x y then true else memNat x ys
+
+/-- Every branch to the same or an earlier block of `f` (`s ≤ idx`, including
+    self-loops), as `(latch, header)`. -/
 def backEdgesAux (idx : Nat) : List Block → List (Nat × Nat)
   | [] => []
   | blk :: rest =>
-    ((nexts blk.term).filter (fun s => !Nat.ble idx s) |>.map fun s => (idx, s)) ++
+    ((nexts blk.term).filter (fun s => Nat.ble s idx) |>.map fun s => (idx, s)) ++
       backEdgesAux (idx + 1) rest
 
 def backEdges (f : Func) : List (Nat × Nat) :=
   backEdgesAux 0 f.blocks
 
-/-- Extract `(block_idx, succs)` once for `[idx .. hi]`, so fixpoint iterations
-    touch only small block indices instead of full `Block` trees. -/
-def sliceTermsAux (idx hi : Nat) : List Block → List (Nat × List Nat)
+/-- Extract `(block_idx, succs)` once for the entire function `f`, so every CFG
+    walk touches only small block indices instead of full `Block` trees. -/
+def allTermsAux (idx : Nat) : List Block → List (Nat × List Nat)
   | [] => []
-  | blk :: rest =>
-    if Nat.ble idx hi then (idx, nexts blk.term) :: sliceTermsAux (idx + 1) hi rest
-    else []
+  | blk :: rest => (idx, nexts blk.term) :: allTermsAux (idx + 1) rest
 
-/-- Single right-to-left pass over `(header, latch]`, resolving DAG chains in
-    one step while preserving exact ascending block order without duplicates. -/
-def reachPairsStep (pairs : List (Nat × List Nat)) (cur : List Nat) : List Nat :=
-  pairs.foldr (fun (idx, succs) acc =>
-    if cur.any (Nat.beq idx) || succs.any (fun s => acc.any (Nat.beq s) || cur.any (Nat.beq s)) then
-      idx :: acc
-    else acc) []
+def allTerms (f : Func) : List (Nat × List Nat) :=
+  allTermsAux 0 f.blocks
 
-def reachPairsFix (pairs : List (Nat × List Nat)) : Nat → List Nat → List Nat
-  | 0, cur => cur
-  | fuel + 1, cur =>
-    let next := reachPairsStep pairs cur
-    if Nat.beq next.length cur.length then cur else reachPairsFix pairs fuel next
+def hasEdge (latch header : Nat) : List (Nat × List Nat) → Bool
+  | [] => false
+  | (idx, succs) :: rest =>
+    if Nat.beq idx latch then memNat header succs else hasEdge latch header rest
 
-/-- The loop of back edge `latch → header`: the header and every block in
-    `[header, latch]` that reaches the latch without entering the header. -/
+/-- Predecessors of `target` in the full CFG `adj` not already in `visited`,
+    prepended onto `acc`. -/
+def pushPreds (target : Nat) (visited : List Nat) (acc : List Nat) :
+    List (Nat × List Nat) → List Nat
+  | [] => acc
+  | (idx, succs) :: rest =>
+    let acc :=
+      if memNat target succs && !memNat idx visited then idx :: acc else acc
+    pushPreds target visited acc rest
+
+/-- Reverse worklist DFS over the entire CFG `adj`: starting from `[latch]`
+    with `visited = [header]`, visits every block in `f` (including any with
+    index > `latch`) that reaches `latch` without entering `header`. -/
+def revReach (adj : List (Nat × List Nat)) : Nat → List Nat → List Nat → List Nat
+  | _, visited, [] => visited
+  | 0, visited, _ => visited
+  | fuel + 1, visited, u :: rest =>
+    if memNat u visited then revReach adj fuel visited rest
+    else
+      let visited' := u :: visited
+      revReach adj fuel visited' (pushPreds u visited' rest adj)
+
+def keepIn (set : List Nat) : List (Nat × List Nat) → List Nat
+  | [] => []
+  | (idx, _) :: rest =>
+    if memNat idx set then idx :: keepIn set rest else keepIn set rest
+
+/-- The natural loop of back edge `latch → header`: `[]` unless `latch` exists
+    in `f` and branches to `header`; otherwise `header` plus every block in the
+    entire CFG of `f` that reaches `latch` without entering `header`, in
+    ascending block-index order. -/
 def loopBlocks (f : Func) (latch header : Nat) : List Nat :=
-  let pairs := sliceTermsAux (header + 1) latch (f.blocks.drop (header + 1))
-  header :: reachPairsFix pairs (pairs.length + 1) [latch]
+  let adj := allTerms f
+  if !hasEdge latch header adj then []
+  else if Nat.beq latch header then [header]
+  else keepIn (revReach adj (adj.length * 3 + 4) [header] [latch]) adj
 
 /-- Whether one block calls external `ext`. -/
 def blkCallsExt (blk : Block) (ext : Ext) : Bool :=
@@ -199,33 +240,55 @@ def exitShapeAux (ext : Ext) (idx : Nat) : List Block → List Nat × List Nat
 def exitShape (f : Func) (ext : Ext) : List Nat × List Nat :=
   exitShapeAux ext 0 f.blocks
 
-/-- Every forward path from `idx` either hits a block in `blockers`, loops back
-    to an ancestor (`s ≤ idx`), or ends in `unreachable` — never an unblocked `ret`. -/
-def noUnblockedRet (f : Func) (blockers : List Nat) : Nat → Nat → Bool
-  | 0, _ => false
-  | fuel + 1, idx =>
-    if blockers.any (Nat.beq idx) then true
+/-- O(V + E) visited-set worklist DFS over the full CFG: true iff NO path from
+    any block in `todo` (following edges in ANY direction — forward, backward,
+    or self-loop) reaches a `ret` block without first entering `blockers`. -/
+def noUnblockedRet (f : Func) (blockers : List Nat) : Nat → List Nat → List Nat → Bool
+  | _, _, [] => true
+  | 0, _, _ => false
+  | fuel + 1, visited, idx :: rest =>
+    if memNat idx blockers || memNat idx visited then
+      noUnblockedRet f blockers fuel visited rest
     else match blockAt f.blocks idx with
       | none => false
       | some blk =>
         match blk.term with
         | .ret _ => false
-        | .unreachable => true
-        | term => (nexts term).all fun s => Nat.ble s idx || noUnblockedRet f blockers fuel s
+        | .unreachable => noUnblockedRet f blockers fuel (idx :: visited) rest
+        | term => noUnblockedRet f blockers fuel (idx :: visited) (nexts term ++ rest)
 
-/-- Whether every way from `header` to any `ret` enters one of `blockers`. -/
-def exitsThrough (f : Func) (header : Nat) (blockers _rets : List Nat) : Bool :=
-  noUnblockedRet f blockers 20 header
+/-- O(V + E) visited-set worklist DFS confirming at least one `ret` in `rets`
+    is reachable from `todo` in the full CFG (so `exitsThrough` is never
+    vacuously true). -/
+def canReachRet (f : Func) (rets : List Nat) : Nat → List Nat → List Nat → Bool
+  | _, _, [] => false
+  | 0, _, _ => false
+  | fuel + 1, visited, idx :: rest =>
+    if memNat idx rets then true
+    else if memNat idx visited then canReachRet f rets fuel visited rest
+    else match blockAt f.blocks idx with
+      | none => false
+      | some blk => canReachRet f rets fuel (idx :: visited) (nexts blk.term ++ rest)
 
-/-- Where `f` calls `osp_alloc`, where it returns, whether every way out of the
-    loop headed by `header` passes an allocating block, and whether no loop of
-    `f` allocates. -/
+/-- Non-vacuous check: `rets` is non-empty, at least one `ret` is reachable
+    from `header` in the full CFG, and NO `ret` is reachable from `header`
+    along any path (forward or backward) that avoids `blockers`. -/
+def exitsThrough (f : Func) (header : Nat) (blockers rets : List Nat) : Bool :=
+  let budget := f.blocks.length * 3 + 4
+  !rets.isEmpty &&
+  canReachRet f rets budget [] [header] &&
+  noUnblockedRet f blockers budget [] [header]
+
+/-- Where `f` calls `osp_alloc`, where it returns, whether every way from
+    `header` to any `ret` passes an allocating block (and at least one `ret` is
+    reachable), and whether no loop of `f` allocates. -/
 def allocExit (f : Func) (header : Nat) : List Nat × List Nat × Bool × Bool :=
   let (allocs, rets) := exitShape f .osp_alloc
   (allocs, rets, exitsThrough f header allocs rets, loopsFreeOf f .osp_alloc)
 
-/-- Whether `idx` is a loop: it never calls itself, nor `wrapper` (the function
-    it was split from), nor anything through a register. -/
+/-- Whether `idx` contains no call to itself, no call to `wrapper` (the
+    function it was split from), and no indirect call through a register.
+    Paired with `*_loop`, which pins the function's actual back edges. -/
 def isLoop (m : Module) (idx wrapper : Nat) : Bool × Bool × Bool :=
   match funcAt m.funcs idx with
   | none => (false, false, false)
@@ -268,9 +331,10 @@ theorem stepSplit_one (a b c : Int) :
 
 set_option maxRecDepth 32000 in
 set_option maxHeartbeats 4000000 in
-/-- For EVERY `a`, `b`, `c`: three steps give `sum = ((a + b) + 0) + 1`,
-    `last = 2`, `steps = ((c + 1) + 1) + 1`, still with exactly one allocation
-    (none per step); `i` is the only value each step adds to `sum`. -/
+/-- For EVERY `a`, `b`, `c`: three steps add the previous `last` on each step
+    (step 0 adds `b`, step 1 adds `0`, step 2 adds `1`), yielding
+    `sum = ((a + b) + 0) + 1`, `last = 2`, `steps = ((c + 1) + 1) + 1`, with
+    exactly one allocation (none per step). -/
 theorem stepSplit_three (a b c : Int) :
     observe EmittedLoopRecordsMod.«step$split(i64,i64,i64,i64,i64)» St.empty
         [.int 0, .int 3, .int a, .int b, .int c] =
@@ -408,6 +472,40 @@ theorem runFoldSplit_one_concrete :
       .ok ⟨some (.int 5), some (.int 5), some (.int 1), 1, [1, 1]⟩ := by
   kernel_rfl
 
+/-- For EVERY pair of 64-bit ints `p`, `q`: folding `[p, q]` over
+    `State { 0, 0, 0 }` with `n = 2` executes two iterations of the fast loop
+    `[4, 5, 6]` and returns `State { sum: (0 + p) + q, last: q, steps: 2 }`
+    with exactly one allocation. -/
+theorem runFoldSplit_two (p q : Int) :
+    observe EmittedLoopRecordsMod.«run$fold0$split(ptr,i64,i64,i64,i64,i64)» (oneList [.int p, .int q])
+        [.ptr 0 0, .int 0, .int 2, .int 0, .int 0, .int 0] =
+      .ok ⟨some (.int (add64 (add64 0 p) q)), some (.int q), some (.int 2), 1, [1, 1]⟩ := by
+  kernel_rfl
+
+/-- Concrete two-element fast-loop witness for cross-backend kernel replay (#805). -/
+theorem runFoldSplit_two_concrete :
+    observe EmittedLoopRecordsMod.«run$fold0$split(ptr,i64,i64,i64,i64,i64)» (oneList [.int 5, .int 7])
+        [.ptr 0 0, .int 0, .int 2, .int 0, .int 0, .int 0] =
+      .ok ⟨some (.int 12), some (.int 7), some (.int 2), 1, [1, 1]⟩ := by
+  kernel_rfl
+
+/-- For EVERY pair of 64-bit ints `p`, `q`: folding `[p, q]` with `n = 3`
+    fails the fast-span `want <= count` pre-check (`3 > 2`) and executes two
+    full iterations of the slow fallback loop `[13..21]` before exiting at
+    past-end (`i = 2`), returning `State { (0 + p) + q, q, 2 }` with one allocation. -/
+theorem runFoldSplit_slow_two (p q : Int) :
+    observe EmittedLoopRecordsMod.«run$fold0$split(ptr,i64,i64,i64,i64,i64)» (oneList [.int p, .int q])
+        [.ptr 0 0, .int 0, .int 3, .int 0, .int 0, .int 0] =
+      .ok ⟨some (.int (add64 (add64 0 p) q)), some (.int q), some (.int 2), 1, [1, 1]⟩ := by
+  kernel_rfl
+
+/-- Concrete two-element slow-fallback witness for cross-backend kernel replay (#805). -/
+theorem runFoldSplit_slow_two_concrete :
+    observe EmittedLoopRecordsMod.«run$fold0$split(ptr,i64,i64,i64,i64,i64)» (oneList [.int 5, .int 7])
+        [.ptr 0 0, .int 0, .int 3, .int 0, .int 0, .int 0] =
+      .ok ⟨some (.int 12), some (.int 7), some (.int 2), 1, [1, 1]⟩ := by
+  kernel_rfl
+
 /-- For EVERY 64-bit `p`: `run$fold0` reads the record's fields and calls the
     loop: folding `[p]` over `State { 1, 2, 3 }` gives
     `State { sum: 1 + p, last: p, steps: 4 }`; the caller's list and record
@@ -441,9 +539,9 @@ theorem run_one_concrete :
 
 /-! ### 4. `main()` (every loop in one run) -/
 
-/-- `main()` reads every field of every result, each asymmetrically: `a.sum - a.last
-    + a.steps + b.sum - b.last + b.steps + c.sum - c.last + c.steps` is
-    `-1 + 3 + 1 + 0 + 5 + 2` = 10; ten heap allocations, none live at return. -/
+/-- `main()` reads every field of every result (`a = {1, 2, 3}`, `b = {3, 2, 0}`,
+    `c = {12, 7, 2}`): `(1 - 2 + 3) + (3 - 2 + 0) + (12 - 7 + 2) = 2 + 1 + 7 = 10`;
+    ten heap allocations, none live at return. -/
 theorem main_runs_clean :
     (runFn EmittedLoopRecordsMod.module 96 EmittedLoopRecordsMod.«main()» [] St.empty).map
         (fun (v, s) => (v, allocCount s, liveRcs s)) = .ok (.int 10, 10, []) := by
