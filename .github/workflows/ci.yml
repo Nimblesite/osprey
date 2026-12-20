@@ -12,7 +12,7 @@ name: CI
 #      extension bundle. `analyse` runs every static check (format, clippy,
 #      extension lint, duplication, dead code, manifest) beside it, so no suite
 #      waits on a lint, and `build-c-runtime-tests` compiles the instrumented C
-#      runtime suites beside it, so no suite waits on those either.
+#      runtime suites beside it, so unrelated suites start as soon as the compiler is ready.
 #   2. Those artifacts are uploaded once and downloaded by each test job, so
 #      Linux jobs reuse the build; each Apple job builds its own macOS compiler and SDK artifacts.
 #   3. Every test suite runs in parallel, each collecting coverage where the
@@ -169,6 +169,7 @@ jobs:
       - name: Build instrumented C runtime suites
         run: |
           make -j"$(getconf _NPROCESSORS_ONLN)" _build_c_runtime_tests
+          mkdir -p target
           tar -cf target/c-runtime-tests.tar -C src/toolchain/compiler/bin cov
 
       - name: Upload instrumented C runtime suites
