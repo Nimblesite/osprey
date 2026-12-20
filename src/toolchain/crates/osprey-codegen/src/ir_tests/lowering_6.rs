@@ -215,9 +215,8 @@ fn a_mixed_handler_dispatcher_continues_by_guaranteed_tail_call() {
     );
     let ask_arm = function_body(&ir, "define internal i64 @__resume_arm_Log_ask_0_1(");
     assert!(
-        ask_arm.contains("@__osprey_coro_mark_tail_resume(")
-            && !ask_arm.contains("@__resume_drive_Log_0("),
-        "tail resume must unwind arm frame first:\n{ask_arm}"
+        ask_arm.contains("@__osprey_coro_mark_tail_resume(") && ask_arm.contains("icmp ne i64"),
+        "tail resume must guard deferral and unwind arm frame before fallback:\n{ask_arm}"
     );
 }
 

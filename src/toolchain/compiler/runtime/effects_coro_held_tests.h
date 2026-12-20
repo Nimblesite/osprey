@@ -198,4 +198,76 @@ static void t_abandon_body_preserves_and_forwards_aborts(void) {
   CHECK(osp_arc_live_objects() == before);
 }
 
+// [SERIAL-TURN] (#812): tail-resume deferral is allowed only when retiring the
+// held mailbox leaves turn ownership and `logical_turn` unchanged (no mailbox
+// turn and no borrowed foreign logical owner).
+static void t_tail_resume_respects_serial_turn(void) {
+  CHECK(__osprey_coro_mark_tail_resume(NULL) == 0);
+  CHECK(__osprey_coro_take_tail_resume(NULL) == 0);
+
+  // Case 1: stateless mailbox (no turn, not borrowed) -> defers and clears once.
+  CoroEnv stateless = started_one_perform();
+  void *m0 = take_mail(stateless.coro, OP_FIRST);
+  CHECK(__osprey_coro_mark_tail_resume(stateless.coro) == 1);
+  __osprey_coro_mail_free(m0);
+  CHECK(__osprey_coro_take_tail_resume(stateless.coro) == 1);
+  CHECK(__osprey_coro_take_tail_resume(stateless.coro) == 0);
+  CHECK(__osprey_coro_resume(stateless.coro, 0) == 99);
+  __osprey_coro_free(stateless.coro);
+
+  // Case 2: stateful mailbox (`turn.owner != NULL`) -> refuses deferral so the
+  // turn stays held across deep resumption and outsiders remain blocked.
+  CoroEnv stateful = started_one_perform();
+  void *m1 = take_mail(stateful.coro, OP_FIRST);
+  CHECK(__osprey_coro_mail_turn_enter(m1, NULL) == 1);
+  const void *owner = osp_effect_turn_current();
+  CHECK(owner != NULL && __osprey_coro_mark_tail_resume(stateful.coro) == 0);
+  CHECK(__osprey_coro_take_tail_resume(stateful.coro) == 0);
+  static const int outsider = 0;
+  const void *saved = osp_effect_turn_swap(&outsider);
+  CoroEnv probe = started_one_perform();
+  void *mp = take_mail(probe.coro, OP_FIRST);
+  CHECK(__osprey_coro_mail_turn_enter(mp, expired_turn_budget) == 0);
+  __osprey_coro_mail_free(mp);
+  CHECK(osp_effect_turn_swap(saved) == &outsider);
+  CHECK(__osprey_coro_resume(stateful.coro, 0) == 99);
+  __osprey_coro_mail_free(m1);
+  CHECK(osp_effect_turn_current() == NULL);
+  CHECK(__osprey_coro_resume(probe.coro, 0) == 99);
+  __osprey_coro_free(stateful.coro);
+  __osprey_coro_free(probe.coro);
+
+  // Case 3: borrowed foreign logical owner (`previous_owner != logical_owner`)
+  // -> refuses deferral so `mail_free` does not drop the borrowed owner first.
+  const void *prev = osp_effect_turn_swap(&outsider);
+  CoroEnv borrowed = started_one_perform();
+  CHECK(osp_effect_turn_swap(prev) == &outsider);
+  void *m2 = take_mail(borrowed.coro, OP_FIRST);
+  CHECK(osp_effect_turn_current() == &outsider);
+  CHECK(__osprey_coro_mark_tail_resume(borrowed.coro) == 0);
+  CHECK(__osprey_coro_resume(borrowed.coro, 0) == 99);
+  __osprey_coro_mail_free(m2);
+  CHECK(osp_effect_turn_current() == NULL);
+  __osprey_coro_free(borrowed.coro);
+
+  // Case 4: stateless inner mailbox inheriting the host's own enclosing turn
+  // (`previous_owner == logical_owner`, `turn.owner == NULL`) -> defers cleanly
+  // while keeping the enclosing turn held after `mail_free`.
+  CHECK(__osprey_handler_push_scoped(OP_STATE_GET, (void *)fn_a, NULL, 0) == 0);
+  HandlerScope *scope = __osprey_handler_suspend_scope(OP_STATE_GET);
+  CHECK(__osprey_handler_turn_enter(NULL) == 1);
+  const void *outer_owner = osp_effect_turn_current();
+  CoroEnv nested = started_one_perform();
+  void *m3 = take_mail(nested.coro, OP_FIRST);
+  CHECK(__osprey_coro_mark_tail_resume(nested.coro) == 1);
+  __osprey_coro_mail_free(m3);
+  CHECK(osp_effect_turn_current() == outer_owner);
+  CHECK(__osprey_coro_take_tail_resume(nested.coro) == 1);
+  CHECK(__osprey_coro_resume(nested.coro, 0) == 99);
+  __osprey_coro_free(nested.coro);
+  __osprey_handler_restore_scope(scope);
+  CHECK(osp_effect_turn_current() == NULL);
+  CHECK(__osprey_handler_pop() == 0);
+}
+
 #endif

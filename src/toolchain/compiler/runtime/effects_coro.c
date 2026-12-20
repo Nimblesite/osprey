@@ -142,10 +142,7 @@ void *__osprey_coro_new(void *env) {
 }
 
 void __osprey_coro_set_abort_ctx(void *raw, void *ctx) {
-    OspreyCoro *coro = (OspreyCoro *)raw;
-    if (coro != NULL) {
-        coro->abort_ctx = (OspAbortCtx *)ctx;
-    }
+    if (raw != NULL) ((OspreyCoro *)raw)->abort_ctx = (OspAbortCtx *)ctx;
 }
 
 static void coro_thread_cleanup(void *raw) {
@@ -392,12 +389,16 @@ int64_t __osprey_coro_resume(void *raw, int64_t value) {
     return result;
 }
 
-// Tail-position `resume` flags deferred continuation and returns the boxed
-// value directly in `i64` (keeping it GC-rooted in `drive`'s frame) so `drive`
-// frees the mailbox and resumes via `musttail` in O(1) stack (#812).
-void __osprey_coro_mark_tail_resume(void *raw) {
+// Defer tail `resume` for O(1) `musttail` drive (#812) only when `mail_free` is
+// a no-op on `[SERIAL-TURN]` state (no mailbox turn or foreign borrowed owner).
+int64_t __osprey_coro_mark_tail_resume(void *raw) {
     OspreyCoro *coro = (OspreyCoro *)raw;
-    if (coro != NULL) coro->tail_resume = true;
+    if (coro == NULL) return 0;
+    if (held_mail != NULL &&
+        (held_mail->turn.owner != NULL ||
+         (held_mail->borrowed && held_mail->previous_owner != held_mail->logical_owner))) return 0;
+    coro->tail_resume = true;
+    return 1;
 }
 
 int64_t __osprey_coro_take_tail_resume(void *raw) {

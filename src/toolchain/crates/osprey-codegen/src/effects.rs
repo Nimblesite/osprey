@@ -300,7 +300,7 @@ fn declare_coro(cg: &mut Codegen) {
     cg.add_extern("declare void @__osprey_coro_start(i8*, i64 (i8*)*, i8*, i8*)");
     cg.add_extern("declare i64 @__osprey_coro_suspend(i8*, i64, i64*, i8*, i64)");
     cg.add_extern("declare i64 @__osprey_coro_resume(i8*, i64)");
-    cg.add_extern("declare void @__osprey_coro_mark_tail_resume(i8*)");
+    cg.add_extern("declare i64 @__osprey_coro_mark_tail_resume(i8*)");
     cg.add_extern("declare i64 @__osprey_coro_take_tail_resume(i8*)");
     cg.add_extern("declare i64 @__osprey_coro_done(i8*)");
     cg.add_extern("declare i8* @__osprey_coro_take_args(i8*)");

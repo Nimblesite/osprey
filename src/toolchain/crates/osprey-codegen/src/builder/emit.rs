@@ -59,15 +59,6 @@ impl Codegen {
         self.cur_lines.push(format!("  {line}"));
     }
 
-    /// Whether the current basic block already ends with a terminator.
-    pub(crate) fn cur_block_terminated(&self) -> bool {
-        self.cur_lines.last().is_some_and(|line| {
-            line.starts_with("  ret ")
-                || line.starts_with("  br ")
-                || line.starts_with("  unreachable")
-        })
-    }
-
     /// Emit `r = {rhs}` to a fresh SSA register and return `r` — the ubiquitous
     /// "name the result of one instruction" step (`zext …`, `icmp …`, `fneg …`).
     /// Open a diamond on `cond`: mint the two arm labels plus the join they

@@ -316,15 +316,7 @@ pub(super) fn emit_resuming_arm_fn(
     // runtime list, so a literal from either reads alike [EFFECTS-HANDLER-ARMS].
     cg.tail.position = spec.sig.mode.is_control();
     let body_raw = crate::expr::gen_body(cg, &arm.body)?;
-    let jumped_all = cg.tail.jumped;
     cg.tail = crate::tco::TailState::default();
-    if jumped_all || body_raw.is_never() {
-        if !cg.cur_block_terminated() {
-            cg.emit("unreachable");
-        }
-        cg.exit_nested_fn(saved, "i64", spec.name, &params);
-        return Ok(());
-    }
     let body_raw = crate::listlit::escaping(cg, body_raw);
     // Control arms answer the region even when they never invoke resume.
     // Value arms supply the operation result. Implements [EFFECTS-HANDLER-ARMS].
@@ -353,16 +345,17 @@ pub(crate) fn gen_resume(cg: &mut Codegen, value: Option<&Expr>, is_tail: bool) 
     super::deadline::emit_deadline_poll(cg);
     let boxed_value = box_codegen_value(cg, raw_value);
     if is_tail {
-        // Tail-position `resume`: flag deferred continuation on `coro`, unwind
-        // this arm frame now, and return the boxed value directly in `i64` (so
-        // it stays GC-rooted in `drive`'s registers/stack across mailbox cleanup)
-        // while `drive` resumes and continues via `musttail` in O(1) stack and
-        // bounded GC/ARC live memory (#812) [MEM-EFFECT-BATON].
-        cg.call_void("__osprey_coro_mark_tail_resume", "i8*", &[&ctx.coro]);
+        // Tail-position `resume`: defer continuation and unwind this arm frame
+        // when freeing the mailbox will not end an active `[SERIAL-TURN]`,
+        // returning the boxed value in `i64` (GC-rooted in `drive`) so `drive`
+        // resumes via `musttail` in O(1) stack (#812) [MEM-EFFECT-BATON].
+        // Otherwise fall through to inline deep resume while holding the turn.
+        let can_defer = cg.call("i64", "__osprey_coro_mark_tail_resume", "i8*", &[&ctx.coro]);
+        let defer = cg.emit_reg(format!("icmp ne i64 {can_defer}, 0"));
+        let fallback = cg.open_guard(&defer);
         crate::arc::release_frames_from(cg, 0);
         cg.emit(format!("ret i64 {}", boxed_value.operand));
-        cg.tail.jumped = true;
-        return Ok(Value::never());
+        cg.start_block(&fallback);
     }
     drop(cg.call(
         "i64",
