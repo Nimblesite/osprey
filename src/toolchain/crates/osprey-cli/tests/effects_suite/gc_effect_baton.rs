@@ -32,7 +32,7 @@ fn exchange(acc: int, i: int) -> int = {
 }
 
 fn body() = {
-    let intact = fold(range(0, 600), 0, exchange)
+    let intact = fold(range(0, 1500), 0, exchange)
     print("intact ${intact}")
     print("deep ${digits(200000)}")
     print("built ${listLength(churn(12000))}")
@@ -53,7 +53,7 @@ fn main() = {
 }
 "#;
 
-const EXPECTED: &str = "intact 600\ndeep 200000\nbuilt 24000\n";
+const EXPECTED: &str = "intact 1500\ndeep 200000\nbuilt 24000\n";
 
 fn run(memory: &str) -> io::Result<bounded::Bounded> {
     let memory_flag = format!("--memory={memory}");
@@ -76,7 +76,7 @@ fn the_collector_keeps_tracing_inside_a_resumable_handler() -> io::Result<()> {
     let collections = stderr.matches("[osp-gc] collect #").count();
     assert!(collections > 100, "only {collections} collections");
     assert!(!stderr.contains("collection disabled"), "{stderr}");
-    // Churn stays garbage: nothing near the 24,000-element list's quadratic total.
+    // Churn stays garbage and resumed rounds do not accumulate until handle exit (#812).
     let peak = stderr
         .lines()
         .filter_map(|line| line.split(" objs, ").nth(1))
@@ -84,7 +84,7 @@ fn the_collector_keeps_tracing_inside_a_resumable_handler() -> io::Result<()> {
         .filter_map(|kib| kib.parse::<u64>().ok())
         .max()
         .unwrap_or(u64::MAX);
-    assert!(peak < 64 * 1024, "live set reached {peak} KiB");
+    assert!(peak < 2 * 1024, "live set reached {peak} KiB");
     Ok(())
 }
 
