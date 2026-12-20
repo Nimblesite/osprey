@@ -116,17 +116,19 @@ fn constructorOperandsRow() = {
     ])
 }
 
+/// A fresh send list per use, so ownership mode gives each strip its own.
+fn twoSends() = [route("aux", 1), route("bus", 2)]
+
 /// Each field differs alone, first to last, so no position is skipped or
 /// decides for a later one.
 fn eachFieldRow() = {
-    let sends = [route("aux", 1), route("bus", 2)]
-    let base = strip(1, sends, "osc", 0.5)
+    let base = strip(1, twoSends(), "osc", 0.5)
     checkAll("a record unequal in one field is unequal, whichever field it is", [
         same(base, strip(1, [route("aux", 1), route("bus", 2)], "osc", 0.5)),
-        differ(base, strip(2, sends, "osc", 0.5)),
+        differ(base, strip(2, twoSends(), "osc", 0.5)),
         differ(base, strip(1, [route("aux", 1), route("bus", 3)], "osc", 0.5)),
         differ(base, strip(1, [route("aux", 1)], "osc", 0.5)), differ(base, strip(1, [], "osc", 0.5)),
-        differ(base, strip(1, sends, "lfo", 0.5)), differ(base, strip(1, sends, "osc", 0.25)),
+        differ(base, strip(1, twoSends(), "lfo", 0.5)), differ(base, strip(1, twoSends(), "osc", 0.25)),
         differ(base, strip(2, [], "lfo", 0.25)), same(strip(0, [], "", 0.0), strip(0, [], "", 0.0))
     ])
 }
