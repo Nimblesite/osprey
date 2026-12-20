@@ -18,14 +18,20 @@ const REAP_BUDGET: Duration = Duration::from_secs(1);
 /// How often a case polls the pid file and the process table.
 const POLL: Duration = Duration::from_millis(25);
 
-/// How a case's sleeper is started: in the shell's group, or in a session of
-/// its own (`setsid`), which no process-group kill reaches (#787).
-const SLEEPERS: [&str; 2] = ["group", "session"];
+/// [BUILTIN-PROCESS-TREE] Exercise both ways to leave the shell's group.
+const SLEEPERS: [&str; 3] = ["group", "session", "setpgid"];
+
+#[derive(Clone, Copy)]
+enum End {
+    Signal(&'static str),
+    Kill,
+    Cleanup,
+}
 
 /// [BUILTIN-PROCESS-ORPHANS] [BUILTIN-PROCESS-TREE] A program that started a
 /// shell, which started a sleeper in its group or in a new session, is killed
 /// by every signal a runner or a user sends, under both memory backends and
-/// through both process builtins. The shell and the sleeper must both be gone
+/// through all three process builtins. The shell and the sleeper must both be gone
 /// within one second. Every case names the process that outlived its parent.
 #[test]
 fn children_die_with_their_killed_parent() -> io::Result<()> {
@@ -36,7 +42,7 @@ fn children_die_with_their_killed_parent() -> io::Result<()> {
                 for signal in ["KILL", "TERM"] {
                     let case = format!("{builtin}_{sleeper}_{memory}_{signal}");
                     let source = program(builtin, sleeper);
-                    if let Some(fault) = orphan_case(&case, &source, memory, Some(signal))? {
+                    if let Some(fault) = orphan_case(&case, &source, memory, End::Signal(signal))? {
                         wrong.push(format!("{case}: {fault}"));
                     }
                 }
@@ -47,19 +53,19 @@ fn children_die_with_their_killed_parent() -> io::Result<()> {
     Ok(())
 }
 
-/// [BUILTIN-PROCESS-TREE] `killProcess` ends a sleeper that left the shell's
-/// group for a session of its own, as well as one that stayed (#787): the
-/// program kills its shell once both pids are written, prints the kill's
-/// result and exits, and both descendants are gone within one second.
+/// [BUILTIN-PROCESS-TREE] Kill and live cleanup must each end both
+/// descendants. [BUILTIN-PROCESS-STATUS] Check the handle after each action.
 #[test]
 fn kill_process_ends_descendants_in_new_sessions() -> io::Result<()> {
     let mut wrong = Vec::new();
     for sleeper in SLEEPERS {
         for memory in ["gc", "arc"] {
-            let case = format!("kill_{sleeper}_{memory}");
-            let source = killing_program(sleeper);
-            if let Some(fault) = orphan_case(&case, &source, memory, None)? {
-                wrong.push(format!("{case}: {fault}"));
+            for (action, end) in [("kill", End::Kill), ("cleanup", End::Cleanup)] {
+                let case = format!("{action}_{sleeper}_{memory}");
+                let source = killing_program(sleeper, end);
+                if let Some(fault) = orphan_case(&case, &source, memory, end)? {
+                    wrong.push(format!("{case}: {fault}"));
+                }
             }
         }
     }
@@ -67,23 +73,25 @@ fn kill_process_ends_descendants_in_new_sessions() -> io::Result<()> {
     Ok(())
 }
 
-/// The shell script for one case: it starts the sleeper in its group or in a
-/// new session, writes "<shell pid> <sleeper pid>" to `PIDS`, then waits on
-/// the sleeper, so the parent blocks for good. `PIDS` is replaced per case.
+/// Report pids only after the sleeper has successfully left the group.
 fn script(sleeper: &str) -> String {
-    let start = if sleeper == "session" {
-        "perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' sleep 600"
-    } else {
-        "sleep 600"
+    let setup = match sleeper {
+        "session" => "POSIX::setsid() >= 0 or die;",
+        "setpgid" => "POSIX::setpgid(0,0) == 0 or die;",
+        _ => "",
     };
-    format!("{start} & echo $$ $! > PIDS; wait")
+    format!("perl -MPOSIX -e '{setup} print getppid(), chr(32), $$; close STDOUT; exec @ARGV' sleep 600 > PIDS & wait")
 }
 
-/// A program that kills its shell once the pids file exists, then exits.
-fn killing_program(sleeper: &str) -> String {
+/// Wait for the sleeper, then end the live shell through the selected API.
+fn killing_program(sleeper: &str, end: End) -> String {
     let script = script(sleeper);
+    let action = match end {
+        End::Cleanup => "cleanupProcess(shell)\n    print(\"cleanup await=${awaitProcess(shell)}\")",
+        _ => "let ended = match killProcess(shell) {\n      Success { value: _ } => \"ok\"\n      Error { message: e } => e\n    }\n    print(\"kill=${ended} await=${awaitProcess(shell)}\")\n    cleanupProcess(shell)",
+    };
     format!(
-        "fn onEvent(_pid, _kind, _data) = print(\"\")\nfn waitFor(shell) = match readFile(\"PIDS\") {{\n  Success {{ value: _ }} => shell\n  Error {{ message: _ }} => {{\n    sleep(25)\n    waitFor(shell)\n  }}\n}}\nmatch spawnProcess(\"{script}\", onEvent) {{\n  Success {{ value }} => {{\n    let shell = waitFor(value)\n    sleep(100)\n    let ended = match killProcess(shell) {{\n      Success {{ value: _ }} => \"ok\"\n      Error {{ message: e }} => e\n    }}\n    print(\"kill=${{ended}} await=${{awaitProcess(shell)}}\")\n    cleanupProcess(shell)\n  }}\n  Error {{ message: message }} => print(message)\n}}\n"
+        "fn onEvent(_pid, kind, data) = print(\"${{kind}}=${{data}}\")\nfn waitFor(shell) = match readFile(\"PIDS\") {{\n  Success {{ value: _ }} => shell\n  Error {{ message: _ }} => {{\n    sleep(25)\n    waitFor(shell)\n  }}\n}}\nmatch spawnProcess(\"{script}\", onEvent) {{\n  Success {{ value }} => {{\n    let shell = waitFor(value)\n    sleep(100)\n    {action}\n  }}\n  Error {{ message: message }} => print(message)\n}}\n"
     )
 }
 
@@ -104,14 +112,8 @@ fn program(builtin: &str, sleeper: &str) -> String {
     }
 }
 
-/// One case: why it failed, or `None` when both descendants ended with the
-/// program, which `signal` kills, or which ends by itself when it is `None`.
-fn orphan_case(
-    case: &str,
-    program: &str,
-    memory: &str,
-    signal: Option<&str>,
-) -> io::Result<Option<String>> {
+/// Compile and run one tree and check the program's exact output.
+fn orphan_case(case: &str, program: &str, memory: &str, end: End) -> io::Result<Option<String>> {
     let dir = testkit::scratch_dir(&format!("orphans_{case}"))?;
     let (source, exe, pids) = (dir.join("case.osp"), dir.join("case.out"), dir.join("pids"));
     std::fs::write(
@@ -132,26 +134,22 @@ fn orphan_case(
     }
     let mut parent = Command::new(&exe)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(std::fs::File::create(dir.join("stdout"))?)
         .stderr(Stdio::null())
         .process_group(0)
         .spawn()?;
-    let fault = kill_and_watch(&mut parent, &pids, signal)?;
+    let fault = kill_and_watch(&mut parent, &pids, end);
     cleanup(&mut parent, &pids, &dir);
-    Ok(fault)
+    fault
 }
 
 /// Waits for the shell to report both pids, signals only the parent (or lets
 /// it end by itself), then requires both pids gone within `REAP_BUDGET`.
-fn kill_and_watch(
-    parent: &mut Child,
-    pids: &Path,
-    signal: Option<&str>,
-) -> io::Result<Option<String>> {
+fn kill_and_watch(parent: &mut Child, pids: &Path, end: End) -> io::Result<Option<String>> {
     if !poll(|| descendants(pids).len() == 2, START_BUDGET) {
         return Ok(Some("the shell never reported its pids".to_string()));
     }
-    if let Some(signal) = signal {
+    if let End::Signal(signal) = end {
         drop(
             Command::new("kill")
                 .arg(format!("-{signal}"))
@@ -159,7 +157,20 @@ fn kill_and_watch(
                 .output()?,
         );
     }
-    drop(parent.wait());
+    let status = parent.wait()?;
+    let expected = match end {
+        End::Signal(_) => None,
+        End::Kill => Some("3=-9\nkill=ok await=-9\n"),
+        End::Cleanup => Some("3=-9\ncleanup await=-1\n"),
+    };
+    if let Some(expected) = expected {
+        let actual = std::fs::read_to_string(pids.with_file_name("stdout"))?;
+        if !status.success() || actual != expected {
+            return Ok(Some(format!(
+                "{status}: expected {expected:?}, got {actual:?}"
+            )));
+        }
+    }
     let survivors = || {
         descendants(pids)
             .into_iter()
