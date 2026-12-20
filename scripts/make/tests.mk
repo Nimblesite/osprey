@@ -332,7 +332,11 @@ $(C_BUILD_TARGETS): _build_c_suite_%: $(GPU_DEVICE_NATIVE)
 	@mkdir -p "$(C_COV_DIR)/$*"
 	@cd "$(C_COV_DIR)/$*" && $(call C_SUITE_BUILD,$*,../../../,$*,--coverage -DOSP_COVERAGE_DUMP) && rm -f -- *.o
 
-_test_c_runtime: $(C_TEST_TARGETS) $(C_ASAN_TEST_TARGETS)
+# The thread-limit probes hold 12,000 fibers at once. Run them after the
+# other suites so the probe cannot compete with their network and sanitizer work.
+C_FIBER_TEST_TARGETS = $(filter _test_c_suite_fiber_runtime_tests _test_c_asan_fiber_runtime_tests,$(C_TEST_TARGETS) $(C_ASAN_TEST_TARGETS))
+_test_c_runtime: $(filter-out $(C_FIBER_TEST_TARGETS),$(C_TEST_TARGETS) $(C_ASAN_TEST_TARGETS))
+	$(if $(C_FIBER_TEST_TARGETS),$(MAKE) -j1 $(C_FIBER_TEST_TARGETS))
 
 # The suites that drive sockets, threads and fibers also run under
 # AddressSanitizer, beside their coverage build (the memory safety plan). Linux reports leaks
