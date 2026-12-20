@@ -710,8 +710,10 @@ jobs:
           - part: error-model, fiber and compiler proofs
           - part: emitted IR (ARC)
             gates: _test_gate_arc-ir-lean
-          - part: emitted IR (list rules)
-            gates: _test_gate_list-rules-ir-lean
+          - part: emitted IR (trie list rules)
+            gates: _test_gate_list-trie-rules-ir-lean
+          - part: emitted IR (flat list rules)
+            gates: _test_gate_list-flat-rules-ir-lean
           - part: emitted IR (ownership runtime, host rules, safety)
             gates: _test_gate_ownership-runtime-ir-lean _test_gate_host-rules-ir-lean _test_gate_safety-ir-lean _test_gate_try-finally-ir-lean
           - part: emitted IR (ownership)
