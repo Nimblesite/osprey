@@ -21,6 +21,7 @@
 //! left exactly as written.
 
 mod emit;
+mod folds;
 
 use crate::freevars::{binds, free_idents};
 use crate::{mutate, AstNode, Expr, FieldAssignment, Parameter, Program, Stmt};
@@ -69,7 +70,7 @@ pub fn split(program: &Program) -> Option<Program> {
     if records.is_empty() {
         return None;
     }
-    let mut current: Option<Program> = None;
+    let mut current = folds::lift(program, &records);
     for _ in 0..MAX_PASSES {
         match split_once(current.as_ref().unwrap_or(program), &records) {
             Some(next) => current = Some(next),

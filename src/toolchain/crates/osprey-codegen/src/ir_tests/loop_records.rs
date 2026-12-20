@@ -3,7 +3,8 @@
 use super::*;
 
 const STATE: &str = "type State = { sum: float, last: float, steps: int }\n";
-const CALL: &str = "let s = step(0, State { sum: 0.0, last: 0.0, steps: 0 })\nprint(\"${s.sum}\")\n";
+const CALL: &str =
+    "let s = step(0, State { sum: 0.0, last: 0.0, steps: 0 })\nprint(\"${s.sum}\")\n";
 
 fn loop_body(source: &str, header: &str) -> String {
     function_body(&module(source), header)
@@ -22,7 +23,11 @@ fn a_loop_over_a_record_of_numbers_takes_its_fields() {
     let body = function_body(&ir, header);
     assert_calls(&body, "call i8* @osp_alloc", 1);
     assert_calls(&body, "@step$split(", 0);
-    assert_calls(&function_body(&ir, "define internal i8* @step(i64 %$p0, i8* %$p1)"), "@step$split(", 1);
+    assert_calls(
+        &function_body(&ir, "define internal i8* @step(i64 %$p0, i8* %$p1)"),
+        "@step$split(",
+        1,
+    );
 }
 
 /// A record update on a parameter of a declared type splits the same way, and
@@ -63,7 +68,10 @@ fn a_loop_the_rules_do_not_cover_is_left_as_written() {
                    false => s\n}\n";
     assert!(!module(managed).contains("$split"));
     for step in [reordered, rebound, untyped] {
-        assert!(!module(&[STATE, step, CALL].concat()).contains("$split"), "{step}");
+        assert!(
+            !module(&[STATE, step, CALL].concat()).contains("$split"),
+            "{step}"
+        );
     }
 }
 
@@ -101,4 +109,36 @@ fn every_self_call_in_the_loop_calls_the_loop() {
     assert_calls(&body, "@step(", 0);
     assert_calls(&body, "@step$split(", 0);
     assert_calls(&body, "call i8* @other(", 1);
+}
+
+/// A fold whose step builds the record is written out as a loop over the
+/// record's fields: over a list with a closed-over parameter, and over a range.
+#[test]
+fn a_fold_over_a_record_of_numbers_becomes_a_loop_over_its_fields() {
+    let folds = "fn run(xs: List<float>, gain: float) = foldList(xs, State { sum: 0.0, last: 0.0, steps: 0 }, fn(s, x) =>\n\
+                 State { sum: s.sum + gain * x, last: x, steps: satAdd(s.steps, 1) })\n\
+                 fn count(n) = fold(range(0, n), State { sum: 0.0, last: 0.0, steps: 0 }, fn(s, i) =>\n\
+                 State { sum: s.sum + 1.0, last: s.last, steps: i })\n\
+                 print(\"${run(listAppend(List(), 1.5), 2.0).sum} ${count(4).steps}\")\n";
+    let ir = module(&[STATE, folds].concat());
+    let list = "define internal i8* @run$fold0$split(i8* %$p0, i64 %$p1, i64 %$p2, double %$p3, double %$p4, i64 %$p5, double %$p6)";
+    let range = "define internal i8* @count$fold0$split(i64 %$p0, i64 %$p1, double %$p2, double %$p3, i64 %$p4)";
+    // The record is built only on the way out: at the end, and for a list
+    // also where a read past its end leaves the loop.
+    for (header, exits) in [(list, 2), (range, 1)] {
+        let body = function_body(&ir, header);
+        assert_calls(&body, "call i8* @osp_alloc", exits);
+        assert_calls(&body, "$fold0", 0);
+    }
+}
+
+/// Left as a fold: an accumulator that is no record of numbers, and a source
+/// that is no list and no literal range.
+#[test]
+fn a_fold_the_rules_do_not_cover_stays_a_fold() {
+    let sum = "fn total(n) = fold(range(0, n), 0, fn(a, i) => satAdd(a, i))\nprint(total(4))\n";
+    let piped = "fn evens(n) = fold(filter(range(0, n), fn(i) => bitAnd(i, 1) == 0), State { sum: 0.0, last: 0.0, steps: 0 }, fn(s, i) =>\n\
+                 State { sum: s.sum + 1.0, last: s.last, steps: i })\nprint(evens(9).steps)\n";
+    assert!(!module(sum).contains("$fold"));
+    assert!(!module(&[STATE, piped].concat()).contains("$fold"));
 }

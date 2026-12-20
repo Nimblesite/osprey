@@ -118,8 +118,7 @@ fn solve(
     options: &CodegenOptions,
     reused: Option<osprey_types::CheckedProgram>,
 ) -> Result<(Program, osprey_types::ProgramTypes)> {
-    let solved = match reused
-        .filter(|checked| !options.coverage && checked.matches_source(program))
+    let solved = match reused.filter(|checked| !options.coverage && checked.matches_source(program))
     {
         Some(checked) => checked.into_parts(),
         None => solve_fresh(program, options)?,
@@ -136,12 +135,14 @@ fn split_loop_records(
     if options.coverage {
         return solved;
     }
+    // The rewrite must check exactly as the program it replaces did: anything
+    // else keeps the program as written.
     match osprey_ast::loop_records::split(&solved.0) {
-        Some(split) => {
+        Some(split) if osprey_types::check_program(&split).is_empty() => {
             let types = osprey_types::infer_program(&split);
             (split, types)
         }
-        None => solved,
+        _ => solved,
     }
 }
 
