@@ -143,16 +143,15 @@ static size_t g_slow_allocs = 0;
 
 #include "memory_finalizers.h"
 
-// Initial GC flags for osp_alloc_tagged: leaf for RAW and pointer-free MASK
-// layouts, finalizer+subtype for EXTERN [GC-TRACE-LEAF] (#516).
-static inline uint32_t gc_alloc_flags(int64_t meta) {
-  int64_t kind = meta & 0xFF;
-  if (kind == OSP_MEM_RAW ||
-      ((kind == OSP_MEM_MASK || kind == OSP_MEM_MASK_DIRECT) && ((uint64_t)meta >> 8) == 0))
-    return GC_LEAF;
-  if (kind == OSP_MEM_LIST_HDR_EXTERN)
-    return GC_FINAL | (uint32_t)(OSP_MEM_EXTERN_SUBTYPE(meta) << GC_SUBTYPE_SHIFT);
-  return 0;
+// Initial GC flags for osp_alloc_tagged: only EXTERN carries finalizer+subtype.
+// OSP_MEM_RAW / zero-mask ARC layouts may still hold managed pointers (e.g.
+// osp_string_list.items char*[], structs > 55 words, boxed Word slots), so
+// conservative tracing must scan them [GC-TRACE-CONSERVATIVE].
+static inline uint32_t gc_final_flags(int64_t meta) {
+  if ((meta & 0xFF) != OSP_MEM_LIST_HDR_EXTERN) {
+    return 0;
+  }
+  return GC_FINAL | (uint32_t)(OSP_MEM_EXTERN_SUBTYPE(meta) << GC_SUBTYPE_SHIFT);
 }
 
 // Runs the finalizer of the dying block `body`, whose mark word is `mark`.
@@ -394,7 +393,7 @@ void *osp_alloc_tagged(int64_t size, int64_t meta) {
     return gc_alloc_string_tagged(size);
   }
   if (size > 0 && (uint64_t)size > SIZE_MAX) return NULL;
-  return gc_alloc(size > 0 ? (size_t)size : 0, gc_alloc_flags(meta));
+  return gc_alloc(size > 0 ? (size_t)size : 0, gc_final_flags(meta));
 }
 
 void *osp_alloc_string(size_t size) {

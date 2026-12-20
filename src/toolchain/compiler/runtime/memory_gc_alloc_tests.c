@@ -254,7 +254,7 @@ __attribute__((noinline)) static void make_layout_pair(
   *ignored_out = (uintptr_t)ignored ^ HIDE_MASK;
 }
 
-static void t_tagged_raw_and_zero_mask_are_leaves(void);
+static void t_tagged_raw_and_zero_mask_trace_children(void);
 
 void t_layout_allocation_matches_set_layout(void) {
   volatile uintptr_t holder = 0, traced = 0, ignored = 0;
@@ -275,11 +275,14 @@ void t_layout_allocation_matches_set_layout(void) {
     memset(zeroed, 0xA5, size);
     CHECK(osp_gc_alloc_layout(size, OSP_MEM_RAW, 0) != NULL);
   }
-  t_tagged_raw_and_zero_mask_are_leaves();
+  t_tagged_raw_and_zero_mask_trace_children();
 }
 
-// (#516) osp_alloc_tagged stamps GC_LEAF directly for OSP_MEM_RAW and zero-mask
-// record layouts so scalar records are never traced, while non-zero masks trace.
+// [GC-TRACE-CONSERVATIVE] osp_alloc_tagged must NEVER stamp GC_LEAF on
+// OSP_MEM_RAW or zero-mask layouts: ARC uses OSP_MEM_RAW when an owner drops
+// children (e.g. osp_string_list.items char*[]) or when a struct exceeds the
+// 56-word mask / stores boxed pointers in Word slots. Every tagged non-string
+// allocation must trace its managed children across GC collections.
 static uintptr_t tagged_victim_for(int64_t meta, int noinit) {
   char *victim = osp_alloc_tagged(7, OSP_MEM_STRING);
   void **holder = noinit ? osp_alloc_tagged_noinit(2 * WORD, meta)
@@ -292,7 +295,7 @@ static uintptr_t tagged_victim_for(int64_t meta, int noinit) {
   return (uintptr_t)victim ^ HIDE_MASK;
 }
 
-__attribute__((noinline)) static void make_tagged_leaves(volatile uintptr_t out[5]) {
+__attribute__((noinline)) static void make_tagged_holders(volatile uintptr_t out[5]) {
   out[0] = tagged_victim_for(OSP_MEM_RAW, 0);
   out[1] = tagged_victim_for(OSP_MEM_LAYOUT(0), 0);
   out[2] = tagged_victim_for(OSP_MEM_LAYOUT_DIRECT(0), 1);
@@ -300,19 +303,17 @@ __attribute__((noinline)) static void make_tagged_leaves(volatile uintptr_t out[
   out[4] = tagged_victim_for(OSP_MEM_PTR_ARRAY, 1);
 }
 
-static void t_tagged_raw_and_zero_mask_are_leaves(void) {
+static void t_tagged_raw_and_zero_mask_trace_children(void) {
   volatile uintptr_t victims[5] = {0};
-  make_tagged_leaves(victims);
+  make_tagged_holders(victims);
   scrub_stack();
   (void)alloc_churn(100000, 48);
   scrub_stack();
   osp_collect();
   osp_collect();
-  CHECK(osp_mem_string_length((const char *)(victims[0] ^ HIDE_MASK)) == -1);
-  CHECK(osp_mem_string_length((const char *)(victims[1] ^ HIDE_MASK)) == -1);
-  CHECK(osp_mem_string_length((const char *)(victims[2] ^ HIDE_MASK)) == -1);
-  CHECK(osp_mem_string_length((const char *)(victims[3] ^ HIDE_MASK)) == 6);
-  CHECK(osp_mem_string_length((const char *)(victims[4] ^ HIDE_MASK)) == 6);
+  for (int i = 0; i < 5; i++) {
+    CHECK(osp_mem_string_length((const char *)(victims[i] ^ HIDE_MASK)) == 6);
+  }
 }
 
 // (#516) Every small size class (16..1024) maps cell bases exactly via reciprocal
