@@ -1,7 +1,7 @@
 //! List comprehensions lower to the existing iterator pipeline; nested `for`
 //! clauses lower to nested folds preserving evaluation order.
 //! Implements [FLAVOR-PYTHON-EXPRESSIONS].
-use super::context::{apply, callback, children, position, Lowerer, Result};
+use super::context::{callback, children, position, Lowerer, Result};
 use osprey_ast::Expr;
 use tree_sitter::Node;
 
@@ -44,16 +44,16 @@ impl Lowerer<'_> {
         let mut source = iter;
         for filter in filters {
             let condition = self.expr(Self::first(*filter)?)?;
-            source = apply(
+            source = Expr::call(
                 Expr::Identifier("filter".into()),
                 vec![source, callback(&[&name], condition, *filter)],
             );
         }
-        let mapped = apply(
+        let mapped = Expr::call(
             Expr::Identifier("map".into()),
             vec![source, callback(&[&name], self.expr(body)?, first)],
         );
-        Ok(apply(Expr::Identifier("toList".into()), vec![mapped]))
+        Ok(Expr::call(Expr::Identifier("toList".into()), vec![mapped]))
     }
 
     /// Multiple `for` clauses (or filters interleaved with them): nested folds
@@ -95,7 +95,7 @@ impl Lowerer<'_> {
         let Expr::Identifier(acc) = seed else {
             return self.unsupported(owner);
         };
-        Ok(apply(
+        Ok(Expr::call(
             Expr::Identifier("listAppend".into()),
             vec![Expr::Identifier(acc), self.expr(body)?],
         ))
@@ -120,7 +120,7 @@ impl Lowerer<'_> {
                 Expr::Identifier(acc.clone()),
                 index + 1,
             )?;
-            Ok(apply(
+            Ok(Expr::call(
                 Expr::Identifier("fold".into()),
                 vec![iter, seed, callback(&[&acc, &name], inner, clause)],
             ))

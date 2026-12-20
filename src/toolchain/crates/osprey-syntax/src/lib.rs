@@ -2,8 +2,9 @@
 //!
 //! This crate hosts **flavor** folders that each parse a source surface and
 //! lower it to the one shared [`osprey_ast::Program`]: [`default`] (C-style
-//! braces, tree-sitter), [`ml`] (layout, curry-by-default, hand-written), and
-//! [`python`] (a typed Python syntax subset, tree-sitter).
+//! braces, tree-sitter), [`ml`] (layout, curry-by-default, hand-written),
+//! [`python`] (a typed Python syntax subset, tree-sitter), [`typescript`] and
+//! [`dart`] (typed subsets of each).
 //! Everything in this module is flavor-neutral — the [`Flavor`] selector, the
 //! [`Parsed`] result, and the dispatch that routes source to a flavor's
 //! frontend. Past lowering, nothing may tell the flavors apart
@@ -14,8 +15,8 @@
 use osprey_ast::{Position, Program};
 
 /// The decimal magnitude of `i64::MIN`. One larger than `i64::MAX`, so it is a
-/// valid literal ONLY under a unary minus — both flavors accept exactly that
-/// spelling and reject every other use, so a twin pair agrees on the full int
+/// valid literal ONLY under a unary minus — every flavor accepts exactly that
+/// spelling and rejects every other use, so a twin pair agrees on the full int
 /// domain ([ARITH-NEG-LITERAL], [FLAVOR-IR-EQUIV]).
 pub(crate) const I64_MIN_MAGNITUDE: &str = "9223372036854775808";
 
@@ -282,7 +283,7 @@ pub fn parse_program(source: &str) -> Parsed {
 }
 
 /// Parse Osprey source under an explicit [`Flavor`], dispatching to that
-/// flavor's frontend. Both frontends produce the same canonical [`Program`];
+/// flavor's frontend. Every frontend produces the same canonical [`Program`];
 /// they meet at the AST and are indistinguishable from there on.
 /// Implements [FLAVOR-FRONTEND], [FLAVOR-BOUNDARY].
 #[must_use]

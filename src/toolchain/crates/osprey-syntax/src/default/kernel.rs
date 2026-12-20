@@ -8,18 +8,9 @@
 //! languages ([FLAVOR-BOUNDARY]). Implements [STAGE-GPU-KERNEL].
 
 use super::lower::Lowerer;
-use crate::kernel::{group_by_effect, is_boundary};
-use osprey_ast::{Expr, HandlerArm, Stage};
+use crate::kernel::{group_by_effect, region_stage};
+use osprey_ast::{Expr, HandlerArm};
 use tree_sitter::Node;
-
-/// The stage of the region at `index` of a kernel's nested regions.
-const fn region_stage(index: usize) -> Stage {
-    if is_boundary(index) {
-        Stage::Kernel
-    } else {
-        Stage::Static
-    }
-}
 
 impl Lowerer<'_> {
     /// `kernel A op => …  B op => … in body` as the regions it means.

@@ -4,7 +4,7 @@
 //! [`osprey_ast::Program`] with an explicit recursive descent over named nodes
 //! (no visitor plumbing, exhaustive matching).
 //!
-//! This is one of two sibling flavor folders ([`crate::ml`] is the other); both
+//! This is one of the sibling flavor folders; all
 //! converge on the same AST, after which nothing may tell them apart
 //! ([FLAVOR-BOUNDARY], docs/specs/language/0023-LanguageFlavors.md). Errors are
 //! collected, never fatal: the frontend never panics on bad input and always

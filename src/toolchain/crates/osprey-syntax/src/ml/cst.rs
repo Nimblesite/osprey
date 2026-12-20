@@ -7,8 +7,7 @@
 //! ([FLAVOR-FRONTEND], docs/specs/language/0023-LanguageFlavors.md).
 //!
 //! This separation is deliberate: the parser ([`super::parser`]) decides only
-//! *what was written*; the lowerer decides *what it means*. Nothing in this
-//! module references `osprey_ast`.
+//! *what was written*; the lowerer decides *what it means*.
 
 use osprey_ast::{Multiplicity, OperationMode, Position, Stage};
 

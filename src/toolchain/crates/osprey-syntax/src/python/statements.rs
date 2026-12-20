@@ -289,7 +289,7 @@ impl Lowerer<'_> {
             lowerer.bind(left, false)?;
             lowerer.suite(Self::field(node, "body")?, false)
         })?;
-        Ok(super::context::apply(
+        Ok(Expr::call(
             Expr::Identifier("forEach".into()),
             vec![iter, callback(&[&name], body, node)],
         ))

@@ -1,5 +1,5 @@
 //! Python expressions lower directly to canonical expression nodes.
-use super::context::{apply, children, position, Lowerer, Result};
+use super::context::{children, position, Lowerer, Result};
 use crate::SyntaxError;
 use osprey_ast::{Expr, FieldAssignment, MapEntry, NamedArgument, Parameter};
 use tree_sitter::Node;
@@ -142,7 +142,10 @@ impl Lowerer<'_> {
     }
 
     fn int_div(&mut self, left: Node<'_>, right: Node<'_>) -> Result<Expr> {
-        Ok(invoke("intDiv", vec![self.expr(left)?, self.expr(right)?]))
+        Ok(Expr::call(
+            Expr::Identifier("intDiv".into()),
+            vec![self.expr(left)?, self.expr(right)?],
+        ))
     }
 
     fn unary(&mut self, node: Node<'_>) -> Result<Expr> {
@@ -378,8 +381,4 @@ pub(super) fn fields(named: Vec<NamedArgument>) -> Vec<FieldAssignment> {
             value: arg.value,
         })
         .collect()
-}
-
-pub(super) fn invoke(name: &str, arguments: Vec<Expr>) -> Expr {
-    apply(Expr::Identifier(name.into()), arguments)
 }

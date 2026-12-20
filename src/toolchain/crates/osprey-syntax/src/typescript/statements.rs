@@ -451,8 +451,6 @@ impl Lowerer<'_> {
     }
 }
 
-/// A case's pattern binds the fields its body reads; one that reads none is
-/// the bare constructor name, as the Default flavor spells it.
 /// A case's pattern: each field read binds under its binder, by name, or by
 /// role for `Success`/`Error`, as Default's `Success(found)` does.
 fn variant_pattern(name: String, fields: Vec<(String, String)>) -> Pattern {

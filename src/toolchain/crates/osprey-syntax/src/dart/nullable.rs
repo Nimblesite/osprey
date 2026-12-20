@@ -360,7 +360,9 @@ impl Lowerer<'_> {
     /// An interpolated expression: a nullable one shows its value or `null`,
     /// as Dart's `toString` does, never the `Result` that carries it.
     pub(super) fn lower_shown(&mut self, expr: &DartExpr) -> Expr {
-        let hint = self.expression_type_hint(expr);
+        let hint = self
+            .expression_type_hint(expr)
+            .map(|ty| super::lower::awaited(&ty).clone());
         let nullable = matches!(hint, Some(DartType::Nullable(_)));
         let is_uri = matches!(
             hint.as_ref().map(DartType::non_nullable),

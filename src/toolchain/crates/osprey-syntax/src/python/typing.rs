@@ -48,9 +48,6 @@ impl Lowerer<'_> {
 
     pub(super) fn typing_import(&mut self, node: Node<'_>) -> Result<()> {
         let module = Self::field(node, "module_name")?;
-        if !matches!(self.text(module), "typing" | "collections.abc") {
-            return self.unsupported(node);
-        }
         for item in children(node).into_iter().filter(|item| *item != module) {
             self.typing_item(module, item)?;
         }

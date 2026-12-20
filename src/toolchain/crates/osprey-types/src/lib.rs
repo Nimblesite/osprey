@@ -168,7 +168,8 @@ pub use lint_level::{
     NAMESPACE_REVERSE_DOMAIN, STATE_BOUNDARY, UNUSED_IMPORT,
 };
 pub use redundant::{
-    redundant_annotation_sites_for, RedundantAnnotation, RedundantTarget, TypeWarning, REDUNDANT_ANNOTATION,
+    redundant_annotation_sites_for, RedundantAnnotation, RedundantTarget, TypeWarning,
+    REDUNDANT_ANNOTATION,
 };
 pub(crate) use repeated_literal::{repeated_literals, REPEATED_LITERAL};
 pub use source_warnings::source_warnings;
@@ -179,9 +180,7 @@ pub use ty::{
 };
 pub(crate) use undocumented::documentation_warnings;
 pub use undocumented::{UNDOCUMENTED_EXPORT, UNEXAMPLED_EXPORT};
-pub use unused::{
-    checked_method_reads, unused_symbols_for, UnusedKind, UnusedSymbol,
-};
+pub use unused::{checked_method_reads, unused_symbols_for, UnusedKind, UnusedSymbol};
 pub(crate) use unused_private::{unused_privates, UNUSED_PRIVATE};
 #[cfg(test)]
 mod tests;

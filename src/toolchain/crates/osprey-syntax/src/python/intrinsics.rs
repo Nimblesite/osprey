@@ -1,7 +1,7 @@
 //! Fiber, immutable-update and Result-default spelling preserves the shared
 //! runtime contract.
 //! Implements [FLAVOR-PYTHON-INTEROP], [FLAVOR-PYTHON-EXPRESSIONS].
-use super::context::{apply, position, Lowerer, Result};
+use super::context::{position, Lowerer, Result};
 use osprey_ast::{Expr, FieldAssignment, NamedArgument, Stmt};
 use tree_sitter::Node;
 
@@ -47,7 +47,7 @@ impl Lowerer<'_> {
         let Ok([work]) = <[Expr; 1]>::try_from(args) else {
             return self.unsupported(node);
         };
-        let body = apply(work, Vec::new());
+        let body = Expr::call(work, Vec::new());
         match <[NamedArgument; 1]>::try_from(named) {
             Err(named) if named.is_empty() => Ok(spawn_with(body, None)),
             Ok([budget]) if budget.name == "deadline" => Ok(spawn_with(body, Some(budget.value))),
