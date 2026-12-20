@@ -72,6 +72,15 @@ fn expected_output() -> String {
             csv_ints(31..64)
         ),
         format!("{str_seed}|{str_view}|{str_rest}|{str_grown}|only|{str_one_more}"),
+        format!(
+            "0,0,1,2,2,4,3,6|0,0,1,2,2,4,3,6|{}|{}|{}|{}|{}|{}",
+            csv_ints(0..5),
+            csv_ints(0..6),
+            csv_ints((0..5).rev()),
+            csv_ints((0..6).rev()),
+            csv_strs((0..35).map(|i| format!("s{i}"))),
+            csv_strs((0..36).map(|i| format!("s{i}")))
+        ),
     ];
     format!("{}\n", lines.join("\n"))
 }

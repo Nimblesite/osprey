@@ -41,6 +41,36 @@ fn walkRest(xs, acc) = match xs {
     [h, ...rest] => walkRest(rest, listAppend(acc, "${h}!"))
 }
 
+type ListPair = { a: List<int>, b: List<int> }
+type StrListPair = { a: List<string>, b: List<string> }
+
+fn aliasAppend(i, acc) = {
+    let snap = acc
+    let next = listAppend(acc, i)
+    match i >= 5 {
+        true => ListPair { a: snap, b: next }
+        false => aliasAppend(satAdd(i, 1), next)
+    }
+}
+
+fn aliasPrepend(i, acc) = {
+    let snap = acc
+    let next = listPrepend(acc, i)
+    match i >= 5 {
+        true => ListPair { a: snap, b: next }
+        false => aliasPrepend(satAdd(i, 1), next)
+    }
+}
+
+fn aliasStr(i, acc) = {
+    let snap = acc
+    let next = listAppend(acc, "s${i}")
+    match i >= 35 {
+        true => StrListPair { a: snap, b: next }
+        false => aliasStr(satAdd(i, 1), next)
+    }
+}
+
 fn main() = {
     // 1. In-place append loops (fold, foldList, self-TCO reading length/isEmpty/listGet)
     //    and immutable snapshots across chunk/trie boundaries (1, 31, 32, 33, 64, 1024, 1057).
@@ -89,7 +119,22 @@ fn main() = {
     let strSorted = listSort(strOne)
     let strOneMore = fold(range(0, 35), strOne, fn(acc, i) => listAppend(acc, "x${i}"))
 
+    // 6. Aliased accumulator snapshots in fold and self-TCO (#804): never mutated in place.
+    let foldAlias = fold(range(0, 4), List(), fn(acc, x) => {
+        let snap = acc
+        let next = listAppend(acc, x)
+        listAppend(next, length(snap))
+    })
+    let condAlias = fold(range(0, 4), List(), fn(acc, x) => {
+        let next = match x > 10 { true => listAppend(acc, x) false => acc }
+        let after = listAppend(next, x)
+        listAppend(after, length(acc))
+    })
+    let pairApp = aliasAppend(0, List())
+    let pairPre = aliasPrepend(0, List())
+    let pairStr = aliasStr(0, List())
+
     let keptLens = join(toList(map(range(0, length(kept)), fn(i) => toString(length(listGet(kept, i) ?: List())))), ",")
     let keptLast = dumpInts(listGet(kept, 35) ?: List())
-    print("${dumpInts(s0)}\n${dumpInts(s1)}\n${dumpInts(s31)}\n${dumpInts(s32)}\n${dumpInts(s33)}\n${dumpInts(s64)}\n${dumpInts(s1024)}\n${dumpInts(s1057)}\n${dumpInts(tcoA)}\n${dumpInts(flCopy)}\n${dumpInts(sortedSingle)}|${dumpInts(single)}|${dumpInts(grownSingle)}\n${dumpInts(pre70)}\n${dumpInts(base40)}\n${dumpInts(branchPre)}\n${dumpInts(branchApp)}\n${dumpInts(mixed)}\n${keptLens}|${keptLast}\n${readCap()}|${dumpInts(afterCap)}\n${dumpInts(helperSrc)}|${dumpInts(helperOut)}|${dumpInts(helperMore)}\n${dumpInts(dropNeg)}|${dumpInts(dropZero)}|${dumpInts(dropMid)}|${dumpInts(dropAll)}\n${dumpStrs(strSeed)}|${dumpStrs(strView)}|${dumpStrs(strRest)}|${dumpStrs(strGrown)}|${dumpStrs(strSorted)}|${dumpStrs(strOneMore)}")
+    print("${dumpInts(s0)}\n${dumpInts(s1)}\n${dumpInts(s31)}\n${dumpInts(s32)}\n${dumpInts(s33)}\n${dumpInts(s64)}\n${dumpInts(s1024)}\n${dumpInts(s1057)}\n${dumpInts(tcoA)}\n${dumpInts(flCopy)}\n${dumpInts(sortedSingle)}|${dumpInts(single)}|${dumpInts(grownSingle)}\n${dumpInts(pre70)}\n${dumpInts(base40)}\n${dumpInts(branchPre)}\n${dumpInts(branchApp)}\n${dumpInts(mixed)}\n${keptLens}|${keptLast}\n${readCap()}|${dumpInts(afterCap)}\n${dumpInts(helperSrc)}|${dumpInts(helperOut)}|${dumpInts(helperMore)}\n${dumpInts(dropNeg)}|${dumpInts(dropZero)}|${dumpInts(dropMid)}|${dumpInts(dropAll)}\n${dumpStrs(strSeed)}|${dumpStrs(strView)}|${dumpStrs(strRest)}|${dumpStrs(strGrown)}|${dumpStrs(strSorted)}|${dumpStrs(strOneMore)}\n${dumpInts(foldAlias)}|${dumpInts(condAlias)}|${dumpInts(pairApp.a)}|${dumpInts(pairApp.b)}|${dumpInts(pairPre.a)}|${dumpInts(pairPre.b)}|${dumpStrs(pairStr.a)}|${dumpStrs(pairStr.b)}")
 }

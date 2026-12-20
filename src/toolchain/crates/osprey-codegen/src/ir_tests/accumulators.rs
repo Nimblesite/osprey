@@ -226,3 +226,27 @@ fn scalar_helpers_borrowing_the_fold_accumulator_do_not_force_a_copy() {
         );
     }
 }
+
+#[test]
+fn an_aliased_version_is_never_mutated_in_place() {
+    for step in [
+        "{\n let snap = out\n let next = listAppend(out, i)\n listAppend(next, length(snap))\n}",
+        "{\n let snap = { out }\n let next = listAppend(out, i)\n listAppend(next, length(snap))\n}",
+        "{\n let snap = match i > 10 { true => listAppend(out, i) false => out }\n let next = listAppend(snap, i)\n listAppend(next, length(out))\n}",
+        "{\n let snap = out\n let next = listPrepend(out, i)\n listPrepend(next, length(snap))\n}",
+        "{\n let a = listAppend(out, i)\n let snap = a\n let b = listAppend(a, 7)\n listAppend(b, length(snap))\n}",
+    ] {
+        let ir = module(&folded(step));
+        assert_eq!(owned(&ir), (0, 0), "fold alias {step}: {ir}");
+        let ir = module(&recursive(&format!("build(satAdd(i, 1), {step})")));
+        assert_eq!(owned(&ir), (0, 0), "recursion alias {step}: {ir}");
+    }
+    let tco_exit = "type Pair = { a: List<int>, b: List<int> }\n\
+        fn leak(i: int, acc: List<int>) -> Pair = {\n\
+            let snap = acc\n\
+            let next = listAppend(acc, i)\n\
+            match i >= 5 { true => Pair { a: snap, b: next } false => leak(satAdd(i, 1), next) }\n\
+        }\n\
+        let p = leak(0, List())\nprint(\"${length(p.a)},${length(p.b)}\")\n";
+    assert_eq!(owned(&module(tco_exit)), (0, 0), "tco exit alias");
+}

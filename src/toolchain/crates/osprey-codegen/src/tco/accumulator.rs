@@ -149,11 +149,13 @@ impl Versions<'_> {
         found
     }
 
-    /// Whether `expr` evaluates to a version: one of the names, or an insert
-    /// into a version. Records the inserts it holds.
-    fn next_version(&mut self, expr: &Expr) -> bool {
+    /// Whether `expr` evaluates to a version: one of the names (only when
+    /// `!must_insert`), or an insert into a version. Records the inserts it
+    /// holds. Binding a `let` requires `must_insert` so no two in-scope names
+    /// can ever alias the same `OspreyList*` (#804).
+    fn next_version(&mut self, expr: &Expr, must_insert: bool) -> bool {
         match unwrap_block(expr) {
-            Expr::Identifier(name) => self.names.contains(name),
+            Expr::Identifier(name) => !must_insert && self.names.contains(name),
             Expr::Call {
                 function,
                 arguments,
@@ -168,20 +170,21 @@ impl Versions<'_> {
                     return false;
                 };
                 let made = named_arguments.is_empty()
-                    && self.next_version(source)
+                    && self.next_version(source, false)
                     && self.only_reads(element);
                 self.sites.push(site(source));
                 let _ = self.inserts.insert(insert);
                 made
             }
             Expr::Match { value, arms } => {
-                self.only_reads(value) && self.each_arm(arms, Self::next_version)
+                self.only_reads(value)
+                    && self.each_arm(arms, |this, arm| this.next_version(arm, must_insert))
             }
             Expr::Block {
                 statements,
                 value: Some(tail),
                 ..
-            } => self.in_block(statements, tail, Self::next_version),
+            } => self.in_block(statements, tail, |this, e| this.next_version(e, must_insert)),
             _ => false,
         }
     }
@@ -190,7 +193,7 @@ impl Versions<'_> {
     /// version to the next step or ends the loop.
     fn step(&mut self, expr: &Expr) -> bool {
         let Some((name, arity, index)) = self.recursion else {
-            return self.next_version(expr);
+            return self.next_version(expr, false);
         };
         match unwrap_block(expr) {
             Expr::Match { value, arms } => {
@@ -204,7 +207,7 @@ impl Versions<'_> {
             body => match super::as_self_call(body, name, arity) {
                 Some(arguments) => arguments.iter().enumerate().all(|(at, argument)| {
                     if at == index {
-                        self.next_version(argument)
+                        self.next_version(argument, false)
                     } else {
                         self.only_reads(argument)
                     }
@@ -219,7 +222,10 @@ impl Versions<'_> {
         self.names.contains(name) || rebinds_builtin(name)
     }
 
-    fn each_arm(&mut self, arms: &[MatchArm], follow: fn(&mut Self, &Expr) -> bool) -> bool {
+    fn each_arm<F>(&mut self, arms: &[MatchArm], mut follow: F) -> bool
+    where
+        F: FnMut(&mut Self, &Expr) -> bool,
+    {
         arms.iter().all(|arm| {
             let bound = osprey_ast::freevars::pattern_bindings(&arm.pattern);
             !bound.iter().any(|name| self.reserves(name)) && follow(self, &arm.body)
@@ -228,12 +234,10 @@ impl Versions<'_> {
 
     /// A block's `let`s may name the next version; nothing else in it may hold
     /// one, nor bind a version's name again. The names end with the block.
-    fn in_block(
-        &mut self,
-        statements: &[Stmt],
-        tail: &Expr,
-        follow: fn(&mut Self, &Expr) -> bool,
-    ) -> bool {
+    fn in_block<F>(&mut self, statements: &[Stmt], tail: &Expr, mut follow: F) -> bool
+    where
+        F: FnMut(&mut Self, &Expr) -> bool,
+    {
         let outer = self.names.clone();
         let sound = statements.iter().all(|statement| match statement {
             Stmt::Let {
@@ -256,7 +260,7 @@ impl Versions<'_> {
         if self.only_reads(value) {
             return true;
         }
-        let made = !mutable && self.next_version(value);
+        let made = !mutable && self.next_version(value, true);
         made && self.names.insert(name.to_owned())
     }
 }
