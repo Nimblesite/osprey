@@ -114,15 +114,20 @@ fn scalar_fields(name: &str, variants: &[crate::TypeVariant]) -> Option<(String,
     })
 }
 
-fn split_once(program: &Program, records: &Records) -> Option<Program> {
-    let taken: BTreeSet<&str> = program
+/// Every function and extern name the program declares at the top level.
+fn top_level_names(program: &Program) -> BTreeSet<&str> {
+    program
         .statements
         .iter()
         .filter_map(|statement| match statement {
             Stmt::Function { name, .. } | Stmt::Extern { name, .. } => Some(name.as_str()),
             _ => None,
         })
-        .collect();
+        .collect()
+}
+
+fn split_once(program: &Program, records: &Records) -> Option<Program> {
+    let taken = top_level_names(program);
     let mut statements = Vec::with_capacity(program.statements.len());
     let mut changed = false;
     for statement in &program.statements {

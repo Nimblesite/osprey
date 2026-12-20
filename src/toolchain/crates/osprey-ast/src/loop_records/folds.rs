@@ -58,14 +58,7 @@ struct Fold<'a> {
 
 /// `program` with every qualifying fold written out, or `None` when none is.
 pub(super) fn lift(program: &Program, records: &Records) -> Option<Program> {
-    let taken: BTreeSet<&str> = program
-        .statements
-        .iter()
-        .filter_map(|statement| match statement {
-            Stmt::Function { name, .. } | Stmt::Extern { name, .. } => Some(name.as_str()),
-            _ => None,
-        })
-        .collect();
+    let taken = super::top_level_names(program);
     let mut statements = Vec::with_capacity(program.statements.len());
     let mut changed = false;
     for statement in &program.statements {
