@@ -228,40 +228,39 @@ pub(crate) fn owned_made(cg: &Codegen, source: &osprey_ast::Expr) -> Option<Stri
         .map(|entry| entry.made.clone())
 }
 
-/// If a counted self-TCO loop (`match idx < end { .. }`) starts with an empty
-/// scalar list, pre-reserve `end - start` slots once before the loop header so
-/// inline writes never grow or copy (#565).
-pub(crate) fn reserve_if_empty(
+/// Maximum element count pre-reserved for a counted flat-span write loop
+/// (4M scalars = 32 MiB): covers large DSP/image buffers without allowing
+/// speculative multi-GiB allocations on extreme loop bounds (#565).
+pub(crate) const MAX_FLAT_PRE_RESERVE: i64 = 4 * 1024 * 1024;
+
+/// Reserve an exact flat buffer of `want` slots inside `fast_pre` after the
+/// pre-check has verified `0 < want <= MAX_FLAT_PRE_RESERVE`, empty incoming
+/// accumulator, all read spans, and zero early exits (#565).
+/// Returns `(ok_i1, slots_ptr)` proving `owner != null && cap >= want`.
+pub(crate) fn reserve_exact(
     cg: &mut Codegen,
     acc_slot: &str,
     made: &str,
     cur: &WriteCursor,
-    start: &str,
-    end: &str,
-) {
+    want: &str,
+) -> (String, String) {
     let incoming = cg.emit_reg(format!("load i8*, i8** {acc_slot}"));
-    let len0 = cg.call("i64", "osprey_list_length", "i8*", &[&incoming]);
-    let want = cg.emit_reg(format!("sub i64 {end}, {start}"));
-    let nonneg = cg.emit_reg(format!("icmp sge i64 {start}, 0"));
-    let pos = cg.emit_reg(format!("icmp sgt i64 {end}, {start}"));
-    let empty = cg.emit_reg(format!("icmp eq i64 {len0}, 0"));
-    let ok1 = cg.emit_reg(format!("and i1 {nonneg}, {pos}"));
-    let ok = cg.emit_reg(format!("and i1 {ok1}, {empty}"));
-    let (res, skip, done) = cg.diamond(&ok);
-    cg.start_block(&res);
     let handle = cg.emit_reg(format!("bitcast {WRITE_CURSOR}* {} to i8*", cur.scratch));
     let fresh = cg.call(
         "i8*",
         "osprey_list_flat_reserve",
         "i64, i8*",
-        &[&want, &handle],
+        &[want, &handle],
     );
     crate::arc::release_operand(cg, &incoming);
     cg.emit(format!("store i8* {fresh}, i8** {acc_slot}"));
     cg.emit(format!("store i8* {fresh}, i8** {made}"));
     copy_scratch(cg, cur);
-    drop(cg.snapshot_to(&done));
-    cg.start_block(&skip);
-    drop(cg.snapshot_to(&done));
-    cg.start_block(&done);
+    let owner = cg.emit_reg(format!("load i8*, i8** {}", cur.owner));
+    let slots = cg.emit_reg(format!("load i64*, i64** {}", cur.slots));
+    let cap = cg.emit_reg(format!("load i64, i64* {}", cur.cap));
+    let has_owner = cg.emit_reg(format!("icmp ne i8* {owner}, null"));
+    let fits = cg.emit_reg(format!("icmp sge i64 {cap}, {want}"));
+    let ok = cg.emit_reg(format!("and i1 {has_owner}, {fits}"));
+    (ok, slots)
 }

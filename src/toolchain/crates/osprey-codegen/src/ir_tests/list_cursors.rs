@@ -187,10 +187,16 @@ fn to_list_map_range_scalar_reserves_flat_cursor() {
 fn counted_flat_span_fast_loop_and_controls() {
     // [BUILTIN-LIST-GET] [BUILTIN-LIST-APPEND] (#565): counted +1 self-TCO
     // loops emit a pre-checked branchless fast loop (zero retain on exit,
-    // pre-reserved flat write buffer) alongside the general slow fallback;
-    // non-+1 steps stay on the single cursor loop.
+    // bounded flat write buffer reserved only after read-span checks) alongside
+    // the general slow fallback; early-exit and non-+1 loops never reserve.
     let src = "fn copy(xs: List<float>, i: int, out: List<float>) -> List<float> = match i < 160 {\n\
             true => copy(xs, satAdd(i, 1), listAppend(out, (listGet(xs, i) ?: 0.0) * 0.5))\n\
+            false => out\n}\n\
+        fn earlyAppend(i: int, end: int, out: List<int>) -> List<int> = match i < end {\n\
+            true => match i == 4 { true => out false => earlyAppend(satAdd(i, 1), end, listAppend(out, i)) }\n\
+            false => out\n}\n\
+        fn step2Append(i: int, end: int, out: List<int>) -> List<int> = match i < end {\n\
+            true => match i >= 8 { true => out false => step2Append(satAdd(i, 2), end, listAppend(out, i)) }\n\
             false => out\n}\n\
         fn step2(xs: List<int>, i: int, sum: int) -> int = match i < 20 {\n\
             true => step2(xs, satAdd(i, 2), satAdd(sum, listGet(xs, i) ?: 0))\n\
@@ -198,13 +204,28 @@ fn counted_flat_span_fast_loop_and_controls() {
         fn down(xs: List<int>, i: int, sum: int) -> int = match i < 20 {\n\
             true => match i > 0 { true => down(xs, satSub(i, 1), satAdd(sum, listGet(xs, i) ?: 0)) false => sum }\n\
             false => sum\n}\n\
-        print(\"${length(copy([1.0], 0, []))} ${step2([1], 0, 0)} ${down([1], 0, 0)}\")\n";
+        print(\"${length(copy([1.0], 0, []))} ${length(earlyAppend(0, 1000000000, []))} ${length(step2Append(0, 1000000000, []))} ${step2([1], 0, 0)} ${down([1], 0, 0)}\")\n";
     let ir = module(src);
     let copy = function_body(&ir, "define internal i8* @copy(");
     assert_calls(&copy, "@osprey_list_flat_reserve(", 1);
     assert_calls(&copy, "@osprey_list_read_chunk(", 2);
     assert_calls(&copy, "@osprey_list_append_take_owned_cursor(", 1);
     assert_calls(&copy, "@osp_retain(", 0);
+    assert!(
+        copy.find("@osprey_list_read_chunk(") < copy.find("@osprey_list_flat_reserve("),
+        "flat reserve must run only after read-span probes:\n{copy}"
+    );
+    assert!(
+        copy.contains("icmp sle i64") && copy.contains("4194304"),
+        "flat reserve must bound want <= MAX_FLAT_PRE_RESERVE:\n{copy}"
+    );
+    for hdr in [
+        "define internal i8* @earlyAppend(",
+        "define internal i8* @step2Append(",
+    ] {
+        let body = function_body(&ir, hdr);
+        assert_calls(&body, "@osprey_list_flat_reserve(", 0);
+    }
     for hdr in ["define internal i64 @step2(", "define internal i64 @down("] {
         let body = function_body(&ir, hdr);
         assert_calls(&body, "@osprey_list_read_chunk(", 1);

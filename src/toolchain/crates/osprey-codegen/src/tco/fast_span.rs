@@ -10,10 +10,12 @@
 //! `start`, empty range) takes the general self-TCO fallback loop unchanged.
 
 mod analyze;
-pub(super) use analyze::{counted_bounds, is_scalar_list_slot, plan};
+pub(super) use analyze::{is_scalar_list_slot, plan};
 
-use super::accumulator::write_cursor::WriteCursor;
-use super::self_loop::{load_varying_params, PreparedSelfTco, SelfTailLoop, TailState};
+use super::accumulator::write_cursor::{reserve_exact, MAX_FLAT_PRE_RESERVE};
+use super::self_loop::{
+    load_varying_params, PreparedSelfTco, SelfTailLoop, TailState, WriteCandidate,
+};
 use crate::builder::Codegen;
 use crate::error::Result;
 use crate::llty::Value;
@@ -53,6 +55,7 @@ pub(super) struct FastSpanPlan<'a> {
     pub(super) body_true: &'a Expr,
     pub(super) body_false: &'a Expr,
     pub(super) read_lists: Vec<String>,
+    pub(super) write_candidates: Vec<WriteCandidate>,
 }
 
 struct LoopEmitters<'a, L, E> {
@@ -75,7 +78,7 @@ where
 {
     let slow_pre = cg.fresh_label();
     let fast_pre = cg.fresh_label();
-    let span = emit_precheck(cg, &prep.reserved_writes, plan, &fast_pre, &slow_pre);
+    let span = emit_precheck(cg, plan, &fast_pre, &slow_pre);
     let entry_arc = cg.arc.clone();
     let mut emitters = LoopEmitters {
         lower_expr,
@@ -91,7 +94,6 @@ where
 
 fn emit_precheck(
     cg: &mut Codegen,
-    reserved_writes: &[WriteCursor],
     plan: &FastSpanPlan<'_>,
     fast_pre: &str,
     slow_pre: &str,
@@ -100,16 +102,24 @@ fn emit_precheck(
     let nonneg = cg.emit_reg(format!("icmp sge i64 {}, 0", plan.start));
     let pos = cg.emit_reg(format!("icmp sgt i64 {}, {}", plan.end, plan.start));
     let mut ok = cg.emit_reg(format!("and i1 {nonneg}, {pos}"));
-    let writes = check_reserved_writes(cg, reserved_writes, &want, &mut ok);
-    let mut reads = Vec::with_capacity(plan.read_lists.len());
-    if plan.read_lists.is_empty() {
-        cg.emit(format!("br i1 {ok}, label %{fast_pre}, label %{slow_pre}"));
-        return (reads, writes);
+    if !plan.write_candidates.is_empty() {
+        let bounded = cg.emit_reg(format!("icmp sle i64 {want}, {MAX_FLAT_PRE_RESERVE}"));
+        ok = cg.emit_reg(format!("and i1 {ok}, {bounded}"));
     }
-    let mut cur_probe = cg.fresh_label();
-    cg.emit(format!("br i1 {ok}, label %{cur_probe}, label %{slow_pre}"));
+    let has_reads = !plan.read_lists.is_empty();
+    let has_writes = !plan.write_candidates.is_empty();
+    let mut next_stage = if has_reads || has_writes {
+        cg.fresh_label()
+    } else {
+        fast_pre.to_owned()
+    };
+    cg.emit(format!(
+        "br i1 {ok}, label %{next_stage}, label %{slow_pre}"
+    ));
+
+    let mut reads = Vec::with_capacity(plan.read_lists.len());
     for (i, list_op) in plan.read_lists.iter().enumerate() {
-        let next_ok = if i + 1 == plan.read_lists.len() {
+        let after = if i + 1 == plan.read_lists.len() && !has_writes {
             fast_pre.to_owned()
         } else {
             cg.fresh_label()
@@ -119,39 +129,74 @@ fn emit_precheck(
             list_op,
             &plan.start,
             &want,
-            &cur_probe,
-            &next_ok,
+            &next_stage,
+            &after,
             slow_pre,
         );
         reads.push(fast_read);
-        cur_probe = next_ok;
+        next_stage = after;
     }
+
+    let writes = if has_writes {
+        reserve_writes_in_precheck(
+            cg,
+            &plan.write_candidates,
+            &want,
+            &next_stage,
+            fast_pre,
+            slow_pre,
+        )
+    } else {
+        Vec::new()
+    };
     (reads, writes)
 }
 
-fn check_reserved_writes(
+/// Only after bounds and every read-span probe succeed: verify every write
+/// candidate starts empty (zero allocations on non-empty accumulators), then
+/// reserve `want` slots once and verify capacity before entering `fast_pre`.
+fn reserve_writes_in_precheck(
     cg: &mut Codegen,
-    reserved_writes: &[WriteCursor],
+    candidates: &[WriteCandidate],
     want: &str,
-    ok: &mut String,
+    check_lbl: &str,
+    fast_pre: &str,
+    slow_pre: &str,
 ) -> Vec<FastWrite> {
-    let mut writes = Vec::with_capacity(reserved_writes.len());
-    for cur in reserved_writes {
-        let owner = cg.emit_reg(format!("load i8*, i8** {}", cur.owner));
-        let slots = cg.emit_reg(format!("load i64*, i64** {}", cur.slots));
-        let len = cg.emit_reg(format!("load i64, i64* {}", cur.len));
-        let cap = cg.emit_reg(format!("load i64, i64* {}", cur.cap));
-        let has_owner = cg.emit_reg(format!("icmp ne i8* {owner}, null"));
-        let empty = cg.emit_reg(format!("icmp eq i64 {len}, 0"));
-        let fits = cg.emit_reg(format!("icmp sge i64 {cap}, {want}"));
-        let c1 = cg.emit_reg(format!("and i1 {has_owner}, {empty}"));
-        let c2 = cg.emit_reg(format!("and i1 {c1}, {fits}"));
-        *ok = cg.emit_reg(format!("and i1 {ok}, {c2}"));
+    cg.start_block(check_lbl);
+    let mut all_empty = String::from("1");
+    for cand in candidates {
+        let incoming = cg.emit_reg(format!("load i8*, i8** {}", cand.acc_slot));
+        let len0 = cg.call("i64", "osprey_list_length", "i8*", &[&incoming]);
+        let empty = cg.emit_reg(format!("icmp eq i64 {len0}, 0"));
+        all_empty = if all_empty == "1" {
+            empty
+        } else {
+            cg.emit_reg(format!("and i1 {all_empty}, {empty}"))
+        };
+    }
+    let reserve_lbl = cg.fresh_label();
+    cg.emit(format!(
+        "br i1 {all_empty}, label %{reserve_lbl}, label %{slow_pre}"
+    ));
+    cg.start_block(&reserve_lbl);
+    let mut all_ok = String::from("1");
+    let mut writes = Vec::with_capacity(candidates.len());
+    for cand in candidates {
+        let (ok, slots) = reserve_exact(cg, &cand.acc_slot, &cand.made, &cand.cur, want);
+        all_ok = if all_ok == "1" {
+            ok
+        } else {
+            cg.emit_reg(format!("and i1 {all_ok}, {ok}"))
+        };
         writes.push(FastWrite {
-            owner_slot: cur.owner.clone(),
+            owner_slot: cand.cur.owner.clone(),
             slots,
         });
     }
+    cg.emit(format!(
+        "br i1 {all_ok}, label %{fast_pre}, label %{slow_pre}"
+    ));
     writes
 }
 

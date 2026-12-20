@@ -52,6 +52,14 @@ impl TailState {
     }
 }
 
+/// Scalar write-cursor candidate eligible for bounded reservation in `fast_pre`.
+#[derive(Clone)]
+pub(super) struct WriteCandidate {
+    pub(super) acc_slot: String,
+    pub(super) made: String,
+    pub(super) cur: super::accumulator::write_cursor::WriteCursor,
+}
+
 /// Prepared self-TCO state shared between standard and fast-span lowering.
 pub(super) struct PreparedSelfTco {
     pub(super) name: String,
@@ -59,7 +67,7 @@ pub(super) struct PreparedSelfTco {
     pub(super) varying: Vec<VaryingParam>,
     pub(super) invariants: Vec<(usize, String)>,
     pub(super) wasm_remainder: Option<String>,
-    pub(super) reserved_writes: Vec<super::accumulator::write_cursor::WriteCursor>,
+    pub(super) write_candidates: Vec<WriteCandidate>,
 }
 
 /// Result of attempting self-tail-call lowering for a function body.
@@ -196,19 +204,17 @@ fn prepare_self_tco(cg: &mut Codegen, input: &SelfTcoInput<'_>) -> Option<Prepar
         &is_varying,
         &borrowed_views,
     );
-    let bounds =
-        super::fast_span::counted_bounds(body, parameters, &varying, &invariants, llvm_params);
-    let mut reserved_writes = Vec::new();
+    let mut write_candidates = Vec::new();
     for slot in varying.iter().filter(|vp| vp.managed && !vp.borrowed_view) {
         if let Some((made, cur)) =
             super::accumulator::own_parameter(cg, name, parameters, slot.index, body)
             && super::fast_span::is_scalar_list_slot(slot)
-            && let Some((_, _, start, end, _)) = &bounds
         {
-            super::accumulator::write_cursor::reserve_if_empty(
-                cg, &slot.slot, &made, &cur, start, end,
-            );
-            reserved_writes.push(cur);
+            write_candidates.push(WriteCandidate {
+                acc_slot: slot.slot.clone(),
+                made,
+                cur,
+            });
         }
     }
     Some(PreparedSelfTco {
@@ -217,7 +223,7 @@ fn prepare_self_tco(cg: &mut Codegen, input: &SelfTcoInput<'_>) -> Option<Prepar
         varying,
         invariants,
         wasm_remainder,
-        reserved_writes,
+        write_candidates,
     })
 }
 

@@ -43,7 +43,7 @@ pub(in crate::tco) fn is_scalar_list_slot(slot: &VaryingParam) -> bool {
 /// Extract `(idx_index, idx_name, start_reg, end_operand)` for a top-level
 /// `match idx < end { .. }` where `idx` is an `i64` varying parameter and `end`
 /// is a positive integer literal or invariant `i64` parameter.
-pub(in crate::tco) fn counted_bounds<'a>(
+fn counted_bounds<'a>(
     body: &'a Expr,
     parameters: &[Parameter],
     varying: &[VaryingParam],
@@ -111,13 +111,20 @@ pub(in crate::tco) fn plan<'a>(
         llvm_params,
     )?;
     let (body_true, body_false) = split_bool_arms(arms)?;
-    if references_name(body_false, &prep.name)
-        || !steps_monotonically(cg, prep, idx_index, idx_name, body_true)
-    {
+    if references_name(body_false, &prep.name) {
+        return None;
+    }
+    let (mono_ok, has_early_exit) = steps_monotonically(cg, prep, idx_index, idx_name, body_true);
+    if !mono_ok {
         return None;
     }
     let read_lists = collect_fast_reads(cg, prep, parameters, param_sig, idx_name, body_true);
-    if read_lists.is_empty() && prep.reserved_writes.is_empty() {
+    let write_candidates = if !has_early_exit && !contains_effect_or_spawn(body_true) {
+        prep.write_candidates.clone()
+    } else {
+        Vec::new()
+    };
+    if read_lists.is_empty() && write_candidates.is_empty() {
         return None;
     }
     Some(FastSpanPlan {
@@ -127,6 +134,7 @@ pub(in crate::tco) fn plan<'a>(
         body_true,
         body_false,
         read_lists,
+        write_candidates,
     })
 }
 
@@ -152,25 +160,57 @@ struct StepCtx<'a> {
     idx_index: usize,
     idx_name: &'a str,
     saw_step: bool,
+    has_early_exit: bool,
 }
 
 /// Verify every reference to `prep.name` in `body_true` is a tail self-call
-/// that preserves invariants and advances `idx` by exactly `+1`.
+/// that preserves invariants and advances `idx` by exactly `+1`. Also returns
+/// whether any tail path in `body_true` exits early (without self-calling).
 fn steps_monotonically(
     cg: &Codegen,
     prep: &PreparedSelfTco,
     idx_index: usize,
     idx_name: &str,
     body_true: &Expr,
-) -> bool {
+) -> (bool, bool) {
     let mut ctx = StepCtx {
         cg,
         prep,
         idx_index,
         idx_name,
         saw_step: false,
+        has_early_exit: false,
     };
-    ctx.check_tail(body_true, &BTreeSet::new()) && ctx.saw_step
+    let ok = ctx.check_tail(body_true, &BTreeSet::new()) && ctx.saw_step;
+    (ok, ctx.has_early_exit)
+}
+
+/// Whether `expr` performs an effect, spawns, awaits, or installs a handler
+/// (which could abort mid-loop before all `end - start` iterations finish).
+fn contains_effect_or_spawn(expr: &Expr) -> bool {
+    let mut found = false;
+    visit_effect(AstNode::Expression(expr), &mut found);
+    found
+}
+
+fn visit_effect(node: AstNode<'_>, found: &mut bool) {
+    if *found {
+        return;
+    }
+    if matches!(
+        node,
+        AstNode::Expression(
+            Expr::Perform { .. }
+                | Expr::Handler { .. }
+                | Expr::Spawn { .. }
+                | Expr::Select { .. }
+                | Expr::Await { .. }
+        )
+    ) {
+        *found = true;
+        return;
+    }
+    node.for_each_child(|child| visit_effect(child, found));
 }
 
 impl StepCtx<'_> {
@@ -198,7 +238,10 @@ impl StepCtx<'_> {
             {
                 self.check_self_step(arguments, named_arguments, shadowed)
             }
-            other => !mentions_unshadowed(other, &self.prep.name, shadowed),
+            other => {
+                self.has_early_exit = true;
+                !mentions_unshadowed(other, &self.prep.name, shadowed)
+            }
         }
     }
 

@@ -1,7 +1,7 @@
-// [BUILTIN-LIST-GET] [BUILTIN-LIST-APPEND] (#565) Counted flat-span fast-loop
-// versioning produces exact answers on flat lists, persistent tries, dropped
-// views, out-of-bounds ends, negative starts, non-empty initial accumulators,
-// empty ranges, mid-list slices, and early-exiting loops.
+(** [BUILTIN-LIST-GET] [BUILTIN-LIST-APPEND] (#565) Counted flat-span fast-loop
+    versioning produces exact answers on flat lists, persistent tries, dropped
+    views, out-of-bounds ends, negative starts, non-empty initial accumulators,
+    empty ranges, mid-list slices, and early-exiting loops. *)
 sumRange (xs, i, end, acc) = match i < end
     true => sumRange (xs, satAdd (i, 1), end, satAdd (acc, listGet (xs, i) ?: -1000))
     false => acc
@@ -19,6 +19,18 @@ findFirstOver (xs, i, end, lim) = match i < end
 buildTrie (n, acc) = match n > 0
     true => buildTrie (satSub (n, 1), listPrepend (acc, n))
     false => acc
+
+earlyAppendHuge (i, end, out) = match i < end
+    true => match i == 4
+        true => out
+        false => earlyAppendHuge (satAdd (i, 1), end, listAppend (out, i))
+    false => out
+
+stepTwoHuge (i, end, out) = match i < end
+    true => match i >= 8
+        true => out
+        false => stepTwoHuge (satAdd (i, 2), end, listAppend (out, i))
+    false => out
 
 flat = toList (range (1, 201))
 dropped = listDrop (flat, 15)
@@ -39,4 +51,7 @@ e_hit0 = findFirstOver (flat, 0, 200, 0)
 e_hit50 = findFirstOver (flat, 0, 200, 50)
 e_miss = findFirstOver (flat, 0, 200, 500)
 e_trie = findFirstOver (trie, 0, 80, 60)
-print "sum ${s_flat} ${s_mid} ${s_drop} ${s_trie} ${s_trie_mid} ${s_oob} ${s_neg} ${s_empty}\nout ${length out_flat} ${sumRange (out_flat, 0, 100, 0)} ${length out_trie} ${sumRange (out_trie, 0, 40, 0)} ${length out_nonempty} ${sumRange (out_nonempty, 0, 4, 0)} ${length out_oob} ${sumRange (out_oob, 0, 3, 0)}\nearly ${e_hit0} ${e_hit50} ${e_miss} ${e_trie}"
+out_early = earlyAppendHuge (0, 1000000000, [])
+out_step2 = stepTwoHuge (0, 1000000000, [])
+out_empty_src = scaleRange ([], 0, 3, [])
+print "sum ${s_flat} ${s_mid} ${s_drop} ${s_trie} ${s_trie_mid} ${s_oob} ${s_neg} ${s_empty}\nout ${length out_flat} ${sumRange (out_flat, 0, 100, 0)} ${length out_trie} ${sumRange (out_trie, 0, 40, 0)} ${length out_nonempty} ${sumRange (out_nonempty, 0, 4, 0)} ${length out_oob} ${sumRange (out_oob, 0, 3, 0)}\nearly ${e_hit0} ${e_hit50} ${e_miss} ${e_trie}\nnospec ${length out_early} ${sumRange (out_early, 0, 4, 0)} ${length out_step2} ${sumRange (out_step2, 0, 4, 0)} ${length out_empty_src} ${sumRange (out_empty_src, 0, 3, 0)}"
