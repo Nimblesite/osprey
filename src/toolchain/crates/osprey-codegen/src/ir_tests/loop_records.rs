@@ -82,3 +82,23 @@ fn two_records_split_and_a_stored_record_is_rebuilt() {
     assert_calls(&body, "call i8* @osp_alloc", 1);
     assert_calls(&body, "@swap", 0);
 }
+
+/// A self-call whose record comes from any other expression still calls the
+/// loop, never the function as written: a step that was a jump stays a jump,
+/// so a long loop cannot run out of stack.
+#[test]
+fn every_self_call_in_the_loop_calls_the_loop() {
+    let step = "fn other(s: State) = State { sum: s.sum, last: s.last, steps: 0 }\n\
+                fn step(i, s) = match i < 9 {\n\
+                true => match i == 4 {\n\
+                true => step(satAdd(i, 1), other(s))\n\
+                false => step(satAdd(i, 1), State { sum: s.sum + 1.0, last: s.last, steps: i })\n}\n\
+                false => s\n}\n";
+    let body = loop_body(
+        &[STATE, step, CALL].concat(),
+        "define internal i8* @step$split(i64 %$p0, double %$p1, double %$p2, i64 %$p3)",
+    );
+    assert_calls(&body, "@step(", 0);
+    assert_calls(&body, "@step$split(", 0);
+    assert_calls(&body, "call i8* @other(", 1);
+}

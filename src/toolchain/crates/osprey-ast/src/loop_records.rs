@@ -20,8 +20,11 @@
 //! When the rewritten body still names the record parameter, the function is
 //! left exactly as written.
 
+mod emit;
+
 use crate::freevars::{binds, free_idents};
-use crate::{mutate, AstNode, Expr, FieldAssignment, Parameter, Program, Stmt, TypeExpr};
+use crate::{mutate, AstNode, Expr, FieldAssignment, Parameter, Program, Stmt};
+use emit::{worker, wrapper};
 use std::collections::{BTreeSet, HashMap};
 
 /// Field types that are plain machine values.
@@ -271,9 +274,13 @@ fn rewritten(statement: &Stmt, split: &Split<'_>) -> Option<(Stmt, Stmt)> {
     let locals: Vec<String> = split.fields.iter().map(|f| split.local(f)).collect();
     let mut used = BTreeSet::new();
     free_idents(body, &mut used);
-    let fresh = locals.iter().all(|local| {
-        !used.contains(local) && !binds(body, local) && parameters.iter().all(|p| p.name != *local)
-    });
+    let reserved = format!("{}$arg", split.function);
+    let fresh = !used.iter().any(|name| name.starts_with(&reserved))
+        && locals.iter().all(|local| {
+            !used.contains(local)
+                && !binds(body, local)
+                && parameters.iter().all(|p| p.name != *local)
+        });
     if !fresh || binds(body, split.record) {
         return None;
     }
@@ -385,9 +392,43 @@ fn loop_call(expression: &Expr, split: &Split<'_>) -> Option<Expr> {
             updated(split, fields)
         }
         argument if is_record(argument, split) => split.locals(),
-        _ => return None,
+        _ => return Some(bound_call(arguments, split)),
     };
     Some(call(&split.worker, spliced(arguments, split.index, passed)))
+}
+
+/// A self-call whose record argument is any other expression: every argument
+/// is named first, in order, and the loop reads the record's fields. The call
+/// stays a call of the loop, so a loop that is a jump stays one.
+fn bound_call(arguments: &[Expr], split: &Split<'_>) -> Expr {
+    let name = |at: usize| format!("{}$arg{at}", split.function);
+    let statements = arguments
+        .iter()
+        .enumerate()
+        .map(|(at, value)| Stmt::Let {
+            name: name(at),
+            mutable: false,
+            ty: None,
+            value: value.clone(),
+            doc: None,
+            position: None,
+        })
+        .collect();
+    let named: Vec<Expr> = (0..arguments.len())
+        .map(|at| Expr::Identifier(name(at)))
+        .collect();
+    let fields = split.fields.iter().map(|field| Expr::FieldAccess {
+        target: Box::new(Expr::Identifier(name(split.index))),
+        field: field.clone(),
+    });
+    Expr::Block {
+        statements,
+        value: Some(Box::new(call(
+            &split.worker,
+            spliced(&named, split.index, fields.collect()),
+        ))),
+        position: None,
+    }
 }
 
 fn spliced(arguments: &[Expr], index: usize, passed: Vec<Expr>) -> Vec<Expr> {
@@ -402,69 +443,5 @@ fn call(function: &str, arguments: Vec<Expr>) -> Expr {
         function: Box::new(Expr::Identifier(function.to_owned())),
         arguments,
         named_arguments: Vec::new(),
-    }
-}
-
-/// The function as written, now only reading the record's fields into the loop.
-fn wrapper(statement: &Stmt, split: &Split<'_>) -> Stmt {
-    let mut wrapper = statement.clone();
-    if let Stmt::Function {
-        parameters, body, ..
-    } = &mut wrapper
-    {
-        let reads = split.fields.iter().map(|field| Expr::FieldAccess {
-            target: Box::new(Expr::Identifier(split.record.to_owned())),
-            field: field.clone(),
-        });
-        let arguments: Vec<Expr> = parameters
-            .iter()
-            .map(|p| Expr::Identifier(p.name.clone()))
-            .collect();
-        *body = call(
-            &split.worker,
-            spliced(&arguments, split.index, reads.collect()),
-        );
-        if let Some(parameter) = parameters.get_mut(split.index)
-            && parameter.ty.is_none()
-        {
-            parameter.ty = Some(named_type(split.type_name));
-        }
-    }
-    wrapper
-}
-
-fn worker(statement: &Stmt, split: &Split<'_>, loop_body: Expr, locals: &[String]) -> Stmt {
-    let mut worker = statement.clone();
-    if let Stmt::Function {
-        name,
-        parameters,
-        body,
-        doc,
-        ..
-    } = &mut worker
-    {
-        name.clone_from(&split.worker);
-        *body = loop_body;
-        *doc = None;
-        let fields = locals.iter().map(|local| Parameter {
-            name: local.clone(),
-            ty: None,
-            inline_constraint: false,
-        });
-        drop(parameters.splice(split.index..=split.index, fields));
-    }
-    worker
-}
-
-fn named_type(name: &str) -> TypeExpr {
-    TypeExpr {
-        name: name.to_owned(),
-        generic_params: Vec::new(),
-        is_array: false,
-        array_element: None,
-        is_function: false,
-        parameter_types: Vec::new(),
-        return_type: None,
-        position: None,
     }
 }

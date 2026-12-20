@@ -81,6 +81,17 @@ fn depth(i, p) = match i < 4 {
     false => p.left
 }
 
+// One branch builds the record and the other takes it from a helper: three million steps in
+// constant stack, so both self-calls stay jumps of one loop.
+fn bump(p: Pair) = Pair { left: satAdd(p.left, 2), right: p.right }
+fn mixed(i, n, p) = match i < n {
+    true => match bitAnd(i, 1) == 0 {
+        true => mixed(satAdd(i, 1), n, Pair { left: satAdd(p.left, 1), right: satAdd(p.right, i) })
+        false => mixed(satAdd(i, 1), n, bump(p))
+    }
+    false => p
+}
+
 fn main() = {
     let f = biquad(0, 100000, Filter { x1: 0.0, x2: 0.0, y1: 0.0, y2: 0.0, sum: 0.0 })
     print("biquad ${round(f.sum * 1000.0)} ${round(f.x1 * 1000.0)} ${round(f.x2 * 1000.0)} ${round(f.y1 * 1000000.0)} ${round(f.y2 * 1000000.0)}")
@@ -93,5 +104,7 @@ fn main() = {
     print("swap ${swap(0, Pair { left: 1, right: 2 }, Pair { left: 3, right: 4 })}")
     print("snapshots ${snapshots(0, Pair { left: 1, right: 1 }, [])}")
     print("scaled ${scaled(0, Pair { left: 1, right: 2 })} shadowed ${shadowed(0, Pair { left: 1, right: 2 })}")
+    let deep = mixed(0, 3000000, Pair { left: 0, right: 0 })
+    print("mixed ${deep.left} ${deep.right}")
     print("reordered ${reordered(0, Pair { left: 1, right: 2 })} named ${named(0, Named { label: "a", hits: 0 })} depth ${depth(0, Pair { left: 10, right: 0 })}")
 }
