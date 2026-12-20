@@ -29,16 +29,24 @@ fn run_osprey(file: &Path, memory: &str) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+// [BUILTIN-PROCESS-STATUS] Use the same commands across all three APIs and
+// compare the callback payload as well as the returned status.
 const STATUS_PROBE_SOURCE: &str = r#"
-fn onEvent(_pid, _kind, _data) = print("")
+fn onEvent(_pid, kind, data) = print("event=${kind},${data}")
 
-fn probeSpawn(cmd: string) -> int = match spawnProcess(cmd, onEvent) {
-    Success { value: h } => {
-        let code = awaitProcess(h)
-        cleanupProcess(h)
-        code
+fn probeSpawn(argv: bool, cmd: string) -> string = {
+    let started = match argv {
+        true => spawnArgv("sh", ["-c", cmd], "", ["null", "pipe", "pipe"], onEvent)
+        false => spawnProcess(cmd, onEvent)
     }
-    Error { message: _ } => -999
+    match started {
+        Success { value: h } => {
+            let code = awaitProcess(h)
+            cleanupProcess(h)
+            "${code}|${awaitProcess(h)}"
+        }
+        Error { message: m } => m
+    }
 }
 
 fn probeRun(cmd: string) -> string = match runArgv("sh", ["-c", cmd], "") {
@@ -60,78 +68,123 @@ fn probeRun(cmd: string) -> string = match runArgv("sh", ["-c", cmd], "") {
             Success { value: _ } => "alive"
             Error { message: _ } => "dead"
         }
-        "${st}|${sig}|${deadSt}|${deadSig}"
+        "${h}|${st}|${sig}|${deadSt}|${deadSig}"
     }
     Error { message: m } => "spawnerr:${m}"
 }
 
-fn probeKill() -> int = match spawnProcess("sleep 30", onEvent) {
-    Success { value: h } => {
-        let _ = match killProcess(h) { Success => 0 Error { message: _ } => -1 }
-        let code = awaitProcess(h)
-        cleanupProcess(h)
-        code
-    }
-    Error { message: _ } => -999
+fn killResult(h: int) = match killProcess(h) {
+    Success => "ok"
+    Error { message: m } => m
 }
 
-fn main() = {
-    print("sp0=${probeSpawn("exit 0")} sp1=${probeSpawn("exit 1")} sp139=${probeSpawn("exit 139")}")
-    print("spsig=${probeSpawn("kill -11 $$")},${probeSpawn("kill -6 $$")},${probeSpawn("kill -9 $$")}")
-    print("r0=${probeRun("exit 0")}")
-    print("r1=${probeRun("exit 1")}")
-    print("r139=${probeRun("exit 139")}")
-    print("r11=${probeRun("kill -11 $$")}")
-    print("r6=${probeRun("kill -6 $$")}")
-    print("r9=${probeRun("kill -9 $$")}")
-    print("kill=${probeKill()}")
+fn probeKill() -> string = match spawnProcess("sleep 30", onEvent) {
+    Success { value: h } => {
+        let first = killResult(h)
+        let code = awaitProcess(h)
+        let second = killResult(h)
+        cleanupProcess(h)
+        "${first}|${code}|${second}|${awaitProcess(h)}"
+    }
+    Error { message: m } => m
+}
+
+fn runCase(cmd: string) = {
+    print("shell=${probeSpawn(false, cmd)}")
+    print("argv=${probeSpawn(true, cmd)}")
+    print("run=${probeRun(cmd)}")
 }
 "#;
+
+const EXIT_CODES: [i32; 6] = [0, 1, 2, 127, 139, 255];
+const SIGNALS: [(&str, i32); 7] = [
+    ("ILL", 4),
+    ("TRAP", 5),
+    ("ABRT", 6),
+    ("FPE", 8),
+    ("KILL", 9),
+    ("SEGV", 11),
+    ("TERM", 15),
+];
+
+fn status_cases() -> impl Iterator<Item = (String, i32, Option<&'static str>)> {
+    EXIT_CODES
+        .into_iter()
+        .map(|n| (format!("exit {n}"), n, None))
+        .chain(
+            SIGNALS
+                .into_iter()
+                .map(|(name, n)| (format!("ulimit -c 0; kill -{name} $$"), -n, Some(name))),
+        )
+}
+
+fn status_program() -> String {
+    let mut program = format!("{STATUS_PROBE_SOURCE}\nfn main() = {{\n");
+    for (command, _, _) in status_cases() {
+        program.push_str("    runCase(\"");
+        program.push_str(&command);
+        program.push_str("\")\n");
+    }
+    program.push_str(
+        "    print(\"kill=${probeKill()}\")\n    print(\"unknown=${awaitProcess(-100)}\")\n}\n",
+    );
+    program
+}
+
+fn check_status_output(stdout: &str, memory: &str) -> Result<(), String> {
+    let mut lines = stdout.lines();
+    for (command, code, signal) in status_cases() {
+        let event = format!("event=3,{code}");
+        for api in ["shell", "argv"] {
+            assert_eq!(
+                lines.next(),
+                Some(event.as_str()),
+                "{memory} {api} {command}"
+            );
+            assert_eq!(
+                lines.next(),
+                Some(format!("{api}={code}|-1").as_str()),
+                "{memory} {command}"
+            );
+        }
+        check_run_status(lines.next().unwrap_or_default(), code, signal)?;
+    }
+    assert_eq!(
+        lines.collect::<Vec<_>>(),
+        ["event=3,-9", "kill=ok|-9|ok|-1", "unknown=-1"],
+        "{memory}"
+    );
+    Ok(())
+}
+
+fn check_run_status(line: &str, code: i32, signal: Option<&str>) -> Result<(), String> {
+    let (handle, observed) = line
+        .strip_prefix("run=")
+        .and_then(|line| line.split_once('|'))
+        .ok_or_else(|| format!("missing run handle or result: {line:?}"))?;
+    let id = handle
+        .parse::<u64>()
+        .map_err(|e| format!("invalid handle {handle:?}: {e}"))?;
+    let expected = if let Some(name) = signal {
+        let n = -code;
+        format!("err:runStatus: process {id}: ended by signal {n} (SIG{name})|{n}|dead|dead")
+    } else {
+        format!("ok:{code}|0|dead|dead")
+    };
+    assert_eq!(observed, expected);
+    Ok(())
+}
 
 #[test]
 fn termination_status_distinguishes_exit_codes_signals_and_kill_process() -> Result<(), String> {
     let dir = std::env::temp_dir().join(format!("osprey-proc-status-{}", std::process::id()));
     drop(fs::remove_dir_all(&dir));
     fs::create_dir_all(&dir).map_err(|e| format!("create temp dir: {e}"))?;
-
     let prog = dir.join("status_probe.osp");
-    fs::write(&prog, STATUS_PROBE_SOURCE).map_err(|e| format!("write status probe: {e}"))?;
-
+    fs::write(&prog, status_program()).map_err(|e| format!("write status probe: {e}"))?;
     for memory in ["gc", "arc"] {
-        let stdout = run_osprey(&prog, memory)?;
-        let lines: Vec<&str> = stdout.lines().filter(|l| !l.is_empty()).collect();
-        let [l0, l1, l2, l3, l4, l5, l6, l7, l8] = lines.as_slice() else {
-            return Err(format!("{memory}: expected 9 lines, got:\n{stdout}"));
-        };
-        assert_eq!(*l0, "sp0=0 sp1=1 sp139=139", "{memory}");
-        assert_eq!(*l1, "spsig=-11,-6,-9", "{memory}");
-        assert_eq!(*l2, "r0=ok:0|0|dead|dead", "{memory}");
-        assert_eq!(*l3, "r1=ok:1|0|dead|dead", "{memory}");
-        assert_eq!(*l4, "r139=ok:139|0|dead|dead", "{memory}");
-        assert!(
-            l5.starts_with("r11=err:")
-                && l5.contains("11")
-                && l5.contains("SIGSEGV")
-                && l5.ends_with("|11|dead|dead"),
-            "{memory}: {l5}"
-        );
-        assert!(
-            l6.starts_with("r6=err:")
-                && l6.contains('6')
-                && l6.contains("SIGABRT")
-                && l6.ends_with("|6|dead|dead"),
-            "{memory}: {l6}"
-        );
-        assert!(
-            l7.starts_with("r9=err:")
-                && l7.contains('9')
-                && l7.contains("SIGKILL")
-                && l7.ends_with("|9|dead|dead"),
-            "{memory}: {l7}"
-        );
-        assert_eq!(*l8, "kill=-9", "{memory}");
+        check_status_output(&run_osprey(&prog, memory)?, memory)?;
     }
-
     drop(fs::remove_dir_all(&dir));
     Ok(())
 }
