@@ -1,0 +1,47 @@
+// Attack: a list filled by an append loop (flat storage) must behave exactly like the same
+// list built element by element through the builder (trie), under every list operation.
+fn fill(n, i, out) = match i < n {
+    true => fill(n, satAdd(i, 1), listAppend(out, satSub(satMul(i, 7), 3)))
+    false => out
+}
+fn half(n, k) = match satMul(k, 2) < n {
+    true => half(n, satAdd(k, 1))
+    false => k
+}
+fn sum(xs) = foldList(xs, 7, fn(a, x) => bitAnd(satAdd(satMul(a, 31), x), 1073741823))
+fn at(xs, i) = listGet(xs, i) ?: -999
+fn probe(xs, n) = {
+    let mid = half(n, 0)
+    let a = sum(listDrop(xs, 1))
+    let b = sum(listTake(xs, satSub(n, 1)))
+    let c = sum(listSlice(xs, half(mid, 0), satAdd(mid, 3)))
+    let d = sum(listConcat(listDrop(xs, mid), listTake(xs, mid)))
+    let e = sum(listAppend(listPrepend(xs, 5), 6))
+    let f = sum(listReverse(xs))
+    let g = sum(listSort(listReverse(xs)))
+    let h = sum(mapList(xs, fn(x) => satAdd(x, 1)))
+    let k = sum(listConcat(xs, xs))
+    let grown = listAppend(listDrop(listAppend(xs, 1), 2), 9)
+    "${listLength(xs)} ${sum(xs)} ${at(xs, 0)} ${at(xs, mid)} ${at(xs, satSub(n, 1))} ${at(xs, n)} ${at(xs, -1)} ${a} ${b} ${c} ${d} ${e} ${f} ${g} ${h} ${k} ${listContains(xs, 4)} ${listContains(xs, -4)} ${sum(grown)} ${listLength(grown)} ${sum(xs)}"
+}
+fn check(n) = {
+    let flat = fill(n, 0, [])
+    let trie = toList(map(range(0, n), fn(i) => satSub(satMul(i, 7), 3)))
+    let p = probe(flat, n)
+    let q = probe(trie, n)
+    match p == q && structuralEquals(flat, trie) {
+        true => "ok ${n} ${p}"
+        false => "MISMATCH ${n}\n ${p}\n ${q}"
+    }
+}
+fn each(ns, i) = match i < listLength(ns) {
+    true => {
+        print(check(listGet(ns, i) ?: 0))
+        each(ns, satAdd(i, 1))
+    }
+    false => 0
+}
+fn main() = {
+    let n = each([0, 1, 2, 31, 32, 33, 63, 64, 65, 127, 128, 129, 255, 256, 257, 1023, 1024, 1025, 4095, 4096, 4097, 5000, 16385, 70000], 0)
+    print("done")
+}
