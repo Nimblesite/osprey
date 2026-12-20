@@ -45,6 +45,11 @@ OSP_LIST_RULE bool osp_list_can_fill_front(bool same_made, bool same_kind, bool 
                                            int64_t own, bool has_front_room,
                                            bool front_is_tail);
 
+// Whether osprey_list_concat (#565) appends a small right block onto a's trie
+// instead of rebuilding (always compacts when a_offset > a_len, never byte lists).
+OSP_LIST_RULE bool osp_list_concat_uses_append(int64_t a_len, int64_t b_len,
+                                               int64_t a_offset, bool a_not_bytes);
+
 #ifndef OSP_PROOF_NOINLINE
 #include "list_rules_def.h"
 #endif

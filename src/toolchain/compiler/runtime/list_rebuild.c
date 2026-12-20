@@ -186,9 +186,10 @@ OspreyList *osprey_list_concat(OspreyList *a, OspreyList *b) {
     return (OspreyList *)a;
   }
   /* Periodically rebuild a sliding window to discard its trimmed history. */
-  int small = b->length <= OSPREY_LIST_BRANCH || b->length <= a->length / OSPREY_LIST_BRANCH;
-  if (small && a->length > OSPREY_LIST_BRANCH &&
-      a->offset <= a->length && !osprey_list_byte_data(a)) return append_block(a, b);
+  if (osp_list_concat_uses_append(a->length, b->length, a->offset,
+                                  osprey_list_byte_data(a) == NULL)) {
+    return append_block(a, b);
+  }
   OspreyListBuilder bld = {0};
   bld.elem_managed = osprey_list_elem_managed(a);
   builder_push_all(&bld, a);

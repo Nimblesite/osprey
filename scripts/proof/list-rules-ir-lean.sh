@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# [IR-LEAN-LIST-RULES] [MEM-OWNERSHIP-STATIC-SHARING] [FAILURE-EXPLICIT] (#617)
-# Prove the compiled C of the List<T> in-place persistence ownership decisions in
+# [IR-LEAN-LIST-RULES] [MEM-OWNERSHIP-STATIC-SHARING] [BUILTIN-LIST-CONCAT] [FAILURE-EXPLICIT] (#617, #565)
+# Prove the compiled C of the List<T> in-place persistence ownership & concat decisions in
 # `list_runtime.c` (`list_rules_def.h`) via `ir_lean`, replay every universal ∀
-# theorem in Osprey's proof kernel across gc, arc and wasm32, then verify seven
+# theorem in Osprey's proof kernel across gc, arc and wasm32, then verify 13
 # LLVM IR mutants lose their theorems in Lean's kernel.
 #   list-rules-ir-lean.sh <osprey> [cc]
 set -euo pipefail
@@ -23,6 +23,7 @@ mkdir -p "$out/emitted" "$out/mutations"
   --func=osp_list_can_fill_tail \
   --func=osp_list_can_append_chunk \
   --func=osp_list_can_fill_front \
+  --func=osp_list_concat_uses_append \
   "$out/runtime.ll" \
   | sed -E 's/, !tbaa ![0-9]+//' > "$out/emitted.ll"
 cd "$tools"
@@ -45,7 +46,7 @@ translate() {
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedListRules.olean" EmittedListRules.lean; }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 6 of 6' "$out/emitted/EmittedListRt.lean"
+grep -m1 'Translated 7 of 7' "$out/emitted/EmittedListRt.lean"
 prove_module "$out/emitted"
 
 spawn_replay_chunks "$out/emitted" EmittedListRules list_rules 3 \
@@ -65,7 +66,17 @@ spawn_replay_chunks "$out/emitted" EmittedListRules list_rules 3 \
   EmittedListRules.tail_or_spine_never_fills_shared_front=none \
   EmittedListRules.share_revokes_all_writes=none \
   EmittedListRules.append_partial_never_grants_spine=none \
-  EmittedListRules.prepend_front_never_grants_tail_front=none
+  EmittedListRules.prepend_front_never_grants_tail_front=none \
+  EmittedListRules.concat_uses_append_exact=none \
+  EmittedListRules.concat_bytes_never_appends=none \
+  EmittedListRules.concat_trimmed_history_compacts=none \
+  EmittedListRules.concat_short_left_never_appends=none \
+  EmittedListRules.concat_bytes_witness=none \
+  EmittedListRules.concat_trimmed_witness=none \
+  EmittedListRules.concat_short_left_witness=none \
+  EmittedListRules.concat_large_right_witness=none \
+  "EmittedListRules.concat_lshr5_eq_div=propext, Quot.sound" \
+  "EmittedListRules.concat_large_right_rebuilds=propext, Quot.sound"
 await_all
 
 reject() {
@@ -106,4 +117,12 @@ spawn reject fill-front-allows-front-on-tail '/@osp_list_can_fill_front/,/^}/ s/
 spawn reject fill-tail-allows-front '/@osp_list_can_fill_tail/,/^}/ s/icmp sgt i64 %3, 1/icmp sgt i64 %3, 0/' front_only_partial_never_fills_tail
 # 9. fill_tail allows tail_count == 32 (OOB 33rd slot write).
 spawn reject fill-tail-allows-full '/@osp_list_can_fill_tail/,/^}/ s/icmp slt i64 %4, 32/icmp sle i64 %4, 32/' full_tail_never_fills_tail
+# 10. concat ignores a_not_bytes (tries to append_block onto a byte-packed list, #565).
+spawn reject concat-allows-bytes '/@osp_list_concat_uses_append/,/^}/ s/and i1 %3, (%[0-9]+)/or i1 %3, \1/' concat_uses_append_exact concat_bytes_witness
+# 11. concat skips sliding-window compaction when a_offset > a_len (#565).
+spawn reject concat-skips-compaction '/@osp_list_concat_uses_append/,/^}/ s/icmp sle i64 %2, %0/icmp sge i64 %2, %0/' concat_uses_append_exact concat_trimmed_witness
+# 12. concat allows short/empty left list a_len <= 32 (#565).
+spawn reject concat-allows-short-left '/@osp_list_concat_uses_append/,/^}/ s/icmp sgt i64 %0, 32/icmp sge i64 %0, 0/' concat_uses_append_exact concat_short_left_witness
+# 13. concat appends large right list when b_len > a_len / 32 (#565).
+spawn reject concat-allows-large-right '/@osp_list_concat_uses_append/,/^}/ s/icmp sle i64 %1, (%[0-9]+)/icmp sge i64 %1, \1/' concat_uses_append_exact concat_large_right_witness
 await_all

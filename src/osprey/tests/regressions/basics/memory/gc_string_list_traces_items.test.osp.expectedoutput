@@ -1,3 +1,6 @@
 split true true true true
 lines true true true true
 words true true true true
+ok 1 - OSP_MEM_RAW string list items keep their exact pieces
+1..1
+# tests=1 passed=1 failed=0 skipped=0

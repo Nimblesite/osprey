@@ -30,71 +30,9 @@ fn run_osprey(file: &Path, memory: &str) -> Result<String, String> {
 }
 
 // [BUILTIN-PROCESS-STATUS] Use the same commands across all three APIs and
-// compare the callback payload as well as the returned status.
-const STATUS_PROBE_SOURCE: &str = r#"
-fn onEvent(_pid, kind, data) = print("event=${kind},${data}")
-
-fn probeSpawn(argv: bool, cmd: string) -> string = {
-    let started = match argv {
-        true => spawnArgv("sh", ["-c", cmd], "", ["null", "pipe", "pipe"], onEvent)
-        false => spawnProcess(cmd, onEvent)
-    }
-    match started {
-        Success { value: h } => {
-            let code = awaitProcess(h)
-            cleanupProcess(h)
-            "${code}|${awaitProcess(h)}"
-        }
-        Error { message: m } => m
-    }
-}
-
-fn probeRun(cmd: string) -> string = match runArgv("sh", ["-c", cmd], "") {
-    Success { value: h } => {
-        let st = match runStatus(h) {
-            Success { value: c } => "ok:${c}"
-            Error { message: m } => "err:${m}"
-        }
-        let sig = match runSignal(h) {
-            Success { value: s } => "${s}"
-            Error { message: m } => "sigerr:${m}"
-        }
-        let _ = runFree(h) ?: 0
-        let deadSt = match runStatus(h) {
-            Success { value: _ } => "alive"
-            Error { message: _ } => "dead"
-        }
-        let deadSig = match runSignal(h) {
-            Success { value: _ } => "alive"
-            Error { message: _ } => "dead"
-        }
-        "${h}|${st}|${sig}|${deadSt}|${deadSig}"
-    }
-    Error { message: m } => "spawnerr:${m}"
-}
-
-fn killResult(h: int) = match killProcess(h) {
-    Success => "ok"
-    Error { message: m } => m
-}
-
-fn probeKill() -> string = match spawnProcess("sleep 30", onEvent) {
-    Success { value: h } => {
-        let first = killResult(h)
-        let code = awaitProcess(h)
-        let second = killResult(h)
-        cleanupProcess(h)
-        "${first}|${code}|${second}|${awaitProcess(h)}"
-    }
-    Error { message: m } => m
-}
-
-fn runCase(cmd: string) = {
-    print("shell=${probeSpawn(false, cmd)}")
-    print("argv=${probeSpawn(true, cmd)}")
-    print("run=${probeRun(cmd)}")
-}
-"#;
+// compare the callback payload as well as the returned status in both flavors.
+const STATUS_PROBE_SOURCE: &str = include_str!("fixtures/status_probe.osp");
+const STATUS_PROBE_ML_SOURCE: &str = include_str!("fixtures/status_probe.ospml");
 
 const EXIT_CODES: [i32; 6] = [0, 1, 2, 127, 139, 255];
 const SIGNALS: [(&str, i32); 7] = [
@@ -118,16 +56,31 @@ fn status_cases() -> impl Iterator<Item = (String, i32, Option<&'static str>)> {
         )
 }
 
-fn status_program() -> String {
-    let mut program = format!("{STATUS_PROBE_SOURCE}\nfn main() = {{\n");
+fn status_program(flavor: &str) -> String {
+    let ml = flavor == "ospml";
+    let mut program = if ml {
+        format!("{STATUS_PROBE_ML_SOURCE}\nmain () =\n")
+    } else {
+        format!("{STATUS_PROBE_SOURCE}\nfn main() = {{\n")
+    };
     for (command, _, _) in status_cases() {
-        program.push_str("    runCase(\"");
+        program.push_str(if ml {
+            "    runCase \""
+        } else {
+            "    runCase(\""
+        });
         program.push_str(&command);
-        program.push_str("\")\n");
+        program.push_str(if ml { "\"\n" } else { "\")\n" });
     }
-    program.push_str(
-        "    print(\"kill=${probeKill()}\")\n    print(\"unknown=${awaitProcess(-100)}\")\n}\n",
-    );
+    if ml {
+        program.push_str(
+            "    print \"kill=${probeKill ()}\"\n    print \"unknown=${awaitProcess (-100)}\"\n",
+        );
+    } else {
+        program.push_str(
+            "    print(\"kill=${probeKill()}\")\n    print(\"unknown=${awaitProcess(-100)}\")\n}\n",
+        );
+    }
     program
 }
 
@@ -180,10 +133,13 @@ fn termination_status_distinguishes_exit_codes_signals_and_kill_process() -> Res
     let dir = std::env::temp_dir().join(format!("osprey-proc-status-{}", std::process::id()));
     drop(fs::remove_dir_all(&dir));
     fs::create_dir_all(&dir).map_err(|e| format!("create temp dir: {e}"))?;
-    let prog = dir.join("status_probe.osp");
-    fs::write(&prog, status_program()).map_err(|e| format!("write status probe: {e}"))?;
-    for memory in ["gc", "arc"] {
-        check_status_output(&run_osprey(&prog, memory)?, memory)?;
+    for flavor in ["osp", "ospml"] {
+        let prog = dir.join(format!("status_probe.{flavor}"));
+        fs::write(&prog, status_program(flavor))
+            .map_err(|e| format!("write status probe ({flavor}): {e}"))?;
+        for memory in ["gc", "arc"] {
+            check_status_output(&run_osprey(&prog, memory)?, &format!("{flavor}/{memory}"))?;
+        }
     }
     drop(fs::remove_dir_all(&dir));
     Ok(())

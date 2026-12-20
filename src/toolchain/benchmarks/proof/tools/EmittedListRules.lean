@@ -14,6 +14,10 @@
    - `osp_list_can_fill_front`: for ALL flags and ALL arbitrary 64-bit `own`,
      in-place front mutation requires `own > 1` when writing `tail` and strictly
      `own == 1` (FRONT) when writing `front` (never TAIL or SPINE, which share `front`).
+   - `osp_list_concat_uses_append` (#565): for ALL arbitrary 64-bit `aLen`, `bLen`,
+     `aOffset` and `aNotBytes`, `osprey_list_concat` never enters `append_block` on
+     byte-packed lists, short left lists (`≤ 32`), trimmed sliding windows needing
+     compaction (`aOffset > aLen`), or large right lists (`bLen > 32` and `> aLen / 32`).
 
    `EmittedListRt` is generated on every run by `scripts/proof/list-rules-ir-lean.sh`
    from clang-compiled LLVM IR of `list_runtime.c` via `ir_lean`. -/
@@ -41,6 +45,10 @@ private theorem and00 : binary .and 1 (.int 0) (.int 0) = .ok (.int 0) := rfl
 private theorem and01 : binary .and 1 (.int 0) (.int 1) = .ok (.int 0) := rfl
 private theorem and10 : binary .and 1 (.int 1) (.int 0) = .ok (.int 0) := rfl
 private theorem and11 : binary .and 1 (.int 1) (.int 1) = .ok (.int 1) := rfl
+private theorem or00 : binary .or 1 (.int 0) (.int 0) = .ok (.int 0) := rfl
+private theorem or01 : binary .or 1 (.int 0) (.int 1) = .ok (.int 1) := rfl
+private theorem or10 : binary .or 1 (.int 1) (.int 0) = .ok (.int 1) := rfl
+private theorem or11 : binary .or 1 (.int 1) (.int 1) = .ok (.int 1) := rfl
 private theorem eq03 : intEq (asSigned 64 0) (asSigned 64 3) = false := rfl
 private theorem eq13 : intEq (asSigned 64 1) (asSigned 64 3) = false := rfl
 private theorem eq23 : intEq (asSigned 64 2) (asSigned 64 3) = false := rfl
@@ -62,8 +70,9 @@ local macro "unfold_run" : tactic =>
         EmittedListRt.«osp_list_own_after_share», EmittedListRt.«osp_list_own_after_append»,
         EmittedListRt.«osp_list_own_after_prepend», EmittedListRt.«osp_list_can_fill_tail»,
         EmittedListRt.«osp_list_can_append_chunk», EmittedListRt.«osp_list_can_fill_front»,
+        EmittedListRt.«osp_list_concat_uses_append»,
         EmittedListRt.fn0, EmittedListRt.fn1, EmittedListRt.fn2, EmittedListRt.fn3,
-        EmittedListRt.fn4, EmittedListRt.fn5,
+        EmittedListRt.fn4, EmittedListRt.fn5, EmittedListRt.fn6,
         runBlocks, flag, List.append, List.zip, List.zipWith, List.length,
         List.get?Internal, getElem?]
       try dsimp_step
@@ -72,6 +81,10 @@ local macro "unfold_run" : tactic =>
         | (rw [and01]; try dsimp_step)
         | (rw [and10]; try dsimp_step)
         | (rw [and11]; try dsimp_step)
+        | (rw [or00]; try dsimp_step)
+        | (rw [or01]; try dsimp_step)
+        | (rw [or10]; try dsimp_step)
+        | (rw [or11]; try dsimp_step)
         | (rw [eq03]; try dsimp_step)
         | (rw [eq13]; try dsimp_step)
         | (rw [eq23]; try dsimp_step)
@@ -313,5 +326,113 @@ theorem prepend_front_never_grants_tail_front
         [flag sameMade, flag sameKind, flag notBytes, own, flag hasFrontRoom, flag true])
       = .ok (.int 0) := by
   cases sameMade <;> cases sameKind <;> cases notBytes <;> cases hasFrontRoom <;> kernel_rfl
+
+/-! ### `osp_list_concat_uses_append` (#565) -/
+
+private theorem andFlag (a b : Bool) :
+    binary .and 1 (.int (if a = true then 1 else 0)) (.int (if b = true then 1 else 0))
+      = .ok (.int (if (a && b) = true then 1 else 0)) := by
+  cases a <;> cases b <;> kernel_rfl
+
+private theorem orFlag (a b : Bool) :
+    binary .or 1 (.int (if a = true then 1 else 0)) (.int (if b = true then 1 else 0))
+      = .ok (.int (if (a || b) = true then 1 else 0)) := by
+  cases a <;> cases b <;> kernel_rfl
+
+private theorem u64_5 : unsigned 64 5 = 5 := rfl
+
+private theorem bool_reorder (p1 p2 p3 p4 aNotBytes : Bool) :
+    (aNotBytes && (p4 && (p3 && (p1 || p2)))) = ((p1 || p2) && p3 && p4 && aNotBytes) := by
+  cases p1 <;> cases p2 <;> cases p3 <;> cases p4 <;> cases aNotBytes <;> rfl
+
+/-- The compiled logical right shift by 5 computes exact division `u / 32`
+    for every 64-bit unsigned value `u` (#565). -/
+theorem concat_lshr5_eq_div (aLen : Int) (u : Nat) (hu : unsigned 64 aLen = .ofNat u) :
+    binary .lshr 64 (.int aLen) (.int 5) = .ok (.int (wrap 64 (.ofNat (u / 32)))) := by
+  simp only [binary, logicalShr, u64_5, hu]
+  change Except.ok (Val.int (wrap 64 (Int.ofNat (quotientAt 64 u 32)))) = _
+  rw [quotientAt_eq_div 64 u 32 (by decide)]
+
+/-- Exact characterization of `osp_list_concat_uses_append` over ALL 64-bit
+    `aLen`, `bLen`, `aOffset`, shift result `q`, and `aNotBytes` (#565). -/
+theorem concat_uses_append_exact (aLen bLen aOffset q : Int) (aNotBytes : Bool)
+    (hq : binary .lshr 64 (.int aLen) (.int 5) = .ok (.int q)) :
+    run EmittedListRt.«osp_list_concat_uses_append»
+        [.int aLen, .int bLen, .int aOffset, flag aNotBytes]
+      = .ok (flag ((intLt (asSigned 64 bLen) 33 ||
+                    intLe (asSigned 64 bLen) (asSigned 64 q)) &&
+                   intLt 32 (asSigned 64 aLen) &&
+                   intLe (asSigned 64 aOffset) (asSigned 64 aLen) &&
+                   aNotBytes)) := by
+  unfold_run
+  repeat first
+    | (rw [hq]; unfold_run)
+    | (rw [orFlag]; unfold_run)
+    | (rw [andFlag]; unfold_run)
+  have h33 : asSigned 64 33 = 33 := rfl
+  have h32 : asSigned 64 32 = 32 := rfl
+  try rw [h33]
+  try rw [h32]
+  try rw [bool_reorder]
+  first | done | (change _ = _; kernel_rfl)
+
+/-- Byte-packed left lists (`aNotBytes = false`) NEVER enter `append_block`. -/
+theorem concat_bytes_never_appends (aLen bLen aOffset q : Int)
+    (hq : binary .lshr 64 (.int aLen) (.int 5) = .ok (.int q)) :
+    run EmittedListRt.«osp_list_concat_uses_append»
+        [.int aLen, .int bLen, .int aOffset, flag false] = .ok (.int 0) := by
+  rw [concat_uses_append_exact aLen bLen aOffset q false hq, Bool.and_false]
+  rfl
+
+/-- Trimmed sliding windows (`aOffset > aLen`) ALWAYS compact via builder, never append. -/
+theorem concat_trimmed_history_compacts (aLen bLen aOffset q : Int) (aNotBytes : Bool)
+    (hq : binary .lshr 64 (.int aLen) (.int 5) = .ok (.int q))
+    (htrimmed : intLe (asSigned 64 aOffset) (asSigned 64 aLen) = false) :
+    run EmittedListRt.«osp_list_concat_uses_append»
+        [.int aLen, .int bLen, .int aOffset, flag aNotBytes] = .ok (.int 0) := by
+  rw [concat_uses_append_exact aLen bLen aOffset q aNotBytes hq, htrimmed,
+    Bool.and_false, Bool.false_and]
+  rfl
+
+/-- Left lists of length `≤ 32` NEVER take the append fast path. -/
+theorem concat_short_left_never_appends (aLen bLen aOffset q : Int) (aNotBytes : Bool)
+    (hq : binary .lshr 64 (.int aLen) (.int 5) = .ok (.int q))
+    (hshort : intLt 32 (asSigned 64 aLen) = false) :
+    run EmittedListRt.«osp_list_concat_uses_append»
+        [.int aLen, .int bLen, .int aOffset, flag aNotBytes] = .ok (.int 0) := by
+  rw [concat_uses_append_exact aLen bLen aOffset q aNotBytes hq, hshort,
+    Bool.and_false, Bool.false_and, Bool.false_and]
+  rfl
+
+/-- Large right lists (`bLen > 32` and `bLen > u / 32`) ALWAYS rebuild instead of appending. -/
+theorem concat_large_right_rebuilds (aLen bLen aOffset : Int) (u : Nat) (aNotBytes : Bool)
+    (hu : unsigned 64 aLen = .ofNat u)
+    (hgt32 : intLt (asSigned 64 bLen) 33 = false)
+    (hgtFrac : intLe (asSigned 64 bLen) (asSigned 64 (wrap 64 (.ofNat (u / 32)))) = false) :
+    run EmittedListRt.«osp_list_concat_uses_append»
+        [.int aLen, .int bLen, .int aOffset, flag aNotBytes] = .ok (.int 0) := by
+  rw [concat_uses_append_exact aLen bLen aOffset _ aNotBytes (concat_lshr5_eq_div aLen u hu),
+    hgt32, hgtFrac]
+  rfl
+
+/-- Kernel-reduction witness: byte-packed left list (64) never appends. -/
+theorem concat_bytes_witness :
+    run EmittedListRt.«osp_list_concat_uses_append» [.int 64, .int 1, .int 0, flag false] =
+      .ok (.int 0) := by kernel_rfl
+
+/-- Kernel-reduction witness: trimmed window (`aOffset = 65 > aLen = 64`) always compacts. -/
+theorem concat_trimmed_witness :
+    run EmittedListRt.«osp_list_concat_uses_append» [.int 64, .int 1, .int 65, flag true] =
+      .ok (.int 0) := by kernel_rfl
+
+/-- Kernel-reduction witness: left list at boundary `aLen = 32` never appends. -/
+theorem concat_short_left_witness :
+    run EmittedListRt.«osp_list_concat_uses_append» [.int 32, .int 1, .int 0, flag true] =
+      .ok (.int 0) := by kernel_rfl
+
+/-- Kernel-reduction witness: right list `bLen = 33 > 64 / 32` always rebuilds. -/
+theorem concat_large_right_witness :
+    run EmittedListRt.«osp_list_concat_uses_append» [.int 64, .int 33, .int 0, flag true] =
+      .ok (.int 0) := by kernel_rfl
 
 end EmittedListRules

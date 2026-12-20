@@ -36,14 +36,28 @@ enum End {
 #[test]
 fn children_die_with_their_killed_parent() -> io::Result<()> {
     let mut wrong = Vec::new();
-    for builtin in ["spawnProcess", "spawnArgv", "runArgv"] {
-        for sleeper in SLEEPERS {
-            for memory in ["gc", "arc"] {
-                for signal in ["KILL", "TERM"] {
-                    let case = format!("{builtin}_{sleeper}_{memory}_{signal}");
-                    let source = program(builtin, sleeper);
-                    if let Some(fault) = orphan_case(&case, &source, memory, End::Signal(signal))? {
-                        wrong.push(format!("{case}: {fault}"));
+    for flavor in ["osp", "ospml"] {
+        for builtin in ["spawnProcess", "spawnArgv", "runArgv"] {
+            let sleepers: &[&str] = if flavor == "ospml" {
+                &["session", "setpgid"]
+            } else {
+                &SLEEPERS
+            };
+            let signals: &[&str] = if flavor == "ospml" {
+                &["KILL"]
+            } else {
+                &["KILL", "TERM"]
+            };
+            for &sleeper in sleepers {
+                for memory in ["gc", "arc"] {
+                    for &signal in signals {
+                        let case = format!("{flavor}_{builtin}_{sleeper}_{memory}_{signal}");
+                        let source = program(flavor, builtin, sleeper);
+                        if let Some(fault) =
+                            orphan_case(&case, flavor, &source, memory, End::Signal(signal))?
+                        {
+                            wrong.push(format!("{case}: {fault}"));
+                        }
                     }
                 }
             }
@@ -58,13 +72,15 @@ fn children_die_with_their_killed_parent() -> io::Result<()> {
 #[test]
 fn kill_process_ends_descendants_in_new_sessions() -> io::Result<()> {
     let mut wrong = Vec::new();
-    for sleeper in SLEEPERS {
-        for memory in ["gc", "arc"] {
-            for (action, end) in [("kill", End::Kill), ("cleanup", End::Cleanup)] {
-                let case = format!("{action}_{sleeper}_{memory}");
-                let source = killing_program(sleeper, end);
-                if let Some(fault) = orphan_case(&case, &source, memory, end)? {
-                    wrong.push(format!("{case}: {fault}"));
+    for flavor in ["osp", "ospml"] {
+        for sleeper in SLEEPERS {
+            for memory in ["gc", "arc"] {
+                for (action, end) in [("kill", End::Kill), ("cleanup", End::Cleanup)] {
+                    let case = format!("{flavor}_{action}_{sleeper}_{memory}");
+                    let source = killing_program(flavor, sleeper, end);
+                    if let Some(fault) = orphan_case(&case, flavor, &source, memory, end)? {
+                        wrong.push(format!("{case}: {fault}"));
+                    }
                 }
             }
         }
@@ -84,8 +100,19 @@ fn script(sleeper: &str) -> String {
 }
 
 /// Wait for the sleeper, then end the live shell through the selected API.
-fn killing_program(sleeper: &str, end: End) -> String {
+fn killing_program(flavor: &str, sleeper: &str, end: End) -> String {
     let script = script(sleeper);
+    if flavor == "ospml" {
+        let action = match end {
+            End::Cleanup => {
+                "cleanupProcess shell\n            print \"cleanup await=${awaitProcess shell}\""
+            }
+            _ => "ended = match killProcess shell\n                Success _ => \"ok\"\n                Error e => e\n            print \"kill=${ended} await=${awaitProcess shell}\"\n            cleanupProcess shell",
+        };
+        return format!(
+            "onEvent (_pid, kind, data) = print \"${{kind}}=${{data}}\"\nwaitFor shell = match readFile \"PIDS\"\n    Success _ => shell\n    Error _ =>\n        sleep 10\n        waitFor shell\nmain () =\n    match spawnProcess (\"{script}\", onEvent)\n        Success value =>\n            shell = waitFor value\n            sleep 20\n            {action}\n        Error message => print message\n"
+        );
+    }
     let action = match end {
         End::Cleanup => "cleanupProcess(shell)\n    print(\"cleanup await=${awaitProcess(shell)}\")",
         _ => "let ended = match killProcess(shell) {\n      Success { value: _ } => \"ok\"\n      Error { message: e } => e\n    }\n    print(\"kill=${ended} await=${awaitProcess(shell)}\")\n    cleanupProcess(shell)",
@@ -96,8 +123,21 @@ fn killing_program(sleeper: &str, end: End) -> String {
 }
 
 /// The program for one case: the shell blocks on its sleeper for good.
-fn program(builtin: &str, sleeper: &str) -> String {
+fn program(flavor: &str, builtin: &str, sleeper: &str) -> String {
     let script = script(sleeper);
+    if flavor == "ospml" {
+        return match builtin {
+            "spawnProcess" => format!(
+                "onEvent (_pid, _kind, _data) = print \"\"\nmain () = match spawnProcess (\"{script}\", onEvent)\n    Success value => print \"${{awaitProcess value}}\"\n    Error message => print message\n"
+            ),
+            "spawnArgv" => format!(
+                "onEvent (_pid, _kind, _data) = print \"\"\nmain () = match spawnArgv (\"sh\", [\"-c\", \"{script}\"], \"\", [\"null\", \"pipe\", \"pipe\"], onEvent)\n    Success value => print \"${{awaitProcess value}}\"\n    Error message => print message\n"
+            ),
+            _ => format!(
+                "main () = match runArgv (\"sh\", [\"-c\", \"{script}\"], \"\")\n    Success value => print \"${{value}}\"\n    Error message => print message\n"
+            ),
+        };
+    }
     match builtin {
         "spawnProcess" => format!(
             "fn onEvent(_pid, _kind, _data) = print(\"\")\nmatch spawnProcess(\"{script}\", onEvent) {{\n  Success {{ value }} => print(\"${{awaitProcess(value)}}\")\n  Error {{ message: message }} => print(message)\n}}\n"
@@ -113,9 +153,19 @@ fn program(builtin: &str, sleeper: &str) -> String {
 }
 
 /// Compile and run one tree and check the program's exact output.
-fn orphan_case(case: &str, program: &str, memory: &str, end: End) -> io::Result<Option<String>> {
+fn orphan_case(
+    case: &str,
+    flavor: &str,
+    program: &str,
+    memory: &str,
+    end: End,
+) -> io::Result<Option<String>> {
     let dir = testkit::scratch_dir(&format!("orphans_{case}"))?;
-    let (source, exe, pids) = (dir.join("case.osp"), dir.join("case.out"), dir.join("pids"));
+    let (source, exe, pids) = (
+        dir.join(format!("case.{flavor}")),
+        dir.join("case.out"),
+        dir.join("pids"),
+    );
     std::fs::write(
         &source,
         program.replace("PIDS", &pids.display().to_string()),

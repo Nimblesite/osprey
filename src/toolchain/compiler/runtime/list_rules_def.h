@@ -35,3 +35,9 @@ OSP_LIST_RULE bool osp_list_can_fill_front(bool same_made, bool same_kind, bool 
   bool own_ok = front_is_tail ? (own >= OSP_LIST_OWN_TAIL) : (own == OSP_LIST_OWN_FRONT);
   return same_made & same_kind & not_bytes & has_front_room & own_ok;
 }
+
+OSP_LIST_RULE bool osp_list_concat_uses_append(int64_t a_len, int64_t b_len,
+                                               int64_t a_offset, bool a_not_bytes) {
+  bool small = (b_len <= OSPREY_LIST_BRANCH) | (b_len <= (int64_t)((uint64_t)a_len >> 5));
+  return small & (a_len > OSPREY_LIST_BRANCH) & (a_offset <= a_len) & a_not_bytes;
+}
