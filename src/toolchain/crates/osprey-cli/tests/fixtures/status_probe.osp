@@ -1,6 +1,6 @@
 fn onEvent(_pid, kind, data) = print("event=${kind},${data}")
 
-fn probeSpawn(argv: bool, cmd: string) -> string = {
+fn probeSpawn(argv, cmd) = {
     let started = match argv {
         true => spawnArgv("sh", ["-c", cmd], "", ["null", "pipe", "pipe"], onEvent)
         false => spawnProcess(cmd, onEvent)
@@ -15,7 +15,7 @@ fn probeSpawn(argv: bool, cmd: string) -> string = {
     }
 }
 
-fn probeRun(cmd: string) -> string = match runArgv("sh", ["-c", cmd], "") {
+fn probeRun(cmd) = match runArgv("sh", ["-c", cmd], "") {
     Success { value: h } => {
         let st = match runStatus(h) {
             Success { value: c } => "ok:${c}"
@@ -39,12 +39,12 @@ fn probeRun(cmd: string) -> string = match runArgv("sh", ["-c", cmd], "") {
     Error { message: m } => "spawnerr:${m}"
 }
 
-fn killResult(h: int) = match killProcess(h) {
+fn killResult(h) = match killProcess(h) {
     Success => "ok"
     Error { message: m } => m
 }
 
-fn probeKill() -> string = match spawnProcess("sleep 30", onEvent) {
+fn probeKill() = match spawnProcess("sleep 30", onEvent) {
     Success { value: h } => {
         let first = killResult(h)
         let code = awaitProcess(h)
@@ -55,8 +55,11 @@ fn probeKill() -> string = match spawnProcess("sleep 30", onEvent) {
     Error { message: m } => m
 }
 
-fn runCase(cmd: string) = {
-    print("shell=${probeSpawn(false, cmd)}")
-    print("argv=${probeSpawn(true, cmd)}")
-    print("run=${probeRun(cmd)}")
+fn runCase(cmd) = {
+    let s = probeSpawn(false, cmd)
+    print("shell=${s}")
+    let a = probeSpawn(true, cmd)
+    print("argv=${a}")
+    let r = probeRun(cmd)
+    print("run=${r}")
 }

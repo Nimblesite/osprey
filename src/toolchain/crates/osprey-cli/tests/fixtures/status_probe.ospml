@@ -44,6 +44,9 @@ probeKill () = match spawnProcess ("sleep 30", onEvent)
     Error m => m
 
 runCase cmd =
-    print "shell=${probeSpawn (false, cmd)}"
-    print "argv=${probeSpawn (true, cmd)}"
-    print "run=${probeRun cmd}"
+    s = probeSpawn (false, cmd)
+    print "shell=${s}"
+    a = probeSpawn (true, cmd)
+    print "argv=${a}"
+    r = probeRun cmd
+    print "run=${r}"
