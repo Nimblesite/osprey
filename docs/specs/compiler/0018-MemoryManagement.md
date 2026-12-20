@@ -819,6 +819,8 @@ The rewrite never changes what a program computes. It is skipped under source co
 
 **Folds.** `foldList(xs, init, fn(acc, x) => step)` and `fold(range(a, b), init, fn(acc, i) => step)` whose step ends by building such a record are first written out as a generated top-level loop (`<function>$fold<k>`) that takes the list or range bounds, the accumulator and every captured variable as parameters. The split above then takes that loop, so an audio block folded over a filter state allocates one record per block, not one per sample. A fold over any other source, or one whose accumulator is not a record of numbers, stays a fold.
 
+The loops this emits are verified against the IR-to-Lean interpreter: [`loop-records-ir-lean.sh`](../../../scripts/proof/loop-records-ir-lean.sh) proves, for every starting field value, that `step$split`, `bump$split` and `run$fold0$split` call `osp_alloc` in no block of their loop and on every way out of it, and return the exact fields after exactly one allocation ([IR-LEAN-EMITTED](../tooling/IrToLean.md#theorems-about-emitted-code-ir-lean-emitted)).
+
 ### A fold over a filtered list — [OPT-FOLD-FILTER-FUSION]
 
 `foldList(filterList(xs, fn(n) => test), seed, fn(acc, x) => step)` is compiled as one pass over `xs` that runs `step` on the items `test` accepts. No list is built in between, so a fold that runs once per audio sample allocates nothing for its filter.

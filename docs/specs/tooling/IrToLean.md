@@ -125,9 +125,11 @@ The checked-arithmetic gate retains the Osprey-generated definitions through `op
 
 A statement names what a caller can see (`Seen`): the object the result points at, the live heap objects and the number freed. It names no allocation numbers, so it survives a change in how many stack slots the compiler reserves.
 
+The loop record split gate ([OPT-LOOP-RECORD-SPLIT]) proves the three loops the compiler emits for `loop_records.osp`: `step$split`, `bump$split` and `run$fold0$split`. For each, `isLoop` holds (no call to itself, to the function it was split from, or through a register), `loop` names its one back edge and the blocks of that loop, and `allocExit` says `osp_alloc` is called in no block of the loop and on every way from the loop to `ret`, so the record is built once, where the loop returns it. For EVERY starting field value, zero, one and three steps (`stepSplit_zero`, `stepSplit_one`, `stepSplit_three`, and the same for `bumpSplit`) return the exact fields after exactly one allocation; a fold over any list, over an empty list read past its end, and over any two elements (`runFoldSplit_empty`, `runFoldSplit_past_end`, `runFoldSplit_two`) does the same. [Fixture](../../../src/osprey/examples/proof/safety/loop_records.osp) · [Proofs](../../../src/toolchain/benchmarks/proof/tools/EmittedLoopRecords.lean) · [Gate](../../../scripts/proof/loop-records-ir-lean.sh)
+
 ## Mutations [IR-LEAN-MUTATION]
 
-Each mutant is valid LLVM IR in the subset and must lose its theorem at Lean's kernel: `leak`, `double-free` and `early-free` against `growScalar`, and `stale-phi` against `growWhen`. `scripts/proof/ir-lean.sh` builds them from the emitted IR.
+Each mutant is valid LLVM IR in the subset and must lose its theorem at Lean's kernel: `leak`, `double-free` and `early-free` against `growScalar`, and `stale-phi` against `growWhen`. `scripts/proof/ir-lean.sh` builds them from the emitted IR. The loop record split gate moves an allocation into the loop body, drops the loop counter update, drops a field store on exit, swaps two exit fields, and inside the fold's loop adds an allocation and drops the sum store; each loses the field and allocation theorems above, and `main_runs_clean` with them.
 
 ## Differential check [IR-LEAN-DIFFERENTIAL]
 

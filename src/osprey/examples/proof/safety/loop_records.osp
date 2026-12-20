@@ -1,0 +1,35 @@
+// [IR-LEAN-LOOP-RECORDS] [OPT-LOOP-RECORD-SPLIT] (#565) A loop that threads
+// its state through a record of ints, verified via ir_lean and Osprey's proof
+// kernel under `--memory=arc`: the compiler emits `step$split`, `bump$split`
+// and `run$fold0$split`, loops with one parameter per field that build the
+// record only where they return it.
+
+type State = { sum: int, last: int, steps: int }
+
+// (a) A constructor on every step: the loop takes `sum`, `last` and `steps`
+// as parameters and never allocates until it returns.
+fn step(i, n, s) = match i < n {
+  true => step(wrapAdd(i, 1), n, State { sum: wrapAdd(s.sum, s.last), last: i, steps: wrapAdd(s.steps, 1) })
+  false => s
+}
+
+// (b) A record update on a parameter of a declared type splits the same way.
+fn bump(i, n, s: State) = match i < n {
+  true => bump(wrapAdd(i, 1), n, s { sum: wrapAdd(s.sum, 1), last: i })
+  false => s
+}
+
+// (c) A foldList whose step builds the record: written out as `run$fold0`,
+// then split into a loop over the record's fields.
+fn run(xs) = foldList(xs, State { sum: 0, last: 0, steps: 0 }, fn(s, x) =>
+  State { sum: wrapAdd(s.sum, x), last: x, steps: wrapAdd(s.steps, 1) })
+
+// `main` reads every field of every result, each in a way a swap of two fields
+// or a dropped store would change.
+fn main() = {
+  let a = step(0, 3, State { sum: 0, last: 0, steps: 0 })
+  let b = bump(0, 3, State { sum: 0, last: 0, steps: 0 })
+  let c = run([5, 7])
+  wrapAdd(wrapAdd(wrapSub(a.sum, a.last), wrapAdd(a.steps, wrapSub(b.sum, b.last))),
+    wrapAdd(b.steps, wrapAdd(wrapSub(c.sum, c.last), c.steps)))
+}
