@@ -309,3 +309,76 @@ fn codegen_refuses_non_ffi_record_as_defense_in_depth() {
         "unexpected error: {err}"
     );
 }
+
+// [FFI-STRUCT-VALUE] Compare the compiler's layout of the actual extern
+// records with the equations checked by the Osprey kernel (#795).
+#[test]
+fn emitted_record_layouts_match_kernel_examples() -> Result<(), String> {
+    let parsed = parse_program_with_flavor(MATRIX_SOURCE, Flavor::Default);
+    assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+    let types = osprey_types::infer_program(&parsed.program);
+    for (name, width, theorem, offsets) in [
+        (
+            "TSNode",
+            8,
+            "ts_node_layout_exact",
+            &[0, 4, 8, 12, 16, 24][..],
+        ),
+        (
+            "TSNode",
+            4,
+            "wasm32_ts_node_layout_exact",
+            &[0, 4, 8, 12, 16, 20],
+        ),
+        (
+            "TSRange",
+            8,
+            "ts_range_layout_exact",
+            &[0, 4, 8, 12, 16, 20],
+        ),
+        ("Mixed12", 8, "mixed12_tail_padded_exact", &[0, 8]),
+        ("AlignPad", 8, "align_pad_layout_exact", &[0, 8]),
+        ("Odd3", 8, "odd3_layout_exact", &[0, 1, 2]),
+    ] {
+        let layout = super::CStructLayout::of(&types, name, width)
+            .map_err(|err| err.to_string())?
+            .ok_or_else(|| format!("missing record {name}"))?;
+        let actual: Vec<_> = layout.leaves.iter().map(|leaf| leaf.offset).collect();
+        assert_eq!(actual, offsets, "{name} with {width}-byte pointers");
+        check_layout_equation(theorem, &layout, width)?;
+    }
+    Ok(())
+}
+
+fn check_layout_equation(
+    theorem: &str,
+    layout: &super::CStructLayout,
+    width: u64,
+) -> Result<(), String> {
+    use super::CFieldLayout;
+    let proofs = include_str!("../../../../benchmarks/proof/error-model/FfiStructAbiProofs.lean");
+    let fields: Vec<_> = layout
+        .fields
+        .iter()
+        .map(|field| match &field.kind {
+            CFieldLayout::Record(inner) => (inner.total_size, inner.align),
+            CFieldLayout::Numeric(num) => (u64::from(num.bits / 8), u64::from(num.bits / 8)),
+            CFieldLayout::Bool => (1, 1),
+            CFieldLayout::Ptr => (width, width),
+        })
+        .collect();
+    let (_, statement) = proofs
+        .split_once(&format!("theorem {theorem} "))
+        .ok_or_else(|| format!("missing layout theorem {theorem}"))?;
+    let equation = format!(
+        "structLayout {fields:?} = ({}, {})",
+        layout.total_size, layout.align
+    );
+    let statement = statement.split(":=").next().unwrap_or_default();
+    assert_eq!(
+        statement.trim().trim_start_matches(':').trim(),
+        equation,
+        "{theorem}"
+    );
+    Ok(())
+}
