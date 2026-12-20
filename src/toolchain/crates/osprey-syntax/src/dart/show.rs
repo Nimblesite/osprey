@@ -92,7 +92,16 @@ impl Lowerer<'_> {
         let [arg] = args else {
             return None;
         };
-        if name != "print" || arg.name.is_some() || self.bindings.contains_key(name) {
+        let shadowed = self.bindings.contains_key(name)
+            || self.project.is_some_and(|p| {
+                p.top_fn_params.contains_key(name)
+                    || p.top_fn_returns.contains_key(name)
+                    || p.top_var_types.contains_key(name)
+            })
+            || self
+                .class_scope
+                .is_some_and(|class| class.methods.iter().any(|m| m.name == *name));
+        if name != "print" || arg.name.is_some() || shadowed {
             return None;
         }
         let hint = self.expression_type_hint(&arg.value)?;

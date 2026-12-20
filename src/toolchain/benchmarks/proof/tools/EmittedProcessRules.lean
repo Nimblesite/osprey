@@ -89,13 +89,8 @@ theorem kill_after_exit (refused : Bool) :
       = .ok (.int 0) := by
   cases refused <;> kernel_rfl
 
-theorem kill_running_ended :
-    run EmittedProcessRt.«osp_process_kill_outcome» [flag true, flag true, flag false]
-      = .ok (.int 0) := by kernel_rfl
-
-theorem kill_running_refused :
-    run EmittedProcessRt.«osp_process_kill_outcome» [flag true, flag true, flag true]
-      = .ok (.int (-2)) := by kernel_rfl
+theorem kill_running_ended : run EmittedProcessRt.«osp_process_kill_outcome» [flag true, flag true, flag false] = .ok (.int 0) := by kernel_rfl
+theorem kill_running_refused : run EmittedProcessRt.«osp_process_kill_outcome» [flag true, flag true, flag true] = .ok (.int (-2)) := by kernel_rfl
 
 /-! ### `osp_process_handle_live` (occupant's number, then the handle asked about) -/
 
@@ -406,6 +401,12 @@ theorem tree_never_adds_duplicate (groupIn parentIn isSelf : Bool) :
       [flag groupIn, flag parentIn, flag isSelf, flag true] = .ok (.int 0) := by
   cases groupIn <;> cases parentIn <;> cases isSelf <;> kernel_rfl
 
+/-- Unrelated processes (neither in the group nor a descendant of the set) are NEVER added. -/
+theorem tree_never_adds_unrelated (isSelf already : Bool) :
+    run EmittedProcessRt.«osp_tree_should_add»
+      [flag false, flag false, flag isSelf, flag already] = .ok (.int 0) := by
+  cases isSelf <;> cases already <;> kernel_rfl
+
 /-- Catches BOTH a descendant that left the group (`setsid`/`setpgid`) via its parent
     AND an orphan whose `setsid` parent exited via its group. -/
 theorem tree_catches_escaped_and_orphan :
@@ -465,11 +466,26 @@ theorem reap_action_exact (look : Int) :
     intro b r; cases r <;> cases b <;> kernel_rfl
   exact Eq.trans step (Eq.trans (congrArg (reapTail look (intEq (wrap 64 look) 1)) hbin) (htail _ _))
 
-theorem reap_action_seen_exit :
-    run EmittedProcessRt.«osp_process_reap_action» [.int 1] = .ok (.int 2) := by kernel_rfl
-theorem reap_action_running_never_reaped :
-    run EmittedProcessRt.«osp_process_reap_action» [.int 0] = .ok (.int 0) := by kernel_rfl
-theorem reap_action_host_reaped_no_kill :
-    run EmittedProcessRt.«osp_process_reap_action» [.int (-1)] = .ok (.int 1) := by kernel_rfl
+theorem reap_action_nonneg_not_one_none (u : Nat) (hlt : u < 2 ^ 63) (hne : u ≠ 1) :
+    run EmittedProcessRt.«osp_process_reap_action» [.int (.ofNat u)] = .ok (.int 0) := by
+  have hwrap : wrap 64 (.ofNat u) = .ofNat u :=
+    wrap_64_in_range (.ofNat u) (Int.le_trans (by decide) (Int.natCast_nonneg u)) (Int.ofNat_lt.mpr hlt)
+  have huns : unsigned 64 (.ofNat u) = .ofNat u := by
+    change Int.ofNat u % Int.ofNat (2 ^ 64) = Int.ofNat u
+    exact Int.emod_eq_of_lt (Int.natCast_nonneg u) (Int.ofNat_lt.mpr (Nat.lt_trans hlt (by decide)))
+  have hshr : logicalShr 64 (.ofNat u) 63 = .ok 0 := by
+    simp only [logicalShr, huns]
+    change Except.ok (Int.ofNat (quotientAt 64 u (2 ^ 63))) = Except.ok 0
+    rw [quotientAt_eq_div _ _ _ (by decide), Nat.div_eq_of_lt hlt]; rfl
+  have hneq : intEq (wrap 64 (.ofNat u)) 1 = false := by
+    rw [hwrap]; change Nat.beq u 1 = false
+    cases h : Nat.beq u 1 with
+    | false => rfl
+    | true => exact False.elim (hne (Nat.eq_of_beq_eq_true h))
+  rw [reap_action_exact, hshr, hneq]; rfl
+
+theorem reap_action_seen_exit : run EmittedProcessRt.«osp_process_reap_action» [.int 1] = .ok (.int 2) := by kernel_rfl
+theorem reap_action_running_never_reaped : run EmittedProcessRt.«osp_process_reap_action» [.int 0] = .ok (.int 0) := by kernel_rfl
+theorem reap_action_host_reaped_no_kill : run EmittedProcessRt.«osp_process_reap_action» [.int (-1)] = .ok (.int 1) := by kernel_rfl
 
 end EmittedProcessRules

@@ -1,0 +1,39 @@
+(** [GC-TRACE-CONSERVATIVE] `split`, `lines`, and `words` store their heap
+    string pointers inside an `OSP_MEM_RAW` `char*[]` array (`osp_string_list.items`).
+    Stamping `GC_LEAF` on `OSP_MEM_RAW` caused tracing GC to sweep those strings
+    while the list was still live (UAF). Every element must survive heavy GC churn
+    identically under `--memory=gc` and `--memory=arc`. *)
+
+churn (n, acc) =
+    if n <= 0 => acc
+    else
+        junk = "junk-payload-padding-0123456789-${n}"
+        churn (wrapSub (n, 1), satAdd (acc, length junk))
+
+makePayload tag =
+    "${tag}-alpha,${tag}-beta,${tag}-gamma,${tag}-delta,${tag}-epsilon,${tag}-zeta"
+
+verifyRawStringList () =
+    csv = makePayload "live"
+    parts = split (csv, ",") ?: []
+    rows = lines "row-one-live\nrow-two-live\nrow-three-live"
+    tokens = words "tok-first tok-second tok-third tok-fourth"
+    total = churn (200000, 0)
+    joinedParts = join (parts, "|")
+    joinedRows = join (rows, ";")
+    joinedTokens = join (tokens, "/")
+    checkAll "OSP_MEM_RAW string list items survive GC collection" [
+        total > 0,
+        joinedParts == "live-alpha|live-beta|live-gamma|live-delta|live-epsilon|live-zeta",
+        joinedRows == "row-one-live;row-two-live;row-three-live",
+        joinedTokens == "tok-first/tok-second/tok-third/tok-fourth"
+    ]
+
+csv = makePayload "top"
+parts = split (csv, ",") ?: []
+rows = lines "line-a\nline-b\nline-c"
+tokens = words "w1 w2 w3"
+_ = churn (200000, 0)
+print "${join (parts, "|")}\n${join (rows, ";")}\n${join (tokens, "/")}"
+
+testTrying "OSP_MEM_RAW string list items survive GC churn" verifyRawStringList

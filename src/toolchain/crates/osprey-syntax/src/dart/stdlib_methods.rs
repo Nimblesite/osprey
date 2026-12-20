@@ -84,25 +84,32 @@ impl Lowerer<'_> {
         field: &str,
         include_finite: bool,
     ) -> Option<Expr> {
+        let num = Expr::Identifier("__dart#num".to_owned());
+        let pos = Position::default();
         match field {
             "isNaN" => {
                 let v = self.lower_expr(target);
-                Some(super::lower_forms::bin_op("!=", v.clone(), v, None))
+                let body = super::lower_forms::bin_op("!=", num.clone(), num, None);
+                Some(self.let_block("__dart#num", v, body, pos))
             }
             "isFinite" if include_finite => {
                 let v = self.lower_expr(target);
-                Some(super::lower_forms::bin_op("==", v.clone(), v, None))
+                let body = super::lower_forms::bin_op("==", num.clone(), num, None);
+                Some(self.let_block("__dart#num", v, body, pos))
             }
             // An infinity is the one number `x` where `x == x` but `x - x` is NaN.
             "isInfinite" => {
                 let v = self.lower_expr(target);
-                let nan = super::lower_forms::bin_op("-", v.clone(), v.clone(), None);
-                Some(super::lower_forms::bin_op(
+                let diff = Expr::Identifier("__dart#diff".to_owned());
+                let nan = super::lower_forms::bin_op("-", num.clone(), num.clone(), None);
+                let check = super::lower_forms::bin_op(
                     "&&",
-                    super::lower_forms::bin_op("==", v.clone(), v, None),
-                    super::lower_forms::bin_op("!=", nan.clone(), nan, None),
+                    super::lower_forms::bin_op("==", num.clone(), num, None),
+                    super::lower_forms::bin_op("!=", diff.clone(), diff, None),
                     None,
-                ))
+                );
+                let inner = self.let_block("__dart#diff", nan, check, pos);
+                Some(self.let_block("__dart#num", v, inner, pos))
             }
             "isNegative" => Some(super::lower_forms::bin_op(
                 "<",

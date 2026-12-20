@@ -485,7 +485,7 @@ impl Lowerer<'_> {
             field: name.to_owned(),
         };
         let body = Expr::Call {
-            function: Box::new(callback),
+            function: Box::new(Expr::Identifier("__dart#mapCb".to_owned())),
             arguments: vec![field("key"), field("value")],
             named_arguments: Vec::new(),
         };
@@ -494,10 +494,10 @@ impl Lowerer<'_> {
             ty: None,
             inline_constraint: false,
         };
-        positional_call(
+        let fold = positional_call(
             "foldList",
             vec![
-                entries,
+                Expr::Identifier("__dart#mapEntries".to_owned()),
                 unit_expr(pos),
                 Expr::Lambda {
                     parameters: vec![parameter("_acc"), parameter("__dart#entry")],
@@ -506,7 +506,9 @@ impl Lowerer<'_> {
                     position: Some(pos),
                 },
             ],
-        )
+        );
+        let with_cb = self.let_block("__dart#mapCb", callback, fold, pos);
+        self.let_block("__dart#mapEntries", entries, with_cb, pos)
     }
 
     fn lower_list_foreach(
@@ -795,7 +797,7 @@ impl Lowerer<'_> {
         let cb = self.lower_expr(cb_expr);
         let entries = positional_call("dartMapEntries", vec![map_expr]);
         let entry_call = Expr::Call {
-            function: Box::new(cb),
+            function: Box::new(Expr::Identifier("__dart#mapCb".to_owned())),
             arguments: vec![
                 Expr::FieldAccess {
                     target: Box::new(Expr::Identifier("__dart#me".to_owned())),
@@ -836,10 +838,10 @@ impl Lowerer<'_> {
             ))),
             position: Some(pos),
         };
-        positional_call(
+        let fold = positional_call(
             "foldList",
             vec![
-                entries,
+                Expr::Identifier("__dart#mapEntries".to_owned()),
                 Expr::Map(Vec::new()),
                 Expr::Lambda {
                     parameters: vec![
@@ -859,7 +861,9 @@ impl Lowerer<'_> {
                     position: Some(pos),
                 },
             ],
-        )
+        );
+        let with_cb = self.let_block("__dart#mapCb", cb, fold, pos);
+        self.let_block("__dart#mapEntries", entries, with_cb, pos)
     }
 
     fn lower_uri_call(

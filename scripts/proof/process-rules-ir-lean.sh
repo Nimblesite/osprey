@@ -62,7 +62,7 @@ for name in kill_outcome_exact kill_dead_handle kill_after_exit kill_running_end
             capture_status_dead_forall stdio_mode_exact stdio_stdin_rejects_pipe_and_write \
             capture_tail_more_exact capture_tail_stops_at_cap capture_tail_stops_when_unready \
             tree_should_add_exact tree_never_adds_self tree_never_adds_duplicate \
-            tree_catches_escaped_and_orphan tree_freeze_more_exact \
+            tree_never_adds_unrelated tree_catches_escaped_and_orphan tree_freeze_more_exact \
             tree_freeze_terminates_at_bound tree_freeze_stops_at_fixpoint \
             reap_action_exact reap_action_seen_exit reap_action_running_never_reaped \
             reap_action_host_reaped_no_kill; do
@@ -71,7 +71,8 @@ done
 spawn export_and_replay "exit_status_signal_negative_forall" "propext"
 for name in capture_signal_exact capture_signal_dead_forall \
             capture_signal_negative_refused_forall \
-            capture_signal_nonneg_exact_forall; do
+            capture_signal_nonneg_exact_forall \
+            reap_action_nonneg_not_one_none; do
   spawn export_and_replay "$name" "propext, Quot.sound"
 done
 await_all

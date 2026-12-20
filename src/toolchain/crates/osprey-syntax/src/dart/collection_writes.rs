@@ -7,7 +7,9 @@
 //! iteration, as it carries an assigned one (#730). A `Map` variable or field
 //! rebinds the same way for `clear()`, `remove(k)`, `putIfAbsent(k, f)` and
 //! `addAll(other)`.
-use super::ast::{DartArg, DartExpr, DartInterpPart, DartStmt, DartType};
+use super::ast::{
+    DartArg, DartExpr, DartFnBody, DartInterpPart, DartParam, DartStmt, DartType, ParamFormal,
+};
 use super::lower::Lowerer;
 use osprey_ast::{Expr, Position, Stmt};
 
@@ -112,23 +114,7 @@ impl Lowerer<'_> {
                     name: None,
                     value: make,
                 }],
-            ) => Some(DartExpr::Ternary {
-                cond: Box::new(call("mapContains", vec![current.clone(), key(k)])),
-                then_expr: Box::new(current.clone()),
-                else_expr: Box::new(call(
-                    "mapSet",
-                    vec![
-                        current,
-                        key(k),
-                        DartExpr::Call {
-                            callee: Box::new(make.clone()),
-                            type_args: Vec::new(),
-                            args: Vec::new(),
-                            pos: Position::default(),
-                        },
-                    ],
-                )),
-            }),
+            ) => Some(put_if_absent_expr(current, key(k), make)),
             _ => None,
         }
     }
@@ -243,3 +229,73 @@ impl Lowerer<'_> {
 
 /// Builds the write of a cell from its new value.
 type CellWrite = Box<dyn Fn(Expr) -> Expr>;
+
+fn dart_call(function: &str, args: Vec<DartExpr>) -> DartExpr {
+    DartExpr::Call {
+        callee: Box::new(DartExpr::Ident(function.to_owned())),
+        type_args: Vec::new(),
+        args: args
+            .into_iter()
+            .map(|value| DartArg { name: None, value })
+            .collect(),
+        pos: Position::default(),
+    }
+}
+
+fn plain_param(name: &str, ty: Option<DartType>) -> DartParam {
+    DartParam {
+        name: name.to_owned(),
+        ty,
+        is_named: false,
+        is_optional: false,
+        formal: ParamFormal::Plain,
+        default: None,
+    }
+}
+
+/// Evaluates `key` and `make` once in argument order before branching on
+/// membership, matching Dart's `Map.putIfAbsent` semantics.
+fn put_if_absent_expr(current: DartExpr, key: DartExpr, make: &DartExpr) -> DartExpr {
+    let key_var = DartExpr::Ident("__dart#pk".to_owned());
+    let invoke = DartExpr::Call {
+        callee: Box::new(DartExpr::Ident("__dart#pm".to_owned())),
+        type_args: Vec::new(),
+        args: Vec::new(),
+        pos: Position::default(),
+    };
+    let body = DartExpr::Ternary {
+        cond: Box::new(dart_call(
+            "mapContains",
+            vec![current.clone(), key_var.clone()],
+        )),
+        then_expr: Box::new(current.clone()),
+        else_expr: Box::new(dart_call("mapSet", vec![current, key_var, invoke])),
+    };
+    let str_ty = DartType::Named {
+        name: "String".to_owned(),
+        args: Vec::new(),
+        pos: Position::default(),
+    };
+    DartExpr::Call {
+        callee: Box::new(DartExpr::Lambda {
+            params: vec![
+                plain_param("__dart#pk", Some(str_ty)),
+                plain_param("__dart#pm", None),
+            ],
+            body: Box::new(DartFnBody::Expr(body)),
+            pos: Position::default(),
+        }),
+        type_args: Vec::new(),
+        args: vec![
+            DartArg {
+                name: None,
+                value: key,
+            },
+            DartArg {
+                name: None,
+                value: make.clone(),
+            },
+        ],
+        pos: Position::default(),
+    }
+}
