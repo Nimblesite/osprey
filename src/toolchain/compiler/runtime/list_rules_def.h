@@ -42,6 +42,18 @@ OSP_LIST_RULE bool osp_list_concat_uses_append(int64_t a_len, int64_t b_len,
   return small & (a_len > OSPREY_LIST_BRANCH) & (a_offset <= a_len) & a_not_bytes;
 }
 
+OSP_LIST_RULE bool osp_list_can_fill_flat(bool same_made, bool is_scalar, bool is_flat,
+                                          int64_t own, int64_t len, int64_t cap) {
+  return same_made & is_scalar & is_flat & (own == OSP_LIST_OWN_SPINE) &
+         (len >= 0) & (len < cap);
+}
+
+OSP_LIST_RULE int64_t osp_list_flat_next_cap(int64_t cap) {
+  int64_t dbl = (cap <= OSP_LIST_FLAT_MAX_CAP) ? (cap * 2) : 0;
+  int64_t mid = (cap < OSP_LIST_FLAT_QUAD_LIMIT) ? (cap * 4) : dbl;
+  return (cap <= 0) ? OSP_LIST_FLAT_INIT_CAP : mid;
+}
+
 OSP_LIST_RULE int64_t osp_list_slice_bound(int64_t index, int64_t length) {
   if (index < 0) return 0;
   return index > length ? length : index;

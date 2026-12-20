@@ -50,6 +50,18 @@ OSP_LIST_RULE bool osp_list_can_fill_front(bool same_made, bool same_kind, bool 
 OSP_LIST_RULE bool osp_list_concat_uses_append(int64_t a_len, int64_t b_len,
                                                int64_t a_offset, bool a_not_bytes);
 
+// Flat scalar list growth limits (#619): fit in OspreyList.tail_count (int32_t).
+#define OSP_LIST_FLAT_INIT_CAP 64
+#define OSP_LIST_FLAT_QUAD_LIMIT 4096
+#define OSP_LIST_FLAT_MAX_CAP 1073741823
+
+// Whether append_take_owned may write l->root[len] in place on a flat scalar list (#619).
+OSP_LIST_RULE bool osp_list_can_fill_flat(bool same_made, bool is_scalar, bool is_flat,
+                                          int64_t own, int64_t len, int64_t cap);
+
+// Next flat-buffer capacity in elements, or 0 if growing would exceed int32_t (#619).
+OSP_LIST_RULE int64_t osp_list_flat_next_cap(int64_t cap);
+
 // A listSlice bound clamped into [0, length] [BUILTIN-LIST-SLICE] (#511).
 OSP_LIST_RULE int64_t osp_list_slice_bound(int64_t index, int64_t length);
 

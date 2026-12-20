@@ -24,8 +24,11 @@ mkdir -p "$out/emitted" "$out/mutations"
   --func=osp_list_can_append_chunk \
   --func=osp_list_can_fill_front \
   --func=osp_list_concat_uses_append \
+  --func=osp_list_can_fill_flat \
+  --func=osp_list_flat_next_cap \
+  --func=osp_list_slice_bound \
   "$out/runtime.ll" \
-  | sed -E 's/, !tbaa ![0-9]+//' > "$out/emitted.ll"
+  | sed -E 's/, !tbaa ![0-9]+//; s/ samesign / /g' > "$out/emitted.ll"
 cd "$tools"
 lake build LlvmSubset lean4export
 exporter=$(lake env which lean4export)
@@ -43,11 +46,14 @@ translate() {
   lake env lean -DwarningAsError=true --root="$dir" -o "$dir/EmittedListRt.olean" "$dir/EmittedListRt.lean"
 }
 
-prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedListRules.olean" EmittedListRules.lean; }
+prove_one() {
+  LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/$2.olean" "$2.lean"
+}
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 7 of 7' "$out/emitted/EmittedListRt.lean"
-prove_module "$out/emitted"
+grep -m1 'Translated 10 of 10' "$out/emitted/EmittedListRt.lean"
+prove_one "$out/emitted" EmittedListRules
+prove_one "$out/emitted" EmittedFlatListRules
 
 spawn_replay_chunks "$out/emitted" EmittedListRules list_rules 3 \
   EmittedListRules.own_after_share_exact=none \
@@ -77,27 +83,43 @@ spawn_replay_chunks "$out/emitted" EmittedListRules list_rules 3 \
   EmittedListRules.concat_large_right_witness=none \
   "EmittedListRules.concat_lshr5_eq_div=propext, Quot.sound" \
   "EmittedListRules.concat_large_right_rebuilds=propext, Quot.sound"
+spawn_replay_chunks "$out/emitted" EmittedFlatListRules flat_list_rules 2 \
+  EmittedFlatListRules.can_fill_flat_exact=none \
+  EmittedFlatListRules.non_spine_never_fills_flat=none \
+  EmittedFlatListRules.full_or_neg_never_fills_flat=none \
+  EmittedFlatListRules.flat_next_cap_exact=none \
+  EmittedFlatListRules.flat_next_cap_nonpos=none \
+  EmittedFlatListRules.flat_next_cap_overflow_zero=none \
+  EmittedFlatListRules.flat_next_cap_schedule=none \
+  EmittedFlatListRules.slice_bound_exact=none \
+  EmittedFlatListRules.slice_bound_neg_is_zero=none \
+  EmittedFlatListRules.slice_bound_past_end_clamps=none \
+  EmittedFlatListRules.slice_bound_in_bounds=none \
+  EmittedFlatListRules.slice_bound_witnesses=none
 await_all
 
-reject() {
-  local fault=$1 edit=$2 dir="$out/mutations/$1"
-  shift 2
+reject_in() {
+  local mod=$1 fault=$2 edit=$3 dir="$out/mutations/$2"
+  shift 3
   sed -E "$edit" "$out/emitted.ll" > "$dir.ll"
   if cmp -s "$out/emitted.ll" "$dir.ll"; then
     echo "the $fault mutation changed nothing" >&2
     return 1
   fi
   translate "$dir.ll" "$dir"
-  if prove_module "$dir" > "$dir/proof.log" 2>&1; then
+  if prove_one "$dir" "$mod" > "$dir/proof.log" 2>&1; then
     echo "accepted $fault" >&2
     return 1
   fi
   local theorem
   for theorem in "$@"; do
-    kernel_rejected_at EmittedListRules.lean "$theorem" "$dir/proof.log" || return 1
+    kernel_rejected_at "$mod.lean" "$theorem" "$dir/proof.log" || return 1
     echo "REJECT $fault at $theorem"
   done
 }
+
+reject() { reject_in EmittedListRules "$@"; }
+reject_flat() { reject_in EmittedFlatListRules "$@"; }
 
 # 1. Sharing forgets to revoke ownership (returns input own level instead of 0).
 spawn reject share-keeps-own '/@osp_list_own_after_share/,/^}/ s/ret i64 0/ret i64 %0/' own_after_share_exact
@@ -125,4 +147,15 @@ spawn reject concat-skips-compaction '/@osp_list_concat_uses_append/,/^}/ s/icmp
 spawn reject concat-allows-short-left '/@osp_list_concat_uses_append/,/^}/ s/icmp sgt i64 %0, 32/icmp sge i64 %0, 0/' concat_uses_append_exact concat_short_left_witness
 # 13. concat appends large right list when b_len > a_len / 32 (#565).
 spawn reject concat-allows-large-right '/@osp_list_concat_uses_append/,/^}/ s/icmp sle i64 %1, (%[0-9]+)/icmp sge i64 %1, \1/' concat_uses_append_exact concat_large_right_witness
+
+# 14. can_fill_flat allows TAIL-only (2) headers to mutate a flat buffer (#619).
+spawn reject_flat fill-flat-allows-tail '/@osp_list_can_fill_flat/,/^}/ s/icmp eq i64 %3, 3/icmp sge i64 %3, 2/' non_spine_never_fills_flat
+# 15. can_fill_flat allows len == cap (OOB slot write, #619).
+spawn reject_flat fill-flat-allows-full '/@osp_list_can_fill_flat/,/^}/ s/icmp slt i64 %4, %5/icmp sle i64 %4, %5/' full_or_neg_never_fills_flat
+# 16. flat_next_cap allows cap == 1073741824 (int32_t overflow on cap * 2, #619).
+spawn reject_flat flat-cap-allows-overflow '/@osp_list_flat_next_cap/,/^}/ s/1073741824/1073741825/' flat_next_cap_schedule
+# 17. slice_bound allows index == -1 instead of clamping negatives to 0 (#511).
+spawn reject_flat slice-bound-allows-neg '/@osp_list_slice_bound/,/^}/ s/icmp slt i64 %0, 0/icmp slt i64 %0, -1/' slice_bound_witnesses
+# 18. slice_bound skips upper clamp by taking smax instead of smin (#511).
+spawn reject_flat slice-bound-skips-clamp 's/llvm\.smin\.i64/llvm.smax.i64/g' slice_bound_witnesses
 await_all

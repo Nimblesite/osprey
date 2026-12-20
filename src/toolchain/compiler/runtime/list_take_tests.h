@@ -360,11 +360,14 @@ static void t_loop_inserts_spare_the_source(void) {
   osp_release(from_null);
 }
 
+#include "list_flat_tests.h"
+
 // Every scenario above, in order.
 static void (*const g_take_scenarios[])(void) = {
     t_take_copies_a_kept_source, t_take_copies_a_drop_view,     t_take_rekinds_by_copy,
     t_take_managed_elements,    t_take_null_and_the_singleton,
     t_take_growth_spares_a_shared_tree, t_loop_inserts_spare_the_source,
+    t_flat_append_cursor_and_sharers,
 };
 #define TAKE_SCENARIO_COUNT ((int)(sizeof(g_take_scenarios) / sizeof(g_take_scenarios[0])))
 

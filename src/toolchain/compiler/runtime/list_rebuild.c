@@ -1,5 +1,5 @@
 #include "collection_runtime.h"
-#include "list_trie.h"
+#include "list_flat.h"
 #include "memory_hooks.h"
 
 #include <stdint.h>
@@ -123,6 +123,10 @@ static void builder_push_all(OspreyListBuilder *b, OspreyList *src) {
     for (int64_t i = 0; i < src->length; i++) osprey_list_builder_push_of(b, bytes[i], 0);
     return;
   }
+  if (src != NULL && src->shift == OSP_LIST_FLAT) {
+    builder_append_slice(b, flat_slots(src), src->length);
+    return;
+  }
   int64_t n = osprey_list_length(src);
   for (int64_t i = 0; i < n;) {
     int64_t *slots = NULL;
@@ -138,6 +142,9 @@ int osprey_list_int_equal(OspreyList *a, OspreyList *b) {
   if (n != osprey_list_length(b)) return 0;
   const unsigned char *x = osprey_list_byte_data(a), *y = osprey_list_byte_data(b);
   if (x && y) return memcmp(x, y, (size_t)n) == 0;
+  if (a && b && a->shift == OSP_LIST_FLAT && b->shift == OSP_LIST_FLAT) {
+    return memcmp(flat_slots(a), flat_slots(b), (size_t)n * sizeof(int64_t)) == 0;
+  }
   for (int64_t i = 0; i < n; i++) {
     if (osprey_list_get(a, i) != osprey_list_get(b, i)) return 0;
   }
@@ -154,16 +161,64 @@ static OspreyList *join_bytes(OspreyList *a, OspreyList *b) {
   return joined;
 }
 
+/* Bulk-append `count` borrowed elements from `slots` onto `made`, copying full
+ * runs into `made->tail` via memcpy and stepping across 32-slot boundaries via
+ * `osprey_list_append_take_owned` (#565). */
+static OspreyList *append_slice_owned(OspreyList *left, OspreyList *made,
+                                      const int64_t *slots, int64_t count, int em) {
+  int64_t pos = 0;
+  if (made == NULL && count > 0) {
+    retain_elem(slots[0], em);
+    made = osprey_list_append_of(left, slots[0], em);
+    pos = 1;
+  }
+  while (pos < count) {
+    int32_t room = OSPREY_LIST_BRANCH - made->tail_count;
+    if (room > 0) {
+      int64_t take = (count - pos) < (int64_t)room ? (count - pos) : (int64_t)room;
+      memcpy(&made->tail->slots[made->tail_count], &slots[pos],
+             (size_t)take * sizeof(int64_t));
+      if (em) {
+        for (int64_t k = 0; k < take; k++) retain_elem(slots[pos + k], 1);
+      }
+      made->tail_count += (int32_t)take;
+      made->length += take;
+      pos += take;
+    } else {
+      retain_elem(slots[pos], em);
+      made = osprey_list_append_take_owned(made, slots[pos], em, &made);
+      pos++;
+    }
+  }
+  return made;
+}
+
 /* Copy the first tail before extending it. Both inputs are borrowed and
- * may even be views of the same trie. Each insertion takes its element. */
+ * may even be views of the same trie. Copies chunk slices directly into tail. */
 static OspreyList *append_block(OspreyList *left, OspreyList *block) {
   int em = left->elem_managed;
   OspreyList *made = NULL;
-  for (int64_t i = 0; i < block->length; i++) {
-    int64_t word = osprey_list_get(block, i);
-    retain_elem(word, em);
-    if (!i) made = osprey_list_append_of(left, word, em);
-    else (void)osprey_list_append_take_owned(made, word, em, &made);
+  const unsigned char *bytes = osprey_list_byte_data(block);
+  if (bytes) {
+    int64_t buf[OSPREY_LIST_BRANCH];
+    for (int64_t i = 0; i < block->length;) {
+      int64_t rem = block->length - i;
+      int64_t take = rem < OSPREY_LIST_BRANCH ? rem : OSPREY_LIST_BRANCH;
+      for (int64_t k = 0; k < take; k++) buf[k] = bytes[i + k];
+      made = append_slice_owned(left, made, buf, take, em);
+      i += take;
+    }
+    return made;
+  }
+  if (block->shift == OSP_LIST_FLAT) {
+    return append_slice_owned(left, NULL, flat_slots(block), block->length, em);
+  }
+  for (int64_t i = 0; i < block->length;) {
+    int64_t *slots = NULL;
+    int32_t avail = 0;
+    list_chunk_at(block, i, &slots, &avail);
+    made = append_slice_owned(left, made, slots, avail, em);
+    i += avail;
   }
   return made;
 }
@@ -186,8 +241,7 @@ OspreyList *osprey_list_concat(OspreyList *a, OspreyList *b) {
     return (OspreyList *)a;
   }
   /* Periodically rebuild a sliding window to discard its trimmed history. */
-  if (osp_list_concat_uses_append(a->length, b->length, a->offset,
-                                  osprey_list_byte_data(a) == NULL)) {
+  if (osp_list_concat_uses_append(a->length, b->length, a->offset, a->shift >= 0)) {
     return append_block(a, b);
   }
   OspreyListBuilder bld = {0};
@@ -261,7 +315,7 @@ OspreyList *osprey_list_slice(OspreyList *l, int64_t start, int64_t stop) {
   if (hi == length) return osprey_list_drop(l, lo);
   OspreyList skipped;
   OspreyList *rest = osprey_list_view_into(&skipped, l, lo);
-  return rest->shift == OSP_LIST_BYTES ? bytes_prefix(rest, hi - lo) : list_prefix(rest, hi - lo);
+  return rest->shift < 0 ? bytes_prefix(rest, hi - lo) : list_prefix(rest, hi - lo);
 }
 
 OspreyList *osprey_list_reverse(OspreyList *l) {
@@ -351,6 +405,14 @@ int osprey_list_read_chunk(OspreyList *l, int64_t i, int64_t *out, OspreyListCur
   if (l->shift == OSP_LIST_BYTES) {
     *out = osprey_list_byte_data(l)[i];
     *at = (OspreyListCursor){0};
+    return 1;
+  }
+  if (l->shift == OSP_LIST_FLAT) {
+    const int64_t *base = flat_slots(l);
+    *out = base[i];
+    at->from = 0;
+    at->count = l->length;
+    at->slots = base;
     return 1;
   }
   int64_t j = l->offset + i, first;

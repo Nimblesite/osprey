@@ -64,6 +64,28 @@ theorem pruneOverlapK_preserves (off sz : Nat) (cells : List (Nat × Val)) (widt
       · exact ih ws k hk
       · exact ih ws _ (fun rc rw => hk _ _)
 
+theorem storeAtRaw_preserves (b off sz : Nat) (v : Val) (blk : Blk) :
+    Preserves (storeAtRaw b off sz v blk) := by
+  dsimp only [storeAtRaw]; split
+  · exact pruneOverlapK_preserves _ _ _ _ _ (fun kc kw => by
+      rw [forceVal_eq, forceCellSpine_eq, forceWidths_eq]
+      exact touchWithWidths_preserves _ _ _ _)
+  · exact Preserves.fault _
+
+theorem storeAtList_preserves (b off sz : Nat) (v : Val) (blk : Blk) (elems : List Val) :
+    Preserves (storeAtList b off sz v blk elems) := by
+  dsimp only [storeAtList]; split
+  · split
+    · split
+      · exact touch_preserves _ _ _
+      · exact Preserves.fault _
+    · exact Preserves.fault _
+  · split
+    · split
+      · rw [forceVal_eq]; exact touch_preserves _ _ _
+      · exact Preserves.fault _
+    · exact Preserves.fault _
+
 theorem storeAt_preserves (ty : Ty) (v p : Val) : Preserves (storeAt ty v p) := by
   cases p with
   | int _ | pair _ _ => exact Preserves.fault _
@@ -71,10 +93,8 @@ theorem storeAt_preserves (ty : Ty) (v p : Val) : Preserves (storeAt ty v p) := 
     simp only [storeAt]
     apply Preserves.bind (liveBlk_preserves _ _)
     intro blk; dsimp only; split
-    · exact pruneOverlapK_preserves _ _ _ _ _ (fun kc kw => by
-        rw [forceVal_eq, forceCellSpine_eq, forceWidths_eq]
-        exact touchWithWidths_preserves _ _ _ _)
-    · exact Preserves.fault _
+    · exact storeAtList_preserves _ _ _ _ _ _
+    · exact storeAtRaw_preserves _ _ _ _ _
 
 theorem freeEach_preserves (free : Val → M Unit) (each : ∀ v, Preserves (free v))
     (vs : List Val) : Preserves (freeEach free vs) := by
@@ -426,5 +446,23 @@ theorem extListAppendTakeOwned_preserves (fuel : Nat) (args : List Val) :
   have taken := extListAppendTake_preserves fuel
   have stored := storeAt_preserves
   unfold extListAppendTakeOwned; preserve
+
+theorem zeroWriteCursor_preserves (c off : Nat) : Preserves (zeroWriteCursor c off) := by
+  have stored := storeAt_preserves
+  unfold zeroWriteCursor; simp only [forceNat_eq]; preserve
+
+theorem fillWriteCursor_preserves (grown cursor : Val) :
+    Preserves (fillWriteCursor grown cursor) := by
+  have stored := storeAt_preserves
+  have zeroed := zeroWriteCursor_preserves
+  unfold fillWriteCursor; simp only [forceNat_eq]; preserve
+
+theorem extListAppendTakeOwnedCursor_preserves (fuel : Nat) (args : List Val) :
+    Preserves (extListAppendTakeOwnedCursor fuel args) := by
+  have sole := soleWhenMade_preserves
+  have taken := extListAppendTake_preserves fuel
+  have stored := storeAt_preserves
+  have filled := fillWriteCursor_preserves
+  unfold extListAppendTakeOwnedCursor; preserve
 
 end LlvmSubset

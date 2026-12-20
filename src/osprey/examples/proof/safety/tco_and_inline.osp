@@ -42,10 +42,40 @@ fn earlier(xs, dist) = listGet(xs, wrapSub(listLength(xs), dist)) ?: 0
 fn predictRow(seed, n) =
   fold(range(0, n), seed, fn(out, x) => listAppend(out, wrapAdd(x, earlier(out, 1))))
 
+// [BUILTIN-LIST-APPEND] (#804): aliasing an accumulator (`let snap = acc`)
+// must never emit `append_take_owned` or mutate `snap` in place.
+fn aliasFold(n) =
+  fold(range(0, n), [], fn(acc, x) => {
+    let snap = acc
+    let next = listAppend(acc, x)
+    listAppend(next, listLength(snap))
+  })
+
+// [BUILTIN-LIST-APPEND] (#619): compound `||` length guard before self-TCO
+// append still moves `bytes` into `osprey_list_append_take_owned`.
+fn codedGuard(i, limit, bytes) =
+  if i < 0 || listLength(bytes) > limit {
+    bytes
+  } else if i < 2 {
+    codedGuard(wrapAdd(i, 1), limit, listAppend(bytes, i))
+  } else {
+    bytes
+  }
+
+// [BUILTIN-LIST-GET] (#619): loop calling a small pure list-reading helper on
+// an invariant list inlines it and hoists a chunk cursor (`osprey_list_read_chunk`).
+fn atHelper(xs, i) = listGet(xs, i) ?: 0
+
+fn scanViaHelper(xs, n) =
+  fold(range(0, n), 0, fn(acc, i) => wrapAdd(acc, atHelper(xs, i)))
+
 fn main() = {
   let ys = tailGrowList([10, 20], 2)
   let s = tailSumList(ys, 0, 0)
   let c = tailCarried(ys, 0, 0)
+  let h = scanViaHelper(ys, 2)
+  let a = aliasFold(2)
+  let g = codedGuard(0, 10, [])
   let p = predictRow(ys, 1)
-  wrapAdd(wrapAdd(s, c), listLength(p))
+  wrapAdd(wrapAdd(wrapAdd(s, c), wrapAdd(h, listLength(a))), wrapAdd(listLength(g), listLength(p)))
 }

@@ -24,6 +24,7 @@ pub(crate) struct TailState {
     pub(crate) jumped: bool,
     pub(crate) owned_inserts: super::accumulator::OwnedInserts,
     pub(crate) append_fold: Option<super::accumulator::AppendFold>,
+    pub(crate) deferred_cursors: Vec<super::accumulator::write_cursor::WriteCursor>,
 }
 
 impl TailState {
@@ -207,6 +208,7 @@ fn enter_loop_header(
         jumped: false,
         owned_inserts: std::mem::take(&mut cg.tail.owned_inserts),
         append_fold: None,
+        deferred_cursors: std::mem::take(&mut cg.tail.deferred_cursors),
     };
     state
 }

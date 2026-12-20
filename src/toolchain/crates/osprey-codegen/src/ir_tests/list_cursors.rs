@@ -2,20 +2,31 @@
 
 use super::*;
 
-/// Where `text` stores 0 to `field` of a cursor. Only a cursor's own field
-/// counts: other records store a first 0 too.
-fn zeroed(text: &str, field: u8) -> Vec<usize> {
-    let opens = |line: &str| {
-        line.contains("getelementptr { i64, i64, i64* }, ")
-            && line.ends_with(&format!("i32 0, i32 {field}"))
-    };
-    text.match_indices("\n  store i64 0, ")
-        .map(|(at, _)| at)
-        .filter(|at| {
-            let before = text.get(..*at).unwrap_or_default();
-            before.lines().next_back().is_some_and(opens)
+/// Where `text` resets a read cursor's `slots` pointer to null on loop entry.
+fn cursor_resets(text: &str) -> Vec<usize> {
+    let read_slots: std::collections::BTreeSet<&str> = text
+        .lines()
+        .collect::<Vec<_>>()
+        .windows(7)
+        .filter(|w| {
+            w.first().is_some_and(|line| {
+                line.contains("getelementptr { i64, i64, i64* }, ")
+                    && line.ends_with("i32 0, i32 2")
+            })
         })
-        .collect()
+        .filter_map(|w| w.get(6).and_then(|line| line.rsplit("i64** ").next()))
+        .collect();
+    let mut positions: Vec<usize> = read_slots
+        .into_iter()
+        .flat_map(|slot| {
+            let needle = format!("\n  store i64* null, i64** {slot}\n");
+            text.match_indices(&needle)
+                .map(|(at, _)| at)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    positions.sort_unstable();
+    positions
 }
 
 /// [BUILTIN-LIST-GET] A loop reads a list through a cursor only when the list is
@@ -48,17 +59,12 @@ fn a_loop_keeps_a_cursor_only_for_a_list_defined_before_it() {
         assert_calls(&text, "@osprey_list_read_chunk(", cursors);
         assert_calls(&text, "@osprey_list_try_get(", plain);
         assert_calls(&text, "alloca { i64, i64, i64* }", cursors);
-        assert_eq!(zeroed(&text, 1).len(), cursors, "{text}");
-        assert_eq!(
-            zeroed(&text, 0).len(),
-            cursors,
-            "the first index is read unset: {text}"
-        );
+        assert_eq!(cursor_resets(&text).len(), cursors, "{text}");
     }
     // `xs` lasts for both loops, so it is emptied once, before the outer one; `row`
     // is new on each turn of the outer loop, so it is emptied inside it.
     let sums = body("sums");
-    let resets = zeroed(&sums, 1);
+    let resets = cursor_resets(&sums);
     let outer = sums.find("\nL0:").unwrap_or(0);
     let row = sums.find("@osprey_list_append").unwrap_or(0);
     assert!(
@@ -99,5 +105,52 @@ fn append_only_fold_reads_accumulator_via_invalidated_cursor() {
     assert!(
         body.contains(", i64 0\n"),
         "expected cursor count invalidation:\n{body}"
+    );
+}
+
+#[test]
+fn loop_scalar_append_uses_inline_write_cursor() {
+    // [BUILTIN-LIST-APPEND] (#619): exact pixelcompare::build shape — scalar
+    // owned-accumulator append uses an inline write cursor on flat lists and
+    // calls osprey_list_append_take_owned_cursor only on capacity growth.
+    let src = "fn build(n: int, k: int, i: int, out: List<int>) -> List<int> = match i < n {\n\
+            true => build(n, k, satAdd(i, 1), listAppend(out, satMul(i, k)))\n\
+            false => out\n}\n\
+        print(\"${length(build(10, 7, 0, List()))}\")\n";
+    let ir = module(src);
+    let body = function_body(&ir, "define internal i8* @build(");
+    assert_calls(&body, "@osprey_list_append_take_owned_cursor(", 1);
+    assert_calls(&body, "alloca { i8*, i64*, i64, i64 }", 1);
+    assert!(
+        body.contains("getelementptr i64, i64* "),
+        "expected inline flat slot write:\n{body}"
+    );
+}
+
+#[test]
+fn loop_list_get_uses_non_escaping_scalar_cursor_slots() {
+    // [BUILTIN-LIST-GET] (#619): exact pixelcompare::differing shape — cursor
+    // state lives in non-escaping scalar allocas (mem2reg promotes to CPU
+    // registers); the escaping struct scratch is touched only on cold miss.
+    let src = "fn differing(a: List<int>, b: List<int>, i: int, n: int, count: int) -> int = match i < n {\n\
+            true => {\n\
+                let x = listGet(a, i) ?: 0\n\
+                let y = listGet(b, i) ?: 0\n\
+                differing(a, b, satAdd(i, 1), n, match x == y { true => count false => satAdd(count, 1) })\n\
+            }\n\
+            false => count\n}\n\
+        print(\"${differing(listAppend(List(), 1), listAppend(List(), 2), 0, 1, 0)}\")\n";
+    let ir = module(src);
+    let body = function_body(&ir, "define internal i64 @differing(");
+    assert_calls(&body, "@osprey_list_read_chunk(", 2);
+    assert_calls(&body, "alloca i64*", 2);
+    // Hot path must not load from the escaping cursor struct before the first read_chunk call.
+    let before_miss = body
+        .split("@osprey_list_read_chunk(")
+        .next()
+        .unwrap_or_default();
+    assert!(
+        !before_miss.contains("getelementptr { i64, i64, i64* }"),
+        "hot path still reads escaping cursor struct:\n{before_miss}"
     );
 }

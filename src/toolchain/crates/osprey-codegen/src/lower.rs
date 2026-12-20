@@ -513,6 +513,9 @@ fn emit_function_body(
     let body_val =
         crate::arc::with_elided_cell_pin(cg, pure_cell, |cg| gen_fn_body(cg, name, body))?;
     let jumped_all = cg.tail.jumped;
+    if !jumped_all && !body_val.is_never() {
+        crate::tco::accumulator::flush_self_tco_deferred(cg);
+    }
     cg.tail = crate::tco::TailState::default();
     if jumped_all || body_val.is_never() {
         cg.emit("unreachable");

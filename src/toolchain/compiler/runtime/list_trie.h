@@ -64,9 +64,11 @@ static inline void release_elem(int64_t v, int em) {
   if (em) osp_release(as_node_ptr(v));
 }
 
-/* A negative shift distinguishes a packed raw byte root, with no trie nodes.
- * Views keep the same root and offset convention [BUILTIN-FILE-BYTES]. */
+/* Negative shifts distinguish flat contiguous roots with no trie nodes:
+ * -1 = packed bytes [BUILTIN-FILE-BYTES], -2 = flat scalar i64 buffer (#619).
+ * Views keep the same root and offset convention. */
 #define OSP_LIST_BYTES (-1)
+#define OSP_LIST_FLAT (-2)
 
 struct OspreyList {
   int64_t length;    /* LOGICAL length (elements visible through this header) */
@@ -289,6 +291,23 @@ static inline void builder_push_inline(OspreyListBuilder *b, int64_t v, int em) 
   }
   b->tail->slots[b->tail_count++] = v;
   b->length++;
+}
+
+/* [GC-ARC-PERCEUS] Reuse (Perceus TR §2.4): whether `l`'s header and `chunk`
+   have this caller as their only owner, so a slot no reader can see may be
+   written in place. A lent view never passes: its header carries no list
+   layout. */
+static inline int solely_owned(OspreyList *l, OspreyListNode *chunk) {
+  return chunk != NULL && osp_mem_sole_owner(l, LIST_HDR_LAYOUT) &&
+         osp_mem_sole_owner(chunk, node_layout(0, l->elem_managed));
+}
+
+/* Move `v` into `slot`, which lies outside every live list: a stale element a
+   trimmed view left there is the chunk's to release. */
+static inline void fill_slot(int64_t *slot, int64_t v, int em) {
+  int64_t stale = *slot;
+  *slot = v;
+  release_elem(stale, em);
 }
 
 #endif /* OSPREY_LIST_TRIE_H */

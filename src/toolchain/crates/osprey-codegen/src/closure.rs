@@ -589,6 +589,7 @@ pub(crate) fn lower_fn_body(cg: &mut Codegen, body: &Expr, own: Option<&FnSig>) 
         cg.emit("unreachable");
         return Ok(value);
     }
+    crate::tco::accumulator::flush_self_tco_deferred(cg);
     let value = crate::expr::fit_lambda_return(cg, value, own)?;
     emit_return(cg, &value);
     Ok(value)

@@ -16,6 +16,7 @@
 //! step or, where a recursive loop ends, used freely.
 
 pub(crate) mod record;
+pub(crate) mod write_cursor;
 use super::unwrap_block;
 use crate::builder::Codegen;
 use crate::error::Result;
@@ -79,16 +80,24 @@ fn opaque(expr: &Expr) -> bool {
     }
 }
 
-/// The slot that holds the last list the loop made, by the address of the
-/// insert's source expression. The loop's body outlives its lowering.
-pub(crate) type OwnedInserts = HashMap<usize, String>;
+/// The slot holding the last list the loop made, paired with an optional
+/// register-promoted scalar write cursor for flat append loops (#619).
+#[derive(Clone)]
+pub(crate) struct OwnedSlot {
+    made: String,
+    cursor: Option<write_cursor::WriteCursor>,
+}
+
+/// Owned insert slots indexed by the address of the insert's source expression.
+/// The loop's body outlives its lowering.
+pub(crate) type OwnedInserts = HashMap<usize, OwnedSlot>;
 
 /// Active single-append `fold` loop whose accumulator reads can safely use a
 /// chunk cursor invalidated whenever the header pointer changes (#619).
 #[derive(Default)]
 pub(crate) struct AppendFold {
     pub(crate) acc_operand: Option<String>,
-    pub(crate) cursors: Vec<String>,
+    pub(crate) cursors: Vec<crate::list_cursor::ReadCursor>,
 }
 
 pub(crate) fn site(source: &Expr) -> usize {
@@ -101,6 +110,9 @@ struct Versions<'a> {
     names: BTreeSet<String>,
     sites: Vec<usize>,
     inserts: BTreeSet<&'static str>,
+    /// True while no loop-body read, `let` alias, or non-identity exit observes
+    /// `list->length`, so the write cursor may defer updating `length` to exit.
+    deferred_ok: bool,
     /// The recursive loop's function and the accumulator's parameter index.
     recursion: Option<(&'a str, usize, usize)>,
 }
@@ -123,7 +135,10 @@ impl Versions<'_> {
     }
 
     /// Whether evaluating `expr` leaves every version with no new holder.
-    fn only_reads(&self, expr: &Expr) -> bool {
+    fn only_reads(&mut self, expr: &Expr) -> bool {
+        if self.mentions(expr) {
+            self.deferred_ok = false;
+        }
         let reader = match expr {
             _ if opaque(expr) => return !self.mentions(expr),
             Expr::Identifier(name) => return !self.names.contains(name),
@@ -214,16 +229,22 @@ impl Versions<'_> {
                 value: Some(tail),
                 ..
             } => self.in_block(statements, tail, Self::step),
-            body => match super::as_self_call(body, name, arity) {
-                Some(arguments) => arguments.iter().enumerate().all(|(at, argument)| {
-                    if at == index {
-                        self.next_version(argument, false)
-                    } else {
-                        self.only_reads(argument)
+            body => {
+                if let Some(arguments) = super::as_self_call(body, name, arity) {
+                    arguments.iter().enumerate().all(|(at, argument)| {
+                        if at == index {
+                            self.next_version(argument, false)
+                        } else {
+                            self.only_reads(argument)
+                        }
+                    })
+                } else {
+                    if !self.is_version(body) {
+                        self.deferred_ok = false;
                     }
-                }),
-                None => !super::references_name(body, name),
-            },
+                    !super::references_name(body, name)
+                }
+            }
         }
     }
 
@@ -271,6 +292,7 @@ impl Versions<'_> {
             return true;
         }
         let made = !mutable && self.next_version(value, true);
+        self.deferred_ok = false;
         made && self.names.insert(name.to_owned())
     }
 }
@@ -284,28 +306,39 @@ fn own(
     accumulator: &str,
     body: &Expr,
     recursion: Option<(&str, usize, usize)>,
-) -> (Vec<usize>, bool) {
+) -> (Vec<usize>, bool, Option<write_cursor::WriteCursor>) {
     let mut versions = Versions {
         cg,
         names: BTreeSet::from([accumulator.to_owned()]),
         sites: Vec::new(),
         inserts: BTreeSet::new(),
+        deferred_ok: true,
         recursion,
     };
     if !versions.step(body) || versions.inserts.len() != 1 {
-        return (Vec::new(), false);
+        return (Vec::new(), false, None);
     }
     let append_only = versions.inserts.contains("append");
-    (remember(cg, versions.sites), append_only)
+    let deferred = append_only && versions.deferred_ok && versions.sites.len() == 1;
+    let (sites, cur) = remember(cg, versions.sites, append_only, deferred);
+    (sites, append_only, cur)
 }
 
-fn remember(cg: &mut Codegen, sites: Vec<usize>) -> Vec<usize> {
-    let slot = cg.hoist_slot("i8*");
-    cg.emit(format!("store i8* null, i8** {slot}"));
+fn remember(
+    cg: &mut Codegen,
+    sites: Vec<usize>,
+    with_cursor: bool,
+    deferred: bool,
+) -> (Vec<usize>, Option<write_cursor::WriteCursor>) {
+    let made = cg.hoist_slot("i8*");
+    cg.emit(format!("store i8* null, i8** {made}"));
+    let cursor = with_cursor.then(|| write_cursor::WriteCursor::alloc(cg, deferred));
+    let flushed = deferred.then(|| cursor.clone()).flatten();
+    let entry = OwnedSlot { made, cursor };
     cg.tail
         .owned_inserts
-        .extend(sites.iter().map(|at| (*at, slot.clone())));
-    sites
+        .extend(sites.iter().map(|at| (*at, entry.clone())));
+    (sites, flushed)
 }
 
 /// [`own`] for parameter `index` of a self-recursive loop over `body`, whose
@@ -319,7 +352,18 @@ pub(super) fn own_parameter(
 ) {
     if let Some(parameter) = parameters.get(index) {
         let recursion = Some((function, parameters.len(), index));
-        drop(own(cg, &parameter.name, body, recursion));
+        let (_, _, deferred) = own(cg, &parameter.name, body, recursion);
+        if let Some(cur) = deferred {
+            cg.tail.deferred_cursors.push(cur);
+        }
+    }
+}
+
+/// Flush any deferred self-TCO write cursors once at the loop's exit join.
+pub(crate) fn flush_self_tco_deferred(cg: &mut Codegen) {
+    let cursors = std::mem::take(&mut cg.tail.deferred_cursors);
+    for cur in &cursors {
+        write_cursor::flush(cg, cur);
     }
 }
 
@@ -331,14 +375,14 @@ pub(crate) fn owning_fold<T>(
     combine: &Callback,
     emit: impl FnOnce(&mut Codegen) -> Result<T>,
 ) -> Result<T> {
-    let (sites, append_only) = match combine {
+    let (sites, append_only, deferred) = match combine {
         Callback::Lambda(parameters, body, ..) => own_fold(cg, seed, parameters, body),
         Callback::Closed(env, parameters, body, ..) => {
             crate::closure::within_env(cg, env, body, |cg| {
                 Ok(own_fold(cg, seed, parameters, body))
             })?
         }
-        _ => (Vec::new(), false),
+        _ => (Vec::new(), false, None),
     };
     let prev_fold = if append_only && sites.len() == 1 {
         cg.tail.append_fold.replace(AppendFold::default())
@@ -346,6 +390,11 @@ pub(crate) fn owning_fold<T>(
         cg.tail.append_fold.take()
     };
     let emitted = emit(cg);
+    if emitted.is_ok()
+        && let Some(cur) = &deferred
+    {
+        write_cursor::flush(cg, cur);
+    }
     cg.tail.append_fold = prev_fold;
     for at in sites {
         drop(cg.tail.owned_inserts.remove(&at));
@@ -385,24 +434,26 @@ fn own_fold(
     seed: &Expr,
     parameters: &[Parameter],
     body: &Expr,
-) -> (Vec<usize>, bool) {
+) -> (Vec<usize>, bool, Option<write_cursor::WriteCursor>) {
     let names: BTreeSet<&str> = parameters.iter().map(|p| p.name.as_str()).collect();
     match parameters {
         [accumulator, ..]
             if names.len() == parameters.len() && !names.iter().any(|n| rebinds_builtin(n)) =>
         {
             if let Some(at) = record::source(cg, seed, parameters, body) {
-                return (remember(cg, vec![at]), false);
+                let (sites, _) = remember(cg, vec![at], false, false);
+                return (sites, false, None);
             }
-            let (sites, append_only) = own(cg, &accumulator.name, body, None);
+            let (sites, append_only, deferred) = own(cg, &accumulator.name, body, None);
             if sites.is_empty()
                 && let Some((at, is_append)) = borrowing_insert(cg, parameters, body)
             {
-                return (remember(cg, vec![at]), is_append);
+                let (sites, _) = remember(cg, vec![at], is_append, false);
+                return (sites, is_append, None);
             }
-            (sites, append_only)
+            (sites, append_only, deferred)
         }
-        _ => (Vec::new(), false),
+        _ => (Vec::new(), false, None),
     }
 }
 
@@ -410,14 +461,20 @@ fn own_fold(
 /// for `source`, the list argument as written: in place when its loop owns it.
 pub(crate) fn insert(cg: &mut Codegen, op: &str, source: &Expr, operands: &[&str; 3]) -> String {
     let name = format!("osprey_list_{op}_take");
-    let Some(made) = cg.tail.owned_inserts.get(&site(source)).cloned() else {
+    let Some(entry) = cg.tail.owned_inserts.get(&site(source)).cloned() else {
         return cg.call("i8*", &name, "i8*, i64, i32", operands);
     };
     let [list, word, managed] = *operands;
+    if op == "append"
+        && managed == "0"
+        && let Some(cur) = &entry.cursor
+    {
+        return write_cursor::append_scalar(cg, list, word, &entry.made, cur);
+    }
     cg.call(
         "i8*",
         &format!("{name}_owned"),
         "i8*, i64, i32, i8**",
-        &[list, word, managed, &made],
+        &[list, word, managed, &entry.made],
     )
 }

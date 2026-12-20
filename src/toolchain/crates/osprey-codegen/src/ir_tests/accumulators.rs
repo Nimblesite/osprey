@@ -4,11 +4,15 @@
 use super::*;
 
 const APPEND: &str = "call i8* @osprey_list_append_take_owned(";
+const APPEND_CURSOR: &str = "call i8* @osprey_list_append_take_owned_cursor(";
 const PREPEND: &str = "call i8* @osprey_list_prepend_take_owned(";
 
 /// How often the program's own code inserts in place, by side.
 fn owned(ir: &str) -> (usize, usize) {
-    (ir.matches(APPEND).count(), ir.matches(PREPEND).count())
+    (
+        ir.matches(APPEND).count() + ir.matches(APPEND_CURSOR).count(),
+        ir.matches(PREPEND).count(),
+    )
 }
 
 fn recursive(step: &str) -> String {
@@ -116,17 +120,27 @@ fn each_loop_remembers_its_own_list_and_the_entry_is_declared_once() {
              listAppend(out, fold(range(0, i), List(), fn(cells: List<int>, j: int) => listAppend(cells, j))))\n\
          print(\"${length(row(3))} ${length(rows(3))}\")\n",
     );
-    let declared = "declare i8* @osprey_list_append_take_owned(";
-    assert_eq!(ir.matches(declared).count(), 1, "{ir}");
+    let declared_plain = "declare i8* @osprey_list_append_take_owned(";
+    let declared_cursor = "declare i8* @osprey_list_append_take_owned_cursor(";
+    assert_eq!(ir.matches(declared_plain).count(), 1, "{ir}");
+    assert_eq!(ir.matches(declared_cursor).count(), 1, "{ir}");
     let rows = function_body(&ir, "define internal i8* @rows(i64 %$p0)");
     let slots: std::collections::BTreeSet<&str> = rows
         .lines()
-        .filter(|line| line.contains(APPEND))
-        .filter_map(|line| line.rsplit("i8** ").next())
+        .filter(|line| line.contains(APPEND) || line.contains(APPEND_CURSOR))
+        .filter_map(|line| {
+            line.split("i8** ")
+                .nth(1)
+                .and_then(|rest| rest.split([',', ')']).next())
+        })
         .collect();
     assert_eq!(slots.len(), 2, "{rows}");
-    let forgotten = "store i8* null, i8** %r";
-    assert_eq!(rows.matches(forgotten).count(), 2, "{rows}");
+    for slot in &slots {
+        assert!(
+            rows.contains(&format!("store i8* null, i8** {slot}")),
+            "missing null init for {slot}:\n{rows}"
+        );
+    }
     let plain = module("let a = listAppend(List(), 1)\nprint(\"${length(a)}\")\n");
     assert!(!plain.contains("_owned"), "{plain}");
 }

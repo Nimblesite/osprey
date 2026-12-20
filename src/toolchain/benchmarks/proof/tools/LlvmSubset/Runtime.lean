@@ -261,18 +261,36 @@ def pruneOverlapK {β : Sort u} (off sz : Nat) :
     if rangesOverlap off sz c 8 then pruneOverlapK off sz cs [] k
     else pruneOverlapK off sz cs [] fun rc rw => k ((c, val) :: rc) ((c, 8) :: rw)
 
+def storeAtRaw (b off sz : Nat) (v : Val) (blk : Blk) : M Unit :=
+  if Nat.ble (off + sz) blk.size then
+    pruneOverlapK off sz blk.cells blk.widths fun kc kw =>
+      forceVal v fun v =>
+        forceCellSpine kc fun kc =>
+          forceWidths kw fun kw =>
+            touchWithWidths b ((off, v) :: kc) ((off, sz) :: kw) blk.obj
+  else fault .outOfBounds
+
+def storeAtList (b off sz : Nat) (v : Val) (blk : Blk) (elems : List Val) : M Unit :=
+  if Nat.beq off 0 && Nat.beq sz 8 then
+    match v with
+    | .int n =>
+      if intEq n (Int.ofNat elems.length) && Nat.ble blk.rc 1 then
+        touch b blk.cells blk.obj
+      else fault .outOfBounds
+    | _ => fault .badArguments
+  else if Nat.beq off (56 + 8 * elems.length) && Nat.beq sz 8 then
+    if Nat.ble blk.rc 1 then
+      forceVal v fun v => touch b blk.cells (.list (elems ++ [v]) false false)
+    else fault .movedFrom
+  else fault .outOfBounds
+
 def storeAt (ty : Ty) (v : Val) : Val → M Unit
   | .int _ | .pair _ _ => fault .badPointer
   | .ptr b off => do
     let blk ← liveBlk .useAfterFree b
-    let sz := ty.size
-    if Nat.ble (off + sz) blk.size then
-      pruneOverlapK off sz blk.cells blk.widths fun kc kw =>
-        forceVal v fun v =>
-          forceCellSpine kc fun kc =>
-            forceWidths kw fun kw =>
-              touchWithWidths b ((off, v) :: kc) ((off, sz) :: kw) blk.obj
-    else fault .outOfBounds
+    match blk.obj with
+    | .list elems false false => storeAtList b off ty.size v blk elems
+    | _ => storeAtRaw b off ty.size v blk
 
 /-- `osprey_list_try_get`: write the element at `idx` through `out` and answer
     `1`, or answer `0` for an out-of-range index without touching `out`. -/

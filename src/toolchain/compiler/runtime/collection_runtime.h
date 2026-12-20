@@ -115,6 +115,19 @@ OspreyList *osprey_list_prepend_take(OspreyList *l, int64_t v, int elem_managed)
  * list back, the insert extends it in place without counting its owners. */
 OspreyList *osprey_list_append_take_owned(OspreyList *l, int64_t v, int elem_managed,
                                           OspreyList **made);
+/* Inline write cursor for a loop that owns a scalar list outright [BUILTIN-LIST-APPEND]
+ * (#619). When `l == owner` and `len < cap`, the loop writes `slots[len] = v` and
+ * updates `l->length = ++len` without calling into the runtime; capacity growth goes
+ * through `osprey_list_append_take_owned_cursor` which refills the cursor. */
+typedef struct {
+  OspreyList *owner;
+  int64_t *slots;
+  int64_t len;
+  int64_t cap;
+} OspreyListAppendCursor;
+OspreyList *osprey_list_append_take_owned_cursor(OspreyList *l, int64_t v,
+                                                 OspreyList **made,
+                                                 OspreyListAppendCursor *at);
 OspreyList *osprey_list_prepend_take_owned(OspreyList *l, int64_t v, int elem_managed,
                                            OspreyList **made);
 OspreyList *osprey_list_concat(OspreyList *a, OspreyList *b);
