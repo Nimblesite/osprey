@@ -5,7 +5,7 @@ This is the order in which Osprey's open plans and issues get worked. [`/choose-
 Delete plans after you have proven they are complete
 Update this doc every time the set of plans changes
 
-Snapshot: 2026-12-19, v0.47.0, 183 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
+Snapshot: 2026-12-20, v0.48.0, 146 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
 
 ## Rules
 
@@ -70,7 +70,7 @@ In this order:
 - [#348](https://github.com/Nimblesite/osprey/issues/348) CI reliability and cost.
 - [#386](https://github.com/Nimblesite/osprey/issues/386), [#487](https://github.com/Nimblesite/osprey/issues/487).
 
-**State, 19 December 2026.** Verified and closed on v0.46.0: `#456`, `#593`, `#597`, `#602`, `#606`, `#631`, `#635`, `#636`, `#637`, `#643`, `#649`, `#652`, `#662`, `#666`, `#668`, `#669`, `#670`, `#671`, `#678`, `#686`, `#687`, `#692`, `#694`, `#696`, `#698`. Verified and closed on v0.46.1: `#700`, `#701`, `#702`, `#714`, `#718`, `#720`, `#722`, `#739`, `#742`. Verified and closed on v0.47.0: `#765`, `#770`, `#767`. Still open work: [#349](https://github.com/Nimblesite/osprey/issues/349), [#573](https://github.com/Nimblesite/osprey/issues/573), [#348](https://github.com/Nimblesite/osprey/issues/348), [#386](https://github.com/Nimblesite/osprey/issues/386), [#487](https://github.com/Nimblesite/osprey/issues/487).
+**State, 20 December 2026.** Verified and closed on v0.46.0: `#456`, `#593`, `#597`, `#602`, `#606`, `#631`, `#635`, `#636`, `#637`, `#643`, `#649`, `#652`, `#662`, `#666`, `#668`, `#669`, `#670`, `#671`, `#678`, `#686`, `#687`, `#692`, `#694`, `#696`, `#698`. Verified and closed on v0.46.1: `#700`, `#701`, `#702`, `#714`, `#718`, `#720`, `#722`, `#739`, `#742`. Verified and closed on v0.47.0: `#765`, `#770`, `#767`. Verified and closed on v0.48.0: `#508`, `#512`, `#516`, `#517`, `#617`, `#618`, `#704`–`#708`, `#710`, `#711`, `#713`, `#715`, `#719`, `#721`, `#723`–`#732`, `#734`–`#738`, `#740`, `#741`, `#743`–`#750`, `#752`, `#760`, `#766`, `#768`, `#769`, `#779`, `#783`, `#786`–`#788`, `#795`, `#796`, `#798`. Still open work: [#349](https://github.com/Nimblesite/osprey/issues/349), [#573](https://github.com/Nimblesite/osprey/issues/573), [#348](https://github.com/Nimblesite/osprey/issues/348), [#386](https://github.com/Nimblesite/osprey/issues/386), [#487](https://github.com/Nimblesite/osprey/issues/487).
 
 ### 4. Errors on the right line
 
@@ -87,8 +87,8 @@ In this order:
 
 ### 6. Performance
 
-- [#565](https://github.com/Nimblesite/osprey/issues/565) → runtime [#516](https://github.com/Nimblesite/osprey/issues/516), [#517](https://github.com/Nimblesite/osprey/issues/517), [#511](https://github.com/Nimblesite/osprey/issues/511); code generation [#508](https://github.com/Nimblesite/osprey/issues/508), [#512](https://github.com/Nimblesite/osprey/issues/512). [#397](https://github.com/Nimblesite/osprey/issues/397) global heap lock.
-- [#619](https://github.com/Nimblesite/osprey/issues/619) (critical): lists too slow to compare screenshots → [#517](https://github.com/Nimblesite/osprey/issues/517), [#617](https://github.com/Nimblesite/osprey/issues/617), [#618](https://github.com/Nimblesite/osprey/issues/618) and [#516](https://github.com/Nimblesite/osprey/issues/516). [List loops](targets/compile-targets-and-code-generation.md#list-loops-builtin-list-append).
+- [#565](https://github.com/Nimblesite/osprey/issues/565) → runtime [#511](https://github.com/Nimblesite/osprey/issues/511) (`listTake`/`listSlice`). [#397](https://github.com/Nimblesite/osprey/issues/397) global heap lock.
+- [#619](https://github.com/Nimblesite/osprey/issues/619) (critical): switch Osprey Native screenshot comparison from Rust to Osprey (all compiler/runtime causes closed in v0.48.0). [List loops](targets/compile-targets-and-code-generation.md#list-loops-builtin-list-append).
 - [The error model's](safety/error-model.md#abort-lowering) performance findings: deadline polling, `--check` latency ([#577](https://github.com/Nimblesite/osprey/issues/577)), timed channels, the Wasm regressions.
 - [Proof performance](proofs/proof-performance.md): [#529](https://github.com/Nimblesite/osprey/issues/529).
 
