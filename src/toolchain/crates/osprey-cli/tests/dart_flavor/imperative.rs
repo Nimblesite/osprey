@@ -480,15 +480,19 @@ void Function(String, int) visitor() {
   print('make visitor');
   return (k, v) => print(v);
 }
+Map<String, int> emptyMap() {
+  print('make map');
+  return <String, int>{};
+}
 void main() {
+  emptyMap().forEach(visitor());
   var values = <String, int>{};
-  values.forEach(visitor());
   values.putIfAbsent(key(), initializer());
   values.putIfAbsent(key(), initializer());
   values['z'] = 7;
   values.forEach(visitor());
 }
 ",
-        "make visitor\nkey\nmake initializer\ninsert\nkey\nmake initializer\nmake visitor\n7\n7\n",
+        "make map\nmake visitor\nkey\nmake initializer\ninsert\nkey\nmake initializer\nmake visitor\n7\n7\n",
     );
 }
