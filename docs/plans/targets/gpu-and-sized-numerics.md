@@ -76,7 +76,7 @@ Graphics plumbing (the WinUI scene window, for [plan 0037](https://github.com/Ni
 - [ ] Thread test: the ARC runtime on Windows must not assume a particular thread.
 - [ ] Graphics smoke: `OSPREY_GFX_FRAMES=120 make -C src/toolchain/targets/macos/tests graphics` renders each scene and fails on a single-colour frame.
 - [ ] Delete the Win32 window path (osprey-examples' `src/osprey/examples/graphics/ospgfx_d3d12_window.c` and the message pump) once the WinUI window renders; update that example's README.
-- [ ] Add the graphics job to `.github/workflows/winui.yml`: fxc every entry, the bridge with `-Wall -Werror`, a drift guard and a 120-frame WARP smoke of all three scenes.
+- [ ] osprey-native: add the graphics job to its Windows CI: fxc every entry, the bridge with `-Wall -Werror`, a drift guard and a 120-frame WARP smoke of all three scenes.
 
 Autodiff and schedules:
 

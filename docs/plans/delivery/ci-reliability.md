@@ -71,9 +71,9 @@ The rule: a job runs only when the change can affect what it tests. Audited job 
 
 macOS and Windows cannot share goldens, because their native text renderers differ beyond the comparers' tolerance (24 per channel in at most 0.5% of pixels on macOS and 0.2% on Windows); hosted and local Retina runs need separate sets (`agent/goldens/macos-26-ci` and `macos-26`). Every GPUI-based app (the probe, Flock, Painting, signal-flow, Casting, Prism's `_prism_ui_test` and the daw's `daw-gpui` fallback) is being retargeted to the FerroUI host (`src/osprey/packages/ferroui/`): no new GPUI work is planned, the compare lands in the FerroUI self-test, and `osprey-native/src/toolchain/hosts/gpui` is deleted once nothing uses it.
 
-- [ ] Retarget probe, flock, painting, signal-flow and casting to the FerroUI host: `make -C src/toolchain/targets/macos <app>` opens each on FerroUI and its self-test runs there [NATIVE-FERROUI-RETARGET].
-- [ ] Retarget Prism and the daw's `daw-gpui` fallback to the FerroUI host: `make -C src/toolchain/targets/macos synth` and `daw` open on FerroUI and `_prism_ui_test` runs without `GPUI_HOST_BIN` [NATIVE-FERROUI-RETARGET].
+- [ ] osprey-native: retarget probe, flock, painting, signal-flow and casting to the FerroUI host; each opens on FerroUI and its self-test runs there [NATIVE-FERROUI-RETARGET].
+- [ ] perception: retarget Prism and the daw's `daw-gpui` fallback to the FerroUI host; `synth` and `daw` open on FerroUI and `_prism_ui_test` runs without `GPUI_HOST_BIN` [NATIVE-FERROUI-RETARGET].
 - [ ] The FerroUI self-test compares against committed goldens in a compare and an update mode, reusing the tolerance rule of the Swift host's `osprey-native/src/toolchain/hosts/swift/Sources/OspreyShared/Nodes/SelfTest.swift`; the GPUI self-test writes PNGs under `target/gpui-self-test/` without comparing them.
-- [ ] `<app>`, `<app>-headless` and `<app>-update` targets in `src/toolchain/targets/macos/tests/Makefile` write `<app>/goldens/macos-26-ci/`.
+- [ ] osprey-native: each app's on-screen, headless and update targets write `<app>/goldens/macos-26-ci/`.
 - [ ] `tally` and `storage` take pictures on macOS (today a view check and a smoke run) and commit `goldens/macos-26-ci/`.
-- [ ] The desktop app workflow (`gpui.yml`, renamed when the GPUI host goes) runs the compare on `macos-latest` as part of the required `CI` check.
+- [ ] osprey-native: its required `ci.yml` runs the macOS golden compare on `macos-latest`.
