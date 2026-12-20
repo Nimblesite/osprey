@@ -251,3 +251,27 @@ fn record_equality_stops_at_the_first_field_that_differs() {
     assert_eq!(first.matches("call i1 @osp.seq.").count(), 0);
     assert_eq!(later.matches("call i1 @osp.seq.").count(), 1);
 }
+
+/// A fold inside a generic function stays where it is: lifted out, it would
+/// name a type parameter nothing binds, the rewritten program would fail its
+/// check, and every other rewrite in the program would be thrown away with it.
+#[test]
+fn a_fold_in_a_generic_function_does_not_cost_the_others_their_loop() {
+    let source = "type State = { sum: int, count: int }\n\
+                  fn tagged<T>(xs: List<int>, tag: T) = {\n\
+                  \x20   let s = foldList(xs, State { sum: 0, count: 0 }, fn(acc, x) => {\n\
+                  \x20       let keep: T = tag\n\
+                  \x20       State { sum: satAdd(acc.sum, x), count: satAdd(acc.count, 1) }\n\
+                  \x20   })\n\
+                  \x20   s.sum\n\
+                  }\n\
+                  fn plain(xs: List<int>) = foldList(xs, State { sum: 0, count: 0 }, fn(acc, x) =>\n\
+                  \x20   State { sum: satAdd(acc.sum, x), count: satAdd(acc.count, 1) }).sum\n\
+                  print(\"${tagged([1, 2], \"a\")} ${plain([3, 4])}\")\n";
+    let ir = module(source);
+    assert!(ir.contains("@plain$fold0$split"), "plain keeps its loop");
+    assert!(
+        !ir.contains("@tagged$fold0"),
+        "the generic fold is not lifted"
+    );
+}

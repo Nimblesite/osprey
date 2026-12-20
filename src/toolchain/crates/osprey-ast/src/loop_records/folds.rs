@@ -77,11 +77,17 @@ fn lift_function(statement: &Stmt, records: &Records, taken: &BTreeSet<&str>) ->
         name,
         parameters,
         body,
+        type_params,
         ..
     } = statement
     else {
         return vec![statement.clone()];
     };
+    // A fold lifted out of a generic function would name its type parameters
+    // where nothing binds them.
+    if !type_params.is_empty() {
+        return vec![statement.clone()];
+    }
     let rebound = USED
         .iter()
         .any(|used| binds(body, used) || parameters.iter().any(|p| p.name == *used));
@@ -195,7 +201,9 @@ pub(super) fn fold_of(expression: &Expr) -> Option<Fold<'_>> {
         Expr::Identifier(id) if id == "fold" => (None, Some(range_bounds(source)?)),
         _ => return None,
     };
-    named_arguments.is_empty().then_some(Fold {
+    // A constrained parameter keeps its check only where it is written.
+    let plain = !accumulator.inline_constraint && !item.inline_constraint;
+    (plain && named_arguments.is_empty()).then_some(Fold {
         list,
         bounds,
         initial,

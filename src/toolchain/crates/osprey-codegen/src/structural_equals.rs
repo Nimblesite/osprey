@@ -250,7 +250,8 @@ fn typed_ptr(cg: &mut Codegen, word: &str, struct_ty: &str) -> String {
     cg.emit_reg(format!("inttoptr i64 {word} to {struct_ty}*"))
 }
 
-/// A record (or tuple): every field compared, and-folded. One block shape for
+/// A record (or tuple): fields compared in order, stopping at the first that
+/// differs. One block shape for
 /// declared records, generic instantiations and anonymous rows — the layout
 /// [`crate::aggregate::record_block`] resolves.
 fn compare_record(cg: &mut Codegen, ty: &Type, a: &str, b: &str) -> Result<String> {

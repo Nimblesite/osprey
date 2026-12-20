@@ -142,7 +142,8 @@ fn fuse_filter(expression: &Expr, fold: &Fold<'_>, list: &Expr, ctx: &Context<'_
         || read.contains(&fold.item.name)
         || read.iter().any(|n| ctx.mutable.contains(n))
         || fold.accumulator.name == fold.item.name
-        || tested.name == fold.accumulator.name;
+        || tested.name == fold.accumulator.name
+        || tested.inline_constraint;
     if clash || !only_pure(test, None) {
         return None;
     }
