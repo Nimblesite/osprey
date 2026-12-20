@@ -231,11 +231,15 @@ OspreyList *osprey_list_drop_take_owned(OspreyList *l, int64_t n, OspreyList **m
 
 OspreyList *osprey_list_concat_take_owned(OspreyList *a, OspreyList *b, OspreyList **made) {
   if (osprey_list_length(a) == 0) {
-    osp_release(a);
     *made = NULL;
-    if (b == NULL) return osprey_list_empty();
+    if (b == NULL || b == a) {
+      // Empty ++ itself is empty; `a` may be freed only after its last read.
+      osp_release(a);
+      return osprey_list_empty();
+    }
     osp_list_share_spine(b);
     osp_retain(b);
+    osp_release(a);
     return b;
   }
   if (osprey_list_length(b) == 0) return (a != *made ? (*made = NULL) : NULL), a;

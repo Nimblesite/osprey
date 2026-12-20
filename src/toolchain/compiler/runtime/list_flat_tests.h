@@ -146,11 +146,36 @@ static void check_flat_reserve(void) {
   osp_release(empty);
 }
 
+// An empty owned list concatenated with itself is empty: the one owner is
+// released once and nothing is read after it. A reserved header with no
+// pushes, and a list emptied by an owned drop, each in turn (reviewer C, #565).
+static void check_flat_owned_self_concat_of_empty(void) {
+  for (int64_t cap = 1; cap <= 256; cap *= 4) {
+    OspreyListAppendCursor cur = {NULL, NULL, 0, 0};
+    OspreyList *reserved = osprey_list_flat_reserve(cap, &cur);
+    OspreyList *made = reserved;
+    OspreyList *joined = osprey_list_concat_take_owned(reserved, reserved, &made);
+    CHECK(osprey_list_length(joined) == 0 && made == NULL);
+    osp_release(joined);
+    OspreyList *full = build_flat_cursor(osprey_list_empty(), cap, 0, &(int){0});
+    made = full;
+    OspreyList *drained = osprey_list_drop_take_owned(full, cap - 1, &made);
+    CHECK(osprey_list_length(drained) == 1);
+    OspreyList *gone = osprey_list_drop_take_owned(drained, 1, &made);
+    CHECK(osprey_list_length(gone) == 0);
+    made = gone;
+    OspreyList *again = osprey_list_concat_take_owned(gone, gone, &made);
+    CHECK(osprey_list_length(again) == 0 && made == NULL);
+    osp_release(again);
+  }
+}
+
 static void t_flat_append_cursor_and_sharers(void) {
   check_flat_growth_sizes();
   check_flat_views_and_sharers();
   check_flat_rekind_and_fork();
   check_flat_owned_drop_concat_window();
+  check_flat_owned_self_concat_of_empty();
   check_flat_reserve();
 }
 
