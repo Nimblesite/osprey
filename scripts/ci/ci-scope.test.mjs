@@ -376,17 +376,21 @@ test('the app smoke canaries run on Linux, macOS and Windows under the root CI c
   assert.ok(makeRecipe('canaries').includes('$(MAKE) _canaries'))
   assert.deepEqual(makeRecipe('downstream'), ['bash scripts/ci/downstream.sh'])
   const windowsText = readFileSync('.github/workflows/ci-windows.yml', 'utf8')
+  const windowsCanaries = windowsText.slice(windowsText.indexOf('\n  windows-canaries:\n'))
   const jobs = [['linux', ciJob('test-canary'), /run: make _canaries$/m],
     ['macos', ciJob('test-apple'), /- part: Canaries\n +minutes: \d+\n +run: make _canaries\n/],
-    ['windows', windowsText.slice(windowsText.indexOf('\n  windows-canaries:\n')), /run: make _canaries OSPREY_PREBUILT=1 CC=gcc AR=ar$/m]]
+    ['windows', windowsCanaries, /run: make -j2 -k -C src\/toolchain\/targets\/tests \$\{\{ matrix\.targets \}\} OSPREY_PREBUILT=1 CC=gcc AR=ar$/m]]
   for (const [platform, job, run] of jobs) {
     assert.match(job, run, platform)
     for (const name of ['osprey-native', 'osprey-packages', 'perception']) {
       assert.match(job, new RegExp(`uses: \\./\\.github/actions/downstream\\n +(?:if: [^\\n]+\\n +)?with:\\n +name: ${name}\\n`), `${platform} lays ${name}`)
     }
   }
+  for (const row of [/targets: casting packages/, /targets: perception\n +perception: 'true'\n +smoke_index: '1'/, /targets: perception\n +perception: 'true'\n +smoke_index: '2'/]) {
+    assert.match(windowsCanaries, row, `windows-canaries covers ${row}`)
+  }
   assert.match(ciText, /\n      - test-canary\n/, 'the root CI job needs the Linux canaries')
-  assert.match(windowsText, /\n  windows-canaries:\n    name: Windows Canaries\n    needs: windows-build\n    if: \$\{\{ inputs\.code != 'false' \}\}\n/)
+  assert.match(windowsText, /\n  windows-canaries:\n    name: Windows Canaries \(\$\{\{ matrix\.part \}\}\)\n    needs: windows-build\n    if: \$\{\{ inputs\.code != 'false' \}\}\n/)
   for (const file of ['ci.yml', 'ci-windows.yml', 'Makefile']) {
     const text = readFileSync(file === 'Makefile' ? file : `.github/workflows/${file}`, 'utf8')
     assert.doesNotMatch(text, /CIRCUIT BREAKER \(#561/, `${file} still has the #561 breaker`)
