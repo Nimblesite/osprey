@@ -239,7 +239,10 @@ fn desktop_slices_refuse_other_systems_runs_and_non_archives() -> std::io::Resul
         .args(["app.osp", "--run"])
         .arg(format!("--target={target}"))
         .output()?;
-    fails(&run, "use --compile and call it from a desktop host");
+    fails(
+        &run,
+        "use --compile and call it from an Osprey Native desktop host (https://ospreynative.dev/)",
+    );
     Ok(())
 }
 
