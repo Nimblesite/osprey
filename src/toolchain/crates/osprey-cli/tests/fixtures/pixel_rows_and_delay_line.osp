@@ -1,0 +1,23 @@
+// [BUILTIN-LIST-APPEND] PNG Sub and Up reconstruct the same ramp (#619).
+fn earlier(xs: List<int>, distance: int) -> int = listGet(xs, satSub(length(xs), distance)) ?: 0
+fn row(xs: List<int>, y: int) -> List<int> =
+    fold(range(0, 65), xs, fn(out: List<int>, x: int) => listAppend(out, match y == 0 {
+        true => bitAnd(255, satAdd(1, earlier(out, 1)))
+        false => bitAnd(255, satAdd(satAdd(x, 1), earlier(out, 65)))
+    }))
+fn pixels(rows: int) -> List<int> =
+    fold(range(0, rows), List(), fn(out: List<int>, y: int) => row(out, y))
+
+// [BUILTIN-LIST-CONCAT] Preserve the original delay line and every shifted sample (#565).
+fn block(start: int, n: int) -> List<int> = toList(map(range(0, n), fn(i) => satAdd(start, i)))
+fn slide(line: List<int>, n: int, start: int) -> List<int> = match n == 0 {
+    true => line
+    false => slide(listConcat(listDrop(line, 16), block(start, 16)), satSub(n, 1), satAdd(start, 16))
+}
+fn dump(xs: List<int>) = print(join(toList(map(range(0, length(xs)), fn(i) => toString(listGet(xs, i) ?: -1))), ","))
+fn main() = {
+    dump(pixels(129))
+    let seed = block(0, 24000)
+    dump(slide(seed, 300, 24000))
+    dump(seed)
+}

@@ -252,3 +252,32 @@ fn checked_foreign_memory_refuses_invalid_signatures() {
         super::run_source("bad_memory", &source, &["--check"]).expect_rejected(&[reason]);
     }
 }
+
+// [BUILTIN-LIST-APPEND] [BUILTIN-LIST-CONCAT] Check every reconstructed
+// byte and delay-line element against independent sequences (#619, #565).
+#[test]
+fn png_predictors_and_sliding_audio_preserve_every_sample() {
+    let source = include_str!("../fixtures/pixel_rows_and_delay_line.osp");
+    for mode in ["--memory=arc", "--memory=gc"] {
+        let out = super::run_source("rows_delay", source, &["--run", "--quiet", mode]);
+        assert_eq!(out.code, Some(0), "{}", out.stderr);
+        let mut lines = out.stdout.lines();
+        let pixels = (1..=129).flat_map(|row| (1..=65).map(move |col| (row * col) % 256));
+        check_samples(lines.next(), pixels);
+        check_samples(lines.next(), 4_800..28_800);
+        check_samples(lines.next(), 0..24_000);
+        assert_eq!(lines.next(), None);
+    }
+}
+
+fn check_samples(line: Option<&str>, expected: impl Iterator<Item = i32>) {
+    let mut values = line.expect("sample row").split(',');
+    for (index, value) in expected.enumerate() {
+        assert_eq!(
+            values.next(),
+            Some(value.to_string().as_str()),
+            "sample {index}"
+        );
+    }
+    assert_eq!(values.next(), None);
+}
