@@ -13,26 +13,29 @@ fn osprey_bin() -> &'static str {
     env!("CARGO_BIN_EXE_osprey")
 }
 
-fn fixture_c() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ffi_struct_fixture.c")
+fn fixture_path(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(name)
 }
 
-fn build_fixture_lib(dir: &Path) -> Result<(), String> {
-    let obj = dir.join(if cfg!(windows) {
-        "ffi_struct_fixture.obj"
-    } else {
-        "ffi_struct_fixture.o"
-    });
+fn build_c_fixture_lib(dir: &Path, stem: &str) -> Result<(), String> {
+    let ext = if cfg!(windows) { "obj" } else { "o" };
+    let obj = dir.join(format!("{stem}.{ext}"));
     run_cmd(
         Command::new("clang")
             .args(["-std=c11", "-Wall", "-Wextra", "-Werror", "-c"])
-            .arg(fixture_c())
+            .arg(fixture_path(&format!("{stem}.c")))
             .arg("-o")
             .arg(&obj),
     )?;
-    let lib = dir.join("libffi_struct_fixture.a");
+    let lib = dir.join(format!("lib{stem}.a"));
     let archiver = if cfg!(windows) { "llvm-ar" } else { "ar" };
     run_cmd(Command::new(archiver).args(["rcs"]).arg(&lib).arg(&obj))
+}
+
+fn build_fixture_lib(dir: &Path) -> Result<(), String> {
+    build_c_fixture_lib(dir, "ffi_struct_fixture")
 }
 
 fn run_cmd(cmd: &mut Command) -> Result<(), String> {
@@ -356,6 +359,45 @@ fn cli_check_rejects_non_ffi_records_and_unions_in_extern() -> Result<(), String
     ];
     for (name, src, expected) in cases {
         assert_rejected(&dir, name, src, expected)?;
+    }
+    drop(fs::remove_dir_all(&dir));
+    Ok(())
+}
+
+// [FLAVOR-ML-EXTERN] [FFI-NUMERIC-WIDTH] (#796) Spec-driven E2E verifying
+// 0..6 params, comma-separated + curried + trailing comma, ALL FFI types
+// (int8..uint32, float16/32/64, bool, Ptr, string, record-by-value), omitted
+// return type, and `![]` total extern across Default + ML under GC and ARC.
+#[test]
+fn ml_extern_multi_param_all_ffi_types_run_in_default_and_ml_under_gc_and_arc() -> Result<(), String>
+{
+    let dir = std::env::temp_dir().join(format!("osprey-ml-extern-{}", std::process::id()));
+    drop(fs::remove_dir_all(&dir));
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    build_c_fixture_lib(&dir, "ml_extern_params_fixture")?;
+    let header = format!(
+        "// @linkdir: {}\n// @link: ml_extern_params_fixture\n",
+        dir.display()
+    );
+    let expected = concat!(
+        "101,202|-11750,-11750,-29935000|14294966790|",
+        "15871991015,-48640008985|6111112273|965432,965432|142789|165|0\n",
+    );
+    for (name, src) in [
+        (
+            "ml_extern_params.osp",
+            include_str!("fixtures/ml_extern_params.osp"),
+        ),
+        (
+            "ml_extern_params.ospml",
+            include_str!("fixtures/ml_extern_params.ospml"),
+        ),
+    ] {
+        let path = dir.join(name);
+        fs::write(&path, format!("{header}{src}")).map_err(|e| e.to_string())?;
+        for memory in ["gc", "arc"] {
+            assert_eq!(run_osprey(&path, memory)?, expected, "{name} ({memory})");
+        }
     }
     drop(fs::remove_dir_all(&dir));
     Ok(())

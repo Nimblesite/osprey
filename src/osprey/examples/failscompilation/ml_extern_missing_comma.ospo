@@ -1,0 +1,6 @@
+// osprey: flavor=ml
+// [FLAVOR-ML-EXTERN] (#796) Parameters inside one parenthesised ML extern list
+// must be separated by commas.
+extern memset (p : Ptr value : int32) -> Ptr
+
+main () = print "unreachable"

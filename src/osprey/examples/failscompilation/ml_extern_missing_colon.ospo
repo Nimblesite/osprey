@@ -1,0 +1,6 @@
+// osprey: flavor=ml
+// [FLAVOR-ML-EXTERN] (#796) Every parameter inside a comma-separated ML extern
+// list requires a `:` between the parameter name and its type.
+extern memset (p : Ptr, value int32, count : int) -> Ptr
+
+main () = print "unreachable"
