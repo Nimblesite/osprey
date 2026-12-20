@@ -1,0 +1,4 @@
+audiobiquad-gc 1.69
+audiobiquad-arc 1.52
+audiodelay-gc 5.52
+audiodelay-arc 7.15

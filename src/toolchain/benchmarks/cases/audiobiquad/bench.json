@@ -1,0 +1,4 @@
+{
+  "name": "audiobiquad",
+  "description": "Filter 4800000 audio samples in 160-frame blocks with a biquad whose state is a record threaded through the sample loop — block fill by append, indexed read, float arithmetic"
+}

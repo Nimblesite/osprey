@@ -1,0 +1,22 @@
+// A 24,000-sample delay line: each 160-frame block reads the 160 oldest samples, mixes them with
+// fresh input into the block it emits, drops them and appends the emitted block.
+fn wave(i) = toFloat(satSub(bitAnd(satMul(i, 37), 255), 128)) * 0.0078125
+fn mixed(line, start, i, out) = match i < 160 {
+    true => mixed(line, start, satAdd(i, 1), listAppend(out, wave(satAdd(start, i)) + 0.5 * (listGet(line, i) ?: 0.0)))
+    false => out
+}
+fn total(block, i, sum) = match i < 160 {
+    true => total(block, satAdd(i, 1), sum + (listGet(block, i) ?: 0.0))
+    false => sum
+}
+fn run(b, blocks, line, sum) = match b < blocks {
+    true => {
+        let block = mixed(line, satMul(b, 160), 0, [])
+        run(satAdd(b, 1), blocks, listConcat(listDrop(line, 160), block), sum + total(block, 0, 0.0))
+    }
+    false => sum
+}
+fn main() = {
+    let line = toList(map(range(0, 24000), fn(i) => 0.0))
+    print("${round(run(0, 30000, line, 0.0) * 1000.0)}")
+}

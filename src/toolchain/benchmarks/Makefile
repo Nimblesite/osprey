@@ -8,7 +8,7 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: bench bench-osprey instruction-gate fastapi-benchmark fastapi-benchreport
+.PHONY: bench bench-osprey instruction-gate audio-gate fastapi-benchmark fastapi-benchreport
 
 ## native-bridge: Byte-exact JSON C API versus leased-storage component round trips.
 ##        CSV samples and p50/p99 nanoseconds; informational, not an app/framework benchmark or CI gate.
@@ -64,5 +64,12 @@ bench-osprey: build
 ##        CI job runs this; its ratios only go down, through instruction_gate.py --record.
 instruction-gate:
 	cd src/toolchain/benchmarks && python3 instruction_gate.py
+
+## audio-gate: Time the real-time audio cases against their `cc -O2` twins and fail when an
+##        Osprey / C time ratio is above its ceiling in audio-ratios.txt (target 1.25, #565).
+##        Writes target/perf/audio.md. `zsh src/toolchain/benchmarks/audio_gate.sh --record`
+##        lowers the ceilings. Needs hyperfine.
+audio-gate: build
+	zsh src/toolchain/benchmarks/audio_gate.sh
 
 endif
