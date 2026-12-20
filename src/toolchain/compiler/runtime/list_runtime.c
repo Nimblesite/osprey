@@ -248,7 +248,8 @@ OspreyList *osprey_list_prepend_of(OspreyList *l, int64_t v, int em) {
                       NULL);
   }
   osp_list_share_spine(l);
-  OspreyList h = *l; /* a borrowed copy stamped with the caller's element kind */
+  OspreyList h = {0};
+  memcpy(&h, l, offsetof(OspreyList, owned_spine));
   h.elem_managed = em;
   int64_t j = h.offset - 1;
   if (j >= 0 && (j >= tail_offset(&h) || in_front(&h, j))) {
@@ -287,7 +288,7 @@ OspreyList *osprey_list_append_of(OspreyList *l, int64_t v, int em) {
   if (osprey_list_byte_data(l)) return widen_insert(l, v, 0);
   if (l == NULL || l->length == 0) {
     OspreyList *fresh = alloc_list(1, 0, 1, NULL, leaf_of(v, em), 0, em, NULL);
-    fresh->owned_spine = 1;
+    atomic_store_explicit(&fresh->owned_spine, 1, memory_order_relaxed);
     return fresh;
   }
   /* Room in the tail? Slots from tail_count on are always zero (a chunk fills
@@ -309,7 +310,7 @@ OspreyList *osprey_list_append_of(OspreyList *l, int64_t v, int em) {
   osp_retain_body(l->front);
   OspreyList *grown = alloc_list(l->length + 1, new_shift, 1, new_root,
                                  leaf_of(v, em), l->offset, em, l->front);
-  grown->owned_spine = 1;
+  atomic_store_explicit(&grown->owned_spine, 1, memory_order_relaxed);
   return grown;
 }
 
@@ -359,7 +360,8 @@ OspreyList *osprey_list_prepend_take(OspreyList *l, int64_t v, int em) {
 /* Whether `l` is the list a loop's last insert made, of element kind `em`. The
    compiler proved nothing else holds that list, so no owner is counted. */
 static int made_last(OspreyList *l, int em, OspreyList *const *made) {
-  return l != NULL && l == *made && em == l->elem_managed && l->shift != OSP_LIST_BYTES;
+  return l != NULL && l == *made && em == l->elem_managed && l->shift != OSP_LIST_BYTES &&
+         atomic_load_explicit(&l->owned_spine, memory_order_relaxed) >= 0;
 }
 
 OspreyList *osprey_list_prepend_take_owned(OspreyList *l, int64_t v, int em, OspreyList **made) {
@@ -421,7 +423,7 @@ OspreyList *osprey_list_append_take(OspreyList *l, int64_t v, int em) {
 OspreyList *osprey_list_append_take_owned(OspreyList *l, int64_t v, int em, OspreyList **made) {
   if (made_last(l, em, made)) {
     if (l->tail_count < OSPREY_LIST_BRANCH) return fill_tail(l, v);
-    if (l->owned_spine && append_chunk(l, v, 1)) return l;
+    if (atomic_load_explicit(&l->owned_spine, memory_order_relaxed) == 1 && append_chunk(l, v, 1)) return l;
   }
   return *made = osprey_list_append_take(l, v, em);
 }
@@ -461,7 +463,7 @@ OspreyList *osprey_list_view_into(OspreyList *dst, OspreyList *l, int64_t n) {
     dst->front = NULL;
     dst->offset = 0;
     dst->elem_managed = l ? l->elem_managed : 0;
-    dst->owned_spine = 0;
+    atomic_init(&dst->owned_spine, 0);
     return dst;
   }
   int64_t new_offset = l->offset + skip;
@@ -475,7 +477,7 @@ OspreyList *osprey_list_view_into(OspreyList *dst, OspreyList *l, int64_t n) {
   dst->front = front;
   dst->offset = new_offset;
   dst->elem_managed = l->elem_managed;
-  dst->owned_spine = 0;
+  atomic_init(&dst->owned_spine, 0);
   return dst;
 }
 

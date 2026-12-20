@@ -13,6 +13,7 @@
 #include "memory_refused.h"
 
 #include <stddef.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -85,10 +86,10 @@ struct OspreyList {
   int64_t offset;
   /* 1 when the element slots hold managed pointers, 0 for scalars. */
   int32_t elem_managed;
-  /* 1 when every internal node along the right spine of `root` was freshly
+  /* -1 once shared, 0 for a private header, 1 when every internal node along the right spine of `root` was freshly
    * allocated for this header and has never been shared with another header.
    * Fits in the 4-byte tail padding so sizeof(OspreyList) remains 56 (#617). */
-  int32_t owned_spine;
+  _Atomic int32_t owned_spine;
 };
 
 /* The chunk holding PHYSICAL index `j` of a list that has it: the tail, the
@@ -184,7 +185,7 @@ static inline OspreyList *alloc_list(int64_t length, int32_t shift, int32_t tail
   l->front = front;
   l->offset = offset;
   l->elem_managed = elem_managed;
-  l->owned_spine = 0;
+  atomic_init(&l->owned_spine, 0);
   return l;
 }
 
@@ -192,7 +193,8 @@ static inline OspreyList *alloc_list(int64_t length, int32_t shift, int32_t tail
  * sole right-spine ownership so no later in-place chunk append can mutate a
  * shared internal node (#617). Guarded read avoids dirtying immutable empty. */
 static inline void osp_list_share_spine(OspreyList *l) {
-  if (l != NULL && l->owned_spine) l->owned_spine = 0;
+  if (l != NULL && l->length && atomic_load_explicit(&l->owned_spine, memory_order_relaxed) >= 0)
+    atomic_store_explicit(&l->owned_spine, -1, memory_order_relaxed);
 }
 
 /* Insert the tail chunk at `level`, path-copying as it descends; returns the
