@@ -155,7 +155,7 @@ spawn() {
   local limit=${PROOF_JOBS:-$(getconf _NPROCESSORS_ONLN)}
   reap_ended
   while (( ${#proof_pids[@]} >= limit )); do
-    sleep 0.2
+    sleep 0.05
     reap_ended
   done
   "$@" &

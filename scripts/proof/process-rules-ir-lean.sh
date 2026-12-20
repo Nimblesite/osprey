@@ -3,7 +3,7 @@
 # Prove all 13 compiled C pure decisions in `system_runtime.c` (`process_rules.h`):
 # handle liveness, kill/reap/exit/capture outcomes, watchdog replacement/room,
 # `spawnArgv` stdio dispatch + `runArgv` tail drain (#786), and tree-freeze rules (#787)
-# via `ir_lean`, replay all 47 theorems in Osprey's proof kernel across gc, arc and wasm32,
+# via `ir_lean`, replay all 50 theorems in Osprey's proof kernel across gc, arc and wasm32,
 # then verify all 27 LLVM IR mutants lose their theorems in Lean's kernel.
 #   process-rules-ir-lean.sh <osprey> [cc]
 set -euo pipefail
@@ -46,35 +46,57 @@ translate "$out/emitted.ll" "$out/emitted"
 grep -m1 'Translated 13 of 13' "$out/emitted/EmittedProcessRt.lean"
 prove_module "$out/emitted"
 
-export_and_replay() {
-  local name=$1 axioms=${2:-none}
-  LEAN_PATH="$out/emitted:$lean_path" "$exporter" EmittedProcessRules -- "EmittedProcessRules.$name" > "$out/emitted/$name.ndjson"
-  replay "$name.ndjson" "EmittedProcessRules.$name" "$axioms" "$out/emitted"
-}
-
-for name in kill_outcome_exact kill_dead_handle kill_after_exit kill_running_ended \
-            kill_running_refused live_own_handle live_first_handle dead_after_slot_reuse \
-            dead_before_issue dead_zero_handle dead_negative_handle freed_by_last_use \
-            kept_while_used kept_in_table replace_exact live_watchdog_kept room_below_capacity \
-            full_table_refused exit_status_exact exit_status_exited_forall \
-            exit_status_fallback_forall capture_status_exact \
-            capture_status_signal_disjoint_forall capture_status_normal_forall \
-            capture_status_dead_forall stdio_mode_exact stdio_stdin_rejects_pipe_and_write \
-            capture_tail_more_exact capture_tail_stops_at_cap capture_tail_stops_when_unready \
-            tree_should_add_exact tree_never_adds_self tree_never_adds_duplicate \
-            tree_never_adds_unrelated tree_catches_escaped_and_orphan tree_freeze_more_exact \
-            tree_freeze_terminates_at_bound tree_freeze_stops_at_fixpoint \
-            reap_action_exact reap_action_seen_exit reap_action_running_never_reaped \
-            reap_action_host_reaped_no_kill; do
-  spawn export_and_replay "$name" "none"
-done
-spawn export_and_replay "exit_status_signal_negative_forall" "propext"
-for name in capture_signal_exact capture_signal_dead_forall \
-            capture_signal_negative_refused_forall \
-            capture_signal_nonneg_exact_forall \
-            reap_action_nonneg_not_one_none; do
-  spawn export_and_replay "$name" "propext, Quot.sound"
-done
+spawn_replay_chunks "$out/emitted" EmittedProcessRules process_rules 10 \
+  EmittedProcessRules.kill_outcome_exact=none \
+  EmittedProcessRules.kill_dead_handle=none \
+  EmittedProcessRules.kill_after_exit=none \
+  EmittedProcessRules.kill_running_ended=none \
+  EmittedProcessRules.kill_running_refused=none \
+  EmittedProcessRules.live_own_handle=none \
+  EmittedProcessRules.live_first_handle=none \
+  EmittedProcessRules.dead_after_slot_reuse=none \
+  EmittedProcessRules.dead_before_issue=none \
+  EmittedProcessRules.dead_zero_handle=none \
+  EmittedProcessRules.dead_negative_handle=none \
+  EmittedProcessRules.freed_by_last_use=none \
+  EmittedProcessRules.kept_while_used=none \
+  EmittedProcessRules.kept_in_table=none \
+  EmittedProcessRules.replace_exact=none \
+  EmittedProcessRules.live_watchdog_kept=none \
+  EmittedProcessRules.room_below_capacity=none \
+  EmittedProcessRules.full_table_refused=none \
+  EmittedProcessRules.exit_status_exact=none \
+  EmittedProcessRules.exit_status_exited_forall=none \
+  EmittedProcessRules.exit_status_fallback_forall=none \
+  EmittedProcessRules.capture_status_exact=none \
+  EmittedProcessRules.capture_status_signal_disjoint_forall=none \
+  EmittedProcessRules.capture_status_normal_forall=none \
+  EmittedProcessRules.capture_status_dead_forall=none \
+  EmittedProcessRules.stdio_mode_exact=none \
+  EmittedProcessRules.stdio_out_of_range_bad=none \
+  EmittedProcessRules.stdio_stdin_rejects_pipe_and_write=none \
+  EmittedProcessRules.stdio_empty_path_rejected=none \
+  EmittedProcessRules.capture_tail_more_exact=none \
+  EmittedProcessRules.capture_tail_stops_at_cap=none \
+  EmittedProcessRules.capture_tail_stops_when_unready=none \
+  EmittedProcessRules.tree_should_add_exact=none \
+  EmittedProcessRules.tree_never_adds_self=none \
+  EmittedProcessRules.tree_never_adds_duplicate=none \
+  EmittedProcessRules.tree_never_adds_unrelated=none \
+  EmittedProcessRules.tree_catches_escaped_and_orphan=none \
+  EmittedProcessRules.tree_freeze_more_exact=none \
+  EmittedProcessRules.tree_freeze_terminates_at_bound=none \
+  EmittedProcessRules.tree_freeze_stops_at_fixpoint=none \
+  EmittedProcessRules.reap_action_exact=none \
+  EmittedProcessRules.reap_action_seen_exit=none \
+  EmittedProcessRules.reap_action_running_never_reaped=none \
+  EmittedProcessRules.reap_action_host_reaped_no_kill=none \
+  EmittedProcessRules.exit_status_signal_negative_forall=propext \
+  "EmittedProcessRules.capture_signal_exact=propext, Quot.sound" \
+  "EmittedProcessRules.capture_signal_dead_forall=propext, Quot.sound" \
+  "EmittedProcessRules.capture_signal_negative_refused_forall=propext, Quot.sound" \
+  "EmittedProcessRules.capture_signal_nonneg_exact_forall=propext, Quot.sound" \
+  "EmittedProcessRules.reap_action_nonneg_not_one_none=propext, Quot.sound"
 await_all
 
 reject() {

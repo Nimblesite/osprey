@@ -89,20 +89,21 @@ reject() {
 }
 
 # 1. Sharing forgets to revoke ownership (returns input own level instead of 0).
-reject share-keeps-own '/@osp_list_own_after_share/,/^}/ s/ret i64 0/ret i64 %0/' own_after_share_exact
+spawn reject share-keeps-own '/@osp_list_own_after_share/,/^}/ s/ret i64 0/ret i64 %0/' own_after_share_exact
 # 2. Partial-tail append_of falsely grants SPINE (3) despite sharing root.
-reject append-partial-grants-spine '/@osp_list_own_after_append/,/^}/ s/i64 3, i64 2/i64 3, i64 3/' own_after_append_exact append_partial_never_grants_spine
+spawn reject append-partial-grants-spine '/@osp_list_own_after_append/,/^}/ s/i64 3, i64 2/i64 3, i64 3/' own_after_append_exact append_partial_never_grants_spine
 # 3. Front-chunk prepend_of falsely grants TAIL (2) despite sharing tail.
-reject prepend-front-grants-tail '/@osp_list_own_after_prepend/,/^}/ s/i64 2, i64 1/i64 2, i64 2/' own_after_prepend_exact prepend_front_never_grants_tail_front
+spawn reject prepend-front-grants-tail '/@osp_list_own_after_prepend/,/^}/ s/i64 2, i64 1/i64 2, i64 2/' own_after_prepend_exact prepend_front_never_grants_tail_front
 # 4. append_chunk allows TAIL-only (2) headers to mutate a shared spine without RC.
-reject append-chunk-allows-tail '/@osp_list_can_append_chunk/,/^}/ s/icmp eq i64 %3, 3/icmp sge i64 %3, 2/' tail_only_full_never_appends_chunk
+spawn reject append-chunk-allows-tail '/@osp_list_can_append_chunk/,/^}/ s/icmp eq i64 %3, 3/icmp sge i64 %3, 2/' tail_only_full_never_appends_chunk
 # 5. append_chunk accepts a partial tail (< 32) instead of exact full chunk 32.
-reject append-chunk-partial-tail '/@osp_list_can_append_chunk/,/^}/ s/icmp eq i64 %4, 32/icmp ule i64 %4, 32/' spine_partial_never_appends_chunk
+spawn reject append-chunk-partial-tail '/@osp_list_can_append_chunk/,/^}/ s/icmp eq i64 %4, 32/icmp ule i64 %4, 32/' spine_partial_never_appends_chunk
 # 6. fill_front allows SHARED (0) or TAIL/SPINE headers to mutate a shared front leaf.
-reject fill-front-allows-shared '/@osp_list_can_fill_front/,/^}/ s/icmp eq i64 %3, 1/icmp sge i64 %3, 0/' shared_never_fills_front tail_or_spine_never_fills_shared_front
+spawn reject fill-front-allows-shared '/@osp_list_can_fill_front/,/^}/ s/icmp eq i64 %3, 1/icmp sge i64 %3, 0/' shared_never_fills_front tail_or_spine_never_fills_shared_front
 # 7. fill_front allows FRONT-only (1) headers to mutate a shared tail leaf.
-reject fill-front-allows-front-on-tail '/@osp_list_can_fill_front/,/^}/ s/icmp sgt i64 %3, 1/icmp sgt i64 %3, 0/' prepend_front_never_grants_tail_front
+spawn reject fill-front-allows-front-on-tail '/@osp_list_can_fill_front/,/^}/ s/icmp sgt i64 %3, 1/icmp sgt i64 %3, 0/' prepend_front_never_grants_tail_front
 # 8. fill_tail allows FRONT-only (1) headers to mutate a shared tail leaf.
-reject fill-tail-allows-front '/@osp_list_can_fill_tail/,/^}/ s/icmp sgt i64 %3, 1/icmp sgt i64 %3, 0/' front_only_partial_never_fills_tail
+spawn reject fill-tail-allows-front '/@osp_list_can_fill_tail/,/^}/ s/icmp sgt i64 %3, 1/icmp sgt i64 %3, 0/' front_only_partial_never_fills_tail
 # 9. fill_tail allows tail_count == 32 (OOB 33rd slot write).
-reject fill-tail-allows-full '/@osp_list_can_fill_tail/,/^}/ s/icmp slt i64 %4, 32/icmp sle i64 %4, 32/' full_tail_never_fills_tail
+spawn reject fill-tail-allows-full '/@osp_list_can_fill_tail/,/^}/ s/icmp slt i64 %4, 32/icmp sle i64 %4, 32/' full_tail_never_fills_tail
+await_all

@@ -42,23 +42,36 @@ translate "$out/emitted.ll" "$out/emitted"
 grep -m1 'Translated 6 of 6' "$out/emitted/EmittedHostRt.lean"
 prove_module "$out/emitted"
 
-export_and_replay() {
-  local name=$1 axioms=${2:-none}
-  LEAN_PATH="$out/emitted:$lean_path" "$exporter" EmittedHostRules -- "EmittedHostRules.$name" > "$out/emitted/$name.ndjson"
-  replay "$name.ndjson" "EmittedHostRules.$name" "$axioms" "$out/emitted"
-}
-
 # ENGINE LIMITATION: random_negative_refused and random_min_refused (the `icmp ult` of a
 # negative count, `Int.emod` of a negative Int) pass Lean's kernel above but exceed 20
 # minutes in Osprey's kernel, so they are not replayed until that reduction is fast.
-for name in win_mode_exact win_mode_file_writable win_mode_file_readonly win_mode_dir_writable \
-            win_mode_dir_readonly absent_enoent absent_enotdir present_no_error present_eacces \
-            present_eisdir present_negative random_zero_ok random_cap_ok random_past_cap_refused \
-            random_max_refused ffi_first ffi_last ffi_empty ffi_negative ffi_past_end ffi_max ffi_index_exact ffi_span_exact ffi_address_exact; do
-  spawn export_and_replay "$name" "none"
-done
-spawn export_and_replay ffi_index_safe "propext"
-spawn export_and_replay ffi_span_safe "propext, Quot.sound"
+spawn_replay_chunks "$out/emitted" EmittedHostRules host_rules 9 \
+  EmittedHostRules.win_mode_exact=none \
+  EmittedHostRules.win_mode_file_writable=none \
+  EmittedHostRules.win_mode_file_readonly=none \
+  EmittedHostRules.win_mode_dir_writable=none \
+  EmittedHostRules.win_mode_dir_readonly=none \
+  EmittedHostRules.absent_enoent=none \
+  EmittedHostRules.absent_enotdir=none \
+  EmittedHostRules.present_no_error=none \
+  EmittedHostRules.present_eacces=none \
+  EmittedHostRules.present_eisdir=none \
+  EmittedHostRules.present_negative=none \
+  EmittedHostRules.random_zero_ok=none \
+  EmittedHostRules.random_cap_ok=none \
+  EmittedHostRules.random_past_cap_refused=none \
+  EmittedHostRules.random_max_refused=none \
+  EmittedHostRules.ffi_first=none \
+  EmittedHostRules.ffi_last=none \
+  EmittedHostRules.ffi_empty=none \
+  EmittedHostRules.ffi_negative=none \
+  EmittedHostRules.ffi_past_end=none \
+  EmittedHostRules.ffi_max=none \
+  EmittedHostRules.ffi_index_exact=none \
+  EmittedHostRules.ffi_span_exact=none \
+  EmittedHostRules.ffi_address_exact=none \
+  EmittedHostRules.ffi_index_safe=propext \
+  "EmittedHostRules.ffi_span_safe=propext, Quot.sound"
 await_all
 
 reject() {
@@ -82,16 +95,17 @@ reject() {
 }
 
 # 1. A read-only file reported writable (0444 becomes 0666).
-reject readonly-writable 's/i64 292, i64 438/i64 438, i64 438/' win_mode_file_readonly
+spawn reject readonly-writable 's/i64 292, i64 438/i64 438, i64 438/' win_mode_file_readonly
 # 2. A writable file reported executable (0666 becomes 0777).
-reject file-executable 's/i64 292, i64 438/i64 292, i64 511/' win_mode_file_writable
+spawn reject file-executable 's/i64 292, i64 438/i64 292, i64 511/' win_mode_file_writable
 # 3. ENOTDIR no longer means absent.
-reject enotdir-present 's/icmp eq i64 %0, 20/icmp eq i64 %0, 21/' absent_enotdir present_eisdir
+spawn reject enotdir-present 's/icmp eq i64 %0, 20/icmp eq i64 %0, 21/' absent_enotdir present_eisdir
 # 4. The random cap off by one (65536 refused).
-reject random-cap-short 's/icmp ult i64 %0, 65537/icmp ult i64 %0, 65536/' random_cap_ok
+spawn reject random-cap-short 's/icmp ult i64 %0, 65537/icmp ult i64 %0, 65536/' random_cap_ok
 # 5. Accepting index == count reads past the array.
-reject ffi-inclusive 's/icmp slt i64 %0, %1/icmp sle i64 %0, %1/' ffi_empty ffi_past_end ffi_index_exact
-reject ffi-zero-count 's/icmp sgt i64 %0, 0/icmp sge i64 %0, 0/' ffi_span_exact
-reject ffi-zero-stride 's/icmp sgt i64 %1, 0/icmp sge i64 %1, 0/' ffi_span_exact
-reject ffi-oversize 's/icmp sle i64 %0, %8/icmp sge i64 %0, %8/' divBranch
-reject ffi-wrap 's/icmp ule i64 %0, %1/icmp uge i64 %0, %1/' ffi_address_exact
+spawn reject ffi-inclusive 's/icmp slt i64 %0, %1/icmp sle i64 %0, %1/' ffi_empty ffi_past_end ffi_index_exact
+spawn reject ffi-zero-count 's/icmp sgt i64 %0, 0/icmp sge i64 %0, 0/' ffi_span_exact
+spawn reject ffi-zero-stride 's/icmp sgt i64 %1, 0/icmp sge i64 %1, 0/' ffi_span_exact
+spawn reject ffi-oversize 's/icmp sle i64 %0, %8/icmp sge i64 %0, %8/' divBranch
+spawn reject ffi-wrap 's/icmp ule i64 %0, %1/icmp uge i64 %0, %1/' ffi_address_exact
+await_all

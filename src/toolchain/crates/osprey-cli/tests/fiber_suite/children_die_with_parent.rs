@@ -16,7 +16,7 @@ const START_BUDGET: Duration = Duration::from_secs(60);
 /// The issue's bound: no child or grandchild remains one second after the kill.
 const REAP_BUDGET: Duration = Duration::from_secs(1);
 /// How often a case polls the pid file and the process table.
-const POLL: Duration = Duration::from_millis(25);
+const POLL: Duration = Duration::from_millis(10);
 
 /// [BUILTIN-PROCESS-TREE] Exercise both ways to leave the shell's group.
 const SLEEPERS: [&str; 3] = ["group", "session", "setpgid"];
@@ -91,7 +91,7 @@ fn killing_program(sleeper: &str, end: End) -> String {
         _ => "let ended = match killProcess(shell) {\n      Success { value: _ } => \"ok\"\n      Error { message: e } => e\n    }\n    print(\"kill=${ended} await=${awaitProcess(shell)}\")\n    cleanupProcess(shell)",
     };
     format!(
-        "fn onEvent(_pid, kind, data) = print(\"${{kind}}=${{data}}\")\nfn waitFor(shell) = match readFile(\"PIDS\") {{\n  Success {{ value: _ }} => shell\n  Error {{ message: _ }} => {{\n    sleep(25)\n    waitFor(shell)\n  }}\n}}\nmatch spawnProcess(\"{script}\", onEvent) {{\n  Success {{ value }} => {{\n    let shell = waitFor(value)\n    sleep(100)\n    {action}\n  }}\n  Error {{ message: message }} => print(message)\n}}\n"
+        "fn onEvent(_pid, kind, data) = print(\"${{kind}}=${{data}}\")\nfn waitFor(shell) = match readFile(\"PIDS\") {{\n  Success {{ value: _ }} => shell\n  Error {{ message: _ }} => {{\n    sleep(10)\n    waitFor(shell)\n  }}\n}}\nmatch spawnProcess(\"{script}\", onEvent) {{\n  Success {{ value }} => {{\n    let shell = waitFor(value)\n    sleep(20)\n    {action}\n  }}\n  Error {{ message: message }} => print(message)\n}}\n"
     )
 }
 
