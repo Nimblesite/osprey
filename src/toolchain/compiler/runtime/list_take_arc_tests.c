@@ -455,13 +455,39 @@ static void run_arc_only_scenarios(void) {
   t_string_length_follows_the_block();
 }
 
-int main(void) {
+enum { HEAP_EXHAUSTED_STATUS = 71, RESERVE_CEILING_BYTES = 1 << 20 };
+#include "memory_ceiling_test.h"
+
+// [MEM-HEAP-CEILING] An optional flat buffer that cannot fit leaves a usable empty list.
+static void check_declined_flat_reserve(void) {
+  OspreyList *empty = osprey_list_empty();
+  size_t live = osp_arc_live_objects();
+  OspreyListAppendCursor cursor = {0};
+  OspreyList *list = osprey_list_flat_reserve(RESERVE_CEILING_BYTES / sizeof(int64_t), &cursor);
+  CHECK(list == empty && cursor.owner == NULL && cursor.slots == NULL);
+  CHECK(cursor.len == 0 && cursor.cap == 0 && osp_arc_live_objects() == live);
+  OspreyList *made = NULL;
+  list = osprey_list_append_take_owned_cursor(list, 17, &made, &cursor);
+  CHECK(osprey_list_length(list) == 1 && osprey_list_get(list, 0) == 17);
+  osp_release(list);
+  CHECK(osp_arc_live_objects() == live);
+}
+
+int main(int argc, char **argv) {
   // Before the first allocation: arc_arm_debug latches the counters once, forever.
   (void)setenv("OSPREY_ARC_DEBUG", "1", 1);
 #ifdef OSP_TEST_POISONED_FREES
   (void)setenv("OSPREY_SCRIBBLE_FREES", "1", 1);
 #endif
   osp_mem_boot();
+  if (argc == 3 && strcmp(argv[1], "--ceiling") == 0 && strcmp(argv[2], "reserve") == 0) {
+    puts("filling");
+    check_declined_flat_reserve();
+    puts("survived");
+    return 0;
+  }
+  const CeilingCase reserve = {"1", "reserve", 0};
+  check_ceiling_case_for(argv[0], "", "arc", RESERVE_CEILING_BYTES, 0, 0, &reserve);
   (void)osprey_list_empty(); // the singleton enters the baseline once
   size_t base = osp_arc_live_objects();
   for (int i = 0; i < TAKE_SCENARIO_COUNT; i++) {
