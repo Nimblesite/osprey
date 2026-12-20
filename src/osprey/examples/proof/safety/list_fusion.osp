@@ -7,19 +7,19 @@
 
 type Tally = { hits: int, sum: int }
 
-fn sumFiltered(xs: List<int>, lo: int) =
+fn sumFiltered(xs, lo) =
   foldList(filterList(xs, fn(x) => x > lo), 0, fn(s, x) => wrapAdd(s, x))
 
-fn sumMapped(xs: List<int>) =
+fn sumMapped(xs) =
   foldList(mapList(xs, fn(x) => wrapAdd(wrapMul(x, 3), 1)), 0, fn(s, y) => wrapAdd(s, y))
 
-fn sumChain(xs: List<int>, lo: int) =
+fn sumChain(xs, lo) =
   foldList(mapList(filterList(xs, fn(x) => x > lo), fn(x) => wrapMul(x, 2)), 0, fn(s, y) => wrapAdd(s, y))
 
-fn countFiltered(xs: List<int>, lo: int) =
+fn countFiltered(xs, lo: int) =
   listLength(filterList(xs, fn(x) => x > lo))
 
-fn tallyMapped(xs: List<int>) =
+fn tallyMapped(xs) =
   foldList(mapList(xs, fn(x) => wrapMul(x, 2)), Tally { hits: 0, sum: 0 }, fn(t, y) =>
     Tally { hits: wrapAdd(t.hits, 1), sum: wrapAdd(t.sum, y) })
 

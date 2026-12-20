@@ -24,7 +24,7 @@ fn each(sizes, i) = match i < listLength(sizes) {
     false => 0
 }
 fn main() = {
-    let done = each([0, 1, 2, 31, 32, 33, 255, 256, 257, 1025, 70000], 0)
+    let _ = each([0, 1, 2, 31, 32, 33, 255, 256, 257, 1025, 70000], 0)
     let deep = samples(3000000, 2999999)
     print("deep ${inRange(deep, 0, 3000000)} ${inRange(deep, 0, 2999999)} ${anyOver(deep, 0, 1000.0)} ${countdown(3000000)} ${countdown(-1)}")
 }

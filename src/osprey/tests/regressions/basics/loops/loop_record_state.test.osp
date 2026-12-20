@@ -45,7 +45,7 @@ fn snapshots(i, p, kept) = match i < 4 {
     true => snapshots(satAdd(i, 1), Pair { left: satAdd(p.left, 1), right: satMul(p.right, 2) }, listAppend(kept, p))
     false => join(toList(map(range(0, listLength(kept)), fn(k) => match listGet(kept, k) {
         Success { value } => "${value.left}:${value.right}"
-        Error { message } => "?"
+        Error { message: _ } => "?"
     })), " ")
 }
 fn scaled(i, p) = match i < 3 {
@@ -99,12 +99,10 @@ fn main() = {
     print("biquad none ${none.x1} ${none.x2} ${none.y1} ${none.y2} ${none.sum}")
     let t = tally(0, 1000, Tally { count: 0, total: 0, seen: false })
     let idle = tally(0, 1, Tally { count: 7, total: 9, seen: false })
-    print("tally ${t.count} ${t.total} ${t.seen} | ${idle.count} ${idle.total} ${idle.seen}")
-    print("audited ${audited(0, 12, Tally { count: 1, total: 2, seen: true }, 0)} ${audited(3, 3, Tally { count: 1, total: 2, seen: true }, 40)}")
-    print("swap ${swap(0, Pair { left: 1, right: 2 }, Pair { left: 3, right: 4 })}")
-    print("snapshots ${snapshots(0, Pair { left: 1, right: 1 }, [])}")
-    print("scaled ${scaled(0, Pair { left: 1, right: 2 })} shadowed ${shadowed(0, Pair { left: 1, right: 2 })}")
+    let audit = "${audited(0, 12, Tally { count: 1, total: 2, seen: true }, 0)} ${audited(3, 3, Tally { count: 1, total: 2, seen: true }, 40)}"
+    let swapped = swap(0, Pair { left: 1, right: 2 }, Pair { left: 3, right: 4 })
+    let kept = snapshots(0, Pair { left: 1, right: 1 }, [])
+    print("tally ${t.count} ${t.total} ${t.seen} | ${idle.count} ${idle.total} ${idle.seen}\naudited ${audit}\nswap ${swapped}\nsnapshots ${kept}\nscaled ${scaled(0, Pair { left: 1, right: 2 })} shadowed ${shadowed(0, Pair { left: 1, right: 2 })}")
     let deep = mixed(0, 3000000, Pair { left: 0, right: 0 })
-    print("mixed ${deep.left} ${deep.right}")
-    print("reordered ${reordered(0, Pair { left: 1, right: 2 })} named ${named(0, Named { label: "a", hits: 0 })} depth ${depth(0, Pair { left: 10, right: 0 })}")
+    print("mixed ${deep.left} ${deep.right}\nreordered ${reordered(0, Pair { left: 1, right: 2 })} named ${named(0, Named { label: "a", hits: 0 })} depth ${depth(0, Pair { left: 10, right: 0 })}")
 }

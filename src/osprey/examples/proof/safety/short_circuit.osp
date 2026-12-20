@@ -7,13 +7,13 @@
 
 type Triple = { a: int, b: int, c: int }
 
-fn allAbove(xs: List<int>, i: int, n: int, lo: int) =
+fn allAbove(xs, i, n, lo) =
   i >= n || ((listGet(xs, i) ?: 0) > lo && allAbove(xs, wrapAdd(i, 1), n, lo))
 
-fn anyAbove(xs: List<int>, i: int, n: int, lo: int) =
+fn anyAbove(xs, i, n, lo) =
   i < n && ((listGet(xs, i) ?: 0) > lo || anyAbove(xs, wrapAdd(i, 1), n, lo))
 
-fn sameTriple(x: Triple, y: Triple) = structuralEquals(x, y)
+fn sameTriple(x, y: Triple) = structuralEquals(x, y)
 
 fn main() = {
   let xs = listAppend(listAppend(List(), 5), 7)

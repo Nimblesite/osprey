@@ -17,6 +17,6 @@ fn run(b, blocks, line, sum) = match b < blocks {
     false => sum
 }
 fn main() = {
-    let line = toList(map(range(0, 24000), fn(i) => 0.0))
+    let line = toList(map(range(0, 24000), fn(_i) => 0.0))
     print("${round(run(0, 30000, line, 0.0) * 1000.0)}")
 }

@@ -32,13 +32,13 @@ prepended n = fold (range (0, n), listTake ([0], 0), \(acc, i) => listPrepend (a
 shapes n = satAdd (satAdd (listFaults (plain n)) (listFaults (listDrop (plain (satAdd n 37), 37)))) (listFaults (prepended n))
 
 xs = [1, 2, 3, 4, 5]
-print "${show (listTake (xs, 0))}|${show (listTake (xs, 2))}|${show (listTake (xs, 5))}|${show (listTake (xs, 9))}|${show (listTake (xs, -3))}|${show xs}"
-print "${show (listSlice (xs, 1, 3))}|${show (listSlice (xs, 0, 5))}|${show (listSlice (xs, 3, 1))}|${show (listSlice (xs, -2, 2))}|${show (listSlice (xs, 4, 99))}|${show (listSlice (xs, 7, 9))}|${listLength (listSlice ([], 0, 4))}"
+takes = "${show (listTake (xs, 0))}|${show (listTake (xs, 2))}|${show (listTake (xs, 5))}|${show (listTake (xs, 9))}|${show (listTake (xs, -3))}|${show xs}"
+print "${takes}\n${show (listSlice (xs, 1, 3))}|${show (listSlice (xs, 0, 5))}|${show (listSlice (xs, 3, 1))}|${show (listSlice (xs, -2, 2))}|${show (listSlice (xs, 4, 99))}|${show (listSlice (xs, 7, 9))}|${listLength (listSlice ([], 0, 4))}"
 words = toList (map (range (0, 70), \i => "w${toString i}"))
 mid = listSlice (words, 30, 35)
 more = listAppend (listPrepend (mid, "first"), "last")
-print "${join mid "+"} ${join more "+"} ${listLength words} ${listGet words 69 ?: "?"} ${join (listTake (words, 3)) "+"}"
-print "faults ${foldList ([0, 1, 5, 31, 32, 33, 64, 65, 100, 1056, 1057, 1100], 0, \(sum, n) => satAdd sum (shapes n))}"
+words_row = "${join mid "+"} ${join more "+"} ${listLength words} ${listGet words 69 ?: "?"} ${join (listTake (words, 3)) "+"}"
+print "${words_row}\nfaults ${foldList ([0, 1, 5, 31, 32, 33, 64, 65, 100, 1056, 1057, 1100], 0, \(sum, n) => satAdd sum (shapes n))}"
 window (line, n) = if n == 0 => line else window (listConcat (listSlice (line, 160, 24000)) (listTake (line, 160)), satSub n 1)
 ring = window (toList (map (range (0, 24000), \i => toFloat i)), 300)
 print "${listLength ring} ${listGet ring 0 ?: -1.0} ${listGet ring 23999 ?: -1.0}"
