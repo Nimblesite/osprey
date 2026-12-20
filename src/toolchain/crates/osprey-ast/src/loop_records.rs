@@ -22,6 +22,7 @@
 
 mod emit;
 mod folds;
+mod fusion;
 
 use crate::freevars::{binds, free_idents};
 use crate::{mutate, AstNode, Expr, FieldAssignment, Parameter, Program, Stmt};
@@ -66,9 +67,11 @@ impl Split<'_> {
 /// `program` with every qualifying loop split, or `None` when none qualifies.
 #[must_use]
 pub fn split(program: &Program) -> Option<Program> {
+    let fused = fusion::fuse(program);
+    let program = fused.as_ref().unwrap_or(program);
     let records = scalar_records(program);
     if records.is_empty() {
-        return None;
+        return fused;
     }
     let mut current = folds::lift(program, &records);
     for _ in 0..MAX_PASSES {
@@ -77,7 +80,7 @@ pub fn split(program: &Program) -> Option<Program> {
             None => break,
         }
     }
-    current
+    current.or(fused)
 }
 
 fn scalar_records(program: &Program) -> Records {

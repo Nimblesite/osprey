@@ -47,13 +47,13 @@ struct Lift<'a> {
 }
 
 /// The pieces of one fold.
-struct Fold<'a> {
-    list: Option<&'a Expr>,
+pub(super) struct Fold<'a> {
+    pub(super) list: Option<&'a Expr>,
     bounds: Option<(&'a Expr, &'a Expr)>,
     initial: &'a Expr,
-    accumulator: &'a Parameter,
-    item: &'a Parameter,
-    step: &'a Expr,
+    pub(super) accumulator: &'a Parameter,
+    pub(super) item: &'a Parameter,
+    pub(super) step: &'a Expr,
 }
 
 /// `program` with every qualifying fold written out, or `None` when none is.
@@ -172,7 +172,7 @@ impl Lift<'_> {
 
 /// `foldList(list, initial, fn(acc, item) => step)`, or the same `fold` over a
 /// literal `range(low, high)`.
-fn fold_of(expression: &Expr) -> Option<Fold<'_>> {
+pub(super) fn fold_of(expression: &Expr) -> Option<Fold<'_>> {
     let Expr::Call {
         function,
         arguments,
@@ -275,7 +275,7 @@ impl Names {
     }
 }
 
-fn ident(name: &str) -> Expr {
+pub(super) fn ident(name: &str) -> Expr {
     Expr::Identifier(name.to_owned())
 }
 
@@ -287,7 +287,7 @@ fn call(function: &str, arguments: Vec<Expr>) -> Expr {
     }
 }
 
-fn binding(name: &str, value: Expr) -> Stmt {
+pub(super) fn binding(name: &str, value: Expr) -> Stmt {
     Stmt::Let {
         name: name.to_owned(),
         mutable: false,
@@ -298,7 +298,7 @@ fn binding(name: &str, value: Expr) -> Stmt {
     }
 }
 
-fn block(statements: Vec<Stmt>, value: Expr) -> Expr {
+pub(super) fn block(statements: Vec<Stmt>, value: Expr) -> Expr {
     Expr::Block {
         statements,
         value: Some(Box::new(value)),
@@ -306,7 +306,7 @@ fn block(statements: Vec<Stmt>, value: Expr) -> Expr {
     }
 }
 
-fn arm(pattern: Pattern, body: Expr) -> MatchArm {
+pub(super) fn arm(pattern: Pattern, body: Expr) -> MatchArm {
     MatchArm { pattern, body }
 }
 

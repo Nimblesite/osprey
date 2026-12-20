@@ -142,3 +142,56 @@ fn a_fold_the_rules_do_not_cover_stays_a_fold() {
     assert!(!module(sum).contains("$fold"));
     assert!(!module(&[STATE, piped].concat()).contains("$fold"));
 }
+
+const FILTER_PUSH: &str = "call void @osprey_list_builder_push_borrowed(";
+
+/// The body of `total` in the module `source` compiles to, up to its closing brace.
+fn total_body(source: &str) -> String {
+    let ir = module(source);
+    let (_, rest) = ir
+        .split_once("define internal i64 @total(")
+        .expect("total is defined");
+    rest.split_once("\n}\n").expect("total ends").0.to_owned()
+}
+
+/// [OPT-FOLD-FILTER-FUSION] A fold over a filter whose test only reads and
+/// compares builds no list in between: field tests, closed-over values, `&&`,
+/// `||` and `!`, and a test parameter named differently from the fold's item.
+#[test]
+fn a_fold_over_a_filter_that_only_answers_builds_no_list() {
+    let note = "type Note = { at: int, key: int }\n";
+    for test in [
+        "fn(n) => n.at == slot",
+        "fn(other) => other.key >= slot && other.key < 9 || other.at == 0",
+        "fn(n) => !(n.key < slot)",
+        "fn(n) => true",
+    ] {
+        let source = format!(
+            "{note}fn total(ns: List<Note>, slot: int) = foldList(filterList(ns, {test}), 0, fn(sum, n) => satAdd(sum, n.key))\n\
+             print(total([Note {{ at: 1, key: 2 }}], 1))\n"
+        );
+        assert_eq!(
+            total_body(&source).matches(FILTER_PUSH).count(),
+            0,
+            "{test}"
+        );
+    }
+}
+
+/// Left as written, because fusing would change what the program does or
+/// means: a test that calls, a test whose arithmetic can fail, a test that
+/// reads an outer value under the name of the fold's item or accumulator, and
+/// a filter kept for another reader.
+#[test]
+fn a_fold_over_a_filter_the_rules_do_not_cover_keeps_its_list() {
+    for body in [
+        "foldList(filterList(xs, fn(y) => satMul(y, 2) > x), 0, fn(acc, z) => satAdd(acc, z))",
+        "foldList(filterList(xs, fn(y) => y + 1 > x), 0, fn(acc, z) => satAdd(acc, z))",
+        "foldList(filterList(xs, fn(y) => y > x), 0, fn(acc, x) => satAdd(acc, x))",
+        "foldList(filterList(xs, fn(y) => y > x), 0, fn(x, z) => satAdd(x, z))",
+        "{ let kept = filterList(xs, fn(y) => y > x)\n satAdd(foldList(kept, 0, fn(acc, z) => satAdd(acc, z)), listLength(kept)) }",
+    ] {
+        let source = format!("fn total(xs: List<int>, x: int) = {body}\nprint(total([1, 2, 3], 1))\n");
+        assert_calls(&total_body(&source), FILTER_PUSH, 1);
+    }
+}

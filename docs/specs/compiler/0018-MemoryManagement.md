@@ -818,3 +818,9 @@ The function is then compiled as two: the function as written, which reads the r
 The rewrite never changes what a program computes. It is skipped under source coverage, which counts the program as written ([`loop_records.rs`](../../../src/toolchain/crates/osprey-ast/src/loop_records.rs), [`loop_record_state.test.osp`](../../../src/osprey/tests/regressions/basics/loops/loop_record_state.test.osp), #565).
 
 **Folds.** `foldList(xs, init, fn(acc, x) => step)` and `fold(range(a, b), init, fn(acc, i) => step)` whose step ends by building such a record are first written out as a generated top-level loop (`<function>$fold<k>`) that takes the list or range bounds, the accumulator and every captured variable as parameters. The split above then takes that loop, so an audio block folded over a filter state allocates one record per block, not one per sample. A fold over any other source, or one whose accumulator is not a record of numbers, stays a fold.
+
+### A fold over a filtered list — [OPT-FOLD-FILTER-FUSION]
+
+`foldList(filterList(xs, fn(n) => test), seed, fn(acc, x) => step)` is compiled as one pass over `xs` that runs `step` on the items `test` accepts. No list is built in between, so a fold that runs once per audio sample allocates nothing for its filter.
+
+The filter as written runs every test before the fold runs any step; fused, tests and steps take turns. The two are the same program only when a test can do nothing but answer. The compiler therefore fuses only a test made of names, literals, field reads, comparisons (`==`, `!=`, `<`, `<=`, `>`, `>=`), `&&`, `||` and `!`. A test that calls a function or does arithmetic stays a separate filter, as does one that reads an outer value under the name of the fold's item or accumulator, and a filtered list bound to a name is never fused. Like the record split, the rewritten program must type-check exactly as the original did, and is discarded otherwise.
