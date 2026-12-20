@@ -460,3 +460,35 @@ void main() {
         "1.5 2.25 3.75\nsoft soft+ top ?\n",
     );
 }
+
+/// [FLAVOR-DART-COLLECTION-WRITES] Evaluate Map arguments once per call.
+#[test]
+fn dart_map_mutators_and_visitors_evaluate_arguments_once() {
+    assert_flavored_output(
+        "dart_map_single_evaluation",
+        "dart",
+        r"
+String key() {
+  print('key');
+  return 'x';
+}
+int Function() initializer() {
+  print('make initializer');
+  return () { print('insert'); return 7; };
+}
+void Function(String, int) visitor() {
+  print('make visitor');
+  return (k, v) => print(v);
+}
+void main() {
+  var values = <String, int>{};
+  values.forEach(visitor());
+  values.putIfAbsent(key(), initializer());
+  values.putIfAbsent(key(), initializer());
+  values['z'] = 7;
+  values.forEach(visitor());
+}
+",
+        "make visitor\nkey\nmake initializer\ninsert\nkey\nmake initializer\nmake visitor\n7\n7\n",
+    );
+}

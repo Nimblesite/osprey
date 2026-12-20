@@ -293,3 +293,24 @@ void main() {
         "0.6931471805599453 3.141592653589793 2.718281828459045 3.141592653589793 2.718281828459045 0.0\n6.283185307179586 1.5707963267948966 true\n1.0 -1.0 0.0 1 -1 0\nfalse true true true true\n1.0 -1.0 0.5 5 -2\n2.5 2.5 2.25\nInvalid argument(s): 9\n",
     );
 }
+
+/// [FLAVOR-DART-ARITH] Evaluate each receiver once before testing infinity.
+#[test]
+fn dart_is_infinite_evaluates_the_receiver_once() {
+    assert_flavored_output(
+        "dart_infinite_receiver",
+        "dart",
+        r"
+double read(double value) {
+  print('reading');
+  return value;
+}
+void main() {
+  print(read(1.0).isInfinite);
+  print(read(1.0 / 0.0).isInfinite);
+  print(read(0.0 / 0.0).isInfinite);
+}
+",
+        "reading\nfalse\nreading\ntrue\nreading\nfalse\n",
+    );
+}
