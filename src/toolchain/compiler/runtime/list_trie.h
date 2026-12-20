@@ -126,18 +126,24 @@ struct OspreyListBuilder {
 /* ARC can publish the layout at allocation. Fresh nodes need empty slots;
  * a copied node and a list header are initialized in full by their caller.
  * Every caller writes the block at once, so a refusal stops by name (#409). */
-static inline void *alloc_trie_storage(size_t size, int64_t layout, int clear) {
+/* List storage, or NULL when no heap under the ceiling could ever hold `size`
+ * bytes [MEM-HEAP-CEILING]; a heap merely full still ends the run there. */
+static inline void *try_alloc_trie_storage(size_t size, int64_t layout, int clear) {
 #ifdef OSP_ARC_SHIM_H
-  void *body = osp_alloc_checked(osp_alloc_tagged_noinit((int64_t)size, layout), "list", size);
-  if (clear) memset(body, 0, size);
+  void *body = osp_alloc_tagged_noinit((int64_t)size, layout);
+  if (body != NULL && clear) memset(body, 0, size);
 #elif defined(OSP_GC_SHIM_H)
-  void *body = osp_alloc_checked(osp_gc_alloc_layout(size, layout, clear), "list", size);
+  void *body = osp_gc_alloc_layout(size, layout, clear);
 #else
   (void)clear;
-  void *body = osp_alloc_checked(calloc(1, size), "list", size);
-  osp_mem_set_layout(body, layout);
+  void *body = calloc(1, size);
+  if (body != NULL) osp_mem_set_layout(body, layout);
 #endif
   return body;
+}
+
+static inline void *alloc_trie_storage(size_t size, int64_t layout, int clear) {
+  return osp_alloc_checked(try_alloc_trie_storage(size, layout, clear), "list", size);
 }
 
 static inline OspreyListNode *alloc_node(int64_t layout) {

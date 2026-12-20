@@ -18,12 +18,20 @@ static inline int64_t *flat_slots(const OspreyList *l) {
   return (int64_t *)l->root + l->offset;
 }
 
-static inline OspreyList *flat_alloc_cap(int64_t cap, int64_t len) {
-  int64_t *buf = alloc_trie_storage((size_t)cap * sizeof(int64_t), NODE_SCALAR_LAYOUT, 0);
+/* A flat list of capacity `cap`, or NULL when its buffer could never fit under
+ * the heap ceiling: the caller grows a trie instead, so a list that only grows
+ * ends at the ceiling with the heap-limit record, not one refused doubling. */
+static inline OspreyList *flat_try_alloc_cap(int64_t cap, int64_t len) {
+  int64_t *buf = try_alloc_trie_storage((size_t)cap * sizeof(int64_t), NODE_SCALAR_LAYOUT, 0);
+  if (buf == NULL) return NULL;
   OspreyList *fresh =
       alloc_list(len, OSP_LIST_FLAT, (int32_t)cap, (OspreyListNode *)buf, NULL, 0, 0, NULL);
   osp_list_set_own(fresh, OSP_LIST_OWN_SPINE);
   return fresh;
+}
+
+static inline OspreyList *flat_alloc_cap(int64_t cap, int64_t len) {
+  return osp_alloc_checked(flat_try_alloc_cap(cap, len), "list", (size_t)cap * sizeof(int64_t));
 }
 
 static inline OspreyList *flat_alloc_one(int64_t v) {
@@ -65,12 +73,13 @@ static inline OspreyList *widen_flat_insert(OspreyList *l, int64_t v, int em, in
  * the new header BEFORE releasing `l` so `next != l` holds unconditionally. */
 static inline OspreyList *flat_grow_take(OspreyList *l, int64_t v) {
   int64_t next_cap = osp_list_flat_next_cap((int64_t)l->tail_count);
-  if (next_cap == 0 || (uint64_t)next_cap > SIZE_MAX / sizeof(int64_t)) {
+  bool sized = next_cap != 0 && (uint64_t)next_cap <= SIZE_MAX / sizeof(int64_t);
+  OspreyList *next = sized ? flat_try_alloc_cap(next_cap, l->length + 1) : NULL;
+  if (next == NULL) {
     OspreyList *widened = widen_flat_insert(l, v, 0, 0);
     osp_release(l);
     return widened;
   }
-  OspreyList *next = flat_alloc_cap(next_cap, l->length + 1);
   int64_t *buf = (int64_t *)next->root;
   memcpy(buf, flat_slots(l), (size_t)l->length * sizeof(int64_t));
   buf[l->length] = v;
@@ -173,7 +182,8 @@ static inline OspreyList *flat_concat_grow(OspreyList *a, OspreyList *b, OspreyL
   int64_t cap = total <= 65536 ? total * 4 : total * 2;
   if (cap < OSP_LIST_FLAT_INIT_CAP) cap = OSP_LIST_FLAT_INIT_CAP;
   if ((uint64_t)cap > SIZE_MAX / sizeof(int64_t)) return NULL;
-  OspreyList *next = flat_alloc_cap(cap, total);
+  OspreyList *next = flat_try_alloc_cap(cap, total);
+  if (next == NULL) return NULL;
   int64_t *buf = (int64_t *)next->root;
   flat_copy_from(buf, a);
   flat_copy_from(buf + a->length, b);
@@ -202,7 +212,11 @@ static inline OspreyList *flat_reserve(int64_t cap, OspreyListAppendCursor *at) 
     flat_fill_cursor(NULL, at);
     return osprey_list_empty();
   }
-  OspreyList *fresh = flat_alloc_cap(cap, 0);
+  OspreyList *fresh = flat_try_alloc_cap(cap, 0);
+  if (fresh == NULL) {
+    flat_fill_cursor(NULL, at);
+    return osprey_list_empty();
+  }
   flat_fill_cursor(fresh, at);
   return fresh;
 }
