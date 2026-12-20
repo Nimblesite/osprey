@@ -238,3 +238,41 @@ fn counted_flat_span_fast_loop_and_controls() {
         assert_calls(&body, "@osprey_list_read_chunk(", 1);
     }
 }
+
+#[test]
+fn counted_flat_span_pins_read_roots_only_under_gc() {
+    // [OPT-LIST-FLAT-SPAN] (#565): under conservative tracing GC, every fast
+    // read list's base `OspreyList*` header is volatile-spilled before probing
+    // and cleared on exit so an interior `slots` pointer cannot outlive a
+    // swept backing buffer; ARC retains at the caller and emits no spills.
+    let src = "fn sumTwo(a: List<int>, b: List<int>, i: int, end: int, acc: int) -> int = match i < end {\n\
+            true => match (listGet(a, i) ?: 0) == 999 {\n\
+                true => acc\n\
+                false => sumTwo(a, b, satAdd(i, 1), end, satAdd(acc, satAdd(listGet(a, i) ?: 0, listGet(b, i) ?: 0)))\n\
+            }\n\
+            false => acc\n}\n\
+        print(\"${sumTwo([1, 2], [3, 4], 0, 2, 0)}\")\n";
+    let arc_body = function_body(&module(src), "define internal i64 @sumTwo(");
+    assert!(
+        !arc_body.contains("store volatile"),
+        "ARC mode must not emit GC root spills:\n{arc_body}"
+    );
+    let gc_ir = arc::with_thread_gc_mode(|| module(src));
+    let gc_body = function_body(&gc_ir, "define internal i64 @sumTwo(");
+    assert_eq!(
+        gc_body.matches("store volatile i8* %$p").count(),
+        2,
+        "expected one volatile root pin per fast read list:\n{gc_body}"
+    );
+    assert_eq!(
+        gc_body.matches("store volatile i8* null, i8**").count(),
+        6,
+        "expected volatile root clears on slow entry, early exit, and normal exit:\n{gc_body}"
+    );
+    let first_pin = gc_body.find("store volatile i8* %$p").unwrap_or(usize::MAX);
+    let first_probe = gc_body.find("@osprey_list_read_chunk(").unwrap_or(0);
+    assert!(
+        first_pin < first_probe,
+        "GC root pins must precede read-span probes:\n{gc_body}"
+    );
+}

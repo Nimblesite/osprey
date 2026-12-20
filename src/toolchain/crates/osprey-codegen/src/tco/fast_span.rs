@@ -63,6 +63,12 @@ struct LoopEmitters<'a, L, E> {
     emit_exit: &'a mut E,
 }
 
+struct PrecheckResult {
+    reads: Vec<FastRead>,
+    writes: Vec<FastWrite>,
+    gc_roots: Vec<String>,
+}
+
 /// Emit the fast-span pre-check, fast loop, and fallback slow loop.
 pub(super) fn emit<R, L, E>(
     cg: &mut Codegen,
@@ -78,18 +84,57 @@ where
 {
     let slow_pre = cg.fresh_label();
     let fast_pre = cg.fresh_label();
-    let span = emit_precheck(cg, plan, &fast_pre, &slow_pre);
+    let precheck = emit_precheck(cg, plan, &fast_pre, &slow_pre);
     let entry_arc = cg.arc.clone();
     let mut emitters = LoopEmitters {
         lower_expr,
         emit_exit,
     };
 
-    let fast_ret = emit_fast_loop(cg, prep, plan, &fast_pre, span, &mut emitters)?;
+    let fast_ret = emit_fast_loop(
+        cg,
+        prep,
+        plan,
+        &fast_pre,
+        (precheck.reads, precheck.writes),
+        &precheck.gc_roots,
+        &mut emitters,
+    )?;
     cg.arc = entry_arc;
-    let slow_ret = emit_slow_loop(cg, prep, full_body, &slow_pre, &mut emitters)?;
+    let slow_ret = emit_slow_loop(
+        cg,
+        prep,
+        full_body,
+        &slow_pre,
+        &precheck.gc_roots,
+        &mut emitters,
+    )?;
     cg.tail = TailState::default();
     Ok(fast_ret.or(slow_ret))
+}
+
+/// Under conservative tracing GC, the fast loop keeps only each read list's
+/// interior `slots` pointer; spilling the base `OspreyList*` header into a
+/// volatile stack slot keeps it rooted across pre-check allocations and every
+/// fast-loop safepoint regardless of register allocation (#565).
+fn pin_gc_read_roots(cg: &mut Codegen, read_lists: &[String]) -> Vec<String> {
+    if !crate::arc::is_gc_mode() {
+        return Vec::new();
+    }
+    read_lists
+        .iter()
+        .map(|list_op| {
+            let slot = cg.hoist_slot("i8*");
+            cg.emit(format!("store volatile i8* {list_op}, i8** {slot}"));
+            slot
+        })
+        .collect()
+}
+
+fn clear_gc_read_roots(cg: &mut Codegen, gc_roots: &[String]) {
+    for slot in gc_roots {
+        cg.emit(format!("store volatile i8* null, i8** {slot}"));
+    }
 }
 
 fn emit_precheck(
@@ -97,7 +142,8 @@ fn emit_precheck(
     plan: &FastSpanPlan<'_>,
     fast_pre: &str,
     slow_pre: &str,
-) -> (Vec<FastRead>, Vec<FastWrite>) {
+) -> PrecheckResult {
+    let gc_roots = pin_gc_read_roots(cg, &plan.read_lists);
     let want = cg.emit_reg(format!("sub i64 {}, {}", plan.end, plan.start));
     let nonneg = cg.emit_reg(format!("icmp sge i64 {}, 0", plan.start));
     let pos = cg.emit_reg(format!("icmp sgt i64 {}, {}", plan.end, plan.start));
@@ -149,7 +195,11 @@ fn emit_precheck(
     } else {
         Vec::new()
     };
-    (reads, writes)
+    PrecheckResult {
+        reads,
+        writes,
+        gc_roots,
+    }
 }
 
 /// Only after bounds and every read-span probe succeed: verify every write
@@ -266,6 +316,7 @@ fn emit_fast_loop<R, L, E>(
     plan: &FastSpanPlan<'_>,
     fast_pre: &str,
     (reads, writes): (Vec<FastRead>, Vec<FastWrite>),
+    gc_roots: &[String],
     emitters: &mut LoopEmitters<'_, L, E>,
 ) -> Result<Option<R>>
 where
@@ -313,6 +364,7 @@ where
     cg.tail.fast_span = None;
     let mut ret = None;
     if !cg.tail.jumped && !true_val.is_never() {
+        clear_gc_read_roots(cg, gc_roots);
         super::accumulator::flush_self_tco_deferred(cg);
         ret = Some((emitters.emit_exit)(cg, true_val)?);
     } else if !cg.tail.jumped {
@@ -327,6 +379,7 @@ where
     cg.tail.jumped = false;
     cg.tail.fast_span = None;
     cg.start_block(&false_lbl);
+    clear_gc_read_roots(cg, gc_roots);
     let false_val = (emitters.lower_expr)(cg, plan.body_false)?;
     if false_val.is_never() {
         cg.emit("unreachable");
@@ -346,6 +399,7 @@ fn emit_slow_loop<R, L, E>(
     prep: &PreparedSelfTco,
     full_body: &Expr,
     slow_pre: &str,
+    gc_roots: &[String],
     emitters: &mut LoopEmitters<'_, L, E>,
 ) -> Result<Option<R>>
 where
@@ -354,6 +408,7 @@ where
 {
     let slow_hdr = cg.fresh_label();
     cg.start_block(slow_pre);
+    clear_gc_read_roots(cg, gc_roots);
     cg.emit(format!("br label %{slow_hdr}"));
     cg.enter_loop(&slow_hdr);
     cg.start_block(&slow_hdr);
