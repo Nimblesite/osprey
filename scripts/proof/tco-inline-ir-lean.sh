@@ -88,6 +88,7 @@ mutate() {
       in_main = /@main\(/
       in_l5 = 0
       done_mut = 0
+      flat_slot = ""
     }
     in_grow && /^L5:/ { in_l5 = 1 }
     in_main && !done_mut && fault == "leak-main-ys" && /call void @osp_release\(i8\* %r46\)/ {
@@ -99,7 +100,8 @@ mutate() {
     in_grow && in_l5 && !done_mut && fault == "double-free-grow" && /store i8\* null, i8\*\* %arc\.s1/ {
       changed++; done_mut = 1; next
     }
-    in_grow && !done_mut && fault == "drop-inline-flat-store" && /store i64 %r8, i64\* %r21/ {
+    in_grow && /= getelementptr i64, i64\* %r[0-9]+, i64 %r[0-9]+$/ { flat_slot = $1 }
+    in_grow && !done_mut && fault == "drop-inline-flat-store" && flat_slot != "" && $0 ~ ("^  store i64 %r[0-9]+, i64\\* " flat_slot "$") {
       changed++; done_mut = 1; next
     }
     fault == "leak-grow-append" && /^declare i8\* @osprey_list_append_take_owned_cursor\(/ {
