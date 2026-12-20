@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="254" viewBox="0 0 720 254" role="img" aria-labelledby="title">
+  <title id="title">One verified upstream SQLite release provides the header and the implementation</title>
+  <rect width="720" height="254" rx="18" fill="#102138"/>
+  <g fill="#203a54">
+    <rect x="20" y="26" width="280" height="80" rx="10"/>
+    <rect x="20" y="148" width="280" height="80" rx="10"/>
+    <rect x="425" y="26" width="275" height="80" rx="10"/>
+    <rect x="425" y="148" width="275" height="80" rx="10"/>
+  </g>
+  <path d="M313 80h97m-10-9 10 9-10 9M313 193h97m-10-9 10 9-10 9" fill="none" stroke="#73e1ce" stroke-width="3"/>
+  <g text-anchor="middle" font-family="system-ui,sans-serif" font-size="18" fill="#c6d9e9">
+    <text x="160" y="57">Upstream header</text><text x="160" y="179">Upstream source</text>
+    <text x="562" y="57">In your project</text><text x="562" y="179">In the build cache</text>
+    <g fill="#73e1ce"><text x="361" y="62">Match</text><text x="361" y="175">Compile</text><text x="562" y="133">Link with @link</text></g>
+    <g fill="#f5faff" font-family="monospace" font-size="20">
+      <text x="160" y="86">sqlite3.h</text><text x="160" y="208">sqlite3.c</text>
+      <text x="562" y="86">version.osp</text><text x="562" y="208">libdemo_sqlite.a</text>
+    </g>
+  </g>
+</svg>

@@ -12,6 +12,8 @@ A C ABI is the binary contract between a program and a library. It covers how fu
 
 ## Two host integrations
 
+![Osprey Native exchanges views and events with a platform host. The osprey-flutter host calls FerroUI for rendering and windows.](/assets/images/guides/abi-hosts.svg)
+
 ### Osprey Native
 
 An [Osprey Native](https://ospreynative.dev/) app describes its UI and state in Osprey. A host draws the UI and sends events back. The native bridge lets platform code and compiled Osprey call each other. For example, a Swift host can present a SwiftUI view and send button taps to the app. See the [host implementations](https://github.com/Nimblesite/osprey-native/tree/main/src/toolchain/hosts) and [host kits](https://github.com/Nimblesite/osprey-native/blob/main/docs/specs/applications/NativeHostKits.md).
@@ -25,6 +27,8 @@ An [Osprey Native](https://ospreynative.dev/) app describes its UI and state in 
 ## Fetch and link an upstream library
 
 This example builds SQLite from its official release and calls one C function from a native Osprey executable. It uses a private archive name so the linker cannot silently substitute a system SQLite.
+
+![Match the declaration in version.osp to sqlite3.h and compile sqlite3.c into libdemo_sqlite.a in the build cache.](/assets/images/guides/abi-sqlite.svg)
 
 1. Choose a release from the [SQLite download page](https://www.sqlite.org/download.html). Record the source URL and its published SHA3-256 digest together. This example pins 3.55.0. When updating, change the URL, digest and extracted directory together.
 2. From the project root, run the following in a shell with `curl`, `unzip`, OpenSSL 3 and a C toolchain. This recipe was tested on macOS. Keep `target/` in `.gitignore`. The build stops before extracting the archive if verification fails.
