@@ -92,6 +92,10 @@ regressions/basics/games/adventure_game.test.osp
 regressions/basics/games/adventure_game.test.ospml
 regressions/basics/games/space_trader.test.osp
 regressions/basics/games/space_trader.test.ospml
+regressions/basics/loops/fold_filter_fusion.test.osp
+regressions/basics/loops/fold_lift_file_scope_shadow.test.osp
+regressions/basics/loops/loop_record_spellings.test.osp
+regressions/basics/loops/loop_record_spellings.test.ospml
 regressions/basics/math/math_builtins.test.osp
 regressions/basics/math/math_builtins.test.ospml
 regressions/basics/memory/gc_string_list_traces_items.test.osp
