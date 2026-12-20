@@ -1,0 +1,28 @@
+// [IR-LEAN-SHORT-CIRCUIT] [OPT-TAIL-SHORT-CIRCUIT] (#565)
+// Emitted `--memory=arc` LLVM IR for tail self-calls behind `||`/`&&` and
+// short-circuit record equality (`structural_equals.rs`), verified via ir_lean
+// and Osprey's proof kernel: pure loops with zero self-recursion and zero heap
+// allocations, short-circuiting comparator that never loads later fields after
+// an earlier mismatch, universal ∀ theorems, and ownership-ledger soundness.
+
+type Triple = { a: int, b: int, c: int }
+
+fn allAbove(xs: List<int>, i: int, n: int, lo: int) =
+  i >= n || ((listGet(xs, i) ?: 0) > lo && allAbove(xs, wrapAdd(i, 1), n, lo))
+
+fn anyAbove(xs: List<int>, i: int, n: int, lo: int) =
+  i < n && ((listGet(xs, i) ?: 0) > lo || anyAbove(xs, wrapAdd(i, 1), n, lo))
+
+fn sameTriple(x: Triple, y: Triple) = structuralEquals(x, y)
+
+fn main() = {
+  let xs = listAppend(listAppend(List(), 5), 7)
+  let t1 = Triple { a: 1, b: 2, c: 3 }
+  let t2 = Triple { a: 1, b: 2, c: 3 }
+  let t3 = Triple { a: 1, b: 9, c: 3 }
+  let ok1 = match allAbove(xs, 0, 2, 3) { true => 1  false => 0 }
+  let ok2 = match anyAbove(xs, 0, 2, 4) { true => 2  false => 0 }
+  let ok3 = match sameTriple(t1, t2) { true => 4  false => 0 }
+  let ok4 = match sameTriple(t1, t3) { true => 8  false => 0 }
+  wrapAdd(wrapAdd(ok1, ok2), wrapAdd(ok3, ok4))
+}

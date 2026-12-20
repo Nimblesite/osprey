@@ -1,6 +1,6 @@
 {
-  "all": 7.95,
-  "ir": 45.10,
+  "all": 8.12,
+  "ir": 45.65,
   "ir_proved": [
     "src/osprey/examples/proof/safety/bounded_intervals (--memory=arc) :: __osp_13x626f756e6465645f70726f6f66_11x70726f6265436f76657273",
     "src/osprey/examples/proof/safety/bounded_intervals (--memory=arc) :: __osp_13x626f756e6465645f70726f6f66_8x70726f6265416464",
@@ -48,6 +48,11 @@
     "src/osprey/examples/proof/safety/loop_records.osp (--memory=arc) :: run$fold0$split",
     "src/osprey/examples/proof/safety/loop_records.osp (--memory=arc) :: step",
     "src/osprey/examples/proof/safety/loop_records.osp (--memory=arc) :: step$split",
+    "src/osprey/examples/proof/safety/short_circuit.osp (--memory=arc) :: allAbove",
+    "src/osprey/examples/proof/safety/short_circuit.osp (--memory=arc) :: anyAbove",
+    "src/osprey/examples/proof/safety/short_circuit.osp (--memory=arc) :: main",
+    "src/osprey/examples/proof/safety/short_circuit.osp (--memory=arc) :: osp.seq.Triple",
+    "src/osprey/examples/proof/safety/short_circuit.osp (--memory=arc) :: sameTriple",
     "src/osprey/examples/proof/safety/tco_and_inline.osp (--memory=arc) :: aliasFold",
     "src/osprey/examples/proof/safety/tco_and_inline.osp (--memory=arc) :: atHelper",
     "src/osprey/examples/proof/safety/tco_and_inline.osp (--memory=arc) :: checkPos",
