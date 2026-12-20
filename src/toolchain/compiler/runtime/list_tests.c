@@ -383,6 +383,58 @@ static void test_view_into(void) {
   CHECK(osprey_list_length(pre) == 100 && osprey_list_get(pre, 0) == 0);
 }
 
+/* [BUILTIN-LIST-CONCAT] Packed views concatenate without widening, and a
+   mixed concatenation widens without modifying the packed source. */
+enum { PACKED_LENGTH = 65, PACKED_SKIP = 7, PACKED_JOINED = 2 * PACKED_LENGTH - PACKED_SKIP };
+
+static void check_packed_join(OspreyList *packed, OspreyList *view) {
+  OspreyList *joined = osprey_list_concat(packed, view);
+  CHECK(osprey_list_length(joined) == PACKED_JOINED);
+  CHECK(osprey_list_byte_data(joined) != NULL);
+  for (int64_t i = 0; i < PACKED_JOINED; ++i) {
+    int64_t expected = i < PACKED_LENGTH ? i : i - PACKED_LENGTH + PACKED_SKIP;
+    CHECK(osprey_list_get(joined, i) == expected);
+  }
+  CHECK(osprey_list_int_equal(packed, packed));
+  CHECK(!osprey_list_int_equal(packed, joined));
+  CHECK(!osprey_list_int_equal(packed,
+      osprey_list_drop(joined, PACKED_LENGTH - PACKED_SKIP)));
+}
+
+static void check_mixed_join(OspreyList *packed, OspreyList *wide) {
+  OspreyList *mixed[] = {osprey_list_concat(wide, packed), osprey_list_concat(packed, wide)};
+  for (size_t k = 0; k < sizeof mixed / sizeof mixed[0]; ++k) {
+    CHECK(osprey_list_length(mixed[k]) == 2 * PACKED_LENGTH);
+    CHECK(osprey_list_byte_data(mixed[k]) == NULL);
+    for (int64_t i = 0; i < 2 * PACKED_LENGTH; ++i) {
+      CHECK(osprey_list_get(mixed[k], i) == i % PACKED_LENGTH);
+    }
+  }
+}
+
+static void check_packed_cursor(OspreyList *view) {
+  OspreyListCursor at = {0};
+  for (int64_t i = 0; i < PACKED_LENGTH - PACKED_SKIP; ++i) {
+    int64_t value = -1;
+    CHECK(osprey_list_read_chunk(view, i, &value, &at) == 1);
+    CHECK(value == i + PACKED_SKIP && at.slots == NULL && at.count == 0);
+  }
+}
+
+static void test_packed_and_wide_concatenation(void) {
+  unsigned char *bytes;
+  OspreyList *packed = osprey_list_byte_buffer(PACKED_LENGTH, &bytes);
+  for (size_t i = 0; i < PACKED_LENGTH; ++i) bytes[i] = (unsigned char)i;
+  OspreyList *wide = make_range_list(0, PACKED_LENGTH);
+  OspreyList *view = osprey_list_drop(packed, PACKED_SKIP);
+  CHECK(osprey_list_int_equal(packed, wide));
+  CHECK(!osprey_list_int_equal(wide, make_range_list(1, PACKED_LENGTH)));
+  check_packed_join(packed, view);
+  check_mixed_join(packed, wide);
+  check_packed_cursor(view);
+  CHECK(osprey_list_int_equal(packed, wide));
+}
+
 void run_list_tests(void) {
   test_empty_singleton();
   test_null_arguments();
@@ -391,6 +443,7 @@ void run_list_tests(void) {
   test_view_into();
   test_view_derived_ops();
   test_concat_matrix();
+  test_packed_and_wide_concatenation();
   test_alias_during_append();
   test_sort_singleton_alias_during_append();
   test_mixed_prepend_append_sharing();
