@@ -308,6 +308,25 @@ static void t_mid_loop_sharing_clears_owned_spine(void) {
   check_tagged_run(list, 0, 160, 0);
 }
 
+__attribute__((noinline)) static OspreyList *make_detached_view_gc(void) {
+  OspreyList *base = NULL;
+  (void)build_made_scalars(osprey_list_empty(), 100, 700, &base);
+  return osprey_list_view(base, 25);
+}
+
+// [GC-TRACE-CONSERVATIVE] Under GC, osprey_list_view must trace its root/tail
+// nodes even after the parent list header goes out of scope.
+static void t_view_traces_nodes_under_gc(void) {
+  OspreyList *view = make_detached_view_gc();
+  scrub_stack();
+  churn();
+  scrub_stack();
+  osp_collect();
+  osp_collect();
+  CHECK(osprey_list_length(view) == 75);
+  check_tagged_run(view, 0, 75, 725);
+}
+
 int main(void) {
   osp_mem_boot();
   (void)osprey_list_empty();
@@ -319,6 +338,7 @@ int main(void) {
   t_made_append_reuses_owned_spine_under_gc();
   t_owned_spine_spares_all_sharers();
   t_mid_loop_sharing_clears_owned_spine();
+  t_view_traces_nodes_under_gc();
   t_string_length_refuses_what_is_no_string();
   t_string_length_is_the_owned_length();
   t_string_length_follows_the_entry();

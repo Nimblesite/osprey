@@ -55,6 +55,39 @@ static void test_alias_during_append(void) {
   }
 }
 
+// [BUILTIN-LIST-SORT] Aliasing a singleton via listSort(n < 2) must revoke
+// owned-tail/spine mutation so subsequent append_take_owned never corrupts it (#617).
+static void test_sort_singleton_alias_during_append(void) {
+  OspreyList *made = NULL;
+  OspreyList *list = osprey_list_append_take_owned(osprey_list_empty(), 42, 0, &made);
+  OspreyList *sorted = osprey_list_sort(list);
+  for (int64_t i = 1; i <= 40; ++i)
+    list = osprey_list_append_take_owned(list, 100 + i, 0, &made);
+  CHECK(osprey_list_length(sorted) == 1 && osprey_list_get(sorted, 0) == 42);
+  CHECK(osprey_list_length(list) == 41 && osprey_list_get(list, 0) == 42);
+  for (int64_t i = 1; i <= 40; ++i) CHECK(osprey_list_get(list, i) == 100 + i);
+}
+
+// [BUILTIN-LIST-PREPEND] [BUILTIN-LIST-APPEND] Mixing prepend_take_owned and
+// append_take_owned on one `made` slot must never mutate a shared tail or front (#617).
+static void test_mixed_prepend_append_sharing(void) {
+  OspreyList *base = make_range_list(0, 40), *made = NULL;
+  OspreyList *p = osprey_list_prepend_take_owned(base, -1, 0, &made);
+  OspreyList *q = osprey_list_append_take_owned(p, 999, 0, &made);
+  CHECK(q != p && osprey_list_length(p) == 41 && osprey_list_length(q) == 42);
+  CHECK(osprey_list_get(p, 0) == -1 && osprey_list_get(q, 41) == 999);
+  check_range(base, 0, 40);
+  OspreyList *pre = osprey_list_empty();
+  for (int64_t i = 39; i >= 0; --i) pre = osprey_list_prepend_of(pre, i, 0);
+  made = NULL;
+  OspreyList *a = osprey_list_append_take_owned(pre, 777, 0, &made);
+  OspreyList *b = osprey_list_prepend_take_owned(a, -77, 0, &made);
+  CHECK(b != a && osprey_list_length(a) == 41 && osprey_list_length(b) == 42);
+  CHECK(osprey_list_get(a, 0) == 0 && osprey_list_get(a, 40) == 777);
+  CHECK(osprey_list_get(b, 0) == -77 && osprey_list_get(b, 41) == 777);
+  check_range(pre, 0, 40);
+}
+
 /* Tests ------------------------------------------------------------ */
 static void test_empty_singleton(void) {
   OspreyList *e = osprey_list_empty();
@@ -359,6 +392,8 @@ void run_list_tests(void) {
   test_view_derived_ops();
   test_concat_matrix();
   test_alias_during_append();
+  test_sort_singleton_alias_during_append();
+  test_mixed_prepend_append_sharing();
   test_reverse();
   test_prepend();
   test_prepend_deep();

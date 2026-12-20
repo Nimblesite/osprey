@@ -256,7 +256,7 @@ _test_compiler_proofs: $(PROOF_BATCH_TARGETS)
 # verification of emitted ownership, Perceus ARC runtime, ARC codegen, checked
 # arithmetic safety, and fiber lifetime code (requires mlir-translate & mlir-opt).
 # One target per gate, so CI splits them over jobs: make _test_gate_arc-ir-lean.
-IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean host-rules-ir-lean process-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean tco-inline-ir-lean
+IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean host-rules-ir-lean process-rules-ir-lean list-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean tco-inline-ir-lean
 .PHONY: $(IR_LEAN_GATES:%=_test_gate_%)
 _test_ir_lean_proofs: $(IR_LEAN_GATES:%=_test_gate_%)
 _test_gate_ir-lean: $(PROOF_BATCH_TARGETS)
@@ -269,6 +269,8 @@ _test_gate_host-rules-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/host-rules-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_process-rules-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/process-rules-ir-lean.sh "$(abspath $(BIN))"
+_test_gate_list-rules-ir-lean: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/list-rules-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_arc-codegen-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/arc-codegen-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_safety-ir-lean: $(PROOF_BATCH_TARGETS)

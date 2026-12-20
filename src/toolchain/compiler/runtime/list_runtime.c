@@ -7,27 +7,16 @@
 #include <string.h>
 
 /*
- * Immutable bitmapped vector trie for List<T>. Reference design: Clojure
- * PersistentVector (Phil Bagwell, "Ideal Hash Trees", 2000).
- *
- * - 32-way branching (5 bits per level).
- * - "Tail" optimisation: the last partial 32-element chunk lives outside the
- *   tree, giving amortised O(1) append and O(1) length.
- * - Memory: reference-counted per node AND per element under the ARC backend,
- *   so a dead list reclaims its skeleton and drops the elements it owned while
- *   every version still sharing a node keeps it alive; a no-op under the
- *   default/tracing backends. Path-copying still never mutates a published
- *   node. Conventions: collection_runtime.h. [GC-ARC-PERCEUS].
- *
- * Implements [TYPE-LIST], [TYPE-LIST-OPS] from docs/specs/language/0004-TypeSystem.md.
- *
- * Backs the list builtins of docs/specs/runtime/0012-Built-InFunctions.md — [BUILTIN-LIST],
- * [BUILTIN-LIST-GET], [BUILTIN-LIST-APPEND] and [BUILTIN-COLLECTION-LENGTH].
- * The builder, whole-list rebuilds (concat, reverse, sort) and the iterator are in
- * list_rebuild.c; the node layout both files share is list_trie.h.
+ * Immutable 32-way bitmapped vector trie for List<T> (Bagwell / Clojure
+ * PersistentVector): tail optimisation for amortised O(1) append/length,
+ * node+element ARC refcounting under [GC-ARC-PERCEUS], [TYPE-LIST],
+ * [TYPE-LIST-OPS], [BUILTIN-LIST], [BUILTIN-LIST-GET], [BUILTIN-LIST-APPEND],
+ * [BUILTIN-COLLECTION-LENGTH]. Builder/rebuilds live in list_rebuild.c; shared
+ * layout in list_trie.h.
  */
 
 #include "list_trie.h"
+#include "list_rules_def.h"
 
 _Static_assert(sizeof(OspreyList) <= 56, "OspreyList exceeds stack view slot");
 _Static_assert(offsetof(OspreyList, length) == 0,
@@ -72,41 +61,21 @@ static OspreyList *widen_insert(OspreyList *list, int64_t value, int prepend) {
   return prepend ? result : osprey_list_append_take_owned(result, value, 0, &made);
 }
 
-int64_t osprey_list_length(OspreyList *l) {
-  if (l == NULL) {
-    return 0;
-  }
-  return l->length;
-}
+int64_t osprey_list_length(OspreyList *l) { return l ? l->length : 0; }
 
-int osprey_list_elem_managed(OspreyList *l) {
-  return (l == NULL) ? 0 : l->elem_managed;
-}
+int osprey_list_elem_managed(OspreyList *l) { return l ? l->elem_managed : 0; }
+int osprey_list_in_bounds(OspreyList *l, int64_t i) { return (l != NULL && i >= 0 && i < l->length) ? 1 : 0; }
 
-int osprey_list_in_bounds(OspreyList *l, int64_t i) {
-  if (l == NULL) {
-    return 0;
-  }
-  return (i >= 0 && i < l->length) ? 1 : 0;
-}
+/* PHYSICAL index where the tail chunk starts (public API speaks logical indices). */
+static int64_t tail_offset(OspreyList *l) { return l->offset + l->length - (int64_t)l->tail_count; }
 
-/* PHYSICAL index where the tail chunk starts (all tree arithmetic below is
-   physical; only the public API speaks logical indices). */
-static int64_t tail_offset(OspreyList *l) {
-  return l->offset + l->length - (int64_t)l->tail_count;
-}
-
-/* Whether PHYSICAL index `j`, already known to lie before the tail chunk, is
-   in the block `front` stands in for. */
+/* Whether PHYSICAL index `j`, before the tail chunk, is in `front`'s block. */
 static int in_front(OspreyList *l, int64_t j) {
-  return l->front != NULL &&
-         (j >> OSPREY_LIST_BITS) == (l->offset >> OSPREY_LIST_BITS);
+  return l->front != NULL && (j >> OSPREY_LIST_BITS) == (l->offset >> OSPREY_LIST_BITS);
 }
 
 static inline int list_try_get_inline(OspreyList *l, int64_t i, int64_t *out) {
-  if (l == NULL || i < 0 || i >= l->length) {
-    return 0;
-  }
+  if (l == NULL || i < 0 || i >= l->length) return 0;
   if (l->shift == OSP_LIST_BYTES) {
     *out = osprey_list_byte_data(l)[i];
     return 1;
@@ -117,11 +86,8 @@ static inline int list_try_get_inline(OspreyList *l, int64_t i, int64_t *out) {
   return 1;
 }
 
-/* Single-call bounds-checked extraction (#520): writes a BORROWED element to
- * `*out` and returns 1 when `0 <= i < l->length`, else 0. */
-int osprey_list_try_get(OspreyList *l, int64_t i, int64_t *out) {
-  return list_try_get_inline(l, i, out);
-}
+/* Single-call bounds-checked extraction (#520): BORROWED element to `*out`, 1 iff in range. */
+int osprey_list_try_get(OspreyList *l, int64_t i, int64_t *out) { return list_try_get_inline(l, i, out); }
 
 /* Extraction hands back a BORROWED element: the list keeps its reference, so
  * every reader must keep the source alive and dup before storing it elsewhere.
@@ -161,17 +127,19 @@ static OspreyList *prepend_covered(OspreyList *h, int64_t j, int64_t v) {
   int em = h->elem_managed;
   int64_t off = tail_offset(h);
   OspreyListNode *tail = h->tail, *front = h->front;
-  if (j >= off) {
+  bool into_tail = j >= off;
+  if (into_tail) {
     tail = replace_path(tail, 0, 0, j - off, v, em);
   } else {
     front = replace_path(front, 0, 0, j, v, em);
   }
-  /* Whatever was not copied is aliased into a second header. */
   osp_retain_body(h->root);
   if (tail == h->tail) osp_retain_body(tail);
   if (front == h->front) osp_retain_body(front);
-  return alloc_list(h->length + 1, h->shift, h->tail_count, h->root, tail, j, em,
-                    front);
+  OspreyList *next = alloc_list(h->length + 1, h->shift, h->tail_count, h->root,
+                                tail, j, em, front);
+  osp_list_set_own(next, osp_list_own_after_prepend(false, into_tail));
+  return next;
 }
 
 /* Open room before physical index 0 of `h`, a by-value header copy: a tree one
@@ -229,23 +197,22 @@ static OspreyList *prepend_new_front(OspreyList h, int64_t v) {
   int64_t j = h.offset - 1;
   OspreyListNode *front = replace_path(tree_leaf(&h, j), 0, 0, j, v, em);
   osp_retain_body(h.tail);
-  return alloc_list(h.length + 1, h.shift, h.tail_count, root, h.tail, j, em,
-                    front);
+  OspreyList *next = alloc_list(h.length + 1, h.shift, h.tail_count, root,
+                                h.tail, j, em, front);
+  osp_list_set_own(next, osp_list_own_after_prepend(false, false));
+  return next;
 }
 
-/* Amortised O(1): `v` goes into the slot before the first element, in the tail
-   chunk or the front chunk when one covers it, so most prepends copy a single
-   leaf; one in 32 path-copies the full front chunk into the tree. A view's
-   trimmed front is reused. `v` is TRANSFERRED. Because drop is an O(1) view
-   too, cons-style `[head, ...tail]` rebuilding is linear. */
 OspreyList *osprey_list_prepend_of(OspreyList *l, int64_t v, int em) {
   if (osprey_list_byte_data(l)) return widen_insert(l, v, 1);
   if (l == NULL || l->length == 0) {
     /* Place the first prepended element at slot 31 so prepends 2..32 fill
      * slots 30..0 in place without allocating an extra root and front node. */
-    return alloc_list(1, 0, OSPREY_LIST_BRANCH, NULL,
-                      leaf_at(OSPREY_LIST_MASK, v, em), OSPREY_LIST_MASK, em,
-                      NULL);
+    OspreyList *fresh = alloc_list(1, 0, OSPREY_LIST_BRANCH, NULL,
+                                   leaf_at(OSPREY_LIST_MASK, v, em),
+                                   OSPREY_LIST_MASK, em, NULL);
+    osp_list_set_own(fresh, osp_list_own_after_prepend(true, true));
+    return fresh;
   }
   osp_list_share_spine(l);
   OspreyList h = {0};
@@ -288,29 +255,27 @@ OspreyList *osprey_list_append_of(OspreyList *l, int64_t v, int em) {
   if (osprey_list_byte_data(l)) return widen_insert(l, v, 0);
   if (l == NULL || l->length == 0) {
     OspreyList *fresh = alloc_list(1, 0, 1, NULL, leaf_of(v, em), 0, em, NULL);
-    atomic_store_explicit(&fresh->owned_spine, 1, memory_order_relaxed);
+    osp_list_set_own(fresh, osp_list_own_after_append(true, false));
     return fresh;
   }
-  /* Room in the tail? Slots from tail_count on are always zero (a chunk fills
-     left to right), so no element is overwritten here. */
   if (l->tail_count < OSPREY_LIST_BRANCH) {
     OspreyListNode *new_tail = replace_slot(l->tail, node_layout(0, em),
                                             l->tail_count, l->tail_count, v);
     osp_list_share_spine(l);
     osp_retain_body(l->root);
     osp_retain_body(l->front);
-    return alloc_list(l->length + 1, l->shift, l->tail_count + 1, l->root,
-                      new_tail, l->offset, em, l->front);
+    OspreyList *next = alloc_list(l->length + 1, l->shift, l->tail_count + 1, l->root,
+                                  new_tail, l->offset, em, l->front);
+    osp_list_set_own(next, osp_list_own_after_append(false, false));
+    return next;
   }
-  /* Tail is full. Push it into the tree; new tail = [v]. grow_root allocates a
-     fresh right spine unshared with any other header (#617). */
   osp_list_share_spine(l);
   int32_t new_shift = l->shift;
   OspreyListNode *new_root = grow_root(l, &new_shift);
   osp_retain_body(l->front);
   OspreyList *grown = alloc_list(l->length + 1, new_shift, 1, new_root,
                                  leaf_of(v, em), l->offset, em, l->front);
-  atomic_store_explicit(&grown->owned_spine, 1, memory_order_relaxed);
+  osp_list_set_own(grown, osp_list_own_after_append(false, true));
   return grown;
 }
 
@@ -325,7 +290,7 @@ static int solely_owned(OspreyList *l, OspreyListNode *chunk) {
 
 /* Move `v` into `slot`, which lies outside every live list: a stale element a
    trimmed view left there is the chunk's to release. */
-static void fill_slot(int64_t *slot, int64_t v, int em) {
+static inline void fill_slot(int64_t *slot, int64_t v, int em) {
   int64_t stale = *slot;
   *slot = v;
   release_elem(stale, em);
@@ -357,24 +322,18 @@ OspreyList *osprey_list_prepend_take(OspreyList *l, int64_t v, int em) {
   return grown;
 }
 
-/* Whether `l` is the list a loop's last insert made, of element kind `em`. The
-   compiler proved nothing else holds that list, so no owner is counted. */
-static int made_last(OspreyList *l, int em, OspreyList *const *made) {
-  return l != NULL && l == *made && em == l->elem_managed && l->shift != OSP_LIST_BYTES &&
-         atomic_load_explicit(&l->owned_spine, memory_order_relaxed) >= 0;
-}
-
 OspreyList *osprey_list_prepend_take_owned(OspreyList *l, int64_t v, int em, OspreyList **made) {
-  OspreyListNode *chunk = made_last(l, em, made) ? front_room(l) : NULL;
-  if (chunk != NULL) return fill_front(l, chunk, v);
+  if (l != NULL) {
+    OspreyListNode *chunk = front_room(l);
+    if (osp_list_can_fill_front(l == *made, em == l->elem_managed,
+                                l->shift != OSP_LIST_BYTES, osp_list_get_own(l),
+                                chunk != NULL, chunk == l->tail)) {
+      return fill_front(l, chunk, v);
+    }
+  }
   return *made = osprey_list_prepend_take(l, v, em);
 }
 
-/* The tree slot `l`'s full tail chunk moves into, or NULL when it has none: the
-   tree must grow a level first, or a node on the way has another owner.
-   *level is the slot's height above the leaves. When `owned_spine` is set, the
-   caller proved `l` is sole owner and every internal node on its right spine
-   belongs solely to `l`, so no per-node RC probe is needed (#617). */
 static int64_t *tail_room(OspreyList *l, int32_t *level, int owned_spine) {
   int64_t j = tail_offset(l);
   OspreyListNode *node = l->root;
@@ -403,8 +362,10 @@ static int append_chunk(OspreyList *l, int64_t v, int owned_spine) {
 }
 
 /* Write `v` after the last element of `l`, whose tail chunk has room. */
-static OspreyList *fill_tail(OspreyList *l, int64_t v) {
-  fill_slot(&l->tail->slots[l->tail_count++], v, l->elem_managed);
+static inline OspreyList *fill_tail(OspreyList *l, int64_t v, int em) {
+  int32_t tc = l->tail_count;
+  fill_slot(&l->tail->slots[tc], v, em);
+  l->tail_count = tc + 1;
   l->length++;
   return l;
 }
@@ -412,7 +373,7 @@ static OspreyList *fill_tail(OspreyList *l, int64_t v) {
 /* osprey_list_append_of on a list the caller gives up. */
 OspreyList *osprey_list_append_take(OspreyList *l, int64_t v, int em) {
   if (l != NULL && l->length > 0 && em == l->elem_managed && solely_owned(l, l->tail)) {
-    if (l->tail_count < OSPREY_LIST_BRANCH) return fill_tail(l, v);
+    if (l->tail_count < OSPREY_LIST_BRANCH) return fill_tail(l, v, em);
     if (append_chunk(l, v, 0)) return l;
   }
   OspreyList *grown = osprey_list_append_of(l, v, em);
@@ -420,12 +381,37 @@ OspreyList *osprey_list_append_take(OspreyList *l, int64_t v, int em) {
   return grown;
 }
 
-OspreyList *osprey_list_append_take_owned(OspreyList *l, int64_t v, int em, OspreyList **made) {
-  if (made_last(l, em, made)) {
-    if (l->tail_count < OSPREY_LIST_BRANCH) return fill_tail(l, v);
-    if (atomic_load_explicit(&l->owned_spine, memory_order_relaxed) == 1 && append_chunk(l, v, 1)) return l;
+/* Cold path (managed elements, chunk boundary, or shared header) kept
+   out-of-line so scalar fast-path appends stay a leaf with zero spills (#617). */
+static __attribute__((noinline)) OspreyList *
+append_take_owned_slow(OspreyList *l, int64_t v, int em, OspreyList **made) {
+  if (l != NULL && l == *made && em == l->elem_managed && l->shift != OSP_LIST_BYTES) {
+    int64_t own = osp_list_get_own(l);
+    if (l->tail_count < OSPREY_LIST_BRANCH) {
+      if (own >= OSP_LIST_OWN_TAIL) return fill_tail(l, v, em);
+    } else if (osp_list_can_append_chunk(true, true, true, own, l->tail_count) &&
+               append_chunk(l, v, 1)) {
+      return l;
+    }
   }
   return *made = osprey_list_append_take(l, v, em);
+}
+
+/* Byte lists always have owned_spine == OSP_LIST_OWN_SHARED (0), so
+   own >= OSP_LIST_OWN_TAIL implies l->shift != OSP_LIST_BYTES and l->tail != NULL. */
+OspreyList *osprey_list_append_take_owned(OspreyList *l, int64_t v, int em, OspreyList **made) {
+  if (__builtin_expect(l != NULL && l == *made && em == 0, 1)) {
+    int32_t tc = l->tail_count;
+    if (__builtin_expect(tc < OSPREY_LIST_BRANCH && l->elem_managed == 0 &&
+                             osp_list_get_own(l) >= OSP_LIST_OWN_TAIL,
+                         1)) {
+      l->tail->slots[tc] = v;
+      l->tail_count = tc + 1;
+      l->length++;
+      return l;
+    }
+  }
+  return append_take_owned_slow(l, v, em, made);
 }
 
 /* Drop the first `n` elements as an O(1) VIEW: a fresh header sharing `l`'s
@@ -450,34 +436,34 @@ OspreyList *osprey_list_drop(OspreyList *l, int64_t n) {
                     l->offset + n, l->elem_managed, front);
 }
 
+static void set_view_fields(OspreyList *dst, OspreyList *l, int64_t len, int32_t shift,
+                            int32_t tc, OspreyListNode *root, OspreyListNode *tail,
+                            OspreyListNode *front, int64_t off, int32_t em) {
+  dst->length = len;
+  dst->shift = shift;
+  dst->tail_count = tc;
+  dst->root = root;
+  dst->tail = tail;
+  dst->front = front;
+  dst->offset = off;
+  dst->elem_managed = em;
+  if (dst == l) osp_list_set_own(dst, OSP_LIST_OWN_SHARED);
+  else atomic_init(&dst->owned_spine, OSP_LIST_OWN_SHARED);
+}
+
 /* Populate `dst` as a non-owning view over `l` after its first `n` elements.
  * Alias-safe when `dst == l` (self-TCO borrowed-view loops). */
 OspreyList *osprey_list_view_into(OspreyList *dst, OspreyList *l, int64_t n) {
   int64_t skip = n < 0 ? 0 : n;
   if (l == NULL || skip >= l->length) {
-    dst->length = 0;
-    dst->shift = 0;
-    dst->tail_count = 0;
-    dst->root = NULL;
-    dst->tail = NULL;
-    dst->front = NULL;
-    dst->offset = 0;
-    dst->elem_managed = l ? l->elem_managed : 0;
-    atomic_init(&dst->owned_spine, 0);
+    set_view_fields(dst, l, 0, 0, 0, NULL, NULL, NULL, 0, l ? l->elem_managed : 0);
     return dst;
   }
   int64_t new_offset = l->offset + skip;
   OspreyListNode *front = in_front(l, new_offset) ? l->front : NULL;
   osp_list_share_spine(l);
-  dst->length = l->length - skip;
-  dst->shift = l->shift;
-  dst->tail_count = l->tail_count;
-  dst->root = l->root;
-  dst->tail = l->tail;
-  dst->front = front;
-  dst->offset = new_offset;
-  dst->elem_managed = l->elem_managed;
-  atomic_init(&dst->owned_spine, 0);
+  set_view_fields(dst, l, l->length - skip, l->shift, l->tail_count, l->root,
+                  l->tail, front, new_offset, l->elem_managed);
   return dst;
 }
 
@@ -491,6 +477,12 @@ OspreyList *osprey_list_view(OspreyList *l, int64_t n) {
   if (l == NULL || skip >= l->length) {
     return osprey_list_empty();
   }
-  OspreyList *view = alloc_trie_storage(sizeof(*view), OSP_MEM_RAW, 0);
+#ifdef OSP_GC_SHIM_H
+  /* Under tracing GC a view must stay traced so root/tail/front survive if l dies. */
+  int64_t layout = LIST_HDR_LAYOUT;
+#else
+  int64_t layout = OSP_MEM_RAW;
+#endif
+  OspreyList *view = alloc_trie_storage(sizeof(*view), layout, 0);
   return osprey_list_view_into(view, l, skip);
 }

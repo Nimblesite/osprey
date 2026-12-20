@@ -313,6 +313,7 @@ static void list_sort_range(OspreyList *l, int64_t *src, int64_t *scratch,
 OspreyList *osprey_list_sort(OspreyList *l) {
   int64_t n = osprey_list_length(l);
   if (n < 2) {
+    osp_list_share_spine(l);
     osp_retain(l); /* alias return: +1 to the caller (see concat) */
     return (OspreyList *)l;
   }

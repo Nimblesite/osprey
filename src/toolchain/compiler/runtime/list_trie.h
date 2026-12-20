@@ -9,6 +9,7 @@
  */
 
 #include "collection_runtime.h"
+#include "list_rules.h"
 #include "memory_hooks.h"
 #include "memory_refused.h"
 
@@ -86,9 +87,8 @@ struct OspreyList {
   int64_t offset;
   /* 1 when the element slots hold managed pointers, 0 for scalars. */
   int32_t elem_managed;
-  /* -1 once shared, 0 for a private header, 1 when every internal node along the right spine of `root` was freshly
-   * allocated for this header and has never been shared with another header.
-   * Fits in the 4-byte tail padding so sizeof(OspreyList) remains 56 (#617). */
+  /* Ownership level from list_rules.h: 0 = SHARED (fail-closed), 1 = FRONT,
+   * 2 = TAIL, 3 = SPINE. Fits in the 4-byte tail padding (sizeof == 56) (#617). */
   _Atomic int32_t owned_spine;
 };
 
@@ -185,16 +185,27 @@ static inline OspreyList *alloc_list(int64_t length, int32_t shift, int32_t tail
   l->front = front;
   l->offset = offset;
   l->elem_managed = elem_managed;
-  atomic_init(&l->owned_spine, 0);
+  atomic_init(&l->owned_spine, OSP_LIST_OWN_SHARED);
   return l;
 }
 
-/* Any operation that aliases `l` or its `root` into another header revokes
- * sole right-spine ownership so no later in-place chunk append can mutate a
- * shared internal node (#617). Guarded read avoids dirtying immutable empty. */
+static inline int64_t osp_list_get_own(const OspreyList *l) {
+  return (int64_t)atomic_load_explicit(&l->owned_spine, memory_order_relaxed);
+}
+
+static inline void osp_list_set_own(OspreyList *l, int64_t own) {
+  atomic_store_explicit(&l->owned_spine, (int32_t)own, memory_order_relaxed);
+}
+
+/* Any operation that aliases `l` or its nodes revokes in-place ownership via
+ * the proved rule so no later take_owned can mutate shared state (#617). */
 static inline void osp_list_share_spine(OspreyList *l) {
-  if (l != NULL && l->length && atomic_load_explicit(&l->owned_spine, memory_order_relaxed) >= 0)
-    atomic_store_explicit(&l->owned_spine, -1, memory_order_relaxed);
+  if (l != NULL && l->length) {
+    int64_t own = osp_list_get_own(l);
+    if (own != OSP_LIST_OWN_SHARED) {
+      osp_list_set_own(l, osp_list_own_after_share(own));
+    }
+  }
 }
 
 /* Insert the tail chunk at `level`, path-copying as it descends; returns the
