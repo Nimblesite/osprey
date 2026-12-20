@@ -285,13 +285,16 @@ fn spawn_argv_exercises_all_stdio_modes_cwd_excl_and_kill() -> Result<(), String
         .map_err(|e| format!("write spawnArgv probe: {e}"))?;
 
         let stdout = run_osprey(&prog, memory)?;
-        assert!(
-            stdout.contains(&format!("OUT:{}", canonical_dir.display())),
-            "{memory}: missing cwd pipe output in:\n{stdout}"
-        );
-        assert!(
-            stdout.contains("SUMMARY:0,refused-excl,0,0,bad-mode-refused,-9"),
-            "{memory}: unexpected summary in:\n{stdout}"
+        assert_eq!(
+            stdout
+                .lines()
+                .filter(|line| !line.is_empty())
+                .collect::<Vec<_>>(),
+            [
+                format!("OUT:{}", canonical_dir.display()),
+                "SUMMARY:0,refused-excl,0,0,bad-mode-refused,-9".to_owned(),
+            ],
+            "{memory}"
         );
         assert_eq!(
             fs::read_to_string(&out_file).map_err(|e| format!("read out file: {e}"))?,
@@ -306,5 +309,172 @@ fn spawn_argv_exercises_all_stdio_modes_cwd_excl_and_kill() -> Result<(), String
     }
 
     drop(fs::remove_dir_all(&dir));
+    Ok(())
+}
+
+// [BUILTIN-PROCESS-SPAWN-ARGV] Every legal combination independently directs
+// stdin, stdout and stderr. Pipe callbacks may split bytes across chunks.
+const STDIO_PROBE_SOURCE: &str = r#"
+fn event(_pid, kind, data) = print("${kind}=${data}")
+
+fn probe(cwd: string, modes: List<string>) = match spawnArgv(
+    "sh", ["-c", "cat; printf OUT; printf ERR >&2"], cwd, modes, event
+) {
+    Success { value: h } => {
+        let code = awaitProcess(h)
+        cleanupProcess(h)
+        print("status=${code}")
+    }
+    Error { message: m } => print("ERROR=${m}")
+}
+"#;
+
+const STDIO_ML_SOURCE: &str = r#"
+event (_pid, kind, data) = print "${kind}=${data}"
+
+probe (cwd, modes) =
+    match spawnArgv ("sh", ["-c", "cat; printf OUT; printf ERR >&2"], cwd, modes, event)
+        Success h =>
+            code = awaitProcess h
+            cleanupProcess h
+            print "status=${code}"
+        Error m => print "ERROR=${m}"
+
+main () =
+"#;
+
+const STDIN_MODES: [&str; 2] = ["null", "<input"];
+const STDOUT_MODES: [&str; 3] = ["null", "pipe", ">out"];
+const STDERR_MODES: [&str; 3] = ["null", "pipe", ">err"];
+
+fn stream_cases() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
+    STDIN_MODES.into_iter().flat_map(|input| {
+        STDOUT_MODES.into_iter().flat_map(move |output| {
+            STDERR_MODES
+                .into_iter()
+                .map(move |error| (input, output, error))
+        })
+    })
+}
+
+fn stream_arg(mode: &str, dir: &Path, suffix: &str) -> String {
+    match mode.strip_prefix(['<', '>']) {
+        Some(file) => {
+            let prefix = if mode.starts_with('<') { '<' } else { '>' };
+            format!("{prefix}{}{suffix}", dir.join(file).display())
+        }
+        None => mode.to_owned(),
+    }
+}
+
+fn stream_program(cwd: &Path, flavor: &str) -> String {
+    use std::fmt::Write as _;
+    let ml = flavor == "ospml";
+    let mut source = if ml {
+        STDIO_ML_SOURCE.to_owned()
+    } else {
+        format!("{STDIO_PROBE_SOURCE}\nfn main() = {{\n")
+    };
+    for (i, (input, output, error)) in stream_cases().enumerate() {
+        let suffix = i.to_string();
+        let input = stream_arg(input, cwd, "");
+        let out = stream_arg(output, cwd, &suffix);
+        let err = stream_arg(error, cwd, &suffix);
+        let (apply, print) = if ml {
+            ("probe ", "print ")
+        } else {
+            ("probe", "print(")
+        };
+        let print_end = if ml { "" } else { ")" };
+        let _written = writeln!(
+            source,
+            "    {print}\"case={i}\"{print_end}\n    {apply}(\"{}\", [\"{input}\", \"{out}\", \"{err}\"])",
+            cwd.display()
+        );
+    }
+    if !ml {
+        source.push_str("}\n");
+    }
+    source
+}
+
+fn check_stream(
+    output: &str,
+    mode: &str,
+    kind: &str,
+    bytes: &str,
+    path: &Path,
+) -> Result<(), String> {
+    let observed: String = output
+        .lines()
+        .filter_map(|line| line.strip_prefix(kind))
+        .collect();
+    let expected = if mode == "pipe" { bytes } else { "" };
+    assert_eq!(observed, expected, "{} {mode} callback", path.display());
+    if mode.starts_with('>') {
+        assert_eq!(
+            fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?,
+            bytes
+        );
+    } else {
+        assert!(!path.exists(), "{} unexpectedly created", path.display());
+    }
+    Ok(())
+}
+
+fn check_stream_cases(stdout: &str, dir: &Path) -> Result<(), String> {
+    let mut observed = stdout.split("case=");
+    assert_eq!(observed.next(), Some(""));
+    for (i, (input, output, error)) in stream_cases().enumerate() {
+        let case = observed.next().ok_or_else(|| format!("missing case {i}"))?;
+        let body = case
+            .strip_prefix(&format!("{i}\n"))
+            .ok_or_else(|| format!("expected case {i}: {case}"))?;
+        let payload = body
+            .strip_suffix("3=0\nstatus=0\n")
+            .ok_or_else(|| format!("case {i} did not exit cleanly: {body}"))?;
+        assert!(
+            payload
+                .lines()
+                .all(|line| line.starts_with("1=") || line.starts_with("2=")),
+            "case {i}: {payload}"
+        );
+        check_stream(
+            payload,
+            output,
+            "1=",
+            if input == "<input" { "INOUT" } else { "OUT" },
+            &dir.join(format!("out{i}")),
+        )?;
+        check_stream(payload, error, "2=", "ERR", &dir.join(format!("err{i}")))?;
+    }
+    assert_eq!(observed.next(), None);
+    Ok(())
+}
+
+#[test]
+fn spawn_argv_checks_all_eighteen_stream_combinations() -> Result<(), String> {
+    for flavor in ["osp", "ospml"] {
+        check_stream_flavor(flavor)?;
+    }
+    Ok(())
+}
+
+fn check_stream_flavor(flavor: &str) -> Result<(), String> {
+    for memory in ["gc", "arc"] {
+        let dir =
+            std::env::temp_dir().join(format!("osprey-argv-modes-{memory}-{}", std::process::id()));
+        drop(fs::remove_dir_all(&dir));
+        fs::create_dir(&dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
+        let result = (|| {
+            let probe = dir.join(format!("modes.{flavor}"));
+            fs::write(dir.join("input"), "IN").map_err(|e| format!("write input: {e}"))?;
+            fs::write(&probe, stream_program(&dir, flavor))
+                .map_err(|e| format!("write probe: {e}"))?;
+            check_stream_cases(&run_osprey(&probe, memory)?, &dir)
+        })();
+        drop(fs::remove_dir_all(&dir));
+        result?;
+    }
     Ok(())
 }

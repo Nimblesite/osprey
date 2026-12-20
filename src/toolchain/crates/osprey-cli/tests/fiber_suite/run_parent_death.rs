@@ -277,3 +277,93 @@ fn orphaned_program(runner: u32) -> io::Result<(Option<i32>, String)> {
         String::from_utf8_lossy(&run.stdout).into_owned(),
     ))
 }
+
+// [BUILTIN-PROCESS-SPAWN-ARGV] Issue #786's capture repro. Python returns
+// only after starting the sleeper in a new session with its pipes inherited.
+const DETACHED_WRITER: &str = r#"
+import subprocess, sys
+p = subprocess.Popen(["sleep", "30"], start_new_session=True)
+with open(sys.argv[1], "w") as pid_file:
+    pid_file.write(str(p.pid))
+"#;
+
+const CAPTURE_DETACHED_WRITER: &str = r#"
+main () =
+    match runArgv("python3", ["detach.py", "sleeper.pid"], "")
+        Success h =>
+            rc = runStatus h ?: -1
+            match runFree h
+                _ =>
+                    print "returned rc=${rc}"
+                    0
+        Error e =>
+            print "err=${e}"
+            1
+"#;
+
+fn build_detached_capture(dir: &Path, memory: &str) -> io::Result<()> {
+    std::fs::write(dir.join("detach.py"), DETACHED_WRITER)?;
+    std::fs::write(dir.join("capture.ospml"), CAPTURE_DETACHED_WRITER)?;
+    let compile = Command::new(env!("CARGO_BIN_EXE_osprey"))
+        .current_dir(dir)
+        .args([
+            "capture.ospml",
+            "--compile",
+            "--no-warnings",
+            "-o",
+            "capture",
+        ])
+        .arg(format!("--memory={memory}"))
+        .output()?;
+    assert!(
+        compile.status.success(),
+        "{}",
+        String::from_utf8_lossy(&compile.stderr)
+    );
+    Ok(())
+}
+
+fn reap_sleeper(dir: &Path) -> io::Result<()> {
+    let pid = std::fs::read_to_string(dir.join("sleeper.pid"))?;
+    let pid: u32 = pid.trim().parse().map_err(io::Error::other)?;
+    if pid > 1 {
+        drop(
+            Command::new("kill")
+                .args(["-TERM", &pid.to_string()])
+                .output(),
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn run_argv_returns_even_while_a_detached_child_holds_capture_pipes() -> io::Result<()> {
+    for memory in ["gc", "arc"] {
+        let tag = format!("capture_detached_{}_{}", memory, std::process::id());
+        let dir = testkit::scratch_dir(&tag)?;
+        build_detached_capture(&dir, memory)?;
+        let mut run = Command::new(dir.join("capture"));
+        let _ = run.current_dir(&dir);
+        let budget = super::bounded::Budget {
+            memory_mb: 256,
+            deadline: Duration::from_secs(3),
+        };
+        let observed = super::bounded::run_command(run, &tag, budget);
+        let sleeper = reap_sleeper(&dir);
+        drop(std::fs::remove_dir_all(&dir));
+        let observed = observed?;
+        assert_eq!(
+            (
+                observed.stopped.as_deref(),
+                observed.code,
+                observed.stdout.as_str()
+            ),
+            (None, Some(0), "returned rc=0\n"),
+            "{memory}: {}\n{}",
+            observed.summary(),
+            observed.stderr
+        );
+        sleeper?;
+    }
+    Ok(())
+}
