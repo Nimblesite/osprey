@@ -264,6 +264,24 @@ fn c_struct_by_value_ffi_runs_in_default_and_ml_under_gc_and_arc() -> Result<(),
         );
     }
 
+    let query = dir.join("query.osp");
+    fs::write(
+        &query,
+        format!(
+            "// @linkdir: {}\n// @link: ffi_struct_fixture\n{}",
+            dir.display(),
+            include_str!("fixtures/ffi_query.osp")
+        ),
+    )
+    .map_err(|e| e.to_string())?;
+    for memory in ["gc", "arc"] {
+        assert_eq!(
+            run_osprey(&query, memory)?,
+            "true Success(4000000000) Success(-5) 4294967295 65535 7/20 8/42 refused\n0 0 0\n",
+            "borrowed capture mismatch under {memory}"
+        );
+    }
+
     drop(fs::remove_dir_all(&dir));
     Ok(())
 }

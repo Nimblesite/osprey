@@ -301,3 +301,19 @@ AllScalars ffi_round_all_scalars(AllScalars s) {
     };
     return out;
 }
+
+// [FFI-CHECKED-MEMORY] A C cursor fills an out-parameter with borrowed captures.
+typedef struct { TSNode node; uint32_t index; } Capture;
+typedef struct { uint32_t id; uint16_t pattern, count; const Capture *captures; } Match;
+
+bool ffi_next_match(Match *match, uint32_t *offset, int32_t *kind) {
+    static const Capture captures[] = {
+        {{10u, 20u, 30u, 40u, &FAKE_ROOT_ID, &FAKE_TREE}, 7u},
+        {{10u, 42u, 30u, 40u, &FAKE_ROOT_ID, &FAKE_TREE}, 8u}
+    };
+    if (!match || !offset || !kind) return false;
+    *match = (Match){UINT32_MAX, UINT16_MAX, 2, captures};
+    *offset = 4000000000u;
+    *kind = -5;
+    return true;
+}
