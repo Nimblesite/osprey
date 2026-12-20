@@ -119,6 +119,9 @@ OspreyList *osprey_list_prepend_take_owned(OspreyList *l, int64_t v, int elem_ma
                                            OspreyList **made);
 OspreyList *osprey_list_concat(OspreyList *a, OspreyList *b);
 OspreyList *osprey_list_drop(OspreyList *l, int64_t n);
+/* The elements from `start` up to `stop`, both clamped into the list, as an O(1)
+ * view sharing `l`'s storage [BUILTIN-LIST-SLICE]. */
+OspreyList *osprey_list_slice(OspreyList *l, int64_t start, int64_t stop);
 OspreyList *osprey_list_view(OspreyList *l, int64_t n);
 /* Populate caller-owned storage (at least 56 bytes, 8-byte aligned) as a
  * non-escaping view over `l` after its first `n` elements; alias-safe when dst == l. */

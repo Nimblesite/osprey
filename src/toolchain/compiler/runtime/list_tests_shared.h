@@ -170,5 +170,8 @@ void test_branching_persistence(void);
 void test_random_ops(void);
 void test_builder_paths(void);
 void test_element_kind_flags(void);
+// list_slice_tests.c
+void test_slices(void);
+void test_slice_of_bytes(void);
 
 #endif

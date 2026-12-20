@@ -458,6 +458,8 @@ void run_list_tests(void) {
   test_random_ops();
   test_builder_paths();
   test_element_kind_flags();
+  test_slices();
+  test_slice_of_bytes();
   g_checks += run_list_sort_tests();
 }
 

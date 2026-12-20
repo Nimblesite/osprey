@@ -1,0 +1,44 @@
+// [BUILTIN-LIST-TAKE] [BUILTIN-LIST-SLICE] (#511) listTake (xs, n) is the first n elements and
+// listSlice (xs, start, stop) the elements from start up to stop, both sharing the source's
+// storage. Every slice of plain, front-trimmed and prepend-built lists across the 32- and
+// 1056-element chunk edges is checked against an element-by-element copy, then grown at both
+// ends, with the source left unchanged.
+
+show xs = join (toList (map (range (0, listLength xs), \i => toString (listGet xs i ?: -1)))) ","
+clamp (i, n) = if i < 0 => 0 else if i > n => n else i
+copyOf (xs, a, b) =
+    lo = clamp (a, listLength xs)
+    hi = clamp (b, listLength xs)
+    top = if hi < lo => lo else hi
+    toList (map (range (lo, top), \i => listGet xs i ?: -1))
+grow xs = foldList ([7001, 7002, 7003], fold (range (0, 40), xs, \(acc, i) => listAppend (acc, satAdd 9000 i)), \(acc, v) => listPrepend (acc, v))
+differs (a, b) = if show a == show b => 0 else 1
+sliceFaults (xs, a, b) =
+    before = show xs
+    cut = listSlice (xs, a, b)
+    want = copyOf (xs, a, b)
+    grown = differs (grow cut, grow want)
+    kept = differs (cut, want)
+    again = differs (listSlice (cut, 1, satSub (listLength cut) 1), copyOf (want, 1, satSub (listLength want) 1))
+    took = differs (listTake (xs, b), copyOf (xs, 0, b))
+    source = if show xs == before => 0 else 1
+    satAdd (satAdd (satAdd grown kept) (satAdd again took)) source
+edges n = [-5, 0, 1, 2, 31, 32, 33, 63, 64, 65, satSub n 33, satSub n 32, satSub n 1, n, satAdd n 7]
+listFaults xs =
+    marks = edges (listLength xs)
+    foldList (marks, 0, \(sum, a) => foldList (marks, sum, \(acc, b) => satAdd acc (sliceFaults (xs, a, b))))
+plain n = toList (map (range (0, n), \i => satMul i 3))
+prepended n = fold (range (0, n), listTake ([0], 0), \(acc, i) => listPrepend (acc, i))
+shapes n = satAdd (satAdd (listFaults (plain n)) (listFaults (listDrop (plain (satAdd n 37), 37)))) (listFaults (prepended n))
+
+xs = [1, 2, 3, 4, 5]
+print "${show (listTake (xs, 0))}|${show (listTake (xs, 2))}|${show (listTake (xs, 5))}|${show (listTake (xs, 9))}|${show (listTake (xs, -3))}|${show xs}"
+print "${show (listSlice (xs, 1, 3))}|${show (listSlice (xs, 0, 5))}|${show (listSlice (xs, 3, 1))}|${show (listSlice (xs, -2, 2))}|${show (listSlice (xs, 4, 99))}|${show (listSlice (xs, 7, 9))}|${listLength (listSlice ([], 0, 4))}"
+words = toList (map (range (0, 70), \i => "w${toString i}"))
+mid = listSlice (words, 30, 35)
+more = listAppend (listPrepend (mid, "first"), "last")
+print "${join mid "+"} ${join more "+"} ${listLength words} ${listGet words 69 ?: "?"} ${join (listTake (words, 3)) "+"}"
+print "faults ${foldList ([0, 1, 5, 31, 32, 33, 64, 65, 100, 1056, 1057, 1100], 0, \(sum, n) => satAdd sum (shapes n))}"
+window (line, n) = if n == 0 => line else window (listConcat (listSlice (line, 160, 24000)) (listTake (line, 160)), satSub n 1)
+ring = window (toList (map (range (0, 24000), \i => toFloat i)), 300)
+print "${listLength ring} ${listGet ring 0 ?: -1.0} ${listGet ring 23999 ?: -1.0}"

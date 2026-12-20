@@ -50,6 +50,9 @@ OSP_LIST_RULE bool osp_list_can_fill_front(bool same_made, bool same_kind, bool 
 OSP_LIST_RULE bool osp_list_concat_uses_append(int64_t a_len, int64_t b_len,
                                                int64_t a_offset, bool a_not_bytes);
 
+// A listSlice bound clamped into [0, length] [BUILTIN-LIST-SLICE] (#511).
+OSP_LIST_RULE int64_t osp_list_slice_bound(int64_t index, int64_t length);
+
 #ifndef OSP_PROOF_NOINLINE
 #include "list_rules_def.h"
 #endif

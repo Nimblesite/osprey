@@ -41,3 +41,8 @@ OSP_LIST_RULE bool osp_list_concat_uses_append(int64_t a_len, int64_t b_len,
   bool small = (b_len <= OSPREY_LIST_BRANCH) | (b_len <= (int64_t)((uint64_t)a_len >> 5));
   return small & (a_len > OSPREY_LIST_BRANCH) & (a_offset <= a_len) & a_not_bytes;
 }
+
+OSP_LIST_RULE int64_t osp_list_slice_bound(int64_t index, int64_t length) {
+  if (index < 0) return 0;
+  return index > length ? length : index;
+}

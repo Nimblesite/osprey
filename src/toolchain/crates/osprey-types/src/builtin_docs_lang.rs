@@ -352,6 +352,18 @@ pub(crate) static LISTS: &[BuiltinDoc] = &[
         "let rest = listDrop([1, 2, 3, 4], 2)  // [3, 4]",
     ),
     builtin_doc!(
+        "listTake",
+        "Returns the first count elements, sharing the source's storage. O(1). A count of zero or less returns the empty list; one past the end returns the whole list.",
+        ["list" => "The list", "count" => "How many leading elements to keep"],
+        "let firstTwo = listTake([1, 2, 3, 4], 2)  // [1, 2]",
+    ),
+    builtin_doc!(
+        "listSlice",
+        "Returns the elements from index start up to, but not including, index stop, sharing the source's storage. O(1). Both bounds are clamped into the list; a stop at or before start returns the empty list.",
+        ["list" => "The list", "start" => "Index of the first element to keep", "stop" => "Index just past the last element to keep"],
+        "let middle = listSlice([1, 2, 3, 4], 1, 3)  // [2, 3]",
+    ),
+    builtin_doc!(
         "listLength",
         "Returns the number of elements in a list. O(1).",
         ["list" => "The list"],

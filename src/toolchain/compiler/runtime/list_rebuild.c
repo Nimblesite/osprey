@@ -197,6 +197,73 @@ OspreyList *osprey_list_concat(OspreyList *a, OspreyList *b) {
   return builder_seal_body(&bld);
 }
 
+/* A copy of `node`'s path to the leaf block at physical `first`, without that
+ * block or any after it, as a fresh +1. A prefix's tree holds nothing past its
+ * tail chunk, so an append in place never meets a node another list reads. */
+static OspreyListNode *trim_right(const OspreyListNode *node, int32_t level, int64_t first) {
+  int32_t at = (int32_t)((first >> level) & OSPREY_LIST_MASK);
+  OspreyListNode *copy = alloc_node(NODE_PTRS_LAYOUT);
+  for (int32_t i = 0; i < at; i++) {
+    copy->slots[i] = node->slots[i];
+    osp_retain(as_node_ptr(node->slots[i]));
+  }
+  if (level > OSPREY_LIST_BITS && node->slots[at] != 0) {
+    OspreyListNode *child = trim_right(as_node_ptr(node->slots[at]), level - OSPREY_LIST_BITS, first);
+    copy->slots[at] = (int64_t)(uintptr_t)child;
+  }
+  return copy;
+}
+
+/* A fresh copy of `src`'s slots for physical [from, end), the chunk starting at
+ * `first`. The slots after a list's last element must be empty for append to
+ * stay valid, so a prefix never borrows a chunk that runs past it. */
+static OspreyListNode *cut_chunk(const OspreyListNode *src, int64_t first, int64_t from,
+                                 int64_t end, int em) {
+  OspreyListNode *tail = alloc_node(node_layout(0, em));
+  for (int64_t j = from; j < end; j++) {
+    tail->slots[j - first] = src->slots[j - first];
+    retain_elem(src->slots[j - first], em);
+  }
+  return tail;
+}
+
+/* [BUILTIN-LIST-SLICE] The first `n` elements of `l`, 0 < n < length: the chunk
+ * holding element n-1 becomes the tail chunk, cut at n, over `l`'s tree up to it. */
+static OspreyList *list_prefix(OspreyList *l, int64_t n) {
+  int em = l->elem_managed;
+  int64_t end = l->offset + n, first;
+  const OspreyListNode *src = chunk_of(l, end - 1, &first);
+  int32_t count = (int32_t)(end - first);
+  /* A tail chunk that covers element 0 holds the whole prefix: a list with no
+   * tree, counted from that chunk's first slot. */
+  if (first <= l->offset) {
+    return alloc_list(n, 0, count, NULL, cut_chunk(src, first, l->offset, end, em),
+                      l->offset - first, em, NULL);
+  }
+  OspreyListNode *root = l->root;
+  if (src == l->tail) osp_retain_body(root);
+  else root = trim_right(root, l->shift, first);
+  osp_retain_body(l->front);
+  return alloc_list(n, l->shift, count, root, cut_chunk(src, first, first, end, em),
+                    l->offset, em, l->front);
+}
+
+/* Packed bytes have no chunks: a shorter length over the same buffer. */
+static OspreyList *bytes_prefix(OspreyList *l, int64_t n) {
+  osp_retain_body(l->root);
+  return alloc_list(n, l->shift, l->tail_count, l->root, NULL, l->offset, 0, NULL);
+}
+
+OspreyList *osprey_list_slice(OspreyList *l, int64_t start, int64_t stop) {
+  int64_t length = osprey_list_length(l);
+  int64_t lo = osp_list_slice_bound(start, length), hi = osp_list_slice_bound(stop, length);
+  if (hi <= lo) return osprey_list_empty();
+  if (hi == length) return osprey_list_drop(l, lo);
+  OspreyList skipped;
+  OspreyList *rest = osprey_list_view_into(&skipped, l, lo);
+  return rest->shift == OSP_LIST_BYTES ? bytes_prefix(rest, hi - lo) : list_prefix(rest, hi - lo);
+}
+
 OspreyList *osprey_list_reverse(OspreyList *l) {
   OspreyListBuilder b = {0};
   b.elem_managed = osprey_list_elem_managed(l);

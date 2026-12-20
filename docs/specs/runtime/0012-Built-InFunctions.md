@@ -1474,6 +1474,14 @@ Returns the elements in reverse order.
 #### `listDrop(list: List<T>, count: int) -> List<T>` — [BUILTIN-LIST-DROP]
 Returns the suffix after the first `count` elements in constant time by sharing the original storage. A count of zero or less returns the full list. A count at least as large as the list's length returns an empty list.
 
+#### `listTake(list: List<T>, count: int) -> List<T>` — [BUILTIN-LIST-TAKE]
+Returns the first `count` elements. It is `listSlice(list, 0, count)`: a count of zero or less returns an empty list, and a count at least as large as the list's length returns the full list.
+
+#### `listSlice(list: List<T>, start: int, stop: int) -> List<T>` — [BUILTIN-LIST-SLICE]
+Returns the elements from index `start` up to, but not including, index `stop`. Both bounds are clamped into `0..length`, so no bound is an error, and a `stop` at or before `start` returns an empty list.
+
+The result shares the original list's storage: no element is copied except the at most 32 in the result's last chunk, and the cost does not grow with the length of the slice. `list` itself never changes, and the result can be appended to, prepended to and sliced again like any other list. A slice keeps the storage it shares alive, so a short slice of a long list holds that list's earlier chunks until the slice is released ([`list_take_slice.test.osp`](../../../src/osprey/tests/regressions/basics/memory/list_take_slice.test.osp), #511).
+
 #### `listContains(list: List<T>, value: T) -> bool` — [BUILTIN-LIST-CONTAINS]
 Compares `value` with each element by `==`
 ([BOOL-EQUALITY](../language/0009-BooleanOperations.md#what--and--compare-bool-equality)):

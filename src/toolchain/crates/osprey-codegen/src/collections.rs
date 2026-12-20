@@ -134,6 +134,8 @@ pub(crate) fn r#gen(
         "listConcat" => list_concat(cg, args)?,
         "listReverse" => one_list_handle(cg, "osprey_list_reverse", args)?,
         "listDrop" => list_drop(cg, args)?,
+        "listTake" => list_slice(cg, args, None)?,
+        "listSlice" => list_slice(cg, args, Some(1))?,
         "listSort" => one_list_handle(cg, "osprey_list_sort", args)?,
         "listGet" => list_get(cg, args)?,
         "listContains" => list_contains(cg, args)?,
@@ -324,6 +326,25 @@ fn list_drop(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
         "osprey_list_drop",
         "i8*, i64",
         &[&h.operand, &n.operand],
+    ))
+}
+
+/// `listSlice(xs, start, stop)`, and `listTake(xs, n)` as the slice from 0: an
+/// O(1) header over `xs`'s own trie ([BUILTIN-LIST-SLICE], [BUILTIN-LIST-TAKE],
+/// #511). `start` is the argument holding the first bound, when there is one.
+fn list_slice(cg: &mut Codegen, args: &[Expr], start: Option<usize>) -> Result<Value> {
+    let h = handle_arg(cg, args, 0)?;
+    let lo = match start {
+        Some(at) => boxed_arg(cg, args, at)?.operand,
+        None => "0".to_owned(),
+    };
+    let hi = boxed_arg(cg, args, start.map_or(1, |at| at + 1))?;
+    Ok(derive_list(
+        cg,
+        &h,
+        "osprey_list_slice",
+        "i8*, i64, i64",
+        &[&h.operand, &lo, &hi.operand],
     ))
 }
 
