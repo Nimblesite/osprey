@@ -1,5 +1,5 @@
 {
-  "all": 7.25,
+  "all": 7.26,
   "ir": 42.58,
   "ir_proved": [
     "src/osprey/examples/proof/safety/bounded_intervals (--memory=arc) :: __osp_13x626f756e6465645f70726f6f66_11x70726f6265436f76657273",
