@@ -72,6 +72,93 @@ Native builds need LLVM clang 15 or newer on `PATH`, or set `OSPREY_CC`. [Instal
 
 Errors go to stderr as `file:line:column: message`, and the exit status is non-zero.
 
+## Talking to the outside world
+
+These Python-flavor examples use Osprey built-ins. Start your script with `# osprey: flavor=python`. See the [built-ins reference](/spec/0012-built-infunctions/) and [iterator reference](/spec/0010-loopconstructsandfunctionaliterators/).
+
+| Built-in | Python-flavor example |
+| --- | --- |
+| `args() -> List<string>` | `argv = args()` |
+| `listGet(items: List<T>, index: int) -> Result<T, IndexOutOfBounds>` | `first = listGet(args(), 0)` |
+| `readFile(path: string) -> Result<string, string>` | `text = readFile("input.txt")` |
+| `writeFile(path: string, text: string) -> Result<int, string>` | `written = writeFile("out.txt", "ready")` |
+| `listDir(path: string) -> Result<List<string>, string>` | `entries = listDir(".")` |
+| `makeDir(path: string) -> Result<int, string>` | `created = makeDir("out")` |
+| `spawnProcess(command: string, callback: fn(int, int, string) -> Unit) -> Result<int, string>` | `started = spawnProcess("echo ready", on_event)` |
+| `spawnArgv(program: string, args: List<string>, cwd: string, stdio: List<string>, callback: fn(int, int, string) -> Unit) -> Result<int, string>` | `started = spawnArgv("wc", ["-c", "--", path], "", ["null", "pipe", "pipe"], on_event)` |
+| `awaitProcess(handle: int) -> int` | `status = awaitProcess(handle)` |
+| `cleanupProcess(handle: int) -> Unit` | `cleanupProcess(handle)` |
+| `lines(text: string) -> List<string>` | `parts = lines("a\nb")` |
+| `split(text: string, separator: string) -> Result<List<string>, string>` | `parts = split("a,b", ",")` |
+| `join(parts: List<string>, separator: string) -> string` | `text = join(["a", "b"], ",")` |
+| `endsWith(text: string, suffix: string) -> bool` | `is_dir = endsWith(path, "/")` |
+| `range(start: int, end: int) -> Iterator<int>` | `indexes = range(0, len(items))` |
+| `filter(items: Iterator<T>, predicate: fn(T) -> bool) -> Iterator<T>` | `kept = filter(range(0, 5), lambda n: n >= 2)` |
+| `map(items: Iterator<T>, transform: fn(T) -> U) -> Iterator<U>` | `text = map(range(0, 3), lambda n: f"{n}")` |
+| `toList(items: Iterator<T>) -> List<T>` | `items = toList(range(0, 3))` |
+| `forEach(items: Iterator<T>, visit: fn(T) -> Unit) -> Unit` | `forEach(range(0, 3), lambda n: print(n))` |
+| `fold(items: Iterator<T>, initial: A, step: fn(A, T) -> A) -> A` | `last = fold(range(0, 3), 0, lambda _saved, n: n)` |
+
+`listDir` returns full child paths relative to the supplied path when it is relative. Directory entries end in `/`. `makeDir` creates one directory, succeeds if it already exists, and requires its parent to exist. To loop over a list, use `for index in range(0, len(items)):` and match the result of `listGet(items, index)`. Use `fold` when the loop needs to carry a result forward.
+
+A process callback receives `(handle, kind, text)` for stdout (1), stderr (2), and exit (3). Call `awaitProcess` for the exit status, then `cleanupProcess` to release the handle. Use `spawnProcess` for a trusted shell command and `spawnArgv` to pass file names or other arguments verbatim. Its three stdio modes are for stdin, stdout and stderr, in that order. An empty working directory string uses the current directory.
+
+Run a script with arguments using `osprey count.py --run -- ./input`. `args()` contains the arguments after `--` in order, with no executable or script name. An integer returned from `main` becomes the exit status, subject to the operating system's status width. Other return types, including `Result`, yield status 0 in ordinary runs. Return a nonzero integer explicitly on failure.
+
+### Run a command for each file
+
+On macOS or Linux, this script runs `wc -c` on each non-directory entry. It returns 1 when a command or the directory listing fails and 2 when the directory argument is missing.
+
+```python
+# osprey: flavor=python
+def on_event(_handle, kind, text):
+    if kind == 1 or kind == 2:
+        print(trim(text))
+    else:
+        pass
+
+def count_file(failed, path):
+    match spawnArgv("wc", ["-c", "--", path], "", ["null", "pipe", "pipe"], on_event):
+        case Success(value=handle):
+            status = awaitProcess(handle)
+            cleanupProcess(handle)
+            if status == 0:
+                return failed
+            else:
+                return 1
+        case Error(message=message):
+            print(message)
+            return 1
+
+def count_entry(failed, entry):
+    match entry:
+        case Success(value=path):
+            if endsWith(path, "/"):
+                return failed
+            else:
+                return count_file(failed, path)
+        case Error(message=_):
+            return 1
+
+def count_directory(directory):
+    match listDir(directory):
+        case Success(value=entries):
+            indexes = range(0, len(entries))
+            paths = map(indexes, lambda index: listGet(entries, index))
+            return fold(paths, 0, count_entry)
+        case Error(message=message):
+            print(message)
+            return 1
+
+def main():
+    match listGet(args(), 0):
+        case Success(value=directory):
+            return count_directory(directory)
+        case Error(message=_):
+            print("usage: count.py DIRECTORY")
+            return 2
+```
+
 ## Projects
 
 A single file needs no project. For several files, write `osprey.toml`:
