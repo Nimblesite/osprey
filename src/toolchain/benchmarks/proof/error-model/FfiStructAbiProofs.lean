@@ -1,18 +1,22 @@
-/- [FFI-STRUCT-VALUE] Kernel-checked proofs (`axioms: none`) for C struct-by-value
-   FFI eligibility, layout invariants, stack-slot safety, and five-target ABI
-   classification (Apple ARM64, Linux ARM64 AAPCS64, x86-64 System V, Windows x64,
-   and wasm32). Replayed on `check-batch.{gc,arc,wasm}` via `verify_osprey_kernel.sh`. -/
+/- [FFI-STRUCT-VALUE] Kernel-checked proofs for C struct-by-value FFI
+   eligibility (including arbitrarily nested records and universal membership
+   rejection), recursive C99/C11 natural-alignment layout & leaf-rebasing
+   bounds, stack-slot safety, and five-target ABI classification (Apple ARM64,
+   Linux ARM64 AAPCS64, x86-64 System V with GP/SSE register budgets, Windows
+   x64 exact power-of-two iff, and wasm32). Replayed on `check-batch.{gc,arc,wasm}`
+   via `verify_osprey_kernel.sh`. -/
 
 namespace FfiStructAbi
 
-/-! ## 1. FFI record field eligibility: non-C types never pass as C value structs -/
+/-! ## 1. FFI record field eligibility: nested records & universal rejection -/
 
 inductive FieldTy where
-  | scalarInt
+  | scalarInt (bytes : Nat)
   | scalarBool
   | scalarFloat32
   | scalarFloat64
   | ptr
+  | record (fields : List FieldTy)
   | string
   | closure
   | list
@@ -20,37 +24,160 @@ inductive FieldTy where
   | generic
   | recursive
 
-def isFfiValueField : FieldTy → Bool
-  | .scalarInt | .scalarBool | .scalarFloat32 | .scalarFloat64 | .ptr => true
-  | .string | .closure | .list | .union | .generic | .recursive => false
+mutual
+  def isFfiValueField : FieldTy → Bool
+    | .scalarInt _ | .scalarBool | .scalarFloat32 | .scalarFloat64 | .ptr => true
+    | .record [] => false
+    | .record (f :: rest) => isFfiValueField f && allFfiValueFields rest
+    | .string | .closure | .list | .union | .generic | .recursive => false
+
+  def allFfiValueFields : List FieldTy → Bool
+    | [] => true
+    | f :: rest => isFfiValueField f && allFfiValueFields rest
+end
 
 def isFfiStructFields : List FieldTy → Bool
   | [] => false
-  | f :: rest => isFfiValueField f && rest.all isFfiValueField
+  | f :: rest => isFfiValueField f && allFfiValueFields rest
+
+mutual
+  def containsNonC : FieldTy → Bool
+    | .scalarInt _ | .scalarBool | .scalarFloat32 | .scalarFloat64 | .ptr => false
+    | .record [] => true
+    | .record (f :: rest) => containsNonC f || anyContainsNonC rest
+    | .string | .closure | .list | .union | .generic | .recursive => true
+
+  def anyContainsNonC : List FieldTy → Bool
+    | [] => false
+    | f :: rest => containsNonC f || anyContainsNonC rest
+end
+
+private theorem bool_and_false_right (b : Bool) : (b && false) = false := by
+  cases b <;> rfl
+
+theorem allFfiValueFields_append_bad (before after : List FieldTy) (bad : FieldTy)
+    (hbad : isFfiValueField bad = false) :
+    allFfiValueFields (before ++ bad :: after) = false := by
+  induction before with
+  | nil =>
+    change (isFfiValueField bad && allFfiValueFields after) = false
+    rw [hbad]
+    rfl
+  | cons hd tl ih =>
+    change (isFfiValueField hd && allFfiValueFields (tl ++ bad :: after)) = false
+    rw [ih]
+    exact bool_and_false_right (isFfiValueField hd)
+
+/-- Universal rejection at ANY position in a record's field list (not just the head). -/
+theorem bad_field_anywhere_rejected (before after : List FieldTy) (bad : FieldTy)
+    (hbad : isFfiValueField bad = false) :
+    isFfiStructFields (before ++ bad :: after) = false := by
+  cases before with
+  | nil =>
+    change (isFfiValueField bad && allFfiValueFields after) = false
+    rw [hbad]
+    rfl
+  | cons hd tl =>
+    change (isFfiValueField hd && allFfiValueFields (tl ++ bad :: after)) = false
+    rw [allFfiValueFields_append_bad tl after bad hbad]
+    exact bool_and_false_right (isFfiValueField hd)
+
+/-- Universal rejection of any nested record containing an invalid field at ANY position. -/
+theorem nested_record_bad_field_rejected (before after : List FieldTy) (bad : FieldTy)
+    (hbad : isFfiValueField bad = false) :
+    isFfiValueField (.record (before ++ bad :: after)) = false := by
+  cases before with
+  | nil =>
+    change (isFfiValueField bad && allFfiValueFields after) = false
+    rw [hbad]
+    rfl
+  | cons hd tl =>
+    change (isFfiValueField hd && allFfiValueFields (tl ++ bad :: after)) = false
+    rw [allFfiValueFields_append_bad tl after bad hbad]
+    exact bool_and_false_right (isFfiValueField hd)
+
+mutual
+  /-- Universal deep rejection: ANY non-C leaf or empty record at ANY nesting depth
+      invalidates the enclosing `FieldTy`. -/
+  theorem nonC_field_rejected_everywhere :
+      ∀ (t : FieldTy), containsNonC t = true → isFfiValueField t = false
+    | .scalarInt _, h => by cases h
+    | .scalarBool, h => by cases h
+    | .scalarFloat32, h => by cases h
+    | .scalarFloat64, h => by cases h
+    | .ptr, h => by cases h
+    | .record [], _ => rfl
+    | .record (f :: rest), h => by
+      change (containsNonC f || anyContainsNonC rest) = true at h
+      change (isFfiValueField f && allFfiValueFields rest) = false
+      cases hf : containsNonC f
+      · rw [hf] at h
+        have hr : anyContainsNonC rest = true := h
+        rw [anyNonC_list_rejected rest hr]
+        exact bool_and_false_right (isFfiValueField f)
+      · rw [nonC_field_rejected_everywhere f hf]
+        rfl
+    | .string, _ => rfl
+    | .closure, _ => rfl
+    | .list, _ => rfl
+    | .union, _ => rfl
+    | .generic, _ => rfl
+    | .recursive, _ => rfl
+
+  theorem anyNonC_list_rejected :
+      ∀ (fs : List FieldTy), anyContainsNonC fs = true → allFfiValueFields fs = false
+    | [], h => by cases h
+    | f :: rest, h => by
+      change (containsNonC f || anyContainsNonC rest) = true at h
+      change (isFfiValueField f && allFfiValueFields rest) = false
+      cases hf : containsNonC f
+      · rw [hf] at h
+        rw [anyNonC_list_rejected rest h]
+        exact bool_and_false_right (isFfiValueField f)
+      · rw [nonC_field_rejected_everywhere f hf]
+        rfl
+end
+
+/-- Top-level export of `nonC_field_rejected_everywhere` for kernel replay. -/
+theorem nonC_everywhere_rejected (t : FieldTy) (h : containsNonC t = true) :
+    isFfiValueField t = false :=
+  nonC_field_rejected_everywhere t h
 
 theorem empty_record_rejected : isFfiStructFields [] = false := rfl
 
-theorem string_field_rejected (rest : List FieldTy) :
-    isFfiStructFields (.string :: rest) = false := rfl
+theorem string_field_rejected (before after : List FieldTy) :
+    isFfiStructFields (before ++ .string :: after) = false :=
+  bad_field_anywhere_rejected before after .string rfl
 
-theorem closure_field_rejected (rest : List FieldTy) :
-    isFfiStructFields (.closure :: rest) = false := rfl
+theorem closure_field_rejected (before after : List FieldTy) :
+    isFfiStructFields (before ++ .closure :: after) = false :=
+  bad_field_anywhere_rejected before after .closure rfl
 
-theorem list_field_rejected (rest : List FieldTy) :
-    isFfiStructFields (.list :: rest) = false := rfl
+theorem list_field_rejected (before after : List FieldTy) :
+    isFfiStructFields (before ++ .list :: after) = false :=
+  bad_field_anywhere_rejected before after .list rfl
 
-theorem union_field_rejected (rest : List FieldTy) :
-    isFfiStructFields (.union :: rest) = false := rfl
+theorem union_field_rejected (before after : List FieldTy) :
+    isFfiStructFields (before ++ .union :: after) = false :=
+  bad_field_anywhere_rejected before after .union rfl
 
-theorem generic_field_rejected (rest : List FieldTy) :
-    isFfiStructFields (.generic :: rest) = false := rfl
+theorem generic_field_rejected (before after : List FieldTy) :
+    isFfiStructFields (before ++ .generic :: after) = false :=
+  bad_field_anywhere_rejected before after .generic rfl
 
-theorem recursive_field_rejected (rest : List FieldTy) :
-    isFfiStructFields (.recursive :: rest) = false := rfl
+theorem recursive_field_rejected (before after : List FieldTy) :
+    isFfiStructFields (before ++ .recursive :: after) = false :=
+  bad_field_anywhere_rejected before after .recursive rfl
 
 theorem ts_node_fields_accepted :
     isFfiStructFields
-      [.scalarInt, .scalarInt, .scalarInt, .scalarInt, .ptr, .ptr] = true := rfl
+      [.scalarInt 4, .scalarInt 4, .scalarInt 4, .scalarInt 4, .ptr, .ptr] = true := rfl
+
+theorem ts_range_nested_fields_accepted :
+    isFfiStructFields
+      [.record [.scalarInt 4, .scalarInt 4],
+       .record [.scalarInt 4, .scalarInt 4],
+       .scalarInt 4, .scalarInt 4] = true := rfl
 
 /-! ## 2. Target ABI classification across all five C ABIs -/
 
@@ -150,6 +277,35 @@ theorem ts_node_always_sret_return :
   | .windowsX64 => rfl
   | .wasm32 => rfl
 
+/-- Universal ARM64 HFA + size characterization: on both Apple and Linux ARM64,
+    any HFA passes and returns directly regardless of size, and any non-HFA
+    passes/returns directly iff `totalSize ≤ 16`. -/
+theorem arm64_param_direct_iff (abi : CAbi) (totalSize leafCount : Nat)
+    (isHfa regsFit : Bool) (habi : abi = .appleArm64 ∨ abi = .linuxArm64) :
+    classifyParam abi totalSize leafCount isHfa regsFit = .direct ↔
+      (isHfa = true ∨ totalSize ≤ 16) := by
+  rcases habi with rfl | rfl <;> (
+    unfold classifyParam
+    cases isHfa
+    · dsimp only
+      by_cases hle : totalSize ≤ 16
+      · simp [hle]
+      · simp [hle]
+    · simp)
+
+theorem arm64_return_direct_iff (abi : CAbi) (totalSize leafCount : Nat)
+    (isHfa : Bool) (habi : abi = .appleArm64 ∨ abi = .linuxArm64) :
+    classifyReturn abi totalSize leafCount isHfa = .direct ↔
+      (isHfa = true ∨ totalSize ≤ 16) := by
+  rcases habi with rfl | rfl <;> (
+    unfold classifyReturn
+    cases isHfa
+    · dsimp only
+      by_cases hle : totalSize ≤ 16
+      · simp [hle]
+      · simp [hle]
+    · simp)
+
 /-- ARM64 HFA (e.g., 3 doubles = 24B, 4 doubles = 32B) passes and returns directly
     in FP registers, whereas 5 doubles (40B, not HFA) uses indirect copy + sret. -/
 theorem arm64_hfa_direct_and_five_doubles_indirect :
@@ -161,8 +317,65 @@ theorem arm64_hfa_direct_and_five_doubles_indirect :
     classifyReturn .appleArm64 40 5 false = .sret :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- Windows x64 passes only power-of-two sizes {1, 2, 4, 8} directly; 3-byte
-    `Odd3` and 16-byte `Pair16` always use indirect copy + sret. -/
+/-- Universal Windows x64 direct-passing characterization: a struct passes and
+    returns directly if and only if its byte size is 1, 2, 4, or 8. -/
+theorem win64_param_direct_iff (sz leafCount : Nat) (isHfa regsFit : Bool) :
+    classifyParam .windowsX64 sz leafCount isHfa regsFit = .direct ↔
+      (sz = 1 ∨ sz = 2 ∨ sz = 4 ∨ sz = 8) := by
+  unfold classifyParam isWin64DirectSize
+  by_cases h : (sz == 1 || sz == 2 || sz == 4 || sz == 8) = true
+  · rw [if_pos h]
+    constructor
+    · intro _
+      simp only [Bool.or_eq_true, beq_iff_eq] at h
+      rcases h with (((h1 | h2) | h4) | h8)
+      · exact Or.inl h1
+      · exact Or.inr (Or.inl h2)
+      · exact Or.inr (Or.inr (Or.inl h4))
+      · exact Or.inr (Or.inr (Or.inr h8))
+    · intro _; rfl
+  · rw [if_neg h]
+    constructor
+    · intro hd; cases hd
+    · intro hsz
+      exfalso
+      apply h
+      simp only [Bool.or_eq_true, beq_iff_eq]
+      rcases hsz with h1 | h2 | h4 | h8
+      · exact Or.inl (Or.inl (Or.inl h1))
+      · exact Or.inl (Or.inl (Or.inr h2))
+      · exact Or.inl (Or.inr h4)
+      · exact Or.inr h8
+
+theorem win64_return_direct_iff (sz leafCount : Nat) (isHfa : Bool) :
+    classifyReturn .windowsX64 sz leafCount isHfa = .direct ↔
+      (sz = 1 ∨ sz = 2 ∨ sz = 4 ∨ sz = 8) := by
+  unfold classifyReturn isWin64DirectSize
+  by_cases h : (sz == 1 || sz == 2 || sz == 4 || sz == 8) = true
+  · rw [if_pos h]
+    constructor
+    · intro _
+      simp only [Bool.or_eq_true, beq_iff_eq] at h
+      rcases h with (((h1 | h2) | h4) | h8)
+      · exact Or.inl h1
+      · exact Or.inr (Or.inl h2)
+      · exact Or.inr (Or.inr (Or.inl h4))
+      · exact Or.inr (Or.inr (Or.inr h8))
+    · intro _; rfl
+  · rw [if_neg h]
+    constructor
+    · intro hd; cases hd
+    · intro hsz
+      exfalso
+      apply h
+      simp only [Bool.or_eq_true, beq_iff_eq]
+      rcases hsz with h1 | h2 | h4 | h8
+      · exact Or.inl (Or.inl (Or.inl h1))
+      · exact Or.inl (Or.inl (Or.inr h2))
+      · exact Or.inl (Or.inr h4)
+      · exact Or.inr h8
+
+/-- Windows x64 concrete witnesses for power-of-two vs non-power-of-two sizes. -/
 theorem win64_power_of_two_only :
     classifyParam .windowsX64 1 1 false true = .direct ∧
     classifyParam .windowsX64 3 3 false true = .indirectCopy ∧
@@ -177,8 +390,41 @@ theorem win64_power_of_two_only :
 theorem sysv_spill_forces_byval (totalSize leafCount : Nat) (isHfa : Bool) :
     classifyParam .sysvX86_64 totalSize leafCount isHfa false = .byVal := rfl
 
-/-- SysV register budget after `sret` starts at 5 GP registers (rdi reserved),
-    so 4 integer args leave only 1 GP reg and spill a 2-GP struct (`Pair16`). -/
+/-- Exact SysV x86-64 GP (6, or 5 when `sret` occupies `rdi`) and SSE (8)
+    register-budget check tied directly into `classifyParam`. -/
+def sysvRegsFit (hasSret : Bool) (priorGp priorSse needGp needSse : Nat) : Bool :=
+  let maxGp := if hasSret then 5 else 6
+  decide (priorGp + needGp ≤ maxGp) && decide (priorSse + needSse ≤ 8)
+
+def classifySysvParam (totalSize : Nat) (hasSret : Bool)
+    (priorGp priorSse needGp needSse : Nat) : ParamKind :=
+  classifyParam .sysvX86_64 totalSize 0 false
+    (sysvRegsFit hasSret priorGp priorSse needGp needSse)
+
+/-- Universal SysV x86-64 direct-parameter iff tying `regsFit` to GP and SSE budgets. -/
+theorem sysv_param_direct_iff (totalSize : Nat) (hasSret : Bool)
+    (priorGp priorSse needGp needSse : Nat) :
+    classifySysvParam totalSize hasSret priorGp priorSse needGp needSse = .direct ↔
+      (priorGp + needGp ≤ (if hasSret then 5 else 6) ∧
+       priorSse + needSse ≤ 8 ∧
+       totalSize ≤ 16) := by
+  unfold classifySysvParam classifyParam sysvRegsFit
+  by_cases hgp : priorGp + needGp ≤ (if hasSret then 5 else 6)
+  · by_cases hsse : priorSse + needSse ≤ 8
+    · by_cases hsz : totalSize ≤ 16
+      · simp [hgp, hsse, hsz]
+      · simp [hgp, hsse, hsz]
+    · simp [hgp, hsse]
+  · simp [hgp]
+
+/-- Any GP or SSE register exhaustion spills the entire SysV struct to `byval`. -/
+theorem sysv_sse_exhaustion_spills_byval (totalSize : Nat) (hasSret : Bool)
+    (priorGp priorSse needGp needSse : Nat) (hover : 8 < priorSse + needSse) :
+    classifySysvParam totalSize hasSret priorGp priorSse needGp needSse = .byVal := by
+  unfold classifySysvParam classifyParam sysvRegsFit
+  have hnot : ¬ (priorSse + needSse ≤ 8) := Nat.not_le.mpr hover
+  simp [hnot]
+
 def sysvFits (hasSret : Bool) (priorGp : Nat) (needGp : Nat) : Bool :=
   let startGp := if hasSret then 5 else 6
   needGp <= startGp - priorGp
@@ -218,7 +464,7 @@ theorem arm64_slot_never_smaller_than_struct (totalSize : Nat) (isHfa : Bool) :
       · assumption
       · exact Nat.le_refl totalSize
 
-/-! ## 4. C99/C11 natural alignment layout: `TSNode` = 32B, `TSRange` = 24B, `AlignPad` = 16B -/
+/-! ## 4. C99/C11 natural alignment layout (flat & arbitrarily nested records) -/
 
 def alignUp (offset align : Nat) : Nat :=
   if align <= 1 then offset
@@ -361,6 +607,211 @@ theorem layoutTotalSize_mod_align_zero (fields : List (Nat × Nat)) :
     (layoutEndOffset 0 fields)
     (layoutMaxAlign 1 fields)
     (layoutMaxAlign_pos 1 Nat.zero_lt_one fields)
+
+/-! ## 5. Recursive nested-record layout & leaf-rebasing bounds (`push_leaves`) -/
+
+mutual
+  def fieldSize (ptrBytes : Nat) : FieldTy → Nat
+    | .scalarInt sz => sz
+    | .scalarBool => 1
+    | .scalarFloat32 => 4
+    | .scalarFloat64 => 8
+    | .ptr => ptrBytes
+    | .record fs => alignUp (nestedEndOffset 0 ptrBytes fs) (nestedMaxAlign 1 ptrBytes fs)
+    | _ => 0
+
+  def fieldAlign (ptrBytes : Nat) : FieldTy → Nat
+    | .scalarInt sz => sz
+    | .scalarBool => 1
+    | .scalarFloat32 => 4
+    | .scalarFloat64 => 8
+    | .ptr => ptrBytes
+    | .record fs => nestedMaxAlign 1 ptrBytes fs
+    | _ => 1
+
+  def nestedEndOffset (cur ptrBytes : Nat) : List FieldTy → Nat
+    | [] => cur
+    | f :: rest =>
+      let off := alignUp cur (fieldAlign ptrBytes f)
+      nestedEndOffset (off + fieldSize ptrBytes f) ptrBytes rest
+
+  def nestedMaxAlign (ma ptrBytes : Nat) : List FieldTy → Nat
+    | [] => ma
+    | f :: rest =>
+      nestedMaxAlign (maxNat ma (fieldAlign ptrBytes f)) ptrBytes rest
+end
+
+def nestedTotalSize (ptrBytes : Nat) (fs : List FieldTy) : Nat :=
+  alignUp (nestedEndOffset 0 ptrBytes fs) (nestedMaxAlign 1 ptrBytes fs)
+
+-- Recursive leaf flattening with offset rebasing (`base + off`), matching
+-- `CStructLayout::build` and `push_leaves` in `c_struct.rs`.
+mutual
+  def flattenField (base ptrBytes : Nat) : FieldTy → List (Nat × Nat)
+    | .record fs => flattenFields base 0 ptrBytes fs
+    | f => [(base, fieldSize ptrBytes f)]
+
+  def flattenFields (base rel ptrBytes : Nat) : List FieldTy → List (Nat × Nat)
+    | [] => []
+    | f :: rest =>
+      let off := alignUp rel (fieldAlign ptrBytes f)
+      flattenField (base + off) ptrBytes f ++
+        flattenFields base (off + fieldSize ptrBytes f) ptrBytes rest
+end
+
+inductive AllLeavesIn (lo hi : Nat) : List (Nat × Nat) → Prop where
+  | nil : AllLeavesIn lo hi []
+  | cons {off sz rest} :
+      lo ≤ off → off + sz ≤ hi → AllLeavesIn lo hi rest → AllLeavesIn lo hi ((off, sz) :: rest)
+
+inductive LeavesNonOverlapping : Nat → List (Nat × Nat) → Prop where
+  | nil (bound : Nat) : LeavesNonOverlapping bound []
+  | cons {bound off sz rest} :
+      bound ≤ off → LeavesNonOverlapping (off + sz) rest → LeavesNonOverlapping bound ((off, sz) :: rest)
+
+private theorem allLeavesIn_mono {lo1 lo2 hi1 hi2 : Nat} (hlo : lo2 ≤ lo1) (hhi : hi1 ≤ hi2) :
+    ∀ {xs : List (Nat × Nat)}, AllLeavesIn lo1 hi1 xs → AllLeavesIn lo2 hi2 xs
+  | [], AllLeavesIn.nil => AllLeavesIn.nil
+  | _ :: _, AllLeavesIn.cons hl hr rest =>
+    AllLeavesIn.cons (Nat.le_trans hlo hl) (Nat.le_trans hr hhi) (allLeavesIn_mono hlo hhi rest)
+
+private theorem allLeavesIn_append {lo hi : Nat} :
+    ∀ {xs ys : List (Nat × Nat)},
+      AllLeavesIn lo hi xs → AllLeavesIn lo hi ys → AllLeavesIn lo hi (xs ++ ys)
+  | [], _, AllLeavesIn.nil, hy => hy
+  | _ :: _, _, AllLeavesIn.cons hl hr rest, hy =>
+    AllLeavesIn.cons hl hr (allLeavesIn_append rest hy)
+
+private theorem leavesNonOverlapping_mono {b1 b2 : Nat} (h : b2 ≤ b1) :
+    ∀ {xs : List (Nat × Nat)}, LeavesNonOverlapping b1 xs → LeavesNonOverlapping b2 xs
+  | [], LeavesNonOverlapping.nil _ => LeavesNonOverlapping.nil b2
+  | _ :: _, LeavesNonOverlapping.cons hle rest =>
+    LeavesNonOverlapping.cons (Nat.le_trans h hle) rest
+
+private theorem leavesNonOverlapping_append_ge {lo mid : Nat} :
+    ∀ {xs ys : List (Nat × Nat)},
+      lo ≤ mid →
+      LeavesNonOverlapping lo xs →
+      AllLeavesIn 0 mid xs →
+      LeavesNonOverlapping mid ys →
+      LeavesNonOverlapping lo (xs ++ ys)
+  | [], _, hlm, LeavesNonOverlapping.nil _, AllLeavesIn.nil, hy =>
+    leavesNonOverlapping_mono hlm hy
+  | (_, _) :: _, _, _, LeavesNonOverlapping.cons hle hrest, AllLeavesIn.cons _ hhi hrestIn, hy =>
+    LeavesNonOverlapping.cons hle
+      (leavesNonOverlapping_append_ge hhi hrest hrestIn hy)
+
+private theorem nestedEndOffset_ge (cur ptrBytes : Nat) :
+    ∀ fs : List FieldTy, cur ≤ nestedEndOffset cur ptrBytes fs
+  | [] => Nat.le_refl cur
+  | f :: rest =>
+    Nat.le_trans
+      (Nat.le_trans (alignUp_ge cur (fieldAlign ptrBytes f))
+        (Nat.le_add_right (alignUp cur (fieldAlign ptrBytes f)) (fieldSize ptrBytes f)))
+      (nestedEndOffset_ge (alignUp cur (fieldAlign ptrBytes f) + fieldSize ptrBytes f) ptrBytes rest)
+
+private theorem nestedMaxAlign_pos (ma ptrBytes : Nat) (h : 0 < ma) :
+    ∀ fs : List FieldTy, 0 < nestedMaxAlign ma ptrBytes fs
+  | [] => h
+  | f :: rest =>
+    nestedMaxAlign_pos (maxNat ma (fieldAlign ptrBytes f)) ptrBytes
+      (Nat.lt_of_lt_of_le h (maxNat_ge_left ma (fieldAlign ptrBytes f))) rest
+
+/-- Every nested struct's total size is a multiple of its maximum alignment. -/
+theorem nested_totalSize_mod_align_zero (ptrBytes : Nat) (fs : List FieldTy) :
+    nestedTotalSize ptrBytes fs % nestedMaxAlign 1 ptrBytes fs = 0 :=
+  alignUp_mod_zero
+    (nestedEndOffset 0 ptrBytes fs)
+    (nestedMaxAlign 1 ptrBytes fs)
+    (nestedMaxAlign_pos 1 ptrBytes Nat.zero_lt_one fs)
+
+mutual
+  /-- Universal leaf rebasing bounds: EVERY scalar leaf inside an arbitrarily
+      nested `FieldTy` placed at `base` lies within `[base, base + fieldSize f]`. -/
+  theorem nested_leaf_rebase_bounds (base ptrBytes : Nat) :
+      ∀ (f : FieldTy), AllLeavesIn base (base + fieldSize ptrBytes f) (flattenField base ptrBytes f)
+    | .scalarInt sz => AllLeavesIn.cons (Nat.le_refl base) (Nat.le_refl (base + sz)) AllLeavesIn.nil
+    | .scalarBool => AllLeavesIn.cons (Nat.le_refl base) (Nat.le_refl (base + 1)) AllLeavesIn.nil
+    | .scalarFloat32 => AllLeavesIn.cons (Nat.le_refl base) (Nat.le_refl (base + 4)) AllLeavesIn.nil
+    | .scalarFloat64 => AllLeavesIn.cons (Nat.le_refl base) (Nat.le_refl (base + 8)) AllLeavesIn.nil
+    | .ptr => AllLeavesIn.cons (Nat.le_refl base) (Nat.le_refl (base + ptrBytes)) AllLeavesIn.nil
+    | .string => AllLeavesIn.cons (Nat.le_refl base) (Nat.le_refl (base + 0)) AllLeavesIn.nil
+    | .closure => AllLeavesIn.cons (Nat.le_refl base) (Nat.le_refl (base + 0)) AllLeavesIn.nil
+    | .list => AllLeavesIn.cons (Nat.le_refl base) (Nat.le_refl (base + 0)) AllLeavesIn.nil
+    | .union => AllLeavesIn.cons (Nat.le_refl base) (Nat.le_refl (base + 0)) AllLeavesIn.nil
+    | .generic => AllLeavesIn.cons (Nat.le_refl base) (Nat.le_refl (base + 0)) AllLeavesIn.nil
+    | .recursive => AllLeavesIn.cons (Nat.le_refl base) (Nat.le_refl (base + 0)) AllLeavesIn.nil
+    | .record fs => by
+      have hfs := nested_fields_rebase_bounds base 0 ptrBytes fs
+      have hlo : base ≤ base + 0 := Nat.le_refl base
+      have hhi : base + nestedEndOffset 0 ptrBytes fs ≤
+          base + alignUp (nestedEndOffset 0 ptrBytes fs) (nestedMaxAlign 1 ptrBytes fs) :=
+        Nat.add_le_add_left (alignUp_ge (nestedEndOffset 0 ptrBytes fs) (nestedMaxAlign 1 ptrBytes fs)) base
+      exact allLeavesIn_mono hlo hhi hfs
+
+  theorem nested_fields_rebase_bounds (base rel ptrBytes : Nat) :
+      ∀ (fs : List FieldTy),
+        AllLeavesIn (base + rel) (base + nestedEndOffset rel ptrBytes fs)
+          (flattenFields base rel ptrBytes fs)
+    | [] => AllLeavesIn.nil
+    | f :: rest => by
+      let off := alignUp rel (fieldAlign ptrBytes f)
+      have hrel : rel ≤ off := alignUp_ge rel (fieldAlign ptrBytes f)
+      have hend : off + fieldSize ptrBytes f ≤ nestedEndOffset (off + fieldSize ptrBytes f) ptrBytes rest :=
+        nestedEndOffset_ge (off + fieldSize ptrBytes f) ptrBytes rest
+      have hhead : AllLeavesIn (base + off) (base + off + fieldSize ptrBytes f)
+          (flattenField (base + off) ptrBytes f) :=
+        nested_leaf_rebase_bounds (base + off) ptrBytes f
+      have hhead' : AllLeavesIn (base + rel)
+          (base + nestedEndOffset (off + fieldSize ptrBytes f) ptrBytes rest)
+          (flattenField (base + off) ptrBytes f) := by
+        refine allLeavesIn_mono (Nat.add_le_add_left hrel base) ?_ hhead
+        rw [Nat.add_assoc]
+        exact Nat.add_le_add_left hend base
+      have htail : AllLeavesIn (base + (off + fieldSize ptrBytes f))
+          (base + nestedEndOffset (off + fieldSize ptrBytes f) ptrBytes rest)
+          (flattenFields base (off + fieldSize ptrBytes f) ptrBytes rest) :=
+        nested_fields_rebase_bounds base (off + fieldSize ptrBytes f) ptrBytes rest
+      have htail' : AllLeavesIn (base + rel)
+          (base + nestedEndOffset (off + fieldSize ptrBytes f) ptrBytes rest)
+          (flattenFields base (off + fieldSize ptrBytes f) ptrBytes rest) :=
+        allLeavesIn_mono
+          (Nat.add_le_add_left (Nat.le_trans hrel (Nat.le_add_right off (fieldSize ptrBytes f))) base)
+          (Nat.le_refl _) htail
+      exact allLeavesIn_append hhead' htail'
+end
+
+/-- Every flattened leaf of any nested record lies inside `[0, nestedTotalSize ptrBytes fs]`. -/
+theorem nested_struct_leaves_within_totalSize (ptrBytes : Nat) (fs : List FieldTy) :
+    AllLeavesIn 0 (nestedTotalSize ptrBytes fs) (flattenFields 0 0 ptrBytes fs) := by
+  have h := nested_fields_rebase_bounds 0 0 ptrBytes fs
+  have hhi : 0 + nestedEndOffset 0 ptrBytes fs ≤ nestedTotalSize ptrBytes fs := by
+    rw [Nat.zero_add]
+    exact alignUp_ge (nestedEndOffset 0 ptrBytes fs) (nestedMaxAlign 1 ptrBytes fs)
+  exact allLeavesIn_mono (Nat.le_refl 0) hhi h
+
+/-- Concrete nested `TSRange` = `{ TSPoint, TSPoint, u32, u32 }` layout & flattened leaf offsets. -/
+def tsRangeTy : List FieldTy :=
+  [.record [.scalarInt 4, .scalarInt 4],
+   .record [.scalarInt 4, .scalarInt 4],
+   .scalarInt 4,
+   .scalarInt 4]
+
+theorem nested_ts_range_exact :
+    nestedTotalSize 8 tsRangeTy = 24 ∧
+    nestedMaxAlign 1 8 tsRangeTy = 4 ∧
+    flattenFields 0 0 8 tsRangeTy = [(0, 4), (4, 4), (8, 4), (12, 4), (16, 4), (20, 4)] :=
+  ⟨rfl, rfl, rfl⟩
+
+/-- Concrete 3-level nested padded record layout & leaf offsets. -/
+def deepNestedTy : List FieldTy :=
+  [.record [.scalarInt 1, .record [.scalarInt 1, .scalarInt 8]], .scalarInt 4]
+
+theorem deep_nested_padded_exact :
+    nestedTotalSize 8 deepNestedTy = 32 ∧
+    nestedMaxAlign 1 8 deepNestedTy = 8 ∧
+    flattenFields 0 0 8 deepNestedTy = [(0, 1), (8, 1), (16, 8), (24, 4)] :=
+  ⟨rfl, rfl, rfl⟩
 
 theorem ts_node_layout_exact :
     structLayout [(4, 4), (4, 4), (4, 4), (4, 4), (8, 8), (8, 8)] = (32, 8) := rfl
