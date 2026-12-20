@@ -843,3 +843,9 @@ The map body may use names, literals, field reads, comparisons (`==`, `!=`, `<`,
 
 `fn ok(xs, i, n) = i >= n || fine(xs, i) && ok(xs, satAdd(i, 1), n)` ends in a call of itself, but behind two operators. `a || b` means "`true` when `a`, else `b`" and `a && b` means "`b` when `a`, else `false`", so the compiler writes each one out as that `match` wherever the right-hand side ends in a self-call and the operator itself is the last thing the function does. The self-call is then a plain tail call and the function compiles to a loop: it uses no stack per step and reads its list through a cursor. Before this, such a scan was a real recursion and a three-million-item list exhausted the stack. A self-call on the left of the operator, or one whose answer is used again (`!ok(..)`), is no tail call and stays as written.
 
+### Contiguous list spans in counted loops — [OPT-LIST-FLAT-SPAN]
+
+A self-tail loop that advances an index by one can read each list from a single cursor when one contiguous span covers the loop's full range. The compiler checks the start, end and span before entering the loop and falls back to per-index reads when the span does not cover it.
+
+An eligible loop building an empty scalar list can also reserve its output once, after those checks. Reservation requires a loop without an early exit and is limited to 4,194,304 elements. If the request cannot fit under the heap ceiling, the loop uses ordinary append growth. The [flat-span regression](../../../src/osprey/tests/regressions/basics/loops/fast_span_loops.test.osp) checks the results across flat lists, trie chunks, shared views, invalid bounds and early exits.
+

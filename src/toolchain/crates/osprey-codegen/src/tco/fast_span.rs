@@ -1,4 +1,4 @@
-//! Counted flat-span fast-loop versioning for self-tail loops (#565).
+//! Counted flat-span versioning for self-tail loops [OPT-LIST-FLAT-SPAN] (#565).
 //!
 //! For a counted self-TCO loop `match idx < end { true => .. self(.., idx + 1, ..), false => .. }`
 //! whose body reads invariant `List` parameters at `idx` (`listGet(xs, idx)`)

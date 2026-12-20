@@ -1,4 +1,4 @@
-(** [BUILTIN-LIST-GET] [BUILTIN-LIST-APPEND] (#565) Counted flat-span fast-loop
+(** [OPT-LIST-FLAT-SPAN] [BUILTIN-LIST-GET] [BUILTIN-LIST-APPEND] (#565) Counted flat-span fast-loop
     versioning produces exact answers on flat lists, persistent tries, dropped
     views, out-of-bounds ends, negative starts, non-empty initial accumulators,
     empty ranges, mid-list slices, and early-exiting loops. *)
