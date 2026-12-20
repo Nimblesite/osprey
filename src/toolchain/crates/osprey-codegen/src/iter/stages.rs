@@ -185,3 +185,52 @@ fn count_application(cg: &mut Codegen, function: &Expr, arguments: &[Expr]) -> R
     let total = cg.emit_reg(format!("load i64, i64* {count}"));
     Ok(Value::new(total, LType::I64))
 }
+
+/// Materialize a range iterator (and optional `mapList` mapper) into a list.
+/// Scalar element pipelines pre-reserve a flat buffer; boxed/managed pipelines
+/// fall back to the chunked builder (#565).
+pub(super) fn build_range(
+    cg: &mut Codegen,
+    range: &Value,
+    mapper: Option<&Callback>,
+) -> Result<Value> {
+    let stages = stages_of(cg, range);
+    if mapper
+        .or_else(|| stages.iter().rev().find(|op| op.map).map(|op| &op.cb))
+        .is_none_or(|cb| super::callback::returns_scalar(cg, cb))
+    {
+        return build_range_flat(cg, range, mapper);
+    }
+    let bld = crate::collections::list_builder_new_of(cg, "0");
+    let mut out_elem = None;
+    super::each_range_elem(cg, range, |cg, elem| {
+        let value = match mapper {
+            Some(f) => invoke(cg, f, vec![elem])?,
+            None => elem,
+        };
+        out_elem = super::push_built(cg, &bld, value);
+        Ok(())
+    })?;
+    Ok(super::seal_built(cg, &bld, out_elem.as_deref()))
+}
+
+/// Pre-reserve a flat scalar buffer for `toList(map(range(a, b), f))` and write
+/// directly through a register `WriteCursor` with zero per-element calls (#565).
+fn build_range_flat(cg: &mut Codegen, range: &Value, mapper: Option<&Callback>) -> Result<Value> {
+    use crate::tco::accumulator::write_cursor as wc;
+    let stages = stages_of(cg, range);
+    let (start, end) = super::bounds(cg, range);
+    let (cur, made, acc) = wc::WriteCursor::reserve(cg, &start, &end);
+    let mut out_elem = None;
+    super::each_range_bounds(cg, &stages, &start, &end, |cg, elem| {
+        let value = match mapper {
+            Some(f) => invoke(cg, f, vec![elem])?,
+            None => elem,
+        };
+        out_elem = crate::llty::elem_spelling(&value);
+        let boxed = crate::conv::box_to_i64(cg, value);
+        wc::push_reserved(cg, &cur, &made, &acc, &boxed.operand);
+        Ok(())
+    })?;
+    Ok(wc::finish_reserved(cg, &cur, &acc, out_elem.as_deref()))
+}

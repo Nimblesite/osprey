@@ -42,6 +42,70 @@ impl WriteCursor {
             deferred,
         }
     }
+
+    /// Pre-reserve a flat scalar list of `max(0, end - start)` slots and load
+    /// its register cursor for a scalar range builder (#565).
+    pub(crate) fn reserve(cg: &mut Codegen, start: &str, end: &str) -> (Self, String, String) {
+        let diff = cg.emit_reg(format!("sub i64 {end}, {start}"));
+        let pos = cg.emit_reg(format!("icmp sgt i64 {end}, {start}"));
+        let nonneg = cg.emit_reg(format!("icmp sgt i64 {diff}, 0"));
+        let valid = cg.emit_reg(format!("and i1 {pos}, {nonneg}"));
+        let cap = cg.emit_reg(format!("select i1 {valid}, i64 {diff}, i64 0"));
+        let scratch = cg.hoist_slot(WRITE_CURSOR);
+        let handle = cg.emit_reg(format!("bitcast {WRITE_CURSOR}* {scratch} to i8*"));
+        let initial = cg.call(
+            "i8*",
+            "osprey_list_flat_reserve",
+            "i64, i8*",
+            &[&cap, &handle],
+        );
+        let cur = Self {
+            owner: cg.hoist_slot("i8*"),
+            slots: cg.hoist_slot("i64*"),
+            len: cg.hoist_slot("i64"),
+            cap: cg.hoist_slot("i64"),
+            deferred: true,
+        };
+        copy_scratch(cg, &scratch, &cur);
+        let made = cg.hoist_slot("i8*");
+        cg.emit(format!("store i8* {initial}, i8** {made}"));
+        let slot_idx = cg.arc_slot_count;
+        crate::arc::own(
+            cg,
+            &crate::llty::Value::handle(initial, crate::collections::LIST_OWNER),
+        );
+        (cur, made, format!("%arc.s{slot_idx}"))
+    }
+}
+
+/// Append one boxed scalar word into a reserved range write cursor (`acc_slot`).
+pub(crate) fn push_reserved(
+    cg: &mut Codegen,
+    cur: &WriteCursor,
+    made: &str,
+    acc_slot: &str,
+    word: &str,
+) {
+    let list = cg.emit_reg(format!("load i8*, i8** {acc_slot}"));
+    cg.emit(format!("store i8* null, i8** {acc_slot}"));
+    let next = append_scalar(cg, &list, word, made, cur);
+    cg.emit(format!("store i8* {next}, i8** {acc_slot}"));
+}
+
+/// Flush a reserved range write cursor and move its finished list out of `acc_slot`.
+pub(crate) fn finish_reserved(
+    cg: &mut Codegen,
+    cur: &WriteCursor,
+    acc_slot: &str,
+    out_elem: Option<&str>,
+) -> crate::llty::Value {
+    flush(cg, cur);
+    let res = cg.emit_reg(format!("load i8*, i8** {acc_slot}"));
+    cg.emit(format!("store i8* null, i8** {acc_slot}"));
+    let owner = crate::collections::list_owner(out_elem);
+    let val = crate::llty::Value::handle(res, &owner);
+    crate::arc::own(cg, &val);
+    val
 }
 
 fn field_of(scratch: &str, field: u8) -> String {
@@ -127,4 +191,20 @@ pub(super) fn append_scalar(
 
     cg.start_block(&joined);
     cg.emit_reg(format!("phi i8* [ {list}, %{hit} ], [ {grown}, %{miss} ]"))
+}
+
+/// Whether calling `callee` directly borrows its `idx`-th argument without
+/// escaping it (checking local/closure shadows, allowing top-level functions).
+pub(crate) fn borrows_arg(cg: &Codegen, callee: &str, idx: usize) -> bool {
+    !cg.is_local_binding(callee)
+        && !cg.extern_params.contains_key(callee)
+        && crate::arc::is_non_escaping_param(cg, callee, idx)
+}
+
+/// The `made` slot when `source` is an owned accumulator version (#565).
+pub(crate) fn owned_made(cg: &Codegen, source: &osprey_ast::Expr) -> Option<String> {
+    cg.tail
+        .owned_inserts
+        .get(&super::site(source))
+        .map(|entry| entry.made.clone())
 }

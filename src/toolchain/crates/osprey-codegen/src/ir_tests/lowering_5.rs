@@ -28,10 +28,14 @@ fn folding_a_materialized_plain_range_reads_no_list() {
         &["@osprey_list_builder", "@osprey_list_get"],
     );
     let mapped = function_body(&ir, "define internal i8* @mapped(");
-    testkit::contents(&mapped, &["icmp slt", "sitofp"], &["@osprey_list_get"]);
+    testkit::contents(
+        &mapped,
+        &["icmp slt", "sitofp"],
+        &["@osprey_list_get", "@osprey_list_builder"],
+    );
     assert_eq!(
         mapped
-            .matches("call i8* @osprey_list_builder_new_of(i32 0)")
+            .matches("call i8* @osprey_list_flat_reserve(")
             .count(),
         1
     );

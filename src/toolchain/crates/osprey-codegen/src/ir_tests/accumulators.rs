@@ -301,3 +301,52 @@ fn length_guard_in_compound_match_scrutinee_still_owns_append() {
     let body_str = function_body(&ir_str, "define internal i8* @coded_str(");
     assert_eq!(owned(&body_str), (0, 0), "{body_str}");
 }
+
+#[test]
+fn sliding_window_drop_concat_owns_flat_accumulator_and_rejects_escape() {
+    let delay = "fn mixed(line: List<int>, i: int, out: List<int>) -> List<int> = match i < 4 {\n\
+            true => mixed(line, satAdd(i, 1), listAppend(out, listGet(line, i) ?: 0))\n\
+            false => out\n\
+        }\n\
+        fn run(b: int, line: List<int>, sum: int) -> int = match b < 10 {\n\
+            true => {\n\
+                let block = mixed(line, 0, List())\n\
+                run(satAdd(b, 1), listConcat(listDrop(line, 4), block), satAdd(sum, length(block)))\n\
+            }\n\
+            false => sum\n\
+        }\n\
+        print(\"${run(0, [1, 2, 3, 4, 5, 6, 7, 8], 0)}\")\n";
+    let ir = module(delay);
+    let body = function_body(&ir, "define internal i64 @run(");
+    assert!(
+        body.contains("@osprey_list_drop_take_owned("),
+        "expected owned drop: {body}"
+    );
+    assert!(
+        body.contains("@osprey_list_concat_take_owned("),
+        "expected owned concat: {body}"
+    );
+    assert!(!body.contains("@osprey_list_drop("), "{body}");
+    assert!(!body.contains("@osprey_list_concat("), "{body}");
+    // Safety controls: escaping helper, `let` alias, or self-concat must NOT own.
+    for bad in [
+        "fn sneak(xs: List<int>) -> List<int> = xs\n\
+         fn run(b: int, line: List<int>, sum: int) -> int = match b < 4 {\n\
+             true => { let s = sneak(line)\n run(satAdd(b, 1), listConcat(listDrop(line, 1), s), sum) }\n\
+             false => sum\n\
+         }\nprint(\"${run(0, [1, 2, 3], 0)}\")\n",
+        "fn run(b: int, line: List<int>, sum: int) -> int = match b < 4 {\n\
+             true => { let snap = line\n run(satAdd(b, 1), listConcat(listDrop(line, 1), snap), sum) }\n\
+             false => sum\n\
+         }\nprint(\"${run(0, [1, 2, 3], 0)}\")\n",
+        "fn run(b: int, line: List<int>, sum: int) -> int = match b < 4 {\n\
+             true => run(satAdd(b, 1), listConcat(line, line), sum)\n\
+             false => sum\n\
+         }\nprint(\"${run(0, [1, 2], 0)}\")\n",
+    ] {
+        let ir = module(bad);
+        let body = function_body(&ir, "define internal i64 @run(");
+        assert!(!body.contains("@osprey_list_drop_take_owned("), "{body}");
+        assert!(!body.contains("@osprey_list_concat_take_owned("), "{body}");
+    }
+}

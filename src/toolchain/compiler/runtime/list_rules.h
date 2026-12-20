@@ -65,6 +65,16 @@ OSP_LIST_RULE int64_t osp_list_flat_next_cap(int64_t cap);
 // A listSlice bound clamped into [0, length] [BUILTIN-LIST-SLICE] (#511).
 OSP_LIST_RULE int64_t osp_list_slice_bound(int64_t index, int64_t length);
 
+// Whether drop_take_owned may bump offset in place on an owned flat scalar list (#565).
+OSP_LIST_RULE bool osp_list_can_drop_flat_in_place(bool same_made, bool is_scalar, bool is_flat,
+                                                   int64_t own, int64_t n, int64_t len);
+
+// In-place concat action for an owned flat scalar list (#565):
+//   0 = grow/rebuild, 1 = append at offset + len, 2 = memmove to 0 then append.
+OSP_LIST_RULE int64_t osp_list_can_concat_flat_in_place(bool same_made, bool is_scalar,
+                                                        bool is_flat, int64_t own, int64_t offset,
+                                                        int64_t len, int64_t cap, int64_t b_len);
+
 #ifndef OSP_PROOF_NOINLINE
 #include "list_rules_def.h"
 #endif

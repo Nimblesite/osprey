@@ -316,10 +316,23 @@ fn one_list_handle(cg: &mut Codegen, cname: &str, args: &[Expr]) -> Result<Value
 }
 
 /// `listDrop(xs, n)`: the list after its first `n` elements, an O(1) header
-/// over `xs`'s own trie ([BUILTIN-LIST-DROP], #511).
+/// over `xs`'s own trie, or in-place offset bump on an owned flat accumulator
+/// ([BUILTIN-LIST-DROP], #511, #565).
 fn list_drop(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
     let h = handle_arg(cg, args, 0)?;
     let n = boxed_arg(cg, args, 1)?;
+    let input = crate::iter::nth(args, 0)?;
+    if let Some(made) = crate::tco::accumulator::owned_made(cg, input)
+        && versions::give(cg, &h).is_none()
+    {
+        let r = cg.call(
+            "i8*",
+            "osprey_list_drop_take_owned",
+            "i8*, i64, i8**",
+            &[&h.operand, &n.operand, &made],
+        );
+        return Ok(derived_list(cg, r, list_elem_tag(cg, &h).as_deref()));
+    }
     Ok(derive_list(
         cg,
         &h,
@@ -412,10 +425,30 @@ fn combine_handles(cg: &mut Codegen, a: &Value, b: &Value, cname: &str, owner: &
     own_handle(cg, v)
 }
 
-/// `listConcat(a, b)` — the two lists' elements in one list.
+/// `listConcat(a, b)` — the two lists' elements in one list, or in-place flat
+/// append when `a` is an owned accumulator version (#565).
 fn list_concat(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
     let a = handle_arg(cg, args, 0)?;
     let b = handle_arg(cg, args, 1)?;
+    let left_expr = crate::iter::nth(args, 0)?;
+    if let Some(made) = crate::tco::accumulator::owned_made(cg, left_expr)
+        && versions::give(cg, &a).is_none()
+    {
+        let second = versions::take_source(cg, b.clone());
+        let r = cg.call(
+            "i8*",
+            "osprey_list_concat_take_owned",
+            "i8*, i8*, i8**",
+            &[&a.operand, &b.operand, &made],
+        );
+        versions::release_source(cg, &second);
+        let owner = list_owner(
+            list_elem_tag(cg, &a)
+                .or_else(|| list_elem_tag(cg, &b))
+                .as_deref(),
+        );
+        return Ok(own_handle(cg, Value::handle(r, &owner)));
+    }
     Ok(concat_handles(cg, &a, &b))
 }
 

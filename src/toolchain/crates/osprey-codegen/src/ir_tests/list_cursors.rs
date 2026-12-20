@@ -154,3 +154,31 @@ fn loop_list_get_uses_non_escaping_scalar_cursor_slots() {
         "hot path still reads escaping cursor struct:\n{before_miss}"
     );
 }
+
+#[test]
+fn to_list_map_range_scalar_reserves_flat_cursor() {
+    // [BUILTIN-ITER-TOLIST] (#565): scalar toList(map(range(a, b), f)) and
+    // toList(range(a, b)) pre-reserve a flat scalar buffer and write inline
+    // through a register WriteCursor with zero per-element builder_push calls.
+    let scalar = "fn make_floats(n: int) -> List<float> = toList(map(range(0, n), fn(i) => toFloat(i) * 0.5))\n\
+        fn make_ints(n: int) -> List<int> = toList(range(0, n))\n\
+        print(\"${length(make_floats(160))},${length(make_ints(160))}\")\n";
+    let ir = module(scalar);
+    for hdr in [
+        "define internal i8* @make_floats(",
+        "define internal i8* @make_ints(",
+    ] {
+        let body = function_body(&ir, hdr);
+        assert_calls(&body, "@osprey_list_flat_reserve(", 1);
+        assert_calls(&body, "@osprey_list_builder_push_of(", 0);
+        assert_calls(&body, "@osprey_list_builder_new_of(", 0);
+    }
+    // Safety control: managed List<string> keeps the list builder.
+    let managed =
+        "fn make_strs(n: int) -> List<string> = toList(map(range(0, n), fn(i) => \"${i}\"))\n\
+        print(\"${length(make_strs(10))}\")\n";
+    let ir_str = module(managed);
+    let body_str = function_body(&ir_str, "define internal i8* @make_strs(");
+    assert_calls(&body_str, "@osprey_list_flat_reserve(", 0);
+    assert_calls(&body_str, "@osprey_list_builder_push_of(", 1);
+}

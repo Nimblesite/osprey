@@ -2,7 +2,7 @@
 # [IR-LEAN-LIST-RULES] [MEM-OWNERSHIP-STATIC-SHARING] [BUILTIN-LIST-CONCAT] [FAILURE-EXPLICIT] (#617, #565)
 # Prove the compiled C of the List<T> in-place persistence ownership & concat decisions in
 # `list_runtime.c` (`list_rules_def.h`) via `ir_lean`, replay every universal ∀
-# theorem in Osprey's proof kernel across gc, arc and wasm32, then verify 13
+# theorem in Osprey's proof kernel across gc, arc and wasm32, then verify 24
 # LLVM IR mutants lose their theorems in Lean's kernel.
 #   list-rules-ir-lean.sh <osprey> [cc]
 set -euo pipefail
@@ -27,6 +27,8 @@ mkdir -p "$out/emitted" "$out/mutations"
   --func=osp_list_can_fill_flat \
   --func=osp_list_flat_next_cap \
   --func=osp_list_slice_bound \
+  --func=osp_list_can_drop_flat_in_place \
+  --func=osp_list_can_concat_flat_in_place \
   "$out/runtime.ll" \
   | sed -E 's/, !tbaa ![0-9]+//; s/ samesign / /g' > "$out/emitted.ll"
 cd "$tools"
@@ -46,14 +48,14 @@ translate() {
   lake env lean -DwarningAsError=true --root="$dir" -o "$dir/EmittedListRt.olean" "$dir/EmittedListRt.lean"
 }
 
-prove_one() {
+prove_module() {
   LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/$2.olean" "$2.lean"
 }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 10 of 10' "$out/emitted/EmittedListRt.lean"
-prove_one "$out/emitted" EmittedListRules
-prove_one "$out/emitted" EmittedFlatListRules
+grep -m1 'Translated 12 of 12' "$out/emitted/EmittedListRt.lean"
+prove_module "$out/emitted" EmittedListRules
+prove_module "$out/emitted" EmittedFlatListRules
 
 spawn_replay_chunks "$out/emitted" EmittedListRules list_rules 3 \
   EmittedListRules.own_after_share_exact=none \
@@ -95,7 +97,15 @@ spawn_replay_chunks "$out/emitted" EmittedFlatListRules flat_list_rules 2 \
   EmittedFlatListRules.slice_bound_neg_is_zero=none \
   EmittedFlatListRules.slice_bound_past_end_clamps=none \
   EmittedFlatListRules.slice_bound_in_bounds=none \
-  EmittedFlatListRules.slice_bound_witnesses=none
+  EmittedFlatListRules.slice_bound_witnesses=none \
+  EmittedFlatListRules.can_drop_flat_exact=none \
+  EmittedFlatListRules.non_spine_never_drops_flat=none \
+  EmittedFlatListRules.neg_or_past_end_never_drops_flat=none \
+  EmittedFlatListRules.can_concat_flat_exact=none \
+  EmittedFlatListRules.non_spine_never_concats_flat=none \
+  EmittedFlatListRules.nonpos_blen_never_concats_flat=none \
+  EmittedFlatListRules.oob_span_never_concats_flat=none \
+  EmittedFlatListRules.concat_flat_witnesses=none
 await_all
 
 reject_in() {
@@ -107,7 +117,7 @@ reject_in() {
     return 1
   fi
   translate "$dir.ll" "$dir"
-  if prove_one "$dir" "$mod" > "$dir/proof.log" 2>&1; then
+  if prove_module "$dir" "$mod" > "$dir/proof.log" 2>&1; then
     echo "accepted $fault" >&2
     return 1
   fi
@@ -158,4 +168,16 @@ spawn reject_flat flat-cap-allows-overflow '/@osp_list_flat_next_cap/,/^}/ s/107
 spawn reject_flat slice-bound-allows-neg '/@osp_list_slice_bound/,/^}/ s/icmp slt i64 %0, 0/icmp slt i64 %0, -1/' slice_bound_witnesses
 # 18. slice_bound skips upper clamp by taking smax instead of smin (#511).
 spawn reject_flat slice-bound-skips-clamp 's/llvm\.smin\.i64/llvm.smax.i64/g' slice_bound_witnesses
+# 19. can_drop_flat_in_place allows TAIL-only (2) headers to bump offset (#565).
+spawn reject_flat drop-flat-allows-tail '/@osp_list_can_drop_flat_in_place/,/^}/ s/icmp eq i64 %3, 3/icmp sge i64 %3, 2/' non_spine_never_drops_flat
+# 20. can_drop_flat_in_place allows n == len (invalid empty offset, #565).
+spawn reject_flat drop-flat-allows-eq-len '/@osp_list_can_drop_flat_in_place/,/^}/ s/icmp slt i64 %4, %5/icmp sle i64 %4, %5/' neg_or_past_end_never_drops_flat
+# 21. can_concat_flat_in_place allows TAIL-only (2) headers to mutate flat buffer (#565).
+spawn reject_flat concat-flat-allows-tail '/@osp_list_can_concat_flat_in_place/,/^}/ s/icmp eq i64 %3, 3/icmp sge i64 %3, 2/' concat_flat_witnesses
+# 22. can_concat_flat_in_place allows b_len == 0 (#565).
+spawn reject_flat concat-flat-allows-zero-blen '/@osp_list_can_concat_flat_in_place/,/^}/ s/icmp sgt i64 %7, 0/icmp sgt i64 %7, -1/' concat_flat_witnesses
+# 23. can_concat_flat_in_place returns 2 (memmove) even when b_len > cap - len (#565).
+spawn reject_flat concat-flat-overflow-memmove '/@osp_list_can_concat_flat_in_place/,/^}/ s/select i1 %12, i64 0, i64 2/select i1 %12, i64 2, i64 2/' concat_flat_witnesses
+# 24. can_concat_flat_in_place skips len <= cap - offset span check (#565).
+spawn reject_flat concat-flat-allows-oob-len '/@osp_list_can_concat_flat_in_place/,/^}/ s/icmp ule i64 %5, %25/icmp uge i64 %5, 0/' concat_flat_witnesses
 await_all

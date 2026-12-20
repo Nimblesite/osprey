@@ -65,32 +65,6 @@ OspreyList *osprey_list_builder_seal(OspreyListBuilder *b) {
   return l;
 }
 
-/* Locate the contiguous leaf slice of `l` starting at logical index `i`. */
-static void list_chunk_at(OspreyList *l, int64_t i, int64_t **slots, int32_t *avail) {
-  int64_t j = l->offset + i;
-  int64_t off = l->offset + l->length - (int64_t)l->tail_count;
-  int64_t rem = l->length - i;
-  if (j >= off) {
-    int32_t pos = (int32_t)(j - off);
-    int32_t n = l->tail_count - pos;
-    *slots = &l->tail->slots[pos];
-    *avail = rem < n ? (int32_t)rem : n;
-    return;
-  }
-  int32_t pos = (int32_t)(j & OSPREY_LIST_MASK);
-  int32_t n = OSPREY_LIST_BRANCH - pos;
-  if (l->front != NULL && (j >> OSPREY_LIST_BITS) == (l->offset >> OSPREY_LIST_BITS)) {
-    *slots = &l->front->slots[pos];
-  } else {
-    OspreyListNode *node = l->root;
-    for (int32_t s = l->shift; s > 0; s -= OSPREY_LIST_BITS) {
-      node = (OspreyListNode *)(uintptr_t)node->slots[(j >> s) & OSPREY_LIST_MASK];
-    }
-    *slots = &node->slots[pos];
-  }
-  *avail = rem < n ? (int32_t)rem : n;
-}
-
 static void builder_append_slice(OspreyListBuilder *b, const int64_t *slots,
                                  int64_t count) {
   int em = b->elem_managed;
@@ -249,6 +223,35 @@ OspreyList *osprey_list_concat(OspreyList *a, OspreyList *b) {
   builder_push_all(&bld, a);
   builder_push_all(&bld, b);
   return builder_seal_body(&bld);
+}
+
+OspreyList *osprey_list_drop_take_owned(OspreyList *l, int64_t n, OspreyList **made) {
+  return flat_drop_take_owned(l, n, made);
+}
+
+OspreyList *osprey_list_concat_take_owned(OspreyList *a, OspreyList *b, OspreyList **made) {
+  if (osprey_list_length(a) == 0) {
+    osp_release(a);
+    *made = NULL;
+    if (b == NULL) return osprey_list_empty();
+    osp_list_share_spine(b);
+    osp_retain(b);
+    return b;
+  }
+  if (osprey_list_length(b) == 0) return (a != *made ? (*made = NULL) : NULL), a;
+  if (a->elem_managed == 0 && b->elem_managed == 0 && a->shift != OSP_LIST_BYTES &&
+      b->shift != OSP_LIST_BYTES) {
+    OspreyList *flat = flat_concat_scalar(a, b, made);
+    if (flat != NULL) return flat;
+  }
+  OspreyList *res = osprey_list_concat(a, b);
+  osp_release(a);
+  *made = NULL;
+  return res;
+}
+
+OspreyList *osprey_list_flat_reserve(int64_t cap, OspreyListAppendCursor *at) {
+  return flat_reserve(cap, at);
 }
 
 /* A copy of `node`'s path to the leaf block at physical `first`, without that

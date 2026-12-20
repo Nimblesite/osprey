@@ -212,7 +212,25 @@ impl<'ctx> Reads<'ctx> {
             {
                 self.visit_all(rest);
             }
-            _ => self.visit_all(arguments),
+            _ => {
+                let callee = self
+                    .cg
+                    .and_then(|cg| match crate::expr::unapplied(function) {
+                        Expr::Identifier(name) => Some((cg, name.as_str())),
+                        _ => None,
+                    });
+                for (i, arg) in arguments.iter().enumerate() {
+                    let borrowed = matches!(arg, Expr::Identifier(list)
+                    if self.growing.contains(list)
+                        && callee.is_some_and(|(cg, c)| {
+                            crate::tco::accumulator::borrows_arg(cg, c, i)
+                                && is_scalar_list(cg, list)
+                        }));
+                    if !borrowed {
+                        self.visit(arg);
+                    }
+                }
+            }
         }
     }
 
@@ -335,7 +353,11 @@ fn collect_before_reads(
         }
         Expr::Block { statements, .. } if statements.iter().any(rebinds) => return,
         Expr::Match { arms, .. } if !arms.iter().all(keeps_builtins) => return,
-        Expr::Call { arguments, .. } => {
+        Expr::Call {
+            arguments,
+            named_arguments,
+            ..
+        } => {
             if let [Expr::Identifier(list), ..] = arguments.as_slice() {
                 match crate::expr::callee_name(expr) {
                     Some("length" | "listLength" | "isEmpty") => {
@@ -348,6 +370,18 @@ fn collect_before_reads(
                         let _ = blocked.insert(list.clone());
                     }
                     _ => {}
+                }
+            }
+            if named_arguments.is_empty()
+                && let Some(callee) = crate::expr::callee_name(expr)
+            {
+                for (i, arg) in arguments.iter().enumerate() {
+                    if let Expr::Identifier(list) = arg
+                        && crate::tco::accumulator::borrows_arg(cg, callee, i)
+                        && is_scalar_list(cg, list)
+                    {
+                        let _ = candidates.insert(list.clone());
+                    }
                 }
             }
         }

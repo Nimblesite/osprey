@@ -94,10 +94,64 @@ static void check_flat_rekind_and_fork(void) {
   osp_release(alias);
 }
 
+static void check_flat_owned_drop_concat_window(void) {
+  OspreyList *line = build_flat_cursor(osprey_list_empty(), 200, 0, &(int){0});
+  OspreyList *made = NULL;
+  OspreyList *block = build_flat_cursor(osprey_list_empty(), 16, 200, &(int){0});
+  int64_t next_val = 216;
+  OspreyList *first_owned = NULL;
+  for (int step = 0; step < 80; step++) {
+    OspreyList *dropped = osprey_list_drop_take_owned(line, 16, &made);
+    line = osprey_list_concat_take_owned(dropped, block, &made);
+    CHECK(made == line && osprey_list_length(line) == 200);
+    if (step == 0) {
+      first_owned = line;
+    } else {
+      CHECK(line == first_owned);
+    }
+    int64_t expected_head = (int64_t)(step + 1) * 16;
+    CHECK(osprey_list_get(line, 0) == expected_head);
+    CHECK(osprey_list_get(line, 199) == expected_head + 199);
+    osp_release(block);
+    block = build_flat_cursor(osprey_list_empty(), 16, next_val, &(int){0});
+    next_val += 16;
+  }
+  OspreyList *snap = osprey_list_drop(line, 0);
+  OspreyList *after_drop = osprey_list_drop_take_owned(line, 10, &made);
+  CHECK(after_drop != snap && osprey_list_length(snap) == 200);
+  CHECK(osprey_list_length(after_drop) == 190);
+  CHECK(osprey_list_get(after_drop, 0) == osprey_list_get(snap, 10));
+  OspreyList *doubled = osprey_list_concat_take_owned(after_drop, block, &made);
+  CHECK(osprey_list_length(doubled) == 206);
+  OspreyList *self_cat = osprey_list_concat_take_owned(doubled, doubled, &made);
+  CHECK(osprey_list_length(self_cat) == 412);
+  CHECK(osprey_list_get(self_cat, 0) == osprey_list_get(self_cat, 206));
+  OspreyList *emptied = osprey_list_drop_take_owned(self_cat, 999, &made);
+  CHECK(osprey_list_length(emptied) == 0 && made == NULL);
+  osp_release(emptied);
+  osp_release(snap);
+  osp_release(block);
+}
+
+static void check_flat_reserve(void) {
+  OspreyListAppendCursor cur = {NULL, NULL, 0, 0};
+  OspreyList *l = osprey_list_flat_reserve(160, &cur);
+  CHECK(cur.owner == l && cur.slots != NULL && cur.len == 0 && cur.cap == 160);
+  for (int64_t i = 0; i < 160; i++) cur.slots[cur.len++] = i * 3;
+  *(int64_t *)l = cur.len;
+  CHECK(osprey_list_length(l) == 160 && osprey_list_get(l, 159) == 477);
+  osp_release(l);
+  OspreyList *empty = osprey_list_flat_reserve(0, &cur);
+  CHECK(osprey_list_length(empty) == 0 && cur.owner == NULL && cur.cap == 0);
+  osp_release(empty);
+}
+
 static void t_flat_append_cursor_and_sharers(void) {
   check_flat_growth_sizes();
   check_flat_views_and_sharers();
   check_flat_rekind_and_fork();
+  check_flat_owned_drop_concat_window();
+  check_flat_reserve();
 }
 
 #endif // OSPREY_LIST_FLAT_TESTS_H

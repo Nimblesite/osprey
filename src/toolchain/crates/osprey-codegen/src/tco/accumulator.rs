@@ -18,9 +18,7 @@
 pub(crate) mod record;
 pub(crate) mod write_cursor;
 use super::unwrap_block;
-use crate::builder::Codegen;
-use crate::error::Result;
-use crate::iter::Callback;
+use crate::{builder::Codegen, error::Result, iter::Callback};
 use osprey_ast::{AstNode, Expr, MatchArm, Parameter, Stmt};
 use std::collections::{BTreeSet, HashMap};
 
@@ -28,7 +26,12 @@ use std::collections::{BTreeSet, HashMap};
 const READS: [&str; 4] = ["listGet", "length", "listLength", "isEmpty"];
 
 /// The builtins that make a list's next version, and their runtime operation.
-const INSERTS: [(&str, &str); 2] = [("listAppend", "append"), ("listPrepend", "prepend")];
+const INSERTS: [(&str, &str); 4] = [
+    ("listAppend", "append"),
+    ("listPrepend", "prepend"),
+    ("listDrop", "drop"),
+    ("listConcat", "concat"),
+];
 
 /// Whether `name` reads the list it is given first and only reads it.
 pub(crate) fn reads_list(name: &str) -> bool {
@@ -139,23 +142,34 @@ impl Versions<'_> {
         if self.mentions(expr) {
             self.deferred_ok = false;
         }
-        let reader = match expr {
-            _ if opaque(expr) => return !self.mentions(expr),
-            Expr::Identifier(name) => return !self.names.contains(name),
-            Expr::Call {
-                function,
-                arguments,
-                ..
-            } => {
-                self.builtin(function).is_some_and(reads_list)
-                    && arguments.first().is_some_and(|list| self.is_version(list))
-            }
-            _ => false,
-        };
+        if opaque(expr) {
+            return !self.mentions(expr);
+        }
+        if let Expr::Identifier(name) = expr {
+            return !self.names.contains(name);
+        }
+        if let Expr::Call {
+            function,
+            arguments,
+            named_arguments,
+        } = expr
+        {
+            let plain = named_arguments
+                .is_empty()
+                .then(|| super::scan::callee_ident(function))
+                .flatten();
+            let builtin = plain.filter(|name| !redefined(self.cg, name));
+            return !self.mentions(function)
+                && arguments.iter().enumerate().all(|(i, arg)| {
+                    (self.is_version(arg)
+                        && ((i == 0 && builtin.is_some_and(reads_list))
+                            || plain.is_some_and(|c| borrows_arg(self.cg, c, i))))
+                        || self.only_reads(arg)
+                })
+                && named_arguments.iter().all(|na| self.only_reads(&na.value));
+        }
         let mut sound = true;
-        let mut first = reader;
         AstNode::Expression(expr).for_each_child(|child| match child {
-            AstNode::Expression(inner) if first && self.is_version(inner) => first = false,
             AstNode::Expression(inner) => sound &= self.only_reads(inner),
             AstNode::Statement(statement) => sound &= !self.statement_mentions(statement),
         });
@@ -315,10 +329,13 @@ fn own(
         deferred_ok: true,
         recursion,
     };
-    if !versions.step(body) || versions.inserts.len() != 1 {
+    if !versions.step(body)
+        || versions.inserts.is_empty()
+        || (versions.inserts.len() > 1 && versions.inserts.contains("prepend"))
+    {
         return (Vec::new(), false, None);
     }
-    let append_only = versions.inserts.contains("append");
+    let append_only = versions.inserts.len() == 1 && versions.inserts.contains("append");
     let deferred = append_only && versions.deferred_ok && versions.sites.len() == 1;
     let (sites, cur) = remember(cg, versions.sites, append_only, deferred);
     (sites, append_only, cur)
@@ -361,9 +378,8 @@ pub(super) fn own_parameter(
 
 /// Flush any deferred self-TCO write cursors once at the loop's exit join.
 pub(crate) fn flush_self_tco_deferred(cg: &mut Codegen) {
-    let cursors = std::mem::take(&mut cg.tail.deferred_cursors);
-    for cur in &cursors {
-        write_cursor::flush(cg, cur);
+    for cur in std::mem::take(&mut cg.tail.deferred_cursors) {
+        write_cursor::flush(cg, &cur);
     }
 }
 
@@ -420,7 +436,7 @@ fn borrowing_insert(cg: &Codegen, params: &[Parameter], body: &Expr) -> Option<(
     let callee = crate::expr::callee_name(call)?;
     if name != &params.first()?.name
         || !named_arguments.is_empty()
-        || !inserts(callee)
+        || !matches!(callee, "listAppend" | "listPrepend")
         || !builtins_stand(cg)
     {
         return None;
@@ -456,6 +472,8 @@ fn own_fold(
         _ => (Vec::new(), false, None),
     }
 }
+
+pub(crate) use write_cursor::{borrows_arg, owned_made};
 
 /// Call the consuming insert `op` with `operands` (list, word, element kind)
 /// for `source`, the list argument as written: in place when its loop owns it.

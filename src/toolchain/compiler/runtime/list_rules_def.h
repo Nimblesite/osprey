@@ -58,3 +58,22 @@ OSP_LIST_RULE int64_t osp_list_slice_bound(int64_t index, int64_t length) {
   if (index < 0) return 0;
   return index > length ? length : index;
 }
+
+OSP_LIST_RULE bool osp_list_can_drop_flat_in_place(bool same_made, bool is_scalar, bool is_flat,
+                                                   int64_t own, int64_t n, int64_t len) {
+  return same_made & is_scalar & is_flat & (own == OSP_LIST_OWN_SPINE) & (n >= 0) & (n < len);
+}
+
+OSP_LIST_RULE int64_t osp_list_can_concat_flat_in_place(bool same_made, bool is_scalar,
+                                                        bool is_flat, int64_t own, int64_t offset,
+                                                        int64_t len, int64_t cap, int64_t b_len) {
+  uint64_t ucap = (uint64_t)cap, uoff = (uint64_t)offset;
+  uint64_t ulen = (uint64_t)len, ub = (uint64_t)b_len;
+  // cap >= 0 with uoff <= ucap and ulen <= ucap - uoff implies 0 <= offset, 0 <= len, offset + len <= cap.
+  bool ok = same_made & is_scalar & is_flat & (own == OSP_LIST_OWN_SPINE) &
+            (b_len > 0) & (cap >= 0) & (uoff <= ucap) & (ulen <= ucap - uoff);
+  uint64_t rem = ucap - ulen;
+  uint64_t spare = rem - uoff;
+  int64_t act = (ub <= spare) ? 1 : ((ub <= rem) ? 2 : 0);
+  return ok ? act : 0;
+}

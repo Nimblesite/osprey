@@ -130,6 +130,10 @@ OspreyList *osprey_list_append_take_owned_cursor(OspreyList *l, int64_t v,
                                                  OspreyListAppendCursor *at);
 OspreyList *osprey_list_prepend_take_owned(OspreyList *l, int64_t v, int elem_managed,
                                            OspreyList **made);
+/* Consuming owned-loop drop/concat (#565) and pre-reserved flat scalar buffer (#565). */
+OspreyList *osprey_list_drop_take_owned(OspreyList *l, int64_t n, OspreyList **made);
+OspreyList *osprey_list_concat_take_owned(OspreyList *a, OspreyList *b, OspreyList **made);
+OspreyList *osprey_list_flat_reserve(int64_t cap, OspreyListAppendCursor *at);
 OspreyList *osprey_list_concat(OspreyList *a, OspreyList *b);
 OspreyList *osprey_list_drop(OspreyList *l, int64_t n);
 /* The elements from `start` up to `stop`, both clamped into the list, as an O(1)

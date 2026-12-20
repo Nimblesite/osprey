@@ -153,9 +153,19 @@ fn each_range_elem(
 ) -> Result<()> {
     let stages = stages_of(cg, range);
     let (start, end) = bounds(cg, range);
-    let lp = open_range_loop(cg, &start, &end);
+    each_range_bounds(cg, &stages, &start, &end, body)
+}
+
+pub(super) fn each_range_bounds(
+    cg: &mut Codegen,
+    stages: &[IterOp],
+    start: &str,
+    end: &str,
+    body: impl FnOnce(&mut Codegen, Value) -> Result<()>,
+) -> Result<()> {
+    let lp = open_range_loop(cg, start, end);
     crate::arc::push_frame(cg, crate::arc::FrameKind::Scope);
-    let elem = replay(cg, &stages, Value::new(lp.i.clone(), LType::I64), &lp.incr)?;
+    let elem = replay(cg, stages, Value::new(lp.i.clone(), LType::I64), &lp.incr)?;
     body(cg, elem)?;
     crate::arc::pop_frame(cg);
     close_range_loop(cg, &lp);
@@ -401,7 +411,7 @@ fn list_builder(cg: &mut Codegen, args: &[Expr], filter: bool) -> Result<Value> 
     if !filter && let Some(source) = plain_range_list(cg, nth(args, 0)?) {
         let range = gen_expr(cg, source)?;
         let mapper = callback_of(cg, nth(args, 1)?)?;
-        return build_range(cg, &range, Some(&mapper));
+        return stages::build_range(cg, &range, Some(&mapper));
     }
     let l = list_arg(cg, args, 0)?;
     let f = callback_of(cg, nth(args, 1)?)?;
@@ -445,7 +455,7 @@ fn list_builder(cg: &mut Codegen, args: &[Expr], filter: bool) -> Result<Value> 
 
 /// Seal the list under construction and hand it the element type it latched,
 /// which tags the built list ([`crate::collections::LIST_TAG`]).
-fn seal_built(cg: &mut Codegen, bld: &str, out_elem: Option<&str>) -> Value {
+pub(super) fn seal_built(cg: &mut Codegen, bld: &str, out_elem: Option<&str>) -> Value {
     let sealed = crate::collections::list_builder_seal(cg, bld);
     sealed.with_owner(Some(crate::collections::list_owner(out_elem)))
 }
@@ -469,21 +479,7 @@ pub(crate) fn push_built(cg: &mut Codegen, bld: &str, elem: Value) -> Option<Str
 /// element in a persistent list [BUILTIN-ITER-TOLIST].
 fn to_list(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
     let range = gen_expr(cg, nth(args, 0)?)?;
-    build_range(cg, &range, None)
-}
-
-fn build_range(cg: &mut Codegen, range: &Value, mapper: Option<&Callback>) -> Result<Value> {
-    let bld = crate::collections::list_builder_new_of(cg, "0");
-    let mut out_elem = None;
-    each_range_elem(cg, range, |cg, elem| {
-        let value = match mapper {
-            Some(f) => invoke(cg, f, vec![elem])?,
-            None => elem,
-        };
-        out_elem = push_built(cg, &bld, value);
-        Ok(())
-    })?;
-    Ok(seal_built(cg, &bld, out_elem.as_deref()))
+    stages::build_range(cg, &range, None)
 }
 
 /// `foldList(list, initial, fn)` — reduce a list with `fn(acc, elem)`.

@@ -389,11 +389,12 @@ append_take_owned_slow(OspreyList *l, int64_t v, int em, OspreyList **made) {
 OspreyList *osprey_list_append_take_owned(OspreyList *l, int64_t v, int em, OspreyList **made) {
   if (__builtin_expect(l != NULL && l == *made && em == 0, 1)) {
     int64_t own = osp_list_get_own(l);
-    if (__builtin_expect(osp_list_can_fill_flat(true, l->elem_managed == 0,
-                                                l->shift == OSP_LIST_FLAT, own, l->length,
-                                                (int64_t)l->tail_count),
+    if (__builtin_expect(l->offset >= 0 &&
+                             osp_list_can_fill_flat(true, l->elem_managed == 0,
+                                                    l->shift == OSP_LIST_FLAT, own, l->length,
+                                                    (int64_t)l->tail_count - l->offset),
                          1)) {
-      ((int64_t *)l->root)[l->length++] = v;
+      flat_slots(l)[l->length++] = v;
       return l;
     }
     int32_t tc = l->tail_count;

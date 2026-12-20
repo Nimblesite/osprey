@@ -310,4 +310,30 @@ static inline void fill_slot(int64_t *slot, int64_t v, int em) {
   release_elem(stale, em);
 }
 
+/* Locate the contiguous leaf slice of `l` starting at logical index `i`. */
+static inline void list_chunk_at(OspreyList *l, int64_t i, int64_t **slots, int32_t *avail) {
+  int64_t j = l->offset + i;
+  int64_t off = l->offset + l->length - (int64_t)l->tail_count;
+  int64_t rem = l->length - i;
+  if (j >= off) {
+    int32_t pos = (int32_t)(j - off);
+    int32_t n = l->tail_count - pos;
+    *slots = &l->tail->slots[pos];
+    *avail = rem < n ? (int32_t)rem : n;
+    return;
+  }
+  int32_t pos = (int32_t)(j & OSPREY_LIST_MASK);
+  int32_t n = OSPREY_LIST_BRANCH - pos;
+  if (l->front != NULL && (j >> OSPREY_LIST_BITS) == (l->offset >> OSPREY_LIST_BITS)) {
+    *slots = &l->front->slots[pos];
+  } else {
+    OspreyListNode *node = l->root;
+    for (int32_t s = l->shift; s > 0; s -= OSPREY_LIST_BITS) {
+      node = (OspreyListNode *)(uintptr_t)node->slots[(j >> s) & OSPREY_LIST_MASK];
+    }
+    *slots = &node->slots[pos];
+  }
+  *avail = rem < n ? (int32_t)rem : n;
+}
+
 #endif /* OSPREY_LIST_TRIE_H */

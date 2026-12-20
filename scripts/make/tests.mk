@@ -189,7 +189,7 @@ C_LIBS_memory_gc_tests = -pthread
 # through C_SUITE_GC like every shared container suite.
 C_SRC_list_take_arc_tests = runtime/list_take_arc_tests.c runtime/list_runtime.c runtime/list_rebuild.c runtime/memory_arc.c
 C_LIBS_list_take_arc_tests = -pthread
-C_SRC_list_take_gc_tests = runtime/list_take_gc_tests.c runtime/list_runtime.c $(C_TEST_MEMORY_SRC)
+C_SRC_list_take_gc_tests = runtime/list_take_gc_tests.c runtime/list_runtime.c runtime/list_rebuild.c $(C_TEST_MEMORY_SRC)
 C_LIBS_list_take_gc_tests = -pthread
 C_SRC_memory_pool_tests = runtime/memory_pool_tests.c
 # Every tensor-reader suite shares the numeric binary16 conversion.
