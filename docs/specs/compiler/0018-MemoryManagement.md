@@ -803,3 +803,16 @@ The compiler resolves the heap strategy once for both linting and code generatio
 Bacon and Rajan describe reference counting's “inability to reclaim cyclic data structures.” Osprey already prevents cycles in ordinary managed values through immutable construction [MEM-ACYCLIC]. A recursive type declaration alone supplies no evidence of a live reference cycle. Direct access to a runtime hook is a separate FFI boundary, shared across source flavors. Checking this boundary preserves legitimate extern declarations and the compiler's internal heap operations. [Concurrent Cycle Collection in Reference Counted Systems, ECOOP 2001](https://doi.org/10.1007/3-540-45337-7_12)
 
 For direct recursive string growth, each completed recursive step adds at least one byte to the next argument's length. After `n` such steps, the argument occupies at least its initial byte length plus `n`. This statement concerns the size of live text, independent of stack optimization or how promptly earlier copies are reclaimed. A branch that can terminate, an empty suffix, or a recursive argument that replaces the old text falls outside this rule. The ownership ledger proof target replays `retained_text_lower_bound` with zero axioms in Osprey’s GC, ARC and WASI proof kernels. Its premise is the per-step growth in byte length. CLI tests separately exercise recognition of the source syntax.
+
+## Loop state in a record of numbers — [OPT-LOOP-RECORD-SPLIT]
+
+A self-recursive loop often threads its state through a record: a filter's last samples, an oscillator's phase, a running total. Written plainly, each step builds a new record. The compiler removes that allocation under every memory backend when all of these hold:
+
+- the record type has no type parameters and every field is `int`, `float` or `bool`;
+- the loop is a top-level function with no type parameters that calls itself with all its arguments in position;
+- a self-call passes the record parameter a constructor naming every field in declaration order, or, when the parameter's type is declared, a record update naming fields in declaration order;
+- nothing inside the function binds the parameter's name again.
+
+The function is then compiled as two: the function as written, which reads the record's fields once, and a loop that takes one parameter per field. In the loop a field read is a parameter read, a self-call passes the new field values, and any other use of the record builds it from the current values. So the record is allocated only where the loop stores it, hands it to another function or returns it. A self-call the rules above do not cover still calls the function as written.
+
+The rewrite never changes what a program computes. It is skipped under source coverage, which counts the program as written ([`loop_records.rs`](../../../src/toolchain/crates/osprey-ast/src/loop_records.rs), [`loop_record_state.test.osp`](../../../src/osprey/tests/regressions/basics/loops/loop_record_state.test.osp), #565).

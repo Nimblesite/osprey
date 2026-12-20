@@ -1,0 +1,84 @@
+//! [OPT-LOOP-RECORD-SPLIT]: a loop over a record of numbers allocates nothing.
+
+use super::*;
+
+const STATE: &str = "type State = { sum: float, last: float, steps: int }\n";
+const CALL: &str = "let s = step(0, State { sum: 0.0, last: 0.0, steps: 0 })\nprint(\"${s.sum}\")\n";
+
+fn loop_body(source: &str, header: &str) -> String {
+    function_body(&module(source), header)
+}
+
+/// A constructor on every step: the loop takes one parameter per field, builds
+/// the record only where it returns it, and the function as written reads the
+/// fields once and calls the loop.
+#[test]
+fn a_loop_over_a_record_of_numbers_takes_its_fields() {
+    let step = "fn step(i, s) = match i < 9 {\n\
+                true => step(satAdd(i, 1), State { sum: s.sum + s.last, last: toFloat(i), steps: satAdd(s.steps, 1) })\n\
+                false => s\n}\n";
+    let ir = module(&[STATE, step, CALL].concat());
+    let header = "define internal i8* @step$split(i64 %$p0, double %$p1, double %$p2, i64 %$p3)";
+    let body = function_body(&ir, header);
+    assert_calls(&body, "call i8* @osp_alloc", 1);
+    assert_calls(&body, "@step$split(", 0);
+    assert_calls(&function_body(&ir, "define internal i8* @step(i64 %$p0, i8* %$p1)"), "@step$split(", 1);
+}
+
+/// A record update on a parameter of a declared type splits the same way, and
+/// a step that hands the record on unchanged stays inside the loop.
+#[test]
+fn a_record_update_on_a_declared_parameter_splits() {
+    let step = "fn step(i, s: State) = match i < 9 {\n\
+                true => match i == 4 {\n\
+                true => step(satAdd(i, 1), s)\n\
+                false => step(satAdd(i, 1), s { sum: s.sum + 1.0, steps: i })\n}\n\
+                false => s\n}\n";
+    let body = loop_body(
+        &[STATE, step, CALL].concat(),
+        "define internal i8* @step$split(i64 %$p0, double %$p1, double %$p2, i64 %$p3)",
+    );
+    assert_calls(&body, "call i8* @osp_alloc", 1);
+    assert_calls(&body, "@step(", 0);
+}
+
+/// Left as written: a field that holds a reference, fields out of declaration
+/// order, a parameter bound again inside the loop, and an update with no
+/// declared type to name its record.
+#[test]
+fn a_loop_the_rules_do_not_cover_is_left_as_written() {
+    let managed = "type Named = { label: string, hits: int }\n\
+                   fn step(i, s) = match i < 9 {\n\
+                   true => step(satAdd(i, 1), Named { label: s.label, hits: satAdd(s.hits, 1) })\n\
+                   false => s\n}\nprint(step(0, Named { label: \"a\", hits: 0 }).label)\n";
+    let reordered = "fn step(i, s) = match i < 9 {\n\
+                     true => step(satAdd(i, 1), State { last: s.sum, sum: s.last, steps: i })\n\
+                     false => s\n}\n";
+    let rebound = "fn step(i, s) = match i < 9 {\n\
+                   true => {\n let s = State { sum: s.sum + 1.0, last: s.last, steps: i }\n\
+                   step(satAdd(i, 1), State { sum: s.sum, last: s.last, steps: s.steps })\n}\n\
+                   false => s\n}\n";
+    let untyped = "fn step(i, s) = match i < 9 {\n\
+                   true => step(satAdd(i, 1), s { steps: i })\n\
+                   false => s\n}\n";
+    assert!(!module(managed).contains("$split"));
+    for step in [reordered, rebound, untyped] {
+        assert!(!module(&[STATE, step, CALL].concat()).contains("$split"), "{step}");
+    }
+}
+
+/// Two record parameters split one after the other, and a use of the whole
+/// record inside the loop builds it from the current field values.
+#[test]
+fn two_records_split_and_a_stored_record_is_rebuilt() {
+    let pair = "type Pair = { left: int, right: int }\n";
+    let swap = "fn swap(i, a, b, kept) = match i < 5 {\n\
+                true => swap(satAdd(i, 1), Pair { left: b.right, right: a.left }, Pair { left: a.right, right: b.left }, listAppend(kept, a))\n\
+                false => listLength(kept)\n}\n\
+                print(swap(0, Pair { left: 1, right: 2 }, Pair { left: 3, right: 4 }, List()))\n";
+    let ir = module(&[pair, swap].concat());
+    let header = "define internal i64 @swap$split$split(i64 %$p0, i64 %$p1, i64 %$p2, i64 %$p3, i64 %$p4, i8* %$p5)";
+    let body = function_body(&ir, header);
+    assert_calls(&body, "call i8* @osp_alloc", 1);
+    assert_calls(&body, "@swap", 0);
+}

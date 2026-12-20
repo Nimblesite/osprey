@@ -118,12 +118,31 @@ fn solve(
     options: &CodegenOptions,
     reused: Option<osprey_types::CheckedProgram>,
 ) -> Result<(Program, osprey_types::ProgramTypes)> {
-    if let Some(checked) =
-        reused.filter(|checked| !options.coverage && checked.matches_source(program))
+    let solved = match reused
+        .filter(|checked| !options.coverage && checked.matches_source(program))
     {
-        return Ok(checked.into_parts());
+        Some(checked) => checked.into_parts(),
+        None => solve_fresh(program, options)?,
+    };
+    Ok(split_loop_records(solved, options))
+}
+
+/// [OPT-LOOP-RECORD-SPLIT] Loops over a record of numbers, split into loops over
+/// its fields and inferred again. Coverage counts the program as written.
+fn split_loop_records(
+    solved: (Program, osprey_types::ProgramTypes),
+    options: &CodegenOptions,
+) -> (Program, osprey_types::ProgramTypes) {
+    if options.coverage {
+        return solved;
     }
-    solve_fresh(program, options)
+    match osprey_ast::loop_records::split(&solved.0) {
+        Some(split) => {
+            let types = osprey_types::infer_program(&split);
+            (split, types)
+        }
+        None => solved,
+    }
 }
 
 fn solve_fresh(

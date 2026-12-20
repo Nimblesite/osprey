@@ -1,0 +1,8 @@
+biquad -365966.0 961.0 672.0 650163.0 361819.0
+biquad none 1.5 2.5 3.5 4.5 5.5
+tally 750 375000 true | 7 9 false
+audited 49094 42
+swap 6676
+snapshots 1:1 2:2 3:4 4:8
+scaled 43056 shadowed 211005
+reordered 813 named a!!! 3 depth 20

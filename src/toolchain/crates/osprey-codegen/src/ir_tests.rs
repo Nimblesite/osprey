@@ -68,6 +68,8 @@ mod accumulators;
 mod gpu;
 #[path = "ir_tests/list_cursors.rs"]
 mod list_cursors;
+#[path = "ir_tests/loop_records.rs"]
+mod loop_records;
 #[path = "ir_tests/local_try.rs"]
 mod local_try;
 #[path = "ir_tests/lowering_1.rs"]
