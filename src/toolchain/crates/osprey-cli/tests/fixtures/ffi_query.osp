@@ -19,9 +19,9 @@ extern fn osprey_ffi_free(p: Ptr) -> int
 
 let EXPECTED_ERR = "Cannot read this C element. Check the pointer, type, count and index."
 
-fn exactErr(msg: string) = if msg == EXPECTED_ERR { "exact-err" } else { "unexpected:${msg}" }
+fn exactErr(msg) = if msg == EXPECTED_ERR { "exact-err" } else { "unexpected:${msg}" }
 
-fn describe(m: Match, n: int, i: int) = match osprey_ffi_borrow_capture(m.captures, n, i) {
+fn describe(m: Match, n, i) = match osprey_ffi_borrow_capture(m.captures, n, i) {
     Success { value } => "${value.index}/${ffi_ts_node_end_byte(value.node)}"
     Error { message } => exactErr(message)
 }
@@ -55,7 +55,7 @@ fn main() = {
     let uafWrite = osprey_ffi_write_match(dest, 0, emptyMatch)
     let doubleFree = osprey_ffi_free(dest)
     let freeNull = osprey_ffi_free(osprey_ffi_null())
-    print("${ok} ${osprey_ffi_read_offset(offset, 0)} ${osprey_ffi_read_kind(kind, 0)} ${text}")
-    print("alloc:${osprey_ffi_is_null(badZero)},${osprey_ffi_is_null(badNeg)},${osprey_ffi_is_null(badOvf)} narrow:${narrow} ${enlarge} ${wrongStride}")
-    print("uaf:${fDest},${uafRead},${uafWrite},${doubleFree},${freeNull} free:${osprey_ffi_free(offset)},${osprey_ffi_free(kind)}")
+    let result = "${ok} ${osprey_ffi_read_offset(offset, 0)} ${osprey_ffi_read_kind(kind, 0)} ${text}"
+    let alloc = "alloc:${osprey_ffi_is_null(badZero)},${osprey_ffi_is_null(badNeg)},${osprey_ffi_is_null(badOvf)} narrow:${narrow} ${enlarge} ${wrongStride}"
+    print("${result}\n${alloc}\nuaf:${fDest},${uafRead},${uafWrite},${doubleFree},${freeNull} free:${osprey_ffi_free(offset)},${osprey_ffi_free(kind)}")
 }

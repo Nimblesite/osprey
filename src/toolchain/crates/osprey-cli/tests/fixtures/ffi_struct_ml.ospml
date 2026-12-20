@@ -76,7 +76,7 @@ extern osprey_ffi_read_deep (p : Ptr, i : int) -> Result<DeepNested, string>
 extern osprey_ffi_borrow_deep (p : Ptr, n : int, i : int) -> Result<DeepNested, string>
 extern osprey_ffi_free (p : Ptr) -> int
 
-checkErr (msg : string) = match msg == "Cannot read this C element. Check the pointer, type, count and index."
+checkErr msg = match msg == "Cannot read this C element. Check the pointer, type, count and index."
     true => "exact-err"
     false => "bad:${msg}"
 
@@ -104,7 +104,7 @@ main () =
     f1 = osprey_ffi_free arr
     uaf = showDeep (osprey_ffi_read_deep arr 0)
     f2 = osprey_ffi_free arr
-    print "ml:${ffi_ts_node_end_byte root},${ffi_ts_node_end_byte child},${ffi_ts_node_eq root root},${ffi_ts_node_eq root child},${ffi_ts_node_type root},${ffi_ts_node_type child},${ffi_sum_range rng}"
-    print "ml-pad:${ap.tag},${ap.val} hfa:${nh.a.x},${nh.a.y},${nh.b.x},${nh.b.y} ext:${extMask}"
-    print "ml-deep:${dn.lead},${dn.mid.hdr},${dn.mid.inner.tag},${dn.mid.inner.big},${dn.mid.inner.tail},${dn.mid.endB},${dn.score},${dn.sign} orig:${seed.mid.inner.big}"
-    print "ml-mem:${filled} [${r0}] [${r1}] ${oob} ${neg} ${enl} ${f1} ${uaf} ${f2}"
+    nodes = "ml:${ffi_ts_node_end_byte root},${ffi_ts_node_end_byte child},${ffi_ts_node_eq root root},${ffi_ts_node_eq root child},${ffi_ts_node_type root},${ffi_ts_node_type child},${ffi_sum_range rng}"
+    layout = "ml-pad:${ap.tag},${ap.val} hfa:${nh.a.x},${nh.a.y},${nh.b.x},${nh.b.y} ext:${extMask}"
+    deep = "ml-deep:${dn.lead},${dn.mid.hdr},${dn.mid.inner.tag},${dn.mid.inner.big},${dn.mid.inner.tail},${dn.mid.endB},${dn.score},${dn.sign} orig:${seed.mid.inner.big}"
+    print "${nodes}\n${layout}\n${deep}\nml-mem:${filled} [${r0}] [${r1}] ${oob} ${neg} ${enl} ${f1} ${uaf} ${f2}"
