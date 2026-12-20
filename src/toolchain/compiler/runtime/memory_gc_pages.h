@@ -14,7 +14,7 @@
 #define OSP_GC_PAGE_BYTES ((size_t)1u << 16)
 #define OSP_GC_PAGE_MASK (~(uintptr_t)(OSP_GC_PAGE_BYTES - 1))
 #define OSP_GC_GRAIN ((size_t)16)        // cell sizes step by this; also the cell alignment
-#define OSP_GC_SMALL_MAX ((size_t)1024)  // the largest block a page serves
+#define OSP_GC_SMALL_MAX ((size_t)2048)  // the largest block a page serves (#565: covers cap=256 flat lists)
 #define OSP_GC_CLASSES (OSP_GC_SMALL_MAX / OSP_GC_GRAIN)
 #define OSP_GC_PAGE_SET_INIT ((size_t)64)
 

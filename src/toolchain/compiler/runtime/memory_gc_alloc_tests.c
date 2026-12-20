@@ -316,12 +316,12 @@ static void t_tagged_raw_and_zero_mask_trace_children(void) {
   }
 }
 
-// (#516) Every small size class (16..1024) maps cell bases exactly via reciprocal
+// (#516, #565) Every small size class (16..2048) maps cell bases exactly via reciprocal
 // division and rejects every non-base interior offset (aligned or misaligned).
 void t_all_small_classes_and_offsets(void) {
-  static char *kept[64 * 4];
+  static char *kept[128 * 4];
   int n = 0;
-  for (size_t bucket = 1; bucket <= 64; bucket++) {
+  for (size_t bucket = 1; bucket <= 128; bucket++) {
     size_t cell = bucket * 16;
     for (int k = 0; k < 4; k++) {
       size_t sz = cell - (size_t)(k % 3);
@@ -358,4 +358,11 @@ void t_multithreaded_alloc_is_lockless(void) {
     CHECK(osp_gc_alloc_layout(48, OSP_MEM_RAW, 0) && osp_gc_alloc_layout(48, OSP_MEM_PTR_ARRAY, 1));
   }
   CHECK(osp_gc_slow_allocs() - slow_before < 1000);
+  // (#565) 2048-byte flat scalar list buffers (cap = 256) use the lockless
+  // slab page fast path instead of falling back to malloc/table per block.
+  size_t slow_2k = osp_gc_slow_allocs();
+  for (int i = 0; i < 60; i++) {
+    CHECK(osp_gc_alloc_layout(2048, OSP_MEM_RAW, 1) != NULL);
+  }
+  CHECK(osp_gc_slow_allocs() - slow_2k < 10);
 }
