@@ -1,0 +1,61 @@
+// Attacks on in-place append: every value an earlier step can still see must stay as it was.
+fn sum(xs) = foldList(xs, 7, fn(a, x) => bitAnd(satAdd(satMul(a, 31), x), 1073741823))
+fn lens(xss) = foldList(xss, 7, fn(a, xs) => bitAnd(satAdd(satMul(a, 31), satAdd(listLength(xs), sum(xs))), 1073741823))
+// A: one branch starts over with an empty list.
+fn resets(i, n, out) = match i < n {
+    true => match bitAnd(i, 63) == 63 {
+        true => resets(satAdd(i, 1), n, [])
+        false => resets(satAdd(i, 1), n, listAppend(out, i))
+    }
+    false => out
+}
+// B: two lists swap places every step.
+fn swaps(i, n, a, b) = match i < n {
+    true => swaps(satAdd(i, 1), n, listAppend(b, i), a)
+    false => satAdd(satMul(sum(a), 3), sum(b))
+}
+// C: each step reads the list it appends to.
+fn reads(i, n, out) = match i < n {
+    true => reads(satAdd(i, 1), n, listAppend(out, satAdd(listLength(out), listGet(out, satSub(i, 1)) ?: 5)))
+    false => out
+}
+// D: every step keeps the list as it was before the append.
+fn snaps(i, n, out, kept) = match i < n {
+    true => snaps(satAdd(i, 1), n, listAppend(out, i), listAppend(kept, out))
+    false => lens(kept)
+}
+// E: the list from one loop seeds two more; neither may see the other's elements.
+fn more(i, n, out, k) = match i < n {
+    true => more(satAdd(i, 1), n, listAppend(out, satMul(i, k)), k)
+    false => out
+}
+// F: a step that appends twice, and one that appends to an older version.
+fn twice(i, n, out, old) = match i < n {
+    true => twice(satAdd(i, 1), n, listAppend(listAppend(out, i), satSub(0, i)), out)
+    false => satAdd(sum(out), sum(listAppend(old, 77)))
+}
+fn branch(i, n, out) = match i < n {
+    true => {
+        let left = listAppend(out, 1)
+        let right = listAppend(out, 2)
+        branch(satAdd(i, 1), n, match bitAnd(i, 1) == 0 { true => left false => right })
+    }
+    false => out
+}
+fn run(n) = {
+    let base = more(0, n, [], 3)
+    let one = more(0, 70, base, 5)
+    let two = more(0, 70, base, 7)
+    "${n}: ${sum(resets(0, n, []))} ${swaps(0, n, [], [])} ${sum(reads(0, n, []))} ${snaps(0, n, [], [])} ${sum(base)} ${listLength(base)} ${sum(one)} ${sum(two)} ${sum(base)} ${twice(0, n, [], [])} ${sum(branch(0, n, []))}"
+}
+fn each(ns, i) = match i < listLength(ns) {
+    true => {
+        print(run(listGet(ns, i) ?: 0))
+        each(ns, satAdd(i, 1))
+    }
+    false => 0
+}
+fn main() = {
+    let n = each([0, 1, 2, 63, 64, 65, 66, 255, 256, 257, 300, 1024, 1025, 3000], 0)
+    print("done")
+}
