@@ -1,10 +1,33 @@
 //! The replacement handler grammar and declaration-bound continuation scope.
 //! Implements [EFFECTS-HANDLE-REST], [EFFECTS-HANDLER-VALUE], [EFFECTS-RESUME].
 
-use super::parse_clean;
+use super::{effect_execution, examples, parse_clean};
 
+use effect_execution::assert_flavored_output;
+use examples::example;
 use osprey_syntax::{parse_program_with_flavor, Flavor};
 use parse_clean::parse_clean;
+
+/// Every handlers example ([EXAMPLES-CANARY-IN-REPO]) prints its golden byte for byte from both
+/// flavors under GC and ARC: returned handler factories, return clauses against control answers,
+/// unreachable and dead resumes, open-row callbacks and static against dynamic handlers.
+#[test]
+fn every_handlers_example_prints_its_golden_in_both_flavors() -> Result<(), String> {
+    for demo in [
+        "handlers",
+        "returns",
+        "semantics",
+        "open-rows",
+        "staged-rows",
+    ] {
+        let expected = example(&format!("handlers/{demo}.expectedoutput"))?;
+        for extension in ["osp", "ospml"] {
+            let source = example(&format!("handlers/{demo}.{extension}"))?;
+            assert_flavored_output(&demo.replace('-', "_"), extension, &source, &expected);
+        }
+    }
+    Ok(())
+}
 
 #[test]
 fn removed_handler_applications_are_syntax_errors() {

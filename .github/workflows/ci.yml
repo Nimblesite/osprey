@@ -567,6 +567,8 @@ jobs:
           name: perception
       - name: App smoke canaries
         run: make _canaries
+      - name: In-repo example canaries
+        run: make _example_canaries
 
   # The assertion corpus, once per memory backend. `run_test_corpus.sh` checks
   # BOTH the in-language assertions and the byte-exact stdout golden in a

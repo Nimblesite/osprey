@@ -33,7 +33,7 @@ _checkout_registry_inventory:
 	bash scripts/ci/downstream.sh --checkout-only osprey-packages
 
 # osprey-examples' main in $(EXAMPLES_ROOT) [EXAMPLES-CANARY]: the compiler, formatter and language server
-# tests read its programs (Talon Bank's server, the graphics scenes, the handlers), as do the Apple and
+# tests read its programs (Talon Bank's server, the graphics scenes), as do the Apple and
 # Windows host targets.
 _checkout_examples:
 	bash scripts/ci/downstream.sh --checkout-only osprey-examples

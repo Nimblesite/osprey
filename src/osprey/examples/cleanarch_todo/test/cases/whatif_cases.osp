@@ -1,0 +1,162 @@
+// The four what-if uses, asserted directly ([EXAMPLE-CLEANARCH-INV-ONESHOT],
+// [EXAMPLE-CLEANARCH-INV-TESTS]). Each test checks every case's own answer and
+// that a discarded case or attempt left no write and no event.
+//
+// The fixture clock advances one per reading. A request reads it when it
+// starts and when it settles, so `readings` counts how many times the
+// request ran: two per case, plus the report's own reading.
+
+namespace todo;
+
+
+/// The seven titles of list 1, in id order.
+let sevenTitles = ["A", "B", "C", "D", "E", "F", "G"]
+
+/// The page a plan branch answers.
+fn pageOfTitles(titles, hasPrevious, hasNext) = pageReply(
+    mapList(titles, fn(title) => itemView(length(authzTitlesUpTo(title)), title, false)),
+    7, hasPrevious, hasNext)
+
+/// The conflict's explanation, or "" for any other outcome.
+fn conflictWhy(outcome) = match outcome {
+    Error { message: Conflict { why } } => why
+    Error { message: ValidationFault _ | Unauthorized | Forbidden _ | NotFound _ } | Success { value: _ } => ""
+}
+
+module WhatIfCases {
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]: one sent request, run as the
+    /// anonymous party, a user and the administrator. Each branch answers for
+    /// its own principal, and the administrator's purge is undone.
+    export fn whoMayPurgeCase() = {
+        let probe = authzAcrossPair(TodoHarness::anonymous(), PurgeTodoLists)
+        expect(probe.settled, guardPurgeLadder(2))
+        checkAll("three cases; the purge that ran is rolled back", [
+            probe.readings == 7,
+            retryTitlesAre(probe, seedTitles),
+            length(probe.items) == 3,
+            length(probe.events) == 0
+        ])
+    }
+
+    /// The same question over a query and two commands: branches that
+    /// succeed get the same id, because each starts from the same store, and
+    /// a completion event raised in an abandoned branch is never published.
+    export fn whoMayRunCommandsCase() = {
+        let reads = authzAcrossPair(TodoHarness::admin(), GetTodos)
+        checkAll("the query is refused anonymously and identical for both signed-in parties", [
+            unauthorizedThenSameViews(reads.settled),
+            reads.readings == 7
+        ])
+        let creates = authzAsserting(TodoHarness::pairLists(), TodoHarness::anonymous(), newList("Travel", ""), createdId(3))
+        checkAll("every branch created list 3 and none of them is left behind", [
+            retryTitlesAre(creates, seedTitles),
+            creates.readings == 7
+        ])
+        let completes = authzAsserting(TodoHarness::pair(), TodoHarness::anonymous(), editItem(1, "Milk", true), updatedOk())
+        checkAll("three completions ran and none published or persisted", [
+            length(completes.events) == 0,
+            structuralEquals(completes.items, authzThreeItems()),
+            completes.readings == 7
+        ])
+    }
+
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]: one invalid request, run
+    /// once per candidate fix. Every run still collects all of its own
+    /// failures; two readings per run.
+    export fn whichFixesWorkCase() = {
+        let seeds = TodoHarness::pairLists()
+        let admin = TodoHarness::admin()
+        let hopeless = fixing(admin, seeds, newList(retryWide(201), "#HotPink"))
+        let both = faults([longTitleProblem, hotPinkProblem])
+        expect(hopeless.settled, [
+            both, both, faults([hotPinkProblem]), longTitleFault()
+        ])
+        let fixable = fixing(admin, seeds, newList(retryWide(201), "#AB47BC"))
+        expect(fixable.settled, fixOnlyCut(createdId(3)))
+        let padded = fixing(admin, seeds, newList("  Shopping  ", ""))
+        expect(padded.settled, fixOnlyTrim(createdId(3), uniqueTitleError()))
+        checkAll("four runs each, and no run's list is kept", [
+            hopeless.readings == 9,
+            fixable.readings == 9,
+            padded.readings == 9,
+            retryTitlesAre(hopeless, seedTitles),
+            retryTitlesAre(fixable, seedTitles),
+            retryTitlesAre(padded, seedTitles),
+            length(TodoProbe::fixes()) == 4
+        ])
+    }
+
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]: one query, run with
+    /// four page shapes.
+    export fn pagePlanCase() = {
+        let seeds = TodoHarness::withItems(TodoHarness::pair(), authzSevenItems())
+        let admin = TodoHarness::admin()
+        let plan = probePage(admin, seeds, 1)
+        let whole = pageOfTitles(sevenTitles, false, false)
+        expect(plan.settled, [
+            pageOfTitles(authzTitlesUpTo("E"), false, true),
+            pageOfTitles(["F", "G"], true, false),
+            whole, whole
+        ])
+        let empty = probePage(admin, seeds, 2)
+        checkAll("four cases of one query; an empty list plans four empty pages", [
+            plan.readings == 9,
+            length(TodoProbe::shapes()) == 4,
+            length(empty.settled) == 4,
+            empty.readings == 9,
+            length(plan.items) == 7
+        ])
+    }
+
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]: a rival commit wins, so the
+    /// transaction handler re-runs the request. The lost
+    /// attempt's write is gone and the retried write lands exactly once.
+    export fn retryAfterConflictCase() = {
+        let ask = newList("Mine", "")
+        let calm = retryBareAsked([], ask)
+        let once = retryBareAsked(loneRival, ask)
+        let twice = retryBareAsked(twoNamedRivals, ask)
+        TodoHarness::settledAs([
+            settledId(calm, 1),
+            settledId(once, 2),
+            settledId(twice, 3)
+        ])
+        checkAll("one, two and three attempts; each lost write and its id rolled back", [
+            retryTitlesAre(calm, ["Mine"]),
+            retryTitlesAre(once, ["Rival", "Mine"]),
+            retryTitlesAre(twice, ["Rival", "Other", "Mine"]),
+            calm.readings == 3,
+            once.readings == 3,
+            twice.readings == 3
+        ])
+    }
+
+    /// Three rivals beat all three attempts: the conflict names the third,
+    /// and nothing of the request is stored.
+    export fn retryGivesUpCase() = {
+        let lost = retryBareAsked(namedRivals, newList("Mine", ""))
+        checkAll("the third attempt's conflict is the answer and no write survives", [
+            contains(conflictWhy(lost.settled), "attempt 3:"),
+            contains(conflictWhy(lost.settled), "store changed under transaction"),
+            retryTitlesAre(lost, namedRivals),
+            lost.readings == 3
+        ])
+    }
+
+    /// A retried completion publishes its event once: the lost attempt's
+    /// event is rewound before the request re-runs.
+    export fn retryPublishesOnceCase() = {
+        let ask = editItem(1, "Milk", true)
+        let seeds = TodoHarness::milkStore(false)
+        let retried = TodoHarness::contested(loneRival, seeds, ask)
+        let lost = TodoHarness::contested(namedRivals, seeds, ask)
+        expect(retried.settled, updatedOk())
+        expect(retried.events, [TodoItemCompleted { itemId: 1, listId: 1, title: "Milk" }])
+        expect(retried.items, [TodoHarness::seedItem(1, 1, "Milk", true)])
+        checkAll("three lost attempts publish nothing and leave the item as it was", [
+            length(lost.events) == 0,
+            structuralEquals(lost.items, seeds.items),
+            contains(conflictWhy(lost.settled), "attempt 3:")
+        ])
+    }
+}

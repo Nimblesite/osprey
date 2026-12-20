@@ -1,0 +1,176 @@
+// Ported from jasontaylordev/CleanArchitecture (MIT), src/Web/Endpoints/TodoLists.cs, TodoItems.cs and
+// Program.cs. The one place JSON and the HTTP shapes appear; edge_server.osp opens the socket ([EXAMPLE-CLEANARCH-BOOK-DATA]).
+
+namespace todo;
+
+import ui::Doc
+
+/// What a route asks for: a request and the status its success answers, or a refusal.
+type Routed = Ask { request: Request, status: int, location: string } | Refuse { status: int, why: string }
+
+/// The edge of the application: the only module that knows JSON and HTTP routes.
+module EdgeTodo {
+    /// One request: route, decode, send through the pipeline, encode.
+    export fn answer(method, path, body) = {
+        let parts = split(path, "?") ?: [path]
+        let route = split(drop(listGet(parts, 0) ?: path, 1), "/") ?: []
+        match routed(listConcat([method], route), listGet(parts, 1) ?: "", Doc::parse(body)) {
+            Ask { request, status, location } => match TodoDispatch::dispatch(request) {
+                Success { value: reply } => respond(status, "application/json", created(location, reply), encoded(reply))
+                Error { message: message } => refused(message)
+            }
+            Refuse { status, why } => text(status, why)
+        }
+    }
+
+    fn routed(route, query, doc) = match route {
+        [verb, "api", "TodoLists", ...tail] => group("TodoLists", listConcat([verb], tail), query, doc)
+        [verb, "api", "TodoItems", ...tail] => group("TodoItems", listConcat([verb], tail), query, doc)
+        _ => missingRoute()
+    }
+
+    /// The shared HTTP shape of the two endpoint groups.
+    fn group(section, route, query, doc) = match route {
+        ["GET"] => routeTo(readGroup(section, query), 200, "")
+        ["POST"] => routeTo(createGroup(section, doc), 201, "/api/" + section)
+        ["PUT", id] => byId(id, payloadId(doc), fn(number) => editGroup(section, number, doc))
+        ["DELETE", id] => byId(id, fn(_number) => true, fn(number) => deleteGroup(section, number))
+        ["PATCH", "UpdateDetail", id] => match section {
+            "TodoItems" => byId(id, payloadId(doc), fn(number) => detail(doc, number))
+            _ => missingRoute()
+        }
+        [_, "purge"] => match section {
+            "TodoLists" => routeTo(PurgeTodoLists, 200, "")
+            _ => missingRoute()
+        }
+        [_] => Refuse { status: 405, why: "method not allowed" }
+        _ => missingRoute()
+    }
+
+    fn missingRoute() = Refuse { status: 404, why: "no such route" }
+
+    fn readGroup(section, query) = match section {
+        "TodoLists" => GetTodos
+        _ => ItemsWithPagination { query: ItemQuery {
+            listId: asked(query, "listId", 0),
+            pageNumber: asked(query, "pageNumber", 1),
+            pageSize: asked(query, "pageSize", 10)
+        } }
+    }
+
+    fn createGroup(section, doc) = {
+        let title = Doc::text(doc, "title")
+        match section {
+            "TodoLists" => CreateList { list: NewList { title: title, colour: Doc::text(doc, "colour") } }
+            _ => CreateItem { item: NewItem { listId: Doc::number(doc, "listId"), title: title } }
+        }
+    }
+
+    fn editGroup(section, id, doc) = {
+        let title = Doc::text(doc, "title")
+        match section {
+            "TodoLists" => UpdateList { edit: ListEdit { id: id, title: title, colour: Doc::text(doc, "colour") } }
+            _ => UpdateItem { edit: ItemEdit { id: id, title: title, done: Doc::flag(doc, "done") } }
+        }
+    }
+
+    fn detail(doc, id) = UpdateItemDetail { detail: ItemDetail {
+        id: id,
+        listId: Doc::number(doc, "listId"),
+        priority: Doc::number(doc, "priority"),
+        note: Doc::text(doc, "note")
+    } }
+
+    fn deleteGroup(section, id) = match section {
+        "TodoLists" => DeleteList { id: id }
+        _ => DeleteItem { id: id }
+    }
+
+    fn routeTo(request, status, location) = Ask { request: request, status: status, location: location }
+
+    fn payloadId(doc) = fn(number) => number == Doc::number(doc, "id")
+
+    /// A 204 for a numeric route id that agrees with the payload, when present.
+    fn byId(id, accepts, request) = match parseInt(id) {
+        Error { message: message } => Refuse { status: 400, why: message }
+        Success { value: found } => match accepts(found) {
+            true => routeTo(request(found), 204, "")
+            false => Refuse { status: 400, why: "the id in the url must match the id in the payload" }
+        }
+    }
+
+    /// The Location header a created resource reports.
+    fn created(prefix, reply) = match reply {
+        CreatedId { value } => "Location: ${prefix}/${toString(value)}\r\n"
+        _ => ""
+    }
+
+    /// Success replies as JSON: a bare int for Created<int>, nothing for NoContent.
+    fn encoded(reply) = match reply {
+        CreatedId { value } => toString(value)
+        Updated => ""
+        Purged { count } => "{\"purged\":${toString(count)}}"
+        TodosView { priorities, colours, lists } => Doc::write(JsonObject([
+            objects("priorities", priorities, fn(entry) => [Doc::num("id", entry.id), Doc::str("name", entry.name)]),
+            objects("colours", colours, fn(choice) => [Doc::str("code", choice.code), Doc::str("name", choice.name)]),
+            JsonMember("lists", JsonArray(mapList(lists, fn(list) => JsonObject([
+                Doc::num("id", list.id),
+                Doc::str("title", list.title),
+                Doc::str("colour", list.colour),
+                JsonMember("items", JsonArray(mapList(list.items, itemJson)))
+            ]))))
+        ]))
+        ItemsPageView { rows, totalCount, hasPrevious, hasNext } => Doc::write(JsonObject([
+            JsonMember("items", JsonArray(mapList(rows, itemJson))),
+            Doc::num("totalCount", totalCount),
+            Doc::bit("hasPreviousPage", hasPrevious),
+            Doc::bit("hasNextPage", hasNext)
+        ]))
+    }
+
+    fn objects(key, entries, members) = JsonMember(key, JsonArray(mapList(entries, fn(entry) =>
+        JsonObject(members(entry)))))
+
+    /// One TodoItemDto.
+    fn itemJson(item) = JsonObject([
+        Doc::num("id", item.id),
+        Doc::str("title", item.title),
+        Doc::bit("done", item.done),
+        Doc::str("priority", item.priority),
+        Doc::str("note", item.note)
+    ])
+
+    /// The exception-to-status mapping: 400 with problem details, 401, 403, 404, 409.
+    fn refused(fault) = match fault {
+        ValidationFault { problems } => respond(400, "application/json", "", Doc::write(JsonObject([
+            Doc::str("title", "One or more validation errors occurred."),
+            Doc::num("status", 400),
+            JsonMember("errors", JsonArray(mapList(problems, fn(problem) => JsonString(problem))))
+        ])))
+        Unauthorized => text(401, "unauthorized")
+        Forbidden { why } => text(403, "forbidden: ${why}")
+        NotFound { kind, id } => text(404, "${kind} ${toString(id)} was not found")
+        Conflict { why } => text(409, "conflict: ${why}")
+    }
+
+    fn text(status, body) = respond(status, "text/plain", "", "${body}\n")
+
+    fn respond(status, contentType, location, body) = HttpResponse {
+        status: status,
+        headers: "Content-Type: ${contentType}\r\n${location}",
+        contentType: contentType,
+        streamFd: -1,
+        isComplete: true,
+        partialBody: body
+    }
+
+    /// Query parameter `key` of "a=1&b=2" as a number, or the binder default.
+    fn asked(query, key, whenMissing) = foldList(split(query, "&") ?: [], whenMissing, fn(found, pair) =>
+        match split(pair, "=") ?: [] {
+            [name, value] => match name == key {
+                true => parseInt(value) ?: whenMissing
+                false => found
+            }
+            _ => found
+        })
+}

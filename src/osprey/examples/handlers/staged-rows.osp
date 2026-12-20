@@ -1,0 +1,51 @@
+effect Read { value: fn() -> int }
+
+fn relay(callback) !e = callback()
+fn work() !Read = perform Read.value()
+
+let precomputed = {
+    handle static Read { value => 41 }
+    relay(work)
+}
+
+let runtime = handler Read { value => 42 }
+print("${precomputed} ${runtime(|| => relay(work))}")
+
+static effect Signal<T> { read: fn() -> T }
+type First = { value: int }
+type Second = { value: int }
+fn firstValue() = (perform Signal<First>.read()).value
+fn secondValue() = (perform Signal<Second>.read()).value
+fn withSignals(first, second, thunk) = {
+    handle static Signal<First> { read => First { value: first } }
+    handle static Signal<Second> { read => Second { value: second } }
+    thunk()
+}
+fn count() = firstValue()
+fn cursor() = secondValue()
+fn counterView() = "counter=${count()}"
+fn cursorView() = "cursor=${cursor()}"
+fn statusView() = "${count()}/${cursor()}"
+fn views(n, at) = withSignals(n, at, fn() =>
+    { counter: signalSnapshot(counterView), cursor: signalSnapshot(cursorView), status: signalSnapshot(statusView) })
+fn refreshViews(old, changed, n, at) = withSignals(n, at, fn() =>
+    { counter: signalRefresh(old.counter, changed, counterView), cursor: signalRefresh(old.cursor, changed, cursorView), status: signalRefresh(old.status, changed, statusView) })
+fn describe(frame) = "${frame.counter.value} ${frame.cursor.value} status=${frame.status.value} builds=${frame.counter.revision}/${frame.cursor.revision}/${frame.status.revision}"
+let first = views(1, 2)
+let next = refreshViews(first, signalDependencies(count), 7, 2)
+let last = refreshViews(next, signalDependencies(cursor), 7, 4)
+let idle = refreshViews(last, [], 7, 4)
+print("${describe(next)}\n${describe(last)}\nidle=${idle.status.value} builds=${idle.status.revision}")
+
+fn quantity() = firstValue()
+fn unitPrice() = secondValue()
+fn lineTotal() = satMul(quantity(), unitPrice())
+fn delivery() = match lineTotal() >= 2500 { true => "free" false => "paid" }
+fn cartQuote() = { total: lineTotal(), delivery: delivery() }
+fn cartSnapshot(items, cents) = withSignals(items, cents, fn() => signalSnapshot(cartQuote))
+fn refreshCart(old, changed, items, cents) = withSignals(items, cents, fn() => signalRefresh(old, changed, cartQuote))
+let cart = cartSnapshot(2, 500)
+let bulk = refreshCart(cart, signalDependencies(quantity), 5, 500)
+let sale = refreshCart(bulk, signalDependencies(unitPrice), 5, 400)
+let retained = refreshCart(sale, [], 99, 99)
+print("cart=${cart.value.total}->${bulk.value.total}->${sale.value.total} delivery=${bulk.value.delivery}->${sale.value.delivery} idle=${retained.value.total}@${retained.revision}")

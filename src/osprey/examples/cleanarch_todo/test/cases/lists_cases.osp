@@ -1,0 +1,76 @@
+// End-to-end cases for the todo list use cases: creation, validation
+// permutations, renaming, recolouring, deletion, GetTodos and purge
+// ([EXAMPLE-CLEANARCH-INV-FAITHFUL], [EXAMPLE-CLEANARCH-INV-TESTS]).
+
+namespace todo;
+
+
+module ListsCases {
+    /// Create a list, then read it back through GetTodos.
+    export fn createRoundTripCase() = {
+        TodoHarness::adminAnswers(TodoHarness::empty(), newList("Shopping", ""), createdId(1))
+        TodoHarness::adminAnswers(TodoHarness::shopping(), GetTodos,
+            todosView([listView(1, "Shopping", "#78909C", [])]))
+    }
+
+    /// Every colour the value object accepts round-trips; the one the C#
+    /// throws UnsupportedColourException for arrives as a typed fault.
+    export fn colourPermutationsCase() = {
+        forEachList(TodoDomain::supportedColours(), fn(code) => {
+            TodoHarness::adminAnswers(TodoHarness::empty(), newList("List ${code}", code), createdId(1))
+        })
+        TodoHarness::adminAnswers(TodoHarness::empty(), newList("Impossible", "#FFF000"), faults(["UnsupportedColour: '#FFF000' is not a supported colour"]))
+    }
+
+    /// The CreateTodoList validator's rules, together: required, length,
+    /// uniqueness and the colour rule all fire in ONE answer.
+    export fn collectsEveryListProblemCase() = {
+        let store = TodoHarness::shopping()
+        TodoHarness::adminAnswers(store, newList(wide(201, "x"), "#HotPink"), faults([longTitleProblem, hotPinkProblem]))
+        TodoHarness::adminAnswers(store, newList("", ""), emptyTitleFault())
+        TodoHarness::adminAnswers(store, newList("Shopping", ""), uniqueTitleError())
+    }
+
+    /// UpdateTodoList: rename, keep the colour when none was sent, and the
+    /// uniqueness rule excludes the list being renamed.
+    export fn updateAndRenameCase() = {
+        let edits = [
+            { existing: "Shopping", colour: "#78909C", requested: "" },
+            { existing: "Groceries", colour: "#78909C", requested: "#AB47BC" },
+            { existing: "Groceries", colour: "#AB47BC", requested: "" }
+        ]
+        forEachList(edits, fn(edit) => {
+            let store = TodoHarness::listsOnly([TodoHarness::seedList(1, edit.existing, edit.colour)])
+            TodoHarness::adminAnswers(store, editList(1, "Groceries", edit.requested), updatedOk())
+        })
+        TodoHarness::adminAnswers(TodoHarness::listsOnly(TodoHarness::listsIn(1, ["Groceries", "Banking"], ["#AB47BC", "#78909C"])), editList(1, "Banking", ""), uniqueTitleError())
+    }
+
+    /// Missing lists answer the typed NotFound fault, never a fake row.
+    export fn missingListAnswersNotFoundCase() = {
+        forEachList([editList(9, "Ghost", ""), dropList(9)], fn(ask) =>
+            TodoHarness::adminAnswers(TodoHarness::empty(), ask, missingRow("TodoList", 9)))
+    }
+
+    /// DeleteTodoList removes the list and cascades its items away.
+    export fn deleteCascadesCase() = {
+        let after = TodoHarness::rowsAfter(TodoHarness::admin(), 0, TodoHarness::milkAndTax(false), dropList(1))
+        expect(after.lists, [TodoHarness::seedList(2, "Banking", "#AB47BC")])
+        expect(after.items, [TodoHarness::seedItem(2, 2, "Tax", false)])
+        expect(after.events, [])
+    }
+
+    /// GetTodos orders lists by title and nests each list's items.
+    export fn getTodosOrdersByTitleCase() = {
+        TodoHarness::adminAnswers(TodoHarness::milkAndTax(true), GetTodos, todosView([
+            listView(2, "Banking", "#AB47BC", [itemView(2, "Tax", true)]),
+            listView(1, "Shopping", "#78909C", [itemView(1, "Milk", false)])
+        ]))
+    }
+
+    /// PurgeTodoLists drops every list; its answer is the count.
+    export fn purgeClearsEverythingCase() = {
+        TodoHarness::adminAnswers(TodoHarness::seeded(authzTwoLists(), [TodoHarness::seedItem(1, 1, "Milk", false)]), PurgeTodoLists, purgedCount(2))
+        TodoHarness::adminAnswers(TodoHarness::empty(), GetTodos, todosView([]))
+    }
+}

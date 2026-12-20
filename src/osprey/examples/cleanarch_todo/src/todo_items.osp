@@ -1,0 +1,77 @@
+// Ported from jasontaylordev/CleanArchitecture (MIT), src/Application/TodoItems: each use case is a
+// straight line over the Store and Events boundaries ([EXAMPLE-CLEANARCH-BOOK-BOUNDARY]).
+
+namespace todo;
+
+
+/// The todo-item use cases.
+module TodoItems {
+    /// CreateTodoItemCommand: answers the new id.
+    export fn create(item) = {
+        let fresh = TodoItem {
+            id: perform Store.nextItemId(),
+            listId: item.listId,
+            title: item.title,
+            note: "",
+            priority: LevelNone,
+            done: false
+        }
+        perform Store.saveItem(fresh)
+        CreatedId { value: fresh.id }
+    }
+
+    /// Completing an item raises TodoItemCompletedEvent, exactly once per flip.
+    export fn update(edit) = {
+        let item = found(edit.id)
+        match edit.done && !item.done {
+            true => perform Events.publish(TodoDomain::completed(item))
+            false => {}
+        }
+        perform Store.saveItem(item { done: edit.done })
+        Updated
+    }
+
+    /// UpdateTodoItemDetailCommand: list, note and priority.
+    export fn updateDetail(detail) = {
+        let item = found(detail.id)
+        perform Store.saveItem(item {
+            listId: detail.listId,
+            note: detail.note,
+            priority: TodoDomain::priorityFrom(detail.priority)
+        })
+        Updated
+    }
+
+    /// DeleteTodoItemCommand.
+    export fn delete(id) = {
+        perform Store.dropItem(found(id).id)
+        Updated
+    }
+
+    /// GetTodoItemsWithPaginationQuery. `Paging.window` decides the page ([EXAMPLE-CLEANARCH-INV-ONESHOT]).
+    export fn page(query) = {
+        let window = perform Paging.window(query)
+        let rows = listSortBy(
+            filterList(perform Store.items(), fn(item) => item.listId == window.listId),
+            TodoDomain::byItemTitle)
+        let start = satMul(satSub(window.pageNumber, 1), window.pageSize)
+        ItemsPageView {
+            rows: mapList(TodoDomain::slice(rows, start, satAdd(start, window.pageSize)), itemView),
+            totalCount: length(rows),
+            hasPrevious: window.pageNumber > 1,
+            hasNext: satMul(window.pageNumber, window.pageSize) < length(rows)
+        }
+    }
+
+    /// One item as every query reports it.
+    export fn itemView(item) = ItemView {
+        id: item.id,
+        title: item.title,
+        done: item.done,
+        priority: TodoDomain::priorityName(item.priority),
+        note: item.note
+    }
+
+    /// The item, or the NotFound fault: the request ends there.
+    fn found(id) = TodoDomain::required(perform Store.items(), id, fn(missing) => perform Fail.noItem(missing))
+}
