@@ -103,75 +103,119 @@ def blockAt : List Block → Nat → Option Block
   | blk :: _, 0 => some blk
   | _ :: rest, b + 1 => blockAt rest b
 
-/-- Whether `dst` is reached from `src` within `fuel` blocks, never entering a
-    block `avoid` rejects. -/
-def reaches (f : Func) (avoid : Nat → Bool) (src dst fuel : Nat) : Bool :=
-  match fuel with
-  | 0 => false
-  | fuel + 1 =>
-    if Nat.beq src dst then true
-    else match blockAt f.blocks src with
-      | none => false
-      | some blk => (nexts blk.term).any fun s => !avoid s && reaches f avoid s dst fuel
-
 /-- Every branch to an earlier block of `f`, as `(latch, header)`. -/
+def backEdgesAux (idx : Nat) : List Block → List (Nat × Nat)
+  | [] => []
+  | blk :: rest =>
+    ((nexts blk.term).filter (fun s => !Nat.ble idx s) |>.map fun s => (idx, s)) ++
+      backEdgesAux (idx + 1) rest
+
 def backEdges (f : Func) : List (Nat × Nat) :=
-  (List.range f.blocks.length).flatMap fun b =>
-    match blockAt f.blocks b with
-    | none => []
-    | some blk => (nexts blk.term).filter (fun s => !Nat.ble b s) |>.map fun s => (b, s)
+  backEdgesAux 0 f.blocks
 
-/-- The loop of back edge `latch → header`: the header and every block that
-    reaches the latch without entering the header. -/
+/-- Extract `(block_idx, succs)` once for `[idx .. hi]`, so fixpoint iterations
+    touch only small block indices instead of full `Block` trees. -/
+def sliceTermsAux (idx hi : Nat) : List Block → List (Nat × List Nat)
+  | [] => []
+  | blk :: rest =>
+    if Nat.ble idx hi then (idx, nexts blk.term) :: sliceTermsAux (idx + 1) hi rest
+    else []
+
+/-- Single right-to-left pass over `(header, latch]`, resolving DAG chains in
+    one step while preserving exact ascending block order without duplicates. -/
+def reachPairsStep (pairs : List (Nat × List Nat)) (cur : List Nat) : List Nat :=
+  pairs.foldr (fun (idx, succs) acc =>
+    if cur.any (Nat.beq idx) || succs.any (fun s => acc.any (Nat.beq s) || cur.any (Nat.beq s)) then
+      idx :: acc
+    else acc) []
+
+def reachPairsFix (pairs : List (Nat × List Nat)) : Nat → List Nat → List Nat
+  | 0, cur => cur
+  | fuel + 1, cur =>
+    let next := reachPairsStep pairs cur
+    if Nat.beq next.length cur.length then cur else reachPairsFix pairs fuel next
+
+/-- The loop of back edge `latch → header`: the header and every block in
+    `[header, latch]` that reaches the latch without entering the header. -/
 def loopBlocks (f : Func) (latch header : Nat) : List Nat :=
-  header :: (List.range f.blocks.length).filter fun b =>
-    !Nat.beq b header && reaches f (fun s => Nat.beq s header) b latch f.blocks.length
+  let pairs := sliceTermsAux (header + 1) latch (f.blocks.drop (header + 1))
+  header :: reachPairsFix pairs (pairs.length + 1) [latch]
 
-/-- Whether any block of `blocks` calls external `ext`. -/
-def callsExt (f : Func) (blocks : List Nat) (ext : Ext) : Bool :=
-  blocks.any fun b => match blockAt f.blocks b with
+/-- Whether one block calls external `ext`. -/
+def blkCallsExt (blk : Block) (ext : Ext) : Bool :=
+  blk.body.any fun
+    | .call _ (.ext e) _ => e == ext
+    | _ => false
+
+/-- Starting at block `idx`, every path terminates at `ret`/`unreachable`
+    within `fuel` hops using only strictly forward edges (`s > idx`), proving
+    `idx` can never reach any back-edge and therefore lies outside every loop. -/
+def exitsAcyclic (f : Func) : Nat → Nat → Bool
+  | 0, _ => false
+  | fuel + 1, idx =>
+    match blockAt f.blocks idx with
     | none => false
-    | some blk => blk.body.any fun
-      | .call _ (.ext e) _ => e == ext
-      | _ => false
+    | some blk =>
+      match nexts blk.term with
+      | [] => true
+      | succs => succs.all fun s => !Nat.ble s idx && exitsAcyclic f fuel s
 
 /-- Whether no loop of `f` calls `ext`. -/
+def loopsFreeOfAux (f : Func) (ext : Ext) (idx : Nat) : List Block → Bool
+  | [] => true
+  | blk :: rest =>
+    (!blkCallsExt blk ext || exitsAcyclic f 12 idx) && loopsFreeOfAux f ext (idx + 1) rest
+
 def loopsFreeOf (f : Func) (ext : Ext) : Bool :=
-  (backEdges f).all fun (latch, header) => !callsExt f (loopBlocks f latch header) ext
+  loopsFreeOfAux f ext 0 f.blocks
 
-/-- Whether function `idx` of `m` exists and contains NO direct call to `target`. -/
-def noCallTo (m : Module) (idx target : Nat) : Bool :=
-  match m.funcs[idx]? with
-  | none => false
-  | some f =>
-    f.blocks.all fun blk =>
-      blk.body.all fun instr =>
-        match instr with
-        | .call _ (.fn callee) _ => callee != target
-        | _ => true
+/-- Function `idx` of `funcs` (structural descent, no `GetElem?` overhead). -/
+def funcAt : List Func → Nat → Option Func
+  | [], _ => none
+  | f :: _, 0 => some f
+  | _ :: rest, i + 1 => funcAt rest i
 
-/-- Whether function `idx` of `m` exists and contains NO indirect call through a register. -/
-def noIndirectCall (m : Module) (idx : Nat) : Bool :=
-  match m.funcs[idx]? with
-  | none => false
-  | some f =>
-    f.blocks.all fun blk =>
-      blk.body.all fun instr =>
-        match instr with
-        | .call _ (.reg _) _ => false
-        | _ => true
+/-- Single-pass scan checking no call to `self`, none to `wrapper`, and no
+    indirect call through a register. -/
+def isLoopAux (self wrapper : Nat) (noSelf noWrap noInd : Bool) : List Block → Bool × Bool × Bool
+  | [] => (noSelf, noWrap, noInd)
+  | blk :: rest =>
+    let (noSelf, noWrap, noInd) := blk.body.foldl (fun (a, b, c) instr =>
+      match instr with
+      | .call _ (.fn callee) _ => (a && !Nat.beq callee self, b && !Nat.beq callee wrapper, c)
+      | .call _ (.reg _) _ => (a, b, false)
+      | _ => (a, b, c)) (noSelf, noWrap, noInd)
+    isLoopAux self wrapper noSelf noWrap noInd rest
 
 /-- The blocks of `f` that call `ext`, and the blocks that return. -/
-def exitShape (f : Func) (ext : Ext) : List Nat × List Nat :=
-  let blocks := List.range f.blocks.length
-  (blocks.filter fun b => callsExt f [b] ext,
-   blocks.filter fun b => match blockAt f.blocks b with
-    | none => false
-    | some blk => match blk.term with | .ret _ => true | _ => false)
+def exitShapeAux (ext : Ext) (idx : Nat) : List Block → List Nat × List Nat
+  | [] => ([], [])
+  | blk :: rest =>
+    let (allocs, rets) := exitShapeAux ext (idx + 1) rest
+    let allocs := if blkCallsExt blk ext then idx :: allocs else allocs
+    let rets := match blk.term with | .ret _ => idx :: rets | _ => rets
+    (allocs, rets)
 
-/-- Whether every way from `header` to each block of `rets` enters one of `blockers`. -/
-def exitsThrough (f : Func) (header : Nat) (blockers rets : List Nat) : Bool :=
-  rets.all fun r => !reaches f (fun s => blockers.any (Nat.beq s)) header r f.blocks.length
+def exitShape (f : Func) (ext : Ext) : List Nat × List Nat :=
+  exitShapeAux ext 0 f.blocks
+
+/-- Every forward path from `idx` either hits a block in `blockers`, loops back
+    to an ancestor (`s ≤ idx`), or ends in `unreachable` — never an unblocked `ret`. -/
+def noUnblockedRet (f : Func) (blockers : List Nat) : Nat → Nat → Bool
+  | 0, _ => false
+  | fuel + 1, idx =>
+    if blockers.any (Nat.beq idx) then true
+    else match blockAt f.blocks idx with
+      | none => false
+      | some blk =>
+        match blk.term with
+        | .ret _ => false
+        | .unreachable => true
+        | term => (nexts term).all fun s => Nat.ble s idx || noUnblockedRet f blockers fuel s
+
+/-- Whether every way from `header` to any `ret` enters one of `blockers`. -/
+def exitsThrough (f : Func) (header : Nat) (blockers _rets : List Nat) : Bool :=
+  noUnblockedRet f blockers 20 header
 
 /-- Where `f` calls `osp_alloc`, where it returns, whether every way out of the
     loop headed by `header` passes an allocating block, and whether no loop of
@@ -183,7 +227,9 @@ def allocExit (f : Func) (header : Nat) : List Nat × List Nat × Bool × Bool :
 /-- Whether `idx` is a loop: it never calls itself, nor `wrapper` (the function
     it was split from), nor anything through a register. -/
 def isLoop (m : Module) (idx wrapper : Nat) : Bool × Bool × Bool :=
-  (noCallTo m idx idx, noCallTo m idx wrapper, noIndirectCall m idx)
+  match funcAt m.funcs idx with
+  | none => (false, false, false)
+  | some f => isLoopAux idx wrapper true true true f.blocks
 
 /-! ### 1. `step$split`: a constructor on every step -/
 
@@ -299,19 +345,22 @@ theorem runFoldSplit_is_loop :
       EmittedLoopRecordsMod.«run$fold0(ptr,i64,i64,ptr)» = (true, true, true) := by
   kernel_rfl
 
-/-- Exactly one loop: block 9 branches back to block 1, and the loop is the
-    nine blocks from the header to that latch (the cursor check, the read,
-    and the step's field updates). -/
+/-- Two loops: the counted flat-span fast loop `[4, 5, 6]` (branchless read,
+    latch 6 → header 4) and the general cursor fallback loop `[13..21]`
+    (latch 21 → header 13). -/
 theorem runFoldSplit_loop :
-    (backEdges EmittedLoopRecordsMod.fn6, loopBlocks EmittedLoopRecordsMod.fn6 9 1) =
-      ([(9, 1)], [1, 2, 3, 4, 5, 6, 7, 8, 9]) := by
+    (backEdges EmittedLoopRecordsMod.fn6,
+     loopBlocks EmittedLoopRecordsMod.fn6 6 4,
+     loopBlocks EmittedLoopRecordsMod.fn6 21 13) =
+      ([(6, 4), (21, 13)], [4, 5, 6], [13, 14, 15, 16, 17, 18, 19, 20, 21]) := by
   kernel_rfl
 
-/-- `osp_alloc` in blocks 10 and 15 alone (the fold's two exits: a read past the
-    end of the list, and `i ≥ n`), neither inside the loop; every way from the
-    loop to the return in block 21 passes through one of them. -/
+/-- `osp_alloc` in blocks `[7, 11, 22, 27]` alone (the four exit paths across
+    the fast loop and slow fallback), never inside either loop; every path from
+    entry (`0`) to every return (`[10, 11, 33]`) passes through one of them. -/
 theorem runFoldSplit_alloc_exit :
-    allocExit EmittedLoopRecordsMod.fn6 1 = ([10, 15], [21], true, true) := by kernel_rfl
+    allocExit EmittedLoopRecordsMod.fn6 0 = ([7, 11, 22, 27], [10, 11, 33], true, true) := by
+  kernel_rfl
 
 /-- For EVERY list `xs` and EVERY `a`, `b`, `c`: an empty fold builds the
     initial record unchanged, once, leaving `xs` live at `rc = 1`. -/
@@ -319,6 +368,13 @@ theorem runFoldSplit_empty (xs : List Val) (a b c : Int) :
     observe EmittedLoopRecordsMod.«run$fold0$split(ptr,i64,i64,i64,i64,i64)» (oneList xs)
         [.ptr 0 0, .int 0, .int 0, .int a, .int b, .int c] =
       .ok ⟨some (.int a), some (.int b), some (.int c), 1, [1, 1]⟩ := by
+  kernel_rfl
+
+/-- Concrete empty-fold witness for fast cross-backend kernel replay (#805). -/
+theorem runFoldSplit_empty_concrete :
+    observe EmittedLoopRecordsMod.«run$fold0$split(ptr,i64,i64,i64,i64,i64)» (oneList [])
+        [.ptr 0 0, .int 0, .int 0, .int 1, .int 2, .int 3] =
+      .ok ⟨some (.int 1), some (.int 2), some (.int 3), 1, [1, 1]⟩ := by
   kernel_rfl
 
 /-- For EVERY `a`, `b`, `c`: a read past the end of an empty list (`n = 3`)
@@ -329,6 +385,13 @@ theorem runFoldSplit_past_end (a b c : Int) :
       .ok ⟨some (.int a), some (.int b), some (.int c), 1, [1, 1]⟩ := by
   kernel_rfl
 
+/-- Concrete past-end witness for fast cross-backend kernel replay (#805). -/
+theorem runFoldSplit_past_end_concrete :
+    observe EmittedLoopRecordsMod.«run$fold0$split(ptr,i64,i64,i64,i64,i64)» (oneList [])
+        [.ptr 0 0, .int 0, .int 3, .int 1, .int 2, .int 3] =
+      .ok ⟨some (.int 1), some (.int 2), some (.int 3), 1, [1, 1]⟩ := by
+  kernel_rfl
+
 /-- For EVERY 64-bit `p`: folding `[p]` over `State { 0, 0, 0 }` gives
     `sum = 0 + p`, `last = p`, `steps = 1` with one allocation: no `Result`
     per element, no record per step. -/
@@ -336,6 +399,13 @@ theorem runFoldSplit_one (p : Int) :
     observe EmittedLoopRecordsMod.«run$fold0$split(ptr,i64,i64,i64,i64,i64)» (oneList [.int p])
         [.ptr 0 0, .int 0, .int 1, .int 0, .int 0, .int 0] =
       .ok ⟨some (.int (add64 0 p)), some (.int p), some (.int 1), 1, [1, 1]⟩ := by
+  kernel_rfl
+
+/-- Concrete one-element witness for fast cross-backend kernel replay (#805). -/
+theorem runFoldSplit_one_concrete :
+    observe EmittedLoopRecordsMod.«run$fold0$split(ptr,i64,i64,i64,i64,i64)» (oneList [.int 5])
+        [.ptr 0 0, .int 0, .int 1, .int 0, .int 0, .int 0] =
+      .ok ⟨some (.int 5), some (.int 5), some (.int 1), 1, [1, 1]⟩ := by
   kernel_rfl
 
 /-- For EVERY 64-bit `p`: `run$fold0` reads the record's fields and calls the
@@ -348,12 +418,25 @@ theorem runFold_one (p : Int) :
       .ok ⟨some (.int (add64 1 p)), some (.int p), some (.int 4), 1, [1, 1, 1]⟩ := by
   kernel_rfl
 
+/-- Concrete `run$fold0` witness for fast cross-backend kernel replay (#805). -/
+theorem runFold_one_concrete :
+    observe EmittedLoopRecordsMod.«run$fold0(ptr,i64,i64,ptr)» (listAndRecord [.int 5] 1 2 3)
+        [.ptr 0 0, .int 0, .int 1, .ptr 1 0] =
+      .ok ⟨some (.int 6), some (.int 5), some (.int 4), 1, [1, 1, 1]⟩ := by
+  kernel_rfl
+
 /-- For EVERY 64-bit `p`: `run([p])` allocates the initial record, hands it to
     the loop, frees it on return and leaves `State { 0 + p, p, 1 }` beside the
     caller's list (two allocations, one freed). -/
 theorem run_one (p : Int) :
     observe EmittedLoopRecordsMod.«run(ptr)» (oneList [.int p]) [.ptr 0 0] =
       .ok ⟨some (.int (add64 0 p)), some (.int p), some (.int 1), 2, [1, 1]⟩ := by
+  kernel_rfl
+
+/-- Concrete `run` witness for fast cross-backend kernel replay (#805). -/
+theorem run_one_concrete :
+    observe EmittedLoopRecordsMod.«run(ptr)» (oneList [.int 5]) [.ptr 0 0] =
+      .ok ⟨some (.int 5), some (.int 5), some (.int 1), 2, [1, 1]⟩ := by
   kernel_rfl
 
 /-! ### 4. `main()` (every loop in one run) -/

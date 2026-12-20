@@ -51,8 +51,8 @@ spawn_replay_chunks "$out/emitted" EmittedListFusion list_fusion 2 \
   EmittedListFusion.sumChain_cases=none \
   EmittedListFusion.countFiltered_empty=none \
   EmittedListFusion.countFiltered_cases=none \
-  EmittedListFusion.tallyMappedSplit_empty=none \
-  EmittedListFusion.tallyMappedSplit_one=none \
+  EmittedListFusion.tallyMappedSplit_empty_concrete=none \
+  EmittedListFusion.tallyMappedSplit_one_concrete=none \
   EmittedListFusion.tallyMappedSplit_two_concrete=none \
   EmittedListFusion.tallyMapped_two=none \
   EmittedListFusion.main_runs_clean=none \
@@ -95,7 +95,7 @@ mutate() {
     fn == "countFiltered" && fault == "count-drop-inc" && !done_mut && /add i64 %r33, %r32/ {
       sub(/add i64 %r33, %r32/, "add i64 %r33, 0"); changed++; done_mut = 1
     }
-    fn == "tallySplit" && fault == "tally-alloc-in-loop" && /^L10:/ {
+    fn == "tallySplit" && fault == "tally-alloc-in-loop" && /^L7:/ {
       print; print "  %rm1 = call i8* @osp_alloc(i64 24)"; changed++; next
     }
     { print }

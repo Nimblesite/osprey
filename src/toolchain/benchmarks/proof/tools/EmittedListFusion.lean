@@ -80,42 +80,39 @@ def nexts : Term → List Nat
   | .switch _ d _ cases => d :: cases.map fun (_, target, _) => target
   | .unreachable => []
 
+def blkCallsAny (blk : Block) (exts : List Ext) : Bool :=
+  blk.body.any fun
+    | .call _ (.ext e) _ => exts.any (· == e)
+    | _ => false
+
 def blockAt : List Block → Nat → Option Block
   | [], _ => none
   | blk :: _, 0 => some blk
   | _ :: rest, b + 1 => blockAt rest b
 
-def reaches (f : Func) (avoid : Nat → Bool) (src dst fuel : Nat) : Bool :=
-  match fuel with
-  | 0 => false
-  | fuel + 1 =>
-    if Nat.beq src dst then true
-    else match blockAt f.blocks src with
-      | none => false
-      | some blk => (nexts blk.term).any fun s => !avoid s && reaches f avoid s dst fuel
-
-def backEdges (f : Func) : List (Nat × Nat) :=
-  (List.range f.blocks.length).flatMap fun b =>
-    match blockAt f.blocks b with
-    | none => []
-    | some blk => (nexts blk.term).filter (fun s => !Nat.ble b s) |>.map fun s => (b, s)
-
-def loopBlocks (f : Func) (latch header : Nat) : List Nat :=
-  header :: (List.range f.blocks.length).filter fun b =>
-    !Nat.beq b header && reaches f (fun s => Nat.beq s header) b latch f.blocks.length
-
-def callsAnyIn (f : Func) (blocks : List Nat) (exts : List Ext) : Bool :=
-  blocks.any fun b => match blockAt f.blocks b with
+/-- Starting at block `idx`, every path terminates at `ret`/`unreachable`
+    within `fuel` hops using only strictly forward edges (`s > idx`), proving
+    `idx` can never reach any back-edge and therefore lies outside every loop. -/
+def exitsAcyclic (f : Func) : Nat → Nat → Bool
+  | 0, _ => false
+  | fuel + 1, idx =>
+    match blockAt f.blocks idx with
     | none => false
-    | some blk => blk.body.any fun
-      | .call _ (.ext e) _ => exts.any (· == e)
-      | _ => false
+    | some blk =>
+      match nexts blk.term with
+      | [] => true
+      | succs => succs.all fun s => !Nat.ble s idx && exitsAcyclic f fuel s
 
 def funcFreeOf (f : Func) (exts : List Ext) : Bool :=
-  !callsAnyIn f (List.range f.blocks.length) exts
+  f.blocks.all fun blk => !blkCallsAny blk exts
+
+def loopsFreeOfAux (f : Func) (exts : List Ext) (idx : Nat) : List Block → Bool
+  | [] => true
+  | blk :: rest =>
+    (!blkCallsAny blk exts || exitsAcyclic f 12 idx) && loopsFreeOfAux f exts (idx + 1) rest
 
 def loopsFreeOf (f : Func) (exts : List Ext) : Bool :=
-  (backEdges f).all fun (latch, header) => !callsAnyIn f (loopBlocks f latch header) exts
+  loopsFreeOfAux f exts 0 f.blocks
 
 /-- None of the 4 scalar fused functions allocates heap memory or touches a list
     builder anywhere in its emitted LLVM IR. -/
@@ -209,12 +206,26 @@ theorem tallyMappedSplit_empty (h s : Int) :
       .ok ⟨some (.int h), some (.int s), 1, [1, 1]⟩ := by
   kernel_rfl
 
+/-- Concrete empty-run witness for fast cross-backend kernel replay (#805). -/
+theorem tallyMappedSplit_empty_concrete :
+    observeTally EmittedListFusionMod.«tallyMapped$fold0$split(ptr,i64,i64,i64,i64)»
+        (oneList []) [.ptr 0 0, .int 0, .int 0, .int 4, .int 9] =
+      .ok ⟨some (.int 4), some (.int 9), 1, [1, 1]⟩ := by
+  kernel_rfl
+
 /-- For EVERY 64-bit `p`: `tallyMapped$fold0$split([p])` computes
     `hits = 1, sum = 2*p` with exactly 1 allocation (the exit record). -/
 theorem tallyMappedSplit_one (p : Int) :
     observeTally EmittedListFusionMod.«tallyMapped$fold0$split(ptr,i64,i64,i64,i64)»
         (oneList [.int p]) [.ptr 0 0, .int 0, .int 1, .int 0, .int 0] =
       .ok ⟨some (.int 1), some (.int (add64 0 (mul64 p 2))), 1, [1, 1]⟩ := by
+  kernel_rfl
+
+/-- Concrete one-element witness for fast cross-backend kernel replay (#805). -/
+theorem tallyMappedSplit_one_concrete :
+    observeTally EmittedListFusionMod.«tallyMapped$fold0$split(ptr,i64,i64,i64,i64)»
+        (oneList [.int 5]) [.ptr 0 0, .int 0, .int 1, .int 0, .int 0] =
+      .ok ⟨some (.int 1), some (.int 10), 1, [1, 1]⟩ := by
   kernel_rfl
 
 /-- Concrete two-element witness for `tallyMapped$fold0$split([3, 7])` = `Tally { 2, 20 }`, 1 alloc. -/

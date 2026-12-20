@@ -98,6 +98,12 @@ pub(crate) fn move_phi_owners(cg: &mut Codegen, incoming: &[String], out: &Value
     let owned = !incoming.is_empty() && incoming_owners_match(cg, incoming, mark, |_| true);
     if !managed(cg, out) || !owned {
         note_mixed(cg, incoming, out, mark);
+        if every_arm_counted
+            && let [first, rest @ ..] = incoming
+            && rest.iter().all(|o| o == first)
+        {
+            super::aliases::same_value(cg, &out.operand, first);
+        }
         return;
     }
     // The unique release is for a block the join alone owns, never a literal.

@@ -22,6 +22,9 @@ use crate::{builder::Codegen, error::Result, iter::Callback};
 use osprey_ast::{AstNode, Expr, MatchArm, Parameter, Stmt};
 use std::collections::{BTreeSet, HashMap};
 
+/// Deferred scalar write-cursor slot: `(made_ptr, cursor)`.
+pub(super) type DeferredSlot = (String, write_cursor::WriteCursor);
+
 /// Builtins that read a list, keep no part of its spine and take no owner.
 const READS: [&str; 4] = ["listGet", "length", "listLength", "isEmpty"];
 
@@ -320,7 +323,7 @@ fn own(
     accumulator: &str,
     body: &Expr,
     recursion: Option<(&str, usize, usize)>,
-) -> (Vec<usize>, bool, Option<write_cursor::WriteCursor>) {
+) -> (Vec<usize>, bool, Option<DeferredSlot>) {
     let mut versions = Versions {
         cg,
         names: BTreeSet::from([accumulator.to_owned()]),
@@ -346,11 +349,13 @@ fn remember(
     sites: Vec<usize>,
     with_cursor: bool,
     deferred: bool,
-) -> (Vec<usize>, Option<write_cursor::WriteCursor>) {
+) -> (Vec<usize>, Option<DeferredSlot>) {
     let made = cg.hoist_slot("i8*");
     cg.emit(format!("store i8* null, i8** {made}"));
     let cursor = with_cursor.then(|| write_cursor::WriteCursor::alloc(cg, deferred));
-    let flushed = deferred.then(|| cursor.clone()).flatten();
+    let flushed = deferred
+        .then(|| cursor.clone().map(|c| (made.clone(), c)))
+        .flatten();
     let entry = OwnedSlot { made, cursor };
     cg.tail
         .owned_inserts
@@ -366,21 +371,14 @@ pub(super) fn own_parameter(
     parameters: &[Parameter],
     index: usize,
     body: &Expr,
-) {
-    if let Some(parameter) = parameters.get(index) {
-        let recursion = Some((function, parameters.len(), index));
-        let (_, _, deferred) = own(cg, &parameter.name, body, recursion);
-        if let Some(cur) = deferred {
-            cg.tail.deferred_cursors.push(cur);
-        }
+) -> Option<DeferredSlot> {
+    let parameter = parameters.get(index)?;
+    let recursion = Some((function, parameters.len(), index));
+    let (_, _, deferred) = own(cg, &parameter.name, body, recursion);
+    if let Some((_, cur)) = &deferred {
+        cg.tail.deferred_cursors.push(cur.clone());
     }
-}
-
-/// Flush any deferred self-TCO write cursors once at the loop's exit join.
-pub(crate) fn flush_self_tco_deferred(cg: &mut Codegen) {
-    for cur in std::mem::take(&mut cg.tail.deferred_cursors) {
-        write_cursor::flush(cg, &cur);
-    }
+    deferred
 }
 
 /// Emit a fold's loop with `emit`, [`own`]ing its accumulator when `combine` is
@@ -407,7 +405,7 @@ pub(crate) fn owning_fold<T>(
     };
     let emitted = emit(cg);
     if emitted.is_ok()
-        && let Some(cur) = &deferred
+        && let Some((_, cur)) = &deferred
     {
         write_cursor::flush(cg, cur);
     }
@@ -450,7 +448,7 @@ fn own_fold(
     seed: &Expr,
     parameters: &[Parameter],
     body: &Expr,
-) -> (Vec<usize>, bool, Option<write_cursor::WriteCursor>) {
+) -> (Vec<usize>, bool, Option<DeferredSlot>) {
     let names: BTreeSet<&str> = parameters.iter().map(|p| p.name.as_str()).collect();
     match parameters {
         [accumulator, ..]
@@ -473,7 +471,7 @@ fn own_fold(
     }
 }
 
-pub(crate) use write_cursor::{borrows_arg, owned_made};
+pub(crate) use write_cursor::{borrows_arg, flush_self_tco_deferred, owned_made};
 
 /// Call the consuming insert `op` with `operands` (list, word, element kind)
 /// for `source`, the list argument as written: in place when its loop owns it.

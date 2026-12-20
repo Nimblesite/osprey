@@ -69,11 +69,11 @@ spawn_replay_chunks "$out/emitted" EmittedLoopRecords loop_records 2 \
   EmittedLoopRecords.runFoldSplit_is_loop=none \
   EmittedLoopRecords.runFoldSplit_loop=none \
   EmittedLoopRecords.runFoldSplit_alloc_exit=none \
-  EmittedLoopRecords.runFoldSplit_past_end=none \
-  EmittedLoopRecords.runFoldSplit_empty=none \
-  EmittedLoopRecords.runFold_one=none \
-  EmittedLoopRecords.runFoldSplit_one=none \
-  EmittedLoopRecords.run_one=none \
+  EmittedLoopRecords.runFoldSplit_past_end_concrete=none \
+  EmittedLoopRecords.runFoldSplit_empty_concrete=none \
+  EmittedLoopRecords.runFold_one_concrete=none \
+  EmittedLoopRecords.runFoldSplit_one_concrete=none \
+  EmittedLoopRecords.run_one_concrete=none \
   EmittedLoopRecords.main_runs_clean=none \
   "EmittedLoopRecords.step_ledger=propext, Quot.sound" \
   "EmittedLoopRecords.stepSplit_ledger=propext, Quot.sound" \
@@ -99,7 +99,7 @@ mutate() {
     in_step && fault == "alloc-in-loop" && /^L2:/ {
       print; print "  %rm1 = call i8* @osp_alloc(i64 32)"; changed++; next
     }
-    in_fold && fault == "fold-alloc-in-loop" && /^L10:/ {
+    in_fold && fault == "fold-alloc-in-loop" && /^L7:/ {
       print; print "  %rm1 = call i8* @osp_alloc(i64 32)"; changed++; next
     }
     in_step && block == 2 && !done_mut && fault == "drop-counter" && /store i64 %r12, i64\* %r0$/ {
@@ -112,7 +112,7 @@ mutate() {
       changed += sub(/store i64 %r5, i64\* %r23$/, "store i64 %r6, i64* %r23")
       changed += sub(/store i64 %r6, i64\* %r24$/, "store i64 %r5, i64* %r24")
     }
-    in_fold && block == 10 && !done_mut && fault == "fold-drop-sum-store" && /store i64 %r47, i64\* %r1$/ {
+    in_fold && block == 7 && !done_mut && fault == "fold-drop-sum-store" && /store i64 %r45, i64\* %r1$/ {
       changed++; done_mut = 1; next
     }
     {print}

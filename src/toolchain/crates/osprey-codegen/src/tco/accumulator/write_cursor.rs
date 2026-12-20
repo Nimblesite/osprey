@@ -17,10 +17,11 @@ const WRITE_CURSOR: &str = "{ i8*, i64*, i64, i64 }";
 /// Non-escaping scalar write-cursor slots initialized before the loop.
 #[derive(Clone)]
 pub(crate) struct WriteCursor {
-    owner: String,
-    slots: String,
-    len: String,
-    cap: String,
+    pub(in crate::tco) owner: String,
+    pub(in crate::tco) slots: String,
+    pub(in crate::tco) len: String,
+    pub(in crate::tco) cap: String,
+    scratch: String,
     deferred: bool,
 }
 
@@ -30,6 +31,7 @@ impl WriteCursor {
         let slots = cg.hoist_slot("i64*");
         let len = cg.hoist_slot("i64");
         let cap = cg.hoist_slot("i64");
+        let scratch = cg.hoist_slot(WRITE_CURSOR);
         cg.emit(format!("store i8* null, i8** {owner}"));
         cg.emit(format!("store i64* null, i64** {slots}"));
         cg.emit(format!("store i64 0, i64* {len}"));
@@ -39,6 +41,7 @@ impl WriteCursor {
             slots,
             len,
             cap,
+            scratch,
             deferred,
         }
     }
@@ -64,9 +67,10 @@ impl WriteCursor {
             slots: cg.hoist_slot("i64*"),
             len: cg.hoist_slot("i64"),
             cap: cg.hoist_slot("i64"),
+            scratch,
             deferred: true,
         };
-        copy_scratch(cg, &scratch, &cur);
+        copy_scratch(cg, &cur);
         let made = cg.hoist_slot("i8*");
         cg.emit(format!("store i8* {initial}, i8** {made}"));
         let slot_idx = cg.arc_slot_count;
@@ -112,14 +116,14 @@ fn field_of(scratch: &str, field: u8) -> String {
     format!("getelementptr {WRITE_CURSOR}, {WRITE_CURSOR}* {scratch}, i32 0, i32 {field}")
 }
 
-fn copy_scratch(cg: &mut Codegen, scratch: &str, cur: &WriteCursor) {
+fn copy_scratch(cg: &mut Codegen, cur: &WriteCursor) {
     for (field, ty, dst) in [
         (0u8, "i8*", cur.owner.as_str()),
         (1u8, "i64*", cur.slots.as_str()),
         (2u8, "i64", cur.len.as_str()),
         (3u8, "i64", cur.cap.as_str()),
     ] {
-        let src = cg.emit_reg(field_of(scratch, field));
+        let src = cg.emit_reg(field_of(&cur.scratch, field));
         let val = cg.emit_reg(format!("load {ty}, {ty}* {src}"));
         cg.emit(format!("store {ty} {val}, {ty}* {dst}"));
     }
@@ -143,6 +147,14 @@ pub(crate) fn flush(cg: &mut Codegen, cur: &WriteCursor) {
     cg.start_block(&done);
 }
 
+/// Flush any deferred self-TCO write cursors once at a loop exit.
+pub(crate) fn flush_self_tco_deferred(cg: &mut Codegen) {
+    let cursors = cg.tail.deferred_cursors.clone();
+    for cur in &cursors {
+        flush(cg, cur);
+    }
+}
+
 /// Emit an inline flat-buffer append with cold-path fallback to
 /// `osprey_list_append_take_owned_cursor`.
 pub(super) fn append_scalar(
@@ -152,7 +164,14 @@ pub(super) fn append_scalar(
     made: &str,
     cur: &WriteCursor,
 ) -> String {
-    let scratch = cg.hoist_slot(WRITE_CURSOR);
+    if let Some(slots) = cg.tail.fast_write_slots(&cur.owner) {
+        let len = cg.emit_reg(format!("load i64, i64* {}", cur.len));
+        let dst = cg.emit_reg(format!("getelementptr i64, i64* {slots}, i64 {len}"));
+        cg.emit(format!("store i64 {word}, i64* {dst}"));
+        let next_len = cg.emit_reg(format!("add i64 {len}, 1"));
+        cg.emit(format!("store i64 {next_len}, i64* {}", cur.len));
+        return list.to_owned();
+    }
     let len = cg.emit_reg(format!("load i64, i64* {}", cur.len));
     let cap = cg.emit_reg(format!("load i64, i64* {}", cur.cap));
     let full = cg.emit_reg(format!("icmp sge i64 {len}, {cap}"));
@@ -179,14 +198,14 @@ pub(super) fn append_scalar(
 
     cg.start_block(&miss);
     flush(cg, cur);
-    let handle = cg.emit_reg(format!("bitcast {WRITE_CURSOR}* {scratch} to i8*"));
+    let handle = cg.emit_reg(format!("bitcast {WRITE_CURSOR}* {} to i8*", cur.scratch));
     let grown = cg.call(
         "i8*",
         "osprey_list_append_take_owned_cursor",
         "i8*, i64, i8**, i8*",
         &[list, word, made, &handle],
     );
-    copy_scratch(cg, &scratch, cur);
+    copy_scratch(cg, cur);
     let miss = cg.snapshot_to(&joined);
 
     cg.start_block(&joined);
@@ -207,4 +226,42 @@ pub(crate) fn owned_made(cg: &Codegen, source: &osprey_ast::Expr) -> Option<Stri
         .owned_inserts
         .get(&super::site(source))
         .map(|entry| entry.made.clone())
+}
+
+/// If a counted self-TCO loop (`match idx < end { .. }`) starts with an empty
+/// scalar list, pre-reserve `end - start` slots once before the loop header so
+/// inline writes never grow or copy (#565).
+pub(crate) fn reserve_if_empty(
+    cg: &mut Codegen,
+    acc_slot: &str,
+    made: &str,
+    cur: &WriteCursor,
+    start: &str,
+    end: &str,
+) {
+    let incoming = cg.emit_reg(format!("load i8*, i8** {acc_slot}"));
+    let len0 = cg.call("i64", "osprey_list_length", "i8*", &[&incoming]);
+    let want = cg.emit_reg(format!("sub i64 {end}, {start}"));
+    let nonneg = cg.emit_reg(format!("icmp sge i64 {start}, 0"));
+    let pos = cg.emit_reg(format!("icmp sgt i64 {end}, {start}"));
+    let empty = cg.emit_reg(format!("icmp eq i64 {len0}, 0"));
+    let ok1 = cg.emit_reg(format!("and i1 {nonneg}, {pos}"));
+    let ok = cg.emit_reg(format!("and i1 {ok1}, {empty}"));
+    let (res, skip, done) = cg.diamond(&ok);
+    cg.start_block(&res);
+    let handle = cg.emit_reg(format!("bitcast {WRITE_CURSOR}* {} to i8*", cur.scratch));
+    let fresh = cg.call(
+        "i8*",
+        "osprey_list_flat_reserve",
+        "i64, i8*",
+        &[&want, &handle],
+    );
+    crate::arc::release_operand(cg, &incoming);
+    cg.emit(format!("store i8* {fresh}, i8** {acc_slot}"));
+    cg.emit(format!("store i8* {fresh}, i8** {made}"));
+    copy_scratch(cg, cur);
+    drop(cg.snapshot_to(&done));
+    cg.start_block(&skip);
+    drop(cg.snapshot_to(&done));
+    cg.start_block(&done);
 }

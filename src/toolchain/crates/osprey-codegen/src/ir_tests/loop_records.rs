@@ -124,8 +124,9 @@ fn a_fold_over_a_record_of_numbers_becomes_a_loop_over_its_fields() {
     let list = "define internal i8* @run$fold0$split(i8* %$p0, i64 %$p1, i64 %$p2, double %$p3, double %$p4, i64 %$p5, double %$p6)";
     let range = "define internal i8* @count$fold0$split(i64 %$p0, i64 %$p1, double %$p2, double %$p3, i64 %$p4)";
     // The record is built only on the way out: at the end, and for a list
-    // also where a read past its end leaves the loop.
-    for (header, exits) in [(list, 2), (range, 1)] {
+    // also where a read past its end leaves the loop (once each in the fast
+    // span loop and slow fallback).
+    for (header, exits) in [(list, 4), (range, 1)] {
         let body = function_body(&ir, header);
         assert_calls(&body, "call i8* @osp_alloc", exits);
         assert_calls(&body, "$fold0", 0);
@@ -200,17 +201,26 @@ fn a_fold_over_a_filter_the_rules_do_not_cover_keeps_its_list() {
 /// is a tail call: the scan is a loop that reads its list through a cursor.
 #[test]
 fn a_self_call_behind_or_and_and_is_a_loop() {
-    for body in [
-        "i >= n || (listGet(xs, i) ?: 0.0) < 9.0 && scan(xs, satAdd(i, 1), n)",
-        "i < n && ((listGet(xs, i) ?: 0.0) > 9.0 || scan(xs, satAdd(i, 1), n))",
-        "match i >= n {\n true => true\n false => (listGet(xs, i) ?: 0.0) < 9.0 && scan(xs, satAdd(i, 1), n)\n}",
+    for (body, chunks) in [
+        (
+            "i >= n || (listGet(xs, i) ?: 0.0) < 9.0 && scan(xs, satAdd(i, 1), n)",
+            1,
+        ),
+        (
+            "i < n && ((listGet(xs, i) ?: 0.0) > 9.0 || scan(xs, satAdd(i, 1), n))",
+            2,
+        ),
+        (
+            "match i >= n {\n true => true\n false => (listGet(xs, i) ?: 0.0) < 9.0 && scan(xs, satAdd(i, 1), n)\n}",
+            1,
+        ),
     ] {
         let source = format!("fn scan(xs: List<float>, i: int, n: int) = {body}\nprint(scan([1.0, 2.0], 0, 2))\n");
         let ir = module(&source);
         let (_, rest) = ir.split_once("define internal i1 @scan(").expect("scan is defined");
         let scan = rest.split_once("\n}\n").expect("scan ends").0;
         assert_eq!(scan.matches("call i1 @scan(").count(), 0, "{body}");
-        assert_eq!(scan.matches("@osprey_list_read_chunk(").count(), 1, "{body}");
+        assert_eq!(scan.matches("@osprey_list_read_chunk(").count(), chunks, "{body}");
     }
 }
 

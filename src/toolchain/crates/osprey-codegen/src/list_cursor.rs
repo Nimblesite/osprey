@@ -25,6 +25,12 @@ pub(crate) struct ReadCursor {
 /// The element word of `list` at `index` and whether there is one, as
 /// `(found: i32, word: i64)`. The word of a missing element is 0.
 pub(crate) fn read(cg: &mut Codegen, list: &Value, index: &str) -> (String, String) {
+    if let Some((slots, from)) = cg.tail.fast_read(&list.operand, index) {
+        let adj = cg.emit_reg(format!("sub i64 {index}, {from}"));
+        let slot = cg.emit_reg(format!("getelementptr i64, i64* {slots}, i64 {adj}"));
+        let word = cg.emit_reg(format!("load i64, i64* {slot}"));
+        return ("1".to_owned(), word);
+    }
     if let Some(at) = cursor(cg, &list.operand) {
         return read_at(cg, &list.operand, index, &at);
     }

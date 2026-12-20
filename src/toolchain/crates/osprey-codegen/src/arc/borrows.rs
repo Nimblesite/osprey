@@ -9,7 +9,7 @@ use osprey_ast::Expr;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Who lends to whom in the function being lowered.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Borrows {
     /// Borrower name to the bindings its value was read from.
     lenders: BTreeMap<String, BTreeSet<String>>,

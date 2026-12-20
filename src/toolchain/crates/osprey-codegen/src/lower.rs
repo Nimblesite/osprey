@@ -504,12 +504,36 @@ fn emit_function_body(
     if crate::tco::try_emit_checked_add_tco(cg, name, parameters, body, param_sig, &params)? {
         return Ok(());
     }
-    let self_tco = crate::tco::begin_self_tco(cg, name, parameters, body, param_sig, &params);
-    if self_tco.is_none() && crate::effects::fn_needs_deadline_poll(cg, name) {
-        crate::effects::emit_deadline_poll(cg);
+    let pure_cell = cg.ownership.pure_cell_fns.contains(name);
+    let tco_in = crate::tco::SelfTcoInput {
+        name,
+        parameters,
+        body,
+        param_sig,
+        llvm_params: &params,
+    };
+    match crate::tco::try_lower_self_tco(
+        cg,
+        &tco_in,
+        |cg, expr| {
+            crate::arc::with_elided_cell_pin(cg, pure_cell, |cg| gen_fn_body(cg, name, expr))
+        },
+        |cg, val| finish_return_value(cg, name, val),
+    )? {
+        crate::tco::SelfTcoOutcome::FastSpan(ret_ty) => {
+            let ret_ty = ret_ty.unwrap_or_else(|| fallback_ret_ty(cg, name));
+            cg.finish_function(&ret_ty, &emit_name, &params);
+            if emit_name != name {
+                crate::effects::emit_library_wrapper(cg, &ret_ty, name, &params);
+            }
+            return Ok(());
+        }
+        crate::tco::SelfTcoOutcome::NotTco if crate::effects::fn_needs_deadline_poll(cg, name) => {
+            crate::effects::emit_deadline_poll(cg);
+        }
+        _ => {}
     }
     cg.tail.position = true;
-    let pure_cell = cg.ownership.pure_cell_fns.contains(name);
     let body_val =
         crate::arc::with_elided_cell_pin(cg, pure_cell, |cg| gen_fn_body(cg, name, body))?;
     let jumped_all = cg.tail.jumped;
@@ -519,27 +543,22 @@ fn emit_function_body(
     cg.tail = crate::tco::TailState::default();
     if jumped_all || body_val.is_never() {
         cg.emit("unreachable");
-        let ret_ty = cg.prog.return_type(name).map_or_else(
-            || {
-                cg.fn_ret_ltype(name)
-                    .unwrap_or(LType::I64)
-                    .as_str()
-                    .to_owned()
-            },
-            |ty| {
-                let sig = ParamSig::of(&cg.prog, ty);
-                match sig.result_inner {
-                    Some(inner) => Value::result(String::new(), inner).llvm_ty(),
-                    None => sig.ty.as_str().to_owned(),
-                }
-            },
-        );
+        let ret_ty = fallback_ret_ty(cg, name);
         cg.finish_function(&ret_ty, &emit_name, &params);
         if emit_name != name {
             crate::effects::emit_library_wrapper(cg, &ret_ty, name, &params);
         }
         return Ok(());
     }
+    let ret_ty = finish_return_value(cg, name, body_val)?;
+    cg.finish_function(&ret_ty, &emit_name, &params);
+    if emit_name != name {
+        crate::effects::emit_library_wrapper(cg, &ret_ty, name, &params);
+    }
+    Ok(())
+}
+
+fn finish_return_value(cg: &mut Codegen, name: &str, body_val: Value) -> Result<String> {
     crate::iter::reject_escape(cg, &body_val)?;
     let ret = coerce_return(cg, name, body_val)?;
     // Returns transfer +1; everything else the function owned drops here
@@ -547,11 +566,25 @@ fn emit_function_body(
     crate::arc::epilogue(cg, Some(&ret));
     let ret_ty = ret.llvm_ty();
     crate::effects::emit_fn_return(cg, &ret_ty, &ret.operand);
-    cg.finish_function(&ret_ty, &emit_name, &params);
-    if emit_name != name {
-        crate::effects::emit_library_wrapper(cg, &ret_ty, name, &params);
-    }
-    Ok(())
+    Ok(ret_ty)
+}
+
+fn fallback_ret_ty(cg: &Codegen, name: &str) -> String {
+    cg.prog.return_type(name).map_or_else(
+        || {
+            cg.fn_ret_ltype(name)
+                .unwrap_or(LType::I64)
+                .as_str()
+                .to_owned()
+        },
+        |ty| {
+            let sig = ParamSig::of(&cg.prog, ty);
+            match sig.result_inner {
+                Some(inner) => Value::result(String::new(), inner).llvm_ty(),
+                None => sig.ty.as_str().to_owned(),
+            }
+        },
+    )
 }
 
 /// Lower a function body. A body that IS a lambda (`fn makeAdder(n) = fn(x) =>

@@ -25,6 +25,7 @@ pub(crate) struct TailState {
     pub(crate) owned_inserts: super::accumulator::OwnedInserts,
     pub(crate) append_fold: Option<super::accumulator::AppendFold>,
     pub(crate) deferred_cursors: Vec<super::accumulator::write_cursor::WriteCursor>,
+    pub(crate) fast_span: Option<super::fast_span::ActiveFastSpan>,
 }
 
 impl TailState {
@@ -33,6 +34,39 @@ impl TailState {
             .as_ref()
             .is_some_and(|af| af.acc_operand.as_deref() == Some(operand))
     }
+
+    pub(crate) fn fast_read(&self, list_operand: &str, index: &str) -> Option<(String, String)> {
+        let span = self.fast_span.as_ref().filter(|s| s.idx_operand == index)?;
+        span.reads
+            .iter()
+            .find(|r| r.list_operand == list_operand)
+            .map(|r| (r.slots.clone(), r.from.clone()))
+    }
+
+    pub(crate) fn fast_write_slots(&self, owner_slot: &str) -> Option<String> {
+        let span = self.fast_span.as_ref()?;
+        span.writes
+            .iter()
+            .find(|w| w.owner_slot == owner_slot)
+            .map(|w| w.slots.clone())
+    }
+}
+
+/// Prepared self-TCO state shared between standard and fast-span lowering.
+pub(super) struct PreparedSelfTco {
+    pub(super) name: String,
+    pub(super) param_names: Vec<String>,
+    pub(super) varying: Vec<VaryingParam>,
+    pub(super) invariants: Vec<(usize, String)>,
+    pub(super) wasm_remainder: Option<String>,
+    pub(super) reserved_writes: Vec<super::accumulator::write_cursor::WriteCursor>,
+}
+
+/// Result of attempting self-tail-call lowering for a function body.
+pub(crate) enum SelfTcoOutcome<R> {
+    NotTco,
+    Standard,
+    FastSpan(Option<R>),
 }
 
 /// One varying parameter slot allocated in the function entry block.
@@ -71,16 +105,63 @@ impl SelfTailLoop {
     }
 }
 
-/// Prepare a general self-tail loop if `body` contains at least one self-tail
-/// call and every varying managed parameter satisfies ownership constraints.
-pub(crate) fn begin_self_tco(
+/// Inputs to self-tail-call lowering for a function body.
+pub(crate) struct SelfTcoInput<'a> {
+    pub(crate) name: &'a str,
+    pub(crate) parameters: &'a [Parameter],
+    pub(crate) body: &'a Expr,
+    pub(crate) param_sig: &'a [(ParamSig, Option<String>)],
+    pub(crate) llvm_params: &'a [(LType, String)],
+}
+
+/// Prepare self-tail-call lowering, emitting a counted flat-span fast loop +
+/// slow fallback when eligible or opening a standard self-tail loop otherwise.
+pub(crate) fn try_lower_self_tco<R>(
     cg: &mut Codegen,
-    name: &str,
-    parameters: &[Parameter],
-    body: &Expr,
-    param_sig: &[(ParamSig, Option<String>)],
-    llvm_params: &[(LType, String)],
-) -> Option<SelfTailLoop> {
+    input: &SelfTcoInput<'_>,
+    mut lower_expr: impl FnMut(&mut Codegen, &Expr) -> Result<Value>,
+    mut emit_exit: impl FnMut(&mut Codegen, Value) -> Result<R>,
+) -> Result<SelfTcoOutcome<R>> {
+    let Some(prep) = prepare_self_tco(cg, input) else {
+        return Ok(SelfTcoOutcome::NotTco);
+    };
+    if let Some(plan) = super::fast_span::plan(
+        cg,
+        &prep,
+        input.parameters,
+        input.body,
+        input.param_sig,
+        input.llvm_params,
+    ) {
+        let ret = super::fast_span::emit(
+            cg,
+            &prep,
+            &plan,
+            input.body,
+            &mut lower_expr,
+            &mut emit_exit,
+        )?;
+        return Ok(SelfTcoOutcome::FastSpan(ret));
+    }
+    drop(enter_loop_header(
+        cg,
+        &prep.name,
+        prep.param_names,
+        prep.varying,
+        prep.invariants,
+        prep.wasm_remainder,
+    ));
+    Ok(SelfTcoOutcome::Standard)
+}
+
+fn prepare_self_tco(cg: &mut Codegen, input: &SelfTcoInput<'_>) -> Option<PreparedSelfTco> {
+    let SelfTcoInput {
+        name,
+        parameters,
+        body,
+        param_sig,
+        llvm_params,
+    } = *input;
     if parameters.is_empty() || !cg.cell_vars.is_empty() || matches!(body, Expr::Lambda { .. }) {
         return None;
     }
@@ -115,17 +196,29 @@ pub(crate) fn begin_self_tco(
         &is_varying,
         &borrowed_views,
     );
+    let bounds =
+        super::fast_span::counted_bounds(body, parameters, &varying, &invariants, llvm_params);
+    let mut reserved_writes = Vec::new();
     for slot in varying.iter().filter(|vp| vp.managed && !vp.borrowed_view) {
-        super::accumulator::own_parameter(cg, name, parameters, slot.index, body);
+        if let Some((made, cur)) =
+            super::accumulator::own_parameter(cg, name, parameters, slot.index, body)
+            && super::fast_span::is_scalar_list_slot(slot)
+            && let Some((_, _, start, end, _)) = &bounds
+        {
+            super::accumulator::write_cursor::reserve_if_empty(
+                cg, &slot.slot, &made, &cur, start, end,
+            );
+            reserved_writes.push(cur);
+        }
     }
-    Some(enter_loop_header(
-        cg,
-        name,
+    Some(PreparedSelfTco {
+        name: name.to_owned(),
         param_names,
         varying,
         invariants,
         wasm_remainder,
-    ))
+        reserved_writes,
+    })
 }
 
 fn record_invariants(
@@ -188,7 +281,7 @@ fn enter_loop_header(
     cg.start_block(&loop_label);
     crate::arc::push_frame(cg, crate::arc::FrameKind::Scope);
     let loop_frame_depth = cg.arc.frame_depth();
-    load_varying_params(cg, &varying);
+    drop(load_varying_params(cg, &varying));
     if crate::effects::fn_needs_deadline_poll(cg, name) {
         crate::effects::emit_deadline_poll(cg);
     }
@@ -209,6 +302,7 @@ fn enter_loop_header(
         owned_inserts: std::mem::take(&mut cg.tail.owned_inserts),
         append_fold: None,
         deferred_cursors: std::mem::take(&mut cg.tail.deferred_cursors),
+        fast_span: None,
     };
     state
 }
@@ -275,7 +369,11 @@ fn make_varying_slot(
     }
 }
 
-fn load_varying_params(cg: &mut Codegen, varying: &[VaryingParam]) {
+pub(super) fn load_varying_params(
+    cg: &mut Codegen,
+    varying: &[VaryingParam],
+) -> Vec<(usize, String, Value)> {
+    let mut loaded_vals = Vec::with_capacity(varying.len());
     for vp in varying {
         let ty_str = vp.sig.ty.as_str();
         let loaded = cg.emit_reg(format!("load {ty_str}, {ty_str}* {}", vp.slot));
@@ -287,8 +385,10 @@ fn load_varying_params(cg: &mut Codegen, varying: &[VaryingParam]) {
         if vp.managed && !vp.borrowed_view {
             crate::arc::own_named_in_current_frame(cg, &vp.name, &val);
         }
-        cg.bind(vp.name.clone(), val);
+        cg.bind(vp.name.clone(), val.clone());
+        loaded_vals.push((vp.index, vp.name.clone(), val));
     }
+    loaded_vals
 }
 
 /// If `function(arguments, named_arguments)` is a tail-position self-call of

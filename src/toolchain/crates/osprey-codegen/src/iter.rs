@@ -65,7 +65,7 @@ pub(crate) enum Callback {
 }
 
 mod callback;
-pub(crate) use callback::of as callback_of;
+pub(crate) use callback::{is_scalar_type, of as callback_of};
 
 /// Apply a callback to already-evaluated argument values.
 pub(crate) fn invoke(cg: &mut Codegen, cb: &Callback, args: Vec<Value>) -> Result<Value> {

@@ -1,0 +1,49 @@
+// [BUILTIN-LIST-GET] [BUILTIN-LIST-APPEND] (#565) Counted flat-span fast-loop
+// versioning produces exact answers on flat lists, persistent tries, dropped
+// views, out-of-bounds ends, negative starts, non-empty initial accumulators,
+// empty ranges, mid-list slices, and early-exiting loops.
+fn sumRange(xs, i, end, acc) = match i < end {
+    true => sumRange(xs, satAdd(i, 1), end, satAdd(acc, listGet(xs, i) ?: -1000))
+    false => acc
+}
+
+fn scaleRange(xs, i, end, out) = match i < end {
+    true => scaleRange(xs, satAdd(i, 1), end, listAppend(out, satMul(listGet(xs, i) ?: -1, 3)))
+    false => out
+}
+
+fn findFirstOver(xs, i, end, lim) = match i < end {
+    true => match (listGet(xs, i) ?: 0) > lim {
+        true => i
+        false => findFirstOver(xs, satAdd(i, 1), end, lim)
+    }
+    false => -1
+}
+
+fn buildTrie(n, acc) = match n > 0 {
+    true => buildTrie(satSub(n, 1), listPrepend(acc, n))
+    false => acc
+}
+
+fn main() = {
+    let flat = toList(range(1, 201))
+    let dropped = listDrop(flat, 15)
+    let trie = buildTrie(80, [])
+    let s_flat = sumRange(flat, 0, 200, 0)
+    let s_mid = sumRange(flat, 10, 50, 0)
+    let s_drop = sumRange(dropped, 0, 40, 0)
+    let s_trie = sumRange(trie, 0, 80, 0)
+    let s_trie_mid = sumRange(trie, 25, 65, 0)
+    let s_oob = sumRange(flat, 198, 203, 0)
+    let s_neg = sumRange(flat, -2, 3, 0)
+    let s_empty = sumRange(flat, 5, 5, 42)
+    let out_flat = scaleRange(flat, 0, 100, [])
+    let out_trie = scaleRange(trie, 0, 40, [])
+    let out_nonempty = scaleRange(flat, 0, 3, [99])
+    let out_oob = scaleRange(flat, 199, 202, [])
+    let e_hit0 = findFirstOver(flat, 0, 200, 0)
+    let e_hit50 = findFirstOver(flat, 0, 200, 50)
+    let e_miss = findFirstOver(flat, 0, 200, 500)
+    let e_trie = findFirstOver(trie, 0, 80, 60)
+    print("sum ${s_flat} ${s_mid} ${s_drop} ${s_trie} ${s_trie_mid} ${s_oob} ${s_neg} ${s_empty}\nout ${length(out_flat)} ${sumRange(out_flat, 0, 100, 0)} ${length(out_trie)} ${sumRange(out_trie, 0, 40, 0)} ${length(out_nonempty)} ${sumRange(out_nonempty, 0, 4, 0)} ${length(out_oob)} ${sumRange(out_oob, 0, 3, 0)}\nearly ${e_hit0} ${e_hit50} ${e_miss} ${e_trie}")
+}

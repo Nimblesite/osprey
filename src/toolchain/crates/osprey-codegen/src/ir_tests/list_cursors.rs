@@ -49,17 +49,17 @@ fn a_loop_keeps_a_cursor_only_for_a_list_defined_before_it() {
                  print(sums(listAppend(List(), 1)))\nprint(one(listAppend(List(), 1)))\n";
     let ir = module(&[loops, grows, nested, once, calls].concat());
     let body = |name: &str| function_body(&ir, &format!("define internal i64 @{name}("));
-    for (name, cursors, plain) in [
-        ("total", 1, 0),
-        ("grow", 0, 1),
-        ("sums", 2, 0),
-        ("one", 0, 1),
+    for (name, chunks, allocas, resets, plain) in [
+        ("total", 2, 2, 1, 0),
+        ("grow", 0, 0, 0, 1),
+        ("sums", 2, 2, 2, 0),
+        ("one", 0, 0, 0, 1),
     ] {
         let text = body(name);
-        assert_calls(&text, "@osprey_list_read_chunk(", cursors);
+        assert_calls(&text, "@osprey_list_read_chunk(", chunks);
         assert_calls(&text, "@osprey_list_try_get(", plain);
-        assert_calls(&text, "alloca { i64, i64, i64* }", cursors);
-        assert_eq!(cursor_resets(&text).len(), cursors, "{text}");
+        assert_calls(&text, "alloca { i64, i64, i64* }", allocas);
+        assert_eq!(cursor_resets(&text).len(), resets, "{text}");
     }
     // `xs` lasts for both loops, so it is emptied once, before the outer one; `row`
     // is new on each turn of the outer loop, so it is emptied inside it.
@@ -142,7 +142,7 @@ fn loop_list_get_uses_non_escaping_scalar_cursor_slots() {
         print(\"${differing(listAppend(List(), 1), listAppend(List(), 2), 0, 1, 0)}\")\n";
     let ir = module(src);
     let body = function_body(&ir, "define internal i64 @differing(");
-    assert_calls(&body, "@osprey_list_read_chunk(", 2);
+    assert_calls(&body, "@osprey_list_read_chunk(", 4);
     assert_calls(&body, "alloca i64*", 2);
     // Hot path must not load from the escaping cursor struct before the first read_chunk call.
     let before_miss = body
@@ -181,4 +181,32 @@ fn to_list_map_range_scalar_reserves_flat_cursor() {
     let body_str = function_body(&ir_str, "define internal i8* @make_strs(");
     assert_calls(&body_str, "@osprey_list_flat_reserve(", 0);
     assert_calls(&body_str, "@osprey_list_builder_push_of(", 1);
+}
+
+#[test]
+fn counted_flat_span_fast_loop_and_controls() {
+    // [BUILTIN-LIST-GET] [BUILTIN-LIST-APPEND] (#565): counted +1 self-TCO
+    // loops emit a pre-checked branchless fast loop (zero retain on exit,
+    // pre-reserved flat write buffer) alongside the general slow fallback;
+    // non-+1 steps stay on the single cursor loop.
+    let src = "fn copy(xs: List<float>, i: int, out: List<float>) -> List<float> = match i < 160 {\n\
+            true => copy(xs, satAdd(i, 1), listAppend(out, (listGet(xs, i) ?: 0.0) * 0.5))\n\
+            false => out\n}\n\
+        fn step2(xs: List<int>, i: int, sum: int) -> int = match i < 20 {\n\
+            true => step2(xs, satAdd(i, 2), satAdd(sum, listGet(xs, i) ?: 0))\n\
+            false => sum\n}\n\
+        fn down(xs: List<int>, i: int, sum: int) -> int = match i < 20 {\n\
+            true => match i > 0 { true => down(xs, satSub(i, 1), satAdd(sum, listGet(xs, i) ?: 0)) false => sum }\n\
+            false => sum\n}\n\
+        print(\"${length(copy([1.0], 0, []))} ${step2([1], 0, 0)} ${down([1], 0, 0)}\")\n";
+    let ir = module(src);
+    let copy = function_body(&ir, "define internal i8* @copy(");
+    assert_calls(&copy, "@osprey_list_flat_reserve(", 1);
+    assert_calls(&copy, "@osprey_list_read_chunk(", 2);
+    assert_calls(&copy, "@osprey_list_append_take_owned_cursor(", 1);
+    assert_calls(&copy, "@osp_retain(", 0);
+    for hdr in ["define internal i64 @step2(", "define internal i64 @down("] {
+        let body = function_body(&ir, hdr);
+        assert_calls(&body, "@osprey_list_read_chunk(", 1);
+    }
 }
