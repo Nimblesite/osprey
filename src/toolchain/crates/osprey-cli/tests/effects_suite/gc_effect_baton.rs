@@ -32,7 +32,7 @@ fn exchange(acc: int, i: int) -> int = {
 }
 
 fn body() = {
-    let intact = fold(range(0, 300), 0, exchange)
+    let intact = fold(range(0, 600), 0, exchange)
     print("intact ${intact}")
     print("deep ${digits(200000)}")
     print("built ${listLength(churn(12000))}")
@@ -53,7 +53,7 @@ fn main() = {
 }
 "#;
 
-const EXPECTED: &str = "intact 300\ndeep 200000\nbuilt 24000\n";
+const EXPECTED: &str = "intact 600\ndeep 200000\nbuilt 24000\n";
 
 fn run(memory: &str) -> io::Result<bounded::Bounded> {
     let memory_flag = format!("--memory={memory}");
