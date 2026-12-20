@@ -22,6 +22,7 @@ One language, written in the syntax you know. Today: **Default** (braces), **ML*
 **[See what runs on Osprey today →](/docs/apps/)**
 
 - **[Osprey Native](/docs/apps/#desktop-and-mobile-apps-osprey-native)**: one app, drawn with SwiftUI, WinUI and Android's own widgets, or on a GPU canvas.
+- **[C libraries and native hosts](/docs/c-abi/)** — Osprey Native, FerroUI, and a worked example fetching and linking SQLite from upstream.
 - **[Vigil](/docs/apps/#vigil-security-investigation-for-mac-and-iphone)**: a Mac and iPhone security app. Public soon.
 - **[Perception](/docs/apps/#music-perception)**: a music studio where every sound is a patch you can open.
 - **[Web servers](/docs/apps/#web-servers)**, **[AI on the CPU or GPU](/docs/apps/#ai-and-machine-learning)** and **[WebAssembly](/docs/apps/#webassembly)**.
