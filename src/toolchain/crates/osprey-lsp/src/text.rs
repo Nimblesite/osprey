@@ -13,7 +13,7 @@ use lspkit::vfs::PositionEncoding;
 
 /// An identifier found under a cursor, with its span in the line.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WordSpan {
+pub(crate) struct WordSpan {
     /// The identifier text.
     pub(crate) word: String,
     /// Start character offset within the line (selected encoding).
@@ -24,7 +24,7 @@ pub struct WordSpan {
 
 /// A whole-word occurrence of an identifier within a document.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Occurrence {
+pub(crate) struct Occurrence {
     /// Zero-based line.
     pub(crate) line: u32,
     /// Start character offset within the line (selected encoding).
@@ -71,7 +71,7 @@ pub(crate) fn prefix_to(line: &str, character: u32, encoding: PositionEncoding) 
 /// The identifier under `character` within `line`, or `None` if the cursor is
 /// not over an identifier character.
 #[must_use]
-pub fn word_at(line: &str, character: u32, encoding: PositionEncoding) -> Option<WordSpan> {
+pub(crate) fn word_at(line: &str, character: u32, encoding: PositionEncoding) -> Option<WordSpan> {
     let mut offset = 0u32;
     let mut run_start = 0u32;
     let mut run = String::new();

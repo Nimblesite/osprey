@@ -10,7 +10,7 @@ use osprey_ast::Program;
 
 /// A project file other than the one under the cursor.
 #[derive(Debug, Clone)]
-pub struct Sibling {
+pub(crate) struct Sibling {
     /// The file's `file://` URI, for locations sent back to the editor.
     pub(crate) uri: String,
     /// The file's text, for occurrence scanning.

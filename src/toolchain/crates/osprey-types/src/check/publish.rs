@@ -206,7 +206,6 @@ pub(super) fn publish_program(
             .into(),
     }
 }
-/// Publish constructor fields using the common erased binder numbering.
 pub(super) fn publish_obligations(checker: &mut Checker) -> HashMap<String, Vec<(String, Type)>> {
     checker
         .scheme_obligations
@@ -220,6 +219,7 @@ pub(super) fn publish_obligations(checker: &mut Checker) -> HashMap<String, Vec<
         })
         .collect()
 }
+/// Publish constructor fields using the common erased binder numbering.
 pub(super) fn publish_ctors(checker: &Checker) -> HashMap<String, crate::info::CtorLayout> {
     use crate::info::CtorLayout;
     checker

@@ -25,7 +25,7 @@ use crate::workspace::View;
 
 /// The Osprey analysis engine.
 #[derive(Debug, Clone)]
-pub struct OspreyEngine {
+pub(crate) struct OspreyEngine {
     pub(crate) scope: Arc<std::sync::Mutex<crate::server::scope::Scope>>,
     vfs: Vfs,
     session: Session,
@@ -155,8 +155,6 @@ impl OspreyEngine {
         }
     }
 
-    /// Ask `feature` about the position `at` names, with the document text,
-    /// URI, cursor, encoding and project view every position query shares.
     /// The view for a feature that displays checked types: the whole project's
     /// unless `osprey.analysis.scope` is `file` ([LSP-ANALYSIS-SCOPE]).
     fn typed_view(&self, uri: &str) -> View {
@@ -167,6 +165,8 @@ impl OspreyEngine {
         }
     }
 
+    /// Ask `feature` about the position `at` names, with the document text,
+    /// URI, cursor, encoding and project view every position query shares.
     fn at_feature<T>(
         &self,
         at: &At,

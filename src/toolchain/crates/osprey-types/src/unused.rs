@@ -72,12 +72,13 @@ pub fn checked_method_reads(
 /// Names beginning with `_` and compiler-generated names are excluded.
 /// File-scope names only warn for discarded Results. Assigning a mutable
 /// local does not read it; closure, handler, and fiber captures do.
-#[must_use]
-pub fn unused_symbols(program: &Program) -> Vec<UnusedSymbol> {
+#[cfg(test)]
+pub(crate) fn unused_symbols(program: &Program) -> Vec<UnusedSymbol> {
     unused_symbols_for(program, &|_| false)
 }
 
-/// Like [`unused_symbols`], with exported file-scope bindings exempt.
+/// Report unread lexical symbols in declaration order in a valid program,
+/// with the exported file-scope bindings `contract` names exempt.
 #[must_use]
 pub fn unused_symbols_for(program: &Program, contract: &dyn Fn(&str) -> bool) -> Vec<UnusedSymbol> {
     let Ok(types) = infer_checked(program) else {

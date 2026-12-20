@@ -1,8 +1,6 @@
 //! In-process diagnostics.
 //!
-//! The TypeScript server wrote each edit to a temp file, shelled out to the
-//! `osprey` binary, and scraped stderr with a wall of regexes. Here the
-//! compiler front-end is called directly: [`osprey_syntax::parse_program`] for
+//! The compiler front-end is called directly: [`osprey_syntax::parse_program`] for
 //! syntax errors and [`osprey_types::check_program`] for type errors, mapped to
 //! the [`lspkit_server::Diagnostic`] the diagnostics bus fans out.
 //! Implements [LSP-DIAGNOSTICS].
@@ -340,7 +338,7 @@ fn ranged(
 ) -> Diagnostic {
     let line = pos.line.saturating_sub(1);
     let line_text = nth_line(source, line);
-    // `pos.column` is a tree-sitter byte offset; re-measure the line prefix in
+    // `pos.column` is a byte offset; re-measure the line prefix in
     // the selected encoding before it crosses the wire. [LSP-ENCODING]
     let start = byte_col_to_encoding(line_text, pos.column, encoding);
     let end = line_text

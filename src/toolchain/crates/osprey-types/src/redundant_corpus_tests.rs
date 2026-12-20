@@ -225,7 +225,8 @@ fn the_reported_set_is_deletable_as_a_whole_not_only_one_at_a_time() {
 
 #[test]
 fn source_metadata_matches_exact_annotations_without_message_parsing() {
-    use crate::{redundant_annotation_sites, RedundantTarget};
+    use crate::redundant::redundant_annotation_sites;
+    use crate::RedundantTarget;
     use osprey_syntax::{annotation_edits, AnnotationTarget};
     for (flavor, source, count) in [
         (
@@ -305,7 +306,8 @@ fn source_metadata_matches_exact_annotations_without_message_parsing() {
 
 #[test]
 fn interpolated_annotation_provenance_cannot_select_an_outer_type() {
-    use crate::{redundant_annotation_sites, RedundantTarget};
+    use crate::redundant::redundant_annotation_sites;
+    use crate::RedundantTarget;
     use osprey_syntax::annotation_edits;
     let fragment = "(fn(inner: (int) -> int) => inner(1) == 1)(fn(x) => x)";
     let Some(type_offset) = fragment.find("(int)") else {

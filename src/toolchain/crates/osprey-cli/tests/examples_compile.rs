@@ -352,6 +352,6 @@ fn wasm_hello_example_has_no_unused_bindings() {
         osprey_types::check_program(&parsed.program),
         Vec::<osprey_types::TypeError>::new()
     );
-    let warnings = osprey_types::unused_symbols(&parsed.program);
+    let warnings = osprey_types::unused_symbols_for(&parsed.program, &|_| false);
     assert!(warnings.is_empty(), "{warnings:?}");
 }

@@ -107,7 +107,7 @@ pub fn collect_symbols(program: &Program) -> Vec<SymbolInfo> {
 /// here: they use positions only, and inference is not free.
 /// Implements [LSP-HOVER-INFERRED-SIGNATURE].
 #[must_use]
-pub fn collect_inferred_symbols(program: &Program) -> Vec<SymbolInfo> {
+pub(crate) fn collect_inferred_symbols(program: &Program) -> Vec<SymbolInfo> {
     inferred_symbols(&crate::inferred::Typed {
         program,
         project: None,

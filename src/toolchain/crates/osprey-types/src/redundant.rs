@@ -111,40 +111,21 @@ struct Tried {
 /// An ill-typed program yields none: its inferred types are the checker's
 /// best effort at a program that does not typecheck, so no conclusion drawn
 /// from comparing them would be trustworthy.
-#[must_use]
-pub fn redundant_annotations(program: &Program) -> Vec<TypeWarning> {
-    redundant_annotations_where(program, |_| true)
-}
-
-/// Select one jointly removable set for the entire program, then report the
-/// requested source annotations. Reports for separate files share that set.
-#[must_use]
-pub(crate) fn redundant_annotations_where(
-    program: &Program,
-    include: impl Fn(Option<Position>) -> bool,
-) -> Vec<TypeWarning> {
-    redundant_annotation_sites_where(program, include)
+#[cfg(test)]
+pub(crate) fn redundant_annotations(program: &Program) -> Vec<TypeWarning> {
+    redundant_annotation_sites(program)
         .into_iter()
         .map(|site| site.warning)
         .collect()
 }
 
 /// Source identities for the same jointly removable set as the warning API.
-#[must_use]
-pub fn redundant_annotation_sites(program: &Program) -> Vec<RedundantAnnotation> {
-    redundant_annotation_sites_where(program, |_| true)
+#[cfg(test)]
+pub(crate) fn redundant_annotation_sites(program: &Program) -> Vec<RedundantAnnotation> {
+    redundant_annotation_sites_for(program, |_| true, &|_| false)
 }
 
-/// Select source identities without changing the redundancy oracle or its set.
-#[must_use]
-pub(crate) fn redundant_annotation_sites_where(
-    program: &Program,
-    include: impl Fn(Option<Position>) -> bool,
-) -> Vec<RedundantAnnotation> {
-    redundant_annotation_sites_for(program, include, &|_| false)
-}
-
-/// [`redundant_annotation_sites_where`], holding the signatures of the
+/// Every redundant annotation `include` selects, holding the signatures of the
 /// functions `contract` names fixed. An exported module member's signature is
 /// its API: whether another project still needs it is not a question one
 /// program can answer, so it is never reported and never erased while the

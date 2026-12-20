@@ -10,7 +10,7 @@
 //!
 //! Public surface: [`check_program`] takes a parsed [`osprey_ast::Program`] and
 //! returns the list of [`TypeError`]s (empty ⇒ well-typed);
-//! [`redundant_annotations`] returns the [`TypeWarning`]s for annotations the
+//! [`redundant_annotation_sites_for`] returns the [`RedundantAnnotation`]s for annotations the
 //! inferrer would have derived on its own ([TYPE-ANNOTATION-REDUNDANT]).
 
 mod applications;
@@ -167,8 +167,7 @@ pub use lint_level::{
     NAMESPACE_REVERSE_DOMAIN, STATE_BOUNDARY, UNUSED_IMPORT,
 };
 pub use redundant::{
-    redundant_annotation_sites, redundant_annotation_sites_for, redundant_annotations,
-    RedundantAnnotation, RedundantTarget, TypeWarning, REDUNDANT_ANNOTATION,
+    redundant_annotation_sites_for, RedundantAnnotation, RedundantTarget, TypeWarning, REDUNDANT_ANNOTATION,
 };
 pub(crate) use repeated_literal::{repeated_literals, REPEATED_LITERAL};
 pub use source_warnings::source_warnings;
@@ -180,7 +179,7 @@ pub use ty::{
 pub(crate) use undocumented::documentation_warnings;
 pub use undocumented::{UNDOCUMENTED_EXPORT, UNEXAMPLED_EXPORT};
 pub use unused::{
-    checked_method_reads, unused_symbols, unused_symbols_for, UnusedKind, UnusedSymbol,
+    checked_method_reads, unused_symbols_for, UnusedKind, UnusedSymbol,
 };
 pub(crate) use unused_private::{unused_privates, UNUSED_PRIVATE};
 #[cfg(test)]

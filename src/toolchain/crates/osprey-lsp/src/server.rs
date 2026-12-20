@@ -182,9 +182,6 @@ fn deletes(params: &Value) -> bool {
         .any(|change| change.get("type").and_then(Value::as_u64) == Some(DELETED))
 }
 
-/// A file deleted on disk leaves the project even while its tab stays open, so
-/// the refresh clears its diagnostics; an edit to that buffer reopens it.
-/// Implements [LSP-DIAGNOSTICS-SCOPE].
 /// The documents a `didChangeWatchedFiles` notification names.
 fn watched(params: &Value) -> Vec<DocumentUri> {
     let changes = params.get("changes").and_then(Value::as_array);
@@ -196,6 +193,9 @@ fn watched(params: &Value) -> Vec<DocumentUri> {
         .collect()
 }
 
+/// A file deleted on disk leaves the project even while its tab stays open, so
+/// the refresh clears its diagnostics; an edit to that buffer reopens it.
+/// Implements [LSP-DIAGNOSTICS-SCOPE].
 fn forget_deleted(engine: &OspreyEngine, params: &Value) {
     let changes = params.get("changes").and_then(Value::as_array);
     let deleted = changes.into_iter().flatten().filter_map(|change| {

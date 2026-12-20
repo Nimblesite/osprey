@@ -20,7 +20,7 @@ use crate::text::prefix_to;
 
 /// What may legally be written at the cursor.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Cursor {
+pub(crate) enum Cursor {
     /// Directly after `receiver.` — only that value's fields belong here.
     Member(String),
     /// Inside a written type, after `:` or `->`.
