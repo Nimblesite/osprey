@@ -93,7 +93,7 @@ Tracking issue: #30.
 
 ## Checked C memory [FFI-CHECKED-MEMORY]
 
-- [x] [#798](https://github.com/Nimblesite/osprey/issues/798) — test typed cells, struct writes and checked array reads using the target C layout (208347a75, 72bc1981e, 8882a556f, proofs 3105612fd).
+- [x] [#798](https://github.com/Nimblesite/osprey/issues/798) — test typed cells, struct writes and checked array reads using the target C layout (208347a75, 72bc1981e, 8882a556f, proofs 25bb2fd61 and c22014475, nested query fc1df1987).
 
 ## List loops [BUILTIN-LIST-APPEND]
 
@@ -106,6 +106,7 @@ Root: [#619](https://github.com/Nimblesite/osprey/issues/619). The specs are [BU
 
 - [x] [#619](https://github.com/Nimblesite/osprey/issues/619) — fold through read-only pixel predictors without copying the output per pixel (516199e7f, regression 430b0d9c8). Both backends matched all 13,004,800 pixels of the Native screenshot.
 
+- [x] [#617](https://github.com/Nimblesite/osprey/issues/617) — preserve a partial tail when concatenation or a view shares its header during an append loop (2e1f1d0e1, 8c79e7f8f).
 - [ ] [#617](https://github.com/Nimblesite/osprey/issues/617): reading a list in a loop takes 2.5 times as long under GC as under ARC in 0.44.0 (0.86 s against 0.34 s), though the loop allocates nothing.
 - [ ] [#617](https://github.com/Nimblesite/osprey/issues/617) follow-up: the Lean model of `osprey_list_read_chunk` returns one run that starts at index 0, so no proof sees a non-zero start. Model the 32-slot runs the C returns, so a proof fails if the compiler forgets to subtract the start.
 - [ ] [#644](https://github.com/Nimblesite/osprey/issues/644): bring the `pixelcompare` instruction ratios down (6.306 under ARC, 6.788 under GC, on x86-64 Linux). GCC turns `-ftrapv` into a helper call for every signed add, two for each in-place append; clang checks inline.
