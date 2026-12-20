@@ -131,17 +131,20 @@ static int capture_guard(pid_t pid) {
 // Waits for the program, ends whatever it left running in its group, then
 // reaps it: the run's tree never outlives the run, and the unreaped leader
 // keeps the group id from being reused until the kill has landed.
-static int capture_reap(pid_t pid, bool tied) {
+static bool capture_reap(pid_t pid, bool tied, int *raw_out) {
   siginfo_t info;
   while (waitid(P_PID, pid, &info, WEXITED | WNOWAIT) < 0 && errno == EINTR) {
   }
   kill(-pid, SIGKILL);
   int raw = 0;
-  while (waitpid(pid, &raw, 0) < 0 && errno == EINTR) {
-  }
+  pid_t reaped;
+  do {
+    reaped = waitpid(pid, &raw, 0);
+  } while (reaped < 0 && errno == EINTR);
   if (tied)
     guard_release(pid);
-  return raw;
+  *raw_out = raw;
+  return reaped == pid;
 }
 
 static int capture_pipes3(int o[2], int e[2], int r[2]) {
@@ -153,10 +156,11 @@ static int capture_pipes3(int o[2], int e[2], int r[2]) {
   return saved;
 }
 
-// Forks and runs argv; 0 with the child's status, or the errno that stopped
-// it (no pipes, no fork, no watchdog, exec or chdir refused).
+// Forks and runs argv; 0 with the child's exit code and signal kept apart
+// [BUILTIN-PROCESS-STATUS], or the errno that stopped it (no pipes, no fork,
+// no watchdog, exec or chdir refused).
 static int capture_run(char *const argv[], const char *cwd, CaptureBuffer *out, CaptureBuffer *err,
-                       int64_t *status) {
+                       int64_t *status, int64_t *signal) {
   int o[2] = {-1, -1}, e[2] = {-1, -1}, r[2] = {-1, -1};
   int failure = capture_pipes3(o, e, r);
   pid_t pid = failure ? -1 : guard_fork();
@@ -171,8 +175,12 @@ static int capture_run(char *const argv[], const char *cwd, CaptureBuffer *out, 
   if (pid > 0 && failure == 0)
     capture_drain(o[0], e[0], pid, out, err);
   capture_close(o[0], e[0], r[0]);
-  int raw = pid > 0 ? capture_reap(pid, !unguarded) : 0;
-  *status = WIFEXITED(raw) ? WEXITSTATUS(raw) : 128 + WTERMSIG(raw);
+  int raw = 0;
+  bool reaped = pid > 0 && capture_reap(pid, !unguarded, &raw);
+  bool exited = reaped && WIFEXITED(raw);
+  bool signaled = reaped && WIFSIGNALED(raw);
+  *status = exited ? WEXITSTATUS(raw) : -1;
+  *signal = signaled ? WTERMSIG(raw) : 0;
   return failure;
 }
 

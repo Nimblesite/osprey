@@ -282,7 +282,7 @@ fi
 serialized=()
 concurrent=()
 for (( index = 1; index <= ${#FILES}; index++ )); do
-  if grep -qE 'httpListen|httpCreateServer|websocketListen|websocketCreateServer|spawnProcess' -- "$FILES[$index]" 2>/dev/null; then
+  if grep -qE 'httpListen|httpCreateServer|websocketListen|websocketCreateServer|spawnProcess|spawnArgv' -- "$FILES[$index]" 2>/dev/null; then
     serialized+=("$index" "$FILES[$index]")
   else
     concurrent+=("$index" "$FILES[$index]")

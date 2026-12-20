@@ -130,6 +130,7 @@
   "functions/jsonget.md",
   "functions/jsonlength.md",
   "functions/jsonparse.md",
+  "functions/killprocess.md",
   "functions/kindof.md",
   "functions/length.md",
   "functions/lines.md",

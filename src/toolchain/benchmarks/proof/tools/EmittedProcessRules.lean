@@ -129,4 +129,48 @@ theorem full_table_refused :
     run EmittedProcessRt.«osp_guard_has_room» [.int 5000, .int 4096] = .ok (.int 0) := by
   constructor <;> kernel_rfl
 
+/-! ### `osp_process_exit_status` [BUILTIN-PROCESS-STATUS] (#788) -/
+
+/-- Normal exits keep their exact code (including 139, never colliding with SIGSEGV). -/
+theorem exit_status_normal :
+    run EmittedProcessRt.«osp_process_exit_status» [flag true, .int 0, flag false, .int 0, .int (-1)] = .ok (.int 0) ∧
+    run EmittedProcessRt.«osp_process_exit_status» [flag true, .int 139, flag false, .int 11, .int (-1)] = .ok (.int 139) := by
+  constructor <;> kernel_rfl
+
+/-- Signal deaths report `-N` (SIGSEGV=-11, SIGABRT=-6, SIGKILL=-9). -/
+theorem exit_status_signals :
+    run EmittedProcessRt.«osp_process_exit_status» [flag false, .int 0, flag true, .int 11, .int (-1)] = .ok (.int (-11)) ∧
+    run EmittedProcessRt.«osp_process_exit_status» [flag false, .int 0, flag true, .int 6, .int (-1)] = .ok (.int (-6)) ∧
+    run EmittedProcessRt.«osp_process_exit_status» [flag false, .int 0, flag true, .int 9, .int (-1)] = .ok (.int (-9)) := by
+  refine ⟨?_, ?_, ?_⟩ <;> kernel_rfl
+
+/-- Neither exited nor a positive signal keeps the fallback (e.g. -1 for ECHILD). -/
+theorem exit_status_fallback :
+    run EmittedProcessRt.«osp_process_exit_status» [flag false, .int 0, flag false, .int 9, .int (-1)] = .ok (.int (-1)) ∧
+    run EmittedProcessRt.«osp_process_exit_status» [flag false, .int 0, flag true, .int 0, .int (-1)] = .ok (.int (-1)) := by
+  constructor <;> kernel_rfl
+
+/-! ### `osp_capture_status_outcome` and `osp_capture_signal_outcome` [BUILTIN-PROCESS-STATUS] -/
+
+/-- A dead capture handle is refused by both runStatus and runSignal. -/
+theorem capture_dead_handle_refused :
+    run EmittedProcessRt.«osp_capture_status_outcome» [flag false, .int 0, .int 0] = .ok (.int (-1)) ∧
+    run EmittedProcessRt.«osp_capture_status_outcome» [flag false, .int 0, .int 11] = .ok (.int (-1)) ∧
+    run EmittedProcessRt.«osp_capture_signal_outcome» [flag false, .int 0] = .ok (.int (-1)) ∧
+    run EmittedProcessRt.«osp_capture_signal_outcome» [flag false, .int 11] = .ok (.int (-1)) := by
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> kernel_rfl
+
+/-- Normal exit 139 and SIGSEGV (11) never collide in runStatus / runSignal. -/
+theorem capture_exit_vs_signal_disjoint :
+    run EmittedProcessRt.«osp_capture_status_outcome» [flag true, .int 139, .int 0] = .ok (.int 139) ∧
+    run EmittedProcessRt.«osp_capture_signal_outcome» [flag true, .int 0] = .ok (.int 0) ∧
+    run EmittedProcessRt.«osp_capture_status_outcome» [flag true, .int 139, .int 11] = .ok (.int (-2)) ∧
+    run EmittedProcessRt.«osp_capture_signal_outcome» [flag true, .int 11] = .ok (.int 11) := by
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> kernel_rfl
+
+/-- A negative signal value on a live handle is refused rather than returned. -/
+theorem capture_negative_signal_refused :
+    run EmittedProcessRt.«osp_capture_signal_outcome» [flag true, .int (-9)] = .ok (.int (-1)) := by
+  kernel_rfl
+
 end EmittedProcessRules

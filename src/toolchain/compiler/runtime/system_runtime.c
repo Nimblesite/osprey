@@ -109,7 +109,7 @@ typedef struct {
   HANDLE stderr_rd; // read end of child's stderr
   HANDLE process;   // child process handle
   HANDLE job;       // Job Object holding the child and every descendant
-  bool killed;      // kill_process ended it: report -1, as a signal does on POSIX
+  bool killed;      // kill_process ended it: report -9, as SIGKILL does on POSIX
   ProcessEventHandler handler;
   ProcessLifecycle life; // Who may still touch this record
 } ProcessResult;
@@ -214,7 +214,7 @@ static void *process_monitor_thread(void *arg) {
       (void)TerminateJobObject(proc->job, 1);
       pthread_mutex_lock(&proc->mutex);
       proc->is_running = false;
-      proc->exit_code = proc->killed ? -1 : (int64_t)code;
+      proc->exit_code = osp_process_exit_status(!proc->killed, (int64_t)code, proc->killed, 9, -1);
       pthread_mutex_unlock(&proc->mutex);
 
       char exit_code_str[32];
@@ -437,6 +437,23 @@ bool osp_guard_has_room(int64_t count, int64_t capacity) {
   return count < capacity;
 }
 
+int64_t osp_process_exit_status(bool exited, int64_t exit_code, bool signaled,
+                                int64_t term_signal, int64_t fallback) {
+  if (exited)
+    return exit_code;
+  return signaled && term_signal > 0 ? -term_signal : fallback;
+}
+
+int64_t osp_capture_status_outcome(bool live, int64_t exit_code, int64_t term_signal) {
+  if (!live)
+    return -1;
+  return term_signal > 0 ? -2 : exit_code;
+}
+
+int64_t osp_capture_signal_outcome(bool live, int64_t term_signal) {
+  return live && term_signal >= 0 ? term_signal : -1;
+}
+
 // The reason an Osprey `Error` carries for a failed kill [BUILTIN-FILE-ERRMSG].
 static int64_t report_kill_outcome(int64_t process_id, int64_t outcome) {
   char subject[32];
@@ -521,6 +538,11 @@ int64_t osprey_run_argv(const char *program, OspreyList *args, const char *cwd) 
 }
 
 int64_t osprey_run_status(int64_t handle) {
+  (void)handle;
+  return -1;
+}
+
+int64_t osprey_run_signal(int64_t handle) {
   (void)handle;
   return -1;
 }

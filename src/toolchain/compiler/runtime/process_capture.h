@@ -30,6 +30,7 @@ typedef struct {
   int used;
   int64_t runs;
   int64_t status;
+  int64_t signal;
   char *out;
   char *err;
 } Capture;
@@ -88,7 +89,8 @@ static char **capture_argv(const char *program, OspreyList *args) {
 #endif
 
 // Stores a finished run in a free slot: its handle, or -1 when all are taken.
-static int64_t capture_store(int64_t status, CaptureBuffer *out, CaptureBuffer *err) {
+static int64_t capture_store(int64_t status, int64_t signal, CaptureBuffer *out,
+                             CaptureBuffer *err) {
   pthread_mutex_lock(&capture_mutex);
   int64_t slot = -1;
   for (int64_t i = 0; slot < 0 && i < CAPTURE_SLOTS; i++) {
@@ -97,7 +99,7 @@ static int64_t capture_store(int64_t status, CaptureBuffer *out, CaptureBuffer *
   int64_t handle = -1;
   if (slot >= 0) {
     int64_t runs = captures[slot].runs;
-    captures[slot] = (Capture){1, runs, status, out->data, err->data};
+    captures[slot] = (Capture){1, runs, status, signal, out->data, err->data};
     handle = runs * CAPTURE_SLOTS + slot;
   }
   pthread_mutex_unlock(&capture_mutex);
@@ -147,14 +149,51 @@ int64_t osprey_run_argv(const char *program, OspreyList *args, const char *cwd) 
   }
   CaptureBuffer out = {0}, err = {0};
   int64_t status = -1;
-  int failure = capture_run(argv, cwd == NULL ? "" : cwd, &out, &err, &status);
+  int64_t signal = 0;
+  int failure = capture_run(argv, cwd == NULL ? "" : cwd, &out, &err, &status, &signal);
   free(argv);
   failure = failure != 0 ? failure : out.overflow || err.overflow ? EFBIG : 0;
   if (failure != 0) {
     return capture_failed(program, failure, &out, &err);
   }
-  int64_t handle = capture_store(status, &out, &err);
+  int64_t handle = capture_store(status, signal, &out, &err);
   return handle >= 0 ? handle : capture_failed(program, EMFILE, &out, &err);
+}
+
+// The short POSIX name of a terminating signal, or NULL for unlisted numbers.
+static const char *capture_signal_name(int64_t sig) {
+#ifndef _WIN32
+  static const struct {
+    int sig;
+    const char *name;
+  } names[] = {
+      {SIGHUP, "SIGHUP"},   {SIGINT, "SIGINT"},   {SIGQUIT, "SIGQUIT"}, {SIGILL, "SIGILL"},
+      {SIGTRAP, "SIGTRAP"}, {SIGABRT, "SIGABRT"}, {SIGBUS, "SIGBUS"},   {SIGFPE, "SIGFPE"},
+      {SIGKILL, "SIGKILL"}, {SIGSEGV, "SIGSEGV"}, {SIGPIPE, "SIGPIPE"}, {SIGALRM, "SIGALRM"},
+      {SIGTERM, "SIGTERM"},
+  };
+  for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
+    if (names[i].sig == sig)
+      return names[i].name;
+  }
+#else
+  (void)sig;
+#endif
+  return NULL;
+}
+
+// Records the signal error for runStatus when a signal ended the run
+// [BUILTIN-PROCESS-STATUS].
+static void capture_report_signal(int64_t handle, int64_t sig) {
+  char subject[32];
+  char reason[64];
+  const char *name = capture_signal_name(sig);
+  snprintf(subject, sizeof subject, "process %lld", (long long)handle);
+  if (name != NULL)
+    snprintf(reason, sizeof reason, "ended by signal %lld (%s)", (long long)sig, name);
+  else
+    snprintf(reason, sizeof reason, "ended by signal %lld", (long long)sig);
+  osp_io_error_text("runStatus", subject, reason);
 }
 
 // The live capture behind `handle`, or NULL with `op`'s reason recorded. Caller
@@ -173,8 +212,21 @@ int64_t osprey_run_status(int64_t handle) {
   pthread_mutex_lock(&capture_mutex);
   Capture *capture = capture_at("runStatus", handle);
   int64_t status = capture == NULL ? -1 : capture->status;
+  int64_t sig = capture == NULL ? 0 : capture->signal;
+  int64_t outcome = osp_capture_status_outcome(capture != NULL, status, sig);
+  if (outcome == -2)
+    capture_report_signal(handle, sig);
   pthread_mutex_unlock(&capture_mutex);
-  return status;
+  return outcome;
+}
+
+int64_t osprey_run_signal(int64_t handle) {
+  pthread_mutex_lock(&capture_mutex);
+  Capture *capture = capture_at("runSignal", handle);
+  int64_t sig = capture == NULL ? 0 : capture->signal;
+  int64_t outcome = osp_capture_signal_outcome(capture != NULL, sig);
+  pthread_mutex_unlock(&capture_mutex);
+  return outcome;
 }
 
 // A copy of one captured stream ("" when the program wrote nothing), or NULL.

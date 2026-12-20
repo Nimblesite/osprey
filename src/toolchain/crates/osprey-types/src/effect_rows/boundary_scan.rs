@@ -214,7 +214,7 @@ fn is_direct_registrar_expr(
 ) -> bool {
     match expr {
         Expr::Identifier(name) => {
-            crate::builtins::is_c_callback_slot(name, 1)
+            crate::builtins::c_callback_slot(name).is_some()
                 || (has_externs && analyzer.index.extern_totality(scope, name).is_some())
         }
         Expr::Path(path) => {

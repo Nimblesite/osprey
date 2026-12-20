@@ -315,7 +315,7 @@ impl Analyzer<'_> {
     /// against that element's provenance instead of failing closed as an
     /// unproven dynamic call. `fold` also hands back the accumulator, including
     /// whatever a previous iteration stored in it. Callbacks that take no
-    /// data argument (`test`, `spawnProcess`) get none. Implements
+    /// data argument (`test`, `spawnProcess`, `spawnArgv`) get none. Implements
     /// [EFFECTS-PROVENANCE].
     pub(super) fn eager_callback_arguments(
         &self,

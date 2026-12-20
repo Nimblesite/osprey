@@ -33,6 +33,7 @@
 
 int64_t osprey_run_argv(const char *program, OspreyList *args, const char *cwd);
 int64_t osprey_run_status(int64_t handle);
+int64_t osprey_run_signal(int64_t handle);
 char *osprey_run_stdout(int64_t handle);
 char *osprey_run_stderr(int64_t handle);
 int64_t osprey_run_free(int64_t handle);
@@ -115,11 +116,22 @@ static int pc_maybe_run_helper(int argc, char **argv, int *out_code) {
     *out_code = pc_helper_cwd();
     return 1;
   }
+  if (strcmp(argv[2], "exit-code") == 0) {
+    *out_code = argc >= 4 ? atoi(argv[3]) : 0;
+    return 1;
+  }
 #ifndef _WIN32
   if (strcmp(argv[2], "sleep-brief") == 0) {
     usleep(120000);
     fputs("slept", stdout);
     *out_code = 0;
+    return 1;
+  }
+  if (strcmp(argv[2], "self-signal") == 0) {
+    int sig = argc >= 4 ? atoi(argv[3]) : SIGKILL;
+    signal(sig, SIG_DFL);
+    raise(sig);
+    *out_code = 1;
     return 1;
   }
   if (strcmp(argv[2], "self-kill") == 0) {
@@ -143,20 +155,6 @@ static int pc_maybe_run_helper(int argc, char **argv, int *out_code) {
   }
   *out_code = 99;
   return 1;
-}
-
-// Builds a List<string> from a NULL-terminated array of C strings.
-static OspreyList *pc_args_list(const char *const *items) {
-  OspreyListBuilder *b = osprey_list_builder_new_of(1);
-  assert(b != NULL);
-  for (size_t i = 0; items[i] != NULL; i++) {
-    char *copy = osp_host_string_copy(items[i]);
-    assert(copy != NULL);
-    osprey_list_builder_push_of(b, (int64_t)(intptr_t)copy, 1);
-  }
-  OspreyList *list = osprey_list_builder_seal(b);
-  assert(list != NULL);
-  return list;
 }
 
 // Resolves this test binary's absolute path so changing `cwd` still finds it.
@@ -281,11 +279,13 @@ static void pc_expect_unknown(const char *op) {
   osp_io_error_text("readFile", "secret.key", "permission denied");
 }
 
-// All four functions refuse `handle`, each naming itself and no earlier failure.
+// All five functions refuse `handle`, each naming itself and no earlier failure.
 static void pc_expect_dead(int64_t handle) {
   osp_io_error_text("readFile", "secret.key", "permission denied");
   assert(osprey_run_status(handle) == -1);
   pc_expect_unknown("runStatus");
+  assert(osprey_run_signal(handle) == -1);
+  pc_expect_unknown("runSignal");
   assert(osprey_run_stdout(handle) == NULL);
   pc_expect_unknown("runStdout");
   assert(osprey_run_stderr(handle) == NULL);
@@ -402,6 +402,53 @@ static void pc_test_run_free_error_isolation(const char *exe) {
   osp_release(args);
 }
 
+// [BUILTIN-PROCESS-STATUS] (#788) Normal exit codes (including 139) return
+// Success(code) from runStatus and 0 from runSignal; signal death returns an
+// Error naming the signal from runStatus and the signal number from runSignal.
+static void pc_test_status_and_signal(const char *exe) {
+  static const struct {
+    const char *text;
+    int64_t code;
+  } exits[] = {{"0", 0}, {"1", 1}, {"139", 139}, {"255", 255}};
+  for (size_t i = 0; i < sizeof exits / sizeof exits[0]; i++) {
+    const char *items[] = {"--capture-helper", "exit-code", exits[i].text, NULL};
+    OspreyList *args = pc_args_list(items);
+    int64_t h = osprey_run_argv(exe, args, "");
+    assert(h >= 0 && osp_io_error() == NULL);
+    assert(osprey_run_status(h) == exits[i].code && osp_io_error() == NULL);
+    assert(osprey_run_signal(h) == 0 && osp_io_error() == NULL);
+    assert(osprey_run_free(h) == 0);
+    osp_release(args);
+  }
+#ifndef _WIN32
+  const struct {
+    int sig;
+    const char *name;
+  } signals[] = {
+      {SIGSEGV, "SIGSEGV"}, {SIGABRT, "SIGABRT"}, {SIGKILL, "SIGKILL"},
+      {SIGTERM, "SIGTERM"}, {SIGUSR1, NULL},
+  };
+  for (size_t i = 0; i < sizeof signals / sizeof signals[0]; i++) {
+    char num[16];
+    snprintf(num, sizeof num, "%d", signals[i].sig);
+    const char *items[] = {"--capture-helper", "self-signal", num, NULL};
+    OspreyList *args = pc_args_list(items);
+    int64_t h = osprey_run_argv(exe, args, "");
+    assert(h >= 0 && osp_io_error() == NULL);
+    assert(osprey_run_status(h) < 0);
+    const char *err = osp_io_error();
+    char expected_num[32];
+    snprintf(expected_num, sizeof expected_num, "signal %d", signals[i].sig);
+    assert(err != NULL && strstr(err, "runStatus") != NULL && strstr(err, expected_num) != NULL);
+    if (signals[i].name != NULL)
+      assert(strstr(err, signals[i].name) != NULL);
+    assert(osprey_run_signal(h) == signals[i].sig && osp_io_error() == NULL);
+    assert(osprey_run_free(h) == 0);
+    osp_release(args);
+  }
+#endif
+}
+
 #ifndef _WIN32
 typedef struct {
   const char *exe;
@@ -413,7 +460,7 @@ static void *pc_sleeper_thread(void *arg) {
   static const char *const items[] = {"--capture-helper", "sleep-brief", NULL};
   OspreyList *args = pc_args_list(items);
   int64_t h = osprey_run_argv(job->exe, args, "");
-  job->ok = h >= 0 && osprey_run_status(h) == 0;
+  job->ok = h >= 0 && osprey_run_status(h) == 0 && osprey_run_signal(h) == 0;
   if (h >= 0) {
     char *out = osprey_run_stdout(h);
     job->ok = job->ok && out != NULL && strcmp(out, "slept") == 0;
@@ -424,13 +471,15 @@ static void *pc_sleeper_thread(void *arg) {
   return NULL;
 }
 
-// [BUILTIN-PROCESS-ARGV] Signal death reports 128 + signal, and concurrent
-// runArgv calls never inherit each other's pipe write ends across fork/exec.
+// [BUILTIN-PROCESS-ARGV] [BUILTIN-PROCESS-STATUS] Signal death is reported
+// through runSignal and errors from runStatus, and concurrent runArgv calls
+// never inherit each other's pipe write ends across fork/exec.
 static void pc_test_posix_signal_and_concurrent(const char *exe) {
   static const char *const kill_items[] = {"--capture-helper", "self-kill", NULL};
   OspreyList *kill_args = pc_args_list(kill_items);
   int64_t kh = osprey_run_argv(exe, kill_args, "");
-  assert(kh >= 0 && osprey_run_status(kh) == 128 + SIGKILL && osprey_run_free(kh) == 0);
+  assert(kh >= 0 && osprey_run_status(kh) < 0 && osprey_run_signal(kh) == SIGKILL &&
+         osprey_run_free(kh) == 0);
   osp_release(kill_args);
   PcSleeper sleeper = {exe, 0};
   pthread_t thread;
@@ -509,6 +558,7 @@ static void run_process_capture_tests(const char *argv0) {
   pc_test_cwd(exe);
   pc_test_failures(exe);
   pc_test_run_free_error_isolation(exe);
+  pc_test_status_and_signal(exe);
 #ifndef _WIN32
   pc_test_posix_signal_and_concurrent(exe);
   pc_test_posix_leftovers_end();

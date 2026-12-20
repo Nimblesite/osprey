@@ -86,6 +86,11 @@ fn process_builtins_match_the_result_returning_runtime() {
         builtin_signature("spawnProcess").as_deref(),
         Some("spawnProcess : (string, (int, int, string) -> Unit) -> Result<int, string>")
     );
+    // [BUILTIN-PROCESS-SPAWN-ARGV]
+    assert_eq!(
+        builtin_signature("spawnArgv").as_deref(),
+        Some("spawnArgv : (string, List<string>, string, List<string>, (int, int, string) -> Unit) -> Result<int, string>")
+    );
     assert_eq!(
         builtin_signature("awaitProcess").as_deref(),
         Some("awaitProcess : (int) -> int")
@@ -97,6 +102,15 @@ fn process_builtins_match_the_result_returning_runtime() {
     assert_eq!(
         builtin_signature("killProcess").as_deref(),
         Some("killProcess : (int) -> Result<Unit, string>")
+    );
+    // [BUILTIN-PROCESS-STATUS] (#788)
+    assert_eq!(
+        builtin_signature("runStatus").as_deref(),
+        Some("runStatus : (int) -> Result<int, string>")
+    );
+    assert_eq!(
+        builtin_signature("runSignal").as_deref(),
+        Some("runSignal : (int) -> Result<int, string>")
     );
 }
 
@@ -399,9 +413,23 @@ fn structural_equals_names_the_path_to_an_undecided_part() {
     );
 }
 
+/// [BUILTIN-PROCESS-SPAWN-ARGV] Each C-callback builtin names the parameter
+/// the runtime calls back through; every other slot is an ordinary argument.
+#[test]
+fn c_callback_slots_name_the_parameter_c_calls_back_through() {
+    assert_eq!(c_callback_slot("httpListen"), Some(1));
+    assert_eq!(c_callback_slot("spawnProcess"), Some(1));
+    assert_eq!(c_callback_slot("spawnArgv"), Some(4));
+    assert_eq!(c_callback_slot("runArgv"), None);
+    assert!(is_c_callback_slot("spawnArgv", 4));
+    assert!(!is_c_callback_slot("spawnArgv", 1));
+}
+
 /// Callback and signature lookups answer only for what a built-in declares.
 #[test]
 fn callback_and_signature_lookups_refuse_what_is_not_declared() {
+    assert!(builtin_callback_type("spawnArgv", 4).is_some());
+    assert_eq!(builtin_callback_type("spawnArgv", 1), None);
     assert_eq!(builtin_callback_type("httpListen", 0), None);
     assert_eq!(builtin_callback_type("httpListen", 9), None);
     assert_eq!(builtin_callback_type("notABuiltin", 0), None);

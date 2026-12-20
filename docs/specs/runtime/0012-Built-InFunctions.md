@@ -1081,9 +1081,41 @@ let result = spawnProcess("echo 'Hello'", processEventHandler)
 The callback may be any function value, including a lambda that captures its surroundings. A named function is passed as its code pointer; any other function value is passed as its closure, and the runtime calls the closure with its environment. The closure stays alive until `cleanupProcess` releases the handle, because the monitor thread may still call it. Before this, a lambda passed here was called as if it were plain code and the program crashed.
 
 ### `awaitProcess(processId: int) -> int`
-Waits for process completion and returns the exit code. It returns `-1` when the
-handle was never issued or has been released, and for a process ended by a
-signal or by `killProcess`.
+Waits for process completion and returns the termination status under
+[BUILTIN-PROCESS-STATUS]: the exit code (`0` to `255`) for a normal exit, `-N`
+when ended by signal `N` (`-11` for `SIGSEGV`, `-6` for `SIGABRT`, `-9` for
+`SIGKILL`), `-9` when ended by `killProcess`, and `-1` when the handle was never
+issued or has been released.
+
+### Termination status — [BUILTIN-PROCESS-STATUS]
+
+A normal exit and death by signal never share a number. Issue
+[#788](https://github.com/Nimblesite/osprey/issues/788).
+
+- **`awaitProcess` and exit events.** A normal exit reports its exact exit code
+  (`0` to `255`), so `exit 139` reports `139`. Death by signal `N` reports `-N`
+  (`-11` for `SIGSEGV`, `-6` for `SIGABRT`, `-9` for `SIGKILL`, `-15` for
+  `SIGTERM`). A process ended by `killProcess` reports `-9` on every platform,
+  so a caller knows its own kill ended it and never mistakes a fault (`-11`,
+  `-6`, `-8`, `-10`, `-4`, `-5`) for a kill. `-1` remains the return value for a
+  never-issued or released handle.
+- **`runStatus` and `runSignal`.** `runStatus(handle)` returns `Success(code)`
+  for a normal exit (`0` to `255`, including `139`), and `Error` naming the
+  signal when a signal ended the run (for example
+  `runStatus: process 3: ended by signal 11 (SIGSEGV)`). It never maps signals
+  to `128 + N`. `runSignal(handle) -> Result<int, string>` returns `Success(0)`
+  for a normal exit, `Success(N)` when signal `N` ended the run, and `Error`
+  for a dead or unknown handle.
+- **Windows.** Windows has no POSIX signals: normal exit codes are reported as
+  is, `runSignal` returns `Success(0)`, and a process ended by `killProcess`
+  reports `-9`.
+- **Proof.** The three status rules (`osp_process_exit_status`,
+  `osp_capture_status_outcome`, `osp_capture_signal_outcome`) are pure C
+  functions in `process_rules.h`. [IR-LEAN-PROCESS-RULES] proves their compiled
+  LLVM IR in Osprey's proof kernel across gc, arc and wasm32: a normal exit
+  returns its code, a signal death returns `-N` (and `-2` from `runStatus`,
+  disjoint from `0..255`), a dead handle is refused, and `runSignal` never
+  returns a negative signal.
 
 ### `cleanupProcess(processId: int) -> Unit` — [BUILTIN-PROCESS-RELEASE]
 
@@ -1117,7 +1149,7 @@ match spawnProcess("sleep 60", onEvent) {
 ```
 
 - **The whole tree.** On POSIX each spawned shell leads its own process group, and the kill sends `SIGKILL` to the group. On Windows each child starts suspended inside its own Job Object, and the kill ends the job. Either way the shell and everything it started end together.
-- **Status.** After a kill, `awaitProcess` returns `-1`, the exit event reports `-1`, and the handle stays occupied until `cleanupProcess` releases it under [BUILTIN-PROCESS-RECYCLE].
+- **Status.** After a kill, `awaitProcess` returns `-9`, the exit event reports `-9`, and the handle stays occupied until `cleanupProcess` releases it under [BUILTIN-PROCESS-RECYCLE].
 - **Idempotent.** Killing a handle twice, or killing a process that has already exited, is `Success` and changes nothing: the process keeps its own exit status.
 - **Refused handles.** A handle never issued, or already released by `cleanupProcess`, is an `Error` that names the handle. So is a kill the operating system refuses.
 - **No recycled pids.** The kill and the runtime's reaping of the shell take the same lock, so the kill only ever signals a shell that has not been reaped. Its process id, which is also its group id, cannot yet belong to another process.
@@ -1170,12 +1202,13 @@ The runtime holds at most 1000 unreleased processes at once, not 1000 over the p
 ```osprey
 runArgv(program: string, args: List<string>, cwd: string) -> Result<int, string>
 runStatus(handle: int) -> Result<int, string>
+runSignal(handle: int) -> Result<int, string>
 runStdout(handle: int) -> Result<string, string>
 runStderr(handle: int) -> Result<string, string>
 runFree(handle: int) -> Result<int, string>
 ```
 
-`runArgv` executes `program` directly with `args` and no intermediate shell (`fork` + `execvp` on POSIX, `CreateProcessA` with `CommandLineToArgvW` quoting on Windows), inside `cwd` (or the current directory when `cwd` is `""`), waiting until it exits and capturing stdout, stderr (each capped at 64 MiB) and the exit status behind a handle. The run ends when the program exits, not when its pipes close: a descendant in a session of its own that still holds them cannot hang `runArgv` (#786). Output already written when the program exits is kept. Every argument arrives verbatim on every OS without shell quoting, variable expansion or redirection. A missing program, invalid `cwd`, stream overflow or exhausted handle table (256 concurrent handles) returns `Error` naming the reason. Read the captured fields with `runStatus`, `runStdout` and `runStderr`, then release the handle once with `runFree`. Invalid or freed handles return `Error` from all four. A freed handle stays dead: its slot's next run gets a new handle, so the old one never reads or frees that run. A run that wrote nothing is `Success("")`. `--sandbox` refuses all five functions, and wasm32 rejects them at compile time.
+`runArgv` executes `program` directly with `args` and no intermediate shell (`fork` + `execvp` on POSIX, `CreateProcessA` with `CommandLineToArgvW` quoting on Windows), inside `cwd` (or the current directory when `cwd` is `""`), waiting until it exits and capturing stdout, stderr (each capped at 64 MiB), the exit status and any terminating signal behind a handle. The run ends when the program exits, not when its pipes close: a descendant in a session of its own that still holds them cannot hang `runArgv` (#786). Output already written when the program exits is kept. Every argument arrives verbatim on every OS without shell quoting, variable expansion or redirection. A missing program, invalid `cwd`, stream overflow or exhausted handle table (256 concurrent handles) returns `Error` naming the reason. Read the captured fields with `runStatus`, `runSignal`, `runStdout` and `runStderr` (see [BUILTIN-PROCESS-STATUS]), then release the handle once with `runFree`. Invalid or freed handles return `Error` from all five. A freed handle stays dead: its slot's next run gets a new handle, so the old one never reads or frees that run. A run that wrote nothing is `Success("")`. `--sandbox` refuses all six functions, and wasm32, iOS and Android reject them at compile time.
 
 ```osprey
 match runArgv("git", ["rev-parse", "--short", "HEAD"], "") {

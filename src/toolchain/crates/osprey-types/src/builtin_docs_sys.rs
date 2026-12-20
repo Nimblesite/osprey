@@ -18,6 +18,8 @@ const PROCESS_EXAMPLE: &str = "fn onEvent(_pid, kind, data) = print(\"${kind}: $
 
 const KILL_EXAMPLE: &str = "fn onEvent(_pid, _kind, data) = print(trim(data))\nmatch spawnProcess(\"sleep 60\", onEvent) {\n    Success { value } => {\n        let ended = match killProcess(value) {\n            Success { value: _ } => \"ended\"\n            Error { message: error } => error\n        }\n        print(\"${ended}; exit: ${awaitProcess(value)}\")\n        cleanupProcess(value)\n    }\n    Error { message: error } => print(\"Process failed: ${error}\")\n}";
 
+const SPAWN_ARGV_EXAMPLE: &str = "fn onEvent(_pid, kind, data) = print(\"${kind}: ${trim(data)}\")\nmatch spawnArgv(\"echo\", [\"hello\"], \"\", [\"null\", \"pipe\", \"pipe\"], onEvent) {\n    Success { value } => {\n        let exitCode = awaitProcess(value)\n        cleanupProcess(value)\n        print(\"exit: ${exitCode}\")\n    }\n    Error { message: error } => print(\"Process failed: ${error}\")\n}";
+
 const HTTP_CLIENT_EXAMPLE: &str = "let port = testPort(2)\nprint(match httpCreateClient(\"http://127.0.0.1:${port}\", 1000) {\n    Success { value } => \"closed: ${httpCloseClient(value) ?: -1}\"\n    Error { message: error } => \"client error: ${error}\"\n})";
 
 const RAW_KEY_EXAMPLE: &str = "// Run in an interactive terminal; raw mode is restored before printing.\ntermRawMode(1)\nlet key = termReadKey()\ntermRawMode(0)\nprint(key)";
@@ -574,32 +576,44 @@ pub(crate) static TERMINAL: &[BuiltinDoc] = &[
         PROCESS_EXAMPLE,
     ),
     builtin_doc!(
+        "spawnArgv",
+        "Spawns `program` (found on `PATH`) with `args` in the directory `cwd` (`\"\"` for the current one) through no shell, with each stream set by `stdio`, and reports stdout, stderr and exit events through the required callback like spawnProcess. Returns `Result<int, string>`: a handle for awaitProcess, killProcess and cleanupProcess, or an `Error` naming the reason.",
+        ["program" => "Program name or path", "args" => "Arguments, passed through unchanged", "cwd" => "Working directory, or \"\" for the current one", "stdio" => "Three strings for stdin, stdout and stderr: `\"pipe\"` delivers the stream to the callback, `\"null\"` closes it, `\"<path\"` reads stdin from a file and `\">path\"` writes stdout or stderr to a new file (created with O_CREAT|O_EXCL, so an existing file is an `Error`)", "callback" => "Required callback receiving (processID, eventType, data); event types are stdout (1), stderr (2) and exit (3)"],
+        SPAWN_ARGV_EXAMPLE,
+    ),
+    builtin_doc!(
         "awaitProcess",
-        "Waits for a spawned process to complete and returns its exit code. Blocks until the process finishes.",
-        ["handle" => "Process ID from spawnProcess"],
+        "Waits for a spawned process to complete and returns its status: `0`..`255` for a normal exit, `-N` when POSIX signal `N` ended it (e.g. `-11` for `SIGSEGV`, `-6` for `SIGABRT`, `-9` for `SIGKILL`), `-9` when `killProcess` ended it on any platform, and `-1` for an unknown or released handle.",
+        ["handle" => "Process ID from spawnProcess or spawnArgv"],
         PROCESS_EXAMPLE,
     ),
     builtin_doc!(
         "cleanupProcess",
         "Releases a process handle. A process still running is ended first, with every process it started, and its last events arrive before this returns. Call it once you no longer need the handle; awaitProcess and killProcess refuse it afterwards.",
-        ["handle" => "Process ID from spawnProcess"],
+        ["handle" => "Process ID from spawnProcess or spawnArgv"],
         PROCESS_EXAMPLE,
     ),
     builtin_doc!(
         "killProcess",
-        "Ends a spawned process and every process it started, so a hung child can be timed out. Returns `Result<Unit, string>`: `Success` once the tree is ended, or when the process had already finished (its exit code is kept). A handle never issued or already released by cleanupProcess is an `Error`. After a kill, awaitProcess returns -1.",
-        ["handle" => "Process ID from spawnProcess"],
+        "Ends a spawned process and every process it started, so a hung child can be timed out. Returns `Result<Unit, string>`: `Success` once the tree is ended, or when the process had already finished (its exit code is kept). A handle never issued or already released by cleanupProcess is an `Error`. After a kill, awaitProcess returns -9.",
+        ["handle" => "Process ID from spawnProcess or spawnArgv"],
         KILL_EXAMPLE,
     ),
     builtin_doc!(
         "runArgv",
-        "Runs `program` (found on `PATH`) with `args` in the directory `cwd` (`\"\"` for the current one) through no shell, waits for it, and captures its stdout, stderr and exit status. Each argument reaches the program exactly as given on every OS. Returns `Result<int, string>`: a handle for `runStatus`, `runStdout` and `runStderr`, released by `runFree`. A program that cannot start is an `Error` naming the reason. Anything the program leaves running ends when it exits.",
+        "Runs `program` (found on `PATH`) with `args` in the directory `cwd` (`\"\"` for the current one) through no shell, waits for it, and captures its stdout, stderr and exit status. Each argument reaches the program exactly as given on every OS. Returns `Result<int, string>`: a handle for `runStatus`, `runSignal`, `runStdout` and `runStderr`, released by `runFree`. A program that cannot start is an `Error` naming the reason. Anything the program leaves running ends when it exits.",
         ["program" => "Program name or path", "args" => "Arguments, passed through unchanged", "cwd" => "Working directory, or \"\" for the current one"],
         RUN_EXAMPLE,
     ),
     builtin_doc!(
         "runStatus",
-        "The exit status of a finished `runArgv` run; a POSIX child killed by a signal reads 128 plus the signal. Returns `Result<int, string>`; an unknown or freed handle is an `Error`.",
+        "The normal exit code of a finished `runArgv` run (`0`..`255` on POSIX). Returns `Error` naming the signal when a POSIX signal ended the run (never colliding with `128 + N` exit codes), or for an unknown or freed handle.",
+        ["handle" => "Handle from runArgv"],
+        RUN_EXAMPLE,
+    ),
+    builtin_doc!(
+        "runSignal",
+        "The POSIX signal number that ended a finished `runArgv` run (`11` for `SIGSEGV`, `6` for `SIGABRT`, `9` for `SIGKILL`), or `0` for a normal exit (and on Windows). Returns `Error` for an unknown or freed handle.",
         ["handle" => "Handle from runArgv"],
         RUN_EXAMPLE,
     ),

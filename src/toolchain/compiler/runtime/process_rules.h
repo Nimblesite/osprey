@@ -32,4 +32,19 @@ OSP_PROVED bool osp_guard_replace(bool connected, bool peer_gone);
 // Another group fits in the watchdog's table of `capacity` groups.
 OSP_PROVED bool osp_guard_has_room(int64_t count, int64_t capacity);
 
+// The exit code of a waited process [BUILTIN-PROCESS-STATUS]: a normal exit
+// reports its code (0..255), death by signal N reports -N (and a killProcess
+// kill reports -9 on every platform), otherwise `fallback`.
+OSP_PROVED int64_t osp_process_exit_status(bool exited, int64_t exit_code, bool signaled,
+                                           int64_t term_signal, int64_t fallback);
+
+// runStatus's result [BUILTIN-PROCESS-STATUS]: -1 for a dead handle, -2 when
+// a signal ended the run (so 128+N never collides with normal exit codes),
+// otherwise the normal exit code.
+OSP_PROVED int64_t osp_capture_status_outcome(bool live, int64_t exit_code, int64_t term_signal);
+
+// runSignal's result [BUILTIN-PROCESS-STATUS]: -1 for a dead handle,
+// otherwise the terminating signal number (0 for a normal exit).
+OSP_PROVED int64_t osp_capture_signal_outcome(bool live, int64_t term_signal);
+
 #endif // OSPREY_PROCESS_RULES_H

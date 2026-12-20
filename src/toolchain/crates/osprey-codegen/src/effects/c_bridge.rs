@@ -246,7 +246,8 @@ pub(crate) fn emit_c_entry_thunk(
 
 /// Wrap an Osprey closure cell `(ctx, env, args...)` in a 2-word C-callable cell
 /// `{ @thunk(wrap, args...), inner }` for C bridges (`http_listen_closure`,
-/// `spawn_process_with_closure`) that invoke slot 0 without `%__ctx`.
+/// `spawn_process_with_closure`, `spawn_argv_with_closure`) that invoke slot 0
+/// without `%__ctx`. [BUILTIN-PROCESS-CLOSURE] [BUILTIN-PROCESS-SPAWN-ARGV]
 pub(crate) fn wrap_c_closure_cell(cg: &mut Codegen, inner: &Value, builtin: &str) -> Value {
     let (thunk, ret, c_params, inner_ret, call_args, allow_deadline) = match builtin {
         "httpListen" => (
@@ -265,8 +266,11 @@ pub(crate) fn wrap_c_closure_cell(cg: &mut Codegen, inner: &Value, builtin: &str
             "i8* %__ctx, i8* %inner, i8* %a0, i8* %a1, i8* %a2, i8* %a3",
             true,
         ),
+        // `spawnProcess` and `spawnArgv` events share this one C shape,
+        // `void (i8*, i64, i64, i8*)` [BUILTIN-PROCESS-SPAWN-ARGV]; callers
+        // gate on `closure_bridge`, so nothing else reaches here.
         _ => (
-            "__c_closure_spawnProcess",
+            "__c_closure_processEvent",
             "void",
             "i8* %wrap, i64 %a0, i64 %a1, i8* %a2",
             "i64",

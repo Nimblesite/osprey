@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# [IR-LEAN-PROCESS-RULES] [BUILTIN-PROCESS-KILL] [BUILTIN-PROCESS-RECYCLE] [BUILTIN-PROCESS-RELEASE] [BUILTIN-PROCESS-ORPHANS]
+# [IR-LEAN-PROCESS-RULES] [BUILTIN-PROCESS-KILL] [BUILTIN-PROCESS-RECYCLE] [BUILTIN-PROCESS-RELEASE] [BUILTIN-PROCESS-ORPHANS] [BUILTIN-PROCESS-STATUS]
 # Prove the compiled C of the process table's pure decisions in `system_runtime.c`
-# (`osp_process_kill_outcome`, `osp_process_handle_live`, `osp_process_record_freed`) and of
+# (`osp_process_kill_outcome`, `osp_process_handle_live`, `osp_process_record_freed`,
+# `osp_process_exit_status`, `osp_capture_status_outcome`, `osp_capture_signal_outcome`) and of
 # the child watchdog's (`osp_guard_replace`, `osp_guard_has_room`) via `ir_lean`, replay its
-# theorems in Osprey's proof kernel across gc, arc and wasm32, then verify nine LLVM IR
+# theorems in Osprey's proof kernel across gc, arc and wasm32, then verify twelve LLVM IR
 # mutants lose their theorems in Lean's kernel.
 #   process-rules-ir-lean.sh <osprey> [cc]
 set -euo pipefail
@@ -18,7 +19,8 @@ mkdir -p "$out/emitted" "$out/mutations"
 "$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
 "$cc" -S -emit-llvm -O2 -fno-inline -std=c11 -D_GNU_SOURCE -I "$runtime" "$runtime/system_runtime.c" -o "$out/runtime.ll"
 "$mlir_bin/llvm-extract" -S --func=osp_process_handle_live --func=osp_process_kill_outcome --func=osp_process_record_freed \
-  --func=osp_guard_replace --func=osp_guard_has_room "$out/runtime.ll" \
+  --func=osp_guard_replace --func=osp_guard_has_room \
+  --func=osp_process_exit_status --func=osp_capture_status_outcome --func=osp_capture_signal_outcome "$out/runtime.ll" \
   | sed -E 's/, !tbaa ![0-9]+//' > "$out/emitted.ll"
 cd "$tools"
 lake build LlvmSubset lean4export
@@ -40,7 +42,7 @@ translate() {
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedProcessRules.olean" EmittedProcessRules.lean; }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 5 of 5' "$out/emitted/EmittedProcessRt.lean"
+grep -m1 'Translated 8 of 8' "$out/emitted/EmittedProcessRt.lean"
 prove_module "$out/emitted"
 
 export_and_replay() {
@@ -53,7 +55,8 @@ for name in kill_outcome_exact kill_dead_handle kill_after_exit kill_running_end
             kill_running_refused live_own_handle live_first_handle dead_after_slot_reuse \
             dead_before_issue dead_zero_handle dead_negative_handle freed_by_last_use \
             kept_while_used kept_in_table replace_exact live_watchdog_kept room_below_capacity \
-            full_table_refused; do
+            full_table_refused exit_status_normal exit_status_signals exit_status_fallback \
+            capture_dead_handle_refused capture_exit_vs_signal_disjoint capture_negative_signal_refused; do
   spawn export_and_replay "$name" "none"
 done
 await_all
@@ -96,3 +99,9 @@ reject replace-on-any-error 's/or i1 (%1, %3|%3, %1)/and i1 \1/' replace_exact
 reject replace-live 's/xor i1 %0, true/xor i1 %0, false/' live_watchdog_kept
 # 9. A group registered past the end of a full table.
 reject full-table-accepted 's/icmp slt i64 %0, %1/icmp sle i64 %0, %1/' full_table_refused
+# 10. A signal death reported as positive +N instead of -N (collides with exit codes).
+reject signal-not-negated 's/sub nsw i64 0, %3/add nsw i64 0, %3/' exit_status_signals
+# 11. runStatus reports exit code even when a signal ended the process.
+reject capture-signal-ignored 's/i64 -2, i64 %1/i64 %1, i64 %1/' capture_exit_vs_signal_disjoint
+# 12. runSignal accepts a negative signal on a live handle.
+reject capture-neg-signal-accepted '/@osp_capture_signal_outcome/,/^}/ s/select i1 %0, i64 %3, i64 -1/select i1 %0, i64 %1, i64 -1/' capture_negative_signal_refused

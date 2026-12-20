@@ -179,7 +179,8 @@ static int capture_adopt(HANDLE job, PROCESS_INFORMATION *pi) {
 }
 
 static int capture_run(char *const argv[], const char *cwd, CaptureBuffer *out, CaptureBuffer *err,
-                       int64_t *status) {
+                       int64_t *status, int64_t *signal) {
+  *signal = 0;
   char *cmdline = capture_line(argv);
   HANDLE o[2], e[2];
   int failure = cmdline == NULL ? E2BIG : capture_pipes(o, e);

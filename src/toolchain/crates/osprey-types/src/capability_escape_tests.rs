@@ -158,6 +158,13 @@ fn spawn_channel_send_and_c_callbacks_reject_capabilities_at_escape_site() {
             5,
             "C callback",
         ),
+        // [BUILTIN-PROCESS-SPAWN-ARGV] Its callback is the fifth parameter.
+        (
+            "fn toArgv() = {\n    handle Fail as h { die _m => 1 }\n    let cb = fn(_p, _k, _d) => { let _ = perform h.die(\"x\") }\n    spawnArgv(\"echo hi\", [\"a\"], \"\", [\"null\", \"pipe\", \"pipe\"], cb)\n}\n",
+            "h",
+            5,
+            "C callback",
+        ),
         (
             "fn selectSend() = match Channel(1) {\n    Success { value: ch } => {\n        handle Fail as h { die _m => 1 }\n        let boom = fn() => perform h.die(\"x\")\n        select { send(ch, boom) => 0 }\n    }\n    Error { message: _ } => 0\n}\n",
             "h",
@@ -393,6 +400,12 @@ fn nested_local_fns_transitive_block_bindings_and_alias_chains_preserve_source_n
         ),
         (
             "fn aliasedBuiltinC() = {\n    handle Fail as h { die _m => 1 }\n    let sp = spawnProcess\n    let cb = fn(_p, _k, _d) => { let _ = perform h.die(\"x\") }\n    sp(\"echo hi\", cb)\n}\n",
+            "h",
+            6,
+            "C callback",
+        ),
+        (
+            "fn aliasedArgvC() = {\n    handle Fail as h { die _m => 1 }\n    let sp = spawnArgv\n    let cb = fn(_p, _k, _d) => { let _ = perform h.die(\"x\") }\n    sp(\"echo hi\", [\"a\"], \"\", [\"null\", \"pipe\", \"pipe\"], cb)\n}\n",
             "h",
             6,
             "C callback",

@@ -12,9 +12,9 @@ A normal exit and a death by signal never share a number:
 - New `runSignal(handle) -> Result<int, string>`: the signal number, `0` for a normal exit, `Error` for a dead handle.
 - Windows has no signals: exit codes are reported as is and `runSignal` is `0`, except a `killProcess` kill, which reports `-9`.
 
-- [ ] Test first: the issue's probe as an end-to-end test (exit 0/1/139, `kill -11/-6/-9 $$`) through both `spawnProcess` and `runArgv`, plus `killProcess` then `awaitProcess == -9`.
-- [ ] Runtime: `process_status_code` reports `-WTERMSIG`; `capture_run` keeps the exit code and the signal apart; Windows reports `-9` for a kill.
-- [ ] `runSignal` in `builtins/host.rs`, `extern_call.rs`, sandbox and target refusals, builtin docs; spec and website pages updated.
+- [x] Test first: the issue's probe as an end-to-end test (exit 0/1/139, `kill -11/-6/-9 $$`) through both `spawnProcess` and `runArgv`, plus `killProcess` then `awaitProcess == -9`.
+- [x] Runtime: `process_status_code` reports `-WTERMSIG`; `capture_run` keeps the exit code and the signal apart; Windows reports `-9` for a kill.
+- [x] `runSignal` in `builtins/host.rs`, `extern_call.rs`, sandbox and target refusals, builtin docs; spec and website pages updated.
 
 ## Whole descendant trees [BUILTIN-PROCESS-TREE] (#787)
 
@@ -27,5 +27,5 @@ A process group is not a tree: `setsid()` or `setpgid(0, 0)` leaves it. Ending a
 ## Killable argv runs with file stdio [BUILTIN-PROCESS-SPAWN-ARGV] (#786)
 
 - [x] `runArgv` stops waiting when its program exits: it drains what is already buffered and returns, so a grandchild holding the pipes cannot hang it. Test: `pc_test_inherited_pipes` returns in under two seconds on POSIX and Windows (04102d4dd, 84e2177af).
-- [ ] `spawnArgv(program, args, cwd, stdio, callback) -> Result<int, string>`: no shell, `cwd`, a handle that `awaitProcess`, `killProcess` and `cleanupProcess` accept. `stdio` is three strings for stdin, stdout and stderr: `"pipe"`, `"null"`, `"<path"` (stdin read from a file) or `">path"` (stdout or stderr into a file created new, `O_CREAT | O_EXCL`).
-- [ ] Spec, website function page, end-to-end tests across every stdio mode and a kill.
+- [x] `spawnArgv(program, args, cwd, stdio, callback) -> Result<int, string>`: no shell, `cwd`, a handle that `awaitProcess`, `killProcess` and `cleanupProcess` accept. `stdio` is three strings for stdin, stdout and stderr: `"pipe"`, `"null"`, `"<path"` (stdin read from a file) or `">path"` (stdout or stderr into a file created new, `O_CREAT | O_EXCL`).
+- [x] Spec, website function page, end-to-end tests across every stdio mode and a kill.

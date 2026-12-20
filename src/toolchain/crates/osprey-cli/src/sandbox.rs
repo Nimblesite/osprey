@@ -110,11 +110,13 @@ pub(crate) const NETWORK_FNS: &[&str] = &[
 ];
 pub(crate) const PROCESS_FNS: &[&str] = &[
     "spawnProcess",
+    "spawnArgv",
     "awaitProcess",
     "cleanupProcess",
     "killProcess",
     "runArgv",
     "runStatus",
+    "runSignal",
     "runStdout",
     "runStderr",
     "runFree",

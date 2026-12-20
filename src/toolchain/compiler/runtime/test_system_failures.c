@@ -16,7 +16,6 @@
 
 #include "io_error.h"
 #include "test_alloc.h"
-#include "test_gcov.h"
 #include "test_spawn_seam.h"
 #include "test_system_shared.h"
 
@@ -72,7 +71,7 @@ static const char *scratch_directory(void) {
 // already open changes. This is the only portable way to reach the
 // out-of-descriptors branches: no argument can provoke them, and they are the
 // ones that run when a long-lived program finally exhausts its table.
-static void with_descriptor_budget(int spare, void (*probe)(void)) {
+void with_descriptor_budget(int spare, void (*probe)(void)) {
   int probe_fd = lowest_free_descriptor();
 
   struct rlimit saved;
@@ -366,7 +365,6 @@ static void test_watchdog_starts_with_stdio_closed(void) {
     close(3);
     int64_t h = osprey_run_argv("true", NULL, "");
     int ok = h >= 0 && osprey_run_status(h) == 0 && osprey_run_free(h) == 0;
-    OSP_GCOV_DUMP();
     _exit(ok ? 0 : 1);
   }
   int status = 0;

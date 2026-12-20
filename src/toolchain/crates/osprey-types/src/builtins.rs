@@ -17,6 +17,7 @@ mod concurrency;
 mod core;
 mod gpu;
 mod host;
+pub use host::c_callback_slot;
 pub(crate) use host::is_c_callback_slot;
 
 use crate::env::TypeEnv;
@@ -468,7 +469,7 @@ fn json(e: &mut TypeEnv) {
 
 /// The declared function type of a built-in's parameter — the callback
 /// contract a C-side slot dictates (`httpListen`'s handler, `spawnProcess`'s
-/// output handler), as `(parameter types, return type)`. `None` when `name` is
+/// and `spawnArgv`'s output handler), as `(parameter types, return type)`. `None` when `name` is
 /// not a built-in or the parameter is not function-typed. Codegen uses this to
 /// emit the instantiation of an inferred (generic) handler at the exact types
 /// the C runtime will call it with.

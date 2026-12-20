@@ -77,9 +77,10 @@ static void report_process_exit(ProcessResult *proc) {
 }
 
 static int64_t process_status_code(const ProcessResult *proc, int status) {
-  if (WIFEXITED(status))
-    return WEXITSTATUS(status);
-  return WIFSIGNALED(status) ? -1 : proc->exit_code;
+  bool exited = WIFEXITED(status);
+  bool signaled = WIFSIGNALED(status);
+  return osp_process_exit_status(exited, exited ? WEXITSTATUS(status) : 0, signaled,
+                                 signaled ? WTERMSIG(status) : 0, proc->exit_code);
 }
 
 // The shell has exited but is not reaped yet. Caller holds proc->mutex, so the
@@ -207,19 +208,24 @@ static ProcessResult *create_process(int64_t id, ProcessCallback callback) {
   return proc;
 }
 
+// The name an Error carries for a failed spawn [BUILTIN-FILE-ERRMSG].
+static const char *spawn_op(const ProcessResult *proc) {
+  return proc->plan->argv ? "spawnArgv" : "spawnProcess";
+}
+
 // Pipes for the streams the plan leaves to the callback; a stream sent to a
-// file or to /dev/null gets none [BUILTIN-PROCESS-SPAWN-ARGV].
+// file or to /dev/null gets none [BUILTIN-PROCESS-SPAWN-ARGV]. A pipe that
+// cannot be made is the spawn's Error, with its reason.
 static int64_t prepare_process(ProcessResult *proc, const char *command) {
   proc->command = strdup(command);
   if (!proc->command)
     return -3;
-  if (proc->plan->stdio[1] < 0 && pipe_cloexec(proc->stdout_pipe) != 0)
-    return -4;
-  if (proc->plan->stdio[2] < 0 && pipe_cloexec(proc->stderr_pipe) != 0) {
-    close_pipe_pair(proc->stdout_pipe);
-    return -4;
-  }
-  return 0;
+  bool piped = proc->plan->stdio[1] >= 0 || pipe_cloexec(proc->stdout_pipe) == 0;
+  if (piped && (proc->plan->stdio[2] >= 0 || pipe_cloexec(proc->stderr_pipe) == 0))
+    return 0;
+  osp_io_error_set(spawn_op(proc), command, errno);
+  close_pipe_pair(proc->stdout_pipe);
+  return -4;
 }
 
 // Moves `fd` onto `target` in the child; -1 leaves `target` as it is. The
@@ -250,11 +256,6 @@ static void execute_process_child(const ProcessResult *proc, int report) {
   ssize_t wrote = write(report, &failure, sizeof failure);
   (void)wrote;
   _exit(127);
-}
-
-// The name an Error carries for a failed spawn [BUILTIN-FILE-ERRMSG].
-static const char *spawn_op(const ProcessResult *proc) {
-  return proc->plan->argv ? "spawnArgv" : "spawnProcess";
 }
 
 // The child could not change directory or exec: it has exited, so it is
@@ -323,6 +324,7 @@ static int64_t launch_process(ProcessResult *proc) {
   int report = -1;
   proc->pid = fork_child(proc, &report);
   if (proc->pid < 0) {
+    osp_io_error_set(spawn_op(proc), proc->command, errno);
     close_pipe_pair(proc->stdout_pipe);
     close_pipe_pair(proc->stderr_pipe);
     return abandon_process(proc, -6);

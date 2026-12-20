@@ -101,6 +101,8 @@ fn every_escape_route_through_a_helper_refuses_a_capability_carrying_argument() 
 fn reviewed_exploits_1a_to_1d_are_refused() {
     let source_a = format!("{LOG}{STASH}fn relay(f: fn() -> Unit) !Stash = perform Stash.put(f)\nfn main() = {{\n    mut saved: fn() -> Unit = fn() => print(\"init\")\n    handle Stash {{\n        put f => {{ saved = f }}\n        take => saved\n    }}\n    let _ = {{\n        handle Log as cap {{ write s => print(\"ALIVE:${{s}}\") }}\n        relay(fn() => perform cap.write(\"DANGLING_CAP\"))\n        0\n    }}\n    let escaped = perform Stash.take()\n    escaped()\n}}\n");
     let source_b = format!("{LOG}{STASH}fn runProc(cmd: string, cb: fn(int, int, string) -> Unit) = spawnProcess(cmd, cb)\nfn main() = {{\n    let h = {{\n        handle Log as cap {{ write s => print(\"PROC_CAP:${{s}}\") }}\n        runProc(\"echo hi\", fn(_id, _k, text) => perform cap.write(text))\n    }}\n    match h {{\n        Success {{ value: proc }} => {{\n            let _ = awaitProcess(proc)\n            print(\"waited\")\n        }}\n        Error {{ message: _ }} => print(\"spawn_err\")\n    }}\n}}\n");
+    // [BUILTIN-PROCESS-SPAWN-ARGV] The callback is the fifth parameter.
+    let source_e = format!("{LOG}{STASH}fn runArgv5(prog: string, args: List<string>, cwd: string, stdio: List<string>, cb: fn(int, int, string) -> Unit) = spawnArgv(prog, args, cwd, stdio, cb)\nfn main() = {{\n    let h = {{\n        handle Log as cap {{ write s => print(\"ARGV_CAP:${{s}}\") }}\n        runArgv5(\"echo\", [\"hi\"], \"\", [\"null\", \"pipe\", \"pipe\"], fn(_id, _k, text) => perform cap.write(text))\n    }}\n    match h {{\n        Success {{ value: proc }} => {{\n            let _ = awaitProcess(proc)\n            print(\"waited\")\n        }}\n        Error {{ message: _ }} => print(\"spawn_err\")\n    }}\n}}\n");
     let source_c = format!("{LOG}{STASH}fn launch(f: fn() -> Unit) = spawn {{\n    sleep(40)\n    f()\n    1\n}}\nfn main() = {{\n    handle Log as cap {{ write s => print(s) }}\n    let job = launch(fn() => perform cap.write(\"USE_AFTER_CLOSE\"))\n    print(\"done:${{await(job)}}\")\n}}\n");
     let source_d = format!("{LOG}{STASH}fn serve(cb) = httpListen(0, cb)\nfn main() = {{\n    handle Log as cap {{ write s => print(s) }}\n    let _ = serve(fn(_m: string, _p: string, _h: string, _b: string) -> HttpResponse => {{\n        perform cap.write(\"VIA_HTTP_HELPER\")\n        HttpResponse {{ status: 200, headers: \"\", contentType: \"text/plain\", streamFd: -1, isComplete: true, partialBody: \"ok\" }}\n    }})\n}}\n");
     for (source, callee, parameter) in [
@@ -108,6 +110,7 @@ fn reviewed_exploits_1a_to_1d_are_refused() {
         (source_b, "runProc", "cb"),
         (source_c, "launch", "f"),
         (source_d, "serve", "cb"),
+        (source_e, "runArgv5", "cb"),
     ] {
         assert_refused(&source, callee, parameter);
     }

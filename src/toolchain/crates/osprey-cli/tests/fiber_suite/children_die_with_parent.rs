@@ -30,7 +30,7 @@ const SLEEPERS: [&str; 2] = ["group", "session"];
 #[test]
 fn children_die_with_their_killed_parent() -> io::Result<()> {
     let mut wrong = Vec::new();
-    for builtin in ["spawnProcess", "runArgv"] {
+    for builtin in ["spawnProcess", "spawnArgv", "runArgv"] {
         for sleeper in SLEEPERS {
             for memory in ["gc", "arc"] {
                 for signal in ["KILL", "TERM"] {
@@ -93,6 +93,10 @@ fn program(builtin: &str, sleeper: &str) -> String {
     match builtin {
         "spawnProcess" => format!(
             "fn onEvent(_pid, _kind, _data) = print(\"\")\nmatch spawnProcess(\"{script}\", onEvent) {{\n  Success {{ value }} => print(\"${{awaitProcess(value)}}\")\n  Error {{ message: message }} => print(message)\n}}\n"
+        ),
+        // [BUILTIN-PROCESS-SPAWN-ARGV] argv, no shell, file stdio, same events.
+        "spawnArgv" => format!(
+            "fn onEvent(_pid, _kind, _data) = print(\"\")\nmatch spawnArgv(\"sh\", [\"-c\", \"{script}\"], \"\", [\"null\", \"pipe\", \"pipe\"], onEvent) {{\n  Success {{ value }} => print(\"${{awaitProcess(value)}}\")\n  Error {{ message: message }} => print(message)\n}}\n"
         ),
         _ => format!(
             "match runArgv(\"sh\", [\"-c\", \"{script}\"], \"\") {{\n  Success {{ value }} => print(\"${{value}}\")\n  Error {{ message: message }} => print(message)\n}}\n"
