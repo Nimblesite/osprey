@@ -10,8 +10,9 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 out="$root/target/proof/list-rules-ir-lean"
 part=${LIST_RULES_PART:-all}
 case "$part" in
-  all) ;;
-  trie|flat) out="$out-$part" ;;
+  # Coverage consumes the full translated module from the trie job.
+  all|trie) ;;
+  flat) out="$out-flat" ;;
   *) printf 'Unknown list rules proof part: %s\n' "$part" >&2; exit 2 ;;
 esac
 tools="$root/src/toolchain/benchmarks/proof/tools"
@@ -64,6 +65,9 @@ grep -m1 'Translated 12 of 12' "$out/emitted/EmittedListRt.lean"
 [[ $part == trie ]] || prove_module "$out/emitted" EmittedFlatListRules
 
 if [[ $part != flat ]]; then
+  spawn_replay_chunks "$out/emitted" EmittedListRules concat_arithmetic 1 \
+    "EmittedListRules.concat_large_right_rebuilds=propext, Quot.sound" \
+    "EmittedListRules.concat_lshr5_eq_div=propext, Quot.sound"
   spawn_replay_chunks "$out/emitted" EmittedListRules list_rules 3 \
     EmittedListRules.own_after_share_exact=none \
     EmittedListRules.own_after_append_exact=none \
@@ -89,9 +93,7 @@ if [[ $part != flat ]]; then
     EmittedListRules.concat_bytes_witness=none \
     EmittedListRules.concat_trimmed_witness=none \
     EmittedListRules.concat_short_left_witness=none \
-    EmittedListRules.concat_large_right_witness=none \
-    "EmittedListRules.concat_lshr5_eq_div=propext, Quot.sound" \
-    "EmittedListRules.concat_large_right_rebuilds=propext, Quot.sound"
+    EmittedListRules.concat_large_right_witness=none
 fi
 if [[ $part != trie ]]; then
   spawn_replay_chunks "$out/emitted" EmittedFlatListRules flat_list_rules 2 \
@@ -116,7 +118,6 @@ if [[ $part != trie ]]; then
     EmittedFlatListRules.oob_span_never_concats_flat=none \
     EmittedFlatListRules.concat_flat_witnesses=none
 fi
-await_all
 
 reject_in() {
   local mod=$1 fault=$2 edit=$3 dir="$out/mutations/$2"
