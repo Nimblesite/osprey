@@ -190,17 +190,18 @@ fn count_application(cg: &mut Codegen, function: &Expr, arguments: &[Expr]) -> R
 }
 
 /// Materialize a range iterator (and optional `mapList` mapper) into a list.
-/// Scalar element pipelines pre-reserve a flat buffer; boxed/managed pipelines
-/// fall back to the chunked builder (#565).
+/// Unfiltered scalar pipelines pre-reserve a flat buffer; filtered or
+/// boxed/managed pipelines fall back to the chunked builder (#565).
 pub(super) fn build_range(
     cg: &mut Codegen,
     range: &Value,
     mapper: Option<&Callback>,
 ) -> Result<Value> {
     let stages = stages_of(cg, range);
-    if mapper
-        .or_else(|| stages.iter().rev().find(|op| op.map).map(|op| &op.cb))
-        .is_none_or(|cb| super::callback::returns_scalar(cg, cb))
+    if stages.iter().all(|op| op.map)
+        && mapper
+            .or_else(|| stages.iter().rev().find(|op| op.map).map(|op| &op.cb))
+            .is_none_or(|cb| super::callback::returns_scalar(cg, cb))
     {
         return build_range_flat(cg, range, mapper);
     }

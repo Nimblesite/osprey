@@ -173,14 +173,21 @@ fn to_list_map_range_scalar_reserves_flat_cursor() {
         assert_calls(&body, "@osprey_list_builder_push_of(", 0);
         assert_calls(&body, "@osprey_list_builder_new_of(", 0);
     }
-    // Safety control: managed List<string> keeps the list builder.
+    // Safety controls: managed List<string> and filtered ranges keep the list
+    // builder (no speculative flat pre-reserve for sparse filters).
     let managed =
         "fn make_strs(n: int) -> List<string> = toList(map(range(0, n), fn(i) => \"${i}\"))\n\
-        print(\"${length(make_strs(10))}\")\n";
+        fn make_filtered(n: int) -> List<int> = toList(filter(range(0, n), fn(i) => i == 5))\n\
+        print(\"${length(make_strs(10))} ${length(make_filtered(1000000))}\")\n";
     let ir_str = module(managed);
-    let body_str = function_body(&ir_str, "define internal i8* @make_strs(");
-    assert_calls(&body_str, "@osprey_list_flat_reserve(", 0);
-    assert_calls(&body_str, "@osprey_list_builder_push_of(", 1);
+    for hdr in [
+        "define internal i8* @make_strs(",
+        "define internal i8* @make_filtered(",
+    ] {
+        let body = function_body(&ir_str, hdr);
+        assert_calls(&body, "@osprey_list_flat_reserve(", 0);
+        assert_calls(&body, "@osprey_list_builder_push_of(", 1);
+    }
 }
 
 #[test]

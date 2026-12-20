@@ -46,13 +46,16 @@ impl WriteCursor {
         }
     }
 
-    /// Pre-reserve a flat scalar list of `max(0, end - start)` slots and load
-    /// its register cursor for a scalar range builder (#565).
+    /// Pre-reserve a flat scalar list of `max(0, end - start)` slots (capped at
+    /// [`MAX_FLAT_PRE_RESERVE`]) and load its register cursor for an unfiltered
+    /// scalar range builder (#565).
     pub(crate) fn reserve(cg: &mut Codegen, start: &str, end: &str) -> (Self, String, String) {
         let diff = cg.emit_reg(format!("sub i64 {end}, {start}"));
         let pos = cg.emit_reg(format!("icmp sgt i64 {end}, {start}"));
         let nonneg = cg.emit_reg(format!("icmp sgt i64 {diff}, 0"));
-        let valid = cg.emit_reg(format!("and i1 {pos}, {nonneg}"));
+        let bounded = cg.emit_reg(format!("icmp sle i64 {diff}, {MAX_FLAT_PRE_RESERVE}"));
+        let pos_ok = cg.emit_reg(format!("and i1 {pos}, {nonneg}"));
+        let valid = cg.emit_reg(format!("and i1 {pos_ok}, {bounded}"));
         let cap = cg.emit_reg(format!("select i1 {valid}, i64 {diff}, i64 0"));
         let scratch = cg.hoist_slot(WRITE_CURSOR);
         let handle = cg.emit_reg(format!("bitcast {WRITE_CURSOR}* {scratch} to i8*"));
