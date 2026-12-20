@@ -290,6 +290,19 @@ fn a_file_scope_let_named_after_a_builtin_stops_every_rewrite_that_uses_it() {
         !module(lifted).contains("@run$fold0"),
         "the user's foldList is not lifted"
     );
+    // The written-out loop counts with satAdd and stops at listLength: a user
+    // binding of either keeps the fold as written. Each is checked alone, since
+    // one would otherwise hide the other's missing guard (unguarded, these sum
+    // [1, 2, 3, 4] to 4 and 1).
+    for shadow in [
+        "let satAdd = fn(a, b) => wrapAdd(a, satMul(b, 2))",
+        "let listLength = fn(xs) => 1",
+    ] {
+        let source = format!(
+            "{shadow}\ntype State = {{ sum: int, count: int }}\nfn run(xs: List<int>) = foldList(xs, State {{ sum: 0, count: 0 }}, fn(s, x) => State {{ sum: wrapAdd(s.sum, x), count: wrapAdd(s.count, 1) }})\nprint(run([1, 2, 3, 4]).sum)\n"
+        );
+        assert!(!module(&source).contains("@run$fold0"), "{shadow}");
+    }
     // The user's satAdd is no pure builtin, so a map body that calls it is
     // not run inside the fold: the mapped list is still built. (A shadowed
     // filterList builds no list at all; its program is the
