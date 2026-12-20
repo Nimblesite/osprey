@@ -1,0 +1,17 @@
+// [BUILTIN-LIST-APPEND] [BUILTIN-LIST-CONCAT] ML twin of pixel_rows_and_delay_line.osp.
+earlier (xs: List<int>, distance: int) = listGet xs (satSub (length xs) distance) ?: 0
+nextByte (out, x, y) = match y == 0
+    true => bitAnd (255, satAdd 1 (earlier (out, 1)))
+    false => bitAnd (255, satAdd (satAdd x 1) (earlier (out, 65)))
+row (xs: List<int>, y: int) = fold (range (0, 65), xs, \(out, x) => listAppend out (nextByte (out, x, y)))
+pixels rows = fold (range (0, rows), [], \(out, y) => row (out, y))
+
+block (start, n) = toList (map (range (0, n), \i => satAdd start i))
+slide (line, n, start) = match n == 0
+    true => line
+    false => slide (listConcat (listDrop (line, 16)) (block (start, 16)), satSub n 1, satAdd start 16)
+dump xs = print (join (toList (map (range (0, length xs), \i => toString (listGet xs i ?: -1)))) ",")
+dump (pixels 129)
+seed = block (0, 24000)
+dump (slide (seed, 300, 24000))
+dump seed

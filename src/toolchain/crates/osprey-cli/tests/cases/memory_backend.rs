@@ -257,16 +257,19 @@ fn checked_foreign_memory_refuses_invalid_signatures() {
 // byte and delay-line element against independent sequences (#619, #565).
 #[test]
 fn png_predictors_and_sliding_audio_preserve_every_sample() {
-    let source = include_str!("../fixtures/pixel_rows_and_delay_line.osp");
-    for mode in ["--memory=arc", "--memory=gc"] {
-        let out = super::run_source("rows_delay", source, &["--run", "--quiet", mode]);
-        assert_eq!(out.code, Some(0), "{}", out.stderr);
-        let mut lines = out.stdout.lines();
-        let pixels = (1..=129).flat_map(|row| (1..=65).map(move |col| (row * col) % 256));
-        check_samples(lines.next(), pixels);
-        check_samples(lines.next(), 4_800..28_800);
-        check_samples(lines.next(), 0..24_000);
-        assert_eq!(lines.next(), None);
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    for ext in ["osp", "ospml"] {
+        let file = fixtures.join(format!("pixel_rows_and_delay_line.{ext}"));
+        for mode in ["--memory=arc", "--memory=gc"] {
+            let out = super::run_file(&file, &["--run", "--quiet", mode]);
+            assert_eq!(out.code, Some(0), "{}", out.stderr);
+            let mut lines = out.stdout.lines();
+            let pixels = (1..=129).flat_map(|row| (1..=65).map(move |col| (row * col) % 256));
+            check_samples(lines.next(), pixels);
+            check_samples(lines.next(), 4_800..28_800);
+            check_samples(lines.next(), 0..24_000);
+            assert_eq!(lines.next(), None);
+        }
     }
 }
 
