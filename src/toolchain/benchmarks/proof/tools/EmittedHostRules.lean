@@ -78,6 +78,23 @@ theorem random_max_refused :
 
 /-! ### Checked C array boundaries [FFI-CHECKED-MEMORY] -/
 
+theorem ffi_positive_exact (size : Int) :
+    run EmittedHostRt.«osp_ffi_positive» [.int size] =
+      .ok (flag (intLt 0 (asSigned 64 size))) := by kernel_rfl
+
+theorem ffi_index_exact (i count : Int) :
+    run EmittedHostRt.«osp_ffi_index_ok» [.int i, .int count] =
+      .ok (flag (intLt (unsigned 64 i) (unsigned 64 count))) := by kernel_rfl
+
+theorem ffi_span_exact (count capacity : Int) :
+    run EmittedHostRt.«osp_ffi_span_ok» [.int count, .int capacity] =
+      .ok (flag (intLe (asSigned 64 count) (asSigned 64 capacity))) := by kernel_rfl
+
+theorem ffi_address_exact (base limit : Int) :
+    run EmittedHostRt.«osp_ffi_address_ok» [.int base, .int limit] =
+      .ok (flag (intLe (unsigned 64 base) (unsigned 64 limit))) := by kernel_rfl
+
+
 theorem ffi_first :
     run EmittedHostRt.«osp_ffi_index_ok» [.int 0, .int 1] = .ok (.int 1) := by
   kernel_rfl

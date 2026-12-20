@@ -11,6 +11,7 @@
 // process-global state (TAP counters, stdin, the terminal) each run in a fork
 // with stdin fed from a buffer and stdout captured, then compared BYTE-EXACT.
 #include <assert.h>
+#include "ffi_bounds.h"
 #include <errno.h>
 #include <stdint.h>
 #include <stdio.h>

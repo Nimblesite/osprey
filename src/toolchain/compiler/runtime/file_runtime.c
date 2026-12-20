@@ -26,7 +26,7 @@
 #include <string.h>
 
 #include "collection_runtime.h"
-#include "host_rules.h"
+#include "ffi_bounds.h"
 #include "io_error.h"
 #include "memory_hooks.h"
 #include "osprey_path.h"

@@ -1,5 +1,6 @@
 // C out parameters and bounded arrays [FFI-PTR] [FFI-CHECKED-MEMORY].
 #include "ffi_runtime.h"
+#include "host_rules.h"
 #include <stddef.h>
 #include <stdatomic.h>
 #include <stdlib.h>
@@ -28,8 +29,8 @@ static Cell **lookup(const void *base) {
 
 // A representable span also bounds index * stride for 0 <= index < count.
 static int valid_span(int64_t count, int64_t stride) {
-  return count > 0 && stride > 0 &&
-         (uint64_t)count <= (PTRDIFF_MAX - sizeof(Cell)) / (uint64_t)stride;
+  if (!osp_ffi_positive(count) || !osp_ffi_positive(stride)) return 0;
+  return osp_ffi_span_ok(count, (int64_t)((PTRDIFF_MAX - sizeof(Cell)) / (uint64_t)stride));
 }
 
 void *osp_ffi_allocate(int64_t count, int64_t stride, const void *initial) {
@@ -45,11 +46,6 @@ void *osp_ffi_allocate(int64_t count, int64_t stride, const void *initial) {
   cells = cell;
   unlock_cells();
   return cell->data;
-}
-
-// The same predicate guards registered cells and live C arrays.
-static int osp_ffi_index_ok(int64_t index, int64_t count) {
-  return index >= 0 && index < count;
 }
 
 static void *element(Cell *cell, int64_t index, int64_t stride) {
@@ -78,9 +74,9 @@ int64_t osp_ffi_write(void *base, int64_t index, int64_t stride, const void *val
 // An external C array must remain live for the call. A caller-supplied
 // bound may narrow a runtime allocation, never enlarge or reinterpret it.
 int64_t osp_ffi_borrow(const void *base, int64_t count, int64_t index, int64_t stride, void *out) {
-  if (!base || !out || !osp_ffi_index_ok(index, count) || !valid_span(count, stride)) return 0;
+  if (!base || !out || !valid_span(count, stride) || !osp_ffi_index_ok(index, count)) return 0;
   size_t bytes = (size_t)count * (size_t)stride;
-  if ((uintptr_t)base > UINTPTR_MAX - bytes) return 0;
+  if (!osp_ffi_address_ok((uintptr_t)base, UINTPTR_MAX - bytes)) return 0;
   lock_cells();
   Cell *cell = *lookup(base);
   int ok = !cell || (cell->stride == stride && count <= cell->count);
