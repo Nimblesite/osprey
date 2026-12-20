@@ -1,0 +1,1 @@
+8:0: Extern `take_bad` cannot pass or return record `BadRecord` by value because field `name` has type `string`, which is not a C value field. Use fixed-width numbers, `bool`, `Ptr`, or C-layout records, or pass `Ptr`.
