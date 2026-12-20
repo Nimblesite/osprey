@@ -13,7 +13,7 @@ description: Drives the current branch to a live Osprey release — one captain,
 
 🛑 **Don't stop until the release is live and verified.** Red CI, a failed review or a broken publish is the next fix.
 
-🛑 **ILLEGAL release:** one shipping a known regression, or whose `/release-review` against the previous tag was skipped, partial, or run on any commit but the one tagged.
+🛑 **ILLEGAL release:** one shipping a known regression, or whose `/release-review` against the previous tag was skipped, partial, or run on any commit but the one tagged. Also illegal: tagging past a reviewer's open `FAIL`/`BLOCK` or an unfinished assigned review. Only the agent that raised a `BLOCK` clears it, on TMC; the captain ❌ self-clears, and a silent reviewer is pinged and replaced, never skipped.
 
 ## 🛑 Hard rules (broken → fix it at once, keep going, list it in the report)
 
