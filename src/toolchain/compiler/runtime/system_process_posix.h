@@ -83,26 +83,36 @@ static int64_t process_status_code(const ProcessResult *proc, int status) {
                                  signaled ? WTERMSIG(status) : 0, proc->exit_code);
 }
 
-// The shell has exited but is not reaped yet. Caller holds proc->mutex, so the
-// monitor cannot reap it between this look and the caller's decision.
-static bool process_leader_exited(pid_t pid) {
+// 1 when the shell has exited unreaped, -1 when it is no child of ours any
+// more (the host reaped it), 0 while it runs or the look was interrupted.
+static int process_leader_look(pid_t pid) {
   siginfo_t info;
   memset(&info, 0, sizeof(info));
-  return waitid(P_PID, pid, &info, WEXITED | WNOHANG | WNOWAIT) == 0 && info.si_pid == pid;
+  if (waitid(P_PID, pid, &info, WEXITED | WNOHANG | WNOWAIT) != 0)
+    return errno == ECHILD ? -1 : 0;
+  return info.si_pid == pid;
 }
+
+// The shell has exited but is not reaped yet. Caller holds proc->mutex, so the
+// monitor cannot reap it between this look and the caller's decision.
+static bool process_leader_exited(pid_t pid) { return process_leader_look(pid) == 1; }
 
 // The reap happens under the record's mutex, as kill_process's signal does
 // [BUILTIN-PROCESS-KILL]: while is_running holds under that mutex the shell is
 // unreaped, so its pid, which is also its process group id, cannot have been
 // reused by an unrelated process. Whatever the shell left running in its
 // group ends before the reap, so the tree never outlives its shell
-// [BUILTIN-PROCESS-ORPHANS].
+// [BUILTIN-PROCESS-ORPHANS]. Only a shell this look saw exit is reaped: one that exits after the look
+// waits for the next poll, so its group is always ended first. Reaping it
+// unseen let its leftovers outlive it (#787). ECHILD from the look means the
+// host reaped it already, and waitpid reports that.
 static void poll_process_exit(ProcessResult *proc) {
   int status;
   pthread_mutex_lock(&proc->mutex);
-  if (process_leader_exited(proc->pid))
+  int look = process_leader_look(proc->pid);
+  if (look == 1)
     (void)kill(-proc->pid, SIGKILL);
-  pid_t result = waitpid(proc->pid, &status, WNOHANG);
+  pid_t result = look != 0 ? waitpid(proc->pid, &status, WNOHANG) : 0;
   // ECHILD: the host reaped the child, so its status is unavailable.
   bool done = result > 0 || (result < 0 && errno != EINTR);
   if (done) {
