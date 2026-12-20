@@ -473,3 +473,20 @@ fn dart_classes_named_like_their_module_resolve_from_sibling_modules(
         "21.0\n2 25.0 22.5 null\n",
     )
 }
+
+/// A user declaration of `print` shadows dart:core's output function [FLAVOR-DART-SHOW].
+#[test]
+fn a_user_print_function_receives_its_declared_argument_type() {
+    assert_flavored_output(
+        "dart_print_shadow",
+        "dart",
+        r"
+int print(int value) => value + 1;
+
+void main() {
+  print(5);
+}
+",
+        "",
+    );
+}
