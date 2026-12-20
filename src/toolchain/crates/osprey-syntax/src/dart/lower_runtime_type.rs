@@ -79,20 +79,22 @@ impl ProjectIndex {
         };
         if !matches!(target, DartType::Named { .. })
             || self.vtable_family(name).as_deref() != Some(root)
-            || !closed_avoiding(self, source, shadowed)
-            || (!closed_avoiding(self, target, shadowed)
-                && !top_or_shadowed_generic(self, target, shadowed))
         {
             return false;
         }
         // Both views are the family root: one record layout, whatever type
-        // arguments each instantiates it with.
-        let source_view = self.instantiated_supertype(source, root);
-        let target_view = self.instantiated_supertype(target, root);
-        matches!((source_view, target_view), (
-            Some(DartType::Named { name: source, .. }),
-            Some(DartType::Named { name: target, .. }),
-        ) if source == target)
+        // arguments each instantiates it with. Only the views must resolve:
+        // a generic subclass's own type arguments (`Box<T>` extends
+        // `Animation<double>`) never reach the record (#755).
+        let (Some(source_view), Some(target_view)) = (
+            self.instantiated_supertype(source, root),
+            self.instantiated_supertype(target, root),
+        ) else {
+            return false;
+        };
+        closed_avoiding(self, &source_view, shadowed)
+            && (closed_avoiding(self, &target_view, shadowed)
+                || top_or_shadowed_generic(self, target, shadowed))
     }
 
     /// Whether `source` and `target` instantiate the family root alike.

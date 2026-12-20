@@ -252,7 +252,17 @@ pub(super) const THROW_EFFECT: &str = "dart_core::Errors::DartThrow";
 
 /// The function a `throw` calls: it performs [`THROW_EFFECT`], which no
 /// handler resumes, so no path through it returns and it stands in for any type.
-const RAISE_PATH: [&str; 3] = ["dart_core", "Errors", "raise"];
+pub(super) const RAISE_PATH: [&str; 3] = ["dart_core", "Errors", "raise"];
+
+/// Whether `expr` calls `raise`: no path through it returns, so a member
+/// access on such a receiver never runs and the call stands for the whole
+/// expression (#755).
+pub(super) fn is_raise(expr: &Expr) -> bool {
+    let Expr::Call { function, .. } = expr else {
+        return false;
+    };
+    matches!(function.as_ref(), Expr::Path(path) if path.segments.iter().map(String::as_str).eq(RAISE_PATH))
+}
 
 /// The namespace declaring [`THROW_EFFECT`], emitted once per program.
 const CORE_SOURCE: &str = "namespace dart_core;\n\nmodule Errors {\n    \

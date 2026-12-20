@@ -401,6 +401,11 @@ impl Lowerer<'_> {
         {
             return Some(mapped);
         }
+        if let DartExpr::Call { args, .. } = expression
+            && let Some(ret) = self.generic_call_return_type(callee, type_args, args)
+        {
+            return Some(ret);
+        }
         if let DartExpr::Field { target, field } = callee
             && let Some(ret) = self.method_call_type_hint(target, field, type_args, pos)
         {
@@ -412,6 +417,31 @@ impl Lowerer<'_> {
             return Some(ret);
         }
         self.constructor_type(expression)
+    }
+
+    /// What a call to a family's generic method answers: its return type at the
+    /// type arguments the call fixes ([FLAVOR-DART-GENERIC-VTABLE-METHODS]).
+    fn generic_call_return_type(
+        &self,
+        callee: &DartExpr,
+        type_args: &[DartType],
+        args: &[super::ast::DartArg],
+    ) -> Option<DartType> {
+        let DartExpr::Field { target, field } = callee else {
+            return None;
+        };
+        let (_, method) = self.family_generic_method(target, field)?;
+        let instantiation = self.generic_instantiation(&method, type_args, args).ok()?;
+        let map: BTreeMap<String, DartType> = method
+            .type_params
+            .iter()
+            .cloned()
+            .zip(instantiation)
+            .collect();
+        method
+            .return_type
+            .as_ref()
+            .map(|ret| substitute_type(ret, &map))
     }
 
     /// `xs.map(f)` on a list: a list of what `f` answers (#733).

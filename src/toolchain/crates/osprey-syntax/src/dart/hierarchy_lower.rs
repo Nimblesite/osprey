@@ -184,6 +184,13 @@ impl Lowerer<'_> {
             );
         }
         for method in &vbase.methods {
+            if !method.type_params.is_empty() {
+                // A generic method: one field per instantiation its call sites fix.
+                fields.extend(self.project.map_or_else(Vec::new, |index| {
+                    index.generic_slot_fields(&class.name, method)
+                }));
+                continue;
+            }
             fields.push(TypeField {
                 name: method.name.clone(),
                 ty: method_fn_type_string(method),
@@ -640,6 +647,13 @@ fn vtable_ctor_fns(
     ctor_fields.extend(slots);
     for method in methods {
         let impl_method = impl_methods.iter().find(|m| m.name == method.name);
+        if !method.type_params.is_empty() {
+            let slots = project.map_or_else(Vec::new, |index| {
+                index.generic_slot_assignments(&class.name, method, impl_method)
+            });
+            ctor_fields.extend(slots);
+            continue;
+        }
         ctor_fields.push(FieldAssignment {
             name: method.name.clone(),
             value: method_closure_expr(&class.name, method, impl_method),

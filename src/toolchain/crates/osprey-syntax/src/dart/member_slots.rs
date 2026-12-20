@@ -283,7 +283,7 @@ impl ProjectIndex {
     /// `ty` expanded for `root`'s module: typedefs expanded, non-generic vtable
     /// family members written as their family root, raw generic classes padded,
     /// and cross-module public classes qualified as `ns::Module::Name`.
-    fn resolve_slot_type(&self, root: &str, ty: &DartType, depth: usize) -> DartType {
+    pub(super) fn resolve_slot_type(&self, root: &str, ty: &DartType, depth: usize) -> DartType {
         match super::lower::awaited(ty) {
             DartType::Named { name, args, pos } => {
                 if matches!(name.as_str(), "Future" | "FutureOr" | "SynchronousFuture") {

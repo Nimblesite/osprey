@@ -21,6 +21,8 @@ mod erased_tests;
 mod exceptions;
 #[path = "dart_flavor/fresh_cascade.rs"]
 mod fresh_cascade;
+#[path = "dart_flavor/generic_vtable.rs"]
+mod generic_vtable;
 #[path = "dart_flavor/imperative.rs"]
 mod imperative;
 #[path = "dart_flavor/mutable_store.rs"]

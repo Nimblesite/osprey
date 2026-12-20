@@ -34,6 +34,8 @@ Vtable constructors preserve concrete generic superclass arguments across interm
 
 Generic concrete vtable aliases, constructors, and captured receivers now retain the class parameters. Explicit and inferred constructor arguments and a generic redirecting factory produced the same output as stock Dart on GC and ARC. The compiler rejected a string passed to an explicit `int` constructor. Runtime witnesses for those constructed arguments remain open.
 
+A vtable base's generic method is held one slot per type-argument tuple its call sites fix, explicit or inferred from the arguments' static types ([FLAVOR-DART-GENERIC-VTABLE-METHODS], #755). `Fixed(21.0).drive(Doubler())` prints `42.0` and a sibling instantiation's `this as Animation<double>` throws Dart's cast error under GC and ARC; a call at an enclosing type parameter, or one whose type argument only a lambda's body fixes, is rejected with that reason. A generic subclass's cast to the closed instantiation it declares needs no runtime check, and a cast that always fails stands for the member access on it.
+
 ## Dart static types and `Object`/`dynamic` [FLAVOR-DART-STATIC-TYPES]
 
 Osprey has no universal type and the AST may not change, so the Dart frontend must know each expression's Dart static type, as Dart's own front end does.

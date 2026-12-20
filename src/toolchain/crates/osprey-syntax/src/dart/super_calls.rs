@@ -5,7 +5,7 @@
 //! call to `X_k`. `super.k(…)` inside a body written in class `Y` runs the
 //! nearest ancestor `Z` of `Y` that implements `k`; that body is lowered once
 //! more against `X`'s receiver as `X__super_Z_k`.
-use super::ast::{DartArg, DartExpr, DartFn};
+use super::ast::{DartArg, DartExpr, DartFn, DartType};
 use super::hierarchy::ProjectIndex;
 use super::lower::Lowerer;
 use osprey_ast::{Expr, Position};
@@ -171,7 +171,7 @@ impl Lowerer<'_> {
     pub(super) fn lower_self_call(
         &mut self,
         callee: &DartExpr,
-        type_args: &[super::ast::DartType],
+        type_args: &[DartType],
         args: &[DartArg],
         pos: Position,
     ) -> Option<Expr> {
@@ -188,11 +188,8 @@ impl Lowerer<'_> {
                 .and_then(|(_, c)| c.methods.iter().find(|m| !m.is_static && m.name == method))
                 .map_or(0, |m| m.type_params.len());
             if limit > 0 {
-                let targs = type_args
-                    .iter()
-                    .take(limit)
-                    .map(|t| self.lower_type(t))
-                    .collect();
+                let mut targs = self.copy_class_type_args();
+                targs.extend(type_args.iter().take(limit).map(|t| self.lower_type(t)));
                 func = Expr::TypeApply {
                     function: Box::new(func),
                     type_args: targs,
@@ -207,6 +204,29 @@ impl Lowerer<'_> {
         })
     }
 
+    /// A family method copy lists its class's type parameters before the
+    /// method's own, so an explicit call instantiates those first.
+    fn copy_class_type_args(&self) -> Vec<osprey_ast::TypeExpr> {
+        let class = self
+            .self_dispatch
+            .as_ref()
+            .filter(|dispatch| !dispatch.is_plain())
+            .and_then(|dispatch| self.project.and_then(|p| p.classes.get(dispatch.class())));
+        class.map_or_else(Vec::new, |(_, class)| {
+            class
+                .type_params
+                .iter()
+                .map(|name| {
+                    self.lower_type(&DartType::Named {
+                        name: name.clone(),
+                        args: Vec::new(),
+                        pos: Position::default(),
+                    })
+                })
+                .collect()
+        })
+    }
+
     /// Arguments of `target.method(…)` in the declared order with defaults
     /// filled, when `target`'s declared class implements `method`; a vtable
     /// slot takes every parameter positionally.
@@ -218,9 +238,9 @@ impl Lowerer<'_> {
         pos: Position,
     ) -> (Vec<Expr>, Vec<osprey_ast::NamedArgument>) {
         let declared = match self.expression_type_hint(target) {
-            Some(super::ast::DartType::Named { name, .. }) => Some(name),
-            Some(super::ast::DartType::Nullable(inner)) => match *inner {
-                super::ast::DartType::Named { name, .. } => Some(name),
+            Some(DartType::Named { name, .. }) => Some(name),
+            Some(DartType::Nullable(inner)) => match *inner {
+                DartType::Named { name, .. } => Some(name),
                 _ => None,
             },
             _ => None,
