@@ -2,6 +2,8 @@
 # [PERF-AUDIO-GATE] (#565) Time the real-time audio cases against their `cc -O2` twins and fail
 # when Osprey is slower than a recorded ceiling. Osprey's target is 80% of C's speed, so a
 # time ratio of 1.25; audio-ratios.txt holds each case's ceiling and only goes down.
+# The twin is built with -ffp-contract=off: Osprey never fuses a multiply and an add
+# (docs/specs/language/0004-TypeSystem.md), so the C that computes the same numbers does not either.
 #
 # Usage: audio_gate.sh [--record]
 #   --record  lower each ceiling to today's ratio plus the noise margin.
@@ -29,14 +31,14 @@ time_one() {
   mean_ms "$bin.csv"
 }
 
-report=("# Audio performance against C" "" "Time ratio = Osprey / \`cc -O2\`. Target: 1.25 (80% of C's speed). \`$("$OSP" --version | head -1)\`." ""
+report=("# Audio performance against C" "" "Time ratio = Osprey / \`cc -O2 -ffp-contract=off\`. Target: 1.25 (80% of C's speed). \`$("$OSP" --version | head -1)\`." ""
         "| Case | Backend | C ms | Osprey ms | Ratio | Ceiling |" "|---|---|---:|---:|---:|---:|")
 failed=0
 recorded=()
 for case in $CASES; do
   dir=$BENCHDIR/cases/$case
   expected=$(<"$dir/expected.txt")
-  cc -O2 -o "$WORK/$case-c" "$dir/$case.c"
+  cc -O2 -ffp-contract=off -o "$WORK/$case-c" "$dir/$case.c"
   c_ms=$(time_one "$WORK/$case-c" "$expected")
   for backend in $BACKENDS; do
     "$OSP" "$dir/$case.osp" --compile --quiet --no-warnings --memory=$backend -o "$WORK/$case-$backend"
