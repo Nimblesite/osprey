@@ -49,16 +49,18 @@ const unsigned char *osprey_list_byte_data(const OspreyList *list) {
   return (const unsigned char *)list->root + list->offset;
 }
 
-/* Arbitrary List<int> inserts can exceed a byte. Widen once, leaving the
- * packed source and any other views of it unchanged. */
+/* Arbitrary List<int> inserts can exceed a byte. Widen directly into a fresh
+ * trie header so append_of/prepend_of keep a direct allocator origin. */
 static OspreyList *widen_insert(OspreyList *list, int64_t value, int prepend) {
   const unsigned char *bytes = osprey_list_byte_data(list);
-  OspreyList *result = NULL, *made = NULL;
-  if (prepend) result = osprey_list_append_of(NULL, value, 0);
-  for (int64_t i = 0; i < list->length; i++) {
-    result = osprey_list_append_take_owned(result, bytes[i], 0, &made);
-  }
-  return prepend ? result : osprey_list_append_take_owned(result, value, 0, &made);
+  OspreyListBuilder b = {0};
+  if (prepend) builder_push_inline(&b, value, 0);
+  for (int64_t i = 0; i < list->length; i++) builder_push_inline(&b, bytes[i], 0);
+  if (!prepend) builder_push_inline(&b, value, 0);
+  OspreyList *fresh =
+      alloc_list(b.length, b.shift, b.tail_count, b.root, b.tail, 0, 0, NULL);
+  osp_list_set_own(fresh, OSP_LIST_OWN_SPINE);
+  return fresh;
 }
 
 int64_t osprey_list_length(OspreyList *l) { return l ? l->length : 0; }

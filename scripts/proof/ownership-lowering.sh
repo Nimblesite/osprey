@@ -83,7 +83,7 @@ done
 # A valid alias return must reach the theorem and fail there.
 awk '
   /^OspreyList \*osprey_list_append_of\(/ {inside=1}
-  inside && /return alloc_list\(1, 0, 1,/ {print "    return l;"; changed++; inside=0; next}
+  inside && /return fresh;/ {print "    return l;"; changed++; inside=0; next}
   {print}
   END {if (changed != 1) exit 1}
 ' "$runtime/list_runtime.c" > "$out/mutations/alias.c"

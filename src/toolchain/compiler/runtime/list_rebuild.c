@@ -32,70 +32,12 @@ OspreyListBuilder *osprey_list_builder_new_of(int em) {
   return b;
 }
 
-/* Stack a fresh root over the builder's root and its full tail chunk. Unlike
-   grow_root this MOVES both builder references into the new node. */
-static void builder_grow_root(OspreyListBuilder *b) {
-  OspreyListNode *new_path = wrap_path(b->tail, b->shift);
-  OspreyListNode *new_root = alloc_node(NODE_PTRS_LAYOUT);
-  new_root->slots[0] = (int64_t)(uintptr_t)b->root;
-  new_root->slots[1] = (int64_t)(uintptr_t)new_path;
-  b->root = new_root;
-  b->shift += OSPREY_LIST_BITS;
-}
-
-/* Insert `tail_node` in place into the builder's exclusively-owned internal
-   trie nodes, avoiding path-copying and retain/release churn while building. */
-static void builder_insert_tail(int32_t level, OspreyListNode *parent,
-                                OspreyListNode *tail_node,
-                                int64_t in_tree_count) {
-  int32_t sub = (int32_t)(((in_tree_count - 1) >> level) & OSPREY_LIST_MASK);
-  if (level == OSPREY_LIST_BITS) {
-    parent->slots[sub] = (int64_t)(uintptr_t)tail_node;
-    return;
-  }
-  OspreyListNode *child = as_node_ptr(parent->slots[sub]);
-  if (child != NULL) {
-    builder_insert_tail(level - OSPREY_LIST_BITS, child, tail_node,
-                        in_tree_count);
-  } else {
-    OspreyListNode *wrapped = wrap_path(tail_node, level - OSPREY_LIST_BITS);
-    parent->slots[sub] = (int64_t)(uintptr_t)wrapped;
-  }
-}
-
-/* The builder is a transient it alone owns, so every branch MOVES its root and
-   tail references in place without path-copying. */
-static void builder_push_tail_to_tree(OspreyListBuilder *b) {
-  int64_t in_tree = b->length - (int64_t)b->tail_count;
-  int64_t capacity_at_shift = (int64_t)1 << (b->shift + OSPREY_LIST_BITS);
-  if (b->root == NULL) {
-    b->root = b->tail;
-    b->shift = 0;
-  } else if (in_tree + OSPREY_LIST_BRANCH > capacity_at_shift) {
-    builder_grow_root(b);
-  } else {
-    builder_insert_tail(b->shift, b->root, b->tail, in_tree + OSPREY_LIST_BRANCH);
-  }
-  b->tail = NULL;
-  b->tail_count = 0;
-}
-
 /* TRANSFERS `v`. Every leaf the builder allocates is minted here, so latching
  * the element kind on each push keeps them all stamped alike — which lets a
  * caller that only learns the element type inside its loop (mapList) still
  * build a correctly walked list. */
 void osprey_list_builder_push_of(OspreyListBuilder *b, int64_t v, int em) {
-  b->elem_managed = em;
-  if (b->tail == NULL || b->tail_count == OSPREY_LIST_BRANCH) {
-    if (b->tail != NULL) {
-      builder_push_tail_to_tree(b);
-    }
-    b->tail = alloc_node(node_layout(0, em));
-    b->tail_count = 0;
-  }
-  b->tail->slots[b->tail_count] = v;
-  b->tail_count++;
-  b->length++;
+  builder_push_inline(b, v, em);
 }
 
 /* Push an element BORROWED from another container: the source keeps its
