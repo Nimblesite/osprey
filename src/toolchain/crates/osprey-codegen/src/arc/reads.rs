@@ -296,8 +296,7 @@ impl Reads<'_> {
         let lists = self
             .cg
             .filter(|_| self.builtins)
-            .map(|cg| scalar_before_lists(cg, value, &tails))
-            .unwrap_or_default();
+            .map_or_else(Vec::new, |cg| scalar_before_lists(cg, value, &tails));
         let mark = self.growing.len();
         self.growing.extend(lists);
         self.visit(value);

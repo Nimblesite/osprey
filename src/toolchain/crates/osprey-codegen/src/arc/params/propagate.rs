@@ -29,7 +29,9 @@ pub(super) fn yields_some(e: &Expr, found: &dyn Fn(&Expr) -> bool) -> bool {
                 Some(Expr::Identifier(callee)) if callee == "fold" || callee == "foldList"
             ) =>
         {
-            arguments.get(1).is_some_and(|seed| yields_some(seed, found))
+            arguments
+                .get(1)
+                .is_some_and(|seed| yields_some(seed, found))
         }
         _ => found(e),
     }
@@ -68,8 +70,8 @@ fn propagate_fn(cg: &mut Codegen, statement: &Stmt, values: &BTreeSet<String>) -
         .cloned()
         .unwrap_or_else(|| vec![false; parameters.len()]);
     let mut next = current.clone();
-    for (index, p) in parameters.iter().enumerate() {
-        if !next[index]
+    for (slot, p) in next.iter_mut().zip(parameters) {
+        if !*slot
             && passes_to_owned(
                 AstNode::Expression(body),
                 &p.name,
@@ -77,7 +79,7 @@ fn propagate_fn(cg: &mut Codegen, statement: &Stmt, values: &BTreeSet<String>) -
             )
             && !rebinds(AstNode::Expression(body), &p.name)
         {
-            next[index] = true;
+            *slot = true;
         }
     }
     if next == current {

@@ -78,15 +78,10 @@ pub(crate) fn with_append_fold_acc<T>(
         af.acc_operand = Some(acc.to_owned());
     }
     let out = step(cg);
-    let cursors = cg
-        .tail
-        .append_fold
-        .as_mut()
-        .map(|af| {
-            af.acc_operand = None;
-            std::mem::take(&mut af.cursors)
-        })
-        .unwrap_or_default();
+    let cursors = cg.tail.append_fold.as_mut().map_or_else(Vec::new, |af| {
+        af.acc_operand = None;
+        std::mem::take(&mut af.cursors)
+    });
     (out, cursors)
 }
 

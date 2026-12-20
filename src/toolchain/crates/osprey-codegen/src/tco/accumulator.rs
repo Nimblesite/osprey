@@ -192,7 +192,9 @@ impl Versions<'_> {
                 statements,
                 value: Some(tail),
                 ..
-            } => self.in_block(statements, tail, |this, e| this.next_version(e, must_insert)),
+            } => self.in_block(statements, tail, |this, e| {
+                this.next_version(e, must_insert)
+            }),
             _ => false,
         }
     }

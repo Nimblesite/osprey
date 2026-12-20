@@ -352,7 +352,9 @@ fn fold(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
 fn fold_range(cg: &mut Codegen, source: &Expr, args: &[Expr]) -> Result<Value> {
     let range = gen_expr(cg, source)?;
     fold_body(cg, args, |cg, acc, tmpl, combine| {
-        each_range_elem(cg, &range, |cg, elem| acc_step(cg, acc, tmpl, combine, elem))
+        each_range_elem(cg, &range, |cg, elem| {
+            acc_step(cg, acc, tmpl, combine, elem)
+        })
     })
 }
 
@@ -365,12 +367,9 @@ pub(crate) fn list_arg(cg: &mut Codegen, args: &[Expr], i: usize) -> Result<Valu
     crate::cast::coerce_to(cg, v, LType::Ptr)
 }
 
-/// Walk a runtime list with a counted loop, running `body` on each element
-/// inside its own ARC region so per-iteration values drop before the back-edge
-/// [GC-ARC-PERCEUS]. The body sees the ELEMENT, not the storage word — a
-/// `List<float>` printed IEEE-754 bits before that distinction existed
-/// ([`crate::collections::LIST_TAG`]) — plus the loop itself, for a combinator
-/// that needs the raw word.
+/// Walk a runtime list with a counted loop, running `body` inside its own ARC
+/// region [GC-ARC-PERCEUS]. `body` sees the typed ELEMENT ([`crate::collections::LIST_TAG`])
+/// plus the loop handle for combinators that need the raw word.
 pub(crate) fn each_list_elem(
     cg: &mut Codegen,
     l: &Value,

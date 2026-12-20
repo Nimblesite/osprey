@@ -92,6 +92,12 @@ fn append_only_fold_reads_accumulator_via_invalidated_cursor() {
     let body = function_body(&ir, "define internal i8* @copied(");
     assert_calls(&body, "@osprey_list_read_chunk(", 1);
     assert_calls(&body, "@osprey_list_try_get(", 0);
-    assert!(body.contains("icmp eq i8* "), "expected pointer equality check:\n{body}");
-    assert!(body.contains(", i64 0\n"), "expected cursor count invalidation:\n{body}");
+    assert!(
+        body.contains("icmp eq i8* "),
+        "expected pointer equality check:\n{body}"
+    );
+    assert!(
+        body.contains(", i64 0\n"),
+        "expected cursor count invalidation:\n{body}"
+    );
 }
