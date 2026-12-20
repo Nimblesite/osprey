@@ -42,11 +42,9 @@ fn main() = {
     let f = biquad(samples, 0.2, 0.5, zero)
     let again = biquad(samples, 0.1, 0.25, f)
     let none = biquad(listDrop(samples, 4000), 0.2, 0.5, Filter { x1: 1.5, x2: 2.5, y1: 3.5, y2: 4.5, sum: 5.5 })
-    print("biquad ${round(f.sum * 1000.0)} ${round(f.y1 * 1000000.0)} | ${round(again.sum * 1000.0)} ${round(again.x2 * 1000.0)} | ${none.x1} ${none.x2} ${none.y1} ${none.y2} ${none.sum}")
     let s = stats(1000, 3)
     let empty = stats(0, 3)
     let deep = stats(2000000, 1)
-    print("stats ${s.count} ${s.total} ${s.peak} | ${empty.count} ${empty.total} ${empty.peak} | ${deep.count} ${deep.peak}")
     let g = grid(7, 9)
-    print("grid ${g.count} ${g.total} ${g.peak}")
+    print("biquad ${round(f.sum * 1000.0)} ${round(f.y1 * 1000000.0)} | ${round(again.sum * 1000.0)} ${round(again.x2 * 1000.0)} | ${none.x1} ${none.x2} ${none.y1} ${none.y2} ${none.sum}\nstats ${s.count} ${s.total} ${s.peak} | ${empty.count} ${empty.total} ${empty.peak} | ${deep.count} ${deep.peak}\ngrid ${g.count} ${g.total} ${g.peak}")
 }

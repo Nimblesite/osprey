@@ -92,6 +92,19 @@ fn propagate_fn(cg: &mut Codegen, statement: &Stmt, values: &BTreeSet<String>) -
 fn passes_to_owned(node: AstNode<'_>, name: &str, owned: &OwnedParameters) -> bool {
     let here = match node {
         AstNode::Expression(Expr::Lambda { .. }) => return false,
+        // A curried head `f(a)` applied at once (`f(a)(b)`, ML's `f a b`) only
+        // builds the closure the outer call runs, so it reads like the flat
+        // call `f(a, b)`: `a` is not handed on through `f`'s owned slot.
+        AstNode::Expression(Expr::Call {
+            function,
+            arguments,
+            ..
+        }) if matches!(function.as_ref(), Expr::Call { .. }) => {
+            return curried_head_passes(function, name, owned)
+                || arguments
+                    .iter()
+                    .any(|arg| passes_to_owned(AstNode::Expression(arg), name, owned));
+        }
         AstNode::Expression(Expr::Call {
             function,
             arguments,
@@ -112,4 +125,21 @@ fn passes_to_owned(node: AstNode<'_>, name: &str, owned: &OwnedParameters) -> bo
     let mut below = false;
     node.for_each_child(|child| below = below || passes_to_owned(child, name, owned));
     here || below
+}
+
+/// [`passes_to_owned`] below a curried head: its own arguments are searched,
+/// but the head call itself never counts as a hand-off.
+fn curried_head_passes(head: &Expr, name: &str, owned: &OwnedParameters) -> bool {
+    let Expr::Call {
+        function,
+        arguments,
+        ..
+    } = head
+    else {
+        return passes_to_owned(AstNode::Expression(head), name, owned);
+    };
+    curried_head_passes(function, name, owned)
+        || arguments
+            .iter()
+            .any(|arg| passes_to_owned(AstNode::Expression(arg), name, owned))
 }
