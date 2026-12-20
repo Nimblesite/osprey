@@ -11,31 +11,22 @@ use crate::llty::{LType, Value};
 use osprey_ast::{AstNode, Expr, Program, Stmt};
 use std::collections::{BTreeMap, BTreeSet};
 
+#[path = "params/propagate.rs"]
+mod propagate;
+
 /// For each function that owns any, which of its parameters it owns.
 pub(crate) type OwnedParameters = BTreeMap<String, Vec<bool>>;
 
-/// Whether some expression `e` can evaluate to, through blocks and the arms
-/// of a `match`, satisfies `found`.
-fn yields_some(e: &Expr, found: &dyn Fn(&Expr) -> bool) -> bool {
-    match e {
-        Expr::Block {
-            value: Some(tail), ..
-        } => yields_some(tail, found),
-        Expr::Match { arms, .. } => arms.iter().any(|arm| yields_some(&arm.body, found)),
-        _ => found(e),
-    }
-}
-
 /// Whether `e` can evaluate to the binding `name` itself.
 fn yields(e: &Expr, name: &str) -> bool {
-    yields_some(e, &|tail| is_named(tail, name))
+    propagate::yields_some(e, &|tail| is_named(tail, name))
 }
 
 /// Whether `e` can evaluate to a closure that captures the binding `name`: the
 /// closure leaves the function, so it must own what it captured and the
 /// parameter is taken by move [MEM-OWNERSHIP-STATIC-CLOSURES].
 fn yields_closure_over(e: &Expr, name: &str) -> bool {
-    yields_some(e, &|tail| {
+    propagate::yields_some(e, &|tail| {
         let mut free = BTreeSet::new();
         osprey_ast::freevars::free_idents(tail, &mut free);
         matches!(tail, Expr::Lambda { .. }) && free.contains(name)
@@ -353,6 +344,7 @@ pub(crate) fn infer(cg: &mut Codegen, program: &Program) {
             drop(cg.ownership.owned_parameters.insert(name.clone(), owned));
         }
     }
+    propagate::propagate(cg, program, &values);
 }
 
 /// The parameters `function` owns: an instantiation of a generic function owns

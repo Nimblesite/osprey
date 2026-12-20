@@ -23,6 +23,15 @@ pub(crate) struct TailState {
     pub(crate) arm_position: bool,
     pub(crate) jumped: bool,
     pub(crate) owned_inserts: super::accumulator::OwnedInserts,
+    pub(crate) append_fold: Option<super::accumulator::AppendFold>,
+}
+
+impl TailState {
+    pub(crate) fn is_append_fold_acc(&self, operand: &str) -> bool {
+        self.append_fold
+            .as_ref()
+            .is_some_and(|af| af.acc_operand.as_deref() == Some(operand))
+    }
 }
 
 /// One varying parameter slot allocated in the function entry block.
@@ -197,6 +206,7 @@ fn enter_loop_header(
         arm_position: false,
         jumped: false,
         owned_inserts: std::mem::take(&mut cg.tail.owned_inserts),
+        append_fold: None,
     };
     state
 }

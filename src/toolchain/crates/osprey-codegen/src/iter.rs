@@ -294,27 +294,30 @@ pub(crate) fn acc_step(
     elem: Value,
 ) -> Result<()> {
     let acc_val = load_acc(cg, acc, tmpl, true);
-    let new = callback::invoke_fold_step(cg, combine, acc_val, elem)?;
-    let new = match tmpl.result_inner {
-        Some(inner) if new.result_inner.is_some() => {
-            crate::result::repack_to_inner(cg, new, inner)?
+    let prev = acc_val.operand.clone();
+    let (res, cursors) = crate::list_cursor::with_append_fold_acc(cg, &prev, |cg| {
+        callback::invoke_fold_step(cg, combine, acc_val, elem)
+    });
+    let new = match (tmpl.result_inner, res?) {
+        (Some(inner), v) if v.result_inner.is_some() => {
+            crate::result::repack_to_inner(cg, v, inner)?
         }
-        Some(inner) => crate::result::make_ok(cg, new, inner)?,
-        None => crate::cast::coerce_to(cg, new, tmpl.ty)?,
+        (Some(inner), v) => crate::result::make_ok(cg, v, inner)?,
+        (None, v) => crate::cast::coerce_to(cg, v, tmpl.ty)?,
     };
     if new.ty.is_managed_ptr() {
         crate::arc::transfer_iteration_or_retain(cg, &new);
         let ptr = crate::arc::as_i8ptr(cg, &new);
+        crate::list_cursor::invalidate_if_changed(cg, &prev, &ptr, &cursors);
         cg.emit(format!("store i8* {ptr}, i8** {acc}"));
     } else {
-        let new = box_to_i64(cg, new);
-        cg.emit(format!("store i64 {}, i64* {acc}", new.operand));
+        let op = box_to_i64(cg, new).operand;
+        cg.emit(format!("store i64 {op}, i64* {acc}"));
     }
     Ok(())
 }
 
-/// Read the final accumulator value back at its real type and transfer its
-/// surviving +1 ownership out of the accumulator slot [GC-ARC-PERCEUS].
+/// Read the final accumulator value back and transfer its +1 ownership out [GC-ARC-PERCEUS].
 pub(crate) fn acc_result(cg: &mut Codegen, acc: &str, tmpl: &Value) -> Value {
     let v = load_acc(cg, acc, tmpl, false);
     if tmpl.ty.is_managed_ptr() {
@@ -329,8 +332,7 @@ fn fold_body(
     args: &[Expr],
     emit: impl FnOnce(&mut Codegen, &str, &Value, &Callback) -> Result<()>,
 ) -> Result<Value> {
-    let numeric = cg.expression_type.as_ref().and_then(seed_numeric);
-    let (acc, seed) = acc_init(cg, args, numeric)?;
+    let (acc, seed) = acc_init(cg, args, cg.expression_type.as_ref().and_then(seed_numeric))?;
     let initial = nth(args, 1)?;
     callback::with_step(cg, initial, nth(args, 2)?, |cg, function| {
         let combine = callback_of(cg, function)?;
@@ -350,9 +352,7 @@ fn fold(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
 fn fold_range(cg: &mut Codegen, source: &Expr, args: &[Expr]) -> Result<Value> {
     let range = gen_expr(cg, source)?;
     fold_body(cg, args, |cg, acc, tmpl, combine| {
-        each_range_elem(cg, &range, |cg, elem| {
-            acc_step(cg, acc, tmpl, combine, elem)
-        })
+        each_range_elem(cg, &range, |cg, elem| acc_step(cg, acc, tmpl, combine, elem))
     })
 }
 

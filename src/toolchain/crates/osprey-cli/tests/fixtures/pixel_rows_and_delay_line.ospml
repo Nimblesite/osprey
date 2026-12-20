@@ -1,4 +1,14 @@
 // [BUILTIN-LIST-APPEND] [BUILTIN-LIST-CONCAT] ML twin of pixel_rows_and_delay_line.osp.
+atByte (xs, idx) = listGet xs idx ?: 0
+packedPair (raw, idx) = satAdd (atByte (raw, idx)) (satMul (atByte (raw, satAdd idx 1)) 256)
+scanPacked (raw, n) = fold (range (0, n), [], \(out, i) => listAppend out (packedPair (raw, satMul i 2)))
+copied (bytes, dist, count) =
+    fold (range (0, count), bytes, \(so, _) => listAppend so (listGet so (satSub (length so) dist) ?: 0))
+coded (i, limit, bytes) = match i < 0 || length bytes > limit
+    true => bytes
+    false => match i < 40
+        true => coded (satAdd i 1, limit, listAppend bytes i)
+        false => copied (bytes, 33, 70)
 earlier (xs, distance) = listGet xs (satSub (length xs) distance) ?: 0
 nextByte (out, x, y) = match y == 0
     true => bitAnd (255, satAdd 1 (earlier (out, 1)))
@@ -15,3 +25,6 @@ dump (pixels 129)
 seed = block (0, 24000)
 dump (slide (seed, 300, 24000))
 dump seed
+inflated = coded (0, 500, [])
+dump inflated
+dump (scanPacked (inflated, 55))

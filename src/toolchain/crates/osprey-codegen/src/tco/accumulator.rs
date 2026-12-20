@@ -83,6 +83,14 @@ fn opaque(expr: &Expr) -> bool {
 /// insert's source expression. The loop's body outlives its lowering.
 pub(crate) type OwnedInserts = HashMap<usize, String>;
 
+/// Active single-append `fold` loop whose accumulator reads can safely use a
+/// chunk cursor invalidated whenever the header pointer changes (#619).
+#[derive(Default)]
+pub(crate) struct AppendFold {
+    pub(crate) acc_operand: Option<String>,
+    pub(crate) cursors: Vec<String>,
+}
+
 pub(crate) fn site(source: &Expr) -> usize {
     std::ptr::from_ref(source).addr()
 }
@@ -274,7 +282,7 @@ fn own(
     accumulator: &str,
     body: &Expr,
     recursion: Option<(&str, usize, usize)>,
-) -> Vec<usize> {
+) -> (Vec<usize>, bool) {
     let mut versions = Versions {
         cg,
         names: BTreeSet::from([accumulator.to_owned()]),
@@ -283,9 +291,10 @@ fn own(
         recursion,
     };
     if !versions.step(body) || versions.inserts.len() != 1 {
-        return Vec::new();
+        return (Vec::new(), false);
     }
-    remember(cg, versions.sites)
+    let append_only = versions.inserts.contains("append");
+    (remember(cg, versions.sites), append_only)
 }
 
 fn remember(cg: &mut Codegen, sites: Vec<usize>) -> Vec<usize> {
@@ -320,16 +329,22 @@ pub(crate) fn owning_fold<T>(
     combine: &Callback,
     emit: impl FnOnce(&mut Codegen) -> Result<T>,
 ) -> Result<T> {
-    let sites = match combine {
+    let (sites, append_only) = match combine {
         Callback::Lambda(parameters, body, ..) => own_fold(cg, seed, parameters, body),
         Callback::Closed(env, parameters, body, ..) => {
             crate::closure::within_env(cg, env, body, |cg| {
                 Ok(own_fold(cg, seed, parameters, body))
             })?
         }
-        _ => Vec::new(),
+        _ => (Vec::new(), false),
+    };
+    let prev_fold = if append_only && sites.len() == 1 {
+        cg.tail.append_fold.replace(AppendFold::default())
+    } else {
+        cg.tail.append_fold.take()
     };
     let emitted = emit(cg);
+    cg.tail.append_fold = prev_fold;
     for at in sites {
         drop(cg.tail.owned_inserts.remove(&at));
     }
@@ -338,7 +353,7 @@ pub(crate) fn owning_fold<T>(
 
 /// A direct fold insert may also read its input through helper functions
 /// whose parameters the view analysis proved cannot escape (#619).
-fn borrowing_insert(cg: &Codegen, params: &[Parameter], body: &Expr) -> Option<usize> {
+fn borrowing_insert(cg: &Codegen, params: &[Parameter], body: &Expr) -> Option<(usize, bool)> {
     let call = unwrap_block(body);
     let Expr::Call {
         arguments,
@@ -351,34 +366,41 @@ fn borrowing_insert(cg: &Codegen, params: &[Parameter], body: &Expr) -> Option<u
     let [source @ Expr::Identifier(name), element] = arguments.as_slice() else {
         return None;
     };
+    let callee = crate::expr::callee_name(call)?;
     if name != &params.first()?.name
         || !named_arguments.is_empty()
-        || !inserts(crate::expr::callee_name(call)?)
+        || !inserts(callee)
         || !builtins_stand(cg)
     {
         return None;
     }
-    crate::arc::fold_element_borrows(cg, element, name, params).then(|| site(source))
+    crate::arc::fold_element_borrows(cg, element, name, params)
+        .then(|| (site(source), callee == "listAppend"))
 }
 
-fn own_fold(cg: &mut Codegen, seed: &Expr, parameters: &[Parameter], body: &Expr) -> Vec<usize> {
+fn own_fold(
+    cg: &mut Codegen,
+    seed: &Expr,
+    parameters: &[Parameter],
+    body: &Expr,
+) -> (Vec<usize>, bool) {
     let names: BTreeSet<&str> = parameters.iter().map(|p| p.name.as_str()).collect();
     match parameters {
         [accumulator, ..]
             if names.len() == parameters.len() && !names.iter().any(|n| rebinds_builtin(n)) =>
         {
             if let Some(at) = record::source(cg, seed, parameters, body) {
-                return remember(cg, vec![at]);
+                return (remember(cg, vec![at]), false);
             }
-            let sites = own(cg, &accumulator.name, body, None);
+            let (sites, append_only) = own(cg, &accumulator.name, body, None);
             if sites.is_empty()
-                && let Some(at) = borrowing_insert(cg, parameters, body)
+                && let Some((at, is_append)) = borrowing_insert(cg, parameters, body)
             {
-                return remember(cg, vec![at]);
+                return (remember(cg, vec![at]), is_append);
             }
-            sites
+            (sites, append_only)
         }
-        _ => Vec::new(),
+        _ => (Vec::new(), false),
     }
 }
 

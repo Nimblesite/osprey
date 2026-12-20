@@ -12,6 +12,14 @@ impl Codegen {
         drop(self.open_loops.pop());
     }
 
+    pub(crate) fn in_open_loop(&self) -> bool {
+        !self.open_loops.is_empty()
+    }
+
+    pub(crate) fn current_loop_header(&self) -> Option<String> {
+        self.open_loops.last().cloned()
+    }
+
     /// The line of the branch that enters the loop headed by `header`: the first
     /// one, since every back edge is emitted inside the loop.
     fn loop_entry_line(&self, header: &str) -> Option<usize> {

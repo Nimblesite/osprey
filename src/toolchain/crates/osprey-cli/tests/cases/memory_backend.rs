@@ -320,16 +320,38 @@ fn checked_foreign_memory_refuses_invalid_signatures() {
 #[test]
 fn png_predictors_and_sliding_audio_preserve_every_sample() {
     let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let mut inflated: Vec<i32> = (0..40).collect();
+    for _ in 0..70 {
+        let prev = inflated[inflated.len() - 33];
+        inflated.push(prev);
+    }
+    let packed: Vec<i32> = (0..55)
+        .map(|i| inflated[i * 2] + inflated[i * 2 + 1] * 256)
+        .collect();
     for ext in ["osp", "ospml"] {
         let file = fixtures.join(format!("pixel_rows_and_delay_line.{ext}"));
         for mode in ["--memory=arc", "--memory=gc"] {
-            let out = super::run_file(&file, &["--run", "--quiet", mode]);
-            assert_eq!(out.code, Some(0), "{}", out.stderr);
+            let mut cmd = osprey();
+            let _ = cmd.arg(&file).args(["--run", "--quiet", mode]);
+            if mode == "--memory=arc" {
+                let _ = cmd.env("OSPREY_ARC_DEBUG", "1");
+            }
+            let out = super::finish(&mut cmd);
+            assert_eq!(out.code, Some(0), "{ext} {mode} stderr:\n{}", out.stderr);
+            if mode == "--memory=arc" {
+                assert!(
+                    out.stderr.contains("[osp-arc] exit: 0 live objects,"),
+                    "ARC leak in {ext}:\n{}",
+                    out.stderr
+                );
+            }
             let mut lines = out.stdout.lines();
             let pixels = (1..=129).flat_map(|row| (1..=65).map(move |col| (row * col) % 256));
             check_samples(lines.next(), pixels);
             check_samples(lines.next(), 4_800..28_800);
             check_samples(lines.next(), 0..24_000);
+            check_samples(lines.next(), inflated.iter().copied());
+            check_samples(lines.next(), packed.iter().copied());
             assert_eq!(lines.next(), None);
         }
     }

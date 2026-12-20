@@ -66,3 +66,32 @@ fn a_loop_keeps_a_cursor_only_for_a_list_defined_before_it() {
         "{sums}"
     );
 }
+
+#[test]
+fn loop_reading_invariant_list_through_small_helpers_hoists_cursors() {
+    // [BUILTIN-LIST-GET] (#619): exact Png::row -> packed -> at shape.
+    let src = "fn at(bytes: List<int>, idx: int) -> int = listGet(bytes, idx) ?: 0\n\
+        fn packed(raw: List<int>, idx: int) -> int = satAdd(at(raw, idx), at(raw, satAdd(idx, 1)))\n\
+        fn scan(raw: List<int>, n: int) -> int = fold(range(0, n), 0, fn(acc, x) => satAdd(acc, packed(raw, satMul(x, 2))))\n\
+        print(\"${scan(listAppend(listAppend(List(), 3), 4), 1)}\")\n";
+    let ir = module(src);
+    let body = function_body(&ir, "define internal i64 @scan(");
+    assert_calls(&body, "@osprey_list_read_chunk(", 2);
+    assert_calls(&body, "@osprey_list_try_get(", 0);
+}
+
+#[test]
+fn append_only_fold_reads_accumulator_via_invalidated_cursor() {
+    // [BUILTIN-LIST-GET] [BUILTIN-LIST-APPEND] (#619): exact Inflate::copied &
+    // Png::row -> earlier shape — reads of a single-append fold accumulator use
+    // a chunk cursor invalidated whenever the header pointer changes (next != prev).
+    let src = "fn copied(bytes: List<int>, dist: int, count: int) -> List<int> =\n\
+            fold(range(0, count), bytes, fn(so, _) => listAppend(so, listGet(so, satSub(length(so), dist)) ?: 0))\n\
+        print(\"${length(copied(listAppend(List(), 7), 1, 5))}\")\n";
+    let ir = module(src);
+    let body = function_body(&ir, "define internal i8* @copied(");
+    assert_calls(&body, "@osprey_list_read_chunk(", 1);
+    assert_calls(&body, "@osprey_list_try_get(", 0);
+    assert!(body.contains("icmp eq i8* "), "expected pointer equality check:\n{body}");
+    assert!(body.contains(", i64 0\n"), "expected cursor count invalidation:\n{body}");
+}

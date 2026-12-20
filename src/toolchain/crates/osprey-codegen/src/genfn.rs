@@ -4,12 +4,14 @@
 
 mod aliases;
 mod inline_lambda;
+mod loop_readers;
 #[cfg(test)]
 pub(crate) mod tests;
 pub(crate) mod validation;
 use aliases::alias_target;
 pub(crate) use aliases::try_indirect;
 pub(crate) use inline_lambda::{called_only, inline_argument, tail_calls_param, InlineLambda};
+pub(crate) use loop_readers::record as record_loop_readers;
 
 use crate::builder::Codegen;
 use crate::error::Result;
@@ -36,6 +38,9 @@ pub(crate) fn try_inline(
         return recursive_inline(cg, name, args, named, rest);
     }
     let Some((params, body, _)) = cg.fn_defs.get(name).cloned() else {
+        if rest.is_empty() {
+            return loop_readers::try_inline(cg, name, args, named, is_tail);
+        }
         return Ok(None);
     };
     let value = match (crate::monofn::calls_itself(name, &body), rest.is_empty()) {

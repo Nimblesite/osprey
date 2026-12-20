@@ -278,7 +278,7 @@ OspreyList *osprey_list_sort(OspreyList *l) {
 /* ---- A loop's cursor over one list [BUILTIN-LIST-GET] ---- */
 
 int osprey_list_read_chunk(OspreyList *l, int64_t i, int64_t *out, OspreyListCursor *at) {
-  if (!osprey_list_in_bounds(l, i)) {
+  if (l == NULL || i < 0 || i >= l->length) {
     return 0;
   }
   if (l->shift == OSP_LIST_BYTES) {

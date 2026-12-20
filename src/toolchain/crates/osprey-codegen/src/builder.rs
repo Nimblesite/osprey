@@ -195,6 +195,9 @@ pub(crate) struct Codegen {
     /// concrete argument types there (specialisation by inlining rather than by
     /// emitting a name-mangled copy per instantiation).
     pub(crate) fn_defs: HashMap<String, (Vec<osprey_ast::Parameter>, Expr, Option<Position>)>,
+    /// Small pure monomorphic list-reading helpers eligible for inlining at
+    /// loop sites so `list_cursor` can hoist chunk cursors (#619).
+    pub(crate) mono_readers: HashMap<String, (Vec<osprey_ast::Parameter>, Expr)>,
     pub(crate) validators: HashMap<String, (String, Expr, String)>,
     /// Monomorphic pure integer function summaries (`+`/`%` wrappers and
     /// non-negativity preservers) for checked-add accumulator TCO (`crate::tco`).
@@ -413,6 +416,7 @@ impl Codegen {
             obj_layouts: HashMap::new(),
             obj_count: 0,
             fn_defs: HashMap::new(),
+            mono_readers: HashMap::new(),
             validators: HashMap::new(),
             arith_summaries: crate::tco::ArithSummaries::default(),
             param_returns: HashSet::new(),

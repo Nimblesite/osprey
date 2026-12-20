@@ -23,17 +23,71 @@ pub(crate) fn read(cg: &mut Codegen, list: &Value, index: &str) -> (String, Stri
 }
 
 /// A cursor for `list`, emptied where the outermost loop that `list` is defined
-/// before is entered. `None` outside every such loop.
+/// before is entered — or on the current loop for an append-only `fold`
+/// accumulator whose cursors are invalidated when `next != prev` (#619).
 fn cursor(cg: &mut Codegen, list: &str) -> Option<String> {
-    let header = cg.loop_after_definition(list)?;
+    if let Some(header) = cg.loop_after_definition(list) {
+        return Some(alloc_cursor(cg, &header));
+    }
+    if cg.tail.is_append_fold_acc(list)
+        && let Some(header) = cg.current_loop_header()
+    {
+        let at = alloc_cursor(cg, &header);
+        if let Some(af) = cg.tail.append_fold.as_mut() {
+            af.cursors.push(at.clone());
+        }
+        return Some(at);
+    }
+    None
+}
+
+fn alloc_cursor(cg: &mut Codegen, header: &str) -> String {
     let at = cg.hoist_slot(CURSOR);
     // Both are read before the first element is, so both start defined.
     for field in [0, 1] {
         let slot = cg.fresh_reg();
-        cg.emit_on_loop_entry(&header, &format!("{slot} = {}", field_of(&at, field)));
-        cg.emit_on_loop_entry(&header, &format!("store i64 0, i64* {slot}"));
+        cg.emit_on_loop_entry(header, &format!("{slot} = {}", field_of(&at, field)));
+        cg.emit_on_loop_entry(header, &format!("store i64 0, i64* {slot}"));
     }
-    Some(at)
+    at
+}
+
+/// Clear every growing-accumulator cursor's `count` whenever `next != prev`,
+/// preventing UAF and ABA if an append replaced the `OspreyList` header (#619).
+pub(crate) fn invalidate_if_changed(cg: &mut Codegen, prev: &str, next: &str, cursors: &[String]) {
+    if cursors.is_empty() {
+        return;
+    }
+    let same = cg.emit_reg(format!("icmp eq i8* {next}, {prev}"));
+    for at in cursors {
+        let slot = cg.emit_reg(field_of(at, 1));
+        let old = cg.emit_reg(format!("load i64, i64* {slot}"));
+        let kept = cg.emit_reg(format!("select i1 {same}, i64 {old}, i64 0"));
+        cg.emit(format!("store i64 {kept}, i64* {slot}"));
+    }
+}
+
+/// Run `step` with `acc` marked as the active append-fold accumulator,
+/// returning the step's result alongside any cursors opened on `acc`.
+pub(crate) fn with_append_fold_acc<T>(
+    cg: &mut Codegen,
+    acc: &str,
+    step: impl FnOnce(&mut Codegen) -> T,
+) -> (T, Vec<String>) {
+    if let Some(af) = cg.tail.append_fold.as_mut() {
+        af.acc_operand = Some(acc.to_owned());
+    }
+    let out = step(cg);
+    let cursors = cg
+        .tail
+        .append_fold
+        .as_mut()
+        .map(|af| {
+            af.acc_operand = None;
+            std::mem::take(&mut af.cursors)
+        })
+        .unwrap_or_default();
+    (out, cursors)
 }
 
 fn field_of(at: &str, field: u8) -> String {

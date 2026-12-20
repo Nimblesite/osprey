@@ -250,3 +250,40 @@ fn an_aliased_version_is_never_mutated_in_place() {
         let p = leak(0, List())\nprint(\"${length(p.a)},${length(p.b)}\")\n";
     assert_eq!(owned(&module(tco_exit)), (0, 0), "tco exit alias");
 }
+
+#[test]
+fn length_guard_in_compound_match_scrutinee_still_owns_append() {
+    // [BUILTIN-LIST-APPEND] (#619): exact Inflate::coded shape — length(bytes) in
+    // a compound || match scrutinee finishes strictly before the recursive arm
+    // appends to `bytes`, so ARC must move `bytes` into `append_take_owned`.
+    let src = "fn coded(i: int, limit: int, bytes: List<int>) -> List<int> = {\n\
+            match i < 0 || length(bytes) > limit {\n\
+                true => bytes\n\
+                false => match i < 10 {\n\
+                    true => coded(satAdd(i, 1), limit, listAppend(bytes, i))\n\
+                    false => bytes\n\
+                }\n\
+            }\n\
+        }\n\
+        print(\"${length(coded(0, 100, List()))}\")\n";
+    let ir = module(src);
+    let body = function_body(&ir, "define internal i8* @coded(");
+    assert_eq!(owned(&body), (1, 0), "{body}");
+    assert!(!body.contains("@osprey_list_append_of("), "{body}");
+
+    // Safety control: a managed List<string> whose match scrutinee reads an
+    // element via `listGet` alongside `length` must still keep the copy.
+    let managed = "fn coded_str(i: int, limit: int, bytes: List<string>) -> List<string> = {\n\
+            match listGet(bytes, 0) {\n\
+                Success { value } => match length(bytes) > limit {\n\
+                    true => bytes\n\
+                    false => coded_str(satAdd(i, 1), limit, listAppend(bytes, value))\n\
+                }\n\
+                Error { message: _ } => bytes\n\
+            }\n\
+        }\n\
+        print(\"${length(coded_str(0, 10, List()))}\")\n";
+    let ir_str = module(managed);
+    let body_str = function_body(&ir_str, "define internal i8* @coded_str(");
+    assert_eq!(owned(&body_str), (0, 0), "{body_str}");
+}
