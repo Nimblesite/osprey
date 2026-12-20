@@ -12,7 +12,7 @@
 #ifdef OSP_PROOF_NOINLINE
 #define OSP_LIST_RULE __attribute__((noinline))
 #else
-#define OSP_LIST_RULE
+#define OSP_LIST_RULE static inline __attribute__((always_inline))
 #endif
 
 // Four mutually exclusive ownership levels stored in OspreyList.owned_spine.
@@ -44,5 +44,9 @@ OSP_LIST_RULE bool osp_list_can_append_chunk(bool same_made, bool same_kind, boo
 OSP_LIST_RULE bool osp_list_can_fill_front(bool same_made, bool same_kind, bool not_bytes,
                                            int64_t own, bool has_front_room,
                                            bool front_is_tail);
+
+#ifndef OSP_PROOF_NOINLINE
+#include "list_rules_def.h"
+#endif
 
 #endif // OSPREY_LIST_RULES_H

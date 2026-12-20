@@ -16,7 +16,9 @@
  */
 
 #include "list_trie.h"
+#ifdef OSP_PROOF_NOINLINE
 #include "list_rules_def.h"
+#endif
 
 _Static_assert(sizeof(OspreyList) <= 56, "OspreyList exceeds stack view slot");
 _Static_assert(offsetof(OspreyList, length) == 0,
