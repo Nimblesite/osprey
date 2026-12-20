@@ -71,10 +71,10 @@ mutate() {
     fn == "allAbove" && fault == "allAbove-alloc-in-loop" && /^L5:/ {
       print; print "  %rm1 = call i8* @osp_alloc(i64 16)"; changed++; next
     }
-    fn == "allAbove" && fault == "allAbove-flip-pred" && !done_mut && /icmp sgt i64 %r36, %\$p3/ {
+    fn == "allAbove" && fault == "allAbove-flip-pred" && !done_mut && /icmp sgt i64 %r[0-9]+, %\$p3/ {
       sub(/icmp sgt/, "icmp sle"); changed++; done_mut = 1
     }
-    fn == "anyAbove" && fault == "anyAbove-flip-pred" && !done_mut && /icmp sgt i64 %r33, %\$p3/ {
+    fn == "anyAbove" && fault == "anyAbove-flip-pred" && !done_mut && /icmp sgt i64 %r[0-9]+, %\$p3/ {
       sub(/icmp sgt/, "icmp sle"); changed++; done_mut = 1
     }
     fn == "eqTriple" && fault == "eq-no-short-circuit-f0" && !done_mut && /br i1 %r7, label %L0, label %L1/ {
