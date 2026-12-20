@@ -53,6 +53,7 @@ typedef struct OspreyCoro {
     OpMailbox *mail;
     const void *resume_owner;
     int64_t resume_value;
+    bool tail_resume;
     int64_t result;
     void *region_env;
     // Host thread's evidence-passing abort context, so `abandon_body` preserves
@@ -132,29 +133,16 @@ static void finish_wait(OspreyCoro *coro) {
 
 void *__osprey_coro_new(void *env) {
     OspreyCoro *coro = (OspreyCoro *)checked_malloc(sizeof(OspreyCoro), "effect continuation");
+    *coro = (OspreyCoro){0};
     pthread_mutex_init(&coro->lock, NULL);
     pthread_cond_init(&coro->cond, NULL);
-    coro->started = false;
-    coro->joined = false;
-    coro->suspended = false;
-    coro->done = false;
     coro->abandoned = true;
-    coro->abort = false;
-    coro->in_flight = false;
-    coro->mail = NULL;
-    coro->resume_owner = NULL;
-    coro->resume_value = 0;
-    coro->result = 0;
     coro->region_env = env;
-    coro->abort_ctx = NULL;
     return coro;
 }
 
 void __osprey_coro_set_abort_ctx(void *raw, void *ctx) {
-    OspreyCoro *coro = (OspreyCoro *)raw;
-    if (coro != NULL) {
-        coro->abort_ctx = (OspAbortCtx *)ctx;
-    }
+    if (raw != NULL) ((OspreyCoro *)raw)->abort_ctx = (OspAbortCtx *)ctx;
 }
 
 static void coro_thread_cleanup(void *raw) {
@@ -298,6 +286,7 @@ int64_t __osprey_coro_suspend(void *raw, int64_t op_id, const int64_t *args, con
         abandon_body();
     }
     int64_t resume_value = coro->resume_value;
+    coro->resume_value = 0;
     if (coro->resume_owner != NULL) (void)osp_effect_turn_swap(coro->resume_owner);
     coro->resume_owner = NULL;
     coro->in_flight = false;
@@ -400,11 +389,28 @@ int64_t __osprey_coro_resume(void *raw, int64_t value) {
     return result;
 }
 
+// Defer tail `resume` for O(1) `musttail` drive (#812) only when `mail_free` is
+// a no-op on `[SERIAL-TURN]` state (no mailbox turn or foreign borrowed owner).
+int64_t __osprey_coro_mark_tail_resume(void *raw) {
+    OspreyCoro *coro = (OspreyCoro *)raw;
+    if (coro == NULL) return 0;
+    if (held_mail != NULL &&
+        (held_mail->turn.owner != NULL ||
+         (held_mail->borrowed && held_mail->previous_owner != held_mail->logical_owner))) return 0;
+    coro->tail_resume = true;
+    return 1;
+}
+
+int64_t __osprey_coro_take_tail_resume(void *raw) {
+    OspreyCoro *coro = (OspreyCoro *)raw;
+    if (coro == NULL || !coro->tail_resume) return 0;
+    coro->tail_resume = false;
+    return 1;
+}
+
 int64_t __osprey_coro_done(void *raw) {
     OspreyCoro *coro = (OspreyCoro *)raw;
-    if (coro == NULL) {
-        return 1;
-    }
+    if (coro == NULL) return 1;
     pthread_mutex_lock(&coro->lock);
     int64_t done = coro->done ? 1 : 0;
     pthread_mutex_unlock(&coro->lock);
@@ -413,9 +419,7 @@ int64_t __osprey_coro_done(void *raw) {
 
 int64_t __osprey_coro_result(void *raw) {
     OspreyCoro *coro = (OspreyCoro *)raw;
-    if (coro == NULL) {
-        return 0;
-    }
+    if (coro == NULL) return 0;
     pthread_mutex_lock(&coro->lock);
     int64_t result = coro->result;
     pthread_mutex_unlock(&coro->lock);
@@ -461,6 +465,8 @@ void __osprey_coro_free(void *raw) {
     // they outlive the program. [EFFECTS-OPERATION-MAILBOX]
     mailbox_free(coro->mail);
     coro->mail = NULL;
+    coro->resume_value = 0;
+    coro->tail_resume = false;
     pthread_cond_destroy(&coro->cond);
     pthread_mutex_destroy(&coro->lock);
     free(coro);

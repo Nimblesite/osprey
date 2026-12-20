@@ -65,6 +65,7 @@ inductive Ext where
   | osprey_list_append_of
   | osprey_list_append_take
   | osprey_list_append_take_owned
+  | osprey_list_append_take_owned_cursor
   | osprey_list_read_chunk
   | osprey_list_length
   | osprey_list_in_bounds

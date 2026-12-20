@@ -79,7 +79,7 @@ pub(super) fn emit_drive_fn(
         cg.call_void("__osprey_coro_mail_free", "i8*", &[&mail]);
         emit_coro_abort_check(cg);
         if arm.sig.mode.is_control() {
-            emit_abandon_or_answer(cg, &arm_result);
+            emit_control_tail(cg, name, &arm_result);
         } else {
             emit_substitute_and_continue(cg, name, &arm_result);
         }
@@ -129,6 +129,20 @@ fn emit_coro_abort_check(cg: &mut Codegen) {
     cg.call_void("__osprey_coro_abort", "i8*", &["%__coro"]);
     cg.emit("ret i64 0");
     cg.start_block(&ok);
+}
+
+/// Dispatch tail for a control arm: if the arm ended with a tail-position
+/// `resume`, its frame and mailbox are already gone and `arm_result` holds the
+/// boxed resume value (rooted in this frame), so resume the body and continue
+/// driving via `musttail` in O(1) stack (#812) [MEM-EFFECT-BATON]. Otherwise
+/// fall back to [`emit_abandon_or_answer`].
+fn emit_control_tail(cg: &mut Codegen, drive_fn: &str, arm_result: &str) {
+    let deferred = cg.call("i64", "__osprey_coro_take_tail_resume", "i8*", &["%__coro"]);
+    let is_deferred = cg.emit_reg(format!("icmp ne i64 {deferred}, 0"));
+    let not_deferred = cg.open_guard(&is_deferred);
+    emit_substitute_and_continue(cg, drive_fn, arm_result);
+    cg.start_block(&not_deferred);
+    emit_abandon_or_answer(cg, arm_result);
 }
 
 /// Dispatch tail for an arm that captures the continuation. Its `resume` calls

@@ -187,9 +187,9 @@ C_LIBS_memory_gc_tests = -pthread
 # C_SUITE_SHIM line below), as the arc archive builds it, so every header and
 # chunk carries the header its assertions read; the GC suite takes the gc shim
 # through C_SUITE_GC like every shared container suite.
-C_SRC_list_take_arc_tests = runtime/list_take_arc_tests.c runtime/list_runtime.c runtime/memory_arc.c
+C_SRC_list_take_arc_tests = runtime/list_take_arc_tests.c runtime/list_runtime.c runtime/list_rebuild.c runtime/memory_arc.c
 C_LIBS_list_take_arc_tests = -pthread
-C_SRC_list_take_gc_tests = runtime/list_take_gc_tests.c runtime/list_runtime.c $(C_TEST_MEMORY_SRC)
+C_SRC_list_take_gc_tests = runtime/list_take_gc_tests.c runtime/list_runtime.c runtime/list_rebuild.c $(C_TEST_MEMORY_SRC)
 C_LIBS_list_take_gc_tests = -pthread
 C_SRC_memory_pool_tests = runtime/memory_pool_tests.c
 # Every tensor-reader suite shares the numeric binary16 conversion.
@@ -221,7 +221,7 @@ C_SRC_gpu_metal_tests = runtime/gpu_metal_tests.m runtime/gpu_metal.m $(FILE_RUN
 C_FLAGS_gpu_metal_tests = -fobjc-arc -DOSPREY_GPU_METAL=1
 C_LIBS_gpu_metal_tests = -framework Foundation -framework Metal -pthread
 endif
-C_SRC_list_tests = runtime/list_tests.c runtime/list_persistence_tests.c runtime/list_sort_tests.c runtime/list_runtime.c runtime/list_rebuild.c $(C_TEST_MEMORY_SRC)
+C_SRC_list_tests = runtime/list_tests.c runtime/list_persistence_tests.c runtime/list_slice_tests.c runtime/list_sort_tests.c runtime/list_runtime.c runtime/list_rebuild.c $(C_TEST_MEMORY_SRC)
 C_SRC_map_tests = runtime/map_tests.c runtime/map_lookup_tests.c runtime/map_bulk_tests.c runtime/map_runtime.c runtime/map_runtime_hamt.c $(C_TEST_MEMORY_SRC)
 C_SRC_string_runtime_tests = runtime/string_runtime_tests.c runtime/string_parse_tests.c runtime/string_edge_tests.c runtime/string_cursor_tests.c runtime/string_float_tests.c runtime/string_transform_tests.c runtime/string_runtime.c runtime/float_spelling.c runtime/string_runtime_list.c runtime/list_runtime.c runtime/list_rebuild.c $(C_TEST_MEMORY_SRC)
 # The same suite on the portable float-spelling path wasm32 uses.
@@ -296,9 +296,9 @@ C_SRC_coverage_runtime_tests = runtime/coverage_runtime_tests.c runtime/coverage
 C_SUITE_GC = $(if $(filter-out memory_gc_tests memory_gc_stack_root_tests,$(1)),$(filter $(C_TEST_MEMORY_SRC),$(C_SRC_$(1))))
 C_SUITE_FLAGS = $(or $(C_PROFILE_$(1)),$(T)) $(C_FLAGS_$(1)) $(4)
 C_SUITE_OBJECT = $(3)-$(basename $(notdir $(2))).o
-C_GC_SHIM_SOURCES = $(patsubst bin/gc/%.o,runtime/%.c,$(filter bin/gc/%,$(FIB_OBJ_GC))) runtime/list_tests.c runtime/list_persistence_tests.c runtime/list_sort_tests.c runtime/map_tests.c runtime/map_lookup_tests.c runtime/map_bulk_tests.c
+C_GC_SHIM_SOURCES = $(patsubst bin/gc/%.o,runtime/%.c,$(filter bin/gc/%,$(FIB_OBJ_GC))) runtime/list_tests.c runtime/list_persistence_tests.c runtime/list_slice_tests.c runtime/list_sort_tests.c runtime/map_tests.c runtime/map_lookup_tests.c runtime/map_bulk_tests.c
 C_SUITE_SHIM = $(if $(and $(call C_SUITE_GC,$(1)),$(filter $(2),$(C_GC_SHIM_SOURCES))),-include $(3)runtime/osp_gc_shim.h) \
-  $(if $(and $(filter memory_ownership_tests memory_arc_tests list_take_arc_tests,$(1)),$(filter $(OWNERSHIP_TEST_CONTAINERS),$(2))),-include $(3)runtime/osp_arc_shim.h)
+  $(if $(and $(filter memory_ownership_tests memory_arc_tests list_take_arc_tests,$(1)),$(filter $(OWNERSHIP_TEST_CONTAINERS) runtime/list_rebuild.c,$(2))),-include $(3)runtime/osp_arc_shim.h)
 C_SUITE_BUILD = $(foreach src,$(sort $(C_SRC_$(1))),$(CC) $(call C_SUITE_FLAGS,$(1),,,$(4)) $(call C_SUITE_SHIM,$(1),$(src),$(2)) -c $(2)$(src) -o $(call C_SUITE_OBJECT,$(1),$(src),$(3)) && ) $(CC) $(foreach src,$(sort $(C_SRC_$(1))),$(call C_SUITE_OBJECT,$(1),$(src),$(3))) $(C_LIBS_$(1)) $(C_TEST_MEMORY_LIBS) -lm $(4) -o $(3)
 C_SUITE_CMD = echo "--- $(1)" && $(call C_SUITE_BUILD,$(1),,bin/$(1)) && ./bin/$(1)
 
@@ -332,7 +332,11 @@ $(C_BUILD_TARGETS): _build_c_suite_%: $(GPU_DEVICE_NATIVE)
 	@mkdir -p "$(C_COV_DIR)/$*"
 	@cd "$(C_COV_DIR)/$*" && $(call C_SUITE_BUILD,$*,../../../,$*,--coverage -DOSP_COVERAGE_DUMP) && rm -f -- *.o
 
-_test_c_runtime: $(C_TEST_TARGETS) $(C_ASAN_TEST_TARGETS)
+# The thread-limit probes hold 12,000 fibers at once. Run them after the
+# other suites so the probe cannot compete with their network and sanitizer work.
+C_FIBER_TEST_TARGETS = $(filter _test_c_suite_fiber_runtime_tests _test_c_asan_fiber_runtime_tests,$(C_TEST_TARGETS) $(C_ASAN_TEST_TARGETS))
+_test_c_runtime: $(filter-out $(C_FIBER_TEST_TARGETS),$(C_TEST_TARGETS) $(C_ASAN_TEST_TARGETS))
+	$(if $(C_FIBER_TEST_TARGETS),$(MAKE) -j1 $(C_FIBER_TEST_TARGETS))
 
 # The suites that drive sockets, threads and fibers also run under
 # AddressSanitizer, beside their coverage build (the memory safety plan). Linux reports leaks

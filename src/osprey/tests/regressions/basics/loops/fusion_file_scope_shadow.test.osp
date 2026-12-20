@@ -1,0 +1,20 @@
+/// [OPT-FOLD-FILTER-FUSION] [OPT-FOLD-MAP-FUSION] [OPT-FILTER-LENGTH-FUSION] (#565)
+/// File-scope bindings named filterList and mapList replace the builtins for
+/// the whole program, so no pipeline below may be fused into one pass: each
+/// answer is what the user's own functions give, on every size.
+let filterList = fn(xs, _keep) => xs
+let mapList = fn(xs, _f) => xs
+
+fn total(xs, x) = foldList(filterList(xs, fn(y) => y > x), 0, fn(acc, z) => satAdd(acc, z))
+fn doubled(xs) = foldList(mapList(xs, fn(y) => satMul(y, 2)), 0, fn(acc, z) => satAdd(acc, z))
+fn chained(xs, x) = foldList(mapList(filterList(xs, fn(y) => y > x), fn(y) => satMul(y, 10)), 0, fn(acc, z) => satAdd(acc, z))
+fn counted(xs, x) = listLength(filterList(xs, fn(y) => y > x))
+
+fn row(n) = {
+    let xs = toList(map(range(1, satAdd(n, 1)), fn(i) => i))
+    let all = foldList(xs, 0, fn(acc, z) => satAdd(acc, z))
+    let same = total(xs, 1) == all && doubled(xs) == all && chained(xs, 2) == all && counted(xs, 3) == n
+    "${n}: total ${total(xs, 1)} doubled ${doubled(xs)} chained ${chained(xs, 2)} counted ${counted(xs, 3)} unfused ${same}"
+}
+
+print(foldList([1, 2, 3, 7, 64, 1000], row(0), fn(text, n) => "${text}\n${row(n)}"))

@@ -27,6 +27,9 @@ mod effect_installer_defects;
 #[cfg(unix)]
 #[path = "effects_suite/gc_effect_baton.rs"]
 mod gc_effect_baton;
+#[cfg(unix)]
+#[path = "effects_suite/gc_fast_span_roots.rs"]
+mod gc_fast_span_roots;
 #[path = "effects_suite/handler_contract.rs"]
 mod handler_contract;
 #[path = "effects_suite/handler_returns.rs"]

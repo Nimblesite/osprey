@@ -377,8 +377,74 @@ static void t_take_packed_bytes(void) {
   CHECK(osp_arc_live_objects() == base);
 }
 
+// [BUILTIN-LIST-SLICE] (#511) `n` managed ints in order, built at one end.
+static OspreyList *managed_line(int prepend, int n) {
+  OspreyList *list = osprey_list_empty();
+  for (int i = 0; i < n; i++) {
+    list = prepend ? osprey_list_prepend_take(list, element_word(1, n - 1 - i), 1)
+                   : osprey_list_append_take(list, element_word(1, i), 1);
+  }
+  return list;
+}
+
+// The slice [a, b) reads its source's own blocks, then grows at both ends past
+// a chunk boundary as its only owner; the source still reads 0..n-1.
+static void check_managed_slice(OspreyList *list, int n, int a, int b) {
+  OspreyList *cut = osprey_list_slice(list, a, b);
+  int length = b > a ? b - a : 0;
+  CHECK(osprey_list_length(cut) == length && (length == 0 || osprey_list_elem_managed(cut) == 1));
+  for (int i = 0; i < length; i++) CHECK(osprey_list_get(cut, i) == osprey_list_get(list, a + i));
+  for (int i = 0; i < TAKE_VIEW_LENGTH; i++) {
+    cut = osprey_list_append_take(cut, element_word(1, -1 - i), 1);
+    cut = osprey_list_prepend_take(cut, element_word(1, -1 - i), 1);
+  }
+  CHECK(osprey_list_length(cut) == length + 2 * TAKE_VIEW_LENGTH);
+  for (int i = 0; i < TAKE_VIEW_LENGTH; i++) {
+    CHECK(as_int(osprey_list_get(cut, i)) == i - TAKE_VIEW_LENGTH);
+    CHECK(as_int(osprey_list_get(cut, TAKE_VIEW_LENGTH + length + i)) == -1 - i);
+  }
+  for (int i = 0; i < length; i++) CHECK(as_int(osprey_list_get(cut, TAKE_VIEW_LENGTH + i)) == a + i);
+  osp_release(cut);
+  for (int i = 0; i < n; i++) CHECK(as_int(osprey_list_get(list, i)) == i);
+}
+
+// A slice keeps its elements alive after its source is released, and releasing
+// it returns every block: nothing leaks and nothing is released twice.
+static void check_slice_outlives_source(int prepend, int n, int a, int b) {
+  size_t base = osp_arc_live_objects();
+  OspreyList *list = managed_line(prepend, n);
+  OspreyList *cut = osprey_list_slice(list, a, b);
+  osp_release(list);
+  for (int i = a; i < b; i++) CHECK(as_int(osprey_list_get(cut, i - a)) == i);
+  osp_release(cut);
+  CHECK(osp_arc_live_objects() == base);
+}
+
+static void t_slices_of_managed_elements(void) {
+  static const int sizes[] = {5, 33, 70, 1057};
+  for (int prepend = 0; prepend < 2; prepend++) {
+    for (size_t k = 0; k < sizeof(sizes) / sizeof(sizes[0]); k++) {
+      int n = sizes[k];
+      const int cuts[] = {0, 1, 2, 31, 32, 33, 64, n - 33, n - 2, n - 1, n};
+      size_t base = osp_arc_live_objects();
+      OspreyList *list = managed_line(prepend, n);
+      for (size_t i = 0; i < sizeof(cuts) / sizeof(cuts[0]); i++) {
+        for (size_t j = 0; j < sizeof(cuts) / sizeof(cuts[0]); j++) {
+          int a = cuts[i] < 0 ? 0 : (cuts[i] > n ? n : cuts[i]);
+          int b = cuts[j] < 0 ? 0 : (cuts[j] > n ? n : cuts[j]);
+          check_managed_slice(list, n, a, b);
+          check_slice_outlives_source(prepend, n < 70 ? n : 70, a < 70 ? a : 70, b < 70 ? b : 70);
+        }
+      }
+      osp_release(list);
+      CHECK(osp_arc_live_objects() == base);
+    }
+  }
+}
+
 static void run_arc_only_scenarios(void) {
   t_take_packed_bytes();
+  t_slices_of_managed_elements();
   t_take_extends_a_sole_owner_in_place();
   t_sole_owner_gates_the_in_place_write();
   t_take_releases_a_stale_slot_once();
@@ -389,13 +455,39 @@ static void run_arc_only_scenarios(void) {
   t_string_length_follows_the_block();
 }
 
-int main(void) {
+enum { HEAP_EXHAUSTED_STATUS = 71, RESERVE_CEILING_BYTES = 1 << 20 };
+#include "memory_ceiling_test.h"
+
+// [MEM-HEAP-CEILING] An optional flat buffer that cannot fit leaves a usable empty list.
+static void check_declined_flat_reserve(void) {
+  OspreyList *empty = osprey_list_empty();
+  size_t live = osp_arc_live_objects();
+  OspreyListAppendCursor cursor = {0};
+  OspreyList *list = osprey_list_flat_reserve(RESERVE_CEILING_BYTES / sizeof(int64_t), &cursor);
+  CHECK(list == empty && cursor.owner == NULL && cursor.slots == NULL);
+  CHECK(cursor.len == 0 && cursor.cap == 0 && osp_arc_live_objects() == live);
+  OspreyList *made = NULL;
+  list = osprey_list_append_take_owned_cursor(list, 17, &made, &cursor);
+  CHECK(osprey_list_length(list) == 1 && osprey_list_get(list, 0) == 17);
+  osp_release(list);
+  CHECK(osp_arc_live_objects() == live);
+}
+
+int main(int argc, char **argv) {
   // Before the first allocation: arc_arm_debug latches the counters once, forever.
   (void)setenv("OSPREY_ARC_DEBUG", "1", 1);
 #ifdef OSP_TEST_POISONED_FREES
   (void)setenv("OSPREY_SCRIBBLE_FREES", "1", 1);
 #endif
   osp_mem_boot();
+  if (argc == 3 && strcmp(argv[1], "--ceiling") == 0 && strcmp(argv[2], "reserve") == 0) {
+    puts("filling");
+    check_declined_flat_reserve();
+    puts("survived");
+    return 0;
+  }
+  const CeilingCase reserve = {"1", "reserve", 0};
+  check_ceiling_case_for(argv[0], "", "arc", RESERVE_CEILING_BYTES, 0, 0, &reserve);
   (void)osprey_list_empty(); // the singleton enters the baseline once
   size_t base = osp_arc_live_objects();
   for (int i = 0; i < TAKE_SCENARIO_COUNT; i++) {

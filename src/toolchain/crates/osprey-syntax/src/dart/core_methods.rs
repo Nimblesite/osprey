@@ -66,7 +66,7 @@ impl Lowerer<'_> {
                 named_arguments: Vec::new(),
             }),
             ("Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap", "keys") => {
-                Some(positional_call("mapKeys", vec![self.lower_expr(target)]))
+                Some(self.lower_map_keys(target))
             }
             ("Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap", "values") => {
                 Some(positional_call("mapValues", vec![self.lower_expr(target)]))
@@ -399,6 +399,11 @@ impl Lowerer<'_> {
                     vec![self.lower_expr(target), self.lower_expr(n)],
                 )
             }),
+            // `xs.asMap()` is a `List` member only (`Set`/`Iterable` have none).
+            "asMap" if args.is_empty() && self.is_plain_list(target) => Some(positional_call(
+                "dartListAsMap",
+                vec![self.lower_expr(target)],
+            )),
             "elementAt" => first_pos.map(|idx| {
                 self.raises_null_check = true;
                 unwrap_list_item(
@@ -486,7 +491,7 @@ impl Lowerer<'_> {
         };
         let body = Expr::Call {
             function: Box::new(Expr::Identifier("__dart#mapCb".to_owned())),
-            arguments: vec![field("key"), field("value")],
+            arguments: vec![self.map_key_out(target, field("key")), field("value")],
             named_arguments: Vec::new(),
         };
         let parameter = |name: &str| Parameter {
@@ -509,6 +514,26 @@ impl Lowerer<'_> {
         );
         let with_cb = self.let_block("__dart#mapCb", callback, fold, pos);
         self.let_block("__dart#mapEntries", entries, with_cb, pos)
+    }
+
+    /// Whether `target` is a plain Dart `List<T>` with the core library in
+    /// reach: never a `Set` or `Iterable`, which lack `asMap` in Dart.
+    fn is_plain_list(&self, target: &DartExpr) -> bool {
+        self.project.is_some()
+            && matches!(
+                self.expression_type_hint(target).as_ref().map(DartType::non_nullable),
+                Some(DartType::Named { name, .. }) if name == "List"
+            )
+    }
+
+    /// `m.keys` as a `List<K>`: an int-keyed map reads its stored keys back as ints.
+    fn lower_map_keys(&mut self, target: &DartExpr) -> Expr {
+        let builtin = if self.map_key_is_int(target) {
+            "dartMapIntKeys"
+        } else {
+            "mapKeys"
+        };
+        positional_call(builtin, vec![self.lower_expr(target)])
     }
 
     fn lower_list_foreach(

@@ -115,10 +115,30 @@ OspreyList *osprey_list_prepend_take(OspreyList *l, int64_t v, int elem_managed)
  * list back, the insert extends it in place without counting its owners. */
 OspreyList *osprey_list_append_take_owned(OspreyList *l, int64_t v, int elem_managed,
                                           OspreyList **made);
+/* Inline write cursor for a loop that owns a scalar list outright [BUILTIN-LIST-APPEND]
+ * (#619). When `l == owner` and `len < cap`, the loop writes `slots[len] = v` and
+ * updates `l->length = ++len` without calling into the runtime; capacity growth goes
+ * through `osprey_list_append_take_owned_cursor` which refills the cursor. */
+typedef struct {
+  OspreyList *owner;
+  int64_t *slots;
+  int64_t len;
+  int64_t cap;
+} OspreyListAppendCursor;
+OspreyList *osprey_list_append_take_owned_cursor(OspreyList *l, int64_t v,
+                                                 OspreyList **made,
+                                                 OspreyListAppendCursor *at);
 OspreyList *osprey_list_prepend_take_owned(OspreyList *l, int64_t v, int elem_managed,
                                            OspreyList **made);
+/* Consuming owned-loop drop/concat (#565) and pre-reserved flat scalar buffer (#565). */
+OspreyList *osprey_list_drop_take_owned(OspreyList *l, int64_t n, OspreyList **made);
+OspreyList *osprey_list_concat_take_owned(OspreyList *a, OspreyList *b, OspreyList **made);
+OspreyList *osprey_list_flat_reserve(int64_t cap, OspreyListAppendCursor *at);
 OspreyList *osprey_list_concat(OspreyList *a, OspreyList *b);
 OspreyList *osprey_list_drop(OspreyList *l, int64_t n);
+/* The elements from `start` up to `stop`, both clamped into the list, as an O(1)
+ * view sharing `l`'s storage [BUILTIN-LIST-SLICE]. */
+OspreyList *osprey_list_slice(OspreyList *l, int64_t start, int64_t stop);
 OspreyList *osprey_list_view(OspreyList *l, int64_t n);
 /* Populate caller-owned storage (at least 56 bytes, 8-byte aligned) as a
  * non-escaping view over `l` after its first `n` elements; alias-safe when dst == l. */

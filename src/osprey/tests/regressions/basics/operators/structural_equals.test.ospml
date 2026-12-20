@@ -31,6 +31,12 @@ type Reading =
     at : string
     temp : float
 
+type Strip =
+    identity : int
+    sends : List Route
+    label : string
+    gain : float
+
 type Box T =
     content : T
 
@@ -46,6 +52,7 @@ type Act =
 
 route (tab, depth) = Route(tab = tab, depth = depth)
 pair (n, s) = Pair(n, s)
+strip (identity, sends, label, gain) = Strip(identity = identity, sends = sends, label = label, gain = gain)
 reading (at, temp) = Reading(at = at, temp = temp)
 tree (size) = match size
     0 => Leaf
@@ -133,6 +140,22 @@ constructorOperandsRow () =
         same (Filled(label = "a", act = Go), Filled(label = "a", act = Go)), differ (Filled(label = "a", act = Go), Filled(label = "a", act = Stop))
     ])
 
+(** A fresh send list per use, so ownership mode gives each strip its own. *)
+twoSends () = [route ("aux", 1), route ("bus", 2)]
+
+(** Each field differs alone, first to last, so no position is skipped or
+    decides for a later one. *)
+eachFieldRow () =
+    base = strip (1, twoSends (), "osc", 0.5)
+    checkAll("a record unequal in one field is unequal, whichever field it is", [
+        same (base, strip (1, [route ("aux", 1), route ("bus", 2)], "osc", 0.5)),
+        differ (base, strip (2, twoSends (), "osc", 0.5)),
+        differ (base, strip (1, [route ("aux", 1), route ("bus", 3)], "osc", 0.5)),
+        differ (base, strip (1, [route ("aux", 1)], "osc", 0.5)), differ (base, strip (1, [], "osc", 0.5)),
+        differ (base, strip (1, twoSends (), "lfo", 0.5)), differ (base, strip (1, twoSends (), "osc", 0.25)),
+        differ (base, strip (2, [], "lfo", 0.25)), same (strip (0, [], "", 0.0), strip (0, [], "", 0.0))
+    ])
+
 testCases([
     { name = "scalars compare by value", work = scalarsRow },
     { name = "floats compare by value, so NaN is unequal to itself", work = floatsRow },
@@ -143,5 +166,6 @@ testCases([
     { name = "a recursive tree compares through its own comparator", work = treesRow },
     { name = "a value holding NaN is unequal to itself", work = nanRow },
     { name = "a generic caller is checked at each call site", work = genericCallerRow },
-    { name = "constructor operands instantiate their generic fields", work = constructorOperandsRow }
+    { name = "constructor operands instantiate their generic fields", work = constructorOperandsRow },
+    { name = "a record unequal in one field is unequal, whichever field it is", work = eachFieldRow }
 ])

@@ -15,6 +15,8 @@ use std::collections::{BTreeSet, HashMap};
 struct Bound {
     counts: HashMap<String, usize>,
     stack: Vec<String>,
+    /// A name to watch for, and whether anything bound it.
+    watched: Option<(String, bool)>,
 }
 
 impl Bound {
@@ -27,6 +29,9 @@ impl Bound {
     }
 
     fn push(&mut self, name: String) {
+        if let Some((watched, seen)) = &mut self.watched {
+            *seen |= *watched == name;
+        }
         *self.counts.entry(name.clone()).or_insert(0) += 1;
         self.stack.push(name);
     }
@@ -57,6 +62,19 @@ impl Bound {
 pub fn free_idents(e: &Expr, out: &mut BTreeSet<String>) {
     let mut bound = Bound::default();
     walk(e, &mut bound, out);
+}
+
+/// Whether anything inside `e` binds `name`: a lambda parameter, a `let`, a
+/// local function or its parameter, or a pattern. A rewrite that renames the
+/// free uses of `name` is sound only where nothing does.
+#[must_use]
+pub fn binds(e: &Expr, name: &str) -> bool {
+    let mut bound = Bound {
+        watched: Some((name.to_owned(), false)),
+        ..Bound::default()
+    };
+    walk(e, &mut bound, &mut BTreeSet::new());
+    bound.watched.is_some_and(|(_, seen)| seen)
 }
 
 fn note(name: &str, bound: &Bound, out: &mut BTreeSet<String>) {

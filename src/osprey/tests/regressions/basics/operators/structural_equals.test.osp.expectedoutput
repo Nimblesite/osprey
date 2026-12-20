@@ -15,5 +15,6 @@ ok 8 - a value holding NaN is unequal to itself
 ok 9 - a generic caller is checked at each call site
 constructors true false
 ok 10 - constructor operands instantiate their generic fields
-1..10
-# tests=10 passed=10 failed=0 skipped=0
+ok 11 - a record unequal in one field is unequal, whichever field it is
+1..11
+# tests=11 passed=11 failed=0 skipped=0

@@ -89,14 +89,19 @@ fn kill_process_ends_descendants_in_new_sessions() -> io::Result<()> {
     Ok(())
 }
 
-/// Report pids only after the sleeper has successfully left the group.
+/// Publish a complete PID file only after the sleeper has left the group.
 fn script(sleeper: &str) -> String {
     let setup = match sleeper {
-        "session" => "POSIX::setsid() >= 0 or die;",
+        // The controller must wait even when the new session is slow to report.
+        "session" => "POSIX::setsid() >= 0 or die; select(undef, undef, undef, 0.3);",
         "setpgid" => "POSIX::setpgid(0,0) == 0 or die;",
         _ => "",
     };
-    format!("perl -MPOSIX -e '{setup} print getppid(), chr(32), $$; close STDOUT; exec @ARGV' sleep 600 > PIDS & wait")
+    format!(
+        "perl -MPOSIX -e '{setup} my $path = shift; print getppid(), chr(32), $$; \
+         close STDOUT or die; rename($path . q(.pending), $path) or die; exec @ARGV' \
+         'PIDS' sleep 600 > 'PIDS.pending' & wait"
+    )
 }
 
 /// Wait for the sleeper, then end the live shell through the selected API.

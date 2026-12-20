@@ -72,6 +72,16 @@ impl Codegen {
         (taken, other, join)
     }
 
+    /// Like [`Self::diamond`], marking the taken (`true`) edge cold (`!prof`).
+    pub(crate) fn cold_diamond(&mut self, cond: &str) -> (String, String, String) {
+        let (taken, other, join) = (self.fresh_label(), self.fresh_label(), self.fresh_label());
+        let prof = self.cold_branch_suffix();
+        self.emit(format!(
+            "br i1 {cond}, label %{taken}, label %{other}{prof}"
+        ));
+        (taken, other, join)
+    }
+
     /// Open a guarded branch on `cond`: mint the guarded block's label, then
     /// the fall-through's, emit the branch, and make the guarded block current.
     /// Answers the fall-through label. The shared "branch into the work block,

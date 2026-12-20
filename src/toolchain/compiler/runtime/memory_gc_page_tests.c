@@ -7,7 +7,7 @@
 #include "test_alloc.h"
 
 #define PAGE_HIDE ((uintptr_t)0x3C3C3C3C3C3C3C3Cull)
-#define SMALL_MAX 1024 // the largest size a page serves
+#define SMALL_MAX 2048 // the largest size a page serves
 #define GRAIN 16
 #define PER_SIZE 3
 // Every class boundary: one byte under, on and over each multiple of the grain,
@@ -244,9 +244,9 @@ static void *g_cache_large[8];
 
 __attribute__((noinline)) static void fill_cache_trace(void) {
   for (int i = 0; i < 8; i++) {
-    g_cache_large[i] = osp_alloc(2048 + (int64_t)i * 256);
+    g_cache_large[i] = osp_alloc(SMALL_MAX + 256 + (int64_t)i * 256);
     CHECK(g_cache_large[i] != NULL);
-    memset(g_cache_large[i], 0x30 + i, 2048);
+    memset(g_cache_large[i], 0x30 + i, SMALL_MAX + 256);
   }
   void **arr = osp_alloc((int64_t)(CACHE_TRACE_N * sizeof(void *)));
   CHECK(arr != NULL);

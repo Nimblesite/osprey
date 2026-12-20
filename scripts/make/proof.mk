@@ -256,7 +256,7 @@ _test_compiler_proofs: $(PROOF_BATCH_TARGETS)
 # verification of emitted ownership, Perceus ARC runtime, ARC codegen, checked
 # arithmetic safety, and fiber lifetime code (requires mlir-translate & mlir-opt).
 # One target per gate, so CI splits them over jobs: make _test_gate_arc-ir-lean.
-IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean host-rules-ir-lean process-rules-ir-lean list-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean tco-inline-ir-lean
+IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean host-rules-ir-lean process-rules-ir-lean list-trie-rules-ir-lean list-flat-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean tco-inline-ir-lean loop-records-ir-lean list-fusion-ir-lean short-circuit-ir-lean
 .PHONY: $(IR_LEAN_GATES:%=_test_gate_%)
 _test_ir_lean_proofs: $(IR_LEAN_GATES:%=_test_gate_%)
 _test_gate_ir-lean: $(PROOF_BATCH_TARGETS)
@@ -271,6 +271,9 @@ _test_gate_process-rules-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/process-rules-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_list-rules-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/list-rules-ir-lean.sh "$(abspath $(BIN))"
+.PHONY: _test_gate_list-rules-ir-lean
+_test_gate_list-trie-rules-ir-lean _test_gate_list-flat-rules-ir-lean: _test_gate_list-%-rules-ir-lean: $(PROOF_BATCH_TARGETS)
+	LIST_RULES_PART=$* bash scripts/proof/list-rules-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_arc-codegen-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/arc-codegen-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_safety-ir-lean: $(PROOF_BATCH_TARGETS)
@@ -289,6 +292,12 @@ _test_gate_deadline-runtime-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/deadline-runtime-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_tco-inline-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/tco-inline-ir-lean.sh "$(abspath $(BIN))"
+_test_gate_loop-records-ir-lean: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/loop-records-ir-lean.sh "$(abspath $(BIN))"
+_test_gate_list-fusion-ir-lean: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/list-fusion-ir-lean.sh "$(abspath $(BIN))"
+_test_gate_short-circuit-ir-lean: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/short-circuit-ir-lean.sh "$(abspath $(BIN))"
 
 # [PROOF-COVERAGE] How much of the repository the proof kernel verifies: one JSON
 # report per workspace crate, the C runtime and each program a gate proves, in

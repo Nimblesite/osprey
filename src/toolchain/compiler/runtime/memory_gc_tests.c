@@ -325,7 +325,7 @@ static void t_interior_pointer(void) {
 static char *g_swept[SWEEP_BLOCKS];
 // One block in three is past the largest size class, so it is a table block the
 // sweep reseats; the others are page cells swept beside them [MEM-BACKENDS-GC-HEAP].
-static size_t sweep_size(int i) { return (i % 3 == 0 ? 1025 : 9) + (size_t)(i % 7) * 8; }
+static size_t sweep_size(int i) { return (i % 3 == 0 ? 2049 : 9) + (size_t)(i % 7) * 8; }
 static char sweep_byte(int i, int round) { return (char)(1 + (i + round) % 120); }
 
 static void sweep_fill(int round) {
@@ -376,7 +376,7 @@ static void t_sweep_reseats_survivors(void) {
 // cycle over and collected mid-churn on Linux. Run in a fresh process so
 // unrelated objects retained by conservative roots stay out of it.
 #define STEADY_BLOCKS 900
-#define STEADY_BYTES 1040
+#define STEADY_BYTES 2064
 #define STEADY_CYCLES 5
 static void t_table_keeps_capacity(void) {
   (void)alloc_churn(STEADY_BLOCKS, STEADY_BYTES);

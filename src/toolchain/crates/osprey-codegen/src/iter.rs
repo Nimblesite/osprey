@@ -65,7 +65,7 @@ pub(crate) enum Callback {
 }
 
 mod callback;
-pub(crate) use callback::of as callback_of;
+pub(crate) use callback::{is_scalar_type, of as callback_of};
 
 /// Apply a callback to already-evaluated argument values.
 pub(crate) fn invoke(cg: &mut Codegen, cb: &Callback, args: Vec<Value>) -> Result<Value> {
@@ -153,9 +153,19 @@ fn each_range_elem(
 ) -> Result<()> {
     let stages = stages_of(cg, range);
     let (start, end) = bounds(cg, range);
-    let lp = open_range_loop(cg, &start, &end);
+    each_range_bounds(cg, &stages, &start, &end, body)
+}
+
+pub(super) fn each_range_bounds(
+    cg: &mut Codegen,
+    stages: &[IterOp],
+    start: &str,
+    end: &str,
+    body: impl FnOnce(&mut Codegen, Value) -> Result<()>,
+) -> Result<()> {
+    let lp = open_range_loop(cg, start, end);
     crate::arc::push_frame(cg, crate::arc::FrameKind::Scope);
-    let elem = replay(cg, &stages, Value::new(lp.i.clone(), LType::I64), &lp.incr)?;
+    let elem = replay(cg, stages, Value::new(lp.i.clone(), LType::I64), &lp.incr)?;
     body(cg, elem)?;
     crate::arc::pop_frame(cg);
     close_range_loop(cg, &lp);
@@ -294,27 +304,30 @@ pub(crate) fn acc_step(
     elem: Value,
 ) -> Result<()> {
     let acc_val = load_acc(cg, acc, tmpl, true);
-    let new = callback::invoke_fold_step(cg, combine, acc_val, elem)?;
-    let new = match tmpl.result_inner {
-        Some(inner) if new.result_inner.is_some() => {
-            crate::result::repack_to_inner(cg, new, inner)?
+    let prev = acc_val.operand.clone();
+    let (res, cursors) = crate::list_cursor::with_append_fold_acc(cg, &prev, |cg| {
+        callback::invoke_fold_step(cg, combine, acc_val, elem)
+    });
+    let new = match (tmpl.result_inner, res?) {
+        (Some(inner), v) if v.result_inner.is_some() => {
+            crate::result::repack_to_inner(cg, v, inner)?
         }
-        Some(inner) => crate::result::make_ok(cg, new, inner)?,
-        None => crate::cast::coerce_to(cg, new, tmpl.ty)?,
+        (Some(inner), v) => crate::result::make_ok(cg, v, inner)?,
+        (None, v) => crate::cast::coerce_to(cg, v, tmpl.ty)?,
     };
     if new.ty.is_managed_ptr() {
         crate::arc::transfer_iteration_or_retain(cg, &new);
         let ptr = crate::arc::as_i8ptr(cg, &new);
+        crate::list_cursor::invalidate_if_changed(cg, &prev, &ptr, &cursors);
         cg.emit(format!("store i8* {ptr}, i8** {acc}"));
     } else {
-        let new = box_to_i64(cg, new);
-        cg.emit(format!("store i64 {}, i64* {acc}", new.operand));
+        let op = box_to_i64(cg, new).operand;
+        cg.emit(format!("store i64 {op}, i64* {acc}"));
     }
     Ok(())
 }
 
-/// Read the final accumulator value back at its real type and transfer its
-/// surviving +1 ownership out of the accumulator slot [GC-ARC-PERCEUS].
+/// Read the final accumulator value back and transfer its +1 ownership out [GC-ARC-PERCEUS].
 pub(crate) fn acc_result(cg: &mut Codegen, acc: &str, tmpl: &Value) -> Value {
     let v = load_acc(cg, acc, tmpl, false);
     if tmpl.ty.is_managed_ptr() {
@@ -329,8 +342,7 @@ fn fold_body(
     args: &[Expr],
     emit: impl FnOnce(&mut Codegen, &str, &Value, &Callback) -> Result<()>,
 ) -> Result<Value> {
-    let numeric = cg.expression_type.as_ref().and_then(seed_numeric);
-    let (acc, seed) = acc_init(cg, args, numeric)?;
+    let (acc, seed) = acc_init(cg, args, cg.expression_type.as_ref().and_then(seed_numeric))?;
     let initial = nth(args, 1)?;
     callback::with_step(cg, initial, nth(args, 2)?, |cg, function| {
         let combine = callback_of(cg, function)?;
@@ -365,12 +377,9 @@ pub(crate) fn list_arg(cg: &mut Codegen, args: &[Expr], i: usize) -> Result<Valu
     crate::cast::coerce_to(cg, v, LType::Ptr)
 }
 
-/// Walk a runtime list with a counted loop, running `body` on each element
-/// inside its own ARC region so per-iteration values drop before the back-edge
-/// [GC-ARC-PERCEUS]. The body sees the ELEMENT, not the storage word — a
-/// `List<float>` printed IEEE-754 bits before that distinction existed
-/// ([`crate::collections::LIST_TAG`]) — plus the loop itself, for a combinator
-/// that needs the raw word.
+/// Walk a runtime list with a counted loop, running `body` inside its own ARC
+/// region [GC-ARC-PERCEUS]. `body` sees the typed ELEMENT ([`crate::collections::LIST_TAG`])
+/// plus the loop handle for combinators that need the raw word.
 pub(crate) fn each_list_elem(
     cg: &mut Codegen,
     l: &Value,
@@ -402,7 +411,7 @@ fn list_builder(cg: &mut Codegen, args: &[Expr], filter: bool) -> Result<Value> 
     if !filter && let Some(source) = plain_range_list(cg, nth(args, 0)?) {
         let range = gen_expr(cg, source)?;
         let mapper = callback_of(cg, nth(args, 1)?)?;
-        return build_range(cg, &range, Some(&mapper));
+        return stages::build_range(cg, &range, Some(&mapper));
     }
     let l = list_arg(cg, args, 0)?;
     let f = callback_of(cg, nth(args, 1)?)?;
@@ -446,7 +455,7 @@ fn list_builder(cg: &mut Codegen, args: &[Expr], filter: bool) -> Result<Value> 
 
 /// Seal the list under construction and hand it the element type it latched,
 /// which tags the built list ([`crate::collections::LIST_TAG`]).
-fn seal_built(cg: &mut Codegen, bld: &str, out_elem: Option<&str>) -> Value {
+pub(super) fn seal_built(cg: &mut Codegen, bld: &str, out_elem: Option<&str>) -> Value {
     let sealed = crate::collections::list_builder_seal(cg, bld);
     sealed.with_owner(Some(crate::collections::list_owner(out_elem)))
 }
@@ -470,21 +479,7 @@ pub(crate) fn push_built(cg: &mut Codegen, bld: &str, elem: Value) -> Option<Str
 /// element in a persistent list [BUILTIN-ITER-TOLIST].
 fn to_list(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
     let range = gen_expr(cg, nth(args, 0)?)?;
-    build_range(cg, &range, None)
-}
-
-fn build_range(cg: &mut Codegen, range: &Value, mapper: Option<&Callback>) -> Result<Value> {
-    let bld = crate::collections::list_builder_new_of(cg, "0");
-    let mut out_elem = None;
-    each_range_elem(cg, range, |cg, elem| {
-        let value = match mapper {
-            Some(f) => invoke(cg, f, vec![elem])?,
-            None => elem,
-        };
-        out_elem = push_built(cg, &bld, value);
-        Ok(())
-    })?;
-    Ok(seal_built(cg, &bld, out_elem.as_deref()))
+    stages::build_range(cg, &range, None)
 }
 
 /// `foldList(list, initial, fn)` — reduce a list with `fn(acc, elem)`.

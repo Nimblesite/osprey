@@ -7,6 +7,15 @@ set -euo pipefail
 osprey="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 dir=$2 suite=$3 memory=$4
 shift 4
+if [ -n "${APP_SMOKE_INDEX:-}" ]; then
+    case "$APP_SMOKE_INDEX" in
+        *[!0-9]*) echo "FAIL: invalid APP_SMOKE_INDEX='$APP_SMOKE_INDEX'" >&2; exit 2 ;;
+    esac
+    if [ "$APP_SMOKE_INDEX" -lt 1 ] || [ "$APP_SMOKE_INDEX" -gt "$#" ]; then
+        echo "FAIL: APP_SMOKE_INDEX=$APP_SMOKE_INDEX out of range 1..$#" >&2; exit 2
+    fi
+    set -- "${!APP_SMOKE_INDEX}"
+fi
 flags=()
 [ "$memory" = default ] || flags=(--memory="$memory")
 cd "$dir"

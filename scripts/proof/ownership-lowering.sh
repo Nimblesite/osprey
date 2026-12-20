@@ -256,10 +256,14 @@ for fault in release-miss return-parent; do
 done
 
 # Recompile the shipped list unit against the changed local trie header.
+# `list_runtime.c` includes `list_trie.h` through `list_flat.h`, so stage both
+# locally and verify the compiled IR actually changed.
 mkdir -p "$out/mutations/slot"
-cp "$runtime/list_runtime.c" "$out/mutations/slot/"
+cp "$runtime/list_runtime.c" "$runtime/list_flat.h" "$out/mutations/slot/"
 sed 's/if (i != slot) osp_retain/if (i == slot) osp_retain/' "$runtime/list_trie.h" > "$out/mutations/slot/list_trie.h"
+! cmp -s "$runtime/list_trie.h" "$out/mutations/slot/list_trie.h"
 compile_runtime "$out/mutations/slot/list_runtime.c" "$out/mutations/retain-overwritten.ll" "${shim[@]}"
+! cmp -s "$out/runtime.ll" "$out/mutations/retain-overwritten.ll"
 reflect "$out/ownership.ll" "$out/mutations/retain-overwritten.lean" "$out/mutations/retain-overwritten.ll"
 reject retain-overwritten compiledSlotRetains
 

@@ -9,6 +9,7 @@
 #include "socket_safety.h"
 
 #include <assert.h>
+#include <inttypes.h>
 #include <signal.h>
 #include <stdatomic.h>
 #include <openssl/err.h>
@@ -236,8 +237,14 @@ static void tls_expect_served(EVP_PKEY *ca_key, X509 *ca, const char *cn,
   TlsOrigin origin;
   tls_origin_start(&origin, pair.cert, pair.key, reply);
   int64_t client_id = tls_client(host);
+  osp_io_error_clear();
   int64_t handle = http_get_response(client_id, (char *)(uintptr_t) "/x",
                                      (char *)(uintptr_t) "");
+  if (handle < 1) {
+    const char *error = osp_io_error();
+    fprintf(stderr, "TLS round trip to %s returned %" PRId64 ": %s\n",
+            host, handle, error ? error : "no runtime error recorded");
+  }
   assert(handle >= 1);
   assert(http_response_status(handle) == 200);
   char *body = http_response_body(handle);

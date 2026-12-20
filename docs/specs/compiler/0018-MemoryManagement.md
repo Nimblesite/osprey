@@ -47,6 +47,8 @@ A resumable handler runs its body on its own thread and passes one baton with it
 
 A body thread has 256 MiB of address space for its stack, committed as it's touched, so deep recursion inside a handler behaves like deep recursion outside one.
 
+When a control arm ends in `resume` and retiring its mailbox preserves the current logical turn, the dispatcher retires the arm frame and mailbox before resuming the body. Each completed round then releases its GC roots before the next dispatch. An arm whose mailbox still holds the turn resumes inline to preserve deep resumption ownership ([SERIAL-TURN]).
+
 ## Collecting While Fibers Run [MEM-GC-SAFEPOINT]
 
 Fibers run at the same time, so tracing needs them all stopped. A thread that wants a collection asks, and the others stop at their next allocation or wherever they block in the runtime: `await`, a channel, `select` or `sleep`. Whichever arrives last collects, and each parked stack is scanned from its spilled registers up. A fiber's capture cell and result, and a channel's buffered values, are scanned blocks.
@@ -803,3 +805,48 @@ The compiler resolves the heap strategy once for both linting and code generatio
 Bacon and Rajan describe reference counting's “inability to reclaim cyclic data structures.” Osprey already prevents cycles in ordinary managed values through immutable construction [MEM-ACYCLIC]. A recursive type declaration alone supplies no evidence of a live reference cycle. Direct access to a runtime hook is a separate FFI boundary, shared across source flavors. Checking this boundary preserves legitimate extern declarations and the compiler's internal heap operations. [Concurrent Cycle Collection in Reference Counted Systems, ECOOP 2001](https://doi.org/10.1007/3-540-45337-7_12)
 
 For direct recursive string growth, each completed recursive step adds at least one byte to the next argument's length. After `n` such steps, the argument occupies at least its initial byte length plus `n`. This statement concerns the size of live text, independent of stack optimization or how promptly earlier copies are reclaimed. A branch that can terminate, an empty suffix, or a recursive argument that replaces the old text falls outside this rule. The ownership ledger proof target replays `retained_text_lower_bound` with zero axioms in Osprey’s GC, ARC and WASI proof kernels. Its premise is the per-step growth in byte length. CLI tests separately exercise recognition of the source syntax.
+
+## Loop state in a record of numbers — [OPT-LOOP-RECORD-SPLIT]
+
+A self-recursive loop often threads its state through a record: a filter's last samples, an oscillator's phase, a running total. Written plainly, each step builds a new record. The compiler removes that allocation under every memory backend when all of these hold:
+
+- the record type has no type parameters and every field is `int`, `float` or `bool`;
+- the loop is a top-level function with no type parameters that calls itself with all its arguments in position;
+- a self-call passes the record parameter a constructor naming every field in declaration order, or, when the parameter's type is declared, a record update naming fields in declaration order;
+- nothing inside the function binds the parameter's name again.
+
+The function is then compiled as two: the function as written, which reads the record's fields once, and a loop that takes one parameter per field. In the loop a field read is a parameter read, a self-call passes the new field values, and any other use of the record builds it from the current values. So the record is allocated only where the loop stores it, hands it to another function or returns it. A self-call the rules above do not cover still calls the function as written.
+
+The rewrite never changes what a program computes. It is skipped under source coverage, which counts the program as written ([`loop_records.rs`](../../../src/toolchain/crates/osprey-ast/src/loop_records.rs), [`loop_record_state.test.osp`](../../../src/osprey/tests/regressions/basics/loops/loop_record_state.test.osp), #565).
+
+**Folds.** `foldList(xs, init, fn(acc, x) => step)` and `fold(range(a, b), init, fn(acc, i) => step)` whose step ends by building such a record are first written out as a generated top-level loop (`<function>$fold<k>`) that takes the list or range bounds, the accumulator and every captured variable as parameters. The split above then takes that loop, so an audio block folded over a filter state allocates one record per block, not one per sample. A fold over any other source, or one whose accumulator is not a record of numbers, stays a fold.
+
+The loops this emits are verified against the IR-to-Lean interpreter: [`loop-records-ir-lean.sh`](../../../scripts/proof/loop-records-ir-lean.sh) proves, for every starting field value, that `step$split`, `bump$split` and `run$fold0$split` call `osp_alloc` in no block of their loop and on every way out of it, and return the exact fields after exactly one allocation ([IR-LEAN-EMITTED](../tooling/IrToLean.md#theorems-about-emitted-code-ir-lean-emitted)).
+
+**Shadowed builtins.** The fold, filter and map rewrites rely on the builtins they name (`foldList`, `fold`, `range`, `filterList`, `mapList`) and on the builtins the written-out loop calls (`listGet`, `listLength`, `satAdd`). A rewrite is skipped when any of them means something else at that point: a binding inside the function, a parameter, or a top-level `fn`, `extern` or `let` of that name. A scalar builtin in a map body counts as pure only under the same rule ([`fusion_file_scope_shadow.test.osp`](../../../src/osprey/tests/regressions/basics/loops/fusion_file_scope_shadow.test.osp), [`fold_lift_file_scope_shadow.test.osp`](../../../src/osprey/tests/regressions/basics/loops/fold_lift_file_scope_shadow.test.osp)).
+
+### A fold over a filtered list — [OPT-FOLD-FILTER-FUSION]
+
+`foldList(filterList(xs, fn(n) => test), seed, fn(acc, x) => step)` is compiled as one pass over `xs` that runs `step` on the items `test` accepts. No list is built in between, so a fold that runs once per audio sample allocates nothing for its filter.
+
+The filter as written runs every test before the fold runs any step; fused, tests and steps take turns. The two are the same program only when a test can do nothing but answer. The compiler therefore fuses only a test made of names, literals, field reads, comparisons (`==`, `!=`, `<`, `<=`, `>`, `>=`), `&&`, `||` and `!`, reading no mutable binding. A test that calls a function or does arithmetic stays a separate filter, as does one that reads an outer value under the name of the fold's item or accumulator, and a filtered list bound to a name is never fused. Like the record split, the rewritten program must type-check exactly as the original did, and is discarded otherwise.
+
+### A fold over a mapped list — [OPT-FOLD-MAP-FUSION]
+
+`foldList(mapList(xs, fn(m) => mapped), seed, fn(acc, x) => step)` is compiled as one pass over `xs` that computes `mapped` per element and feeds it directly to `step`, building no intermediate list ([`fusion.rs`](../../../src/toolchain/crates/osprey-ast/src/loop_records/fusion.rs), [`list_fusion.test.osp`](../../../src/osprey/tests/regressions/basics/loops/list_fusion.test.osp), #565).
+
+The map body may use names, literals, field reads, comparisons (`==`, `!=`, `<`, `<=`, `>`, `>=`), `&&`, `||`, `!`, and unshadowed total scalar builtins (`satAdd`, `satSub`, `satMul`, `wrapAdd`, `wrapSub`, `wrapMul`, `bitAnd`, `bitOr`, `bitXor`, `toFloat`), reading no mutable binding and no free occurrence of the fold's accumulator name. When the map parameter shares a name with the fold parameter, the accumulator, or a free name in `step`, fusion introduces a fresh loop item parameter so outer names and differing types stay separated. Repeating fusion at each fold composes chains (`mapList(filterList(..))`, `filterList(mapList(..))`, `mapList(mapList(..))`) into one pass, and a fused fold whose step builds a record of numbers feeds directly into [OPT-LOOP-RECORD-SPLIT].
+
+### Counting a filtered list — [OPT-FILTER-LENGTH-FUSION]
+
+`listLength(filterList(xs, pred))` — matching `length(filterList(xs, pred))` and `isEmpty(filterList(xs, pred))` — counts matching elements directly in one pass over `xs` without allocating a filtered list ([`collections.rs`](../../../src/toolchain/crates/osprey-codegen/src/collections.rs), [`stages.rs`](../../../src/toolchain/crates/osprey-codegen/src/iter/stages.rs), [`list_fusion.test.osp`](../../../src/osprey/tests/regressions/basics/loops/list_fusion.test.osp), #565). The predicate still runs on every element of `xs` in order, so effectful, arithmetic, and named-function predicates preserve exact behavior. Local shadowing of `filterList` or binding the filtered list for reuse leaves it unfused.
+
+### A self-call behind `||` or `&&` — [OPT-TAIL-SHORT-CIRCUIT]
+
+`fn ok(xs, i, n) = i >= n || fine(xs, i) && ok(xs, satAdd(i, 1), n)` ends in a call of itself, but behind two operators. `a || b` means "`true` when `a`, else `b`" and `a && b` means "`b` when `a`, else `false`", so the compiler writes each one out as that `match` wherever the right-hand side ends in a self-call and the operator itself is the last thing the function does. The self-call is then a plain tail call and the function compiles to a loop: it uses no stack per step and reads its list through a cursor. Before this, such a scan was a real recursion and a three-million-item list exhausted the stack. A self-call on the left of the operator, or one whose answer is used again (`!ok(..)`), is no tail call and stays as written.
+
+### Contiguous list spans in counted loops — [OPT-LIST-FLAT-SPAN]
+
+A self-tail loop that advances an index by one can read each list from a single cursor when one contiguous span covers the loop's full range. The compiler checks the start, end and span before entering the loop and falls back to per-index reads when the span does not cover it.
+
+An eligible loop building an empty scalar list can also reserve its output once, after those checks. Reservation requires a loop without an early exit and is limited to 4,194,304 elements. If the request cannot fit under the heap ceiling, the loop uses ordinary append growth. The [flat-span regression](../../../src/osprey/tests/regressions/basics/loops/fast_span_loops.test.osp) checks the results across flat lists, trie chunks, shared views, invalid bounds and early exits.

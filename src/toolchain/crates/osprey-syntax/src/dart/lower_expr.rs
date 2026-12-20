@@ -1154,26 +1154,35 @@ impl Lowerer<'_> {
             && !self.receiver_has_instance_field(target, field)
             && self.receiver_allows_getter_call(target, field)
         {
-            let recv = if matches!(target, DartExpr::Ident(n) if n == "this") {
-                Expr::Identifier("this".to_owned())
-            } else {
-                self.lower_expr(target)
-            };
-            return Expr::MethodCall {
+            return self.member_access(target, |this, recv| Expr::MethodCall {
                 target: Box::new(recv),
-                method: self.receiver_member(target, field),
+                method: this.receiver_member(target, field),
                 arguments: Vec::new(),
                 named_arguments: Vec::new(),
-            };
+            });
         }
-        let recv = if matches!(target, DartExpr::Ident(n) if n == "this") {
+        self.member_access(target, |this, recv| Expr::FieldAccess {
+            target: Box::new(recv),
+            field: this.receiver_member(target, field),
+        })
+    }
+
+    /// A member access on `target`. A receiver whose evaluation raises never
+    /// reaches the access, so the raise stands for the whole expression (#755).
+    fn member_access(
+        &mut self,
+        target: &DartExpr,
+        access: impl FnOnce(&mut Self, Expr) -> Expr,
+    ) -> Expr {
+        let receiver = if matches!(target, DartExpr::Ident(n) if n == "this") {
             Expr::Identifier("this".to_owned())
         } else {
             self.lower_expr(target)
         };
-        Expr::FieldAccess {
-            target: Box::new(recv),
-            field: self.receiver_member(target, field),
+        if nullable::is_raise(&receiver) {
+            receiver
+        } else {
+            access(self, receiver)
         }
     }
 
@@ -1721,25 +1730,29 @@ impl Lowerer<'_> {
         args: &[DartArg],
         pos: Position,
     ) -> Expr {
-        let (pos_args, named_args) = self.lower_method_call_args(target, field, args, pos);
-        let method = self.receiver_member(target, field);
-        let receiver = self.lower_expr(target);
-        if type_args.is_empty() {
-            return Expr::MethodCall {
-                target: Box::new(receiver),
-                method,
-                arguments: pos_args,
+        if let Some((root, method)) = self.family_generic_method(target, field) {
+            return self.lower_generic_vtable_call(target, &root, &method, type_args, args, pos);
+        }
+        self.member_access(target, |this, receiver| {
+            let (pos_args, named_args) = this.lower_method_call_args(target, field, args, pos);
+            let method = this.receiver_member(target, field);
+            if type_args.is_empty() {
+                return Expr::MethodCall {
+                    target: Box::new(receiver),
+                    method,
+                    arguments: pos_args,
+                    named_arguments: named_args,
+                };
+            }
+            // `o.m<T>(a)` keeps its explicit type arguments as `m<T>(o, a)`, the call a method call
+            // stands for, so the checker holds the arguments to them.
+            let function = this.apply_type_args(Expr::Identifier(method), type_args, pos);
+            Expr::Call {
+                function: Box::new(function),
+                arguments: std::iter::once(receiver).chain(pos_args).collect(),
                 named_arguments: named_args,
-            };
-        }
-        // `o.m<T>(a)` keeps its explicit type arguments as `m<T>(o, a)`, the call a method call
-        // stands for, so the checker holds the arguments to them.
-        let function = self.apply_type_args(Expr::Identifier(method), type_args, pos);
-        Expr::Call {
-            function: Box::new(function),
-            arguments: std::iter::once(receiver).chain(pos_args).collect(),
-            named_arguments: named_args,
-        }
+            }
+        })
     }
 
     fn lower_erased_list_cast_call(

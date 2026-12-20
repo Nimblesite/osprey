@@ -206,10 +206,17 @@ fn a_mixed_handler_dispatcher_continues_by_guaranteed_tail_call() {
         .lines()
         .filter(|line| line.contains("call i64 @__resume_drive_Log_0"))
         .collect();
-    assert_eq!(reentries.len(), 1, "one re-entry per dispatcher: {body}");
+    // Both value (`note`) and tail-resumptive control (`ask`) arms re-enter by
+    // guaranteed tail call so neither grows host stack or retains roots (#812).
+    assert_eq!(reentries.len(), 2, "expected 2 tail re-entries:\n{body}");
     assert!(
-        reentries.iter().all(|line| line.contains("musttail call")),
-        "the dispatcher must re-enter itself with a guaranteed tail call, saw: {reentries:?}"
+        reentries.iter().all(|l| l.contains("musttail call")),
+        "{reentries:?}"
+    );
+    let ask_arm = function_body(&ir, "define internal i64 @__resume_arm_Log_ask_0_1(");
+    assert!(
+        ask_arm.contains("@__osprey_coro_mark_tail_resume(") && ask_arm.contains("icmp ne i64"),
+        "tail resume must guard deferral and unwind arm frame before fallback:\n{ask_arm}"
     );
 }
 

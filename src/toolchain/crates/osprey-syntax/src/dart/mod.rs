@@ -19,6 +19,7 @@ mod extensions;
 mod field_rows;
 mod fresh_cascade;
 mod generic_hierarchy;
+mod generic_methods;
 mod hierarchy;
 mod hierarchy_lower;
 mod imperative;
@@ -140,6 +141,19 @@ pub(crate) fn parse_project(
         .filter_map(|(file, (_, library))| file.as_ref().map(|_| *library))
         .collect();
     let index = hierarchy::ProjectIndex::build(&valid_files, &libraries);
+    // A family's generic method gets a slot per type-argument tuple its call
+    // sites fix, so the project is lowered once to find them before it is
+    // lowered for output ([FLAVOR-DART-GENERIC-VTABLE-METHODS]).
+    if index.has_generic_vtable_methods() {
+        for ((file, comments), library) in valid_files.iter().zip(&libraries) {
+            drop(lower::lower_with_index(
+                file,
+                comments,
+                Some(&index),
+                *library,
+            ));
+        }
+    }
     let mut throws = false;
     let mut lowered: Vec<_> = parsed_files
         .into_iter()

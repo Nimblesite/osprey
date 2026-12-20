@@ -289,6 +289,32 @@ impl Lowerer<'_> {
         self.coerce_map_key(lowered, hint.as_ref())
     }
 
+    /// Whether `map` is a `Map<int, V>`: its stored keys are `toString` of ints,
+    /// so a key leaving it reads back as an `int` ([FLAVOR-DART-TYPES]).
+    pub(super) fn map_key_is_int(&self, map: &DartExpr) -> bool {
+        let hint = self.expression_type_hint(map);
+        let Some(DartType::Named { name, args, .. }) = hint.as_ref().map(DartType::non_nullable)
+        else {
+            return false;
+        };
+        matches!(
+            name.as_str(),
+            "Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap"
+        ) && matches!(
+            args.first().map(DartType::non_nullable),
+            Some(DartType::Named { name, .. }) if name == "int"
+        )
+    }
+
+    /// A stored key on its way back into Dart code.
+    pub(super) fn map_key_out(&self, map: &DartExpr, key: Expr) -> Expr {
+        if self.map_key_is_int(map) {
+            positional_call("dartMapIntKey", vec![key])
+        } else {
+            key
+        }
+    }
+
     fn coerce_map_key(&self, expr: Expr, ty: Option<&DartType>) -> Expr {
         match ty {
             Some(DartType::Named { name, .. }) if name == "String" => expr,

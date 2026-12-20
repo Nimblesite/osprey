@@ -313,6 +313,21 @@ fn lists(e: &mut TypeEnv) {
         vec![Type::list(t()), i()],
         Type::list(t()),
     );
+    // [BUILTIN-LIST-TAKE] [BUILTIN-LIST-SLICE] A prefix or a middle run (#511).
+    poly(
+        e,
+        "listTake",
+        vec![0],
+        vec![Type::list(t()), i()],
+        Type::list(t()),
+    );
+    poly(
+        e,
+        "listSlice",
+        vec![0],
+        vec![Type::list(t()), i(), i()],
+        Type::list(t()),
+    );
     poly(e, "listLength", vec![0], vec![Type::list(t())], i());
     poly(
         e,

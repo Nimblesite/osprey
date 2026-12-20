@@ -41,9 +41,11 @@ impl ProjectIndex {
         if !self.same_family_view(source, target, &root) {
             // A sibling instantiation (`Named` is `Animation<String>`): the
             // cast always throws, as in Dart (#755).
+            // A raw target (`Animation`) holds every view, so that cast passes.
             return match closed_subtype(self, source, target) {
                 Some(false) => Ok(Some(Vec::new())),
-                _ => Err("vtable casts across different or unresolved receiver layouts"),
+                Some(true) => Ok(None),
+                None => Err("vtable casts across different or unresolved receiver layouts"),
             };
         }
         if closed_subtype(self, source, target) == Some(true) {
@@ -79,20 +81,22 @@ impl ProjectIndex {
         };
         if !matches!(target, DartType::Named { .. })
             || self.vtable_family(name).as_deref() != Some(root)
-            || !closed_avoiding(self, source, shadowed)
-            || (!closed_avoiding(self, target, shadowed)
-                && !top_or_shadowed_generic(self, target, shadowed))
         {
             return false;
         }
         // Both views are the family root: one record layout, whatever type
-        // arguments each instantiates it with.
-        let source_view = self.instantiated_supertype(source, root);
-        let target_view = self.instantiated_supertype(target, root);
-        matches!((source_view, target_view), (
-            Some(DartType::Named { name: source, .. }),
-            Some(DartType::Named { name: target, .. }),
-        ) if source == target)
+        // arguments each instantiates it with. Only the views must resolve:
+        // a generic subclass's own type arguments (`Box<T>` extends
+        // `Animation<double>`) never reach the record (#755).
+        let (Some(source_view), Some(target_view)) = (
+            self.instantiated_supertype(source, root),
+            self.instantiated_supertype(target, root),
+        ) else {
+            return false;
+        };
+        closed_avoiding(self, &source_view, shadowed)
+            && (closed_avoiding(self, &target_view, shadowed)
+                || top_or_shadowed_generic(self, target, shadowed))
     }
 
     /// Whether `source` and `target` instantiate the family root alike.
@@ -303,6 +307,10 @@ fn matched_arguments(
     } else {
         return Some(false);
     };
+    // A raw target (`x as Anim`) is the family at `dynamic`: every view is one.
+    if expected_args.is_empty() {
+        return Some(true);
+    }
     if !is_closed(index, &actual_view) {
         return None;
     }
@@ -445,6 +453,14 @@ impl Lowerer<'_> {
             Ok(members) => members,
             Err(construct) => return self.unlowered(construct, pos),
         };
+        // A raw generic target that always passes keeps the value's own view:
+        // binding it at the raw type would erase every type argument to `any`.
+        let raw = self.project.is_some_and(|project| {
+            dart_type_string(&project.pad_raw_generics(ty)) != dart_type_string(ty)
+        });
+        if members.is_none() && raw {
+            return self.lower_expr(expr);
+        }
         let value = self.lower_expr(expr);
         if members.as_ref().is_some_and(Vec::is_empty) {
             self.raises_null_check = true;

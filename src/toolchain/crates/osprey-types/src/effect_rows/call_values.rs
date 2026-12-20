@@ -226,10 +226,12 @@ impl Analyzer<'_> {
                     ..aggregate(merged)
                 }
             }
-            "listReverse" | "listDrop" | "listSortBy" | "mapRemove" => arguments
-                .first()
-                .and_then(|argument| self.value(argument, scope, env))
-                .unwrap_or_default(),
+            "listReverse" | "listDrop" | "listTake" | "listSlice" | "listSortBy" | "mapRemove" => {
+                arguments
+                    .first()
+                    .and_then(|argument| self.value(argument, scope, env))
+                    .unwrap_or_default()
+            }
             "listGet" | "mapGet" => Value {
                 result_payload: Some(Box::new(element(0).unwrap_or_else(Value::unknown_callable))),
                 ..Value::default()

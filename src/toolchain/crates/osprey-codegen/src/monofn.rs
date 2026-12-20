@@ -429,9 +429,33 @@ fn lower_body(
     // and the read after the `handle` sees the initial value
     // ([EFFECTS-HANDLER-STATE]).
     cg.cell_vars = crate::effects::captured_mut_vars(body);
-    let self_tco = crate::tco::begin_self_tco(cg, name, parameters, body, param_sig, plist);
-    if self_tco.is_none() && crate::effects::fn_needs_deadline_poll(cg, name) {
-        crate::effects::emit_deadline_poll(cg);
+    let tco_in = crate::tco::SelfTcoInput {
+        name,
+        parameters,
+        body,
+        param_sig,
+        llvm_params: plist,
+    };
+    match crate::tco::try_lower_self_tco(
+        cg,
+        &tco_in,
+        |cg, expr| {
+            let outer = std::mem::replace(&mut cg.value_discarded, false);
+            let res = crate::expr::gen_body(cg, expr);
+            cg.value_discarded = outer;
+            res
+        },
+        |cg, val| {
+            let val = crate::expr::fit_lambda_return(cg, val, Some(sig))?;
+            crate::closure::emit_return(cg, &val);
+            Ok(val)
+        },
+    )? {
+        crate::tco::SelfTcoOutcome::FastSpan(val) => return Ok(val.unwrap_or_else(Value::unit)),
+        crate::tco::SelfTcoOutcome::NotTco if crate::effects::fn_needs_deadline_poll(cg, name) => {
+            crate::effects::emit_deadline_poll(cg);
+        }
+        _ => {}
     }
     cg.tail.position = true;
     let result = crate::closure::lower_fn_body(cg, body, Some(sig));

@@ -401,6 +401,11 @@ impl Lowerer<'_> {
         {
             return Some(mapped);
         }
+        if let DartExpr::Call { args, .. } = expression
+            && let Some(ret) = self.generic_call_return_type(callee, type_args, args)
+        {
+            return Some(ret);
+        }
         if let DartExpr::Field { target, field } = callee
             && let Some(ret) = self.method_call_type_hint(target, field, type_args, pos)
         {
@@ -412,6 +417,31 @@ impl Lowerer<'_> {
             return Some(ret);
         }
         self.constructor_type(expression)
+    }
+
+    /// What a call to a family's generic method answers: its return type at the
+    /// type arguments the call fixes ([FLAVOR-DART-GENERIC-VTABLE-METHODS]).
+    fn generic_call_return_type(
+        &self,
+        callee: &DartExpr,
+        type_args: &[DartType],
+        args: &[super::ast::DartArg],
+    ) -> Option<DartType> {
+        let DartExpr::Field { target, field } = callee else {
+            return None;
+        };
+        let (_, method) = self.family_generic_method(target, field)?;
+        let instantiation = self.generic_instantiation(&method, type_args, args).ok()?;
+        let map: BTreeMap<String, DartType> = method
+            .type_params
+            .iter()
+            .cloned()
+            .zip(instantiation)
+            .collect();
+        method
+            .return_type
+            .as_ref()
+            .map(|ret| substitute_type(ret, &map))
     }
 
     /// `xs.map(f)` on a list: a list of what `f` answers (#733).
@@ -862,6 +892,18 @@ fn core_member_type(owner: &DartType, field: &str) -> Option<DartType> {
             args: vec![named("String"), named("String")],
             pos,
         }),
+        ("Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap", "keys" | "values") => {
+            let elem = if field == "keys" {
+                args.first()
+            } else {
+                args.get(1)
+            };
+            Some(DartType::Named {
+                name: "List".to_owned(),
+                args: elem.cloned().into_iter().collect(),
+                pos,
+            })
+        }
         ("Iterator", "current") | ("MapEntry", "key") => args.first().cloned(),
         ("MapEntry", "value") => args.get(1).cloned(),
         _ => None,
@@ -931,10 +973,19 @@ fn core_method_return_type(owner: &DartType, method: &str) -> Option<DartType> {
         args: Vec::new(),
         pos,
     };
-    let DartType::Named { name, .. } = DartType::non_nullable(owner) else {
+    let DartType::Named { name, args, .. } = DartType::non_nullable(owner) else {
         return None;
     };
     match (name.as_str(), method) {
+        // `xs.asMap()` is Dart's `Map<int, T>` (#733).
+        ("List", "asMap") => Some(DartType::Named {
+            name: "Map".to_owned(),
+            args: vec![
+                named("int"),
+                args.first().cloned().unwrap_or_else(|| named("dynamic")),
+            ],
+            pos,
+        }),
         ("Uri", "removeFragment" | "resolve" | "resolveUri" | "replace") => Some(named("Uri")),
         ("RegExpMatch", "group" | "namedGroup") => {
             Some(DartType::Nullable(Box::new(named("String"))))

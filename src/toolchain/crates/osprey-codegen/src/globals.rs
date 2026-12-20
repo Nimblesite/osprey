@@ -79,7 +79,7 @@ pub(crate) fn seed(
         if crate::stmt::binds_no_value(cg, value) {
             continue;
         }
-        let slot = describe(cg, name, *position, *mutable && cells.contains(name))?;
+        let slot = describe(cg, name, value, *position, *mutable && cells.contains(name))?;
         declare_slot(cg, name, slot);
     }
     Ok(())
@@ -91,9 +91,15 @@ pub(crate) fn seed(
 fn describe(
     cg: &Codegen,
     name: &str,
+    value: &Expr,
     position: Option<osprey_ast::Position>,
     cell: bool,
 ) -> Result<GlobalSlot> {
+    // The initializer's closure cell and every call through it must use the
+    // same ABI, even when the let's published signature still has type variables.
+    if let Some(ty) = initializer_closure_type(cg, value) {
+        return Ok(describe_type(cg, name, ty, cell));
+    }
     let ty = cg
         .prog
         .let_type_named(cg.source_function.as_deref(), name, position)
@@ -103,6 +109,23 @@ fn describe(
             ))
         })?;
     Ok(describe_type(cg, name, ty, cell))
+}
+
+fn initializer_closure_type<'a>(cg: &'a Codegen, value: &Expr) -> Option<&'a Type> {
+    osprey_ast::with_stack(|| match value {
+        Expr::Lambda { position, .. } => crate::expr::concrete_lambda_type(cg, *position),
+        Expr::Block {
+            value: Some(tail), ..
+        } => initializer_closure_type(cg, tail),
+        Expr::Match { arms, .. } => {
+            let (first, rest) = arms.split_first()?;
+            let ty = initializer_closure_type(cg, &first.body)?;
+            rest.iter()
+                .all(|arm| initializer_closure_type(cg, &arm.body) == Some(ty))
+                .then_some(ty)
+        }
+        _ => None,
+    })
 }
 
 fn describe_type(cg: &Codegen, name: &str, ty: &Type, cell: bool) -> GlobalSlot {

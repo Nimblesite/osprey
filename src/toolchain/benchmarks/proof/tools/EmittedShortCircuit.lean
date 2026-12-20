@@ -1,0 +1,222 @@
+/- [IR-LEAN-SHORT-CIRCUIT] [OPT-TAIL-SHORT-CIRCUIT] (#565)
+   Theorems about the LLVM IR the Osprey compiler emits under `--memory=arc` for
+   `src/osprey/examples/proof/safety/short_circuit.osp`:
+   1. `allAbove` and `anyAbove`: tail self-calls behind `||` and `&&` compile
+      to pure loops with zero self-recursion, zero indirect calls, and zero
+      heap allocations; exact universal and boundary results.
+   2. `osp.seq.Triple` and `sameTriple`: short-circuit record equality never
+      allocates and stops at the first differing field — proven by omitting
+      later fields from the `LlvmSubset` heap so any eager load faults with
+      `Fault.uninitialized`, plus universal `∀` theorems over arbitrary 64-bit
+      field values.
+   3. `main()` runs all four checks, returns 7, and leaves zero live heap blocks.
+   4. Universal ownership-ledger soundness for all 5 emitted functions. -/
+import LlvmSubset
+import EmittedShortCircuitMod
+
+namespace EmittedShortCircuit
+open LlvmSubset
+
+def oneList (xs : List Val) : St :=
+  St.empty.allocated true 0 0 [] (.list xs false false)
+
+def twoTriples (c0 c1 : List (Nat × Val)) : St :=
+  (St.empty.allocated true 32 0 c0 .raw).allocated true 32 0 c1 .raw
+
+def allocCount (s : St) : Nat := (s.mem.filter (·.heap)).length
+
+def liveRcs (s : St) : List Nat := ((s.mem.filter (·.heap)).filter (·.live)).map (·.rc)
+
+def runAt (idx : Nat) (start : St) (args : List Val) : Except Fault (Val × St) :=
+  runFn EmittedShortCircuitMod.module 96 idx args start
+
+def observe (idx : Nat) (start : St) (args : List Val) :
+    Except Fault (Val × Nat × List Nat) :=
+  (runAt idx start args).map fun (v, s) => (v, allocCount s - allocCount start, liveRcs s)
+
+/-! ### Structural checks: pure loops and zero allocations -/
+
+def allocExts : List Ext :=
+  [.osp_alloc, .osp_alloc_tagged, .osp_alloc_tagged_noinit]
+
+def noCallTo (m : Module) (idx target : Nat) : Bool :=
+  match m.funcs[idx]? with
+  | none => false
+  | some f =>
+    f.blocks.all fun blk => blk.body.all fun
+      | .call _ (.fn callee) _ => callee != target
+      | _ => true
+
+def noIndirectCall (m : Module) (idx : Nat) : Bool :=
+  match m.funcs[idx]? with
+  | none => false
+  | some f =>
+    f.blocks.all fun blk => blk.body.all fun
+      | .call _ (.reg _) _ => false
+      | _ => true
+
+def funcFreeOf (f : Func) (exts : List Ext) : Bool :=
+  f.blocks.all fun blk => blk.body.all fun
+    | .call _ (.ext e) _ => !exts.any (· == e)
+    | _ => true
+
+def condBrCount (f : Func) : Nat :=
+  (f.blocks.filter fun blk => match blk.term with | .condBr .. => true | _ => false).length
+
+/-- `allAbove` and `anyAbove` compile to pure loops: no self-call, no indirect
+    call, and no heap allocation anywhere. -/
+theorem tails_are_pure_loops :
+    noCallTo EmittedShortCircuitMod.module 0 0 = true ∧
+    noIndirectCall EmittedShortCircuitMod.module 0 = true ∧
+    funcFreeOf EmittedShortCircuitMod.fn0 allocExts = true ∧
+    noCallTo EmittedShortCircuitMod.module 1 1 = true ∧
+    noIndirectCall EmittedShortCircuitMod.module 1 = true ∧
+    funcFreeOf EmittedShortCircuitMod.fn1 allocExts = true := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> kernel_rfl
+
+/-- `osp.seq.Triple` and `sameTriple` perform zero heap allocations and guard
+    each of the three fields with its own short-circuit branch. -/
+theorem eq_zero_alloc_and_short_circuits :
+    funcFreeOf EmittedShortCircuitMod.fn2 allocExts = true ∧
+    funcFreeOf EmittedShortCircuitMod.fn3 allocExts = true ∧
+    condBrCount EmittedShortCircuitMod.fn2 = 3 := by
+  refine ⟨?_, ?_, ?_⟩ <;> kernel_rfl
+
+/-! ### 1. `allAbove` and `anyAbove` ([OPT-TAIL-SHORT-CIRCUIT]) -/
+
+/-- For EVERY 64-bit threshold `lo`: `allAbove([], 0, 0, lo)` returns `true` (1) with 0 allocs. -/
+theorem allAbove_empty (lo : Int) :
+    observe EmittedShortCircuitMod.«allAbove(ptr,i64,i64,i64)»
+        (oneList []) [.ptr 0 0, .int 0, .int 0, .int lo] =
+      .ok (.int 1, 0, [1]) := by
+  kernel_rfl
+
+/-- Concrete all-pass, late-fail, and early-short-circuit witnesses for `allAbove`, 0 allocs. -/
+theorem allAbove_cases :
+    observe EmittedShortCircuitMod.«allAbove(ptr,i64,i64,i64)»
+        (oneList [.int 5, .int 7]) [.ptr 0 0, .int 0, .int 2, .int 3] = .ok (.int 1, 0, [1]) ∧
+    observe EmittedShortCircuitMod.«allAbove(ptr,i64,i64,i64)»
+        (oneList [.int 5, .int 2]) [.ptr 0 0, .int 0, .int 2, .int 3] = .ok (.int 0, 0, [1]) ∧
+    observe EmittedShortCircuitMod.«allAbove(ptr,i64,i64,i64)»
+        (oneList [.int 2, .int 99]) [.ptr 0 0, .int 0, .int 2, .int 3] = .ok (.int 0, 0, [1]) := by
+  refine ⟨?_, ?_, ?_⟩ <;> kernel_rfl
+
+/-- For EVERY 64-bit threshold `lo`: `anyAbove([], 0, 0, lo)` returns `false` (0) with 0 allocs. -/
+theorem anyAbove_empty (lo : Int) :
+    observe EmittedShortCircuitMod.«anyAbove(ptr,i64,i64,i64)»
+        (oneList []) [.ptr 0 0, .int 0, .int 0, .int lo] =
+      .ok (.int 0, 0, [1]) := by
+  kernel_rfl
+
+/-- Concrete all-fail, early-short-circuit, and late-match witnesses for `anyAbove`, 0 allocs. -/
+theorem anyAbove_cases :
+    observe EmittedShortCircuitMod.«anyAbove(ptr,i64,i64,i64)»
+        (oneList [.int 1, .int 2]) [.ptr 0 0, .int 0, .int 2, .int 3] = .ok (.int 0, 0, [1]) ∧
+    observe EmittedShortCircuitMod.«anyAbove(ptr,i64,i64,i64)»
+        (oneList [.int 5, .int 1]) [.ptr 0 0, .int 0, .int 2, .int 3] = .ok (.int 1, 0, [1]) ∧
+    observe EmittedShortCircuitMod.«anyAbove(ptr,i64,i64,i64)»
+        (oneList [.int 1, .int 5]) [.ptr 0 0, .int 0, .int 2, .int 3] = .ok (.int 1, 0, [1]) := by
+  refine ⟨?_, ?_, ?_⟩ <;> kernel_rfl
+
+/-! ### 2. `sameTriple` / `osp.seq.Triple` (short-circuit record equality) -/
+
+/-- Short-circuit at field 0 (`a`): fields `b` (offset 16) and `c` (offset 24)
+    are OMITTED from both heap blocks — loading either would fault with
+    `Fault.uninitialized`, yet `sameTriple` succeeds with `false` (0) and 0 allocs. -/
+theorem sameTriple_short_circuits_field0 :
+    observe EmittedShortCircuitMod.«sameTriple(ptr,ptr)»
+        (twoTriples [(0, .int 0), (8, .int 1)] [(0, .int 0), (8, .int 2)])
+        [.ptr 0 0, .ptr 1 0] = .ok (.int 0, 0, [1, 1]) := by
+  kernel_rfl
+
+/-- Short-circuit at field 1 (`b`): field `c` (offset 24) is OMITTED from both
+    heap blocks — loading it would fault with `Fault.uninitialized`, yet
+    `sameTriple` succeeds with `false` (0) and 0 allocs when `a` matches and `b` differs. -/
+theorem sameTriple_short_circuits_field1 :
+    observe EmittedShortCircuitMod.«sameTriple(ptr,ptr)»
+        (twoTriples [(0, .int 0), (8, .int 7), (16, .int 1)]
+                    [(0, .int 0), (8, .int 7), (16, .int 2)])
+        [.ptr 0 0, .ptr 1 0] = .ok (.int 0, 0, [1, 1]) := by
+  kernel_rfl
+
+/-- Field 2 (`c`) is still compared when `a` and `b` both match: equal returns 1,
+    differing `c` returns 0, with 0 allocs. -/
+theorem sameTriple_field2_cases :
+    observe EmittedShortCircuitMod.«sameTriple(ptr,ptr)»
+        (twoTriples [(0, .int 0), (8, .int 4), (16, .int 5), (24, .int 6)]
+                    [(0, .int 0), (8, .int 4), (16, .int 5), (24, .int 6)])
+        [.ptr 0 0, .ptr 1 0] = .ok (.int 1, 0, [1, 1]) ∧
+    observe EmittedShortCircuitMod.«sameTriple(ptr,ptr)»
+        (twoTriples [(0, .int 0), (8, .int 4), (16, .int 5), (24, .int 6)]
+                    [(0, .int 0), (8, .int 4), (16, .int 5), (24, .int 9)])
+        [.ptr 0 0, .ptr 1 0] = .ok (.int 0, 0, [1, 1]) := by
+  refine ⟨?_, ?_⟩ <;> kernel_rfl
+
+/-- Universal `∀` short-circuit at field 0: for EVERY 64-bit `b1, c1, b2, c2`,
+    differing `a` (`1` vs `2`) returns `false` (0) with 0 allocs. -/
+theorem sameTriple_diff_a_forall (b1 c1 b2 c2 : Int) :
+    observe EmittedShortCircuitMod.«sameTriple(ptr,ptr)»
+        (twoTriples [(0, .int 0), (8, .int 1), (16, .int b1), (24, .int c1)]
+                    [(0, .int 0), (8, .int 2), (16, .int b2), (24, .int c2)])
+        [.ptr 0 0, .ptr 1 0] = .ok (.int 0, 0, [1, 1]) := by
+  kernel_rfl
+
+/-- Universal `∀` short-circuit at field 1: for EVERY 64-bit `c1, c2`,
+    matching `a = 7` and differing `b` (`1` vs `2`) returns `false` (0) with 0 allocs. -/
+theorem sameTriple_diff_b_forall (c1 c2 : Int) :
+    observe EmittedShortCircuitMod.«sameTriple(ptr,ptr)»
+        (twoTriples [(0, .int 0), (8, .int 7), (16, .int 1), (24, .int c1)]
+                    [(0, .int 0), (8, .int 7), (16, .int 2), (24, .int c2)])
+        [.ptr 0 0, .ptr 1 0] = .ok (.int 0, 0, [1, 1]) := by
+  kernel_rfl
+
+/-! ### 3. `main()` -/
+
+/-- `main()` runs `allAbove`, `anyAbove`, and both `sameTriple` checks, returning
+    `1 + 2 + 4 + 0 = 7` and leaving zero live heap blocks. -/
+theorem main_runs_clean :
+    (runFn EmittedShortCircuitMod.module 128 EmittedShortCircuitMod.«main()» [] St.empty).map
+        (fun (v, s) => (v, liveRcs s)) = .ok (.int 7, []) := by
+  kernel_rfl
+
+/-! ### 4. Universal ownership-ledger soundness for all 5 emitted functions -/
+
+theorem allAbove_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
+    (r : St) (v : Val)
+    (done : runFn EmittedShortCircuitMod.module fuel EmittedShortCircuitMod.«allAbove(ptr,i64,i64,i64)»
+        args start = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedShortCircuitMod.module fuel EmittedShortCircuitMod.«allAbove(ptr,i64,i64,i64)»
+    args start r v valid done
+
+theorem anyAbove_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
+    (r : St) (v : Val)
+    (done : runFn EmittedShortCircuitMod.module fuel EmittedShortCircuitMod.«anyAbove(ptr,i64,i64,i64)»
+        args start = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedShortCircuitMod.module fuel EmittedShortCircuitMod.«anyAbove(ptr,i64,i64,i64)»
+    args start r v valid done
+
+theorem eqTriple_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
+    (r : St) (v : Val)
+    (done : runFn EmittedShortCircuitMod.module fuel EmittedShortCircuitMod.«osp.seq.Triple(i64,i64)»
+        args start = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedShortCircuitMod.module fuel EmittedShortCircuitMod.«osp.seq.Triple(i64,i64)»
+    args start r v valid done
+
+theorem sameTriple_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
+    (r : St) (v : Val)
+    (done : runFn EmittedShortCircuitMod.module fuel EmittedShortCircuitMod.«sameTriple(ptr,ptr)»
+        args start = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedShortCircuitMod.module fuel EmittedShortCircuitMod.«sameTriple(ptr,ptr)»
+    args start r v valid done
+
+theorem main_ledger (r : St) (v : Val)
+    (done : runFn EmittedShortCircuitMod.module 128 EmittedShortCircuitMod.«main()» [] St.empty = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedShortCircuitMod.module 128 EmittedShortCircuitMod.«main()»
+    [] St.empty r v St.empty_good done
+
+end EmittedShortCircuit

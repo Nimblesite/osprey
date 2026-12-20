@@ -1,0 +1,29 @@
+/// [OPT-FOLD-FILTER-FUSION] A fold over a filtered list gives the same answer fused or not:
+/// tests on fields, closed-over values, names shared with the step, and tests left unfused.
+type Note = { at: int, key: int, loud: float }
+type Tally = { hits: int, keys: int, level: float }
+fn notes(n) = toList(map(range(0, n), fn(i) => Note { at: bitAnd(i, 7), key: satAdd(40, bitAnd(satMul(i, 5), 31)), loud: toFloat(bitAnd(i, 3)) * 0.25 }))
+fn at(ns, slot) = foldList(filterList(ns, fn(n) => n.at == slot), Tally { hits: 0, keys: 0, level: 0.0 }, fn(t, n) =>
+    Tally { hits: satAdd(t.hits, 1), keys: satAdd(t.keys, n.key), level: t.level + n.loud })
+fn between(ns, low, high) = foldList(filterList(ns, fn(note) => note.key >= low && note.key < high || note.at == 0), 0, fn(sum, n) => satAdd(sum, n.key))
+fn loudest(ns, floor) = foldList(filterList(ns, fn(n) => !(n.loud < floor)), 0.0, fn(best, n) => match n.loud > best {
+    true => n.loud
+    false => best
+})
+fn sameName(xs, x) = foldList(filterList(xs, fn(y) => y > x), 0, fn(acc, x) => satAdd(acc, x))
+fn counted(xs, limit) = foldList(filterList(xs, fn(x) => satMul(x, 2) > limit), 0, fn(acc, _x) => satAdd(acc, 1))
+fn shouts(ws, want) = foldList(filterList(ws, fn(w) => w == want), "", fn(all, w) => "${all}${w}!")
+fn each(sizes, i) = match i < listLength(sizes) {
+    true => {
+        let n = listGet(sizes, i) ?: 0
+        let ns = notes(n)
+        let a = at(ns, 3)
+        let b = at(ns, 9)
+        let keys = mapList(ns, fn(note) => note.key)
+        print("${n}: ${a.hits} ${a.keys} ${a.level} | ${b.hits} ${b.keys} ${b.level} | ${between(ns, 44, 50)} ${between(ns, 0, 0)} | ${loudest(ns, 0.5)} ${loudest(ns, 9.0)} | ${sameName(keys, 55)} ${counted(keys, 100)} ${shouts(["a", "b", "a", "c", "a"], "a")}${shouts([], "a")}")
+        each(sizes, satAdd(i, 1))
+    }
+    false => 0
+}
+let _ = each([0, 1, 2, 7, 8, 9, 31, 32, 33, 100, 1000, 5000], 0)
+print("done")

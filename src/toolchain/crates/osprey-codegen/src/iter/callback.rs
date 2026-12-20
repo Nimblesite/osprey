@@ -2,7 +2,7 @@
 use super::{invoke, Callback, Codegen, CodegenError, Expr, Result};
 use crate::closure::forwarding_body;
 use crate::expr::{apply_fold_lambda_values, gen_expr};
-use crate::llty::Value;
+use crate::llty::{LType, Value};
 
 /// Resolve known local bodies; computed and module-stored values retain cells.
 pub(crate) fn of(cg: &mut Codegen, expr: &Expr) -> Result<Callback> {
@@ -62,6 +62,41 @@ pub(crate) fn param_type(
         .get(index)
         .filter(|ty| !osprey_types::has_type_var(ty))
         .cloned()
+}
+
+pub(crate) fn is_scalar_type(ty: &osprey_types::Type) -> bool {
+    !osprey_types::has_type_var(ty)
+        && matches!(crate::types::ltype_of(ty), LType::Num(_) | LType::I1)
+}
+
+fn sig_is_scalar(sig: &crate::builder::FnSig) -> bool {
+    matches!(sig.1, LType::Num(_) | LType::I1) && sig.2.is_none()
+}
+
+/// Whether `callback` is statically known to return a scalar (number or bool,
+/// never a managed pointer, `Result`, `any`, or unspecialized type variable) (#565).
+pub(crate) fn returns_scalar(cg: &Codegen, callback: &Callback) -> bool {
+    match callback {
+        Callback::Named(name) => cg
+            .prog
+            .return_type(name)
+            .cloned()
+            .or_else(|| match osprey_types::builtin_function_type(name)? {
+                osprey_types::Type::Fun { ret, .. } => Some(*ret),
+                _ => None,
+            })
+            .is_some_and(|ty| is_scalar_type(&ty)),
+        Callback::Lambda(_, _, sig, pos) | Callback::Closed(_, _, _, sig, pos) => {
+            if let Some(osprey_types::Type::Fun { ret, .. }) =
+                cg.prog.lambda_type(cg.source_function.as_deref(), *pos)
+            {
+                return is_scalar_type(ret);
+            }
+            sig.as_ref().is_some_and(sig_is_scalar)
+        }
+        Callback::Local(_, sig) | Callback::Value(_, sig) => sig_is_scalar(sig),
+        Callback::Extracted(_) => true,
+    }
 }
 
 fn identifier(cg: &mut Codegen, name: &str, callee: &Expr) -> Result<Callback> {

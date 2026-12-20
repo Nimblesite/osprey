@@ -35,6 +35,35 @@ walkRest (xs, acc) = match xs
     [] => acc
     [h, ...rest] => walkRest (rest, listAppend acc "${h}!")
 
+type ListPair =
+    a : List<int>
+    b : List<int>
+
+type StrListPair =
+    a : List<string>
+    b : List<string>
+
+aliasAppend (i, acc) =
+    snap = acc
+    next = listAppend acc i
+    match i >= 5
+        true => ListPair(a = snap, b = next)
+        false => aliasAppend (satAdd i 1, next)
+
+aliasPrepend (i, acc) =
+    snap = acc
+    next = listPrepend acc i
+    match i >= 5
+        true => ListPair(a = snap, b = next)
+        false => aliasPrepend (satAdd i 1, next)
+
+aliasStr (i, acc) =
+    snap = acc
+    next = listAppend acc "s${i}"
+    match i >= 35
+        true => StrListPair(a = snap, b = next)
+        false => aliasStr (satAdd i 1, next)
+
 main () =
     s0 = []
     s1 = growFrom (s0, 0, 1)
@@ -77,6 +106,20 @@ main () =
     strSorted = listSort strOne
     strOneMore = fold (range (0, 35), strOne, \(acc, i) => listAppend acc "x${i}")
 
+    foldAlias = fold (range (0, 4), [], \(acc, x) =>
+        snap = acc
+        next = listAppend acc x
+        listAppend next (length snap))
+    condAlias = fold (range (0, 4), [], \(acc, x) =>
+        next = match x > 10
+            true => listAppend acc x
+            false => acc
+        after = listAppend next x
+        listAppend after (length acc))
+    pairApp = aliasAppend (0, [])
+    pairPre = aliasPrepend (0, [])
+    pairStr = aliasStr (0, [])
+
     keptLens = join (toList (map (range (0, length kept), \i => toString (length (listGet kept i ?: []))))) ","
     keptLast = dumpInts (listGet kept 35 ?: [])
-    print "${dumpInts s0}\n${dumpInts s1}\n${dumpInts s31}\n${dumpInts s32}\n${dumpInts s33}\n${dumpInts s64}\n${dumpInts s1024}\n${dumpInts s1057}\n${dumpInts tcoA}\n${dumpInts flCopy}\n${dumpInts sortedSingle}|${dumpInts single}|${dumpInts grownSingle}\n${dumpInts pre70}\n${dumpInts base40}\n${dumpInts branchPre}\n${dumpInts branchApp}\n${dumpInts mixed}\n${keptLens}|${keptLast}\n${readCap ()}|${dumpInts afterCap}\n${dumpInts helperSrc}|${dumpInts helperOut}|${dumpInts helperMore}\n${dumpInts dropNeg}|${dumpInts dropZero}|${dumpInts dropMid}|${dumpInts dropAll}\n${dumpStrs strSeed}|${dumpStrs strView}|${dumpStrs strRest}|${dumpStrs strGrown}|${dumpStrs strSorted}|${dumpStrs strOneMore}"
+    print "${dumpInts s0}\n${dumpInts s1}\n${dumpInts s31}\n${dumpInts s32}\n${dumpInts s33}\n${dumpInts s64}\n${dumpInts s1024}\n${dumpInts s1057}\n${dumpInts tcoA}\n${dumpInts flCopy}\n${dumpInts sortedSingle}|${dumpInts single}|${dumpInts grownSingle}\n${dumpInts pre70}\n${dumpInts base40}\n${dumpInts branchPre}\n${dumpInts branchApp}\n${dumpInts mixed}\n${keptLens}|${keptLast}\n${readCap ()}|${dumpInts afterCap}\n${dumpInts helperSrc}|${dumpInts helperOut}|${dumpInts helperMore}\n${dumpInts dropNeg}|${dumpInts dropZero}|${dumpInts dropMid}|${dumpInts dropAll}\n${dumpStrs strSeed}|${dumpStrs strView}|${dumpStrs strRest}|${dumpStrs strGrown}|${dumpStrs strSorted}|${dumpStrs strOneMore}\n${dumpInts foldAlias}|${dumpInts condAlias}|${dumpInts pairApp.a}|${dumpInts pairApp.b}|${dumpInts pairPre.a}|${dumpInts pairPre.b}|${dumpStrs pairStr.a}|${dumpStrs pairStr.b}"

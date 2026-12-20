@@ -314,7 +314,9 @@ pub(super) fn emit_resuming_arm_fn(
     });
     // An arm's answer and the body's both cross the coroutine boundary as the
     // runtime list, so a literal from either reads alike [EFFECTS-HANDLER-ARMS].
+    cg.tail.position = spec.sig.mode.is_control();
     let body_raw = crate::expr::gen_body(cg, &arm.body)?;
+    cg.tail = crate::tco::TailState::default();
     let body_raw = crate::listlit::escaping(cg, body_raw);
     // Control arms answer the region even when they never invoke resume.
     // Value arms supply the operation result. Implements [EFFECTS-HANDLER-ARMS].
@@ -330,7 +332,7 @@ pub(super) fn emit_resuming_arm_fn(
     Ok(())
 }
 
-pub(crate) fn gen_resume(cg: &mut Codegen, value: Option<&Expr>) -> Result<Value> {
+pub(crate) fn gen_resume(cg: &mut Codegen, value: Option<&Expr>, is_tail: bool) -> Result<Value> {
     declare_coro(cg);
     let Some(ctx) = cg.resume_ctx.clone() else {
         return Err(CodegenError::invalid("`resume` outside a handler arm"));
@@ -342,6 +344,19 @@ pub(crate) fn gen_resume(cg: &mut Codegen, value: Option<&Expr>) -> Result<Value
     let raw_value = coerce_semantic_param(cg, raw_value, &ctx.op_return)?;
     super::deadline::emit_deadline_poll(cg);
     let boxed_value = box_codegen_value(cg, raw_value);
+    if is_tail {
+        // Tail-position `resume`: defer continuation and unwind this arm frame
+        // when freeing the mailbox will not end an active `[SERIAL-TURN]`,
+        // returning the boxed value in `i64` (GC-rooted in `drive`) so `drive`
+        // resumes via `musttail` in O(1) stack (#812) [MEM-EFFECT-BATON].
+        // Otherwise fall through to inline deep resume while holding the turn.
+        let can_defer = cg.call("i64", "__osprey_coro_mark_tail_resume", "i8*", &[&ctx.coro]);
+        let defer = cg.emit_reg(format!("icmp ne i64 {can_defer}, 0"));
+        let fallback = cg.open_guard(&defer);
+        crate::arc::release_frames_from(cg, 0);
+        cg.emit(format!("ret i64 {}", boxed_value.operand));
+        cg.start_block(&fallback);
+    }
     drop(cg.call(
         "i64",
         "__osprey_coro_resume",

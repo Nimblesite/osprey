@@ -1,4 +1,16 @@
-// [BUILTIN-LIST-APPEND] PNG Sub and Up reconstruct the same ramp (#619).
+// [BUILTIN-LIST-APPEND] PNG Sub/Up + LZ77 coded/copied + packed helper (#619).
+fn atByte(xs, idx) = listGet(xs, idx) ?: 0
+fn packedPair(raw, idx) = satAdd(atByte(raw, idx), satMul(atByte(raw, satAdd(idx, 1)), 256))
+fn scanPacked(raw, n) = fold(range(0, n), List(), fn(out, i) => listAppend(out, packedPair(raw, satMul(i, 2))))
+fn copied(bytes, dist, count) =
+    fold(range(0, count), bytes, fn(so, _) => listAppend(so, listGet(so, satSub(length(so), dist)) ?: 0))
+fn coded(i, limit, bytes) = match i < 0 || length(bytes) > limit {
+    true => bytes
+    false => match i < 40 {
+        true => coded(satAdd(i, 1), limit, listAppend(bytes, i))
+        false => copied(bytes, 33, 70)
+    }
+}
 fn earlier(xs, distance) = listGet(xs, satSub(length(xs), distance)) ?: 0
 fn row(xs, y) =
     fold(range(0, 65), xs, fn(out, x) => listAppend(out, match y == 0 {
@@ -20,4 +32,7 @@ fn main() = {
     let seed = block(0, 24000)
     dump(slide(seed, 300, 24000))
     dump(seed)
+    let inflated = coded(0, 500, List())
+    dump(inflated)
+    dump(scanPacked(inflated, 55))
 }

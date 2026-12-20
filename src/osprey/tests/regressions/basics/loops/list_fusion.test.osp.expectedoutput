@@ -1,0 +1,13 @@
+0: true true true true true true true sum=0 hits=0
+1: true true true true true true true sum=40 hits=0
+2: true true true true true true true sum=85 hits=0
+7: true true true true true true true sum=385 hits=1
+31: true true true true true true true sum=1709 hits=4
+32: true true true true true true true sum=1776 hits=4
+33: true true true true true true true sum=1816 hits=4
+100: true true true true true true true sum=5518 hits=13
+1000: true true true true true true true sum=55484 hits=125
+seen:1
+seen:2
+seen:3
+words=3 empty=0 eff=2 mut=109 shad=3

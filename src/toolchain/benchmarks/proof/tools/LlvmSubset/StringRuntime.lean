@@ -237,6 +237,7 @@ def callExt (fuel : Nat) (name : Ext) (args : List Val) : M Val :=
   | .osprey_list_append_of => extListAppendOf args
   | .osprey_list_append_take => extListAppendTake fuel args
   | .osprey_list_append_take_owned => extListAppendTakeOwned fuel args
+  | .osprey_list_append_take_owned_cursor => extListAppendTakeOwnedCursor fuel args
   | .osprey_list_read_chunk => extListReadChunk args
   | .osprey_list_length => extListLength args
   | .osprey_list_in_bounds => extListInBounds args

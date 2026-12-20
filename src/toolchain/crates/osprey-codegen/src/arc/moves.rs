@@ -11,7 +11,7 @@ use osprey_ast::{Expr, Position, Stmt};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The bindings the statement being lowered may move, and where it started.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Movable {
     names: BTreeSet<String>,
     /// Movable names whose one read runs on only some paths. Their owner stays

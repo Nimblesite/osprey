@@ -177,8 +177,13 @@ test('a step gated on a matrix value runs only in the rows that set it', () => {
   const proof = checks.filter(({ job }) => job === 'ci.yml:test-proof').map(({ command }) => command)
   assert.ok(!proof.includes('make'), 'the Lean speed gate row runs no bare make')
   const gates = proof.filter((command) => command.startsWith('make _test_gate_'))
-  assert.equal(gates.length, 7, 'each emitted-IR part runs its own gates across all three kernel backends')
-  assert.equal(new Set(gates.flatMap((command) => command.split(' ').slice(1))).size, 15, 'every gate runs once')
+  assert.equal(gates.length, 11, 'each emitted-IR part runs its own gates across all three kernel backends')
+  assert.ok(gates.includes('make _test_gate_arc-ir-lean'), 'the ARC gate has its own parallel job')
+  assert.ok(gates.includes('make _test_gate_list-trie-rules-ir-lean'), 'the trie list rules have their own job')
+  assert.ok(gates.includes('make _test_gate_list-flat-rules-ir-lean'), 'the flat list rules have their own job')
+  const targets = gates.flatMap((command) => command.split(' ').slice(1))
+  assert.equal(targets.length, 19, 'each proof target runs once')
+  assert.equal(new Set(targets).size, targets.length, 'no gate is replayed in two parts')
 })
 
 test('every make ci line names a target its Makefile defines', () => {

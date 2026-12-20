@@ -64,9 +64,11 @@ static inline void release_elem(int64_t v, int em) {
   if (em) osp_release(as_node_ptr(v));
 }
 
-/* A negative shift distinguishes a packed raw byte root, with no trie nodes.
- * Views keep the same root and offset convention [BUILTIN-FILE-BYTES]. */
+/* Negative shifts distinguish flat contiguous roots with no trie nodes:
+ * -1 = packed bytes [BUILTIN-FILE-BYTES], -2 = flat scalar i64 buffer (#619).
+ * Views keep the same root and offset convention. */
 #define OSP_LIST_BYTES (-1)
+#define OSP_LIST_FLAT (-2)
 
 struct OspreyList {
   int64_t length;    /* LOGICAL length (elements visible through this header) */
@@ -124,18 +126,24 @@ struct OspreyListBuilder {
 /* ARC can publish the layout at allocation. Fresh nodes need empty slots;
  * a copied node and a list header are initialized in full by their caller.
  * Every caller writes the block at once, so a refusal stops by name (#409). */
-static inline void *alloc_trie_storage(size_t size, int64_t layout, int clear) {
+/* List storage, or NULL when no heap under the ceiling could ever hold `size`
+ * bytes [MEM-HEAP-CEILING]; a heap merely full still ends the run there. */
+static inline void *try_alloc_trie_storage(size_t size, int64_t layout, int clear) {
 #ifdef OSP_ARC_SHIM_H
-  void *body = osp_alloc_checked(osp_alloc_tagged_noinit((int64_t)size, layout), "list", size);
-  if (clear) memset(body, 0, size);
+  void *body = osp_alloc_tagged_noinit((int64_t)size, layout);
+  if (body != NULL && clear) memset(body, 0, size);
 #elif defined(OSP_GC_SHIM_H)
-  void *body = osp_alloc_checked(osp_gc_alloc_layout(size, layout, clear), "list", size);
+  void *body = osp_gc_alloc_layout(size, layout, clear);
 #else
   (void)clear;
-  void *body = osp_alloc_checked(calloc(1, size), "list", size);
-  osp_mem_set_layout(body, layout);
+  void *body = calloc(1, size);
+  if (body != NULL) osp_mem_set_layout(body, layout);
 #endif
   return body;
+}
+
+static inline void *alloc_trie_storage(size_t size, int64_t layout, int clear) {
+  return osp_alloc_checked(try_alloc_trie_storage(size, layout, clear), "list", size);
 }
 
 static inline OspreyListNode *alloc_node(int64_t layout) {
@@ -289,6 +297,49 @@ static inline void builder_push_inline(OspreyListBuilder *b, int64_t v, int em) 
   }
   b->tail->slots[b->tail_count++] = v;
   b->length++;
+}
+
+/* [GC-ARC-PERCEUS] Reuse (Perceus TR §2.4): whether `l`'s header and `chunk`
+   have this caller as their only owner, so a slot no reader can see may be
+   written in place. A lent view never passes: its header carries no list
+   layout. */
+static inline int solely_owned(OspreyList *l, OspreyListNode *chunk) {
+  return chunk != NULL && osp_mem_sole_owner(l, LIST_HDR_LAYOUT) &&
+         osp_mem_sole_owner(chunk, node_layout(0, l->elem_managed));
+}
+
+/* Move `v` into `slot`, which lies outside every live list: a stale element a
+   trimmed view left there is the chunk's to release. */
+static inline void fill_slot(int64_t *slot, int64_t v, int em) {
+  int64_t stale = *slot;
+  *slot = v;
+  release_elem(stale, em);
+}
+
+/* Locate the contiguous leaf slice of `l` starting at logical index `i`. */
+static inline void list_chunk_at(OspreyList *l, int64_t i, int64_t **slots, int32_t *avail) {
+  int64_t j = l->offset + i;
+  int64_t off = l->offset + l->length - (int64_t)l->tail_count;
+  int64_t rem = l->length - i;
+  if (j >= off) {
+    int32_t pos = (int32_t)(j - off);
+    int32_t n = l->tail_count - pos;
+    *slots = &l->tail->slots[pos];
+    *avail = rem < n ? (int32_t)rem : n;
+    return;
+  }
+  int32_t pos = (int32_t)(j & OSPREY_LIST_MASK);
+  int32_t n = OSPREY_LIST_BRANCH - pos;
+  if (l->front != NULL && (j >> OSPREY_LIST_BITS) == (l->offset >> OSPREY_LIST_BITS)) {
+    *slots = &l->front->slots[pos];
+  } else {
+    OspreyListNode *node = l->root;
+    for (int32_t s = l->shift; s > 0; s -= OSPREY_LIST_BITS) {
+      node = (OspreyListNode *)(uintptr_t)node->slots[(j >> s) & OSPREY_LIST_MASK];
+    }
+    *slots = &node->slots[pos];
+  }
+  *avail = rem < n ? (int32_t)rem : n;
 }
 
 #endif /* OSPREY_LIST_TRIE_H */

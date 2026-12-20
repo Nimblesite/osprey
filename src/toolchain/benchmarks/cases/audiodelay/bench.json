@@ -1,0 +1,4 @@
+{
+  "name": "audiodelay",
+  "description": "Feed 30000 audio blocks of 160 frames through a 24000-sample delay line: read the oldest block, mix it with new input, drop it and append the mixed block"
+}

@@ -16,6 +16,7 @@ mod generics;
 mod handler_value;
 pub mod json;
 mod kernel;
+pub mod loop_records;
 pub use kernel::kernel_runtime_effects;
 mod lower_static;
 mod model;

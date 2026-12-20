@@ -1,0 +1,47 @@
+/// [OPT-FOLD-MAP-FUSION] [OPT-FILTER-LENGTH-FUSION] [OPT-FOLD-FILTER-FUSION] (#565)
+/// Default-flavor twin of the ML program: fused foldList(mapList), chained
+/// mapList/filterList, and listLength(filterList) agree with unfused baselines across sizes.
+
+type Note = { at: int, key: int }
+
+type Tally = { hits: int, sum: int }
+
+fn notes(n) = toList(map(range(0, n), fn(i) => Note { at: bitAnd(i, 7), key: satAdd(40, bitAnd(satMul(i, 5), 31)) }))
+
+fn isBig(x) = x > 55
+
+fn mapSum(ns) = foldList(mapList(ns, fn(n) => n.key), 0, fn(s, k) => satAdd(s, k))
+fn mapSameName(ns) = foldList(mapList(ns, fn(n) => n.key), 0, fn(s, n) => satAdd(s, n))
+fn mapOuterHygiene(ns, m) = foldList(mapList(ns, fn(m) => satMul(m.key, 2)), 0, fn(s, x) => satAdd(s, satAdd(x, m)))
+fn mapFilterChain(ns, slot) = foldList(mapList(filterList(ns, fn(n) => n.at == slot), fn(n) => n.key), 0, fn(s, k) => satAdd(s, k))
+fn filterMapChain(ns, low) = foldList(filterList(mapList(ns, fn(n) => n.key), fn(k) => k >= low), 0, fn(s, k) => satAdd(s, k))
+fn mapMapChain(ns) = foldList(mapList(mapList(ns, fn(n) => n.key), fn(k) => satMul(k, 2)), 0, fn(s, v) => satAdd(s, v))
+fn mapTally(ns) = foldList(mapList(ns, fn(n) => n.key), Tally { hits: 0, sum: 0 }, fn(t, k) => Tally { hits: satAdd(t.hits, 1), sum: satAdd(t.sum, k) })
+fn countAt(ns, slot) = listLength(filterList(ns, fn(n) => n.at == slot))
+fn countNamed(xs) = listLength(filterList(xs, isBig))
+fn countArith(xs, limit) = listLength(filterList(xs, fn(x) => satMul(x, 2) > limit))
+
+fn checkSize(n) = {
+    let ns = notes(n)
+    let keys = mapList(ns, fn(note) => note.key)
+    let refSum = foldList(keys, 0, fn(s, k) => satAdd(s, k))
+    let t = mapTally(ns)
+    let refFilt = filterList(ns, fn(x) => x.at == 3)
+    let refBig = filterList(keys, fn(k) => k >= 56)
+    let ok1 = mapSum(ns) == refSum && mapSameName(ns) == refSum && t.hits == n && t.sum == refSum
+    let ok2 = mapOuterHygiene(ns, 10) == satAdd(satMul(refSum, 2), satMul(n, 10)) && mapMapChain(ns) == satMul(refSum, 2)
+    let ok3 = mapFilterChain(ns, 3) == foldList(refFilt, 0, fn(s, x) => satAdd(s, x.key)) && countAt(ns, 3) == listLength(refFilt)
+    let ok4 = filterMapChain(ns, 56) == foldList(refBig, 0, fn(s, k) => satAdd(s, k)) && countNamed(keys) == listLength(refBig) && countArith(keys, 110) == listLength(refBig)
+    print("${n}: ${ok1} ${ok2} ${ok3} ${ok4} sum=${refSum} hits=${countAt(ns, 3)}")
+}
+
+fn each(sizes, i) = match i < listLength(sizes) {
+    true => {
+        checkSize(listGet(sizes, i) ?: 0)
+        each(sizes, satAdd(i, 1))
+    }
+    false => 0
+}
+
+let _ = each([0, 1, 2, 7, 31, 32, 33, 100, 1000], 0)
+print("done")

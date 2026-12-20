@@ -7,11 +7,14 @@
 
 pub(crate) mod accumulator;
 mod arith;
+mod fast_span;
 pub(crate) mod remainder;
 mod scan;
 mod self_loop;
 pub(crate) use arith::{record_arith_summary, unwrap_block, ArithSummaries};
-pub(crate) use self_loop::{begin_self_tco, try_emit_self_tail_jump, TailState};
+pub(crate) use self_loop::{
+    try_emit_self_tail_jump, try_lower_self_tco, SelfTcoInput, SelfTcoOutcome, TailState,
+};
 
 use crate::builder::{Codegen, ParamSig};
 use crate::error::Result;
@@ -100,7 +103,11 @@ struct Analysis<'a> {
     rec_calls: Vec<(BTreeSet<String>, &'a [Expr])>,
 }
 
-fn arm_bool_value(pat: &Pattern, seen_true: &mut bool, seen_false: &mut bool) -> Option<bool> {
+pub(super) fn arm_bool_value(
+    pat: &Pattern,
+    seen_true: &mut bool,
+    seen_false: &mut bool,
+) -> Option<bool> {
     match pat {
         Pattern::Literal(lit) => match lit.as_ref() {
             Expr::Bool(true) => {

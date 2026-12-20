@@ -125,9 +125,13 @@ The checked-arithmetic gate retains the Osprey-generated definitions through `op
 
 A statement names what a caller can see (`Seen`): the object the result points at, the live heap objects and the number freed. It names no allocation numbers, so it survives a change in how many stack slots the compiler reserves.
 
+The loop record split gate ([OPT-LOOP-RECORD-SPLIT]) proves the emitted control flow of `step$split`, `bump$split` and `run$fold0$split`. The first two functions each have one loop. The fold has a contiguous span loop and a checked cursor fallback ([OPT-LIST-FLAT-SPAN]). The structural theorems rule out recursive and indirect calls, identify the back edges, and require the result record to be allocated on every route out of the loops without allocating inside them.
+
+For every starting field value, zero, one and three steps of `step$split` and `bump$split` return the exact fields after one allocation. Separate fold cases cover empty input, a read past the end, single-element input and two elements through each loop. The gate also replays the ownership ledger for the emitted functions. [Fixture](../../../src/osprey/examples/proof/safety/loop_records.osp) · [Proofs](../../../src/toolchain/benchmarks/proof/tools/EmittedLoopRecords.lean) · [Gate](../../../scripts/proof/loop-records-ir-lean.sh)
+
 ## Mutations [IR-LEAN-MUTATION]
 
-Each mutant is valid LLVM IR in the subset and must lose its theorem at Lean's kernel: `leak`, `double-free` and `early-free` against `growScalar`, and `stale-phi` against `growWhen`. `scripts/proof/ir-lean.sh` builds them from the emitted IR.
+Each mutant is valid LLVM IR in the subset and must lose its theorem at Lean's kernel: `leak`, `double-free` and `early-free` against `growScalar`, and `stale-phi` against `growWhen`. `scripts/proof/ir-lean.sh` builds them from the emitted IR. The loop record split gate also rejects changes that introduce a recursive call or extra back edge, alter counters and field stores, allocate within either fold loop, or let the fallback bypass the exit allocation. Each mutation must fail its named theorems.
 
 ## Differential check [IR-LEAN-DIFFERENTIAL]
 

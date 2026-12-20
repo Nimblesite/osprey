@@ -395,6 +395,17 @@ module Core {
     }
     export fn dartListSet<T>(xs: List<T>, idx: int, next: T) -> List<T> =
         dartListSetStep(xs, idx, next, 0, [])
+    // Dart's `List.asMap()` keys every element by its index, `0` first (#733).
+    fn dartListAsMapStep<T>(xs: List<T>, i: int, acc: Map<string, T>) -> Map<string, T> = {
+        match listGet(xs, i) {
+            Success { value: v } => dartListAsMapStep(xs, wrapAdd(i, 1), mapSet(acc, toString(i), v))
+            Error { message: _ } => acc
+        }
+    }
+    export fn dartListAsMap<T>(items: List<T>) -> Map<string, T> = dartListAsMapStep(items, 0, Map())
+    // A `Map<int, V>` key stored as its `toString` reads back as the `int` Dart promises.
+    export fn dartMapIntKey(k: string) -> int = parseInt(k) ?: 0
+    export fn dartMapIntKeys<V>(m: Map<string, V>) -> List<int> = mapList(mapKeys(m), fn(k) => dartMapIntKey(k))
 }
 "##;
 

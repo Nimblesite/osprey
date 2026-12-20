@@ -1,0 +1,34 @@
+// [IR-LEAN-LIST-FUSION] [OPT-FOLD-FILTER-FUSION] [OPT-FOLD-MAP-FUSION]
+// [OPT-FILTER-LENGTH-FUSION] [OPT-LOOP-RECORD-SPLIT] (#565)
+// Emitted `--memory=arc` LLVM IR for all three list fusions (plus chained
+// map+filter and record-split map+fold), verified via ir_lean and Osprey's
+// proof kernel: zero intermediate list builders, zero loop allocations, exact
+// universal results for arbitrary 64-bit list elements, and ledger soundness.
+
+type Tally = { hits: int, sum: int }
+
+fn sumFiltered(xs, lo) =
+  foldList(filterList(xs, fn(x) => x > lo), 0, fn(s, x) => wrapAdd(s, x))
+
+fn sumMapped(xs) =
+  foldList(mapList(xs, fn(x) => wrapAdd(wrapMul(x, 3), 1)), 0, fn(s, y) => wrapAdd(s, y))
+
+fn sumChain(xs, lo) =
+  foldList(mapList(filterList(xs, fn(x) => x > lo), fn(x) => wrapMul(x, 2)), 0, fn(s, y) => wrapAdd(s, y))
+
+fn countFiltered(xs, lo: int) =
+  listLength(filterList(xs, fn(x) => x > lo))
+
+fn tallyMapped(xs) =
+  foldList(mapList(xs, fn(x) => wrapMul(x, 2)), Tally { hits: 0, sum: 0 }, fn(t, y) =>
+    Tally { hits: wrapAdd(t.hits, 1), sum: wrapAdd(t.sum, y) })
+
+fn main() = {
+  let xs = listAppend(listAppend(List(), 2), 5)
+  let a = sumFiltered(xs, 3)
+  let b = sumMapped(xs)
+  let c = sumChain(xs, 3)
+  let d = countFiltered(xs, 3)
+  let t = tallyMapped(xs)
+  wrapAdd(wrapAdd(wrapAdd(a, b), wrapAdd(c, d)), wrapAdd(t.hits, t.sum))
+}

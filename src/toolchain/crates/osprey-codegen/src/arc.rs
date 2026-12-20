@@ -59,6 +59,7 @@ const RELEASE_UNIQUE_DECL: &str = "declare void @osp_release_unique(i8* allocptr
 /// drops, M6), the entry-block spill slot holding it, and whether the block
 /// provably holds no managed references (a scalar-payload Result with no
 /// heap errmsg — eligible for [`consume_fresh`]).
+#[derive(Clone)]
 struct Entry {
     operand: String,
     name: Option<String>,
@@ -73,6 +74,7 @@ struct Entry {
 
 /// The per-function ownership ledger: a stack of frames (function body,
 /// statements, loop bodies). Swapped wholesale across `enter_nested_fn`.
+#[derive(Clone)]
 pub(crate) struct ArcLedger {
     frames: Vec<Vec<Entry>>,
     /// What each frame in `frames` delimits, kept in step with it.
@@ -334,10 +336,11 @@ fn take_owner_anywhere(cg: &mut Codegen, v: &Value) -> bool {
     if !managed(cg, v) {
         return false;
     }
+    let root = aliases::root(cg, &v.operand).to_owned();
     for frame in &mut cg.arc.frames {
         if let Some(at) = frame
             .iter()
-            .rposition(|e| e.operand == v.operand && !e.lent)
+            .rposition(|e| (e.operand == v.operand || e.operand == root) && !e.lent)
         {
             drop(frame.remove(at));
             return true;

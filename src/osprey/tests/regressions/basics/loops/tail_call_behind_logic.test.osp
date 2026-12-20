@@ -1,0 +1,28 @@
+/// [OPT-TAIL-SHORT-CIRCUIT] A self-call behind `||` and `&&` runs as a loop: three million steps
+/// deep, with the same answers as the released compiler at every size, stop point and operator mix.
+fn fine(x) = x < 1000000.0 && x > -1000000.0
+fn inRange(xs, i, n) = i >= n || fine(listGet(xs, i) ?: 0.0) && inRange(xs, satAdd(i, 1), n)
+fn anyOver(xs, i, limit) = i < listLength(xs) && ((listGet(xs, i) ?: 0.0) > limit || anyOver(xs, satAdd(i, 1), limit))
+fn countdown(n) = n == 0 || n > 0 && countdown(satSub(n, 1))
+fn mixed(xs, i, n, odd) = match i >= n {
+    true => odd
+    false => bitAnd(i, 1) == 0 && mixed(xs, satAdd(i, 1), n, odd) || (listGet(xs, i) ?: 0.0) >= 0.0 && mixed(xs, satAdd(i, 1), n, !odd)
+}
+fn samples(n, bad) = toList(map(range(0, n), fn(i) => match i == bad {
+    true => 2000000.0
+    false => toFloat(bitAnd(i, 255)) * 0.5
+}))
+fn each(sizes, i) = match i < listLength(sizes) {
+    true => {
+        let n = listGet(sizes, i) ?: 0
+        let clean = samples(n, -1)
+        let last = samples(n, satSub(n, 1))
+        let first = samples(n, 0)
+        print("${n}: ${inRange(clean, 0, n)} ${inRange(last, 0, n)} ${inRange(first, 0, n)} ${inRange(last, 0, satSub(n, 1))} ${inRange(clean, n, n)} | ${anyOver(clean, 0, 127.0)} ${anyOver(clean, 0, 500.0)} ${anyOver(last, 0, 500.0)} | ${mixed(clean, 0, n, false)} ${mixed(clean, 0, n, true)}")
+        each(sizes, satAdd(i, 1))
+    }
+    false => 0
+}
+let _ = each([0, 1, 2, 31, 32, 33, 255, 256, 257, 1025, 70000], 0)
+let deep = samples(3000000, 2999999)
+print("deep ${inRange(deep, 0, 3000000)} ${inRange(deep, 0, 2999999)} ${anyOver(deep, 0, 1000.0)} ${countdown(3000000)} ${countdown(-1)}")

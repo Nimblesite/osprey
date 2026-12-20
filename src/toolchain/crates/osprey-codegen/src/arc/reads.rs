@@ -212,7 +212,25 @@ impl<'ctx> Reads<'ctx> {
             {
                 self.visit_all(rest);
             }
-            _ => self.visit_all(arguments),
+            _ => {
+                let callee = self
+                    .cg
+                    .and_then(|cg| match crate::expr::unapplied(function) {
+                        Expr::Identifier(name) => Some((cg, name.as_str())),
+                        _ => None,
+                    });
+                for (i, arg) in arguments.iter().enumerate() {
+                    let borrowed = matches!(arg, Expr::Identifier(list)
+                    if self.growing.contains(list)
+                        && callee.is_some_and(|(cg, c)| {
+                            crate::tco::accumulator::borrows_arg(cg, c, i)
+                                && is_scalar_list(cg, list)
+                        }));
+                    if !borrowed {
+                        self.visit(arg);
+                    }
+                }
+            }
         }
     }
 
@@ -288,57 +306,125 @@ impl<'ctx> Reads<'ctx> {
     }
 }
 
-/// A scalar read finishes before the next version consumes the list (#517).
+/// A scalar read finishes before the next version consumes the list (#517, #619).
 /// Keep counting borrowed payloads and any use after the insert.
 impl Reads<'_> {
-    fn before_insert<'a>(&mut self, value: &Expr, mut next: impl Iterator<Item = &'a Expr>) {
-        let list = self.cg.and_then(|cg| {
-            scalar_read(cg, value)
-                .filter(|list| self.builtins && next.any(|tail| extends(cg, tail, list)))
-        });
-        if let Some(name) = list {
-            self.growing.push(name.to_owned());
-            self.visit(value);
-            drop(self.growing.pop());
-        } else {
-            self.visit(value);
-        }
+    fn before_insert<'a>(&mut self, value: &Expr, next: impl Iterator<Item = &'a Expr>) {
+        let tails: Vec<&Expr> = next.collect();
+        let lists = self
+            .cg
+            .filter(|_| self.builtins)
+            .map_or_else(Vec::new, |cg| scalar_before_lists(cg, value, &tails));
+        let mark = self.growing.len();
+        self.growing.extend(lists);
+        self.visit(value);
+        self.growing.truncate(mark);
     }
 }
 
-fn scalar_read<'a>(cg: &super::Codegen, value: &'a Expr) -> Option<&'a str> {
-    let call = match value {
-        Expr::Match { value, .. } => value.as_ref(),
-        _ => value,
-    };
-    if cg.ownership.on || crate::expr::callee_name(call)? != "listGet" {
-        return None;
+fn scalar_before_lists(cg: &super::Codegen, value: &Expr, tails: &[&Expr]) -> Vec<String> {
+    if cg.ownership.on {
+        return Vec::new();
     }
-    let Expr::Call { arguments, .. } = call else {
-        return None;
-    };
-    let Expr::Identifier(list) = arguments.first()? else {
-        return None;
-    };
-    let tag = crate::collections::tagged_elem(&cg.lookup(list)?)?;
-    (!crate::llty::elem_of_spelling(&tag).0.is_managed_ptr()).then_some(list)
+    let mut candidates = BTreeSet::new();
+    let mut blocked = BTreeSet::new();
+    collect_before_reads(cg, value, &mut candidates, &mut blocked);
+    candidates
+        .into_iter()
+        .filter(|list| !blocked.contains(list) && tails.iter().any(|tail| extends(cg, tail, list)))
+        .collect()
+}
+
+fn is_scalar_list(cg: &super::Codegen, list: &str) -> bool {
+    cg.lookup(list)
+        .and_then(|val| crate::collections::tagged_elem(&val))
+        .is_some_and(|tag| !crate::llty::elem_of_spelling(&tag).0.is_managed_ptr())
+}
+
+fn collect_before_reads(
+    cg: &super::Codegen,
+    expr: &Expr,
+    candidates: &mut BTreeSet<String>,
+    blocked: &mut BTreeSet<String>,
+) {
+    match expr {
+        Expr::Lambda { .. } | Expr::Spawn { .. } | Expr::Handler { .. } | Expr::Select { .. } => {
+            return;
+        }
+        Expr::Block { statements, .. } if statements.iter().any(rebinds) => return,
+        Expr::Match { arms, .. } if !arms.iter().all(keeps_builtins) => return,
+        Expr::Call {
+            arguments,
+            named_arguments,
+            ..
+        } => {
+            if let [Expr::Identifier(list), ..] = arguments.as_slice() {
+                match crate::expr::callee_name(expr) {
+                    Some("length" | "listLength" | "isEmpty") => {
+                        let _ = candidates.insert(list.clone());
+                    }
+                    Some("listGet") if is_scalar_list(cg, list) => {
+                        let _ = candidates.insert(list.clone());
+                    }
+                    Some("listGet") => {
+                        let _ = blocked.insert(list.clone());
+                    }
+                    _ => {}
+                }
+            }
+            if named_arguments.is_empty()
+                && let Some(callee) = crate::expr::callee_name(expr)
+            {
+                for (i, arg) in arguments.iter().enumerate() {
+                    if let Expr::Identifier(list) = arg
+                        && crate::tco::accumulator::borrows_arg(cg, callee, i)
+                        && is_scalar_list(cg, list)
+                    {
+                        let _ = candidates.insert(list.clone());
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+    osprey_ast::AstNode::Expression(expr).for_each_child(|child| {
+        if let osprey_ast::AstNode::Expression(inner) = child {
+            collect_before_reads(cg, inner, candidates, blocked);
+        }
+    });
 }
 
 fn extends(cg: &super::Codegen, tail: &Expr, list: &str) -> bool {
-    let Expr::Call { arguments, .. } = crate::tco::unwrap_block(tail) else {
-        return false;
-    };
-    arguments.iter().any(|arg| match arg {
-        Expr::Identifier(name) => {
-            name == list
-                && cg
-                    .tail
-                    .owned_inserts
-                    .contains_key(&crate::tco::accumulator::site(arg))
+    match crate::tco::unwrap_block(tail) {
+        call @ Expr::Call {
+            arguments,
+            named_arguments,
+            ..
+        } => {
+            let callee = crate::expr::callee_name(call);
+            arguments.iter().enumerate().any(|(idx, arg)| match arg {
+                Expr::Identifier(name) if name == list => {
+                    cg.tail
+                        .owned_inserts
+                        .contains_key(&crate::tco::accumulator::site(arg))
+                        || (named_arguments.is_empty()
+                            && callee.is_some_and(|c| super::params::owns(cg, c, idx)))
+                }
+                Expr::Call { .. } => extends(cg, arg, list),
+                _ => false,
+            })
         }
-        Expr::Call { .. } => extends(cg, arg, list),
+        Expr::Match { arms, .. } => arms.iter().any(|arm| extends(cg, &arm.body, list)),
+        Expr::Block {
+            statements, value, ..
+        } => {
+            value.as_deref().is_some_and(|v| extends(cg, v, list))
+                || statements.iter().any(|stmt| {
+                    matches!(stmt, Stmt::Let { value, .. } | Stmt::Expr { value, .. } if extends(cg, value, list))
+                })
+        }
         _ => false,
-    })
+    }
 }
 
 #[cfg(test)]

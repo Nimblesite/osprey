@@ -1,4 +1,5 @@
 #include "collection_runtime.h"
+#include "memory_hooks.h"
 
 #include <assert.h>
 #include <stdint.h>
@@ -421,6 +422,39 @@ static void check_packed_cursor(OspreyList *view) {
   }
 }
 
+static OspreyList *flat_suffix(int64_t n) {
+  OspreyListAppendCursor write = {0};
+  OspreyList *flat = osprey_list_flat_reserve(n, &write), *made = flat;
+  for (int64_t i = 0; i < n; i++)
+    flat = osprey_list_append_take_owned_cursor(flat, i, &made, &write);
+  OspreyListCursor read = {0};
+  int64_t word = -1;
+  CHECK(osprey_list_read_chunk(flat, n - 1, &word, &read) == 1);
+  CHECK(word == n - 1 && read.from == 0 && read.count == n && read.slots[0] == 0);
+  CHECK(osprey_list_int_equal(flat, flat));
+  return flat;
+}
+
+static void check_small_mixed_join(OspreyList *packed, OspreyList *wide, int64_t n) {
+  OspreyList *flat = flat_suffix(n), *made = flat;
+  OspreyList *bytes = osprey_list_slice(packed, 0, n);
+  OspreyList *from_bytes = osprey_list_concat(wide, bytes);
+  OspreyList *from_flat = osprey_list_concat(wide, flat);
+  CHECK(osprey_list_length(from_flat) == PACKED_LENGTH + n);
+  CHECK(osprey_list_int_equal(from_bytes, from_flat));
+  for (int64_t i = 0; i < PACKED_LENGTH + n; i++)
+    CHECK(osprey_list_get(from_flat, i) == i % PACKED_LENGTH);
+  OspreyList *alias = osprey_list_concat_take_owned(NULL, flat, &made);
+  CHECK(osprey_list_int_equal(alias, flat) && made == NULL);
+  OspreyList *dropped = osprey_list_drop_take_owned(alias, 1, &made);
+  CHECK(osprey_list_length(dropped) == n - 1 && osprey_list_length(flat) == n);
+  osp_release(dropped);
+  osp_release(from_flat);
+  osp_release(from_bytes);
+  osp_release(bytes);
+  osp_release(flat);
+}
+
 static void test_packed_and_wide_concatenation(void) {
   unsigned char *bytes;
   OspreyList *packed = osprey_list_byte_buffer(PACKED_LENGTH, &bytes);
@@ -431,6 +465,9 @@ static void test_packed_and_wide_concatenation(void) {
   CHECK(!osprey_list_int_equal(wide, make_range_list(1, PACKED_LENGTH)));
   check_packed_join(packed, view);
   check_mixed_join(packed, wide);
+  static const int64_t suffix_sizes[] = {1, 7, 31, 32};
+  for (size_t i = 0; i < NELEMS(suffix_sizes); i++)
+    check_small_mixed_join(packed, wide, suffix_sizes[i]);
   check_packed_cursor(view);
   CHECK(osprey_list_int_equal(packed, wide));
 }
@@ -458,6 +495,8 @@ void run_list_tests(void) {
   test_random_ops();
   test_builder_paths();
   test_element_kind_flags();
+  test_slices();
+  test_slice_of_bytes();
   g_checks += run_list_sort_tests();
 }
 

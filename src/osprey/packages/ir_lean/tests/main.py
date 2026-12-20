@@ -71,8 +71,9 @@ def direct_cases():
     expect(translated('"builtin.module"() ({ "llvm.func"() <{function_type = !llvm.func<i64 (i64)>, sym_name = "ext"}> : () -> () "llvm.func"() <{function_type = !llvm.func<i64 (i64)>, sym_name = "f"}> ({ ^bb0(%a: i64): "llvm.return"(%a) : (i64) -> () }) : () -> () }) : () -> ()', [], True, False), "/-- `@f` -/ | def fn0 : Func := ⟨[ |   ⟨[0], [], |     .ret (some 0)⟩]⟩ | def module : Module := ⟨[fn0]⟩ | def «f» : Nat := 0 | def «f(i64)» : Nat := 0 | def «ext» : Nat := 1")
     expect(listContains(Ops.EXTERNS, "osprey_list_try_get"), True)
     expect(listContains(Ops.EXTERNS, "osprey_list_append_take_owned"), True)
+    expect(listContains(Ops.EXTERNS, "osprey_list_append_take_owned_cursor"), True)
     expect(listContains(Ops.EXTERNS, "osprey_list_read_chunk"), True)
-    return expect(len(Ops.EXTERNS), 32)
+    return expect(len(Ops.EXTERNS), 33)
 
 
 def not_integer():

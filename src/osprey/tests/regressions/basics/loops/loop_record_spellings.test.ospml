@@ -1,0 +1,40 @@
+(** [OPT-LOOP-RECORD-SPLIT] (#565) The ML spelling of a loop that threads a record of numbers
+    through its steps: constructor arguments by name, a step that hands the record on unchanged,
+    two records in one loop, and a record that is stored on every step. *)
+type Filter =
+    x1 : float
+    x2 : float
+    y1 : float
+    y2 : float
+    sum : float
+type Pair =
+    left : int
+    right : int
+
+wave i = toFloat (satSub (bitAnd (satMul i 37) 255) 128) * 0.0078125
+
+biquad (i, n, s) = match i < n
+    true =>
+        x = wave i
+        y = 0.2 * x + 0.3 * s.x1 + 0.2 * s.x2 + 0.5 * s.y1 - 0.25 * s.y2
+        biquad (satAdd i 1, n, Filter(x1 = x, x2 = s.x1, y1 = y, y2 = s.y1, sum = s.sum + y))
+    false => s
+
+skipping (i, n, p) = match i < n
+    true => match bitAnd i 3 == 0
+        true => skipping (satAdd i 1, n, p)
+        false => skipping (satAdd i 1, n, Pair(left = satAdd p.left 1, right = satAdd p.right i))
+    false => p
+
+swap (i, a, b) = match i < 5
+    true => swap (satAdd i 1, Pair(left = b.right, right = satAdd a.left i), Pair(left = satAdd a.right 1, right = b.left))
+    false => satAdd (satAdd (satMul a.left 1000) (satMul a.right 100)) (satAdd (satMul b.left 10) b.right)
+
+kept (i, p, all) = match i < 4
+    true => kept (satAdd i 1, Pair(left = satAdd p.left 1, right = satMul p.right 2), listAppend (all, p))
+    false => listLength all
+
+f = biquad (0, 100000, Filter(x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0, sum = 0.0))
+none = biquad (5, 5, Filter(x1 = 1.5, x2 = 2.5, y1 = 3.5, y2 = 4.5, sum = 5.5))
+p = skipping (0, 1000, Pair(left = 0, right = 0))
+print "biquad ${round (f.sum * 1000.0)} ${round (f.x1 * 1000.0)} ${round (f.x2 * 1000.0)} ${round (f.y1 * 1000000.0)} ${round (f.y2 * 1000000.0)}\nbiquad none ${none.x1} ${none.x2} ${none.y1} ${none.y2} ${none.sum}\nskipping ${p.left} ${p.right}\nswap ${swap (0, Pair(left = 1, right = 2), Pair(left = 3, right = 4))}\nkept ${kept (0, Pair(left = 1, right = 1), [])}"

@@ -41,3 +41,39 @@ OSP_LIST_RULE bool osp_list_concat_uses_append(int64_t a_len, int64_t b_len,
   bool small = (b_len <= OSPREY_LIST_BRANCH) | (b_len <= (int64_t)((uint64_t)a_len >> 5));
   return small & (a_len > OSPREY_LIST_BRANCH) & (a_offset <= a_len) & a_not_bytes;
 }
+
+OSP_LIST_RULE bool osp_list_can_fill_flat(bool same_made, bool is_scalar, bool is_flat,
+                                          int64_t own, int64_t len, int64_t cap) {
+  return same_made & is_scalar & is_flat & (own == OSP_LIST_OWN_SPINE) &
+         (len >= 0) & (len < cap);
+}
+
+OSP_LIST_RULE int64_t osp_list_flat_next_cap(int64_t cap) {
+  int64_t dbl = (cap <= OSP_LIST_FLAT_MAX_CAP) ? (cap * 2) : 0;
+  int64_t mid = (cap < OSP_LIST_FLAT_QUAD_LIMIT) ? (cap * 4) : dbl;
+  return (cap <= 0) ? OSP_LIST_FLAT_INIT_CAP : mid;
+}
+
+OSP_LIST_RULE int64_t osp_list_slice_bound(int64_t index, int64_t length) {
+  if (index < 0) return 0;
+  return index > length ? length : index;
+}
+
+OSP_LIST_RULE bool osp_list_can_drop_flat_in_place(bool same_made, bool is_scalar, bool is_flat,
+                                                   int64_t own, int64_t n, int64_t len) {
+  return same_made & is_scalar & is_flat & (own == OSP_LIST_OWN_SPINE) & (n >= 0) & (n < len);
+}
+
+OSP_LIST_RULE int64_t osp_list_can_concat_flat_in_place(bool same_made, bool is_scalar,
+                                                        bool is_flat, int64_t own, int64_t offset,
+                                                        int64_t len, int64_t cap, int64_t b_len) {
+  uint64_t ucap = (uint64_t)cap, uoff = (uint64_t)offset;
+  uint64_t ulen = (uint64_t)len, ub = (uint64_t)b_len;
+  // cap >= 0 with uoff <= ucap and ulen <= ucap - uoff implies 0 <= offset, 0 <= len, offset + len <= cap.
+  bool ok = same_made & is_scalar & is_flat & (own == OSP_LIST_OWN_SPINE) &
+            (b_len > 0) & (cap >= 0) & (uoff <= ucap) & (ulen <= ucap - uoff);
+  uint64_t rem = ucap - ulen;
+  uint64_t spare = rem - uoff;
+  int64_t act = (ub <= spare) ? 1 : ((ub <= rem) ? 2 : 0);
+  return ok ? act : 0;
+}

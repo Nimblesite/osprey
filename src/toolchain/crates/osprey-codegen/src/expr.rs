@@ -214,7 +214,7 @@ fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
             ..
         } => crate::effects::gen_perform(cg, effect, operation, arguments, *position),
         Expr::Handler { .. } => gen_handler_expr(cg, expr),
-        Expr::Resume(value) => crate::effects::gen_resume(cg, value.as_deref()),
+        Expr::Resume(value) => crate::effects::gen_resume(cg, value.as_deref(), is_tail),
         Expr::Mask {
             effect,
             body,

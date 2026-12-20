@@ -372,21 +372,25 @@ test('the handlers and todo app canaries live in this repository and run in CI',
 // branches and their app smoke canaries run on Linux, macOS and Windows on every code change.
 test('the app smoke canaries run on Linux, macOS and Windows under the root CI check', () => {
   assert.equal(makeRecipe('ci').filter((line) => line === '$(MAKE) test').length, 1)
-  assert.deepEqual(makeRecipe('_canaries'), ['$(MAKE) -k -C src/toolchain/targets/tests casting perception packages OSPREY_PREBUILT=1'])
+  assert.deepEqual(makeRecipe('_canaries'), ['$(MAKE) -j3 -k -C src/toolchain/targets/tests casting perception packages OSPREY_PREBUILT=1'])
   assert.ok(makeRecipe('canaries').includes('$(MAKE) _canaries'))
   assert.deepEqual(makeRecipe('downstream'), ['bash scripts/ci/downstream.sh'])
   const windowsText = readFileSync('.github/workflows/ci-windows.yml', 'utf8')
+  const windowsCanaries = windowsText.slice(windowsText.indexOf('\n  windows-canaries:\n'))
   const jobs = [['linux', ciJob('test-canary'), /run: make _canaries$/m],
     ['macos', ciJob('test-apple'), /- part: Canaries\n +minutes: \d+\n +run: make _canaries\n/],
-    ['windows', windowsText.slice(windowsText.indexOf('\n  windows-canaries:\n')), /run: make _canaries OSPREY_PREBUILT=1 CC=gcc AR=ar$/m]]
+    ['windows', windowsCanaries, /run: make -j2 -k -C src\/toolchain\/targets\/tests \$\{\{ matrix\.targets \}\} OSPREY_PREBUILT=1 CC=gcc AR=ar$/m]]
   for (const [platform, job, run] of jobs) {
     assert.match(job, run, platform)
     for (const name of ['osprey-native', 'osprey-packages', 'perception']) {
       assert.match(job, new RegExp(`uses: \\./\\.github/actions/downstream\\n +(?:if: [^\\n]+\\n +)?with:\\n +name: ${name}\\n`), `${platform} lays ${name}`)
     }
   }
+  for (const row of [/targets: casting packages/, /targets: perception\n +perception: 'true'\n +smoke_index: '1'/, /targets: perception\n +perception: 'true'\n +smoke_index: '2'/]) {
+    assert.match(windowsCanaries, row, `windows-canaries covers ${row}`)
+  }
   assert.match(ciText, /\n      - test-canary\n/, 'the root CI job needs the Linux canaries')
-  assert.match(windowsText, /\n  windows-canaries:\n    name: Windows Canaries\n    needs: windows-build\n    if: \$\{\{ inputs\.code != 'false' \}\}\n/)
+  assert.match(windowsText, /\n  windows-canaries:\n    name: Windows Canaries \(\$\{\{ matrix\.part \}\}\)\n    needs: windows-build\n    if: \$\{\{ inputs\.code != 'false' \}\}\n/)
   for (const file of ['ci.yml', 'ci-windows.yml', 'Makefile']) {
     const text = readFileSync(file === 'Makefile' ? file : `.github/workflows/${file}`, 'utf8')
     assert.doesNotMatch(text, /CIRCUIT BREAKER \(#561/, `${file} still has the #561 breaker`)
@@ -639,8 +643,12 @@ test('package source coverage runs independently and blocks the required coverag
 
 test('C runtime coverage consumes reports from a single instrumented test run', () => {
   const runtime = ciJob('test-c-runtime')
-  assert.match(buildJob, /make -j"\$\(getconf _NPROCESSORS_ONLN\)" _build_c_runtime_tests/)
-  assert.match(buildJob, /name: c-runtime-tests/)
+  const suites = job('build-c-runtime-tests', CI)
+  assert.match(suites, /needs: changes\n/)
+  assert.match(suites, /make -j"\$\(getconf _NPROCESSORS_ONLN\)" _build_c_runtime_tests/)
+  assert.match(suites, /name: c-runtime-tests/)
+  assert.doesNotMatch(buildJob, /_build_c_runtime_tests|c-runtime-tests/)
+  assert.match(runtime, /needs: \[changes, build, build-c-runtime-tests\]/)
   assert.match(runtime, /name: c-runtime-tests/)
   assert.match(runtime, /make -j2 _test_c_runtime/)
   assert.doesNotMatch(runtime, /_build_c_runtime_tests|_coverage_check_c_runtime/)

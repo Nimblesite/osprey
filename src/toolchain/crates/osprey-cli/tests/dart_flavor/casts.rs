@@ -278,3 +278,40 @@ void main() {
         "-3.0\n3.0\n42.0\na\ntype 'Named' is not a subtype of type 'Animation<double>' in type cast\n",
     );
 }
+
+/// #755: a raw target (`x as Anim`) is the family at `dynamic`, so every
+/// instantiation passes it, as `x is Anim` already answers; only a sibling
+/// instantiation of a closed target throws.
+#[test]
+fn dart_raw_generic_casts_accept_every_instantiation() {
+    assert_flavored_output(
+        "dart_raw_generic_casts",
+        "dart",
+        r"
+abstract class Anim<T> {
+  final T value;
+  Anim(this.value);
+}
+
+class DoubleCtrl extends Anim<double> {
+  DoubleCtrl(super.value);
+}
+
+class TextCtrl extends Anim<String> {
+  TextCtrl(super.value);
+}
+
+void main() {
+  final Anim<double> a = DoubleCtrl(4.5);
+  final Anim<String> b = TextCtrl('hi');
+  print('${a is Anim} ${b is Anim} ${(a as Anim).runtimeType} ${(b as Anim).runtimeType}');
+  print((a as Anim<double>).value + 1.0);
+  try {
+    print((b as Anim<double>).value);
+  } catch (e) {
+    print('$e');
+  }
+}",
+        "true true DoubleCtrl TextCtrl\n5.5\ntype 'TextCtrl' is not a subtype of type 'Anim<double>' in type cast\n",
+    );
+}

@@ -95,7 +95,7 @@ Tracking issue: #30.
 
 Root: [#619](https://github.com/Nimblesite/osprey/issues/619). The specs are [BUILTIN-LIST-APPEND] and [BUILTIN-LIST-GET](../../specs/runtime/0012-Built-InFunctions.md).
 
-- [ ] [#511](https://github.com/Nimblesite/osprey/issues/511): expose O(1) `listTake` and `listSlice` beside `listDrop`.
+- [x] [#511](https://github.com/Nimblesite/osprey/issues/511): expose `listTake` and `listSlice` beside `listDrop`, sharing the source's storage.
 - [ ] [#644](https://github.com/Nimblesite/osprey/issues/644): bring the `pixelcompare` instruction ratios down (6.306 under ARC, 6.788 under GC, on x86-64 Linux). GCC turns `-ftrapv` into a helper call for every signed add, two for each in-place append; clang checks inline.
 - [ ] Prove the in-place append helper's IR with the proof kernel, and raise the floor ([PROOF-COVERAGE-RATCHET]).
 

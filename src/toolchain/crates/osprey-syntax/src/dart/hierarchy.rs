@@ -46,6 +46,9 @@ pub(super) struct ProjectIndex {
     pub(super) receiver_witnesses: BTreeMap<String, Vec<(String, DartType)>>,
     pub(super) stateless_fields: Option<Vec<String>>,
     pub(super) nominal_members: RefCell<BTreeMap<String, Option<Vec<String>>>>,
+    /// The type-argument tuples each family's generic methods are called at
+    /// ([FLAVOR-DART-GENERIC-VTABLE-METHODS]).
+    pub(super) generic_slots: RefCell<super::generic_methods::GenericSlots>,
     pub(super) cycles: BTreeSet<String>,
     pub(super) exports: Barrels,
     pub(super) library_packages: BTreeSet<String>,

@@ -1,0 +1,24 @@
+// Direct-form-I biquad over 4,800,000 samples in 160-frame blocks: each block is a List<float>
+// filled by append, then filtered sample by sample with the filter state threaded through.
+type State = { x1: float, x2: float, y1: float, y2: float, sum: float }
+fn sample(i) = toFloat(satSub(bitAnd(satMul(i, 37), 255), 128)) * 0.0078125
+fn fill(start, i, out) = match i < 160 {
+    true => fill(start, satAdd(i, 1), listAppend(out, sample(satAdd(start, i))))
+    false => out
+}
+fn biquad(block, i, s) = match i < 160 {
+    true => {
+        let x = listGet(block, i) ?: 0.0
+        let y = 0.2 * x + 0.3 * s.x1 + 0.2 * s.x2 + 0.5 * s.y1 - 0.25 * s.y2
+        biquad(block, satAdd(i, 1), State { x1: x, x2: s.x1, y1: y, y2: s.y1, sum: s.sum + y })
+    }
+    false => s
+}
+fn run(b, blocks, s) = match b < blocks {
+    true => run(satAdd(b, 1), blocks, biquad(fill(satMul(b, 160), 0, []), 0, s))
+    false => s
+}
+fn main() = {
+    let s = run(0, 30000, State { x1: 0.0, x2: 0.0, y1: 0.0, y2: 0.0, sum: 0.0 })
+    print("${round(s.sum * 1000.0)}")
+}
