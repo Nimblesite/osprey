@@ -20,6 +20,7 @@ mkdir -p "$out/emitted" "$out/mutations"
   --func=osp_list_own_after_share \
   --func=osp_list_own_after_append \
   --func=osp_list_own_after_prepend \
+  --func=osp_list_can_fill_tail \
   --func=osp_list_can_append_chunk \
   --func=osp_list_can_fill_front \
   "$out/runtime.ll" \
@@ -44,13 +45,17 @@ translate() {
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedListRules.olean" EmittedListRules.lean; }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 5 of 5' "$out/emitted/EmittedListRt.lean"
+grep -m1 'Translated 6 of 6' "$out/emitted/EmittedListRt.lean"
 prove_module "$out/emitted"
 
 spawn_replay_chunks "$out/emitted" EmittedListRules list_rules 3 \
   EmittedListRules.own_after_share_exact=none \
   EmittedListRules.own_after_append_exact=none \
   EmittedListRules.own_after_prepend_exact=none \
+  EmittedListRules.can_fill_tail_exact=none \
+  EmittedListRules.shared_or_front_never_fills_tail=none \
+  EmittedListRules.front_only_partial_never_fills_tail=none \
+  EmittedListRules.full_tail_never_fills_tail=none \
   EmittedListRules.can_append_chunk_exact=none \
   EmittedListRules.non_spine_never_appends_chunk=none \
   EmittedListRules.tail_only_full_never_appends_chunk=none \
@@ -97,3 +102,7 @@ reject append-chunk-partial-tail '/@osp_list_can_append_chunk/,/^}/ s/icmp eq i6
 reject fill-front-allows-shared '/@osp_list_can_fill_front/,/^}/ s/icmp eq i64 %3, 1/icmp sge i64 %3, 0/' shared_never_fills_front tail_or_spine_never_fills_shared_front
 # 7. fill_front allows FRONT-only (1) headers to mutate a shared tail leaf.
 reject fill-front-allows-front-on-tail '/@osp_list_can_fill_front/,/^}/ s/icmp sgt i64 %3, 1/icmp sgt i64 %3, 0/' prepend_front_never_grants_tail_front
+# 8. fill_tail allows FRONT-only (1) headers to mutate a shared tail leaf.
+reject fill-tail-allows-front '/@osp_list_can_fill_tail/,/^}/ s/icmp sgt i64 %3, 1/icmp sgt i64 %3, 0/' front_only_partial_never_fills_tail
+# 9. fill_tail allows tail_count == 32 (OOB 33rd slot write).
+reject fill-tail-allows-full '/@osp_list_can_fill_tail/,/^}/ s/icmp slt i64 %4, 32/icmp sle i64 %4, 32/' full_tail_never_fills_tail

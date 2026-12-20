@@ -44,6 +44,8 @@ private theorem and11 : binary .and 1 (.int 1) (.int 1) = .ok (.int 1) := rfl
 private theorem eq03 : intEq (asSigned 64 0) (asSigned 64 3) = false := rfl
 private theorem eq13 : intEq (asSigned 64 1) (asSigned 64 3) = false := rfl
 private theorem eq23 : intEq (asSigned 64 2) (asSigned 64 3) = false := rfl
+private theorem lt10 : intLt (asSigned 64 1) (asSigned 64 0) = false := rfl
+private theorem lt11 : intLt (asSigned 64 1) (asSigned 64 1) = false := rfl
 
 local macro "dsimp_step" : tactic =>
   `(tactic| dsimp [forcePrefix, forceVal, execBody, settledWhen, execInstr, execPure,
@@ -58,10 +60,10 @@ local macro "unfold_run" : tactic =>
   `(tactic| (
       dsimp [run, EmittedListRt.module,
         EmittedListRt.«osp_list_own_after_share», EmittedListRt.«osp_list_own_after_append»,
-        EmittedListRt.«osp_list_own_after_prepend», EmittedListRt.«osp_list_can_append_chunk»,
-        EmittedListRt.«osp_list_can_fill_front»,
+        EmittedListRt.«osp_list_own_after_prepend», EmittedListRt.«osp_list_can_fill_tail»,
+        EmittedListRt.«osp_list_can_append_chunk», EmittedListRt.«osp_list_can_fill_front»,
         EmittedListRt.fn0, EmittedListRt.fn1, EmittedListRt.fn2, EmittedListRt.fn3,
-        EmittedListRt.fn4,
+        EmittedListRt.fn4, EmittedListRt.fn5,
         runBlocks, flag, List.append, List.zip, List.zipWith, List.length,
         List.get?Internal, getElem?]
       try dsimp_step
@@ -72,7 +74,9 @@ local macro "unfold_run" : tactic =>
         | (rw [and11]; try dsimp_step)
         | (rw [eq03]; try dsimp_step)
         | (rw [eq13]; try dsimp_step)
-        | (rw [eq23]; try dsimp_step)))
+        | (rw [eq23]; try dsimp_step)
+        | (rw [lt10]; try dsimp_step)
+        | (rw [lt11]; try dsimp_step)))
 
 /-! ### `osp_list_own_after_share` -/
 
@@ -96,6 +100,61 @@ theorem own_after_prepend_exact (wasEmpty intoTail : Bool) :
     run EmittedListRt.«osp_list_own_after_prepend» [flag wasEmpty, flag intoTail]
       = .ok (.int (if wasEmpty then 3 else if intoTail then 2 else 1)) := by
   cases wasEmpty <;> cases intoTail <;> kernel_rfl
+
+/-! ### `osp_list_can_fill_tail` -/
+
+/-- Exact characterization of `osp_list_can_fill_tail` over ALL 3 flags and ALL 64-bit `own`/`tailCount`. -/
+theorem can_fill_tail_exact
+    (sameMade sameKind notBytes : Bool) (own tailCount : Int) :
+    run EmittedListRt.«osp_list_can_fill_tail»
+        [flag sameMade, flag sameKind, flag notBytes, .int own, .int tailCount]
+      = .ok (flag (sameMade && sameKind && notBytes &&
+                   intLt (asSigned 64 1) (asSigned 64 own) &&
+                   intLt (asSigned 64 tailCount) (asSigned 64 32))) := by
+  have h : ∀ x, intLt (asSigned 64 1) (asSigned 64 own) = x →
+      ∀ y, intLt (asSigned 64 tailCount) (asSigned 64 32) = y →
+      run EmittedListRt.«osp_list_can_fill_tail»
+        [flag sameMade, flag sameKind, flag notBytes, .int own, .int tailCount]
+      = .ok (flag (sameMade && sameKind && notBytes && x && y)) := by
+    intro x hx y hy
+    cases sameMade <;> cases sameKind <;> cases notBytes <;>
+      (unfold_run; rw [hx]; cases x <;> (unfold_run; rw [hy]; cases y <;> kernel_rfl))
+  exact h _ rfl _ rfl
+
+/-- SHARED (0) and FRONT-only (1) headers can NEVER mutate `l->tail` in place, for any `tailCount`. -/
+theorem shared_or_front_never_fills_tail
+    (sameMade sameKind notBytes : Bool) (tailCount : Int) :
+    run EmittedListRt.«osp_list_can_fill_tail»
+        [flag sameMade, flag sameKind, flag notBytes, .int 0, .int tailCount] = .ok (.int 0) ∧
+    run EmittedListRt.«osp_list_can_fill_tail»
+        [flag sameMade, flag sameKind, flag notBytes, .int 1, .int tailCount] = .ok (.int 0) := by
+  constructor
+  · have h : ∀ y, intLt (asSigned 64 tailCount) (asSigned 64 32) = y →
+        run EmittedListRt.«osp_list_can_fill_tail»
+          [flag sameMade, flag sameKind, flag notBytes, .int 0, .int tailCount] = .ok (.int 0) := by
+      intro y hy
+      cases sameMade <;> cases sameKind <;> cases notBytes <;>
+        (unfold_run; rw [hy]; cases y <;> kernel_rfl)
+    exact h _ rfl
+  · have h : ∀ y, intLt (asSigned 64 tailCount) (asSigned 64 32) = y →
+        run EmittedListRt.«osp_list_can_fill_tail»
+          [flag sameMade, flag sameKind, flag notBytes, .int 1, .int tailCount] = .ok (.int 0) := by
+      intro y hy
+      cases sameMade <;> cases sameKind <;> cases notBytes <;>
+        (unfold_run; rw [hy]; cases y <;> kernel_rfl)
+    exact h _ rfl
+
+/-- Kernel-reduction witness: FRONT-only (1) at partial tail (1) cannot fill tail. -/
+theorem front_only_partial_never_fills_tail (sameMade sameKind notBytes : Bool) :
+    run EmittedListRt.«osp_list_can_fill_tail»
+        [flag sameMade, flag sameKind, flag notBytes, .int 1, .int 1] = .ok (.int 0) := by
+  cases sameMade <;> cases sameKind <;> cases notBytes <;> kernel_rfl
+
+/-- Kernel-reduction witness: SPINE (3) at full tail (32) cannot fill tail (no 33rd-slot OOB write). -/
+theorem full_tail_never_fills_tail (sameMade sameKind notBytes : Bool) :
+    run EmittedListRt.«osp_list_can_fill_tail»
+        [flag sameMade, flag sameKind, flag notBytes, .int 3, .int 32] = .ok (.int 0) := by
+  cases sameMade <;> cases sameKind <;> cases notBytes <;> kernel_rfl
 
 /-! ### `osp_list_can_append_chunk` -/
 
@@ -209,18 +268,22 @@ theorem tail_or_spine_never_fills_shared_front (sameMade sameKind notBytes hasFr
 
 /-! ### End-to-end composed transitions -/
 
-/-- Composing share revocation into chunk and front gates forbids every in-place mutation. -/
+/-- Composing share revocation into tail, chunk, and front gates forbids every in-place mutation. -/
 theorem share_revokes_all_writes
     (own tailCount : Int) (sameMade sameKind notBytes hasFrontRoom frontIsTail : Bool) :
     (do
       let shared ← run EmittedListRt.«osp_list_own_after_share» [.int own]
+      let t ← run EmittedListRt.«osp_list_can_fill_tail»
+        [flag sameMade, flag sameKind, flag notBytes, shared, .int tailCount]
       let c ← run EmittedListRt.«osp_list_can_append_chunk»
         [flag sameMade, flag sameKind, flag notBytes, shared, .int tailCount]
       let f ← run EmittedListRt.«osp_list_can_fill_front»
         [flag sameMade, flag sameKind, flag notBytes, shared, flag hasFrontRoom, flag frontIsTail]
-      pure (c, f))
-      = .ok (.int 0, .int 0) := by
+      pure (t, c, f))
+      = .ok (.int 0, .int 0, .int 0) := by
   rw [own_after_share_exact]
+  dsimp only [Bind.bind, Except.bind]
+  rw [(shared_or_front_never_fills_tail sameMade sameKind notBytes tailCount).1]
   dsimp only [Bind.bind, Except.bind]
   rw [(non_spine_never_appends_chunk sameMade sameKind notBytes tailCount).1]
   dsimp only [Bind.bind, Except.bind]

@@ -26,6 +26,9 @@ mod diagnostic_messages;
 #[path = "cases/effect_boundary_checks.rs"]
 mod effect_boundary_checks;
 
+#[path = "cases/list_ownership_e2e.rs"]
+mod list_ownership_e2e;
+
 #[path = "cases/memory_backend.rs"]
 mod memory_backend;
 

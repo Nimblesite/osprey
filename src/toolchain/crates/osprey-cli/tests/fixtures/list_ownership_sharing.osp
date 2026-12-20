@@ -1,0 +1,95 @@
+// [BUILTIN-LIST-APPEND] [BUILTIN-LIST-PREPEND] [BUILTIN-LIST-DROP] [BUILTIN-LIST-SORT]
+// Spec-driven E2E for #617: one+ exact assertion per sentence of the spec across
+// fold, foldList, self-TCO, chunk/trie boundaries (1, 31, 32, 33, 64, 1024, 1057),
+// snapshot storage, closure capture, helper passing, listSort singleton aliasing,
+// mixed prepend/append, listDrop/[head,...rest] views, and managed List<string>.
+
+fn dumpInts(xs) = join(toList(map(range(0, length(xs)), fn(i) => toString(listGet(xs, i) ?: -999))), ",")
+fn dumpStrs(xs) = join(xs, ",")
+
+fn tcoAppend(i, limit, out) = match i < limit {
+    true => {
+        let bonus = match isEmpty(out) { true => 0 false => listGet(out, satSub(listLength(out), 1)) ?: 0 }
+        tcoAppend(satAdd(i, 1), limit, listAppend(out, satAdd(i, bitAnd(bonus, 3))))
+    }
+    false => out
+}
+
+fn tcoPrepend(i, limit, out) = match i < limit {
+    true => tcoPrepend(satAdd(i, 1), limit, listPrepend(out, i))
+    false => out
+}
+
+fn growFrom(seed, start, limit) =
+    fold(range(start, limit), seed, fn(acc, i) => listAppend(acc, i))
+
+fn prependFrom(seed, start, limit) =
+    fold(range(start, limit), seed, fn(acc, i) => listPrepend(acc, i))
+
+fn foldListCopy(src) =
+    foldList(src, List(), fn(acc, x) => listAppend(acc, satAdd(x, 10)))
+
+fn storeEach(i, limit, out, kept) = match i < limit {
+    true => storeEach(satAdd(i, 1), limit, listAppend(out, i), listAppend(kept, out))
+    false => kept
+}
+
+fn passToHelper(xs) = listAppend(xs, 999)
+
+fn walkRest(xs, acc) = match xs {
+    [] => acc
+    [h, ...rest] => walkRest(rest, listAppend(acc, "${h}!"))
+}
+
+fn main() = {
+    // 1. In-place append loops (fold, foldList, self-TCO reading length/isEmpty/listGet)
+    //    and immutable snapshots across chunk/trie boundaries (1, 31, 32, 33, 64, 1024, 1057).
+    let s0 = List()
+    let s1 = growFrom(s0, 0, 1)
+    let s31 = growFrom(s1, 1, 31)
+    let s32 = growFrom(s31, 31, 32)
+    let s33 = growFrom(s32, 32, 33)
+    let s64 = growFrom(s33, 33, 64)
+    let s1024 = growFrom(s64, 64, 1024)
+    let s1057 = growFrom(s1024, 1024, 1057)
+    let tcoA = tcoAppend(0, 70, List())
+    let flCopy = foldListCopy(s33)
+
+    // 2. listSort(n < 2) singleton aliasing during subsequent append (#617 bug fix).
+    let single = growFrom(List(), 42, 43)
+    let sortedSingle = listSort(single)
+    let grownSingle = growFrom(single, 100, 140)
+
+    // 3. Prepend loops and mixed prepend/append on shared snapshots (4-state owned_spine).
+    let pre70 = tcoPrepend(0, 70, List())
+    let base40 = growFrom(List(), 0, 40)
+    let branchPre = prependFrom(base40, 100, 135)
+    let branchApp = growFrom(base40, 200, 235)
+    let mixed = fold(range(0, 40), List(), fn(acc, i) => listPrepend(listAppend(acc, i), satSub(0, satAdd(i, 1))))
+
+    // 4. Sharing via storing in outer list, closure capture, passing to helper, and listDrop views.
+    let kept = storeEach(0, 36, List(), List())
+    let captured = growFrom(List(), 10, 44)
+    let readCap = fn() => dumpInts(captured)
+    let afterCap = growFrom(captured, 44, 80)
+    let helperSrc = growFrom(List(), 1, 33)
+    let helperOut = passToHelper(helperSrc)
+    let helperMore = growFrom(helperSrc, 33, 40)
+    let dropNeg = listDrop(s33, -3)
+    let dropZero = listDrop(s33, 0)
+    let dropMid = listDrop(s64, 31)
+    let dropAll = listDrop(s33, 99)
+
+    // 5. Managed List<string> with [head, ...rest] views, listDrop, listSort singleton, and growth.
+    let strSeed = fold(range(0, 40), List(), fn(acc, i) => listAppend(acc, "s${i}"))
+    let strView = listDrop(strSeed, 31)
+    let strRest = walkRest(strView, List())
+    let strGrown = fold(range(40, 70), strSeed, fn(acc, i) => listAppend(acc, "s${i}"))
+    let strOne = listAppend(List(), "only")
+    let strSorted = listSort(strOne)
+    let strOneMore = fold(range(0, 35), strOne, fn(acc, i) => listAppend(acc, "x${i}"))
+
+    let keptLens = join(toList(map(range(0, length(kept)), fn(i) => toString(length(listGet(kept, i) ?: List())))), ",")
+    let keptLast = dumpInts(listGet(kept, 35) ?: List())
+    print("${dumpInts(s0)}\n${dumpInts(s1)}\n${dumpInts(s31)}\n${dumpInts(s32)}\n${dumpInts(s33)}\n${dumpInts(s64)}\n${dumpInts(s1024)}\n${dumpInts(s1057)}\n${dumpInts(tcoA)}\n${dumpInts(flCopy)}\n${dumpInts(sortedSingle)}|${dumpInts(single)}|${dumpInts(grownSingle)}\n${dumpInts(pre70)}\n${dumpInts(base40)}\n${dumpInts(branchPre)}\n${dumpInts(branchApp)}\n${dumpInts(mixed)}\n${keptLens}|${keptLast}\n${readCap()}|${dumpInts(afterCap)}\n${dumpInts(helperSrc)}|${dumpInts(helperOut)}|${dumpInts(helperMore)}\n${dumpInts(dropNeg)}|${dumpInts(dropZero)}|${dumpInts(dropMid)}|${dumpInts(dropAll)}\n${dumpStrs(strSeed)}|${dumpStrs(strView)}|${dumpStrs(strRest)}|${dumpStrs(strGrown)}|${dumpStrs(strSorted)}|${dumpStrs(strOneMore)}")
+}

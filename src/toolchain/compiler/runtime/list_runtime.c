@@ -387,10 +387,9 @@ static __attribute__((noinline)) OspreyList *
 append_take_owned_slow(OspreyList *l, int64_t v, int em, OspreyList **made) {
   if (l != NULL && l == *made && em == l->elem_managed && l->shift != OSP_LIST_BYTES) {
     int64_t own = osp_list_get_own(l);
-    if (l->tail_count < OSPREY_LIST_BRANCH) {
-      if (own >= OSP_LIST_OWN_TAIL) return fill_tail(l, v, em);
-    } else if (osp_list_can_append_chunk(true, true, true, own, l->tail_count) &&
-               append_chunk(l, v, 1)) {
+    if (osp_list_can_fill_tail(true, true, true, own, l->tail_count)) return fill_tail(l, v, em);
+    if (osp_list_can_append_chunk(true, true, true, own, l->tail_count) &&
+        append_chunk(l, v, 1)) {
       return l;
     }
   }
@@ -402,8 +401,8 @@ append_take_owned_slow(OspreyList *l, int64_t v, int em, OspreyList **made) {
 OspreyList *osprey_list_append_take_owned(OspreyList *l, int64_t v, int em, OspreyList **made) {
   if (__builtin_expect(l != NULL && l == *made && em == 0, 1)) {
     int32_t tc = l->tail_count;
-    if (__builtin_expect(tc < OSPREY_LIST_BRANCH && l->elem_managed == 0 &&
-                             osp_list_get_own(l) >= OSP_LIST_OWN_TAIL,
+    if (__builtin_expect(osp_list_can_fill_tail(true, l->elem_managed == 0, true,
+                                                osp_list_get_own(l), tc),
                          1)) {
       l->tail->slots[tc] = v;
       l->tail_count = tc + 1;

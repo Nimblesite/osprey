@@ -17,6 +17,12 @@ OSP_LIST_RULE int64_t osp_list_own_after_prepend(bool was_empty, bool into_tail)
   return into_tail ? OSP_LIST_OWN_TAIL : OSP_LIST_OWN_FRONT;
 }
 
+OSP_LIST_RULE bool osp_list_can_fill_tail(bool same_made, bool same_kind, bool not_bytes,
+                                          int64_t own, int64_t tail_count) {
+  return same_made & same_kind & not_bytes &
+         (own >= OSP_LIST_OWN_TAIL) & (tail_count < OSPREY_LIST_BRANCH);
+}
+
 OSP_LIST_RULE bool osp_list_can_append_chunk(bool same_made, bool same_kind, bool not_bytes,
                                              int64_t own, int64_t tail_count) {
   return same_made & same_kind & not_bytes &

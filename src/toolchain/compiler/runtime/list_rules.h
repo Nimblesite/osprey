@@ -31,6 +31,10 @@ OSP_LIST_RULE int64_t osp_list_own_after_append(bool was_empty, bool tail_full);
 // Ownership granted to a fresh header returned by osprey_list_prepend_of.
 OSP_LIST_RULE int64_t osp_list_own_after_prepend(bool was_empty, bool into_tail);
 
+// Whether append_take_owned may write the next slot in l->tail in place (fill_tail).
+OSP_LIST_RULE bool osp_list_can_fill_tail(bool same_made, bool same_kind, bool not_bytes,
+                                          int64_t own, int64_t tail_count);
+
 // Whether append_take_owned may install a full tail chunk into l->root
 // without per-node RC probes (append_chunk with owned_spine = 1).
 OSP_LIST_RULE bool osp_list_can_append_chunk(bool same_made, bool same_kind, bool not_bytes,
