@@ -271,7 +271,7 @@ fn png_predictors_and_sliding_audio_preserve_every_sample() {
 }
 
 fn check_samples(line: Option<&str>, expected: impl Iterator<Item = i32>) {
-    let mut values = line.expect("sample row").split(',');
+    let mut values = line.into_iter().flat_map(|row| row.split(','));
     for (index, value) in expected.enumerate() {
         assert_eq!(
             values.next(),
