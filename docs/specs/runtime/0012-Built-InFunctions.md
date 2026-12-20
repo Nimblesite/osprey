@@ -572,7 +572,8 @@ let host = osName()  // "macos", "linux", "windows", "wasi" or "unix"
 ### `structuralEquals(a: T, b: T) -> bool`
 
 `structuralEquals` compares two values by their contents. It walks both values
-completely, so its cost grows with their size. It is meant to be rare and
+in field order and stops at the first field that differs, so two equal values
+cost their whole size and two unequal ones cost up to the difference. It is meant to be rare and
 explicit. `==` deliberately does not do this
 ([BOOL-EQUALITY](../language/0009-BooleanOperations.md#what--and--compare-bool-equality)).
 Before reaching for it, compare a key, an id or a revision field instead,

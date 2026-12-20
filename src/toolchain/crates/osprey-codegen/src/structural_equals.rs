@@ -260,9 +260,10 @@ fn compare_record(cg: &mut Codegen, ty: &Type, a: &str, b: &str) -> Result<Strin
     compare_fields(cg, ty, &owner, &block.struct_ty, a, b, &block.fields)
 }
 
-/// Compare every slot of one `{ i64 tag, fields… }` block at `a`/`b`, and
-/// folded into a single `i1`. An empty row is equal (only the tags could
-/// differ, and a record's tag is constant).
+/// Compare the slots of one `{ i64 tag, fields… }` block at `a`/`b` in order,
+/// stopping at the first that differs: a later slot (a nested record, a list)
+/// is read only when every earlier one matched. An empty row is equal (only
+/// the tags could differ, and a record's tag is constant).
 fn compare_fields(
     cg: &mut Codegen,
     record_ty: &Type,
@@ -273,15 +274,22 @@ fn compare_fields(
     fields: &[(String, LType)],
 ) -> Result<String> {
     let (pa, pb) = (typed_ptr(cg, a, struct_ty), typed_ptr(cg, b, struct_ty));
-    let mut eq = "true".to_string();
+    let equal = cg.hoist_slot("i1");
+    cg.emit(format!("store i1 0, i1* {equal}"));
+    let mut differs = Vec::with_capacity(fields.len());
     for (i, (field, fty)) in fields.iter().enumerate() {
         let fty_ty = field_type(cg, record_ty, field)?;
         let va = slot_word(cg, owner, struct_ty, &pa, i, *fty);
         let vb = slot_word(cg, owner, struct_ty, &pb, i, *fty);
-        let e = compare_word(cg, &fty_ty, &va, &vb)?;
-        eq = cg.emit_reg(format!("and i1 {eq}, {e}"));
+        let same = compare_word(cg, &fty_ty, &va, &vb)?;
+        differs.push(cg.open_guard(&same));
     }
-    Ok(eq)
+    cg.emit(format!("store i1 1, i1* {equal}"));
+    for differ in differs.iter().rev() {
+        cg.emit(format!("br label %{differ}"));
+        cg.start_block(differ);
+    }
+    Ok(cg.emit_reg(format!("load i1, i1* {equal}")))
 }
 
 /// One slot loaded at its own LLVM type and erased into the word ABI the

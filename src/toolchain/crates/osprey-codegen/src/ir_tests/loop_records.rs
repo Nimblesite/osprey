@@ -228,3 +228,26 @@ fn a_self_call_that_is_not_last_stays_a_call() {
         assert!(module(&source).contains("call i1 @scan(i8*"), "{body}");
     }
 }
+
+/// [BUILTIN-STRUCTURAL-EQUALS] Record equality stops at the first field that
+/// differs: the nested comparison of a later field sits behind the branch on
+/// every earlier one, and no field's answer is folded with `and`.
+#[test]
+fn record_equality_stops_at_the_first_field_that_differs() {
+    let source = "type Port = { name: string, channels: int }\n\
+                  type Node = { identity: int, ports: List<Port>, label: string }\n\
+                  fn same(a: Node, b: Node) = structuralEquals(a, b)\n\
+                  print(same(Node { identity: 1, ports: [], label: \"a\" }, Node { identity: 2, ports: [], label: \"a\" }))\n";
+    let ir = module(source);
+    let (_, rest) = ir
+        .split_once("define internal i1 @osp.seq.Node(")
+        .expect("Node equality is defined");
+    let node = rest.split_once("\n}\n").expect("Node equality ends").0;
+    assert_eq!(node.matches("and i1").count(), 0);
+    assert_eq!(node.matches("br i1").count(), 3);
+    let (first, later) = node
+        .split_once("br i1")
+        .expect("a branch after the first field");
+    assert_eq!(first.matches("call i1 @osp.seq.").count(), 0);
+    assert_eq!(later.matches("call i1 @osp.seq.").count(), 1);
+}
