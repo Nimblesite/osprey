@@ -269,6 +269,12 @@ static void test_file_streams(void) {
   assert(strcmp(text, "err\n") == 0);
   SpawnCase from_file = {"cat", NULL, d.dir, in, "pipe", "null", 0, "from stdin\n", ""};
   run_spawn_case(&from_file);
+  // With stdin closed the file opens as fd 0. It must survive exec even
+  // though no dup2 is needed to move it onto the child's stdin.
+  int saved = dup(STDIN_FILENO);
+  assert(saved >= 0 && close(STDIN_FILENO) == 0);
+  run_spawn_case(&from_file);
+  assert(dup2(saved, STDIN_FILENO) == STDIN_FILENO && close(saved) == 0);
   dir_close(&d);
 }
 
