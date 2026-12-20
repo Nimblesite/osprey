@@ -37,10 +37,7 @@ pub(crate) fn validate(cli: &Cli, target: &Target) -> Result<(), ExitCode> {
     crate::reject_cross_target_options(
         cli,
         &target.platform.name,
-        Some(&format!(
-            "a Swift host (see src/osprey/examples/{}/)",
-            target.platform.os
-        )),
+        Some("a Swift host (see the ios example in https://github.com/Nimblesite/osprey-examples)"),
     )
 }
 

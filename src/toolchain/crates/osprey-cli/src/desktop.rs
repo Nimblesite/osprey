@@ -17,7 +17,7 @@ pub(crate) fn validate(cli: &Cli, target: &Target) -> Result<(), ExitCode> {
     crate::reject_cross_target_options(
         cli,
         &target.platform.name,
-        Some("a desktop host such as src/toolchain/hosts/gpui"),
+        Some("an Osprey Native desktop host (https://ospreynative.dev/)"),
     )?;
     if cli.mode == "--check" {
         return Ok(());

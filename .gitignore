@@ -38,7 +38,6 @@
 /src/osprey/examples/talon/playwright-e2e-tests/
 /src/osprey/examples/talon/README.md
 /docs/messaging/osprey-native.md
-/docs/plans/0037-osprey-native.md
 /docs/specs/applications/0047-OspreyNativeHosts.md
 /docs/specs/applications/0053-NativeSharedViews.md
 /docs/specs/applications/OspreyAgent.md
@@ -48,7 +47,6 @@
 /scripts/make/host-kits.mk
 /src/osprey/examples/gpui/
 /src/toolchain/hosts/kit/
-/src/osprey/workbench/
 /src/osprey/packages/signal_flow/
 /src/osprey/packages/uitest/
 /src/osprey/packages/vscode/

@@ -1,4 +1,4 @@
-// Implements [ORCHESTRA-PLAN-CORE]: canonical schema, upstream Osprey emitter.
+// Generates Osprey (or Swift) models from a typeDiagram schema with the upstream emitter; Osprey Native runs it from an ospreylang workspace [CONV-OSPREY].
 import { readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'

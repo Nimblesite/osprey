@@ -7,17 +7,7 @@ include $(ROOT)/scripts/make/forward.mk
 else
 override ROOT := .
 include Makefile
-.PHONY: examples graphics tally tally-headless
-
-## tally-headless: Tally as a C library under its reference host, which seals each frame and reads
-##                 every control in place from shared memory. [NATIVE-SHM-VIEW]
-tally-headless:
-	$(MAKE) -C $(ROOT) _tally-reference
-
-## tally: Tally on the SwiftUI view host with no window: the host leases each frame, reads the
-##        controls in place and checks every text, colour and size it would draw. [NATIVE-SHM-VIEW]
-tally:
-	$(MAKE) -C $(ROOT) _tally-swift VIEW_ARGS=--view-check
+.PHONY: examples graphics
 
 ## examples: The iPhone C ABI fixture and the whole corpus against the same goldens and skip manifest,
 ##           on this Mac.

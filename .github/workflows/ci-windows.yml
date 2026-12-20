@@ -43,7 +43,7 @@ jobs:
         with:
           toolchain: 1.100.1
 
-      # Restored here and saved straight after the build, as winui.yml does: the combined
+      # Restored here and saved straight after the build: the combined
       # actions/cache saves only when the whole job succeeds, so a job cancelled after the
       # build threw its cold build away and the next run started just as cold.
       - name: Restore cargo registry + target

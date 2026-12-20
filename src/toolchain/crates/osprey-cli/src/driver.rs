@@ -254,7 +254,7 @@ impl Driver for Desktop {
     }
 
     fn run(&self, _: &Cli, _: &CompilationInput) -> ExitCode {
-        fail("desktop app libraries must run inside a host such as src/toolchain/hosts/gpui; use --compile")
+        fail("Desktop app libraries must run inside an Osprey Native desktop host (https://ospreynative.dev/). Build the library with --compile.")
     }
 }
 
