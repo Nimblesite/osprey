@@ -67,7 +67,7 @@ fn run_osprey(file: &Path, memory: &str) -> Result<String, String> {
     if memory == "arc" {
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(
-            !stderr.contains("LEAK") && !stderr.contains("leaked"),
+            stderr.contains("[osp-arc] exit: 0 live objects,"),
             "ARC leak detected in {}:\n{stderr}",
             file.display()
         );
@@ -92,6 +92,11 @@ type MixedID = { a: int, b: float }
 type MixedFD = { a: float32, b: float }
 type TSNode = { c0: uint32, c1: uint32, c2: uint32, c3: uint32, id: Ptr, tree: Ptr }
 type TSRange = { startPoint: TSPoint, endPoint: TSPoint, startByte: uint32, endByte: uint32 }
+type Vec2F = { x: float32, y: float32 }
+type NestedHfa4F = { a: Vec2F, b: Vec2F }
+type PaddedInner = { tag: uint8, big: int, tail: uint8 }
+type PaddedMid = { hdr: uint16, inner: PaddedInner, endB: uint8 }
+type DeepNested = { lead: uint8, mid: PaddedMid, score: float, sign: int8 }
 type AllScalars = {
     a: int8, b: int16, c: int32, d: int,
     e: uint8, f: uint16, g: uint32, h: float16,
@@ -126,6 +131,14 @@ extern fn ffi_round_mixedfd(v: MixedFD) -> MixedFD
 extern fn ffi_spill_pair(a: int, b: int, c: int, d: int, e: int, p: Pair16) -> int
 extern fn ffi_spill_sret(a: int, b: int, c: int, d: int, p: Pair16) -> TSNode
 extern fn ffi_round_all_scalars(s: AllScalars) -> AllScalars
+extern fn ffi_round_nested_hfa4f(v: NestedHfa4F) -> NestedHfa4F
+extern fn ffi_round_deep_nested(d: DeepNested) -> DeepNested
+extern fn ffi_check_all_scalars_extremes(s: AllScalars) -> int
+extern fn ffi_fill_deep_pair(arr: Ptr, count: int) -> bool
+extern fn osprey_ffi_new_deep(n: int, initial: DeepNested) -> Ptr
+extern fn osprey_ffi_read_deep(p: Ptr, i: int) -> Result<DeepNested, string>
+extern fn osprey_ffi_borrow_deep(p: Ptr, n: int, i: int) -> Result<DeepNested, string>
+extern fn osprey_ffi_free(p: Ptr) -> int
 
 fn main() = {
     let tree = ffi_test_fake_tree()
@@ -176,6 +189,26 @@ fn main() = {
         i: toFloat32(2.0), j: 3.0, k: false, p: tree
     })
     print("spill:${sp1},${sp2.c0},${sp2.c1},${ffi_ts_node_end_byte(sp2)} all:${all.a},${all.b},${all.c},${all.d},${all.e},${all.f},${all.g},${all.i},${all.j},${all.k}")
+    let nh = ffi_round_nested_hfa4f(NestedHfa4F { a: Vec2F { x: toFloat32(-1.0), y: toFloat32(2.0) }, b: Vec2F { x: toFloat32(-3.0), y: toFloat32(4.0) } })
+    let seed = DeepNested { lead: toUint8(10), mid: PaddedMid { hdr: toUint16(500), inner: PaddedInner { tag: toUint8(9), big: -123456789, tail: toUint8(200) }, endB: toUint8(55) }, score: -7.5, sign: toInt8(-10) }
+    let dn = ffi_round_deep_nested(seed)
+    let extMask = ffi_check_all_scalars_extremes(AllScalars {
+        a: toInt8(-127), b: toInt16(-32767), c: toInt32(-2147483647), d: -9000000000000,
+        e: toUint8(254), f: toUint16(65534), g: toUint32(4294967294), h: toFloat16(-1.5),
+        i: toFloat32(-42.25), j: -1024.75, k: true, p: tree
+    })
+    let dArr = osprey_ffi_new_deep(2, seed)
+    let dOk = ffi_fill_deep_pair(dArr, 2)
+    let d0 = match osprey_ffi_read_deep(dArr, 0) {
+        Success { value: v } => "${v.lead}/${v.mid.hdr}/${v.mid.inner.tag}/${v.mid.inner.big}/${v.mid.inner.tail}/${v.mid.endB}/${v.score}/${v.sign}"
+        Error { message } => message
+    }
+    let d1 = match osprey_ffi_borrow_deep(dArr, 2, 1) {
+        Success { value: v } => "${v.lead}/${v.mid.hdr}/${v.mid.inner.tag}/${v.mid.inner.big}/${v.mid.inner.tail}/${v.mid.endB}/${v.score}/${v.sign}"
+        Error { message } => message
+    }
+    print("ext:${extMask} nhfa:${nh.a.x},${nh.a.y},${nh.b.x},${nh.b.y} deep:${dn.lead},${dn.mid.hdr},${dn.mid.inner.tag},${dn.mid.inner.big},${dn.mid.inner.tail},${dn.mid.endB},${dn.score},${dn.sign},${seed.mid.inner.big}")
+    print("dmem:${dOk} [${d0}] [${d1}] ${osprey_ffi_free(dArr)}")
 }
 "#;
 
@@ -187,45 +220,10 @@ fn default_program(lib_dir: &Path) -> String {
 }
 
 fn ml_program(lib_dir: &Path) -> String {
-    let dir = lib_dir.display();
     format!(
-        r#"// @linkdir: {dir}
-// @link: ffi_struct_fixture
-
-type TSPoint =
-    row : uint32
-    col : uint32
-
-type TSNode =
-    c0 : uint32
-    c1 : uint32
-    c2 : uint32
-    c3 : uint32
-    id : Ptr
-    tree : Ptr
-
-type TSRange =
-    startPoint : TSPoint
-    endPoint : TSPoint
-    startByte : uint32
-    endByte : uint32
-
-extern ffi_test_fake_tree -> Ptr
-extern ffi_ts_tree_root_node (tree : Ptr) -> TSNode
-extern ffi_ts_node_end_byte (node : TSNode) -> uint32
-extern ffi_ts_node_named_child (parent : TSNode, index : uint32) -> TSNode
-extern ffi_ts_node_eq (a : TSNode, b : TSNode) -> bool
-extern ffi_ts_node_type (node : TSNode) -> string
-extern ffi_ts_node_range (node : TSNode) -> TSRange
-extern ffi_sum_range (r : TSRange) -> int
-
-main () =
-    tree = ffi_test_fake_tree ()
-    root = ffi_ts_tree_root_node tree
-    child = ffi_ts_node_named_child root (toUint32 3)
-    rng = ffi_ts_node_range root
-    print "ml:${{ffi_ts_node_end_byte root}},${{ffi_ts_node_end_byte child}},${{ffi_ts_node_eq root root}},${{ffi_ts_node_eq root child}},${{ffi_ts_node_type root}},${{ffi_ts_node_type child}},${{ffi_sum_range rng}}"
-"#
+        "// @linkdir: {}\n// @link: ffi_struct_fixture\n{}",
+        lib_dir.display(),
+        include_str!("fixtures/ffi_struct_ml.ospml")
     )
 }
 
@@ -244,6 +242,8 @@ fn c_struct_by_value_ffi_runs_in_default_and_ml_under_gc_and_arc() -> Result<(),
         "small:42,false,11,22,33,10,12,142,143,15,26,5,42\n",
         "hfa:2.5,4.5,2.0,6.0,2.0,8.0,2.0,10.0,8,2.5,20,3.75,1.75,5.5\n",
         "spill:164,30,212,212 all:2,4,6,8,10,12,14,2.5,4.5,true\n",
+        "ext:0 nhfa:-0.5,3.5,-0.5,7.5 deep:11,502,12,-123456889,204,60,-7.25,-11,-123456789\n",
+        "dmem:true [11/60000/200/-5000000000/250/77/-12.5/-120] [22/65535/255/7000000000/1/88/99.75/127] 0\n",
     );
     for memory in ["gc", "arc"] {
         assert_eq!(
@@ -255,7 +255,12 @@ fn c_struct_by_value_ffi_runs_in_default_and_ml_under_gc_and_arc() -> Result<(),
 
     let ml = dir.join("abi_ml.ospml");
     fs::write(&ml, ml_program(&dir)).map_err(|e| e.to_string())?;
-    let expected_ml = "ml:20,50,true,false,module,assignment,34427\n";
+    let expected_ml = concat!(
+        "ml:20,50,true,false,module,assignment,34427\n",
+        "ml-pad:251,-154 hfa:-0.5,3.5,-0.5,7.5 ext:0\n",
+        "ml-deep:11,502,12,-123456889,204,60,-7.25,-11 orig:-123456789\n",
+        "ml-mem:true [11/60000/200/-5000000000/250/77/-12.5/-120] [22/65535/255/7000000000/1/88/99.75/127] exact-err exact-err exact-err 0 exact-err -1\n",
+    );
     for memory in ["gc", "arc"] {
         assert_eq!(
             run_osprey(&ml, memory)?,
@@ -274,10 +279,15 @@ fn c_struct_by_value_ffi_runs_in_default_and_ml_under_gc_and_arc() -> Result<(),
         ),
     )
     .map_err(|e| e.to_string())?;
+    let expected_query = concat!(
+        "true Success(4000000000) Success(-5) 4294967295 65535 7/20 8/42 exact-err exact-err exact-err exact-err\n",
+        "alloc:1,1,1 narrow:4294967295 exact-err exact-err\n",
+        "uaf:0,exact-err,false,-1,0 free:0,0\n",
+    );
     for memory in ["gc", "arc"] {
         assert_eq!(
             run_osprey(&query, memory)?,
-            "true Success(4000000000) Success(-5) 4294967295 65535 7/20 8/42 refused\n0 0 0\n",
+            expected_query,
             "borrowed capture mismatch under {memory}"
         );
     }
@@ -286,34 +296,67 @@ fn c_struct_by_value_ffi_runs_in_default_and_ml_under_gc_and_arc() -> Result<(),
     Ok(())
 }
 
-#[test]
-fn cli_check_rejects_non_ffi_records_and_unions_in_extern() -> Result<(), String> {
-    let dir = std::env::temp_dir().join(format!("osprey-ffi-reject-{}", std::process::id()));
-    drop(fs::remove_dir_all(&dir));
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let bad = dir.join("bad_extern.osp");
-    fs::write(
-        &bad,
-        "type Bad = { name: string, count: int }\n\
-         extern fn consume(x: Bad) -> int\n\
-         fn main() = print(\"${consume(Bad { name: \\\"a\\\", count: 1 })}\")\n",
-    )
-    .map_err(|e| e.to_string())?;
+fn assert_rejected(dir: &Path, filename: &str, source: &str, expected: &str) -> Result<(), String> {
+    let path = dir.join(filename);
+    fs::write(&path, source).map_err(|e| e.to_string())?;
     let out = Command::new(osprey_bin())
-        .arg(&bad)
+        .arg(&path)
         .arg("--check")
         .output()
         .map_err(|e| e.to_string())?;
-    assert!(!out.status.success(), "--check must reject non-FFI record");
+    assert!(!out.status.success(), "--check must reject {filename}");
     let combined = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(
-        combined.contains("field `name` has type `string`"),
-        "expected diagnostic naming field `name`, got:\n{combined}"
+        combined.contains(expected),
+        "{filename}: expected diagnostic containing `{expected}`, got:\n{combined}"
     );
+    Ok(())
+}
+
+#[test]
+fn cli_check_rejects_non_ffi_records_and_unions_in_extern() -> Result<(), String> {
+    let dir = std::env::temp_dir().join(format!("osprey-ffi-reject-{}", std::process::id()));
+    drop(fs::remove_dir_all(&dir));
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let cases = [
+        (
+            "bad_direct.osp",
+            "type Bad = { name: string, count: int }\nextern fn consume(x: Bad) -> int\nfn main() = print(\"${consume(Bad { name: \\\"a\\\", count: 1 })}\")\n",
+            "field `name` has type `string`",
+        ),
+        (
+            "bad_nested.osp",
+            "type Inner = { label: string }\ntype Outer = { id: int, inner: Inner }\nextern fn take_outer(o: Outer) -> int\nfn main() = print(\"${take_outer(Outer { id: 1, inner: Inner { label: \\\"x\\\" } })}\")\n",
+            "label",
+        ),
+        (
+            "bad_list.osp",
+            "type HasList = { items: List<int> }\nextern fn take_list(h: HasList) -> int\nfn main() = print(\"${take_list(HasList { items: [1] })}\")\n",
+            "items",
+        ),
+        (
+            "bad_union.osp",
+            "type Choice = A | B { x: int }\nextern fn take_choice(c: Choice) -> int\nfn main() = print(\"${take_choice(A)}\")\n",
+            "Choice",
+        ),
+        (
+            "bad_nested.ospml",
+            "type Inner =\n    label : string\ntype Outer =\n    id : int\n    inner : Inner\nextern take_outer (o : Outer) -> int\nmain () = print \"${take_outer { id = 1, inner = { label = \"x\" } }}\"\n",
+            "label",
+        ),
+        (
+            "bad_list.ospml",
+            "type HasList =\n    items : List<int>\nextern take_list (h : HasList) -> int\nmain () = print \"${take_list { items = [1] }}\"\n",
+            "items",
+        ),
+    ];
+    for (name, src, expected) in cases {
+        assert_rejected(&dir, name, src, expected)?;
+    }
     drop(fs::remove_dir_all(&dir));
     Ok(())
 }

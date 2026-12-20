@@ -7,25 +7,55 @@ extern fn ffi_ts_node_end_byte(node: TSNode) -> uint32
 extern fn osprey_ffi_new_match(n: int, initial: Match) -> Ptr
 extern fn osprey_ffi_new_offset(n: int, initial: uint32) -> Ptr
 extern fn osprey_ffi_new_kind(n: int, initial: int32) -> Ptr
+extern fn osprey_ffi_write_match(p: Ptr, i: int, value: Match) -> bool
 extern fn osprey_ffi_read_match(p: Ptr, i: int) -> Result<Match, string>
+extern fn osprey_ffi_borrow_match(p: Ptr, n: int, i: int) -> Result<Match, string>
 extern fn osprey_ffi_read_offset(p: Ptr, i: int) -> Result<uint32, string>
 extern fn osprey_ffi_read_kind(p: Ptr, i: int) -> Result<int32, string>
 extern fn osprey_ffi_borrow_capture(p: Ptr, n: int, i: int) -> Result<Capture, string>
 extern fn osprey_ffi_null() -> Ptr
+extern fn osprey_ffi_is_null(p: Ptr) -> int
 extern fn osprey_ffi_free(p: Ptr) -> int
 
-fn describe(m: Match, i: int) = match osprey_ffi_borrow_capture(m.captures, toInt(m.count), i) {
+let EXPECTED_ERR = "Cannot read this C element. Check the pointer, type, count and index."
+
+fn exactErr(msg: string) = if msg == EXPECTED_ERR { "exact-err" } else { "unexpected:${msg}" }
+
+fn describe(m: Match, n: int, i: int) = match osprey_ffi_borrow_capture(m.captures, n, i) {
     Success { value } => "${value.index}/${ffi_ts_node_end_byte(value.node)}"
-    Error { message: _ } => "refused"
+    Error { message } => exactErr(message)
 }
+
+fn checkMatchErr(r: Result<Match, string>) = match r {
+    Success { value: _ } => "unexpected-ok"
+    Error { message } => exactErr(message)
+}
+
 fn main() = {
-    let dest = osprey_ffi_new_match(1, Match { id: 0, pattern: 0, count: 0, captures: osprey_ffi_null() })
+    let emptyMatch = Match { id: 0, pattern: 0, count: 0, captures: osprey_ffi_null() }
+    let dest = osprey_ffi_new_match(1, emptyMatch)
     let offset = osprey_ffi_new_offset(1, 0)
     let kind = osprey_ffi_new_kind(1, 0)
+    let badZero = osprey_ffi_new_offset(0, 0)
+    let badNeg = osprey_ffi_new_offset(-1, 0)
+    let badOvf = osprey_ffi_new_offset(4611686018427387904, 0)
     let ok = ffi_next_match(dest, offset, kind)
     let text = match osprey_ffi_read_match(dest, 0) {
-        Success { value } => "${value.id} ${value.pattern} ${describe(value, 0)} ${describe(value, 1)} ${describe(value, 2)}"
+        Success { value } => "${value.id} ${value.pattern} ${describe(value, toInt(value.count), 0)} ${describe(value, toInt(value.count), 1)} ${describe(value, toInt(value.count), 2)} ${describe(value, toInt(value.count), -1)} ${describe(value, 0, 0)} ${describe(value, -1, 0)}"
         Error { message } => message
     }
-    print("${ok} ${osprey_ffi_read_offset(offset, 0)} ${osprey_ffi_read_kind(kind, 0)} ${text}\n${osprey_ffi_free(dest)} ${osprey_ffi_free(offset)} ${osprey_ffi_free(kind)}")
+    let narrow = match osprey_ffi_borrow_match(dest, 1, 0) {
+        Success { value } => "${value.id}"
+        Error { message } => message
+    }
+    let enlarge = checkMatchErr(osprey_ffi_borrow_match(dest, 2, 0))
+    let wrongStride = checkMatchErr(osprey_ffi_read_match(offset, 0))
+    let fDest = osprey_ffi_free(dest)
+    let uafRead = checkMatchErr(osprey_ffi_read_match(dest, 0))
+    let uafWrite = osprey_ffi_write_match(dest, 0, emptyMatch)
+    let doubleFree = osprey_ffi_free(dest)
+    let freeNull = osprey_ffi_free(osprey_ffi_null())
+    print("${ok} ${osprey_ffi_read_offset(offset, 0)} ${osprey_ffi_read_kind(kind, 0)} ${text}")
+    print("alloc:${osprey_ffi_is_null(badZero)},${osprey_ffi_is_null(badNeg)},${osprey_ffi_is_null(badOvf)} narrow:${narrow} ${enlarge} ${wrongStride}")
+    print("uaf:${fDest},${uafRead},${uafWrite},${doubleFree},${freeNull} free:${osprey_ffi_free(offset)},${osprey_ffi_free(kind)}")
 }

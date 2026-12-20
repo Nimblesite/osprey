@@ -1,0 +1,110 @@
+type TSPoint =
+    row : uint32
+    col : uint32
+
+type TSNode =
+    c0 : uint32
+    c1 : uint32
+    c2 : uint32
+    c3 : uint32
+    id : Ptr
+    tree : Ptr
+
+type TSRange =
+    startPoint : TSPoint
+    endPoint : TSPoint
+    startByte : uint32
+    endByte : uint32
+
+type AlignPad =
+    tag : uint8
+    val : int
+
+type Vec2F =
+    x : float32
+    y : float32
+
+type NestedHfa4F =
+    a : Vec2F
+    b : Vec2F
+
+type PaddedInner =
+    tag : uint8
+    big : int
+    tail : uint8
+
+type PaddedMid =
+    hdr : uint16
+    inner : PaddedInner
+    endB : uint8
+
+type DeepNested =
+    lead : uint8
+    mid : PaddedMid
+    score : float
+    sign : int8
+
+type AllScalars =
+    a : int8
+    b : int16
+    c : int32
+    d : int
+    e : uint8
+    f : uint16
+    g : uint32
+    h : float16
+    i : float32
+    j : float
+    k : bool
+    p : Ptr
+
+extern ffi_test_fake_tree -> Ptr
+extern ffi_ts_tree_root_node (tree : Ptr) -> TSNode
+extern ffi_ts_node_end_byte (node : TSNode) -> uint32
+extern ffi_ts_node_named_child (parent : TSNode, index : uint32) -> TSNode
+extern ffi_ts_node_eq (a : TSNode, b : TSNode) -> bool
+extern ffi_ts_node_type (node : TSNode) -> string
+extern ffi_ts_node_range (node : TSNode) -> TSRange
+extern ffi_sum_range (r : TSRange) -> int
+extern ffi_round_alignpad (x : AlignPad) -> AlignPad
+extern ffi_round_nested_hfa4f (v : NestedHfa4F) -> NestedHfa4F
+extern ffi_round_deep_nested (d : DeepNested) -> DeepNested
+extern ffi_check_all_scalars_extremes (s : AllScalars) -> int
+extern ffi_fill_deep_pair (arr : Ptr, count : int) -> bool
+extern osprey_ffi_new_deep (n : int, initial : DeepNested) -> Ptr
+extern osprey_ffi_read_deep (p : Ptr, i : int) -> Result<DeepNested, string>
+extern osprey_ffi_borrow_deep (p : Ptr, n : int, i : int) -> Result<DeepNested, string>
+extern osprey_ffi_free (p : Ptr) -> int
+
+checkErr (msg : string) = match msg == "Cannot read this C element. Check the pointer, type, count and index."
+    true => "exact-err"
+    false => "bad:${msg}"
+
+showDeep (r : Result<DeepNested, string>) = match r
+    Success value => "${value.lead}/${value.mid.hdr}/${value.mid.inner.tag}/${value.mid.inner.big}/${value.mid.inner.tail}/${value.mid.endB}/${value.score}/${value.sign}"
+    Error message => checkErr message
+
+main () =
+    tree = ffi_test_fake_tree ()
+    root = ffi_ts_tree_root_node tree
+    child = ffi_ts_node_named_child root (toUint32 3)
+    rng = ffi_ts_node_range root
+    ap = ffi_round_alignpad (AlignPad (tag = toUint8 250, val = -77))
+    nh = ffi_round_nested_hfa4f (NestedHfa4F (a = Vec2F (x = toFloat32 (-1.0), y = toFloat32 2.0), b = Vec2F (x = toFloat32 (-3.0), y = toFloat32 4.0)))
+    seed = DeepNested (lead = toUint8 10, mid = PaddedMid (hdr = toUint16 500, inner = PaddedInner (tag = toUint8 9, big = -123456789, tail = toUint8 200), endB = toUint8 55), score = -7.5, sign = toInt8 (-10))
+    dn = ffi_round_deep_nested seed
+    extMask = ffi_check_all_scalars_extremes (AllScalars (a = toInt8 (-127), b = toInt16 (-32767), c = toInt32 (-2147483647), d = -9000000000000, e = toUint8 254, f = toUint16 65534, g = toUint32 4294967294, h = toFloat16 (-1.5), i = toFloat32 (-42.25), j = -1024.75, k = true, p = tree))
+    arr = osprey_ffi_new_deep 2 seed
+    filled = ffi_fill_deep_pair arr 2
+    r0 = showDeep (osprey_ffi_read_deep arr 0)
+    r1 = showDeep (osprey_ffi_borrow_deep arr 2 1)
+    oob = showDeep (osprey_ffi_read_deep arr 2)
+    neg = showDeep (osprey_ffi_read_deep arr (-1))
+    enl = showDeep (osprey_ffi_borrow_deep arr 3 0)
+    f1 = osprey_ffi_free arr
+    uaf = showDeep (osprey_ffi_read_deep arr 0)
+    f2 = osprey_ffi_free arr
+    print "ml:${ffi_ts_node_end_byte root},${ffi_ts_node_end_byte child},${ffi_ts_node_eq root root},${ffi_ts_node_eq root child},${ffi_ts_node_type root},${ffi_ts_node_type child},${ffi_sum_range rng}"
+    print "ml-pad:${ap.tag},${ap.val} hfa:${nh.a.x},${nh.a.y},${nh.b.x},${nh.b.y} ext:${extMask}"
+    print "ml-deep:${dn.lead},${dn.mid.hdr},${dn.mid.inner.tag},${dn.mid.inner.big},${dn.mid.inner.tail},${dn.mid.endB},${dn.score},${dn.sign} orig:${seed.mid.inner.big}"
+    print "ml-mem:${filled} [${r0}] [${r1}] ${oob} ${neg} ${enl} ${f1} ${uaf} ${f2}"

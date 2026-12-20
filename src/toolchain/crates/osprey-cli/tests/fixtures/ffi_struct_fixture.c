@@ -4,7 +4,9 @@
  * across Apple ARM64, Linux x86-64 System V, Windows x64, and Linux ARM64. */
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 typedef struct {
     int32_t a;
@@ -300,6 +302,106 @@ AllScalars ffi_round_all_scalars(AllScalars s) {
         s.p,
     };
     return out;
+}
+
+typedef struct {
+    float x;
+    float y;
+} Vec2F;
+
+typedef struct {
+    Vec2F a;
+    Vec2F b;
+} NestedHfa4F;
+
+typedef struct {
+    uint8_t tag;
+    int64_t big;
+    uint8_t tail;
+} PaddedInner;
+
+typedef struct {
+    uint16_t hdr;
+    PaddedInner inner;
+    uint8_t end_b;
+} PaddedMid;
+
+typedef struct {
+    uint8_t lead;
+    PaddedMid mid;
+    double score;
+    int8_t sign;
+} DeepNested;
+
+_Static_assert(sizeof(PaddedInner) == 24, "PaddedInner size");
+_Static_assert(offsetof(PaddedInner, big) == 8, "PaddedInner.big offset");
+_Static_assert(sizeof(PaddedMid) == 40, "PaddedMid size");
+_Static_assert(offsetof(PaddedMid, inner) == 8, "PaddedMid.inner offset");
+_Static_assert(sizeof(DeepNested) == 64, "DeepNested size");
+_Static_assert(offsetof(DeepNested, mid) == 8, "DeepNested.mid offset");
+_Static_assert(offsetof(DeepNested, score) == 48, "DeepNested.score offset");
+
+NestedHfa4F ffi_round_nested_hfa4f(NestedHfa4F v) {
+    NestedHfa4F out;
+    memset(&out, 0xA5, sizeof(out));
+    out.a.x = v.a.x + 0.5f;
+    out.a.y = v.a.y + 1.5f;
+    out.b.x = v.b.x + 2.5f;
+    out.b.y = v.b.y + 3.5f;
+    return out;
+}
+
+DeepNested ffi_round_deep_nested(DeepNested d) {
+    DeepNested out;
+    memset(&out, 0xA5, sizeof(out));
+    out.lead = (uint8_t)(d.lead + 1u);
+    out.mid.hdr = (uint16_t)(d.mid.hdr + 2u);
+    out.mid.inner.tag = (uint8_t)(d.mid.inner.tag + 3u);
+    out.mid.inner.big = d.mid.inner.big - 100;
+    out.mid.inner.tail = (uint8_t)(d.mid.inner.tail + 4u);
+    out.mid.end_b = (uint8_t)(d.mid.end_b + 5u);
+    out.score = d.score + 0.25;
+    out.sign = (int8_t)(d.sign - 1);
+    d.mid.inner.big = 0;
+    return out;
+}
+
+int64_t ffi_check_all_scalars_extremes(AllScalars s) {
+    int64_t bad = 0;
+    if (s.a != -127) bad |= 1 << 0;
+    if (s.b != -32767) bad |= 1 << 1;
+    if (s.c != -2147483647) bad |= 1 << 2;
+    if (s.d != -9000000000000LL) bad |= 1 << 3;
+    if (s.e != 254u) bad |= 1 << 4;
+    if (s.f != 65534u) bad |= 1 << 5;
+    if (s.g != 4294967294u) bad |= 1 << 6;
+    if (s.i != -42.25f) bad |= 1 << 7;
+    if (s.j != -1024.75) bad |= 1 << 8;
+    if (!s.k) bad |= 1 << 9;
+    if (s.p != &FAKE_TREE) bad |= 1 << 10;
+    return bad;
+}
+
+bool ffi_fill_deep_pair(DeepNested *arr, int64_t count) {
+    if (!arr || count < 2) return false;
+    memset(arr, 0x5A, (size_t)count * sizeof(DeepNested));
+    arr[0].lead = 11u;
+    arr[0].mid.hdr = 60000u;
+    arr[0].mid.inner.tag = 200u;
+    arr[0].mid.inner.big = -5000000000LL;
+    arr[0].mid.inner.tail = 250u;
+    arr[0].mid.end_b = 77u;
+    arr[0].score = -12.5;
+    arr[0].sign = -120;
+    arr[1].lead = 22u;
+    arr[1].mid.hdr = 65535u;
+    arr[1].mid.inner.tag = 255u;
+    arr[1].mid.inner.big = 7000000000LL;
+    arr[1].mid.inner.tail = 1u;
+    arr[1].mid.end_b = 88u;
+    arr[1].score = 99.75;
+    arr[1].sign = 127;
+    return true;
 }
 
 // [FFI-CHECKED-MEMORY] A C cursor fills an out-parameter with borrowed captures.
