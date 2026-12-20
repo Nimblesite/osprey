@@ -8,8 +8,11 @@ mod barrels;
 mod cells;
 mod collection_lists;
 mod collection_maps;
+mod collection_writes;
 mod core_lib;
 mod core_methods;
+mod ctor_bodies;
+mod dart_math;
 mod docs;
 mod enum_fields;
 mod extensions;
@@ -23,6 +26,9 @@ mod index_writes;
 mod inherit_concrete;
 mod lexer;
 pub(crate) mod library;
+mod module_types;
+mod modulo;
+mod numbers;
 
 /// The namespace of the `dart:core` library the compiler bundles into every
 /// Dart program. Its code is the compiler's, so no lint reports it to the user.
@@ -39,7 +45,11 @@ pub(super) fn synthetic_type(mut ty: osprey_ast::TypeExpr) -> osprey_ast::TypeEx
 pub(super) fn synthetic_named(name: impl Into<String>) -> osprey_ast::TypeExpr {
     synthetic_type(osprey_ast::TypeExpr::named(name))
 }
+mod forwarding_factory;
+mod late_fields;
+mod lazy_cells;
 mod library_parts;
+mod local_cells;
 mod lone_abstract;
 mod loop_lower;
 mod lower;
@@ -68,6 +78,7 @@ mod receiver_witness;
 mod record_patterns;
 mod runtime_tag;
 mod sealed;
+mod show;
 mod state;
 mod state_cells;
 mod static_cells;
@@ -118,7 +129,7 @@ pub(crate) fn parse_project(
     let joined = join_parts(sources, &groups, &mut parsed_files, &mut pre_errors);
     let all_libraries: Vec<_> = sources.iter().map(|(_, library)| *library).collect();
     reachability::prune(&mut parsed_files, &all_libraries);
-    inherit_concrete::copy_inherited_methods(&mut parsed_files);
+    inherit_concrete::copy_inherited_members(&mut parsed_files);
     let valid_files: Vec<(&ast::DartFile, &[token::Comment])> = parsed_files
         .iter()
         .filter_map(|entry| entry.as_ref().map(|(f, c)| (f, c.as_slice())))
@@ -154,7 +165,10 @@ pub(crate) fn parse_project(
         .collect();
     library_parts::remap_diagnostics(&groups, sources, &mut lowered);
     let runners = mutable_store::install_store_handlers(&mut lowered, sources, &index);
-    if throws {
+    // A closed function-field row needs a runtime effect to name: `![]`
+    // would refuse a stored function that prints, and no row leaves a call
+    // through the field untracked (#711, #763).
+    if throws || field_rows::declares_closed_rows(&lowered) {
         nullable::install_throw_effect(&mut lowered, sources);
     }
     core_lib::install_core_lib(&mut lowered);

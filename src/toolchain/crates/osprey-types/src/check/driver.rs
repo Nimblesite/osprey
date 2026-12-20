@@ -148,14 +148,17 @@ impl CheckedProgram {
 /// Type-check a program. Returns every type error found (empty ⇒ well-typed).
 #[must_use]
 pub fn check_program(program: &Program) -> Vec<TypeError> {
-    check_program_exports(program, &[])
+    match check_and_publish(program) {
+        Ok(_) => Vec::new(),
+        Err(errors) => errors,
+    }
 }
 /// Check a program and require each named library export to discharge its own
 /// effects, independently of handlers installed by `main`. [IOS-HOST-ABI]
-#[must_use]
+#[cfg(test)]
 pub(crate) fn check_program_exports(program: &Program, exports: &[&str]) -> Vec<TypeError> {
-    match check_and_publish(program, exports) {
-        Ok(_) => Vec::new(),
+    match check_and_publish(program) {
+        Ok(checked) => checked.library_exports().errors(exports),
         Err(errors) => errors,
     }
 }
@@ -166,10 +169,7 @@ pub(crate) fn check_program_exports(program: &Program, exports: &[&str]) -> Vec<
 ///
 /// # Errors
 /// Returns lowering errors or the program's type and effect errors.
-pub fn check_and_publish(
-    program: &Program,
-    exports: &[&str],
-) -> Result<CheckedProgram, Vec<TypeError>> {
+pub fn check_and_publish(program: &Program) -> Result<CheckedProgram, Vec<TypeError>> {
     let crate::staging::LoweredProgram {
         lowered,
         proof,
@@ -178,8 +178,8 @@ pub fn check_and_publish(
     } = crate::staging::lower_proved(program)?;
     let source_validated = crate::staging::has_staging(program);
     let mut checker = match proof {
-        Some(proof) => elaborated(&lowered, proof, exports, source_validated),
-        None => checked_program_with_exports(&lowered, exports, source_validated, false),
+        Some(proof) => elaborated(&lowered, proof, source_validated),
+        None => checked_program_with(&lowered, source_validated, false),
     };
     if checker.errors.is_empty() {
         let library_exports = std::mem::take(&mut checker.library_exports);
@@ -221,7 +221,7 @@ pub(crate) fn infer_proved(
     program: &Program,
 ) -> Result<(crate::info::ProgramTypes, LibraryExports, bool), Vec<TypeError>> {
     let program = crate::prelude::with_prelude(program);
-    let mut checker = checked_program_with_exports(&program, &[], false, false);
+    let mut checker = checked_program_with(&program, false, false);
     if checker.errors.is_empty() {
         let exports = std::mem::take(&mut checker.library_exports);
         let deferred_gpu_kernel = checker.deferred_gpu_kernel;
@@ -236,7 +236,7 @@ pub(crate) fn infer_proved(
 }
 
 pub(crate) fn prove_residual(program: &Program) -> Result<LibraryExports, Vec<TypeError>> {
-    let checker = checked_program_with_exports(program, &[], true, false);
+    let checker = checked_program_with(program, true, false);
     if checker.errors.is_empty() {
         Ok(checker.library_exports)
     } else {
@@ -282,7 +282,7 @@ fn infer_checked_with_rejection(
 ) -> Result<crate::info::ProgramTypes, Vec<TypeError>> {
     let program = osprey_ast::contextual_records::elaborate(program);
     let program = crate::prelude::with_prelude(&program);
-    let checker = checked_program_with_exports(&program, &[], false, reject_invalid);
+    let checker = checked_program_with(&program, false, reject_invalid);
     if checker.errors.is_empty() {
         Ok(publish_program(&program, checker, false))
     } else {
@@ -309,26 +309,19 @@ fn distinct(errors: Vec<TypeError>) -> Vec<TypeError> {
 /// Type a discharged program for the backend under the proof its source already
 /// passed: discharge rewrites the program, and proves nothing new about its
 /// effects. [TYPE-EFFECT-PROOF-COUNT]
-fn elaborated(
-    residual: &Program,
-    proof: LibraryExports,
-    exports: &[&str],
-    source_validated: bool,
-) -> Checker {
+fn elaborated(residual: &Program, proof: LibraryExports, source_validated: bool) -> Checker {
     let mut checker = inferred_data_contracts(residual, source_validated, Checker::new());
     checker.resolve_field_uses();
-    checker.errors.extend(proof.errors(exports));
     checker.library_exports = proof;
     finish_data_contracts(&mut checker, residual);
     checker
 }
 
 pub(super) fn checked_program(program: &Program) -> Checker {
-    checked_program_with_exports(program, &[], false, false)
+    checked_program_with(program, false, false)
 }
-pub(super) fn checked_program_with_exports(
+pub(super) fn checked_program_with(
     program: &Program,
-    exports: &[&str],
     source_validated: bool,
     reject_invalid: bool,
 ) -> Checker {
@@ -342,8 +335,6 @@ pub(super) fn checked_program_with_exports(
             break;
         }
     }
-    let required = checker.library_exports.errors(exports);
-    checker.errors.extend(required);
     finish_data_contracts(&mut checker, program);
     checker
 }
@@ -393,6 +384,7 @@ fn check_data_contracts(
 pub(super) fn finish_data_contracts(checker: &mut Checker, program: &Program) {
     checker.validate_builtin_uses();
     checker.validate_discards();
+    checker.validate_extern_signatures(program);
     checker.errors.extend(crate::init_order::check(program));
 }
 

@@ -154,11 +154,10 @@ static void *body_text(HttpBody body) {
 
 // Every byte as a List<int> element 0..=255, NUL included.
 static void *body_bytes(HttpBody body) {
-  OspreyListBuilder *builder = osprey_list_builder_new_of(0);
-  for (size_t i = 0; i < body.length; i++) {
-    osprey_list_builder_push_of(builder, (unsigned char)body.data[i], 0);
-  }
-  return osprey_list_builder_seal(builder);
+  unsigned char *data;
+  OspreyList *list = osprey_list_byte_buffer(body.length, &data);
+  if (body.length) memcpy(data, body.data, body.length);
+  return list;
 }
 
 // Returns a fresh copy of the body so it survives http_response_free.

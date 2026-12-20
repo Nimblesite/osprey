@@ -32,9 +32,8 @@ fn opaque_structure_is_provenance_even_without_a_callable_component() {
 fn a_declared_field_row_remains_usable_through_a_typed_opaque_parameter() {
     assert_accepted(
         "type Control = { press: fn(string) -> int ![] }\n\
-        extern fn foreignControl() -> Control\n\
         fn through(control: Control) = control.press(\"x\")\n\
-        let answer = through(foreignControl())\n",
+        let answer = match Channel(1) { Success { value: ch } => through(recv(ch)) Error { message: _ } => 0 }\n",
     );
 }
 
@@ -51,7 +50,7 @@ fn an_extracted_field_keeps_its_declared_owners_row() {
 #[test]
 fn an_extracted_opaque_field_keeps_its_declared_owners_row() {
     let source = format!(
-        "{COMPETING_FIELD_ROWS}extern fn foreignControl() -> Control\nfn through(control: Control) = {{\nlet callback = control.press\ncallback(\"x\")\n}}\nlet answer = through(foreignControl())\n"
+        "{COMPETING_FIELD_ROWS}fn through(control: Control) = {{\nlet callback = control.press\ncallback(\"x\")\n}}\nlet answer = match Channel(1) {{ Success {{ value: ch }} => through(recv(ch)) Error {{ message: _ }} => 0 }}\n"
     );
     assert_accepted(&source);
 }
@@ -375,7 +374,7 @@ fn structural_patterns_use_the_receivers_field_contract() {
         "effect Alarm {ring:fn()->int}\ntype Other={press:fn(string)->int ![Alarm]}",
     ] {
         assert_accepted(&format!(
-            "{prefix}{other}\nextern fn control()->Control\nfn run(value:Control)=match value {{{{press}}=>press(\"x\")}}\nlet answer=run(control())"
+            "{prefix}{other}\nfn run(value:Control)=match value {{{{press}}=>press(\"x\")}}\nlet answer=match Channel(1) {{ Success {{ value: ch }} => run(recv(ch)) Error {{ message: _ }} => 0 }}"
         ));
     }
 }
@@ -422,7 +421,7 @@ fn a_pure_field_contract_is_checked_without_effect_declarations() {
 fn generic_field_projection_uses_the_actual_receivers_contract() {
     for body in ["value.press", "fn(text)=>value.press(text)"] {
         assert_accepted(&format!(
-            "{COMPETING_FIELD_ROWS}extern fn control()->Control\nfn extract(value)={body}\nlet callback=extract(control())\nlet answer=callback(\"x\")"
+            "{COMPETING_FIELD_ROWS}fn extract(value)={body}\nfn run(c:Control)={{let callback=extract(c)\ncallback(\"x\")}}\nlet answer=match Channel(1) {{ Success {{ value: ch }} => run(recv(ch)) Error {{ message: _ }} => 0 }}"
         ));
     }
 }
@@ -455,7 +454,7 @@ fn generic_field_contracts_refuse_different_effect_instances() {
     }
     crate::effect_rows_tests::assert_rejected_with(
         &format!(
-            "{prefix}extern fn control()->GenericControl<int>\nlet answer={{handle Read<string> {{get=>\"x\"}}\ncontrol().press()}}"
+            "{prefix}fn run(c:GenericControl<int>)={{handle Read<string> {{get=>\"x\"}}\nc.press()}}\nlet answer=match Channel(1) {{ Success {{ value: ch }} => run(recv(ch)) Error {{ message: _ }} => 0 }}"
         ),
         &["Nothing handles `Read<int>.get` at program entry"],
     );
@@ -463,10 +462,11 @@ fn generic_field_contracts_refuse_different_effect_instances() {
 
 #[test]
 fn generic_field_calls_use_the_actual_receivers_effect_instance() {
-    let prefix = "effect Read<T>{get:fn()->T}\ntype GenericControl<T>={press:fn()->int ![Read<T>]}\nextern fn control()->GenericControl<int>\n";
-    for invocation in ["control().press()", "extract(control())()"] {
+    let prefix =
+        "effect Read<T>{get:fn()->T}\ntype GenericControl<T>={press:fn()->int ![Read<T>]}\n";
+    for invocation in ["c.press()", "extract(c)()"] {
         assert_accepted(&format!(
-            "{prefix}fn extract(value)=value.press\nlet answer={{handle Read<int> {{get=>1}}\n{invocation}}}"
+            "{prefix}fn extract(value)=value.press\nfn run(c:GenericControl<int>)={{handle Read<int> {{get=>1}}\n{invocation}}}\nlet answer=match Channel(1) {{ Success {{ value: ch }} => run(recv(ch)) Error {{ message: _ }} => 0 }}"
         ));
     }
 }
@@ -481,7 +481,7 @@ fn a_generic_field_row_preserves_a_nested_record_instance() {
 #[test]
 fn generic_variant_field_rows_follow_the_matched_instance() {
     assert_accepted(
-        "effect Read<T>{get:fn()->T}\ntype Event<T>=Empty|Action {press:fn()->int ![Read<T>]}\nextern fn event()->Event<int>\nfn run(value)=match value {Action {press}=>press() Empty=>0}\nlet answer={handle Read<int> {get=>1}\nrun(event())}",
+        "effect Read<T>{get:fn()->T}\ntype Event<T>=Empty|Action {press:fn()->int ![Read<T>]}\nfn run(value:Event<int>)=match value {Action {press}=>press() Empty=>0}\nlet answer=match Channel(1) { Success { value: ch } => {handle Read<int> {get=>1}\nrun(recv(ch))} Error { message: _ } => 0 }",
     );
 }
 

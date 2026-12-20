@@ -8,9 +8,9 @@
 //! two — the requirement of [FLAVOR-BOUNDARY]. Implements [STAGE-GPU-KERNEL].
 
 use osprey_ast::stage::KERNEL_REGION_KEYWORD;
-use osprey_ast::{Position, Stage};
+use osprey_ast::Position;
 
-use crate::kernel::{group_by_effect, is_boundary};
+use crate::kernel::{group_by_effect, region_stage};
 
 use super::cst::{MlExpr, MlHandleArm};
 use super::parser::Parser;
@@ -32,15 +32,6 @@ fn nest(grouped: Vec<(String, Vec<MlHandleArm>)>, body: MlExpr, pos: Position) -
         };
     }
     region
-}
-
-/// The stage of the region at `index` of a kernel's nested regions.
-const fn region_stage(index: usize) -> Stage {
-    if is_boundary(index) {
-        Stage::Kernel
-    } else {
-        Stage::Static
-    }
 }
 
 impl Parser<'_> {

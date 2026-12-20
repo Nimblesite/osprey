@@ -33,7 +33,7 @@ pub(super) fn host_abi_scoped(
     ir: &str,
     scope: &ExportScope,
 ) -> Result<HostAbi, String> {
-    let checked = osprey_types::check_and_publish(program, &[]).map_err(|e| joined(&e))?;
+    let checked = osprey_types::check_and_publish(program).map_err(|e| joined(&e))?;
     host_abi_selected(program, types, checked.library_exports(), ir, scope)
 }
 

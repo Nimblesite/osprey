@@ -1,0 +1,82 @@
+// [BUILTIN-LIST-APPEND] [BUILTIN-LIST-PREPEND] [BUILTIN-LIST-DROP] [BUILTIN-LIST-SORT]
+// ML twin of list_ownership_sharing.osp (#617).
+
+dumpInts xs = join (toList (map (range (0, length xs), \i => toString (listGet xs i ?: -999)))) ","
+dumpStrs xs = join xs ","
+
+tcoAppend (i, limit, out) = match i < limit
+    true =>
+        bonus = match isEmpty out
+            true => 0
+            false => listGet out (satSub (listLength out) 1) ?: 0
+        tcoAppend (satAdd i 1, limit, listAppend out (satAdd i (bitAnd (bonus, 3))))
+    false => out
+
+tcoPrepend (i, limit, out) = match i < limit
+    true => tcoPrepend (satAdd i 1, limit, listPrepend out i)
+    false => out
+
+growFrom (seed, start, limit) =
+    fold (range (start, limit), seed, \(acc, i) => listAppend acc i)
+
+prependFrom (seed, start, limit) =
+    fold (range (start, limit), seed, \(acc, i) => listPrepend acc i)
+
+foldListCopy src =
+    foldList (src, [], \(acc, x) => listAppend acc (satAdd x 10))
+
+storeEach (i, limit, out, kept) = match i < limit
+    true => storeEach (satAdd i 1, limit, listAppend out i, listAppend kept out)
+    false => kept
+
+passToHelper xs = listAppend xs 999
+
+walkRest (xs, acc) = match xs
+    [] => acc
+    [h, ...rest] => walkRest (rest, listAppend acc "${h}!")
+
+main () =
+    s0 = []
+    s1 = growFrom (s0, 0, 1)
+    s31 = growFrom (s1, 1, 31)
+    s32 = growFrom (s31, 31, 32)
+    s33 = growFrom (s32, 32, 33)
+    s64 = growFrom (s33, 33, 64)
+    s1024 = growFrom (s64, 64, 1024)
+    s1057 = growFrom (s1024, 1024, 1057)
+    tcoA = tcoAppend (0, 70, [])
+    flCopy = foldListCopy s33
+
+    single = growFrom ([], 42, 43)
+    sortedSingle = listSort single
+    grownSingle = growFrom (single, 100, 140)
+
+    pre70 = tcoPrepend (0, 70, [])
+    base40 = growFrom ([], 0, 40)
+    branchPre = prependFrom (base40, 100, 135)
+    branchApp = growFrom (base40, 200, 235)
+    mixed = fold (range (0, 40), [], \(acc, i) => listPrepend (listAppend acc i) (satSub 0 (satAdd i 1)))
+
+    kept = storeEach (0, 36, [], [])
+    captured = growFrom ([], 10, 44)
+    readCap = \() => dumpInts captured
+    afterCap = growFrom (captured, 44, 80)
+    helperSrc = growFrom ([], 1, 33)
+    helperOut = passToHelper helperSrc
+    helperMore = growFrom (helperSrc, 33, 40)
+    dropNeg = listDrop (s33, -3)
+    dropZero = listDrop (s33, 0)
+    dropMid = listDrop (s64, 31)
+    dropAll = listDrop (s33, 99)
+
+    strSeed = fold (range (0, 40), [], \(acc, i) => listAppend acc "s${i}")
+    strView = listDrop (strSeed, 31)
+    strRest = walkRest (strView, [])
+    strGrown = fold (range (40, 70), strSeed, \(acc, i) => listAppend acc "s${i}")
+    strOne = listAppend [] "only"
+    strSorted = listSort strOne
+    strOneMore = fold (range (0, 35), strOne, \(acc, i) => listAppend acc "x${i}")
+
+    keptLens = join (toList (map (range (0, length kept), \i => toString (length (listGet kept i ?: []))))) ","
+    keptLast = dumpInts (listGet kept 35 ?: [])
+    print "${dumpInts s0}\n${dumpInts s1}\n${dumpInts s31}\n${dumpInts s32}\n${dumpInts s33}\n${dumpInts s64}\n${dumpInts s1024}\n${dumpInts s1057}\n${dumpInts tcoA}\n${dumpInts flCopy}\n${dumpInts sortedSingle}|${dumpInts single}|${dumpInts grownSingle}\n${dumpInts pre70}\n${dumpInts base40}\n${dumpInts branchPre}\n${dumpInts branchApp}\n${dumpInts mixed}\n${keptLens}|${keptLast}\n${readCap ()}|${dumpInts afterCap}\n${dumpInts helperSrc}|${dumpInts helperOut}|${dumpInts helperMore}\n${dumpInts dropNeg}|${dumpInts dropZero}|${dumpInts dropMid}|${dumpInts dropAll}\n${dumpStrs strSeed}|${dumpStrs strView}|${dumpStrs strRest}|${dumpStrs strGrown}|${dumpStrs strSorted}|${dumpStrs strOneMore}"

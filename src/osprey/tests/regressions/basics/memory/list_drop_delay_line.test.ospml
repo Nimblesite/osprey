@@ -19,3 +19,8 @@ print "${join rest "+"} ${join words "+"} ${listGet rest 0 ?: "?"}"
 line = toList (map (range (0, 24000), \i => toFloat i))
 shifted = shift (line, 160, 300)
 print "${listLength shifted} ${listGet shifted 0 ?: -1.0} ${listGet shifted 23999 ?: -1.0}"
+overlap n =
+    labels = toList (map (range (0, n), \i => toString i))
+    listConcat (listDrop (labels, 1)) (listDrop (labels, 65))
+shared = overlap 81
+print "${listLength shared} ${listGet shared 0 ?: "?"} ${listGet shared 79 ?: "?"} ${listGet shared 80 ?: "?"} ${listGet shared 95 ?: "?"}"

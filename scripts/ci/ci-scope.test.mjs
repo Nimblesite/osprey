@@ -344,13 +344,28 @@ test('the canary circuit breaker skips only named canaries, each with its tracki
 // [EXAMPLES-CANARY] The showcase examples and the AST map live in osprey-examples; the tests that read them
 // read its clone in target/downstream, never a copy here.
 test('the showcase examples live in osprey-examples, and their readers use its clone', () => {
-  for (const path of ['src/osprey/examples/cleanarch_todo', 'src/osprey/examples/cms', 'src/osprey/examples/graphics',
-    'src/osprey/examples/handlers', 'src/osprey/examples/ios', 'src/osprey/examples/talon', 'src/osprey/examples/tui',
+  for (const path of ['src/osprey/examples/cms', 'src/osprey/examples/graphics',
+    'src/osprey/examples/ios', 'src/osprey/examples/talon', 'src/osprey/examples/tui',
     'src/osprey/examples/statefulhttp', 'src/osprey/examples/tensor_backends', 'src/osprey/examples/projects',
     'src/osprey/examples/profiling', 'scripts/ast-compare', 'docs/designs/ast-comparison']) {
     assert.equal(spawnSync('git', ['ls-files', path], { encoding: 'utf8' }).stdout, '', `${path} lives in osprey-examples`)
   }
   assert.deepEqual(makeRecipe('_checkout_examples'), ['bash scripts/ci/downstream.sh --checkout-only osprey-examples'])
+})
+
+// [EXAMPLES-CANARY-IN-REPO] Two canaries live here, not in a clone: the handlers examples the effects suite runs
+// and the Clean Architecture todo app, whose build and whole suite test-canary runs under GC and ARC.
+test('the handlers and todo app canaries live in this repository and run in CI', () => {
+  for (const path of ['src/osprey/examples/handlers/handlers.osp', 'src/osprey/examples/cleanarch_todo/test/osprey.toml']) {
+    assert.equal(spawnSync('git', ['ls-files', path], { encoding: 'utf8' }).stdout.trim(), path, `${path} is tracked here`)
+  }
+  assert.deepEqual(makeRecipe('_example_canaries'), ['bash scripts/ci/example-canaries.sh $(BIN)'])
+  assert.match(ciJob('test-canary'), /run: make _example_canaries$/m)
+  const script = readFileSync('scripts/ci/example-canaries.sh', 'utf8')
+  assert.match(script, /for memory in gc arc; do/)
+  assert.match(script, /--warnings-as-errors/)
+  assert.match(script, /^min_tests=\d{3,}$/m)
+  assert.match(readFileSync('src/toolchain/crates/osprey-cli/tests/common/examples.rs', 'utf8'), /"\.\.\/\.\.\/\.\.\/osprey\/examples"/)
 })
 
 // [REPO-SPLIT-CANARY] #561: Osprey Native, Perception and the package manager are laid from their main

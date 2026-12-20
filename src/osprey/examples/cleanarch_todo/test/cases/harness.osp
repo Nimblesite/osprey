@@ -1,0 +1,296 @@
+// The shared harness: the real src modules under test-selected handlers.
+// Every case installs the same outer ring the app's composition root does,
+// over fixture cells — proving the use cases run with no web server
+// ([EXAMPLE-CLEANARCH-BOOK-DETAILS], [EXAMPLE-CLEANARCH-INV-TESTS]).
+
+namespace todo;
+
+
+/// One what-if question for `TodoHarness::probed`.
+type Question =
+    WhoMayRun { request: Request }
+    | WhichFixesWork { request: Request }
+    | PagePlan { listId: int }
+
+/// The rows a request starts from: the store's seeds.
+type Seeds = { lists: List<TodoList>, items: List<TodoItem> }
+
+/// Request builders, one per request kind: the shape every case sends, so
+/// the cases spell their data, not their plumbing.
+fn newList(title, colour) = CreateList { list: NewList { title: title, colour: colour } }
+fn editList(id, title, colour) = UpdateList { edit: ListEdit { id: id, title: title, colour: colour } }
+fn dropList(id) = DeleteList { id: id }
+fn newItem(listId, title) = CreateItem { item: NewItem { listId: listId, title: title } }
+fn editItem(id, title, done) = UpdateItem { edit: ItemEdit { id: id, title: title, done: done } }
+fn dropItem(id) = DeleteItem { id: id }
+fn itemDetail(id, listId, priority, note) = UpdateItemDetail {
+    detail: ItemDetail { id: id, listId: listId, priority: priority, note: note }
+}
+fn itemQuery(listId, pageNumber, pageSize) = ItemsWithPagination {
+    query: ItemQuery { listId: listId, pageNumber: pageNumber, pageSize: pageSize }
+}
+
+/// Reply and fault literals the cases expect.
+fn createdId(id) = Success { value: CreatedId { value: id } }
+fn updatedOk() = Success { value: Updated }
+fn purgedCount(count) = Success { value: Purged { count: count } }
+fn faults(problems) = Error { message: ValidationFault { problems: problems } }
+fn missingRow(kind, id) = Error { message: NotFound { kind: kind, id: id } }
+fn forbidden(why) = Error { message: Forbidden { why: why } }
+let unauthorizedReply = Error { message: Unauthorized }
+
+fn settledReply(run, reply) = { run: run, reply: reply }
+fn settledId(run, id) = settledReply(run, createdId(id))
+
+/// The rule texts, verbatim.
+let emptyTitleProblem = "'Title' must not be empty."
+let longTitleProblem = "'Title' must be at most 200 characters."
+let uniqueTitleProblem = "'Title' must be unique."
+let hotPinkProblem = "UnsupportedColour: '#HotPink' is not a supported colour"
+
+/// The faults of one title rule alone.
+fn emptyTitleFault() = faults([emptyTitleProblem])
+fn longTitleFault() = faults([longTitleProblem])
+fn uniqueTitleError() = faults([uniqueTitleProblem])
+
+/// A title of `size` `fill` characters.
+fn wide(size, fill) = foldList(range(0, size) |> toList, "", fn(built, _i) => built + fill)
+
+/// The GetTodos priority lookup, as the C# enum order produces it.
+fn priorityLookup() = [
+    Lookup { id: 0, name: "None" },
+    Lookup { id: 1, name: "Low" },
+    Lookup { id: 2, name: "Medium" },
+    Lookup { id: 3, name: "High" }
+]
+
+/// The GetTodos colour lookup, as the C# declares it.
+fn colourLookup() = [
+    ColourChoice { code: "#E05C4D", name: "Red" },
+    ColourChoice { code: "#D98B2B", name: "Orange" },
+    ColourChoice { code: "#4CAF50", name: "Green" },
+    ColourChoice { code: "#26A69A", name: "Teal" },
+    ColourChoice { code: "#5C6BC0", name: "Blue" },
+    ColourChoice { code: "#AB47BC", name: "Purple" },
+    ColourChoice { code: "#78909C", name: "Grey" }
+]
+
+/// One item as every query reports it: priority "None", no note.
+fn itemView(id, title, done) = ItemView { id: id, title: title, done: done, priority: "None", note: "" }
+
+/// One list in a TodosView, its `items` nested in title order.
+fn listView(id, title, colour, items) = ListView { id: id, title: title, colour: colour, items: items }
+
+/// The GetTodos reply over `lists`.
+fn todosView(lists) = Success { value: TodosView {
+    priorities: priorityLookup(),
+    colours: colourLookup(),
+    lists: lists
+} }
+
+/// The ItemsWithPagination reply: one page.
+fn pageReply(rows, total, hasPrevious, hasNext) = Success { value: ItemsPageView {
+    rows: rows,
+    totalCount: total,
+    hasPrevious: hasPrevious,
+    hasNext: hasNext
+} }
+
+module TodoHarness {
+    /// The signed-in administrator: the role and the CanPurge policy.
+    export fn admin() = principal("admin@example.com", ["Administrator"], ["CanPurge"])
+
+    /// A signed-in plain user.
+    export fn user() = principal("alice@example.com", ["User"], [])
+
+    /// The anonymous request: IUser.Id == null.
+    export fn anonymous() = principal("", [], [])
+
+    fn principal(name, roles, policies) = Principal { name: name, roles: roles, policies: policies }
+
+    /// A seeded list row.
+    export fn seedList(id, title, colour) = TodoList { id: id, title: title, colour: colour }
+
+    /// A seeded item row.
+    export fn seedItem(id, listId, title, done) = TodoItem {
+        id: id,
+        listId: listId,
+        title: title,
+        note: "",
+        priority: LevelNone,
+        done: done
+    }
+
+    /// Lists with ids `first`.. titled `titles`, each in its `colours` entry.
+    export fn listsIn(first, titles, colours) =
+        mapList(toList(range(0, length(titles))), fn(at) =>
+            seedList(satAdd(first, at), listGet(titles, at) ?: "", listGet(colours, at) ?: ""))
+
+    /// Lists with ids `first`.. titled `titles`, all in `colour`.
+    export fn listsFrom(first, titles, colour) =
+        listsIn(first, titles, mapList(titles, fn(_title) => colour))
+
+    /// Items with ids `first`.. in `listId` titled `titles`, those listed in `done` done.
+    export fn itemsFrom(first, listId, titles, done) =
+        mapList(toList(range(0, length(titles))), fn(at) => {
+            let title = listGet(titles, at) ?: ""
+            seedItem(satAdd(first, at), listId, title, listContains(done, title))
+        })
+
+    /// "T1".."Tn": `prefix` and the numbers 1..`count`.
+    export fn numbered(prefix, count) =
+        mapList(toList(range(1, satAdd(count, 1))), fn(n) => "${prefix}${toString(n)}")
+
+    /// The empty store.
+    export fn empty() = Seeds { lists: [], items: [] }
+
+    /// The store seeded with `lists` and `items`.
+    export fn seeded(lists, items) = Seeds { lists: lists, items: items }
+
+    /// One list, Shopping grey, and nothing else: a new list's id is 2.
+    export fn shopping() = listsOnly([seedList(1, "Shopping", TodoDomain::grey())])
+
+    export fn milkStore(done) = withItems(shopping(), [seedItem(1, 1, "Milk", done)])
+
+    export fn milkAndTax(taxDone) = withItems(pairLists(), [
+        seedItem(1, 1, "Milk", false),
+        seedItem(2, 2, "Tax", taxDone)
+    ])
+
+    /// One list, Solo green, and nothing else.
+    export fn solo() = listsOnly([seedList(1, "Solo", "#4CAF50")])
+
+    /// `count` lists City1.., all green, and nothing else.
+    export fn cities(count) = listsOnly(listsFrom(1, numbered("City", count), "#4CAF50"))
+
+    /// Two lists, Shopping grey and Banking purple, holding Milk and Bread in list 1 and Tax in list 2:
+    /// a new list's id is 3 and a new item's id is 4.
+    export fn pair() = withItems(pairLists(),
+        listConcat(itemsFrom(1, 1, ["Milk", "Bread"], []), itemsFrom(3, 2, ["Tax"], [])))
+
+    /// The pair's lists with no items.
+    export fn pairLists() = listsOnly(listsIn(1, ["Shopping", "Banking"], ["#78909C", "#AB47BC"]))
+
+    /// The store with only these `lists`.
+    export fn listsOnly(lists) = Seeds { lists: lists, items: [] }
+
+    /// The store with only these `items`.
+    export fn itemsOnly(items) = Seeds { lists: [], items: items }
+
+    /// The store with its items replaced.
+    export fn withItems(seeds, items) = Seeds { lists: seeds.lists, items: items }
+
+    /// The store with its transactions, as the composition root installs them.
+    fn stored(seeds, work) = TodoHost::withStore(seeds.lists, seeds.items, fn() => TodoReplay::withRollback(work))
+
+    /// The quiet Log handler: the caller that wants the lines uses
+    /// `witnessed` instead.
+    fn quiet(work) = {
+        handle Log {
+            info _message => {}
+            warn _message => {}
+            error _message => {}
+        }
+        work()
+    }
+
+    /// `work` inside the whole request region: the principal, a clock that
+    /// starts at 0 and steps `clockStep` per reading, and the store with its
+    /// transactions — the ring the composition root installs.
+    fn region(principal, clockStep, seeds, work) =
+        TodoHost::withAuth(principal, fn() =>
+            TodoHost::withClock(0, clockStep, fn() =>
+                TodoReplay::asSent(fn() => stored(seeds, work))))
+
+    /// `work` under the event report, with the rows it left and the clock's reading count:
+    /// `{ settled, events, readings, lists, items }`.
+    fn survey(work) = {
+        let report = TodoHost::withEventReport(work)
+        {
+            settled: report.settled,
+            events: report.events,
+            readings: perform Clock.nowMs(),
+            lists: perform Store.lists(),
+            items: perform Store.items()
+        }
+    }
+
+    /// One request through the whole pipeline, under the caller's Log
+    /// handler: answers `{ settled, events }`.
+    fn staged(principal, clockStep, seeds, ask) =
+        region(principal, clockStep, seeds, fn() => TodoHost::withEventReport(fn() => TodoDispatch::dispatch(ask)))
+
+    /// `staged` with the log silenced.
+    export fn request(principal, clockStep, seeds, ask) =
+        quiet(fn() => staged(principal, clockStep, seeds, ask))
+
+    /// `request` by the admin at clock step 0, the shape most cases ask in.
+    export fn adminAsks(seeds, ask) = request(admin(), 0, seeds, ask)
+
+    export fn adminAnswers(seeds, ask, reply) = expect(adminAsks(seeds, ask).settled, reply)
+
+    /// `request` with the log captured: answers `{ settled, events, lines }`.
+    export fn witnessed(principal, clockStep, seeds, ask) = {
+        mut lines = []
+        handle Log {
+            info message => { lines = listAppend(lines, "info: ${message}") }
+            warn message => { lines = listAppend(lines, "warn: ${message}") }
+            error message => { lines = listAppend(lines, "error: ${message}") }
+        }
+        let report = staged(principal, clockStep, seeds, ask)
+        { settled: report.settled, events: report.events, lines: lines }
+    }
+
+    /// One route through the edge over seeded rows, as the server would answer it.
+    export fn routeOver(seeds, principal, method, path, body) =
+        quiet(fn() => region(principal, 0, seeds, fn() =>
+            TodoHost::withEventReport(fn() => EdgeTodo::answer(method, path, body)).settled))
+
+    /// `routeOver` an empty store.
+    export fn route(principal, method, path, body) = routeOver(empty(), principal, method, path, body)
+
+    /// The probe a question names.
+    fn asked(question) = match question {
+        WhoMayRun { request } => TodoProbe::whoMayRun(request)
+        WhichFixesWork { request } => TodoProbe::whichFixesWork(request)
+        PagePlan { listId } => TodoProbe::pagePlan(listId)
+    }
+
+    /// A what-if question over the pipeline: its probe runs the same request
+    /// once per case. Answers `{ settled, events, readings, lists, items }`; the
+    /// clock advances one per reading, so `readings` counts every reading
+    /// made before this one.
+    export fn probed(principal, seeds, question) =
+        quiet(fn() => region(principal, 1, seeds, fn() => survey(fn() => asked(question))))
+
+    /// One request sent while each of `rivals` commits first: every queued
+    /// rival wins one attempt's commit, so the transaction handler re-runs
+    /// the request. Answers `{ settled, events, readings, lists, items }`.
+    export fn contested(rivals, seeds, ask) =
+        quiet(fn() => TodoHost::withClock(0, 1, fn() =>
+            stored(seeds, fn() => {
+                forEachList(rivals, fn(title) => perform Rollback.rival(title))
+                survey(fn() => sentByAdmin(ask))
+            })))
+
+    fn sentByAdmin(ask) = TodoHost::withAuth(admin(), fn() =>
+        TodoReplay::asSent(fn() => TodoDispatch::dispatch(ask)))
+
+    /// The stored rows after `ask` ran, read inside the store's region:
+    /// answers `{ settled, events, readings, lists, items }`.
+    export fn rowsAfter(principal, clockStep, seeds, ask) =
+        quiet(fn() => region(principal, clockStep, seeds, fn() => survey(fn() => TodoDispatch::dispatch(ask))))
+
+    /// The checks that failed, each as `label #position`: empty when every one
+    /// holds. `checkAll` takes only a list literal, so a computed list of checks
+    /// is asserted as `expect(TodoHarness::failures(label, checks), [])`.
+    export fn failures(label, checks) = foldList(checks, { at: 0, failed: [] }, fn(walk, holds) => match holds {
+        true => { at: satAdd(walk.at, 1), failed: walk.failed }
+        false => { at: satAdd(walk.at, 1), failed: listAppend(walk.failed, "${label} #${toString(walk.at)}") }
+    }).failed
+
+    /// `checks` hold: none fails, under `label`.
+    export fn holds(label, checks) = expect(failures(label, checks), [])
+
+    export fn settledAs(cases) = forEachList(cases, fn(test) => expect(test.run.settled, test.reply))
+}

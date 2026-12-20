@@ -234,7 +234,8 @@ fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
 }
 
 /// A top-level function's RAW code pointer (`i8*`) — exclusively for C-runtime
-/// callback slots (`spawnProcess`/`httpListen` handlers via `extern_call`),
+/// callback slots (`spawnProcess`/`spawnArgv`/`httpListen` handlers via
+/// `extern_call`),
 /// where the C side calls back through a plain function-pointer cast and a
 /// closure cell would be jumped into as code. The source type of the bitcast is
 /// the function's exact emitted signature — built the same way

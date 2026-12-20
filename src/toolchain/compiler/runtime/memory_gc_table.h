@@ -29,7 +29,22 @@ static size_t gc_hash(uintptr_t base, size_t cap) {
 }
 
 static inline OspGcPage *gc_page_of(uintptr_t w);
-static inline OspGcMeta *gc_page_cell(OspGcPage *page, uintptr_t w);
+static inline __attribute__((no_sanitize("address"))) OspGcMeta *gc_page_cell(
+    OspGcPage *page, uintptr_t w);
+static inline void gc_page_note_marked(OspGcPage *page);
+
+// Probe the open-addressing large-block table, guarded by its own bounds (#516).
+static inline OspGcMeta *gc_table_lookup(uintptr_t w) {
+  if (g_tab_count == 0 || w < g_tab_lowest || w > g_tab_highest) {
+    return NULL;
+  }
+  for (size_t i = gc_hash(w, g_cap); g_tab[i].base != 0; i = (i + 1) & (g_cap - 1)) {
+    if (g_tab[i].base == w) {
+      return &g_tab[i].meta;
+    }
+  }
+  return NULL;
+}
 
 // The state of the block whose first byte is `w`: a cell of a page, or a block of
 // its own in the table. NULL for every other word.
@@ -43,15 +58,7 @@ static inline OspGcMeta *gc_lookup(uintptr_t w) {
   if (page) {
     return gc_page_cell(page, w);
   }
-  if (g_tab_count == 0) {
-    return NULL;
-  }
-  for (size_t i = gc_hash(w, g_cap); g_tab[i].base != 0; i = (i + 1) & (g_cap - 1)) {
-    if (g_tab[i].base == w) {
-      return &g_tab[i].meta;
-    }
-  }
-  return NULL;
+  return gc_table_lookup(w);
 }
 
 // Lookup for mutator queries (string length, immortal, layout, realloc) that may
@@ -115,6 +122,8 @@ static int gc_insert(uintptr_t base, size_t size, uint32_t flags) {
   g_count++;
   g_lowest = base < g_lowest ? base : g_lowest;
   g_highest = base > g_highest ? base : g_highest;
+  g_tab_lowest = base < g_tab_lowest ? base : g_tab_lowest;
+  g_tab_highest = base > g_tab_highest ? base : g_tab_highest;
   return 1;
 }
 
@@ -134,11 +143,16 @@ static void gc_ms_push(uintptr_t w, uint32_t size) {
   g_ms[g_ms_top++] = (OspGcMark){.base = w, .size = size};
 }
 
-// Mark an entry and push it for tracing only when its body may hold pointers (#516).
-static inline void gc_mark_entry(uintptr_t w, OspGcMeta *e) {
+// Mark an entry, count it on its page (for O(1) dead-page sweep), and push it
+// for tracing only when its body may hold pointers (#516).
+static inline __attribute__((no_sanitize("address"))) void gc_mark_entry(
+    uintptr_t w, OspGcMeta *e, OspGcPage *page) {
   uint32_t mark = gc_mark_load(e);
   if (!(mark & GC_MARKED)) {
     gc_mark_store(e, mark | GC_MARKED);
+    if (page) {
+      gc_page_note_marked(page);
+    }
     if (!(mark & GC_LEAF)) {
       gc_ms_push(w, e->size);
     }
@@ -148,20 +162,60 @@ static inline void gc_mark_entry(uintptr_t w, OspGcMeta *e) {
 // A word that may alias any object, so the scan reads it without aliasing UB.
 typedef uintptr_t __attribute__((may_alias)) OspGcWord;
 
+// Under ASan, conservative stack scanning reads redzones between locals, so
+// exempt it there; off ASan, leave the attribute off so Clang inlines the
+// page/mark helpers into the scan loop (#516).
+#if defined(__SANITIZE_ADDRESS__)
+#define OSP_GC_NO_ASAN __attribute__((no_sanitize("address")))
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define OSP_GC_NO_ASAN __attribute__((no_sanitize("address")))
+#else
+#define OSP_GC_NO_ASAN
+#endif
+#else
+#define OSP_GC_NO_ASAN
+#endif
+
 // Treat every aligned word in [lo,hi) as a candidate pointer; mark & enqueue any
-// that names a managed object. A conservative scan reads whole stacks, including
-// the redzones AddressSanitizer plants between locals, so this one function is
-// exempt from it and loads the word directly (a memcpy would be intercepted).
-__attribute__((no_sanitize("address")))
-static void gc_scan_range(uintptr_t lo, uintptr_t hi) {
+// that names a managed object, caching the last hit page so sequential pointer
+// arrays skip the page hash table (#516).
+OSP_GC_NO_ASAN
+static void gc_scan_range_cached(uintptr_t lo, uintptr_t hi, OspGcPage **last_page_io) {
+  if (g_lowest > g_highest) {
+    return;
+  }
+  uintptr_t lo_bound = g_lowest, span = g_highest - lo_bound;
+  OspGcPage *last_page = *last_page_io;
+  uintptr_t last_key = (uintptr_t)last_page;
   uintptr_t p = (lo + (OSP_GC_WORD - 1)) & ~(OSP_GC_WORD - 1);
   for (; p + OSP_GC_WORD <= hi; p += OSP_GC_WORD) {
     uintptr_t w = *(const OspGcWord *)p;
-    OspGcMeta *e = gc_lookup(w);
-    if (e) {
-      gc_mark_entry(w, e);
+    if (__builtin_expect((w - lo_bound) > span || (w & (OSP_GC_WORD - 1)) != 0, 1)) {
+      continue;
+    }
+    uintptr_t key = w & ~(uintptr_t)0xFFFF;
+    OspGcPage *page = (key == last_key) ? last_page : gc_page_of(w);
+    if (page) {
+      last_page = page;
+      last_key = key;
+      OspGcMeta *e = gc_page_cell(page, w);
+      if (e) {
+        gc_mark_entry(w, e, page);
+      }
+    } else if (g_tab_count != 0) {
+      OspGcMeta *e = gc_table_lookup(w);
+      if (e) {
+        gc_mark_entry(w, e, NULL);
+      }
     }
   }
+  *last_page_io = last_page;
+}
+
+static void gc_scan_range(uintptr_t lo, uintptr_t hi) {
+  OspGcPage *last_page = NULL;
+  gc_scan_range_cached(lo, hi, &last_page);
 }
 
 #endif

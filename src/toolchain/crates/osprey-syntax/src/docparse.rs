@@ -1,7 +1,7 @@
-//! The flavor-neutral documentation-comment body parser. Both flavors strip
-//! their sigil (`///` in Default, `(** … *)` in ML) down to raw doc text, then
-//! call [`parse_doc`] to lower that text into the shared
-//! [`osprey_ast::DocComment`]. One parser, both flavors — the body markup is
+//! The flavor-neutral documentation-comment body parser. Every flavor strips
+//! its sigil (`///` in Default, `(** … *)` in ML) down to raw doc text, then
+//! calls [`parse_doc`] to lower that text into the shared
+//! [`osprey_ast::DocComment`]. One parser, every flavor — the body markup is
 //! identical past the sigil ([FLAVOR-BOUNDARY]). Implements spec 0026
 //! `[DOC-BODY-MARKDOWN]`, `[DOC-SECTIONS]`, `[DOC-DOCTEST-HARNESS]`.
 

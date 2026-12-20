@@ -331,6 +331,13 @@ fn c_callbacks_and_spawn_reject_control_across_aliases_forwards_and_builtins_wit
         "C callback",
         6,
     );
+    // [BUILTIN-PROCESS-SPAWN-ARGV] The callback is the fifth parameter.
+    assert_boundary_control(
+        "builtin spawnArgv callback",
+        "fn main() = {\n    handle Boom { stop => 0 }\n    let cb = fn(_p, _k, _d) => { let _ = perform Boom.stop() }\n    let _ = spawnArgv(\"echo hi\", [\"a\"], \"\", [\"null\", \"pipe\", \"pipe\"], cb)\n    0\n}\n",
+        "C callback",
+        6,
+    );
     assert_boundary_control(
         "builtin httpListen callback",
         "fn main() = {\n    handle Boom { stop => 0 }\n    let reply = fn(_m, _p, _h, _b) => perform Boom.stop()\n    let _ = httpListen(1, reply)\n    0\n}\n",
@@ -351,6 +358,7 @@ fn c_callbacks_and_spawn_reject_control_across_aliases_forwards_and_builtins_wit
              let _ = forward(fn(x) => wrapAdd(x, 1))\n\
              let _ = c_run(handled)\n\
              let spawned = spawnProcess(\"echo hi\", fn(_p, _k, _d) => print(\"ok\"))\n\
+             let argv = spawnArgv(\"echo hi\", [\"a\"], \"\", [\"null\", \"pipe\", \"pipe\"], fn(_p, _k, _d) => print(\"ok\"))\n\
              0\n\
          }}\n"
     );

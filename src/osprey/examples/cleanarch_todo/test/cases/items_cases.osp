@@ -1,0 +1,95 @@
+// End-to-end cases for the todo item use cases: creation, the completion
+// domain event, detail updates, deletion and every pagination edge
+// ([EXAMPLE-CLEANARCH-INV-FAITHFUL], [EXAMPLE-CLEANARCH-INV-TESTS]).
+
+namespace todo;
+
+
+/// A seeded five-item store for the pagination edges.
+fn pagedSeeds() = TodoHarness::withItems(TodoHarness::shopping(),
+    TodoHarness::itemsFrom(1, 1, ["Apples", "Bread", "Cherries", "Dates", "Eggs"], []))
+
+/// An ItemView row by id and title, as the seeded items read back.
+fn row(id, title) = itemView(id, title, false)
+
+module ItemsCases {
+    /// CreateTodoItem answers the id and validates the title.
+    export fn createItemCase() = {
+        TodoHarness::adminAnswers(TodoHarness::shopping(), newItem(1, "Milk"), createdId(1))
+        TodoHarness::adminAnswers(TodoHarness::empty(), newItem(1, ""), emptyTitleFault())
+    }
+
+    /// Completing an item raises TodoItemCompletedEvent exactly once;
+    /// un-completing raises nothing; completing again raises again.
+    export fn completionEventCase() = {
+        let lists = [TodoHarness::seedList(1, "Shopping", "#78909C")]
+        let completed = [TodoItemCompleted { itemId: 1, listId: 1, title: "Milk" }]
+        let flips = [
+            { seeded: false, done: true, events: completed },
+            { seeded: true, done: false, events: [] },
+            { seeded: false, done: true, events: completed }
+        ]
+        forEachList(flips, fn(flip) => {
+            let run = TodoHarness::adminAsks(TodoHarness::seeded(lists, [
+                TodoHarness::seedItem(1, 1, "Milk", flip.seeded)
+            ]), editItem(1, "Milk", flip.done))
+            expect(run.settled, updatedOk())
+            expect(run.events, flip.events)
+        })
+    }
+
+    /// UpdateTodoItemDetail moves lists, sets the priority and the note.
+    export fn detailCase() = {
+        let after = TodoHarness::rowsAfter(TodoHarness::admin(), 0, TodoHarness::seeded(authzTwoLists(), [TodoHarness::seedItem(1, 1, "Milk", false)]), itemDetail(1, 2, 3, "switch banks"))
+        expect(after.items, [TodoItem {
+            id: 1,
+            listId: 2,
+            title: "Milk",
+            note: "switch banks",
+            priority: LevelHigh,
+            done: false
+        } ])
+        expect(after.events, [])
+    }
+
+    /// Missing items answer the typed NotFound fault.
+    export fn missingItemCase() = {
+        let missing = missingRow("TodoItem", 9)
+        TodoHarness::adminAnswers(TodoHarness::shopping(), editItem(9, "Ghost", false), missing)
+        forEachList([itemDetail(9, 1, 0, ""), dropItem(9)], fn(ask) =>
+            TodoHarness::adminAnswers(TodoHarness::empty(), ask, missing))
+    }
+
+    /// DeleteTodoItem removes the row.
+    export fn deleteItemCase() = {
+        let after = TodoHarness::rowsAfter(TodoHarness::admin(), 0, TodoHarness::seeded([
+            TodoHarness::seedList(1, "Shopping", "#78909C")
+        ], TodoHarness::itemsFrom(1, 1, ["Milk", "Bread"], ["Milk"])), dropItem(1))
+        expect(after.items, [TodoHarness::seedItem(2, 1, "Bread", false)])
+    }
+
+    /// Pagination edges: first page, middle page, last page, past the end,
+    /// an oversize page and an empty list ([EXAMPLE-CLEANARCH-INV-FAITHFUL]).
+    export fn paginationEdgesCase() = {
+        let seeds = pagedSeeds()
+        let first = [row(1, "Apples"), row(2, "Bread")]
+        let middle = [row(3, "Cherries"), row(4, "Dates")]
+        let last = [row(5, "Eggs")]
+        let pages = [
+            { number: 1, reply: pageReply(first, 5, false, true) },
+            { number: 2, reply: pageReply(middle, 5, true, true) },
+            { number: 3, reply: pageReply(last, 5, true, false) },
+            { number: 4, reply: pageReply([], 5, true, false) }
+        ]
+        forEachList(pages, fn(page) =>
+            TodoHarness::adminAnswers(seeds, itemQuery(1, page.number, 2), page.reply))
+        TodoHarness::adminAnswers(seeds, itemQuery(1, 1, 100),
+            pageReply(listConcat(first, listConcat(middle, last)), 5, false, false))
+        TodoHarness::adminAnswers(TodoHarness::listsOnly(seeds.lists), itemQuery(1, 1, 10), pageReply([], 0, false, false))
+    }
+
+    /// The page query only ever reports its own list's items.
+    export fn paginationIsPerListCase() = {
+        TodoHarness::adminAnswers(TodoHarness::milkAndTax(true), itemQuery(2, 1, 10), pageReply([itemView(2, "Tax", true)], 1, false, false))
+    }
+}

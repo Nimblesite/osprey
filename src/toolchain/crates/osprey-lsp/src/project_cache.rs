@@ -244,7 +244,7 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 fn analyse(config: &ProjectConfig, sources: &[SourceFile], prove: bool) -> Checked {
     let assembled = osprey_project::assemble_erased(config, sources);
     let (errors, warnings) = match &assembled {
-        Ok(project) => match osprey_types::check_and_publish(&project.program, &[]) {
+        Ok(project) => match osprey_types::check_and_publish(&project.program) {
             Ok(checked) => {
                 let contract = |symbol: &str| project.exported_member(symbol);
                 let warnings = if prove {

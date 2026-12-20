@@ -280,8 +280,8 @@ fn emit_at(
 }
 
 /// Emit `name` as a REAL function at the types a C callback slot dictates, and
-/// return its symbol — for `httpListen`/`spawnProcess` handlers, whose only
-/// caller is the C runtime.
+/// return its symbol — for `httpListen`/`spawnProcess`/`spawnArgv` handlers,
+/// whose only caller is the C runtime.
 ///
 /// A handler whose types are inferred rather than written is generic, and a
 /// generic function has no `@name` symbol: it exists only as the body inlined

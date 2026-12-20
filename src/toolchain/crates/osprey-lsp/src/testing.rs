@@ -19,7 +19,7 @@ use std::fmt::Write as _;
 /// nearest enclosing statement (the `test` call's own line in practice), and
 /// the documentation written directly above it, if any.
 #[derive(Debug)]
-pub struct TestCase {
+pub(crate) struct TestCase {
     /// The test's literal name (the first argument to `test`).
     pub(crate) name: String,
     /// 1-based line / 0-based column of the enclosing statement.

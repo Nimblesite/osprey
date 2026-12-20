@@ -27,10 +27,13 @@ typedef struct OspGcPage {
   uint32_t live;   // cells in use
   uint32_t finals; // cells in use that carry a finalizer
   uint32_t pinned; // a cell here is pinned
+  uint32_t marked; // cells marked in the current collection (#516)
   struct OspGcPage *next; // the next page of this class with room
   uintptr_t cells;        // address of cell 0
   OspGcMeta meta[];
 } OspGcPage;
+
+static inline void gc_page_note_marked(OspGcPage *page) { page->marked++; }
 
 static OspGcPage **g_pages = NULL; // open-addressing set of every page, keyed by address
 static size_t g_pages_cap = 0;
@@ -122,7 +125,8 @@ static inline OspGcPage *gc_page_of(uintptr_t w) {
 // else: a byte inside a cell, the page's header, a dead or never-used cell.
 // Checks immutable `ncells` and atomic `mark` so sibling threads can probe safely
 // while the page's owner allocates from it lock-free (#516).
-static inline OspGcMeta *gc_page_cell(OspGcPage *page, uintptr_t w) {
+static inline __attribute__((no_sanitize("address"))) OspGcMeta *gc_page_cell(
+    OspGcPage *page, uintptr_t w) {
   if (w < page->cells) {
     return NULL;
   }
@@ -187,30 +191,45 @@ static OspGcPage *gc_page_new(size_t cell) {
   return page;
 }
 
-// Pop one cell from `page` (dead cells first, then bump), detaching it from
-// `*slot` once full. Used by both lockless TLABs and global slow-path allocs (#516).
-static inline void *gc_page_take(OspGcPage *page, size_t size, uint32_t flags,
-                                 OspGcPage **slot, OspGcPage *next_if_full) {
-  uint32_t f = page->free, index;
-  if (f) {
+// Pop one cell from `page` (bump first for virgin pages, then dead free list),
+// detaching it from `*slot` once full. Uses relaxed stores on a single-threaded
+// heap and release stores once multithreaded (#516).
+static inline __attribute__((always_inline)) void *gc_page_take_in(
+    OspGcPage *page, size_t size, uint32_t flags, OspGcPage **slot,
+    OspGcPage *next_if_full, bool mt) {
+  uint32_t index;
+  if (__builtin_expect(page->bump < page->ncells, 1)) {
+    index = page->bump++;
+    if (__builtin_expect(index + 1 == page->ncells && !page->free, 0)) {
+      *slot = next_if_full;
+    }
+  } else {
+    uint32_t f = page->free;
     index = f - 1;
     f = page->meta[index].size;
     page->free = f;
-  } else {
-    index = page->bump++;
-  }
-  if (!f && page->bump == page->ncells) {
-    *slot = next_if_full;
+    if (__builtin_expect(!f, 0)) {
+      *slot = next_if_full;
+    }
   }
   OspGcMeta *meta = &page->meta[index];
   meta->size = (uint32_t)size;
-  gc_mark_release(meta, flags | GC_USED);
+  if (mt) {
+    gc_mark_release(meta, flags | GC_USED);
+  } else {
+    gc_mark_store(meta, flags | GC_USED);
+  }
   page->live++;
-  if (flags & GC_FINAL) {
+  if (__builtin_expect((flags & GC_FINAL) != 0, 0)) {
     page->finals++;
   }
   uintptr_t cell = gc_cell_at(page, index);
   return (void *)cell;
+}
+
+static inline void *gc_page_take(OspGcPage *page, size_t size, uint32_t flags,
+                                 OspGcPage **slot, OspGcPage *next_if_full) {
+  return gc_page_take_in(page, size, flags, slot, next_if_full, heap_is_mt() != 0);
 }
 
 // A cell for `size` bytes under `flags`, preferring the caller's TLAB page if it
@@ -239,7 +258,7 @@ static void gc_pages_scan_pinned(void) {
     OspGcPage *page = g_pages[i];
     for (uint32_t c = 0; page && page->pinned && c < page->bump; c++) {
       if ((gc_mark_load(&page->meta[c]) & (GC_USED | GC_PINNED)) == (GC_USED | GC_PINNED)) {
-        gc_mark_entry(gc_cell_at(page, c), &page->meta[c]);
+        gc_mark_entry(gc_cell_at(page, c), &page->meta[c], page);
       }
     }
   }
@@ -273,31 +292,33 @@ static void gc_pages_finalize_dead(void) {
 }
 
 // Unmark the survivors and thread every other cell onto the page's dead list,
-// lowest address first. Adds the survivors to g_count and g_bytes.
+// lowest address first. Accumulates counters in locals (#516).
 static void gc_page_sweep(OspGcPage *page) {
-  uint32_t dead = 0;
+  uint32_t dead = 0, live = 0, finals = 0;
+  size_t bytes = 0;
   for (uint32_t c = page->bump; c-- > 0;) {
     OspGcMeta *meta = &page->meta[c];
     uint32_t mark = gc_mark_load(meta);
     if (mark & GC_MARKED) {
       gc_mark_store(meta, mark & ~GC_MARKED);
-      g_count++;
-      g_bytes += meta->size;
+      live++;
+      finals += (mark & GC_FINAL) != 0;
+      bytes += meta->size;
       continue;
-    }
-    if (mark & GC_USED) {
-      page->live--;
-      page->finals -= (mark & GC_FINAL) != 0;
     }
     meta->size = dead;
     gc_mark_store(meta, 0);
     dead = c + 1;
   }
   page->free = dead;
+  page->live = live;
+  page->finals = finals;
+  g_count += live;
+  g_bytes += bytes;
 }
 
-// Sweep every page, hand back the ones left with no live cell, and list the
-// rest that have room under their class.
+// Sweep every page: pages with zero marked cells drop in O(1) without walking
+// their cells (#516); surviving pages with room go back under their class.
 static void gc_pages_sweep(void) {
   OspGcPage *empty = NULL;
   memset(g_room, 0, sizeof g_room);
@@ -306,9 +327,15 @@ static void gc_pages_sweep(void) {
     if (!page) {
       continue;
     }
+    if (page->marked == 0) {
+      page->next = empty;
+      empty = page;
+      continue;
+    }
+    page->marked = 0;
     gc_page_sweep(page);
-    OspGcPage **list = page->live == 0 ? &empty : &g_room[page->cell / OSP_GC_GRAIN];
-    if (page->live == 0 || page->free || page->bump < page->ncells) {
+    if (page->free || page->bump < page->ncells) {
+      OspGcPage **list = &g_room[page->cell / OSP_GC_GRAIN];
       page->next = *list;
       *list = page;
     }

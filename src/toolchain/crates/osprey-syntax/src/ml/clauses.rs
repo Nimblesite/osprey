@@ -17,9 +17,7 @@ use osprey_ast::Position;
 use crate::SyntaxError;
 
 use super::cst::{MlArm, MlBinder, MlExpr, MlItem, MlParam, MlPattern};
-
-/// The surface spelling of an ignored head column ([PARAM-WILDCARD]).
-const WILDCARD: &str = "_";
+use super::lower::WILDCARD;
 
 /// One immutable binding of a candidate clause set, destructured on the way in
 /// so the merge never re-tests the item shape. A run holds clauses of one name

@@ -121,16 +121,42 @@ fn processes(e: &mut TypeEnv) {
     // [BUILTIN-PROCESS-ARGV] A program from an argv list, no shell, captured
     // to completion; the handle is read by the accessors and freed by runFree.
     mono(e, "runArgv", vec![s(), Type::list(s()), s()], res(i()));
+    // [BUILTIN-PROCESS-SPAWN-ARGV] argv with no shell, a cwd and file stdio,
+    // streaming events to the callback like spawnProcess (#786).
+    mono(
+        e,
+        "spawnArgv",
+        vec![
+            s(),
+            Type::list(s()),
+            s(),
+            Type::list(s()),
+            Type::fun(vec![i(), i(), s()], u()),
+        ],
+        res(i()),
+    );
     mono(e, "runStatus", vec![i()], res(i()));
+    mono(e, "runSignal", vec![i()], res(i()));
     mono(e, "runStdout", vec![i()], res(s()));
     mono(e, "runStderr", vec![i()], res(s()));
     mono(e, "runFree", vec![i()], res(i()));
 }
 
+/// The parameter index built-in `name`'s C runtime calls back through, when
+/// it has one ([BUILTIN-PROCESS], [BUILTIN-PROCESS-SPAWN-ARGV]).
+#[must_use]
+pub fn c_callback_slot(name: &str) -> Option<usize> {
+    match name {
+        "httpListen" | "spawnProcess" => Some(1),
+        "spawnArgv" => Some(4),
+        _ => None,
+    }
+}
+
 /// Whether built-in `name`'s argument at `index` is lowered to a raw C
-/// callback pointer (`httpListen`, `spawnProcess`) rather than an Osprey-side
-/// inline combinator (`map`, `fold`, `forEach`, `test`, `gpuMap`).
+/// callback pointer (`httpListen`, `spawnProcess`, `spawnArgv`) rather than an
+/// Osprey-side inline combinator (`map`, `fold`, `forEach`, `test`, `gpuMap`).
 /// Implements [ERR-FIBER] and [EFFECTS-INSTANCE].
 pub(crate) fn is_c_callback_slot(name: &str, index: usize) -> bool {
-    matches!((name, index), ("httpListen" | "spawnProcess", 1))
+    c_callback_slot(name) == Some(index)
 }

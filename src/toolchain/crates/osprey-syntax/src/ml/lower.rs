@@ -418,7 +418,7 @@ pub(super) use super::cst::MlSig;
 const UNIT_PAYLOAD: &str = "Unit";
 
 /// The surface spelling of an ignored parameter ([PARAM-WILDCARD]).
-const WILDCARD: &str = "_";
+pub(super) const WILDCARD: &str = "_";
 
 mod scope;
 pub(super) use scope::*;

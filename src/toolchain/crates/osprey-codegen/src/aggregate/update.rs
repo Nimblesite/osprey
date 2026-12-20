@@ -48,6 +48,10 @@ fn copy_record(
     // [MEM-OWNERSHIP-STATIC-PATHS].
     crate::arc::same_value(cg, &source, &base.operand);
     // Every tag and field is initialized before the new allocation escapes.
+    if crate::tco::accumulator::record::reuse(cg, fields) {
+        copy_fields(cg, owner, base, block, &source, &source, fields)?;
+        return Ok(base.clone());
+    }
     let target = cg.malloc_struct_noinit(ty, block.meta);
     if let Some(tag) = block.tag {
         store_tag(cg, ty, &target, tag);
@@ -72,6 +76,7 @@ fn copy_fields(
                 super::settled_field_value(cg, &field.value, owner, name, inferred.as_ref())?
                     .operand
             }
+            None if source == target => continue,
             None => load_record_field(cg, owner, &block.struct_ty, source, index, *ty),
         };
         store_record_field(cg, owner, &block.struct_ty, target, index, *ty, &value);

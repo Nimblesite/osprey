@@ -15,6 +15,7 @@
 //! version, may only be inserted into, read by [`READS`], handed to the next
 //! step or, where a recursive loop ends, used freely.
 
+pub(crate) mod record;
 use super::unwrap_block;
 use crate::builder::Codegen;
 use crate::error::Result;
@@ -82,7 +83,7 @@ fn opaque(expr: &Expr) -> bool {
 /// insert's source expression. The loop's body outlives its lowering.
 pub(crate) type OwnedInserts = HashMap<usize, String>;
 
-fn site(source: &Expr) -> usize {
+pub(crate) fn site(source: &Expr) -> usize {
     std::ptr::from_ref(source).addr()
 }
 
@@ -280,7 +281,10 @@ fn own(
     if !versions.step(body) || versions.inserts.len() != 1 {
         return Vec::new();
     }
-    let sites = versions.sites;
+    remember(cg, versions.sites)
+}
+
+fn remember(cg: &mut Codegen, sites: Vec<usize>) -> Vec<usize> {
     let slot = cg.hoist_slot("i8*");
     cg.emit(format!("store i8* null, i8** {slot}"));
     cg.tail
@@ -308,13 +312,16 @@ pub(super) fn own_parameter(
 /// a lambda that proves it. Its inserts are forgotten with the loop.
 pub(crate) fn owning_fold<T>(
     cg: &mut Codegen,
+    seed: &Expr,
     combine: &Callback,
     emit: impl FnOnce(&mut Codegen) -> Result<T>,
 ) -> Result<T> {
     let sites = match combine {
-        Callback::Lambda(parameters, body, ..) => own_fold(cg, parameters, body),
+        Callback::Lambda(parameters, body, ..) => own_fold(cg, seed, parameters, body),
         Callback::Closed(env, parameters, body, ..) => {
-            crate::closure::within_env(cg, env, body, |cg| Ok(own_fold(cg, parameters, body)))?
+            crate::closure::within_env(cg, env, body, |cg| {
+                Ok(own_fold(cg, seed, parameters, body))
+            })?
         }
         _ => Vec::new(),
     };
@@ -325,13 +332,47 @@ pub(crate) fn owning_fold<T>(
     emitted
 }
 
-fn own_fold(cg: &mut Codegen, parameters: &[Parameter], body: &Expr) -> Vec<usize> {
+/// A direct fold insert may also read its input through helper functions
+/// whose parameters the view analysis proved cannot escape (#619).
+fn borrowing_insert(cg: &Codegen, params: &[Parameter], body: &Expr) -> Option<usize> {
+    let call = unwrap_block(body);
+    let Expr::Call {
+        arguments,
+        named_arguments,
+        ..
+    } = call
+    else {
+        return None;
+    };
+    let [source @ Expr::Identifier(name), element] = arguments.as_slice() else {
+        return None;
+    };
+    if name != &params.first()?.name
+        || !named_arguments.is_empty()
+        || !inserts(crate::expr::callee_name(call)?)
+        || !builtins_stand(cg)
+    {
+        return None;
+    }
+    crate::arc::fold_element_borrows(cg, element, name, params).then(|| site(source))
+}
+
+fn own_fold(cg: &mut Codegen, seed: &Expr, parameters: &[Parameter], body: &Expr) -> Vec<usize> {
     let names: BTreeSet<&str> = parameters.iter().map(|p| p.name.as_str()).collect();
     match parameters {
         [accumulator, ..]
             if names.len() == parameters.len() && !names.iter().any(|n| rebinds_builtin(n)) =>
         {
-            own(cg, &accumulator.name, body, None)
+            if let Some(at) = record::source(cg, seed, parameters, body) {
+                return remember(cg, vec![at]);
+            }
+            let sites = own(cg, &accumulator.name, body, None);
+            if sites.is_empty()
+                && let Some(at) = borrowing_insert(cg, parameters, body)
+            {
+                return remember(cg, vec![at]);
+            }
+            sites
         }
         _ => Vec::new(),
     }

@@ -47,6 +47,17 @@ int pipe(int fds[2]) {
   UNSUPPORTED("pipe");
 }
 
+int pipe2(int fds[2], int flags) {
+  (void)fds;
+  (void)flags;
+  UNSUPPORTED("pipe2");
+}
+
+int chdir(const char *path) {
+  (void)path;
+  UNSUPPORTED("chdir");
+}
+
 FILE *popen(const char *command, const char *mode) {
   (void)command;
   (void)mode;

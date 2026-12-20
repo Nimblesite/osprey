@@ -28,7 +28,7 @@ translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
   "$mlir_bin/mlir-translate" --import-llvm "$ir" 2> /dev/null | "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedTcoInlineMod checkPos tailSumList tailGrowList tailCarried main > "$dir/EmittedTcoInlineMod.lean"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedTcoInlineMod checkPos tailSumList tailGrowList tailCarried earlier predictRow main > "$dir/EmittedTcoInlineMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedTcoInlineMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedTcoInlineMod.lean" >&2
     return 1
@@ -39,7 +39,7 @@ translate() {
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedTcoAndInline.olean" EmittedTcoAndInline.lean; }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 5 of ' "$out/emitted/EmittedTcoInlineMod.lean"
+grep -m1 'Translated 7 of ' "$out/emitted/EmittedTcoInlineMod.lean"
 prove_module "$out/emitted"
 
 export_and_replay() {
@@ -53,17 +53,22 @@ export_and_replay() {
 # 48 min on a CI gc runner and 45-50+ min on arc and wasm, against the job's 50-min
 # cap, so no row replays it. [IR-LEAN-KERNEL-RFL]
 for name in tailSumList_no_self_call tailGrowList_no_self_call \
-            tailCarried_no_self_call tailCarried_no_indirect_call main_no_indirect_call \
+            tailCarried_no_self_call tailCarried_no_indirect_call \
+            predictRow_uses_owned_insert predictRow_no_append_copy predictRow_no_indirect_call \
+            main_no_indirect_call \
             checkPos_positive checkPos_negative \
             tailSumList_empty tailSumList_three \
-            tailGrowList_zero tailGrowList_one; do
+            tailGrowList_zero tailGrowList_one \
+            predictRow_zero; do
   spawn export_and_replay "$name" "none"
 done
-# tailCarried_two, tailCarried_early_error and main_runs_clean are checked by
-# Lean's kernel in prove_module above. Osprey's kernel, which shares no
-# evaluation, ran each past 40 min on gc after [IR-LEAN-KERNEL-RFL]; their
-# replay waits on the cached loose-variable bound and memoising reducer.
-for name in checkPos_ledger tailSumList_ledger tailGrowList_ledger tailCarried_ledger main_ledger; do
+# tailCarried_two, tailCarried_early_error, predictRow_one, predictRow_two and
+# main_runs_clean are checked by Lean's kernel in prove_module above. Osprey's
+# kernel, which shares no evaluation, ran the heavy loop reductions past 40 min
+# on gc after [IR-LEAN-KERNEL-RFL]; their replay waits on the cached loose-variable
+# bound and memoising reducer.
+for name in checkPos_ledger tailSumList_ledger tailGrowList_ledger tailCarried_ledger \
+            earlier_ledger predictRow_ledger main_ledger; do
   spawn export_and_replay "$name" "propext, Quot.sound"
 done
 await_all
@@ -74,12 +79,13 @@ mutate() {
       in_sum = /@tailSumList\(/
       in_grow = /@tailGrowList\(/
       in_car = /@tailCarried\(/
+      in_pred = /@predictRow\(/
       in_main = /@main\(/
       in_l5 = 0
       done_mut = 0
     }
     in_grow && /^L5:/ { in_l5 = 1 }
-    in_main && !done_mut && fault == "leak-main-ys" && /call void @osp_release\(i8\* %r28\)/ {
+    in_main && !done_mut && fault == "leak-main-ys" && /call void @osp_release\(i8\* %r29\)/ {
       changed++; done_mut = 1; next
     }
     in_car && !done_mut && fault == "leak-tail-carried" && /call void @osp_release\(/ {
@@ -89,9 +95,18 @@ mutate() {
       changed++; done_mut = 1; next
     }
     fault == "leak-grow-append" && /^declare i8\* @osprey_list_append_take_owned\(/ {
-      sub(/_take_owned\(/, "_of("); sub(/, i8\*\*\)/, ")")
+      print; sub(/_take_owned\(/, "_of("); sub(/, i8\*\*\)/, ")")
     }
     in_grow && !done_mut && fault == "leak-grow-append" && /@osprey_list_append_take_owned\(/ {
+      changed += sub(/_take_owned\(/, "_of(") && sub(/, i8\*\* %r[0-9]+\)/, ")"); done_mut = 1
+    }
+    in_pred && !done_mut && fault == "predict-drop-seed-retain" && /call void @osp_retain\(i8\* %\$p0\)/ {
+      changed++; done_mut = 1; next
+    }
+    fault == "predict-leak-append" && /^declare i8\* @osprey_list_append_take_owned\(/ {
+      print; sub(/_take_owned\(/, "_of("); sub(/, i8\*\*\)/, ")")
+    }
+    in_pred && !done_mut && fault == "predict-leak-append" && /@osprey_list_append_take_owned\(/ {
       changed += sub(/_take_owned\(/, "_of(") && sub(/, i8\*\* %r[0-9]+\)/, ")"); done_mut = 1
     }
     in_sum && !done_mut && fault == "drop-loop-store" && /store i64 %r[0-9]+, i64\* %r0$/ {
@@ -122,4 +137,6 @@ reject leak-tail-carried tailCarried_two
 reject double-free-grow tailGrowList_two
 reject leak-grow-append tailGrowList_two
 reject drop-loop-store tailSumList_three
+reject predict-drop-seed-retain predictRow_zero predictRow_one
+reject predict-leak-append predictRow_uses_owned_insert predictRow_no_append_copy predictRow_two
 reject leak-main-ys main_runs_clean

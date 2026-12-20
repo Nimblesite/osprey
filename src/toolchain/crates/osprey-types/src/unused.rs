@@ -72,12 +72,13 @@ pub fn checked_method_reads(
 /// Names beginning with `_` and compiler-generated names are excluded.
 /// File-scope names only warn for discarded Results. Assigning a mutable
 /// local does not read it; closure, handler, and fiber captures do.
-#[must_use]
-pub fn unused_symbols(program: &Program) -> Vec<UnusedSymbol> {
+#[cfg(test)]
+pub(crate) fn unused_symbols(program: &Program) -> Vec<UnusedSymbol> {
     unused_symbols_for(program, &|_| false)
 }
 
-/// Like [`unused_symbols`], with exported file-scope bindings exempt.
+/// Report unread lexical symbols in declaration order in a valid program,
+/// with the exported file-scope bindings `contract` names exempt.
 #[must_use]
 pub fn unused_symbols_for(program: &Program, contract: &dyn Fn(&str) -> bool) -> Vec<UnusedSymbol> {
     let Ok(types) = infer_checked(program) else {
@@ -169,6 +170,12 @@ impl Analysis<'_> {
         index
     }
 
+    fn mark_used(&mut self, index: usize) {
+        if let Some(binding) = self.bindings.get_mut(index) {
+            binding.used = true;
+        }
+    }
+
     fn find_in_scope(&self, name: &str) -> Option<usize> {
         self.scope.iter().rev().copied().find(|index| {
             self.bindings
@@ -199,9 +206,7 @@ impl Analysis<'_> {
         let Some(root) = self.bindings.get(src_i).and_then(|b| b.failure_origin) else {
             return false;
         };
-        if let Some(b) = self.bindings.get_mut(src_i) {
-            b.used = true;
-        }
+        self.mark_used(src_i);
         if name.starts_with('_') {
             if let Some(o) = self.bindings.get_mut(root) {
                 o.failure_consumed = true;
@@ -282,9 +287,20 @@ impl Analysis<'_> {
             BindingScope::Local => true,
             BindingScope::OtherDeclaration => false,
         };
+        // A `let` with no source position is the compiler's own: a flavor's
+        // loop or branch join rebinding a local it carries. The user's
+        // variable lives on through it, so neither it nor the binding it
+        // shadows is the user's unused variable (#715, #745).
+        let synthetic = owner.position.is_none();
+        if synthetic && let Some(shadowed) = self.find_in_scope(owner.name) {
+            self.mark_used(shadowed);
+        }
         candidate.then(|| {
             let index = self.declare(owner.name, UnusedKind::Variable, owner);
             self.check_result_type(index, ty);
+            if synthetic {
+                self.mark_used(index);
+            }
             index
         })
     }

@@ -28,7 +28,7 @@ fn multi_module_slicing_bounds_work_to_binding_group() -> Result<(), String> {
         writeln!(source, "}}").map_err(|e| e.to_string())?;
     }
     let program = parse(&source);
-    let checked = crate::check_and_publish(&program, &[]).map_err(|e| format!("{e:?}"))?;
+    let checked = crate::check_and_publish(&program).map_err(|e| format!("{e:?}"))?;
     super::cost_tests::MODULE_FN_WORK.store(0, Ordering::Relaxed);
     let found = checked.redundant_annotation_sites(|_| true, &|_| false);
     let fn_work = super::cost_tests::MODULE_FN_WORK.load(Ordering::Relaxed);
@@ -59,7 +59,7 @@ fn owned_scope_skips_foreign_project_sites_completely() -> Result<(), String> {
     writeln!(source, "fn local0(x: int) -> int = x").map_err(|e| e.to_string())?;
     writeln!(source, "fn local1(x: int) -> int = x").map_err(|e| e.to_string())?;
     let program = parse(&source);
-    let checked = crate::check_and_publish(&program, &[]).map_err(|e| format!("{e:?}"))?;
+    let checked = crate::check_and_publish(&program).map_err(|e| format!("{e:?}"))?;
     super::cost_tests::FOREIGN_WORK.store(0, Ordering::Relaxed);
     let found = checked.redundant_annotation_sites_owned(
         |pos| pos.is_some_and(|at| at.line >= local_start_line),

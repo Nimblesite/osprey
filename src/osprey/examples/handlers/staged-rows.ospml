@@ -1,0 +1,59 @@
+effect Read
+    value : Unit => int
+
+relay : (Unit -> int) -> int !e
+relay callback = callback ()
+work : Unit -> int !Read
+work () = perform Read.value ()
+
+precomputed =
+    handle static Read
+        value => 41
+    relay work
+
+runtime = handler Read
+    value => 42
+print "${precomputed} ${runtime (\() => relay work)}"
+
+static effect Signal T
+    read : Unit => T
+type First =
+    value : int
+type Second =
+    value : int
+firstValue () = (perform Signal<First>.read ()).value
+secondValue () = (perform Signal<Second>.read ()).value
+count () = firstValue ()
+cursor () = secondValue ()
+counterView () = "counter=${count ()}"
+cursorView () = "cursor=${cursor ()}"
+statusView () = "${count ()}/${cursor ()}"
+withSignals (first, second, thunk) =
+    handle static Signal<First>
+        read => First(value = first)
+    handle static Signal<Second>
+        read => Second(value = second)
+    thunk ()
+views n at = withSignals (n, at, \() => { counter = signalSnapshot counterView, cursor = signalSnapshot cursorView, status = signalSnapshot statusView })
+refreshViews old changed n at = withSignals (n, at, \() => { counter = signalRefresh old.counter changed counterView, cursor = signalRefresh old.cursor changed cursorView, status = signalRefresh old.status changed statusView })
+describe frame = "${frame.counter.value} ${frame.cursor.value} status=${frame.status.value} builds=${frame.counter.revision}/${frame.cursor.revision}/${frame.status.revision}"
+first = views 1 2
+next = refreshViews first (signalDependencies count) 7 2
+last = refreshViews next (signalDependencies cursor) 7 4
+idle = refreshViews last [] 7 4
+print "${describe next}\n${describe last}\nidle=${idle.status.value} builds=${idle.status.revision}"
+
+quantity () = firstValue ()
+unitPrice () = secondValue ()
+lineTotal () = satMul (quantity ()) (unitPrice ())
+delivery () = match lineTotal () >= 2500
+    true => "free"
+    false => "paid"
+cartQuote () = { total = lineTotal (), delivery = delivery () }
+cartSnapshot items cents = withSignals (items, cents, \() => signalSnapshot cartQuote)
+refreshCart old changed items cents = withSignals (items, cents, \() => signalRefresh old changed cartQuote)
+cart = cartSnapshot 2 500
+bulk = refreshCart cart (signalDependencies quantity) 5 500
+sale = refreshCart bulk (signalDependencies unitPrice) 5 400
+retained = refreshCart sale [] 99 99
+print "cart=${cart.value.total}->${bulk.value.total}->${sale.value.total} delivery=${bulk.value.delivery}->${sale.value.delivery} idle=${retained.value.total}@${retained.revision}"

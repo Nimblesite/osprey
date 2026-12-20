@@ -1,6 +1,7 @@
 //! Scope and source-identity assertions for [TYPE-WARNINGS-UNUSED].
 
-use crate::{unused_symbols, UnusedKind, UnusedSymbol};
+use crate::unused::unused_symbols;
+use crate::{UnusedKind, UnusedSymbol};
 use osprey_ast::Position;
 use osprey_syntax::{parse_program_with_flavor, Flavor};
 

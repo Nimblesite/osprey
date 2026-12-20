@@ -254,6 +254,8 @@ __attribute__((noinline)) static void make_layout_pair(
   *ignored_out = (uintptr_t)ignored ^ HIDE_MASK;
 }
 
+static void t_tagged_raw_and_zero_mask_trace_children(void);
+
 void t_layout_allocation_matches_set_layout(void) {
   volatile uintptr_t holder = 0, traced = 0, ignored = 0;
   make_layout_pair(&holder, &traced, &ignored);
@@ -272,6 +274,45 @@ void t_layout_allocation_matches_set_layout(void) {
     for (size_t i = 0; i < size; i++) CHECK(zeroed[i] == 0);
     memset(zeroed, 0xA5, size);
     CHECK(osp_gc_alloc_layout(size, OSP_MEM_RAW, 0) != NULL);
+  }
+  t_tagged_raw_and_zero_mask_trace_children();
+}
+
+// [GC-TRACE-CONSERVATIVE] osp_alloc_tagged must NEVER stamp GC_LEAF on
+// OSP_MEM_RAW or zero-mask layouts: ARC uses OSP_MEM_RAW when an owner drops
+// children (e.g. osp_string_list.items char*[]) or when a struct exceeds the
+// 56-word mask / stores boxed pointers in Word slots. Every tagged non-string
+// allocation must trace its managed children across GC collections.
+static uintptr_t tagged_victim_for(int64_t meta, int noinit) {
+  char *victim = osp_alloc_tagged(7, OSP_MEM_STRING);
+  void **holder = noinit ? osp_alloc_tagged_noinit(2 * WORD, meta)
+                         : osp_alloc_tagged(2 * WORD, meta);
+  CHECK(victim && holder);
+  memcpy(victim, "victim", 7);
+  holder[0] = victim;
+  holder[1] = NULL;
+  osp_mem_immortal(holder);
+  return (uintptr_t)victim ^ HIDE_MASK;
+}
+
+__attribute__((noinline)) static void make_tagged_holders(volatile uintptr_t out[5]) {
+  out[0] = tagged_victim_for(OSP_MEM_RAW, 0);
+  out[1] = tagged_victim_for(OSP_MEM_LAYOUT(0), 0);
+  out[2] = tagged_victim_for(OSP_MEM_LAYOUT_DIRECT(0), 1);
+  out[3] = tagged_victim_for(OSP_MEM_LAYOUT(1), 0);
+  out[4] = tagged_victim_for(OSP_MEM_PTR_ARRAY, 1);
+}
+
+static void t_tagged_raw_and_zero_mask_trace_children(void) {
+  volatile uintptr_t victims[5] = {0};
+  make_tagged_holders(victims);
+  scrub_stack();
+  (void)alloc_churn(100000, 48);
+  scrub_stack();
+  osp_collect();
+  osp_collect();
+  for (int i = 0; i < 5; i++) {
+    CHECK(osp_mem_string_length((const char *)(victims[i] ^ HIDE_MASK)) == 6);
   }
 }
 

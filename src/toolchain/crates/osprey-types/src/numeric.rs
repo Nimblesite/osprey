@@ -6,6 +6,9 @@
 
 use crate::ty::Type;
 
+#[path = "ffi_abi.rs"]
+pub mod ffi;
+
 /// How a numeric type's bits are read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum NumericKind {

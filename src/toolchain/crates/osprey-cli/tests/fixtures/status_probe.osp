@@ -1,0 +1,65 @@
+fn onEvent(_pid, kind, data) = print("event=${kind},${data}")
+
+fn probeSpawn(argv, cmd) = {
+    let started = match argv {
+        true => spawnArgv("sh", ["-c", cmd], "", ["null", "pipe", "pipe"], onEvent)
+        false => spawnProcess(cmd, onEvent)
+    }
+    match started {
+        Success { value: h } => {
+            let code = awaitProcess(h)
+            cleanupProcess(h)
+            "${code}|${awaitProcess(h)}"
+        }
+        Error { message: m } => m
+    }
+}
+
+fn probeRun(cmd) = match runArgv("sh", ["-c", cmd], "") {
+    Success { value: h } => {
+        let st = match runStatus(h) {
+            Success { value: c } => "ok:${c}"
+            Error { message: m } => "err:${m}"
+        }
+        let sig = match runSignal(h) {
+            Success { value: s } => "${s}"
+            Error { message: m } => "sigerr:${m}"
+        }
+        let _ = runFree(h) ?: 0
+        let deadSt = match runStatus(h) {
+            Success { value: _ } => "alive"
+            Error { message: _ } => "dead"
+        }
+        let deadSig = match runSignal(h) {
+            Success { value: _ } => "alive"
+            Error { message: _ } => "dead"
+        }
+        "${h}|${st}|${sig}|${deadSt}|${deadSig}"
+    }
+    Error { message: m } => "spawnerr:${m}"
+}
+
+fn killResult(h) = match killProcess(h) {
+    Success => "ok"
+    Error { message: m } => m
+}
+
+fn probeKill() = match spawnProcess("sleep 30", onEvent) {
+    Success { value: h } => {
+        let first = killResult(h)
+        let code = awaitProcess(h)
+        let second = killResult(h)
+        cleanupProcess(h)
+        "${first}|${code}|${second}|${awaitProcess(h)}"
+    }
+    Error { message: m } => m
+}
+
+fn runCase(cmd) = {
+    let s = probeSpawn(false, cmd)
+    print("shell=${s}")
+    let a = probeSpawn(true, cmd)
+    print("argv=${a}")
+    let r = probeRun(cmd)
+    print("run=${r}")
+}

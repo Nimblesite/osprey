@@ -11,6 +11,7 @@
 // process-global state (TAP counters, stdin, the terminal) each run in a fork
 // with stdin fed from a buffer and stdout captured, then compared BYTE-EXACT.
 #include <assert.h>
+#include "ffi_bounds.h"
 #include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -23,12 +24,8 @@
 #include "test_alloc.h"
 #include "test_gcov.h"
 
-void *osprey_ffi_cell(void);
-void *osprey_ffi_deref(void *cell);
-int64_t osprey_ffi_free(void *cell);
-void *osprey_ffi_null(void);
-void *osprey_ffi_transient(void);
-int64_t osprey_ffi_is_null(void *ptr);
+#include "ffi_runtime.h"
+#include "ffi_memory_tests.h"
 char *osp_input(void);
 
 long g_checks = 0;
@@ -473,6 +470,7 @@ static void t_bootstrap_arena_hands_out_only_its_own_bytes(void) {
 int main(void) {
   t_feed_survives_a_child_that_exited_first();
   t_ffi_cells();
+  t_ffi_memory();
   t_random_bounds();
   t_random_below();
   // Installs the getrandom/fopen interposers; runs before the stdin and TAP

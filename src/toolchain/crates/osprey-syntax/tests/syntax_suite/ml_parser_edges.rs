@@ -71,6 +71,11 @@ fn extern_declarations_report_their_missing_delimiters() {
         1,
         "a well-formed extern must parse"
     );
+    assert_eq!(
+        ml_ok("extern memset (p : Ptr, value : int32, count : int) -> Ptr\n").len(),
+        1,
+        "a comma-separated multi-param extern must parse"
+    );
     rejects(
         "extern puts (s string) -> int\n",
         &["A `:` is missing in this extern parameter."],
@@ -78,6 +83,23 @@ fn extern_declarations_report_their_missing_delimiters() {
     rejects(
         "extern puts (s : string -> int\n",
         &["A `)` is missing. Add it, or check the code just before it."],
+    );
+    rejects(
+        "extern memset (p : Ptr, value int32, count : int) -> Ptr\n",
+        &["A `:` is missing in this extern parameter."],
+    );
+    rejects(
+        "extern memset (p : Ptr, value : int32 -> Ptr\n",
+        &["A `)` is missing. Add it, or check the code just before it."],
+    );
+    rejects(
+        "extern memset (p : Ptr value : int32) -> Ptr\n",
+        &["A `)` is missing. Add it, or check the code just before it."],
+    );
+    assert_eq!(
+        ml_ok("extern memset (p : Ptr, value : int32,) -> Ptr\n").len(),
+        1,
+        "a trailing comma matches tree-sitter-osprey-ml commaList"
     );
 }
 

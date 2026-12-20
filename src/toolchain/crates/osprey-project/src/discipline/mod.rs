@@ -24,7 +24,7 @@ mod tree;
 pub use imports::export_signature;
 pub(crate) use registry::{locate, LockDigests, INSTALL_ROOT};
 pub use registry::{Discipline, Registry};
-pub use runner::{CheckerRunner, ProcessRunner};
+pub(crate) use runner::{CheckerRunner, ProcessRunner};
 
 use crate::{ProjectConfig, ProjectError, SourceFile};
 use std::path::Path;
@@ -38,7 +38,7 @@ pub const ERROR_PREFIX: &str = "discipline-error";
 /// The discipline a source is checked by: file marker, then
 /// `[project].types`, then `hm`. Implements [TYPES-DISCIPLINE-SELECT].
 #[must_use]
-pub fn select<'a>(config: &'a ProjectConfig, source: &'a str) -> &'a str {
+pub(crate) fn select<'a>(config: &'a ProjectConfig, source: &'a str) -> &'a str {
     marker(source).or(config.types.as_deref()).unwrap_or(HM)
 }
 
@@ -46,7 +46,7 @@ pub fn select<'a>(config: &'a ProjectConfig, source: &'a str) -> &'a str {
 /// project with no marker and no `[project].types` never reads the registry,
 /// builds a checker or links anything new ([TYPES-DISCIPLINE-NO-HARM]).
 #[must_use]
-pub fn any_disciplined(config: &ProjectConfig, sources: &[SourceFile]) -> bool {
+pub(crate) fn any_disciplined(config: &ProjectConfig, sources: &[SourceFile]) -> bool {
     sources
         .iter()
         .any(|source| select(config, &source.source) != HM)
@@ -63,7 +63,7 @@ pub fn any_disciplined(config: &ProjectConfig, sources: &[SourceFile]) -> bool {
 /// duplicate name, checker build or crash, timeout, malformed response,
 /// unparsable erased module, module without a signature, or an imported
 /// `hm` module whose signature could not be inferred.
-pub fn apply(
+pub(crate) fn apply(
     config: &ProjectConfig,
     sources: Vec<SourceFile>,
     runner: &dyn CheckerRunner,
@@ -79,7 +79,7 @@ pub fn apply(
 ///
 /// # Errors
 /// As [`apply`].
-pub fn apply_with(
+pub(crate) fn apply_with(
     config: &ProjectConfig,
     sources: Vec<SourceFile>,
     runner: &dyn CheckerRunner,

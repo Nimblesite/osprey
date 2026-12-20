@@ -38,6 +38,9 @@ pub(crate) struct CodegenOptions {
     /// instead of `exit`, so the engine reports them as errors.
     pub symbolic: bool,
     pub target_layout: TargetLayout,
+    /// Explicit C ABI override for cross-target IR verification tests; `None`
+    /// selects [`crate::c_struct::CAbi::host`] from `target_layout`.
+    pub c_abi: Option<crate::c_struct::CAbi>,
     /// Preserve the internal import ABI for the native host adapter.
     pub import_abi: ImportAbi,
 }

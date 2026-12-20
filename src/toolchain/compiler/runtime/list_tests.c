@@ -34,6 +34,60 @@
 int64_t g_checks = 0;
 void test_persistent_boundaries(void);
 
+// [BUILTIN-LIST-CONCAT] Sharing halfway through a tail must also invalidate
+// the last insertion's permission to mutate the aliased header (#617).
+static void test_alias_during_append(void) {
+  static const int64_t sizes[] = {65, 95, 96, 1025, 1056, 2081};
+  for (size_t n = 0; n < NELEMS(sizes); ++n) {
+    OspreyList *made = NULL, *list = osprey_list_empty();
+    int64_t size = sizes[n];
+    for (int64_t i = 0; i < size; ++i)
+      list = osprey_list_append_take_owned(list, i, 0, &made);
+    OspreyList *alias = osprey_list_concat(list, NULL);
+    OspreyList *joined = osprey_list_concat(list, osprey_list_drop(list, size - 32));
+    for (int64_t i = size; i < size + 96; ++i)
+      list = osprey_list_append_take_owned(list, i, 0, &made);
+    CHECK(osprey_list_length(alias) == size);
+    CHECK(osprey_list_length(joined) == size + 32);
+    for (int64_t i = 0; i < size + 96; ++i) CHECK(osprey_list_get(list, i) == i);
+    for (int64_t i = 0; i < size + 32; ++i)
+      CHECK(osprey_list_get(joined, i) == (i < size ? i : i - 32));
+  }
+}
+
+// [BUILTIN-LIST-SORT] Aliasing a singleton via listSort(n < 2) must revoke
+// owned-tail/spine mutation so subsequent append_take_owned never corrupts it (#617).
+static void test_sort_singleton_alias_during_append(void) {
+  OspreyList *made = NULL;
+  OspreyList *list = osprey_list_append_take_owned(osprey_list_empty(), 42, 0, &made);
+  OspreyList *sorted = osprey_list_sort(list);
+  for (int64_t i = 1; i <= 40; ++i)
+    list = osprey_list_append_take_owned(list, 100 + i, 0, &made);
+  CHECK(osprey_list_length(sorted) == 1 && osprey_list_get(sorted, 0) == 42);
+  CHECK(osprey_list_length(list) == 41 && osprey_list_get(list, 0) == 42);
+  for (int64_t i = 1; i <= 40; ++i) CHECK(osprey_list_get(list, i) == 100 + i);
+}
+
+// [BUILTIN-LIST-PREPEND] [BUILTIN-LIST-APPEND] Mixing prepend_take_owned and
+// append_take_owned on one `made` slot must never mutate a shared tail or front (#617).
+static void test_mixed_prepend_append_sharing(void) {
+  OspreyList *base = make_range_list(0, 40), *made = NULL;
+  OspreyList *p = osprey_list_prepend_take_owned(base, -1, 0, &made);
+  OspreyList *q = osprey_list_append_take_owned(p, 999, 0, &made);
+  CHECK(q != p && osprey_list_length(p) == 41 && osprey_list_length(q) == 42);
+  CHECK(osprey_list_get(p, 0) == -1 && osprey_list_get(q, 41) == 999);
+  check_range(base, 0, 40);
+  OspreyList *pre = osprey_list_empty();
+  for (int64_t i = 39; i >= 0; --i) pre = osprey_list_prepend_of(pre, i, 0);
+  made = NULL;
+  OspreyList *a = osprey_list_append_take_owned(pre, 777, 0, &made);
+  OspreyList *b = osprey_list_prepend_take_owned(a, -77, 0, &made);
+  CHECK(b != a && osprey_list_length(a) == 41 && osprey_list_length(b) == 42);
+  CHECK(osprey_list_get(a, 0) == 0 && osprey_list_get(a, 40) == 777);
+  CHECK(osprey_list_get(b, 0) == -77 && osprey_list_get(b, 41) == 777);
+  check_range(pre, 0, 40);
+}
+
 /* Tests ------------------------------------------------------------ */
 static void test_empty_singleton(void) {
   OspreyList *e = osprey_list_empty();
@@ -134,6 +188,13 @@ static void test_concat_matrix(void) {
       check_elems(c, mc, x + y);
       check_elems(a, ma, x); /* both inputs untouched */
       check_elems(b, mb, y);
+      if (x > 32 && y > 0 && y <= 32) {
+        OspreyListCursor first = {0}, joined = {0};
+        int64_t word;
+        CHECK(osprey_list_read_chunk(a, 0, &word, &first));
+        CHECK(osprey_list_read_chunk(c, 0, &word, &joined));
+        CHECK(first.slots == joined.slots); /* #511: share the untouched prefix */
+      }
       if (x == 0) CHECK(c == b);      /* aliased empty-left return */
       else if (y == 0) CHECK(c == a); /* aliased empty-right return */
       free(ma);
@@ -322,6 +383,58 @@ static void test_view_into(void) {
   CHECK(osprey_list_length(pre) == 100 && osprey_list_get(pre, 0) == 0);
 }
 
+/* [BUILTIN-LIST-CONCAT] Packed views concatenate without widening, and a
+   mixed concatenation widens without modifying the packed source. */
+enum { PACKED_LENGTH = 65, PACKED_SKIP = 7, PACKED_JOINED = 2 * PACKED_LENGTH - PACKED_SKIP };
+
+static void check_packed_join(OspreyList *packed, OspreyList *view) {
+  OspreyList *joined = osprey_list_concat(packed, view);
+  CHECK(osprey_list_length(joined) == PACKED_JOINED);
+  CHECK(osprey_list_byte_data(joined) != NULL);
+  for (int64_t i = 0; i < PACKED_JOINED; ++i) {
+    int64_t expected = i < PACKED_LENGTH ? i : i - PACKED_LENGTH + PACKED_SKIP;
+    CHECK(osprey_list_get(joined, i) == expected);
+  }
+  CHECK(osprey_list_int_equal(packed, packed));
+  CHECK(!osprey_list_int_equal(packed, joined));
+  CHECK(!osprey_list_int_equal(packed,
+      osprey_list_drop(joined, PACKED_LENGTH - PACKED_SKIP)));
+}
+
+static void check_mixed_join(OspreyList *packed, OspreyList *wide) {
+  OspreyList *mixed[] = {osprey_list_concat(wide, packed), osprey_list_concat(packed, wide)};
+  for (size_t k = 0; k < sizeof mixed / sizeof mixed[0]; ++k) {
+    CHECK(osprey_list_length(mixed[k]) == 2 * PACKED_LENGTH);
+    CHECK(osprey_list_byte_data(mixed[k]) == NULL);
+    for (int64_t i = 0; i < 2 * PACKED_LENGTH; ++i) {
+      CHECK(osprey_list_get(mixed[k], i) == i % PACKED_LENGTH);
+    }
+  }
+}
+
+static void check_packed_cursor(OspreyList *view) {
+  OspreyListCursor at = {0};
+  for (int64_t i = 0; i < PACKED_LENGTH - PACKED_SKIP; ++i) {
+    int64_t value = -1;
+    CHECK(osprey_list_read_chunk(view, i, &value, &at) == 1);
+    CHECK(value == i + PACKED_SKIP && at.slots == NULL && at.count == 0);
+  }
+}
+
+static void test_packed_and_wide_concatenation(void) {
+  unsigned char *bytes;
+  OspreyList *packed = osprey_list_byte_buffer(PACKED_LENGTH, &bytes);
+  for (size_t i = 0; i < PACKED_LENGTH; ++i) bytes[i] = (unsigned char)i;
+  OspreyList *wide = make_range_list(0, PACKED_LENGTH);
+  OspreyList *view = osprey_list_drop(packed, PACKED_SKIP);
+  CHECK(osprey_list_int_equal(packed, wide));
+  CHECK(!osprey_list_int_equal(wide, make_range_list(1, PACKED_LENGTH)));
+  check_packed_join(packed, view);
+  check_mixed_join(packed, wide);
+  check_packed_cursor(view);
+  CHECK(osprey_list_int_equal(packed, wide));
+}
+
 void run_list_tests(void) {
   test_empty_singleton();
   test_null_arguments();
@@ -330,6 +443,10 @@ void run_list_tests(void) {
   test_view_into();
   test_view_derived_ops();
   test_concat_matrix();
+  test_packed_and_wide_concatenation();
+  test_alias_during_append();
+  test_sort_singleton_alias_during_append();
+  test_mixed_prepend_append_sharing();
   test_reverse();
   test_prepend();
   test_prepend_deep();

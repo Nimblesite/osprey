@@ -17,7 +17,7 @@ impl ProjectIndex {
             || !class.mixins.is_empty()
             || ctor.is_factory
             || ctor.initializers.is_empty()
-            || ctor.body.is_some()
+            || (ctor.body.is_some() && !super::ctor_bodies::runs_on_record(self, class, ctor))
             || ctor.redirect.is_some()
             || direct_constructor(class, ctor)
             || ctor
@@ -68,7 +68,7 @@ impl Lowerer<'_> {
         if let Some(ctor) = class.unnamed_constructor()
             && !index.mutable_classes.contains(name)
             && !ctor.initializers.is_empty()
-            && direct_constructor(class, ctor)
+            && builds_record_at_call(index, class, ctor)
         {
             return self.lower_direct_ctor_call(name, class, ctor, args, pos);
         }
@@ -85,6 +85,7 @@ impl Lowerer<'_> {
             arguments,
             named_arguments: Vec::new(),
         };
+        let call = self.run_constructor_body(name, None, call);
         Some(super::lower_expr::finish_block(bindings, Some(call), pos))
     }
 
@@ -232,7 +233,11 @@ impl Lowerer<'_> {
             .collect()
     }
 
-    fn initialized_allocation(&self, class: &DartClass, mut fields: Vec<FieldAssignment>) -> Expr {
+    fn initialized_allocation(
+        &mut self,
+        class: &DartClass,
+        mut fields: Vec<FieldAssignment>,
+    ) -> Expr {
         if let Some(ctor) = self
             .project
             .and_then(|index| index.subclass_ctors.get(&class.name))
@@ -292,7 +297,7 @@ impl Lowerer<'_> {
             .constructors
             .iter()
             .find(|ctor| ctor.named.as_deref() == Some(name))?;
-        if index.mutable_classes.contains(owner) || !direct_constructor(class, ctor) {
+        if index.mutable_classes.contains(owner) || !builds_record_at_call(index, class, ctor) {
             return None;
         }
         self.lower_direct_ctor_call(owner, class, ctor, args, pos)
@@ -338,7 +343,8 @@ impl Lowerer<'_> {
                 value: self.lower_direct_field_arg(owner, &field.name, value),
             });
         }
-        Some(self.ordered_direct_construction(owner, Vec::new(), fields, pos))
+        let record = self.ordered_direct_construction(owner, Vec::new(), fields, pos);
+        Some(self.run_constructor_body(owner, ctor.named.as_deref(), record))
     }
 
     pub(super) fn lower_direct_field_arg(
@@ -374,6 +380,21 @@ impl Lowerer<'_> {
 }
 
 pub(super) fn direct_constructor(class: &DartClass, ctor: &DartCtor) -> bool {
+    ctor.body.is_none() && direct_shape(class, ctor)
+}
+
+/// Whether a call site builds `ctor`'s record itself: a direct constructor,
+/// or one shaped like it whose body then runs on that record (#769).
+pub(super) fn builds_record_at_call(
+    index: &ProjectIndex,
+    class: &DartClass,
+    ctor: &DartCtor,
+) -> bool {
+    direct_shape(class, ctor)
+        && (ctor.body.is_none() || super::ctor_bodies::runs_on_record(index, class, ctor))
+}
+
+fn direct_shape(class: &DartClass, ctor: &DartCtor) -> bool {
     use super::ast::ParamFormal;
     use std::collections::BTreeSet;
 
@@ -383,7 +404,6 @@ pub(super) fn direct_constructor(class: &DartClass, ctor: &DartCtor) -> bool {
         || !class.mixins.is_empty()
         || !class.type_params.is_empty()
         || ctor.is_factory
-        || ctor.body.is_some()
         || ctor.redirect.is_some()
         || ctor.params.iter().any(|param| {
             param.formal != ParamFormal::This

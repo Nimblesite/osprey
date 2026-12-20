@@ -294,15 +294,26 @@ pub(super) fn top_var_inferred_type(var: &super::ast::DartVar) -> Option<DartTyp
     if let Some(ty) = &var.ty {
         return Some(ty.clone());
     }
-    let mut expr = var.init.as_ref()?;
+    written_type(var.init.as_ref()?, var.pos)
+}
+
+/// The type a literal or constructor call plainly has, an untyped list
+/// literal taking its first element's.
+pub(super) fn written_type(mut expr: &DartExpr, at: osprey_ast::Position) -> Option<DartType> {
     while let DartExpr::Cascade { target, .. } = expr {
         expr = target;
     }
     let (name, args, pos) = match expr {
-        DartExpr::Int(_) => ("int".to_owned(), Vec::new(), var.pos),
-        DartExpr::Float(_) => ("double".to_owned(), Vec::new(), var.pos),
-        DartExpr::Bool(_) => ("bool".to_owned(), Vec::new(), var.pos),
-        DartExpr::Str(_) => ("String".to_owned(), Vec::new(), var.pos),
+        DartExpr::Int(_) => ("int".to_owned(), Vec::new(), at),
+        DartExpr::Float(_) => ("double".to_owned(), Vec::new(), at),
+        DartExpr::Bool(_) => ("bool".to_owned(), Vec::new(), at),
+        DartExpr::Str(_) | DartExpr::Interpolated(_) => ("String".to_owned(), Vec::new(), at),
+        DartExpr::List(_, _, Some(ty)) | DartExpr::Map(_, Some(ty)) => return Some(ty.clone()),
+        DartExpr::List(items, pos, None) => {
+            let elem = written_type(items.first()?, *pos)?;
+            ("List".to_owned(), vec![elem], *pos)
+        }
+        DartExpr::Map(..) | DartExpr::MapElements(..) => ("Map".to_owned(), Vec::new(), at),
         DartExpr::Call {
             callee,
             type_args,
@@ -809,9 +820,12 @@ pub(super) fn build_ctor_sig(class: &DartClass, all_fields: &[DartField]) -> Opt
     let ctor = class.constructors.iter().find(|c| c.named.is_none());
     if ctor.is_none() {
         let has_instance_fields = all_fields.iter().any(|field| !field.is_static);
+        // A class with an instance method is constructible even when every
+        // member beside it is static (#738).
         let static_only = !has_instance_fields
             && (class.fields.iter().any(|f| f.is_static)
-                || class.methods.iter().any(|m| m.is_static));
+                || class.methods.iter().any(|m| m.is_static))
+            && class.methods.iter().all(|m| m.is_static);
         if class.is_abstract || class.is_sealed || !class.constructors.is_empty() || static_only {
             return None;
         }
@@ -834,20 +848,9 @@ pub(super) fn build_ctor_sig(class: &DartClass, all_fields: &[DartField]) -> Opt
         all_fields
             .iter()
             .filter(|field| !field.is_static)
-            .filter_map(|field| {
-                let init = field.init.as_ref()?;
-                match init {
-                    DartExpr::List(items, _, _) if items.is_empty() => {
-                        Some((field.name.clone(), init.clone()))
-                    }
-                    DartExpr::Int(_)
-                    | DartExpr::Float(_)
-                    | DartExpr::Bool(_)
-                    | DartExpr::Str(_)
-                    | DartExpr::Null => Some((field.name.clone(), init.clone())),
-                    _ => None,
-                }
-            }),
+            // A Dart instance-field initializer cannot read `this`, so it is
+            // evaluated afresh for each construction (#705, #728).
+            .filter_map(|field| Some((field.name.clone(), field.init.clone()?))),
     );
     Some(CtorSig {
         positional,

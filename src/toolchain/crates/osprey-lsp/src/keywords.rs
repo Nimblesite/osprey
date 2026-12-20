@@ -28,8 +28,7 @@ enum Scope {
 /// legal.
 type Spec = (&'static str, &'static str, &'static str, Scope);
 
-/// Core keyword/snippet completions, **Default** flavor (superset of the old TS
-/// server's six).
+/// Core keyword/snippet completions, **Default** flavor.
 const DEFAULT_CORE: [Spec; 8] = [
     (
         "if",

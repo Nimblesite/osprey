@@ -420,7 +420,18 @@ pub(crate) fn is_non_escaping_param(cg: &Codegen, function: &str, index: usize) 
 /// Whether `name` does not escape `expr` and `expr` performs no control effect
 /// or fiber spawn that could outlive a stack-allocated list view.
 pub(crate) fn expr_non_escaping(cg: &Codegen, expr: &Expr, name: &str) -> bool {
+    fold_element_borrows(cg, expr, name, &[])
+}
+
+pub(crate) fn fold_element_borrows(
+    cg: &Codegen,
+    expr: &Expr,
+    name: &str,
+    params: &[Parameter],
+) -> bool {
     let mut shadowed: BTreeSet<String> = cg.local_names().map(str::to_owned).collect();
+    shadowed.extend(params.iter().map(|p| p.name.clone()));
+    shadowed.extend(cg.inline_lambdas.keys().cloned());
     shadowed.extend(cg.fn_ptr_locals.keys().cloned());
     shadowed.extend(cg.lambdas.keys().cloned());
     shadowed.extend(cg.file_lambdas.keys().cloned());

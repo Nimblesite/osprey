@@ -77,26 +77,9 @@ static void gc_tlab_return(OspGcBaton *self) {
   }
 }
 
-// Lockless fast path: pop a cell from this thread's exclusive page within its
-// pre-reserved byte slice. Returns NULL to fall back to the locked slow path.
-static inline void *gc_tlab_pop(OspGcBaton *self, size_t size, uint32_t flags) {
-  if (__builtin_expect(!self || size > OSP_GC_SMALL_MAX || gc_wanted(), 0)) {
-    return NULL;
-  }
-  size_t bucket = size ? (size + OSP_GC_GRAIN - 1) / OSP_GC_GRAIN : 1;
-  OspGcPage *page = self->room[bucket];
-  size_t rem = self->tlab_rem;
-  if (__builtin_expect(!page || rem == 0 || size > rem, 0)) {
-    return NULL;
-  }
-  self->tlab_rem = rem - size;
-  void *p = gc_page_take(page, size, flags, &self->room[bucket], NULL);
-  size_t count = atomic_load_explicit(&self->tlab_count, memory_order_relaxed);
-  atomic_store_explicit(&self->tlab_count, count + 1, memory_order_relaxed);
-  return p;
-}
+_Static_assert(OSP_GC_GRAIN == 16, "TLAB bucket shift assumes 16-byte grain");
 
-static void *gc_alloc_slow(size_t size, uint32_t flags) {
+__attribute__((noinline)) static void *gc_alloc_slow(size_t size, uint32_t flags) {
   heap_lock();
   OspGcBaton *self = gc_my_baton();
   gc_tlab_flush(self);
@@ -108,9 +91,38 @@ static void *gc_alloc_slow(size_t size, uint32_t flags) {
   return p;
 }
 
-static inline void *gc_alloc(size_t size, uint32_t flags) {
-  void *p = gc_tlab_pop(gc_my_baton(), size, flags);
-  return __builtin_expect(p != NULL, 1) ? p : gc_alloc_slow(size, flags);
+static inline __attribute__((always_inline)) void *gc_tlab_take_or_slow(
+    OspGcBaton *self, size_t size, uint32_t flags, bool mt) {
+  size_t bucket = ((size - 1) >> 4) + 1;
+  OspGcPage *page = self->room[bucket];
+  size_t rem = self->tlab_rem;
+  if (__builtin_expect(page != NULL && size <= rem, 1)) {
+    self->tlab_rem = rem - size;
+    size_t count = atomic_load_explicit(&self->tlab_count, memory_order_relaxed);
+    atomic_store_explicit(&self->tlab_count, count + 1, memory_order_relaxed);
+    return gc_page_take_in(page, size, flags, &self->room[bucket], NULL, mt);
+  }
+  return gc_alloc_slow(size, flags);
+}
+
+// Multithreaded TLAB path: out of line so the single-threaded fast path stays a
+// pure leaf function with no TLS call or stack-frame push/pop (#516).
+__attribute__((noinline)) static void *gc_alloc_mt(size_t size, uint32_t flags) {
+  OspGcBaton *self = g_self_baton;
+  if (__builtin_expect(self != NULL && !gc_wanted(), 1)) {
+    return gc_tlab_take_or_slow(self, size, flags, true);
+  }
+  return gc_alloc_slow(size, flags);
+}
+
+static inline __attribute__((always_inline)) void *gc_alloc(size_t size, uint32_t flags) {
+  if (__builtin_expect((size - 1) < OSP_GC_SMALL_MAX, 1)) {
+    if (__builtin_expect(heap_is_mt() != 0, 0)) {
+      return gc_alloc_mt(size, flags);
+    }
+    return gc_tlab_take_or_slow(&g_main_baton, size, flags, false);
+  }
+  return gc_alloc_slow(size, flags);
 }
 
 void *osp_mem_scanned_alloc(size_t size) {

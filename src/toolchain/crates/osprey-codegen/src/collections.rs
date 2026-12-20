@@ -361,8 +361,10 @@ fn list_insert(cg: &mut Codegen, op: &str, args: &[Expr]) -> Result<Value> {
     };
     let (x, managed) = stored_element(cg, x)?;
     let operands = [h.operand.as_str(), x.operand.as_str(), managed];
-    let Some(source) = versions::give(cg, &h) else {
-        let r = crate::tco::accumulator::insert(cg, op, crate::iter::nth(args, 0)?, &operands);
+    let input = crate::iter::nth(args, 0)?;
+    let moved = crate::tco::accumulator::record::movable(cg, input);
+    let Some(source) = (!moved).then(|| versions::give(cg, &h)).flatten() else {
+        let r = crate::tco::accumulator::insert(cg, op, input, &operands);
         return Ok(derived_list(cg, r, elem.as_deref()));
     };
     let r = cg.call(

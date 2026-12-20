@@ -32,8 +32,11 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <pthread.h>
+#include <signal.h>
 #include <sys/types.h>
 #include <unistd.h>
+
+#include "test_gcov.h"
 
 static int osp_fork_denied;
 static pid_t (*osp_real_fork)(void);
@@ -58,6 +61,30 @@ pid_t fork(void) {
 
 static inline void osp_fork_deny(void) { osp_fork_denied = 1; }
 static inline void osp_fork_allow(void) { osp_fork_denied = 0; }
+
+// libc's _exit, resolved before main: no thread or child exists yet, so the
+// loader lock dlsym takes is nobody's when a forked child comes to use it.
+static void (*osp_libc_exit)(int);
+__attribute__((constructor)) static void osp_resolve_exit(void) {
+  *(void **)&osp_libc_exit = dlsym(RTLD_NEXT, "_exit");
+}
+
+// Every _exit of this binary's own forked children, the runtime's after a
+// failed exec (system_process_posix.h, process_capture_posix.h) and the
+// harness's, dumps its coverage counters first: none runs atexit, so without
+// this their lines measured as never run however many tests drove them
+// (test_gcov.h). Like fork above, it replaces libc's for this binary only.
+void _exit(int status) {
+  OSP_GCOV_DUMP();
+  if (osp_libc_exit != NULL) {
+    osp_libc_exit(status);
+  }
+  // Unresolved, which cannot happen on a hosted target: a death, not a return.
+  raise(SIGKILL);
+  for (;;) {
+    pause();
+  }
+}
 
 // The same trick for the monitor thread. `pthread_create` fails for reasons no
 // argument controls either, and the -5 arm is the only one that must undo a

@@ -16,7 +16,7 @@ use crate::TypeWarning;
 mod proof;
 
 /// Shared rule identifier for compiler and editor diagnostics.
-pub const REDUNDANT_CALLBACK: &str = "redundant-callback";
+pub(crate) const REDUNDANT_CALLBACK: &str = "redundant-callback";
 
 struct Site {
     name: String,

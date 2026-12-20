@@ -416,6 +416,39 @@ fn scalar_match(
     super::nullable::match_maybe_some(test.nullable, value, typed, matched, otherwise)
 }
 
+impl Lowerer<'_> {
+    /// `if (x == null) { …; x = v; }` with a non-null `v` and an `else` that
+    /// leaves `x` alone: Dart promotes `x` past the `if` (#727). The local
+    /// and the non-null type it carries out.
+    pub(super) fn null_filled(
+        &self,
+        cond: &DartExpr,
+        then_branch: &[DartStmt],
+        else_branch: &[DartStmt],
+    ) -> Option<(String, DartType)> {
+        let (name, _, true) = null_check_ident(cond)? else {
+            return None;
+        };
+        let Some(Some(DartType::Nullable(inner))) = self.bindings.get(name) else {
+            return None;
+        };
+        let Some(DartStmt::Assign {
+            name: target,
+            op: None,
+            value,
+            ..
+        }) = then_branch.last()
+        else {
+            return None;
+        };
+        let non_null = self
+            .expression_type_hint(value)
+            .is_some_and(|ty| !matches!(ty, DartType::Nullable(_)));
+        (target == name && non_null && !super::imperative::assigns(else_branch, name))
+            .then(|| (name.to_owned(), (**inner).clone()))
+    }
+}
+
 fn null_check_ident(cond: &DartExpr) -> Option<(&str, &DartExpr, bool)> {
     let DartExpr::Binary {
         left, op, right, ..

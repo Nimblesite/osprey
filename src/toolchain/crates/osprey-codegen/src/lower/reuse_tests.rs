@@ -14,7 +14,7 @@ fn parsed(source: &str) -> Program {
 fn build_path_runs_one_effect_check_per_program() {
     let program = parsed("fn main() = 7\n");
     let start = osprey_types::effect_check_count();
-    let checked = osprey_types::check_and_publish(&program, &[]).expect("well-typed");
+    let checked = osprey_types::check_and_publish(&program).expect("well-typed");
     assert_eq!(
         osprey_types::effect_check_count(),
         start + 1,
@@ -32,7 +32,7 @@ fn build_path_runs_one_effect_check_per_program() {
 #[test]
 fn reused_solve_matches_fresh_codegen() {
     let program = parsed("fn main() = 7\n");
-    let checked = osprey_types::check_and_publish(&program, &[]).expect("well-typed");
+    let checked = osprey_types::check_and_publish(&program).expect("well-typed");
     let fresh = compile_program(&program).expect("fresh lowers");
     set_reused_check(Some(checked));
     let reused = compile_program(&program).expect("reuse lowers");
@@ -45,7 +45,7 @@ fn reused_solve_matches_fresh_codegen() {
 #[test]
 fn a_retained_check_cannot_replace_a_different_program() {
     let first = parsed("fn main() = print(\"first\")\n");
-    let checked = osprey_types::check_and_publish(&first, &[]).expect("first program checks");
+    let checked = osprey_types::check_and_publish(&first).expect("first program checks");
     let other = parsed("fn main() = print(\"second\")\n");
     let fresh = compile_program(&other).expect("second program lowers");
     let original = compile_program(&first).expect("first program lowers");
@@ -62,7 +62,7 @@ fn retained_checks_distinguish_signed_float_zero() {
     let first_ir = compile_program(&first).expect("positive zero lowers");
     let fresh = compile_program(&second).expect("negative zero lowers");
     assert_ne!(first_ir, fresh);
-    let checked = osprey_types::check_and_publish(&first, &[]).expect("positive zero checks");
+    let checked = osprey_types::check_and_publish(&first).expect("positive zero checks");
     set_reused_check(Some(checked));
     let reused = compile_program(&second).expect("negative zero still lowers");
     assert_eq!(reused, fresh, "signed zero is part of source identity");
@@ -71,7 +71,7 @@ fn retained_checks_distinguish_signed_float_zero() {
 #[test]
 fn a_failed_codegen_does_not_retain_a_previous_check() {
     let program = parsed("fn main() = 7\n");
-    let checked = osprey_types::check_and_publish(&program, &[]).expect("program checks");
+    let checked = osprey_types::check_and_publish(&program).expect("program checks");
     let mut invalid = parsed("type Token = int\n");
     if let Some(Stmt::Type { opaque, .. }) = invalid.statements.first_mut() {
         *opaque = true;

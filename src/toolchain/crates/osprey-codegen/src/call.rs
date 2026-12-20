@@ -74,12 +74,7 @@ impl Codegen {
     }
 
     pub(crate) fn c_scalar_extension(&self, ty: crate::llty::LType) -> &'static str {
-        if self.pointer_bytes != 4
-            && cfg!(any(
-                target_os = "windows",
-                all(target_os = "linux", target_arch = "aarch64")
-            ))
-        {
+        if !self.c_abi.uses_scalar_extensions() {
             return "";
         }
         match ty {

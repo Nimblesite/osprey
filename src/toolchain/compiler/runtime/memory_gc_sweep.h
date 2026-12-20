@@ -100,7 +100,7 @@ static void gc_sweep(void) {
 static void gc_scan_pinned(void) {
   for (size_t i = 0; i < g_cap; i++) {
     if (g_tab[i].base != 0 && (gc_mark_load(&g_tab[i].meta) & GC_PINNED)) {
-      gc_mark_entry(g_tab[i].base, &g_tab[i].meta);
+      gc_mark_entry(g_tab[i].base, &g_tab[i].meta, NULL);
     }
   }
   gc_pages_scan_pinned();

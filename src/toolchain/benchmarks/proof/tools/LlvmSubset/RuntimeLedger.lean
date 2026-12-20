@@ -400,7 +400,7 @@ theorem loadAt_preserves (ty : Ty) (v : Val) : Preserves (loadAt ty v) := by
     · exact loadSlot_preserves _ _ _ _
     · exact loadRawCell_preserves _ _ _ _
 
-theorem fillCursor_preserves (source c off : Nat) : Preserves (fillCursor source c off) := by
+theorem fillCursor_preserves (source c off idx : Nat) : Preserves (fillCursor source c off idx) := by
   have read := resolveList_preserves
   have stored := storeAt_preserves
   unfold fillCursor; simp only [forceNat_eq]; preserve

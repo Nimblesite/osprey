@@ -294,7 +294,7 @@ impl Lowerer<'_> {
                         .bindings
                         .get(param)
                         .and_then(Option::as_ref)
-                        .map(|ty| self.lower_type(ty)),
+                        .map(|ty| super::synthetic_type(self.lower_type(ty))),
                     inline_constraint: false,
                 })
                 .collect(),

@@ -512,7 +512,7 @@ fn proving_annotations_reinfers_their_binding_group_not_the_whole_program() -> R
 fn checked_program_reuses_baseline_without_repeating_solve() -> Result<(), String> {
     let source = format!("type {BASELINE_WORK_SENTINEL} = {{ value: int }}\nfn keep(x: int) = 0\n");
     let program = program(&source);
-    let checked = crate::check_and_publish(&program, &[]).map_err(|e| format!("{e:?}"))?;
+    let checked = crate::check_and_publish(&program).map_err(|e| format!("{e:?}"))?;
     BASELINE_WORK.store(0, Ordering::Relaxed);
     let with_checked = checked.redundant_annotation_sites(|_| true, &|_| false);
     let work_checked = BASELINE_WORK.load(Ordering::Relaxed);

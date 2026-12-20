@@ -1,0 +1,52 @@
+onEvent (_pid, kind, data) = print "event=${kind},${data}"
+
+probeSpawn (argv, cmd) =
+    started = match argv
+        true => spawnArgv ("sh", ["-c", cmd], "", ["null", "pipe", "pipe"], onEvent)
+        false => spawnProcess (cmd, onEvent)
+    match started
+        Success h =>
+            code = awaitProcess h
+            cleanupProcess h
+            "${code}|${awaitProcess h}"
+        Error m => m
+
+probeRun cmd =
+    match runArgv ("sh", ["-c", cmd], "")
+        Success h =>
+            st = match runStatus h
+                Success c => "ok:${c}"
+                Error m => "err:${m}"
+            sig = match runSignal h
+                Success s => "${s}"
+                Error m => "sigerr:${m}"
+            _ = runFree h ?: 0
+            deadSt = match runStatus h
+                Success _ => "alive"
+                Error _ => "dead"
+            deadSig = match runSignal h
+                Success _ => "alive"
+                Error _ => "dead"
+            "${h}|${st}|${sig}|${deadSt}|${deadSig}"
+        Error m => "spawnerr:${m}"
+
+killResult h = match killProcess h
+    Success _ => "ok"
+    Error m => m
+
+probeKill () = match spawnProcess ("sleep 30", onEvent)
+    Success h =>
+        first = killResult h
+        code = awaitProcess h
+        second = killResult h
+        cleanupProcess h
+        "${first}|${code}|${second}|${awaitProcess h}"
+    Error m => m
+
+runCase cmd =
+    s = probeSpawn (false, cmd)
+    print "shell=${s}"
+    a = probeSpawn (true, cmd)
+    print "argv=${a}"
+    r = probeRun cmd
+    print "run=${r}"

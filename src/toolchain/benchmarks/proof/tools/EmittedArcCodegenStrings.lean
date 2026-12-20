@@ -301,4 +301,75 @@ theorem compiledArcFoldedLedger (r : St) (v : Val)
         (St.withRodata EmittedArcCodegenMod.rodata) = .ok (v, r)) :
     Good r ∧ OwnershipLedger.Safe (view r.mem) := ledger_of _ _ _ r v done
 
+/-- `pickOne true` moves `left` into its closure and releases `right`: every
+    surviving block has `rc = 1`, and releasing the closure leaves zero leaks. -/
+theorem compiledArcPickOneTrue :
+    observeArcRelease EmittedArcCodegenMod.«pickOne(ptr,ptr,i1)» [.ptr 2 0, .ptr 3 0, .int 1] twoBoxes
+      = some ([1, 1, 1], []) := by kernel_rfl
+
+/-- `pickOne false` moves `right` into its closure and releases `left`: every
+    surviving block has `rc = 1`, and releasing the closure leaves zero leaks. -/
+theorem compiledArcPickOneFalse :
+    observeArcRelease EmittedArcCodegenMod.«pickOne(ptr,ptr,i1)» [.ptr 2 0, .ptr 3 0, .int 0] twoBoxes
+      = some ([1, 1, 1], []) := by kernel_rfl
+
+theorem compiledArcPickOneLedger (first : Int) (r : St) (v : Val)
+    (done : runFn EmittedArcCodegenMod.module 10 EmittedArcCodegenMod.«pickOne(ptr,ptr,i1)» [.ptr 2 0, .ptr 3 0, .int first] twoBoxes = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedArcCodegenMod.module 10 EmittedArcCodegenMod.«pickOne(ptr,ptr,i1)» [.ptr 2 0, .ptr 3 0, .int first] twoBoxes r v
+    twoBoxes_good done
+
+theorem compiledArcNameWhenLedger (f : Val) (wanted : Int) (r : St) (v : Val)
+    (done : runFn EmittedArcCodegenMod.module 20 EmittedArcCodegenMod.«nameWhen(ptr,i1)» [f, .int wanted] St.empty = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedArcCodegenMod.module 20 EmittedArcCodegenMod.«nameWhen(ptr,i1)» [f, .int wanted] St.empty r v
+    St.empty_good done
+
+theorem compiledArcBoxOfLedger (f : Val) (r : St) (v : Val)
+    (done : runFn EmittedArcCodegenMod.module 20 EmittedArcCodegenMod.«boxOf(ptr)» [f] St.empty = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedArcCodegenMod.module 20 EmittedArcCodegenMod.«boxOf(ptr)» [f] St.empty r v
+    St.empty_good done
+
+theorem compiledArcRunWithLedger (f c : Val) (n : Int) (r : St) (v : Val)
+    (done : runFn EmittedArcCodegenMod.module 20 EmittedArcCodegenMod.«runWith(ptr,ptr,i64)» [f, c, .int n] St.empty = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedArcCodegenMod.module 20 EmittedArcCodegenMod.«runWith(ptr,ptr,i64)» [f, c, .int n] St.empty r v
+    St.empty_good done
+
+theorem compiledArcReturnedLedger (n : Int) (r : St) (v : Val)
+    (done : runFn EmittedArcCodegenMod.module 64 EmittedArcCodegenMod.«returned(i64)» [.int n] St.empty = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedArcCodegenMod.module 64 EmittedArcCodegenMod.«returned(i64)» [.int n] St.empty r v
+    St.empty_good done
+
+/-- Successful runs starting in any valid caller heap preserve the ledger.
+    In particular the initial list may be shared, and the payload of a match
+    may already be live in the caller [GC-ARC-PERCEUS] [BUILTIN-LIST-APPEND]. -/
+theorem compiledArcAccumulatorLedger (start : St) (valid : Good start)
+    (fuel fn : Nat) (args : List Val) (r : St) (v : Val)
+    (_case : fn ∈ [EmittedArcCodegenMod.«grown(ptr,i64)»,
+                   EmittedArcCodegenMod.«gather(i64,ptr)»,
+                   EmittedArcCodegenMod.«choose(ptr,i64)»,
+                   EmittedArcCodegenMod.«vetted(ptr,i1)»,
+                   EmittedArcCodegenMod.«deepest(ptr)»,
+                   EmittedArcCodegenMod.«reasonOf(ptr)»])
+    (done : runFn EmittedArcCodegenMod.module fuel fn args start = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedArcCodegenMod.module fuel fn args start r v valid done
+
+/-- Start each run with one private empty list, then release the result.
+    An integer loop leaves just the list live, a string append also holds
+    the string, and neither leaks a block [BUILTIN-LIST-APPEND]. -/
+def privateList : St :=
+  (St.withRodata EmittedArcCodegenMod.rodata).allocated true 56 0 [(0, .int 0)] (.list [] false false)
+
+theorem compiledArcGatherThree :
+    observeArcRelease EmittedArcCodegenMod.«gather(i64,ptr)» [.int 3, .ptr 0 0] privateList 50
+      = some ([1], []) := by kernel_rfl
+
+theorem compiledArcGrown :
+    observeArcRelease EmittedArcCodegenMod.«grown(ptr,i64)» [.ptr 0 0, .int 3] privateList 50
+      = some ([1, 1], []) := by kernel_rfl
+
 end EmittedArcCodegenStrings

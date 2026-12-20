@@ -1,0 +1,9 @@
+// [FFI-STRUCT-VALUE] A record holding a non-C field (string, List, closure, union,
+// generic, recursive, empty, or anonymous) is rejected at compile time in extern
+// signatures rather than silently degrading to an i8* pointer.
+
+type BadRecord = { name: string, count: int }
+
+extern fn take_bad(x: BadRecord) -> int
+
+fn main() = print("${take_bad(BadRecord { name: "bad", count: 1 })}")

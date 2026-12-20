@@ -31,6 +31,12 @@ impl Lowerer<'_> {
         if let Some(size) = size_builtin(&ty).filter(|_| SIZE_MEMBERS.contains(&field)) {
             return size_member(field, size, self.lower_expr(target));
         }
+        if let DartType::Named { name, .. } = DartType::non_nullable(&ty)
+            && matches!(name.as_str(), "int" | "double")
+            && let Some(member) = self.lower_number_field(target, field, &name.clone())
+        {
+            return Some(member);
+        }
         if matches!(
             DartType::non_nullable(&ty),
             DartType::Named { name, .. } if matches!(name.as_str(), "double" | "num")
@@ -78,18 +84,32 @@ impl Lowerer<'_> {
         field: &str,
         include_finite: bool,
     ) -> Option<Expr> {
+        let num = Expr::Identifier("__dart#num".to_owned());
+        let pos = Position::default();
         match field {
             "isNaN" => {
                 let v = self.lower_expr(target);
-                Some(super::lower_forms::bin_op("!=", v.clone(), v, None))
+                let body = super::lower_forms::bin_op("!=", num.clone(), num, None);
+                Some(self.let_block("__dart#num", v, body, pos))
             }
             "isFinite" if include_finite => {
                 let v = self.lower_expr(target);
-                Some(super::lower_forms::bin_op("==", v.clone(), v, None))
+                let body = super::lower_forms::bin_op("==", num.clone(), num, None);
+                Some(self.let_block("__dart#num", v, body, pos))
             }
+            // An infinity is the one number `x` where `x == x` but `x - x` is NaN.
             "isInfinite" => {
-                drop(self.lower_expr(target));
-                Some(Expr::Bool(false))
+                let v = self.lower_expr(target);
+                let diff = Expr::Identifier("__dart#diff".to_owned());
+                let nan = super::lower_forms::bin_op("-", num.clone(), num.clone(), None);
+                let check = super::lower_forms::bin_op(
+                    "&&",
+                    super::lower_forms::bin_op("==", num.clone(), num, None),
+                    super::lower_forms::bin_op("!=", diff.clone(), diff, None),
+                    None,
+                );
+                let inner = self.let_block("__dart#diff", nan, check, pos);
+                Some(self.let_block("__dart#num", v, inner, pos))
             }
             "isNegative" => Some(super::lower_forms::bin_op(
                 "<",
@@ -117,16 +137,6 @@ impl Lowerer<'_> {
                 parsed,
                 "FormatException: Invalid radix-10 number",
             ));
-        }
-        if let [first, second] = args
-            && matches!(target, DartExpr::Ident(name) if name == "math")
-            && matches!(field, "min" | "max")
-            && first.name.is_none()
-            && second.name.is_none()
-        {
-            let a = self.lower_expr(&first.value);
-            let b = self.lower_expr(&second.value);
-            return Some(self.lower_min_max(a, b, field == "min", pos));
         }
         if field == "call" {
             let func = self.lower_expr(target);
@@ -263,24 +273,19 @@ impl Lowerer<'_> {
             && let Some(first) = params.first()
             && first.ty.is_none()
         {
-            let lowered_params = params.iter().map(|p| self.lower_param(p)).collect();
-            let previous = self.install_parameter_types(params);
-            drop(
-                self.bindings
-                    .insert(first.name.clone(), Some(elem_ty.clone())),
-            );
-            let prev_void = std::mem::replace(&mut self.fn_ret.void, false);
-            let prev_double = std::mem::replace(&mut self.fn_ret.double, false);
-            let lowered_body = self.lower_fn_body(body, false);
-            self.fn_ret.double = prev_double;
-            self.fn_ret.void = prev_void;
-            self.bindings = previous;
-            return Expr::Lambda {
-                parameters: lowered_params,
-                return_type: None,
-                body: Box::new(lowered_body),
-                position: Some(*pos),
-            };
+            // The element type reaches the body; the parameter stays
+            // unannotated, as the user wrote it.
+            let mut typed = params.clone();
+            if let Some(first) = typed.first_mut() {
+                first.ty = Some(elem_ty.clone());
+            }
+            let mut lowered = self.lower_lambda(&typed, body, false, *pos);
+            if let Expr::Lambda { parameters, .. } = &mut lowered
+                && let Some(first) = parameters.first_mut()
+            {
+                first.ty = None;
+            }
+            return lowered;
         }
         self.lower_expr(expr)
     }
@@ -443,7 +448,7 @@ fn last_list_element(list: Expr) -> Expr {
 }
 
 impl Lowerer<'_> {
-    fn lower_min_max(&mut self, a: Expr, b: Expr, is_min: bool, pos: Position) -> Expr {
+    pub(super) fn lower_min_max(&mut self, a: Expr, b: Expr, is_min: bool, pos: Position) -> Expr {
         const LHS: &str = "__dart#minmax_a";
         const RHS: &str = "__dart#minmax_b";
         let cmp = super::lower_forms::bin_op(

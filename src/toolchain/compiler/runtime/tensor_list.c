@@ -60,6 +60,49 @@ OspreyList *osprey_load_tensor(const char *path, const char *name) {
   return list;
 }
 
+// The size is a hint only. Files may shrink or grow between stat and fread.
+// Never reserve a caller's unbounded count against a tiny file.
+static size_t byte_hint(const char *path, int64_t offset, int64_t count) {
+  struct stat info;
+  int64_t size = 65536;
+  if (stat(path, &info) == 0 && S_ISREG(info.st_mode) && info.st_size > offset) {
+    size = info.st_size - offset;
+  }
+  if (size > count) size = count;
+  return (uint64_t)size > SIZE_MAX ? 65536 : (size_t)size;
+}
+
+// Replacing a private buffer also discards any unused bytes after a short read.
+static OspreyList *resize_bytes(OspreyList *old, unsigned char **data, size_t size, size_t used) {
+  const unsigned char *prior = *data;
+  OspreyList *next = osprey_list_byte_buffer(size, data);
+  if (used) memcpy(*data, prior, used);
+  osp_release(old);
+  return next;
+}
+
+static OspreyList *read_packed(FILE *file, size_t capacity, int64_t count, int *failure) {
+  unsigned char *data;
+  OspreyList *bytes = osprey_list_byte_buffer(capacity, &data);
+  size_t used = 0;
+  while ((int64_t)used < count) {
+    size_t got = fread(data + used, 1, capacity - used, file);
+    used += got;
+    if (ferror(file)) { *failure = errno ? errno : EIO; break; }
+    if (used < capacity || (int64_t)used == count) break;
+    int extra = fgetc(file);
+    if (extra == EOF) {
+      if (ferror(file)) *failure = errno ? errno : EIO;
+      break;
+    }
+    if (capacity > (size_t)INT64_MAX / 2) { *failure = ENOMEM; break; }
+    capacity = (uint64_t)count < capacity * 2 ? (size_t)count : capacity * 2;
+    bytes = resize_bytes(bytes, &data, capacity, used);
+    data[used++] = (unsigned char)extra;
+  }
+  return used == capacity || *failure ? bytes : resize_bytes(bytes, &data, used, used);
+}
+
 // [BUILTIN-FILE-BYTES] At most `count` bytes of `path` from byte `offset` as a
 // List<int> of 0..=255, read as binary so a NUL is one more byte. The list is
 // shorter than `count` only because the file ended; a read error is NULL with
@@ -75,22 +118,9 @@ OspreyList *osprey_read_file_bytes(const char *path, int64_t offset, int64_t cou
     osp_io_error_set(OP_READ_BYTES, path, errno);
     return NULL;
   }
-  OspreyListBuilder *builder = osprey_list_builder_new_of(0);
-  unsigned char chunk[65536];
   int failure = fseeko(file, (off_t)offset, SEEK_SET) != 0 ? errno : 0;
-  while (failure == 0 && count > 0) {
-    size_t got = fread(chunk, 1, count < (int64_t)sizeof chunk ? (size_t)count : sizeof chunk, file);
-    for (size_t i = 0; i < got; i++) {
-      osprey_list_builder_push_of(builder, chunk[i], 0);
-    }
-    count -= (int64_t)got;
-    if (got == 0) {
-      failure = ferror(file) ? errno : 0;
-      break;
-    }
-  }
+  OspreyList *list = failure ? NULL : read_packed(file, byte_hint(path, offset, count), count, &failure);
   (void)fclose(file);
-  OspreyList *list = osprey_list_builder_seal(builder);
   if (failure != 0) {
     osp_release(list);
     osp_io_error_set(OP_READ_BYTES, path, failure);
@@ -123,6 +153,7 @@ int64_t osprey_file_size(const char *path) {
 // The index of the first element of `bytes` outside 0..=255, or -1 when every
 // element is a byte.
 static int64_t first_non_byte(OspreyList *bytes, int64_t length) {
+  if (osprey_list_byte_data(bytes)) return -1;
   for (int64_t i = 0; i < length; i++) {
     int64_t value = osprey_list_get(bytes, i);
     if (value < 0 || value > 255) {
@@ -135,6 +166,8 @@ static int64_t first_non_byte(OspreyList *bytes, int64_t length) {
 // Writes the elements of `bytes` through a 64 KiB buffer; 0 or the errno of the
 // first failed write.
 static int write_byte_list(FILE *file, OspreyList *bytes, int64_t length) {
+  const unsigned char *data = osprey_list_byte_data(bytes);
+  if (data) return fwrite(data, 1, (size_t)length, file) == (size_t)length ? 0 : (errno ? errno : EIO);
   unsigned char chunk[65536];
   size_t used = 0;
   for (int64_t i = 0; i < length; i++) {

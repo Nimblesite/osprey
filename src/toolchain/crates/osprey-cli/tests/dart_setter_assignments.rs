@@ -260,6 +260,9 @@ class Slider {
   set hint(double? x) { _hint = x; }
   int get count => _count;
   set count(int x) { _count = x; }
+  double setViaThis() => (this.value = 7);
+  double addViaThis() => (this.value += 3);
+  int countViaThis() => (this.count = 4);
 }
 class Panel {
   final Slider _slider;
@@ -293,12 +296,13 @@ void main() {
   s.count++; print(s.count);
   s.count--; s.count--; print(s.count);
   p.bumpThroughGetter();
+  print('${s.setViaThis()} ${s.addViaThis()} ${s.value} ${s.countViaThis()} ${s.count}');
 }
 ";
     assert_prints_under_gc_and_arc(
         source,
         "setter-values",
-        "3.0\n4.0\n2.5\n5.0 5.0\n7.0 7.0\n9 9\n-1 -1\n4.0\n15 15\n12 12 RV\n40 40 RVRV\n80 RVRVRV\n81\n79\nbump=6.0 6.0 83 RVRVRVGVG",
+        "3.0\n4.0\n2.5\n5.0 5.0\n7.0 7.0\n9 9\n-1 -1\n4.0\n15 15\n12 12 RV\n40 40 RVRV\n80 RVRVRV\n81\n79\nbump=6.0 6.0 83 RVRVRVGVG\n7.0 10.0 10.0 4 4",
     )
 }
 

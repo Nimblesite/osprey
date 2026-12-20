@@ -272,7 +272,7 @@ impl Lowerer<'_> {
         }
         let function = self.expr(value)?;
         let callback = self.handler_callback(node, tail)?;
-        Ok(super::context::apply(function, vec![callback]))
+        Ok(Expr::call(function, vec![callback]))
     }
 
     fn handler_callback(&mut self, node: Node<'_>, tail: bool) -> Result<Expr> {

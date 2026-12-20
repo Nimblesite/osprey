@@ -291,18 +291,49 @@ mod tests {
         "signalDependencies",
     ];
 
+    /// Whether Markdown reads `text` as containing an (inline) HTML tag.
+    fn renders_html(text: &str) -> bool {
+        pulldown_cmark::Parser::new(text).any(|event| {
+            matches!(
+                event,
+                pulldown_cmark::Event::Html(_) | pulldown_cmark::Event::InlineHtml(_)
+            )
+        })
+    }
+
     #[test]
     fn generic_types_in_summaries_are_text() -> Result<(), Box<dyn std::error::Error>> {
         for name in TYPED_SUMMARIES {
             let view = builtin_doc_view(name).ok_or("builtin documentation missing")?;
+            assert!(!renders_html(&view.summary), "{}: {}", name, view.summary);
+        }
+        Ok(())
+    }
+
+    /// [BUILTIN-PROCESS-SPAWN-ARGV] The stdio grammar names `"<path"` and
+    /// `">path"`; inside backticks they stay code, not inline HTML.
+    #[test]
+    fn stdio_grammar_is_code_not_html() -> Result<(), Box<dyn std::error::Error>> {
+        let view = builtin_doc_view("spawnArgv").ok_or("builtin documentation missing")?;
+        assert!(!renders_html(&view.summary), "{}", view.summary);
+        for param in &view.params {
             assert!(
-                !pulldown_cmark::Parser::new(&view.summary).any(|event| matches!(
-                    event,
-                    pulldown_cmark::Event::Html(_) | pulldown_cmark::Event::InlineHtml(_)
-                )),
+                !renders_html(&param.description),
                 "{}: {}",
-                name,
-                view.summary
+                param.name,
+                param.description
+            );
+        }
+        let stdio = view
+            .params
+            .iter()
+            .find(|param| param.name == "stdio")
+            .ok_or("stdio parameter missing")?;
+        for mode in ["`\"pipe\"`", "`\"null\"`", "`\"<path\"`", "`\">path\"`"] {
+            assert!(
+                stdio.description.contains(mode),
+                "{mode} missing from {}",
+                stdio.description
             );
         }
         Ok(())

@@ -69,7 +69,7 @@ pub fn plain(path: &Path) -> PathBuf {
 
 /// The folder a project's discipline checkers, their builds and their answers live in.
 #[must_use]
-pub fn discipline_cache(project: &Path) -> PathBuf {
+pub(crate) fn discipline_cache(project: &Path) -> PathBuf {
     project.join(".osprey").join("cache").join("disciplines")
 }
 

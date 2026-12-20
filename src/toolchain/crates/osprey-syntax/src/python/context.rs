@@ -78,10 +78,6 @@ pub(super) fn unit() -> Expr {
     }
 }
 
-pub(super) fn apply(function: Expr, arguments: Vec<Expr>) -> Expr {
-    Expr::call(function, arguments)
-}
-
 impl<'s> Lowerer<'s> {
     pub(super) fn new(source: &'s str) -> Self {
         Self {

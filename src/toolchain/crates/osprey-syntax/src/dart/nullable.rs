@@ -258,7 +258,35 @@ const RAISE_PATH: [&str; 3] = ["dart_core", "Errors", "raise"];
 const CORE_SOURCE: &str = "namespace dart_core;\n\nmodule Errors {\n    \
     export effect DartThrow {\n        control abort raise: fn(any) -> never\n    }\n    \
     export fn raise<T>(value: any) -> T !DartThrow = perform DartThrow.raise(value)\n    \
-    export fn unfilled<T>() -> T !DartThrow = raise(\"Dart flavor: an unfilled member slot was read\")\n}\n";
+    export fn unfilled<T>() -> T !DartThrow = raise(\"Dart flavor: an unfilled member slot was read\")\n";
+
+/// The fixed messages of the faults the lowering inserts. Each is written
+/// once, in `dart_core::Errors` as `message<i>()`, so the user's file never
+/// carries the compiler's own literal (#744).
+const FAULTS: [&str; 12] = [
+    "unreachable: every path returned",
+    "Failed assertion",
+    "Negative shift count",
+    NULL_CHECK_MESSAGE,
+    "type cast failed",
+    "Invalid mutable object handle",
+    "Bad state: No element",
+    "RangeError: index out of range",
+    "RangeError: list is empty",
+    "List index out of range",
+    "FormatException: Invalid radix-10 number",
+    super::numbers::NOT_FINITE,
+];
+
+/// [`CORE_SOURCE`] with one `message<i>()` function per [`FAULTS`] message.
+fn errors_module_source() -> String {
+    let faults: Vec<String> = FAULTS
+        .iter()
+        .enumerate()
+        .map(|(index, message)| format!("    export fn message{index}() -> string = {message:?}\n"))
+        .collect();
+    format!("{CORE_SOURCE}{}}}\n", faults.concat())
+}
 
 /// `Some(value)` for an `Object?` slot: `dartSomeAny` erases the payload to
 /// `any` at its parameter, so it arrives reified ([TYPE-ANY-REIFIED]).
@@ -281,7 +309,27 @@ const ERROR_HANDLER_COLUMN: u32 = 200_000;
 
 /// Throw the string `message`.
 pub(super) fn raise_error(message: &str) -> Expr {
-    raise_string(Expr::Str(message.to_owned()))
+    raise_string(message_expr(message))
+}
+
+/// A fault message: a call to its `dart_core::Errors::message<i>()` when it
+/// is one of [`FAULTS`], else the literal.
+fn message_expr(message: &str) -> Expr {
+    FAULTS
+        .iter()
+        .position(|fault| *fault == message)
+        .map_or_else(
+            || Expr::Str(message.to_owned()),
+            |index| Expr::Call {
+                function: Box::new(Expr::Path(osprey_ast::SymbolPath::new([
+                    RAISE_PATH[0].to_owned(),
+                    RAISE_PATH[1].to_owned(),
+                    format!("message{index}"),
+                ]))),
+                arguments: Vec::new(),
+                named_arguments: Vec::new(),
+            },
+        )
 }
 
 /// `throw value`, for a value of any type.
@@ -312,7 +360,9 @@ impl Lowerer<'_> {
     /// An interpolated expression: a nullable one shows its value or `null`,
     /// as Dart's `toString` does, never the `Result` that carries it.
     pub(super) fn lower_shown(&mut self, expr: &DartExpr) -> Expr {
-        let hint = self.expression_type_hint(expr);
+        let hint = self
+            .expression_type_hint(expr)
+            .map(|ty| super::lower::awaited(&ty).clone());
         let nullable = matches!(hint, Some(DartType::Nullable(_)));
         let is_uri = matches!(
             hint.as_ref().map(DartType::non_nullable),
@@ -326,6 +376,12 @@ impl Lowerer<'_> {
                 Some(DartType::Named { name, .. })
                     if !matches!(name.as_str(), "String" | "string" | "int" | "double" | "num" | "float" | "bool" | "Object" | "dynamic")
             );
+        if needs_show
+            && let Some(ty) = hint.as_ref()
+            && let Some(shown) = self.dart_show(expr, ty)
+        {
+            return shown;
+        }
         let lowered = self.lower_expr(expr);
         if is_uri && !nullable && self.project.is_some() {
             return Expr::Call {
@@ -389,7 +445,7 @@ fn checked(
         Some((ty, pos)) => fit_payload(payload, ty, *pos),
         None => payload,
     };
-    let absent = raise_typed_string(Expr::Str(message.to_owned()), ty);
+    let absent = raise_typed_string(message_expr(message), ty);
     matcher(value, binder, payload, absent)
 }
 
@@ -449,7 +505,7 @@ pub(super) fn install_throw_effect(
     if entry.is_some() {
         install_uncaught_handler(&mut output.program.statements, entry_library);
     }
-    let core = crate::parse_program_with_flavor(CORE_SOURCE, crate::Flavor::Default);
+    let core = crate::parse_program_with_flavor(&errors_module_source(), crate::Flavor::Default);
     output.program.statements.extend(core.program.statements);
 }
 

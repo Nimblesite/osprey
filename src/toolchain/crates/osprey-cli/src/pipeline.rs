@@ -163,7 +163,7 @@ pub(crate) fn report_type_errors(
     warnings: Warnings,
     memory: &str,
 ) -> usize {
-    match osprey_types::check_and_publish(input.program(), &[]) {
+    match osprey_types::check_and_publish(input.program()) {
         Ok(checked) => report_warnings(input, warnings, memory, Some(&checked)),
         Err(errors) => {
             let count = report_errors(&errors, input);
@@ -176,7 +176,7 @@ pub(crate) fn report_type_errors(
 /// lowered program and published types so codegen reuses this solve instead of
 /// re-running the whole-program check.
 fn gate(cli: &Cli, input: &CompilationInput) -> Result<osprey_types::CheckedProgram, ExitCode> {
-    let checked = osprey_types::check_and_publish(input.program(), &[]).map_err(|errors| {
+    let checked = osprey_types::check_and_publish(input.program()).map_err(|errors| {
         let _ = report_errors(&errors, input);
         ExitCode::FAILURE
     });

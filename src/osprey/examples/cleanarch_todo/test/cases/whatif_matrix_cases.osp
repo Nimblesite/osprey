@@ -1,0 +1,411 @@
+// What-if equivalence matrices ([EXAMPLE-CLEANARCH-INV-ONESHOT], [EXAMPLE-CLEANARCH-INV-TESTS]).
+// Each probe case must answer exactly what an independent run of the same
+// request would answer: every permutation goes once through a what-if probe
+// and once per case through the plain pipeline, and the two must agree, case
+// by case. Each probe must also leave the seeded rows and no event behind.
+
+namespace todo;
+
+
+/// The seeded stores every matrix crosses: empty, one row each, the usual
+/// pair, and a wider store whose ids and titles are out of order.
+fn mxStores() = [
+    TodoHarness::empty(),
+    TodoHarness::milkStore(false),
+    TodoHarness::pair(),
+    TodoHarness::seeded(
+        TodoHarness::listsIn(1, ["Zoo", "Alpha", "Mid", "Shopping", "Beta"], ["#E05C4D", "#D98B2B", "#4CAF50", "#26A69A", "#5C6BC0"]),
+        [
+            TodoHarness::seedItem(1, 1, "Yak", true),
+            TodoHarness::seedItem(2, 1, "Ant", false),
+            TodoHarness::seedItem(3, 2, "Milk", false),
+            TodoHarness::seedItem(4, 3, "Owl", true),
+            TodoHarness::seedItem(5, 4, "Bread", false),
+            TodoHarness::seedItem(6, 4, "Cheese", false),
+            TodoHarness::seedItem(7, 5, "Kiwi", false),
+            TodoHarness::seedItem(8, 5, "Fig", true),
+            TodoHarness::seedItem(9, 1, "Emu", false)
+        ])
+]
+
+/// Every request kind, with present and missing ids, valid and invalid
+/// titles, a flip each way and an access-guarded query and command.
+fn mxRequests() = [
+    GetTodos,
+    PurgeTodoLists,
+    newList("Travel", ""),
+    newList("", "#nope"),
+    newList("Shopping", "#4CAF50"),
+    editList(1, "Renamed", ""),
+    editList(1, "Shopping", "#E05C4D"),
+    editList(7, "Ghost", ""),
+    dropList(1),
+    dropList(7),
+    newItem(1, "Eggs"),
+    newItem(1, ""),
+    editItem(1, "Milk", true),
+    editItem(1, "Milk", false),
+    editItem(7, "Ghost", true),
+    itemDetail(1, 1, 2, "soon"),
+    itemDetail(7, 1, 9, ""),
+    dropItem(1),
+    dropItem(7),
+    itemQuery(1, 1, 10),
+    itemQuery(9, 3, 2)
+]
+
+/// What an independent run of `ask` answers for `principal` over `store`.
+fn mxAlone(principal, store, ask) = TodoHarness::request(principal, 1, store, ask).settled
+
+fn mxAuthzProbe(principal, store, ask) = TodoHarness::probed(principal, store, WhoMayRun { request: ask })
+fn mxAdminProbe(store, question) = TodoHarness::probed(TodoHarness::admin(), store, question)
+
+/// Two values render alike. `structuralEquals` does not decide a `Result`, and
+/// every answer here is one, so the matrix compares renderings as `expect`
+/// does ([TESTING-EQUALITY]).
+fn mxSame(left, right) = toString(left) == toString(right)
+
+/// What branch `at` of `probe` answered. A branch that never answered is a
+/// fault no request gives, so it agrees with nothing. A nested
+/// `Success { value: Success { .. } }` pattern does not compile yet, so the
+/// matrix reads one level at a time.
+fn mxAnswer(probe, at) = listGet(probe.settled, at) ?: missingRow("branch", at)
+
+/// How branch `at` of `probe` renders.
+fn mxBranch(probe, at) = toString(mxAnswer(probe, at))
+
+/// Branch `at` of `probe` is exactly the independent answer.
+fn mxAgrees(probe, at, alone) = mxBranch(probe, at) == toString(alone)
+
+/// Every branch of `probe` is the independent run of its entry in `asks`.
+fn mxAgreesAll(probe, store, asks) = mapList(range(0, length(asks)) |> toList, fn(at) =>
+    mxAgrees(probe, at, mxAlone(TodoHarness::admin(), store, listGet(asks, at) ?: GetTodos)))
+
+/// Branch `at` refused an anonymous caller.
+fn mxUnauthorized(probe, at) = match mxAnswer(probe, at) {
+    Error { message: Unauthorized } => true
+    Error { message: ValidationFault _ | Forbidden _ | NotFound _ | Conflict _ } | Success { value: _ } => false
+}
+
+/// Branch `at` was forbidden for `reason`.
+fn mxForbidden(probe, at, reason) = match mxAnswer(probe, at) {
+    Error { message: Forbidden { why } } => why == reason
+    Error { message: ValidationFault _ | Unauthorized | NotFound _ | Conflict _ } | Success { value: _ } => false
+}
+
+/// Branch `at` purged `count` lists.
+fn mxPurged(probe, at, count) = match mxAnswer(probe, at) {
+    Success { value: Purged { count: purged } } => purged == count
+    Success { value: _ } | Error { message: _ } => false
+}
+
+/// [EXAMPLE-CLEANARCH-INV-ONESHOT] one answer per case, `readings` clock
+/// readings, and no case kept a write or an event.
+fn mxTraceless(probe, store, branches, readings) = [
+    length(probe.settled) == branches,
+    probe.readings == readings,
+    mxSame(probe.lists, store.lists),
+    mxSame(probe.items, store.items),
+    length(probe.events) == 0
+]
+
+/// The authorization probe of `ask` over `store`, against an independent run
+/// per principal, from every starting principal.
+fn mxAuthzChecks(store, ask) = {
+    let principals = [TodoHarness::anonymous(), TodoHarness::user(), TodoHarness::admin()]
+    foldList(principals, [], fn(all, start) => {
+        let probe = mxAuthzProbe(start, store, ask)
+        let agreement = mapList([0, 1, 2], fn(at) =>
+            mxAgrees(probe, at, mxAlone(listGet(principals, at) ?: TodoHarness::anonymous(), store, ask)))
+        listConcat(all, listConcat(mxTraceless(probe, store, 3, 7), agreement))
+    })
+}
+
+/// A list title and colour as each candidate fix rewrites them.
+fn mxListFixes(title, colour) = [
+    newList(title, colour),
+    newList(trim(title), colour),
+    newList(take(title, 200), colour),
+    newList(title, "")
+]
+
+/// An item title as each candidate fix rewrites it; the colour fix leaves an
+/// item as sent.
+fn mxItemFixes(title) = [
+    newItem(1, title),
+    newItem(1, trim(title)),
+    newItem(1, take(title, 200)),
+    newItem(1, title)
+]
+
+/// The probe of `question` over `store`: four branches, nine readings, every
+/// branch an independent run of its entry in `asks`, and `catalogue` four long.
+fn mxProbeChecks(store, question, asks, catalogue) = {
+    let probe = mxAdminProbe(store, question)
+    listConcat(mxTraceless(probe, store, 4, 9), listConcat(mxAgreesAll(probe, store, asks), [length(catalogue) == 4]))
+}
+
+/// The fix probe of the first of `fixes` over `store`, against an
+/// independent run of every fixed request.
+fn mxFixChecks(store, fixes) = mxProbeChecks(store, WhichFixesWork { request: listGet(fixes, 0) ?: GetTodos }, fixes, TodoProbe::fixes())
+
+/// A title of `size` y characters.
+fn mxWide(size) = retryWideTitle(size, "y")
+
+/// Titles at and around every validation boundary.
+fn mxTitles() = [
+    "Travel",
+    "  Travel  ",
+    "",
+    "   ",
+    "\tTabbed\t",
+    "Shopping",
+    "  Shopping",
+    mxWide(199),
+    mxWide(200),
+    mxWide(201),
+    mxWide(250),
+    "  " + mxWide(199) + "  ",
+    "  " + mxWide(200) + "  ",
+    mxWide(198) + "    "
+]
+
+/// Colours: blank, whitespace, every supported code's neighbours and fakes.
+fn mxColours() = ["", "   ", "#4CAF50", "#AB47BC", "#78909C", "#ab47bc", "#HotPink", "red"]
+
+/// One store of `count` items in list 1, titled out of order, beside three
+/// items of list 2.
+fn mxPagedStore(count) = Seeds {
+    lists: authzTwoLists(),
+    items: listConcat(
+        mapList(range(0, count) |> toList, fn(i) =>
+            TodoHarness::seedItem(satAdd(i, 1), 1, "T${toString(satMul(satSub(count, i), 7) % 101)}-${toString(i)}", i % 3 == 0)),
+        mapList([0, 1, 2], fn(i) => TodoHarness::seedItem(satAdd(count, satAdd(i, 1)), 2, "L2-${toString(i)}", false)))
+}
+
+/// The page query each plan branch reads, in `shapes()` order.
+fn mxShaped(listId) = [
+    itemQuery(listId, 1, 5),
+    itemQuery(listId, 2, 5),
+    itemQuery(listId, 1, 10),
+    itemQuery(listId, 1, 50)
+]
+
+/// The plan probe of `listId` over `store`, against an independent query per shape.
+fn mxPlanChecks(store, listId) = mxProbeChecks(store, PagePlan { listId: listId }, mxShaped(listId), TodoProbe::shapes())
+
+/// Every (store, request) pair's checks, folded into one list in that order.
+fn mxOverStores(checks) = mxOver(mxRequests(), checks)
+
+/// Every (store, title) pair's checks, folded into one list in that order.
+fn mxOverTitles(checks) = mxOver(mxTitles(), checks)
+
+fn mxOver(inputs, checks) = foldList(mxStores(), [], fn(all, store) =>
+    foldList(inputs, all, fn(more, input) => listConcat(more, checks(store, input))))
+
+/// Whether no candidate fix rewrites `ask`, so every fix branch answers alike.
+fn mxUnrewritten(ask) = match ask {
+    CreateList _ | UpdateList _ | CreateItem _ | UpdateItem _ => false
+    _ => true
+}
+
+/// `value` held within 0 and `high`.
+fn mxClamp(value, high) = if value < 0 { 0 } else { if value > high { high } else { value } }
+
+/// Each branch answered alike.
+fn mxAlike(answers) = match answers {
+    [first, ...rest] => foldList(rest, true, fn(same, each) => same && mxSame(each, first))
+    [] => false
+}
+
+/// `store` after each of `rivals` committed first: a rival takes the next
+/// list id and the default colour ([EXAMPLE-CLEANARCH-INV-ONESHOT]).
+fn mxRivalled(store, rivals) = Seeds {
+    lists: foldList(rivals, store.lists, fn(lists, title) =>
+        listAppend(lists, TodoHarness::seedList(satAdd(length(lists), 1), title, "#78909C"))),
+    items: store.items
+}
+
+/// Whether `ask` commits over `store`: only a commit lets a rival land.
+fn mxCommits(store, ask) = match mxAlone(TodoHarness::admin(), store, ask) {
+    Success _ => true
+    Error { message: _ } => false
+}
+
+/// Rival queues below the retry limit, duplicates included: a queue, so
+/// each queued rival wins exactly one commit.
+fn mxRivalQueues() = [[], ["R1"], ["R1", "R2"], ["Dup", "Dup"], ["R2", "R1"]]
+
+/// A contested `ask` against an independent run over the store its rivals
+/// leave: the same answer, rows and events, and the same readings.
+fn mxRetryChecks(store, ask, rivals) = {
+    let fought = TodoHarness::contested(rivals, store, ask)
+    let landed = match mxCommits(store, ask) {
+        true => mxRivalled(store, rivals)
+        false => store
+    }
+    let alone = TodoHarness::rowsAfter(TodoHarness::admin(), 1, landed, ask)
+    [
+        mxSame(fought.settled, alone.settled),
+        mxSame(fought.lists, alone.lists),
+        mxSame(fought.items, alone.items),
+        mxSame(fought.events, alone.events),
+        fought.readings == 3
+    ]
+}
+
+/// Assert `checks` holds exactly `count` checks and none fails ([TESTING-EQUALITY]).
+fn mxReported(count, label, checks) = {
+    expect(length(checks), count)
+    TodoHarness::holds(label, checks)
+}
+
+/// Three rivals exhaust the retries: the third conflict answers, all three
+/// rivals landed, and no write or event of the request survives.
+fn mxExhaustedChecks(store, ask) = {
+    let rivals = ["R1", "R2", "R3"]
+    let fought = TodoHarness::contested(rivals, store, ask)
+    let outcome = match mxCommits(store, ask) {
+        true => [
+            contains(retryWhy(fought.settled), "attempt 3:"),
+            mxSame(fought.lists, mxRivalled(store, rivals).lists)
+        ]
+        false => [
+            mxSame(fought.settled, mxAlone(TodoHarness::admin(), store, ask)),
+            mxSame(fought.lists, store.lists)
+        ]
+    }
+    listConcat(outcome, [mxSame(fought.items, store.items), length(fought.events) == 0, fought.readings == 3])
+}
+
+module WhatIfMatrixCases {
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]:
+    /// 21 requests x 4 stores x 5 rival queues, duplicates included. Each
+    /// retried request is exactly an independent run after its rivals
+    /// committed: 420 x 5 = 2100 assertions.
+    export fn retriesMatchIndependentRunsCase() = {
+        let checks = mxOverStores(fn(store, ask) =>
+            foldList(mxRivalQueues(), [], fn(rest, rivals) => listConcat(rest, mxRetryChecks(store, ask, rivals))))
+        mxReported(2100, "every retried request is an independent run after its rivals", checks)
+    }
+
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]: three rivals beat every attempt
+    /// of every request over every store: 84 x 5 = 420 assertions.
+    export fn exhaustedRetriesKeepNothingCase() = {
+        let checks = mxOverStores(mxExhaustedChecks)
+        mxReported(420, "an exhausted retry keeps only the rivals", checks)
+    }
+
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]:
+    /// 21 requests x 4 stores x 3 starting principals. Every branch answers
+    /// what that principal alone would get, the start principal changes
+    /// nothing, and no probe keeps a row or an event: 21 x 4 x 3 x 8 = 2016.
+    export fn authzBranchesMatchIndependentRunsCase() = {
+        let checks = mxOverStores(mxAuthzChecks)
+        mxReported(2016, "every authorization branch is an independent run", checks)
+    }
+
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]: the answers do not depend on who
+    /// started the request, for every request over every store (84 x 3).
+    export fn authzIgnoresTheStartingPrincipalCase() = {
+        let checks = mxOverStores(fn(store, ask) => {
+            let anonymous = mxAuthzProbe(TodoHarness::anonymous(), store, ask)
+            let member = mxAuthzProbe(TodoHarness::user(), store, ask)
+            let admin = mxAuthzProbe(TodoHarness::admin(), store, ask)
+            [
+                mxSame(anonymous.settled, member.settled),
+                mxSame(member.settled, admin.settled),
+                anonymous.readings == admin.readings
+            ]
+        })
+        mxReported(252, "the starting principal never changes a branch", checks)
+    }
+
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]: the guarded requests answer each
+    /// principal by the first rule it breaks, over every store.
+    export fn authzGuardsEveryStoreCase() = {
+        let checks = foldList(mxStores(), [], fn(all, store) => {
+            let reads = mxAuthzProbe(TodoHarness::admin(), store, GetTodos)
+            let purge = mxAuthzProbe(TodoHarness::admin(), store, PurgeTodoLists)
+            listConcat(all, [
+                mxUnauthorized(reads, 0),
+                mxBranch(reads, 1) == mxBranch(reads, 2),
+                mxUnauthorized(purge, 0),
+                mxForbidden(purge, 1, "not in role"),
+                mxPurged(purge, 2, length(store.lists)),
+                mxSame(purge.lists, store.lists),
+                mxSame(purge.items, store.items),
+                purge.readings == 7,
+                reads.readings == 7,
+                length(purge.events) == 0
+            ])
+        })
+        mxReported(40, "access rules answer each principal over every store", checks)
+    }
+
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]: 14 titles x 8
+    /// colours x 4 stores. Each fix branch is exactly an independent create
+    /// of the fixed list: 448 probes x 10 = 4480 assertions.
+    export fn listFixBranchesMatchIndependentRunsCase() = {
+        let checks = mxOverTitles(fn(store, title) =>
+            foldList(mxColours(), [], fn(rest, colour) => listConcat(rest, mxFixChecks(store, mxListFixes(title, colour)))))
+        mxReported(4480, "every list fix branch is an independent run", checks)
+    }
+
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]: 14 titles x 4 stores for items,
+    /// where the colour fix answers as sent: 56 x 11 = 616 assertions.
+    export fn itemFixBranchesMatchIndependentRunsCase() = {
+        let checks = mxOverTitles(fn(store, title) => {
+            let fixes = mxItemFixes(title)
+            let probe = mxAdminProbe(store, WhichFixesWork { request: listGet(fixes, 0) ?: GetTodos })
+            listConcat(mxFixChecks(store, fixes), [mxBranch(probe, 0) == mxBranch(probe, 3)])
+        })
+        mxReported(616, "every item fix branch is an independent run", checks)
+    }
+
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]: a request no fix rewrites
+    /// answers alike in all four branches, over every store (21 x 4 x 7).
+    export fn untouchedRequestsAnswerAlikeCase() = {
+        let checks = mxOverStores(fn(store, ask) => {
+            let probe = mxAdminProbe(store, WhichFixesWork { request: ask })
+            let alone = mxAlone(TodoHarness::admin(), store, ask)
+            listConcat(mxTraceless(probe, store, 4, 9), [
+                mxAgrees(probe, 0, alone),
+                !mxUnrewritten(ask) || mxAlike(probe.settled)
+            ])
+        })
+        mxReported(588, "a request no fix rewrites answers alike", checks)
+    }
+
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]: 13 item counts
+    /// x 3 list ids. Every shape's branch is exactly an independent page
+    /// query: 39 probes x 10 = 390 assertions.
+    export fn planBranchesMatchIndependentQueriesCase() = {
+        let checks = foldList([0, 1, 2, 4, 5, 6, 9, 10, 11, 49, 50, 51, 60], [], fn(all, count) =>
+            foldList([1, 2, 9], all, fn(more, listId) => listConcat(more, mxPlanChecks(mxPagedStore(count), listId))))
+        mxReported(390, "every plan branch is an independent page query", checks)
+    }
+
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]: every plan branch reports the
+    /// whole list's count and the page flags its shape implies.
+    export fn planFlagsFollowEveryShapeCase() = {
+        let checks = foldList([0, 1, 4, 5, 6, 10, 11, 50, 51], [], fn(all, count) => {
+            let store = mxPagedStore(count)
+            let probe = mxAdminProbe(store, PagePlan { listId: 1 })
+            listConcat(all, mapList([[1, 5, 0], [2, 5, 1], [1, 10, 2], [1, 50, 3]], fn(shape) => {
+                let number = listGet(shape, 0) ?: 0
+                let size = listGet(shape, 1) ?: 0
+                let at = listGet(shape, 2) ?: 0
+                match mxAnswer(probe, at) {
+                    Success { value: ItemsPageView { rows, totalCount, hasPrevious, hasNext } } =>
+                        totalCount == count
+                            && hasPrevious == (number > 1)
+                            && hasNext == (satMul(number, size) < count)
+                            && length(rows) == mxClamp(satSub(count, satMul(satSub(number, 1), size)), size)
+                    Success { value: _ } | Error { message: _ } => false
+                }
+            }))
+        })
+        mxReported(36, "every page reports its count and flags", checks)
+    }
+}

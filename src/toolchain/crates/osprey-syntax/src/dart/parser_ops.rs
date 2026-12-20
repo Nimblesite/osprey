@@ -95,7 +95,17 @@ impl Parser {
                 };
                 Some(self.parse_list_literal(pos, Some(ty)))
             }
-            (TokenKind::LBrace, 2) => Some(self.parse_map_literal()),
+            (TokenKind::LBrace, 2) => Some(match self.parse_map_literal() {
+                DartExpr::Map(entries, _) => DartExpr::Map(
+                    entries,
+                    Some(DartType::Named {
+                        name: "Map".into(),
+                        args,
+                        pos,
+                    }),
+                ),
+                other => other,
+            }),
             (TokenKind::LBrace, 1) => {
                 let ty = DartType::Named {
                     name: "List".into(),

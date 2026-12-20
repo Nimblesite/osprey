@@ -205,6 +205,17 @@ class Tally {
 }
 final Tally tally = Tally();
 void hitTally() { tally.hit(); }
+class Ticker {
+  final int every;
+  final void Function()? onTick;
+  Ticker(this.every, this.onTick) {
+    tally.hit();
+  }
+  Ticker.counted(this.every, this.onTick) {
+    tally.hit();
+    shared += every;
+  }
+}
 ",
     )?;
     fs::write(dir.join("lib/barrel.dart"), "export 'state.dart';\n")?;
@@ -221,10 +232,15 @@ void main() {
   tally.hit();
   hitTally();
   print(tally.hits);
+  final a = Ticker(2, () { hitTally(); });
+  final b = Ticker.counted(5, () { bumpShared(100); });
+  a.onTick?.call();
+  b.onTick?.call();
+  print('${tally.hits} $shared ${a.every + b.every}');
 }
 ",
     )?;
-    assert_prints(&dir, "30 17\n3")?;
+    assert_prints(&dir, "30 17\n3\n6 122 7")?;
     drop(fs::remove_dir_all(&dir));
     Ok(())
 }

@@ -213,14 +213,26 @@ pub(in crate::effect_rows) fn extern_callable_value(
             ..Value::default()
         });
     }
-    (params.iter().all(scalar_type) && scalar_type(ret)).then(|| {
+    let is_data_value = |ty: &crate::ty::Type| {
+        scalar_type(ty)
+            || matches!(
+                ty,
+                crate::ty::Type::Con { name, args }
+                    if args.is_empty() && analyzer.instances.data_types.is_data_record(name)
+            )
+    };
+    (params.iter().all(is_data_value) && is_data_value(ret)).then(|| {
         Value::from_callable(Callable::Known(Box::new(KnownCallable {
             parameters: parameters.clone(),
             summary: Summary {
                 diverges,
                 ..Summary::default()
             },
-            returned: value_shapes::value_shape(ret).map(Box::new),
+            returned: value_shapes::value_shape(ret)
+                .or_else(|| {
+                    crate::effect_rows::data_shapes::data_shape(ret, &analyzer.instances.data_types)
+                })
+                .map(Box::new),
         })))
     })
 }

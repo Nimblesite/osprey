@@ -236,20 +236,21 @@ static int64_t ws_spawn_sleeper_tree(const char *exe) {
   return id;
 }
 
-// [BUILTIN-PROCESS-KILL] one kill, or [BUILTIN-PROCESS-RELEASE] releasing the
-// running tree, ends all three well inside the sleep and reports -1 once. A
-// killed handle stays Success to kill again; a released one is dead.
+// [BUILTIN-PROCESS-KILL] [BUILTIN-PROCESS-STATUS] one kill, or
+// [BUILTIN-PROCESS-RELEASE] releasing the running tree, ends all three well
+// inside the sleep and reports -9 once. A killed handle stays Success to kill
+// again and keeps -9; a released one is dead (-1).
 static void t_win_end_the_whole_tree(const char *exe, int release) {
   int64_t id = ws_spawn_sleeper_tree(exe);
   ULONGLONG started = GetTickCount64();
   if (release)
     cleanup_process(id);
   else
-    assert(kill_process(id) == 0 && await_process(id) == -1);
+    assert(kill_process(id) == 0 && await_process(id) == -9);
   assert(GetTickCount64() - started < 10000);
   assert(ws_job_active(ws_observed_job) == 0);
-  assert(ws_exit_events == 1 && ws_exit_code == -1);
-  assert(kill_process(id) == (release ? -1 : 0) && await_process(id) == -1);
+  assert(ws_exit_events == 1 && ws_exit_code == -9);
+  assert(kill_process(id) == (release ? -1 : 0) && await_process(id) == (release ? -1 : -9));
   cleanup_process(id);
   assert(kill_process(id) == -1);
   CloseHandle(ws_observed_job);

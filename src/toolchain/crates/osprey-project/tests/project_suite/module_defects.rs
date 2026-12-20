@@ -197,7 +197,7 @@ fn alias_expansion_preserves_contract_annotations() -> Result<(), String> {
         ),
     ] {
         let assembled = checked_project(flavor, source)?;
-        let warnings = osprey_types::redundant_annotations(&assembled.program);
+        let warnings = osprey_types::redundant_annotation_sites_for(&assembled.program, |_| true, &|_| false);
         assert!(warnings.is_empty(), "{flavor:?}: {warnings:?}");
     }
     for (flavor, source, expected_lines) in [
@@ -213,7 +213,7 @@ fn alias_expansion_preserves_contract_annotations() -> Result<(), String> {
         ),
     ] {
         let assembled = checked_project(flavor, source)?;
-        let sites = osprey_types::redundant_annotation_sites(&assembled.program);
+        let sites = osprey_types::redundant_annotation_sites_for(&assembled.program, |_| true, &|_| false);
         let lines: Vec<_> = sites
             .iter()
             .filter_map(|site| {

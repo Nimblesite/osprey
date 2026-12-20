@@ -522,9 +522,12 @@ impl Lowerer<'_> {
                         .iter()
                         .map(|f| TypeField {
                             name: f.name.clone(),
-                            ty: inferred_field_type(f)
-                                .as_ref()
-                                .map_or_else(|| "any".to_owned(), |t| self.type_string(t)),
+                            ty: super::late_fields::slot_type(
+                                super::late_fields::is_late_slot(class, f),
+                                inferred_field_type(f),
+                            )
+                            .as_ref()
+                            .map_or_else(|| "any".to_owned(), |t| self.type_string(t)),
                             constraint: None,
                             effects: None,
                         })
@@ -654,7 +657,7 @@ impl Lowerer<'_> {
         super::lower_forms::single_field_ctor(&class.name, HANDLE_FIELD, id_expr)
     }
 
-    pub(super) fn lower_mutable_named_ctor_body(
+    pub(super) fn lower_mutable_ctor_body(
         &mut self,
         class: &DartClass,
         ctor: &super::ast::DartCtor,
@@ -731,8 +734,10 @@ impl Lowerer<'_> {
             && let Some(factory_body) = &c.body
         {
             self.lower_fn_body(factory_body, false)
+        } else if let Some(c) = ctor {
+            self.lower_mutable_ctor_body(class, c)
         } else {
-            self.build_alloc_handle(class, eff, fields_name, instance_fields, ctor)
+            self.build_alloc_handle(class, eff, fields_name, instance_fields, None)
         };
         self.bindings = prev_bindings;
         Stmt::Function {
@@ -839,6 +844,7 @@ impl Lowerer<'_> {
         out: &mut Vec<Stmt>,
     ) {
         let field_ty = inferred_field_type(field);
+        let late = super::late_fields::is_late_slot(class, field);
         let this_id = super::lower_forms::field_access_ident("this", HANDLE_FIELD);
         let mut getter = super::lower_forms::plain_fn(
             accessor(&class.name, GET, &field.name),
@@ -848,13 +854,17 @@ impl Lowerer<'_> {
                 Some(TypeExpr::named(&class.name)),
             )],
             field_ty.as_ref().map(|t| self.lower_type(t)),
-            Expr::FieldAccess {
-                target: Box::new(positional_call(
-                    &store_reader_name(&class.name),
-                    vec![this_id.clone()],
-                )),
-                field: field.name.clone(),
-            },
+            super::late_fields::read(
+                late,
+                Expr::FieldAccess {
+                    target: Box::new(positional_call(
+                        &store_reader_name(&class.name),
+                        vec![this_id.clone()],
+                    )),
+                    field: field.name.clone(),
+                },
+                &field.name,
+            ),
             Some(field.pos),
         );
         if let Stmt::Function { doc, .. } = &mut getter {
@@ -873,7 +883,7 @@ impl Lowerer<'_> {
                 inline_constraint: false,
             }),
             &field.name,
-            &Expr::Identifier("value".to_owned()),
+            &super::late_fields::write(late, Expr::Identifier("value".to_owned())),
             all_fields,
             eff,
             fields_name,
@@ -885,16 +895,7 @@ impl Lowerer<'_> {
             .and_then(super::stdlib_methods::list_element_of)
         {
             let add_write_pos = self.next_synth_pos(field.pos);
-            let appended = positional_call(
-                "listAppend",
-                vec![
-                    Expr::FieldAccess {
-                        target: Box::new(Expr::Identifier("__cur".to_owned())),
-                        field: field.name.clone(),
-                    },
-                    Expr::Identifier("item".to_owned()),
-                ],
-            );
+            let appended = super::late_fields::appended(late, &field.name);
             out.push(Self::build_update_fn(
                 class,
                 accessor(&class.name, "dartAdd", &field.name),
@@ -917,7 +918,7 @@ impl Lowerer<'_> {
                 all_fields,
                 eff,
                 fields_name,
-                &Expr::List(Vec::new(), Some(field.pos)),
+                &super::late_fields::write(late, Expr::List(Vec::new(), Some(field.pos))),
                 out,
             );
         } else if matches!(
@@ -931,7 +932,7 @@ impl Lowerer<'_> {
                 all_fields,
                 eff,
                 fields_name,
-                &Expr::Map(Vec::new()),
+                &super::late_fields::write(late, Expr::Map(Vec::new())),
                 out,
             );
         }
@@ -1041,22 +1042,37 @@ impl Lowerer<'_> {
             return None;
         }
         let ctor = self.ctors.get(name)?.clone();
+        let (_, class) = self.project?.classes.get(name)?;
+        let params = class
+            .constructors
+            .iter()
+            .find(|c| c.named.is_none())
+            .map_or_else(Vec::new, |c| {
+                super::hierarchy::resolve_ctor_params(&c.params, &class.fields)
+            });
+        // Each argument lowers against its parameter's type, so a plain value
+        // reaches a nullable `this.x` as Dart lifts it (#743).
+        let param_type = |key: &str| {
+            params
+                .iter()
+                .find(|p| p.name == key)
+                .and_then(|p| p.ty.clone())
+        };
         let mut by_name: BTreeMap<String, Expr> = BTreeMap::new();
         let mut pos_idx = 0;
         for arg in args {
             let key = super::lower_forms::arg_key(arg, &ctor.positional, &mut pos_idx);
-            drop(by_name.insert(key, self.lower_expr(&arg.value)));
+            let value = self.lower_typed_value(&arg.value, param_type(&key).as_ref());
+            drop(by_name.insert(key, value));
         }
         for (def_name, def_expr) in &ctor.defaults {
             if !by_name.contains_key(def_name) {
-                drop(by_name.insert(def_name.clone(), self.lower_expr(def_expr)));
+                let value = self.lower_typed_value(def_expr, param_type(def_name).as_ref());
+                drop(by_name.insert(def_name.clone(), value));
             }
         }
-        let (_, class) = self.project?.classes.get(name)?;
-        let unnamed = class.constructors.iter().find(|c| c.named.is_none());
-        let ordered: Vec<Expr> = unnamed
-            .into_iter()
-            .flat_map(|c| &c.params)
+        let ordered: Vec<Expr> = params
+            .iter()
             .filter_map(|p| by_name.remove(&p.name))
             .collect();
         Some(Expr::Call {
@@ -1088,7 +1104,7 @@ impl Lowerer<'_> {
     ) -> Option<Expr> {
         let name = self.mutable_field_owner_class(target, field)?;
         let method = accessor(&name, GET, field);
-        self.record_mutable_import(&name, &method);
+        self.record_member_import(&name, &method);
         Some(Expr::MethodCall {
             target: Box::new(self.lower_expr(target)),
             method,
@@ -1097,18 +1113,22 @@ impl Lowerer<'_> {
         })
     }
 
-    pub(super) fn record_mutable_import(&mut self, class_name: &str, member: &str) {
-        let Some(ns) = self
+    pub(super) fn record_member_import(&mut self, class_name: &str, member: &str) {
+        let Some((ns, module)) = self
             .project
-            .and_then(|p| p.class_namespaces.get(class_name))
+            .and_then(|p| p.class_modules.get(class_name))
             .cloned()
         else {
             return;
         };
-        if self.library.is_some_and(|l| l.namespace() == ns) {
+        if self.namespace.as_deref() == Some(ns.as_str())
+            && self.module.as_deref() == Some(module.as_str())
+        {
             return;
         }
-        let _ = self.mutable_imports.insert((ns, member.to_owned()));
+        let _ = self
+            .member_imports
+            .insert(((ns, module), member.to_owned()));
     }
 
     /// Lower `obj.listField.add(x)` / `listField.add(x)` / `.clear()` on a mutable-store class.
@@ -1138,13 +1158,19 @@ impl Lowerer<'_> {
                 else {
                     return None;
                 };
-                if !targs.is_empty() || !self.is_mutable_class(&name) {
+                if !targs.is_empty()
+                    || !self.is_mutable_class(&name)
+                    || !self.is_list_field(&name, field)
+                {
                     return None;
                 }
                 (self.lower_expr(recv), field.as_str(), name, true)
             }
             _ => return None,
         };
+        if !self.is_list_field(&owner_class, field_name) {
+            return None;
+        }
         let lowered_args = match args {
             [first, ..] if kind == "dartAdd" => vec![self.lower_expr(&first.value)],
             _ if kind == "dartAdd" => return None,
@@ -1152,7 +1178,7 @@ impl Lowerer<'_> {
         };
         let full_method = accessor(&owner_class, kind, field_name);
         if external {
-            self.record_mutable_import(&owner_class, &full_method);
+            self.record_member_import(&owner_class, &full_method);
         }
         Some(Expr::MethodCall {
             target: Box::new(owner_expr),
@@ -1160,6 +1186,23 @@ impl Lowerer<'_> {
             arguments: lowered_args,
             named_arguments: Vec::new(),
         })
+    }
+
+    /// Whether `class` declares `field` as a `List`, so `field.add(x)` is the
+    /// collection's own `add`, not a method of the field's class (#768).
+    fn is_list_field(&self, class: &str, field: &str) -> bool {
+        self.project
+            .and_then(|p| p.classes.get(class))
+            .and_then(|(_, cls)| cls.fields.iter().find(|f| !f.is_static && f.name == field))
+            .is_some_and(|f| match &f.ty {
+                Some(ty) => matches!(ty, DartType::Named { name, .. } if name == "List"),
+                None => !matches!(
+                    &f.init,
+                    Some(DartExpr::Call { callee, .. })
+                        if matches!(callee.as_ref(), DartExpr::Ident(n)
+                            if self.project.is_some_and(|p| p.classes.contains_key(n)))
+                ),
+            })
     }
 
     pub(super) fn resolve_mutable_field_target(
@@ -1194,7 +1237,7 @@ impl Lowerer<'_> {
     ) -> Option<Expr> {
         let (owner_expr, field_name, owner_class) = self.resolve_mutable_field_target(target)?;
         let setter = accessor(&owner_class, SET, &field_name);
-        self.record_mutable_import(&owner_class, &setter);
+        self.record_member_import(&owner_class, &setter);
         let field_hint = self.expression_type_hint(target);
         Some(Expr::MethodCall {
             target: Box::new(owner_expr),
@@ -1215,8 +1258,8 @@ impl Lowerer<'_> {
         let (owner_expr, field_name, owner_class) = self.resolve_mutable_field_target(target)?;
         let getter = accessor(&owner_class, GET, &field_name);
         let setter = accessor(&owner_class, SET, &field_name);
-        self.record_mutable_import(&owner_class, &getter);
-        self.record_mutable_import(&owner_class, &setter);
+        self.record_member_import(&owner_class, &getter);
+        self.record_member_import(&owner_class, &setter);
         let recv_name = "__dart#mut_recv";
         let current = Expr::MethodCall {
             target: Box::new(Expr::Identifier(recv_name.to_owned())),

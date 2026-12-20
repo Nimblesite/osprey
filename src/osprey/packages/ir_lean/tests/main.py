@@ -7,7 +7,7 @@ externs, signature names and coverage rows. Each case is MLIR generic syntax as
 compiler's own IR, and each expectation is what the translator prints for it;
 the IR to Lean proof gates (`scripts/proof/*-ir-lean.sh`) check that output
 against Osprey's proof kernel."""
-from ir_lean import Emit, Ops, Types
+from ir_lean import Emit, Floats, Ops, Types
 from ir_lean_expected import Expected
 from xdsl import Ir
 
@@ -195,6 +195,11 @@ def constant_cases():
     expect(lean('%0 = "llvm.mlir.constant"() <{value = 7 : i64}> : () -> i64 %1 = "llvm.mlir.constant"() <{value = -3 : i64}> : () -> i64 %2 = "llvm.mlir.constant"() <{value = 0 : i32}> : () -> i32 "llvm.return"(%1) : (i64) -> ()', PAIR), accepted("0, 1", [".const 2 7", ".const 3 (-3)", ".const 4 0"], ret(3), PAIR))
     expect(lean('%0 = "llvm.mlir.constant"() <{value = 0.000000e+00 : f64}> : () -> f64 %1 = "llvm.mlir.constant"() <{value = -0.000000e+00 : f64}> : () -> f64 "llvm.return"(%a) : (i64) -> ()', PAIR), accepted("0, 1", [".const 2 0", ".const 3 (-9223372036854775808)"], ret(0), PAIR))
     expect(lean('%0 = "llvm.mlir.constant"() <{value = 1.5 : f64}> : () -> f64 "llvm.return"(%a) : (i64) -> ()', PAIR), refused(not_integer(), PAIR))
+    expect(lean('%0 = "llvm.mlir.constant"() <{value = 5.000000e+00 : f64}> : () -> f64 %1 = "llvm.mlir.constant"() <{value = 2.000000e+00 : f64}> : () -> f64 %2 = "llvm.mlir.constant"() <{value = 1.000000e+00 : f64}> : () -> f64 "llvm.return"(%a) : (i64) -> ()', PAIR), accepted("0, 1", [".const 2 4617315517961601024", ".const 3 4611686018427387904", ".const 4 4607182418800017408"], ret(0), PAIR))
+    expect(lean('%0 = "llvm.mlir.constant"() <{value = -2.000000e+00 : f64}> : () -> f64 %1 = "llvm.mlir.constant"() <{value = 1.250000e+02 : f64}> : () -> f64 %2 = "llvm.mlir.constant"() <{value = 9.007199254740991e+15 : f64}> : () -> f64 "llvm.return"(%a) : (i64) -> ()', PAIR), accepted("0, 1", [".const 2 (-4611686018427387904)", ".const 3 4638496509959077888", ".const 4 4845873199050653695"], ret(0), PAIR))
+    expect(lean('%0 = "llvm.mlir.constant"() <{value = 1.250000e+01 : f64}> : () -> f64 "llvm.return"(%a) : (i64) -> ()', PAIR), refused(not_integer(), PAIR))
+    expect(lean('%0 = "llvm.mlir.constant"() <{value = 9.007199254740992e+15 : f64}> : () -> f64 "llvm.return"(%a) : (i64) -> ()', PAIR), refused(not_integer(), PAIR))
+    expect(lean('%0 = "llvm.mlir.constant"() <{value = 1.000000e+300 : f64}> : () -> f64 "llvm.return"(%a) : (i64) -> ()', PAIR), refused(not_integer(), PAIR))
     expect(lean('%0 = "llvm.mlir.constant"() <{value = 0.0 : f32}> : () -> f32 "llvm.return"(%a) : (i64) -> ()', PAIR), refused(not_integer(), PAIR))
     expect(lean('%0 = "llvm.mlir.constant"() <{value = "x"}> : () -> i64 "llvm.return"(%a) : (i64) -> ()', PAIR), refused(not_integer(), PAIR))
     expect(lean('%0 = "llvm.mlir.constant"() <{value = "x"}> : () -> f64 "llvm.return"(%a) : (i64) -> ()', PAIR), refused(not_integer(), PAIR))
@@ -353,11 +358,28 @@ def collect_cases():
     return expect(shown(andThen(Types.collect(letters(), refuse, 0, []), lambda texts: Success(value=join(texts, " ")))), "error no b")
 
 
+def bits(text):
+    """`Floats.whole_bits` of `text` as text: the word, or `error` and the reason."""
+    match Floats.whole_bits(text):
+        case Success(value=word):
+            return f"{word}"
+        case Error(message=message):
+            return f"error {message}"
+
+
+def whole_bits_cases():
+    """Whole-number literals in every spelling read as their exact bits; every other literal is refused."""
+    words = ["5.000000e+00", "1.500000e+01", "-1.500000e+01", "3", "1.000000e+02", "1.0", "- 0.000000e+00", "0.000000e+00", "9.007199254740991e+15"]
+    expect(join(mapList(words, bits), " "), "4617315517961601024 4624633867356078080 -4598738169498697728 4613937818241073152 4636737291354636288 4607182418800017408 -9223372036854775808 0 4845873199050653695")
+    refusals = ["1.5", "1.000000e-01", "-1.000000e-01", "2.500000e-01", "1.0eX", "12345678901234567", "1.0e-20", "1.000000e+16", "abc", "9.007199254740992e+15"]
+    return forEachList(refusals, lambda text: expect(bits(text), "error a constant that is not an integer"))
+
+
 def main():
     test("binary operations translate as the proof gates check them, one outside the subset refused", binary_cases)
     test("every cast translates with its source and target types", cast_cases)
     test("every icmp predicate translates; an unknown or missing one is refused", icmp_cases)
-    test("integer, zero and address constants translate; float and aggregate constants are refused", constant_cases)
+    test("integer, zero, whole-number float and address constants translate; other float and aggregate constants are refused", constant_cases)
     test("allocation, stores, loads and address arithmetic translate, with every refusal named", memory_cases)
     test("checked arithmetic, its result fields and smax translate; malformed field reads are refused", overflow_cases)
     test("select and every modelled atomicrmw translate; other read-modify-writes are refused", select_cases)
@@ -366,4 +388,5 @@ def main():
     test("function selection, signature names and coverage rows", module_cases)
     test("the translator's parts and unreadable input", direct_cases)
     test("collect converts in order and stops at the first failure", collect_cases)
+    test("whole-number float literals read as their exact bits; every other literal is refused", whole_bits_cases)
     return test("the real xDSL reader sees the same functions, counts, signatures and declarations", oracle_cases)

@@ -414,12 +414,21 @@ main () =
     offset = 7
     escaped = keep (\x => satAdd x offset)
     shadowed = count (shadowCheck 100)
-    print "${toString okCount}|${toString badCount}|${toString (escaped 35)}|${toString shadowed}"
+    forwarded = carried (checked 3.5, \x => Success(value = x + 0.5))
+    failed = carried (checked 2000000.0, \x => Success(value = x))
+    reason = match failed
+        Error why => why
+        Success _ => "unexpected"
+    print "${toString okCount}|${toString badCount}|${toString (escaped 35)}|${toString shadowed}|${toString (forwarded ?: 0.0)}|${reason}"
     0
 "#;
     with_fixture("issue_512_clo", "clo.ospml", src, |_, file| {
         assert_ir_for(file, &["arc", "gc"], |memory, ir| {
             let body = fn_body(ir, "@viaClosure(");
+            assert!(
+                !body.contains("@checked("),
+                "#512 ({memory}) transient validation Result escaped:\n{body}"
+            );
             assert!(
                 !body.contains("__closure_fn_"),
                 "#512 ({memory}): viaClosure must beta-reduce lambda with zero closure:\n{body}"
@@ -433,6 +442,6 @@ main () =
                 "#512 ({memory}): viaClosure must loop via TCO without recursive call:\n{body}"
             );
         });
-        run_gc_and_arc(file, "65536|0|42|105\n");
+        run_gc_and_arc(file, "65536|0|42|105|4.0|bad\n");
     });
 }

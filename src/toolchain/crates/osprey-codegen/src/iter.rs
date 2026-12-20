@@ -324,15 +324,22 @@ pub(crate) fn acc_result(cg: &mut Codegen, acc: &str, tmpl: &Value) -> Value {
     v
 }
 
-/// The accumulator preamble `fold` and `foldList` share: the `i64` slot, the
-/// type template that recovers its real type, and the combining callback taken
-/// from the 3rd argument.
-fn acc_seed(cg: &mut Codegen, args: &[Expr]) -> Result<(String, Value, Callback)> {
+fn fold_body(
+    cg: &mut Codegen,
+    args: &[Expr],
+    emit: impl FnOnce(&mut Codegen, &str, &Value, &Callback) -> Result<()>,
+) -> Result<Value> {
     let numeric = cg.expression_type.as_ref().and_then(seed_numeric);
     let (acc, seed) = acc_init(cg, args, numeric)?;
-    let combine = callback_of(cg, nth(args, 2)?)?;
-    let tmpl = typed_seed(cg, seed, &combine);
-    Ok((acc, tmpl, combine))
+    let initial = nth(args, 1)?;
+    callback::with_step(cg, initial, nth(args, 2)?, |cg, function| {
+        let combine = callback_of(cg, function)?;
+        let tmpl = typed_seed(cg, seed, &combine);
+        crate::tco::accumulator::owning_fold(cg, initial, &combine, |cg| {
+            emit(cg, &acc, &tmpl, &combine)
+        })?;
+        Ok(acc_result(cg, &acc, &tmpl))
+    })
 }
 
 /// `fold(iterator, initial, fn)` — counted loop accumulating `fn(acc, elem)`.
@@ -342,13 +349,11 @@ fn fold(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
 
 fn fold_range(cg: &mut Codegen, source: &Expr, args: &[Expr]) -> Result<Value> {
     let range = gen_expr(cg, source)?;
-    let (acc, tmpl, combine) = acc_seed(cg, args)?;
-    crate::tco::accumulator::owning_fold(cg, &combine, |cg| {
+    fold_body(cg, args, |cg, acc, tmpl, combine| {
         each_range_elem(cg, &range, |cg, elem| {
-            acc_step(cg, &acc, &tmpl, &combine, elem)
+            acc_step(cg, acc, tmpl, combine, elem)
         })
-    })?;
-    Ok(acc_result(cg, &acc, &tmpl))
+    })
 }
 
 /// The `i`-th positional argument as a list handle. A flat list literal is
@@ -488,11 +493,7 @@ fn fold_list(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
         return fold_range(cg, range, args);
     }
     let l = list_arg(cg, args, 0)?;
-    let (acc, tmpl, combine) = acc_seed(cg, args)?;
-    crate::tco::accumulator::owning_fold(cg, &combine, |cg| {
-        each_list_elem(cg, &l, |cg, _, elem| {
-            acc_step(cg, &acc, &tmpl, &combine, elem)
-        })
-    })?;
-    Ok(acc_result(cg, &acc, &tmpl))
+    fold_body(cg, args, |cg, acc, tmpl, combine| {
+        each_list_elem(cg, &l, |cg, _, elem| acc_step(cg, acc, tmpl, combine, elem))
+    })
 }

@@ -22,13 +22,3 @@ oxc_syntax = "=0.161.0"
 [lints]
 workspace = true
 
-# `--features dart` adds the `dart` suite, whose upstream parse tests need a
-# Flutter source checkout this repository no longer vendors.
-[features]
-dart = []
-
-[[test]]
-name = "dart"
-path = "tests/dart.rs"
-required-features = ["dart"]
-

@@ -234,10 +234,10 @@ fn killRefused(processID) = match killProcess(processID) {
     Error { message: message } => contains(message, "killProcess")
 }
 
-/// [BUILTIN-PROCESS-KILL] One kill ends the sleeping tree long before its 60
-/// seconds, and its await reports -1. Killing twice, and killing a process
-/// that already exited, are Success and keep the status. A released or
-/// never-issued handle is refused.
+/// [BUILTIN-PROCESS-KILL] [BUILTIN-PROCESS-STATUS] One kill ends the sleeping
+/// tree long before its 60 seconds, and its await reports -9. Killing twice,
+/// and killing a process that already exited, are Success and keep the status.
+/// A released or never-issued handle is refused.
 fn processKillCase() = {
     let sleeper = spawnProcess(sleeperTree(), quietEvent) ?: -1
     let deadline = satAdd(monotonicMillis(), 10000)
@@ -252,7 +252,7 @@ fn processKillCase() = {
     cleanupProcess(sleeper)
     cleanupProcess(finished)
     checkAll("killProcess ends a tree and keeps the handle rules", [
-        sleeper > 0, firstKill, killedStatus == -1, inTime, secondKill,
+        sleeper > 0, firstKill, killedStatus == -9, inTime, secondKill,
         naturalStatus == 3, lateKill, keptStatus == 3,
         killRefused(sleeper), killRefused(finished),
         killRefused(0), killRefused(-1), killRefused(999999)

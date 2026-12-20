@@ -219,8 +219,8 @@ impl Checker {
             _ => return None,
         };
         let resolved = env.c_callee(&name).unwrap_or(&name);
-        let is_target =
-            self.extern_fns.contains(resolved) || crate::builtins::is_c_callback_slot(resolved, 1);
+        let is_target = self.extern_fns.contains(resolved)
+            || crate::builtins::c_callback_slot(resolved).is_some();
         is_target.then(|| resolved.to_owned())
     }
 

@@ -70,11 +70,7 @@ pub(super) fn unit() -> Expr {
 }
 
 pub(super) fn apply(name: &str, arguments: Vec<Expr>) -> Expr {
-    Expr::Call {
-        function: Box::new(Expr::Identifier(name.into())),
-        arguments,
-        named_arguments: Vec::new(),
-    }
+    Expr::call(Expr::Identifier(name.into()), arguments)
 }
 
 impl<'s> Lowerer<'s> {

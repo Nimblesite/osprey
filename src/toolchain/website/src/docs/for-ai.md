@@ -23,6 +23,8 @@ tags: [ai-agents, reference]
 10. **Format before you finish:** `osprey fmt <path>`.
 11. **Report every compiler failure as a Bug.** See [report failures](#report-failures). Do not silently work around one.
 
+**[C ABI integration](/docs/c-abi/)** — fetch third-party libraries and matching headers from upstream at a pinned revision. Avoid vendoring them. Keep the download and build products outside version control.
+
 ## The platform
 
 | Repository | What it is | Use it when |

@@ -19,6 +19,7 @@ mod arc;
 mod arithmetic;
 mod builder;
 mod builtin_values;
+mod c_struct;
 mod call;
 mod cast;
 mod closure;

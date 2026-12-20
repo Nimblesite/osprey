@@ -1,0 +1,56 @@
+// [FLAVOR-ML-EXTERN] [FFI-NUMERIC-WIDTH] (#796)
+// Default twin verifying 0..6 params, ALL FFI types, omitted return (Unit),
+// and terminating `![]` foreign calls with exact positional ordering.
+type ExtPair = { left: int32, right: int }
+
+extern fn osprey_ffi_new_int32(n: int, value: int32) -> Ptr
+extern fn osprey_ffi_free(p: Ptr) -> int
+extern fn ext_zero_bare() -> int
+extern fn ext_zero_unit() -> int
+extern fn ext_p2_comma(a: int8, b: uint8) -> int
+extern fn ext_p2_curried(a: int8, b: uint8) -> int
+extern fn ext_p2_trail(a: int16, b: uint16) -> int
+extern fn ext_p3(p: Ptr, a: int32, b: uint32) -> int
+extern fn ext_p4(a: float16, b: float32, c: float, d: bool) -> int
+extern fn ext_p5(label: string, pair: ExtPair, n: int, flag: bool, p: Ptr) -> int
+extern fn ext_p6(a: int8, b: int16, c: int32, d: int, e: float32, f: float) -> int
+extern fn ext_p6_curried(a: int8, b: int16, c: int32, d: int, e: float32, f: float) -> int
+extern fn ext_void_set(slot: Ptr, tag: int32, val: int)
+extern fn ext_void_read() -> int
+extern fn ext_total_p4(a: int8, b: int16, c: int32, d: int) -> int ![]
+extern fn ext_check_mins6(a: int8, b: uint8, c: int16, d: uint16, e: int32, f: uint32) -> int
+extern fn ext_check_maxs6(a: int8, b: uint8, c: int16, d: uint16, e: int32, f: uint32) -> int
+extern fn ext_check_maxs6_curried(a: int8, b: uint8, c: int16, d: uint16, e: int32, f: uint32) -> int
+extern fn ext_check_i64_bounds(lo: int, hi: int) -> int
+
+effect TotalCheck {
+    calc: fn(int8, int16, int32, int) -> int
+}
+
+fn main() = {
+    handle TotalCheck {
+        calc a b c d => ext_total_p4(a, b, c, d)
+    }
+    let slot = osprey_ffi_new_int32(1, toInt32(7))
+    let z0 = ext_zero_bare()
+    let z1 = ext_zero_unit()
+    let p2a = ext_p2_comma(toInt8(-12), toUint8(250))
+    let p2b = ext_p2_curried(toInt8(-12), toUint8(250))
+    let p2c = ext_p2_trail(toInt16(-300), toUint16(65000))
+    let p3 = ext_p3(slot, toInt32(-50), toUint32(4294967290))
+    let p4a = ext_p4(toFloat16(1.5), toFloat32(-2.25), 3.75, true)
+    let p4b = ext_p4(toFloat16(-1.5), toFloat32(2.25), -3.75, false)
+    let pair = ExtPair { left: toInt32(11), right: 22 }
+    let p5 = ext_p5("osprey", pair, 7, true, slot)
+    let p6a = ext_p6(toInt8(2), toInt16(3), toInt32(4), 5, toFloat32(1.5), 2.25)
+    let p6b = ext_p6_curried(toInt8(2), toInt16(3), toInt32(4), 5, toFloat32(1.5), 2.25)
+    ext_void_set(slot, toInt32(42), 789)
+    let vr = ext_void_read()
+    let tot = perform TotalCheck.calc(toInt8(5), toInt16(-10), toInt32(20), 30)
+    let minMask = ext_check_mins6(toInt8(-128), toUint8(0), toInt16(-32768), toUint16(0), toInt32(-2147483648), toUint32(0))
+    let maxMask = ext_check_maxs6(toInt8(127), toUint8(255), toInt16(32767), toUint16(65535), toInt32(2147483647), toUint32(4294967295))
+    let maxMaskC = ext_check_maxs6_curried(toInt8(127), toUint8(255), toInt16(32767), toUint16(65535), toInt32(2147483647), toUint32(4294967295))
+    let i64Mask = ext_check_i64_bounds(wrapSub(-9223372036854775807, 1), 9223372036854775807)
+    let freed = osprey_ffi_free(slot)
+    print("${z0},${z1}|${p2a},${p2b},${p2c}|${p3}|${p4a},${p4b}|${p5}|${p6a},${p6b}|${vr}|${tot}|${minMask},${maxMask},${maxMaskC},${i64Mask}|${freed}")
+}

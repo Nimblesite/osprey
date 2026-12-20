@@ -439,3 +439,14 @@ pub(crate) fn fit_to_inner(cg: &mut Codegen, v: Value, inner: LType) -> Result<V
         make_ok(cg, v, inner)
     }
 }
+
+/// A nonescaping scalar check with a static reason. Its consuming match
+/// loads all three fields immediately and owns no reference [ERR-PAYLOAD].
+pub(crate) fn local_check(cg: &mut Codegen, value: &Value, ok: &str, reason: &str) -> Value {
+    let slot = cg.hoist_slot(RESULT_STRUCT);
+    let disc = cg.emit_reg(format!("select i1 {ok}, i8 0, i8 1"));
+    let message = cg.string_constant(reason);
+    store_payload(cg, &slot, value, Held::Lent);
+    store_status(cg, &slot, &disc, &message.operand, Held::Lent);
+    Value::result(slot, value.ty)
+}

@@ -3,7 +3,8 @@
 //! its snake-case C symbol with a fixed parameter signature and a return-wrapping
 //! discipline. The archive symbols (`libfiber_runtime.a` / `libhttp_runtime.a`)
 //! are the contract: each table entry below must match its C signature exactly.
-//! A named function passed as a callback (`spawnProcess` / `httpListen` handler)
+//! A named function passed as a callback (`spawnProcess` / `spawnArgv` /
+//! `httpListen` handler)
 //! is lowered to a raw code pointer here in `eval_args`. Implements
 //! [BUILTIN-FILE], [BUILTIN-PROCESS], [BUILTIN-HTTP], [BUILTIN-WEBSOCKET],
 //! [BUILTIN-JSON], [BUILTIN-TERM]. Database APIs deliberately stay ordinary extern calls
@@ -170,7 +171,15 @@ fn lookup(name: &str) -> Option<Sig> {
         ),
         // [BUILTIN-PROCESS-ARGV] (process_capture.h): argv, no shell, captured.
         "runArgv" => sig("osprey_run_argv", &[Str, Ptr, Str], Ret::ResultInt(None)),
+        // [BUILTIN-PROCESS-SPAWN-ARGV]: runArgv's prefix, file stdio, then the
+        // callback (slot 4), streaming like spawnProcess.
+        "spawnArgv" => sig(
+            "spawn_argv_with_handler",
+            &[Str, Ptr, Str, Ptr, Ptr],
+            Ret::ResultInt(None),
+        ),
         "runStatus" => sig("osprey_run_status", &[I64], Ret::ResultInt(None)),
+        "runSignal" => sig("osprey_run_signal", &[I64], Ret::ResultInt(None)),
         "runStdout" => sig("osprey_run_stdout", &[I64], Ret::ResultStr(None)),
         "runStderr" => sig("osprey_run_stderr", &[I64], Ret::ResultStr(None)),
         "runFree" => sig("osprey_run_free", &[I64], Ret::ResultInt(None)),
@@ -343,8 +352,8 @@ fn callback_signature(
         });
     }
     let mut sig = lookup(name)?;
-    let closure = crate::expr::arg_exprs(args, named)
-        .get(1)
+    let closure = osprey_types::c_callback_slot(name)
+        .and_then(|slot| crate::expr::arg_exprs(args, named).get(slot).copied())
         .is_some_and(|expr| closure_callback(cg, expr));
     if let (Some(cname), true) = (closure_bridge(name), closure) {
         sig.cname = cname;
@@ -353,12 +362,13 @@ fn callback_signature(
 }
 
 /// The runtime entry that calls an Osprey function VALUE (a closure cell) for a
-/// builtin whose second argument is a callback. A named function keeps the raw
-/// code-pointer entry. [BUILTIN-PROCESS-CLOSURE]
+/// builtin whose callback slot holds one. A named function keeps the raw
+/// code-pointer entry. [BUILTIN-PROCESS-CLOSURE] [BUILTIN-PROCESS-SPAWN-ARGV]
 fn closure_bridge(name: &str) -> Option<&'static str> {
     match name {
         "httpListen" => Some("http_listen_closure"),
         "spawnProcess" => Some("spawn_process_with_closure"),
+        "spawnArgv" => Some("spawn_argv_with_closure"),
         _ => None,
     }
 }
@@ -373,7 +383,8 @@ fn closure_callback(cg: &Codegen, expr: &Expr) -> bool {
 
 /// Evaluate each argument (positional, or named in written order) and coerce it
 /// to the builtin's declared parameter type. A bare user-function name in a
-/// `Ptr` slot is a C callback (`spawnProcess`/`httpListen` handler) and takes
+/// `Ptr` slot is a C callback (`spawnProcess`/`spawnArgv`/`httpListen` handler)
+/// and takes
 /// its RAW code pointer — the C runtime calls it through a plain
 /// function-pointer cast, so a closure cell would be jumped into as code.
 fn eval_args(
@@ -442,7 +453,7 @@ fn argument_value(
         }
         _ => {
             let v = gen_expr(cg, expr)?;
-            if index == 1
+            if Some(index) == osprey_types::c_callback_slot(name)
                 && closure_bridge(name).is_some()
                 && closure_callback(cg, expr)
                 && !crate::effects::is_wasm(cg)

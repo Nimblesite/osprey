@@ -178,6 +178,32 @@ pub struct HandlerSite {
 }
 
 impl ProgramTypes {
+    /// Classify a named record for C struct-by-value FFI ([FFI-STRUCT-VALUE]).
+    ///
+    /// # Errors
+    /// Returns [`crate::numeric::ffi::FfiRecordError`] when `name` is a record
+    /// that cannot cross C FFI by value.
+    pub fn ffi_record_fields(
+        &self,
+        name: &str,
+    ) -> Result<
+        Option<Vec<(String, crate::numeric::ffi::FfiFieldKind)>>,
+        crate::numeric::ffi::FfiRecordError,
+    > {
+        crate::numeric::ffi::classify_ffi_record(name, &|record| self.ffi_descriptor(record))
+    }
+
+    /// Ordered fields for C value and memory declarations after type checking.
+    #[must_use]
+    pub fn ffi_descriptor(&self, name: &str) -> Option<crate::numeric::ffi::RecordDescriptor> {
+        let layout = self.ctors.get(name).filter(|c| c.owner_is_record)?;
+        Some(crate::numeric::ffi::RecordDescriptor {
+            is_generic: !layout.type_params.is_empty(),
+            is_opaque: false,
+            fields: layout.fields.clone(),
+        })
+    }
+
     /// Instantiate a declared record's layout; nominal arguments remain available on the input type.
     #[must_use]
     pub fn record_fields(&self, ty: &Type) -> Option<std::collections::BTreeMap<String, Type>> {

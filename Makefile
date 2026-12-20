@@ -55,6 +55,17 @@ split-canaries:
 _canaries:
 	$(MAKE) -k -C src/toolchain/targets/tests casting perception packages OSPREY_PREBUILT=1
 
+## example-canaries: The in-repo app canary [EXAMPLES-CANARY-IN-REPO]: the Clean Architecture todo app builds with
+##                   warnings as errors and its whole suite passes under GC and ARC, on this checkout's @osprey/json.
+##                   Expect "# tests=<n> passed=<n> failed=0 skipped=0" twice. The handlers examples run in the
+##                   effects_suite Rust tests. CI runs it in test-canary.
+.PHONY: example-canaries
+example-canaries: build
+	$(MAKE) _example_canaries
+
+_example_canaries:
+	bash scripts/ci/example-canaries.sh $(BIN)
+
 ## publish-packages: Sign registry release intents for PACKAGES="graphics json" (directories under
 ##   src/osprey/packages) from main through .github/workflows/publish-packages.yml. Expect one
 ##   "Publish @osprey/<name>" job per package ending in "status: 0"; each release then waits for two

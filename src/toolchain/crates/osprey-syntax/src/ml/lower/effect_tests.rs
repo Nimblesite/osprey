@@ -11,28 +11,111 @@ use osprey_ast::{Expr, Stmt, Variance};
 
 #[test]
 fn extern_lowers_to_canonical_extern_stmt() {
-    // `extern name (p : T) (q : U) -> R` lowers to the SAME `Stmt::Extern`
-    // the Default `extern fn name(p: T, q: U) -> R` emits — typed parameters
-    // in order plus a return type ([FLAVOR-ML-EXTERN], [FLAVOR-IR-EQUIV]).
-    let s = ml_one_stmt("extern sqlite3_open (filename : string) (ppDb : Ptr) -> int\n");
-    assert!(
-        matches!(s, Stmt::Extern { .. }),
-        "expected extern, got {s:?}"
-    );
-    if let Stmt::Extern {
-        name,
-        parameters,
-        return_type,
-        ..
-    } = s
-    {
-        assert_eq!(name, "sqlite3_open");
+    // Both `extern name (p : T) (q : U) -> R` and the comma-separated form
+    // `extern name (p : T, q : U) -> R` lower to the SAME `Stmt::Extern` the
+    // Default `extern fn name(p: T, q: U) -> R` emits ([FLAVOR-ML-EXTERN],
+    // [FLAVOR-IR-EQUIV]).
+    for src in [
+        "extern sqlite3_open (filename : string) (ppDb : Ptr) -> int\n",
+        "extern sqlite3_open (filename : string, ppDb : Ptr) -> int\n",
+        "extern sqlite3_open (filename : string, ppDb : Ptr,) -> int\n",
+    ] {
+        let s = ml_one_stmt(src);
+        assert!(
+            matches!(s, Stmt::Extern { .. }),
+            "expected extern for {src:?}, got {s:?}"
+        );
+        if let Stmt::Extern {
+            name,
+            parameters,
+            return_type,
+            ..
+        } = s
+        {
+            assert_eq!(name, "sqlite3_open");
+            assert_eq!(parameters.len(), 2);
+            assert_eq!(parameters[0].name, "filename");
+            assert_eq!(parameters[0].ty.name, "string");
+            assert_eq!(parameters[1].name, "ppDb");
+            assert_eq!(parameters[1].ty.name, "Ptr");
+            assert_eq!(return_type.map(|t| t.name), Some("int".to_owned()));
+        }
+    }
+    let empty_parens = ml_one_stmt("extern osprey_ffi_null () -> Ptr ![]\n");
+    assert!(matches!(
+        empty_parens,
+        Stmt::Extern {
+            ref name,
+            ref parameters,
+            return_type: Some(ref ret),
+            terminates: true,
+            ..
+        } if name == "osprey_ffi_null" && parameters.is_empty() && ret.name == "Ptr"
+    ));
+}
+
+#[test]
+fn extern_comma_separated_tuple_matches_default_flavor() {
+    // `extern memset (p : Ptr, value : int32, count : int) -> Ptr` (the FFI
+    // spec example) lowers to the exact same `Stmt::Extern` as the Default
+    // declaration, and empty `()` / callback parameters work too
+    // ([FLAVOR-ML-EXTERN], [FFI-NUMERIC-WIDTH], [FLAVOR-IR-EQUIV]).
+    let ml = ml_one_stmt("extern memset (p : Ptr, value : int32, count : int) -> Ptr\n");
+    let default = crate::parse_program("extern fn memset(p: Ptr, value: int32, count: int) -> Ptr");
+    assert!(default.errors.is_empty(), "{:?}", default.errors);
+    let (
+        Stmt::Extern {
+            name: ml_name,
+            parameters: ml_params,
+            return_type: ml_ret,
+            terminates: ml_term,
+            ..
+        },
+        [Stmt::Extern {
+            name: def_name,
+            parameters: def_params,
+            return_type: def_ret,
+            terminates: def_term,
+            ..
+        }],
+    ) = (&ml, default.program.statements.as_slice())
+    else {
+        panic!(
+            "expected extern pair, got {ml:?} and {:?}",
+            default.program.statements
+        );
+    };
+    assert_eq!(ml_name, def_name);
+    assert_eq!(ml_params, def_params);
+    assert_eq!(ml_ret, def_ret);
+    assert_eq!(ml_term, def_term);
+
+    let cb = ml_one_stmt("extern register (cb : (int, int) -> int, ctx : Ptr) -> int\n");
+    if let Stmt::Extern { parameters, .. } = cb {
         assert_eq!(parameters.len(), 2);
-        assert_eq!(parameters[0].name, "filename");
-        assert_eq!(parameters[0].ty.name, "string");
-        assert_eq!(parameters[1].name, "ppDb");
+        assert_eq!(parameters[0].name, "cb");
+        assert!(parameters[0].ty.is_function);
+        assert_eq!(
+            parameters[0]
+                .ty
+                .parameter_types
+                .iter()
+                .map(|t| t.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["int", "int"]
+        );
+        assert_eq!(
+            parameters[0]
+                .ty
+                .return_type
+                .as_deref()
+                .map(|t| t.name.as_str()),
+            Some("int")
+        );
+        assert_eq!(parameters[1].name, "ctx");
         assert_eq!(parameters[1].ty.name, "Ptr");
-        assert_eq!(return_type.map(|t| t.name), Some("int".to_owned()));
+    } else {
+        panic!("expected callback extern, got {cb:?}");
     }
 }
 

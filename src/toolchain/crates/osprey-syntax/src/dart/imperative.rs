@@ -62,6 +62,7 @@ impl Lowerer<'_> {
         for branch in branches {
             scan(branch, &mut assigned, &mut declared, &mut exits, false);
         }
+        assigned.append(&mut exits.in_place);
         let carried: Vec<String> = assigned
             .into_iter()
             .filter(|name| self.bindings.contains_key(name) && !declared.contains(name))
@@ -197,6 +198,11 @@ impl Lowerer<'_> {
     /// …` and the rebinding of the locals it carries, returning its shape;
     /// `None` when `stmt` needs no join.
     pub(super) fn push_join(&mut self, stmt: &DartStmt, prefix: &mut Vec<Stmt>) -> Option<Shape> {
+        let line = match stmt {
+            DartStmt::If { pos, .. } | DartStmt::Switch { pos, .. } => *pos,
+            _ => Position::default(),
+        };
+        let mut filled = None;
         let (shape, value) = match stmt {
             DartStmt::If {
                 cond,
@@ -208,7 +214,11 @@ impl Lowerer<'_> {
                     then_branch.as_slice(),
                     else_branch.as_deref().unwrap_or(&[]),
                 ];
-                let shape = self.branch_shape(&branches);
+                let mut shape = self.branch_shape(&branches);
+                filled = self.null_filled(cond, branches[0], branches[1]);
+                if let Some((name, _)) = &filled {
+                    let _was_nullable = shape.carried_nullable.remove(name);
+                }
                 if shape.carried.is_empty() && !shape.flow {
                     return None;
                 }
@@ -245,23 +255,35 @@ impl Lowerer<'_> {
                 let mut branches = vec![t.body.as_slice()];
                 branches.extend(t.catches.iter().map(|c| c.body.as_slice()));
                 let shape = self.branch_shape(&branches);
-                let value = self.lower_try(t, &shape);
+                let value = self.lower_try(t, Some(&shape));
                 (shape, value)
             }
             _ => return None,
         };
-        prefix.push(let_stmt(JOIN, value));
+        prefix.push(self.join_let(JOIN, value, line));
         if let DartStmt::Try(t) = stmt {
             self.push_finally(t, prefix);
         }
         for name in &shape.carried {
             prefix.push(let_stmt(name, field(JOIN, name)));
         }
+        if let Some((name, ty)) = filled {
+            drop(self.bindings.insert(name, Some(ty)));
+        }
         if shape.ret {
-            prefix.push(let_stmt(NULL_RET, field(JOIN, RET)));
+            prefix.push(self.join_let(NULL_RET, field(JOIN, RET), line));
             drop(self.bindings.insert(NULL_RET.to_owned(), None));
         }
         Some(shape)
+    }
+
+    /// A join binding at its own synthetic site: the checker keys a `let`'s
+    /// type by position, so a nested `$join` sharing its parent's site lost
+    /// its record type and a field it returned read back at the wrong width
+    /// (#713).
+    fn join_let(&mut self, name: &str, value: Expr, line: Position) -> Stmt {
+        let site = self.temp_pos(line);
+        super::lower_forms::let_stmt(name, value, Some(site))
     }
 
     /// Whether a function-level `if` or `switch` needs no join: it assigns no
@@ -441,6 +463,9 @@ pub(super) fn let_stmt(name: &str, value: Expr) -> Stmt {
 struct Exits {
     ret: bool,
     jump: bool,
+    /// Locals written in place (`xs.add(e)`, `xs[i] = v`): a region carries
+    /// them out, but they keep a Dart type promotion (#730).
+    in_place: BTreeSet<String>,
 }
 
 /// Whether `stmts` assign the local `name` anywhere, nested blocks included.
@@ -466,6 +491,9 @@ fn scan(
     in_loop: bool,
 ) {
     for stmt in stmts {
+        if let Some(name) = super::collection_writes::mutated_in_place(stmt) {
+            let _ = exits.in_place.insert(name.to_owned());
+        }
         match stmt {
             DartStmt::Assign { name, .. } => {
                 let _ = assigned.insert(name.clone());

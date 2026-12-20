@@ -22,7 +22,7 @@ fn shipped_sources_have_no_unused_bindings() {
         let parsed = osprey_syntax::parse_program_for_path(&name, &source);
         assert!(parsed.errors.is_empty(), "{name}: {:?}", parsed.errors);
         warnings.extend(
-            osprey_types::unused_symbols(&parsed.program)
+            osprey_types::unused_symbols_for(&parsed.program, &|_| false)
                 .into_iter()
                 .map(|symbol| format!("{name}: {}", symbol.warning.message)),
         );

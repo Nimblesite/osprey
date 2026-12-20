@@ -13,6 +13,7 @@ extern int osp_hunt_errno;
 #define ENFILE 23
 #define EMFILE 24
 #define EAGAIN 11
+#define EWOULDBLOCK EAGAIN
 #define ENOMEM 12
 #define EACCES 13
 #define EBUSY 16

@@ -41,7 +41,7 @@ Start with the [effects guide](/docs/effects/). The [effect specification](/spec
 | `namespace`, `module` | Group declarations under logical names. |
 | `export`, `opaque`, `signature` | Define public members, hidden type representations and module interfaces. |
 | `state` | Declare a module that owns mutable state. |
-| `extern` | Declare a function supplied by the host through the native ABI. |
+| `extern` | Declare a native function. See the [C interface](/docs/c-abi/) for pointer cells, checked array reads and the lifetime of borrowed memory. |
 
 See [modules and namespaces](/spec/0025-modulesandnamespaces/) and [foreign function interfaces](/spec/0019-foreignfunctioninterface/).
 

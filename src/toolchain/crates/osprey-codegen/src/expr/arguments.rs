@@ -183,6 +183,9 @@ fn call_with_values_tail(
     {
         return Ok(value);
     }
+    if let Some(value) = crate::c_struct::emit_extern_call(cg, name, &coerced)? {
+        return Ok(value);
+    }
     let typed = crate::llty::comma_join(&coerced, Value::typed);
     // A function declared `-> Result<T, E>` hands back a Result block pointer.
     if let Some(inner) = cg.fn_ret_result_inner(name) {

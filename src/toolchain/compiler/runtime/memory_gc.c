@@ -120,8 +120,8 @@ static OspGcEnt *g_tab = NULL; // open-addressing heap table (power-of-two cap)
 static size_t g_cap = 0;
 static size_t g_count = 0;     // blocks tracked, in the table and in pages
 static size_t g_tab_count = 0; // of those, the ones in the table
-static uintptr_t g_lowest = UINTPTR_MAX; // the lowest base ever tracked; none yet, so nothing is in range
-static uintptr_t g_highest = 0;          // the highest base ever tracked
+static uintptr_t g_lowest = UINTPTR_MAX, g_highest = 0; // bounds of every tracked block
+static uintptr_t g_tab_lowest = UINTPTR_MAX, g_tab_highest = 0; // bounds of table blocks (#516)
 
 static OspGcMark *g_ms = NULL; // mark stack of pending non-leaf blocks
 static size_t g_ms_cap = 0;
@@ -143,8 +143,11 @@ static size_t g_slow_allocs = 0;
 
 #include "memory_finalizers.h"
 
-// GC_FINAL and the subtype of an EXTERN block's meta; nothing for any other kind.
-static uint32_t gc_final_flags(int64_t meta) {
+// Initial GC flags for osp_alloc_tagged: only EXTERN carries finalizer+subtype.
+// OSP_MEM_RAW / zero-mask ARC layouts may still hold managed pointers (e.g.
+// osp_string_list.items char*[], structs > 55 words, boxed Word slots), so
+// conservative tracing must scan them [GC-TRACE-CONSERVATIVE].
+static inline uint32_t gc_final_flags(int64_t meta) {
   if ((meta & 0xFF) != OSP_MEM_LIST_HDR_EXTERN) {
     return 0;
   }
@@ -195,16 +198,10 @@ static void gc_flush_all_batons(void);
 // allocation; it is never scanned while running.
 static int gc_may_collect(void) {
   const OspGcBaton *self = gc_my_baton();
-  if (g_off || self == NULL) {
-    return 0;
-  }
-  if (self != &g_main_baton && g_main_baton.parked_at == 0) {
-    return 0;
-  }
+  if (g_off || self == NULL) return 0;
+  if (self != &g_main_baton && g_main_baton.parked_at == 0) return 0;
   for (const OspGcBaton *b = g_batons; b; b = b->next) {
-    if (b != self && b->parked_at == 0) {
-      return 0;
-    }
+    if (b != self && b->parked_at == 0) return 0;
   }
   return 1;
 }
@@ -238,9 +235,10 @@ __attribute__((unused)) static void gc_scan_others(const OspGcBaton *self) {
 // --- collect -----------------------------------------------------------------
 
 static void gc_trace_pending(void) {
+  OspGcPage *last_page = NULL;
   while (g_ms_top > 0) {
     OspGcMark m = g_ms[--g_ms_top];
-    gc_scan_range(m.base, m.base + m.size);
+    gc_scan_range_cached(m.base, m.base + m.size, &last_page);
   }
 }
 

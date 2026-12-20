@@ -10,10 +10,10 @@
 pub mod analysis;
 pub(crate) mod code_actions;
 pub(crate) mod complete;
-pub mod context;
+pub(crate) mod context;
 pub(crate) mod diagnostics;
 pub(crate) mod effects;
-pub mod engine;
+pub(crate) mod engine;
 pub(crate) mod features;
 pub(crate) mod hover;
 mod inferred;
@@ -22,27 +22,26 @@ mod inferred_views;
 pub(crate) mod keywords;
 mod memberships;
 pub(crate) mod mlrender;
-pub mod model;
+pub(crate) mod model;
 mod module_actions;
 mod profiler;
 mod project_cache;
 mod project_sources;
 pub(crate) mod reference_docs;
-pub mod server;
+pub(crate) mod server;
 #[cfg(test)]
 mod test_support;
-pub mod testing;
+pub(crate) mod testing;
 #[cfg(test)]
 #[path = "../../testkit.rs"]
 mod testkit;
-pub mod text;
+pub(crate) mod text;
 mod undocumented;
 pub(crate) mod warning_actions;
 pub(crate) mod wire;
-pub mod workspace;
+pub(crate) mod workspace;
 
 pub use crate::analysis::{builtin_hover, symbols_json};
-pub use crate::engine::OspreyEngine;
 pub use crate::mlrender::{fence as source_fence, signature as source_signature};
 pub use crate::server::run_stdio;
 pub use crate::testing::{test_case_names, tests_json, tests_json_located};

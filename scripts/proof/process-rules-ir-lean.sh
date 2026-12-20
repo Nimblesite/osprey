@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# [IR-LEAN-PROCESS-RULES] [BUILTIN-PROCESS-KILL] [BUILTIN-PROCESS-RECYCLE] [BUILTIN-PROCESS-RELEASE] [BUILTIN-PROCESS-ORPHANS]
-# Prove the compiled C of the process table's pure decisions in `system_runtime.c`
-# (`osp_process_kill_outcome`, `osp_process_handle_live`, `osp_process_record_freed`) and of
-# the child watchdog's (`osp_guard_replace`, `osp_guard_has_room`) via `ir_lean`, replay its
-# theorems in Osprey's proof kernel across gc, arc and wasm32, then verify nine LLVM IR
-# mutants lose their theorems in Lean's kernel.
+# [IR-LEAN-PROCESS-RULES] [BUILTIN-PROCESS-KILL] [BUILTIN-PROCESS-RECYCLE] [BUILTIN-PROCESS-RELEASE] [BUILTIN-PROCESS-ORPHANS] [BUILTIN-PROCESS-STATUS] [BUILTIN-PROCESS-SPAWN-ARGV] [BUILTIN-PROCESS-TREE]
+# Prove all 13 compiled C pure decisions in `system_runtime.c` (`process_rules.h`):
+# handle liveness, kill/reap/exit/capture outcomes, watchdog replacement/room,
+# `spawnArgv` stdio dispatch + `runArgv` tail drain (#786), and tree-freeze rules (#787)
+# via `ir_lean`, replay all 50 theorems in Osprey's proof kernel across gc, arc and wasm32,
+# then verify all 27 LLVM IR mutants lose their theorems in Lean's kernel.
 #   process-rules-ir-lean.sh <osprey> [cc]
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -18,7 +18,10 @@ mkdir -p "$out/emitted" "$out/mutations"
 "$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
 "$cc" -S -emit-llvm -O2 -fno-inline -std=c11 -D_GNU_SOURCE -I "$runtime" "$runtime/system_runtime.c" -o "$out/runtime.ll"
 "$mlir_bin/llvm-extract" -S --func=osp_process_handle_live --func=osp_process_kill_outcome --func=osp_process_record_freed \
-  --func=osp_guard_replace --func=osp_guard_has_room "$out/runtime.ll" \
+  --func=osp_guard_replace --func=osp_guard_has_room \
+  --func=osp_process_exit_status --func=osp_capture_status_outcome --func=osp_capture_signal_outcome \
+  --func=osp_stdio_mode_kind --func=osp_capture_tail_more \
+  --func=osp_tree_should_add --func=osp_tree_freeze_more --func=osp_process_reap_action "$out/runtime.ll" \
   | sed -E 's/, !tbaa ![0-9]+//' > "$out/emitted.ll"
 cd "$tools"
 lake build LlvmSubset lean4export
@@ -40,22 +43,60 @@ translate() {
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedProcessRules.olean" EmittedProcessRules.lean; }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 5 of 5' "$out/emitted/EmittedProcessRt.lean"
+grep -m1 'Translated 13 of 13' "$out/emitted/EmittedProcessRt.lean"
 prove_module "$out/emitted"
 
-export_and_replay() {
-  local name=$1 axioms=${2:-none}
-  LEAN_PATH="$out/emitted:$lean_path" "$exporter" EmittedProcessRules -- "EmittedProcessRules.$name" > "$out/emitted/$name.ndjson"
-  replay "$name.ndjson" "EmittedProcessRules.$name" "$axioms" "$out/emitted"
-}
-
-for name in kill_outcome_exact kill_dead_handle kill_after_exit kill_running_ended \
-            kill_running_refused live_own_handle live_first_handle dead_after_slot_reuse \
-            dead_before_issue dead_zero_handle dead_negative_handle freed_by_last_use \
-            kept_while_used kept_in_table replace_exact live_watchdog_kept room_below_capacity \
-            full_table_refused; do
-  spawn export_and_replay "$name" "none"
-done
+spawn_replay_chunks "$out/emitted" EmittedProcessRules process_rules 10 \
+  EmittedProcessRules.kill_outcome_exact=none \
+  EmittedProcessRules.kill_dead_handle=none \
+  EmittedProcessRules.kill_after_exit=none \
+  EmittedProcessRules.kill_running_ended=none \
+  EmittedProcessRules.kill_running_refused=none \
+  EmittedProcessRules.live_own_handle=none \
+  EmittedProcessRules.live_first_handle=none \
+  EmittedProcessRules.dead_after_slot_reuse=none \
+  EmittedProcessRules.dead_before_issue=none \
+  EmittedProcessRules.dead_zero_handle=none \
+  EmittedProcessRules.dead_negative_handle=none \
+  EmittedProcessRules.freed_by_last_use=none \
+  EmittedProcessRules.kept_while_used=none \
+  EmittedProcessRules.kept_in_table=none \
+  EmittedProcessRules.replace_exact=none \
+  EmittedProcessRules.live_watchdog_kept=none \
+  EmittedProcessRules.room_below_capacity=none \
+  EmittedProcessRules.full_table_refused=none \
+  EmittedProcessRules.exit_status_exact=none \
+  EmittedProcessRules.exit_status_exited_forall=none \
+  EmittedProcessRules.exit_status_fallback_forall=none \
+  EmittedProcessRules.capture_status_exact=none \
+  EmittedProcessRules.capture_status_signal_disjoint_forall=none \
+  EmittedProcessRules.capture_status_normal_forall=none \
+  EmittedProcessRules.capture_status_dead_forall=none \
+  EmittedProcessRules.stdio_mode_exact=none \
+  EmittedProcessRules.stdio_out_of_range_bad=none \
+  EmittedProcessRules.stdio_stdin_rejects_pipe_and_write=none \
+  EmittedProcessRules.stdio_empty_path_rejected=none \
+  EmittedProcessRules.capture_tail_more_exact=none \
+  EmittedProcessRules.capture_tail_stops_at_cap=none \
+  EmittedProcessRules.capture_tail_stops_when_unready=none \
+  EmittedProcessRules.tree_should_add_exact=none \
+  EmittedProcessRules.tree_never_adds_self=none \
+  EmittedProcessRules.tree_never_adds_duplicate=none \
+  EmittedProcessRules.tree_never_adds_unrelated=none \
+  EmittedProcessRules.tree_catches_escaped_and_orphan=none \
+  EmittedProcessRules.tree_freeze_more_exact=none \
+  EmittedProcessRules.tree_freeze_terminates_at_bound=none \
+  EmittedProcessRules.tree_freeze_stops_at_fixpoint=none \
+  EmittedProcessRules.reap_action_exact=none \
+  EmittedProcessRules.reap_action_seen_exit=none \
+  EmittedProcessRules.reap_action_running_never_reaped=none \
+  EmittedProcessRules.reap_action_host_reaped_no_kill=none \
+  EmittedProcessRules.exit_status_signal_negative_forall=propext \
+  "EmittedProcessRules.capture_signal_exact=propext, Quot.sound" \
+  "EmittedProcessRules.capture_signal_dead_forall=propext, Quot.sound" \
+  "EmittedProcessRules.capture_signal_negative_refused_forall=propext, Quot.sound" \
+  "EmittedProcessRules.capture_signal_nonneg_exact_forall=propext, Quot.sound" \
+  "EmittedProcessRules.reap_action_nonneg_not_one_none=propext, Quot.sound"
 await_all
 
 reject() {
@@ -79,20 +120,57 @@ reject() {
 }
 
 # 1. A refused kill reported as Success.
-reject refusal-ignored 's/i64 -2, i64 0/i64 0, i64 0/' kill_outcome_exact kill_running_refused
+spawn reject refusal-ignored 's/i64 -2, i64 0/i64 0, i64 0/' kill_outcome_exact kill_running_refused
 # 2. A dead handle's kill reported as Success.
-reject dead-handle-ended 's/, i64 -1$/, i64 0/' kill_outcome_exact kill_dead_handle
+spawn reject dead-handle-ended 's/, i64 -1$/, i64 0/' kill_outcome_exact kill_dead_handle
 # 3. A released handle live again once a later handle reuses its slot.
-reject reused-slot-live 's/icmp eq i64 %0, %1/icmp sge i64 %0, %1/' dead_after_slot_reuse
+spawn reject reused-slot-live 's/icmp eq i64 %0, %1/icmp sge i64 %0, %1/' dead_after_slot_reuse
 # 4. Handle 0 live.
-reject zero-handle-live 's/icmp sgt i64 %1, 0/icmp sgt i64 %1, -1/' dead_zero_handle
+spawn reject zero-handle-live 's/icmp sgt i64 %1, 0/icmp sgt i64 %1, -1/' dead_zero_handle
 # 5. A record freed while it is still in the table.
-reject freed-in-table 's/and i1 (%1, %3|%3, %1)/or i1 \1/' kept_in_table
+spawn reject freed-in-table 's/and i1 (%1, %3|%3, %1)/or i1 \1/' kept_in_table
 # 6. A record freed while an await still holds it.
-reject freed-while-used 's/icmp eq i64 %0, 0$/icmp sge i64 %0, 0/' kept_while_used
+spawn reject freed-while-used 's/icmp eq i64 %0, 0$/icmp sge i64 %0, 0/' kept_while_used
 # 7. A watchdog replaced on any failed send, not only once its peer is gone.
-reject replace-on-any-error 's/or i1 (%1, %3|%3, %1)/and i1 \1/' replace_exact
+spawn reject replace-on-any-error 's/or i1 (%1, %3|%3, %1)/and i1 \1/' replace_exact
 # 8. A live watchdog replaced, which ends every child.
-reject replace-live 's/xor i1 %0, true/xor i1 %0, false/' live_watchdog_kept
+spawn reject replace-live 's/xor i1 %0, true/xor i1 %0, false/' live_watchdog_kept
 # 9. A group registered past the end of a full table.
-reject full-table-accepted 's/icmp slt i64 %0, %1/icmp sle i64 %0, %1/' full_table_refused
+spawn reject full-table-accepted 's/icmp slt i64 %0, %1/icmp sle i64 %0, %1/' full_table_refused
+# 10. A signal death reported as positive +N instead of -N (collides with exit codes).
+spawn reject signal-not-negated 's/sub nsw i64 0, %3/add nsw i64 0, %3/' exit_status_exact
+# 11. Normal exit code dropped in favor of the signal/fallback path.
+spawn reject exit-status-drops-exited '/@osp_process_exit_status/,/^}/ s/select i1 %0, i64 %1, i64 %9/select i1 %0, i64 %9, i64 %9/' exit_status_exact
+# 12. Fallback code dropped in favor of exit_code when neither exited nor signaled.
+spawn reject exit-status-drops-fallback '/@osp_process_exit_status/,/^}/ s/select i1 %7, i64 %8, i64 %4/select i1 %7, i64 %8, i64 %1/' exit_status_exact
+# 13. runStatus reports exit code even when a signal ended the process.
+spawn reject capture-signal-ignored 's/i64 -2, i64 %1/i64 %1, i64 %1/' capture_status_exact
+# 14. Dead capture handle leaks exit code instead of -1 in runStatus.
+spawn reject capture-dead-status-leaks '/@osp_capture_status_outcome/,/^}/ s/select i1 %0, i64 %5, i64 -1/select i1 %0, i64 %5, i64 %1/' capture_status_exact
+# 15. runSignal accepts a negative signal on a live handle.
+spawn reject capture-neg-signal-accepted '/@osp_capture_signal_outcome/,/^}/ s/select i1 %0, i64 %3, i64 -1/select i1 %0, i64 %1, i64 -1/' capture_signal_exact
+# 16. Dead capture handle leaks raw signal instead of -1 in runSignal.
+spawn reject capture-dead-signal-leaks '/@osp_capture_signal_outcome/,/^}/ s/select i1 %0, i64 %3, i64 -1/select i1 %0, i64 %3, i64 %1/' capture_signal_exact
+# 17. Out-of-range stdio stream 3 accepted instead of BAD (#786).
+spawn reject stdio-stream-oob-accepted '/@osp_stdio_mode_kind/,/^}/ s/icmp ugt i64 %0, 2/icmp ugt i64 %0, 3/' stdio_mode_exact
+# 18. Bare `>` with empty path opens a write file (#786).
+spawn reject stdio-empty-write-path '/@osp_stdio_mode_kind/,/^}/ s/and i1 %4, %5/or i1 %4, %5/' stdio_mode_exact
+# 19. Stdin (stream 0) falls through to stdout/stderr modes and allows `pipe` (#786).
+spawn reject stdio-stdin-allows-pipe '/@osp_stdio_mode_kind/,/^}/ s/icmp eq i64 %0, 0/icmp eq i64 %0, -1/' stdio_mode_exact stdio_stdin_rejects_pipe_and_write
+# 20. Tail drain continues past cap (#786).
+spawn reject capture-tail-past-cap '/@osp_capture_tail_more/,/^}/ s/icmp slt i64 %0, %1/icmp sle i64 %0, %1/' capture_tail_more_exact
+# 21. Tail drain continues when pipe is unready (#786).
+spawn reject capture-tail-ignores-ready '/@osp_capture_tail_more/,/^}/ s/and i1 %2, %4/or i1 %2, %4/' capture_tail_more_exact
+# 22. Tree freeze adds own process (#787).
+spawn reject tree-adds-self '/@osp_tree_should_add/,/^}/ s/or i1 %2, %3/and i1 %2, %3/' tree_should_add_exact tree_never_adds_self
+# 23. Tree freeze requires both group AND parent, missing setsid/setpgid children (#787).
+spawn reject tree-misses-escaped-child '/@osp_tree_should_add/,/^}/ s/or i1 %0, %1/and i1 %0, %1/' tree_should_add_exact tree_catches_escaped_and_orphan
+# 24. Tree freeze continues past round bound (#787).
+spawn reject tree-freeze-past-bound '/@osp_tree_freeze_more/,/^}/ s/icmp slt i64 %1, %2/icmp sle i64 %1, %2/' tree_freeze_more_exact
+# 25. Tree freeze ignores fixpoint and keeps spinning (#787).
+spawn reject tree-freeze-ignores-fixpoint '/@osp_tree_freeze_more/,/^}/ s/and i1 %0, %4/or i1 %0, %4/' tree_freeze_more_exact
+# 26. Reap action kills group even when leader has not exited or was host-reaped (#787).
+spawn reject reap-kills-reused-pid '/@osp_process_reap_action/,/^}/ s/select i1 %2, i64 2, i64 %3/select i1 %2, i64 2, i64 2/' reap_action_running_never_reaped reap_action_host_reaped_no_kill
+# 27. Reap action skips group kill on exited leader (#787).
+spawn reject reap-skips-group-kill '/@osp_process_reap_action/,/^}/ s/select i1 %2, i64 2, i64 %3/select i1 %2, i64 1, i64 %3/' reap_action_seen_exit
+await_all

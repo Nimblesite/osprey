@@ -80,14 +80,7 @@ pub(crate) fn push_error(
     position: Option<Position>,
     message: impl Into<String>,
 ) {
-    if let Some(metadata) = sources.get(source) {
-        errors.push(ProjectError::source(metadata, position, message));
-    } else {
-        errors.push(ProjectError {
-            message: message.into(),
-            path: None,
-            line: None,
-            column: None,
-        });
-    }
+    errors.push(crate::assemble::source_error(
+        sources, source, position, message,
+    ));
 }

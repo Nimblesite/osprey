@@ -2,6 +2,8 @@
 19:4: The types `DaemonToken` and `int` do not match. Change one side so both have the same type.
 22:28: The types `DaemonToken` and `Alias` do not match. Change one side so both have the same type.
 19:4: This `spawn` body may run forever: Osprey cannot prove that the code it calls terminates. Give it a budget with `spawn(deadline: ms)`, or start it with `spawnDaemon(daemon)` using the `DaemonToken` that `main(daemon: DaemonToken)` receives.
+12:0: Extern `viaAlias` cannot pass or return union `Alias` by value because Osprey unions use a tagged heap layout. Pass `Ptr` or a flat C-layout record instead.
+13:0: Extern `viaRecord` cannot pass or return record `Holder` by value because field `token` has type `DaemonToken`, which is not a C value field. Use fixed-width numbers, `bool`, `Ptr`, or C-layout records, or pass `Ptr`.
 3:0: `DaemonToken` is a built-in type, so a type with that name would be mistaken for it. Rename this type.
 5:3: `main` takes no parameters, or exactly one `daemon: DaemonToken`. Remove the other parameters.
 13:0: An `extern` cannot take or return a `DaemonToken`: only `main(daemon: DaemonToken)` receives one. Pass the token down from `main` instead.

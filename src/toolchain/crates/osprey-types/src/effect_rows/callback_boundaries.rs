@@ -1,6 +1,6 @@
 //! C-callback boundary resolution for `[ERR-FIBER]` and `[FFI-CALLBACKS]`.
 //! Resolves direct `extern` calls, builtin C-callback slots (`spawnProcess`,
-//! `httpListen`), local aliases/lambdas, wrapper lambdas capturing parameters,
+//! `spawnArgv`, `httpListen`), local aliases/lambdas, wrapper lambdas capturing parameters,
 //! record-field callbacks, pipes, and fails closed on unresolved dynamic
 //! callbacks crossing a C frame. The same fixed point finds a function handed
 //! through helper parameters into a `spawn` body or a `finally` clause.

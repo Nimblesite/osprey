@@ -224,3 +224,275 @@ fn dart_for_in_bodies_and_nested_loop_scopes_match_dart() {
         "44\n0\nbbb\nnone\n25\nzomz\n702\n36\n0=a 1=b \n",
     );
 }
+
+/// Local and top-level collections keep every in-place write: `add`,
+/// `addAll` and `clear` in straight-line code (#750), and index writes and
+/// `add` inside `for`, `while` and `for`-`in` loops (#730)
+/// ([FLAVOR-DART-IMPERATIVE]).
+#[test]
+fn dart_collection_writes_in_straight_line_code_and_loops_are_kept() {
+    assert_flavored_output(
+        "dart_collection_writes",
+        "dart",
+        r"
+final List<int> log = [];
+var seen = <String, int>{};
+
+void record(int n) {
+  log.add(n);
+  seen['n$n'] = n;
+}
+
+List<double> fill(List<double>? array) {
+  if (array != null) {
+    array[0] = 1.5;
+    return array;
+  } else {
+    return [2.5];
+  }
+}
+
+double touch(List<double>? a) {
+  if (a != null) {
+    a[0] = 7.5;
+  }
+  return a?[0] ?? -1.0;
+}
+
+void main() {
+  print('${fill([0.0, 0.0])[0]} ${fill(null)[0]} ${touch([0.0])} ${touch(null)}');
+  List<int> xs = [];
+  xs.add(3);
+  print(xs.length);
+  xs = [...xs, 9];
+  print(xs.length);
+  xs.addAll([4, 5]);
+  print(xs);
+  xs.clear();
+  print(xs.length);
+
+  final cache = <int, int>{};
+  final list = <int>[0, 0, 0];
+  final grow = <int>[];
+  for (var i = 0; i < 3; i++) {
+    cache[i] = i + 10;
+    list[i] = i + 20;
+    grow.add(i + 30);
+  }
+  var j = 0;
+  while (j < 3) {
+    cache[j + 5] = j;
+    j++;
+  }
+  print(cache[2] ?? -1);
+  print(list[2]);
+  print(grow.length);
+  print(cache[7] ?? -1);
+
+  final words = <String>[];
+  for (final w in ['a', 'bb', 'ccc']) {
+    if (w.length > 1) {
+      words.add(w);
+    }
+  }
+  print(words);
+
+  record(1);
+  record(2);
+  for (var k = 3; k < 5; k++) {
+    record(k);
+  }
+  print('${log.length} ${log.last} ${seen.length} ${seen['n4'] ?? -1}');
+}
+",
+        "1.5 2.5 7.5 -1.0\n1\n2\n[3, 9, 4, 5]\n0\n12\n22\n3\n2\n[bb, ccc]\n4 4 4 4\n",
+    );
+}
+
+/// A closure or local function that writes a local of its enclosing function
+/// writes the one variable every later read sees (#783,
+/// [FLAVOR-DART-LOCAL-CELLS]): block and expression lambdas, `+=`, `++`,
+/// `-=`, `*=`, list `add` and map index writes, writes inside a loop, early
+/// returns past the cell, a fresh cell on every call, and a closure that only
+/// reads its local.
+#[test]
+fn dart_closures_write_the_locals_they_capture() {
+    assert_flavored_output(
+        "dart_closure_captures",
+        "dart",
+        r"
+int sumAll(List<int> xs) {
+  var total = 0;
+  xs.forEach((x) {
+    total += x;
+  });
+  return total;
+}
+
+String trail(int n) {
+  var log = '';
+  void step(String s) {
+    log = log + s;
+  }
+  for (var i = 0; i < n; i++) {
+    step('$i');
+  }
+  if (n > 3) {
+    return 'long $log';
+  }
+  return log;
+}
+
+void main() {
+  var count = 0;
+  void bump() { count++; }
+  void drop() { count -= 3; }
+  bump();
+  bump();
+  bump();
+  drop();
+  bump();
+  print('count $count');
+  final List<int> seen = [];
+  [4, 5, 6].forEach((x) => seen.add(x * 2));
+  print('seen ${seen.length} ${seen[0]} ${seen[2]}');
+  print('sums ${sumAll([1, 2, 3])} ${sumAll([10, 20])} ${sumAll([])}');
+  print('trails ${trail(3)} ${trail(5)} ${trail(0)}.');
+  var product = 1;
+  var calls = 0;
+  void times(int k) {
+    product *= k;
+    calls++;
+  }
+  times(2);
+  times(3);
+  product = product + 100;
+  times(2);
+  print('product $product calls $calls');
+  final Map<String, int> tally = {};
+  ['a', 'b', 'a'].forEach((w) {
+    tally[w] = (tally[w] ?? 0) + 1;
+  });
+  print('tally ${tally['a']} ${tally['b']} ${tally.length}');
+  var reads = 5;
+  int peek() => reads;
+  print('peek ${peek()} ${reads}');
+  var n = 0;
+  final add = (int by) {
+    n += by;
+    return n;
+  };
+  print('add ${add(2)} ${add(5)} $n');
+}",
+        "count 1\nseen 3 8 12\nsums 6 30 0\ntrails 012 long 01234 .\nproduct 212 calls 3\ntally 2 1 2\npeek 5 5\nadd 2 7 7\n",
+    );
+}
+
+/// A typed map literal keeps its `Map<K, V>` type, so `m[k]` reads a `V?`
+/// that prints as Dart prints it, and an expression-bodied callback that
+/// stores into a captured `List` or `Map` keeps every store (#726,
+/// [FLAVOR-DART-LOCAL-CELLS]).
+#[test]
+fn dart_typed_map_literals_and_lambda_index_writes_match_dart() {
+    assert_flavored_output(
+        "dart_lambda_index_writes",
+        "dart",
+        r"
+void main() {
+  final typed = <String, int>{};
+  typed['x'] = (typed['x'] ?? 0) + 1;
+  print(typed['x']);
+  print(typed['missing']);
+  final cache = <int, int>{};
+  final colors = [10, 20, 30];
+  [5, 6, 7].forEach((tone) => cache[tone] = colors[tone - 5]);
+  print('${cache.length} ${cache[6]} ${cache[7]}');
+  final names = <String, int>{};
+  ['a', 'bb', 'a'].forEach((w) => names[w] = w.length);
+  final hits = <String, int>{};
+  ['x', 'y', 'x'].forEach((w) => hits[w] = (hits[w] ?? 0) + 1);
+  print('${names.length} ${names['bb']} ${hits['x']} ${hits['y']}');
+  final List<int> sq = [0, 0, 0];
+  [0, 1, 2].forEach((i) => sq[i] = i * i);
+  print(sq);
+}",
+        "1\nnull\n3 20 30\n2 2 2 1\n[0, 1, 4]\n",
+    );
+}
+
+/// #713: a method whose `else if` chain returns a field kept the field's type
+/// through the join; the codegen used to read the `double` back as `i64`.
+#[test]
+fn dart_methods_returning_fields_from_else_if_chains_keep_their_types() {
+    assert_flavored_output(
+        "dart_else_if_field_returns",
+        "dart",
+        r"
+class Curve {
+  final double low;
+  final double high;
+  final String name;
+  Curve(this.low, this.high, this.name);
+  double pick(double level) {
+    if (level <= -1.0) {
+      return low;
+    } else if (level < 0.0) {
+      return high;
+    }
+    return low + high;
+  }
+  String label(int tier) {
+    if (tier == 0) {
+      return name;
+    } else if (tier == 1) {
+      return '$name+';
+    } else if (tier == 2) {
+      return 'top';
+    }
+    return '?';
+  }
+}
+void main() {
+  final c = Curve(1.5, 2.25, 'soft');
+  print('${c.pick(-2.0)} ${c.pick(-0.5)} ${c.pick(0.5)}');
+  print('${c.label(0)} ${c.label(1)} ${c.label(2)} ${c.label(9)}');
+}",
+        "1.5 2.25 3.75\nsoft soft+ top ?\n",
+    );
+}
+
+/// [FLAVOR-DART-COLLECTION-WRITES] Evaluate Map arguments once per call.
+#[test]
+fn dart_map_mutators_and_visitors_evaluate_arguments_once() {
+    assert_flavored_output(
+        "dart_map_single_evaluation",
+        "dart",
+        r"
+String key() {
+  print('key');
+  return 'x';
+}
+int Function() initializer() {
+  print('make initializer');
+  return () { print('insert'); return 7; };
+}
+void Function(String, int) visitor() {
+  print('make visitor');
+  return (k, v) => print(v);
+}
+Map<String, int> emptyMap() {
+  print('make map');
+  return <String, int>{};
+}
+void main() {
+  emptyMap().forEach(visitor());
+  var values = <String, int>{};
+  values.putIfAbsent(key(), initializer());
+  values.putIfAbsent(key(), initializer());
+  values['z'] = 7;
+  values.forEach(visitor());
+}
+",
+        "make map\nmake visitor\nkey\nmake initializer\ninsert\nkey\nmake initializer\nmake visitor\n7\n7\n",
+    );
+}

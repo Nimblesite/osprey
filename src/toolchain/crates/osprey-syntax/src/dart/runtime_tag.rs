@@ -14,7 +14,7 @@ use super::generic_hierarchy::declared_instance;
 use super::hierarchy::ProjectIndex;
 use super::lower::Lowerer;
 use super::token::Comment;
-use osprey_ast::{Expr, FieldAssignment, Pattern};
+use osprey_ast::{Expr, FieldAssignment, Pattern, Stmt};
 use std::collections::BTreeSet;
 
 /// The binder the erased value's tag is matched into.
@@ -103,12 +103,32 @@ impl ProjectIndex {
 }
 
 impl Lowerer<'_> {
-    /// The tag field a constructed `class` carries, when it is tagged.
-    pub(super) fn runtime_tag_assignment(&self, class: &str) -> Option<FieldAssignment> {
-        self.project?
-            .runtime_tags
-            .contains(class)
-            .then(|| super::lower_runtime_type::runtime_type_assignment(class))
+    /// The tag field a constructed `class` carries, when it is tagged. The
+    /// class name is written once per file, in a zero-argument function every
+    /// construction calls, so it is never the user's repeated literal.
+    pub(super) fn runtime_tag_assignment(&mut self, class: &str) -> Option<FieldAssignment> {
+        if !self.project?.runtime_tags.contains(class) {
+            return None;
+        }
+        let function = format!("__dartTag_{class}");
+        if self.tag_functions.insert(class.to_owned()) {
+            self.hoisted.push(Stmt::Function {
+                name: function.clone(),
+                type_params: Vec::new(),
+                parameters: Vec::new(),
+                return_type: Some(super::synthetic_named("string")),
+                effects: Vec::new(),
+                effect_tail: None,
+                effect_row_present: false,
+                body: Expr::Str(class.to_owned()),
+                doc: None,
+                position: None,
+            });
+        }
+        Some(FieldAssignment {
+            name: super::lower_runtime_type::TYPE_NAME.to_owned(),
+            value: super::lower_forms::positional_call(&function, Vec::new()),
+        })
     }
 
     /// Whether `class` declares the hidden tag field.

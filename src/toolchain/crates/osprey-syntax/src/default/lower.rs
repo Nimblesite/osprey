@@ -5,12 +5,12 @@ use super::position_from_point;
 use osprey_ast::{DocComment, DocScope, Expr, Position, Stage};
 use tree_sitter::Node;
 
-/// The surface spelling of an ignored parameter ([PARAM-WILDCARD]).
 mod declarations;
 mod patterns;
 mod signatures;
 #[cfg(test)]
 mod tests;
+/// The surface spelling of an ignored parameter ([PARAM-WILDCARD]).
 const WILDCARD_PARAM: &str = "_";
 
 /// Holds the source bytes so node text can be sliced during lowering.

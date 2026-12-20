@@ -307,7 +307,6 @@ fn declare_coro(cg: &mut Codegen) {
     cg.add_extern("declare void @__osprey_coro_mail_free(i8*)");
     cg.add_extern("declare i64 @__osprey_coro_result(i8*)");
     cg.add_extern("declare void @__osprey_coro_abort(i8*)");
-    cg.add_extern("declare void @__osprey_coro_free(i8*)");
     cg.add_extern("declare i8* @__osprey_handler_snapshot()");
 }
 
@@ -460,7 +459,7 @@ pub(crate) fn box_codegen_value(cg: &mut Codegen, value: Value) -> Value {
     // Every effect-boundary boxing erases pointer-ness from the ARC drop
     // walk: dup so the unboxing side owns +1 [GC-ARC-PERCEUS].
     crate::arc::escape_retain(cg, &value);
-    crate::effect_generics::box_raw_value(cg, value)
+    crate::conv::box_to_i64(cg, value)
 }
 
 pub(crate) fn unbox_coro_value(

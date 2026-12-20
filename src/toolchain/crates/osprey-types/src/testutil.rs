@@ -92,7 +92,7 @@ pub(crate) fn bad_with(src: &str, needle: &str) {
 pub(crate) fn catches_implicitly(src: &str, arms: usize) {
     ok(src);
     let program = parses(Flavor::Default, src);
-    let found = crate::check_and_publish(&program, &[]).map(|checked| {
+    let found = crate::check_and_publish(&program).map(|checked| {
         let warnings = checked.implicit_failures().iter();
         warnings
             .filter(|w| w.message.contains("without explicitly handling it"))

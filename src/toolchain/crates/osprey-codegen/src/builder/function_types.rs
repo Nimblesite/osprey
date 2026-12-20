@@ -303,6 +303,9 @@ impl Codegen {
     /// (strings can be rodata, records can cross the C ABI, `Ptr` is FFI)
     /// keeps the probe-tolerant `LType` mapping. [GC-ARC-PERCEUS]
     pub(super) fn field_meta(&self, t: &Type) -> crate::meta::MetaField {
+        if t.is_named(osprey_types::names::PTR) {
+            return crate::meta::MetaField::PtrOpaque;
+        }
         let proven = crate::types::proven_heap_name(t).is_some_and(|n| {
             self.prog.unions.contains_key(n) && !self.extern_ret_types.contains(n)
         });

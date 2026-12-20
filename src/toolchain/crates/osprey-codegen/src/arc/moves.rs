@@ -37,8 +37,8 @@ fn statement_value(stmt: &Stmt) -> Option<&Expr> {
 
 /// The reads `value` makes, with each read of a borrower counted against every
 /// binding it borrows from: storing the borrower stores their value.
-fn reads_of(cg: &Codegen, value: &Expr) -> Reads {
-    let mut reads = Reads::of(value, crate::tco::accumulator::builtins_stand(cg));
+fn reads_of<'a>(cg: &'a Codegen, value: &Expr) -> Reads<'a> {
+    let mut reads = Reads::of(value, Some(cg));
     let borrowed: Vec<(String, u8)> = reads
         .counted()
         .flat_map(|(name, many)| {
@@ -56,7 +56,7 @@ fn reads_of(cg: &Codegen, value: &Expr) -> Reads {
 
 /// Why each name `reads` mentions keeps its value: some path reads it twice,
 /// or it is still read after the statement (`live`).
-fn kept(reads: &Reads, live: &BTreeSet<String>) -> BTreeMap<String, OtherUse> {
+fn kept(reads: &Reads<'_>, live: &BTreeSet<String>) -> BTreeMap<String, OtherUse> {
     reads
         .counted()
         .filter_map(|(name, many)| {

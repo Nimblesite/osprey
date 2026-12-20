@@ -9,10 +9,12 @@
  */
 
 #include "collection_runtime.h"
+#include "list_rules.h"
 #include "memory_hooks.h"
 #include "memory_refused.h"
 
 #include <stddef.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -62,6 +64,10 @@ static inline void release_elem(int64_t v, int em) {
   if (em) osp_release(as_node_ptr(v));
 }
 
+/* A negative shift distinguishes a packed raw byte root, with no trie nodes.
+ * Views keep the same root and offset convention [BUILTIN-FILE-BYTES]. */
+#define OSP_LIST_BYTES (-1)
+
 struct OspreyList {
   int64_t length;    /* LOGICAL length (elements visible through this header) */
   int32_t shift;     /* 0 == root is a leaf; 5, 10, … one level deeper each */
@@ -81,6 +87,9 @@ struct OspreyList {
   int64_t offset;
   /* 1 when the element slots hold managed pointers, 0 for scalars. */
   int32_t elem_managed;
+  /* Ownership level from list_rules.h: 0 = SHARED (fail-closed), 1 = FRONT,
+   * 2 = TAIL, 3 = SPINE. Fits in the 4-byte tail padding (sizeof == 56) (#617). */
+  _Atomic int32_t owned_spine;
 };
 
 /* The chunk holding PHYSICAL index `j` of a list that has it: the tail, the
@@ -176,7 +185,27 @@ static inline OspreyList *alloc_list(int64_t length, int32_t shift, int32_t tail
   l->front = front;
   l->offset = offset;
   l->elem_managed = elem_managed;
+  atomic_init(&l->owned_spine, OSP_LIST_OWN_SHARED);
   return l;
+}
+
+static inline int64_t osp_list_get_own(const OspreyList *l) {
+  return (int64_t)atomic_load_explicit(&l->owned_spine, memory_order_relaxed);
+}
+
+static inline void osp_list_set_own(OspreyList *l, int64_t own) {
+  atomic_store_explicit(&l->owned_spine, (int32_t)own, memory_order_relaxed);
+}
+
+/* Any operation that aliases `l` or its nodes revokes in-place ownership via
+ * the proved rule so no later take_owned can mutate shared state (#617). */
+static inline void osp_list_share_spine(OspreyList *l) {
+  if (l != NULL && l->length) {
+    int64_t own = osp_list_get_own(l);
+    if (own != OSP_LIST_OWN_SHARED) {
+      osp_list_set_own(l, osp_list_own_after_share(own));
+    }
+  }
 }
 
 /* Insert the tail chunk at `level`, path-copying as it descends; returns the
@@ -201,6 +230,65 @@ static inline OspreyListNode *push_tail(int32_t level, OspreyListNode *parent,
   }
   return replace_slot(parent, NODE_PTRS_LAYOUT, OSPREY_LIST_BRANCH, sub_index,
                       (int64_t)(uintptr_t)node_to_insert);
+}
+
+/* Stack a fresh root over a transient builder's root and full tail chunk,
+   moving both references into the new node without extra retains. */
+static inline void builder_grow_root(OspreyListBuilder *b) {
+  OspreyListNode *new_path = wrap_path(b->tail, b->shift);
+  OspreyListNode *new_root = alloc_node(NODE_PTRS_LAYOUT);
+  new_root->slots[0] = (int64_t)(uintptr_t)b->root;
+  new_root->slots[1] = (int64_t)(uintptr_t)new_path;
+  b->root = new_root;
+  b->shift += OSPREY_LIST_BITS;
+}
+
+/* Insert `tail_node` in place into a transient builder's exclusively-owned
+   internal trie nodes without path-copying or retain/release churn. */
+static inline void builder_insert_tail(int32_t level, OspreyListNode *parent,
+                                       OspreyListNode *tail_node,
+                                       int64_t in_tree_count) {
+  int32_t sub = (int32_t)(((in_tree_count - 1) >> level) & OSPREY_LIST_MASK);
+  if (level == OSPREY_LIST_BITS) {
+    parent->slots[sub] = (int64_t)(uintptr_t)tail_node;
+    return;
+  }
+  OspreyListNode *child = as_node_ptr(parent->slots[sub]);
+  if (child != NULL) {
+    builder_insert_tail(level - OSPREY_LIST_BITS, child, tail_node,
+                        in_tree_count);
+  } else {
+    OspreyListNode *wrapped = wrap_path(tail_node, level - OSPREY_LIST_BITS);
+    parent->slots[sub] = (int64_t)(uintptr_t)wrapped;
+  }
+}
+
+static inline void builder_push_tail_to_tree(OspreyListBuilder *b) {
+  int64_t in_tree = b->length - (int64_t)b->tail_count;
+  int64_t capacity_at_shift = (int64_t)1 << (b->shift + OSPREY_LIST_BITS);
+  if (b->root == NULL) {
+    b->root = b->tail;
+    b->shift = 0;
+  } else if (in_tree + OSPREY_LIST_BRANCH > capacity_at_shift) {
+    builder_grow_root(b);
+  } else {
+    builder_insert_tail(b->shift, b->root, b->tail, in_tree + OSPREY_LIST_BRANCH);
+  }
+  b->tail = NULL;
+  b->tail_count = 0;
+}
+
+/* Push TRANSFERRED `v` into transient builder `b`. Shared by list_rebuild.c
+   and list_runtime.c::widen_insert so widening never recurses through append_of. */
+static inline void builder_push_inline(OspreyListBuilder *b, int64_t v, int em) {
+  b->elem_managed = em;
+  if (b->tail == NULL || b->tail_count == OSPREY_LIST_BRANCH) {
+    if (b->tail != NULL) builder_push_tail_to_tree(b);
+    b->tail = alloc_node(node_layout(0, em));
+    b->tail_count = 0;
+  }
+  b->tail->slots[b->tail_count++] = v;
+  b->length++;
 }
 
 #endif /* OSPREY_LIST_TRIE_H */

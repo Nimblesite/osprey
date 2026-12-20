@@ -1,0 +1,14 @@
+// [FFI-STRUCT-VALUE] A record holding a non-C field is rejected at compile time
+// in ML-flavor extern signatures rather than silently degrading to i8*.
+
+type BadRecord =
+    name : string
+    count : int
+
+extern take_bad (x : BadRecord) -> int
+
+main () =
+    r = BadRecord
+        name = "bad"
+        count = 1
+    print "${take_bad r}"

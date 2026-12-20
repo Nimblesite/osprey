@@ -57,6 +57,8 @@ pub(super) struct Lowerer<'a> {
     pub(super) project: Option<&'a ProjectIndex>,
     pub(super) errors: Vec<SyntaxError>,
     pub(super) namespace: Option<String>,
+    /// The module this file declares, beside [`Self::namespace`].
+    pub(super) module: Option<String>,
     pub(super) sealed_bases: BTreeMap<String, Vec<usize>>,
     pub(super) class_scope: Option<&'a DartClass>,
     pub(super) enum_names: BTreeSet<String>,
@@ -66,6 +68,10 @@ pub(super) struct Lowerer<'a> {
     pub(super) local_top_getters: BTreeSet<String>,
     /// Import prefix aliases (`import '...' as alias;`) declared in this file.
     pub(super) import_aliases: BTreeSet<String>,
+    /// The prefixes of `import 'dart:math' as p;` ([FLAVOR-DART-MATH]).
+    pub(super) math_aliases: BTreeSet<String>,
+    /// Whether `dart:math` is imported with no prefix.
+    pub(super) math_unprefixed: bool,
     pub(super) ctors: BTreeMap<String, CtorSig>,
     pub(super) current_fields: BTreeSet<String>,
     pub(super) field_types: BTreeMap<String, DartType>,
@@ -76,13 +82,18 @@ pub(super) struct Lowerer<'a> {
     pub(super) bindings: BTreeMap<String, Option<DartType>>,
     pub(super) state_effect: Option<String>,
     pub(super) current_mutable: Option<super::mutable_store::MutableOwner>,
-    pub(super) mutable_imports: BTreeSet<(String, String)>,
+    pub(super) member_imports: BTreeSet<((String, String), String)>,
     pub(super) synth_seq: u32,
     /// Ordinal of the last synthetic temporary's site ([`Self::let_block`]).
     pub(super) temp_seq: u32,
     /// Functions a body's loops lowered to, emitted after the file's
     /// declarations ([FLAVOR-DART-IMPERATIVE]).
     pub(super) hoisted: Vec<Stmt>,
+    /// Locals a closure writes, each its cell's effect and type, innermost
+    /// declaration winning ([FLAVOR-DART-LOCAL-CELLS]).
+    pub(super) local_cells: BTreeMap<String, (String, DartType)>,
+    /// Tagged classes whose `__dartTag_<C>` function this file already holds.
+    pub(super) tag_functions: BTreeSet<String>,
     /// Statements hoisted out of assignment expressions (`x++`, `++x`, `a = b = c`)
     /// to run immediately before the enclosing statement.
     pub(super) pending_stmts: Option<Vec<Stmt>>,
@@ -108,6 +119,7 @@ impl<'a> Lowerer<'a> {
             project,
             errors: Vec::new(),
             namespace: None,
+            module: None,
             sealed_bases: BTreeMap::new(),
             class_scope: None,
             enum_names: BTreeSet::new(),
@@ -116,6 +128,8 @@ impl<'a> Lowerer<'a> {
             static_modules: BTreeSet::new(),
             local_top_getters: BTreeSet::new(),
             import_aliases: BTreeSet::new(),
+            math_aliases: BTreeSet::new(),
+            math_unprefixed: false,
             ctors: BTreeMap::new(),
             current_fields: BTreeSet::new(),
             field_types: BTreeMap::new(),
@@ -126,10 +140,12 @@ impl<'a> Lowerer<'a> {
             bindings: BTreeMap::new(),
             state_effect: None,
             current_mutable: None,
-            mutable_imports: BTreeSet::new(),
+            member_imports: BTreeSet::new(),
             synth_seq: 0,
             temp_seq: 0,
             hoisted: Vec::new(),
+            local_cells: BTreeMap::new(),
+            tag_functions: BTreeSet::new(),
             pending_stmts: None,
             catching: Vec::new(),
             fn_ret: FnReturnFlags::default(),
@@ -139,11 +155,15 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    /// The imports of every mutable-store member this file uses.
-    fn mutable_import_decls(&self) -> Vec<Stmt> {
-        self.mutable_imports
+    /// The imports of every member of another module this file uses.
+    fn member_import_decls(&self) -> Vec<Stmt> {
+        self.member_imports
             .iter()
-            .map(|(ns, member)| super::lower_forms::library_member_import(ns, member))
+            .map(|(module, member)| {
+                let name = member.clone();
+                let only = ImportSelection::Members(vec![ImportMember { name, alias: None }]);
+                import_stmt(module.clone(), only, None, None)
+            })
             .collect()
     }
 
@@ -211,6 +231,7 @@ impl<'a> Lowerer<'a> {
                     this.type_scope.extend(class.type_params.iter().cloned());
                     statements.extend(this.lower_redirecting_factories(class));
                     statements.extend(this.lower_initialized_constructor(class));
+                    statements.extend(this.lower_constructor_bodies(class));
                     if !this.is_sealed_subclass(class) {
                         statements.extend(this.lower_class(class, idx, file));
                     }
@@ -227,12 +248,7 @@ impl<'a> Lowerer<'a> {
             }
         }
 
-        statements.append(&mut self.hoisted);
-        drop(statements.splice(0..0, self.mutable_import_decls()));
-        drop(statements.splice(0..0, self.vtable_root_import_decls(file)));
-        if self.project.is_some() {
-            statements.insert(0, super::core_lib::core_lib_import());
-        }
+        self.finish_statements(file, &mut statements);
         if self.raises_null_check && self.library.is_none() {
             super::nullable::wrap_dart_main(&mut statements);
         }
@@ -249,6 +265,18 @@ impl<'a> Lowerer<'a> {
         Program {
             statements: header.namespace_contribution(statements),
             doc: if in_module { None } else { self.file_doc(file) },
+        }
+    }
+
+    /// Append the hoisted declarations, qualify module-named constructors
+    /// and prepend the imports the lowered body needs.
+    fn finish_statements(&mut self, file: &DartFile, statements: &mut Vec<Stmt>) {
+        statements.append(&mut self.hoisted);
+        self.qualify_module_constructors(statements);
+        drop(statements.splice(0..0, self.member_import_decls()));
+        drop(statements.splice(0..0, self.vtable_root_import_decls(file)));
+        if self.project.is_some() {
+            statements.insert(0, super::core_lib::core_lib_import());
         }
     }
 
@@ -312,6 +340,7 @@ impl<'a> Lowerer<'a> {
             header.module = Some(("Library".to_owned(), pos));
         }
         self.namespace = header.namespace.as_ref().map(|(n, _)| n.clone());
+        self.module = header.module.as_ref().map(|(m, _)| m.clone());
         header
     }
 
@@ -467,6 +496,10 @@ impl<'a> Lowerer<'a> {
                     Some(pos),
                 )];
             }
+            return Vec::new();
+        }
+        if uri == "dart:math" {
+            self.note_math_import(alias);
             return Vec::new();
         }
         if uri.starts_with("dart:") {
@@ -792,7 +825,10 @@ impl<'a> Lowerer<'a> {
                 if ctor.redirect.is_some()
                     || (ctor.is_factory && ctor.body.is_none())
                     || (!self.is_mutable_class(&class.name)
-                        && super::lower_init::direct_constructor(class, ctor))
+                        && (super::forwarding_factory::forwarded_call(class, ctor).is_some()
+                            || self.project.is_some_and(|index| {
+                                super::lower_init::builds_record_at_call(index, class, ctor)
+                            })))
                 {
                     continue;
                 }
@@ -840,7 +876,7 @@ impl<'a> Lowerer<'a> {
             .collect();
         let prev_bindings = self.install_parameter_types(&resolved_params);
         let lowered_body = if !ctor.is_factory && self.is_mutable_class(&class.name) {
-            self.lower_mutable_named_ctor_body(class, ctor)
+            self.lower_mutable_ctor_body(class, ctor)
         } else if !ctor.is_factory {
             self.lower_plain_named_ctor_body(class, owner_type, ctor, &resolved_params)
         } else if let Some(body) = &ctor.body {
@@ -913,8 +949,12 @@ impl<'a> Lowerer<'a> {
                 inline_constraint: false,
             });
         }
+        // A Dart signature's declared types are its API, which Effective Dart
+        // asks for: the redundant-annotation analyser never flags them (#708).
         for p in &func.params {
-            parameters.push(self.lower_param(p));
+            let mut parameter = self.lower_param(p);
+            parameter.ty = parameter.ty.map(super::synthetic_type);
+            parameters.push(parameter);
         }
         let is_never_return = func.type_params.is_empty()
             && matches!(
@@ -935,11 +975,7 @@ impl<'a> Lowerer<'a> {
                 .as_ref()
                 .filter(|t| !self.is_raw_generic_class(t))
                 .map(|t| self.lower_type(t));
-            if self_type.is_none() && func.name == "main" && is_void {
-                lowered.map(super::synthetic_type)
-            } else {
-                lowered
-            }
+            lowered.map(super::synthetic_type)
         };
         let nullable = matches!(
             func.return_type.as_ref().map(awaited),
@@ -1156,7 +1192,7 @@ impl<'a> Lowerer<'a> {
         self.lower_plain_ctor_with_body(class, ctor, &assignments, &all_fields, body)
     }
 
-    fn lower_plain_ctor_with_body(
+    pub(super) fn lower_plain_ctor_with_body(
         &mut self,
         class: &DartClass,
         ctor: &super::ast::DartCtor,
@@ -1202,7 +1238,7 @@ impl<'a> Lowerer<'a> {
             name: "this".to_owned(),
             mutable: false,
             ty: None,
-            value: init_record.clone(),
+            value: init_record,
             doc: None,
             position: Some(ctor.pos),
         });
@@ -1242,7 +1278,12 @@ impl<'a> Lowerer<'a> {
         };
         self.fn_ret.void = prev_void;
         self.bindings = saved_bindings;
-        wrap_ctor_body_result(body_stmts_expr, init_record, ctor.pos)
+        // Answering `this` keeps the binding used ([FLAVOR-DART-CONSTRUCTOR-BODY]).
+        wrap_ctor_body_result(
+            body_stmts_expr,
+            Expr::Identifier("this".to_owned()),
+            ctor.pos,
+        )
     }
 
     pub(super) fn type_string(&self, ty: &DartType) -> String {
@@ -1250,12 +1291,13 @@ impl<'a> Lowerer<'a> {
         let padded = self
             .project
             .map_or_else(|| widened.clone(), |p| p.pad_raw_generics(&widened));
-        dart_type_string(&padded)
+        dart_type_string(&self.qualify_module_types(&padded))
     }
 
     pub(super) fn lower_type(&self, ty: &DartType) -> TypeExpr {
         let widened = self.sealed_widened(ty);
-        self.pad_raw_generic_type(&widened, dart_lower_type(&widened))
+        let lowered = dart_lower_type(&self.qualify_module_types(&widened));
+        self.pad_raw_generic_type(&widened, lowered)
     }
 
     fn is_raw_generic_class(&self, ty: &DartType) -> bool {
@@ -1502,8 +1544,8 @@ pub(super) fn param_is_nullable(class: &DartClass, param: &DartParam) -> bool {
     matches!(declared, Some(DartType::Nullable(_)))
 }
 
-/// Whether a top-level Dart variable's initializer is a simple compile-time
-/// constant that Osprey's module `let` accepts directly; runtime initializers
+/// Whether a top-level Dart variable's initializer is a literal that Osprey's
+/// module `let` accepts directly; runtime initializers
 /// lower as 0-arg functions so they evaluate without violating module constant rules.
 pub(super) fn is_const_top_var(var: &DartVar) -> bool {
     var.init.as_ref().is_none_or(is_const_dart_expr)
@@ -1512,10 +1554,9 @@ pub(super) fn is_const_top_var(var: &DartVar) -> bool {
 pub(super) fn is_const_dart_expr(expr: &DartExpr) -> bool {
     match expr {
         DartExpr::Int(_) | DartExpr::Float(_) | DartExpr::Bool(_) | DartExpr::Str(_) => true,
+        // Arithmetic performs `Arith`, so a binding holding it is a runtime one
+        // the entry's handler closures cannot capture: it lowers as a function.
         DartExpr::Unary { operand, .. } => is_const_dart_expr(operand),
-        DartExpr::Binary { left, right, .. } => {
-            is_const_dart_expr(left) && is_const_dart_expr(right)
-        }
         _ => false,
     }
 }
@@ -1551,7 +1592,7 @@ fn import_selection(show: &[String], alias: Option<&str>) -> ImportSelection {
     }
 }
 
-fn wrap_ctor_body_result(body_stmts_expr: Expr, init_record: Expr, pos: Position) -> Expr {
+fn wrap_ctor_body_result(body_stmts_expr: Expr, result: Expr, pos: Position) -> Expr {
     match body_stmts_expr {
         Expr::Block {
             mut statements,
@@ -1570,7 +1611,7 @@ fn wrap_ctor_body_result(body_stmts_expr: Expr, init_record: Expr, pos: Position
             }
             Expr::Block {
                 statements,
-                value: Some(Box::new(init_record)),
+                value: Some(Box::new(result)),
                 position,
             }
         }
@@ -1583,7 +1624,7 @@ fn wrap_ctor_body_result(body_stmts_expr: Expr, init_record: Expr, pos: Position
                 doc: None,
                 position: Some(pos),
             }],
-            value: Some(Box::new(init_record)),
+            value: Some(Box::new(result)),
             position: Some(pos),
         },
     }

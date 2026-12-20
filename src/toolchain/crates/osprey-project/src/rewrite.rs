@@ -28,7 +28,7 @@ impl Resolver<'_> {
         opaque: bool,
         entry_main: bool,
     ) {
-        let original_name = crate::annotation::declaration_name(statement).map(str::to_string);
+        let original_name = osprey_ast::stmt_meta::declaration_name(statement).map(str::to_string);
         let annotation = original_name
             .as_deref()
             .and_then(|name| self.graph.annotations.get(&symbol_key(context, name)))
@@ -228,7 +228,7 @@ impl Resolver<'_> {
         match expression {
             Expr::Path(path) => {
                 let segments = path.segments.clone();
-                self.rewrite_path_expression(expression, &segments, context, locals);
+                self.rewrite_path_expression(expression, &segments, context);
             }
             Expr::InterpolatedStr(parts) => {
                 for part in parts {
@@ -447,7 +447,6 @@ impl Resolver<'_> {
         expression: &mut Expr,
         segments: &[String],
         context: &Context,
-        _locals: &Locals,
     ) {
         if let Some(value) = self.qualified_expression(segments, context) {
             *expression = value;

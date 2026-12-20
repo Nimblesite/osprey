@@ -186,9 +186,10 @@ fn sandbox_blocks_filesystem_capability() {
 }
 
 #[test]
-fn network_gates_run_before_type_checking() {
-    // [SECURITY-CAPABILITY-GATES] Both calls have the wrong arity. The security
+fn capability_gates_run_before_type_checking() {
+    // [SECURITY-CAPABILITY-GATES] Every call has the wrong arity. The security
     // diagnostic wins because policy enforcement precedes type checking.
+    // [BUILTIN-PROCESS-SPAWN-ARGV] `--sandbox` refuses it like spawnProcess.
     for (name, source, flag, expected) in [
         (
             "blocked_http",
@@ -201,6 +202,12 @@ fn network_gates_run_before_type_checking() {
             "let r = websocketConnect()\n",
             "--no-websocket",
             "security: `websocketConnect` is disabled by --no-websocket",
+        ),
+        (
+            "blocked_process",
+            "let r = spawnArgv()\n",
+            "--sandbox",
+            "security: `spawnArgv` is disabled by --sandbox",
         ),
     ] {
         let prog = temp_osp(name, source);

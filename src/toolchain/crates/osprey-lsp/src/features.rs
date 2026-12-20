@@ -320,7 +320,7 @@ fn call_target(
 }
 
 /// The function `name` refers to, carrying the types the checker proved — this
-/// answers signature help, which SHOWS those types ([`collect_inferred_symbols`]).
+/// answers signature help, which SHOWS those types ([`crate::analysis::inferred_symbols`]).
 fn function_named(doc: &crate::inferred::Typed<'_>, name: &str) -> Option<SymbolInfo> {
     crate::analysis::inferred_symbols(doc)
         .into_iter()

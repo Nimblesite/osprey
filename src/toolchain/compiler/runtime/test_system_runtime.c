@@ -214,21 +214,20 @@ void test_process_argument_rejection(void) {
   assert(await_process(pid) == -1); // the slot is gone after cleanup
 }
 
-// A child killed by a SIGNAL never carries an exit status, so WIFEXITED is
-// false and the status word holds the signal number rather than a code. The
-// runtime must report the documented -1 for it — reading WEXITSTATUS of a
-// signalled status yields whatever the low byte happens to hold, which for
-// SIGKILL is a plain 9 and is indistinguishable from `exit 9`.
+// [BUILTIN-PROCESS-STATUS] (#788): a child killed by a signal N reports -N
+// (never 128+N, which collides with exit 139, and never a uniform -1 that
+// hides faults behind external kills).
 //
 // The command signals the tracked process ITSELF: the runtime runs it as
 // `/bin/sh -c`, so `$$` is exactly the pid being waited on. Wrapping it in a
 // second `sh -c` instead would only work where the outer shell exec's the
 // inner one — bash does, dash does not, so on Linux the tracked shell would
 // survive its child and exit NORMALLY with 137.
-static void test_signalled_child_reports_minus_one(void) {
-  // No output events fire, so both captured streams stay empty; the code is
-  // not the signal number, not 0.
-  assert_captured_run("kill -9 $$", -1, -1, "", "");
+static void test_signalled_child_reports_negative_signal(void) {
+  assert_captured_run("kill -9 $$", -SIGKILL, -SIGKILL, "", "");
+  assert_captured_run("kill -11 $$", -SIGSEGV, -SIGSEGV, "", "");
+  assert_captured_run("kill -6 $$", -SIGABRT, -SIGABRT, "", "");
+  assert_captured_run("exit 139", 139, 139, "", "");
 }
 
 static bool buffered_child_finished;
@@ -296,10 +295,11 @@ int main(int argc, char **argv) {
   test_captured_stdout_and_exit();
   test_captured_stderr_and_exact_code();
   test_process_argument_rejection();
-  test_signalled_child_reports_minus_one();
+  test_signalled_child_reports_negative_signal();
   test_exit_drains_buffered_output();
   run_process_capture_tests(argv[0]);
   run_process_kill_tests();
+  run_process_spawn_argv_tests();
   // LAST: fills the process table, then releases it.
   run_descriptor_exhaustion_tests();
 

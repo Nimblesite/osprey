@@ -11,11 +11,11 @@ use crate::analysis::SymbolInfo;
 
 /// A zero-based, half-open `(start_line, start_char, end_line, end_char)` span
 /// in the selected position encoding.
-pub type Span = (u32, u32, u32, u32);
+pub(crate) type Span = (u32, u32, u32, u32);
 
 /// A position inside a document, as supplied by the editor.
 #[derive(Debug, Clone)]
-pub struct At {
+pub(crate) struct At {
     /// Target document.
     pub(crate) uri: DocumentUri,
     /// Zero-based line.
@@ -26,7 +26,7 @@ pub struct At {
 
 /// An analysis request answered by [`crate::engine::OspreyEngine`].
 #[derive(Debug, Clone)]
-pub enum Query {
+pub(crate) enum Query {
     /// Diagnostics for a document.
     Diagnostics(DocumentUri),
     /// Safe edits for current diagnostics in a document.
@@ -65,7 +65,7 @@ pub enum Query {
 
 /// A located span within a document.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Location {
+pub(crate) struct Location {
     /// The document URI as a string.
     pub(crate) uri: String,
     /// The span within the document.
@@ -74,7 +74,7 @@ pub struct Location {
 
 /// Rendered signature help for one call.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SignatureInfo {
+pub(crate) struct SignatureInfo {
     /// Effect requirements shown separately from the written signature.
     pub(crate) documentation: Option<String>,
     /// Full signature label, e.g. `fn add(a: int, b: int) -> int`.
@@ -87,7 +87,7 @@ pub struct SignatureInfo {
 
 /// What sort of thing a completion item inserts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CompletionKind {
+pub(crate) enum CompletionKind {
     /// A language keyword.
     Keyword,
     /// A function.
@@ -100,7 +100,7 @@ pub enum CompletionKind {
 
 /// A single completion suggestion.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CompletionItem {
+pub(crate) struct CompletionItem {
     /// Supplemental Markdown, including inferred effect requirements.
     pub(crate) documentation: Option<String>,
     /// Insert/display label.
@@ -115,7 +115,7 @@ pub struct CompletionItem {
 
 /// The payload produced for a [`Query`].
 #[derive(Debug, Clone)]
-pub enum Report {
+pub(crate) enum Report {
     /// Result of [`Query::Diagnostics`].
     Diagnostics(Vec<Diagnostic>),
     /// Versioned source edits for current diagnostics.
@@ -135,7 +135,7 @@ pub enum Report {
 /// Errors the engine can return.
 #[non_exhaustive]
 #[derive(Debug, thiserror::Error)]
-pub enum EngineError {
+pub(crate) enum EngineError {
     /// The engine has been shut down and refuses further work.
     #[error("engine has shut down")]
     ShuttingDown,
@@ -143,14 +143,14 @@ pub enum EngineError {
 
 /// One precise source edit in the selected position encoding.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TextChange {
+pub(crate) struct TextChange {
     pub(crate) range: Span,
     pub(crate) new_text: String,
 }
 
 /// A source action tied to the exact open-document version it was checked on.
 #[derive(Debug, Clone)]
-pub struct CodeAction {
+pub(crate) struct CodeAction {
     pub(crate) title: &'static str,
     pub(crate) kind: &'static str,
     pub(crate) uri: String,

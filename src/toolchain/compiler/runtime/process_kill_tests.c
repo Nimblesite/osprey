@@ -64,7 +64,7 @@ static void assert_gone(pid_t pid) {
 
 // The acceptance case: the shell starts `sleep 60` as a grandchild and waits.
 // One kill ends both well inside the timeout, the exit event fires exactly
-// once with -1, and a second kill is still Success.
+// once with -9 [BUILTIN-PROCESS-STATUS], and a second kill is still Success.
 static void test_kill_ends_a_grandchild_inside_the_timeout(void) {
   capture_reset();
   alarm(KILL_STALL_BUDGET_SECONDS);
@@ -75,17 +75,46 @@ static void test_kill_ends_a_grandchild_inside_the_timeout(void) {
   struct timespec started;
   assert(clock_gettime(CLOCK_MONOTONIC, &started) == 0);
   assert(kill_process(id) == 0);
-  assert(await_process(id) == -1);
+  assert(await_process(id) == -9);
   assert(elapsed_ms(&started) < KILL_WITHIN_MS);
   assert_gone(sleeper);
   alarm(0);
   pthread_mutex_lock(&g_capture.mutex);
-  assert(g_capture.exit_events == 1 && g_capture.exit_code == -1);
+  assert(g_capture.exit_events == 1 && g_capture.exit_code == -9);
   pthread_mutex_unlock(&g_capture.mutex);
   assert(kill_process(id) == 0 && "killing twice is Success");
-  assert(await_process(id) == -1 && "a second kill does not change the status");
+  assert(await_process(id) == -9 && "a second kill does not change the status");
   cleanup_process(id);
   assert(kill_process(id) == -1 && "a released handle is refused");
+}
+
+// [BUILTIN-PROCESS-STATUS] (#788): normal exit codes (including 139) stay
+// non-negative and signal deaths report -N, so faults, external SIGKILL,
+// killProcess (-9) and normal exit codes never collide.
+static void test_signal_and_exit_codes_never_collide(void) {
+  static const struct {
+    const char *cmd;
+    int64_t expected;
+  } cases[] = {
+      {"exit 0", 0},
+      {"exit 1", 1},
+      {"exit 139", 139},
+      {"kill -11 $$", -SIGSEGV},
+      {"kill -6 $$", -SIGABRT},
+      {"kill -9 $$", -SIGKILL},
+      {"kill -15 $$", -SIGTERM},
+  };
+  for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+    capture_reset();
+    int64_t id = spawn_process_with_handler(cases[i].cmd, capture_handler);
+    assert(id > 0);
+    assert(await_process(id) == cases[i].expected);
+    pthread_mutex_lock(&g_capture.mutex);
+    assert(g_capture.exit_events == 1 && g_capture.exit_code == cases[i].expected);
+    pthread_mutex_unlock(&g_capture.mutex);
+    cleanup_process(id);
+    assert(await_process(id) == -1 && "released handle still reports -1");
+  }
 }
 
 // A process that already finished keeps its own exit status: kill has nothing
@@ -113,18 +142,18 @@ static void test_kill_refuses_unknown_handles(void) {
   int64_t live = spawn_process_with_handler("sleep 60", capture_handler);
   assert(live > 0);
   assert(kill_process(live + 1) == -1 && kill_process(live - 1000) == -1);
-  assert(kill_process(live) == 0 && await_process(live) == -1);
+  assert(kill_process(live) == 0 && await_process(live) == -9);
   cleanup_process(live);
 }
 
 // A kill issued the instant spawn returns, before the child has run at all,
 // still lands: the parent created the process group before handing out the
 // handle. Racing natural exits, kill is always Success, and await reports
-// either the natural 0 or the killed -1, never anything else.
+// either the natural 0 or the killed -9, never anything else.
 static void test_kill_races_spawn_and_exit(void) {
   alarm(KILL_STALL_BUDGET_SECONDS);
   int64_t early = spawn_process_with_handler("sleep 60", capture_handler);
-  assert(early > 0 && kill_process(early) == 0 && await_process(early) == -1);
+  assert(early > 0 && kill_process(early) == 0 && await_process(early) == -9);
   cleanup_process(early);
   for (int round = 0; round < RACE_ROUNDS; round++) {
     int64_t id = spawn_process_with_handler("true", capture_handler);
@@ -133,7 +162,7 @@ static void test_kill_races_spawn_and_exit(void) {
       sleep_ms(round % 7);
     assert(kill_process(id) == 0);
     int64_t status = await_process(id);
-    assert(status == 0 || status == -1);
+    assert(status == 0 || status == -9);
     assert(kill_process(id) == 0 && await_process(id) == status);
     cleanup_process(id);
     assert(kill_process(id) == -1);
@@ -158,7 +187,7 @@ static void test_release_while_running_ends_the_tree(void) {
   alarm(0);
   pthread_mutex_lock(&g_capture.mutex);
   int events = g_capture.exit_events;
-  assert(events == 1 && g_capture.exit_code == -1 && !strstr(g_capture.out, "late"));
+  assert(events == 1 && g_capture.exit_code == -9 && !strstr(g_capture.out, "late"));
   pthread_mutex_unlock(&g_capture.mutex);
   sleep_ms(200);
   assert(g_capture.exit_events == events && "no event after the release");
@@ -202,7 +231,7 @@ static void test_awaits_join_the_monitor_once(void) {
       cleanup_process(id);
     for (int t = 0; t < AWAITERS; t++) {
       assert(pthread_join(threads[t], NULL) == 0);
-      assert(slots[t][1] == 7 || (round == 1 && slots[t][1] == -1));
+      assert(slots[t][1] == 7 || (round == 1 && (slots[t][1] == -9 || slots[t][1] == -1)));
     }
     assert(await_process(id) == (round == 0 ? 7 : -1));
     cleanup_process(id);
@@ -215,6 +244,7 @@ void run_process_kill_tests(void) {
   test_awaits_join_the_monitor_once();
   test_shell_exit_ends_its_leftovers();
   test_kill_ends_a_grandchild_inside_the_timeout();
+  test_signal_and_exit_codes_never_collide();
   test_kill_after_natural_exit_keeps_the_status();
   test_kill_refuses_unknown_handles();
   test_kill_races_spawn_and_exit();

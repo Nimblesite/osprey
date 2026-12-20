@@ -24,6 +24,15 @@ pub(crate) fn group_by_effect<Arm>(
 /// Whether the region at `index` of `total` nested regions is the OUTERMOST —
 /// the one boundary the source wrote, and so the one that carries the offload
 /// obligation. Implements [STAGE-GPU-LEGAL].
-pub(crate) const fn is_boundary(index: usize) -> bool {
+const fn is_boundary(index: usize) -> bool {
     index == 0
+}
+
+/// The stage of the region at `index` of a kernel's nested regions.
+pub(crate) const fn region_stage(index: usize) -> osprey_ast::Stage {
+    if is_boundary(index) {
+        osprey_ast::Stage::Kernel
+    } else {
+        osprey_ast::Stage::Static
+    }
 }

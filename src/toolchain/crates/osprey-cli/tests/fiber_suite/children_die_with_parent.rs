@@ -1,5 +1,7 @@
 //! Every process an Osprey program starts ends with that program, however the
-//! program was ended, SIGKILL included. [BUILTIN-PROCESS-ORPHANS] (#770)
+//! program was ended, SIGKILL included, and so does a descendant that left
+//! the group for a session of its own. [BUILTIN-PROCESS-ORPHANS] (#770)
+//! [BUILTIN-PROCESS-TREE] (#787)
 
 use crate::testkit;
 
@@ -14,22 +16,49 @@ const START_BUDGET: Duration = Duration::from_secs(60);
 /// The issue's bound: no child or grandchild remains one second after the kill.
 const REAP_BUDGET: Duration = Duration::from_secs(1);
 /// How often a case polls the pid file and the process table.
-const POLL: Duration = Duration::from_millis(25);
+const POLL: Duration = Duration::from_millis(10);
 
-/// [BUILTIN-PROCESS-ORPHANS] A program that started a shell, which started a
-/// sleeper, is killed by every signal a runner or a user sends, under both
-/// memory backends and through both process builtins. The shell and the
-/// sleeper must both be gone within one second. Every case names the process
-/// that outlived its parent.
+/// [BUILTIN-PROCESS-TREE] Exercise both ways to leave the shell's group.
+const SLEEPERS: [&str; 3] = ["group", "session", "setpgid"];
+
+#[derive(Clone, Copy)]
+enum End {
+    Signal(&'static str),
+    Kill,
+    Cleanup,
+}
+
+/// [BUILTIN-PROCESS-ORPHANS] [BUILTIN-PROCESS-TREE] A program that started a
+/// shell, which started a sleeper in its group or in a new session, is killed
+/// by every signal a runner or a user sends, under both memory backends and
+/// through all three process builtins. The shell and the sleeper must both be gone
+/// within one second. Every case names the process that outlived its parent.
 #[test]
 fn children_die_with_their_killed_parent() -> io::Result<()> {
     let mut wrong = Vec::new();
-    for builtin in ["spawnProcess", "runArgv"] {
-        for memory in ["gc", "arc"] {
-            for signal in ["KILL", "TERM"] {
-                let case = format!("{builtin}_{memory}_{signal}");
-                if let Some(fault) = orphan_case(&case, builtin, memory, signal)? {
-                    wrong.push(format!("{case}: {fault}"));
+    for flavor in ["osp", "ospml"] {
+        for builtin in ["spawnProcess", "spawnArgv", "runArgv"] {
+            let sleepers: &[&str] = if flavor == "ospml" {
+                &["session", "setpgid"]
+            } else {
+                &SLEEPERS
+            };
+            let signals: &[&str] = if flavor == "ospml" {
+                &["KILL"]
+            } else {
+                &["KILL", "TERM"]
+            };
+            for &sleeper in sleepers {
+                for memory in ["gc", "arc"] {
+                    for &signal in signals {
+                        let case = format!("{flavor}_{builtin}_{sleeper}_{memory}_{signal}");
+                        let source = program(flavor, builtin, sleeper);
+                        if let Some(fault) =
+                            orphan_case(&case, flavor, &source, memory, End::Signal(signal))?
+                        {
+                            wrong.push(format!("{case}: {fault}"));
+                        }
+                    }
                 }
             }
         }
@@ -38,13 +67,84 @@ fn children_die_with_their_killed_parent() -> io::Result<()> {
     Ok(())
 }
 
-/// The program for one case: its shell writes "<shell pid> <sleeper pid>" to
-/// `pids`, then waits on the sleeper, so the parent blocks for good.
-fn program(builtin: &str, pids: &Path) -> String {
-    let script = format!("sleep 600 & echo $$ $! > {}; wait", pids.display());
+/// [BUILTIN-PROCESS-TREE] Kill and live cleanup must each end both
+/// descendants. [BUILTIN-PROCESS-STATUS] Check the handle after each action.
+#[test]
+fn kill_process_ends_descendants_in_new_sessions() -> io::Result<()> {
+    let mut wrong = Vec::new();
+    for flavor in ["osp", "ospml"] {
+        for sleeper in SLEEPERS {
+            for memory in ["gc", "arc"] {
+                for (action, end) in [("kill", End::Kill), ("cleanup", End::Cleanup)] {
+                    let case = format!("{flavor}_{action}_{sleeper}_{memory}");
+                    let source = killing_program(flavor, sleeper, end);
+                    if let Some(fault) = orphan_case(&case, flavor, &source, memory, end)? {
+                        wrong.push(format!("{case}: {fault}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// Report pids only after the sleeper has successfully left the group.
+fn script(sleeper: &str) -> String {
+    let setup = match sleeper {
+        "session" => "POSIX::setsid() >= 0 or die;",
+        "setpgid" => "POSIX::setpgid(0,0) == 0 or die;",
+        _ => "",
+    };
+    format!("perl -MPOSIX -e '{setup} print getppid(), chr(32), $$; close STDOUT; exec @ARGV' sleep 600 > PIDS & wait")
+}
+
+/// Wait for the sleeper, then end the live shell through the selected API.
+fn killing_program(flavor: &str, sleeper: &str, end: End) -> String {
+    let script = script(sleeper);
+    if flavor == "ospml" {
+        let action = match end {
+            End::Cleanup => {
+                "cleanupProcess shell\n            print \"cleanup await=${awaitProcess shell}\""
+            }
+            _ => "ended = match killProcess shell\n                Success _ => \"ok\"\n                Error e => e\n            print \"kill=${ended} await=${awaitProcess shell}\"\n            cleanupProcess shell",
+        };
+        return format!(
+            "onEvent (_pid, kind, data) = print \"${{kind}}=${{data}}\"\nwaitFor shell = match readFile \"PIDS\"\n    Success _ => shell\n    Error _ =>\n        sleep 10\n        waitFor shell\nmain () =\n    match spawnProcess (\"{script}\", onEvent)\n        Success value =>\n            shell = waitFor value\n            sleep 20\n            {action}\n        Error message => print message\n"
+        );
+    }
+    let action = match end {
+        End::Cleanup => "cleanupProcess(shell)\n    print(\"cleanup await=${awaitProcess(shell)}\")",
+        _ => "let ended = match killProcess(shell) {\n      Success { value: _ } => \"ok\"\n      Error { message: e } => e\n    }\n    print(\"kill=${ended} await=${awaitProcess(shell)}\")\n    cleanupProcess(shell)",
+    };
+    format!(
+        "fn onEvent(_pid, kind, data) = print(\"${{kind}}=${{data}}\")\nfn waitFor(shell) = match readFile(\"PIDS\") {{\n  Success {{ value: _ }} => shell\n  Error {{ message: _ }} => {{\n    sleep(10)\n    waitFor(shell)\n  }}\n}}\nmatch spawnProcess(\"{script}\", onEvent) {{\n  Success {{ value }} => {{\n    let shell = waitFor(value)\n    sleep(20)\n    {action}\n  }}\n  Error {{ message: message }} => print(message)\n}}\n"
+    )
+}
+
+/// The program for one case: the shell blocks on its sleeper for good.
+fn program(flavor: &str, builtin: &str, sleeper: &str) -> String {
+    let script = script(sleeper);
+    if flavor == "ospml" {
+        return match builtin {
+            "spawnProcess" => format!(
+                "onEvent (_pid, _kind, _data) = print \"\"\nmain () = match spawnProcess (\"{script}\", onEvent)\n    Success value => print \"${{awaitProcess value}}\"\n    Error message => print message\n"
+            ),
+            "spawnArgv" => format!(
+                "onEvent (_pid, _kind, _data) = print \"\"\nmain () = match spawnArgv (\"sh\", [\"-c\", \"{script}\"], \"\", [\"null\", \"pipe\", \"pipe\"], onEvent)\n    Success value => print \"${{awaitProcess value}}\"\n    Error message => print message\n"
+            ),
+            _ => format!(
+                "main () = match runArgv (\"sh\", [\"-c\", \"{script}\"], \"\")\n    Success value => print \"${{value}}\"\n    Error message => print message\n"
+            ),
+        };
+    }
     match builtin {
         "spawnProcess" => format!(
             "fn onEvent(_pid, _kind, _data) = print(\"\")\nmatch spawnProcess(\"{script}\", onEvent) {{\n  Success {{ value }} => print(\"${{awaitProcess(value)}}\")\n  Error {{ message: message }} => print(message)\n}}\n"
+        ),
+        // [BUILTIN-PROCESS-SPAWN-ARGV] argv, no shell, file stdio, same events.
+        "spawnArgv" => format!(
+            "fn onEvent(_pid, _kind, _data) = print(\"\")\nmatch spawnArgv(\"sh\", [\"-c\", \"{script}\"], \"\", [\"null\", \"pipe\", \"pipe\"], onEvent) {{\n  Success {{ value }} => print(\"${{awaitProcess(value)}}\")\n  Error {{ message: message }} => print(message)\n}}\n"
         ),
         _ => format!(
             "match runArgv(\"sh\", [\"-c\", \"{script}\"], \"\") {{\n  Success {{ value }} => print(\"${{value}}\")\n  Error {{ message: message }} => print(message)\n}}\n"
@@ -52,16 +152,24 @@ fn program(builtin: &str, pids: &Path) -> String {
     }
 }
 
-/// One case: why it failed, or `None` when both descendants ended with the program.
+/// Compile and run one tree and check the program's exact output.
 fn orphan_case(
     case: &str,
-    builtin: &str,
+    flavor: &str,
+    program: &str,
     memory: &str,
-    signal: &str,
+    end: End,
 ) -> io::Result<Option<String>> {
     let dir = testkit::scratch_dir(&format!("orphans_{case}"))?;
-    let (source, exe, pids) = (dir.join("case.osp"), dir.join("case.out"), dir.join("pids"));
-    std::fs::write(&source, program(builtin, &pids))?;
+    let (source, exe, pids) = (
+        dir.join(format!("case.{flavor}")),
+        dir.join("case.out"),
+        dir.join("pids"),
+    );
+    std::fs::write(
+        &source,
+        program.replace("PIDS", &pids.display().to_string()),
+    )?;
     let built = Command::new(env!("CARGO_BIN_EXE_osprey"))
         .arg(&source)
         .args(["--compile", "--quiet", &format!("--memory={memory}"), "-o"])
@@ -74,30 +182,49 @@ fn orphan_case(
             String::from_utf8_lossy(&built.stderr)
         )));
     }
-    let mut parent = Command::new(&exe)
+    // Reset SIGHUP to default before exec so test harnesses that ignore SIGHUP
+    // still exercise the POSIX orphaned-group SIGHUP+SIGCONT race (#787).
+    let mut parent = Command::new("perl")
+        .args(["-e", "$SIG{HUP} = 'DEFAULT'; exec @ARGV"])
+        .arg(&exe)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(std::fs::File::create(dir.join("stdout"))?)
         .stderr(Stdio::null())
         .process_group(0)
         .spawn()?;
-    let fault = kill_and_watch(&mut parent, &pids, signal)?;
+    let fault = kill_and_watch(&mut parent, &pids, end);
     cleanup(&mut parent, &pids, &dir);
-    Ok(fault)
+    fault
 }
 
-/// Waits for the shell to report both pids, signals only the parent, then
-/// requires both pids gone within `REAP_BUDGET`.
-fn kill_and_watch(parent: &mut Child, pids: &Path, signal: &str) -> io::Result<Option<String>> {
+/// Waits for the shell to report both pids, signals only the parent (or lets
+/// it end by itself), then requires both pids gone within `REAP_BUDGET`.
+fn kill_and_watch(parent: &mut Child, pids: &Path, end: End) -> io::Result<Option<String>> {
     if !poll(|| descendants(pids).len() == 2, START_BUDGET) {
         return Ok(Some("the shell never reported its pids".to_string()));
     }
-    drop(
-        Command::new("kill")
-            .arg(format!("-{signal}"))
-            .arg(parent.id().to_string())
-            .output()?,
-    );
-    drop(parent.wait());
+    if let End::Signal(signal) = end {
+        drop(
+            Command::new("kill")
+                .arg(format!("-{signal}"))
+                .arg(parent.id().to_string())
+                .output()?,
+        );
+    }
+    let status = parent.wait()?;
+    let expected = match end {
+        End::Signal(_) => None,
+        End::Kill => Some("3=-9\nkill=ok await=-9\n"),
+        End::Cleanup => Some("3=-9\ncleanup await=-1\n"),
+    };
+    if let Some(expected) = expected {
+        let actual = std::fs::read_to_string(pids.with_file_name("stdout"))?;
+        if !status.success() || actual != expected {
+            return Ok(Some(format!(
+                "{status}: expected {expected:?}, got {actual:?}"
+            )));
+        }
+    }
     let survivors = || {
         descendants(pids)
             .into_iter()

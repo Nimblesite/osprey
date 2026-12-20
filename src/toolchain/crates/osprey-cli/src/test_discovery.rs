@@ -9,10 +9,10 @@ use std::path::{Path, PathBuf};
 const SERIALIZED_BUILTINS: [&str; 6] = [
     "httpListen",
     "httpCreateServer",
-    "websocketListen",
     "websocketServerListen",
     "websocketCreateServer",
     "spawnProcess",
+    "spawnArgv",
 ];
 
 pub(crate) fn needs_serial_run(path: &Path) -> bool {
@@ -181,9 +181,13 @@ mod tests {
             .expect("write server");
         std::fs::write(project.join("main.osp"), "let p = spawnProcess(\"x\")\n")
             .expect("write project");
+        let argv = root.join("argv.test.osp");
+        std::fs::write(&argv, "let p = spawnArgv(\"x\", [], \"\", [], onEvent)\n")
+            .expect("write argv");
         assert!(!needs_serial_run(&plain));
         assert!(needs_serial_run(&server));
         assert!(needs_serial_run(&project));
+        assert!(needs_serial_run(&argv));
         drop(std::fs::remove_dir_all(&root));
     }
 }

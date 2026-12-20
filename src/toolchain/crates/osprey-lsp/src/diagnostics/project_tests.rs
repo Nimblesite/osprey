@@ -294,3 +294,105 @@ fn a_siblings_load_errors_are_reported_once_on_their_own_file() {
         notice.message
     );
 }
+
+/// A Dart file is checked by the projects whose `dart_sources` name it, also
+/// from a sibling folder (#760), and a stock Dart package (`pubspec.yaml`)
+/// that no `osprey.toml` owns is left alone (#766) [LSP-WORKSPACE].
+#[test]
+fn dart_files_are_checked_only_through_the_projects_that_list_them() {
+    let repo = std::env::temp_dir().join(format!("osprey-lsp-760-{}", std::process::id()));
+    drop(std::fs::remove_dir_all(&repo));
+    let write = |relative: &str, text: &str| {
+        let path = repo.join(relative);
+        std::fs::create_dir_all(path.parent().unwrap_or(&repo)).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::write(&path, text).unwrap_or_else(|e| panic!("{e}"));
+        path
+    };
+    std::fs::create_dir_all(repo.join(".git")).unwrap_or_else(|e| panic!("{e}"));
+    drop(write(
+        "frame/osprey.toml",
+        "[project]\nname = \"frame\"\nsource_roots = [\".\", \"../fixtures\"]\ndart_sources = [\"widgets.dart\", \"../fixtures/buttons.dart\", \"main.dart\"]\nentry = \"main.dart\"\n",
+    ));
+    drop(write(
+        "frame/widgets.dart",
+        "// osprey: namespace=frame\n// osprey: module=Widgets\nenum MainAxisSize { min, max }\n\nclass Row {\n  final MainAxisSize mainAxisSize;\n  const Row({required this.mainAxisSize});\n}\n",
+    ));
+    drop(write(
+        "frame/main.dart",
+        "// osprey: namespace=frame\nimport 'widgets.dart';\nimport '../fixtures/buttons.dart';\n\nvoid main() {\n  print(buttons().mainAxisSize == MainAxisSize.min);\n}\n",
+    ));
+    let buttons_text = "// osprey: namespace=frame\n// osprey: module=Buttons\nimport '../frame/widgets.dart';\n\nRow buttons() => Row(mainAxisSize: .min);\n";
+    let buttons = write("fixtures/buttons.dart", buttons_text);
+    let listed = compute(
+        buttons_text,
+        &format!("file://{}", buttons.display()),
+        PositionEncoding::Utf16,
+    );
+    assert!(
+        listed.iter().all(|d| d.severity != Severity::Error),
+        "a fixture listed by ../frame is checked in that project: {listed:?}"
+    );
+    drop(write("reference/pubspec.yaml", "name: reference\n"));
+    let stock_text = "import 'package:flutter/material.dart';\n\nvoid main() {\n  final c = Container();\n  c.color = Colors.red;\n  var (a, b) = (1, 2);\n}\n";
+    let stock = write("reference/lib/main.dart", stock_text);
+    let suite = write("reference/test/main_test.dart", stock_text);
+    for path in [stock, suite] {
+        let shown = compute(
+            stock_text,
+            &format!("file://{}", path.display()),
+            PositionEncoding::Utf16,
+        );
+        assert!(
+            shown.is_empty(),
+            "a pubspec package no osprey.toml owns gets no Osprey diagnostics: {shown:?}"
+        );
+    }
+    drop(std::fs::remove_dir_all(&repo));
+}
+
+fn dart_manifest_programs(
+    cache: &mut crate::project_sources::SourceCache,
+    uri: &str,
+) -> Result<Vec<Program>, String> {
+    let sources = cache
+        .load(uri, None, None)
+        .ok_or("project not found")?
+        .map_err(|errors| format!("{errors:?}"))?;
+    assert_eq!(sources.files.len(), 2, "{sources:?}");
+    assert!(sources.errors.is_empty(), "{sources:?}");
+    Ok(sources
+        .files
+        .into_iter()
+        .map(|source| source.program)
+        .collect())
+}
+
+fn dart_manifest_fixture() -> std::io::Result<PathBuf> {
+    let root =
+        std::env::temp_dir().join(format!("osprey-lsp-manifest-edit-{}", std::process::id()));
+    std::fs::create_dir_all(root.join("lib"))?;
+    std::fs::write(root.join("lib/main.dart"), "void main() { print(1); }\n")?;
+    std::fs::write(root.join("lib/other.dart"), "void main() { print(2); }\n")?;
+    Ok(root)
+}
+
+/// [LSP-WORKSPACE] Manifest edits must refresh a Dart batch even if every
+/// source file and its path stays unchanged.
+#[test]
+fn dart_project_reparses_unchanged_sources_after_the_manifest_entry_changes(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let root = dart_manifest_fixture()?;
+    let manifest = root.join("osprey.toml");
+    let uri = format!("file://{}", root.join("lib/main.dart").display());
+    let config = "[project]\nname = \"main\"\nsource_roots = [\"lib\"]\ndart_sources = [\"lib/main.dart\", \"lib/other.dart\"]\n";
+    std::fs::write(&manifest, format!("{config}entry = \"lib/main.dart\"\n"))?;
+    let mut cache = crate::project_sources::SourceCache::default();
+    let before = dart_manifest_programs(&mut cache, &uri)?;
+    std::fs::write(&manifest, format!("{config}entry = \"lib/other.dart\"\n"))?;
+    let after = dart_manifest_programs(&mut cache, &uri)?;
+    let fresh = dart_manifest_programs(&mut crate::project_sources::SourceCache::default(), &uri)?;
+    drop(std::fs::remove_dir_all(&root));
+    assert_ne!(before, fresh);
+    assert_eq!(after, fresh);
+    Ok(())
+}

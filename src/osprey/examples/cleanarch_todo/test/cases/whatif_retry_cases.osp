@@ -1,0 +1,435 @@
+// The retry transaction, asserted thickly ([EXAMPLE-CLEANARCH-INV-ONESHOT],
+// [EXAMPLE-CLEANARCH-INV-ONESHOT]): every command kind crossed with rival counts, duplicate rival
+// titles asserting the queue's FIFO order (each queued rival wins exactly one
+// commit), stores seeded to several sizes so new ids shift, and the exact
+// conflict text with its versions ([FAILURE-EXPLICIT]).
+//
+// Derivation: `contested` queues the rivals, then sends once as the
+// administrator. A lost commit restores the attempt's opening rows, saves the
+// rival list under the next list id, bumps the store version and fails with
+// "attempt N: store changed under transaction at V, now V+1"; the transaction
+// handler then re-runs the request from a fresh Tx.begin, at most three attempts.
+// `dispatch` reads the clock once before and once after the whole transaction
+// whatever the attempt count, and the report's own reading is the third, so
+// readings == 3 for every run here ([EXAMPLE-CLEANARCH-INV-ONESHOT]).
+
+namespace todo;
+
+/// The CreateList ask naming a list "Mine": the request every retry case replays.
+fn mineListAsk() = newList("Mine", "")
+
+/// A single rival queued to steal one commit.
+let loneRival = ["Rival"]
+
+/// Two generic rivals queued to steal two commits.
+let twoRivals = ["X", "Y"]
+
+/// Three generic rivals queued to steal three commits.
+let threeRivals = ["X", "Y", "Z"]
+
+/// The first two of the named rivals, in queue order.
+let twoNamedRivals = ["Rival", "Other"]
+
+/// Three distinct named rivals, in queue order.
+let namedRivals = ["Rival", "Other", "Third"]
+
+let fourNamedRivals = ["Rival", "Other", "Third", "Fourth"]
+let fiveNamedRivals = ["Rival", "Other", "Third", "Fourth", "Fifth"]
+
+/// The titles of the two seeded lists, in id order.
+let seedTitles = ["Shopping", "Banking"]
+
+/// The stored titles once three rivals have landed on the seeds, in id order.
+let titlesAfterTwoRivals = ["Shopping", "Banking", "X", "Y"]
+let titlesAfterThreeRivals = ["Shopping", "Banking", "X", "Y", "Z"]
+
+/// Rivals alternating "A" and "B", in queue order.
+let alternatingRivals = ["A", "B", "A"]
+
+/// The fault a colliding title answers, as faults() expects it.
+let uniqueTitleFault = ["'Title' must be unique."]
+
+/// The stored row ids after two rows exist.
+let firstTwoIds = [1, 2]
+
+/// The stored row ids after three rows exist.
+let firstThreeIds = [1, 2, 3]
+
+/// All five stored row ids once five lists have landed.
+let idsOneToFive = [1, 2, 3, 4, 5]
+
+/// Two seeded lists, ids 1 and 2: Shopping grey, Banking purple.
+fn retryLists() = authzTwoLists()
+
+/// Three seeded items, ids 1-3: Milk and Bread in list 1, Tax in list 2.
+fn retryItems() = authzThreeItems()
+
+/// Five lists titled "L1".."L5", so new list ids start at 6.
+fn retryFiveLists() = TodoHarness::listsFrom(1, TodoHarness::numbered("L", 5), "#78909C")
+
+/// Four items "T1".."T4" in list 1, so new item ids start at 5.
+fn retryFourItems() = TodoHarness::itemsFrom(1, 1, TodoHarness::numbered("T", 4), [])
+
+/// Seven items "T1".."T7" in list 1, titled so title order is id order.
+fn retrySevenItems() = TodoHarness::itemsFrom(1, 1, TodoHarness::numbered("T", 7), [])
+
+/// The stored list titles, ids and colours, and item ids, in stored order.
+fn retryIds(lists) = mapList(lists, fn(list) => list.id)
+fn retryColours(lists) = mapList(lists, fn(list) => list.colour)
+fn retryItemIds(items) = mapList(items, fn(item) => item.id)
+
+/// A run's stored list titles / ids / colours and item ids, in stored order.
+fn retryTitlesAre(run, titles) = structuralEquals(authzTitlesOf(run.lists), titles)
+fn retryIdsAre(run, ids) = structuralEquals(retryIds(run.lists), ids)
+
+/// A run's stored titles and ids together, in stored order.
+fn retryStoredAs(run, titles, ids) = retryTitlesAre(run, titles) && retryIdsAre(run, ids)
+fn retryColoursAre(run, colours) = structuralEquals(retryColours(run.lists), colours)
+fn retryItemIdsAre(run, ids) = structuralEquals(retryItemIds(run.items), ids)
+
+/// The run's stored list and item counts.
+fn retryStoreSize(run, lists, items) = length(run.lists) == lists && length(run.items) == items
+
+/// A contested `ask` over the two seeded lists and `items`.
+fn retryAsked(rivals, items, ask) = TodoHarness::contested(rivals, TodoHarness::seeded(retryLists(), items), ask)
+
+fn retryStandard(rivals, ask) = retryAsked(rivals, retryItems(), ask)
+
+/// The same request with no rival, two successful rivals, and exhausted retries.
+fn retryLadder(ask) = retryLadderOver(TodoHarness::pair(), ask)
+
+fn retryLadderOver(seeds, ask) = {
+    calm: TodoHarness::contested([], seeds, ask),
+    twice: TodoHarness::contested(twoRivals, seeds, ask),
+    lost: TodoHarness::contested(threeRivals, seeds, ask)
+}
+
+fn checkedLadder(seeds, ask, calmReply, replayReply) = {
+    let ladder = retryLadderOver(seeds, ask)
+    expect(ladder.calm.settled, calmReply)
+    expect(ladder.twice.settled, replayReply)
+    retryExpectGaveUp(ladder.lost)
+    ladder
+}
+
+/// A contested `ask` over an empty store.
+fn retryBareAsked(rivals, ask) = TodoHarness::contested(rivals, TodoHarness::empty(), ask)
+
+/// The conflict text an exhausted retry answers, with its exact versions.
+fn retryThird() = "attempt 3: store changed under transaction at 3, now 4"
+
+/// `run` gave up with the attempt-3 conflict.
+fn retryExpectGaveUp(run) = expect(retryWhy(run.settled), retryThird())
+
+/// Each of `runs` read the clock exactly three times ([EXAMPLE-CLEANARCH-INV-ONESHOT]).
+fn retryReadsThree(runs) = mapList(runs, fn(run) => run.readings == 3)
+
+/// Each of `runs` published no event.
+fn retryQuiet(runs) = mapList(runs, noEvents)
+
+/// Each of `runs` took the three readings and published no event ([EXAMPLE-CLEANARCH-INV-ONESHOT]).
+fn retryCalm(runs) = listConcat(retryReadsThree(runs), retryQuiet(runs))
+
+fn retryChecks(label, checks, runs) = TodoHarness::holds(label, listConcat(checks, retryCalm(runs)))
+
+/// `run` settled as a plain Updated.
+fn retryExpectUpdated(run) = expect(run.settled, updatedOk())
+
+/// `run` refused an empty title.
+fn retryExpectEmptyTitle(run) = expect(run.settled, emptyTitleFault())
+
+/// `run` refused an over-long title.
+fn retryExpectTooLong(run) = expect(run.settled, longTitleFault())
+
+/// `run` answered the typed NotFound for `kind` `id`.
+fn retryExpectMissing(run, kind, id) = expect(run.settled, missingRow(kind, id))
+
+/// Five delete attempts and their shared outcomes, from calm through missing.
+fn retryDeleteRuns(ask, oneAsk, missingAsk, kind) = {
+    let calm = retryStandard([], ask)
+    let one = retryStandard(loneRival, oneAsk)
+    let twice = retryStandard(twoRivals, ask)
+    let lost = retryStandard(threeRivals, ask)
+    let missing = retryStandard(threeRivals, missingAsk)
+    retryExpectUpdated(calm)
+    retryExpectUpdated(one)
+    retryExpectUpdated(twice)
+    retryExpectGaveUp(lost)
+    retryExpectMissing(missing, kind, 9)
+    { calm: calm, one: one, twice: twice, lost: lost, missing: missing }
+}
+
+/// The run's items are exactly the three seeded items.
+fn retryItemsKept(run) = structuralEquals(run.items, retryItems())
+/// How many of `titles` equal `title`.
+fn retryCount(titles, title) = length(filterList(titles, fn(each) => each == title))
+
+/// Exactly `n` of `run`'s stored titles equal `title`.
+fn retryHasTitles(run, title, n) = retryCount(authzTitlesOf(run.lists), title) == n
+
+fn titleCountChecks(run, titles, counts) = mapList(toList(range(0, length(titles))), fn(index) =>
+    retryHasTitles(run, listGet(titles, index) ?: "", listGet(counts, index) ?: -1))
+
+fn exhaustedStoreChecks(runs) = foldList(runs, [], fn(checks, run) =>
+    listConcat(checks, [retryStoredAs(run, titlesAfterThreeRivals, idsOneToFive),
+        retryStoreSize(run, 5, 3), retryItemIdsAre(run, firstThreeIds)]))
+
+/// Whether item `id` is stored done.
+fn retryDoneOf(items, id) = foldList(items, false, fn(found, item) =>
+    found || (item.id == id && item.done))
+
+/// The conflict's explanation, or "" for any other outcome.
+fn retryWhy(outcome) = conflictWhy(outcome)
+
+/// A title of `size` `fill` characters.
+fn retryWideTitle(size, fill) = wide(size, fill)
+
+/// A title of `size` x characters.
+fn retryWide(size) = retryWideTitle(size, "x")
+
+/// One item as every query reports it.
+fn retryRow(id, title) = itemView(id, title, false)
+
+module WhatIfRetryCases {
+    /// 0..5 rivals against one CreateList: each of the first k ≤ 2 rivals
+    /// burns one attempt (landing as ids 1..k) and the next lands "Mine" as
+    /// id k+1; k ≥ 3 exhausts the attempts, only the first three rivals are
+    /// saved, and attempt 3's conflict answers; readings stay 3 because
+    /// retries re-run inside the transaction, after the start reading.
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT].
+    export fn retryRivalCountsCase() = {
+        let ask = mineListAsk()
+        let none = retryBareAsked([], ask)
+        let one = retryBareAsked(loneRival, ask)
+        let two = retryBareAsked(twoNamedRivals, ask)
+        let three = retryBareAsked(namedRivals, ask)
+        let four = retryBareAsked(fourNamedRivals, ask)
+        let five = retryBareAsked(fiveNamedRivals, ask)
+        TodoHarness::settledAs([
+            settledId(none, 1),
+            settledId(one, 2),
+            settledId(two, 3)
+        ])
+        forEachList([three, four, five], retryExpectGaveUp)
+        TodoHarness::holds("each lost commit burns one id and lands one rival; three attempts at most", listConcat([
+            retryStoredAs(none, ["Mine"], [1]),
+            retryStoredAs(one, ["Rival", "Mine"], firstTwoIds),
+            retryStoredAs(two, ["Rival", "Other", "Mine"], firstThreeIds),
+            retryStoredAs(three, namedRivals, firstThreeIds),
+            retryStoredAs(four, namedRivals, firstThreeIds),
+            retryStoredAs(five, namedRivals, firstThreeIds),
+            retryColoursAre(one, ["#78909C", "#78909C"]),
+            retryColoursAre(three, ["#78909C", "#78909C", "#78909C"]),
+            length(none.items) == 0, length(two.items) == 0
+        ], listConcat(retryQuiet([none, three, five]),
+            retryReadsThree([none, one, two, three, four, five]))))
+    }
+
+    /// Duplicate rival titles: the queue is FIFO, so EACH queued rival wins
+    /// exactly one commit — ["Rival","Rival"] burns attempts 1 and 2 and
+    /// "Mine" lands as id 3, and three duplicates exhaust the attempts with
+    /// attempt 3's conflict; versions climb 1→2→3→4 whatever the titles.
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT].
+    export fn retryDuplicateRivalsCase() = {
+        let ask = mineListAsk()
+        let pair = retryBareAsked(["Rival", "Rival"], ask)
+        let twoDup = retryBareAsked(["A", "A"], ask)
+        let triple = retryBareAsked(["A", "A", "A"], ask)
+        let mixed = retryBareAsked(alternatingRivals, ask)
+        let fourDup = retryBareAsked(["A", "B", "A", "B"], ask)
+        TodoHarness::settledAs([
+            settledId(pair, 3),
+            settledId(twoDup, 3)
+        ])
+        forEachList([triple, mixed, fourDup], retryExpectGaveUp)
+        let duplicates = listConcat(titleCountChecks(mixed, ["A", "B"], [2, 1]), titleCountChecks(fourDup, ["A", "B"], [2, 1]))
+        TodoHarness::holds("every queued rival wins one commit and lands once, in queue order", listConcat([
+            retryStoredAs(pair, ["Rival", "Rival", "Mine"], firstThreeIds),
+            retryHasTitles(pair, "Rival", 2), length(pair.lists) == 3,
+            retryTitlesAre(twoDup, ["A", "A", "Mine"]), retryHasTitles(twoDup, "A", 2),
+            retryStoredAs(triple, ["A", "A", "A"], firstThreeIds),
+            retryHasTitles(triple, "A", 3),
+            retryStoredAs(mixed, alternatingRivals, firstThreeIds),
+            retryTitlesAre(fourDup, alternatingRivals),
+            noEvents(pair), noEvents(triple),
+            noEvents(mixed), noEvents(fourDup)
+        ], listConcat(duplicates, retryReadsThree([pair, twoDup, triple, mixed, fourDup]))))
+    }
+
+    /// Validation re-runs on every fresh snapshot: a rival named like the
+    /// request makes attempt 2's uniqueness check fail after that rival
+    /// landed as id 3, while a request that fails validation never reaches
+    /// its commit, so no rival is consumed; a whitespace-only title is valid
+    /// as sent (only "" is empty) and stores verbatim.
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT],
+    /// [EXAMPLE-CLEANARCH-INV-FAITHFUL].
+    export fn retryCreateListValidationCase() = {
+        let ask = mineListAsk()
+        let rival = retryAsked(["Mine"], [], ask)
+        let twinRivals = retryAsked(["Mine", "Mine"], [], ask)
+        let badColour = retryAsked(loneRival, [], newList("Fresh", "#HotPink"))
+        let spaces = retryAsked(loneRival, [], newList("   ", ""))
+        let tooLong = retryAsked(twoNamedRivals, [], newList(retryWide(201), ""))
+        let empty = retryAsked(loneRival, [], newList("", ""))
+        TodoHarness::settledAs([
+            settledReply(rival, faults(uniqueTitleFault)),
+            settledReply(twinRivals, faults(uniqueTitleFault)),
+            settledReply(badColour, faults([hotPinkProblem])),
+            settledId(spaces, 4)
+        ])
+        retryExpectTooLong(tooLong)
+        retryExpectEmptyTitle(empty)
+        let refused = [badColour, tooLong, empty]
+        retryChecks("the landed rival collides on the retry; a refused attempt burns no rival", [
+            retryStoredAs(rival, ["Shopping", "Banking", "Mine"], firstThreeIds),
+            retryTitlesAre(twinRivals, ["Shopping", "Banking", "Mine"]), retryHasTitles(twinRivals, "Mine", 1),
+            retryStoredAs(badColour, seedTitles, firstTwoIds),
+            length(badColour.lists) == 2,
+            retryTitlesAre(tooLong, seedTitles),
+            retryTitlesAre(empty, seedTitles),
+            retryTitlesAre(spaces, ["Shopping", "Banking", "Rival", "   "]),
+            retryIdsAre(spaces, [1, 2, 3, 4]),
+            retryColoursAre(rival, ["#78909C", "#AB47BC", "#78909C"])
+        ], listConcat([rival, twinRivals, spaces], refused))
+    }
+
+    /// UpdateList re-lands after every lost commit: the edited row re-saves
+    /// at the store's end, blank colour keeps the list's own, and a rival
+    /// named like the new title fails attempt 2's uniqueness check; a
+    /// missing list answers NotFound before any commit, burning no rival.
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT].
+    export fn retryUpdateListCase() = {
+        let ask = editList(1, "Chores", "")
+        let ladder = checkedLadder(TodoHarness::pair(), ask, updatedOk(), updatedOk())
+        let calm = ladder.calm
+        let twice = ladder.twice
+        let lost = ladder.lost
+        let collide = retryStandard(["Chores"], ask)
+        let missing = retryStandard(twoRivals, editList(9, "Ninth", ""))
+        let recolour = retryStandard(loneRival, editList(2, "Banking", "#4CAF50"))
+        expect(collide.settled, faults(uniqueTitleFault))
+        retryExpectMissing(missing, "TodoList", 9)
+        retryExpectUpdated(recolour)
+        let landed = [calm, twice, collide, recolour]
+        retryChecks("the edit re-lands after the rivals; a refused attempt burns none", [
+            retryStoredAs(calm, ["Banking", "Chores"], [2, 1]),
+            retryColoursAre(calm, ["#AB47BC", "#78909C"]),
+            retryStoredAs(twice, ["Banking", "X", "Y", "Chores"], [2, 3, 4, 1]),
+            retryStoredAs(lost, titlesAfterThreeRivals, idsOneToFive),
+            retryStoredAs(collide, ["Shopping", "Banking", "Chores"], firstThreeIds),
+            retryTitlesAre(missing, seedTitles),
+            retryStoredAs(recolour, ["Shopping", "Rival", "Banking"], [1, 3, 2]),
+            retryColoursAre(recolour, ["#78909C", "#78909C", "#4CAF50"])
+        ], listConcat(landed, [lost, missing]))
+    }
+
+    /// DeleteList: every lost commit restores the list and its cascaded
+    /// items, and only the committing attempt deletes; three rivals keep the
+    /// seeds and every item; a missing list refuses before any commit.
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT].
+    export fn retryDeleteListCase() = {
+        let runs = retryDeleteRuns(dropList(1), dropList(2), dropList(9), "TodoList")
+        retryChecks("each lost commit restores the cascade; only the committing attempt deletes", [
+            retryStoredAs(runs.calm, ["Banking"], [2]), retryItemIdsAre(runs.calm, [3]),
+            retryStoredAs(runs.one, ["Shopping", "Rival"], [1, 3]), retryItemIdsAre(runs.one, firstTwoIds),
+            retryStoredAs(runs.twice, ["Banking", "X", "Y"], [2, 3, 4]),
+            retryItemIdsAre(runs.twice, [3]),
+            retryStoredAs(runs.lost, titlesAfterThreeRivals, idsOneToFive),
+            retryItemIdsAre(runs.lost, firstThreeIds), retryItemsKept(runs.lost),
+            retryTitlesAre(runs.missing, seedTitles), retryItemIdsAre(runs.missing, firstThreeIds)
+        ], [runs.calm, runs.one, runs.twice, runs.lost, runs.missing])
+    }
+
+    /// PurgeTodoLists as the administrator: the count is the rows the
+    /// committing attempt reads, so landed rivals count, and the purge
+    /// clears lists and items together; three or more rivals keep
+    /// everything and only the first three rivals ever land.
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT].
+    export fn retryPurgeCase() = {
+        let ladder = retryLadder(PurgeTodoLists)
+        let calm = ladder.calm
+        let twice = ladder.twice
+        let lost = ladder.lost
+        let five = retryStandard(["X", "Y", "Z", "Fourth", "Fifth"], PurgeTodoLists)
+        TodoHarness::settledAs([
+            settledReply(calm, purgedCount(2)),
+            settledReply(twice, purgedCount(4))
+        ])
+        forEachList([lost, five], retryExpectGaveUp)
+        let titleChecks = listConcat(titleCountChecks(five, ["Fourth", "Fifth"], [0, 0]),
+            titleCountChecks(lost, ["X", "Y", "Z"], [1, 1, 1]))
+        let cleared = [retryStoreSize(calm, 0, 0), retryStoreSize(twice, 0, 0)]
+        retryChecks("the committing attempt purges seeds and landed rivals together",
+            listConcat(cleared, listConcat(exhaustedStoreChecks([lost, five]), titleChecks)),
+            [calm, twice, lost, five])
+    }
+
+    /// A false→true completion under 0..5 rivals: each lost attempt's event
+    /// is rewound and the committing attempt publishes exactly once; three
+    /// or more lost attempts publish nothing and leave every item seeded.
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT].
+    export fn retryCompleteItemCase() = {
+        let ask = editItem(1, "Milk", true)
+        let seeds = retryItems()
+        let none = retryAsked([], seeds, ask)
+        let one = retryAsked(loneRival, seeds, ask)
+        let two = retryAsked(twoNamedRivals, seeds, ask)
+        let bread = retryAsked(loneRival, seeds, editItem(2, "Bread", true))
+        retryExpectUpdated(none)
+        retryExpectUpdated(one)
+        retryExpectUpdated(two)
+        retryExpectUpdated(bread)
+        let three = retryAsked(namedRivals, seeds, ask)
+        let four = retryAsked(fourNamedRivals, seeds, ask)
+        let five = retryAsked(fiveNamedRivals, seeds, ask)
+        forEachList([three, four, five], retryExpectGaveUp)
+        expect(two.events, [TodoItemCompleted { itemId: 1, listId: 1, title: "Milk" }])
+        expect(bread.events, [TodoItemCompleted { itemId: 2, listId: 1, title: "Bread" }])
+        let exhausted = [three, four, five]
+        TodoHarness::holds("the flip publishes exactly once, and never when every attempt loses", listConcat([
+            retryDoneOf(none.items, 1), retryDoneOf(one.items, 1), retryDoneOf(two.items, 1),
+            retryDoneOf(bread.items, 2), !retryDoneOf(bread.items, 1),
+            !retryDoneOf(three.items, 1), !retryDoneOf(four.items, 1), !retryDoneOf(five.items, 1),
+            length(none.events) == 1, length(one.events) == 1, length(two.events) == 1,
+            length(bread.events) == 1,
+            structuralEquals(three.items, seeds), structuralEquals(five.items, seeds),
+            retryItemIdsAre(two, [2, 3, 1]),
+            retryTitlesAre(five, ["Shopping", "Banking", "Rival", "Other", "Third"]),
+            retryIdsAre(five, idsOneToFive), length(five.lists) == 5
+        ], listConcat(retryQuiet(exhausted),
+            retryReadsThree(listConcat([none, one, two, bread], exhausted)))))
+    }
+
+    /// Updates that never flip: a done item kept done, a done item undone,
+    /// and a renaming under three rivals — no event is ever published, the
+    /// lost attempts leave the seeds exactly, and a refusal (missing item,
+    /// empty or over-long title) burns no rival.
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT].
+    export fn retryUpdateItemWithoutFlipCase() = {
+        let doneSeeds = [
+            TodoHarness::seedItem(1, 1, "Milk", true),
+            TodoHarness::seedItem(2, 1, "Bread", false),
+            TodoHarness::seedItem(3, 2, "Tax", false)
+        ]
+        let keep = retryAsked(twoRivals, doneSeeds, editItem(1, "Milk", true))
+        let undo = retryAsked(twoRivals, doneSeeds, editItem(1, "Milk", false))
+        let rename = retryStandard(threeRivals, editItem(1, "Oat Milk", false))
+        let missing = retryStandard(twoRivals, editItem(9, "Ninth", false))
+        let empty = retryStandard(loneRival, editItem(1, "", false))
+        let long = retryStandard([], editItem(3, retryWide(201), false))
+        retryExpectUpdated(keep)
+        retryExpectUpdated(undo)
+        retryExpectGaveUp(rename)
+        retryExpectMissing(missing, "TodoItem", 9)
+        retryExpectEmptyTitle(empty)
+        retryExpectTooLong(long)
+        retryChecks("no flip, no event; refused attempts burn no rival and keep the seeds", [
+            retryDoneOf(keep.items, 1), !retryDoneOf(undo.items, 1),
+            retryItemsKept(rename), retryItemsKept(missing),
+            retryItemsKept(empty), retryItemsKept(long),
+            retryStoredAs(missing, seedTitles, firstTwoIds),
+            retryTitlesAre(empty, seedTitles),
+            retryItemIdsAre(keep, [2, 3, 1]), length(keep.items) == 3, length(undo.items) == 3
+        ], [keep, undo, rename, missing, empty, long])
+    }
+}

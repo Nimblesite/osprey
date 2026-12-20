@@ -79,5 +79,3 @@ impl Resolver<'_> {
         }
     }
 }
-
-pub(crate) use osprey_ast::stmt_meta::declaration_name;

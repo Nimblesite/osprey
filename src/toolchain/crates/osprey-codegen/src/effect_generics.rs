@@ -85,13 +85,7 @@ pub(crate) fn adapt_erased(cg: &mut Codegen, value: Value, resolved: &Type) -> R
 /// Floats bitcast (never `fptosi`) and pointers/strings use `ptrtoint`.
 pub(crate) fn box_erased(cg: &mut Codegen, value: Value, resolved: &Type) -> Result<Value> {
     let value = adapt_erased(cg, value, resolved)?;
-    Ok(box_raw_value(cg, value))
-}
-
-/// Box a codegen value exactly as represented, including the complete Result
-/// block when present.
-pub(crate) fn box_raw_value(cg: &mut Codegen, value: Value) -> Value {
-    box_to_i64(cg, value)
+    Ok(box_to_i64(cg, value))
 }
 
 /// Unbox an erased operation slot's `i64` to the type inference resolved for

@@ -337,7 +337,7 @@ fn pack_abort_args(cg: &mut Codegen, args: &[Value]) -> (String, String) {
 
 fn pack_single_arg(cg: &mut Codegen, value: &Value) -> (String, String) {
     let managed = crate::arc::move_to_abort(cg, value);
-    let boxed = crate::effect_generics::box_raw_value(cg, value.clone());
+    let boxed = crate::conv::box_to_i64(cg, value.clone());
     let drop_fn = if managed {
         crate::arc::drop_fn_symbol(cg).unwrap_or("null").to_owned()
     } else {

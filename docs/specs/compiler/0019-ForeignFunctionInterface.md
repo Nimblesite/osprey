@@ -93,6 +93,76 @@ extern osprey_ffi_free (cell : Ptr) -> int    // release the cell
 extern osprey_ffi_null -> Ptr             // a NULL argument
 ```
 
+## Structs by Value [FFI-STRUCT-VALUE]
+
+A named, non-generic, non-empty, acyclic record whose fields are all C value types — any sized numeric type in [FFI-NUMERIC-WIDTH](#numeric-widths-ffi-numeric-width), `bool` (stored as 1-byte C `_Bool`), `Ptr`, or another such record — may appear as a parameter or return type of an `extern` declaration.
+
+```osprey
+type TSPoint = { row: uint32, col: uint32 }
+type TSNode = { c0: uint32, c1: uint32, c2: uint32, c3: uint32, id: Ptr, tree: Ptr }
+
+extern fn ts_tree_root_node(tree: Ptr) -> TSNode
+extern fn ts_node_end_byte(node: TSNode) -> uint32
+extern fn ts_node_start_point(node: TSNode) -> TSPoint
+```
+
+```osprey-ml
+type TSNode =
+    c0 : uint32
+    c1 : uint32
+    c2 : uint32
+    c3 : uint32
+    id : Ptr
+    tree : Ptr
+
+extern ts_tree_root_node (tree : Ptr) -> TSNode
+extern ts_node_end_byte (node : TSNode) -> uint32
+```
+
+At the call boundary, Osprey never hands C its managed heap record pointer (which carries a leading 16-byte ARC header and 8-byte tag word). Instead, the compiler unpacks the record into a zero-initialized stack C struct with natural C99/C11 alignment, calls the C symbol under the target platform ABI, and re-boxes any returned C struct into a fresh Osprey heap record:
+
+| Target ABI | Small / register-passed structs | Large / indirect structs |
+| --- | --- | --- |
+| **Apple ARM64** | HFA (1–4 `float32` or 1–4 `float`) in `[N x T]`; ≤8 B param `i64` / return `i{8N}`; 9–16 B `[2 x i64]` | >16 B non-HFA: caller stack copy pointer (`x0`…), return via `sret` (`x8`) |
+| **Linux ARM64 (AAPCS64)** | Same as Apple ARM64 (HFA params carry `alignstack(8)`) | Same as Apple ARM64 |
+| **x86-64 System V** | ≤16 B classified per eightbyte (`INTEGER` / `SSE` `float`/`double`/`<2 x float>`), spilling whole struct to `byval` if GP/SSE regs are exhausted | >16 B: `byval` param, `sret` return (`rdi`) |
+| **Windows x64** | 1, 2, 4, or 8 B in `i8`/`i16`/`i32`/`i64` | 3, 5, 6, 7 B and >8 B: caller stack copy pointer, `sret` return (`rcx`) |
+| **wasm32** | Single-field scalar struct passed/returned directly | All other structs: `byval` param, `sret` return |
+
+Any record in an `extern` signature that cannot be laid out as a C value struct — anonymous records, generic records, opaque records, empty records, recursive records, or records holding a `string`, `List`, `Map`, `Result`, function, union, or other non-C field — is a compile error. User-defined unions and struct-by-value parameters/returns inside C callback function types are also rejected at compile time rather than silently lowering to `i8*`. Layout alignment, non-overlap, stack-buffer bounds, and target ABI classification invariants are kernel-checked in [`FfiStructAbiProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/FfiStructAbiProofs.lean).
+
+## Checked C memory [FFI-CHECKED-MEMORY]
+
+Use a typed cell when C writes a number or a record through an out-parameter. These native `extern` declarations have reserved prefixes. Choose a suffix for each binding, such as `offset` or `capture`. The compiler takes the element type from the signature. It uses the same alignment, field order and padding as a C value parameter. The suffix has no effect on the layout.
+
+| Declaration shape | What it does |
+| --- | --- |
+| `osprey_ffi_new_name(count: int, initial: T) -> Ptr` | Allocate a contiguous array and fill each element with `initial`. A single cell has count 1. Check for null before passing it to C. |
+| `osprey_ffi_read_name(p: Ptr, index: int) -> Result<T, string>` | Copy an element out of an Osprey allocation. |
+| `osprey_ffi_write_name(p: Ptr, index: int, value: T) -> bool` | Replace an element in an Osprey allocation. A refused write returns false and leaves the array unchanged. |
+| `osprey_ffi_borrow_name(p: Ptr, count: int, index: int) -> Result<T, string>` | Copy one element from a live C array with the stated element count. |
+
+Here `T` stands for a concrete [numeric type](#numeric-widths-ffi-numeric-width), `bool`, `Ptr` or a named C-compatible record. Use the exact C field types, including the underlying integer type of an enum. Read or replace a whole record, then access its fields in Osprey. A copied pointer field still borrows its pointee. For example, declare `osprey_ffi_borrow_capture` with return type `Result<Capture, string>` and pass the match's captures pointer, capture count and zero-based index before advancing the cursor.
+
+A null address, negative index, index at or beyond the count, or unrepresentable byte span fails the read. The runtime also checks the element width and actual extent of registered allocations. Allocation returns null for a nonpositive count, overflow or allocation failure. Release a successful allocation once with `osprey_ffi_free` after its last use. Freeing a foreign pointer is refused.
+
+**Foreign lifetime.** The binding must supply the true layout, a live pointer and a readable extent for a borrowed array. The runtime cannot infer these from an opaque C address or detect a wrong type of the same width. Keep C writes and destruction separate from reads. Never pass a freed pointer or count bytes as elements. The compiler copies through a private slot, so no address arithmetic is needed in Osprey. The normal `--no-ffi` restriction applies.
+
+```osprey-ml
+extern osprey_ffi_new_offset (count : int, initial : uint32) -> Ptr
+extern osprey_ffi_read_offset (cell : Ptr, index : int) -> Result<uint32, string>
+extern osprey_ffi_is_null (p : Ptr) -> int
+extern osprey_ffi_free (p : Ptr) -> int
+main () =
+    cell = osprey_ffi_new_offset (1, 42)
+    match osprey_ffi_is_null cell
+        0 =>
+            found = osprey_ffi_read_offset (cell, 0)
+            released = osprey_ffi_free cell
+            print "${found} ${released}"
+        _ => print "Allocation failed"
+```
+
 ## Callbacks and Effects [FFI-CALLBACKS]
 
 A named top-level function or capture-free lambda passed to `extern fn` lowers to a raw C code pointer. Captures are a compile error. Under [ERR-FIBER](../language/0011-LightweightFibersAndConcurrency.md#fibers-and-c-callbacks-err-fiber), a C callback handles its abort and `once` effects internally and rejects `div` in its row (proved in [`EffectRowSoundness.lean`](../../../src/toolchain/benchmarks/proof/error-model/EffectRowSoundness.lean) and [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `c_callback_rejects_control_and_div`). A foreign thread enters through a thunk that creates a fresh effect context.

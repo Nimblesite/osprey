@@ -11,23 +11,6 @@ fn assert_both(name: &str, default: &str, ml: &str, expected: &str) {
 }
 
 #[test]
-fn return_clauses_transform_completion_and_resume_but_not_control_answers() -> Result<(), String> {
-    assert_flavored_output(
-        "handler_returns",
-        "osp",
-        &super::examples::example("handlers/returns.osp")?,
-        &super::examples::example("handlers/returns.expectedoutput")?,
-    );
-    assert_flavored_output(
-        "handler_returns",
-        "ospml",
-        &super::examples::example("handlers/returns.ospml")?,
-        &super::examples::example("handlers/returns.expectedoutput")?,
-    );
-    Ok(())
-}
-
-#[test]
 fn return_requests_forward_outside_their_own_activation() {
     assert_both(
         "return_forward",

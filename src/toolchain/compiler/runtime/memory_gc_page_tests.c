@@ -236,11 +236,68 @@ void gc_test_child_prints(const char *self, const char *setup, const char *flag,
   CHECK(pclose(child) == 0);
 }
 
+// (#516) Cached page trace across multiple pages, table blocks, non-pointers,
+// and consecutive collections dropping empty pages cleanly after survival.
+#define CACHE_TRACE_N 5000
+static void *g_cache_root[CACHE_TRACE_N];
+static void *g_cache_large[8];
+
+__attribute__((noinline)) static void fill_cache_trace(void) {
+  for (int i = 0; i < 8; i++) {
+    g_cache_large[i] = osp_alloc(2048 + (int64_t)i * 256);
+    CHECK(g_cache_large[i] != NULL);
+    memset(g_cache_large[i], 0x30 + i, 2048);
+  }
+  void **arr = osp_alloc((int64_t)(CACHE_TRACE_N * sizeof(void *)));
+  CHECK(arr != NULL);
+  for (int i = 0; i < CACHE_TRACE_N; i++) {
+    if (i % 7 == 0) {
+      arr[i] = (void *)(uintptr_t)((i * 17) | 1); // unaligned noise
+    } else if (i % 11 == 0) {
+      arr[i] = (char *)g_cache_large[i % 8] + 8; // interior pointer noise
+    } else if (i % 13 == 0) {
+      arr[i] = g_cache_large[i % 8]; // table block hit
+    } else {
+      char *cell = text_block(24, fill_byte(i));
+      arr[i] = cell;
+    }
+    g_cache_root[i] = arr[i];
+  }
+}
+
+__attribute__((noinline)) static void verify_cache_trace(void) {
+  for (int i = 0; i < 8; i++) {
+    CHECK(((unsigned char *)g_cache_large[i])[0] == (unsigned char)(0x30 + i));
+  }
+  for (int i = 0; i < CACHE_TRACE_N; i++) {
+    if (i % 7 != 0 && i % 11 != 0 && i % 13 != 0) {
+      const char *s = g_cache_root[i];
+      CHECK(osp_mem_string_length(s) == 23 && s[0] == fill_byte(i));
+    }
+  }
+}
+
+static void t_cached_trace_and_empty_page_drop(void) {
+  osp_collect();
+  size_t idle_pages = osp_gc_pages();
+  fill_cache_trace();
+  osp_collect();
+  osp_collect();
+  verify_cache_trace();
+  memset(g_cache_root, 0, sizeof g_cache_root);
+  memset(g_cache_large, 0, sizeof g_cache_large);
+  scrub_stack();
+  osp_collect();
+  osp_collect();
+  CHECK(osp_gc_pages() <= idle_pages + 2);
+}
+
 void t_size_class_pages(const char *self) {
   t_every_size_lives_and_dies();
   t_only_a_base_names_a_block();
   t_pages_fill_reuse_and_return();
   t_large_blocks_stay_in_the_table();
+  t_cached_trace_and_empty_page_drop();
   gc_test_child_prints(self, "OSPREY_GC_PAGES=0", "--pages-off", "pages off\n");
   gc_test_child_prints(self, "", "--mark-stack-refused", "mark stack refused\n");
 }

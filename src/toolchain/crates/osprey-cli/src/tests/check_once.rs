@@ -41,7 +41,7 @@ fn target_cli(mode: &str, target: &str) -> Cli {
 /// The solves one gate needs, which is what the whole invocation may spend.
 fn gate_solves(input: &CompilationInput) -> usize {
     let start = osprey_types::effect_check_count();
-    drop(osprey_types::check_and_publish(input.program(), &[]));
+    drop(osprey_types::check_and_publish(input.program()));
     osprey_types::effect_check_count() - start
 }
 
@@ -107,7 +107,7 @@ fn a_plain_program_is_checked_exactly_once_on_the_host_boundary() {
 fn default_warnings_do_not_recheck_effects() {
     for source in [PLAIN, STAGED] {
         let input = script(source);
-        let checked = osprey_types::check_and_publish(input.program(), &[]).expect("valid source");
+        let checked = osprey_types::check_and_publish(input.program()).expect("valid source");
         let before = warnings::collect(&input, false, None);
         assert!(before
             .iter()

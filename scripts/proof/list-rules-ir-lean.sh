@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+# [IR-LEAN-LIST-RULES] [MEM-OWNERSHIP-STATIC-SHARING] [BUILTIN-LIST-CONCAT] [FAILURE-EXPLICIT] (#617, #565)
+# Prove the compiled C of the List<T> in-place persistence ownership & concat decisions in
+# `list_runtime.c` (`list_rules_def.h`) via `ir_lean`, replay every universal ∀
+# theorem in Osprey's proof kernel across gc, arc and wasm32, then verify 13
+# LLVM IR mutants lose their theorems in Lean's kernel.
+#   list-rules-ir-lean.sh <osprey> [cc]
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../.." && pwd)
+out="$root/target/proof/list-rules-ir-lean"
+tools="$root/src/toolchain/benchmarks/proof/tools"
+runtime="$root/src/toolchain/compiler/runtime"
+source "$root/scripts/proof/replay.sh"
+cc=${2:-${OSPREY_PROOF_CLANG:-cc}}
+mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
+mkdir -p "$out/emitted" "$out/mutations"
+"$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
+"$cc" -S -emit-llvm -O2 -fno-inline -DOSP_PROOF_NOINLINE -std=c11 -D_GNU_SOURCE -I "$runtime" "$runtime/list_runtime.c" -o "$out/runtime.ll"
+"$mlir_bin/llvm-extract" -S \
+  --func=osp_list_own_after_share \
+  --func=osp_list_own_after_append \
+  --func=osp_list_own_after_prepend \
+  --func=osp_list_can_fill_tail \
+  --func=osp_list_can_append_chunk \
+  --func=osp_list_can_fill_front \
+  --func=osp_list_concat_uses_append \
+  "$out/runtime.ll" \
+  | sed -E 's/, !tbaa ![0-9]+//' > "$out/emitted.ll"
+cd "$tools"
+lake build LlvmSubset lean4export
+exporter=$(lake env which lean4export)
+lean_path=$(lake env printenv LEAN_PATH)
+
+translate() {
+  local ir=$1 dir=$2
+  mkdir -p "$dir"
+  "$mlir_bin/mlir-translate" --import-llvm "$ir" 2> /dev/null | "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedListRt --allow-declared > "$dir/EmittedListRt.lean"
+  if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedListRt.lean"; then
+    grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedListRt.lean" >&2
+    return 1
+  fi
+  lake env lean -DwarningAsError=true --root="$dir" -o "$dir/EmittedListRt.olean" "$dir/EmittedListRt.lean"
+}
+
+prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedListRules.olean" EmittedListRules.lean; }
+
+translate "$out/emitted.ll" "$out/emitted"
+grep -m1 'Translated 7 of 7' "$out/emitted/EmittedListRt.lean"
+prove_module "$out/emitted"
+
+spawn_replay_chunks "$out/emitted" EmittedListRules list_rules 3 \
+  EmittedListRules.own_after_share_exact=none \
+  EmittedListRules.own_after_append_exact=none \
+  EmittedListRules.own_after_prepend_exact=none \
+  EmittedListRules.can_fill_tail_exact=none \
+  EmittedListRules.shared_or_front_never_fills_tail=none \
+  EmittedListRules.front_only_partial_never_fills_tail=none \
+  EmittedListRules.full_tail_never_fills_tail=none \
+  EmittedListRules.can_append_chunk_exact=none \
+  EmittedListRules.non_spine_never_appends_chunk=none \
+  EmittedListRules.tail_only_full_never_appends_chunk=none \
+  EmittedListRules.spine_partial_never_appends_chunk=none \
+  EmittedListRules.can_fill_front_exact=none \
+  EmittedListRules.shared_never_fills_front=none \
+  EmittedListRules.tail_or_spine_never_fills_shared_front=none \
+  EmittedListRules.share_revokes_all_writes=none \
+  EmittedListRules.append_partial_never_grants_spine=none \
+  EmittedListRules.prepend_front_never_grants_tail_front=none \
+  EmittedListRules.concat_uses_append_exact=none \
+  EmittedListRules.concat_bytes_never_appends=none \
+  EmittedListRules.concat_trimmed_history_compacts=none \
+  EmittedListRules.concat_short_left_never_appends=none \
+  EmittedListRules.concat_bytes_witness=none \
+  EmittedListRules.concat_trimmed_witness=none \
+  EmittedListRules.concat_short_left_witness=none \
+  EmittedListRules.concat_large_right_witness=none \
+  "EmittedListRules.concat_lshr5_eq_div=propext, Quot.sound" \
+  "EmittedListRules.concat_large_right_rebuilds=propext, Quot.sound"
+await_all
+
+reject() {
+  local fault=$1 edit=$2 dir="$out/mutations/$1"
+  shift 2
+  sed -E "$edit" "$out/emitted.ll" > "$dir.ll"
+  if cmp -s "$out/emitted.ll" "$dir.ll"; then
+    echo "the $fault mutation changed nothing" >&2
+    return 1
+  fi
+  translate "$dir.ll" "$dir"
+  if prove_module "$dir" > "$dir/proof.log" 2>&1; then
+    echo "accepted $fault" >&2
+    return 1
+  fi
+  local theorem
+  for theorem in "$@"; do
+    kernel_rejected_at EmittedListRules.lean "$theorem" "$dir/proof.log" || return 1
+    echo "REJECT $fault at $theorem"
+  done
+}
+
+# 1. Sharing forgets to revoke ownership (returns input own level instead of 0).
+spawn reject share-keeps-own '/@osp_list_own_after_share/,/^}/ s/ret i64 0/ret i64 %0/' own_after_share_exact
+# 2. Partial-tail append_of falsely grants SPINE (3) despite sharing root.
+spawn reject append-partial-grants-spine '/@osp_list_own_after_append/,/^}/ s/i64 3, i64 2/i64 3, i64 3/' own_after_append_exact append_partial_never_grants_spine
+# 3. Front-chunk prepend_of falsely grants TAIL (2) despite sharing tail.
+spawn reject prepend-front-grants-tail '/@osp_list_own_after_prepend/,/^}/ s/i64 2, i64 1/i64 2, i64 2/' own_after_prepend_exact prepend_front_never_grants_tail_front
+# 4. append_chunk allows TAIL-only (2) headers to mutate a shared spine without RC.
+spawn reject append-chunk-allows-tail '/@osp_list_can_append_chunk/,/^}/ s/icmp eq i64 %3, 3/icmp sge i64 %3, 2/' tail_only_full_never_appends_chunk
+# 5. append_chunk accepts a partial tail (< 32) instead of exact full chunk 32.
+spawn reject append-chunk-partial-tail '/@osp_list_can_append_chunk/,/^}/ s/icmp eq i64 %4, 32/icmp ule i64 %4, 32/' spine_partial_never_appends_chunk
+# 6. fill_front allows SHARED (0) or TAIL/SPINE headers to mutate a shared front leaf.
+spawn reject fill-front-allows-shared '/@osp_list_can_fill_front/,/^}/ s/icmp eq i64 %3, 1/icmp sge i64 %3, 0/' shared_never_fills_front tail_or_spine_never_fills_shared_front
+# 7. fill_front allows FRONT-only (1) headers to mutate a shared tail leaf.
+spawn reject fill-front-allows-front-on-tail '/@osp_list_can_fill_front/,/^}/ s/icmp sgt i64 %3, 1/icmp sgt i64 %3, 0/' prepend_front_never_grants_tail_front
+# 8. fill_tail allows FRONT-only (1) headers to mutate a shared tail leaf.
+spawn reject fill-tail-allows-front '/@osp_list_can_fill_tail/,/^}/ s/icmp sgt i64 %3, 1/icmp sgt i64 %3, 0/' front_only_partial_never_fills_tail
+# 9. fill_tail allows tail_count == 32 (OOB 33rd slot write).
+spawn reject fill-tail-allows-full '/@osp_list_can_fill_tail/,/^}/ s/icmp slt i64 %4, 32/icmp sle i64 %4, 32/' full_tail_never_fills_tail
+# 10. concat ignores a_not_bytes (tries to append_block onto a byte-packed list, #565).
+spawn reject concat-allows-bytes '/@osp_list_concat_uses_append/,/^}/ s/and i1 %3, (%[0-9]+)/or i1 %3, \1/' concat_uses_append_exact concat_bytes_witness
+# 11. concat skips sliding-window compaction when a_offset > a_len (#565).
+spawn reject concat-skips-compaction '/@osp_list_concat_uses_append/,/^}/ s/icmp sle i64 %2, %0/icmp sge i64 %2, %0/' concat_uses_append_exact concat_trimmed_witness
+# 12. concat allows short/empty left list a_len <= 32 (#565).
+spawn reject concat-allows-short-left '/@osp_list_concat_uses_append/,/^}/ s/icmp sgt i64 %0, 32/icmp sge i64 %0, 0/' concat_uses_append_exact concat_short_left_witness
+# 13. concat appends large right list when b_len > a_len / 32 (#565).
+spawn reject concat-allows-large-right '/@osp_list_concat_uses_append/,/^}/ s/icmp sle i64 %1, (%[0-9]+)/icmp sge i64 %1, \1/' concat_uses_append_exact concat_large_right_witness
+await_all

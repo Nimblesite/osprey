@@ -30,7 +30,10 @@ fn with_kernel_mode(options: CodegenOptions) -> Result<CodegenOptions> {
 }
 
 /// An executable exports only its entry point [CODEGEN-LINKAGE].
-fn compile_program_with_options(program: &Program, options: CodegenOptions) -> Result<String> {
+pub(crate) fn compile_program_with_options(
+    program: &Program,
+    options: CodegenOptions,
+) -> Result<String> {
     let options = CodegenOptions {
         linkage: Linkage::Executable,
         ..options
@@ -86,7 +89,6 @@ thread_local! {
 }
 
 /// Offer (or clear) the gate's retained solve for the next codegen entry point.
-#[doc(hidden)]
 pub fn set_reused_check(checked: Option<osprey_types::CheckedProgram>) {
     REUSED_CHECK.with(|slot| slot.set(checked));
 }
@@ -105,7 +107,7 @@ pub fn retained_check(
         .filter(|checked| checked.matches_source(program))
     {
         Some(checked) => Ok(checked),
-        None => osprey_types::check_and_publish(program, &[]),
+        None => osprey_types::check_and_publish(program),
     }
 }
 
@@ -133,7 +135,7 @@ fn solve_fresh(
     // CPS-lowered `Many__Jump` trampolines). Fall back only when coverage
     // instruments the lowered AST or a legacy test compiles an unchecked source.
     if !options.coverage
-        && let Ok(checked) = osprey_types::check_and_publish(program, &[])
+        && let Ok(checked) = osprey_types::check_and_publish(program)
     {
         return Ok(checked.into_parts());
     }
@@ -352,6 +354,7 @@ fn record_declarations(cg: &mut Codegen, program: &Program) {
                     );
                     cg.cov_note_inline_fn(name, *position);
                 } else {
+                    crate::genfn::validation::record(cg, name, parameters, body);
                     crate::tco::record_arith_summary(cg, name, parameters, body);
                 }
             }

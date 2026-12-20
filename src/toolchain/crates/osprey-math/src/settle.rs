@@ -45,7 +45,7 @@ fn inferred(text: &str, module: &Module) -> Option<Inferred> {
     }
     // The published types say `number` where a value stays generic over numbers;
     // a module the full check refuses is read from inference alone.
-    let types = osprey_types::check_and_publish(&parsed.program, &[]).map_or_else(
+    let types = osprey_types::check_and_publish(&parsed.program).map_or_else(
         |_| osprey_types::infer_program(&parsed.program),
         |checked| checked.types().clone(),
     );

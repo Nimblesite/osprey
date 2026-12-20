@@ -26,14 +26,9 @@ pub(crate) fn is_scalar(ty: LType) -> bool {
     matches!(ty, LType::Num(_) | LType::I1)
 }
 
-/// Raw-word ABI scalars ([TYPE-NUMERIC-WORD] and `bool`).
-fn is_word(ty: LType) -> bool {
-    matches!(ty, LType::Num(_) | LType::I1)
-}
-
 /// Bare scalar word with no `Result` wrapper.
 fn is_scalar_value(v: &Value) -> bool {
-    v.result_inner.is_none() && is_word(v.ty)
+    v.result_inner.is_none() && is_scalar(v.ty)
 }
 
 /// Owner-tag prefix marking a buffer whose element `LType` is known; the suffix
@@ -172,7 +167,7 @@ fn scalar_word(cg: &mut Codegen, v: Value, what: &str) -> Result<Value> {
             "{what} cannot be an unhandled Result; handle it inside the kernel"
         )));
     }
-    if !is_word(v.ty) {
+    if !is_scalar(v.ty) {
         return Err(CodegenError::unsupported(format!(
             "{what} must be a scalar (int, float, or bool)"
         )));
