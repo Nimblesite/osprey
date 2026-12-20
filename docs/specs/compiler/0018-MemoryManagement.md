@@ -850,4 +850,3 @@ The map body may use names, literals, field reads, comparisons (`==`, `!=`, `<`,
 A self-tail loop that advances an index by one can read each list from a single cursor when one contiguous span covers the loop's full range. The compiler checks the start, end and span before entering the loop and falls back to per-index reads when the span does not cover it.
 
 An eligible loop building an empty scalar list can also reserve its output once, after those checks. Reservation requires a loop without an early exit and is limited to 4,194,304 elements. If the request cannot fit under the heap ceiling, the loop uses ordinary append growth. The [flat-span regression](../../../src/osprey/tests/regressions/basics/loops/fast_span_loops.test.osp) checks the results across flat lists, trie chunks, shared views, invalid bounds and early exits.
-
