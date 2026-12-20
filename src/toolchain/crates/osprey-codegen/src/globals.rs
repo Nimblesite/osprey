@@ -79,7 +79,7 @@ pub(crate) fn seed(
         if crate::stmt::binds_no_value(cg, value) {
             continue;
         }
-        let slot = describe(cg, name, *position, *mutable && cells.contains(name))?;
+        let slot = describe(cg, name, value, *position, *mutable && cells.contains(name))?;
         declare_slot(cg, name, slot);
     }
     Ok(())
@@ -91,9 +91,17 @@ pub(crate) fn seed(
 fn describe(
     cg: &Codegen,
     name: &str,
+    value: &Expr,
     position: Option<osprey_ast::Position>,
     cell: bool,
 ) -> Result<GlobalSlot> {
+    // The initializer's closure cell and every call through it must use the
+    // same ABI, even when the let's published signature still has type variables.
+    if let Expr::Lambda { position, .. } = value
+        && let Some(ty) = crate::expr::concrete_lambda_type(cg, *position)
+    {
+        return Ok(describe_type(cg, name, ty, cell));
+    }
     let ty = cg
         .prog
         .let_type_named(cg.source_function.as_deref(), name, position)
