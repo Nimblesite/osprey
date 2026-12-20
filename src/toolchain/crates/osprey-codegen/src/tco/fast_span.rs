@@ -103,8 +103,8 @@ fn emit_precheck(
     let pos = cg.emit_reg(format!("icmp sgt i64 {}, {}", plan.end, plan.start));
     let mut ok = cg.emit_reg(format!("and i1 {nonneg}, {pos}"));
     if !plan.write_candidates.is_empty() {
-        let bounded = cg.emit_reg(format!("icmp sle i64 {want}, {MAX_FLAT_PRE_RESERVE}"));
-        ok = cg.emit_reg(format!("and i1 {ok}, {bounded}"));
+        let within_limit = cg.emit_reg(format!("icmp sle i64 {want}, {MAX_FLAT_PRE_RESERVE}"));
+        ok = cg.emit_reg(format!("and i1 {ok}, {within_limit}"));
     }
     let has_reads = !plan.read_lists.is_empty();
     let has_writes = !plan.write_candidates.is_empty();

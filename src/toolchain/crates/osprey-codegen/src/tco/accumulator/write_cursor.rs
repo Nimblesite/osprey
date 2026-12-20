@@ -53,9 +53,9 @@ impl WriteCursor {
         let diff = cg.emit_reg(format!("sub i64 {end}, {start}"));
         let pos = cg.emit_reg(format!("icmp sgt i64 {end}, {start}"));
         let nonneg = cg.emit_reg(format!("icmp sgt i64 {diff}, 0"));
-        let bounded = cg.emit_reg(format!("icmp sle i64 {diff}, {MAX_FLAT_PRE_RESERVE}"));
+        let within_limit = cg.emit_reg(format!("icmp sle i64 {diff}, {MAX_FLAT_PRE_RESERVE}"));
         let pos_ok = cg.emit_reg(format!("and i1 {pos}, {nonneg}"));
-        let valid = cg.emit_reg(format!("and i1 {pos_ok}, {bounded}"));
+        let valid = cg.emit_reg(format!("and i1 {pos_ok}, {within_limit}"));
         let cap = cg.emit_reg(format!("select i1 {valid}, i64 {diff}, i64 0"));
         let scratch = cg.hoist_slot(WRITE_CURSOR);
         let handle = cg.emit_reg(format!("bitcast {WRITE_CURSOR}* {scratch} to i8*"));
