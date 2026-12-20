@@ -322,11 +322,15 @@ fn png_predictors_and_sliding_audio_preserve_every_sample() {
     let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     let mut inflated: Vec<i32> = (0..40).collect();
     for _ in 0..70 {
-        let prev = inflated[inflated.len() - 33];
-        inflated.push(prev);
+        let prev = inflated.iter().rev().nth(32).copied();
+        inflated.extend(prev);
     }
-    let packed: Vec<i32> = (0..55)
-        .map(|i| inflated[i * 2] + inflated[i * 2 + 1] * 256)
+    assert_eq!(inflated.len(), 110, "every predicted byte was found");
+    let packed: Vec<i32> = inflated
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|[low, high]| low + high * 256)
         .collect();
     for ext in ["osp", "ospml"] {
         let file = fixtures.join(format!("pixel_rows_and_delay_line.{ext}"));
