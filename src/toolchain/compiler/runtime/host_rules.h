@@ -24,9 +24,8 @@ bool osp_random_count_ok(int64_t count);
 
 // [FFI-CHECKED-MEMORY] Keep the proved LLVM bodies intact at every call site.
 #define OSP_PROVED __attribute__((noinline))
-OSP_PROVED bool osp_ffi_positive(int64_t size);
 OSP_PROVED bool osp_ffi_index_ok(int64_t index, int64_t count);
-OSP_PROVED bool osp_ffi_span_ok(int64_t count, int64_t capacity);
+OSP_PROVED bool osp_ffi_valid_span(int64_t count, int64_t stride, int64_t capacity);
 OSP_PROVED bool osp_ffi_address_ok(uint64_t base, uint64_t limit);
 
 #endif // OSPREY_HOST_RULES_H

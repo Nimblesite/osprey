@@ -26,6 +26,10 @@ static void t_ffi_memory(void) {
   CHECK(!osp_ffi_borrow(captures, 2, -1, sizeof out, &out));
   CHECK(!osp_ffi_borrow(captures, INT64_MAX, 0, sizeof out, &out));
   CHECK(!osp_ffi_borrow(osprey_ffi_transient(), 1, 0, 1, &out));
+  CHECK(!osp_ffi_allocate(0, 4, &got) && !osp_ffi_allocate(1, -1, &got));
+  CHECK(osp_ffi_valid_span(3, 7, 21) && !osp_ffi_valid_span(3, 7, 20));
+  CHECK(osp_ffi_valid_span(INT64_MAX, 1, INT64_MAX));
+  CHECK(!osp_ffi_valid_span(INT64_MAX, 2, INT64_MAX));
   CHECK(!osp_ffi_allocate(-1, 4, &got) && !osp_ffi_allocate(1, 0, &got));
   CHECK(!osp_ffi_allocate(INT64_MAX, 4, &got) && !osp_ffi_allocate(1, 4, NULL));
   CHECK(osprey_ffi_free(cell) == 0);

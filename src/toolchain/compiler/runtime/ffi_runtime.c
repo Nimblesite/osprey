@@ -29,8 +29,7 @@ static Cell **lookup(const void *base) {
 
 // A representable span also bounds index * stride for 0 <= index < count.
 static int valid_span(int64_t count, int64_t stride) {
-  if (!osp_ffi_positive(count) || !osp_ffi_positive(stride)) return 0;
-  return osp_ffi_span_ok(count, (int64_t)((PTRDIFF_MAX - sizeof(Cell)) / (uint64_t)stride));
+  return osp_ffi_valid_span(count, stride, (int64_t)(PTRDIFF_MAX - sizeof(Cell)));
 }
 
 void *osp_ffi_allocate(int64_t count, int64_t stride, const void *initial) {
