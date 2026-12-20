@@ -5,7 +5,7 @@ This is the order in which Osprey's open plans and issues get worked. [`/choose-
 Delete plans after you have proven they are complete
 Update this doc every time the set of plans changes
 
-Snapshot: 2026-12-20, v0.48.0, 146 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
+Snapshot: 2026-12-21, v0.49.0, 152 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
 
 ## Rules
 
@@ -87,7 +87,7 @@ In this order:
 
 ### 6. Performance
 
-- [#565](https://github.com/Nimblesite/osprey/issues/565) → runtime [#511](https://github.com/Nimblesite/osprey/issues/511) (`listTake`/`listSlice`). [#397](https://github.com/Nimblesite/osprey/issues/397) global heap lock.
+- [#565](https://github.com/Nimblesite/osprey/issues/565) real-time audio performance. [#397](https://github.com/Nimblesite/osprey/issues/397) global heap lock.
 - [#619](https://github.com/Nimblesite/osprey/issues/619) (critical): switch Osprey Native screenshot comparison from Rust to Osprey (all compiler/runtime causes closed in v0.48.0). [List loops](targets/compile-targets-and-code-generation.md#list-loops-builtin-list-append).
 - [The error model's](safety/error-model.md#abort-lowering) performance findings: deadline polling, `--check` latency ([#577](https://github.com/Nimblesite/osprey/issues/577)), timed channels, the Wasm regressions.
 - [Proof performance](proofs/proof-performance.md): [#529](https://github.com/Nimblesite/osprey/issues/529).
