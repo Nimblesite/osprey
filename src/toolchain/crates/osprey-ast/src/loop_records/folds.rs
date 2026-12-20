@@ -109,7 +109,7 @@ fn lift_function(statement: &Stmt, records: &Records, taken: &BTreeSet<&str>) ->
     all
 }
 
-fn mutable_names(body: &Expr) -> BTreeSet<String> {
+pub(super) fn mutable_names(body: &Expr) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
     each_expression(body, &mut |expression| {
         if let Expr::Block { statements, .. } = expression {

@@ -58,7 +58,7 @@ function assertProofGraph(proof) {
   // counts only when it changes the module and fails inside its theorem.
   for (const gate of ['ir-lean', 'arc-ir-lean', 'ownership-runtime-ir-lean', 'host-rules-ir-lean', 'process-rules-ir-lean', 'list-rules-ir-lean', 'arc-codegen-ir-lean',
     'safety-ir-lean', 'try-finally-ir-lean', 'bounds-phi-ir-lean', 'bounded-intervals-ir-lean', 'fiber-ir-lean', 'deadline-ir-lean',
-    'deadline-runtime-ir-lean', 'tco-inline-ir-lean']) {
+    'deadline-runtime-ir-lean', 'tco-inline-ir-lean', 'loop-records-ir-lean', 'list-fusion-ir-lean']) {
     assert.match(graph, new RegExp(`bash scripts/proof/${gate}\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)"`))
   }
   // [PROOF-COVERAGE-RATCHET] The coverage gate holds the total to exactly the

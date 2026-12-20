@@ -138,6 +138,9 @@ fn builtin(cg: &Codegen, call: &Expr, name: &str) -> bool {
     crate::expr::callee_name(call) == Some(name)
         && cg.lookup(name).is_none()
         && cg.lambda_def(name).is_none()
+        && !cg.inline_lambdas.contains_key(name)
+        && !cg.cell_slots.contains_key(name)
+        && !cg.fn_ptr_locals.contains_key(name)
         && !cg.extern_params.contains_key(name)
         && !cg.call_aliases.contains_key(name)
 }

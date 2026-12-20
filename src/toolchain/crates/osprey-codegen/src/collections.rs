@@ -128,7 +128,7 @@ pub(crate) fn r#gen(
 ) -> Result<Option<Value>> {
     let v = match name {
         "List" => list_empty(cg),
-        "listLength" => one_list_i64(cg, "osprey_list_length", args)?,
+        "listLength" => list_length_call(cg, args)?,
         "listAppend" => list_insert(cg, "append", args)?,
         "listPrepend" => list_insert(cg, "prepend", args)?,
         "listConcat" => list_concat(cg, args)?,
@@ -299,6 +299,17 @@ fn map_empty(cg: &mut Codegen) -> Value {
     // OSPREY_KEY_STRING = 1 (Map() defaults to string keys).
     let v = Value::handle(cg.call("i8*", "osprey_map_empty", "i32", &["1"]), MAP_OWNER);
     own_handle(cg, v)
+}
+
+/// `listLength(xs)` — fuse `listLength(filterList(xs, pred))` into a single
+/// allocation-free counting pass, matching `length(filterList(...))` (#565).
+fn list_length_call(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
+    if let [expr] = args
+        && let Some(count) = crate::iter::filtered_count(cg, expr)?
+    {
+        return Ok(count);
+    }
+    one_list_i64(cg, "osprey_list_length", args)
 }
 
 /// `f(handle) -> int`.

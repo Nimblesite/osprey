@@ -722,6 +722,10 @@ jobs:
             gates: _test_gate_fiber-ir-lean _test_gate_deadline-ir-lean _test_gate_deadline-runtime-ir-lean _test_gate_process-rules-ir-lean
           - part: emitted IR (tail calls and inline lambdas)
             gates: _test_gate_tco-inline-ir-lean
+          - part: emitted IR (loop record split)
+            gates: _test_gate_loop-records-ir-lean
+          - part: emitted IR (list fusion)
+            gates: _test_gate_list-fusion-ir-lean
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
