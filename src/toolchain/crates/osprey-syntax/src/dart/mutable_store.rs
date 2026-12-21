@@ -1336,8 +1336,9 @@ impl EntryHandlers {
             let declare = calls_runner(program) && declared.insert(label(program));
             let wrap = *entry && self.wraps_main && !self.runners.is_empty();
             if declare || wrap {
+                let entry = *entry;
                 in_home(&mut program.statements, &|home| {
-                    self.prepare(home, declare, wrap);
+                    self.prepare(home, declare, wrap, entry);
                 });
             }
         }
@@ -1373,6 +1374,11 @@ impl EntryHandlers {
                 line: 1,
                 column: 219_999,
             };
+            let kept = entry.then_some(self.runners.as_slice()).unwrap_or_default();
+            let mut body = super::kept_cells::loaded_work(kept, pos);
+            wrap_in_runners(&mut body, runners(), None);
+            let body = super::kept_cells::keeping(kept, body, pos);
+            drop(home.splice(0..0, super::kept_cells::entry_decls(kept, pos)));
             home.push(runner_fn(Self::RUNNER.to_owned(), body, pos));
         }
         let imports = self.runners.iter().filter_map(|(import, _)| import.clone());
