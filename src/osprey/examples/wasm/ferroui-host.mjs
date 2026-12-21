@@ -38,9 +38,9 @@ function guestSide(exports) {
     /** Copies `bytes` and a NUL into the program's memory. */
     copy(bytes) {
       const at = Number(alloc(BigInt(bytes.length + 1)));
-      const heap = new Uint8Array(exports.memory.buffer);
-      heap.set(bytes, at);
-      heap[at + bytes.length] = 0;
+      const dest = inside(new Uint8Array(exports.memory.buffer), at, bytes.length + 1);
+      dest.set(bytes);
+      dest[bytes.length] = 0;
       return at;
     },
     callback(index) {
@@ -127,9 +127,9 @@ export async function loadFerroUi(base, element) {
 /** Copies `bytes` and a NUL into FerroUI's memory; `owned` collects what to free. */
 function bytesToFerro(ferro, bytes, owned) {
   const copy = ferro.malloc(bytes.length + 1);
-  const heap = ferro.heap();
-  heap.set(bytes, copy);
-  heap[copy + bytes.length] = 0;
+  const dest = inside(ferro.heap(), copy, bytes.length + 1);
+  dest.set(bytes);
+  dest[bytes.length] = 0;
   owned.push([copy, bytes.length + 1]);
   return copy;
 }
@@ -145,8 +145,9 @@ function bufferBytes(params, index, args) {
 
 /** Copies a program buffer into FerroUI's memory, and back once the call returns. */
 function bufferToFerro(ferro, guest, at, length, owned, after) {
+  const src = inside(guest.heap(), at, length);
   const copy = ferro.malloc(length);
-  ferro.heap().set(inside(guest.heap(), at, length), copy);
+  inside(ferro.heap(), copy, length).set(src);
   owned.push([copy, length]);
   after.push(() => inside(guest.heap(), at, length).set(inside(ferro.heap(), copy, length)));
   return copy;

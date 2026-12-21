@@ -5,6 +5,7 @@ const COMPILER_WORKER_URL = "/js/wasm-compiler-worker.mjs";
 const COMPILER_CORE_URL = "/js/wasm-compiler-core.mjs";
 const APP_WORKER_URL = "/js/wasm-app-worker.mjs";
 const FERROUI_HOST_URL = "/wasm/ferroui-host.mjs";
+const FERROUI_ABI_URL = "/wasm/build/ferroui-abi.json";
 const COMPILER_TIMEOUT_MS = 30_000;
 // Multi-file bundles (e.g. 30-file Flosprey Counter) need a larger finite budget on slow CI runners.
 const PROJECT_COMPILER_TIMEOUT_MS = 90_000;
@@ -201,7 +202,13 @@ export function createCompilerRuntime() {
     if (typeof mount !== "function") {
       throw new Error("FerroUI host module does not export mountFerroUi(wasm, options).");
     }
-    const handle = await mount(result.wasm, { hostId, write: onStdout });
+    const abi = window.__ospreyFerroUiHost
+      ? undefined
+      : await fetch(FERROUI_ABI_URL).then((res) => {
+          if (!res.ok) throw new Error(`Could not fetch ${FERROUI_ABI_URL}: HTTP ${res.status}`);
+          return res.json();
+        });
+    const handle = await mount(result.wasm, { hostId, write: onStdout, abi });
     trackCleanup(handle);
   }
 

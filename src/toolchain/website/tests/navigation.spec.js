@@ -493,6 +493,7 @@ test.describe("versioned stylesheets and scripts", () => {
       "/js/wasm-compiler-worker.mjs?v=",
       "/js/wasm-app-worker.mjs?v=",
       "/wasm/browser-compiler.mjs?v=",
+      "/wasm/build/ferroui-abi.json?v=",
       "/wasm/build/osprey-browser.wasm?v=",
       "/wasm/build/osprey_runtime_wasm_arc.wasm?v=",
     ]) {
