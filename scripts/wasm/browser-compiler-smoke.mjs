@@ -80,6 +80,15 @@ const project = dart => compileProject(compiler, runtime, manifest, [
 ]);
 assert.equal((await runSource(await project('int answer() => 42;\n'))).trim(), '42');
 await assert.rejects(project('int answer() => "wrong";\n'), /lib\/library\.dart:3:/);
+// Dart constructor lowering assigns synthetic columns to captured arguments.
+const label = 'class Label { final String text; const Label(this.text); }\n';
+const missing = 'Label(missingResetLabel()).text';
+await assert.rejects(
+  compileSource(compiler, runtime, 'main.dart', label + `void main() { print(${missing}); }`),
+  /main\.dart:2: `missingResetLabel` is not defined/,
+);
+await assert.rejects(project(label + `String answer() => ${missing};\n`),
+  /lib\/library\.dart:4: `missingResetLabel` is not defined/);
 console.log('A mixed ML and Dart project compiled and attributed its type diagnostic to the Dart file.');
 
 const ferroWasm = await compileSource(
