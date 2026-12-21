@@ -1,5 +1,6 @@
 //! ML parameters parsing.
 use super::{is_constructor, MlBinder, MlParam, Parser, TokKind, Token, MINUS_OP};
+use crate::ml::token::{keyword_is_no_name, keyword_spelling};
 
 impl Parser<'_> {
     /// The parameter list of a binding or lambda head, plus whether it was the
@@ -96,10 +97,9 @@ impl Parser<'_> {
     /// `name : type`, or the unit marker (no name). Shared by the lone `(x)` and
     /// the comma-list `(x, y)` forms so neither duplicates the rule.
     pub(in crate::ml) fn one_param(&mut self) -> MlParam {
-        match self.peek() {
-            TokKind::Ident(name) => {
+        match self.param_name() {
+            Some(name) => {
                 let binder_pos = self.pos();
-                let name = name.clone();
                 self.advance();
                 let start = self.i;
                 if self.eat(&TokKind::Colon) {
@@ -128,7 +128,22 @@ impl Parser<'_> {
                     })
                 }
             }
-            _ => MlParam::Unit,
+            None => MlParam::Unit,
+        }
+    }
+
+    /// The name of the parameter at the cursor, not yet consumed. A keyword
+    /// there is reported once and read as that name, so the rest of the head
+    /// still parses ([FLAVOR-ML-BIND]). `true` and `false` are patterns.
+    fn param_name(&mut self) -> Option<String> {
+        match self.peek() {
+            TokKind::Ident(name) => Some(name.clone()),
+            TokKind::KwTrue | TokKind::KwFalse => None,
+            kind => {
+                let word = keyword_spelling(kind)?;
+                self.error(keyword_is_no_name(word));
+                Some(word.to_owned())
+            }
         }
     }
 

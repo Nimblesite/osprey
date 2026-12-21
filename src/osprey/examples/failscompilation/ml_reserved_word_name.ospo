@@ -1,6 +1,8 @@
 // osprey: flavor=ml
 // [FLAVOR-ML-BIND] A keyword cannot stand where only a name can: a record field,
-// a type name and an effect name each report the word that was written, once.
+// a type name, an effect name and a parenthesised parameter each report the
+// word that was written, once. `state` bound like a value is a binding named
+// by a keyword.
 type Session =
     name : string
     state : string
@@ -10,5 +12,9 @@ type match =
 
 effect yield
     mark : string => Unit
+
+pair (send, x) = x
+
+state = 3
 
 print "x"

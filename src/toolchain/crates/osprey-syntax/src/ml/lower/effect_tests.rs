@@ -163,6 +163,56 @@ fn a_keyword_where_a_name_must_stand_is_named_once() {
     );
 }
 
+/// A keyword written as a parenthesised parameter, or `state` bound like a
+/// value, is the only error of its line ([FLAVOR-ML-BIND]): the parameter
+/// used to cascade into six errors and `state = 3` into "a name is missing".
+#[test]
+fn a_keyword_parameter_or_state_binding_is_named_once() {
+    let name_here = |word: &str| {
+        format!("`{word}` is a reserved word, so it cannot be a name here. Choose another name.")
+    };
+    let binding = |word: &str| {
+        format!("`{word}` is a reserved word, so it cannot name a binding. Choose another name.")
+    };
+    for word in ["state", "match", "send", "type", "in", "yield", "module"] {
+        for src in [
+            format!("f ({word}, x) = x\n"),
+            format!("f (x, {word}) = x\n"),
+            format!("f ({word}) = 1\n"),
+            format!("f (x : int, {word} : string) = x\n"),
+            format!("g = \\({word} : int) => 1\n"),
+        ] {
+            let messages: Vec<_> = parse_ml(&src)
+                .errors
+                .into_iter()
+                .map(|e| e.message)
+                .collect();
+            assert_eq!(messages, vec![name_here(word)], "{src:?}");
+        }
+    }
+    for src in ["state = 3\n", "state x = x\n", "state (a, b) = a\n"] {
+        let messages: Vec<_> = parse_ml(src)
+            .errors
+            .into_iter()
+            .map(|e| e.message)
+            .collect();
+        assert_eq!(messages, vec![binding("state")], "{src:?}");
+    }
+    // The state module itself, and literal patterns in a parameter list, still parse.
+    for src in [
+        "state Counter\n    mut n = 0\n",
+        "f (true) = 1\n",
+        "f (x, y) = x\n",
+        "f () = 1\n",
+    ] {
+        assert!(
+            parse_ml(src).errors.is_empty(),
+            "{src:?}: {:?}",
+            parse_ml(src).errors
+        );
+    }
+}
+
 #[test]
 fn effect_decl_lowers_to_effect_stmt() {
     // `effect Trace` + `mark : string => Unit` lowers to the SAME
