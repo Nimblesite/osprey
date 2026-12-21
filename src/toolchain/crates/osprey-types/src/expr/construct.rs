@@ -229,7 +229,7 @@ impl Checker {
     ) -> Type {
         if let Some(repeated) = repeated_assignment(fields) {
             self.errors.push(TypeError::new(format!(
-                "record update assigns field `{repeated}` more than once"
+                "This record update assigns field `{repeated}` more than once. Keep one assignment of `{repeated}`."
             )));
         }
         let base = self.lookup_ident(record, env);

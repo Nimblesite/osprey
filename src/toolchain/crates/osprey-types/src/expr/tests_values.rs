@@ -134,12 +134,12 @@ fn a_field_assigned_twice_is_rejected_in_updates_and_constructions() {
         "type Point = { x: int, y: int }\n\
          let p = Point { x: 1, y: 2 }\n\
          let q = p { x: 5, x: 6 }\n",
-        "record update assigns field `x` more than once",
+        "This record update assigns field `x` more than once. Keep one assignment of `x`.",
     );
     bad_with(
         "type Point = { x: int, y: int }\n\
          let p = Point { x: 1, x: 2, y: 3 }\n",
-        "constructor `Point` assigns field `x` more than once",
+        "The constructor `Point` assigns field `x` more than once. Keep one assignment of `x`.",
     );
 }
 
