@@ -1344,20 +1344,28 @@ impl EntryHandlers {
     }
 
     fn prepare(&self, home: &mut Vec<Stmt>, declare: bool, wrap: bool) {
+        let main = home.iter_mut().find_map(|stmt| match stmt {
+            Stmt::Function { name, body, .. } if wrap && name == "main" => Some(body),
+            _ => None,
+        });
+        if main.is_none() && !declare {
+            return;
+        }
+        let mut helpers = Vec::new();
         let names = self
             .runners
             .iter()
             .map(|(_, runner)| runner.clone())
             .collect();
-        let runners =
-            runner_groups::group(home, names, if declare { Self::RUNNER } else { "main" });
-        let main = home.iter_mut().find_map(|stmt| match stmt {
-            Stmt::Function { name, body, .. } if wrap && name == "main" => Some(body),
-            _ => None,
-        });
-        let wrapped = main
-            .map(|body| wrap_in_runners(body, runners.iter(), None))
-            .is_some();
+        let runners = runner_groups::group(
+            &mut helpers,
+            names,
+            if declare { Self::RUNNER } else { "main" },
+        );
+        if let Some(body) = main {
+            wrap_in_runners(body, runners.iter(), None);
+        }
+        home.extend(helpers);
         if declare {
             let mut body = positional_call("work", Vec::new());
             wrap_in_runners(&mut body, runners.iter(), None);
@@ -1367,10 +1375,8 @@ impl EntryHandlers {
             };
             home.push(runner_fn(Self::RUNNER.to_owned(), body, pos));
         }
-        if wrapped || declare {
-            let imports = self.runners.iter().filter_map(|(import, _)| import.clone());
-            drop(home.splice(0..0, imports));
-        }
+        let imports = self.runners.iter().filter_map(|(import, _)| import.clone());
+        drop(home.splice(0..0, imports));
     }
 }
 

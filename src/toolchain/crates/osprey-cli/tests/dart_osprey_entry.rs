@@ -223,18 +223,19 @@ fn osprey_entry_allocates_and_mutates_dart_objects_through_callbacks() -> std::i
     assert_entry_prints("mutates", MUTATES, "7 12 20\n9\n")
 }
 
-/// [WEB-FLAVORS-IOS] The entry and dartRun both need stores across group boundaries.
 #[test]
 fn many_stores_preserve_callbacks_and_entry_results() -> std::io::Result<()> {
     use std::fmt::Write as _;
-    let dir = project("many-stores", &format!("{BOUNDARY}{BOUNDARY_MAIN}"));
+    let manifest = MANIFEST.replace("entry = \"main.ospml\"\n", "");
+    let entry = format!("{BOUNDARY}{BOUNDARY_MAIN}");
+    let dir = project_with("many-stores", &entry, &manifest);
+    write_file::write(&dir.join("extra.ospml"), SIBLING);
+    write_file::write(&dir.join("notes.ospml"), MENTIONS);
     let mut library = LIBRARY.replace(
         "final c = TabController();",
         "final c = TabController();
-  final a = Cell0();
-  final b = Cell25();
-  a.value = tab;
-  b.value = a.value;
+  final a = Cell0(); final b = Cell25();
+  a.value = tab; b.value = a.value;
   if (b.value != tab) return -100;",
     );
     for i in 0..26 {
