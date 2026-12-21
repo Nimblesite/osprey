@@ -6,7 +6,7 @@
 //! imports.
 
 use super::protocol::Response;
-use super::{erase, imports, Discipline};
+use super::{erase, failure, imports, Discipline};
 use crate::{ProjectConfig, ProjectError, SourceFile};
 
 /// `response` with the compiler's signature for its erased module when the
@@ -30,6 +30,19 @@ pub(super) fn signed(
         return Ok(response);
     };
     let file = erase::erased_file(source, discipline, erased)?;
-    response.signature = imports::inferred(config, &file, visited)?;
+    let signature = imports::inferred(config, &file, visited)?;
+    let empty = super::facts::blocks(&signature)
+        .into_iter()
+        .find(|(_, block)| block.lines().skip(1).all(|line| line.trim().is_empty()));
+    if let Some((module, _)) = empty {
+        return Err(failure(
+            &source.path,
+            discipline,
+            &format!(
+                "left its signature to the compiler, but module `{module}` of the erased module exports no function, and a signature cannot spell its values or types yet. Export a function from it, or answer its signature."
+            ),
+        ));
+    }
+    response.signature = signature;
     Ok(response)
 }
