@@ -76,3 +76,16 @@ test("a shared link opens on its flavor and source, and Run writes the link", as
   await expect(page.locator("#output-text")).toContainText("linked", { timeout: scaledTimeout(30_000) });
   expect(decodeURIComponent(new URL(page.url()).hash)).toBe('#ml/print "linked"\n');
 });
+
+test("an old playground link opens its Default source, and a malformed link opens the starter", async ({ page }) => {
+  const source = 'print("old link")\n';
+  await page.goto(`/playground/#${encodeURIComponent(source)}`);
+  await ready(page);
+  await expect(page.locator("#flavor-osp")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#source-code")).toHaveValue(source);
+  await page.goto("/playground/#ml/%E0%A4%A");
+  await page.reload();
+  await ready(page);
+  await expect(page.locator("#flavor-ml")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#source-code")).toHaveValue(/WebAssembly/);
+});

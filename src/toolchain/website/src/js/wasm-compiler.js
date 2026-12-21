@@ -25,10 +25,18 @@ const state = {
 };
 
 // A shared link opens the playground on its flavor and source: /playground/#<flavor>/<encoded source>.
+// The old playground's links carried Default-flavor source alone; a hash that does not decode opens nothing.
 function readHash() {
-  const [flavor, ...rest] = decodeURIComponent(location.hash.slice(1)).split("/");
-  if (!Object.hasOwn(FLAVORS, flavor) || rest.length === 0) return null;
-  return { flavor, code: rest.join("/") };
+  let text;
+  try {
+    text = decodeURIComponent(location.hash.slice(1));
+  } catch {
+    return null;
+  }
+  const slash = text.indexOf("/");
+  const flavor = text.slice(0, slash);
+  if (slash > 0 && Object.hasOwn(FLAVORS, flavor)) return { flavor, code: text.slice(slash + 1) };
+  return text ? { flavor: "osp", code: text } : null;
 }
 
 function writeHash() {
