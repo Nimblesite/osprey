@@ -63,6 +63,7 @@ mod testing;
 #[path = "../../testkit.rs"]
 mod testkit;
 mod types;
+pub mod wasm_abi;
 
 pub use arc::{set_gc_mode, set_ownership_check};
 pub use error::Result;

@@ -141,6 +141,26 @@ const TRANSPORT_FILE_FNS: &[&str] = &["fileServerStart", "mediaRender"];
 /// the program is allowed to compile under `policy`.
 #[must_use]
 pub fn violations(program: &Program, policy: Policy) -> Vec<String> {
+    violations_with_ffi(program, policy, |_| false, false)
+}
+
+/// The browser sandbox permits only the runtime's typed web notifications.
+#[must_use]
+pub fn browser_violations(program: &Program) -> Vec<String> {
+    violations_with_ffi(
+        program,
+        Policy::sandbox(),
+        crate::wasm_abi::is_web_import,
+        crate::wasm_abi::dispatcher(program).is_some(),
+    )
+}
+
+fn violations_with_ffi(
+    program: &Program,
+    policy: Policy,
+    permit_extern: fn(&str) -> bool,
+    virtual_read: bool,
+) -> Vec<String> {
     let idents = crate::referenced_idents(program);
     let mut out = Vec::new();
     let gated: &[(bool, &[&str], &str)] = &[
@@ -157,29 +177,32 @@ pub fn violations(program: &Program, policy: Policy) -> Vec<String> {
             continue;
         }
         for f in fns.iter().filter(|f| idents.contains(**f)) {
+            if virtual_read && *f == "readFile" {
+                continue;
+            }
             out.push(format!("security: `{f}` is disabled by {flag}"));
         }
     }
     if !policy.ffi {
-        extern_violations(&program.statements, &mut out);
+        extern_violations(&program.statements, permit_extern, &mut out);
     }
     out
 }
 
 /// `--no-ffi`: any `extern` declaration (including inside modules) is rejected.
 /// [SECURITY-FFI-GATE]
-fn extern_violations(statements: &[Stmt], out: &mut Vec<String>) {
+fn extern_violations(statements: &[Stmt], permit: fn(&str) -> bool, out: &mut Vec<String>) {
     for s in statements {
         match s {
-            Stmt::Extern { name, .. } => out.push(format!(
+            Stmt::Extern { name, .. } if !permit(name) => out.push(format!(
                 "security: extern function `{name}` is disabled by --no-ffi"
             )),
             Stmt::Module { body, .. } => {
                 for item in body {
-                    extern_violations(std::slice::from_ref(item.declaration.as_ref()), out);
+                    extern_violations(std::slice::from_ref(item.declaration.as_ref()), permit, out);
                 }
             }
-            Stmt::Namespace { body, .. } => extern_violations(body, out),
+            Stmt::Namespace { body, .. } => extern_violations(body, permit, out),
             _ => {}
         }
     }

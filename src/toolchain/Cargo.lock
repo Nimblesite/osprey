@@ -974,6 +974,7 @@ dependencies = [
  "osprey-syntax",
  "osprey-types",
  "osprey-wasm",
+ "serde_json",
 ]
 
 [[package]]

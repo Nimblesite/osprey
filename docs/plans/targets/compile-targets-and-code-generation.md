@@ -52,6 +52,7 @@ Contract: [the direct emitter](../../specs/compiler/0022-WebAssemblyTarget.md#di
   - [ ] Ship both modules and `wasm-opt` in the release archives.
 - [ ] After any change to the shared codegen, run the corpus on every target before it merges: native GC, ARC and ownership, `wasm32`, and `wasm32-direct`.
 - [x] Build the compiler for the browser and exercise Osprey ML and Dart in the browser host. [WASM-BROWSER-COMPILER]
+- [x] Compile the Dart Counter app with the Osprey Flutter package in the browser host and verify that a tap changes the rendered count. [WASM-BROWSER-COMPILER]
 - [ ] Move the existing playground examples to browser compilation, then delete the hosted compiler (`src/toolchain/webcompiler/`) and its deploy workflow.
 
 ## Unsafe mode and output hooks [TARGET-HOOK-PLAN]

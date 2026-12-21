@@ -19,7 +19,7 @@ video-metadata:
 
 wasm wasm-site wasm-browser-compiler: export PATH := $(WASM_PATH_PREFIX)$(PATH)
 
-.PHONY: wasm wasm-site wasm-browser-compiler wasm-serve docs docs-html-test
+.PHONY: wasm wasm-site wasm-browser-compiler wasm-flutter-counter wasm-serve docs docs-html-test
 
 ## docs: Rebuild the compiler and regenerate built-in reference pages and ML twins.
 ##       Removed builtins are pruned; generated pages remain untracked.
@@ -85,7 +85,14 @@ wasm-browser-compiler: _runtime_wasm_direct
 	    --manifest-path src/toolchain/Cargo.toml --target-dir target/browser-compiler -p osprey-browser -- -C link-arg=-z -C link-arg=stack-size=8388608
 	cp target/browser-compiler/wasm32-wasip1/release/osprey-browser.wasm src/osprey/examples/wasm/build/
 	cp src/toolchain/compiler/bin/osprey_runtime_wasm_arc.wasm src/osprey/examples/wasm/build/
+	node scripts/wasm/ferroui-abi.mjs src/osprey/packages/ferroui/src/abi.osp src/osprey/examples/wasm/build/ferroui-abi.json
 	node scripts/wasm/browser-compiler-smoke.mjs src/osprey/examples/wasm/build
+
+## wasm-flutter-counter: Compile and exercise the Dart Counter app from the Osprey Flutter checkout.
+##       Set OSPREY_FLUTTER_ROOT to that checkout's path.
+OSPREY_FLUTTER_ROOT ?= ../osprey-flutter
+wasm-flutter-counter: wasm-browser-compiler
+	node scripts/wasm/flutter-browser-smoke.mjs "$(OSPREY_FLUTTER_ROOT)" src/osprey/examples/wasm/build
 
 ## wasm-serve: Build the wasm target (full `make wasm`), then static-host
 ##      $(WASM_SERVE_DIR) at http://localhost:$(WASM_SERVE_PORT)/ and open it in

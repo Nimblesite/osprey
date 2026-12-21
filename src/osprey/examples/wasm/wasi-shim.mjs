@@ -108,13 +108,15 @@ export function makeWasi(write, stdin = "", writeStdoutBytes) {
 /// Instantiate `wasmOrModule` (raw bytes or a pre-compiled `WebAssembly.Module`) as a WASI
 /// command module under the shim, run `_start`, and return the raw wasm exports.
 /// `write` receives decoded stdout/stderr text.
-export async function runModule(wasmOrModule, write, stdin = "", writeStdoutBytes) {
+export async function runModule(wasmOrModule, write, stdin = "", writeStdoutBytes, host) {
   const wasi = makeWasi(write, stdin, writeStdoutBytes);
   const result = await WebAssembly.instantiate(wasmOrModule, {
+    ...host?.imports,
     wasi_snapshot_preview1: wasi.imports,
   });
   const instance = wasmOrModule instanceof WebAssembly.Module ? result : result.instance;
   wasi.setMemory(instance.exports.memory);
+  host?.attach(instance.exports);
   try {
     instance.exports._start();
   } catch (error) {

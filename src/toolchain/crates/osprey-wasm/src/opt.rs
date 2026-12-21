@@ -11,7 +11,7 @@ const INLINE_LIMIT: usize = 16;
 const INLINE_ROUNDS: usize = 2;
 const MAIN: &str = "main";
 
-pub(crate) fn optimize(module: &mut Module) {
+pub(crate) fn optimize(module: &mut Module, exports: &[crate::Export<'_>]) {
     let mut serial = 0;
     for _ in 0..INLINE_ROUNDS {
         let small = small_functions(module);
@@ -20,7 +20,7 @@ pub(crate) fn optimize(module: &mut Module) {
         }
     }
     module.functions.iter_mut().for_each(crate::fold::fold);
-    drop_unreached(module);
+    drop_unreached(module, exports);
     module
         .functions
         .iter_mut()
@@ -200,8 +200,8 @@ fn copy(
     Block { label, instrs }
 }
 
-/// Drop every function `main` cannot reach through a call or an address.
-fn drop_unreached(module: &mut Module) {
+/// Drop every function unreachable from the entry point, globals and exports.
+fn drop_unreached(module: &mut Module, exports: &[crate::Export<'_>]) {
     let mut reached = BTreeSet::new();
     for global in &module.globals {
         global
@@ -210,6 +210,7 @@ fn drop_unreached(module: &mut Module) {
             .for_each(|init| names(init, &mut reached));
     }
     let mut pending = vec![MAIN.to_string()];
+    pending.extend(exports.iter().map(|export| export.symbol.to_owned()));
     pending.extend(reached.iter().cloned());
     let mut kept = HashSet::new();
     while let Some(name) = pending.pop() {

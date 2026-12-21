@@ -36,3 +36,8 @@ export async function runSource(module) {
   await runModule(module, text => { output += text; });
   return output;
 }
+
+/// Compile an Osprey project manifest plus ordered [path, source] pairs.
+export function compileProject(compiler, runtime, manifest, files) {
+  return compileSource(compiler, runtime, 'project.json', JSON.stringify([manifest, files]));
+}

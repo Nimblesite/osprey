@@ -242,12 +242,14 @@ pub(crate) fn join(
     program: &Module,
     externals: &BTreeSet<String>,
     bytes: &[u8],
+    exports: &[crate::Export<'_>],
 ) -> Joined<Vec<u8>> {
     let runtime = Runtime::parse(bytes)?;
     let mut roots = Vec::new();
     for name in externals
         .iter()
         .map(String::as_str)
+        .chain(exports.iter().map(|export| export.symbol))
         .chain([RUNTIME_START, ALLOCATE])
     {
         roots.extend(runtime.functions.get(name));
@@ -264,7 +266,7 @@ pub(crate) fn join(
     }
     types.push(cx.types.index(Vec::new(), Vec::new()));
     bodies.push(start(&mut cx, &runtime, &data, runtime.data_count)?);
-    assemble(&runtime, &map, &cx, &types, &bodies, &data)
+    assemble(&runtime, &map, &cx, &types, &bodies, &data, exports)
 }
 
 /// The joined module's inputs, written section by section in wasm's order.
@@ -284,6 +286,7 @@ fn assemble(
     types: &[u32],
     bodies: &[Function],
     data: &ProgramData,
+    exports: &[crate::Export<'_>],
 ) -> Joined<Vec<u8>> {
     let mut out = Assembly {
         runtime,
@@ -298,7 +301,7 @@ fn assemble(
     out.function_section();
     out.table_section()?;
     out.memory_and_globals()?;
-    out.export_section()?;
+    out.export_section(exports)?;
     out.element_section()?;
     let _ = out.module.section(&DataCountSection {
         count: runtime.data_count + 1,
@@ -399,12 +402,16 @@ impl Assembly<'_, '_> {
         Ok(())
     }
 
-    fn export_section(&mut self) -> Joined<()> {
+    fn export_section(&mut self, exposed: &[crate::Export<'_>]) -> Joined<()> {
         let kept = u32::try_from(self.map.iter().flatten().count()).map_err(bad)?;
         let start = kept + u32::try_from(self.bodies.len()).map_err(bad)? - 1;
         let mut exports = ExportSection::new();
         let _ = exports.export("memory", ExportKind::Memory, 0);
         let _ = exports.export(RUNTIME_START, ExportKind::Func, start);
+        for export in exposed {
+            let function = self.cx.function(export.symbol)?;
+            let _ = exports.export(export.name, ExportKind::Func, function.index);
+        }
         let _ = self.module.section(&exports);
         Ok(())
     }

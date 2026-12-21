@@ -335,7 +335,14 @@ export default function (eleventyConfig) {
     "../../osprey/examples/wasm/build/studio.ospml.wasm": "wasm/build/studio.ospml.wasm",
   });
   eleventyConfig.addPassthroughCopy({ "../../osprey/examples/wasm/wasi-shim.mjs": "wasm/wasi-shim.mjs" });
-  for (const name of ["browser-compiler.mjs", "build/osprey-browser.wasm", "build/osprey_runtime_wasm_arc.wasm"]) {
+  for (const name of [
+    "browser-compiler.mjs",
+    "ferroui-host.mjs",
+    "build/ferroui-abi.json",
+    "build/osprey-browser.wasm",
+    "build/osprey_runtime_wasm_arc.wasm",
+    "build/flutter-counter.json",
+  ]) {
     eleventyConfig.addPassthroughCopy({ [`../../osprey/examples/wasm/${name}`]: `wasm/${name}` });
   }
   eleventyConfig.addPassthroughCopy({ "../../osprey/examples/wasm/studio.osp": "wasm/studio.osp" });
