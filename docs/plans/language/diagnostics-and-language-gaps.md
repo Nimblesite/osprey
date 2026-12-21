@@ -13,6 +13,7 @@ Goal: every compile error lands on the expression that caused it, the checker re
 - [x] ML flavor: a reserved word written as a parenthesised parameter (`f (state, x) = x`, six errors) or `state` bound as a value (`state = 3`) is named once at the word (`1dcb4a719`).
 - [x] Default flavor: a module keyword used as a name (`let state = 1`) says how to fix it, in the same words as the ML flavor (`2a035a72f`).
 - [x] A constructor's unknown, missing or repeated field says how to fix it and lists the fields it takes (`a32e463ef`).
+- [x] A record update that assigns a field twice says how to fix it (`87af1b25f`).
 - [ ] [#513](https://github.com/Nimblesite/osprey/issues/513): a non-Bool `if` condition on an unannotated parameter is still reported at the call (`5:0` in the issue's program), not at the condition (`3:16`). Since 0.43.0 the message names the condition's line, and an annotated parameter is reported at the condition.
 - [ ] [#402](https://github.com/Nimblesite/osprey/issues/402): the effect-provenance error has a position, and a method chain on an unannotated parameter no longer triggers it.
 
