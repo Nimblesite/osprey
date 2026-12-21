@@ -30,6 +30,8 @@ mod projections;
 mod statements;
 mod substitute;
 mod summary;
+#[cfg(test)]
+mod summary_tests;
 mod value_flow;
 mod values;
 use names::{
