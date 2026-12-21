@@ -183,8 +183,7 @@ impl Checker {
             for fa in fields {
                 drop(self.infer_expr(&fa.value, env));
             }
-            self.errors
-                .push(TypeError::new(format!("unknown constructor `{name}`")));
+            self.errors.push(TypeError::unknown_constructor(name, ""));
             self.ctx.fresh()
         }
     }

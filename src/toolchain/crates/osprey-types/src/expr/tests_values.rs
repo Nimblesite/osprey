@@ -336,7 +336,7 @@ fn calling_an_unannotated_param_constrains_it_to_a_function() {
 fn unknown_constructor_with_fields_is_an_error() {
     bad_with(
         "let r = Nonexistent { field: 1 }\n",
-        "unknown constructor `Nonexistent`",
+        "`Nonexistent` is not a known constructor. Check its spelling, or declare a type with a `Nonexistent` variant.",
     );
 }
 
