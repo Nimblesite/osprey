@@ -50,6 +50,13 @@ module Scopes
         Words::Known bound => mapSet (acc, definition.header.name, bound)
         Words::Unknown => acc
 
+    dropUnensured (returns, definitions) =
+        foldList (definitions, returns, keepEnsured)
+
+    keepEnsured (acc, definition) = match definition.ensures
+        Words::Known _ => acc
+        Words::Unknown => mapRemove (acc, definition.header.name)
+
     (** Scope inside a `Function` body, built from its enclosing module scope. *)
     export functionScope (base, definition) =
         dropped = shadow (withoutReturn (base, definition.header.name), definition.header.params)
@@ -113,6 +120,7 @@ module Scopes
 
     stepOne (scope, node, eval) = match node.kind
         "Let" => applyLet (scope, node, eval)
+        "Function" => scope(bounds = mapRemove (scope.bounds, node.text), shadowed = addName (scope.shadowed, node.text))
         "Assignment" => dropName (scope, node.text)
         "" => stepModuleItem (scope, node, eval)
         _ => scope
@@ -150,8 +158,8 @@ module Scopes
 
     (** Initial module scope shared by `Calls`, `Effects`, and `Promises`. *)
     export baseScope (request, readings, contracts, _eval) =
-        allDefs = listConcat (listConcat (readings.definitions, Promises::local (request.tree, readings.definitions)), request.imported)
-        seed = Words::Scope(bounds = Contracts::scope (request.constants, contracts), shadowed = Promises::importedBareNames request.tree, returns = returnsOf allDefs, rebound = [])
+        allDefs = listConcat (request.imported, listConcat (readings.definitions, Promises::local (request.tree, readings.definitions)))
+        seed = Words::Scope(bounds = Contracts::scope (request.constants, contracts), shadowed = Promises::importedBareNames request.tree, returns = dropUnensured (returnsOf allDefs, readings.definitions), rebound = [])
         withBounds (seed, Promises::localConstants (request.tree, seed))
 
     (** `bounds` without every name the nodes of `parts` bind again. *)

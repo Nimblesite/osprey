@@ -34,28 +34,29 @@ ok 33 - cross-module caller refuses imported constant or `@ensures` outside call
 ok 34 - overflow, unary negation, precedence, narrowing operators, patterns, and wildcard shadow are all judged cleanly
 ok 35 - builtin unknown/negative/asymmetric branches and effect control abort/nested handlers are judged cleanly
 ok 36 - cross-module caller resolves aliased, member-aliased, wildcard, and namespace imports
-ok 37 - accepts a Python module and answers in Python flavor
-ok 38 - refuses a Python call outside the bound at its own line and column
-ok 39 - accepts a TypeScript module and answers in TypeScript flavor
-ok 40 - refuses a TypeScript call outside the bound at its own line and column
-ok 41 - accepts a Default module and answers in Default flavor
-ok 42 - refuses a Default call outside the bound at its own line and column
-ok 43 - refuses `@bound p in 100..0` in every flavor
-ok 44 - refuses `@bound p in 0.100` in every flavor
-ok 45 - refuses `@bound p 0..100` in every flavor
-ok 46 - refuses `@bound in 0..100` in every flavor
-ok 47 - refuses `@bound` in every flavor
-ok 48 - refuses `@bound: p in 0..100` in every flavor
-ok 49 - refuses `@bound p in 0..maxPercent` in every flavor
-ok 50 - refuses `@bound p in 0..1.5` in every flavor
-ok 51 - refuses `@bound p in ..100` in every flavor
-ok 52 - refuses `@Bound p in 0..100` in every flavor
-ok 53 - refuses `@BOUND q` in every flavor
-ok 54 - refuses `@bound q in 0..100` in every flavor
-ok 55 - refuses `@requires p > 0` in every flavor
-ok 56 - refuses `@ensures result` in every flavor
-ok 57 - leaves a comment that only mentions an annotation alone, in every flavor
-ok 58 - refuses a bound written twice, on a name the function binds again, beside code, and above no function
-ok 59 - reads an annotation with no space or several after the comment marker
-1..59
-# tests=59 passed=59 failed=0 skipped=0
+ok 37 - cross-namespace aliases and local shadows cannot forge `@ensures` or escape aliased namespace `@bound`
+ok 38 - accepts a Python module and answers in Python flavor
+ok 39 - refuses a Python call outside the bound at its own line and column
+ok 40 - accepts a TypeScript module and answers in TypeScript flavor
+ok 41 - refuses a TypeScript call outside the bound at its own line and column
+ok 42 - accepts a Default module and answers in Default flavor
+ok 43 - refuses a Default call outside the bound at its own line and column
+ok 44 - refuses `@bound p in 100..0` in every flavor
+ok 45 - refuses `@bound p in 0.100` in every flavor
+ok 46 - refuses `@bound p 0..100` in every flavor
+ok 47 - refuses `@bound in 0..100` in every flavor
+ok 48 - refuses `@bound` in every flavor
+ok 49 - refuses `@bound: p in 0..100` in every flavor
+ok 50 - refuses `@bound p in 0..maxPercent` in every flavor
+ok 51 - refuses `@bound p in 0..1.5` in every flavor
+ok 52 - refuses `@bound p in ..100` in every flavor
+ok 53 - refuses `@Bound p in 0..100` in every flavor
+ok 54 - refuses `@BOUND q` in every flavor
+ok 55 - refuses `@bound q in 0..100` in every flavor
+ok 56 - refuses `@requires p > 0` in every flavor
+ok 57 - refuses `@ensures result` in every flavor
+ok 58 - leaves a comment that only mentions an annotation alone, in every flavor
+ok 59 - refuses a bound written twice, on a name the function binds again, beside code, and above no function
+ok 60 - reads an annotation with no space or several after the comment marker
+1..60
+# tests=60 passed=60 failed=0 skipped=0

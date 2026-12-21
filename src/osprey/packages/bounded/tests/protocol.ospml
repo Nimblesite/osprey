@@ -219,6 +219,9 @@ module Protocol
             expect (toString (contains (ans, "\"result\":\"rejected\"") && contains (ans, "`perform Flow.step` passes 1 arguments where its contract bounds 2") && contains (ans, "argument 1 to `Flow.step` has no bound") && !contains (ans, "999")), "true"))
         test ("cross-module caller resolves aliased, member-aliased, wildcard, and namespace imports", \() =>
             expect (askText (where, encoded (requestIn ("caller", where, "use.ospml", "ml", source (ExtendedCases::importForms ()), astIn (where, "use.ospml", source (ExtendedCases::importForms ())), [ExtendedCases::richImport ()]))), calledAnswer ()))
+        test ("cross-namespace aliases and local shadows cannot forge `@ensures` or escape aliased namespace `@bound`", \() =>
+            ans = askText (where, encoded (requestIn ("caller", where, "use.ospml", "ml", source (ExtendedCases::namespaceIsolation ()), astIn (where, "use.ospml", source (ExtendedCases::namespaceIsolation ())), [ExtendedCases::richImport ()])))
+            expect (toString (contains (ans, "\"result\":\"rejected\"") && contains (ans, "argument 1 to `D::scale` has no bound") && contains (ans, "argument `p` to `NS::Rate::scale` is in [500, 500], outside [0, 100]") && contains (ans, "\"line\":18") && contains (ans, "\"line\":19") && contains (ans, "\"line\":20") && contains (ans, "\"line\":21")), "true"))
 
     smallBound = "    // @bound n in 0..10"
 

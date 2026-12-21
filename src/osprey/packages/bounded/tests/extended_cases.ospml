@@ -402,7 +402,41 @@ module ExtendedCases
     importRate,
     "    *",
     "import demo",
+    "    *",
+    "import demo",
+    "    Rate as M",
+    "import demo",
     "",
     "module Use",
-    "    export ok () = R::scale (50, 1) + s (50, 1) + scale (50, 1)"
+    "    export ok () = R::scale (50, 1) + M::scale (50, 1) + s (50, 1) + scale (50, 1)"
+    ]
+
+    (** Cross-namespace alias/shadowing isolation: an unrelated namespace's
+        same-named module (`other::Rate as R`), an aliased import's bare name
+        (`Rate::safePct` under `import demo::Rate as D`), an aliased namespace
+        import (`demo as NS`), a namespace wildcard (`demo::*`), and a local
+        unensured function shadowing an imported bare `@ensures` (`safePct`)
+        must never forge `@ensures` or escape `@bound` checks. *)
+    export namespaceIsolation () = [
+    "namespace other",
+    "",
+    "import other::Rate as R",
+    "import demo::Other",
+    "import demo::Rate",
+    "import demo::Rate as D",
+    "import demo::Rate",
+    "    *",
+    "import demo as NS",
+    "import demo",
+    "    *",
+    "",
+    "module Rate",
+    "    export safePct () = 5000",
+    "",
+    "module Use",
+    "    safePct () = 5000",
+    "    export leakAlias () = D::scale (R::safePct (), 1)",
+    "    export leakShadow () = D::scale (Rate::safePct (), 1)",
+    "    export leakLocalFn () = D::scale (safePct (), 1)",
+    "    export leakNsAlias () = NS::Rate::scale (500, 1)"
     ]

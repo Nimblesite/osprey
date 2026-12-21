@@ -118,7 +118,7 @@ module Promises
 
     readEntry (tree, path, acc, entry) =
         name = text (entry, "name")
-        names = spellings (declarations (tree, []), path, name)
+        names = spellings (tree, declarations (tree, []), path, name)
         match jsonField (entry, "value")
             Success valObj => acc(constants = foldList (names, acc.constants, \(m, spelling) => mapSet (m, spelling, readBound valObj)))
             Error _ => acc(definitions = listConcat (acc.definitions, mapList (names, \spelling => definition (spelling, entry))))
@@ -133,9 +133,17 @@ module Promises
             Error _ => Words::Unknown
         Words::Definition(header = Words::Header(name = spelling, at = 0, params = params), line = 0, bounds = bounds, ensures = ensures, rebound = [])
 
-    // Every qualified name is callable, `roundtrip::Percent::scale` as well
-    // as `Percent::scale`; an import may add an alias or bring the bare name in.
-    spellings (declarations, path, name) = listConcat (qualified (path, name), foldList (declarations, [], \(found, declaration) => listConcat (found, through (declaration, last path, name))))
+    // Full path is always valid; short module names apply only within the same
+    // namespace or through an unaliased import targeting that exact namespace
+    // and module (never across namespaces or past an alias / local shadow).
+    spellings (tree, declarations, path, name) =
+        full = [join (listAppend (path, name), pathJoin)]
+        sameNs = match namespaceOf tree == headOf path
+            true => qualified (tailOf path, name)
+            false => []
+        ownMods = mapList (modules (tree, []), moduleName)
+        viaImports = foldList (declarations, [], \(found, declaration) => listConcat (found, through (declaration, path, ownMods, name)))
+        listConcat (listConcat (full, sameNs), viaImports)
 
     qualified (path, name) = mapList (suffixes path, \tail => join (listAppend (tail, name), pathJoin))
 
@@ -169,22 +177,59 @@ module Promises
         true => listConcat (found, Tree::under (node, "_0"))
         false => found
 
-    through (declaration, owner, name) = match targets (declaration, owner)
-        false => []
-        true => listConcat (aliased (declaration, name), selected (declaration, name))
+    through (declaration, path, ownMods, name) = match listGet (Tree::under (declaration, "target"), 0)
+        Error _ => []
+        Success target => match targetNamespace target == headOf path
+            false => []
+            true => matchImport (declaration, mapList (Tree::under (pathOf target, "segments"), \segment => segment.text), tailOf path, ownMods, name)
 
-    // A namespace import reaches every module of the namespace.
-    targets (declaration, owner) = match listGet (Tree::under (declaration, "target"), 0)
-        Error _ => false
-        Success target => match mapList (Tree::under (pathOf target, "segments"), \segment => segment.text)
-            [] => true
-            segments => last segments == owner
+    matchImport (declaration, segs, modPath, ownMods, name) = match segs
+        [] => selections (declaration, \sel => namespaceSelection (declaration, sel, modPath, ownMods, name))
+        _ => match sameList (segs, modPath)
+            true => selections (declaration, \sel => moduleSelection (declaration, sel, modPath, ownMods, name))
+            false => []
 
-    aliased (declaration, name) = match Tree::word (declaration, "alias")
-        "" => []
-        alias => [alias + pathJoin + name]
+    selections (declaration, pick) =
+        foldList (Tree::under (declaration, "selection"), [], \(found, sel) => listConcat (found, pick sel))
 
-    selected (declaration, name) = foldList (Tree::under (declaration, "selection"), [], \(found, selection) => listConcat (found, members (selection, name)))
+    namespaceSelection (declaration, sel, modPath, ownMods, name) = match sel.kind
+        "Whole" => match Tree::word (declaration, "alias")
+            "" => []
+            alias => [alias + pathJoin + join (listAppend (modPath, name), pathJoin)]
+        "Wildcard" => shortIfUnshadowed (modPath, ownMods, name)
+        "Members" => namespaceMembers (sel, modPath, name)
+        _ => []
+
+    namespaceMembers (sel, modPath, name) =
+        top = headOf modPath
+        rest = listAppend (tailOf modPath, name)
+        foldList (filterList (Tree::under (sel, "_0"), \m => m.text == top), [], \(acc, m) => listAppend (acc, join (listPrepend (rest, memberName (m, top)), pathJoin)))
+
+    moduleSelection (declaration, sel, modPath, ownMods, name) = match sel.kind
+        "Whole" => match Tree::word (declaration, "alias")
+            "" => shortIfUnshadowed (modPath, ownMods, name)
+            alias => [alias + pathJoin + name]
+        _ => members (sel, name)
+
+    shortIfUnshadowed (modPath, ownMods, name) = match listContains (ownMods, join (modPath, pathJoin))
+        true => []
+        false => qualified (modPath, name)
+
+    targetNamespace (target) = match Tree::under (target, "namespace")
+        [ns] => ns.text
+        _ => ""
+
+    sameList (a, b) = match a
+        [] => isEmpty b
+        [x, ...xs] => match b
+            [y, ...ys] => x == y && sameList (xs, ys)
+            [] => false
+
+    headOf (names) = listGet (names, 0) ?: ""
+
+    tailOf (names) = match names
+        [_first, ...rest] => rest
+        [] => []
 
     members (selection, name) = match selection.kind
         "Wildcard" => [name]
@@ -194,8 +239,6 @@ module Promises
     memberName (member, name) = match Tree::word (member, "alias")
         "" => name
         alias => alias
-
-    last (names) = listGet (names, listLength names - 1) ?: ""
 
     strings (json) = mapList (items json, \item => jsonText item ?: "")
 
