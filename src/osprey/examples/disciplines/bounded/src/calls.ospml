@@ -19,7 +19,8 @@ module Calls
         order: one of the module's own, or one an import promises
         ([TYPES-DISCIPLINE-FACTS]). *)
     export violations (readings, request, contracts) =
-        bounded = listConcat (filterList (readings.definitions, \definition => !isEmpty definition.bounds), request.imported)
+        own = filterList (readings.definitions, \definition => !isEmpty definition.bounds)
+        bounded = listConcat (listConcat (own, Promises::local (request.tree, own)), request.imported)
         names = mapList (bounded, \definition => definition.header.name)
         sites = Sites::of (names, readings.definitions, request.tree)
         places = foldList (names, [=>], \(found, name) => mapSet (found, name, exact (Places::of (spelled (name, request.flavor), request.source, request.comments, Promises::importLines request.tree), sites, name)))

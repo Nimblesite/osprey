@@ -25,7 +25,9 @@ module Promises
         [] => found
         promised => listAppend (found, JsonMember(moduleName owner, JsonString (jsonEncode (JsonArray (mapList (promised, described))) ?: "[]")))
 
-    moduleName (owner) = last (mapList (Tree::under (pathOf owner, "segments"), \segment => segment.text))
+    moduleName (owner) = join (segmentsOf owner, pathJoin)
+
+    segmentsOf (node) = mapList (Tree::under (pathOf node, "segments"), \segment => segment.text)
 
     pathOf (node) = listGet (Tree::under (node, "path"), 0) ?: Tree::of JsonNull
 
@@ -56,18 +58,43 @@ module Promises
 
     fromImport (tree, item) = match jsonDecode (text (item, "facts"))
         Error _ => []
-        Success functions => foldList (items functions, [], \(found, function) => listConcat (found, spelled (tree, last (split (text (item, "name"), pathJoin) ?: []), function)))
+        Success functions => foldList (items functions, [], \(found, function) => listConcat (found, spelled (tree, split (text (item, "name"), pathJoin) ?: [], function)))
 
-    spelled (tree, owner, function) =
+    spelled (tree, path, function) =
         name = text (function, "name")
-        mapList (spellings (declarations (tree, []), owner, name), \spelling => definition (spelling, function))
+        mapList (spellings (declarations (tree, []), path, name), \spelling => definition (spelling, function))
 
     definition (spelling, function) =
         params = strings (field (function, "params"))
         Words::Definition(header = Words::Header(name = spelling, at = 0, params = params), line = 0, bounds = foldList (items (field (function, "bounds")), [=>], \(found, bound) => mapSet (found, text (bound, "param"), Words::Bound(lo = number (bound, "lo"), hi = number (bound, "hi")))))
 
-    // The qualified name is always callable; an import may add an alias or bring the bare name in.
-    spellings (declarations, owner, name) = listPrepend (foldList (declarations, [], \(found, declaration) => listConcat (found, through (declaration, owner, name))), owner + pathJoin + name)
+    // Every qualified name is callable, `roundtrip::Percent::scale` as well
+    // as `Percent::scale`; an import may add an alias or bring the bare name in.
+    spellings (declarations, path, name) = listConcat (qualified (path, name), foldList (declarations, [], \(found, declaration) => listConcat (found, through (declaration, last path, name))))
+
+    qualified (path, name) = mapList (suffixes path, \tail => join (listAppend (tail, name), pathJoin))
+
+    suffixes (path) = match path
+        [] => []
+        [_first, ...rest] => listPrepend (suffixes rest, path)
+
+    (** The module's own bounded exports under the qualified names a sibling
+        module of the same file calls them by: `Percent::scale` and
+        `roundtrip::Percent::scale`. *)
+    export local (tree, definitions) =
+        space = split (namespaceOf tree, pathJoin) ?: []
+        foldList (modules (tree, []), [], \(found, owner) => listConcat (found, renamed (listConcat (space, segmentsOf owner), exported (owner, definitions))))
+
+    renamed (path, definitions) = foldList (definitions, [], \(found, definition) => listConcat (found, mapList (qualified (path, definition.header.name), \name => definition(header = definition.header(name = name)))))
+
+    // The name of the first namespace the tree declares.
+    namespaceOf (node) = match node.kind == "Namespace"
+        true => foldList (Tree::under (node, "name"), "", \(_found, name) => name.text)
+        false => foldList (node.parts, "", \(found, part) => foldList (part.nodes, found, firstSpace))
+
+    firstSpace (seen, child) = match isEmpty seen
+        true => namespaceOf child
+        false => seen
 
     (** The lines `tree` imports on. *)
     export importLines (tree) = mapList (declarations (tree, []), \declaration => declaration.line)
@@ -97,10 +124,10 @@ module Promises
 
     members (selection, name) = match selection.kind
         "Wildcard" => [name]
-        "Members" => foldList (filterList (Tree::under (selection, "_0"), \member => member.text == name), [], \(found, member) => listAppend (found, local (member, name)))
+        "Members" => foldList (filterList (Tree::under (selection, "_0"), \member => member.text == name), [], \(found, member) => listAppend (found, memberName (member, name)))
         _ => []
 
-    local (member, name) = match Tree::word (member, "alias")
+    memberName (member, name) = match Tree::word (member, "alias")
         "" => name
         alias => alias
 

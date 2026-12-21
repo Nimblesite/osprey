@@ -188,6 +188,26 @@ impl Exports {
             .collect()
     }
 
+    /// Every module `source` can name: what it imports, and each module
+    /// another file declares in a namespace `source` declares, which it may
+    /// call without an import ([TYPES-DISCIPLINE-FACTS]).
+    #[must_use]
+    pub(super) fn visible(&self, source: &SourceFile) -> Vec<Import> {
+        let wanted = import_keys(source);
+        let own = declared_keys(source);
+        self.order
+            .iter()
+            .filter(|key| {
+                wanted
+                    .iter()
+                    .chain(&own)
+                    .any(|want| *key == want || key.starts_with(&format!("{want}::")))
+                    && !own.contains(key)
+            })
+            .filter_map(|key| self.signatures.get(key).cloned())
+            .collect()
+    }
+
     /// Record the signature blocks a checker wrote for `source`.
     pub(super) fn record_checked(
         &mut self,

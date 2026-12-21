@@ -1,0 +1,1 @@
+target/disciplines/bounded_roundtrip/src/main.ospml:7:51: bounded/out-of-range: argument `p` to `roundtrip::Percent::scale` is in [5000, 5000], outside [0, 100]

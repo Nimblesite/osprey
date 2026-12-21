@@ -93,11 +93,13 @@ pub(crate) fn apply_with(
     let mut exports = imports::Exports::default();
     let mut visited: Vec<SourceFile> = Vec::with_capacity(sources.len());
     let mut errors = Vec::new();
+    let mut visits = Vec::with_capacity(sources.len());
     let mut slots: Vec<Option<SourceFile>> = sources.into_iter().map(Some).collect();
     for index in order {
         let Some(source) = slots.get_mut(index).and_then(Option::take) else {
             continue;
         };
+        visits.push(facts::Visit::new(config, &source, &exports));
         let seam = Seam {
             exports: &mut exports,
             visited: &visited,
@@ -114,6 +116,7 @@ pub(crate) fn apply_with(
         }
     }
     if errors.is_empty() {
+        facts::every_caller(config, registry, runner, &visits, &exports)?;
         Ok(visited)
     } else {
         Err(errors)
@@ -149,8 +152,6 @@ fn check_module(
         wanted,
     } = seam;
     let name = select(config, &source.source);
-    let imports = exports.for_source(&source);
-    facts::callers(config, registry, runner, &source, name, &imports)?;
     if name == HM {
         if wanted {
             exports.record_hm(config, &source, visited)?;
@@ -160,7 +161,7 @@ fn check_module(
     let discipline = registry
         .get(name)
         .ok_or_else(|| unknown(&source.path, name, &source.source))?;
-    let request = protocol::Request::new(&source, config, imports);
+    let request = protocol::Request::new(&source, config, exports.for_source(&source));
     let response = cache::run_cached(config, discipline, runner, &request)
         .map_err(|message| failure(&source.path, discipline, &message))?;
     let response = signed::signed(config, &source, visited, discipline, response)?;
