@@ -1,0 +1,108 @@
+// Syntax grammars and starter presets for /wasm/compiler/ [WASM-BROWSER-COMPILER].
+import { ospreyGrammar } from "/js/osprey-grammar.mjs";
+
+export const ospreyMlGrammar = {
+  ...ospreyGrammar,
+  comment: [
+    ...ospreyGrammar.comment,
+    { pattern: /\(\*(?:[^(*]|\((?!\*)|\*(?!\))|\(\*[\s\S]*?\*\))*\*\)/, greedy: true },
+  ],
+  function: [
+    ospreyGrammar.function,
+    { pattern: /(^[ \t]*)[a-zA-Z_][a-zA-Z0-9_]*(?=[ \t]+[\w"(\[])/m, lookbehind: true },
+  ],
+};
+
+export const dartGrammar = {
+  comment: [
+    { pattern: /(^|[^\\])\/\*[\s\S]*?(?:\*\/|$)/, lookbehind: true },
+    { pattern: /(^|[^\\:])\/\/.*/, lookbehind: true },
+  ],
+  string: {
+    pattern: /r?(?:'''[\s\S]*?'''|"""[\s\S]*?"""|'(?:\\.|[^'\\\r\n])*'|"(?:\\.|[^"\\\r\n])*")/,
+    greedy: true,
+  },
+  keyword:
+    /\b(?:abstract|as|assert|async|await|break|case|catch|class|const|continue|default|do|else|enum|extends|extension|external|factory|false|final|finally|for|if|implements|import|in|is|late|mixin|new|null|on|operator|part|required|rethrow|return|sealed|set|show|static|super|switch|this|throw|true|try|typedef|var|void|when|while|with|yield)\b/,
+  type: /\b(?:int|double|num|bool|String|List|Map|Set|Object|Future|dynamic)\b/,
+  function: /\b[a-zA-Z_][a-zA-Z0-9_]*(?=\s*\()/,
+  number: /\b(?:0x[\da-f]+|\d*\.?\d+)\b/i,
+  operator: /=>|\?\?=|\?\?|\?\.|==|!=|<=|>=|&&|\|\||[+\-*/%<>!=]/,
+  punctuation: /[{}[\];(),.:]/,
+};
+
+export const FLAVORS = {
+  ml: {
+    filename: "main.ospml",
+    prismLang: "osprey-ml",
+    presets: [
+      {
+        label: "Hello",
+        code: [
+          'greet name = "Hello, ${name}! 40 + 2 = ${40 + 2}"',
+          'print (greet "WebAssembly")',
+          "",
+        ].join("\n"),
+      },
+      {
+        label: "Effects & match",
+        code: [
+          "type Severity = Info | Alert",
+          "",
+          "effect Audit",
+          "    note : string => Unit",
+          "",
+          "tag s = match s",
+          '    Info => "INFO"',
+          '    Alert => "ALERT"',
+          "",
+          "run () =",
+          '    mut lines = ""',
+          "    handle Audit",
+          '        note entry => lines := lines + entry + "\\n"',
+          '    perform Audit.note "[${tag Info}] compiled in your browser"',
+          '    perform Audit.note "[${tag Alert}] zero server round-trips"',
+          "    lines",
+          "",
+          "print (run ())",
+          "",
+        ].join("\n"),
+      },
+    ],
+  },
+  dart: {
+    filename: "main.dart",
+    prismLang: "dart",
+    presets: [
+      {
+        label: "Hello",
+        code: [
+          "void main() {",
+          "  print('Hello from Dart on WebAssembly! 40 + 2 = ${40 + 2}');",
+          "}",
+          "",
+        ].join("\n"),
+      },
+      {
+        label: "Classes & null safety",
+        code: [
+          "class Counter {",
+          "  final String label;",
+          "  final int value;",
+          "  Counter(this.label, this.value);",
+          "",
+          "  Counter increment(int by) => Counter(label, value + by);",
+          "  String summary() => '$label: $value';",
+          "}",
+          "",
+          "void main() {",
+          "  final Counter? initial = Counter('Clicks', 40);",
+          "  final Counter current = initial ?? Counter('Fallback', 0);",
+          "  print(current.increment(2).summary());",
+          "}",
+          "",
+        ].join("\n"),
+      },
+    ],
+  },
+};
