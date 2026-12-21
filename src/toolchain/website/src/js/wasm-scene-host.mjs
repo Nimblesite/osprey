@@ -1,4 +1,4 @@
-// Canvas 2D display-list host for @osprey/flutter `osprey_web` Wasm apps [FLUTTER-WASM-HOST].
+// Canvas 2D display-list host for @osprey/flosprey `osprey_web` Wasm apps [FLUTTER-WASM-HOST].
 // Renders batched display-list frames (`R`, `S`, `H`, `O`, `T`, `G`, `L`) onto a
 // responsive high-DPI <canvas> inside #ferroui-host and dispatches pointer taps/drags
 // back to the bounded guest app worker via `dispatch(requestPayload)`.
