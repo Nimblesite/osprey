@@ -1,1 +1,1 @@
-7:0: `NonExistingConstructor` is not a known constructor. Check its spelling, or declare a type with a `NonExistingConstructor` variant.
+7:0: `NonExistingConstructor` is not a known constructor. Check its spelling, or declare a type with the variant `NonExistingConstructor`.

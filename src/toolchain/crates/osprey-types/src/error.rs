@@ -69,7 +69,7 @@ impl TypeError {
     #[must_use]
     pub(crate) fn unknown_constructor(name: &str, follows: &str) -> TypeError {
         TypeError::new(format!(
-            "`{name}` is not a known constructor{follows}. Check its spelling, or declare a type with a `{name}` variant."
+            "`{name}` is not a known constructor{follows}. Check its spelling, or declare a type with the variant `{name}`."
         ))
     }
 

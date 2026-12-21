@@ -76,6 +76,11 @@ impl Parser<'_> {
             TokKind::LParen => self.ty_paren(),
             other => {
                 self.error(format!("Osprey did not expect {} in this type. Remove it, or check the code just before it.", crate::ml::token::described(&other)));
+                // A keyword stood where the type name should: step past it,
+                // so the field loop does not read it again as a field name.
+                if crate::ml::token::keyword_spelling(&other).is_some() {
+                    self.advance();
+                }
                 MlType::Name("Unit".to_owned())
             }
         }
