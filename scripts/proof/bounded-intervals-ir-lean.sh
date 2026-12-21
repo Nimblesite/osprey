@@ -9,7 +9,10 @@
 #   bounded-intervals-ir-lean.sh <osprey>
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
-osprey_bin=$1
+case "$1" in
+  /*) osprey_bin=$1 ;;
+  *) osprey_bin="$PWD/$1" ;;
+esac
 out="$root/target/proof/bounded-intervals-ir-lean"
 tools="$root/src/toolchain/benchmarks/proof/tools"
 program="$root/src/osprey/examples/proof/safety/bounded_intervals"
@@ -42,33 +45,54 @@ translate "$out/emitted.ll" "$out/emitted"
 grep -m1 'Translated 8 of ' "$out/emitted/EmittedBoundedIntervalsMod.lean"
 prove_module "$out/emitted"
 
-export_and_replay_emitted() {
-  local name=$1 axioms=${2:-propext}
-  LEAN_PATH="$out/emitted:$lean_path" "$exporter" EmittedBoundedIntervals -- "EmittedBoundedIntervals.$name" > "$out/emitted/$name.ndjson"
-  replay "$name.ndjson" "EmittedBoundedIntervals.$name" "$axioms" "$out/emitted"
-}
-
-export_and_replay_algebraic() {
-  local name=$1 axioms=${2:-propext}
-  LEAN_PATH="$lean_path" "$exporter" BoundedIntervals -- "BoundedIntervals.$name" > "$out/emitted/BoundedIntervals.$name.ndjson"
-  replay "BoundedIntervals.$name.ndjson" "BoundedIntervals.$name" "$axioms" "$out/emitted"
-}
-
-for name in covers_emitted_inside covers_emitted_below_lo covers_emitted_above_hi \
-            add_emitted_known add_emitted_overflow_unknown \
-            sub_emitted_known sub_emitted_overflow_unknown \
-            mul_emitted_four_corners mul_emitted_neg_lo_hi literal_emitted_singleton list_helpers_emitted; do
-  spawn export_and_replay_emitted "$name" "none"
-done
-for name in probeCovers_ledger probeAdd_ledger probeSub_ledger probeMul_ledger \
-            literal_ledger list_helpers_ledger; do
-  spawn export_and_replay_emitted "$name" "propext, Quot.sound"
-done
-for name in literal_sound covers_refl covers_trans covers_sound \
-            add_sound subtract_sound multiply_sound multiply_listFold_eq_multiply \
-            multiplyListFold_sound multiply_overflow_rejects effect_handle_sound; do
-  spawn export_and_replay_algebraic "$name" "propext"
-done
+spawn_replay_chunks "$out/emitted" EmittedBoundedIntervals emitted_none 6 \
+  "EmittedBoundedIntervals.covers_emitted_inside=none" \
+  "EmittedBoundedIntervals.covers_emitted_below_lo=none" \
+  "EmittedBoundedIntervals.covers_emitted_above_hi=none" \
+  "EmittedBoundedIntervals.add_emitted_known=none" \
+  "EmittedBoundedIntervals.add_emitted_overflow_unknown=none" \
+  "EmittedBoundedIntervals.sub_emitted_known=none" \
+  "EmittedBoundedIntervals.sub_emitted_overflow_unknown=none" \
+  "EmittedBoundedIntervals.mul_emitted_four_corners=none" \
+  "EmittedBoundedIntervals.mul_emitted_neg_lo_hi=none" \
+  "EmittedBoundedIntervals.literal_emitted_singleton=none" \
+  "EmittedBoundedIntervals.list_helpers_emitted=none"
+spawn_replay_chunks "$out/emitted" EmittedBoundedIntervals emitted_ledger 3 \
+  "EmittedBoundedIntervals.probeCovers_ledger=propext, Quot.sound" \
+  "EmittedBoundedIntervals.probeAdd_ledger=propext, Quot.sound" \
+  "EmittedBoundedIntervals.probeSub_ledger=propext, Quot.sound" \
+  "EmittedBoundedIntervals.probeMul_ledger=propext, Quot.sound" \
+  "EmittedBoundedIntervals.literal_ledger=propext, Quot.sound" \
+  "EmittedBoundedIntervals.list_helpers_ledger=propext, Quot.sound"
+spawn_replay_chunks "$out/emitted" BoundedIntervals algebraic 5 \
+  "BoundedIntervals.literal_sound=propext" \
+  "BoundedIntervals.covers_refl=propext" \
+  "BoundedIntervals.covers_trans=propext" \
+  "BoundedIntervals.covers_sound=propext" \
+  "BoundedIntervals.add_sound=propext" \
+  "BoundedIntervals.subtract_sound=propext" \
+  "BoundedIntervals.multiply_sound=propext" \
+  "BoundedIntervals.multiply_listFold_eq_multiply=propext" \
+  "BoundedIntervals.multiplyListFold_sound=propext" \
+  "BoundedIntervals.multiply_overflow_rejects=propext" \
+  "BoundedIntervals.effect_handle_sound=propext" \
+  "BoundedIntervals.satAdd_sound=propext" \
+  "BoundedIntervals.satSub_sound=propext" \
+  "BoundedIntervals.satMul_sound=propext" \
+  "BoundedIntervals.min_sound=propext" \
+  "BoundedIntervals.max_sound=propext" \
+  "BoundedIntervals.min_unknown_sound=propext" \
+  "BoundedIntervals.max_unknown_sound=propext" \
+  "BoundedIntervals.clamp_unknown_sound=propext" \
+  "BoundedIntervals.intDiv_sound=propext" \
+  "BoundedIntervals.bitAnd_one_sound=propext" \
+  "BoundedIntervals.bitAnd_both_sound=propext" \
+  "BoundedIntervals.shiftRight_tight_sound=propext" \
+  "BoundedIntervals.shiftRight_nonneg_sound=propext" \
+  "BoundedIntervals.rem_nonneg_sound=propext" \
+  "BoundedIntervals.join_sound=propext" \
+  "BoundedIntervals.intersect_sound=propext" \
+  "BoundedIntervals.length_sound=none"
 await_all
 
 # Live source-mutation checks against the shipped `bounds.ospml`!
@@ -101,11 +125,11 @@ TOML
   echo "REJECT source mutant $fault at $theorem"
 }
 
-reject_source_mutant sub-wrong-endpoints 's/checkedSub (a.lo, b.hi)/checkedSub (a.lo, b.lo)/' 'checkedSub (a.lo, b.lo)' sub_emitted_known
-reject_source_mutant add-wrong-endpoints 's/checkedAdd (a.hi, b.hi)/checkedAdd (a.hi, b.lo)/' 'checkedAdd (a.hi, b.lo)' add_emitted_known
-reject_source_mutant mul-drop-lo-hi 's/checkedMul (a.lo, b.hi)/checkedMul (a.lo, b.lo)/' 'checkedMul (a.lo, b.lo)' mul_emitted_neg_lo_hi
-reject_source_mutant mul-drop-hi-lo 's/checkedMul (a.hi, b.lo)/checkedMul (a.hi, b.hi)/' 'checkedMul (a.hi, b.hi)' mul_emitted_four_corners
-reject_source_mutant covers-weak 's/inner.hi <= outer.hi/inner.lo <= outer.hi/' 'inner.lo <= outer.hi' covers_emitted_above_hi
+spawn reject_source_mutant sub-wrong-endpoints 's/checkedSub (a.lo, b.hi)/checkedSub (a.lo, b.lo)/' 'checkedSub (a.lo, b.lo)' sub_emitted_known
+spawn reject_source_mutant add-wrong-endpoints 's/checkedAdd (a.hi, b.hi)/checkedAdd (a.hi, b.lo)/' 'checkedAdd (a.hi, b.lo)' add_emitted_known
+spawn reject_source_mutant mul-drop-lo-hi 's/checkedMul (a.lo, b.hi)/checkedMul (a.lo, b.lo)/' 'checkedMul (a.lo, b.lo)' mul_emitted_neg_lo_hi
+spawn reject_source_mutant mul-drop-hi-lo 's/checkedMul (a.hi, b.lo)/checkedMul (a.hi, b.hi)/' 'checkedMul (a.hi, b.hi)' mul_emitted_four_corners
+spawn reject_source_mutant covers-weak 's/inner.hi <= outer.hi/inner.lo <= outer.hi/' 'inner.lo <= outer.hi' covers_emitted_above_hi
 
 # Lean algebraic & effect-boundary model mutants
 reject_lean_mutant() {
@@ -120,6 +144,13 @@ reject_lean_mutant() {
   echo "REJECT lean mutant $tag"
 }
 
-reject_lean_mutant sub_swapped 's/checkedSub a.lo b.hi/checkedSub a.lo b.lo/' 'checkedSub a.lo b.lo'
-reject_lean_mutant mul_drop_corner 's/min4 c1 c2 c3 c4/min4 c1 c1 c3 c4/' 'min4 c1 c1 c3 c4'
-reject_lean_mutant effect_skip_req 's/covers c.req argB = true/covers argB c.req = true/' 'covers argB c.req = true'
+spawn reject_lean_mutant sub_swapped 's/checkedSub a.lo b.hi/checkedSub a.lo b.lo/' 'checkedSub a.lo b.lo'
+spawn reject_lean_mutant mul_drop_corner 's/min4 c1 c2 c3 c4/min4 c1 c1 c3 c4/' 'min4 c1 c1 c3 c4'
+spawn reject_lean_mutant effect_skip_req 's/covers c.req argB = true/covers argB c.req = true/' 'covers argB c.req = true'
+spawn reject_lean_mutant satSub_swapped 's/satSub a.lo b.hi/satSub a.lo b.lo/' 'satSub a.lo b.lo'
+spawn reject_lean_mutant intDiv_allow_zero 's/decide (1 ≤ b.lo)/decide (0 ≤ b.lo)/' 'decide (0 ≤ b.lo)'
+spawn reject_lean_mutant bitAnd_allow_neg 's/decide (0 ≤ k.lo)/decide (-1 ≤ k.lo)/' 'decide (-1 ≤ k.lo)'
+spawn reject_lean_mutant shiftRight_wrong_order 's/Int.fdiv a.lo (Int.ofNat (2 \^ b.hi.toNat))/Int.fdiv a.lo (Int.ofNat (2 ^ b.lo.toNat))/' 'Int.fdiv a.lo (Int.ofNat (2 ^ b.lo.toNat))'
+spawn reject_lean_mutant join_drop_left 's/min a.lo b.lo/b.lo/' 'b.lo'
+spawn reject_lean_mutant intersect_swap 's/max a.lo b.lo/min a.lo b.lo/' 'min a.lo b.lo'
+await_all
