@@ -1,9 +1,9 @@
 # Delivery Plan: Contracts, Verified Code, and Unified Falsification [VERIFY]
 
-**Open issues:** [#603](https://github.com/Nimblesite/osprey/issues/603) `@bound` guarantees are not enforced across modules · [#609](https://github.com/Nimblesite/osprey/issues/609) Lean math sources lack `min`, `max`, rounding and float-to-integer conversion
+**Open issues:** [#603](https://github.com/Nimblesite/osprey/issues/603) `@bound` guarantees are not enforced across modules · [#609](https://github.com/Nimblesite/osprey/issues/609) Lean math sources lack `min`, `max`, rounding and float-to-integer conversion · [#814](https://github.com/Nimblesite/osprey/issues/814) every eligible project is below 30% proved · [#815](https://github.com/Nimblesite/osprey/issues/815) compile-time guarantee opportunities in every package · [#813](https://github.com/Nimblesite/osprey/issues/813) projects below 95% test coverage
 
 **Normative specification:** [0058-ContractsAndVerifiedCode.md](../../specs/language/0058-ContractsAndVerifiedCode.md) (`[VERIFY]`).
-**Status:** Phases 0 (0.2 to 0.5), 1 and 2 (2.1, 2.2, 2.4) built and signed by both agents, each with its open sub-items listed; 0.1, 2.3, 2.5 and Phases 3 to 7 open (baseline anchored to `v0.41.0` / `9be857582`). Every phase closes **only** when all acceptance gates pass in CI across GC, Perceus ARC, Compile-Time Ownership (where accepted), and WebAssembly (`wasm32`), with `discipline_purity.rs` green and `formal_verification` in `coverage-thresholds.json` strictly ratcheted upward.
+**Status:** Phases 0 (0.2 to 0.5), 1 and 2 (2.1, 2.2, 2.4) built and signed by both agents, each with its open sub-items listed; 0.1, 2.3, 2.5 and Phases 3 to 7 open (baseline anchored to `v0.41.0` / `9be857582`). Every phase closes **only** when all acceptance gates pass in CI across GC, Perceus ARC, Compile-Time Ownership (where accepted), and WebAssembly (`wasm32`), with `discipline_purity.rs` green and every project's `formal_verification` figures in `coverage-thresholds.json` strictly ratcheted upward.
 
 > **Stabilization override.** The user authorizes this work despite stabilization mode in AGENTS.md. Every other AGENTS.md rule still applies (test-first, no panics, typed `Result`, files < 500 LOC, functions < 20 LOC, zero theory in `src/toolchain/crates/`, no AST changes for flavors or verification, deslop headroom, `EMITTED IR PROVED` ratchet-only, zero new third-party dependencies without strict justification).
 
@@ -15,10 +15,21 @@ Anchored to the live codebase before Phase 0:
 
 - **Proof kernel & Lean bridge:** `src/osprey/examples/proof/kernel/` and `src/osprey/examples/proof/Makefile`. Phases 3–5 depend on [Milestone 1 (`[PROOF-COMPLETION-KERNEL]`)](proof-kernel-lean-bridge-and-mathlib.md#milestone-1-complete-the-reference-kernel-proof-completion-kernel) and [Milestone 2 (`[PROOF-COMPLETION-AUTOMATION]`)](proof-kernel-lean-bridge-and-mathlib.md#milestone-2-author-proofs-from-lean-source-tactics-and-search-proof-source-stages-proof-completion-automation) plus [proof-performance.md](proof-performance.md) (`[PROOF-PERF]`) for sub-second incremental replay.
 - **Pluggable type disciplines:** Runner & Protocol v2 live in `src/toolchain/crates/osprey-project/src/discipline/{mod,runner,protocol,registry,imports,cache,erase,inputs,prune}.rs`; purity gate lives at `src/toolchain/crates/osprey-project/tests/project_suite/discipline_purity.rs`. Reference disciplines live at `src/osprey/examples/disciplines/{bounded,dependent,lean,passthrough}/`. Today, `@osprey/bounded` scans source lines with text parsing and shells out to `--signature`—**canonical AST export does not exist yet** (closed in Phase 0).
-- **Emitted-IR proof coverage floor (`coverage-thresholds.json`):** `all = 5.19%`, `ir = 30.37%` across **91** `ir_proved` functions in 7 CI gates (`scripts/make/proof.mk`). Every phase that adds runtime/codegen/verifier theorems ratchets this floor upward (`[PROOF-COVERAGE-RATCHET]`).
+- **Proof figures per project (`coverage-thresholds.json`, [COVERAGE-PER-PROJECT]):** each project's node holds its own `formal_verification` (`code`, `ir`, `ir_proved`) or `formal_verification_exempt`. On `v0.49.0` the 11 emitted-IR programs are 35.41% to 100% proved with **149** `ir_proved` functions; every Rust crate and package is at 0% and every C library below 8% (`code`). Every phase that adds runtime/codegen/verifier theorems records its gain with `make -C src/osprey/examples/proof proof-coverage-record` (`[PROOF-COVERAGE-RATCHET]`).
 - **Arithmetic & algebraic effects:** `[ARITH-EFFECT]` (`0037-ArithmeticEffects.md`), `try ... finally`, `ArithFault`, and `[ERR-DEADLINE]` shipped in `v0.41.0`.
 - **Ownership checker:** `[MEM-OWNERSHIP-STATIC]` ([0018-MemoryManagement.md](../../specs/compiler/0018-MemoryManagement.md), [memory-safety-and-compile-time-ownership.md](../safety/memory-safety-and-compile-time-ownership.md)) underpins linear `@tracked` ghost types in Phase 6.
 - **Testing & fuzzing gap:** `src/toolchain/Cargo.toml` has **zero** PBT/fuzz crates, `src/osprey/packages/` has **zero** PBT/fuzz packages, and `Makefile`/`scripts/make/` have **zero** fuzz/PBT targets (`osprey hunt` KLEE 3.3 exists under `[SYMEX-TOOL]` without `[SYMEX-HARNESS-TYPED]`). Closed starting in Phase 2.
+
+---
+
+## Coverage per project [COVERAGE-PER-PROJECT]
+
+The [specification](../../specs/tooling/ProofCoverage.md#figures-per-project-coverage-per-project) defines the layout; these items track the three issues it exposed.
+
+- [x] **CPP.1 One thresholds file, figures per project:** `coverage-thresholds.json` moves to the root and absorbs the proof floor file; every node writes its test threshold and either its `formal_verification` figures or `formal_verification_exempt` with the reason. Its model is `src/toolchain/schemas/coverage.td`, generated into `osprey-proof-coverage`; `make -C src/osprey/examples/proof proof-coverage-record` writes the figures, and the ratchet holds every figure from 30% up.
+- [ ] **CPP.2 Test coverage to 95% ([#813](https://github.com/Nimblesite/osprey/issues/813)):** raise every project gated below 95% with use-case E2E tests, and gate the projects with no coverage measure yet.
+- [ ] **CPP.3 Formal verification to 30% ([#814](https://github.com/Nimblesite/osprey/issues/814)):** prove each non-exempt Rust crate, C library and package to 30% `code` (and `ir` where it emits IR), recording each gain so the ratchet holds it.
+- [ ] **CPP.4 Compile-time guarantees ([#815](https://github.com/Nimblesite/osprey/issues/815)):** state and enforce the guarantee opportunities listed per package (contracts, `@bound`, laws); blocked in part on [#603](https://github.com/Nimblesite/osprey/issues/603).
 
 ---
 

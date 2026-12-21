@@ -64,7 +64,7 @@ In this order:
 
 ### 3. Gates that tell the truth
 
-- [#573](https://github.com/Nimblesite/osprey/issues/573) coverage floors.
+- [#573](https://github.com/Nimblesite/osprey/issues/573) coverage floors; [#813](https://github.com/Nimblesite/osprey/issues/813) every project below 95% test coverage, tracked as [CPP.2 in contracts and verified code](proofs/contracts-and-verified-code.md#coverage-per-project-coverage-per-project).
 - [#349](https://github.com/Nimblesite/osprey/issues/349): every row resolved or obsolete under Deslop 0.53.2 on 18 December 2026; closes once a release is checked.
 - [#697](https://github.com/Nimblesite/osprey/issues/697): flaky LSP cross-file hover test under parallel load.
 - [#348](https://github.com/Nimblesite/osprey/issues/348) CI reliability and cost.
@@ -110,7 +110,7 @@ In this order:
 
 ### 11. Proofs
 
-[#603](https://github.com/Nimblesite/osprey/issues/603) (critical) first: `@bound` guarantees are not enforced across modules; then [#609](https://github.com/Nimblesite/osprey/issues/609) Lean math sources lack `min`, `max` and rounding.
+[#603](https://github.com/Nimblesite/osprey/issues/603) (critical) first: `@bound` guarantees are not enforced across modules; then [#609](https://github.com/Nimblesite/osprey/issues/609) Lean math sources lack `min`, `max` and rounding. Per-project figures in `coverage-thresholds.json` ([COVERAGE-PER-PROJECT]) drive [#814](https://github.com/Nimblesite/osprey/issues/814) (every eligible project to 30% proved) and [#815](https://github.com/Nimblesite/osprey/issues/815) (compile-time guarantee opportunities), items CPP.3 and CPP.4 of [contracts and verified code](proofs/contracts-and-verified-code.md#coverage-per-project-coverage-per-project).
 
 [Proof performance](proofs/proof-performance.md) next, because slow replay taxes every other proof item. Then [the proof kernel](proofs/proof-kernel-lean-bridge-and-mathlib.md) ([#347](https://github.com/Nimblesite/osprey/issues/347) → [#463](https://github.com/Nimblesite/osprey/issues/463)) and [contracts and verified code](proofs/contracts-and-verified-code.md), which the user authorized despite stabilization mode.
 
