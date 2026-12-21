@@ -103,6 +103,9 @@ test('[COVERAGE-MOVE] the move is checked against main\'s two old files, and a m
   assert.throws(() => fromOldLayout(tests, {}), /has no ir_proved list/)
 })
 
+/** The Rust crates tests.mk cannot measure (`RUST_COV_EXEMPT`); each keeps a node for its exemption. */
+const RUST_COV_EXEMPT = readFileSync('scripts/make/tests.mk', 'utf8').match(/^RUST_COV_EXEMPT \?= (.+)$/m)[1].split(' ')
+
 test('the committed thresholds parse and every project states its figures or why it is exempt', () => {
   const current = JSON.parse(readFileSync(THRESHOLDS, 'utf8'))
   assert.deepEqual(drops(current, current), [])
@@ -112,7 +115,9 @@ test('the committed thresholds parse and every project states its figures or why
     for (const [name, node] of Object.entries(group)) {
       const at = `projects.${kind}.${name}`
       assert.ok(Boolean(node.formal_verification) !== Boolean(node.formal_verification_exempt), `${at} states figures or an exemption, not both`)
-      if (kind !== 'emitted_ir') assert.equal(typeof node.threshold, 'number', `${at} writes its test threshold out`)
+      const unmeasured = kind === 'rust' && RUST_COV_EXEMPT.includes(name)
+      if (kind !== 'emitted_ir' && !unmeasured) assert.equal(typeof node.threshold, 'number', `${at} writes its test threshold out`)
+      if (unmeasured) assert.equal(node.threshold, undefined, `${at} is RUST_COV_EXEMPT: no threshold pretends to gate it`)
       const figures = node.formal_verification ?? {}
       for (const figure of ['code', 'ir'].filter((f) => f in figures)) {
         assert.ok(figures[figure] >= 0 && figures[figure] <= 100, `${at}.${figure} is a percentage`)

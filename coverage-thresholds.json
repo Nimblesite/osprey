@@ -145,7 +145,6 @@
         }
       },
       "zed-extension": {
-        "threshold": 0,
         "language": "rust",
         "formal_verification_exempt": "editor host glue"
       }

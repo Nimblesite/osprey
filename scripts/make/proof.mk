@@ -269,9 +269,6 @@ _test_gate_host-rules-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/host-rules-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_process-rules-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/process-rules-ir-lean.sh "$(abspath $(BIN))"
-_test_gate_list-rules-ir-lean: $(PROOF_BATCH_TARGETS)
-	bash scripts/proof/list-rules-ir-lean.sh "$(abspath $(BIN))"
-.PHONY: _test_gate_list-rules-ir-lean
 _test_gate_list-trie-rules-ir-lean _test_gate_list-flat-rules-ir-lean: _test_gate_list-%-rules-ir-lean: $(PROOF_BATCH_TARGETS)
 	LIST_RULES_PART=$* bash scripts/proof/list-rules-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_arc-codegen-ir-lean: $(PROOF_BATCH_TARGETS)

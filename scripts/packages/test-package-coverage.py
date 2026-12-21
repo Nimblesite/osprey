@@ -26,14 +26,18 @@ class PackageThresholdTests(CoverageTestCase):
             baseline = gates["memory_arc"]["threshold"] if header.stem.startswith("memory_arc_") else gates["system_runtime"].get("threshold", 90)
             self.assertGreaterEqual(gates[header.stem].get("threshold", 90), baseline)
 
-    def test_threshold_configuration_has_no_measurements_and_only_raised_explicit_thresholds(self):
+    def test_threshold_configuration_has_no_measurements_and_writes_every_threshold_out(self):
+        # [COVERAGE-PER-PROJECT] No library or package leans on an implicit minimum:
+        # each writes its threshold, at least the 90% floor, into its own node.
         config = json.loads((ROOT / "coverage-thresholds.json").read_text())
         self.assertNotIn("package_measurements", config)
-        for group in config["projects"].values():
+        for kind, group in config["projects"].items():
             for name, entry in group.items():
                 self.assertTrue(set(entry).isdisjoint({"covered", "total", "percentage"}))
+                if kind in {"c_runtime", "packages"}:
+                    self.assertIn("threshold", entry, name)
                 if "threshold" in entry:
-                    self.assertGreater(entry["threshold"], 90, name)
+                    self.assertGreaterEqual(entry["threshold"], 90, name)
         marked = [name for group in config["projects"].values() for name, entry in group.items() if "unfinished" in entry]
         self.assertEqual(marked, [], "[#352] no project drops the floor")
 

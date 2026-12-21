@@ -56,18 +56,28 @@ function assertProofGraph(proof) {
   assert.doesNotMatch(graph, /--skip-lean|--memory=default|\|\| true/)
   // [PROOF-TRUST] Every emitted-IR proof gate runs, and a compiler-pass mutant
   // counts only when it changes the module and fails inside its theorem.
-  for (const gate of ['ir-lean', 'arc-ir-lean', 'ownership-runtime-ir-lean', 'host-rules-ir-lean', 'process-rules-ir-lean', 'list-rules-ir-lean', 'arc-codegen-ir-lean',
+  for (const gate of ['ir-lean', 'arc-ir-lean', 'ownership-runtime-ir-lean', 'host-rules-ir-lean', 'process-rules-ir-lean', 'arc-codegen-ir-lean',
     'safety-ir-lean', 'try-finally-ir-lean', 'bounds-phi-ir-lean', 'bounded-intervals-ir-lean', 'fiber-ir-lean', 'deadline-ir-lean',
     'deadline-runtime-ir-lean', 'tco-inline-ir-lean', 'loop-records-ir-lean', 'list-fusion-ir-lean', 'short-circuit-ir-lean']) {
     assert.match(graph, new RegExp(`bash scripts/proof/${gate}\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)"`))
   }
-  // [PROOF-COVERAGE-RATCHET] The coverage gate holds the total to exactly the
-  // committed floor (never a bare minimum), and the floor never drops below main's.
+  // The list rules prove in two parts, one CI job each; no combined gate is left behind.
+  assert.match(graph, /_test_gate_list-trie-rules-ir-lean _test_gate_list-flat-rules-ir-lean: _test_gate_list-%-rules-ir-lean: \$\(PROOF_BATCH_TARGETS\)\n\tLIST_RULES_PART=\$\* bash scripts\/proof\/list-rules-ir-lean\.sh "\$\(abspath \$\(BIN\)\)"/)
+  assert.doesNotMatch(graph, /^_test_gate_list-rules-ir-lean:/m)
+  // [PROOF-COVERAGE-RATCHET] [COVERAGE-PER-PROJECT] The coverage gate holds each
+  // project's figure to exactly its committed floor (never a bare minimum), and no
+  // figure or proved symbol drops below main's.
   assert.match(graph, /proof-coverage-sum --ratchet \$\(PROOF_COVERAGE_FLOOR\) \$\(PROOF_COVERAGE_DIR\)/)
   assert.doesNotMatch(graph, /proof-coverage-sum --min/)
-  assert.match(readFileSync('scripts/ci/verify-threshold-ratchet.mjs', 'utf8'), /proofsLost\(baseline, current\)/)
+  assert.match(readFileSync('scripts/ci/verify-threshold-ratchet.mjs', 'utf8'), /\[\.\.\.lowered\(before, current\), \.\.\.proofsLost\(before, current\), \.\.\.figuresDropped\(before, current\)\]/)
   assert.match(readFileSync('.github/workflows/ci.yml', 'utf8'), /node scripts\/ci\/verify-threshold-ratchet\.mjs FETCH_HEAD/)
-  assert.deepEqual(Object.keys(JSON.parse(readFileSync('coverage-thresholds.json', 'utf8')).formal_verification).sort(), ['all', 'ir', 'ir_proved'])
+  const thresholds = JSON.parse(readFileSync('coverage-thresholds.json', 'utf8'))
+  assert.equal(thresholds.formal_verification, undefined, 'no figure is lumped at the top: each belongs to its project')
+  for (const [kind, group] of Object.entries(thresholds.projects)) {
+    for (const [name, node] of Object.entries(group)) {
+      assert.ok(('formal_verification' in node) !== ('formal_verification_exempt' in node), `${kind}.${name}: figures or an exemption`)
+    }
+  }
   // [PROOF-COVERAGE-IR] EMITTED IR is the main goal: every IR-to-Lean gate runs in
   // exactly one part of the proof job and uploads its translation, and the
   // coverage job runs only after all of them (its cross-check reads their runs),
