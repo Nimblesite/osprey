@@ -59,6 +59,7 @@ const ML_ONLY_STEMS: &[&str] = &[
     "reperform_reaches_outer_handler.test",
     "handler_state_from_nested_function.test",
     "four_argument_curried_effects.test",
+    "inferred_record_helpers.test",
     // The pure `Verdict` testing model is ML-only by design [TESTING-VERDICT].
     "verdict.test",
     // A program that declares its own `Verdict` [TESTING-VERDICT-DECLARED].
