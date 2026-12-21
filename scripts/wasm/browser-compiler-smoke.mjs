@@ -15,7 +15,7 @@ for (const extension of ['ospml', 'osp', 'py']) {
   assert.equal((await runSource(guest)).trimEnd(), expected.trimEnd(), extension);
 }
 await assert.rejects(
-  compileSource(compiler, runtime, 'main.dart', '// osprey: flavor=python\nprint(42)'),
+  compileSource(compiler, runtime, 'main.dart', '# osprey: flavor=python\nprint(42)'),
   /disagree/,
 );
 console.log('The three playground install examples produced the expected TAP results.');
