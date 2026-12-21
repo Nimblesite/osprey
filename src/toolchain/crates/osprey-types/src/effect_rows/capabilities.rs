@@ -42,10 +42,10 @@ pub(super) fn relocated_instances(
     relocated
 }
 
-pub(super) fn relocate_map<T>(
-    values: HashMap<usize, T>,
+pub(super) fn relocate_map<T, S: std::hash::BuildHasher + Default>(
+    values: HashMap<usize, T, S>,
     sites: &HashMap<usize, usize>,
-) -> HashMap<usize, T> {
+) -> HashMap<usize, T, S> {
     values
         .into_iter()
         .map(|(site, value)| (sites.get(&site).copied().unwrap_or(site), value))

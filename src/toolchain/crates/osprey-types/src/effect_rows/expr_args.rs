@@ -231,8 +231,8 @@ fn inference_metadata(sites: [usize; 2]) -> super::Instances {
 }
 
 #[cfg(test)]
-fn assert_site_map<T: std::fmt::Debug + PartialEq>(
-    map: &std::collections::HashMap<usize, T>,
+fn assert_site_map<T: std::fmt::Debug + PartialEq, S: std::hash::BuildHasher>(
+    map: &std::collections::HashMap<usize, T, S>,
     sites: (usize, usize),
 ) {
     let (expected, found) = sites;

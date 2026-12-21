@@ -180,7 +180,9 @@ fn tag_capabilities(checker: &Checker, instances: &mut crate::effect_rows::Insta
 /// Every inferred expression type under the final substitution, so the effect
 /// proof can tell an `int` operator site from a `float` one.
 /// Implements [ARITH-EFFECT-DISCHARGE].
-pub(super) fn resolved_expression_types(checker: &mut Checker) -> HashMap<usize, Type> {
+pub(super) fn resolved_expression_types(
+    checker: &mut Checker,
+) -> crate::fast_hash::FastMap<usize, Type> {
     checker
         .expression_types
         .iter()

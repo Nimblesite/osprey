@@ -20,7 +20,7 @@ pub(super) fn project_field_value(
     project_unknown_structure(unknown, &mut projected);
     project_callable(
         callable,
-        Projection::Field(field.to_owned()),
+        Projection::Field(std::sync::Arc::from(field)),
         &mut projected,
     );
     projected
@@ -48,7 +48,7 @@ fn project_borrowed_callable_field(
         Callable::Parameter { .. } => {
             project_callable(
                 Some(callable.clone()),
-                Projection::Field(field.to_owned()),
+                Projection::Field(std::sync::Arc::from(field)),
                 projected,
             );
         }
@@ -210,8 +210,13 @@ fn extend_projection(mut projection: Vec<Projection>, next: Projection) -> Vec<P
     if subsumed_by_deep(&projection, &next) {
         return projection;
     }
+    let structural = next.is_structural();
     projection.push(next);
-    compress_projection(projection)
+    if structural {
+        compress_extended_projection(projection)
+    } else {
+        projection
+    }
 }
 
 fn subsumed_by_deep(projection: &[Projection], next: &Projection) -> bool {
@@ -222,10 +227,12 @@ fn subsumed_by_deep(projection: &[Projection], next: &Projection) -> bool {
 /// The end of the first structural cycle that occurs twice in a row, so that
 /// every later step is structural too. `None` means no cycle: the path is
 /// already finite and stays verbatim.
+#[cfg(test)]
 fn structural_cycle(projection: &[Projection]) -> Option<usize> {
     structural_cycle_with(projection, Projection::is_structural)
 }
 
+#[cfg(test)]
 fn structural_cycle_with(
     projection: &[Projection],
     is_structural: impl Fn(&Projection) -> bool,
@@ -242,20 +249,32 @@ fn structural_cycle_with(
         .map(|(start, len)| start + len)
 }
 
-/// Cut a repeated structural cycle back to its first occurrence plus one
-/// [`Projection::Deep`] step: every callable the repeated part and the
-/// structural tail could reach is stored below that first occurrence, which is
-/// exactly what `Deep` collects. A call-shaped step in that range keeps the
-/// path verbatim — summarising across an invocation is not sound.
-fn compress_projection(projection: Vec<Projection>) -> Vec<Projection> {
-    match structural_cycle(&projection) {
-        Some(cut) => projection
-            .into_iter()
-            .take(cut)
-            .chain([Projection::Deep])
-            .collect(),
-        None => projection,
+/// Cycle cut for an already cycle-free path extended by one structural step:
+/// any new cycle must terminate at the pushed end, so scanning `start = n - 2*len`
+/// from largest `len` down finds the earliest start in `O(n)` instead of `O(n^2)`.
+fn ending_structural_cycle(projection: &[Projection]) -> Option<usize> {
+    let n = projection.len();
+    let suffix = projection
+        .iter()
+        .rposition(|step| !step.is_structural())
+        .map_or(0, |last| last + 1);
+    let max_len = (n - suffix) / 2;
+    (1..=max_len).rev().find_map(|len| {
+        let start = n - 2 * len;
+        let mid = n - len;
+        (projection.get(start..mid) == projection.get(mid..n)).then_some(mid)
+    })
+}
+
+/// Cut a repeated structural cycle in place back to its first occurrence plus
+/// one [`Projection::Deep`] step: every callable the repeated part and the
+/// structural tail could reach is stored below that first occurrence.
+fn compress_extended_projection(mut projection: Vec<Projection>) -> Vec<Projection> {
+    if let Some(cut) = ending_structural_cycle(&projection) {
+        projection.truncate(cut);
+        projection.push(Projection::Deep);
     }
+    projection
 }
 
 pub(super) fn method_thunk(mut summary: Summary, mut returned: Option<Value>) -> Value {
@@ -416,87 +435,5 @@ pub(super) fn value_shape(ty: &crate::ty::Type) -> Option<Value> {
 }
 
 #[cfg(test)]
-#[test]
-fn structural_cycle_checks_each_suffix_step_at_most_once() {
-    let projection = (0..super::MAX_PROVENANCE_DEPTH)
-        .map(|index| Projection::Field(index.to_string()))
-        .collect::<Vec<_>>();
-    let checks = std::cell::Cell::new(0);
-    let cycle = structural_cycle_with(&projection, |step| {
-        checks.set(checks.get() + 1);
-        step.is_structural()
-    });
-    assert_eq!(cycle, None);
-    let observed = checks.get();
-    let length = projection.len();
-    assert!(
-        observed <= length,
-        "{observed} suffix checks for {length} steps"
-    );
-}
-
-#[cfg(test)]
-#[test]
-fn structural_cycle_preserves_earliest_start_then_shortest_cycle() {
-    let field = |name: &str| Projection::Field(name.to_owned());
-    assert_eq!(structural_cycle(&[]), None);
-    assert_eq!(structural_cycle(&[field("a"), field("b")]), None);
-    assert_eq!(structural_cycle(&[field("a"), field("a")]), Some(1));
-    let steps = [field("a"), field("b"), field("b")];
-    assert_eq!(structural_cycle(&steps), Some(2));
-    let repeated = steps.iter().chain(&steps).cloned().collect::<Vec<_>>();
-    assert_eq!(structural_cycle(&repeated), Some(3));
-}
-
-#[cfg(test)]
-#[test]
-fn structural_cycle_keeps_call_shaped_suffix_barriers() {
-    for barrier in [
-        Projection::Returned(Box::default()),
-        Projection::Handled(BTreeMap::new()),
-        Projection::Deep,
-    ] {
-        let mut steps = vec![Projection::Element, Projection::Element, barrier];
-        assert_eq!(structural_cycle(&steps), None);
-        steps.extend([Projection::SuccessValue, Projection::SuccessValue]);
-        assert_eq!(structural_cycle(&steps), Some(4));
-    }
-}
-
-#[cfg(test)]
-fn leaf_test_metadata(owner: super::field_rows::FieldInstance) -> Value {
-    let required = Requirement::new("Audit", "write", Vec::new());
-    Value {
-        field_owner: Some(owner),
-        empty_case: Some(super::EmptyCase::Collection),
-        unknown_structure: true,
-        performed: [required.clone()].into_iter().collect(),
-        field_names: Some(BTreeSet::from(["child".to_owned()])),
-        channel_sites: BTreeSet::from([9]),
-        deferred: Summary {
-            required: [required].into_iter().collect(),
-            unresolved_dynamic_call: true,
-            ..Summary::default()
-        },
-        ..Value::parameter(1, 2)
-    }
-}
-
-#[cfg(test)]
-#[test]
-fn deep_projection_leaf_retains_all_noncontainer_metadata() {
-    let owner = super::field_rows::FieldInstance {
-        name: "Box".to_owned(),
-        arguments: vec!["int".to_owned()],
-    };
-    let expected = leaf_test_metadata(owner);
-    let nested = || Some(Box::new(Value::channel(7)));
-    let input = Value {
-        fields: BTreeMap::from([("child".to_owned(), Value::channel(6))]),
-        element: nested(),
-        result_payload: nested(),
-        fiber_payload: nested(),
-        ..expected.clone()
-    };
-    assert_eq!(leaf_metadata(&input), expected);
-}
+#[path = "value_shapes_tests.rs"]
+mod tests;

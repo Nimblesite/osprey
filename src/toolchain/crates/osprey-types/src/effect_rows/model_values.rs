@@ -14,7 +14,7 @@ impl Value {
                         || self
                             .field_names
                             .as_ref()
-                            .is_some_and(|names| !names.contains(field))
+                            .is_some_and(|names| !names.contains(field.as_ref()))
                 }
                 Projection::Element => self.empty_case == Some(EmptyCase::Collection),
                 Projection::SuccessValue => self.empty_case == Some(EmptyCase::Error),
@@ -227,7 +227,7 @@ fn known_absence(value: &Value, projection: Projection) -> bool {
 fn known_absence_proves_a_missing_declared_field() {
     assert!(known_absence(
         &known_stack(),
-        Projection::Field("edit".to_owned())
+        Projection::Field("edit".into())
     ));
 }
 
@@ -246,7 +246,7 @@ fn known_absence_proves_an_empty_collection_element() {
 fn known_absence_preserves_present_fields_without_tracked_payloads() {
     assert!(!known_absence(
         &known_stack(),
-        Projection::Field("children".to_owned())
+        Projection::Field("children".into())
     ));
 }
 
@@ -261,7 +261,7 @@ fn known_absence_refuses_opaque_or_unknown_structure() {
         },
         Value::parameter(0, 0),
     ] {
-        assert!(!known_absence(&value, Projection::Field("edit".to_owned())));
+        assert!(!known_absence(&value, Projection::Field("edit".into())));
     }
 }
 
@@ -270,7 +270,7 @@ fn substituted_field(value: Value) -> Value {
     let symbolic = Value::from_callable(Callable::Parameter {
         level: 0,
         index: 0,
-        projection: vec![Projection::Field("edit".to_owned())],
+        projection: vec![Projection::Field("edit".into())],
     });
     super::identity_tests::with_empty_analyzer(|analyzer| {
         analyzer.substitute_value_at(symbolic, 0, &[Some(value)])
@@ -403,7 +403,7 @@ fn summary_owned_mapping_preserves_captured_and_partial_levels_without_clones() 
 #[test]
 fn summary_owned_mapping_preserves_absence_and_other_requirements_without_clones() {
     let use_ = super::ParameterUse {
-        projection: vec![Projection::Field("edit".to_owned())],
+        projection: vec![Projection::Field("edit".into())],
         ..summary_owned_use(0, 2)
     };
     let input = Summary {

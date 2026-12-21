@@ -3,7 +3,8 @@
 //! scope, and the file scope alone holds every top-level value. A copy shares
 //! the layers beneath it and owns only the names bound since.
 
-use super::{BTreeSet, HashMap, Value};
+use super::{BTreeSet, Value};
+use crate::fast_hash::FastMap as HashMap;
 use std::sync::Arc;
 
 /// A value map whose copies share everything bound before they were made.
@@ -23,7 +24,7 @@ impl Default for ScopeValues {
         Self {
             shared: Arc::default(),
             shared_closed: true,
-            own: HashMap::new(),
+            own: HashMap::default(),
         }
     }
 }
@@ -76,7 +77,7 @@ impl ScopeValues {
     }
 
     /// Join each change into the value already bound, or bind it.
-    pub(super) fn merge(&mut self, changes: HashMap<String, Value>) {
+    pub(super) fn merge(&mut self, changes: super::HashMap<String, Value>) {
         for (name, value) in changes {
             let joined = match self.get(&name) {
                 Some(current) => {
@@ -110,7 +111,7 @@ impl ScopeValues {
         *self = ScopeValues {
             shared: Arc::new(all),
             shared_closed: false,
-            own: HashMap::new(),
+            own: HashMap::default(),
         };
     }
 
@@ -137,7 +138,7 @@ impl ScopeValues {
         ScopeValues {
             shared: Arc::new(shared),
             shared_closed,
-            own: HashMap::new(),
+            own: HashMap::default(),
         }
     }
 

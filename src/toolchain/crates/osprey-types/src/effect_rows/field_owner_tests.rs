@@ -244,7 +244,7 @@ fn borrowed_named_projection_preserves_generic_declared_rows_and_stored_effects(
 
 fn assert_declared_projection(a: &Analyzer<'_>, owner: &str, argument: &str, stored: Option<bool>) {
     let value = declared_projection_value(owner, argument, stored);
-    let path = [Projection::Field("press".to_owned())];
+    let path = [Projection::Field("press".into())];
     let actual = a.project_borrowed_path(&value, &path);
     assert_eq!(actual, a.project_path(value.clone(), &path));
     let invoked = actual

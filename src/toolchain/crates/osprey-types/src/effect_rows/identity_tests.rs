@@ -278,7 +278,7 @@ fn a_call_result_fed_back_through_the_same_symbolic_call_is_cut_after_four_layer
                 level: 0,
                 index: 2,
                 projection: vec![
-                    Projection::Field("build".to_owned()),
+                    Projection::Field("build".into()),
                     Projection::Returned(Box::new(CallArguments {
                         positional: vec![Some(inner)],
                         named: Vec::new(),

@@ -164,7 +164,7 @@ pub(crate) struct Checker {
     /// Effect name -> its generic declaration (type params + raw op sigs).
     pub(crate) effects: HashMap<String, EffectInfo>,
     /// Expression metadata for the effect proof, omitted in provisional trials.
-    pub(crate) expression_types: Option<HashMap<usize, Type>>,
+    pub(crate) expression_types: Option<crate::fast_hash::FastMap<usize, Type>>,
     /// Literals and folded operators awaiting their resolved width
     /// ([`Checker::validate_constants`]).
     pub(crate) constants: Vec<crate::arithmetic::ConstantSite>,
