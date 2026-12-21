@@ -311,7 +311,7 @@ test("Open bundle loads custom [manifest, files] JSON and missing optional prese
   const problems = await openBrowserCompiler(page);
 
   // 1. Missing optional Counter bundle on default site reports a clean notice without throwing.
-  await page.route("**/wasm/build/flutter-counter.json", (route) => route.fulfill({ status: 404, body: "Not Found" }));
+  await page.route("**/wasm/build/flutter-counter.json*", (route) => route.fulfill({ status: 404, body: "Not Found" }));
   await page.locator("#flavor-dart").click();
   await page.locator("#presets").getByRole("button", { name: "Flosprey Counter" }).click();
   await expect(page.locator("#banner")).toContainText("use Open bundle…");

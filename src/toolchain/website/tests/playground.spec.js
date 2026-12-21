@@ -28,9 +28,11 @@ async function runs(page, flavor, filename, source, expected) {
   await expect(page.locator("#output-text")).toContainText(expected, { timeout: scaledTimeout(30_000) });
 }
 
-test("the site's Playground link opens the browser compiler, which runs ML and Dart with no server", async ({ page }) => {
+test("the site's Playground link opens the browser compiler, which runs ML and Dart with no server @safari", async ({ page }) => {
   const servers = watchServers(page);
   await page.goto("/");
+  const toggle = page.locator("#mobile-menu-toggle");
+  if (await toggle.isVisible()) await toggle.click();
   await page.getByRole("link", { name: "Playground", exact: true }).first().click();
   await expect(page).toHaveURL(/\/playground\/$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Osprey Playground");

@@ -347,9 +347,9 @@ export default function (eleventyConfig) {
   eleventyConfig.addPassthroughCopy({ "../../osprey/examples/wasm/studio.osp": "wasm/studio.osp" });
   eleventyConfig.addPassthroughCopy({ "../../osprey/examples/wasm/studio.ospml": "wasm/studio.ospml" });
 
-  // [WEBSITE-ASSET-VERSIONS]: hash local CSS/JS URLs and write image-sitemap.xml.
-  eleventyConfig.on("eleventy.after", ({ directories }) => {
-    versionAssets(directories.output);
+  // [WEBSITE-ASSET-VERSIONS]: hash local CSS/JS/worker/Wasm URLs and write image-sitemap.xml.
+  eleventyConfig.on("eleventy.after", async ({ directories }) => {
+    await versionAssets(directories.output);
     writeImageSitemap(directories.output, SITE_URL);
   });
   eleventyConfig.addWatchTarget("src/css/");
