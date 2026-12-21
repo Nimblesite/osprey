@@ -21,7 +21,7 @@ await assert.rejects(
 console.log('The three playground install examples produced the expected TAP results.');
 
 const examples = [
-  [x27main.tsx27, x27console.log(40 + 2);x27, x27console.log(missingBrowserValue);x27],
+  ['main.ts', 'console.log(40 + 2);', 'console.log(missingBrowserValue);'],
   ['main.ospml', 'answer () = 40 + 2\nprint (answer ())\n', 'print (missingBrowserFunction 3)\n'],
   ['main.dart', 'int answer() => 40 + 2;\nvoid main() { print(answer()); }\n',
     'void main() { int count = "x"; print(count); }\n'],
