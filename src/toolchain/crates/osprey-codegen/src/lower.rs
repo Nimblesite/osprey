@@ -368,10 +368,10 @@ fn record_declarations(cg: &mut Codegen, program: &Program) {
                 // site, so keep its body reachable — and its definition line
                 // coverable through the inline path [TESTING-COVERAGE-CODEGEN].
                 if cg.is_generic_fn(name) {
-                    drop(
-                        cg.fn_defs
-                            .insert(name.clone(), (parameters.clone(), body.clone(), *position)),
-                    );
+                    drop(cg.fn_defs.insert(
+                        name.clone(),
+                        (parameters.clone(), body.clone().into(), *position),
+                    ));
                     cg.cov_note_inline_fn(name, *position);
                 } else {
                     crate::genfn::validation::record(cg, name, parameters, body);

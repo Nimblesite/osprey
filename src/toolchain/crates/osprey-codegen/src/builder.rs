@@ -36,7 +36,7 @@ use std::fmt::Write as _;
 
 /// A lambda kept for inline application at its direct call sites: its
 /// parameters, its body, and the position inference keyed its type by.
-pub(crate) type LambdaDef = (Vec<osprey_ast::Parameter>, Expr, Option<Position>);
+pub(crate) type LambdaDef<Body = Expr> = (Vec<osprey_ast::Parameter>, Body, Option<Position>);
 
 /// What the program turned out to CONTAIN — decided while lowering, read once
 /// by `main`'s epilogue. These belong together because they are answered the
@@ -194,7 +194,9 @@ pub(crate) struct Codegen {
     /// function at each call site so its type variables monomorphize to the
     /// concrete argument types there (specialisation by inlining rather than by
     /// emitting a name-mangled copy per instantiation).
-    pub(crate) fn_defs: HashMap<String, (Vec<osprey_ast::Parameter>, Expr, Option<Position>)>,
+    /// Share the immutable body so nested inlining never recursively clones
+    /// its AST on an already deep browser worker stack [WEB-FLAVORS-IOS].
+    pub(crate) fn_defs: HashMap<String, LambdaDef<std::rc::Rc<Expr>>>,
     /// Small pure monomorphic list-reading helpers eligible for inlining at
     /// loop sites so `list_cursor` can hoist chunk cursors (#619).
     pub(crate) mono_readers: HashMap<String, (Vec<osprey_ast::Parameter>, Expr)>,

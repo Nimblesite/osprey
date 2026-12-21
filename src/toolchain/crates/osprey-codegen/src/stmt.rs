@@ -209,7 +209,7 @@ fn generic_returned_lambda(cg: &Codegen, value: &Expr) -> Option<ReturnedLambda>
         body: lambda_body,
         position,
         ..
-    } = body
+    } = body.as_ref()
     else {
         return None;
     };

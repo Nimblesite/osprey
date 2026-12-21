@@ -175,7 +175,7 @@ fn named(cg: &Codegen, name: &str, callee: &Expr) -> Callback {
         Some((params, body, position)) => Callback::Closed(
             crate::closure::Environment::default(),
             params.clone(),
-            cg.cov_inline_body(body.clone(), *position),
+            cg.cov_inline_body(body.as_ref().clone(), *position),
             None,
             None,
         ),
