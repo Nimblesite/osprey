@@ -35,3 +35,5 @@ ferroui-browser: _ferroui-browser-source
 	! grep -o 'missing function: ferro_[a-z0-9_]*' $${CARGO_TARGET_DIR:-$(FERROUI_BROWSER_CRATE)/target}/browser/ferroui-osprey-browser/ferroui-osprey-browser.js
 	rm -rf $(FERROUI_BROWSER_OUT)/ferroui && mkdir -p $(FERROUI_BROWSER_OUT)
 	cp -R $${CARGO_TARGET_DIR:-$(FERROUI_BROWSER_CRATE)/target}/browser/ferroui-osprey-browser $(FERROUI_BROWSER_OUT)/ferroui
+	cp $(FERROUI_BROWSER_SRC)/LICENSE $(FERROUI_BROWSER_SRC)/NOTICE.md $(FERROUI_BROWSER_OUT)/ferroui/
+	cp $(FERROUI_BROWSER_SRC)/src/FerroUI.Fonts.Inter/LICENSE $(FERROUI_BROWSER_OUT)/ferroui/Inter-LICENSE.txt

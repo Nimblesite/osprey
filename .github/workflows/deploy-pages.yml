@@ -106,6 +106,7 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
+            !target/ci-inputs/
           key: ${{ runner.os }}-cargo-pages-wasm-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('src/toolchain/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-pages-wasm-
 
@@ -143,6 +144,19 @@ jobs:
       - name: Install website dependencies
         working-directory: ./src/toolchain/website
         run: npm ci
+
+      - name: Cache the pinned FerroUI browser library
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src/osprey/examples/wasm/build/ferroui
+          key: ferroui-browser-${{ hashFiles('scripts/ferroui-capi-version', 'scripts/make/ferroui-browser.mk', 'scripts/wasm/ferroui-abi.mjs', 'src/osprey/packages/ferroui/src/abi.osp', 'src/toolchain/ferroui-browser/**') }}
+
+      - name: Build the FerroUI host for interactive playground examples
+        run: |
+          host=src/osprey/examples/wasm/build/ferroui
+          test -s "$host/ferroui_osprey_browser.wasm" || make ferroui-browser
+          test -s "$host/ferroui-loader.js"
+          test -s "$host/ferroui_osprey_browser.wasm"
 
       - uses: ./.github/actions/flosprey-counter
 
