@@ -1,4 +1,4 @@
-// Syntax grammars and starter presets for /wasm/compiler/ [WASM-BROWSER-COMPILER].
+// Syntax grammars and starter presets for the playground (/playground/) [WASM-BROWSER-COMPILER].
 import { ospreyGrammar } from "/js/osprey-grammar.mjs";
 
 export const ospreyMlGrammar = {
@@ -25,6 +25,14 @@ export const dartGrammar = {
   operator: /=>|\?\?=|\?\?|\?\.|==|!=|<=|>=|&&|\|\||[+\-*/%<>!=]/,
 };
 
+// The package manager's install, the test the old playground opened on, in each flavor that has it.
+const installPreset = (extension) => ({
+  label: "Install (tested)",
+  description: "The package manager's install with three test doubles, from src/osprey/tests/effects/install/",
+  sourceUrl: `/playground/samples/install.test.${extension}`,
+});
+const INSTALL = { ml: installPreset("ospml"), osp: installPreset("osp"), py: installPreset("py") };
+
 export const FLAVORS = {
   ml: {
     filename: "main.ospml",
@@ -38,6 +46,7 @@ export const FLAVORS = {
           "",
         ].join("\n"),
       },
+      INSTALL.ml,
       {
         label: "Effects & match",
         code: [
@@ -131,6 +140,28 @@ export const FLAVORS = {
         bundleUrl: "/wasm/build/flutter-counter.json",
         entryPath: "examples/flosprey_counter/src/counter_app.dart",
       },
+    ],
+  },
+  osp: {
+    filename: "main.osp",
+    prismLang: "osprey",
+    presets: [
+      {
+        label: "Hello",
+        code: ['let place = "WebAssembly"', 'print("Hello, ${place}! 40 + 2 = ${40 + 2}")', ""].join("\n"),
+      },
+      INSTALL.osp,
+    ],
+  },
+  py: {
+    filename: "main.py",
+    prismLang: "python",
+    presets: [
+      {
+        label: "Hello",
+        code: ["def greet(place: str) -> str:", '    return "Hello, " + place + "!"', "", 'print(greet("WebAssembly"))', ""].join("\n"),
+      },
+      INSTALL.py,
     ],
   },
 };

@@ -339,6 +339,11 @@ export default function (eleventyConfig) {
     const source = `../../osprey/examples/wasm/${name}`;
     if (existsSync(source)) eleventyConfig.addPassthroughCopy({ [source]: `wasm/${name}` });
   }
+  // The playground's "Install (tested)" presets are the install test itself, in each flavor.
+  for (const extension of ["ospml", "osp", "py"]) {
+    const name = `install.test.${extension}`;
+    eleventyConfig.addPassthroughCopy({ [`../../osprey/tests/effects/install/${name}`]: `playground/samples/${name}` });
+  }
   eleventyConfig.addPassthroughCopy({ "../../osprey/examples/wasm/studio.osp": "wasm/studio.osp" });
   eleventyConfig.addPassthroughCopy({ "../../osprey/examples/wasm/studio.ospml": "wasm/studio.ospml" });
 

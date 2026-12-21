@@ -46,3 +46,33 @@ test("the old browser compiler address leads to the playground", async ({ page }
   await expect(page).toHaveURL(/\/playground\/$/, { timeout: scaledTimeout(10_000) });
   await ready(page);
 });
+
+test("the install test runs as a preset in ML, Default and Python, as the old playground's sample did", async ({ page }) => {
+  await page.goto("/playground/");
+  await ready(page);
+  for (const [flavor, filename] of [["ml", "main.ospml"], ["osp", "main.osp"], ["py", "main.py"]]) {
+    await page.locator(`#flavor-${flavor}`).click();
+    await page.locator("#presets").getByRole("button", { name: "Install (tested)" }).click();
+    await expect(page.locator("#source-code")).toHaveValue(/install/);
+    await expect(page.locator("#source-filename")).toHaveText(filename);
+    await page.locator("#btn-run").click();
+    await expect(page.locator("#output-text")).toContainText("ok 3 - a read-only disk changes nothing", {
+      timeout: scaledTimeout(30_000),
+    });
+  }
+});
+
+test("a shared link opens on its flavor and source, and Run writes the link", async ({ page }) => {
+  const source = "void main() {\n  print('shared=${6 * 7}');\n}\n";
+  await page.goto(`/playground/#dart/${encodeURIComponent(source)}`);
+  await ready(page);
+  await expect(page.locator("#flavor-dart")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#source-code")).toHaveValue(source);
+  await page.locator("#btn-run").click();
+  await expect(page.locator("#output-text")).toContainText("shared=42", { timeout: scaledTimeout(30_000) });
+  await page.locator("#flavor-ml").click();
+  await page.locator("#source-code").fill('print "linked"\n');
+  await page.locator("#btn-run").click();
+  await expect(page.locator("#output-text")).toContainText("linked", { timeout: scaledTimeout(30_000) });
+  expect(decodeURIComponent(new URL(page.url()).hash)).toBe('#ml/print "linked"\n');
+});

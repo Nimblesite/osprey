@@ -1,7 +1,8 @@
 // Client controller for the playground (/playground/) [WASM-BROWSER-COMPILER].
-// Compiles Osprey ML (.ospml) and Dart (.dart) to WebAssembly in a Web Worker,
+// Compiles Osprey ML (.ospml), Dart (.dart), Default (.osp) and Python (.py) to WebAssembly in a Web Worker,
 // executes WASI modules off-thread, runs `osprey_web` apps inside a bounded
 // guest worker, and mounts FerroUI on WebAssembly in #ferroui-host.
+import { ospreyGrammar } from "/js/osprey-grammar.mjs";
 import { FLAVORS, dartGrammar, ospreyMlGrammar } from "/js/wasm-compiler-presets.mjs";
 import { createCompilerRuntime } from "/js/wasm-compiler-runtime.mjs";
 
@@ -15,12 +16,25 @@ const TABS = [
 ];
 
 const runtime = createCompilerRuntime();
+const FLAVOR_KEYS = Object.keys(FLAVORS);
 const state = {
   flavor: "ml",
-  buffers: { ml: FLAVORS.ml.presets[0].code, dart: FLAVORS.dart.presets[0].code },
-  projects: { ml: null, dart: null },
+  buffers: Object.fromEntries(FLAVOR_KEYS.map((key) => [key, FLAVORS[key].presets[0].code])),
+  projects: Object.fromEntries(FLAVOR_KEYS.map((key) => [key, null])),
   busy: false,
 };
+
+// A shared link opens the playground on its flavor and source: /playground/#<flavor>/<encoded source>.
+function readHash() {
+  const [flavor, ...rest] = decodeURIComponent(location.hash.slice(1)).split("/");
+  if (!Object.hasOwn(FLAVORS, flavor) || rest.length === 0) return null;
+  return { flavor, code: rest.join("/") };
+}
+
+function writeHash() {
+  const link = `#${state.flavor}/${encodeURIComponent($("source-code").value)}`;
+  history.replaceState(null, "", link);
+}
 
 async function initPrism() {
   if (document.querySelector(`script[src="${PRISM_CORE}"]`)) return;
@@ -28,6 +42,7 @@ async function initPrism() {
   const script = Object.assign(document.createElement("script"), { src: PRISM_CORE, onload: resolve, onerror: reject });
   document.head.appendChild(script);
   await promise.then(() => {
+    window.Prism.languages.osprey = ospreyGrammar;
     window.Prism.languages["osprey-ml"] = ospreyMlGrammar;
     window.Prism.languages.dart = dartGrammar;
   }).catch(() => {});
@@ -149,6 +164,37 @@ function applyProjectBundle(raw, preferredEntry, label) {
   setBanner("ok", `Loaded ${label || "project bundle"} (${project.files.length} files, editing ${project.entryPath}). Press Run to compile.`);
 }
 
+// The text at `url`, or null with the failure shown.
+async function fetchPreset(preset, url) {
+  try {
+    const res = await fetch(url);
+    if (res.ok) return res;
+    const note = `${preset.label} is not shipped on this site (HTTP ${res.status}). Use Open bundle… to load a [manifest, files] project JSON.`;
+    showFailure(note, "preset absent", `${preset.label} is not installed here — use Open bundle… to load a project JSON.`, false);
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    showFailure(`Could not load ${preset.label}: ${msg}`, "preset error", `Could not load ${preset.label}.`);
+  }
+  return null;
+}
+
+function showSource(code, project = null) {
+  state.projects[state.flavor] = project;
+  state.buffers[state.flavor] = code;
+  $("source-code").value = code;
+  $("source-filename").textContent = project?.entryPath ?? FLAVORS[state.flavor].filename;
+  syncHighlight();
+}
+
+async function loadPreset(preset) {
+  const url = preset.bundleUrl ?? preset.sourceUrl;
+  if (!url) return showSource(preset.code, preset.project ?? null);
+  const res = await fetchPreset(preset, url);
+  if (!res) return;
+  if (preset.bundleUrl) applyProjectBundle(await res.json(), preset.entryPath, preset.description || preset.label);
+  else showSource(await res.text());
+}
+
 function renderPresets() {
   const buttons = FLAVORS[state.flavor].presets.map((preset) => {
     const button = document.createElement("button");
@@ -156,28 +202,7 @@ function renderPresets() {
     button.className = "preset";
     button.textContent = preset.label;
     if (preset.description) button.title = preset.description;
-    button.addEventListener("click", async () => {
-      if (preset.bundleUrl) {
-        try {
-          const res = await fetch(preset.bundleUrl);
-          if (!res.ok) {
-            const note = `Optional bundle ${preset.bundleUrl} is not shipped on this site (HTTP ${res.status}). Use Open bundle… to load a [manifest, files] project JSON.`;
-            showFailure(note, "bundle absent", `${preset.label} bundle is not installed here — use Open bundle… to load a project JSON.`, false);
-            return;
-          }
-          applyProjectBundle(await res.json(), preset.entryPath, preset.description || preset.label);
-        } catch (error) {
-          const msg = error instanceof Error ? error.message : String(error);
-          showFailure(`Could not load ${preset.label} bundle: ${msg}`, "bundle error", `Could not load ${preset.label} bundle.`);
-        }
-        return;
-      }
-      state.projects[state.flavor] = preset.project ?? null;
-      state.buffers[state.flavor] = preset.code;
-      $("source-code").value = preset.code;
-      $("source-filename").textContent = preset.project?.entryPath ?? FLAVORS[state.flavor].filename;
-      syncHighlight();
-    });
+    button.addEventListener("click", () => loadPreset(preset));
     return button;
   });
   $("presets").replaceChildren(...buttons);
@@ -187,7 +212,7 @@ function selectFlavor(nextFlavor) {
   if (!Object.hasOwn(FLAVORS, nextFlavor)) return;
   state.buffers[state.flavor] = $("source-code").value;
   state.flavor = nextFlavor;
-  for (const key of Object.keys(FLAVORS)) {
+  for (const key of FLAVOR_KEYS) {
     $(`flavor-${key}`).setAttribute("aria-pressed", String(key === nextFlavor));
   }
   $("source-filename").textContent = state.projects[nextFlavor]?.entryPath ?? FLAVORS[nextFlavor].filename;
@@ -254,6 +279,7 @@ async function execute(action) {
   const filename = activeProject?.entryPath ?? FLAVORS[state.flavor].filename;
   const source = $("source-code").value;
   state.buffers[state.flavor] = source;
+  if (!activeProject) writeHash();
   const project = buildProjectPayload(activeProject, source);
   setBusy(true);
   setMetrics("", action === "run" ? "compiling & running…" : "compiling…");
@@ -275,13 +301,18 @@ async function execute(action) {
 
 async function boot() {
   initTabs();
+  const shared = readHash();
+  if (shared) {
+    state.flavor = shared.flavor;
+    state.buffers[shared.flavor] = shared.code;
+  }
+  for (const key of FLAVOR_KEYS) $(`flavor-${key}`).setAttribute("aria-pressed", String(key === state.flavor));
   renderPresets();
   $("source-code").value = state.buffers[state.flavor];
   $("source-filename").textContent = FLAVORS[state.flavor].filename;
 
   for (const [id, fn] of [
-    ["flavor-ml", () => selectFlavor("ml")],
-    ["flavor-dart", () => selectFlavor("dart")],
+    ...FLAVOR_KEYS.map((key) => [`flavor-${key}`, () => selectFlavor(key)]),
     ["btn-run", () => execute("run")],
     ["btn-compile", () => execute("compile")],
     ["btn-open-bundle", () => $("bundle-input").click()],
@@ -331,7 +362,7 @@ async function boot() {
   try {
     const info = await runtime.callCompiler({ type: "preload" });
     setMetrics("ok", "ready");
-    setBanner("ok", `Compiler ready in your browser (Wasm runtime ${(info.runtimeBytes / 1024).toFixed(0)} KB). Select Osprey ML or Dart and press Run.`);
+    setBanner("ok", `Compiler ready in your browser (Wasm runtime ${(info.runtimeBytes / 1024).toFixed(0)} KB). Pick a flavor and press Run.`);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     setMetrics("err", "load failed");

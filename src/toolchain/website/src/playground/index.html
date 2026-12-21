@@ -10,13 +10,15 @@ date: "git Last Modified"
   <div class="container">
     <header class="wasm-intro">
       <h1>Osprey Playground</h1>
-      <p>Compile <strong>Osprey ML</strong> (<code>.ospml</code>) and <strong>Dart</strong> (<code>.dart</code>, including Flosprey Flutter API apps and FerroUI) to WebAssembly in a Web Worker. No server runs your code. <a href="/wasm/">SQLite demo →</a> · <a href="/docs/flavors/">Syntax flavors →</a></p>
+      <p>Compile <strong>Osprey ML</strong> (<code>.ospml</code>), <strong>Dart</strong> (<code>.dart</code>, including Flosprey Flutter API apps and FerroUI), Default (<code>.osp</code>) and Python (<code>.py</code>) Osprey to WebAssembly in a Web Worker. No server runs your code, and Run puts a shareable link to it in the address bar. <a href="/wasm/">SQLite demo →</a> · <a href="/docs/flavors/">Syntax flavors →</a></p>
     </header>
 
     <div class="console-bar">
       <div class="console-bar" role="group" aria-label="Language flavor">
         <button type="button" id="flavor-ml" class="preset" data-flavor="ml" aria-pressed="true">Osprey ML (.ospml)</button>
         <button type="button" id="flavor-dart" class="preset" data-flavor="dart" aria-pressed="false">Dart (.dart)</button>
+        <button type="button" id="flavor-osp" class="preset" data-flavor="osp" aria-pressed="false">Default (.osp)</button>
+        <button type="button" id="flavor-py" class="preset" data-flavor="py" aria-pressed="false">Python (.py)</button>
       </div>
       <div class="console-bar" id="presets" aria-label="Examples"></div>
       <span class="spacer"></span>
