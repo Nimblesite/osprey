@@ -35,6 +35,7 @@ test("the site's Playground link opens the browser compiler, which runs ML and D
   await expect(page).toHaveURL(/\/playground\/$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Osprey Playground");
   await ready(page);
+  await page.context().setOffline(true);
   await runs(page, "ml", "main.ospml", 'double n = n * 2\nprint "ml=${try (double 21) ?: 0}"\n', "ml=42");
   await runs(page, "dart", "main.dart", "void main() {\n  final n = 6 * 7;\n  print('dart=$n');\n}\n", "dart=42");
   await runs(page, "ml", "main.ospml", 'print "back to ML"\n', "back to ML");
