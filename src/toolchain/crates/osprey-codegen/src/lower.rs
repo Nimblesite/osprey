@@ -12,8 +12,8 @@ mod entrypoints;
 #[cfg(test)]
 mod reuse_tests;
 pub use entrypoints::{
-    compile_direct_wasm, compile_host_program, compile_library, compile_program,
-    compile_program_arith_trace, compile_program_coverage, compile_program_debug,
+    compile_browser_wasm, compile_direct_wasm, compile_host_program, compile_library,
+    compile_program, compile_program_arith_trace, compile_program_coverage, compile_program_debug,
     compile_program_symbolic, compile_wasm_library, compile_wasm_program,
     compile_wasm_program_arith_trace,
 };
@@ -132,17 +132,16 @@ fn split_loop_records(
     solved: (Program, osprey_types::ProgramTypes),
     options: &CodegenOptions,
 ) -> (Program, osprey_types::ProgramTypes) {
-    if options.coverage {
+    if options.coverage || options.skip_loop_record_split {
         return solved;
     }
     // The rewrite must check exactly as the program it replaces did: anything
     // else keeps the program as written.
-    match osprey_ast::loop_records::split(&solved.0) {
-        Some(split) if osprey_types::check_program(&split).is_empty() => {
-            let types = osprey_types::infer_program(&split);
-            (split, types)
-        }
-        _ => solved,
+    match osprey_ast::loop_records::split(&solved.0)
+        .and_then(|split| osprey_types::check_and_publish(&split).ok())
+    {
+        Some(checked) => checked.into_parts(),
+        None => solved,
     }
 }
 
@@ -212,6 +211,7 @@ fn emit_module_functions(cg: &mut Codegen, program: &Program) -> Result<()> {
             && !cg.fn_defs.contains_key(name)
         {
             gen_function(cg, name, parameters, body, *position)?;
+            crate::closure::drain_deferred(cg)?;
         }
     }
     Ok(())
@@ -300,6 +300,7 @@ fn compile_module(program: &Program, options: CodegenOptions, library: bool) -> 
         exit_status = (!library && result.ty == LType::I64 && result.osp_ty.is_none())
             .then(|| cg.emit_reg(format!("trunc i64 {} to i32", result.operand)));
     }
+    crate::closure::drain_deferred(&mut cg)?;
     if !library {
         crate::globals::release_all(&mut cg);
     }
@@ -369,10 +370,10 @@ fn record_declarations(cg: &mut Codegen, program: &Program) {
                 // site, so keep its body reachable — and its definition line
                 // coverable through the inline path [TESTING-COVERAGE-CODEGEN].
                 if cg.is_generic_fn(name) {
-                    drop(
-                        cg.fn_defs
-                            .insert(name.clone(), (parameters.clone(), body.clone(), *position)),
-                    );
+                    drop(cg.fn_defs.insert(
+                        name.clone(),
+                        (parameters.clone(), body.clone().into(), *position),
+                    ));
                     cg.cov_note_inline_fn(name, *position);
                 } else {
                     crate::genfn::validation::record(cg, name, parameters, body);
@@ -609,7 +610,7 @@ fn gen_fn_body(cg: &mut Codegen, name: &str, body: &Expr) -> Result<Value> {
         crate::arc::begin_moves(cg, body, &std::collections::BTreeSet::new());
         let cell = crate::closure::emit_closure(cg, parameters, lbody, &sig, *position);
         crate::arc::end_moves(cg);
-        return cell;
+        return Ok(cell);
     }
     crate::expr::gen_body(cg, body)
 }

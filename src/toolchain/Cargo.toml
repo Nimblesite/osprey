@@ -21,6 +21,7 @@ members = [
     "crates/osprey-cli",
     "benchmarks/proof/osprey-proof-coverage",
     "crates/osprey-wasm",
+    "crates/osprey-browser",
 ]
 
 [workspace.package]

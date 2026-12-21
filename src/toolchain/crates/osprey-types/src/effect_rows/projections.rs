@@ -1,8 +1,8 @@
 //! Effect row projections.
 use super::{
     ordered_values, project_callable, project_deep, project_element, project_fiber_value,
-    project_success_value, shift_value_levels, Analyzer, BTreeMap, BTreeSet, CallArguments,
-    Callable, ParameterUse, Projection, Requirement, Requirements, Summary, Value,
+    project_success_value, shift_value_levels, Analyzer, BTreeMap, CallArguments, Callable,
+    ParameterUse, Projection, Requirement, Requirements, Summary, Value,
 };
 
 /// Outcome of walking a projection path in a single pass, combining absence
@@ -317,6 +317,19 @@ impl Analyzer<'_> {
         self.project_bound_return(returned, &values)
     }
 
+    /// Invoke `callee`, evaluating its call-site argument provenance only when
+    /// the callee can actually inspect an argument.
+    pub(super) fn invoke_lazy_arguments(
+        &self,
+        callee: Callable,
+        arguments: impl FnOnce() -> CallArguments,
+    ) -> Summary {
+        match callee {
+            Callable::Known(known) if known.summary.parameter_uses.is_empty() => known.summary,
+            callee => self.invoke_with_arguments(callee, arguments()),
+        }
+    }
+
     pub(super) fn invoke_with_values(
         &self,
         callee: Callable,
@@ -375,7 +388,7 @@ impl Analyzer<'_> {
                 projection,
             } => Summary {
                 required: Requirements::new(),
-                runtime_builtins: BTreeSet::new(),
+                runtime_builtins: super::SharedSet::new(),
                 parameter_uses: [ParameterUse {
                     level,
                     index,
@@ -411,7 +424,9 @@ fn borrowed_structural_child<'a>(value: &'a Value, projection: &Projection) -> P
         return ProjectionChild::Owned;
     }
     match projection {
-        Projection::Field(field) if value.field_owner.is_none() => value.fields.get(field).into(),
+        Projection::Field(field) if value.field_owner.is_none() => {
+            value.fields.get(field.as_ref()).into()
+        }
         Projection::Element => value.element.as_deref().into(),
         Projection::SuccessValue => borrowed_success_child(value),
         Projection::FiberValue => value.fiber_payload.as_deref().into(),
@@ -480,7 +495,7 @@ fn borrowed_structural_projection_clones_only_the_selected_subtree() {
                 .collect(),
             ..Value::default()
         };
-        let projection = Projection::Field("selected".to_owned());
+        let projection = Projection::Field("selected".into());
         for value in [value.clone(), projection_metadata(value.clone(), 10)] {
             assert_projection_budget(&analyzer, &value, projection.clone(), 1);
         }
@@ -509,8 +524,8 @@ fn borrowed_structural_projection_clones_only_the_selected_subtree() {
 #[cfg(test)]
 fn projection_steps() -> Vec<Projection> {
     vec![
-        Projection::Field("selected".to_owned()),
-        Projection::Field("missing".to_owned()),
+        Projection::Field("selected".into()),
+        Projection::Field("missing".into()),
         Projection::Element,
         Projection::SuccessValue,
         Projection::FiberValue,
@@ -722,7 +737,7 @@ fn projection_parameter_use() -> ParameterUse {
     ParameterUse {
         level: 1,
         index: 2,
-        projection: vec![Projection::Field("selected".to_owned())],
+        projection: vec![Projection::Field("selected".into())],
         arguments: CallArguments::default(),
         scopes: Vec::new(),
     }

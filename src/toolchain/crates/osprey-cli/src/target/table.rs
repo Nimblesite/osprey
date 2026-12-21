@@ -2,7 +2,7 @@
 //! A project's own rows join them through its manifest [TARGET-EXTERNAL].
 
 use super::capability::{
-    DIRECTORIES, FIBERS, FOREIGN_CALLS, LINK_DIRECTIVES, TERMINAL, TLS_AND_MEDIA,
+    DIRECTORIES, FERROUI_IMPORTS, FIBERS, FOREIGN_CALLS, LINK_DIRECTIVES, TERMINAL, TLS_AND_MEDIA,
 };
 use super::{Artifact, Emitter, Memory, Platform, Sdk, Step, Target};
 
@@ -15,6 +15,8 @@ const ARCHIVE_CAPABILITIES: [&str; 5] =
     [FIBERS, TLS_AND_MEDIA, TERMINAL, DIRECTORIES, FOREIGN_CALLS];
 /// One thread, no sockets, no directories [WASM-TARGET-CAPABILITIES].
 const WASM_CAPABILITIES: [&str; 2] = [FIBERS, LINK_DIRECTIVES];
+/// The page supplies `FerroUI`'s C ABI to a module the compiler joins itself [FERROUI-WASM].
+const WASM_DIRECT_CAPABILITIES: [&str; 3] = [FIBERS, LINK_DIRECTIVES, FERROUI_IMPORTS];
 /// The interpreter owns scheduling and the network.
 const PYTHON_CAPABILITIES: [&str; 4] = [TERMINAL, DIRECTORIES, FOREIGN_CALLS, LINK_DIRECTIVES];
 
@@ -94,6 +96,7 @@ fn wasm32_direct() -> Target {
         emitter: Emitter::Wasm,
         steps: Vec::new(),
         runtime: "osprey_runtime_wasm.wasm".into(),
+        capabilities: words(&WASM_DIRECT_CAPABILITIES),
         ..wasm32()
     }
 }

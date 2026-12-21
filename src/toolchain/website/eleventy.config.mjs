@@ -4,7 +4,8 @@
 // llms.txt. It also registers syntaxhighlight, rss, navigation, markdown and a
 // `year` shortcode — so this config must NOT re-register those. We add only
 // what is Osprey-specific: the Prism grammar for `.osp`, a transform that
-// highlights raw `language-osprey` blocks, and the playground shortcodes.
+// highlights raw `language-osprey` blocks.
+import { existsSync } from "node:fs";
 import techdoc from "eleventy-plugin-techdoc";
 import Prism from "prismjs";
 import "prismjs/components/prism-python.js";
@@ -308,23 +309,12 @@ export default function (eleventyConfig) {
     return content.replace("</head>", `${GA_SNIPPET}</head>`);
   });
 
-  // Playground embed shortcode (used by docs/blog markdown).
-  eleventyConfig.addPairedShortcode("interactive", function (content, title = "") {
-    const encoded = encodeURIComponent(content.trim());
-    return `<div class="interactive-example">${
-      title ? `<div class="example-title">${title}</div>` : ""
-    }<div class="playground-embed"><iframe src="/playground/#${encoded}" loading="lazy" allow="clipboard-write" title="${
-      title || "Interactive Osprey Example"
-    }"></iframe></div></div>`;
-  });
-
-  // Osprey's own CSS, JS and the Monaco-based playground ship as static assets.
+  // Osprey's own CSS and JS ship as static assets.
   eleventyConfig.addPassthroughCopy("src/assets");
   eleventyConfig.addPassthroughCopy("src/css");
   eleventyConfig.addPassthroughCopy("src/js");
   // Browsers ask for /favicon.ico whatever the page links.
   eleventyConfig.addPassthroughCopy("src/favicon.ico");
-  eleventyConfig.addPassthroughCopy("src/playground");
   copyBrowserLibraries(eleventyConfig);
   // Publish WebAssembly demo assets for the native /wasm/ page. The deploy
   // pipeline runs `make -C src/toolchain/website wasm-site` first so generated binaries land here.
@@ -335,12 +325,31 @@ export default function (eleventyConfig) {
     "../../osprey/examples/wasm/build/studio.ospml.wasm": "wasm/build/studio.ospml.wasm",
   });
   eleventyConfig.addPassthroughCopy({ "../../osprey/examples/wasm/wasi-shim.mjs": "wasm/wasi-shim.mjs" });
+  for (const name of [
+    "browser-compiler.mjs",
+    "ferroui-host.mjs",
+    "build/ferroui-abi.json",
+    "build/ferroui-counter.json",
+    "build/osprey-browser.wasm",
+    "build/osprey_runtime_wasm_arc.wasm",
+  ]) {
+    eleventyConfig.addPassthroughCopy({ [`../../osprey/examples/wasm/${name}`]: `wasm/${name}` });
+  }
+  for (const name of ["build/flutter-counter.json", "build/ferroui-counter.json", "build/ferroui"]) {
+    const source = `../../osprey/examples/wasm/${name}`;
+    if (existsSync(source)) eleventyConfig.addPassthroughCopy({ [source]: `wasm/${name}` });
+  }
+  // The playground's "Install (tested)" presets are the install test itself, in each flavor.
+  for (const extension of ["ospml", "osp", "py"]) {
+    const name = `install.test.${extension}`;
+    eleventyConfig.addPassthroughCopy({ [`../../osprey/tests/effects/install/${name}`]: `playground/samples/${name}` });
+  }
   eleventyConfig.addPassthroughCopy({ "../../osprey/examples/wasm/studio.osp": "wasm/studio.osp" });
   eleventyConfig.addPassthroughCopy({ "../../osprey/examples/wasm/studio.ospml": "wasm/studio.ospml" });
 
-  // [WEBSITE-ASSET-VERSIONS]: hash local CSS/JS URLs and write image-sitemap.xml.
-  eleventyConfig.on("eleventy.after", ({ directories }) => {
-    versionAssets(directories.output);
+  // [WEBSITE-ASSET-VERSIONS]: hash local CSS/JS/worker/Wasm URLs and write image-sitemap.xml.
+  eleventyConfig.on("eleventy.after", async ({ directories }) => {
+    await versionAssets(directories.output);
     writeImageSitemap(directories.output, SITE_URL);
   });
   eleventyConfig.addWatchTarget("src/css/");

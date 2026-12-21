@@ -51,7 +51,7 @@ impl Analyzer<'_> {
 
     /// A list or map literal's summary: the element value its members agree
     /// on. A literal has no field names of its own.
-    fn collection_value(elements: impl Iterator<Item = Option<Value>>) -> Value {
+    pub(super) fn collection_value(elements: impl Iterator<Item = Option<Value>>) -> Value {
         let mut element = None;
         for value in elements {
             merge_optional_value(&mut element, value.unwrap_or_else(Value::unknown_value));
@@ -81,27 +81,32 @@ impl Analyzer<'_> {
         #[cfg(test)]
         super::field_rows::tests::record_value_visit(expression);
         let empty_case = self.empty_case(expression, env);
-        let value = self
-            .scalar_lookup(expression, empty_case)
-            .or_else(|| osprey_ast::with_stack(raw))
+        if empty_case.is_none()
+            && let Some(scalar) = self.scalar_shape(expression)
+        {
+            return Some(self.finish_scalar_value(expression, scalar));
+        }
+        let value = osprey_ast::with_stack(raw)
             .or_else(|| empty_case.map(|_| Value::default()))
-            .or_else(|| self.scalar_shape(expression))
             .or_else(|| self.typed_unknown(expression))?;
         Some(self.typed_value(expression, value, empty_case))
     }
 
-    fn scalar_lookup(&self, expression: &Expr, empty_case: Option<EmptyCase>) -> Option<Value> {
-        if empty_case.is_some() {
-            return None;
+    pub(super) fn finish_scalar_value(&self, expression: &Expr, mut value: Value) -> Value {
+        self.apply_field_owner(expression, &mut value);
+        if value.field_owner.is_some() {
+            self.instantiated_value(expression, value)
+        } else {
+            value
         }
-        let target = match expression {
-            Expr::Identifier(_) | Expr::Path(_) => expression,
-            Expr::FieldAccess { target, .. } => target.as_ref(),
-            _ => return None,
-        };
-        matches!(target, Expr::Identifier(_) | Expr::Path(_))
-            .then(|| self.scalar_shape(expression))
-            .flatten()
+    }
+
+    fn apply_field_owner(&self, expression: &Expr, value: &mut Value) {
+        match self.field_owner(expression) {
+            super::field_rows::FieldOwner::Named(owner) => value.field_owner = Some(owner),
+            super::field_rows::FieldOwner::Anonymous => value.field_owner = None,
+            super::field_rows::FieldOwner::Unknown => {}
+        }
     }
 
     fn typed_unknown(&self, expression: &Expr) -> Option<Value> {
@@ -123,13 +128,9 @@ impl Analyzer<'_> {
         if empty_case.is_some() {
             value.empty_case = empty_case;
         } else if let Some(scalar) = self.scalar_shape(expression) {
-            value = scalar;
+            return self.finish_scalar_value(expression, scalar);
         }
-        match self.field_owner(expression) {
-            super::field_rows::FieldOwner::Named(owner) => value.field_owner = Some(owner),
-            super::field_rows::FieldOwner::Anonymous => value.field_owner = None,
-            super::field_rows::FieldOwner::Unknown => {}
-        }
+        self.apply_field_owner(expression, &mut value);
         self.instantiated_value(expression, value)
     }
 
@@ -156,7 +157,7 @@ impl Analyzer<'_> {
         super::data_shapes::data_shape(ty, &self.instances.data_types)
     }
 
-    fn empty_case(&self, expression: &Expr, env: &CallableEnv) -> Option<EmptyCase> {
+    pub(super) fn empty_case(&self, expression: &Expr, env: &CallableEnv) -> Option<EmptyCase> {
         match expression {
             Expr::List(items, _) if items.is_empty() => Some(EmptyCase::Collection),
             Expr::Map(entries) if entries.is_empty() => Some(EmptyCase::Collection),

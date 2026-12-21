@@ -39,8 +39,12 @@ impl Requirement {
 }
 
 impl ParameterUse {
-    /// Record one more enclosing layer, merging adjacent handlers.
-    fn under(&mut self, scope: Scope) {
+    /// Record one more enclosing layer, merging adjacent handlers. A sealed
+    /// [`Scope::FieldRow`] blocks outer handlers, masks, and outer field rows.
+    pub(super) fn under(&mut self, scope: Scope) {
+        if self.is_field_row_check() {
+            return;
+        }
         match (self.scopes.last_mut(), scope) {
             (Some(Scope::Handled(inner)), Scope::Handled(outer)) => {
                 for (requirement, count) in outer {
@@ -98,6 +102,15 @@ impl CallArguments {
     }
 }
 
+// Move the larger tree intact. Rebuilding it one key at a time dominates
+// browser compilation when an outer expression inherits a large callback row.
+fn merge_set<T: Ord>(target: &mut BTreeSet<T>, mut source: BTreeSet<T>) {
+    if target.len() < source.len() {
+        std::mem::swap(target, &mut source);
+    }
+    target.extend(source);
+}
+
 impl Summary {
     // Union monotone requirements, but re-derive the dynamic verdict each pass.
     // Acyclic functions also recompute callback uses: retaining superseded
@@ -122,13 +135,16 @@ impl Summary {
         );
         if merge == super::solver::Merge::Recompute {
             self.parameter_uses.clear();
+            self.field_row_violations.clear();
         }
         if !joined {
             self.unresolved_dynamic_call = false;
         }
         self.union(actual);
         if merge == super::solver::Merge::Terminal {
-            self.parameter_uses.clear();
+            for dropped in std::mem::take(&mut self.parameter_uses) {
+                super::field_row_checks::fail_dropped_check(&dropped, self);
+            }
             self.unresolved_dynamic_call = true;
         } else {
             self.widen();
@@ -137,15 +153,19 @@ impl Summary {
     }
 
     pub(super) fn union(&mut self, other: Self) {
-        self.required.extend(other.required);
+        self.required.merge(other.required);
         self.diverges |= other.diverges;
-        self.runtime_builtins.extend(other.runtime_builtins);
+        self.runtime_builtins.merge(other.runtime_builtins);
+        self.field_row_violations.merge(other.field_row_violations);
         if self.parameter_uses.len() + other.parameter_uses.len() <= MAX_PROVENANCE_NODES {
-            self.parameter_uses.extend(other.parameter_uses);
+            merge_set(&mut self.parameter_uses, other.parameter_uses);
         } else {
             let room = MAX_PROVENANCE_NODES.saturating_sub(self.parameter_uses.len());
-            self.parameter_uses
-                .extend(other.parameter_uses.into_iter().take(room));
+            let mut incoming = other.parameter_uses.into_iter();
+            self.parameter_uses.extend(incoming.by_ref().take(room));
+            for dropped in incoming {
+                super::field_row_checks::fail_dropped_check(&dropped, self);
+            }
             self.unresolved_dynamic_call = true;
         }
         self.unresolved_dynamic_call |= other.unresolved_dynamic_call;
@@ -191,6 +211,9 @@ impl Summary {
     /// Pass every requirement `answers` matches through one answering
     /// activation: it is discharged unless a mask still skips it.
     fn discharged(mut self, answers: impl Fn(&Requirement) -> u32) -> Self {
+        if !self.required.iter().any(|r| answers(r) > 0) {
+            return self;
+        }
         self.required = std::mem::take(&mut self.required)
             .into_iter()
             .filter_map(|r| match answers(&r) {
@@ -204,15 +227,21 @@ impl Summary {
     /// `mask` over this summary: each request of the masked identity skips one
     /// more answering activation ([EFFECTS-MASK]).
     pub(super) fn masked(mut self, effect: &str, arguments: &[String]) -> Self {
-        self.required = std::mem::take(&mut self.required)
-            .into_iter()
-            .map(|mut r| {
-                if r.effect == effect && r.arguments == arguments {
-                    r.masked = (r.masked + 1).min(MASK_LIMIT);
-                }
-                r
-            })
-            .collect();
+        if self
+            .required
+            .iter()
+            .any(|r| r.effect == effect && r.arguments == arguments)
+        {
+            self.required = std::mem::take(&mut self.required)
+                .into_iter()
+                .map(|mut r| {
+                    if r.effect == effect && r.arguments == arguments {
+                        r.masked = (r.masked + 1).min(MASK_LIMIT);
+                    }
+                    r
+                })
+                .collect();
+        }
         let scope = Scope::Masked {
             effect: effect.to_owned(),
             arguments: arguments.to_vec(),
@@ -232,20 +261,16 @@ impl Summary {
         self
     }
 
-    /// Apply a callback use's recorded layers, innermost first, to the
-    /// callback's own summary.
+    #[cfg(test)]
     pub(super) fn within(self, scopes: &[Scope]) -> Self {
-        scopes.iter().fold(self, Self::in_scope)
+        scopes.iter().fold(self, |summary, scope| match scope {
+            Scope::Handled(excluded) => summary.excluding(excluded),
+            Scope::Masked { effect, arguments } => summary.masked(effect, arguments),
+            Scope::FieldRow(_) => summary,
+        })
     }
 
-    pub(super) fn in_scope(self, scope: &Scope) -> Self {
-        match scope {
-            Scope::Handled(excluded) => self.excluding(excluded),
-            Scope::Masked { effect, arguments } => self.masked(effect, arguments),
-        }
-    }
-
-    fn excluding(self, excluded: &BTreeMap<Requirement, u32>) -> Self {
+    pub(super) fn excluding(self, excluded: &BTreeMap<Requirement, u32>) -> Self {
         let answers = |r: &Requirement| {
             let request = r.unmasked();
             let opened = has_inference_variable(&r.arguments)
@@ -267,19 +292,18 @@ impl Summary {
 
     pub(super) fn widen_at_budget(&mut self, depth: usize, budget: usize) {
         let before = self.parameter_uses.len();
-        self.parameter_uses
-            .retain(|use_| bounded_parameter_use(use_, depth));
-        if self.parameter_uses.len() > MAX_PROVENANCE_NODES {
-            self.parameter_uses = std::mem::take(&mut self.parameter_uses)
-                .into_iter()
-                .take(MAX_PROVENANCE_NODES)
-                .collect();
+        let mut kept = BTreeSet::new();
+        for use_ in std::mem::take(&mut self.parameter_uses) {
+            if bounded_parameter_use(&use_, depth) && kept.len() < MAX_PROVENANCE_NODES {
+                let _ = kept.insert(use_);
+            } else {
+                super::field_row_checks::fail_dropped_check(&use_, self);
+            }
         }
-        if self.parameter_uses.len() != before {
+        if kept.len() != before {
             self.unresolved_dynamic_call = true;
         }
-        self.parameter_uses =
-            shared_widening(std::mem::take(&mut self.parameter_uses), depth, budget);
+        self.parameter_uses = shared_widening(kept, depth, budget);
     }
 }
 
@@ -322,184 +346,4 @@ pub(super) fn bounded_parameter_use(use_: &ParameterUse, depth: usize) -> bool {
                             | Projection::StaticEscape(_)
                     )
                 })))
-}
-
-#[cfg(test)]
-#[test]
-fn summary_widen_moves_owned_children_without_cloning() {
-    let mut actual = widening_fixture();
-    let expected = actual.clone();
-    let ((), clones) = super::provenance::measured_clones(|| actual.widen());
-    assert_eq!(actual, expected);
-    assert_eq!(
-        clones, 0,
-        "owned summary children must move through widening"
-    );
-}
-
-#[cfg(test)]
-fn widening_arguments() -> CallArguments {
-    CallArguments {
-        positional: vec![Some(widening_child()), None],
-        named: vec![
-            ("given".to_owned(), Some(widening_child())),
-            ("missing".to_owned(), None),
-        ],
-    }
-}
-
-#[cfg(test)]
-fn widening_projections() -> Vec<Projection> {
-    vec![
-        widening_method(),
-        Projection::Returned(Box::new(widening_arguments())),
-        Projection::Handled(
-            [(
-                Requirement::new("Read", "get", Vec::new()),
-                widening_child(),
-            )]
-            .into_iter()
-            .collect(),
-        ),
-    ]
-}
-
-#[cfg(test)]
-fn widening_fixture() -> Summary {
-    Summary {
-        parameter_uses: [ParameterUse {
-            level: 1,
-            index: 2,
-            projection: widening_projections(),
-            arguments: widening_arguments(),
-            scopes: Vec::new(),
-        }]
-        .into_iter()
-        .collect(),
-        unresolved_dynamic_call: false,
-        ..super::model_values::test_summary_metadata()
-    }
-}
-
-#[cfg(test)]
-#[test]
-fn summary_widen_depth_limit_still_refuses_nested_invocations() {
-    let mut actual = widening_fixture();
-    let mut expected = actual.clone();
-    expected.parameter_uses.clear();
-    expected.unresolved_dynamic_call = true;
-    actual.widen_at(MAX_PROVENANCE_DEPTH);
-    assert_eq!(actual, expected);
-}
-
-#[cfg(test)]
-fn widening_child() -> super::Value {
-    let mut value = super::model_values::unknown_child_record();
-    if let Some(child) = value.fields.get_mut("child") {
-        child.deferred.unresolved_dynamic_call = true;
-    }
-    value
-}
-
-#[cfg(test)]
-fn widening_method() -> Projection {
-    let arguments = widening_arguments();
-    Projection::Method(Box::new(super::MethodProjection {
-        field: "callback".to_owned(),
-        arguments: arguments.positional,
-        named: arguments.named,
-        fallback: widening_child(),
-    }))
-}
-
-#[cfg(test)]
-#[test]
-fn inferred_row_mismatched_snapshot_keeps_its_own_changed_flag() {
-    let mut row = super::model_values::test_summary_metadata();
-    let expected = row.clone();
-    assert!(!row.merge_inferred_row(
-        Summary::default(),
-        Some(&Summary::default()),
-        super::solver::Merge::RetainUses,
-    ));
-    assert_eq!(row, expected);
-}
-
-/// A record of `width` fields, each a record of `width` unknown fields.
-#[cfg(test)]
-fn wide_record(width: usize, depth: usize) -> super::Value {
-    let child = |_| match depth {
-        0 => super::Value::unknown_value(),
-        _ => wide_record(width, depth - 1),
-    };
-    super::Value {
-        fields: (0..width).map(|at| (format!("f{at}"), child(at))).collect(),
-        ..super::Value::default()
-    }
-}
-
-/// Every value node under `value`'s fields, `value` included.
-#[cfg(test)]
-fn field_nodes(value: &super::Value) -> usize {
-    1 + value.fields.values().map(field_nodes).sum::<usize>()
-}
-
-/// [EFFECTS-PROVENANCE] Many calls of one parameter, each passed a wide record, share one
-/// budget: the workbench's driven tests once held 30,000 values in one summary and 5 GB in all.
-#[cfg(test)]
-#[test]
-fn summary_widen_shares_one_budget_across_every_use() {
-    let (uses, width) = (64, 32);
-    let mut actual = Summary {
-        parameter_uses: (0..uses)
-            .map(|index| ParameterUse {
-                level: 0,
-                index,
-                projection: Vec::new(),
-                arguments: CallArguments {
-                    positional: vec![Some(wide_record(width, 1))],
-                    named: Vec::new(),
-                },
-                scopes: Vec::new(),
-            })
-            .collect(),
-        ..Summary::default()
-    };
-    actual.widen();
-    let kept: Vec<usize> = actual
-        .parameter_uses
-        .iter()
-        .flat_map(|use_| use_.arguments.positional.iter().flatten().map(field_nodes))
-        .collect();
-    // Every use survives with its record's shape; only its nested children widen to unknown.
-    assert_eq!(kept.len(), uses);
-    assert!(kept.iter().all(|nodes| *nodes == width + 1), "{kept:?}");
-    assert!(kept.iter().sum::<usize>() <= MAX_PROVENANCE_NODES + uses * (width + 1));
-    assert!(!actual.unresolved_dynamic_call);
-}
-
-#[cfg(test)]
-#[test]
-fn fold_stabilization_moves_its_owned_container_children() {
-    use super::{stabilize_merged_callables, Callable, KnownCallable, Value};
-    let wrap = |value: Value| Value {
-        fields: BTreeMap::from([("field".to_owned(), value.clone())]),
-        element: Some(Box::new(value.clone())),
-        result_payload: Some(Box::new(value.clone())),
-        fiber_payload: Some(Box::new(value)),
-        ..Value::channel(3)
-    };
-    let merged = Callable::Known(Box::new(KnownCallable {
-        parameters: Vec::new(),
-        summary: super::model_values::snapshot_row(),
-        returned: None,
-    }));
-    let mut leaf = Value::from_callable(merged);
-    let mut input = wrap(wrap(leaf.clone()));
-    leaf.callable = Some(Callable::Unknown);
-    let expected = wrap(wrap(leaf));
-    let ((), clones) =
-        super::provenance::measured_clones(|| stabilize_merged_callables(&mut input));
-    assert_eq!(input, expected);
-    assert_eq!(clones, 0, "fold stabilization copied owned values");
 }

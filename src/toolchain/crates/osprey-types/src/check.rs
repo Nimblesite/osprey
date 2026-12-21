@@ -164,12 +164,14 @@ pub(crate) struct Checker {
     /// Effect name -> its generic declaration (type params + raw op sigs).
     pub(crate) effects: HashMap<String, EffectInfo>,
     /// Expression metadata for the effect proof, omitted in provisional trials.
-    pub(crate) expression_types: Option<HashMap<usize, Type>>,
+    pub(crate) expression_types: Option<crate::fast_hash::FastMap<usize, Type>>,
     /// Literals and folded operators awaiting their resolved width
     /// ([`Checker::validate_constants`]).
     pub(crate) constants: Vec<crate::arithmetic::ConstantSite>,
     /// Union/Result type name -> its variant constructor names (exhaustiveness).
     pub(crate) union_variants: HashMap<String, Vec<String>>,
+    /// Memoized monomorphic capability-carrier verdict per user type name.
+    pub(crate) capability_carriers: std::cell::RefCell<HashMap<String, bool>>,
     /// Function/extern name -> declared parameter names (for named arguments).
     pub(crate) fn_params: HashMap<String, Vec<String>>,
     /// Function name -> its parameters a condition fixed to `bool`.

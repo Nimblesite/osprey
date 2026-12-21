@@ -34,7 +34,7 @@ pub(crate) enum Captured {
     /// Another inline lambda, with the environment it had at that point.
     Lambda {
         name: String,
-        def: LambdaDef,
+        def: Box<LambdaDef>,
         env: Environment,
     },
     /// A name standing for a generic function.
@@ -91,7 +91,11 @@ fn captured(cg: &mut Codegen, name: String) -> Option<Captured> {
     }
     let def = cg.lambdas.get(&name).cloned()?;
     let env = cg.lambda_envs.get(&name).cloned().unwrap_or_default();
-    Some(Captured::Lambda { name, def, env })
+    Some(Captured::Lambda {
+        name,
+        def: Box::new(def),
+        env,
+    })
 }
 
 /// Alias the cell or value `name` is bound to here, or `None` when it has no
@@ -211,7 +215,7 @@ fn resolve(cg: &Codegen, env: &Environment) -> Result<Frame> {
                 }
                 frame
                     .lambdas
-                    .push((name.clone(), def.clone(), Rc::clone(env)));
+                    .push((name.clone(), def.as_ref().clone(), Rc::clone(env)));
             }
         }
     }

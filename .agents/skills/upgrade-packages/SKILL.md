@@ -11,7 +11,7 @@ argument-hint: "[--check-only] [--major] [package-name]"
 | Manifest | List | Upgrade (`--major`) |
 |---|---|---|
 | `src/toolchain/Cargo.toml` (workspace) | `cargo update --dry-run --verbose` | `cargo update` (edit the requirement first) |
-| `src/toolchain/{vscode-extension,webcompiler,website}/package.json` | `npm outdated` | `npm update` (`npx npm-check-updates -u && npm install`) |
+| `src/toolchain/{vscode-extension,website}/package.json` | `npm outdated` | `npm update` (`npx npm-check-updates -u && npm install`) |
 
 1. List outdated packages in every manifest first. `--check-only` → report and stop
 2. Read the package manager's official docs and each major bump's changelog or migration guide

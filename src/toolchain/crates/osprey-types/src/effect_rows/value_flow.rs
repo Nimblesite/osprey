@@ -191,7 +191,6 @@ mod unused_return_tests {
             instances.expression_types.borrow().clone(),
             instances.signal_queries.borrow().clone(),
             instances.handler_inference.borrow().clone(),
-            instances.field_row_violations.borrow().clone(),
             instances.methods.clone(),
         )
     }
@@ -352,6 +351,10 @@ mod unused_return_tests {
             "note",
             vec!["int".to_owned()]
         )));
+        assert!(
+            !actual.0.field_row_violations.is_empty(),
+            "the actual bad field must be refused"
+        );
         super::super::expr_args::assert_metadata_written(before.instances);
         super::super::expr_args::assert_metadata_written(after.instances);
         super::super::expr_args::assert_model_metadata_matches(before.instances, after.instances);

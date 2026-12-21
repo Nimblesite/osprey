@@ -29,6 +29,9 @@ pub(crate) struct CodegenOptions {
     pub arith_trace_file: Option<String>,
     /// Instrument coverable lines with hit counters [TESTING-COVERAGE-CODEGEN].
     pub coverage: bool,
+    /// Skip the second whole-program solve of [OPT-LOOP-RECORD-SPLIT] for
+    /// interactive browser builds without changing program semantics.
+    pub skip_loop_record_split: bool,
     /// Which lowering the GPU combinators use for their kernels
     /// [GPU-KERNEL-EXTRACT].
     pub gpu_kernels: crate::gpu_kernel::GpuKernelMode,

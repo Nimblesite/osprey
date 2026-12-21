@@ -115,7 +115,7 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
     // or a deferred error. Otherwise `clear_verdicts` leaves every row and
     // return bit-for-bit unchanged at the converged fixed point, so a second
     // sweep would repeat identical work for identical output.
-    converge(
+    let first = converge(
         &index,
         &callees,
         instances,
@@ -125,16 +125,30 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
     );
     let cleared = clear_verdicts(&mut rows, &mut returns);
     let had_deferred = !index.deferred_errors.borrow().is_empty();
-    if cleared || had_deferred {
+    if !cleared.is_empty() || had_deferred {
         index.deferred_errors.borrow_mut().clear();
-        converge(
-            &index,
-            &callees,
-            instances,
-            &program.statements,
-            &mut rows,
-            &mut returns,
-        );
+        if had_deferred {
+            drop(converge(
+                &index,
+                &callees,
+                instances,
+                &program.statements,
+                &mut rows,
+                &mut returns,
+            ));
+        } else {
+            let mut seed = super::worklist::affected(&cleared, &first.reads.functions);
+            seed.extend(first.non_initial.iter().copied());
+            drop(super::solver::converge_from(
+                &index,
+                &callees,
+                instances,
+                &program.statements,
+                (&mut rows, &mut returns),
+                seed,
+                first,
+            ));
+        }
     }
 
     let analyzer = Analyzer {
@@ -208,7 +222,11 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
                     .with_pos(function.position),
                 );
             }
-            if (function.effect_tail.is_none() && !row.parameter_uses.is_empty())
+            if (function.effect_tail.is_none()
+                && row
+                    .parameter_uses
+                    .iter()
+                    .any(|use_| !use_.is_field_row_check()))
                 || row.unresolved_dynamic_call
             {
                 errors.push(
@@ -289,7 +307,12 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
     ));
     errors.extend(index.deferred_errors.borrow().values().cloned());
     errors.extend(index.field_row_errors());
-    errors.extend(instances.field_row_violations.borrow().values().cloned());
+    errors.extend(collect_field_row_errors(
+        &rows,
+        &returns,
+        &statement_rows,
+        &analyzer.file_scope.values,
+    ));
     CheckedEffects {
         errors,
         deferred_gpu_kernel: index.deferred_gpu_kernel.get(),
@@ -340,19 +363,46 @@ fn body_rows(analyzer: &Analyzer<'_>, function: &Function<'_>) -> Vec<(Option<Po
     rows
 }
 
-pub(super) fn clear_verdicts(rows: &mut [Summary], returns: &mut [Option<Value>]) -> bool {
-    let rows_cleared = rows
-        .iter_mut()
-        .fold(false, |acc, summary| acc | clear_summary_verdicts(summary));
-    let returns_cleared = returns
-        .iter_mut()
-        .flatten()
-        .fold(false, |acc, value| acc | clear_value_verdicts(value));
-    rows_cleared || returns_cleared
+pub(super) fn clear_verdicts(
+    rows: &mut [Summary],
+    returns: &mut [Option<Value>],
+) -> BTreeSet<usize> {
+    let mut cleared = BTreeSet::new();
+    for (id, (row, returned)) in rows.iter_mut().zip(returns.iter_mut()).enumerate() {
+        let row_cleared = clear_summary_verdicts(row);
+        let ret_cleared = returned.as_mut().is_some_and(clear_value_verdicts);
+        if row_cleared || ret_cleared {
+            let _ = cleared.insert(id);
+        }
+    }
+    cleared
+}
+
+fn collect_field_row_errors(
+    rows: &[Summary],
+    returns: &[Option<Value>],
+    statement_rows: &[(Option<Position>, Summary)],
+    file_values: &super::scope_values::ScopeValues,
+) -> Vec<TypeError> {
+    let mut violations = BTreeSet::new();
+    for row in rows.iter().chain(statement_rows.iter().map(|(_, row)| row)) {
+        violations.extend(row.field_row_violations.iter().cloned());
+    }
+    for value in returns.iter().flatten().chain(file_values.values()) {
+        super::field_row_checks::collect_value_violations(value, &mut violations);
+    }
+    violations
+        .iter()
+        .map(super::field_row_checks::FieldRowFailure::to_type_error)
+        .collect()
 }
 
 fn clear_summary_verdicts(summary: &mut Summary) -> bool {
     let mut cleared = std::mem::replace(&mut summary.unresolved_dynamic_call, false);
+    if !summary.field_row_violations.is_empty() {
+        summary.field_row_violations.clear();
+        cleared = true;
+    }
     if !summary.parameter_uses.is_empty() {
         summary.parameter_uses = std::mem::take(&mut summary.parameter_uses)
             .into_iter()

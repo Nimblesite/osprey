@@ -179,6 +179,6 @@ Native builds default to a tracing garbage collector (GC): it skips reference-co
 
 ## No install required
 
-Use the [Playground](/playground/) without installing a local toolchain. It sends Default, ML or Python-flavor source to the hosted compiler service and displays the result; compilation and execution happen on the server.
+Use the [Playground](/playground/) without installing a local toolchain. It compiles Osprey ML and Dart to WebAssembly in your browser and runs the result there; no server is involved.
 
-{{ capture("/assets/images/guides/first-app-run.png", "The Playground running a Default-flavor program and showing its output.", "The Playground running a Default-flavor program and showing its output.", 1440, 920) }}
+{{ capture("/assets/images/guides/playground-run.png", "The Playground running an Osprey ML effects program compiled to WebAssembly in the browser.", "The Playground compiled and ran this Osprey ML program in the browser, with no server.", 1440, 920) }}

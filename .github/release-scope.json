@@ -3,7 +3,6 @@
     "src/toolchain/crates/**",
     "src/toolchain/compiler/**",
     "src/toolchain/tree-sitter-osprey/**",
-    "src/toolchain/webcompiler/**",
     "src/toolchain/Cargo.toml",
     "src/toolchain/Cargo.lock",
     "Makefile",
@@ -13,6 +12,10 @@
     "src/toolchain/vscode-extension/**"
   ],
   "website": [
+    ".github/actions/flosprey-counter/**",
+    "src/osprey/examples/wasm/**",
+    "src/toolchain/ferroui-browser/**",
+    "src/osprey/tests/effects/install/**",
     "src/toolchain/website/**",
     "src/toolchain/benchmarks/**"
   ],

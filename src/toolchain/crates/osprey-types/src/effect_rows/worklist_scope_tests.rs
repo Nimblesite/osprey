@@ -147,9 +147,9 @@ fn scope_program(unrelated: usize, aliased: bool) -> String {
         .collect::<Vec<_>>()
         .concat();
     let alias = if aliased {
-        "fn idle(x) = x\nmut held = idle(make())\nfn main() = held() + make()()\n"
+        "fn idle(x) = x\nmut held = idle(make())\nfn main() = held()\n"
     } else {
-        "fn idle(x) = x\nfn main() = make()() + make()()\n"
+        "fn idle(x) = x\nfn main() = make()()\n"
     };
     format!(
         "effect Alarm {{ring:fn()->int}}\nfn make() = f0()\nfn f0() = f1()\nfn f1() = f2()\nfn f2() = fn() => perform Alarm.ring()\n{alias}{pure}"
@@ -186,4 +186,137 @@ fn a_changed_file_scope_entry_re_models_only_its_readers() {
         small, large,
         "the alias's extra models must not grow with unrelated functions"
     );
+}
+
+#[test]
+fn lambdas_do_not_record_reads_for_unrelated_file_scope_bindings() {
+    with_program(&scope_program(4, true), |index, statements| {
+        let instances = Instances::default();
+        let state = model(index, &instances, statements, worklist_pass);
+        let file_scope = file_scope_env(index, &instances, statements, &state.0, &state.1);
+        let analyzer = context(index, &instances, &state, file_scope);
+        let scope_reads = function_scope_reads(&analyzer);
+        assert!(
+            scope_reads
+                .get(function_id(index, "main"))
+                .is_some_and(|read| read.contains("held")),
+            "main reads held: {scope_reads:?}"
+        );
+        assert!(
+            !scope_reads
+                .get(function_id(index, "f2"))
+                .is_some_and(|read| read.contains("held")),
+            "lambda body f2 must not record a spurious scope read of unrelated held: {scope_reads:?}"
+        );
+    });
+}
+
+#[test]
+fn incremental_sweep_two_matches_full_sweep_two_and_skips_unrelated_functions() {
+    use std::fmt::Write as _;
+    let mut source = String::from(
+        "fn step(n) !div = match n <= 0 { true => fn(x) => x  false => fn(x) => step(wrapSub(n, 1))(x) }\n\
+         fn run() !div = step(3)(42)\n",
+    );
+    for i in 0..32 {
+        writeln!(source, "fn u{i}() = {i}").expect("write to string");
+    }
+    with_program(&source, |index, statements| {
+        let callees = Callees::of(index);
+        let instances = Instances::default();
+        let mut full_rows = crate::effect_rows::solver::initial_rows(index);
+        let mut full_returns = vec![None; index.functions.len()];
+        drop(converge(
+            index,
+            &callees,
+            &instances,
+            statements,
+            &mut full_rows,
+            &mut full_returns,
+        ));
+        let cleared = clear_verdicts(&mut full_rows, &mut full_returns);
+        assert!(
+            !cleared.is_empty(),
+            "curried recursion must clear transient verdicts"
+        );
+
+        let mut inc_rows = full_rows.clone();
+        let mut inc_returns = full_returns.clone();
+        crate::effect_rows::solver::BODY_MODELS.with(|m| m.set(0));
+        drop(converge(
+            index,
+            &callees,
+            &instances,
+            statements,
+            &mut full_rows,
+            &mut full_returns,
+        ));
+        let full_models = crate::effect_rows::solver::BODY_MODELS.with(core::cell::Cell::get);
+
+        let mut first_rows = crate::effect_rows::solver::initial_rows(index);
+        let mut first_returns = vec![None; index.functions.len()];
+        let first = converge(
+            index,
+            &callees,
+            &instances,
+            statements,
+            &mut first_rows,
+            &mut first_returns,
+        );
+        let cleared = clear_verdicts(&mut first_rows, &mut first_returns);
+        let non_initial_len = first.non_initial.len();
+        let mut seed = affected(&cleared, &first.reads.functions);
+        seed.extend(first.non_initial.iter().copied());
+        let seed_len = seed.len();
+        crate::effect_rows::solver::BODY_MODELS.with(|m| m.set(0));
+        drop(crate::effect_rows::solver::converge_from(
+            index,
+            &callees,
+            &instances,
+            statements,
+            (&mut inc_rows, &mut inc_returns),
+            seed,
+            first,
+        ));
+        let inc_models = crate::effect_rows::solver::BODY_MODELS.with(core::cell::Cell::get);
+        assert_eq!((inc_rows, inc_returns), (full_rows, full_returns));
+        assert!(
+            inc_models + 30 <= full_models,
+            "incremental sweep 2 must skip unrelated functions: {inc_models} vs {full_models} (fns={}, cleared={}, non_initial={}, seed={})",
+            index.functions.len(),
+            cleared.len(),
+            non_initial_len,
+            seed_len,
+        );
+    });
+}
+
+#[test]
+fn expr_model_matches_separate_expression_and_value_on_collections_and_records() {
+    let source = "effect Alarm { ring: fn() -> int }\n\
+                  type Boxed = { cb: fn(int) -> int ! Alarm, items: List<int> }\n\
+                  fn sample(xs: List<int>) = {\n\
+                      let mapped = mapList(xs, fn(x) => satAdd(x, perform Alarm.ring()))\n\
+                      let filtered = filterList(mapped, fn(x) => x > 0)\n\
+                      let folded = foldList(filtered, 0, fn(acc, x) => satAdd(acc, x))\n\
+                      Boxed { cb: fn(x) => satAdd(x, perform Alarm.ring()), items: [folded, 1] }\n\
+                  }\n";
+    let parsed = osprey_syntax::parse_program(source);
+    assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+    with_program(source, |index, statements| {
+        let instances = Instances::default();
+        let state = model(index, &instances, statements, worklist_pass);
+        let file_scope = file_scope_env(index, &instances, statements, &state.0, &state.1);
+        let analyzer = context(index, &instances, &state, file_scope);
+        let func = index
+            .functions
+            .get(function_id(index, "sample"))
+            .expect("sample function");
+        let env = analyzer.scoped_env(&func.parameters);
+        let separate = (
+            analyzer.expression(func.body, &func.scope, &env),
+            analyzer.value(func.body, &func.scope, &env),
+        );
+        assert_eq!(analyzer.expr_model(func.body, &func.scope, &env), separate);
+    });
 }

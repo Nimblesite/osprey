@@ -26,8 +26,6 @@ const TERMINAL_FNS: &[&str] = &[
     "termHideCursor",
     "termShowCursor",
 ];
-const WEB_IMPORTS: &[&str] = &["osprey_web_render", "osprey_web_command"];
-const WASI_LIBC_IMPORTS: &[&str] = &["perror"];
 
 pub(crate) fn validate(program: &Program, target: &Target) -> Result<(), String> {
     if capability::ALL
@@ -46,7 +44,7 @@ pub(crate) fn validate(program: &Program, target: &Target) -> Result<(), String>
     walk_program(program, &mut visitor);
     visitor.error.map_or(Ok(()), Err)?;
     if target.is_wasm_module() {
-        validate_wasm_abi(program)?;
+        osprey_codegen::wasm_abi::validate(program)?;
     }
     Ok(())
 }
@@ -235,134 +233,6 @@ fn normalize_methods(expression: &mut Expr, fields: &BTreeSet<String>) {
     }
 }
 
-fn validate_wasm_abi(program: &Program) -> Result<(), String> {
-    let boundaries: Vec<_> = program
-        .statements
-        .iter()
-        .filter_map(wasm_boundary)
-        .collect();
-    if boundaries.is_empty() {
-        return Ok(());
-    }
-    let checked = osprey_codegen::retained_check(program)
-        .map_err(|errors| unresolved_browser_effects(program, &errors))?;
-    let verdict = boundaries
-        .into_iter()
-        .try_for_each(|(name, position)| validate_wasm_signature(checked.types(), name, position))
-        .and_then(|()| validate_dispatcher_effects(program, checked.library_exports()));
-    osprey_codegen::set_reused_check(Some(checked));
-    verdict
-}
-
-fn validate_dispatcher_effects(
-    program: &Program,
-    proof: &osprey_types::LibraryExports,
-) -> Result<(), String> {
-    let names: Vec<_> = browser_functions(program)
-        .into_iter()
-        .map(|(name, _)| name)
-        .collect();
-    let errors = proof.errors(&names);
-    if errors.is_empty() {
-        return Ok(());
-    }
-    Err(unresolved_browser_effects(program, &errors))
-}
-
-fn unresolved_browser_effects(program: &Program, errors: &[osprey_types::TypeError]) -> String {
-    let messages = errors
-        .iter()
-        .map(|error| error.message.as_str())
-        .collect::<Vec<_>>()
-        .join("; ");
-    let position = browser_functions(program)
-        .first()
-        .and_then(|(_, position)| *position);
-    format!(
-        "target `wasm32` does not support browser ABI with unresolved effects{}: {messages}",
-        location(position)
-    )
-}
-
-fn browser_functions(program: &Program) -> Vec<(&str, Option<Position>)> {
-    program
-        .statements
-        .iter()
-        .filter(|statement| matches!(statement, Stmt::Function { .. }))
-        .filter_map(browser_boundary)
-        .collect()
-}
-
-fn location(position: Option<Position>) -> String {
-    position.map_or_else(String::new, |p| {
-        format!(" near line {}:{}", p.line, p.column + 1)
-    })
-}
-
-fn validate_wasm_signature(
-    types: &osprey_types::ProgramTypes,
-    name: &str,
-    position: Option<Position>,
-) -> Result<(), String> {
-    let (params, result, abi, signature) = wasm_signature(name);
-    let expected = (
-        params.iter().map(|name| wasm_scalar(name)).collect(),
-        wasm_scalar(result),
-    );
-    if types.functions.get(name) == Some(&expected) {
-        return Ok(());
-    }
-    Err(format!(
-        "target `wasm32` does not support {abi} ABI for `{name}`{}: expected {signature}",
-        location(position)
-    ))
-}
-
-// Implements [WASI-LIBC-ABI]: these libc calls need no additional host imports,
-// and their exact signatures prevent a source declaration from changing C ABI.
-fn wasm_scalar(name: &str) -> osprey_types::Type {
-    osprey_types::Type::Con {
-        name: name.to_string(),
-        args: Vec::new(),
-    }
-}
-
-fn wasm_signature(
-    name: &str,
-) -> (
-    &'static [&'static str],
-    &'static str,
-    &'static str,
-    &'static str,
-) {
-    match name {
-        "perror" => (&["string"], "Unit", "WASI libc", "(string) -> Unit"),
-        _ => (&["string"], "int", "browser", "(string) -> int"),
-    }
-}
-
-fn wasm_boundary(statement: &Stmt) -> Option<(&str, Option<Position>)> {
-    match statement {
-        Stmt::Extern { name, position, .. } if WASI_LIBC_IMPORTS.contains(&name.as_str()) => {
-            Some((name, *position))
-        }
-        _ => browser_boundary(statement),
-    }
-}
-
-fn browser_boundary(statement: &Stmt) -> Option<(&str, Option<Position>)> {
-    match statement {
-        Stmt::Extern { name, position, .. } if WEB_IMPORTS.contains(&name.as_str()) => {
-            Some((name, *position))
-        }
-        Stmt::Function { name, position, .. } => {
-            let source = osprey_ast::symbol::demangle(name).unwrap_or_else(|| name.clone());
-            (source.rsplit("::").next() == Some("osprey_web_dispatch")).then_some((name, *position))
-        }
-        _ => None,
-    }
-}
-
 /// Why THIS target cannot suspend a request. The two targets are blocked for
 /// unrelated reasons, and a diagnostic that cites the other one sends the
 /// reader to a roadmap that will never move their build.
@@ -396,8 +266,10 @@ impl AstVisitor for Capabilities<'_> {
         self.position = stmt_meta::statement_position(statement);
         if let Stmt::Extern { name, .. } = statement
             && !self.target.has(capability::FOREIGN_CALLS)
-            && !WEB_IMPORTS.contains(&name.as_str())
-            && !WASI_LIBC_IMPORTS.contains(&name.as_str())
+            && !osprey_codegen::wasm_abi::is_web_import(name)
+            && !(self.target.has(capability::FERROUI_IMPORTS)
+                && osprey_wasm::is_ferroui_extern(name))
+            && !osprey_codegen::wasm_abi::is_wasi_libc_import(name)
             && !crate::wasm::HOST_IMPORTS.contains(&name.as_str())
         {
             self.reject(&format!("foreign C import `{name}`"));

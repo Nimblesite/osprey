@@ -11,11 +11,13 @@
 mod analyze;
 mod assignment_flow;
 mod expr_args;
+mod expr_model;
 pub(crate) use expr_args::ExprArgs;
 mod call_values;
 mod calls;
 mod capabilities;
 mod environment;
+mod field_row_checks;
 mod field_rows;
 mod handlers;
 #[cfg(test)]
@@ -27,9 +29,13 @@ mod methods;
 mod model_values;
 mod names;
 mod projections;
+mod shared_set;
+use shared_set::SharedSet;
 mod statements;
 mod substitute;
 mod summary;
+#[cfg(test)]
+mod summary_tests;
 mod value_flow;
 mod values;
 use names::{
@@ -95,7 +101,7 @@ pub(crate) struct Instances {
     pub(crate) owner_substitutions: std::cell::Cell<usize>,
     pub(crate) signatures: HashMap<String, (Vec<crate::ty::Type>, crate::ty::Type)>,
     pub(crate) signal_queries: RefCell<HashMap<usize, crate::EffectRequirements>>,
-    pub(crate) expression_types: RefCell<HashMap<usize, crate::ty::Type>>,
+    pub(crate) expression_types: RefCell<crate::fast_hash::FastMap<usize, crate::ty::Type>>,
     /// Declared types no value of which can hold a function, with their field
     /// names ([`data_shapes::data_types`]).
     pub(crate) data_types: data_shapes::DataTypes,
@@ -121,12 +127,9 @@ pub(crate) struct Instances {
     /// Candidate instantiations required by each handler's body after calls
     /// and callbacks have propagated through the closed-program summary.
     pub(crate) handler_inference: RefCell<HandlerCandidates>,
-    pub(crate) instantiations: HashMap<usize, HashMap<String, String>>,
+    pub(crate) instantiations: crate::fast_hash::FastMap<usize, HashMap<String, String>>,
     pub(crate) instantiation_types: HashMap<usize, HashMap<crate::ty::VarId, crate::ty::Type>>,
     pub(crate) binders: HashMap<String, HashMap<String, String>>,
-    /// Constructions that store a function outside its field's written row
-    /// ([EFFECTS-FIELD-ROWS]).
-    pub(crate) field_row_violations: RefCell<field_rows::FieldRowViolations>,
 }
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -140,7 +143,7 @@ struct Requirement {
     masked: u32,
 }
 
-type Requirements = BTreeSet<Requirement>;
+type Requirements = SharedSet<Requirement>;
 
 /// Mask levels and handler counts saturate here, so recursion under `mask`
 /// still reaches a fixed point. A request masked this deep is never proven
@@ -182,6 +185,10 @@ impl ParameterUse {
             scopes: Vec::new(),
         }
     }
+
+    pub(super) fn is_field_row_check(&self) -> bool {
+        matches!(self.scopes.last(), Some(Scope::FieldRow(_)))
+    }
 }
 
 /// One layer a callback invocation sits under.
@@ -195,6 +202,10 @@ enum Scope {
         effect: String,
         arguments: Vec<String>,
     },
+    /// Storing a symbolic callback into a row-declared record field
+    /// ([EFFECTS-FIELD-ROWS]): checks the resolved callback against the field's
+    /// written row instead of letting enclosing handlers discharge it.
+    FieldRow(Box<field_row_checks::FieldRowCheck>),
 }
 
 /// A callable can be stored below a record field or collection element. Keep
@@ -202,7 +213,7 @@ enum Scope {
 /// parameter, then resolve it against the concrete argument at the call site.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 enum Projection {
-    Field(String),
+    Field(std::sync::Arc<str>),
     Method(Box<MethodProjection>),
     Returned(Box<CallArguments>),
     /// Resolve a callback's operation result after that callback is invoked
@@ -262,9 +273,10 @@ struct CallArguments {
 struct Summary {
     required: Requirements,
     diverges: bool,
-    runtime_builtins: BTreeSet<String>,
+    runtime_builtins: SharedSet<String>,
     parameter_uses: BTreeSet<ParameterUse>,
     unresolved_dynamic_call: bool,
+    field_row_violations: SharedSet<field_row_checks::FieldRowFailure>,
 }
 
 #[derive(Clone)]

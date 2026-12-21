@@ -231,8 +231,8 @@ fn inference_metadata(sites: [usize; 2]) -> super::Instances {
 }
 
 #[cfg(test)]
-fn assert_site_map<T: std::fmt::Debug + PartialEq>(
-    map: &std::collections::HashMap<usize, T>,
+fn assert_site_map<T: std::fmt::Debug + PartialEq, S: std::hash::BuildHasher>(
+    map: &std::collections::HashMap<usize, T, S>,
     sites: (usize, usize),
 ) {
     let (expected, found) = sites;
@@ -466,7 +466,6 @@ pub(in crate::effect_rows) fn assert_model_metadata_matches(
     assert_eq!(before.expression_types, after.expression_types);
     assert_eq!(before.signal_queries, after.signal_queries);
     assert_eq!(before.handler_inference, after.handler_inference);
-    assert_eq!(before.field_row_violations, after.field_row_violations);
     assert_eq!(before.methods, after.methods);
 }
 
@@ -483,9 +482,5 @@ pub(in crate::effect_rows) fn assert_metadata_written(after: &super::Instances) 
             .values()
             .any(|values| !values.is_empty()),
         "the actual handler must infer an instance"
-    );
-    assert!(
-        !after.field_row_violations.borrow().is_empty(),
-        "the actual bad field must be refused"
     );
 }

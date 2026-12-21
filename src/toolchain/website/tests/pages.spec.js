@@ -102,7 +102,7 @@ for (const pg of PAGES) {
       // The theme toggle must stay hidden — the design is dark-only.
       await expect(page.locator(".theme-toggle")).toBeHidden();
       // Full-screen app-like pages (playground, wasm studio) hide the footer.
-      if (pg.kind !== "app" && !pg.fullscreen) {
+      if (!pg.fullscreen) {
         await expect(page.locator(".site-footer")).toBeVisible();
       }
 
@@ -120,20 +120,16 @@ for (const pg of PAGES) {
       }
     });
 
-    // The playground is a fixed-height Monaco app — horizontal overflow there
-    // is owned by the editor, not the site layout.
-    if (pg.kind !== "app") {
-      for (const vp of VIEWPORTS) {
-        test(`no horizontal overflow @ ${vp.name} (${pg.path})`, async ({ page }) => {
-          await page.setViewportSize({ width: vp.width, height: vp.height });
-          await page.goto(pg.path, { waitUntil: "domcontentloaded" });
-          await page.waitForLoadState("load");
-          await page.evaluate(() => document.fonts.ready);
-          await expect.poll(() => page.evaluate(
-            () => document.documentElement.scrollWidth - window.innerWidth
-          ), "document must fit after fonts and layout settle").toBeLessThanOrEqual(2);
-        });
-      }
+    for (const vp of VIEWPORTS) {
+      test(`no horizontal overflow @ ${vp.name} (${pg.path})`, async ({ page }) => {
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+        await page.goto(pg.path, { waitUntil: "domcontentloaded" });
+        await page.waitForLoadState("load");
+        await page.evaluate(() => document.fonts.ready);
+        await expect.poll(() => page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth
+        ), "document must fit after fonts and layout settle").toBeLessThanOrEqual(2);
+      });
     }
   });
 }

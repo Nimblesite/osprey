@@ -26,6 +26,7 @@
 use crate::target::Target;
 use crate::toolchain::{fail, run_tool, tool};
 use crate::{find_runtime_lib, scratch_stem};
+use osprey_codegen::wasm_abi::{dispatcher as web_dispatch_export, DISPATCH as WEB_DISPATCH};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
@@ -41,9 +42,9 @@ const RUNTIME_LIB_ARC: &str = "libosprey_runtime_wasm_arc.a";
 const RUNTIME_LIB_OWNERSHIP: &str = "libosprey_runtime_wasm_ownership.a";
 /// Source-level browser event entry point. When present it is rooted and
 /// exported from the otherwise command-oriented WASI module. [WASM-WEB-ABI]
-const WEB_DISPATCH: &str = "osprey_web_dispatch";
 /// A flattened project symbol ends in a length-prefixed, hex-encoded source
 /// segment. This is the mangled terminal segment for [`WEB_DISPATCH`].
+#[cfg(test)]
 const WEB_DISPATCH_MANGLED_SUFFIX: &str = "_19x6f73707265795f7765625f6469737061746368";
 /// [NATIVE-SHM-WASM] The C names of the shared native boundary every Osprey Native application
 /// exports; a program that defines all three is built as a long-lived module that exports them.
@@ -354,23 +355,6 @@ fn base_link_argv(obj: &Path, archive: &str, libdir: &Path, out: &Path) -> Vec<S
         "-o".to_string(),
         out.display().to_string(),
     ]
-}
-
-/// Return the actual LLVM/linkage name of the browser dispatcher, if the
-/// flattened AST defines it. Single-file programs retain the source spelling;
-/// project assembly uses `__osp_<len>x<hex>...` and preserves the source name
-/// in the terminal segment. [WASM-WEB-ABI]
-fn web_dispatch_export(program: &osprey_ast::Program) -> Option<&str> {
-    program.statements.iter().find_map(|statement| {
-        let osprey_ast::Stmt::Function { name, .. } = statement else {
-            return None;
-        };
-        (name == WEB_DISPATCH || is_mangled_web_dispatch(name)).then_some(name.as_str())
-    })
-}
-
-fn is_mangled_web_dispatch(name: &str) -> bool {
-    name.starts_with("__osp_") && name.ends_with(WEB_DISPATCH_MANGLED_SUFFIX)
 }
 
 /// Add a stable browser ABI symbol in front of a project-mangled dispatcher.

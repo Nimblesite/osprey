@@ -51,7 +51,23 @@ pub fn compile_wasm_library(program: &Program) -> Result<String> {
 /// # Errors
 /// Returns `Err` under the same conditions as [`compile_program`].
 pub fn compile_direct_wasm(program: &Program, library: bool) -> Result<String> {
-    let options = wasm_options(TargetLayout::WasmDirect);
+    compile_direct(program, wasm_options(TargetLayout::WasmDirect), library)
+}
+
+/// Compile for the in-browser direct Wasm backend, skipping the second
+/// whole-program solve of `[OPT-LOOP-RECORD-SPLIT]` for interactive latency.
+///
+/// # Errors
+/// Returns `Err` under the same conditions as [`compile_program`].
+pub fn compile_browser_wasm(program: &Program, library: bool) -> Result<String> {
+    let options = CodegenOptions {
+        skip_loop_record_split: true,
+        ..wasm_options(TargetLayout::WasmDirect)
+    };
+    compile_direct(program, options, library)
+}
+
+fn compile_direct(program: &Program, options: CodegenOptions, library: bool) -> Result<String> {
     if library {
         compile_module(program, options, true)
     } else {

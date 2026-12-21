@@ -38,14 +38,13 @@ pub(super) fn relocated_instances(
     relocated.instantiations = relocate_map(relocated.instantiations, sites);
     relocated.instantiation_types = relocate_map(relocated.instantiation_types, sites);
     relocated.signal_queries = relocate_map(relocated.signal_queries.into_inner(), sites).into();
-    relocated.field_row_violations = std::cell::RefCell::default();
     relocated
 }
 
-pub(super) fn relocate_map<T>(
-    values: HashMap<usize, T>,
+pub(super) fn relocate_map<T, S: std::hash::BuildHasher + Default>(
+    values: HashMap<usize, T, S>,
     sites: &HashMap<usize, usize>,
-) -> HashMap<usize, T> {
+) -> HashMap<usize, T, S> {
     values
         .into_iter()
         .map(|(site, value)| (sites.get(&site).copied().unwrap_or(site), value))

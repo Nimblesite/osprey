@@ -34,8 +34,9 @@ impl Analyzer<'_> {
                 };
                 if let Some(callback) = callback {
                     let invoked = self.invoke_with_arguments(callback, use_.arguments);
-                    summary.union(invoked.within(&use_.scopes));
-                } else if use_.projection.is_empty()
+                    summary.union(self.apply_scopes(invoked, &use_.scopes, None));
+                } else if !use_.is_field_row_check()
+                    && use_.projection.is_empty()
                     && argument.is_some_and(|value| value.never_callable)
                 {
                     // The argument is not a function, so the arm that calls
@@ -47,6 +48,10 @@ impl Analyzer<'_> {
                     // enclosing scope to resolve. Keep its level: decrementing
                     // here is what re-attributes it to the wrong binder.
                     let _ = summary.parameter_uses.insert(use_);
+                } else if let Some(super::Scope::FieldRow(check)) = use_.scopes.last() {
+                    let _ = summary
+                        .field_row_violations
+                        .insert(super::field_row_checks::FieldRowFailure::unproven(check));
                 } else {
                     // An argument IS supplied but carries no callable
                     // provenance, so nothing proves what this slot will invoke.

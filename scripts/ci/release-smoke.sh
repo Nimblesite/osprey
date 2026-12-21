@@ -6,7 +6,7 @@
 # brew      macOS: `brew install nimblesite/tap/osprey`, then run both flavors
 # tarball   Linux: the GitHub Release archive, checksum-verified, then run both flavors
 # endpoints Marketplace (every platform validated) + Open VSX serve <version>; the website lists v<version>;
-#           the web compiler reports and runs this exact compiler
+#           the published Wasm compiler and runtime match this release and run ML and Dart
 # Scoop (Windows) is release-smoke.ps1. Each check retries until
 # SMOKE_PROPAGATION_MINUTES (default 30) pass, for CDN and index propagation.
 set -euo pipefail
@@ -104,13 +104,8 @@ site_lists_release() {
   grep -qE "v${VERSION//./\\.}([^0-9]|$)" <<< "$page"
 }
 
-webcompiler_is_release() {
-  local about run
-  about=$(curl -sS --max-time 30 https://osprey.fly.dev/api | jq -r .compiler)
-  [[ "$about" == "osprey $VERSION"$'\n'"commit $SHORT"* ]] || { echo "web compiler reports: $about"; return 1; }
-  run=$(curl -sS --max-time 120 -X POST https://osprey.fly.dev/api/run -H 'Content-Type: application/json' \
-    -d '{"code":"let greeting = \"smoke\"\nprint(\"${greeting} ${2 + 3}\")"}' | jq -r .programOutput)
-  [ "$run" = "$EXPECTED_RUN"$'\n' ] || [ "$run" = "$EXPECTED_RUN" ]
+browser_runs_release() {
+  node "$(dirname "$0")/browser-release.mjs" "$VERSION" "$COMMIT"
 }
 
 smoke_endpoints() {
@@ -122,7 +117,7 @@ smoke_endpoints() {
     "marketplace_serves|VS Code Marketplace serves nimblesite.osprey $VERSION" \
     "openvsx_serves|Open VSX serves nimblesite.osprey $VERSION" \
     "site_lists_release|https://www.ospreylang.dev/docs/releases/ lists v$VERSION" \
-    "webcompiler_is_release|https://osprey.fly.dev runs osprey $VERSION commit $SHORT"; do
+    "browser_runs_release|Playground runs ML and Dart with v$VERSION commit $SHORT"; do
     local fn=${spec%%|*} label=${spec#*|} log="$dir/$idx.log"
     idx=$((idx + 1))
     logs+=("$log")

@@ -18,6 +18,7 @@ use osprey_ast::{
     Pattern, Position, Stage, Stmt, TypeExpr, TypeField, TypeVariant,
 };
 use std::collections::{BTreeMap, BTreeSet};
+mod runner_groups;
 
 const HANDLE_FIELD: &str = "__id";
 
@@ -1343,27 +1344,39 @@ impl EntryHandlers {
     }
 
     fn prepare(&self, home: &mut Vec<Stmt>, declare: bool, wrap: bool) {
-        let runners = || self.runners.iter().map(|(_, runner)| runner);
         let main = home.iter_mut().find_map(|stmt| match stmt {
             Stmt::Function { name, body, .. } if wrap && name == "main" => Some(body),
             _ => None,
         });
-        let wrapped = main
-            .map(|body| wrap_in_runners(body, runners(), None))
-            .is_some();
+        if main.is_none() && !declare {
+            return;
+        }
+        let mut helpers = Vec::new();
+        let names = self
+            .runners
+            .iter()
+            .map(|(_, runner)| runner.clone())
+            .collect();
+        let runners = runner_groups::group(
+            &mut helpers,
+            names,
+            if declare { Self::RUNNER } else { "main" },
+        );
+        if let Some(body) = main {
+            wrap_in_runners(body, runners.iter(), None);
+        }
+        home.extend(helpers);
         if declare {
             let mut body = positional_call("work", Vec::new());
-            wrap_in_runners(&mut body, runners(), None);
+            wrap_in_runners(&mut body, runners.iter(), None);
             let pos = Position {
                 line: 1,
                 column: 219_999,
             };
             home.push(runner_fn(Self::RUNNER.to_owned(), body, pos));
         }
-        if wrapped || declare {
-            let imports = self.runners.iter().filter_map(|(import, _)| import.clone());
-            drop(home.splice(0..0, imports));
-        }
+        let imports = self.runners.iter().filter_map(|(import, _)| import.clone());
+        drop(home.splice(0..0, imports));
     }
 }
 
@@ -1453,7 +1466,7 @@ pub(super) fn install_store_handlers(
         && !runners.is_empty()
     {
         let (imports, runner_names): (Vec<_>, Vec<_>) = runners.iter().cloned().unzip();
-        wrap_main_with_runners(&mut output.program.statements, entry_lib, &runner_names);
+        wrap_main_with_runners(&mut output.program.statements, entry_lib, runner_names);
         let imports = imports.into_iter().flatten();
         drop(output.program.statements.splice(0..0, imports));
     }
@@ -1527,9 +1540,9 @@ fn runner_home(statements: &[Stmt], target: &str) -> Option<RunnerHome> {
 }
 
 fn wrap_main_with_runners(
-    statements: &mut [Stmt],
+    statements: &mut Vec<Stmt>,
     entry_lib: Option<DartLibrary<'_>>,
-    runners: &[String],
+    runners: Vec<String>,
 ) {
     if let Some(lib) = entry_lib {
         let ns = lib.namespace();
@@ -1555,7 +1568,8 @@ fn unwrap_entry_handlers(expr: &mut Expr) -> &mut Expr {
     expr
 }
 
-fn wrap_main_in_slice(statements: &mut [Stmt], runners: &[String]) {
+fn wrap_main_in_slice(statements: &mut Vec<Stmt>, runners: Vec<String>) {
+    let runners = runner_groups::group(statements, runners, "main");
     for stmt in statements {
         if let Stmt::Function { name, body, .. } = stmt
             && name == "main"
@@ -1697,23 +1711,25 @@ fn wrap_in_runners<'a>(
     runners: impl DoubleEndedIterator<Item = &'a String>,
     result: Option<&TypeExpr>,
 ) {
-    for (idx, runner) in runners.rev().enumerate() {
-        let inner = target.clone();
-        let col = 220_000_u32.saturating_add(u32::try_from(idx).unwrap_or(0));
-        *target = Expr::Call {
-            function: Box::new(Expr::Identifier(runner.clone())),
-            arguments: vec![Expr::Lambda {
-                parameters: Vec::new(),
-                return_type: result.cloned(),
-                body: Box::new(inner),
-                position: Some(Position {
-                    line: 1,
-                    column: col,
-                }),
-            }],
-            named_arguments: Vec::new(),
-        };
-    }
+    *target = runners
+        .rev()
+        .enumerate()
+        .fold(target.clone(), |inner, (idx, runner)| {
+            let col = 220_000_u32.saturating_add(u32::try_from(idx).unwrap_or(0));
+            Expr::Call {
+                function: Box::new(Expr::Identifier(runner.clone())),
+                arguments: vec![Expr::Lambda {
+                    parameters: Vec::new(),
+                    return_type: result.cloned(),
+                    body: Box::new(inner),
+                    position: Some(Position {
+                        line: 1,
+                        column: col,
+                    }),
+                }],
+                named_arguments: Vec::new(),
+            }
+        });
 }
 
 /// `name<T>(work: () -> T) -> T = body`: an entry handler runner, which

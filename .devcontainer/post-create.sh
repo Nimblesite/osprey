@@ -34,7 +34,7 @@ source ~/.cargo/env
 rustup default stable
 
 # Toolchain components + npm deps for all sub-projects (vscode-extension,
-# webcompiler, website) — see the root Makefile `setup` target.
+# website) — see the root Makefile `setup` target.
 echo "📦 Running make setup..."
 make setup
 

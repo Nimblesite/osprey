@@ -52,6 +52,7 @@ mod monofn;
 mod pattern;
 mod result;
 mod runtime;
+pub mod sandbox;
 mod show;
 mod stmt;
 mod strings;
@@ -62,13 +63,14 @@ mod testing;
 #[path = "../../testkit.rs"]
 mod testkit;
 mod types;
+pub mod wasm_abi;
 
 pub use arc::{set_gc_mode, set_ownership_check};
 pub use error::Result;
 pub use gpu_kernel::GPU_KERNELS_ENV;
 pub use lower::{
-    compile_direct_wasm, compile_host_program, compile_library, compile_program,
-    compile_program_arith_trace, compile_program_coverage, compile_program_debug,
+    compile_browser_wasm, compile_direct_wasm, compile_host_program, compile_library,
+    compile_program, compile_program_arith_trace, compile_program_coverage, compile_program_debug,
     compile_program_symbolic, compile_wasm_library, compile_wasm_program,
     compile_wasm_program_arith_trace, retained_check, set_reused_check,
 };

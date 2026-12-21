@@ -39,49 +39,40 @@ impl ArmCap {
 /// `cell_vars = {mutable bindings} ∩ {names a handler arm references freely}`.
 /// Implements [EFFECTS-HANDLER-STATE].
 pub(crate) fn captured_mut_vars(body: &Expr) -> HashSet<String> {
-    let mut muts = BTreeSet::new();
-    collect_muts_expr(body, &mut muts);
-    if muts.is_empty() {
-        return HashSet::new();
-    }
-    let mut captured = BTreeSet::new();
-    scan_expr(body, &mut muts, &mut captured);
-    muts.intersection(&captured).cloned().collect()
+    captured_muts_from(vec![AstNode::Expression(body)])
 }
 
 /// As [`captured_mut_vars`] but over the trailing top-level statements that
 /// synthesize `main` when there is no user `main`.
 pub(crate) fn captured_mut_vars_in_stmts(stmts: &[&Stmt]) -> HashSet<String> {
+    captured_muts_from(stmts.iter().map(|s| AstNode::Statement(s)).collect())
+}
+
+fn captured_muts_from(roots: Vec<AstNode<'_>>) -> HashSet<String> {
     let mut muts = BTreeSet::new();
-    for s in stmts {
-        collect_muts_stmt(s, &mut muts);
-    }
+    collect_muts(roots.clone(), &mut muts);
     if muts.is_empty() {
         return HashSet::new();
     }
     let mut captured = BTreeSet::new();
-    for s in stmts {
-        scan_stmt(s, &mut muts, &mut captured);
-    }
+    scan_nodes(roots, &mut muts, &mut captured);
     muts.intersection(&captured).cloned().collect()
 }
 
-/// Linear pre-pass: when a function has no `mut` bindings or assignments,
-/// `captured_mut_vars` is empty without running nested `free_names` walks
-/// over deep multi-shot lambda chains ([MULTI-HANDLE-MANY]).
-fn collect_muts_expr(e: &Expr, muts: &mut BTreeSet<String>) {
-    osprey_ast::with_stack(|| {
-        if matches!(e, Expr::TypeApply { .. }) {
-            return;
+/// Linear iterative pre-pass: when a function has no `mut` bindings or
+/// assignments, `captured_mut_vars` is empty without running nested
+/// `free_names` walks over deep multi-shot lambda chains ([MULTI-HANDLE-MANY]).
+fn collect_muts(mut pending: Vec<AstNode<'_>>, muts: &mut BTreeSet<String>) {
+    while let Some(node) = pending.pop() {
+        match node {
+            AstNode::Expression(Expr::TypeApply { .. }) => {}
+            AstNode::Expression(_) => node.for_each_child(|child| pending.push(child)),
+            AstNode::Statement(s) => push_stmt_mut(s, muts, &mut pending),
         }
-        AstNode::Expression(e).for_each_child(|child| match child {
-            AstNode::Statement(statement) => collect_muts_stmt(statement, muts),
-            AstNode::Expression(expression) => collect_muts_expr(expression, muts),
-        });
-    });
+    }
 }
 
-fn collect_muts_stmt(s: &Stmt, muts: &mut BTreeSet<String>) {
+fn push_stmt_mut<'a>(s: &'a Stmt, muts: &mut BTreeSet<String>, pending: &mut Vec<AstNode<'a>>) {
     match s {
         Stmt::Let {
             name,
@@ -92,67 +83,52 @@ fn collect_muts_stmt(s: &Stmt, muts: &mut BTreeSet<String>) {
             if *mutable {
                 let _ = muts.insert(name.clone());
             }
-            collect_muts_expr(value, muts);
+            pending.push(AstNode::Expression(value));
         }
         Stmt::Assignment { name, value, .. } => {
             let _ = muts.insert(name.clone());
-            collect_muts_expr(value, muts);
+            pending.push(AstNode::Expression(value));
         }
-        Stmt::Expr { value, .. } => collect_muts_expr(value, muts),
+        Stmt::Expr { value, .. } => pending.push(AstNode::Expression(value)),
         _ => {}
     }
 }
 
 // Capture rules stay local; structural child enumeration is shared with the
 // other AST passes so new expression variants have one traversal table.
-pub(super) fn scan_expr(e: &Expr, muts: &mut BTreeSet<String>, captured: &mut BTreeSet<String>) {
-    osprey_ast::with_stack(|| {
-        match e {
-            Expr::Handler { arms, finally, .. } => {
-                for arm in arms {
-                    captured.extend(arm_free_idents(arm));
-                }
-                // A `finally` clause is its own function: what it names is captured.
-                if let Some(cleanup) = finally {
-                    free_idents(cleanup, captured);
+fn scan_nodes(
+    mut pending: Vec<AstNode<'_>>,
+    muts: &mut BTreeSet<String>,
+    captured: &mut BTreeSet<String>,
+) {
+    while let Some(node) = pending.pop() {
+        match node {
+            AstNode::Statement(s) => push_stmt_mut(s, muts, &mut pending),
+            AstNode::Expression(e) => {
+                record_captures(e, captured);
+                if !matches!(e, Expr::TypeApply { .. }) {
+                    node.for_each_child(|child| pending.push(child));
                 }
             }
-            Expr::Lambda {
-                parameters, body, ..
-            } => {
-                captured.extend(crate::closure::free_names(parameters, body));
-            }
-            _ => {}
         }
-        // Preserve this collector's existing exclusion of specialized operands.
-        if matches!(e, Expr::TypeApply { .. }) {
-            return;
-        }
-        AstNode::Expression(e).for_each_child(|child| match child {
-            AstNode::Statement(statement) => scan_stmt(statement, muts, captured),
-            AstNode::Expression(expression) => scan_expr(expression, muts, captured),
-        });
-    });
+    }
 }
 
-pub(super) fn scan_stmt(s: &Stmt, muts: &mut BTreeSet<String>, captured: &mut BTreeSet<String>) {
-    match s {
-        Stmt::Let {
-            name,
-            value,
-            mutable,
-            ..
-        } => {
-            if *mutable {
-                let _ = muts.insert(name.clone());
+fn record_captures(e: &Expr, captured: &mut BTreeSet<String>) {
+    match e {
+        Expr::Handler { arms, finally, .. } => {
+            for arm in arms {
+                captured.extend(arm_free_idents(arm));
             }
-            scan_expr(value, muts, captured);
+            if let Some(cleanup) = finally {
+                free_idents(cleanup, captured);
+            }
         }
-        Stmt::Assignment { name, value, .. } => {
-            let _ = muts.insert(name.clone());
-            scan_expr(value, muts, captured);
+        Expr::Lambda {
+            parameters, body, ..
+        } => {
+            captured.extend(crate::closure::free_names(parameters, body));
         }
-        Stmt::Expr { value, .. } => scan_expr(value, muts, captured),
         _ => {}
     }
 }

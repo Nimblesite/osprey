@@ -56,6 +56,7 @@ pub(crate) fn callee_name(call: &Expr) -> Option<&str> {
     }
 }
 
+#[inline]
 pub(crate) fn with_application<R>(
     cg: &mut Codegen,
     function: &Expr,

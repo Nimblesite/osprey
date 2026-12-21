@@ -26,6 +26,13 @@ pub(super) fn specialize_requirements(
     requirements: &mut Requirements,
     bindings: &HashMap<String, String>,
 ) {
+    if bindings.is_empty()
+        || requirements
+            .iter()
+            .all(|requirement| requirement.arguments.is_empty())
+    {
+        return;
+    }
     *requirements = std::mem::take(requirements)
         .into_iter()
         .map(|mut requirement| {
@@ -45,6 +52,13 @@ fn specialize_answers<A>(
     answers: &mut BTreeMap<Requirement, A>,
     bindings: &HashMap<String, String>,
 ) {
+    if bindings.is_empty()
+        || answers
+            .keys()
+            .all(|requirement| requirement.arguments.is_empty())
+    {
+        return;
+    }
     *answers = std::mem::take(answers)
         .into_iter()
         .map(|(mut requirement, answer)| {
@@ -66,11 +80,22 @@ fn specialize_scope(scope: &mut Scope, bindings: &HashMap<String, String>) {
                 *argument = specialize_argument(argument, bindings);
             }
         }
+        Scope::FieldRow(check) => {
+            for argument in &mut check.constructor.arguments {
+                *argument = specialize_argument(argument, bindings);
+            }
+        }
     }
 }
 
 pub(super) fn specialize_summary(summary: &mut Summary, bindings: &HashMap<String, String>) {
+    if bindings.is_empty() {
+        return;
+    }
     specialize_requirements(&mut summary.required, bindings);
+    if summary.parameter_uses.is_empty() {
+        return;
+    }
     summary.parameter_uses = std::mem::take(&mut summary.parameter_uses)
         .into_iter()
         .map(|mut use_| {
@@ -86,6 +111,9 @@ pub(super) fn specialize_summary(summary: &mut Summary, bindings: &HashMap<Strin
 }
 
 pub(super) fn specialize_value(value: &mut Value, bindings: &HashMap<String, String>) {
+    if bindings.is_empty() {
+        return;
+    }
     if let Some(owner) = &mut value.field_owner {
         for argument in &mut owner.arguments {
             *argument = specialize_argument(argument, bindings);

@@ -9,6 +9,7 @@ use osprey_ast::{MatchArm, SelectOperation};
 impl Checker {
     /// Each operation checks like its plain form, a received value binds at the
     /// channel's element type, and the arms join as a `match`'s do.
+    #[inline(never)]
     pub(crate) fn infer_select(
         &mut self,
         operations: &[SelectOperation],

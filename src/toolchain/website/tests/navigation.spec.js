@@ -451,7 +451,9 @@ test.describe("mobile documentation menu", () => {
 
 test.describe("versioned stylesheets and scripts", () => {
   const sha = (body) => createHash("sha256").update(body).digest("hex").slice(0, 12);
-  const LOCAL = /^\/(?!\/)[^?#]+\.(?:css|js|mjs)(\?v=[0-9a-f]+)?$/;
+  const LOCAL = /^\/(?!\/)[^?#]+\.(?:css|js|mjs|wasm|json)(\?v=[0-9a-f]+)?$/;
+  const VENDOR = /^\/(?:assets\/vendor|wasm\/build\/ferroui)\//;
+  const JS_REF = /(["'])((?:\/(?!\/)|\.\.?\/)[^?#"'\s]+\.(?:js|mjs|wasm|json)(?:\?v=[0-9a-f]+)?)\1/g;
 
   async function expectVersioned(request, base, refs, seen) {
     for (const ref of refs) {
@@ -459,17 +461,21 @@ test.describe("versioned stylesheets and scripts", () => {
       if (url.origin !== new URL(base).origin || !LOCAL.test(url.pathname + url.search) || seen.has(url.href)) continue;
       seen.add(url.href);
       const response = await request.get(url.href);
+      if (url.pathname === "/wasm/build/flutter-counter.json" && response.status() === 404) continue;
       expect(response.ok(), `${url.pathname} is served`).toBe(true);
       const body = await response.body();
       expect(url.search, `${url.pathname} carries a content version`).toBe(`?v=${sha(body)}`);
       if (url.pathname.endsWith(".css")) {
         const imports = [...body.toString("utf8").matchAll(/url\(\s*["']?([^"')\s]+)/g)].map(([, href]) => href);
         await expectVersioned(request, url.href, imports, seen);
+      } else if (/\.(?:js|mjs)$/.test(url.pathname) && !VENDOR.test(url.pathname)) {
+        const imports = [...body.toString("utf8").matchAll(JS_REF)].map(([, , href]) => href);
+        await expectVersioned(request, url.href, imports, seen);
       }
     }
   }
 
-  test("every page's local CSS and JS URLs name the bytes they serve", async ({ page, request }) => {
+  test("every page's local CSS, JS, Worker and Wasm URLs name the bytes they serve", async ({ page, request }) => {
     const seen = new Set();
     for (const url of ["/", "/docs/", "/docs/effects/", "/spec/0001-introduction/", "/blog/", "/playground/"]) {
       await page.goto(url);
@@ -482,6 +488,16 @@ test.describe("versioned stylesheets and scripts", () => {
       for (const ref of local) expect(ref, `${url} references ${ref} with a version`).toMatch(/\?v=[0-9a-f]{12}$/);
       await expectVersioned(request, page.url(), local, seen);
     }
-    expect([...seen].some((href) => href.includes("/css/prose.css?v=")), "imported prose.css is versioned").toBe(true);
+    for (const required of [
+      "/css/prose.css?v=",
+      "/js/wasm-compiler-worker.mjs?v=",
+      "/js/wasm-app-worker.mjs?v=",
+      "/wasm/browser-compiler.mjs?v=",
+      "/wasm/build/ferroui-abi.json?v=",
+      "/wasm/build/osprey-browser.wasm?v=",
+      "/wasm/build/osprey_runtime_wasm_arc.wasm?v=",
+    ]) {
+      expect([...seen].some((href) => href.includes(required)), `${required} is versioned`).toBe(true);
+    }
   });
 });

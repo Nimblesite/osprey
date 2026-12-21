@@ -224,6 +224,31 @@ fn osprey_entry_allocates_and_mutates_dart_objects_through_callbacks() -> std::i
 }
 
 #[test]
+fn many_stores_preserve_callbacks_and_entry_results() -> std::io::Result<()> {
+    use std::fmt::Write as _;
+    let manifest = MANIFEST.replace("entry = \"main.ospml\"\n", "");
+    let entry = format!("{BOUNDARY}{BOUNDARY_MAIN}");
+    let dir = project_with("many-stores", &entry, &manifest);
+    write_file::write(&dir.join("extra.ospml"), SIBLING);
+    write_file::write(&dir.join("notes.ospml"), MENTIONS);
+    let mut library = LIBRARY.replace(
+        "final c = TabController();",
+        "final c = TabController();
+  final a = Cell0(); final b = Cell25();
+  a.value = tab; b.value = a.value;
+  if (b.value != tab) return -100;",
+    );
+    for i in 0..26 {
+        writeln!(library, "class Cell{i} {{ int value = 0; }}").map_err(std::io::Error::other)?;
+    }
+    write_file::write(&dir.join("lib.dart"), &library);
+    for memory in ["gc", "arc"] {
+        runtime_output::assert_run(&run(&dir, memory)?, "4 12 9 -1\n", "many-stores", memory);
+    }
+    std::fs::remove_dir_all(&dir)
+}
+
+#[test]
 fn osprey_entry_decides_what_an_uncaught_dart_exception_means() -> std::io::Result<()> {
     assert_entry_prints(
         "throws",

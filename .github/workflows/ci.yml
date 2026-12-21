@@ -1259,6 +1259,13 @@ jobs:
         uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: 1.100.1
+          targets: wasm32-wasip1
+
+      - name: Cache the browser compiler build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/browser-compiler
+          key: ${{ runner.os }}-browser-compiler-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('src/toolchain/Cargo.lock') }}
 
       - name: Cache cargo registry and target
         if: ${{ needs.build.result != 'success' }}
@@ -1306,11 +1313,14 @@ jobs:
           npx playwright install --with-deps chromium webkit
         working-directory: ./src/toolchain/website
 
+      - uses: ./.github/actions/flosprey-counter
+
       - name: Run end-to-end tests
         run: npm test
         working-directory: ./src/toolchain/website
         env:
           WEBSITE_PREBUILT_COMPILER: ${{ needs.build.result == 'success' && '1' || '' }}
+          FLOSPREY_WEBSITE_ROOT: ${{ github.workspace }}/target/ci-inputs/flosprey
           # The releases page reads the GitHub API; unauthenticated runners hit its rate limit.
           GITHUB_TOKEN: ${{ github.token }}
 
@@ -1335,10 +1345,10 @@ jobs:
   # The showcases that exercise the compiler as a PRODUCT rather than a
   # library: the `osprey test` subcommand over the bank's native suites, a real
   # Chromium against the compiled binary serving its HTTP API, the profiler,
-  # the containerised web compiler and the shared mobile build tools. Osprey Native's
+  # and the shared mobile build tools. Osprey Native's
   # Android host runs in its own CI [REPO-SPLIT].
   test-integration:
-    name: "Tests: integration (profiler, docs export, web compiler)"
+    name: "Tests: integration (profiler, docs export)"
     needs: [changes, build]
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
@@ -1383,24 +1393,6 @@ jobs:
           make src/toolchain/website/node_modules/.package-lock.json
           (cd src/toolchain/website && npx playwright install --with-deps chromium)
           node scripts/ci/verify-docs-html.mjs target/release/osprey
-
-      - name: Test Web Compiler
-        run: |
-          set -euo pipefail
-          cd src/toolchain/webcompiler
-          image="$(docker build --quiet -f Dockerfile ../../..)"
-          cid="$(docker run -d -p 127.0.0.1::3001 \
-            -e NODE_ENV=production -e PORT=3001 \
-            --memory=256m --memory-reservation=256m "$image")"
-          trap 'docker rm -f "$cid" >/dev/null' EXIT
-          address="$(docker port "$cid" 3001/tcp)"
-          export WEB_TEST_URL="http://$address"
-          for _ in $(seq 1 60); do
-            curl -fsS "$WEB_TEST_URL/api" >/dev/null 2>&1 && break
-            sleep 1
-          done
-          curl -fsS "$WEB_TEST_URL/api" >/dev/null
-          bash test.sh
 
   # iOS/macOS device and simulator builds and simulator tests. The iOS parts
   # run on macos-26. Both images are ARM64,

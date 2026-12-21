@@ -41,22 +41,40 @@ pub(super) fn resolved_effect_arguments(checker: &mut Checker) -> Vec<Vec<Type>>
         })
         .collect()
 }
+fn collect_argument_types(
+    checker: &mut Checker,
+    substitutions: &HashMap<usize, HashMap<VarId, Type>>,
+) -> HashMap<Vec<String>, Vec<Type>> {
+    let mut argument_types: HashMap<_, _> = resolved_effect_arguments(checker)
+        .into_iter()
+        .map(|args| (resolved_effect_keys(checker, &args), args))
+        .collect();
+    // Only effect arguments that still contain a type variable can change under a
+    // call-site instantiation; closed and 0-arg effects are already in `argument_types`.
+    let open_arguments: Vec<Vec<Type>> = argument_types
+        .values()
+        .filter(|args| !args.iter().all(type_is_resolved))
+        .cloned()
+        .collect();
+    if !open_arguments.is_empty() {
+        for bindings in substitutions.values() {
+            for args in &open_arguments {
+                let substituted: Vec<_> = args
+                    .iter()
+                    .map(|arg| crate::env::subst_vars(arg, bindings))
+                    .collect();
+                let key = resolved_effect_keys(checker, &substituted);
+                let _ = argument_types.entry(key).or_insert(substituted);
+            }
+        }
+    }
+    argument_types
+}
+
 /// Publish the current inference solution for the closed-program effect proof.
 pub(super) fn effect_instances(checker: &mut Checker) -> crate::effect_rows::Instances {
     let substitutions = resolved_instantiations(checker);
-    let resolved_arguments = resolved_effect_arguments(checker);
-    let argument_types: HashMap<_, _> = resolved_arguments
-        .iter()
-        .cloned()
-        .chain(substitutions.values().flat_map(|bindings| {
-            resolved_arguments.iter().map(move |args| {
-                args.iter()
-                    .map(|arg| crate::env::subst_vars(arg, bindings))
-                    .collect()
-            })
-        }))
-        .map(|args| (resolved_effect_keys(checker, &args), args))
-        .collect();
+    let argument_types = collect_argument_types(checker, &substitutions);
     let perform_tys = checker.perform_tys.clone();
     let perform_actual_tys = checker.perform_actual_tys.clone();
     let handler_tys = checker.handler_tys.clone();
@@ -162,7 +180,9 @@ fn tag_capabilities(checker: &Checker, instances: &mut crate::effect_rows::Insta
 /// Every inferred expression type under the final substitution, so the effect
 /// proof can tell an `int` operator site from a `float` one.
 /// Implements [ARITH-EFFECT-DISCHARGE].
-pub(super) fn resolved_expression_types(checker: &mut Checker) -> HashMap<usize, Type> {
+pub(super) fn resolved_expression_types(
+    checker: &mut Checker,
+) -> crate::fast_hash::FastMap<usize, Type> {
     checker
         .expression_types
         .iter()

@@ -91,6 +91,10 @@ pub(crate) struct Context<'a> {
     pub(crate) stack_pointer: u32,
     /// The global index holding the address of the program's data.
     pub(crate) data_base: u32,
+    /// The function index of the program's first function: after every import and runtime function.
+    pub(crate) program_base: u32,
+    /// `FerroUI`'s C ABI functions the module imports, with their type indices [FERROUI-WASM].
+    pub(crate) hosted: Vec<(String, u32)>,
 }
 
 impl Context<'_> {

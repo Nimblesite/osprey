@@ -1,5 +1,6 @@
 [
   { "from": "/about/", "to": "/", "title": "About Osprey" },
+  { "from": "/wasm/compiler/", "to": "/playground/", "title": "Osprey browser compiler" },
   { "from": "/docs/proof-workbench/", "to": "/docs/proofs/#the-proof-workbench", "title": "Proof Workbench" },
   { "from": "/docs/mathlib-port/", "to": "/docs/proofs/#where-it-stands", "title": "Mathlib port" },
   { "from": "/docs/cpu-or-gpu/", "to": "/docs/apps/#ai-and-machine-learning", "title": "Run the same model on CPU or GPU" },

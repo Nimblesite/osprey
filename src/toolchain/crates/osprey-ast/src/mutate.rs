@@ -14,7 +14,7 @@ use crate::{Expr, InterpolatedPart, NamedArgument, Stmt};
 ///
 /// Only one level deep: a rewriter recurses by calling this again from inside
 /// `visit`, which is what lets it choose pre- or post-order.
-pub fn children_mut(expression: &mut Expr, visit: &mut impl FnMut(&mut Expr)) {
+pub fn children_mut<'a>(expression: &'a mut Expr, visit: &mut impl FnMut(&'a mut Expr)) {
     match expression {
         Expr::InterpolatedStr(parts) => {
             for part in &mut *parts {
@@ -89,10 +89,10 @@ pub fn children_mut(expression: &mut Expr, visit: &mut impl FnMut(&mut Expr)) {
 
 /// Visit every positional and named argument of a call-like form, in source
 /// order.
-fn visit_arguments(
-    arguments: &mut [Expr],
-    named_arguments: &mut [NamedArgument],
-    visit: &mut impl FnMut(&mut Expr),
+fn visit_arguments<'a>(
+    arguments: &'a mut [Expr],
+    named_arguments: &'a mut [NamedArgument],
+    visit: &mut impl FnMut(&'a mut Expr),
 ) {
     for argument in arguments {
         visit(argument);
@@ -104,7 +104,7 @@ fn visit_arguments(
 
 /// The concurrency, block, and effect forms — split out so neither half of the
 /// traversal exceeds one screen.
-fn effect_children_mut(expression: &mut Expr, visit: &mut impl FnMut(&mut Expr)) {
+fn effect_children_mut<'a>(expression: &'a mut Expr, visit: &mut impl FnMut(&'a mut Expr)) {
     match expression {
         Expr::Block {
             statements, value, ..
@@ -165,7 +165,7 @@ fn effect_children_mut(expression: &mut Expr, visit: &mut impl FnMut(&mut Expr))
 }
 
 /// Apply `visit` to every direct child expression of `statement`.
-pub fn statement_children_mut(statement: &mut Stmt, visit: &mut impl FnMut(&mut Expr)) {
+pub fn statement_children_mut<'a>(statement: &'a mut Stmt, visit: &mut impl FnMut(&'a mut Expr)) {
     match statement {
         Stmt::Namespace { body, .. } => {
             for nested in &mut *body {

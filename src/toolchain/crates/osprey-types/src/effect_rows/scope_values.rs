@@ -3,16 +3,30 @@
 //! scope, and the file scope alone holds every top-level value. A copy shares
 //! the layers beneath it and owns only the names bound since.
 
-use super::{BTreeSet, HashMap, Value};
+use super::{BTreeSet, Value};
+use crate::fast_hash::FastMap as HashMap;
 use std::sync::Arc;
 
 /// A value map whose copies share everything bound before they were made.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub(super) struct ScopeValues {
     /// Bindings shared with every copy made after they were frozen.
     shared: Arc<HashMap<String, Value>>,
+    /// True when no shared binding contains an open parameter reference, so
+    /// entering a lambda shifts only `own` and keeps sharing `shared`.
+    shared_closed: bool,
     /// Bindings since: `None` hides a shared name.
     own: HashMap<String, Option<Value>>,
+}
+
+impl Default for ScopeValues {
+    fn default() -> Self {
+        Self {
+            shared: Arc::default(),
+            shared_closed: true,
+            own: HashMap::default(),
+        }
+    }
 }
 
 impl ScopeValues {
@@ -44,17 +58,15 @@ impl ScopeValues {
     }
 
     pub(super) fn insert(&mut self, name: String, value: Value) -> Option<Value> {
-        let previous = self.get(&name).cloned();
-        drop(self.own.insert(name, Some(value)));
-        previous
+        self.own.insert(name, Some(value)).flatten()
     }
 
     pub(super) fn remove(&mut self, name: &str) -> Option<Value> {
-        let previous = self.get(name).cloned();
-        if previous.is_some() {
-            drop(self.own.insert(name.to_owned(), None));
+        if self.shared.contains_key(name) {
+            self.own.insert(name.to_owned(), None).flatten()
+        } else {
+            self.own.remove(name).flatten()
         }
-        previous
     }
 
     #[cfg(test)]
@@ -65,7 +77,7 @@ impl ScopeValues {
     }
 
     /// Join each change into the value already bound, or bind it.
-    pub(super) fn merge(&mut self, changes: HashMap<String, Value>) {
+    pub(super) fn merge(&mut self, changes: super::HashMap<String, Value>) {
         for (name, value) in changes {
             let joined = match self.get(&name) {
                 Some(current) => {
@@ -79,16 +91,27 @@ impl ScopeValues {
         }
     }
 
-    /// Rewrite every bound value; the result shares nothing with its source.
-    pub(super) fn map_values(&mut self, mut rewrite: impl FnMut(&mut Value)) {
+    /// Shift open parameter levels when entering a lambda. Shared closed
+    /// file-scope bindings hold no open parameters, so they stay shared without
+    /// cloning or recording spurious scope reads on every top-level binding.
+    pub(super) fn shift_levels(&mut self, amount: usize) {
+        if self.shared_closed {
+            for value in self.own.values_mut().flatten() {
+                super::shift_value_levels(value, amount, 0);
+            }
+            return;
+        }
         let mut all: HashMap<String, Value> = self
             .entries()
             .map(|(n, v)| (n.clone(), v.clone()))
             .collect();
-        all.values_mut().for_each(&mut rewrite);
+        for value in all.values_mut() {
+            super::shift_value_levels(value, amount, 0);
+        }
         *self = ScopeValues {
             shared: Arc::new(all),
-            own: HashMap::new(),
+            shared_closed: false,
+            own: HashMap::default(),
         };
     }
 
@@ -109,9 +132,13 @@ impl ScopeValues {
                 }
             }
         }
+        let shared_closed = shared
+            .values()
+            .all(|value| !super::provenance::has_open_parameter(value, 0));
         ScopeValues {
             shared: Arc::new(shared),
-            own: HashMap::new(),
+            shared_closed,
+            own: HashMap::default(),
         }
     }
 
@@ -126,6 +153,17 @@ impl ScopeValues {
             .iter()
             .filter(|(n, _)| !self.own.contains_key(*n))
             .inspect(|(n, _)| super::worklist::record_scope_read(n));
+        own.chain(shared)
+    }
+
+    /// Every visible value without recording worklist reads (post-convergence).
+    pub(super) fn values(&self) -> impl Iterator<Item = &Value> {
+        let own = self.own.values().flatten();
+        let shared = self
+            .shared
+            .iter()
+            .filter(|(n, _)| !self.own.contains_key(*n))
+            .map(|(_, v)| v);
         own.chain(shared)
     }
 

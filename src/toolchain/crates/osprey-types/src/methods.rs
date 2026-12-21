@@ -4,7 +4,7 @@
 use osprey_ast::{AstVisitor, Expr, NamedArgument, Position, Program, TypeExpr};
 use std::collections::HashMap;
 
-pub(crate) type Targets = HashMap<usize, Target>;
+pub(crate) type Targets = crate::fast_hash::FastMap<usize, Target>;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Target {
@@ -101,7 +101,7 @@ pub(crate) fn collect(program: &Program, sites: &Targets) -> Targets {
     let mut collector = Collector {
         sites,
         index: 0,
-        targets: HashMap::new(),
+        targets: Targets::default(),
     };
     osprey_ast::walk_program(program, &mut collector);
     collector.targets

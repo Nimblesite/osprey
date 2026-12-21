@@ -93,7 +93,7 @@ fn projected_parameter(index: usize) -> Callable {
     Callable::Parameter {
         level: 0,
         index,
-        projection: vec![Projection::Field("callback".to_owned())],
+        projection: vec![Projection::Field("callback".into())],
     }
 }
 
@@ -132,7 +132,7 @@ fn projected_alternative_joins_do_not_resort_every_prefix() {
     let ((), comparisons) = measured(&COMPARISONS, || {
         project_callable(
             Some(input),
-            Projection::Field("callback".to_owned()),
+            Projection::Field("callback".into()),
             &mut projected,
         );
     });
@@ -200,7 +200,7 @@ fn projected_joins_preserve_each_overflow_and_later_branches() {
     let mut projected = Some(Value::from_callable(base));
     project_callable(
         Some(input),
-        Projection::Field("callback".to_owned()),
+        Projection::Field("callback".into()),
         &mut projected,
     );
     assert_eq!(projected, Some(Value::from_callable(expected)));
@@ -449,7 +449,7 @@ fn field_deep(field: &str) -> Callable {
     Callable::Parameter {
         level: 0,
         index: 0,
-        projection: vec![Projection::Field(field.to_owned()), Projection::Deep],
+        projection: vec![Projection::Field(field.into()), Projection::Deep],
     }
 }
 

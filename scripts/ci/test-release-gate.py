@@ -41,7 +41,6 @@ JOBS = (
     "publish-marketplace",
     "publish-openvsx",
     "deploy-site",
-    "deploy-webcompiler",
     "packages",
     "smoke",
 )
@@ -49,31 +48,31 @@ ALWAYS_RUN = ("scope", "version", "preflight", "audit")
 
 OK, SKIP, FAIL, CANCEL = "success", "skipped", "failure", "cancelled"
 
-# Each row is label | expected verdict | eleven job outcomes | five scope flags.
+# Each row is label | expected verdict | ten job outcomes | five scope flags.
 # S/K/F/C mean success/skipped/failure/cancelled; 1/0 mean true/false.
 # A cancelled job outside a tag's required set still fails the global sweep.
-ROWS = """full release, every channel published|pass|SSSSSSSSSSS|11110
-full release, Homebrew silently skipped|fail|SSKSSSSSSSS|11110
-full release, a build leg failed|fail|FKKKKKKSKKF|11110
-full release, web compiler deploy failed|fail|SSSSSSSSFSS|11110
-full release, a job was cancelled|fail|SSSCSSSSSSS|11110
-full release, packages silently skipped|fail|SSSSSSSSSKS|11110
-full release, package publish failed|fail|SSSSSSSSSFS|11110
-full release, a smoke test was skipped|fail|SSSSSSSSSSK|11110
-full release, a smoke test failed|fail|SSSSSSSSSSF|11110
-website-only tag, site deployed|pass|KKKKKKKSKKK|00010
-website-only tag, site silently skipped|fail|KKKKKKKKKKK|00010
-website-only tag, an unrequired job was cancelled|fail|CKKKKKKSKKK|00010
-prerelease leaves the live site alone|pass|SSSSSSSKSKK|11111
-prerelease, Open VSX skipped|fail|SSSSSSKKSKK|11111
-vsix-only tag, extension published|pass|SKKKSSSKKKK|01100
-vsix-only tag, Marketplace skipped|fail|SKKKSKSKKKK|01100
-a job that should always run did not|fail|SSSSSSSSSSS|11110
-audit skipped on full release|fail|SSSSSSSSSSS|11110
-audit skipped on website release|fail|KKKKKKKSKKK|00010
-audit skipped on prerelease|fail|SSSSSSSKSKK|11111
-audit skipped on extension release|fail|SKKKSSSKKKK|01100
-audit failed on full release|fail|SSSSSSSSSSS|11110"""
+ROWS = """full release, every channel published|pass|SSSSSSSSSS|11110
+full release, Homebrew silently skipped|fail|SSKSSSSSSS|11110
+full release, a build leg failed|fail|FKKKKKKSKF|11110
+full release, site deploy failed|fail|SSSSSSSFSS|11110
+full release, a job was cancelled|fail|SSSCSSSSSS|11110
+full release, packages silently skipped|fail|SSSSSSSSKS|11110
+full release, package publish failed|fail|SSSSSSSSFS|11110
+full release, a smoke test was skipped|fail|SSSSSSSSSK|11110
+full release, a smoke test failed|fail|SSSSSSSSSF|11110
+website-only tag, site deployed|pass|KKKKKKKSKK|00010
+website-only tag, site silently skipped|fail|KKKKKKKKKK|00010
+website-only tag, an unrequired job was cancelled|fail|CKKKKKKSKK|00010
+prerelease leaves the live site alone|pass|SSSSSSSKKK|11111
+prerelease, Open VSX skipped|fail|SSSSSSKKKK|11111
+vsix-only tag, extension published|pass|SKKKSSSKKK|01100
+vsix-only tag, Marketplace skipped|fail|SKKKSKSKKK|01100
+a job that should always run did not|fail|SSSSSSSSSS|11110
+audit skipped on full release|fail|SSSSSSSSSS|11110
+audit skipped on website release|fail|KKKKKKKSKK|00010
+audit skipped on prerelease|fail|SSSSSSSKKK|11111
+audit skipped on extension release|fail|SKKKSSSKKK|01100
+audit failed on full release|fail|SSSSSSSSSS|11110"""
 
 
 def case(row):

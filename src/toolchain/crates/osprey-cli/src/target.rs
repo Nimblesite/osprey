@@ -23,7 +23,9 @@ pub(crate) mod capability {
     pub(crate) const FOREIGN_CALLS: &str = "foreign-calls";
     pub(crate) const ONE_SHOT_CONTINUATIONS: &str = "one-shot-continuations";
     pub(crate) const LINK_DIRECTIVES: &str = "link-directives";
-    pub(crate) const ALL: [&str; 10] = [
+    /// `FerroUI`'s C ABI (`ferro_*` externs) as imports the page supplies [FERROUI-WASM].
+    pub(crate) const FERROUI_IMPORTS: &str = "ferroui-imports";
+    pub(crate) const ALL: [&str; 11] = [
         FIBERS,
         HTTP,
         WEBSOCKET,
@@ -34,6 +36,7 @@ pub(crate) mod capability {
         FOREIGN_CALLS,
         ONE_SHOT_CONTINUATIONS,
         LINK_DIRECTIVES,
+        FERROUI_IMPORTS,
     ];
 }
 

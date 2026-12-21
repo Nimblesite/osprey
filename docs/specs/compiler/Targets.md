@@ -105,7 +105,7 @@ A project may name its own target in `osprey.toml` as `[target.<name>]`. A profi
 Unsafe mode is a mode of the compiler, not of the language. It exists only for output hooks.
 
 - `[TARGET-UNSAFE-FLAG]` Only the `--unsafe` flag on the compiler command turns it on. No environment variable, manifest key, target profile, source pragma or package can.
-- `[TARGET-UNSAFE-SANDBOX]` `--unsafe` with `--sandbox` is an error ([SECURITY-UNSAFE](0016-SecurityAndSandboxing.md#unsafe-mode-security-unsafe)). The browser compiler and the playground have no unsafe mode.
+- `[TARGET-UNSAFE-SANDBOX]` `--unsafe` with `--sandbox` is an error ([SECURITY-UNSAFE](0016-SecurityAndSandboxing.md#unsafe-mode-security-unsafe)). The browser compiler, which runs the playground, has no unsafe mode.
 - `[TARGET-UNSAFE-SAID]` An unsafe build says so on every run: one line with the number of hooks applied. A safe build of a program that contains hooks prints one warning: `warning: 3 output hooks were not applied because this build is safe. Pass --unsafe to apply them.`
 - `[TARGET-UNSAFE-KEY]` The mode and the content hash of every applied hook are part of every cache key and of the build's evidence.
 

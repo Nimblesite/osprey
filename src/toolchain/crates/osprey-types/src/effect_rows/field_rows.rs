@@ -4,11 +4,10 @@
 //! performs exactly the written row, whatever provenance the stored value kept
 //! on its way there. Implements [EFFECTS-FIELD-ROWS].
 use super::{
-    requirement_name, Analyzer, Callable, CallableEnv, Expr, FieldAssignment, HashMap, Index,
-    KnownCallable, Requirement, Summary, TypeError, Value,
+    Analyzer, Callable, Expr, FieldAssignment, HashMap, Index, KnownCallable, Requirement, Summary,
+    TypeError, Value,
 };
 use osprey_ast::{EffectRef, TypeField, TypeParam};
-use std::collections::BTreeMap;
 
 /// Written field rows keyed by constructor so a projection finds its owner.
 #[derive(Default)]
@@ -22,10 +21,6 @@ pub(super) struct FieldInstance {
     pub(super) name: String,
     pub(super) arguments: Vec<String>,
 }
-
-/// A violated field row, keyed by construction site and field so the last
-/// analysis of each site — the one over converged rows — decides it.
-pub(crate) type FieldRowViolations = BTreeMap<(usize, String, String), TypeError>;
 
 /// Which declaration a record-typed site belongs to. Only a named declaration
 /// owns a written row, so only its row may stand in for lost provenance; an
@@ -73,13 +68,13 @@ impl<'a> FieldRows<'a> {
         }
     }
 
-    fn of(&self, constructor: &str, field: &str) -> Option<&'a [EffectRef]> {
+    pub(super) fn of(&self, constructor: &str, field: &str) -> Option<&'a [EffectRef]> {
         self.declared(constructor, field)
             .and_then(|declared| declared.effects.as_deref())
     }
 
     /// Whether the row bounds a function that may be absent (`Option<fn …>`).
-    fn optional(&self, constructor: &str, field: &str) -> bool {
+    pub(super) fn optional(&self, constructor: &str, field: &str) -> bool {
         self.declared(constructor, field)
             .is_some_and(|declared| declared.ty.trim_start().starts_with("Option<"))
     }
@@ -163,7 +158,7 @@ impl Index<'_> {
 
     /// Every operation the row's effects declare. `None` when an entry names
     /// no declared effect, or a generic one without its instance.
-    fn row_summary(&self, row: &[EffectRef], owner: &FieldInstance) -> Option<Summary> {
+    pub(super) fn row_summary(&self, row: &[EffectRef], owner: &FieldInstance) -> Option<Summary> {
         let parameters = self.field_rows.parameters.get(&owner.name)?;
         if parameters.len() != owner.arguments.len() {
             return None;
@@ -311,7 +306,7 @@ fn holds_function(ty: &crate::ty::Type) -> bool {
 
 /// The function a field holds: the value itself, or the payload of the
 /// `Some` an `Option<fn>` field stores.
-fn present_callable(value: Value) -> Option<Callable> {
+pub(super) fn present_callable(value: Value) -> Option<Callable> {
     if value.callable.is_some() || !value.performed.is_empty() {
         return Analyzer::callable_from_value(value);
     }
@@ -320,7 +315,7 @@ fn present_callable(value: Value) -> Option<Callable> {
 }
 
 /// `Some { value: e }` written out is `e`; anything else is itself.
-fn present_expression(value: &Expr) -> &Expr {
+pub(super) fn present_expression(value: &Expr) -> &Expr {
     match value {
         Expr::TypeConstructor { name, fields, .. } if name == crate::ty::names::SOME => {
             fields.first().map_or(value, |field| &field.value)
@@ -331,7 +326,7 @@ fn present_expression(value: &Expr) -> &Expr {
 
 /// Whether `value` is `None` written out: it holds no function, so it fits
 /// any row.
-fn stores_no_function(value: &Expr) -> bool {
+pub(super) fn stores_no_function(value: &Expr) -> bool {
     matches!(value, Expr::Identifier(name) if name == crate::ty::names::NONE)
 }
 
@@ -484,102 +479,6 @@ impl Analyzer<'_> {
         };
         self.project_field_owner(owner, field, projected)
     }
-
-    /// Hold each function stored in a row-declared field to that row.
-    pub(super) fn check_field_rows(
-        &self,
-        site: usize,
-        constructor: &FieldInstance,
-        fields: &[FieldAssignment],
-        scope: &[String],
-        env: &CallableEnv,
-    ) {
-        for field in fields {
-            let Some(row) = self.index.field_rows.of(&constructor.name, &field.name) else {
-                continue;
-            };
-            let violation = self.field_row_violation(constructor, field, row, scope, env);
-            let key = (
-                site,
-                format!("{}<{}>", constructor.name, constructor.arguments.join(", ")),
-                field.name.clone(),
-            );
-            let mut violations = self.instances.field_row_violations.borrow_mut();
-            drop(match violation {
-                Some(error) => violations.insert(key, error),
-                None => violations.remove(&key),
-            });
-        }
-    }
-
-    fn field_row_violation(
-        &self,
-        constructor: &FieldInstance,
-        field: &FieldAssignment,
-        row: &[EffectRef],
-        scope: &[String],
-        env: &CallableEnv,
-    ) -> Option<TypeError> {
-        if stores_no_function(&field.value) {
-            return None;
-        }
-        let stored = self
-            .value(&field.value, scope, env)
-            .and_then(present_callable)
-            .map(|callee| self.invoke_with_values(callee, &[]));
-        let reason = match stored {
-            None => Some("the stored function's effects cannot be proven".to_owned()),
-            Some(summary) => match self.index.row_summary(row, constructor) {
-                Some(allowed) => outside_row(&summary, &allowed),
-                None => Some("the field's generic effect instance cannot be proven".to_owned()),
-            },
-        }?;
-        // A stored lambda carries its own position; anything else has none.
-        let position = match present_expression(&field.value) {
-            Expr::Lambda { position, .. } => *position,
-            _ => None,
-        };
-        Some(
-            TypeError::new(format!(
-                "The field `{}` of `{}` allows only the effects {}, but {reason}. Store a function that stays within them, or add the effect to the field's type.",
-                field.name,
-                constructor.name,
-                spelled(row)
-            ))
-            .with_pos(position),
-        )
-    }
-}
-
-/// Why `summary` exceeds `row`, or `None` when the row admits it.
-fn outside_row(summary: &Summary, row: &Summary) -> Option<String> {
-    let undeclared: Vec<_> = summary
-        .required
-        .iter()
-        .filter(|requirement| {
-            !row.required.iter().any(|allowed| {
-                allowed.effect == requirement.effect && allowed.arguments == requirement.arguments
-            })
-        })
-        .map(requirement_name)
-        .collect();
-    if !undeclared.is_empty() {
-        return Some(format!(
-            "the stored function performs {}",
-            undeclared.join(", ")
-        ));
-    }
-    if row.required.is_empty() && !summary.runtime_builtins.is_empty() {
-        let builtins: Vec<_> = summary.runtime_builtins.iter().cloned().collect();
-        return Some(format!("the stored function uses {}", builtins.join(", ")));
-    }
-    (!summary.parameter_uses.is_empty() || summary.unresolved_dynamic_call)
-        .then(|| "the stored function calls a function whose effects cannot be proven".to_owned())
-}
-
-fn spelled(row: &[EffectRef]) -> String {
-    let names: Vec<_> = row.iter().map(|effect| effect.name.as_str()).collect();
-    format!("![{}]", names.join(", "))
 }
 
 #[cfg(test)]

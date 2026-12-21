@@ -163,7 +163,7 @@ fn model(
         vec![None; count],
     );
     pass(index, instances, statements, &mut state);
-    let _ = clear_verdicts(&mut state.0, &mut state.1);
+    drop(clear_verdicts(&mut state.0, &mut state.1));
     pass(index, instances, statements, &mut state);
     state
 }
@@ -175,14 +175,14 @@ fn worklist_pass(
     state: &mut SolverState,
 ) {
     let callees = Callees::of(index);
-    converge(
+    drop(converge(
         index,
         &callees,
         instances,
         statements,
         &mut state.0,
         &mut state.1,
-    );
+    ));
 }
 
 // Keep the old all-function Jacobi schedule as the independent reference;
@@ -282,6 +282,13 @@ fn combined_function_models_preserve_real_metadata_and_dependency_reads() {
     for source in [ALIAS_PROGRAM, nested.as_str()] {
         with_program(source, |index, statements| {
             let state = model(index, &seeded_instances(), statements, worklist_pass);
+            assert!(
+                state
+                    .0
+                    .iter()
+                    .any(|row| !row.field_row_violations.is_empty()),
+                "the actual bad field must be refused"
+            );
             let before = seeded_instances();
             let after = before.clone();
             compare_function_transfers(index, statements, &state, &before, &after);

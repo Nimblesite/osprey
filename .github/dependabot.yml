@@ -19,7 +19,6 @@ updates:
   - package-ecosystem: npm
     directories:
       - "/src/toolchain/vscode-extension"
-      - "/src/toolchain/webcompiler"
       - "/src/toolchain/website"
       - "/src/toolchain/tree-sitter-osprey"
       - "/scripts/typescript"
@@ -54,7 +53,6 @@ updates:
   - package-ecosystem: docker
     directories:
       - "/.devcontainer"
-      - "/src/toolchain/webcompiler"
     target-branch: "dependabot-upgrades"
     schedule:
       interval: weekly

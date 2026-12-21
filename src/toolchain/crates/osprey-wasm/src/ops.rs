@@ -237,7 +237,7 @@ impl Body<'_, '_> {
         Ok(())
     }
 
-    fn int_compare(&mut self, pred: &str, ty: &Ty, left: &Val, right: &Val) -> Emit {
+    pub(crate) fn int_compare(&mut self, pred: &str, ty: &Ty, left: &Val, right: &Val) -> Emit {
         let wide = self.val_type(ty)? == ValType::I64;
         if pred.starts_with('s') {
             self.push_signed(left, ty)?;

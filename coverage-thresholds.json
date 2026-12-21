@@ -42,6 +42,10 @@
           "code": 0
         }
       },
+      "osprey-browser": {
+        "language": "rust",
+        "formal_verification_exempt": "WASI command I/O and browser compiler orchestration, exercised by browser-host acceptance tests"
+      },
       "osprey-cli": {
         "threshold": 95,
         "language": "rust",

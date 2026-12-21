@@ -95,6 +95,7 @@ impl Codegen {
     }
 
     /// Caller expressions must not inherit the callee's type substitution.
+    #[inline]
     pub(crate) fn with_caller_types<T>(&mut self, emit: impl FnOnce(&mut Self) -> T) -> T {
         let original = self
             .application_caller

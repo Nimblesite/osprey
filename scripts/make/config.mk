@@ -4,7 +4,7 @@
 # Cross-platform: Linux, macOS, Windows (via GNU Make)
 # Primary language: Rust (src/toolchain/crates/ workspace → the osprey compiler), with a
 # pure-C runtime (src/toolchain/compiler/runtime → lib*_runtime.a, linked by `osprey
-# --run`) and TypeScript sub-projects (vscode-extension, webcompiler, website).
+# --run`) and TypeScript sub-projects (vscode-extension, website).
 # =============================================================================
 
 .PHONY: build test lint fmt clean ci setup run install \
@@ -123,7 +123,6 @@ WEBSITE_NODE_DEPS     = src/toolchain/website/node_modules/.package-lock.json
 # osprey-examples' main, cloned by `make _checkout_examples` [EXAMPLES-CANARY]; EXAMPLES is its examples folder.
 EXAMPLES_ROOT         = target/downstream/osprey-examples
 EXAMPLES              = $(EXAMPLES_ROOT)/src/osprey/examples
-WEBCOMPILER_NODE_DEPS = src/toolchain/webcompiler/node_modules/.package-lock.json
 
 # Build logs and coverage reports live under target/, never in the repo root.
 LOG_DIR      = target/logs
@@ -146,7 +145,7 @@ RUST_LOG     = $(LOG_DIR)/rust-test.log
 # dead code survives in the shipped runtime. -Wunused-macros (in WARN and WASM_CFLAGS)
 # rejects a #define no line of its file uses.
 # EVERY flag here MUST be understood by BOTH clang (macOS/dev) and gcc (Linux
-# CI + the web-compiler Docker builder). clang-only spellings such as
+# CI). clang-only spellings such as
 # -Wmissing-variable-declarations break `make _runtime` under gcc — keep the set
 # to the portable intersection.
 WARN     ?= -Werror -Wall -Wextra -Wunused-macros -Wshadow -Wpointer-arith -Wvla -Wundef -Wredundant-decls -Wcast-qual -Wcast-align -Wold-style-definition -Wbad-function-cast
@@ -264,7 +263,7 @@ endef
 # the WASI random_get host call). Each compiles its non-portable half out under
 # `#ifndef __wasm__`, so adding them unskips file and random programs on wasm32
 # without pretending fork/exec or pthreads exist.
-WASM_RT_SRC  ?= fiber_runtime native_scene native_bridge native_bridge_lifecycle gpu_runtime gpu_lifetime gpu_map_file gpu_elements gpu_host tensor_file tensor_list string_runtime string_runtime_list float_spelling list_runtime list_rebuild map_runtime map_runtime_hamt json_runtime json_text json_codec effects_runtime test_runtime coverage_runtime web_runtime profiler_runtime wasm_builtins_runtime system_runtime file_runtime random_runtime
+WASM_RT_SRC  ?= ffi_runtime fiber_runtime native_scene native_bridge native_bridge_lifecycle gpu_runtime gpu_lifetime gpu_map_file gpu_elements gpu_host tensor_file tensor_list string_runtime string_runtime_list float_spelling list_runtime list_rebuild map_runtime map_runtime_hamt json_runtime json_text json_codec effects_runtime test_runtime coverage_runtime web_runtime profiler_runtime wasm_builtins_runtime system_runtime file_runtime random_runtime
 
 # The ARC twin of that archive, linked by `--memory=arc` — the wasm32 default
 # [WASM-TARGET-MEMORY]. Same unit set with memory_arc.c in place of the malloc

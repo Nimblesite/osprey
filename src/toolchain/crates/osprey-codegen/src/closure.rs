@@ -28,8 +28,8 @@ pub(crate) use environment::{
     aliases, capture, is_alias, of_values, reach, within, within_env, Environment,
 };
 pub(crate) use source::{
-    begin_named_source, begin_source, emit_closure, emit_closure_keyed, forwarding_body,
-    lambda_value, source_parameters,
+    begin_named_source, begin_source, drain_deferred, emit_closure, emit_closure_keyed,
+    forwarding_body, lambda_value, source_parameters, DeferredClosure,
 };
 
 use crate::arc::Held;
@@ -41,6 +41,7 @@ use osprey_ast::{Expr, Parameter, Position};
 
 /// One captured binding: its source name and the parent-scope [`Value`] whose
 /// metadata (Result shape, owner tag) the reload inside the closure must keep.
+#[derive(Clone)]
 pub(crate) struct Capture {
     pub(crate) name: String,
     pub(crate) val: Value,
@@ -408,7 +409,7 @@ fn specialized_named_cell(
     let key = format!("{}|{ty:?}", specialisation_key(name, &sig));
     let mut value = cg.with_file_scope(|cg| {
         emit_closure_keyed(cg, parameters, body, &sig, Some(key), position, Some(name))
-    })?;
+    });
     value.inferred_type = Some(ty);
     Ok(value)
 }

@@ -359,20 +359,13 @@ fn lower_inline_args(
 ) -> Result<Vec<InlineArg>> {
     let declared = cg.prog.param_types(name).map(<[_]>::to_vec);
     cg.with_caller_types(|cg| {
-        pair_args(params, args, named)
-            .into_iter()
-            .enumerate()
-            .map(|(i, (p, a))| {
-                lower_inline_arg(
-                    cg,
-                    name,
-                    callee_body,
-                    p,
-                    a,
-                    declared.as_ref().and_then(|d| d.get(i)),
-                )
-            })
-            .collect()
+        let paired = pair_args(params, args, named);
+        let mut out = Vec::with_capacity(paired.len());
+        for (i, (p, a)) in paired.into_iter().enumerate() {
+            let ty = declared.as_ref().and_then(|d| d.get(i));
+            out.push(lower_inline_arg(cg, name, callee_body, p, a, ty)?);
+        }
+        Ok(out)
     })
 }
 

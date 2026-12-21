@@ -51,7 +51,10 @@ Contract: [the direct emitter](../../specs/compiler/0022-WebAssemblyTarget.md#di
 - [ ] The release build compiles the runtime to WebAssembly once per memory backend and ships it and `wasm-opt` with the compiler [WASM-TARGET-DIRECT-RUNTIME]; nothing compiled is committed ([REPO-NO-ARTIFACTS]).
   - [ ] Ship both modules and `wasm-opt` in the release archives.
 - [ ] After any change to the shared codegen, run the corpus on every target before it merges: native GC, ARC and ownership, `wasm32`, and `wasm32-direct`.
-- [ ] Browser build of the compiler. Check: the playground compiles and runs in the page; then delete the hosted compiler (`src/toolchain/webcompiler/`), its deploy workflow and its spend.
+- [x] Build the compiler for the browser and exercise Osprey ML and Dart in the browser host. [WASM-BROWSER-COMPILER]
+- [x] Compile the Dart Counter app with the Flosprey port of Flutter in the browser host and verify that a tap changes the rendered count. [WASM-BROWSER-COMPILER]
+- [x] Serve the Wasm compiler at `/playground/` and remove the hosted compiler and Fly.io deployment workflow. Verify ML and Dart in Chromium with networking disabled after compiler loading. [WASM-BROWSER-COMPILER]
+  - [x] Run the original install presets in ML, Default and Python and compare their output with the test corpus.
 
 ## Unsafe mode and output hooks [TARGET-HOOK-PLAN]
 

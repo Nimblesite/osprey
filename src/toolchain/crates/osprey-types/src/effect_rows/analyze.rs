@@ -81,28 +81,6 @@ impl Analyzer<'_> {
         self.lambda_body_model(function.body, &function.scope, &mut env)
     }
 
-    /// After the complete effect walk, a known ordinary call has already modeled
-    /// every argument; its proven primitive result contains no callable payload.
-    pub(super) fn known_scalar_call_value(
-        &self,
-        expression: &Expr,
-        scope: &[String],
-        env: &CallableEnv,
-    ) -> Option<Value> {
-        let function = match expression {
-            Expr::Call { function, .. } => function.as_ref(),
-            _ => return None,
-        };
-        match function {
-            Expr::Identifier(_) | Expr::Path(_) | Expr::Lambda { .. } => {}
-            _ => return None,
-        }
-        let value = self.scalar_shape(expression)?;
-        let callee = self.callable(function, scope, env);
-        matches!(callee, Some(Callable::Known(_)))
-            .then(|| self.typed_value(expression, value, None))
-    }
-
     pub(super) fn returned_value(
         &self,
         expression: &Expr,
@@ -141,14 +119,7 @@ impl Analyzer<'_> {
             });
             return (self.finish_expression_summary(body, summary), returned);
         }
-        if let Some((summary, returned)) = self.known_call_model(body, scope, env) {
-            return (summary, Some(returned));
-        }
-        let summary = self.expression(body, scope, env);
-        let returned = self
-            .known_scalar_call_value(body, scope, env)
-            .or_else(|| self.returned_value(body, scope, env));
-        (summary, returned)
+        self.expr_model(body, scope, env)
     }
 
     /// An expression's own requirements: its children's, plus the `Arith`
@@ -226,8 +197,15 @@ impl Analyzer<'_> {
             }
             Expr::TypeConstructor { name, fields, .. } => {
                 let owner = self.construction_owner(expression, name);
-                self.check_field_rows(super::expression_site(expression), &owner, fields, scope, env);
-                self.union_over(fields.iter().map(|field| &field.value), scope, env)
+                let mut out = self.check_field_rows(
+                    super::expression_site(expression),
+                    &owner,
+                    fields,
+                    scope,
+                    env,
+                );
+                out.union(self.union_over(fields.iter().map(|field| &field.value), scope, env));
+                out
             }
             // `record { field: value }` writes the same declared slots a
             // construction does, so it owes the same rows. Its declaration is
@@ -235,18 +213,20 @@ impl Analyzer<'_> {
             // spelled as a binding. An anonymous record names no declaration
             // and so owns no written row.
             Expr::Update { fields, .. } => {
+                let mut out = Summary::default();
                 let owners = self.index.field_rows.has_written_fields(fields)
                     .then(|| self.updated_records(expression));
                 for constructor in owners.into_iter().flatten() {
-                    self.check_field_rows(
+                    out.union(self.check_field_rows(
                         super::expression_site(expression),
                         &constructor,
                         fields,
                         scope,
                         env,
-                    );
+                    ));
                 }
-                self.union_over(fields.iter().map(|field| &field.value), scope, env)
+                out.union(self.union_over(fields.iter().map(|field| &field.value), scope, env));
+                out
             }
             Expr::Object(fields) => {
                 self.union_over(fields.iter().map(|field| &field.value), scope, env)

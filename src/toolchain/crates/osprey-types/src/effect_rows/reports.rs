@@ -40,7 +40,11 @@ pub(super) fn report(instances: &Instances, row: Summary) -> EffectRequirements 
         unresolved_instances,
         operations: operations.into_iter().collect(),
         runtime_builtins: row.runtime_builtins.into_iter().collect(),
-        unresolved_callbacks: row.unresolved_dynamic_call || !row.parameter_uses.is_empty(),
+        unresolved_callbacks: row.unresolved_dynamic_call
+            || row
+                .parameter_uses
+                .iter()
+                .any(|use_| !use_.is_field_row_check()),
     }
 }
 
