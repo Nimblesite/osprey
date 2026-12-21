@@ -371,6 +371,7 @@ impl<'a, 'c> Body<'a, 'c> {
             .map_err(|e| format!("in `{}`: {e}", self.function.name))?;
         self.ins(Ins::Unreachable);
         self.ins(Ins::End);
+        crate::locals::compact(self.function.params.len(), &mut self.extra, &mut self.code)?;
         let mut function = wasm_encoder::Function::new_with_locals_types(self.extra);
         for instruction in &self.code {
             let _ = function.instruction(instruction);
