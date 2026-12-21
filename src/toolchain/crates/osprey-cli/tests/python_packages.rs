@@ -132,6 +132,7 @@ fn run(
         .arg(suite)
         .args(["--run", "--quiet", &backend])
         .env("OSPREY_ARC_DEBUG", "1")
+        .env("OSPREY_BIN", env!("CARGO_BIN_EXE_osprey"))
         .env("OSPREY_TEST_CACHE_DIR", cache);
     let line = format!("osprey {} --run --quiet {backend}", suite.display());
     // Tests in this binary run the same suite and backend at once (the budget
@@ -226,7 +227,7 @@ fn matrix_jobs(suites: &[PathBuf]) -> Vec<(&Path, &str)> {
 }
 
 #[test]
-fn the_package_matrix_runs_all_24_suite_backend_pairs_once() {
+fn the_package_matrix_runs_all_26_suite_backend_pairs_once() {
     let suites = suites();
     let jobs = matrix_jobs(&suites);
     let unique: std::collections::BTreeSet<_> = jobs.iter().copied().collect();
@@ -234,7 +235,7 @@ fn the_package_matrix_runs_all_24_suite_backend_pairs_once() {
     assert!(suites
         .iter()
         .all(|suite| !suite.starts_with(repo().join("src/osprey/examples"))));
-    assert_eq!(jobs.len(), 24, "all 12 packages need both managed backends");
+    assert_eq!(jobs.len(), 26, "all 13 packages need both managed backends");
     assert_eq!(unique.len(), jobs.len(), "duplicate job");
     for suite in &suites {
         for memory in BACKENDS {

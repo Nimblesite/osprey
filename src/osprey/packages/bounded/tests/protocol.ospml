@@ -26,13 +26,13 @@ module Protocol
     (** Run every protocol case once. *)
     export run () =
         where = locate ()
-        match isEmpty where.package
-            true => check ("the suite finds the checker the build produced", "found", where.note)
+        match isEmpty where.scratch
+            true => check ("the suite finds a scratch directory", "found", where.note)
             false => cases where
 
-    cases (where) = match makeDir where.scratch
-        Success _ => asked (where)
-        Error message => check ("the suite can make its scratch directory", "prepared", message)
+    cases (where) = cleanAfter (asked (where), removeTree where.scratch)
+
+    cleanAfter (done, _removed) = done
 
     asked (where) =
         acceptedCases (where)
@@ -155,9 +155,19 @@ module Protocol
             0 => jsonDecode (readFile (where.scratch + "/ast.json") ?: "") ?: JsonNull
             _ => JsonNull
 
-    askText (where, request) = match writeFile (where.scratch + "/request.json", request)
-        Error message => "writeFile: " + message
-        Success _ => ran where
+    askText (where, request) =
+        direct = Checker::answerRequest request
+        match (env "OSPREY_BOUNDED_SUBPROCESS" ?: "") == "1"
+            false => direct
+            true => match isEmpty where.checker
+                true => "missing built checker binary for subprocess parity check: " + where.note
+                false => match writeFile (where.scratch + "/request.json", request)
+                    Error message => "writeFile: " + message
+                    Success _ => verifyParity (direct, ran where)
+
+    verifyParity (direct, subprocess) = match direct == subprocess
+        true => direct
+        false => "subprocess mismatch: direct=" + direct + " subprocess=" + subprocess
 
     ran (where) =
         command = Shell::line (windows (), quote where.checker + " < " + quote (where.scratch + "/request.json") + " > " + quote (where.scratch + "/response.json") + " 2> " + quote (where.scratch + "/stderr.txt"))
@@ -201,6 +211,14 @@ module Protocol
             expect (askText (where, encoded (requestIn ("caller", where, "use.ospml", "ml", source (ExtendedCases::callerGood ()), astIn (where, "use.ospml", source (ExtendedCases::callerGood ())), [ExtendedCases::richImport ()]))), calledAnswer ()))
         test ("cross-module caller refuses imported constant or `@ensures` outside callee bound", \() =>
             expect (askText (where, encoded (requestIn ("caller", where, "use.ospml", "ml", source (ExtendedCases::callerBad ()), astIn (where, "use.ospml", source (ExtendedCases::callerBad ())), [ExtendedCases::richImport ()]))), rejected (ExtendedCases::callerBadExpected ())))
+        test ("overflow, unary negation, precedence, narrowing operators, patterns, and wildcard shadow are all judged cleanly", \() =>
+            ans = ask (where, source (ExtendedCases::edgeCases ()))
+            expect (toString (contains (ans, "\"result\":\"rejected\"") && contains (ans, "argument `-(x + 1)` to `scale` has no bound") && contains (ans, "argument `(x + 1) * 2` to `scale` has no bound") && contains (ans, "argument `x - (y - 1)` to `scale` has no bound") && contains (ans, "argument `Other::mystery` to `scale` has no bound") && contains (ans, "argument `r` to `scale` has no bound") && contains (ans, "[101, 9223372036854775807]") && contains (ans, "[-9223372036854775808, -1]")), "true"))
+        test ("builtin unknown/negative/asymmetric branches and effect control abort/nested handlers are judged cleanly", \() =>
+            ans = ask (where, source (ExtendedCases::builtinAndEffectEdges ()))
+            expect (toString (contains (ans, "\"result\":\"rejected\"") && contains (ans, "`perform Flow.step` passes 1 arguments where its contract bounds 2") && contains (ans, "argument 1 to `Flow.step` has no bound") && !contains (ans, "999")), "true"))
+        test ("cross-module caller resolves aliased, member-aliased, wildcard, and namespace imports", \() =>
+            expect (askText (where, encoded (requestIn ("caller", where, "use.ospml", "ml", source (ExtendedCases::importForms ()), astIn (where, "use.ospml", source (ExtendedCases::importForms ())), [ExtendedCases::richImport ()]))), calledAnswer ()))
 
     smallBound = "    // @bound n in 0..10"
 
@@ -281,31 +299,47 @@ module Protocol
         found from the working directory the suite started in. The runner
         clears the package's `.osprey` first, so the build directory holds the
         one checker this build produced. *)
-    locate () = found [".", "..", "../..", "../../..", "../../../..", "../../../../..", "../../../../../.."]
+    locate () =
+        scratchParent = match env "OSPREY_TEST_CACHE_DIR"
+            Success dir => dir
+            Error _ => tempDir ()
+        scratchBase = claimScratch (scratchParent + "/osprey-bounded-suite", 0)
+        match (env "OSPREY_BOUNDED_SUBPROCESS" ?: "") == "1"
+            false => Where(package = ".", checker = "", scratch = scratchBase, note = "")
+            true => found ([".", "..", "../..", "../../..", "../../../..", "../../../../..", "../../../../../.."], scratchBase)
+
+    claimScratch (prefix, attempt) =
+        dir = prefix + "-" + toString attempt
+        match makeDirExclusive dir
+            Success _ => dir
+            Error _ => match attempt < 1000
+                true => claimScratch (prefix, satAdd (attempt, 1))
+                false => ""
 
     // From each base, the package inside a checkout, then the base itself.
-    found (bases) = match bases
-        [] => Where(package = "", checker = "", scratch = "", note = "no built checker under any candidate package directory")
-        [base, ...rest] => inCheckout (base + "/src/osprey/examples/disciplines/bounded", base, rest)
+    found (bases, scratchBase) = match bases
+        [] => Where(package = "", checker = "", scratch = scratchBase, note = "no built checker under any candidate package directory")
+        [base, ...rest] => inCheckout (base + "/src/osprey/packages/bounded", base, rest, scratchBase)
 
-    inCheckout (package, base, rest) = match builtCheckers package
-        [] => atBase (base, rest)
-        checkers => chosen (package, checkers)
+    inCheckout (package, base, rest, scratchBase) = match builtCheckers package
+        [] => atBase (base, rest, scratchBase)
+        checkers => chosen (package, checkers, scratchBase)
 
-    atBase (base, rest) = match builtCheckers base
-        [] => found rest
-        checkers => chosen (base, checkers)
+    atBase (base, rest, scratchBase) = match builtCheckers base
+        [] => found (rest, scratchBase)
+        checkers => chosen (base, checkers, scratchBase)
 
-    chosen (package, checkers) = match checkers
-        [checker] => packageRoot (package, checker)
-        _ => Where(package = "", checker = "", scratch = "", note = "several built checkers under " + package + ", clear its .osprey: " + join (checkers, ", "))
+    chosen (package, checkers, scratchBase) = match checkers
+        [checker] => Where(package = package, checker = checker, scratch = scratchBase, note = "")
+        _ => Where(package = "", checker = "", scratch = scratchBase, note = "several built checkers under " + package + ", clear its .osprey: " + join (checkers, ", "))
 
-    builtCheckers (package) = match listDir (package + "/.osprey/cache/disciplines/build")
+    builtCheckers (package) =
+        candidates = listConcat (checkersIn (package + "/.osprey/cache/disciplines/build"), checkersIn (package + "/tests/.osprey/cache/disciplines/build"))
+        candidates
+
+    checkersIn (dir) = match listDir dir
         Error _ => []
         Success entries => filterList (entries, \entry => contains (entry, "bounded-"))
-
-    packageRoot (package, checker) =
-        Where(package = package, checker = checker, scratch = package + "/.osprey/cache/bounded-suite", note = "")
 
     quote (text) = Shell::word (windows (), text)
 

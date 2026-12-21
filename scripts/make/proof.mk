@@ -170,12 +170,12 @@ define discipline_refused
 	@$(RM) target/disciplines/$(2)
 	cp -R src/osprey/examples/disciplines/$(2) target/disciplines/$(2)
 	$(RM) target/disciplines/$(2)/expectedoutput target/disciplines/$(2)/.osprey
-	sed 's|"../$(1)"|"../../../src/osprey/examples/disciplines/$(1)"|' src/osprey/examples/disciplines/$(2)/osprey.toml > target/disciplines/$(2)/osprey.toml
+	sed -e 's|"../$(1)"|"../../../src/osprey/examples/disciplines/$(1)"|' -e 's|"../../../packages/$(1)"|"../../../src/osprey/packages/$(1)"|' src/osprey/examples/disciplines/$(2)/osprey.toml > target/disciplines/$(2)/osprey.toml
 	$(4)
 	$(RM) target/disciplines/$(2)/src/*.rejected
 	@./$(BIN) target/disciplines/$(2) --check > target/disciplines/$(2)-refused.txt 2>&1; test $$? -ne 0
 	$(CHECKOUT_RELATIVE) target/disciplines/$(2)-refused.txt | $(DIFF_TEXT) - src/osprey/examples/disciplines/$(2)/$(3)
-	@$(RM) src/osprey/examples/disciplines/$(1)/.osprey src/osprey/examples/disciplines/$(2)/.osprey
+	@$(RM) src/osprey/examples/disciplines/$(1)/.osprey src/osprey/packages/$(1)/.osprey src/osprey/examples/disciplines/$(2)/.osprey
 endef
 
 # One mutation twin of the effects round trip: `sed` expression $(2) on the
@@ -237,9 +237,9 @@ _test_disciplines:
 	$(call discipline_roundtrip,lean,lean_roundtrip,tally.ospml,$(LEAN_TAMPER))
 	@echo "==> [disciplines] bounded: the checker's protocol assertion suite..."
 	@$(RM) target/disciplines/bounded-suite
-	cp -R src/osprey/examples/disciplines/bounded target/disciplines/bounded-suite
-	@$(RM) target/disciplines/bounded-suite/.osprey
-	@cd target/disciplines/bounded-suite && OSPREY_BIN="$(abspath $(BIN))" $(abspath $(BIN)) test . --memory=gc 2>/dev/null > ../bounded-suite.txt; status=$$?; tail -2 ../bounded-suite.txt; exit $$status
+	cp -R src/osprey/packages/bounded target/disciplines/bounded-suite
+	@$(RM) target/disciplines/bounded-suite/.osprey target/disciplines/bounded-suite/tests/.osprey
+	@cd target/disciplines/bounded-suite && OSPREY_BOUNDED_SUBPROCESS=1 OSPREY_BIN="$(abspath $(BIN))" $(abspath $(BIN)) test tests --memory=gc 2>/dev/null > ../bounded-suite.txt; status=$$?; tail -2 ../bounded-suite.txt; exit $$status
 	grep -q "failed=0" target/disciplines/bounded-suite.txt
 	$(MAKE) _test_disciplines_passthrough
 

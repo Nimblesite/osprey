@@ -23,6 +23,10 @@ module Checker
         `@bound`/`@ensures`/constants of every exported module promised to callers. *)
     export run () = served (inspect, \request => writeFacts request)
 
+    (** Answer one JSON request line of the checker protocol in-process,
+        matching the standalone checker binary byte for byte. *)
+    export answerRequest line = try (answer (line, inspect, writeFacts)) ?: "arithmetic fault"
+
     writeFacts (request) =
         readings = Annotations::collect request
         contracts = Contracts::collect (request.tree, readings.notes)

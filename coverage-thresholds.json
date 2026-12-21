@@ -664,6 +664,15 @@
           "ir": 0,
           "ir_proved": []
         }
+      },
+      "bounded": {
+        "threshold": 92.0,
+        "language": "osprey",
+        "formal_verification": {
+          "code": 0,
+          "ir": 0,
+          "ir_proved": []
+        }
       }
     },
     "ferroui": {

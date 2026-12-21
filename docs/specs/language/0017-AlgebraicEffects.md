@@ -682,7 +682,7 @@ export effect Ledger
 - A handler arm may rely on `@requires` for its parameters and must keep `@ensures` in whatever answers the performer: the arm's own value, or the argument of each `resume`. An arm of a `control abort` operation answers the whole region ([MULTI-DECL]), so `@ensures` does not hold it.
 - A discipline that promises a result for an exported effect guards it: only a module checked by that discipline may install a handler for it, `handle E as cap` included ([VERIFY-EFFECTS-ANYWHERE](0058-ContractsAndVerifiedCode.md), [TYPES-DISCIPLINE-PROTOCOL-GUARD](0050-TypeDisciplines.md)). Performing a guarded effect is unrestricted.
 
-The reference implementation is the interval discipline `bounded` (`src/osprey/examples/disciplines/bounded/`, round trip in `bounded_effects_roundtrip/`).
+The reference implementation is the interval discipline `bounded` (`src/osprey/packages/bounded/`, round trip in `bounded_effects_roundtrip/`).
 
 ## Compatibility — [STAGE-COMPAT]
 

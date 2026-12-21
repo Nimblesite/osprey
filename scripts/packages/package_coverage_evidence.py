@@ -14,7 +14,7 @@ from package_coverage_projects import PACKAGES_DIR, declared_roots, gate_entries
 
 GENERATED_DIRS = frozenset({"target", "__pycache__", "node_modules"})
 COMMENT_OR_STRING = re.compile(r'''"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|//[^\n]*|/\*|\(\*''')
-MATCH_ARM = re.compile(r"^\s+(?![/#])(?:[^=\\:\n]+|[A-Z]\w*\s*\([^\\\n]*\))\s*=>")
+MATCH_ARM = re.compile(r"^\s+(?![/#])(?:[^=\\:\n]+|[A-Z]\w*\s*\([^\\\n]*\))\s*=>(?!\])")
 # A TypeScript-flavor arm is a `case "kind":` of a `switch (value.kind)`; its
 # `=>` lines are arrow functions. [FLAVOR-TS-UNIONS]
 TYPESCRIPT_ARM = re.compile(r'^\s+case\s+"')

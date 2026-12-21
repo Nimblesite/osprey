@@ -174,7 +174,7 @@ percent.ospml:9:27: bounded/out-of-range: argument `p` to `scale` is in [0, 150]
 
 ## `@bound` syntax, rebinding, and bounding an index
 
-Every rule of the reference checker is also documented in [`src/osprey/examples/disciplines/bounded/README.md`](https://github.com/Nimblesite/osprey/blob/main/src/osprey/examples/disciplines/bounded/README.md).
+Every rule of the reference checker is also documented in [`src/osprey/packages/bounded/README.md`](https://github.com/Nimblesite/osprey/blob/main/src/osprey/packages/bounded/README.md).
 
 - **Form:** `// @bound param in lo..hi` (or `# @bound param in lo..hi` in Python flavor), placed directly above the function definition.
 - **Endpoints:** both ends are inclusive (`0..100` allows `0` and `100`), must be integer literals, and must satisfy `lo <= hi`.

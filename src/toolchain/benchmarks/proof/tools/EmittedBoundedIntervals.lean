@@ -1,6 +1,6 @@
 /- [VERIFY-KERNEL-ONLY] [IR-LEAN] [GC-ARC-PERCEUS] [FAILURE-EXPLICIT]
    Emitted `--memory=arc` LLVM IR proofs for the shipped `@osprey/bounded`
-   interval arithmetic module (`src/osprey/examples/disciplines/bounded/src/bounds.ospml`)
+   interval arithmetic module (`src/osprey/packages/bounded/src/bounds.ospml`)
    via `src/osprey/examples/proof/safety/bounded_intervals`:
    - `Bounds::literal`, `Bounds::lowest`, `Bounds::highest`, `Bounds::head`
    - `probeCovers` (`Bounds::covers`)

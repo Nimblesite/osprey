@@ -1,7 +1,7 @@
 /- [VERIFY-KERNEL-ONLY] [VERIFY-EFFECTS-CALLER] [VERIFY-EFFECTS-HANDLER]
 Formal soundness proofs for `@osprey/bounded` interval arithmetic and
 interval effect-contract boundaries:
-  - `src/osprey/examples/disciplines/bounded/src/bounds.ospml`:
+  - `src/osprey/packages/bounded/src/bounds.ospml`:
     `literal`, `covers`, `add`, `subtract`, and `multiply` (both the 4-corner
     hull `min4`/`max4` and exact equivalence to `bounds.ospml`'s list-fold
     `numbers`/`absorb`/`lowest`/`highest`/`head` implementation, including

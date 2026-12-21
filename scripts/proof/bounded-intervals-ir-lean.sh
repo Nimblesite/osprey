@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # [VERIFY-KERNEL-ONLY] [VERIFY-EFFECTS-CALLER] [VERIFY-EFFECTS-HANDLER] [IR-LEAN]
 # Prove Osprey's emitted `--memory=arc` LLVM IR for the shipped `@osprey/bounded`
-# interval arithmetic (`src/osprey/examples/disciplines/bounded/src/bounds.ospml`)
+# interval arithmetic (`src/osprey/packages/bounded/src/bounds.ospml`)
 # via `ir_lean`, prove universal algebraic + effect-boundary soundness in
 # `BoundedIntervals.lean`, replay every theorem in Osprey's proof kernel across
 # gc, arc, and wasm32, and verify both live `bounds.ospml` source mutations and
@@ -16,7 +16,7 @@ esac
 out="$root/target/proof/bounded-intervals-ir-lean"
 tools="$root/src/toolchain/benchmarks/proof/tools"
 program="$root/src/osprey/examples/proof/safety/bounded_intervals"
-bounded_src="$root/src/osprey/examples/disciplines/bounded/src"
+bounded_src="$root/src/osprey/packages/bounded/src"
 source "$root/scripts/proof/replay.sh"
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/mutations"

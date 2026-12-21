@@ -1,6 +1,6 @@
 # `@osprey/bounded` — the reference interval discipline
 
-`bounded` is the second reference discipline of [spec 0050](../../../../../docs/specs/language/0050-TypeDisciplines.md#reference-disciplines-types-discipline-reference): a deliberately small checker that reads an integer interval annotation, holds every call site inside the module to it, and erases the module to plain `int`. It is a template, not a product: a real discipline grows from here outside `src/toolchain/crates/`.
+`bounded` is the shipped interval discipline of [spec 0050](../../../../docs/specs/language/0050-TypeDisciplines.md#reference-disciplines-types-discipline-reference): a checker that reads integer interval annotations (`@bound`, `@requires`, `@ensures`), checks every call site across modules and packages by Lean-proved interval arithmetic and branch narrowing, and erases the module to plain `int`.
 
 ```osprey-ml
 // osprey: types=bounded
@@ -45,7 +45,7 @@ Parameters of the callee that carry no bound are not checked, so `scale (50, tot
 
 ## Effect contracts
 
-An effect operation takes the same intervals as comment lines directly above it ([VERIFY-EFFECTS](../../../../../docs/specs/language/0058-ContractsAndVerifiedCode.md)):
+An effect operation takes the same intervals as comment lines directly above it ([VERIFY-EFFECTS](../../../../docs/specs/language/0058-ContractsAndVerifiedCode.md)):
 
 ```osprey-ml
     export effect Ledger
@@ -83,7 +83,7 @@ Any internal failure, such as a request that is not one JSON object, is a reject
 
 ## What it reads, and what it leaves out
 
-The checker reads the module's canonical AST (`module.ast` of the request, [TYPES-DISCIPLINE-PROTOCOL-AST](../../../../../docs/specs/language/0050-TypeDisciplines.md)), never its text: a function is a `Function` node, a call is a `Call` node, and an argument is the expression node the frontend parsed. The comments beside the AST give the annotations, and a `// @bound` comment counts only when it stands alone on its line. A request with no AST is refused with `bounded/internal`.
+The checker reads the module's canonical AST (`module.ast` of the request, [TYPES-DISCIPLINE-PROTOCOL-AST](../../../../docs/specs/language/0050-TypeDisciplines.md)), never its text: a function is a `Function` node, a call is a `Call` node, and an argument is the expression node the frontend parsed. The comments beside the AST give the annotations, and a `// @bound` comment counts only when it stands alone on its line. A request with no AST is refused with `bounded/internal`.
 
 Every use of a bounded function's name is judged:
 
@@ -106,22 +106,23 @@ It still does not:
 
 | Path | What it is |
 | --- | --- |
-| `osprey.toml` | the package, the `[discipline]` table, and this package's own suite project |
-| `src/` | the checker project: one file per module, with `src/main.ospml` the entry |
-| `tests/main.ospml`, `tests/checks.ospml` | the suite entry and the seam assertions, run by `osprey test src/osprey/examples/disciplines/bounded` |
-| `tests/rate.ospml` | a module marked `// osprey: types=bounded` that the suite's own build checks |
-| `tests/protocol.ospml` | the protocol cases: in-range, out-of-range, sum, product, unknown, nested calls, effect contracts and guards, annotation parsing, erasure and the exact JSON answers |
-| `tests/shell.ospml` | the quoting the suite drives the built checker with on every host |
-
-The checker is a project directory because the compiler builds a checker with `<compiler> <checker-directory> --compile`, exactly like any other project: `src/main.ospml` is the entry and each module of the checker lives in its own file under `src/`. Its suite therefore reaches the discipline the same way a user does: `tests/rate.ospml` is checked by the `src/` project during the suite's own build, and `tests/protocol.ospml` drives the checker binary that same build produced, one request per case, holding each answer to a byte-exact golden. It looks for the package beside the working directory the suite was started in, so run the suite from the checkout root or from the package directory. The compiler cannot run a suite inside the checker itself: naming `test` links the TAP reporter, which writes its plan after the response and would break the one-line protocol.
-
-The checker never runs the compiler, so every protocol answer is deterministic. The compiler's signing of the erased module and its `caller` requests are proven end to end by `../bounded_roundtrip` in `_test_disciplines`.
+| `osprey.toml` | the `@osprey/bounded` package and `[discipline]` manifest (`checker = "."`) |
+| `src/` | the interval-checker library modules |
+| `checker/main.ospml` | the standalone checker binary entry point (`Checker::run ()`) |
+| `tests/osprey.toml`, `tests/main.ospml` | the package test suite (`osprey test src/osprey/packages/bounded/tests`) |
+| `tests/rate.ospml` | a module marked `// osprey: types=bounded` checked by the discipline during the suite build |
+| `tests/protocol.ospml`, `tests/extended_cases.ospml` | protocol cases: intervals, Lean-proved builtins, lexical constants, match narrowing, function & effect contracts, cross-module facts, all flavors, and subprocess parity |
+| `tests/shell.ospml` | shell quoting for driving the built checker on POSIX and Windows |
 
 ## Running it
 
 ```bash
-./target/release/osprey test src/osprey/examples/disciplines/bounded
+./target/release/osprey test src/osprey/packages/bounded/tests
 ./target/release/osprey src/osprey/examples/disciplines/bounded_roundtrip --run --memory=gc
 ```
 
-The roundtrip project in `../bounded_roundtrip` is the end-to-end proof: an `hm` entry source links a module the discipline checked, under GC, ARC and wasm32, and an out-of-range variant of the same module is rejected with its golden stderr.
+The roundtrip projects under [`src/osprey/examples/disciplines/bounded_roundtrip`](../../examples/disciplines/bounded_roundtrip) and [`bounded_effects_roundtrip`](../../examples/disciplines/bounded_effects_roundtrip) prove end-to-end compilation under GC, ARC and wasm32, plus refused mutants.
+
+## Origin and license
+
+Licensed under the [MIT license](LICENSE), Copyright (c) 2026 NIMBLESITE PTY LTD, Australia. See [NOTICE.md](NOTICE.md) for attribution.

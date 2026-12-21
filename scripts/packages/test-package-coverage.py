@@ -441,6 +441,12 @@ class Buffer:
         fixture.write_report("demo", {"files": {"src/osprey/packages/demo/src/lib.ospml": {"lines": {"5": 1}}}})
         self.assert_exit(fixture.check(), 0)
 
+    def test_empty_map_literal_is_not_treated_as_a_match_arm(self):
+        source = "collect xs =\n    foldList (xs, [=>], \\(acc, x) => acc)\n"
+        fixture = self.simple_fixture(source=source, relative="src/lib.ospml")
+        fixture.write_report("demo", {"files": {"src/osprey/packages/demo/src/lib.ospml": {"lines": {"1": 1, "2": 1}}}})
+        self.assert_exit(fixture.check(), 0)
+
     def test_failed_collection_invalidates_a_stale_report(self):
         fixture = self.simple_fixture()
         fixture.write_report("demo", own_report("demo", 4, 4))

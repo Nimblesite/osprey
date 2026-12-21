@@ -163,6 +163,6 @@ module Scopes
     export performed (family, operation) = "perform " + family + "." + operation
 
     // Only a use or literal leaves names alone: binding nodes unbind their name.
-    unbound (bounds, node) = match node.kind == "Identifier" || node.kind == "Bool" || isEmpty node.text
+    unbound (bounds, node) = match node.kind == "Identifier" || node.kind == "Bool" || node.kind == "String" || node.kind == "Integer" || node.kind == "Float" || isEmpty node.text
         true => bounds
         false => mapRemove (bounds, node.text)
