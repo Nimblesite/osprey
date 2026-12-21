@@ -1,0 +1,6 @@
+ok 1 - inferred scan helper formats every field like its annotated twin
+ok 2 - inferred scan helper survives a thousand scans that share one list
+ok 3 - inferred comparison helper counts changes for every coverage
+ok 4 - inferred comparison helper survives large stores
+1..4
+# tests=4 passed=4 failed=0 skipped=0

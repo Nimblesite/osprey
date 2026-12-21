@@ -1,0 +1,163 @@
+// #317, #320: helpers whose record parameters are inferred format fields and
+// compare collections exactly as their annotated twins do.
+
+(** One named fact of an evidence record. *)
+type Fact =
+    name : string
+    value : string
+
+(** One observation: eight fields, the seventh a list. *)
+type Evidence =
+    evidenceId : string
+    heading : string
+    summary : string
+    path : string
+    source : string
+    observed : int
+    facts : List<Fact>
+    rule : string
+
+(** A parsed socket line: six strings, a bool, a list and a last string. *)
+type SocketScan =
+    socketPid : string
+    command : string
+    descriptor : string
+    family : string
+    transport : string
+    endpoint : string
+    listening : bool
+    seen : List<Evidence>
+    phase : string
+
+(** How much of a section was collected. *)
+type Coverage = Available | Partial | Missing
+
+(** One collected area with its records. *)
+type Section =
+    area : string
+    coverage : Coverage
+    reason : string
+    records : List<Evidence>
+    collected : int
+
+(** A stored write of one section. *)
+type SliceWrite =
+    key : string
+    item : Section
+
+module Facts
+    (** The value of the first fact called name, or "". *)
+    export get (facts, name) = match listGet (filterList (facts, \f => f.name == name)) 0
+        Success f => f.value
+        Error _ => ""
+
+module Lists
+    (** True when any item satisfies keep. *)
+    export any (items, keep) = length (filterList (items, keep)) > 0
+
+module Pick
+    (** a when chosen, else b. *)
+    export either (chosen, a, b) = match chosen
+        true => a
+        false => b
+
+module Flow
+    (** The stored section for area, when one was written. *)
+    export earlier (writes, area) = match listGet (filterList (writes, \w => w.item.area == area)) 0
+        Success w => Success(value = w.item)
+        Error _ => Error(message = "none")
+
+module History
+    (** The records of current whose id is new or whose summary differs. *)
+    export changes (previous, current) = filterList (current, \c => Lists::any (previous, \p => p.evidenceId == c.evidenceId && p.summary == c.summary) == false)
+
+(** #317: inferred scan parameter, three interpolated fields, then a record. *)
+socket (scan, now) = Evidence(evidenceId = "socket:${scan.socketPid}:${scan.descriptor}:${scan.endpoint}", heading = scan.command, summary = "${scan.transport} ${scan.endpoint} ${scan.phase}", path = scan.endpoint, source = "lsof", observed = now, facts = [Fact(name = "pid", value = scan.socketPid), Fact(name = "listening", value = "${scan.listening}"), Fact(name = "seen", value = "${length scan.seen}")], rule = scan.family)
+
+(** The annotated twin of socket. *)
+socketNominal : (SocketScan, int) -> Evidence
+socketNominal (scan, now) = Evidence(evidenceId = "socket:${scan.socketPid}:${scan.descriptor}:${scan.endpoint}", heading = scan.command, summary = "${scan.transport} ${scan.endpoint} ${scan.phase}", path = scan.endpoint, source = "lsof", observed = now, facts = [Fact(name = "pid", value = scan.socketPid), Fact(name = "listening", value = "${scan.listening}"), Fact(name = "seen", value = "${length scan.seen}")], rule = scan.family)
+
+(** #320: inferred writes and final, a captured row inside nested closures. *)
+changed (writes, final) = match (final.coverage == Available || final.coverage == Partial)
+    false => 0
+    true => match Flow::earlier (writes, final.area)
+        Success item =>
+            previous = Pick::either (final.coverage == Available, item.records, filterList (item.records, \prior => Lists::any (final.records, \current => current.evidenceId == prior.evidenceId)))
+            length (History::changes (previous, final.records))
+        Error _ => 0
+
+(** The annotated twin of changed. *)
+changedNominal : (List<SliceWrite>, Section) -> int
+changedNominal (writes, final) = match (final.coverage == Available || final.coverage == Partial)
+    false => 0
+    true => match Flow::earlier (writes, final.area)
+        Success item =>
+            previous = Pick::either (final.coverage == Available, item.records, filterList (item.records, \prior => Lists::any (final.records, \current => current.evidenceId == prior.evidenceId)))
+            length (History::changes (previous, final.records))
+        Error _ => 0
+
+(** A scan of process pid on port. *)
+scanOf (pid, port, listening, seen) = SocketScan(socketPid = pid, command = "Safari", descriptor = "12", family = "IPv4", transport = "TCP", endpoint = "127.0.0.1:${port}", listening = listening, seen = seen, phase = "LISTEN")
+
+(** An observation with one fact. *)
+observation (id, summary) = Evidence(evidenceId = id, heading = "h-${id}", summary = summary, path = "/p/${id}", source = "test", observed = 20, facts = [Fact(name = "id", value = id)], rule = "r")
+
+(** A section of area holding records. *)
+section (area, coverage, records) = Section(area = area, coverage = coverage, reason = "", records = records, collected = 20)
+
+(** Every field of an evidence record on one line. *)
+show e = "${e.evidenceId}|${e.heading}|${e.summary}|${e.path}|${e.source}|${e.observed}|${length e.facts}|${e.rule}|${Facts::get (e.facts, "pid")}|${Facts::get (e.facts, "listening")}|${Facts::get (e.facts, "seen")}"
+
+test ("inferred scan helper formats every field like its annotated twin", \() =>
+    prior = socket (scanOf ("1", "80", false, []), 1)
+    scan = scanOf ("123", "443", true, [prior, prior])
+    record = socket (scan, 20)
+    expect (record.heading, "Safari")
+    expect (record.evidenceId, "socket:123:12:127.0.0.1:443")
+    expect (record.summary, "TCP 127.0.0.1:443 LISTEN")
+    expect (Facts::get (record.facts, "pid"), "123")
+    expect (Facts::get (record.facts, "listening"), "true")
+    expect (Facts::get (record.facts, "seen"), "2")
+    expect (Facts::get (record.facts, "absent"), "")
+    expect (show record, show (socketNominal (scan, 20)))
+    expect (show prior, "socket:1:12:127.0.0.1:80|Safari|TCP 127.0.0.1:80 LISTEN|127.0.0.1:80|lsof|1|3|IPv4|1|false|0"))
+
+test ("inferred scan helper survives a thousand scans that share one list", \() =>
+    shared = mapList (toList (range (0, 8)), \i => socket (scanOf ("${i}", "8${i}", i % 2 == 0, []), i))
+    records = mapList (toList (range (0, 1000)), \i => socket (scanOf ("${i}", "${i}", i % 3 == 0, shared), i))
+    twins = mapList (toList (range (0, 1000)), \i => socketNominal (scanOf ("${i}", "${i}", i % 3 == 0, shared), i))
+    expect (length records, 1000)
+    expect (length (filterList (records, \r => Facts::get (r.facts, "seen") == "8")), 1000)
+    expect (length (filterList (records, \r => Facts::get (r.facts, "listening") == "true")), 334)
+    expect (join (mapList (records, show), "\n"), join (mapList (twins, show), "\n"))
+    expect ((listGet records 999 ?: observation ("none", "")).evidenceId, "socket:999:12:127.0.0.1:999"))
+
+test ("inferred comparison helper counts changes for every coverage", \() =>
+    a = observation ("a", "one")
+    b = observation ("b", "two")
+    c = observation ("c", "three")
+    stored = [SliceWrite(key = "scan:0:network", item = section ("network", Available, [a])), SliceWrite(key = "scan:1:gatekeeper", item = section ("protection", Available, [a, b, c]))]
+    same = section ("protection", Available, [a, b, c])
+    partial = section ("protection", Partial, [a, observation ("b", "TWO"), observation ("d", "new")])
+    missing = section ("protection", Missing, [a])
+    unknown = section ("elsewhere", Available, [a, b])
+    empty = section ("protection", Partial, [])
+    expect (changed (stored, same), 0)
+    expect (changed (stored, partial), 2)
+    expect (changed (stored, missing), 0)
+    expect (changed (stored, unknown), 0)
+    expect (changed (stored, empty), 0)
+    expect (changed ([], same), 0)
+    expect (changed (stored, section ("network", Available, [b, c])), 2)
+    expect (mapList ([same, partial, missing, unknown, empty], \s => changed (stored, s)), mapList ([same, partial, missing, unknown, empty], \s => changedNominal (stored, s))))
+
+test ("inferred comparison helper survives large stores", \() =>
+    records = mapList (toList (range (0, 200)), \i => observation ("e${i}", "s${i}"))
+    edited = mapList (toList (range (0, 200)), \i => observation ("e${i}", Pick::either (i % 4 == 0, "edited", "s${i}")))
+    stored = mapList (toList (range (0, 50)), \i => SliceWrite(key = "k${i}", item = section ("area${i}", Available, records)))
+    finals = mapList (toList (range (0, 50)), \i => section ("area${i}", Pick::either (i % 2 == 0, Available, Partial), edited))
+    counts = mapList (finals, \s => changed (stored, s))
+    expect (length counts, 50)
+    expect (length (filterList (counts, \n => n == 50)), 50)
+    expect (counts, mapList (finals, \s => changedNominal (stored, s))))
