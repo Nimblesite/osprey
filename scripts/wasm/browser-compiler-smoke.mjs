@@ -7,6 +7,19 @@ import { runModule } from "../../src/osprey/examples/wasm/wasi-shim.mjs";
 const build = process.argv[2];
 const compiler = await WebAssembly.compile(await readFile(join(build, 'osprey-browser.wasm')));
 const runtime = await readFile(join(build, 'osprey_runtime_wasm_arc.wasm'));
+const install = new URL('../../src/osprey/tests/effects/install/install.test.', import.meta.url);
+const expected = await readFile(new URL(install.href + 'osp.expectedoutput'), 'utf8');
+for (const extension of ['ospml', 'osp', 'py']) {
+  const source = await readFile(new URL(install.href + extension), 'utf8');
+  const guest = await compileSource(compiler, runtime, 'main.' + extension, source);
+  assert.equal((await runSource(guest)).trimEnd(), expected.trimEnd(), extension);
+}
+await assert.rejects(
+  compileSource(compiler, runtime, 'main.dart', '// osprey: flavor=python\nprint(42)'),
+  /disagree/,
+);
+console.log('The three playground install examples produced the expected TAP results.');
+
 const examples = [
   ['main.ospml', 'answer () = 40 + 2\nprint (answer ())\n', 'print (missingBrowserFunction 3)\n'],
   ['main.dart', 'int answer() => 40 + 2;\nvoid main() { print(answer()); }\n',
