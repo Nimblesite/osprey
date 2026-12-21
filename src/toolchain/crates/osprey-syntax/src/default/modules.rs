@@ -475,11 +475,9 @@ mod tests {
     fn module_keywords_are_reserved_as_identifiers() {
         for keyword in ["namespace", "signature", "export", "opaque", "state", "as"] {
             let parsed = parse_program(&format!("let {keyword} = 1\n"));
+            let expected = format!("`{keyword}` is reserved for the module system, so it cannot be a name here. Choose another name.");
             assert!(
-                parsed
-                    .errors
-                    .iter()
-                    .any(|error| error.message.contains("reserved for the module system")),
+                parsed.errors.iter().any(|error| error.message == expected),
                 "expected {keyword:?} to be reserved; errors: {:?}",
                 parsed.errors
             );
