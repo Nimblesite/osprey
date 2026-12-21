@@ -28,6 +28,8 @@ mod methods;
 mod model_values;
 mod names;
 mod projections;
+mod shared_set;
+use shared_set::SharedSet;
 mod statements;
 mod substitute;
 mod summary;
@@ -143,7 +145,7 @@ struct Requirement {
     masked: u32,
 }
 
-type Requirements = BTreeSet<Requirement>;
+type Requirements = SharedSet<Requirement>;
 
 /// Mask levels and handler counts saturate here, so recursion under `mask`
 /// still reaches a fixed point. A request masked this deep is never proven
@@ -265,7 +267,7 @@ struct CallArguments {
 struct Summary {
     required: Requirements,
     diverges: bool,
-    runtime_builtins: BTreeSet<String>,
+    runtime_builtins: SharedSet<String>,
     parameter_uses: BTreeSet<ParameterUse>,
     unresolved_dynamic_call: bool,
 }

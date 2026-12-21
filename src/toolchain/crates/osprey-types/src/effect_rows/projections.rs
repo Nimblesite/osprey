@@ -1,8 +1,8 @@
 //! Effect row projections.
 use super::{
     ordered_values, project_callable, project_deep, project_element, project_fiber_value,
-    project_success_value, shift_value_levels, Analyzer, BTreeMap, BTreeSet, CallArguments,
-    Callable, ParameterUse, Projection, Requirement, Requirements, Summary, Value,
+    project_success_value, shift_value_levels, Analyzer, BTreeMap, CallArguments, Callable,
+    ParameterUse, Projection, Requirement, Requirements, Summary, Value,
 };
 
 /// Outcome of walking a projection path in a single pass, combining absence
@@ -388,7 +388,7 @@ impl Analyzer<'_> {
                 projection,
             } => Summary {
                 required: Requirements::new(),
-                runtime_builtins: BTreeSet::new(),
+                runtime_builtins: super::SharedSet::new(),
                 parameter_uses: [ParameterUse {
                     level,
                     index,

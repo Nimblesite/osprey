@@ -470,11 +470,11 @@ fn leaf_test_metadata(owner: super::field_rows::FieldInstance) -> Value {
         field_owner: Some(owner),
         empty_case: Some(super::EmptyCase::Collection),
         unknown_structure: true,
-        performed: BTreeSet::from([required.clone()]),
+        performed: [required.clone()].into_iter().collect(),
         field_names: Some(BTreeSet::from(["child".to_owned()])),
         channel_sites: BTreeSet::from([9]),
         deferred: Summary {
-            required: BTreeSet::from([required]),
+            required: [required].into_iter().collect(),
             unresolved_dynamic_call: true,
             ..Summary::default()
         },

@@ -146,9 +146,9 @@ impl Summary {
     }
 
     pub(super) fn union(&mut self, other: Self) {
-        merge_set(&mut self.required, other.required);
+        self.required.merge(other.required);
         self.diverges |= other.diverges;
-        merge_set(&mut self.runtime_builtins, other.runtime_builtins);
+        self.runtime_builtins.merge(other.runtime_builtins);
         if self.parameter_uses.len() + other.parameter_uses.len() <= MAX_PROVENANCE_NODES {
             merge_set(&mut self.parameter_uses, other.parameter_uses);
         } else {
@@ -200,6 +200,9 @@ impl Summary {
     /// Pass every requirement `answers` matches through one answering
     /// activation: it is discharged unless a mask still skips it.
     fn discharged(mut self, answers: impl Fn(&Requirement) -> u32) -> Self {
+        if !self.required.iter().any(|r| answers(r) > 0) {
+            return self;
+        }
         self.required = std::mem::take(&mut self.required)
             .into_iter()
             .filter_map(|r| match answers(&r) {
@@ -213,15 +216,21 @@ impl Summary {
     /// `mask` over this summary: each request of the masked identity skips one
     /// more answering activation ([EFFECTS-MASK]).
     pub(super) fn masked(mut self, effect: &str, arguments: &[String]) -> Self {
-        self.required = std::mem::take(&mut self.required)
-            .into_iter()
-            .map(|mut r| {
-                if r.effect == effect && r.arguments == arguments {
-                    r.masked = (r.masked + 1).min(MASK_LIMIT);
-                }
-                r
-            })
-            .collect();
+        if self
+            .required
+            .iter()
+            .any(|r| r.effect == effect && r.arguments == arguments)
+        {
+            self.required = std::mem::take(&mut self.required)
+                .into_iter()
+                .map(|mut r| {
+                    if r.effect == effect && r.arguments == arguments {
+                        r.masked = (r.masked + 1).min(MASK_LIMIT);
+                    }
+                    r
+                })
+                .collect();
+        }
         let scope = Scope::Masked {
             effect: effect.to_owned(),
             arguments: arguments.to_vec(),

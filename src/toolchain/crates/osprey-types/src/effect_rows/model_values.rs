@@ -124,7 +124,7 @@ impl Value {
         if let Some(callable) = other.callable {
             merge_callable(&mut self.callable, callable);
         }
-        self.performed.extend(other.performed);
+        self.performed.merge(other.performed);
         self.union_fields(other.fields);
         if let Some(element) = other.element {
             merge_boxed_value(&mut self.element, *element);
