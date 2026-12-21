@@ -5,6 +5,7 @@ import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { extname, join, relative, resolve } from 'node:path';
 import { compileProject } from '../../src/osprey/examples/wasm/browser-compiler.mjs';
 import { runModule } from '../../src/osprey/examples/wasm/wasi-shim.mjs';
+import { assertAppleJscStack } from './jsc-stack-guard.mjs';
 
 // Keep the upstream licenses with the editable sources when the JSON is saved or shared.
 async function notices(checkout, brand) {
@@ -92,5 +93,7 @@ assert.ok(before.includes('0'));
 const after = frame(true, 344, 728);
 assert.ok(after.includes('1'), JSON.stringify(after));
 assert.ok(frame(false, 0, 0).includes('1'), 'the next frame retains the new count');
-await writeFile(join(build, 'flutter-counter.json'), JSON.stringify([manifest, files]));
+const counterJson = JSON.stringify([manifest, files]);
+await writeFile(join(build, 'flutter-counter.json'), counterJson);
+assertAppleJscStack(join(build, 'osprey-browser.wasm'), runtime, 'Flosprey Dart Counter', 'project.json', counterJson);
 console.log(`Compiled the Flosprey Dart Counter to ${wasm.length} bytes. A tap changed the rendered count from 0 to 1.`);

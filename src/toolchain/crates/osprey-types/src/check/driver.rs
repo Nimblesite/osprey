@@ -28,7 +28,7 @@ pub fn effect_check_count() -> usize {
 #[derive(Debug)]
 pub struct CheckedProgram {
     source: Program,
-    source_debug: String,
+    source_floats: Vec<u64>,
     lowered: Program,
     types: crate::info::ProgramTypes,
     source_types: Option<crate::info::ProgramTypes>,
@@ -45,7 +45,7 @@ impl CheckedProgram {
     ) -> Self {
         Self {
             source: osprey_ast::with_stack(|| source.clone()),
-            source_debug: osprey_ast::with_stack(|| format!("{source:?}")),
+            source_floats: program_float_bits(source),
             lowered,
             types,
             source_types,
@@ -132,9 +132,10 @@ impl CheckedProgram {
     #[must_use]
     pub fn matches_source(&self, program: &Program) -> bool {
         osprey_ast::with_stack(|| {
-            // PartialEq equates signed zeros; derived Debug retains their sign
-            // throughout the AST, including literal patterns. NaNs fail PartialEq.
-            self.source == *program && self.source_debug == format!("{program:?}")
+            // PartialEq equates signed zeros; float bit patterns retain their
+            // sign throughout expressions and literal patterns without
+            // recursively Debug-formatting the entire AST. NaNs fail PartialEq.
+            self.source == *program && self.source_floats == program_float_bits(program)
         })
     }
 
@@ -142,6 +143,61 @@ impl CheckedProgram {
     #[must_use]
     pub fn into_parts(self) -> (Program, crate::info::ProgramTypes) {
         (self.lowered, self.types)
+    }
+}
+
+/// Collect the raw IEEE-754 bit pattern of every `Expr::Float` in `program`
+/// (including literal patterns) iteratively so signed zeros stay distinct
+/// without recursing on deep ASTs.
+fn program_float_bits(program: &Program) -> Vec<u64> {
+    let mut out = Vec::new();
+    let mut nodes: Vec<osprey_ast::AstNode<'_>> = program
+        .statements
+        .iter()
+        .rev()
+        .map(osprey_ast::AstNode::Statement)
+        .collect();
+    while let Some(node) = nodes.pop() {
+        if let osprey_ast::AstNode::Expression(expr) = node {
+            match expr {
+                osprey_ast::Expr::Float(value) => out.push(value.to_bits()),
+                osprey_ast::Expr::Match { arms, .. } | osprey_ast::Expr::Select { arms, .. } => {
+                    push_pattern_exprs(arms, &mut nodes);
+                }
+                _ => {}
+            }
+        }
+        let start = nodes.len();
+        node.for_each_child(|child| nodes.push(child));
+        if let Some(children) = nodes.get_mut(start..) {
+            children.reverse();
+        }
+    }
+    out
+}
+
+fn push_pattern_exprs<'a>(
+    arms: &'a [osprey_ast::MatchArm],
+    nodes: &mut Vec<osprey_ast::AstNode<'a>>,
+) {
+    let mut patterns: Vec<&'a osprey_ast::Pattern> =
+        arms.iter().rev().map(|arm| &arm.pattern).collect();
+    while let Some(pattern) = patterns.pop() {
+        match pattern {
+            osprey_ast::Pattern::Literal(expr) => nodes.push(osprey_ast::AstNode::Expression(expr)),
+            osprey_ast::Pattern::Constructor { sub_patterns, .. }
+            | osprey_ast::Pattern::Or(sub_patterns)
+            | osprey_ast::Pattern::List {
+                elements: sub_patterns,
+                ..
+            } => patterns.extend(sub_patterns.iter().rev()),
+            osprey_ast::Pattern::Structural { fields, .. } => {
+                patterns.extend(fields.iter().rev().map(|(_, p)| p));
+            }
+            osprey_ast::Pattern::Wildcard
+            | osprey_ast::Pattern::TypeAnnotated { .. }
+            | osprey_ast::Pattern::Binding(_) => {}
+        }
     }
 }
 

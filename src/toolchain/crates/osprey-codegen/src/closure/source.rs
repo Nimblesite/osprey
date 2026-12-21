@@ -4,10 +4,114 @@ use super::Capture;
 use super::{
     bind_params_from, cell_struct_ty, cell_value, closure_return, reload_captures, spelling,
 };
-use crate::builder::{Codegen, FnSig};
+use crate::builder::{Codegen, FnSig, LambdaDef};
 use crate::error::{CodegenError, Result};
 use crate::llty::{LType, Value};
 use osprey_ast::{Expr, Parameter, Position};
+use std::collections::{HashMap, HashSet};
+
+/// A closure body queued for top-level iterative emission so nested closures
+/// never recurse through `emit_closure_fn` on the host call stack.
+pub(crate) struct DeferredClosure {
+    fn_name: String,
+    cell_ty: String,
+    caps: Vec<Capture>,
+    parameters: Vec<Parameter>,
+    body: Expr,
+    sig: FnSig,
+    position: Option<Position>,
+    source_name: Option<String>,
+    prog: osprey_types::ProgramTypes,
+    application_caller: Option<osprey_types::ProgramTypes>,
+    source_function: Option<String>,
+    ownership_function: String,
+    ownership_position: Option<Position>,
+    fn_ptr_locals: HashMap<String, FnSig>,
+    fn_value_types: HashMap<String, osprey_types::Type>,
+    lambdas: HashMap<String, LambdaDef>,
+    lambda_envs: HashMap<String, super::Environment>,
+    call_aliases: HashMap<String, String>,
+    inlining: HashSet<String>,
+    value_discarded: bool,
+}
+
+impl DeferredClosure {
+    fn capture(
+        cg: &Codegen,
+        fn_name: String,
+        cell_ty: String,
+        caps: &[Capture],
+        definition: &Definition<'_>,
+    ) -> Self {
+        Self {
+            fn_name,
+            cell_ty,
+            caps: caps.to_vec(),
+            parameters: definition.parameters.to_vec(),
+            body: definition.body.clone(),
+            sig: definition.sig.clone(),
+            position: definition.position,
+            source_name: definition.source_name.map(str::to_owned),
+            prog: cg.prog.clone(),
+            application_caller: cg.application_caller.clone(),
+            source_function: cg.source_function.clone(),
+            ownership_function: cg.ownership.function.clone(),
+            ownership_position: cg.ownership.position,
+            fn_ptr_locals: cg.fn_ptr_locals.clone(),
+            fn_value_types: cg.fn_value_types.clone(),
+            lambdas: cg.lambdas.clone(),
+            lambda_envs: cg.lambda_envs.clone(),
+            call_aliases: cg.call_aliases.clone(),
+            inlining: cg.inlining.clone(),
+            value_discarded: cg.value_discarded,
+        }
+    }
+}
+
+/// Emit every queued closure body in FIFO order without nesting host stack
+/// frames across nested lambdas.
+pub(crate) fn drain_deferred(cg: &mut Codegen) -> Result<()> {
+    while let Some(job) = cg.deferred_closures.pop_front() {
+        emit_deferred(cg, job)?;
+    }
+    Ok(())
+}
+
+fn emit_deferred(cg: &mut Codegen, job: DeferredClosure) -> Result<()> {
+    let saved_prog = std::mem::replace(&mut cg.prog, job.prog);
+    let saved_caller = std::mem::replace(&mut cg.application_caller, job.application_caller);
+    let saved_src = std::mem::replace(&mut cg.source_function, job.source_function);
+    let saved_own_fn = std::mem::replace(&mut cg.ownership.function, job.ownership_function);
+    let saved_own_pos = std::mem::replace(&mut cg.ownership.position, job.ownership_position);
+    let saved_fn_ptrs = std::mem::replace(&mut cg.fn_ptr_locals, job.fn_ptr_locals);
+    let saved_fn_types = std::mem::replace(&mut cg.fn_value_types, job.fn_value_types);
+    let saved_lambdas = std::mem::replace(&mut cg.lambdas, job.lambdas);
+    let saved_lambda_envs = std::mem::replace(&mut cg.lambda_envs, job.lambda_envs);
+    let saved_aliases = std::mem::replace(&mut cg.call_aliases, job.call_aliases);
+    let saved_inlining = std::mem::replace(&mut cg.inlining, job.inlining);
+    let saved_discarded = std::mem::replace(&mut cg.value_discarded, job.value_discarded);
+    let definition = Definition {
+        parameters: &job.parameters,
+        body: &job.body,
+        sig: &job.sig,
+        position: job.position,
+        source_name: job.source_name.as_deref(),
+    };
+    let result = emit_closure_fn(cg, &job.fn_name, &job.cell_ty, &job.caps, &definition);
+    cg.value_discarded = saved_discarded;
+    cg.inlining = saved_inlining;
+    cg.call_aliases = saved_aliases;
+    cg.lambda_envs = saved_lambda_envs;
+    cg.lambdas = saved_lambdas;
+    cg.fn_value_types = saved_fn_types;
+    cg.fn_ptr_locals = saved_fn_ptrs;
+    cg.ownership.position = saved_own_pos;
+    cg.ownership.function = saved_own_fn;
+    cg.source_function = saved_src;
+    cg.application_caller = saved_caller;
+    cg.prog = saved_prog;
+    result
+}
 
 /// Build a closure body that forwards its parameters to the supplied callee.
 pub(crate) fn forwarding_body(prefix: &str, arity: usize, callee: Expr) -> (Vec<Parameter>, Expr) {
@@ -50,7 +154,7 @@ pub(crate) fn lambda_value(
 ) -> Result<Value> {
     let ty = lambda_type(cg, position)?;
     let sig = Codegen::fn_value_sig(&cg.prog, &ty).ok_or_else(|| untyped_lambda(cg, position))?;
-    let mut value = emit_closure(cg, parameters, body, &sig, position)?;
+    let mut value = emit_closure(cg, parameters, body, &sig, position);
     value.inferred_type = Some(ty);
     Ok(value)
 }
@@ -102,7 +206,7 @@ pub(crate) fn emit_closure(
     body: &Expr,
     sig: &FnSig,
     position: Option<Position>,
-) -> Result<Value> {
+) -> Value {
     emit_closure_keyed(cg, parameters, body, sig, None, position, None)
 }
 
@@ -124,7 +228,7 @@ pub(crate) fn emit_closure_keyed(
     key: Option<String>,
     position: Option<Position>,
     source_name: Option<&str>,
-) -> Result<Value> {
+) -> Value {
     let definition = Definition {
         parameters,
         body,
@@ -135,11 +239,7 @@ pub(crate) fn emit_closure_keyed(
     owned_closure(cg, &definition, key)
 }
 
-fn owned_closure(
-    cg: &mut Codegen,
-    definition: &Definition<'_>,
-    key: Option<String>,
-) -> Result<Value> {
+fn owned_closure(cg: &mut Codegen, definition: &Definition<'_>, key: Option<String>) -> Value {
     let caps = closure_captures(cg, definition.parameters, definition.body);
     let key = key.filter(|_| caps.is_empty());
     let lends = !caps.is_empty() && crate::arc::lends(cg, definition.position);
@@ -153,7 +253,7 @@ fn owned_closure(
         crate::arc::allow_lent_captures(cg);
         let fresh = emit_fresh_closure(cg, &caps, definition, key);
         crate::arc::set_lending(cg, false);
-        fresh?
+        fresh
     };
     // A cell that could not take a capture holds it lent
     // [MEM-OWNERSHIP-STATIC-CLOSURES].
@@ -164,7 +264,7 @@ fn owned_closure(
     if lends {
         crate::arc::mark_lent(cg, &v);
     }
-    Ok(v)
+    v
 }
 
 /// Lower a brand-new closure body and cell, registering the cell under `key`
@@ -174,15 +274,21 @@ fn emit_fresh_closure(
     caps: &[Capture],
     definition: &Definition<'_>,
     key: Option<String>,
-) -> Result<Value> {
+) -> Value {
     let id = cg.next_lambda_id();
     let fn_name = format!("__closure_fn_{id}");
     let cell_ty = cell_struct_ty(caps);
-    emit_closure_fn(cg, &fn_name, &cell_ty, caps, definition)?;
     if let Some(k) = key {
         drop(cg.fnval_cells.insert(k, format!("@__closure_cell_{id}")));
     }
-    Ok(cell_value(cg, id, &fn_name, &cell_ty, caps, definition.sig))
+    cg.deferred_closures.push_back(DeferredClosure::capture(
+        cg,
+        fn_name.clone(),
+        cell_ty.clone(),
+        caps,
+        definition,
+    ));
+    cell_value(cg, id, &fn_name, &cell_ty, caps, definition.sig)
 }
 
 /// Emit the lifted closure function: `define {ret} @{fn_name}(i8* %__env, …)`,

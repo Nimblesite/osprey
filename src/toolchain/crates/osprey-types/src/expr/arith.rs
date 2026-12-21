@@ -63,6 +63,7 @@ impl Checker {
         erased
     }
 
+    #[inline(never)]
     pub(super) fn infer_binary(
         &mut self,
         op: &str,

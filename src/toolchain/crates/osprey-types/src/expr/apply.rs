@@ -12,6 +12,7 @@ use crate::unify::unify;
 use osprey_ast::Expr;
 
 impl Checker {
+    #[inline]
     pub(super) fn infer_checked(&mut self, argument: &Expr, param: &Type, env: &TypeEnv) -> Type {
         match argument {
             Expr::Lambda {
@@ -219,6 +220,7 @@ impl Checker {
     /// `target[index]`. A target no use has typed yet keeps the read as a
     /// relation, so a parameter indexed in a generic helper takes its
     /// container's own result at each call. Implements [BUILTIN-LIST-GET].
+    #[inline(never)]
     pub(super) fn infer_index(&mut self, target: &Expr, index: &Expr, env: &TypeEnv) -> Type {
         let tt = self.infer_expr(target, env);
         let it = self.infer_expr(index, env);

@@ -55,10 +55,13 @@ pub fn elaborate(program: &Program) -> Cow<'_, Program> {
         .iter()
         .for_each(|statement| declarations.collect(statement));
     let mut elaborated = program.clone();
-    for statement in &mut elaborated.statements {
-        declarations.statement(statement);
-    }
+    declarations.elaborate_statements(&mut elaborated.statements);
     Cow::Owned(elaborated)
+}
+
+enum Work<'a> {
+    Stmt(&'a mut Stmt),
+    Expr(&'a mut Expr, Option<Expected>),
 }
 
 fn has_object_literal(program: &Program) -> bool {
@@ -133,53 +136,68 @@ impl Declarations {
         }
     }
 
-    fn statement(&self, statement: &mut Stmt) {
+    fn elaborate_statements(&self, statements: &mut [Stmt]) {
+        let mut work: Vec<_> = statements.iter_mut().rev().map(Work::Stmt).collect();
+        while let Some(item) = work.pop() {
+            match item {
+                Work::Stmt(statement) => self.push_statement(statement, &mut work),
+                Work::Expr(expression, expected) => self.step_expr(expression, expected, &mut work),
+            }
+        }
+    }
+
+    fn push_statement<'a>(&self, statement: &'a mut Stmt, work: &mut Vec<Work<'a>>) {
         match statement {
             Stmt::Namespace { body, .. } => {
-                for nested in body {
-                    self.statement(nested);
+                for nested in body.iter_mut().rev() {
+                    work.push(Work::Stmt(nested));
                 }
             }
             Stmt::Module { body, .. } => {
-                for item in body {
-                    self.statement(&mut item.declaration);
+                for item in body.iter_mut().rev() {
+                    work.push(Work::Stmt(&mut item.declaration));
                 }
             }
             Stmt::Let {
                 ty: Some(ty),
                 value,
                 ..
-            } => {
-                let expected = self.expected(ty);
-                self.expr(value, expected.as_ref());
-            }
+            } => work.push(Work::Expr(value, self.expected(ty))),
             Stmt::Function {
                 return_type: Some(ty),
                 body,
                 ..
-            } => {
-                let expected = self.expected(ty);
-                self.expr(body, expected.as_ref());
+            } => work.push(Work::Expr(body, self.expected(ty))),
+            other => {
+                let start = work.len();
+                statement_children_mut(other, &mut |child| work.push(Work::Expr(child, None)));
+                if let Some(slice) = work.get_mut(start..) {
+                    slice.reverse();
+                }
             }
-            other => statement_children_mut(other, &mut |child| self.expr(child, None)),
         }
     }
 
-    fn expr(&self, expression: &mut Expr, expected: Option<&Expected>) {
+    fn step_expr<'a>(
+        &self,
+        expression: &'a mut Expr,
+        expected: Option<Expected>,
+        work: &mut Vec<Work<'a>>,
+    ) {
         match (expression, expected) {
             (literal @ Expr::Object(_), Some(Expected::Record(name, arguments))) => {
-                if let Some(fields) = self.matching(literal, name) {
+                if let Some(fields) = self.matching(literal, &name) {
                     *literal = Expr::TypeConstructor {
-                        name: name.clone(),
-                        type_args: arguments.clone(),
+                        name,
+                        type_args: arguments,
                         fields,
                     };
                 }
-                self.expr_children(literal);
+                self.push_expr_children(literal, work);
             }
             (Expr::List(values, _), Some(Expected::List(element))) => {
-                for value in values.iter_mut() {
-                    self.expr(value, Some(element));
+                for value in values.iter_mut().rev() {
+                    work.push(Work::Expr(value, Some((*element).clone())));
                 }
             }
             (
@@ -188,18 +206,18 @@ impl Declarations {
                 },
                 expected,
             ) => {
-                for statement in statements.iter_mut() {
-                    self.statement(statement);
-                }
                 if let Some(value) = value {
-                    self.expr(value, expected);
+                    work.push(Work::Expr(value, expected));
+                }
+                for statement in statements.iter_mut().rev() {
+                    work.push(Work::Stmt(statement));
                 }
             }
             (Expr::Match { value, arms }, expected) => {
-                self.expr(value, None);
-                for arm in arms.iter_mut() {
-                    self.expr(&mut arm.body, expected);
+                for arm in arms.iter_mut().rev() {
+                    work.push(Work::Expr(&mut arm.body, expected.clone()));
                 }
+                work.push(Work::Expr(value, None));
             }
             (
                 Expr::Lambda {
@@ -208,25 +226,22 @@ impl Declarations {
                     ..
                 },
                 _,
-            ) => {
-                let expected = self.expected(ty);
-                self.expr(body, expected.as_ref());
-            }
-            (other, _) => self.expr_children(other),
+            ) => work.push(Work::Expr(body, self.expected(ty))),
+            (other, _) => self.push_expr_children(other, work),
         }
     }
 
-    /// Recurse with the contexts a node itself declares: a record
+    /// Push children with the contexts a node itself declares: a record
     /// constructor's field types and a call's parameter types.
-    fn expr_children(&self, expression: &mut Expr) {
+    fn push_expr_children<'a>(&self, expression: &'a mut Expr, work: &mut Vec<Work<'a>>) {
         match expression {
             Expr::TypeConstructor { name, fields, .. } => {
                 let declared = self.records.get(name.as_str());
-                for field in fields {
+                for field in fields.iter_mut().rev() {
                     let expected = declared
                         .and_then(|declared| declared.get(&field.name))
                         .and_then(|ty| self.expected_text(ty));
-                    self.expr(&mut field.value, expected.as_ref());
+                    work.push(Work::Expr(&mut field.value, expected));
                 }
             }
             Expr::Call {
@@ -238,19 +253,25 @@ impl Declarations {
                     Expr::Identifier(name) => self.parameters.get(name).cloned().flatten(),
                     _ => None,
                 };
-                self.expr(function, None);
-                for (index, argument) in arguments.iter_mut().enumerate() {
+                for named in named_arguments.iter_mut().rev() {
+                    work.push(Work::Expr(&mut named.value, None));
+                }
+                for (index, argument) in arguments.iter_mut().enumerate().rev() {
                     let expected = declared
                         .as_ref()
                         .and_then(|types| types.get(index).cloned().flatten())
                         .and_then(|ty| self.expected(&ty));
-                    self.expr(argument, expected.as_ref());
+                    work.push(Work::Expr(argument, expected));
                 }
-                for named in named_arguments.iter_mut() {
-                    self.expr(&mut named.value, None);
+                work.push(Work::Expr(function, None));
+            }
+            other => {
+                let start = work.len();
+                children_mut(other, &mut |child| work.push(Work::Expr(child, None)));
+                if let Some(slice) = work.get_mut(start..) {
+                    slice.reverse();
                 }
             }
-            other => children_mut(other, &mut |child| self.expr(child, None)),
         }
     }
 

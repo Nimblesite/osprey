@@ -55,7 +55,7 @@ fn open_builtin_cell(cg: &mut Codegen, name: &str, ty: osprey_types::Type) -> Re
         crate::closure::forwarding_body("value", arity, Expr::Identifier(name.into()));
     let key = crate::closure::specialisation_key(name, &sig);
     let mut value =
-        crate::closure::emit_closure_keyed(cg, &parameters, &body, &sig, Some(key), None, None)?;
+        crate::closure::emit_closure_keyed(cg, &parameters, &body, &sig, Some(key), None, None);
     value.inferred_type = Some(ty);
     Ok(value)
 }

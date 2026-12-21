@@ -3,6 +3,7 @@ import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { compileProject, compileSource, runSource } from '../../src/osprey/examples/wasm/browser-compiler.mjs';
 import { runModule } from "../../src/osprey/examples/wasm/wasi-shim.mjs";
+import { assertAppleJscStack } from './jsc-stack-guard.mjs';
 
 const build = process.argv[2];
 const compiler = await WebAssembly.compile(await readFile(join(build, 'osprey-browser.wasm')));
@@ -151,5 +152,7 @@ assert.ok(WebAssembly.Module.imports(linkedCounter).some(
   item => item.module === 'ferroui' && item.name === 'ferro_frame_dispatcher',
 ));
 assert.ok(WebAssembly.Module.exports(linkedCounter).some(item => item.name === 'osprey_web_dispatch'));
-await writeFile(join(build, 'ferroui-counter.json'), JSON.stringify([ferroManifest, ferroSources]));
+const ferroJson = JSON.stringify([ferroManifest, ferroSources]);
+await writeFile(join(build, 'ferroui-counter.json'), ferroJson);
+assertAppleJscStack(join(build, 'osprey-browser.wasm'), runtime, 'FerroUI Counter', 'project.json', ferroJson);
 console.log('The browser compiler built the interactive FerroUI Counter and linked its event boundary.');

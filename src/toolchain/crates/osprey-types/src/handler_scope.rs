@@ -16,6 +16,7 @@ impl Checker {
     /// Dispatch the effect expression forms (split out of [`Self::infer_expr`]
     /// to keep its match within budget). Each resolves its target first: an
     /// effect declaration or a capability ([EFFECTS-INSTANCE]).
+    #[inline(never)]
     pub(crate) fn infer_effect_expr(&mut self, e: &Expr, env: &TypeEnv) -> Type {
         match e {
             Expr::Perform {
@@ -151,6 +152,7 @@ impl Checker {
     /// The capability `handle E as cap` binds is a fresh identity typed
     /// `Capability<E, #line:col>`: the site makes two unrelated capabilities
     /// distinct types, so they never unify. Implements [EFFECTS-INSTANCE].
+    #[inline(never)]
     pub(crate) fn infer_instance(&mut self, effect: &str, position: Option<Position>) -> Type {
         let undeclared = || {
             Type::con(

@@ -297,6 +297,9 @@ pub(crate) struct Codegen {
     /// Headers of the loops being emitted, outermost first.
     open_loops: Vec<String>,
     pub(crate) tail: crate::tco::TailState,
+    /// Closure bodies queued for iterative emission so deeply nested closures
+    /// lower in O(1) host stack depth (fits iOS `WebKit`'s 512 KB Worker stack).
+    pub(crate) deferred_closures: std::collections::VecDeque<crate::closure::DeferredClosure>,
 }
 
 #[derive(Clone)]
@@ -462,6 +465,7 @@ impl Codegen {
             seq_fns: HashMap::new(),
             open_loops: Vec::new(),
             tail: crate::tco::TailState::default(),
+            deferred_closures: std::collections::VecDeque::new(),
         }
     }
 }

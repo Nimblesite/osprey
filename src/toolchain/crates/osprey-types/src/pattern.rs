@@ -59,6 +59,7 @@ impl Checker {
         }
     }
 
+    #[inline(never)]
     pub(crate) fn infer_match(&mut self, value: &Expr, arms: &[MatchArm], env: &TypeEnv) -> Type {
         let found = self.infer_expr(value, env);
         let disc = self.condition_type(value, arms, found);

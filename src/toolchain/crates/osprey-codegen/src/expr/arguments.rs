@@ -375,7 +375,9 @@ pub(super) fn eval_arg(
             if ffi {
                 crate::closure::raw_callback_lambda(cg, parameters, body, sig, *position, None)
             } else {
-                crate::closure::emit_closure(cg, parameters, body, sig, *position)
+                Ok(crate::closure::emit_closure(
+                    cg, parameters, body, sig, *position,
+                ))
             }
         }
         (Expr::Identifier(n), Some(sig)) if ffi || cg.lookup(n).is_none() => {
@@ -386,7 +388,9 @@ pub(super) fn eval_arg(
                     if ffi {
                         crate::closure::raw_callback_lambda(cg, &params, &body, sig, position, None)
                     } else {
-                        crate::closure::emit_closure(cg, &params, &body, sig, position)
+                        Ok(crate::closure::emit_closure(
+                            cg, &params, &body, sig, position,
+                        ))
                     }
                 });
             }
@@ -418,7 +422,7 @@ pub(super) fn eval_arg(
                             // share the cell. Distinct ABIs still get distinct bodies —
                             // that is what specialising means.
                             let key = crate::closure::specialisation_key(&target, sig);
-                            crate::closure::emit_closure_keyed(
+                            Ok(crate::closure::emit_closure_keyed(
                                 cg,
                                 &params,
                                 &body,
@@ -426,7 +430,7 @@ pub(super) fn eval_arg(
                                 Some(key),
                                 position,
                                 Some(&target),
-                            )
+                            ))
                         }
                     })
                 });

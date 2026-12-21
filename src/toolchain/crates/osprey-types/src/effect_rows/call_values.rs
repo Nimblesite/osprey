@@ -133,6 +133,7 @@ impl Analyzer<'_> {
         }
     }
 
+    #[inline]
     pub(super) fn call_arguments(
         &self,
         arguments: ExprArgs<'_>,
@@ -140,20 +141,20 @@ impl Analyzer<'_> {
         scope: &[String],
         env: &CallableEnv,
     ) -> CallArguments {
+        let mut positional = Vec::new();
+        for argument in arguments.iter() {
+            positional.push(self.argument_value(argument, scope, env));
+        }
+        let mut named_values = Vec::with_capacity(named.len());
+        for argument in named {
+            named_values.push((
+                argument.name.clone(),
+                self.argument_value(&argument.value, scope, env),
+            ));
+        }
         CallArguments {
-            positional: arguments
-                .iter()
-                .map(|argument| self.argument_value(argument, scope, env))
-                .collect(),
-            named: named
-                .iter()
-                .map(|argument| {
-                    (
-                        argument.name.clone(),
-                        self.argument_value(&argument.value, scope, env),
-                    )
-                })
-                .collect(),
+            positional,
+            named: named_values,
         }
     }
 
@@ -161,6 +162,7 @@ impl Analyzer<'_> {
     /// function. Such a value reaches a call only through an `any` parameter,
     /// where the arm that would call it tests its type first
     /// ([TYPE-ANY-REIFIED]).
+    #[inline]
     fn argument_value(
         &self,
         argument: &Expr,

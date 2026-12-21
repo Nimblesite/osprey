@@ -16,7 +16,7 @@ pub(super) fn gen_bind(
     declaration: bool,
 ) -> Result<()> {
     crate::gpu_device::note_alias(cg, name, value);
-    if bind_lambda(cg, name, value, declaration)? || bind_returned_lambda(cg, name, value)? {
+    if bind_lambda(cg, name, value, declaration) || bind_returned_lambda(cg, name, value)? {
         return Ok(());
     }
     // Generic aliases specialize at each use; they have no single closure ABI.
@@ -39,7 +39,7 @@ pub(super) fn gen_bind(
 /// A concrete lambda has a closure cell as well as its inline application path.
 /// A still-generic one is only ever applied inline, so what it closes over is
 /// fixed here, where it is defined ([`crate::closure::Environment`]).
-fn bind_lambda(cg: &mut Codegen, name: &str, value: &Expr, declaration: bool) -> Result<bool> {
+fn bind_lambda(cg: &mut Codegen, name: &str, value: &Expr, declaration: bool) -> bool {
     let Expr::Lambda {
         parameters,
         body,
@@ -47,10 +47,10 @@ fn bind_lambda(cg: &mut Codegen, name: &str, value: &Expr, declaration: bool) ->
         ..
     } = value
     else {
-        return Ok(false);
+        return false;
     };
     let bound = if let Some((ty, sig)) = lambda_cell(cg, *position) {
-        let mut bound = crate::closure::emit_closure(cg, parameters, body, &sig, *position)?;
+        let mut bound = crate::closure::emit_closure(cg, parameters, body, &sig, *position);
         bound.inferred_type = Some(ty);
         Some(bound)
     } else {
@@ -68,7 +68,7 @@ fn bind_lambda(cg: &mut Codegen, name: &str, value: &Expr, declaration: bool) ->
     if let Some(bound) = bound {
         finish_binding(cg, name, value, bound, declaration);
     }
-    Ok(true)
+    true
 }
 
 /// Generic returned lambdas evaluate their captured prefix exactly once.

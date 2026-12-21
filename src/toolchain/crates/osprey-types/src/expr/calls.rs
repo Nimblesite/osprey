@@ -13,6 +13,7 @@ use osprey_ast::TypeExpr;
 use std::collections::HashMap;
 
 impl Checker {
+    #[inline(never)]
     pub(super) fn infer_call(
         &mut self,
         site: &Expr,
@@ -41,6 +42,7 @@ impl Checker {
     }
 
     /// Typecheck `httpListen(server, handle, deadline: ms)` ([ERR-FIBER-SERVER-DEADLINE]).
+    #[inline(never)]
     fn infer_timed_http_listen(
         &mut self,
         ft: &Type,
@@ -86,6 +88,7 @@ impl Checker {
     }
 
     /// Pin declared binders in this call's fresh instantiation [TYPE-GENERICS-APPLY].
+    #[inline(never)]
     pub(super) fn infer_type_application(
         &mut self,
         function: &Expr,
@@ -264,6 +267,7 @@ impl Checker {
         }
     }
 
+    #[inline(never)]
     pub(super) fn infer_method_call(
         &mut self,
         site: &Expr,
@@ -440,6 +444,7 @@ impl Checker {
     /// Resolve call arguments to types, reordering named arguments to the
     /// declared parameter order when the callee is a known function
     /// ([CALL-ARGUMENTS]).
+    #[inline]
     fn ordered_arg_types(
         &mut self,
         fname: Option<&str>,
@@ -448,24 +453,35 @@ impl Checker {
         named: &[NamedArgument],
         env: &TypeEnv,
     ) -> Vec<Type> {
-        if !named.is_empty() {
-            if let Some(pnames) = fname.and_then(|n| self.fn_params.get(n).cloned()) {
-                let mut out = Vec::new();
-                for pn in &pnames {
-                    if let Some(na) = named.iter().find(|a| &a.name == pn) {
-                        out.push(self.infer_expr(&na.value, env));
-                    }
-                }
-                if out.len() == named.len() {
-                    return out;
+        if named.is_empty() {
+            return self.positional_arg_types(ft, arguments, env);
+        }
+        self.named_arg_types(fname, named, env)
+    }
+
+    #[inline(never)]
+    fn named_arg_types(
+        &mut self,
+        fname: Option<&str>,
+        named: &[NamedArgument],
+        env: &TypeEnv,
+    ) -> Vec<Type> {
+        if let Some(pnames) = fname.and_then(|n| self.fn_params.get(n).cloned()) {
+            let mut out = Vec::new();
+            for pn in &pnames {
+                if let Some(na) = named.iter().find(|a| &a.name == pn) {
+                    out.push(self.infer_expr(&na.value, env));
                 }
             }
-            return named
-                .iter()
-                .map(|a| self.infer_expr(&a.value, env))
-                .collect();
+            if out.len() == named.len() {
+                return out;
+            }
         }
-        self.positional_arg_types(ft, arguments, env)
+        let mut out = Vec::with_capacity(named.len());
+        for arg in named {
+            out.push(self.infer_expr(&arg.value, env));
+        }
+        out
     }
 
     /// Positional arguments, inferred in two passes: every argument that is
@@ -484,10 +500,15 @@ impl Checker {
     ///
     /// Pass one's links are best-effort: a genuine mismatch is reported once,
     /// by [`Self::apply_fn`], which re-checks every argument against its slot.
+    #[inline(never)]
     fn positional_arg_types(&mut self, ft: &Type, arguments: &[Expr], env: &TypeEnv) -> Vec<Type> {
         let params = self.callee_params(ft, arguments.len());
         let Some(params) = params else {
-            return arguments.iter().map(|a| self.infer_expr(a, env)).collect();
+            let mut out = Vec::with_capacity(arguments.len());
+            for a in arguments {
+                out.push(self.infer_expr(a, env));
+            }
+            return out;
         };
         let mut out: Vec<Option<Type>> = vec![None; arguments.len()];
         for ((slot, a), param) in out.iter_mut().zip(arguments).zip(&params) {

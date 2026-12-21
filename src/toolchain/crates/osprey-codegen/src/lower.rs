@@ -211,6 +211,7 @@ fn emit_module_functions(cg: &mut Codegen, program: &Program) -> Result<()> {
             && !cg.fn_defs.contains_key(name)
         {
             gen_function(cg, name, parameters, body, *position)?;
+            crate::closure::drain_deferred(cg)?;
         }
     }
     Ok(())
@@ -299,6 +300,7 @@ fn compile_module(program: &Program, options: CodegenOptions, library: bool) -> 
         exit_status = (!library && result.ty == LType::I64 && result.osp_ty.is_none())
             .then(|| cg.emit_reg(format!("trunc i64 {} to i32", result.operand)));
     }
+    crate::closure::drain_deferred(&mut cg)?;
     if !library {
         crate::globals::release_all(&mut cg);
     }
@@ -608,7 +610,7 @@ fn gen_fn_body(cg: &mut Codegen, name: &str, body: &Expr) -> Result<Value> {
         crate::arc::begin_moves(cg, body, &std::collections::BTreeSet::new());
         let cell = crate::closure::emit_closure(cg, parameters, lbody, &sig, *position);
         crate::arc::end_moves(cg);
-        return cell;
+        return Ok(cell);
     }
     crate::expr::gen_body(cg, body)
 }

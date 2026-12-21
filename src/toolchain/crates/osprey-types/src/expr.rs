@@ -92,21 +92,7 @@ impl Checker {
             Expr::InterpolatedStr(parts) => self.infer_interpolation(parts, env),
             Expr::Identifier(name) => self.lookup_ident_at(name, env, Some(e)),
             Expr::Path(path) => self.lookup_ident_at(&path.to_string(), env, Some(e)),
-            Expr::List(items, position) => {
-                let elem = self.ctx.fresh();
-                let item_tys = items.iter().map(|it| self.infer_expr(it, env)).collect();
-                let elem = self.join_elements(elem, item_tys);
-                let list = Type::list(elem);
-                // Publish the literal's resolved type for the backend. An empty
-                // literal has no element to lower, so this is the only channel
-                // that can tell it whether `[]` is a `List<float>` or a
-                // `List<int>` ([GPU-BUFFER-ELEM], [TYPE-LIST]).
-                if let Some(p) = position {
-                    self.list_tys
-                        .push(((self.current_fn.clone(), *p), list.clone()));
-                }
-                list
-            }
+            Expr::List(items, position) => self.infer_list(items, *position, env),
             Expr::Map(entries) => self.infer_map(entries, env),
             Expr::Object(fields) => self.infer_object(fields, env),
             Expr::Binary {
@@ -115,17 +101,7 @@ impl Checker {
                 right,
                 position,
             } => self.infer_binary(op, left, right, *position, env),
-            Expr::Unary { op, operand } => {
-                let t = self.infer_expr(operand, env);
-                if self.reject_erased_operand(&format!("apply unary `{op}` to"), &t) {
-                    Type::int()
-                } else if op == "!" {
-                    self.push_assign(&Type::bool(), &t);
-                    Type::bool()
-                } else {
-                    self.infer_negation(&t)
-                }
-            }
+            Expr::Unary { op, operand } => self.infer_unary(op, operand, env),
             Expr::TypeApply {
                 function,
                 type_args,
@@ -180,6 +156,45 @@ impl Checker {
         }
     }
 
+    #[inline(never)]
+    fn infer_list(
+        &mut self,
+        items: &[Expr],
+        position: Option<osprey_ast::Position>,
+        env: &TypeEnv,
+    ) -> Type {
+        let elem = self.ctx.fresh();
+        let mut item_tys = Vec::with_capacity(items.len());
+        for it in items {
+            item_tys.push(self.infer_expr(it, env));
+        }
+        let elem = self.join_elements(elem, item_tys);
+        let list = Type::list(elem);
+        // Publish the literal's resolved type for the backend. An empty
+        // literal has no element to lower, so this is the only channel
+        // that can tell it whether `[]` is a `List<float>` or a
+        // `List<int>` ([GPU-BUFFER-ELEM], [TYPE-LIST]).
+        if let Some(p) = position {
+            self.list_tys
+                .push(((self.current_fn.clone(), p), list.clone()));
+        }
+        list
+    }
+
+    #[inline(never)]
+    fn infer_unary(&mut self, op: &str, operand: &Expr, env: &TypeEnv) -> Type {
+        let t = self.infer_expr(operand, env);
+        if self.reject_erased_operand(&format!("apply unary `{op}` to"), &t) {
+            Type::int()
+        } else if op == "!" {
+            self.push_assign(&Type::bool(), &t);
+            Type::bool()
+        } else {
+            self.infer_negation(&t)
+        }
+    }
+
+    #[inline(never)]
     fn infer_interpolation(&mut self, parts: &[InterpolatedPart], env: &TypeEnv) -> Type {
         for part in parts {
             if let InterpolatedPart::Expr(inner) = part {
@@ -194,6 +209,7 @@ impl Checker {
 
     /// Field access retains a relation between the receiver and its field even
     /// when the receiver is a parameter whose record is fixed at a later call.
+    #[inline(never)]
     fn infer_field_access(&mut self, target: &Expr, field: &str, env: &TypeEnv) -> Type {
         let tt = self.infer_expr(target, env);
         self.infer_record_field_type(&tt, field)
@@ -241,6 +257,7 @@ impl Checker {
 
     /// A channel and its sent value share one element type; the send is `Unit`.
     /// Implements [CONCURRENCY-CHANNEL] (split out of [`Self::infer_expr`]).
+    #[inline(never)]
     pub(crate) fn infer_send(&mut self, channel: &Expr, value: &Expr, env: &TypeEnv) -> Type {
         let channel_ty = self.infer_expr(channel, env);
         let value_ty = self.infer_expr(value, env);
@@ -273,6 +290,7 @@ impl Checker {
         drop(self.methods.insert(std::ptr::from_ref(site).addr(), target));
     }
 
+    #[inline(never)]
     pub(crate) fn infer_recv(&mut self, channel: &Expr, env: &TypeEnv) -> Type {
         let elem = self.infer_unwrap_con(channel, names::CHANNEL, env);
         self.reject_result_channel(&elem, "receiving must never erase the Result wrapper");
@@ -283,6 +301,7 @@ impl Checker {
     /// must match that slot without erasing a Result error channel. The expression
     /// itself evaluates to the handler's answer type. A `resume` outside any
     /// handler arm is a hard error. Implements [EFFECTS-RESUME].
+    #[inline(never)]
     fn infer_resume(&mut self, value: Option<&Expr>, env: &TypeEnv) -> Type {
         let arg = value.map_or_else(Type::unit, |v| self.infer_expr(v, env));
         match self.resume_ctx.last().cloned() {
@@ -300,6 +319,7 @@ impl Checker {
 
     /// Infer a runtime map literal. Its builder uses the string-key ABI
     /// [TYPE-MAP-LITERAL], so every key must be a string.
+    #[inline(never)]
     fn infer_map(&mut self, entries: &[osprey_ast::MapEntry], env: &TypeEnv) -> Type {
         let v = self.ctx.fresh();
         let mut vals = Vec::with_capacity(entries.len());
@@ -329,6 +349,7 @@ impl Checker {
     }
 
     /// Infer an anonymous object literal as an unnamed record of its fields.
+    #[inline(never)]
     fn infer_object(&mut self, fields: &[FieldAssignment], env: &TypeEnv) -> Type {
         let mut map = BTreeMap::new();
         for fa in fields {
@@ -342,6 +363,7 @@ impl Checker {
     }
 
     /// Unwrap `await`/`recv`: unify the inner type with `con<elem>` and yield `elem`.
+    #[inline(never)]
     fn infer_unwrap_con(&mut self, inner: &Expr, con: &str, env: &TypeEnv) -> Type {
         let t = self.infer_expr(inner, env);
         let elem = self.ctx.fresh();
@@ -349,6 +371,7 @@ impl Checker {
         elem
     }
 
+    #[inline(never)]
     fn infer_spawn(&mut self, body: &Expr, deadline: Option<&Expr>, env: &TypeEnv) -> Type {
         if let Some(budget) = deadline {
             let budget_type = self.infer_expr(budget, env);

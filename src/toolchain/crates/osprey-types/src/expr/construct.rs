@@ -30,6 +30,7 @@ impl Checker {
     /// unannotated parameter takes its expected type BEFORE the body is
     /// inferred; an annotated one keeps its annotation, which
     /// [`Self::apply_fn`] still checks against the slot.
+    #[inline(never)]
     pub(super) fn infer_lambda_of(
         &mut self,
         parameters: &[Parameter],
@@ -100,6 +101,7 @@ impl Checker {
         fun
     }
 
+    #[inline(never)]
     pub(super) fn infer_block(
         &mut self,
         statements: &[Stmt],
@@ -130,6 +132,7 @@ impl Checker {
         }
     }
 
+    #[inline(never)]
     pub(super) fn infer_constructor(
         &mut self,
         name: &str,
@@ -220,6 +223,7 @@ impl Checker {
     /// value must be assignable to it, and a still-generic record defers both
     /// to the call that fixes it — the same obligation a `.field` read leaves.
     /// Implements [TYPE-RECORD-UPDATE].
+    #[inline(never)]
     pub(super) fn infer_update(
         &mut self,
         record: &str,

@@ -83,42 +83,132 @@ fn note(name: &str, bound: &Bound, out: &mut BTreeSet<String>) {
     }
 }
 
-/// Run `f` with `names` pushed onto the bound stack, restoring it after.
-fn scoped(
-    bound: &mut Bound,
-    names: Vec<String>,
-    out: &mut BTreeSet<String>,
-    f: impl FnOnce(&mut Bound, &mut BTreeSet<String>),
-) {
-    let depth = bound.len();
-    bound.extend(names);
-    f(bound, out);
-    bound.truncate(depth);
+/// Work item for the iterative free-variable traversal. Keeping traversal state
+/// on the heap prevents deep Dart/ML `let`/`match` chains from overflowing
+/// small browser Worker stacks (512 KB on iOS `WebKit`).
+enum Work<'a> {
+    Expr(&'a Expr),
+    Note(&'a str),
+    Bind(&'a str),
+    ScopedExpr(Vec<String>, &'a Expr),
+    Truncate(usize),
 }
 
-fn walk(e: &Expr, bound: &mut Bound, out: &mut BTreeSet<String>) {
-    crate::with_stack(|| match e {
+fn push_children<'a>(e: &'a Expr, work: &mut Vec<Work<'a>>) {
+    let start = work.len();
+    AstNode::Expression(e).for_each_child(|child| {
+        if let AstNode::Expression(expression) = child {
+            work.push(Work::Expr(expression));
+        }
+    });
+    if let Some(slice) = work.get_mut(start..) {
+        slice.reverse();
+    }
+}
+
+fn push_arms<'a>(arms: &'a [MatchArm], work: &mut Vec<Work<'a>>) {
+    for arm in arms.iter().rev() {
+        work.push(Work::ScopedExpr(pattern_bindings(&arm.pattern), &arm.body));
+    }
+}
+
+fn push_block<'a, S: std::borrow::Borrow<Stmt>>(
+    statements: &'a [S],
+    value: Option<&'a Expr>,
+    depth: usize,
+    include_fns: bool,
+    work: &mut Vec<Work<'a>>,
+) {
+    work.push(Work::Truncate(depth));
+    if let Some(v) = value {
+        work.push(Work::Expr(v));
+    }
+    let fn_names = if include_fns {
+        block_fn_names(statements)
+    } else {
+        Vec::new()
+    };
+    for s in statements.iter().rev() {
+        push_stmt(s.borrow(), &fn_names, include_fns, work);
+    }
+}
+
+fn push_stmt<'a>(s: &'a Stmt, fn_names: &[String], include_fns: bool, work: &mut Vec<Work<'a>>) {
+    match s {
+        Stmt::Let { name, value, .. } => {
+            work.push(Work::Bind(name));
+            work.push(Work::Expr(value));
+        }
+        Stmt::Function {
+            name,
+            parameters,
+            body,
+            ..
+        } if include_fns => {
+            let mut locals = fn_names.to_vec();
+            locals.extend(parameters.iter().map(|p| p.name.clone()));
+            work.push(Work::Bind(name));
+            work.push(Work::ScopedExpr(locals, body));
+        }
+        Stmt::Assignment { name, value, .. } => {
+            // An assignment writes the existing binding; its target is a free
+            // use even when the replacement never reads it.
+            work.push(Work::Expr(value));
+            work.push(Work::Note(name));
+        }
+        Stmt::Expr { value, .. } => work.push(Work::Expr(value)),
+        _ => {}
+    }
+}
+
+fn run(mut work: Vec<Work<'_>>, bound: &mut Bound, out: &mut BTreeSet<String>) {
+    while let Some(item) = work.pop() {
+        match item {
+            Work::Expr(e) => step_expr(e, bound, out, &mut work),
+            Work::Note(name) => note(name, bound, out),
+            Work::Bind(name) => bound.push(name.to_owned()),
+            Work::ScopedExpr(names, expr) => {
+                work.push(Work::Truncate(bound.len()));
+                bound.extend(names);
+                work.push(Work::Expr(expr));
+            }
+            Work::Truncate(depth) => bound.truncate(depth),
+        }
+    }
+}
+
+fn step_expr<'a>(
+    e: &'a Expr,
+    bound: &mut Bound,
+    out: &mut BTreeSet<String>,
+    work: &mut Vec<Work<'a>>,
+) {
+    match e {
         Expr::Identifier(name) => note(name, bound, out),
         Expr::Path(path) => note(&path.to_string(), bound, out),
         Expr::Lambda {
             parameters, body, ..
         } => {
             let names = parameters.iter().map(|p| p.name.clone()).collect();
-            scoped(bound, names, out, |b, o| walk(body, b, o));
+            work.push(Work::ScopedExpr(names, body));
         }
         Expr::Match { value, arms } => {
-            walk(value, bound, out);
-            walk_arms(arms, bound, out);
+            push_arms(arms, work);
+            work.push(Work::Expr(value));
         }
         Expr::Select { operations, arms } => {
+            push_arms(arms, work);
+            let start = work.len();
             for operand in operations.iter().flat_map(crate::SelectOperation::operands) {
-                walk(operand, bound, out);
+                work.push(Work::Expr(operand));
             }
-            walk_arms(arms, bound, out);
+            if let Some(slice) = work.get_mut(start..) {
+                slice.reverse();
+            }
         }
         Expr::Block {
             statements, value, ..
-        } => walk_block(statements, value.as_deref(), bound, out, true),
+        } => push_block(statements, value.as_deref(), bound.len(), true, work),
         // A constructor spelling can name a local record update. Consumers
         // filter actual type names against locals; an update's base is a read.
         Expr::TypeConstructor { name, fields, .. }
@@ -127,13 +217,15 @@ fn walk(e: &Expr, bound: &mut Bound, out: &mut BTreeSet<String>) {
             fields,
         } => {
             note(name, bound, out);
-            walk_slice(fields, bound, out, |field| &field.value);
+            for field in fields.iter().rev() {
+                work.push(Work::Expr(&field.value));
+            }
         }
         // An effect form may name a capability binding: that name is read
         // ([EFFECTS-INSTANCE]). An effect declaration's name binds nothing.
         Expr::Perform { effect, .. } | Expr::Mask { effect, .. } => {
             note(crate::effect_name::base(effect), bound, out);
-            walk_children(e, bound, out);
+            push_children(e, work);
         }
         Expr::Handler {
             effect,
@@ -144,25 +236,20 @@ fn walk(e: &Expr, bound: &mut Bound, out: &mut BTreeSet<String>) {
             ..
         } => {
             note(crate::effect_name::base(effect), bound, out);
-            for arm in arms {
-                scoped(bound, arm.params.clone(), out, |b, o| walk(&arm.body, b, o));
+            for clause in finally.iter().chain(return_clause) {
+                work.push(Work::Expr(clause));
             }
-            walk(body, bound, out);
-            for clause in return_clause.iter().chain(finally) {
-                walk(clause, bound, out);
+            work.push(Work::Expr(body));
+            for arm in arms.iter().rev() {
+                work.push(Work::ScopedExpr(arm.params.clone(), &arm.body));
             }
         }
-        _ => walk_children(e, bound, out),
-    });
+        _ => push_children(e, work),
+    }
 }
 
-/// Walk every expression child of `e` under the current bindings.
-fn walk_children(e: &Expr, bound: &mut Bound, out: &mut BTreeSet<String>) {
-    AstNode::Expression(e).for_each_child(|child| {
-        if let AstNode::Expression(expression) = child {
-            walk(expression, bound, out);
-        }
-    });
+fn walk(e: &Expr, bound: &mut Bound, out: &mut BTreeSet<String>) {
+    run(vec![Work::Expr(e)], bound, out);
 }
 
 /// Free identifiers of a block continuation (`statements`, then the tail
@@ -173,7 +260,9 @@ pub fn free_idents_of_stmts<S: std::borrow::Borrow<Stmt>>(
     out: &mut BTreeSet<String>,
 ) {
     let mut bound = Bound::default();
-    walk_block(statements, value, &mut bound, out, false);
+    let mut work = Vec::new();
+    push_block(statements, value, 0, false, &mut work);
+    run(work, &mut bound, out);
 }
 
 fn block_fn_names<S: std::borrow::Borrow<Stmt>>(statements: &[S]) -> Vec<String> {
@@ -184,63 +273,6 @@ fn block_fn_names<S: std::borrow::Borrow<Stmt>>(statements: &[S]) -> Vec<String>
             _ => None,
         })
         .collect()
-}
-
-/// `let`s bind for the *rest* of the block, so statements thread the bound
-/// stack left to right and the whole block's bindings pop together.
-fn walk_block<S: std::borrow::Borrow<Stmt>>(
-    statements: &[S],
-    value: Option<&Expr>,
-    bound: &mut Bound,
-    out: &mut BTreeSet<String>,
-    include_fns: bool,
-) {
-    let depth = bound.len();
-    let fn_names = if include_fns {
-        block_fn_names(statements)
-    } else {
-        Vec::new()
-    };
-    for s in statements {
-        match s.borrow() {
-            Stmt::Let { name, value, .. } => {
-                walk(value, bound, out);
-                bound.push(name.clone());
-            }
-            Stmt::Function {
-                name,
-                parameters,
-                body,
-                ..
-            } if include_fns => {
-                let mut locals = fn_names.clone();
-                locals.extend(parameters.iter().map(|p| p.name.clone()));
-                scoped(bound, locals, out, |b, o| walk(body, b, o));
-                bound.push(name.clone());
-            }
-            Stmt::Assignment { name, value, .. } => {
-                // An assignment writes the existing binding; its target is a
-                // free use just as surely as an identifier on the RHS. Handler
-                // arms need this to capture `cell` in `cell = replacement`
-                // even when the replacement expression never reads `cell`.
-                note(name, bound, out);
-                walk(value, bound, out);
-            }
-            Stmt::Expr { value, .. } => walk(value, bound, out),
-            _ => {}
-        }
-    }
-    if let Some(v) = value {
-        walk(v, bound, out);
-    }
-    bound.truncate(depth);
-}
-
-fn walk_arms(arms: &[MatchArm], bound: &mut Bound, out: &mut BTreeSet<String>) {
-    for arm in arms {
-        let names = pattern_bindings(&arm.pattern);
-        scoped(bound, names, out, |b, o| walk(&arm.body, b, o));
-    }
 }
 
 /// Every name a pattern binds in its arm's scope.
@@ -277,16 +309,4 @@ pub fn pattern_bindings(p: &Pattern) -> Vec<String> {
         Pattern::Or(alternatives) => alternatives.first().map_or_default(pattern_bindings),
         Pattern::Binding(n) => vec![n.clone()],
     }
-}
-
-/// Recurse into each element of `items`, projecting it to its sub-expression
-/// with `pick`. The one place the free-variable walker fans out over a
-/// collection node, threading `bound`/`out` through [`crate::walk_each`].
-fn walk_slice<T>(
-    items: &[T],
-    bound: &mut Bound,
-    out: &mut BTreeSet<String>,
-    pick: impl Fn(&T) -> &Expr,
-) {
-    crate::walk_each(items, &mut (bound, out), pick, |e, (b, o)| walk(e, b, o));
 }
