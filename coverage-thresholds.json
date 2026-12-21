@@ -155,7 +155,7 @@
         "threshold": 99,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "code": 6.77
         }
       },
       "memory_arc_alloc": {
@@ -169,7 +169,7 @@
         "threshold": 99,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "code": 3.57
         }
       },
       "memory_arc_registry": {
@@ -183,7 +183,7 @@
         "threshold": 95,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "code": 0.13
         }
       },
       "memory_gc_table": {
@@ -216,7 +216,7 @@
         "threshold": 100,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "code": 5.4
         }
       },
       "gpu_map_file": {
@@ -245,7 +245,7 @@
         "threshold": 90,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "code": 1.16
         }
       },
       "gpu_opencl": {
@@ -263,21 +263,21 @@
         "threshold": 90,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "code": 0.37
         }
       },
       "effects_coro": {
         "threshold": 95,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "code": 0.37
         }
       },
       "json_runtime": {
         "threshold": 95,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "code": 0.54
         }
       },
       "json_text": {
@@ -332,14 +332,14 @@
         "threshold": 99,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "code": 0.37
         }
       },
       "string_runtime_list": {
         "threshold": 100,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "code": 0.63
         }
       },
       "string_search": {
@@ -353,28 +353,28 @@
         "threshold": 90,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "code": 7.55
         }
       },
       "list_rebuild": {
         "threshold": 90,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "code": 7.82
         }
       },
       "map_runtime": {
         "threshold": 90,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "code": 0.72
         }
       },
       "map_runtime_hamt": {
         "threshold": 90,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "code": 0.46
         }
       },
       "native_bridge": {
@@ -401,7 +401,7 @@
         "threshold": 90,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "code": 5.07
         }
       },
       "fiber_channels": {
@@ -472,7 +472,7 @@
         "threshold": 90,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "code": 7.77
         }
       },
       "socket_safety": {
@@ -496,35 +496,35 @@
         "threshold": 96,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "code": 3.57
         }
       },
       "http_client_framing": {
         "threshold": 100,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "code": 2.36
         }
       },
       "http_client_chunks": {
         "threshold": 100,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "code": 3.72
         }
       },
       "http_server_request": {
         "threshold": 95,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "code": 1.6
         }
       },
       "http_server_response": {
         "threshold": 90,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "code": 2.23
         }
       },
       "http_server_runtime": {
@@ -546,7 +546,7 @@
         "threshold": 99,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "code": 2.16
         }
       },
       "tls_client_runtime": {
@@ -677,7 +677,7 @@
     "emitted_ir": {
       "src/osprey/examples/proof/safety/bounded_intervals (--memory=arc)": {
         "formal_verification": {
-          "ir": 0,
+          "ir": 75.37,
           "ir_proved": [
             "__osp_13x626f756e6465645f70726f6f66_11x70726f6265436f76657273",
             "__osp_13x626f756e6465645f70726f6f66_8x70726f6265416464",
@@ -692,7 +692,7 @@
       },
       "src/osprey/examples/proof/safety/bounds_and_phi.osp (--memory=arc)": {
         "formal_verification": {
-          "ir": 0,
+          "ir": 83.75,
           "ir_proved": [
             "main",
             "safeGet",
@@ -702,7 +702,7 @@
       },
       "src/osprey/examples/proof/safety/checked_arith.osp (--memory=arc)": {
         "formal_verification": {
-          "ir": 0,
+          "ir": 97.32,
           "ir_proved": [
             "main",
             "osp.any.str.union.ArithKind",
@@ -721,7 +721,7 @@
       },
       "src/osprey/examples/proof/safety/deadline_poll.osp (--memory=arc)": {
         "formal_verification": {
-          "ir": 0,
+          "ir": 65.28,
           "ir_proved": [
             "__fiber_deadline_0",
             "__fiber_deadline_1",
@@ -735,7 +735,7 @@
       },
       "src/osprey/examples/proof/safety/list_fusion.osp (--memory=arc)": {
         "formal_verification": {
-          "ir": 0,
+          "ir": 100,
           "ir_proved": [
             "countFiltered",
             "main",
@@ -750,7 +750,7 @@
       },
       "src/osprey/examples/proof/safety/loop_records.osp (--memory=arc)": {
         "formal_verification": {
-          "ir": 0,
+          "ir": 100,
           "ir_proved": [
             "bump",
             "bump$split",
@@ -765,7 +765,7 @@
       },
       "src/osprey/examples/proof/safety/short_circuit.osp (--memory=arc)": {
         "formal_verification": {
-          "ir": 0,
+          "ir": 100,
           "ir_proved": [
             "allAbove",
             "anyAbove",
@@ -777,7 +777,7 @@
       },
       "src/osprey/examples/proof/safety/tco_and_inline.osp (--memory=arc)": {
         "formal_verification": {
-          "ir": 0,
+          "ir": 100,
           "ir_proved": [
             "aliasFold",
             "atHelper",
@@ -795,7 +795,7 @@
       },
       "src/osprey/examples/proof/safety/try_finally.osp (--memory=arc)": {
         "formal_verification": {
-          "ir": 0,
+          "ir": 78.48,
           "ir_proved": [
             "osp.any.str.union.ArithKind",
             "tryNestedCleanup",
@@ -805,7 +805,7 @@
       },
       "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc)": {
         "formal_verification": {
-          "ir": 0,
+          "ir": 37.4,
           "ir_proved": [
             "borrows",
             "boxOf",
@@ -855,7 +855,7 @@
       },
       "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=ownership)": {
         "formal_verification": {
-          "ir": 0,
+          "ir": 35.41,
           "ir_proved": [
             "borrows",
             "boxOf",

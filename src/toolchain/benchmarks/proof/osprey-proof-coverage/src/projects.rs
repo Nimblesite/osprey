@@ -1,4 +1,4 @@
-//! [PROOF-COVERAGE-PROJECTS] Each project's own formal verification figures,
+//! [COVERAGE-PER-PROJECT] Each project's own formal verification figures,
 //! read from and measured for every node of `coverage-thresholds.json`.
 //!
 //! A node states `formal_verification` with up to two figures: `code`, the

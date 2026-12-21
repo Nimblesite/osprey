@@ -1,4 +1,4 @@
-//! [PROOF-COVERAGE-PROJECTS] Per-project figures end to end: a C library
+//! [COVERAGE-PER-PROJECT] Per-project figures end to end: a C library
 //! counts the runtime headers it includes, every node states its figures or
 //! why it is exempt, a package records 0 until a gate measures it, and
 //! `--projects` prints what `scripts/proof/record-proof-floors.py` writes.

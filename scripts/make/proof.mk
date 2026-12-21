@@ -311,12 +311,20 @@ _test_gate_short-circuit-ir-lean: $(PROOF_BATCH_TARGETS)
 PROOF_COVERAGE_DIR := target/proof/coverage
 PROOF_COVERAGE_FLOOR := coverage-thresholds.json
 PROOF_MLIR_BIN := $(or $(MLIR_BIN),$(patsubst %/,%,$(dir $(or $(shell command -v mlir-translate),/opt/homebrew/opt/llvm/bin/mlir-translate))))
-.PHONY: _test_proof_coverage _proof_coverage_tools
-_test_proof_coverage: _proof_coverage_tools
+.PHONY: _test_proof_coverage _proof_coverage_tools _proof_coverage_reports _proof_coverage_record
+_test_proof_coverage: _proof_coverage_reports
+	target/release/proof-coverage-sum --ratchet $(PROOF_COVERAGE_FLOOR) $(PROOF_COVERAGE_DIR)
+
+_proof_coverage_reports: _proof_coverage_tools
 	@$(MKDIR) $(PROOF_COVERAGE_DIR)
 	./$(BIN) src/osprey/examples/proof/ir_lean --compile --quiet --no-warnings -o $(PROOF_COVERAGE_DIR)/ir_lean
 	target/release/proof-coverage repo --osprey "$(abspath $(BIN))" --ir-lean $(PROOF_COVERAGE_DIR)/ir_lean --mlir-bin "$(PROOF_MLIR_BIN)" --out $(PROOF_COVERAGE_DIR) > /dev/null
-	target/release/proof-coverage-sum --ratchet $(PROOF_COVERAGE_FLOOR) $(PROOF_COVERAGE_DIR)
+
+# [COVERAGE-PER-PROJECT] Writes each project's measured figures into its node of
+# coverage-thresholds.json, so no figure is ever typed by hand.
+_proof_coverage_record: _proof_coverage_reports
+	target/release/proof-coverage-sum --projects $(PROOF_COVERAGE_FLOOR) $(PROOF_COVERAGE_DIR) > target/proof/projects.json
+	python3 scripts/proof/record-proof-floors.py target/proof/projects.json $(PROOF_COVERAGE_FLOOR)
 
 _proof_coverage_tools:
 	$(if $(OSPREY_PREBUILT),test -x target/release/proof-coverage && test -x target/release/proof-coverage-sum,cargo build --manifest-path src/toolchain/Cargo.toml --release -p osprey-proof-coverage)

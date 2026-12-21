@@ -1,4 +1,4 @@
-"""[PROOF-COVERAGE-PROJECTS] Writes every project's measured formal verification
+"""[COVERAGE-PER-PROJECT] Writes every project's measured formal verification
 figures into coverage-thresholds.json, under that project's own node.
 
 The figures come from `proof-coverage-sum --projects`, the same measure the
