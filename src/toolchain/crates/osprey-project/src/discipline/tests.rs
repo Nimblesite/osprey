@@ -432,6 +432,7 @@ mod canonical_ast;
 mod checker_faults;
 mod checker_inputs;
 mod guarded_effects;
+mod markerless;
 
 /// A theorem line, an import and a module in a dependent module, written in
 /// syntax only the checker reads ([PROOF-SOURCE-DISCIPLINE]).
