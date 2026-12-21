@@ -208,3 +208,28 @@ fn an_error_follows_its_statement_down_the_file() {
         assert!(errors.iter().all(|e| e.position.is_some()), "{errors:?}");
     }
 }
+
+/// A constructor's field errors say what is wrong and how to fix it, in the
+/// words every other diagnostic uses.
+#[test]
+fn constructor_field_errors_say_how_to_fix_them() {
+    let messages = |source: &str| -> Vec<String> {
+        let errors = typecheck(Flavor::Default, source);
+        errors.into_iter().map(|e| e.message).collect()
+    };
+    assert_eq!(
+        messages(&format!("{UNION}let r = Ok {{ data: 42 }}\n")),
+        [
+            "The constructor `Ok` has no field `data`. Remove `data`, or use its field `value`.",
+            "The constructor `Ok` requires field `value`. Add `value` to it.",
+        ]
+    );
+    assert_eq!(
+        messages(&format!("{UNION}let r = No {{ message: \"a\", message: \"b\" }}\n")),
+        ["The constructor `No` assigns field `message` more than once. Keep one assignment of `message`."]
+    );
+    assert_eq!(
+        messages("type P = { a: int, b: int }\nlet p = P { a: 1, b: 2, c: 3 }\n"),
+        ["The constructor `P` has no field `c`. Remove `c`, or use one of its fields: `a`, `b`."]
+    );
+}

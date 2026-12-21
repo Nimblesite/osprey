@@ -199,21 +199,18 @@ impl Checker {
     ) {
         if let Some(repeated) = repeated_assignment(fields) {
             self.errors.push(TypeError::new(format!(
-                "constructor `{name}` assigns field `{repeated}` more than once"
+                "The constructor `{name}` assigns field `{repeated}` more than once. Keep one assignment of `{repeated}`."
             )));
         }
-        for fa in fields {
-            if !dmap.contains_key(&fa.name) {
-                self.errors.push(TypeError::new(format!(
-                    "constructor `{name}` has no field `{}`",
-                    fa.name
-                )));
-            }
-        }
+        let unknown = fields.iter().filter(|fa| !dmap.contains_key(&fa.name));
+        let remedies: Vec<String> = unknown
+            .map(|fa| no_such_field(name, &fa.name, dmap))
+            .collect();
+        self.errors.extend(remedies.into_iter().map(TypeError::new));
         for dname in dmap.keys() {
             if !fields.iter().any(|fa| &fa.name == dname) {
                 self.errors.push(TypeError::new(format!(
-                    "constructor `{name}` requires field `{dname}`"
+                    "The constructor `{name}` requires field `{dname}`. Add `{dname}` to it."
                 )));
             }
         }
@@ -253,4 +250,18 @@ fn repeated_assignment(fields: &[FieldAssignment]) -> Option<&str> {
         .iter()
         .map(|fa| fa.name.as_str())
         .find(|name| !seen.insert(*name))
+}
+
+/// Why `field` cannot be given to constructor `name`, and which fields can.
+fn no_such_field(name: &str, field: &str, declared: &BTreeMap<String, Type>) -> String {
+    let names: Vec<String> = declared.keys().map(|f| format!("`{f}`")).collect();
+    let remedy = match names.as_slice() {
+        [] => format!("Remove `{field}`: `{name}` takes no fields."),
+        [only] => format!("Remove `{field}`, or use its field {only}."),
+        many => format!(
+            "Remove `{field}`, or use one of its fields: {}.",
+            many.join(", ")
+        ),
+    };
+    format!("The constructor `{name}` has no field `{field}`. {remedy}")
 }

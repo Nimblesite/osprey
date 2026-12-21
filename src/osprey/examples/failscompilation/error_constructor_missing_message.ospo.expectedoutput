@@ -1,2 +1,2 @@
-7:0: constructor `Error` has no field `text`
-7:0: constructor `Error` requires field `message`
+7:0: The constructor `Error` has no field `text`. Remove `text`, or use its field `message`.
+7:0: The constructor `Error` requires field `message`. Add `message` to it.
