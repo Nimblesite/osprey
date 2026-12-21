@@ -10,6 +10,9 @@
 //! (`@__multi3`), while keeping the 32-bit fast path fully inlined at `-O2`.
 
 use crate::builder::Codegen;
+use crate::error::Result;
+use crate::llty::Value;
+use osprey_types::numeric::Numeric;
 
 const SMUL_HELPER: &str = "osp.wasm.smul.ovf";
 const UMUL_HELPER: &str = "osp.wasm.umul.ovf";
@@ -103,18 +106,31 @@ pub(crate) fn emit_mul_ovf(
     (format!("extractvalue {pair} {result}, 0"), bad)
 }
 
-/// Emit a pure-`i64` saturating 64-bit multiply on LLVM `wasm32` without
-/// `mul i128` / `@__multi3`.
-pub(crate) fn emit_sat_mul(cg: &mut Codegen, signed: bool, lhs: &str, rhs: &str) -> String {
-    let (wrapped, ovf) = emit_mul_ovf(cg, signed, lhs, rhs);
-    let prod = cg.emit_reg(wrapped);
-    if !signed {
-        return cg.emit_reg(format!("select i1 {ovf}, i64 -1, i64 {prod}"));
-    }
-    let sign_xor = cg.emit_reg(format!("xor i64 {lhs}, {rhs}"));
-    let neg = cg.emit_reg(format!("icmp slt i64 {sign_xor}, 0"));
-    let limit = cg.emit_reg(format!(
-        "select i1 {neg}, i64 -9223372036854775808, i64 9223372036854775807"
-    ));
-    cg.emit_reg(format!("select i1 {ovf}, i64 {limit}, i64 {prod}"))
+/// Saturate a 64-bit add, subtract or multiply on either wasm target, which has no `i128`: the
+/// overflow flag of [`crate::expr::emit_overflow_arith`] picks the bound the exact
+/// result passed. Signed: the left operand's sign for add and subtract, the product's for multiply;
+/// unsigned: zero below for subtract, the maximum above otherwise.
+pub(crate) fn emit_sat_i64(
+    cg: &mut Codegen,
+    op: &str,
+    numeric: Numeric,
+    left: Value,
+    right: Value,
+) -> Result<String> {
+    let sign_of = if op == "mul" {
+        cg.emit_reg(format!("xor i64 {}, {}", left.operand, right.operand))
+    } else {
+        left.operand.clone()
+    };
+    let (wrapped, ovf) = crate::expr::emit_overflow_arith(cg, op, numeric, left, right)?;
+    let wrapped = cg.emit_reg(wrapped);
+    let limit = if !numeric.is_signed() {
+        (if op == "sub" { "0" } else { "-1" }).to_string()
+    } else {
+        let negative = cg.emit_reg(format!("icmp slt i64 {sign_of}, 0"));
+        cg.emit_reg(format!(
+            "select i1 {negative}, i64 -9223372036854775808, i64 9223372036854775807"
+        ))
+    };
+    Ok(cg.emit_reg(format!("select i1 {ovf}, i64 {limit}, i64 {wrapped}")))
 }

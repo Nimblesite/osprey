@@ -314,23 +314,33 @@ pub(crate) fn total(cg: &mut Codegen, name: &str, left: Value, right: Value) -> 
             LType::Num(n),
         ));
     }
-    if cg.abort_mod.wasm_abort_target_global && op == "mul" && ty == "i64" {
-        return Ok(Value::new(
-            wasm_mul::emit_sat_mul(cg, n.is_signed(), &left.operand, &right.operand),
-            LType::Num(n),
-        ));
+    // Both wasm targets: the direct emitter has no `i128` either [WASM-TARGET-DIRECT].
+    let wasm = matches!(cg.c_abi, crate::c_struct::CAbi::Wasm32);
+    if wasm && ty == "i64" {
+        let saturated = wasm_mul::emit_sat_i64(cg, op, n, left, right)?;
+        return Ok(Value::new(saturated, LType::Num(n)));
     }
+    // wasm has no `i128`: a narrower operand's sum, difference or product fits `i64` exactly.
+    let wide = if wasm { "i64" } else { "i128" };
     let extend = if n.is_signed() { "sext" } else { "zext" };
-    let lhs = cg.emit_reg(format!("{extend} {ty} {} to i128", left.operand));
-    let rhs = cg.emit_reg(format!("{extend} {ty} {} to i128", right.operand));
-    let wide = cg.emit_reg(format!("{op} i128 {lhs}, {rhs}"));
+    let lhs = cg.emit_reg(format!("{extend} {ty} {} to {wide}", left.operand));
+    let rhs = cg.emit_reg(format!("{extend} {ty} {} to {wide}", right.operand));
+    let exact = cg.emit_reg(format!("{op} {wide} {lhs}, {rhs}"));
     let (minimum, maximum) = n.range().unwrap_or((0, 0));
-    let low = cg.emit_reg(format!("icmp slt i128 {wide}, {minimum}"));
-    let high = cg.emit_reg(format!("icmp sgt i128 {wide}, {maximum}"));
-    let floor = cg.emit_reg(format!("select i1 {low}, i128 {minimum}, i128 {wide}"));
-    let clamped = cg.emit_reg(format!("select i1 {high}, i128 {maximum}, i128 {floor}"));
+    // An unsigned 32-bit product can pass `i64::MAX`, so in `i64` it is compared as unsigned.
+    let above = if wasm && !n.is_signed() && op != "sub" {
+        "ugt"
+    } else {
+        "sgt"
+    };
+    let low = cg.emit_reg(format!("icmp slt {wide} {exact}, {minimum}"));
+    let high = cg.emit_reg(format!("icmp {above} {wide} {exact}, {maximum}"));
+    let floor = cg.emit_reg(format!("select i1 {low}, {wide} {minimum}, {wide} {exact}"));
+    let clamped = cg.emit_reg(format!(
+        "select i1 {high}, {wide} {maximum}, {wide} {floor}"
+    ));
     Ok(Value::new(
-        cg.emit_reg(format!("trunc i128 {clamped} to {ty}")),
+        cg.emit_reg(format!("trunc {wide} {clamped} to {ty}")),
         LType::Num(n),
     ))
 }
