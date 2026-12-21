@@ -5,7 +5,7 @@ This is the order in which Osprey's open plans and issues get worked. [`/choose-
 Delete plans after you have proven they are complete
 Update this doc every time the set of plans changes
 
-Snapshot: 2026-12-22, v0.51.0, 154 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
+Snapshot: 2026-12-22, v0.51.1, 155 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
 
 ## Rules
 
@@ -116,7 +116,7 @@ Every lowering added or changed here lands with its `ir_lean` proof in the same 
 
 **Critical projects first ([CPP.5 to CPP.10](proofs/contracts-and-verified-code.md#critical-projects-first-the-ir-the-compiler-emits)):** every codegen pass lands with its IR proof, then emitted IR measured over the whole test corpus, ownership IR to 60%, the C runtime memory core to 30%, a Rust proof path for `osprey-types` and `osprey-codegen`, and `@osprey/ir_lean` proving its own translation. Today: emitted IR 46.03% over 11 programs, Rust 0%, C runtime 1.31%.
 
-[Proof performance](proofs/proof-performance.md) next, because slow replay taxes every other proof item. Then [the proof kernel](proofs/proof-kernel-lean-bridge-and-mathlib.md) ([#347](https://github.com/Nimblesite/osprey/issues/347) → [#463](https://github.com/Nimblesite/osprey/issues/463)) and [contracts and verified code](proofs/contracts-and-verified-code.md), which the user authorized despite stabilization mode.
+[Proof performance](proofs/proof-performance.md) next, because slow replay taxes every other proof item. Then [the proof kernel](proofs/proof-kernel-lean-bridge-and-mathlib.md) ([#347](https://github.com/Nimblesite/osprey/issues/347) → [#463](https://github.com/Nimblesite/osprey/issues/463)) and [contracts and verified code](proofs/contracts-and-verified-code.md), which the user authorized despite stabilization mode. Its first end-to-end target is a verified list index ([#826](https://github.com/Nimblesite/osprey/issues/826)).
 
 ### 12. Targets and GPU
 
