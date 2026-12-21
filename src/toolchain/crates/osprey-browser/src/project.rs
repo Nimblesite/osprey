@@ -27,8 +27,10 @@ pub(super) fn compile_assembled(
     fallback: &str,
     runtime: &[u8],
 ) -> Result<Vec<u8>, String> {
+    // Match the CLI check. Appending documentation-only bindings forces a second
+    // type check even when codegen consumes this exact program.
     super::program_module(
-        &project.source_program(),
+        &project.program,
         project.backend_program(),
         runtime,
         |position, message| {
