@@ -59,7 +59,7 @@ fn project_paths(root: &Path, texts: SourceTexts) -> Result<Vec<(PathBuf, String
                     .all(|part| matches!(part, Component::Normal(_)))
                 || !matches!(
                     path.extension().and_then(|ext| ext.to_str()),
-                    Some("dart" | "ospml" | "osp")
+                    Some("dart" | "ospml" | "osp" | "py" | "ts")
                 )
                 || !seen.insert(path.to_path_buf())
             {

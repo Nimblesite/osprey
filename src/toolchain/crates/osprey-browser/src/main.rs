@@ -3,7 +3,6 @@
 use osprey_ast::{Position, Program};
 use osprey_codegen::{sandbox, wasm_abi};
 use osprey_project::{ProjectError, SourceFile};
-use osprey_syntax::Flavor;
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -24,10 +23,11 @@ fn main() -> ExitCode {
 fn run(input: &mut impl Read, output: &mut impl Write) -> Result<(), String> {
     let (runtime, filename, source) = read_request(input).map_err(|error| error.to_string())?;
     let wasm = match filename.as_str() {
-        "main.ospml" => compile(&runtime, Flavor::Ml, source),
-        "main.dart" => compile(&runtime, Flavor::Dart, source),
+        "main.ospml" | "main.dart" | "main.osp" | "main.py" | "main.ts" => {
+            compile(&runtime, &filename, source)
+        }
         "project.json" => project::compile(&runtime, &source),
-        _ => Err("Select Osprey ML, Dart, or a project bundle.".to_owned()),
+        _ => Err("Choose a supported Osprey source file or project bundle.".to_owned()),
     }?;
     output.write_all(&wasm).map_err(|error| error.to_string())
 }
@@ -58,8 +58,8 @@ fn invalid(message: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
 }
 
-fn compile(runtime: &[u8], flavor: Flavor, source: String) -> Result<Vec<u8>, String> {
-    let path = filename(flavor);
+fn compile(runtime: &[u8], path: &str, source: String) -> Result<Vec<u8>, String> {
+    let flavor = osprey_syntax::resolve_flavor(None, path, &source)?;
     require_hm(osprey_syntax::discipline_marker(&source))?;
     let parsed = osprey_syntax::parse_program_with_flavor(&source, flavor);
     if !parsed.errors.is_empty() {
@@ -94,13 +94,6 @@ fn require_hm(discipline: Option<&str>) -> Result<(), String> {
         "This program requires an external type checker. Compile it with the Osprey CLI."
             .to_owned(),
     )
-}
-
-fn filename(flavor: Flavor) -> &'static str {
-    match flavor {
-        Flavor::Dart => "main.dart",
-        _ => "main.ospml",
-    }
 }
 
 fn project_module(file: SourceFile, path: &str, runtime: &[u8]) -> Result<Vec<u8>, String> {
