@@ -213,6 +213,30 @@ fn a_keyword_parameter_or_state_binding_is_named_once() {
     }
 }
 
+/// A keyword written where a type must stand is reported once, as the
+/// unexpected word in that type, and the fields after it still parse: the
+/// field loop must not read the same keyword again as a field name.
+#[test]
+fn a_keyword_where_a_type_must_stand_is_reported_once() {
+    for word in ["mut", "match", "state", "type"] {
+        for src in [
+            format!("type S =\n    title : {word}\n    next : int\n"),
+            format!("type S =\n    items : List<{word}>\n    next : int\n"),
+            format!("type S =\n    next : int\n    last : {word}\n\nprint \"x\"\n"),
+        ] {
+            let messages: Vec<_> = parse_ml(&src)
+                .errors
+                .into_iter()
+                .map(|e| e.message)
+                .collect();
+            let expected = format!(
+                "Osprey did not expect `{word}` in this type. Remove it, or check the code just before it."
+            );
+            assert_eq!(messages, vec![expected], "{src:?}");
+        }
+    }
+}
+
 #[test]
 fn effect_decl_lowers_to_effect_stmt() {
     // `effect Trace` + `mark : string => Unit` lowers to the SAME
