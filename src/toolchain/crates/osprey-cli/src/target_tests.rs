@@ -80,7 +80,9 @@ fn artifacts_decide_extensions_and_default_memory() {
         "the two wasm rows share their platform"
     );
     // Only the direct row joins the module itself, so only it takes FerroUI's C ABI as imports [FERROUI-WASM].
-    let (base, extra) = direct.capabilities.split_at(row("wasm32").capabilities.len());
+    let (base, extra) = direct
+        .capabilities
+        .split_at(row("wasm32").capabilities.len());
     assert_eq!(base, row("wasm32").capabilities);
     assert_eq!(extra, [capability::FERROUI_IMPORTS]);
     assert_eq!(
