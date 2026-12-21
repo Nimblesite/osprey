@@ -36,14 +36,17 @@ fn repo_root() -> PathBuf {
         .expect("repository root")
 }
 
-/// `name = "<word>"` of every `[discipline]` table under `src/osprey/examples/disciplines`.
+/// `name = "<word>"` of every `[discipline]` table under
+/// `src/osprey/examples/disciplines` and `src/osprey/packages`.
 fn registered_names(root: &Path) -> Vec<String> {
     let mut names = vec![FIRST_CONSUMER.to_string()];
-    let packages = root.join("src/osprey/examples/disciplines");
-    for entry in std::fs::read_dir(&packages).into_iter().flatten().flatten() {
-        let manifest = entry.path().join("osprey.toml");
-        if let Ok(text) = std::fs::read_to_string(&manifest) {
-            names.extend(discipline_name(&text));
+    for folder in ["src/osprey/examples/disciplines", "src/osprey/packages"] {
+        let packages = root.join(folder);
+        for entry in std::fs::read_dir(&packages).into_iter().flatten().flatten() {
+            let manifest = entry.path().join("osprey.toml");
+            if let Ok(text) = std::fs::read_to_string(&manifest) {
+                names.extend(discipline_name(&text));
+            }
         }
     }
     names

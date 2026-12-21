@@ -239,3 +239,256 @@ fn a_checker_directory_without_a_manifest_is_an_error_naming_it() {
     assert!(mentions_manifest, "{message}");
     drop(std::fs::remove_dir_all(&root));
 }
+
+/// A Default-flavor module exporting plain, control, replayable, generic, and
+/// higher-order effect operations alongside a private effect.
+const DEFAULT_EFFECTS_HM: &str = r"namespace proof;
+
+module Shapes {
+    export effect Ledger {
+        withdraw: fn(int) -> int
+        control once charge: fn(int, string) -> int
+        control abort fail: fn(string) -> never
+        ping: fn() -> Unit
+        apply: fn(fn(int) -> int) -> int
+    }
+
+    export effect Box<out T> {
+        read: fn() -> T
+    }
+
+    effect Hidden {
+        peek: fn() -> int
+    }
+
+    export fn zero() -> int = 0
+}
+";
+
+#[test]
+fn exported_effects_render_from_canonical_ast_across_flavors() {
+    let (config, runner, registry) = seam("imports-effects-default", THM_SIGNATURE, THM_ERASED);
+    let parsed_default = osprey_syntax::parse_program_with_flavor(
+        DEFAULT_EFFECTS_HM,
+        osprey_syntax::Flavor::Default,
+    );
+    assert!(
+        parsed_default.errors.is_empty(),
+        "default effects fixture parses: {:?}",
+        parsed_default.errors
+    );
+    let default_source = crate::SourceFile {
+        path: PathBuf::from("src/Shapes.osp"),
+        flavor: osprey_syntax::Flavor::Default,
+        source: DEFAULT_EFFECTS_HM.to_owned(),
+        program: parsed_default.program,
+        discipline: None,
+    };
+    let sources = vec![default_source, source_at("src/Thm.ospml", USES_SHAPES)];
+    let outcome = apply_with(&config, sources, &runner, &registry);
+    let requests = requests_of(&runner);
+    assert!(
+        !requests.is_empty(),
+        "runner should receive a request; apply_with outcome: {outcome:?}"
+    );
+    let import = &requests[0]["imports"][0];
+    let signature = import["signature"].as_str().unwrap_or_default();
+    assert!(
+        signature.contains("    effect Ledger\n"),
+        "missing Ledger: {signature}"
+    );
+    assert!(
+        signature.contains("        withdraw : int => int\n"),
+        "missing withdraw: {signature}"
+    );
+    assert!(
+        signature.contains("        control once charge : (int, string) => int\n"),
+        "missing charge: {signature}"
+    );
+    assert!(
+        signature.contains("        control abort fail : string => never\n"),
+        "missing fail: {signature}"
+    );
+    assert!(
+        signature.contains("        ping : Unit => Unit\n"),
+        "missing ping: {signature}"
+    );
+    assert!(
+        signature.contains("        apply : (int -> int) => int\n"),
+        "missing higher-order apply: {signature}"
+    );
+    assert!(
+        signature.contains("    effect Box out T\n        read : Unit => T\n"),
+        "missing generic Box: {signature}"
+    );
+    assert!(!signature.contains("Hidden"), "private leaked: {signature}");
+    assert_eq!(import["omitted"], serde_json::json!([]));
+    let parsed = osprey_syntax::parse_program_with_flavor(signature, osprey_syntax::Flavor::Ml);
+    assert!(
+        parsed.errors.is_empty(),
+        "rendered signature must parse as ML: {:?}\n{signature}",
+        parsed.errors
+    );
+}
+
+struct SequenceRunner {
+    replies: std::cell::RefCell<std::collections::VecDeque<Result<String, String>>>,
+    requests: std::cell::RefCell<Vec<String>>,
+}
+
+impl crate::discipline::CheckerRunner for SequenceRunner {
+    fn run(&self, _: &Discipline, request: &str) -> Result<String, String> {
+        self.requests.borrow_mut().push(request.to_string());
+        self.replies
+            .borrow_mut()
+            .pop_front()
+            .unwrap_or_else(|| Err("no reply".into()))
+    }
+
+    fn binary_digest(&self, _: &Discipline) -> Result<u64, String> {
+        Ok(1)
+    }
+}
+
+fn write_cross_package_workspace(root: &Path) {
+    write_file(
+        root,
+        "disc/osprey.toml",
+        "[package]\nname = \"@test/disc\"\n\n[discipline]\nname = \"disc\"\nchecker = \"checker.ospml\"\n",
+    );
+    write_file(root, "disc/checker.ospml", "main () = 0\n");
+    write_file(
+        root,
+        "lib/osprey.toml",
+        "[package]\nname = \"@test/lib\"\n\n[project]\nname = \"lib\"\nsource_roots = [\"src\"]\ndefault_namespace = \"lib\"\n\n[dependencies]\n\"@test/disc\" = {}\n",
+    );
+    write_file(
+        root,
+        "lib/src/rate.ospml",
+        "// osprey: types=disc\nnamespace lib\n\nmodule Rate\n    export scale p = p\n",
+    );
+    write_file(
+        root,
+        "app/osprey.toml",
+        "[package]\nname = \"@test/app\"\n\n[project]\nname = \"app\"\nsource_roots = [\"src\"]\ndefault_namespace = \"app\"\nentry = \"src/main.ospml\"\n\n[dependencies]\n\"@test/lib\" = {}\n",
+    );
+    write_file(
+        root,
+        "app/src/main.ospml",
+        "namespace app\n\nimport lib::Rate\n\nmain () = Rate::scale 5000\n",
+    );
+}
+
+fn parse_ml_sources(paths: Vec<PathBuf>) -> Vec<crate::SourceFile> {
+    paths
+        .into_iter()
+        .map(|path| {
+            let text = std::fs::read_to_string(&path).expect("read source");
+            let parsed = osprey_syntax::parse_program_with_flavor(&text, osprey_syntax::Flavor::Ml);
+            assert!(
+                parsed.errors.is_empty(),
+                "{}: {:?}",
+                path.display(),
+                parsed.errors
+            );
+            crate::SourceFile {
+                path,
+                flavor: osprey_syntax::Flavor::Ml,
+                source: text,
+                program: parsed.program,
+                discipline: None,
+            }
+        })
+        .collect()
+}
+
+fn canned_cross_package_runner() -> SequenceRunner {
+    let module_reply = serde_json::json!({
+        "version": 3,
+        "result": "accepted",
+        "signature": "signature Rate\n    scale : (int) -> int\n",
+        "erased": {
+            "flavor": "ml",
+            "source": "// osprey: types=hm\nnamespace lib\n\nmodule Rate\n    export scale p = p\n"
+        },
+        "facts": { "Rate": "[{\"name\":\"scale\",\"params\":[\"p\"],\"bounds\":[{\"param\":\"p\",\"lo\":0,\"hi\":100}]}]" },
+        "diagnostics": []
+    })
+    .to_string();
+    let caller_reject = serde_json::json!({
+        "version": 3,
+        "result": "rejected",
+        "diagnostics": [{
+            "code": "out-of-range",
+            "severity": "error",
+            "line": 5,
+            "column": 10,
+            "message": "argument `p` to `Rate::scale` is in [5000, 5000], outside [0, 100]"
+        }]
+    })
+    .to_string();
+    SequenceRunner {
+        replies: std::cell::RefCell::new(std::collections::VecDeque::from([
+            Ok(module_reply),
+            Ok(caller_reject),
+        ])),
+        requests: std::cell::RefCell::new(Vec::new()),
+    }
+}
+
+#[test]
+fn transitive_and_sibling_disciplines_enforce_cross_package_facts() {
+    let root = temp_project("cross-pkg-facts").directory;
+    write_cross_package_workspace(&root);
+    let app_dir = root.join("app");
+    let (config, paths) = crate::discover(&app_dir).expect("discover cross-package workspace");
+    assert!(
+        paths.iter().any(|path| path.ends_with("rate.ospml")),
+        "lib source adopted: {paths:?}"
+    );
+    let registry = super::Registry::discover(&config).expect("discover transitive discipline");
+    assert!(
+        registry.get("disc").is_some(),
+        "transitive sibling discipline registered"
+    );
+
+    let runner = canned_cross_package_runner();
+    let errors = apply_with(&config, parse_ml_sources(paths), &runner, &registry)
+        .expect_err("caller rejected");
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    let message = errors.first().map_or("", |error| error.message.as_str());
+    assert!(
+        message.contains("disc/out-of-range") && message.contains("[5000, 5000]"),
+        "cross-package caller violation: {message}"
+    );
+    let calls: Vec<serde_json::Value> = runner
+        .requests
+        .borrow()
+        .iter()
+        .map(|line| serde_json::from_str(line).expect("request json"))
+        .collect();
+    assert_eq!(calls.len(), 2, "module check + cross-package caller check");
+    assert_eq!(calls[1]["mode"], "caller");
+    assert_eq!(calls[1]["imports"][0]["name"], "lib::Rate");
+    assert!(
+        calls[1]["imports"][0]["facts"]
+            .as_str()
+            .is_some_and(|f| f.contains("\"scale\"")),
+        "caller request carries lib::Rate facts: {}",
+        calls[1]
+    );
+
+    write_file(
+        &root,
+        "lib/osprey.toml",
+        "[package]\nname = \"@test/lib\"\n\n[project]\nname = \"lib\"\nsource_roots = [\"src\"]\ndefault_namespace = \"lib\"\n\n[dependencies]\n\"@test/disc\" = { path = \"../disc\" }\n",
+    );
+    let (config_path, _) = crate::discover(&app_dir).expect("discover path transitive");
+    let registry_path = super::Registry::discover(&config_path).expect("discover path discipline");
+    assert!(
+        registry_path.get("disc").is_some(),
+        "transitive path discipline registered"
+    );
+
+    drop(std::fs::remove_dir_all(&root));
+}

@@ -3,6 +3,7 @@
 //! Implements [PACKAGE-WORKSPACE].
 
 use crate::discipline::{locate, LockDigests, INSTALL_ROOT};
+use crate::manifest::Dependency;
 use crate::manifest_codec as codec;
 use crate::{ProjectConfig, ProjectError};
 use std::collections::BTreeSet;
@@ -10,48 +11,140 @@ use std::path::{Path, PathBuf};
 
 /// Adds the source of every dependency, transitively: the release the package
 /// client installed for it (#441), else the package beside `root` under the key
-/// its own manifest declares. A declared `path` is a discipline's, so it is not
-/// touched, and neither is a package whose manifest declares `[discipline]`: a
-/// checker is a program the compiler builds and runs, never source it compiles
-/// into the project, however the package client installed it.
+/// its own manifest declares. A root `path` dependency is a discipline's, so
+/// its sources are not adopted; a transitive `[discipline]` dependency from an
+/// adopted library package IS forwarded into `config.dependencies` so callers
+/// across package boundaries are still checked ([TYPES-DISCIPLINE-FACTS]).
 pub(crate) fn adopt(root: &Path, config: &mut ProjectConfig) -> Result<(), Vec<ProjectError>> {
     let locked = LockDigests::load(root).map_err(|error| vec![error])?;
-    let mut pending = config.dependencies.clone();
+    let mut pending: Vec<(PathBuf, Dependency)> = config
+        .dependencies
+        .iter()
+        .cloned()
+        .map(|dep| (PathBuf::new(), dep))
+        .collect();
     let mut seen = BTreeSet::new();
+    let mut listed: BTreeSet<String> = config
+        .dependencies
+        .iter()
+        .map(|dep| dep.name.clone())
+        .collect();
     let mut errors = Vec::new();
-    while let Some(dependency) = pending.pop() {
-        if !seen.insert(dependency.name.clone()) || dependency.path.is_some() {
+    while let Some((owner_prefix, dependency)) = pending.pop() {
+        if !seen.insert(dependency.name.clone()) {
             continue;
         }
-        let found = match release(root, &dependency.name, locked.as_ref()) {
-            Ok(Some(found)) => Some(found),
-            Ok(None) => sibling(root, &dependency.name),
+        if let Some(rel_path) = &dependency.path {
+            adopt_transitive_path_discipline(
+                root,
+                &owner_prefix,
+                &dependency.name,
+                rel_path,
+                &mut listed,
+                config,
+            );
+            continue;
+        }
+        let found = match resolve_package(root, &owner_prefix, &dependency.name, locked.as_ref()) {
+            Ok(found) => found,
             Err(error) => {
                 errors.push(error);
                 continue;
             }
         };
-        let Some((prefix, sibling)) = found else {
+        let Some((prefix, package_config)) = found else {
             continue;
         };
-        if sibling.discipline.is_some() {
+        if package_config.discipline.is_some() {
+            if !owner_prefix.as_os_str().is_empty() && listed.insert(dependency.name.clone()) {
+                let path = (!prefix.starts_with(INSTALL_ROOT)).then_some(prefix);
+                config.dependencies.push(Dependency {
+                    name: dependency.name,
+                    path,
+                });
+            }
             continue;
         }
-        extend(&mut config.source_roots, &prefix, &sibling.source_roots);
-        extend(&mut config.python_sources, &prefix, &sibling.python_sources);
-        extend(
-            &mut config.typescript_sources,
-            &prefix,
-            &sibling.typescript_sources,
-        );
-        extend(&mut config.dart_sources, &prefix, &sibling.dart_sources);
-        pending.extend(sibling.dependencies);
+        adopt_sources(config, &prefix, &package_config);
+        for nested in package_config.dependencies {
+            pending.push((prefix.clone(), nested));
+        }
     }
     if errors.is_empty() {
         Ok(())
     } else {
         Err(errors)
     }
+}
+
+fn adopt_sources(config: &mut ProjectConfig, prefix: &Path, package_config: &ProjectConfig) {
+    extend(
+        &mut config.source_roots,
+        prefix,
+        &package_config.source_roots,
+    );
+    extend(
+        &mut config.python_sources,
+        prefix,
+        &package_config.python_sources,
+    );
+    extend(
+        &mut config.typescript_sources,
+        prefix,
+        &package_config.typescript_sources,
+    );
+    extend(
+        &mut config.dart_sources,
+        prefix,
+        &package_config.dart_sources,
+    );
+}
+
+fn adopt_transitive_path_discipline(
+    root: &Path,
+    owner_prefix: &Path,
+    name: &str,
+    rel_path: &Path,
+    listed: &mut BTreeSet<String>,
+    config: &mut ProjectConfig,
+) {
+    if owner_prefix.as_os_str().is_empty() {
+        return;
+    }
+    let resolved = owner_prefix.join(rel_path);
+    let manifest = root.join(&resolved).join("osprey.toml");
+    let Some(text) = std::fs::read_to_string(&manifest).ok() else {
+        return;
+    };
+    let Some(pkg) = ProjectConfig::parse(&text, &manifest).ok() else {
+        return;
+    };
+    if pkg.discipline.is_some() && listed.insert(name.to_owned()) {
+        config.dependencies.push(Dependency {
+            name: name.to_owned(),
+            path: Some(resolved),
+        });
+    }
+}
+
+fn resolve_package(
+    root: &Path,
+    owner_prefix: &Path,
+    key: &str,
+    locked: Option<&LockDigests>,
+) -> Result<Option<(PathBuf, ProjectConfig)>, ProjectError> {
+    if let Some(found) = release(root, key, locked)? {
+        return Ok(Some(found));
+    }
+    if let Some(found) = sibling(root, key) {
+        return Ok(Some(found));
+    }
+    if !owner_prefix.as_os_str().is_empty()
+        && let Some((rel, cfg)) = sibling(&root.join(owner_prefix), key)
+    {
+        return Ok(Some((owner_prefix.join(rel), cfg)));
+    }
+    Ok(None)
 }
 
 /// The installed release of `key` and its manifest, as a path relative to `root`.
@@ -79,7 +172,7 @@ fn release(
 /// The directory named by the key's last segment beside `root`, when its
 /// manifest declares exactly that key: a directory name alone proves nothing.
 /// A key the package client installed is never a sibling, even with no release yet.
-fn sibling(root: &Path, key: &str) -> Option<(PathBuf, ProjectConfig)> {
+pub(crate) fn sibling(root: &Path, key: &str) -> Option<(PathBuf, ProjectConfig)> {
     if root.join(INSTALL_ROOT).join(key).exists() {
         return None;
     }

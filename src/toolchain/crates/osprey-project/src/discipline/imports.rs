@@ -379,9 +379,8 @@ fn exported_functions(source: &SourceFile) -> Vec<(String, String, Vec<String>)>
 /// `kind name` for every exported item of module `module` in `source` that
 /// the rendered signature leaves out.
 fn omitted_of(source: &SourceFile, module: &str) -> Vec<String> {
-    let rendered = super::signature_effects::rendered(source);
     exported_items(source, module)
-        .filter(|declaration| !(rendered && matches!(declaration, Stmt::Effect { .. })))
+        .filter(|declaration| !super::signature_effects::renders(declaration))
         .filter_map(omitted_item)
         .collect()
 }
