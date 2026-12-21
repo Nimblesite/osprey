@@ -613,6 +613,7 @@ _check_programs:
 	$(call RUST_MODEL,src/toolchain/schemas/target.td) | diff - $(TARGET_MODEL)
 	$(call RUST_MODEL_JSON,src/toolchain/schemas/ast.td) | diff - $(AST_MODEL_JSON)
 	$(call RUST_MODEL,src/toolchain/schemas/discipline.td) | diff - $(DISCIPLINE_MODEL)
+	$(call RUST_MODEL,src/toolchain/schemas/coverage.td) | diff - $(COVERAGE_MODEL)
 	set -o pipefail && $(BIN) scripts/ci/check-programs.py --run --quiet --no-warnings | awk '{print; last = $$0} END {exit last !~ / 0 failed$$/}'
 
 # [PKG-COVERAGE-GATE] One report per package, never averaged. _test_packages

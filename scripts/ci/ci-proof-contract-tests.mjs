@@ -65,9 +65,9 @@ function assertProofGraph(proof) {
   // committed floor (never a bare minimum), and the floor never drops below main's.
   assert.match(graph, /proof-coverage-sum --ratchet \$\(PROOF_COVERAGE_FLOOR\) \$\(PROOF_COVERAGE_DIR\)/)
   assert.doesNotMatch(graph, /proof-coverage-sum --min/)
-  assert.match(readFileSync('scripts/ci/verify-threshold-ratchet.mjs', 'utf8'), /proofFloorLowered\(atRef\(ref, PROOF_FLOOR\)/)
+  assert.match(readFileSync('scripts/ci/verify-threshold-ratchet.mjs', 'utf8'), /proofsLost\(baseline, current\)/)
   assert.match(readFileSync('.github/workflows/ci.yml', 'utf8'), /node scripts\/ci\/verify-threshold-ratchet\.mjs FETCH_HEAD/)
-  assert.deepEqual(Object.keys(JSON.parse(readFileSync('src/toolchain/benchmarks/proof/proof-coverage-floor.json', 'utf8'))).sort(), ['all', 'ir', 'ir_proved'])
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync('coverage-thresholds.json', 'utf8')).formal_verification).sort(), ['all', 'ir', 'ir_proved'])
   // [PROOF-COVERAGE-IR] EMITTED IR is the main goal: every IR-to-Lean gate runs in
   // exactly one part of the proof job and uploads its translation, and the
   // coverage job runs only after all of them (its cross-check reads their runs),

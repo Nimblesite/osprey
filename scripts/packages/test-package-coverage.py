@@ -18,7 +18,7 @@ from package_coverage_test_support import (
 
 class PackageThresholdTests(CoverageTestCase):
     def test_extracted_runtime_headers_preserve_the_library_threshold(self):
-        gates = json.loads((ROOT / "src/osprey/tests/coverage-thresholds.json").read_text())["projects"]["c_runtime"]
+        gates = json.loads((ROOT / "coverage-thresholds.json").read_text())["projects"]["c_runtime"]
         headers = list((ROOT / "src/toolchain/compiler/runtime").glob("memory_arc_*.h"))
         self.assertTrue(headers)
         for header in headers + [ROOT / "src/toolchain/compiler/runtime/system_process_posix.h"]:
@@ -27,7 +27,7 @@ class PackageThresholdTests(CoverageTestCase):
             self.assertGreaterEqual(gates[header.stem].get("threshold", 90), baseline)
 
     def test_threshold_configuration_has_no_measurements_and_only_raised_explicit_thresholds(self):
-        config = json.loads((ROOT / "src/osprey/tests/coverage-thresholds.json").read_text())
+        config = json.loads((ROOT / "coverage-thresholds.json").read_text())
         self.assertNotIn("package_measurements", config)
         for group in config["projects"].values():
             for name, entry in group.items():
@@ -43,7 +43,7 @@ class PackageThresholdTests(CoverageTestCase):
         self.assertEqual(writer.literal("\r"), '"\\r"')
 
     def test_every_shipped_package_has_an_individual_threshold_of_at_least_90(self):
-        config = json.loads((ROOT / "src/osprey/tests/coverage-thresholds.json").read_text())
+        config = json.loads((ROOT / "coverage-thresholds.json").read_text())
         packages = config["projects"].get("packages", {})
         shipped = project_dirs(ROOT, PACKAGES_DIR)
         self.assertEqual(set(packages), shipped, "Every package must have its own coverage gate")

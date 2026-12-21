@@ -66,15 +66,15 @@ Each command prints a JSON report: `unit`, `kind`, `total_lines`, `verified_line
 
 Formal verification coverage only goes up from PR to PR. Two CI checks enforce this:
 
-The floor file `src/toolchain/benchmarks/proof/proof-coverage-floor.json` holds:
+The `formal_verification` section of the repository's single thresholds file, `coverage-thresholds.json` (beside every test coverage threshold), holds:
 - one floor per scope: `all` (everything) and `ir` (emitted IR). It may also name `rust` or `c`.
 - `ir_proved`: every proved emitted-IR function, as a sorted list of `<unit> :: <symbol>`. This guards each proof on its own, so a lost proof fails even when other changes keep the percentage steady.
 
-A floor file without `ir` or `ir_proved` is refused, because emitted IR is the main goal.
+A thresholds file without that section, or a section without `ir` or `ir_proved`, is refused, because emitted IR is the main goal.
 
-- **The proof job** runs `proof-coverage-sum --ratchet src/toolchain/benchmarks/proof/proof-coverage-floor.json`. It holds each named scope to exactly its floor.
+- **The proof job** runs `proof-coverage-sum --ratchet coverage-thresholds.json`. It holds each named scope to exactly its floor.
   - Below the floor fails: `proof coverage (scope) X% is below the floor of Y%`. The PR must prove more code; it must not lower the floor.
-  - Above the floor also fails: `proof coverage (scope) rose to X%`. The PR must set that scope to `X` in the floor file, so the gain becomes the new floor.
+  - Above the floor also fails: `proof coverage (scope) rose to X%`. The PR must set `formal_verification.<scope>` to `X`, so the gain becomes the new floor.
   - A floor for a kind of unit that nothing measured is an error, not a pass.
   - A proved function missing from the run fails: `EMITTED IR PROOF LOST: <unit> :: <symbol>`. A proved function missing from `ir_proved` also fails until the PR adds it.
 - **The analysis job** runs `scripts/ci/verify-threshold-ratchet.mjs`. It fails any floor lower than the one on `main`, and any `ir_proved` entry on `main` that the PR removes.

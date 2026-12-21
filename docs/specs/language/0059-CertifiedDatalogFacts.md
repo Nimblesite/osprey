@@ -174,7 +174,7 @@ All Datalog code is formally verified: the semantics, the checker and the engine
 | `[VERIFY-DATALOG-PROOF-FLOW]` | The rules of section 10 derive `hot(v)` for every value `v` that a realizable path of the fact model reaches from a source: a path of `local`, `crosses`, `feeds`, builtin and `returns` edges in which each return goes back to the call that entered the function [D12], with the edges of [VERIFY-DATALOG-TAINT-MAY] for code the program cannot see. |
 
 - **`[VERIFY-DATALOG-PROOF-IR]`** The emitted `--memory=arc` IR of the checker and of the engine (the semi-naive loop, index search, Brie and B-tree primitives, the difference operators) is translated by `ir_lean` and tied to the Lean model under [MATH-CODE], with source mutations rejected. A function whose refinement theorem for every input is still open is listed by name in the plan and in `trusted.json`; it is not counted as proved.
-- **`[VERIFY-DATALOG-PROOF-RATCHET]`** Every theorem and every proved emitted function is written into `proof-coverage-floor.json`, and `EMITTED IR PROVED` and the overall floor both rise ([PROOF-COVERAGE-RATCHET]).
+- **`[VERIFY-DATALOG-PROOF-RATCHET]`** Every theorem and every proved emitted function is written into `formal_verification` in `coverage-thresholds.json`, and `EMITTED IR PROVED` and the overall floor both rise ([PROOF-COVERAGE-RATCHET]).
 - **`[VERIFY-DATALOG-PROOF-LIMIT]`** These theorems are about the fact model. That the extractor's facts describe what the compiled program does is tested (section 12), not proved, until [IR-LEAN] covers the lowering; the layer's reports and `trusted.json` say so ([VERIFY-TCB-LIMITS]).
 
 ## 10. First Analysis: Network Input Reaching Foreign Code [VERIFY-DATALOG-TAINT]

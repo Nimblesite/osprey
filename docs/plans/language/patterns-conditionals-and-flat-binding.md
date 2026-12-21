@@ -46,7 +46,7 @@ Each hand-written copy is deleted in the same change that uses the builtin.
 
 ### Gate
 
-- [ ] No spec carries a "not implemented" status for either construct; the corpus and the Clean Architecture sample pass under GC, ARC and wasm32 with identical output; `make ci` is green and `src/osprey/tests/coverage-thresholds.json` has not gone down.
+- [ ] No spec carries a "not implemented" status for either construct; the corpus and the Clean Architecture sample pass under GC, ARC and wasm32 with identical output; `make ci` is green and `coverage-thresholds.json` has not gone down.
 
 ## ML conditionals and Boolean matches [FLAVOR-ML-IF]
 
@@ -83,7 +83,7 @@ The static-analysis step of CI phase 1 makes nesting an error with no excluded f
 ### Gate
 
 - [ ] No function in `src/osprey` nests a lambda or a `match` more than 2 deep. Check: the three lint rules are green with no exclusions.
-- [ ] `make ci` green with every generic-error, flat-binding and assertion regression; `src/toolchain/crates/run_test_corpus.sh` under GC, ARC and wasm32; the manager packages' E2E suites; `src/osprey/tests/coverage-thresholds.json` not down; deslop `top-offenders` showing no new duplication.
+- [ ] `make ci` green with every generic-error, flat-binding and assertion regression; `src/toolchain/crates/run_test_corpus.sh` under GC, ARC and wasm32; the manager packages' E2E suites; `coverage-thresholds.json` not down; deslop `top-offenders` showing no new duplication.
 
 ### Design basis
 

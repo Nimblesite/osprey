@@ -33,7 +33,7 @@ Both ML workload corpus twins (`src/osprey/tests/core/gpu/mlkernels.test.*`) com
 
 ### Final verification
 
-- [ ] (verify) Re-run the plan's one-time reviews on the final tree: deslop `top-offenders` over `osprey-codegen` and the C runtime (the pinned Deslop reads the C runtime: [#349](https://github.com/Nimblesite/osprey/issues/349)) under the `.deslop.toml` ceiling; `src/osprey/tests/coverage-thresholds.json` not below `origin/main`; the CI scope, release-gate, skill-link, node-dependency, package-license, package-coverage wiring and Python app-port contracts; `node scripts/ci/verify-no-dead-code.mjs`.
+- [ ] (verify) Re-run the plan's one-time reviews on the final tree: deslop `top-offenders` over `osprey-codegen` and the C runtime (the pinned Deslop reads the C runtime: [#349](https://github.com/Nimblesite/osprey/issues/349)) under the `.deslop.toml` ceiling; `coverage-thresholds.json` not below `origin/main`; the CI scope, release-gate, skill-link, node-dependency, package-license, package-coverage wiring and Python app-port contracts; `node scripts/ci/verify-no-dead-code.mjs`.
 - [ ] Run final `make ci` against the completed implementation, with all required coverage thresholds intact.
 - [ ] Run the workflow checks beyond `make ci`, record host-only gaps explicitly, and verify the branch's required root `CI` check is green before integration. Gate: `make ci` green and CI green on the branch.
 - [ ] Clean caches and build files left by this plan, and check free disk.

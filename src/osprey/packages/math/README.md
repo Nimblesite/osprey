@@ -35,4 +35,4 @@ The sources are [src/Real.lean](src/Real.lean), [src/Quadratic.lean](src/Quadrat
 
 **What is and is not claimed.** The functions compute over `Float` (IEEE-754 binary64), where Mathlib's are over `ℝ`: a result approximates the real value, rounds, and can be infinite or NaN (`rootAdd` of a negative discriminant is NaN). The pinned Lean accepts every source and computes the same bits as the generated module on a grid of points (`make -C src/osprey/examples/proof math`). No theorem of Mathlib about these functions is proved here for `Float`.
 
-Run `python3 scripts/packages/package_coverage.py --collect --compiler target/release/osprey --package math --reports target/coverage/packages --thresholds src/osprey/tests/coverage-thresholds.json` for the package tests and its coverage gate. Licensing: [NOTICE.md](NOTICE.md).
+Run `python3 scripts/packages/package_coverage.py --collect --compiler target/release/osprey --package math --reports target/coverage/packages --thresholds coverage-thresholds.json` for the package tests and its coverage gate. Licensing: [NOTICE.md](NOTICE.md).

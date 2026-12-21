@@ -148,20 +148,6 @@ fn kind_total(units: &[UnitTotal], kind: Kind) -> Option<KindTotal> {
     })
 }
 
-impl Total {
-    /// The basis points of `scope`: `all`, or a kind's name.
-    #[must_use]
-    pub fn scope_points(&self, scope: &str) -> Option<u64> {
-        if scope == "all" {
-            return Some(self.basis_points);
-        }
-        self.kinds
-            .iter()
-            .find(|k| kind_name(k.kind) == scope)
-            .map(|k| k.basis_points)
-    }
-}
-
 fn unit_total(report: &Report) -> UnitTotal {
     UnitTotal {
         unit: report.unit.clone(),

@@ -46,7 +46,7 @@ endif
 # lists `:=` assignments as if they were targets; `?=` keeps the panel clean.
 # ---------------------------------------------------------------------------
 # Coverage — single source of truth is coverage-thresholds.json.
-COVERAGE_THRESHOLDS_FILE ?= src/osprey/tests/coverage-thresholds.json
+COVERAGE_THRESHOLDS_FILE ?= coverage-thresholds.json
 
 # The folder Makefiles `make help` lists after the root's own targets.
 MAKE_FOLDERS ?= src/toolchain src/toolchain/targets/macos src/toolchain/targets/macos/tests src/toolchain/targets/ios src/toolchain/targets/ios/tests src/toolchain/targets/android src/toolchain/targets/android/tests src/toolchain/targets/tests src/osprey/packages src/osprey/tests/hunt src/toolchain/vscode-extension src/toolchain/zed-extension src/toolchain/website src/toolchain/osprey-native-website src/toolchain/benchmarks src/osprey/examples/proof
@@ -63,6 +63,7 @@ AST_MODEL := src/toolchain/crates/osprey-ast/src/model.rs
 AST_MODEL_JSON := src/toolchain/crates/osprey-ast/src/model_json.rs
 DISCIPLINE_MODEL := src/toolchain/crates/osprey-project/src/discipline/protocol_model.rs
 TARGET_MODEL := src/toolchain/crates/osprey-cli/src/target/model.rs
+COVERAGE_MODEL := src/toolchain/benchmarks/proof/osprey-proof-coverage/src/thresholds_model.rs
 # Regeneration and the CI comparison use the same formatting as cargo fmt.
 RUST_FROM_SCHEMA = set -o pipefail && $(BIN) scripts/make/$(1) --run --quiet --no-warnings -- $(2) | \
 	rustfmt --config-path src/toolchain/.rustfmt.toml --edition 2024 --emit stdout

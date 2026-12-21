@@ -63,7 +63,7 @@ All 8 proof jobs started concurrently at `06:31:05Z` on 4-vCPU `ubuntu-latest` r
 - [ ] **[PROOF-PERF-CI-SHARDS] Rebalance `.github/workflows/ci.yml` proof shards by measured p95 runtime.**
   - Split `emitted IR (ownership runtime, safety)` into separate shards (or pack `fiber` + `ARC runtime` together at ~6m and give `ownership-runtime` and `safety` their own shards) so no single proof job exceeds 8–10 min p95 even before kernel optimizations.
   - Lower `timeout-minutes` on proof jobs to `1.5×` the new measured max per [ci-reliability.md](../delivery/ci-reliability.md).
-  - Acceptance: Every proof shard completes in ≤8 min on `ubuntu-latest`, and the proof-coverage cross-check (`Tests: formal verification coverage`) still verifies exact theorem counts against `proof-coverage-floor.json`.
+  - Acceptance: Every proof shard completes in ≤8 min on `ubuntu-latest`, and the proof-coverage cross-check (`Tests: formal verification coverage`) still verifies exact theorem counts against `formal_verification` in `coverage-thresholds.json`.
 
 ---
 
@@ -88,7 +88,7 @@ All 8 proof jobs started concurrently at `06:31:05Z` on 4-vCPU `ubuntu-latest` r
 
 - [ ] **[PROOF-PERF-BUDGET-GATE] Add deterministic proof-work regression budgets.**
   - Add a deterministic test (in `osprey-cli` or `scripts/proof/`) asserting upper bounds on **work units** (parsed declaration count per gate, WHNF/reduction steps on a representative emitted-IR theorem, and `lean4export` invocations per gate) — never flaky wall-clock assertions.
-  - Verify `make -C src/osprey/examples/proof proof-coverage` matches `proof-coverage-floor.json` with zero lost proofs (`[PROOF-COVERAGE-RATCHET]`, `[PROOF-COVERAGE-CROSSCHECK]`).
+  - Verify `make -C src/osprey/examples/proof proof-coverage` matches `formal_verification` in `coverage-thresholds.json` with zero lost proofs (`[PROOF-COVERAGE-RATCHET]`, `[PROOF-COVERAGE-CROSSCHECK]`).
   - Acceptance: CI fails if a future change reintroduces redundant per-theorem environment replays or super-linear reduction blowup, and total PR proof wall time stays ≤5 min.
 
 ## Error-model replay

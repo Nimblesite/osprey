@@ -133,7 +133,7 @@ Pinned to Mathlib tag v4.25.0 (`1ccd71f8`), manifest `make -C src/osprey/example
 
 ### Milestone 4: verified programs beside ordinary Osprey [PROOF-COMPLETION-PROGRAMS]
 
-- [ ] Complete proof erasure and executable definitions through the canonical AST with kernel-checked representation obligations, arbitrary-precision `Nat`/`Int`, structures, inductives and recursion; refuse erasure that depends on noncomputable assumptions. Acceptance: `tests/coverage-thresholds.json` package for the eraser and a refusal per noncomputable case.
+- [ ] Complete proof erasure and executable definitions through the canonical AST with kernel-checked representation obligations, arbitrary-precision `Nat`/`Int`, structures, inductives and recursion; refuse erasure that depends on noncomputable assumptions. Acceptance: `coverage-thresholds.json` package for the eraser and a refusal per noncomputable case.
 - [ ] Demonstrate dependent-to-HM and HM-to-dependent imports with complete signatures, preserved effects and explicit runtime contracts; ordinary HM callers never silently inherit erased refinements. Acceptance: one application mixing ordinary inferred code, a proved algorithm and a second discipline runs under GC, ARC and wasm32 with identical outputs and negative boundary controls; switching the proof discipline changes neither the ordinary language nor effect requirements and reuses no receipt. [TYPES-DISCIPLINE-NO-HARM]
 
 ### Milestone 5: independent operation and continued capability [PROOF-COMPLETION-INDEPENDENCE]

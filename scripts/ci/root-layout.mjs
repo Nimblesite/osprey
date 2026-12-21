@@ -12,6 +12,8 @@ export const ALLOWED_TRACKED = new Set([
   '.deslop.toml', '.devcontainer', '.dockerignore', '.gitattributes', '.github', '.gitignore',
   '.vscode', '.windsurf', 'AGENTS.md', 'CONTRIBUTING.md',
   'LICENSE', 'Makefile', 'README.md', 'SECURITY.md', 'docs', 'scripts', 'src',
+  // [COVERAGE-PER-PROJECT] Every project's test and formal verification gates, by the user's order.
+  'coverage-thresholds.json',
   ])
 
 /** Local, ignored files that tools keep in the root by design (`.git` is a file in a linked worktree). */

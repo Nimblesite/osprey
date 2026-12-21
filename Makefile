@@ -148,7 +148,8 @@ typescript-lint: build
 
 ## models: Regenerate the Rust models from their typeDiagram schemas with the built compiler: the
 ##   AST (src/toolchain/schemas/ast.td), its JSON encoder [VERIFY-EMBEDDING-AST], the target row
-##   (src/toolchain/schemas/target.td) and the checker protocol (src/toolchain/schemas/discipline.td). Expect
+##   (src/toolchain/schemas/target.td), the checker protocol (src/toolchain/schemas/discipline.td) and the
+##   coverage thresholds (src/toolchain/schemas/coverage.td) [COVERAGE-PER-PROJECT]. Expect
 ##   no output; `make _check_programs` fails when a committed model differs from the generated one.
 ##   [TARGET-STAGES-MODELS] [TARGET-MODEL]
 models:
@@ -156,6 +157,7 @@ models:
 	$(call RUST_MODEL,src/toolchain/schemas/target.td) > $(TARGET_MODEL).tmp && mv $(TARGET_MODEL).tmp $(TARGET_MODEL)
 	$(call RUST_MODEL_JSON,src/toolchain/schemas/ast.td) > $(AST_MODEL_JSON).tmp && mv $(AST_MODEL_JSON).tmp $(AST_MODEL_JSON)
 	$(call RUST_MODEL,src/toolchain/schemas/discipline.td) > $(DISCIPLINE_MODEL).tmp && mv $(DISCIPLINE_MODEL).tmp $(DISCIPLINE_MODEL)
+	$(call RUST_MODEL,src/toolchain/schemas/coverage.td) > $(COVERAGE_MODEL).tmp && mv $(COVERAGE_MODEL).tmp $(COVERAGE_MODEL)
 
 ## fmt: Format all code in-place. Pass CHECK=1 for read-only check (CI use).
 fmt: $(EXT_NODE_DEPS)

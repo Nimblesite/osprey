@@ -309,7 +309,7 @@ _test_gate_short-circuit-ir-lean: $(PROOF_BATCH_TARGETS)
 # share fell), above fails until the PR writes the new figure to the floor,
 # and verify-threshold-ratchet.mjs fails any floor lower than main's.
 PROOF_COVERAGE_DIR := target/proof/coverage
-PROOF_COVERAGE_FLOOR := src/toolchain/benchmarks/proof/proof-coverage-floor.json
+PROOF_COVERAGE_FLOOR := coverage-thresholds.json
 PROOF_MLIR_BIN := $(or $(MLIR_BIN),$(patsubst %/,%,$(dir $(or $(shell command -v mlir-translate),/opt/homebrew/opt/llvm/bin/mlir-translate))))
 .PHONY: _test_proof_coverage _proof_coverage_tools
 _test_proof_coverage: _proof_coverage_tools

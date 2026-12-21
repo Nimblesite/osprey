@@ -39,4 +39,4 @@ Tests, each written failing first: the corpus round trip in `osprey-fmt/tests/co
 - [ ] 4. The Default printer and the guard, then the ML printer, then the Python printer; each turns its rows of the corpus test green.
 - [ ] 5. `osprey convert`, folder mode, the `osprey.toml` edits, restore on failure, the Makefile target and `make help`.
 - [ ] 6. The VSIX commands, menus and test.
-- [ ] 7. deslop `top-offenders`, `make ci` and the full corpus, with `src/osprey/tests/coverage-thresholds.json` raised.
+- [ ] 7. deslop `top-offenders`, `make ci` and the full corpus, with `coverage-thresholds.json` raised.

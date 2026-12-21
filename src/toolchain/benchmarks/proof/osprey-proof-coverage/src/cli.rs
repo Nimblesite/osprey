@@ -3,7 +3,7 @@
 
 use crate::gates::{self, read};
 use crate::report::{parse_percent, percent, Report};
-use crate::{sum, units};
+use crate::{projects, sum, units};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -24,11 +24,13 @@ then fails unless every proved function agrees with the gates' own runs, which
 
 /// `proof-coverage-sum` usage.
 pub const SUM_USAGE: &str = "\
-usage: proof-coverage-sum [--min PERCENT | --ratchet FLOOR.json] [--json] <report.json|dir>...
+usage: proof-coverage-sum [--min PERCENT | --ratchet THRESHOLDS.json | --projects THRESHOLDS.json] [--json] <report.json|dir>...
 Totals proof coverage across reports, with a subtotal per kind (rust, c, ir);
-exits 1 when the total is below --min, or when a scope FLOOR.json names
-(`all`, `rust`, `c`, `ir`) differs from its floor (below: coverage fell;
-above: write the new figure to FLOOR.json so it becomes the floor).";
+exits 1 when the total is below --min. --ratchet measures every project's
+formal_verification figures (code and ir) in THRESHOLDS.json and holds each one
+at 30% or more exactly (below: coverage fell; above: write the new figure in);
+lower figures are reported only. --projects prints the measured figures as
+JSON for scripts/proof/record-proof-floors.py to write in.";
 
 /// The C library the `repo` command measures.
 const RUNTIME_DIR: &str = "src/toolchain/compiler/runtime";
@@ -90,23 +92,29 @@ pub fn total(args: &[String]) -> Result<(String, bool), String> {
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--min" => gate = Gate::Min(parse_percent(rest.next().ok_or(SUM_USAGE)?)?),
-            "--ratchet" => gate = ratchet(rest.next().ok_or(SUM_USAGE)?)?,
+            "--ratchet" => gate = Gate::Ratchet(rest.next().ok_or(SUM_USAGE)?.clone()),
+            "--projects" => gate = Gate::Projects(rest.next().ok_or(SUM_USAGE)?.clone()),
             "--json" => as_json = true,
             other if other.starts_with("--") => return Err(SUM_USAGE.to_owned()),
             other => paths.push(PathBuf::from(other)),
         }
     }
-    let total = sum::total(&sum::load(&paths)?);
+    let reports = sum::load(&paths)?;
+    let total = sum::total(&reports);
     let out = if as_json {
         serde_json::to_string_pretty(&total).map_err(|e| e.to_string())?
     } else {
         sum::table(&total)
     };
-    let failures = verdicts(&gate, &total)?;
-    if failures.is_empty() {
-        Ok((out, true))
-    } else {
-        Ok((format!("{out}\n{}\n", failures.join("\n")), false))
+    match gate {
+        Gate::None => Ok((out, true)),
+        Gate::Min(floor) => Ok(below_min(out, total.basis_points, floor)),
+        Gate::Ratchet(file) => ratchet(&file, out, &reports),
+        Gate::Projects(file) => {
+            let floors = projects::floors(&file)?;
+            let measured = projects::measure_all(&floors, &reports)?;
+            Ok((projects::json(&measured, &reports)?, true))
+        }
     }
 }
 
@@ -116,124 +124,31 @@ enum Gate {
     None,
     /// The whole total is at least this many basis points.
     Min(u64),
-    /// The floor file's scopes and proved functions, held exactly.
-    Ratchet(Floor),
+    /// [PROOF-COVERAGE-RATCHET] Every project figure in this thresholds file.
+    Ratchet(String),
+    /// Only measure every project figure in this thresholds file.
+    Projects(String),
 }
 
-/// [PROOF-COVERAGE-RATCHET] A floor file: each scope (`all`, or a kind: `rust`,
-/// `c`, `ir`) is held to exactly its recorded figure, never below it and never
-/// above it, so every gain is written down and becomes the floor; and
-/// `ir_proved` lists every proved emitted-IR function, so no single proof can
-/// be lost even where the percentage would hide it. EMITTED IR is the main
-/// goal: a floor without `ir` and `ir_proved` is refused.
-struct Floor {
-    file: String,
-    scopes: Vec<(String, u64)>,
-    ir_proved: Vec<String>,
-}
-
-/// The scopes a floor file may name.
-const SCOPES: [&str; 4] = ["all", "rust", "c", "ir"];
-/// The key of the proved emitted-IR functions.
-const IR_PROVED: &str = "ir_proved";
-
-fn ratchet(path: &str) -> Result<Gate, String> {
-    let bad = |e: String| format!("{path}: {e}");
-    let floors: serde_json::Map<String, serde_json::Value> =
-        serde_json::from_str(&read(Path::new(path))?).map_err(|e| bad(e.to_string()))?;
-    let mut scopes = Vec::new();
-    let mut ir_proved = None;
-    for (scope, value) in floors {
-        if scope == IR_PROVED {
-            ir_proved = Some(proved_list(&value).ok_or_else(|| {
-                bad(format!(
-                    "{IR_PROVED} is not a sorted list of distinct `<unit> :: <symbol>` strings"
-                ))
-            })?);
-            continue;
-        }
-        if !SCOPES.contains(&scope.as_str()) {
-            return Err(bad(format!(
-                "unknown scope {scope}; floors name {} and {IR_PROVED}",
-                SCOPES.join(", ")
-            )));
-        }
-        let number = value
-            .as_number()
-            .ok_or_else(|| bad(format!("{scope} is not a number")))?;
-        scopes.push((scope, parse_percent(&number.to_string()).map_err(bad)?));
+fn below_min(out: String, points: u64, floor: u64) -> (String, bool) {
+    if points >= floor {
+        return (out, true);
     }
-    let ir_proved = ir_proved
-        .ok_or_else(|| bad(format!("names no {IR_PROVED}: emitted IR is the main goal")))?;
-    if !scopes.iter().any(|(scope, _)| scope == "ir") {
-        return Err(bad(
-            "names no ir floor: emitted IR is the main goal".to_owned()
-        ));
+    let why = format!("proof coverage (all) {}% is below the floor of {}%; it only ratchets up: prove more code, never lower the floor", percent(points), percent(floor));
+    (format!("{out}\n{why}\n"), false)
+}
+
+/// [PROOF-COVERAGE-RATCHET] Each project's figures measured and held: the
+/// report lines below 30% follow the table, then every failure.
+fn ratchet(file: &str, out: String, reports: &[Report]) -> Result<(String, bool), String> {
+    let floors = projects::floors(file)?;
+    let measured = projects::measure_all(&floors, reports)?;
+    let (failures, notes) = projects::verdicts(file, &floors, &measured, reports);
+    let mut text = out;
+    for line in notes.iter().chain(&failures) {
+        text = format!("{text}\n{line}");
     }
-    Ok(Gate::Ratchet(Floor {
-        file: path.to_owned(),
-        scopes,
-        ir_proved,
-    }))
-}
-
-/// A JSON list of distinct strings in sorted order, so the floor file has one
-/// spelling and a diff shows exactly which proof came or went.
-fn proved_list(value: &serde_json::Value) -> Option<Vec<String>> {
-    let list: Vec<String> = value
-        .as_array()?
-        .iter()
-        .map(|v| v.as_str().map(str::to_owned))
-        .collect::<Option<_>>()?;
-    let ordered = list.windows(2).all(|pair| matches!(pair, [a, b] if a < b));
-    (ordered && list.iter().all(|p| p.contains(" :: "))).then_some(list)
-}
-
-/// Every way the totals fail `gate`.
-fn verdicts(gate: &Gate, total: &sum::Total) -> Result<Vec<String>, String> {
-    match gate {
-        Gate::None => Ok(Vec::new()),
-        Gate::Min(floor) => Ok(below("all", total.basis_points, *floor)
-            .into_iter()
-            .collect()),
-        Gate::Ratchet(floor) => {
-            let mut failures = Vec::new();
-            for (scope, at) in &floor.scopes {
-                let points = total
-                    .scope_points(scope)
-                    .ok_or_else(|| format!("{}: no {scope} units were measured", floor.file))?;
-                failures.extend(below(scope, points, *at));
-                if points > *at {
-                    let now = percent(points);
-                    failures.push(format!("proof coverage ({scope}) rose to {now}% above the floor of {}%: lock it in by setting \"{scope}\" to {now} in {}", percent(*at), floor.file));
-                }
-            }
-            for lost in floor
-                .ir_proved
-                .iter()
-                .filter(|p| !total.ir_proved.contains(p))
-            {
-                failures.push(format!("EMITTED IR PROOF LOST: {lost} is no longer proved; restore its proof, never drop it from {IR_PROVED}"));
-            }
-            for gained in total
-                .ir_proved
-                .iter()
-                .filter(|p| !floor.ir_proved.contains(p))
-            {
-                failures.push(format!(
-                    "new emitted IR proof {gained}: lock it in by adding it to {IR_PROVED} in {}",
-                    floor.file
-                ));
-            }
-            Ok(failures)
-        }
-    }
-}
-
-fn below(scope: &str, points: u64, floor: u64) -> Option<String> {
-    (points < floor).then(|| {
-        format!("proof coverage ({scope}) {}% is below the floor of {}%; it only ratchets up: prove more code, never lower the floor", percent(points), percent(floor))
-    })
+    Ok((format!("{text}\n"), failures.is_empty()))
 }
 
 fn absolute(path: &str) -> Result<PathBuf, String> {

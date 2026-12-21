@@ -18,7 +18,7 @@ include Makefile
 ##                 target/proof/coverage, then prints a table worst unit first, a subtotal per
 ##                 kind (`TOTAL EMITTED IR` is the figure that matters, measured by ir_lean
 ##                 --coverage) and a `TOTAL` row; fails unless each figure equals its floor in
-##                 src/toolchain/benchmarks/proof/proof-coverage-floor.json (it only ratchets up).
+##                 coverage-thresholds.json (it only ratchets up).
 proof-coverage: build
 	$(MAKE) _test_ir_lean_proofs
 	$(MAKE) _test_proof_coverage
