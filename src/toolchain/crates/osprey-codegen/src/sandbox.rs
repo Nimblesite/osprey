@@ -144,13 +144,13 @@ pub fn violations(program: &Program, policy: Policy) -> Vec<String> {
     violations_with_ffi(program, policy, |_| false, false)
 }
 
-/// The browser sandbox permits only the runtime's typed web notifications.
+/// The browser sandbox permits typed web notifications and the selected UI host imports.
 #[must_use]
-pub fn browser_violations(program: &Program) -> Vec<String> {
+pub fn browser_violations(program: &Program, host_import: fn(&str) -> bool) -> Vec<String> {
     violations_with_ffi(
         program,
         Policy::sandbox(),
-        crate::wasm_abi::is_web_import,
+        |name| crate::wasm_abi::is_web_import(name) || host_import(name),
         crate::wasm_abi::dispatcher(program).is_some(),
     )
 }
@@ -158,7 +158,7 @@ pub fn browser_violations(program: &Program) -> Vec<String> {
 fn violations_with_ffi(
     program: &Program,
     policy: Policy,
-    permit_extern: fn(&str) -> bool,
+    permit_extern: impl Fn(&str) -> bool + Copy,
     virtual_read: bool,
 ) -> Vec<String> {
     let idents = crate::referenced_idents(program);
@@ -191,7 +191,11 @@ fn violations_with_ffi(
 
 /// `--no-ffi`: any `extern` declaration (including inside modules) is rejected.
 /// [SECURITY-FFI-GATE]
-fn extern_violations(statements: &[Stmt], permit: fn(&str) -> bool, out: &mut Vec<String>) {
+fn extern_violations(
+    statements: &[Stmt],
+    permit: impl Fn(&str) -> bool + Copy,
+    out: &mut Vec<String>,
+) {
     for s in statements {
         match s {
             Stmt::Extern { name, .. } if !permit(name) => out.push(format!(

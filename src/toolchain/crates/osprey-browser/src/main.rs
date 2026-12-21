@@ -77,7 +77,12 @@ fn compile(runtime: &[u8], flavor: Flavor, source: String) -> Result<Vec<u8>, St
         };
         project_module(file, path, runtime)
     } else {
-        program_module(&parsed.program, &parsed.program, path, runtime)
+        program_module(
+            &parsed.program,
+            &parsed.program,
+            runtime,
+            |position, message| diagnostic(path, position, message),
+        )
     }
 }
 
@@ -101,26 +106,21 @@ fn filename(flavor: Flavor) -> &'static str {
 fn project_module(file: SourceFile, path: &str, runtime: &[u8]) -> Result<Vec<u8>, String> {
     let project = osprey_project::assemble_one(file)
         .map_err(|errors| lines(errors.iter().map(|error| project_diagnostic(path, error))))?;
-    program_module(
-        &project.source_program(),
-        project.backend_program(),
-        path,
-        runtime,
-    )
+    project::compile_assembled(&project, path, runtime)
 }
 
 fn program_module(
     source: &Program,
     backend: &Program,
-    path: &str,
     runtime: &[u8],
+    locate: impl Fn(Option<Position>, &str) -> String,
 ) -> Result<Vec<u8>, String> {
     reject_capabilities(source)?;
     let checked = osprey_types::check_and_publish(source).map_err(|errors| {
         lines(
             errors
                 .into_iter()
-                .map(|error| diagnostic(path, error.position, &error.message)),
+                .map(|error| locate(error.position, &error.message)),
         )
     })?;
     let reuse = std::ptr::eq(source, backend).then_some(checked);
@@ -139,7 +139,7 @@ fn program_module(
 }
 
 fn reject_capabilities(program: &Program) -> Result<(), String> {
-    let violations = sandbox::browser_violations(program);
+    let violations = sandbox::browser_violations(program, osprey_wasm::is_ferroui_extern);
     if violations.is_empty() {
         return Ok(());
     }

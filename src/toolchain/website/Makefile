@@ -74,6 +74,9 @@ endif
 	@echo "==> compiling Osprey Data Studio website assets -> src/osprey/examples/wasm/build/"
 	@$(MKDIR) src/osprey/examples/wasm/build
 	$(wasm_studio)
+ifneq ($(FLOSPREY_WEBSITE_ROOT),)
+	node scripts/wasm/flosprey-browser-smoke.mjs "$(FLOSPREY_WEBSITE_ROOT)" src/osprey/examples/wasm/build
+endif
 	@echo "==> website wasm demo ready"
 
 ## wasm-browser-compiler: Build and smoke-test in-browser Osprey ML and Dart compilation.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { compileSource, runSource } from '../../src/osprey/examples/wasm/browser-compiler.mjs';
+import { compileProject, compileSource, runSource } from '../../src/osprey/examples/wasm/browser-compiler.mjs';
 import { runModule } from "../../src/osprey/examples/wasm/wasi-shim.mjs";
 
 const build = process.argv[2];
@@ -58,3 +58,59 @@ await assert.rejects(
   /expected \(string\) -> int/,
 );
 console.log('Browser guest rendered during startup and after a host event, and rejected a bad ABI.');
+
+const manifest = '[project]\nname = "browser_project"\nentry = "app/main.ospml"\n';
+const project = dart => compileProject(compiler, runtime, manifest, [
+  ['app/main.ospml', 'import browser_library::DartLibrary\nprint (DartLibrary::answer ())\n'],
+  ['lib/library.dart', '// osprey: namespace=browser_library\n// osprey: module=DartLibrary\n' + dart],
+]);
+assert.equal((await runSource(await project('int answer() => 42;\n'))).trim(), '42');
+await assert.rejects(project('int answer() => "wrong";\n'), /lib\/library\.dart:3:/);
+console.log('A mixed ML and Dart project compiled and attributed its type diagnostic to the Dart file.');
+
+const ferroWasm = await compileSource(
+  compiler, runtime, 'main.ospml',
+  'extern ferro_abi_version -> int32 ![]\nprint (toInt (ferro_abi_version ()))\n',
+);
+await assert.rejects(
+  compileSource(compiler, runtime, "main.ospml", "extern ferro_unknown_symbol -> int32 ![]\nprint (toInt (ferro_unknown_symbol ()))\n"),
+  /ferro_unknown_symbol.*disabled/,
+);
+const ferroModule = await WebAssembly.compile(ferroWasm);
+assert.deepEqual(WebAssembly.Module.imports(ferroModule).filter(entry => entry.module === 'ferroui'), [
+  { module: 'ferroui', name: 'ferro_abi_version', kind: 'function' },
+]);
+const ferroExports = WebAssembly.Module.exports(ferroModule).map(entry => entry.name);
+assert.ok(ferroExports.includes('__indirect_function_table'));
+assert.ok(ferroExports.includes('osp_alloc'));
+console.log('The browser compiler linked the FerroUI import, allocator, and callback table.');
+
+const bindings = new URL('../../src/osprey/packages/ferroui/src/', import.meta.url);
+const bindingNames = (await readdir(bindings)).filter(name => name.endsWith('.osp')).sort();
+const bindingFiles = await Promise.all(bindingNames.map(async name => [
+  `ferroui/${name}`, await readFile(new URL(name, bindings), 'utf8'),
+]));
+const lookup = `type Event = Add
+main () =
+    view = ferroviews::button ([ferroviews::onClick Add], [])
+    match ferroviews::messageAt (view, 1)
+        Success Add => print "event matched"
+        Error message => print message
+`;
+const lookupProject = await compileProject(compiler, runtime, manifest, [['app/main.ospml', lookup], ...bindingFiles]);
+assert.equal((await runSource(lookupProject)).trim(), 'event matched');
+console.log('The FerroUI package resolved a typed event from its declared view.');
+
+const ferroExample = new URL('../../src/osprey/examples/wasm/ferroui/', import.meta.url);
+const [ferroManifest, ferroApp] = await Promise.all(['osprey.toml', 'main.ospml'].map(
+  name => readFile(new URL(name, ferroExample), 'utf8'),
+));
+const ferroSources = [['main.ospml', ferroApp], ...bindingFiles];
+const wasmCounter = await compileProject(compiler, runtime, ferroManifest, ferroSources);
+const linkedCounter = await WebAssembly.compile(wasmCounter);
+assert.ok(WebAssembly.Module.imports(linkedCounter).some(
+  item => item.module === 'ferroui' && item.name === 'ferro_frame_dispatcher',
+));
+assert.ok(WebAssembly.Module.exports(linkedCounter).some(item => item.name === 'osprey_web_dispatch'));
+await writeFile(join(build, 'ferroui-counter.json'), JSON.stringify([ferroManifest, ferroSources]));
+console.log('The browser compiler built the interactive FerroUI Counter and linked its event boundary.');

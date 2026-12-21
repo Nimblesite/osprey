@@ -8,6 +8,7 @@ use crate::context::{Context, FuncSym};
 use crate::ir::{Declaration, Module, Ty};
 use crate::runtime::Runtime;
 use std::collections::BTreeSet;
+use std::sync::LazyLock;
 
 /// The import module the page fills with `FerroUI`'s C ABI.
 pub(crate) const MODULE: &str = "ferroui";
@@ -16,17 +17,29 @@ pub(crate) const TABLE: &str = "__indirect_function_table";
 /// The allocator the page copies `FerroUI`'s strings into the program's memory with.
 pub(crate) const ALLOCATOR: &str = "osp_alloc";
 
+static FERROUI_EXTERNS: LazyLock<BTreeSet<&'static str>> = LazyLock::new(|| {
+    [
+        include_str!("../../../../osprey/packages/ferroui/src/abi.osp"),
+        include_str!("../../../../osprey/packages/ferroui/src/core.osp"),
+    ]
+    .into_iter()
+    .flat_map(str::lines)
+    .filter_map(|line| line.strip_prefix("extern fn "))
+    .filter_map(|declaration| declaration.split_once('(').map(|(name, _)| name))
+    .collect()
+});
+
 /// Whether an extern is a function of `FerroUI`'s C ABI.
 #[must_use]
 pub fn is_ferroui_import(name: &str) -> bool {
-    name.starts_with("ferro_")
+    name.starts_with("ferro_") && FERROUI_EXTERNS.contains(name)
 }
 
 /// Whether a target with `FerroUI` imports accepts the extern: `FerroUI`'s C ABI, or the runtime's FFI
 /// cells (`osprey_ffi_*`, `ffi_runtime.c`) that @osprey/ferroui declares beside it.
 #[must_use]
 pub fn is_ferroui_extern(name: &str) -> bool {
-    is_ferroui_import(name) || name.starts_with("osprey_ffi_")
+    FERROUI_EXTERNS.contains(name)
 }
 
 /// The program's `FerroUI` externs, in declaration order.

@@ -27,8 +27,8 @@ same browser shim used by the WebAssembly examples. The compiler uses the direct
 emitter and the bundled ARC runtime. Neither compiling nor running sends source
 to a server. The browser applies the capability sandbox and rejects sources that
 require an external type checker. Projects supply an Osprey manifest and their
-source files together. The compiler resolves the Dart libraries and Osprey ML
-modules in the same compilation. Interactive apps export the browser dispatcher
+source files together as JSON `[manifest, [[relativePath, sourceText], …]]`. The
+compiler resolves Dart libraries and Osprey ML modules in the same compilation. Interactive apps export the browser dispatcher
 and may read virtual files supplied by their browser host.
 
 `make -C src/toolchain/website wasm-browser-compiler` rebuilds the compiler and runtime and checks both

@@ -340,12 +340,13 @@ export default function (eleventyConfig) {
     "browser-compiler.mjs",
     "ferroui-host.mjs",
     "build/ferroui-abi.json",
+    "build/ferroui-counter.json",
     "build/osprey-browser.wasm",
     "build/osprey_runtime_wasm_arc.wasm",
   ]) {
     eleventyConfig.addPassthroughCopy({ [`../../osprey/examples/wasm/${name}`]: `wasm/${name}` });
   }
-  for (const name of ["build/flutter-counter.json", "build/ferroui"]) {
+  for (const name of ["build/flutter-counter.json", "build/ferroui-counter.json", "build/ferroui"]) {
     const source = `../../osprey/examples/wasm/${name}`;
     if (existsSync(source)) eleventyConfig.addPassthroughCopy({ [source]: `wasm/${name}` });
   }
