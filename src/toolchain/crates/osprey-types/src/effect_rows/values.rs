@@ -51,7 +51,7 @@ impl Analyzer<'_> {
 
     /// A list or map literal's summary: the element value its members agree
     /// on. A literal has no field names of its own.
-    fn collection_value(elements: impl Iterator<Item = Option<Value>>) -> Value {
+    pub(super) fn collection_value(elements: impl Iterator<Item = Option<Value>>) -> Value {
         let mut element = None;
         for value in elements {
             merge_optional_value(&mut element, value.unwrap_or_else(Value::unknown_value));
@@ -92,7 +92,7 @@ impl Analyzer<'_> {
         Some(self.typed_value(expression, value, empty_case))
     }
 
-    fn finish_scalar_value(&self, expression: &Expr, mut value: Value) -> Value {
+    pub(super) fn finish_scalar_value(&self, expression: &Expr, mut value: Value) -> Value {
         self.apply_field_owner(expression, &mut value);
         if value.field_owner.is_some() {
             self.instantiated_value(expression, value)
@@ -157,7 +157,7 @@ impl Analyzer<'_> {
         super::data_shapes::data_shape(ty, &self.instances.data_types)
     }
 
-    fn empty_case(&self, expression: &Expr, env: &CallableEnv) -> Option<EmptyCase> {
+    pub(super) fn empty_case(&self, expression: &Expr, env: &CallableEnv) -> Option<EmptyCase> {
         match expression {
             Expr::List(items, _) if items.is_empty() => Some(EmptyCase::Collection),
             Expr::Map(entries) if entries.is_empty() => Some(EmptyCase::Collection),

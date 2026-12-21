@@ -119,28 +119,7 @@ impl Analyzer<'_> {
             });
             return (self.finish_expression_summary(body, summary), returned);
         }
-        if let Expr::Match { value, arms } = body
-            && self.scalar_shape(body).is_none()
-        {
-            let mut summary = self.expression(value, scope, env);
-            let mut merged = None;
-            for (arm, mut local) in self.arm_environments(value, arms, scope, env) {
-                let (arm_summary, arm_value) = self.lambda_body_model(&arm.body, scope, &mut local);
-                summary.union(arm_summary);
-                super::merge_optional_value(
-                    &mut merged,
-                    arm_value.unwrap_or_else(Value::unknown_value),
-                );
-            }
-            let returned = self.value_with_raw(body, env, || merged);
-            return (self.finish_expression_summary(body, summary), returned);
-        }
-        if let Some((summary, returned)) = self.known_call_model(body, scope, env) {
-            return (summary, Some(returned));
-        }
-        let summary = self.expression(body, scope, env);
-        let returned = self.returned_value(body, scope, env);
-        (summary, returned)
+        self.expr_model(body, scope, env)
     }
 
     /// An expression's own requirements: its children's, plus the `Arith`

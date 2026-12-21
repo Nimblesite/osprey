@@ -14,16 +14,51 @@ impl Analyzer<'_> {
             // and flow its callable assignments; only the two binding forms go
             // on to re-point the name. The shadow mark lands AFTER the value is
             // analysed, so `let x = f(x)` still sees the outer `x`.
-            let (Stmt::Let { value, .. }
-            | Stmt::Assignment { value, .. }
-            | Stmt::Expr { value, .. }) = statement
-            else {
-                continue;
-            };
-            out.union(self.expression(value, scope, env));
-            self.statement_environment(statement, scope, env);
+            match statement {
+                Stmt::Let { name, value, .. } | Stmt::Assignment { name, value, .. }
+                    if self.single_walk_binding(statement, name, value, scope, env) =>
+                {
+                    let (row, provenance) = self.expr_model(value, scope, env);
+                    out.union(row);
+                    if let Stmt::Let { .. } = statement {
+                        let _ = env.shadowed.insert(name.clone());
+                    }
+                    Self::bind_provenance(name, provenance, env);
+                    self.mark_knotted_cell(statement, env);
+                }
+                Stmt::Let { value, .. }
+                | Stmt::Assignment { value, .. }
+                | Stmt::Expr { value, .. } => {
+                    out.union(self.expression(value, scope, env));
+                    self.statement_environment(statement, scope, env);
+                }
+                _ => {}
+            }
         }
         out
+    }
+
+    fn single_walk_binding(
+        &self,
+        statement: &Stmt,
+        name: &str,
+        value: &Expr,
+        scope: &[String],
+        env: &CallableEnv,
+    ) -> bool {
+        !super::assignment_flow::has_assignment_or_send(value)
+            && (matches!(statement, Stmt::Assignment { .. })
+                || env.shadowed.contains(name)
+                || !self.is_top_level_symbol(name, scope))
+    }
+
+    fn is_top_level_symbol(&self, name: &str, scope: &[String]) -> bool {
+        self.index.resolve(scope, name).is_some()
+            || self.index.constructors.contains_key(name)
+            || self.index.extern_parameters(scope, name).is_some()
+            || super::value_shapes::builtin_environment()
+                .get(name)
+                .is_some()
     }
 
     /// Each arm of `match value` beside the environment its pattern binds, so
@@ -126,7 +161,11 @@ impl Analyzer<'_> {
         scope: &[String],
         env: &mut CallableEnv,
     ) {
-        if let Some(provenance) = self.value(value, scope, env) {
+        Self::bind_provenance(name, self.value(value, scope, env), env);
+    }
+
+    fn bind_provenance(name: &str, provenance: Option<super::Value>, env: &mut CallableEnv) {
+        if let Some(provenance) = provenance {
             drop(env.values.insert(name.to_owned(), provenance));
         } else {
             drop(env.values.remove(name));

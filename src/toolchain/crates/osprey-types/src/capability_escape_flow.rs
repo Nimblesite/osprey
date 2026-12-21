@@ -52,22 +52,27 @@ impl Checker {
         self.user_type_can_carry_capability(name, args, seen)
     }
 
+    fn owner_ctors(&self, name: &str) -> Vec<&crate::check::CtorInfo> {
+        if let Some(variants) = self.union_variants.get(name) {
+            let ctors: Vec<_> = variants.iter().filter_map(|v| self.ctors.get(v)).collect();
+            if !ctors.is_empty() {
+                return ctors;
+            }
+        }
+        self.ctors.get(name).into_iter().collect()
+    }
+
     fn user_type_can_carry_capability(
         &self,
         name: &str,
         args: &[Type],
         seen: &mut BTreeSet<String>,
     ) -> bool {
-        let ctors: Vec<_> = self
-            .ctors
-            .values()
-            .filter(|ctor| ctor.owner == name)
-            .collect();
-        let ctors = if ctors.is_empty() {
-            self.ctors.get(name).into_iter().collect()
-        } else {
-            ctors
-        };
+        let cacheable = args.is_empty() && seen.is_empty();
+        if cacheable && let Some(&cached) = self.capability_carriers.borrow().get(name) {
+            return cached;
+        }
+        let ctors = self.owner_ctors(name);
         if ctors.is_empty() {
             return true;
         }
@@ -79,10 +84,7 @@ impl Checker {
                 .type_params
                 .iter()
                 .enumerate()
-                .map(|(idx, param)| {
-                    let arg = args.get(idx).cloned().unwrap_or(Type::Var(0));
-                    (param.clone(), arg)
-                })
+                .map(|(idx, p)| (p.clone(), args.get(idx).cloned().unwrap_or(Type::Var(0))))
                 .collect();
             ctor.fields.iter().any(|(_, raw_ty)| {
                 let resolved = crate::convert::type_name_to_type(raw_ty, &pmap);
@@ -90,6 +92,12 @@ impl Checker {
             })
         });
         let _ = seen.remove(name);
+        if cacheable {
+            let _ = self
+                .capability_carriers
+                .borrow_mut()
+                .insert(name.to_owned(), carries);
+        }
         carries
     }
 

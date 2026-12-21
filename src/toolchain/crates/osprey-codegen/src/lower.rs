@@ -12,8 +12,8 @@ mod entrypoints;
 #[cfg(test)]
 mod reuse_tests;
 pub use entrypoints::{
-    compile_direct_wasm, compile_host_program, compile_library, compile_program,
-    compile_program_arith_trace, compile_program_coverage, compile_program_debug,
+    compile_browser_wasm, compile_direct_wasm, compile_host_program, compile_library,
+    compile_program, compile_program_arith_trace, compile_program_coverage, compile_program_debug,
     compile_program_symbolic, compile_wasm_library, compile_wasm_program,
     compile_wasm_program_arith_trace,
 };
@@ -132,17 +132,16 @@ fn split_loop_records(
     solved: (Program, osprey_types::ProgramTypes),
     options: &CodegenOptions,
 ) -> (Program, osprey_types::ProgramTypes) {
-    if options.coverage {
+    if options.coverage || options.skip_loop_record_split {
         return solved;
     }
     // The rewrite must check exactly as the program it replaces did: anything
     // else keeps the program as written.
-    match osprey_ast::loop_records::split(&solved.0) {
-        Some(split) if osprey_types::check_program(&split).is_empty() => {
-            let types = osprey_types::infer_program(&split);
-            (split, types)
-        }
-        _ => solved,
+    match osprey_ast::loop_records::split(&solved.0)
+        .and_then(|split| osprey_types::check_and_publish(&split).ok())
+    {
+        Some(checked) => checked.into_parts(),
+        None => solved,
     }
 }
 

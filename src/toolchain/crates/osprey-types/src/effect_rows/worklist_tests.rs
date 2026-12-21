@@ -163,7 +163,7 @@ fn model(
         vec![None; count],
     );
     pass(index, instances, statements, &mut state);
-    let _ = clear_verdicts(&mut state.0, &mut state.1);
+    drop(clear_verdicts(&mut state.0, &mut state.1));
     pass(index, instances, statements, &mut state);
     state
 }
@@ -175,14 +175,14 @@ fn worklist_pass(
     state: &mut SolverState,
 ) {
     let callees = Callees::of(index);
-    converge(
+    drop(converge(
         index,
         &callees,
         instances,
         statements,
         &mut state.0,
         &mut state.1,
-    );
+    ));
 }
 
 // Keep the old all-function Jacobi schedule as the independent reference;

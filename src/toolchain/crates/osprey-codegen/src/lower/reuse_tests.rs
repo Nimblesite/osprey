@@ -82,3 +82,39 @@ fn a_failed_codegen_does_not_retain_a_previous_check() {
     drop(compile_program(&program).expect("fresh compilation works"));
     assert_eq!(osprey_types::effect_check_count(), start + 1);
 }
+
+#[test]
+fn split_loop_records_checks_once_and_browser_wasm_skips_recheck() {
+    let source = "type State = { sum: int, steps: int }\n\
+                  fn step(i, s) = match i < 4 {\n\
+                      true => step(satAdd(i, 1), State { sum: satAdd(s.sum, i), steps: satAdd(s.steps, 1) })\n\
+                      false => s\n\
+                  }\n\
+                  fn main() = step(0, State { sum: 0, steps: 0 }).sum\n";
+    let program = parsed(source);
+
+    let start = osprey_types::effect_check_count();
+    let checked = osprey_types::check_and_publish(&program).expect("loop checks");
+    set_reused_check(Some(checked));
+    let ir = compile_program(&program).expect("native split compiles");
+    assert!(ir.contains("$split"), "native build splits the loop record");
+    assert_eq!(
+        osprey_types::effect_check_count(),
+        start + 2,
+        "gate plus split_loop_records runs two proofs total, never three"
+    );
+
+    let start = osprey_types::effect_check_count();
+    let checked = osprey_types::check_and_publish(&program).expect("loop checks");
+    set_reused_check(Some(checked));
+    let browser_ir = compile_browser_wasm(&program, false).expect("browser wasm compiles");
+    assert!(
+        !browser_ir.contains("$split"),
+        "browser wasm skips the second whole-program loop-split solve"
+    );
+    assert_eq!(
+        osprey_types::effect_check_count(),
+        start + 1,
+        "browser wasm reuses the single gate proof with zero extra effect checks"
+    );
+}

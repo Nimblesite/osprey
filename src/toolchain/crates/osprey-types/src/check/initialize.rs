@@ -17,6 +17,7 @@ impl Checker {
             expression_types: Some(HashMap::new()),
             constants: Vec::new(),
             union_variants: HashMap::new(),
+            capability_carriers: std::cell::RefCell::new(HashMap::new()),
             fn_params: crate::staging::signal_parameter_names(),
             condition_params: HashMap::new(),
             fn_sigs: HashMap::new(),

@@ -115,7 +115,7 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
     // or a deferred error. Otherwise `clear_verdicts` leaves every row and
     // return bit-for-bit unchanged at the converged fixed point, so a second
     // sweep would repeat identical work for identical output.
-    converge(
+    let first = converge(
         &index,
         &callees,
         instances,
@@ -125,16 +125,30 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
     );
     let cleared = clear_verdicts(&mut rows, &mut returns);
     let had_deferred = !index.deferred_errors.borrow().is_empty();
-    if cleared || had_deferred {
+    if !cleared.is_empty() || had_deferred {
         index.deferred_errors.borrow_mut().clear();
-        converge(
-            &index,
-            &callees,
-            instances,
-            &program.statements,
-            &mut rows,
-            &mut returns,
-        );
+        if had_deferred {
+            drop(converge(
+                &index,
+                &callees,
+                instances,
+                &program.statements,
+                &mut rows,
+                &mut returns,
+            ));
+        } else {
+            let mut seed = super::worklist::affected(&cleared, &first.reads.functions);
+            seed.extend(first.non_initial.iter().copied());
+            drop(super::solver::converge_from(
+                &index,
+                &callees,
+                instances,
+                &program.statements,
+                (&mut rows, &mut returns),
+                seed,
+                first,
+            ));
+        }
     }
 
     let analyzer = Analyzer {
@@ -340,15 +354,19 @@ fn body_rows(analyzer: &Analyzer<'_>, function: &Function<'_>) -> Vec<(Option<Po
     rows
 }
 
-pub(super) fn clear_verdicts(rows: &mut [Summary], returns: &mut [Option<Value>]) -> bool {
-    let rows_cleared = rows
-        .iter_mut()
-        .fold(false, |acc, summary| acc | clear_summary_verdicts(summary));
-    let returns_cleared = returns
-        .iter_mut()
-        .flatten()
-        .fold(false, |acc, value| acc | clear_value_verdicts(value));
-    rows_cleared || returns_cleared
+pub(super) fn clear_verdicts(
+    rows: &mut [Summary],
+    returns: &mut [Option<Value>],
+) -> BTreeSet<usize> {
+    let mut cleared = BTreeSet::new();
+    for (id, (row, returned)) in rows.iter_mut().zip(returns.iter_mut()).enumerate() {
+        let row_cleared = clear_summary_verdicts(row);
+        let ret_cleared = returned.as_mut().is_some_and(clear_value_verdicts);
+        if row_cleared || ret_cleared {
+            let _ = cleared.insert(id);
+        }
+    }
+    cleared
 }
 
 fn clear_summary_verdicts(summary: &mut Summary) -> bool {

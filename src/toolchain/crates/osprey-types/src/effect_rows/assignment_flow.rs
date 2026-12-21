@@ -209,7 +209,7 @@ fn visible_changes(mut changes: Changes, declared: &BTreeSet<String>) -> Changes
     changes
 }
 
-fn has_assignment_or_send(expression: &Expr) -> bool {
+pub(super) fn has_assignment_or_send(expression: &Expr) -> bool {
     match expression {
         Expr::Send { .. } => true,
         Expr::Lambda { .. } => false,

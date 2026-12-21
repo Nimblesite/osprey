@@ -171,6 +171,22 @@ impl ReturnHistory {
         }
     }
 
+    /// Functions whose convergence phase moved past its fresh-sweep default, so
+    /// a second sweep starting from a fresh history must re-evaluate them.
+    fn non_initial_ids(&self) -> BTreeSet<usize> {
+        let recomputed = self
+            .recomputed
+            .iter()
+            .filter(|(_, part)| part.joined || part.terminal)
+            .map(|(&id, _)| id);
+        let returns = self
+            .returns
+            .iter()
+            .filter(|(id, ret)| ret.terminal || (ret.joined && !self.recursive.contains(id)))
+            .map(|(&id, _)| id);
+        recomputed.chain(returns).collect()
+    }
+
     fn settle(&mut self, id: usize, before: Option<&Value>, computed: Value) -> Value {
         let recursive = self.recursive.contains(&id);
         let returns = self.returns.entry(id).or_default();
@@ -248,6 +264,13 @@ pub(super) fn initial_rows(index: &Index<'_>) -> Vec<Summary> {
     (0..index.functions.len()).map(start).collect()
 }
 
+/// Converged inputs and non-initial state left by Sweep 1 for incremental Sweep 2.
+pub(super) struct ConvergeState {
+    pub(super) reads: super::worklist::Inputs,
+    pub(super) previous_scope: Option<CallableEnv>,
+    pub(super) non_initial: BTreeSet<usize>,
+}
+
 pub(super) fn converge(
     index: &Index<'_>,
     callees: &super::recursion::Callees,
@@ -255,7 +278,33 @@ pub(super) fn converge(
     statements: &[Stmt],
     rows: &mut Vec<Summary>,
     returns: &mut Vec<Option<Value>>,
-) {
+) -> ConvergeState {
+    let dirty = (0..index.functions.len()).collect();
+    let initial = ConvergeState {
+        reads: super::worklist::Inputs::new(index.functions.len()),
+        previous_scope: None,
+        non_initial: BTreeSet::new(),
+    };
+    converge_from(
+        index,
+        callees,
+        instances,
+        statements,
+        (rows, returns),
+        dirty,
+        initial,
+    )
+}
+
+pub(super) fn converge_from(
+    index: &Index<'_>,
+    callees: &super::recursion::Callees,
+    instances: &Instances,
+    statements: &[Stmt],
+    (rows, returns): (&mut Vec<Summary>, &mut Vec<Option<Value>>),
+    mut dirty: BTreeSet<usize>,
+    mut state: ConvergeState,
+) -> ConvergeState {
     let solve = Solve {
         index,
         instances,
@@ -263,18 +312,17 @@ pub(super) fn converge(
         callees,
     };
     let mut history = ReturnHistory::new(callees.recursive());
-    let mut reads = super::worklist::Inputs::new(index.functions.len());
-    let mut dirty: BTreeSet<usize> = (0..index.functions.len()).collect();
-    let mut previous_scope = None;
     while !dirty.is_empty() {
         dirty = solve.sweep(
             dirty,
             (rows, returns),
             &mut history,
-            &mut reads,
-            &mut previous_scope,
+            &mut state.reads,
+            &mut state.previous_scope,
         );
     }
+    state.non_initial = history.non_initial_ids();
+    state
 }
 
 /// The program one fixed point solves.

@@ -205,11 +205,8 @@ impl Analyzer<'_> {
                 ..Value::default()
             },
             "map" | "filter" => self.lazy_iterator_value(name, arguments, scope, env),
-            "mapList" | "filterList" => {
-                let mut value = self.lazy_iterator_value(name, arguments, scope, env);
-                value.deferred = Summary::default();
-                value
-            }
+            "mapList" => self.mapped_list_value(arguments, scope, env),
+            "filterList" | "mapValues" => aggregate(element(0)),
             "listAppend" | "listPrepend" => {
                 let mut merged = None;
                 if let Some(collection) = arguments.first() {
@@ -255,7 +252,6 @@ impl Analyzer<'_> {
                 }
                 aggregate(merged)
             }
-            "mapValues" => aggregate(element(0)),
             "fold" | "foldList" => self.fold_value(arguments, scope, env),
             _ => return builtin_return_shape(name),
         })
@@ -276,6 +272,24 @@ impl Analyzer<'_> {
         acc
     }
 
+    pub(super) fn apply_fold_callback(
+        &self,
+        acc: &mut Value,
+        source_element: Option<&Value>,
+        callback: &Callable,
+    ) {
+        let callback_arguments = CallArguments {
+            positional: vec![Some(acc.clone()), source_element.cloned()],
+            named: Vec::new(),
+        };
+        if let Some(mut returned) =
+            self.project_call_return(Value::from_callable(callback.clone()), callback_arguments)
+        {
+            stabilize_merged_callables(&mut returned);
+            acc.union(returned);
+        }
+    }
+
     /// One modelled iteration of `fold`: the callback sees the accumulator and
     /// the source's element, and whatever it returns joins the accumulator's
     /// provenance. Implements [EFFECTS-PROVENANCE].
@@ -292,32 +306,11 @@ impl Analyzer<'_> {
         else {
             return;
         };
-        let callback_arguments = self.fold_callback_arguments(acc, arguments, scope, env);
-        if let Some(mut returned) =
-            self.project_call_return(Value::from_callable(callback), callback_arguments)
-        {
-            stabilize_merged_callables(&mut returned);
-            acc.union(returned);
-        }
-    }
-
-    /// What `fold` hands its callback: the accumulator so far and one element
-    /// of the source list.
-    fn fold_callback_arguments(
-        &self,
-        acc: &Value,
-        arguments: ExprArgs<'_>,
-        scope: &[String],
-        env: &CallableEnv,
-    ) -> CallArguments {
         let source_element = arguments
             .first()
             .and_then(|argument| self.value(argument, scope, env))
             .and_then(project_element);
-        CallArguments {
-            positional: vec![Some(acc.clone()), source_element],
-            named: Vec::new(),
-        }
+        self.apply_fold_callback(acc, source_element.as_ref(), &callback);
     }
 
     /// The arguments an eager callback slot passes its callback. Iterator and
@@ -332,6 +325,7 @@ impl Analyzer<'_> {
         &self,
         name: &str,
         arguments: ExprArgs<'_>,
+        callback: Option<&Callable>,
         scope: &[String],
         env: &CallableEnv,
     ) -> Vec<Option<Value>> {
@@ -350,8 +344,15 @@ impl Analyzer<'_> {
                 vec![element.clone(), element]
             }
             "fold" | "foldList" => {
-                let accumulator = self.fold_value(arguments, scope, env);
-                vec![Some(accumulator), element(arguments)]
+                let source_element = element(arguments);
+                let mut acc = arguments
+                    .get(1)
+                    .and_then(|argument| self.value(argument, scope, env))
+                    .unwrap_or_default();
+                if let Some(callback) = callback {
+                    self.apply_fold_callback(&mut acc, source_element.as_ref(), callback);
+                }
+                vec![Some(acc), source_element]
             }
             _ => Vec::new(),
         }
@@ -397,6 +398,50 @@ impl Analyzer<'_> {
         }
     }
 
+    pub(super) fn mapped_element_value(
+        &self,
+        callback: Callable,
+        callback_arguments: &[Option<Value>],
+    ) -> Option<Value> {
+        match callback {
+            callback @ Callable::Alternatives(_) => self.called_value(
+                Some(callback),
+                CallArguments {
+                    positional: callback_arguments.to_vec(),
+                    named: Vec::new(),
+                },
+            ),
+            Callable::Known(known) => known
+                .returned
+                .as_deref()
+                .cloned()
+                .map(|returned| self.substitute_value_at(returned, 0, callback_arguments)),
+            Callable::Parameter { .. } | Callable::Unknown => None,
+        }
+    }
+
+    fn mapped_list_value(
+        &self,
+        arguments: ExprArgs<'_>,
+        scope: &[String],
+        env: &CallableEnv,
+    ) -> Value {
+        let source_element = arguments
+            .first()
+            .and_then(|argument| self.value(argument, scope, env))
+            .and_then(project_element);
+        let callback_arguments = vec![source_element];
+        let element = arguments
+            .get(1)
+            .and_then(|argument| self.callable(argument, scope, env))
+            .and_then(|callback| self.mapped_element_value(callback, &callback_arguments));
+        Value {
+            element: element.map(Box::new),
+            field_names: Some(BTreeSet::new()),
+            ..Value::default()
+        }
+    }
+
     pub(super) fn lazy_iterator_value(
         &self,
         name: &str,
@@ -418,22 +463,8 @@ impl Analyzer<'_> {
         if let Some(callback) = callback.clone() {
             deferred.union(self.invoke_with_values(callback, &callback_arguments));
         }
-        let element = if matches!(name, "map" | "mapList") {
-            callback.and_then(|callback| match callback {
-                callback @ Callable::Alternatives(_) => self.called_value(
-                    Some(callback),
-                    CallArguments {
-                        positional: callback_arguments.clone(),
-                        named: Vec::new(),
-                    },
-                ),
-                Callable::Known(known) => known
-                    .returned
-                    .as_deref()
-                    .cloned()
-                    .map(|returned| self.substitute_value_at(returned, 0, &callback_arguments)),
-                Callable::Parameter { .. } | Callable::Unknown => None,
-            })
+        let element = if name == "map" {
+            callback.and_then(|callback| self.mapped_element_value(callback, &callback_arguments))
         } else {
             source_element
         };

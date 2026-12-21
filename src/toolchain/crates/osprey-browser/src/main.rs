@@ -120,7 +120,7 @@ fn program_module(
     osprey_codegen::set_reused_check(reuse);
     let dispatcher = wasm_abi::dispatcher(backend);
     let ir = wasm_abi::validate(backend).and_then(|()| {
-        osprey_codegen::compile_direct_wasm(backend, dispatcher.is_some())
+        osprey_codegen::compile_browser_wasm(backend, dispatcher.is_some())
             .map_err(|error| error.to_string())
     });
     osprey_codegen::set_reused_check(None);

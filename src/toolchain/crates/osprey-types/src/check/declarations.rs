@@ -120,6 +120,7 @@ impl Checker {
                 },
             ));
         }
+        self.capability_carriers.borrow_mut().clear();
         for e in crate::variance::validate_type_decl(&self.ctx, name, type_params, variants) {
             self.record_err(e, position);
         }

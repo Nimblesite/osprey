@@ -170,6 +170,8 @@ pub(crate) struct Checker {
     pub(crate) constants: Vec<crate::arithmetic::ConstantSite>,
     /// Union/Result type name -> its variant constructor names (exhaustiveness).
     pub(crate) union_variants: HashMap<String, Vec<String>>,
+    /// Memoized monomorphic capability-carrier verdict per user type name.
+    pub(crate) capability_carriers: std::cell::RefCell<HashMap<String, bool>>,
     /// Function/extern name -> declared parameter names (for named arguments).
     pub(crate) fn_params: HashMap<String, Vec<String>>,
     /// Function name -> its parameters a condition fixed to `bool`.

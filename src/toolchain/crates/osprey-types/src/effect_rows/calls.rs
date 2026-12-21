@@ -152,18 +152,7 @@ impl Analyzer<'_> {
         scope: &[String],
         env: &CallableEnv,
     ) -> (Summary, Option<Value>) {
-        if let Some((summary, value)) = self.known_call_model(expression, scope, env) {
-            return (summary, Some(value));
-        }
-        if matches!(expression, Expr::Block { .. }) {
-            let mut local = env.clone();
-            let (summary, raw) = self.lambda_body_model(expression, scope, &mut local);
-            return (summary, self.value_with_raw(expression, env, || raw));
-        }
-        (
-            self.expression(expression, scope, env),
-            self.value(expression, scope, env),
-        )
+        self.expr_model(expression, scope, env)
     }
 
     fn model_source_call(
@@ -176,12 +165,25 @@ impl Analyzer<'_> {
         let Callable::Known(known) = self.callable(source.function, scope, env)? else {
             return None;
         };
-        if known.summary.parameter_uses.is_empty()
-            && let Some(scalar) = self.scalar_shape(expression)
-        {
-            let mut summary = self.call_children(source, scope, env);
-            summary.union(known.summary);
-            return self.finish_call_model(expression, summary, Some(scalar), env);
+        if known.summary.parameter_uses.is_empty() {
+            let returned = self.scalar_shape(expression).or_else(|| {
+                known
+                    .returned
+                    .as_deref()
+                    .is_none_or(|value| !super::provenance::has_open_parameter(value, 0))
+                    .then(|| {
+                        known
+                            .returned
+                            .as_deref()
+                            .cloned()
+                            .unwrap_or_else(Value::unknown_value)
+                    })
+            });
+            if let Some(returned) = returned {
+                let mut summary = self.call_children(source, scope, env);
+                summary.union(known.summary);
+                return self.finish_call_model(expression, summary, Some(returned), env);
+            }
         }
         let (mut summary, arguments) = self.source_call_models(source, scope, env);
         let (called, returned) = self.model_known_call(*known, &arguments);
@@ -295,7 +297,7 @@ impl Analyzer<'_> {
                 }) && let Some(callback) = self.callable(argument, scope, env)
                 {
                     let callback_arguments =
-                        self.eager_callback_arguments(name, arguments, scope, env);
+                        self.eager_callback_arguments(name, arguments, Some(&callback), scope, env);
                     out.union(self.invoke_with_values(callback, &callback_arguments));
                 }
             }
@@ -312,7 +314,7 @@ impl Analyzer<'_> {
                     && let Some(callback) = self.callable(argument, scope, env)
                 {
                     let callback_arguments =
-                        self.eager_callback_arguments(name, arguments, scope, env);
+                        self.eager_callback_arguments(name, arguments, Some(&callback), scope, env);
                     let mut kernel = self.invoke_with_values(callback, &callback_arguments);
                     kernel
                         .required

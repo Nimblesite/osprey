@@ -11,6 +11,7 @@
 mod analyze;
 mod assignment_flow;
 mod expr_args;
+mod expr_model;
 pub(crate) use expr_args::ExprArgs;
 mod call_values;
 mod calls;
