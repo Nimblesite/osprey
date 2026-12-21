@@ -84,7 +84,7 @@ endif
 wasm-browser-compiler: _runtime_wasm_direct
 	@$(MKDIR) src/osprey/examples/wasm/build
 	CC_wasm32_wasip1="$(WASM_CC)" AR_wasm32_wasip1="$(WASM_AR)" CFLAGS_wasm32_wasip1="--sysroot=$(WASI_SYSROOT)" \
-	  CARGO_PROFILE_RELEASE_STRIP=symbols CARGO_PROFILE_RELEASE_OPT_LEVEL=s cargo rustc --locked --release --target wasm32-wasip1 \
+	  CARGO_PROFILE_RELEASE_STRIP=symbols CARGO_PROFILE_RELEASE_OPT_LEVEL=3 cargo rustc --locked --release --target wasm32-wasip1 \
 	    --manifest-path src/toolchain/Cargo.toml --target-dir target/browser-compiler -p osprey-browser -- -C link-arg=-z -C link-arg=stack-size=8388608
 	cp target/browser-compiler/wasm32-wasip1/release/osprey-browser.wasm src/osprey/examples/wasm/build/
 	cp src/toolchain/compiler/bin/osprey_runtime_wasm_arc.wasm src/osprey/examples/wasm/build/
