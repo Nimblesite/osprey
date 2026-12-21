@@ -46,7 +46,7 @@ The homepage and README show the package-manager install example from `src/toolc
 
 `src/osprey/packages/` is the single package tree. `manager/` contains the server, client, resolver and verification suites; its sibling directories contain libraries. Default, ML and Python flavor use the same package system. Some libraries port APIs from Python projects; their implementation syntax does not make them a different package kind. `src/toolchain/python/` contains the separate CPython interoperability bridge.
 
-`src/toolchain/vscode-extension/` and `src/toolchain/webcompiler/` are separate Node projects with their own dependency locks. `docs/book/` and `src/toolchain/benchmarks/` contain verification and publishing tools.
+`src/toolchain/vscode-extension/` is a separate Node project with its own dependency lock. `docs/book/` and `src/toolchain/benchmarks/` contain verification and publishing tools.
 
 ## Generated files and test isolation
 

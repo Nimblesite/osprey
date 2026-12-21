@@ -10,11 +10,20 @@
 // keeps the shim DOM-agnostic and therefore testable without a browser.
 
 const ESUCCESS = 0;
+const EBADF = 8;
 const ENOSYS = 52;
 
+class WasiExit extends Error {
+  constructor(code) {
+    super(`Program exited with status ${code}.`);
+    this.code = code;
+  }
+}
+
 /// Build a WASI shim that routes stdout/stderr `fd_write` to `write`.
-export function makeWasi(write, stdin = "") {
-  const input = new TextEncoder().encode(stdin);
+export function makeWasi(write, stdin = "", writeStdoutBytes) {
+  const input = typeof stdin === "string" ? new TextEncoder().encode(stdin) : stdin;
+  const decoder = new TextDecoder();
   let consumed = 0;
   let memory = null;
   let pending = "";
@@ -30,19 +39,18 @@ export function makeWasi(write, stdin = "") {
   // buffer until a newline so partial writes coalesce into clean lines.
   const fdWrite = (fd, iovs, iovsLen, nwrittenPtr) => {
     const dv = view();
+    if (fd !== 1 && fd !== 2) return EBADF;
     let written = 0;
-    let text = "";
     for (let i = 0; i < iovsLen; i++) {
       const ptr = dv.getUint32(iovs + i * 8, true);
       const len = dv.getUint32(iovs + i * 8 + 4, true);
-      text += new TextDecoder("utf-8").decode(bytes().subarray(ptr, ptr + len));
+      const chunk = bytes().subarray(ptr, ptr + len);
+      if (fd === 1 && writeStdoutBytes) writeStdoutBytes(chunk.slice());
+      else pending += decoder.decode(chunk, { stream: true });
       written += len;
     }
     dv.setUint32(nwrittenPtr, written, true);
-    if (fd === 1 || fd === 2) {
-      pending += text;
-      if (text.includes("\n")) flush();
-    }
+    if (pending.includes("\n")) flush();
     return ESUCCESS;
   };
   const zeroPair = (countPtr, sizePtr) => {
@@ -53,7 +61,7 @@ export function makeWasi(write, stdin = "") {
   };
   const base = {
     fd_read: (fd, iovs, count, out) => {
-      if (fd !== 0) return 8; // WASI EBADF
+      if (fd !== 0) return EBADF;
       const dv = view();
       const start = consumed;
       for (let i = 0; i < count && consumed < input.length; i++) {
@@ -67,7 +75,8 @@ export function makeWasi(write, stdin = "") {
       return ESUCCESS;
     },
     fd_write: fdWrite,
-    proc_exit: () => flush(),
+    proc_exit: (code) => { throw new WasiExit(code); },
+    fd_prestat_get: () => EBADF,
     fd_close: () => ESUCCESS,
     fd_seek: () => ESUCCESS,
     fd_fdstat_get: () => ESUCCESS,
@@ -90,7 +99,7 @@ export function makeWasi(write, stdin = "") {
     setMemory: (m) => {
       memory = m;
     },
-    flush,
+    flush: () => { pending += decoder.decode(); flush(); },
     // Unknown preview1 calls return ENOSYS instead of trapping the whole run.
     imports: new Proxy(base, { get: (t, k) => t[k] ?? (() => ENOSYS) }),
   };
@@ -99,14 +108,21 @@ export function makeWasi(write, stdin = "") {
 /// Instantiate `wasmOrModule` (raw bytes or a pre-compiled `WebAssembly.Module`) as a WASI
 /// command module under the shim, run `_start`, and return the raw wasm exports.
 /// `write` receives decoded stdout/stderr text.
-export async function runModule(wasmOrModule, write, stdin = "") {
-  const wasi = makeWasi(write, stdin);
+export async function runModule(wasmOrModule, write, stdin = "", writeStdoutBytes, host) {
+  const wasi = makeWasi(write, stdin, writeStdoutBytes);
   const result = await WebAssembly.instantiate(wasmOrModule, {
+    ...host?.imports,
     wasi_snapshot_preview1: wasi.imports,
   });
   const instance = wasmOrModule instanceof WebAssembly.Module ? result : result.instance;
   wasi.setMemory(instance.exports.memory);
-  instance.exports._start();
-  wasi.flush();
+  host?.attach(instance.exports);
+  try {
+    instance.exports._start();
+  } catch (error) {
+    if (!(error instanceof WasiExit) || error.code !== 0) throw error;
+  } finally {
+    wasi.flush();
+  }
   return instance.exports;
 }

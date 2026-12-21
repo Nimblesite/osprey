@@ -38,7 +38,7 @@ Hostile review of `main` HEAD against the last tag. Split the files across agent
 
 - **Regressions:** branch off `main`, fix each with a pinning test, back to step 1.
 - **Clean on the exact HEAD:** bump from `gh release view --json tagName -q .tagName` (minor for features, patch for fixes), `git tag vX.Y.Z && git push origin vX.Y.Z`. Watch `release.yml`; fix reds at the root as in `/submit-pr`.
-- 📦 **Every channel ships or the release failed:** GitHub Release, Homebrew, Scoop, Marketplace, Open VSX, website, web compiler and every Osprey package changed since its last publish (`packages` job → `publish-packages.yml` on main). `release.yml`'s `smoke` job proves each from its public endpoint; red smoke is a failed release. New package versions wait for the owner's registry approval: iMessage the receipts once, together.
+- 📦 **Every channel ships or the release failed:** GitHub Release, Homebrew, Scoop, Marketplace, Open VSX, website with its Wasm playground and every Osprey package changed since its last publish (`packages` job → `publish-packages.yml` on main). `release.yml`'s `smoke` job proves each from its public endpoint; red smoke is a failed release. New package versions wait for the owner's registry approval: iMessage the receipts once, together.
 
 ## 5. Unlock
 

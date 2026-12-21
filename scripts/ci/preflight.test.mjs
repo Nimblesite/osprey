@@ -114,7 +114,6 @@ test('checks that are not make targets run too: static analysis, browsers, the e
     [/^npm test$/, './src/toolchain/website']]) {
     assert.equal(find(pattern)?.directory, directory, String(pattern))
   }
-  assert.ok(find(/cd src\/toolchain\/webcompiler/)?.command.includes('test.sh'), 'the web compiler container test runs')
 })
 
 test('runner plumbing is left out and runner-only checks are named as skipped', () => {

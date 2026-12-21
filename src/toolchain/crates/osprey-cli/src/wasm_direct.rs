@@ -48,8 +48,11 @@ pub(crate) fn build(cli: &Cli, input: &CompilationInput, out: &Path) -> Result<(
     let ir = crate::wasm::direct_program_ir(program)
         .map_err(|error| fail(&format!("{path}: {error}")))?;
     let runtime = runtime(cli.target, &cli.memory).map_err(|error| fail(&error))?;
-    let module =
-        osprey_wasm::compile(&ir, &runtime).map_err(|error| fail(&format!("{path}: {error}")))?;
+    let module = match osprey_codegen::wasm_abi::dispatcher(program) {
+        Some(dispatcher) => osprey_wasm::compile_web(&ir, &runtime, dispatcher),
+        None => osprey_wasm::compile(&ir, &runtime),
+    }
+    .map_err(|error| fail(&format!("{path}: {error}")))?;
     std::fs::write(out, module)
         .map_err(|error| fail(&format!("cannot write {}: {error}", out.display())))
 }

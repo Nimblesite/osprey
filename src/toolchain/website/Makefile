@@ -17,9 +17,9 @@ playwright:
 video-metadata:
 	cd src/toolchain/website && node scripts/measure-video-metadata.mjs
 
-wasm wasm-site: export PATH := $(WASM_PATH_PREFIX)$(PATH)
+wasm wasm-site wasm-browser-compiler: export PATH := $(WASM_PATH_PREFIX)$(PATH)
 
-.PHONY: wasm wasm-site wasm-serve docs docs-html-test
+.PHONY: wasm wasm-site wasm-browser-compiler wasm-flosprey-counter wasm-serve docs docs-html-test
 
 ## docs: Rebuild the compiler and regenerate built-in reference pages and ML twins.
 ##       Removed builtins are pruned; generated pages remain untracked.
@@ -64,7 +64,7 @@ wasm: build _runtime_wasm
 ## wasm-site: Build only the WebAssembly artifacts published by the website.
 ##      Used by GitHub Pages before `npm run build`; does not rely on checked-in
 ##      wasm binaries. Requires clang, wasm-ld, a WASI sysroot, and node.
-wasm-site: $(if $(OSPREY_PREBUILT),,_runtime_wasm)
+wasm-site: wasm-browser-compiler $(if $(OSPREY_PREBUILT),,_runtime_wasm)
 ifeq ($(WEBSITE_PREBUILT_COMPILER),1)
 	test -x "$(BIN)"
 else
@@ -74,7 +74,28 @@ endif
 	@echo "==> compiling Osprey Data Studio website assets -> src/osprey/examples/wasm/build/"
 	@$(MKDIR) src/osprey/examples/wasm/build
 	$(wasm_studio)
+ifneq ($(FLOSPREY_WEBSITE_ROOT),)
+	node scripts/wasm/flosprey-browser-smoke.mjs "$(FLOSPREY_WEBSITE_ROOT)" src/osprey/examples/wasm/build
+endif
 	@echo "==> website wasm demo ready"
+
+## wasm-browser-compiler: Build and smoke-test in-browser Osprey ML and Dart compilation.
+##       Requires the wasm32-wasip1 Rust target and the Wasm C toolchain.
+wasm-browser-compiler: _runtime_wasm_direct
+	@$(MKDIR) src/osprey/examples/wasm/build
+	CC_wasm32_wasip1="$(WASM_CC)" AR_wasm32_wasip1="$(WASM_AR)" CFLAGS_wasm32_wasip1="--sysroot=$(WASI_SYSROOT)" \
+	  CARGO_PROFILE_RELEASE_STRIP=symbols CARGO_PROFILE_RELEASE_OPT_LEVEL=s cargo rustc --locked --release --target wasm32-wasip1 \
+	    --manifest-path src/toolchain/Cargo.toml --target-dir target/browser-compiler -p osprey-browser -- -C link-arg=-z -C link-arg=stack-size=8388608
+	cp target/browser-compiler/wasm32-wasip1/release/osprey-browser.wasm src/osprey/examples/wasm/build/
+	cp src/toolchain/compiler/bin/osprey_runtime_wasm_arc.wasm src/osprey/examples/wasm/build/
+	node scripts/wasm/ferroui-abi.mjs src/osprey/packages/ferroui/src/abi.osp src/osprey/examples/wasm/build/ferroui-abi.json
+	node scripts/wasm/browser-compiler-smoke.mjs src/osprey/examples/wasm/build
+
+## wasm-flosprey-counter: Compile and exercise the Dart Counter app from the Flosprey checkout.
+##       Set FLOSPREY_ROOT to that checkout's path.
+FLOSPREY_ROOT ?= $(firstword $(wildcard ../flosprey ../osprey-flutter) ../flosprey)
+wasm-flosprey-counter: wasm-browser-compiler
+	node scripts/wasm/flosprey-browser-smoke.mjs "$(FLOSPREY_ROOT)" src/osprey/examples/wasm/build
 
 ## wasm-serve: Build the wasm target (full `make wasm`), then static-host
 ##      $(WASM_SERVE_DIR) at http://localhost:$(WASM_SERVE_PORT)/ and open it in

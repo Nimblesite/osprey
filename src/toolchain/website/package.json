@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "brand-assets": "node scripts/render-brand.mjs",
-    "prepare-site": "npm run update-playground && npm run copy-spec && npm run copy-mermaid && npm run generate-docs",
+    "prepare-site": "npm run copy-spec && npm run copy-mermaid && npm run generate-docs",
     "start": "npm run prepare-site && eleventy --serve",
     "dev": "npm run prepare-site && eleventy --serve --watch",
     "build": "npm run clean && npm run prepare-site && eleventy",
@@ -13,7 +13,6 @@
     "copy-mermaid": "node scripts/copy-mermaid.js",
     "generate-docs": "bash scripts/generate-docs.sh && npm run add-ml-twins",
     "add-ml-twins": "python3 scripts/add-ml-twins.py",
-    "update-playground": "node scripts/update-playground.js",
     "build:wasm": "cd ../../.. && make -C src/toolchain/website wasm-site",
     "clean": "rm -rf _site",
     "pretest": "make -C ../../.. _runtime && make wasm-site && npm run build",

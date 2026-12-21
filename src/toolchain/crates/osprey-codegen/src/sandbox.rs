@@ -14,16 +14,23 @@ use osprey_ast::{Program, Stmt};
     reason = "a capability sandbox is by nature a set of independent on/off switches"
 )]
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Policy {
+pub struct Policy {
+    /// Permit HTTP and raw network operations.
     pub http: bool,
+    /// Permit WebSocket operations.
     pub websocket: bool,
+    /// Permit filesystem access.
     pub fs: bool,
+    /// Permit foreign declarations.
     pub ffi: bool,
+    /// Permit child process creation and management.
     pub process: bool,
 }
 
 impl Policy {
-    pub(crate) fn allow_all() -> Policy {
+    /// Return a policy that grants every capability.
+    #[must_use]
+    pub fn allow_all() -> Policy {
         Policy {
             http: true,
             websocket: true,
@@ -34,7 +41,8 @@ impl Policy {
     }
 
     /// `--sandbox`: every risky capability off.
-    pub(crate) fn sandbox() -> Policy {
+    #[must_use]
+    pub fn sandbox() -> Policy {
         Policy {
             http: false,
             websocket: false,
@@ -45,7 +53,8 @@ impl Policy {
     }
 }
 
-pub(crate) const HTTP_FNS: &[&str] = &[
+/// Builtins that use HTTP.
+pub const HTTP_FNS: &[&str] = &[
     "httpCreateServer",
     "httpListen",
     "httpStopServer",
@@ -65,7 +74,8 @@ pub(crate) const HTTP_FNS: &[&str] = &[
     "httpResponseHeader",
     "httpResponseFree",
 ];
-pub(crate) const WEBSOCKET_FNS: &[&str] = &[
+/// Builtins that use a WebSocket.
+pub const WEBSOCKET_FNS: &[&str] = &[
     "websocketConnect",
     "websocketSend",
     "websocketKeepAlive",
@@ -98,7 +108,7 @@ const FS_FNS: &[&str] = &[
 ];
 /// Raw TLS sessions, the local route and the file server: network reach beyond
 /// HTTP, gated with it.
-pub(crate) const NETWORK_FNS: &[&str] = &[
+pub const NETWORK_FNS: &[&str] = &[
     "tlsConnect",
     "tlsSendHex",
     "tlsRecvHex",
@@ -108,7 +118,8 @@ pub(crate) const NETWORK_FNS: &[&str] = &[
     "fileServerStart",
     "fileServerStop",
 ];
-pub(crate) const PROCESS_FNS: &[&str] = &[
+/// Builtins that manage child processes.
+pub const PROCESS_FNS: &[&str] = &[
     "spawnProcess",
     "spawnArgv",
     "awaitProcess",
@@ -122,14 +133,35 @@ pub(crate) const PROCESS_FNS: &[&str] = &[
     "runFree",
 ];
 /// The visualiser render runs ffmpeg, so it is process spawning.
-pub(crate) const MEDIA_FNS: &[&str] = &["mediaRender", "mediaUnrender"];
+pub const MEDIA_FNS: &[&str] = &["mediaRender", "mediaUnrender"];
 /// The transport builtins that read a file: the file server and the render.
 const TRANSPORT_FILE_FNS: &[&str] = &["fileServerStart", "mediaRender"];
 
 /// Every policy violation in `program`, as ready-to-print messages. Empty means
 /// the program is allowed to compile under `policy`.
-pub(crate) fn violations(program: &Program, policy: Policy) -> Vec<String> {
-    let idents = osprey_codegen::referenced_idents(program);
+#[must_use]
+pub fn violations(program: &Program, policy: Policy) -> Vec<String> {
+    violations_with_ffi(program, policy, |_| false, false)
+}
+
+/// The browser sandbox permits typed web notifications and the selected UI host imports.
+#[must_use]
+pub fn browser_violations(program: &Program, host_import: fn(&str) -> bool) -> Vec<String> {
+    violations_with_ffi(
+        program,
+        Policy::sandbox(),
+        |name| crate::wasm_abi::is_web_import(name) || host_import(name),
+        crate::wasm_abi::dispatcher(program).is_some(),
+    )
+}
+
+fn violations_with_ffi(
+    program: &Program,
+    policy: Policy,
+    permit_extern: impl Fn(&str) -> bool + Copy,
+    virtual_read: bool,
+) -> Vec<String> {
+    let idents = crate::referenced_idents(program);
     let mut out = Vec::new();
     let gated: &[(bool, &[&str], &str)] = &[
         (policy.http, HTTP_FNS, "--no-http"),
@@ -145,29 +177,36 @@ pub(crate) fn violations(program: &Program, policy: Policy) -> Vec<String> {
             continue;
         }
         for f in fns.iter().filter(|f| idents.contains(**f)) {
+            if virtual_read && *f == "readFile" {
+                continue;
+            }
             out.push(format!("security: `{f}` is disabled by {flag}"));
         }
     }
     if !policy.ffi {
-        extern_violations(&program.statements, &mut out);
+        extern_violations(&program.statements, permit_extern, &mut out);
     }
     out
 }
 
 /// `--no-ffi`: any `extern` declaration (including inside modules) is rejected.
 /// [SECURITY-FFI-GATE]
-fn extern_violations(statements: &[Stmt], out: &mut Vec<String>) {
+fn extern_violations(
+    statements: &[Stmt],
+    permit: impl Fn(&str) -> bool + Copy,
+    out: &mut Vec<String>,
+) {
     for s in statements {
         match s {
-            Stmt::Extern { name, .. } => out.push(format!(
+            Stmt::Extern { name, .. } if !permit(name) => out.push(format!(
                 "security: extern function `{name}` is disabled by --no-ffi"
             )),
             Stmt::Module { body, .. } => {
                 for item in body {
-                    extern_violations(std::slice::from_ref(item.declaration.as_ref()), out);
+                    extern_violations(std::slice::from_ref(item.declaration.as_ref()), permit, out);
                 }
             }
-            Stmt::Namespace { body, .. } => extern_violations(body, out),
+            Stmt::Namespace { body, .. } => extern_violations(body, permit, out),
             _ => {}
         }
     }

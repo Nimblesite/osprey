@@ -100,6 +100,7 @@ impl Body<'_, '_> {
         let base = name.split('.').next().unwrap_or(name);
         match base {
             "sadd" | "ssub" | "smul" | "uadd" | "usub" | "umul" => self.checked(name, dst, call),
+            "smin" | "smax" | "umin" | "umax" => self.min_max(base, dst, call),
             "memcpy" | "memmove" | "memset" => self.memory(base, call),
             "trap" => {
                 self.ins(Ins::Unreachable);
@@ -135,6 +136,24 @@ impl Body<'_, '_> {
         Ok(())
     }
 
+    /// `llvm.{s,u}{min,max}`: both operands, then a `select` on their comparison.
+    fn min_max(&mut self, base: &str, dst: Option<&str>, call: &Call) -> Emit {
+        let [left, right] = call.args.as_slice() else {
+            return Err(format!("llvm.{base} takes two values"));
+        };
+        let pred = match base {
+            "smin" => "slt",
+            "smax" => "sgt",
+            "umin" => "ult",
+            _ => "ugt",
+        };
+        self.push(&left.val, &left.ty)?;
+        self.push(&right.val, &right.ty)?;
+        self.int_compare(pred, &left.ty, &left.val, &right.val)?;
+        self.ins(Ins::Select);
+        self.result(dst, &call.ret)
+    }
+
     /// A float intrinsic: a wasm instruction where one exists, else libm.
     fn math(&mut self, base: &str, name: &str, dst: Option<&str>, call: &Call) -> Emit {
         let wide = !name.ends_with("f32");
@@ -149,8 +168,9 @@ impl Body<'_, '_> {
             ("trunc", true) => Ins::F64Trunc,
             ("rint" | "nearbyint" | "roundeven", true) => Ins::F64Nearest,
             ("copysign", true) => Ins::F64Copysign,
-            ("minnum", true) => Ins::F64Min,
-            ("maxnum", true) => Ins::F64Max,
+            // wasm's min and max propagate NaN and order -0 below +0, as `llvm.minimum` does.
+            ("minnum" | "minimum", true) => Ins::F64Min,
+            ("maxnum" | "maximum", true) => Ins::F64Max,
             ("sqrt", false) => Ins::F32Sqrt,
             ("fabs", false) => Ins::F32Abs,
             ("floor", false) => Ins::F32Floor,
@@ -158,8 +178,8 @@ impl Body<'_, '_> {
             ("trunc", false) => Ins::F32Trunc,
             ("rint" | "nearbyint" | "roundeven", false) => Ins::F32Nearest,
             ("copysign", false) => Ins::F32Copysign,
-            ("minnum", false) => Ins::F32Min,
-            ("maxnum", false) => Ins::F32Max,
+            ("minnum" | "minimum", false) => Ins::F32Min,
+            ("maxnum" | "maximum", false) => Ins::F32Max,
             (
                 "pow" | "exp" | "exp2" | "log" | "log2" | "log10" | "sin" | "cos" | "tan" | "round",
                 _,

@@ -13,10 +13,6 @@
       "path": "../src/toolchain/vscode-extension"
     },
     {
-      "name": "webcompiler",
-      "path": "../src/toolchain/webcompiler"
-    },
-    {
       "name": "website",
       "path": "../src/toolchain/website"
     },
@@ -65,7 +61,6 @@
     "mochaExplorer.files": "src/toolchain/vscode-extension/test/**/*.test.{js,ts}",
     "mochaExplorer.env": {},
     "mochaExplorer.cwd": "${workspaceFolder}/src/toolchain/vscode-extension",
-    "jestTestExplorer.rootPath": "src/toolchain/webcompiler",
     "C_Cpp.default.cStandard": "c11",
     "C_Cpp.default.compilerPath": "/usr/bin/clang",
     "C_Cpp.default.compilerArgs": [

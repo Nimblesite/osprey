@@ -54,6 +54,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.release_tag || github.sha }}
           fetch-depth: 0
           # The site's images and videos are Git LFS files.
           lfs: true
@@ -91,14 +92,13 @@ jobs:
           echo "WEBSITE_PREBUILT_COMPILER=1" >> "$GITHUB_ENV"
 
       - name: Install Rust
-        if: inputs.release_tag == ''
         id: rust
         uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: 1.100.1
+          targets: wasm32-wasip1
 
       - name: Cache cargo registry and target
-        if: inputs.release_tag == ''
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -106,6 +106,7 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
+            !target/ci-inputs/
           key: ${{ runner.os }}-cargo-pages-wasm-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('src/toolchain/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-pages-wasm-
 
@@ -144,7 +145,24 @@ jobs:
         working-directory: ./src/toolchain/website
         run: npm ci
 
+      - name: Cache the pinned FerroUI browser library
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src/osprey/examples/wasm/build/ferroui
+          key: ferroui-browser-${{ hashFiles('scripts/ferroui-capi-version', 'scripts/make/ferroui-browser.mk', 'scripts/wasm/ferroui-abi.mjs', 'src/osprey/packages/ferroui/src/abi.osp', 'src/toolchain/ferroui-browser/**') }}
+
+      - name: Build the FerroUI host for interactive playground examples
+        run: |
+          host=src/osprey/examples/wasm/build/ferroui
+          test -s "$host/ferroui_osprey_browser.wasm" || make ferroui-browser
+          test -s "$host/ferroui-loader.js"
+          test -s "$host/ferroui_osprey_browser.wasm"
+
+      - uses: ./.github/actions/flosprey-counter
+
       - name: Build runtimes and website WebAssembly demo
+        env:
+          FLOSPREY_WEBSITE_ROOT: ${{ github.workspace }}/target/ci-inputs/flosprey
         run: |
           set -euo pipefail
           if [ "${OSPREY_PREBUILT:-}" != "1" ]; then make _runtime; fi
@@ -162,6 +180,16 @@ jobs:
         run: npm run build
         env:
           GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Record the exact browser compiler and runtime served by this release
+        if: inputs.release_tag != ''
+        working-directory: ./src/toolchain/website/_site/wasm/build
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          commit=$(git rev-parse HEAD)
+          echo "$RELEASE_TAG $commit" > release.txt
+          sha256sum osprey-browser.wasm osprey_runtime_wasm_arc.wasm >> release.txt
 
       # No tests here: the website's Playwright suite gates every PR in ci.yml
       # ("Tests: Website E2E"), so what reaches main has already passed it.

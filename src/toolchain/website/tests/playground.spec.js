@@ -1,71 +1,86 @@
-const { writeFile } = require('node:fs/promises');
-const { readFileSync } = require('node:fs');
-const path = require('node:path');
-const { test, expect, scaledTimeout, runOsprey } = require('./helpers');
+// The playground is the browser compiler [WASM-BROWSER-COMPILER]: the site's Playground link opens it,
+// and running Osprey ML and Dart sends nothing to any server, the retired fly.io compiler included.
+// browser-compiler.spec.js covers what it compiles; moved-pages.spec.js the /wasm/compiler/ redirect.
+const { test, expect, scaledTimeout } = require("./helpers");
 
-const sample = path.resolve(__dirname, '../../../osprey/tests/effects/install/install.test');
-const pythonOutput = readFileSync(`${sample}.osp.expectedoutput`, 'utf8');
-
-async function openPlayground(page) {
-  await page.goto('/playground/');
-  await expect(page.locator('#status-text')).toHaveText('Ready', { timeout: scaledTimeout(30_000) });
-  await page.locator('#flavor-py').click();
-  await expect(page.locator('#flavor-py')).toHaveAttribute('aria-pressed', 'true');
+/** Every request the page makes that leaves the site, and every compile or run request anywhere. */
+function watchServers(page) {
+  const seen = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    const offSite = !["127.0.0.1", "localhost"].includes(url.hostname) && !url.hostname.endsWith("ospreylang.dev");
+    const compilerApi = /\/api\/(compile|run)\b/.test(url.pathname) || url.hostname.endsWith("fly.dev");
+    if (compilerApi || (offSite && request.resourceType() === "fetch")) seen.push(`${request.method()} ${request.url()}`);
+  });
+  return seen;
 }
 
-test('Python playground opens on the install sample, compiles and runs it', async ({ page }, testInfo) => {
-  await page.route('**/api/*', async route => {
-    const { code, flavor } = route.request().postDataJSON();
-    expect(flavor).toBe('python');
-    const file = testInfo.outputPath('playground.py');
-    await writeFile(file, code);
-    const run = route.request().url().endsWith('/run');
-    const result = runOsprey([file, '--sandbox', run ? '--run' : '--ast', '--quiet'], { timeoutMs: 20_000 });
-    if (run) expect(result).toBe(pythonOutput);
-    await route.fulfill({ json: { success: true, programOutput: run ? result : '', compilerOutput: '' } });
-  });
-  await openPlayground(page);
-  expect(await page.evaluate(() => editor.getModel().getLanguageId())).toBe('python');
-  expect(await page.evaluate(() => editor.getValue())).toBe(readFileSync(`${sample}.py`, 'utf8'));
-  await page.getByRole('button', { name: 'Compile', exact: true }).click();
-  await expect(page.locator('#output')).toContainText('Compilation successful');
-  await page.getByRole('button', { name: 'Run', exact: true }).click();
-  await expect(page.locator('#output')).toContainText('ok 3 - a read-only disk changes nothing');
+async function ready(page) {
+  await expect(page.locator("#banner")).toContainText("Compiler ready in your browser", { timeout: scaledTimeout(45_000) });
+}
+
+async function runs(page, flavor, filename, source, expected) {
+  await page.locator(`#flavor-${flavor}`).click();
+  await expect(page.locator(`#flavor-${flavor}`)).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#source-filename")).toHaveText(filename);
+  await page.locator("#source-code").fill(source);
+  await page.locator("#btn-run").click();
+  await expect(page.locator("#output-text")).toContainText(expected, { timeout: scaledTimeout(30_000) });
+}
+
+test("the site's Playground link opens the browser compiler, which runs ML and Dart with no server", async ({ page }) => {
+  const servers = watchServers(page);
+  await page.goto("/");
+  await page.getByRole("link", { name: "Playground", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/playground\/$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Osprey Playground");
+  await ready(page);
+  await page.context().setOffline(true);
+  await runs(page, "ml", "main.ospml", 'double n = n * 2\nprint "ml=${try (double 21) ?: 0}"\n', "ml=42");
+  await runs(page, "dart", "main.dart", "void main() {\n  final n = 6 * 7;\n  print('dart=$n');\n}\n", "dart=42");
+  await runs(page, "ml", "main.ospml", 'print "back to ML"\n', "back to ML");
+  expect(servers).toEqual([]);
 });
 
-test('playground flavor changes preserve edits and switch highlighting', async ({ page }) => {
-  await openPlayground(page);
-  await page.evaluate(() => editor.setValue('# osprey: flavor=python\nprint("my code")'));
-  for (const [flavor, language] of [['ospml', 'osprey'], ['osp', 'osprey'], ['py', 'python']]) {
+test("the install test runs as a preset in ML, Default and Python, as the old playground's sample did", async ({ page }) => {
+  await page.goto("/playground/");
+  await ready(page);
+  for (const [flavor, filename] of [["ml", "main.ospml"], ["osp", "main.osp"], ["py", "main.py"]]) {
     await page.locator(`#flavor-${flavor}`).click();
-    expect(await page.evaluate(() => editor.getValue())).toContain('my code');
-    expect(await page.evaluate(() => editor.getModel().getLanguageId())).toBe(language);
-    await expect(page.locator('.flavor-btn[aria-pressed="true"]')).toHaveCount(1);
+    await page.locator("#presets").getByRole("button", { name: "Install (tested)" }).click();
+    await expect(page.locator("#source-code")).toHaveValue(/install/);
+    await expect(page.locator("#source-filename")).toHaveText(filename);
+    await page.locator("#btn-run").click();
+    await expect(page.locator("#output-text")).toContainText("ok 3 - a read-only disk changes nothing", {
+      timeout: scaledTimeout(30_000),
+    });
   }
 });
 
-
-test('all syntax flavor controls fit the mobile playground', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await openPlayground(page);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  for (const button of await page.locator('.flavor-btn').all()) {
-    const box = await button.boundingBox();
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(390);
-  }
+test("a shared link opens on its flavor and source, and Run writes the link", async ({ page }) => {
+  const source = "void main() {\n  print('shared=${6 * 7}');\n}\n";
+  await page.goto(`/playground/#dart/${encodeURIComponent(source)}`);
+  await ready(page);
+  await expect(page.locator("#flavor-dart")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#source-code")).toHaveValue(source);
+  await page.locator("#btn-run").click();
+  await expect(page.locator("#output-text")).toContainText("shared=42", { timeout: scaledTimeout(30_000) });
+  await page.locator("#flavor-ml").click();
+  await page.locator("#source-code").fill('print "linked"\n');
+  await page.locator("#btn-run").click();
+  await expect(page.locator("#output-text")).toContainText("linked", { timeout: scaledTimeout(30_000) });
+  expect(decodeURIComponent(new URL(page.url()).hash)).toBe('#ml/print "linked"\n');
 });
 
-test('the playground is online, and a refused request reports only the connection failure', async ({ page }) => {
-  await page.route('**/api/*', (route) => route.abort('connectionrefused'));
-  await page.goto('/playground/');
-  await expect(page.locator('#status-text')).toHaveText('Ready', { timeout: scaledTimeout(30_000) });
-  await expect(page.locator('#playground-outage')).toHaveCount(0);
-  await expect(page.locator('body')).not.toContainText(/offline|CVE-/i);
-  for (const action of ['Compile', 'Run']) {
-    await page.getByRole('button', { name: action, exact: true }).click();
-    await expect(page.locator('#output')).toContainText('Failed to connect to compiler');
-    await expect(page.locator('#output')).not.toContainText(/offline|CVE-/i);
-    await expect(page.locator('#status-text')).toHaveText('Connection failed');
-  }
+test("an old playground link opens its Default source, and a malformed link opens the starter", async ({ page }) => {
+  const source = 'print("old link")\n';
+  await page.goto(`/playground/#${encodeURIComponent(source)}`);
+  await ready(page);
+  await expect(page.locator("#flavor-osp")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#source-code")).toHaveValue(source);
+  await page.goto("/playground/#ml/%E0%A4%A");
+  await page.reload();
+  await ready(page);
+  await expect(page.locator("#flavor-ml")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#source-code")).toHaveValue(/WebAssembly/);
 });

@@ -19,6 +19,23 @@ lowered to turn a red build green.
 
 The wasm runtime includes strings, persistent collections, JSON, file operations, random/input, test and coverage hooks, the effect-handler stack, profiler stubs, and the browser host bridge. It includes fibers and channels, which run on the one WASI thread in spawn order ([CONCURRENCY-WASM](../language/0011-LightweightFibersAndConcurrency.md#fibers-on-wasm32-concurrency-wasm)). It excludes sockets, HTTP/WebSocket, process APIs, terminal APIs, and general FFI. Effect semantics and capability requirements are defined in [Algebraic Effects](../language/0017-AlgebraicEffects.md); shipped backend support is tracked in [the effects plan](../../plans/safety/algebraic-effects-and-structured-concurrency.md). The compiler rejects unavailable capabilities before emission or linking.
 
+## Browser compiler [WASM-BROWSER-COMPILER]
+
+The browser build compiles Osprey ML and Dart source to a WASI Preview 1 module.
+A web worker hosts the compiler as a WASI command and runs the result with the
+same browser shim used by the WebAssembly examples. The compiler uses the direct
+emitter and the bundled ARC runtime. Neither compiling nor running sends source
+to a server. The browser applies the capability sandbox and rejects sources that
+require an external type checker. Projects supply an Osprey manifest and their
+source files together as JSON `[manifest, [[relativePath, sourceText], …]]`. The
+compiler resolves Dart libraries and Osprey ML modules in the same compilation. Interactive apps export the browser dispatcher
+and may read virtual files supplied by their browser host.
+
+`make -C src/toolchain/website wasm-browser-compiler` rebuilds the compiler and runtime and checks both
+flavors using the same browser host as the worker.
+`make -C src/toolchain/website wasm-flosprey-counter` exercises the Dart Counter app
+with the Flosprey port of Flutter and checks that a tap changes the displayed count.
+
 ## Target Triple [WASM-TARGET-TRIPLE]
 
 The WASI Preview 1 target is `wasm32-wasip1`. wasi-libc
@@ -69,7 +86,7 @@ compiler-rt archive.
 
 ## Direct emitter [WASM-TARGET-DIRECT]
 
-Status: specified, not built ([the targets plan](../../plans/targets/compile-targets-and-code-generation.md#direct-wasm-target-wasm-target-direct)). The choice is argued in [WASM-TARGET-DIRECT-WHY](#why-direct-wasm-wasm-target-direct-why).
+Remaining work is tracked in the [targets plan](../../plans/targets/compile-targets-and-code-generation.md#direct-wasm-target-wasm-target-direct).
 
 `--target=wasm32-direct` produces the same kind of module as `wasm32` with no LLVM, clang, `wasm-ld` or WASI sysroot on the machine. It is a second target beside `wasm32`, not a replacement: the two rows of the target table ([TARGET-MODEL](Targets.md#target-description-target-model)) differ only in emitter and steps.
 
@@ -79,7 +96,7 @@ Status: specified, not built ([the targets plan](../../plans/targets/compile-tar
 - `[WASM-TARGET-DIRECT-BOUNDARY]` **Unit boundary** ([TARGET-EMIT-BOUNDARY](Targets.md#emitter-contract-target-emit)). `int` is `i64` and `float` is `f64`. A heap value is an `i32` address in linear memory, zero-extended where the runtime's signature carries it as a 64-bit integer ([WASM-TARGET-IR](#target-neutral-llvm-ir-wasm-target-ir)). A call into the runtime follows the [C ABI for WebAssembly](https://github.com/WebAssembly/tool-conventions/blob/main/BasicCABI.md) that clang compiled the runtime to. Heap layouts are those of the lowered program at 32 pointer bits, which are the layouts the runtime reads.
 - `[WASM-TARGET-DIRECT-RUNTIME]` **Runtime.** The runtime is the same C sources as `wasm32` uses, compiled and linked with wasi-libc once per memory backend when Osprey is released, and shipped with the compiler. Its content hash is part of every cache key. Nothing compiled is committed ([REPO-NO-ARTIFACTS]).
 - `[WASM-TARGET-DIRECT-JOIN]` **One module.** The compiler joins the program and the shipped runtime itself. The result is one WASI command module with the imports and exports `wasm32` gives ([WASM-ENTRY](#wasi-entry-point-wasm-entry), [WASM-WEB-ABI](#browser-host-abi-wasm-web-abi)). It keeps only the runtime functions the program reaches, whether or not `wasm-opt` runs, so a program that does not use the browser bridge has no `osprey_web` imports. Two modules joined at instantiation are not a `--compile` output: no plain WASI host runs them.
-- `[WASM-TARGET-DIRECT-INTERIM]` **Interim input.** Until the lowered program exists, the emitter (`src/toolchain/crates/osprey-wasm`) reads the IR text `wasm32` prints and rebuilds structure from it: `[WASM-TARGET-DIRECT-FLOW]` turns each function's control-flow graph into `block`, `loop` and `if` from its dominator tree, with no dispatch loop (Ramsey, "Beyond Relooper", ICFP 2022); a loop with two entries is a compiler error. `[WASM-TARGET-DIRECT-PASSES]` runs before writing: functions of at most 16 instructions are inlined, constants are folded and the branches they settle are removed, a function that ends by calling itself becomes a loop, functions `main` cannot reach are dropped, and a scalar slot whose address never escapes is a wasm local, not memory. Signed division by a power of two is a shift. These passes go when the lowered program carries the same facts.
+- `[WASM-TARGET-DIRECT-INTERIM]` **Interim input.** Until the lowered program exists, the emitter (`src/toolchain/crates/osprey-wasm`) reads the IR text `wasm32` prints and rebuilds structure from it: `[WASM-TARGET-DIRECT-FLOW]` turns each function's control-flow graph into `block`, `loop` and `if` from its dominator tree, with no dispatch loop (Ramsey, "Beyond Relooper", ICFP 2022); a loop with two entries is a compiler error. `[WASM-TARGET-DIRECT-PASSES]` runs before writing: functions of at most 16 instructions are inlined, constants are folded and the branches they settle are removed, a function that ends by calling itself becomes a loop, functions unreachable from the entry point, globals, and exports are dropped, and a scalar slot whose address never escapes is a wasm local, not memory. Signed division by a power of two is a shift. These passes go when the lowered program carries the same facts.
 - `[WASM-TARGET-DIRECT-VALID]` **Validation.** The compiler validates every module in process before it writes it. An invalid module is a compiler error that names the unit, never a file. Output hooks are checked by the same validator ([TARGET-HOOK-CHECK](Targets.md#output-hooks-target-hook)).
 - `[WASM-TARGET-DIRECT-TEXT]` **Text form.** `--wat` prints the module as WebAssembly text. `--llvm` is an error on this target ([TARGET-MODEL-TEXT](Targets.md#target-description-target-model)).
 - `[WASM-TARGET-DIRECT-NAMES]` **Origins.** The module's name section gives every function its Osprey name, so a trap names Osprey code. The emitter's map ([TARGET-EMIT-MAP](Targets.md#emitter-contract-target-emit)) gives each code offset its origin. `--debug` stays rejected ([DebugArtifacts](DebugArtifacts.md)).
@@ -140,6 +157,23 @@ boundary the `i64` allocation size and dispatcher status use `BigInt`;
 `osp_release` takes the `i32` buffer pointer returned by `osp_alloc`.
 
 Modules with a browser dispatcher retain their initialized globals after the WASI entry returns, so later events can read application state. The dispatcher must handle its own effects; a handler installed only during `main` cannot satisfy a later browser call. The compiler validates that the dispatcher and both browser imports have the signature `(string) -> int` and rejects incompatible signatures before emission.
+
+## FerroUI in a page [FERROUI-WASM]
+
+A program that uses [`@osprey/ferroui`](../../../src/osprey/packages/ferroui/NOTICE.md) runs in a web page, painted by FerroUI's own browser platform.
+
+- **The program.** `wasm32-direct` accepts the package's externs (the `ferroui-imports` capability). Each `ferro_*` extern is a function import of the module `ferroui`, after the runtime's imports. The package's `osprey_ffi_*` cells come from the runtime module (`ffi_runtime.c`). A module with FerroUI imports also exports its function table (`__indirect_function_table`) and `osp_alloc`.
+- **FerroUI.** `make ferroui-browser` builds FerroUI's C library for the browser, from FerroUI's source at the pin in `scripts/ferroui-capi-version`, with FerroUI's own Emscripten build. Emscripten's wasm-bindgen mode publishes no raw C export, so `scripts/wasm/ferroui-abi.mjs` generates one wasm-bindgen export, `capi_<function>`, for every function of the package's `abi.osp`. FerroUI's `headless` and `capture` areas are left out.
+- **The host.** [`ferroui-host.mjs`](../../../src/osprey/examples/wasm/ferroui-host.mjs) `mountFerroUi(wasm, { hostId, write })` loads FerroUI and the signature table `ferroui-abi.json`, then instantiates the program. The program and FerroUI each keep their own memory:
+  - Numbers pass through unchanged.
+  - Strings, and buffers followed by a `length` or `units` parameter, are copied across; buffers are copied back after the call.
+  - A callback becomes a wasm function in FerroUI's table that calls the program's table entry.
+  - Opaque user data (`data`, `userData`) passes through unchanged.
+- **What it refuses.** The host never lets FerroUI read or write the program's memory. A call is refused by name when it passes any other non-null pointer (an out-parameter or a structure), keeps a borrowed buffer, or returns a pointer into FerroUI's memory.
+- **Startup.** FerroUI's `ferro_app_run` owns no loop in a page, so the host stands in for it. It starts hosted mode and creates a browser view in the element `hostId` (`FERRO_VIEW_BROWSER`). Then it calls the program's start callback, and the frames the program commits to root 0 go into that view.
+- **Windows.** A page has no windows. Frames the program commits to root 0 go into the view, and a frame's top-level `Window` is unwrapped: its children become the view's content. The window's own attributes and events are dropped.
+- **Events.** A C callback must terminate ([ERR-DEADLINE]), so the program's FerroUI dispatcher only records the tag. After the callbacks of one turn return, the host calls the program's `osprey_web_dispatch` ([WASM-WEB-ABI]) once. The dispatcher answers the recorded tags and draws the next frame. [`examples/wasm/ferroui`](../../../src/osprey/examples/wasm/ferroui/main.ospml) is a counter written this way.
+- **FerroUI's page scripts** reach FerroUI's module (its GL object and its memory) through `FerroExports.attach`, which the host calls before anything runs. FerroUI's function table is not a module export, so the library publishes it as `osprey_ferroui_table`.
 
 ## Target Capability Checking [WASM-TARGET-CAPABILITIES]
 

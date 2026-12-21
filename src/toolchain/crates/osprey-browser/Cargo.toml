@@ -1,0 +1,20 @@
+[package]
+name = "osprey-browser"
+description = "Compiles Osprey to WebAssembly in the browser [WASM-BROWSER-COMPILER]"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+osprey-ast.workspace = true
+osprey-codegen.workspace = true
+osprey-project.workspace = true
+osprey-syntax.workspace = true
+osprey-types.workspace = true
+osprey-wasm.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

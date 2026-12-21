@@ -5,7 +5,7 @@ name: Release
 #
 # Channels a full release ships, every one required by `release-complete`:
 #   GitHub Release (3 archives) -> Homebrew tap + Scoop bucket -> per-platform VSIX
-#   to Marketplace + Open VSX -> website + web compiler -> every Osprey package
+#   to Marketplace + Open VSX -> website with Wasm playground -> every Osprey package
 #   changed since its own last publish (`packages`, via publish-packages.yml on
 #   main) -> `smoke`: installs or fetches each channel FROM ITS PUBLIC ENDPOINT and
 #   runs it. A channel counts as shipped only when its smoke test passes.
@@ -15,7 +15,7 @@ name: Release
 #
 # Gates: `audit` scans the exact tag SHA and every publish depends on it;
 # `preflight` fails on a missing BREW_SCOOP_PAT, OPEN_VSX_PAT, AZURE_CLIENT_ID or
-# AZURE_TENANT_ID (FLY_API_TOKEN is checked by the web compiler deploy);
+# AZURE_TENANT_ID;
 # `release-complete` (if: always()) fails on any failed, cancelled or wrongly
 # skipped channel. scripts/ci/verify-release-gates.mjs (make lint) keeps every
 # publish job in its needs; scripts/ci/test-release-gate.py pins its decisions.
@@ -792,16 +792,6 @@ jobs:
             { echo "::error title=Website not released::main has moved past ${{ github.ref_name }} in website/issue-graph; tag main's HEAD instead"; exit 1; }
           scripts/ci/dispatch-workflow.sh deploy-pages.yml "Website deploy" --ref main -f release_tag="$RELEASE_TAG"
 
-  deploy-webcompiler:
-    name: Deploy web compiler
-    needs: [github-release, audit]
-    # Blocking, like every other channel. This deploy used to be non-fatal, and
-    # the live playground consequently served a stale build for weeks behind a
-    # green release. Nothing depends on this job, so failing it stops nothing —
-    # it only makes the run red.
-    uses: ./.github/workflows/deploy-webcompiler.yml
-    secrets: inherit
-
   # --------------------------------------------------------------------------
   # THE BACKSTOP. Every job above can fail the run by failing. None of them can
   # fail it by not running — GitHub scores a skipped job as green, so a wrong
@@ -822,7 +812,7 @@ jobs:
   # version. Runs even when a channel failed, so the report names every broken one.
   smoke:
     name: Smoke every channel
-    needs: [scope, version, brew, scoop, publish-marketplace, publish-openvsx, deploy-site, deploy-webcompiler, packages]
+    needs: [scope, version, brew, scoop, publish-marketplace, publish-openvsx, deploy-site, packages]
     if: ${{ always() && needs.scope.outputs.full == 'true' && !contains(github.ref_name, '-') }}
     uses: ./.github/workflows/release-smoke.yml
     permissions:
@@ -848,7 +838,6 @@ jobs:
       - publish-marketplace
       - publish-openvsx
       - deploy-site
-      - deploy-webcompiler
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -881,7 +870,7 @@ jobs:
           required="scope version preflight audit"
           [ "$WANT_BUILD" != "true" ] || required="$required build"
           [ "$WANT_VSIX" != "true" ] || required="$required vsix publish-marketplace publish-openvsx"
-          [ "$WANT_FULL" != "true" ] || required="$required github-release brew scoop deploy-webcompiler"
+          [ "$WANT_FULL" != "true" ] || required="$required github-release brew scoop"
           if [ "$WANT_SITE" = "true" ] && [ "$IS_PRERELEASE" != "true" ]; then
             required="$required deploy-site"
           fi

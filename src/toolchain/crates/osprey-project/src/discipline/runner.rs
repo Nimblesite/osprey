@@ -285,7 +285,6 @@ fn feed(child: &mut Child, request: &str) {
                     .write_all(request.as_bytes())
                     .and_then(|()| stdin.write_all(b"\n")),
             );
-            drop(stdin);
         }));
     }
 }

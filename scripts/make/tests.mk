@@ -55,7 +55,9 @@ RUST_WORKSPACE_MEMBERS = sed -n '/^members = \[/,/^\]/p' src/toolchain/Cargo.tom
 # zed-extension is Zed's WASM host boundary: lib.rs is calls into Zed's host
 # imports, which cannot execute outside Zed; its launch policy (command.rs) is
 # unit-tested and its real stdio coverage belongs to the osprey-lsp suite.
-RUST_COV_EXEMPT ?= zed-extension
+# The browser compiler boundary is exercised as WASI by the website smoke
+# test and Playwright, outside native cargo llvm-cov.
+RUST_COV_EXEMPT ?= zed-extension osprey-browser
 # Keep deferred Dart paths visible in the coverage report and apply the
 # existing line and function floors to active source.
 # Portable to Windows: `jq -j` keeps a native jq's CRLF out of the values, and an

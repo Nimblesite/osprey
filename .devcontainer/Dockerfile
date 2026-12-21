@@ -71,4 +71,4 @@ WORKDIR /workspace
 USER vscode
 
 # Expose ports for development
-EXPOSE 8080 3001
+EXPOSE 8080

@@ -16,6 +16,7 @@ include scripts/make/extension.mk
 
 include scripts/make/ios.mk
 include scripts/make/android.mk
+include scripts/make/ferroui-browser.mk
 
 # =============================================================================
 # Standard Targets
@@ -223,7 +224,7 @@ preflight:
 	node scripts/ci/preflight.mjs $(if $(ONLY),--only='$(ONLY)')
 
 ## setup: Post-create dev environment setup (used by devcontainer)
-setup: $(EXT_NODE_DEPS) $(WEBCOMPILER_NODE_DEPS) $(WEBSITE_NODE_DEPS)
+setup: $(EXT_NODE_DEPS) $(WEBSITE_NODE_DEPS)
 	@echo "==> Setting up development environment..."
 	rustup component add rustfmt clippy llvm-tools-preview
 	command -v cargo-llvm-cov >/dev/null 2>&1 || cargo install cargo-llvm-cov

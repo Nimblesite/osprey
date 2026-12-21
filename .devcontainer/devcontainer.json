@@ -42,13 +42,9 @@
   
   "workspaceFolder": "/workspace",
   
-  "forwardPorts": [3001, 8080],
+  "forwardPorts": [8080],
   
   "portsAttributes": {
-    "3001": {
-      "label": "Web Compiler",
-      "onAutoForward": "notify"
-    },
     "8080": {
       "label": "Development Server",
       "onAutoForward": "notify"

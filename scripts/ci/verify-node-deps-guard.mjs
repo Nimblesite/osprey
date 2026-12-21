@@ -34,7 +34,6 @@ const readMakefiles = (file, seen = new Set()) => {
 const GUARDED = new Map([
   ['src/toolchain/vscode-extension', 'EXT_NODE_DEPS'],
   ['src/toolchain/website', 'WEBSITE_NODE_DEPS'],
-  ['src/toolchain/webcompiler', 'WEBCOMPILER_NODE_DEPS'],
 ])
 
 // Make variables that resolve to a guarded directory.

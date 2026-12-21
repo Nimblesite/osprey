@@ -2,7 +2,7 @@ import { appendFileSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const compilerRoots = /^(src\/toolchain\/crates|src\/toolchain\/compiler|src\/toolchain\/tree-sitter-osprey|src\/toolchain\/webcompiler|src\/toolchain\/vscode-extension|src\/osprey\/tests|src\/osprey\/examples|src\/osprey\/packages|scripts|\.github)\//
+const compilerRoots = /^(src\/toolchain\/crates|src\/toolchain\/compiler|src\/toolchain\/tree-sitter-osprey|src\/toolchain\/vscode-extension|src\/osprey\/tests|src\/osprey\/examples|src\/osprey\/packages|scripts|\.github)\//
 const content = (path) => /^(src\/toolchain\/website|docs\/book|src\/toolchain\/benchmarks)\//.test(path)
   || (path.endsWith('.md') && !compilerRoots.test(path))
 // Plans and agent instructions: the only files the website build and its E2E suite never read.
