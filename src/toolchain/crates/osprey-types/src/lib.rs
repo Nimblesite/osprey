@@ -94,6 +94,8 @@ mod info;
 mod init_order;
 mod lint_level;
 #[cfg(test)]
+mod located_corpus_tests;
+#[cfg(test)]
 mod located_error_tests;
 mod methods;
 mod multiplicity;
