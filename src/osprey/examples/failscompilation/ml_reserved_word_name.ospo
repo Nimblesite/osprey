@@ -1,0 +1,14 @@
+// osprey: flavor=ml
+// [FLAVOR-ML-BIND] A keyword cannot stand where only a name can: a record field,
+// a type name and an effect name each report the word that was written, once.
+type Session =
+    name : string
+    state : string
+
+type match =
+    name : string
+
+effect yield
+    mark : string => Unit
+
+print "x"

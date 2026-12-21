@@ -128,6 +128,41 @@ fn reserved_do_word_reports_a_clear_error() {
         .contains("is reserved for future ML-flavor syntax")));
 }
 
+/// A keyword written where only a name can stand (a record field, a type
+/// name, an effect name) is named in the only error the program reports
+/// ([FLAVOR-ML-BIND]); "a name is missing" hid the word that was written.
+#[test]
+fn a_keyword_where_a_name_must_stand_is_named_once() {
+    for word in ["state", "match", "send", "type", "in", "yield", "module"] {
+        for src in [
+            format!("type S =\n    name : string\n    {word} : string\n\nprint \"x\"\n"),
+            format!("type S =\n    {word} : int\n"),
+            format!("type {word} =\n    name : string\n"),
+            format!("effect {word}\n    mark : string => Unit\n"),
+        ] {
+            let messages: Vec<_> = parse_ml(&src)
+                .errors
+                .into_iter()
+                .map(|e| e.message)
+                .collect();
+            let expected = format!(
+                "`{word}` is a reserved word, so it cannot be a name here. Choose another name."
+            );
+            assert_eq!(messages, vec![expected], "{src:?}");
+        }
+    }
+    // A name that is truly absent is still reported as missing.
+    let absent = parse_ml("type =\n    name : string\n");
+    assert!(
+        absent
+            .errors
+            .iter()
+            .any(|e| e.message.contains("A name is missing here")),
+        "{:?}",
+        absent.errors
+    );
+}
+
 #[test]
 fn effect_decl_lowers_to_effect_stmt() {
     // `effect Trace` + `mark : string => Unit` lowers to the SAME

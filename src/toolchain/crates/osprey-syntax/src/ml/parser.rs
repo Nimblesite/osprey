@@ -55,7 +55,7 @@ use super::cst::{
     MlTypeField, MlTypeParam, MlVariance, MlVariant,
 };
 use super::lexer::lex;
-use super::token::{keyword_spelling, TokKind, Token};
+use super::token::{keyword_is_no_name, keyword_spelling, TokKind, Token};
 use crate::SyntaxError;
 use osprey_ast::{
     Multiplicity, OperationMode, Position, Stage, CONTROL_KEYWORD, REPLAYABLE_KEYWORD,
@@ -305,15 +305,23 @@ impl Parser<'_> {
 
     // --- bodies and helpers ----------------------------------------------
 
+    /// The name written here. A keyword there is reported once and read as
+    /// that name, so the rest of the declaration still parses
+    /// ([FLAVOR-ML-BIND]).
     pub(super) fn ident(&mut self) -> Option<String> {
-        if let TokKind::Ident(name) = self.peek() {
-            let name = name.clone();
-            self.advance();
-            Some(name)
-        } else {
-            self.error(crate::missing_node("identifier"));
-            None
-        }
+        let name = match (self.peek(), keyword_spelling(self.peek())) {
+            (TokKind::Ident(name), _) => name.clone(),
+            (_, Some(word)) => {
+                self.error(keyword_is_no_name(word));
+                word.to_owned()
+            }
+            _ => {
+                self.error(crate::missing_node("identifier"));
+                return None;
+            }
+        };
+        self.advance();
+        Some(name)
     }
 
     /// Consume zero or more `::segment` suffixes after an already-consumed

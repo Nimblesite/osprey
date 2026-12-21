@@ -105,10 +105,15 @@ impl Parser<'_> {
     }
 
     /// Whether the current block line is a record field `name : type` (a
-    /// lowercase identifier directly followed by `:`), versus a constructor line.
+    /// lowercase identifier directly followed by `:`), versus a constructor
+    /// line. A keyword before `:` is a field named by a reserved word, which
+    /// the field itself reports ([FLAVOR-ML-BIND]).
     pub(in crate::ml) fn at_record_field(&self) -> bool {
-        matches!(self.peek(), TokKind::Ident(name) if !is_constructor(name))
-            && matches!(self.peek_at(1), TokKind::Colon)
+        let names_field = match self.peek() {
+            TokKind::Ident(name) => !is_constructor(name),
+            kind => crate::ml::token::keyword_spelling(kind).is_some(),
+        };
+        names_field && matches!(self.peek_at(1), TokKind::Colon)
     }
 
     /// The uppercase constructor variants of a union/enum, each optionally
