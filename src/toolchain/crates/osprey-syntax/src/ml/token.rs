@@ -218,7 +218,17 @@ pub(crate) fn reserved(word: &str) -> String {
 
 /// Why a keyword cannot name a binding ([FLAVOR-ML-BIND]).
 pub(crate) fn keyword_cannot_name(word: &str) -> String {
-    format!("`{word}` is a reserved word, so it cannot name a binding. Choose another name.")
+    reserved_word(word, "name a binding")
+}
+
+/// Why a keyword cannot stand where only a name can ([FLAVOR-ML-BIND]).
+pub(crate) fn keyword_is_no_name(word: &str) -> String {
+    reserved_word(word, "be a name here")
+}
+
+/// A keyword `word` written in a place it `cannot` fill.
+fn reserved_word(word: &str, cannot: &str) -> String {
+    format!("`{word}` is a reserved word, so it cannot {cannot}. Choose another name.")
 }
 
 /// What a lambda parameter typed without parentheses reports

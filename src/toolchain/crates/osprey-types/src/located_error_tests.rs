@@ -123,6 +123,27 @@ const CASES: &[Case] = &[
         "The record type `Point` has no field `z`",
         4,
     ),
+    // A field read whose receiver only the end-of-program fallback types
+    // ([TYPE-FIELD-ACCESS-NON-RECORD]) is checked after every statement: its
+    // error names the line of the read (#455).
+    (
+        Flavor::Default,
+        "type P = { k: string, t: string }\nfn find(items, matches) = listGet(filterList(items, matches), 0)\nlet a = 1\nfn held(writes, key) = match find(writes, fn(write) => write.k == key) {\n    Success { value } => value.t\n    Error(_) => \"h\"\n}\nprint(\"${held([], 7)} ${held([P { k: \"b\", t: \"p\" }], \"b\")}\")\n",
+        "The types `int` and `string` do not match",
+        4,
+    ),
+    (
+        Flavor::Default,
+        "type P = { k: string, t: string }\nfn find(items, matches) = listGet(filterList(items, matches), 0)\nlet a = 1\nlet b = 2\nfn held(writes, key) = match find(writes, fn(write) => write.k == key) {\n    Success { value } => value.zzt\n    Error(_) => \"h\"\n}\nprint(\"${held([], \"b\")}\")\n",
+        "The record type `P` has no field `zzt`",
+        6,
+    ),
+    (
+        Flavor::Ml,
+        "type P =\n    k : string\n    t : string\n\nfind (items, matches) = listGet (filterList (items, matches)) 0\n\nheld (writes, key) = match find (writes, \\w => w.k == key)\n    Success v => v.t\n    Error _ => \"h\"\n\nprint \"${held ([], 7)} ${held ([P(k = \"b\", t = \"p\")], \"b\")}\"\n",
+        "The types `int` and `string` do not match",
+        7,
+    ),
     (
         Flavor::Ml,
         "a = 1\nf x = match x\n    1 => 1\n\nr = f 1\n",
@@ -186,4 +207,45 @@ fn an_error_follows_its_statement_down_the_file() {
         }
         assert!(errors.iter().all(|e| e.position.is_some()), "{errors:?}");
     }
+}
+
+/// A constructor's field errors say what is wrong and how to fix it, in the
+/// words every other diagnostic uses.
+#[test]
+fn constructor_field_errors_say_how_to_fix_them() {
+    let messages = |source: &str| -> Vec<String> {
+        let errors = typecheck(Flavor::Default, source);
+        errors.into_iter().map(|e| e.message).collect()
+    };
+    assert_eq!(
+        messages(&format!("{UNION}let r = Ok {{ data: 42 }}\n")),
+        [
+            "The constructor `Ok` has no field `data`. Remove `data`, or use its field `value`.",
+            "The constructor `Ok` requires field `value`. Add `value` to it.",
+        ]
+    );
+    assert_eq!(
+        messages(&format!("{UNION}let r = No {{ message: \"a\", message: \"b\" }}\n")),
+        ["The constructor `No` assigns field `message` more than once. Keep one assignment of `message`."]
+    );
+    assert_eq!(
+        messages("type P = { a: int, b: int }\nlet p = P { a: 1, b: 2, c: 3 }\n"),
+        ["The constructor `P` has no field `c`. Remove `c`, or use one of its fields: `a`, `b`."]
+    );
+}
+
+/// Two function types of different arity say so in a sentence, with both
+/// counts and a remedy.
+#[test]
+fn a_function_arity_mismatch_says_how_to_fix_it() {
+    let source =
+        "fn apply(f, x) = f(x)\nfn add(a, b) = satAdd(a, b)\nprint(\"${apply(add, 1)}\")\n";
+    let messages: Vec<String> = typecheck(Flavor::Default, source)
+        .into_iter()
+        .map(|e| e.message)
+        .collect();
+    assert_eq!(
+        messages,
+        ["These two functions take different numbers of parameters: 1 and 2. Pass a function that takes the number of parameters expected here."]
+    );
 }

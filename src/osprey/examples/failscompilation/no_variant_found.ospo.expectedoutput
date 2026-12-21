@@ -1,2 +1,2 @@
-7:0: constructor `Success` has no field `badField`
-7:0: constructor `Success` requires field `value`
+7:0: The constructor `Success` has no field `badField`. Remove `badField`, or use its field `value`.
+7:0: The constructor `Success` requires field `value`. Add `value` to it.

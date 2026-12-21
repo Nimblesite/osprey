@@ -227,7 +227,7 @@ target's. `scripts/wasm/wasm-browser-smoke.mjs` reads the memory afresh per call
 runs on any supported Node, which is what makes it a second, independent oracle
 rather than a copy of the first.
 
-**`[WASM-TARGET-NODE]`** A wasm32 program recurses as deep as a native one on either host. The host's own stack for compiled wasm frames is not the module's 8 MiB shadow stack: wasmtime's default of 512 KiB and V8's on an 8 MiB main thread both trapped at a few thousand frames, on the main thread and in every fiber, which run on it ([CONCURRENCY-WASM](../language/0011-LightweightFibersAndConcurrency.md#fibers-on-wasm32-concurrency-wasm)). `osprey --run` passes wasmtime `-W max-wasm-stack=4194304`, and `scripts/wasm/wasm-smoke-support.mjs` runs the module on a Node worker thread with a 256 MiB stack.
+**`[WASM-TARGET-NODE]`** A wasm32 program recurses as deep as a native one on either host. The host's own stack for compiled wasm frames is not the module's 8 MiB shadow stack: wasmtime's default of 512 KiB and V8's on an 8 MiB main thread both trapped at a few thousand frames, on the main thread and in every fiber, which run on it ([CONCURRENCY-WASM](../language/0011-LightweightFibersAndConcurrency.md#fibers-on-wasm32-concurrency-wasm)). `osprey --run` passes wasmtime `-W max-wasm-stack=6291456` (6 MiB: at 4 MiB a 70,000-frame recursion of `wasm32-direct` trapped on arm64, #823), and `scripts/wasm/wasm-smoke-support.mjs` runs the module on a Node worker thread with a 256 MiB stack.
 
 The version rule lives in exactly one place:
 `scripts/wasm/wasm-smoke.mjs` re-executes itself under a sound interpreter when the

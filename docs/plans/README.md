@@ -5,7 +5,7 @@ This is the order in which Osprey's open plans and issues get worked. [`/choose-
 Delete plans after you have proven they are complete
 Update this doc every time the set of plans changes
 
-Snapshot: 2026-12-21, v0.49.0, 152 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
+Snapshot: 2026-12-22, v0.51.0, 154 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
 
 ## Rules
 
@@ -102,7 +102,7 @@ In this order:
 
 ### 9. Code generation and overfitting
 
-[#566](https://github.com/Nimblesite/osprey/issues/566) → [#545](https://github.com/Nimblesite/osprey/issues/545) (waits for Dart). Wasm: [#537](https://github.com/Nimblesite/osprey/issues/537).
+[#566](https://github.com/Nimblesite/osprey/issues/566) → [#545](https://github.com/Nimblesite/osprey/issues/545) (waits for Dart). Wasm: [#537](https://github.com/Nimblesite/osprey/issues/537), [#823](https://github.com/Nimblesite/osprey/issues/823) `tail_call_behind_logic` exhausts the Wasm call stack under wasmtime.
 
 Every lowering added or changed here lands with its `ir_lean` proof in the same PR ([CPP.5](proofs/contracts-and-verified-code.md#critical-projects-first-the-ir-the-compiler-emits)).
 

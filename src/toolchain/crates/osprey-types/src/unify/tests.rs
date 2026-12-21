@@ -112,7 +112,11 @@ fn function_types_unify_on_arity_params_and_return() {
         &Type::fun(vec![Type::int(), Type::int()], Type::int()),
     )
     .unwrap_err();
-    assert!(format!("{e:?}").contains("arity"));
+    assert!(
+        e.message
+            .contains("different numbers of parameters: 1 and 2"),
+        "{e:?}"
+    );
 }
 
 #[test]

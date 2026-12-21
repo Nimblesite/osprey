@@ -120,7 +120,7 @@ fn collect_errors(node: Node<'_>, src: &[u8], out: &mut Vec<SyntaxError>) {
         let p = node.start_position();
         let word = node.utf8_text(src).unwrap_or_default();
         out.push(SyntaxError {
-            message: format!("`{word}` is reserved for the module system"),
+            message: format!("`{word}` is reserved for the module system, so it cannot be a name here. Choose another name."),
             position: position_from_point(p),
         });
     } else if node.kind() == "integer" {

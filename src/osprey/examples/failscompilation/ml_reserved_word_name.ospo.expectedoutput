@@ -1,0 +1,5 @@
+8:4: `state` is a reserved word, so it cannot be a name here. Choose another name.
+10:5: `match` is a reserved word, so it cannot be a name here. Choose another name.
+13:7: `yield` is a reserved word, so it cannot be a name here. Choose another name.
+16:6: `send` is a reserved word, so it cannot be a name here. Choose another name.
+18:0: `state` is a reserved word, so it cannot name a binding. Choose another name.

@@ -6,7 +6,16 @@ Goal: every compile error lands on the expression that caused it, the checker re
 
 [#455](https://github.com/Nimblesite/osprey/issues/455) is the root: 24 of 34 `Expr` variants carry no position, 118 `TypeError::new` sites are unlocated and the language server pins each one to line 1 of the entry file. Fix the root first; its sub-issues are then one-line checks.
 
+- [x] [#455](https://github.com/Nimblesite/osprey/issues/455): a field read resolved by the end-of-program receiver fallback reports its error at the read; it had no line or column (`7fc90f716`). Found by mutating 266 corpus programs (5,981 diagnostics): none is left unlocated.
+- [x] [#455](https://github.com/Nimblesite/osprey/issues/455): a gate fails for any unlocated type error: `located_corpus_tests.rs` mutates every Default and ML corpus program (misspelt field, extra argument, number for string) and requires a position on every error (`d33b3008a`).
 - [ ] [#455](https://github.com/Nimblesite/osprey/issues/455): every `Expr` variant carries a position and no `TypeError` is built without one. A test fails for any unlocated error.
+- [x] ML flavor: a reserved word written as a record field, type or effect name (`state : string`) is named once at the word; it read "A name is missing here" and cascaded (`7aa5d1948`).
+- [x] ML flavor: a reserved word written as a parenthesised parameter (`f (state, x) = x`, six errors) or `state` bound as a value (`state = 3`) is named once at the word (`1dcb4a719`).
+- [x] Default flavor: a module keyword used as a name (`let state = 1`) says how to fix it, in the same words as the ML flavor (`2a035a72f`).
+- [x] A constructor's unknown, missing or repeated field says how to fix it and lists the fields it takes (`a32e463ef`).
+- [x] A record update that assigns a field twice says how to fix it (`87af1b25f`).
+- [x] An unknown constructor, as a value or in a pattern, says how to fix it through one shared message (`2a56d42df`).
+- [x] A function passed with the wrong number of parameters is reported as a sentence with both counts and a remedy (`7ed8bcd9d`).
 - [ ] [#513](https://github.com/Nimblesite/osprey/issues/513): a non-Bool `if` condition on an unannotated parameter is still reported at the call (`5:0` in the issue's program), not at the condition (`3:16`). Since 0.43.0 the message names the condition's line, and an annotated parameter is reported at the condition.
 - [ ] [#402](https://github.com/Nimblesite/osprey/issues/402): the effect-provenance error has a position, and a method chain on an unannotated parameter no longer triggers it.
 

@@ -211,7 +211,7 @@ fn unknown_constructor_pattern_is_an_error_but_binds_fields() {
            Bogus { a, b } => a\n\
            _ => 0\n\
          }\n",
-        "unknown constructor `Bogus`",
+        "`Bogus` is not a known constructor, so this pattern can never match. Check its spelling, or declare a type with a `Bogus` variant.",
     );
 }
 

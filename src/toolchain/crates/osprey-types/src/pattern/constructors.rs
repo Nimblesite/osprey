@@ -64,9 +64,10 @@ impl Checker {
             return;
         }
         let Some((args, declared, owner, is_record)) = self.ctor_instance(name) else {
-            self.errors.push(TypeError::new(format!(
-                "unknown constructor `{name}` in match pattern"
-            )));
+            self.errors.push(TypeError::unknown_constructor(
+                name,
+                ", so this pattern can never match",
+            ));
             for f in fields {
                 let fv = self.ctx.fresh();
                 local.insert(f.clone(), Scheme::mono(fv));
@@ -233,9 +234,10 @@ impl Checker {
         local: &mut TypeEnv,
     ) {
         let Some((args, declared, owner, record)) = self.ctor_instance(name) else {
-            self.errors.push(TypeError::new(format!(
-                "unknown constructor `{name}` in match pattern"
-            )));
+            self.errors.push(TypeError::unknown_constructor(
+                name,
+                ", so this pattern can never match",
+            ));
             return;
         };
         let owner_ty = ctor_owner_ty(owner, args, declared.iter().cloned().collect(), record);

@@ -334,9 +334,10 @@ const WASM_STACK_BYTES: u32 = 8 * 1024 * 1024;
 /// The host's own stack for compiled wasm frames. wasmtime's 512 KiB default
 /// trapped at a few thousand frames, on the main thread and in every fiber,
 /// which on wasm32 run on it ([CONCURRENCY-WASM]); this lets a program recurse
-/// as deep as natively, inside the 8 MiB a host's main thread has.
-/// [WASM-TARGET-NODE]
-const WASM_HOST_STACK_BYTES: u32 = 4 * 1024 * 1024;
+/// as deep as natively, inside the 8 MiB a host's main thread has. 4 MiB
+/// trapped a 70,000-frame recursion of `--target=wasm32-direct` on arm64
+/// (#823); the remaining 2 MiB is the host's own. [WASM-TARGET-NODE]
+const WASM_HOST_STACK_BYTES: u32 = 6 * 1024 * 1024;
 
 fn base_link_argv(obj: &Path, archive: &str, libdir: &Path, out: &Path) -> Vec<String> {
     vec![

@@ -64,6 +64,15 @@ impl TypeError {
         )
     }
 
+    /// A constructor `name` no type declares, and what `follows` from that
+    /// where it was written.
+    #[must_use]
+    pub(crate) fn unknown_constructor(name: &str, follows: &str) -> TypeError {
+        TypeError::new(format!(
+            "`{name}` is not a known constructor{follows}. Check its spelling, or declare a type with a `{name}` variant."
+        ))
+    }
+
     /// Two types that fail to unify, with the fix that suits this mismatch.
     #[must_use]
     pub(crate) fn mismatch_with(a: &Type, b: &Type, remedy: &str) -> TypeError {

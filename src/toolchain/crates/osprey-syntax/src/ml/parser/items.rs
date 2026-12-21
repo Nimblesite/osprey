@@ -58,6 +58,13 @@ impl Parser<'_> {
             TokKind::KwImport => self.import_decl(),
             TokKind::KwNamespace => self.namespace_decl(),
             TokKind::KwModule => self.module_decl(MlModuleKind::Plain),
+            // `state = 3` and `state x = x` bind a value named by a keyword;
+            // a state module's line (`state Name`) holds no top-level `=`.
+            TokKind::KwState if self.line_binds_at_top_level() => {
+                self.error(keyword_cannot_name("state"));
+                self.recover();
+                None
+            }
             TokKind::KwState => self.module_decl(MlModuleKind::State),
             TokKind::KwSignature => self.module_signature_decl(),
             TokKind::KwExport => self.export_decl(),

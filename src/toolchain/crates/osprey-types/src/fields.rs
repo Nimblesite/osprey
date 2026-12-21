@@ -6,9 +6,11 @@
 //! access was written, so an opaque record's field stays readable through an
 //! accessor its own module exports and hidden from everything else.
 
+use crate::builtin_constraints::{located_name, source_position};
 use crate::check::Checker;
 use crate::error::TypeError;
 use crate::ty::Type;
+use osprey_ast::Position;
 
 const FIELD_OBLIGATION: &str = "$field:";
 /// A non-destructive update's write of one field ([TYPE-RECORD-UPDATE]): the
@@ -23,15 +25,17 @@ std::thread_local! {
     pub(crate) static FIELD_VISITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// `$field:{site}:{field}` — `site` is the linkage name of the top-level
-/// declaration that wrote the access ([`Checker::site`]).
-pub(crate) fn obligation_name(site: &str, field: &str) -> String {
-    format!("{FIELD_OBLIGATION}{site}:{field}")
+/// `$field:{site}:{field} @{line}:{column}` — `site` is the linkage name of
+/// the top-level declaration that wrote the access ([`Checker::site`]), and
+/// the position is where it was written, when known ([TYPE-ERROR-LOCATED]).
+pub(crate) fn obligation_name(site: &str, field: &str, at: Option<Position>) -> String {
+    located_name(&format!("{FIELD_OBLIGATION}{site}:{field}"), at)
 }
 
-/// `$write:{site}:{field}` — the relation's result is the value written.
-pub(crate) fn write_obligation_name(site: &str, field: &str) -> String {
-    format!("{FIELD_WRITE}{site}:{field}")
+/// `$write:{site}:{field} @{line}:{column}` — the relation's result is the
+/// value written.
+pub(crate) fn write_obligation_name(site: &str, field: &str, at: Option<Position>) -> String {
+    located_name(&format!("{FIELD_WRITE}{site}:{field}"), at)
 }
 
 /// `(is_write, site, field)` of a field obligation; `None` for any other.
@@ -41,6 +45,7 @@ fn parse_obligation(name: &str) -> Option<(bool, &str, &str)> {
         None => (true, name.strip_prefix(FIELD_WRITE)?),
     };
     let (site, field) = rest.split_once(':')?;
+    let field = field.split_once(" @").map_or(field, |(field, _)| field);
     Some((write, site, field))
 }
 
@@ -154,13 +159,20 @@ impl Checker {
     }
 
     /// Solve one method, index or field relation once its receiver is known.
+    /// Solved outside any expression (the end-of-program fallback), its
+    /// errors name where the relation was written ([TYPE-ERROR-LOCATED]).
     fn resolve_relation(&mut self, name: &str, ty: &Type) -> bool {
         #[cfg(test)]
         FIELD_VISITS.with(|visits| visits.set(visits.get() + 1));
-        self.resolve_method_use(name, ty)
+        let reported = self.errors.len();
+        let solved = self.resolve_method_use(name, ty)
             || (name == INDEX_OBLIGATION && self.resolve_index_use(ty))
             || parse_obligation(name)
-                .is_some_and(|(write, site, field)| self.resolve_field_use(write, site, field, ty))
+                .is_some_and(|(write, site, field)| self.resolve_field_use(write, site, field, ty));
+        if self.expr_position.is_none() {
+            self.locate_errors_since(reported, source_position(name));
+        }
+        solved
     }
 
     /// The fallback [TYPE-FIELD-ACCESS-NON-RECORD] allows for an untracked
