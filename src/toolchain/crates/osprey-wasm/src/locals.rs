@@ -91,3 +91,38 @@ pub(crate) fn compact(params: usize, types: &mut Vec<ValType>, code: &mut [Ins])
     }
     Ok(())
 }
+
+/// [WASM-TARGET-DIRECT-EMIT] A Flutter build creates thousands of short-lived
+/// SSA values. A read before a write and a loop-carried value need private slots.
+#[test]
+fn worker_frames_recycle_temporaries_but_keep_loop_state_and_zeroes() -> Result<(), String> {
+    use wasm_encoder::{BlockType, Instruction::*, ValType::I32};
+    let mut types = vec![I32; 3002];
+    let mut code = vec![LocalGet(0), LocalSet(1), Loop(BlockType::Empty)];
+    for n in 2..=3001 {
+        code.extend([I32Const(42), LocalSet(n), LocalGet(n), Drop]);
+    }
+    code.extend([LocalGet(3002), Drop, LocalGet(1), BrIf(0), End, End]);
+    compact(1, &mut types, &mut code)?;
+    assert_eq!(types, [I32; 3]);
+    assert!(matches!(
+        code.as_slice(),
+        [
+            LocalGet(0),
+            LocalSet(1),
+            Loop(_),
+            ..,
+            LocalSet(2),
+            LocalGet(2),
+            Drop,
+            LocalGet(3),
+            Drop,
+            LocalGet(1),
+            BrIf(0),
+            End,
+            End
+        ]
+    ));
+    assert!(compact(0, &mut types, &mut [LocalSet(3)]).is_err());
+    Ok(())
+}
