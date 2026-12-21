@@ -13,7 +13,7 @@ typeDiagram
 #: derive serde::Deserialize
 #: attr serde(deny_unknown_fields)
 type Thresholds {
-    # The AgentPMO revision the file follows.
+    # The `AgentPMO` revision the file follows.
     #: attr serde(rename = "_agent_pmo", default)
     agent_pmo: String
     # What the file holds.

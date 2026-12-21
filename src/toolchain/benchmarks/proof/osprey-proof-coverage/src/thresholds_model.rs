@@ -13,7 +13,7 @@
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Thresholds {
-    /// The AgentPMO revision the file follows.
+    /// The `AgentPMO` revision the file follows.
     #[serde(rename = "_agent_pmo", default)]
     pub agent_pmo: String,
     /// What the file holds.

@@ -336,7 +336,7 @@ fn malformed_or_unmeasurable_floor_files_are_refused() {
         (node(r#"{"ir": 101, "ir_proved": []}"#), "two decimals"),
         (
             "[20]".to_owned(),
-            "invalid type: sequence, expected struct Thresholds",
+            "invalid type: integer `20`, expected a string",
         ),
     ] {
         write(&bad);
