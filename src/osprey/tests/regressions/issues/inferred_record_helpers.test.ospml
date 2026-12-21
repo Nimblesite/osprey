@@ -1,5 +1,5 @@
-// #317, #320: helpers whose record parameters are inferred format fields and
-// compare collections exactly as their annotated twins do.
+// #317, #320: helpers whose record parameters are inferred format every field
+// and compare collections exactly, with no annotation to fix the record's layout.
 
 (** One named fact of an evidence record. *)
 type Fact =
@@ -74,22 +74,8 @@ module History
 (** #317: inferred scan parameter, three interpolated fields, then a record. *)
 socket (scan, now) = Evidence(evidenceId = "socket:${scan.socketPid}:${scan.descriptor}:${scan.endpoint}", heading = scan.command, summary = "${scan.transport} ${scan.endpoint} ${scan.phase}", path = scan.endpoint, source = "lsof", observed = now, facts = [Fact(name = "pid", value = scan.socketPid), Fact(name = "listening", value = "${scan.listening}"), Fact(name = "seen", value = "${length scan.seen}")], rule = scan.family)
 
-(** The annotated twin of socket. *)
-socketNominal : (SocketScan, int) -> Evidence
-socketNominal (scan, now) = Evidence(evidenceId = "socket:${scan.socketPid}:${scan.descriptor}:${scan.endpoint}", heading = scan.command, summary = "${scan.transport} ${scan.endpoint} ${scan.phase}", path = scan.endpoint, source = "lsof", observed = now, facts = [Fact(name = "pid", value = scan.socketPid), Fact(name = "listening", value = "${scan.listening}"), Fact(name = "seen", value = "${length scan.seen}")], rule = scan.family)
-
 (** #320: inferred writes and final, a captured row inside nested closures. *)
 changed (writes, final) = match (final.coverage == Available || final.coverage == Partial)
-    false => 0
-    true => match Flow::earlier (writes, final.area)
-        Success item =>
-            previous = Pick::either (final.coverage == Available, item.records, filterList (item.records, \prior => Lists::any (final.records, \current => current.evidenceId == prior.evidenceId)))
-            length (History::changes (previous, final.records))
-        Error _ => 0
-
-(** The annotated twin of changed. *)
-changedNominal : (List<SliceWrite>, Section) -> int
-changedNominal (writes, final) = match (final.coverage == Available || final.coverage == Partial)
     false => 0
     true => match Flow::earlier (writes, final.area)
         Success item =>
@@ -109,7 +95,7 @@ section (area, coverage, records) = Section(area = area, coverage = coverage, re
 (** Every field of an evidence record on one line. *)
 show e = "${e.evidenceId}|${e.heading}|${e.summary}|${e.path}|${e.source}|${e.observed}|${length e.facts}|${e.rule}|${Facts::get (e.facts, "pid")}|${Facts::get (e.facts, "listening")}|${Facts::get (e.facts, "seen")}"
 
-test ("inferred scan helper formats every field like its annotated twin", \() =>
+test ("inferred scan helper formats every field", \() =>
     prior = socket (scanOf ("1", "80", false, []), 1)
     scan = scanOf ("123", "443", true, [prior, prior])
     record = socket (scan, 20)
@@ -120,17 +106,17 @@ test ("inferred scan helper formats every field like its annotated twin", \() =>
     expect (Facts::get (record.facts, "listening"), "true")
     expect (Facts::get (record.facts, "seen"), "2")
     expect (Facts::get (record.facts, "absent"), "")
-    expect (show record, show (socketNominal (scan, 20)))
+    expect (show record, "socket:123:12:127.0.0.1:443|Safari|TCP 127.0.0.1:443 LISTEN|127.0.0.1:443|lsof|20|3|IPv4|123|true|2")
     expect (show prior, "socket:1:12:127.0.0.1:80|Safari|TCP 127.0.0.1:80 LISTEN|127.0.0.1:80|lsof|1|3|IPv4|1|false|0"))
 
 test ("inferred scan helper survives a thousand scans that share one list", \() =>
     shared = mapList (toList (range (0, 8)), \i => socket (scanOf ("${i}", "8${i}", i % 2 == 0, []), i))
     records = mapList (toList (range (0, 1000)), \i => socket (scanOf ("${i}", "${i}", i % 3 == 0, shared), i))
-    twins = mapList (toList (range (0, 1000)), \i => socketNominal (scanOf ("${i}", "${i}", i % 3 == 0, shared), i))
+    expected = mapList (toList (range (0, 1000)), \i => "socket:${i}:12:127.0.0.1:${i}|Safari|TCP 127.0.0.1:${i} LISTEN|127.0.0.1:${i}|lsof|${i}|3|IPv4|${i}|${i % 3 == 0}|8")
     expect (length records, 1000)
     expect (length (filterList (records, \r => Facts::get (r.facts, "seen") == "8")), 1000)
     expect (length (filterList (records, \r => Facts::get (r.facts, "listening") == "true")), 334)
-    expect (join (mapList (records, show), "\n"), join (mapList (twins, show), "\n"))
+    expect (join (mapList (records, show), "\n"), join (expected, "\n"))
     expect ((listGet records 999 ?: observation ("none", "")).evidenceId, "socket:999:12:127.0.0.1:999"))
 
 test ("inferred comparison helper counts changes for every coverage", \() =>
@@ -150,7 +136,7 @@ test ("inferred comparison helper counts changes for every coverage", \() =>
     expect (changed (stored, empty), 0)
     expect (changed ([], same), 0)
     expect (changed (stored, section ("network", Available, [b, c])), 2)
-    expect (mapList ([same, partial, missing, unknown, empty], \s => changed (stored, s)), mapList ([same, partial, missing, unknown, empty], \s => changedNominal (stored, s))))
+    expect (mapList ([same, partial, missing, unknown, empty], \s => changed (stored, s)), [0, 2, 0, 0, 0]))
 
 test ("inferred comparison helper survives large stores", \() =>
     records = mapList (toList (range (0, 200)), \i => observation ("e${i}", "s${i}"))
@@ -159,5 +145,4 @@ test ("inferred comparison helper survives large stores", \() =>
     finals = mapList (toList (range (0, 50)), \i => section ("area${i}", Pick::either (i % 2 == 0, Available, Partial), edited))
     counts = mapList (finals, \s => changed (stored, s))
     expect (length counts, 50)
-    expect (length (filterList (counts, \n => n == 50)), 50)
-    expect (counts, mapList (finals, \s => changedNominal (stored, s))))
+    expect (length (filterList (counts, \n => n == 50)), 50))

@@ -1,4 +1,4 @@
-ok 1 - inferred scan helper formats every field like its annotated twin
+ok 1 - inferred scan helper formats every field
 ok 2 - inferred scan helper survives a thousand scans that share one list
 ok 3 - inferred comparison helper counts changes for every coverage
 ok 4 - inferred comparison helper survives large stores
