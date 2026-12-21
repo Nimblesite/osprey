@@ -22,7 +22,7 @@ fn access<'a, 'b>(
     let Some(index) = n.checked_sub(params) else {
         return Ok(None);
     };
-    let index = usize::try_from(index).map_err(|e| e.to_string())?;
+    let index = usize::try_from(index).or(Err("Wasm local index exceeds host limits"))?;
     let local = locals
         .get_mut(index)
         .ok_or_else(|| format!("undeclared Wasm local {n}"))?;
@@ -59,7 +59,7 @@ impl Local {
         {
             slot
         } else {
-            let index = u32::try_from(types.len()).map_err(|e| e.to_string())?;
+            let index = u32::try_from(types.len()).or(Err("too many Wasm locals"))?;
             types.push(self.ty);
             params.checked_add(index).ok_or("too many Wasm locals")?
         };
@@ -69,7 +69,7 @@ impl Local {
 }
 
 pub(crate) fn compact(params: usize, types: &mut Vec<ValType>, code: &mut [Ins]) -> Emit {
-    let params = u32::try_from(params).map_err(|e| e.to_string())?;
+    let params = u32::try_from(params).or(Err("too many Wasm parameters"))?;
     let mut locals: Vec<_> = types
         .drain(..)
         .map(|ty| Local {
@@ -125,4 +125,17 @@ fn worker_frames_recycle_temporaries_but_keep_loop_state_and_zeroes() -> Result<
     ));
     assert!(compact(0, &mut types, &mut [LocalSet(3)]).is_err());
     Ok(())
+}
+
+#[test]
+fn rejects_overflowing_parameter_count_before_remapping() {
+    if let Some(count) = usize::try_from(u32::MAX)
+        .ok()
+        .and_then(|n| n.checked_add(1))
+    {
+        assert_eq!(
+            compact(count, &mut vec![], &mut []),
+            Err("too many Wasm parameters".to_owned())
+        );
+    }
 }
