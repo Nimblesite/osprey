@@ -17,6 +17,7 @@ mod call_values;
 mod calls;
 mod capabilities;
 mod environment;
+mod field_row_checks;
 mod field_rows;
 mod handlers;
 #[cfg(test)]
@@ -129,9 +130,6 @@ pub(crate) struct Instances {
     pub(crate) instantiations: crate::fast_hash::FastMap<usize, HashMap<String, String>>,
     pub(crate) instantiation_types: HashMap<usize, HashMap<crate::ty::VarId, crate::ty::Type>>,
     pub(crate) binders: HashMap<String, HashMap<String, String>>,
-    /// Constructions that store a function outside its field's written row
-    /// ([EFFECTS-FIELD-ROWS]).
-    pub(crate) field_row_violations: RefCell<field_rows::FieldRowViolations>,
 }
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -187,6 +185,10 @@ impl ParameterUse {
             scopes: Vec::new(),
         }
     }
+
+    pub(super) fn is_field_row_check(&self) -> bool {
+        matches!(self.scopes.last(), Some(Scope::FieldRow(_)))
+    }
 }
 
 /// One layer a callback invocation sits under.
@@ -200,6 +202,10 @@ enum Scope {
         effect: String,
         arguments: Vec<String>,
     },
+    /// Storing a symbolic callback into a row-declared record field
+    /// ([EFFECTS-FIELD-ROWS]): checks the resolved callback against the field's
+    /// written row instead of letting enclosing handlers discharge it.
+    FieldRow(Box<field_row_checks::FieldRowCheck>),
 }
 
 /// A callable can be stored below a record field or collection element. Keep
@@ -270,6 +276,7 @@ struct Summary {
     runtime_builtins: SharedSet<String>,
     parameter_uses: BTreeSet<ParameterUse>,
     unresolved_dynamic_call: bool,
+    field_row_violations: SharedSet<field_row_checks::FieldRowFailure>,
 }
 
 #[derive(Clone)]

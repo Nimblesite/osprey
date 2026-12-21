@@ -89,7 +89,23 @@ await assert.rejects(
 );
 await assert.rejects(project(label + `String answer() => ${missing};\n`),
   /lib\/library\.dart:4: `missingResetLabel` is not defined/);
-console.log('A mixed ML and Dart project compiled and attributed its type diagnostic to the Dart file.');
+const hofDart = `sealed class UiNode {}
+class UiText extends UiNode { final String data; const UiText(this.data); }
+class Button extends UiNode { final int Function(int) onPressed; final UiNode child; const Button({required this.onPressed, required this.child}); }
+class View { final int initial; final UiNode Function(int) build; const View({required this.initial, required this.build}); }
+class OptBtn { final int Function(int)? onPressed; const OptBtn({this.onPressed}); }
+UiNode button(int Function(int) onPressed, UiNode child) => Button(onPressed: onPressed, child: child);
+View stateful(int initial, UiNode Function(int) build) => View(initial: initial, build: build);
+OptBtn makeOpt(int Function(int)? onPressed) => OptBtn(onPressed: onPressed);
+int run(View v) => switch (v.build(v.initial)) { UiText(data: final d) => d.length, Button(onPressed: final f, child: _) => f(41) };
+void main() {
+  final a = makeOpt(null);
+  final b = makeOpt((c) => c + 1);
+  print(run(stateful(0, (n) => button((c) => c + 1, UiText('ok')))) + (a.onPressed == null ? 0 : 10) + (b.onPressed != null ? 0 : 10));
+}
+`;
+assert.equal((await runSource(await compileSource(compiler, runtime, 'main.dart', hofDart))).trim(), '42');
+console.log('A mixed ML and Dart project compiled, Dart HOF wrappers forwarded callbacks into constructors, and diagnostics attributed cleanly.');
 
 const ferroWasm = await compileSource(
   compiler, runtime, 'main.ospml',

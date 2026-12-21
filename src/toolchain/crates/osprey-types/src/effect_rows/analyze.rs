@@ -197,8 +197,15 @@ impl Analyzer<'_> {
             }
             Expr::TypeConstructor { name, fields, .. } => {
                 let owner = self.construction_owner(expression, name);
-                self.check_field_rows(super::expression_site(expression), &owner, fields, scope, env);
-                self.union_over(fields.iter().map(|field| &field.value), scope, env)
+                let mut out = self.check_field_rows(
+                    super::expression_site(expression),
+                    &owner,
+                    fields,
+                    scope,
+                    env,
+                );
+                out.union(self.union_over(fields.iter().map(|field| &field.value), scope, env));
+                out
             }
             // `record { field: value }` writes the same declared slots a
             // construction does, so it owes the same rows. Its declaration is
@@ -206,18 +213,20 @@ impl Analyzer<'_> {
             // spelled as a binding. An anonymous record names no declaration
             // and so owns no written row.
             Expr::Update { fields, .. } => {
+                let mut out = Summary::default();
                 let owners = self.index.field_rows.has_written_fields(fields)
                     .then(|| self.updated_records(expression));
                 for constructor in owners.into_iter().flatten() {
-                    self.check_field_rows(
+                    out.union(self.check_field_rows(
                         super::expression_site(expression),
                         &constructor,
                         fields,
                         scope,
                         env,
-                    );
+                    ));
                 }
-                self.union_over(fields.iter().map(|field| &field.value), scope, env)
+                out.union(self.union_over(fields.iter().map(|field| &field.value), scope, env));
+                out
             }
             Expr::Object(fields) => {
                 self.union_over(fields.iter().map(|field| &field.value), scope, env)

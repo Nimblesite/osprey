@@ -2,7 +2,7 @@
 use super::*;
 use crate::effect_rows::{
     expression_site, identity_tests::with_empty_analyzer, provenance::measured_clones,
-    value_shapes::value_shape, BTreeSet, Instances, Projection,
+    value_shapes::value_shape, BTreeSet, CallableEnv, Instances, Projection,
 };
 
 #[test]
@@ -88,7 +88,7 @@ fn row_free_updates_do_not_visit_unrelated_instantiations() {
             let summary =
                 analyzer(index, &instances).expression(body, &[], &CallableEnv::default());
             assert_eq!(summary.required.is_empty(), value == "1", "{summary:?}");
-            assert!(instances.field_row_violations.borrow().is_empty());
+            assert!(summary.field_row_violations.is_empty());
             assert_eq!(instances.owner_substitutions.get(), 0, "{value}");
         }));
     }

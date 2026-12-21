@@ -55,6 +55,8 @@ mod effect_rows_exports_tests;
 #[cfg(test)]
 mod effect_rows_expr_tests;
 #[cfg(test)]
+mod effect_rows_field_forwarding_tests;
+#[cfg(test)]
 mod effect_rows_field_tests;
 #[cfg(test)]
 mod effect_rows_handler_tests;

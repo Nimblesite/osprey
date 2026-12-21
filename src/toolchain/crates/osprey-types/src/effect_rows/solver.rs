@@ -107,6 +107,7 @@ fn recomputed_part(row: &Summary) -> RecomputedPart {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     row.parameter_uses.hash(&mut hasher);
+    row.field_row_violations.hash(&mut hasher);
     (row.unresolved_dynamic_call, hasher.finish())
 }
 

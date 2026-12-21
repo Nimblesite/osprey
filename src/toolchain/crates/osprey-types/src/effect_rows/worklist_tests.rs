@@ -282,6 +282,13 @@ fn combined_function_models_preserve_real_metadata_and_dependency_reads() {
     for source in [ALIAS_PROGRAM, nested.as_str()] {
         with_program(source, |index, statements| {
             let state = model(index, &seeded_instances(), statements, worklist_pass);
+            assert!(
+                state
+                    .0
+                    .iter()
+                    .any(|row| !row.field_row_violations.is_empty()),
+                "the actual bad field must be refused"
+            );
             let before = seeded_instances();
             let after = before.clone();
             compare_function_transfers(index, statements, &state, &before, &after);

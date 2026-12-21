@@ -28,6 +28,10 @@ impl<T> SharedSet<T> {
         self.0.as_ref().map_or(0, |set| set.len())
     }
 
+    pub(super) fn clear(&mut self) {
+        self.0 = None;
+    }
+
     pub(super) fn iter(&self) -> std::collections::btree_set::Iter<'_, T> {
         match &self.0 {
             Some(set) => set.iter(),

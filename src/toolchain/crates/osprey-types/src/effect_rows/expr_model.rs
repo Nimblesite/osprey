@@ -50,6 +50,9 @@ impl Analyzer<'_> {
             Expr::List(items, _) if !items.is_empty() => {
                 self.list_expr_model(expression, items, scope, env)
             }
+            Expr::Lambda {
+                parameters, body, ..
+            } => self.lambda_expr_model(expression, parameters, body, scope, env),
             _ => self.call_or_fallback_model(expression, scope, env),
         }
     }
@@ -106,6 +109,30 @@ impl Analyzer<'_> {
         )
     }
 
+    fn lambda_expr_model(
+        &self,
+        expression: &Expr,
+        parameters: &[osprey_ast::Parameter],
+        body: &Expr,
+        scope: &[String],
+        env: &CallableEnv,
+    ) -> (Summary, Option<Value>) {
+        let names: Vec<String> = parameters.iter().map(|p| p.name.clone()).collect();
+        let mut local = env.enter_lambda(&names);
+        let (mut body_summary, returned) = self.lambda_body_model(body, scope, &mut local);
+        body_summary.diverges |= super::knots::captures_cell(expression, &self.index.knot_cells);
+        let own = Summary {
+            field_row_violations: body_summary.field_row_violations.clone(),
+            ..Summary::default()
+        };
+        let value = Value::from_callable(super::Callable::Known(Box::new(super::KnownCallable {
+            parameters: names,
+            summary: body_summary,
+            returned: returned.map(Box::new),
+        })));
+        (own, self.value_with_raw(expression, env, || Some(value)))
+    }
+
     fn record_expr_model(
         &self,
         expression: &Expr,
@@ -114,16 +141,8 @@ impl Analyzer<'_> {
         scope: &[String],
         env: &CallableEnv,
     ) -> (Summary, Option<Value>) {
-        if let Some(name) = constructor {
-            let owner = self.construction_owner(expression, name);
-            self.check_field_rows(
-                super::expression_site(expression),
-                &owner,
-                fields,
-                scope,
-                env,
-            );
-        }
+        let owner = constructor.map(|name| self.construction_owner(expression, name));
+        let site = super::expression_site(expression);
         let mut summary = Summary::default();
         let mut field_names = BTreeSet::new();
         let mut values = BTreeMap::new();
@@ -131,6 +150,9 @@ impl Analyzer<'_> {
             let _ = field_names.insert(field.name.clone());
             let (row, value) = self.expr_model(&field.value, scope, env);
             summary.union(row);
+            if let Some(owner) = &owner {
+                summary.union(self.check_field_row(site, owner, field, value.as_ref()));
+            }
             if let Some(value) = value.filter(Value::carries_provenance) {
                 drop(values.insert(field.name.clone(), value));
             }

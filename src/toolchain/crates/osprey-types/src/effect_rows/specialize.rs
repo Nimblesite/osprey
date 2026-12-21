@@ -80,6 +80,11 @@ fn specialize_scope(scope: &mut Scope, bindings: &HashMap<String, String>) {
                 *argument = specialize_argument(argument, bindings);
             }
         }
+        Scope::FieldRow(check) => {
+            for argument in &mut check.constructor.arguments {
+                *argument = specialize_argument(argument, bindings);
+            }
+        }
     }
 }
 

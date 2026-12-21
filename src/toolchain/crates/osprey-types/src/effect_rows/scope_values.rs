@@ -156,6 +156,17 @@ impl ScopeValues {
         own.chain(shared)
     }
 
+    /// Every visible value without recording worklist reads (post-convergence).
+    pub(super) fn values(&self) -> impl Iterator<Item = &Value> {
+        let own = self.own.values().flatten();
+        let shared = self
+            .shared
+            .iter()
+            .filter(|(n, _)| !self.own.contains_key(*n))
+            .map(|(_, v)| v);
+        own.chain(shared)
+    }
+
     fn visible_len(&self) -> usize {
         self.entries().count()
     }

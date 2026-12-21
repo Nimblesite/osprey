@@ -222,7 +222,11 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
                     .with_pos(function.position),
                 );
             }
-            if (function.effect_tail.is_none() && !row.parameter_uses.is_empty())
+            if (function.effect_tail.is_none()
+                && row
+                    .parameter_uses
+                    .iter()
+                    .any(|use_| !use_.is_field_row_check()))
                 || row.unresolved_dynamic_call
             {
                 errors.push(
@@ -303,7 +307,12 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
     ));
     errors.extend(index.deferred_errors.borrow().values().cloned());
     errors.extend(index.field_row_errors());
-    errors.extend(instances.field_row_violations.borrow().values().cloned());
+    errors.extend(collect_field_row_errors(
+        &rows,
+        &returns,
+        &statement_rows,
+        &analyzer.file_scope.values,
+    ));
     CheckedEffects {
         errors,
         deferred_gpu_kernel: index.deferred_gpu_kernel.get(),
@@ -369,8 +378,31 @@ pub(super) fn clear_verdicts(
     cleared
 }
 
+fn collect_field_row_errors(
+    rows: &[Summary],
+    returns: &[Option<Value>],
+    statement_rows: &[(Option<Position>, Summary)],
+    file_values: &super::scope_values::ScopeValues,
+) -> Vec<TypeError> {
+    let mut violations = BTreeSet::new();
+    for row in rows.iter().chain(statement_rows.iter().map(|(_, row)| row)) {
+        violations.extend(row.field_row_violations.iter().cloned());
+    }
+    for value in returns.iter().flatten().chain(file_values.values()) {
+        super::field_row_checks::collect_value_violations(value, &mut violations);
+    }
+    violations
+        .iter()
+        .map(super::field_row_checks::FieldRowFailure::to_type_error)
+        .collect()
+}
+
 fn clear_summary_verdicts(summary: &mut Summary) -> bool {
     let mut cleared = std::mem::replace(&mut summary.unresolved_dynamic_call, false);
+    if !summary.field_row_violations.is_empty() {
+        summary.field_row_violations.clear();
+        cleared = true;
+    }
     if !summary.parameter_uses.is_empty() {
         summary.parameter_uses = std::mem::take(&mut summary.parameter_uses)
             .into_iter()

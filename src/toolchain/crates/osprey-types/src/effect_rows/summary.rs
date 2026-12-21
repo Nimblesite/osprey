@@ -39,8 +39,12 @@ impl Requirement {
 }
 
 impl ParameterUse {
-    /// Record one more enclosing layer, merging adjacent handlers.
-    fn under(&mut self, scope: Scope) {
+    /// Record one more enclosing layer, merging adjacent handlers. A sealed
+    /// [`Scope::FieldRow`] blocks outer handlers, masks, and outer field rows.
+    pub(super) fn under(&mut self, scope: Scope) {
+        if self.is_field_row_check() {
+            return;
+        }
         match (self.scopes.last_mut(), scope) {
             (Some(Scope::Handled(inner)), Scope::Handled(outer)) => {
                 for (requirement, count) in outer {
@@ -131,13 +135,16 @@ impl Summary {
         );
         if merge == super::solver::Merge::Recompute {
             self.parameter_uses.clear();
+            self.field_row_violations.clear();
         }
         if !joined {
             self.unresolved_dynamic_call = false;
         }
         self.union(actual);
         if merge == super::solver::Merge::Terminal {
-            self.parameter_uses.clear();
+            for dropped in std::mem::take(&mut self.parameter_uses) {
+                super::field_row_checks::fail_dropped_check(&dropped, self);
+            }
             self.unresolved_dynamic_call = true;
         } else {
             self.widen();
@@ -149,12 +156,16 @@ impl Summary {
         self.required.merge(other.required);
         self.diverges |= other.diverges;
         self.runtime_builtins.merge(other.runtime_builtins);
+        self.field_row_violations.merge(other.field_row_violations);
         if self.parameter_uses.len() + other.parameter_uses.len() <= MAX_PROVENANCE_NODES {
             merge_set(&mut self.parameter_uses, other.parameter_uses);
         } else {
             let room = MAX_PROVENANCE_NODES.saturating_sub(self.parameter_uses.len());
-            self.parameter_uses
-                .extend(other.parameter_uses.into_iter().take(room));
+            let mut incoming = other.parameter_uses.into_iter();
+            self.parameter_uses.extend(incoming.by_ref().take(room));
+            for dropped in incoming {
+                super::field_row_checks::fail_dropped_check(&dropped, self);
+            }
             self.unresolved_dynamic_call = true;
         }
         self.unresolved_dynamic_call |= other.unresolved_dynamic_call;
@@ -250,20 +261,16 @@ impl Summary {
         self
     }
 
-    /// Apply a callback use's recorded layers, innermost first, to the
-    /// callback's own summary.
+    #[cfg(test)]
     pub(super) fn within(self, scopes: &[Scope]) -> Self {
-        scopes.iter().fold(self, Self::in_scope)
+        scopes.iter().fold(self, |summary, scope| match scope {
+            Scope::Handled(excluded) => summary.excluding(excluded),
+            Scope::Masked { effect, arguments } => summary.masked(effect, arguments),
+            Scope::FieldRow(_) => summary,
+        })
     }
 
-    pub(super) fn in_scope(self, scope: &Scope) -> Self {
-        match scope {
-            Scope::Handled(excluded) => self.excluding(excluded),
-            Scope::Masked { effect, arguments } => self.masked(effect, arguments),
-        }
-    }
-
-    fn excluding(self, excluded: &BTreeMap<Requirement, u32>) -> Self {
+    pub(super) fn excluding(self, excluded: &BTreeMap<Requirement, u32>) -> Self {
         let answers = |r: &Requirement| {
             let request = r.unmasked();
             let opened = has_inference_variable(&r.arguments)
@@ -285,19 +292,18 @@ impl Summary {
 
     pub(super) fn widen_at_budget(&mut self, depth: usize, budget: usize) {
         let before = self.parameter_uses.len();
-        self.parameter_uses
-            .retain(|use_| bounded_parameter_use(use_, depth));
-        if self.parameter_uses.len() > MAX_PROVENANCE_NODES {
-            self.parameter_uses = std::mem::take(&mut self.parameter_uses)
-                .into_iter()
-                .take(MAX_PROVENANCE_NODES)
-                .collect();
+        let mut kept = BTreeSet::new();
+        for use_ in std::mem::take(&mut self.parameter_uses) {
+            if bounded_parameter_use(&use_, depth) && kept.len() < MAX_PROVENANCE_NODES {
+                let _ = kept.insert(use_);
+            } else {
+                super::field_row_checks::fail_dropped_check(&use_, self);
+            }
         }
-        if self.parameter_uses.len() != before {
+        if kept.len() != before {
             self.unresolved_dynamic_call = true;
         }
-        self.parameter_uses =
-            shared_widening(std::mem::take(&mut self.parameter_uses), depth, budget);
+        self.parameter_uses = shared_widening(kept, depth, budget);
     }
 }
 

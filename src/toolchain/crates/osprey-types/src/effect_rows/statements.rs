@@ -26,6 +26,12 @@ impl Analyzer<'_> {
                     Self::bind_provenance(name, provenance, env);
                     self.mark_knotted_cell(statement, env);
                 }
+                Stmt::Expr {
+                    value: value @ Expr::Lambda { .. },
+                    ..
+                } => {
+                    out.union(self.expr_model(value, scope, env).0);
+                }
                 Stmt::Let { value, .. }
                 | Stmt::Assignment { value, .. }
                 | Stmt::Expr { value, .. } => {

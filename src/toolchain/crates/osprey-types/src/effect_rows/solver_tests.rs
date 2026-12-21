@@ -506,6 +506,15 @@ fn assert_actual_metadata_writes(index: &Index<'_>, expression: &Expr) {
     drop(before.argument_types.insert(Vec::new(), Vec::new()));
     let env = oracle_callback_env(oracle_known_callable());
     let after = compare_lambda_model(index, expression, &env, &before);
+    let value = analyzer(index, &after).value(expression, &[], &env);
+    let mut violations = std::collections::BTreeSet::new();
+    if let Some(value) = &value {
+        super::super::field_row_checks::collect_value_violations(value, &mut violations);
+    }
+    assert!(
+        !violations.is_empty(),
+        "the actual bad field must be refused"
+    );
     assert_metadata_written(&before);
     assert_metadata_written(&after);
 }

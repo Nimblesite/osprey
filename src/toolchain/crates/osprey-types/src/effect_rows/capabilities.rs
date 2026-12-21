@@ -38,7 +38,6 @@ pub(super) fn relocated_instances(
     relocated.instantiations = relocate_map(relocated.instantiations, sites);
     relocated.instantiation_types = relocate_map(relocated.instantiation_types, sites);
     relocated.signal_queries = relocate_map(relocated.signal_queries.into_inner(), sites).into();
-    relocated.field_row_violations = std::cell::RefCell::default();
     relocated
 }
 

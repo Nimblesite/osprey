@@ -470,6 +470,9 @@ fn collect_known_effects(callable: &Callable, summary: &mut Summary) {
             summary
                 .runtime_builtins
                 .merge(known.summary.runtime_builtins.clone());
+            summary
+                .field_row_violations
+                .merge(known.summary.field_row_violations.clone());
         }
         Callable::Alternatives(choices) => {
             for choice in choices {
