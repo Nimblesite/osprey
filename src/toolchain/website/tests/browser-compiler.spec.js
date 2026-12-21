@@ -1,4 +1,4 @@
-// End-to-end Playwright suite for /wasm/compiler/ [WASM-BROWSER-COMPILER].
+// End-to-end Playwright suite for /playground/ [WASM-BROWSER-COMPILER].
 // Verifies in-browser compilation & execution inside a Web Worker for both
 // Osprey ML (.ospml) and Dart (.dart), diagnostics, sandbox refusal, tab
 // keyboard accessibility, FerroUI host routing, and mobile layout.
@@ -8,7 +8,7 @@ const { test, expect, SITE, scaledTimeout, collectProblems } = require("./helper
 
 async function openBrowserCompiler(page) {
   const problems = collectProblems(page, "wasm-compiler");
-  await page.goto("/wasm/compiler/");
+  await page.goto("/playground/");
   await expect(page.locator("#banner")).toContainText("Compiler ready in your browser", {
     timeout: scaledTimeout(45_000),
   });
@@ -310,10 +310,10 @@ test("Open bundle loads custom [manifest, files] JSON and missing optional prese
 
 test("browser compiler controls fit mobile viewport without horizontal overflow @safari", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/wasm/compiler/", { waitUntil: "domcontentloaded" });
+  await page.goto("/playground/", { waitUntil: "domcontentloaded" });
   await page.waitForLoadState("load");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  for (const id of ["#flavor-ml", "#flavor-dart", "#btn-run", "#btn-compile", "#tab-output", "#tab-ferroui", "#tab-wasm"]) {
+  for (const id of ["#flavor-ml", "#flavor-dart", "#flavor-osp", "#flavor-py", "#btn-run", "#btn-compile", "#tab-output", "#tab-ferroui", "#tab-wasm"]) {
     const box = await page.locator(id).boundingBox();
     expect(box, `${id} bounding box`).toBeTruthy();
     expect(box.x).toBeGreaterThanOrEqual(0);
