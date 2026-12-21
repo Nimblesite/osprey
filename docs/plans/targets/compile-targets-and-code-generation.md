@@ -87,6 +87,7 @@ Contract: [the direct emitter](../../specs/compiler/0022-WebAssemblyTarget.md#di
 ## wasm32 rejects (`WASM_UNPORTABLE.txt`) [WASM-TARGET-CAPABILITIES]
 
 - [x] [#823](https://github.com/Nimblesite/osprey/issues/823): `regressions/basics/loops/tail_call_behind_logic.test.osp` runs to its golden on wasm32-direct under `--run`: wasmtime gets 6 MiB of stack, up from 4 MiB (`8b089ba53`).
+- [ ] [#830](https://github.com/Nimblesite/osprey/issues/830): ship `osprey_runtime_wasm_{arc,ownership}.wasm` in every release archive and the VSIX, gate on them, and smoke-test `wasm32-direct` from the published binary.
 
 Tracking issue: #30.
 
