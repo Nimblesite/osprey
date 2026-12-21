@@ -492,3 +492,31 @@ fn transitive_and_sibling_disciplines_enforce_cross_package_facts() {
 
     drop(std::fs::remove_dir_all(&root));
 }
+
+#[test]
+fn compiler_signed_module_keeps_exported_constants_and_types() {
+    // [TYPES-DISCIPLINE-SIGNED]: a checker that leaves `signature` empty lets
+    // the compiler infer it; omitted exports (`let` constants and `type`s) must
+    // still assemble without failing with `extra export ... requires + extra`.
+    let erased = "// osprey: types=hm\nnamespace demo\n\nmodule Limits\n    export type Mode = Fast | Slow\n    export ceiling = 100\n    export double x = x + x\n";
+    let marked = "// osprey: types=bounded\nnamespace demo\n\nmodule Limits\n    export type Mode = Fast | Slow\n    export ceiling = 100\n    export double x = x + x\n";
+    let (config, runner, registry) = seam("compiler-signed-const", "", erased);
+    let checked = apply_with(
+        &config,
+        vec![source_at("src/Limits.ospml", marked)],
+        &runner,
+        &registry,
+    )
+    .expect("compiler-signed module accepted");
+    let assembled = crate::assemble::assemble(&config, &checked)
+        .expect("exported constants and types assemble cleanly");
+    assert!(
+        assembled.public_api.contains_key("demo::Limits::ceiling"),
+        "exported constant kept in public_api"
+    );
+    assert!(
+        assembled.public_api.contains_key("demo::Limits::Mode"),
+        "exported type kept in public_api"
+    );
+    drop(std::fs::remove_dir_all(&config.directory));
+}

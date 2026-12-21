@@ -13,11 +13,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 /// The erased source for `original` from an accepted response, or the
-/// checker's diagnostics from a rejected one.
+/// checker's diagnostics from a rejected one. When `allow_extra` is true
+/// (compiler-signed modules whose inferred signature omits exported `type` and
+/// `let` declarations, [TYPES-DISCIPLINE-SIGNED]), those omitted exports remain
+/// visible instead of failing with `extra export ... requires + extra`; an
+/// explicit checker-authored signature seals strictly (`allow_extra: false`).
 pub(super) fn erased_source(
     original: &SourceFile,
     discipline: &Discipline,
     response: Response,
+    allow_extra: bool,
 ) -> Result<SourceFile, ProjectError> {
     if !response.accepted() {
         return Err(rejected(original, discipline, &response.diagnostics));
@@ -43,7 +48,13 @@ pub(super) fn erased_source(
         discipline,
     )?;
     let mut file = erased_file(original, discipline, erased)?;
-    ascribe(&mut file.program, &signatures, &original.path, discipline)?;
+    ascribe(
+        &mut file.program,
+        &signatures,
+        &original.path,
+        discipline,
+        allow_extra,
+    )?;
     file.discipline = Some(crate::Checked {
         name: discipline.name.clone(),
         effect_disciplines: response.effect_disciplines,
@@ -179,6 +190,7 @@ fn ascribe(
     signatures: &Program,
     path: &Path,
     discipline: &Discipline,
+    allow_extra: bool,
 ) -> Result<(), ProjectError> {
     let names: Vec<String> = signatures
         .statements
@@ -188,7 +200,7 @@ fn ascribe(
             _ => None,
         })
         .collect();
-    let missing = ascribe_all(&mut program.statements, &names);
+    let missing = ascribe_all(&mut program.statements, &names, allow_extra);
     if let Some(module) = missing.first() {
         return Err(failure(
             path,
@@ -230,7 +242,7 @@ fn ascribes(statements: &[Stmt], signature: &Stmt) -> bool {
 
 /// Ascribe modules at the top level and inside file-scoped namespaces,
 /// returning the modules with no signature of their name.
-fn ascribe_all(statements: &mut [Stmt], names: &[String]) -> Vec<String> {
+fn ascribe_all(statements: &mut [Stmt], names: &[String], allow_extra: bool) -> Vec<String> {
     let mut missing = Vec::new();
     for statement in statements {
         match statement {
@@ -241,13 +253,15 @@ fn ascribe_all(statements: &mut [Stmt], names: &[String]) -> Vec<String> {
                 if names.contains(&name) {
                     *signature = Some(SignatureAscription {
                         path: SymbolPath::new(path.segments.clone()),
-                        allow_extra: false,
+                        allow_extra,
                     });
                 } else {
                     missing.push(name);
                 }
             }
-            Stmt::Namespace { body, .. } => missing.append(&mut ascribe_all(body, names)),
+            Stmt::Namespace { body, .. } => {
+                missing.append(&mut ascribe_all(body, names, allow_extra));
+            }
             _ => {}
         }
     }

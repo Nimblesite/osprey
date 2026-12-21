@@ -164,11 +164,12 @@ fn check_module(
     let request = protocol::Request::new(&source, config, exports.for_source(&source));
     let response = cache::run_cached(config, discipline, runner, &request)
         .map_err(|message| failure(&source.path, discipline, &message))?;
+    let compiler_signed = response.accepted() && response.signature.is_empty();
     let response = signed::signed(config, &source, visited, discipline, response)?;
     facts::signed(&response, &source, discipline)?;
     let signature = response.signature.clone();
     let promised = response.facts.clone();
-    let erased = erase::erased_source(&source, discipline, response)
+    let erased = erase::erased_source(&source, discipline, response, compiler_signed)
         .map_err(|error| unparsed(&source, error))?;
     exports.record_checked(&erased, name, &signature, &promised);
     Ok(erased)
