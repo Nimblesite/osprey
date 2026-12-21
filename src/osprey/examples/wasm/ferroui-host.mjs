@@ -58,14 +58,16 @@ function wasmFunction(fn, sig) {
   return new WebAssembly.Instance(new WebAssembly.Module(bytes), { e: { f: fn } }).exports.f;
 }
 
-/** FerroUI's side from its Emscripten module (`_ferro_*`) and instance (its function table). */
+/** FerroUI's side from its module (`capi_ferro_*`, src/toolchain/ferroui-browser) and instance (its function table). */
 export function fromEmscripten(module, instance) {
   const table = Object.values(instance.exports).find((value) => value instanceof WebAssembly.Table);
   return {
-    fn: (name) => module[`_${name}`],
+    fn: (name) => module[`capi_${name}`],
     heap: () => module.HEAPU8,
-    malloc: (size) => module._malloc(size),
-    free: (at) => module._free(at),
+    malloc: (size) => module.osprey_ferroui_alloc(size),
+    free: (at, size) => module.osprey_ferroui_free(at, size),
+    face: () => module.osprey_ferroui_face(),
+    fonts: () => module.osprey_ferroui_fonts(),
     addFunction(fn, sig) {
       const at = table.grow(1);
       table.set(at, wasmFunction(fn, sig));
@@ -96,7 +98,7 @@ function bytesToFerro(ferro, bytes, owned) {
   const heap = ferro.heap();
   heap.set(bytes, copy);
   heap[copy + bytes.length] = 0;
-  owned.push(copy);
+  owned.push([copy, bytes.length + 1]);
   return copy;
 }
 
@@ -111,9 +113,9 @@ function bufferBytes(params, index, args) {
 
 /** Copies a program buffer into FerroUI's memory, and back once the call returns. */
 function bufferToFerro(ferro, guest, at, length, owned, after) {
-  const copy = ferro.malloc(Math.max(length, 1));
+  const copy = ferro.malloc(length);
   ferro.heap().set(guest.heap().subarray(at, at + length), copy);
-  owned.push(copy);
+  owned.push([copy, length]);
   after.push(() => guest.heap().set(ferro.heap().subarray(copy, copy + length), at));
   return copy;
 }
@@ -153,7 +155,7 @@ function marshalled(ferro, guest, name, signature, cache) {
       for (const copyBack of after) copyBack();
       return signature.ret === "str" ? (result === 0 ? 0 : guest.copy(cString(ferro.heap(), result))) : result;
     } finally {
-      for (const at of owned) ferro.free(at);
+      for (const [at, size] of owned) ferro.free(at, size);
     }
   };
 }
@@ -161,15 +163,15 @@ function marshalled(ferro, guest, name, signature, cache) {
 /** `ferro_app_run` in a page: hosted mode, a view in `hostId`, then the program's start. */
 function hostedRun(ferro, guest, hostId, state) {
   return (_options, onStart, token) => {
-    ferro.fn("osprey_ferroui_face")();
+    ferro.face();
     const status = ferro.fn("ferro_app_init_hosted")(0n);
     if (status !== FERRO_OK) return status;
     const owned = [];
     const element = bytesToFerro(ferro, new TextEncoder().encode(hostId), owned);
     state.view = ferro.fn("ferro_view_create")(element, FERRO_VIEW_BROWSER);
-    for (const at of owned) ferro.free(at);
+    for (const [at, size] of owned) ferro.free(at, size);
     if (state.view <= 0n) return Number(state.view);
-    ferro.fn("osprey_ferroui_fonts")();
+    ferro.fonts();
     guest.callback(Number(onStart))(token);
     return FERRO_OK;
   };
