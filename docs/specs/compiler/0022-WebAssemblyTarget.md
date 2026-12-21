@@ -19,6 +19,19 @@ lowered to turn a red build green.
 
 The wasm runtime includes strings, persistent collections, JSON, file operations, random/input, test and coverage hooks, the effect-handler stack, profiler stubs, and the browser host bridge. It includes fibers and channels, which run on the one WASI thread in spawn order ([CONCURRENCY-WASM](../language/0011-LightweightFibersAndConcurrency.md#fibers-on-wasm32-concurrency-wasm)). It excludes sockets, HTTP/WebSocket, process APIs, terminal APIs, and general FFI. Effect semantics and capability requirements are defined in [Algebraic Effects](../language/0017-AlgebraicEffects.md); shipped backend support is tracked in [the effects plan](../../plans/safety/algebraic-effects-and-structured-concurrency.md). The compiler rejects unavailable capabilities before emission or linking.
 
+## Browser compiler [WASM-BROWSER-COMPILER]
+
+The browser build compiles Osprey ML and Dart source to a WASI Preview 1 module.
+A web worker hosts the compiler as a WASI command and runs the result with the
+same browser shim used by the WebAssembly examples. The compiler uses the direct
+emitter and the bundled ARC runtime. Neither compiling nor running sends source
+to a server. The browser applies the capability sandbox and rejects sources that
+require an external type checker.
+
+`make -C src/toolchain/website wasm-browser-compiler` rebuilds the compiler and runtime and checks both
+flavors using the same browser host as the worker.
+
+
 ## Target Triple [WASM-TARGET-TRIPLE]
 
 The WASI Preview 1 target is `wasm32-wasip1`. wasi-libc

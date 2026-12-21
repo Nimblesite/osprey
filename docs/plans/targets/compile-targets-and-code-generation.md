@@ -51,7 +51,8 @@ Contract: [the direct emitter](../../specs/compiler/0022-WebAssemblyTarget.md#di
 - [ ] The release build compiles the runtime to WebAssembly once per memory backend and ships it and `wasm-opt` with the compiler [WASM-TARGET-DIRECT-RUNTIME]; nothing compiled is committed ([REPO-NO-ARTIFACTS]).
   - [ ] Ship both modules and `wasm-opt` in the release archives.
 - [ ] After any change to the shared codegen, run the corpus on every target before it merges: native GC, ARC and ownership, `wasm32`, and `wasm32-direct`.
-- [ ] Browser build of the compiler. Check: the playground compiles and runs in the page; then delete the hosted compiler (`src/toolchain/webcompiler/`), its deploy workflow and its spend.
+- [x] Build the compiler for the browser and exercise Osprey ML and Dart in the browser host. [WASM-BROWSER-COMPILER]
+- [ ] Move the existing playground examples to browser compilation, then delete the hosted compiler (`src/toolchain/webcompiler/`) and its deploy workflow.
 
 ## Unsafe mode and output hooks [TARGET-HOOK-PLAN]
 

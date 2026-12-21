@@ -42,7 +42,6 @@ mod hunt;
 mod ios;
 mod ios_abi;
 mod project;
-mod sandbox;
 mod signature;
 mod target;
 mod target_capabilities;
@@ -61,6 +60,7 @@ use osprey_syntax::Flavor;
 mod wasm;
 mod wasm_direct;
 
+use osprey_codegen::sandbox;
 use std::process::ExitCode;
 
 mod executable_cache;

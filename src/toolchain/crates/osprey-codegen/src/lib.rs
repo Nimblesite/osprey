@@ -52,6 +52,7 @@ mod monofn;
 mod pattern;
 mod result;
 mod runtime;
+pub mod sandbox;
 mod show;
 mod stmt;
 mod strings;

@@ -965,6 +965,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "osprey-browser"
+version = "0.0.0-dev"
+dependencies = [
+ "osprey-ast",
+ "osprey-codegen",
+ "osprey-project",
+ "osprey-syntax",
+ "osprey-types",
+ "osprey-wasm",
+]
+
+[[package]]
 name = "osprey-cli"
 version = "0.0.0-dev"
 dependencies = [
