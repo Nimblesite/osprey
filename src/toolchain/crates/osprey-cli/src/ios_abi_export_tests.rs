@@ -166,6 +166,7 @@ fn entry_only_unit_imports_keep_the_host_adapter() -> Result<(), String> {
         crate::target::row("macos"),
         true,
         &ExportScope::EntryOnly,
+        None,
     )?;
     assert_entry_unit_adapter(&ir);
     Ok(())

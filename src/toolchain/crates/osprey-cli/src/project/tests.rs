@@ -410,6 +410,7 @@ fn a_library_exports_only_the_functions_its_entry_source_declares() {
         "main.ospml",
         crate::target::row("macos"),
         &scope,
+        None,
     );
     std::fs::remove_dir_all(&root).expect("cleanup");
     let (_, header) = built.expect("entry-only exports");

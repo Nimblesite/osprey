@@ -46,13 +46,19 @@ pub(crate) fn write(path: &Path, contents: &str) -> Result<(), ExitCode> {
 }
 
 pub(crate) fn publish(archive: &Path, out: &Path, header: &str) -> Result<(), ExitCode> {
-    if let Some(parent) = out.parent().filter(|p| !p.as_os_str().is_empty()) {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| fail(&format!("cannot create {}: {e}", parent.display())))?;
-    }
+    create_parent(out)?;
     let _ = std::fs::copy(archive, out)
         .map_err(|e| fail(&format!("cannot write {}: {e}", out.display())))?;
     write(&out.with_extension("h"), header)
+}
+
+/// Create the directory `out` is written into.
+pub(crate) fn create_parent(out: &Path) -> Result<(), ExitCode> {
+    let Some(parent) = out.parent().filter(|p| !p.as_os_str().is_empty()) else {
+        return Ok(());
+    };
+    std::fs::create_dir_all(parent)
+        .map_err(|e| fail(&format!("cannot create {}: {e}", parent.display())))
 }
 
 /// Remove intermediate IR and objects even when clang or libtool fails.

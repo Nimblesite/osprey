@@ -99,6 +99,12 @@ impl Target {
         crate::linking::runtime_name(&self.runtime, memory)
     }
 
+    /// `--debug` works here: this machine's executables and the Apple archives.
+    /// Implements [DEBUGGER-BUILD] [IOS-TARGET-DEBUG].
+    pub(crate) fn debuggable(&self) -> bool {
+        self.is_executable() || matches!(self.platform.sdk, Sdk::Xcode { .. })
+    }
+
     /// The extension a default output path takes on this machine.
     pub(crate) fn extension(&self) -> &'static str {
         match self.artifact {

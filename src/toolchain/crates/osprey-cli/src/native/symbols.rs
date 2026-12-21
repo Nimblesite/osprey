@@ -54,7 +54,7 @@ fn collect(exe: &Path) -> Result<(), ExitCode> {
     }
 }
 
-pub(super) fn sidecar(path: &Path, suffix: &str) -> PathBuf {
+pub(crate) fn sidecar(path: &Path, suffix: &str) -> PathBuf {
     let mut name = path.as_os_str().to_os_string();
     name.push(suffix);
     PathBuf::from(name)

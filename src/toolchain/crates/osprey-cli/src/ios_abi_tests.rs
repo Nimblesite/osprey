@@ -22,7 +22,7 @@ pub(super) fn checked(source: &str) -> (Program, ProgramTypes, String) {
     let errors = osprey_types::check_program(&program);
     assert!(errors.is_empty(), "fixture types: {errors:?}");
     let types = osprey_types::infer_program(&program);
-    let ir = osprey_codegen::compile_library(&program).expect("fixture lowers");
+    let ir = osprey_codegen::compile_library(&program, None).expect("fixture lowers");
     (program, types, ir)
 }
 
@@ -115,7 +115,7 @@ fn project_symbols_export_under_their_qualified_c_name() {
     let source = "namespace app;\nfn greet(name: string) -> string = name\nfn main() = print(greet(\"x\"))\n";
     let program = crate::tests::assembled_program(source, "/tmp/ios-abi-project", "main.osp");
     let types = osprey_types::infer_program(&program);
-    let ir = osprey_codegen::compile_library(&program).expect("lowers");
+    let ir = osprey_codegen::compile_library(&program, None).expect("lowers");
     let abi = host_abi(&program, &types, &ir).expect("abi");
     let greet = abi
         .exports

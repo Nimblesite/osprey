@@ -17,13 +17,14 @@ pub fn compile_program(program: &Program) -> Result<String> {
 
 /// Compile app logic whose module state remains live after initialization.
 /// The host owns process lifetime and calls exported functions after entry
-/// returns. [IOS-TARGET-ENTRY] [WASM-WEB-ABI]
+/// returns. `debug` adds DWARF metadata rooted at that source.
+/// [IOS-TARGET-ENTRY] [WASM-WEB-ABI] [IOS-TARGET-DEBUG]
 ///
 /// # Errors
 ///
 /// Returns `Err` under the same conditions as [`compile_program`].
-pub fn compile_library(program: &Program) -> Result<String> {
-    compile_module(program, host_options(), true)
+pub fn compile_library(program: &Program, debug: Option<DebugSource>) -> Result<String> {
+    compile_module(program, host_options(debug), true)
 }
 
 /// Compile a whole program for wasm32, whose 4-byte pointers change the
@@ -164,16 +165,18 @@ pub fn compile_program_coverage(program: &Program) -> Result<String> {
 }
 
 /// Compile an entry-only program whose C imports are converted by its host adapter.
+/// `debug` adds DWARF metadata rooted at that source. [IOS-TARGET-DEBUG]
 ///
 /// # Errors
 ///
 /// Returns `Err` under the same conditions as [`compile_program`].
-pub fn compile_host_program(program: &Program) -> Result<String> {
-    compile_program_with_options(program, host_options())
+pub fn compile_host_program(program: &Program, debug: Option<DebugSource>) -> Result<String> {
+    compile_program_with_options(program, host_options(debug))
 }
 
-fn host_options() -> CodegenOptions {
+fn host_options(debug_source: Option<DebugSource>) -> CodegenOptions {
     CodegenOptions {
+        debug_source,
         import_abi: ImportAbi::HostAdapted,
         ..CodegenOptions::default()
     }

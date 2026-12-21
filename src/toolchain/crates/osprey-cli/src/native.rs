@@ -10,7 +10,7 @@ mod cached;
 mod options;
 mod symbols;
 pub(crate) use options::NativeOptions;
-pub(crate) use symbols::remove_temporary;
+pub(crate) use symbols::{remove_temporary, sidecar};
 
 /// Build and run; only implicit temporary artifacts are removed afterward. A
 /// standalone test file runs in its own temporary working directory, so relative
@@ -118,7 +118,7 @@ fn build_ir(
 
 fn write_ir(path: &str, exe: &Path, ir: &str, preserve: bool) -> Result<PathBuf, ExitCode> {
     let ll = if preserve {
-        symbols::sidecar(exe, ".ll")
+        sidecar(exe, ".ll")
     } else {
         std::env::temp_dir().join(format!("{}.ll", scratch_stem(path)))
     };
@@ -129,7 +129,7 @@ fn write_ir(path: &str, exe: &Path, ir: &str, preserve: bool) -> Result<PathBuf,
     Ok(ll)
 }
 
-pub(super) fn ir_driver_flags(input: &Path, options: NativeOptions<'_>) -> Vec<String> {
+pub(crate) fn ir_driver_flags(input: &Path, options: NativeOptions<'_>) -> Vec<String> {
     let opt = options.optimization();
     let mut flags = vec!["-Wno-override-module".to_string(), opt.clone()];
     flags.extend(options.kind.native_driver_flags());

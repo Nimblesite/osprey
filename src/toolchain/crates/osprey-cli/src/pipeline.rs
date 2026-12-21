@@ -307,15 +307,17 @@ pub(super) fn target_ir(cli: &Cli, input: &CompilationInput) -> Result<String, S
 }
 
 pub(super) fn reject_debug_cross_target(cli: &Cli) -> Option<ExitCode> {
-    if cli.debug {
-        let message = "error: --debug is currently supported only for --target=native";
-        return Some(crate::usage_error(message));
-    }
-    if cli.profile {
-        let message = "error: --profile is currently supported only for --target=native";
-        return Some(crate::usage_error(message));
-    }
-    None
+    let (flag, targets) = if cli.debug && !cli.target.debuggable() {
+        ("--debug", "`--target=native`, `ios`, `ios-sim` or `macos`")
+    } else if cli.profile {
+        ("--profile", "`--target=native`")
+    } else {
+        return None;
+    };
+    Some(crate::usage_error(&format!(
+        "error: `{flag}` does not work with `--target={}`. Use {targets}, or remove `{flag}`.",
+        cli.target.name
+    )))
 }
 
 /// Hosted targets refuse native-only flags and unsupported tracing GC.

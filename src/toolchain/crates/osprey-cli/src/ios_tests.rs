@@ -16,6 +16,7 @@ fn slices_choose_distinct_sdk_triple_and_runtime() {
             Path::new("p.o"),
             Path::new("/sdk path"),
             target,
+            &["-O2".to_string()],
         );
         assert!(args.contains(&format!("--target={}", target.platform.triple)));
         assert!(args.contains(&"/sdk path".to_string()));
@@ -112,6 +113,7 @@ fn app_globals_remain_initialized_after_the_host_calls_entry() {
         "globals.osp",
         row("ios"),
         &ExportScope::EntrySource(None),
+        None,
     )
     .expect("library source");
     crate::testkit::shows(&header, &["osprey_greet(void)"]);
@@ -137,6 +139,7 @@ fn each_slice_names_itself_in_its_header_and_diagnostics() {
             "app.osp",
             target,
             &ExportScope::EntrySource(None),
+            None,
         )
         .expect("abi");
         assert!(
@@ -155,6 +158,7 @@ fn each_slice_names_itself_in_its_header_and_diagnostics() {
             "app.osp",
             target,
             &ExportScope::EntrySource(None),
+            None,
         )
         .expect_err("aggregate extern");
         assert!(
@@ -191,6 +195,7 @@ fn mac_and_iphone_slices_share_one_boundary() {
         "app.osp",
         row("ios"),
         &ExportScope::EntrySource(None),
+        None,
     )
     .expect("ios abi");
     let (mac_ir, mac_header) = source(
@@ -198,6 +203,7 @@ fn mac_and_iphone_slices_share_one_boundary() {
         "app.osp",
         row("macos"),
         &ExportScope::EntrySource(None),
+        None,
     )
     .expect("macos abi");
     assert_eq!(mac_ir, ios_ir);
