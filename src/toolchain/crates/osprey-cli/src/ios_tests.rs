@@ -48,7 +48,7 @@ fn archive_contains_program_and_matching_runtime_without_an_executable_entry() {
 
 #[test]
 fn rejects_unsupported_build_options_before_toolchain_work() {
-    for option in ["--memory=gc", "--debug", "--profile", "--run"] {
+    for option in ["--memory=gc", "--profile", "--run"] {
         for target in targets() {
             let args =
                 ["app.osp", &format!("--target={}", target.name), option].map(str::to_string);
@@ -61,16 +61,14 @@ fn rejects_unsupported_build_options_before_toolchain_work() {
             assert!(rejected, "{option} {}", target.name);
         }
     }
-    for target in targets() {
-        let args = [
-            "app.osp",
-            &format!("--target={}", target.name),
-            "--compile",
-            "--memory=arc",
-        ]
-        .map(str::to_string);
-        let cli = crate::parse_args(&args).expect("valid arguments");
-        assert!(validate(&cli, target).is_ok(), "{}", target.name);
+    // [IOS-TARGET-DEBUG] A debugger flag is honoured, not refused.
+    for option in ["--memory=arc", "--debug", "--debug-info=none"] {
+        for target in targets() {
+            let name = format!("--target={}", target.name);
+            let args = ["app.osp", &name, "--compile", option].map(str::to_string);
+            let cli = crate::parse_args(&args).expect("valid arguments");
+            assert!(validate(&cli, target).is_ok(), "{option} {}", target.name);
+        }
     }
 }
 

@@ -12,7 +12,7 @@ debugging.
 - Native debug builds pass `-g -fno-omit-frame-pointer` and default to `-O0`;
   `OSPREY_DEBUG_OPT` overrides the optimization flag.
 - Non-debug builds keep their release-oriented defaults.
-- `--debug --target=wasm32` is rejected.
+- `--debug` builds a debuggable archive for `ios`, `ios-sim` and `macos` ([IOS-TARGET-DEBUG](iOSCodegen.md#debug-archives-ios-target-debug)). Every other target rejects it and names the targets that accept it.
 - Debug metadata uses DWARF 4 on macOS and DWARF 5 elsewhere.
 - The compile unit uses `DW_LANG_C` as its debugger language code.
 
@@ -30,7 +30,7 @@ Module function names in debug metadata and stack frames use their qualified sou
 
 ## Native build controls `[DEBUGGER-BUILD-OPTIONS]`
 
-Each debug modifier enables native debug build policy, with the same target and profiling exclusions as `--debug`:
+Each debug modifier enables debug build policy, with the same target and profiling exclusions as `--debug`:
 
 - `--debug-info=dwarf|none` selects source metadata. `dwarf` is the default; `none` omits both compiler metadata and the driver's `-g` flag while retaining debug optimization and frame pointers.
 - `--debug-opt=none` explicitly selects `-O0`, even when `OSPREY_DEBUG_OPT` is set. Without this option, the existing environment override applies. `limited` and `optimized` are rejected until their stepping and variable-history contracts are implemented.
