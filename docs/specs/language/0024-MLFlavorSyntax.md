@@ -58,6 +58,10 @@ because the line would otherwise parse as a `send` expression
 ([FLAVOR-ML-CONCURRENCY](#fibers-and-channels)) and fail at unrelated call
 sites instead. A `mut` cell named by a keyword (`mut state = 0`, inside a
 function or at file scope) gets the same single diagnostic at the name.
+A keyword written as a record field, a type name or an effect name is reported once
+at the word as
+``"`state` is a reserved word, so it cannot be a name here. Choose another name."``,
+and the rest of the declaration is read as if the word were that name.
 `mut name = expression` introduces a **mutable cell**, and `name := expression`
 assigns to it. As in the Default flavor ([Bindings](0003-Syntax.md#bindings)),
 `mut` is **not** a general imperative variable: a `mut` cell exists to back
