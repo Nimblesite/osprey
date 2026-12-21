@@ -44,14 +44,3 @@ module Shell
     export line (windows, line) = match windows
         true => "\"" + line + "\""
         false => line
-
-    (** `text` with the CRLF line ends a Windows tool may write read as LF.
-    # Examples
-    ```osprey
-    print (length (Shell::lf "a\r\nb\n"))
-    ```
-    ```output
-    4
-    ```
-    *)
-    export lf (text) = replace (text, "\r\n", "\n") ?: text

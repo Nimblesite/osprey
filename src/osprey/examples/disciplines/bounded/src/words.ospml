@@ -147,12 +147,12 @@ module Words
         path : string
         flavor : string
         source : string
-        cache : string
-        compiler : string
         parsed : bool
         tree : Node
         comments : List<Comment>
         guarded : List<string>
+        mode : string
+        imported : List<Definition>
 
     (** A decoded request, or a line that is not one. *)
     export type Decoded = Parsed Request | NotRequest
@@ -168,5 +168,3 @@ module Words
         reads : List<string>
         guards : List<Guard>
 
-    (** The compiler's answer, or its refusal, for the erased module. *)
-    export type Outcome = Signed string | Unsigned string

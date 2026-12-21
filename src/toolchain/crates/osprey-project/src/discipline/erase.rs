@@ -4,7 +4,7 @@
 //! is ascribed to the signature the checker wrote, so `check_program` later
 //! holds the erased code to that signature and importers see nothing else.
 
-use super::protocol::{Diagnostic, Response};
+use super::protocol::{Diagnostic, Erased, Response};
 use super::{failure, Discipline, ERROR_PREFIX};
 use crate::{ProjectError, SourceFile};
 use osprey_ast::{Program, SignatureAscription, SignatureItem, Stmt, SymbolPath};
@@ -29,13 +29,6 @@ pub(super) fn erased_source(
             "accepted the module but wrote no erased module",
         ));
     };
-    let flavor = erased.flavor.parse::<Flavor>().map_err(|error| {
-        failure(
-            &original.path,
-            discipline,
-            &format!("named an unknown flavor: {error}"),
-        )
-    })?;
     let signatures = parse(
         &response.signature,
         Flavor::Ml,
@@ -49,23 +42,42 @@ pub(super) fn erased_source(
         original,
         discipline,
     )?;
-    let mut program = parse(
+    let mut file = erased_file(original, discipline, erased)?;
+    ascribe(&mut file.program, &signatures, &original.path, discipline)?;
+    file.discipline = Some(crate::Checked {
+        name: discipline.name.clone(),
+        effect_disciplines: response.effect_disciplines,
+    });
+    Ok(file)
+}
+
+/// The erased module a checker wrote, parsed by the frontend of the flavor
+/// it names, before any signature is ascribed to it.
+pub(super) fn erased_file(
+    original: &SourceFile,
+    discipline: &Discipline,
+    erased: Erased,
+) -> Result<SourceFile, ProjectError> {
+    let flavor = erased.flavor.parse::<Flavor>().map_err(|error| {
+        failure(
+            &original.path,
+            discipline,
+            &format!("named an unknown flavor: {error}"),
+        )
+    })?;
+    let program = parse(
         &erased.source,
         flavor,
         &original.path,
         discipline,
         "erased module",
     )?;
-    ascribe(&mut program, &signatures, &original.path, discipline)?;
     Ok(SourceFile {
         path: original.path.clone(),
         flavor,
         source: erased.source,
         program,
-        discipline: Some(crate::Checked {
-            name: discipline.name.clone(),
-            effect_disciplines: response.effect_disciplines,
-        }),
+        discipline: None,
     })
 }
 
@@ -112,7 +124,7 @@ fn exported_effects(signatures: &Program) -> BTreeSet<String> {
 
 /// The first diagnostic of a rejection, prefixed `<name>/`; the rest are
 /// joined on following lines so nothing the checker said is lost.
-fn rejected(
+pub(super) fn rejected(
     original: &SourceFile,
     discipline: &Discipline,
     diagnostics: &[Diagnostic],

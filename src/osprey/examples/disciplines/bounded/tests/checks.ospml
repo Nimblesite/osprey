@@ -20,7 +20,5 @@ module Checks
         // cmd.exe, which Windows spawns through, knows no single quotes.
         test ("a Windows host's spawn line double-quotes every word and the whole line for cmd.exe", \() =>
             expect (spawned (true, "C:\\o\\osprey.exe", "C:\\r\\cache/erased-rate.ospml", "C:\\r\\out"), "\"\"C:\\o\\osprey.exe\" \"C:\\r\\cache/erased-rate.ospml\" --signature > \"C:\\r\\out\"\""))
-        test ("a Windows tool's CRLF line ends read as LF", \() =>
-            expect (Shell::lf "signature Rate\r\n    scale : (int, int) -> int\r\n", "signature Rate\n    scale : (int, int) -> int\n"))
 
     spawned (windows, compiler, path, out) = Shell::line (windows, Shell::word (windows, compiler) + " " + Shell::word (windows, path) + " --signature > " + Shell::word (windows, out))

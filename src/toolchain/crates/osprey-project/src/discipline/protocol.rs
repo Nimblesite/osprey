@@ -13,6 +13,13 @@ use osprey_syntax::{Flavor, SyntaxError};
 /// a `discipline-error`.
 pub const VERSION: u64 = 3;
 
+/// The request `mode` that checks a module and erases it.
+pub const MODULE: &str = "module";
+
+/// The request `mode` that judges only a module's uses of the imports whose
+/// `facts` the checker wrote ([TYPES-DISCIPLINE-FACTS]).
+pub const CALLER: &str = "caller";
+
 pub use super::protocol_model::{
     Ast, Comment, Diagnostic, Erased, Import, Module, Options, Request, Response,
 };
@@ -61,8 +68,26 @@ impl Request {
     /// imports, in dependency order.
     #[must_use]
     pub fn new(source: &SourceFile, config: &ProjectConfig, imports: Vec<Import>) -> Self {
+        Self::in_mode(MODULE, source, config, imports)
+    }
+
+    /// The `caller` request for `source`, a module of another discipline
+    /// that imports modules this checker wrote `facts` for
+    /// ([TYPES-DISCIPLINE-FACTS]).
+    #[must_use]
+    pub fn caller(source: &SourceFile, config: &ProjectConfig, imports: Vec<Import>) -> Self {
+        Self::in_mode(CALLER, source, config, imports)
+    }
+
+    fn in_mode(
+        mode: &str,
+        source: &SourceFile,
+        config: &ProjectConfig,
+        imports: Vec<Import>,
+    ) -> Self {
         Self {
             version: VERSION,
+            mode: mode.to_string(),
             module: Module {
                 path: crate::paths::plain_text(&source.path),
                 flavor: source.flavor.to_string(),

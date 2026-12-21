@@ -67,20 +67,19 @@ An effect operation takes the same intervals as comment lines directly above it 
 
 A bound belongs to the name it was declared on. Code that binds the name again (a lambda parameter, a `let`, a handler arm) loses the bound for the whole function.
 
-## Every flavor, one module at a time
+## Every flavor, every caller
 
 The rules are the same in every flavor, because the checker reads the canonical AST. The marker and the annotations stand behind the flavor's own comment marker (`# osprey: types=bounded` and `# @bound p in 0..100` in Python flavor), and the erased module is answered in the flavor of the request. The suite runs a Python, a TypeScript and a Default module through the same accept and refuse cases as the ML ones.
 
-Two limits hold today and are open items of the contracts plan:
+A bound on an **exported** function holds for every caller ([TYPES-DISCIPLINE-FACTS], [#603](https://github.com/Nimblesite/osprey/issues/603)). The accepted response promises each exported bound in `facts`; the compiler hands those facts to every module that imports the function, whatever its discipline or flavor, and sends that module back to this checker in `caller` mode. The caller's calls are judged exactly as calls inside the module are, under every name it calls the function by: `Percent::scale`, an alias's `P::scale`, a member import's `scale` or `halved`, or Python's `Percent.scale`. A module of another discipline has no bounds of its own, so its `// @bound` lines promise nothing and only literals and arithmetic on them are known: anything else is `bounded/unknown`. `../bounded_roundtrip`'s `cross-range` and `cross-unknown` twins prove both refusals end to end.
 
-- **A checked module imports no other module of its project.** The export signature comes from running the compiler on the erased file alone, which cannot resolve a project import, so such a module is refused with `bounded/check`.
-- **A bound is checked at the calls inside its own module.** A call from another module is not checked, whatever that module's discipline. Bound an exported function only where its callers live beside it.
+A checked module may import any module of its project: the compiler signs the erased module with the modules it imports ([TYPES-DISCIPLINE-SIGNED]).
 
 ## Erasure and the response
 
-The erased module is the source with the annotation lines removed and the marker rewritten to `// osprey: types=hm` (`# osprey: types=hm` in Python flavor). Its export signature is taken from the compiler itself — `options.compiler` runs `--signature` on the erased file — so a checker never carries a second inference. A source that exports no `module` has no export signature: `--signature` prints nothing and the answer carries an empty `signature`, which the seam accepts. An accepted response is `{version, result:"accepted", signature, erased:{flavor, source}, diagnostics:[]}`; a rejected one is `{version, result:"rejected", diagnostics:[{code, severity, line, column, message}]}`. Codes are unprefixed: the compiler prints them as `bounded/<code>`.
+The erased module is the source with the annotation lines removed and the marker rewritten to `// osprey: types=hm` (`# osprey: types=hm` in Python flavor). The checker answers with an empty `signature`: the compiler signs the erased module itself, with the modules it imports, so a checker never carries a second inference and never runs the compiler. An accepted response is `{version, result:"accepted", signature:"", erased:{flavor, source}, diagnostics:[], facts:{Module: "[...]"}}`, `facts` present only when the module exports a bounded function; a `caller` answer carries no signature and no erased module. A rejected one is `{version, result:"rejected", diagnostics:[{code, severity, line, column, message}]}`. Codes are unprefixed: the compiler prints them as `bounded/<code>`.
 
-Any internal failure — an unreadable cache directory, a compiler that refuses the erased module, a request that is not one JSON object — is a rejection with one `bounded/internal` or `bounded/check` diagnostic, exit status 0 and never an empty standard output.
+Any internal failure, such as a request that is not one JSON object, is a rejection with one `bounded/internal` diagnostic, exit status 0 and never an empty standard output.
 
 ## What it reads, and what it leaves out
 
@@ -99,7 +98,7 @@ It still does not:
 - resolve scope: a call is matched by the bare name, so a local binding that shadows a bounded function's name is read as a use of it, and two modules of one file that define the same name share one bound set;
 - bound an argument beyond the arithmetic above: a nested call, a record field, a `match` or a string interpolation as an argument is `unknown` (`argument 1 to `f` has no bound`), so the call is rejected, never silently accepted;
 - read a call with named arguments: it is an arity mismatch, so it is rejected;
-- follow calls across modules, or check a call site in a module that has no annotation;
+- narrow a value by a check already made: inside `match n >= 0 && n <= 127`, `n` is still unknown;
 - track any operator other than `+`, `-`, `*` and unary minus;
 - evaluate arithmetic at run time: an argument that is a bounded parameter *plus* a bounded parameter is bounded, but the values it actually takes are not.
 
@@ -112,11 +111,11 @@ It still does not:
 | `tests/main.ospml`, `tests/checks.ospml` | the suite entry and the seam assertions, run by `osprey test src/osprey/examples/disciplines/bounded` |
 | `tests/rate.ospml` | a module marked `// osprey: types=bounded` that the suite's own build checks |
 | `tests/protocol.ospml` | the protocol cases: in-range, out-of-range, sum, product, unknown, nested calls, effect contracts and guards, annotation parsing, erasure and the exact JSON answers |
-| `tests/signature-stub.sh`, `tests/silent-stub.sh`, `tests/failing-stub.sh` | test doubles for the compiler's `--signature` step: a fixed signature, an empty one, and a compiler that refuses the erased module |
+| `tests/shell.ospml` | the quoting the suite drives the built checker with on every host |
 
 The checker is a project directory because the compiler builds a checker with `<compiler> <checker-directory> --compile`, exactly like any other project: `src/main.ospml` is the entry and each module of the checker lives in its own file under `src/`. Its suite therefore reaches the discipline the same way a user does: `tests/rate.ospml` is checked by the `src/` project during the suite's own build, and `tests/protocol.ospml` drives the checker binary that same build produced, one request per case, holding each answer to a byte-exact golden. It looks for the package beside the working directory the suite was started in, so run the suite from the checkout root or from the package directory. The compiler cannot run a suite inside the checker itself: naming `test` links the TAP reporter, which writes its plan after the response and would break the one-line protocol.
 
-The checker's only use of the compiler is the `--signature` step, and the protocol cases answer it with `tests/signature-stub.sh` so their JSON stays deterministic; `tests/silent-stub.sh` pins the empty answer a module with no exported `module` gets, and `tests/failing-stub.sh` proves a refused erased module becomes one `bounded/check` diagnostic. The real `<compiler> --signature` path is proven end to end by `../bounded_roundtrip` in `_test_disciplines`.
+The checker never runs the compiler, so every protocol answer is deterministic. The compiler's signing of the erased module and its `caller` requests are proven end to end by `../bounded_roundtrip` in `_test_disciplines`.
 
 ## Running it
 

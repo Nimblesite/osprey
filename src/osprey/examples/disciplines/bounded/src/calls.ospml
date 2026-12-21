@@ -15,13 +15,20 @@ module Calls
     (** The code of an interval outside its bound. *)
     export range () = codeRange
 
-    (** The uses of a bounded function `readings` cannot accept, in source order. *)
+    (** The uses of a bounded function `readings` cannot accept, in source
+        order: one of the module's own, or one an import promises
+        ([TYPES-DISCIPLINE-FACTS]). *)
     export violations (readings, request, contracts) =
-        bounded = filterList (readings.definitions, \definition => !isEmpty definition.bounds)
+        bounded = listConcat (filterList (readings.definitions, \definition => !isEmpty definition.bounds), request.imported)
         names = mapList (bounded, \definition => definition.header.name)
         sites = Sites::of (names, readings.definitions, request.tree)
-        places = foldList (names, [=>], \(found, name) => mapSet (found, name, exact (Places::of (name, request.source, request.comments), sites, name)))
+        places = foldList (names, [=>], \(found, name) => mapSet (found, name, exact (Places::of (spelled (name, request.flavor), request.source, request.comments, Promises::importLines request.tree), sites, name)))
         (foldList (sites, Words::Tally(seen = [=>], problems = []), \(tally, site) => counted (bounded, places, tally, site(caller = scoped (site.caller, contracts))))).problems
+
+    // Python and TypeScript write `Percent::scale` as `Percent.scale`.
+    spelled (name, flavor) = match flavor == "python" || flavor == "typescript"
+        true => replace (name, "::", ".") ?: name
+        false => name
 
     // What a contracted `perform` returns is bounded wherever the caller stands.
     scoped (caller, contracts) = caller(bounds = Contracts::scope (caller.bounds, contracts))

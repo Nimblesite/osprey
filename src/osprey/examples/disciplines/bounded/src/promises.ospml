@@ -1,0 +1,119 @@
+namespace bounded
+
+
+(** What a module promises its callers ([TYPES-DISCIPLINE-FACTS]): the
+    `@bound` of each exported function, written as the `facts` of its module
+    so the compiler hands them to every module that imports it, and read back
+    under each name an importer calls them by, as definitions its calls are
+    held to. The cross-module walk follows Perception's guarantees gate
+    (https://github.com/Nimblesite/perception, `src/proofs/guarantees`, MIT). *)
+module Promises
+    (** The separator of a qualified name, as in `Percent::scale`. *)
+    pathJoin = "::"
+
+    (** The `facts` of each module of `tree` that exports a bounded function:
+        one response member per module, named as its signature names it. *)
+    export written (tree, definitions) = foldList (modules (tree, []), [], \(found, owner) => withModule (found, owner, definitions))
+
+    modules (node, found) = foldList (node.parts, moduleOf (node, found), \(seen, part) => foldList (part.nodes, seen, \(gathered, child) => modules (child, gathered)))
+
+    moduleOf (node, found) = match node.kind == "Module"
+        true => listAppend (found, node)
+        false => found
+
+    withModule (found, owner, definitions) = match exported (owner, definitions)
+        [] => found
+        promised => listAppend (found, JsonMember(moduleName owner, JsonString (jsonEncode (JsonArray (mapList (promised, described))) ?: "[]")))
+
+    moduleName (owner) = last (mapList (Tree::under (pathOf owner, "segments"), \segment => segment.text))
+
+    pathOf (node) = listGet (Tree::under (node, "path"), 0) ?: Tree::of JsonNull
+
+    exported (owner, definitions) = foldList (Tree::under (owner, "body"), [], \(found, item) => listConcat (found, promise (item, definitions)))
+
+    promise (item, definitions) = match listContains (mapList (Tree::under (item, "visibility"), \visibility => visibility.kind), "Exported")
+        false => []
+        true => foldList (Tree::under (item, "declaration"), [], \(found, declaration) => listConcat (found, bounded (declaration, definitions)))
+
+    bounded (declaration, definitions) = filterList (definitions, \definition => definition.header.name == declaration.text && definition.line == declaration.line && !isEmpty definition.bounds)
+
+    described (definition) = JsonObject [
+        JsonMember("name", JsonString definition.header.name),
+        JsonMember("params", JsonArray (mapList (definition.header.params, \param => JsonString param))),
+        JsonMember("bounds", JsonArray (foldList (definition.header.params, [], \(found, param) => listConcat (found, boundOf (definition, param)))))]
+
+    boundOf (definition, param) = match mapGet (definition.bounds, param)
+        Error _ => []
+        Success bound => [JsonObject [JsonMember("param", JsonString param), JsonMember("lo", JsonInt bound.lo), JsonMember("hi", JsonInt bound.hi)]]
+
+    (** The bounded functions the `imports` of a request promise, when
+        `discipline` wrote their facts, each under every name `tree` calls it
+        by: `Module::name`, an alias's `Alias::name`, or the bare name a
+        member or wildcard import brings in. *)
+    export imported (tree, imports, discipline) = match imports
+        JsonArray items => foldList (filterList (items, \item => text (item, "discipline") == discipline), [], \(found, item) => listConcat (found, fromImport (tree, item)))
+        _ => []
+
+    fromImport (tree, item) = match jsonDecode (text (item, "facts"))
+        Error _ => []
+        Success functions => foldList (items functions, [], \(found, function) => listConcat (found, spelled (tree, last (split (text (item, "name"), pathJoin) ?: []), function)))
+
+    spelled (tree, owner, function) =
+        name = text (function, "name")
+        mapList (spellings (declarations (tree, []), owner, name), \spelling => definition (spelling, function))
+
+    definition (spelling, function) =
+        params = strings (field (function, "params"))
+        Words::Definition(header = Words::Header(name = spelling, at = 0, params = params), line = 0, bounds = foldList (items (field (function, "bounds")), [=>], \(found, bound) => mapSet (found, text (bound, "param"), Words::Bound(lo = number (bound, "lo"), hi = number (bound, "hi")))))
+
+    // The qualified name is always callable; an import may add an alias or bring the bare name in.
+    spellings (declarations, owner, name) = listPrepend (foldList (declarations, [], \(found, declaration) => listConcat (found, through (declaration, owner, name))), owner + pathJoin + name)
+
+    (** The lines `tree` imports on. *)
+    export importLines (tree) = mapList (declarations (tree, []), \declaration => declaration.line)
+
+    declarations (node, found) = foldList (node.parts, declared (node, found), \(seen, part) => foldList (part.nodes, seen, \(gathered, child) => declarations (child, gathered)))
+
+    declared (node, found) = match node.kind == "Import"
+        true => listConcat (found, Tree::under (node, "_0"))
+        false => found
+
+    through (declaration, owner, name) = match targets (declaration, owner)
+        false => []
+        true => listConcat (aliased (declaration, name), selected (declaration, name))
+
+    // A namespace import reaches every module of the namespace.
+    targets (declaration, owner) = match listGet (Tree::under (declaration, "target"), 0)
+        Error _ => false
+        Success target => match mapList (Tree::under (pathOf target, "segments"), \segment => segment.text)
+            [] => true
+            segments => last segments == owner
+
+    aliased (declaration, name) = match Tree::word (declaration, "alias")
+        "" => []
+        alias => [alias + pathJoin + name]
+
+    selected (declaration, name) = foldList (Tree::under (declaration, "selection"), [], \(found, selection) => listConcat (found, members (selection, name)))
+
+    members (selection, name) = match selection.kind
+        "Wildcard" => [name]
+        "Members" => foldList (filterList (Tree::under (selection, "_0"), \member => member.text == name), [], \(found, member) => listAppend (found, local (member, name)))
+        _ => []
+
+    local (member, name) = match Tree::word (member, "alias")
+        "" => name
+        alias => alias
+
+    last (names) = listGet (names, listLength names - 1) ?: ""
+
+    strings (json) = mapList (items json, \item => jsonText item ?: "")
+
+    items (json) = match json
+        JsonArray found => found
+        _ => []
+
+    field (json, name) = jsonField (json, name) ?: JsonNull
+
+    text (json, name) = jsonText (field (json, name)) ?: ""
+
+    number (json, name) = jsonInt (field (json, name)) ?: 0

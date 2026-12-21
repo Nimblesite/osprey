@@ -9,14 +9,17 @@
 
 mod cache;
 mod erase;
+mod facts;
 mod imports;
 mod inputs;
 pub mod protocol;
 mod protocol_model;
 mod prune;
 mod registry;
+mod render;
 mod runner;
 mod signature_effects;
+mod signed;
 #[cfg(test)]
 mod tests;
 mod tree;
@@ -146,6 +149,8 @@ fn check_module(
         wanted,
     } = seam;
     let name = select(config, &source.source);
+    let imports = exports.for_source(&source);
+    facts::callers(config, registry, runner, &source, name, &imports)?;
     if name == HM {
         if wanted {
             exports.record_hm(config, &source, visited)?;
@@ -155,13 +160,16 @@ fn check_module(
     let discipline = registry
         .get(name)
         .ok_or_else(|| unknown(&source.path, name, &source.source))?;
-    let request = protocol::Request::new(&source, config, exports.for_source(&source));
+    let request = protocol::Request::new(&source, config, imports);
     let response = cache::run_cached(config, discipline, runner, &request)
         .map_err(|message| failure(&source.path, discipline, &message))?;
+    let response = signed::signed(config, &source, visited, discipline, response)?;
+    facts::signed(&response, &source, discipline)?;
     let signature = response.signature.clone();
+    let promised = response.facts.clone();
     let erased = erase::erased_source(&source, discipline, response)
         .map_err(|error| unparsed(&source, error))?;
-    exports.record_checked(&erased, name, &signature);
+    exports.record_checked(&erased, name, &signature, &promised);
     Ok(erased)
 }
 

@@ -68,6 +68,13 @@ pub struct Import {
     /// them ([VERIFY-EFFECTS-ANYWHERE]).
     #[serde(default)]
     pub effect_disciplines: std::collections::BTreeMap<String, String>,
+    /// What the discipline that exported the module promised about its
+    /// exports, in that discipline's own words; empty when it promised
+    /// nothing. The compiler never reads it: every module that imports this
+    /// one is sent back to that discipline in `caller` mode, so a promise
+    /// holds for every caller ([TYPES-DISCIPLINE-FACTS]).
+    #[serde(default)]
+    pub facts: String,
 }
 
 /// Paths a checker may use for scratch and cache; it never reads sources itself.
@@ -87,6 +94,11 @@ pub struct Options {
 pub struct Request {
     /// Protocol version.
     pub version: u64,
+    /// `module`: check the module and erase it. `caller`: the module is
+    /// checked by another discipline; judge only its uses of the imports
+    /// whose `facts` this discipline wrote, and erase nothing
+    /// ([TYPES-DISCIPLINE-FACTS]).
+    pub mode: String,
     /// The module to check.
     pub module: Module,
     /// Imported signatures in dependency order.
@@ -149,4 +161,9 @@ pub struct Response {
     /// reads what the names mean ([VERIFY-EFFECTS-ANYWHERE]).
     #[serde(default)]
     pub effect_disciplines: std::collections::BTreeMap<String, String>,
+    /// What this discipline promises about the exports of each module it
+    /// signed, keyed by the module's name in `signature`, as each importer's
+    /// `facts` receives it ([TYPES-DISCIPLINE-FACTS]).
+    #[serde(default)]
+    pub facts: std::collections::BTreeMap<String, String>,
 }

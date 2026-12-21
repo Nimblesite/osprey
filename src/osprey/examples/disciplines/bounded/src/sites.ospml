@@ -12,13 +12,14 @@ module Sites
     export outside () = Words::Definition(header = Words::Header(name = "", at = 0, params = []), line = 0, bounds = [=>])
 
     walk (names, definitions, caller, node, found) = match node.kind
+        "Import" => found
         "Call" => called (names, definitions, caller, node, found, Tree::under (node, "function"))
         "Function" => inside (names, definitions, owner (definitions, node, caller), node.parts, mention (names, caller, node, found))
         _ => inside (names, definitions, caller, node.parts, mention (names, caller, node, found))
 
     called (names, definitions, caller, node, found, callee) = match callee
-        [target] => match target.kind == "Identifier" && listContains (names, target.text)
-            true => inside (names, definitions, caller, filterList (node.parts, \part => part.label != "function"), listAppend (found, applied (target.text, caller, node)))
+        [target] => match listContains (names, spelled target)
+            true => inside (names, definitions, caller, filterList (node.parts, \part => part.label != "function"), listAppend (found, applied (spelled target, caller, node)))
             false => inside (names, definitions, caller, node.parts, found)
         _ => inside (names, definitions, caller, node.parts, found)
 
@@ -27,13 +28,19 @@ module Sites
     inside (names, definitions, caller, parts, found) =
         foldList (parts, found, \(seen, part) => foldList (part.nodes, seen, \(gathered, child) => walk (names, definitions, caller, child, gathered)))
 
-    mention (names, caller, node, found) = match listContains (names, node.text)
-        true => listAppend (found, Words::Site(name = node.text, caller = caller, how = named node))
+    mention (names, caller, node, found) = match listContains (names, spelled node)
+        true => listAppend (found, Words::Site(name = spelled node, caller = caller, how = named node))
         false => found
 
-    named (node) = match node.kind == "Identifier"
+    named (node) = match node.kind == "Identifier" || node.kind == "Path"
         true => Words::Passed
         false => Words::Named
+
+    (** The name a node spells: an identifier's text, or a qualified path
+        such as `Percent::scale` joined by `::`. *)
+    export spelled (node) = match node.kind
+        "Path" => join (mapList (foldList (Tree::under (node, "_0"), [], \(found, path) => listConcat (found, Tree::under (path, "segments"))), \segment => segment.text), "::")
+        _ => node.text
 
     (** The definition the `Function` node declares, or `caller` when it has none. *)
     export owner (definitions, node, caller) = foldList (definitions, caller, \(found, definition) => owning (found, definition, node))

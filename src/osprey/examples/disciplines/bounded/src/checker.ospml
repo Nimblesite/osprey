@@ -10,14 +10,19 @@ module Checker
     (** The name this discipline is registered under, which its guards carry. *)
     disciplineName = "bounded"
 
-    (** The erased module did not pass the compiler. *)
-    codeCheck = "check"
+    (** The request `mode` that checks the module and erases it. *)
+    modeModule = "module"
+
+    (** The request `mode` that judges only the module's calls into bounded
+        modules it imports ([TYPES-DISCIPLINE-FACTS]). *)
+    modeCaller = "caller"
 
     (** The checker itself could not answer. *)
     codeInternal = "internal"
 
-    (** The `bounded` checker: `serve` with interval arithmetic as the judge. *)
-    export run () = serve inspect
+    (** The `bounded` checker: interval arithmetic as the judge, and the
+        `@bound` of every exported function promised to its callers. *)
+    export run () = served (inspect, \request => Promises::written (request.tree, (Annotations::collect request).definitions))
 
     (** Answer the one request line [TYPES-DISCIPLINE-PROTOCOL] writes to
         standard input with `judge`'s verdict on the decoded request: its
@@ -26,21 +31,26 @@ module Checker
         whose erasure drops whole lines reuses this protocol through it. With
         no line at all — somebody running the built checker by hand — the
         program prints nothing and exits cleanly. *)
-    export serve (judge) = match input ()
+    export serve (judge) = served (judge, \_request => [])
+
+    // `promises` names the facts an accepted module's callers are held to.
+    served (judge, promises) = match input ()
         None => nothing ()
         Some line =>
             match isEmpty line
                 true => nothing ()
-                false => print (try (answer (line, judge)) ?: "arithmetic fault")
+                false => print (try (answer (line, judge, promises)) ?: "arithmetic fault")
 
     nothing () = cleanupProcess 0
 
-    answer (line, judge) = match decoded line
-        Words::Parsed request => replied (request, judge request)
+    answer (line, judge, promises) = match decoded line
+        Words::Parsed request => replied (request, judge request, promises)
         Words::NotRequest => Replies::failure (protocolVersion, codeInternal, "the request line is not one JSON object of the checker protocol")
 
-    replied (request, judgement) = match judgement.problems
-        [] => accept (request, judgement)
+    replied (request, judgement, promises) = match judgement.problems
+        [] => match request.mode == modeCaller
+            true => Replies::called request.version
+            false => accept (request, judgement, promises request)
         problems => Replies::rejected (request.version, problems, judgement.reads)
 
     decoded (line) = match jsonDecode line
@@ -50,11 +60,10 @@ module Checker
     requestOf (document) =
         version = jsonInt (field (document, "version")) ?: 0
         source = textIn (document, "module", "source")
-        cache = textIn (document, "options", "cache_dir")
-        compiler = textIn (document, "options", "compiler")
         ast = field (field (document, "module"), "ast")
-        match version > 0 && !isEmpty source && !isEmpty cache && !isEmpty compiler
-            true => Words::Parsed (Words::Request(version = version, root = textIn (document, "options", "project_root"), path = textIn (document, "module", "path"), flavor = textIn (document, "module", "flavor"), source = source, cache = cache, compiler = compiler, parsed = ast != JsonNull, tree = Tree::of (field (ast, "program")), comments = Tree::comments (field (ast, "comments")), guarded = Tree::guards (field (document, "imports"))))
+        tree = Tree::of (field (ast, "program"))
+        match version > 0 && !isEmpty source
+            true => Words::Parsed (Words::Request(version = version, root = textIn (document, "options", "project_root"), path = textIn (document, "module", "path"), flavor = textIn (document, "module", "flavor"), source = source, parsed = ast != JsonNull, tree = tree, comments = Tree::comments (field (ast, "comments")), guarded = Tree::guards (field (document, "imports")), mode = jsonText (field (document, "mode")) ?: modeModule, imported = Promises::imported (tree, field (document, "imports"), disciplineName)))
             false => Words::NotRequest
 
     textIn (document, section, key) = jsonText (field (field (document, section), key)) ?: ""
@@ -65,16 +74,23 @@ module Checker
         lines erase. A module the compiler sent no AST for is refused, never
         read as text. *)
     inspect (request) = match request.parsed
-        true => read (request, Annotations::collect request)
+        true => match request.mode == modeCaller
+            true => calling (request, Annotations::collect request)
+            false => read (request, Annotations::collect request)
         false => Words::Judgement(problems = [Words::Problem(code = codeInternal, line = 0, column = 0, message = "the request carries no AST for the module, so its calls cannot be checked")], erased = [], reads = [], guards = [])
+
+    // A module another discipline checks: its own `@bound` lines promise
+    // nothing, so only literal and builtin arguments are known at its calls.
+    calling (request, readings) =
+        unbound = readings(definitions = mapList (readings.definitions, \definition => definition(bounds = [=>])))
+        Words::Judgement(problems = Calls::violations (unbound, request, []), erased = [], reads = [], guards = [])
 
     read (request, readings) = judged (request, readings, Contracts::collect (request.tree, readings.notes))
 
     judged (request, readings, contracts) =
         Words::Judgement(problems = listConcat (Flaws::violations (readings, request), listConcat (Calls::violations (readings, request, contracts), Effects::violations (readings, request, contracts))), erased = readings.annotations, reads = [], guards = Contracts::guards (contracts, disciplineName))
 
-    accept (request, judgement) =
-        erased = Erasure::of (request.source, judgement.erased)
-        match Signature::of (request, erased)
-            Words::Signed sig => Replies::accepted (request.version, sig, Replies::erasedJson (request.flavor, erased), judgement.reads, judgement.guards)
-            Words::Unsigned message => Replies::failure (request.version, codeCheck, "the erased module did not pass the compiler: " + message)
+    // The compiler signs the erased module with the modules it imports
+    // ([TYPES-DISCIPLINE-SIGNED]), so the answer leaves the signature empty.
+    accept (request, judgement, promised) =
+        Replies::accepted (request.version, "", Replies::erasedJson (request.flavor, Erasure::of (request.source, judgement.erased)), judgement.reads, judgement.guards, promised)

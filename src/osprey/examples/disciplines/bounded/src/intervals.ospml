@@ -17,9 +17,14 @@ module Intervals
     export written (node) = match node.kind
         "Integer" => toString node.number
         "Identifier" => node.text
-        "Binary" => side (node, "left", false) + " " + node.text + " " + side (node, "right", true)
-        "Unary" => node.text + side (node, "operand", true)
+        "Binary" => whole ([side (node, "left", false), node.text, side (node, "right", true)], " ")
+        "Unary" => whole ([node.text, side (node, "operand", true)], "")
         _ => ""
+
+    // Arithmetic with a part that is not arithmetic is not written at all.
+    whole (pieces, gap) = match listContains (pieces, "")
+        true => ""
+        false => join (pieces, gap)
 
     named (bounds, name) = match mapGet (bounds, name)
         Success bound => Words::Known bound

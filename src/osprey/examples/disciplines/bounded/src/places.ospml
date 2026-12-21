@@ -5,9 +5,11 @@ namespace bounded
     call no position of its own, so the n-th site of a name in the tree is
     the n-th whole-word occurrence of that name outside comments. *)
 module Places
-    (** The occurrences of `name` in `source` outside `comments`, in order. *)
-    export of (name, source, comments) =
-        hidden = foldList (comments, [], \(found, comment) => listConcat (found, ranges (comment)))
+    (** The occurrences of `name` in `source` outside `comments` and the
+        `skipped` lines (its imports, which name it without calling it), in
+        order. *)
+    export of (name, source, comments, skipped) =
+        hidden = foldList (comments, mapList (skipped, \line => Words::Range(line = line, from = 0, to = length source)), \(found, comment) => listConcat (found, ranges (comment)))
         scanned (name, hidden, lines source, 1)
 
     scanned (name, hidden, lines, number) = match lines
