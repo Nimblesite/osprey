@@ -2,9 +2,12 @@
 import { createSceneHost } from "/js/wasm-scene-host.mjs";
 
 const COMPILER_WORKER_URL = "/js/wasm-compiler-worker.mjs";
+const COMPILER_CORE_URL = "/js/wasm-compiler-core.mjs";
 const APP_WORKER_URL = "/js/wasm-app-worker.mjs";
 const FERROUI_HOST_URL = "/wasm/ferroui-host.mjs";
 const COMPILER_TIMEOUT_MS = 30_000;
+// Multi-file bundles (e.g. 30-file Flosprey Counter) need a larger finite budget on slow CI runners.
+const PROJECT_COMPILER_TIMEOUT_MS = 90_000;
 const APP_EVENT_TIMEOUT_MS = 10_000;
 
 function rejectAll(map, reason) {
@@ -45,32 +48,66 @@ export function createCompilerRuntime() {
     rejectAll(compilerPending, reason);
   }
 
-  function callCompiler(payload) {
+  function ensureCompilerWorker() {
     if (!compilerWorker) {
       const worker = new Worker(COMPILER_WORKER_URL, { type: "module" });
       worker.addEventListener("message", (event) => {
-        const { id, ok, error, ...rest } = event.data ?? {};
+        const { id, ok, error, compileStackOverflow, ...rest } = event.data ?? {};
         const slot = compilerPending.get(id);
         if (!slot) return;
         clearTimeout(slot.timer);
         compilerPending.delete(id);
-        if (ok) slot.resolve(rest);
-        else slot.reject(new Error(error || "Browser compiler worker failed."));
+        if (ok) {
+          slot.resolve(rest);
+        } else {
+          const failure = new Error(error || "Browser compiler worker failed.");
+          if (compileStackOverflow) failure.compileStackOverflow = true;
+          slot.reject(failure);
+        }
       });
       worker.addEventListener("error", (event) => {
         resetCompiler(event.message || "Browser compiler worker crashed.");
       });
       compilerWorker = worker;
     }
+    return compilerWorker;
+  }
+
+  function sendCompilerRpc(payload, transfer = [], timeoutMs = COMPILER_TIMEOUT_MS) {
     return sendRpc(
-      compilerWorker,
+      ensureCompilerWorker(),
       compilerPending,
       nextCompilerId++,
       payload,
-      [],
-      COMPILER_TIMEOUT_MS,
-      () => resetCompiler(`Timed out after ${COMPILER_TIMEOUT_MS / 1000}s; worker restarted.`),
+      transfer,
+      timeoutMs,
+      () => resetCompiler(`Timed out after ${timeoutMs / 1000}s; worker restarted.`),
     );
+  }
+
+  async function retryCompileOnMainThread(payload) {
+    const core = await import(COMPILER_CORE_URL);
+    const compiled = await core.compileOnly(payload);
+    if (payload.type !== "run" || compiled.mode !== "wasi") return compiled;
+    // Untrusted WASI guest code always runs inside the bounded worker, never on the main thread.
+    const run = await sendCompilerRpc(
+      { type: "run-wasm", wasm: compiled.wasm },
+      [compiled.wasm.buffer],
+      COMPILER_TIMEOUT_MS,
+    );
+    return { ...compiled, output: run.output, runMs: run.runMs, wasm: run.wasm };
+  }
+
+  async function callCompiler(payload) {
+    const timeoutMs = payload.project ? PROJECT_COMPILER_TIMEOUT_MS : COMPILER_TIMEOUT_MS;
+    try {
+      return await sendCompilerRpc(payload, [], timeoutMs);
+    } catch (error) {
+      if (error && typeof error === "object" && error.compileStackOverflow) {
+        return retryCompileOnMainThread(payload);
+      }
+      throw error;
+    }
   }
 
   function stopGuest(reason = "Guest session ended.") {

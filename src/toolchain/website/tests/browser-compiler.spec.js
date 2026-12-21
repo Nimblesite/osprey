@@ -6,6 +6,18 @@ const { existsSync } = require("node:fs");
 const path = require("node:path");
 const { test, expect, SITE, scaledTimeout, collectProblems } = require("./helpers");
 
+async function tapFab(page, canvas) {
+  await canvas.scrollIntoViewIfNeeded();
+  const box = await canvas.boundingBox();
+  const logicalW = Number(await canvas.getAttribute("data-logical-width"));
+  const logicalH = Number(await canvas.getAttribute("data-logical-height"));
+  expect(box).toBeTruthy();
+  await page.mouse.click(
+    box.x + ((logicalW - 44) / logicalW) * box.width,
+    box.y + ((logicalH - 44) / logicalH) * box.height,
+  );
+}
+
 async function openBrowserCompiler(page) {
   const problems = collectProblems(page, "playground");
   await page.goto("/playground/");
@@ -122,7 +134,7 @@ test("Osprey ML and Dart compile, run, preserve edits, and report diagnostics in
 });
 
 test("browser compiler compiles and runs interactive ML Web host and real Flosprey Counter (Flutter API) in-browser", async ({ page }) => {
-  test.setTimeout(scaledTimeout(90_000));
+  test.setTimeout(scaledTimeout(120_000));
   const problems = await openBrowserCompiler(page);
 
   // 1. Osprey ML osprey_web live render in bounded guest worker.
@@ -143,7 +155,7 @@ test("browser compiler compiles and runs interactive ML Web host and real Flospr
   await page.locator("#btn-run").click();
 
   const canvas = page.locator("#scene-canvas");
-  await expect(canvas).toBeVisible({ timeout: scaledTimeout(60_000) });
+  await expect(canvas).toBeVisible({ timeout: scaledTimeout(90_000) });
   await expect(canvas).toHaveAttribute("data-scene-text", /Counter \(Osprey Dart\).*\| 0 \|/, {
     timeout: scaledTimeout(30_000),
   });
@@ -162,17 +174,11 @@ test("browser compiler compiles and runs interactive ML Web host and real Flospr
   expect(distinctColors, "painted canvas colors").toBeGreaterThan(3);
 
   // 3. Tap the FloatingActionButton (+) twice at bottom-right (logicalW - 44, logicalH - 44) -> 0 -> 1 -> 2.
-  const box = await canvas.boundingBox();
-  const logicalW = Number(await canvas.getAttribute("data-logical-width"));
-  const logicalH = Number(await canvas.getAttribute("data-logical-height"));
-  expect(box).toBeTruthy();
-  const fabX = box.x + ((logicalW - 44) / logicalW) * box.width;
-  const fabY = box.y + ((logicalH - 44) / logicalH) * box.height;
-  await page.mouse.click(fabX, fabY);
+  await tapFab(page, canvas);
   await expect(canvas).toHaveAttribute("data-scene-text", /\| 1 \|/, {
     timeout: scaledTimeout(15_000),
   });
-  await page.mouse.click(fabX, fabY);
+  await tapFab(page, canvas);
   await expect(canvas).toHaveAttribute("data-scene-text", /\| 2 \|/, {
     timeout: scaledTimeout(15_000),
   });
@@ -185,9 +191,31 @@ test("browser compiler compiles and runs interactive ML Web host and real Flospr
   await page.locator("#source-code").fill(edited);
   await page.locator("#btn-run").click();
   await expect(canvas).toHaveAttribute("data-scene-text", /Live Browser Counter.*\| 0 \|/, {
-    timeout: scaledTimeout(60_000),
+    timeout: scaledTimeout(90_000),
   });
 
+  expect(problems.pageErrors, "uncaught page errors").toEqual([]);
+  expect(problems.consoleErrors, "console errors").toEqual([]);
+  expect(problems.failedRequests, "failed requests").toEqual([]);
+});
+
+test("Flosprey Counter compiles and runs interactively in WebKit despite 512 KB Worker stack @safari", async ({ page }) => {
+  test.setTimeout(scaledTimeout(120_000));
+  const problems = await openBrowserCompiler(page);
+
+  await page.locator("#flavor-dart").click();
+  await page.locator("#presets").getByRole("button", { name: "Flosprey Counter" }).click();
+  await page.locator("#btn-run").click();
+
+  const canvas = page.locator("#scene-canvas");
+  await expect(canvas).toBeVisible({ timeout: scaledTimeout(90_000) });
+  await expect(canvas).toHaveAttribute("data-scene-text", /Counter \(Osprey Dart\).*\| 0 \|/, {
+    timeout: scaledTimeout(30_000),
+  });
+  await tapFab(page, canvas);
+  await expect(canvas).toHaveAttribute("data-scene-text", /\| 1 \|/, {
+    timeout: scaledTimeout(15_000),
+  });
   expect(problems.pageErrors, "uncaught page errors").toEqual([]);
   expect(problems.consoleErrors, "console errors").toEqual([]);
   expect(problems.failedRequests, "failed requests").toEqual([]);
