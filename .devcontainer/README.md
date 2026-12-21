@@ -4,7 +4,7 @@ The configuration builds a Debian bookworm workspace with Rust, the C toolchain,
 
 ## Current toolchain gap
 
-[Dockerfile](Dockerfile) still installs clang/LLVM 14. Osprey's emitted allocator attributes require LLVM 15 or newer, as documented in the [web compiler image](../src/toolchain/webcompiler/Dockerfile). The development image needs a toolchain update before its native build can be considered working.
+[Dockerfile](Dockerfile) still installs clang/LLVM 14. Osprey's emitted allocator attributes require LLVM 15 or newer. The development image needs a toolchain update before its native build can be considered working.
 
 [post-create.sh](post-create.sh) installs its configured CLI tools, runs `make setup` and attempts `make build`. It currently converts an initial build failure into a warning, so its completion message does not prove the compiler built. Run `make build` explicitly and inspect its exit status. Use the [installation guide](../src/toolchain/website/src/docs/installation.md) for a compatible host toolchain.
 

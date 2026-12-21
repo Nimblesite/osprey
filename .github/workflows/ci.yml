@@ -1410,24 +1410,6 @@ jobs:
           (cd src/toolchain/website && npx playwright install --with-deps chromium)
           node scripts/ci/verify-docs-html.mjs target/release/osprey
 
-      - name: Test Web Compiler
-        run: |
-          set -euo pipefail
-          cd src/toolchain/webcompiler
-          image="$(docker build --quiet -f Dockerfile ../../..)"
-          cid="$(docker run -d -p 127.0.0.1::3001 \
-            -e NODE_ENV=production -e PORT=3001 \
-            --memory=256m --memory-reservation=256m "$image")"
-          trap 'docker rm -f "$cid" >/dev/null' EXIT
-          address="$(docker port "$cid" 3001/tcp)"
-          export WEB_TEST_URL="http://$address"
-          for _ in $(seq 1 60); do
-            curl -fsS "$WEB_TEST_URL/api" >/dev/null 2>&1 && break
-            sleep 1
-          done
-          curl -fsS "$WEB_TEST_URL/api" >/dev/null
-          bash test.sh
-
   # iOS/macOS device and simulator builds and simulator tests. The iOS parts
   # run on macos-26. Both images are ARM64,
   # matching the simulator archive.

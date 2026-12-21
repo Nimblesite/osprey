@@ -53,7 +53,8 @@ Contract: [the direct emitter](../../specs/compiler/0022-WebAssemblyTarget.md#di
 - [ ] After any change to the shared codegen, run the corpus on every target before it merges: native GC, ARC and ownership, `wasm32`, and `wasm32-direct`.
 - [x] Build the compiler for the browser and exercise Osprey ML and Dart in the browser host. [WASM-BROWSER-COMPILER]
 - [x] Compile the Dart Counter app with the Flosprey port of Flutter in the browser host and verify that a tap changes the rendered count. [WASM-BROWSER-COMPILER]
-- [ ] Move the existing playground examples to browser compilation, then delete the hosted compiler (`src/toolchain/webcompiler/`) and its deploy workflow.
+- [x] The playground (`/playground/`) is the browser compiler; the hosted compiler (`src/toolchain/webcompiler/`), its fly.io app config and its deploy workflow are deleted. [WASM-BROWSER-COMPILER]
+  - [ ] Port the old playground's install sample (`src/osprey/tests/effects/install/install.test.ospml`) as a playground preset.
 
 ## Unsafe mode and output hooks [TARGET-HOOK-PLAN]
 

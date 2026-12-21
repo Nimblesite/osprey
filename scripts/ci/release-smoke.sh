@@ -104,15 +104,6 @@ site_lists_release() {
   grep -qE "v${VERSION//./\\.}([^0-9]|$)" <<< "$page"
 }
 
-webcompiler_is_release() {
-  local about run
-  about=$(curl -sS --max-time 30 https://osprey.fly.dev/api | jq -r .compiler)
-  [[ "$about" == "osprey $VERSION"$'\n'"commit $SHORT"* ]] || { echo "web compiler reports: $about"; return 1; }
-  run=$(curl -sS --max-time 120 -X POST https://osprey.fly.dev/api/run -H 'Content-Type: application/json' \
-    -d '{"code":"let greeting = \"smoke\"\nprint(\"${greeting} ${2 + 3}\")"}' | jq -r .programOutput)
-  [ "$run" = "$EXPECTED_RUN"$'\n' ] || [ "$run" = "$EXPECTED_RUN" ]
-}
-
 smoke_endpoints() {
   local dir status=0 idx=0
   local pids=() logs=()
@@ -121,8 +112,7 @@ smoke_endpoints() {
   for spec in \
     "marketplace_serves|VS Code Marketplace serves nimblesite.osprey $VERSION" \
     "openvsx_serves|Open VSX serves nimblesite.osprey $VERSION" \
-    "site_lists_release|https://www.ospreylang.dev/docs/releases/ lists v$VERSION" \
-    "webcompiler_is_release|https://osprey.fly.dev runs osprey $VERSION commit $SHORT"; do
+    "site_lists_release|https://www.ospreylang.dev/docs/releases/ lists v$VERSION"; do
     local fn=${spec%%|*} label=${spec#*|} log="$dir/$idx.log"
     idx=$((idx + 1))
     logs+=("$log")

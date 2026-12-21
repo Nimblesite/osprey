@@ -108,7 +108,7 @@ See the [installation guide](https://www.ospreylang.dev/docs/installation/) for 
 | [src/osprey/tests/](src/osprey/tests) | Default and ML language suites with shared golden output |
 | [docs/](docs/README.md) | Specifications, delivery plans and contributor architecture |
 | [src/toolchain/website/](src/toolchain/website) | Language guides, reference pages and public website |
-| [src/toolchain/vscode-extension/](src/toolchain/vscode-extension/README.md), [src/toolchain/webcompiler/](src/toolchain/webcompiler) | Editor integration and online compiler |
+| [src/toolchain/vscode-extension/](src/toolchain/vscode-extension/README.md) | Editor integration |
 | [scripts/](scripts/README.md) | Build rules, validation, platform tooling and packaging support |
 | [docs/book/](docs/book/README.md), [src/toolchain/benchmarks/](src/toolchain/benchmarks/README.md) | The Osprey book and measured comparisons |
 

@@ -1,4 +1,4 @@
-// Client controller for /wasm/compiler/ [WASM-BROWSER-COMPILER].
+// Client controller for the playground (/playground/) [WASM-BROWSER-COMPILER].
 // Compiles Osprey ML (.ospml) and Dart (.dart) to WebAssembly in a Web Worker,
 // executes WASI modules off-thread, runs `osprey_web` apps inside a bounded
 // guest worker, and mounts FerroUI on WebAssembly in #ferroui-host.

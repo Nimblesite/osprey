@@ -57,8 +57,7 @@ const PAGES = [
   // intentionally hidden and the page never scrolls (kind stays "wasm" so the
   // interaction + overflow tests still target it).
   { name: "wasm", path: "/wasm/", kind: "wasm", fullscreen: true },
-  { name: "wasm-compiler", path: "/wasm/compiler/", kind: "wasm", fullscreen: true },
-  { name: "playground", path: "/playground/", kind: "app" },
+  { name: "playground", path: "/playground/", kind: "wasm", fullscreen: true },
 ];
 
 const VIEWPORTS = [

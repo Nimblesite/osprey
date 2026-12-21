@@ -7,7 +7,6 @@ Captured on 3 November 2026. Screens show running tools or their real saved outp
 | python-hello, python-strings, python-lists | Osprey Python-flavor greeting, interpolation/byte length and iterator-comprehension programs; native output is respectively a greeting, Osprey: 6 bytes, and 0,1,2. |
 | flavors-one-program, flavors-missing-arm | Captured 5 December 2026: terminal renders of the four-flavor Shape program from docs/flavors.md and its real `osprey --run` output (area: 9.0), then each file with its Square arm removed and the compiler's real diagnostic. |
 | product-host, product-metal | Identical 2 × 2 matrix product source on host and Apple M4 Max Metal. Both return first element 7.0. Both the product and element read handle Result. This is an execution check, not a performance benchmark. |
-| first-app-run | Playground capture shown on the installation page. |
 | hunt-crash, hunt-finding | src/osprey/tests/hunt/crash.osp, one input byte and ten-second budget. The deliberately planted C abort reproduces with input 9; expected exit status 1. |
 | hunt-clean | src/osprey/tests/hunt/clean.osp with the same budget: six completed paths, no findings. Bounded clean control, not a correctness proof. |
 | hunt-limits | src/osprey/tests/hunt/process.osp: unmodelled pipe operation, no native replay. Engine limitation control, not a reproduced crash. |

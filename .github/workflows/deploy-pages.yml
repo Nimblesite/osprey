@@ -54,6 +54,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.release_tag || github.sha }}
           fetch-depth: 0
           # The site's images and videos are Git LFS files.
           lfs: true
@@ -161,6 +162,16 @@ jobs:
         run: npm run build
         env:
           GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Record the exact browser compiler and runtime served by this release
+        if: inputs.release_tag != ''
+        working-directory: ./src/toolchain/website/_site/wasm/build
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          commit=$(git rev-parse HEAD)
+          echo "$RELEASE_TAG $commit" > release.txt
+          sha256sum osprey-browser.wasm osprey_runtime_wasm_arc.wasm >> release.txt
 
       # No tests here: the website's Playwright suite gates every PR in ci.yml
       # ("Tests: Website E2E"), so what reaches main has already passed it.

@@ -14,7 +14,6 @@ Runnable applications live in [osprey-examples](https://github.com/Nimblesite/os
 ## Related Projects
 
 - [VSCode Extension](../vscode-extension) - Language support for VS Code
-- [Web Compiler](../webcompiler) - Browser-based playground
 - [Website](../website) - Official documentation site
 
 ## Development Notes

@@ -4,7 +4,7 @@
 # Cross-platform: Linux, macOS, Windows (via GNU Make)
 # Primary language: Rust (src/toolchain/crates/ workspace → the osprey compiler), with a
 # pure-C runtime (src/toolchain/compiler/runtime → lib*_runtime.a, linked by `osprey
-# --run`) and TypeScript sub-projects (vscode-extension, webcompiler, website).
+# --run`) and TypeScript sub-projects (vscode-extension, website).
 # =============================================================================
 
 .PHONY: build test lint fmt clean ci setup run install \
@@ -123,7 +123,6 @@ WEBSITE_NODE_DEPS     = src/toolchain/website/node_modules/.package-lock.json
 # osprey-examples' main, cloned by `make _checkout_examples` [EXAMPLES-CANARY]; EXAMPLES is its examples folder.
 EXAMPLES_ROOT         = target/downstream/osprey-examples
 EXAMPLES              = $(EXAMPLES_ROOT)/src/osprey/examples
-WEBCOMPILER_NODE_DEPS = src/toolchain/webcompiler/node_modules/.package-lock.json
 
 # Build logs and coverage reports live under target/, never in the repo root.
 LOG_DIR      = target/logs

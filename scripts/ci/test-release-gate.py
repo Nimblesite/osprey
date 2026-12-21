@@ -41,7 +41,6 @@ JOBS = (
     "publish-marketplace",
     "publish-openvsx",
     "deploy-site",
-    "deploy-webcompiler",
     "packages",
     "smoke",
 )
