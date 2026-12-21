@@ -6,20 +6,23 @@
 # that writes the ledger (`@osprey/contracts`) and the audit that reads it
 # (`osprey verify audit`, [VERIFY-TCB-AUDIT]) generate their codecs from it.
 typeDiagram
+@skipTargets(rust)
 alias U64 = Int
 
 # Which sanitizers a fuzzing campaign ran under.
+#: derive Eq serde::Serialize serde::Deserialize
 type Sanitizers {
-    # AddressSanitizer.
+    # `AddressSanitizer`.
     asan: Bool
-    # UndefinedBehaviorSanitizer.
+    # `UndefinedBehaviorSanitizer`.
     ubsan: Bool
-    # ThreadSanitizer.
+    # `ThreadSanitizer`.
     tsan: Bool
 }
 
 # The contract assumed of one `extern` symbol and the evidence for it
 # ([VERIFY-FALSIFY-TRUSTED-FFI]).
+#: derive serde::Serialize serde::Deserialize
 type ExternContract {
     # The linked symbol.
     symbol: String
@@ -38,6 +41,7 @@ type ExternContract {
 }
 
 # One package's ledger.
+#: derive serde::Serialize serde::Deserialize
 type TrustedLedger {
     # Ledger format version.
     version: U64

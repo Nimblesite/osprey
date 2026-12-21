@@ -36,5 +36,7 @@ mod source_dependencies;
 mod source_order;
 #[path = "project_suite/state_modules.rs"]
 mod state_modules;
+#[path = "project_suite/trusted_model.rs"]
+mod trusted_model;
 #[path = "project_suite/workspace_dependencies.rs"]
 mod workspace_dependencies;
