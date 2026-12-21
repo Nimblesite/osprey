@@ -31,6 +31,17 @@ The [specification](../../specs/tooling/ProofCoverage.md#figures-per-project-cov
 - [ ] **CPP.3 Formal verification to 30% ([#814](https://github.com/Nimblesite/osprey/issues/814)):** prove each non-exempt Rust crate, C library and package to 30% `code` (and `ir` where it emits IR), recording each gain so the ratchet holds it.
 - [ ] **CPP.4 Compile-time guarantees ([#815](https://github.com/Nimblesite/osprey/issues/815)):** state and enforce the guarantee opportunities listed per package (contracts, `@bound`, laws); blocked in part on [#603](https://github.com/Nimblesite/osprey/issues/603).
 
+### Critical projects first: the IR the compiler emits
+
+Measured on `v0.49.0` (`make _test_proof_coverage`): `EMITTED IR PROVED` 46.03%, but only over the 11 programs a gate proves; Rust source 0 of 141,428 lines; C runtime 1.31%. Everything below is ordered by what a wrong answer costs: miscompiled IR and runtime memory corruption reach every Osprey program. Each item records its gain with `make -C src/osprey/examples/proof proof-coverage-record`, so the ratchet holds it from 30% up.
+
+- [ ] **CPP.5 Every codegen pass lands with its IR proof:** a PR that adds or changes a lowering in `osprey-codegen` (loop rewrites, fusion, flat lists, record splits, tail calls, inlining) adds the program that exercises it under `src/osprey/examples/proof/safety/` and its `ir_lean` gate in the same PR, so the new IR is in `projects.emitted_ir` before it ships. `/release-review` treats an unproved new lowering as a BLOCK.
+- [ ] **CPP.6 Emitted IR beyond the showcase programs:** run `ir_lean --coverage` over the test corpus (`src/osprey/tests/`) under ARC and ownership, so `EMITTED IR PROVED` measures the IR real programs get, not 11 chosen ones; record every program at 30% or more. Target: 60% of corpus IR, then 80%.
+- [ ] **CPP.7 Ownership IR to 60%:** `single_owner.test.osp` is 37.40% proved under ARC and 35.41% under ownership; prove the drop, reuse and borrow paths the checker accepts until both reach 60%.
+- [ ] **CPP.8 Runtime memory core to 30% `code`:** `memory_arc` (6.77%), `memory_arc_drop` (3.57%), `memory_gc` (0.13%), `list_runtime` (7.55%), `list_rebuild` (7.82%), `map_runtime` (0.72%), `map_runtime_hamt` (0.46%), `string_runtime` (0.37%), `fiber_runtime` (5.07%), `effects_runtime` and `effects_coro` (0.37%): refcount, ownership-level, bounds and capacity decisions extracted into `*_rules_def.h` pure functions and proved through `ir_lean` the way `list_rules_def.h` is. Memory safety first, so `memory_arc*` and `list_*` lead.
+- [ ] **CPP.9 Rust gets a proof path:** no gate translates Rust today, so every eligible crate sits at 0%. Build the Rust gate (`cargo rustc --emit=llvm-ir` on the crate's pure functions → `mlir-translate` → `ir_lean`, as the C gates do), then prove `osprey-types` (unification, inference and discipline checks), `osprey-codegen` (lowering decisions) and `osprey-syntax` to 30% `code`.
+- [ ] **CPP.10 The trusted base proves itself:** `@osprey/ir_lean` is the translator every IR proof trusts; prove its translation of each MLIR op it accepts against the `LlvmSubset` semantics until the package reaches 30% `code` and `ir`, then `@osprey/math`, `@osprey/json` and `@osprey/re`.
+
 ---
 
 ## Phase Dependency Graph

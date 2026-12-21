@@ -41,7 +41,7 @@ These products moved to their own repositories ([REPO-SPLIT]) and keep their pla
 | 8 | [Symbolic bug hunting](#8-symbolic-bug-hunting) | The hunt gate cannot be required until it completes | [memory safety](safety/memory-safety-and-compile-time-ownership.md#symbolic-bug-hunting) | `/factory 3 hard #307 #306 #341 #567` |
 | 9 | [Code generation and overfitting](#9-code-generation-and-overfitting) | Programs that pass `--check` and fail to build | [compile targets](targets/compile-targets-and-code-generation.md) | `/factory 3 hard #566` |
 | 10 | [Language leftovers](#10-language-leftovers) | Small plans that only need finishing | [language/](language/) | `/factory 2 easy docs/plans/language/patterns-conditionals-and-flat-binding.md` |
-| 11 | [Proofs](#11-proofs) | The ratchet only goes up | [proofs/](proofs/) | `/factory 4 hard docs/plans/proofs/proof-performance.md` |
+| 11 | [Proofs](#11-proofs) | The ratchet only goes up; the emitted IR and runtime core are barely proved | [proofs/](proofs/) | `/factory 4 hard docs/plans/proofs/contracts-and-verified-code.md#critical-projects-first-the-ir-the-compiler-emits` |
 | 12 | [Targets and GPU](#12-targets-and-gpu) | The largest backlog, lowest urgency | [targets/](targets/) | `/factory 4 hard docs/plans/targets/gpu-and-sized-numerics.md` |
 | — | [Parked](#parked) | New features; stabilization mode | | |
 
@@ -104,6 +104,8 @@ In this order:
 
 [#566](https://github.com/Nimblesite/osprey/issues/566) → [#545](https://github.com/Nimblesite/osprey/issues/545) (waits for Dart). Wasm: [#537](https://github.com/Nimblesite/osprey/issues/537).
 
+Every lowering added or changed here lands with its `ir_lean` proof in the same PR ([CPP.5](proofs/contracts-and-verified-code.md#critical-projects-first-the-ir-the-compiler-emits)).
+
 ### 10. Language leftovers
 
 [Patterns, conditionals and flat binding](language/patterns-conditionals-and-flat-binding.md), [matching on type over `any`](language/any-type-matching.md), [Python flavor](flavors/python-flavor-interop-and-flavor-conversion.md) ([#350](https://github.com/Nimblesite/osprey/issues/350), [#342](https://github.com/Nimblesite/osprey/issues/342)), and the collection hardening [#65](https://github.com/Nimblesite/osprey/issues/65) → [#64](https://github.com/Nimblesite/osprey/issues/64) under [#66](https://github.com/Nimblesite/osprey/issues/66).
@@ -111,6 +113,8 @@ In this order:
 ### 11. Proofs
 
 [#603](https://github.com/Nimblesite/osprey/issues/603) (critical) first: `@bound` guarantees are not enforced across modules; then [#609](https://github.com/Nimblesite/osprey/issues/609) Lean math sources lack `min`, `max` and rounding. Per-project figures in `coverage-thresholds.json` ([COVERAGE-PER-PROJECT]) drive [#814](https://github.com/Nimblesite/osprey/issues/814) (every eligible project to 30% proved) and [#815](https://github.com/Nimblesite/osprey/issues/815) (compile-time guarantee opportunities), items CPP.3 and CPP.4 of [contracts and verified code](proofs/contracts-and-verified-code.md#coverage-per-project-coverage-per-project).
+
+**Critical projects first ([CPP.5 to CPP.10](proofs/contracts-and-verified-code.md#critical-projects-first-the-ir-the-compiler-emits)):** every codegen pass lands with its IR proof, then emitted IR measured over the whole test corpus, ownership IR to 60%, the C runtime memory core to 30%, a Rust proof path for `osprey-types` and `osprey-codegen`, and `@osprey/ir_lean` proving its own translation. Today: emitted IR 46.03% over 11 programs, Rust 0%, C runtime 1.31%.
 
 [Proof performance](proofs/proof-performance.md) next, because slow replay taxes every other proof item. Then [the proof kernel](proofs/proof-kernel-lean-bridge-and-mathlib.md) ([#347](https://github.com/Nimblesite/osprey/issues/347) → [#463](https://github.com/Nimblesite/osprey/issues/463)) and [contracts and verified code](proofs/contracts-and-verified-code.md), which the user authorized despite stabilization mode.
 
