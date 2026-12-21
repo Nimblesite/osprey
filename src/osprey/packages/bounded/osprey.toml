@@ -8,7 +8,7 @@ entry = "checker/main.ospml"
 name = "@osprey/bounded"
 license = "MIT"
 summary = "Reference type discipline: interval bounds on int parameters and function/effect contracts, checked at every call site and erased to int"
-keywords = ["discipline", "intervals", "contracts", "verification"]
+keywords = ["contracts", "discipline", "intervals", "verification"]
 
 # What the compiler reads when a project marks a source `// osprey: types=bounded`:
 # the checker is this package project itself, built from `src/` and `checker/main.ospml`.
