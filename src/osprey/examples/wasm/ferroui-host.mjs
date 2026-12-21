@@ -12,10 +12,19 @@ const FERRO_VIEW_BROWSER = 6n;
 const FERRO_OK = 0;
 const SIGNATURE_CHARS = { i64: "j", i32: "i", f64: "d", ptr: "p", str: "p", void: "v" };
 
-/** NUL-terminated bytes at `at` in `heap`. */
+/** The bytes `[at, at + length)` of `heap`; a range outside it is a defect, refused by name. */
+function inside(heap, at, length) {
+  if (!Number.isInteger(at) || at <= 0 || length < 0 || at + length > heap.length) {
+    throw new RangeError(`${length} bytes at ${at} are outside a memory of ${heap.length} bytes`);
+  }
+  return heap.subarray(at, at + length);
+}
+
+/** The NUL-terminated bytes at `at` in `heap`; a string that runs off the end is refused. */
 function cString(heap, at) {
-  let end = at;
-  while (heap[end] !== 0) end += 1;
+  inside(heap, at, 0);
+  const end = heap.indexOf(0, at);
+  if (end < 0) throw new RangeError(`the string at ${at} has no NUL before the end of its memory`);
   return heap.subarray(at, end);
 }
 
@@ -38,6 +47,33 @@ function guestSide(exports) {
       if (table === undefined) throw new Error("the program exports no function table, so FerroUI cannot call it back");
       return table.get(index);
     },
+    /** Lets the program answer what its callbacks recorded: `osprey_web_dispatch("")` [WASM-WEB-ABI]. */
+    answer() {
+      if (exports.osprey_web_dispatch === undefined) return 0;
+      const at = this.copy(new Uint8Array(0));
+      try {
+        return Number(exports.osprey_web_dispatch(at));
+      } finally {
+        exports.osp_release(at);
+      }
+    },
+  };
+}
+
+/**
+ * A C callback must terminate, so an Osprey program's FerroUI callbacks only record what happened; the
+ * program draws when the page calls its dispatcher, once, after the callbacks of one turn have returned.
+ */
+function answering(guest, write) {
+  let waiting = false;
+  return () => {
+    if (waiting) return;
+    waiting = true;
+    queueMicrotask(() => {
+      waiting = false;
+      const status = guest.answer();
+      if (status !== 0) write(`the program answered FerroUI's events with status ${status}`);
+    });
   };
 }
 
@@ -58,9 +94,9 @@ function wasmFunction(fn, sig) {
   return new WebAssembly.Instance(new WebAssembly.Module(bytes), { e: { f: fn } }).exports.f;
 }
 
-/** FerroUI's side from its module (`capi_ferro_*`, src/toolchain/ferroui-browser) and instance (its function table). */
-export function fromEmscripten(module, instance) {
-  const table = Object.values(instance.exports).find((value) => value instanceof WebAssembly.Table);
+/** FerroUI's side from its module: `capi_ferro_*` and its function table (src/toolchain/ferroui-browser). */
+export function fromEmscripten(module) {
+  const table = module.osprey_ferroui_table();
   return {
     fn: (name) => module[`capi_${name}`],
     heap: () => module.HEAPU8,
@@ -81,15 +117,11 @@ export async function loadFerroUi(base, element) {
   const loader = await import(new URL("ferroui-loader.js", base).href);
   const loaded = await loader.loadModule({ script: new URL("ferroui-osprey-browser.js", base).href, element });
   if (loaded === null) throw new Error("The page must reload before FerroUI can start");
-  let instance = null;
-  const module = await loaded.createRuntime({
-    instantiateWasm(imports, receive) {
-      WebAssembly.instantiateStreaming(fetch(new URL("ferroui_osprey_browser.wasm", base)), imports)
-        .then((made) => { instance = made.instance; receive(made.instance, made.module); });
-      return {};
-    },
-  });
-  return fromEmscripten(module, instance);
+  const runtime = await loaded.createRuntime({});
+  // FerroUI's page scripts reach the module (its GL object, its memory) through what is attached here.
+  const { FerroExports } = await import(new URL("ferroui.js", base).href);
+  FerroExports.attach(runtime);
+  return fromEmscripten(runtime);
 }
 
 /** Copies `bytes` and a NUL into FerroUI's memory; `owned` collects what to free. */
@@ -114,9 +146,9 @@ function bufferBytes(params, index, args) {
 /** Copies a program buffer into FerroUI's memory, and back once the call returns. */
 function bufferToFerro(ferro, guest, at, length, owned, after) {
   const copy = ferro.malloc(length);
-  ferro.heap().set(guest.heap().subarray(at, at + length), copy);
+  ferro.heap().set(inside(guest.heap(), at, length), copy);
   owned.push([copy, length]);
-  after.push(() => guest.heap().set(ferro.heap().subarray(copy, copy + length), at));
+  after.push(() => inside(guest.heap(), at, length).set(inside(ferro.heap(), copy, length)));
   return copy;
 }
 
@@ -127,6 +159,7 @@ function callbackFor(ferro, guest, kind, index, cache) {
     const target = guest.callback(Number(index));
     const call = (...args) => {
       const passed = args.map((arg, at) => (kind.fn[at] === "str" ? guest.copy(cString(ferro.heap(), arg)) : arg));
+      guest.answerLater();
       return target(...passed);
     };
     const sig = SIGNATURE_CHARS[kind.ret] + kind.fn.map((param) => SIGNATURE_CHARS[param]).join("");
@@ -135,27 +168,63 @@ function callbackFor(ferro, guest, kind, index, cache) {
   return cache.get(key);
 }
 
+// Pointers the page carries between the two memories safely. FerroUI hands opaque user data back
+// without reading it; any other pointer without a length is an out-parameter or a structure whose
+// size only ferroui.h knows, and FerroUI would read or write the program's address in its own memory.
+const OPAQUE_POINTERS = new Set(["userData", "data"]);
+const OPAQUE_RESULTS = new Set(["ferro_object_data", "ferro_wrapper_get"]);
+
+/** Refuses a call the page cannot carry between the memories, naming the function and why. */
+function refused(name, why) {
+  throw new Error(`FerroUI's ${name} ${why}, which a page cannot pass between the program's memory and FerroUI's yet`);
+}
+
+/** How each parameter crosses: copied, called back, or passed as it is. */
+function plan(name, signature) {
+  return signature.params.map((param, index) => {
+    if (param.kind === "str") return "string";
+    if (typeof param.kind === "object") return "callback";
+    if (param.kind !== "ptr") return "value";
+    if (bufferBytes(signature.params, index, signature.params.map(() => 0n)) !== null) {
+      return name.includes("borrowed") ? "kept" : "buffer";
+    }
+    return OPAQUE_POINTERS.has(param.name) ? "value" : "pointer";
+  });
+}
+
+/** One argument of `name`, as FerroUI receives it. */
+function crossing(ferro, guest, name, signature, args, index, call) {
+  const arg = args[index];
+  const param = signature.params[index];
+  switch (call.ways[index]) {
+    case "string": return bytesToFerro(ferro, cString(guest.heap(), arg), call.owned);
+    case "callback": return callbackFor(ferro, guest, param.kind, arg, call.cache);
+    case "buffer": {
+      const length = bufferBytes(signature.params, index, args);
+      return arg === 0 || length < 0 ? arg : bufferToFerro(ferro, guest, arg, length, call.owned, call.after);
+    }
+    case "kept": return arg === 0 ? arg : refused(name, `keeps the buffer \`${param.name}\` after the call`);
+    case "pointer": return arg === 0 ? arg : refused(name, `reads or writes through \`${param.name}\``);
+    default: return arg;
+  }
+}
+
 /** The program's import `name`, marshalled to FerroUI's C function of the same name. */
 function marshalled(ferro, guest, name, signature, cache) {
   const target = ferro.fn(name);
   if (target === undefined) throw new Error(`FerroUI's browser library does not export ${name}`);
+  const ways = plan(name, signature);
   return (...args) => {
-    const owned = [];
-    const after = [];
+    const call = { ways, cache, owned: [], after: [] };
     try {
-      const passed = signature.params.map((param, index) => {
-        const arg = args[index];
-        if (param.kind === "str") return bytesToFerro(ferro, cString(guest.heap(), arg), owned);
-        if (typeof param.kind === "object") return callbackFor(ferro, guest, param.kind, arg, cache);
-        if (param.kind !== "ptr" || arg === 0) return arg;
-        const length = bufferBytes(signature.params, index, args);
-        return length === null || length < 0 ? arg : bufferToFerro(ferro, guest, arg, length, owned, after);
-      });
+      const passed = signature.params.map((_, index) => crossing(ferro, guest, name, signature, args, index, call));
       const result = target(...passed);
-      for (const copyBack of after) copyBack();
-      return signature.ret === "str" ? (result === 0 ? 0 : guest.copy(cString(ferro.heap(), result))) : result;
+      for (const copyBack of call.after) copyBack();
+      if (signature.ret === "str") return result === 0 ? 0 : guest.copy(cString(ferro.heap(), result));
+      if (signature.ret === "ptr" && result !== 0 && !OPAQUE_RESULTS.has(name)) refused(name, "returns a pointer into its memory");
+      return result;
     } finally {
-      for (const [at, size] of owned) ferro.free(at, size);
+      for (const [at, size] of call.owned) ferro.free(at, size);
     }
   };
 }
@@ -177,12 +246,43 @@ function hostedRun(ferro, guest, hostId, state) {
   };
 }
 
-/** Root 0 (windows) is the page's view: the program's frames are drawn in the element. */
-function intoView(imports, state) {
-  for (const name of ["ferro_frame_commit", "ferro_frame_commit_bytes", "ferro_frame_find", "ferro_frame_reuse"]) {
+const ATTRIBUTE_CALLS = ["ferro_frame_str", "ferro_frame_i64", "ferro_frame_f64", "ferro_frame_bool", "ferro_frame_bind", "ferro_frame_on", "ferro_frame_memo"];
+
+/**
+ * Root 0 (windows) is the page's view: a page has no windows, so a frame's top-level Window is unwrapped
+ * and its children become the view's content (ferroui.h: the elements at the top of a frame under a view
+ * are its content). The window's own attributes and events have nowhere to go and are dropped.
+ */
+function intoView(imports, state, windowType) {
+  const frame = { depth: 0, unwrapping: false };
+  const skipped = () => frame.unwrapping && frame.depth === 1;
+  const wrap = (name, wrapper) => {
     const call = imports[name];
-    if (call !== undefined) imports[name] = (root, ...rest) => call(root === 0n && state.view ? state.view : root, ...rest);
+    if (call !== undefined) imports[name] = wrapper(call);
+  };
+  for (const name of ["ferro_frame_commit", "ferro_frame_commit_bytes", "ferro_frame_find", "ferro_frame_reuse"]) {
+    wrap(name, (call) => (root, ...rest) => call(root === 0n && state.view ? state.view : root, ...rest));
   }
+  wrap("ferro_frame_begin", (call) => () => {
+    Object.assign(frame, { depth: 0, unwrapping: false });
+    return call();
+  });
+  wrap("ferro_frame_open", (call) => (typeId, key) => {
+    frame.depth += 1;
+    if (frame.depth === 1 && typeId === windowType) {
+      frame.unwrapping = true;
+      return FERRO_OK;
+    }
+    return call(typeId, key);
+  });
+  wrap("ferro_frame_close", (call) => () => {
+    const window = skipped();
+    frame.depth -= 1;
+    if (!window) return call();
+    frame.unwrapping = false;
+    return FERRO_OK;
+  });
+  for (const name of ATTRIBUTE_CALLS) wrap(name, (call) => (...args) => (skipped() ? FERRO_OK : call(...args)));
 }
 
 /**
@@ -202,6 +302,7 @@ export async function mountFerroUi(wasm, { hostId, write = console.log, ferro, a
     heap: () => state.guest.heap(),
     copy: (bytes) => state.guest.copy(bytes),
     callback: (index) => state.guest.callback(index),
+    answerLater: answering({ answer: () => state.guest.answer() }, write),
   };
   for (const entry of WebAssembly.Module.imports(program).filter((i) => i.module === "ferroui")) {
     const signature = abi[entry.name];
@@ -209,7 +310,7 @@ export async function mountFerroUi(wasm, { hostId, write = console.log, ferro, a
     ferroImports[entry.name] = marshalled(ferro, guestProxy, entry.name, signature, cache);
   }
   ferroImports.ferro_app_run = hostedRun(ferro, guestProxy, hostId, state);
-  intoView(ferroImports, state);
+  intoView(ferroImports, state, ferro.fn("ferro_type_window")());
   const instance = await WebAssembly.instantiate(program, { wasi_snapshot_preview1: wasi.imports, ferroui: ferroImports });
   wasi.setMemory(instance.exports.memory);
   state.guest = guestSide(instance.exports);

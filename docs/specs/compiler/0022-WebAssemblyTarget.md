@@ -158,6 +158,23 @@ boundary the `i64` allocation size and dispatcher status use `BigInt`;
 
 Modules with a browser dispatcher retain their initialized globals after the WASI entry returns, so later events can read application state. The dispatcher must handle its own effects; a handler installed only during `main` cannot satisfy a later browser call. The compiler validates that the dispatcher and both browser imports have the signature `(string) -> int` and rejects incompatible signatures before emission.
 
+## FerroUI in a page [FERROUI-WASM]
+
+A program that uses [`@osprey/ferroui`](../../../src/osprey/packages/ferroui/NOTICE.md) runs in a web page, painted by FerroUI's own browser platform.
+
+- **The program.** `wasm32-direct` accepts the package's externs (the `ferroui-imports` capability). Each `ferro_*` extern is a function import of the module `ferroui`, after the runtime's imports. The package's `osprey_ffi_*` cells come from the runtime module (`ffi_runtime.c`). A module with FerroUI imports also exports its function table (`__indirect_function_table`) and `osp_alloc`.
+- **FerroUI.** `make ferroui-browser` builds FerroUI's C library for the browser, from FerroUI's source at the pin in `scripts/ferroui-capi-version`, with FerroUI's own Emscripten build. Emscripten's wasm-bindgen mode publishes no raw C export, so `scripts/wasm/ferroui-abi.mjs` generates one wasm-bindgen export, `capi_<function>`, for every function of the package's `abi.osp`. FerroUI's `headless` and `capture` areas are left out.
+- **The host.** [`ferroui-host.mjs`](../../../src/osprey/examples/wasm/ferroui-host.mjs) `mountFerroUi(wasm, { hostId, write })` loads FerroUI and the signature table `ferroui-abi.json`, then instantiates the program. The program and FerroUI each keep their own memory:
+  - Numbers pass through unchanged.
+  - Strings, and buffers followed by a `length` or `units` parameter, are copied across; buffers are copied back after the call.
+  - A callback becomes a wasm function in FerroUI's table that calls the program's table entry.
+  - Opaque user data (`data`, `userData`) passes through unchanged.
+- **What it refuses.** The host never lets FerroUI read or write the program's memory. A call is refused by name when it passes any other non-null pointer (an out-parameter or a structure), keeps a borrowed buffer, or returns a pointer into FerroUI's memory.
+- **Startup.** FerroUI's `ferro_app_run` owns no loop in a page, so the host stands in for it. It starts hosted mode and creates a browser view in the element `hostId` (`FERRO_VIEW_BROWSER`). Then it calls the program's start callback, and the frames the program commits to root 0 go into that view.
+- **Windows.** A page has no windows. Frames the program commits to root 0 go into the view, and a frame's top-level `Window` is unwrapped: its children become the view's content. The window's own attributes and events are dropped.
+- **Events.** A C callback must terminate ([ERR-DEADLINE]), so the program's FerroUI dispatcher only records the tag. After the callbacks of one turn return, the host calls the program's `osprey_web_dispatch` ([WASM-WEB-ABI]) once. The dispatcher answers the recorded tags and draws the next frame. [`examples/wasm/ferroui`](../../../src/osprey/examples/wasm/ferroui/main.ospml) is a counter written this way.
+- **FerroUI's page scripts** reach FerroUI's module (its GL object and its memory) through `FerroExports.attach`, which the host calls before anything runs. FerroUI's function table is not a module export, so the library publishes it as `osprey_ferroui_table`.
+
 ## Target Capability Checking [WASM-TARGET-CAPABILITIES]
 
 Child processes are outside the portable `wasm32-wasip1` target contract. Its [WASI Preview 1 interface](https://github.com/WebAssembly/WASI/blob/fae981bae14809d91f9bc2d63852d461f331d161/preview1/witx/wasi_snapshot_preview1.witx) has no operation to start or wait for a child process. The compiler permanently rejects `spawnProcess`, `awaitProcess`, `killProcess` and `cleanupProcess` on this target.

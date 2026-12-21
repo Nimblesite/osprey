@@ -8,6 +8,7 @@ mod context;
 mod data;
 mod flow;
 mod fold;
+mod host;
 mod ir;
 mod join;
 mod layout;
@@ -18,6 +19,8 @@ mod parse;
 mod runtime;
 mod shape;
 mod tail;
+
+pub use host::{is_ferroui_extern, is_ferroui_import};
 
 /// Compile the lowered IR of one program and join it with the runtime module
 /// into one WASI command module. The module is validated before it is

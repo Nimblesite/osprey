@@ -1,0 +1,70 @@
+// [FERROUI-WASM] A counter painted by FerroUI: the view is a frame of @osprey/ferroui elements, each click
+// is a message, and the page's FerroUI host (../ferroui-host.mjs) runs FerroUI's C ABI in the browser.
+namespace counter
+
+type Msg =
+    Add
+    Reset
+
+(** Hands the next count to the cell below. *)
+effect Keep
+    keep : int => Unit
+
+(** Hands the tags waiting to be answered to the cell below. *)
+effect Queue
+    queue : List<int> => Unit
+
+mut count = 0
+mut pending = []
+
+label n = "Clicked ${n} times"
+
+view n = ferroviews::window ([ferroviews::title "Osprey on FerroUI"], [
+    ferroviews::stackPanel ([ferroviews::spacing 12.0, ferroviews::margin "24"], [
+        ferroviews::textBlock [ferroviews::text (label n)],
+        ferroviews::button ([ferroviews::content "Add one", ferroviews::onClick Add], []),
+        ferroviews::button ([ferroviews::content "Reset", ferroviews::onClick Reset], [])
+    ])
+])
+
+update (msg, n) = match msg
+    Add => satAdd n 1
+    Reset => 0
+
+shown () = match ferroviews::render (view count)
+    Success _ => 0
+    Error _ => 1
+
+// Keeps `next` as the count and draws it.
+kept next =
+    handle Keep
+        keep n => count := n
+    perform Keep.keep next
+    shown ()
+
+// Replaces the tags waiting to be answered with `tags`.
+queued tags =
+    handle Queue
+        queue next => pending := next
+    perform Queue.queue tags
+
+// Tag 0 starts the application; any other tag is the event of an element's attribute.
+answered tag = match tag == 0
+    true => shown ()
+    false => match ferroviews::messageAt (view count, tag)
+        Success msg => kept (update (msg, count))
+        Error _ => 1
+
+// FerroUI's dispatcher only records the tag: a C callback must terminate ([ERR-DEADLINE]) and drawing may not.
+delivered (tag, _sender, _arg) =
+    queued (listConcat pending [tag])
+    0
+
+// The page calls this after each FerroUI callback [FERROUI-WASM]: answers the recorded tags in order, and is the
+// status of the last, 0 when none came.
+osprey_web_dispatch (_ : string) =
+    heard = pending
+    queued []
+    foldList (heard, 0, \(_, tag) => answered tag)
+
+main () = ferroui::run (ferroui::ferro_frame_dispatcher delivered)

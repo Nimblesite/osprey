@@ -1,0 +1,10 @@
+# [FERROUI-WASM] A counter painted by FerroUI in a web page: compiled with --target=wasm32-direct (or in the
+# browser) and run by ../ferroui-host.mjs against FerroUI's browser library (make ferroui-browser).
+[project]
+name = "ferroui-counter"
+source_roots = ["main.ospml", "../../../packages/ferroui/src"]
+default_namespace = "counter"
+entry = "main.ospml"
+
+[modules]
+allow_wildcard_imports = false

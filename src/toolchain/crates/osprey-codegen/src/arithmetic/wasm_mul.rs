@@ -124,13 +124,13 @@ pub(crate) fn emit_sat_i64(
     };
     let (wrapped, ovf) = crate::expr::emit_overflow_arith(cg, op, numeric, left, right)?;
     let wrapped = cg.emit_reg(wrapped);
-    let limit = if !numeric.is_signed() {
-        (if op == "sub" { "0" } else { "-1" }).to_string()
-    } else {
+    let limit = if numeric.is_signed() {
         let negative = cg.emit_reg(format!("icmp slt i64 {sign_of}, 0"));
         cg.emit_reg(format!(
             "select i1 {negative}, i64 -9223372036854775808, i64 9223372036854775807"
         ))
+    } else {
+        (if op == "sub" { "0" } else { "-1" }).to_string()
     };
     Ok(cg.emit_reg(format!("select i1 {ovf}, i64 {limit}, i64 {wrapped}")))
 }

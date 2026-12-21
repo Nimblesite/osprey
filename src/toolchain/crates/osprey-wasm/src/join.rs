@@ -113,8 +113,9 @@ fn context<'a>(
     runtime: &Runtime<'_>,
     map: &[Option<u32>],
     data: &ProgramData,
+    hosted: usize,
 ) -> Joined<Context<'a>> {
-    let kept = u32::try_from(map.iter().flatten().count()).map_err(bad)?;
+    let kept = u32::try_from(map.iter().flatten().count() + hosted).map_err(bad)?;
     let mut functions = HashMap::new();
     for (name, old) in &runtime.functions {
         if let Some(index) = map
@@ -163,6 +164,8 @@ fn context<'a>(
         slots: Slots::new(runtime.table_size()?),
         stack_pointer: STACK_POINTER,
         data_base: u32::try_from(runtime.global_values.len()).map_err(bad)?,
+        program_base: kept,
+        hosted: Vec::new(),
     })
 }
 
@@ -245,19 +248,26 @@ pub(crate) fn join(
     exports: &[crate::Export<'_>],
 ) -> Joined<Vec<u8>> {
     let runtime = Runtime::parse(bytes)?;
+    let hosted = crate::host::hosted(program, externals, &runtime);
+    let allocator = (!hosted.is_empty()).then_some(crate::host::ALLOCATOR);
     let mut roots = Vec::new();
     for name in externals
         .iter()
         .map(String::as_str)
         .chain(exports.iter().map(|export| export.symbol))
         .chain([RUNTIME_START, ALLOCATE])
+        .chain(allocator)
     {
         roots.extend(runtime.functions.get(name));
     }
     let map = runtime.reachable(&roots)?;
+    let imports = runtime.imports.len();
+    let first_host = u32::try_from(map.iter().take(imports).flatten().count()).map_err(bad)?;
+    let map = crate::host::make_room(map, imports, hosted.len());
     let layout = Layout::new(&program.types);
     let data = ProgramData::build(&program.globals, &layout)?;
-    let mut cx = context(program, &runtime, &map, &data)?;
+    let mut cx = context(program, &runtime, &map, &data, hosted.len())?;
+    crate::host::register(&mut cx, &hosted, first_host)?;
     let mut types = Vec::new();
     let mut bodies = Vec::new();
     for function in &program.functions {
@@ -344,6 +354,10 @@ impl Assembly<'_, '_> {
                 let _ = imports.import(import.module, import.name, ty);
             }
         }
+        for (name, ty) in &self.cx.hosted {
+            let ty = wasm_encoder::EntityType::Function(*ty);
+            let _ = imports.import(crate::host::MODULE, name, ty);
+        }
         let _ = self.module.section(&imports);
     }
 
@@ -403,14 +417,23 @@ impl Assembly<'_, '_> {
     }
 
     fn export_section(&mut self, exposed: &[crate::Export<'_>]) -> Joined<()> {
-        let kept = u32::try_from(self.map.iter().flatten().count()).map_err(bad)?;
-        let start = kept + u32::try_from(self.bodies.len()).map_err(bad)? - 1;
+        let start = self.cx.program_base + u32::try_from(self.bodies.len()).map_err(bad)? - 1;
         let mut exports = ExportSection::new();
         let _ = exports.export("memory", ExportKind::Memory, 0);
         let _ = exports.export(RUNTIME_START, ExportKind::Func, start);
         for export in exposed {
             let function = self.cx.function(export.symbol)?;
             let _ = exports.export(export.name, ExportKind::Func, function.index);
+        }
+        if !self.cx.hosted.is_empty() {
+            let _ = exports.export(crate::host::TABLE, ExportKind::Table, 0);
+            if !exposed
+                .iter()
+                .any(|export| export.name == crate::host::ALLOCATOR)
+            {
+                let allocator = self.cx.function(crate::host::ALLOCATOR)?;
+                let _ = exports.export(crate::host::ALLOCATOR, ExportKind::Func, allocator.index);
+            }
         }
         let _ = self.module.section(&exports);
         Ok(())

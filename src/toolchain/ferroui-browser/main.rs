@@ -45,3 +45,11 @@ pub fn osprey_ferroui_free(at: u32, size: u32) {
         unsafe { dealloc(at as *mut u8, layout) };
     }
 }
+
+/// FerroUI's function table, through which it calls a function pointer: the page adds the program's
+/// callbacks to it. Emscripten publishes only wasm-bindgen exports, and wasm-bindgen's own table holds
+/// JavaScript values, not functions.
+#[wasm_bindgen]
+pub fn osprey_ferroui_table() -> JsValue {
+    wasm_bindgen::function_table()
+}

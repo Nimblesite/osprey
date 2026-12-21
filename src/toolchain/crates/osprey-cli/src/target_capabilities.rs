@@ -267,6 +267,8 @@ impl AstVisitor for Capabilities<'_> {
         if let Stmt::Extern { name, .. } = statement
             && !self.target.has(capability::FOREIGN_CALLS)
             && !osprey_codegen::wasm_abi::is_web_import(name)
+            && !(self.target.has(capability::FERROUI_IMPORTS)
+                && osprey_wasm::is_ferroui_extern(name))
             && !osprey_codegen::wasm_abi::is_wasi_libc_import(name)
             && !crate::wasm::HOST_IMPORTS.contains(&name.as_str())
         {
