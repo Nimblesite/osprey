@@ -81,28 +81,6 @@ impl Analyzer<'_> {
         self.lambda_body_model(function.body, &function.scope, &mut env)
     }
 
-    /// After the complete effect walk, a known ordinary call has already modeled
-    /// every argument; its proven primitive result contains no callable payload.
-    pub(super) fn known_scalar_call_value(
-        &self,
-        expression: &Expr,
-        scope: &[String],
-        env: &CallableEnv,
-    ) -> Option<Value> {
-        let function = match expression {
-            Expr::Call { function, .. } => function.as_ref(),
-            _ => return None,
-        };
-        match function {
-            Expr::Identifier(_) | Expr::Path(_) | Expr::Lambda { .. } => {}
-            _ => return None,
-        }
-        let value = self.scalar_shape(expression)?;
-        let callee = self.callable(function, scope, env);
-        matches!(callee, Some(Callable::Known(_)))
-            .then(|| self.typed_value(expression, value, None))
-    }
-
     pub(super) fn returned_value(
         &self,
         expression: &Expr,
@@ -141,13 +119,27 @@ impl Analyzer<'_> {
             });
             return (self.finish_expression_summary(body, summary), returned);
         }
+        if let Expr::Match { value, arms } = body
+            && self.scalar_shape(body).is_none()
+        {
+            let mut summary = self.expression(value, scope, env);
+            let mut merged = None;
+            for (arm, mut local) in self.arm_environments(value, arms, scope, env) {
+                let (arm_summary, arm_value) = self.lambda_body_model(&arm.body, scope, &mut local);
+                summary.union(arm_summary);
+                super::merge_optional_value(
+                    &mut merged,
+                    arm_value.unwrap_or_else(Value::unknown_value),
+                );
+            }
+            let returned = self.value_with_raw(body, env, || merged);
+            return (self.finish_expression_summary(body, summary), returned);
+        }
         if let Some((summary, returned)) = self.known_call_model(body, scope, env) {
             return (summary, Some(returned));
         }
         let summary = self.expression(body, scope, env);
-        let returned = self
-            .known_scalar_call_value(body, scope, env)
-            .or_else(|| self.returned_value(body, scope, env));
+        let returned = self.returned_value(body, scope, env);
         (summary, returned)
     }
 

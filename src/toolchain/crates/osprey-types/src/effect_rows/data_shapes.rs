@@ -17,6 +17,7 @@ use crate::ty::{names, Type};
 #[derive(Clone, Default)]
 pub(crate) struct DataTypes {
     fields: HashMap<String, BTreeSet<String>>,
+    generic_fields: HashMap<String, (usize, BTreeSet<String>)>,
     declared: BTreeSet<String>,
 }
 
@@ -32,25 +33,37 @@ impl DataTypes {
 
 /// Every declared type no value of which can hold a function, mapped to its
 /// field names (none for a union, whose values have no fields of their own).
-/// A generic type is never included: its parameter may be a function. A
-/// recursive type is included unless some field reaches a function, so this
-/// is the greatest set closed under "every field is function-free".
+/// Generic types are tracked parametrically by arity: an instantiation is
+/// function-free iff every type argument is itself function-free. A recursive
+/// type is included unless some field reaches a function, so this is the
+/// greatest set closed under "every field is function-free".
 pub(crate) fn data_types(ctors: &HashMap<String, CtorInfo>) -> DataTypes {
     let owners = owners(ctors);
     let declared = owners.keys().cloned().collect();
     let data = closed_owners(&owners, &declared);
-    let fields = owners
-        .into_iter()
-        .filter(|(name, _)| data.contains(name))
-        .map(|(name, owner)| (name, owner.field_names))
-        .collect();
-    DataTypes { fields, declared }
+    let mut fields = HashMap::new();
+    let mut generic_fields = HashMap::new();
+    for (name, owner) in owners {
+        if !data.contains(&name) {
+            continue;
+        }
+        if owner.arity == 0 {
+            drop(fields.insert(name, owner.field_names));
+        } else {
+            drop(generic_fields.insert(name, (owner.arity, owner.field_names)));
+        }
+    }
+    DataTypes {
+        fields,
+        generic_fields,
+        declared,
+    }
 }
 
 fn candidates(owners: &HashMap<String, Owner>) -> BTreeSet<&str> {
     owners
         .iter()
-        .filter(|(_, owner)| !owner.generic)
+        .filter(|(_, owner)| !owner.inconsistent_arity)
         .map(|(name, _)| name.as_str())
         .collect()
 }
@@ -77,23 +90,44 @@ fn closed_subset<'a>(
         .filter(|name| {
             owners
                 .get(*name)
-                .is_some_and(|owner| owner.closed(data, declared))
+                .is_some_and(|owner| owner.closed(owners, data, declared))
         })
         .collect()
+}
+
+/// Resolution of a named type constructor during [`function_free`].
+enum KnownArity {
+    /// Declared and parametrically function-free with this exact type-arg count.
+    Closed(usize),
+    /// Declared, but may hold a function (cannot fall back to a builtin).
+    Opaque,
+    /// Not declared in the program; fall back to [`builtin_data`].
+    Undeclared,
 }
 
 /// The shape of a value of type `ty` when that type can never hold a
 /// function, given the declared [`data_types`]; `None` otherwise.
 pub(super) fn data_shape(ty: &Type, data: &DataTypes) -> Option<Value> {
     let known = |name: &str| {
-        data.declared
-            .contains(name)
-            .then(|| data.fields.contains_key(name))
+        if !data.declared.contains(name) {
+            KnownArity::Undeclared
+        } else if data.fields.contains_key(name) {
+            KnownArity::Closed(0)
+        } else if let Some((arity, _)) = data.generic_fields.get(name) {
+            KnownArity::Closed(*arity)
+        } else {
+            KnownArity::Opaque
+        }
     };
     let field_names = match ty {
-        _ if !function_free(ty, &known) => return None,
+        _ if !function_free(ty, &known, None) => return None,
         Type::Record { fields, .. } => fields.keys().cloned().collect(),
-        Type::Con { name, .. } => data.fields.get(name).cloned().unwrap_or_default(),
+        Type::Con { name, .. } => data
+            .fields
+            .get(name)
+            .or_else(|| data.generic_fields.get(name).map(|(_, fields)| fields))
+            .cloned()
+            .unwrap_or_default(),
         _ => BTreeSet::new(),
     };
     Some(Value {
@@ -103,31 +137,64 @@ pub(super) fn data_shape(ty: &Type, data: &DataTypes) -> Option<Value> {
 }
 
 /// One declared type: every field type of every constructor, the field names
-/// of a record, and whether any constructor takes type parameters.
+/// of a record, and its type-parameter arity.
 #[derive(Default)]
 struct Owner {
     fields: Vec<Type>,
     field_names: BTreeSet<String>,
-    generic: bool,
+    arity: usize,
+    seen_ctor: bool,
+    inconsistent_arity: bool,
 }
 
 impl Owner {
-    fn closed(&self, data: &BTreeSet<&str>, declared: &BTreeSet<String>) -> bool {
-        let known = |name: &str| declared.contains(name).then(|| data.contains(name));
-        self.fields.iter().all(|ty| function_free(ty, &known))
+    fn closed(
+        &self,
+        owners: &HashMap<String, Owner>,
+        data: &BTreeSet<&str>,
+        declared: &BTreeSet<String>,
+    ) -> bool {
+        let known = |name: &str| {
+            if !declared.contains(name) {
+                KnownArity::Undeclared
+            } else if data.contains(name) {
+                owners
+                    .get(name)
+                    .map_or(KnownArity::Opaque, |owner| KnownArity::Closed(owner.arity))
+            } else {
+                KnownArity::Opaque
+            }
+        };
+        let bound_vars = u32::try_from(self.arity).ok();
+        self.fields
+            .iter()
+            .all(|ty| function_free(ty, &known, bound_vars))
     }
 }
 
 fn owners(ctors: &HashMap<String, CtorInfo>) -> HashMap<String, Owner> {
     let mut owners: HashMap<String, Owner> = HashMap::new();
-    let unbound = HashMap::new();
     for info in ctors.values() {
         let owner = owners.entry(info.owner.clone()).or_default();
-        owner.generic |= !info.type_params.is_empty();
+        if owner.seen_ctor && owner.arity != info.type_params.len() {
+            owner.inconsistent_arity = true;
+        }
+        owner.seen_ctor = true;
+        owner.arity = info.type_params.len();
+        let params: HashMap<String, Type> = info
+            .type_params
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, param)| {
+                u32::try_from(idx)
+                    .ok()
+                    .map(|id| (param.clone(), Type::Var(id)))
+            })
+            .collect();
         for (name, written) in &info.fields {
             owner
                 .fields
-                .push(crate::convert::type_name_to_type(written, &unbound));
+                .push(crate::convert::type_name_to_type(written, &params));
             if info.owner_is_record {
                 let _ = owner.field_names.insert(name.clone());
             }
@@ -138,23 +205,38 @@ fn owners(ctors: &HashMap<String, CtorInfo>) -> HashMap<String, Owner> {
 
 /// Whether no value of `ty` can hold a function, a fiber, a channel, an
 /// iterator or an `any`, reading a named type through `known`.
-fn function_free(ty: &Type, known: &impl Fn(&str) -> Option<bool>) -> bool {
+/// When `bound_vars` is `Some(arity)`, `Type::Var(id)` with `id < arity`
+/// stands for the enclosing declaration's own type parameter, which every
+/// instantiation checks concretely.
+fn function_free(ty: &Type, known: &impl Fn(&str) -> KnownArity, bound_vars: Option<u32>) -> bool {
     match ty {
-        Type::Con { name, args } => constructor_free(name, args, known),
-        Type::Record { fields, .. } => fields.values().all(|field| function_free(field, known)),
-        Type::Union { variants, .. } => {
-            variants.iter().all(|variant| function_free(variant, known))
-        }
-        Type::Fun { .. } | Type::Var(_) => false,
+        Type::Con { name, args } => constructor_free(name, args, known, bound_vars),
+        Type::Record { fields, .. } => fields
+            .values()
+            .all(|field| function_free(field, known, bound_vars)),
+        Type::Union { variants, .. } => variants
+            .iter()
+            .all(|variant| function_free(variant, known, bound_vars)),
+        Type::Var(id) => bound_vars.is_some_and(|arity| *id < arity),
+        Type::Fun { .. } => false,
     }
 }
 
-fn constructor_free(name: &str, args: &[Type], known: &impl Fn(&str) -> Option<bool>) -> bool {
-    known(name).map_or_else(|| builtin_data(name), |closed| args.is_empty() && closed)
-        && args.iter().all(|arg| function_free(arg, known))
+fn constructor_free(
+    name: &str,
+    args: &[Type],
+    known: &impl Fn(&str) -> KnownArity,
+    bound_vars: Option<u32>,
+) -> bool {
+    let head_free = match known(name) {
+        KnownArity::Closed(arity) => args.len() == arity,
+        KnownArity::Opaque => false,
+        KnownArity::Undeclared => builtin_data(name, args.len()),
+    };
+    head_free && args.iter().all(|arg| function_free(arg, known, bound_vars))
 }
 
-fn builtin_data(name: &str) -> bool {
+fn builtin_data(name: &str, arity: usize) -> bool {
     crate::numeric::Numeric::of_name(name).is_some()
         || matches!(
             name,
@@ -166,6 +248,7 @@ fn builtin_data(name: &str) -> bool {
                 | names::MAP
                 | names::RESULT
         )
+        || (name == names::OPTION && arity == 1)
 }
 
 #[cfg(test)]

@@ -240,7 +240,78 @@ pub(super) fn terminal_callable(callable: Callable, deferred: &mut Summary) -> C
     }
 }
 
+fn summary_has_open_parameter(summary: &Summary, minimum_level: usize) -> bool {
+    summary.parameter_uses.iter().any(|use_| {
+        use_.level >= minimum_level
+            || projection_has_open_parameter(&use_.projection, minimum_level)
+            || use_
+                .arguments
+                .positional
+                .iter()
+                .chain(use_.arguments.named.iter().map(|(_, value)| value))
+                .flatten()
+                .any(|value| has_open_parameter(value, minimum_level))
+    })
+}
+
+fn projection_has_open_parameter(projection: &[Projection], minimum_level: usize) -> bool {
+    projection.iter().any(|part| match part {
+        Projection::Method(method) => {
+            has_open_parameter(&method.fallback, minimum_level)
+                || method
+                    .arguments
+                    .iter()
+                    .chain(method.named.iter().map(|(_, value)| value))
+                    .flatten()
+                    .any(|value| has_open_parameter(value, minimum_level))
+        }
+        Projection::Returned(arguments) => arguments
+            .positional
+            .iter()
+            .chain(arguments.named.iter().map(|(_, value)| value))
+            .flatten()
+            .any(|value| has_open_parameter(value, minimum_level)),
+        Projection::Handled(answers) => answers
+            .values()
+            .any(|value| has_open_parameter(value, minimum_level)),
+        _ => false,
+    })
+}
+
+fn callable_has_open_parameter(callable: &Callable, minimum_level: usize) -> bool {
+    match callable {
+        Callable::Alternatives(choices) => choices
+            .iter()
+            .any(|choice| callable_has_open_parameter(choice, minimum_level)),
+        Callable::Parameter {
+            level, projection, ..
+        } => *level >= minimum_level || projection_has_open_parameter(projection, minimum_level),
+        Callable::Known(known) => {
+            summary_has_open_parameter(&known.summary, minimum_level + 1)
+                || known
+                    .returned
+                    .as_deref()
+                    .is_some_and(|value| has_open_parameter(value, minimum_level + 1))
+        }
+        Callable::Unknown => false,
+    }
+}
+
+pub(super) fn has_open_parameter(value: &Value, minimum_level: usize) -> bool {
+    value
+        .callable
+        .as_ref()
+        .is_some_and(|callable| callable_has_open_parameter(callable, minimum_level))
+        || summary_has_open_parameter(&value.deferred, minimum_level)
+        || value
+            .nested()
+            .any(|nested| has_open_parameter(nested, minimum_level))
+}
+
 pub(super) fn shift_summary_from(summary: &mut Summary, amount: usize, minimum_level: usize) {
+    if summary.parameter_uses.is_empty() {
+        return;
+    }
     summary.parameter_uses = std::mem::take(&mut summary.parameter_uses)
         .into_iter()
         .map(|mut use_| {

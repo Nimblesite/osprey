@@ -317,6 +317,19 @@ impl Analyzer<'_> {
         self.project_bound_return(returned, &values)
     }
 
+    /// Invoke `callee`, evaluating its call-site argument provenance only when
+    /// the callee can actually inspect an argument.
+    pub(super) fn invoke_lazy_arguments(
+        &self,
+        callee: Callable,
+        arguments: impl FnOnce() -> CallArguments,
+    ) -> Summary {
+        match callee {
+            Callable::Known(known) if known.summary.parameter_uses.is_empty() => known.summary,
+            callee => self.invoke_with_arguments(callee, arguments()),
+        }
+    }
+
     pub(super) fn invoke_with_values(
         &self,
         callee: Callable,

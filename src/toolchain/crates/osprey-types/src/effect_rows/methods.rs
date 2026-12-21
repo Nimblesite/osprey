@@ -45,10 +45,10 @@ impl Analyzer<'_> {
                 let projected = self.owned_field_value(&owner, field, projected);
                 let callee = projected.as_ref().and_then(|value| value.callable.clone());
                 if let Some(callee) = callee {
-                    let arguments = self
-                        .call_arguments(ExprArgs::new(parts.arguments), parts.named, scope, env)
-                        .in_written_order();
-                    out.union(self.invoke_with_arguments(callee, arguments));
+                    out.union(self.invoke_lazy_arguments(callee, || {
+                        self.call_arguments(ExprArgs::new(parts.arguments), parts.named, scope, env)
+                            .in_written_order()
+                    }));
                 } else if projected.is_none() || self.may_be_callable_field(parts.target, field) {
                     out.unresolved_dynamic_call = true;
                 }
@@ -171,10 +171,16 @@ impl Analyzer<'_> {
                     .value(parts.target, scope, env)
                     .and_then(|value| project_field(value, field))
                     .and_then(|value| value.callable);
-                let arguments = self
-                    .call_arguments(ExprArgs::new(parts.arguments), parts.named, scope, env)
-                    .in_written_order();
-                self.called_value(callee, arguments)
+                if matches!(callee, None | Some(super::Callable::Unknown))
+                    || matches!(&callee, Some(super::Callable::Known(known)) if known.returned.is_none())
+                {
+                    Some(Value::unknown_value())
+                } else {
+                    let arguments = self
+                        .call_arguments(ExprArgs::new(parts.arguments), parts.named, scope, env)
+                        .in_written_order();
+                    self.called_value(callee, arguments)
+                }
             }
             Some(crate::methods::Target::Deferred(field)) => self
                 .deferred_method(parts, field, scope, env)

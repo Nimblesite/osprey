@@ -173,10 +173,17 @@ impl Analyzer<'_> {
         scope: &[String],
         env: &CallableEnv,
     ) -> Option<(Summary, Value)> {
-        let (mut summary, arguments) = self.source_call_models(source, scope, env);
         let Callable::Known(known) = self.callable(source.function, scope, env)? else {
             return None;
         };
+        if known.summary.parameter_uses.is_empty()
+            && let Some(scalar) = self.scalar_shape(expression)
+        {
+            let mut summary = self.call_children(source, scope, env);
+            summary.union(known.summary);
+            return self.finish_call_model(expression, summary, Some(scalar), env);
+        }
+        let (mut summary, arguments) = self.source_call_models(source, scope, env);
         let (called, returned) = self.model_known_call(*known, &arguments);
         summary.union(called);
         self.finish_call_model(expression, summary, returned, env)
@@ -225,9 +232,9 @@ impl Analyzer<'_> {
             ));
         }
         if let Some(callee) = self.call_effects_callable(function, scope, env) {
-            let arguments =
-                self.callsite_arguments(function, arguments, named_arguments, scope, env);
-            out.union(self.invoke_with_arguments(callee, arguments));
+            out.union(self.invoke_lazy_arguments(callee, || {
+                self.callsite_arguments(function, arguments, named_arguments, scope, env)
+            }));
         } else if !statically_named_callee(function, env)
             && self.may_be_callable(function)
             && !env.deferred_arm_parameter(function)

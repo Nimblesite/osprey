@@ -147,9 +147,9 @@ fn scope_program(unrelated: usize, aliased: bool) -> String {
         .collect::<Vec<_>>()
         .concat();
     let alias = if aliased {
-        "fn idle(x) = x\nmut held = idle(make())\nfn main() = held() + make()()\n"
+        "fn idle(x) = x\nmut held = idle(make())\nfn main() = held()\n"
     } else {
-        "fn idle(x) = x\nfn main() = make()() + make()()\n"
+        "fn idle(x) = x\nfn main() = make()()\n"
     };
     format!(
         "effect Alarm {{ring:fn()->int}}\nfn make() = f0()\nfn f0() = f1()\nfn f1() = f2()\nfn f2() = fn() => perform Alarm.ring()\n{alias}{pure}"
@@ -186,4 +186,27 @@ fn a_changed_file_scope_entry_re_models_only_its_readers() {
         small, large,
         "the alias's extra models must not grow with unrelated functions"
     );
+}
+
+#[test]
+fn lambdas_do_not_record_reads_for_unrelated_file_scope_bindings() {
+    with_program(&scope_program(4, true), |index, statements| {
+        let instances = Instances::default();
+        let state = model(index, &instances, statements, worklist_pass);
+        let file_scope = file_scope_env(index, &instances, statements, &state.0, &state.1);
+        let analyzer = context(index, &instances, &state, file_scope);
+        let scope_reads = function_scope_reads(&analyzer);
+        assert!(
+            scope_reads
+                .get(function_id(index, "main"))
+                .is_some_and(|read| read.contains("held")),
+            "main reads held: {scope_reads:?}"
+        );
+        assert!(
+            !scope_reads
+                .get(function_id(index, "f2"))
+                .is_some_and(|read| read.contains("held")),
+            "lambda body f2 must not record a spurious scope read of unrelated held: {scope_reads:?}"
+        );
+    });
 }

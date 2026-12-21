@@ -60,8 +60,7 @@ impl CallableEnv {
         // `resume` is illegal in a lambda body, and the body's value model
         // belongs to the enclosing level, so none survives the boundary.
         env.resume_result = None;
-        env.values
-            .map_values(|value| shift_value_levels(value, 1, 0));
+        env.values.shift_levels(1);
         for value in env.channel_payloads.values_mut() {
             shift_value_levels(value, 1, 0);
         }

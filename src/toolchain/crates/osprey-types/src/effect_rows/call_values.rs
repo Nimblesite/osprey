@@ -43,8 +43,17 @@ impl Analyzer<'_> {
         // Preserve each application in a curried spine: its result can be a
         // returned closure or aggregate with different effects from its maker.
         let resolved = self.callable(function, scope, env);
+        let Some(
+            callee @ (Callable::Known(_) | Callable::Parameter { .. } | Callable::Alternatives(_)),
+        ) = resolved
+        else {
+            return Some(Value::unknown_value());
+        };
+        if matches!(&callee, Callable::Known(known) if known.returned.is_none()) {
+            return Some(Value::unknown_value());
+        }
         let arguments = self.callsite_arguments(function, arguments, named_arguments, scope, env);
-        self.called_value(resolved, arguments)
+        self.called_value(Some(callee), arguments)
             .map(|value| Self::resolve_handled_value(value, &env.handler_returns))
     }
 
