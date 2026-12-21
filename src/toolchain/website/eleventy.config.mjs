@@ -5,6 +5,7 @@
 // `year` shortcode — so this config must NOT re-register those. We add only
 // what is Osprey-specific: the Prism grammar for `.osp`, a transform that
 // highlights raw `language-osprey` blocks, and the playground shortcodes.
+import { existsSync } from "node:fs";
 import techdoc from "eleventy-plugin-techdoc";
 import Prism from "prismjs";
 import "prismjs/components/prism-python.js";
@@ -341,9 +342,12 @@ export default function (eleventyConfig) {
     "build/ferroui-abi.json",
     "build/osprey-browser.wasm",
     "build/osprey_runtime_wasm_arc.wasm",
-    "build/flutter-counter.json",
   ]) {
     eleventyConfig.addPassthroughCopy({ [`../../osprey/examples/wasm/${name}`]: `wasm/${name}` });
+  }
+  for (const name of ["build/flutter-counter.json", "build/ferroui"]) {
+    const source = `../../osprey/examples/wasm/${name}`;
+    if (existsSync(source)) eleventyConfig.addPassthroughCopy({ [source]: `wasm/${name}` });
   }
   eleventyConfig.addPassthroughCopy({ "../../osprey/examples/wasm/studio.osp": "wasm/studio.osp" });
   eleventyConfig.addPassthroughCopy({ "../../osprey/examples/wasm/studio.ospml": "wasm/studio.ospml" });

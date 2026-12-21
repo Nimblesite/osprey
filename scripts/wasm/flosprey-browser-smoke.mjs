@@ -1,4 +1,4 @@
-// Live acceptance test using the Dart Counter and @osprey/flutter sources.
+// Live acceptance test using the Dart Counter and the Flosprey port of Flutter.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -80,4 +80,4 @@ const after = frame(true, 344, 728);
 assert.ok(after.includes('1'), JSON.stringify(after));
 assert.ok(frame(false, 0, 0).includes('1'), 'the next frame retains the new count');
 await writeFile(join(build, 'flutter-counter.json'), JSON.stringify([manifest, files]));
-console.log(`Compiled the Dart Flutter Counter to ${wasm.length} bytes. A tap changed the rendered count from 0 to 1.`);
+console.log(`Compiled the Flosprey Dart Counter to ${wasm.length} bytes. A tap changed the rendered count from 0 to 1.`);

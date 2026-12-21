@@ -33,8 +33,8 @@ and may read virtual files supplied by their browser host.
 
 `make -C src/toolchain/website wasm-browser-compiler` rebuilds the compiler and runtime and checks both
 flavors using the same browser host as the worker.
-`make -C src/toolchain/website wasm-flutter-counter` exercises the Dart Counter app
-with the Osprey Flutter package and checks that a tap changes the displayed count.
+`make -C src/toolchain/website wasm-flosprey-counter` exercises the Dart Counter app
+with the Flosprey port of Flutter and checks that a tap changes the displayed count.
 
 ## Target Triple [WASM-TARGET-TRIPLE]
 
@@ -86,7 +86,7 @@ compiler-rt archive.
 
 ## Direct emitter [WASM-TARGET-DIRECT]
 
-Status: specified, not built ([the targets plan](../../plans/targets/compile-targets-and-code-generation.md#direct-wasm-target-wasm-target-direct)). The choice is argued in [WASM-TARGET-DIRECT-WHY](#why-direct-wasm-wasm-target-direct-why).
+Remaining work is tracked in the [targets plan](../../plans/targets/compile-targets-and-code-generation.md#direct-wasm-target-wasm-target-direct).
 
 `--target=wasm32-direct` produces the same kind of module as `wasm32` with no LLVM, clang, `wasm-ld` or WASI sysroot on the machine. It is a second target beside `wasm32`, not a replacement: the two rows of the target table ([TARGET-MODEL](Targets.md#target-description-target-model)) differ only in emitter and steps.
 
@@ -96,7 +96,7 @@ Status: specified, not built ([the targets plan](../../plans/targets/compile-tar
 - `[WASM-TARGET-DIRECT-BOUNDARY]` **Unit boundary** ([TARGET-EMIT-BOUNDARY](Targets.md#emitter-contract-target-emit)). `int` is `i64` and `float` is `f64`. A heap value is an `i32` address in linear memory, zero-extended where the runtime's signature carries it as a 64-bit integer ([WASM-TARGET-IR](#target-neutral-llvm-ir-wasm-target-ir)). A call into the runtime follows the [C ABI for WebAssembly](https://github.com/WebAssembly/tool-conventions/blob/main/BasicCABI.md) that clang compiled the runtime to. Heap layouts are those of the lowered program at 32 pointer bits, which are the layouts the runtime reads.
 - `[WASM-TARGET-DIRECT-RUNTIME]` **Runtime.** The runtime is the same C sources as `wasm32` uses, compiled and linked with wasi-libc once per memory backend when Osprey is released, and shipped with the compiler. Its content hash is part of every cache key. Nothing compiled is committed ([REPO-NO-ARTIFACTS]).
 - `[WASM-TARGET-DIRECT-JOIN]` **One module.** The compiler joins the program and the shipped runtime itself. The result is one WASI command module with the imports and exports `wasm32` gives ([WASM-ENTRY](#wasi-entry-point-wasm-entry), [WASM-WEB-ABI](#browser-host-abi-wasm-web-abi)). It keeps only the runtime functions the program reaches, whether or not `wasm-opt` runs, so a program that does not use the browser bridge has no `osprey_web` imports. Two modules joined at instantiation are not a `--compile` output: no plain WASI host runs them.
-- `[WASM-TARGET-DIRECT-INTERIM]` **Interim input.** Until the lowered program exists, the emitter (`src/toolchain/crates/osprey-wasm`) reads the IR text `wasm32` prints and rebuilds structure from it: `[WASM-TARGET-DIRECT-FLOW]` turns each function's control-flow graph into `block`, `loop` and `if` from its dominator tree, with no dispatch loop (Ramsey, "Beyond Relooper", ICFP 2022); a loop with two entries is a compiler error. `[WASM-TARGET-DIRECT-PASSES]` runs before writing: functions of at most 16 instructions are inlined, constants are folded and the branches they settle are removed, a function that ends by calling itself becomes a loop, functions `main` cannot reach are dropped, and a scalar slot whose address never escapes is a wasm local, not memory. Signed division by a power of two is a shift. These passes go when the lowered program carries the same facts.
+- `[WASM-TARGET-DIRECT-INTERIM]` **Interim input.** Until the lowered program exists, the emitter (`src/toolchain/crates/osprey-wasm`) reads the IR text `wasm32` prints and rebuilds structure from it: `[WASM-TARGET-DIRECT-FLOW]` turns each function's control-flow graph into `block`, `loop` and `if` from its dominator tree, with no dispatch loop (Ramsey, "Beyond Relooper", ICFP 2022); a loop with two entries is a compiler error. `[WASM-TARGET-DIRECT-PASSES]` runs before writing: functions of at most 16 instructions are inlined, constants are folded and the branches they settle are removed, a function that ends by calling itself becomes a loop, functions unreachable from the entry point, globals, and exports are dropped, and a scalar slot whose address never escapes is a wasm local, not memory. Signed division by a power of two is a shift. These passes go when the lowered program carries the same facts.
 - `[WASM-TARGET-DIRECT-VALID]` **Validation.** The compiler validates every module in process before it writes it. An invalid module is a compiler error that names the unit, never a file. Output hooks are checked by the same validator ([TARGET-HOOK-CHECK](Targets.md#output-hooks-target-hook)).
 - `[WASM-TARGET-DIRECT-TEXT]` **Text form.** `--wat` prints the module as WebAssembly text. `--llvm` is an error on this target ([TARGET-MODEL-TEXT](Targets.md#target-description-target-model)).
 - `[WASM-TARGET-DIRECT-NAMES]` **Origins.** The module's name section gives every function its Osprey name, so a trap names Osprey code. The emitter's map ([TARGET-EMIT-MAP](Targets.md#emitter-contract-target-emit)) gives each code offset its origin. `--debug` stays rejected ([DebugArtifacts](DebugArtifacts.md)).
