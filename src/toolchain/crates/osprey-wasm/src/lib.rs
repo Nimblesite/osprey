@@ -11,6 +11,7 @@ mod fold;
 mod host;
 mod ir;
 mod join;
+mod locals;
 mod layout;
 mod lex;
 mod locals;
