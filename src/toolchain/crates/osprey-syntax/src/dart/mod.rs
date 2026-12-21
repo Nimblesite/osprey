@@ -47,6 +47,7 @@ pub(super) fn synthetic_named(name: impl Into<String>) -> osprey_ast::TypeExpr {
     synthetic_type(osprey_ast::TypeExpr::named(name))
 }
 mod forwarding_factory;
+mod kept_cells;
 mod late_fields;
 mod lazy_cells;
 mod library_parts;
