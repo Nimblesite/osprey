@@ -132,7 +132,7 @@ fn memory_intrinsics_and_calls_cover_their_widths_and_calling_forms() {
         "%slot = alloca i32\n  store i32 %a, ptr %slot\n  %v = load i32, ptr %slot\n  %q = getelementptr [4 x i64], ptr null, i32 0, i64 %b\n  %r = getelementptr {i32, i64}, ptr null, i32 0, i32 1\n  %s = getelementptr i32, ptr null, i32 2\n  store i32 7, ptr null\n  call void @llvm.memcpy.p0.p0.i64(ptr null, ptr null, i64 %b)\n  call void @llvm.memset.p0.i64(ptr null, i8 0, i64 %b)",
         "%x0 = call {i32, i1} @llvm.sadd.with.overflow.i32(i32 %a, i32 %a)\n  %x1 = extractvalue i32 %x0, 0\n  %x2 = call {i64, i1} @llvm.ssub.with.overflow.i64(i64 %b, i64 %b)\n  %x3 = call {i8, i1} @llvm.smul.with.overflow.i8(i8 2, i8 3)\n  %x4 = call {i32, i1} @llvm.uadd.with.overflow.i32(i32 %a, i32 %a)\n  %x5 = call {i64, i1} @llvm.usub.with.overflow.i64(i64 %b, i64 %b)\n  %x6 = call {i8, i1} @llvm.umul.with.overflow.i8(i8 2, i8 3)",
         "%x0 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %b, i64 %b)\n  %x1 = call {i32, i1} @llvm.ssub.with.overflow.i32(i32 %a, i32 %a)\n  %x2 = call {i64, i1} @llvm.smul.with.overflow.i64(i64 %b, i64 %b)\n  %x3 = call {i64, i1} @llvm.uadd.with.overflow.i64(i64 %b, i64 %b)\n  %x4 = call {i32, i1} @llvm.usub.with.overflow.i32(i32 %a, i32 %a)\n  %x5 = call {i64, i1} @llvm.umul.with.overflow.i64(i64 %b, i64 %b)",
-        "%x0 = call i8 @llvm.sadd.sat.i8(i8 2, i8 3)\n  %x1 = call i64 @llvm.ssub.sat.i64(i64 %b, i64 %b)\n  %x2 = call i32 @llvm.uadd.sat.i32(i32 %a, i32 %a)\n  %x3 = call i64 @llvm.usub.sat.i64(i64 %b, i64 %b)",
+        "%x0 = call i8 @llvm.sadd.sat.i8(i8 2, i8 3)\n  %x1 = call i64 @llvm.ssub.sat.i64(i64 %b, i64 %b)\n  %x2 = call i32 @llvm.uadd.sat.i32(i32 %a, i32 %a)\n  %x3 = call i64 @llvm.usub.sat.i64(i64 %b, i64 %b)\n  %m0 = call i32 @llvm.smin.i32(i32 %a, i32 1)\n  %m1 = call i64 @llvm.smax.i64(i64 %b, i64 2)\n  %m2 = call i32 @llvm.umin.i32(i32 %a, i32 3)\n  %m3 = call i64 @llvm.umax.i64(i64 %b, i64 4)",
         "%x0 = call double @llvm.sqrt.f64(double %d)\n  %x1 = call double @llvm.fabs.f64(double %d)\n  %x2 = call double @llvm.floor.f64(double %d)\n  %x3 = call double @llvm.ceil.f64(double %d)\n  %x4 = call double @llvm.trunc.f64(double %d)\n  %x5 = call double @llvm.rint.f64(double %d)\n  %x6 = call double @llvm.nearbyint.f64(double %d)\n  %x7 = call double @llvm.roundeven.f64(double %d)\n  %x8 = call double @llvm.copysign.f64(double %d, double %d)\n  %x9 = call double @llvm.minnum.f64(double %d, double %d)\n  %x10 = call double @llvm.maxnum.f64(double %d, double %d)",
         "%x0 = call float @llvm.sqrt.f32(float %f)\n  %x1 = call float @llvm.fabs.f32(float %f)\n  %x2 = call float @llvm.floor.f32(float %f)\n  %x3 = call float @llvm.ceil.f32(float %f)\n  %x4 = call float @llvm.trunc.f32(float %f)\n  %x5 = call float @llvm.rint.f32(float %f)\n  %x6 = call float @llvm.nearbyint.f32(float %f)\n  %x7 = call float @llvm.roundeven.f32(float %f)\n  %x8 = call float @llvm.copysign.f32(float %f, float %f)\n  %x9 = call float @llvm.minnum.f32(float %f, float %f)\n  %x10 = call float @llvm.maxnum.f32(float %f, float %f)",
         "%x0 = call double @llvm.pow.f64(double %d, double %d)\n  %x1 = call double @llvm.exp.f64(double %d)\n  %x2 = call double @llvm.exp2.f64(double %d)\n  %x3 = call double @llvm.log.f64(double %d)\n  %x4 = call double @llvm.log2.f64(double %d)\n  %x5 = call double @llvm.log10.f64(double %d)\n  %x6 = call double @llvm.sin.f64(double %d)\n  %x7 = call double @llvm.cos.f64(double %d)\n  %x8 = call double @llvm.tan.f64(double %d)\n  %x9 = call double @llvm.round.f64(double %d)\n  %y = call float @llvm.pow.f32(float %f, float %f)",
@@ -220,6 +220,7 @@ fn unsupported_lowering_and_shapes_are_refused_without_a_module() {
         ("call void @llvm.unknown()", "in `main`: the intrinsic `llvm.unknown` has no wasm form yet"),
         ("call void @llvm.sadd.with.overflow.i32(i32 1, i32 2)", "in `main`: an overflow check must bind its result"),
         ("%x = call {i32, i1} @llvm.sadd.with.overflow.i32(i32 1)", "in `main`: an overflow check takes two operands"),
+        ("%x = call i32 @llvm.smin.i32(i32 1)", "in `main`: llvm.smin takes two values"),
     ];
     for (body, expected) in cases {
         refuses(&scalar(body), expected);
@@ -434,6 +435,18 @@ fn malformed_runtime_sections_are_errors_not_panics() {
     );
 }
 
+fn exports_of(bytes: &[u8]) -> std::collections::BTreeSet<String> {
+    wasmparser::Parser::new(0)
+        .parse_all(bytes)
+        .filter_map(|section| match section.expect("read compiled section") {
+            wasmparser::Payload::ExportSection(exports) => Some(exports),
+            _ => None,
+        })
+        .flatten()
+        .map(|export| export.expect("read compiled export").name.to_owned())
+        .collect()
+}
+
 #[test]
 fn exported_guest_functions_and_runtime_symbols_survive_dead_code_elimination() {
     use crate::{compile_with_exports, Export};
@@ -451,20 +464,107 @@ fn exported_guest_functions_and_runtime_symbols_survive_dead_code_elimination() 
         },
     ];
     let module = compile_with_exports(&ir, &runtime, &exports).expect("exports link");
-    let names: std::collections::BTreeSet<_> = wasmparser::Parser::new(0)
-        .parse_all(&module)
-        .filter_map(|section| match section.expect("read compiled section") {
-            wasmparser::Payload::ExportSection(exports) => Some(exports),
-            _ => None,
-        })
-        .flatten()
-        .map(|export| export.expect("read compiled export").name)
-        .collect();
-    assert_eq!(names, ["_start", "dispatch", "free", "memory"].into());
+    assert_eq!(
+        exports_of(&module),
+        ["_start", "dispatch", "free", "memory"]
+            .map(str::to_owned)
+            .into()
+    );
     let missing = [Export {
         name: "dispatch",
         symbol: "missing",
     }];
     let error = compile_with_exports(&ir, &runtime, &missing).expect_err("missing guest function");
     assert!(error.contains("missing"), "{error}");
+}
+
+#[test]
+fn ferroui_host_imports_and_web_exports_link_and_refuse_invalid_signatures() {
+    use crate::{compile_web, is_ferroui_extern, is_ferroui_import};
+    assert!(is_ferroui_import("ferro_abi_version"));
+    assert!(!is_ferroui_import("ferro_not_a_real_symbol"));
+    assert!(!is_ferroui_import("osprey_ffi_cell"));
+    assert!(is_ferroui_extern("ferro_abi_version"));
+    assert!(is_ferroui_extern("osprey_ffi_cell"));
+    assert!(!is_ferroui_extern("not_a_ferroui_extern"));
+
+    let runtime = runtime();
+    let ir = concat!(
+        "declare i32 @ferro_abi_version()\n",
+        "declare void @ferro_frame_begin()\n",
+        "declare i32 @ferro_frame_close()\n",
+        "declare i32 @ferro_release(i64)\n",
+        "define i32 @main() {\nentry:\n",
+        "  call void @ferro_frame_begin()\n",
+        "  %v = call i32 @ferro_abi_version()\n",
+        "  %c = call i32 @ferro_frame_close()\n",
+        "  %r = call i32 @ferro_release(i64 0)\n",
+        "  ret i32 %v\n}\n",
+        "define i64 @guest_dispatch(ptr %msg) {\nentry:\n  ret i64 0\n}\n",
+    );
+    let plain = compile(ir, &runtime).expect("FerroUI imports link into plain wasm");
+    let ferroui_imports: std::collections::BTreeSet<String> = wasmparser::Parser::new(0)
+        .parse_all(&plain)
+        .filter_map(|section| match section.expect("section") {
+            wasmparser::Payload::ImportSection(reader) => Some(reader.into_imports()),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|import| {
+            let import = import.expect("import");
+            (import.module == "ferroui").then(|| import.name.to_owned())
+        })
+        .collect();
+    assert_eq!(
+        ferroui_imports,
+        [
+            "ferro_abi_version",
+            "ferro_frame_begin",
+            "ferro_frame_close",
+            "ferro_release"
+        ]
+        .map(str::to_owned)
+        .into()
+    );
+    assert_eq!(
+        exports_of(&plain),
+        ["__indirect_function_table", "_start", "memory", "osp_alloc"]
+            .map(str::to_owned)
+            .into()
+    );
+
+    let web = compile_web(ir, &runtime, "guest_dispatch").expect("compile_web links FerroUI + web");
+    assert_eq!(
+        exports_of(&web),
+        [
+            "__indirect_function_table",
+            "_start",
+            "memory",
+            "osp_alloc",
+            "osp_release",
+            "osprey_web_dispatch",
+        ]
+        .map(str::to_owned)
+        .into()
+    );
+
+    let bad_param = concat!(
+        "declare i32 @ferro_release({i32})\n",
+        "define i32 @main() {\nentry:\n  %r = call i32 @ferro_release({i32} zeroinitializer)\n  ret i32 %r\n}\n",
+    );
+    let err = compile(bad_param, &runtime).expect_err("non-wasm FerroUI param rejected");
+    assert!(
+        err.contains("ferro_release") && err.contains("no wasm form"),
+        "{err}"
+    );
+
+    let bad_ret = concat!(
+        "declare {i32, i32} @ferro_abi_version()\n",
+        "define i32 @main() {\nentry:\n  %r = call {i32, i32} @ferro_abi_version()\n  ret i32 0\n}\n",
+    );
+    let err = compile(bad_ret, &runtime).expect_err("non-wasm FerroUI return rejected");
+    assert!(
+        err.contains("ferro_abi_version") && err.contains("no wasm form"),
+        "{err}"
+    );
 }
