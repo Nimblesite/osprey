@@ -1,6 +1,6 @@
 // The playground is the browser compiler [WASM-BROWSER-COMPILER]: the site's Playground link opens it,
-// the old /wasm/compiler/ address leads to it, and running Osprey ML and Dart sends nothing to any
-// server, the retired fly.io compiler included. browser-compiler.spec.js covers what it compiles.
+// and running Osprey ML and Dart sends nothing to any server, the retired fly.io compiler included.
+// browser-compiler.spec.js covers what it compiles; moved-pages.spec.js the /wasm/compiler/ redirect.
 const { test, expect, scaledTimeout } = require("./helpers");
 
 /** Every request the page makes that leaves the site, and every compile or run request anywhere. */
@@ -40,12 +40,6 @@ test("the site's Playground link opens the browser compiler, which runs ML and D
   await runs(page, "dart", "main.dart", "void main() {\n  final n = 6 * 7;\n  print('dart=$n');\n}\n", "dart=42");
   await runs(page, "ml", "main.ospml", 'print "back to ML"\n', "back to ML");
   expect(servers).toEqual([]);
-});
-
-test("the old browser compiler address leads to the playground", async ({ page }) => {
-  await page.goto("/wasm/compiler/");
-  await expect(page).toHaveURL(/\/playground\/$/, { timeout: scaledTimeout(10_000) });
-  await ready(page);
 });
 
 test("the install test runs as a preset in ML, Default and Python, as the old playground's sample did", async ({ page }) => {

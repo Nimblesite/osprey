@@ -7,7 +7,7 @@ const path = require("node:path");
 const { test, expect, SITE, scaledTimeout, collectProblems } = require("./helpers");
 
 async function openBrowserCompiler(page) {
-  const problems = collectProblems(page, "wasm-compiler");
+  const problems = collectProblems(page, "playground");
   await page.goto("/playground/");
   await expect(page.locator("#banner")).toContainText("Compiler ready in your browser", {
     timeout: scaledTimeout(45_000),

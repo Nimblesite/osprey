@@ -7,7 +7,6 @@ import { FLAVORS, dartGrammar, ospreyMlGrammar } from "/js/wasm-compiler-presets
 import { createCompilerRuntime } from "/js/wasm-compiler-runtime.mjs";
 
 const $ = (id) => document.getElementById(id);
-const PRISM_CORE = "/assets/vendor/prism/prism-core.min.js";
 
 const TABS = [
   { tab: "tab-output", panel: "panel-output" },
@@ -44,16 +43,13 @@ function writeHash() {
   history.replaceState(null, "", link);
 }
 
-async function initPrism() {
-  if (document.querySelector(`script[src="${PRISM_CORE}"]`)) return;
-  const { promise, resolve, reject } = Promise.withResolvers();
-  const script = Object.assign(document.createElement("script"), { src: PRISM_CORE, onload: resolve, onerror: reject });
-  document.head.appendChild(script);
-  await promise.then(() => {
-    window.Prism.languages.osprey = ospreyGrammar;
-    window.Prism.languages["osprey-ml"] = ospreyMlGrammar;
-    window.Prism.languages.dart = dartGrammar;
-  }).catch(() => {});
+// Prism comes from the page's own <script> tag, which the site versions; the editor highlights once it is there.
+function initPrism() {
+  const prism = window.Prism;
+  if (!prism) return;
+  prism.languages.osprey = ospreyGrammar;
+  prism.languages["osprey-ml"] = ospreyMlGrammar;
+  prism.languages.dart = dartGrammar;
 }
 
 function syncHighlight() {
@@ -364,7 +360,7 @@ async function boot() {
     }
   });
 
-  await initPrism();
+  initPrism();
   syncHighlight();
 
   try {
