@@ -1,6 +1,6 @@
 // Bounded guest app runner Web Worker for Osprey browser apps [WASM-WEB-ABI].
 // Shares `runModule(..., host)` from /wasm/wasi-shim.mjs, adds virtual `"m"`
-// text-metric readback via OffscreenCanvas for @osprey/flutter display-list
+// text-metric readback via OffscreenCanvas for @osprey/flosprey display-list
 // apps, batches `B`..`render` frames, and dispatches UI events via
 // `osp_alloc` / `osprey_web_dispatch` / `osp_release`.
 import { makeWasi, runModule } from "/wasm/wasi-shim.mjs";
