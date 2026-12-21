@@ -170,8 +170,9 @@ impl Registry {
 }
 
 /// A dependency's directory: its `path` when given, else the single installed
-/// release under `.osprey/packages/<name>/`. A dependency with neither is not
-/// a discipline and is skipped; the solver reports missing packages.
+/// release under `.osprey/packages/<name>/`, else a workspace sibling package
+/// declaring that key ([PACKAGE-WORKSPACE]). A dependency with none is not a
+/// discipline and is skipped; the solver reports missing packages.
 fn dependency_root(
     project: &Path,
     dependency: &Dependency,
@@ -179,7 +180,11 @@ fn dependency_root(
 ) -> Result<Option<PathBuf>, ProjectError> {
     match &dependency.path {
         Some(path) => Ok(Some(project.join(path))),
-        None => locate(project, &dependency.name, locked),
+        None => match locate(project, &dependency.name, locked)? {
+            Some(installed) => Ok(Some(installed)),
+            None => Ok(crate::workspace::sibling(project, &dependency.name)
+                .map(|(prefix, _)| project.join(prefix))),
+        },
     }
 }
 

@@ -1,6 +1,6 @@
 # Math to code [MATH-CODE]
 
-**Status:** fragment 1 (`Float` and `Bool` definitions) is implemented in `src/toolchain/crates/osprey-math`. Every other fragment below is a delivery target of [the proof plan](../../plans/proofs/proof-kernel-lean-bridge-and-mathlib.md#mathematics-in-osprey-out-math-code), and a claim about it is not evidence.
+**Status:** fragment 1 (`Float`, `Int64` and `Bool` definitions, including `min`, `max`, `Float.round`, `Float.toInt64`, and `Int64.toFloat`) is implemented in `src/toolchain/crates/osprey-math`. Every other fragment below is a delivery target of [the proof plan](../../plans/proofs/proof-kernel-lean-bridge-and-mathlib.md#mathematics-in-osprey-out-math-code), and a claim about it is not evidence.
 
 ## Aim [MATH-CODE-AIM]
 
@@ -36,7 +36,7 @@ The reader accepts the constructs below and refuses everything else by name ([MA
 | `#eval`, `#check`, `#guard`, `#print` | checked by Lean; generate nothing |
 | `--`, `/- … -/`, `/-! … -/` | comments |
 
-`T` is `Float` or `Bool`.
+`T` is `Float`, `Int64` or `Bool`.
 
 A command of the fragment is recognised by its word. Any other command, and anything else that starts a line in column 0, ends the command before it and is refused by the word the source uses.
 
@@ -49,7 +49,9 @@ A command of the fragment is recognised by its word. Any other command, and anyt
 | a parameter, a `let` name, a definition of the same file | definitions are read in order; a use before its definition is refused |
 | `f a b` | arguments on the head's line |
 | `-a`, `a + b`, `a - b`, `a * b`, `a / b`, `a ^ b` | Lean's precedence and associativity |
-| `a < b`, `a ≤ b`, `a > b`, `a ≥ b`, `a == b`, `a != b` (`<=`, `>=`) | over `Float`; `==` and `!=` also over `Bool`, and `≠` over `Bool` only, because Lean cannot decide `=` or `≠` between `Float` values |
+| `a < b`, `a ≤ b`, `a > b`, `a ≥ b`, `a == b`, `a != b` (`<=`, `>=`) | over `Float` and `Int64`; `==` and `!=` also over `Bool`, and `≠` over `Bool` and `Int64` only, because Lean cannot decide `=` or `≠` between `Float` values |
+| `min a b`, `max a b` | over `Float` (Lean's `if a ≤ b` order, NaN and signed zeros included) and `Int64` |
+| `Float.round a`, `Float.toInt64 a`, `Int64.toFloat n` | also `.round`, `.toInt64`, `.toFloat` |
 | `a && b`, <code>a &#124;&#124; b</code>, `!a`, `a ∧ b`, `a ∨ b`, `¬a` | over `Bool` |
 | `if c then a else b` | as a definition body, a branch, a `let` value or a `let` body |
 | `let x := a` then a line break or `;` then `b` | as a definition body, a branch or a `let` body |
@@ -76,8 +78,14 @@ Lean's `Float` and Osprey's `float` are both IEEE-754 binary64, and Lean's `Floa
 | `Float.sqrt`, `.exp`, `.sin`, `.cos`, `.tan`, `.asin`, `.acos`, `.atan`, `.sinh`, `.cosh`, `.tanh`, `.asinh`, `.acosh`, `.atanh`, `.log2`, `.log10`, `.floor`, `.ceil`, `.abs` | the builtin of the same name | the same C library function ([BUILTIN-MATH](../runtime/0012-Built-InFunctions.md)) |
 | `Float.log` | `ln` | natural logarithm on both sides |
 | `Float.atan2 y x` | `atan2 (y, x)` | |
+| `min a b`, `max a b` (`Float`) | private helper `leanMin` / `leanMax` (`match a <= b`) | Lean's `Min Float` / `Max Float` uses `if a ≤ b`, which differs from IEEE `llvm.minimum`/`llvm.maximum` on `NaN` and signed zeros (`-0.0` vs `+0.0`); the helper matches Lean bit-for-bit |
+| `Float.round x` | private helper `leanRound` (ties away from zero via `floor`/`ceil`) | C `round` takes ties away from zero while Osprey's `round` takes ties to even; `x - floor x` and `ceil x - x` are exact by Sterbenz's lemma and preserve `±0.0`, `±Inf` and `NaN` |
+| `Float.toInt64 x` | private helper `leanFloatToInt64` (`floatToInt` + Lean saturation) | truncates toward zero in range, maps `NaN` to `0`, and saturates out-of-range/infinite values to `INT64_MIN`/`INT64_MAX`, matching Lean's `Float.toInt64` on every binary64 bit pattern |
+| `Int64` `+`, `-`, `*`, `-a` | `wrapAdd`, `wrapSub`, `wrapMul`, `wrapSub (0, a)` | two's-complement 64-bit wrapping arithmetic, total on both sides |
+| `min a b`, `max a b` (`Int64`) | `min (a, b)`, `max (a, b)` | signed 64-bit integer order agrees identically |
+| `Int64.toFloat n` | `toFloat n` | IEEE round-to-nearest-even conversion on both sides |
 
-Refused because the two sides differ or Osprey has no equal: `Float.round` (C `round` takes ties away from zero; Osprey's `round` takes them to even), `Float.exp2`, `Float.cbrt`, `Float.scaleB`, `min`, `max`, and every conversion to or from an integer type.
+Refused because the two sides differ or Osprey has no equal: `Float.exp2`, `Float.cbrt`, `Float.scaleB`, `Float.toUInt64`, `Int64` division `/` (Lean's total `/` differs from Osprey's checked `intDiv`), and `Nat`/`Int` types.
 
 ### Literals [MATH-CODE-LITERALS]
 
@@ -116,7 +124,7 @@ A generated function is not a proof and claims no theorem. `Float` is binary64, 
 | --- | --- |
 | Reader and emitter goldens, in `osprey-math` | every fragment row reads and emits; every refusal fires on its near-miss; output is byte-identical across runs |
 | Compiler agreement | every generated golden is accepted by the real compiler |
-| Lean acceptance [MATH-CODE-ORACLE] | every tracked math source is accepted by the pinned Lean; for the oracle corpus, the bits Lean computes equal the bits the generated module computes under GC and ARC, including every literal |
+| Lean acceptance [MATH-CODE-ORACLE] | every tracked math source is accepted by the pinned Lean; for the oracle corpus, the bits Lean computes equal the bits the generated module computes under GC, ARC and wasm32, including every literal |
 | Converted packages | a package whose mathematics moved to `.lean` keeps its recorded outputs byte for byte |
 
 Lean acceptance runs where the pinned Lean is installed (`make -C src/osprey/examples/proof math`); the other rows run in `make ci` with no Lean.
@@ -136,4 +144,4 @@ The Proof Workbench's "mathematics in, Osprey out" activity ([spec 0051](https:/
 
 ## Limits and follow-on fragments [MATH-CODE-LIMITS]
 
-Not in fragment 1, each refused by name until its fragment is specified with its own meaning table, refusals and oracle: integer types (`Int64`, `Nat`, `Int`); `structure` and record values; `match`, recursion and `where`; `fun` and function-typed parameters; imports between math sources and `open`; definitions over Mathlib's `ℝ`, which need a declared binary64 approximation profile; solving, summation, differentiation and any other form whose algorithm the source does not state.
+Not in fragment 1, each refused by name until its fragment is specified with its own meaning table, refusals and oracle: unbounded integer types (`Nat`, `Int`); `structure` and record values; `match`, recursion and `where`; `fun` and function-typed parameters; imports between math sources and `open`; definitions over Mathlib's `ℝ`, which need a declared binary64 approximation profile; solving, summation, differentiation and any other form whose algorithm the source does not state.

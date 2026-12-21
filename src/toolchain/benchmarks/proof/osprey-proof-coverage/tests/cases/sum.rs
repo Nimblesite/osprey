@@ -7,7 +7,7 @@ use super::common::{field, fixture, json, run, SUM};
 const TAMPERED: &str = r#"{"unit": "alpha", "kind": "rust", "total_lines": 999, "verified_lines": 999, "basis_points": 10000,
   "functions": [{"name": "a", "file": "a.rs", "lines": 30, "proofs": []}]}"#;
 const PROVED: &str = r#"{"unit": "beta", "kind": "c", "total_lines": 20, "verified_lines": 10, "basis_points": 5000,
-  "functions": [{"name": "g", "file": "g.c", "lines": 10, "proofs": ["arc-ir-lean"]}, {"name": "h", "file": "g.c", "lines": 10, "proofs": []}]}"#;
+  "functions": [{"name": "g", "file": "beta/g.c", "lines": 10, "proofs": ["arc-ir-lean"]}, {"name": "h", "file": "beta/g.c", "lines": 10, "proofs": []}]}"#;
 const EMPTY: &str = r#"{"unit": "gamma (--memory=arc)", "kind": "ir", "total_lines": 0, "verified_lines": 0, "basis_points": 0, "functions": []}"#;
 
 fn reports() -> std::path::PathBuf {
@@ -16,6 +16,10 @@ fn reports() -> std::path::PathBuf {
         ("r/beta.json", PROVED),
         ("r/gamma.json", EMPTY),
         ("r/notes.txt", "not a report"),
+        (
+            "beta/g.c",
+            "int g(void) { return 0; }\nint h(void) { return 1; }\n",
+        ),
     ])
 }
 
@@ -139,14 +143,27 @@ fn refuses_bad_floors_duplicates_and_missing_reports() {
     assert!(String::from_utf8_lossy(&refused.stderr).contains("bad.json"));
 }
 
+/// Thresholds for the `reports()` fixture: the Rust crate `alpha` (0/30 =
+/// 0%), the C library `g` (`beta/g.c`, 10/20 = 50%) and the empty emitted-IR
+/// program `gamma` (0%), each figure under its own project node.
+fn floors(alpha: &str, g: &str, gamma: &str) -> String {
+    format!(
+        r#"{{"projects": {{"rust": {{"alpha": {{"formal_verification": {{"code": {alpha}}}}}}},
+  "c_runtime": {{"g": {{"formal_verification": {{"code": {g}}}}}}},
+  "emitted_ir": {{"gamma (--memory=arc)": {{"formal_verification": {{"ir": {gamma}, "ir_proved": []}}}}}}}}}}"#
+    )
+}
+
+const ALPHA: &str = "projects.rust.alpha.formal_verification.code";
+const G: &str = "projects.c_runtime.g.formal_verification.code";
+const GAMMA: &str = "projects.emitted_ir.gamma (--memory=arc).formal_verification.ir";
+
 #[test]
-fn the_ratchet_holds_each_scope_to_exactly_its_committed_floor() {
+fn the_ratchet_holds_each_project_figure_to_exactly_its_committed_floor() {
     let dir = reports();
-    let write =
-        |floor: &str| std::fs::write(dir.join("floor.json"), with_ir(floor)).expect("write floor");
+    let write = |floor: String| std::fs::write(dir.join("floor.json"), floor).expect("write floor");
     let gate = |args: &[&str]| run(SUM, &dir, &[&["--ratchet", "floor.json"], args].concat());
-    // alpha (rust) 0/30, beta (c) 10/20, gamma (ir) 0/0: all 20.00%, rust 0.00%, c 50.00%, ir 0.00%.
-    write(r#"{"all": 20}"#);
+    write(floors("0", "50", "0"));
     let table = String::from_utf8_lossy(&gate(&["r"]).stdout).into_owned();
     for subtotal in ["TOTAL Rust source", "TOTAL C source", "TOTAL EMITTED IR"] {
         assert!(
@@ -161,71 +178,105 @@ fn the_ratchet_holds_each_scope_to_exactly_its_committed_floor() {
         "{table}"
     );
     for exact in [
-        r#"{"all": 20}"#,
-        r#"{"all": 20.0, "c": 50}"#,
-        r#"{"all": 20.00, "rust": 0, "c": 50.00, "ir": 0}"#,
+        ("0", "50", "0"),
+        ("0.0", "50.0", "0"),
+        ("0.00", "50.00", "0.00"),
     ] {
-        write(exact);
+        write(floors(exact.0, exact.1, exact.2));
         let output = gate(&["r"]);
         assert_eq!(
             output.status.code(),
             Some(0),
-            "every scope equals its floor in {exact}"
+            "every figure equals its floor in {exact:?}"
         );
         assert!(
             !String::from_utf8_lossy(&output.stdout).contains("floor"),
-            "{exact}"
+            "{exact:?}"
         );
     }
-    for (below, scope, shown) in [
-        (r#"{"all": 20.01}"#, "all", "20.01"),
-        (r#"{"all": 20, "c": 51}"#, "c", "51.00"),
-        (r#"{"ir": 0.01}"#, "ir", "0.01"),
+    // From 30% up a figure is held exactly; a floor of 30% or more that the
+    // measure falls under fails, in every kind of project.
+    for ((alpha, g, gamma), at, shown) in [
+        (("30.01", "50", "0"), ALPHA, "30.01"),
+        (("0", "51", "0"), G, "51.00"),
+        (("0", "50", "30"), GAMMA, "30.00"),
     ] {
-        write(below);
+        write(floors(alpha, g, gamma));
         let output = gate(&["r"]);
-        assert_eq!(output.status.code(), Some(1), "{scope} fell under {below}");
+        assert_eq!(output.status.code(), Some(1), "{at} fell under {shown}");
         let text = String::from_utf8_lossy(&output.stdout);
         assert!(
-            text.contains(&format!("proof coverage ({scope})"))
+            text.contains(&format!("proof coverage ({at})"))
                 && text.contains(&format!("is below the floor of {shown}%")),
             "{text}"
         );
         assert!(text.contains("never lower the floor"), "{text}");
     }
-    for (above, scope, now) in [
-        (r#"{"all": 19.99}"#, "all", "20.00"),
-        (r#"{"all": 20, "c": 5.5}"#, "c", "50.00"),
-    ] {
-        write(above);
+    for (g, now) in [("49.99", "50.00"), ("5.5", "50.00")] {
+        write(floors("0", g, "0"));
         let output = gate(&["r"]);
         assert_eq!(
             output.status.code(),
             Some(1),
-            "a gain in {scope} over {above} must be locked in"
+            "a gain in g over {g} must be locked in"
         );
         let text = String::from_utf8_lossy(&output.stdout);
         assert!(
-            text.contains(&format!("proof coverage ({scope}) rose to {now}%")),
+            text.contains(&format!("proof coverage ({G}) rose to {now}%")),
             "{text}"
         );
         assert!(
-            text.contains(&format!("by setting \"{scope}\" to {now} in floor.json")),
+            text.contains(&format!("by setting {G} to {now} in floor.json")),
             "{text}"
         );
     }
-    write(r#"{"all": 21, "c": 49}"#);
+    write(floors("31", "49", "0"));
     let both = String::from_utf8_lossy(&gate(&["r"]).stdout).into_owned();
     assert!(
-        both.contains("(all) 20.00% is below") && both.contains("(c) rose to 50.00%"),
-        "every failing scope is reported:\n{both}"
+        both.contains(&format!("({ALPHA}) 0.00% is below"))
+            && both.contains(&format!("({G}) rose to 50.00%")),
+        "every failing figure is reported:\n{both}"
     );
-    write(r#"{"all": 20}"#);
+}
+
+#[test]
+fn a_figure_below_30_percent_is_reported_and_never_fails() {
+    let dir = reports();
+    let write = |floor: String| std::fs::write(dir.join("floor.json"), floor).expect("write floor");
+    let gate = |args: &[&str]| run(SUM, &dir, &[&["--ratchet", "floor.json"], args].concat());
+    // Below 30% a figure is reported, never failed, whichever way it moves.
+    for (alpha, gamma) in [("20", "0"), ("29.99", "29.99"), ("0", "12.5")] {
+        write(floors(alpha, "50", gamma));
+        let output = gate(&["r"]);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "alpha {alpha}, gamma {gamma} are reported only"
+        );
+        let text = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            text.contains(&format!(
+                "{ALPHA}: 0.00% proved (recorded {}",
+                if alpha.contains('.') {
+                    alpha.to_owned()
+                } else {
+                    format!("{alpha}.00")
+                }
+            )),
+            "{text}"
+        );
+        assert!(
+            text.contains(&format!("{GAMMA}: 0.00% proved"))
+                && text.contains("held exactly from 30%"),
+            "{text}"
+        );
+    }
+    write(r#"{"projects": {"c_runtime": {"g": {"formal_verification": {"code": 20}}}, "emitted_ir": {"gamma (--memory=arc)": {"formal_verification": {"ir": 0, "ir_proved": []}}}}}"#.to_owned());
     let as_json = gate(&["--json", "r/beta.json", "r/gamma.json"]);
     assert_eq!(
         as_json.status.code(),
         Some(1),
-        "beta and the empty gamma are 50.00%, above the floor"
+        "beta's library g is 50.00%, above its floor"
     );
     let text = String::from_utf8_lossy(&as_json.stdout);
     assert!(
@@ -239,42 +290,56 @@ fn malformed_or_unmeasurable_floor_files_are_refused() {
     let dir = reports();
     let write = |floor: &str| std::fs::write(dir.join("floor.json"), floor).expect("write floor");
     let gate = |args: &[&str]| run(SUM, &dir, &[&["--ratchet", "floor.json"], args].concat());
+    let node = |figures: &str| {
+        format!(
+            r#"{{"projects": {{"emitted_ir": {{"gamma (--memory=arc)": {{"formal_verification": {figures}}}}}}}}}"#
+        )
+    };
     for (bad, why) in [
-        ("abc", "expected value"),
-        ("{}", "names no ir_proved: emitted IR is the main goal"),
+        ("abc".to_owned(), "expected value"),
+        ("{}".to_owned(), "missing field `projects`"),
+        (node(r#"{"ir": 0}"#), "has ir but no ir_proved"),
         (
-            r#"{"all": 20, "ir": 0}"#,
-            "names no ir_proved: emitted IR is the main goal",
+            node(r#"{"code": 20, "ir_proved": []}"#),
+            "has ir_proved but no ir",
         ),
         (
-            r#"{"all": 20, "ir_proved": []}"#,
-            "names no ir floor: emitted IR is the main goal",
-        ),
-        (
-            r#"{"ir": 0, "ir_proved": ["b :: f", "a :: f"]}"#,
+            node(r#"{"ir": 0, "ir_proved": ["f", "a"]}"#),
             "is not a sorted list",
         ),
         (
-            r#"{"ir": 0, "ir_proved": ["a :: f", "a :: f"]}"#,
+            node(r#"{"ir": 0, "ir_proved": ["f", "f"]}"#),
             "is not a sorted list",
         ),
         (
-            r#"{"ir": 0, "ir_proved": ["no separator"]}"#,
+            node(r#"{"ir": 0, "ir_proved": ["gamma :: f"]}"#),
             "is not a sorted list",
         ),
-        (r#"{"ir": 0, "ir_proved": [3]}"#, "is not a sorted list"),
         (
-            r#"{"ir": 0, "ir_proved": "a :: f"}"#,
-            "is not a sorted list",
+            node(r#"{"ir": 0, "ir_proved": [3]}"#),
+            "invalid type: integer `3`, expected a string",
         ),
-        (r#"{"rest": 2}"#, "unknown scope"),
-        (r#"{"all": "20"}"#, "is not a number"),
-        (r#"{"all": 20.123}"#, "two decimals"),
-        (r#"{"all": -1}"#, "two decimals"),
-        (r#"{"all": 101}"#, "two decimals"),
-        ("[20]", "invalid type"),
+        (
+            node(r#"{"ir": 0, "ir_proved": "f"}"#),
+            "invalid type: string \"f\", expected a sequence",
+        ),
+        (
+            node(r#"{"ir": 0, "ir_proved": [], "rest": 2}"#),
+            "unknown field `rest`, expected one of `code`, `ir`, `ir_proved`",
+        ),
+        (
+            node(r#"{"ir": "20", "ir_proved": []}"#),
+            "invalid type: string \"20\", expected f64",
+        ),
+        (node(r#"{"ir": 20.123, "ir_proved": []}"#), "two decimals"),
+        (node(r#"{"ir": -1, "ir_proved": []}"#), "two decimals"),
+        (node(r#"{"ir": 101, "ir_proved": []}"#), "two decimals"),
+        (
+            "[20]".to_owned(),
+            "invalid type: integer `20`, expected a string",
+        ),
     ] {
-        write(bad);
+        write(&bad);
         let output = gate(&["r"]);
         assert_eq!(
             output.status.code(),
@@ -287,7 +352,7 @@ fn malformed_or_unmeasurable_floor_files_are_refused() {
             "{bad}: {message}"
         );
     }
-    write(r#"{"ir": 0, "ir_proved": []}"#);
+    write(&node(r#"{"ir": 0, "ir_proved": []}"#));
     let no_ir = run(SUM, &dir, &["--ratchet", "floor.json", "r/alpha.json"]);
     assert_eq!(
         no_ir.status.code(),
@@ -300,19 +365,7 @@ fn malformed_or_unmeasurable_floor_files_are_refused() {
     assert!(String::from_utf8_lossy(&missing.stderr).contains("absent.json"));
     let no_file = run(SUM, &dir, &["r", "--ratchet"]);
     assert_eq!(no_file.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&no_file.stderr).contains("--ratchet FLOOR.json"));
-}
-
-/// A floor object with the required emitted-IR keys added when it lacks them:
-/// gamma, the only IR unit here, is empty, so its figure is 0 and it proves nothing.
-fn with_ir(floor: &str) -> String {
-    let body = floor.trim().trim_start_matches('{').trim_end_matches('}');
-    let ir = if floor.contains("\"ir\"") {
-        String::new()
-    } else {
-        ", \"ir\": 0".to_owned()
-    };
-    format!("{{{body}{ir}, \"ir_proved\": []}}")
+    assert!(String::from_utf8_lossy(&no_file.stderr).contains("--ratchet THRESHOLDS.json"));
 }
 
 /// An emitted IR unit proving two functions, one unproved.
@@ -323,13 +376,20 @@ const DELTA: &str = r#"{"unit": "delta (--memory=arc)", "kind": "ir", "total_lin
 
 #[test]
 fn every_proved_emitted_ir_function_is_locked_in_by_name() {
-    let dir = fixture(&[("r/delta.json", DELTA), ("r/beta.json", PROVED)]);
-    let write = |floor: &str| std::fs::write(dir.join("floor.json"), floor).expect("write floor");
+    let dir = fixture(&[
+        ("r/delta.json", DELTA),
+        ("r/beta.json", PROVED),
+        ("beta/g.c", ""),
+    ]);
+    let write = |ir: &str, proved: &str| {
+        let floor = format!(
+            r#"{{"projects": {{"c_runtime": {{"g": {{"formal_verification": {{"code": 50}}}}}},
+  "emitted_ir": {{"delta (--memory=arc)": {{"formal_verification": {{"ir": {ir}, "ir_proved": {proved}}}}}}}}}}}"#
+        );
+        std::fs::write(dir.join("floor.json"), floor).expect("write floor");
+    };
     let gate = || run(SUM, &dir, &["--ratchet", "floor.json", "r"]);
-    let both = r#"["delta (--memory=arc) :: safeAdd", "delta (--memory=arc) :: safeSub"]"#;
-    write(&format!(
-        r#"{{"all": 41.66, "ir": 40, "ir_proved": {both}}}"#
-    ));
+    write("40", r#"["safeAdd", "safeSub"]"#);
     let held = gate();
     assert_eq!(
         held.status.code(),
@@ -351,10 +411,8 @@ fn every_proved_emitted_ir_function_is_locked_in_by_name() {
         "{text}"
     );
     // A proof lost where the percentage hides it: the floor names a third proof.
-    let three = r#"["delta (--memory=arc) :: main", "delta (--memory=arc) :: safeAdd", "delta (--memory=arc) :: safeSub"]"#;
-    write(&format!(
-        r#"{{"all": 41.66, "ir": 40, "ir_proved": {three}}}"#
-    ));
+    let three = r#"["main", "safeAdd", "safeSub"]"#;
+    write("40", three);
     let lost = gate();
     assert_eq!(lost.status.code(), Some(1));
     let text = String::from_utf8_lossy(&lost.stdout).into_owned();
@@ -364,18 +422,17 @@ fn every_proved_emitted_ir_function_is_locked_in_by_name() {
     );
     assert!(text.contains("never drop it from ir_proved"), "{text}");
     // A new proof must be written down, like any gain.
-    write(r#"{"all": 41.66, "ir": 40, "ir_proved": ["delta (--memory=arc) :: safeAdd"]}"#);
+    write("40", r#"["safeAdd"]"#);
     let gained = gate();
     assert_eq!(gained.status.code(), Some(1));
     let text = String::from_utf8_lossy(&gained.stdout).into_owned();
     assert!(text.contains("new emitted IR proof delta (--memory=arc) :: safeSub: lock it in by adding it to ir_proved in floor.json"), "{text}");
     // Losing a proof and the percentage together reports both.
-    write(&format!(
-        r#"{{"all": 41.66, "ir": 41, "ir_proved": {three}}}"#
-    ));
+    write("41", three);
     let text = String::from_utf8_lossy(&gate().stdout).into_owned();
     assert!(
-        text.contains("(ir) 40.00% is below the floor of 41.00%") && text.contains("PROOF LOST"),
+        text.contains("formal_verification.ir) 40.00% is below the floor of 41.00%")
+            && text.contains("PROOF LOST"),
         "{text}"
     );
     let total = json(&run(SUM, &dir, &["--json", "r"]));

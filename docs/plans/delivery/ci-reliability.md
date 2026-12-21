@@ -1,6 +1,6 @@
 # CI reliability and coordinated pushes
 
-**Open issues:** [#348](https://github.com/Nimblesite/osprey/issues/348) CI reliability and cost · [#349](https://github.com/Nimblesite/osprey/issues/349) duplication measurement gaps · [#573](https://github.com/Nimblesite/osprey/issues/573) coverage campaign: 95% per-crate floors · [#386](https://github.com/Nimblesite/osprey/issues/386) disk use over 60 GB · [#697](https://github.com/Nimblesite/osprey/issues/697) flaky LSP cross-file hover test
+**Open issues:** [#348](https://github.com/Nimblesite/osprey/issues/348) CI reliability and cost · [#349](https://github.com/Nimblesite/osprey/issues/349) duplication measurement gaps · [#573](https://github.com/Nimblesite/osprey/issues/573) coverage campaign: 95% per-crate floors · [#386](https://github.com/Nimblesite/osprey/issues/386) disk use over 60 GB · [#697](https://github.com/Nimblesite/osprey/issues/697) flaky LSP cross-file hover test · [#813](https://github.com/Nimblesite/osprey/issues/813) projects below 95% test coverage ([CPP.2](../proofs/contracts-and-verified-code.md#coverage-per-project-coverage-per-project))
 
 Goal: one exact, fully verified commit reaches each branch push, no parallel agent cancels an in-flight run, and the platform test suites give deterministic results without retries, wider timeouts or timing races.
 

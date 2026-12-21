@@ -177,7 +177,7 @@ fn gate_reach<'a>(repo: &Path, gates: &'a [Gate]) -> Result<Vec<Reach<'a>>, Stri
 
 /// Adds every quoted `#include` that `file` reads, transitively, that exists
 /// beside it.
-fn includes(repo: &Path, file: &str, seen: &mut Vec<String>) -> Result<(), String> {
+pub(crate) fn includes(repo: &Path, file: &str, seen: &mut Vec<String>) -> Result<(), String> {
     let path = repo.join(file);
     let dir = Path::new(file)
         .parent()

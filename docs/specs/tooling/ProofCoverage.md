@@ -56,7 +56,7 @@ Each command prints a JSON report: `unit`, `kind`, `total_lines`, `verified_line
 
 ## Totals and the floor [PROOF-COVERAGE-SUM]
 
-`proof-coverage-sum [--min PERCENT | --ratchet FLOOR.json] [--json] <report.json|dir>...` adds up the reports. It gives a subtotal for each kind (`TOTAL Rust source`, `TOTAL C source`, `TOTAL EMITTED IR`) as well as the overall total. It recomputes every total from the reports' functions, so an edited total cannot raise the result. It refuses to count a unit twice. It prints one row per unit, the worst first, then a `TOTAL` row of verified and total lines.
+`proof-coverage-sum [--min PERCENT | --ratchet THRESHOLDS.json | --projects THRESHOLDS.json] [--json] <report.json|dir>...` adds up the reports. It gives a subtotal for each kind (`TOTAL Rust source`, `TOTAL C source`, `TOTAL EMITTED IR`) as well as the overall total. It recomputes every total from the reports' functions, so an edited total cannot raise the result. It refuses to count a unit twice. It prints one row per unit, the worst first, then a `TOTAL` row of verified and total lines.
 
 - `--min` accepts 0 to 100 with at most two decimals.
 - Below `--min`, the command prints `proof coverage (all) X% is below the floor of Y%` and exits 1.
@@ -64,20 +64,26 @@ Each command prints a JSON report: `unit`, `kind`, `total_lines`, `verified_line
 
 ## The ratchet [PROOF-COVERAGE-RATCHET]
 
-Formal verification coverage only goes up from PR to PR. Two CI checks enforce this:
+Formal verification coverage only goes up from PR to PR.
 
-The floor file `src/toolchain/benchmarks/proof/proof-coverage-floor.json` holds:
-- one floor per scope: `all` (everything) and `ir` (emitted IR). It may also name `rust` or `c`.
-- `ir_proved`: every proved emitted-IR function, as a sorted list of `<unit> :: <symbol>`. This guards each proof on its own, so a lost proof fails even when other changes keep the percentage steady.
+### Figures per project [COVERAGE-PER-PROJECT]
 
-A floor file without `ir` or `ir_proved` is refused, because emitted IR is the main goal.
+The repository's single thresholds file, `coverage-thresholds.json` in the root, holds one node per project: each Rust crate, C runtime library, package, the editor extension, FerroUI, and each emitted-IR program a proof gate proves (`projects.emitted_ir`). Its shape is declared in `src/toolchain/schemas/coverage.td`; `make models` generates the Rust that reads it. Nothing is lumped at the top: every node states either
+- `formal_verification`, its own figures in percent with at most two decimals:
+  - `code`: the share of the project's own source a kernel-checked proof covers. A C library counts its source plus every runtime header it includes.
+  - `ir`: the share of the IR the project generates that `ir_lean` proves, with `ir_proved` listing every proved symbol, sorted. This guards each proof on its own, so a lost proof fails even when the percentage holds steady.
+- or `formal_verification_exempt`: why heavy verification does not pay off (I/O, protocol or driver glue, generated bindings). An emitted-IR program can never be exempt.
 
-- **The proof job** runs `proof-coverage-sum --ratchet src/toolchain/benchmarks/proof/proof-coverage-floor.json`. It holds each named scope to exactly its floor.
-  - Below the floor fails: `proof coverage (scope) X% is below the floor of Y%`. The PR must prove more code; it must not lower the floor.
-  - Above the floor also fails: `proof coverage (scope) rose to X%`. The PR must set that scope to `X` in the floor file, so the gain becomes the new floor.
-  - A floor for a kind of unit that nothing measured is an error, not a pass.
-  - A proved function missing from the run fails: `EMITTED IR PROOF LOST: <unit> :: <symbol>`. A proved function missing from `ir_proved` also fails until the PR adds it.
-- **The analysis job** runs `scripts/ci/verify-threshold-ratchet.mjs`. It fails any floor lower than the one on `main`, and any `ir_proved` entry on `main` that the PR removes.
+`make -C src/osprey/examples/proof proof-coverage-record` writes the measured figures into the nodes (`proof-coverage-sum --projects`, then `scripts/proof/record-proof-floors.py`); no figure is typed by hand.
+
+### The checks
+
+- **The proof job** runs `proof-coverage-sum --ratchet coverage-thresholds.json`. From 30% up it holds each figure to exactly its value; below 30% it prints the figure as a note and never fails, until the figure reaches 30%.
+  - Below the floor fails: `proof coverage (projects.<kind>.<name>.formal_verification.<figure>) X% is below the floor of Y%`. The PR must prove more code; it must not lower the floor.
+  - Above the floor also fails: `... rose to X% above the floor of Y%`. The PR records `X`, so the gain becomes the new floor.
+  - A figure for a kind of unit nothing measured is an error, not a pass. An emitted-IR program at 30% or more with no node fails until it is recorded.
+  - A proved symbol missing from the run fails: `EMITTED IR PROOF LOST: <program> :: <symbol>`. A proved symbol missing from `ir_proved` also fails until the PR adds it.
+- **The analysis job** runs `scripts/ci/verify-threshold-ratchet.mjs`. Against `main` it fails a lowered test threshold, a lowered figure that was 30% or more, any `ir_proved` symbol removed, and a project that trades its figures for an exemption.
 
 ## Accuracy: the measure agrees with the proof runs [PROOF-COVERAGE-CROSSCHECK]
 

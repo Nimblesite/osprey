@@ -101,7 +101,7 @@ impl Parser<'_> {
     /// the access to a fresh name and updates that name, so it needs no new
     /// AST node ([FLAVOR-ML-RECORD-UPDATE-FIELD]).
     pub(in crate::ml) fn field_update(&mut self, receiver: MlExpr, pos: Position) -> MlExpr {
-        let name = format!("__update_{}_{}", pos.line, pos.column);
+        let name = format!("__update_{}", self.next_synth());
         let update = self.inline_record(name.clone(), Vec::new());
         MlExpr::Block {
             items: vec![MlItem::Binding {

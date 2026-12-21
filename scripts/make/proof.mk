@@ -170,12 +170,12 @@ define discipline_refused
 	@$(RM) target/disciplines/$(2)
 	cp -R src/osprey/examples/disciplines/$(2) target/disciplines/$(2)
 	$(RM) target/disciplines/$(2)/expectedoutput target/disciplines/$(2)/.osprey
-	sed 's|"../$(1)"|"../../../src/osprey/examples/disciplines/$(1)"|' src/osprey/examples/disciplines/$(2)/osprey.toml > target/disciplines/$(2)/osprey.toml
+	sed -e 's|"../$(1)"|"../../../src/osprey/examples/disciplines/$(1)"|' -e 's|"../../../packages/$(1)"|"../../../src/osprey/packages/$(1)"|' src/osprey/examples/disciplines/$(2)/osprey.toml > target/disciplines/$(2)/osprey.toml
 	$(4)
 	$(RM) target/disciplines/$(2)/src/*.rejected
 	@./$(BIN) target/disciplines/$(2) --check > target/disciplines/$(2)-refused.txt 2>&1; test $$? -ne 0
 	$(CHECKOUT_RELATIVE) target/disciplines/$(2)-refused.txt | $(DIFF_TEXT) - src/osprey/examples/disciplines/$(2)/$(3)
-	@$(RM) src/osprey/examples/disciplines/$(1)/.osprey src/osprey/examples/disciplines/$(2)/.osprey
+	@$(RM) src/osprey/examples/disciplines/$(1)/.osprey src/osprey/packages/$(1)/.osprey src/osprey/examples/disciplines/$(2)/.osprey
 endef
 
 # One mutation twin of the effects round trip: `sed` expression $(2) on the
@@ -193,6 +193,14 @@ define bounded_mutant
 	$(call discipline_refused,bounded,bounded_roundtrip,mutants/$(1).expectedoutput,cp src/osprey/examples/disciplines/bounded_roundtrip/mutants/$(1).ospml.rejected target/disciplines/bounded_roundtrip/src/percent.ospml)
 endef
 
+# One refused caller of the bounded round trip [#603]: the `hm` module
+# mutants/$(1).main.ospml.rejected replaces src/main.ospml and its call into
+# `Percent` must be refused with mutants/$(1).expectedoutput, because a bound
+# holds for every caller, not only for calls inside its own module.
+define bounded_caller
+	$(call discipline_refused,bounded,bounded_roundtrip,mutants/$(1).expectedoutput,cp src/osprey/examples/disciplines/bounded_roundtrip/mutants/$(1).main.ospml.rejected target/disciplines/bounded_roundtrip/src/main.ospml)
+endef
+
 # _test_disciplines: the reference type disciplines of [TYPES-DISCIPLINE-REFERENCE]
 # (spec 0050). `bounded` reads `// @bound p in 0..100`, holds every call site
 # inside the module to it by interval arithmetic, and erases to plain `int`;
@@ -208,12 +216,17 @@ endef
 # `passthrough` proves the identity discipline.
 _test_disciplines:
 	$(call discipline_roundtrip,bounded,bounded_roundtrip,percent.ospml)
-	$(call bounded_mutant,guard-unknown)
-	$(call bounded_mutant,builtins-unknown)
-	$(call bounded_mutant,const-unknown)
+	$(call bounded_mutant,dynamic-unknown)
+	$(call bounded_mutant,guard-range)
+	$(call bounded_mutant,builtins-range)
 	$(call bounded_mutant,rebind-contract)
 	$(call bounded_mutant,index-contract)
 	$(call bounded_mutant,syntax-error)
+	$(call bounded_caller,cross-range)
+	$(call bounded_caller,cross-unknown)
+	$(call bounded_caller,cross-full)
+	$(call bounded_caller,cross-sibling)
+	$(call bounded_mutant,two-modules)
 	$(call discipline_roundtrip,bounded,bounded_effects_roundtrip,main.ospml)
 	$(call effect_mutant,requires-violated,s/amount + 50/amount + 51/)
 	$(call effect_mutant,requires-unknown,s/@bound amount in 0..50/unbounded/)
@@ -224,9 +237,9 @@ _test_disciplines:
 	$(call discipline_roundtrip,lean,lean_roundtrip,tally.ospml,$(LEAN_TAMPER))
 	@echo "==> [disciplines] bounded: the checker's protocol assertion suite..."
 	@$(RM) target/disciplines/bounded-suite
-	cp -R src/osprey/examples/disciplines/bounded target/disciplines/bounded-suite
-	@$(RM) target/disciplines/bounded-suite/.osprey
-	@cd target/disciplines/bounded-suite && OSPREY_BIN="$(abspath $(BIN))" $(abspath $(BIN)) test . --memory=gc 2>/dev/null > ../bounded-suite.txt; status=$$?; tail -2 ../bounded-suite.txt; exit $$status
+	cp -R src/osprey/packages/bounded target/disciplines/bounded-suite
+	@$(RM) target/disciplines/bounded-suite/.osprey target/disciplines/bounded-suite/tests/.osprey
+	@cd target/disciplines/bounded-suite && OSPREY_BOUNDED_SUBPROCESS=1 OSPREY_BIN="$(abspath $(BIN))" $(abspath $(BIN)) test tests --memory=gc 2>/dev/null > ../bounded-suite.txt; status=$$?; tail -2 ../bounded-suite.txt; exit $$status
 	grep -q "failed=0" target/disciplines/bounded-suite.txt
 	$(MAKE) _test_disciplines_passthrough
 
@@ -269,9 +282,6 @@ _test_gate_host-rules-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/host-rules-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_process-rules-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/process-rules-ir-lean.sh "$(abspath $(BIN))"
-_test_gate_list-rules-ir-lean: $(PROOF_BATCH_TARGETS)
-	bash scripts/proof/list-rules-ir-lean.sh "$(abspath $(BIN))"
-.PHONY: _test_gate_list-rules-ir-lean
 _test_gate_list-trie-rules-ir-lean _test_gate_list-flat-rules-ir-lean: _test_gate_list-%-rules-ir-lean: $(PROOF_BATCH_TARGETS)
 	LIST_RULES_PART=$* bash scripts/proof/list-rules-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_arc-codegen-ir-lean: $(PROOF_BATCH_TARGETS)
@@ -309,14 +319,22 @@ _test_gate_short-circuit-ir-lean: $(PROOF_BATCH_TARGETS)
 # share fell), above fails until the PR writes the new figure to the floor,
 # and verify-threshold-ratchet.mjs fails any floor lower than main's.
 PROOF_COVERAGE_DIR := target/proof/coverage
-PROOF_COVERAGE_FLOOR := src/toolchain/benchmarks/proof/proof-coverage-floor.json
+PROOF_COVERAGE_FLOOR := coverage-thresholds.json
 PROOF_MLIR_BIN := $(or $(MLIR_BIN),$(patsubst %/,%,$(dir $(or $(shell command -v mlir-translate),/opt/homebrew/opt/llvm/bin/mlir-translate))))
-.PHONY: _test_proof_coverage _proof_coverage_tools
-_test_proof_coverage: _proof_coverage_tools
+.PHONY: _test_proof_coverage _proof_coverage_tools _proof_coverage_reports _proof_coverage_record
+_test_proof_coverage: _proof_coverage_reports
+	target/release/proof-coverage-sum --ratchet $(PROOF_COVERAGE_FLOOR) $(PROOF_COVERAGE_DIR)
+
+_proof_coverage_reports: _proof_coverage_tools
 	@$(MKDIR) $(PROOF_COVERAGE_DIR)
 	./$(BIN) src/osprey/examples/proof/ir_lean --compile --quiet --no-warnings -o $(PROOF_COVERAGE_DIR)/ir_lean
 	target/release/proof-coverage repo --osprey "$(abspath $(BIN))" --ir-lean $(PROOF_COVERAGE_DIR)/ir_lean --mlir-bin "$(PROOF_MLIR_BIN)" --out $(PROOF_COVERAGE_DIR) > /dev/null
-	target/release/proof-coverage-sum --ratchet $(PROOF_COVERAGE_FLOOR) $(PROOF_COVERAGE_DIR)
+
+# [COVERAGE-PER-PROJECT] Writes each project's measured figures into its node of
+# coverage-thresholds.json, so no figure is ever typed by hand.
+_proof_coverage_record: _proof_coverage_reports
+	target/release/proof-coverage-sum --projects $(PROOF_COVERAGE_FLOOR) $(PROOF_COVERAGE_DIR) > target/proof/projects.json
+	python3 scripts/proof/record-proof-floors.py target/proof/projects.json $(PROOF_COVERAGE_FLOOR)
 
 _proof_coverage_tools:
 	$(if $(OSPREY_PREBUILT),test -x target/release/proof-coverage && test -x target/release/proof-coverage-sum,cargo build --manifest-path src/toolchain/Cargo.toml --release -p osprey-proof-coverage)

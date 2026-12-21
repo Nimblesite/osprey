@@ -1,0 +1,170 @@
+namespace bounded
+
+(** Lean-proved interval arithmetic for Osprey builtins and lattice operations
+    (`BoundedIntervals.lean`: `satAdd_sound`, `satSub_sound`, `satMul_sound`,
+    `min_sound`, `max_sound`, `min_unknown_sound`, `max_unknown_sound`,
+    `clamp_unknown_sound`, `length_sound`, `intDiv_sound`, `bitAnd_one_sound`,
+    `bitAnd_both_sound`, `shiftRight_tight_sound`, `shiftRight_nonneg_sound`,
+    `rem_nonneg_sound`, `join_sound`, `meet_sound`). *)
+module Builtins
+    (** Maximum signed 64-bit integer (`2^63 - 1`). *)
+    int64Max = 9223372036854775807
+
+    (** Every builtin name whose interval rule `Builtins` knows (shadowed on
+        wildcard imports so a wildcard import can never spoof a builtin). *)
+    export names () = ["satAdd", "satSub", "satMul", "min", "max", "length", "listLength", "intDiv", "bitAnd", "shiftRight"]
+
+    (** Lowest signed 64-bit integer (`-2^63`). *)
+    export minInt () = satSub (-9223372036854775807, 1)
+
+    (** Highest signed 64-bit integer. *)
+    export maxInt () = int64Max
+
+    (** Hull covering both `a` and `b`. *)
+    export join (a, b) = Words::Bound(lo = min a.lo b.lo, hi = max a.hi b.hi)
+
+    (** Hull of two intervals, `Unknown` when either side is `Unknown`. *)
+    export joinInterval (a, b) = match a
+        Words::Known first => match b
+            Words::Known second => Words::Known (join (first, second))
+            Words::Unknown => Words::Unknown
+        Words::Unknown => Words::Unknown
+
+    (** Intersection of `a` and `b`, or `Unknown` when disjoint. *)
+    export meet (a, b) =
+        lo = max a.lo b.lo
+        hi = min a.hi b.hi
+        match lo <= hi
+            true => Words::Known (Words::Bound(lo = lo, hi = hi))
+            false => Words::Unknown
+
+    (** Narrow `current` with `limit`. *)
+    export narrow (current, limit) = match current
+        Words::Known bound => meet (bound, limit)
+        Words::Unknown => Words::Known limit
+
+    (** Interval of `satAdd (a, b)` (`satAdd_sound`). *)
+    export satAddBound (a, b) = Words::Known (Words::Bound(lo = satAdd (a.lo, b.lo), hi = satAdd (a.hi, b.hi)))
+
+    (** Interval of `satSub (a, b)` (`satSub_sound`). *)
+    export satSubBound (a, b) = Words::Known (Words::Bound(lo = satSub (a.lo, b.hi), hi = satSub (a.hi, b.lo)))
+
+    (** Interval of `satMul (a, b)` (`satMul_sound`). *)
+    export satMulBound (a, b) =
+        c1 = satMul (a.lo, b.lo)
+        c2 = satMul (a.lo, b.hi)
+        c3 = satMul (a.hi, b.lo)
+        c4 = satMul (a.hi, b.hi)
+        Words::Known (Words::Bound(lo = min (min c1 c2) (min c3 c4), hi = max (max c1 c2) (max c3 c4)))
+
+    (** Interval of `min (a, b)` (`min_sound`, `min_unknown_sound`). *)
+    export minInterval (a, b) = match a
+        Words::Known first => match b
+            Words::Known second => Words::Known (Words::Bound(lo = min first.lo second.lo, hi = min first.hi second.hi))
+            Words::Unknown => Words::Known (Words::Bound(lo = minInt (), hi = first.hi))
+        Words::Unknown => match b
+            Words::Known second => Words::Known (Words::Bound(lo = minInt (), hi = second.hi))
+            Words::Unknown => Words::Unknown
+
+    (** Interval of `max (a, b)` (`max_sound`, `max_unknown_sound`). *)
+    export maxInterval (a, b) = match a
+        Words::Known first => match b
+            Words::Known second => Words::Known (Words::Bound(lo = max first.lo second.lo, hi = max first.hi second.hi))
+            Words::Unknown => Words::Known (Words::Bound(lo = first.lo, hi = int64Max))
+        Words::Unknown => match b
+            Words::Known second => Words::Known (Words::Bound(lo = second.lo, hi = int64Max))
+            Words::Unknown => Words::Unknown
+
+    (** Interval of `length` / `listLength` (`length_sound`). *)
+    export lengthBound () = Words::Known (Words::Bound(lo = 0, hi = int64Max))
+
+    (** Interval of `intDiv (a, b)` for `b.lo >= 1` (`intDiv_sound`). *)
+    export intDivBound (a, b) = match b.lo >= 1 && b.lo <= b.hi
+        true => try (divHull (a, b)) ?: Words::Unknown
+        false => Words::Unknown
+
+    divHull (a, b) =
+        q1 = intDiv (a.lo, b.lo)
+        q2 = intDiv (a.lo, b.hi)
+        q3 = intDiv (a.hi, b.lo)
+        q4 = intDiv (a.hi, b.hi)
+        Words::Known (Words::Bound(lo = min q1 q2, hi = max q3 q4))
+
+    (** Interval of `bitAnd (a, b)` (`bitAnd_both_sound`, `bitAnd_one_sound`). *)
+    export bitAndInterval (a, b) = match a
+        Words::Known first => match b
+            Words::Known second => bitAndPair (first, second)
+            Words::Unknown => bitAndOne first
+        Words::Unknown => match b
+            Words::Known second => bitAndOne second
+            Words::Unknown => Words::Unknown
+
+    bitAndPair (a, b) = match a.lo >= 0 && b.lo >= 0
+        true => Words::Known (Words::Bound(lo = 0, hi = min a.hi b.hi))
+        false => match a.lo >= 0
+            true => Words::Known (Words::Bound(lo = 0, hi = a.hi))
+            false => bitAndOne b
+
+    bitAndOne (k) = match k.lo >= 0
+        true => Words::Known (Words::Bound(lo = 0, hi = k.hi))
+        false => Words::Unknown
+
+    (** Interval of `shiftRight (a, b)` (`shiftRight_tight_sound`, `shiftRight_nonneg_sound`). *)
+    export shiftRightInterval (a, b) = match a
+        Words::Known first => match first.lo >= 0
+            true => shiftRightKnown (first, b)
+            false => Words::Unknown
+        Words::Unknown => Words::Unknown
+
+    shiftRightKnown (a, b) = match b
+        Words::Known shift => match shift.lo >= 0 && shift.lo <= shift.hi && shift.hi <= 63
+            true => Words::Known (Words::Bound(lo = shiftRight (a.lo, shift.hi), hi = shiftRight (a.hi, shift.lo)))
+            false => Words::Known (Words::Bound(lo = 0, hi = a.hi))
+        Words::Unknown => Words::Known (Words::Bound(lo = 0, hi = a.hi))
+
+    (** Interval of `a % b` for `a.lo >= 0` and `b.lo >= 1` (`rem_nonneg_sound`). *)
+    export remBound (a, b) = match a.lo >= 0 && b.lo >= 1 && b.hi >= 1
+        true => try (Words::Known (Words::Bound(lo = 0, hi = min a.hi (b.hi - 1)))) ?: Words::Unknown
+        false => Words::Unknown
+
+    (** Interval of a `Call` node, using proved `@ensures` return bounds first
+        and unshadowed Lean-proved builtins second. *)
+    export callInterval (scope, node, eval) = match Tree::under (node, "function")
+        [target] => callOn (scope, target, Tree::under (node, "arguments"), isEmpty (Tree::under (node, "named_arguments")), eval)
+        _ => Words::Unknown
+
+    callOn (scope, target, args, positional, eval) =
+        callee = Sites::spelled target
+        match mapGet (scope.returns, callee)
+            Success bound => Words::Known bound
+            Error _ => match target.kind == "Identifier" && positional && !listContains (scope.shadowed, callee)
+                true => builtinCall (scope, callee, args, eval)
+                false => Words::Unknown
+
+    builtinCall (scope, name, args, eval) = match args
+        [_] => unaryBuiltin name
+        [left, right] => binaryBuiltin (name, eval (scope, left), eval (scope, right))
+        _ => Words::Unknown
+
+    unaryBuiltin (name) = match name
+        "length" => lengthBound ()
+        "listLength" => lengthBound ()
+        _ => Words::Unknown
+
+    binaryBuiltin (name, left, right) = match name
+        "satAdd" => paired (left, right, satAddBound)
+        "satSub" => paired (left, right, satSubBound)
+        "satMul" => paired (left, right, satMulBound)
+        "min" => minInterval (left, right)
+        "max" => maxInterval (left, right)
+        "intDiv" => paired (left, right, intDivBound)
+        "bitAnd" => bitAndInterval (left, right)
+        "shiftRight" => shiftRightInterval (left, right)
+        _ => Words::Unknown
+
+    (** Apply a binary bound operation when both sides are `Known`. *)
+    export paired (left, right, operation) = match left
+        Words::Known first => match right
+            Words::Known second => operation (first, second)
+            Words::Unknown => Words::Unknown
+        Words::Unknown => Words::Unknown

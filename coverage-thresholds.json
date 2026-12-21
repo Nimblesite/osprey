@@ -1,0 +1,914 @@
+{
+  "_agent_pmo": "b636503",
+  "_doc": "Every project's coverage gates, one node per project: its test coverage `threshold` and its formal verification figures. Every value is written out; thresholds only increase. Model: src/toolchain/schemas/coverage.td. Verified measured counts are separate reports under target/coverage/packages/.",
+  "policy": {
+    "rust": [
+      "Per-crate line coverage from cargo-llvm-cov lcov.info. Floor: 95%."
+    ],
+    "c_runtime": [
+      "Per-library gcov line coverage: best measured suite linking each native library.",
+      "Every shipped native archive unit must be gated or explicitly exempt; wasm-only units do not build natively.",
+      "Thresholds must pass on both macOS and Linux. Remeasure both before raising; forked child tests must flush gcov counters.",
+      "Minimum: 90%, written on every library."
+    ],
+    "editor": [
+      "The VS Code extension threshold applies separately to lines, statements, branches and functions."
+    ],
+    "packages": [
+      "Each src/osprey/packages/<name>/osprey.toml requires its own entry and tests/osprey.toml suite. Minimum: 90%, written on every package.",
+      "Shipped src/osprey/<name> app projects are gated the same way under projects.apps.",
+      "Measure compiled E2E suites with osprey test --coverage-json and exact output goldens; unit-only results do not qualify. Gate only that package's src/ files, excluding tests and imported helpers.",
+      "Missing, empty, malformed or incomplete source reports fail. Data-only files have no executable line counters.",
+      "Reports and per-package totals: target/coverage/packages/. No averaging between packages.",
+      "Ratchet passing packages to verified covered/total line coverage rounded down to one decimal place. Every supported platform must pass; never lower an existing threshold."
+    ],
+    "ratchet": [
+      "Other projects: thresholds only increase. When coverage improves on every supported platform, raise to max(floor, weakest measured percentage minus one)."
+    ],
+    "formal_verification": [
+      "[PROOF-COVERAGE-RATCHET] Every project node states formal_verification, or formal_verification_exempt with the reason heavy verification does not pay off. Nothing is lumped at the top: each figure belongs to its project.",
+      "formal_verification.code: the share of the project's own source lines a kernel-checked proof covers. formal_verification.ir: the share of the IR the project generates that ir_lean proves, with ir_proved naming every proved symbol. A C library counts its source plus every runtime header it includes.",
+      "Figures come from the proof gates' own reports: `make -C src/osprey/examples/proof proof-coverage-record` writes them; never type one by hand. A kind no gate measures yet records 0.",
+      "From 30% up a figure is held exactly by `proof-coverage-sum --ratchet` (below fails, above fails until recorded), and no ir_proved symbol may disappear. Below 30% a figure is reported, never failed, until it reaches 30%."
+    ]
+  },
+  "projects": {
+    "rust": {
+      "osprey-ast": {
+        "threshold": 97,
+        "language": "rust",
+        "functions": 65,
+        "formal_verification": {
+          "code": 0
+        }
+      },
+      "osprey-cli": {
+        "threshold": 95,
+        "language": "rust",
+        "functions": 69,
+        "formal_verification_exempt": "CLI orchestration over files and processes"
+      },
+      "osprey-codegen": {
+        "threshold": 95,
+        "language": "rust",
+        "functions": 86,
+        "formal_verification": {
+          "code": 0
+        }
+      },
+      "osprey-debug": {
+        "threshold": 95,
+        "language": "rust",
+        "functions": 81,
+        "formal_verification_exempt": "debug adapter protocol and I/O"
+      },
+      "osprey-fmt": {
+        "threshold": 95,
+        "language": "rust",
+        "functions": 86,
+        "formal_verification": {
+          "code": 0
+        }
+      },
+      "osprey-math": {
+        "threshold": 99,
+        "language": "rust",
+        "functions": 52,
+        "formal_verification": {
+          "code": 0
+        }
+      },
+      "osprey-lsp": {
+        "threshold": 98,
+        "language": "rust",
+        "functions": 71,
+        "formal_verification_exempt": "editor protocol and I/O plumbing"
+      },
+      "osprey-profiler": {
+        "threshold": 95,
+        "language": "rust",
+        "functions": 78,
+        "formal_verification_exempt": "sampling and report I/O"
+      },
+      "osprey-project": {
+        "threshold": 95,
+        "language": "rust",
+        "functions": 68,
+        "formal_verification_exempt": "manifest, filesystem and registry I/O"
+      },
+      "lsp-profiler-osprey": {
+        "threshold": 95,
+        "language": "rust",
+        "functions": 89,
+        "formal_verification_exempt": "profiling harness I/O"
+      },
+      "osprey-syntax": {
+        "threshold": 95,
+        "language": "rust",
+        "functions": 71,
+        "formal_verification": {
+          "code": 0
+        }
+      },
+      "osprey-types": {
+        "threshold": 98,
+        "language": "rust",
+        "functions": 88,
+        "formal_verification": {
+          "code": 0
+        }
+      },
+      "tree-sitter-osprey": {
+        "threshold": 100,
+        "language": "rust",
+        "functions": 100,
+        "formal_verification_exempt": "generated grammar bindings"
+      },
+      "tree-sitter-osprey-ml": {
+        "threshold": 100,
+        "language": "rust",
+        "functions": 100,
+        "formal_verification_exempt": "generated grammar bindings"
+      },
+      "osprey-proof-coverage": {
+        "threshold": 96,
+        "language": "rust",
+        "functions": 93,
+        "formal_verification_exempt": "measurement tooling, held by its own end-to-end tests"
+      },
+      "osprey-wasm": {
+        "threshold": 98,
+        "language": "rust",
+        "functions": 93,
+        "formal_verification": {
+          "code": 0
+        }
+      },
+      "zed-extension": {
+        "language": "rust",
+        "formal_verification_exempt": "editor host glue"
+      }
+    },
+    "c_runtime": {
+      "memory_arc": {
+        "threshold": 99,
+        "language": "c",
+        "formal_verification": {
+          "code": 6.77
+        }
+      },
+      "memory_arc_alloc": {
+        "threshold": 99,
+        "language": "c",
+        "formal_verification": {
+          "code": 0
+        }
+      },
+      "memory_arc_drop": {
+        "threshold": 99,
+        "language": "c",
+        "formal_verification": {
+          "code": 3.57
+        }
+      },
+      "memory_arc_registry": {
+        "threshold": 99,
+        "language": "c",
+        "formal_verification": {
+          "code": 0
+        }
+      },
+      "memory_gc": {
+        "threshold": 95,
+        "language": "c",
+        "formal_verification": {
+          "code": 0.13
+        }
+      },
+      "memory_gc_table": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification": {
+          "code": 0
+        }
+      },
+      "memory_gc_batons": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification": {
+          "code": 0
+        }
+      },
+      "memory_gc_libc": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification": {
+          "code": 0
+        }
+      },
+      "gpu_runtime": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification_exempt": "GPU device dispatch"
+      },
+      "gpu_lifetime": {
+        "threshold": 100,
+        "language": "c",
+        "formal_verification": {
+          "code": 5.4
+        }
+      },
+      "gpu_map_file": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification_exempt": "file mapping I/O"
+      },
+      "gpu_elements": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification": {
+          "code": 0
+        }
+      },
+      "gpu_host": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification_exempt": "GPU driver calls"
+      },
+      "tensor_file": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification_exempt": "file I/O"
+      },
+      "tensor_list": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification": {
+          "code": 1.16
+        }
+      },
+      "gpu_opencl": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification_exempt": "OpenCL driver calls"
+      },
+      "gpu_metal": {
+        "threshold": 90,
+        "language": "c",
+        "platform": "darwin",
+        "formal_verification_exempt": "Metal driver calls"
+      },
+      "effects_runtime": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification": {
+          "code": 0.37
+        }
+      },
+      "effects_coro": {
+        "threshold": 95,
+        "language": "c",
+        "formal_verification": {
+          "code": 0.37
+        }
+      },
+      "json_runtime": {
+        "threshold": 95,
+        "language": "c",
+        "formal_verification": {
+          "code": 0.54
+        }
+      },
+      "json_text": {
+        "threshold": 95,
+        "language": "c",
+        "formal_verification": {
+          "code": 0
+        }
+      },
+      "json_codec": {
+        "threshold": 95,
+        "language": "c",
+        "formal_verification": {
+          "code": 0
+        }
+      },
+      "float_spelling": {
+        "threshold": 95,
+        "language": "c",
+        "formal_verification": {
+          "code": 0
+        }
+      },
+      "ffi_runtime": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification": {
+          "code": 0
+        }
+      },
+      "random_runtime": {
+        "threshold": 95,
+        "language": "c",
+        "formal_verification_exempt": "OS entropy"
+      },
+      "system_runtime": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification_exempt": "process and OS calls; its process rules are proved through process-rules-ir-lean"
+      },
+      "system_process_posix": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification_exempt": "process spawning"
+      },
+      "file_runtime": {
+        "threshold": 92,
+        "language": "c",
+        "formal_verification_exempt": "filesystem I/O; its FFI bounds are proved through host-rules-ir-lean"
+      },
+      "string_runtime": {
+        "threshold": 99,
+        "language": "c",
+        "formal_verification": {
+          "code": 0.37
+        }
+      },
+      "string_runtime_list": {
+        "threshold": 100,
+        "language": "c",
+        "formal_verification": {
+          "code": 0.63
+        }
+      },
+      "string_search": {
+        "threshold": 95,
+        "language": "c",
+        "formal_verification": {
+          "code": 0
+        }
+      },
+      "list_runtime": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification": {
+          "code": 7.55
+        }
+      },
+      "list_rebuild": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification": {
+          "code": 7.82
+        }
+      },
+      "map_runtime": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification": {
+          "code": 0.72
+        }
+      },
+      "map_runtime_hamt": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification": {
+          "code": 0.46
+        }
+      },
+      "native_bridge": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification_exempt": "FFI to the native UI host"
+      },
+      "native_bridge_lifecycle": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification_exempt": "FFI to the native UI host"
+      },
+      "native_bridge_internal": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification_exempt": "FFI to the native UI host"
+      },
+      "native_scene": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification_exempt": "native UI host"
+      },
+      "fiber_runtime": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification": {
+          "code": 5.07
+        }
+      },
+      "fiber_channels": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification": {
+          "code": 0
+        }
+      },
+      "fiber_waits": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification": {
+          "code": 0
+        }
+      },
+      "coverage_runtime": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification_exempt": "test tooling I/O"
+      },
+      "profiler_runtime": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification_exempt": "profiler I/O"
+      },
+      "term_runtime": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification_exempt": "terminal I/O"
+      },
+      "test_runtime": {
+        "threshold": 91,
+        "language": "c",
+        "formal_verification_exempt": "test harness"
+      },
+      "profiler_sampler": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification_exempt": "OS signal sampling"
+      },
+      "profiler_store": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification_exempt": "profiler I/O"
+      },
+      "profiler_dump": {
+        "threshold": 93,
+        "language": "c",
+        "formal_verification_exempt": "profiler I/O"
+      },
+      "profiler_stream": {
+        "threshold": 91,
+        "language": "c",
+        "formal_verification_exempt": "profiler network I/O"
+      },
+      "profiler_endpoint": {
+        "threshold": 91,
+        "language": "c",
+        "formal_verification_exempt": "profiler network I/O"
+      },
+      "http_shared": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification_exempt": "socket I/O helpers"
+      },
+      "http_fields": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification": {
+          "code": 7.77
+        }
+      },
+      "socket_safety": {
+        "threshold": 100,
+        "language": "c",
+        "formal_verification": {
+          "code": 0
+        }
+      },
+      "http_client_runtime": {
+        "threshold": 98,
+        "language": "c",
+        "formal_verification_exempt": "network I/O"
+      },
+      "http_client_transport": {
+        "threshold": 94,
+        "language": "c",
+        "formal_verification_exempt": "socket and TLS I/O"
+      },
+      "http_client_response": {
+        "threshold": 96,
+        "language": "c",
+        "formal_verification": {
+          "code": 3.57
+        }
+      },
+      "http_client_framing": {
+        "threshold": 100,
+        "language": "c",
+        "formal_verification": {
+          "code": 2.36
+        }
+      },
+      "http_client_chunks": {
+        "threshold": 100,
+        "language": "c",
+        "formal_verification": {
+          "code": 3.72
+        }
+      },
+      "http_server_request": {
+        "threshold": 95,
+        "language": "c",
+        "formal_verification": {
+          "code": 1.6
+        }
+      },
+      "http_server_response": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification": {
+          "code": 2.23
+        }
+      },
+      "http_server_runtime": {
+        "threshold": 95,
+        "language": "c",
+        "formal_verification_exempt": "socket I/O loop"
+      },
+      "websocket_client_runtime": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification_exempt": "network I/O"
+      },
+      "websocket_server_runtime": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification_exempt": "network I/O"
+      },
+      "websocket_frames": {
+        "threshold": 99,
+        "language": "c",
+        "formal_verification": {
+          "code": 2.16
+        }
+      },
+      "tls_client_runtime": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification_exempt": "OpenSSL calls"
+      },
+      "file_server_runtime": {
+        "threshold": 90,
+        "language": "c",
+        "formal_verification_exempt": "network and filesystem I/O"
+      },
+      "media_render_runtime": {
+        "threshold": 95,
+        "language": "c",
+        "formal_verification_exempt": "media rendering I/O"
+      },
+      "http_server_pool": {
+        "threshold": 91,
+        "language": "c",
+        "formal_verification_exempt": "thread pool over sockets"
+      }
+    },
+    "editor": {
+      "vscode-extension": {
+        "threshold": 95,
+        "language": "typescript",
+        "formal_verification_exempt": "editor extension I/O"
+      }
+    },
+    "packages": {
+      "fastapi": {
+        "threshold": 98.5,
+        "language": "osprey",
+        "formal_verification_exempt": "web framework over HTTP I/O"
+      },
+      "ir_lean": {
+        "threshold": 99.1,
+        "language": "osprey",
+        "formal_verification": {
+          "code": 0,
+          "ir": 0,
+          "ir_proved": []
+        }
+      },
+      "jinja2": {
+        "threshold": 97.4,
+        "language": "osprey",
+        "formal_verification": {
+          "code": 0,
+          "ir": 0,
+          "ir_proved": []
+        }
+      },
+      "chromecast": {
+        "threshold": 90.8,
+        "language": "osprey",
+        "formal_verification_exempt": "network device protocol"
+      },
+      "re": {
+        "threshold": 99.0,
+        "language": "osprey",
+        "formal_verification": {
+          "code": 0,
+          "ir": 0,
+          "ir_proved": []
+        }
+      },
+      "testing": {
+        "threshold": 98.6,
+        "language": "osprey",
+        "formal_verification_exempt": "test runner"
+      },
+      "math": {
+        "threshold": 100.0,
+        "language": "osprey",
+        "formal_verification": {
+          "code": 0,
+          "ir": 0,
+          "ir_proved": []
+        }
+      },
+      "json": {
+        "threshold": 100.0,
+        "language": "osprey",
+        "formal_verification": {
+          "code": 0,
+          "ir": 0,
+          "ir_proved": []
+        }
+      },
+      "fs": {
+        "threshold": 100.0,
+        "language": "osprey",
+        "formal_verification_exempt": "filesystem I/O; its pure path helpers carry laws instead (#815)"
+      },
+      "express": {
+        "threshold": 96.0,
+        "language": "osprey",
+        "formal_verification_exempt": "web framework over HTTP I/O"
+      },
+      "xdsl": {
+        "threshold": 98.3,
+        "language": "osprey",
+        "formal_verification": {
+          "code": 0,
+          "ir": 0,
+          "ir_proved": []
+        }
+      },
+      "prop": {
+        "threshold": 95.9,
+        "language": "osprey",
+        "formal_verification": {
+          "code": 0,
+          "ir": 0,
+          "ir_proved": []
+        }
+      },
+      "bounded": {
+        "threshold": 92.0,
+        "language": "osprey",
+        "formal_verification": {
+          "code": 0,
+          "ir": 0,
+          "ir_proved": []
+        }
+      }
+    },
+    "ferroui": {
+      "ferroui": {
+        "threshold": 99.8,
+        "language": "osprey",
+        "formal_verification_exempt": "native UI host over FFI"
+      }
+    },
+    "emitted_ir": {
+      "src/osprey/examples/proof/safety/bounded_intervals (--memory=arc)": {
+        "formal_verification": {
+          "ir": 75.37,
+          "ir_proved": [
+            "__osp_13x626f756e6465645f70726f6f66_11x70726f6265436f76657273",
+            "__osp_13x626f756e6465645f70726f6f66_8x70726f6265416464",
+            "__osp_13x626f756e6465645f70726f6f66_8x70726f62654d756c",
+            "__osp_13x626f756e6465645f70726f6f66_8x70726f6265537562",
+            "__osp_7x626f756e646564_6x426f756e6473_4x68656164",
+            "__osp_7x626f756e646564_6x426f756e6473_6x6c6f77657374",
+            "__osp_7x626f756e646564_6x426f756e6473_7x68696768657374",
+            "__osp_7x626f756e646564_6x426f756e6473_7x6c69746572616c"
+          ]
+        }
+      },
+      "src/osprey/examples/proof/safety/bounds_and_phi.osp (--memory=arc)": {
+        "formal_verification": {
+          "ir": 83.75,
+          "ir_proved": [
+            "main",
+            "safeGet",
+            "safeIf"
+          ]
+        }
+      },
+      "src/osprey/examples/proof/safety/checked_arith.osp (--memory=arc)": {
+        "formal_verification": {
+          "ir": 97.32,
+          "ir_proved": [
+            "main",
+            "osp.any.str.union.ArithKind",
+            "price",
+            "quoteCode",
+            "safeAdd",
+            "safeMul",
+            "safeSquare",
+            "safeSub",
+            "tryFloatRem",
+            "tryIntDiv",
+            "tryIntRem",
+            "tryMulAdd"
+          ]
+        }
+      },
+      "src/osprey/examples/proof/safety/deadline_poll.osp (--memory=arc)": {
+        "formal_verification": {
+          "ir": 65.28,
+          "ir_proved": [
+            "__fiber_deadline_0",
+            "__fiber_deadline_1",
+            "__fiber_thunk_0",
+            "__fiber_thunk_1",
+            "spin",
+            "timedBoxed",
+            "timedSpin"
+          ]
+        }
+      },
+      "src/osprey/examples/proof/safety/list_fusion.osp (--memory=arc)": {
+        "formal_verification": {
+          "ir": 100,
+          "ir_proved": [
+            "countFiltered",
+            "main",
+            "sumChain",
+            "sumFiltered",
+            "sumMapped",
+            "tallyMapped",
+            "tallyMapped$fold0",
+            "tallyMapped$fold0$split"
+          ]
+        }
+      },
+      "src/osprey/examples/proof/safety/loop_records.osp (--memory=arc)": {
+        "formal_verification": {
+          "ir": 100,
+          "ir_proved": [
+            "bump",
+            "bump$split",
+            "main",
+            "run",
+            "run$fold0",
+            "run$fold0$split",
+            "step",
+            "step$split"
+          ]
+        }
+      },
+      "src/osprey/examples/proof/safety/short_circuit.osp (--memory=arc)": {
+        "formal_verification": {
+          "ir": 100,
+          "ir_proved": [
+            "allAbove",
+            "anyAbove",
+            "main",
+            "osp.seq.Triple",
+            "sameTriple"
+          ]
+        }
+      },
+      "src/osprey/examples/proof/safety/tco_and_inline.osp (--memory=arc)": {
+        "formal_verification": {
+          "ir": 100,
+          "ir_proved": [
+            "aliasFold",
+            "atHelper",
+            "checkPos",
+            "codedGuard",
+            "earlier",
+            "main",
+            "predictRow",
+            "scanViaHelper",
+            "tailCarried",
+            "tailGrowList",
+            "tailSumList"
+          ]
+        }
+      },
+      "src/osprey/examples/proof/safety/try_finally.osp (--memory=arc)": {
+        "formal_verification": {
+          "ir": 78.48,
+          "ir_proved": [
+            "osp.any.str.union.ArithKind",
+            "tryNestedCleanup",
+            "tryWithCleanup"
+          ]
+        }
+      },
+      "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc)": {
+        "formal_verification": {
+          "ir": 37.4,
+          "ir_proved": [
+            "borrows",
+            "boxOf",
+            "choose",
+            "closures",
+            "deepest",
+            "detailed",
+            "divide",
+            "elements",
+            "errors",
+            "find",
+            "foe",
+            "foeBox",
+            "foeName",
+            "folded",
+            "gather",
+            "grown",
+            "heldText",
+            "joiner",
+            "lastUses",
+            "linkText",
+            "literals",
+            "missing",
+            "missingKept",
+            "nameWhen",
+            "pairUp",
+            "paths",
+            "pick",
+            "pickOne",
+            "reasonOf",
+            "relabel",
+            "returned",
+            "runWith",
+            "span",
+            "spans",
+            "stores",
+            "tagger",
+            "takes",
+            "told",
+            "updates",
+            "verdict",
+            "vetted",
+            "wide",
+            "wrapped"
+          ]
+        }
+      },
+      "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=ownership)": {
+        "formal_verification": {
+          "ir": 35.41,
+          "ir_proved": [
+            "borrows",
+            "boxOf",
+            "closures",
+            "detailed",
+            "divide",
+            "elements",
+            "errors",
+            "find",
+            "foe",
+            "foeBox",
+            "foeName",
+            "folded",
+            "grow$mono0",
+            "grow$mono1",
+            "growWhen$mono2",
+            "heldText",
+            "joiner",
+            "keep$mono3",
+            "lastUses",
+            "linkText",
+            "literals",
+            "missing",
+            "missingKept",
+            "nameWhen",
+            "pairUp",
+            "paths",
+            "pick",
+            "pickOne",
+            "relabel",
+            "returned",
+            "runWith",
+            "span",
+            "spans",
+            "stores",
+            "tagger",
+            "takes",
+            "told",
+            "updates",
+            "verdict",
+            "wide",
+            "wrapped"
+          ]
+        }
+      }
+    }
+  }
+}

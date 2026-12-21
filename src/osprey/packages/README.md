@@ -14,6 +14,7 @@ Each package's `NOTICE.md` acknowledges the original repositories and comparison
 
 | Package | Original API/behavior reference | Specifically retained third-party material |
 | --- | --- | --- |
+| [bounded](bounded/NOTICE.md) | Original Osprey interval discipline ([Nimblesite/perception](https://github.com/Nimblesite/perception) cross-module design) | None identified; MIT Osprey implementation |
 | [chromecast](chromecast/NOTICE.md) | A project-owned CPython CAST v2 sender script | None identified; MIT Osprey implementation |
 | [jinja2](jinja2/NOTICE.md) | Pallets Jinja 3.1.6 | None identified; MIT Osprey implementation |
 | [math](math/NOTICE.md) | Mathlib definitions at commit `1ccd71f8`, restated over `Float` | The restated definitions in `src/*.lean`, each quoting its Mathlib source line, under Apache-2.0 |

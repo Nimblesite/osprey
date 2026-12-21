@@ -136,9 +136,12 @@ impl<'a> Reader<'a> {
         let ty = match self.ident() {
             Some("Float") => Ty::Float,
             Some("Bool") => Ty::Bool,
+            Some("Int64") => Ty::Int64,
             other => {
                 let found = other.map_or_else(|| "this".to_owned(), |name| format!("`{name}`"));
-                let fix = format!("{found} is not a type of the fragment; use `Float` or `Bool`");
+                let fix = format!(
+                    "{found} is not a type of the fragment; use `Float`, `Int64` or `Bool`"
+                );
                 return self.refuse(Code::UnsupportedType, fix);
             }
         };

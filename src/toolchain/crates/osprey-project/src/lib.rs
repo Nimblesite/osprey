@@ -40,6 +40,8 @@ pub use source_dependencies::SourceDependency;
 mod state;
 mod state_support;
 mod symbol_rewrite;
+pub mod trusted_ledger;
+pub mod trusted_model;
 mod type_rewrite;
 mod unused_imports;
 mod workspace;

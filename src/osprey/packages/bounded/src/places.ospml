@@ -1,0 +1,47 @@
+namespace bounded
+
+(** Where each bounded name is written in the source text. The AST gives a
+    call no position of its own, so the n-th site of a name in the tree is
+    the n-th whole-word occurrence of that name outside comments. *)
+module Places
+    (** The occurrences of `name` in `source` outside `comments` and the
+        `skipped` lines (its imports, which name it without calling it), in
+        order. *)
+    export of (name, source, comments, skipped) =
+        hidden = foldList (comments, mapList (skipped, \line => Words::Range(line = line, from = 0, to = length source)), \(found, comment) => listConcat (found, ranges (comment)))
+        scanned (name, hidden, lines source, 1)
+
+    scanned (name, hidden, lines, number) = match lines
+        [] => []
+        [text, ...rest] => listConcat (visible (name, hidden, text, number), scanned (name, hidden, rest, number + 1))
+
+    visible (name, hidden, text, number) =
+        mapList (filterList (occurrences (text, name, 0), \column => !covered (hidden, number, column)), \column => Words::Place(line = number, column = column))
+
+    covered (hidden, line, column) = !isEmpty (filterList (hidden, \range => range.line == line && column >= range.from && column < range.to))
+
+    // A block comment covers each of its lines; only its first starts mid-line.
+    ranges (comment) = spread (split (comment.text, "\n") ?: [comment.text], comment.line, comment.column)
+
+    spread (pieces, line, from) = match pieces
+        [] => []
+        [piece, ...rest] => listPrepend (spread (rest, line + 1, 0), Words::Range(line = line, from = from, to = from + length piece))
+
+    occurrences (text, name, from) = match indexOf (drop (text, from), name)
+        Error _ => []
+        Success offset => visit (text, name, from + offset)
+
+    visit (text, name, position) = match wholeWord (text, name, position)
+        true => listPrepend (occurrences (text, name, position + length name), position)
+        false => occurrences (text, name, position + 1)
+
+    wholeWord (text, name, position) =
+        edgeBefore (text, position) && edgeAfter (text, position + length name)
+
+    edgeBefore (text, position) = match position <= 0
+        true => true
+        false => !Chars::identifier (Chars::at (text, position - 1))
+
+    edgeAfter (text, end) = match end >= length text
+        true => true
+        false => !Chars::identifier (Chars::at (text, end))

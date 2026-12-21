@@ -4,11 +4,15 @@
 use crate::lex::Tok;
 use crate::literal;
 use crate::model::{Expr, Op, Tail, Ty};
-use crate::names::{arity, method_of, Function, Head};
+use crate::names::{arity, method_of, Function, Head, PolyOp};
 use crate::reader::Reader;
 use crate::refusal::{Code, Refusal};
 
 type Typed<T> = Result<(T, Ty), Refusal>;
+
+/// One value term, its type, and its exact `i64` value when it was written as
+/// a bare decimal integer literal (allowing `0 <= n` to coerce to `Int64`).
+type Val = (Expr, Ty, Option<i64>);
 
 /// Lean's binary operators, as `Init/Notation.lean` declares them: the
 /// fragment's operator, how tightly it binds and the least binding its right
@@ -69,9 +73,9 @@ pub(crate) fn require(
     }
 }
 
-/// `-term`: a negative literal, otherwise multiplication by `-1.0`, which
-/// flips the sign of every non-NaN value exactly ([MATH-CODE-MEANING]).
-fn negated(term: Expr) -> Expr {
+/// `-term` on `Float`: a negative literal, otherwise multiplication by `-1.0`,
+/// which flips the sign of every non-NaN value exactly ([MATH-CODE-MEANING]).
+fn negated_float(term: Expr) -> Expr {
     match term {
         Expr::Num(text) => match text.strip_prefix('-') {
             Some(positive) => Expr::Num(positive.to_owned()),
@@ -85,28 +89,46 @@ fn negated(term: Expr) -> Expr {
     }
 }
 
+/// `-term` on `Int64`: Lean's wrapping two's-complement negation (`wrapSub (0, x)`).
+fn negated_int64(term: Expr) -> Expr {
+    match term {
+        Expr::Int(value) => Expr::Int(value.wrapping_neg()),
+        other => Expr::Call("wrapSub".to_owned(), vec![Expr::Int(0), other]),
+    }
+}
+
+/// Coerce a bare decimal integer literal `(expr, Float, Some(n))` to `Int64`
+/// when paired with an `Int64` peer (e.g. `0 <= n` or `min 0 n`).
+fn coerce_int64((expr, ty, int_lit): Val) -> (Expr, Ty) {
+    match (ty, int_lit) {
+        (Ty::Float, Some(value)) => (Expr::Int(value), Ty::Int64),
+        _ => (expr, ty),
+    }
+}
+
 impl Reader<'_> {
     /// A term where an `if` or a `let` may stand.
-    pub(crate) fn tail(&mut self) -> Typed<Tail> {
+    pub(crate) fn tail(&mut self, expected: Option<Ty>) -> Typed<Tail> {
         if self.word("if") {
-            self.conditional()
+            self.conditional(expected)
         } else if self.word("let") {
-            self.binding()
+            self.binding(expected)
         } else {
-            self.expr(0).map(|(term, ty)| (Tail::Expr(term), ty))
+            self.expr(0, expected)
+                .map(|(term, ty, _)| (Tail::Expr(term), ty))
         }
     }
 
-    fn conditional(&mut self) -> Typed<Tail> {
+    fn conditional(&mut self, expected: Option<Ty>) -> Typed<Tail> {
         self.at += 1;
         let place = self.place();
-        let (test, test_ty) = self.expr(0)?;
+        let (test, test_ty, _) = self.expr(0, Some(Ty::Bool))?;
         require(place, test_ty, Ty::Bool, "the test of an `if`")?;
         self.keyword("then")?;
-        let (yes, ty) = self.tail()?;
+        let (yes, ty) = self.tail(expected)?;
         self.keyword("else")?;
         let place = self.place();
-        let (no, no_ty) = self.tail()?;
+        let (no, no_ty) = self.tail(Some(ty))?;
         require(place, no_ty, ty, "the first branch of this `if`")?;
         Ok((Tail::If(test, Box::new(yes), Box::new(no)), ty))
     }
@@ -122,7 +144,7 @@ impl Reader<'_> {
         Ok(())
     }
 
-    fn binding(&mut self) -> Typed<Tail> {
+    fn binding(&mut self, expected: Option<Ty>) -> Typed<Tail> {
         let column = self.place().1;
         self.at += 1;
         let name = self.local_name()?;
@@ -133,7 +155,7 @@ impl Reader<'_> {
         };
         self.expect(":=", "a `let` binds with `:=`")?;
         let place = self.place();
-        let (value, ty) = self.bound_value(column)?;
+        let (value, ty) = self.bound_value(column, declared)?;
         require(
             place,
             ty,
@@ -142,7 +164,7 @@ impl Reader<'_> {
         )?;
         self.binding_end()?;
         self.locals.push((name.clone(), ty));
-        let body = self.tail();
+        let body = self.tail(expected);
         drop(self.locals.pop());
         let (body, body_ty) = body?;
         Ok((Tail::Let(name, Box::new(value), Box::new(body)), body_ty))
@@ -170,13 +192,13 @@ impl Reader<'_> {
 
     /// The value of a `let` at `column`: an argument may not start at or left
     /// of that column on a later line, exactly as Lean ends the binding there.
-    fn bound_value(&mut self, column: usize) -> Typed<Tail> {
+    fn bound_value(&mut self, column: usize, expected: Option<Ty>) -> Typed<Tail> {
         if self.word("let") {
             let fix = "a `let` inside a `let` value; bind the inner one on its own line first";
             return self.refuse(Code::UnsupportedTerm, fix);
         }
         self.let_columns.push(column);
-        let value = self.tail();
+        let value = self.tail(expected);
         let _ = self.let_columns.pop();
         value
     }
@@ -193,8 +215,9 @@ impl Reader<'_> {
 
     /// A value built from operators, by Lean's precedence: `floor` is the
     /// least binding an operator may have to continue this term.
-    pub(crate) fn expr(&mut self, floor: u8) -> Typed<Expr> {
-        let mut left = self.prefix(floor)?;
+    pub(crate) fn expr(&mut self, floor: u8, expected: Option<Ty>) -> Result<Val, Refusal> {
+        let left_expected = expected.filter(|ty| *ty != Ty::Bool);
+        let mut left = self.prefix(floor, left_expected)?;
         let mut compared = false;
         while let Some((infix, next)) = self.infix(floor) {
             let place = self.place();
@@ -204,11 +227,9 @@ impl Reader<'_> {
             }
             compared = next == COMPARED;
             self.at += 1;
-            let right = self.expr(next)?;
-            if matches!(infix, Infix::Pow) {
-                self.uses_builtin(place, "pow")?;
-            }
-            left = combine(place, infix, left, right)?;
+            let right_expected = right_hint(infix, left.1);
+            let right = self.expr(next, right_expected)?;
+            left = self.combine(place, infix, left, right)?;
         }
         if self.sym("=") {
             let fix = "`=` states a proposition; compare values with `==`";
@@ -229,30 +250,61 @@ impl Reader<'_> {
 
     /// Lean reads the operand of `-` at 75 and of `!` and `¬` at 40. A `-`
     /// term binds at 75 itself, so it cannot be the bare operand of `^`.
-    fn prefix(&mut self, floor: u8) -> Typed<Expr> {
+    fn prefix(&mut self, floor: u8, expected: Option<Ty>) -> Result<Val, Refusal> {
         let place = self.place();
         if self.sym("-") && floor > NEGATION {
             let fix = "Lean does not read a leading `-` as the operand of `^`; parenthesise it";
             return self.refuse(Code::UnexpectedToken, fix);
         }
         if self.eat("-") {
-            let (term, ty) = self.expr(NEGATION)?;
-            require(place, ty, Ty::Float, "the operand of `-`")?;
-            return Ok((negated(term), Ty::Float));
+            return self.negate(place, expected);
         }
         if self.eat("!") || self.eat("¬") {
-            let (term, ty) = self.expr(40)?;
+            let (term, ty, _) = self.expr(40, Some(Ty::Bool))?;
             require(place, ty, Ty::Bool, "the operand of a negation")?;
-            return Ok((Expr::Not(Box::new(term)), Ty::Bool));
+            return Ok((Expr::Not(Box::new(term)), Ty::Bool, None));
         }
-        self.application()
+        self.application(expected)
     }
 
-    fn application(&mut self) -> Typed<Expr> {
+    fn negate(&mut self, place: (usize, usize), expected: Option<Ty>) -> Result<Val, Refusal> {
+        if expected == Some(Ty::Int64)
+            && let Some(Tok::Num(text)) = self.peek().map(|token| &token.tok)
+        {
+            let value = self.parse_int64(text, true)?;
+            self.at += 1;
+            return Ok((Expr::Int(value), Ty::Int64, Some(value)));
+        }
+        let (term, ty, int_lit) = self.expr(NEGATION, expected)?;
+        match ty {
+            Ty::Float => Ok((
+                negated_float(term),
+                Ty::Float,
+                int_lit.and_then(i64::checked_neg),
+            )),
+            Ty::Int64 => {
+                let negated = negated_int64(term);
+                if matches!(negated, Expr::Call(..)) {
+                    self.uses_builtin(place, "wrapSub")?;
+                }
+                Ok((negated, Ty::Int64, None))
+            }
+            Ty::Bool => Err(mismatch(place, ty, Ty::Float, "the operand of `-`")),
+        }
+    }
+
+    fn application(&mut self, expected: Option<Ty>) -> Result<Val, Refusal> {
         let place = self.place();
-        let term = match self.head()? {
-            Head::Value(term, ty) => (term, ty),
-            Head::Function(function) => self.call(place, function)?,
+        let term = match self.head(expected)? {
+            Head::Value(term, ty, int_lit) => (term, ty, int_lit),
+            Head::Function(function) => {
+                let (expr, ty) = self.call(place, function)?;
+                (expr, ty, None)
+            }
+            Head::Polymorphic(op) => {
+                let (expr, ty) = self.call_poly(place, op, expected)?;
+                (expr, ty, None)
+            }
         };
         self.same_line()?;
         Ok(term)
@@ -294,11 +346,12 @@ impl Reader<'_> {
         let mut wanted = params.iter();
         while self.at_atom() && !self.on_new_line() {
             let at = self.place();
-            let (argument, ty) = self.argument()?;
-            let Some(want) = wanted.next() else {
+            let Some(&want) = wanted.next() else {
+                drop(self.argument(None)?);
                 return Err(arity(place, &callee, params.len()));
             };
-            require(at, ty, *want, "this argument")?;
+            let (argument, ty, _) = self.argument(Some(want))?;
+            require(at, ty, want, "this argument")?;
             arguments.push(argument);
         }
         if wanted.next().is_some() {
@@ -308,35 +361,80 @@ impl Reader<'_> {
         Ok((Expr::Call(callee, arguments), result))
     }
 
-    fn argument(&mut self) -> Typed<Expr> {
+    /// Polymorphic `min a b` / `max a b` over `Float` (`leanMin`/`leanMax`) or `Int64` (`min`/`max`).
+    fn call_poly(
+        &mut self,
+        place: (usize, usize),
+        op: PolyOp,
+        expected: Option<Ty>,
+    ) -> Typed<Expr> {
+        let numeric_hint = expected.filter(|ty| matches!(ty, Ty::Float | Ty::Int64));
+        let first_at = self.place();
+        if !self.at_atom() || self.on_new_line() {
+            self.same_line()?;
+            return Err(arity(place, op.name(), 2));
+        }
+        let first = self.argument(numeric_hint)?;
+        let second_at = self.place();
+        if !self.at_atom() || self.on_new_line() {
+            self.same_line()?;
+            return Err(arity(place, op.name(), 2));
+        }
+        let second_hint = if first.1 == Ty::Int64 {
+            Some(Ty::Int64)
+        } else {
+            numeric_hint
+        };
+        let second = self.argument(second_hint)?;
+        if self.at_atom() && !self.on_new_line() {
+            drop(self.argument(None)?);
+            return Err(arity(place, op.name(), 2));
+        }
+        let (a, b, ty) = resolve_poly_pair(first_at, second_at, op, first, second)?;
+        let callee = match ty {
+            Ty::Float => op.float_callee(),
+            Ty::Int64 => op.name(),
+            Ty::Bool => return Err(mismatch(first_at, ty, Ty::Float, op.name())),
+        };
+        self.uses_builtin(place, callee)?;
+        Ok((Expr::Call(callee.to_owned(), vec![a, b]), ty))
+    }
+
+    fn argument(&mut self, expected: Option<Ty>) -> Result<Val, Refusal> {
         let place = self.place();
-        match self.head()? {
-            Head::Value(term, ty) => Ok((term, ty)),
+        match self.head(expected)? {
+            Head::Value(term, ty, int_lit) => Ok((term, ty, int_lit)),
             Head::Function(function) => Err(arity(place, &function.callee, function.params.len())),
+            Head::Polymorphic(op) => Err(arity(place, op.name(), 2)),
         }
     }
 
-    fn head(&mut self) -> Result<Head, Refusal> {
+    fn head(&mut self, expected: Option<Ty>) -> Result<Head, Refusal> {
         let Some(token) = self.peek() else {
             return self.refuse(Code::UnexpectedToken, MISSING_TERM);
         };
         let place = (token.line, token.column);
         match &token.tok {
-            Tok::Num(text) => self.number(text),
+            Tok::Num(text) => self.number(text, expected),
             Tok::Ident(name) if name == "true" || name == "false" => {
                 self.at += 1;
-                Ok(Head::Value(Expr::Bool(name == "true"), Ty::Bool))
+                Ok(Head::Value(Expr::Bool(name == "true"), Ty::Bool, None))
             }
             Tok::Ident(name) if self.at_name() => {
                 self.at += 1;
                 self.resolve(place, name)
             }
-            Tok::Sym("(") => self.parenthesised(),
+            Tok::Sym("(") => self.parenthesised(expected),
             _ => self.unreadable(),
         }
     }
 
-    fn number(&mut self, text: &str) -> Result<Head, Refusal> {
+    fn number(&mut self, text: &str, expected: Option<Ty>) -> Result<Head, Refusal> {
+        if expected == Some(Ty::Int64) {
+            let value = self.parse_int64(text, false)?;
+            self.at += 1;
+            return Ok(Head::Value(Expr::Int(value), Ty::Int64, Some(value)));
+        }
         let decimal = literal::decimal(text).or_else(|code| {
             let fix = match code {
                 Code::LiteralOutOfRange => "is not a finite binary64 value",
@@ -344,8 +442,19 @@ impl Reader<'_> {
             };
             self.refuse(code, format!("`{text}` {fix}"))
         })?;
+        let plain = literal::int64(text, false).ok();
         self.at += 1;
-        Ok(Head::Value(Expr::Num(decimal), Ty::Float))
+        Ok(Head::Value(Expr::Num(decimal), Ty::Float, plain))
+    }
+
+    fn parse_int64(&self, text: &str, negative: bool) -> Result<i64, Refusal> {
+        literal::int64(text, negative).or_else(|code| {
+            let fix = match code {
+                Code::LiteralOutOfRange => "is outside the signed 64-bit `Int64` range",
+                _ => "is not an integer literal for `Int64`; write decimal digits only",
+            };
+            self.refuse(code, format!("`{text}` {fix}"))
+        })
     }
 
     fn unreadable<T>(&self) -> Result<T, Refusal> {
@@ -362,9 +471,9 @@ impl Reader<'_> {
         self.refuse(Code::UnexpectedToken, MISSING_TERM)
     }
 
-    fn parenthesised(&mut self) -> Result<Head, Refusal> {
+    fn parenthesised(&mut self, expected: Option<Ty>) -> Result<Head, Refusal> {
         self.at += 1;
-        let (term, ty) = self.expr(0)?;
+        let (term, ty, int_lit) = self.expr(0, expected)?;
         if self.sym(":") {
             let fix =
                 "a type ascription is outside the fragment; the types of the definition decide";
@@ -380,38 +489,136 @@ impl Reader<'_> {
                 let function = method_of(place, method, term, ty)?;
                 self.called(place, function)
             }
-            _ => Ok(Head::Value(term, ty)),
+            _ => Ok(Head::Value(term, ty, int_lit)),
         }
     }
+
+    fn combine(
+        &mut self,
+        place: (usize, usize),
+        infix: Infix,
+        left: Val,
+        right: Val,
+    ) -> Result<Val, Refusal> {
+        let (left, right) = if right.1 == Ty::Int64 {
+            (coerce_int64(left), (right.0, right.1))
+        } else {
+            ((left.0, left.1), (right.0, right.1))
+        };
+        let ((left, left_ty), (right, right_ty)) = (left, right);
+        let op = match infix {
+            Infix::Op(op) => op,
+            Infix::Unequal if matches!(left_ty, Ty::Bool | Ty::Int64) => Op::Ne,
+            Infix::Unequal => {
+                let fix = "Lean cannot decide `≠` between `Float` values; compare them with `!=`";
+                return Err(Refusal::at(Code::UnsupportedTerm, place, fix));
+            }
+            Infix::Pow => {
+                self.uses_builtin(place, "pow")?;
+                require(place, left_ty, Ty::Float, "the base of `^`")?;
+                require(place, right_ty, Ty::Float, "the exponent of `^`")?;
+                return Ok((
+                    Expr::Call("pow".to_owned(), vec![left, right]),
+                    Ty::Float,
+                    None,
+                ));
+            }
+        };
+        if left_ty == Ty::Int64 && matches!(op, Op::Add | Op::Sub | Op::Mul | Op::Div) {
+            require(
+                place,
+                right_ty,
+                Ty::Int64,
+                &format!("an operand of `{}`", op.written().0),
+            )?;
+            return self.combine_int64(place, op, left, right);
+        }
+        let (operand, result) = match op {
+            Op::Or | Op::And => (Ty::Bool, Ty::Bool),
+            Op::Eq | Op::Ne => (left_ty, Ty::Bool),
+            Op::Lt | Op::Le | Op::Gt | Op::Ge if left_ty == Ty::Int64 => (Ty::Int64, Ty::Bool),
+            Op::Lt | Op::Le | Op::Gt | Op::Ge => (Ty::Float, Ty::Bool),
+            Op::Add | Op::Sub | Op::Mul | Op::Div => (Ty::Float, Ty::Float),
+        };
+        let what = format!("an operand of `{}`", op.written().0);
+        require(place, left_ty, operand, &what)?;
+        require(place, right_ty, operand, &what)?;
+        Ok((
+            Expr::Binary(op, Box::new(left), Box::new(right)),
+            result,
+            None,
+        ))
+    }
+
+    fn combine_int64(
+        &mut self,
+        place: (usize, usize),
+        op: Op,
+        left: Expr,
+        right: Expr,
+    ) -> Result<Val, Refusal> {
+        let callee = match op {
+            Op::Add => "wrapAdd",
+            Op::Sub => "wrapSub",
+            Op::Mul => "wrapMul",
+            _ => {
+                return Err(Refusal::at(
+                    Code::UnsupportedTerm,
+                    place,
+                    "`Int64` division `/` is outside the fragment because Lean's total `/` differs from Osprey's checked `intDiv`",
+                ));
+            }
+        };
+        self.uses_builtin(place, callee)?;
+        Ok((
+            Expr::Call(callee.to_owned(), vec![left, right]),
+            Ty::Int64,
+            None,
+        ))
+    }
 }
-fn combine(
-    place: (usize, usize),
-    infix: Infix,
-    left: (Expr, Ty),
-    right: (Expr, Ty),
-) -> Typed<Expr> {
-    let ((left, left_ty), (right, right_ty)) = (left, right);
-    let op = match infix {
-        Infix::Op(op) => op,
-        Infix::Unequal if left_ty == Ty::Bool => Op::Ne,
-        Infix::Unequal => {
-            let fix = "Lean cannot decide `≠` between `Float` values; compare them with `!=`";
-            return Err(Refusal::at(Code::UnsupportedTerm, place, fix));
-        }
-        Infix::Pow => {
-            require(place, left_ty, Ty::Float, "the base of `^`")?;
-            require(place, right_ty, Ty::Float, "the exponent of `^`")?;
-            return Ok((Expr::Call("pow".to_owned(), vec![left, right]), Ty::Float));
-        }
+
+fn right_hint(infix: Infix, left_ty: Ty) -> Option<Ty> {
+    match infix {
+        Infix::Pow | Infix::Op(Op::Div) => Some(Ty::Float),
+        Infix::Op(Op::And | Op::Or) => Some(Ty::Bool),
+        _ => (left_ty == Ty::Int64).then_some(Ty::Int64),
+    }
+}
+
+fn resolve_poly_pair(
+    first_at: (usize, usize),
+    second_at: (usize, usize),
+    op: PolyOp,
+    first: Val,
+    second: Val,
+) -> Result<(Expr, Expr, Ty), Refusal> {
+    let (a, a_ty) = if second.1 == Ty::Int64 {
+        coerce_int64(first)
+    } else {
+        (first.0, first.1)
     };
-    let (operand, result) = match op {
-        Op::Or | Op::And => (Ty::Bool, Ty::Bool),
-        Op::Eq | Op::Ne => (left_ty, Ty::Bool),
-        Op::Lt | Op::Le | Op::Gt | Op::Ge => (Ty::Float, Ty::Bool),
-        Op::Add | Op::Sub | Op::Mul | Op::Div => (Ty::Float, Ty::Float),
+    let (b, b_ty) = if a_ty == Ty::Int64 {
+        coerce_int64(second)
+    } else {
+        (second.0, second.1)
     };
-    let what = format!("an operand of `{}`", op.written().0);
-    require(place, left_ty, operand, &what)?;
-    require(place, right_ty, operand, &what)?;
-    Ok((Expr::Binary(op, Box::new(left), Box::new(right)), result))
+    if !matches!(a_ty, Ty::Float | Ty::Int64) {
+        return Err(Refusal::at(
+            Code::TypeMismatch,
+            first_at,
+            format!(
+                "`{}` takes `Float` or `Int64`, found `{}`",
+                op.name(),
+                a_ty.lean()
+            ),
+        ));
+    }
+    require(
+        second_at,
+        b_ty,
+        a_ty,
+        &format!("the second argument of `{}`", op.name()),
+    )?;
+    Ok((a, b, a_ty))
 }

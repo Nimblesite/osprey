@@ -71,14 +71,14 @@ fn osprey_math_prints_the_generated_module_and_writes_nothing() {
     );
 
     let refused = scratch.write(
-        "src/Round.lean",
-        "def tie (x : Float) : Float :=\n  Float.round x\n",
+        "src/Exp2.lean",
+        "def tie (x : Float) : Float :=\n  Float.exp2 x\n",
     );
     let (code, out, err) = osprey(&["math", &refused.to_string_lossy()]);
     assert_eq!((code, out.as_str()), (Some(1), ""), "{err}");
     let expected = format!("{}:2:2: UnsupportedFunction: ", refused.display());
     assert!(
-        err.starts_with(&expected) && err.contains("Float.round"),
+        err.starts_with(&expected) && err.contains("Float.exp2"),
         "{err}"
     );
 
@@ -128,7 +128,7 @@ fn a_project_whose_mathematics_is_lean_builds_and_runs() {
 
     drop(scratch.write(
         "src/Kernels.lean",
-        &KERNELS.replace("Float.floor", "Float.round"),
+        &KERNELS.replace("Float.floor", "Float.exp2"),
     ));
     let (code, out, err) = osprey(&[&root, "--check", "--quiet"]);
     assert_ne!(

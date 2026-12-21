@@ -7,6 +7,8 @@ mod common;
 mod crosscheck;
 #[path = "cases/measure.rs"]
 mod measure;
+#[path = "cases/projects.rs"]
+mod projects;
 #[path = "cases/repo.rs"]
 mod repo;
 #[path = "cases/sum.rs"]

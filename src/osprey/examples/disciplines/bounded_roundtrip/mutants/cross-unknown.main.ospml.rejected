@@ -1,0 +1,7 @@
+namespace roundtrip
+
+import roundtrip::Percent
+
+// The erased `Percent` is ordinary `int` code whose arithmetic still asks for
+// a policy, so the entry point supplies one ([ARITH-EFFECT]).
+main () = print (try "scale fifty 200 = ${toString (Percent::scale (length "fifty" * 10, 200))}\nhalf 200 = ${toString (Percent::half 200)}\nquarter 200 = ${toString (Percent::quarter 200)}" ?: "arithmetic fault")

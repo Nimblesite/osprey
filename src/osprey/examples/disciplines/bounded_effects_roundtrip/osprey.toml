@@ -5,7 +5,7 @@ default_namespace = "roundtrip"
 entry = "main.ospml"
 
 [dependencies]
-"@osprey/bounded" = { path = "../bounded" }
+"@osprey/bounded" = { path = "../../../packages/bounded" }
 
 [modules]
 allow_wildcard_imports = false

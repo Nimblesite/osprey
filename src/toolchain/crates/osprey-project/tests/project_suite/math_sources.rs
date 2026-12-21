@@ -215,7 +215,7 @@ fn a_generated_module_counts_as_living_in_its_lean_sources_folder() {
 #[test]
 fn a_refused_lean_source_fails_the_project_at_its_own_line() {
     let project = Project::new("refused");
-    let source = "namespace synth.Kernels\n\ndef wrap (phase : Float) : Float :=\n  phase - Float.round phase\n\nend synth.Kernels\n";
+    let source = "namespace synth.Kernels\n\ndef wrap (phase : Float) : Float :=\n  phase - Float.exp2 phase\n\nend synth.Kernels\n";
     project.write("src/Kernels.lean", source);
     let errors = project.errors();
     let [error] = errors.as_slice() else {
@@ -231,7 +231,7 @@ fn a_refused_lean_source_fails_the_project_at_its_own_line() {
         "{}",
         error.message
     );
-    assert!(error.message.contains("Float.round"), "{}", error.message);
+    assert!(error.message.contains("Float.exp2"), "{}", error.message);
     assert!(
         !project.stored("src/Kernels.lean.ospml").exists(),
         "a refused source stores nothing"

@@ -253,7 +253,8 @@ fn rejection_carries_the_checker_diagnostics_prefixed_by_its_name() {
 #[test]
 fn every_checker_fault_is_a_discipline_error() {
     // Implements [TYPES-DISCIPLINE-VERIFICATION]: crash, timeout, malformed
-    // response, unsupported version, unparsable erased module, missing signature.
+    // response, unsupported version, unparsable erased module, and an erased
+    // module the compiler cannot sign because it exports no function.
     let crash: Result<&str, &str> = Err("exited with an error with no response: boom");
     let timeout: Result<&str, &str> = Err("exceeded its time limit of 1 seconds");
     let malformed: Result<&str, &str> = Ok("{not json");
@@ -261,7 +262,7 @@ fn every_checker_fault_is_a_discipline_error() {
     let unparsable = accepted(SIGNATURE, "module Nat\n    export zero = = 0\n");
     let unsigned = accepted("", ERASED);
     let no_erased = r#"{"version":3,"result":"accepted","signature":"","diagnostics":[]}"#;
-    let missing = "wrote no signature for module `Nat`";
+    let missing = "module `Nat` of the erased module exports no function";
     let cases: [(&str, Result<&str, &str>, &str); 7] = [
         ("crash", crash, "boom"),
         ("timeout", timeout, "time limit"),
@@ -432,6 +433,8 @@ mod canonical_ast;
 mod checker_faults;
 mod checker_inputs;
 mod guarded_effects;
+mod markerless;
+mod sibling_facts;
 
 /// A theorem line, an import and a module in a dependent module, written in
 /// syntax only the checker reads ([PROOF-SOURCE-DISCIPLINE]).

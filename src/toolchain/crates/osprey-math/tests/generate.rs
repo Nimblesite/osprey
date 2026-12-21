@@ -419,7 +419,7 @@ fn every_generated_definition_infers_its_lean_types() {
             for ty in params.iter().chain(std::iter::once(result)) {
                 let shown = ty.to_string();
                 assert!(
-                    shown == "float" || shown == "bool" || shown == "number",
+                    shown == "float" || shown == "bool" || shown == "int" || shown == "number",
                     "{own}: `{name}` infers `{shown}`, not a Lean type"
                 );
             }
@@ -429,4 +429,27 @@ fn every_generated_definition_infers_its_lean_types() {
             "{file}: the generated definitions were found ({seen})"
         );
     }
+}
+
+#[test]
+fn min_max_round_and_int64_match_lean_semantics_and_infer_cleanly() {
+    let source = "namespace ui.Color\nopen Float (round toInt64)\ndef clamp (x lo hi : Float) : Float := min (max x lo) hi\ndef blend (a b t : Float) : Float := a + (b - a) * t\ndef toByte (x : Float) : Int64 :=\n  let c := clamp x 0 1\n  (round (c * 255)).toInt64\ndef clampInt (n lo hi : Int64) : Int64 := min (max n lo) hi\ndef wrapStep (a b : Int64) : Int64 := a + b - a * (-b) + (-9223372036854775808)\ndef nonNeg (n : Int64) : Bool := 0 <= n && n ≠ -1\ndef widen (n : Int64) : Float := n.toFloat + Int64.toFloat n\nend ui.Color\n";
+    let generated = generate("Color.lean", source).unwrap_or_else(|refusal| panic!("{refusal}"));
+    assert!(generated.contains("leanMin (a: float, b) = match a <= b"));
+    assert!(generated.contains("leanMax (a: float, b) = match a <= b"));
+    assert!(generated.contains("leanRound x = match x < 0.0"));
+    assert!(generated.contains("leanFloatToInt64 x = match floatToInt x"));
+    assert!(generated.contains("satSub (-9223372036854775807, 1)"));
+    assert!(generated.contains("min (max (n, lo), hi)"));
+    assert!(generated.contains("wrapAdd"));
+    assert!(generated.contains("wrapSub"));
+    assert!(generated.contains("wrapMul"));
+    assert!(generated.contains("toFloat n"));
+    let parsed = osprey_syntax::parse_program_with_flavor(&generated, osprey_syntax::Flavor::Ml);
+    assert!(parsed.errors.is_empty(), "{generated}");
+    let checked = osprey_types::check_and_publish(&parsed.program);
+    assert!(checked.is_ok(), "{generated}\n{checked:?}");
+    let plain = generate("Plain.lean", "def double (x : Float) : Float := x * 2\n")
+        .unwrap_or_else(|refusal| panic!("{refusal}"));
+    assert!(!plain.contains("leanMin") && !plain.contains("leanRound"));
 }

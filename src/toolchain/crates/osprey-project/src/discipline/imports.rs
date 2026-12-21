@@ -20,8 +20,21 @@ pub fn export_signature(
     config: &ProjectConfig,
     source: &SourceFile,
 ) -> Result<String, ProjectError> {
+    inferred(config, source, &[])
+}
+
+/// The ML export signature of every module of `source`, assembled with the
+/// files `visited` before it so its imports resolve.
+///
+/// # Errors
+/// Assembly or inference of the file failed; the diagnostic names it.
+pub(super) fn inferred(
+    config: &ProjectConfig,
+    source: &SourceFile,
+    visited: &[SourceFile],
+) -> Result<String, ProjectError> {
     let mut exports = Exports::default();
-    exports.record_hm(config, source, &[])?;
+    exports.record_hm(config, source, visited)?;
     Ok(exports
         .order
         .iter()
@@ -175,14 +188,40 @@ impl Exports {
             .collect()
     }
 
+    /// Every module `source` can name: what it imports, and each module
+    /// another file declares in a namespace `source` declares, which it may
+    /// call without an import ([TYPES-DISCIPLINE-FACTS]).
+    #[must_use]
+    pub(super) fn visible(&self, source: &SourceFile) -> Vec<Import> {
+        let wanted = import_keys(source);
+        let own = declared_keys(source);
+        self.order
+            .iter()
+            .filter(|key| {
+                wanted
+                    .iter()
+                    .chain(&own)
+                    .any(|want| *key == want || key.starts_with(&format!("{want}::")))
+                    && !own.contains(key)
+            })
+            .filter_map(|key| self.signatures.get(key).cloned())
+            .collect()
+    }
+
     /// Record the signature blocks a checker wrote for `source`.
-    pub(super) fn record_checked(&mut self, source: &SourceFile, discipline: &str, text: &str) {
+    pub(super) fn record_checked(
+        &mut self,
+        source: &SourceFile,
+        discipline: &str,
+        text: &str,
+        facts: &BTreeMap<String, String>,
+    ) {
         let namespace = first_namespace(source);
         let tags = source
             .discipline
             .as_ref()
             .map(|checked| &checked.effect_disciplines);
-        for (module, block) in blocks(text) {
+        for (module, block) in super::facts::blocks(text) {
             let key = format!("{namespace}::{module}");
             self.insert(key.clone(), discipline, block, Vec::new());
             let guarded = tags
@@ -194,6 +233,7 @@ impl Exports {
                 .collect();
             if let Some(import) = self.signatures.get_mut(&key) {
                 import.effect_disciplines = guarded;
+                import.facts = facts.get(&module).cloned().unwrap_or_default();
             }
         }
     }
@@ -215,7 +255,9 @@ impl Exports {
             let key = format!("{namespace}::{module}");
             let (items, left_out): (Vec<_>, Vec<_>) = exports
                 .iter()
-                .filter_map(|name| item(&assembled, &types, &namespace, &module, name))
+                .filter_map(|name| {
+                    super::render::item(&assembled, &types, &namespace, &module, name)
+                })
                 .partition(Result::is_ok);
             let signature = format!(
                 "signature {module}\n{}{}",
@@ -241,6 +283,7 @@ impl Exports {
                 signature,
                 omitted,
                 effect_disciplines: BTreeMap::new(),
+                facts: String::new(),
             },
         ));
     }
@@ -285,7 +328,7 @@ fn assemble_for(
 ) -> Result<crate::AssembledProject, ProjectError> {
     let mut config = config.clone();
     config.entry = Some(source.path.clone());
-    let mut subset = visited.to_vec();
+    let mut subset = reachable(source, visited);
     subset.push(source.clone());
     crate::assemble::assemble(&config, &subset).map_err(|errors| ProjectError {
         message: format!(
@@ -300,99 +343,22 @@ fn assemble_for(
     })
 }
 
-/// One `    name : type` line for an exported function, from the inferred
-/// types; `None` for an export that is not a function (a type or a value),
-/// which the first version of the seam leaves out of the signature. A function
-/// whose type holds a structural record has no ML spelling, so it is left out
-/// too, as `Err("function name")` for the omitted list.
-fn item(
-    assembled: &crate::AssembledProject,
-    types: &osprey_types::ProgramTypes,
-    namespace: &str,
-    module: &str,
-    name: &str,
-) -> Option<Result<String, String>> {
-    let source_name = format!("{namespace}::{module}::{name}");
-    if !assembled.public_api.contains_key(&source_name) {
-        return None;
-    }
-    let mangled = osprey_ast::symbol::mangle([namespace, module, name]);
-    let (params, ret) = types.functions.get(&mangled)?;
-    let mut params = params.clone();
-    let mut ret = ret.clone();
-    if params.iter().chain(std::iter::once(&ret)).any(holds_record) {
-        return Some(Err(format!("function {name}")));
-    }
-    let count = renumber(&mut params, &mut ret);
-    let binders = type_binders(count);
-    let params = params.iter().map(ToString::to_string).collect::<Vec<_>>();
-    // ML spells no empty parameter list in a type: a function of nothing
-    // takes `Unit`, which a definition `name () = ...` satisfies.
-    let taken = if params.is_empty() {
-        String::from("Unit")
-    } else {
-        format!("({})", params.join(", "))
-    };
-    Some(Ok(format!("    {name}{binders} : {taken} -> {ret}\n")))
-}
-
-/// Whether `ty` mentions a structural record, which ML cannot spell.
-fn holds_record(ty: &osprey_types::Type) -> bool {
-    match ty {
-        osprey_types::Type::Record { .. } => true,
-        osprey_types::Type::Con { args, .. } => args.iter().any(holds_record),
-        osprey_types::Type::Fun { params, ret } => {
-            params.iter().any(holds_record) || holds_record(ret)
-        }
-        osprey_types::Type::Var(_) | osprey_types::Type::Union { .. } => false,
-    }
-}
-
-/// `<t0, t1>` for the `count` type variables of a polymorphic export, so the
-/// line parses as a generic signature value; nothing for a monomorphic one.
-fn type_binders(count: usize) -> String {
-    if count == 0 {
-        return String::new();
-    }
-    let names = (0..count)
-        .map(|index| format!("t{index}"))
-        .collect::<Vec<_>>();
-    format!("<{}>", names.join(", "))
-}
-
-/// Rename the type variables of one export `t0, t1, ...` in order of first
-/// appearance, so a signature does not depend on the solver's counters.
-fn renumber(params: &mut [osprey_types::Type], ret: &mut osprey_types::Type) -> usize {
-    let mut names: HashMap<osprey_types::VarId, osprey_types::VarId> = HashMap::new();
-    for ty in params.iter_mut().chain(std::iter::once(ret)) {
-        rename_vars(ty, &mut names);
-    }
-    names.len()
-}
-
-fn rename_vars(
-    ty: &mut osprey_types::Type,
-    names: &mut HashMap<osprey_types::VarId, osprey_types::VarId>,
-) {
-    match ty {
-        osprey_types::Type::Var(id) => {
-            let next = u32::try_from(names.len()).unwrap_or(u32::MAX);
-            *id = *names.entry(*id).or_insert(next);
-        }
-        osprey_types::Type::Con { args, .. } => {
-            for arg in args.iter_mut() {
-                rename_vars(arg, names);
+/// The files of `visited` that `source` imports from, directly or through
+/// one another: a file it never reaches cannot break its signature.
+fn reachable(source: &SourceFile, visited: &[SourceFile]) -> Vec<SourceFile> {
+    let owners = owners(visited);
+    let mut pending = vec![source];
+    let mut kept = BTreeSet::new();
+    while let Some(file) = pending.pop() {
+        for index in imported_files(file, &owners, usize::MAX) {
+            if kept.insert(index) {
+                pending.extend(visited.get(index));
             }
         }
-        osprey_types::Type::Fun { params, ret } => {
-            for param in params.iter_mut() {
-                rename_vars(param, names);
-            }
-            rename_vars(ret, names);
-        }
-        // A record never reaches renumbering: `item` leaves its function out.
-        osprey_types::Type::Record { .. } | osprey_types::Type::Union { .. } => {}
     }
+    kept.into_iter()
+        .filter_map(|index| visited.get(index).cloned())
+        .collect()
 }
 
 /// `(namespace, module, exported function names)` for every module of the file.
@@ -413,9 +379,8 @@ fn exported_functions(source: &SourceFile) -> Vec<(String, String, Vec<String>)>
 /// `kind name` for every exported item of module `module` in `source` that
 /// the rendered signature leaves out.
 fn omitted_of(source: &SourceFile, module: &str) -> Vec<String> {
-    let rendered = super::signature_effects::rendered(source);
     exported_items(source, module)
-        .filter(|declaration| !(rendered && matches!(declaration, Stmt::Effect { .. })))
+        .filter(|declaration| !super::signature_effects::renders(declaration))
         .filter_map(omitted_item)
         .collect()
 }
@@ -473,21 +438,4 @@ fn first_namespace(source: &SourceFile) -> String {
             _ => None,
         })
         .unwrap_or_default()
-}
-
-/// The `signature Name` blocks of a checker's text, each with its name.
-fn blocks(text: &str) -> Vec<(String, String)> {
-    let mut out: Vec<(String, String)> = Vec::new();
-    for line in text.lines() {
-        match line.strip_prefix("signature ") {
-            Some(name) => out.push((name.trim().to_string(), format!("{line}\n"))),
-            None => {
-                if let Some((_, block)) = out.last_mut() {
-                    block.push_str(line);
-                    block.push('\n');
-                }
-            }
-        }
-    }
-    out
 }

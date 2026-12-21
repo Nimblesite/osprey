@@ -1,0 +1,14 @@
+[project]
+name = "bounded-tests"
+source_roots = [".", "../src"]
+default_namespace = "bounded"
+entry = "main.ospml"
+
+[dependencies]
+"@osprey/bounded" = { path = ".." }
+
+[modules]
+allow_wildcard_imports = false
+
+[lints]
+namespace-folder-drift = "info"

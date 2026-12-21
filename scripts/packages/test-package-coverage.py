@@ -18,7 +18,7 @@ from package_coverage_test_support import (
 
 class PackageThresholdTests(CoverageTestCase):
     def test_extracted_runtime_headers_preserve_the_library_threshold(self):
-        gates = json.loads((ROOT / "src/osprey/tests/coverage-thresholds.json").read_text())["projects"]["c_runtime"]
+        gates = json.loads((ROOT / "coverage-thresholds.json").read_text())["projects"]["c_runtime"]
         headers = list((ROOT / "src/toolchain/compiler/runtime").glob("memory_arc_*.h"))
         self.assertTrue(headers)
         for header in headers + [ROOT / "src/toolchain/compiler/runtime/system_process_posix.h"]:
@@ -26,14 +26,18 @@ class PackageThresholdTests(CoverageTestCase):
             baseline = gates["memory_arc"]["threshold"] if header.stem.startswith("memory_arc_") else gates["system_runtime"].get("threshold", 90)
             self.assertGreaterEqual(gates[header.stem].get("threshold", 90), baseline)
 
-    def test_threshold_configuration_has_no_measurements_and_only_raised_explicit_thresholds(self):
-        config = json.loads((ROOT / "src/osprey/tests/coverage-thresholds.json").read_text())
+    def test_threshold_configuration_has_no_measurements_and_writes_every_threshold_out(self):
+        # [COVERAGE-PER-PROJECT] No library or package leans on an implicit minimum:
+        # each writes its threshold, at least the 90% floor, into its own node.
+        config = json.loads((ROOT / "coverage-thresholds.json").read_text())
         self.assertNotIn("package_measurements", config)
-        for group in config["projects"].values():
+        for kind, group in config["projects"].items():
             for name, entry in group.items():
                 self.assertTrue(set(entry).isdisjoint({"covered", "total", "percentage"}))
+                if kind in {"c_runtime", "packages"}:
+                    self.assertIn("threshold", entry, name)
                 if "threshold" in entry:
-                    self.assertGreater(entry["threshold"], 90, name)
+                    self.assertGreaterEqual(entry["threshold"], 90, name)
         marked = [name for group in config["projects"].values() for name, entry in group.items() if "unfinished" in entry]
         self.assertEqual(marked, [], "[#352] no project drops the floor")
 
@@ -43,7 +47,7 @@ class PackageThresholdTests(CoverageTestCase):
         self.assertEqual(writer.literal("\r"), '"\\r"')
 
     def test_every_shipped_package_has_an_individual_threshold_of_at_least_90(self):
-        config = json.loads((ROOT / "src/osprey/tests/coverage-thresholds.json").read_text())
+        config = json.loads((ROOT / "coverage-thresholds.json").read_text())
         packages = config["projects"].get("packages", {})
         shipped = project_dirs(ROOT, PACKAGES_DIR)
         self.assertEqual(set(packages), shipped, "Every package must have its own coverage gate")
@@ -435,6 +439,12 @@ class Buffer:
         source = '(**\n    true => ignored\n    (* nested " quotation *)\n*)\nchoose x = x\n'
         fixture = self.simple_fixture(source=source, relative="src/lib.ospml")
         fixture.write_report("demo", {"files": {"src/osprey/packages/demo/src/lib.ospml": {"lines": {"5": 1}}}})
+        self.assert_exit(fixture.check(), 0)
+
+    def test_empty_map_literal_is_not_treated_as_a_match_arm(self):
+        source = "collect xs =\n    foldList (xs, [=>], \\(acc, x) => acc)\n"
+        fixture = self.simple_fixture(source=source, relative="src/lib.ospml")
+        fixture.write_report("demo", {"files": {"src/osprey/packages/demo/src/lib.ospml": {"lines": {"1": 1, "2": 1}}}})
         self.assert_exit(fixture.check(), 0)
 
     def test_failed_collection_invalidates_a_stale_report(self):

@@ -1,0 +1,176 @@
+namespace bounded
+
+(** Lexical scopes for interval analysis: variable bounds, shadowed bare
+    names (preventing shadowed builtins from firing), proved `@ensures` return
+    intervals, and rebound `@bound` names that stay unbound. *)
+module Scopes
+    (** An empty lexical scope. *)
+    export empty () = Words::Scope(bounds = [=>], shadowed = [], returns = [=>], rebound = [])
+
+    (** `scope` with `extra` bounds overlaid on top of its existing bounds. *)
+    export withBounds (scope, extra) =
+        scope(bounds = foldList (mapKeys extra, scope.bounds, \(acc, name) => copyEntry (acc, extra, name)))
+
+    copyEntry (acc, source, key) = match mapGet (source, key)
+        Success bound => mapSet (acc, key, bound)
+        Error _ => acc
+
+    (** Remove `name` from `bounds` and `returns` and record it as shadowed. *)
+    export dropName (scope, name) = match isEmpty name
+        true => scope
+        false => scope(bounds = mapRemove (scope.bounds, name), shadowed = addName (scope.shadowed, name), returns = mapRemove (scope.returns, name))
+
+    (** Drop every name in `names` from `scope`. *)
+    export shadow (scope, names) = foldList (names, scope, dropName)
+
+    (** Mark `names` as shadowed builtins without dropping their bounds. *)
+    export markShadowed (scope, names) =
+        scope(shadowed = foldList (names, scope.shadowed, addName))
+
+    (** Append `name` to `names` when non-empty and not already present. *)
+    export addName (names, name) = match isEmpty name || listContains (names, name)
+        true => names
+        false => listAppend (names, name)
+
+    (** Drop `name` and any qualified spelling ending in `::name` from `returns`,
+        so a function's own `@ensures` cannot justify its own body. *)
+    export withoutReturn (scope, name) = match isEmpty name
+        true => scope
+        false => scope(returns = foldList (mapKeys scope.returns, [=>], \(acc, key) => keepReturn (acc, scope.returns, key, name)))
+
+    keepReturn (acc, source, key, name) = match key == name || endsWith (key, "::" + name)
+        true => acc
+        false => copyEntry (acc, source, key)
+
+    (** Build the `returns` map from every definition carrying `@ensures`. *)
+    export returnsOf (definitions) =
+        foldList (definitions, [=>], addReturn)
+
+    addReturn (acc, definition) = match definition.ensures
+        Words::Known bound => mapSet (acc, definition.header.name, bound)
+        Words::Unknown => acc
+
+    dropUnensured (returns, definitions) =
+        foldList (definitions, returns, keepEnsured)
+
+    keepEnsured (acc, definition) = match definition.ensures
+        Words::Known _ => acc
+        Words::Unknown => mapRemove (acc, definition.header.name)
+
+    (** Scope inside a `Function` body, built from its enclosing module scope. *)
+    export functionScope (base, definition) =
+        dropped = shadow (withoutReturn (base, definition.header.name), definition.header.params)
+        bounded = withBounds (dropped, definition.bounds)
+        bounded(rebound = definition.rebound)
+
+    (** Scope inside a `Lambda` body, dropping all lambda parameter names. *)
+    export lambdaScope (scope, node) =
+        shadow (scope, mapList (Tree::under (node, "parameters"), \param => param.text))
+
+    (** Apply one `Let` statement to `scope`: mutable bindings or rebound
+        annotated names stay unbound; immutable bindings take `eval`'s interval. *)
+    export applyLet (scope, node, eval) =
+        name = node.text
+        base = dropName (scope, name)
+        match isEmpty name || Tree::word (node, "mutable") == "true" || listContains (scope.rebound, name)
+            true => base
+            false => bindValue (base, name, Tree::under (node, "value"), scope, eval)
+
+    bindValue (base, name, values, oldScope, eval) = match values
+        [value] => match eval (oldScope, value)
+            Words::Known bound => base(bounds = mapSet (base.bounds, name, bound))
+            Words::Unknown => base
+        _ => base
+
+    (** Step `scope` through a sequence of statements in source order. *)
+    export stepStatements (scope, nodes, eval) =
+        foldList (nodes, scope, \(acc, node) => stepOne (acc, node, eval))
+
+    (** Walk a `Block` node in source order, visiting each statement under the
+        scope built from earlier statements and then its final `value` parts. *)
+    export walkBlock (scope, node, found, visitNode, visitParts, eval) =
+        stepped = foldList (Tree::under (node, "statements"), Words::ScopedStep(scope = scope, acc = found), \(step, stmt) =>
+            Words::ScopedStep(scope = stepStatements (step.scope, [stmt], eval), acc = visitNode (step.scope, stmt, step.acc)))
+        visitParts (stepped.scope, Tree::parts (node, "value"), stepped.acc)
+
+    (** Scope inside a module, namespace, or root statement list: mark local
+        functions as shadowed builtins and bind module-level constants. *)
+    export containerScope (scope, stmts, eval) =
+        stepStatements (markShadowed (scope, declaredFunctions stmts), stmts, eval)
+
+    (** Scope inside a handler arm: shadow its parameters, bind `@requires` in
+        order, and drop any parameter rebound inside the arm body. *)
+    export handlerArmScope (scope, bounds, params, bodyParts) =
+        dropped = shadow (scope, mapList (params, \p => p.text))
+        raw = pairReqBounds ([=>], bounds, params)
+        keptBounds = kept (raw, bodyParts)
+        rebound = filterList (mapList (params, \p => p.text), \name => hasKey (raw, name) && !hasKey (keptBounds, name))
+        bounded = withBounds (dropped, keptBounds)
+        bounded(rebound = listConcat (dropped.rebound, rebound))
+
+    pairReqBounds (acc, bounds, params) = match params
+        [] => acc
+        [param, ...rest] => match bounds
+            [] => acc
+            [bound, ...more] => pairReqBounds (mapSet (acc, param.text, bound), more, rest)
+
+    hasKey (bounds, name) = match mapGet (bounds, name)
+        Success _ => true
+        Error _ => false
+
+    stepOne (scope, node, eval) = match node.kind
+        "Let" => applyLet (scope, node, eval)
+        "Function" => scope(bounds = mapRemove (scope.bounds, node.text), shadowed = addName (scope.shadowed, node.text))
+        "Assignment" => dropName (scope, node.text)
+        "" => stepModuleItem (scope, node, eval)
+        _ => scope
+
+    stepModuleItem (scope, item, eval) = match Tree::under (item, "declaration")
+        [decl] => stepOne (scope, decl, eval)
+        _ => scope
+
+    (** All function names declared directly inside `nodes` (for builtin shadowing). *)
+    export declaredFunctions (nodes) =
+        foldList (nodes, [], collectFunction)
+
+    collectFunction (acc, node) = match node.kind
+        "Function" => addName (acc, node.text)
+        "" => foldList (Tree::under (node, "declaration"), acc, collectDecl)
+        _ => acc
+
+    collectDecl (acc, node) = match node.kind
+        "Function" => addName (acc, node.text)
+        _ => acc
+
+    (** All names bound by a `Match` arm `pattern`. *)
+    export patternNames (pattern) = match pattern.kind
+        "Binding" => oneName pattern.text
+        "TypeAnnotated" => oneName pattern.text
+        "Constructor" => listConcat (mapList (Tree::under (pattern, "fields"), \field => field.text), foldList (Tree::under (pattern, "sub_patterns"), [], \(acc, sub) => listConcat (acc, patternNames sub)))
+        "Structural" => foldList (Tree::under (pattern, "fields"), [], \(acc, field) => listConcat (acc, listConcat (oneName field.text, foldList (field.parts, [], \(seen, part) => foldList (part.nodes, seen, \(more, child) => listConcat (more, patternNames child))))))
+        "List" => listConcat (foldList (Tree::under (pattern, "elements"), [], \(acc, el) => listConcat (acc, patternNames el)), oneName (Tree::word (pattern, "rest")))
+        "Or" => foldList (Tree::under (pattern, "_0"), [], \(acc, sub) => listConcat (acc, patternNames sub))
+        _ => []
+
+    oneName (name) = match isEmpty name
+        true => []
+        false => [name]
+
+    (** Initial module scope shared by `Calls`, `Effects`, and `Promises`. *)
+    export baseScope (request, readings, contracts, _eval) =
+        allDefs = listConcat (request.imported, listConcat (readings.definitions, Promises::local (request.tree, readings.definitions)))
+        seed = Words::Scope(bounds = Contracts::scope (request.constants, contracts), shadowed = Promises::importedBareNames request.tree, returns = dropUnensured (returnsOf allDefs, readings.definitions), rebound = [])
+        withBounds (seed, Promises::localConstants (request.tree, seed))
+
+    (** `bounds` without every name the nodes of `parts` bind again. *)
+    export kept (bounds, parts) =
+        foldList (parts, bounds, \(left, part) => foldList (part.nodes, left, \(still, child) => kept (unbound (still, child), child.parts)))
+
+    (** The scope name of what `perform effect.operation` returns: no
+        identifier can spell it. *)
+    export performed (family, operation) = "perform " + family + "." + operation
+
+    // Only a use or literal leaves names alone: binding nodes unbind their name.
+    unbound (bounds, node) = match node.kind == "Identifier" || node.kind == "Bool" || node.kind == "String" || node.kind == "Integer" || node.kind == "Float" || isEmpty node.text
+        true => bounds
+        false => mapRemove (bounds, node.text)

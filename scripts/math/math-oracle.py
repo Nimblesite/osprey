@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """[MATH-CODE-ORACLE]: every tracked math source is accepted by the pinned Lean, and Lean
 computes the same bits as the Osprey module generated from it, literal by literal and
-definition by definition, under GC and ARC. A control that must diverge proves the
+definition by definition, under GC, ARC and wasm32. A control that must diverge proves the
 comparison can fail."""
 import argparse
 import itertools
 import json
+import math
 import os
 import re
 import struct
@@ -17,8 +18,17 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOLCHAIN = ROOT / "src/toolchain/benchmarks/proof/tools/lean-toolchain"
+WASM_SMOKE = ROOT / "scripts/wasm/wasm-smoke.mjs"
 PROOF_CORPORA = ("src/osprey/examples/proof/", "src/toolchain/benchmarks/proof/", "src/toolchain/benchmarks/proof/error-model/")
-FLOATS = [0.0, -0.0, 0.005, 0.01, 0.25, 0.5, 0.75, 0.99, 0.995, 1.0, 2.0, 3.5, -1.0, -2.5, 1e-9, 1e9]
+INT64_MIN = -9223372036854775808
+INT64_MAX = 9223372036854775807
+FLOATS = [
+    0.0, -0.0, 0.005, 0.01, 0.25, 0.49999999999999994, -0.49999999999999994,
+    0.5, -0.5, 0.75, 0.99, 0.995, 1.0, 2.0, 2.5, -2.5, 3.5, -1.0, 1e-9, 1e9,
+    1e30, -1e30, 9223372036854774784.0, 9223372036854775808.0, -9223372036854775808.0,
+    float("inf"), float("-inf"), float("nan"),
+]
+INTS = [0, 1, -1, 42, -42, 255, 300, INT64_MAX, INT64_MIN]
 POINTS = 160
 """The most points one definition is evaluated at; a larger grid is sampled by stride."""
 CHUNK = 16
@@ -47,18 +57,27 @@ def decimal(value: float) -> str:
     return f"-{text}" if str(value).startswith("-") else text
 
 
-def bits(text: str) -> str:
-    """A printed Osprey value as the token Lean prints: bits for a float, `nan`, or a bool."""
+def bits(text: str, result_kind: str) -> str:
+    """A printed Osprey value as the token Lean prints: bits for a float, `nan`, a bool, or an int."""
+    if result_kind == "int":
+        return str(int(text))
     if text in ("true", "false"):
         return text
+    lower = text.lower()
+    if lower in ("nan", "-nan"):
+        return "nan"
     value = float(text)
-    return "nan" if value != value else str(struct.unpack(">Q", struct.pack(">d", value))[0])
+    return "nan" if math.isnan(value) else str(struct.unpack(">Q", struct.pack(">d", value))[0])
 
 
 def kind(inferred: str) -> str:
-    """The oracle's axis for an inferred type: a flag, or a float (an unconstrained `number`
+    """The oracle's axis for an inferred type: bool, int, or float (an unconstrained `number`
     reads as the Lean `Float` the source declares)."""
-    return "bool" if inferred == "bool" else "float"
+    if inferred == "bool":
+        return "bool"
+    if inferred == "int":
+        return "int"
+    return "float"
 
 
 def definitions(compiler: Path, work: Path, stem: str, module: str) -> list[tuple[str, list[str], str]]:
@@ -89,25 +108,44 @@ def definitions(compiler: Path, work: Path, stem: str, module: str) -> list[tupl
 
 
 def grid(types: list[str]) -> list[tuple]:
-    axes = [FLOATS if kind == "float" else [True, False] for kind in types]
+    axes = []
+    for ty in types:
+        if ty == "bool":
+            axes.append([True, False])
+        elif ty == "int":
+            axes.append(INTS)
+        else:
+            axes.append(FLOATS)
     points = list(itertools.product(*axes))
     return points[:: -(-len(points) // POINTS)]
 
 
-def argument(value, lean: bool) -> str:
-    if isinstance(value, bool):
+def argument(value, ty: str, lean: bool) -> str:
+    if ty == "bool":
         return str(value).lower()
+    if ty == "int":
+        if lean:
+            return f"({value} : Int64)" if value < 0 else f"({value} : Int64)"
+        if value == INT64_MIN:
+            return "satSub (-9223372036854775807, 1)"
+        return str(value)
+    if math.isnan(value):
+        return "(0.0 / 0.0 : Float)" if lean else "floatDiv (0.0, 0.0)"
+    if math.isinf(value):
+        if value > 0:
+            return "(1.0 / 0.0 : Float)" if lean else "floatDiv (1.0, 0.0)"
+        return "(-1.0 / 0.0 : Float)" if lean else "floatDiv (-1.0, 0.0)"
     text = decimal(value)
     return f"({text})" if lean and text.startswith("-") else text
 
 
-def lean_call(name: str, point: tuple, result: str) -> str:
-    call = " ".join([name, *(argument(value, True) for value in point)])
+def lean_call(name: str, types: list[str], point: tuple, result: str) -> str:
+    call = " ".join([name, *(argument(value, ty, True) for value, ty in zip(point, types, strict=True))])
     return f"shown ({call})" if result == "float" else f"toString ({call})"
 
 
-def osprey_call(name: str, point: tuple) -> str:
-    arguments = [argument(value, False) for value in point]
+def osprey_call(name: str, types: list[str], point: tuple) -> str:
+    arguments = [argument(value, ty, False) for value, ty in zip(point, types, strict=True)]
     if not arguments:
         return name
     return f"{name} ({', '.join(arguments)})"
@@ -116,7 +154,7 @@ def osprey_call(name: str, point: tuple) -> str:
 def lean_values(work: Path, stem: str, prefix: str, defs, literals: list[str]) -> list[str]:
     lines = [f"import {stem}\n", SHOW]
     for name, types, result in defs:
-        calls = ", ".join(lean_call(prefix + name, point, result) for point in grid(types))
+        calls = ", ".join(lean_call(prefix + name, types, point, result) for point in grid(types))
         lines.append(f'#eval IO.println (" ".intercalate [{calls}])\n')
     shown = ", ".join(f"shown ({literal} : Float)" for literal in literals)
     lines.append(f'#eval IO.println (" ".intercalate [{shown}])\n')
@@ -124,20 +162,33 @@ def lean_values(work: Path, stem: str, prefix: str, defs, literals: list[str]) -
     return run(["lean", "Driver.lean"], work).split()
 
 
-def osprey_values(compiler: Path, work: Path, source: Path, module: str, defs, memory: str) -> list[str]:
+def osprey_values(compiler: Path, work: Path, source: Path, module: str, defs, backend: str) -> list[str]:
     project = work / "osprey"
     (project / "src").mkdir(parents=True, exist_ok=True)
     (project / "src" / source.name).write_text(source.read_text())
     namespace = re.search(r"^namespace (\w+)$", module, re.M)
     owner = re.search(r"^module (\w+)$", module, re.M).group(1)
-    calls = [f"${{{osprey_call(f'{owner}::{name}', point)}}}" for name, types, _ in defs for point in grid(types)]
-    prints = [f'    print "{" ".join(calls[at:at + CHUNK])}"' for at in range(0, len(calls), CHUNK)]
+    calls = [
+        (f"${{{osprey_call(f'{owner}::{name}', types, point)}}}", result)
+        for name, types, result in defs
+        for point in grid(types)
+    ]
+    prints = [
+        f'    print "{" ".join(expr for expr, _ in calls[at:at + CHUNK])}"'
+        for at in range(0, len(calls), CHUNK)
+    ]
     space = namespace.group(1) if namespace else "oracle"
     (project / "src/main.ospml").write_text(f"namespace {space}\n\nmain () =\n" + "\n".join(prints) + "\n")
     manifest = f'[project]\nname = "oracle"\nsource_roots = ["src"]\ndefault_namespace = "{space}"\nentry = "src/main.ospml"\n'
     (project / "osprey.toml").write_text(manifest)
-    out = run([str(compiler), str(project), "--run", "--quiet", "--no-warnings", f"--memory={memory}"], work)
-    return [bits(token) for token in out.split()]
+    if backend == "wasm32":
+        wasm_out = work / "oracle.wasm"
+        _ = run([str(compiler), str(project), "--target=wasm32", "--compile", "--quiet", "--no-warnings", "-o", str(wasm_out)], work)
+        out = run(["node", str(WASM_SMOKE), str(wasm_out)], work)
+    else:
+        out = run([str(compiler), str(project), "--run", "--quiet", "--no-warnings", f"--memory={backend}"], work)
+    tokens = out.split()
+    return [bits(token, result) for token, (_, result) in zip(tokens, calls, strict=True)]
 
 
 def check(compiler: Path, source: Path) -> int:
@@ -154,13 +205,13 @@ def check(compiler: Path, source: Path) -> int:
         lean = lean_values(work, source.stem, f"{named.group(1)}." if named else "", defs, literals)
         expected = lean[: len(lean) - len(literals)]
         for literal, token in zip(literals, lean[len(expected):], strict=True):
-            if bits(literal) != token:
-                raise SystemExit(f"FAIL {source}: literal {literal} is {token} in Lean, {bits(literal)} when read as a decimal")
-        for memory in ("gc", "arc"):
-            actual = osprey_values(compiler, work, source, module, defs, memory)
+            if bits(literal, "float") != token:
+                raise SystemExit(f"FAIL {source}: literal {literal} is {token} in Lean, {bits(literal, 'float')} when read as a decimal")
+        for backend in ("gc", "arc", "wasm32"):
+            actual = osprey_values(compiler, work, source, module, defs, backend)
             if actual != expected:
                 at = next((i for i, pair in enumerate(zip(actual, expected)) if pair[0] != pair[1]), min(len(actual), len(expected)))
-                raise SystemExit(f"FAIL {source} ({memory}): value {at} of {len(expected)}: Lean {expected[at:at + 1]}, Osprey {actual[at:at + 1]}")
+                raise SystemExit(f"FAIL {source} ({backend}): value {at} of {len(expected)}: Lean {expected[at:at + 1]}, Osprey {actual[at:at + 1]}")
         return len(expected)
 
 
@@ -196,7 +247,7 @@ def main() -> int:
     sources = math_sources()
     for source in sources:
         points = check(compiler, source)
-        print(f"PASS {source.relative_to(ROOT)}: Lean accepts it; {points} values bit-identical under gc and arc")
+        print(f"PASS {source.relative_to(ROOT)}: Lean accepts it; {points} values bit-identical under gc, arc and wasm32")
     print(f"math oracle: {len(sources)} sources")
     return 0 if sources else 1
 

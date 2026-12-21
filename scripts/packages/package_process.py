@@ -134,7 +134,8 @@ def run(command, root, report):
         with Path(command[0]).open("rb") as binary:
             compiler_sha256 = hashlib.file_digest(binary, "sha256").hexdigest()
         event(log, "command", argv=command, cwd=str(root), compiler_sha256=compiler_sha256)
-        process = subprocess.Popen(command, cwd=root, stdin=subprocess.DEVNULL, stdout=stdout,
+        env = {**os.environ, "OSPREY_BIN": str(Path(command[0]).resolve())}
+        process = subprocess.Popen(command, cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=stdout,
                                    stderr=stderr, start_new_session=os.name == "posix")
         try:
             problem = supervise(process, limits, (stdout, stderr), log)

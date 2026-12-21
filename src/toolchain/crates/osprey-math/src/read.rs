@@ -230,7 +230,7 @@ impl Reader<'_> {
             return self.ty();
         }
         if self.sym(":=") {
-            let fix = "state the result type before `:=`, as `: Float` or `: Bool`";
+            let fix = "state the result type before `:=`, as `: Float`, `: Int64` or `: Bool`";
             return self.refuse(Code::UnsupportedType, fix);
         }
         let fix = "write each parameter as `(name : Float)` and then the result type";
@@ -241,7 +241,7 @@ impl Reader<'_> {
         self.expect(":=", "a definition's body follows `:=`")?;
         self.locals = params.to_vec();
         let place = self.place();
-        let read = self.tail();
+        let read = self.tail(Some(result));
         self.locals.clear();
         let (body, ty) = read?;
         if ty != result {

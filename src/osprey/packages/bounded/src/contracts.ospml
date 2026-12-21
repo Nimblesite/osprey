@@ -1,0 +1,153 @@
+namespace bounded
+
+(** The interval contracts of the module's effect operations
+    ([VERIFY-EFFECTS]): `// @requires <name> in lo..hi` lines above an
+    operation bound its parameters in order, `// @ensures result in lo..hi`
+    bounds what a `perform` of it returns. *)
+module Contracts
+    (** The name `@ensures` bounds. *)
+    resultName = "result"
+
+    (** Every operation of every effect under `root`, with the contract the
+        `notes` above it wrote. *)
+    export collect (root, notes) = found (root, "", false, notes, [])
+
+    (** The contract of `effect.operation`, when the module declares one. *)
+    export of (contracts, family, operation) = filterList (contracts, \contract => contract.operation == operation && same (contract, family))
+
+    (** Whether `written` names the effect of `contract`: its bare name or
+        its path inside the namespace. *)
+    export same (contract, written) = written == contract.family || written == contract.path
+
+    (** `bounds` with what each contracted `perform` returns. *)
+    export scope (bounds, contracts) = foldList (contracts, bounds, \(found, contract) => ensured (found, contract))
+
+    (** The exported effects that promise a result: only this discipline may
+        handle them ([VERIFY-EFFECTS-ANYWHERE]). *)
+    export guards (contracts, discipline) = foldList (contracts, [], \(found, contract) => guarded (found, contract, discipline))
+
+    (** The annotation lines that stand above no effect operation, or bound a
+        name `@ensures` does not know (`@ensures result` above a function is valid). *)
+    export stray (notes, root) = filterList (notes, \note => note.annotation.tag != "bound" && !attached (note, operationLines root, functionSpans root))
+
+    ensured (bounds, contract) = match contract.ensures
+        Words::Known bound => mapSet (mapSet (bounds, Scopes::performed (contract.family, contract.operation), bound), Scopes::performed (contract.path, contract.operation), bound)
+        Words::Unknown => bounds
+
+    guarded (found, contract, discipline) = match contract.exported && promises contract && isEmpty (filterList (found, \guard => guard.family == contract.path))
+        true => listAppend (found, Words::Guard(family = contract.path, discipline = discipline))
+        false => found
+
+    promises (contract) = match contract.ensures
+        Words::Known _ => true
+        Words::Unknown => false
+
+    found (node, holder, exported, notes, acc) = match node.kind
+        "Effect" => listConcat (acc, operations (node, holder, exported, notes, Tree::under (node, "operations"), node.line))
+        "Module" => inside (node, segments node, notes, acc)
+        _ => inside (node, holder, notes, acc)
+
+    inside (node, holder, notes, acc) =
+        foldList (node.parts, acc, \(seen, part) => foldList (part.nodes, seen, \(gathered, child) => found (child, holder, visible node, notes, gathered)))
+
+    visible (node) = match Tree::under (node, "visibility")
+        [mark] => mark.kind == "Exported"
+        _ => false
+
+    segments (node) = match Tree::under (node, "path")
+        [path] => join (mapList (Tree::under (path, "segments"), \segment => segment.text), "::")
+        _ => ""
+
+    // The annotations between the previous operation and this one are its own.
+    operations (family, holder, exported, notes, remaining, last) = match remaining
+        [] => []
+        [operation, ...rest] => listPrepend (operations (family, holder, exported, notes, rest, operation.line), contract (family, holder, exported, operation, filterList (notes, \note => note.line > last && note.line < operation.line)))
+
+    contract (family, holder, exported, operation, notes) =
+        Words::Contract(family = family.text, path = qualified (holder, family.text), operation = operation.text, exported = exported, control = controlled operation, line = operation.line, column = operation.column, requires = mapList (tagged (notes, "requires"), \note => note.annotation.bound), ensures = result (tagged (notes, "ensures")), faults = faults (family.text + "." + operation.text, arity (Tree::word (operation, "ty")), tagged (notes, "requires"), listLength (tagged (notes, "ensures"))))
+
+    // A contract bounds every parameter or none, and says each thing once.
+    faults (name, count, requires, ensures) = listConcat (partial (name, count, listLength requires), listConcat (foldList (requires, [], \(found, note) => again (found, name, note.annotation.param, requires)), twice (name, ensures)))
+
+    partial (name, count, bounded) = match bounded == 0 || bounded == count
+        true => []
+        false => ["`@requires` bounds " + toString bounded + " of the " + toString count + " parameters of `" + name + "`. Write one `@requires` line per parameter, in parameter order."]
+
+    again (found, name, param, requires) = repeated (found, "`@requires " + param + "` appears " + toString (listLength (filterList (requires, \note => note.annotation.param == param))) + " times on `" + name + "`. Bound each parameter once.", listLength (filterList (requires, \note => note.annotation.param == param)))
+
+    repeated (found, fault, times) = match times > 1 && !listContains (found, fault)
+        true => listAppend (found, fault)
+        false => found
+
+    twice (name, ensures) = match ensures > 1
+        true => ["`@ensures result` appears " + toString ensures + " times on `" + name + "`. Keep one."]
+        false => []
+
+    // The parameters of an operation type `fn(a, b<c, d>) -> e`: its commas outside every bracket.
+    arity (ty) = match startsWith ty "fn("
+        true => counted (ty, 3, 0, 0, false)
+        false => 0
+
+    counted (ty, at, depth, commas, any) = match Chars::at (ty, at)
+        "" => commas
+        ")" => closed (ty, at, depth, commas, any)
+        "(" => counted (ty, at + 1, depth + 1, commas, true)
+        "<" => counted (ty, at + 1, depth + 1, commas, true)
+        ">" => counted (ty, at + 1, depth - 1, commas, true)
+        "-" => counted (ty, at + 2, depth, commas, true)
+        "," => counted (ty, at + 1, depth, commas + separator depth, any)
+        " " => counted (ty, at + 1, depth, commas, any)
+        _ => counted (ty, at + 1, depth, commas, true)
+
+    closed (ty, at, depth, commas, any) = match depth == 0
+        true => commas + last any
+        false => counted (ty, at + 1, depth - 1, commas, true)
+
+    // The parameter before the closing bracket, when anything was written.
+    last (any) = match any
+        true => 1
+        false => 0
+
+    separator (depth) = match depth == 0
+        true => 1
+        false => 0
+
+    tagged (notes, tag) = filterList (notes, \note => note.annotation.tag == tag && (tag != "ensures" || note.annotation.param == resultName))
+
+    result (notes) = match notes
+        [note, ..._] => Words::Known note.annotation.bound
+        [] => Words::Unknown
+
+    qualified (holder, family) = match isEmpty holder
+        true => family
+        false => holder + "::" + family
+
+    controlled (operation) = match Tree::under (operation, "mode")
+        [mode] => mode.kind == "Control"
+        _ => false
+
+    operationLines (root) = foldList (root.parts, own root, \(found, part) => foldList (part.nodes, found, \(seen, child) => listConcat (seen, operationLines child)))
+
+    own (node) = match node.kind == "Effect"
+        true => spans (Tree::under (node, "operations"), node.line)
+        false => []
+
+    spans (operations, last) = match operations
+        [] => []
+        [operation, ...rest] => listPrepend (spans (rest, operation.line), Words::Range(line = 0, from = last, to = operation.line))
+
+    functionSpans (root) =
+        boundaries = Annotations::boundaries root
+        mapList (collectFunctions (root, []), \fn => Words::Range(line = 0, from = Annotations::prevBoundary (boundaries, fn.line), to = fn.line))
+
+    collectFunctions (node, found) = foldList (node.parts, addFn (node, found), \(seen, part) => foldList (part.nodes, seen, \(acc, child) => collectFunctions (child, acc)))
+
+    addFn (node, found) = match node.kind == "Function" && node.line > 0
+        true => listAppend (found, node)
+        false => found
+
+    attached (note, opSpans, fnRanges) = match note.annotation.tag == "ensures" && note.annotation.param == resultName
+        true => inAny (note.line, opSpans) || inAny (note.line, fnRanges)
+        false => inAny (note.line, opSpans) && note.annotation.tag != "ensures"
+
+    inAny (line, ranges) = !isEmpty (filterList (ranges, \span => line > span.from && line < span.to))

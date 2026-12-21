@@ -414,4 +414,25 @@ mod tests {
         assert!(!once.contains('{') && !once.contains(';'), "{once}");
         assert_eq!(format_source(&once, Flavor::Ml).expect("idempotent"), once);
     }
+
+    #[test]
+    fn ml_field_update_survives_line_and_column_shifts() {
+        // [FLAVOR-ML-RECORD-UPDATE-FIELD] Synthetic binders for `recv.field(f = v)`
+        // must not embed source line or column numbers, or collapsing blank lines
+        // or reindenting changes the lowered AST and makes `accept` decline.
+        let src = concat!(
+            "type Inner =\n",
+            "    value : int\n",
+            "type Outer =\n",
+            "    inner : Inner\n",
+            "\n",
+            "\n",
+            "bump outer =\n",
+            "  outer.inner(value = 2)\n",
+        );
+        let once = format_source(src, Flavor::Ml).expect("formats field update");
+        assert!(once.contains("    outer.inner(value = 2)\n"), "{once}");
+        assert!(!once.contains("\n\n\n"), "{once}");
+        assert_eq!(format_source(&once, Flavor::Ml).expect("idempotent"), once);
+    }
 }

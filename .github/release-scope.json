@@ -33,7 +33,7 @@
     ".dockerignore",
     "src/toolchain/.clippy.toml",
     "src/toolchain/.rustfmt.toml",
-    "src/osprey/tests/coverage-thresholds.json",
+    "coverage-thresholds.json",
     ".vscode/osprey.code-workspace",
     "test_output.txt"
   ]

@@ -27,6 +27,7 @@ const PORTED_PACKAGES = [
 ];
 
 const ORIGINAL_PACKAGES = [
+  ["bounded", "Osprey (interval bounds type discipline)"],
   ["signal_flow", "Osprey (signal-flow editor)"],
   ["graphics", "Osprey (typed scene library)"],
   ["fs", "Osprey (directory walking and paths)"],

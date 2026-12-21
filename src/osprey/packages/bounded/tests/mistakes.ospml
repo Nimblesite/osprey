@@ -1,0 +1,53 @@
+namespace bounded
+
+(** Annotation lines with a mistake in them. Each one must be refused: read as
+    an ordinary comment it would silently drop the guarantee its author wrote. *)
+module Mistakes
+    (** One annotation line and why the checker refuses it. *)
+    export type Mistake =
+        line : string
+        reason : string
+
+    (** Every line that is not a valid bound on `scale (p, total)`. *)
+    export all () = [
+    Mistake(line = "@bound p in 100..0", reason = "`@bound p in 100..0` is backwards: 100 is more than 0. Write the lower end first, as in `@bound p in 0..100`."),
+    Mistake(line = "@bound p in 0.100", reason = shape "@bound p in 0.100"),
+    Mistake(line = "@bound p 0..100", reason = shape "@bound p 0..100"),
+    Mistake(line = "@bound in 0..100", reason = shape "@bound in 0..100"),
+    Mistake(line = "@bound", reason = shape "@bound"),
+    Mistake(line = "@bound: p in 0..100", reason = shape "@bound: p in 0..100"),
+    Mistake(line = "@bound p in 0..maxPercent", reason = ends "@bound p in 0..maxPercent"),
+    Mistake(line = "@bound p in 0..1.5", reason = ends "@bound p in 0..1.5"),
+    Mistake(line = "@bound p in ..100", reason = ends "@bound p in ..100"),
+    Mistake(line = "@Bound p in 0..100", reason = "`@Bound` is not a keyword. Write `@bound` in lower case."),
+    Mistake(line = "@BOUND q", reason = "`@BOUND` is not a keyword. Write `@bound` in lower case."),
+    Mistake(line = "@bound q in 0..100", reason = "`q` is not a parameter of `scale`. Name one of its parameters: `p`, `total`."),
+    Mistake(line = "@requires p > 0", reason = "`@requires p > 0` is not a contract this checker can read. Write it as `@requires p in 0..100`."),
+    Mistake(line = "@ensures result", reason = "`@ensures result` is not a contract this checker can read. Write it as `@ensures result in 0..100`.")]
+
+    (** Comments that only mention an annotation, which stay comments. *)
+    export prose () = ["see @bound p in 100..0", "@boundary p in 100..0", "bound p in 100..0", "@example"]
+
+    shape (written) = "`" + written + "` is not a bound this checker can read. Write it as `@bound p in 0..100`."
+
+    ends (written) = "`" + written + "` needs an integer literal at each end. Write both ends as numbers, as in `@bound p in 0..100`."
+
+    (** A module where a bound stands above no function, shares its line with code,
+        is written twice, and bounds a name the function binds again. *)
+    export idle () = [
+    "// osprey: types=bounded",
+    "namespace demo",
+    "",
+    "module Rate",
+    "    // @bound p in 0..100",
+    "    // @bound p in 0..50",
+    "    export scale (p, total) = intDiv (total * p, 100)",
+    "",
+    "    // @bound n in 0..9",
+    "    export again n =",
+    "        n = 500",
+    "        n",
+    "",
+    "    export late () = scale (1, 1) // @bound total in 0..9",
+    "",
+    "    // @bound total in 0..9"]

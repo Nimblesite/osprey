@@ -8,7 +8,7 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: proof math mathlib-manifest mathlib-ledger ir-lean proof-coverage
+.PHONY: proof math mathlib-manifest mathlib-ledger ir-lean proof-coverage proof-coverage-record
 
 ## proof-coverage: How much of the repository is formally verified (spec PROOF-COVERAGE); the main goal
 ##                 is EMITTED IR. Runs every IR-to-Lean proof gate first, then the measure. A
@@ -17,11 +17,19 @@ include Makefile
 ##                 workspace crate, the C runtime and each gate-proved program to
 ##                 target/proof/coverage, then prints a table worst unit first, a subtotal per
 ##                 kind (`TOTAL EMITTED IR` is the figure that matters, measured by ir_lean
-##                 --coverage) and a `TOTAL` row; fails unless each figure equals its floor in
-##                 src/toolchain/benchmarks/proof/proof-coverage-floor.json (it only ratchets up).
+##                 --coverage) and a `TOTAL` row; fails unless every project figure of 30% or more
+##                 equals its floor in coverage-thresholds.json (it only ratchets up); lower
+##                 figures print as notes.
 proof-coverage: build
 	$(MAKE) _test_ir_lean_proofs
 	$(MAKE) _test_proof_coverage
+
+## proof-coverage-record: Runs every IR-to-Lean proof gate, measures, then writes each project's
+##                        figures (code, ir, ir_proved) into its node of coverage-thresholds.json
+##                        [COVERAGE-PER-PROJECT]. Expect a git diff of only the figures that moved.
+proof-coverage-record: build
+	$(MAKE) _test_ir_lean_proofs
+	$(MAKE) _proof_coverage_record
 
 ## math: Math to code against Lean (spec MATH-CODE, needs Lean 4.25.0). Every tracked
 ##       math source is accepted by the pinned Lean, and Lean computes the same bits

@@ -1,0 +1,442 @@
+namespace bounded
+
+(** Extended `#603` fixtures for the protocol suite: Lean-proved builtins,
+    remainder, lexical constants, `let` bindings, branch narrowing, builtin
+    shadowing, function `@ensures`, and cross-module exported constants and
+    `@ensures` facts. *)
+module ExtendedCases
+    boundedMarker = "// osprey: types=bounded"
+    erasedMarker = "// osprey: types=hm"
+    demoNamespace = "namespace demo"
+    boundP = "    // @bound p in 0..100"
+    scaleDecl = "    export scale (p, total) = intDiv (total * p, 100)"
+    falseZero = "            false => 0"
+    codeRange = "out-of-range"
+    arg1NoBound = "argument 1 to `scale` has no bound"
+    ensuresTen = "    // @ensures result in 0..10"
+    boundA = "    // @bound a in 0..10"
+    trueScaleX = "            true => scale (x, 1)"
+    falseScaleX = "            false => scale (x, 1)"
+    trueZero = "            true => 0"
+    wildZero = "            _ => 0"
+    importRate = "import demo::Rate"
+
+    (** A module exercising every `#603` accepted feature and exporting both
+        a constant and an `@ensures` function. *)
+    export accepted () = [
+    boundedMarker,
+    demoNamespace,
+    "",
+    "module Rate",
+    "    export maxPct = 100",
+    "    halfPct = 50",
+    "",
+    boundP,
+    scaleDecl,
+    "",
+    "    // @ensures result in 0..100",
+    "    export clampPct x = min (max 0 x) maxPct",
+    "",
+    boundA,
+    "    // @bound b in 1..5",
+    "    export allBuiltins (a, b, s, xs, raw) =",
+    "        k = 25",
+    "        s1 = scale (satAdd (a, b), 1)",
+    "        s2 = scale (satSub (maxPct, halfPct), 1)",
+    "        s3 = scale (satMul (a, b), 1)",
+    "        s4 = scale (clampPct raw, 1)",
+    "        s5 = scale (intDiv (a * 10, b), 1)",
+    "        s6 = scale (bitAnd (raw, 63), 1)",
+    "        s7 = scale (shiftRight (maxPct, 1), 1)",
+    "        s8 = scale (bitAnd (length s, 15) + bitAnd (listLength xs, 15), 1)",
+    "        s9 = scale (k % 10, 1)",
+    "        s1 + s2 + s3 + s4 + s5 + s6 + s7 + s8 + s9",
+    "",
+    "    export narrowed (x, y) =",
+    "        a = match x >= 0 && x <= 100",
+    trueScaleX,
+    falseZero,
+    "        b = match !(x < 1 || x > 99)",
+    trueScaleX,
+    falseZero,
+    "        c = match x < 0 || x > 100",
+    trueZero,
+    "            _ => scale (x, 1)",
+    "        d = match y",
+    "            0 | 50 | 100 => scale (y, 1)",
+    wildZero,
+    "        e = match x >= 0 && x <= 101",
+    "            true => match x != 101",
+    "                true => scale (x, 1)",
+    "                false => 0",
+    falseZero,
+    "        fVal = match x >= 0 && x <= 50",
+    "            true => x",
+    "            false => 10",
+    "        f = scale (fVal, 1)",
+    "        a + b + c + d + e + f"
+    ]
+
+    (** Erased source expected from `accepted ()`. *)
+    export acceptedErased () =
+        mapList (filterList (accepted (), \line => !contains (line, "// @")), eraseLine)
+
+    eraseLine (line) = match line == boundedMarker
+        true => erasedMarker
+        false => line
+
+    (** Exported `facts` expected from `accepted ()`. *)
+    export acceptedFacts () = [
+    JsonObject [
+    JsonMember("name", JsonString "scale"),
+    JsonMember("params", JsonArray [JsonString "p", JsonString "total"]),
+    JsonMember("bounds", JsonArray [JsonObject [JsonMember("param", JsonString "p"), JsonMember("lo", JsonInt 0), JsonMember("hi", JsonInt 100)]])],
+    JsonObject [
+    JsonMember("name", JsonString "clampPct"),
+    JsonMember("params", JsonArray [JsonString "x"]),
+    JsonMember("bounds", JsonArray []),
+    JsonMember("ensures", JsonObject [JsonMember("lo", JsonInt 0), JsonMember("hi", JsonInt 100)])],
+    JsonObject [
+    JsonMember("name", JsonString "allBuiltins"),
+    JsonMember("params", JsonArray [JsonString "a", JsonString "b", JsonString "s", JsonString "xs", JsonString "raw"]),
+    JsonMember("bounds", JsonArray [
+    JsonObject [JsonMember("param", JsonString "a"), JsonMember("lo", JsonInt 0), JsonMember("hi", JsonInt 10)],
+    JsonObject [JsonMember("param", JsonString "b"), JsonMember("lo", JsonInt 1), JsonMember("hi", JsonInt 5)]])],
+    JsonObject [
+    JsonMember("name", JsonString "maxPct"),
+    JsonMember("value", JsonObject [JsonMember("lo", JsonInt 100), JsonMember("hi", JsonInt 100)])]
+    ]
+
+    (** Builtins, constants, shadowing, and narrowing that MUST be rejected. *)
+    export rejected () = [
+    boundedMarker,
+    demoNamespace,
+    "",
+    "module Rate",
+    boundP,
+    scaleDecl,
+    "",
+    "    // @bound d in 0..5",
+    "    export badBuiltins (raw, d) =",
+    "        mut m = 50",
+    "        a = scale (min (max 0 raw) 150, 1)",
+    "        b = scale (intDiv (10, d), 1)",
+    "        c = scale (shiftRight (-10, 1), 1)",
+    "        e = scale (m, 1)",
+    "        a + b + c + e",
+    "",
+    "    export shadowedBuiltin (min, raw) = scale (min (max 0 raw) 100, 1)",
+    "",
+    "    export patternShadow x = match x >= 0 && x <= 100",
+    "        true => 0",
+    "        x => scale (x, 1)"
+    ]
+
+    (** Diagnostics expected from `rejected ()`. *)
+    export rejectedExpected () = [
+    Expected(code = codeRange, line = 11, column = 12, message = "argument `p` to `scale` is in [0, 150], outside [0, 100]"),
+    Expected(code = "unknown", line = 12, column = 12, message = arg1NoBound),
+    Expected(code = "unknown", line = 13, column = 12, message = arg1NoBound),
+    Expected(code = "unknown", line = 14, column = 12, message = "argument `m` to `scale` has no bound"),
+    Expected(code = "unknown", line = 17, column = 40, message = arg1NoBound),
+    Expected(code = "unknown", line = 21, column = 13, message = "argument `x` to `scale` has no bound")
+    ]
+
+    (** Member and wildcard imports shadow builtins so `min` cannot be trusted. *)
+    export importedShadow () = [
+    boundedMarker,
+    demoNamespace,
+    "",
+    "import other::Fake",
+    "    min",
+    "",
+    "module Rate",
+    boundP,
+    scaleDecl,
+    "",
+    "    export clamped x = scale (min (max 0 x) 100, 1)"
+    ]
+
+    (** Invalid function `@ensures`: wide body, unknown body, self-recursion, duplicate, stray above `type`. *)
+    export badEnsures () = [
+    boundedMarker,
+    demoNamespace,
+    "",
+    "module Rate",
+    ensuresTen,
+    "    type Marker = int",
+    "",
+    ensuresTen,
+    "    export wide () = 20",
+    "",
+    ensuresTen,
+    "    export mystery x = x",
+    "",
+    ensuresTen,
+    "    export loop x = loop x",
+    "",
+    ensuresTen,
+    "    // @ensures result in 0..5",
+    "    export dup () = 3"
+    ]
+
+    (** Diagnostics expected from `badEnsures ()`. *)
+    export badEnsuresExpected () = [
+    Expected(code = "contract", line = 18, column = 4, message = "`@ensures result` appears more than once on `dup`. Keep one."),
+    Expected(code = codeRange, line = 9, column = 11, message = "the result of `wide` is in [20, 20], outside [0, 10]"),
+    Expected(code = "unknown", line = 12, column = 11, message = "the result of `mystery` has no bound"),
+    Expected(code = "unknown", line = 15, column = 11, message = "the result of `loop` has no bound"),
+    Expected(code = "contract", line = 5, column = 0, message = "`@ensures result` stands above no effect operation, or `@ensures` bounds a name other than `result`")
+    ]
+
+    (** Imported `demo::Rate` carrying `@bound`, `@ensures`, and exported constants. *)
+    export richImport () =
+        facts = jsonEncode (JsonArray [
+        JsonObject [
+        JsonMember("name", JsonString "scale"),
+        JsonMember("params", JsonArray [JsonString "p", JsonString "total"]),
+        JsonMember("bounds", JsonArray [JsonObject [JsonMember("param", JsonString "p"), JsonMember("lo", JsonInt 0), JsonMember("hi", JsonInt 100)]])],
+        JsonObject [
+        JsonMember("name", JsonString "safePct"),
+        JsonMember("params", JsonArray [JsonString "x"]),
+        JsonMember("bounds", JsonArray []),
+        JsonMember("ensures", JsonObject [JsonMember("lo", JsonInt 0), JsonMember("hi", JsonInt 100)])],
+        JsonObject [
+        JsonMember("name", JsonString "widePct"),
+        JsonMember("params", JsonArray [JsonString "x"]),
+        JsonMember("bounds", JsonArray []),
+        JsonMember("ensures", JsonObject [JsonMember("lo", JsonInt 0), JsonMember("hi", JsonInt 200)])],
+        JsonObject [
+        JsonMember("name", JsonString "maxPct"),
+        JsonMember("value", JsonObject [JsonMember("lo", JsonInt 100), JsonMember("hi", JsonInt 100)])],
+        JsonObject [
+        JsonMember("name", JsonString "overPct"),
+        JsonMember("value", JsonObject [JsonMember("lo", JsonInt 250), JsonMember("hi", JsonInt 250)])]
+        ]) ?: "[]"
+        JsonObject [
+        JsonMember("name", JsonString "demo::Rate"),
+        JsonMember("discipline", JsonString "bounded"),
+        JsonMember("signature", JsonString ""),
+        JsonMember("facts", JsonString facts)]
+
+    (** Cross-module caller accepted under `richImport ()`. *)
+    export callerGood () = [
+    demoNamespace,
+    "",
+    importRate,
+    "",
+    "module Use",
+    "    export ok x =",
+    "        a = Rate::scale (Rate::maxPct, 1)",
+    "        b = Rate::scale (Rate::safePct x, 1)",
+    "        c = Rate::scale (min (max 0 x) 100, 1)",
+    "        d = match x >= 0 && x <= 100",
+    "            true => Rate::scale (x, 1)",
+    falseZero,
+    "        a + b + c + d"
+    ]
+
+    (** Cross-module caller violating imported bounds under `richImport ()`. *)
+    export callerBad () = [
+    demoNamespace,
+    "",
+    importRate,
+    "",
+    "module Use",
+    "    export bad x =",
+    "        a = Rate::scale (Rate::overPct, 1)",
+    "        b = Rate::scale (Rate::widePct x, 1)",
+    "        a + b"
+    ]
+
+    (** Diagnostics expected from `callerBad ()`. *)
+    export callerBadExpected () = [
+    Expected(code = codeRange, line = 7, column = 12, message = "argument `p` to `Rate::scale` is in [250, 250], outside [0, 100]"),
+    Expected(code = codeRange, line = 8, column = 12, message = "argument `p` to `Rate::scale` is in [0, 200], outside [0, 100]")
+    ]
+
+    (** Edge cases for overflow, unary negation, precedence formatting, narrowing
+        operators, shift/bitAnd/min/max unknowns, patterns, reassignments, and
+        wildcard/aliased/member imports. *)
+    export edgeCases () = [
+    boundedMarker,
+    demoNamespace,
+    "",
+    "import demo::Rate as R",
+    importRate,
+    "    scale as s",
+    "import other::Wild",
+    "    *",
+    "",
+    "module Edge",
+    boundP,
+    scaleDecl,
+    "",
+    boundA,
+    "    // @bound b in -5..5",
+    "    export ops (a, b, x, y, opt, xs) =",
+    "        o1 = scale (9223372036854775807 + 1, 1)",
+    "        o2 = scale (-9223372036854775807 - 10, 1)",
+    "        o3 = scale (9223372036854775807 * 2, 1)",
+    "        u1 = scale (-(x + 1), 1)",
+    "        u2 = scale ((x + 1) * 2, 1)",
+    "        u3 = scale (x - (y - 1), 1)",
+    "        u4 = scale (Other::mystery, 1)",
+    "        u5 = scale (x / 2, 1)",
+    "        u6 = scale (x % 2, 1)",
+    "        negOk = scale (-b + 5, 1)",
+    "        blkVal = match a >= 0",
+    "            true =>",
+    "                k = 5",
+    "                k + a",
+    falseZero,
+    "        blk = scale (blkVal, 1)",
+    "        m1 = match x",
+    "            50 => scale (x, 1)",
+    wildZero,
+    "        m2 = match x >= 0 && x <= 100",
+    falseZero,
+    "            _ => scale (x, 1)",
+    "        m3 = match x >= 0 && x < 101 && 0 <= x && 101 > x",
+    trueScaleX,
+    falseZero,
+    "        m4 = match x <= 100",
+    trueZero,
+    falseScaleX,
+    "        m5 = match x >= 0",
+    trueZero,
+    falseScaleX,
+    "        m6 = match x == 50",
+    trueScaleX,
+    falseScaleX,
+    "        m7 = match a != 0",
+    "            true => scale (a, 1)",
+    falseZero,
+    "        m8 = match x != 50",
+    trueScaleX,
+    falseZero,
+    "        m9 = match x == y",
+    trueScaleX,
+    falseZero,
+    "        m10 = match a >= 8 && a <= 2",
+    "            true => scale (a, 1)",
+    falseZero,
+    "        m11 = match opt",
+    "            Some v => scale (v, 1)",
+    "            None => 0",
+    "        m12 = match xs",
+    "            [h, ...t] => scale (h, 1)",
+    "            [] => 0",
+    "        m13 = match x + 1",
+    "            50 => scale (x, 1)",
+    wildZero,
+    "        m14 = match x",
+    "            0 | y => scale (x, 1)",
+    wildZero,
+    "        m15 = match x",
+    "            \"a\" => scale (x, 1)",
+    wildZero,
+    "        mut r = 10",
+    "        r <- 20",
+    "        u7 = scale (r, 1)",
+    "        o1 + o2 + o3 + u1 + u2 + u3 + u4 + u5 + u6 + negOk + blk + m1 + m2 + m3 + m4 + m5 + m6 + m7 + m8 + m9 + m10 + m11 + m12 + m13 + m14 + m15 + u7"
+    ]
+
+    (** Builtin unknown/negative/asymmetric branches for `min`, `max`, `bitAnd`,
+        `shiftRight`, `%`, and effect `control` abort + nested handler/lambda resumes. *)
+    export builtinAndEffectEdges () = [
+    boundedMarker,
+    demoNamespace,
+    "",
+    "module Edge2",
+    "    effect Flow",
+    "        // @requires a in 0..10",
+    "        // @requires b in 0..10",
+    ensuresTen,
+    "        control once step : (int, int) => int",
+    "        // @requires x in 0..10",
+    ensuresTen,
+    "        control abort stop : int => int",
+    "",
+    boundP,
+    scaleDecl,
+    "",
+    boundA,
+    "    // @bound neg in -10..-1",
+    "    export combos (a, neg, x, y) =",
+    "        c1 = scale (min (a, x), 1)",
+    "        c2 = scale (min (x, a), 1)",
+    "        c3 = scale (min (x, y), 1)",
+    "        c4 = scale (max (a, a), 1)",
+    "        c5 = scale (max (x, a), 1)",
+    "        c6 = scale (max (x, y), 1)",
+    "        c7 = scale (bitAnd (a, x), 1)",
+    "        c8 = scale (bitAnd (x, y), 1)",
+    "        c9 = scale (bitAnd (a, neg), 1)",
+    "        c10 = scale (bitAnd (neg, a), 1)",
+    "        c11 = scale (bitAnd (neg, x), 1)",
+    "        c12 = scale (shiftRight (a, x), 1)",
+    "        c13 = scale (shiftRight (a, 70), 1)",
+    "        c14 = scale (shiftRight (x, 1), 1)",
+    "        c15 = scale (neg % 5, 1)",
+    "        c16 = perform Flow.step 1",
+    "        c17 = perform Flow.step (min (x, y)) 1",
+    "        handle Flow",
+    "            step p q =>",
+    "                f = \\z => resume z",
+    "                handle Flow",
+    "                    step u v => resume 1",
+    "                    stop _ => 0",
+    "                f 1",
+    "            stop _ => 999",
+    "        c1 + c2 + c3 + c4 + c5 + c6 + c7 + c8 + c9 + c10 + c11 + c12 + c13 + c14 + c15 + c16 + c17 + perform Flow.step 1 1"
+    ]
+
+    (** Cross-module caller using aliased, member-aliased, and wildcard imports. *)
+    export importForms () = [
+    demoNamespace,
+    "",
+    "import demo::Rate as R",
+    importRate,
+    "    scale as s",
+    importRate,
+    "    *",
+    "import demo",
+    "    *",
+    "import demo",
+    "    Rate as M",
+    "import demo",
+    "",
+    "module Use",
+    "    export ok () = R::scale (50, 1) + M::scale (50, 1) + s (50, 1) + scale (50, 1)"
+    ]
+
+    (** Cross-namespace alias/shadowing isolation: an unrelated namespace's
+        same-named module (`other::Rate as R`), an aliased import's bare name
+        (`Rate::safePct` under `import demo::Rate as D`), an aliased namespace
+        import (`demo as NS`), a namespace wildcard (`demo::*`), and a local
+        unensured function shadowing an imported bare `@ensures` (`safePct`)
+        must never forge `@ensures` or escape `@bound` checks. *)
+    export namespaceIsolation () = [
+    "namespace other",
+    "",
+    "import other::Rate as R",
+    "import demo::Other",
+    importRate,
+    "import demo::Rate as D",
+    importRate,
+    "    *",
+    "import demo as NS",
+    "import demo",
+    "    *",
+    "",
+    "module Rate",
+    "    export safePct () = 5000",
+    "",
+    "module Use",
+    "    safePct () = 5000",
+    "    export leakAlias () = D::scale (R::safePct (), 1)",
+    "    export leakShadow () = D::scale (Rate::safePct (), 1)",
+    "    export leakLocalFn () = D::scale (safePct (), 1)",
+    "    export leakNsAlias () = NS::Rate::scale (500, 1)"
+    ]

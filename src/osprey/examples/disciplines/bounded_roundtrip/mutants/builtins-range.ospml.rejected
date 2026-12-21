@@ -1,0 +1,9 @@
+// osprey: types=bounded
+
+namespace roundtrip
+
+module Percent
+    // @bound p in 0..100
+    export scale (p, total) = intDiv (total * p, 100)
+
+    export clamped total = scale (min (max 0 total) 150, total)

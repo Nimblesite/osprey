@@ -76,6 +76,13 @@ type Import {
     # them ([VERIFY-EFFECTS-ANYWHERE]).
     #: attr serde(default)
     effect_disciplines: Map<String, String>
+    # What the discipline that exported the module promised about its
+    # exports, in that discipline's own words; empty when it promised
+    # nothing. The compiler never reads it: every module that imports this
+    # one is sent back to that discipline in `caller` mode, so a promise
+    # holds for every caller ([TYPES-DISCIPLINE-FACTS]).
+    #: attr serde(default)
+    facts: String
 }
 
 # Paths a checker may use for scratch and cache; it never reads sources itself.
@@ -95,6 +102,11 @@ type Options {
 type Request {
     # Protocol version.
     version: U64
+    # `module`: check the module and erase it. `caller`: the module is
+    # checked by another discipline; judge only its uses of the imports
+    # whose `facts` this discipline wrote, and erase nothing
+    # ([TYPES-DISCIPLINE-FACTS]).
+    mode: String
     # The module to check.
     module: Module
     # Imported signatures in dependency order.
@@ -157,4 +169,9 @@ type Response {
     # reads what the names mean ([VERIFY-EFFECTS-ANYWHERE]).
     #: attr serde(default)
     effect_disciplines: Map<String, String>
+    # What this discipline promises about the exports of each module it
+    # signed, keyed by the module's name in `signature`, as each importer's
+    # `facts` receives it ([TYPES-DISCIPLINE-FACTS]).
+    #: attr serde(default)
+    facts: Map<String, String>
 }

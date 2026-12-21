@@ -1,0 +1,93 @@
+namespace bounded
+
+(** Every place the module names a bounded function, in source order, together
+    with the lexical `Scope` (parameters, constants, `let` bindings, narrowed
+    branches, shadowed builtins, and `@ensures` returns) active at that site. *)
+module Sites
+    (** The sites of `names` under `root`, each with its enclosing definition and scope. *)
+    export of (names, definitions, baseScope, contracts, root) =
+        walk (names, definitions, outside (), baseScope, contracts, root, [])
+
+    (** The caller of code that sits in no function: it bounds nothing. *)
+    export outside () = Words::Definition(header = Words::Header(name = "", at = 0, params = []), line = 0, bounds = [=>], ensures = Words::Unknown, rebound = [])
+
+    walk (names, definitions, caller, scope, contracts, node, found) = match node.kind
+        "Import" => found
+        "Call" => called (names, definitions, caller, scope, contracts, node, found, Tree::under (node, "function"))
+        "Function" => enterFunction (names, definitions, caller, scope, contracts, node, found)
+        "Lambda" => inside (names, definitions, caller, Scopes::lambdaScope (scope, node), contracts, Tree::parts (node, "body"), found)
+        "Block" => walkBlock (names, definitions, caller, scope, contracts, node, found)
+        "Match" => walkMatch (names, definitions, caller, scope, contracts, node, found)
+        "Handler" => walkHandler (names, definitions, caller, scope, contracts, node, found)
+        "Module" => walkContainer (names, definitions, caller, scope, contracts, node, "body", found)
+        "Namespace" => walkContainer (names, definitions, caller, scope, contracts, node, "body", found)
+        "" => walkRoot (names, definitions, caller, scope, contracts, node, found)
+        _ => inside (names, definitions, caller, scope, contracts, node.parts, mention (names, caller, scope, node, found))
+
+    walkRoot (names, definitions, caller, scope, contracts, node, found) = match Tree::under (node, "statements")
+        [] => inside (names, definitions, caller, scope, contracts, node.parts, mention (names, caller, scope, node, found))
+        stmts => inside (names, definitions, caller, Scopes::containerScope (scope, stmts, Intervals::at), contracts, node.parts, found)
+
+    walkContainer (names, definitions, caller, scope, contracts, node, label, found) =
+        next = Scopes::containerScope (scope, Tree::under (node, label), Intervals::at)
+        inside (names, definitions, caller, next, contracts, node.parts, mention (names, caller, scope, node, found))
+
+    enterFunction (names, definitions, caller, scope, contracts, node, found) =
+        def = owner (definitions, node, caller)
+        fnScope = Scopes::functionScope (scope, def)
+        bodyParts = filterList (node.parts, \part => part.label != "parameters")
+        inside (names, definitions, def, fnScope, contracts, bodyParts, mention (names, caller, scope, node, found))
+
+    walkBlock (names, definitions, caller, scope, contracts, node, found) =
+        Scopes::walkBlock (scope, node, found, \(s, stmt, acc) => walk (names, definitions, caller, s, contracts, stmt, acc), \(s, parts, acc) => inside (names, definitions, caller, s, contracts, parts, acc), Intervals::at)
+
+    walkMatch (names, definitions, caller, scope, contracts, node, found) =
+        Narrow::walkMatch (scope, node, found, \(s, child, acc) => walk (names, definitions, caller, s, contracts, child, acc), \(s, parts, acc) => inside (names, definitions, caller, s, contracts, parts, acc), Intervals::at)
+
+    walkHandler (names, definitions, caller, scope, contracts, node, found) =
+        family = Tree::word (node, "effect")
+        foldList (node.parts, found, \(seen, part) => walkHandlerPart (names, definitions, caller, scope, contracts, family, part, seen))
+
+    walkHandlerPart (names, definitions, caller, scope, contracts, family, part, found) = match part.label == "arms"
+        true => foldList (part.nodes, found, \(acc, arm) => walkHandlerArm (names, definitions, caller, scope, contracts, family, arm, acc))
+        false => foldList (part.nodes, found, \(acc, child) => walk (names, definitions, caller, scope, contracts, child, acc))
+
+    walkHandlerArm (names, definitions, caller, scope, contracts, family, arm, found) =
+        params = Tree::under (arm, "params")
+        bodyParts = Tree::parts (arm, "body")
+        armScope = match Contracts::of (contracts, family, Tree::word (arm, "operation"))
+            [contract, ..._] => Scopes::handlerArmScope (scope, contract.requires, params, bodyParts)
+            [] => Scopes::shadow (scope, mapList (params, \param => param.text))
+        inside (names, definitions, caller, armScope, contracts, bodyParts, found)
+
+    called (names, definitions, caller, scope, contracts, node, found, callee) = match callee
+        [target] => match listContains (names, spelled target)
+            true => inside (names, definitions, caller, scope, contracts, filterList (node.parts, \part => part.label != "function"), listAppend (found, applied (spelled target, caller, scope, node)))
+            false => inside (names, definitions, caller, scope, contracts, node.parts, found)
+        _ => inside (names, definitions, caller, scope, contracts, node.parts, found)
+
+    applied (name, caller, scope, node) = Words::Site(name = name, caller = caller, scope = scope, how = Words::Applied (Tree::under (node, "arguments")))
+
+    inside (names, definitions, caller, scope, contracts, parts, found) =
+        foldList (parts, found, \(seen, part) => foldList (part.nodes, seen, \(gathered, child) => walk (names, definitions, caller, scope, contracts, child, gathered)))
+
+    mention (names, caller, scope, node, found) = match listContains (names, spelled node)
+        true => listAppend (found, Words::Site(name = spelled node, caller = caller, scope = scope, how = named node))
+        false => found
+
+    named (node) = match node.kind == "Identifier" || node.kind == "Path"
+        true => Words::Passed
+        false => Words::Named
+
+    (** The name a node spells: an identifier's text, or a qualified path
+        such as `Percent::scale` joined by `::`. *)
+    export spelled (node) = match node.kind
+        "Path" => join (mapList (foldList (Tree::under (node, "_0"), [], \(found, path) => listConcat (found, Tree::under (path, "segments"))), \segment => segment.text), "::")
+        _ => node.text
+
+    (** The definition the `Function` node declares, or `caller` when it has none. *)
+    export owner (definitions, node, caller) = foldList (definitions, caller, \(found, definition) => owning (found, definition, node))
+
+    owning (found, definition, node) = match definition.header.name == node.text && definition.line == node.line
+        true => definition
+        false => found

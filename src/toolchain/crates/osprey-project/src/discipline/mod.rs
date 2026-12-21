@@ -9,14 +9,17 @@
 
 mod cache;
 mod erase;
+mod facts;
 mod imports;
 mod inputs;
 pub mod protocol;
 mod protocol_model;
 mod prune;
 mod registry;
+mod render;
 mod runner;
 mod signature_effects;
+mod signed;
 #[cfg(test)]
 mod tests;
 mod tree;
@@ -90,11 +93,13 @@ pub(crate) fn apply_with(
     let mut exports = imports::Exports::default();
     let mut visited: Vec<SourceFile> = Vec::with_capacity(sources.len());
     let mut errors = Vec::new();
+    let mut visits = Vec::with_capacity(sources.len());
     let mut slots: Vec<Option<SourceFile>> = sources.into_iter().map(Some).collect();
     for index in order {
         let Some(source) = slots.get_mut(index).and_then(Option::take) else {
             continue;
         };
+        visits.push(facts::Visit::new(config, &source, &exports));
         let seam = Seam {
             exports: &mut exports,
             visited: &visited,
@@ -111,6 +116,7 @@ pub(crate) fn apply_with(
         }
     }
     if errors.is_empty() {
+        facts::every_caller(config, registry, runner, &visits, &exports)?;
         Ok(visited)
     } else {
         Err(errors)
@@ -158,10 +164,14 @@ fn check_module(
     let request = protocol::Request::new(&source, config, exports.for_source(&source));
     let response = cache::run_cached(config, discipline, runner, &request)
         .map_err(|message| failure(&source.path, discipline, &message))?;
+    let compiler_signed = response.accepted() && response.signature.is_empty();
+    let response = signed::signed(config, &source, visited, discipline, response)?;
+    facts::signed(&response, &source, discipline)?;
     let signature = response.signature.clone();
-    let erased = erase::erased_source(&source, discipline, response)
+    let promised = response.facts.clone();
+    let erased = erase::erased_source(&source, discipline, response, compiler_signed)
         .map_err(|error| unparsed(&source, error))?;
-    exports.record_checked(&erased, name, &signature);
+    exports.record_checked(&erased, name, &signature, &promised);
     Ok(erased)
 }
 

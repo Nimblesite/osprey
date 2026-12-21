@@ -118,19 +118,27 @@ fn graphics_scenes_share_one_host_and_one_shader() {
     // These are the committed Kali timings. The shared host carries other
     // profiles, but the original must continue to use these exact values.
     // A sway is a swing a quarter turn on, so slots 1 and 7 keep their phase.
-    for exact_original in [
-        "fn originalMotion() = sceneMotion(",
-        "oscillator(27000, 4055, 1105), oscillator(37000, 3768, 1064), oscillator(41000, 4300, 1350),",
-        "Turn { period: 73000, wrapped: false }, Turn { period: 19000, wrapped: false },",
-        "oscillator(11000, 1150, 720), oscillator(53000, 0, 700), oscillator(61000, 0, 620)",
-        "oscillation(foldX, 0), oscillation(foldY, quarterTurn()), oscillation(zoom, 0),",
-        "oscillation(glow, 0), oscillation(panX, 0), oscillation(panY, quarterTurn())",
+    let math = read_required(&graphics.join("base/math.osp"));
+    for exact_host in [
+        "fn originalMotion() = SceneMath::motionFrom([",
+        "wave(27000, 4055, 1105), wave(37000, 3768, 1064), wave(41000, 4300, 1350),",
+        "wave(11000, 1150, 720), wave(53000, 0, 700), wave(61000, 0, 620)",
+        "Turn { period: 73000, wrapped: false }, Turn { period: 19000, wrapped: false })",
+    ] {
+        assert!(
+            host.contains(exact_host),
+            "original host behaviour changed or is missing: {exact_host}"
+        );
+    }
+    for exact_math in [
+        "waveAt(0, 0), waveAt(1, quarterTurn()), waveAt(2, 0),",
+        "waveAt(3, 0), waveAt(4, 0), waveAt(5, quarterTurn())",
         "centre + intDiv(fsin(phase(t, period) + offset) * amplitude, unit())",
         "Turn { period, wrapped: false } => phase(t, period)",
     ] {
         assert!(
-            host.contains(exact_original),
-            "original host behaviour changed or is missing: {exact_original}"
+            math.contains(exact_math),
+            "shared scene math behaviour changed or is missing: {exact_math}"
         );
     }
 }
@@ -160,7 +168,7 @@ fn kali_grade_moved_into_osprey_without_changing_a_pixel() {
         (18, 24000),
     ] {
         assert!(
-            host.contains(&format!("{slot} => {thousandths}")),
+            host.contains(&format!("{{ slot: {slot}, val: {thousandths} }}")),
             "Kali's slot {slot} must still be pushed as {thousandths} thousandths"
         );
     }
