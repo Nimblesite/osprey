@@ -66,6 +66,27 @@ fn finite(decimal: &str) -> Result<String, Code> {
     }
 }
 
+/// Whether `text` is a plain decimal integer (digits only, no point or exponent).
+pub(crate) fn is_plain_int(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+/// Parse a plain decimal integer literal into signed 64-bit `Int64`.
+///
+/// # Errors
+/// `UnsupportedLiteral` for non-integer syntax; `LiteralOutOfRange` outside `i64`.
+pub(crate) fn int64(text: &str, negative: bool) -> Result<i64, Code> {
+    if !is_plain_int(text) {
+        return Err(Code::UnsupportedLiteral);
+    }
+    let raw = if negative {
+        format!("-{text}")
+    } else {
+        text.to_owned()
+    };
+    raw.parse::<i64>().map_err(|_error| Code::LiteralOutOfRange)
+}
+
 /// Whether a literal the emitter wrote is zero, so a division by it keeps
 /// Lean's IEEE meaning only through `floatDiv`.
 pub(crate) fn is_zero(decimal: &str) -> bool {

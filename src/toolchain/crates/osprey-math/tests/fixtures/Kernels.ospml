@@ -3,6 +3,34 @@ namespace synth
 
 (** Mathematics generated from Kernels.lean. *)
 module Kernels
+    leanMin (a: float, b) = match a <= b
+        true => a
+        false => b
+
+    leanMax (a: float, b) = match a <= b
+        true => b
+        false => a
+
+    leanRound x = match x < 0.0
+        true =>
+            c = ceil x
+            match c - x >= 0.5
+                true => c - 1.0
+                false => c
+        false =>
+            f = floor x
+            match x - f >= 0.5
+                true => f + 1.0
+                false => f
+
+    leanFloatToInt64 x = match floatToInt x
+        Success n => n
+        Error _ => match x != x
+            true => 0
+            false => match x < 0.0
+                true => satSub (-9223372036854775807, 1)
+                false => 9223372036854775807
+
     (** Fractional part. *)
     export wrap phase = phase - floor phase
 
@@ -46,3 +74,24 @@ module Kernels
         match inside (small, big, true)
             true => sq small
             false => wrap (pow (x, 0.5))
+
+    (** Clamp `x` to `[lo, hi]` with Lean's exact `min`/`max` semantics. *)
+    export clamp (x, lo, hi) = leanMin (leanMax (x, lo), hi)
+
+    (** Ties-away-from-zero rounding matching Lean's `Float.round`. *)
+    export rounded x = leanRound x
+
+    (** Clamp to `[0, 1]`, scale to `[0, 255]`, round ties away from zero, and convert to `Int64`. *)
+    export toByte x = leanFloatToInt64 (leanRound (clamp (x, 0.0, 1.0) * 255.0))
+
+    (** Direct `Float.toInt64` conversion covering NaN, infinities, and out-of-range saturation. *)
+    export truncInt64 x = leanFloatToInt64 x
+
+    (** Wrapping `Int64` arithmetic, `min`/`max`, and `Int64.toFloat`. *)
+    export clampInt (n, lo, hi) = min (max (n, lo), hi)
+
+    (** `intWrap`, generated from Kernels.lean. *)
+    export intWrap (a, b) = wrapSub (wrapAdd (a, b), wrapMul (a, wrapSub (0, b)))
+
+    (** `intToFloat`, generated from Kernels.lean. *)
+    export intToFloat n = toFloat n

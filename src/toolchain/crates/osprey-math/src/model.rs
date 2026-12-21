@@ -8,6 +8,8 @@ pub(crate) enum Ty {
     Float,
     /// Two values on both sides.
     Bool,
+    /// Signed 64-bit two's-complement integer with Lean wrapping arithmetic.
+    Int64,
 }
 
 impl Ty {
@@ -16,6 +18,7 @@ impl Ty {
         match self {
             Self::Float => "Float",
             Self::Bool => "Bool",
+            Self::Int64 => "Int64",
         }
     }
 
@@ -24,6 +27,7 @@ impl Ty {
         match self {
             Self::Float => "float",
             Self::Bool => "bool",
+            Self::Int64 => "int",
         }
     }
 }
@@ -70,6 +74,8 @@ impl Op {
 pub(crate) enum Expr {
     /// A decimal literal as Osprey reads it, with a leading `-` when negative.
     Num(String),
+    /// A signed 64-bit integer literal.
+    Int(i64),
     /// `true` or `false`.
     Bool(bool),
     /// A parameter or a `let` name.
@@ -112,42 +118,56 @@ pub(crate) struct Module {
     pub(crate) defs: Vec<Def>,
 }
 
-/// Lean's `Float.<name>` and the Osprey builtin that computes the same value,
-/// with its argument count. Every one takes and returns `Float`.
-const FUNCTIONS: &[(&str, &str, usize)] = &[
-    ("sqrt", "sqrt", 1),
-    ("exp", "exp", 1),
-    ("log", "ln", 1),
-    ("log2", "log2", 1),
-    ("log10", "log10", 1),
-    ("sin", "sin", 1),
-    ("cos", "cos", 1),
-    ("tan", "tan", 1),
-    ("asin", "asin", 1),
-    ("acos", "acos", 1),
-    ("atan", "atan", 1),
-    ("atan2", "atan2", 2),
-    ("sinh", "sinh", 1),
-    ("cosh", "cosh", 1),
-    ("tanh", "tanh", 1),
-    ("asinh", "asinh", 1),
-    ("acosh", "acosh", 1),
-    ("atanh", "atanh", 1),
-    ("pow", "pow", 2),
-    ("floor", "floor", 1),
-    ("ceil", "ceil", 1),
-    ("abs", "abs", 1),
+/// Lean's `Float.<name>`, its Osprey callee (builtin or generated parity
+/// helper), argument count, and result type.
+const FUNCTIONS: &[(&str, &str, usize, Ty)] = &[
+    ("sqrt", "sqrt", 1, Ty::Float),
+    ("exp", "exp", 1, Ty::Float),
+    ("log", "ln", 1, Ty::Float),
+    ("log2", "log2", 1, Ty::Float),
+    ("log10", "log10", 1, Ty::Float),
+    ("sin", "sin", 1, Ty::Float),
+    ("cos", "cos", 1, Ty::Float),
+    ("tan", "tan", 1, Ty::Float),
+    ("asin", "asin", 1, Ty::Float),
+    ("acos", "acos", 1, Ty::Float),
+    ("atan", "atan", 1, Ty::Float),
+    ("atan2", "atan2", 2, Ty::Float),
+    ("sinh", "sinh", 1, Ty::Float),
+    ("cosh", "cosh", 1, Ty::Float),
+    ("tanh", "tanh", 1, Ty::Float),
+    ("asinh", "asinh", 1, Ty::Float),
+    ("acosh", "acosh", 1, Ty::Float),
+    ("atanh", "atanh", 1, Ty::Float),
+    ("pow", "pow", 2, Ty::Float),
+    ("floor", "floor", 1, Ty::Float),
+    ("ceil", "ceil", 1, Ty::Float),
+    ("abs", "abs", 1, Ty::Float),
+    ("round", "leanRound", 1, Ty::Float),
+    ("toInt64", "leanFloatToInt64", 1, Ty::Int64),
 ];
 
-/// The Osprey builtin and argument count for Lean's `Float.<name>`.
-pub(crate) fn function(name: &str) -> Option<(&'static str, usize)> {
+/// Lean's `Int64.<name>`, its Osprey callee, argument count, and result type.
+const INT64_FUNCTIONS: &[(&str, &str, usize, Ty)] = &[("toFloat", "toFloat", 1, Ty::Float)];
+
+/// The Osprey callee, argument count, and result type for Lean's `Float.<name>`.
+pub(crate) fn function(name: &str) -> Option<(&'static str, usize, Ty)> {
     FUNCTIONS
         .iter()
-        .find(|(lean, _, _)| *lean == name)
-        .map(|(_, osprey, arity)| (*osprey, *arity))
+        .find(|(lean, _, _, _)| *lean == name)
+        .map(|(_, osprey, arity, result)| (*osprey, *arity, *result))
 }
 
-/// ML-flavor keywords, and `floatDiv`, which the emitter writes for `/`.
+/// The Osprey callee, argument count, and result type for Lean's `Int64.<name>`.
+pub(crate) fn int64_function(name: &str) -> Option<(&'static str, usize, Ty)> {
+    INT64_FUNCTIONS
+        .iter()
+        .find(|(lean, _, _, _)| *lean == name)
+        .map(|(_, osprey, arity, result)| (*osprey, *arity, *result))
+}
+
+/// ML-flavor keywords, `floatDiv`, and the private parity helpers the emitter
+/// generates on demand (`leanMin`, `leanMax`, `leanRound`, `leanFloatToInt64`).
 const KEYWORDS: &[&str] = &[
     "mut",
     "true",
@@ -178,6 +198,10 @@ const KEYWORDS: &[&str] = &[
     "state",
     "as",
     "floatDiv",
+    "leanMin",
+    "leanMax",
+    "leanRound",
+    "leanFloatToInt64",
 ];
 
 /// Whether `name` is a word of the ML flavor, which no generated name may be.
@@ -188,5 +212,9 @@ pub(crate) fn keyword(name: &str) -> bool {
 /// Whether `name` is taken by Osprey itself: a keyword, or a builtin a
 /// generated body may call.
 pub(crate) fn reserved(name: &str) -> bool {
-    keyword(name) || FUNCTIONS.iter().any(|(_, osprey, _)| *osprey == name)
+    keyword(name)
+        || FUNCTIONS.iter().any(|(_, osprey, _, _)| *osprey == name)
+        || INT64_FUNCTIONS
+            .iter()
+            .any(|(_, osprey, _, _)| *osprey == name)
 }

@@ -22,19 +22,127 @@ pub(crate) fn emit(file: &str, module: &Module, written: &[Written]) -> String {
     }
     out.line(0, &format!("(** Mathematics generated from {file}. *)"));
     out.line(0, &format!("module {}", module.name));
+    let helpers = used_helpers(module);
+    let mut emitted = out.helpers(&helpers);
     let bare = Written::default();
     for (index, def) in module.defs.iter().enumerate() {
-        if index > 0 {
+        if emitted || index > 0 {
             out.0.push('\n');
         }
         out.definition(file, def, written.get(index).unwrap_or(&bare));
+        emitted = true;
     }
     out.0
+}
+
+const HELPER_DEFS: &[(&str, &[&str])] = &[
+    (
+        "leanMin",
+        &[
+            "leanMin (a: float, b) = match a <= b",
+            "    true => a",
+            "    false => b",
+        ],
+    ),
+    (
+        "leanMax",
+        &[
+            "leanMax (a: float, b) = match a <= b",
+            "    true => b",
+            "    false => a",
+        ],
+    ),
+    (
+        "leanRound",
+        &[
+            "leanRound x = match x < 0.0",
+            "    true =>",
+            "        c = ceil x",
+            "        match c - x >= 0.5",
+            "            true => c - 1.0",
+            "            false => c",
+            "    false =>",
+            "        f = floor x",
+            "        match x - f >= 0.5",
+            "            true => f + 1.0",
+            "            false => f",
+        ],
+    ),
+    (
+        "leanFloatToInt64",
+        &[
+            "leanFloatToInt64 x = match floatToInt x",
+            "    Success n => n",
+            "    Error _ => match x != x",
+            "        true => 0",
+            "        false => match x < 0.0",
+            "            true => satSub (-9223372036854775807, 1)",
+            "            false => 9223372036854775807",
+        ],
+    ),
+];
+
+fn used_helpers(module: &Module) -> std::collections::BTreeSet<&'static str> {
+    let mut used = std::collections::BTreeSet::new();
+    for def in &module.defs {
+        scan_tail(&def.body, &mut used);
+    }
+    used
+}
+
+fn scan_tail(tail: &Tail, used: &mut std::collections::BTreeSet<&'static str>) {
+    match tail {
+        Tail::Expr(expr) => scan_expr(expr, used),
+        Tail::If(test, yes, no) => {
+            scan_expr(test, used);
+            scan_tail(yes, used);
+            scan_tail(no, used);
+        }
+        Tail::Let(_, value, body) => {
+            scan_tail(value, used);
+            scan_tail(body, used);
+        }
+    }
+}
+
+fn scan_expr(expr: &Expr, used: &mut std::collections::BTreeSet<&'static str>) {
+    match expr {
+        Expr::Call(callee, args) => {
+            if let Some((name, _)) = HELPER_DEFS.iter().find(|(name, _)| *name == callee) {
+                let _ = used.insert(name);
+            }
+            for arg in args {
+                scan_expr(arg, used);
+            }
+        }
+        Expr::Not(inner) => scan_expr(inner, used),
+        Expr::Binary(_, left, right) => {
+            scan_expr(left, used);
+            scan_expr(right, used);
+        }
+        Expr::Num(_) | Expr::Int(_) | Expr::Bool(_) | Expr::Name(_) => {}
+    }
 }
 
 struct Out(String);
 
 impl Out {
+    fn helpers(&mut self, used: &std::collections::BTreeSet<&'static str>) -> bool {
+        let mut any = false;
+        for (name, lines) in HELPER_DEFS {
+            if !used.contains(name) {
+                continue;
+            }
+            if any {
+                self.0.push('\n');
+            }
+            for line in *lines {
+                self.line(1, line);
+            }
+            any = true;
+        }
+        any
+    }
     fn line(&mut self, depth: usize, text: &str) {
         self.0.push_str(&INDENT.repeat(depth));
         self.0.push_str(text);
@@ -141,6 +249,9 @@ fn written(term: &Expr) -> (String, u8) {
     match term {
         Expr::Num(text) if text.starts_with('-') => (text.clone(), 0),
         Expr::Num(text) | Expr::Name(text) => (text.clone(), ATOM),
+        Expr::Int(i64::MIN) => ("satSub (-9223372036854775807, 1)".to_owned(), APPLICATION),
+        Expr::Int(value) if *value < 0 => (value.to_string(), 0),
+        Expr::Int(value) => (value.to_string(), ATOM),
         Expr::Bool(value) => (value.to_string(), ATOM),
         Expr::Call(callee, arguments) => call(callee, arguments),
         Expr::Not(operand) => (format!("!{}", show(operand, ATOM)), APPLICATION),
