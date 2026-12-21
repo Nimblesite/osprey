@@ -1,0 +1,41 @@
+# [FERROUI-WASM] FerroUI's C library as a browser module whose C ABI a compiled Osprey program calls
+# through src/osprey/examples/wasm/ferroui-host.mjs. scripts/make/ferroui-browser.mk writes this beside
+# FerroUI's source at the pin in scripts/ferroui-capi-version: @FERROUI@ is that source, @HERE@ this folder.
+[package]
+name = "ferroui-osprey-browser"
+version = "0.0.0"
+edition = "2021"
+license = "MIT"
+publish = false
+build = "@HERE@/build.rs"
+
+[[bin]]
+name = "ferroui-osprey-browser"
+path = "@HERE@/main.rs"
+test = false
+
+[dependencies]
+# Every area of the ABI: @osprey/ferroui declares all of ferroui.h.
+ferroui-capi = { path = "@FERROUI@/src/FerroUI.CApi", default-features = false, features = ["browser", "type-tables", "areas"] }
+# The page's default face, which the C library sets up on no browser.
+ferroui-base = { path = "@FERROUI@/src/FerroUI.Base" }
+ferroui-fonts-inter = { path = "@FERROUI@/src/FerroUI.Fonts.Inter" }
+wasm-bindgen = "=0.2.129"
+
+[patch.crates-io]
+skia-bindings = { path = "@FERROUI@/external/rust-skia-bindings" }
+
+[workspace]
+
+[profile.browser]
+inherits = "release"
+opt-level = "z"
+lto = "thin"
+codegen-units = 1
+
+[profile.browser.package]
+ferroui-base.opt-level = "s"
+ferroui-controls.opt-level = "s"
+ferroui-system.opt-level = "s"
+ferroui-browser.opt-level = "s"
+ferroui-skia.opt-level = "s"

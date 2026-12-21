@@ -41,15 +41,53 @@ function guestSide(exports) {
   };
 }
 
-/** FerroUI's side from an Emscripten module that exports the C ABI (`_ferro_*`). */
-export function fromEmscripten(module) {
+const VALUE_TYPES = { i: 0x7f, p: 0x7f, j: 0x7e, f: 0x7d, d: 0x7c };
+
+/** A wasm function that calls `fn`, typed by `sig` (result first, then parameters, as Emscripten writes it). */
+function wasmFunction(fn, sig) {
+  const [result, ...params] = sig;
+  const results = result === "v" ? [] : [VALUE_TYPES[result]];
+  const type = [0x60, params.length, ...params.map((p) => VALUE_TYPES[p]), results.length, ...results];
+  const section = (id, body) => [id, body.length, ...body];
+  const bytes = Uint8Array.of(
+    0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+    ...section(0x01, [0x01, ...type]),
+    ...section(0x02, [0x01, 0x01, 0x65, 0x01, 0x66, 0x00, 0x00]),
+    ...section(0x07, [0x01, 0x01, 0x66, 0x00, 0x00]),
+  );
+  return new WebAssembly.Instance(new WebAssembly.Module(bytes), { e: { f: fn } }).exports.f;
+}
+
+/** FerroUI's side from its Emscripten module (`_ferro_*`) and instance (its function table). */
+export function fromEmscripten(module, instance) {
+  const table = Object.values(instance.exports).find((value) => value instanceof WebAssembly.Table);
   return {
     fn: (name) => module[`_${name}`],
     heap: () => module.HEAPU8,
     malloc: (size) => module._malloc(size),
     free: (at) => module._free(at),
-    addFunction: (fn, sig) => module.addFunction(fn, sig),
+    addFunction(fn, sig) {
+      const at = table.grow(1);
+      table.set(at, wasmFunction(fn, sig));
+      return at;
+    },
   };
+}
+
+/** Loads FerroUI's browser library (`make ferroui-browser`) from `base`, its canvas in `element`. */
+export async function loadFerroUi(base, element) {
+  const loader = await import(new URL("ferroui-loader.js", base).href);
+  const loaded = await loader.loadModule({ script: new URL("ferroui-osprey-browser.js", base).href, element });
+  if (loaded === null) throw new Error("The page must reload before FerroUI can start");
+  let instance = null;
+  const module = await loaded.createRuntime({
+    instantiateWasm(imports, receive) {
+      WebAssembly.instantiateStreaming(fetch(new URL("ferroui_osprey_browser.wasm", base)), imports)
+        .then((made) => { instance = made.instance; receive(made.instance, made.module); });
+      return {};
+    },
+  });
+  return fromEmscripten(module, instance);
 }
 
 /** Copies `bytes` and a NUL into FerroUI's memory; `owned` collects what to free. */
@@ -123,6 +161,7 @@ function marshalled(ferro, guest, name, signature, cache) {
 /** `ferro_app_run` in a page: hosted mode, a view in `hostId`, then the program's start. */
 function hostedRun(ferro, guest, hostId, state) {
   return (_options, onStart, token) => {
+    ferro.fn("osprey_ferroui_face")();
     const status = ferro.fn("ferro_app_init_hosted")(0n);
     if (status !== FERRO_OK) return status;
     const owned = [];
@@ -130,6 +169,7 @@ function hostedRun(ferro, guest, hostId, state) {
     state.view = ferro.fn("ferro_view_create")(element, FERRO_VIEW_BROWSER);
     for (const at of owned) ferro.free(at);
     if (state.view <= 0n) return Number(state.view);
+    ferro.fn("osprey_ferroui_fonts")();
     guest.callback(Number(onStart))(token);
     return FERRO_OK;
   };
@@ -144,10 +184,13 @@ function intoView(imports, state) {
 }
 
 /**
- * Instantiates `wasm` (a compiled Osprey program) against FerroUI (`ferro`, see `fromEmscripten`) and
- * runs it with its view in the element `hostId`. Returns a disposer.
+ * Instantiates `wasm` (a compiled Osprey program) against FerroUI (`ferro`, by default `loadFerroUi` from
+ * build/ferroui/) and runs it with its view in the element `hostId`. Returns a disposer.
  */
 export async function mountFerroUi(wasm, { hostId, write = console.log, ferro, abi }) {
+  const base = new URL("./build/", import.meta.url);
+  ferro ??= await loadFerroUi(new URL("ferroui/", base), document.getElementById(hostId));
+  abi ??= await (await fetch(new URL("ferroui-abi.json", base))).json();
   const program = await WebAssembly.compile(wasm);
   const wasi = makeWasi(write);
   const state = { view: 0n, guest: null };

@@ -16,6 +16,7 @@ include scripts/make/extension.mk
 
 include scripts/make/ios.mk
 include scripts/make/android.mk
+include scripts/make/ferroui-browser.mk
 
 # =============================================================================
 # Standard Targets
