@@ -28,7 +28,7 @@ fn save(cell: &str) -> String {
 }
 
 fn slot(cell: &str) -> String {
-    format!("__dart#kept#{cell}")
+    format!("__dart$kept${cell}")
 }
 
 fn expr_stmt(value: Expr, pos: Position) -> Stmt {
@@ -40,13 +40,16 @@ fn expr_stmt(value: Expr, pos: Position) -> Stmt {
 }
 
 /// The cell `cell`'s `Kept` effect, which hands its slot (`slot`, the type `Option<T>`) to the
-/// entry, and the `load` and `save` that move the slot in and out of its handler.
+/// entry, and the `load` and `save` that move the slot in and out of its handler. The checker keys a
+/// `perform` by its position, so each of the three performs has its own in `performs`.
 pub(super) fn kept_decls(
     cell: &str,
     slot: &str,
     slot_ty: Option<TypeExpr>,
     pos: Position,
+    performs: [Position; 3],
 ) -> [Stmt; 3] {
+    let [set_pos, get_pos, keep_pos] = performs;
     let effect = Stmt::Effect {
         stage: Stage::Dynamic,
         name: kept(cell),
@@ -55,8 +58,8 @@ pub(super) fn kept_decls(
         doc: None,
         position: Some(pos),
     };
-    let set =
-        super::state::perform_op(cell, "set", vec![Expr::Identifier("value".to_owned())], pos);
+    let value = vec![Expr::Identifier("value".to_owned())];
+    let set = super::state::perform_op(cell, "set", value, set_pos);
     let loaded = plain_fn(
         load(cell),
         Vec::new(),
@@ -65,8 +68,8 @@ pub(super) fn kept_decls(
         set,
         Some(pos),
     );
-    let current = super::state::perform_op(cell, "get", Vec::new(), pos);
-    let handed = super::state::perform_op(&kept(cell), "keep", vec![current], pos);
+    let current = super::state::perform_op(cell, "get", Vec::new(), get_pos);
+    let handed = super::state::perform_op(&kept(cell), "keep", vec![current], keep_pos);
     let saved = plain_fn(
         save(cell),
         Vec::new(),
@@ -148,31 +151,40 @@ pub(super) fn loaded_work(runners: &[(Option<Stmt>, String)], pos: Position) -> 
     }
 }
 
+/// The first column of the entry's `Kept` handlers, past every other synthetic column.
+const HANDLER_COLUMN: u32 = 900_000;
+
 /// `body` under a handler per cell whose arm keeps the slot a save hands it in the entry's cell.
+/// The checker keys a handler by its position, so each has its own column.
 pub(super) fn keeping(runners: &[(Option<Stmt>, String)], body: Expr, pos: Position) -> Expr {
-    cells(runners).into_iter().fold(body, |body, (_, cell)| {
-        let assign = Stmt::Assignment {
-            name: slot(cell),
-            value: Expr::Identifier("value".to_owned()),
-            position: Some(pos),
-        };
-        Expr::Handler {
-            stage: Stage::Dynamic,
-            effect: kept(cell),
-            arms: vec![HandlerArm {
-                operation: "keep".to_owned(),
-                params: vec!["value".to_owned()],
-                body: Expr::Block {
-                    statements: vec![assign],
-                    value: Some(Box::new(super::lower_expr::unit_expr())),
-                    position: Some(pos),
-                },
+    let columns = HANDLER_COLUMN..;
+    cells(runners)
+        .into_iter()
+        .zip(columns)
+        .fold(body, |body, ((_, cell), column)| {
+            let pos = Position { column, ..pos };
+            let assign = Stmt::Assignment {
+                name: slot(cell),
+                value: Expr::Identifier("value".to_owned()),
                 position: Some(pos),
-            }],
-            return_clause: None,
-            finally: None,
-            body: Box::new(body),
-            position: Some(pos),
-        }
-    })
+            };
+            Expr::Handler {
+                stage: Stage::Dynamic,
+                effect: kept(cell),
+                arms: vec![HandlerArm {
+                    operation: "keep".to_owned(),
+                    params: vec!["value".to_owned()],
+                    body: Expr::Block {
+                        statements: vec![assign],
+                        value: Some(Box::new(super::lower_expr::unit_expr())),
+                        position: Some(pos),
+                    },
+                    position: Some(pos),
+                }],
+                return_clause: None,
+                finally: None,
+                body: Box::new(body),
+                position: Some(pos),
+            }
+        })
 }

@@ -149,6 +149,7 @@ impl Lowerer<'_> {
             &slot_str,
             slot_ty.clone(),
             pos,
+            std::array::from_fn(|_| self.next_synth_pos(pos)),
         ));
         out.push(runner_fn(class, name, eff, slot_ty, pos, handler_pos));
     }

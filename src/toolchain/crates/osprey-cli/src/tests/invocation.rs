@@ -223,7 +223,7 @@ fn parse_target_accepts_known_and_rejects_unknown() {
 #[test]
 fn debug_wasm_rejection_is_centralized() {
     let mut c = cli("p.osp", "--run", Policy::allow_all());
-    c.target = crate::target::row("wasm32");
+    c.target = target::row("wasm32");
     assert!(reject_debug_cross_target(&c).is_none());
     c.debug = true;
     assert!(reject_debug_cross_target(&c).is_some());
