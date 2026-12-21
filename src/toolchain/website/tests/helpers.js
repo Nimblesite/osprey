@@ -66,16 +66,9 @@ const VIEWPORTS = [
   { name: "mobile", width: 390, height: 844 },
 ];
 
-// Per-page error suppressions. Empty: the playground's "totalResults is not
-// defined" crash (an unescaped ${} in the embedded sample) is fixed at the
-// source (src/toolchain/website/scripts/update-playground.js now escapes ${), so the suite
-// asserts every page — playground included — is genuinely error-free.
 const KNOWN_ERRORS = [];
 
-// Third-party/CDN request failures we don't control: the playground's Monaco
-// editor and the Google Analytics beacon (gtag.js + /g/collect), whose async
-// analytics requests are aborted by headless Chromium and are not site defects.
-const IGNORED_REQUEST_HOSTS = /monaco|cdnjs|jsdelivr|unpkg|googleapis|gstatic|googletagmanager|google-analytics/;
+const IGNORED_REQUEST_HOSTS = /cdnjs|jsdelivr|unpkg|googleapis|gstatic|googletagmanager|google-analytics/;
 const BLOCKED_EXTERNAL_HOSTS = /^https?:\/\/[^/]*(?:googletagmanager\.com|google-analytics\.com|fonts\.googleapis\.com|fonts\.gstatic\.com)(?:\/|$)/i;
 const ignoredRequest = (value) => {
   try {
@@ -87,7 +80,7 @@ const ignoredRequest = (value) => {
 
 // Keep every Playwright test deterministic and offline from Google Analytics
 // and Google Fonts: a stalled third-party request otherwise holds `load` past
-// the 30s test budget. Localhost assets and Monaco (`cdn.jsdelivr.net`) stay live.
+// the 30s test budget. Local assets stay live.
 const test = baseTest.extend({
   page: async ({ page }, use) => {
     await page.route(BLOCKED_EXTERNAL_HOSTS, (route) => route.abort());

@@ -5,7 +5,7 @@ name: Release
 #
 # Channels a full release ships, every one required by `release-complete`:
 #   GitHub Release (3 archives) -> Homebrew tap + Scoop bucket -> per-platform VSIX
-#   to Marketplace + Open VSX -> website + web compiler -> every Osprey package
+#   to Marketplace + Open VSX -> website with Wasm playground -> every Osprey package
 #   changed since its own last publish (`packages`, via publish-packages.yml on
 #   main) -> `smoke`: installs or fetches each channel FROM ITS PUBLIC ENDPOINT and
 #   runs it. A channel counts as shipped only when its smoke test passes.

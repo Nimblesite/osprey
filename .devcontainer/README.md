@@ -1,6 +1,6 @@
 # Osprey development container
 
-The configuration builds a Debian bookworm workspace with Rust, the C toolchain, Node.js 20, benchmark tools and VS Code development extensions. The checkout is mounted at `/workspace`; the user is `vscode`, and ports 3001 and 8080 are forwarded.
+The configuration builds a Debian bookworm workspace with Rust, the C toolchain, Node.js 20, benchmark tools and VS Code development extensions. The checkout is mounted at `/workspace`; the user is `vscode`, and port 8080 is forwarded.
 
 ## Current toolchain gap
 

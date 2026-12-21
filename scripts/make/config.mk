@@ -145,7 +145,7 @@ RUST_LOG     = $(LOG_DIR)/rust-test.log
 # dead code survives in the shipped runtime. -Wunused-macros (in WARN and WASM_CFLAGS)
 # rejects a #define no line of its file uses.
 # EVERY flag here MUST be understood by BOTH clang (macOS/dev) and gcc (Linux
-# CI + the web-compiler Docker builder). clang-only spellings such as
+# CI). clang-only spellings such as
 # -Wmissing-variable-declarations break `make _runtime` under gcc — keep the set
 # to the portable intersection.
 WARN     ?= -Werror -Wall -Wextra -Wunused-macros -Wshadow -Wpointer-arith -Wvla -Wundef -Wredundant-decls -Wcast-qual -Wcast-align -Wold-style-definition -Wbad-function-cast
