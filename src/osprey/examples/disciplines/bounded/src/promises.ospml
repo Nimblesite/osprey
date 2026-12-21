@@ -1,19 +1,19 @@
 namespace bounded
 
-
 (** What a module promises its callers ([TYPES-DISCIPLINE-FACTS]): the
-    `@bound` of each exported function, written as the `facts` of its module
-    so the compiler hands them to every module that imports it, and read back
-    under each name an importer calls them by, as definitions its calls are
-    held to. The cross-module walk follows Perception's guarantees gate
+    `@bound` and `@ensures` of each exported function plus exported integer
+    constants, written as the `facts` of its module so the compiler hands them
+    to every module that imports it, and read back under each name an importer
+    calls them by. The cross-module walk follows Perception's guarantees gate
     (https://github.com/Nimblesite/perception, `src/proofs/guarantees`, MIT). *)
 module Promises
     (** The separator of a qualified name, as in `Percent::scale`. *)
     pathJoin = "::"
 
-    (** The `facts` of each module of `tree` that exports a bounded function:
-        one response member per module, named as its signature names it. *)
-    export written (tree, definitions) = foldList (modules (tree, []), [], \(found, owner) => withModule (found, owner, definitions))
+    (** The `facts` of each module of `tree` that exports a bounded/ensured
+        function or integer constant: one response member per module. *)
+    export written (tree, definitions, baseScope) =
+        foldList (modules (tree, []), [], \(found, owner) => withModule (found, owner, definitions, baseScope))
 
     modules (node, found) = foldList (node.parts, moduleOf (node, found), \(seen, part) => foldList (part.nodes, seen, \(gathered, child) => modules (child, gathered)))
 
@@ -21,9 +21,13 @@ module Promises
         true => listAppend (found, node)
         false => found
 
-    withModule (found, owner, definitions) = match exported (owner, definitions)
-        [] => found
-        promised => listAppend (found, JsonMember(moduleName owner, JsonString (jsonEncode (JsonArray (mapList (promised, described))) ?: "[]")))
+    withModule (found, owner, definitions, baseScope) =
+        fns = mapList (exported (owner, definitions), described)
+        consts = mapList (exportedConstants (owner, baseScope), describedConst)
+        entries = listConcat (fns, consts)
+        match entries
+            [] => found
+            _ => listAppend (found, JsonMember(moduleName owner, JsonString (jsonEncode (JsonArray entries) ?: "[]")))
 
     moduleName (owner) = join (segmentsOf owner, pathJoin)
 
@@ -33,40 +37,101 @@ module Promises
 
     exported (owner, definitions) = foldList (Tree::under (owner, "body"), [], \(found, item) => listConcat (found, promise (item, definitions)))
 
-    promise (item, definitions) = match listContains (mapList (Tree::under (item, "visibility"), \visibility => visibility.kind), "Exported")
+    promise (item, definitions) = match isExported item
         false => []
         true => foldList (Tree::under (item, "declaration"), [], \(found, declaration) => listConcat (found, bounded (declaration, definitions)))
 
-    bounded (declaration, definitions) = filterList (definitions, \definition => definition.header.name == declaration.text && definition.line == declaration.line && !isEmpty definition.bounds)
+    isExported (item) = listContains (mapList (Tree::under (item, "visibility"), \visibility => visibility.kind), "Exported")
 
-    described (definition) = JsonObject [
-        JsonMember("name", JsonString definition.header.name),
-        JsonMember("params", JsonArray (mapList (definition.header.params, \param => JsonString param))),
-        JsonMember("bounds", JsonArray (foldList (definition.header.params, [], \(found, param) => listConcat (found, boundOf (definition, param)))))]
+    bounded (declaration, definitions) = filterList (definitions, \definition => definition.header.name == declaration.text && definition.line == declaration.line && (!isEmpty definition.bounds || hasEnsures definition))
+
+    hasEnsures (definition) = match definition.ensures
+        Words::Known _ => true
+        Words::Unknown => false
+
+    described (definition) = JsonObject (listConcat ([
+    JsonMember("name", JsonString definition.header.name),
+    JsonMember("params", JsonArray (mapList (definition.header.params, \param => JsonString param))),
+    JsonMember("bounds", JsonArray (foldList (definition.header.params, [], \(found, param) => listConcat (found, boundOf (definition, param)))))],
+    ensuresField definition.ensures))
+
+    ensuresField (ensures) = match ensures
+        Words::Known bound => [JsonMember("ensures", boundJson bound)]
+        Words::Unknown => []
+
+    boundJson (bound) = JsonObject [JsonMember("lo", JsonInt bound.lo), JsonMember("hi", JsonInt bound.hi)]
 
     boundOf (definition, param) = match mapGet (definition.bounds, param)
         Error _ => []
         Success bound => [JsonObject [JsonMember("param", JsonString param), JsonMember("lo", JsonInt bound.lo), JsonMember("hi", JsonInt bound.hi)]]
 
-    (** The bounded functions the `imports` of a request promise, when
-        `discipline` wrote their facts, each under every name `tree` calls it
-        by: `Module::name`, an alias's `Alias::name`, or the bare name a
-        member or wildcard import brings in. *)
-    export imported (tree, imports, discipline) = match imports
-        JsonArray items => foldList (filterList (items, \item => text (item, "discipline") == discipline), [], \(found, item) => listConcat (found, fromImport (tree, item)))
+    // Exported immutable module-level `let` bindings with known integer intervals.
+    exportedConstants (owner, baseScope) =
+        body = Tree::under (owner, "body")
+        finalScope = Scopes::containerScope (baseScope, body, Intervals::at)
+        foldList (body, [], \(found, item) => collectConst (found, item, finalScope.bounds))
+
+    collectConst (found, item, bounds) = match isExported item
+        false => found
+        true => foldList (Tree::under (item, "declaration"), found, \(acc, decl) => constEntry (acc, decl, bounds))
+
+    constEntry (acc, decl, bounds) = match decl.kind == "Let" && Tree::word (decl, "mutable") != "true"
+        false => acc
+        true => match mapGet (bounds, decl.text)
+            Success bound => listAppend (acc, Words::Note(line = 0, annotation = Words::Annotation(tag = "const", param = decl.text, bound = bound)))
+            Error _ => acc
+
+    describedConst (entry) = JsonObject [
+    JsonMember("name", JsonString entry.annotation.param),
+    JsonMember("value", boundJson entry.annotation.bound)]
+
+    (** Exported module constants of `tree` under their qualified sibling names. *)
+    export localConstants (tree, baseScope) =
+        space = split (namespaceOf tree, pathJoin) ?: []
+        foldList (modules (tree, []), [=>], \(acc, owner) => addLocalConsts (acc, listConcat (space, segmentsOf owner), exportedConstants (owner, Scopes::withBounds (baseScope, acc))))
+
+    addLocalConsts (acc, path, entries) =
+        foldList (entries, acc, \(seen, entry) => foldList (qualified (path, entry.annotation.param), seen, \(m, key) => mapSet (m, key, entry.annotation.bound)))
+
+    (** Bare names brought into scope by member imports (so shadowed builtins
+        are never trusted). *)
+    export importedBareNames (tree) =
+        foldList (declarations (tree, []), [], \(acc, decl) => listConcat (acc, bareMembers decl))
+
+    bareMembers (decl) = foldList (Tree::under (decl, "selection"), [], \(acc, sel) => listConcat (acc, selectionNames sel))
+
+    selectionNames (sel) = match sel.kind
+        "Members" => mapList (Tree::under (sel, "_0"), \member => memberName (member, member.text))
+        "Wildcard" => Builtins::names ()
         _ => []
 
-    fromImport (tree, item) = match jsonDecode (text (item, "facts"))
-        Error _ => []
-        Success functions => foldList (items functions, [], \(found, function) => listConcat (found, spelled (tree, split (text (item, "name"), pathJoin) ?: [], function)))
+    (** What the `imports` of a request promise when `discipline` wrote their
+        facts: bounded/ensured functions and exported constants under every name
+        `tree` calls them by. *)
+    export imported (tree, imports, discipline) = match imports
+        JsonArray items => foldList (filterList (items, \item => text (item, "discipline") == discipline), Words::Imported(definitions = [], constants = [=>]), \(acc, item) => fromImport (tree, acc, item))
+        _ => Words::Imported(definitions = [], constants = [=>])
 
-    spelled (tree, path, function) =
-        name = text (function, "name")
-        mapList (spellings (declarations (tree, []), path, name), \spelling => definition (spelling, function))
+    fromImport (tree, acc, item) = match jsonDecode (text (item, "facts"))
+        Error _ => acc
+        Success entries => foldList (items entries, acc, \(seen, entry) => readEntry (tree, split (text (item, "name"), pathJoin) ?: [], seen, entry))
+
+    readEntry (tree, path, acc, entry) =
+        name = text (entry, "name")
+        names = spellings (declarations (tree, []), path, name)
+        match jsonField (entry, "value")
+            Success valObj => acc(constants = foldList (names, acc.constants, \(m, spelling) => mapSet (m, spelling, readBound valObj)))
+            Error _ => acc(definitions = listConcat (acc.definitions, mapList (names, \spelling => definition (spelling, entry))))
+
+    readBound (obj) = Words::Bound(lo = number (obj, "lo"), hi = number (obj, "hi"))
 
     definition (spelling, function) =
         params = strings (field (function, "params"))
-        Words::Definition(header = Words::Header(name = spelling, at = 0, params = params), line = 0, bounds = foldList (items (field (function, "bounds")), [=>], \(found, bound) => mapSet (found, text (bound, "param"), Words::Bound(lo = number (bound, "lo"), hi = number (bound, "hi")))))
+        bounds = foldList (items (field (function, "bounds")), [=>], \(found, bound) => mapSet (found, text (bound, "param"), Words::Bound(lo = number (bound, "lo"), hi = number (bound, "hi"))))
+        ensures = match jsonField (function, "ensures")
+            Success obj => Words::Known (readBound obj)
+            Error _ => Words::Unknown
+        Words::Definition(header = Words::Header(name = spelling, at = 0, params = params), line = 0, bounds = bounds, ensures = ensures, rebound = [])
 
     // Every qualified name is callable, `roundtrip::Percent::scale` as well
     // as `Percent::scale`; an import may add an alias or bring the bare name in.
@@ -78,9 +143,8 @@ module Promises
         [] => []
         [_first, ...rest] => listPrepend (suffixes rest, path)
 
-    (** The module's own bounded exports under the qualified names a sibling
-        module of the same file calls them by: `Percent::scale` and
-        `roundtrip::Percent::scale`. *)
+    (** The module's own bounded/ensured exports under the qualified names a
+        sibling module of the same file calls them by. *)
     export local (tree, definitions) =
         space = split (namespaceOf tree, pathJoin) ?: []
         foldList (modules (tree, []), [], \(found, owner) => listConcat (found, renamed (listConcat (space, segmentsOf owner), exported (owner, definitions))))

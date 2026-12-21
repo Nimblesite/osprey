@@ -1,6 +1,5 @@
 namespace bounded
 
-
 (** Where each bounded name is written in the source text. The AST gives a
     call no position of its own, so the n-th site of a name in the tree is
     the n-th whole-word occurrence of that name outside comments. *)

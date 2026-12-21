@@ -1,6 +1,5 @@
 namespace bounded
 
-
 (** The one JSON line [TYPES-DISCIPLINE-PROTOCOL] answers with. *)
 module Replies
     (** The protocol's only diagnostic severity: a violation is an error. *)
@@ -13,12 +12,12 @@ module Replies
     (** An accepted module with its export signature, its erased source and
         the effects it guards; a module that guards none says nothing of them. *)
     export accepted (version, sig, erased, reads, guards, promised) = encoded (JsonObject (listConcat (listConcat ([
-        versionJson version,
-        member ("result", JsonString "accepted"),
-        member ("signature", JsonString sig),
-        member ("erased", erased),
-        member ("diagnostics", JsonArray []),
-        dependencies reads], guarded guards), facts promised)))
+    versionJson version,
+    member ("result", JsonString "accepted"),
+    member ("signature", JsonString sig),
+    member ("erased", erased),
+    member ("diagnostics", JsonArray []),
+    dependencies reads], guarded guards), facts promised)))
 
     // A module that promises nothing says nothing of facts.
     facts (promised) = match promised
@@ -28,10 +27,10 @@ module Replies
     (** A caller whose uses of its bounded imports all hold: nothing to sign
         or erase, since another discipline checks the module itself. *)
     export called (version) = encoded (JsonObject [
-        versionJson version,
-        member ("result", JsonString "accepted"),
-        member ("diagnostics", JsonArray []),
-        dependencies []])
+    versionJson version,
+    member ("result", JsonString "accepted"),
+    member ("diagnostics", JsonArray []),
+    dependencies []])
 
     guarded (guards) = match guards
         [] => []
@@ -39,10 +38,10 @@ module Replies
 
     (** One rejected call site or more, with the files read to find them. *)
     export rejected (version, problems, reads) = encoded (JsonObject [
-        versionJson version,
-        member ("result", JsonString "rejected"),
-        member ("diagnostics", JsonArray (mapList (problems, described))),
-        dependencies reads])
+    versionJson version,
+    member ("result", JsonString "rejected"),
+    member ("diagnostics", JsonArray (mapList (problems, described))),
+    dependencies reads])
 
     (** A rejection with no source line: a failure of the checker itself. *)
     export failure (version, code, message) =

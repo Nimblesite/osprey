@@ -1,25 +1,54 @@
 namespace bounded
 
-
-(** The interval of one call argument, read off its AST node. *)
+(** The interval of one expression, read off its canonical AST node under its
+    lexical `Scope` (parameters, constants, `let` bindings, Lean-proved
+    builtins, `@ensures` calls, contracted `perform`, and narrowed `match`). *)
 module Intervals
-    (** The interval of `node`, relative to the caller's parameter bounds. *)
-    export at (bounds, node) = match node.kind
+    (** The interval of `node`, relative to `scope`. *)
+    export at (scope, node) = match node.kind
         "Integer" => Words::Known (Bounds::literal node.number)
-        "Identifier" => named (bounds, node.text)
-        "Binary" => combined (node.text, operand (bounds, node, "left"), operand (bounds, node, "right"))
-        "Unary" => negated (node.text, operand (bounds, node, "operand"))
-        "Perform" => named (bounds, Scopes::performed (Tree::word (node, "effect"), Tree::word (node, "operation")))
-        "Block" => operand (Scopes::kept (bounds, Tree::parts (node, "statements")), node, "value")
+        "Identifier" => named (scope.bounds, node.text)
+        "Path" => named (scope.bounds, Sites::spelled node)
+        "Binary" => combined (node.text, operand (scope, node, "left"), operand (scope, node, "right"))
+        "Unary" => negated (node.text, operand (scope, node, "operand"))
+        "Call" => Builtins::callInterval (scope, node, at)
+        "Perform" => named (scope.bounds, Scopes::performed (Tree::word (node, "effect"), Tree::word (node, "operation")))
+        "Block" => blockInterval (scope, node)
+        "Match" => matchInterval (scope, node)
         _ => Words::Unknown
 
     (** `node` as its author wrote it, or nothing when it is not arithmetic. *)
     export written (node) = match node.kind
         "Integer" => toString node.number
         "Identifier" => node.text
+        "Path" => Sites::spelled node
         "Binary" => whole ([side (node, "left", false), node.text, side (node, "right", true)], " ")
         "Unary" => whole ([node.text, side (node, "operand", true)], "")
         _ => ""
+
+    blockInterval (scope, node) =
+        next = Scopes::stepStatements (scope, Tree::under (node, "statements"), at)
+        operand (next, node, "value")
+
+    matchInterval (scope, node) = match Tree::under (node, "value")
+        [scrutinee] => joinArms (scope, scrutinee, Tree::under (node, "arms"))
+        _ => Words::Unknown
+
+    joinArms (scope, scrutinee, arms) = match arms
+        [] => Words::Unknown
+        _ => (foldList (arms, Words::ArmHull(seenTrue = false, seenFalse = false, started = false, interval = Words::Unknown), \(acc, arm) => stepArm (scope, scrutinee, acc, arm))).interval
+
+    stepArm (scope, scrutinee, acc, arm) = match Tree::under (arm, "pattern")
+        [pattern] =>
+            armScope = Narrow::armScope (scope, scrutinee, pattern, acc.seenTrue, acc.seenFalse, at)
+            bodyVal = operand (armScope, arm, "body")
+            nextVal = combineArm (acc.started, acc.interval, bodyVal)
+            Words::ArmHull(seenTrue = acc.seenTrue || Narrow::isBoolPattern (pattern, "true"), seenFalse = acc.seenFalse || Narrow::isBoolPattern (pattern, "false"), started = true, interval = nextVal)
+        _ => Words::ArmHull(seenTrue = acc.seenTrue, seenFalse = acc.seenFalse, started = true, interval = Words::Unknown)
+
+    combineArm (started, prev, current) = match started
+        false => current
+        true => Builtins::joinInterval (prev, current)
 
     // Arithmetic with a part that is not arithmetic is not written at all.
     whole (pieces, gap) = match listContains (pieces, "")
@@ -30,25 +59,20 @@ module Intervals
         Success bound => Words::Known bound
         Error _ => Words::Unknown
 
-    operand (bounds, node, label) = match Tree::under (node, label)
-        [child] => at (bounds, child)
+    operand (scope, node, label) = match Tree::under (node, label)
+        [child] => at (scope, child)
         _ => Words::Unknown
 
     combined (op, left, right) = match op
-        "+" => paired (left, right, Bounds::add)
-        "-" => paired (left, right, Bounds::subtract)
-        "*" => paired (left, right, Bounds::multiply)
+        "+" => Builtins::paired (left, right, Bounds::add)
+        "-" => Builtins::paired (left, right, Bounds::subtract)
+        "*" => Builtins::paired (left, right, Bounds::multiply)
+        "%" => Builtins::paired (left, right, Builtins::remBound)
         _ => Words::Unknown
 
     negated (op, value) = match op
-        "-" => paired (Words::Known (Bounds::literal 0), value, Bounds::subtract)
+        "-" => Builtins::paired (Words::Known (Bounds::literal 0), value, Bounds::subtract)
         _ => Words::Unknown
-
-    paired (left, right, operation) = match left
-        Words::Known first => match right
-            Words::Known second => operation (first, second)
-            Words::Unknown => Words::Unknown
-        Words::Unknown => Words::Unknown
 
     side (node, label, right) = match Tree::under (node, label)
         [child] => match child.kind == "Binary" && looser (child.text, node, right)

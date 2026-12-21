@@ -7,6 +7,6 @@ module Percent
     export scale (p, total) = intDiv (total * p, 100)
 
     export checked total =
-        match total >= 0 && total <= 100
+        match total >= 0 && total <= 150
             true => scale (total, 4)
             false => 0

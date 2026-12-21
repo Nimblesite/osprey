@@ -1,6 +1,5 @@
 namespace bounded
 
-
 (** The one place the checker reads JSON: the canonical AST of
     [TYPES-DISCIPLINE-PROTOCOL-AST] decoded into `Words::Node`. A node keeps
     its `kind`, the one name it carries (`name`, `op` or a string `_0`), every
@@ -49,7 +48,12 @@ module Tree
     withWord (found, member) = match member
         JsonMember name value => match value
             JsonString word => mapSet (found, name, word)
+            JsonBool flag => mapSet (found, name, boolWord flag)
             _ => found
+
+    boolWord (flag) = match flag
+        true => "true"
+        false => "false"
 
     field (json, name) = jsonField (json, name) ?: JsonNull
 
@@ -63,7 +67,11 @@ module Tree
         Success name => name
         Error _ => match jsonText (field (json, "op"))
             Success op => op
-            Error _ => text (json, "_0")
+            Error _ => match jsonText (field (json, "_0"))
+                Success value => value
+                Error _ => match field (json, "_0")
+                    JsonBool flag => boolWord flag
+                    _ => ""
 
     withPart (found, member) = match member
         JsonMember name value => grown (found, name, value)

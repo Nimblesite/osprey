@@ -1,16 +1,14 @@
 ---
 layout: page
-title: "Guarantees: ranges the compiler checks inside a module"
-description: "Write a promise above a function or an effect, such as 'p is between 0 and 100', and the compiler refuses calls in that module, and handlers anywhere, that could break it. How guarantees sit between tests and formal proofs, with property tests for what they cannot cover yet."
+title: "Guarantees: ranges the compiler checks across modules"
+description: "Write a promise above a function or an effect, such as 'p is between 0 and 100', and the compiler refuses calls in any module, and handlers anywhere, that could break it. How guarantees sit between tests and formal proofs, with property tests for what they cannot cover yet."
 permalink: /docs/guarantees/
 tags: [testing, guarantees, property-testing, formal-verification, algebraic-effects]
 ---
 
 {% from "native-capture.njk" import capture %}
 
-**A guarantee is a promise above your code that the compiler checks before the program runs.** A comment hopes; a test checks chosen inputs. A function guarantee checks every call **inside its declaring module**, and an effect guarantee checks **every** handler, stopping the build at any line that could break it.
-
-> **Calls from other modules are not checked yet, and a checked module cannot import another module of its own project.** `Percent::scale (5000, 200)` written in another module compiles and runs, even when `scale` promises `0..100` ([#603](https://github.com/Nimblesite/osprey/issues/603)). Put your bounded logic in a leaf module with no project imports, import that module from ordinary (`hm`) modules, and check untrusted values at run time at any exported boundary (see [Using guarantees in a multi-module project](#using-guarantees-in-a-multi-module-project)).
+**A guarantee is a promise above your code that the compiler checks before the program runs.** A comment hopes; a test checks chosen inputs. A function guarantee checks every call **in its declaring module and across importing modules and packages** (`#603`), and an effect guarantee checks **every** handler, stopping the build at any line that could break it.
 
 Guarantees sit on [Test and ship](/docs/testing/) because they catch wrong values at compile time across every covered input, not only chosen test cases.
 
@@ -20,7 +18,7 @@ Guarantees sit on [Test and ship](/docs/testing/) because they catch wrong value
 
 - **Closes a class of bugs.** A test checks `scale(50, 200)`; a guarantee proves no call in the module passes `150`.
 - **Test doubles cannot lie.** An [effect](/docs/effects/) promise binds every handler—real bank, stub or mock—refusing any stub that breaks it.
-- **Unknown is refused, never assumed.** Unbounded arguments at checked calls fail with `bounded/unknown`, and mistyped `@bound` lines error. Only cross-module calls go unchecked.
+- **Unknown is refused, never assumed.** Unbounded arguments at checked calls fail with `bounded/unknown`, and mistyped `@bound` lines error — both inside the module and across callers in other modules.
 - **Documentation that cannot drift.** Promises live above the code and run on every build.
 - **Zero run-time cost.** The checker erases annotations after verification, leaving the compiled code unchanged.
 
@@ -33,7 +31,7 @@ Each step below covers more inputs and asks more of the checker. Use the stronge
 | [Unit tests](/docs/testing/) | the examples you wrote | for those examples | no |
 | [Property tests](#property-tests-for-what-is-not-guaranteed-yet) | hundreds of generated inputs, shrunk to the smallest failure | for inputs it tries | no |
 | [Hunt for bugs](/docs/hunt/) | inputs a solver derives to reach each path | for paths it reaches in its budget | no |
-| **Guarantees** | calls inside the module, and every handler, against the stated range | before the program runs | yes, for those calls and handlers |
+| **Guarantees** | every call across modules, and every handler, against the stated range | before the program runs | yes, for those calls and handlers |
 | [Formal verification](/docs/proofs/formal-verification/) | a theorem, checked step by step by a proof kernel | before the program runs | yes, for the theorem |
 
 ```mermaid
@@ -104,10 +102,32 @@ rate.py:9:11: bounded/out-of-range: argument `p` to `scale` is in [150, 150], ou
 **What has a range:**
 - an integer literal, including a negative literal (`0`, `100`, `-5`);
 - a parameter of the enclosing function that carries its own `@bound` (or `@requires` in a handler arm);
-- `+`, `-`, `*` and unary `-` built from those expressions (overflowing endpoints drop to unknown);
+- immutable module constants and local `let` bindings (including constants exported by imported bounded modules);
+- `+`, `-`, `*`, `%` and unary `-` built from those expressions (overflowing endpoints drop to unknown);
+- Lean-proved builtins: `min`, `max`, `satAdd`, `satSub`, `satMul`, `intDiv` (positive divisor), `bitAnd`, `shiftRight`, `length` and `listLength`;
+- `if` and `match` branch narrowing (`<`, `<=`, `>`, `>=`, `==`, `!=`, `&&`, `||`, `!`, integer and `|` patterns);
+- calls to functions with `@ensures result in lo..hi` (locally or imported across modules);
 - `perform` of an effect operation that declares `@ensures result in lo..hi`.
 
-**Checking a value first does not give it a range.** Today `bounded` does not narrow ranges from `if` or `match` conditions, so this is refused:
+**Passing an unguarded dynamic value is refused with `bounded/unknown`:**
+
+```ospml
+// osprey: types=bounded
+
+namespace roundtrip
+
+module Percent
+    // @bound p in 0..100
+    export scale (p, total) = intDiv (total * p, 100)
+
+    export unguarded total = scale (total, 4)
+```
+
+```text
+percent.ospml:9:29: bounded/unknown: argument `total` to `scale` has no bound
+```
+
+**Branch narrowing and builtins prove exact ranges — and catch wide guards or clamps.** Narrowing with `match total >= 0 && total <= 100`, clamping with `min (max 0 total) 100`, or binding `most = 25` all prove `0..100` and compile. Widen either to `150` and the compiler catches the bug with `bounded/out-of-range`:
 
 ```ospml
 // osprey: types=bounded
@@ -119,31 +139,13 @@ module Percent
     export scale (p, total) = intDiv (total * p, 100)
 
     export checked total =
-        match total >= 0 && total <= 100
+        match total >= 0 && total <= 150
             true => scale (total, 4)
             false => 0
 ```
 
 ```text
-percent.ospml:11:20: bounded/unknown: argument `total` to `scale` has no bound
-```
-
-**Builtins and local constants have no range either.** Calling `min`/`max` or binding a local name drops the range, so both of these fail with `bounded/unknown`:
-
-```ospml
-// osprey: types=bounded
-
-namespace roundtrip
-
-module Percent
-    // @bound p in 0..100
-    export scale (p, total) = intDiv (total * p, 100)
-
-    export clamped total = scale (min (max 0 total) 100, total)
-```
-
-```text
-percent.ospml:9:27: bounded/unknown: argument 1 to `scale` has no bound
+percent.ospml:11:20: bounded/out-of-range: argument `p` to `scale` is in [0, 150], outside [0, 100]
 ```
 
 ```ospml
@@ -155,20 +157,18 @@ module Percent
     // @bound p in 0..100
     export scale (p, total) = intDiv (total * p, 100)
 
-    export viaConst total =
-        most = 25
-        scale (most, total)
+    export clamped total = scale (min (max 0 total) 150, total)
 ```
 
 ```text
-percent.ospml:11:8: bounded/unknown: argument `most` to `scale` has no bound
+percent.ospml:9:27: bounded/out-of-range: argument `p` to `scale` is in [0, 150], outside [0, 100]
 ```
 
 **How to fix `bounded/unknown`:**
 1. **Bound the caller's parameter.** Add `// @bound p in 0..100` (or a narrower range) above the calling function so the checker propagates its interval into `scale (p, total)` or `scale (p + 10, total)`.
-2. **Pass a literal directly.** Replace a local constant (`most = 25; scale (most, total)`) with the literal (`scale (25, total)`).
-3. **Produce the value through a promised effect.** Declare `// @ensures result in 0..100` on an effect operation so `scale (perform Ledger.withdraw total, total)` is proved in range (see [Example 2](#example-2-an-effect-that-promises-its-answer)).
-4. **Validate dynamic input outside the checked core.** When a value comes from user input, a builtin such as `min`/`max`, or a field, keep the runtime check in an ordinary `hm` caller module that imports the bounded leaf module (below).
+2. **Guard or clamp at the boundary.** Narrow an unknown input with `match total >= 0 && total <= 100`, or clamp it with `min (max 0 total) 100`, or return it from a helper annotated with `// @ensures result in 0..100`.
+3. **Bind an immutable constant.** Module constants and immutable `let` bindings carry their interval (mutable `let` and reassigned bindings drop to unknown).
+4. **Produce the value through a promised effect.** Declare `// @ensures result in 0..100` on an effect operation so `scale (perform Ledger.withdraw total, total)` is proved in range (see [Example 2](#example-2-an-effect-that-promises-its-answer)).
 
 {{ capture("/assets/images/guides/guarantees-unknown-fixed.png", "percent.ospml with a checked function whose match tests total before calling scale (total, 4). Without a bound on total the check is refused with bounded/unknown at line 20; with // @bound total in 0..100 above the function, the same project checks ok.", "A runtime test does not give a value a range; bounding the caller's parameter does.", 1440, 724) }}
 
@@ -225,12 +225,7 @@ Writing `0..9223372036854775807` only says "not negative" — it does not prove 
 
 ## Using guarantees in a multi-module project
 
-Today a `// osprey: types=bounded` module cannot import another module of its own project (the checker runs `--signature` on the erased file alone, so a project import fails with `bounded/check`), and calls from other modules are not checked yet ([#603](https://github.com/Nimblesite/osprey/issues/603)).
-
-Structure a multi-module project with a **leaf bounded module** and ordinary (`hm`) callers:
-
-1. Put the self-contained range-checked functions and guarded effects in one leaf module marked `// osprey: types=bounded` (`percent.ospml` above) with no imports from other modules in your project.
-2. Import that leaf module from your ordinary `hm` application modules (`main.ospml`), which are free to import the rest of your project:
+When a `// osprey: types=bounded` module is accepted, it exports its `@bound`, `@ensures` and exported integer constant facts to the compiler. Every module that imports it — including ordinary `hm` callers and other packages in a workspace — is checked against those facts before code generation:
 
 ```ospml
 namespace roundtrip
@@ -242,7 +237,13 @@ import roundtrip::Percent
 main () = print (try "scale 50 200 = ${toString (Percent::scale (50, 200))}\nhalf 200 = ${toString (Percent::half 200)}\nquarter 200 = ${toString (Percent::quarter 200)}" ?: "arithmetic fault")
 ```
 
-3. Until cross-module call checking lands ([#603](https://github.com/Nimblesite/osprey/issues/603)), check untrusted arguments at run time at any exported entry point that external modules call. Inside the leaf module, every internal call and every handler of a guarded effect is already checked at compile time.
+Change `50` to `5000` in `main.ospml` and the build fails at the call site:
+
+```text
+main.ospml:7:49: bounded/out-of-range: argument `p` to `Percent::scale` is in [5000, 5000], outside [0, 100]
+```
+
+Callers in ordinary `hm` modules can satisfy a callee's `@bound` with literals, exported bounded constants, `@ensures` helpers, Lean-proved builtins (`min`/`max` clamping, `bitAnd`, `intDiv`), or narrowed `if`/`match` guards.
 
 ## Example 2: an effect that promises its answer
 
@@ -358,9 +359,8 @@ What is not proved yet: that the emitted code matches the model for *every* 64-b
 
 ## Limits today
 
-- A range is the only promise; the argument must be a literal, a bounded parameter, or `+`, `-` and `*` of those. Anything else, such as a field or a nested call, is `bounded/unknown` and refused.
-- A module checked by `bounded` imports no other module of its own project, and a range is checked only at calls inside its own module.
-- An exported effect may promise its answer (`@ensures`) but not demand its input (`@requires`): callers outside the module are not checked yet.
+- A range is the only promise; record field reads, mutable bindings, list elements, non-linear relations (`a < b` between two variables without known bounds), and calls without `@ensures` drop to `bounded/unknown` and are refused.
+- An exported effect may promise its answer (`@ensures`) but not demand its input (`@requires`): callers outside the module are not checked for effect `@requires` yet.
 
 ## Editors
 

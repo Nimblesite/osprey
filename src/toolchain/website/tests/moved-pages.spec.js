@@ -107,7 +107,7 @@ test("the Guarantees guide quotes the CI-tested effects round trip, byte for byt
   const bounded = path.resolve(__dirname, "../../../osprey/examples/disciplines/bounded_roundtrip");
   const readBounded = (file) => fs.readFileSync(path.join(bounded, file), "utf8").trim();
   expect(guide, "multi-module caller").toContain(readBounded("src/main.ospml"));
-  for (const mutant of ["guard-unknown", "builtins-unknown", "const-unknown", "rebind-contract", "index-contract"]) {
+  for (const mutant of ["guard-range", "builtins-range", "dynamic-unknown", "rebind-contract", "index-contract"]) {
     expect(guide, `${mutant} source`).toContain(readBounded(`mutants/${mutant}.ospml.rejected`));
     const expected = readBounded(`mutants/${mutant}.expectedoutput`).replace(/^target\/disciplines\/bounded_roundtrip\/src\//gm, "");
     expect(guide, `${mutant} diagnostic`).toContain(expected);

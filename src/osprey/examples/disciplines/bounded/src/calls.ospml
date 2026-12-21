@@ -1,13 +1,17 @@
 namespace bounded
 
-
-(** Every call site of one module checked against the bounds it declares. *)
+(** Every call site and every function `@ensures` of one module checked against
+    the bounds it declares or imports ([TYPES-DISCIPLINE-FACTS]). *)
 module Calls
-    (** An argument the checker cannot bound. *)
+    (** An argument or result the checker cannot bound. *)
     codeUnknown = "unknown"
 
-    (** An argument whose interval leaves the parameter's declared bound. *)
+    (** An argument or result whose interval leaves its declared bound. *)
     codeRange = "out-of-range"
+
+    suffixNoBound = "` has no bound"
+
+    prefixResultOf = "the result of `"
 
     (** The code of a value no interval is known for. *)
     export unknown () = codeUnknown
@@ -15,24 +19,23 @@ module Calls
     (** The code of an interval outside its bound. *)
     export range () = codeRange
 
-    (** The uses of a bounded function `readings` cannot accept, in source
-        order: one of the module's own, or one an import promises
-        ([TYPES-DISCIPLINE-FACTS]). *)
+    (** The uses of a bounded function and the `@ensures` results `readings`
+        cannot accept, in source order. *)
     export violations (readings, request, contracts) =
+        baseScope = Scopes::baseScope (request, readings, contracts, Intervals::at)
         own = filterList (readings.definitions, \definition => !isEmpty definition.bounds)
-        bounded = listConcat (listConcat (own, Promises::local (request.tree, own)), request.imported)
+        imported = filterList (request.imported, \definition => !isEmpty definition.bounds)
+        bounded = listConcat (listConcat (own, Promises::local (request.tree, own)), imported)
         names = mapList (bounded, \definition => definition.header.name)
-        sites = Sites::of (names, readings.definitions, request.tree)
+        sites = Sites::of (names, readings.definitions, baseScope, contracts, request.tree)
         places = foldList (names, [=>], \(found, name) => mapSet (found, name, exact (Places::of (spelled (name, request.flavor), request.source, request.comments, Promises::importLines request.tree), sites, name)))
-        (foldList (sites, Words::Tally(seen = [=>], problems = []), \(tally, site) => counted (bounded, places, tally, site(caller = scoped (site.caller, contracts))))).problems
+        callProblems = (foldList (sites, Words::Tally(seen = [=>], problems = []), \(tally, site) => counted (bounded, places, tally, site))).problems
+        listConcat (callProblems, returnViolations (readings.definitions, baseScope, request.tree))
 
     // Python and TypeScript write `Percent::scale` as `Percent.scale`.
     spelled (name, flavor) = match flavor == "python" || flavor == "typescript"
         true => replace (name, "::", ".") ?: name
         false => name
-
-    // What a contracted `perform` returns is bounded wherever the caller stands.
-    scoped (caller, contracts) = caller(bounds = Contracts::scope (caller.bounds, contracts))
 
     // The text places of a name stand for its sites only when both count alike.
     exact (found, sites, name) = match listLength found == listLength (filterList (sites, \site => site.name == name))
@@ -56,18 +59,18 @@ module Calls
         Words::Named => []
         Words::Passed => [passed (called, place)]
         Words::Applied args => match listLength args == listLength called.header.params
-            true => foldList (index (args, 0), [], \(found, one) => listConcat (found, checkArgument (called, site.caller, place, one)))
+            true => foldList (index (args, 0), [], \(found, one) => listConcat (found, checkArgument (called, site.scope, place, one)))
             false => [arity (called, place, args)]
 
     index (args, from) = match args
         [] => []
         [node, ...rest] => listPrepend (index (rest, from + 1), Words::Indexed(at = from, node = node))
 
-    checkArgument (called, caller, place, one) = match listGet (called.header.params, one.at)
+    checkArgument (called, scope, place, one) = match listGet (called.header.params, one.at)
         Error _ => []
         Success param => match mapGet (called.bounds, param)
             Error _ => []
-            Success bound => compare (called, place, param, bound, Intervals::at (caller.bounds, one.node), one)
+            Success bound => compare (called, place, param, bound, Intervals::at (scope, one.node), one)
 
     compare (called, place, param, bound, interval, one) = match interval
         Words::Unknown => [unknownArgument (called, place, one)]
@@ -77,7 +80,7 @@ module Calls
 
     unknownArgument (called, place, one) =
         Words::Problem(code = codeUnknown, line = place.line, column = place.column,
-            message = "argument " + described one + " to `" + called.header.name + "` has no bound")
+        message = "argument " + described one + " to `" + called.header.name + suffixNoBound)
 
     // Arithmetic is quoted as written; anything else is named by its position.
     described (one) = match Intervals::written one.node
@@ -86,11 +89,11 @@ module Calls
 
     rangeArgument (called, place, param, bound, actual) =
         Words::Problem(code = codeRange, line = place.line, column = place.column,
-            message = "argument `" + param + "` to `" + called.header.name + "` is in " + Bounds::written actual + ", outside " + Bounds::written bound)
+        message = "argument `" + param + "` to `" + called.header.name + "` is in " + Bounds::written actual + ", outside " + Bounds::written bound)
 
     arity (called, place, args) =
         Words::Problem(code = codeUnknown, line = place.line, column = place.column,
-            message = "call to `" + called.header.name + "` passes " + quantity (listLength args, "argument") + ", but `" + called.header.name + "` takes " + quantity (listLength called.header.params, "parameter") + ". Pass one argument per parameter.")
+        message = "call to `" + called.header.name + "` passes " + quantity (listLength args, "argument") + ", but `" + called.header.name + "` takes " + quantity (listLength called.header.params, "parameter") + ". Pass one argument per parameter.")
 
     quantity (count, noun) = match count == 1
         true => "1 " + noun
@@ -98,4 +101,40 @@ module Calls
 
     passed (called, place) =
         Words::Problem(code = codeUnknown, line = place.line, column = place.column,
-            message = "`" + called.header.name + "` is used as a value, so the arguments it is later given have no bound")
+        message = "`" + called.header.name + "` is used as a value, so the arguments it is later given have no bound")
+
+    // Check every local function declaring `// @ensures result in lo..hi`.
+    returnViolations (definitions, baseScope, root) = walkReturns (definitions, baseScope, root, [])
+
+    walkReturns (definitions, scope, node, found) = match node.kind
+        "Function" => checkReturn (definitions, scope, node, found)
+        "Module" => walkReturnContainer (definitions, scope, node, "body", found)
+        "Namespace" => walkReturnContainer (definitions, scope, node, "body", found)
+        "" => walkReturnRoot (definitions, scope, node, found)
+        _ => foldList (node.parts, found, \(seen, part) => foldList (part.nodes, seen, \(acc, child) => walkReturns (definitions, scope, child, acc)))
+
+    walkReturnRoot (definitions, scope, node, found) = match Tree::under (node, "statements")
+        [] => foldList (node.parts, found, \(seen, part) => foldList (part.nodes, seen, \(acc, child) => walkReturns (definitions, scope, child, acc)))
+        stmts => walkReturnParts (definitions, Scopes::containerScope (scope, stmts, Intervals::at), node.parts, found)
+
+    walkReturnContainer (definitions, scope, node, label, found) =
+        walkReturnParts (definitions, Scopes::containerScope (scope, Tree::under (node, label), Intervals::at), node.parts, found)
+
+    walkReturnParts (definitions, scope, parts, found) =
+        foldList (parts, found, \(seen, part) => foldList (part.nodes, seen, \(acc, child) => walkReturns (definitions, scope, child, acc)))
+
+    checkReturn (definitions, scope, node, found) =
+        def = Sites::owner (definitions, node, Sites::outside ())
+        fnScope = Scopes::functionScope (scope, def)
+        ownProblems = match def.ensures
+            Words::Unknown => found
+            Words::Known bound => listConcat (found, judgeReturn (def, fnScope, bound, Tree::under (node, "body")))
+        walkReturnParts (definitions, fnScope, filterList (node.parts, \part => part.label != "parameters"), ownProblems)
+
+    judgeReturn (def, fnScope, bound, bodies) = match bodies
+        [body] => match Intervals::at (fnScope, body)
+            Words::Unknown => [Words::Problem(code = codeUnknown, line = def.line, column = def.header.at, message = prefixResultOf + def.header.name + suffixNoBound)]
+            Words::Known actual => match Bounds::covers (bound, actual)
+                true => []
+                false => [Words::Problem(code = codeRange, line = def.line, column = def.header.at, message = prefixResultOf + def.header.name + "` is in " + Bounds::written actual + ", outside " + Bounds::written bound)]
+        _ => [Words::Problem(code = codeUnknown, line = def.line, column = def.header.at, message = prefixResultOf + def.header.name + suffixNoBound)]

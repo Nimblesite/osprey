@@ -216,9 +216,9 @@ endef
 # `passthrough` proves the identity discipline.
 _test_disciplines:
 	$(call discipline_roundtrip,bounded,bounded_roundtrip,percent.ospml)
-	$(call bounded_mutant,guard-unknown)
-	$(call bounded_mutant,builtins-unknown)
-	$(call bounded_mutant,const-unknown)
+	$(call bounded_mutant,dynamic-unknown)
+	$(call bounded_mutant,guard-range)
+	$(call bounded_mutant,builtins-range)
 	$(call bounded_mutant,rebind-contract)
 	$(call bounded_mutant,index-contract)
 	$(call bounded_mutant,syntax-error)

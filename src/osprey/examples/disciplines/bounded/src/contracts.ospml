@@ -1,6 +1,5 @@
 namespace bounded
 
-
 (** The interval contracts of the module's effect operations
     ([VERIFY-EFFECTS]): `// @requires <name> in lo..hi` lines above an
     operation bound its parameters in order, `// @ensures result in lo..hi`
@@ -28,8 +27,8 @@ module Contracts
     export guards (contracts, discipline) = foldList (contracts, [], \(found, contract) => guarded (found, contract, discipline))
 
     (** The annotation lines that stand above no effect operation, or bound a
-        name `@ensures` does not know. *)
-    export stray (notes, root) = filterList (notes, \note => note.annotation.tag != "bound" && !attached (note, operationLines (root)))
+        name `@ensures` does not know (`@ensures result` above a function is valid). *)
+    export stray (notes, root) = filterList (notes, \note => note.annotation.tag != "bound" && !attached (note, operationLines root, functionSpans root))
 
     ensured (bounds, contract) = match contract.ensures
         Words::Known bound => mapSet (mapSet (bounds, Scopes::performed (contract.family, contract.operation), bound), Scopes::performed (contract.path, contract.operation), bound)
@@ -137,4 +136,18 @@ module Contracts
         [] => []
         [operation, ...rest] => listPrepend (spans (rest, operation.line), Words::Range(line = 0, from = last, to = operation.line))
 
-    attached (note, spans) = !isEmpty (filterList (spans, \span => note.line > span.from && note.line < span.to)) && (note.annotation.tag != "ensures" || note.annotation.param == resultName)
+    functionSpans (root) =
+        boundaries = Annotations::boundaries root
+        mapList (collectFunctions (root, []), \fn => Words::Range(line = 0, from = Annotations::prevBoundary (boundaries, fn.line), to = fn.line))
+
+    collectFunctions (node, found) = foldList (node.parts, addFn (node, found), \(seen, part) => foldList (part.nodes, seen, \(acc, child) => collectFunctions (child, acc)))
+
+    addFn (node, found) = match node.kind == "Function" && node.line > 0
+        true => listAppend (found, node)
+        false => found
+
+    attached (note, opSpans, fnRanges) = match note.annotation.tag == "ensures" && note.annotation.param == resultName
+        true => inAny (note.line, opSpans) || inAny (note.line, fnRanges)
+        false => inAny (note.line, opSpans) && note.annotation.tag != "ensures"
+
+    inAny (line, ranges) = !isEmpty (filterList (ranges, \span => line > span.from && line < span.to))

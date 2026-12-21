@@ -1,20 +1,21 @@
 namespace bounded
 
-
 (** Annotation comments the checker cannot hold anybody to. Left as ordinary
     comments they would drop the guarantee their author wrote, so each one is
     a problem at its own line ([VERIFY-EFFECTS], #605). *)
 module Flaws
     (** The flawed annotation comments of the module, in source order. *)
-    export violations (readings, request) = foldList (request.comments, [], \(found, comment) => listConcat (found, flaw (readings, comment)))
+    export violations (readings, request) =
+        boundaries = Annotations::boundaries request.tree
+        foldList (request.comments, [], \(found, comment) => listConcat (found, flaw (readings, boundaries, comment)))
 
-    flaw (readings, comment) = match Annotations::keyword comment.text
+    flaw (readings, boundaries, comment) = match Annotations::keyword comment.text
         "" => []
         word => match Annotations::of comment.text
             Words::NotAnnotation => [problem (comment, unread (word, written comment))]
             Words::IsAnnotation annotation => match isEmpty (filterList (readings.notes, \note => note.line == comment.line))
                 true => [problem (comment, "`" + written comment + "` shares its line with code. Move it to its own line directly above the function.")]
-                false => bounding (readings, comment, annotation)
+                false => bounding (readings, boundaries, comment, annotation)
 
     written (comment) = trim (Chars::uncommented (trim comment.text))
 
@@ -49,27 +50,43 @@ module Flaws
 
     shapeless (text) = "`" + text + "` is not a bound this checker can read. Write it as `@bound p in 0..100`."
 
-    // `Contracts::stray` answers for the effect annotations.
-    bounding (readings, comment, annotation) = match annotation.tag == "bound"
+    // `Contracts::stray` answers for stray effect annotations; duplicate function `@ensures` is checked here.
+    bounding (readings, boundaries, comment, annotation) = match annotation.tag
+        "bound" => checkBound (readings, boundaries, comment, annotation.param)
+        "ensures" => checkFunctionEnsures (readings, boundaries, comment, annotation.param)
+        _ => []
+
+    checkBound (readings, boundaries, comment, param) = match filterList (readings.definitions, \definition => definition.line > comment.line)
+        [] => [noFunction comment]
+        [function, ..._] => match comment.line > Annotations::prevBoundary (boundaries, function.line)
+            false => [noFunction comment]
+            true => mapList (idle (readings, boundaries, comment, param, function), \message => problem (comment, message))
+
+    noFunction (comment) = problem (comment, "`" + written comment + "` stands above no function. Move it directly above the function it bounds, or remove it.")
+
+    checkFunctionEnsures (readings, boundaries, comment, param) = match param == "result"
         false => []
         true => match filterList (readings.definitions, \definition => definition.line > comment.line)
-            [] => [problem (comment, "`" + written comment + "` stands above no function. Move it directly above the function it bounds, or remove it.")]
-            [function, ..._] => mapList (idle (readings, comment, annotation.param, function), \message => problem (comment, message))
+            [] => []
+            [function, ..._] => match comment.line > Annotations::prevBoundary (boundaries, function.line)
+                false => []
+                true => repeatedEnsures (readings, boundaries, comment, function)
 
-    idle (readings, comment, param, function) = match listContains (function.header.params, param)
+    repeatedEnsures (readings, boundaries, comment, function) = match isEmpty (filterList (readings.notes, \note => note.annotation.tag == "ensures" && note.annotation.param == "result" && note.line < comment.line && note.line > Annotations::prevBoundary (boundaries, function.line)))
+        true => []
+        false => [problem (comment, "`@ensures result` appears more than once on `" + function.header.name + "`. Keep one.")]
+
+    idle (readings, boundaries, comment, param, function) = match listContains (function.header.params, param)
         false => [unnamed (param, function.header)]
         true => match mapGet (function.bounds, param)
             Error _ => ["`" + function.header.name + "` binds `" + param + "` again, so `@bound " + param + "` cannot hold for its whole body. Rename the inner `" + param + "`."]
-            Success _ => repeated (readings, comment, param, function)
+            Success _ => repeated (readings, boundaries, comment, param, function)
 
     unnamed (param, header) = match header.params
         [] => "`" + param + "` is not a parameter of `" + header.name + "`, which takes none. Remove the bound."
         params => "`" + param + "` is not a parameter of `" + header.name + "`. Name one of its parameters: " + join (mapList (params, \name => "`" + name + "`"), ", ") + "."
 
     // The second line for a parameter would replace the first one unnoticed.
-    repeated (readings, comment, param, function) = match isEmpty (filterList (readings.notes, \note => note.annotation.tag == "bound" && note.annotation.param == param && note.line < comment.line && note.line > previous (readings.definitions, comment)))
+    repeated (readings, boundaries, comment, param, function) = match isEmpty (filterList (readings.notes, \note => note.annotation.tag == "bound" && note.annotation.param == param && note.line < comment.line && note.line > Annotations::prevBoundary (boundaries, function.line)))
         true => []
         false => ["`" + param + "` of `" + function.header.name + "` is bounded more than once. Keep one `@bound " + param + "` line."]
-
-    // The line of the function before `comment`, where the notes of the next one start.
-    previous (definitions, comment) = foldList (filterList (definitions, \definition => definition.line < comment.line), 0, \(_, definition) => definition.line)

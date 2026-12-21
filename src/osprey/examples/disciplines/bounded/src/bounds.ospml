@@ -1,6 +1,5 @@
 namespace bounded
 
-
 (** Inclusive integer intervals, each operation refusing to invent a bound. *)
 module Bounds
     (** The interval of one integer literal. *)
@@ -21,10 +20,10 @@ module Bounds
     (** The interval of `a * b`, the hull of its four corner products. *)
     export multiply (a, b) =
         corners = [
-            checkedMul (a.lo, b.lo),
-            checkedMul (a.lo, b.hi),
-            checkedMul (a.hi, b.lo),
-            checkedMul (a.hi, b.hi)]
+        checkedMul (a.lo, b.lo),
+        checkedMul (a.lo, b.hi),
+        checkedMul (a.hi, b.lo),
+        checkedMul (a.hi, b.hi)]
         match numbers corners
             Words::Present products => Words::Known (Words::Bound(lo = lowest products, hi = highest products))
             Words::Missing => Words::Unknown

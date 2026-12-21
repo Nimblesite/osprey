@@ -1,0 +1,193 @@
+namespace bounded
+
+(** Branch narrowing for `Match` (which every Osprey flavor lowers `if`/`else`
+    and `match` into). Every comparison rule mirrors the Lean-proved theorems
+    `narrow_ge_sound`..`narrow_ne_hi_sound` in `BoundedIntervals.lean`. *)
+module Narrow
+    (** Scope inside one `Match` arm: narrow the scrutinee from the arm pattern
+        and prior boolean arms first, then drop every name the pattern binds so
+        a fresh pattern binding can never inherit an outer variable's bound. *)
+    export armScope (scope, scrutinee, pattern, priorTrue, priorFalse, eval) =
+        narrowed = narrowPattern (scope, scrutinee, pattern, priorTrue, priorFalse, eval)
+        Scopes::shadow (narrowed, Scopes::patternNames pattern)
+
+    (** Whether `pattern` is the boolean literal `value` (`"true"` or `"false"`). *)
+    export isBoolPattern (pattern, value) = match pattern.kind == "Literal"
+        true => match Tree::under (pattern, "_0")
+            [lit] => lit.kind == "Bool" && lit.text == value
+            _ => false
+        false => false
+
+    (** Walk a `Match` node: visit its scrutinee, then each arm body under its
+        narrowed scope while tracking prior boolean literal arms. *)
+    export walkMatch (scope, node, found, visitNode, visitParts, eval) = match Tree::under (node, "value")
+        [scrutinee] =>
+            afterVal = visitNode (scope, scrutinee, found)
+            (foldList (Tree::under (node, "arms"), Words::ArmWalk(seenTrue = false, seenFalse = false, acc = afterVal), \(walkState, arm) => stepWalkArm (scope, scrutinee, walkState, arm, visitParts, eval))).acc
+        _ => visitParts (scope, node.parts, found)
+
+    stepWalkArm (scope, scrutinee, walkState, arm, visitParts, eval) = match Tree::under (arm, "pattern")
+        [pattern] =>
+            nextScope = armScope (scope, scrutinee, pattern, walkState.seenTrue, walkState.seenFalse, eval)
+            Words::ArmWalk(seenTrue = walkState.seenTrue || isBoolPattern (pattern, "true"), seenFalse = walkState.seenFalse || isBoolPattern (pattern, "false"), acc = visitParts (nextScope, Tree::parts (arm, "body"), walkState.acc))
+        _ => Words::ArmWalk(seenTrue = walkState.seenTrue, seenFalse = walkState.seenFalse, acc = visitParts (scope, Tree::parts (arm, "body"), walkState.acc))
+
+    narrowPattern (scope, scrutinee, pattern, priorTrue, priorFalse, eval) = match pattern.kind
+        "Literal" => narrowLiteral (scope, scrutinee, Tree::under (pattern, "_0"), eval)
+        "Or" => narrowOr (scope, scrutinee, Tree::under (pattern, "_0"))
+        "Wildcard" => narrowFallback (scope, scrutinee, priorTrue, priorFalse, eval)
+        "Binding" => narrowFallback (scope, scrutinee, priorTrue, priorFalse, eval)
+        _ => scope
+
+    narrowFallback (scope, scrutinee, priorTrue, priorFalse, eval) = match priorTrue && !priorFalse
+        true => falsity (scope, scrutinee, eval)
+        false => match priorFalse && !priorTrue
+            true => truth (scope, scrutinee, eval)
+            false => scope
+
+    narrowLiteral (scope, scrutinee, inner, eval) = match inner
+        [lit] => match lit.kind
+            "Bool" => match lit.text
+                "true" => truth (scope, scrutinee, eval)
+                "false" => falsity (scope, scrutinee, eval)
+                _ => scope
+            "Integer" => narrowIdent (scope, scrutinee, Bounds::literal lit.number)
+            _ => scope
+        _ => scope
+
+    narrowOr (scope, scrutinee, subs) = match scrutinee.kind == "Identifier"
+        true => applyOr (scope, scrutinee.text, orInterval subs)
+        false => scope
+
+    applyOr (scope, name, interval) = match interval
+        Words::Known bound => tighten (scope, name, bound)
+        Words::Unknown => scope
+
+    orInterval (subs) = match subs
+        [] => Words::Unknown
+        [first, ...rest] => foldList (rest, intPattern first, \(acc, sub) => Builtins::joinInterval (acc, intPattern sub))
+
+    intPattern (pattern) = match pattern.kind == "Literal"
+        true => match Tree::under (pattern, "_0")
+            [lit] => match lit.kind == "Integer"
+                true => Words::Known (Bounds::literal lit.number)
+                false => Words::Unknown
+            _ => Words::Unknown
+        false => Words::Unknown
+
+    (** Refine `scope` assuming `cond` evaluated to `true`. *)
+    export truth (scope, cond, eval) = match cond.kind
+        "Binary" => truthBinary (scope, cond, eval)
+        "Unary" => match cond.text == "!"
+            true => unaryChild (scope, cond, falsity, eval)
+            false => scope
+        _ => scope
+
+    (** Refine `scope` assuming `cond` evaluated to `false`. *)
+    export falsity (scope, cond, eval) = match cond.kind
+        "Binary" => falsityBinary (scope, cond, eval)
+        "Unary" => match cond.text == "!"
+            true => unaryChild (scope, cond, truth, eval)
+            false => scope
+        _ => scope
+
+    unaryChild (scope, node, refine, eval) = match Tree::under (node, "operand")
+        [inner] => refine (scope, inner, eval)
+        _ => scope
+
+    truthBinary (scope, cond, eval) = match cond.text
+        "&&" => both (scope, cond, truth, eval)
+        _ => match isComparison cond.text
+            true => compare (scope, cond.text, cond, eval)
+            false => scope
+
+    falsityBinary (scope, cond, eval) = match cond.text
+        "||" => both (scope, cond, falsity, eval)
+        _ => match isComparison cond.text
+            true => compare (scope, negated cond.text, cond, eval)
+            false => scope
+
+    both (scope, cond, refine, eval) = match Tree::under (cond, "left")
+        [left] => match Tree::under (cond, "right")
+            [right] => refine (refine (scope, left, eval), right, eval)
+            _ => scope
+        _ => scope
+
+    isComparison (op) = op == "<" || op == "<=" || op == ">" || op == ">=" || op == "==" || op == "!="
+
+    negated (op) = match op
+        "<" => ">="
+        "<=" => ">"
+        ">" => "<="
+        ">=" => "<"
+        "==" => "!="
+        "!=" => "=="
+        _ => ""
+
+    flipped (op) = match op
+        "<" => ">"
+        "<=" => ">="
+        ">" => "<"
+        ">=" => "<="
+        "==" => "=="
+        "!=" => "!="
+        _ => ""
+
+    compare (scope, op, cond, eval) = match Tree::under (cond, "left")
+        [left] => match Tree::under (cond, "right")
+            [right] =>
+                leftVal = eval (scope, left)
+                rightVal = eval (scope, right)
+                afterLeft = refineSide (scope, left, op, rightVal)
+                refineSide (afterLeft, right, flipped op, leftVal)
+            _ => scope
+        _ => scope
+
+    refineSide (scope, target, op, peer) = match target.kind == "Identifier"
+        true => match peer
+            Words::Known bound => refineIdent (scope, target.text, op, bound)
+            Words::Unknown => scope
+        false => scope
+
+    refineIdent (scope, name, op, bound) = match op
+        ">=" => tighten (scope, name, Words::Bound(lo = bound.lo, hi = Builtins::maxInt ()))
+        ">" => gtTighten (scope, name, bound.lo)
+        "<=" => tighten (scope, name, Words::Bound(lo = Builtins::minInt (), hi = bound.hi))
+        "<" => ltTighten (scope, name, bound.hi)
+        "==" => tighten (scope, name, bound)
+        "!=" => neTighten (scope, name, bound)
+        _ => scope
+
+    gtTighten (scope, name, lo) = match lo < Builtins::maxInt ()
+        true => try (tighten (scope, name, Words::Bound(lo = lo + 1, hi = Builtins::maxInt ()))) ?: scope
+        false => scope
+
+    ltTighten (scope, name, hi) = match hi > Builtins::minInt ()
+        true => try (tighten (scope, name, Words::Bound(lo = Builtins::minInt (), hi = hi - 1))) ?: scope
+        false => scope
+
+    neTighten (scope, name, bound) = match bound.lo == bound.hi
+        true => excludeEndpoint (scope, name, bound.lo)
+        false => scope
+
+    excludeEndpoint (scope, name, k) = match mapGet (scope.bounds, name)
+        Error _ => scope
+        Success current => match k == current.lo && current.lo < current.hi
+            true => try (setBound (scope, name, Words::Bound(lo = current.lo + 1, hi = current.hi))) ?: scope
+            false => match k == current.hi && current.lo < current.hi
+                true => try (setBound (scope, name, Words::Bound(lo = current.lo, hi = current.hi - 1))) ?: scope
+                false => scope
+
+    narrowIdent (scope, scrutinee, bound) = match scrutinee.kind == "Identifier"
+        true => tighten (scope, scrutinee.text, bound)
+        false => scope
+
+    tighten (scope, name, limit) = match Builtins::narrow (currentOf (scope.bounds, name), limit)
+        Words::Known next => setBound (scope, name, next)
+        Words::Unknown => scope(bounds = mapRemove (scope.bounds, name))
+
+    currentOf (bounds, name) = match mapGet (bounds, name)
+        Success bound => Words::Known bound
+        Error _ => Words::Unknown
+
+    setBound (scope, name, bound) = scope(bounds = mapSet (scope.bounds, name, bound))

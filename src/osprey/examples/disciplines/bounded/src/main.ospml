@@ -13,5 +13,4 @@
 
 namespace bounded
 
-
 main () = Checker::run ()

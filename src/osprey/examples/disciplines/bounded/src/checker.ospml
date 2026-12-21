@@ -1,6 +1,5 @@
 namespace bounded
 
-
 (** The checker program of [TYPES-DISCIPLINE-PROTOCOL]. *)
 module Checker
     (** The protocol version this checker speaks; the compiler refuses another, so
@@ -21,8 +20,13 @@ module Checker
     codeInternal = "internal"
 
     (** The `bounded` checker: interval arithmetic as the judge, and the
-        `@bound` of every exported function promised to its callers. *)
-    export run () = served (inspect, \request => Promises::written (request.tree, (Annotations::collect request).definitions))
+        `@bound`/`@ensures`/constants of every exported module promised to callers. *)
+    export run () = served (inspect, \request => writeFacts request)
+
+    writeFacts (request) =
+        readings = Annotations::collect request
+        contracts = Contracts::collect (request.tree, readings.notes)
+        Promises::written (request.tree, readings.definitions, Scopes::baseScope (request, readings, contracts, Intervals::at))
 
     (** Answer the one request line [TYPES-DISCIPLINE-PROTOCOL] writes to
         standard input with `judge`'s verdict on the decoded request: its
@@ -35,13 +39,13 @@ module Checker
 
     // `promises` names the facts an accepted module's callers are held to.
     served (judge, promises) = match input ()
-        None => nothing ()
+        None => 0
         Some line =>
             match isEmpty line
-                true => nothing ()
-                false => print (try (answer (line, judge, promises)) ?: "arithmetic fault")
-
-    nothing () = cleanupProcess 0
+                true => 0
+                false =>
+                    print (try (answer (line, judge, promises)) ?: "arithmetic fault")
+                    0
 
     answer (line, judge, promises) = match decoded line
         Words::Parsed request => replied (request, judge request, promises)
@@ -62,8 +66,9 @@ module Checker
         source = textIn (document, "module", "source")
         ast = field (field (document, "module"), "ast")
         tree = Tree::of (field (ast, "program"))
+        imported = Promises::imported (tree, field (document, "imports"), disciplineName)
         match version > 0 && !isEmpty source
-            true => Words::Parsed (Words::Request(version = version, root = textIn (document, "options", "project_root"), path = textIn (document, "module", "path"), flavor = textIn (document, "module", "flavor"), source = source, parsed = ast != JsonNull, tree = tree, comments = Tree::comments (field (ast, "comments")), guarded = Tree::guards (field (document, "imports")), mode = jsonText (field (document, "mode")) ?: modeModule, imported = Promises::imported (tree, field (document, "imports"), disciplineName)))
+            true => Words::Parsed (Words::Request(version = version, root = textIn (document, "options", "project_root"), path = textIn (document, "module", "path"), flavor = textIn (document, "module", "flavor"), source = source, parsed = ast != JsonNull, tree = tree, comments = Tree::comments (field (ast, "comments")), guarded = Tree::guards (field (document, "imports")), mode = jsonText (field (document, "mode")) ?: modeModule, imported = imported.definitions, constants = imported.constants))
             false => Words::NotRequest
 
     textIn (document, section, key) = jsonText (field (field (document, section), key)) ?: ""
@@ -79,10 +84,11 @@ module Checker
             false => read (request, Annotations::collect request)
         false => Words::Judgement(problems = [Words::Problem(code = codeInternal, line = 0, column = 0, message = "the request carries no AST for the module, so its calls cannot be checked")], erased = [], reads = [], guards = [])
 
-    // A module another discipline checks: its own `@bound` lines promise
-    // nothing, so only literal and builtin arguments are known at its calls.
+    // A module another discipline checks: its own `@bound` / `@ensures` lines
+    // promise nothing, so only literals, constants, builtins, narrowed branches,
+    // and imported facts bound its calls.
     calling (request, readings) =
-        unbound = readings(definitions = mapList (readings.definitions, \definition => definition(bounds = [=>])))
+        unbound = readings(definitions = mapList (readings.definitions, \definition => definition(bounds = [=>], ensures = Words::Unknown)))
         Words::Judgement(problems = Calls::violations (unbound, request, []), erased = [], reads = [], guards = [])
 
     read (request, readings) = judged (request, readings, Contracts::collect (request.tree, readings.notes))

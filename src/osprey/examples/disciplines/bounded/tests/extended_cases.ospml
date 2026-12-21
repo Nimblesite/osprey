@@ -1,0 +1,244 @@
+namespace bounded
+
+(** Extended `#603` fixtures for the protocol suite: Lean-proved builtins,
+    remainder, lexical constants, `let` bindings, branch narrowing, builtin
+    shadowing, function `@ensures`, and cross-module exported constants and
+    `@ensures` facts. *)
+module ExtendedCases
+    boundedMarker = "// osprey: types=bounded"
+    erasedMarker = "// osprey: types=hm"
+    demoNamespace = "namespace demo"
+
+    (** A module exercising every `#603` accepted feature and exporting both
+        a constant and an `@ensures` function. *)
+    export accepted () = [
+    boundedMarker,
+    demoNamespace,
+    "",
+    "module Rate",
+    "    export maxPct = 100",
+    "    halfPct = 50",
+    "",
+    "    // @bound p in 0..100",
+    "    export scale (p, total) = intDiv (total * p, 100)",
+    "",
+    "    // @ensures result in 0..100",
+    "    export clampPct x = min (max 0 x) maxPct",
+    "",
+    "    // @bound a in 0..10",
+    "    // @bound b in 1..5",
+    "    export allBuiltins (a, b, s, xs, raw) =",
+    "        k = 25",
+    "        s1 = scale (satAdd (a, b), 1)",
+    "        s2 = scale (satSub (maxPct, halfPct), 1)",
+    "        s3 = scale (satMul (a, b), 1)",
+    "        s4 = scale (clampPct raw, 1)",
+    "        s5 = scale (intDiv (a * 10, b), 1)",
+    "        s6 = scale (bitAnd (raw, 63), 1)",
+    "        s7 = scale (shiftRight (maxPct, 1), 1)",
+    "        s8 = scale (bitAnd (length s, 15) + bitAnd (listLength xs, 15), 1)",
+    "        s9 = scale (k % 10, 1)",
+    "        s1 + s2 + s3 + s4 + s5 + s6 + s7 + s8 + s9",
+    "",
+    "    export narrowed (x, y) =",
+    "        a = match x >= 0 && x <= 100",
+    "            true => scale (x, 1)",
+    "            false => 0",
+    "        b = match !(x < 1 || x > 99)",
+    "            true => scale (x, 1)",
+    "            false => 0",
+    "        c = match x < 0 || x > 100",
+    "            true => 0",
+    "            _ => scale (x, 1)",
+    "        d = match y",
+    "            0 | 50 | 100 => scale (y, 1)",
+    "            _ => 0",
+    "        e = match x >= 0 && x <= 101",
+    "            true => match x != 101",
+    "                true => scale (x, 1)",
+    "                false => 0",
+    "            false => 0",
+    "        fVal = match x >= 0 && x <= 50",
+    "            true => x",
+    "            false => 10",
+    "        f = scale (fVal, 1)",
+    "        a + b + c + d + e + f"
+    ]
+
+    (** Erased source expected from `accepted ()`. *)
+    export acceptedErased () =
+        mapList (filterList (accepted (), \line => !contains (line, "// @")), eraseLine)
+
+    eraseLine (line) = match line == boundedMarker
+        true => erasedMarker
+        false => line
+
+    (** Exported `facts` expected from `accepted ()`. *)
+    export acceptedFacts () = [
+    JsonObject [
+    JsonMember("name", JsonString "scale"),
+    JsonMember("params", JsonArray [JsonString "p", JsonString "total"]),
+    JsonMember("bounds", JsonArray [JsonObject [JsonMember("param", JsonString "p"), JsonMember("lo", JsonInt 0), JsonMember("hi", JsonInt 100)]])],
+    JsonObject [
+    JsonMember("name", JsonString "clampPct"),
+    JsonMember("params", JsonArray [JsonString "x"]),
+    JsonMember("bounds", JsonArray []),
+    JsonMember("ensures", JsonObject [JsonMember("lo", JsonInt 0), JsonMember("hi", JsonInt 100)])],
+    JsonObject [
+    JsonMember("name", JsonString "allBuiltins"),
+    JsonMember("params", JsonArray [JsonString "a", JsonString "b", JsonString "s", JsonString "xs", JsonString "raw"]),
+    JsonMember("bounds", JsonArray [
+    JsonObject [JsonMember("param", JsonString "a"), JsonMember("lo", JsonInt 0), JsonMember("hi", JsonInt 10)],
+    JsonObject [JsonMember("param", JsonString "b"), JsonMember("lo", JsonInt 1), JsonMember("hi", JsonInt 5)]])],
+    JsonObject [
+    JsonMember("name", JsonString "maxPct"),
+    JsonMember("value", JsonObject [JsonMember("lo", JsonInt 100), JsonMember("hi", JsonInt 100)])]
+    ]
+
+    (** Builtins, constants, shadowing, and narrowing that MUST be rejected. *)
+    export rejected () = [
+    boundedMarker,
+    demoNamespace,
+    "",
+    "module Rate",
+    "    // @bound p in 0..100",
+    "    export scale (p, total) = intDiv (total * p, 100)",
+    "",
+    "    // @bound d in 0..5",
+    "    export badBuiltins (raw, d) =",
+    "        mut m = 50",
+    "        a = scale (min (max 0 raw) 150, 1)",
+    "        b = scale (intDiv (10, d), 1)",
+    "        c = scale (shiftRight (-10, 1), 1)",
+    "        e = scale (m, 1)",
+    "        a + b + c + e",
+    "",
+    "    export shadowedBuiltin (min, raw) = scale (min (max 0 raw) 100, 1)",
+    "",
+    "    export patternShadow x = match x >= 0 && x <= 100",
+    "        true => 0",
+    "        x => scale (x, 1)"
+    ]
+
+    (** Diagnostics expected from `rejected ()`. *)
+    export rejectedExpected () = [
+    Expected(code = "out-of-range", line = 11, column = 12, message = "argument `p` to `scale` is in [0, 150], outside [0, 100]"),
+    Expected(code = "unknown", line = 12, column = 12, message = "argument 1 to `scale` has no bound"),
+    Expected(code = "unknown", line = 13, column = 12, message = "argument 1 to `scale` has no bound"),
+    Expected(code = "unknown", line = 14, column = 12, message = "argument `m` to `scale` has no bound"),
+    Expected(code = "unknown", line = 17, column = 40, message = "argument 1 to `scale` has no bound"),
+    Expected(code = "unknown", line = 21, column = 13, message = "argument `x` to `scale` has no bound")
+    ]
+
+    (** Member and wildcard imports shadow builtins so `min` cannot be trusted. *)
+    export importedShadow () = [
+    boundedMarker,
+    demoNamespace,
+    "",
+    "import other::Fake",
+    "    min",
+    "",
+    "module Rate",
+    "    // @bound p in 0..100",
+    "    export scale (p, total) = intDiv (total * p, 100)",
+    "",
+    "    export clamped x = scale (min (max 0 x) 100, 1)"
+    ]
+
+    (** Invalid function `@ensures`: wide body, unknown body, self-recursion, duplicate, stray above `type`. *)
+    export badEnsures () = [
+    boundedMarker,
+    demoNamespace,
+    "",
+    "module Rate",
+    "    // @ensures result in 0..10",
+    "    type Marker = int",
+    "",
+    "    // @ensures result in 0..10",
+    "    export wide () = 20",
+    "",
+    "    // @ensures result in 0..10",
+    "    export mystery x = x",
+    "",
+    "    // @ensures result in 0..10",
+    "    export loop x = loop x",
+    "",
+    "    // @ensures result in 0..10",
+    "    // @ensures result in 0..5",
+    "    export dup () = 3"
+    ]
+
+    (** Diagnostics expected from `badEnsures ()`. *)
+    export badEnsuresExpected () = [
+    Expected(code = "contract", line = 18, column = 4, message = "`@ensures result` appears more than once on `dup`. Keep one."),
+    Expected(code = "out-of-range", line = 9, column = 11, message = "the result of `wide` is in [20, 20], outside [0, 10]"),
+    Expected(code = "unknown", line = 12, column = 11, message = "the result of `mystery` has no bound"),
+    Expected(code = "unknown", line = 15, column = 11, message = "the result of `loop` has no bound"),
+    Expected(code = "contract", line = 5, column = 0, message = "`@ensures result` stands above no effect operation, or `@ensures` bounds a name other than `result`")
+    ]
+
+    (** Imported `demo::Rate` carrying `@bound`, `@ensures`, and exported constants. *)
+    export richImport () =
+        facts = jsonEncode (JsonArray [
+        JsonObject [
+        JsonMember("name", JsonString "scale"),
+        JsonMember("params", JsonArray [JsonString "p", JsonString "total"]),
+        JsonMember("bounds", JsonArray [JsonObject [JsonMember("param", JsonString "p"), JsonMember("lo", JsonInt 0), JsonMember("hi", JsonInt 100)]])],
+        JsonObject [
+        JsonMember("name", JsonString "safePct"),
+        JsonMember("params", JsonArray [JsonString "x"]),
+        JsonMember("bounds", JsonArray []),
+        JsonMember("ensures", JsonObject [JsonMember("lo", JsonInt 0), JsonMember("hi", JsonInt 100)])],
+        JsonObject [
+        JsonMember("name", JsonString "widePct"),
+        JsonMember("params", JsonArray [JsonString "x"]),
+        JsonMember("bounds", JsonArray []),
+        JsonMember("ensures", JsonObject [JsonMember("lo", JsonInt 0), JsonMember("hi", JsonInt 200)])],
+        JsonObject [
+        JsonMember("name", JsonString "maxPct"),
+        JsonMember("value", JsonObject [JsonMember("lo", JsonInt 100), JsonMember("hi", JsonInt 100)])],
+        JsonObject [
+        JsonMember("name", JsonString "overPct"),
+        JsonMember("value", JsonObject [JsonMember("lo", JsonInt 250), JsonMember("hi", JsonInt 250)])]
+        ]) ?: "[]"
+        JsonObject [
+        JsonMember("name", JsonString "demo::Rate"),
+        JsonMember("discipline", JsonString "bounded"),
+        JsonMember("signature", JsonString ""),
+        JsonMember("facts", JsonString facts)]
+
+    (** Cross-module caller accepted under `richImport ()`. *)
+    export callerGood () = [
+    demoNamespace,
+    "",
+    "import demo::Rate",
+    "",
+    "module Use",
+    "    export ok x =",
+    "        a = Rate::scale (Rate::maxPct, 1)",
+    "        b = Rate::scale (Rate::safePct x, 1)",
+    "        c = Rate::scale (min (max 0 x) 100, 1)",
+    "        d = match x >= 0 && x <= 100",
+    "            true => Rate::scale (x, 1)",
+    "            false => 0",
+    "        a + b + c + d"
+    ]
+
+    (** Cross-module caller violating imported bounds under `richImport ()`. *)
+    export callerBad () = [
+    demoNamespace,
+    "",
+    "import demo::Rate",
+    "",
+    "module Use",
+    "    export bad x =",
+    "        a = Rate::scale (Rate::overPct, 1)",
+    "        b = Rate::scale (Rate::widePct x, 1)",
+    "        a + b"
+    ]
+
+    (** Diagnostics expected from `callerBad ()`. *)
+    export callerBadExpected () = [
+    Expected(code = "out-of-range", line = 7, column = 12, message = "argument `p` to `Rate::scale` is in [250, 250], outside [0, 100]"),
+    Expected(code = "out-of-range", line = 8, column = 12, message = "argument `p` to `Rate::scale` is in [0, 200], outside [0, 100]")
+    ]

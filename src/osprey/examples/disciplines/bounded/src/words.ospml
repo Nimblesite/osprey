@@ -27,6 +27,41 @@ module Words
         header : Header
         line : int
         bounds : Map<string, Bound>
+        ensures : Interval
+        rebound : List<string>
+
+    (** What a walk knows at one AST node: bound intervals, locally shadowed
+        bare names (so shadowed builtins are never trusted), and proved
+        `@ensures` return ranges of functions in scope. *)
+    export type Scope =
+        bounds : Map<string, Bound>
+        shadowed : List<string>
+        returns : Map<string, Bound>
+        rebound : List<string>
+
+    (** What the request's imports promise: bounded functions (and their
+        `@ensures` results) plus exported integer constants. *)
+    export type Imported =
+        definitions : List<Definition>
+        constants : Map<string, Bound>
+
+    (** Running scope and accumulator while stepping through block statements. *)
+    export type ScopedStep a =
+        scope : Scope
+        acc : a
+
+    (** Running boolean-arm state and accumulator while walking `Match` arms. *)
+    export type ArmWalk a =
+        seenTrue : bool
+        seenFalse : bool
+        acc : a
+
+    (** Running hull while joining `Match` arm intervals in order. *)
+    export type ArmHull =
+        seenTrue : bool
+        seenFalse : bool
+        started : bool
+        interval : Interval
 
     (** One line of the module, numbered from one, with its indentation. *)
     export type Line =
@@ -122,6 +157,7 @@ module Words
     export type Site =
         name : string
         caller : Definition
+        scope : Scope
         how : Usage
 
     (** A line and column of the source. *)
@@ -153,6 +189,7 @@ module Words
         guarded : List<string>
         mode : string
         imported : List<Definition>
+        constants : Map<string, Bound>
 
     (** A decoded request, or a line that is not one. *)
     export type Decoded = Parsed Request | NotRequest
@@ -167,4 +204,3 @@ module Words
         erased : List<int>
         reads : List<string>
         guards : List<Guard>
-

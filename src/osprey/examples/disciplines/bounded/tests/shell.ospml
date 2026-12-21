@@ -1,6 +1,5 @@
 namespace bounded
 
-
 (** Lines for the host's process spawner: POSIX hosts spawn through `/bin/sh`,
     which takes single quotes. Windows spawns through `cmd.exe`, which knows no
     single quotes and strips the outer pair from a line that starts with one, so

@@ -1,12 +1,11 @@
 namespace bounded
 
-
-(** Reading `// @bound` annotations and the function definitions they precede,
-    off the comments and the canonical AST of the request. *)
+(** Reading `// @bound` and `// @ensures` annotations and the function
+    definitions they precede, off the comments and canonical AST of the request. *)
 module Annotations
     (** The words an annotation comment opens with: `// @bound p in 0..100`
-        above a function, `// @requires` and `// @ensures` above an effect
-        operation. *)
+        and `// @ensures result in 0..100` above a function, `// @requires`
+        and `// @ensures` above an effect operation. *)
     tags = ["bound", "requires", "ensures"]
 
     (** The separator between a parameter and its interval. *)
@@ -22,7 +21,8 @@ module Annotations
         above it gave, and the lines those comments stand on. *)
     export collect (request) =
         notes = foldList (request.comments, [], \(found, comment) => noted (found, comment, lines request.source))
-        Words::Readings(definitions = attached (functions (request.tree, []), notes, 0), annotations = mapList (notes, \note => note.line), notes = notes)
+        boundaries = declLines (request.tree, [])
+        Words::Readings(definitions = attached (functions (request.tree, []), notes, boundaries), annotations = mapList (notes, \note => note.line), notes = notes)
 
     (** The annotation keyword `text` opens with as it is written, `@Bound`
         say, or nothing when the comment opens with none. *)
@@ -92,13 +92,48 @@ module Annotations
         true => listAppend (found, node)
         false => found
 
-    // The annotations between the previous definition and this one are its own.
-    attached (functions, notes, last) = match functions
-        [] => []
-        [function, ...rest] => listPrepend (attached (rest, notes, function.line), defined (function, filterList (notes, \note => note.annotation.tag == "bound" && note.line > last && note.line < function.line)))
+    // Lines of declarations that terminate an earlier annotation block (functions,
+    // effects, effect operations, types, lets, modules) so an effect's `@ensures`
+    // can never attach to a following function.
+    declLines : (Words::Node, List<int>) -> List<int>
+    declLines (node, found) = foldList (node.parts, boundaryLine (node, found), \(seen, part) => foldList (part.nodes, seen, \(acc, child) => declLines (child, acc)))
+
+    boundaryLine (node, found) = match isBoundary node && node.line > 0
+        true => listAppend (found, node.line)
+        false => found
+
+    isBoundary (node) = node.kind == "Function" || node.kind == "Effect" || node.kind == "Type" || node.kind == "Let" || node.kind == "Module" || isOperation node
+
+    isOperation (node) = isEmpty node.kind && !isEmpty (Tree::word (node, "ty"))
+
+    (** Highest declaration boundary line strictly before `line`. *)
+    export prevBoundary (boundaries, line) =
+        foldList (boundaries, 0, \(best, candidate) => bestBefore (best, candidate, line))
+
+    bestBefore (best, candidate, line) = match candidate < line && candidate > best
+        true => candidate
+        false => best
+
+    (** Every declaration boundary line of `root` (functions, effects, ops, types, lets). *)
+    export boundaries (root) = declLines (root, [])
+
+    attached (fns, notes, bounds) = mapList (fns, \function => defined (function, filterList (notes, \note => note.line > prevBoundary (bounds, function.line) && note.line < function.line)))
 
     defined (function, notes) =
-        Words::Definition(header = Words::Header(name = function.text, at = function.column, params = mapList (Tree::under (function, "parameters"), \parameter => parameter.text)), line = function.line, bounds = Scopes::kept (boundMap (mapList (notes, \note => note.annotation)), filterList (function.parts, \part => part.label != "parameters")))
+        boundNotes = filterList (notes, \note => note.annotation.tag == "bound")
+        ensuresNotes = filterList (notes, \note => note.annotation.tag == "ensures" && note.annotation.param == "result")
+        raw = boundMap (mapList (boundNotes, \note => note.annotation))
+        kept = Scopes::kept (raw, filterList (function.parts, \part => part.label != "parameters"))
+        rebound = filterList (mapList (boundNotes, \note => note.annotation.param), \param => missing (kept, param))
+        Words::Definition(header = Words::Header(name = function.text, at = function.column, params = mapList (Tree::under (function, "parameters"), \parameter => parameter.text)), line = function.line, bounds = kept, ensures = firstEnsures ensuresNotes, rebound = rebound)
+
+    missing (bounds, param) = match mapGet (bounds, param)
+        Success _ => false
+        Error _ => true
+
+    firstEnsures (notes) = match notes
+        [note, ..._] => Words::Known note.annotation.bound
+        [] => Words::Unknown
 
     boundMap (annotations) = foldList (annotations, [=>], addBound)
 

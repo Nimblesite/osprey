@@ -1,6 +1,5 @@
 namespace bounded
 
-
 (** Every `perform` and every handler arm of a contracted effect operation,
     held to its contract ([VERIFY-EFFECTS]): a performer passes arguments
     inside `@requires`, and whatever an arm answers the performer with (its
@@ -15,7 +14,8 @@ module Effects
     (** The effect uses `readings` and `contracts` cannot accept, in source order. *)
     export violations (readings, request, contracts) =
         watch = Words::Watch(contracts = contracts, definitions = readings.definitions, imported = request.guarded)
-        listConcat (declared (contracts, readings.notes, request.tree), walk (watch, Contracts::scope ([=>], contracts), request.tree, []))
+        base = Scopes::baseScope (request, readings, contracts, Intervals::at)
+        listConcat (declared (contracts, readings.notes, request.tree), walk (watch, base, request.tree, []))
 
     declared (contracts, notes, root) =
         listConcat (mapList (Contracts::stray (notes, root), misplaced), foldList (contracts, [], \(found, contract) => listConcat (found, listConcat (flawed contract, open contract))))
@@ -24,24 +24,44 @@ module Effects
 
     misplaced (note) =
         Words::Problem(code = codeContract, line = note.line, column = 0,
-            message = "`@" + note.annotation.tag + " " + note.annotation.param + "` stands above no effect operation, or `@ensures` bounds a name other than `result`")
+        message = "`@" + note.annotation.tag + " " + note.annotation.param + "` stands above no effect operation, or `@ensures` bounds a name other than `result`")
 
     // Performers outside the module are not checked, so its handlers could not rely on the bound.
     open (contract) = match contract.exported && !isEmpty contract.requires
         true => [Words::Problem(code = codeContract, line = contract.line, column = contract.column,
-            message = "`@requires` on `" + contract.family + "." + contract.operation + "` cannot be held: the effect is exported and performers outside this module are not checked")]
+        message = "`@requires` on `" + contract.family + "." + contract.operation + "` cannot be held: the effect is exported and performers outside this module are not checked")]
         false => []
 
     walk (watch, scope, node, found) = match node.kind
-        "Function" => inside (watch, entered (watch, node), node.parts, found)
+        "Function" => inside (watch, entered (watch, scope, node), filterList (node.parts, \part => part.label != "parameters"), found)
+        "Lambda" => inside (watch, Scopes::lambdaScope (scope, node), Tree::parts (node, "body"), found)
+        "Block" => walkBlock (watch, scope, node, found)
+        "Match" => walkMatch (watch, scope, node, found)
         "Perform" => inside (watch, scope, node.parts, listConcat (found, performed (watch, scope, node)))
         "Handler" => handled (watch, scope, node, listConcat (found, foreign (watch, node)))
+        "Module" => walkContainer (watch, scope, node, "body", found)
+        "Namespace" => walkContainer (watch, scope, node, "body", found)
+        "" => walkRoot (watch, scope, node, found)
         _ => inside (watch, scope, node.parts, found)
+
+    walkRoot (watch, scope, node, found) = match Tree::under (node, "statements")
+        [] => inside (watch, scope, node.parts, found)
+        stmts => inside (watch, Scopes::containerScope (scope, stmts, Intervals::at), node.parts, found)
+
+    walkContainer (watch, scope, node, label, found) =
+        inside (watch, Scopes::containerScope (scope, Tree::under (node, label), Intervals::at), node.parts, found)
+
+    walkBlock (watch, scope, node, found) =
+        Scopes::walkBlock (scope, node, found, \(s, stmt, acc) => walk (watch, s, stmt, acc), \(s, parts, acc) => inside (watch, s, parts, acc), Intervals::at)
+
+    walkMatch (watch, scope, node, found) =
+        Narrow::walkMatch (scope, node, found, \(s, child, acc) => walk (watch, s, child, acc), \(s, parts, acc) => inside (watch, s, parts, acc), Intervals::at)
 
     inside (watch, scope, parts, found) =
         foldList (parts, found, \(seen, part) => foldList (part.nodes, seen, \(gathered, child) => walk (watch, scope, child, gathered)))
 
-    entered (watch, node) = Contracts::scope ((Sites::owner (watch.definitions, node, Sites::outside ())).bounds, watch.contracts)
+    entered (watch, scope, node) =
+        Scopes::functionScope (scope, Sites::owner (watch.definitions, node, Sites::outside ()))
 
     performed (watch, scope, node) = match Contracts::of (watch.contracts, Tree::word (node, "effect"), Tree::word (node, "operation"))
         [contract, ..._] => passed (contract, scope, node, Tree::under (node, "arguments"))
@@ -71,7 +91,7 @@ module Effects
     imported (watch, node) = match isEmpty (filterList (watch.imported, \family => family == Tree::word (node, "effect") || endsWith (family, "::" + Tree::word (node, "effect")) || endsWith (Tree::word (node, "effect"), "::" + family)))
         true => []
         false => [Words::Problem(code = codeContract, line = node.line, column = node.column,
-            message = "handler for `" + Tree::word (node, "effect") + "` cannot be checked: the effect is guarded by the module that declares it, and its contract is only known there")]
+        message = "handler for `" + Tree::word (node, "effect") + "` cannot be checked: the effect is guarded by the module that declares it, and its contract is only known there")]
 
     handled (watch, scope, node, found) =
         foldList (node.parts, found, \(seen, part) => foldList (part.nodes, seen, \(gathered, child) => armOrCode (watch, scope, node, part.label, child, gathered)))
@@ -81,44 +101,51 @@ module Effects
         false => walk (watch, scope, child, found)
 
     answered (watch, scope, family, arm, found) = match Contracts::of (watch.contracts, family, Tree::word (arm, "operation"))
-        [contract, ..._] => judgedArm (watch, contract, armScope (scope, contract.requires, Tree::under (arm, "params")), arm, found)
-        [] => inside (watch, Scopes::kept (scope, Tree::parts (arm, "params")), Tree::parts (arm, "body"), found)
+        [contract, ..._] => judgedArm (watch, contract, Scopes::handlerArmScope (scope, contract.requires, Tree::under (arm, "params"), Tree::parts (arm, "body")), arm, found)
+        [] => inside (watch, Scopes::shadow (scope, mapList (Tree::under (arm, "params"), \p => p.text)), Tree::parts (arm, "body"), found)
 
-    // An arm's parameters carry `@requires` in order; one past the contract is unbounded.
-    armScope (scope, bounds, params) = match params
-        [] => scope
-        [param, ...rest] => match bounds
-            [] => armScope (mapRemove (scope, param.text), [], rest)
-            [bound, ...more] => armScope (mapSet (scope, param.text, bound), more, rest)
-
-    // A name the arm binds again no longer holds the bound of its parameter.
-    judgedArm (watch, contract, scope, arm, found) = judgedBody (watch, contract, Scopes::kept (scope, Tree::parts (arm, "body")), arm, found)
-
-    judgedBody (watch, contract, scope, arm, found) =
+    judgedArm (watch, contract, scope, arm, found) =
         inside (watch, scope, Tree::parts (arm, "body"), listConcat (found, promise (contract, scope, arm, Tree::under (arm, "body"))))
 
     promise (contract, scope, arm, body) = match contract.ensures
         Words::Unknown => []
         Words::Known bound => match body
-            [answer] => kept (contract, bound, scope, arm, answer, resumes (answer, []))
+            [answer] => kept (contract, bound, scope, arm, answer, hasResume answer)
             _ => within (bound, Words::Unknown, arm, "the answer of `" + named contract + "`")
 
     // A `resume` answers the performer; an arm with none answers it with its own value, unless it aborts.
-    kept (contract, bound, scope, arm, answer, resumed) = match resumed
-        [] => match contract.control
+    kept (contract, bound, scope, arm, answer, hasAnyResume) = match hasAnyResume
+        false => match contract.control
             true => []
             false => within (bound, Intervals::at (scope, answer), arm, "the answer of `" + named contract + "`")
-        _ => foldList (resumed, [], \(found, point) => listConcat (found, within (bound, resumedWith (scope, point), arm, "the value `" + named contract + "` is resumed with")))
+        true => checkResumes (contract, bound, scope, arm, answer, [])
+
+    checkResumes (contract, bound, scope, arm, node, found) = match node.kind
+        "Resume" => listConcat (found, within (bound, resumedWith (scope, node), arm, "the value `" + named contract + "` is resumed with"))
+        "Handler" => found
+        "Lambda" => foldList (Tree::parts (node, "body"), found, \(seen, part) => foldList (part.nodes, seen, \(acc, child) => checkResumes (contract, bound, Scopes::lambdaScope (scope, node), arm, child, acc)))
+        "Block" => checkBlockResumes (contract, bound, scope, arm, node, found)
+        "Match" => checkMatchResumes (contract, bound, scope, arm, node, found)
+        _ => foldList (node.parts, found, \(seen, part) => foldList (part.nodes, seen, \(acc, child) => checkResumes (contract, bound, scope, arm, child, acc)))
+
+    checkBlockResumes (contract, bound, scope, arm, node, found) =
+        Scopes::walkBlock (scope, node, found, \(s, stmt, acc) => checkResumes (contract, bound, s, arm, stmt, acc), \(s, parts, acc) => resumeParts (contract, bound, s, arm, parts, acc), Intervals::at)
+
+    checkMatchResumes (contract, bound, scope, arm, node, found) =
+        Narrow::walkMatch (scope, node, found, \(s, child, acc) => checkResumes (contract, bound, s, arm, child, acc), \(s, parts, acc) => resumeParts (contract, bound, s, arm, parts, acc), Intervals::at)
+
+    resumeParts (contract, bound, scope, arm, parts, found) =
+        foldList (parts, found, \(seen, part) => foldList (part.nodes, seen, \(acc, child) => checkResumes (contract, bound, scope, arm, child, acc)))
 
     resumedWith (scope, point) = match Tree::under (point, "_0")
         [value] => Intervals::at (scope, value)
         _ => Words::Unknown
 
     // The resumes of a nested handler answer that handler's performers.
-    resumes (node, found) = match node.kind
-        "Resume" => listAppend (found, node)
-        "Handler" => found
-        _ => foldList (node.parts, found, \(seen, part) => foldList (part.nodes, seen, \(gathered, child) => resumes (child, gathered)))
+    hasResume (node) = match node.kind
+        "Resume" => true
+        "Handler" => false
+        _ => foldList (node.parts, false, \(seen, part) => foldList (part.nodes, seen, \(acc, child) => acc || hasResume child))
 
     within (bound, interval, at, what) = match interval
         Words::Unknown => [Words::Problem(code = Calls::unknown (), line = at.line, column = at.column, message = what + " has no bound")]
