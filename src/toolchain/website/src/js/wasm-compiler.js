@@ -128,27 +128,68 @@ function buildProjectPayload(project, source) {
   return { manifest: project.manifest, files };
 }
 
+function parseBundle(raw, preferredEntry) {
+  const [manifest, files] = Array.isArray(raw) ? raw : [raw?.manifest, raw?.files];
+  if (typeof manifest !== "string" || !Array.isArray(files) || files.length === 0) {
+    throw new Error("Project bundle JSON must be [manifest, [[path, source], ...]].");
+  }
+  const requested = preferredEntry ?? (Array.isArray(raw) ? null : raw.entryPath);
+  const entry =
+    (requested && files.find(([p]) => p === requested))
+    ?? (requested && files.find(([p]) => p.endsWith(`/${requested.split("/").pop()}`)))
+    ?? files.findLast(([p]) => p.endsWith(".dart") && !p.startsWith("packages/"))
+    ?? files.findLast(([p]) => p.endsWith(".dart"))
+    ?? files.findLast(([p]) => p.endsWith(".ospml"));
+  if (!entry) throw new Error("Project bundle has no .dart or .ospml source files.");
+  const flavor = entry[0].endsWith(".dart") ? "dart" : "ml";
+  return { project: { manifest, files, entryPath: entry[0] }, code: entry[1], flavor };
+}
+
+function applyProjectBundle(raw, preferredEntry, label) {
+  const { project, code, flavor } = parseBundle(raw, preferredEntry);
+  if (flavor !== state.flavor) selectFlavor(flavor);
+  state.projects[flavor] = project;
+  state.buffers[flavor] = code;
+  $("source-code").value = code;
+  $("source-filename").textContent = project.entryPath;
+  syncHighlight();
+  setMetrics("ok", `${project.files.length} files loaded`);
+  setBanner("ok", `Loaded ${label || "project bundle"} (${project.files.length} files, editing ${project.entryPath}). Press Run to compile.`);
+}
+
 function renderPresets() {
   const buttons = FLAVORS[state.flavor].presets.map((preset) => {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "preset";
     button.textContent = preset.label;
+    if (preset.description) button.title = preset.description;
     button.addEventListener("click", async () => {
-      let code = preset.code;
-      let project = preset.project ?? null;
       if (preset.bundleUrl) {
-        const res = await fetch(preset.bundleUrl);
-        if (!res.ok) throw new Error(`Could not load project bundle ${preset.bundleUrl}: HTTP ${res.status}`);
-        const bundle = await res.json();
-        project = bundle;
-        const entry = bundle.files.find(([p]) => p === bundle.entryPath);
-        code = entry ? entry[1] : code;
+        try {
+          const res = await fetch(preset.bundleUrl);
+          if (!res.ok) {
+            const note = `Optional bundle ${preset.bundleUrl} is not shipped on this site (HTTP ${res.status}). Use Open bundle… to load a [manifest, files] project JSON.`;
+            selectTab("tab-output");
+            setOutput(note, false);
+            setMetrics("", "bundle absent");
+            setBanner("warn", `${preset.label} bundle is not installed here — use Open bundle… to load a project JSON.`);
+            return;
+          }
+          applyProjectBundle(await res.json(), preset.entryPath, preset.description || preset.label);
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : String(error);
+          selectTab("tab-output");
+          setOutput(`Could not load ${preset.label} bundle: ${msg}`, true);
+          setMetrics("err", "bundle error");
+          setBanner("warn", `Could not load ${preset.label} bundle.`);
+        }
+        return;
       }
-      state.projects[state.flavor] = project;
-      state.buffers[state.flavor] = code;
-      $("source-code").value = code;
-      $("source-filename").textContent = project?.entryPath ?? FLAVORS[state.flavor].filename;
+      state.projects[state.flavor] = preset.project ?? null;
+      state.buffers[state.flavor] = preset.code;
+      $("source-code").value = preset.code;
+      $("source-filename").textContent = preset.project?.entryPath ?? FLAVORS[state.flavor].filename;
       syncHighlight();
     });
     return button;
@@ -175,7 +216,16 @@ async function handleRunResult(result, filename) {
     stdout += chunk;
     setOutput(stdout);
   };
-  const uiTarget = { hostId: "ferroui-host", hostElement: $("ferroui-host"), stage: $("ferroui-stage"), onStdout };
+  const uiTarget = {
+    hostId: "ferroui-host",
+    hostElement: $("ferroui-host"),
+    stage: $("ferroui-stage"),
+    onStdout,
+    onSceneFrame: ({ frameCount, opCount, texts }) => {
+      const preview = texts.slice(0, 4).join(" · ");
+      $("ferroui-status").textContent = `Live UI frame #${frameCount} (${opCount} ops): ${preview}`;
+    },
+  };
 
   if (result.mode === "compile") {
     selectTab("tab-wasm");
@@ -188,11 +238,11 @@ async function handleRunResult(result, filename) {
     selectTab("tab-ferroui");
     $("ferroui-status").textContent = "Starting bounded Osprey Web app worker…";
     const info = await runtime.runWebApp(result, uiTarget);
-    if (!stdout) setOutput(info.frames ? `Rendered ${info.frames} osprey_web message(s).` : "(web app started)");
-    $("ferroui-status").textContent = info.hasRenderer
-      ? `FerroUI live (${result.byteLength.toLocaleString()} bytes Wasm${info.hasDispatcher ? ", interactive" : ""}).`
-      : `Received ${info.frames} osprey_web message(s) (${result.byteLength.toLocaleString()} bytes Wasm).`;
-    setMetrics("ok", `compiled ${result.compileMs.toFixed(0)} ms · ${info.hasRenderer ? "FerroUI live" : "web app live"}`);
+    if (!stdout) setOutput(info.frames ? `Rendered ${info.frames} frame(s).` : "(web app started)");
+    if (!info.isSceneApp) {
+      $("ferroui-status").textContent = `Received ${info.frames} osprey_web message(s) (${result.byteLength.toLocaleString()} bytes Wasm).`;
+    }
+    setMetrics("ok", `compiled ${result.compileMs.toFixed(0)} ms · ${info.isSceneApp ? "UI live" : "web app live"}`);
     setBanner("ok", `Compiled and started ${filename} in a bounded browser worker.`);
     return;
   }
@@ -247,6 +297,21 @@ async function boot() {
   $("flavor-dart").addEventListener("click", () => selectFlavor("dart"));
   $("btn-run").addEventListener("click", () => execute("run"));
   $("btn-compile").addEventListener("click", () => execute("compile"));
+  $("btn-open-bundle").addEventListener("click", () => $("bundle-input").click());
+  $("bundle-input").addEventListener("change", async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      applyProjectBundle(JSON.parse(await file.text()), null, file.name);
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      selectTab("tab-output");
+      setOutput(`Could not open ${file.name}: ${msg}`, true);
+      setMetrics("err", "invalid bundle");
+      setBanner("warn", `Invalid project bundle: ${file.name}`);
+    }
+  });
   $("btn-reset").addEventListener("click", () => {
     runtime.stopGuest("Reset to starter example.");
     const initial = FLAVORS[state.flavor].presets[0].code;

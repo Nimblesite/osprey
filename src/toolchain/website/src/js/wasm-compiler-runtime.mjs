@@ -1,9 +1,9 @@
 // Worker RPC and FerroUI / osprey_web browser host lifecycle [WASM-BROWSER-COMPILER].
+import { createSceneHost } from "/js/wasm-scene-host.mjs";
+
 const COMPILER_WORKER_URL = "/js/wasm-compiler-worker.mjs";
 const APP_WORKER_URL = "/js/wasm-app-worker.mjs";
 const FERROUI_HOST_URL = "/wasm/ferroui-host.mjs";
-const FERROUI_ABI_URL = "/wasm/build/ferroui-abi.json";
-const FERROUI_CAPI_URL = "/wasm/build/ferroui-capi.mjs";
 const COMPILER_TIMEOUT_MS = 30_000;
 const APP_EVENT_TIMEOUT_MS = 10_000;
 
@@ -24,8 +24,6 @@ export function createCompilerRuntime() {
   let nextAppId = 1;
   const appPending = new Map();
   let ferroCleanup = null;
-  let abiPromise = null;
-  let capiPromise = null;
 
   function resetCompiler(reason) {
     if (compilerWorker) {
@@ -97,71 +95,33 @@ export function createCompilerRuntime() {
 
   async function loadHost() {
     if (window.__ospreyFerroUiHost) return window.__ospreyFerroUiHost;
-    try {
-      return await import(FERROUI_HOST_URL);
-    } catch {
-      return null;
-    }
+    return import(FERROUI_HOST_URL);
   }
 
-  function loadAbi() {
-    if (!abiPromise) {
-      abiPromise = fetch(FERROUI_ABI_URL)
-        .then((res) => {
-          if (!res.ok) throw new Error(`Could not fetch ${FERROUI_ABI_URL}: HTTP ${res.status}`);
-          return res.json();
-        })
-        .catch((error) => {
-          abiPromise = null;
-          throw error;
-        });
-    }
-    return abiPromise;
-  }
-
-  async function loadCapi(host) {
-    if (window.__ospreyFerroUiRuntime) return window.__ospreyFerroUiRuntime;
-    if (!capiPromise) {
-      capiPromise = import(FERROUI_CAPI_URL)
-        .then(async (mod) => {
-          const init = mod.default ?? mod.createFerroUi ?? mod.initFerroUi;
-          const instance = typeof init === "function" ? await init() : mod;
-          return typeof host.fromEmscripten === "function" && typeof instance.HEAPU8 !== "undefined"
-            ? host.fromEmscripten(instance)
-            : instance;
-        })
-        .catch((error) => {
-          capiPromise = null;
-          throw error;
-        });
-    }
-    return capiPromise;
-  }
-
-  async function runWebApp(result, { hostId, hostElement, stage, onStdout }) {
+  async function runWebApp(result, { hostElement, onStdout, onSceneFrame }) {
     stopGuest("Restarting guest app.");
     hostElement.replaceChildren();
-    const host = await loadHost();
     const dispatch = (message) => callGuest({ type: "dispatch", message });
-    let renderer = null;
-    const create = host && (host.createFerroUiHost ?? host.createWebHost);
-    if (typeof create === "function") {
-      renderer = await create({ hostId, hostElement, stage, dispatch, write: onStdout });
-      trackCleanup(renderer);
-    }
+    const scene = createSceneHost({ hostElement, dispatch, onFrame: onSceneFrame });
+    trackCleanup(scene);
 
-    const frames = [];
+    const messages = [];
+    let frameCount = 0;
     const worker = new Worker(APP_WORKER_URL, { type: "module" });
     appWorker = worker;
     worker.addEventListener("message", (event) => {
       const msg = event.data ?? {};
       if (msg.type === "stdout") return onStdout(msg.text);
+      if (msg.type === "frame") {
+        frameCount += 1;
+        scene.renderFrame(msg.ops, msg.scheduled);
+        return;
+      }
       if (msg.type === "render" || msg.type === "command") {
-        frames.push({ kind: msg.type, message: msg.message });
-        if (renderer && typeof renderer[msg.type] === "function") return renderer[msg.type](msg.message);
+        messages.push({ kind: msg.type, message: msg.message });
         const pre = document.createElement("pre");
         pre.className = "compiler-output";
-        pre.textContent = frames.map((f) => `[${f.kind}] ${f.message}`).join("\n");
+        pre.textContent = messages.map((f) => `[${f.kind}] ${f.message}`).join("\n");
         hostElement.replaceChildren(pre);
         return;
       }
@@ -175,19 +135,25 @@ export function createCompilerRuntime() {
     worker.addEventListener("error", (event) => stopGuest(event.message || "Guest app worker crashed."));
 
     const info = await callGuest({ type: "start", wasm: result.wasm }, [result.wasm.buffer], COMPILER_TIMEOUT_MS);
-    return { hasDispatcher: info.hasDispatcher, frames: frames.length, hasRenderer: Boolean(renderer) };
+    if (info.isSceneApp) {
+      await scene.requestInitialFrame();
+    }
+    return {
+      hasDispatcher: info.hasDispatcher,
+      isSceneApp: info.isSceneApp,
+      frames: frameCount || messages.length,
+      dispatch,
+    };
   }
 
-  async function mountFerroUi(result, { hostId, hostElement, stage, onStdout }) {
+  async function mountFerroUi(result, { hostId, onStdout }) {
     stopGuest("Switching to FerroUI C ABI host.");
-    hostElement.replaceChildren();
     const host = await loadHost();
     const mount = host && (host.mountFerroUi ?? host.default);
     if (typeof mount !== "function") {
       throw new Error("FerroUI host module does not export mountFerroUi(wasm, options).");
     }
-    const [abi, ferro] = await Promise.all([loadAbi(), loadCapi(host)]);
-    const handle = await mount(result.wasm, { hostId, hostElement, stage, ferro, abi, write: onStdout });
+    const handle = await mount(result.wasm, { hostId, write: onStdout });
     trackCleanup(handle);
   }
 

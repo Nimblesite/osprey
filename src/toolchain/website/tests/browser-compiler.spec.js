@@ -119,6 +119,107 @@ test("Osprey ML and Dart compile, run, preserve edits, and report diagnostics in
   expect(problems.failedRequests, "failed requests").toEqual([]);
 });
 
+test("browser compiler compiles and runs interactive ML Web host and real Flosprey Counter (Flutter API) in-browser", async ({ page }) => {
+  test.setTimeout(scaledTimeout(90_000));
+  const problems = await openBrowserCompiler(page);
+
+  // 1. Osprey ML osprey_web live render in bounded guest worker.
+  await page.locator("#presets").getByRole("button", { name: "Web host" }).click();
+  await page.locator("#btn-run").click();
+  await expect(page.locator("#tab-ferroui")).toHaveAttribute("aria-selected", "true", {
+    timeout: scaledTimeout(30_000),
+  });
+  await expect(page.locator("#ferroui-host")).toContainText("[render] ready", {
+    timeout: scaledTimeout(30_000),
+  });
+
+  // 2. Real 30-file Dart Flosprey Counter (Flutter API) compiled in-browser & painted on canvas.
+  await page.locator("#flavor-dart").click();
+  await page.locator("#presets").getByRole("button", { name: "Flosprey Counter" }).click();
+  await expect(page.locator("#source-filename")).toHaveText("examples/flosprey_counter/src/counter_app.dart");
+  await expect(page.locator("#source-code")).toHaveValue(/class CounterApp extends StatefulWidget/);
+  await page.locator("#btn-run").click();
+
+  const canvas = page.locator("#scene-canvas");
+  await expect(canvas).toBeVisible({ timeout: scaledTimeout(60_000) });
+  await expect(canvas).toHaveAttribute("data-scene-text", /Counter \(Osprey Dart\).*\| 0 \|/, {
+    timeout: scaledTimeout(30_000),
+  });
+
+  // Prove the canvas actually painted multiple distinct non-blank Material UI colors.
+  const distinctColors = await canvas.evaluate((el) => {
+    const ctx = el.getContext("2d");
+    const { data } = ctx.getImageData(0, 0, el.width, el.height);
+    const seen = new Set();
+    for (let i = 0; i < data.length; i += 4 * 23) {
+      if (data[i + 3] > 0) seen.add(`${data[i]},${data[i + 1]},${data[i + 2]}`);
+      if (seen.size >= 8) break;
+    }
+    return seen.size;
+  });
+  expect(distinctColors, "painted canvas colors").toBeGreaterThan(3);
+
+  // 3. Tap the FloatingActionButton (+) twice at bottom-right (logicalW - 44, logicalH - 44) -> 0 -> 1 -> 2.
+  const box = await canvas.boundingBox();
+  const logicalW = Number(await canvas.getAttribute("data-logical-width"));
+  const logicalH = Number(await canvas.getAttribute("data-logical-height"));
+  expect(box).toBeTruthy();
+  const fabX = box.x + ((logicalW - 44) / logicalW) * box.width;
+  const fabY = box.y + ((logicalH - 44) / logicalH) * box.height;
+  await page.mouse.click(fabX, fabY);
+  await expect(canvas).toHaveAttribute("data-scene-text", /\| 1 \|/, {
+    timeout: scaledTimeout(15_000),
+  });
+  await page.mouse.click(fabX, fabY);
+  await expect(canvas).toHaveAttribute("data-scene-text", /\| 2 \|/, {
+    timeout: scaledTimeout(15_000),
+  });
+
+  // 4. Edit Dart Counter source live in browser and recompile -> updated title paints on canvas.
+  const edited = (await page.locator("#source-code").inputValue()).replace(
+    "Counter (Osprey Dart)",
+    "Live Browser Counter",
+  );
+  await page.locator("#source-code").fill(edited);
+  await page.locator("#btn-run").click();
+  await expect(canvas).toHaveAttribute("data-scene-text", /Live Browser Counter.*\| 0 \|/, {
+    timeout: scaledTimeout(60_000),
+  });
+
+  expect(problems.pageErrors, "uncaught page errors").toEqual([]);
+  expect(problems.consoleErrors, "console errors").toEqual([]);
+  expect(problems.failedRequests, "failed requests").toEqual([]);
+});
+
+test("Open bundle loads custom [manifest, files] JSON and missing optional preset degrades cleanly", async ({ page }) => {
+  const problems = await openBrowserCompiler(page);
+
+  // 1. Missing optional Counter bundle on default site reports a clean notice without throwing.
+  await page.route("**/wasm/build/flutter-counter.json", (route) => route.fulfill({ status: 404, body: "Not Found" }));
+  await page.locator("#flavor-dart").click();
+  await page.locator("#presets").getByRole("button", { name: "Flosprey Counter" }).click();
+  await expect(page.locator("#banner")).toContainText("use Open bundle…");
+  await expect(page.locator("#output-text")).toContainText("not shipped on this site");
+
+  // 2. Opening a custom [manifest, files] JSON project bundle compiles & runs it in-browser.
+  const manifest = '[project]\nname = "bundle_demo"\nentry = "src/main.dart"\ndefault_namespace = "app"\ndart_sources = ["src/main.dart"]\n';
+  const bundle = JSON.stringify([manifest, [["src/main.dart", "void main() { print('bundle-ok=42'); }\n"]]]);
+  await page.locator("#bundle-input").setInputFiles({
+    name: "custom-bundle.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(bundle, "utf8"),
+  });
+  await expect(page.locator("#source-filename")).toHaveText("src/main.dart");
+  await page.locator("#btn-run").click();
+  await expect(page.locator("#output-text")).toContainText("bundle-ok=42", {
+    timeout: scaledTimeout(30_000),
+  });
+
+  expect(problems.pageErrors, "uncaught page errors").toEqual([]);
+  const unexpectedConsole = problems.consoleErrors.filter((m) => !/status of 404/.test(m));
+  expect(unexpectedConsole, "console errors").toEqual([]);
+});
+
 test("browser compiler controls fit mobile viewport without horizontal overflow @safari", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/wasm/compiler/", { waitUntil: "domcontentloaded" });

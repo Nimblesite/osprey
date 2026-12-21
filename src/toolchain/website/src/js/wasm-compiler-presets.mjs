@@ -68,6 +68,17 @@ export const FLAVORS = {
           "",
         ].join("\n"),
       },
+      {
+        label: "Web host",
+        code: [
+          "extern osprey_web_render (message : string) -> int ![]",
+          "",
+          'osprey_web_dispatch message = osprey_web_render ("event:" + message)',
+          "",
+          'print (osprey_web_render "ready")',
+          "",
+        ].join("\n"),
+      },
     ],
   },
   dart: {
@@ -102,6 +113,12 @@ export const FLAVORS = {
           "}",
           "",
         ].join("\n"),
+      },
+      {
+        label: "Flosprey Counter",
+        description: "Flosprey Counter app using the Flutter API compiled in-browser",
+        bundleUrl: "/wasm/build/flutter-counter.json",
+        entryPath: "examples/flosprey_counter/src/counter_app.dart",
       },
     ],
   },

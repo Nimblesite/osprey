@@ -10,7 +10,7 @@ date: "git Last Modified"
   <div class="container">
     <header class="wasm-intro">
       <h1>Osprey browser compiler</h1>
-      <p>Compile <strong>Osprey ML</strong> (<code>.ospml</code>) and <strong>Dart</strong> (<code>.dart</code>) to WebAssembly right in your browser, inside a Web Worker. No server runs your code. <a href="/wasm/">SQLite demo →</a> · <a href="/docs/flavors/">Syntax flavors →</a></p>
+      <p>Compile <strong>Osprey ML</strong> (<code>.ospml</code>) and <strong>Dart</strong> (<code>.dart</code>, including Flosprey Flutter API apps and FerroUI) to WebAssembly in a Web Worker. No server runs your code. <a href="/wasm/">SQLite demo →</a> · <a href="/docs/flavors/">Syntax flavors →</a></p>
     </header>
 
     <div class="console-bar">
@@ -33,6 +33,8 @@ date: "git Last Modified"
         <div class="console-bar">
           <button type="button" id="btn-run" class="btn btn-primary">Run</button>
           <button type="button" id="btn-compile" class="btn btn-secondary">Compile only</button>
+          <button type="button" id="btn-open-bundle" class="btn btn-secondary">Open bundle…</button>
+          <input type="file" id="bundle-input" class="sr-only" accept=".json,application/json" aria-label="Open project bundle JSON">
           <button type="button" id="btn-reset" class="btn btn-secondary">Reset</button>
           <span class="spacer"></span>
           <span id="compile-metrics" class="console-status">idle</span>
