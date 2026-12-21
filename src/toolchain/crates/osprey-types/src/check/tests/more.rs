@@ -112,13 +112,13 @@ fn runtime_callbacks_use_their_exact_function_types() {
     bad_with(
         "fn wrong(pid: int) -> Unit = print(pid)\n\
          let process = spawnProcess(\"echo no\", wrong)\n",
-        "function arity mismatch",
+        "These two functions take different numbers of parameters:",
     );
     // [BUILTIN-PROCESS-SPAWN-ARGV] Its callback is the fifth parameter.
     bad_with(
         "fn wrong(pid: int) -> Unit = print(pid)\n\
          let process = spawnArgv(\"echo\", [\"no\"], \"\", [], wrong)\n",
-        "function arity mismatch",
+        "These two functions take different numbers of parameters:",
     );
     bad_with(
         "fn wrong(method: string, path: string, headers: string, body: string) = body\n\

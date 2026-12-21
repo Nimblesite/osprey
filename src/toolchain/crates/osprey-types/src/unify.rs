@@ -344,7 +344,7 @@ fn unify_fun(
 ) -> Result<(), TypeError> {
     if p1.len() != p2.len() {
         return Err(TypeError::new(format!(
-            "function arity mismatch: {} vs {} parameters",
+            "These two functions take different numbers of parameters: {} and {}. Pass a function that takes the number of parameters expected here.",
             p1.len(),
             p2.len()
         )));

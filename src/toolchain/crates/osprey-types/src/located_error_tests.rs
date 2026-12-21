@@ -233,3 +233,19 @@ fn constructor_field_errors_say_how_to_fix_them() {
         ["The constructor `P` has no field `c`. Remove `c`, or use one of its fields: `a`, `b`."]
     );
 }
+
+/// Two function types of different arity say so in a sentence, with both
+/// counts and a remedy.
+#[test]
+fn a_function_arity_mismatch_says_how_to_fix_it() {
+    let source =
+        "fn apply(f, x) = f(x)\nfn add(a, b) = satAdd(a, b)\nprint(\"${apply(add, 1)}\")\n";
+    let messages: Vec<String> = typecheck(Flavor::Default, source)
+        .into_iter()
+        .map(|e| e.message)
+        .collect();
+    assert_eq!(
+        messages,
+        ["These two functions take different numbers of parameters: 1 and 2. Pass a function that takes the number of parameters expected here."]
+    );
+}
