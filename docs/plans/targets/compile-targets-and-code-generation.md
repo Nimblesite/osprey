@@ -86,7 +86,7 @@ Contract: [the direct emitter](../../specs/compiler/0022-WebAssemblyTarget.md#di
 
 ## wasm32 rejects (`WASM_UNPORTABLE.txt`) [WASM-TARGET-CAPABILITIES]
 
-- [ ] [#823](https://github.com/Nimblesite/osprey/issues/823): `regressions/basics/loops/tail_call_behind_logic.test.osp` runs to its golden on wasm32 and wasm32-direct under wasmtime's default stack, or is listed with stack depth as its reason.
+- [x] [#823](https://github.com/Nimblesite/osprey/issues/823): `regressions/basics/loops/tail_call_behind_logic.test.osp` runs to its golden on wasm32-direct under `--run`: wasmtime gets 6 MiB of stack, up from 4 MiB (`8b089ba53`).
 
 Tracking issue: #30.
 
