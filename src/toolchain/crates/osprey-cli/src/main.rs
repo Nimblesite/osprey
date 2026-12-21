@@ -54,6 +54,7 @@ mod test_skips;
 #[path = "../../testkit.rs"]
 mod testkit;
 mod toolchain;
+mod verify;
 mod warning_cache;
 mod warnings;
 #[cfg(test)]
@@ -122,6 +123,7 @@ fn run_command() -> ExitCode {
         Some(("test", rest)) => test_cmd::run(rest),
         Some(("hunt", rest)) => hunt::run(rest),
         Some(("math", rest)) => math::run(rest),
+        Some(("verify", rest)) => verify::run(rest),
         _ if args.iter().any(|arg| arg == "--docs") => docs::run(&args),
         _ => run_arguments(&args),
     }

@@ -434,6 +434,7 @@ mod checker_faults;
 mod checker_inputs;
 mod guarded_effects;
 mod markerless;
+mod sibling_facts;
 
 /// A theorem line, an import and a module in a dependent module, written in
 /// syntax only the checker reads ([PROOF-SOURCE-DISCIPLINE]).

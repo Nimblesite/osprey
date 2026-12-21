@@ -125,32 +125,41 @@ fn callers(
         .collect();
     owners
         .into_iter()
-        .try_for_each(|owner| judged(config, registry, runner, &visit.source, owner, &unjudged))
+        .try_for_each(|owner| judged(config, registry, runner, visit, owner, imports, &unjudged))
 }
 
 fn judged(
     config: &ProjectConfig,
     registry: &Registry,
     runner: &dyn CheckerRunner,
-    source: &SourceFile,
+    visit: &Visit,
     owner: &str,
-    imports: &[Import],
+    visible: &[Import],
+    unjudged: &[Import],
 ) -> Result<(), ProjectError> {
     let discipline = registry
         .get(owner)
-        .ok_or_else(|| unknown(&source.path, owner, &source.source))?;
-    let promised = imports
-        .iter()
-        .filter(|import| import.discipline == owner)
-        .cloned()
-        .collect();
-    let request = Request::caller(source, config, promised);
+        .ok_or_else(|| unknown(&visit.source.path, owner, &visit.source.source))?;
+    let request = if visit.discipline == owner {
+        Request::new(&visit.source, config, visible.to_vec())
+    } else {
+        let promised = unjudged
+            .iter()
+            .filter(|import| import.discipline == owner)
+            .cloned()
+            .collect();
+        Request::caller(&visit.source, config, promised)
+    };
     let response = cache::run_cached(config, discipline, runner, &request)
-        .map_err(|message| failure(&source.path, discipline, &message))?;
+        .map_err(|message| failure(&visit.source.path, discipline, &message))?;
     if response.accepted() {
         return Ok(());
     }
-    Err(erase::rejected(source, discipline, &response.diagnostics))
+    Err(erase::rejected(
+        &visit.source,
+        discipline,
+        &response.diagnostics,
+    ))
 }
 
 /// The `signature Name` blocks of a checker's text, each with its name.

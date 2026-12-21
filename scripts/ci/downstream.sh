@@ -39,6 +39,12 @@ for name in "$@"; do
         git -C "$dir" reset --quiet --hard FETCH_HEAD
     fi
     if "$checkout_only"; then
+        # Lay the clone's own locked packages inside target/downstream/<name>
+        # so compiler/LSP tests reading its manifests see every source root
+        # (never touches the osprey checkout itself).
+        if [ -f "$dir/scripts/osprey-packages.sh" ]; then
+            bash "$dir/scripts/osprey-packages.sh"
+        fi
         echo "downstream: $name at main $(git -C "$dir" rev-parse --short HEAD) in $dir"
         continue
     fi
