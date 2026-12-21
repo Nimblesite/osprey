@@ -40,10 +40,13 @@ pub(super) fn compile_assembled(
                     .map(|(source, line)| (source, Position { line, ..p }))
             });
             match mapped {
-                Some((source, local)) => {
-                    super::diagnostic(&source.path.to_string_lossy(), Some(local), message)
-                }
-                None => super::diagnostic(fallback, position, message),
+                Some((source, local)) => super::diagnostic(
+                    &source.path.to_string_lossy(),
+                    &source.source,
+                    Some(local),
+                    message,
+                ),
+                None => super::diagnostic(fallback, "", position, message),
             }
         },
     )

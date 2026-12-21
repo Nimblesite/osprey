@@ -64,7 +64,7 @@ fn compile(runtime: &[u8], path: &str, source: String) -> Result<Vec<u8>, String
     let parsed = osprey_syntax::parse_program_with_flavor(&source, flavor);
     if !parsed.errors.is_empty() {
         return Err(lines(parsed.errors.into_iter().map(|error| {
-            diagnostic(path, Some(error.position), &error.message)
+            diagnostic(path, &source, Some(error.position), &error.message)
         })));
     }
     if osprey_project::needs_assembly(&parsed.program) {
@@ -81,7 +81,7 @@ fn compile(runtime: &[u8], path: &str, source: String) -> Result<Vec<u8>, String
             &parsed.program,
             &parsed.program,
             runtime,
-            |position, message| diagnostic(path, position, message),
+            |position, message| diagnostic(path, &source, position, message),
         )
     }
 }
@@ -139,22 +139,28 @@ fn reject_capabilities(program: &Program) -> Result<(), String> {
     Err(violations.join("\n"))
 }
 
-fn diagnostic(path: &str, position: Option<Position>, message: &str) -> String {
-    match position {
-        Some(position) => format!(
-            "{path}:{}:{}: {message}",
-            position.line,
-            position.column + 1
-        ),
-        None => format!("{path}: {message}"),
-    }
+fn diagnostic(path: &str, source: &str, position: Option<Position>, message: &str) -> String {
+    let Some(pos) = position else {
+        return format!("{path}: {message}");
+    };
+    // Lowering uses out-of-line columns as unique IDs for generated bindings.
+    let line = usize::try_from(pos.line).ok();
+    let text = line.and_then(|n| source.split('\n').nth(n.saturating_sub(1)));
+    let column = usize::try_from(pos.column)
+        .ok()
+        .filter(|&col| text.is_some_and(|s| col <= s.len()));
+    location(path, line, column, message)
 }
 
 fn project_diagnostic(path: &str, error: &ProjectError) -> String {
-    match (error.line, error.column) {
-        (Some(line), Some(column)) => format!("{path}:{line}:{}: {}", column + 1, error.message),
-        (Some(line), None) => format!("{path}:{line}: {}", error.message),
-        (None, _) => format!("{path}: {}", error.message),
+    location(path, error.line, error.column, &error.message)
+}
+
+fn location(path: &str, line: Option<usize>, column: Option<usize>, message: &str) -> String {
+    match (line, column.and_then(|col| col.checked_add(1))) {
+        (Some(line), Some(column)) => format!("{path}:{line}:{column}: {message}"),
+        (Some(line), None) => format!("{path}:{line}: {message}"),
+        (None, _) => format!("{path}: {message}"),
     }
 }
 
