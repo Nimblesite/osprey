@@ -156,8 +156,9 @@ export function createCompilerRuntime() {
     };
   }
 
-  async function mountFerroUi(result, { hostId, onStdout }) {
+  async function mountFerroUi(result, { hostId, hostElement, onStdout }) {
     stopGuest("Switching to FerroUI C ABI host.");
+    hostElement.replaceChildren();
     const host = await loadHost();
     const mount = host && (host.mountFerroUi ?? host.default);
     if (typeof mount !== "function") {

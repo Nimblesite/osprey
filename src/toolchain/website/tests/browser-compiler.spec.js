@@ -193,6 +193,62 @@ test("browser compiler compiles and runs interactive ML Web host and real Flospr
   expect(problems.failedRequests, "failed requests").toEqual([]);
 });
 
+test("Osprey ML FerroUI Counter compiles in-browser and runs interactively on FerroUI WebAssembly in Chromium", async ({ page }) => {
+  test.setTimeout(scaledTimeout(90_000));
+  const problems = await openBrowserCompiler(page);
+
+  await page.locator("#presets").getByRole("button", { name: "FerroUI Counter" }).click();
+  await expect(page.locator("#source-filename")).toHaveText("main.ospml");
+  await expect(page.locator("#source-code")).toHaveValue(/Osprey on FerroUI/);
+
+  await page.locator("#btn-compile").click();
+  await expect(page.locator("#tab-wasm")).toHaveAttribute("aria-selected", "true", {
+    timeout: scaledTimeout(30_000),
+  });
+  await expect(page.locator("#wasm-meta")).toContainText("ferroui.ferro_frame_begin (function)");
+  await expect(page.locator("#wasm-meta")).toContainText("ferroui.ferro_frame_commit (function)");
+  await expect(page.locator("#wasm-meta")).toContainText("osprey_web_dispatch (function)");
+  await expect(page.locator("#wasm-meta")).toContainText("__indirect_function_table (table)");
+
+  const hasFerroUiRuntime = existsSync(path.join(SITE, "wasm/build/ferroui/ferroui_osprey_browser.wasm"));
+  if (hasFerroUiRuntime) {
+    await page.locator("#btn-run").click();
+    await expect(page.locator("#tab-ferroui")).toHaveAttribute("aria-selected", "true", {
+      timeout: scaledTimeout(60_000),
+    });
+    await expect(page.locator("#ferroui-status")).toContainText("FerroUI running", {
+      timeout: scaledTimeout(60_000),
+    });
+    const host = page.locator("#ferroui-host");
+    await expect(host.locator("canvas").first()).toBeVisible({ timeout: scaledTimeout(30_000) });
+
+    // Enable FerroUI's browser accessibility tree (off-screen a11y trigger), then click Add one x2 -> 2 and Reset -> 0.
+    const enableA11y = host.getByRole("button", { name: "Enable accessibility" });
+    await expect(enableA11y).toBeAttached({ timeout: scaledTimeout(15_000) });
+    await enableA11y.evaluate((el) => el.click());
+
+    const addBtn = host.getByRole("button", { name: "Add one" });
+    const resetBtn = host.getByRole("button", { name: "Reset" });
+    await expect(addBtn).toBeAttached({ timeout: scaledTimeout(15_000) });
+    await expect(host).toContainText("Clicked 0 times", { timeout: scaledTimeout(15_000) });
+    const clickCenter = async (locator) => {
+      const box = await locator.boundingBox();
+      expect(box, "FerroUI control bounding box").toBeTruthy();
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    };
+    await clickCenter(addBtn);
+    await expect(host).toContainText("Clicked 1 times", { timeout: scaledTimeout(15_000) });
+    await clickCenter(addBtn);
+    await expect(host).toContainText("Clicked 2 times", { timeout: scaledTimeout(15_000) });
+    await clickCenter(resetBtn);
+    await expect(host).toContainText("Clicked 0 times", { timeout: scaledTimeout(15_000) });
+  }
+
+  expect(problems.pageErrors, "uncaught page errors").toEqual([]);
+  expect(problems.consoleErrors, "console errors").toEqual([]);
+  expect(problems.failedRequests, "failed requests").toEqual([]);
+});
+
 test("Osprey ML compiles against FerroUI C ABI and calls live FerroUI WebAssembly in Chromium", async ({ page }) => {
   test.setTimeout(scaledTimeout(90_000));
   const problems = await openBrowserCompiler(page);

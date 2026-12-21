@@ -74,6 +74,12 @@ export const FLAVORS = {
         ].join("\n"),
       },
       {
+        label: "FerroUI Counter",
+        description: "Interactive @osprey/ferroui counter compiled in-browser and rendered by FerroUI WebAssembly",
+        bundleUrl: "/wasm/build/ferroui-counter.json",
+        entryPath: "main.ospml",
+      },
+      {
         label: "FerroUI (C ABI)",
         description: "Calls FerroUI's browser C ABI WebAssembly library directly from Osprey ML",
         code: [
