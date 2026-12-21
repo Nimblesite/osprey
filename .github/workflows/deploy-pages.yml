@@ -144,7 +144,11 @@ jobs:
         working-directory: ./src/toolchain/website
         run: npm ci
 
+      - uses: ./.github/actions/flosprey-counter
+
       - name: Build runtimes and website WebAssembly demo
+        env:
+          FLOSPREY_WEBSITE_ROOT: ${{ github.workspace }}/target/ci-inputs/flosprey
         run: |
           set -euo pipefail
           if [ "${OSPREY_PREBUILT:-}" != "1" ]; then make _runtime; fi

@@ -1,10 +1,23 @@
 // Live acceptance test using the Dart Counter and the Flosprey port of Flutter.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { extname, join, relative, resolve } from 'node:path';
 import { compileProject } from '../../src/osprey/examples/wasm/browser-compiler.mjs';
 import { runModule } from '../../src/osprey/examples/wasm/wasi-shim.mjs';
+
+// Keep the upstream licenses with the editable sources when the JSON is saved or shared.
+async function notices(checkout, brand) {
+  const paths = ['LICENSE'];
+  for (const name of [brand, 'material_color_utilities']) {
+    const base = 'src/osprey/packages/' + name;
+    const licenses = base + '/LICENSES';
+    paths.push(base + '/LICENSE', base + '/NOTICE.md');
+    for (const file of (await readdir(join(checkout, licenses))).sort()) paths.push(licenses + '/' + file);
+  }
+  const sections = await Promise.all(paths.map(async path => path + '\n' + await readFile(join(checkout, path), 'utf8')));
+  return ['https://github.com/Nimblesite/flosprey', ...sections].join('\n').replace(/^/gm, '# ');
+}
 
 async function counterProject(checkout) {
   const root = resolve(checkout, 'src/osprey');
@@ -28,7 +41,7 @@ allow_wildcard_imports = true
 [analysis]
 diagnostics = false
 `;
-  return [manifest, files];
+  return [manifest + await notices(checkout, brand) + "\n", files];
 }
 
 async function counterGuest(wasm) {
