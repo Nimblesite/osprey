@@ -8,5 +8,5 @@
 30:0: `int` is not a record, so it has no field `x`. Read `x` from a record value instead.
 32:0: `Shape` is not a record, so it has no field `r`. Read `r` from a record value instead.
 33:0: record update assigns field `x` more than once
-34:0: constructor `Point` assigns field `x` more than once
+34:0: The constructor `Point` assigns field `x` more than once. Keep one assignment of `x`.
 36:0: The record type `{ v: int }` has no field `w`. Use one of its declared fields, or add `w` to the type.
