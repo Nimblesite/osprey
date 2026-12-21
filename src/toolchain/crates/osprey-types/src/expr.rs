@@ -224,7 +224,7 @@ impl Checker {
         }
         let result = self.ctx.fresh();
         self.record_field_relation(
-            crate::fields::obligation_name(&self.site, field),
+            crate::fields::obligation_name(&self.site, field, self.expr_position),
             receiver,
             &result,
         );
@@ -239,7 +239,7 @@ impl Checker {
             return;
         }
         self.record_field_relation(
-            crate::fields::write_obligation_name(&self.site, field),
+            crate::fields::write_obligation_name(&self.site, field, self.expr_position),
             receiver,
             value,
         );

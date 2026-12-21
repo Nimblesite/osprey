@@ -123,6 +123,27 @@ const CASES: &[Case] = &[
         "The record type `Point` has no field `z`",
         4,
     ),
+    // A field read whose receiver only the end-of-program fallback types
+    // ([TYPE-FIELD-ACCESS-NON-RECORD]) is checked after every statement: its
+    // error names the line of the read (#455).
+    (
+        Flavor::Default,
+        "type P = { k: string, t: string }\nfn find(items, matches) = listGet(filterList(items, matches), 0)\nlet a = 1\nfn held(writes, key) = match find(writes, fn(write) => write.k == key) {\n    Success { value } => value.t\n    Error(_) => \"h\"\n}\nprint(\"${held([], 7)} ${held([P { k: \"b\", t: \"p\" }], \"b\")}\")\n",
+        "The types `int` and `string` do not match",
+        4,
+    ),
+    (
+        Flavor::Default,
+        "type P = { k: string, t: string }\nfn find(items, matches) = listGet(filterList(items, matches), 0)\nlet a = 1\nlet b = 2\nfn held(writes, key) = match find(writes, fn(write) => write.k == key) {\n    Success { value } => value.zzt\n    Error(_) => \"h\"\n}\nprint(\"${held([], \"b\")}\")\n",
+        "The record type `P` has no field `zzt`",
+        6,
+    ),
+    (
+        Flavor::Ml,
+        "type P =\n    k : string\n    t : string\n\nfind (items, matches) = listGet (filterList (items, matches)) 0\n\nheld (writes, key) = match find (writes, \\w => w.k == key)\n    Success v => v.t\n    Error _ => \"h\"\n\nprint \"${held ([], 7)} ${held ([P(k = \"b\", t = \"p\")], \"b\")}\"\n",
+        "The types `int` and `string` do not match",
+        7,
+    ),
     (
         Flavor::Ml,
         "a = 1\nf x = match x\n    1 => 1\n\nr = f 1\n",

@@ -1,0 +1,12 @@
+// [TYPE-ERROR-LOCATED] (#455) A field read whose receiver only the end-of-program
+// fallback types still names the line of the read when its field has the wrong type.
+type P = { k: string, t: string }
+
+fn find(items, matches) = listGet(filterList(items, matches), 0)
+
+fn held(writes, key) = match find(writes, fn(write) => write.k == key) {
+    Success { value } => value.t
+    Error(_) => "h:${key}"
+}
+
+print("${held([], 7)} ${held([P { k: "b", t: "p" }], "b")}")
