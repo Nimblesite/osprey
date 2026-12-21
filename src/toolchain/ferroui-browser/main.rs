@@ -41,6 +41,9 @@ pub fn osprey_ferroui_alloc(size: u32) -> u32 {
 /// Frees what `osprey_ferroui_alloc(size)` returned, once.
 #[wasm_bindgen]
 pub fn osprey_ferroui_free(at: u32, size: u32) {
+    if at == 0 {
+        return;
+    }
     if let Ok(layout) = Layout::from_size_align(size.max(1) as usize, 1) {
         unsafe { dealloc(at as *mut u8, layout) };
     }

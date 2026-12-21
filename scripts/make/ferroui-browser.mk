@@ -1,10 +1,5 @@
 # FerroUI's C library in a web page [FERROUI-WASM], included by the Makefile.
-
-## ferroui-browser: [FERROUI-WASM] FerroUI's C library as a browser module that exports every function of
-##                  ferroui.h, for src/osprey/examples/wasm/ferroui-host.mjs, built from FerroUI's source at
-##                  scripts/ferroui-capi-version with FerroUI's own browser tools (Emscripten, wasm-bindgen), all kept
-##                  in FERROUI_BROWSER_HOME. Writes src/osprey/examples/wasm/build/ferroui/ and the ABI table beside it.
-.PHONY: ferroui-browser _ferroui-browser-source
+.PHONY: _ferroui-browser _ferroui-browser-source
 FERROUI_BROWSER_HOME ?= $(HOME)/.cache/osprey/ferroui-browser
 FERROUI_BROWSER_SRC ?= $(FERROUI_BROWSER_HOME)/src
 FERROUI_BROWSER_TOOLS ?= $(FERROUI_BROWSER_HOME)/tools
@@ -22,7 +17,7 @@ _ferroui-browser-source:
 	# Only as a Rust dependency: Skia for the browser cannot be linked into the shared library the crate also names.
 	perl -pi -e 's/^crate-type = .*/crate-type = ["rlib"]/' $(FERROUI_BROWSER_SRC)/src/FerroUI.CApi/Cargo.toml
 
-ferroui-browser: _ferroui-browser-source
+_ferroui-browser: _ferroui-browser-source
 	test -f $(FERROUI_BROWSER_TOOLS)/env.sh || bash $(FERROUI_BROWSER_SRC)/scripts/browser/setup.sh $(FERROUI_BROWSER_TOOLS)
 	sed -e "s|@HERE@|$(FERROUI_BROWSER_HERE)|g" -e "s|@FERROUI@|$(FERROUI_BROWSER_SRC)|g" $(FERROUI_BROWSER_HERE)/Cargo.toml.in > $(FERROUI_BROWSER_CRATE)/Cargo.toml
 	printf '%s\n' '<!doctype html><html><head><title>FerroUI</title>' '</head><body></body></html>' > $(FERROUI_BROWSER_CRATE)/wwwroot/index.html

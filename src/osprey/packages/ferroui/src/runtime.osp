@@ -149,7 +149,7 @@ type Seek<M> = SeekNext { seekTag: int } | SeekFound { seekMessage: M }
 // The value of the event being dispatched as text (the text of a text box for TextChanged).
 fn eventText() = "${ferro_frame_event_text()}"
 
-fn seekAttrs<M>(attrs: List<Attr<M>>, target: int, tag: int) -> Seek<M> = match attrs {
+fn seekAttrs<M>(attrs, target, tag) -> Seek<M> = match attrs {
     [] => SeekNext { seekTag: tag }
     [first, ...rest] => match first {
         AttrOn { attrOnEvent: _, attrOnMessage } =>
@@ -160,13 +160,13 @@ fn seekAttrs<M>(attrs: List<Attr<M>>, target: int, tag: int) -> Seek<M> = match 
     }
 }
 
-fn seekElement<M>(element: Element<M>, target: int, tag: int) -> Seek<M> =
+fn seekElement<M>(element: Element<M>, target, tag) =
     match seekAttrs(attrs: element.elementAttrs, target: target, tag: tag) {
         SeekFound { seekMessage } => SeekFound { seekMessage: seekMessage }
         SeekNext { seekTag } => seekChildren(children: element.elementChildren, target: target, tag: seekTag)
     }
 
-fn seekChildren<M>(children: List<Element<M>>, target: int, tag: int) -> Seek<M> = match children {
+fn seekChildren<M>(children: List<Element<M>>, target, tag) -> Seek<M> = match children {
     [] => SeekNext { seekTag: tag }
     [first, ...rest] => match seekElement(element: first, target: target, tag: tag) {
         SeekFound { seekMessage } => SeekFound { seekMessage: seekMessage }

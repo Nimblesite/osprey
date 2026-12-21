@@ -168,9 +168,15 @@ fmt: $(EXT_NODE_DEPS)
 	cd $(EXT_DIR) && npx prettier$(if $(CHECK), --check, --write) .
 
 ## media: Copy the published videos, posters and captions from the Videos checkout (../Videos, or VIDEOS_DIR=<path>) into their paths here, then commit them; prints "media: copied N files".
-.PHONY: media
+.PHONY: media ferroui-browser
 media:
 	@scripts/media/copy.sh
+
+## ferroui-browser: [FERROUI-WASM] FerroUI's C library as a browser module that exports every function of
+##                  ferroui.h, for src/osprey/examples/wasm/ferroui-host.mjs, built from FerroUI's source at
+##                  scripts/ferroui-capi-version with FerroUI's own browser tools (Emscripten, wasm-bindgen), all kept
+##                  in FERROUI_BROWSER_HOME. Writes src/osprey/examples/wasm/build/ferroui/ and the ABI table beside it.
+ferroui-browser: _ferroui-browser
 
 ## website: Clean, build and serve the website at http://localhost:8080 (WEBSITE_PORT=<n> to change; Ctrl-C stops it).
 WEBSITE_PORT ?= 8080
