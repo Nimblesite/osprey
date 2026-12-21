@@ -98,6 +98,7 @@ pub(super) fn parse_annotations(
             annotations: &mut annotations,
             source,
             expression_depth: 0,
+            synth_seq: 0,
         };
         parser.program()
     };
@@ -161,9 +162,17 @@ pub(super) struct Parser<'t> {
     annotations: &'t mut Vec<crate::AnnotationEdit>,
     source: &'t str,
     expression_depth: usize,
+    synth_seq: usize,
 }
 
 impl Parser<'_> {
+    /// Next monotonic synthetic binder id so lowered ASTs do not depend on
+    /// source line or column numbers across formatting.
+    pub(super) fn next_synth(&mut self) -> usize {
+        let id = self.synth_seq;
+        self.synth_seq += 1;
+        id
+    }
     /// Consume the separator between elements of a comma-separated list,
     /// answering whether another element follows. A trailing comma before
     /// `close` ends the list rather than demanding an element after it, so
