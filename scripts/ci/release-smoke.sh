@@ -6,7 +6,7 @@
 # brew      macOS: `brew install nimblesite/tap/osprey`, then run both flavors
 # tarball   Linux: the GitHub Release archive, checksum-verified, then run both flavors
 # endpoints Marketplace (every platform validated) + Open VSX serve <version>; the website lists v<version>;
-#           the web compiler reports and runs this exact compiler
+#           the published Wasm compiler and runtime match this release and run ML and Dart
 # Scoop (Windows) is release-smoke.ps1. Each check retries until
 # SMOKE_PROPAGATION_MINUTES (default 30) pass, for CDN and index propagation.
 set -euo pipefail
@@ -104,6 +104,10 @@ site_lists_release() {
   grep -qE "v${VERSION//./\\.}([^0-9]|$)" <<< "$page"
 }
 
+browser_runs_release() {
+  node "$(dirname "$0")/browser-release.mjs" "$VERSION" "$COMMIT"
+}
+
 smoke_endpoints() {
   local dir status=0 idx=0
   local pids=() logs=()
@@ -112,7 +116,8 @@ smoke_endpoints() {
   for spec in \
     "marketplace_serves|VS Code Marketplace serves nimblesite.osprey $VERSION" \
     "openvsx_serves|Open VSX serves nimblesite.osprey $VERSION" \
-    "site_lists_release|https://www.ospreylang.dev/docs/releases/ lists v$VERSION"; do
+    "site_lists_release|https://www.ospreylang.dev/docs/releases/ lists v$VERSION" \
+    "browser_runs_release|Playground runs ML and Dart with v$VERSION commit $SHORT"; do
     local fn=${spec%%|*} label=${spec#*|} log="$dir/$idx.log"
     idx=$((idx + 1))
     logs+=("$log")

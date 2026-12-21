@@ -29,10 +29,15 @@ function smoke(channels) {
     const serve = {
       marketplace: marketplace(),
       openvsx: '200',
+      browser: '0',
       site: `<h2>v${VERSION}</h2>\n${PADDING}`,
       ...channels,
     };
     for (const [name, body] of Object.entries(serve)) fs.writeFileSync(path.join(dir, name), body);
+    fs.writeFileSync(path.join(dir, 'node'), `#!/usr/bin/env bash
+[[ "$1" == */browser-release.mjs && "$2" == "${VERSION}" && "$3" == "${COMMIT}" ]] || exit 2
+exit "$(cat "${dir}/browser")"
+`, { mode: 0o755 });
     fs.writeFileSync(path.join(dir, 'curl'), `#!/usr/bin/env bash
 case "$*" in
   *marketplace.visualstudio.com*) exec cat "${dir}/marketplace" ;;
@@ -53,13 +58,14 @@ test('a long releases page that lists the version passes, wherever the version s
   for (const site of [`<h2>v${VERSION}</h2>\n${PADDING}`, `${PADDING}<h2>v${VERSION}</h2>\n`, `<h2>v${VERSION}</h2>`]) {
     const { status, out } = smoke({ site });
     assert.equal(status, 0, out);
-    assert.equal(out.match(/^ok: /gm).length, 3, out);
+    assert.equal(out.match(/^ok: /gm).length, 4, out);
     assert.match(out, /ok: https:\/\/www\.ospreylang\.dev\/docs\/releases\/ lists v9\.8\.7/);
   }
 });
 
 test('each channel that does not serve the release fails the smoke by name', () => {
   for (const [channels, named] of [
+    [{ browser: '1' }, /::error.*Playground runs ML and Dart/],
     [{ site: PADDING }, /::error.*docs\/releases\/ lists v9\.8\.7/],
     [{ site: `<h2>v${VERSION}1</h2>\n` }, /::error.*docs\/releases\/ lists v9\.8\.7/],
     [{ site: '<h2>v9x8x7</h2>\n' }, /::error.*docs\/releases\/ lists v9\.8\.7/],
@@ -81,20 +87,24 @@ test('each channel that does not serve the release fails the smoke by name', () 
 test('endpoint checks run in parallel so independent channel waits overlap', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'osprey-release-smoke-par-'));
   try {
-    // Deterministic 3-way barrier: each channel marks itself started and waits
-    // until all three channels have entered curl simultaneously. Serial execution
+    fs.writeFileSync(path.join(dir, 'node'), `#!/usr/bin/env bash
+exec curl browser-release
+`, { mode: 0o755 });
+    // Deterministic 4-way barrier: each channel marks itself started and waits
+    // until all four channels have started simultaneously. Serial execution
     // blocks on channel 1 and exits 99; parallel execution unblocks immediately.
     fs.writeFileSync(path.join(dir, 'curl'), `#!/usr/bin/env bash
 barrier() {
   touch "${dir}/seen-$1"
   for _ in $(seq 1 200); do
-    [ -f "${dir}/seen-marketplace" ] && [ -f "${dir}/seen-openvsx" ] && [ -f "${dir}/seen-site" ] && return 0
+    [ -f "${dir}/seen-marketplace" ] && [ -f "${dir}/seen-openvsx" ] && [ -f "${dir}/seen-site" ] && [ -f "${dir}/seen-browser" ] && return 0
     sleep 0.05
   done
-  echo "barrier timeout waiting for all 3 channels (at $1)" >&2
+  echo "barrier timeout waiting for all 4 channels (at $1)" >&2
   exit 99
 }
 case "$*" in
+  browser-release) barrier browser ;;
   *marketplace.visualstudio.com*) barrier marketplace && printf '%s' '${marketplace()}' ;;
   *open-vsx.org*) barrier openvsx && printf '200' ;;
   *docs/releases/*) barrier site && printf '<h2>v${VERSION}</h2>\\n' ;;
@@ -104,7 +114,7 @@ esac
     const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, SMOKE_PROPAGATION_MINUTES: '0', SMOKE_POLL_SECONDS: '1' };
     const run = spawnSync('bash', [SCRIPT, 'endpoints', VERSION, COMMIT], { env, encoding: 'utf8', timeout: 30_000 });
     assert.equal(run.status, 0, run.stdout + run.stderr);
-    assert.equal((run.stdout + run.stderr).match(/^ok: /gm).length, 3);
+    assert.equal((run.stdout + run.stderr).match(/^ok: /gm).length, 4);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
