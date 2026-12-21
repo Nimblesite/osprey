@@ -191,6 +191,29 @@ test("browser compiler compiles and runs interactive ML Web host and real Flospr
   expect(problems.failedRequests, "failed requests").toEqual([]);
 });
 
+test("Osprey ML compiles against FerroUI C ABI and calls live FerroUI WebAssembly in Chromium", async ({ page }) => {
+  test.setTimeout(scaledTimeout(90_000));
+  const problems = await openBrowserCompiler(page);
+
+  await page.locator("#presets").getByRole("button", { name: "FerroUI (C ABI)" }).click();
+  await page.locator("#btn-run").click();
+
+  await expect(page.locator("#tab-ferroui")).toHaveAttribute("aria-selected", "true", {
+    timeout: scaledTimeout(60_000),
+  });
+  await expect(page.locator("#ferroui-status")).toContainText("FerroUI running", {
+    timeout: scaledTimeout(60_000),
+  });
+  await expect(page.locator("#wasm-meta")).toContainText("ferroui.ferro_abi_version (function)");
+  await expect(page.locator("#wasm-meta")).toContainText("ferroui.ferro_api_fingerprint (function)");
+  await page.locator("#tab-output").click();
+  await expect(page.locator("#output-text")).toContainText("abi=1 fingerprint=-899287299476857910");
+
+  expect(problems.pageErrors, "uncaught page errors").toEqual([]);
+  expect(problems.consoleErrors, "console errors").toEqual([]);
+  expect(problems.failedRequests, "failed requests").toEqual([]);
+});
+
 test("Open bundle loads custom [manifest, files] JSON and missing optional preset degrades cleanly", async ({ page }) => {
   const problems = await openBrowserCompiler(page);
 

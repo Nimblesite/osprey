@@ -21,6 +21,8 @@ function readCString(memory, ptr) {
   return decoder.decode(bytes.subarray(ptr, end));
 }
 
+const formatMetrics = (w, a, d) => `${Math.round(w * 1000)}\t${Math.round(a * 1000)}\t${Math.round(d * 1000)}`;
+
 function measureTextLine(line) {
   const parts = line.split("\t");
   const weight = Number(parts[2]) || 400;
@@ -31,16 +33,13 @@ function measureTextLine(line) {
     measureCtx = new OffscreenCanvas(1, 1).getContext("2d");
   }
   if (!measureCtx) {
-    const width = Math.max(0, text.length * size * 0.56 + spacing * text.length);
-    return `${Math.round(width * 1000)}\t${Math.round(size * 880)}\t${Math.round(size * 240)}`;
+    return formatMetrics(Math.max(0, text.length * size * 0.56 + spacing * text.length), size * 0.88, size * 0.24);
   }
   measureCtx.font = `${weight} ${size}px system-ui, -apple-system, sans-serif`;
   const bar = measureCtx.measureText("|");
   const full = measureCtx.measureText(`${text}|`);
   const width = Math.max(0, full.width - bar.width) + spacing * [...text].length;
-  const ascent = full.fontBoundingBoxAscent || size * 0.88;
-  const descent = full.fontBoundingBoxDescent || size * 0.24;
-  return `${Math.round(width * 1000)}\t${Math.round(ascent * 1000)}\t${Math.round(descent * 1000)}`;
+  return formatMetrics(width, full.fontBoundingBoxAscent || size * 0.88, full.fontBoundingBoxDescent || size * 0.24);
 }
 
 function makeSceneWasi(getMemory, getMeasure, onStdout) {

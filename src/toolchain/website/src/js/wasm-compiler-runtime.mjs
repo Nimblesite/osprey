@@ -15,6 +15,18 @@ function rejectAll(map, reason) {
   map.clear();
 }
 
+function sendRpc(worker, pending, id, payload, transfer, timeoutMs, onTimeout) {
+  const { promise, resolve, reject } = Promise.withResolvers();
+  const timer = setTimeout(() => {
+    pending.delete(id);
+    onTimeout();
+    reject(new Error(`Timed out after ${timeoutMs / 1000}s.`));
+  }, timeoutMs);
+  pending.set(id, { resolve, reject, timer });
+  worker.postMessage({ id, ...payload }, transfer);
+  return promise;
+}
+
 export function createCompilerRuntime() {
   let compilerWorker = null;
   let nextCompilerId = 1;
@@ -50,16 +62,15 @@ export function createCompilerRuntime() {
       });
       compilerWorker = worker;
     }
-    const id = nextCompilerId++;
-    const { promise, resolve, reject } = Promise.withResolvers();
-    const timer = setTimeout(() => {
-      compilerPending.delete(id);
-      resetCompiler(`Timed out after ${COMPILER_TIMEOUT_MS / 1000}s; worker restarted.`);
-      reject(new Error(`Execution timed out after ${COMPILER_TIMEOUT_MS / 1000}s.`));
-    }, COMPILER_TIMEOUT_MS);
-    compilerPending.set(id, { resolve, reject, timer });
-    compilerWorker.postMessage({ id, ...payload });
-    return promise;
+    return sendRpc(
+      compilerWorker,
+      compilerPending,
+      nextCompilerId++,
+      payload,
+      [],
+      COMPILER_TIMEOUT_MS,
+      () => resetCompiler(`Timed out after ${COMPILER_TIMEOUT_MS / 1000}s; worker restarted.`),
+    );
   }
 
   function stopGuest(reason = "Guest session ended.") {
@@ -81,16 +92,15 @@ export function createCompilerRuntime() {
 
   function callGuest(payload, transfer = [], timeoutMs = APP_EVENT_TIMEOUT_MS) {
     if (!appWorker) return Promise.reject(new Error("No guest app worker is running."));
-    const id = nextAppId++;
-    const { promise, resolve, reject } = Promise.withResolvers();
-    const timer = setTimeout(() => {
-      appPending.delete(id);
-      stopGuest(`Guest app timed out after ${timeoutMs / 1000}s.`);
-      reject(new Error(`Guest app timed out after ${timeoutMs / 1000}s.`));
-    }, timeoutMs);
-    appPending.set(id, { resolve, reject, timer });
-    appWorker.postMessage({ id, ...payload }, transfer);
-    return promise;
+    return sendRpc(
+      appWorker,
+      appPending,
+      nextAppId++,
+      payload,
+      transfer,
+      timeoutMs,
+      () => stopGuest(`Guest app timed out after ${timeoutMs / 1000}s.`),
+    );
   }
 
   async function loadHost() {

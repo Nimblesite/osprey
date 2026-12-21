@@ -14,10 +14,7 @@ export const ospreyMlGrammar = {
 };
 
 export const dartGrammar = {
-  comment: [
-    { pattern: /(^|[^\\])\/\*[\s\S]*?(?:\*\/|$)/, lookbehind: true },
-    { pattern: /(^|[^\\:])\/\/.*/, lookbehind: true },
-  ],
+  ...ospreyGrammar,
   string: {
     pattern: /r?(?:'''[\s\S]*?'''|"""[\s\S]*?"""|'(?:\\.|[^'\\\r\n])*'|"(?:\\.|[^"\\\r\n])*")/,
     greedy: true,
@@ -25,10 +22,7 @@ export const dartGrammar = {
   keyword:
     /\b(?:abstract|as|assert|async|await|break|case|catch|class|const|continue|default|do|else|enum|extends|extension|external|factory|false|final|finally|for|if|implements|import|in|is|late|mixin|new|null|on|operator|part|required|rethrow|return|sealed|set|show|static|super|switch|this|throw|true|try|typedef|var|void|when|while|with|yield)\b/,
   type: /\b(?:int|double|num|bool|String|List|Map|Set|Object|Future|dynamic)\b/,
-  function: /\b[a-zA-Z_][a-zA-Z0-9_]*(?=\s*\()/,
-  number: /\b(?:0x[\da-f]+|\d*\.?\d+)\b/i,
   operator: /=>|\?\?=|\?\?|\?\.|==|!=|<=|>=|&&|\|\||[+\-*/%<>!=]/,
-  punctuation: /[{}[\];(),.:]/,
 };
 
 export const FLAVORS = {
@@ -76,6 +70,17 @@ export const FLAVORS = {
           'osprey_web_dispatch message = osprey_web_render ("event:" + message)',
           "",
           'print (osprey_web_render "ready")',
+          "",
+        ].join("\n"),
+      },
+      {
+        label: "FerroUI (C ABI)",
+        description: "Calls FerroUI's browser C ABI WebAssembly library directly from Osprey ML",
+        code: [
+          "extern ferro_abi_version -> int32 ![]",
+          "extern ferro_api_fingerprint -> int ![]",
+          "",
+          'print "abi=${toInt (ferro_abi_version ())} fingerprint=${ferro_api_fingerprint ()}"',
           "",
         ].join("\n"),
       },

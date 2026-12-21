@@ -22,54 +22,46 @@ const state = {
   busy: false,
 };
 
-const esc = (text) =>
-  String(text).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
-
-function loadScript(src) {
-  return new Promise((resolve, reject) => {
-    if (document.querySelector(`script[src="${src}"]`)) return resolve();
-    const script = document.createElement("script");
-    script.src = src;
-    script.onload = resolve;
-    script.onerror = () => reject(new Error(`Could not load ${src}`));
-    document.head.appendChild(script);
-  });
-}
-
 async function initPrism() {
-  try {
-    await loadScript(PRISM_CORE);
+  if (document.querySelector(`script[src="${PRISM_CORE}"]`)) return;
+  const { promise, resolve, reject } = Promise.withResolvers();
+  const script = Object.assign(document.createElement("script"), { src: PRISM_CORE, onload: resolve, onerror: reject });
+  document.head.appendChild(script);
+  await promise.then(() => {
     window.Prism.languages["osprey-ml"] = ospreyMlGrammar;
     window.Prism.languages.dart = dartGrammar;
-  } catch {
-    // Plain text fallback keeps editing usable if syntax highlighting fails.
-  }
+  }).catch(() => {});
 }
 
 function syncHighlight() {
-  const editor = $("source-code");
+  const { value } = $("source-code");
   const lang = FLAVORS[state.flavor].prismLang;
-  const P = window.Prism;
-  const html = P && P.languages[lang] ? P.highlight(editor.value, P.languages[lang], lang) : esc(editor.value);
-  $("source-hl").innerHTML = `${html}\n`;
+  const grammar = window.Prism?.languages?.[lang];
+  const target = $("source-hl");
+  if (grammar) target.innerHTML = `${window.Prism.highlight(value, grammar, lang)}\n`;
+  else target.textContent = `${value}\n`;
 }
 
-function setBanner(kind, text) {
-  const banner = $("banner");
-  banner.className = kind ? `banner banner-slim ${kind}` : "banner banner-slim";
-  banner.textContent = text;
-}
-
-function setMetrics(kind, text) {
-  const el = $("compile-metrics");
-  el.className = kind ? `console-status ${kind}` : "console-status";
+function setStatus(id, baseClass, kind, text) {
+  const el = $(id);
+  el.className = kind ? `${baseClass} ${kind}` : baseClass;
   el.textContent = text;
 }
+
+const setBanner = (kind, text) => setStatus("banner", "banner banner-slim", kind, text);
+const setMetrics = (kind, text) => setStatus("compile-metrics", "console-status", kind, text);
 
 function setOutput(text, isError = false) {
   const el = $("output-text");
   el.className = isError ? "compiler-output is-err" : "compiler-output";
   el.textContent = text;
+}
+
+function showFailure(outputText, metricLabel, bannerText, isError = true) {
+  selectTab("tab-output");
+  setOutput(outputText, isError);
+  setMetrics(isError ? "err" : "", metricLabel);
+  setBanner("warn", bannerText);
 }
 
 function setBusy(busy) {
@@ -170,19 +162,13 @@ function renderPresets() {
           const res = await fetch(preset.bundleUrl);
           if (!res.ok) {
             const note = `Optional bundle ${preset.bundleUrl} is not shipped on this site (HTTP ${res.status}). Use Open bundle… to load a [manifest, files] project JSON.`;
-            selectTab("tab-output");
-            setOutput(note, false);
-            setMetrics("", "bundle absent");
-            setBanner("warn", `${preset.label} bundle is not installed here — use Open bundle… to load a project JSON.`);
+            showFailure(note, "bundle absent", `${preset.label} bundle is not installed here — use Open bundle… to load a project JSON.`, false);
             return;
           }
           applyProjectBundle(await res.json(), preset.entryPath, preset.description || preset.label);
         } catch (error) {
           const msg = error instanceof Error ? error.message : String(error);
-          selectTab("tab-output");
-          setOutput(`Could not load ${preset.label} bundle: ${msg}`, true);
-          setMetrics("err", "bundle error");
-          setBanner("warn", `Could not load ${preset.label} bundle.`);
+          showFailure(`Could not load ${preset.label} bundle: ${msg}`, "bundle error", `Could not load ${preset.label} bundle.`);
         }
         return;
       }
@@ -293,11 +279,15 @@ async function boot() {
   $("source-code").value = state.buffers[state.flavor];
   $("source-filename").textContent = FLAVORS[state.flavor].filename;
 
-  $("flavor-ml").addEventListener("click", () => selectFlavor("ml"));
-  $("flavor-dart").addEventListener("click", () => selectFlavor("dart"));
-  $("btn-run").addEventListener("click", () => execute("run"));
-  $("btn-compile").addEventListener("click", () => execute("compile"));
-  $("btn-open-bundle").addEventListener("click", () => $("bundle-input").click());
+  for (const [id, fn] of [
+    ["flavor-ml", () => selectFlavor("ml")],
+    ["flavor-dart", () => selectFlavor("dart")],
+    ["btn-run", () => execute("run")],
+    ["btn-compile", () => execute("compile")],
+    ["btn-open-bundle", () => $("bundle-input").click()],
+  ]) {
+    $(id).addEventListener("click", fn);
+  }
   $("bundle-input").addEventListener("change", async (event) => {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -306,10 +296,7 @@ async function boot() {
       applyProjectBundle(JSON.parse(await file.text()), null, file.name);
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
-      selectTab("tab-output");
-      setOutput(`Could not open ${file.name}: ${msg}`, true);
-      setMetrics("err", "invalid bundle");
-      setBanner("warn", `Invalid project bundle: ${file.name}`);
+      showFailure(`Could not open ${file.name}: ${msg}`, "invalid bundle", `Invalid project bundle: ${file.name}`);
     }
   });
   $("btn-reset").addEventListener("click", () => {
@@ -325,15 +312,12 @@ async function boot() {
   });
 
   const editor = $("source-code");
+  const mirror = $("source-hl").parentElement;
   editor.addEventListener("input", () => {
     state.buffers[state.flavor] = editor.value;
     syncHighlight();
   });
-  editor.addEventListener("scroll", () => {
-    const hlEl = $("source-hl").parentElement;
-    hlEl.scrollTop = editor.scrollTop;
-    hlEl.scrollLeft = editor.scrollLeft;
-  });
+  editor.addEventListener("scroll", () => Object.assign(mirror, { scrollTop: editor.scrollTop, scrollLeft: editor.scrollLeft }));
   editor.addEventListener("keydown", (event) => {
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
       event.preventDefault();

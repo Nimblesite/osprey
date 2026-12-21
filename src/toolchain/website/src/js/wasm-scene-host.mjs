@@ -55,15 +55,11 @@ function drawIcon(ctx, code, x, y, size, argb) {
     ctx.moveTo(5, 12);
     ctx.lineTo(19, 12);
     ctx.stroke();
-  } else if (code === 0xe15f) {
-    ctx.moveTo(9, 6);
-    ctx.lineTo(15, 12);
-    ctx.lineTo(9, 18);
-    ctx.stroke();
-  } else if (code === 0xe15e) {
-    ctx.moveTo(15, 6);
-    ctx.lineTo(9, 12);
-    ctx.lineTo(15, 18);
+  } else if (code === 0xe15f || code === 0xe15e) {
+    const [tip, tail] = code === 0xe15f ? [15, 9] : [9, 15];
+    ctx.moveTo(tail, 6);
+    ctx.lineTo(tip, 12);
+    ctx.lineTo(tail, 18);
     ctx.stroke();
   } else {
     ctx.arc(12, 12, 5, 0, Math.PI * 2);
@@ -91,10 +87,11 @@ function drawShadow(ctx, x, y, w, h, radius, elevation, argb) {
 }
 
 function drawGradient(ctx, p) {
-  const x = +p[1], y = +p[2], w = +p[3], h = +p[4], r = +p[5];
+  const [x, y, w, h, r] = [+p[1], +p[2], +p[3], +p[4], +p[5]];
   const stops = (p[10] || "").split(",").filter(Boolean);
   if (stops.length < 2) return;
-  const grad = ctx.createLinearGradient(x + (+p[6] + 1) * w * 0.5, y + (+p[7] + 1) * h * 0.5, x + (+p[8] + 1) * w * 0.5, y + (+p[9] + 1) * h * 0.5);
+  const pt = (ax, ay) => [x + (ax + 1) * w * 0.5, y + (ay + 1) * h * 0.5];
+  const grad = ctx.createLinearGradient(...pt(+p[6], +p[7]), ...pt(+p[8], +p[9]));
   for (const stop of stops) {
     const [off, argb] = stop.split(":");
     grad.addColorStop(Math.max(0, Math.min(1, +off)), argbCss(+argb));
