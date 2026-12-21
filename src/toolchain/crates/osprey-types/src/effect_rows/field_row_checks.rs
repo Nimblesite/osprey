@@ -282,3 +282,23 @@ fn spelled(row: &[EffectRef]) -> String {
     let names: Vec<_> = row.iter().map(|effect| effect.name.as_str()).collect();
     format!("![{}]", names.join(", "))
 }
+
+#[cfg(test)]
+#[test]
+fn dropping_a_field_row_parameter_use_fails_closed() {
+    let check = FieldRowCheck {
+        site: 1,
+        constructor: FieldInstance {
+            name: "Control".to_owned(),
+            arguments: Vec::new(),
+        },
+        field: "press".to_owned(),
+        allowed: "![]".to_owned(),
+        position: None,
+    };
+    let mut use_ = ParameterUse::direct(0);
+    use_.under(Scope::FieldRow(Box::new(check)));
+    let mut summary = Summary::default();
+    fail_dropped_check(&use_, &mut summary);
+    assert_eq!(summary.field_row_violations.len(), 1);
+}

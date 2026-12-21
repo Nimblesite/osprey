@@ -46,16 +46,6 @@ impl Hasher for FastHasher {
     fn write_usize(&mut self, value: usize) {
         self.mix(u64::try_from(value).unwrap_or(0));
     }
-
-    #[inline]
-    fn write_u64(&mut self, value: u64) {
-        self.mix(value);
-    }
-
-    #[inline]
-    fn write_u32(&mut self, value: u32) {
-        self.mix(u64::from(value));
-    }
 }
 
 pub(crate) type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<FastHasher>>;

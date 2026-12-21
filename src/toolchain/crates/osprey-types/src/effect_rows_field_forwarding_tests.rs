@@ -197,4 +197,23 @@ fn optional_and_variant_callback_wrappers_forward_none_some_and_reject_effects()
         ),
         &["The field `onPressed` of `OptBtn` allows only the effects ![]"],
     );
+    assert_accepted(&format!(
+        "{base}effect ReadOpt {{ get: fn() -> Option<fn(int) -> int> }}\n\
+         let ok = {{ handle ReadOpt {{ get => None }}\nOptBtn {{ onPressed: perform ReadOpt.get() }} }}\n"
+    ));
+    assert_rejected_with(
+        &format!(
+            "{base}effect ReadOpt {{ get: fn() -> Option<fn(int) -> int> }}\n\
+             fn fromEffect() = OptBtn {{ onPressed: perform ReadOpt.get() }}\n\
+             let bad = {{ handle ReadOpt {{ get => None }}\nfromEffect() }}\n"
+        ),
+        &["The field `onPressed` of `OptBtn` allows only the effects ![]"],
+    );
+    assert_rejected_with(
+        "effect Alarm { ring: fn() -> int }\n\
+         type Control = { press: fn(string) -> int ![] }\n\
+         fn maskedCheck(f) = Control { press: fn(t) => mask Alarm { f(t) } }\n\
+         let bad = maskedCheck(fn(t) => perform Alarm.ring())\n",
+        &["The field `press` of `Control` allows only the effects ![], but the stored function performs Alarm.ring"],
+    );
 }

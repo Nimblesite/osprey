@@ -232,11 +232,19 @@ mod tests {
     #[test]
     fn shared_set_collapses_empty_back_to_none() {
         let mut set: SharedSet<i32> = [1, 2].into_iter().collect();
+        assert!(!set.remove(&99));
         assert!(set.remove(&1));
-        assert!(!set.is_empty());
+        assert!(set.remove(&2));
+        assert!(set.is_empty());
+        assert_eq!(
+            set.partial_cmp(&SharedSet::default()),
+            Some(Ordering::Equal)
+        );
+        let _ = set.insert(5);
+        set.retain(|&x| x == 5);
+        assert_eq!(set.len(), 1);
         set.retain(|&x| x > 10);
         assert!(set.is_empty());
         assert_eq!(set, SharedSet::default());
-        assert_eq!(set.cmp(&SharedSet::default()), Ordering::Equal);
     }
 }
