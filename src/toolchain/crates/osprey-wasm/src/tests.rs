@@ -434,37 +434,4 @@ fn malformed_runtime_sections_are_errors_not_panics() {
     );
 }
 
-#[test]
-fn exported_guest_functions_and_runtime_symbols_survive_dead_code_elimination() {
-    use crate::{compile_with_exports, Export};
-    let runtime = runtime();
-    let ir =
-        main_returning("  ret i32 0") + "define i64 @guest_dispatch() {\nentry:\n  ret i64 42\n}\n";
-    let exports = [
-        Export {
-            name: "dispatch",
-            symbol: "guest_dispatch",
-        },
-        Export {
-            name: "free",
-            symbol: "free",
-        },
-    ];
-    let module = compile_with_exports(&ir, &runtime, &exports).expect("exports link");
-    let names: std::collections::BTreeSet<_> = wasmparser::Parser::new(0)
-        .parse_all(&module)
-        .filter_map(|section| match section.expect("read compiled section") {
-            wasmparser::Payload::ExportSection(exports) => Some(exports),
-            _ => None,
-        })
-        .flatten()
-        .map(|export| export.expect("read compiled export").name)
-        .collect();
-    assert_eq!(names, ["_start", "dispatch", "free", "memory"].into());
-    let missing = [Export {
-        name: "dispatch",
-        symbol: "missing",
-    }];
-    let error = compile_with_exports(&ir, &runtime, &missing).expect_err("missing guest function");
-    assert!(error.contains("missing"), "{error}");
-}
+mod browser;
