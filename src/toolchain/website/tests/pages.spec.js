@@ -614,3 +614,26 @@ test("Python interop guide's Codon comparison matches the recorded benchmark res
   await page.locator('.prose a[href="/benchmarks/"]').first().click();
   await expect(page.locator("main")).toContainText("Codon");
 });
+
+// [MEM-OWNERSHIP-STATIC-VERIFICATION-COMPILER] #844
+test("Compare the compiled list proof with each broken instruction order @safari", async ({ page }) => {
+  for (const guide of ["formal-verification", "how-proofs-check-code"]) {
+    await page.goto(`/docs/proofs/${guide}/`);
+    const trace = page.getByRole("group", { name: "How grow handles memory" });
+    const result = trace.getByRole("status");
+    await expect(result).toContainText("Only the new list remains");
+    await trace.getByRole("radio", { name: "Original" }).focus();
+    for (const [name, reason] of [
+      ["Leak", "Both lists remain"],
+      ["Double free", "already freed"],
+      ["Early free", "cannot read"],
+      ["Original", "Only the new list remains"],
+    ]) {
+      await page.keyboard.press("ArrowRight");
+      await expect(trace.getByRole("radio", { name })).toBeChecked();
+      await expect(result).toContainText(reason);
+      await expect(result).toContainText(name === "Original" ? "Proved" : "Rejected");
+      expect(await trace.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth)).toBe(true);
+    }
+  }
+});
