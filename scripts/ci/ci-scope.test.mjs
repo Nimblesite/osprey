@@ -181,6 +181,8 @@ test('LFS fetches cover exactly the assets the bundle stages', () => {
     const include = job(name, file).match(/git lfs pull --include="([^"]+)"/)?.[1] ?? ''
     assert.deepEqual(include.split(','), required, name)
   }
+  const cloud = readFileSync('.devcontainer/setup.sh', 'utf8').match(/^git lfs pull --include="([^"]+)"$/m)?.[1] ?? ''
+  assert.deepEqual(cloud.split(','), required, 'cloud setup')
 })
 
 test('FerroUI macOS and Linux suites wait only on their own OS compiler build and never run raw apt-get update', () => {
