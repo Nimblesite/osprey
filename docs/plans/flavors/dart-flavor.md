@@ -2,7 +2,7 @@
 
 **Open issues:** [#545](https://github.com/Nimblesite/osprey/issues/545) Dart overfits (OF-08) · [#518](https://github.com/Nimblesite/osprey/issues/518) `dart:core` shims return fixed values · [#29](https://github.com/Nimblesite/osprey/issues/29) `.dill` output target
 
-Goal: add Dart 3 syntax as an Osprey language flavor (`--flavor dart`, `.dart`, `dart_sources`) lowering to the canonical `osprey_ast::Program`. The Flutter port and Flutter example apps built on this flavor live in [Nimblesite/osprey-flutter](https://github.com/Nimblesite/osprey-flutter).
+Goal: add Dart 3 syntax as an Osprey language flavor (`--flavor dart`, `.dart`, `dart_sources`) lowering to the canonical `osprey_ast::Program`. The Flutter port and Flutter example apps built on this flavor live in [Nimblesite/flosprey](https://github.com/Nimblesite/flosprey).
 
 Contracts: [spec 0057](../../specs/language/0057-DartFlavorSyntax.md) and [Language Flavors](../../specs/language/0023-LanguageFlavors.md).
 

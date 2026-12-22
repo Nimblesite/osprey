@@ -506,15 +506,20 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  # [REPO-SPLIT-CANARY-FLUTTER-AI] [EXAMPLES-CANARY] osprey-ai's and osprey-flutter's own suites, a few of each, and
-  # every osprey-examples check (the AST map against this checkout's ast.td), against this compiler. Their full
-  # suites run in their own CI.
+  # [REPO-SPLIT-CANARY-FLUTTER-AI] [EXAMPLES-CANARY] [REPO-SPLIT-CANARY-NATIVE] The split repositories' own suites
+  # against this compiler, from each one's main: every osprey-ai package and port but Qwen, flosprey's golden
+  # suites, every osprey-examples check (the AST map against this checkout's ast.td) and osprey-native's
+  # host-free suites. One runner each, so the slowest sets the time and each reports its own result.
   test-split-canaries:
-    name: "Tests: osprey-ai, osprey-flutter and osprey-examples canaries"
+    name: "Tests: ${{ matrix.canary }} canary"
     needs: [changes, build]
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        canary: [osprey-ai, flosprey, osprey-examples, osprey-native]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Osprey toolchain (no rebuild)
@@ -528,7 +533,7 @@ jobs:
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey
       - name: Split canaries
-        run: make split-canaries
+        run: make split-canaries CANARY=${{ matrix.canary }}
 
   # The split repositories' app smoke canaries [REPO-SPLIT-CANARY]: two journeys each of Osprey Native's
   # casting player, Perception Studio and the package manager's CLI, laid from each repository's main,

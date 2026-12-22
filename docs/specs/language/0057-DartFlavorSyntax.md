@@ -1,6 +1,6 @@
 # Dart Flavor Syntax
 
-**Status: implemented, with known gaps.** Dart 3 syntax compiled by Osprey, with no Dart VM. The Flutter port built on it is [Nimblesite/osprey-flutter](https://github.com/Nimblesite/osprey-flutter). Open gaps are the [Dart flavor issues](https://github.com/Nimblesite/osprey/issues?q=is%3Aissue+is%3Aopen+%22Dart+flavor%22); `dart:core` calls that still return a fixed value are listed in [#518](https://github.com/Nimblesite/osprey/issues/518).
+**Status: implemented, with known gaps.** Dart 3 syntax compiled by Osprey, with no Dart VM. The Flutter port built on it is [Nimblesite/flosprey](https://github.com/Nimblesite/flosprey). Open gaps are the [Dart flavor issues](https://github.com/Nimblesite/osprey/issues?q=is%3Aissue+is%3Aopen+%22Dart+flavor%22); `dart:core` calls that still return a fixed value are listed in [#518](https://github.com/Nimblesite/osprey/issues/518).
 
 ## How Dart becomes Osprey — [FLAVOR-DART-MAP]
 

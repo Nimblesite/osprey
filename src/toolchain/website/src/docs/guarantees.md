@@ -19,6 +19,15 @@ fn half(p) = intDiv(p, 2)
 fn tooBig() = half(101)   // refused: 101 is outside 0 to 100
 ```
 
+```osprey-ml
+// osprey: types=bounded
+
+// @bound p in 0..100
+half p = intDiv (p, 2)
+
+tooBig = half 101   // refused: 101 is outside 0 to 100
+```
+
 > **Experimental.** Today a guarantee is an integer range (`in lo..hi`) checked by the `bounded` [type discipline](/docs/proofs/dependent-types/). General conditions (`n > 0`, `result == ...`) and `@law` equations are specified in [spec 0058](/spec/0058-contractsandverifiedcode/) and not built yet (other languages call these *contracts*).
 
 ## Why it is worth writing one

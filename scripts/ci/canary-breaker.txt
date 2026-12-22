@@ -1,5 +1,0 @@
-# Canary circuit breaker [REPO-SPLIT-CANARY-BREAKER]: a canary named here is skipped by `make _canaries` and
-# `make split-canaries`, which print "BREAKER <name>: tripped" instead. Trip one only while its repository's main
-# is red for a reason this repository cannot fix, with the issue that tracks the fix; delete its line the moment
-# that main is green again.
-osprey-flutter   # osprey#710: round() now returns int, so osprey-flutter's _dartInt shims fail; osprey-flutter#6 drops them once this release ships

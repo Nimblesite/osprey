@@ -23,7 +23,7 @@ const PLUMBING = /install-tools\.sh|\b(apt-get|brew install|choco|udevadm|pacman
 const SETUP_STEP = /^(Restore|Unpack|Install|Set ?up) /i
 
 // Checks that read split repositories laid over the checkout, which downstream.sh does only to CI's throwaway one.
-const LAID_ONLY = /^make _canaries$/
+const LAID_ONLY = /^make (_canaries|split-canaries CANARY=osprey-native)$/
 
 // Checks whose tools exist only on Linux; a Mac runs every other Linux check.
 const LINUX_ONLY = /benchmarks\/instruction_gate\.py/

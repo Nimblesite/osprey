@@ -24,7 +24,7 @@ The error model shipped in v0.41.0, so the split repositories can now migrate. U
 - [ ] Osprey Native's CI runs the GPUI apps' smoke, self-tests and Windows windows, and its website takes the GPUI blog posts and the `rust-ui-framework-without-rust` tutorial, which ospreylang then deletes
 - [ ] Osprey Native's CI runs the journeys ospreylang dropped: iOS Inbox, Tally and Talon Bank, the Workbench memory soak, the Osprey Agent UI, the Android host (Inbox, Tally, Talon Bank and lint), and WinUI Signal Flow, Casting, Studio, Agent and the probe
 - [ ] Make Light Orchestra's phone controller a Perception Studio controller, with Studio holding its capabilities
-- [ ] Bump `osprey-ai` and `osprey-flutter`'s `osprey-version` past the release that drops the moved files from this repository; move any remaining `tensor_backends.test.osp` / `targets/llms` links in `apps.md` once `osprey-ai` hosts them
+- [ ] Bump `osprey-ai` and `flosprey`'s `osprey-version` past the release that drops the moved files from this repository; move any remaining `tensor_backends.test.osp` / `targets/llms` links in `apps.md` once `osprey-ai` hosts them
 
 ## Workbench in the VSIX [EDITOR-VSIX-WORKBENCH]
 

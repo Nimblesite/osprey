@@ -45,6 +45,9 @@
   "overrides": {
     "@11ty/recursive-copy": {
       "minimatch": "^11.0.1"
+    },
+    "htmlparser2": {
+      "domutils": "^4.1.2"
     }
   }
 }
