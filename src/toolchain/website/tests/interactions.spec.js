@@ -230,7 +230,7 @@ test.describe("blog search and social metadata", () => {
       "https://www.christianfindlay.com/"
     );
     await expect.poll(() => page.locator(".prose-hero")
-      .evaluate((element) => new URL(element.currentSrc).pathname))
+      .evaluate((element) => element.currentSrc && new URL(element.currentSrc).pathname))
       .toBe("/assets/images/blog/semver-is-all-lies-please-stop.webp");
 
     const data = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());

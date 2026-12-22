@@ -21,6 +21,8 @@ const state = {
   buffers: Object.fromEntries(FLAVOR_KEYS.map((key) => [key, FLAVORS[key].presets[0].code])),
   projects: Object.fromEntries(FLAVOR_KEYS.map((key) => [key, null])),
   busy: false,
+  loading: null, // the example now downloading: its AbortController, and a promise of whether it is shown
+  compiler: { kind: "", metric: "loading…", banner: "Getting the compiler ready…" },
 };
 
 // A shared link opens the playground on its flavor and source: /playground/#<flavor>/<encoded source>.
@@ -71,6 +73,13 @@ function setStatus(id, baseClass, kind, text) {
 
 const setBanner = (kind, text) => setStatus("banner", "banner banner-slim", kind, text);
 const setMetrics = (kind, text) => setStatus("compile-metrics", "console-status", kind, text);
+
+// `note` replaces the banner only when the compiler can run what it talks about.
+function showCompiler(note) {
+  const { kind, metric, banner } = state.compiler;
+  setMetrics(kind, metric);
+  setBanner(kind === "err" ? "warn" : kind, kind === "ok" && note ? note : banner);
+}
 
 function setOutput(text, isError = false) {
   const el = $("output-text");
@@ -170,18 +179,16 @@ function applyProjectBundle(raw, preferredEntry, label) {
   setBanner("ok", `Loaded ${label || "project bundle"} (${project.files.length} files, editing ${project.entryPath}). Press Run to compile.`);
 }
 
-// The text at `url`, or null with the failure shown.
-async function fetchPreset(preset, url) {
-  try {
-    const res = await fetch(url);
-    if (res.ok) return res;
-    const note = `${preset.label} is not available on this site (HTTP ${res.status}). Use Open project… to load it from a file.`;
-    showFailure(note, "preset absent", `${preset.label} is not available here. Use Open project… to load it from a file.`, false);
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    showFailure(`Could not load ${preset.label}: ${msg}`, "preset error", `Could not load ${preset.label}.`);
-  }
-  return null;
+async function fetchPreset(preset, url, signal) {
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new Error(`not available on this site (HTTP ${res.status}).`);
+  return preset.bundleUrl ? res.json() : res.text();
+}
+
+function showPreset(preset, content) {
+  if (preset.bundleUrl) return applyProjectBundle(content, preset.entryPath, preset.description || preset.label);
+  showSource(content);
+  showCompiler(`Loaded ${preset.label}. Press Run.`);
 }
 
 function showSource(code, project = null) {
@@ -192,13 +199,51 @@ function showSource(code, project = null) {
   syncHighlight();
 }
 
-async function loadPreset(preset) {
+// Whatever the reader does next stops a download still under way, so it cannot overwrite their choice.
+function cancelLoading() {
+  if (!state.loading) return;
+  state.loading.controller.abort();
+  state.loading = null;
+  showCompiler("Press Run.");
+}
+
+/** Whether the example arrived and is shown. A cancelled one is neither shown nor reported. */
+async function presetArrives(preset, url, signal) {
+  try {
+    const content = await fetchPreset(preset, url, signal);
+    if (signal.aborted) return false;
+    state.loading = null;
+    showPreset(preset, content);
+    return true;
+  } catch (error) {
+    if (signal.aborted) return false;
+    state.loading = null;
+    const msg = error instanceof Error ? error.message : String(error);
+    showFailure(`Could not load ${preset.label}: ${msg}`, "example not loaded",
+      `Could not load ${preset.label}.${preset.bundleUrl ? " Use Open project… to load it from a file." : ""}`);
+    return false;
+  }
+}
+
+function loadPreset(preset) {
+  cancelLoading();
   const url = preset.bundleUrl ?? preset.sourceUrl;
   if (!url) return showSource(preset.code, preset.project ?? null);
-  const res = await fetchPreset(preset, url);
-  if (!res) return;
-  if (preset.bundleUrl) applyProjectBundle(await res.json(), preset.entryPath, preset.description || preset.label);
-  else showSource(await res.text());
+  setMetrics("", "loading…");
+  setBanner("", `Loading ${preset.label}…`);
+  const controller = new AbortController();
+  state.loading = { controller, arrived: presetArrives(preset, url, controller.signal) };
+}
+
+// Run belongs to the example the reader picked, so it waits for that download.
+async function exampleArrived() {
+  if (!state.loading) return true;
+  setBusy(true);
+  try {
+    return await state.loading.arrived;
+  } finally {
+    setBusy(false);
+  }
 }
 
 function renderPresets() {
@@ -216,6 +261,7 @@ function renderPresets() {
 
 function selectFlavor(nextFlavor) {
   if (!Object.hasOwn(FLAVORS, nextFlavor)) return;
+  cancelLoading();
   state.buffers[state.flavor] = $("source-code").value;
   state.flavor = nextFlavor;
   for (const key of FLAVOR_KEYS) {
@@ -280,7 +326,7 @@ async function handleRunResult(result, filename) {
 }
 
 async function execute(action) {
-  if (state.busy) return;
+  if (state.busy || !(await exampleArrived())) return;
   const activeProject = state.projects[state.flavor];
   const filename = activeProject?.entryPath ?? FLAVORS[state.flavor].filename;
   const source = $("source-code").value;
@@ -332,6 +378,7 @@ async function boot() {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
+    cancelLoading();
     try {
       applyProjectBundle(JSON.parse(await file.text()), null, file.name);
     } catch (error) {
@@ -340,6 +387,7 @@ async function boot() {
     }
   });
   $("btn-reset").addEventListener("click", () => {
+    cancelLoading();
     runtime.stopGuest("Reset to starter example.");
     const initial = FLAVORS[state.flavor].presets[0].code;
     state.projects[state.flavor] = null;
@@ -354,6 +402,7 @@ async function boot() {
   const editor = $("source-code");
   const mirror = $("source-hl").parentElement;
   editor.addEventListener("input", () => {
+    cancelLoading();
     state.buffers[state.flavor] = editor.value;
     syncHighlight();
   });
@@ -370,13 +419,13 @@ async function boot() {
 
   try {
     await runtime.callCompiler({ type: "preload" });
-    setMetrics("ok", "ready");
-    setBanner("ok", "Compiler ready in your browser. Press Run.");
+    state.compiler = { kind: "ok", metric: "ready", banner: "Compiler ready in your browser. Press Run." };
+    if (!state.loading) showCompiler();
     if (!state.busy && $("output-text").textContent.startsWith("Getting")) setOutput("Press Run, or Ctrl+Enter (⌘+Enter on a Mac).");
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    setMetrics("err", "load failed");
-    setBanner("warn", `Could not load the browser compiler: ${message}`);
+    state.compiler = { kind: "err", metric: "load failed", banner: `Could not load the browser compiler: ${message}` };
+    showCompiler();
     setOutput("The compiler did not load, so this page cannot run programs. Reload to try again.", true);
   }
 }

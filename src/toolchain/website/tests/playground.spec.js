@@ -143,3 +143,95 @@ test("a compiler that cannot load says so where the output would be, and the key
   await page.keyboard.press("Tab");
   await expect(page.locator("#btn-reset")).toBeFocused();
 });
+
+/** Holds every download of the "Test with fakes" example until the returned function is called. */
+async function holdInstallExample(page, finish = (route) => route.continue().catch(() => {})) {
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await page.route(/\/install[^/]*\.ospml/, async (route) => { await held; await finish(route); });
+  return release;
+}
+
+const installExample = (page) => page.locator("#presets").getByRole("button", { name: "Test with fakes" });
+
+test("Run pressed while an example downloads runs that example, never the one before it", async ({ page }) => {
+  const release = await holdInstallExample(page);
+  await page.goto("/playground/");
+  await ready(page);
+  await installExample(page).click();
+  await expect(page.locator("#banner")).toHaveText("Loading Test with fakes…");
+  await page.locator("#btn-run").click();
+  await expect(page.locator("#btn-run")).toBeDisabled();
+  await expect(page.locator("#btn-compile")).toBeDisabled();
+  await expect(page.locator("#output-text")).not.toContainText("Hello, WebAssembly!");
+  release();
+  await expect(page.locator("#output-text")).toContainText("ok 3 - a read-only disk changes nothing", { timeout: scaledTimeout(30_000) });
+  await expect(page.locator("#output-text")).not.toContainText("Hello, WebAssembly!");
+  await expect(page.locator("#source-code")).toHaveValue(/install/);
+  await expect(page.locator("#btn-run")).toBeEnabled();
+});
+
+for (const [choice, choose, expected] of [
+  ["typing", (page) => page.locator("#source-code").fill('print "mine"\n'), 'print "mine"\n'],
+  ["another example", (page) => page.locator("#presets").getByRole("button", { name: "Effects & match" }).click(), /effect Audit/],
+  ["another syntax", (page) => page.locator("#flavor-py").click(), /def greet/],
+  ["Reset", (page) => page.locator("#btn-reset").click(), /^greet name/],
+]) {
+  for (const waiting of [false, true]) test(`${choice} while an example downloads${waiting ? " and Run waits for it" : ""} is kept, and the download stops`, async ({ page }) => {
+    const release = await holdInstallExample(page);
+    await page.goto("/playground/");
+    await ready(page);
+    await installExample(page).click();
+    const stopped = page.waitForEvent("requestfailed", (request) => /\/install[^/]*\.ospml/.test(request.url()));
+    if (waiting) {
+      await page.locator("#btn-run").click();
+      await expect(page.locator("#btn-run")).toBeDisabled();
+    }
+    await choose(page);
+    await stopped;
+    await expect(page.locator("#btn-run"), "a stopped download never holds Run back").toBeEnabled();
+    await expect(page.locator("#btn-compile")).toBeEnabled();
+    release();
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    await expect(page.locator("#source-code")).toHaveValue(expected);
+    await expect(page.locator("#banner")).toHaveText("Press Run.");
+    await expect(page.locator("#output-text"), "the cancelled Run ran nothing").toContainText(choice === "Reset" ? "Reset to the starter" : "Press Run");
+  });
+}
+
+test("an example that is not a project says it could not load, and Run works again", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route(/flutter-counter\.json/, (route) => route.fulfill({ json: { manifest: "x", files: [["a.txt", "b"]] } }));
+  await page.goto("/playground/");
+  await ready(page);
+  await page.locator("#flavor-dart").click();
+  await page.locator("#presets").getByRole("button", { name: "Flosprey Counter" }).click();
+  await expect(page.locator("#banner")).toHaveText("Could not load Flosprey Counter. Use Open project… to load it from a file.");
+  await expect(page.locator("#output-text")).toContainText("Project bundle has no .dart or .ospml source files.");
+  await page.locator("#btn-run").click();
+  await expect(page.locator("#output-text")).toContainText("Hello from Dart on WebAssembly!", { timeout: scaledTimeout(30_000) });
+  expect(errors).toEqual([]);
+});
+
+test("an example loaded without a working compiler never says to press Run", async ({ page }) => {
+  await page.route(/osprey-browser\.wasm/, (route) => route.abort());
+  await page.goto("/playground/");
+  await expect(page.locator("#banner")).toContainText("Could not load the browser compiler");
+  await installExample(page).click();
+  await expect(page.locator("#source-code")).toHaveValue(/install/);
+  await expect(page.locator("#banner")).toContainText("Could not load the browser compiler");
+  await expect(page.locator("#compile-metrics")).toHaveText("load failed");
+});
+
+test("Run pressed while an example fails to download says so and runs nothing", async ({ page }) => {
+  const release = await holdInstallExample(page, (route) => route.abort());
+  await page.goto("/playground/");
+  await ready(page);
+  await installExample(page).click();
+  await page.locator("#btn-run").click();
+  release();
+  await expect(page.locator("#output-text")).toContainText("Could not load Test with fakes");
+  await expect(page.locator("#btn-run")).toBeEnabled();
+  await expect(page.locator("#output-text")).not.toContainText("Hello, WebAssembly!");
+});

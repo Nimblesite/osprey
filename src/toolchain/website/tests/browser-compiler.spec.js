@@ -203,6 +203,11 @@ test("Flosprey Counter compiles and runs interactively in WebKit despite 512 KB 
   test.setTimeout(scaledTimeout(120_000));
   const problems = await openBrowserCompiler(page);
 
+  // A real network takes a while to bring the project, and people press Run at once.
+  await page.route(/flutter-counter\.json/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    await route.continue();
+  });
   await page.locator("#flavor-dart").click();
   await page.locator("#presets").getByRole("button", { name: "Flosprey Counter" }).click();
   await page.locator("#btn-run").click();
