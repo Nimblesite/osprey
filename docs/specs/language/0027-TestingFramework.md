@@ -351,7 +351,9 @@ their existing CLI exit codes.
 
 A test binary that exits before its plan exits `1`, whatever status was asked
 for: `main` arms a guard before any user code runs, and the guard prints
-`# the program exited after N finished tests, before the end of the suite`.
+`# the program exited after N finished tests, before the end of the suite`. The
+guard is the first exit handler armed and so the last to run: the ARC leak report
+and the coverage file of that run are written before it.
 
 The `osprey test` runner aggregates on top of that. It fails a suite
 

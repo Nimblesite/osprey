@@ -3,8 +3,9 @@ namespace bounded
 (** Comments that claim a contract the checker never reads (#850): a contract
     word that opens a line of a doc or block comment, and a word one slip away
     from a contract word. Left as comments they would drop the guarantee their
-    author wrote, so each is a problem at its own line. Prose that only
-    mentions a contract word stays a comment. *)
+    author wrote, so each is a problem at its own line. So is a whole contract
+    line whose `@` is missing. Prose that only mentions a contract word stays a
+    comment. *)
 module Claims
     (** How many letters past a contract word still read as that word: `@bounded`. *)
     spareLetters = 2
@@ -26,7 +27,7 @@ module Claims
         false => Words::Place(line = comment.line + number, column = Chars::indent row)
 
     judged (marker, isPlain, place, bare) = match startsWith bare "@"
-        false => []
+        false => unmarked (marker, place, bare)
         true => worded (marker, isPlain, place, bare, Annotations::leading bare)
 
     worded (marker, isPlain, place, bare, word) = match Annotations::tagOf word
@@ -34,6 +35,11 @@ module Claims
         _ => match isPlain
             true => []
             false => [problem (place, "`" + bare + "` is in a doc or block comment, so nothing checks it. Write it as a line comment: `" + marker + " " + bare + "`.")]
+
+    // `bound p in 0..100`: a contract in all but its `@`.
+    unmarked (marker, place, bare) = match Annotations::shaped ("@" + bare)
+        false => []
+        true => [problem (place, "`" + bare + "` is a contract without its `@`, so nothing checks it. Write it as a line comment: `" + marker + " @" + bare + "`.")]
 
     slipped (place, word, tags) = match tags
         [] => []

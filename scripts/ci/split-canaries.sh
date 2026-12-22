@@ -6,7 +6,7 @@
 # checks, with the AST map read against this checkout's ast.td [EXAMPLES-CANARY]; osprey-native, laid over this
 # checkout and so only in CI, runs its host-free suites [REPO-SPLIT-CANARY-NATIVE]. A canary must end with
 # "<n> checks, 0 failed" for at least its floor of checks [REPO-SPLIT-CANARY-FLOOR]: a selection that matches
-# nothing, or a suite that shrank, fails here and never passes empty.
+# nothing, or a suite that shrank, fails here and never passes empty. A floor is the count last seen and only goes up.
 # Usage: scripts/ci/split-canaries.sh <compiler> [osprey-ai|flosprey|osprey-examples|osprey-native ...]
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
@@ -38,10 +38,10 @@ lay_needs() {
 
 for name in "$@"; do
     case "$name" in
-        osprey-ai) setup=setup floor=30 run=(python3 scripts/test.py --compiler "$compiler" --skip qwen) ;;
-        flosprey) setup=_setup floor=20 run=(python3 scripts/test.py --compiler "$compiler" --group suites) ;;
-        osprey-examples) setup=setup floor=120 run=(env OSPREY_AST="$root/src/toolchain/schemas/ast.td" scripts/test.sh "$compiler") ;;
-        osprey-native) setup= floor=30 run=(bash scripts/ci/native-suites.sh "$compiler") ;;
+        osprey-ai) setup=setup floor=38 run=(python3 scripts/test.py --compiler "$compiler" --skip qwen) ;;
+        flosprey) setup=_setup floor=22 run=(python3 scripts/test.py --compiler "$compiler" --group suites) ;;
+        osprey-examples) setup=setup floor=134 run=(env OSPREY_AST="$root/src/toolchain/schemas/ast.td" scripts/test.sh "$compiler") ;;
+        osprey-native) setup= floor=35 run=(bash scripts/ci/native-suites.sh "$compiler") ;;
         *) echo "split-canaries: unknown repository $name" >&2; exit 2 ;;
     esac
     dir="$root/target/downstream/$name"

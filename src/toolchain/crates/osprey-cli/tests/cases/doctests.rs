@@ -422,11 +422,9 @@ fn doctests_reject_an_output_fence_with_no_example_before_it() {
 pub(super) fn wasi_host(dir: &Path) -> PathBuf {
     let smoke = super::repo_root().join("scripts/wasm/wasm-smoke.mjs");
     let host = dir.join("wasi-host");
-    std::fs::write(
-        &host,
-        format!("#!/bin/sh\nexec node '{}' \"$@\"\n", smoke.display()),
-    )
-    .expect("write WASI host");
+    let script = format!("#!/bin/sh\nexec node '{}' \"$@\"\n", smoke.display());
+    let written = std::fs::write(&host, script);
+    assert!(written.is_ok(), "write WASI host: {written:?}");
     super::set_mode(&host, 0o755);
     host
 }

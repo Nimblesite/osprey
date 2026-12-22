@@ -122,8 +122,8 @@ fn a_test_program_arms_its_exit_guard_before_user_code() {
         main.find(needle)
             .unwrap_or_else(|| panic!("{needle}: {main}"))
     };
-    assert!(at("@osp_mem_boot()") < at("@osp_test_arm()"));
-    assert!(at("@osp_test_arm()") < at("@puts("));
+    assert!(at("@osp_test_arm()") < at("@osp_prof_boot()"));
+    assert!(at("@osp_mem_boot()") < at("@puts("));
     assert!(at("@puts(") < at("@osp_test_begin("));
     assert_eq!(main.matches("@osp_test_arm()").count(), 1);
 }

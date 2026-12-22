@@ -48,6 +48,25 @@ module Annotations
     (** A contract line for `tag` as its author should write it. *)
     export sample tag = "@" + tag + " " + subject tag + " in 0..100"
 
+    (** Whether `text` is laid out as a contract: a contract word, one name,
+        `in`, and a range that ends the line, whatever stands at its ends. *)
+    export shaped text = match isEmpty (tagOf (leading text))
+        true => false
+        false => match split (drop (text, length (leading text)), annotationJoin)
+            Success parts => namedRange parts
+            Error _ => false
+
+    namedRange (parts) = match parts
+        [name, range] => single name && ends (split (range, rangeJoin) ?: [])
+        _ => false
+
+    ends (parts) = match parts
+        [lo, hi] => single lo && single hi
+        _ => false
+
+    // One word, with nothing or space around it.
+    single (text) = !isEmpty (trim text) && !contains (trim text, " ")
+
     subject (tag) = match tag == "ensures"
         true => "result"
         false => "p"

@@ -24,10 +24,11 @@ A **bound annotation** is a comment line directly above a function definition:
 
 A line that opens with `@bound`, `@requires` or `@ensures` in any letter case and is not a valid annotation is a `bounded/contract` error at that line, never a comment: a backwards range, an endpoint that is not an integer literal, a missing `in` or `..`, a name that is no parameter of the function, a parameter bounded twice or bound again by the body, a line shared with code, or a line above no function.
 
-Two more lines are `bounded/contract` errors, because their author meant a contract and nothing would check it ([#850](https://github.com/Nimblesite/osprey/issues/850)):
+Three more lines are `bounded/contract` errors, because their author meant a contract and nothing would check it ([#850](https://github.com/Nimblesite/osprey/issues/850)):
 
 - a word one slip from a contract word: one letter added, dropped, changed or swapped, or up to two letters on the end (`@bounds`, `@bounded`, `@require`, `@ensure`). The message names the word to write.
 - a contract word that opens a line of a doc or block comment (`/// @bound p in 0..100`, `(* @bound p in 0..100 *)`, `## @bound p in 0..100` in Python flavor). Only a line comment is read.
+- a whole contract line without its `@` (`// bound p in 0..100`): a contract word, one name, `in` and a range, with nothing after it.
 
 A comment that only mentions a contract word in prose stays a comment.
 
@@ -115,7 +116,7 @@ It still does not:
 | --- | --- |
 | `osprey.toml` | the `@osprey/bounded` package and `[discipline]` manifest (`checker = "."`) |
 | `src/` | the interval-checker library modules |
-| `src/claims.ospml` | slipped contract words and contract lines in doc or block comments |
+| `src/claims.ospml` | slipped contract words, contract lines in doc or block comments, and contract lines without their `@` |
 | `checker/main.ospml` | the standalone checker binary entry point (`Checker::run ()`) |
 | `tests/osprey.toml`, `tests/main.ospml` | the package test suite (`osprey test src/osprey/packages/bounded/tests`) |
 | `tests/rate.ospml` | a module marked `// osprey: types=bounded` checked by the discipline during the suite build |

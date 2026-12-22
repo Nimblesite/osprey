@@ -55,6 +55,60 @@ fn a_suite_that_exits_before_its_plan_fails_on_every_backend() {
     }
 }
 
+/// The guard is the last exit handler to run, so an early exit still leaves its
+/// ARC leak report and its coverage file.
+#[test]
+fn an_early_exit_keeps_the_leak_report_and_the_coverage_file() {
+    let dir = temp_dir("early-reports");
+    let file = write_in(&dir, "leave.test.osp", &format!("{LEAVE}{ONE}exit(0)\n"));
+    let mut arc = osprey();
+    let _ = arc
+        .arg(&file)
+        .args(["--run", "--quiet", "--memory=arc"])
+        .env("OSPREY_ARC_DEBUG", "1");
+    let out = finish(&mut arc);
+    out.expect_stdout(1, &["the program exited after 1 finished test,"], &[PLAN]);
+    out.expect_stderr(1, &["[osp-arc] exit: "], &[]);
+    let dump = dir.join("hits.cov");
+    let mut covered = osprey();
+    let _ = covered
+        .arg(&file)
+        .args(["--run", "--quiet"])
+        .env("OSPREY_TEST_COVERAGE_BUILD", "1")
+        .env("OSPREY_COVERAGE", &dump);
+    finish(&mut covered).expect_stdout(1, &["the program exited after 1"], &[PLAN]);
+    assert!(
+        dump.metadata().is_ok_and(|meta| meta.len() > 0),
+        "no coverage"
+    );
+}
+
+/// A forked child inherits the guard, so a command that cannot start must not
+/// speak into the suite's output or fail it.
+#[cfg(unix)]
+#[test]
+fn a_command_that_cannot_start_leaves_the_suite_alone() {
+    let dir = temp_dir("absent-command");
+    let body = "test(\"absent\", fn() => expect(match runArgv(\"/no-such-osprey-command\", [], \"\") {\n\
+                    Success { value: _ } => \"ran\"\n\
+                    Error { message: _ } => \"refused\"\n\
+                }, \"refused\"))\n\
+                test(\"absent folder\", fn() => expect(match runArgv(\"/bin/echo\", [\"hi\"], \"/no-such-osprey-folder\") {\n\
+                    Success { value: _ } => \"ran\"\n\
+                    Error { message: _ } => \"refused\"\n\
+                }, \"refused\"))\n";
+    for memory in ["gc", "arc"] {
+        suite(&dir, "absent", body, memory).expect_stdout(
+            0,
+            &[
+                "ok 1 - absent\nok 2 - absent folder\n1..2\n",
+                "# suites: 1 passed, 0 failed",
+            ],
+            &["the program exited"],
+        );
+    }
+}
+
 /// `_exit` skips the binary's own guard, so only the runner can see it.
 #[test]
 fn the_runner_fails_a_clean_exit_that_printed_no_plan() {

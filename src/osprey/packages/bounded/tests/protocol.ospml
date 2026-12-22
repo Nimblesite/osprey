@@ -63,6 +63,7 @@ module Protocol
     mistakeCases (where) =
         forEachList (Mistakes::all (), \mistake => refusedEverywhere (where, mistake))
         test ("leaves a comment that only mentions an annotation alone, in every flavor", \() => forEachList (Mistakes::prose (), \text => keptEverywhere (where, text)))
+        test ("refuses a contract line without its `@`, in every flavor", \() => forEachList (Mistakes::unmarked (), \text => unmarkedEverywhere (where, text)))
         test ("refuses a bound written twice, on a name the function binds again, beside code, and above no function", \() =>
             expect (ask (where, source (Mistakes::idle ())), rejected [
             contractIn (6, 4, "`p` of `scale` is bounded more than once. Keep one `@bound p` line."),
@@ -95,6 +96,13 @@ module Protocol
         expect (askAs (where, "rate.ts", "typescript", source (scriptLines (boundedMarker, ["// " + mistake.line], "150"))), rejected [contractIn (2, 0, mistake.reason)])
         expect (askAs (where, "rate.osp", "default", source (defaultLines (boundedMarker, ["// " + mistake.line], "150"))), rejected [contractIn (2, 0, mistake.reason)])
         expect (ask (where, source (boundedHeader + ["    // " + mistake.line, scaleExport ()])), rejected [contractIn (5, 4, mistake.reason)]))
+
+    unmarkedEverywhere (where, text) =
+        reason = Mistakes::unmarkedText ("//", text)
+        expect (askAs (where, "rate.py", "python", source (pythonLines (pythonMarker (), ["# " + text], "150"))), rejected [contractIn (5, 0, Mistakes::unmarkedText ("#", text))])
+        expect (askAs (where, "rate.ts", "typescript", source (scriptLines (boundedMarker, ["/** " + text + " */"], "150"))), rejected [contractIn (2, 0, reason)])
+        expect (askAs (where, "rate.osp", "default", source (defaultLines (boundedMarker, ["// " + text], "150"))), rejected [contractIn (2, 0, reason)])
+        expect (ask (where, source (boundedHeader + ["    // " + text, scaleExport ()])), rejected [contractIn (5, 4, reason)])
 
     keptEverywhere (where, text) =
         expect (askAs (where, "rate.py", "python", source (pythonLines (pythonMarker (), ["# " + text], "150"))), acceptedAs ("python", source (pythonLines ("# osprey: types=hm", ["# " + text], "150")), []))

@@ -1,7 +1,7 @@
 // Osprey testing framework run state + TAP emission. Implements
 // [TESTING-RUNTIME], [TESTING-TAP], [TESTING-EXIT], [TESTING-FILTER]
 // (docs/specs/language/0027-TestingFramework.md). Called only from compiler-emitted IR
-// (src/toolchain/crates/osprey-codegen/src/testing.rs); dependency-free C11 so the unit
+// (src/toolchain/crates/osprey-codegen/src/testing.rs); plain C11 so the unit
 // compiles unchanged into the native, GC, and wasm runtime archives.
 //
 // State is plain (non-atomic) globals: test execution is single-fiber.
@@ -10,6 +10,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include "memory_refused.h"
 
 static int64_t tests_run = 0;
 static int64_t tests_failed = 0;
@@ -35,11 +37,12 @@ static void fail_without_plan(void) {
     printf("# the program exited after %lld finished test%s, before the end of "
            "the suite\n",
            (long long)tests_run, tests_run == 1 ? "" : "s");
-    (void)fflush(NULL);
-    _Exit(1);
+    osp_stop_process(1);
 }
 
-/* `main` of a program that uses the testing built-ins calls this first. */
+/* `main` of a program that uses the testing built-ins calls this first, so the
+   guard runs after every other exit handler. A forked child inherits it, and
+   leaves through _exit() or exec, which run none. */
 void osp_test_arm(void) {
     plan_owed = atexit(fail_without_plan) == 0 ? 1 : 0;
 }

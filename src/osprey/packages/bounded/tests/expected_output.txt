@@ -69,9 +69,10 @@ ok 68 - refuses `@ensure result in 0..100` in every flavor
 ok 69 - refuses `@insures result in 0..100` in every flavor
 ok 70 - refuses `@ensuress` in every flavor
 ok 71 - leaves a comment that only mentions an annotation alone, in every flavor
-ok 72 - refuses a bound written twice, on a name the function binds again, beside code, and above no function
-ok 73 - reads an annotation with no space or several after the comment marker
-ok 74 - refuses a contract line in a doc or block comment, in every flavor that has one
-ok 75 - refuses each contract line inside a block comment at its own line, and a slipped word in a doc comment, and leaves a mention in prose alone
-1..75
-# tests=75 passed=75 failed=0 skipped=0
+ok 72 - refuses a contract line without its `@`, in every flavor
+ok 73 - refuses a bound written twice, on a name the function binds again, beside code, and above no function
+ok 74 - reads an annotation with no space or several after the comment marker
+ok 75 - refuses a contract line in a doc or block comment, in every flavor that has one
+ok 76 - refuses each contract line inside a block comment at its own line, and a slipped word in a doc comment, and leaves a mention in prose alone
+1..76
+# tests=76 passed=76 failed=0 skipped=0
