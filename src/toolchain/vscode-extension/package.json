@@ -149,19 +149,19 @@
       },
       {
         "command": "osprey.modules.sortAlphabetical",
-        "title": "Sorted Alphabetically (click: source order)",
+        "title": "Sort in Source Order",
         "category": "Osprey",
         "icon": "$(case-sensitive)"
       },
       {
         "command": "osprey.modules.sortSource",
-        "title": "Sorted in Source Order (click: by kind)",
+        "title": "Sort by Kind",
         "category": "Osprey",
         "icon": "$(list-ordered)"
       },
       {
         "command": "osprey.modules.sortKind",
-        "title": "Sorted by Kind (click: alphabetical)",
+        "title": "Sort Alphabetically",
         "category": "Osprey",
         "icon": "$(symbol-class)"
       },
@@ -222,7 +222,7 @@
       },
       {
         "command": "osprey.profiler.openLast",
-        "title": "Show Last Profile",
+        "title": "Show Last File Profile",
         "category": "Osprey"
       },
       {
@@ -440,7 +440,7 @@
         {
           "when": "resourceLangId == osprey || resourceLangId == osprey-ml",
           "command": "osprey.compile",
-          "group": "navigation@1"
+          "group": "9_osprey@1"
         },
         {
           "when": "resourceLangId == osprey || resourceLangId == osprey-ml",
@@ -455,17 +455,17 @@
         {
           "when": "resourceLangId == osprey || resourceLangId == osprey-ml",
           "command": "osprey.profileCurrentFile",
-          "group": "navigation@4"
+          "group": "9_osprey@2"
         },
         {
           "when": "resourceLangId == osprey || resourceLangId == osprey-ml",
           "command": "osprey.showTestDocumentation",
-          "group": "navigation@5"
+          "group": "9_osprey@3"
         },
         {
           "when": "resourceLangId == osprey || resourceLangId == osprey-ml",
           "command": "osprey.hunt",
-          "group": "navigation@6"
+          "group": "9_osprey@4"
         }
       ],
       "commandPalette": [
@@ -810,17 +810,6 @@
     },
     "keybindings": [
       {
-        "command": "osprey.compile",
-        "key": "ctrl+shift+b",
-        "mac": "cmd+shift+b",
-        "when": "resourceLangId == osprey || resourceLangId == osprey-ml"
-      },
-      {
-        "command": "osprey.debug",
-        "key": "f5",
-        "when": "resourceLangId == osprey || resourceLangId == osprey-ml"
-      },
-      {
         "command": "osprey.profiler.profileStart",
         "key": "ctrl+alt+p",
         "mac": "cmd+alt+p"
@@ -954,7 +943,7 @@
     ],
     "configuration": {
       "type": "object",
-      "title": "Osprey Language Server",
+      "title": "Osprey",
       "properties": {
         "osprey.server.enabled": {
           "type": "boolean",
@@ -1059,7 +1048,7 @@
           "type": "string",
           "default": "",
           "scope": "machine",
-          "markdownDescription": "Folder registry the local server serves (`@scope/name/<epoch>.<ordinal>/` releases). Defaults to a folder in the extension's storage; publish into it with `osprey-pkg publish --folder`."
+          "markdownDescription": "Folder the local registry serves packages from. Defaults to a folder in the extension's storage. Publish into it with `osprey-pkg publish --folder`."
         },
         "osprey.packages.frontendPath": {
           "type": "string",

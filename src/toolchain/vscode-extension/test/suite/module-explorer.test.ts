@@ -707,17 +707,26 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
         "a pattern of many stars answers at once, a backwards range drops no other rule, and anchored, unanchored, glob, nested .gitignore, escaped # and .git/info/exclude rules all apply; negated child cannot resurrect ignored parent",
       );
 
-      // Untrusted plainSources also skips gitignored sources.
+      // Untrusted plainSources also skips gitignored sources, and a `.ts` or `.dart` file that no marker claims.
+      for (const [name, text] of Object.entries({
+        "ours.ts": "// osprey: flavor=typescript\n", "theirs.ts": "export const x = 1;\n", "theirs.dart": "void main() {}\n",
+      })) {
+        fs.mkdirSync(path.join(repo, "sub/kept/src"), { recursive: true });
+        fs.writeFileSync(path.join(repo, "sub/kept/src", name), text);
+      }
       findStub.resolves([
         "sub/kept/src/main.osp",
         "sub/kept/src/bad.skip.osp",
         "sub/kept/src/keep.skip.osp",
+        "sub/kept/src/ours.ts",
+        "sub/kept/src/theirs.ts",
+        "sub/kept/src/theirs.dart",
         "sub/ignored_here/src/hidden.osp",
       ].map((rel) => vscode.Uri.file(path.join(repo, rel))));
       const sources = await plainSources(path.join(repo, "sub"));
       assert.deepStrictEqual(
         sources.map((file) => path.relative(repo, file).split(path.sep).join("/")),
-        ["sub/kept/src/main.osp", "sub/kept/src/keep.skip.osp"],
+        ["sub/kept/src/main.osp", "sub/kept/src/keep.skip.osp", "sub/kept/src/ours.ts"],
       );
     } finally {
       findStub.restore();

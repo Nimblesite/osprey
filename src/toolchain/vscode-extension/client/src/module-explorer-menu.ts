@@ -55,7 +55,7 @@ export function projectEntry(root: string): { readonly file: string } | { readon
   const entry = fs.existsSync(manifest) ? readManifest(fs.readFileSync(manifest, "utf8")).entry : undefined;
   return entry
     ? { file: path.resolve(root, entry) }
-    : { error: `The project ${path.basename(root)} has no \`entry\` in its osprey.toml, so there is nothing to debug. Add \`entry = "main.osp"\` under [project].` };
+    : { error: `The project ${path.basename(root)} has no entry in its osprey.toml, so there is nothing to debug. Add entry = "main.osp" under [project].` };
 }
 
 /** What a terminal action acts on: the project folder, or a single source. */
@@ -80,7 +80,7 @@ async function debugRow(node: ModuleNode): Promise<void> {
   if ("error" in found) { void window.showErrorMessage(found.error); return; }
   const config = { type: "osprey", name: `Debug ${path.basename(found.file)}`, request: "launch", program: found.file, cwd: path.dirname(found.file) };
   if (!(await debug.startDebugging(workspace.getWorkspaceFolder(Uri.file(found.file)), config))) {
-    void window.showErrorMessage(`Osprey could not start debugging ${found.file}. See the Osprey output channel.`);
+    void window.showErrorMessage(`Osprey could not start debugging ${found.file}. The Osprey Debug output says why.`);
   }
 }
 

@@ -18,7 +18,7 @@ import {
 } from "vscode";
 import { withSavedOspreyDocument } from "./compile-commands";
 
-export const HUNT_SOURCE = "Osprey Hunt (KLEE)";
+export const HUNT_SOURCE = "Osprey Hunt";
 
 export interface HuntFinding {
   class: string;
@@ -52,7 +52,7 @@ export function parseHuntReport(stdout: string): HuntReport | undefined {
 
 /** One line for the notification and the channel. */
 export function huntSummary(report: HuntReport): string {
-  const paths = `${report.explored.paths} paths explored, ${report.explored.completed} normal exits`;
+  const paths = `${report.explored.paths} paths explored, ${report.explored.completed} finished normally`;
   if (report.findings.length === 0) {
     const unfinished = report.incomplete.length > 0 || report.explored.paths === 0
       || report.explored.completed < report.explored.paths;
@@ -62,7 +62,7 @@ export function huntSummary(report: HuntReport): string {
   }
   const reproduced = report.findings.filter((f) => f.replay === "reproduced").length;
   const noun = report.findings.length === 1 ? "finding" : "findings";
-  return `Hunt: ${report.findings.length} ${noun} (${reproduced} reproduced natively), ${paths}.`;
+  return `Hunt: ${report.findings.length} ${noun} (${reproduced} confirmed by running the program), ${paths}.`;
 }
 
 /** A finding that reproduced is an error; one the native run did not confirm is a warning. */

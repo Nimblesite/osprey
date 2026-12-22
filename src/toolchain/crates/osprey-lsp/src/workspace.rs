@@ -97,7 +97,7 @@ fn has_osprey_dart_directive(source: &str) -> bool {
 }
 
 /// The enclosing repository's root, whose projects are the file's candidates.
-fn repository(file: &Path) -> Option<PathBuf> {
+pub(crate) fn repository(file: &Path) -> Option<PathBuf> {
     file.parent()
         .into_iter()
         .flat_map(Path::ancestors)

@@ -39,7 +39,7 @@ async function resolveLaunch(
 ): Promise<DebugConfiguration | undefined> {
   config = applyDefaultOspreyDebugConfig(config, window.activeTextEditor);
   if (!config.program) {
-    void window.showInformationMessage("Cannot find a program to run");
+    void window.showErrorMessage("Open a .osp or .ospml file to debug.");
     return undefined;
   }
   try {

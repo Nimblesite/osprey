@@ -12,9 +12,9 @@ Syntax highlighting uses the bundled [Default](syntaxes/osprey.tmGrammar.json) a
 
 ## Running, debugging and tests
 
-- **Compile:** `Osprey: Compile Osprey File`, bound to Ctrl/Cmd+Shift+B.
+- **Compile:** `Osprey: Compile Osprey File` in the Command Palette or the editor's context menu.
 - **Run:** `Osprey: Compile and Run Osprey File` in the Command Palette.
-- **Debug:** `Osprey: Debug Osprey File`, bound to F5, compiles native DWARF and launches LLDB-DAP. Breakpoints, stepping, primitive values and supported record fields are implemented. Collection/union renderers, optimized values and concurrency inspection remain open in [the developer tools plan](../../../docs/plans/tooling/debugger-profiler-and-module-explorer.md).
+- **Debug:** F5 or `Osprey: Debug Osprey File` compiles native DWARF and launches LLDB-DAP. Breakpoints, stepping, primitive values and supported record fields are implemented. Collection/union renderers, optimized values and concurrency inspection remain open in [the developer tools plan](../../../docs/plans/tooling/debugger-profiler-and-module-explorer.md).
 - **Test Explorer:** discovers Default and ML test suites and provides Run, Coverage, Profile and Debug profiles. Case documentation and skipped/unexecuted-case warnings appear in the editor.
 - **Hunt:** `Osprey: Hunt for Bugs` invokes `osprey hunt --json`; findings become diagnostics and the report appears in the Osprey Hunt output channel. KLEE and runtime bitcode are separate prerequisites; see the [Hunt guide](../website/src/docs/hunt.md).
 - **Profile:** launch or attach CPU sampling on supported macOS/Linux runtimes. The shared profiler UI presents captured samples; a Windows sampler and ARC/GC heap profiling remain delivery work in [the developer tools plan](../../../docs/plans/tooling/debugger-profiler-and-module-explorer.md).

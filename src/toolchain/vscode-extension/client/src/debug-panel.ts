@@ -287,13 +287,7 @@ export class OspreyDebugTreeProvider implements TreeDataProvider<DebugNode> {
     const item = new TreeItem(node.label, collapsible);
     item.description = node.description;
     item.contextValue = node.kind;
-    if (node.variable) {
-      item.command = {
-        command: "osprey.profiler.inspectVariable",
-        title: "Inspect in Profiler",
-        arguments: [{ variable: node.variable }],
-      };
-    } else if (node.commandId) {
+    if (node.commandId) {
       item.command = { command: node.commandId, title: node.label };
     } else if (node.frame?.path) {
       const line = Math.max(node.frame.line - 1, 0);

@@ -381,7 +381,10 @@ export function activate(context: ExtensionContext): OspreyExtensionApi {
       }
     }),
     workspace.onDidChangeConfiguration((event: any) => {
-      if (event.affectsConfiguration("osprey.server")) {
+      if (
+        event.affectsConfiguration("osprey.server") ||
+        event.affectsConfiguration("osprey.analysis")
+      ) {
         // A running server must never outlive the compiler it was chosen from.
         serverExecutable.command = resolveServer();
         outputChannel.appendLine(
@@ -392,10 +395,6 @@ export function activate(context: ExtensionContext): OspreyExtensionApi {
         });
       } else if (event.affectsConfiguration("osprey.diagnostics")) {
         outputChannel.appendLine("Diagnostic settings applied live.");
-      } else if (event.affectsConfiguration("osprey")) {
-        window.showInformationMessage(
-          "Osprey configuration changed. Restart required.",
-        );
       }
     }),
   );
@@ -405,12 +404,12 @@ export function activate(context: ExtensionContext): OspreyExtensionApi {
 async function debugCurrentFile() {
   const config = defaultOspreyDebugConfigForEditor(window.activeTextEditor);
   if (!config.program) {
-    window.showErrorMessage("Please open a .osp or .ospml file to debug");
+    window.showErrorMessage("Open a .osp or .ospml file to debug.");
     return;
   }
   if (!(await debug.startDebugging(undefined, config))) {
     window.showErrorMessage(
-      `Osprey could not start debugging ${config.program}. See the Osprey output channel.`,
+      `Osprey could not start debugging ${config.program}. The Osprey Debug output says why.`,
     );
   }
 }

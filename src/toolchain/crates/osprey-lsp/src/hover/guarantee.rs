@@ -216,6 +216,7 @@ fn bound(rest: &str) -> Option<(&str, i64, i64)> {
 /// The interval in words: an open end is "or more" or "or less", not a 19-digit number.
 fn range(lo: i64, hi: i64) -> String {
     match (lo, hi) {
+        (lo, hi) if lo == hi => format!("exactly {lo}"),
         (i64::MIN, i64::MAX) => "any `int`".to_owned(),
         (lo, i64::MAX) => format!("{lo} or more"),
         (i64::MIN, hi) => format!("{hi} or less"),
@@ -226,13 +227,13 @@ fn range(lo: i64, hi: i64) -> String {
 /// What checks the guarantee in this file: only the type discipline its
 /// marker selects, by that discipline's own rules; plain type checking never.
 fn enforcement(text: &str, comment: &str) -> String {
-    match osprey_syntax::discipline_marker(text).filter(|name| *name != osprey_syntax::HM_DISCIPLINE)
+    match osprey_syntax::discipline_marker(text).filter(|name| !name.is_empty() && *name != osprey_syntax::HM_DISCIPLINE)
     {
         Some(name) => format!(
-            "Only the `{name}` type discipline this file selects checks it, by its own rules; plain type checking does not."
+            "**Type discipline** · `{name}`\n\nOnly this discipline’s rules apply to guarantees. Plain type checking skips them."
         ),
         None => format!(
-            "This file selects no type discipline (`{comment} osprey: types=<name>`), so nothing checks this guarantee."
+            "**Unchecked** · Plain type checking skips guarantees. Select a type discipline with `{comment} osprey: types=<name>`."
         ),
     }
 }

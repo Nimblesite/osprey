@@ -55,13 +55,13 @@ export function withSavedOspreyDocument(
 ) {
   const activeEditor = window.activeTextEditor;
   if (!activeEditor) {
-    window.showErrorMessage("No active Osprey file found");
+    window.showErrorMessage(`Open a .osp or .ospml file to ${fileVerb}.`);
     return;
   }
   const document = activeEditor.document;
   if (!isOspreyFile(document.fileName)) {
     window.showErrorMessage(
-      `Please open a .osp or .ospml file to ${fileVerb}`,
+      `Open a .osp or .ospml file to ${fileVerb}.`,
     );
     return;
   }
