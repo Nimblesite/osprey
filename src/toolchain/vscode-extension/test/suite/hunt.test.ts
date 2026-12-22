@@ -99,11 +99,11 @@ suite("hunt report", () => {
   test("summarises findings, replay and exploration in one line", () => {
     assert.strictEqual(
       huntSummary(report()),
-      "Hunt: 2 findings (1 reproduced natively), 12 paths explored, 10 normal exits.",
+      "Hunt: 2 findings (1 confirmed by running the program), 12 paths explored, 10 finished normally.",
     );
     assert.strictEqual(
       huntSummary(report({ findings: [] })),
-      "Hunt reported no findings; analysis unfinished (12 paths explored, 10 normal exits).",
+      "Hunt reported no findings; analysis unfinished (12 paths explored, 10 finished normally).",
     );
   });
 
@@ -122,7 +122,7 @@ suite("hunt report", () => {
   test("a fully completed empty report makes only a bounded no-findings claim", () => {
     const explored = { paths: 1, completed: 1, instructions: 42, elapsed: "00:00:01" };
     assert.strictEqual(huntSummary(report({ findings: [], explored })),
-      "Hunt reported no findings: 1 paths explored, 1 normal exits.");
+      "Hunt reported no findings: 1 paths explored, 1 finished normally.");
     const extra = { ...report(), context: { engineArguments: ["--max-time=8s"] } };
     assert.strictEqual(parseHuntReport(JSON.stringify(extra))?.engine, "KLEE");
   });
@@ -236,10 +236,10 @@ suite("hunt report permutations", () => {
   test("the summary counts findings and reproductions in every mix", () => {
     const at = (replay: string) => ({ ...base, replay });
     const cases: [HuntReport["findings"], string][] = [
-      [[at("klee-only")], "Hunt: 1 finding (0 reproduced natively), 12 paths explored, 10 normal exits."],
-      [[at("reproduced")], "Hunt: 1 finding (1 reproduced natively), 12 paths explored, 10 normal exits."],
-      [[at("reproduced"), at("reproduced"), at("skipped")], "Hunt: 3 findings (2 reproduced natively), 12 paths explored, 10 normal exits."],
-      [[at("not-run"), at("not-run")], "Hunt: 2 findings (0 reproduced natively), 12 paths explored, 10 normal exits."],
+      [[at("klee-only")], "Hunt: 1 finding (0 confirmed by running the program), 12 paths explored, 10 finished normally."],
+      [[at("reproduced")], "Hunt: 1 finding (1 confirmed by running the program), 12 paths explored, 10 finished normally."],
+      [[at("reproduced"), at("reproduced"), at("skipped")], "Hunt: 3 findings (2 confirmed by running the program), 12 paths explored, 10 finished normally."],
+      [[at("not-run"), at("not-run")], "Hunt: 2 findings (0 confirmed by running the program), 12 paths explored, 10 finished normally."],
     ];
     for (const [findings, summary] of cases) {
       assert.strictEqual(huntSummary(report({ findings })), summary);
@@ -247,7 +247,7 @@ suite("hunt report permutations", () => {
     const incomplete = [{ test: "t", reason: "Execution halting." }];
     assert.strictEqual(
       huntSummary(report({ findings: [], incomplete })),
-      "Hunt reported no findings; analysis unfinished (12 paths explored, 10 normal exits).",
+      "Hunt reported no findings; analysis unfinished (12 paths explored, 10 finished normally).",
       "incomplete paths are not findings",
     );
   });

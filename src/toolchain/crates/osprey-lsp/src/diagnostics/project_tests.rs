@@ -249,6 +249,7 @@ fn a_siblings_load_errors_are_reported_once_on_their_own_file() {
         "[project]\nsource_roots = [\"lib\"]\n",
     )
     .unwrap_or_else(|e| panic!("{e}"));
+    std::fs::create_dir_all(root.join("../.git")).unwrap_or_else(|e| panic!("{e}"));
     let (lock, add) = (root.join("lib/lock.osp"), root.join("lib/add.osp"));
     std::fs::create_dir_all(root.join("lib")).unwrap_or_else(|e| panic!("{e}"));
     std::fs::write(&lock, "use\n").unwrap_or_else(|e| panic!("{e}"));
@@ -284,7 +285,8 @@ fn a_siblings_load_errors_are_reported_once_on_their_own_file() {
         panic!("one notice expected, got {summary:?}");
     };
     assert!(
-        notice.message.contains("osprey.toml:1") && notice.message.contains("2 errors"),
+        notice.message.contains("until cli/osprey.toml:1 is fixed")
+            && notice.message.contains("2 errors"),
         "{}",
         notice.message
     );

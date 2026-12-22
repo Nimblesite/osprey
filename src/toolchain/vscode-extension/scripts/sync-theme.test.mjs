@@ -125,3 +125,22 @@ test("a palette missing a role fails the build by name", () => {
   assert.equal(colourTokens(":root {\n  --a: #ABCDEF;\n  --b: rgba(0,0,0,1);\n  --c:#123456 ;\n}").size, 2);
   assert.equal(colourTokens(":root { --a: #abcdef; }").get("a"), undefined, "one token per line, as variables.css writes them");
 });
+
+const luminance = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16) / 255)
+    .map((part) => (part <= 0.03928 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (one, two) => {
+  const [dark, light] = [luminance(one), luminance(two)].sort((a, b) => a - b);
+  return (light + 0.05) / (dark + 0.05);
+};
+
+test("every syntax colour is readable on the editor (WCAG AA, 4.5 to 1)", () => {
+  for (const { scope, settings } of built.tokenColors) {
+    for (const canvas of ["editor.background", "editor.lineHighlightBackground"]) {
+      const ratio = contrast(settings.foreground, built.colors[canvas]);
+      assert.ok(ratio >= 4.5, `${scope[0]} ${settings.foreground} on ${canvas} is ${ratio.toFixed(2)} to 1`);
+    }
+  }
+});

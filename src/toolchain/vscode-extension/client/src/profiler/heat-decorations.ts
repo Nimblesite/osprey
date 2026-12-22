@@ -107,7 +107,7 @@ function decorationOption(
 const readInlineHeatSetting = (): boolean =>
   vscode.workspace
     .getConfiguration("osprey")
-    .get<boolean>("profiler.inlineHeat", true);
+    .get<boolean>("profiler.showInlineHeatMap", true);
 
 /**
  * Owns the decoration types and keeps visible editors annotated with the most

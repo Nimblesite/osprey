@@ -41,9 +41,6 @@
 }
 .prose .video-chapters a:hover,
 .prose .video-chapters a:focus-visible { border-color: var(--primary); }
-.prose .video-chapters a:focus-visible,
-.prose .video-transcript a:focus-visible,
-.prose .video-card:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .prose .video-chapters time,
 .prose .video-transcript time {
   flex: none;

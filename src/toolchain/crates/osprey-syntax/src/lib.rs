@@ -342,18 +342,21 @@ pub fn flavor_marker(source: &str) -> Option<&str> {
 pub const HM_DISCIPLINE: &str = "hm";
 
 /// The value of a leading `// osprey: types=<name>` marker (`# osprey:` in
-/// Python flavor), read by the same header scan as the flavor marker.
+/// Python flavor). Spacing and a leading byte-order mark do not matter: a
+/// marker nobody reads is a promise nobody checks.
 /// Implements [TYPES-DISCIPLINE-SELECT].
 #[must_use]
 pub fn discipline_marker(source: &str) -> Option<&str> {
-    source.lines().find_map(|line| {
-        let t = line.trim();
-        t.strip_prefix("// osprey: types=")
-            .or_else(|| t.strip_prefix("//osprey: types="))
-            .or_else(|| t.strip_prefix("# osprey: types="))
-            .or_else(|| t.strip_prefix("#osprey: types="))
-            .map(str::trim)
-    })
+    source
+        .trim_start_matches('\u{feff}')
+        .lines()
+        .find_map(|line| {
+            let line = line.trim();
+            let comment = line.strip_prefix("//").or_else(|| line.strip_prefix('#'))?;
+            let directive = comment.trim_start().strip_prefix("osprey:")?;
+            let value = directive.trim_start().strip_prefix("types")?;
+            value.trim_start().strip_prefix('=').map(str::trim)
+        })
 }
 
 /// The flavor implied by an extension: `.ospml` ⇒ ML, `.osp` ⇒ Default, `.py` ⇒ Python.

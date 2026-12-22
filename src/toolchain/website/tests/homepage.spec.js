@@ -41,7 +41,8 @@ test.describe("homepage flight and source examples", () => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.goto("/");
       await page.evaluate(() => document.fonts.ready);
-      await page.locator(".flavor-controls").scrollIntoViewIfNeeded();
+      // The whole code box, so reaching for it later never scrolls the page.
+      await page.locator("#example-default").scrollIntoViewIfNeeded();
       const initial = await heroBounds(page);
       for (const flavor of ["ml", "python", "default"]) {
         await page.locator(`.flavor-controls [data-flavor="${flavor}"]`).click();

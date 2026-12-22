@@ -12,7 +12,7 @@ Elapsed time and peak resident memory for 24 small programs, each written with t
 
 | Figure | What it is |
 | --- | --- |
-| CPU time | Mean wall-clock time over at least 10 runs after 3 warm-up runs (`hyperfine -N`), including process start-up and excluding compilation. The small figure below it is the standard deviation. Hover a cell for the median, minimum, maximum and run. |
+| CPU time | Mean wall-clock time over at least 10 runs after 3 warm-up runs (`hyperfine -N`), including process start-up and excluding compilation. The small figure below it is the standard deviation. The median, minimum, maximum and run are in the raw data; with a mouse, hover over a cell to see them. |
 | Peak memory | Highest resident set size over three runs. `—` means not measured: a WebAssembly run's RSS is the Wasmtime host's. |
 | ★ and bold | ★ marks the lowest time in a row when it is an Osprey column; bold marks the lowest otherwise. |
 

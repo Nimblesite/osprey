@@ -70,6 +70,9 @@ suite("debug-panel builders", () => {
     const nodes = buildVariableNodes(stoppedSnapshot.topVariables);
     assert.strictEqual(present(nodes[0], "the typed local").description, "7 : int");
     assert.strictEqual(present(nodes[1], "the untyped local").description, "0");
+    // The row already shows the value, so a click opens nothing.
+    const row = new OspreyDebugTreeProvider().getTreeItem(present(nodes[0], "the typed local"));
+    assert.strictEqual(row.command, undefined);
   });
 
   test("profiling nodes link to the shipped CPU profiler", () => {
@@ -78,7 +81,17 @@ suite("debug-panel builders", () => {
       nodes.map((n) => n.label),
       ["Performance Profiling"],
     );
-    assert.ok(nodes.every((n) => (n.children?.length ?? 0) > 0));
+    const child = present(nodes[0]?.children?.[0], "the profiling child");
+    assert.strictEqual(child.commandId, "osprey.profileCurrentFile");
+    assert.ok(!(child.description ?? "").includes("⌘"), "no macOS-only glyph");
+    const item = new OspreyDebugTreeProvider().getTreeItem(child);
+    assert.strictEqual(item.command?.command, "osprey.profileCurrentFile");
+  });
+
+  test("clicking a stack frame with a source path opens that file", () => {
+    const frameNode = present(buildStackNodes(stoppedSnapshot.frames)[0], "top frame");
+    const item = new OspreyDebugTreeProvider().getTreeItem(frameNode);
+    assert.strictEqual(item.command?.command, "vscode.open");
   });
 
   test("buildTree assembles the four top-level sections", () => {

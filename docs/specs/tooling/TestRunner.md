@@ -283,7 +283,8 @@ surfaces, because VS Code's `TestItem` carries no tooltip of its own:
   (`[TESTING-DOC-HOVER]`);
 - **Osprey: Show Test Documentation** (`osprey.showTestDocumentation`, also on
   the Testing view's item context menu) opens the rendered block, its heading,
-  and a `Declared at <file>:<line>` footer as Markdown. It resolves its target
+  and a `Declared at <file>:<line>` footer in a read-only Markdown preview, so
+  it never leaves an unsaved file behind. It resolves its target
   from an explicit test item first, then from the active editor's cursor —
   the nearest case declared at or above it.
 

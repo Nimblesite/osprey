@@ -407,6 +407,60 @@ pub(super) fn fields_type_name(class_name: &str) -> String {
     format!("{class_name}_Fields")
 }
 
+/// The `List<C_Fields>` and `Option<List<C_Fields>>` types a mutable store keeps across entries.
+fn store_slot_type(fields_name: &str) -> (String, TypeExpr, TypeExpr) {
+    let list_ty = super::synthetic_type(TypeExpr {
+        generic_params: vec![TypeExpr::named(fields_name)],
+        ..TypeExpr::named("List")
+    });
+    let slot_ty = super::synthetic_type(TypeExpr {
+        generic_params: vec![list_ty.clone()],
+        ..TypeExpr::named("Option")
+    });
+    (format!("Option<List<{fields_name}>>"), list_ty, slot_ty)
+}
+
+/// Restores `__store` when `next` holds a saved list, leaving it empty on `None`.
+fn store_set_body(pos: Position) -> Expr {
+    let restore = Expr::Block {
+        statements: vec![Stmt::Assignment {
+            name: "__store".to_owned(),
+            value: Expr::Identifier("__saved".to_owned()),
+            position: Some(pos),
+        }],
+        value: Some(Box::new(super::lower_expr::unit_expr())),
+        position: Some(pos),
+    };
+    nullable::match_some(
+        Expr::Identifier("next".to_owned()),
+        "__saved",
+        restore,
+        super::lower_expr::unit_expr(),
+    )
+}
+
+fn store_effect_stmt(eff: &str, fields_name: &str, slot_str: &str, pos: Position) -> Stmt {
+    Stmt::Effect {
+        stage: Stage::Dynamic,
+        name: eff.to_owned(),
+        type_params: Vec::new(),
+        operations: vec![
+            op_decl("alloc", vec![("init", fields_name)], "int", pos),
+            op_decl("read", vec![("id", "int")], &read_type(fields_name), pos),
+            op_decl(
+                "write",
+                vec![("id", "int"), ("next", fields_name)],
+                "Unit",
+                pos,
+            ),
+            op_decl("get", Vec::new(), slot_str, pos),
+            op_decl("set", vec![("value", slot_str)], "Unit", pos),
+        ],
+        doc: None,
+        position: Some(pos),
+    }
+}
+
 fn inferred_field_type(field: &DartField) -> Option<DartType> {
     if let Some(ty) = &field.ty {
         return Some(ty.clone());
@@ -493,6 +547,7 @@ impl Lowerer<'_> {
         self.raises_null_check = true;
         let eff = store_effect_name(&class.name);
         let fields_name = fields_type_name(&class.name);
+        let (slot_str, list_ty, slot_ty) = store_slot_type(&fields_name);
         let instance_fields: Vec<&DartField> =
             class.fields.iter().filter(|f| !f.is_static).collect();
         let mut out = vec![
@@ -540,30 +595,9 @@ impl Lowerer<'_> {
                 doc: None,
                 position: Some(class.pos),
             },
-            Stmt::Effect {
-                stage: Stage::Dynamic,
-                name: eff.clone(),
-                type_params: Vec::new(),
-                operations: vec![
-                    op_decl("alloc", vec![("init", &fields_name)], "int", class.pos),
-                    op_decl(
-                        "read",
-                        vec![("id", "int")],
-                        &read_type(&fields_name),
-                        class.pos,
-                    ),
-                    op_decl(
-                        "write",
-                        vec![("id", "int"), ("next", &fields_name)],
-                        "Unit",
-                        class.pos,
-                    ),
-                ],
-                doc: None,
-                position: Some(class.pos),
-            },
+            store_effect_stmt(&eff, &fields_name, &slot_str, class.pos),
             self.build_alloc_fn(class, &eff, &fields_name, &instance_fields),
-            self.build_store_runner(class, &eff, &fields_name),
+            self.build_store_runner(class, &eff, &fields_name, list_ty),
             store_reader(
                 &class.name,
                 &eff,
@@ -572,6 +606,13 @@ impl Lowerer<'_> {
                 self.next_synth_pos(class.pos),
             ),
         ];
+        out.extend(super::kept_cells::kept_decls(
+            &eff,
+            &slot_str,
+            Some(slot_ty),
+            class.pos,
+            std::array::from_fn(|_| self.next_synth_pos(class.pos)),
+        ));
         for field in &instance_fields {
             self.emit_field_accessors(class, field, &instance_fields, &eff, &fields_name, &mut out);
         }
@@ -755,15 +796,17 @@ impl Lowerer<'_> {
         }
     }
 
-    fn build_store_runner(&mut self, class: &DartClass, eff: &str, fields_name: &str) -> Stmt {
+    fn build_store_runner(
+        &mut self,
+        class: &DartClass,
+        eff: &str,
+        fields_name: &str,
+        list_ty: TypeExpr,
+    ) -> Stmt {
         let handler_pos = self.next_synth_pos(class.pos);
         let lambda_pos = self.next_synth_pos(class.pos);
         let store_pos = self.next_synth_pos(class.pos);
         let alloc_id_pos = self.next_synth_pos(class.pos);
-        let list_ty = super::synthetic_type(TypeExpr {
-            generic_params: vec![TypeExpr::named(fields_name)],
-            ..TypeExpr::named("List")
-        });
         let alloc_body = store_alloc_body(class.pos, alloc_id_pos);
         let read_body = positional_call(
             "listGet",
@@ -818,6 +861,18 @@ impl Lowerer<'_> {
                         operation: "write".to_owned(),
                         params: vec!["id".to_owned(), "next".to_owned()],
                         body: write_body,
+                        position: Some(class.pos),
+                    },
+                    HandlerArm {
+                        operation: "get".to_owned(),
+                        params: Vec::new(),
+                        body: nullable::some_expr(Expr::Identifier("__store".to_owned())),
+                        position: Some(class.pos),
+                    },
+                    HandlerArm {
+                        operation: "set".to_owned(),
+                        params: vec!["next".to_owned()],
+                        body: store_set_body(class.pos),
                         position: Some(class.pos),
                     },
                 ],
@@ -1327,6 +1382,9 @@ impl EntryHandlers {
             namespace_label(&program.statements).unwrap_or_else(|| default_namespace.to_owned())
         };
         let mut sources: Vec<_> = sources.into_iter().collect();
+        // Process entry sources first so a namespace shared with siblings declares `dartRun` (and
+        // its kept file-scope cells) in the entry source rather than a non-entry sibling.
+        sources.sort_by_key(|(_, entry)| !*entry);
         let mut declared: BTreeSet<String> = sources
             .iter()
             .filter(|(program, _)| home_declares_runner(&program.statements))

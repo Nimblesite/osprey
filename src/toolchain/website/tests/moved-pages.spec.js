@@ -41,7 +41,11 @@ test("no built page or navigation links to a moved URL", () => {
   for (const file of pages) {
     const html = fs.readFileSync(path.join(SITE, file), "utf8");
     if (html.includes('http-equiv="refresh"')) continue;
-    for (const [, href] of html.matchAll(/href="([^"#?]+)/g)) expect(moved.has(href), `${file} links to moved ${href}`).toBe(false);
+    const stale = [];
+    for (const [, href] of html.matchAll(/href="([^"#?]+)/g)) {
+      if (moved.has(href)) stale.push(href);
+    }
+    expect(stale, `${file} links to moved URLs`).toEqual([]);
   }
 });
 

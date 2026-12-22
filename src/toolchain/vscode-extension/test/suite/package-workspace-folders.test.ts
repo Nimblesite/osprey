@@ -149,7 +149,7 @@ suite("package registry setting", () => {
     for (const origin of REFUSED_REGISTRIES) {
       const opened = await openWithRegistry(origin, folder);
       assert.strictEqual(opened.panel, undefined, `${origin} opens no package manager`);
-      assert.deepStrictEqual(opened.errors, ["Osprey Packages: Invalid osprey.packages.registry at workspaceValue: Package registry must be an HTTPS origin (HTTP is allowed only on loopback)."], origin);
+      assert.deepStrictEqual(opened.errors, ["Osprey Packages: The osprey.packages.registry address in the workspace settings is not usable: Package registry must be an HTTPS origin (HTTP is allowed only on loopback)."], origin);
     }
     await withHealthyLoopback(async (port) => {
       for (const origin of [`http://127.0.0.1:${port}`, `http://localhost:${port}`, `http://[::1]:${port}`, "https://localhost:1"]) {
@@ -223,16 +223,16 @@ suite("package registry setting", () => {
 
       // Invalid values at each level must be refused with the level name and never fall back.
       await firstCfg().update("packages.registry", "http://bad.example", ConfigurationTarget.WorkspaceFolder);
-      assert.throws(() => resolveRegistry(first.uri), /Invalid osprey\.packages\.registry at workspaceFolderValue:/);
+      assert.throws(() => resolveRegistry(first.uri), /The osprey\.packages\.registry address in this folder's settings is not usable:/);
       assert.deepStrictEqual(resolveRegistry(second.uri), { origin: "https://workspace.example", level: "workspaceValue" });
 
       await firstCfg().update("packages.registry", undefined, ConfigurationTarget.WorkspaceFolder);
       await rootCfg().update("packages.registry", "http://bad.example", ConfigurationTarget.Workspace);
-      assert.throws(() => resolveRegistry(first.uri), /Invalid osprey\.packages\.registry at workspaceValue:/);
+      assert.throws(() => resolveRegistry(first.uri), /The osprey\.packages\.registry address in the workspace settings is not usable:/);
 
       await rootCfg().update("packages.registry", undefined, ConfigurationTarget.Workspace);
       await rootCfg().update("packages.registry", "http://bad.example", ConfigurationTarget.Global);
-      assert.throws(() => resolveRegistry(first.uri), /Invalid osprey\.packages\.registry at globalValue:/);
+      assert.throws(() => resolveRegistry(first.uri), /The osprey\.packages\.registry address in your user settings is not usable:/);
     } finally {
       await firstCfg().update("packages.registry", prev?.workspaceFolderValue, ConfigurationTarget.WorkspaceFolder);
       await rootCfg().update("packages.registry", prev?.workspaceValue, ConfigurationTarget.Workspace);
@@ -295,7 +295,7 @@ suite("workspace-relative compiler path", () => {
       assert.strictEqual(got.command, "osprey", "a missing workspace build falls back, never fails to spawn");
       assert.strictEqual(got.warnings.length, 1, "with exactly one warning");
       assert.ok(got.warnings[0].includes(path.join(root, "missing-570", "osprey")), `naming the resolved path: ${got.warnings[0]}`);
-      assert.ok(got.warnings[0].includes("make build"), "and how to produce it");
+      assert.ok(got.warnings[0].includes("Correct the path in Settings, or clear it") && !got.warnings[0].includes("make "), `and how to fix it, without a command only this repository has: ${got.warnings[0]}`);
       await resolveUnder(`build-570/${exe}`, "");
       await waitFor(spawned, (file) => file === local, 30_000, "the server restarted on the workspace build");
       const document = await workspace.openTextDocument({ language: "osprey", content: "fn answer() = 42\nprint(answer())\n" });

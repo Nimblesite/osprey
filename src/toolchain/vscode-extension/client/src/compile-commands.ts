@@ -39,7 +39,9 @@ function reportCompileOutput(
     channel.appendLine(`Exit code: ${error.code || "unknown"}`);
     channel.appendLine(`Signal: ${error.signal || "none"}`);
     channel.appendLine(`Error message: ${error.message}`);
-    window.showErrorMessage(task.failureMessage);
+    void window.showErrorMessage(task.failureMessage, "Show Output").then((choice) => {
+      if (choice === "Show Output") channel.show(true);
+    });
   } else {
     channel.appendLine(task.successHeader);
     window.showInformationMessage(task.successMessage);
@@ -55,17 +57,27 @@ export function withSavedOspreyDocument(
 ) {
   const activeEditor = window.activeTextEditor;
   if (!activeEditor) {
-    window.showErrorMessage("No active Osprey file found");
+    window.showErrorMessage(`Open a .osp or .ospml file to ${fileVerb}.`);
     return;
   }
   const document = activeEditor.document;
   if (!isOspreyFile(document.fileName)) {
     window.showErrorMessage(
-      `Please open a .osp or .ospml file to ${fileVerb}`,
+      `Open a .osp or .ospml file to ${fileVerb}.`,
     );
     return;
   }
   document.save().then(() => run(document));
+}
+
+const outputChannels = new Map<string, OutputChannel>();
+
+function sharedOutputChannel(name: string): OutputChannel {
+  const existing = outputChannels.get(name);
+  if (existing) return existing;
+  const created = window.createOutputChannel(name);
+  outputChannels.set(name, created);
+  return created;
 }
 
 function runCompileTask(compilerCommand: string, task: CompileTask) {
@@ -73,7 +85,7 @@ function runCompileTask(compilerCommand: string, task: CompileTask) {
   // bundled binary → `osprey` on PATH — same resolution the language server
   // uses).
   withSavedOspreyDocument(task.fileVerb, (document) => {
-    const outputChannel = window.createOutputChannel(task.channelName);
+    const outputChannel = sharedOutputChannel(task.channelName);
     outputChannel.show();
     outputChannel.appendLine(task.startLine(document.fileName));
     const fileDir = path.dirname(document.fileName);

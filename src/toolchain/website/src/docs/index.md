@@ -15,7 +15,7 @@ Osprey is uncompromising: **safe, elegant and fast**, with no trade between them
 
 ## Write it your way: flavors
 
-One language, written in the syntax you know. Today: **Default** (braces), **ML** (indentation), **Python** and **TypeScript**. Dart is next, more flavors are on the way, and soon you will be able to bring your own syntax or invent one. Write in the syntax you know, use packages ported from your language's ecosystem (NumPy, PyTorch, Transformers, Express), and mix flavors in one project. **[Flavors →](/docs/flavors/)**
+One language, written in the syntax you know. Today: **Default** (braces), **ML** (indentation), **Python** and **TypeScript**. **Dart** is in preview: try it in the [Playground](/playground/). More flavors are on the way, and soon you will be able to bring your own syntax or invent one. Write in the syntax you know, use packages ported from your language's ecosystem (NumPy, PyTorch, Transformers, Express), and mix flavors in one project. **[Flavors →](/docs/flavors/)**
 
 ## Build applications
 

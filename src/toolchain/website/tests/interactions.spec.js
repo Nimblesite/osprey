@@ -142,6 +142,7 @@ test.describe("desktop interactions", () => {
     await expect(page.locator("#tab-query")).toHaveClass(/is-active/);
     await expect(page.locator("#sql-result table.data")).toBeVisible();
     await expect(page.locator("#sql-hl .token.keyword").first()).toBeVisible();
+    await expect(page.locator("#sql"), "the plain text never covers its coloured copy").toHaveCSS("color", "rgba(0, 0, 0, 0)");
 
     // The Source tab reveals the highlighted Osprey program.
     await page.click("#tab-source");
@@ -390,4 +391,54 @@ test.describe("diagrams", () => {
       await expect(page.locator("pre.language-mermaid, pre.language-typediagram")).toHaveCount(0);
     }
   });
+});
+
+for (const page of ["/docs/guarantees/", "/benchmarks/", "/docs/releases/"]) {
+  test(`the documentation sidebar opens on a whole entry at ${page}`, async ({ page: tab }) => {
+    await tab.setViewportSize({ width: 1440, height: 900 });
+    await tab.goto(page);
+    const view = await tab.locator(".docs-nav-desktop").evaluate((panel) => {
+      const top = panel.getBoundingClientRect().top;
+      const boxes = [...panel.querySelectorAll("a, .docs-nav-section-title")].map((e) => e.getBoundingClientRect());
+      const active = panel.querySelector(".active").getBoundingClientRect();
+      return {
+        sliced: boxes.filter((b) => b.top < top - 1 && b.bottom > top + 1).length,
+        activeShown: active.top >= top - 1 && active.bottom <= top + panel.clientHeight + 1,
+      };
+    });
+    expect(view).toEqual({ sliced: 0, activeShown: true });
+  });
+}
+
+test("the lead blog post shows its whole summary", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/blog/");
+  const summary = page.locator(".blog-posts .card:first-child .card-excerpt");
+  await expect(summary).toBeVisible();
+  expect(await summary.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+});
+
+test("a phone reads the homepage hero without tiny text or tiny buttons", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const small = await page.locator(".home-hero").evaluate((hero) => [...hero.querySelectorAll("*")]
+    .filter((el) => el.checkVisibility() && [...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim()))
+    .filter((el) => parseFloat(getComputedStyle(el).fontSize) < 12).map((el) => el.outerHTML.slice(0, 80)));
+  expect(small).toEqual([]);
+  for (const button of await page.locator(".flavor-controls button").all()) {
+    expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  }
+  await page.locator("#mobile-menu-toggle").click();
+  expect(await page.evaluate(() => getComputedStyle(document.body).overflowY)).toBe("hidden");
+});
+
+test("a phone keeps each program's name in view while the benchmark table scrolls", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/benchmarks/");
+  const table = page.getByRole("region", { name: "Benchmark results, scrollable" }).first();
+  await table.focus();
+  await expect(table).toBeFocused();
+  await table.evaluate((el) => { el.scrollLeft = 300; });
+  const [name, frame] = await Promise.all([table.locator("tbody td").first().boundingBox(), table.boundingBox()]);
+  expect(Math.abs(name.x - frame.x)).toBeLessThanOrEqual(2);
 });

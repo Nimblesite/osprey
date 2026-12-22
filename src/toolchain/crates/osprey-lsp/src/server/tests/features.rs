@@ -26,7 +26,7 @@ async fn live_effect_requirement_views_refresh_in_both_flavors() -> Result<(), S
             uri,
             line,
             column,
-            Some("Requires on full application: `Read.get`."),
+            Some("Needs when called: `Read.get`."),
         )
         .await?;
         h.notify("textDocument/didChange", json!({"textDocument":{"uri":uri,"version":2},"contentChanges":[{"text":source.replace(performed, "42")}]})).await;
@@ -58,7 +58,7 @@ async fn assert_requirement_views(
         .and_then(Value::as_str)
         .ok_or("hover text")?;
     assert_eq!(
-        text.contains("Requires on full application:"),
+        text.contains("Needs when called:"),
         expected.is_some(),
         "{text}"
     );

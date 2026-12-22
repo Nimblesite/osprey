@@ -1,15 +1,19 @@
 ---
 layout: page
 title: Formal Verification
-description: "Formal verification is here. A plain-language guide to what it is, why it raises software quality beyond testing, and the code in Osprey that already proves compiled code, memory handling and audio processing correct."
+description: "See how Osprey checks the instructions that append an item to a list. Compare the proof with three memory errors and follow the argument in Lean."
 permalink: /docs/proofs/formal-verification/
 ---
 
 {% from "native-capture.njk" import capture %}
 
-**Formal verification means proving that software is correct, not just testing it, and you can use it today.** Proofs checked by computer already cover a C compiler ([CompCert](https://xavierleroy.org/publi/compcert-CACM.pdf), led by Xavier Leroy) and an operating system kernel ([seL4](https://doi.org/10.1145/1629575.1629596), led by Gerwin Klein). Osprey brings the same method to an everyday programming language and the code its compiler produces. Osprey is testing how far the method can go and how much it can improve ordinary software.
+When you append an item to a list, when is it safe to free the old list? Osprey’s compiler makes that decision in ownership mode. A proof checks its answer for **every input list** to the function `grow`.
 
-> **Experimental.** Today Osprey proves a few compiled functions and much of its audio code. The compiler and the C runtime as a whole are not proved yet. A proof is evidence about the code it names, not a guarantee about your program.
+Compare the instructions the compiler produced with three ways to break them.
+
+{% include "proof-trace.njk" %}
+
+[Follow the proof step by step](/docs/proofs/how-proofs-check-code/) to see how Lean checks the instructions against a model of memory. This example covers `grow` under that model. Verification of the full compiler and runtime is still experimental.
 
 ## What formal verification means
 
@@ -30,9 +34,9 @@ Each idea below appears on this page.
 
 A test runs code on inputs someone picked and checks the answers. Ten tests try ten inputs. Code can still fail on the eleventh input, on an empty list or on a value nobody thought to try. As Edsger Dijkstra wrote, "Program testing can be used to show the presence of bugs, but never to show their absence" ([EWD249](https://www.cs.utexas.edu/~EWD/ewd02xx/EWD249.PDF)).
 
-A proof covers **every** input at once: every list length, every dial position, every sound. If a proof checks, no input breaks the promise. The idea goes back to Tony Hoare's 1969 paper [An axiomatic basis for computer programming](https://doi.org/10.1145/363235.363259).
+A proof covers every input allowed by its assumptions. For example, the list proof covers every list length, but says nothing about how fast the append runs. The idea goes back to Tony Hoare's 1969 paper [An axiomatic basis for computer programming](https://doi.org/10.1145/363235.363259).
 
-Proofs also keep holding as the code changes. Osprey re-checks its proofs on every proposed change before the change is accepted. If a change breaks a promise, the proof fails and the change is stopped. A test would only catch that if someone had happened to test the right input.
+Osprey checks the proof again when the code changes. If the compiler starts freeing the old list too soon, the proof fails even if a test happens to return the expected list.
 
 Osprey still runs tests, because a proof covers only what its theorem says. A proof about loudness says nothing about speed or about how the screen looks.
 

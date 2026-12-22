@@ -244,7 +244,7 @@ fn unique_entry(
     }
 }
 
-fn has_namespace_main(statements: &[Stmt]) -> bool {
+pub(crate) fn has_namespace_main(statements: &[Stmt]) -> bool {
     any_in_namespaces(
         statements,
         &|s| matches!(s, Stmt::Function { name, .. } if name == "main"),
@@ -287,7 +287,7 @@ fn has_top_level_statement(statements: &[Stmt]) -> bool {
     })
 }
 
-fn has_executable(statements: &[Stmt]) -> bool {
+pub(crate) fn has_executable(statements: &[Stmt]) -> bool {
     any_in_namespaces(statements, &|s| {
         matches!(
             s,

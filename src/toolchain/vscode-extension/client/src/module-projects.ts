@@ -6,6 +6,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { DiagnosticSeverity, languages, RelativePattern, Uri, workspace } from "vscode";
 import type { SortOrder } from "./module-arrange";
+import { claimedFlavorFile } from "./flavor-documents";
 import { filterGitignored } from "./gitignore";
 import { MANIFEST_FILE } from "./package-commands";
 
@@ -217,14 +218,17 @@ export function suiteLabel(root: string): string {
   return readManifest(manifestText(root)).projectName ?? path.basename(root);
 }
 
-const SOURCE_GLOB = "**/*.{osp,ospml,py}";
+const SOURCE_GLOB = "**/*.{osp,ospml,py,ts,dart}";
 const GENERATED_GLOB = "{**/node_modules/**,**/.osprey/**,**/target/**}";
 
 /** Files found without running anything, for an untrusted workspace. */
 export async function plainSources(root: string): Promise<string[]> {
   const files = await workspace.findFiles(new RelativePattern(root, SOURCE_GLOB), GENERATED_GLOB);
   const scope = workspace.getWorkspaceFolder(Uri.file(root))?.uri.fsPath ?? root;
-  return filterGitignored(files.map((file) => file.fsPath), () => scope);
+  const manifest = path.join(root, MANIFEST_FILE);
+  // Another tool owns a `.ts` or `.dart` file unless its header or the manifest claims it.
+  const ours = files.map((file) => file.fsPath).filter((file) => !/\.(ts|dart)$/.test(file) || claimedFlavorFile(file, manifest));
+  return filterGitignored(ours, () => scope);
 }
 
 /** A manifest is a project when it has a `[project]` table; a discipline-only package has none. */

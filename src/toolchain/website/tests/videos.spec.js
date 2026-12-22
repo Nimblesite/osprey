@@ -251,6 +251,16 @@ for (const { id } of proofVideos) test(`proof film ${id} plays with real media, 
   await expect.poll(() => player.evaluate(video => video.textTracks[0].cues?.length ?? 0)).toBeGreaterThan(0);
   await expect(page.locator(".video-chapters a").first()).toBeVisible();
   await expect(page.locator(".video-transcript li").first()).toBeVisible();
+  for (const link of [page.locator(".video-chapters a").first(), page.locator(".video-transcript a").first()]) {
+    const type = () => link.evaluate((el) => [getComputedStyle(el).fontFamily, getComputedStyle(el).fontSize, el.offsetWidth, el.offsetHeight]);
+    const resting = await type();
+    await link.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(link).toBeFocused();
+    await expect(link).toHaveCSS("outline-style", "solid");
+    expect(await type(), "keyboard focus adds a ring and changes nothing else").toEqual(resting);
+  }
 });
 
 for (const width of [390, 1440]) test(`proof docs fit ${width}px and provide both audience routes`, async ({ page }) => {

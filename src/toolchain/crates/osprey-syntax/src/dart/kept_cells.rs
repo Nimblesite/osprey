@@ -12,8 +12,6 @@ use osprey_ast::{
 
 /// The suffix of a cell's runner; the rest of its name is the cell's effect.
 const RUNNER: &str = "_run";
-/// The binder `dartRun` holds the work's answer in while it saves.
-const ANSWER: &str = "__dart#answer";
 
 fn kept(cell: &str) -> String {
     format!("{cell}_Kept")
@@ -81,13 +79,14 @@ pub(super) fn kept_decls(
     [effect, loaded, saved]
 }
 
-/// The cells among the entry's runners, each with the import that names its runner, if any.
+/// The cells and mutable class stores among the entry's runners, each with the import that names
+/// its runner, if any. Keeping a cell's handle without its class store leaves a dangling handle.
 fn cells(runners: &[(Option<Stmt>, String)]) -> Vec<(Option<&Stmt>, &str)> {
     runners
         .iter()
         .filter_map(|(import, runner)| {
             let cell = runner.strip_suffix(RUNNER)?;
-            cell.ends_with("_Cell").then_some((import.as_ref(), cell))
+            (cell.ends_with("_Cell") || cell.ends_with("_Store")).then_some((import.as_ref(), cell))
         })
         .collect()
 }
@@ -129,24 +128,68 @@ pub(super) fn entry_decls(runners: &[(Option<Stmt>, String)], pos: Position) -> 
     decls
 }
 
-/// The work `dartRun` runs inside every runner: load each kept slot, run the work, save each slot,
-/// and answer what the work answered.
+/// The work `dartRun` runs inside every runner: load each kept slot, then run the work. The slots
+/// are saved in a `finally`, so a throw that leaves the work keeps what it wrote, as Dart does.
 pub(super) fn loaded_work(runners: &[(Option<Stmt>, String)], pos: Position) -> Expr {
+    let work = positional_call("work", Vec::new());
     let cells = cells(runners);
+    let Some((_, guard)) = cells.first() else {
+        return work;
+    };
     let loads = cells.iter().map(|(_, cell)| {
-        expr_stmt(
-            positional_call(&load(cell), vec![Expr::Identifier(slot(cell))]),
-            pos,
-        )
+        let held = vec![Expr::Identifier(slot(cell))];
+        expr_stmt(positional_call(&load(cell), held), pos)
     });
-    let answer =
-        super::lower_forms::let_stmt(ANSWER, positional_call("work", Vec::new()), Some(pos));
     let saves = cells
         .iter()
         .map(|(_, cell)| expr_stmt(positional_call(&save(cell), Vec::new()), pos));
+    let guard_pos = Position {
+        column: HANDLER_COLUMN - 1,
+        ..pos
+    };
+    let cleanup = block(saves.collect(), super::lower_expr::unit_expr(), pos);
+    keep_handler(
+        guard,
+        Vec::new(),
+        Some(cleanup),
+        block(loads.collect(), work, pos),
+        guard_pos,
+    )
+}
+
+fn block(statements: Vec<Stmt>, value: Expr, pos: Position) -> Expr {
     Expr::Block {
-        statements: loads.chain([answer]).chain(saves).collect(),
-        value: Some(Box::new(Expr::Identifier(ANSWER.to_owned()))),
+        statements,
+        value: Some(Box::new(value)),
+        position: Some(pos),
+    }
+}
+
+/// `body` under a handler of `cell`'s `Kept` effect whose arm runs `kept_by`.
+fn keep_handler(
+    cell: &str,
+    kept_by: Vec<Stmt>,
+    finally: Option<Expr>,
+    body: Expr,
+    pos: Position,
+) -> Expr {
+    let param = if kept_by.is_empty() {
+        "_value"
+    } else {
+        "value"
+    };
+    Expr::Handler {
+        stage: Stage::Dynamic,
+        effect: kept(cell),
+        arms: vec![HandlerArm {
+            operation: "keep".to_owned(),
+            params: vec![param.to_owned()],
+            body: block(kept_by, super::lower_expr::unit_expr(), pos),
+            position: Some(pos),
+        }],
+        return_clause: None,
+        finally: finally.map(Box::new),
+        body: Box::new(body),
         position: Some(pos),
     }
 }
@@ -168,23 +211,6 @@ pub(super) fn keeping(runners: &[(Option<Stmt>, String)], body: Expr, pos: Posit
                 value: Expr::Identifier("value".to_owned()),
                 position: Some(pos),
             };
-            Expr::Handler {
-                stage: Stage::Dynamic,
-                effect: kept(cell),
-                arms: vec![HandlerArm {
-                    operation: "keep".to_owned(),
-                    params: vec!["value".to_owned()],
-                    body: Expr::Block {
-                        statements: vec![assign],
-                        value: Some(Box::new(super::lower_expr::unit_expr())),
-                        position: Some(pos),
-                    },
-                    position: Some(pos),
-                }],
-                return_clause: None,
-                finally: None,
-                body: Box::new(body),
-                position: Some(pos),
-            }
+            keep_handler(cell, vec![assign], None, body, pos)
         })
 }

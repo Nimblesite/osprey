@@ -22,6 +22,86 @@ fn a_discarded_result_statement_is_an_error_in_each_flavor() {
     }
 }
 
+/// The editor refuses what `osprey --check` refuses: a header naming a type
+/// discipline in a file no project gives a checker. (#781)
+#[test]
+fn a_lone_file_never_ignores_its_type_discipline() {
+    for (uri, header, body) in [
+        (OSP, "// osprey: types=", "fn half(p) = p\n"),
+        ("file:///a.ospml", "// osprey: types=", "half p = p\n"),
+        (
+            "file:///a.py",
+            "# osprey: flavor=python\n# osprey: types=",
+            "def half(p: int) -> int:\n    return p\n",
+        ),
+        (
+            "file:///a.ts",
+            "// osprey: flavor=typescript\n// osprey: types=",
+            "export function half(p: number): number {\n  return p;\n}\n",
+        ),
+        (
+            "file:///a.dart",
+            "// osprey: types=",
+            "int half(int p) {\n  return p;\n}\n",
+        ),
+    ] {
+        let line = u32::try_from(header.lines().count() - 1).expect("short header");
+        for discipline in ["bounded", "nosuch"] {
+            let source = format!("{header}{discipline}\n{body}");
+            let errors: Vec<_> = compute(&source, uri, U16)
+                .into_iter()
+                .filter(|d| d.severity == Severity::Error)
+                .collect();
+            let [error] = errors.as_slice() else {
+                panic!("{uri}: expected one unchecked-discipline error: {errors:?}");
+            };
+            assert_eq!(error.range.0, line, "{uri}");
+            let expected = format!("Nothing checks the `{discipline}` guarantees in this file, because it is not part of a project.");
+            assert!(
+                error.message.starts_with(&expected),
+                "{uri}: {}",
+                error.message
+            );
+        }
+        let checked = compute(&format!("{header}hm\n{body}"), uri, U16);
+        assert!(
+            checked.iter().all(|d| d.severity != Severity::Error),
+            "{uri}: {checked:?}"
+        );
+    }
+}
+
+/// A `.dart` file under `pubspec.yaml` with a BOM or loose spacing in its
+/// `// osprey:` directive is not stock Dart and still gets checked (#845).
+#[test]
+fn stock_dart_respects_bom_and_loose_osprey_headers() {
+    let root = std::env::temp_dir().join(format!("osprey-stock-dart-{}", std::process::id()));
+    std::fs::create_dir_all(root.join("lib")).expect("create fixture");
+    std::fs::write(root.join("pubspec.yaml"), "name: sample\n").expect("write pubspec");
+    let dart = root.join("lib/widget.dart");
+    let uri = lspkit_server::uri::path_to_uri(&dart).expect("uri");
+    for header in [
+        "\u{feff}// osprey: types=bounded\n",
+        "//osprey: types=bounded\n",
+        "//  osprey:  types = bounded\n",
+    ] {
+        let source = format!("{header}int half(int p) {{ return p; }}\n");
+        let errors: Vec<_> = compute(&source, &uri, U16)
+            .into_iter()
+            .filter(|d| d.severity == Severity::Error)
+            .collect();
+        assert!(
+            errors.iter().any(|d| d
+                .message
+                .contains("Nothing checks the `bounded` guarantees")),
+            "{header:?}: {errors:?}"
+        );
+    }
+    let plain = compute("int half(int p) { return p; }\n", &uri, U16);
+    assert!(plain.is_empty(), "stock Dart stays quiet: {plain:?}");
+    drop(std::fs::remove_dir_all(&root));
+}
+
 #[test]
 fn file_scope_result_warning_marks_the_binding_name() {
     for (uri, source, line, column) in [

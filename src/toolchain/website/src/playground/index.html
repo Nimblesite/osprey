@@ -1,7 +1,7 @@
 ---
 layout: layouts/base.njk
 title: "Osprey Playground"
-description: "Write and run Osprey ML and Dart in your browser. The Osprey compiler runs as WebAssembly on your machine: no install and no server."
+description: "Write and run Osprey in your browser, in ML, Dart, Default or Python syntax. The Osprey compiler runs as WebAssembly on your machine: no install and no server."
 permalink: /playground/
 date: "git Last Modified"
 ---
@@ -10,20 +10,20 @@ date: "git Last Modified"
   <div class="container">
     <header class="wasm-intro">
       <h1>Osprey Playground</h1>
-      <p>Compile <strong>Osprey ML</strong> (<code>.ospml</code>), <strong>Dart</strong> (<code>.dart</code>, including Flosprey Flutter API apps and FerroUI), Default (<code>.osp</code>) and Python (<code>.py</code>) Osprey to WebAssembly in a Web Worker. No server runs your code, and Run puts a shareable link to it in the address bar. <a href="/wasm/">SQLite demo →</a> · <a href="/docs/flavors/">Syntax flavors →</a></p>
+      <p>Pick a syntax and press Run. Your code compiles and runs in this browser and never leaves it; Run also puts a link you can share in the address bar. <a href="/docs/flavors/">About the four syntaxes</a> · <a href="/wasm/">Database demo</a></p>
     </header>
 
     <div class="console-bar">
-      <div class="console-bar" role="group" aria-label="Language flavor">
-        <button type="button" id="flavor-ml" class="preset" data-flavor="ml" aria-pressed="true">Osprey ML (.ospml)</button>
-        <button type="button" id="flavor-dart" class="preset" data-flavor="dart" aria-pressed="false">Dart (.dart)</button>
-        <button type="button" id="flavor-osp" class="preset" data-flavor="osp" aria-pressed="false">Default (.osp)</button>
-        <button type="button" id="flavor-py" class="preset" data-flavor="py" aria-pressed="false">Python (.py)</button>
+      <div class="console-bar scroll-row" role="group" aria-label="Syntax">
+        <button type="button" id="flavor-ml" class="preset" data-flavor="ml" aria-pressed="true">ML</button>
+        <button type="button" id="flavor-dart" class="preset" data-flavor="dart" aria-pressed="false">Dart</button>
+        <button type="button" id="flavor-osp" class="preset" data-flavor="osp" aria-pressed="false">Default</button>
+        <button type="button" id="flavor-py" class="preset" data-flavor="py" aria-pressed="false">Python</button>
       </div>
-      <div class="console-bar" id="presets" aria-label="Examples"></div>
       <span class="spacer"></span>
       <span id="source-filename" class="console-status">main.ospml</span>
     </div>
+    <div class="console-bar scroll-row" id="presets" role="group" aria-label="Examples"></div>
 
     <div class="compiler-grid">
       <div class="compiler-pane console">
@@ -34,40 +34,40 @@ date: "git Last Modified"
         </div>
         <div class="console-bar">
           <button type="button" id="btn-run" class="btn btn-primary">Run</button>
-          <button type="button" id="btn-compile" class="btn btn-secondary">Compile only</button>
-          <button type="button" id="btn-open-bundle" class="btn btn-secondary">Open bundle…</button>
-          <input type="file" id="bundle-input" class="sr-only" accept=".json,application/json" aria-label="Open project bundle JSON">
+          <button type="button" id="btn-compile" class="btn btn-secondary">Compile</button>
+          <button type="button" id="btn-open-bundle" class="btn btn-secondary">Open project…</button>
+          <input type="file" id="bundle-input" class="sr-only" tabindex="-1" accept=".json,application/json" aria-label="Open project bundle JSON">
           <button type="button" id="btn-reset" class="btn btn-secondary">Reset</button>
           <span class="spacer"></span>
-          <span id="compile-metrics" class="console-status">idle</span>
+          <span id="compile-metrics" class="console-status"></span>
         </div>
       </div>
 
       <div class="compiler-pane">
         <div class="compiler-tabs" role="tablist" aria-label="Compiler output views">
           <button type="button" id="tab-output" role="tab" aria-selected="true" tabindex="0">Output</button>
-          <button type="button" id="tab-ferroui" role="tab" aria-selected="false" tabindex="-1">FerroUI</button>
+          <button type="button" id="tab-ferroui" role="tab" aria-selected="false" tabindex="-1">App</button>
           <button type="button" id="tab-wasm" role="tab" aria-selected="false" tabindex="-1">WebAssembly</button>
         </div>
 
         <div id="panel-output" class="compiler-panel" role="tabpanel" aria-labelledby="tab-output">
-          <pre id="output-text" class="compiler-output">Press Run (or Ctrl/Cmd+Enter) to compile and execute in your browser.</pre>
+          <pre id="output-text" class="compiler-output">Getting the compiler ready…</pre>
         </div>
 
         <div id="panel-ferroui" class="compiler-panel" role="tabpanel" aria-labelledby="tab-ferroui" hidden>
           <div id="ferroui-stage" class="ferroui-stage">
-            <div id="ferroui-host" class="ferroui-host" aria-label="FerroUI WebAssembly surface"></div>
-            <p id="ferroui-status" class="muted">Run a FerroUI program to render widgets directly on WebAssembly.</p>
+            <div id="ferroui-host" class="ferroui-host" role="group" aria-label="App preview"></div>
+            <p id="ferroui-status" class="muted">Run an example with buttons or graphics, such as Counter app, and it appears here.</p>
           </div>
         </div>
 
         <div id="panel-wasm" class="compiler-panel" role="tabpanel" aria-labelledby="tab-wasm" hidden>
-          <pre id="wasm-meta" class="compiler-output">Compile a program to inspect its validated WebAssembly module.</pre>
+          <pre id="wasm-meta" class="compiler-output">Compile a program to see what is inside its WebAssembly file.</pre>
         </div>
       </div>
     </div>
 
-    <div id="banner" class="banner banner-slim" role="status" aria-live="polite">Loading the Osprey WebAssembly compiler…</div>
+    <div id="banner" class="banner banner-slim" role="status" aria-live="polite">Getting the compiler ready…</div>
   </div>
 </section>
 

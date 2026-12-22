@@ -136,7 +136,7 @@ export class LocalRegistry {
     for (const [what, file] of [["server", layout.executable], ["package folder", layout.root]] as const) {
       if (!this.deps.exists(file)) {
         // Windows builds do not bundle the server yet: its tree walk shells out to POSIX `find`.
-        const remedy = process.platform === "win32" ? "This build does not bundle the local registry on Windows yet; run make -C src/osprey/packages registry-serve under WSL" : what === "server" ? "Run make _vsix_bundle" : "Create the folder";
+        const remedy = what === "package folder" ? "Create the folder" : process.platform === "win32" ? "The extension does not include the local registry on Windows yet. Use the official registry" : "Reinstall the extension";
         this.deps.error(`The local registry ${what} is missing: ${file}. ${remedy}, or set osprey.packages.localRegistry.${what === "server" ? "serverPath" : "root"}.`);
         return false;
       }
@@ -257,6 +257,7 @@ export interface ResolvedRegistry {
 }
 
 const REGISTRY_LEVELS = ["workspaceFolderValue", "workspaceValue", "globalValue"] as const;
+const LEVEL_NAMES = { workspaceFolderValue: "this folder's settings", workspaceValue: "the workspace settings", globalValue: "your user settings" } as const;
 
 /** Resolve the configured package registry origin and the configuration level that chose it.
  * An invalid value at any active level is refused with a message naming that level (no fallback). */
@@ -269,7 +270,7 @@ export function resolveRegistry(resource?: Uri): ResolvedRegistry {
       return { origin: registryUrl(raw).origin, level };
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
-      throw new Error(`Invalid osprey.packages.registry at ${level}: ${reason}`);
+      throw new Error(`The osprey.packages.registry address in ${LEVEL_NAMES[level]} is not usable: ${reason}`);
     }
   }
   return { origin: OFFICIAL_REGISTRY, level: "default" };

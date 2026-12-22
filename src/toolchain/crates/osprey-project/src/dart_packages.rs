@@ -149,14 +149,15 @@ pub(crate) fn parse_batch(
         .collect();
     let entry_namespace = config.default_namespace.as_deref().unwrap_or(&config.name);
     let mut batch = osprey_syntax::parse_dart_library_batch(&inputs, Some(entry_namespace));
-    // The entry is the configured one, or with none configured any source of
-    // another flavor that declares `main`.
-    let foreign = results.iter_mut().flatten().map(|file| {
-        let is_entry = entry
-            .as_ref()
-            .is_none_or(|configured| paths::canonical_or_given(&file.path) == *configured);
-        (&mut file.program, is_entry)
-    });
+    let dart_has_main = batch
+        .files
+        .iter()
+        .any(|file| crate::assemble::has_namespace_main(&file.program.statements));
+    let foreign_entry = foreign_entry_index(results, dart_has_main, entry.as_deref());
+    let foreign = results
+        .iter_mut()
+        .enumerate()
+        .filter_map(|(idx, slot)| Some((&mut slot.as_mut()?.program, foreign_entry == Some(idx))));
     batch.entry_handlers.install(foreign, entry_namespace);
     for (input, ((idx, path, source), file)) in entries.into_iter().zip(batch.files).enumerate() {
         let outline_only = discipline::marker(&source)
@@ -182,4 +183,30 @@ pub(crate) fn parse_batch(
             });
         }
     }
+}
+
+/// The index in `results` of the non-Dart entry source, matching `assemble::choose_entry`.
+/// Only the entry source may declare file-scope `mut` cells ([MODULES-FILE-SCOPE-BINDING]).
+fn foreign_entry_index(
+    results: &[Option<SourceFile>],
+    dart_has_main: bool,
+    entry: Option<&Path>,
+) -> Option<usize> {
+    if let Some(configured) = entry {
+        return results.iter().position(|slot| {
+            slot.as_ref()
+                .is_some_and(|file| paths::canonical_or_given(&file.path) == configured)
+        });
+    }
+    if dart_has_main {
+        return None;
+    }
+    let find = |pred: fn(&[osprey_ast::Stmt]) -> bool| {
+        results
+            .iter()
+            .position(|slot| slot.as_ref().is_some_and(|f| pred(&f.program.statements)))
+    };
+    find(crate::assemble::has_namespace_main)
+        .or_else(|| find(crate::assemble::has_executable))
+        .or_else(|| results.first().and_then(Option::as_ref).map(|_| 0))
 }

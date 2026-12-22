@@ -34,6 +34,7 @@
   - **Joining mid-process:** `status` → the captain holds `captain:osprey` (`factory:<F>` in a factory); read its plan and last `GO`, claim one `open:` job with `STEP <skill>/<step> <name> CLAIM <job>` and start at once. Nothing open → ACK; the captain hands you a job within 5 minutes. No captain → acquire the lock and set the plan state
   - Only the captain moves the group on: `GO <skill>/<step> @ <SHA>` once every agent has reported. ❌ running ahead, ❌ lagging; silent 15 minutes → one ping, then its work is reassigned
 - 🔎 **Read-only research ALWAYS goes to pi agents (user order):** `pi -p --no-session --model zai/glm-5.4 --tools read,grep,find,ls "<question>"`
+- 🚧 **All agents are the gate ([RELEASE-SIGN-OFF]).** Every agent is officially RESPONSIBLE for regressions and for any weakening of verification, whoever wrote them. Nothing merges for a release or gets tagged without every agent's sign-off on that exact commit, never fewer than 2 ([release skill](.agents/skills/release/SKILL.md))
 - **Offload legwork (repetitive, simple work) to pi agents:** ALWAYS `zai/glm-5.4`; ❌ every other model; register each pi on TMC, delete its identity when it exits. You launched it, you own its output: review every line and fix whatever it breaks
 - **Tokens:** check file size before reading, grep first, smallest diff
 - **Put strict timeouts on heavy CPU runs like KLEE or LLMs** run with lower CPU priority if possible

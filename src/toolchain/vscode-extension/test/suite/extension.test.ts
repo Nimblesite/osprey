@@ -2492,7 +2492,7 @@ suite("Osprey Command Handler Coverage", () => {
 
   test("compile and run guard against a non-.osp active editor", async () => {
     // Open a plain text (non-.osp) file so both handlers hit the
-    // "Please open a .osp file" early return.
+    // "Open a .osp or .ospml file" early return.
     const document = await openActive(
       tempDir,
       "notes.txt",
@@ -2617,7 +2617,7 @@ suite("Osprey Command Handler Coverage", () => {
 
   test("osprey.debug with no editor surfaces the open-a-file error", async () => {
     // With no active editor, debugCurrentFile hits `!config.program` and shows
-    // "Please open a .osp or .ospml file to debug" instead of launching.
+    // "Open a .osp or .ospml file to debug." instead of launching.
     await closeEverything();
     const before = vscode.window.activeTextEditor;
 
@@ -2676,7 +2676,7 @@ suite("Osprey Command Handler Coverage", () => {
 
   test("debug provider reports 'no program' for an empty config with no editor", async () => {
     // No active editor + a config with no program means synthesis is skipped
-    // and `!config.program` shows "Cannot find a program to run".
+    // and `!config.program` shows "Open a .osp or .ospml file to debug.".
     await closeEverything();
     const outcome = await launchDebug(
       {
@@ -2842,7 +2842,7 @@ suite("Osprey Activation Side-Effect Coverage", () => {
 
     // No active osprey editor and a config that carries a type but no program
     // means synthesis is skipped and `!config.program` is true, so the provider
-    // shows "Cannot find a program to run" and returns undefined.
+    // shows "Open a .osp or .ospml file to debug." and returns undefined.
     await closeAllEditors();
     await settle(300);
 
@@ -2970,9 +2970,17 @@ suite("Osprey VSIX Debugger E2E", () => {
         ),
       ],
       [
-        "F5 is bound to the debugger command, not osprey.run",
-        !!pkg.contributes?.keybindings?.some(
-          (binding) => binding.command === "osprey.debug" && binding.key === "f5",
+        "F5 and Ctrl/Cmd+Shift+B stay VS Code's own, so launch.json and tasks.json are honoured",
+        !pkg.contributes?.keybindings?.some((binding) =>
+          /^(f5|(ctrl|cmd)\+shift\+b)$/.test(binding.key ?? ""),
+        ),
+      ],
+      [
+        "VS Code's own F5 starts the Osprey debugger for ML files too",
+        !!pkg.contributes?.debuggers?.some(
+          (debuggerContribution) =>
+            debuggerContribution.type === "osprey" &&
+            debuggerContribution.languages?.includes("osprey-ml"),
         ),
       ],
       [

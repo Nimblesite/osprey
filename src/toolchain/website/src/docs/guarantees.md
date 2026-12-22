@@ -8,9 +8,16 @@ tags: [testing, guarantees, property-testing, formal-verification, algebraic-eff
 
 {% from "native-capture.njk" import capture %}
 
-**A guarantee is a promise above your code that the compiler checks before the program runs.** A comment hopes; a test checks chosen inputs. A function guarantee checks every call **in its declaring module and across importing modules and packages** (`#603`), and an effect guarantee checks **every** handler, stopping the build at any line that could break it.
+**A guarantee is a promise you write above your code, and the compiler checks it before the program runs.** A [test](/docs/testing/) tries the inputs you chose. A guarantee covers every call, in this module and in every module that imports it, and stops the build at any line that could break the promise.
 
-Guarantees sit on [Test and ship](/docs/testing/) because they catch wrong values at compile time across every covered input, not only chosen test cases.
+```osprey
+// osprey: types=bounded
+
+// @bound p in 0..100
+fn half(p) = intDiv(p, 2)
+
+fn tooBig() = half(101)   // refused: 101 is outside 0 to 100
+```
 
 > **Experimental.** Today a guarantee is an integer range (`in lo..hi`) checked by the `bounded` [type discipline](/docs/proofs/dependent-types/). General conditions (`n > 0`, `result == ...`) and `@law` equations are specified in [spec 0058](/spec/0058-contractsandverifiedcode/) and not built yet (other languages call these *contracts*).
 

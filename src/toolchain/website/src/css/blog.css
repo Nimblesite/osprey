@@ -24,7 +24,7 @@
 .card-media picture { display: block; width: 100%; height: 100%; }
 .card-media img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform var(--transition); }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .blog-posts .card:hover .card-media img { transform: scale(1.015); }
+  .blog-posts .card:has(a:hover) .card-media img { transform: scale(1.015); }
 }
 /* Featured: first post spans every column as a side-by-side card — text on the
    left, hero image on the right (docs/designs/website/blog/desktop). A stacked full-width
@@ -52,7 +52,7 @@
 .blog-posts .card:first-child .card-excerpt {
   font-size: var(--fs-body-lg);
   max-width: 60ch;
-  -webkit-line-clamp: 4;
+  display: block;
 }
 .card-tags { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-4); }
 .tag {

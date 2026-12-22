@@ -37,13 +37,17 @@ impl Contract {
         }
     }
 
-    fn unreadable(self) -> String {
+    fn unreadable(self, comment: &str) -> String {
         let (name, example) = if self == Self::Ensures {
             ("result", "result")
         } else {
             ("<parameter>", "p")
         };
-        format!("This guarantee cannot be read. Write `{} {name} in <lo>..<hi>`, for example `// {} {example} in 0..100`.", self.tag(), self.tag())
+        format!(
+            "This guarantee cannot be read. Write `{} {name} in <lo>..<hi>`, for example `{comment} {} {example} in 0..100`.",
+            self.tag(),
+            self.tag()
+        )
     }
 }
 
@@ -56,25 +60,28 @@ struct Unreadable;
 
 /// The hover of `line` when it is a guarantee line.
 pub(super) fn guarantee_hover(text: &str, line: u32) -> Option<String> {
-    let (contract, bound) = contract_line(nth_line(text, line)?)?;
+    let raw = nth_line(text, line)?;
+    let (contract, bound) = contract_line(raw)?;
+    let comment = comment_marker(text, Some(raw));
     Some(format!(
         "**Guarantee**\n\n{}\n\n{}",
-        promise(contract, bound),
-        enforcement(text)
+        promise(contract, bound, comment),
+        enforcement(text, comment)
     ))
 }
 
 /// The guarantees written directly above the declaration on 1-based `line`,
 /// for that function's own hover, at its declaration and its calls.
 pub(crate) fn declared(text: &str, line: u32) -> Option<String> {
+    let comment = comment_marker(text, None);
     let promises = above(text, line)
         .into_iter()
-        .map(|b| promise(Contract::Bound, b));
-    listing(text, &promises.collect::<Vec<_>>())
+        .map(|b| promise(Contract::Bound, b, comment));
+    listing(text, comment, &promises.collect::<Vec<_>>())
 }
 
 /// Promises listed under **Guarantees**, with what checks them; `None` for none.
-fn listing(text: &str, promises: &[String]) -> Option<String> {
+fn listing(text: &str, comment: &str, promises: &[String]) -> Option<String> {
     let listed: Vec<String> = promises
         .iter()
         .map(|promise| format!("- {promise}"))
@@ -83,7 +90,7 @@ fn listing(text: &str, promises: &[String]) -> Option<String> {
         format!(
             "**Guarantees**\n\n{}\n\n{}",
             listed.join("\n"),
-            enforcement(text)
+            enforcement(text, comment)
         )
     })
 }
@@ -106,7 +113,7 @@ pub(super) fn with_parameter_range(
             above(text, at.line)
                 .into_iter()
                 .find(|b| matches!(b, Ok((name, _, _)) if *name == word))
-                .map(|b| promise(Contract::Bound, b))
+                .map(|b| promise(Contract::Bound, b, comment_marker(text, None)))
         });
     match (answer, range) {
         (Some(answer), Some(range)) => Some(format!("{answer}\n\n{range}")),
@@ -121,11 +128,12 @@ pub(super) fn with_parameter_range(
 /// The `@requires`/`@ensures` guarantees written directly above the effect
 /// operation declared on 1-based `line`, for the operation's own hover.
 pub(crate) fn operation_contracts(text: &str, line: u32) -> Option<String> {
+    let comment = comment_marker(text, None);
     let promises = contracts_above(text, line)
         .into_iter()
         .filter(|(contract, _)| *contract != Contract::Bound)
-        .map(|(contract, bound)| promise(contract, bound));
-    listing(text, &promises.collect::<Vec<_>>())
+        .map(|(contract, bound)| promise(contract, bound, comment));
+    listing(text, comment, &promises.collect::<Vec<_>>())
 }
 
 /// The `@bound` lines directly above 1-based `line`, top first.
@@ -171,8 +179,25 @@ fn contract_line(src: &str) -> Option<(Contract, Bound<'_>)> {
 }
 
 /// What a guarantee promises in plain words, or that it cannot be read.
-fn promise(contract: Contract, bound: Bound<'_>) -> String {
-    bound.map_or_else(|Unreadable| contract.unreadable(), |b| contract.promise(b))
+fn promise(contract: Contract, bound: Bound<'_>, comment: &str) -> String {
+    bound.map_or_else(
+        |Unreadable| contract.unreadable(comment),
+        |b| contract.promise(b),
+    )
+}
+
+/// Comment prefix for examples in hover copy: `#` for Python-style lines/files, else `//`.
+fn comment_marker(text: &str, line: Option<&str>) -> &'static str {
+    let hash_line = line.is_some_and(|src| src.trim_start().starts_with('#'));
+    let hash_file = text
+        .trim_start_matches('\u{feff}')
+        .lines()
+        .any(|src| src.trim_start().starts_with('#'));
+    if hash_line || hash_file {
+        "#"
+    } else {
+        "//"
+    }
 }
 
 /// `<parameter> in <lo>..<hi>`, with `lo <= hi`.
@@ -191,6 +216,7 @@ fn bound(rest: &str) -> Option<(&str, i64, i64)> {
 /// The interval in words: an open end is "or more" or "or less", not a 19-digit number.
 fn range(lo: i64, hi: i64) -> String {
     match (lo, hi) {
+        (lo, hi) if lo == hi => format!("exactly {lo}"),
         (i64::MIN, i64::MAX) => "any `int`".to_owned(),
         (lo, i64::MAX) => format!("{lo} or more"),
         (i64::MIN, hi) => format!("{hi} or less"),
@@ -200,9 +226,14 @@ fn range(lo: i64, hi: i64) -> String {
 
 /// What checks the guarantee in this file: only the type discipline its
 /// marker selects, by that discipline's own rules; plain type checking never.
-fn enforcement(text: &str) -> String {
-    match osprey_syntax::discipline_marker(text).filter(|name| *name != osprey_syntax::HM_DISCIPLINE) {
-        Some(name) => format!("Only the `{name}` type discipline this file selects checks it, by its own rules; plain type checking does not."),
-        None => "This file selects no type discipline (`// osprey: types=<name>`), so nothing checks this guarantee.".to_owned(),
+fn enforcement(text: &str, comment: &str) -> String {
+    match osprey_syntax::discipline_marker(text).filter(|name| !name.is_empty() && *name != osprey_syntax::HM_DISCIPLINE)
+    {
+        Some(name) => format!(
+            "**Type discipline** · `{name}`\n\nOnly this discipline’s rules apply to guarantees. Plain type checking skips them."
+        ),
+        None => format!(
+            "**Unchecked** · Plain type checking skips guarantees. Select a type discipline with `{comment} osprey: types=<name>`."
+        ),
     }
 }

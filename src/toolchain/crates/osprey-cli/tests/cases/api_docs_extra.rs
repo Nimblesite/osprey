@@ -67,14 +67,14 @@ fn extra_docs_publish_inferred_effect_requirements_in_both_flavors() {
         for name in ["leaf", "relay"] {
             assert_page_has(
                 &read_text(&output.join(format!("api/{name}.md"))),
-                &["Requires on full application: `Read.get`."],
+                &["Needs when called: `Read.get`."],
             );
         }
         let safe = read_text(&output.join("api/safe.md"));
-        assert!(!safe.contains("Requires on full application:"), "{safe}");
+        assert!(!safe.contains("Needs when called:"), "{safe}");
         assert_page_has(
             &read_text(&output.join("api/invoke.md")),
-            &["Callback effects remain unresolved."],
+            &["Its callbacks may need more."],
         );
     }
 }

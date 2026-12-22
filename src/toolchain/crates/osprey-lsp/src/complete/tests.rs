@@ -398,3 +398,33 @@ fn the_constructor_layout_fallback_holes_an_open_field_and_keeps_a_fixed_one() {
          reader is offered"
     );
 }
+
+#[test]
+fn keyword_completions_leak_no_spec_ids_and_skip_host_language_flavors() {
+    for uri in ["file:///a.osp", "file:///a.ospml"] {
+        let items = at_end("", uri);
+        assert!(!items.is_empty(), "{uri} offers keyword completions");
+        for item in &items {
+            if let Some(detail) = item.detail.as_deref() {
+                assert!(
+                    !detail.contains('['),
+                    "{uri}: completion detail must not leak spec IDs: {detail}"
+                );
+            }
+        }
+    }
+    for (uri, src) in [
+        ("file:///a.py", "# osprey: flavor=python\n"),
+        ("file:///a.ts", "// osprey: flavor=typescript\n"),
+        ("file:///a.dart", "// osprey: flavor=dart\n"),
+    ] {
+        let keywords: Vec<_> = at_end(src, uri)
+            .into_iter()
+            .filter(|item| item.kind == CompletionKind::Keyword)
+            .collect();
+        assert!(
+            keywords.is_empty(),
+            "{uri} must not suggest Osprey Default keyword snippets: {keywords:?}"
+        );
+    }
+}

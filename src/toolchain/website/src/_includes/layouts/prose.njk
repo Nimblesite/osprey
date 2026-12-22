@@ -25,7 +25,7 @@ layout: layouts/base.njk
 {% if listsDocs %}
 {{ documentationNavigation() }}
     <details class="docs-nav-mobile" name="prose-menu">
-      <summary aria-label="Browse documentation">{{ 'book-open' | navIcon | safe }}Docs</summary>
+      <summary>{{ 'book-open' | navIcon | safe }}Docs</summary>
 {{ documentationNavigation(true) }}
     </details>
 {% endif %}

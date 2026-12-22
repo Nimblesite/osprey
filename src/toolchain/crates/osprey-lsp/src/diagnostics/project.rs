@@ -189,7 +189,7 @@ pub(super) fn project_load_errors(
         });
     let mut diagnostics = project_errors(source, file, &own, encoding);
     diagnostics.extend(foreign.first().map(|first| {
-        let message = foreign_notice(first, foreign.len());
+        let message = foreign_notice(file, first, foreign.len());
         diagnostic(
             source,
             Position { line: 1, column: 0 },
@@ -210,12 +210,16 @@ fn reported_by_sibling(file: &Path, error: &ProjectError) -> bool {
     })
 }
 
-/// One notice for the errors this file's project has elsewhere: the first, and how many.
-fn foreign_notice(first: &ProjectError, count: usize) -> String {
-    let owner = first
-        .path
-        .as_ref()
-        .map_or_else(String::new, |path| path.display().to_string());
+/// One notice for the errors this file's project has elsewhere: the first, by its path within
+/// the repository, and how many.
+fn foreign_notice(file: &Path, first: &ProjectError, count: usize) -> String {
+    let root = crate::workspace::repository(file).unwrap_or_default();
+    let owner = first.path.as_ref().map_or_else(String::new, |path| {
+        path.strip_prefix(&root)
+            .unwrap_or(path)
+            .display()
+            .to_string()
+    });
     let line = first
         .line
         .map_or_else(String::new, |line| format!(":{line}"));

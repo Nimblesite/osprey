@@ -90,7 +90,7 @@ const EFFECT_REQUIREMENT_SOURCES: [(&str, osprey_syntax::Flavor, &str, u32, u32)
 fn effect_requirements_follow_every_editor_view() -> Result<(), String> {
     use lspkit::vfs::PositionEncoding::Utf16;
     for (source, _flavor, uri, line, column) in EFFECT_REQUIREMENT_SOURCES {
-        let expected = "Requires on full application: `Read.get`.";
+        let expected = "Needs when called: `Read.get`.";
         let hover = crate::test_support::hover(source, uri, line, column, Utf16).ok_or("hover")?;
         assert!(hover.contains(expected), "{hover}");
         let signature = crate::wire::signature_result(crate::test_support::signature_help(

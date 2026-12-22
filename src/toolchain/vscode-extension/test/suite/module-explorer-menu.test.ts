@@ -167,7 +167,7 @@ suite("Module Explorer menus [EDITOR-MODULE-EXPLORER-MENUS]", () => {
       ["osprey", "launch", helper, path.dirname(helper)],
     ]);
     assert.strictEqual(errors.length, 1);
-    assert.ok(errors[0]?.includes("has no `entry`") && errors[0].includes('entry = "main.osp"'), errors[0]);
+    assert.ok(errors[0]?.includes("has no entry") && errors[0].includes('entry = "main.osp"'), errors[0]);
     assert.deepStrictEqual(projectEntry(root), { file: main });
     assert.ok("error" in projectEntry(bare));
     startDebugging.resolves(false);

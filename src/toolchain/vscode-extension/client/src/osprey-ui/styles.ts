@@ -114,7 +114,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .osp-media-video { background: var(--osp-board, #202723); }
 @media (forced-colors: active) { .osp-editor-mirror { display: none; } .osp-editor textarea { color: CanvasText; } }
 button { cursor: pointer; }
-.osp-button-filled { background: var(--osp-brand-accent); color: var(--osp-brand-canvas); border-radius: 5px; }
+.osp-button-filled { background: var(--osp-brand-accent, var(--osp-accent-strong)); color: var(--osp-brand-canvas, var(--osp-surface)); border-radius: 5px; }
 button:disabled { cursor: default; opacity: .48; }
 button[data-paused]:disabled { opacity: 1; animation: osp-paused 0s 250ms forwards; }
 @keyframes osp-paused { to { opacity: .48; } }
@@ -257,8 +257,11 @@ button[data-paused]:disabled { opacity: 1; animation: osp-paused 0s 250ms forwar
 .osp-disclosure-arrow { display: inline-flex; transition: transform var(--osp-motion); color: var(--osp-muted); }
 .osp-disclosure-arrow.osp-open { transform: rotate(90deg); }
 .osp-disclosure-body { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 10px; }
-.osp-alert { display: flex; gap: 10px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--osp-caution) 45%, transparent); background: color-mix(in srgb, var(--osp-caution) 9%, transparent); border-radius: 9px; }
+.osp-alert { position: relative; display: flex; gap: 10px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--osp-caution) 45%, transparent); background: color-mix(in srgb, var(--osp-caution) 9%, transparent); border-radius: 9px; }
 .osp-alert strong { display: block; }
+/* The button covers the whole card: press anywhere, or use the keyboard. */
+.osp-alert-dismiss { align-self: flex-start; margin-left: auto; padding: 2px; border: 0; background: none; color: inherit; }
+.osp-alert-dismiss::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .osp-alert p { margin: 2px 0 0; color: var(--osp-muted); }
 .osp-alert-icon { color: var(--osp-caution); }
 .osp-menu { position: fixed; z-index: 20; min-width: 220px; display: flex; flex-direction: column; gap: 2px; padding: 6px; background: var(--vscode-menu-background, var(--osp-raised)); border: 1px solid var(--vscode-menu-border, var(--osp-border)); border-radius: 9px; box-shadow: 0 10px 26px rgba(0, 0, 0, .28); }
@@ -304,6 +307,10 @@ button[data-paused]:disabled { opacity: 1; animation: osp-paused 0s 250ms forwar
   .osp-splitter { display: none; }
   .osp-brand-name { display: none; }
   .osp-brand-lockup { min-width: 0; }
+}
+@media (max-width: 600px) {
+  .osp-screen-header { grid-template-columns: minmax(0, 1fr); }
+  .osp-toolbar { justify-content: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }

@@ -134,6 +134,11 @@ fn analyze_every_rule(
             .into();
         }
     };
+    if snapshot.is_none()
+        && let Some(analysis) = unchecked_discipline(source, path, encoding)
+    {
+        return analysis;
+    }
     let parsed = view.parsed(path, source);
     if !parsed.errors.is_empty() {
         return parsed
@@ -144,6 +149,7 @@ fn analyze_every_rule(
             .into();
     }
     let mut analysis = project_diagnostics(source, path, encoding, snapshot, cache, prove)
+        .or_else(|| unchecked_discipline(source, path, encoding))
         .or_else(|| standalone_diagnostics(source, path, flavor, &parsed.program, encoding))
         .unwrap_or_else(|| type_diagnostics(source, &parsed.program, flavor, encoding));
     // Like every other warning, documentation advice waits for a file that
@@ -243,6 +249,14 @@ fn type_diagnostics(
             .collect::<Vec<_>>()
             .into(),
     }
+}
+
+/// A file no project claims has no checker for the discipline its header
+/// names, as `osprey --check` says too. Implements [TYPES-DISCIPLINE-SELECT-LONE].
+fn unchecked_discipline(source: &str, uri: &str, encoding: PositionEncoding) -> Option<Analysis> {
+    let file = file_path(uri).unwrap_or_else(|| PathBuf::from(uri));
+    let error = osprey_project::discipline::unchecked(&file, source)?;
+    Some(project_errors(source, &file, &[error], encoding).into())
 }
 
 /// Single-source assembly for a module-bearing file that no project claims —

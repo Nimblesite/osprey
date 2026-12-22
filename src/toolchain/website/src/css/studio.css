@@ -1,34 +1,12 @@
 /* ============================ WebAssembly SQL demo ======================= */
-.wasm-hero {
-  padding-block: clamp(3rem, 8vw, 5rem);
-}
-.wasm-copy h1,
-.wasm-hero h1 {
-  font-size: var(--fs-display);
-  max-width: 18ch;
-  margin-bottom: var(--space-5);
-}
-.wasm-lede {
-  max-width: 62ch;
-  color: var(--on-surface-variant);
-  font-size: var(--fs-body-lg);
-  margin-bottom: var(--space-6);
-}
-.eyebrow {
-  font-family: var(--font-mono);
-  font-size: var(--fs-label);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--primary-container);
-  margin: 0 0 var(--space-2);
-}
 
 /* ---- WASM demo: JUST the 3 tabs, locked to the viewport. The PAGE never
    scrolls; the footer is hidden and only the active panel scrolls inside. ---- */
-main:has(.wasm-studio) { height: calc(100dvh - var(--header-height)); overflow: hidden; }
+main:has(.wasm-studio) { display: flex; height: calc(100dvh - var(--header-height)); overflow: hidden; }
 body:has(.wasm-studio) .site-footer { display: none; }
 .wasm-studio {
-  height: 100%;
+  flex: 1;
+  min-width: 0;
   padding-block: var(--space-4);
   overflow: hidden;
 }
@@ -74,7 +52,7 @@ body:has(.wasm-studio) .site-footer { display: none; }
   border-color: var(--outline-variant);
   color: var(--on-surface);
 }
-.wasm-tab-k { font-size: var(--fs-h3); font-weight: 700; }
+.wasm-tab-k { font-size: var(--fs-h3); font-weight: 600; }
 .wasm-tab-sub {
   font-family: var(--font-mono);
   font-size: var(--fs-label);
@@ -165,7 +143,6 @@ body:has(.wasm-studio) .site-footer { display: none; }
 }
 .add-form input:focus,
 .add-form select:focus {
-  outline: none;
   border-color: var(--primary-container);
 }
 .add-status {
@@ -179,13 +156,8 @@ body:has(.wasm-studio) .site-footer { display: none; }
 .add-status.err { color: var(--error); }
 
 /* ── SQL console with a live highlight layer under the textarea ── */
-.console {
-  display: grid;
-  gap: var(--space-4);
-}
-.editor-wrap {
-  position: relative;
-}
+.console { display: grid; gap: var(--space-4); }
+.editor-wrap { position: relative; }
 .editor-wrap .editor-hl,
 .console textarea {
   margin: 0;
@@ -212,11 +184,11 @@ body:has(.wasm-studio) .site-footer { display: none; }
   position: relative;
   resize: vertical;
   background: transparent;
-  color: transparent;
+  color: var(--on-surface);
   caret-color: var(--on-surface);
 }
+.hl-ready textarea { color: transparent; }
 .console textarea:focus {
-  outline: none;
   border-color: var(--primary-container);
   box-shadow: 0 0 0 3px rgba(119, 215, 244, 0.12);
 }
@@ -227,6 +199,15 @@ body:has(.wasm-studio) .site-footer { display: none; }
   gap: var(--space-3);
 }
 .console-bar .spacer { flex: 1; }
+@media (max-width: 640px) {
+  .scroll-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 88%, transparent); padding-right: 12%; }
+  .scroll-row .preset { flex: none; min-height: 2.75rem; padding-inline: 1rem; }
+  .compiler-pane .console-bar { gap: var(--space-2); }
+  .compiler-pane .console-bar .btn { flex: 1 0 auto; width: auto; min-height: 2.75rem; padding-inline: 0.75rem; }
+  .compiler-pane #btn-run { flex-basis: 100%; }
+  .compiler-pane .spacer { display: none; }
+  .compiler-pane .editor-hl, .compiler-pane textarea { white-space: pre-wrap; overflow-wrap: anywhere; }
+}
 .preset {
   font-family: var(--font-mono);
   font-size: 0.78rem;
@@ -344,6 +325,7 @@ table.data td.num {
   animation: spin 0.7s linear infinite;
   vertical-align: -1px;
 }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ── /playground/: the browser compiler ── */

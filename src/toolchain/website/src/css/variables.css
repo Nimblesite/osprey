@@ -33,7 +33,7 @@
   --error: #ffb4ab;
 
   /* ---- Syntax (code blocks here, the VS Code theme built from this file) [EDITOR-VSCODE-THEME] ---- */
-  --syntax-comment: #6272a4;
+  --syntax-comment: #7e8fc4;
   --syntax-keyword: #ff79c6;
   --syntax-function: #50fa7b;
   --syntax-string: #f1fa8c;
@@ -43,7 +43,7 @@
 
   /* ---- Glass panel ---- */
   --glass-bg: rgba(13, 24, 54, 0.7);
-  --glass-border: rgba(255, 255, 255, 0.06);
+  --glass-border: rgba(255, 255, 255, 0.12);
   --glass-blur: blur(12px);
 
   /* ---- Typography ---- */

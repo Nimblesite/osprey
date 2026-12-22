@@ -59,6 +59,8 @@ function syncHighlight() {
   const target = $("source-hl");
   if (grammar) target.innerHTML = `${window.Prism.highlight(value, grammar, lang)}\n`;
   else target.textContent = `${value}\n`;
+  // The textarea's own text shows until its coloured copy is behind it.
+  target.closest(".editor-wrap").classList.add("hl-ready");
 }
 
 function setStatus(id, baseClass, kind, text) {
@@ -173,8 +175,8 @@ async function fetchPreset(preset, url) {
   try {
     const res = await fetch(url);
     if (res.ok) return res;
-    const note = `${preset.label} is not shipped on this site (HTTP ${res.status}). Use Open bundle… to load a [manifest, files] project JSON.`;
-    showFailure(note, "preset absent", `${preset.label} is not installed here — use Open bundle… to load a project JSON.`, false);
+    const note = `${preset.label} is not available on this site (HTTP ${res.status}). Use Open project… to load it from a file.`;
+    showFailure(note, "preset absent", `${preset.label} is not available here. Use Open project… to load it from a file.`, false);
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
     showFailure(`Could not load ${preset.label}: ${msg}`, "preset error", `Could not load ${preset.label}.`);
@@ -286,6 +288,9 @@ async function execute(action) {
   if (!activeProject) writeHash();
   const project = buildProjectPayload(activeProject, source);
   setBusy(true);
+  // On a phone the output sits below the editor.
+  document.querySelector(".compiler-tabs").scrollIntoView({ block: "nearest" });
+  $("output-text").scrollIntoView({ block: "nearest" });
   setMetrics("", action === "run" ? "compiling & running…" : "compiling…");
   setBanner("", `Compiling ${filename} in WebAssembly…`);
 
@@ -364,13 +369,15 @@ async function boot() {
   syncHighlight();
 
   try {
-    const info = await runtime.callCompiler({ type: "preload" });
+    await runtime.callCompiler({ type: "preload" });
     setMetrics("ok", "ready");
-    setBanner("ok", `Compiler ready in your browser (Wasm runtime ${(info.runtimeBytes / 1024).toFixed(0)} KB). Pick a flavor and press Run.`);
+    setBanner("ok", "Compiler ready in your browser. Press Run.");
+    if (!state.busy && $("output-text").textContent.startsWith("Getting")) setOutput("Press Run, or Ctrl+Enter (⌘+Enter on a Mac).");
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     setMetrics("err", "load failed");
     setBanner("warn", `Could not load the browser compiler: ${message}`);
+    setOutput("The compiler did not load, so this page cannot run programs. Reload to try again.", true);
   }
 }
 

@@ -69,21 +69,22 @@ export function resolveTargetId(
 
 /** The message shown when no case could be resolved from the invocation. */
 export const NO_TEST_MESSAGE =
-  "No Osprey test case here. Put the cursor on a `test(...)` call, or run this from the Testing view.";
+  "No Osprey test case here. Put the cursor on a test, or run this from the Testing view.";
 
 /** Renders Markdown; injectable so tests observe the content without a webview. */
 export type MarkdownPresenter = (markdown: string, title: string) => void;
 
-/** The default presenter: an untitled Markdown document, previewed beside. */
-export const previewMarkdown: MarkdownPresenter = (markdown, _title) => {
-  void vscode.workspace
-    .openTextDocument({ content: markdown, language: "markdown" })
-    .then((doc) =>
-      vscode.window.showTextDocument(doc, {
-        preview: true,
-        viewColumn: vscode.ViewColumn.Beside,
-      }),
-    );
+/** Read-only documents whose address carries their text. An untitled document would be an unsaved
+ * file: starting the debugger or closing the window would ask where to save it. */
+const DOCS_SCHEME = "osprey-test-docs";
+
+/** The default presenter: the rendered Markdown, beside the editor. */
+export const previewMarkdown: MarkdownPresenter = (markdown, title) => {
+  const path = `/${title.replace(/[\\/]/g, "-")}.md`;
+  void vscode.commands.executeCommand(
+    "markdown.showPreviewToSide",
+    vscode.Uri.from({ scheme: DOCS_SCHEME, path, query: markdown }),
+  );
 };
 
 /**
@@ -123,6 +124,11 @@ export function registerTestDocsCommand(
     commandId,
     (argument: unknown) => showTestDocumentation(argument),
   );
-  context.subscriptions.push(disposable);
+  context.subscriptions.push(
+    disposable,
+    vscode.workspace.registerTextDocumentContentProvider(DOCS_SCHEME, {
+      provideTextDocumentContent: (uri) => uri.query,
+    }),
+  );
   return disposable;
 }

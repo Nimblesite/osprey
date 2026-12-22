@@ -32,7 +32,7 @@ type Spec = (&'static str, &'static str, &'static str, Scope);
 const DEFAULT_CORE: [Spec; 8] = [
     (
         "if",
-        "Conditional expression [GRAMMAR-IF-ELSE]",
+        "Conditional expression",
         "if ${1:condition} { ${2:then} } else { ${3:else} }",
         Scope::Expr,
     ),
@@ -118,7 +118,7 @@ const ML_CORE: [Spec; 5] = [
     ),
     (
         "handler",
-        "Callable effect handler [EFFECTS-HANDLER-VALUE]",
+        "Callable effect handler",
         "handler ${1:Effect}\n\t${2:op} ${3:arg} => ${0}",
         Scope::Expr,
     ),
@@ -127,12 +127,18 @@ const ML_CORE: [Spec; 5] = [
 /// The keyword/snippet completions legal at `cursor` in a document of
 /// `flavor`. A type annotation, a field access and a fresh binder take no
 /// keyword at all; a value position takes only the expression forms.
+/// Host-language flavors (Python, TypeScript, Dart) rely on the editor's own
+/// language completions rather than Osprey syntax snippets.
 /// Implements [LSP-COMPLETION-CONTEXT], [LSP-FLAVOR-RENDER].
 pub(crate) fn keyword_items(flavor: Flavor, cursor: &Cursor) -> Vec<CompletionItem> {
     let Some(allowed) = scope_at(cursor) else {
         return Vec::new();
     };
-    let ml = flavor == Flavor::Ml;
+    let ml = match flavor {
+        Flavor::Ml => true,
+        Flavor::Default => false,
+        Flavor::Python | Flavor::TypeScript | Flavor::Dart => return Vec::new(),
+    };
     let core: &[Spec] = if ml { &ML_CORE } else { &DEFAULT_CORE };
     let modules = module_keyword_specs(ml);
     core.iter()
@@ -163,7 +169,7 @@ fn module_keyword_specs(ml: bool) -> [Spec; 8] {
     [
         (
             "namespace",
-            "Logical namespace [MODULES-NAMESPACE]",
+            "Logical namespace",
             if ml {
                 "namespace ${1:name}"
             } else {
@@ -173,13 +179,13 @@ fn module_keyword_specs(ml: bool) -> [Spec; 8] {
         ),
         (
             "import",
-            "Namespace/module import [MODULES-IMPORT]",
+            "Namespace or module import",
             "import ${1:namespace}::${2:Module}",
             Scope::Decl,
         ),
         (
             "module",
-            "Closed module boundary [MODULES-MODULE]",
+            "Closed module boundary",
             if ml {
                 "module ${1:Name}\n\t${0}"
             } else {
@@ -189,7 +195,7 @@ fn module_keyword_specs(ml: bool) -> [Spec; 8] {
         ),
         (
             "signature",
-            "Explicit module interface [MODULES-SIGNATURE]",
+            "Explicit module interface",
             if ml {
                 "signature ${1:Name}\n\t${0}"
             } else {
@@ -199,7 +205,7 @@ fn module_keyword_specs(ml: bool) -> [Spec; 8] {
         ),
         (
             "export",
-            "Export a module declaration [MODULES-EXPORTS]",
+            "Export a module declaration",
             if ml {
                 "export ${1:name} = ${2:value}"
             } else {
@@ -209,7 +215,7 @@ fn module_keyword_specs(ml: bool) -> [Spec; 8] {
         ),
         (
             "state",
-            "Durable state owner [MODULES-STATE-MODULE]",
+            "Durable state owner",
             if ml {
                 "state ${1:Name}\n\t${0}"
             } else {
@@ -219,15 +225,10 @@ fn module_keyword_specs(ml: bool) -> [Spec; 8] {
         ),
         (
             "opaque",
-            "Opaque exported type [MODULES-OPAQUE-TYPES]",
+            "Opaque exported type",
             "opaque type ${1:Name}",
             Scope::Decl,
         ),
-        (
-            "as",
-            "Import alias [MODULES-IMPORT]",
-            "as ${1:Alias}",
-            Scope::Decl,
-        ),
+        ("as", "Import alias", "as ${1:Alias}", Scope::Decl),
     ]
 }

@@ -5,14 +5,14 @@ use osprey_types::EffectRequirements;
 pub(crate) fn description(requirements: Option<&EffectRequirements>) -> Option<String> {
     let requirements = requirements?;
     let parts: Vec<_> = [
-        section("Requires on full application", &requirements.operations),
+        section("Needs when called", &requirements.operations),
         section("Runtime operations", &requirements.runtime_builtins),
         requirements
             .unresolved_instances
-            .then(|| "Generic effect instances remain unresolved.".to_owned()),
+            .then(|| "Its effect types depend on the caller.".to_owned()),
         requirements
             .unresolved_callbacks
-            .then(|| "Callback effects remain unresolved.".to_owned()),
+            .then(|| "Its callbacks may need more.".to_owned()),
     ]
     .into_iter()
     .flatten()

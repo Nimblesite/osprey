@@ -14,7 +14,7 @@ export const PROFILER_HOST = { prefix: "osprey", brand: "Osprey", container: "os
 
 const PREFIX = `${PROFILER_HOST.prefix}.profiler.`;
 /** Contributions of Osprey's offline profiler [PROF-VSCODE-FLAME], which the generator never owns. */
-const OSPREY_OWNED = new Set([`${PREFIX}openLast`, `${PREFIX}inlineHeat`]);
+const OSPREY_OWNED = new Set([`${PREFIX}openLast`]);
 
 const generated = (id) => typeof id === "string" && id.startsWith(PREFIX) && !OSPREY_OWNED.has(id);
 const replace = (existing = [], fresh, key) => [...existing.filter((entry) => !generated(entry[key])), ...fresh];

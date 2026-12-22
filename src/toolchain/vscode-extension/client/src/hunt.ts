@@ -18,7 +18,7 @@ import {
 } from "vscode";
 import { withSavedOspreyDocument } from "./compile-commands";
 
-export const HUNT_SOURCE = "Osprey Hunt (KLEE)";
+export const HUNT_SOURCE = "Osprey Hunt";
 
 export interface HuntFinding {
   class: string;
@@ -52,7 +52,7 @@ export function parseHuntReport(stdout: string): HuntReport | undefined {
 
 /** One line for the notification and the channel. */
 export function huntSummary(report: HuntReport): string {
-  const paths = `${report.explored.paths} paths explored, ${report.explored.completed} normal exits`;
+  const paths = `${report.explored.paths} paths explored, ${report.explored.completed} finished normally`;
   if (report.findings.length === 0) {
     const unfinished = report.incomplete.length > 0 || report.explored.paths === 0
       || report.explored.completed < report.explored.paths;
@@ -62,7 +62,7 @@ export function huntSummary(report: HuntReport): string {
   }
   const reproduced = report.findings.filter((f) => f.replay === "reproduced").length;
   const noun = report.findings.length === 1 ? "finding" : "findings";
-  return `Hunt: ${report.findings.length} ${noun} (${reproduced} reproduced natively), ${paths}.`;
+  return `Hunt: ${report.findings.length} ${noun} (${reproduced} confirmed by running the program), ${paths}.`;
 }
 
 /** A finding that reproduced is an error; one the native run did not confirm is a warning. */
@@ -124,11 +124,16 @@ function reportFailure(channel: OutputChannel, code: number | string, stderr: st
   channel.appendLine(`=== HUNT FAILED (exit ${code}) ===`);
   channel.appendLine(stderr);
   const needsKlee = /klee was not found|brew install klee|libosprey_runtime_klee/.test(stderr);
-  window.showErrorMessage(
-    needsKlee
-      ? "Hunt needs KLEE: `brew install klee`, then `make build`. See the Osprey Hunt output."
-      : "Hunt failed. See the Osprey Hunt output for details.",
-  );
+  void window
+    .showErrorMessage(
+      needsKlee
+        ? "Hunt needs KLEE installed on your PATH. See the Osprey Hunt output for details."
+        : "Hunt failed. See the Osprey Hunt output for details.",
+      "Show Output",
+    )
+    .then((choice) => {
+      if (choice === "Show Output") channel.show(true);
+    });
 }
 
 function reportSuccess(
@@ -156,23 +161,34 @@ function reportSuccess(
   }
 }
 
+let huntChannel: OutputChannel | undefined;
+
 /** Runs `osprey hunt` on the active file and shows what KLEE found. */
 export function huntCurrentFile(compilerCommand: string, collection: DiagnosticCollection) {
   withSavedOspreyDocument("hunt", (document) => {
-    const channel = window.createOutputChannel("Osprey Hunt");
+    const channel = (huntChannel ??= window.createOutputChannel("Osprey Hunt"));
     channel.show(true);
     const maxTime = workspace.getConfiguration("osprey").get<number>("hunt.maxTime") ?? 60;
     channel.appendLine(`Hunting ${document.fileName} with KLEE for up to ${maxTime}s...`);
     const args = ["hunt", document.fileName, "--json", "--quiet", "--max-time", String(maxTime)];
     window.withProgress(
-      { location: ProgressLocation.Notification, title: `Osprey Hunt: exploring ${path.basename(document.fileName)} with KLEE` },
-      () =>
+      {
+        location: ProgressLocation.Notification,
+        title: `Osprey Hunt: exploring ${path.basename(document.fileName)} with KLEE`,
+        cancellable: true,
+      },
+      (_progress, token) =>
         new Promise<void>((resolve) => {
           const child = execFile(
             compilerCommand,
             args,
             { cwd: path.dirname(document.fileName), maxBuffer: 64 * 1024 * 1024 },
             (error: any, stdout: string, stderr: string) => {
+              if (token.isCancellationRequested) {
+                channel.appendLine("=== HUNT CANCELLED ===");
+                resolve();
+                return;
+              }
               const report = parseHuntReport(stdout);
               if (stderr) {
                 channel.appendLine(stderr.trim());
@@ -185,6 +201,9 @@ export function huntCurrentFile(compilerCommand: string, collection: DiagnosticC
               resolve();
             },
           );
+          token.onCancellationRequested(() => {
+            child.kill();
+          });
           child.stdin?.end();
         }),
     );

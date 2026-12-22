@@ -139,6 +139,8 @@ fn keyword_help_never_answers_inside_a_comment_or_a_string() {
     }
 }
 
+const BOUNDED_CHECKER: &str = "**Type discipline** · `bounded`\n\nOnly this discipline’s rules apply to guarantees. Plain type checking skips them.";
+
 /// Anywhere on a `@bound` guarantee line, the hover says what it promises in
 /// plain words and what checks it, never more than is enforced
 /// ([LSP-HOVER-GUARANTEE], #604).
@@ -147,24 +149,22 @@ fn a_guarantee_line_hovers_with_its_promise_in_plain_words() {
     let checked = "// osprey: types=bounded\n\nnamespace demo\n\nmodule Percent\n    // @bound p in 0..100\n    export scale (p, total) = intDiv (total * p, 100)\n";
     for column in [7, 14, 16, 19, 21] {
         let answer = hover(checked, "file:///p.ospml", 5, column, U16).expect("a guarantee hover");
-        shows(
-            &answer,
-            &[
-                "`p` must be from 0 to 100.",
-                "Only the `bounded` type discipline this file selects checks it",
-                "Only the `bounded` type discipline this file selects checks it",
-            ],
-        );
+        shows(&answer, &["`p` must be from 0 to 100.", BOUNDED_CHECKER]);
         assert!(!answer.contains("contravariant"), "{answer}");
     }
     let unchecked = checked.replace("// osprey: types=bounded\n", "");
     let answer = hover(&unchecked, "file:///p.ospml", 4, 9, U16).expect("a guarantee hover");
-    shows(&answer, &["`p` must be from 0 to 100.", "This file selects no type discipline (`// osprey: types=<name>`), so nothing checks this guarantee."]);
+    shows(&answer, &["`p` must be from 0 to 100.", "**Unchecked** · Plain type checking skips guarantees. Select a type discipline with `// osprey: types=<name>`."]);
+    for marker in ["types=hm", "types="] {
+        let plain = checked.replace("types=bounded", marker);
+        let answer = hover(&plain, "file:///p.ospml", 5, 9, U16).expect("plain checking");
+        shows(&answer, &["**Unchecked**", "`p` must be from 0 to 100."]);
+    }
     for (range, words) in [
         ("0..9223372036854775807", "`n` must be 0 or more."),
         ("-5..9223372036854775807", "`n` must be -5 or more."),
         ("-9223372036854775808..7", "`n` must be 7 or less."),
-        ("-3..-3", "`n` must be from -3 to -3."),
+        ("-3..-3", "`n` must be exactly -3."),
     ] {
         let src = format!(
             "// osprey: types=bounded\nmodule M\n    // @BOUND n in {range}\n    export f n = n\n"
@@ -189,6 +189,12 @@ fn a_guarantee_line_hovers_with_its_promise_in_plain_words() {
     let python = "# osprey: flavor=python\n# osprey: types=bounded\n# @bound p in 1..9\ndef f(p):\n    return p\n";
     let answer = hover(python, "file:///p.py", 2, 4, U16).expect("a Python guarantee hover");
     shows(&answer, &["`p` must be from 1 to 9."]);
+    let py_bad = "# osprey: flavor=python\n# @bound p 0..100\ndef f(p):\n    return p\n";
+    let py_answer = hover(py_bad, "file:///p.py", 1, 4, U16).expect("Python bad guarantee hover");
+    shows(
+        &py_answer,
+        &["`# @bound p in 0..100`", "`# osprey: types=<name>`"],
+    );
     assert!(hover(
         "// a plain comment\nlet x = 1\n",
         "file:///a.osp",
@@ -212,7 +218,7 @@ fn a_function_hover_lists_its_guarantees() {
                 "**Guarantees**",
                 "- `p` must be from 0 to 100.",
                 "- `total` must be 0 or more.",
-                "Only the `bounded` type discipline this file selects checks it",
+                BOUNDED_CHECKER,
                 "percent of",
             ],
         );
@@ -340,7 +346,7 @@ fn callers_of_a_qualified_module_function_hover_with_inferred_types() {
 }
 
 /// A call from another file of the project hovers with the callee's
-/// guarantees, and says that such calls are not checked yet (#604).
+/// guarantees, and identifies the declaring file’s discipline (#604).
 #[test]
 fn a_call_from_another_file_hovers_with_the_callees_guarantees() -> std::io::Result<()> {
     let fixture = crate::test_support::ProjectFixture::new("ospml")?;
@@ -362,7 +368,7 @@ fn a_call_from_another_file_hovers_with_the_callees_guarantees() -> std::io::Res
         &[
             "**Guarantees**",
             "- `p` must be from 0 to 100.",
-            "Only the `bounded` type discipline this file selects checks it",
+            BOUNDED_CHECKER,
         ],
     );
     Ok(())
@@ -379,7 +385,7 @@ fn effect_contract_lines_hover_with_their_promise() {
         &[
             "**Guarantee**",
             "`amount` must be from 0 to 100.",
-            "Only the `bounded` type discipline this file selects checks it",
+            BOUNDED_CHECKER,
         ],
     );
     let ensures = hover(src, "file:///l.ospml", 6, 20, U16).expect("an ensures hover");
@@ -388,12 +394,15 @@ fn effect_contract_lines_hover_with_their_promise() {
         &[
             "**Guarantee**",
             "The result must be from 0 to 10.",
-            "Only the `bounded` type discipline this file selects checks it",
+            BOUNDED_CHECKER,
         ],
     );
     let unchecked = src.replace("// osprey: types=bounded\n", "");
     let plain = hover(&unchecked, "file:///l.ospml", 4, 9, U16).expect("a requires hover");
-    shows(&plain, &["nothing checks this guarantee"]);
+    shows(
+        &plain,
+        &["**Unchecked** · Plain type checking skips guarantees."],
+    );
     let bad = hover(
         "effect E\n    // @ENSURES total in 0..10\n    op : int -> int\n",
         "file:///e.ospml",
@@ -428,8 +437,8 @@ fn an_effect_operation_hover_lists_its_contracts() {
                 "**Guarantees**",
                 "- `amount` must be from 0 to 100.",
                 "- The result must be from 0 to 10.",
-                "Only the `bounded` type discipline this file selects checks it",
-                "Only the `bounded` type discipline this file selects checks it",
+                BOUNDED_CHECKER,
+                BOUNDED_CHECKER,
             ],
         );
     }
@@ -450,7 +459,7 @@ fn signature_help_shows_the_callees_guarantees() {
         &[
             "**Guarantees**",
             "- `p` must be from 0 to 100.",
-            "Only the `bounded` type discipline this file selects checks it",
+            BOUNDED_CHECKER,
         ],
     );
 }
