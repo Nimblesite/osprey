@@ -59,6 +59,15 @@ impl Codegen {
         self.cur_lines.push(format!("  {line}"));
     }
 
+    /// Put `line` right after the first instruction of this function that holds
+    /// `anchor`, for a call whose need is known only once the rest is lowered.
+    pub(crate) fn emit_after(&mut self, anchor: &str, line: &str) {
+        let found = self.cur_lines.iter().position(|old| old.contains(anchor));
+        if let Some(at) = found {
+            self.cur_lines.insert(at + 1, format!("  {line}"));
+        }
+    }
+
     /// Emit `r = {rhs}` to a fresh SSA register and return `r` — the ubiquitous
     /// "name the result of one instruction" step (`zext …`, `icmp …`, `fneg …`).
     /// Open a diamond on `cond`: mint the two arm labels plus the join they

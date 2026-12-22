@@ -3,6 +3,8 @@
 
 use super::api_docs::write_manifest;
 use super::{run_file, run_source, temp_dir, temp_osp};
+#[cfg(unix)]
+use std::path::{Path, PathBuf};
 
 /// The `--doctests` run exited 0 and reported exactly `tally`.
 fn assert_doc_tests(result: &super::Out, tally: &str) {
@@ -415,12 +417,9 @@ fn doctests_reject_an_output_fence_with_no_example_before_it() {
     assert_doc_tests_rejected(&result, &["add", "`output` fence"], "0 passed, 1 failed");
 }
 
-/// Runnable examples execute under a WASI host on wasm32 and are refused, each with
-/// the target named, where nothing can execute them. [DOC-DOCTEST-HARNESS]
+/// Node's WASI host as the program `OSPREY_WASM_RUN` names, written into `dir`.
 #[cfg(unix)]
-#[test]
-fn doctests_run_on_wasm32_and_refuse_targets_that_cannot_execute() {
-    let dir = temp_dir("documentation_wasm_host");
+pub(super) fn wasi_host(dir: &Path) -> PathBuf {
     let smoke = super::repo_root().join("scripts/wasm/wasm-smoke.mjs");
     let host = dir.join("wasi-host");
     std::fs::write(
@@ -429,6 +428,16 @@ fn doctests_run_on_wasm32_and_refuse_targets_that_cannot_execute() {
     )
     .expect("write WASI host");
     super::set_mode(&host, 0o755);
+    host
+}
+
+/// Runnable examples execute under a WASI host on wasm32 and are refused, each with
+/// the target named, where nothing can execute them. [DOC-DOCTEST-HARNESS]
+#[cfg(unix)]
+#[test]
+fn doctests_run_on_wasm32_and_refuse_targets_that_cannot_execute() {
+    let dir = temp_dir("documentation_wasm_host");
+    let host = wasi_host(&dir);
     let mut command = super::osprey();
     let directory = r#"
 /// Lists a directory.

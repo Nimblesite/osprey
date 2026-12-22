@@ -3,6 +3,7 @@
 // a program that exits mid-session.
 #include "profiler_stream_test_support.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <stdatomic.h>
 #include <sys/stat.h>
@@ -59,8 +60,19 @@ static void test_unsafe_directory_disables_endpoint(void) {
   osp_diag_stop();
   test_use_private_tmpdir();
   diag_dir_of(dir, sizeof(dir));
-  assert(symlink("/tmp", dir) == 0); // a link is never the directory itself
+  // A link is never the directory itself, even to one that would do: this
+  // target is private. Clearing up takes the link and leaves what it names.
+  char target[] = "/tmp/osprey-link-target-XXXXXX";
+  char kept[sizeof(target) + sizeof("/kept")];
+  assert(mkdtemp(target) != NULL);
+  TEST_FMT(kept, "%s/kept", target);
+  FILE *file = fopen(kept, "w");
+  assert(file != NULL && fclose(file) == 0);
+  assert(symlink(target, dir) == 0);
   assert(!osp_diag_start());
+  test_remove_private_tmpdirs();
+  assert(access(dir, F_OK) != 0 && errno == ENOENT);
+  assert(unlink(kept) == 0 && rmdir(target) == 0);
   test_use_private_tmpdir();
 }
 

@@ -319,6 +319,7 @@ fn compile_module(program: &Program, options: CodegenOptions, library: bool) -> 
     }
     let status = exit_status.unwrap_or_else(|| "0".to_owned());
     if cg.lowered.testing {
+        arm_test_exit(&mut cg);
         // A failed test outranks `main`'s own status [ENTRY-EXIT-STATUS].
         let code = cg.call("i32", "osp_test_finalize", "", &[]);
         let failed = cg.emit_reg(format!("icmp ne i32 {code}, 0"));
@@ -402,6 +403,17 @@ fn record_declarations(cg: &mut Codegen, program: &Program) {
     }
 }
 
+/// The last anchor every `main` starts with.
+const MEMORY_BOOT: &str = "call void @osp_mem_boot()";
+
+/// Fail a test program that exits before its plan [TESTING-EXIT]. Whether the
+/// program tests anything is known only once `main` is lowered, so the call
+/// goes back in ahead of the user code, right after the boot anchors.
+fn arm_test_exit(cg: &mut Codegen) {
+    cg.add_extern("declare void @osp_test_arm()");
+    cg.emit_after(MEMORY_BOOT, "call void @osp_test_arm()");
+}
+
 /// The runtime anchors `main` starts with, before any user code runs.
 fn emit_main_boot(cg: &mut Codegen) {
     // Anchor the profiler into the link and give it a deterministic activation
@@ -417,7 +429,7 @@ fn emit_main_boot(cg: &mut Codegen) {
     // for every passing arc run, so its absence must mean "broken", never
     // "small program" [MEM-BACKENDS].
     cg.add_extern("declare void @osp_mem_boot()");
-    cg.emit("call void @osp_mem_boot()");
+    cg.emit(MEMORY_BOOT);
     // Register every coverable line's counter before user code runs; the
     // init body is rendered after all lowering [TESTING-COVERAGE-CODEGEN].
     cg.cov_emit_boot();

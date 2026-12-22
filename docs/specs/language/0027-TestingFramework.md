@@ -349,10 +349,18 @@ passed or skipped and no out-of-case assertion failed, else `1`. A `Skip`
 verdict is not a failure and does not change the exit code. Compile errors keep
 their existing CLI exit codes.
 
-The `osprey test` runner aggregates on top of that: it fails a suite whose
-binary failed, **and** a suite that skipped a case without naming a reason
-(`[TESTING-SKIP-REASON]`). The binary's own exit code is untouched by the second
-rule — the runner reads the TAP.
+A test binary that exits before its plan exits `1`, whatever status was asked
+for: `main` arms a guard before any user code runs, and the guard prints
+`# the program exited after N finished tests, before the end of the suite`.
+
+The `osprey test` runner aggregates on top of that. It fails a suite
+
+- whose binary failed;
+- that skipped a case without naming a reason (`[TESTING-SKIP-REASON]`);
+- that exited `0` with test cases declared or reported and no plan and summary in
+  its output, which catches a process that ended without running the guard.
+
+The last two rules read the TAP and leave the binary's own exit code alone.
 
 ## Test filtering
 

@@ -29,8 +29,12 @@ void test_use_private_tmpdir(void) {
   setenv("TMPDIR", dir, 1); // setenv copies
 }
 
-// Empty `dir` of plain entries, then remove it (or the link standing in it).
+// Empty `dir` of plain entries, then remove it. A link standing in its place
+// goes alone: following it would delete the files of the folder it names.
 static void remove_flat(const char *dir) {
+  if (unlink(dir) == 0) {
+    return;
+  }
   DIR *d = opendir(dir);
   struct dirent *e;
   while (d && (e = readdir(d)) != NULL) {
@@ -43,9 +47,7 @@ static void remove_flat(const char *dir) {
   if (d) {
     (void)closedir(d);
   }
-  if (rmdir(dir) != 0) {
-    (void)unlink(dir);
-  }
+  (void)rmdir(dir);
 }
 
 void test_remove_private_tmpdirs(void) {
