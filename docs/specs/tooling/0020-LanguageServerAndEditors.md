@@ -419,6 +419,14 @@ declarations:
   a one-line summary instead. A **declared** type resolves to its declaration
   and never reaches this table.
 
+### IntelliSense for guarantees `[LSP-GUARANTEE-INTELLISENSE]`
+
+Guarantees are [pluggable packages, not language syntax](../language/0050-TypeDisciplines.md#guarantees-are-pluggable-never-baked-in-types-discipline-pluggable), and they still have full IntelliSense. Keeping a guarantee out of the grammar must never cost its user editor support.
+
+- **Built, for `@bound`, `@requires` and `@ensures` lines:** hover explains the promise in plain words; a function's hover, its completion item and its signature help list its guarantees; a bounded parameter's hover shows its range; the annotation words are coloured as code. Details: [LSP-HOVER-GUARANTEE].
+- **Built, for every discipline:** a checker's errors appear in the editor through the same diagnostics as type errors, with the checker's own code and message.
+- **Required, not built:** a discipline with its own notation supplies hover, completion, signature help, colouring and code actions for it. The checker declares these as `capabilities`, and the server forwards each request unchanged ([TYPES-DISCIPLINE-PROTOCOL](../language/0050-TypeDisciplines.md#checker-protocol-types-discipline-protocol)). The server names no discipline and knows no notation, so a user's package gets the same IntelliSense as Osprey's own, in every flavor.
+
 ### Guarantee lines `[LSP-HOVER-GUARANTEE]`
 
 Anywhere on a guarantee line (`// @bound p in 0..100`, `// @requires amount in 0..100`, `// @ensures result in 0..10`; `#` in Python; any letter case), hover says what it promises in plain words ("`p` must be from 0 to 100."; an open end reads "0 or more" or "7 or less", never a 19-digit number) and what checks it: only the type discipline the file's own `// osprey: types=<name>` marker selects, by that discipline's rules, and never plain type checking; a file that selects none says nothing checks it. The server names no discipline itself ([TYPES-DISCIPLINE-REGISTRY]). A line it cannot read says so and shows the form to write. A function's own hover, at its declaration and at calls in any file of the project, lists under **Guarantees** every `@bound` line written directly above it, with the same words. A bounded parameter, in the parameter list and the body, adds its range to its hover. An effect operation's hover, at its declaration and at a `perform`, lists its `@requires` and `@ensures` lines the same way. Signature help for a call, and a function's completion item, show its **Guarantees** beside its effect requirements. A word inside a comment or a string never shows keyword help.

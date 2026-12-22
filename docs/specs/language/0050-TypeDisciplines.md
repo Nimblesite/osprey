@@ -10,6 +10,35 @@ Osprey has one type system today, the Hindley-Milner discipline of [spec 0004](0
 2. Modules under different disciplines link into one program. They meet at the signature boundary; nothing below the canonical AST knows which discipline checked a module.
 3. The compiler never grows a second type system. `src/toolchain/crates/osprey-types` gains one dispatch point and no theory.
 
+## Guarantees are pluggable, never baked in `[TYPES-DISCIPLINE-PLUGGABLE]`
+
+**This is what separates Osprey from other languages with verified guarantees.** They build one contract syntax and one proof system into the language: `requires` and `ensures` are keywords in the grammar, and the compiler owns what they mean. Someone who wants a different notation, a different logic or a different kind of promise has to change the language or leave it.
+
+Osprey bakes in neither. A guarantee system is a package. It brings its own syntax, its own rules and its own checker, and anyone can write, publish, fork or replace one. These rules are normative:
+
+1. `[TYPES-DISCIPLINE-PLUGGABLE-SYNTAX]` **The notation belongs to the package.** The Osprey grammar has no contract keyword and never gains one. The seam hands a checker the module's source, comments and AST, and the checker decides what a promise looks like. No notation is privileged, those of Osprey's own packages included.
+2. `[TYPES-DISCIPLINE-PLUGGABLE-SYSTEM]` **The meaning belongs to the package.** Ranges, contracts, units of measure, access rules, protocols, theorems and house rules nobody else needs all plug into the same place. The compiler does not know which one is running.
+3. `[TYPES-DISCIPLINE-PLUGGABLE-OWN]` **Users define their own.** A guarantee written by a user has the same standing as one written by the Osprey project: same registry, same protocol, same diagnostics, same editor services. If an Osprey package can do something a user's package cannot, that is a bug in the seam.
+4. `[TYPES-DISCIPLINE-PLUGGABLE-FLAVORS]` **One guarantee serves every flavor.** Default, ML, Python, TypeScript and Dart lower to one AST, so a checker is written once, and a promise made in one flavor binds callers in all of them. A guarantee that works in only some flavors is a bug.
+5. `[TYPES-DISCIPLINE-PLUGGABLE-EDITOR]` **Pluggable does not mean second class in the editor.** Guarantees have IntelliSense: errors as you type, hover, completion, signature help and colouring. See [LSP-GUARANTEE-INTELLISENSE](../tooling/0020-LanguageServerAndEditors.md#intellisense-for-guarantees-lsp-guarantee-intellisense).
+
+Osprey's own packages already use three unrelated notations through this one seam:
+
+| Package | What its author chose to write | What it checks |
+| --- | --- | --- |
+| `bounded` | `// @bound pct in 0..100` | integer ranges, by interval arithmetic |
+| `dependent` | `theorem` lines inside the module | theorems, by the proof kernel |
+| `leanexport` | `uses lean <Name> from <certificate>` | cited Lean theorems, re-checked from their certificates |
+
+A team that prefers another style writes another package. Both lines below are illustrations, not shipped packages. They state a similar promise in two notations, and neither needs a change to Osprey:
+
+```osprey
+// guard: tank.litres + added never exceeds tank.capacity
+// {pre: added <= room(tank)}  {post: litres(answer) = litres(tank) + added}
+```
+
+**Where this stands.** Selection, separate checkers, the protocol and diagnostics are built. Open: on 0.51.1 a `bounded` Dart module is refused with a `discipline-error` about its signature, and editor services beyond diagnostics do not yet reach a user's own notation. Both fall short of the rules above.
+
 ## Design principles from the literature `[TYPES-DISCIPLINE-PRINCIPLES]`
 
 These rules are normative. Each states the research it comes from, how Osprey meets it, and where it is tested or still open.
