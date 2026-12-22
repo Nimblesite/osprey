@@ -9,6 +9,7 @@ Goal: every compile error lands on the expression that caused it, the checker re
 - [x] [#455](https://github.com/Nimblesite/osprey/issues/455): a field read resolved by the end-of-program receiver fallback reports its error at the read; it had no line or column (`7fc90f716`). Found by mutating 266 corpus programs (5,981 diagnostics): none is left unlocated.
 - [x] [#455](https://github.com/Nimblesite/osprey/issues/455): a gate fails for any unlocated type error: `located_corpus_tests.rs` mutates every Default and ML corpus program (misspelt field, extra argument, number for string) and requires a position on every error (`d33b3008a`).
 - [ ] [#829](https://github.com/Nimblesite/osprey/issues/829): arithmetic errors name the form each flavor has (`try` in Default and ML), never `attempt(...)` where it does not exist.
+- [ ] [#833](https://github.com/Nimblesite/osprey/issues/833): `uint64` has checked arithmetic and literals, or the message says it is unsupported and what to use.
 - [ ] [#455](https://github.com/Nimblesite/osprey/issues/455): every `Expr` variant carries a position and no `TypeError` is built without one. A test fails for any unlocated error.
 - [x] ML flavor: a reserved word written as a record field, type or effect name (`state : string`) is named once at the word; it read "A name is missing here" and cascaded (`7aa5d1948`).
 - [x] ML flavor: a reserved word written as a parenthesised parameter (`f (state, x) = x`, six errors) or `state` bound as a value (`state = 3`) is named once at the word (`1dcb4a719`).

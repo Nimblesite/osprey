@@ -1374,7 +1374,7 @@ impl EntryHandlers {
                 line: 1,
                 column: 219_999,
             };
-            let kept = entry.then_some(self.runners.as_slice()).unwrap_or_default();
+            let kept = if entry { self.runners.as_slice() } else { &[] };
             let mut body = super::kept_cells::loaded_work(kept, pos);
             wrap_in_runners(&mut body, runners.iter(), None);
             let body = super::kept_cells::keeping(kept, body, pos);
