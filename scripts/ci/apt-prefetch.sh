@@ -17,7 +17,8 @@ trap 'rm -rf "$staging"' EXIT
 # --print-uris lists each needed archive as: 'URI' file size hash; each becomes a line "path URI".
 # Hosted runners name their mirror through a mirror list (mirror+file:/etc/apt/apt-mirrors.txt/pool/...),
 # which curl cannot fetch; such a URI is rewritten onto the list's first mirror.
-apt-get --print-uris -qq install -y "$@" \
+# As root: for a package that is already there, apt also records that it was asked for by name.
+sudo apt-get --print-uris -qq install -y "$@" \
   | awk -F"'" -v dir="$staging" '
       /^\x27/ {
         uri = $2

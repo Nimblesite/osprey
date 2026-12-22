@@ -28,8 +28,8 @@ test('a crawling download is dropped and fetched again into the folder the insta
   await new Promise((ready) => server.listen(0, '127.0.0.1', ready))
   try {
     const uri = (name) => `'http://127.0.0.1:${server.address().port}/${name}.deb' ${name}.deb ${body.length} SHA256:0`
-    program(join(bin, 'apt-get'), `[ "$*" = "--print-uris -qq install -y --flag slow fast" ] || exit 9\ncat <<'URIS'\n${uri('slow')}\n${uri('fast')}\nURIS`)
-    program(join(bin, 'sudo'), '[ "$1 $2" = "mv -t" ] || exit 9\nto=$3; shift 3; mv "$@" "$to"')
+    program(join(bin, 'apt-get'), `[ "$ROOT $*" = "yes --print-uris -qq install -y --flag slow fast" ] || exit 9\ncat <<'URIS'\n${uri('slow')}\n${uri('fast')}\nURIS`)
+    program(join(bin, 'sudo'), '[ "$1" != apt-get ] || ROOT=yes exec "$@"\n[ "$1 $2" = "mv -t" ] || exit 9\nto=$3; shift 3; mv "$@" "$to"')
     const run = spawn('bash', ['scripts/ci/apt-prefetch.sh', '--flag', 'slow', 'fast'],
       { detached: true, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, APT_ARCHIVES: archives } })
     // A download that hangs fails here, with its output, rather than outliving the test and stalling the job.
