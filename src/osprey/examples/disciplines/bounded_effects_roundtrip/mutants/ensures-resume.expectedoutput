@@ -1,0 +1,1 @@
+target/disciplines/bounded_effects_roundtrip/src/vault.ospml:61:12: bounded/out-of-range: the value `Dial.turn` is resumed with is in [11, 11], outside [0, 10]

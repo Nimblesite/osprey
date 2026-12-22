@@ -5,7 +5,7 @@ This is the order in which Osprey's open plans and issues get worked. [`/choose-
 Delete plans after you have proven they are complete
 Update this doc every time the set of plans changes
 
-Snapshot: 2026-12-22, v0.51.2, 167 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
+Snapshot: 2026-12-22, v0.51.2, 171 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
 
 ## Rules
 
@@ -53,7 +53,13 @@ Issue arrows: `A → B` means A blocks B or B is A's sub-issue, so do A first.
 
 ### 2. Memory safety and soundness
 
-In this order:
+🛑 **Contracts that do not hold come first.** A contract the checker ignores, or passes when it is broken, is a soundness hole: the author reads a guarantee that nothing enforces. Items are in [contracts and verified code](proofs/contracts-and-verified-code.md#no-silent-contracts-verify-no-silent).
+
+- [#851](https://github.com/Nimblesite/osprey/issues/851) a `resume` inside `try (...) ?:` escaped `@ensures`, so an out-of-range answer passed `--check`. Fixed on `main`; closes once a release is checked.
+- [#850](https://github.com/Nimblesite/osprey/issues/850) → [#849](https://github.com/Nimblesite/osprey/issues/849) a misspelled contract word, or a contract line in a doc or block comment, was silently ignored. Fixed on `main`; closes once a release is checked.
+- [#828](https://github.com/Nimblesite/osprey/issues/828) a contract line in a module with no `types=` header is silently ignored. Open.
+
+Then, in this order:
 
 1. [#355](https://github.com/Nimblesite/osprey/issues/355) store writes escape through symlinks; [#575](https://github.com/Nimblesite/osprey/issues/575) sandbox defaults to allow_all. (Verified & closed on v0.46.0: `#593`, `#662`, `#637`; on v0.47.0: `#765`, `#770`.)
 2. [#356](https://github.com/Nimblesite/osprey/issues/356) → [#368](https://github.com/Nimblesite/osprey/issues/368) Windows GC roots.

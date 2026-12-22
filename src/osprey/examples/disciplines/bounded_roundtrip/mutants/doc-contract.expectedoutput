@@ -1,0 +1,1 @@
+target/disciplines/bounded_roundtrip/src/percent.ospml:8:4: bounded/contract: `@bound p in 0..100` is in a doc or block comment, so nothing checks it. Write it as a line comment: `// @bound p in 0..100`.

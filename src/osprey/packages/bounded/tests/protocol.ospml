@@ -41,6 +41,7 @@ module Protocol
         extendedCases (where)
         flavorCases (where)
         mistakeCases (where)
+        dressedCases (where)
 
     // The same rules in every flavor: the annotation is read behind the
     // flavor's own comment marker and the answer is in the module's flavor.
@@ -72,6 +73,22 @@ module Protocol
         test ("reads an annotation with no space or several after the comment marker", \() =>
             expect (askAs (where, "rate.py", "python", source (pythonLines (pythonMarker (), ["#@bound p in 0..100"], "150"))), rejected [range (11, 11, "p", "scale", "[150, 150]", "[0, 100]")])
             expect (askAs (where, "rate.osp", "default", source (defaultLines (boundedMarker, ["//   @bound p in 0..100"], "150"))), rejected [range (4, 16, "p", "scale", "[150, 150]", "[0, 100]")]))
+
+    // A contract word in a doc or block comment is read by nothing, so it is refused where it stands (#850).
+    dressedCases (where) =
+        test ("refuses a contract line in a doc or block comment, in every flavor that has one", \() =>
+            forEachList (Mistakes::dressedMl (), \comment => expect (ask (where, source (boundedHeader + ["    " + comment, scaleExport ()])), rejected [contractIn (5, 4, Mistakes::dressed ("//", rateBoundWritten))]))
+            forEachList (Mistakes::dressedScript (), \comment => expect (askAs (where, "rate.ts", "typescript", source (scriptLines (boundedMarker, [comment], "150"))), rejected [contractIn (2, 0, Mistakes::dressed ("//", rateBoundWritten))]))
+            expect (askAs (where, "rate.osp", "default", source (defaultLines (boundedMarker, ["/// @bound p in 0..100"], "150"))), rejected [contractIn (2, 0, Mistakes::dressed ("//", rateBoundWritten))])
+            expect (askAs (where, "rate.py", "python", source (pythonLines (pythonMarker (), ["## @bound p in 0..100"], "150"))), rejected [contractIn (5, 0, Mistakes::dressed ("#", rateBoundWritten))]))
+        test ("refuses each contract line inside a block comment at its own line, and a slipped word in a doc comment, and leaves a mention in prose alone", \() =>
+            expect (ask (where, source (Mistakes::blocks ())), rejected [
+            contractIn (6, 8, Mistakes::dressed ("//", rateBoundWritten)),
+            contractIn (7, 6, Mistakes::dressed ("//", "@ensures result in 0..100")),
+            contractIn (10, 7, Mistakes::dressed ("//", "@requires p in 0..100")),
+            contractIn (12, 4, "`@bounds` is not a contract word. Write `@bound p in 0..100`.")]))
+
+    rateBoundWritten = "@bound p in 0..100"
 
     refusedEverywhere (where, mistake) = test ("refuses `" + mistake.line + "` in every flavor", \() =>
         expect (askAs (where, "rate.py", "python", source (pythonLines (pythonMarker (), ["# " + mistake.line], "150"))), rejected [contractIn (5, 0, mistake.reason)])
@@ -118,6 +135,8 @@ module Protocol
             expect (ask (where, source (EffectCases::effects ())), rejected [contractIn (37, 4, "`shadow` binds `q` again, so `@bound q` cannot hold for its whole body. Rename the inner `q`."), unknownAt (28, 8, "argument `amount` to `pay` has no bound"), unknownAt (38, 44, "argument `q` to `scale` has no bound"), outside (21, 25, "argument `101` to `Till.take`", "[101, 101]", "[0, 100]"), unknownAt (21, 49, "argument `amount` to `Till.take` has no bound"), unknownAt (32, 12, "the answer of `Ledger.withdraw` has no bound"), outside (34, 12, "the answer of `Till.take`", "[0, 100]", "[0, 10]")]))
         test ("holds every `resume` of an arm to `@ensures`: one inside the bound passes, narrowed out-of-range and unguarded unknown are refused", \() =>
             expect (ask (where, source (EffectCases::resumed ())), rejected [outside (16, 12, "the value `Till.take` is resumed with", "[11, 11]", "[0, 10]"), outside (21, 12, "the value `Till.take` is resumed with", "[6, 9223372036854775807]", "[0, 10]"), unknownAt (28, 12, "the value `Till.take` is resumed with has no bound")]))
+        test ("holds a `resume` in the body of a nested handler or `try (...) ?:` to `@ensures`: both ends of the bound pass, one outside either end, a far value and an unknown one are refused, and the nested handler's own arms are left alone", \() =>
+            expect (ask (where, source (EffectCases::wrapped ())), rejected [outside (24, 12, resumedDial, "[11, 11]", "[0, 10]"), outside (29, 12, resumedDial, "[-1, -1]", "[0, 10]"), outside (34, 12, resumedDial, "[999, 999]", "[0, 10]"), outside (40, 12, resumedDial, "[12, 12]", "[0, 10]"), unknownAt (48, 12, resumedDial + " has no bound")]))
         test ("refuses a handler for an effect an import guards, whose contract only its own module knows", \() =>
             expect (askText (where, encoded (requestWith (where, source (EffectCases::foreign ()), astOf (where, source (EffectCases::foreign ())), [guardedImport ()]))), rejected [Expected(code = "contract", line = 8, column = 8, message = "handler for `Vault::Ledger` cannot be checked: the effect is guarded by the module that declares it, and its contract is only known there")]))
         test ("refuses a contract line above no operation, a name `@ensures` does not bound, and `@requires` on an exported effect", \() =>
@@ -224,6 +243,8 @@ module Protocol
             expect (toString (contains (ans, rejectedFlag) && contains (ans, "argument 1 to `D::scale` has no bound") && contains (ans, "argument `p` to `NS::Rate::scale` is in [500, 500], outside [0, 100]") && contains (ans, "\"line\":18") && contains (ans, "\"line\":19") && contains (ans, "\"line\":20") && contains (ans, "\"line\":21")), "true"))
 
     rejectedFlag = "\"result\":\"rejected\""
+
+    resumedDial = "the value `Dial.turn` is resumed with"
 
     smallBound = "    // @bound n in 0..10"
 

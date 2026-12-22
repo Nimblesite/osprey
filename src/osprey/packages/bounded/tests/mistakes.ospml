@@ -23,10 +23,51 @@ module Mistakes
     Mistake(line = "@BOUND q", reason = "`@BOUND` is not a keyword. Write `@bound` in lower case."),
     Mistake(line = "@bound q in 0..100", reason = "`q` is not a parameter of `scale`. Name one of its parameters: `p`, `total`."),
     Mistake(line = "@requires p > 0", reason = "`@requires p > 0` is not a contract this checker can read. Write it as `@requires p in 0..100`."),
-    Mistake(line = "@ensures result", reason = "`@ensures result` is not a contract this checker can read. Write it as `@ensures result in 0..100`.")]
+    Mistake(line = "@ensures result", reason = "`@ensures result` is not a contract this checker can read. Write it as `@ensures result in 0..100`."),
+    Mistake(line = "@bounds p in 0..100", reason = slip ("@bounds", boundSample)),
+    Mistake(line = "@bounded p in 0..100", reason = slip ("@bounded", boundSample)),
+    Mistake(line = "@boun p in 0..100", reason = slip ("@boun", boundSample)),
+    Mistake(line = "@buond p in 0..100", reason = slip ("@buond", boundSample)),
+    Mistake(line = "@Bounds p in 0..100", reason = slip ("@Bounds", boundSample)),
+    Mistake(line = "@require p in 0..100", reason = slip ("@require", "@requires p in 0..100")),
+    Mistake(line = "@required p in 0..100", reason = slip ("@required", "@requires p in 0..100")),
+    Mistake(line = "@requries p in 0..100", reason = slip ("@requries", "@requires p in 0..100")),
+    Mistake(line = "@ensure result in 0..100", reason = slip ("@ensure", "@ensures result in 0..100")),
+    Mistake(line = "@insures result in 0..100", reason = slip ("@insures", "@ensures result in 0..100")),
+    Mistake(line = "@ensuress", reason = slip ("@ensuress", "@ensures result in 0..100"))]
+
+    boundSample = "@bound p in 0..100"
+
+    slip (word, sample) = "`" + word + "` is not a contract word. Write `" + sample + "`."
+
+    (** A contract line inside a doc or block comment, and why it is refused (#850). *)
+    export dressed (marker, written) = "`" + written + "` is in a doc or block comment, so nothing checks it. Write it as a line comment: `" + marker + " " + written + "`."
+
+    (** Doc and block comments of the ML flavor that open a line with a contract word. *)
+    export dressedMl () = ["/// @bound p in 0..100", "//// @bound p in 0..100", "(* @bound p in 0..100 *)", "(** @bound p in 0..100 *)", "(*@bound p in 0..100*)"]
+
+    (** The same in the TypeScript flavor. *)
+    export dressedScript () = ["/// @bound p in 0..100", "/* @bound p in 0..100 */", "/** @bound p in 0..100 */"]
+
+    (** A module whose block comments hold contract lines below their first line,
+        a slipped word in a doc comment, and prose that mentions contracts. *)
+    export blocks () = [
+    "// osprey: types=bounded",
+    "namespace demo",
+    "",
+    "module Rate",
+    "    (** `p` percent of `total`. See @bound p, which is not a line of its own.",
+    "        @bound p in 0..100",
+    "      * @ensures result in 0..100",
+    "        @example scale (50, 200) *)",
+    "    (*",
+    "       @requires p in 0..100",
+    "    *)",
+    "    /// @bounds p in 0..100",
+    "    export scale (p, total) = intDiv (total * p, 100)"]
 
     (** Comments that only mention an annotation, which stay comments. *)
-    export prose () = ["see @bound p in 100..0", "@boundary p in 100..0", "bound p in 100..0", "@example"]
+    export prose () = ["see @bound p in 100..0", "@boundary p in 100..0", "bound p in 100..0", "@example", "@bind p in 0..100", "@param p in 0..100", "@returns the bound", "@requirement p in 0..100", "@ensuring result in 0..100", "@ p in 0..100", "@", "requires p in 0..100"]
 
     shape (written) = "`" + written + "` is not a bound this checker can read. Write it as `@bound p in 0..100`."
 

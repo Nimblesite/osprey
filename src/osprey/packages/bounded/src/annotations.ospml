@@ -30,9 +30,27 @@ module Annotations
         true => known (word (opened (trim text), 1))
         false => ""
 
-    known (word) = match listContains (tags, toLowerCase (drop (word, 1)))
-        true => word
+    known (word) = match isEmpty (tagOf word)
+        false => word
+        true => ""
+
+    (** The contract words, without their `@`. *)
+    export words () = tags
+
+    (** The contract word `word` is in any letter case (`@Bound` is `bound`), or nothing. *)
+    export tagOf word = match listContains (tags, toLowerCase (drop (word, 1)))
+        true => toLowerCase (drop (word, 1))
         false => ""
+
+    (** The `@` word `text` opens with, as it is written. *)
+    export leading text = word (text, 1)
+
+    (** A contract line for `tag` as its author should write it. *)
+    export sample tag = "@" + tag + " " + subject tag + " in 0..100"
+
+    subject (tag) = match tag == "ensures"
+        true => "result"
+        false => "p"
 
     // The `@` and the identifier characters after it.
     word (text, end) = match Chars::identifier (Chars::at (text, end))
