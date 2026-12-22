@@ -21,7 +21,8 @@ const state = {
   buffers: Object.fromEntries(FLAVOR_KEYS.map((key) => [key, FLAVORS[key].presets[0].code])),
   projects: Object.fromEntries(FLAVOR_KEYS.map((key) => [key, null])),
   busy: false,
-  loading: null, // the example now downloading: a promise of whether it arrived and is shown
+  loading: null, // the example now downloading: its AbortController, and a promise of whether it is shown
+  compiler: { kind: "", metric: "loading…", banner: "Getting the compiler ready…" },
 };
 
 // A shared link opens the playground on its flavor and source: /playground/#<flavor>/<encoded source>.
@@ -72,6 +73,13 @@ function setStatus(id, baseClass, kind, text) {
 
 const setBanner = (kind, text) => setStatus("banner", "banner banner-slim", kind, text);
 const setMetrics = (kind, text) => setStatus("compile-metrics", "console-status", kind, text);
+
+// `note` replaces the banner only when the compiler can run what it talks about.
+function showCompiler(note) {
+  const { kind, metric, banner } = state.compiler;
+  setMetrics(kind, metric);
+  setBanner(kind === "err" ? "warn" : kind, kind === "ok" && note ? note : banner);
+}
 
 function setOutput(text, isError = false) {
   const el = $("output-text");
@@ -171,29 +179,16 @@ function applyProjectBundle(raw, preferredEntry, label) {
   setBanner("ok", `Loaded ${label || "project bundle"} (${project.files.length} files, editing ${project.entryPath}). Press Run to compile.`);
 }
 
-// Downloads an example. The result shows it, or why it did not load, and says whether there is a program to run.
-async function fetchPreset(preset, url) {
-  const failed = (...shown) => () => { showFailure(...shown); return false; };
-  try {
-    const res = await fetch(url);
-    if (!res.ok) {
-      const note = `${preset.label} is not available on this site (HTTP ${res.status}). Use Open project… to load it from a file.`;
-      return failed(note, "preset absent", `${preset.label} is not available here. Use Open project… to load it from a file.`, false);
-    }
-    const content = preset.bundleUrl ? await res.json() : await res.text();
-    return () => {
-      if (preset.bundleUrl) applyProjectBundle(content, preset.entryPath, preset.description || preset.label);
-      else {
-        showSource(content);
-        setMetrics("ok", "ready");
-        setBanner("ok", `Loaded ${preset.label}. Press Run.`);
-      }
-      return true;
-    };
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    return failed(`Could not load ${preset.label}: ${msg}`, "preset error", `Could not load ${preset.label}.`);
-  }
+async function fetchPreset(preset, url, signal) {
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new Error(`not available on this site (HTTP ${res.status}).`);
+  return preset.bundleUrl ? res.json() : res.text();
+}
+
+function showPreset(preset, content) {
+  if (preset.bundleUrl) return applyProjectBundle(content, preset.entryPath, preset.description || preset.label);
+  showSource(content);
+  showCompiler(`Loaded ${preset.label}. Press Run.`);
 }
 
 function showSource(code, project = null) {
@@ -204,12 +199,30 @@ function showSource(code, project = null) {
   syncHighlight();
 }
 
-// Whatever the reader does next replaces a download still under way, so it cannot overwrite their choice.
+// Whatever the reader does next stops a download still under way, so it cannot overwrite their choice.
 function cancelLoading() {
   if (!state.loading) return;
+  state.loading.controller.abort();
   state.loading = null;
-  setMetrics("ok", "ready");
-  setBanner("ok", "Press Run.");
+  showCompiler("Press Run.");
+}
+
+/** Whether the example arrived and is shown. A cancelled one is neither shown nor reported. */
+async function presetArrives(preset, url, signal) {
+  try {
+    const content = await fetchPreset(preset, url, signal);
+    if (signal.aborted) return false;
+    state.loading = null;
+    showPreset(preset, content);
+    return true;
+  } catch (error) {
+    if (signal.aborted) return false;
+    state.loading = null;
+    const msg = error instanceof Error ? error.message : String(error);
+    showFailure(`Could not load ${preset.label}: ${msg}`, "example not loaded",
+      `Could not load ${preset.label}.${preset.bundleUrl ? " Use Open project… to load it from a file." : ""}`);
+    return false;
+  }
 }
 
 function loadPreset(preset) {
@@ -218,12 +231,8 @@ function loadPreset(preset) {
   if (!url) return showSource(preset.code, preset.project ?? null);
   setMetrics("", "loading…");
   setBanner("", `Loading ${preset.label}…`);
-  const loading = fetchPreset(preset, url).then((show) => {
-    if (state.loading !== loading) return false;
-    state.loading = null;
-    return show();
-  });
-  state.loading = loading;
+  const controller = new AbortController();
+  state.loading = { controller, arrived: presetArrives(preset, url, controller.signal) };
 }
 
 // Run belongs to the example the reader picked, so it waits for that download.
@@ -231,7 +240,7 @@ async function exampleArrived() {
   if (!state.loading) return true;
   setBusy(true);
   try {
-    return await state.loading;
+    return await state.loading.arrived;
   } finally {
     setBusy(false);
   }
@@ -410,13 +419,13 @@ async function boot() {
 
   try {
     await runtime.callCompiler({ type: "preload" });
-    setMetrics("ok", "ready");
-    setBanner("ok", "Compiler ready in your browser. Press Run.");
+    state.compiler = { kind: "ok", metric: "ready", banner: "Compiler ready in your browser. Press Run." };
+    if (!state.loading) showCompiler();
     if (!state.busy && $("output-text").textContent.startsWith("Getting")) setOutput("Press Run, or Ctrl+Enter (⌘+Enter on a Mac).");
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    setMetrics("err", "load failed");
-    setBanner("warn", `Could not load the browser compiler: ${message}`);
+    state.compiler = { kind: "err", metric: "load failed", banner: `Could not load the browser compiler: ${message}` };
+    showCompiler();
     setOutput("The compiler did not load, so this page cannot run programs. Reload to try again.", true);
   }
 }
