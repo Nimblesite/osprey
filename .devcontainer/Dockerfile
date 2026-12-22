@@ -30,7 +30,7 @@ RUN apt-get update \
     && echo 'vscode ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/vscode \
     && git config --system --add safe.directory '*' \
     && git lfs install --system --skip-repo \
-    && install -d -o vscode -g vscode /workspace /workspace/target /home/vscode/.cache
+    && install -d -o vscode -g vscode /workspace /workspace/target /home/vscode/.cache /home/vscode/.claude
 
 # What actions/setup-node provides.
 RUN set -eu; arch=$(dpkg --print-architecture | sed 's/amd64/x64/'); base=https://nodejs.org/dist/latest-v${NODE_VERSION}.x; \

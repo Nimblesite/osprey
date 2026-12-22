@@ -141,6 +141,8 @@ finish_lean() {
   curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
     | sh -s -- -y --default-toolchain "$(cat src/toolchain/benchmarks/proof/tools/lean-toolchain)"
   export_path "$HOME/.elan/bin"
+  # elan fetches a toolchain on its first use: use it here, not in the first proof.
+  "$HOME/.elan/bin/lean" --version
 }
 
 finish_wasmtime() {
