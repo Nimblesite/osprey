@@ -79,4 +79,7 @@ test('the cloud environment installs through the script CI runs, and only in the
   const [{ matcher, hooks: [hook] }] = JSON.parse(readFileSync('.claude/settings.json', 'utf8')).hooks.SessionStart
   assert.equal(matcher, 'startup|resume')
   assert.equal(hook.command, '[ "$CLAUDE_CODE_REMOTE" != true ] || bash "$CLAUDE_PROJECT_DIR/.devcontainer/setup.sh" >&2')
+  const agyEnv = JSON.parse(readFileSync('.agents/environment.json', 'utf8'))
+  assert.equal(agyEnv.install, 'bash .devcontainer/setup.sh')
+  assert.match(setup, /\/etc\/profile\.d\/osprey-env\.sh/, 'persists PATH and env for Google Antigravity Cloud shells')
 })
