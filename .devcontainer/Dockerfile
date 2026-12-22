@@ -1,74 +1,84 @@
-# Simple, minimal Dockerfile for Osprey development (Rust compiler + C runtime)
-FROM debian:bookworm
+# syntax=docker/dockerfile:1
+# [CI-LINUX-TOOLS] The Linux machine CI runs on, with everything its jobs install already in place:
+# `make preflight` runs CI's Linux checks here with nothing left to install. The tools come from the scripts
+# the workflows run; scripts/ci/devcontainer.test.mjs fails when a workflow installs one this image lacks.
 
-# Install basic system packages.
-# Benchmark suite (make -C src/toolchain/benchmarks bench): ghc + ocaml are the comparison toolchains;
-# `time` is GNU /usr/bin/time for peak-memory (RSS) measurement. hyperfine is
-# installed separately below (not packaged in Debian bookworm).
-RUN apt-get update && apt-get install -y \
-    ca-certificates \
-    curl \
-    wget \
-    git \
-    build-essential \
-    cmake \
-    clang-14 \
-    llvm-14 \
-    llvm-14-dev \
-    libssl-dev \
-    pkg-config \
-    vim \
-    nano \
-    tree \
-    htop \
-    procps \
-    jq \
-    unzip \
-    zip \
-    ghc \
-    ocaml \
-    time \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/*
+# What `ubuntu-latest` means today.
+FROM ubuntu:26.04
 
-# hyperfine — statistical CPU-time benchmarking tool used by `make -C src/toolchain/benchmarks bench`.
-# Not in Debian bookworm apt; pull the release .deb for the build architecture.
-ARG HYPERFINE_VERSION=2.0.0
-RUN arch="$(dpkg --print-architecture)" \
-    && curl -fsSL -o /tmp/hyperfine.deb \
-      "https://github.com/sharkdp/hyperfine/releases/download/v${HYPERFINE_VERSION}/hyperfine_${HYPERFINE_VERSION}_${arch}.deb" \
-    && dpkg -i /tmp/hyperfine.deb \
-    && rm -f /tmp/hyperfine.deb
+# The versions ci.yml gives setup-node and the Rust action.
+ARG NODE_VERSION=24
+ARG RUST_VERSION=1.100.1
 
-# Install Node.js
-RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
-    && apt-get install -y nodejs
+ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
 
-# Install Rust (the compiler toolchain for src/toolchain/crates/)
-RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y \
-    && . ~/.cargo/env \
-    && rustup component add clippy rustfmt llvm-tools-preview
+# What a hosted runner ships before any step runs, and the unprivileged user with sudo it runs them as.
+RUN apt-get update \
+    && apt-get install -y build-essential ca-certificates cmake curl file gh git git-lfs gnupg jq less \
+      openssh-client procps python3 python3-venv rsync ruby sudo tzdata unzip wget xz-utils zip \
+    && rm -rf /var/lib/apt/lists/* \
+    && ln -sf python3 /usr/bin/python \
+    && userdel --remove ubuntu \
+    && useradd --uid 1000 --user-group --shell /bin/bash --create-home vscode \
+    && echo 'vscode ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/vscode \
+    && git config --system --add safe.directory '*' \
+    && git lfs install --system --skip-repo \
+    && install -d -o vscode -g vscode /workspace
 
-# Create vscode user
-RUN apt-get update && apt-get install -y sudo \
-    && groupadd --gid 1000 vscode \
-    && useradd --uid 1000 --gid vscode --shell /bin/bash --create-home vscode \
-    && mkdir -p /etc/sudoers.d \
-    && echo 'vscode ALL=(ALL) NOPASSWD:ALL' >> /etc/sudoers.d/50-vscode \
-    && mkdir -p /home/vscode/.cargo /home/vscode/.rustup \
-    && cp -r /root/.cargo/* /home/vscode/.cargo/ || true \
-    && cp -r /root/.rustup/* /home/vscode/.rustup/ || true \
-    && chown -R vscode:vscode /home/vscode \
-    && echo 'source ~/.cargo/env' >> /home/vscode/.bashrc
+# What actions/setup-node provides.
+RUN set -eu; arch=$(dpkg --print-architecture | sed 's/amd64/x64/'); base=https://nodejs.org/dist/latest-v${NODE_VERSION}.x; \
+    cd /tmp; curl -fsSLO "$base/SHASUMS256.txt"; \
+    archive=$(sed -n "s/^[0-9a-f]*  \(node-.*-linux-$arch\.tar\.xz\)$/\1/p" SHASUMS256.txt); \
+    curl -fsSLO "$base/$archive"; grep " $archive\$" SHASUMS256.txt | sha256sum --check; \
+    tar -xJf "$archive" -C /usr/local --strip-components=1 --no-same-owner --exclude='*.md' --exclude=LICENSE; \
+    rm -f "$archive" SHASUMS256.txt; node --version
 
-# Set environment variables
-ENV PATH="/home/vscode/.cargo/bin:/usr/lib/llvm-14/bin:${PATH}"
-
-# Set working directory
+USER vscode
 WORKDIR /workspace
 
-# Switch to vscode user
-USER vscode
+# The variables install-tools.sh hands a CI job through GITHUB_ENV and GITHUB_PATH.
+ENV OSPREY_WASI_SYSROOT=/opt/wasi-sdk/share/wasi-sysroot \
+    OSPREY_PROOF_CLANG=clang-21 \
+    MLIR_BIN=/usr/lib/llvm-21/bin \
+    DEBUGINFOD_URLS= \
+    PATH=/home/vscode/.cargo/bin:/home/vscode/.elan/bin:/home/vscode/.local/bin:/opt/wasmtime:$PATH
 
-# Expose ports for development
-EXPOSE 8080
+# What the Rust action provides, with every component and target a job adds.
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+    | sh -s -- -y --no-modify-path --profile minimal --default-toolchain "$RUST_VERSION" \
+      --component rustfmt,clippy,llvm-tools-preview --target wasm32-wasip1,wasm32-wasip2
+
+COPY --chown=vscode scripts/ci/apt-prefetch.sh scripts/ci/apt-update.sh scripts/ci/install-cargo-llvm-cov.sh \
+  scripts/ci/install-tools.sh scripts/ci/
+COPY --chown=vscode src/toolchain/benchmarks/proof/tools/lean-toolchain src/toolchain/benchmarks/proof/tools/
+RUN scripts/ci/install-tools.sh all \
+    && sudo rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
+
+COPY --chown=vscode Makefile ./
+COPY --chown=vscode scripts/make scripts/make
+COPY --chown=vscode src/toolchain/Makefile src/toolchain/
+RUN make -C src/toolchain hawk-install
+
+# FerroUI's C library and the Lean proof tools: CI restores both from its cache.
+COPY --chown=vscode scripts/ferroui-capi-version scripts/fetch-ferroui-capi.sh scripts/
+RUN prefix=$(bash scripts/fetch-ferroui-capi.sh) && ln -s "$prefix" ~/.cache/osprey/ferroui-capi/current \
+    && rm -rf ~/.cache/osprey/ferroui-src ~/.cargo/registry ~/.cargo/git
+ENV FERROUI_CAPI_PREFIX=/home/vscode/.cache/osprey/ferroui-capi/current
+COPY --chown=vscode src/toolchain/benchmarks/proof/tools src/toolchain/benchmarks/proof/tools
+RUN cd src/toolchain/benchmarks/proof/tools && lake build lean4export lean4checker IdImp
+
+# The npm trees, the browsers and the VS Code test build. Each folder under /workspace fills the
+# volume devcontainer.json mounts over it.
+COPY --chown=vscode src/toolchain/website/package.json src/toolchain/website/package-lock.json src/toolchain/website/
+COPY --chown=vscode src/toolchain/vscode-extension/package.json src/toolchain/vscode-extension/package-lock.json \
+  src/toolchain/vscode-extension/
+COPY --chown=vscode scripts/ci/install-playwright.sh scripts/ci/
+RUN npm --prefix src/toolchain/website ci && npm --prefix src/toolchain/vscode-extension ci \
+    && scripts/ci/install-playwright.sh chromium webkit \
+    && (cd src/toolchain/vscode-extension && node -e 'require("@vscode/test-electron").downloadAndUnzipVSCode("stable")') \
+    && npm cache clean --force && sudo rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb \
+    && mkdir -p target src/toolchain/compiler/bin src/toolchain/compiler/lib src/toolchain/vscode-extension/bin \
+      src/toolchain/vscode-extension/out
+
+# The crates Cargo.lock names.
+RUN --mount=type=bind,source=src/toolchain,target=/tmp/toolchain cargo fetch --locked --manifest-path /tmp/toolchain/Cargo.toml

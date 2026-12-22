@@ -17,7 +17,7 @@ const LOCAL_EQUIVALENTS = [[/^make _test_rust_shard RUST_SHARD=\S+$/, 'make _tes
 
 // Runner setup, not checks: tool installs, runner environment, and restoring the build job's
 // artifacts (a developer's tree already holds its tools and what the build produced).
-const PLUMBING = /\b(apt-get|brew install|choco|udevadm|pacman|winget)\b|GITHUB_(ENV|PATH|OUTPUT|STEP_SUMMARY)|^\s*sudo |^chmod \+x target\/|^tar -xf target\//
+const PLUMBING = /install-tools\.sh|\b(apt-get|brew install|choco|udevadm|pacman|winget)\b|GITHUB_(ENV|PATH|OUTPUT|STEP_SUMMARY)|^\s*sudo |^chmod \+x target\/|^tar -xf target\//
 const SETUP_STEP = /^(Restore|Unpack|Install|Set ?up) /i
 
 // Checks whose tools exist only on Linux; a Mac runs every other Linux check.
@@ -149,7 +149,7 @@ function check(origin, step, row, jobEnv) {
   const env = Object.fromEntries(values.filter(([, value]) => !value.includes('${{')))
   const ciOnly = command.includes('${{') || runnerOnly.length > 0
   const shell = step.shell ?? (origin.host === 'windows' ? 'pwsh' : 'bash')
-  return [{ ...origin, name: substitute(step.name, row, declaredEnv), command, directory: step.directory, shell, env, ciOnly }]
+  return [{ ...origin, name: substitute(step.name, row, declaredEnv), display: /^xvfb-run /m.test(step.run), command, directory: step.directory, shell, env, ciOnly }]
 }
 
 /** Each check of one job, expanded per matrix row. */
@@ -198,7 +198,7 @@ function checkStatus(step, env, log) {
   const output = openSync(log, 'w')
   try {
     writeFileSync(output, `$ ${step.command}\n`)
-    const [shell, args] = shellCommand(step)
+    const [shell, args] = displayed(step, shellCommand(step))
     const result = spawnSync(shell, args, {
       cwd: step.directory, env, stdio: ['ignore', output, output],
     })
@@ -208,6 +208,11 @@ function checkStatus(step, env, log) {
   } finally {
     closeSync(output)
   }
+}
+
+/** A Linux host with no screen runs a check that opens windows under Xvfb, as CI does. */
+export function displayed(step, [shell, args], host = HOST, screen = process.env.DISPLAY) {
+  return step.display && host === 'linux' && !screen ? ['xvfb-run', ['-a', shell, ...args]] : [shell, args]
 }
 
 function shellCommand({ shell, command }) {
