@@ -56,7 +56,8 @@ rust() {
   command -v rustup >/dev/null || session_path "${CARGO_HOME:-$HOME/.cargo}/bin"
   grep -q "^$version-" <<< "$(rustup toolchain list)" ||
     rustup toolchain install "$version" --profile minimal --component rustfmt,clippy,llvm-tools-preview --no-self-update
-  cargo --version >/dev/null 2>&1 || rustup default "$version"
+  # Cargo run from the repository root reads no toolchain file, and the cloud machine's own default is older.
+  rustup default "$version"
   rustup target add --toolchain "$version" wasm32-wasip1 wasm32-wasip2
 }
 
@@ -75,6 +76,9 @@ ci_tools() {
   while IFS= read -r value; do session_path "$value"; done < "$state/path"
   while IFS='=' read -r name value; do session_env "$name" "$value"; done < "$state/env"
 }
+
+# A cloud machine's edited configuration files stay as they are: a package that would ask about one stops the setup.
+printf 'force-confdef\nforce-confold\n' | as_root tee /etc/dpkg/dpkg.cfg.d/keep-configuration >/dev/null
 
 command -v sudo >/dev/null || { apt-get update -qq && apt-get install -y -qq sudo; }
 rust
