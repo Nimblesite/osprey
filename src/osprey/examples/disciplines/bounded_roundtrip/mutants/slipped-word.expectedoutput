@@ -1,0 +1,1 @@
+target/disciplines/bounded_roundtrip/src/percent.ospml:8:4: bounded/contract: `@bounds` is not a contract word. Write `@bound p in 0..100`.

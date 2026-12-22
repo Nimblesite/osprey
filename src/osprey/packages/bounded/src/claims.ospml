@@ -1,0 +1,92 @@
+namespace bounded
+
+(** Comments that claim a contract the checker never reads (#850): a contract
+    word that opens a line of a doc or block comment, and a word one slip away
+    from a contract word. Left as comments they would drop the guarantee their
+    author wrote, so each is a problem at its own line. So is a whole contract
+    line whose `@` is missing. Prose that only mentions a contract word stays a
+    comment. *)
+module Claims
+    (** How many letters past a contract word still read as that word: `@bounded`. *)
+    spareLetters = 2
+
+    (** The claims in the module's comments, in source order. *)
+    export violations (request) = foldList (request.comments, [], \(found, comment) => scan (lineMarker request.flavor, comment, lines comment.text, 0, found))
+
+    lineMarker (flavor) = match flavor == "python"
+        true => "#"
+        false => "//"
+
+    scan (marker, comment, rows, number, found) = match rows
+        [] => found
+        [row, ...rest] => scan (marker, comment, rest, number + 1, listConcat (found, judged (marker, plain comment.text, placed (comment, row, number), undressed row)))
+
+    // The first line starts at the comment's column, a later one at its own indent.
+    placed (comment, row, number) = match number == 0
+        true => Words::Place(line = comment.line, column = comment.column)
+        false => Words::Place(line = comment.line + number, column = Chars::indent row)
+
+    judged (marker, isPlain, place, bare) = match startsWith bare "@"
+        false => unmarked (marker, place, bare)
+        true => worded (marker, isPlain, place, bare, Annotations::leading bare)
+
+    worded (marker, isPlain, place, bare, word) = match Annotations::tagOf word
+        "" => slipped (place, word, filterList (Annotations::words (), \tag => near (toLowerCase (drop (word, 1)), tag)))
+        _ => match isPlain
+            true => []
+            false => [problem (place, "`" + bare + "` is in a doc or block comment, so nothing checks it. Write it as a line comment: `" + marker + " " + bare + "`.")]
+
+    // `bound p in 0..100`: a contract in all but its `@`.
+    unmarked (marker, place, bare) = match Annotations::shaped ("@" + bare)
+        false => []
+        true => [problem (place, "`" + bare + "` is a contract without its `@`, so nothing checks it. Write it as a line comment: `" + marker + " @" + bare + "`.")]
+
+    slipped (place, word, tags) = match tags
+        [] => []
+        [tag, ..._] => [problem (place, "`" + word + "` is not a contract word. Write `" + Annotations::sample tag + "`.")]
+
+    problem (place, message) = Words::Problem(code = Effects::contract (), line = place.line, column = place.column, message = message)
+
+    // One comment line behind exactly one `//` or `#`: the form `Annotations` reads.
+    plain (text) = (startsWith text "//" && !startsWith text "///") || (startsWith text "#" && !startsWith text "##")
+
+    // A comment line without its markers, opening or closing.
+    undressed (row) = trim (closed (opened (trim row)))
+
+    opened (text) = match startsWith text "(*" || startsWith text "/*"
+        true => stars (drop (text, 2))
+        false => stars (marks text)
+
+    marks (text) = match startsWith text "/" || startsWith text "#"
+        true => marks (drop (text, 1))
+        false => text
+
+    stars (text) = match startsWith text "*" && !startsWith text "*)" && !startsWith text "*/"
+        true => stars (drop (text, 1))
+        false => trim text
+
+    closed (text) = match endsWith (text, "*)") || endsWith (text, "*/")
+        true => substring (text, 0, length text - 2) ?: text
+        false => text
+
+    // One letter added, dropped, changed or swapped with its neighbour, or up to
+    // `spareLetters` letters on the end.
+    near (word, tag) = match length word - length tag
+        0 => changed (word, tag, 0)
+        1 => gone (word, tag, 0) || extended (word, tag)
+        -1 => gone (tag, word, 0)
+        extra => extra > 0 && extra <= spareLetters && extended (word, tag)
+
+    extended (word, tag) = startsWith word tag
+
+    gone (long, short, at) = match at >= length long
+        true => false
+        false => without (long, at) == short || gone (long, short, at + 1)
+
+    changed (word, tag, at) = match at >= length word
+        true => false
+        false => without (word, at) == without (tag, at) || swapped (word, at) == tag || changed (word, tag, at + 1)
+
+    without (text, at) = (substring (text, 0, at) ?: "") + drop (text, at + 1)
+
+    swapped (text, at) = (substring (text, 0, at) ?: "") + Chars::at (text, at + 1) + Chars::at (text, at) + drop (text, at + 2)

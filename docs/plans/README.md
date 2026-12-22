@@ -5,7 +5,7 @@ This is the order in which Osprey's open plans and issues get worked. [`/choose-
 Delete plans after you have proven they are complete
 Update this doc every time the set of plans changes
 
-Snapshot: 2026-12-22, v0.51.2, 167 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
+Snapshot: 2026-12-22, v0.51.2, 172 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
 
 ## Rules
 
@@ -24,7 +24,7 @@ These products moved to their own repositories ([REPO-SPLIT]) and keep their pla
 - [Perception](https://github.com/Nimblesite/perception/tree/main/docs/plans): the synth, Studio, Orchestra and devices.
 - [Package manager](https://github.com/Nimblesite/osprey-packages/tree/main/docs/plans): `osprey-pkg`, the registry and hosted publishing.
 - [Osprey AI](https://github.com/Nimblesite/osprey-ai/blob/main/docs/plans/README.md): Python ports and the local coding model.
-- [Osprey Flutter](https://github.com/Nimblesite/osprey-flutter/blob/main/docs/plans/README.md): the Flutter port and its example apps.
+- [Osprey Flutter](https://github.com/Nimblesite/flosprey/blob/main/docs/plans/README.md): the Flutter port and its example apps.
 - [Showcase examples](https://github.com/Nimblesite/osprey-examples/blob/main/docs/plans/README.md): the example apps run as canaries here.
 
 ## Order of attack
@@ -53,13 +53,20 @@ Issue arrows: `A → B` means A blocks B or B is A's sub-issue, so do A first.
 
 ### 2. Memory safety and soundness
 
-In this order:
+🛑 **Contracts that do not hold come first.** A contract the checker ignores, or passes when it is broken, is a soundness hole: the author reads a guarantee that nothing enforces. Items are in [contracts and verified code](proofs/contracts-and-verified-code.md#no-silent-contracts-verify-no-silent).
 
-1. [#355](https://github.com/Nimblesite/osprey/issues/355) store writes escape through symlinks; [#575](https://github.com/Nimblesite/osprey/issues/575) sandbox defaults to allow_all. (Verified & closed on v0.46.0: `#593`, `#662`, `#637`; on v0.47.0: `#765`, `#770`.)
-2. [#356](https://github.com/Nimblesite/osprey/issues/356) → [#368](https://github.com/Nimblesite/osprey/issues/368) Windows GC roots.
-3. [The error model's](safety/error-model.md) open safety items: runtime exit paths ([FAILURE-EXPLICIT]), [ERR-FIBER], [EFFECTS-FIBER-PERFORM], [EFFECTS-INSTANCE] forwarding and reassigned callable cells. [#353](https://github.com/Nimblesite/osprey/issues/353).
-4. [Ownership analysis and runtime hardening](safety/memory-safety-and-compile-time-ownership.md).
-5. [Effects and structured concurrency](safety/algebraic-effects-and-structured-concurrency.md): [#402](https://github.com/Nimblesite/osprey/issues/402), [#346](https://github.com/Nimblesite/osprey/issues/346).
+- [#851](https://github.com/Nimblesite/osprey/issues/851) a `resume` inside `try (...) ?:` escaped `@ensures`, so an out-of-range answer passed `--check`. Fixed on `main`; closes once a release is checked.
+- [#850](https://github.com/Nimblesite/osprey/issues/850) → [#849](https://github.com/Nimblesite/osprey/issues/849) a misspelled contract word, or a contract line in a doc or block comment, was silently ignored. Fixed on `main`; closes once a release is checked.
+- [#828](https://github.com/Nimblesite/osprey/issues/828) a contract line in a module with no `types=` header is silently ignored. Open.
+
+Then, in this order:
+
+1. [#866](https://github.com/Nimblesite/osprey/issues/866) the proof workbench suite crashes under ARC, never under GC; [#858](https://github.com/Nimblesite/osprey/issues/858) Dart flavor: a sealed subclass's constructor silently drops its initializer list.
+2. [#355](https://github.com/Nimblesite/osprey/issues/355) store writes escape through symlinks; [#575](https://github.com/Nimblesite/osprey/issues/575) sandbox defaults to allow_all. (Verified & closed on v0.46.0: `#593`, `#662`, `#637`; on v0.47.0: `#765`, `#770`.)
+3. [#356](https://github.com/Nimblesite/osprey/issues/356) → [#368](https://github.com/Nimblesite/osprey/issues/368) Windows GC roots.
+4. [The error model's](safety/error-model.md) open safety items: runtime exit paths ([FAILURE-EXPLICIT]), [ERR-FIBER], [EFFECTS-FIBER-PERFORM], [EFFECTS-INSTANCE] forwarding and reassigned callable cells. [#353](https://github.com/Nimblesite/osprey/issues/353).
+5. [Ownership analysis and runtime hardening](safety/memory-safety-and-compile-time-ownership.md).
+6. [Effects and structured concurrency](safety/algebraic-effects-and-structured-concurrency.md): [#402](https://github.com/Nimblesite/osprey/issues/402), [#346](https://github.com/Nimblesite/osprey/issues/346).
 
 ### 3. Gates that tell the truth
 

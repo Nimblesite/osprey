@@ -10,7 +10,7 @@
   <path d="M288 67h144m-134-9-10 9 10 9m124-18 10 9-10 9M288 185h144m-10-9 10 9-10 9" fill="none" stroke="#73e1ce" stroke-width="3"/>
   <g text-anchor="middle" font-family="system-ui,sans-serif" font-size="21" fill="#f5faff">
     <text x="146" y="59">Osprey Native</text><text x="574" y="59">Platform host</text>
-    <text x="146" y="167">osprey-flutter</text><text x="574" y="167">FerroUI</text>
+    <text x="146" y="167">flosprey</text><text x="574" y="167">FerroUI</text>
     <g fill="#c6d9e9" font-size="17">
       <text x="146" y="86">UI and state</text><text x="574" y="86">Views and events</text>
       <text x="146" y="194">Compiled Dart app</text><text x="574" y="194">Rendering and windows</text>

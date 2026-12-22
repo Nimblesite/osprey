@@ -44,14 +44,17 @@ downstream:
 canaries: build downstream
 	$(MAKE) _canaries
 
-## split-canaries: osprey-ai's einops and vector-search suites, osprey-flutter's counter app and every
-##                 osprey-examples check (the AST map against this checkout's ast.td), from each repository's
-##                 main, under GC and ARC against this compiler; a canary tripped in scripts/ci/canary-breaker.txt prints "BREAKER" instead. Expect "4 checks, 0 failed" twice, then
-##                 "<n> checks, 0 failed". CI runs it in test-split-canaries. [REPO-SPLIT-CANARY-FLUTTER-AI]
-##                 [EXAMPLES-CANARY]
+## split-canaries: The split repositories' own suites, from each one's main, under GC and ARC against this
+##                 compiler: every osprey-ai package and port but Qwen, flosprey's golden suites and every
+##                 osprey-examples check (the AST map against this checkout's ast.td). CANARY="flosprey" narrows
+##                 it; CI's test-split-canaries runs each on its own runner, and osprey-native's host-free suites
+##                 there only, because they are laid over the checkout. A canary tripped in
+##                 scripts/ci/canary-breaker.txt prints "BREAKER" instead. Expect "CANARY <name>: <n> checks,
+##                 0 failed" for each; one that matches no checks fails. [REPO-SPLIT-CANARY-FLUTTER-AI]
+##                 [EXAMPLES-CANARY] [REPO-SPLIT-CANARY-NATIVE] [REPO-SPLIT-CANARY-FLOOR]
 .PHONY: split-canaries
 split-canaries:
-	bash scripts/ci/split-canaries.sh target/release/osprey
+	bash scripts/ci/split-canaries.sh target/release/osprey $(CANARY)
 
 _canaries:
 	$(MAKE) -j3 -k -C src/toolchain/targets/tests casting perception packages OSPREY_PREBUILT=1

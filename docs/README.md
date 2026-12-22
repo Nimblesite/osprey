@@ -9,7 +9,7 @@
   - [Perception](https://github.com/Nimblesite/perception/tree/main/docs/plans): the synth, Studio, Orchestra and devices.
   - [Package manager](https://github.com/Nimblesite/osprey-packages/tree/main/docs/plans): `osprey-pkg`, the registry and hosted publishing.
   - [Osprey AI](https://github.com/Nimblesite/osprey-ai/blob/main/docs/plans/README.md): Python ports and the local coding model.
-  - [Osprey Flutter](https://github.com/Nimblesite/osprey-flutter/blob/main/docs/plans/README.md): the Flutter port and its example apps.
+  - [Osprey Flutter](https://github.com/Nimblesite/flosprey/blob/main/docs/plans/README.md): the Flutter port and its example apps.
   - [Showcase examples](https://github.com/Nimblesite/osprey-examples/blob/main/docs/plans/README.md): the example apps run as canaries here.
 - [Language guides](../src/toolchain/website/src/docs/index.md): using Osprey.
 - [Regressions](regressions.md): defects and loosened checks since the last release. Released bugs are GitHub issues.

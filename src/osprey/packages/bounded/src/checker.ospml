@@ -98,7 +98,7 @@ module Checker
     read (request, readings) = judged (request, readings, Contracts::collect (request.tree, readings.notes))
 
     judged (request, readings, contracts) =
-        Words::Judgement(problems = listConcat (Flaws::violations (readings, request), listConcat (Calls::violations (readings, request, contracts), Effects::violations (readings, request, contracts))), erased = readings.annotations, reads = [], guards = Contracts::guards (contracts, disciplineName))
+        Words::Judgement(problems = listConcat (Flaws::violations (readings, request), listConcat (Claims::violations request, listConcat (Calls::violations (readings, request, contracts), Effects::violations (readings, request, contracts)))), erased = readings.annotations, reads = [], guards = Contracts::guards (contracts, disciplineName))
 
     // The compiler signs the erased module with the modules it imports
     // ([TYPES-DISCIPLINE-SIGNED]), so the answer leaves the signature empty.

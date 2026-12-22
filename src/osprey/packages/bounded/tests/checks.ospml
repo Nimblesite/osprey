@@ -15,6 +15,8 @@ module Checks
             expect (try (toString (Rate::half 200)) ?: "fault", "100"))
         test ("the boundary values of the bound are accepted", \() =>
             expect (try (toString (Rate::scale (0, 200)) + "/" + toString (Rate::scale (100, 200))) ?: "fault", "0/200"))
+        test ("a `resume` inside `try (...) ?:` on the edge of `@ensures` answers its performer", \() =>
+            expect (try (toString (Rate::dialled 1000)) ?: "fault", "100"))
         test ("a POSIX host's spawn line single-quotes every word and keeps the line as written", \() =>
             expect (spawned (false, "/repo/osprey", "/repo/.osprey/cache/it's.ospml", "/repo/out"), "'/repo/osprey' '/repo/.osprey/cache/it'\\''s.ospml' --signature > '/repo/out'"))
         // cmd.exe, which Windows spawns through, knows no single quotes.

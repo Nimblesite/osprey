@@ -296,30 +296,80 @@ test('the UI suites, the proof workbench and GPUI live in Osprey Native [REPO-SP
   }
 })
 
-// [REPO-SPLIT-CANARY-FLUTTER-AI] [EXAMPLES-CANARY] osprey-ai, osprey-flutter and osprey-examples build with this compiler:
-// a few of the first two's suites and every example's checks run on code changes.
-test('the Flutter, AI and examples canaries run their repositories own checks against the build artifact', () => {
+// [REPO-SPLIT-CANARY-FLUTTER-AI] [EXAMPLES-CANARY] [REPO-SPLIT-CANARY-NATIVE] osprey-ai, flosprey, osprey-examples and
+// osprey-native build with this compiler: each one's own suites run on code changes, on its own runner.
+test('the Flutter, AI, examples and Native canaries run their repositories own checks against the build artifact', () => {
   const job = ciText.slice(ciText.indexOf('\n  test-split-canaries:\n'))
   const body = job.slice(0, job.indexOf('\n\n'))
   assert.match(body, /needs: \[changes, build\]/)
   assert.match(body, /if: \$\{\{ needs\.changes\.outputs\.code == 'true' \}\}/)
   assert.match(body, /name: osprey-build/)
-  assert.match(body, /run: make split-canaries$/)
+  assert.match(body, /run: make split-canaries CANARY=\$\{\{ matrix\.canary \}\}$/)
+  assert.match(body, /canary: \[osprey-ai, flosprey, osprey-examples, osprey-native\]/)
   assert.match(ciText, /\n      - test-split-canaries\n/, 'the root CI job needs it')
-  assert.deepEqual(makeRecipe('split-canaries'), ['bash scripts/ci/split-canaries.sh target/release/osprey'])
+  assert.deepEqual(makeRecipe('split-canaries'), ['bash scripts/ci/split-canaries.sh target/release/osprey $(CANARY)'])
   const script = readFileSync('scripts/ci/split-canaries.sh', 'utf8')
-  assert.match(script, /osprey-ai\) only=\(einops vector-search\) setup=setup/)
-  assert.match(script, /osprey-flutter\) only=\(flutter_counter\) setup=_setup/)
+  assert.match(script, /osprey-ai\) setup=setup floor=38 run=\(python3 scripts\/test\.py --compiler "\$compiler" --skip qwen\)/)
+  assert.match(script, /flosprey\) setup=_setup floor=22 run=\(python3 scripts\/test\.py --compiler "\$compiler" --group suites\)/)
+  assert.match(script, /osprey-examples\) setup=setup floor=134 run=/)
+  assert.match(script, /osprey-native\) setup= floor=35 run=\(bash scripts\/ci\/native-suites\.sh "\$compiler"\)/)
   assert.match(script, /downstream\.sh" --checkout-only/)
-  assert.match(script, /make "\$setup" COMPILER="\$compiler" && python3 scripts\/test\.py --compiler "\$compiler" --only/)
-  assert.match(script, /set -- osprey-ai osprey-flutter osprey-examples$/m, 'every example runs by default')
+  assert.match(script, /make "\$setup" COMPILER="\$compiler"/)
+  assert.match(script, /"\$\{run\[@\]\}"\) \| tee "\$log"\n {4}counted "\$name" "\$floor" "\$log"/)
+  assert.match(script, /set -- osprey-ai flosprey osprey-examples$/m, 'every canary that needs no laying runs by default')
   assert.match(script, /OSPREY_AST="\$root\/src\/toolchain\/schemas\/ast\.td" scripts\/test\.sh "\$compiler"/)
+})
+
+// [REPO-SPLIT-CANARY-FLOOR] A canary whose selection matches nothing prints "0 checks, 0 failed" and exits 0: it must
+// fail, as must one that ran fewer checks than its floor, one that failed and one with no summary line.
+test('a split canary fails unless it ran at least its floor of checks', () => {
+  const script = readFileSync('scripts/ci/split-canaries.sh', 'utf8')
+  const counted = script.slice(script.indexOf('counted() {'), script.indexOf('\n}\n') + 3)
+  withTempDir('canary-floor', (dir) => {
+    const run = (text) => {
+      writeFileSync(join(dir, 'log'), text)
+      return spawnSync('bash', ['-c', `set -euo pipefail\n${counted}\ncounted flosprey 22 "$1"`, 'bash', join(dir, 'log')], { encoding: 'utf8' })
+    }
+    const passed = run('PASS a\n22 checks, 0 failed, 0 known failures\n')
+    assert.equal(passed.status, 0, passed.stderr)
+    assert.equal(passed.stdout, 'CANARY flosprey: 22 checks, 0 failed (floor 22)\n')
+    assert.equal(run('134 checks, 0 failed\n').status, 0)
+    for (const [text, why] of [
+      ['0 checks, 0 failed, 0 known failures\n', /ran 0 checks, fewer than its floor of 22/],
+      ['21 checks, 0 failed\n', /ran 21 checks, fewer than its floor of 22/],
+      ['22 checks, 1 failed\n', /ended with '22 checks, 1 failed'/],
+      ['', /ended with ''/],
+      ['22 checks, 0 failed\nTraceback\n', /ended with 'Traceback'/],
+    ]) {
+      const refused = run(text)
+      assert.equal(refused.status, 1, text)
+      assert.match(refused.stderr, why)
+    }
+  })
+})
+
+// [REPO-SPLIT-CANARY-NATIVE] A Native suite that fails, runs no test or skips one fails the canary by name.
+test('the Native canary passes only suites that ran tests and passed them all', () => {
+  const script = readFileSync('scripts/ci/native-suites.sh', 'utf8')
+  const suite = script.slice(script.indexOf('suite() {'), script.indexOf('\n}\n') + 3)
+  withTempDir('native-suite', (dir) => {
+    const run = (report, code = 0) => {
+      writeFileSync(join(dir, 'osprey'), `#!/bin/sh\nprintf '%s\\n' '${report}'\nexit ${code}\n`, { mode: 0o755 })
+      return spawnSync('bash', ['-c', `set -euo pipefail\n${suite}\nsuite "$1" "$2" packages/markup/tests arc`, 'bash', join(dir, 'osprey'), dir], { encoding: 'utf8' }).stdout
+    }
+    assert.equal(run('# tests=13 passed=13 failed=0 skipped=0'), 'PASS native packages/markup/tests [arc]\n')
+    assert.equal(run('1888 passed, 0 failed'), 'PASS native packages/markup/tests [arc]\n')
+    for (const [report, code] of [['# tests=13 passed=13 failed=0 skipped=0', 1], ['# tests=0 passed=0 failed=0 skipped=0'],
+      ['# tests=13 passed=12 failed=0 skipped=1'], ['0 passed, 0 failed'], ['']]) {
+      assert.match(run(report, code), /^FAIL native packages\/markup\/tests \[arc\] \(exit [01]\)/, report)
+    }
+  })
 })
 
 // [REPO-SPLIT-CANARY-BREAKER] A tripped canary is skipped loudly, only with the issue tracking its repository's fix,
 // and every canary runs through the breaker; an untripped one runs as before.
 test('the canary circuit breaker skips only named canaries, each with its tracking issue', () => {
-  const names = ['casting', 'packages', 'perception', 'osprey-ai', 'osprey-flutter', 'osprey-examples']
+  const names = ['casting', 'packages', 'perception', 'osprey-ai', 'flosprey', 'osprey-examples']
   const tripped = readFileSync('scripts/ci/canary-breaker.txt', 'utf8').split('\n')
     .filter((line) => line.trim() && !line.startsWith('#'))
   for (const line of tripped) {
@@ -342,7 +392,7 @@ test('the canary circuit breaker skips only named canaries, each with its tracki
     assert.match(recipe, /\t\$\(quiet_breaker\) \$\(COMPILER_BUILD\)\n\t\$\(breaker\) /, `${app} runs through the breaker`)
   }
   assert.match(readFileSync('scripts/ci/split-canaries.sh', 'utf8'),
-    /if bash "\$root\/scripts\/ci\/canary-breaker\.sh" "\$name"; then continue; fi\n +bash "\$root\/scripts\/ci\/downstream\.sh"/)
+    /if bash "\$root\/scripts\/ci\/canary-breaker\.sh" "\$name"; then continue; fi\n +if \[ "\$name" = osprey-native \]; then\n +bash "\$root\/scripts\/ci\/downstream\.sh"/)
 })
 
 // [EXAMPLES-CANARY] The showcase examples and the AST map live in osprey-examples; the tests that read them
@@ -663,7 +713,7 @@ test('C runtime coverage consumes reports from a single instrumented test run', 
 })
 
 // [REPO-SPLIT] The Python app ports, GPT-2 parity, Qwen and vendored-Flutter suites run in osprey-ai's
-// and osprey-flutter's own CI; only their canaries run here.
+// and flosprey's own CI; only their canaries run here.
 test('the moved Flutter and AI suites run in their own repositories', () => {
   const workflows = readdirSync('.github/workflows').map((name) => readFileSync(`.github/workflows/${name}`, 'utf8')).join('\n')
   for (const gone of [/test-python-app-ports/, /test-gpt2-parity/, /gpt2-weights/, /test-qwen/, /_test_flutter|flutter-upstream/, /bookstore/]) {

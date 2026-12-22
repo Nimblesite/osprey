@@ -112,6 +112,22 @@ fn testing_builtins_lower_to_tap_runtime_calls() {
     );
 }
 
+// The guard against an early exit is armed before any user code runs, so a
+// program that ends ahead of its first case still fails [TESTING-EXIT].
+#[test]
+fn a_test_program_arms_its_exit_guard_before_user_code() {
+    let ir = module("print(\"first\")\ntest(\"adds\", fn() => expect(1 + 1, 2))\n");
+    let main = ir.split("@main(").nth(1).expect("main");
+    let at = |needle: &str| {
+        main.find(needle)
+            .unwrap_or_else(|| panic!("{needle}: {main}"))
+    };
+    assert!(at("@osp_test_arm()") < at("@osp_prof_boot()"));
+    assert!(at("@osp_mem_boot()") < at("@puts("));
+    assert!(at("@puts(") < at("@osp_test_begin("));
+    assert_eq!(main.matches("@osp_test_arm()").count(), 1);
+}
+
 #[test]
 fn check_lowers_with_label_and_named_body_calls_through() {
     let ir = module("fn body() = check(\"sum\", 4, 2 + 2)\ntest(\"named\", body)\n");
@@ -154,7 +170,7 @@ fn grouped_assertions_emit_one_soft_assertion_per_condition() {
 #[test]
 fn programs_without_tests_keep_the_plain_exit_path() {
     let ir = module("print(\"hi\")\n");
-    contents(&ir, &["ret i32 0"], &["osp_test_finalize"]);
+    contents(&ir, &["ret i32 0"], &["osp_test_finalize", "osp_test_arm"]);
 }
 
 #[test]

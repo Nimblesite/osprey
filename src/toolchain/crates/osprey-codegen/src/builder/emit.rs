@@ -59,6 +59,18 @@ impl Codegen {
         self.cur_lines.push(format!("  {line}"));
     }
 
+    /// Put `line` right before the first instruction of this function that holds
+    /// `anchor`, for a call whose need is known only once the rest is lowered.
+    /// A missing anchor is a compiler bug: `line` would silently go missing.
+    pub(crate) fn emit_before(&mut self, anchor: &str, line: &str) -> crate::error::Result<()> {
+        let found = self.cur_lines.iter().position(|old| old.contains(anchor));
+        let at = found.ok_or_else(|| {
+            crate::error::CodegenError::invalid(format!("no `{anchor}` to put `{line}` before"))
+        })?;
+        self.cur_lines.insert(at, format!("  {line}"));
+        Ok(())
+    }
+
     /// Emit `r = {rhs}` to a fresh SSA register and return `r` — the ubiquitous
     /// "name the result of one instruction" step (`zext …`, `icmp …`, `fneg …`).
     /// Open a diamond on `cond`: mint the two arm labels plus the join they

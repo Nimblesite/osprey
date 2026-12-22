@@ -1,6 +1,6 @@
 # Packages
 
-Osprey's libraries live here, in every flavor, under the same manifest, publishing and coverage rules. The package manager lives in [Osprey Packages](https://packages.ospreylang.dev/), `native` in [Osprey Native](https://ospreynative.dev/), `synth` in [Perception](https://perceptionsynth.studio/), the Flutter port in [osprey-flutter](https://github.com/Nimblesite/osprey-flutter) and the AI and machine-learning packages (`torch`, `transformers`, `numpy` and the rest) in [osprey-ai](https://github.com/Nimblesite/osprey-ai).
+Osprey's libraries live here, in every flavor, under the same manifest, publishing and coverage rules. The package manager lives in [Osprey Packages](https://packages.ospreylang.dev/), `native` in [Osprey Native](https://ospreynative.dev/), `synth` in [Perception](https://perceptionsynth.studio/), the Flutter port in [flosprey](https://github.com/Nimblesite/flosprey) and the AI and machine-learning packages (`torch`, `transformers`, `numpy` and the rest) in [osprey-ai](https://github.com/Nimblesite/osprey-ai).
 
 ## Mathematical sources
 

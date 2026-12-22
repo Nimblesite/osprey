@@ -7,6 +7,7 @@
 
 #include "builtins_tests_shared.h"
 
+void osp_test_arm(void);
 int32_t osp_test_begin(const char *name);
 void osp_test_pass(void);
 void osp_test_fail(const char *reason);
@@ -104,7 +105,60 @@ static int child_tap_null_reasons(void) {
   return osp_test_finalize();
 }
 
+// [TESTING-EXIT] exit(0) before the plan: between cases, inside one, and
+// before the first. An armed run that reaches its plan exits as it asks.
+static int child_tap_exits_between_cases(void) {
+  osp_test_arm();
+  if (osp_test_begin("a")) {
+    osp_test_end("a");
+  }
+  exit(0);
+}
+
+static int child_tap_exits_inside_a_case(void) {
+  osp_test_arm();
+  for (int i = 0; i < 2; i += 1) {
+    if (osp_test_begin("same")) {
+      osp_test_end("same");
+    }
+  }
+  (void)osp_test_begin("unfinished");
+  exit(0);
+}
+
+static int child_tap_exits_before_any_case(void) {
+  osp_test_arm();
+  exit(0);
+}
+
+static int child_tap_armed_to_the_plan(void) {
+  osp_test_arm();
+  exit(child_tap_clean());
+}
+
+static void t_tap_early_exit(void) {
+  run_child_expect(child_tap_exits_between_cases, "",
+                   "ok 1 - a\n"
+                   "# the program exited after 1 finished test, before the end "
+                   "of the suite\n",
+                   1);
+  run_child_expect(child_tap_exits_inside_a_case, "",
+                   "ok 1 - same\nok 2 - same\n"
+                   "# the program exited after 2 finished tests, before the end "
+                   "of the suite\n",
+                   1);
+  run_child_expect(child_tap_exits_before_any_case, "",
+                   "# the program exited after 0 finished tests, before the end "
+                   "of the suite\n",
+                   1);
+  run_child_expect(child_tap_armed_to_the_plan, "",
+                   "ok 1 - a\nok 2 - b\nok 3 - skipped # SKIP not ready\n1..3\n"
+                   "# tests=3 passed=2 failed=0 skipped=1\n",
+                   0);
+}
+
 void t_tap(void) {
+  t_tap_early_exit();
   run_child_expect(child_tap_mixed, "",
                    "ok 1 - one\n"
                    "# fail: boom\n"

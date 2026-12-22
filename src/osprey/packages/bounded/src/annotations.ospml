@@ -30,9 +30,46 @@ module Annotations
         true => known (word (opened (trim text), 1))
         false => ""
 
-    known (word) = match listContains (tags, toLowerCase (drop (word, 1)))
-        true => word
+    known (word) = match isEmpty (tagOf word)
+        false => word
+        true => ""
+
+    (** The contract words, without their `@`. *)
+    export words () = tags
+
+    (** The contract word `word` is in any letter case (`@Bound` is `bound`), or nothing. *)
+    export tagOf word = match listContains (tags, toLowerCase (drop (word, 1)))
+        true => toLowerCase (drop (word, 1))
         false => ""
+
+    (** The `@` word `text` opens with, as it is written. *)
+    export leading text = word (text, 1)
+
+    (** A contract line for `tag` as its author should write it. *)
+    export sample tag = "@" + tag + " " + subject tag + " in 0..100"
+
+    (** Whether `text` is laid out as a contract: a contract word, one name,
+        `in`, and a range that ends the line, whatever stands at its ends. *)
+    export shaped text = match isEmpty (tagOf (leading text))
+        true => false
+        false => match split (drop (text, length (leading text)), annotationJoin)
+            Success parts => namedRange parts
+            Error _ => false
+
+    namedRange (parts) = match parts
+        [name, range] => single name && ends (split (range, rangeJoin) ?: [])
+        _ => false
+
+    ends (parts) = match parts
+        [lo, hi] => single lo && single hi
+        _ => false
+
+    // One word, with nothing or space around it.
+    single (text) = !isEmpty (trim text) && !contains (trim text, " ")
+
+    subject (tag) = match tag == "ensures"
+        true => "result"
+        false => "p"
 
     // The `@` and the identifier characters after it.
     word (text, end) = match Chars::identifier (Chars::at (text, end))

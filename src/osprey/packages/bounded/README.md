@@ -24,6 +24,14 @@ A **bound annotation** is a comment line directly above a function definition:
 
 A line that opens with `@bound`, `@requires` or `@ensures` in any letter case and is not a valid annotation is a `bounded/contract` error at that line, never a comment: a backwards range, an endpoint that is not an integer literal, a missing `in` or `..`, a name that is no parameter of the function, a parameter bounded twice or bound again by the body, a line shared with code, or a line above no function.
 
+Three more lines are `bounded/contract` errors, because their author meant a contract and nothing would check it ([#850](https://github.com/Nimblesite/osprey/issues/850)):
+
+- a word one slip from a contract word: one letter added, dropped, changed or swapped, or up to two letters on the end (`@bounds`, `@bounded`, `@require`, `@ensure`). The message names the word to write.
+- a contract word that opens a line of a doc or block comment (`/// @bound p in 0..100`, `(* @bound p in 0..100 *)`, `## @bound p in 0..100` in Python flavor). Only a line comment is read.
+- a whole contract line without its `@` (`// bound p in 0..100`): a contract word, one name, `in` and a range, with nothing after it.
+
+A comment that only mentions a contract word in prose stays a comment.
+
 Several annotations may precede one definition; each bounds one parameter, and the interval is inclusive. The annotation applies to the next definition in the file — `name (a, b) = …` or `name a = …` at the top level of a module or namespace.
 
 An **argument expression** at a call site is one of:
@@ -59,7 +67,7 @@ An effect operation takes the same intervals as comment lines directly above it 
 ```
 
 - `// @requires <name> in <lo>..<hi>` bounds the operation's parameters in order: the first line bounds the first parameter. Every `perform` in the module passes arguments inside the bound, and a handler arm may rely on it for its own parameters. A contract bounds every parameter or none, names no parameter twice and has at most one `@ensures`: anything else is a `bounded/contract` diagnostic, so a line can never land on the wrong parameter unnoticed. An arm that binds its parameter's name again (a `let`, a pattern, a lambda) loses that parameter's bound for the whole arm.
-- `// @ensures result in <lo>..<hi>` bounds what a `perform` returns, so `scale (perform Ledger.withdraw n, total)` is accepted. Every handler arm must keep it: the argument of each `resume` in the arm, or the arm's own value when it resumes nothing. An arm of a `control` operation that never resumes aborts and answers nobody.
+- `// @ensures result in <lo>..<hi>` bounds what a `perform` returns, so `scale (perform Ledger.withdraw n, total)` is accepted. Every handler arm must keep it: the argument of each `resume` in the arm, or the arm's own value when it resumes nothing. A `resume` inside `try (...) ?:` or the body of a nested handler still answers this arm's performer and is held to the bound; only a nested handler's own arms resume somebody else. An arm of a `control` operation that never resumes aborts and answers nobody.
 - An **exported** effect that promises a result is guarded: the response tags it in `effect_disciplines`, and the compiler refuses a handler for it in any module `bounded` did not check ([VERIFY-EFFECTS-ANYWHERE]). `../bounded_effects_roundtrip` proves both refusals end to end.
 - `@requires` on an exported effect is refused (`bounded/contract`): performers outside the module are not checked, so no handler could rely on it. Keep the effect private, or promise only a result.
 - A handler for an effect an *import* guards is refused: its contract is known only to the module that declares it.
@@ -108,6 +116,7 @@ It still does not:
 | --- | --- |
 | `osprey.toml` | the `@osprey/bounded` package and `[discipline]` manifest (`checker = "."`) |
 | `src/` | the interval-checker library modules |
+| `src/claims.ospml` | slipped contract words, contract lines in doc or block comments, and contract lines without their `@` |
 | `checker/main.ospml` | the standalone checker binary entry point (`Checker::run ()`) |
 | `tests/osprey.toml`, `tests/main.ospml` | the package test suite (`osprey test src/osprey/packages/bounded/tests`) |
 | `tests/rate.ospml` | a module marked `// osprey: types=bounded` checked by the discipline during the suite build |

@@ -119,7 +119,7 @@ In every flavor, drop a case from the `match` or `switch` and the program does n
 | ML | OCaml, Haskell, F# | `.ospml` | Osprey |
 | Python | typed Python | `.py` starting `# osprey: flavor=python` | NumPy, SciPy, PyTorch, Transformers, FastAPI and more |
 | TypeScript | TypeScript | `.ts` starting `// osprey: flavor=typescript`, or listed in `osprey.toml` | Express |
-| Dart | Dart 3, Flutter | `.dart` starting `// osprey: flavor=dart`, or listed in `osprey.toml` | [Osprey Flutter](https://github.com/Nimblesite/osprey-flutter) |
+| Dart | Dart 3, Flutter | `.dart` starting `// osprey: flavor=dart`, or listed in `osprey.toml` | [Osprey Flutter](https://github.com/Nimblesite/flosprey) |
 
 The compiler picks the flavor from the file extension, the first-line marker, or `--flavor default|ml|python|typescript|dart`. `osprey fmt` formats every flavor.
 
@@ -304,7 +304,7 @@ Its first port is [`@osprey/express`](https://github.com/Nimblesite/osprey/tree/
 
 ## Dart flavor
 
-Dart flavor is Dart 3 syntax compiled by Osprey, with no Dart VM and no `pub`. It exists so Flutter code can run on Osprey; the Flutter port is [Osprey Flutter](https://github.com/Nimblesite/osprey-flutter). [Dart flavor](/docs/dart/) shows how each Dart feature becomes Osprey and how to call Dart from another flavor.
+Dart flavor is Dart 3 syntax compiled by Osprey, with no Dart VM and no `pub`. It exists so Flutter code can run on Osprey; the Flutter port is [Osprey Flutter](https://github.com/Nimblesite/flosprey). [Dart flavor](/docs/dart/) shows how each Dart feature becomes Osprey and how to call Dart from another flavor.
 
 ## Converting between flavors
 

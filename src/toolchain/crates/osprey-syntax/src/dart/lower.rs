@@ -250,7 +250,7 @@ impl<'a> Lowerer<'a> {
 
         self.finish_statements(file, &mut statements);
         if self.raises_null_check && self.library.is_none() {
-            super::nullable::wrap_dart_main(&mut statements);
+            super::uncaught::wrap_dart_main(&mut statements);
         }
         let in_module = header.module.is_some();
         let module_doc = super::docs::leading_doc(self.comments, first_decl_start(file));

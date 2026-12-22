@@ -122,7 +122,7 @@ module Effects
 
     checkResumes (contract, bound, scope, arm, node, found) = match node.kind
         "Resume" => listConcat (found, within (bound, resumedWith (scope, node), arm, "the value `" + named contract + "` is resumed with"))
-        "Handler" => found
+        "Handler" => resumeParts (contract, bound, scope, arm, beyondArms node, found)
         "Lambda" => foldList (Tree::parts (node, "body"), found, \(seen, part) => foldList (part.nodes, seen, \(acc, child) => checkResumes (contract, bound, Scopes::lambdaScope (scope, node), arm, child, acc)))
         "Block" => checkBlockResumes (contract, bound, scope, arm, node, found)
         "Match" => checkMatchResumes (contract, bound, scope, arm, node, found)
@@ -141,11 +141,16 @@ module Effects
         [value] => Intervals::at (scope, value)
         _ => Words::Unknown
 
-    // The resumes of a nested handler answer that handler's performers.
+    // A nested handler's arms resume that handler's performers. Its body and
+    // clauses still answer this arm's performer: `try (resume 999) ?: 0` is one (#851).
     hasResume (node) = match node.kind
         "Resume" => true
-        "Handler" => false
-        _ => foldList (node.parts, false, \(seen, part) => foldList (part.nodes, seen, \(acc, child) => acc || hasResume child))
+        "Handler" => resumesIn (beyondArms node)
+        _ => resumesIn node.parts
+
+    resumesIn (parts) = foldList (parts, false, \(seen, part) => foldList (part.nodes, seen, \(acc, child) => acc || hasResume child))
+
+    beyondArms (nested) = filterList (nested.parts, \part => part.label != "arms")
 
     within (bound, interval, at, what) = match interval
         Words::Unknown => [Words::Problem(code = Calls::unknown (), line = at.line, column = at.column, message = what + " has no bound")]

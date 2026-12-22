@@ -25,11 +25,7 @@ module Flaws
         false => "`" + word + "` is not a keyword. Write `" + toLowerCase word + "` in lower case."
         true => match word == "@bound"
             true => misread (text, split (text, "..") ?: [])
-            false => "`" + text + "` is not a contract this checker can read. Write it as `" + word + " " + subject word + " in 0..100`."
-
-    subject (word) = match word == "@ensures"
-        true => "result"
-        false => "p"
+            false => "`" + text + "` is not a contract this checker can read. Write it as `" + Annotations::sample (drop (word, 1)) + "`."
 
     // With the parameter and the two dots in place, only the endpoints can be wrong.
     misread (text, halves) = match halves

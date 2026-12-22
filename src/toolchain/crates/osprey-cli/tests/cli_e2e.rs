@@ -480,6 +480,9 @@ mod compile_run;
 #[path = "cases/wasm_direct.rs"]
 mod wasm_direct;
 
+#[path = "cases/test_early_exit.rs"]
+mod test_early_exit;
+
 #[path = "cases/test_runner.rs"]
 mod test_runner;
 

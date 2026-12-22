@@ -19,6 +19,15 @@ fn half(p) = intDiv(p, 2)
 fn tooBig() = half(101)   // refused: 101 is outside 0 to 100
 ```
 
+```osprey-ml
+// osprey: types=bounded
+
+// @bound p in 0..100
+half p = intDiv (p, 2)
+
+tooBig = half 101   // refused: 101 is outside 0 to 100
+```
+
 > **Experimental.** Today a guarantee is an integer range (`in lo..hi`) checked by the `bounded` [type discipline](/docs/proofs/dependent-types/). General conditions (`n > 0`, `result == ...`) and `@law` equations are specified in [spec 0058](/spec/0058-contractsandverifiedcode/) and not built yet (other languages call these *contracts*).
 
 ## Why it is worth writing one
@@ -186,7 +195,7 @@ Every rule of the reference checker is also documented in [`src/osprey/packages/
 - **Form:** `// @bound param in lo..hi` (or `# @bound param in lo..hi` in Python flavor), placed directly above the function definition.
 - **Endpoints:** both ends are inclusive (`0..100` allows `0` and `100`), must be integer literals, and must satisfy `lo <= hi`.
 - **Placement:** one parameter per line, alone on its line (never trailing code), lower-case `@bound` (`@Bound` errors).
-- **Strict parsing:** a mistyped `@bound`, `@requires` or `@ensures` line, an unknown parameter name, a duplicate bound, or a line above no function is a `bounded/contract` error — never silently ignored as a comment.
+- **Strict parsing:** a mistyped `@bound`, `@requires` or `@ensures` line, an unknown parameter name, a duplicate bound, or a line above no function is a `bounded/contract` error, never silently ignored as a comment. So is a word one slip from a contract word (`@bounds`, `@require`, `@ensure`), and a contract line inside a doc or block comment (`/// @bound p in 0..100`), which nothing would check.
 
 **Rebinding a bounded parameter is refused.** Reassigning or shadowing the bounded name inside the function body raises `bounded/contract` and drops the parameter's bound for the whole function:
 

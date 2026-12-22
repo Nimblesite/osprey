@@ -15,7 +15,7 @@
     <tr><td><b><a href="https://github.com/Nimblesite/osprey-packages">osprey-packages</a></b></td><td>The package registry and package manager</td><td><a href="https://packages.ospreylang.dev/">packages.ospreylang.dev</a></td></tr>
     <tr><td><b><a href="https://github.com/Nimblesite/osprey-examples">osprey-examples</a></b></td><td>Showcase apps and the AST map, built against each release</td><td>&mdash;</td></tr>
     <tr><td><b><a href="https://github.com/Nimblesite/osprey-ai">osprey-ai</a></b></td><td>Python-flavor AI/ML packages, GPT-2 and the local coding model</td><td>&mdash;</td></tr>
-    <tr><td><b><a href="https://github.com/Nimblesite/osprey-flutter">osprey-flutter</a></b></td><td>Dart-flavor Flutter port and Flutter example apps</td><td>&mdash;</td></tr>
+    <tr><td><b><a href="https://github.com/Nimblesite/flosprey">flosprey</a></b></td><td>Dart-flavor Flutter port and Flutter example apps</td><td>&mdash;</td></tr>
     <tr><td><b><a href="https://github.com/Nimblesite/perception">perception</a></b></td><td>A music studio written in Osprey</td><td><a href="https://perceptionsynth.studio/">perceptionsynth.studio</a></td></tr>
   </tbody>
   <tfoot>

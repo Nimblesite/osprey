@@ -1,28 +1,60 @@
 #!/usr/bin/env bash
 # Canaries of the split repositories that build with released tools against this compiler [REPO-SPLIT-CANARY]:
 # each repository's main in target/downstream/<name>, its registry packages laid by its own setup, then its own
-# checks. osprey-ai and osprey-flutter run a few of their suites under GC and ARC; osprey-examples runs every
-# example's checks, with the AST map read against this checkout's ast.td [EXAMPLES-CANARY]. Each repository's
-# full suite runs in its own CI.
-# Usage: scripts/ci/split-canaries.sh <compiler> [osprey-ai|osprey-flutter|osprey-examples ...]
+# checks under GC and ARC. osprey-ai runs every package and application port (all but the Qwen model, which needs
+# its weights); flosprey runs every golden suite and the Bookstore sample; osprey-examples runs every example's
+# checks, with the AST map read against this checkout's ast.td [EXAMPLES-CANARY]; osprey-native, laid over this
+# checkout and so only in CI, runs its host-free suites [REPO-SPLIT-CANARY-NATIVE]. A canary must end with
+# "<n> checks, 0 failed" for at least its floor of checks [REPO-SPLIT-CANARY-FLOOR]: a selection that matches
+# nothing, or a suite that shrank, fails here and never passes empty. A floor is the count last seen and only goes up.
+# Usage: scripts/ci/split-canaries.sh <compiler> [osprey-ai|flosprey|osprey-examples|osprey-native ...]
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
 compiler=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 shift
-[ "$#" -gt 0 ] || set -- osprey-ai osprey-flutter osprey-examples
+[ "$#" -gt 0 ] || set -- osprey-ai flosprey osprey-examples
+
+# Fails unless the run's last line reports at least FLOOR checks and none failed.
+counted() {
+    local name=$1 floor=$2 log=$3 last checks
+    last=$(tail -n 1 "$log")
+    checks=$(sed -n 's/^\([0-9][0-9]*\) checks, 0 failed.*/\1/p' <<<"$last")
+    [ -n "$checks" ] || { echo "split-canaries: $name ended with '$last', not '<n> checks, 0 failed'" >&2; return 1; }
+    [ "$checks" -ge "$floor" ] || { echo "split-canaries: $name ran $checks checks, fewer than its floor of $floor" >&2; return 1; }
+    echo "CANARY $name: $checks checks, 0 failed (floor $floor)"
+}
+
+# Lays the folders osprey-native's apps read from other split repositories, "<repository> <commit> <path>" a line,
+# from each repository's main.
+lay_needs() {
+    local repo _ path
+    while read -r repo _ path; do
+        bash "$root/scripts/ci/downstream.sh" --checkout-only "$repo"
+        rm -rf "${root:?}/$path"
+        mkdir -p "$(dirname "$root/$path")"
+        cp -R "$root/target/downstream/$repo/$path" "$root/$path"
+    done <"$1"
+}
+
 for name in "$@"; do
     case "$name" in
-        osprey-ai) only=(einops vector-search) setup=setup ;;
-        osprey-flutter) only=(flutter_counter) setup=_setup ;;
-        osprey-examples) only=() setup=setup ;;
+        osprey-ai) setup=setup floor=38 run=(python3 scripts/test.py --compiler "$compiler" --skip qwen) ;;
+        flosprey) setup=_setup floor=22 run=(python3 scripts/test.py --compiler "$compiler" --group suites) ;;
+        osprey-examples) setup=setup floor=134 run=(env OSPREY_AST="$root/src/toolchain/schemas/ast.td" scripts/test.sh "$compiler") ;;
+        osprey-native) setup= floor=35 run=(bash scripts/ci/native-suites.sh "$compiler") ;;
         *) echo "split-canaries: unknown repository $name" >&2; exit 2 ;;
     esac
-    if bash "$root/scripts/ci/canary-breaker.sh" "$name"; then continue; fi
-    bash "$root/scripts/ci/downstream.sh" --checkout-only "$name"
     dir="$root/target/downstream/$name"
-    if [ "$name" = osprey-examples ]; then
-        (cd "$dir" && make setup COMPILER="$compiler" && OSPREY_AST="$root/src/toolchain/schemas/ast.td" scripts/test.sh "$compiler")
+    log="$root/target/downstream/$name.canary.log"
+    if bash "$root/scripts/ci/canary-breaker.sh" "$name"; then continue; fi
+    if [ "$name" = osprey-native ]; then
+        bash "$root/scripts/ci/downstream.sh" "$name"
+        lay_needs "$dir/scripts/split-repos"
+        dir=$root
     else
-        (cd "$dir" && make "$setup" COMPILER="$compiler" && python3 scripts/test.py --compiler "$compiler" --only "${only[@]}")
+        bash "$root/scripts/ci/downstream.sh" --checkout-only "$name"
+        (cd "$dir" && make "$setup" COMPILER="$compiler")
     fi
+    (cd "$dir" && "${run[@]}") | tee "$log"
+    counted "$name" "$floor" "$log"
 done

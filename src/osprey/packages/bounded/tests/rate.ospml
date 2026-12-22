@@ -11,3 +11,14 @@ module Rate
     (** Half of `total`, through a call the checker can bound. *)
     // @bound total in 0..100000
     export half total = scale (50, total)
+
+    // A dial that answers its performer from inside `try (...) ?:` (#851).
+    effect Dial
+        // @ensures result in 0..10
+        control once turn : int => int
+
+    (** Ten percent of `total`, answered by a `resume` on the edge of its bound. *)
+    export dialled total =
+        handle Dial
+            turn _level => try (resume 10) ?: 0
+        scale (perform Dial.turn 3, total)

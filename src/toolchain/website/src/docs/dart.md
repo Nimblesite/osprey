@@ -7,7 +7,7 @@ permalink: /docs/dart/
 tags: [flavors, dart, flutter]
 ---
 
-Dart flavor is Dart 3 syntax compiled by Osprey. There is no Dart VM, no `pub` and no garbage-collected Dart heap: a `.dart` file becomes the same syntax tree every other flavor becomes, then the same native binary. It exists so Flutter code can run on Osprey; the Flutter port is [Osprey Flutter](https://github.com/Nimblesite/osprey-flutter).
+Dart flavor is Dart 3 syntax compiled by Osprey. There is no Dart VM, no `pub` and no garbage-collected Dart heap: a `.dart` file becomes the same syntax tree every other flavor becomes, then the same native binary. It exists so Flutter code can run on Osprey; the Flutter port is [Osprey Flutter](https://github.com/Nimblesite/flosprey).
 
 ```dart
 // osprey: flavor=dart

@@ -4,7 +4,13 @@ use std::process::Command;
 /// and a clean teardown for either tracked heap.
 pub(crate) fn assert_run(output: &std::process::Output, expected: &str, label: &str, memory: &str) {
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(output.status.success(), "{label}: {stderr}");
+    // A Dart program that reports an uncaught exception exits 255, as `dart run` does (#864).
+    let code = if expected.contains("Unhandled exception:\n") {
+        255
+    } else {
+        0
+    };
+    assert_eq!(output.status.code(), Some(code), "{label}: {stderr}");
     assert_eq!(
         String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n"),
         expected,

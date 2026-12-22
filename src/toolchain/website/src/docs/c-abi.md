@@ -12,15 +12,15 @@ A C ABI is the binary contract between a program and a library. It covers how fu
 
 ## Two host integrations
 
-![Osprey Native exchanges views and events with a platform host. The osprey-flutter host calls FerroUI for rendering and windows.](/assets/images/guides/abi-hosts.svg)
+![Osprey Native exchanges views and events with a platform host. The flosprey host calls FerroUI for rendering and windows.](/assets/images/guides/abi-hosts.svg)
 
 ### Osprey Native
 
 An [Osprey Native](https://ospreynative.dev/) app describes its UI and state in Osprey. A host draws the UI and sends events back. The native bridge lets platform code and compiled Osprey call each other. For example, a Swift host can present a SwiftUI view and send button taps to the app. See the [host implementations](https://github.com/Nimblesite/osprey-native/tree/main/src/toolchain/hosts) and [host kits](https://github.com/Nimblesite/osprey-native/blob/main/docs/specs/applications/NativeHostKits.md).
 
-### FerroUI and osprey-flutter
+### FerroUI and flosprey
 
-[osprey-flutter](https://github.com/Nimblesite/osprey-flutter) compiles Flutter applications with Osprey's Dart flavor. Its FerroUI host uses [C declarations](https://github.com/Nimblesite/osprey-flutter/blob/main/src/osprey/hosts/ferroui/abi.ospml) for rendering and window operations. The [fetch script](https://github.com/Nimblesite/osprey-flutter/blob/main/scripts/fetch-ferroui-capi.sh) pins [FerroUI](https://github.com/wieslawsoltes/FerroUI) and caches the library, matching `ferroui.h` and license outside the project. Osprey Native also has a FerroUI host.
+[flosprey](https://github.com/Nimblesite/flosprey) compiles Flutter applications with Osprey's Dart flavor. Its FerroUI host uses [C declarations](https://github.com/Nimblesite/flosprey/blob/main/src/osprey/hosts/ferroui/abi.ospml) for rendering and window operations. The [fetch script](https://github.com/Nimblesite/flosprey/blob/main/scripts/fetch-ferroui-capi.sh) pins [FerroUI](https://github.com/wieslawsoltes/FerroUI) and caches the library, matching `ferroui.h` and license outside the project. Osprey Native also has a FerroUI host.
 
 **Existing vendored bindings are exceptions.** Osprey Native keeps copies of some bridge inputs, and [`@osprey/ferroui` includes upstream binding files](https://github.com/Nimblesite/osprey/blob/main/src/osprey/packages/ferroui/NOTICE.md). We do **not** recommend copying those files into another project. Use a maintained binding or generate declarations at build time from the matching upstream header. Fetch the native implementation from its owner.
 

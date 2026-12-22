@@ -53,6 +53,7 @@ use crate::test_coverage::{
     collect_suite_coverage, coverage_dump_path, report_total, write_coverage_json,
 };
 use crate::test_discovery::{discover, needs_serial_run};
+use crate::test_plan::missing_plan;
 use crate::test_skips::{declared_test_names, skip_diagnostics, SKIP_ERROR};
 
 pub(crate) fn run(args: &[String]) -> ExitCode {
@@ -152,8 +153,8 @@ fn run_suites(files: &[PathBuf], opts: &Opts, jobs: usize) -> ExitCode {
             failed += 1;
             continue;
         };
-        let unexplained = replay_suite(file, &output, opts.quiet);
-        if !output.passed || unexplained {
+        let refused = replay_suite(file, &output, opts.quiet);
+        if !output.passed || refused {
             failed += 1;
         }
         if opts.coverage {
@@ -357,9 +358,9 @@ fn close_stdin(command: &mut Command) {
     let _ = command.stdin(Stdio::null());
 }
 
-/// Replay one suite's captured output, then report whether any of its skips
-/// was unexplained — an error the runner counts as a suite failure
-/// ([TESTING-SKIP-REASON]).
+/// Replay one suite's captured output, then report whether the output itself
+/// fails the suite: a skip without a reason ([TESTING-SKIP-REASON]), or a clean
+/// exit with no plan ([TESTING-EXIT]).
 fn replay_suite(file: &Path, output: &SuiteOutput, quiet: bool) -> bool {
     let mut stdout = std::io::stdout().lock();
     if !quiet {
@@ -368,7 +369,11 @@ fn replay_suite(file: &Path, output: &SuiteOutput, quiet: bool) -> bool {
     drop(stdout.write_all(&output.stdout));
     let mut stderr = std::io::stderr().lock();
     drop(stderr.write_all(&output.stderr));
-    let reported = skip_diagnostics(&output.stdout, &declared_test_names(file));
+    let declared = declared_test_names(file);
+    let mut reported = skip_diagnostics(&output.stdout, &declared);
+    if output.passed {
+        reported.extend(missing_plan(&output.stdout, &declared));
+    }
     for line in &reported {
         writeln!(stderr, "{line}").unwrap_or_default();
     }

@@ -89,6 +89,7 @@ mod super_calls;
 mod super_params;
 mod token;
 mod try_lower;
+mod uncaught;
 
 pub(crate) fn parse(source: &str) -> Parsed {
     parse_project(&[(source, None)], None)
@@ -184,7 +185,7 @@ pub(crate) fn parse_project(
     // would refuse a stored function that prints, and no row leaves a call
     // through the field untracked (#711, #763).
     if throws || field_rows::declares_closed_rows(&lowered) {
-        nullable::install_throw_effect(&mut lowered, sources);
+        uncaught::install_throw_effect(&mut lowered, sources);
     }
     core_lib::install_core_lib(&mut lowered);
     field_rows::populate_batch_effects(&mut lowered, entry_namespace);
