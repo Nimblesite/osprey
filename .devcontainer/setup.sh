@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 export DEBIAN_FRONTEND=noninteractive
 
-as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo --preserve-env=DEBIAN_FRONTEND "$@"; fi; }
+as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo --preserve-env=DEBIAN_FRONTEND,HTTPS_PROXY,HTTP_PROXY,https_proxy,http_proxy "$@"; fi; }
 fetch() { curl -fsSL --retry 3 --connect-timeout 20 "$@"; }
 # A variable for the rest of this script and, through CLAUDE_ENV_FILE, for the cloud session.
 session_env() {
@@ -17,6 +17,12 @@ session_path() {
   export PATH="$1:$PATH"
   [ -z "${CLAUDE_ENV_FILE:-}" ] || printf 'export PATH=%q:"$PATH"\n' "$1" >> "$CLAUDE_ENV_FILE"
 }
+
+# Root in the cloud keeps its proxy variables through every `sudo` in the scripts this one calls.
+if [ "$(id -u)" = 0 ]; then
+  sudo() { "$@"; }
+  export -f sudo
+fi
 
 # CI's Node major. The cloud machine keeps it beside its default one.
 node_24() {
@@ -47,7 +53,7 @@ rust() {
     rm -f "$init"
   fi
   command -v rustup >/dev/null || session_path "${CARGO_HOME:-$HOME/.cargo}/bin"
-  rustup toolchain list | grep -q "^$version-" ||
+  grep -q "^$version-" <<< "$(rustup toolchain list)" ||
     rustup toolchain install "$version" --profile minimal --component rustfmt,clippy,llvm-tools-preview --no-self-update
   cargo --version >/dev/null 2>&1 || rustup default "$version"
   rustup target add --toolchain "$version" wasm32-wasip1 wasm32-wasip2
