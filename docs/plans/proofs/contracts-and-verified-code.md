@@ -221,7 +221,6 @@ Creates `@osprey/contracts` (`src/osprey/packages/contracts/`), closing the gap 
 - [ ] **4.11 Use a proved range ([#831](https://github.com/Nimblesite/osprey/issues/831)):** arithmetic whose proved result fits `int` performs no `Arith.overflow` and emits a plain `add`, `sub` or `mul`, from a kernel-checked fact covered by `ir_lean`.
 - [ ] **4.12 Contracts that relate values ([#832](https://github.com/Nimblesite/osprey/issues/832)):** `@requires` and `@ensures` accept linear comparisons between parameters, `result`, constants and list lengths, proved at every call and for every body.
 - [ ] **4.13 Bounded modules in Dart and Python ([#834](https://github.com/Nimblesite/osprey/issues/834)):** one module and one bad call, refused alike in all five flavors.
-- [x] **4.14 No ignored discipline ([#781](https://github.com/Nimblesite/osprey/issues/781), [#839](https://github.com/Nimblesite/osprey/issues/839), [TYPES-DISCIPLINE-SELECT-LONE]):** a file's discipline checks it through the project that lists it; a file no project lists is refused at its header, in the CLI and the editor, in all five flavors.
 - [ ] **4.15 IntelliSense for any notation ([#835](https://github.com/Nimblesite/osprey/issues/835)):** a checker supplies hover and completion for its own notation, in every flavor ([LSP-GUARANTEE-INTELLISENSE]).
 
 ### Acceptance Gate
