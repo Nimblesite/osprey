@@ -196,6 +196,41 @@ fn a_lone_file_never_ignores_its_type_discipline() {
     std::fs::remove_dir_all(&dir).expect("remove scratch dir");
 }
 
+/// However an editor or a hand spells the header, it still asks for a checker.
+#[test]
+fn every_spelling_of_the_header_is_read() {
+    let dir = testkit::scratch_dir("discipline_spelling").expect("scratch dir");
+    let file = dir.join("half.osp");
+    for header in [
+        "\u{feff}// osprey: types=bounded\r\n",
+        "//osprey: types=bounded\n",
+        "//  osprey:  types = bounded\n",
+        "//osprey:types=bounded\n",
+        "\n// a note first\n\t// osprey: types=bounded\n",
+    ] {
+        std::fs::write(&file, format!("{header}print(\"ran\")\n")).expect("write source");
+        let (code, stdout, stderr) = osprey(&file, "--run");
+        assert_eq!(
+            (code, stdout.as_str()),
+            (Some(1), ""),
+            "{header:?}: {stderr}"
+        );
+        assert!(
+            stderr.contains("Nothing checks the `bounded` guarantees"),
+            "{header:?}: {stderr}"
+        );
+    }
+    std::fs::write(&file, "// osprey: typesetting=bounded\nprint(\"ran\")\n")
+        .expect("write source");
+    let (code, stdout, stderr) = osprey(&file, "--run");
+    assert_eq!(
+        (code, stdout.as_str()),
+        (Some(0), "ran\n"),
+        "another word: {stderr}"
+    );
+    std::fs::remove_dir_all(&dir).expect("remove scratch dir");
+}
+
 /// One file of a project is checked by that project's disciplines, by the
 /// file's header or the manifest's `types`, in the words the project check
 /// uses. [TYPES-DISCIPLINE-SELECT] (#839)
@@ -227,6 +262,16 @@ fn one_file_of_a_project_is_checked_by_its_discipline() {
         assert_eq!((code, stdout.as_str()), (Some(1), ""), "{mode}: {stderr}");
         assert_eq!(stderr, whole, "{mode} says what the project check says");
     }
+    let inside = Command::new(env!("CARGO_BIN_EXE_osprey"))
+        .current_dir(project.join("src"))
+        .args(["percent.ospml", "--check", "--memory=gc"])
+        .output()
+        .expect("run osprey inside the project");
+    let said = String::from_utf8_lossy(&inside.stderr);
+    assert!(
+        !inside.status.success() && said.contains(refused),
+        "a bare file name: {said}"
+    );
     // The manifest selects the discipline for a file with no header.
     edit(&file, "// osprey: types=bounded\n", "");
     edit(&manifest, "[project]\n", "[project]\ntypes = \"bounded\"\n");

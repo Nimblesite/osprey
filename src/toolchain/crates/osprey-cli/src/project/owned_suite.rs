@@ -30,8 +30,10 @@ impl CompilationInput {
     /// type checking is all it asks for. Implements [TYPES-DISCIPLINE-SELECT-LONE].
     pub(crate) fn disciplined(path: &str, source: &str) -> Option<Result<Self, Vec<ProjectError>>> {
         let file = Path::new(path);
-        let owner = osprey_project::project_root(file)
-            .filter(|root| osprey_project::lists_source(root, file) != Some(false));
+        // A bare file name has no parent to search; its working directory does.
+        let placed = std::path::absolute(file).unwrap_or_else(|_| file.to_path_buf());
+        let owner = osprey_project::project_root(&placed)
+            .filter(|root| osprey_project::lists_source(root, &placed) != Some(false));
         let Some(root) = owner else {
             return discipline::unchecked(file, source).map(|error| Err(vec![error]));
         };
