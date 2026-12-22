@@ -188,6 +188,14 @@ fn a_lone_file_never_ignores_its_type_discipline() {
             assert_eq!(code, Some(0), "{name}: an editor still reads the outline");
             assert!(symbols.contains("half"), "{name}: {symbols}");
         }
+        std::fs::write(&file, text.replace("NAME", "")).expect("write source");
+        let (code, stdout, stderr) = osprey(&file, "--check");
+        assert_eq!((code, stdout.as_str()), (Some(1), ""), "{name}: {stderr}");
+        let expected = format!(
+            "{name}:{line}: The `types=` header names no type discipline. \
+             Write a name after it, such as `types=bounded`, or remove the header."
+        );
+        assert!(stderr.contains(&expected), "{name}: {stderr}");
         std::fs::write(&file, text.replace("NAME", "hm")).expect("write source");
         let (code, stdout, stderr) = osprey(&file, "--run");
         assert_eq!(code, Some(0), "{name} hm: {stderr}");

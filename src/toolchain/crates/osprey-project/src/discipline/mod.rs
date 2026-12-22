@@ -207,11 +207,17 @@ fn unknown(path: &Path, name: &str, source: &str) -> ProjectError {
 #[must_use]
 pub fn unchecked(path: &Path, source: &str) -> Option<ProjectError> {
     let name = marker(source).filter(|name| *name != HM)?;
-    let message = format!(
-        "Nothing checks the `{name}` guarantees in this file, because it is not part of a project. \
-         Add an `osprey.toml` that lists the package providing `{name}` under [dependencies], \
-         and check the project."
-    );
+    let message = if name.is_empty() {
+        "The `types=` header names no type discipline. Write a name after it, such as \
+         `types=bounded`, or remove the header."
+            .to_owned()
+    } else {
+        format!(
+            "Nothing checks the `{name}` guarantees in this file, because it is not part of a \
+             project. Add an `osprey.toml` that lists the package providing `{name}` under \
+             [dependencies], and check the project."
+        )
+    };
     Some(at_marker(path, source, message))
 }
 
