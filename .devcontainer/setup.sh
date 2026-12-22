@@ -41,7 +41,7 @@ session_path() {
   export PATH="$dir:$PATH"
   [ -z "${CLAUDE_ENV_FILE:-}" ] || printf 'export PATH=%q:"%s"\n' "$dir" "\$PATH" >> "$CLAUDE_ENV_FILE"
   init_shell_env
-  line=$(printf 'case ":%s:" in *":%s:"*) ;; *) export PATH=%q:"%s" ;; esac' "\$PATH" "$dir" "$dir" "\$PATH")
+  line=$(printf 'export PATH=%q:"%s"' "$dir" "\$PATH")
   grep -Fqx "$line" "$ENV_PROFILE" || printf '%s\n' "$line" | as_root tee -a "$ENV_PROFILE" >/dev/null
 }
 
@@ -54,7 +54,7 @@ fi
 # CI's Node major. The cloud machine keeps it beside its default one.
 node_24() {
   local home=/opt/node24 base=https://nodejs.org/dist/latest-v24.x scratch archive
-  [ "$(node --version 2>/dev/null | cut -d. -f1)" != v24 ] || return 0
+  [ -x "$home/bin/node" ] || [ "$(node --version 2>/dev/null | cut -d. -f1)" != v24 ] || return 0
   if [ ! -x "$home/bin/node" ]; then
     scratch=$(mktemp -d)
     fetch -o "$scratch/sums" "$base/SHASUMS256.txt"
