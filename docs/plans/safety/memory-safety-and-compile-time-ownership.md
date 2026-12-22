@@ -50,7 +50,6 @@ Contracts: [MEM-OWNERSHIP-STATIC](../../specs/compiler/0018-MemoryManagement.md#
 
 - [x] [#575](https://github.com/Nimblesite/osprey/issues/575) (MS6): centralize abort ABI constants in `osprey-codegen` and contract-test against `abort_ctx.h` (`c098fb6c0`).
 - [ ] [#575](https://github.com/Nimblesite/osprey/issues/575) (MS1): decide and implement default-deny sandbox policy for CLI runs.
-- [x] [#317](https://github.com/Nimblesite/osprey/issues/317), [#320](https://github.com/Nimblesite/osprey/issues/320): pin helpers with inferred record parameters (field formatting, nested closures capturing a row) against their annotated twins in `src/osprey/tests/regressions/issues/inferred_record_helpers.test.ospml`; green on GC, ARC, wasm32 and wasm32-direct, and as a three-file project (`7ffc7b434`). The Mac C ABI archive path of #320 is checked by `/verify-release`.
 
 - [ ] Extend [MEM-HEAP-CEILING] to Windows and WebAssembly. Replace runtime exits for a full heap, refused builtin allocation and stack exhaustion with typed failure paths ([MEM-REFUSED-STOP]). Start with the existing heap, sort and recursion refusal fixtures.
 - [ ] Identify and fix the remaining runaway-suite inputs; the two historical output names identify no current program and `safetensors/tests` does not reproduce the growth. Check: the implicated suites pass under the cap in GC and ARC with their peaks recorded; an unidentified cache key is not a fix.
