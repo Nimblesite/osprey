@@ -489,31 +489,52 @@ suite("Osprey test documentation and profiling", () => {
       const item = leaf(file, docUri, "documented case");
       const record = testDocFor(item.id);
       assert.ok(record);
-      const existing = new Set(
+      const existingDocs = new Set(
         vscode.workspace.textDocuments.map((doc) => doc.uri.toString()),
+      );
+      const existingTabs = new Set(
+        vscode.window.tabGroups.all.flatMap((group) => group.tabs),
       );
       const expected = testDocMarkdown(record, docUri.fsPath);
       assert.strictEqual(
         await vscode.commands.executeCommand(SHOW_TEST_DOCS_COMMAND, item),
         expected,
       );
-      const preview = await waitFor(
+      const doc = await waitFor(
         () =>
-          vscode.window.visibleTextEditors.find(
-            (editor) =>
-              !existing.has(editor.document.uri.toString()) &&
-              editor.document.getText() === expected,
+          vscode.workspace.textDocuments.find(
+            (open) =>
+              !existingDocs.has(open.uri.toString()) &&
+              open.getText() === expected,
           ),
         Boolean,
         5000,
-        "the real documentation preview",
+        "the untitled markdown backing the preview",
       );
-      assert.ok(preview?.document.isUntitled);
-      assert.strictEqual(preview.document.languageId, "markdown");
-      await vscode.window.showTextDocument(preview.document);
-      await vscode.commands.executeCommand(
-        "workbench.action.revertAndCloseActiveEditor",
+      assert.ok(doc?.isUntitled);
+      assert.strictEqual(doc.languageId, "markdown");
+      const previewTab = await waitFor(
+        () =>
+          vscode.window.tabGroups.all
+            .flatMap((group) => group.tabs)
+            .find(
+              (tab) =>
+                !existingTabs.has(tab) &&
+                tab.input instanceof vscode.TabInputWebview &&
+                tab.input.viewType.includes("markdown.preview"),
+            ),
+        Boolean,
+        5000,
+        "the rendered markdown preview tab",
       );
+      assert.ok(previewTab, "opens a rendered Markdown preview tab");
+      assert.ok(
+        !vscode.window.visibleTextEditors.some(
+          (editor) => editor.document.uri.toString() === doc.uri.toString(),
+        ),
+        "never leaves raw Markdown open as a text editor",
+      );
+      await vscode.window.tabGroups.close(previewTab);
     });
   });
 

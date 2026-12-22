@@ -223,16 +223,16 @@ suite("package registry setting", () => {
 
       // Invalid values at each level must be refused with the level name and never fall back.
       await firstCfg().update("packages.registry", "http://bad.example", ConfigurationTarget.WorkspaceFolder);
-      assert.throws(() => resolveRegistry(first.uri), /Invalid osprey\.packages\.registry at workspaceFolderValue:/);
+      assert.throws(() => resolveRegistry(first.uri), /The osprey\.packages\.registry address in this folder's settings is not usable:/);
       assert.deepStrictEqual(resolveRegistry(second.uri), { origin: "https://workspace.example", level: "workspaceValue" });
 
       await firstCfg().update("packages.registry", undefined, ConfigurationTarget.WorkspaceFolder);
       await rootCfg().update("packages.registry", "http://bad.example", ConfigurationTarget.Workspace);
-      assert.throws(() => resolveRegistry(first.uri), /Invalid osprey\.packages\.registry at workspaceValue:/);
+      assert.throws(() => resolveRegistry(first.uri), /The osprey\.packages\.registry address in the workspace settings is not usable:/);
 
       await rootCfg().update("packages.registry", undefined, ConfigurationTarget.Workspace);
       await rootCfg().update("packages.registry", "http://bad.example", ConfigurationTarget.Global);
-      assert.throws(() => resolveRegistry(first.uri), /Invalid osprey\.packages\.registry at globalValue:/);
+      assert.throws(() => resolveRegistry(first.uri), /The osprey\.packages\.registry address in your user settings is not usable:/);
     } finally {
       await firstCfg().update("packages.registry", prev?.workspaceFolderValue, ConfigurationTarget.WorkspaceFolder);
       await rootCfg().update("packages.registry", prev?.workspaceValue, ConfigurationTarget.Workspace);
