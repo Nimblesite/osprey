@@ -141,8 +141,14 @@ finish_lean() {
   curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
     | sh -s -- -y --default-toolchain "$(cat src/toolchain/benchmarks/proof/tools/lean-toolchain)"
   export_path "$HOME/.elan/bin"
-  # elan fetches a toolchain on its first use: use it here, not in the first proof.
-  "$HOME/.elan/bin/lean" --version
+  # elan fetches a toolchain on its first use: use it here, not in the first proof. Lean's server sometimes answers
+  # with an error page for a moment.
+  local try
+  for try in 1 2 3 4 5; do
+    "$HOME/.elan/bin/lean" --version && return 0
+    sleep $((try * 5))
+  done
+  return 1
 }
 
 finish_wasmtime() {
