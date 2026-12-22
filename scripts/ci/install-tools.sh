@@ -56,7 +56,7 @@ apt_install() {
   fi
   read -ra flags <<< "${OSPREY_APT_FLAGS:-}"
   [ -e "$APT_LISTS_READ" ] || apt_update
-  [ -n "${OSPREY_APT_CACHE:-}" ] || bash scripts/ci/apt-prefetch.sh "${flags[@]}" "$@"
+  APT_ARCHIVES="${OSPREY_APT_CACHE:-}" bash scripts/ci/apt-prefetch.sh "${options[@]}" "${flags[@]}" "$@"
   sudo apt-get "${options[@]}" -o Acquire::Retries=3 install -y "${flags[@]}" "$@"
   # The cache action runs as the runner user; apt leaves the packages owned by root.
   [ -z "${OSPREY_APT_CACHE:-}" ] || sudo chown -R "$(id -u):$(id -g)" "$OSPREY_APT_CACHE"

@@ -2,12 +2,15 @@
 # Downloads the .deb files `apt-get install <packages>` would fetch, 16 at a time, into apt's
 # archive cache, so the install that follows downloads nothing. The hosted runner's Azure mirror
 # is slow per request rather than per byte: fetched one by one, Playwright's Chromium and WebKit
-# libraries on Ubuntu 26 outlasted the Website E2E job's whole timeout.
+# libraries on Ubuntu 26 outlasted the Website E2E job's whole timeout. A connection that crawls is
+# dropped and opened again: one served 47 MB at 70 kB/s and used up a job's ten minutes. This only
+# saves time, so whatever it could not fetch is left to the install, which checks every archive.
 # Usage: apt-prefetch.sh [apt-get install options] <package>...   (after `apt-get update`)
+# APT_ARCHIVES names the folder that install reads, when it is not apt's own.
 set -euo pipefail
 
 [ "$#" -gt 0 ] || { echo "apt-prefetch: no packages given" >&2; exit 1; }
-archives=/var/cache/apt/archives
+archives=${APT_ARCHIVES:-/var/cache/apt/archives}
 staging=$(mktemp -d)
 trap 'rm -rf "$staging"' EXIT
 
@@ -31,7 +34,8 @@ count=$(grep -c '^url' "$staging/curl.conf" || [ $? -eq 1 ])
 echo "apt-prefetch: $count archives"
 [ "$count" -gt 0 ] || exit 0
 
-curl --parallel --parallel-max 16 -fsSL --retry 5 --retry-all-errors --config "$staging/curl.conf"
-fetched=$(find "$staging" -name '*.deb' | wc -l)
-[ "$fetched" -eq "$count" ] || { echo "apt-prefetch: fetched $fetched of $count archives" >&2; exit 1; }
+curl --parallel --parallel-max 16 -fsSL --retry 5 --retry-all-errors --connect-timeout 20 \
+  --speed-limit 262144 --speed-time 20 --remove-on-error --config "$staging/curl.conf" ||
+  echo "apt-prefetch: some archives did not arrive; apt fetches them" >&2
+echo "apt-prefetch: fetched $(find "$staging" -name '*.deb' | wc -l) of $count archives"
 find "$staging" -name '*.deb' -exec sudo mv -t "$archives" {} +
