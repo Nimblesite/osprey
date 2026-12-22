@@ -46,11 +46,12 @@ rust() {
   local version init
   version=$(sed -n 's/^channel = "\(.*\)"$/\1/p' src/toolchain/rust-toolchain.toml)
   if ! command -v rustup >/dev/null && [ ! -x "${CARGO_HOME:-$HOME/.cargo}/bin/rustup" ]; then
-    init=$(mktemp)
+    # The installer reads its own file name.
+    init=$(mktemp -d)/rustup-init
     fetch -o "$init" https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-gnu/rustup-init
     chmod +x "$init"
     "$init" -y --no-modify-path --profile minimal --default-toolchain none
-    rm -f "$init"
+    rm -rf "$(dirname "$init")"
   fi
   command -v rustup >/dev/null || session_path "${CARGO_HOME:-$HOME/.cargo}/bin"
   grep -q "^$version-" <<< "$(rustup toolchain list)" ||
