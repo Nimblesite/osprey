@@ -78,7 +78,17 @@ suite("debug-panel builders", () => {
       nodes.map((n) => n.label),
       ["Performance Profiling"],
     );
-    assert.ok(nodes.every((n) => (n.children?.length ?? 0) > 0));
+    const child = present(nodes[0]?.children?.[0], "the profiling child");
+    assert.strictEqual(child.commandId, "osprey.profileCurrentFile");
+    assert.ok(!(child.description ?? "").includes("⌘"), "no macOS-only glyph");
+    const item = new OspreyDebugTreeProvider().getTreeItem(child);
+    assert.strictEqual(item.command?.command, "osprey.profileCurrentFile");
+  });
+
+  test("clicking a stack frame with a source path opens that file", () => {
+    const frameNode = present(buildStackNodes(stoppedSnapshot.frames)[0], "top frame");
+    const item = new OspreyDebugTreeProvider().getTreeItem(frameNode);
+    assert.strictEqual(item.command?.command, "vscode.open");
   });
 
   test("buildTree assembles the four top-level sections", () => {

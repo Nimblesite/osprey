@@ -224,6 +224,7 @@ export function activate(context: ExtensionContext): OspreyExtensionApi {
         workspace.createFileSystemWatcher("**/osprey.toml"),
         workspace.createFileSystemWatcher("**/*.py"),
         workspace.createFileSystemWatcher("**/*.ts"),
+        workspace.createFileSystemWatcher("**/*.dart"),
       ],
     },
     outputChannelName: "Osprey Language Server",
@@ -246,6 +247,18 @@ export function activate(context: ExtensionContext): OspreyExtensionApi {
 
   outputChannel.appendLine("Starting language client...");
 
+  // Status bar reflects live server state and opens logs on click.
+  const statusBar = window.createStatusBarItem();
+  statusBar.text = "$(sync~spin) Osprey";
+  statusBar.tooltip = "Starting Osprey Language Server…";
+  const showLogCommand = "osprey.internal.showOutput";
+  context.subscriptions.push(
+    commands.registerCommand(showLogCommand, () => outputChannel.show(true)),
+  );
+  statusBar.command = showLogCommand;
+  statusBar.show();
+  context.subscriptions.push(statusBar);
+
   // Start the client and server
   client
     .start()
@@ -253,6 +266,8 @@ export function activate(context: ExtensionContext): OspreyExtensionApi {
       outputChannel.appendLine(
         "SUCCESS: Osprey language server started successfully",
       );
+      statusBar.text = "$(check) Osprey";
+      statusBar.tooltip = "Osprey Language Server is running";
       profiler.setClient(client);
       console.log("Osprey language server started successfully");
     })
@@ -262,16 +277,16 @@ export function activate(context: ExtensionContext): OspreyExtensionApi {
       outputChannel.appendLine(
         `Error stack: ${error.stack || "No stack trace"}`,
       );
+      statusBar.text = "$(error) Osprey";
+      statusBar.tooltip =
+        "Osprey Language Server failed to start — click to view output";
       console.error("Failed to start Osprey language server:", error);
-      window.showErrorMessage(errorMsg);
+      void window
+        .showErrorMessage(errorMsg, "Open Output")
+        .then((choice) => {
+          if (choice === "Open Output") outputChannel.show(true);
+        });
     });
-
-  // Add status bar item
-  const statusBar = window.createStatusBarItem();
-  statusBar.text = "$(check) Osprey";
-  statusBar.tooltip = "Osprey Language Server is running";
-  statusBar.show();
-  context.subscriptions.push(statusBar);
 
   // Register debug adapter
   const provider = debug.registerDebugAdapterDescriptorFactory("osprey", {

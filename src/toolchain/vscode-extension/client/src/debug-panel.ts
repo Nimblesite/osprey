@@ -10,10 +10,13 @@ import {
   debug,
   EventEmitter,
   ExtensionContext,
+  Position,
+  Range,
   ThemeIcon,
   TreeDataProvider,
   TreeItem,
   TreeItemCollapsibleState,
+  Uri,
   window,
   type DebugSession,
 } from "vscode";
@@ -73,6 +76,8 @@ export interface DebugNode {
   icon?: string;
   children?: DebugNode[];
   variable?: VarInfo;
+  frame?: FrameInfo;
+  commandId?: string;
 }
 
 /** An "info" node with a label, one-line description, and icon. */
@@ -122,6 +127,7 @@ export function buildStackNodes(frames: FrameInfo[]): DebugNode[] {
   }
   return frames.map((frame) => ({
     kind: "frame",
+    frame,
     label: frame.name,
     description: frame.path
       ? `${pathBasename(frame.path)}:${frame.line}`
@@ -164,9 +170,10 @@ export function buildProfilingNodes(): DebugNode[] {
       children: [
         {
           kind: "placeholder",
-          label: "CPU sampling",
-          description: "run ⌘⇧P → Osprey: Profile Current File",
-          icon: "watch",
+          label: "Profile Current File",
+          description: "Click to sample CPU hotspots",
+          icon: "flame",
+          commandId: "osprey.profileCurrentFile",
         },
       ],
     },
@@ -280,12 +287,26 @@ export class OspreyDebugTreeProvider implements TreeDataProvider<DebugNode> {
     const item = new TreeItem(node.label, collapsible);
     item.description = node.description;
     item.contextValue = node.kind;
-    if (node.variable)
+    if (node.variable) {
       item.command = {
         command: "osprey.profiler.inspectVariable",
         title: "Inspect in Profiler",
         arguments: [{ variable: node.variable }],
       };
+    } else if (node.commandId) {
+      item.command = { command: node.commandId, title: node.label };
+    } else if (node.frame?.path) {
+      const line = Math.max(node.frame.line - 1, 0);
+      const col = Math.max(node.frame.column - 1, 0);
+      item.command = {
+        command: "vscode.open",
+        title: "Go to Frame",
+        arguments: [
+          Uri.file(node.frame.path),
+          { selection: new Range(new Position(line, col), new Position(line, col)) },
+        ],
+      };
+    }
     if (node.icon) {
       item.iconPath = new ThemeIcon(node.icon);
     }

@@ -134,6 +134,11 @@ fn analyze_every_rule(
             .into();
         }
     };
+    if snapshot.is_none()
+        && let Some(analysis) = unchecked_discipline(source, path, encoding)
+    {
+        return analysis;
+    }
     let parsed = view.parsed(path, source);
     if !parsed.errors.is_empty() {
         return parsed

@@ -145,4 +145,28 @@ suite("flavor documents", () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  test("dart_sources, Dart entries, and // osprey: Dart files are claimed for the LSP", () => {
+    const text = [
+      "[project]",
+      'name = "ui"',
+      'dart_sources = ["lib/widget.dart"]',
+      'entry = "lib/main.dart"',
+    ].join("\n");
+    assert.deepStrictEqual(listedSources(manifest, text), [
+      { language: "dart", path: path.resolve("/work/shop/lib/widget.dart") },
+      { language: "dart", path: path.resolve("/work/shop/lib/main.dart") },
+    ]);
+    assert.strictEqual(markedFlavor("// osprey: flavor=dart\nvoid main() {}\n"), "dart");
+    assert.strictEqual(markedFlavor("\uFEFF//osprey: flavor=dart\nvoid main() {}\n"), "dart");
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "osprey-dart-flavors-"));
+    try {
+      fs.writeFileSync(path.join(root, "bounded.dart"), "// osprey: types=bounded\nint f(int x) => x;\n");
+      fs.writeFileSync(path.join(root, "plain.dart"), "void main() {}\n");
+      const claimed = claimedSources([root]).map((s) => [s.language, path.relative(root, s.path)]);
+      assert.deepStrictEqual(claimed, [["dart", "bounded.dart"]]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

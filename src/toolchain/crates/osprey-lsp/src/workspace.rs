@@ -77,17 +77,23 @@ pub(crate) fn project_roots(file: &Path) -> Vec<PathBuf> {
 
 /// Whether `file` is stock Dart that no project owns: a `.dart` file of a
 /// `pubspec.yaml` package, run with the Dart or Flutter SDK, with no
-/// `// osprey:` directive of its own. The editor leaves it alone (#766).
+/// `// osprey:` directive of its own. The editor leaves it alone (#766, #845).
 pub(crate) fn stock_dart(file: &Path, source: &str) -> bool {
     let file = file_path(&file.to_string_lossy()).unwrap_or_else(|| file.to_path_buf());
     file.extension().is_some_and(|ext| ext == "dart")
-        && !source
-            .lines()
-            .any(|line| line.trim_start().starts_with("// osprey:"))
+        && !has_osprey_dart_directive(source)
         && file
             .ancestors()
             .skip(1)
             .any(|folder| folder.join("pubspec.yaml").is_file())
+}
+
+fn has_osprey_dart_directive(source: &str) -> bool {
+    source.trim_start_matches('\u{feff}').lines().any(|line| {
+        line.trim_start()
+            .strip_prefix("//")
+            .is_some_and(|comment| comment.trim_start().starts_with("osprey:"))
+    })
 }
 
 /// The enclosing repository's root, whose projects are the file's candidates.

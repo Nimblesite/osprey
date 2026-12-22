@@ -189,6 +189,12 @@ fn a_guarantee_line_hovers_with_its_promise_in_plain_words() {
     let python = "# osprey: flavor=python\n# osprey: types=bounded\n# @bound p in 1..9\ndef f(p):\n    return p\n";
     let answer = hover(python, "file:///p.py", 2, 4, U16).expect("a Python guarantee hover");
     shows(&answer, &["`p` must be from 1 to 9."]);
+    let py_bad = "# osprey: flavor=python\n# @bound p 0..100\ndef f(p):\n    return p\n";
+    let py_answer = hover(py_bad, "file:///p.py", 1, 4, U16).expect("Python bad guarantee hover");
+    shows(
+        &py_answer,
+        &["`# @bound p in 0..100`", "`# osprey: types=<name>`"],
+    );
     assert!(hover(
         "// a plain comment\nlet x = 1\n",
         "file:///a.osp",

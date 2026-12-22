@@ -71,6 +71,37 @@ fn a_lone_file_never_ignores_its_type_discipline() {
     }
 }
 
+/// A `.dart` file under `pubspec.yaml` with a BOM or loose spacing in its
+/// `// osprey:` directive is not stock Dart and still gets checked (#845).
+#[test]
+fn stock_dart_respects_bom_and_loose_osprey_headers() {
+    let root = std::env::temp_dir().join(format!("osprey-stock-dart-{}", std::process::id()));
+    std::fs::create_dir_all(root.join("lib")).expect("create fixture");
+    std::fs::write(root.join("pubspec.yaml"), "name: sample\n").expect("write pubspec");
+    let dart = root.join("lib/widget.dart");
+    let uri = lspkit_server::uri::path_to_uri(&dart).expect("uri");
+    for header in [
+        "\u{feff}// osprey: types=bounded\n",
+        "//osprey: types=bounded\n",
+        "//  osprey:  types = bounded\n",
+    ] {
+        let source = format!("{header}int half(int p) {{ return p; }}\n");
+        let errors: Vec<_> = compute(&source, &uri, U16)
+            .into_iter()
+            .filter(|d| d.severity == Severity::Error)
+            .collect();
+        assert!(
+            errors.iter().any(|d| d
+                .message
+                .contains("Nothing checks the `bounded` guarantees")),
+            "{header:?}: {errors:?}"
+        );
+    }
+    let plain = compute("int half(int p) { return p; }\n", &uri, U16);
+    assert!(plain.is_empty(), "stock Dart stays quiet: {plain:?}");
+    drop(std::fs::remove_dir_all(&root));
+}
+
 #[test]
 fn file_scope_result_warning_marks_the_binding_name() {
     for (uri, source, line, column) in [

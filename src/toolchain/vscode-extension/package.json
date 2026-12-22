@@ -494,6 +494,34 @@
           "when": "resourceLangId == osprey || resourceLangId == osprey-ml"
         },
         {
+          "command": "osprey.modules.managePackages",
+          "when": "false"
+        },
+        {
+          "command": "osprey.modules.sortAlphabetical",
+          "when": "false"
+        },
+        {
+          "command": "osprey.modules.sortSource",
+          "when": "false"
+        },
+        {
+          "command": "osprey.modules.sortKind",
+          "when": "false"
+        },
+        {
+          "command": "osprey.modules.filter",
+          "when": "false"
+        },
+        {
+          "command": "osprey.modules.clearFilter",
+          "when": "false"
+        },
+        {
+          "command": "osprey.modules.refresh",
+          "when": "false"
+        },
+        {
           "command": "osprey.modules.build",
           "when": "false"
         },
@@ -565,6 +593,7 @@
       "testing/item/context": [
         {
           "command": "osprey.showTestDocumentation",
+          "when": "testController == ospreyTests",
           "group": "osprey@1"
         }
       ],
@@ -814,7 +843,7 @@
       "activitybar": [
         {
           "id": "ospreyDebug",
-          "title": "Osprey Debug",
+          "title": "Osprey",
           "icon": "icon.png"
         }
       ]
@@ -935,6 +964,7 @@
         "osprey.server.path": {
           "type": "string",
           "default": "",
+          "deprecationMessage": "Use osprey.server.compilerPath instead.",
           "description": "Path to the Osprey compiler (if not in PATH)"
         },
         "osprey.diagnostics.enabled": {
@@ -1001,12 +1031,12 @@
         "osprey.server.compilerPath": {
           "type": "string",
           "default": "",
-          "description": "Path to the Osprey compiler executable. Leave empty to use the version-matched compiler bundled with this extension (falling back to `osprey` on PATH)."
+          "markdownDescription": "Path to the Osprey compiler executable. Leave empty to use the version-matched compiler bundled with this extension (falling back to `osprey` on PATH)."
         },
         "osprey.debug.lldbDapPath": {
           "type": "string",
           "default": "",
-          "description": "Path to lldb-dap. Leave empty to use `lldb-dap` on PATH."
+          "markdownDescription": "Path to `lldb-dap`. Leave empty to use `lldb-dap` on PATH."
         },
         "osprey.profiler.inlineHeat": {
           "type": "boolean",
@@ -1029,7 +1059,7 @@
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "Folder registry the local server serves (@scope/name/<epoch>.<ordinal>/ releases). Defaults to a folder in the extension's storage; publish into it with `osprey-pkg publish --folder`."
+          "markdownDescription": "Folder registry the local server serves (`@scope/name/<epoch>.<ordinal>/` releases). Defaults to a folder in the extension's storage; publish into it with `osprey-pkg publish --folder`."
         },
         "osprey.packages.frontendPath": {
           "type": "string",

@@ -126,7 +126,7 @@ function reportFailure(channel: OutputChannel, code: number | string, stderr: st
   const needsKlee = /klee was not found|brew install klee|libosprey_runtime_klee/.test(stderr);
   window.showErrorMessage(
     needsKlee
-      ? "Hunt needs KLEE: `brew install klee`, then `make build`. See the Osprey Hunt output."
+      ? "Hunt needs KLEE installed on your PATH. See the Osprey Hunt output for details."
       : "Hunt failed. See the Osprey Hunt output for details.",
   );
 }
@@ -156,23 +156,34 @@ function reportSuccess(
   }
 }
 
+let huntChannel: OutputChannel | undefined;
+
 /** Runs `osprey hunt` on the active file and shows what KLEE found. */
 export function huntCurrentFile(compilerCommand: string, collection: DiagnosticCollection) {
   withSavedOspreyDocument("hunt", (document) => {
-    const channel = window.createOutputChannel("Osprey Hunt");
+    const channel = (huntChannel ??= window.createOutputChannel("Osprey Hunt"));
     channel.show(true);
     const maxTime = workspace.getConfiguration("osprey").get<number>("hunt.maxTime") ?? 60;
     channel.appendLine(`Hunting ${document.fileName} with KLEE for up to ${maxTime}s...`);
     const args = ["hunt", document.fileName, "--json", "--quiet", "--max-time", String(maxTime)];
     window.withProgress(
-      { location: ProgressLocation.Notification, title: `Osprey Hunt: exploring ${path.basename(document.fileName)} with KLEE` },
-      () =>
+      {
+        location: ProgressLocation.Notification,
+        title: `Osprey Hunt: exploring ${path.basename(document.fileName)} with KLEE`,
+        cancellable: true,
+      },
+      (_progress, token) =>
         new Promise<void>((resolve) => {
           const child = execFile(
             compilerCommand,
             args,
             { cwd: path.dirname(document.fileName), maxBuffer: 64 * 1024 * 1024 },
             (error: any, stdout: string, stderr: string) => {
+              if (token.isCancellationRequested) {
+                channel.appendLine("=== HUNT CANCELLED ===");
+                resolve();
+                return;
+              }
               const report = parseHuntReport(stdout);
               if (stderr) {
                 channel.appendLine(stderr.trim());
@@ -185,6 +196,9 @@ export function huntCurrentFile(compilerCommand: string, collection: DiagnosticC
               resolve();
             },
           );
+          token.onCancellationRequested(() => {
+            child.kill();
+          });
           child.stdin?.end();
         }),
     );

@@ -217,7 +217,7 @@ export function suiteLabel(root: string): string {
   return readManifest(manifestText(root)).projectName ?? path.basename(root);
 }
 
-const SOURCE_GLOB = "**/*.{osp,ospml,py}";
+const SOURCE_GLOB = "**/*.{osp,ospml,py,ts,dart}";
 const GENERATED_GLOB = "{**/node_modules/**,**/.osprey/**,**/target/**}";
 
 /** Files found without running anything, for an untrusted workspace. */
