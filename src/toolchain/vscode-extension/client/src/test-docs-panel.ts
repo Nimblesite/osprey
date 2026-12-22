@@ -69,20 +69,17 @@ export function resolveTargetId(
 
 /** The message shown when no case could be resolved from the invocation. */
 export const NO_TEST_MESSAGE =
-  "No Osprey test case here. Put the cursor on a `test(...)` call, or run this from the Testing view.";
+  "No Osprey test case here. Put the cursor on a test, or run this from the Testing view.";
 
 /** Renders Markdown; injectable so tests observe the content without a webview. */
 export type MarkdownPresenter = (markdown: string, title: string) => void;
 
-/** The default presenter: an untitled Markdown document, previewed beside. */
+/** The default presenter: the rendered Markdown, beside the editor. */
 export const previewMarkdown: MarkdownPresenter = (markdown, _title) => {
   void vscode.workspace
     .openTextDocument({ content: markdown, language: "markdown" })
     .then((doc) =>
-      vscode.window.showTextDocument(doc, {
-        preview: true,
-        viewColumn: vscode.ViewColumn.Beside,
-      }),
+      vscode.commands.executeCommand("markdown.showPreviewToSide", doc.uri),
     );
 };
 

@@ -20,6 +20,7 @@ import { testDocMarkdown } from "../../client/src/test-explorer-docs";
 import {
   NO_TEST_MESSAGE,
   SHOW_TEST_DOCS_COMMAND,
+  previewMarkdown,
   resolveTargetId,
   showTestDocumentation,
 } from "../../client/src/test-docs-panel";
@@ -402,6 +403,18 @@ suite("Osprey test documentation and profiling", () => {
       );
       assert.strictEqual(markdown, undefined);
       assert.deepStrictEqual(notices, [NO_TEST_MESSAGE]);
+    });
+
+    test("the documentation opens rendered, never as Markdown source", async () => {
+      const previews = () => vscode.window.tabGroups.all
+        .flatMap((group) => group.tabs)
+        .filter((tab) => tab.input instanceof vscode.TabInputWebview && tab.input.viewType.includes("markdown.preview"));
+      const before = previews().length;
+      previewMarkdown("### documented case\n\nAdds *two* numbers.", "documented case");
+      await waitFor(() => previews().length, (count) => count > before, 30_000, "the rendered documentation");
+      const source = vscode.window.visibleTextEditors.filter((editor) => editor.document.getText().includes("Adds *two* numbers."));
+      assert.deepStrictEqual(source, [], "the raw Markdown is not on screen");
+      await vscode.window.tabGroups.close(previews());
     });
 
     test("resolveTargetId picks the nearest case at or above the cursor", async function () {

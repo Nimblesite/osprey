@@ -357,7 +357,8 @@ function disclosure(node: Record<string, unknown>, ctx: Context): string {
 
 function alert(node: Record<string, unknown>, ctx: Context): string {
   if (!flag(node, "visible")) return "";
-  return `<div class="osp-alert" role="alert"${control(ctx, node, "null", null)}><span class="osp-alert-icon">${symbol("warning", ctx)}</span><div><strong>${escapeHtml(text(node, "title"))}</strong><p>${escapeHtml(text(node, "message"))}</p></div></div>`;
+  const dismiss = eventAttrs(node) === "" ? "" : `<button type="button" class="osp-alert-dismiss" aria-label="Dismiss"${control(ctx, node, "null", null)}>${symbol("dismiss", ctx)}</button>`;
+  return `<div class="osp-alert" role="alert"><span class="osp-alert-icon">${symbol("warning", ctx)}</span><div><strong>${escapeHtml(text(node, "title"))}</strong><p>${escapeHtml(text(node, "message"))}</p></div>${dismiss}</div>`;
 }
 
 function dialog(node: Record<string, unknown>, ctx: Context): string {

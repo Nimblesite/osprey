@@ -333,6 +333,11 @@ suite("package workspace component renderer", () => {
     assert.ok(picked.includes('<option value="a">A</option><option value="b" selected>B</option>'), picked);
     const alert = draw({ kind: "alert", visible: true, title: "Careful", message: "<now>", event: 10 });
     assert.ok(alert.includes('role="alert"') && alert.includes("<strong>Careful</strong><p>&lt;now&gt;</p>"), alert);
+    assert.ok(/<button type="button" class="osp-alert-dismiss" aria-label="Dismiss" data-event-ordinal="10"/.test(alert), `the keyboard can dismiss a notice: ${alert}`);
+    assert.ok(alert.includes("codicon-close"), `with the real close icon: ${alert}`);
+    assert.ok(!alert.replace(/<button[^>]*>/, "").includes("data-event-ordinal"), `one control sends the event, once: ${alert}`);
+    const fixed = draw({ kind: "alert", visible: true, title: "Careful", message: "stay" });
+    assert.ok(fixed.includes('role="alert"') && !fixed.includes("<button"), `a notice nobody can dismiss offers no button: ${fixed}`);
     const waiting = renderWorkspace({ regions: new Map() });
     assert.ok(waiting.includes('<div class="osp-loading"><span class="osp-spinner" aria-hidden="true"></span><p>Loading your packages…</p></div>'), waiting);
     assert.ok(!waiting.includes("osp-root"), waiting);

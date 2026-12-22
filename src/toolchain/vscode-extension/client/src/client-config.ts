@@ -83,7 +83,7 @@ export function resolveServerCommand(
       const fallback = resolveBundledCompiler(context) ?? "osprey";
       warn(
         `osprey.server.compilerPath "${userPath}" does not exist; ` +
-          `falling back to "${fallback}". Run \`make build\` to produce it.`,
+          `falling back to "${fallback}". Correct the path in Settings, or clear it to use the compiler that comes with the extension.`,
       );
       return fallback;
     }
