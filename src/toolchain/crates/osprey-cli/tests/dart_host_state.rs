@@ -59,11 +59,19 @@ fn every_host_entry_sees_the_dart_state_the_entries_before_it_wrote() -> std::io
     write_file::write(&dir.join("osprey.toml"), MANIFEST);
     write_file::write(&dir.join("lib.dart"), LIBRARY);
     write_file::write(&dir.join("main.ospml"), ENTRY);
-    for memory in ["gc", "arc"] {
+    // Under `--debug` the lowering's synthetic columns must stay out of the DWARF, whose columns
+    // end at 65535: LLVM refuses the whole program otherwise. [DEBUGGER-BUILD]
+    for (memory, debug) in [
+        ("gc", ""),
+        ("arc", ""),
+        ("gc", "--debug"),
+        ("arc", "--debug"),
+    ] {
         let mut command = launcher::osprey();
         let _ = command
             .arg(&dir)
-            .args(["--run", "--quiet", &format!("--memory={memory}")]);
+            .args(["--run", "--quiet", &format!("--memory={memory}")])
+            .args((!debug.is_empty()).then_some(debug));
         runtime_output::runtime_environment(&mut command, memory);
         runtime_output::assert_run(
             &command.output()?,

@@ -1,4 +1,5 @@
 //! LLVM/DWARF identities and source metadata.
+use super::debug_scopes::debug_column;
 use super::{host_dwarf_version, metadata_escape, DebugSource, LType, Position};
 
 #[derive(Debug, Clone)]
@@ -188,11 +189,7 @@ impl DebugState {
             let _ = self.file_scopes.insert((scope, file), block);
             block
         };
-        let column = if line == 0 {
-            0
-        } else {
-            position.column.saturating_add(1)
-        };
+        let column = debug_column(line, position);
         self.dynamic.push((
             id,
             format!("!{id} = !DILocation(line: {line}, column: {column}, scope: !{scope})"),

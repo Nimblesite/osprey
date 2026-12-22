@@ -14,6 +14,7 @@ debugging.
 - Non-debug builds keep their release-oriented defaults.
 - `--debug` builds a debuggable archive for `ios`, `ios-sim` and `macos` ([IOS-TARGET-DEBUG](iOSCodegen.md#debug-archives-ios-target-debug)). Every other target rejects it and names the targets that accept it.
 - Debug metadata uses DWARF 4 on macOS and DWARF 5 elsewhere.
+- A source column past 65,535, LLVM's limit, is written as column 0 (unknown), so code that lowering writes itself never stops a debug build.
 - The compile unit uses `DW_LANG_C` as its debugger language code.
 
 Minimum emitted metadata:
