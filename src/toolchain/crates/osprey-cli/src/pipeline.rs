@@ -43,8 +43,15 @@ pub(crate) fn load_input(cli: &Cli) -> Result<CompilationInput, ExitCode> {
         return parse_alone(&cli.path, &source, flavor)
             .map(|program| CompilationInput::script(&cli.path, source, program).in_flavor(flavor));
     }
-    if let Some(suite) = CompilationInput::owned_test_suite(&cli.path) {
-        return suite.map_err(|errors| {
+    // An editor's outline of a file promises nothing about it.
+    let vouched = !matches!(cli.mode.as_str(), "--symbols" | "--source-graph" | "--ast");
+    let owned = CompilationInput::owned_test_suite(&cli.path).or_else(|| {
+        vouched
+            .then(|| CompilationInput::disciplined(&cli.path, &source))
+            .flatten()
+    });
+    if let Some(input) = owned {
+        return input.map_err(|errors| {
             print_project_errors(&errors, &cli.path);
             ExitCode::FAILURE
         });

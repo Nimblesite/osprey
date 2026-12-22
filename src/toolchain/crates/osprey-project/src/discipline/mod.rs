@@ -41,7 +41,7 @@ pub const ERROR_PREFIX: &str = "discipline-error";
 /// The discipline a source is checked by: file marker, then
 /// `[project].types`, then `hm`. Implements [TYPES-DISCIPLINE-SELECT].
 #[must_use]
-pub(crate) fn select<'a>(config: &'a ProjectConfig, source: &'a str) -> &'a str {
+pub fn select<'a>(config: &'a ProjectConfig, source: &'a str) -> &'a str {
     marker(source).or(config.types.as_deref()).unwrap_or(HM)
 }
 
@@ -194,15 +194,34 @@ fn unparsed(source: &SourceFile, error: ProjectError) -> ProjectError {
 }
 
 fn unknown(path: &Path, name: &str, source: &str) -> ProjectError {
+    let message = format!(
+        "{ERROR_PREFIX}: no dependency registers the type discipline `{name}`; \
+         add the package that declares `[discipline] name = \"{name}\"` under [dependencies]"
+    );
+    at_marker(path, source, message)
+}
+
+/// The error for a file outside every project whose header names a discipline:
+/// no manifest says which package checks it, so nothing may call it checked
+/// ([TYPES-DISCIPLINE-SELECT-LONE]). `None` when the header asks for no checker.
+#[must_use]
+pub fn unchecked(path: &Path, source: &str) -> Option<ProjectError> {
+    let name = marker(source).filter(|name| *name != HM)?;
+    let message = format!(
+        "Nothing checks the `{name}` guarantees in this file, because it is not part of a project. \
+         Add an `osprey.toml` that lists the package providing `{name}` under [dependencies], \
+         and check the project."
+    );
+    Some(at_marker(path, source, message))
+}
+
+fn at_marker(path: &Path, source: &str, message: String) -> ProjectError {
     let line = source
         .lines()
         .position(|line| marker(line).is_some())
         .map(|index| index + 1);
     ProjectError {
-        message: format!(
-            "{ERROR_PREFIX}: no dependency registers the type discipline `{name}`; \
-             add the package that declares `[discipline] name = \"{name}\"` under [dependencies]"
-        ),
+        message,
         path: Some(path.to_path_buf()),
         line,
         column: None,

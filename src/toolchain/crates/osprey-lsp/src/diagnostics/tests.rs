@@ -22,6 +22,55 @@ fn a_discarded_result_statement_is_an_error_in_each_flavor() {
     }
 }
 
+/// The editor refuses what `osprey --check` refuses: a header naming a type
+/// discipline in a file no project gives a checker. (#781)
+#[test]
+fn a_lone_file_never_ignores_its_type_discipline() {
+    for (uri, header, body) in [
+        (OSP, "// osprey: types=", "fn half(p) = p\n"),
+        ("file:///a.ospml", "// osprey: types=", "half p = p\n"),
+        (
+            "file:///a.py",
+            "# osprey: flavor=python\n# osprey: types=",
+            "def half(p: int) -> int:\n    return p\n",
+        ),
+        (
+            "file:///a.ts",
+            "// osprey: flavor=typescript\n// osprey: types=",
+            "export function half(p: number): number {\n  return p;\n}\n",
+        ),
+        (
+            "file:///a.dart",
+            "// osprey: types=",
+            "int half(int p) {\n  return p;\n}\n",
+        ),
+    ] {
+        let line = u32::try_from(header.lines().count() - 1).expect("short header");
+        for discipline in ["bounded", "nosuch"] {
+            let source = format!("{header}{discipline}\n{body}");
+            let errors: Vec<_> = compute(&source, uri, U16)
+                .into_iter()
+                .filter(|d| d.severity == Severity::Error)
+                .collect();
+            let [error] = errors.as_slice() else {
+                panic!("{uri}: expected one unchecked-discipline error: {errors:?}");
+            };
+            assert_eq!(error.range.0, line, "{uri}");
+            let expected = format!("Nothing checks the `{discipline}` guarantees in this file, because it is not part of a project.");
+            assert!(
+                error.message.starts_with(&expected),
+                "{uri}: {}",
+                error.message
+            );
+        }
+        let checked = compute(&format!("{header}hm\n{body}"), uri, U16);
+        assert!(
+            checked.iter().all(|d| d.severity != Severity::Error),
+            "{uri}: {checked:?}"
+        );
+    }
+}
+
 #[test]
 fn file_scope_result_warning_marks_the_binding_name() {
     for (uri, source, line, column) in [

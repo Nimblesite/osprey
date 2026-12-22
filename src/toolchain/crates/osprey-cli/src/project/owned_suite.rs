@@ -3,7 +3,7 @@
 
 use super::CompilationInput;
 use crate::test_discovery::is_test_file;
-use osprey_project::ProjectError;
+use osprey_project::{discipline, ProjectError};
 use std::path::{Path, PathBuf};
 
 impl CompilationInput {
@@ -22,6 +22,23 @@ impl CompilationInput {
         }
         let suite = canonical(file);
         Some(Self::load_suite(path, &root, &suite))
+    }
+
+    /// The project that lists `path`, when a type discipline checks that file, by
+    /// its header or the project's `types`: its checker runs and says what the
+    /// project check says. A file no project lists is refused. `None` when plain
+    /// type checking is all it asks for. Implements [TYPES-DISCIPLINE-SELECT-LONE].
+    pub(crate) fn disciplined(path: &str, source: &str) -> Option<Result<Self, Vec<ProjectError>>> {
+        let file = Path::new(path);
+        let owner = osprey_project::project_root(file)
+            .filter(|root| osprey_project::lists_source(root, file) != Some(false));
+        let Some(root) = owner else {
+            return discipline::unchecked(file, source).map(|error| Err(vec![error]));
+        };
+        let config = osprey_project::manifest_config(&root)
+            .unwrap_or_else(|| osprey_project::ProjectConfig::for_root(&root));
+        (discipline::select(&config, source) != discipline::HM)
+            .then(|| Self::load_project(&root.display().to_string()))
     }
 
     fn load_suite(path: &str, root: &Path, suite: &Path) -> Result<Self, Vec<ProjectError>> {

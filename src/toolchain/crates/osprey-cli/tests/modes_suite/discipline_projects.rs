@@ -141,3 +141,109 @@ fn a_checker_whose_source_roots_cannot_be_read_is_a_discipline_error_naming_its_
     }
     drop(std::fs::remove_dir_all(dir));
 }
+
+/// The same out-of-range call in each flavor. No project gives a lone file a
+/// checker, so running it would print a number its header promises to refuse.
+const LONE: [(&str, &str); 5] = [
+    ("half.osp", "// osprey: types=NAME\n\n// @bound p in 0..100\nfn half(p) = p\n\nprint(\"${half(101)}\")\n"),
+    ("half.ospml", "// osprey: types=NAME\n\n// @bound p in 0..100\nhalf p = p\n\nprint \"${half 101}\"\n"),
+    ("half.py", "# osprey: flavor=python\n# osprey: types=NAME\n\n# @bound p in 0..100\ndef half(p: int) -> int:\n    return p\n\nprint(half(101))\n"),
+    ("half.ts", "// osprey: flavor=typescript\n// osprey: types=NAME\n\n// @bound p in 0..100\nfunction half(p: number): number {\n  return p;\n}\nconsole.log(half(101.0));\n"),
+    ("half.dart", "// osprey: types=NAME\n\n// @bound p in 0..100\nint half(int p) {\n  return p;\n}\nvoid main() {\n  print(half(101));\n}\n"),
+];
+
+/// A header naming a discipline is a promise that a checker read the file. A
+/// file outside a project has none, so every mode that vouches for the program
+/// refuses it. [TYPES-DISCIPLINE-SELECT] (#781)
+#[test]
+fn a_lone_file_never_ignores_its_type_discipline() {
+    let dir = testkit::scratch_dir("discipline_lone").expect("scratch dir");
+    for (name, text) in LONE {
+        let file = dir.join(name);
+        let line = text
+            .lines()
+            .position(|l| l.contains("types="))
+            .expect("header")
+            + 1;
+        for discipline in ["bounded", "nosuch"] {
+            std::fs::write(&file, text.replace("NAME", discipline)).expect("write source");
+            for mode in ["--check", "--run", "--llvm", "--compile"] {
+                let (code, stdout, stderr) = osprey(&file, mode);
+                assert_eq!(
+                    code,
+                    Some(1),
+                    "{name} {discipline} {mode}: {stdout}{stderr}"
+                );
+                assert_eq!(
+                    stdout, "",
+                    "{name} {discipline} {mode} vouched for the file"
+                );
+                let expected = format!(
+                    "{name}:{line}: Nothing checks the `{discipline}` guarantees in this file, because it is not part of a project. \
+                     Add an `osprey.toml` that lists the package providing `{discipline}` under [dependencies], and check the project."
+                );
+                assert!(stderr.contains(&expected), "{name} {mode}: {stderr}");
+            }
+            let (code, symbols, _) = osprey(&file, "--symbols");
+            assert_eq!(code, Some(0), "{name}: an editor still reads the outline");
+            assert!(symbols.contains("half"), "{name}: {symbols}");
+        }
+        std::fs::write(&file, text.replace("NAME", "hm")).expect("write source");
+        let (code, stdout, stderr) = osprey(&file, "--run");
+        assert_eq!(code, Some(0), "{name} hm: {stderr}");
+        assert!(stdout.starts_with("101"), "{name} hm: {stdout}");
+    }
+    std::fs::remove_dir_all(&dir).expect("remove scratch dir");
+}
+
+/// One file of a project is checked by that project's disciplines, by the
+/// file's header or the manifest's `types`, in the words the project check
+/// uses. [TYPES-DISCIPLINE-SELECT] (#839)
+#[test]
+fn one_file_of_a_project_is_checked_by_its_discipline() {
+    let dir = testkit::scratch_dir("discipline_one_file").expect("scratch dir");
+    let project = dir.join("rates");
+    copy_tree(&fixture("bounded_roundtrip"), &project);
+    let checker = repo_root().join("src/osprey/packages/bounded");
+    let manifest = project.join("osprey.toml");
+    edit(
+        &manifest,
+        "../../../packages/bounded",
+        &checker.display().to_string().replace('\\', "/"),
+    );
+    let (file, main) = (
+        project.join("src/percent.ospml"),
+        project.join("src/main.ospml"),
+    );
+    let (code, _, stderr) = osprey(&file, "--check");
+    assert_eq!(code, Some(0), "an honest file still checks: {stderr}");
+    let honest = std::fs::read_to_string(&file).expect("read module");
+    let refused = "bounded/unknown: argument `total` to `scale` has no bound";
+    edit(&file, "scale (25, total)", "scale (total, 4)");
+    let (_, _, whole) = osprey(&project, "--check");
+    assert!(whole.contains(refused), "{whole}");
+    for mode in ["--check", "--run", "--llvm", "--compile"] {
+        let (code, stdout, stderr) = osprey(&file, mode);
+        assert_eq!((code, stdout.as_str()), (Some(1), ""), "{mode}: {stderr}");
+        assert_eq!(stderr, whole, "{mode} says what the project check says");
+    }
+    // The manifest selects the discipline for a file with no header.
+    edit(&file, "// osprey: types=bounded\n", "");
+    edit(&manifest, "[project]\n", "[project]\ntypes = \"bounded\"\n");
+    edit(
+        &main,
+        "namespace roundtrip\n",
+        "// osprey: types=hm\nnamespace roundtrip\n",
+    );
+    let (code, _, stderr) = osprey(&file, "--check");
+    assert_eq!(code, Some(1), "{stderr}");
+    assert!(stderr.contains(refused), "{stderr}");
+    std::fs::write(&file, honest).expect("restore module");
+    let (code, stdout, stderr) = osprey(&main, "--run");
+    assert_eq!(
+        code,
+        Some(1),
+        "a plain file still stands alone: {stdout}{stderr}"
+    );
+    std::fs::remove_dir_all(&dir).expect("remove scratch dir");
+}

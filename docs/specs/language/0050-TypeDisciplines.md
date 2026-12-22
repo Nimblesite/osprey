@@ -113,6 +113,8 @@ The marker `// osprey: types=<name>` (or `# osprey: types=<name>` in Python flav
 2. `[project].types = "<name>"` in `osprey.toml`, applied to every project source without a marker;
 3. `hm`.
 
+`[TYPES-DISCIPLINE-SELECT-LONE]` **A named discipline is never ignored.** Given one file whose discipline is not `hm`, `--check`, `--run`, `--llvm` and `--compile` load the project that lists the file, so they give the project check's verdict and run the project's entry. When no project lists the file, nothing says which package checks it, and the compiler and the language server refuse it at the header: "Nothing checks the `bounded` guarantees in this file, because it is not part of a project." Neither ever reports `ok` for a file its discipline did not check. `--symbols`, `--ast` and `--source-graph` describe such a file without judging it.
+
 A name no listed package provides is one `discipline-error` diagnostic on the marker, and the module is not checked by anything else. A marker in a file with no namespace or in a file selected as a Python source is read the same way; discipline and flavor are orthogonal, and every pair is legal.
 
 ## Seam `[TYPES-DISCIPLINE-SEAM]`
