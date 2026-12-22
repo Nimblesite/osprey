@@ -75,7 +75,7 @@ test('the cloud environment installs through the script CI runs, and only in the
   assert.doesNotMatch(setup, /GH_TOKEN|_VERSION=/, 'no secret and no second list of versions')
   const guide = readFileSync('CLOUD-SETUP.md', 'utf8')
   assert.match(guide, /-path '\*\/\.devcontainer\/setup\.sh'/)
-  for (const host of ['apt.llvm.org', '*.lean-lang.org', 'cdn.playwright.dev']) assert.ok(guide.includes(`\n${host}\n`), host)
+  assert.match(guide, /\*\*Network access:\*\* choose \*\*Full\*\*/)
   const [{ matcher, hooks: [hook] }] = JSON.parse(readFileSync('.claude/settings.json', 'utf8')).hooks.SessionStart
   assert.equal(matcher, 'startup|resume')
   assert.equal(hook.command, '[ "$CLAUDE_CODE_REMOTE" != true ] || bash "$CLAUDE_PROJECT_DIR/.devcontainer/setup.sh" >&2')
