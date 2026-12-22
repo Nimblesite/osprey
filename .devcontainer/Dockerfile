@@ -54,6 +54,10 @@ COPY --chown=vscode src/toolchain/benchmarks/proof/tools/lean-toolchain src/tool
 RUN scripts/ci/install-tools.sh all \
     && sudo rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
 
+# On an arm64 host, the libraries of the x64-only osprey-pkg client (scripts/ci/downstream.sh).
+RUN [ "$(uname -m)" != aarch64 ] || { sudo dpkg --add-architecture amd64 && bash scripts/ci/apt-update.sh \
+      && sudo apt-get install -y --no-install-recommends libssl3t64:amd64 && sudo rm -rf /var/lib/apt/lists/*; }
+
 COPY --chown=vscode Makefile ./
 COPY --chown=vscode scripts/make scripts/make
 COPY --chown=vscode src/toolchain/Makefile src/toolchain/

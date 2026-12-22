@@ -136,6 +136,21 @@ test('a check that opens windows runs under Xvfb only on a Linux host with no sc
   assert.deepEqual(displayed(find(/^make _test_rust$/), shell, 'linux', ''), shell)
 })
 
+test('the website suite gets its Flosprey fixture first, and the laid canaries run only in a throwaway checkout', () => {
+  const fixture = commands.indexOf('bash scripts/ci/fetch-flosprey.sh')
+  assert.ok(fixture >= 0 && fixture < commands.indexOf('npm test'))
+  const before = process.env.CI
+  try {
+    delete process.env.CI
+    assert.match(skipReason(find(/^make _canaries$/), 'linux'), /throwaway checkout/)
+    process.env.CI = '1'
+    assert.equal(skipReason(find(/^make _canaries$/), 'linux'), undefined)
+  } finally {
+    if (before === undefined) delete process.env.CI
+    else process.env.CI = before
+  }
+})
+
 test('the coverage gates run last, after every test that feeds them', () => {
   const gates = ['make _coverage_check_rust', 'make _coverage_check_vscode_extension', 'make _coverage_check_packages', 'make _coverage_check_c_runtime', 'make _coverage_check_ferroui']
   assert.deepEqual(commands.slice(-gates.length), gates)
