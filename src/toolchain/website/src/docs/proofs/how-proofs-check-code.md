@@ -36,6 +36,8 @@ grow (xs, x) = listAppend (xs, x)
 
 `grow` makes a **new** list that is the old list plus one item. The old list is no longer needed, so it must be freed **exactly once**, **after** the new list is made. Only the new list may still be alive when `grow` returns.
 
+{% include "proof-trace.njk" %}
+
 ## How the proof checks it, step by step
 
 ### 1. Compile the real code

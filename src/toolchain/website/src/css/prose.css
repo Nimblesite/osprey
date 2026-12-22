@@ -291,3 +291,34 @@
   font-size: 0.875rem;
   line-height: 1.5;
 }
+
+/* [MEM-OWNERSHIP-STATIC-VERIFICATION-COMPILER] Keep the selected trace below all choices. */
+.prose-proof {
+  min-width: 0; margin: 1.5rem 0; padding: 1rem; container-type: inline-size;
+  background: var(--surface-low); border: 1px solid var(--outline-variant); border-radius: var(--radius-lg);
+}
+.prose-proof legend { padding: 0 .4rem; font-weight: 600; color: var(--primary); }
+.prose-proof > div { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; }
+.prose-proof section { display: contents; }
+.prose-proof label {
+  display: flex; align-items: center; justify-content: center; min-height: 44px; cursor: pointer;
+  background: var(--surface-high); border-radius: var(--radius-sm); font-size: .9375rem;
+}
+.prose-proof input { position: absolute; opacity: 0; }
+.prose-proof label:has(:checked) { background: var(--primary-container); color: var(--on-primary); }
+.prose-proof label:has(:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+.prose-proof [role=status] { grid-column: 1 / -1; order: 1; color: var(--on-surface-variant); }
+.prose-proof section:not(:has(:checked)) [role=status] { display: none; }
+.prose-proof-path {
+  display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin: .75rem 0;
+  font: 500 .9375rem var(--font-mono); color: var(--primary);
+}
+.prose-proof-path span:not([aria-hidden]) {
+  padding: .35em .55em; background: var(--surface-lowest); border-radius: var(--radius-sm);
+}
+.prose-proof b { color: var(--primary-container); }
+.prose-proof section:not(:first-child) :is(b, .prose-proof-path span:last-child) { color: var(--error); }
+@container (width < 460px) {
+  .prose-proof > div { grid-template-columns: repeat(2, 1fr); }
+  .prose-proof-path { gap: .25rem; font-size: .875rem; }
+}

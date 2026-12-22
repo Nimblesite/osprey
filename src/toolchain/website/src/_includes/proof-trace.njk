@@ -1,0 +1,23 @@
+{# [MEM-OWNERSHIP-STATIC-VERIFICATION-COMPILER] Illustrate compiledGrow and its three negative controls. #}
+{% set cases = [
+  ["Original", ["Append", "Free", "Return"], "Only the new list remains. It holds the original items followed by the new item."],
+  ["Leak", ["Append", "Return"], "Both lists remain when the function returns. The old list still takes up memory."],
+  ["Double free", ["Append", "Free", "Free"], "The second free tries to release a list that was already freed."],
+  ["Early free", ["Free", "Append"], "Append cannot read the old list because the first step freed it."]
+] %}
+<fieldset class="prose-proof">
+  <legend>How grow handles memory</legend>
+  <div>
+  {% for name, steps, reason in cases -%}
+    <section>
+      <label><input type="radio" name="grow" {% if loop.first %}checked{% endif %}>{{ name }}</label>
+      <div role="status">
+        <div class="prose-proof-path">
+          {% for step in steps %}<span>{{ step }}</span>{% if not loop.last %}<span aria-hidden="true">→</span>{% endif %}{% endfor %}
+        </div>
+        <b>{{ "Proved" if loop.first else "Rejected" }}</b> · {{ reason }}
+      </div>
+    </section>
+  {%- endfor %}
+  </div>
+</fieldset>

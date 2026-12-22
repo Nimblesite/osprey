@@ -623,17 +623,26 @@ test("Compare the compiled list proof with each broken instruction order @safari
     const result = trace.getByRole("status");
     await expect(result).toContainText("Only the new list remains");
     await trace.getByRole("radio", { name: "Original" }).focus();
+    const rows = await trace.locator("label").evaluateAll(nodes => nodes.map(node => node.offsetTop));
+    expect(new Set(rows).size).toBeLessThanOrEqual(2);
     for (const [name, reason] of [
       ["Leak", "Both lists remain"],
       ["Double free", "already freed"],
       ["Early free", "cannot read"],
-      ["Original", "Only the new list remains"],
     ]) {
       await page.keyboard.press("ArrowRight");
       await expect(trace.getByRole("radio", { name })).toBeChecked();
       await expect(result).toContainText(reason);
-      await expect(result).toContainText(name === "Original" ? "Proved" : "Rejected");
+      await expect(result).toContainText("Rejected");
       expect(await trace.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth)).toBe(true);
     }
+    for (const name of ["Double free", "Leak", "Original"]) {
+      await page.keyboard.press("ArrowLeft");
+      await expect(trace.getByRole("radio", { name })).toBeChecked();
+    }
+    await expect(result).toContainText("Proved");
+    await expect(result).toContainText("Only the new list remains");
+    await trace.locator("label").filter({ hasText: "Early free" }).click();
+    await expect(result).toContainText("cannot read");
   }
 });
