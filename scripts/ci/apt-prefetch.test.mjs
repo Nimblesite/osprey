@@ -11,7 +11,7 @@ import { test } from 'node:test'
 const body = Buffer.alloc(1 << 20, 'deb')
 const program = (path, text) => { writeFileSync(path, `#!/usr/bin/env bash\n${text}\n`); chmodSync(path, 0o755) }
 
-test('a crawling download is dropped and fetched again into the folder the install reads', { timeout: 90_000 }, async () => {
+test('a crawling download is dropped and fetched again into the folder the install reads', { timeout: 60_000 }, async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'apt-prefetch-'))
   const [bin, archives] = [join(root, 'bin'), join(root, 'archives')]
   mkdirSync(bin)
@@ -31,7 +31,9 @@ test('a crawling download is dropped and fetched again into the folder the insta
     program(join(bin, 'apt-get'), `[ "$*" = "--print-uris -qq install -y --flag slow fast" ] || exit 9\ncat <<'URIS'\n${uri('slow')}\n${uri('fast')}\nURIS`)
     program(join(bin, 'sudo'), '[ "$1 $2" = "mv -t" ] || exit 9\nto=$3; shift 3; mv "$@" "$to"')
     const run = spawn('bash', ['scripts/ci/apt-prefetch.sh', '--flag', 'slow', 'fast'],
-      { env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, APT_ARCHIVES: archives } })
+      { detached: true, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, APT_ARCHIVES: archives } })
+    // A download that hangs fails here, with its output, rather than outliving the test and stalling the job.
+    t.signal.addEventListener('abort', () => { if (run.exitCode === null) process.kill(-run.pid) })
     let output = ''
     for (const stream of [run.stdout, run.stderr]) stream.on('data', (chunk) => { output += chunk })
     assert.equal(await new Promise((done) => run.on('close', done)), 0, output)
