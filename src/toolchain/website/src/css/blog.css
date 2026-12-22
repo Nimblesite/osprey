@@ -19,7 +19,7 @@
   border-radius: var(--radius);
 }
 .blog-posts .card-content { display: flex; flex-direction: column; flex: 1; padding: var(--space-6); }
-/* Header image (placeholder until the generated PNG slots in at the same path). */
+/* Keep each cover at a consistent ratio as images load. */
 .card-media { display: block; aspect-ratio: 16 / 9; overflow: hidden; background: var(--surface-low); }
 .card-media picture { display: block; width: 100%; height: 100%; }
 .card-media img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform var(--transition); }
@@ -48,6 +48,7 @@
   border-left: 1px solid rgba(255, 255, 255, 0.05);
 }
 .blog-posts .card:first-child .card-title { font-size: var(--fs-h2); }
+.blog-posts .card:first-child .card-content:only-child { grid-column: 1 / -1; }
 .blog-posts .card:first-child .card-excerpt {
   font-size: var(--fs-body-lg);
   max-width: 60ch;
@@ -67,7 +68,7 @@
 .card-title { font-size: var(--fs-h3); line-height: var(--lh-tight); margin: 0 0 var(--space-3); }
 .card-title a { color: var(--on-surface); transition: color var(--transition-fast); }
 .card-title a:hover { color: var(--primary-container); }
-.card-excerpt {
+.card .card-excerpt {
   color: var(--on-surface-variant);
   margin: 0 0 var(--space-5);
   display: -webkit-box;

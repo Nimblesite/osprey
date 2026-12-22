@@ -23,7 +23,14 @@ pub(crate) fn source(
     scope: &ios_abi::ExportScope,
 ) -> Result<(String, String), String> {
     // AAPCS64 leaves bool extension to the callee; x86-64 requires zeroext.
-    ios_abi::source(program, path, target, target.zero_extends_bool(), scope)
+    ios_abi::source(
+        program,
+        path,
+        target,
+        target.zero_extends_bool(),
+        scope,
+        None,
+    )
 }
 
 /// Bundle generated PIC code and the matching runtime. [ANDROID-TARGET-LINK]

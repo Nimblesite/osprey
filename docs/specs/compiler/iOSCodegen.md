@@ -23,7 +23,23 @@ osprey app.osp --compile --target=ios -o libApp.a --memory=arc
 osprey app.osp --compile --target=ios-sim -o libApp.a --memory=arc
 ```
 
-Compilation emits the requested `.a` and a sibling `.h`. Other output extensions are rejected. `--run` is rejected because the result needs an iOS host. ARC is the default memory backend; `--memory=arc` selects it explicitly. Tracing GC is unsupported for these hosted archives and is rejected before toolchain work. Compile-time ownership selects the ownership archive. Native debugger and profiler flags are rejected for these targets. These option restrictions also apply to `--check` and `--llvm`. `--llvm` emits the host-compatible LLVM representation after the same target legality checks; it cannot bypass those checks.
+Compilation emits the requested `.a` and a sibling `.h`. Other output extensions are rejected. `--run` is rejected because the result needs an iOS host. ARC is the default memory backend; `--memory=arc` selects it explicitly. Tracing GC is unsupported for these hosted archives and is rejected before toolchain work. Compile-time ownership selects the ownership archive. Debugger flags build a debuggable archive ([IOS-TARGET-DEBUG](#debug-archives-ios-target-debug)); profiler flags are rejected for these targets. These option restrictions also apply to `--check` and `--llvm`. `--llvm` emits the host-compatible LLVM representation after the same target legality checks; it cannot bypass those checks.
+
+## Debug archives [IOS-TARGET-DEBUG]
+
+```sh
+osprey app.osp --debug --compile --target=macos -o libApp.a
+```
+
+`--debug` and every modifier in [DEBUGGER-BUILD-OPTIONS](DebugArtifacts.md#native-build-controls-debugger-build-options) mean the same for `ios`, `ios-sim` and `macos` as for a native build:
+
+- The application object is compiled with `-g -fno-omit-frame-pointer` at `-O0`. `OSPREY_DEBUG_OPT` overrides the level, and `--debug-opt=none` overrides that variable.
+- The archive's object holds the DWARF: every Osprey function under its source name, its parameters and bindings, and the file and line of each statement. LLDB stops at a source line inside a host that links the archive and prints those values. The host's own `dsymutil` or Xcode build collects them into its `.dSYM`, so the compiler writes none.
+- `--debug-info=none` keeps the debug optimization level and frame pointers and leaves the metadata out.
+- `--debug-out <path>` names the archive, and `--debug-preserve-ir` writes the exact IR to `<archive>.ll`. `--debug-preserve-symbols` asks for what the archive already keeps.
+- The C header, exported symbols and program results are the same as without `--debug`. A build without a debugger flag keeps `-O2` and has no debug metadata.
+
+`apple_debug_archives_*` in `mobile_build/apple_debug.rs` check the compiler invocation and metadata for each slice in both flavors. `scripts/mobile/test-macos.sh` stops LLDB at a source line in a C host that links a debug archive.
 
 ## Compile and link [IOS-TARGET-LINK]
 

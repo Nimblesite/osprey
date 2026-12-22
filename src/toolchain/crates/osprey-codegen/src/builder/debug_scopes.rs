@@ -3,17 +3,27 @@ use super::{Codegen, DebugState};
 use crate::error::{CodegenError, Result};
 use osprey_ast::Position;
 
+/// The last column LLVM's metadata can hold.
+const MAX_COLUMN: u32 = 65_535;
+
+/// The 1-based column a debugger shows; 0, which means unknown, for a line with no source and for
+/// a column past the limit, such as the ones lowering gives code it writes itself.
+pub(super) fn debug_column(line: u32, position: Position) -> u32 {
+    let column = position.column.saturating_add(1);
+    if line == 0 || column > MAX_COLUMN {
+        0
+    } else {
+        column
+    }
+}
+
 impl DebugState {
     pub(super) fn begin_lexical_scope(&mut self, position: Option<Position>) -> Option<usize> {
         let parent = self.current_scope?;
         let position = position.or(self.current_position)?;
         let id = self.alloc_id();
         let (file, line) = self.source_line(position.line);
-        let column = if line == 0 {
-            0
-        } else {
-            position.column.saturating_add(1)
-        };
+        let column = debug_column(line, position);
         self.dynamic.push((id, format!(
             "!{id} = distinct !DILexicalBlock(scope: !{parent}, file: !{file}, line: {line}, column: {column})"
         )));

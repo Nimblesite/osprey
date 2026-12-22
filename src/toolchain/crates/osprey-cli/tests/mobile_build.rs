@@ -8,6 +8,9 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+#[path = "mobile_build/apple_debug.rs"]
+mod apple_debug;
+
 const TOOL: &str = r#"#!/bin/sh
 set -eu
 name=${0##*/}

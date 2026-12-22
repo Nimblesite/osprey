@@ -2,10 +2,13 @@
 //! Simulator and the Mac share one boundary. [IOS-TARGET] [IOS-TARGET-MACOS]
 
 use crate::ios_abi;
+use crate::native::{ir_driver_flags, sidecar, NativeOptions};
+use crate::project::CompilationInput;
 use crate::target::{Sdk, Target};
 use crate::toolchain::{fail, publish, run_tool, tool, write, Scratch};
 use crate::{find_runtime_lib, Cli};
 use osprey_ast::Program;
+use osprey_codegen::DebugSource;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
@@ -41,6 +44,13 @@ pub(crate) fn validate(cli: &Cli, target: &Target) -> Result<(), ExitCode> {
     )
 }
 
+/// The source identity a debug archive's DWARF names; `None` without `--debug`.
+/// Implements [IOS-TARGET-DEBUG].
+pub(crate) fn debug_source(cli: &Cli, input: &CompilationInput) -> Option<DebugSource> {
+    let kind = NativeOptions::from_cli(cli).kind;
+    kind.wants_debug_info().then(|| input.debug_source())
+}
+
 /// Emit the app's C ABI and LLVM implementation before any toolchain work.
 /// Implements [IOS-HOST-ABI] and [IOS-TARGET-ENTRY].
 pub(crate) fn source(
@@ -48,38 +58,59 @@ pub(crate) fn source(
     path: &str,
     target: &Target,
     scope: &ios_abi::ExportScope,
+    debug: Option<DebugSource>,
 ) -> Result<(String, String), String> {
     // Apple ARM64 zero-extends a C bool in both slices.
-    ios_abi::source(program, path, target, true, scope)
+    ios_abi::source(program, path, target, true, scope, debug)
 }
 
 /// Compile an ARM64 static archive, bundling the matching C runtime, plus its
 /// sibling C header. The Swift app supplies the executable entry and imports.
 /// Implements [IOS-TARGET-LINK].
 pub(crate) fn build(
-    path: &str,
-    program: &Program,
+    cli: &Cli,
+    input: &CompilationInput,
     out: &Path,
-    target: &Target,
     scope: &ios_abi::ExportScope,
-    memory: &str,
 ) -> Result<(), ExitCode> {
+    let (path, target, memory) = (input.debug_path(), cli.target, cli.memory.as_str());
     validate_output(out, target).map_err(|e| fail(&e))?;
-    let (ir, header) = source(program, path, target, scope).map_err(|e| fail(&e))?;
+    let debug = debug_source(cli, input);
+    let (ir, header) =
+        source(input.backend_program(), path, target, scope, debug).map_err(|e| fail(&e))?;
+    preserve_ir(cli, out, &ir)?;
     let sdk = sdk_path(target)?;
     let runtime = find_runtime_lib(&target.runtime_archive(memory))
         .ok_or_else(|| fail(&missing_runtime(target, memory)))?;
     let runtime = crate::linking::fresh_runtime(&runtime).map_err(|e| fail(&e))?;
     let scratch = Scratch::new(path, sdk_name(target))?;
-    write(&scratch.path.join("app.ll"), &ir)?;
+    let ll = scratch.path.join("app.ll");
+    write(&ll, &ir)?;
     let obj = scratch.path.join("app.o");
-    xcrun(
-        target,
-        &compile_args(&scratch.path.join("app.ll"), &obj, &sdk, target),
-    )?;
+    let policy = build_policy(cli, &ll);
+    xcrun(target, &compile_args(&ll, &obj, &sdk, target, &policy))?;
     let archive = scratch.path.join("app.a");
     xcrun(target, &archive_args(&obj, &runtime, &archive))?;
     publish(&archive, out, &header)
+}
+
+/// `--debug-preserve-ir` keeps the exact IR beside the archive, before clang can fail.
+fn preserve_ir(cli: &Cli, out: &Path, ir: &str) -> Result<(), ExitCode> {
+    if !cli.debug_options.preserve_ir {
+        return Ok(());
+    }
+    crate::toolchain::create_parent(out)?;
+    write(&sidecar(out, ".ll"), ir)
+}
+
+/// A debug archive takes the native debug policy; any other build is `-O2`.
+/// Implements [IOS-TARGET-DEBUG].
+fn build_policy(cli: &Cli, ll: &Path) -> Vec<String> {
+    if cli.debug {
+        ir_driver_flags(ll, NativeOptions::from_cli(cli))
+    } else {
+        vec!["-O2".into()]
+    }
 }
 
 fn validate_output(out: &Path, target: &Target) -> Result<(), String> {
@@ -113,15 +144,20 @@ fn xcrun(target: &Target, args: &[String]) -> Result<(), ExitCode> {
     run_tool(&tool("OSPREY_XCRUN", "xcrun"), &invocation, TOOLCHAIN_HINT)
 }
 
-fn compile_args(ll: &Path, obj: &Path, sdk: &Path, target: &Target) -> Vec<String> {
+fn compile_args(
+    ll: &Path,
+    obj: &Path,
+    sdk: &Path,
+    target: &Target,
+    policy: &[String],
+) -> Vec<String> {
     let flags = [
         "clang".to_string(),
         format!("--target={}", target.platform.triple),
         "-isysroot".into(),
         sdk.display().to_string(),
-        "-O2".into(),
     ];
-    crate::desktop::object_argv(&flags, ll, obj)
+    crate::desktop::object_argv(&[&flags, policy].concat(), ll, obj)
 }
 
 fn archive_args(obj: &Path, runtime: &str, out: &Path) -> Vec<String> {

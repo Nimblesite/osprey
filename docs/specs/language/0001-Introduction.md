@@ -12,6 +12,10 @@ Osprey is a statically typed functional language built around algebraic effects.
 - Checked operation requirements and explicit value/control operation modes. The [effects contract](0017-AlgebraicEffects.md) defines scoped rows and continuation semantics; [the effects plan](../../plans/safety/algebraic-effects-and-structured-concurrency.md) distinguishes current support from unfinished requirements.
 - `Result<T, E>` values for structured failures.
 
+## Guarantees you can define yourself
+
+Other languages with verified guarantees build one contract syntax and one proof system into the language. In Osprey a guarantee system is a package: it brings its own notation, rules and checker, one package serves every flavor, and the editor supports it with IntelliSense. Use Osprey's, or write your own without changing the language. Contract: [TYPES-DISCIPLINE-PLUGGABLE](0050-TypeDisciplines.md#guarantees-are-pluggable-never-baked-in-types-discipline-pluggable).
+
 ## Failure safety — [FAILURE-EXPLICIT]
 
 Every failure appears in the static type as `Result<T, E>` or as a typed abort in the effect row. See [`Result`](0004-TypeSystem.md#resultt-e--err-result).

@@ -44,7 +44,7 @@ pub(crate) fn source(
     scope: &ios_abi::ExportScope,
 ) -> Result<(String, HostAbi), String> {
     let extend_bool = !cfg!(all(target_os = "linux", target_arch = "aarch64"));
-    let (ir, abi) = ios_abi::source_with_abi(program, path, target, extend_bool, scope)?;
+    let (ir, abi) = ios_abi::source_with_abi(program, path, target, extend_bool, scope, None)?;
     validate_boundary(&abi, &ir)?;
     Ok((ir, abi))
 }

@@ -18,4 +18,5 @@ xcrun --sdk macosx clang -target arm64-apple-macos12.0 \
 printf 'Mobile C ABI passed\n' >"$scratch/abi.expected"
 diff -u "$scratch/abi.expected" "$scratch/abi.stdout"
 OSPREY_BIN="$compiler" python3 scripts/mobile/test-mobile-tools.py --counter-host
+OSPREY_BIN="$compiler" bash scripts/mobile/test-macos-debug.sh
 echo "==> macOS scalar imports/exports and global lifetime passed"

@@ -1336,14 +1336,17 @@ impl EntryHandlers {
             let declare = calls_runner(program) && declared.insert(label(program));
             let wrap = *entry && self.wraps_main && !self.runners.is_empty();
             if declare || wrap {
+                let entry = *entry;
                 in_home(&mut program.statements, &|home| {
-                    self.prepare(home, declare, wrap);
+                    self.prepare(home, declare, wrap, entry);
                 });
             }
         }
     }
 
-    fn prepare(&self, home: &mut Vec<Stmt>, declare: bool, wrap: bool) {
+    /// Wraps the entry's `main` (`wrap`) and declares `dartRun` (`declare`); an entry's `dartRun`
+    /// keeps every Dart cell between calls ([FLAVOR-DART-KEPT-CELLS]).
+    fn prepare(&self, home: &mut Vec<Stmt>, declare: bool, wrap: bool, entry: bool) {
         let main = home.iter_mut().find_map(|stmt| match stmt {
             Stmt::Function { name, body, .. } if wrap && name == "main" => Some(body),
             _ => None,
@@ -1367,12 +1370,15 @@ impl EntryHandlers {
         }
         home.extend(helpers);
         if declare {
-            let mut body = positional_call("work", Vec::new());
-            wrap_in_runners(&mut body, runners.iter(), None);
             let pos = Position {
                 line: 1,
                 column: 219_999,
             };
+            let kept = if entry { self.runners.as_slice() } else { &[] };
+            let mut body = super::kept_cells::loaded_work(kept, pos);
+            wrap_in_runners(&mut body, runners.iter(), None);
+            let body = super::kept_cells::keeping(kept, body, pos);
+            drop(home.splice(0..0, super::kept_cells::entry_decls(kept, pos)));
             home.push(runner_fn(Self::RUNNER.to_owned(), body, pos));
         }
         let imports = self.runners.iter().filter_map(|(import, _)| import.clone());

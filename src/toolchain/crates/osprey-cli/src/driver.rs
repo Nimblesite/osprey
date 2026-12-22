@@ -195,14 +195,14 @@ impl Driver for Apple {
     }
 
     fn text(&self, cli: &Cli, input: &CompilationInput) -> Result<String, String> {
-        target_ir(cli, input, ios::source)
+        let (program, path) = (input.backend_program(), input.debug_path());
+        let debug = ios::debug_source(cli, input);
+        ios::source(program, path, cli.target, &scope(cli, input), debug).map(|(ir, _)| ir)
     }
 
     fn build(&self, cli: &Cli, input: &CompilationInput, out: &Path) -> Result<(), ExitCode> {
         self.options(cli)?;
-        let (program, path) = (input.backend_program(), input.debug_path());
-        let scope = scope(cli, input);
-        ios::build(path, program, out, cli.target, &scope, &cli.memory)
+        ios::build(cli, input, out, &scope(cli, input))
     }
 
     fn run(&self, cli: &Cli, _: &CompilationInput) -> ExitCode {

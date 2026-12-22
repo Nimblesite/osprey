@@ -7,6 +7,7 @@
 
 use crate::target::Target;
 use osprey_ast::{Program, Stmt};
+use osprey_codegen::DebugSource;
 use osprey_types::numeric::Numeric;
 use osprey_types::{names, ProgramTypes, Type};
 use std::collections::BTreeSet;
@@ -415,8 +416,9 @@ pub(crate) fn source(
     target: &Target,
     extend_bool: bool,
     scope: &ExportScope,
+    debug: Option<DebugSource>,
 ) -> Result<(String, String), String> {
-    let (ir, abi) = source_with_abi(program, path, target, extend_bool, scope)?;
+    let (ir, abi) = source_with_abi(program, path, target, extend_bool, scope, debug)?;
     Ok((ir, header_for_target(&abi, path, target)))
 }
 
@@ -427,13 +429,14 @@ pub(crate) fn source_with_abi(
     target: &Target,
     extend_bool: bool,
     scope: &ExportScope,
+    debug: Option<DebugSource>,
 ) -> Result<(String, HostAbi), String> {
     // Entry-only programs have no later host calls needing globals. [IOS-TARGET-ENTRY]
     let (ir, abi) = checked_abi(program, path, target, scope, |program| {
         if matches!(scope, ExportScope::EntryOnly) {
-            osprey_codegen::compile_host_program(program)
+            osprey_codegen::compile_host_program(program, debug)
         } else {
-            osprey_codegen::compile_library(program)
+            osprey_codegen::compile_library(program, debug)
         }
     })?;
     let adapted = if extend_bool {

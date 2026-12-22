@@ -16,6 +16,7 @@ fn slices_choose_distinct_sdk_triple_and_runtime() {
             Path::new("p.o"),
             Path::new("/sdk path"),
             target,
+            &["-O2".to_string()],
         );
         assert!(args.contains(&format!("--target={}", target.platform.triple)));
         assert!(args.contains(&"/sdk path".to_string()));
@@ -48,7 +49,7 @@ fn archive_contains_program_and_matching_runtime_without_an_executable_entry() {
 
 #[test]
 fn rejects_unsupported_build_options_before_toolchain_work() {
-    for option in ["--memory=gc", "--debug", "--profile", "--run"] {
+    for option in ["--memory=gc", "--profile", "--run"] {
         for target in targets() {
             let args =
                 ["app.osp", &format!("--target={}", target.name), option].map(str::to_string);
@@ -61,16 +62,14 @@ fn rejects_unsupported_build_options_before_toolchain_work() {
             assert!(rejected, "{option} {}", target.name);
         }
     }
-    for target in targets() {
-        let args = [
-            "app.osp",
-            &format!("--target={}", target.name),
-            "--compile",
-            "--memory=arc",
-        ]
-        .map(str::to_string);
-        let cli = crate::parse_args(&args).expect("valid arguments");
-        assert!(validate(&cli, target).is_ok(), "{}", target.name);
+    // [IOS-TARGET-DEBUG] A debugger flag is honoured, not refused.
+    for option in ["--memory=arc", "--debug", "--debug-info=none"] {
+        for target in targets() {
+            let name = format!("--target={}", target.name);
+            let args = ["app.osp", &name, "--compile", option].map(str::to_string);
+            let cli = crate::parse_args(&args).expect("valid arguments");
+            assert!(validate(&cli, target).is_ok(), "{option} {}", target.name);
+        }
     }
 }
 
@@ -114,6 +113,7 @@ fn app_globals_remain_initialized_after_the_host_calls_entry() {
         "globals.osp",
         row("ios"),
         &ExportScope::EntrySource(None),
+        None,
     )
     .expect("library source");
     crate::testkit::shows(&header, &["osprey_greet(void)"]);
@@ -139,6 +139,7 @@ fn each_slice_names_itself_in_its_header_and_diagnostics() {
             "app.osp",
             target,
             &ExportScope::EntrySource(None),
+            None,
         )
         .expect("abi");
         assert!(
@@ -157,6 +158,7 @@ fn each_slice_names_itself_in_its_header_and_diagnostics() {
             "app.osp",
             target,
             &ExportScope::EntrySource(None),
+            None,
         )
         .expect_err("aggregate extern");
         assert!(
@@ -193,6 +195,7 @@ fn mac_and_iphone_slices_share_one_boundary() {
         "app.osp",
         row("ios"),
         &ExportScope::EntrySource(None),
+        None,
     )
     .expect("ios abi");
     let (mac_ir, mac_header) = source(
@@ -200,6 +203,7 @@ fn mac_and_iphone_slices_share_one_boundary() {
         "app.osp",
         row("macos"),
         &ExportScope::EntrySource(None),
+        None,
     )
     .expect("macos abi");
     assert_eq!(mac_ir, ios_ir);
