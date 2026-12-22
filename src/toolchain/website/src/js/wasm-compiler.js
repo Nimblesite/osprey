@@ -21,6 +21,7 @@ const state = {
   buffers: Object.fromEntries(FLAVOR_KEYS.map((key) => [key, FLAVORS[key].presets[0].code])),
   projects: Object.fromEntries(FLAVOR_KEYS.map((key) => [key, null])),
   busy: false,
+  loading: null, // the example now downloading: a promise of whether it arrived and is shown
 };
 
 // A shared link opens the playground on its flavor and source: /playground/#<flavor>/<encoded source>.
@@ -170,18 +171,29 @@ function applyProjectBundle(raw, preferredEntry, label) {
   setBanner("ok", `Loaded ${label || "project bundle"} (${project.files.length} files, editing ${project.entryPath}). Press Run to compile.`);
 }
 
-// The text at `url`, or null with the failure shown.
+// Downloads an example. The result shows it, or why it did not load, and says whether there is a program to run.
 async function fetchPreset(preset, url) {
+  const failed = (...shown) => () => { showFailure(...shown); return false; };
   try {
     const res = await fetch(url);
-    if (res.ok) return res;
-    const note = `${preset.label} is not available on this site (HTTP ${res.status}). Use Open project… to load it from a file.`;
-    showFailure(note, "preset absent", `${preset.label} is not available here. Use Open project… to load it from a file.`, false);
+    if (!res.ok) {
+      const note = `${preset.label} is not available on this site (HTTP ${res.status}). Use Open project… to load it from a file.`;
+      return failed(note, "preset absent", `${preset.label} is not available here. Use Open project… to load it from a file.`, false);
+    }
+    const content = preset.bundleUrl ? await res.json() : await res.text();
+    return () => {
+      if (preset.bundleUrl) applyProjectBundle(content, preset.entryPath, preset.description || preset.label);
+      else {
+        showSource(content);
+        setMetrics("ok", "ready");
+        setBanner("ok", `Loaded ${preset.label}. Press Run.`);
+      }
+      return true;
+    };
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
-    showFailure(`Could not load ${preset.label}: ${msg}`, "preset error", `Could not load ${preset.label}.`);
+    return failed(`Could not load ${preset.label}: ${msg}`, "preset error", `Could not load ${preset.label}.`);
   }
-  return null;
 }
 
 function showSource(code, project = null) {
@@ -192,13 +204,37 @@ function showSource(code, project = null) {
   syncHighlight();
 }
 
-async function loadPreset(preset) {
+// Whatever the reader does next replaces a download still under way, so it cannot overwrite their choice.
+function cancelLoading() {
+  if (!state.loading) return;
+  state.loading = null;
+  setMetrics("ok", "ready");
+  setBanner("ok", "Press Run.");
+}
+
+function loadPreset(preset) {
+  cancelLoading();
   const url = preset.bundleUrl ?? preset.sourceUrl;
   if (!url) return showSource(preset.code, preset.project ?? null);
-  const res = await fetchPreset(preset, url);
-  if (!res) return;
-  if (preset.bundleUrl) applyProjectBundle(await res.json(), preset.entryPath, preset.description || preset.label);
-  else showSource(await res.text());
+  setMetrics("", "loading…");
+  setBanner("", `Loading ${preset.label}…`);
+  const loading = fetchPreset(preset, url).then((show) => {
+    if (state.loading !== loading) return false;
+    state.loading = null;
+    return show();
+  });
+  state.loading = loading;
+}
+
+// Run belongs to the example the reader picked, so it waits for that download.
+async function exampleArrived() {
+  if (!state.loading) return true;
+  setBusy(true);
+  try {
+    return await state.loading;
+  } finally {
+    setBusy(false);
+  }
 }
 
 function renderPresets() {
@@ -216,6 +252,7 @@ function renderPresets() {
 
 function selectFlavor(nextFlavor) {
   if (!Object.hasOwn(FLAVORS, nextFlavor)) return;
+  cancelLoading();
   state.buffers[state.flavor] = $("source-code").value;
   state.flavor = nextFlavor;
   for (const key of FLAVOR_KEYS) {
@@ -280,7 +317,7 @@ async function handleRunResult(result, filename) {
 }
 
 async function execute(action) {
-  if (state.busy) return;
+  if (state.busy || !(await exampleArrived())) return;
   const activeProject = state.projects[state.flavor];
   const filename = activeProject?.entryPath ?? FLAVORS[state.flavor].filename;
   const source = $("source-code").value;
@@ -332,6 +369,7 @@ async function boot() {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
+    cancelLoading();
     try {
       applyProjectBundle(JSON.parse(await file.text()), null, file.name);
     } catch (error) {
@@ -340,6 +378,7 @@ async function boot() {
     }
   });
   $("btn-reset").addEventListener("click", () => {
+    cancelLoading();
     runtime.stopGuest("Reset to starter example.");
     const initial = FLAVORS[state.flavor].presets[0].code;
     state.projects[state.flavor] = null;
@@ -354,6 +393,7 @@ async function boot() {
   const editor = $("source-code");
   const mirror = $("source-hl").parentElement;
   editor.addEventListener("input", () => {
+    cancelLoading();
     state.buffers[state.flavor] = editor.value;
     syncHighlight();
   });

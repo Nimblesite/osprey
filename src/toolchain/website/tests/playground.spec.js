@@ -143,3 +143,63 @@ test("a compiler that cannot load says so where the output would be, and the key
   await page.keyboard.press("Tab");
   await expect(page.locator("#btn-reset")).toBeFocused();
 });
+
+/** Holds every download of the "Test with fakes" example until the returned function is called. */
+async function holdInstallExample(page, finish = (route) => route.continue()) {
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await page.route(/\/install[^/]*\.ospml/, async (route) => { await held; await finish(route); });
+  return release;
+}
+
+const installExample = (page) => page.locator("#presets").getByRole("button", { name: "Test with fakes" });
+
+test("Run pressed while an example downloads runs that example, never the one before it", async ({ page }) => {
+  const release = await holdInstallExample(page);
+  await page.goto("/playground/");
+  await ready(page);
+  await installExample(page).click();
+  await expect(page.locator("#banner")).toHaveText("Loading Test with fakes…");
+  await page.locator("#btn-run").click();
+  await expect(page.locator("#btn-run")).toBeDisabled();
+  await expect(page.locator("#btn-compile")).toBeDisabled();
+  await expect(page.locator("#output-text")).not.toContainText("Hello, WebAssembly!");
+  release();
+  await expect(page.locator("#output-text")).toContainText("ok 3 - a read-only disk changes nothing", { timeout: scaledTimeout(30_000) });
+  await expect(page.locator("#output-text")).not.toContainText("Hello, WebAssembly!");
+  await expect(page.locator("#source-code")).toHaveValue(/install/);
+  await expect(page.locator("#btn-run")).toBeEnabled();
+});
+
+for (const [choice, choose, expected] of [
+  ["typing", (page) => page.locator("#source-code").fill('print "mine"\n'), 'print "mine"\n'],
+  ["another example", (page) => page.locator("#presets").getByRole("button", { name: "Effects & match" }).click(), /effect Audit/],
+  ["another syntax", (page) => page.locator("#flavor-py").click(), /def greet/],
+  ["Reset", (page) => page.locator("#btn-reset").click(), /^greet name/],
+]) {
+  test(`${choice} while an example downloads is kept when the download ends`, async ({ page }) => {
+    const release = await holdInstallExample(page);
+    await page.goto("/playground/");
+    await ready(page);
+    await installExample(page).click();
+    await choose(page);
+    const arrived = page.waitForResponse(/\/install[^/]*\.ospml/);
+    release();
+    await (await arrived).finished();
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    await expect(page.locator("#source-code")).toHaveValue(expected);
+    await expect(page.locator("#banner")).not.toContainText("Loading");
+  });
+}
+
+test("Run pressed while an example fails to download says so and runs nothing", async ({ page }) => {
+  const release = await holdInstallExample(page, (route) => route.abort());
+  await page.goto("/playground/");
+  await ready(page);
+  await installExample(page).click();
+  await page.locator("#btn-run").click();
+  release();
+  await expect(page.locator("#output-text")).toContainText("Could not load Test with fakes");
+  await expect(page.locator("#btn-run")).toBeEnabled();
+  await expect(page.locator("#output-text")).not.toContainText("Hello, WebAssembly!");
+});
