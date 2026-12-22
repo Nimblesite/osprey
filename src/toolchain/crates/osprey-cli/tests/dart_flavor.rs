@@ -331,6 +331,45 @@ void main() {
     );
 }
 
+/// [FLAVOR-DART-THROW] An exception nothing catches ends the program with exit status 255, as `dart run` does, and
+/// runs nothing after it (#864). `assert_run` holds every program that prints the report to that status.
+#[test]
+fn an_uncaught_exception_fails_the_program_and_a_caught_one_does_not() {
+    let program = |body: &str| {
+        format!("int half(int n) => n.isEven ? n ~/ 2 : throw Exception('odd');\n{body}\n")
+    };
+    for (name, body, expected) in [
+        (
+            "dart_uncaught_void",
+            "void main() { print('one'); throw Exception('boom'); }",
+            "one\nUnhandled exception:\n{ message: \"boom\" }\n",
+        ),
+        (
+            "dart_uncaught_in_call",
+            "void main() { print(half(4)); print(half(3)); print('after'); }",
+            "2\nUnhandled exception:\n{ message: \"odd\" }\n",
+        ),
+        (
+            "dart_uncaught_rethrow",
+            "void main() { try { half(1); } catch (e) { print('seen'); rethrow; } }",
+            "seen\nUnhandled exception:\n{ message: \"odd\" }\n",
+        ),
+        (
+            "dart_uncaught_int_main",
+            "int main() { print('int'); half(5); return 0; }",
+            "int\nUnhandled exception:\n{ message: \"odd\" }\n",
+        ),
+        (
+            "dart_caught",
+            "void main() { try { half(1); } catch (e) { print('caught'); } print(half(6)); }",
+            "caught\n3\n",
+        ),
+        ("dart_no_throw", "main() { print('done'); }", "done\n"),
+    ] {
+        assert_flavored_output(name, "dart", &program(body), expected);
+    }
+}
+
 /// [FLAVOR-DART-ASSERT] Success continues. Failure evaluates the diagnostic once and exits the entry.
 #[test]
 fn dart_assertions_evaluate_each_condition_once_and_only_report_failure() {

@@ -34,7 +34,7 @@ Osprey has no objects, no mutation, no `null` and no exceptions. The Dart fronte
 
 Stores, cells and `State` scopes are effect handlers, so something must install them.
 
-- A Dart `main` runs under all of them and under a handler that reports an uncaught `throw`.
+- A Dart `main` runs under all of them and under a handler that reports an uncaught `throw` and ends the program with exit status 255, as `dart run` does. An `int main` gives its own value as the status; any other `main` that completes gives 0.
 - A `main` written in another flavor runs under all of them too, and keeps its own result. It decides what a Dart `throw` means with its own `handle dart_core::Errors::DartThrow`.
 - Any other function a host calls, such as a C export of a library target, calls `dartRun (\() => work)`. The compiler declares `dartRun` once in each namespace whose non-Dart code calls it, unless that namespace declares its own; a call inside a module of the namespace reaches it. It runs `work` under every store, cell and `State` scope of the project and returns what `work` returns. It names no class, so a class that gains mutable state breaks no host.
 

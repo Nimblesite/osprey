@@ -2,12 +2,9 @@
 //! `null` is `None`, a present value is `Some`. Nothing coerces a plain `T`
 //! into `T?`: the frontend lifts it into `Some` where the static type says so.
 use super::ast::{DartExpr, DartType};
-use super::library::DartLibrary;
 use super::lower::Lowerer;
-use crate::Parsed;
 use osprey_ast::{
-    Expr, FieldAssignment, HandlerArm, InterpolatedPart, MatchArm, Parameter, Pattern, Position,
-    Stage, Stmt, TypeExpr,
+    Expr, FieldAssignment, InterpolatedPart, MatchArm, Parameter, Pattern, Position, TypeExpr,
 };
 
 /// `null`: `Option`'s `None`.
@@ -289,7 +286,7 @@ const FAULTS: [&str; 12] = [
 ];
 
 /// [`CORE_SOURCE`] with one `message<i>()` function per [`FAULTS`] message.
-fn errors_module_source() -> String {
+pub(super) fn errors_module_source() -> String {
     let faults: Vec<String> = FAULTS
         .iter()
         .enumerate()
@@ -308,14 +305,8 @@ pub(super) fn erased_some(value: Expr) -> Expr {
 /// filled calls on the unreachable null arm ([FLAVOR-DART-MEMBER-SLOTS]).
 pub(super) const UNFILLED_PATH: [&str; 3] = ["dart_core", "Errors", "unfilled"];
 
-/// The name Dart's own `main` takes when the generated `main` wraps it.
-const DART_MAIN: &str = "__dartMain";
-
 /// Dart's message for `e!` on `null`.
 const NULL_CHECK_MESSAGE: &str = "Null check operator used on a null value";
-
-/// Synthetic handler sites, above the range used by Dart state effects.
-const ERROR_HANDLER_COLUMN: u32 = 200_000;
 
 /// Throw the string `message`.
 pub(super) fn raise_error(message: &str) -> Expr {
@@ -477,99 +468,5 @@ pub(super) fn fit_payload(value: Expr, ty: &TypeExpr, pos: Position) -> Expr {
         function: Box::new(function),
         arguments: vec![value],
         named_arguments: Vec::new(),
-    }
-}
-
-/// Renames Dart's `main` so a generated `main` can wrap it in the
-/// uncaught-exception handler ([`install_throw_effect`]).
-pub(super) fn wrap_dart_main(statements: &mut Vec<Stmt>) {
-    let mut has_main = false;
-    for stmt in statements.iter_mut() {
-        if let Stmt::Function { name, .. } = stmt
-            && name == "main"
-        {
-            DART_MAIN.clone_into(name);
-            has_main = true;
-        }
-    }
-    if has_main {
-        let source = format!("fn main() = {DART_MAIN}()\n");
-        let parsed = crate::parse_program_with_flavor(&source, crate::Flavor::Default);
-        statements.extend(parsed.program.statements);
-    }
-}
-
-/// Declares [`THROW_EFFECT`] once for the whole batch and catches what
-/// escapes the Dart entry, as Dart's uncaught-exception report.
-pub(super) fn install_throw_effect(
-    outputs: &mut [Parsed],
-    sources: &[(&str, Option<DartLibrary<'_>>)],
-) {
-    let entry = super::mutable_store::find_entry_index(outputs, sources);
-    let entry_library = entry
-        .and_then(|index| sources.get(index))
-        .and_then(|(_, lib)| *lib);
-    let Some(output) = outputs.get_mut(entry.unwrap_or_default()) else {
-        return;
-    };
-    if entry.is_some() {
-        install_uncaught_handler(&mut output.program.statements, entry_library);
-    }
-    let core = crate::parse_program_with_flavor(&errors_module_source(), crate::Flavor::Default);
-    output.program.statements.extend(core.program.statements);
-}
-
-fn install_uncaught_handler(statements: &mut [Stmt], library: Option<DartLibrary<'_>>) {
-    if let Some(body) = entry_main_body(statements, library) {
-        *body = uncaught_handler(std::mem::replace(body, Expr::Integer(0)));
-    }
-}
-
-/// The body of the Dart entry's `main`, inside its namespace when it has one.
-fn entry_main_body<'a>(
-    statements: &'a mut [Stmt],
-    library: Option<DartLibrary<'_>>,
-) -> Option<&'a mut Expr> {
-    let namespace = library.map(DartLibrary::namespace);
-    let scope = match namespace {
-        None => statements,
-        Some(namespace) => statements.iter_mut().find_map(|stmt| match stmt {
-            Stmt::Namespace { name, body, .. } if name.label() == namespace => {
-                Some(body.as_mut_slice())
-            }
-            _ => None,
-        })?,
-    };
-    scope.iter_mut().find_map(|stmt| match stmt {
-        Stmt::Function { name, body, .. } if name == "main" => Some(body),
-        _ => None,
-    })
-}
-
-fn uncaught_handler(body: Expr) -> Expr {
-    let parameter = "message".to_owned();
-    Expr::Handler {
-        stage: Stage::Dynamic,
-        effect: THROW_EFFECT.to_owned(),
-        arms: vec![HandlerArm {
-            operation: "raise".to_owned(),
-            params: vec![parameter.clone()],
-            body: Expr::Call {
-                function: Box::new(Expr::Identifier("print".to_owned())),
-                arguments: vec![Expr::InterpolatedStr(vec![
-                    InterpolatedPart::Text("Unhandled exception:\n".to_owned()),
-                    InterpolatedPart::Expr(Expr::Identifier(parameter)),
-                ])],
-                named_arguments: Vec::new(),
-            },
-            position: None,
-        }],
-        return_clause: None,
-        finally: None,
-        body: Box::new(body),
-        position: Some(Position {
-            line: 1,
-            column: ERROR_HANDLER_COLUMN,
-        }),
     }
 }
