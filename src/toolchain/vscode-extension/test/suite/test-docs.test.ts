@@ -509,9 +509,17 @@ suite("Osprey test documentation and profiling", () => {
           ),
         Boolean,
         5000,
-        "the untitled markdown backing the preview",
+        "the markdown backing the preview",
       );
-      assert.ok(doc?.isUntitled);
+      assert.ok(doc);
+      assert.strictEqual(doc.uri.scheme, "osprey-test-docs", "a read-only document, never an unsaved file");
+      assert.deepStrictEqual(
+        vscode.workspace.textDocuments
+          .filter((open) => !existingDocs.has(open.uri.toString()) && (open.isDirty || open.isUntitled))
+          .map((open) => open.uri.toString()),
+        [],
+        "nothing is left to save when the debugger starts or the window closes",
+      );
       assert.strictEqual(doc.languageId, "markdown");
       const previewTab = await waitFor(
         () =>

@@ -74,13 +74,17 @@ export const NO_TEST_MESSAGE =
 /** Renders Markdown; injectable so tests observe the content without a webview. */
 export type MarkdownPresenter = (markdown: string, title: string) => void;
 
+/** Read-only documents whose address carries their text. An untitled document would be an unsaved
+ * file: starting the debugger or closing the window would ask where to save it. */
+const DOCS_SCHEME = "osprey-test-docs";
+
 /** The default presenter: the rendered Markdown, beside the editor. */
-export const previewMarkdown: MarkdownPresenter = (markdown, _title) => {
-  void vscode.workspace
-    .openTextDocument({ content: markdown, language: "markdown" })
-    .then((doc) =>
-      vscode.commands.executeCommand("markdown.showPreviewToSide", doc.uri),
-    );
+export const previewMarkdown: MarkdownPresenter = (markdown, title) => {
+  const path = `/${title.replace(/[\\/]/g, "-")}.md`;
+  void vscode.commands.executeCommand(
+    "markdown.showPreviewToSide",
+    vscode.Uri.from({ scheme: DOCS_SCHEME, path, query: markdown }),
+  );
 };
 
 /**
@@ -120,6 +124,11 @@ export function registerTestDocsCommand(
     commandId,
     (argument: unknown) => showTestDocumentation(argument),
   );
-  context.subscriptions.push(disposable);
+  context.subscriptions.push(
+    disposable,
+    vscode.workspace.registerTextDocumentContentProvider(DOCS_SCHEME, {
+      provideTextDocumentContent: (uri) => uri.query,
+    }),
+  );
   return disposable;
 }
