@@ -116,6 +116,10 @@ command -v sudo >/dev/null || { apt-get update -qq && apt-get install -y -qq sud
 rust
 ci_tools
 node_24
+# The cloud's clone has only pointers for LFS files; make build packs these, as in CI.
+command -v git-lfs >/dev/null || { as_root apt-get update -qq && as_root apt-get install -y -qq git-lfs; }
+git lfs install --local --skip-repo
+git lfs pull --include="src/toolchain/website/src/assets/images/logo.png,src/toolchain/vscode-extension/media/**"
 make setup
 scripts/ci/install-playwright.sh chromium
 cargo fetch --quiet --locked --manifest-path src/toolchain/Cargo.toml
