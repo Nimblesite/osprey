@@ -47,4 +47,36 @@ test('nothing is installed after the container starts', () => {
   const seeded = container.mounts.map((mount) => mount.match(/target=\/workspace\/([^,]+),type=volume$/)?.[1])
   for (const folder of ['target', 'src/toolchain/website/node_modules', 'src/toolchain/vscode-extension/node_modules',
     'src/toolchain/vscode-extension/.vscode-test', 'src/toolchain/benchmarks/proof/tools/.lake']) assert.ok(seeded.includes(folder), folder)
+  assert.equal(container.containerEnv?.CLAUDE_CONFIG_DIR, '/home/vscode/.claude')
+  assert.ok(container.mounts.some((m) => m.includes('target=/home/vscode/.claude,type=volume')))
+})
+
+test('the shared stage is published cleanly and excludes the VS Code test build', () => {
+  const [sharedStage, localStage] = image.split(/^FROM shared$/m)
+  assert.ok(sharedStage && localStage, 'Dockerfile splits into shared and local stages')
+  assert.match(sharedStage, /^FROM ubuntu:\S+ AS shared$/m)
+  assert.doesNotMatch(sharedStage, /@vscode\/test-electron/, 'VS Code test build stays out of the published shared stage')
+  assert.match(localStage, /@vscode\/test-electron/)
+
+  const publishWorkflow = readFileSync('.github/workflows/devcontainer-image.yml', 'utf8')
+  assert.match(publishWorkflow, /IMAGE:\s+ghcr\.io\/nimblesite\/osprey-devcontainer/)
+  assert.match(publishWorkflow, /--target shared/)
+  const triggers = publishWorkflow.match(/^ {6}- (\S+)$/gm)?.map((line) => line.trim().slice(2)) ?? []
+  for (const needed of ['.devcontainer/Dockerfile', '.github/workflows/devcontainer-image.yml', 'scripts/ci/install-tools.sh',
+    'scripts/ci/apt-update.sh', 'scripts/ci/apt-prefetch.sh', 'src/toolchain/website/package-lock.json',
+    'src/toolchain/benchmarks/proof/tools/lean-toolchain']) {
+    assert.ok(triggers.includes(needed), `devcontainer-image.yml paths missing ${needed}`)
+  }
+})
+
+test('the cloud environment installs through the script CI runs, and only in the cloud [CI-LINUX-CLOUD]', () => {
+  const setup = readFileSync('.devcontainer/setup.sh', 'utf8')
+  assert.match(setup, /bash scripts\/ci\/install-tools\.sh \\\n +shell compiler wasm /)
+  assert.doesNotMatch(setup, /GH_TOKEN|_VERSION=/, 'no secret and no second list of versions')
+  const guide = readFileSync('CLOUD-SETUP.md', 'utf8')
+  assert.match(guide, /-path '\*\/\.devcontainer\/setup\.sh'/)
+  for (const host of ['apt.llvm.org', '*.lean-lang.org', 'cdn.playwright.dev']) assert.ok(guide.includes(`\n${host}\n`), host)
+  const [{ matcher, hooks: [hook] }] = JSON.parse(readFileSync('.claude/settings.json', 'utf8')).hooks.SessionStart
+  assert.equal(matcher, 'startup|resume')
+  assert.equal(hook.command, '[ "$CLAUDE_CODE_REMOTE" != true ] || bash "$CLAUDE_PROJECT_DIR/.devcontainer/setup.sh" >&2')
 })

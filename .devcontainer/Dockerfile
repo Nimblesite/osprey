@@ -3,8 +3,13 @@
 # `make preflight` runs CI's Linux checks here with nothing left to install. The tools come from the scripts
 # the workflows run; scripts/ci/devcontainer.test.mjs fails when a workflow installs one this image lacks.
 
+# [CI-LINUX-SHARED-IMAGE] The `shared` stage is the one image osprey-packages, osprey-native, osprey-examples and
+# perception open too: .github/workflows/devcontainer-image.yml publishes it as ghcr.io/nimblesite/osprey-devcontainer.
+# It holds tools only. The last stage adds this repository's own dependencies and is never published: the VS Code
+# test build may not be redistributed.
+
 # What `ubuntu-latest` means today.
-FROM ubuntu:26.04
+FROM ubuntu:26.04 AS shared
 
 # The versions ci.yml gives setup-node and the Rust action.
 ARG NODE_VERSION=24
@@ -15,15 +20,17 @@ ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
 # What a hosted runner ships before any step runs, and the unprivileged user with sudo it runs them as.
 RUN apt-get update \
     && apt-get install -y build-essential ca-certificates cmake curl file gh git git-lfs gnupg jq less \
-      openssh-client procps python3 python3-venv rsync ruby sudo tzdata unzip wget xz-utils zip \
+      libarchive-tools openssh-client procps python3 python3-venv rsync ruby sudo tzdata unzip wget xz-utils zip \
     && rm -rf /var/lib/apt/lists/* \
     && ln -sf python3 /usr/bin/python \
+    && printf '#!/bin/sh\n# Ubuntu 26.04 GNU tar calls openat2, which Rosetta 2 (VirtualApple) rejects with ENOSYS.\nif grep -q VirtualApple /proc/cpuinfo 2>/dev/null; then exec /usr/bin/bsdtar "$@"; fi\nexec /usr/bin/tar "$@"\n' > /usr/local/bin/tar \
+    && chmod 0755 /usr/local/bin/tar \
     && userdel --remove ubuntu \
     && useradd --uid 1000 --user-group --shell /bin/bash --create-home vscode \
     && echo 'vscode ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/vscode \
     && git config --system --add safe.directory '*' \
     && git lfs install --system --skip-repo \
-    && install -d -o vscode -g vscode /workspace
+    && install -d -o vscode -g vscode /workspace /workspace/target /home/vscode/.cache
 
 # What actions/setup-node provides.
 RUN set -eu; arch=$(dpkg --print-architecture | sed 's/amd64/x64/'); base=https://nodejs.org/dist/latest-v${NODE_VERSION}.x; \
@@ -41,13 +48,18 @@ ENV OSPREY_WASI_SYSROOT=/opt/wasi-sdk/share/wasi-sysroot \
     OSPREY_PROOF_CLANG=clang-21 \
     MLIR_BIN=/usr/lib/llvm-21/bin \
     DEBUGINFOD_URLS= \
-    PATH=/home/vscode/.cargo/bin:/home/vscode/.elan/bin:/home/vscode/.local/bin:/opt/wasmtime:$PATH
+    JAVA_HOME=/usr/lib/jvm/current \
+    ANDROID_HOME=/home/vscode/.cache/android-sdk \
+    LLVM_BIN=/usr/lib/llvm-18/bin \
+    PATH=/home/vscode/.cargo/bin:/home/vscode/.elan/bin:/home/vscode/.local/bin:/opt/wasmtime:/usr/lib/postgresql/16/bin:$PATH
 
 # What the Rust action provides, with every component and target a job adds.
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
     | sh -s -- -y --no-modify-path --profile minimal --default-toolchain "$RUST_VERSION" \
       --component rustfmt,clippy,llvm-tools-preview --target wasm32-wasip1,wasm32-wasip2
 
+WORKDIR /opt/osprey-tools
+RUN sudo chown vscode:vscode .
 COPY --chown=vscode scripts/ci/apt-prefetch.sh scripts/ci/apt-update.sh scripts/ci/install-cargo-llvm-cov.sh \
   scripts/ci/install-tools.sh scripts/ci/
 COPY --chown=vscode src/toolchain/benchmarks/proof/tools/lean-toolchain src/toolchain/benchmarks/proof/tools/
@@ -62,6 +74,19 @@ COPY --chown=vscode Makefile ./
 COPY --chown=vscode scripts/make scripts/make
 COPY --chown=vscode src/toolchain/Makefile src/toolchain/
 RUN make -C src/toolchain hawk-install
+
+# The Lean that osprey-native's proofs pin; Lean 4.25.0, which every other proof pins, is the default.
+RUN elan toolchain install leanprover/lean4:v4.34.1
+
+# The system libraries of Playwright's browsers. Each repository's lock picks its browser build.
+RUN --mount=type=bind,source=src/toolchain/website/package-lock.json,target=/tmp/website-lock.json \
+    npx --yes "playwright@$(node -p 'require("/tmp/website-lock.json").packages["node_modules/playwright"].version')" \
+      install-deps chromium webkit \
+    && npm cache clean --force && cd /workspace && sudo rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb /opt/osprey-tools
+WORKDIR /workspace
+
+FROM shared
+COPY --chown=vscode scripts/ci/apt-prefetch.sh scripts/ci/apt-update.sh scripts/ci/
 
 # FerroUI's C library and the Lean proof tools: CI restores both from its cache.
 COPY --chown=vscode scripts/ferroui-capi-version scripts/fetch-ferroui-capi.sh scripts/

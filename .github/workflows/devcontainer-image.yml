@@ -1,0 +1,72 @@
+name: Dev container image
+
+# [CI-LINUX-SHARED-IMAGE] Publishes the `shared` stage of .devcontainer/Dockerfile, the one image that
+# osprey-packages, osprey-native, osprey-examples and perception open as their dev container. Each
+# architecture builds on its own kind of runner, from the layers of the last published image.
+on:
+  push:
+    branches: [main]
+    paths:
+      - .devcontainer/Dockerfile
+      - .github/workflows/devcontainer-image.yml
+      - Makefile
+      - scripts/make/**
+      - src/toolchain/Makefile
+      - scripts/ci/apt-prefetch.sh
+      - scripts/ci/apt-update.sh
+      - scripts/ci/install-tools.sh
+      - scripts/ci/install-cargo-llvm-cov.sh
+      - src/toolchain/benchmarks/proof/tools/lean-toolchain
+      - src/toolchain/website/package-lock.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: devcontainer-image
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/nimblesite/osprey-devcontainer
+
+jobs:
+  build:
+    name: "Build (${{ matrix.arch }})"
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &login
+        name: Sign in to the registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Build and push the shared stage
+        run: |
+          docker buildx build --file .devcontainer/Dockerfile --target shared --provenance=false \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --cache-from "$IMAGE:${{ matrix.arch }}" --cache-to type=inline \
+            --tag "$IMAGE:${{ matrix.arch }}" --push .
+
+  publish:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      packages: write
+    steps:
+      - *login
+      - name: One tag for both architectures
+        run: docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE:amd64" "$IMAGE:arm64"

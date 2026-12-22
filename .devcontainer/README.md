@@ -2,6 +2,8 @@
 
 The container is the Linux machine CI runs on: the same Ubuntu release as `ubuntu-latest`, with every tool the jobs install already in the image. Nothing is installed after it starts.
 
+The `shared` stage of [Dockerfile](Dockerfile) is published by [devcontainer-image.yml](../.github/workflows/devcontainer-image.yml) as `ghcr.io/nimblesite/osprey-devcontainer` and shared directly by `osprey-packages`, `osprey-native`, `osprey-examples`, and `perception` so all five repositories run on one base image. This repository's final stage adds only Osprey's own cached dependencies (`node_modules`, Lean tools, `ferroui-capi`, and the non-redistributable VS Code test build) on top of `shared`.
+
 ## Open it
 
 With Docker, VS Code and the Dev Containers extension installed, open the repository and select **Dev Containers: Reopen in Container**. The first open builds the image, which needs network access. Give the Docker VM at least 4 CPUs, 12 GB of memory and 64 GB of disk.

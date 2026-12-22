@@ -25,8 +25,10 @@
     "source=osprey-extension-vscode-${devcontainerId},target=/workspace/src/toolchain/vscode-extension/.vscode-test,type=volume",
     "source=osprey-extension-bin-${devcontainerId},target=/workspace/src/toolchain/vscode-extension/bin,type=volume",
     "source=osprey-extension-out-${devcontainerId},target=/workspace/src/toolchain/vscode-extension/out,type=volume",
-    "source=osprey-lean-tools-${devcontainerId},target=/workspace/src/toolchain/benchmarks/proof/tools/.lake,type=volume"
+    "source=osprey-lean-tools-${devcontainerId},target=/workspace/src/toolchain/benchmarks/proof/tools/.lake,type=volume",
+    "source=claude-code-config-${devcontainerId},target=/home/vscode/.claude,type=volume"
   ],
+  "containerEnv": { "CLAUDE_CONFIG_DIR": "/home/vscode/.claude" },
   // The branch-protection check and the releases page read the GitHub API.
   "remoteEnv": { "GH_TOKEN": "${localEnv:GH_TOKEN}", "GITHUB_TOKEN": "${localEnv:GH_TOKEN}" },
   "forwardPorts": [8080],

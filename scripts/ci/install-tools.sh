@@ -14,6 +14,11 @@
 #   profiler  glibc's debug symbols
 #   lean      elan with the pinned Lean toolchain
 #   wasmtime, llvm-cov, osv-scanner   the pinned release binaries
+# and what only the split repositories' CI needs, since all of them share the image [CI-LINUX-SHARED-IMAGE]:
+#   registry  PostgreSQL 16, PgBouncer, HAProxy, LLVM 18 and .NET (osprey-packages)
+#   terraform the registry's infrastructure check (osprey-packages)
+#   native    wasm-opt, z3, a JDK and sdkmanager (osprey-native; the Android SDK's licence keeps it out of the image)
+#   uv        the pinned linters (osprey-examples, perception)
 # OSPREY_APT_CACHE names a folder that keeps the downloaded packages for actions/cache.
 # OSPREY_APT_FLAGS adds apt-get install options.
 set -euo pipefail
@@ -21,10 +26,12 @@ cd "$(dirname "$0")/../.."
 
 WASI_SDK_VERSION=25
 WASMTIME_VERSION=27.0.0
-OSV_SCANNER_VERSION=2.6.0
+OSV_SCANNER_VERSION=2.7.1
+TERRAFORM_VERSION=1.5.7
+UV_VERSION=0.11.3
 LLVM_VERSION=21
 WASI_SYSROOT=/opt/wasi-sdk/share/wasi-sysroot
-SETS=(shell compiler wasm proof lldb display website ferroui valgrind profiler lean wasmtime llvm-cov osv-scanner)
+SETS=(shell compiler wasm proof lldb display website ferroui valgrind profiler lean wasmtime llvm-cov osv-scanner registry terraform native uv)
 APT_LISTS_READ=/var/lib/apt/lists/osprey-updated
 
 fetch() { curl -fsSL --retry 3 --retry-max-time 60 -o "$1" "$2"; }
@@ -66,6 +73,16 @@ add_llvm_channel() {
   sudo rm -f "$APT_LISTS_READ"
 }
 
+# Ubuntu 26.04 carries PostgreSQL 18 only; the registry runs on 16.
+add_postgres_channel() {
+  local list=/etc/apt/sources.list.d/pgdg.list key=/etc/apt/trusted.gpg.d/apt.postgresql.org.asc
+  [ ! -e "$list" ] || return 0
+  . /etc/os-release
+  curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo tee "$key" >/dev/null
+  echo "deb [signed-by=$key] https://apt.postgresql.org/pub/repos/apt $VERSION_CODENAME-pgdg main" | sudo tee "$list" >/dev/null
+  sudo rm -f "$APT_LISTS_READ"
+}
+
 packages() {
   case "$1" in
     shell) echo zsh ;;
@@ -79,7 +96,10 @@ packages() {
       libxcb1-dev libfontconfig-dev libfreetype-dev libasound2-dev libzstd-dev ;;
     valgrind) echo valgrind ;;
     profiler) echo libc6-dbg ;;
-    lean | wasmtime | llvm-cov | osv-scanner) ;;
+    registry) echo postgresql-16 pgbouncer haproxy shellcheck llvm-18 llvm-18-tools mlir-18-tools dotnet-sdk-10.0 zlib1g-dev libdigest-sha-perl xxd libpq-dev ;;
+    native) echo binaryen z3 openjdk-25-jdk-headless sdkmanager ;;
+    lean) echo zstd ;;
+    wasmtime | llvm-cov | osv-scanner | terraform | uv) ;;
     *) echo "install-tools: unknown tool set $1" >&2; return 1 ;;
   esac
 }
@@ -138,11 +158,34 @@ finish_llvm-cov() { bash scripts/ci/install-cargo-llvm-cov.sh; }
 
 finish_osv-scanner() {
   local binary=/tmp/osv-scanner sha
-  sha=$(by_arch ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108 2c71403eb443d05891c4f268c3ad771cf4f16e5443463fd7851ef8f454d3c7e4)
+  sha=$(by_arch fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8 983d22fbad9724514e3fcc6acc83b5fa64c5ffa6b0d9f510028f22c1b223ff81)
   fetch "$binary" "https://github.com/google/osv-scanner/releases/download/v$OSV_SCANNER_VERSION/osv-scanner_linux_$(by_arch amd64 arm64)"
   echo "$sha  $binary" | sha256sum --check
   sudo install -m 0755 "$binary" /usr/local/bin/osv-scanner
   rm -f "$binary"
+}
+
+# The JDK's folder names the architecture, which one JAVA_HOME for every image cannot.
+finish_native() { sudo ln -sfn "/usr/lib/jvm/java-25-openjdk-$(by_arch amd64 arm64)" /usr/lib/jvm/current; }
+
+finish_terraform() {
+  local archive=/tmp/terraform.zip arch sha
+  arch=$(by_arch amd64 arm64)
+  sha=$(by_arch c0ed7bc32ee52ae255af9982c8c88a7a4c610485cf1d55feeb037eab75fa082c f4b4ad7c6b6088960a667e34495cae490fb072947a9ff266bf5929f5333565e4)
+  fetch "$archive" "https://releases.hashicorp.com/terraform/$TERRAFORM_VERSION/terraform_${TERRAFORM_VERSION}_linux_$arch.zip"
+  echo "$sha  $archive" | sha256sum --check
+  sudo unzip -qo "$archive" terraform -d /usr/local/bin
+  rm -f "$archive"
+}
+
+finish_uv() {
+  local archive=/tmp/uv.tar.gz sha
+  sha=$(by_arch c0f3236f146e55472663cfbcc9be3042a9f1092275bbe3fe2a56a6cbfd3da5ce 711382e3158433f06b11d99afb440f4416359fc3c84558886d8ed8826a921bff)
+  fetch "$archive" "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-$(uname -m)-unknown-linux-gnu.tar.gz"
+  echo "$sha  $archive" | sha256sum --check
+  sudo tar -xzf "$archive" -C /usr/local/bin --strip-components=1
+  rm -f "$archive"
+  uv python install 3.12
 }
 
 [ "$#" -gt 0 ] || { echo "install-tools: name at least one tool set" >&2; exit 1; }
@@ -152,7 +195,7 @@ for tool in "$@"; do
   names=$(packages "$tool")
   read -ra names <<< "$names"
   wanted+=("${names[@]}")
-  case "$tool" in proof | lldb) add_llvm_channel ;; esac
+  case "$tool" in proof | lldb) add_llvm_channel ;; registry) add_postgres_channel ;; esac
 done
 [ "${#wanted[@]}" -eq 0 ] || apt_install "${wanted[@]}"
 for tool in "$@"; do
