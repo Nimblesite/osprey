@@ -70,6 +70,9 @@ suite("debug-panel builders", () => {
     const nodes = buildVariableNodes(stoppedSnapshot.topVariables);
     assert.strictEqual(present(nodes[0], "the typed local").description, "7 : int");
     assert.strictEqual(present(nodes[1], "the untyped local").description, "0");
+    // The row already shows the value, so a click opens nothing.
+    const row = new OspreyDebugTreeProvider().getTreeItem(present(nodes[0], "the typed local"));
+    assert.strictEqual(row.command, undefined);
   });
 
   test("profiling nodes link to the shipped CPU profiler", () => {
