@@ -75,7 +75,6 @@ export interface DebugNode {
   description?: string;
   icon?: string;
   children?: DebugNode[];
-  variable?: VarInfo;
   frame?: FrameInfo;
   commandId?: string;
 }
@@ -149,7 +148,6 @@ export function buildVariableNodes(variables: VarInfo[]): DebugNode[] {
   }
   return variables.map((variable) => ({
     kind: "variable",
-    variable,
     label: variable.name,
     description: variable.type
       ? `${variable.value} : ${variable.type}`

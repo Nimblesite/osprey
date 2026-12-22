@@ -121,7 +121,15 @@ test("typing stays visible when the page's script cannot run", async ({ browser 
   await page.goto("/playground/");
   const editor = page.locator("#source-code");
   await editor.fill("print 1");
-  expect(await editor.evaluate((el) => getComputedStyle(el).color)).not.toBe("rgba(0, 0, 0, 0)");
+  const [text, behind] = await editor.evaluate((el) =>
+    [getComputedStyle(el).color, getComputedStyle(document.querySelector(".editor-hl")).backgroundColor]
+      .map((color) => {
+        const [r, g, b, alpha = 1] = color.match(/[\d.]+/g).map(Number);
+        if (alpha < 1) return Number.NaN;
+        const [lr, lg, lb] = [r, g, b].map((c) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
+      }));
+  expect((Math.max(text, behind) + 0.05) / (Math.min(text, behind) + 0.05), "the typed text is readable").toBeGreaterThan(7);
   await context.close();
 });
 

@@ -142,6 +142,7 @@ test.describe("desktop interactions", () => {
     await expect(page.locator("#tab-query")).toHaveClass(/is-active/);
     await expect(page.locator("#sql-result table.data")).toBeVisible();
     await expect(page.locator("#sql-hl .token.keyword").first()).toBeVisible();
+    await expect(page.locator("#sql"), "the plain text never covers its coloured copy").toHaveCSS("color", "rgba(0, 0, 0, 0)");
 
     // The Source tab reveals the highlighted Osprey program.
     await page.click("#tab-source");

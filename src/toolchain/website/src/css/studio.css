@@ -184,6 +184,7 @@ body:has(.wasm-studio) .site-footer { display: none; }
   position: relative;
   resize: vertical;
   background: transparent;
+  color: var(--on-surface);
   caret-color: var(--on-surface);
 }
 .hl-ready textarea { color: transparent; }

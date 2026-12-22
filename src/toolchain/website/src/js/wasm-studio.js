@@ -125,6 +125,7 @@ function renderPresets() {
 // Keep the highlight layer under the transparent textarea in sync.
 function syncEditor() {
   $("sql-hl").innerHTML = hl($("sql").value, "sql");
+  $("sql").parentElement.classList.add("hl-ready");
 }
 
 function runQuery() {
