@@ -8,7 +8,7 @@ date: "git Last Modified"
 <link rel="stylesheet" href="/css/home.css">
 <div class="home">
 <section class="hero home-hero" aria-labelledby="hero-title">
-  <figure class="flight-film" aria-label="Luminous threads form an osprey in flight">
+  <figure class="flight-film" aria-hidden="true">
     <video id="flight-video" autoplay muted loop playsinline preload="none" poster="/assets/motion/osprey-flight.png" data-src="/assets/motion/osprey-flight.mp4" aria-hidden="true"></video>
   </figure>
   <div class="container hero-grid">
@@ -25,7 +25,7 @@ date: "git Last Modified"
     </div>
     <div class="hero-code">
       <div class="flight-code">
-        <div class="code-toolbar"><span>install<span id="source-extension">.osp</span></span><div class="flavor-controls" aria-label="Example syntax flavor"><button type="button" data-flavor="default" aria-pressed="true">Default</button><button type="button" data-flavor="ml" aria-pressed="false">ML</button><button type="button" data-flavor="python" aria-pressed="false">Python</button></div></div>
+        <div class="code-toolbar"><span>install<span id="source-extension">.osp</span></span><div class="flavor-controls" role="group" aria-label="Example syntax flavor"><button type="button" data-flavor="default" aria-pressed="true">Default</button><button type="button" data-flavor="ml" aria-pressed="false">ML</button><button type="button" data-flavor="python" aria-pressed="false">Python</button></div></div>
         <pre id="example-default" data-source-flavor="default" class="language-osprey" tabindex="0"><code class="language-osprey">{{ heroExample.default | escape }}</code></pre>
         <pre id="example-ml" data-source-flavor="ml" class="language-osprey-ml" tabindex="0" hidden><code class="language-osprey-ml">{{ heroExample.ml | escape }}</code></pre>
         <pre id="example-python" data-source-flavor="python" class="language-python" tabindex="0" hidden><code class="language-python">{{ heroExample.python | escape }}</code></pre>
@@ -44,6 +44,7 @@ date: "git Last Modified"
       <figure class="overview-film showcase-film">
         <video id="showcase-video" controls playsinline preload="none" loading="lazy" poster="/assets/videos/osprey-showcase-poster.jpg" width="1920" height="1080" aria-label="Osprey showcase: apps built with Osprey running on web, Android, iPhone, macOS, Windows and the GPU">
           <source src="/assets/videos/osprey-showcase.mp4" type="video/mp4">
+          <track kind="captions" srclang="en" label="English" src="/assets/videos/osprey-showcase.en.vtt" default>
         </video>
       </figure>
       {{ gallery(mobile.screenshots) }}
@@ -108,7 +109,7 @@ scoop install osprey</code></pre></div>
     </div>
     <div class="language-grid">
       <article><h3>Inferred types</h3><p>No annotations; exhaustive matching and <code>Result</code> for failures. <a href="/spec/0004-typesystem/">Types ↗</a></p></article>
-      <article><h3>Your syntax, one language</h3><p>Default, ML, Python or TypeScript today; more on the way, and soon your own. <a href="/blog/2026-06-30-osprey-flavors/">Flavors ↗</a></p></article>
+      <article><h3>Your syntax, one language</h3><p>Default, ML, Python or TypeScript today, with Dart in preview; more on the way, and soon your own. <a href="/blog/2026-06-30-osprey-flavors/">Flavors ↗</a></p></article>
       <article><h3>Fibers and channels</h3><p>Concurrency in ordinary functions, on GC or ARC. <a href="/spec/0011-lightweightfibersandconcurrency/">Fibers ↗</a></p></article>
       <article><h3>Checked arithmetic</h3><p>Write normal maths; overflow and divide-by-zero are caught explicitly, never silent crashes. <a href="/docs/error-handling/#safe-math-with-try">Error handling ↗</a></p></article>
     </div>

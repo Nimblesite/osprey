@@ -3,7 +3,7 @@
   .hero .container { grid-template-columns: 1fr; }
   /* Code stays left-aligned even though the hero copy centers on mobile. */
   .hero-code, .hero-code-caption { text-align: left; }
-  .wasm-hero-grid { grid-template-columns: 1fr; }
+
   .hero-subtitle { max-width: none; }
   .blog-posts { grid-template-columns: repeat(2, 1fr); }
   .mobile-menu-toggle { display: flex; }
@@ -16,6 +16,7 @@
     background: var(--surface-low); border-block: 1px solid var(--glass-border);
   }
   .nav-links.open { display: grid; }
+  body.menu-open { overflow: hidden; }
   .menu-open::before { content: ""; position: fixed; inset: 0; z-index: 99; background: rgb(7 13 31 / 62%); }
   .nav-link {
     display: flex; align-items: center; gap: var(--space-3); min-height: 48px;
@@ -32,9 +33,6 @@
   html:not(.nav-ready) .mobile-menu-toggle { display: none; }
 }
 @media (max-width: 768px) {
-  .two-column { grid-template-columns: 1fr; }
-  /* Keep the prose/code first on stacked feature rows, text after. */
-  .two-column .visual { order: -1; }
   /* Featured post: drop the side-by-side split, stack image over text. */
   .blog-posts .card:first-child {
     display: flex;
@@ -54,7 +52,7 @@
   .hero-content { text-align: center; align-items: center; }
   .hero-actions, .mobile-actions { width: 100%; flex-direction: column; }
   .hero-actions .btn, .mobile-actions .btn { width: 100%; }
-  .wasm-hero h1 { max-width: none; }
+
   /* Three tabs stay in one row on phones: compact labels, no sub-caption. */
   .wasm-tab { padding: var(--space-3); align-items: center; text-align: center; }
   .wasm-tab-k { font-size: var(--fs-body); }

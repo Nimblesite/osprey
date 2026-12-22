@@ -59,6 +59,8 @@ function syncHighlight() {
   const target = $("source-hl");
   if (grammar) target.innerHTML = `${window.Prism.highlight(value, grammar, lang)}\n`;
   else target.textContent = `${value}\n`;
+  // The textarea's own text shows until its coloured copy is behind it.
+  target.closest(".editor-wrap").classList.add("hl-ready");
 }
 
 function setStatus(id, baseClass, kind, text) {
@@ -375,6 +377,7 @@ async function boot() {
     const message = error instanceof Error ? error.message : String(error);
     setMetrics("err", "load failed");
     setBanner("warn", `Could not load the browser compiler: ${message}`);
+    setOutput("The compiler did not load, so this page cannot run programs. Reload to try again.", true);
   }
 }
 

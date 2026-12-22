@@ -1,7 +1,7 @@
 ---
 layout: layouts/base.njk
 title: "Osprey Playground"
-description: "Write and run Osprey ML and Dart in your browser. The Osprey compiler runs as WebAssembly on your machine: no install and no server."
+description: "Write and run Osprey in your browser, in ML, Dart, Default or Python syntax. The Osprey compiler runs as WebAssembly on your machine: no install and no server."
 permalink: /playground/
 date: "git Last Modified"
 ---
@@ -36,10 +36,10 @@ date: "git Last Modified"
           <button type="button" id="btn-run" class="btn btn-primary">Run</button>
           <button type="button" id="btn-compile" class="btn btn-secondary">Compile</button>
           <button type="button" id="btn-open-bundle" class="btn btn-secondary">Open project…</button>
-          <input type="file" id="bundle-input" class="sr-only" accept=".json,application/json" aria-label="Open project bundle JSON">
+          <input type="file" id="bundle-input" class="sr-only" tabindex="-1" accept=".json,application/json" aria-label="Open project bundle JSON">
           <button type="button" id="btn-reset" class="btn btn-secondary">Reset</button>
           <span class="spacer"></span>
-          <span id="compile-metrics" class="console-status">loading</span>
+          <span id="compile-metrics" class="console-status"></span>
         </div>
       </div>
 
@@ -56,7 +56,7 @@ date: "git Last Modified"
 
         <div id="panel-ferroui" class="compiler-panel" role="tabpanel" aria-labelledby="tab-ferroui" hidden>
           <div id="ferroui-stage" class="ferroui-stage">
-            <div id="ferroui-host" class="ferroui-host" aria-label="FerroUI WebAssembly surface"></div>
+            <div id="ferroui-host" class="ferroui-host" role="group" aria-label="App preview"></div>
             <p id="ferroui-status" class="muted">Run an example with buttons or graphics, such as Counter app, and it appears here.</p>
           </div>
         </div>

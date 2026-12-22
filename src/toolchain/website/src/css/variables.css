@@ -43,7 +43,7 @@
 
   /* ---- Glass panel ---- */
   --glass-bg: rgba(13, 24, 54, 0.7);
-  --glass-border: rgba(255, 255, 255, 0.06);
+  --glass-border: rgba(255, 255, 255, 0.12);
   --glass-blur: blur(12px);
 
   /* ---- Typography ---- */

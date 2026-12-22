@@ -157,7 +157,7 @@ def value_table(data: Data, langs: list[str], cases: list[str], key: str, fmt: C
     head = "<tr><th>Benchmark</th>" + "".join(
         f'<th class="num{" col-osprey" if l.startswith("osprey") else ""}">{LABEL[l]}</th>' for l in langs) + "</tr>"
     body = "".join(_row(data[n], n, langs, key, fmt) for n in cases)
-    return ('<div class="comparison-table"><table><thead>' + head
+    return ('<div class="comparison-table" tabindex="0" role="region" aria-label="Benchmark results, scrollable"><table><thead>' + head
             + "</thead><tbody>" + body + "</tbody></table></div>")
 
 

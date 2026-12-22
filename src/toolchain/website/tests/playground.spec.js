@@ -114,3 +114,24 @@ test("an old playground link opens its Default source, and a malformed link open
   await expect(page.locator("#flavor-ml")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#source-code")).toHaveValue(/WebAssembly/);
 });
+
+test("typing stays visible when the page's script cannot run", async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto("/playground/");
+  const editor = page.locator("#source-code");
+  await editor.fill("print 1");
+  expect(await editor.evaluate((el) => getComputedStyle(el).color)).not.toBe("rgba(0, 0, 0, 0)");
+  await context.close();
+});
+
+test("a compiler that cannot load says so where the output would be, and the keyboard never lands on a hidden control", async ({ page }) => {
+  await page.route(/osprey-browser\.wasm/, (route) => route.abort());
+  await page.goto("/playground/");
+  await expect(page.locator("#banner")).toContainText("Could not load the browser compiler");
+  await expect(page.locator("#output-text")).toContainText("The compiler did not load");
+  await expect(page.locator("#source-hl")).toContainText("greet");
+  await page.locator("#btn-open-bundle").focus();
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#btn-reset")).toBeFocused();
+});
