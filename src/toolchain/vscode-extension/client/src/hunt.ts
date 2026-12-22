@@ -124,11 +124,16 @@ function reportFailure(channel: OutputChannel, code: number | string, stderr: st
   channel.appendLine(`=== HUNT FAILED (exit ${code}) ===`);
   channel.appendLine(stderr);
   const needsKlee = /klee was not found|brew install klee|libosprey_runtime_klee/.test(stderr);
-  window.showErrorMessage(
-    needsKlee
-      ? "Hunt needs KLEE installed on your PATH. See the Osprey Hunt output for details."
-      : "Hunt failed. See the Osprey Hunt output for details.",
-  );
+  void window
+    .showErrorMessage(
+      needsKlee
+        ? "Hunt needs KLEE installed on your PATH. See the Osprey Hunt output for details."
+        : "Hunt failed. See the Osprey Hunt output for details.",
+      "Show Output",
+    )
+    .then((choice) => {
+      if (choice === "Show Output") channel.show(true);
+    });
 }
 
 function reportSuccess(

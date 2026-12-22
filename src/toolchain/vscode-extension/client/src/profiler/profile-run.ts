@@ -235,7 +235,10 @@ export function registerProfilerCommands(
     { dispose: () => heat.dispose() },
     vscode.window.onDidChangeVisibleTextEditors(() => heat.refresh()),
     vscode.workspace.onDidChangeConfiguration((event) => {
-      if (event.affectsConfiguration("osprey.profiler.inlineHeat") || event.affectsConfiguration("osprey.profiler.palette")) {
+      if (
+        event.affectsConfiguration("osprey.profiler.showInlineHeatMap") ||
+        event.affectsConfiguration("osprey.profiler.palette")
+      ) {
         heat.refresh();
       }
     }),

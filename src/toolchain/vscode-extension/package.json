@@ -1027,11 +1027,6 @@
           "default": "",
           "markdownDescription": "Path to `lldb-dap`. Leave empty to use `lldb-dap` on PATH."
         },
-        "osprey.profiler.inlineHeat": {
-          "type": "boolean",
-          "default": true,
-          "description": "After profiling, show inline per-line heat annotations (NN.N% · M samples) and overview-ruler marks in the profiled source files."
-        },
         "osprey.packages.registry": {
           "type": "string",
           "default": "https://packages-api.ospreylang.dev",

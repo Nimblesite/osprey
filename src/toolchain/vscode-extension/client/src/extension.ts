@@ -8,6 +8,7 @@ import {
   debug,
   DebugAdapterExecutable,
   languages,
+  type OutputChannel,
 } from "vscode";
 import * as fs from "fs";
 import {
@@ -365,7 +366,7 @@ export function activate(context: ExtensionContext): OspreyExtensionApi {
       huntCurrentFile(resolveServerCommand(context), huntDiagnostics);
     }),
     commands.registerCommand("osprey.debug", () => {
-      void debugCurrentFile();
+      void debugCurrentFile(outputChannel);
     }),
     commands.registerCommand("osprey.setLanguage", () => {
       const activeEditor = window.activeTextEditor;
@@ -401,16 +402,21 @@ export function activate(context: ExtensionContext): OspreyExtensionApi {
   return api;
 }
 
-async function debugCurrentFile() {
+async function debugCurrentFile(outputChannel: OutputChannel) {
   const config = defaultOspreyDebugConfigForEditor(window.activeTextEditor);
   if (!config.program) {
     window.showErrorMessage("Open a .osp or .ospml file to debug.");
     return;
   }
   if (!(await debug.startDebugging(undefined, config))) {
-    window.showErrorMessage(
-      `Osprey could not start debugging ${config.program}. The Osprey Debug output says why.`,
-    );
+    void window
+      .showErrorMessage(
+        `Osprey could not start debugging ${config.program}. The Osprey Debug output says why.`,
+        "Show Output",
+      )
+      .then((choice) => {
+        if (choice === "Show Output") outputChannel.show(true);
+      });
   }
 }
 

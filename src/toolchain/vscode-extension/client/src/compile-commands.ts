@@ -39,7 +39,9 @@ function reportCompileOutput(
     channel.appendLine(`Exit code: ${error.code || "unknown"}`);
     channel.appendLine(`Signal: ${error.signal || "none"}`);
     channel.appendLine(`Error message: ${error.message}`);
-    window.showErrorMessage(task.failureMessage);
+    void window.showErrorMessage(task.failureMessage, "Show Output").then((choice) => {
+      if (choice === "Show Output") channel.show(true);
+    });
   } else {
     channel.appendLine(task.successHeader);
     window.showInformationMessage(task.successMessage);
