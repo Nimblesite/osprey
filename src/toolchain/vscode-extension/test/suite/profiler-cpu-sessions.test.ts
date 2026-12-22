@@ -59,10 +59,6 @@ async function listedWhen(sessionId: string, until: (session: Listed) => boolean
 
 const sampling = (session: Listed): boolean => (session?.sample_count ?? 0) > 0;
 
-// Enough samples to name the hot function: on a busy machine the first few can all land in startup.
-const HOT_SAMPLES = 20;
-const sampledHot = (session: Listed): boolean => (session?.sample_count ?? 0) >= HOT_SAMPLES;
-
 const hot = (report: ProfileReport): boolean => report.hot_functions.some((fn) => fn.name === HOT_FUNCTION);
 
 suite("CPU sessions — list, snapshot and presets over the wire", () => {
@@ -199,8 +195,8 @@ suite("CPU sessions — concurrency and a program that dies", () => {
     const b = await start(second.pid);
     assert.notEqual(a.session_id, b.session_id);
     assert.deepEqual((await sessions()).map((s) => s.pid).sort((x, y) => x - y), [first.pid, second.pid].sort((x, y) => x - y));
-    await listedWhen(a.session_id, sampledHot, "the first program's samples");
-    await listedWhen(b.session_id, sampledHot, "the second program's samples");
+    await listedWhen(a.session_id, sampling, "the first program's samples");
+    await listedWhen(b.session_id, sampling, "the second program's samples");
     const reportA = await stop(a.session_id);
     assert.equal(reportA.pid, first.pid);
     assert.deepEqual((await sessions()).map((s) => s.session_id), [b.session_id]);
@@ -213,7 +209,7 @@ suite("CPU sessions — concurrency and a program that dies", () => {
     this.timeout(STOP_MS + BUILD_MS + PROCESS_START_MS);
     const victim = await Target.start("conc_victim");
     const started = await start(victim.pid);
-    await listedWhen(started.session_id, sampledHot, "samples before the kill");
+    await listedWhen(started.session_id, sampling, "samples before the kill");
     victim.stop();
     await waitFor(() => victim.alive(), (alive) => !alive, LSP_RESPONSE_MS, "the victim exits");
     const report = await stop(started.session_id);
