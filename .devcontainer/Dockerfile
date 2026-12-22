@@ -76,7 +76,7 @@ COPY --chown=vscode src/toolchain/Makefile src/toolchain/
 RUN make -C src/toolchain hawk-install
 
 # The Lean that osprey-native's proofs pin; Lean 4.25.0, which every other proof pins, is the default.
-RUN elan toolchain install leanprover/lean4:v4.34.1
+RUN for try in 1 2 3 4 5; do elan toolchain install leanprover/lean4:v4.34.1 && exit 0; sleep $((try * 5)); done; exit 1
 
 # The system libraries of Playwright's browsers. Each repository's lock picks its browser build.
 RUN --mount=type=bind,source=src/toolchain/website/package-lock.json,target=/tmp/website-lock.json \
