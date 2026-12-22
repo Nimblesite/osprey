@@ -1382,6 +1382,9 @@ impl EntryHandlers {
             namespace_label(&program.statements).unwrap_or_else(|| default_namespace.to_owned())
         };
         let mut sources: Vec<_> = sources.into_iter().collect();
+        // Process entry sources first so a namespace shared with siblings declares `dartRun` (and
+        // its kept file-scope cells) in the entry source rather than a non-entry sibling.
+        sources.sort_by_key(|(_, entry)| !*entry);
         let mut declared: BTreeSet<String> = sources
             .iter()
             .filter(|(program, _)| home_declares_runner(&program.statements))
