@@ -1,27 +1,48 @@
 {
-  "name": "Osprey Dev Environment",
+  "name": "Osprey (CI's Linux machine)",
   "build": {
     "dockerfile": "Dockerfile",
     "context": ".."
   },
-  
   "remoteUser": "vscode",
-  "containerUser": "vscode",
-  
+  "init": true,
+  // A runner's jobs trace processes (lldb-dap, the profiler) and sandbox browsers; Docker's default profile refuses both.
+  "capAdd": ["SYS_PTRACE"],
+  "securityOpt": ["seccomp=unconfined"],
+  "runArgs": ["--shm-size=2g"],
+  // The size of a hosted runner, less what the Docker VM keeps for itself.
+  "hostRequirements": { "cpus": 4, "memory": "12gb", "storage": "64gb" },
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind",
+  "workspaceFolder": "/workspace",
+  // Folders that hold a build for one operating system. The volumes keep the host's builds and the container's
+  // apart, and each starts as the image's copy, so the npm trees, VS Code and the Lean tools are there at first start.
+  "mounts": [
+    "source=osprey-target-${devcontainerId},target=/workspace/target,type=volume",
+    "source=osprey-runtime-bin-${devcontainerId},target=/workspace/src/toolchain/compiler/bin,type=volume",
+    "source=osprey-runtime-lib-${devcontainerId},target=/workspace/src/toolchain/compiler/lib,type=volume",
+    "source=osprey-website-modules-${devcontainerId},target=/workspace/src/toolchain/website/node_modules,type=volume",
+    "source=osprey-extension-modules-${devcontainerId},target=/workspace/src/toolchain/vscode-extension/node_modules,type=volume",
+    "source=osprey-extension-vscode-${devcontainerId},target=/workspace/src/toolchain/vscode-extension/.vscode-test,type=volume",
+    "source=osprey-extension-bin-${devcontainerId},target=/workspace/src/toolchain/vscode-extension/bin,type=volume",
+    "source=osprey-extension-out-${devcontainerId},target=/workspace/src/toolchain/vscode-extension/out,type=volume",
+    "source=osprey-lean-tools-${devcontainerId},target=/workspace/src/toolchain/benchmarks/proof/tools/.lake,type=volume",
+    "source=claude-code-config-${devcontainerId},target=/home/vscode/.claude,type=volume"
+  ],
+  "containerEnv": { "CLAUDE_CONFIG_DIR": "/home/vscode/.claude" },
+  // The branch-protection check and the releases page read the GitHub API.
+  "remoteEnv": { "GH_TOKEN": "${localEnv:GH_TOKEN}", "GITHUB_TOKEN": "${localEnv:GH_TOKEN}" },
+  "forwardPorts": [8080],
+  "portsAttributes": {
+    "8080": { "label": "Development Server", "onAutoForward": "notify" }
+  },
   "customizations": {
     "vscode": {
-      "extensions": [
-        "ms-vscode.cpptools",
-        "rust-lang.rust-analyzer",
-        "ms-vscode.makefile-tools"
-      ],
+      "extensions": ["ms-vscode.cpptools", "rust-lang.rust-analyzer", "ms-vscode.makefile-tools"],
       "settings": {
         "editor.formatOnSave": true,
         "C_Cpp.default.cStandard": "c11",
         "C_Cpp.default.compilerPath": "/usr/bin/clang",
-        "C_Cpp.default.includePath": [
-          "${workspaceFolder}/src/toolchain/compiler/runtime"
-        ],
+        "C_Cpp.default.includePath": ["${workspaceFolder}/src/toolchain/compiler/runtime"],
         "workbench.colorCustomizations": {
           "titleBar.activeBackground": "#2E7D32",
           "titleBar.activeForeground": "#FFFFFF",
@@ -31,23 +52,6 @@
           "activityBar.foreground": "#FFFFFF"
         }
       }
-    }
-  },
-
-  "postCreateCommand": "/bin/bash .devcontainer/post-create.sh",
-  
-  "mounts": [
-    "source=${localWorkspaceFolder},target=/workspace,type=bind,consistency=cached"
-  ],
-  
-  "workspaceFolder": "/workspace",
-  
-  "forwardPorts": [8080],
-  
-  "portsAttributes": {
-    "8080": {
-      "label": "Development Server",
-      "onAutoForward": "notify"
     }
   }
 }

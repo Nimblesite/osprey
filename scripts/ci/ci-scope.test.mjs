@@ -162,10 +162,12 @@ test('extension tests receive and reuse the build job\'s complete bundle', () =>
 
 test('extension source fixtures have the WASI linker, sysroot and runtime archive before coverage', () => {
   const beforeCoverage = extensionJob.split('- name: Extension suite with V8 coverage')[0]
-  assert.match(beforeCoverage, /apt-get install[^\n]*\blld\b/)
-  assert.match(beforeCoverage, /wasi-sysroot-\$\{WASI_SDK_VERSION\}/)
-  assert.match(beforeCoverage, /test -d .*lib\/wasm32-wasip1/)
-  assert.match(beforeCoverage, /OSPREY_WASI_SYSROOT=.*>> "\$GITHUB_ENV"/)
+  assert.match(beforeCoverage, /install-tools\.sh wasm\n/)
+  const tools = readFileSync('scripts/ci/install-tools.sh', 'utf8')
+  assert.match(tools, /^    wasm\) echo lld /m)
+  assert.match(tools, /wasi-sysroot-\$WASI_SDK_VERSION/)
+  assert.match(tools, /test -d .*lib\/wasm32-wasip1/)
+  assert.match(tools, /export_env OSPREY_WASI_SYSROOT/)
   assert.match(beforeCoverage, /run: make _runtime_wasm/)
   assert.match(buildJob, /compiler\/bin\/\*\.a/)
 })

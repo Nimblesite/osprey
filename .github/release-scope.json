@@ -12,7 +12,7 @@
     "src/toolchain/vscode-extension/**"
   ],
   "website": [
-    ".github/actions/flosprey-counter/**",
+    "scripts/ci/fetch-flosprey.sh",
     "src/osprey/examples/wasm/**",
     "src/toolchain/ferroui-browser/**",
     "src/osprey/tests/effects/install/**",

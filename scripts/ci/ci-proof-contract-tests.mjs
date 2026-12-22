@@ -18,16 +18,20 @@ function assertProofWorkflow(proof) {
   // its own benchmark steps.
   assert.match(proof, /needs\.changes\.outputs\.code == 'true' \|\| needs\.changes\.outputs\.benchmarks == 'true'/)
   assert.match(proof, /run: make -j3 _test_proof_ci/)
-  assert.match(proof, /MLIR_BIN=\/usr\/lib\/llvm-21\/bin/)
+  const tools = readFileSync('scripts/ci/install-tools.sh', 'utf8')
+  assert.match(proof, /install-tools\.sh proof wasm\n/)
+  assert.match(tools, /^LLVM_VERSION=21$/m)
+  assert.match(tools, /export_env MLIR_BIN "\/usr\/lib\/llvm-\$LLVM_VERSION\/bin"/)
   assert.match(proof, /timeout-minutes: 50/)
   // Lean is the speed gate's baseline, so the toolchain is pinned to an exact
   // release (`stable` floats) and a non-zero exit is never softened. The pin
   // lives in the tools' lean-toolchain, which the job installs and the tools
   // cache key hashes, so the two cannot disagree.
-  assert.match(proof, /--default-toolchain "\$\(cat src\/toolchain\/benchmarks\/proof\/tools\/lean-toolchain\)"/)
+  assert.match(proof, /install-tools\.sh lean\n/)
+  assert.match(tools, /--default-toolchain "\$\(cat src\/toolchain\/benchmarks\/proof\/tools\/lean-toolchain\)"/)
   assert.match(readFileSync('src/toolchain/benchmarks/proof/tools/lean-toolchain', 'utf8'), /^leanprover\/lean4:v\d+\.\d+\.\d+\n$/)
   assert.match(proof, /hashFiles\([^)]*src\/toolchain\/benchmarks\/proof\/tools\/lean-toolchain/)
-  assert.doesNotMatch(proof, /--default-toolchain stable/)
+  assert.doesNotMatch(proof + tools, /--default-toolchain stable/)
   assert.doesNotMatch(proof, /continue-on-error/)
   assert.doesNotMatch(proof, /\|\| true/)
 }

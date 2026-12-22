@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 export const ALLOWED_TRACKED = new Set([
   '.agents', '.cargo', '.claude', '.clinerules', '.config', '.cursor', '.opencode',
   '.deslop.toml', '.devcontainer', '.dockerignore', '.gitattributes', '.github', '.gitignore',
-  '.vscode', '.windsurf', 'AGENTS.md', 'CONTRIBUTING.md',
+  '.vscode', '.windsurf', 'AGENTS.md', 'CLOUD-SETUP.md', 'CONTRIBUTING.md',
   'LICENSE', 'Makefile', 'README.md', 'SECURITY.md', 'docs', 'scripts', 'src',
   // [COVERAGE-PER-PROJECT] Every project's test and formal verification gates, by the user's order.
   'coverage-thresholds.json',

@@ -3,25 +3,6 @@ description: Pin the same Dart app, package sources and notices for Playwright a
 runs:
   using: composite
   steps:
-    - name: Load the Flosprey Counter browser fixture
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      with:
-        repository: Nimblesite/flosprey
-        ref: a660a5cb7e443eb6dcf23f8c6e27ede23de70274
-        path: target/ci-inputs/flosprey
-        sparse-checkout-cone-mode: false
-        sparse-checkout: |
-          /LICENSE
-          /src/osprey/packages/flosprey/LICENSE*
-          /src/osprey/packages/flosprey/NOTICE.md
-          /src/osprey/packages/material_color_utilities/LICENSE*
-          /src/osprey/packages/material_color_utilities/NOTICE.md
-          /src/osprey/examples/flosprey_counter/src/
-          /src/osprey/examples/flosprey_display_list.ospml
-          /src/osprey/examples/flosprey_wasm_view.ospml
-          /src/osprey/examples/flosprey_wonderous/wasm/
-          /src/osprey/hosts/ferroui/shapes.ospml
-          /src/osprey/hosts/wasm/
-          /src/osprey/packages/flosprey/src/
-          /src/osprey/packages/material_color_utilities/src/
-        persist-credentials: false
+    - name: Fetch the Flosprey Counter browser fixture
+      shell: bash
+      run: bash scripts/ci/fetch-flosprey.sh

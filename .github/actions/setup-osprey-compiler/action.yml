@@ -27,12 +27,6 @@ inputs:
       debugger setup off every other Linux job.
     required: false
     default: "false"
-  llvm-apt:
-    description: >-
-      "true" adds the apt.llvm.org LLVM 21 repository without installing lldb-21,
-      for jobs that install clang-21 or mlir-21-tools.
-    required: false
-    default: "false"
 
 outputs:
   compiler-path:
@@ -70,7 +64,7 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/osprey-apt
-        key: ${{ runner.os }}-${{ runner.arch }}-apt-${{ inputs.lldb }}-${{ hashFiles('.github/actions/setup-osprey-compiler/action.yml') }}
+        key: ${{ runner.os }}-${{ runner.arch }}-apt-${{ inputs.lldb }}-${{ hashFiles('scripts/ci/install-tools.sh') }}
         restore-keys: |
           ${{ runner.os }}-${{ runner.arch }}-apt-${{ inputs.lldb }}-
           ${{ runner.os }}-${{ runner.arch }}-apt-
@@ -78,83 +72,14 @@ runs:
     - name: Install clang/LLVM, OpenSSL and SQLite (Linux)
       if: runner.os == 'Linux'
       shell: bash
-      # clang links the osprey-emitted IR; libssl-dev/libsqlite3-dev satisfy the
-      # HTTP and FFI-database runtimes the assertion corpus links; zsh runs the
-      # memory-backend harness. lldb-dap (inputs.lldb == 'true') backs the VS Code
-      # debugger end-to-end tests (osprey --debug -> lldb-dap), and inputs.llvm-apt
-      # adds the LLVM 21 channel for clang-21 / mlir-21-tools.
-      #
-      # The distro lldb on ubuntu-latest is lldb 18,
-      # whose lldb-dap *DAP server* (NOT the DWARF reader — liblldb reads the
-      # osprey-emitted debug info correctly) is buggy on x86_64: it reports a
-      # stopped frame's source path as "." and ignores breakpoint conditions,
-      # and intervening releases (20) flake on x86_64 step/line resolution.
-      # So pin lldb-dap to the 21 channel and keep clang/llvm 18 for the C
-      # runtime build.
-      #
-      # 21 because it is a RELEASED LLVM: apt.llvm.org's
-      # llvm-toolchain-<dist>-21 is frozen to that release branch. The 22
-      # channel is NOT — 22 is still in development, so
-      # llvm-toolchain-<dist>-22 is a rolling trunk nightly whose builds all
-      # report themselves as "22.1.8" no matter which day's snapshot they are.
-      # Pinning there looked like pinning and silently advanced a month of
-      # trunk, landing on a snapshot whose lldb-dap never emits the
-      # `initialized` event and so deadlocks every DAP client on every binary —
-      # a trivial clang-compiled C program included, while the plain `lldb` CLI
-      # debugs the same binaries fine. That surfaced as eight identical
-      # "Debug session did not start" timeouts in the debugger E2E suite.
-      # Verified in a noble container holding the CI packages: lldb-dap 21
-      # passes all six debugger E2E workflows, the 22 snapshot passes none.
+      # The packages, and why lldb-dap is pinned to LLVM 21, are in scripts/ci/install-tools.sh.
+      env:
+        OSPREY_APT_CACHE: /home/runner/.cache/osprey-apt
       run: |
-        set -euo pipefail
-        APT_CACHE="$HOME/.cache/osprey-apt"
-        mkdir -p "$APT_CACHE/partial"
-        apt_install() { sudo apt-get -o Dir::Cache::Archives="$APT_CACHE" -o APT::Keep-Downloaded-Packages=true install -y "$@"; }
-        bash scripts/ci/apt-update.sh
-        apt_install clang llvm libssl-dev libsqlite3-dev pkg-config zsh wget gnupg
+        bash scripts/ci/install-tools.sh compiler ${{ inputs.lldb == 'true' && 'lldb' || '' }}
         clang --version
-        if [ "${{ inputs.lldb }}" = "true" ] || [ "${{ inputs.llvm-apt }}" = "true" ]; then
-          LLVM_VER=21
-          . /etc/os-release
-          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key \
-            | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
-          echo "deb https://apt.llvm.org/${VERSION_CODENAME}/ llvm-toolchain-${VERSION_CODENAME}-${LLVM_VER} main" \
-            | sudo tee /etc/apt/sources.list.d/llvm-${LLVM_VER}.list >/dev/null
-          bash scripts/ci/apt-update.sh
-        fi
-        if [ "${{ inputs.lldb }}" = "true" ]; then
-          # No fallback to the distro lldb: 18's DAP server is the known-broken
-          # one above, so falling back to it trades a loud install failure for
-          # eight silent test failures.
-          apt_install "lldb-${LLVM_VER}"
-          # Resolve the pinned build by name so the extension's PATH//usr/bin
-          # resolver finds it. Taking "the newest lldb-dap on the box" instead is
-          # how an unrelated toolchain won this slot before; the debugger tests
-          # must run against the version this file names.
-          DAP="/usr/lib/llvm-${LLVM_VER}/bin/lldb-dap"
-          test -x "$DAP"
-          sudo ln -sf "$DAP" /usr/bin/lldb-dap
-          lldb-dap --version | head -2
-        fi
-        # The cache action runs as the runner user; apt left the packages owned by root.
-        sudo chown -R "$(id -u):$(id -g)" "$APT_CACHE"
-
-    - name: Keep the debugger off the network (Linux)
-      if: runner.os == 'Linux' && inputs.lldb == 'true'
-      shell: bash
-      # Ubuntu's /etc/profile.d/debuginfod.sh, which the ubuntu-24.04 image
-      # ships from 20261018, points DEBUGINFOD_URLS at
-      # debuginfod.ubuntu.com for every login shell, and VS Code reads its
-      # environment from a login shell. lldb-dap then asks that server for
-      # every module it lacks symbols for, starting with the kernel's vdso; on
-      # a runner kernel with no local debug package that lookup made `launch`
-      # take 27 s or more, past the E2E suite's 45 s session-start bound
-      # (actions/runner-images#14545). Nothing here needs symbols from the
-      # network, so no shell and no later step gets the variable.
-      run: |
-        ls /etc/profile.d/debuginfod* 2>/dev/null || true
-        sudo rm -f /etc/profile.d/debuginfod.sh /etc/profile.d/debuginfod.csh
-        echo "DEBUGINFOD_URLS=" >> "$GITHUB_ENV"
+        # Later steps' installs keep their packages in the same cache.
+        echo "OSPREY_APT_CACHE=$OSPREY_APT_CACHE" >> "$GITHUB_ENV"
 
     - name: Verify lldb-dap can start a debug session
       if: runner.os == 'Linux' && inputs.lldb == 'true'

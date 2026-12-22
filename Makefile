@@ -220,7 +220,7 @@ _invalidate_ci_stamp:
 
 .PHONY: _ci-contracts
 _ci-contracts:
-	node --test scripts/ci/ci-scope.test.mjs scripts/ci/preflight.test.mjs scripts/ci/verify-threshold-ratchet.test.mjs scripts/ci/proof-spawn.test.mjs scripts/ci/workflow-supply-chain.test.mjs scripts/ci/vsix-bundle-replace.test.mjs scripts/ci/test-editor-parity.test.mjs scripts/ci/release-smoke.test.mjs scripts/ci/publish-vsix.test.mjs scripts/ci/package-source.test.mjs scripts/ci/package-live.test.mjs
+	node --test scripts/ci/ci-scope.test.mjs scripts/ci/preflight.test.mjs scripts/ci/verify-threshold-ratchet.test.mjs scripts/ci/proof-spawn.test.mjs scripts/ci/workflow-supply-chain.test.mjs scripts/ci/vsix-bundle-replace.test.mjs scripts/ci/test-editor-parity.test.mjs scripts/ci/release-smoke.test.mjs scripts/ci/publish-vsix.test.mjs scripts/ci/package-source.test.mjs scripts/ci/package-live.test.mjs scripts/ci/devcontainer.test.mjs
 
 _runtime_wasm _runtime_wasm_direct _test_wasm_goldens _test_wasm_doctests: export PATH := $(WASM_PATH_PREFIX)$(PATH)
 
@@ -229,7 +229,7 @@ _runtime_wasm _runtime_wasm_direct _test_wasm_goldens _test_wasm_doctests: expor
 preflight:
 	node scripts/ci/preflight.mjs $(if $(ONLY),--only='$(ONLY)')
 
-## setup: Post-create dev environment setup (used by devcontainer)
+## setup: Install the development tools a fresh clone lacks (the dev container image already has them)
 setup: $(EXT_NODE_DEPS) $(WEBSITE_NODE_DEPS)
 	@echo "==> Setting up development environment..."
 	rustup component add rustfmt clippy llvm-tools-preview

@@ -1,29 +1,26 @@
 # Osprey development container
 
-The configuration builds a Debian bookworm workspace with Rust, the C toolchain, Node.js 20, benchmark tools and VS Code development extensions. The checkout is mounted at `/workspace`; the user is `vscode`, and port 8080 is forwarded.
+The container is the Linux machine CI runs on: the same Ubuntu release as `ubuntu-latest`, with every tool the jobs install already in the image. Nothing is installed after it starts.
 
-## Current toolchain gap
+The `shared` stage of [Dockerfile](Dockerfile) is published by [devcontainer-image.yml](../.github/workflows/devcontainer-image.yml) as `ghcr.io/nimblesite/osprey-devcontainer` and shared directly by `osprey-packages`, `osprey-native`, `osprey-examples`, and `perception` so all five repositories run on one base image. This repository's final stage adds only Osprey's own cached dependencies (`node_modules`, Lean tools, `ferroui-capi`, and the non-redistributable VS Code test build) on top of `shared`.
 
-[Dockerfile](Dockerfile) still installs clang/LLVM 14. Osprey's emitted allocator attributes require LLVM 15 or newer. The development image needs a toolchain update before its native build can be considered working.
+## Open it
 
-[post-create.sh](post-create.sh) installs its configured CLI tools, runs `make setup` and attempts `make build`. It currently converts an initial build failure into a warning, so its completion message does not prove the compiler built. Run `make build` explicitly and inspect its exit status. Use the [installation guide](../src/toolchain/website/src/docs/installation.md) for a compatible host toolchain.
+With Docker, VS Code and the Dev Containers extension installed, open the repository and select **Dev Containers: Reopen in Container**. The first open builds the image, which needs network access. Give the Docker VM at least 4 CPUs, 12 GB of memory and 64 GB of disk.
 
-## Open the workspace
+The checkout is mounted at `/workspace` and the user is `vscode`. Compiler output, `node_modules`, the VS Code test build and the Lean tools live in Docker volumes, so the container's builds never mix with the host's.
 
-With Docker, VS Code and the Dev Containers extension installed, open the repository and select **Dev Containers: Reopen in Container**.
-
-The [container configuration](devcontainer.json) defines mounts, port forwarding, editor extensions and the post-create command. The image build and setup require network access.
-
-## Build and verify
-
-From `/workspace`, after resolving the toolchain gap:
+## Run CI
 
 ```sh
-make build
-make test
-make lint
+make preflight
+make preflight ONLY='test-corpus|analyse'
 ```
 
-The compiler lands at `target/release/osprey`. [build-compiler.sh](build-compiler.sh) wraps the root build. For extension development, run `npm run compile` from `/workspace/src/toolchain/vscode-extension` and use its [test guide](../src/toolchain/vscode-extension/TESTING.md).
+`make preflight` reads the workflows and runs CI's Linux checks, printing a PASS/FAIL/SKIP table. macOS and Windows checks are skipped. The branch-protection check and the website's releases page read the GitHub API: set `GH_TOKEN` on the host before opening the container, or run `gh auth login` inside it.
 
-Useful version checks are `rustc --version`, `cargo --version`, `clang --version`, `node --version` and `npm --version`. For setup failures, inspect the Docker build and post-create logs; a fresh container alone does not repair a pinned incompatible toolchain.
+## Change a tool
+
+[install-tools.sh](../scripts/ci/install-tools.sh) and [install-playwright.sh](../scripts/ci/install-playwright.sh) install the tools for both the CI jobs and [the image](Dockerfile), so a version changes in one place. Node and Rust come from actions in CI, so the image names their versions too; [devcontainer.test.mjs](../scripts/ci/devcontainer.test.mjs) fails a pull request where the two differ or where a job installs a tool any other way.
+
+The volumes keep their contents when the image changes. Remove the `osprey-*` volumes to start again from the image's copies.

@@ -25,5 +25,18 @@
   },
   "remoteControlAtStartup": true,
   "autoMemoryEnabled": false,
-  "skipDangerousModePermissionPrompt": true
+  "skipDangerousModePermissionPrompt": true,
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ \"$CLAUDE_CODE_REMOTE\" != true ] || bash \"$CLAUDE_PROJECT_DIR/.devcontainer/setup.sh\" >&2"
+          }
+        ]
+      }
+    ]
+  }
 }

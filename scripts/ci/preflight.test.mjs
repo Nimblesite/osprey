@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { withTempDir } from './ci-bundle-fixture.mjs'
 import { makeRecipe } from './ci-workflow-text.mjs'
-import { jobHost, matrixRows, plan, runCheck, skipReason, steps, workflowFiles } from './preflight.mjs'
+import { displayed, jobHost, matrixRows, plan, runCheck, skipReason, steps, workflowFiles } from './preflight.mjs'
 
 test('a preflight selector must run a check to report green', () => withTempDir('preflight-selector', (directory) => {
   mkdirSync(join(directory, '.github/workflows'), { recursive: true })
@@ -117,7 +117,7 @@ test('checks that are not make targets run too: static analysis, browsers, the e
 })
 
 test('runner plumbing is left out and runner-only checks are named as skipped', () => {
-  assert.ok(!commands.some((command) => /apt-get|GITHUB_ENV|^chmod \+x target\/|^tar -xf target\//m.test(command)), 'no installs, runner env or artifact restores')
+  assert.ok(!commands.some((command) => /apt-get|install-tools\.sh|GITHUB_ENV|^chmod \+x target\/|^tar -xf target\//m.test(command)), 'no installs, runner env or artifact restores')
   assert.ok(!commands.some((command) => /if: failure\(\)/.test(command)))
   const coveragePreflight = checks.find(({ job, name }) => job === 'ci.yml:coverage' && name.startsWith('Require successful coverage producers'))
   assert.ok(coveragePreflight)
@@ -125,6 +125,30 @@ test('runner plumbing is left out and runner-only checks are named as skipped', 
   assert.equal(skipReason(find(/to_entries\[\]/)), 'reads values only a runner has', 'the required check reads the needs context')
   assert.equal(skipReason(find(/benchmarks\/instruction_gate\.py/), 'macos'), 'needs a linux host')
   assert.equal(skipReason(find(/benchmarks\/instruction_gate\.py/), 'linux'), undefined)
+})
+
+test('a check that opens windows runs under Xvfb only on a Linux host with no screen', () => {
+  const suite = find(/^make _test_vscode_extension$/)
+  const shell = ['bash', ['-c', suite.command]]
+  assert.equal(suite.display, true)
+  assert.deepEqual(displayed(suite, shell, 'linux', ''), ['xvfb-run', ['-a', 'bash', '-c', suite.command]])
+  for (const [host, screen] of [['linux', ':0'], ['macos', '']]) assert.deepEqual(displayed(suite, shell, host, screen), shell)
+  assert.deepEqual(displayed(find(/^make _test_rust$/), shell, 'linux', ''), shell)
+})
+
+test('the website suite gets its Flosprey fixture first, and the laid canaries run only in a throwaway checkout', () => {
+  const fixture = commands.indexOf('bash scripts/ci/fetch-flosprey.sh')
+  assert.ok(fixture >= 0 && fixture < commands.indexOf('npm test'))
+  const before = process.env.CI
+  try {
+    delete process.env.CI
+    assert.match(skipReason(find(/^make _canaries$/), 'linux'), /throwaway checkout/)
+    process.env.CI = '1'
+    assert.equal(skipReason(find(/^make _canaries$/), 'linux'), undefined)
+  } finally {
+    if (before === undefined) delete process.env.CI
+    else process.env.CI = before
+  }
 })
 
 test('the coverage gates run last, after every test that feeds them', () => {

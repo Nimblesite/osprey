@@ -45,6 +45,7 @@ Hostile review of `main` HEAD against the last tag. Split the files across agent
 ## 4. Loop or tag
 
 - **Regressions:** branch off `main`, fix each with a pinning test, back to step 1.
+- 🔑 **Grants before the tag ([RELEASE-GRANTS-FIRST]):** every package this release will publish must already have a live GitHub Actions grant for `publish-packages.yml`. Check two things: the last `publish-packages.yml` run has no `ci.grant` failure still unresolved, and every package new since the last tag has been granted. One missing → iMessage the owner its settings link once and **❌ do not tag** until the grant is confirmed. ❌ tagging on a known-red `packages` job.
 - **Clean on the exact HEAD, with every sign-off ([RELEASE-SIGN-OFF]) on it:** bump from `gh release view --json tagName -q .tagName` (minor for features, patch for fixes), `git tag vX.Y.Z && git push origin vX.Y.Z`. Watch `release.yml`; fix reds at the root as in `/submit-pr`.
 - 📦 **Every channel ships or the release failed:** GitHub Release, Homebrew, Scoop, Marketplace, Open VSX, website with its Wasm playground and every Osprey package changed since its last publish (`packages` job → `publish-packages.yml` on main). `release.yml`'s `smoke` job proves each from its public endpoint; red smoke is a failed release. New package versions wait for the owner's registry approval: iMessage the receipts once, together.
 

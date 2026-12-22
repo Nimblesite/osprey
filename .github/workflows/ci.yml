@@ -68,7 +68,6 @@ env:
   # no wasm trap), or silently dropped output where the stale page is still
   # mapped. Node 24 is the first release that runs the assertion corpus clean.
   NODE_VERSION: "24"
-  WASI_SDK_VERSION: "25"
 
 jobs:
   # ─── Change detection ───────────────────────────────────────────────────────
@@ -93,7 +92,7 @@ jobs:
 
       - name: Install benchmark harness shell
         if: steps.filter.outputs.benchmarks == 'true' || steps.filter.outputs.code == 'true'
-        run: bash scripts/ci/apt-update.sh && sudo apt-get install -y zsh
+        run: bash scripts/ci/install-tools.sh shell
 
       - name: Benchmark publication contracts
         if: steps.filter.outputs.benchmarks == 'true' || steps.filter.outputs.code == 'true'
@@ -216,17 +215,7 @@ jobs:
 
       - &install-wasi-sdk
         name: Install jq and the wasm toolchain
-        run: |
-          set -euo pipefail
-          sudo apt-get install -y jq lld wabt
-          curl -fsSL --retry 3 --retry-max-time 60 -o /tmp/wasi-sysroot.tar.gz \
-            "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION}/wasi-sysroot-${WASI_SDK_VERSION}.0.tar.gz"
-          # The tarball unpacks to a versioned top dir; strip it so the sysroot
-          # lands at a stable path containing lib/wasm32-wasip1.
-          sudo mkdir -p /opt/wasi-sdk/share/wasi-sysroot
-          sudo tar -xzf /tmp/wasi-sysroot.tar.gz -C /opt/wasi-sdk/share/wasi-sysroot --strip-components=1
-          test -d /opt/wasi-sdk/share/wasi-sysroot/lib/wasm32-wasip1
-          echo "OSPREY_WASI_SYSROOT=/opt/wasi-sdk/share/wasi-sysroot" >> "$GITHUB_ENV"
+        run: bash scripts/ci/install-tools.sh wasm
 
       - name: Build the wasm runtime archive
         run: make _runtime_wasm
@@ -445,17 +434,7 @@ jobs:
       # host is installed and checksummed too.
       - *install-wasi-sdk
       - name: Install pinned Wasmtime
-        env:
-          WASMTIME_VERSION: "27.0.0"
-          WASMTIME_SHA256: "74678f6ec49d8b858ca5181d5492b967245f6c072b5763ea14a75eee1ad3c2d7"
-        run: |
-          set -euo pipefail
-          curl -fsSL --retry 3 --retry-max-time 60 -o /tmp/wasmtime.tar.xz \
-            "https://github.com/bytecodealliance/wasmtime/releases/download/v${WASMTIME_VERSION}/wasmtime-v${WASMTIME_VERSION}-x86_64-linux.tar.xz"
-          echo "${WASMTIME_SHA256}  /tmp/wasmtime.tar.xz" | sha256sum --check
-          sudo mkdir -p /opt/wasmtime
-          sudo tar -xJf /tmp/wasmtime.tar.xz -C /opt/wasmtime --strip-components=1
-          echo "/opt/wasmtime" >> "$GITHUB_PATH"
+        run: bash scripts/ci/install-tools.sh wasmtime
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -467,7 +446,7 @@ jobs:
         run: make _runtime_wasm
 
       - name: Install cargo-llvm-cov
-        run: bash scripts/ci/install-cargo-llvm-cov.sh
+        run: bash scripts/ci/install-tools.sh llvm-cov
 
       - name: Tests with coverage
         id: rust-tests
@@ -643,15 +622,13 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/osprey-apt-valgrind
-          key: ${{ runner.os }}-${{ runner.arch }}-apt-valgrind-${{ hashFiles('scripts/ci/apt-update.sh') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-apt-valgrind-${{ hashFiles('scripts/ci/apt-update.sh', 'scripts/ci/install-tools.sh') }}
           restore-keys: ${{ runner.os }}-${{ runner.arch }}-apt-valgrind-
       - name: Install cachegrind
-        run: |
-          mkdir -p ~/.cache/osprey-apt-valgrind/partial
-          bash scripts/ci/apt-update.sh
-          sudo apt-get -o Dir::Cache::Archives="$HOME/.cache/osprey-apt-valgrind" -o APT::Keep-Downloaded-Packages=true \
-            -o Acquire::Retries=3 install --yes --no-install-recommends valgrind
-          sudo chown -R "$(id -u):$(id -g)" ~/.cache/osprey-apt-valgrind
+        env:
+          OSPREY_APT_CACHE: /home/runner/.cache/osprey-apt-valgrind
+          OSPREY_APT_FLAGS: --no-install-recommends
+        run: bash scripts/ci/install-tools.sh valgrind
       - name: Osprey against checked Rust
         run: python3 src/toolchain/benchmarks/instruction_gate.py
 
@@ -761,24 +738,11 @@ jobs:
         with:
           build: "false"
           rust: "false"
-          llvm-apt: "true"
 
-      # clang-21 comes from the apt.llvm.org channel the setup action adds; the
-      # ownership lowering proof reads LLVM 21 IR, not the distro clang 18's.
-      - name: Install lld (wasm-ld), wabt, zsh, clang-21, mlir-21-tools and a WASI sysroot
-        run: |
-          set -euo pipefail
-          sudo apt-get install -y lld wabt zsh clang-21 mlir-21-tools llvm-21
-          echo "OSPREY_PROOF_CLANG=clang-21" >> "$GITHUB_ENV"
-          echo "MLIR_BIN=/usr/lib/llvm-21/bin" >> "$GITHUB_ENV"
-          clang-21 --version
-          curl -fsSL --retry 3 --retry-max-time 60 -o /tmp/wasi-sysroot.tar.gz \
-            "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION}/wasi-sysroot-${WASI_SDK_VERSION}.0.tar.gz"
-          sudo mkdir -p /opt/wasi-sdk/share/wasi-sysroot
-          sudo tar -xzf /tmp/wasi-sysroot.tar.gz -C /opt/wasi-sdk/share/wasi-sysroot --strip-components=1
-          test -d /opt/wasi-sdk/share/wasi-sysroot/lib/wasm32-wasip1
-          echo "OSPREY_WASI_SYSROOT=/opt/wasi-sdk/share/wasi-sysroot" >> "$GITHUB_ENV"
-          wasm-ld --version
+      # clang-21 comes from the apt.llvm.org channel that script adds; the
+      # ownership lowering proof reads LLVM 21 IR, whatever clang the distro ships.
+      - name: Install lld (wasm-ld), wabt, clang-21, mlir-21-tools, llvm-21 and a WASI sysroot
+        run: bash scripts/ci/install-tools.sh proof wasm
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -793,10 +757,7 @@ jobs:
       # src/toolchain/benchmarks/proof/tools/lean-toolchain pins, the same file the tools
       # cache key hashes, so a bumped pin is a new cache entry.
       - name: Install Lean (elan, pinned toolchain)
-        run: |
-          set -euo pipefail
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain "$(cat src/toolchain/benchmarks/proof/tools/lean-toolchain)"
-          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+        run: bash scripts/ci/install-tools.sh lean
 
       # The Lean side of m1_export: lean4export and lean4checker, built from
       # source at the revs src/toolchain/benchmarks/proof/tools/lake-manifest.json pins. The
@@ -905,12 +866,9 @@ jobs:
         with:
           build: "false"
           rust: "false"
-          llvm-apt: "true"
 
       - name: Install mlir-21-tools
-        run: |
-          sudo apt-get install -y mlir-21-tools llvm-21
-          echo "MLIR_BIN=/usr/lib/llvm-21/bin" >> "$GITHUB_ENV"
+        run: bash scripts/ci/install-tools.sh proof
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -1015,7 +973,7 @@ jobs:
           lldb: "true"
 
       - name: Install jq and Xvfb
-        run: sudo apt-get install -y jq xvfb
+        run: bash scripts/ci/install-tools.sh display
 
       # The package-workspace SDK host E2E tests compile fresh wasm32 fixtures
       # with the bundled compiler (compileSdkWasm), so this job needs the same
@@ -1023,15 +981,7 @@ jobs:
       # these steps eight suites fail with "no WASI sysroot found" or missing
       # libosprey_runtime_wasm_arc.a.
       - name: Install the wasm toolchain
-        run: |
-          set -euo pipefail
-          sudo apt-get install -y lld wabt
-          curl -fsSL --retry 3 --retry-max-time 60 -o /tmp/wasi-sysroot.tar.gz \
-            "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION}/wasi-sysroot-${WASI_SDK_VERSION}.0.tar.gz"
-          sudo mkdir -p /opt/wasi-sdk/share/wasi-sysroot
-          sudo tar -xzf /tmp/wasi-sysroot.tar.gz -C /opt/wasi-sdk/share/wasi-sysroot --strip-components=1
-          test -d /opt/wasi-sdk/share/wasi-sysroot/lib/wasm32-wasip1
-          echo "OSPREY_WASI_SYSROOT=/opt/wasi-sdk/share/wasi-sysroot" >> "$GITHUB_ENV"
+        run: bash scripts/ci/install-tools.sh wasm
 
       - name: Build the wasm runtime archive
         run: make _runtime_wasm
@@ -1122,17 +1072,7 @@ jobs:
 
       - &install-wasm-toolchain
         name: Install the WebAssembly toolchain
-        run: |
-          set -euo pipefail
-          bash scripts/ci/apt-update.sh
-          sudo apt-get install -y clang llvm lld wabt zsh
-          curl -fsSL --retry 3 --retry-max-time 60 -o /tmp/wasi-sysroot.tar.gz \
-            "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION}/wasi-sysroot-${WASI_SDK_VERSION}.0.tar.gz"
-          sudo mkdir -p /opt/wasi-sdk/share/wasi-sysroot
-          sudo tar -xzf /tmp/wasi-sysroot.tar.gz -C /opt/wasi-sdk/share/wasi-sysroot --strip-components=1
-          test -d /opt/wasi-sdk/share/wasi-sysroot/lib/wasm32-wasip1
-          echo "OSPREY_WASI_SYSROOT=/opt/wasi-sdk/share/wasi-sysroot" >> "$GITHUB_ENV"
-          wasm-ld --version
+        run: bash scripts/ci/install-tools.sh compiler wasm
 
       - &download-osprey-build
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -1281,37 +1221,15 @@ jobs:
 
       # Website tests execute native documentation examples as well as WASM.
       - name: Install native and wasm toolchains
-        run: |
-          set -euo pipefail
-          bash scripts/ci/apt-update.sh
-          packages=(clang llvm lld wabt zsh libssl-dev pkg-config pandoc jq)
-          bash scripts/ci/apt-prefetch.sh "${packages[@]}"
-          sudo apt-get install -y "${packages[@]}"
-          curl -fsSL --retry 3 --retry-max-time 60 -o /tmp/wasi-sysroot.tar.gz \
-            "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION}/wasi-sysroot-${WASI_SDK_VERSION}.0.tar.gz"
-          sudo mkdir -p /opt/wasi-sdk/share/wasi-sysroot
-          sudo tar -xzf /tmp/wasi-sysroot.tar.gz -C /opt/wasi-sdk/share/wasi-sysroot --strip-components=1
-          test -d /opt/wasi-sdk/share/wasi-sysroot/lib/wasm32-wasip1
-          echo "OSPREY_WASI_SYSROOT=/opt/wasi-sdk/share/wasi-sysroot" >> "$GITHUB_ENV"
+        run: bash scripts/ci/install-tools.sh compiler wasm website
 
       - name: Install dependencies
         run: npm ci
         working-directory: ./src/toolchain/website
 
-      # WebKit too, so tests/install-webkit.cjs finds it installed. Ubuntu 26 runners ship none
-      # of either browser's libraries; the dry run names the missing packages and the prefetch
-      # downloads them in parallel before apt installs them.
+      # WebKit too, so tests/install-webkit.cjs finds it installed.
       - name: Install Playwright browsers
-        run: |
-          set -euo pipefail
-          # The dry run exits 1 when it lists missing packages; any other failure stops the step.
-          status=0
-          npx playwright install-deps --dry-run chromium webkit > "$RUNNER_TEMP/deps.txt" || status=$?
-          [ "$status" -eq 0 ] || grep -q '^Missing system dependencies' "$RUNNER_TEMP/deps.txt"
-          mapfile -t missing < <(sed -n 's/^  \([^ ]*\)$/\1/p' "$RUNNER_TEMP/deps.txt")
-          [ "${#missing[@]}" -eq 0 ] || bash ../../../scripts/ci/apt-prefetch.sh --no-install-recommends "${missing[@]}"
-          npx playwright install --with-deps chromium webkit
-        working-directory: ./src/toolchain/website
+        run: bash scripts/ci/install-playwright.sh chromium webkit
 
       - uses: ./.github/actions/flosprey-counter
 
@@ -1376,7 +1294,7 @@ jobs:
       - name: Profiler suite
         run: |
           set -euo pipefail
-          sudo apt-get -o Dir::Cache::Archives="$HOME/.cache/osprey-apt" -o APT::Keep-Downloaded-Packages=true install -y libc6-dbg
+          bash scripts/ci/install-tools.sh profiler
           make _test_profiler
 
       - name: Shared mobile build-tool regressions
@@ -1391,7 +1309,7 @@ jobs:
         run: |
           make _checkout_examples
           make src/toolchain/website/node_modules/.package-lock.json
-          (cd src/toolchain/website && npx playwright install --with-deps chromium)
+          bash scripts/ci/install-playwright.sh chromium
           node scripts/ci/verify-docs-html.mjs target/release/osprey
 
   # iOS/macOS device and simulator builds and simulator tests. The iOS parts
@@ -1543,11 +1461,7 @@ jobs:
         with:
           toolchain: 1.100.1
       - name: FerroUI's Linux system libraries
-        run: |
-          sudo apt-get -o Dir::Cache::Archives="$HOME/.cache/osprey-apt" -o APT::Keep-Downloaded-Packages=true install -y \
-            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev \
-            libx11-dev libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev libasound2-dev libzstd-dev
-          sudo chown -R "$(id -u):$(id -g)" "$HOME/.cache/osprey-apt"
+        run: bash scripts/ci/install-tools.sh ferroui
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build

@@ -20,6 +20,15 @@ if ! "$checkout_only" && [ -z "${CI:-}" ]; then
     echo "downstream: lays split repositories only in CI; run their suites in their own repositories" >&2
     exit 2
 fi
+# osprey-pkg has no Linux arm64 release, so a dev container on an arm64 host runs the x64 one through the
+# Docker VM's emulation: these scripts pick the release by `uname -m`.
+if [ "$(uname -s)-$(uname -m)" = Linux-aarch64 ]; then
+    x64=$(mktemp -d)
+    trap 'rm -rf "$x64"' EXIT
+    printf '#!/bin/sh\n[ "$*" != -m ] || exec echo x86_64\nexec /usr/bin/uname "$@"\n' > "$x64/uname"
+    chmod +x "$x64/uname"
+fi
+lay_packages() { PATH="${x64:+$x64:}$PATH" bash "$1/scripts/osprey-packages.sh"; }
 [ "$#" -gt 0 ] || set -- osprey-native osprey-packages perception
 for name in "$@"; do
     dir="$root/target/downstream/$name"
@@ -43,7 +52,7 @@ for name in "$@"; do
         # so compiler/LSP tests reading its manifests see every source root
         # (never touches the osprey checkout itself).
         if [ -f "$dir/scripts/osprey-packages.sh" ]; then
-            bash "$dir/scripts/osprey-packages.sh"
+            lay_packages "$dir"
         fi
         echo "downstream: $name at main $(git -C "$dir" rev-parse --short HEAD) in $dir"
         continue
@@ -54,7 +63,7 @@ for name in "$@"; do
         # (Nimblesite/osprey-packages#3); the Windows canary runs only the package frontend.
         # Perception builds from its own checkout: it lays only its locked registry packages there.
         if [ -f "$dir/scripts/osprey-packages.sh" ]; then
-            bash "$dir/scripts/osprey-packages.sh"
+            lay_packages "$dir"
         else
             case "$(uname -s)" in MINGW* | MSYS*) ;; *) bash "$dir/scripts/osprey-toolchain.sh" ;; esac
         fi

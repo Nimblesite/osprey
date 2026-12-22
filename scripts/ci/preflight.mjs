@@ -9,6 +9,8 @@ import { workflowJobs, workflowText } from './ci-workflow-text.mjs'
 
 const CI = '.github/workflows/ci.yml'
 const COMPILER_SETUP = './.github/actions/setup-osprey-compiler'
+// A composite action whose one step fetches inputs a check reads.
+const FLOSPREY = './.github/actions/flosprey-counter'
 const OUT = 'target/preflight'
 
 // CI splits the Rust tests into shards whose reports a later step merges; locally one
@@ -17,8 +19,11 @@ const LOCAL_EQUIVALENTS = [[/^make _test_rust_shard RUST_SHARD=\S+$/, 'make _tes
 
 // Runner setup, not checks: tool installs, runner environment, and restoring the build job's
 // artifacts (a developer's tree already holds its tools and what the build produced).
-const PLUMBING = /\b(apt-get|brew install|choco|udevadm|pacman|winget)\b|GITHUB_(ENV|PATH|OUTPUT|STEP_SUMMARY)|^\s*sudo |^chmod \+x target\/|^tar -xf target\//
+const PLUMBING = /install-tools\.sh|\b(apt-get|brew install|choco|udevadm|pacman|winget)\b|GITHUB_(ENV|PATH|OUTPUT|STEP_SUMMARY)|^\s*sudo |^chmod \+x target\/|^tar -xf target\//
 const SETUP_STEP = /^(Restore|Unpack|Install|Set ?up) /i
+
+// Checks that read split repositories laid over the checkout, which downstream.sh does only to CI's throwaway one.
+const LAID_ONLY = /^make _canaries$/
 
 // Checks whose tools exist only on Linux; a Mac runs every other Linux check.
 const LINUX_ONLY = /benchmarks\/instruction_gate\.py/
@@ -69,11 +74,13 @@ export function matrixRows(block) {
   return included.length ? included : inline.reduce((rows, options) => rows.flatMap((row) => options.map((option) => ({ ...row, ...option }))), [{}])
 }
 
+/** The steps of a local composite action, read as a job's. */
+const actionSteps = (action) => steps(workflowText(`${action}/action.yml`).replace(/^/gm, '  '))
+
 function compilerSteps(options) {
   if (field(options, 'build', 0) === 'false') return []
   const version = field(options, 'version', 0) ?? ''
-  const action = workflowText(`${COMPILER_SETUP}/action.yml`).replace(/^/gm, '  ')
-  return steps(action).filter((step) => step.condition === "inputs.build == 'true'").map((step) => ({
+  return actionSteps(COMPILER_SETUP).filter((step) => step.condition === "inputs.build == 'true'").map((step) => ({
     ...step,
     env: Object.fromEntries(Object.entries(step.env).map(([key, value]) => [key, value.replace(/\$\{\{\s*inputs\.version\s*\}\}/g, () => version)])),
   }))
@@ -84,6 +91,7 @@ function stepChecks(lines) {
   const withAt = lines.findIndex((line) => line === '        with:')
   const options = withAt < 0 ? [] : nested(lines, withAt + 1)
   if (field(lines, 'uses', 8) === COMPILER_SETUP) return compilerSteps(options)
+  if (field(lines, 'uses', 8) === FLOSPREY) return actionSteps(FLOSPREY)
   const run = field(lines, 'run', 8)
   if (!run) return []
   return [{
@@ -149,7 +157,7 @@ function check(origin, step, row, jobEnv) {
   const env = Object.fromEntries(values.filter(([, value]) => !value.includes('${{')))
   const ciOnly = command.includes('${{') || runnerOnly.length > 0
   const shell = step.shell ?? (origin.host === 'windows' ? 'pwsh' : 'bash')
-  return [{ ...origin, name: substitute(step.name, row, declaredEnv), command, directory: step.directory, shell, env, ciOnly }]
+  return [{ ...origin, name: substitute(step.name, row, declaredEnv), display: /^xvfb-run /m.test(step.run), command, directory: step.directory, shell, env, ciOnly }]
 }
 
 /** Each check of one job, expanded per matrix row. */
@@ -178,6 +186,7 @@ const HOST = process.platform === 'darwin' ? 'macos' : process.platform === 'win
 /** Why a check cannot run here, or undefined when it can. */
 export function skipReason(step, host = HOST) {
   if (step.ciOnly) return 'reads values only a runner has'
+  if (LAID_ONLY.test(step.command) && !process.env.CI) return 'needs a throwaway checkout (CI=1 after scripts/ci/downstream.sh)'
   if (LINUX_ONLY.test(step.command) && host !== 'linux') return 'needs a linux host'
   if (step.host !== host && !(step.host === 'linux' && host === 'macos')) return `needs a ${step.host} host`
   if (step.shell === 'msys2' && process.env.MSYSTEM !== 'UCRT64') return 'needs an MSYS2 UCRT64 terminal'
@@ -198,7 +207,7 @@ function checkStatus(step, env, log) {
   const output = openSync(log, 'w')
   try {
     writeFileSync(output, `$ ${step.command}\n`)
-    const [shell, args] = shellCommand(step)
+    const [shell, args] = displayed(step, shellCommand(step))
     const result = spawnSync(shell, args, {
       cwd: step.directory, env, stdio: ['ignore', output, output],
     })
@@ -208,6 +217,11 @@ function checkStatus(step, env, log) {
   } finally {
     closeSync(output)
   }
+}
+
+/** A Linux host with no screen runs a check that opens windows under Xvfb, as CI does. */
+export function displayed(step, [shell, args], host = HOST, screen = process.env.DISPLAY) {
+  return step.display && host === 'linux' && !screen ? ['xvfb-run', ['-a', shell, ...args]] : [shell, args]
 }
 
 function shellCommand({ shell, command }) {
@@ -224,7 +238,8 @@ const summaryLine = (result) => `| ${result.status} | ${result.job} | ${result.n
 function main(args) {
   const only = args.find((arg) => arg.startsWith('--only='))?.slice(7)
   const select = only ? new RegExp(only) : undefined
-  const checks = plan().filter((step) => !select || select.test(`${step.job} ${step.name} ${step.command}`))
+  // Numbered over the whole plan, so ONLY runs side by side never write the same log.
+  const checks = plan().map((step, index) => ({ ...step, index })).filter((step) => !select || select.test(`${step.job} ${step.name} ${step.command}`))
   if (checks.length === 0) {
     console.error(only ? `No CI checks match ${JSON.stringify(only)}` : 'No CI checks found')
     return 1
@@ -234,7 +249,7 @@ function main(args) {
     return 0
   }
   mkdirSync(`${OUT}/runner-temp`, { recursive: true })
-  const results = checks.map((step, index) => runCheck(step, index))
+  const results = checks.map((step) => runCheck(step, step.index))
   const table = ['| Status | CI job | Step | Command | Log |', '| --- | --- | --- | --- | --- |', ...results.map(summaryLine)].join('\n')
   writeFileSync(`${OUT}/summary.md`, `${table}\n`)
   console.log(`\n${table}`)

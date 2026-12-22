@@ -127,6 +127,8 @@ Run these from the repository root. The compiler is written to `target/release/o
 
 [Hunt](src/toolchain/website/src/docs/hunt.md) finds inputs that crash a program: `make -C src/osprey/tests/hunt hunt FILE=src/osprey/tests/hunt/crash.osp HUNT_ARGS="--input-bytes 1 --max-time 10"` finds the input `"9"`, which triggers the demo's deliberate crash. Exit status 1 is expected; open the printed HTML report.
 
+Work on it from any device: [the dev container](.devcontainer/README.md) is the Linux machine CI runs on, and [CLOUD-SETUP.md](CLOUD-SETUP.md) sets the repository up in Claude's cloud.
+
 ## Language
 
 - **Effects:** a function asks for what it needs; a handler supplies it. Swap the handler in a test and the function does not change. [Guide](src/toolchain/website/src/docs/algebraic-effects.md).

@@ -54,16 +54,13 @@ jobs:
 
       - name: Seed instrumented Rust test build cache
         run: |
-          bash scripts/ci/install-cargo-llvm-cov.sh
+          bash scripts/ci/install-tools.sh llvm-cov
           # `--no-report` compiles the instrumented test binaries into target/llvm-cov-target without
           # merging profraw files (`--no-run` in cargo-llvm-cov means report-only and fails with 0 profraw).
           cargo llvm-cov --no-report --manifest-path src/toolchain/Cargo.toml --workspace --profile ci -- --list >/dev/null
 
       - name: FerroUI's Linux system libraries
-        run: |
-          bash scripts/ci/apt-update.sh
-          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev \
-            libx11-dev libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev libasound2-dev libzstd-dev
+        run: bash scripts/ci/install-tools.sh ferroui
 
       - name: Seed FerroUI C library cache (Linux)
         uses: ./.github/actions/ferroui-capi
@@ -126,10 +123,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Lean (elan, pinned toolchain)
-        run: |
-          set -euo pipefail
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain "$(cat src/toolchain/benchmarks/proof/tools/lean-toolchain)"
-          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+        run: bash scripts/ci/install-tools.sh lean
       - name: Restore the Lean proof tools
         id: proof-tools
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

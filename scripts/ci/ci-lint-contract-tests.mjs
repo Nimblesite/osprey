@@ -38,7 +38,7 @@ test('Zed builds in phase one and tests the cached compiler once in phase two', 
 test('WASM tests use only their toolchain and retain every acceptance step', () => {
   const wasm = job('test-wasm', ciFile)
   assert.doesNotMatch(wasm, /setup-osprey-compiler|libc6-dbg|lldb/)
-  for (const step of [/apt-get install -y clang llvm lld wabt zsh/, /timeout-minutes: 6/, /name: osprey-build/,
+  for (const step of [/install-tools\.sh compiler wasm\n/, /timeout-minutes: 6/, /name: osprey-build/,
     /make _runtime_wasm/, /wasm-validate .*hello\.wasm/, /for flavor in osp ospml/, /wasm-browser-smoke\.mjs/,
     /make _test_wasm_goldens/]) assert.match(wasm, step)
   const doctests = job('test-wasm-doctests', ciFile)
@@ -49,8 +49,9 @@ test('WASM tests use only their toolchain and retain every acceptance step', () 
 
 test('Only the Linux profiler suite installs glibc debug symbols', () => {
   const setup = readFileSync('.github/actions/setup-osprey-compiler/action.yml', 'utf8')
-  assert.doesNotMatch(setup, /(?:apt_install|apt-get install)[^\n]*libc6-dbg/)
-  assert.match(workflow, /- name: Profiler suite\n        run: \|\n[\s\S]*?install -y libc6-dbg\n          make _test_profiler/)
+  assert.doesNotMatch(setup, /install-tools\.sh[^\n]*profiler/)
+  assert.match(workflow, /- name: Profiler suite\n        run: \|\n[\s\S]*?install-tools\.sh profiler\n          make _test_profiler/)
+  assert.equal(workflow.match(/install-tools\.sh[^\n]*profiler/g)?.length, 1)
 })
 
 test('analysis checks the workspace without rebuilding the release compiler', () => {
