@@ -14,8 +14,10 @@ init_shell_env() {
   [ -f "$ENV_PROFILE" ] || printf '#!/usr/bin/env bash\n' | as_root tee "$ENV_PROFILE" >/dev/null
   as_root chmod 0644 "$ENV_PROFILE"
   for rc in "$HOME/.bashrc" "$HOME/.profile"; do
-    if [ ! -f "$rc" ] || ! grep -Fqx "$hook" "$rc"; then
-      { printf '%s\n' "$hook"; [ -f "$rc" ] && cat "$rc"; } > "$rc.tmp" && mv "$rc.tmp" "$rc"
+    if [ ! -f "$rc" ]; then
+      printf '%s\n' "$hook" > "$rc"
+    elif ! grep -Fqx "$hook" "$rc"; then
+      { printf '%s\n' "$hook"; cat "$rc"; } > "$rc.tmp" && mv "$rc.tmp" "$rc"
     fi
   done
   grep -Eq '^BASH_ENV=' /etc/environment 2>/dev/null ||
@@ -35,18 +37,12 @@ session_env() {
   fi
 }
 session_path() {
-  local dir=$1 bin line
+  local dir=$1 line
   export PATH="$dir:$PATH"
-  [ -z "${CLAUDE_ENV_FILE:-}" ] || printf 'export PATH=%q:"$PATH"\n' "$dir" >> "$CLAUDE_ENV_FILE"
+  [ -z "${CLAUDE_ENV_FILE:-}" ] || printf 'export PATH=%q:"%s"\n' "$dir" "\$PATH" >> "$CLAUDE_ENV_FILE"
   init_shell_env
-  line=$(printf 'case ":$PATH:" in *":%s:"*) ;; *) export PATH=%q:"$PATH" ;; esac' "$dir" "$dir")
+  line=$(printf 'case ":%s:" in *":%s:"*) ;; *) export PATH=%q:"%s" ;; esac' "\$PATH" "$dir" "$dir" "\$PATH")
   grep -Fqx "$line" "$ENV_PROFILE" || printf '%s\n' "$line" | as_root tee -a "$ENV_PROFILE" >/dev/null
-  if [ "$dir" != /usr/local/bin ] && [ -d "$dir" ]; then
-    for bin in "$dir"/*; do
-      [ -f "$bin" ] && [ -x "$bin" ] || continue
-      as_root ln -sfn "$bin" "/usr/local/bin/$(basename "$bin")"
-    done
-  fi
 }
 
 # Root in the cloud keeps its proxy variables through every `sudo` in the scripts this one calls.

@@ -23,4 +23,4 @@ https://claude.ai/code?repositories=Nimblesite/osprey&environment=osprey
 
 ## Google Antigravity Cloud (Remote Agents)
 
-No manual setup script is needed. [`.agents/environment.json`](.agents/environment.json) runs `bash .devcontainer/setup.sh` automatically on every new Remote Agents session from [antigravity.google.com](https://antigravity.google.com), the Antigravity App (**Remote**), Antigravity Mobile (Android/iOS), or `agy --remote-agent`. Connect `Nimblesite/osprey` under **Remote > GitHub Repositories** and start working.
+No manual setup script is needed. [`.agents/environment.json`](.agents/environment.json) runs `bash .devcontainer/setup.sh` automatically on every new Remote Agents session from [antigravity.google.com](https://antigravity.google.com), the Antigravity App (**Remote**), Antigravity Mobile (Android/iOS), or `agy --remote-agent`. Connect `Nimblesite/osprey` under **Remote > GitHub Repositories** (requires a personal Google Account) and start working.
