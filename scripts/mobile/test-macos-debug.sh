@@ -6,7 +6,9 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
 compiler=${OSPREY_BIN:-$root/target/release/osprey}
-scratch=$(mktemp -d "$root/src/toolchain/compiler/bin/.macos-debug.XXXXXX")
+# Outside the repository: macOS privacy protection stalls a debugged program that
+# lives under ~/Documents until someone answers its prompt.
+scratch=$(cd "$(mktemp -d)" && pwd -P)
 trap 'rm -rf "$scratch"' EXIT
 sdk=$(xcrun --sdk macosx --show-sdk-path)
 
@@ -56,7 +58,9 @@ for case in app.osp:3 app.ospml:4; do
         label="$source $memory"
         (cd "$scratch" && "$compiler" "$source" --debug --target=macos --memory=$memory --compile -o app.a)
         xcrun --sdk macosx clang -target arm64-apple-macos12.0 -isysroot "$sdk" \
-            -g -O0 -std=c11 -Wall -Wextra -Werror "$scratch/host.c" "$scratch/app.a" -o "$scratch/host"
+            -g -O0 -std=c11 -Wall -Wextra -Werror -c "$scratch/host.c" -o "$scratch/host.o"
+        xcrun --sdk macosx clang -target arm64-apple-macos12.0 -isysroot "$sdk" \
+            "$scratch/host.o" "$scratch/app.a" -o "$scratch/host"
         [[ $("$scratch/host") == 49 ]] || { echo "FAIL $label: wrong result"; exit 1; }
         xcrun dwarfdump --debug-info "$scratch/app.a" >"$scratch/dwarf.txt"
         for name in widen seed widened; do
@@ -66,7 +70,7 @@ for case in app.osp:3 app.ospml:4; do
         debug_session "$label archive" "$source" "$line"
         # The host's dSYM must carry the archive's symbols once the archive is gone.
         xcrun dsymutil "$scratch/host"
-        rm "$scratch/app.a"
+        rm "$scratch/app.a" "$scratch/host.o"
         debug_session "$label dSYM" "$source" "$line"
         rm -rf "$scratch/host.dSYM"
     done
