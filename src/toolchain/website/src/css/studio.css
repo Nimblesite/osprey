@@ -1,8 +1,5 @@
 /* ============================ WebAssembly SQL demo ======================= */
-.wasm-hero {
-  padding-block: clamp(3rem, 8vw, 5rem);
-}
-.wasm-copy h1,
+.wasm-hero { padding-block: clamp(3rem, 8vw, 5rem); }
 .wasm-hero h1 {
   font-size: var(--fs-display);
   max-width: 18ch;
@@ -25,10 +22,11 @@
 
 /* ---- WASM demo: JUST the 3 tabs, locked to the viewport. The PAGE never
    scrolls; the footer is hidden and only the active panel scrolls inside. ---- */
-main:has(.wasm-studio) { height: calc(100dvh - var(--header-height)); overflow: hidden; }
+main:has(.wasm-studio) { display: flex; height: calc(100dvh - var(--header-height)); overflow: hidden; }
 body:has(.wasm-studio) .site-footer { display: none; }
 .wasm-studio {
-  height: 100%;
+  flex: 1;
+  min-width: 0;
   padding-block: var(--space-4);
   overflow: hidden;
 }
@@ -179,13 +177,8 @@ body:has(.wasm-studio) .site-footer { display: none; }
 .add-status.err { color: var(--error); }
 
 /* ── SQL console with a live highlight layer under the textarea ── */
-.console {
-  display: grid;
-  gap: var(--space-4);
-}
-.editor-wrap {
-  position: relative;
-}
+.console { display: grid; gap: var(--space-4); }
+.editor-wrap { position: relative; }
 .editor-wrap .editor-hl,
 .console textarea {
   margin: 0;
@@ -227,6 +220,15 @@ body:has(.wasm-studio) .site-footer { display: none; }
   gap: var(--space-3);
 }
 .console-bar .spacer { flex: 1; }
+@media (max-width: 640px) {
+  .scroll-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .scroll-row .preset { flex: none; min-height: 2.75rem; padding-inline: 1rem; }
+  .compiler-pane .console-bar { gap: var(--space-2); }
+  .compiler-pane .console-bar .btn { flex: 1 0 auto; width: auto; min-height: 2.75rem; padding-inline: 0.75rem; }
+  .compiler-pane #btn-run { flex-basis: 100%; }
+  .compiler-pane .spacer { display: none; }
+  .compiler-pane .editor-hl, .compiler-pane textarea { white-space: pre-wrap; overflow-wrap: anywhere; }
+}
 .preset {
   font-family: var(--font-mono);
   font-size: 0.78rem;

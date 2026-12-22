@@ -44,12 +44,40 @@ test("the site's Playground link opens the browser compiler, which runs ML and D
   expect(servers).toEqual([]);
 });
 
+test("a phone shows the editor first and brings the output into view on Run @safari", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/playground/");
+  await expect(page.locator("#output-text")).toContainText(/Getting the compiler ready|Press Run/);
+  const editor = await page.locator("#source-code").boundingBox();
+  expect(editor.y, "the editor starts in the top half of the screen").toBeLessThan(422);
+  for (const id of ["flavor-ml", "flavor-py", "btn-run"]) {
+    const box = await page.locator(`#${id}`).boundingBox();
+    expect(box.height, `${id} is big enough to tap`).toBeGreaterThanOrEqual(40);
+  }
+  const clipped = await page.locator("#source-code").evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(clipped, "the example fits the screen's width").toBeLessThanOrEqual(1);
+  await ready(page);
+  await expect(page.locator("#output-text")).toContainText("Press Run");
+  await page.locator("#btn-run").click();
+  await expect(page.locator("#output-text")).toContainText("Hello, WebAssembly!", { timeout: scaledTimeout(30_000) });
+  await expect(page.locator("#output-text")).toBeInViewport();
+});
+
+test("a wide screen gives the editor and output the page's full height", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/playground/");
+  const editor = await page.locator("#source-code").boundingBox();
+  expect(editor.height).toBeGreaterThan(400);
+  const banner = await page.locator("#banner").boundingBox();
+  expect(900 - banner.y - banner.height, "no dead space under the page").toBeLessThan(40);
+});
+
 test("the install test runs as a preset in ML, Default and Python, as the old playground's sample did", async ({ page }) => {
   await page.goto("/playground/");
   await ready(page);
   for (const [flavor, filename] of [["ml", "main.ospml"], ["osp", "main.osp"], ["py", "main.py"]]) {
     await page.locator(`#flavor-${flavor}`).click();
-    await page.locator("#presets").getByRole("button", { name: "Install (tested)" }).click();
+    await page.locator("#presets").getByRole("button", { name: "Test with fakes" }).click();
     await expect(page.locator("#source-code")).toHaveValue(/install/);
     await expect(page.locator("#source-filename")).toHaveText(filename);
     await page.locator("#btn-run").click();

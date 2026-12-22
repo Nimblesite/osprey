@@ -52,7 +52,7 @@
 .blog-posts .card:first-child .card-excerpt {
   font-size: var(--fs-body-lg);
   max-width: 60ch;
-  -webkit-line-clamp: 4;
+  display: block;
 }
 .card-tags { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-4); }
 .tag {

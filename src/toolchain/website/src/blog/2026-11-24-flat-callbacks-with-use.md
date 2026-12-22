@@ -9,7 +9,7 @@ author: "Christian Findlay"
 readingTime: 5
 image: /assets/images/blog/flat-use-hero.png
 imageWebp: /assets/images/blog/flat-use-hero.webp
-imageAlt: "Side-by-side nested andThen callback pyramid and flat Osprey use pipeline producing verified output with byte-identical LLVM IR"
+imageAlt: "A staircase of nested blocks on the left becomes a flat stack of blocks, each labelled use, on the right"
 ---
 
 Some code is a chain of steps where each step can fail: find a customer, check their credit, bill them. When each step takes the rest of the work as a callback, every step nests one level deeper than the last one. The code drifts to the right and ends in a row of closing brackets. JavaScript developers call this callback hell, and the same shape appears in any language that chains `Result` values through closures.

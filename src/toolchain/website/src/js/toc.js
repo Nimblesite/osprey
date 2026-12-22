@@ -10,7 +10,12 @@
   function reveal(panel, link) {
     if (!panel?.clientHeight || !link) return;
     const top = link.getBoundingClientRect().top - panel.getBoundingClientRect().top;
-    if (top < 0 || top + link.offsetHeight > panel.clientHeight) panel.scrollTop += top - panel.clientHeight / 3;
+    if (top >= 0 && top + link.offsetHeight <= panel.clientHeight) return;
+    panel.scrollTop += top - panel.clientHeight / 3;
+    // Start on a whole entry, never a sliced one.
+    const edge = panel.getBoundingClientRect().top;
+    const first = [...panel.querySelectorAll("a, .docs-nav-section-title")].find(e => e.getBoundingClientRect().bottom > edge);
+    if (panel.scrollTop > 0 && first) panel.scrollTop += first.getBoundingClientRect().top - edge;
   }
 
   function resize() {

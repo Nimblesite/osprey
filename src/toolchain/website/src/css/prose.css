@@ -87,9 +87,9 @@
   }
   .prose-wide-layout .prose { padding-right: var(--gutter); }
   .prose-wide-layout .comparison-table { margin-right: calc(-1 * var(--gutter)); }
-  .prose-wide-layout .comparison-table table { display: table; font-size: clamp(0.75rem, 0.88vw, 0.95rem); }
+  .prose-wide-layout .comparison-table table { display: table; font-size: clamp(0.75rem, 0.91vw, 0.95rem); }
   .prose-wide-layout .comparison-table :is(th, td) { padding-inline: clamp(2px, 1.5vw - 16px, 10px); }
-  .prose-wide-layout .comparison-table thead th { white-space: normal; letter-spacing: normal; font-size: clamp(0.69rem, 0.92vw, var(--fs-label)); }
+  .prose-wide-layout .comparison-table thead th { white-space: normal; letter-spacing: normal; font-size: clamp(0.69rem, 0.92vw, 0.8125rem); }
 }
 .prose-image-views {
   display: grid;

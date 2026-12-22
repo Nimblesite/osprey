@@ -391,3 +391,28 @@ test.describe("diagrams", () => {
     }
   });
 });
+
+for (const page of ["/docs/guarantees/", "/benchmarks/", "/docs/releases/"]) {
+  test(`the documentation sidebar opens on a whole entry at ${page}`, async ({ page: tab }) => {
+    await tab.setViewportSize({ width: 1440, height: 900 });
+    await tab.goto(page);
+    const view = await tab.locator(".docs-nav-desktop").evaluate((panel) => {
+      const top = panel.getBoundingClientRect().top;
+      const boxes = [...panel.querySelectorAll("a, .docs-nav-section-title")].map((e) => e.getBoundingClientRect());
+      const active = panel.querySelector(".active").getBoundingClientRect();
+      return {
+        sliced: boxes.filter((b) => b.top < top - 1 && b.bottom > top + 1).length,
+        activeShown: active.top >= top - 1 && active.bottom <= top + panel.clientHeight + 1,
+      };
+    });
+    expect(view).toEqual({ sliced: 0, activeShown: true });
+  });
+}
+
+test("the lead blog post shows its whole summary", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/blog/");
+  const summary = page.locator(".blog-posts .card:first-child .card-excerpt");
+  await expect(summary).toBeVisible();
+  expect(await summary.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+});

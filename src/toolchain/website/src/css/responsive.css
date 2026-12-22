@@ -4,7 +4,6 @@
   /* Code stays left-aligned even though the hero copy centers on mobile. */
   .hero-code, .hero-code-caption { text-align: left; }
   .wasm-hero-grid { grid-template-columns: 1fr; }
-  .wasm-copy h1 { max-width: 14ch; }
   .hero-subtitle { max-width: none; }
   .blog-posts { grid-template-columns: repeat(2, 1fr); }
   .mobile-menu-toggle { display: flex; }

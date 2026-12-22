@@ -12,7 +12,7 @@ Three reviewers drawing one design together. Close overhead shot of EXACTLY THRE
 
 Keep this illustration on the blog card, article header and social preview for *Designing Osprey’s Error Model*. The benchmark and proof screenshots belong beside the results in the article.
 
-The two November 24 articles also use real product/compiler heroes (`flat-use-hero.{png,webp}` and `perception-daw-hero.{png,webp}`, 1600 × 840).
+The November 24 Perception article uses a real product hero (`perception-daw-hero.{png,webp}`, 1600 × 840). The callbacks article uses a drawing (`flat-use-hero.{png,webp}`, 1600 × 840): a staircase of nested blocks becomes a flat stack, each block labelled `use`. A screenshot of code is unreadable at card size.
 
 ### error-handling-result-use-try
 

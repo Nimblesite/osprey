@@ -27,7 +27,7 @@ export const dartGrammar = {
 
 // The package manager's install, the test the old playground opened on, in each flavor that has it.
 const installPreset = (extension) => ({
-  label: "Install (tested)",
+  label: "Test with fakes",
   description: "The package manager's install with three test doubles, from src/osprey/tests/effects/install/",
   sourceUrl: `/playground/samples/install.test.${extension}`,
 });
@@ -72,7 +72,7 @@ export const FLAVORS = {
         ].join("\n"),
       },
       {
-        label: "Web host",
+        label: "Call the page",
         code: [
           "extern osprey_web_render (message : string) -> int ![]",
           "",
@@ -83,13 +83,13 @@ export const FLAVORS = {
         ].join("\n"),
       },
       {
-        label: "FerroUI Counter",
+        label: "Counter app",
         description: "Interactive @osprey/ferroui counter compiled in-browser and rendered by FerroUI WebAssembly",
         bundleUrl: "/wasm/build/ferroui-counter.json",
         entryPath: "main.ospml",
       },
       {
-        label: "FerroUI (C ABI)",
+        label: "Call a library",
         description: "Calls FerroUI's browser C ABI WebAssembly library directly from Osprey ML",
         code: [
           "extern ferro_abi_version -> int32 ![]",

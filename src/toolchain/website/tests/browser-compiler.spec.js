@@ -138,7 +138,7 @@ test("browser compiler compiles and runs interactive ML Web host and real Flospr
   const problems = await openBrowserCompiler(page);
 
   // 1. Osprey ML osprey_web live render in bounded guest worker.
-  await page.locator("#presets").getByRole("button", { name: "Web host" }).click();
+  await page.locator("#presets").getByRole("button", { name: "Call the page" }).click();
   await page.locator("#btn-run").click();
   await expect(page.locator("#tab-ferroui")).toHaveAttribute("aria-selected", "true", {
     timeout: scaledTimeout(30_000),
@@ -225,7 +225,7 @@ test("Osprey ML FerroUI Counter compiles in-browser and runs interactively on Fe
   test.setTimeout(scaledTimeout(90_000));
   const problems = await openBrowserCompiler(page);
 
-  await page.locator("#presets").getByRole("button", { name: "FerroUI Counter" }).click();
+  await page.locator("#presets").getByRole("button", { name: "Counter app" }).click();
   await expect(page.locator("#source-filename")).toHaveText("main.ospml");
   await expect(page.locator("#source-code")).toHaveValue(/Osprey on FerroUI/);
 
@@ -281,7 +281,7 @@ test("Osprey ML compiles against FerroUI C ABI and calls live FerroUI WebAssembl
   test.setTimeout(scaledTimeout(90_000));
   const problems = await openBrowserCompiler(page);
 
-  await page.locator("#presets").getByRole("button", { name: "FerroUI (C ABI)" }).click();
+  await page.locator("#presets").getByRole("button", { name: "Call a library" }).click();
   await page.locator("#btn-compile").click();
   await expect(page.locator("#tab-wasm")).toHaveAttribute("aria-selected", "true", {
     timeout: scaledTimeout(30_000),
@@ -307,15 +307,15 @@ test("Osprey ML compiles against FerroUI C ABI and calls live FerroUI WebAssembl
   expect(problems.failedRequests, "failed requests").toEqual([]);
 });
 
-test("Open bundle loads custom [manifest, files] JSON and missing optional preset degrades cleanly", async ({ page }) => {
+test("Open project loads custom [manifest, files] JSON and missing optional preset degrades cleanly", async ({ page }) => {
   const problems = await openBrowserCompiler(page);
 
   // 1. Missing optional Counter bundle on default site reports a clean notice without throwing.
   await page.route("**/wasm/build/flutter-counter.json*", (route) => route.fulfill({ status: 404, body: "Not Found" }));
   await page.locator("#flavor-dart").click();
   await page.locator("#presets").getByRole("button", { name: "Flosprey Counter" }).click();
-  await expect(page.locator("#banner")).toContainText("use Open bundle…");
-  await expect(page.locator("#output-text")).toContainText("not shipped on this site");
+  await expect(page.locator("#banner")).toContainText("Use Open project…");
+  await expect(page.locator("#output-text")).toContainText("not available on this site");
 
   // 2. Opening a custom [manifest, files] JSON project bundle compiles & runs it in-browser.
   const manifest = '[project]\nname = "bundle_demo"\nentry = "src/main.dart"\ndefault_namespace = "app"\ndart_sources = ["src/main.dart"]\n';
