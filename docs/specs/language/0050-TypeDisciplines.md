@@ -22,6 +22,15 @@ Osprey bakes in neither. A guarantee system is a package. It brings its own synt
 4. `[TYPES-DISCIPLINE-PLUGGABLE-FLAVORS]` **One guarantee serves every flavor.** Default, ML, Python, TypeScript and Dart lower to one AST, so a checker is written once, and a promise made in one flavor binds callers in all of them. A guarantee that works in only some flavors is a bug.
 5. `[TYPES-DISCIPLINE-PLUGGABLE-EDITOR]` **Pluggable does not mean second class in the editor.** Guarantees have IntelliSense: errors as you type, hover, completion, signature help and colouring. See [LSP-GUARANTEE-INTELLISENSE](../tooling/0020-LanguageServerAndEditors.md#intellisense-for-guarantees-lsp-guarantee-intellisense).
 
+6. `[TYPES-DISCIPLINE-PLUGGABLE-JOY]` **Using a guarantee is a joy.** Flexibility is no excuse for a clumsy experience. Guarantees must be beautiful to read, elegant to write and a delight to use, whoever wrote the package:
+   - **It reads like a thought.** A promise is one short line beside the code it protects, with no ceremony around it.
+   - **It starts in one step.** Add the package, name it in the file header, write the first promise. Nothing else to configure.
+   - **The editor leads.** Completion offers the next thing to write, hover explains it in plain words, and errors arrive as you type.
+   - **A refusal helps.** It names the promise, shows the values that break it and says how to fix it. Nobody needs to know proof theory to act on it.
+   - **Proof stays out of the way.** The checker does the work it can do alone, and asks for help only when it truly needs it.
+
+   An experience that is correct but unpleasant is unfinished, and is logged as a bug.
+
 Osprey's own packages already use three unrelated notations through this one seam:
 
 | Package | What its author chose to write | What it checks |
@@ -37,7 +46,7 @@ A team that prefers another style writes another package. Both lines below are i
 // {pre: added <= room(tank)}  {post: litres(answer) = litres(tank) + added}
 ```
 
-**Where this stands.** Selection, separate checkers, the protocol and diagnostics are built. Open: on 0.51.1 a `bounded` Dart module is refused with a `discipline-error` about its signature, and editor services beyond diagnostics do not yet reach a user's own notation. Both fall short of the rules above.
+**Where this stands.** Selection, separate checkers, the protocol and diagnostics are built. Open: on 0.51.1 a `bounded` Dart module is refused with a `discipline-error` about its signature, and editor services beyond diagnostics do not yet reach a user's own notation. Both fall short of the rules above, the experience in rule 6 included.
 
 ## Design principles from the literature `[TYPES-DISCIPLINE-PRINCIPLES]`
 
