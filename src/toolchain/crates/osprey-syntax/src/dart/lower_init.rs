@@ -37,7 +37,9 @@ impl ProjectIndex {
     }
 
     fn noop_parent_construction(&self, name: &str) -> bool {
-        if self.vtable_root_of(name).is_none() || !self.subclass_ctors.contains_key(name) {
+        let dispatched =
+            self.vtable_root_of(name).is_some() && self.subclass_ctors.contains_key(name);
+        if !dispatched && !self.sealed_parents.contains_key(name) {
             return false;
         }
         self.instantiated_ancestors(name).into_iter()
@@ -138,7 +140,7 @@ impl Lowerer<'_> {
             name: initializer_name(&class.name),
             type_params: Vec::new(),
             parameters,
-            return_type: Some(super::synthetic_named(&class.name)),
+            return_type: constructed_type(project, &class.name),
             effects: Vec::new(),
             effect_tail: None,
             effect_row_present: false,
@@ -257,6 +259,19 @@ impl Lowerer<'_> {
     }
 }
 
+/// The type a constructor of `class` returns: a sealed subclass's is its
+/// union's, left to inference when that union takes type arguments.
+fn constructed_type(project: &ProjectIndex, class: &str) -> Option<TypeExpr> {
+    let Some(parent) = project.sealed_parents.get(class) else {
+        return Some(super::synthetic_named(class));
+    };
+    let (_, union) = project.classes.get(parent)?;
+    union
+        .type_params
+        .is_empty()
+        .then(|| super::synthetic_named(parent))
+}
+
 pub(super) fn field_initializer(expr: &DartExpr) -> Option<(&str, &DartExpr)> {
     let DartExpr::Assign {
         target,
@@ -366,7 +381,7 @@ impl Lowerer<'_> {
         self.lower_constructor_arg(value, expected)
     }
 
-    fn lower_constructor_arg(
+    pub(super) fn lower_constructor_arg(
         &mut self,
         value: &DartExpr,
         expected: Option<&super::ast::DartType>,
@@ -437,7 +452,7 @@ fn direct_shape(class: &DartClass, ctor: &DartCtor) -> bool {
     })
 }
 
-fn is_simple_const_init(expr: &DartExpr) -> bool {
+pub(super) fn is_simple_const_init(expr: &DartExpr) -> bool {
     match expr {
         DartExpr::Bool(_)
         | DartExpr::Int(_)
@@ -525,7 +540,7 @@ fn constructor_default<'a>(
 }
 
 impl Lowerer<'_> {
-    fn capture_if_effectful(
+    pub(super) fn capture_if_effectful(
         &mut self,
         value: Expr,
         pos: osprey_ast::Position,

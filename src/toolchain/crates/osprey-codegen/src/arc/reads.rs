@@ -84,6 +84,13 @@ impl<'ctx> Reads<'ctx> {
         self.sometimes.contains(name)
     }
 
+    /// Whether some path reads `name` more than once, other than through
+    /// fields that are each read once.
+    pub(super) fn shares(&self, name: &str) -> bool {
+        self.most.get(name).is_some_and(|most| *most >= MANY)
+            && !self.split().any(|split| split == name)
+    }
+
     /// Names read only through fields, each field once and none inside
     /// another: a binding of these can give up every field it is read for
     /// [MEM-OWNERSHIP-STATIC-PATHS].

@@ -9,6 +9,26 @@ module Flaws
         boundaries = Annotations::boundaries request.tree
         foldList (request.comments, [], \(found, comment) => listConcat (found, flaw (readings, boundaries, comment)))
 
+    (** Every line comment that opens with one of `words`, contract words the
+        module's discipline does not check (#828). *)
+    export unheld (request, words) = foldList (commentsOf request, [], \(found, comment) => listConcat (found, ignored (words, comment, toLowerCase (Annotations::opening comment.text))))
+
+    // A module in its checker's own language has no tree to list its comments,
+    // so there each line that is a comment from its first character counts.
+    commentsOf (request) = match request.parsed
+        true => request.comments
+        false => whole (lines request.source, 1, [])
+
+    whole (rows, number, found) = match rows
+        [] => found
+        [row, ...rest] => match isEmpty (Chars::commentMarker (trim row))
+            true => whole (rest, number + 1, found)
+            false => whole (rest, number + 1, listAppend (found, Words::Comment(line = number, column = Chars::indent row, text = trim row)))
+
+    ignored (words, comment, word) = match listContains (words, word)
+        false => []
+        true => [problem (comment, "Nothing checks `" + written comment + "`, because this module's discipline does not read `" + word + "`. Remove it, or move the function to a module whose discipline does.")]
+
     flaw (readings, boundaries, comment) = match Annotations::keyword comment.text
         "" => []
         word => match Annotations::of comment.text

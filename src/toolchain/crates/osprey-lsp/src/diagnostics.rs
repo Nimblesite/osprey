@@ -172,8 +172,36 @@ fn analyze_every_rule(
     }
     analysis
         .diagnostics
+        .extend(unread_contracts(source, path, flavor, encoding));
+    analysis
+        .diagnostics
         .extend(skip_diagnostics(source, &parsed.program, encoding));
     analysis
+}
+
+/// The warning `osprey --check` prints for a module whose contract lines
+/// nothing checks. Implements [TYPES-DISCIPLINE-UNREAD].
+fn unread_contracts(
+    source: &str,
+    uri: &str,
+    flavor: osprey_syntax::Flavor,
+    encoding: PositionEncoding,
+) -> Option<Diagnostic> {
+    let file = file_path(uri).unwrap_or_else(|| PathBuf::from(uri));
+    let unread = osprey_project::discipline::unread_contracts(&file, source, flavor)?;
+    let position = Position {
+        line: unread.line.and_then(|line| u32::try_from(line).ok())?,
+        column: unread
+            .column
+            .and_then(|column| u32::try_from(column).ok())?,
+    };
+    Some(warning(
+        source,
+        position,
+        &unread.message,
+        "unread-contracts",
+        encoding,
+    ))
 }
 
 /// One diagnostic per statically-skipped test case, on the `test` call's own
@@ -255,8 +283,8 @@ fn type_diagnostics(
 /// names, as `osprey --check` says too. Implements [TYPES-DISCIPLINE-SELECT-LONE].
 fn unchecked_discipline(source: &str, uri: &str, encoding: PositionEncoding) -> Option<Analysis> {
     let file = file_path(uri).unwrap_or_else(|| PathBuf::from(uri));
-    let error = osprey_project::discipline::unchecked(&file, source)?;
-    Some(project_errors(source, &file, &[error], encoding).into())
+    let errors = osprey_project::discipline::unchecked(&file, source);
+    (!errors.is_empty()).then(|| project_errors(source, &file, &errors, encoding).into())
 }
 
 /// Single-source assembly for a module-bearing file that no project claims —

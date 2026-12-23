@@ -22,7 +22,7 @@ A **bound annotation** is a comment line directly above a function definition:
 // @bound <parameter> in <lo>..<hi>
 ```
 
-A line that opens with `@bound`, `@requires` or `@ensures` in any letter case and is not a valid annotation is a `bounded/contract` error at that line, never a comment: a backwards range, an endpoint that is not an integer literal, a missing `in` or `..`, a name that is no parameter of the function, a parameter bounded twice or bound again by the body, a line shared with code, or a line above no function.
+A line that opens with `@bound`, `@requires` or `@ensures` in any letter case and is not a valid annotation is a `bounded/contract` error at that line, never a comment: a backwards range, an endpoint that is not an integer literal, a missing `in` or `..`, a name that is no parameter of the function, a parameter bounded twice or bound again by the body, a line shared with code, or a line above no function. `@law` and `@demands` are contracts `bounded` does not check, so it refuses them too.
 
 Three more lines are `bounded/contract` errors, because their author meant a contract and nothing would check it ([#850](https://github.com/Nimblesite/osprey/issues/850)):
 

@@ -7,7 +7,8 @@
    that the compiler's emitted ARC IR:
    1. Follows `LlvmSubset.run_follows_ledger` (zero UAF, double-free, OOB).
    2. Produces exact live/freed sets AND exact `rc = 1` on every surviving object.
-   3. Leaves ZERO leaked heap blocks once the caller releases the returned value. -/
+   3. Leaves ZERO leaked heap blocks once the caller releases the returned value
+      and every argument the function only borrowed. -/
 import LlvmSubset
 import EmittedArcCodegenMod
 
@@ -23,7 +24,7 @@ private theorem allocated_good (s : St) (h : Good s) (size layout : Nat)
 def heapSummary (s : St) : List (Bool × Nat) :=
   (s.mem.filter (·.heap)).map fun b => (b.live, b.rc)
 
-/-! ### 1. `foeName(foe: Foe) -> string` (retain projected field BEFORE releasing parent) -/
+/-! ### 1. `foeName(foe: Foe) -> string` (borrow the parent, retain the projected field) -/
 
 def foeSeed (cells : List (Nat × Val)) (health : Int) : St :=
   let t := St.empty.allocated true 8 0 cells .raw
@@ -35,22 +36,28 @@ theorem foeSeed_good (cells : List (Nat × Val)) (health : Int) : Good (foeSeed 
   unfold foeSeed
   repeat first | exact St.empty_good | apply allocated_good
 
+/-- Run `foeName`, release the record it borrowed as its caller does, then
+    release the returned string: `(result, heap at return, heap once the caller
+    let go of `foe`, the name's cells there, what is live at the end)`. -/
 def observeFoeName (cells : List (Nat × Val)) (health : Int) :
-    Option (Val × List (Bool × Nat) × Option (List (Nat × Val)) × List Bool) :=
+    Option (Val × List (Bool × Nat) × List (Bool × Nat) × Option (List (Nat × Val)) × List Bool) :=
   match runFn EmittedArcCodegenMod.module 8 EmittedArcCodegenMod.«foeName(ptr)»
       [.ptr 3 0] (foeSeed cells health) with
   | .ok (result, after) => do
-    let (_, drained) ← (releaseVal 12 result after).toOption
-    return (result, heapSummary after, (after.mem[0]?).map (·.cells),
+    let (_, dropped) ← (releaseVal 12 (.ptr 3 0) after).toOption
+    let (_, drained) ← (releaseVal 12 result dropped).toOption
+    return (result, heapSummary after, heapSummary dropped, (dropped.mem[0]?).map (·.cells),
       (drained.mem.filter (·.heap)).map (·.live))
   | _ => none
 
-/-- `foeName` under `--memory=arc`: retains `foe.name` before releasing `foe`, so
-    `foe.name` survives with `rc = 1` and intact `cells`, `foe` and `foe.box` (and
-    its inner text) are freed, and releasing the returned string frees all 4 blocks. -/
+/-- `foeName` under `--memory=arc` borrows `foe`: at return every block is still
+    live, and only `foe.name` gained a count. When the caller releases `foe`, the
+    name survives with `rc = 1` and intact `cells` while `foe`, `foe.box` and its
+    inner text are freed. Releasing the returned string frees all 4 blocks. -/
 theorem compiledArcFoeName (cells : List (Nat × Val)) (health : Int) :
     observeFoeName cells health =
-      some (.ptr 0 0, [(true, 1), (false, 1), (false, 1), (false, 1)],
+      some (.ptr 0 0, [(true, 2), (true, 1), (true, 1), (true, 1)],
+            [(true, 1), (false, 1), (false, 1), (false, 1)],
             some cells, [false, false, false, false]) := by kernel_rfl
 
 /-- Ledger soundness for `foeName` under `--memory=arc`. -/
@@ -112,26 +119,32 @@ theorem relabelSeed_good (n : Int) : Good (relabelSeed n) := by
   unfold relabelSeed
   repeat first | exact St.empty_good | apply allocated_good
 
+/-- Run `relabel`, release the old `Wide` it borrowed as its caller does, then
+    release the new one: `(heap at return, heap once the caller let go of the old
+    record, the new record's cells, what is live at the end)`. -/
 def observeRelabel (n : Int) :
-    Option (List (Bool × Nat) × List (Option Val) × List Bool) :=
+    Option (List (Bool × Nat) × List (Bool × Nat) × List (Option Val) × List Bool) :=
   match runFn EmittedArcCodegenMod.module 12 EmittedArcCodegenMod.«relabel(ptr,ptr)»
       [.ptr 4 0, .ptr 3 0] (relabelSeed n) with
   | .ok (result@(.ptr b 0), after) => do
-    let record ← after.mem[b]?
-    let (_, drained) ← (releaseVal 12 result after).toOption
-    return (heapSummary after,
+    let (_, dropped) ← (releaseVal 12 (.ptr 4 0) after).toOption
+    let record ← dropped.mem[b]?
+    let (_, drained) ← (releaseVal 12 result dropped).toOption
+    return (heapSummary after, heapSummary dropped,
       [0, 8, 16, 24, 32].map (fun off => record.cells.lookup off),
       (drained.mem.filter (·.heap)).map (·.live))
   | _ => none
 
 set_option maxRecDepth 32000 in
 set_option maxHeartbeats 4000000 in
-/-- `relabel` under `--memory=arc`: retains kept fields (`item`, `names`), moves
-    the new `label`, releases the old `Wide` and old `label`, leaves `rc = 1` on
-    every live block, and releasing the returned `Wide` frees all 6 blocks. -/
+/-- `relabel` under `--memory=arc` borrows the old `Wide`, retains the kept fields
+    (`item`, `names`) and moves the new `label` in. When the caller releases the
+    old `Wide`, it and the old `label` are freed and every live block has `rc = 1`.
+    Releasing the returned `Wide` frees all 6 blocks. -/
 theorem compiledArcRelabel (n : Int) :
     observeRelabel n =
-      some ([(true, 1), (true, 1), (false, 1), (true, 1), (false, 1), (true, 1)],
+      some ([(true, 2), (true, 2), (true, 1), (true, 1), (true, 1), (true, 1)],
+            [(true, 1), (true, 1), (false, 1), (true, 1), (false, 1), (true, 1)],
             [some (.int 0), some (.ptr 0 0), some (.ptr 1 0), some (.ptr 3 0), some (.int n)],
             [false, false, false, false, false, false]) := by kernel_rfl
 
@@ -163,25 +176,41 @@ private def ownershipCalls (block : Block) : List (Bool × Nat) :=
     | .call none (.ext .osp_release) [arg] => some (false, arg)
     | _ => none
 
-/-- The returned field is retained before the parent is released. The exit
-    guard releases exactly once on the non-null edge and skips only null. -/
-def arcRetainBeforeRelease (f : Func) : Bool :=
+/-- The returned field of a borrowed parent is retained, and nothing is released. -/
+def arcRetainsBorrowedField (f : Func) : Bool :=
   match f.blocks with
-  | [entry, drop, done] =>
-    match ownershipCalls entry, ownershipCalls drop, ownershipCalls done,
-          entry.body.getLast?, entry.term, drop.term, done.term with
+  | [entry] =>
+    match ownershipCalls entry, entry.term with
+    | [(true, field)], .ret (some returned) => field == returned
+    | _, _ => false
+  | _ => false
+
+theorem compiledArcFoeNameOrder :
+    (EmittedArcCodegenMod.module.funcs[EmittedArcCodegenMod.«foeName(ptr)»]?).map
+      arcRetainsBorrowedField = some true := by kernel_rfl
+
+/-- The returned field is retained before the owned parent is released, in the
+    last three blocks; no earlier block touches a count. The exit guard releases
+    exactly once on the non-null edge and skips only null. -/
+def arcRetainBeforeRelease (f : Func) : Bool :=
+  match f.blocks.reverse with
+  | done :: drop :: join :: earlier =>
+    match ownershipCalls join, ownershipCalls drop, ownershipCalls done,
+          join.body.getLast?, join.term, drop.term, done.term with
     | [(true, field)], [(false, parent)], [],
       some (.icmp predicate .ne .ptr tested nullReg),
-      .condBr condition 1 [] 2 [], .br 2 [], .ret (some returned) =>
+      .condBr condition onOwned [] onNull [], .br last [], .ret (some returned) =>
         predicate == condition && tested == parent && field == returned &&
-          entry.body.any fun
+          onOwned == earlier.length + 1 && onNull == earlier.length + 2 && last == onNull &&
+          earlier.all (fun block => (ownershipCalls block).isEmpty) &&
+          f.blocks.head?.any fun entry => entry.body.any fun
             | .const id 0 => id == nullReg
             | _ => false
     | _, _, _, _, _, _, _ => false
   | _ => false
 
-theorem compiledArcFoeNameOrder :
-    (EmittedArcCodegenMod.module.funcs[EmittedArcCodegenMod.«foeName(ptr)»]?).map
+theorem compiledArcToldOrder :
+    (EmittedArcCodegenMod.module.funcs[EmittedArcCodegenMod.«told(i64)»]?).map
       arcRetainBeforeRelease = some true := by kernel_rfl
 
 end EmittedArcCodegen

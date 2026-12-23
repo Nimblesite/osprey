@@ -36,14 +36,21 @@ pub(super) fn live_after<S: std::borrow::Borrow<Stmt>>(
     live
 }
 
-fn release_dead(cg: &mut Codegen, live: &std::collections::BTreeSet<String>) {
+pub(super) fn release_dead(cg: &mut Codegen, live: &std::collections::BTreeSet<String>) {
     let mut dead = Vec::new();
     let scope = cg.scope_id();
     if let Some(frame) = cg.arc.frames.first_mut() {
         let mut kept = Vec::new();
         for e in frame.drain(..) {
             match &e.name {
-                Some(n) if e.binding_scope == scope && !live.contains(n) => dead.push(e),
+                // No scope bound a held argument, so none can drop it ([`super::reread`]).
+                Some(n)
+                    if e.binding_scope.is_some()
+                        && e.binding_scope == scope
+                        && !live.contains(n) =>
+                {
+                    dead.push(e);
+                }
                 _ => kept.push(e),
             }
         }

@@ -63,6 +63,34 @@ fn a_lone_file_never_ignores_its_type_discipline() {
                 error.message
             );
         }
+        // No header at all, and a contract line above the body (#828).
+        let opener = if header.starts_with('#') { "#" } else { "//" };
+        let flavor = header
+            .replace("// osprey: types=", "")
+            .replace("# osprey: types=", "");
+        let unread = compute(
+            &format!("{flavor}{opener} @requires p > 0\n{body}"),
+            uri,
+            U16,
+        );
+        let warned: Vec<_> = unread
+            .iter()
+            .filter(|d| {
+                d.message
+                    .starts_with("Nothing checks the contract line in this module")
+            })
+            .collect();
+        assert_eq!(warned.len(), 1, "{uri}: {unread:?}");
+        assert!(
+            warned
+                .iter()
+                .all(|d| d.severity == Severity::Warning && d.range.0 == line),
+            "{uri}: {warned:?}"
+        );
+        assert!(
+            unread.iter().all(|d| d.severity != Severity::Error),
+            "{uri}: {unread:?}"
+        );
         let checked = compute(&format!("{header}hm\n{body}"), uri, U16);
         assert!(
             checked.iter().all(|d| d.severity != Severity::Error),

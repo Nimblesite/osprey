@@ -23,11 +23,13 @@ mod signed;
 #[cfg(test)]
 mod tests;
 mod tree;
+mod unread;
 
 pub use imports::export_signature;
 pub(crate) use registry::{locate, LockDigests, INSTALL_ROOT};
 pub use registry::{Discipline, Registry};
 pub(crate) use runner::{CheckerRunner, ProcessRunner};
+pub use unread::unread_contracts;
 
 use crate::{ProjectConfig, ProjectError, SourceFile};
 use std::path::Path;
@@ -201,12 +203,18 @@ fn unknown(path: &Path, name: &str, source: &str) -> ProjectError {
     at_marker(path, source, message)
 }
 
-/// The error for a file outside every project whose header names a discipline:
-/// no manifest says which package checks it, so nothing may call it checked
-/// ([TYPES-DISCIPLINE-SELECT-LONE]). `None` when the header asks for no checker.
+/// The errors of a file outside every project that promises a guarantee. No
+/// manifest says which package checks the discipline its header names, so
+/// nothing may call it checked ([TYPES-DISCIPLINE-SELECT-LONE]).
 #[must_use]
-pub fn unchecked(path: &Path, source: &str) -> Option<ProjectError> {
-    let name = marker(source).filter(|name| *name != HM)?;
+pub fn unchecked(path: &Path, source: &str) -> Vec<ProjectError> {
+    match marker(source) {
+        None | Some(HM) => Vec::new(),
+        Some(name) => vec![no_checker(path, source, name)],
+    }
+}
+
+fn no_checker(path: &Path, source: &str, name: &str) -> ProjectError {
     let message = if name.is_empty() {
         "The `types=` header names no type discipline. Write a name after it, such as \
          `types=bounded`, or remove the header."
@@ -218,7 +226,7 @@ pub fn unchecked(path: &Path, source: &str) -> Option<ProjectError> {
              [dependencies], and check the project."
         )
     };
-    Some(at_marker(path, source, message))
+    at_marker(path, source, message)
 }
 
 fn at_marker(path: &Path, source: &str, message: String) -> ProjectError {

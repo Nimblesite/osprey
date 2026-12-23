@@ -1,0 +1,119 @@
+(* More ways to read an inlined function's argument again (#866): inside a loop
+of a callback, in one arm of a match, under two parameters, below a shadowing
+name, in a tail loop, a handler arm, a fiber, and after a fault.
+[GC-ARC-PERCEUS] *)
+
+(** A record with two managed fields. *)
+type Case =
+    held : string
+    label : string
+
+(** Answers a question about a record. *)
+effect Ask
+    ask : Case => string
+
+(** Hand a value to a callback once. *)
+after (case, next) = next case
+
+(** Run a thunk twice. *)
+twice next = next () + " & " + next ()
+
+(** Hand one value to a callback under two names. *)
+both (x, y, next) = next (x, y)
+
+(** Read a value in a handler arm and give it to the handled body. *)
+handled (x, next) =
+    handle Ask
+        ask c => read (shared c) + "?" + read x
+    next x
+
+(** A record made at run time, so both fields are managed. *)
+make : int -> Case
+make n = Case(held = "held ${n}", label = "label ${n}")
+
+(** Take ownership of a record and return an updated copy. *)
+shared : Case -> Case
+shared case = case(held = case.held + " shared")
+
+(** Read both fields without taking the record. *)
+read : Case -> string
+read case = case.held + "/" + case.label
+
+(** Take a string and return a longer one. *)
+grow s = s + "!"
+
+(** The text of an updated record, of an untouched one, and of both. *)
+u n = "held ${n} shared/label ${n}"
+p n = "held ${n}/label ${n}"
+b n = u n + " | " + p n
+
+test "one syntactic read inside a loop" (\() =>
+    expect (after (make 1, \next => join (mapList ([1, 2, 3], \_ => read (shared next)), ",")), u 1 + "," + u 1 + "," + u 1)
+    expect (after (make 2, \next => foldList ([1, 2, 3], "", \(acc, _) => acc + read (shared next))), u 2 + u 2 + u 2)
+    expect (length (after (make 3, \next => filterList ([1, 2, 3], \_ => read (shared next) == u 3))), 3))
+
+test "taken in one arm, read after" (\() =>
+    f = \(n, k) => after (make n, \next =>
+        a = match k > 0
+            true => read (shared next)
+            false => "no"
+        a + " | " + read next)
+    expect (f (4, 1), b 4)
+    expect (f (4, 0), "no | held 4/label 4"))
+
+test "same value under two parameters read once each" (\() =>
+    expect (after (make 5, \next => both (next, next, \(x, y) => read (shared x) + " | " + read y)), b 5)
+    expect (after (make 5, \next => both (next, next, \(x, y) => read x + " | " + read (shared y))), "held 5/label 5 | " + u 5))
+
+test "shadowed name" (\() =>
+    expect (after (make 6, \next => after (next, \other => after (make 7, \next => read (shared other) + " | " + read (shared next))) + " | " + read next), u 6 + " | " + u 7 + " | held 6/label 6"))
+
+test "returned, stored and read again" (\() =>
+    r = after (make 8, \next =>
+        _ = read next
+        [next, shared next, next])
+    expect (mapList (r, read), [p 8, u 8, p 8])
+    expect (read (after (make 8, \next => (\_ => next) (read (shared next)))), p 8))
+
+test "fields split across a repeated thunk" (\() =>
+    expect (after (make 9, \next => twice (\() => grow next.held + next.label)), "held 9!label 9 & held 9!label 9")
+    expect (after (make 9, \next => Case(held = next.held, label = next.label) |> (\c => read (shared c) + " | " + read c)), b 9))
+
+(** A tail loop whose own parameter is called `next` too. *)
+loop (n, next, acc) = match n > 0
+    true => loop (satSub n 1, after (make n, \next => shared next), after (make n, \next => read (shared next) + ";" + read next))
+    false => read next + acc
+
+test "a tail loop whose parameter has the lambda's name" (\() =>
+    expect (loop (3, make 0, ""), u 1 + "held 1 shared/label 1;held 1/label 1"))
+
+test "curried and stored" (\() =>
+    add = \a => \c => read (shared a) + " | " + read c + " | " + read a
+    expect (add (make 1) (make 2), u 1 + " | held 2/label 2 | held 1/label 1")
+    fs = after (make 3, \next => [\() => read (shared next), \() => read next])
+    expect (mapList (fs, \f => f ()), [u 3, "held 3/label 3"]))
+
+test "a handler arm and the body both read it" (\() =>
+    expect (handled (make 1, \next => perform Ask.ask next + " | " + read (shared next) + " | " + read next), u 1 + "?" + p 1 + " | " + u 1 + " | " + p 1))
+
+test "a fiber takes it, then it is read" (\() =>
+    expect (after (make 2, \next =>
+        f = spawn (read (shared next))
+        await f + " | " + read next), u 2 + " | " + p 2))
+
+test "a fault leaves the body after the taking read" (\() =>
+    run = \d => after (make 3, \next =>
+        t = try (read (shared next) + toString (10 / d) + read next)
+        match t
+            Success _ => "ok " + read next
+            Error _ => "fault " + read next)
+    expect (run 0, "fault " + p 3)
+    expect (run 2, "ok " + p 3))
+
+test "lists, maps and strings" (\() =>
+    expect (after ([make 4, make 5], \xs => "${length (listAppend (xs, make 6))} ${length (listAppend (xs, make 7))} ${length xs} ${read (listGet xs 1 ?: make 0)}"), "3 3 2 " + p 5)
+    expect (after ("a${4}", \s => after ([s, s], \ys => join (listAppend (ys, s), "-") + s + join (ys, "+"))), "a4-a4-a4a4a4+a4"))
+
+test "many runs" (\() =>
+    out = foldList (range (0, 2000) |> toList, 0, \(n, i) => satAdd n (length (after (make i, \next => read (shared next) + read next))))
+    expect (out > 0, true))

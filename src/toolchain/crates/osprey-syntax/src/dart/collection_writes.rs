@@ -155,8 +155,11 @@ impl Lowerer<'_> {
     fn list_type_of_variable(&self, name: &str) -> Option<DartType> {
         let ty = match self.bindings.get(name) {
             Some(bound) => bound.clone()?,
-            None if self.is_mutable_static("", name) => self.top_var_type(name)?,
-            None => self.local_cells.get(name)?.1.clone(),
+            None => match self.local_cell(name) {
+                Some(cell) => cell.ty.clone(),
+                None if self.is_mutable_static("", name) => self.top_var_type(name)?,
+                None => return None,
+            },
         };
         matches!(&ty, DartType::Named { name, args, .. } if name == "List" && args.len() == 1)
             .then_some(ty)
@@ -205,17 +208,11 @@ impl Lowerer<'_> {
     /// The type of the cell `name` and how to write it: a local a closure
     /// writes, or a top-level variable kept in a cell.
     fn cell_writer(&mut self, name: &str, pos: Position) -> Option<(DartType, CellWrite)> {
-        if self.bindings.contains_key(name) {
-            return None;
-        }
-        if let Some((effect, ty)) = self.local_cells.get(name).cloned() {
+        if let Some(cell) = self.local_cell(name).cloned() {
             let at = self.next_synth_pos(pos);
-            return Some((
-                ty,
-                Box::new(move |v| super::state::perform_op(&effect, "set", vec![v], at)),
-            ));
+            return Some((cell.ty.clone(), Box::new(move |v| cell.write(v, at))));
         }
-        if !self.is_mutable_static("", name) {
+        if self.bindings.contains_key(name) || !self.is_mutable_static("", name) {
             return None;
         }
         let ty = self.top_var_type(name)?;

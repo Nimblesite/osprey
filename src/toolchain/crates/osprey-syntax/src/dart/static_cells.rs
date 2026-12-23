@@ -46,21 +46,77 @@ struct ScanCtx<'a> {
     /// inside one count ([FLAVOR-DART-LOCAL-CELLS]).
     closures: usize,
     closures_only: bool,
+    /// How many values an object keeps the scan is inside, when only closures
+    /// made there count ([FLAVOR-DART-LOCAL-SLOTS]).
+    kept_in: Option<usize>,
+    /// The locals a kept closure writes, when the scan collects them.
+    kept_locals: Option<Vec<DartVar>>,
+}
+
+impl<'a> ScanCtx<'a> {
+    fn new(classes: &'a BTreeMap<String, (usize, DartClass)>, top_vars: BTreeSet<&'a str>) -> Self {
+        Self {
+            classes,
+            top_vars,
+            found: BTreeSet::new(),
+            closures: 0,
+            closures_only: false,
+            kept_in: None,
+            kept_locals: None,
+        }
+    }
 }
 
 /// Whether a closure or local function in `stmts` writes the local `name`
 /// ([FLAVOR-DART-LOCAL-CELLS]).
 pub(super) fn closure_writes(stmts: &[DartStmt], name: &str) -> bool {
+    writes_in_closure(stmts, name, None)
+}
+
+/// Whether a closure given to a constructor in `stmts` writes the local `name`
+/// ([FLAVOR-DART-LOCAL-SLOTS]).
+pub(super) fn kept_closure_writes(stmts: &[DartStmt], name: &str) -> bool {
+    writes_in_closure(stmts, name, Some(0))
+}
+
+fn writes_in_closure(stmts: &[DartStmt], name: &str, kept_in: Option<usize>) -> bool {
     let classes = BTreeMap::new();
     let mut ctx = ScanCtx {
-        classes: &classes,
-        top_vars: BTreeSet::from([name]),
-        found: BTreeSet::new(),
-        closures: 0,
         closures_only: true,
+        kept_in,
+        ..ScanCtx::new(&classes, BTreeSet::from([name]))
     };
     scan_block(None, stmts, &BTreeSet::new(), &mut ctx);
     !ctx.found.is_empty()
+}
+
+/// Every local in `file` that a closure given to a constructor writes.
+pub(super) fn kept_closure_locals(file: &DartFile) -> Vec<DartVar> {
+    let classes = BTreeMap::new();
+    let mut ctx = ScanCtx {
+        kept_locals: Some(Vec::new()),
+        ..ScanCtx::new(&classes, BTreeSet::new())
+    };
+    for decl in &file.decls {
+        scan_decl(decl, &BTreeSet::new(), &mut ctx);
+    }
+    ctx.kept_locals.unwrap_or_default()
+}
+
+fn collect_kept_locals(stmt: &DartStmt, rest: &[DartStmt], ctx: &mut ScanCtx<'_>) {
+    if let (DartStmt::Vars(vars), Some(kept)) = (stmt, &mut ctx.kept_locals) {
+        let written = vars.iter().filter(|v| kept_closure_writes(rest, &v.name));
+        kept.extend(written.cloned());
+    }
+}
+
+/// `C(..)` or `C.named(..)`, by the capital a class name starts with.
+fn is_construction(callee: &DartExpr) -> bool {
+    match callee {
+        DartExpr::Ident(name) => name.chars().next().is_some_and(char::is_uppercase),
+        DartExpr::Field { target, .. } => is_construction(target),
+        _ => false,
+    }
 }
 
 /// Discover mutated `(class, field)` static fields and `("", name)` top-level
@@ -80,13 +136,7 @@ pub(super) fn collect_mutable_statics(
             _ => None,
         })
         .collect();
-    let mut ctx = ScanCtx {
-        classes,
-        top_vars,
-        found: BTreeSet::new(),
-        closures: 0,
-        closures_only: false,
-    };
+    let mut ctx = ScanCtx::new(classes, top_vars);
     let empty = BTreeSet::new();
     let typed = super::lazy_cells::KnownTypes::of(files);
     for (file, _) in files {
@@ -256,7 +306,8 @@ fn scan_block(
     ctx: &mut ScanCtx<'_>,
 ) {
     let mut local = shadowed.clone();
-    for stmt in stmts {
+    for (index, stmt) in stmts.iter().enumerate() {
+        collect_kept_locals(stmt, stmts.get(index + 1..).unwrap_or_default(), ctx);
         scan_stmt(owner, stmt, &mut local, ctx);
     }
 }
@@ -274,7 +325,7 @@ fn scan_stmt(
         DartStmt::MemberAssign { target, value, .. } => {
             record_target(owner, target, shadowed, ctx);
             scan_expr(owner, target, shadowed, ctx);
-            scan_expr(owner, value, shadowed, ctx);
+            scan_kept(owner, value, shadowed, ctx);
         }
         DartStmt::Assign { name, value, .. } => {
             record_unqualified(owner, name, shadowed, ctx);
@@ -345,6 +396,20 @@ fn scan_stmt(
     }
 }
 
+/// [`scan_expr`] over a value an object keeps: a constructor's argument, or
+/// what a field is set to.
+fn scan_kept(
+    owner: Option<&str>,
+    expr: &DartExpr,
+    shadowed: &BTreeSet<String>,
+    ctx: &mut ScanCtx<'_>,
+) {
+    let outside = ctx.kept_in;
+    ctx.kept_in = outside.map(|depth| depth.saturating_add(1));
+    scan_expr(owner, expr, shadowed, ctx);
+    ctx.kept_in = outside;
+}
+
 fn scan_expr(
     owner: Option<&str>,
     expr: &DartExpr,
@@ -359,14 +424,22 @@ fn scan_expr(
         }
         DartExpr::Call { callee, args, .. } => {
             scan_expr(owner, callee, shadowed, ctx);
+            let scan = if is_construction(callee) {
+                scan_kept
+            } else {
+                scan_expr
+            };
             for arg in args {
-                scan_expr(owner, &arg.value, shadowed, ctx);
+                scan(owner, &arg.value, shadowed, ctx);
             }
         }
         DartExpr::Lambda { params, body, .. } => {
-            ctx.closures = ctx.closures.saturating_add(1);
+            let outside = ctx.closures;
+            if ctx.kept_in != Some(0) {
+                ctx.closures = outside.saturating_add(1);
+            }
             scan_body(owner, body, &with_params(shadowed, params), ctx);
-            ctx.closures = ctx.closures.saturating_sub(1);
+            ctx.closures = outside;
         }
         DartExpr::Binary { left, right, .. }
         | DartExpr::Index {

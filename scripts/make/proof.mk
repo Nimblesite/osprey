@@ -237,6 +237,7 @@ _test_disciplines:
 	$(call effect_mutant,ensures-value,s/take _wanted => 10/take _wanted => 11/)
 	$(call discipline_refused,bounded,bounded_effects_roundtrip,mutants/ensures-resume.expectedoutput,cp src/osprey/examples/disciplines/bounded_effects_roundtrip/mutants/ensures-resume.ospml.rejected $(EFFECT_VAULT))
 	$(call discipline_roundtrip,dependent,dependent_roundtrip,access.ospml)
+	$(call discipline_refused,dependent,dependent_roundtrip,mutants/unread-contract.expectedoutput,echo '// @requires index in 0..9' >> target/disciplines/dependent_roundtrip/src/access.ospml)
 	$(call discipline_roundtrip,lean,lean_roundtrip,tally.ospml,$(LEAN_TAMPER))
 	@echo "==> [disciplines] bounded: the checker's protocol assertion suite..."
 	@$(RM) target/disciplines/bounded-suite

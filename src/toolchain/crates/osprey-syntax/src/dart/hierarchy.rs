@@ -153,6 +153,11 @@ impl ProjectIndex {
             &index.classes,
             &index.vtable_bases,
         );
+        index.mutable_classes.extend(
+            files
+                .iter()
+                .flat_map(|(file, _)| file.slots.values().cloned()),
+        );
         index.mutable_statics = super::static_cells::collect_mutable_statics(
             files,
             &index.classes,

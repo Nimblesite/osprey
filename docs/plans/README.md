@@ -57,16 +57,18 @@ Issue arrows: `A → B` means A blocks B or B is A's sub-issue, so do A first.
 
 - [#851](https://github.com/Nimblesite/osprey/issues/851) a `resume` inside `try (...) ?:` escaped `@ensures`, so an out-of-range answer passed `--check`. Fixed on `main`; closes once a release is checked.
 - [#850](https://github.com/Nimblesite/osprey/issues/850) → [#849](https://github.com/Nimblesite/osprey/issues/849) a misspelled contract word, or a contract line in a doc or block comment, was silently ignored. Fixed on `main`; closes once a release is checked.
-- [#828](https://github.com/Nimblesite/osprey/issues/828) a contract line in a module with no `types=` header is silently ignored. Open.
+- [#828](https://github.com/Nimblesite/osprey/issues/828) a contract line in a module with no `types=` header was silently ignored. It is now one warning a module. Making it an error waits for Perception, where 486 such lines in 84 files name no discipline.
+- [#866](https://github.com/Nimblesite/osprey/issues/866) under ARC, a value read twice in an inlined lambda was freed at its first read, which crashed the proof workbench. Fixed on `main`; closes once a release is checked.
+
+- [#858](https://github.com/Nimblesite/osprey/issues/858) Dart flavor: a sealed or generic class's constructor silently dropped its initializer list. Fixed on `main`; closes once a release is checked. So are [#865](https://github.com/Nimblesite/osprey/issues/865) (a local assigned after its declaration), [#870](https://github.com/Nimblesite/osprey/issues/870) (a closure written in a constructor call that writes a local; four other forms are still refused) a field written in a constructor's body (the write was lost, in 0.51.2 too), and four of the five warnings of [#861](https://github.com/Nimblesite/osprey/issues/861). Still open: [#873](https://github.com/Nimblesite/osprey/issues/873) a `late int` read too early gives `0` instead of throwing, and [#875](https://github.com/Nimblesite/osprey/issues/875) a constructor body in a generic class is refused (it was silently dropped), and [#872](https://github.com/Nimblesite/osprey/issues/872) `super(x)` to a constructor that computes its fields is refused.
 
 Then, in this order:
 
-1. [#866](https://github.com/Nimblesite/osprey/issues/866) the proof workbench suite crashes under ARC, never under GC; [#858](https://github.com/Nimblesite/osprey/issues/858) Dart flavor: a sealed subclass's constructor silently drops its initializer list.
-2. [#355](https://github.com/Nimblesite/osprey/issues/355) store writes escape through symlinks; [#575](https://github.com/Nimblesite/osprey/issues/575) sandbox defaults to allow_all. (Verified & closed on v0.46.0: `#593`, `#662`, `#637`; on v0.47.0: `#765`, `#770`.)
-3. [#356](https://github.com/Nimblesite/osprey/issues/356) → [#368](https://github.com/Nimblesite/osprey/issues/368) Windows GC roots.
-4. [The error model's](safety/error-model.md) open safety items: runtime exit paths ([FAILURE-EXPLICIT]), [ERR-FIBER], [EFFECTS-FIBER-PERFORM], [EFFECTS-INSTANCE] forwarding and reassigned callable cells. [#353](https://github.com/Nimblesite/osprey/issues/353).
-5. [Ownership analysis and runtime hardening](safety/memory-safety-and-compile-time-ownership.md).
-6. [Effects and structured concurrency](safety/algebraic-effects-and-structured-concurrency.md): [#402](https://github.com/Nimblesite/osprey/issues/402), [#346](https://github.com/Nimblesite/osprey/issues/346).
+1. [#355](https://github.com/Nimblesite/osprey/issues/355) store writes escape through symlinks; [#575](https://github.com/Nimblesite/osprey/issues/575) sandbox defaults to allow_all. (Verified & closed on v0.46.0: `#593`, `#662`, `#637`; on v0.47.0: `#765`, `#770`.)
+2. [#356](https://github.com/Nimblesite/osprey/issues/356) → [#368](https://github.com/Nimblesite/osprey/issues/368) Windows GC roots.
+3. [The error model's](safety/error-model.md) open safety items: runtime exit paths ([FAILURE-EXPLICIT]), [ERR-FIBER], [EFFECTS-FIBER-PERFORM], [EFFECTS-INSTANCE] forwarding and reassigned callable cells. [#353](https://github.com/Nimblesite/osprey/issues/353).
+4. [Ownership analysis and runtime hardening](safety/memory-safety-and-compile-time-ownership.md).
+5. [Effects and structured concurrency](safety/algebraic-effects-and-structured-concurrency.md): [#402](https://github.com/Nimblesite/osprey/issues/402), [#346](https://github.com/Nimblesite/osprey/issues/346).
 
 ### 3. Gates that tell the truth
 

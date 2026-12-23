@@ -9,6 +9,9 @@ module Checker
     (** The name this discipline is registered under, which its guards carry. *)
     disciplineName = "bounded"
 
+    (** The contract words of the compiler's vocabulary interval arithmetic does not check. *)
+    foreignWords = ["@law", "@demands"]
+
     (** The request `mode` that checks the module and erases it. *)
     modeModule = "module"
 
@@ -39,7 +42,10 @@ module Checker
         whose erasure drops whole lines reuses this protocol through it. With
         no line at all — somebody running the built checker by hand — the
         program prints nothing and exits cleanly. *)
-    export serve (judge) = served (judge, \_request => [])
+    export serve (judge) = served (\request => strict (request, judge request), \_request => [])
+
+    // Such a discipline reads its own lines, so every contract word is foreign to it.
+    strict (request, judgement) = judgement(problems = listConcat (Flaws::unheld (request, listConcat (mapList (Annotations::words (), \word => "@" + word), foreignWords)), judgement.problems))
 
     // `promises` names the facts an accepted module's callers are held to.
     served (judge, promises) = match input ()
@@ -98,7 +104,7 @@ module Checker
     read (request, readings) = judged (request, readings, Contracts::collect (request.tree, readings.notes))
 
     judged (request, readings, contracts) =
-        Words::Judgement(problems = listConcat (Flaws::violations (readings, request), listConcat (Claims::violations request, listConcat (Calls::violations (readings, request, contracts), Effects::violations (readings, request, contracts)))), erased = readings.annotations, reads = [], guards = Contracts::guards (contracts, disciplineName))
+        Words::Judgement(problems = listConcat (listConcat (Flaws::unheld (request, foreignWords), Flaws::violations (readings, request)), listConcat (Claims::violations request, listConcat (Calls::violations (readings, request, contracts), Effects::violations (readings, request, contracts)))), erased = readings.annotations, reads = [], guards = Contracts::guards (contracts, disciplineName))
 
     // The compiler signs the erased module with the modules it imports
     // ([TYPES-DISCIPLINE-SIGNED]), so the answer leaves the signature empty.

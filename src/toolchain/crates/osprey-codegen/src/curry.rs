@@ -108,6 +108,10 @@ impl<'a> Groups<'a> {
         self.remaining.is_empty()
     }
 
+    pub(crate) fn len(&self) -> usize {
+        self.remaining.len()
+    }
+
     pub(crate) fn restore(self, cg: &mut Codegen) {
         if let Some(caller) = self.caller {
             caller.restore(cg);

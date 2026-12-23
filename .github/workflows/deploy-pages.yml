@@ -21,6 +21,8 @@ permissions:
   contents: read
   # The /docs/issue-graph/ page draws the repository's open issues [ISSUE-GRAPH-CI].
   issues: read
+  # The FerroUI library an earlier deploy built [CI-PAGES-ARTIFACT].
+  actions: read
   pages: write
   id-token: write
 
@@ -147,11 +149,35 @@ jobs:
         working-directory: ./src/toolchain/website
         run: npm ci
 
+      # The library takes 10 to 12 minutes to build and changes only with its
+      # inputs. The cache is shared with every pull request and had evicted it by
+      # each of the last three releases, so main's own artifact stands behind it.
+      - name: Name the FerroUI browser library after its inputs
+        env:
+          KEY: ferroui-browser-${{ hashFiles('scripts/ferroui-capi-version', 'scripts/make/ferroui-browser.mk', 'scripts/wasm/ferroui-abi.mjs', 'src/osprey/packages/ferroui/src/abi.osp', 'src/toolchain/ferroui-browser/**') }}
+        run: echo "FERROUI_BROWSER=$KEY" >> "$GITHUB_ENV"
+
       - name: Cache the pinned FerroUI browser library
+        id: ferroui-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: src/osprey/examples/wasm/build/ferroui
-          key: ferroui-browser-${{ hashFiles('scripts/ferroui-capi-version', 'scripts/make/ferroui-browser.mk', 'scripts/wasm/ferroui-abi.mjs', 'src/osprey/packages/ferroui/src/abi.osp', 'src/toolchain/ferroui-browser/**') }}
+          key: ${{ env.FERROUI_BROWSER }}
+
+      # An older release tag has no such script and builds as it always did.
+      - name: Take the FerroUI browser library an earlier deploy built
+        id: ferroui-artifact
+        if: steps.ferroui-cache.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          host=src/osprey/examples/wasm/build/ferroui
+          if [ -x scripts/ci/main-artifact.sh ]; then
+            if ! scripts/ci/main-artifact.sh "$FERROUI_BROWSER" "$host" >> "$GITHUB_OUTPUT"; then
+              echo "::warning title=FerroUI artifact not read::building the library instead"
+              rm -rf "$host"
+            fi
+          fi
 
       - name: Build the FerroUI host for interactive playground examples
         run: |
@@ -159,6 +185,15 @@ jobs:
           test -s "$host/ferroui_osprey_browser.wasm" || make ferroui-browser
           test -s "$host/ferroui-loader.js"
           test -s "$host/ferroui_osprey_browser.wasm"
+
+      - name: Keep the FerroUI browser library for later deploys
+        if: steps.ferroui-artifact.outputs.found != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.FERROUI_BROWSER }}
+          path: src/osprey/examples/wasm/build/ferroui
+          if-no-files-found: error
+          retention-days: 90
 
       - uses: ./.github/actions/flosprey-counter
 

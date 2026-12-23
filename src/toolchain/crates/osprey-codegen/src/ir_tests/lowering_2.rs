@@ -531,3 +531,58 @@ fn result_match_success_and_error_arms() {
         &["icmp eq i8"],
     );
 }
+
+/// Reference counting copies a record's fields whether or not the function owns
+/// the record, so a record threaded through functions that return a `Result` is
+/// lent all the way down: no call counts it (#868). A function that hands the
+/// record itself back, or stores it, still takes it over.
+#[test]
+fn a_record_threaded_through_result_functions_is_lent() {
+    let ir = module(
+        "type Machine = { names: List<string>, phase: string, steps: int }\n\
+         type Moved = { whole: Machine, used: bool }\n\
+         fn advance(s: Machine, b: int) = match b < 0 {\n\
+             true => Error { message: \"negative\" }\n\
+             false => Success { value: Moved { whole: s { steps: b }, used: b > 1 } }\n\
+         }\n\
+         fn forward(s: Machine, b: int) = finish(b, advance(s, b))\n\
+         fn finish(b: int, moved: Result<Moved, string>) = match moved {\n\
+             Success { value } => match value.used {\n\
+                 true => Success { value: value.whole }\n\
+                 false => forward(value.whole, 2)\n\
+             }\n\
+             Error { message } => Error { message: message }\n\
+         }\n\
+         fn wrap(s: Machine) = Moved { whole: s, used: true }\n\
+         let start = Machine { names: [\"a\"], phase: \"b\", steps: 0 }\n\
+         match forward(start, 1) {\n\
+             Success { value } => print(value.steps)\n\
+             Error { message } => print(message)\n\
+         }\n\
+         print(wrap(start).used)\n",
+    );
+    let counts = |name: &str| {
+        let body = function_body(&ir, &format!(" @{name}(i8* %$p0"));
+        let calls = |callee: &str| body.matches(&format!("call void @{callee}(")).count();
+        (
+            calls("osp_retain"),
+            body.matches("store i8* %$p0, i8** %arc.s").count(),
+        )
+    };
+    assert_eq!(
+        counts("forward"),
+        (0, 0),
+        "the record is only passed on:\n{ir}"
+    );
+    // The copy keeps `names` and `phase`, one count each.
+    assert_eq!(
+        counts("advance"),
+        (2, 0),
+        "only the kept fields are counted:\n{ir}"
+    );
+    assert_eq!(
+        counts("wrap"),
+        (0, 1),
+        "a stored record is taken over:\n{ir}"
+    );
+}

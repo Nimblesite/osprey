@@ -35,12 +35,15 @@ impl CompilationInput {
         let owner = osprey_project::project_root(&placed)
             .filter(|root| osprey_project::lists_source(root, &placed) != Some(false));
         let Some(root) = owner else {
-            return discipline::unchecked(file, source).map(|error| Err(vec![error]));
+            let errors = discipline::unchecked(file, source);
+            return (!errors.is_empty()).then_some(Err(errors));
         };
         let config = osprey_project::manifest_config(&root)
             .unwrap_or_else(|| osprey_project::ProjectConfig::for_root(&root));
-        (discipline::select(&config, source) != discipline::HM)
-            .then(|| Self::load_project(&root.display().to_string()))
+        if discipline::select(&config, source) == discipline::HM {
+            return None;
+        }
+        Some(Self::load_project(&root.display().to_string()))
     }
 
     fn load_suite(path: &str, root: &Path, suite: &Path) -> Result<Self, Vec<ProjectError>> {

@@ -198,7 +198,8 @@ impl Lowerer<'_> {
     }
 
     /// Each of `variables` in turn; one a closure in `rest` writes becomes a
-    /// cell whose handler ends the block ([FLAVOR-DART-LOCAL-CELLS]).
+    /// cell whose handler ends the block ([FLAVOR-DART-LOCAL-CELLS]), or an
+    /// object when the closure outlives it ([FLAVOR-DART-LOCAL-SLOTS]).
     fn lower_vars(
         &mut self,
         variables: &[super::ast::DartVar],
@@ -212,10 +213,13 @@ impl Lowerer<'_> {
                 tail.push(DartStmt::Vars(later.to_vec()));
             }
             tail.extend_from_slice(rest);
+            if self.lower_local_slot(variable, &tail, out_stmts) {
+                continue;
+            }
             if let Some(done) = self.lower_local_cell(variable, &tail, out_stmts) {
                 return Some(done);
             }
-            self.lower_local(variable, out_stmts);
+            self.lower_local(variable, &tail, out_stmts);
         }
         None
     }
@@ -340,12 +344,13 @@ impl Lowerer<'_> {
                         bin_op,
                         target_hint.as_ref(),
                         value_hint.as_ref(),
-                        Expr::Identifier(name.clone()),
+                        self.checked_read(name, Expr::Identifier(name.clone())),
                         rhs,
                         pos,
                     ),
                     None => rhs,
                 };
+                self.mark_set(name);
                 if postfix {
                     self.synth_seq = self.synth_seq.saturating_add(1);
                     let old = format!("__dart#post_{}", self.synth_seq);
@@ -578,7 +583,11 @@ impl Lowerer<'_> {
                 args,
                 pos,
             } => self.lower_call(callee, type_args, args, *pos),
-            DartExpr::Lambda { params, body, pos } => self.lower_lambda(params, body, false, *pos),
+            // No callback type is expected here, so nothing but a written type can say
+            // what the parameter is: removing one would leave it `any` (#861).
+            DartExpr::Lambda { params, body, pos } => super::lower_context::needed_lambda_types(
+                self.lower_lambda(params, body, false, *pos),
+            ),
             DartExpr::SwitchExpr {
                 scrutinee,
                 arms,
@@ -1048,12 +1057,13 @@ impl Lowerer<'_> {
                 bin_op,
                 target_hint.as_ref(),
                 rhs_hint.as_ref(),
-                Expr::Identifier(name.to_owned()),
+                self.checked_read(name, Expr::Identifier(name.to_owned())),
                 rhs,
                 apos,
             ),
             None => rhs,
         };
+        self.mark_set(name);
         if let Some(Some(super::ast::DartType::Nullable(inner))) = self.bindings.get(name).cloned()
         {
             if op == Some("??") {
@@ -2053,73 +2063,31 @@ impl Lowerer<'_> {
         ctor: &super::lower::CtorSig,
         pos: Position,
     ) -> Expr {
-        let rename_map = self.simple_init_renames(name);
+        if let Some(refused) = self.refuse_dropped_body(name, pos) {
+            return refused;
+        }
         let mut fields = Vec::new();
         let mut pos_idx = 0;
         for arg in args {
-            let raw_name = super::lower_forms::arg_key(arg, &ctor.positional, &mut pos_idx);
-            let field_name = rename_map.get(&raw_name).cloned().unwrap_or(raw_name);
+            let param = super::lower_forms::arg_key(arg, &ctor.positional, &mut pos_idx);
             fields.push(FieldAssignment {
-                value: self.lower_direct_field_arg(name, &field_name, &arg.value),
-                name: field_name,
+                value: self.lower_ctor_arg(name, &param, &arg.value),
+                name: param,
             });
         }
-        for (def_name, def_expr) in &ctor.defaults {
-            let field_name = rename_map
-                .get(def_name)
-                .cloned()
-                .unwrap_or_else(|| def_name.clone());
-            if !fields.iter().any(|f| f.name == field_name) {
+        for (param, default) in &ctor.defaults {
+            if !fields.iter().any(|given| given.name == *param) {
                 fields.push(FieldAssignment {
-                    value: self.lower_direct_field_arg(name, &field_name, def_expr),
-                    name: field_name,
+                    value: self.lower_ctor_arg(name, param, default),
+                    name: param.clone(),
                 });
             }
         }
-        self.fill_ctor_initializer_fields(name, &mut fields, pos);
+        let given = self.initialize_fields(name, &mut fields, pos);
         let targs = self.clamped_ctor_type_args(name, type_args);
         let record = self.ordered_direct_construction(name, targs, fields, pos);
-        self.run_constructor_body(name, None, record)
-    }
-
-    fn fill_ctor_initializer_fields(
-        &mut self,
-        name: &str,
-        fields: &mut Vec<FieldAssignment>,
-        pos: Position,
-    ) {
-        let Some((_, cls)) = self.project.and_then(|p| p.classes.get(name)).cloned() else {
-            return;
-        };
-        let Some(ctor) = cls.unnamed_constructor() else {
-            return;
-        };
-        let missing: Vec<(String, DartExpr)> = ctor
-            .initializers
-            .iter()
-            .filter_map(super::lower_init::field_initializer)
-            .filter(|(f, _)| !fields.iter().any(|a| a.name == *f))
-            .map(|(f, e)| (f.to_owned(), e.clone()))
-            .collect();
-        for (field_name, init_expr) in missing {
-            let val = if let DartExpr::Ident(param) = &init_expr {
-                fields.iter().find(|f| f.name == *param).map_or_else(
-                    || self.lower_direct_field_arg(name, &field_name, &init_expr),
-                    |f| f.value.clone(),
-                )
-            } else {
-                let field_ty = cls
-                    .fields
-                    .iter()
-                    .find(|f| !f.is_static && f.name == field_name)
-                    .and_then(|f| f.ty.clone());
-                self.ctor_default_for_type(field_ty.as_ref(), pos)
-            };
-            fields.push(FieldAssignment {
-                name: field_name,
-                value: val,
-            });
-        }
+        let built = self.run_constructor_body(name, None, record);
+        finish_block(given, Some(built), pos)
     }
 
     pub(super) fn ctor_default_for_type(
@@ -2155,25 +2123,6 @@ impl Lowerer<'_> {
             .take(limit)
             .map(|t| self.lower_type(t))
             .collect()
-    }
-
-    fn simple_init_renames(&self, name: &str) -> std::collections::BTreeMap<String, String> {
-        let mut out = std::collections::BTreeMap::new();
-        let Some((_, cls)) = self.project.and_then(|p| p.classes.get(name)) else {
-            return out;
-        };
-        let Some(ctor) = cls.unnamed_constructor() else {
-            return out;
-        };
-        for init in &ctor.initializers {
-            if let Some((field, DartExpr::Ident(param))) =
-                super::lower_init::field_initializer(init)
-                && field != param
-            {
-                drop(out.insert(param.clone(), field.to_owned()));
-            }
-        }
-        out
     }
 
     pub(super) fn lower_args(&mut self, args: &[DartArg]) -> (Vec<Expr>, Vec<NamedArgument>) {

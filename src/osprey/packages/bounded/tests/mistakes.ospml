@@ -34,7 +34,11 @@ module Mistakes
     Mistake(line = "@requries p in 0..100", reason = slip ("@requries", requiresSample)),
     Mistake(line = "@ensure result in 0..100", reason = slip ("@ensure", ensuresSample)),
     Mistake(line = "@insures result in 0..100", reason = slip ("@insures", ensuresSample)),
-    Mistake(line = "@ensuress", reason = slip ("@ensuress", ensuresSample))]
+    Mistake(line = "@ensuress", reason = slip ("@ensuress", ensuresSample)),
+    Mistake(line = "@law scale (0, t) == 0", reason = unheld ("@law scale (0, t) == 0", "@law")),
+    Mistake(line = "@Demands p", reason = unheld ("@Demands p", "@demands"))]
+
+    unheld (line, word) = "Nothing checks `" + line + "`, because this module's discipline does not read `" + word + "`. Remove it, or move the function to a module whose discipline does."
 
     boundSample = "@bound p in 0..100"
 

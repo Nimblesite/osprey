@@ -270,7 +270,7 @@ const CORE_SOURCE: &str = "namespace dart_core;\n\nmodule Errors {\n    \
 /// The fixed messages of the faults the lowering inserts. Each is written
 /// once, in `dart_core::Errors` as `message<i>()`, so the user's file never
 /// carries the compiler's own literal (#744).
-const FAULTS: [&str; 12] = [
+const FAULTS: [&str; 13] = [
     "unreachable: every path returned",
     "Failed assertion",
     "Negative shift count",
@@ -283,6 +283,7 @@ const FAULTS: [&str; 12] = [
     "List index out of range",
     "FormatException: Invalid radix-10 number",
     super::numbers::NOT_FINITE,
+    super::definite_assignment::UNSET_MESSAGE,
 ];
 
 /// [`CORE_SOURCE`] with one `message<i>()` function per [`FAULTS`] message.
@@ -419,6 +420,15 @@ impl Lowerer<'_> {
         };
         checked_value(self.lower_expr(inner), NULL_CHECK_MESSAGE, ty)
     }
+}
+
+/// Whether the Dart type `name` has a value a declaration without one can
+/// start from; a class has none.
+pub(super) fn has_default(name: &str) -> bool {
+    matches!(
+        name,
+        "int" | "double" | "num" | "bool" | "String" | "List" | "Iterable" | "Set" | "Map"
+    )
 }
 
 /// `value!`: the present value of a `T?`, else a `throw` of `message`.

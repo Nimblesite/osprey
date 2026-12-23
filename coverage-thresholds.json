@@ -817,7 +817,7 @@
       },
       "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc)": {
         "formal_verification": {
-          "ir": 37.4,
+          "ir": 38.84,
           "ir_proved": [
             "borrows",
             "boxOf",
@@ -844,6 +844,8 @@
             "missingKept",
             "nameWhen",
             "pairUp",
+            "partsOfWholes",
+            "partsOnOnePath",
             "paths",
             "pick",
             "pickOne",
@@ -867,7 +869,7 @@
       },
       "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=ownership)": {
         "formal_verification": {
-          "ir": 35.41,
+          "ir": 36.9,
           "ir_proved": [
             "borrows",
             "boxOf",
@@ -894,6 +896,8 @@
             "missingKept",
             "nameWhen",
             "pairUp",
+            "partsOfWholes",
+            "partsOnOnePath",
             "paths",
             "pick",
             "pickOne",

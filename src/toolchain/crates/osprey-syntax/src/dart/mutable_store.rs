@@ -55,12 +55,24 @@ pub(super) fn collect_mutable_classes(
                         .map(|f| f.name.as_str())
                         .collect();
                     let is_candidate = candidates.contains_key(&class.name);
+                    for ctor in &class.constructors {
+                        if let Some(body) = &ctor.body {
+                            let visible = unshadowed_fields(&own_fields, &ctor.params, body);
+                            scan_fn_body(
+                                body,
+                                is_candidate.then_some((class.name.as_str(), &visible)),
+                                &mut mutable_classes,
+                                &mut mutated_list_fields,
+                                &mut mutated_assign_fields,
+                            );
+                        }
+                    }
                     for method in &class.methods {
                         if method.is_static {
                             continue;
                         }
                         if let Some(body) = &method.body {
-                            let visible = unshadowed_fields(&own_fields, method, body);
+                            let visible = unshadowed_fields(&own_fields, &method.params, body);
                             scan_fn_body(
                                 body,
                                 is_candidate.then_some((class.name.as_str(), &visible)),
@@ -138,7 +150,7 @@ pub(super) fn methods_assign(class: &DartClass, field: &str) -> bool {
     let (mut lists, mut assigns) = (BTreeSet::new(), BTreeSet::new());
     for method in class.methods.iter().filter(|m| !m.is_static) {
         if let Some(body) = &method.body {
-            let visible = unshadowed_fields(&only, method, body);
+            let visible = unshadowed_fields(&only, &method.params, body);
             if visible.is_empty() {
                 continue;
             }
@@ -156,10 +168,15 @@ pub(super) fn methods_assign(class: &DartClass, field: &str) -> bool {
 
 fn unshadowed_fields<'a>(
     fields: &BTreeSet<&'a str>,
-    method: &super::ast::DartFn,
+    params: &[super::ast::DartParam],
     body: &super::ast::DartFnBody,
 ) -> BTreeSet<&'a str> {
-    let mut locals: BTreeSet<&str> = method.params.iter().map(|p| p.name.as_str()).collect();
+    // In a constructor's body the name of a `this.n` formal is the field.
+    let mut locals: BTreeSet<&str> = params
+        .iter()
+        .filter(|p| !p.initializes_field())
+        .map(|p| p.name.as_str())
+        .collect();
     if let super::ast::DartFnBody::Block(stmts, _) = body {
         for stmt in stmts {
             if let DartStmt::Vars(vars) = stmt {
@@ -399,6 +416,12 @@ pub(super) fn store_runner_name(class_name: &str) -> String {
     format!("{class_name}_Store_run")
 }
 
+/// Whether `C(…)` builds a `C`: Dart gives a class a constructor of its own
+/// only while the class declares none.
+pub(super) fn has_unnamed_ctor(class: &DartClass) -> bool {
+    class.constructors.is_empty() || class.constructors.iter().any(|c| c.named.is_none())
+}
+
 pub(super) fn alloc_fn_name(class_name: &str) -> String {
     format!("{class_name}_alloc")
 }
@@ -596,7 +619,6 @@ impl Lowerer<'_> {
                 position: Some(class.pos),
             },
             store_effect_stmt(&eff, &fields_name, &slot_str, class.pos),
-            self.build_alloc_fn(class, &eff, &fields_name, &instance_fields),
             self.build_store_runner(class, &eff, &fields_name, list_ty),
             store_reader(
                 &class.name,
@@ -606,6 +628,9 @@ impl Lowerer<'_> {
                 self.next_synth_pos(class.pos),
             ),
         ];
+        if has_unnamed_ctor(class) {
+            out.push(self.build_alloc_fn(class, &eff, &fields_name, &instance_fields));
+        }
         out.extend(super::kept_cells::kept_decls(
             &eff,
             &slot_str,
@@ -713,9 +738,16 @@ impl Lowerer<'_> {
         let Some(body) = &ctor.body else {
             return handle;
         };
+        // In the body `n` of a `this.n` formal is the field: Dart scopes the formal
+        // itself to the initializer list.
+        let outside = self.bindings.clone();
+        for formal in ctor.params.iter().filter(|p| p.initializes_field()) {
+            drop(self.bindings.remove(&formal.name));
+        }
         let run = self.with_mutable_class_scope(class, &instance_fields, |this| {
             this.lower_fn_body(body, false)
         });
+        self.bindings = outside;
         Expr::Block {
             statements: vec![
                 Stmt::Let {

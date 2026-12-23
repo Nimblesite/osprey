@@ -19,6 +19,7 @@ pub(super) fn parse_tokens(tokens: Vec<Token>) -> ParseOutput {
         file: DartFile {
             decls,
             tested_types: parser.tested_types,
+            slots: std::collections::BTreeMap::new(),
         },
         errors: parser.errors,
     }

@@ -263,6 +263,7 @@ fn reduce_lambda_inner(
     values: Vec<LambdaArg>,
     rest: &mut crate::curry::Groups<'_>,
 ) -> Result<Value> {
+    let held = hold_arguments(cg, spec, &values, rest);
     cg.push_scope();
     // `fn_ptr_locals` is per-FUNCTION, not per-scope ([`Codegen::begin_function`]),
     // so a function-typed lambda parameter registered below must be unwound by
@@ -299,7 +300,31 @@ fn reduce_lambda_inner(
     cg.fn_value_types = saved_fn_types;
     cg.inline_lambdas = saved_inline;
     cg.pop_scope();
+    crate::arc::let_go(cg, &held);
     lowered
+}
+
+/// Keep every argument the lambda's body reads more than once: its parameter
+/// is another name for a value the caller's statement made. A fold's owned
+/// accumulator is a binding already.
+fn hold_arguments(
+    cg: &mut Codegen,
+    spec: &LambdaSpec<'_>,
+    arguments: &[LambdaArg],
+    rest: &crate::curry::Groups<'_>,
+) -> crate::arc::Reread {
+    let body = crate::genfn::applied_body(spec.body, rest.len());
+    let named = spec.parameters.iter().zip(arguments);
+    named.skip(usize::from(spec.own_first)).fold(
+        crate::arc::Reread::default(),
+        |held, (parameter, argument)| {
+            let values = match argument {
+                LambdaArg::Value(value) => vec![value.as_ref()],
+                LambdaArg::Inline(lambda) => lambda.captured_values(),
+            };
+            held.and(crate::arc::hold_argument(cg, body, &parameter.name, values))
+        },
+    )
 }
 
 pub(crate) fn eval_scoped_body(

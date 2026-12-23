@@ -257,6 +257,13 @@ map nodes retain shared structure and release the portion no longer referenced
 by any live version. ARC operations start lock-free and become mutex-protected
 before a pthread-backed fiber is spawned.
 
+**Arguments of an inlined body.** A generic function and its lambda arguments
+are lowered into their caller, so a parameter there is another name for the
+caller's value. When a path through the body reads that parameter more than
+once, or runs a lambda that captured it more than once, no single read may take
+the value: a function that takes ownership receives a counted reference and the
+caller's statement keeps its own ([#866](https://github.com/Nimblesite/osprey/issues/866)).
+
 ## Compile-Time Ownership [MEM-OWNERSHIP-STATIC]
 
 `--memory=ownership` accepts a program only when the compiler can prove one
@@ -558,6 +565,11 @@ parameter stays borrowed. A later read by the caller is refused (proved:
 ```text
 main.osp: 13:4: ownership: `made` needs a second owner in `main`: it is given to a function that takes ownership of it; it is read again at 14:4 [MEM-OWNERSHIP-STATIC]
 ```
+
+Under `--memory=arc` a function owns a parameter it returns, stores or derives
+a collection from, and only lends one whose fields it copies: a copied field is
+retained either way, so owning the record would add a retain and a release to
+each call.
 
 The compiler checks the parameter modes and result ownership at each call
 boundary. Every possible target of an indirect call must satisfy the same

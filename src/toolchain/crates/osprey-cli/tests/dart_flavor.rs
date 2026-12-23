@@ -7,6 +7,10 @@ mod arithmetic;
 mod casts;
 #[path = "dart_flavor/collections.rs"]
 mod collections;
+#[path = "dart_flavor/constructor_values.rs"]
+mod constructor_values;
+#[path = "dart_flavor/constructor_writes.rs"]
+mod constructor_writes;
 #[path = "dart_flavor/core_library.rs"]
 mod core_library;
 #[path = "dart_flavor/declarations.rs"]
@@ -25,12 +29,18 @@ mod fresh_cascade;
 mod generic_vtable;
 #[path = "dart_flavor/imperative.rs"]
 mod imperative;
+#[path = "dart_flavor/late_locals.rs"]
+mod late_locals;
+#[path = "dart_flavor/local_slots.rs"]
+mod local_slots;
 #[path = "dart_flavor/mutable_store.rs"]
 mod mutable_store;
 #[path = "dart_flavor/state.rs"]
 mod state;
 #[path = "dart_flavor/super_calls.rs"]
 mod super_calls;
+#[path = "dart_flavor/unset_locals.rs"]
+mod unset_locals;
 
 use effect_execution::assert_flavored_output;
 
