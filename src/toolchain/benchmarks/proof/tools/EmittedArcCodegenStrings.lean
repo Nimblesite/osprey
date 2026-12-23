@@ -161,6 +161,27 @@ theorem compiledArcDetailedZero :
     observeArcStr EmittedArcCodegenMod.«detailed(i64)» [.int 0] 12
       = some (some (104 :: 97 :: 108 :: 116 :: 101 :: 100 :: 48 :: 47 :: 48 :: []), [1], []) := by kernel_rfl
 
+/-- Every whole `partsOfWholes` makes is freed exactly once, whether the function
+    that keeps a part of it frees the rest or this one does. -/
+theorem compiledArcPartsOfWholes :
+    observeArcStr EmittedArcCodegenMod.«partsOfWholes(i64)» [.int 3] 28
+      = some (some (102 :: 111 :: 101 :: 51 :: 32 :: 104 :: 97 :: 108 :: 116 :: 101 :: 100 :: 48 :: 32 :: 112 :: 97 :: 115 :: 115 :: 101 :: 100 :: 51 :: 32 :: 104 :: 97 :: 108 :: 116 :: 101 :: 100 :: 48 :: 48 :: 32 :: 112 :: 97 :: 115 :: 115 :: 101 :: 100 :: 51 :: []), [1], []) := by kernel_rfl
+
+theorem compiledArcPartsOfWholesLedger (r : St) (v : Val)
+    (done : runFn EmittedArcCodegenMod.module 28 EmittedArcCodegenMod.«partsOfWholes(i64)» [.int 3]
+        (St.withRodata EmittedArcCodegenMod.rodata) = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) := ledger_of _ _ _ r v done
+
+/-- The same when the part leaves on one path only. -/
+theorem compiledArcPartsOnOnePath :
+    observeArcStr EmittedArcCodegenMod.«partsOnOnePath(i64)» [.int 3] 28
+      = some (some (102 :: 111 :: 101 :: 51 :: 32 :: 110 :: 111 :: 98 :: 111 :: 100 :: 121 :: 32 :: 115 :: 109 :: 97 :: 108 :: 108 :: 52 :: 32 :: 98 :: 111 :: 120 :: 49 :: 50 :: 51 :: 52 :: 53 :: []), [1], []) := by kernel_rfl
+
+theorem compiledArcPartsOnOnePathLedger (r : St) (v : Val)
+    (done : runFn EmittedArcCodegenMod.module 28 EmittedArcCodegenMod.«partsOnOnePath(i64)» [.int 3]
+        (St.withRodata EmittedArcCodegenMod.rodata) = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) := ledger_of _ _ _ r v done
+
 theorem compiledArcTakes :
     observeArcStr EmittedArcCodegenMod.«takes(i64)» [.int 3] 28
       = some (some (116 :: 97 :: 107 :: 101 :: 115 :: 32 :: 102 :: 111 :: 101 :: 51 :: 32 :: 98 :: 111 :: 120 :: 51 :: 32 :: 98 :: 111 :: 120 :: 51 :: 98 :: 111 :: 120 :: 51 :: 32 :: 104 :: 97 :: 108 :: 116 :: 101 :: 100 :: 48 :: 32 :: 112 :: 97 :: 115 :: 115 :: 101 :: 100 :: 51 :: 32 :: 104 :: 97 :: 108 :: 116 :: 101 :: 100 :: 48 :: 47 :: 48 :: 32 :: 112 :: 97 :: 115 :: 115 :: 101 :: 100 :: 51 :: 32 :: 102 :: 111 :: 101 :: 51 :: 98 :: 111 :: 120 :: 51 :: 102 :: 111 :: 101 :: 51 :: []), [1], []) := by kernel_rfl
