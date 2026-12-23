@@ -357,11 +357,17 @@ test('the Native canary passes only suites that ran tests and passed them all', 
       writeFileSync(join(dir, 'osprey'), `#!/bin/sh\nprintf '%s\\n' '${report}'\nexit ${code}\n`, { mode: 0o755 })
       return spawnSync('bash', ['-c', `set -euo pipefail\n${suite}\nsuite "$1" "$2" packages/markup/tests arc`, 'bash', join(dir, 'osprey'), dir], { encoding: 'utf8' }).stdout
     }
-    assert.equal(run('# tests=13 passed=13 failed=0 skipped=0'), 'PASS native packages/markup/tests [arc]\n')
-    assert.equal(run('1888 passed, 0 failed'), 'PASS native packages/markup/tests [arc]\n')
+    // Each program of an ARC run names its live objects at exit; one left alive, or no report, fails.
+    const clean = '[osp-arc] exit: 0 live objects, 0 KiB'
+    const green = '# tests=13 passed=13 failed=0 skipped=0'
+    assert.equal(run(`${green}\n${clean}`), 'PASS native packages/markup/tests [arc]\n')
+    assert.equal(run(`1888 passed, 0 failed\n${clean}\n${clean}`), 'PASS native packages/markup/tests [arc]\n')
+    for (const leaked of ['', `\n${clean}\n[osp-arc] exit: 3 live objects, 1 KiB`, '\n[osp-arc] exit: 10 live objects, 1 KiB']) {
+      assert.match(run(`${green}${leaked}`), /^FAIL native packages\/markup\/tests \[arc\] \(exit leak\)/, leaked)
+    }
     for (const [report, code] of [['# tests=13 passed=13 failed=0 skipped=0', 1], ['# tests=0 passed=0 failed=0 skipped=0'],
       ['# tests=13 passed=12 failed=0 skipped=1'], ['0 passed, 0 failed'], ['']]) {
-      assert.match(run(report, code), /^FAIL native packages\/markup\/tests \[arc\] \(exit [01]\)/, report)
+      assert.match(run(`${report}\n${clean}`, code), /^FAIL native packages\/markup\/tests \[arc\] \(exit [01]\)/, report)
     }
   })
 })
