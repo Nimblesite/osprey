@@ -2,8 +2,10 @@
 //! a local that a closure or local function writes is a single-slot effect
 //! cell: its declaration opens a handler over the rest of the block, every
 //! read performs `get` and every write performs `set`. Each run of the block
-//! gets its own cell, and a closure that outlives the block cannot reach it.
+//! gets its own cell, and a closure that outlives the block cannot reach it:
+//! a local a kept closure writes is a slot object ([FLAVOR-DART-LOCAL-SLOTS]).
 use super::ast::{DartExpr, DartStmt, DartType, DartVar};
+use super::local_slots::LocalCell;
 use super::lower::Lowerer;
 use super::static_cells::AssignMode;
 use osprey_ast::{Expr, HandlerArm, Position, Stage, Stmt};
@@ -41,21 +43,29 @@ impl Lowerer<'_> {
             doc: None,
             position: Some(var.pos),
         });
-        let shadowed = self.bindings.remove(&var.name);
-        let outer = self
-            .local_cells
-            .insert(var.name.clone(), (effect.clone(), ty));
-        let body = self.lower_stmts_tail(rest, var.pos);
-        restore(&mut self.local_cells, &var.name, outer);
-        if let Some(previous) = shadowed {
-            drop(self.bindings.insert(var.name.clone(), previous));
-        }
+        let cell = LocalCell {
+            name: effect.clone(),
+            ty,
+            slot: None,
+        };
+        let body = self.lower_with_cell(var, cell, rest);
         let handler = cell_handler(effect, &slot, body, (var.pos, self.next_synth_pos(var.pos)));
         Some(super::lower_expr::finish_block(
             std::mem::take(out),
             Some(handler),
             var.pos,
         ))
+    }
+
+    /// `rest`, with `var` read and written through `cell`.
+    fn lower_with_cell(&mut self, var: &DartVar, cell: LocalCell, rest: &[DartStmt]) -> Expr {
+        let shadowed = self.bindings.clone();
+        self.unbind_local(&var.name);
+        let outer = self.local_cells.insert(var.name.clone(), cell);
+        let body = self.lower_stmts_tail(rest, var.pos);
+        restore(&mut self.local_cells, &var.name, outer);
+        self.bindings = shadowed;
+        body
     }
 
     fn local_cell_effect(&self, effect: &str, ty: &DartType, pos: Position) -> Stmt {
@@ -75,12 +85,8 @@ impl Lowerer<'_> {
 
     /// A read of the local cell `name`, when `name` is one in scope.
     pub(super) fn lower_local_cell_read(&mut self, name: &str) -> Option<Expr> {
-        if self.bindings.contains_key(name) {
-            return None;
-        }
-        let effect = self.local_cells.get(name)?.0.clone();
-        let pos = self.next_synth_pos(Position::default());
-        Some(super::state::perform_op(&effect, "get", Vec::new(), pos))
+        let cell = self.local_cell(name)?.clone();
+        Some(cell.read(self.next_synth_pos(Position::default())))
     }
 
     /// A write to the local cell `name` (a compound one reading it first),
@@ -95,21 +101,18 @@ impl Lowerer<'_> {
         let DartExpr::Ident(name) = target else {
             return None;
         };
-        if self.bindings.contains_key(name) {
-            return None;
-        }
-        let (effect, ty) = self.local_cells.get(name)?.clone();
+        let cell = self.local_cell(name)?.clone();
         let read = mode.op.and_then(|_| self.lower_local_cell_read(name));
         let set_pos = self.next_synth_pos(pos);
-        let setter = |v| super::state::perform_op(&effect, "set", vec![v], set_pos);
-        Some(self.emit_setter_assign(read, &setter, value, Some(&ty), mode, pos))
+        let setter = |v| cell.write(v, set_pos);
+        Some(self.emit_setter_assign(read, &setter, value, Some(&cell.ty), mode, pos))
     }
 }
 
 fn restore(
-    cells: &mut std::collections::BTreeMap<String, (String, DartType)>,
+    cells: &mut std::collections::BTreeMap<String, LocalCell>,
     name: &str,
-    outer: Option<(String, DartType)>,
+    outer: Option<LocalCell>,
 ) {
     match outer {
         Some(cell) => drop(cells.insert(name.to_owned(), cell)),

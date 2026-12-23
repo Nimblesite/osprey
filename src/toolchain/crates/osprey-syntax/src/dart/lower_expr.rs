@@ -198,7 +198,8 @@ impl Lowerer<'_> {
     }
 
     /// Each of `variables` in turn; one a closure in `rest` writes becomes a
-    /// cell whose handler ends the block ([FLAVOR-DART-LOCAL-CELLS]).
+    /// cell whose handler ends the block ([FLAVOR-DART-LOCAL-CELLS]), or an
+    /// object when the closure outlives it ([FLAVOR-DART-LOCAL-SLOTS]).
     fn lower_vars(
         &mut self,
         variables: &[super::ast::DartVar],
@@ -212,10 +213,13 @@ impl Lowerer<'_> {
                 tail.push(DartStmt::Vars(later.to_vec()));
             }
             tail.extend_from_slice(rest);
+            if self.lower_local_slot(variable, &tail, out_stmts) {
+                continue;
+            }
             if let Some(done) = self.lower_local_cell(variable, &tail, out_stmts) {
                 return Some(done);
             }
-            self.lower_local(variable, out_stmts);
+            self.lower_local(variable, &tail, out_stmts);
         }
         None
     }
@@ -578,7 +582,11 @@ impl Lowerer<'_> {
                 args,
                 pos,
             } => self.lower_call(callee, type_args, args, *pos),
-            DartExpr::Lambda { params, body, pos } => self.lower_lambda(params, body, false, *pos),
+            // No callback type is expected here, so nothing but a written type can say
+            // what the parameter is: removing one would leave it `any` (#861).
+            DartExpr::Lambda { params, body, pos } => super::lower_context::needed_lambda_types(
+                self.lower_lambda(params, body, false, *pos),
+            ),
             DartExpr::SwitchExpr {
                 scrutinee,
                 arms,
@@ -2076,23 +2084,26 @@ impl Lowerer<'_> {
                 });
             }
         }
-        self.fill_ctor_initializer_fields(name, &mut fields, pos);
+        let given = self.fill_ctor_initializer_fields(name, &mut fields, pos);
         let targs = self.clamped_ctor_type_args(name, type_args);
         let record = self.ordered_direct_construction(name, targs, fields, pos);
-        self.run_constructor_body(name, None, record)
+        let built = self.run_constructor_body(name, None, record);
+        finish_block(given, Some(built), pos)
     }
 
+    /// Give every field the constructor's initializer list sets its value. The
+    /// statements returned hold what the arguments made, for a list that reads them.
     fn fill_ctor_initializer_fields(
         &mut self,
         name: &str,
         fields: &mut Vec<FieldAssignment>,
         pos: Position,
-    ) {
+    ) -> Vec<Stmt> {
         let Some((_, cls)) = self.project.and_then(|p| p.classes.get(name)).cloned() else {
-            return;
+            return Vec::new();
         };
         let Some(ctor) = cls.unnamed_constructor() else {
-            return;
+            return Vec::new();
         };
         let missing: Vec<(String, DartExpr)> = ctor
             .initializers
@@ -2101,25 +2112,25 @@ impl Lowerer<'_> {
             .filter(|(f, _)| !fields.iter().any(|a| a.name == *f))
             .map(|(f, e)| (f.to_owned(), e.clone()))
             .collect();
+        let mut given = Vec::new();
         for (field_name, init_expr) in missing {
             let val = if let DartExpr::Ident(param) = &init_expr {
                 fields.iter().find(|f| f.name == *param).map_or_else(
                     || self.lower_direct_field_arg(name, &field_name, &init_expr),
                     |f| f.value.clone(),
                 )
+            } else if super::lower_init::is_simple_const_init(&init_expr) {
+                self.lower_direct_field_arg(name, &field_name, &init_expr)
             } else {
-                let field_ty = cls
-                    .fields
-                    .iter()
-                    .find(|f| !f.is_static && f.name == field_name)
-                    .and_then(|f| f.ty.clone());
-                self.ctor_default_for_type(field_ty.as_ref(), pos)
+                self.capture_fields(fields, pos, &mut given);
+                self.computed_field_initializer(&cls, ctor, &field_name, &init_expr, fields, pos)
             };
             fields.push(FieldAssignment {
                 name: field_name,
                 value: val,
             });
         }
+        given
     }
 
     pub(super) fn ctor_default_for_type(

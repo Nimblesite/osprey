@@ -60,14 +60,15 @@ Issue arrows: `A → B` means A blocks B or B is A's sub-issue, so do A first.
 - [#828](https://github.com/Nimblesite/osprey/issues/828) a contract line in a module with no `types=` header was silently ignored. Fixed on `main`; closes once a release is checked.
 - [#866](https://github.com/Nimblesite/osprey/issues/866) under ARC, a value read twice in an inlined lambda was freed at its first read, which crashed the proof workbench. Fixed on `main`; closes once a release is checked.
 
+- [#858](https://github.com/Nimblesite/osprey/issues/858) Dart flavor: a sealed or generic class's constructor silently dropped its initializer list. Fixed on `main`; closes once a release is checked. So are [#865](https://github.com/Nimblesite/osprey/issues/865) (a local assigned after its declaration), [#870](https://github.com/Nimblesite/osprey/issues/870) (a kept callback that writes a local) and four of the five warnings of [#861](https://github.com/Nimblesite/osprey/issues/861).
+
 Then, in this order:
 
-1. [#858](https://github.com/Nimblesite/osprey/issues/858) Dart flavor: a sealed subclass's constructor silently drops its initializer list.
-2. [#355](https://github.com/Nimblesite/osprey/issues/355) store writes escape through symlinks; [#575](https://github.com/Nimblesite/osprey/issues/575) sandbox defaults to allow_all. (Verified & closed on v0.46.0: `#593`, `#662`, `#637`; on v0.47.0: `#765`, `#770`.)
-3. [#356](https://github.com/Nimblesite/osprey/issues/356) → [#368](https://github.com/Nimblesite/osprey/issues/368) Windows GC roots.
-4. [The error model's](safety/error-model.md) open safety items: runtime exit paths ([FAILURE-EXPLICIT]), [ERR-FIBER], [EFFECTS-FIBER-PERFORM], [EFFECTS-INSTANCE] forwarding and reassigned callable cells. [#353](https://github.com/Nimblesite/osprey/issues/353).
-5. [Ownership analysis and runtime hardening](safety/memory-safety-and-compile-time-ownership.md).
-6. [Effects and structured concurrency](safety/algebraic-effects-and-structured-concurrency.md): [#402](https://github.com/Nimblesite/osprey/issues/402), [#346](https://github.com/Nimblesite/osprey/issues/346).
+1. [#355](https://github.com/Nimblesite/osprey/issues/355) store writes escape through symlinks; [#575](https://github.com/Nimblesite/osprey/issues/575) sandbox defaults to allow_all. (Verified & closed on v0.46.0: `#593`, `#662`, `#637`; on v0.47.0: `#765`, `#770`.)
+2. [#356](https://github.com/Nimblesite/osprey/issues/356) → [#368](https://github.com/Nimblesite/osprey/issues/368) Windows GC roots.
+3. [The error model's](safety/error-model.md) open safety items: runtime exit paths ([FAILURE-EXPLICIT]), [ERR-FIBER], [EFFECTS-FIBER-PERFORM], [EFFECTS-INSTANCE] forwarding and reassigned callable cells. [#353](https://github.com/Nimblesite/osprey/issues/353).
+4. [Ownership analysis and runtime hardening](safety/memory-safety-and-compile-time-ownership.md).
+5. [Effects and structured concurrency](safety/algebraic-effects-and-structured-concurrency.md): [#402](https://github.com/Nimblesite/osprey/issues/402), [#346](https://github.com/Nimblesite/osprey/issues/346).
 
 ### 3. Gates that tell the truth
 

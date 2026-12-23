@@ -27,6 +27,7 @@ pub(super) fn lower_with_index<'a>(
 ) -> LowerOutput {
     let mut lowerer = Lowerer::new(comments, project);
     lowerer.library = library;
+    lowerer.slots.clone_from(&file.slots);
     let program = lowerer.lower_file(file);
     LowerOutput {
         program,
@@ -89,9 +90,13 @@ pub(super) struct Lowerer<'a> {
     /// Functions a body's loops lowered to, emitted after the file's
     /// declarations ([FLAVOR-DART-IMPERATIVE]).
     pub(super) hoisted: Vec<Stmt>,
-    /// Locals a closure writes, each its cell's effect and type, innermost
+    /// Locals a closure writes, each with where it lives, innermost
     /// declaration winning ([FLAVOR-DART-LOCAL-CELLS]).
-    pub(super) local_cells: BTreeMap<String, (String, DartType)>,
+    pub(super) local_cells: BTreeMap<String, super::local_slots::LocalCell>,
+    /// Every slot made so far, by the binding that holds it.
+    pub(super) slot_cells: BTreeMap<String, super::local_slots::LocalCell>,
+    /// The file's slot classes ([FLAVOR-DART-LOCAL-SLOTS]).
+    pub(super) slots: super::local_slots::SlotClasses,
     /// Tagged classes whose `__dartTag_<C>` function this file already holds.
     pub(super) tag_functions: BTreeSet<String>,
     /// Statements hoisted out of assignment expressions (`x++`, `++x`, `a = b = c`)
@@ -145,6 +150,8 @@ impl<'a> Lowerer<'a> {
             temp_seq: 0,
             hoisted: Vec::new(),
             local_cells: BTreeMap::new(),
+            slot_cells: BTreeMap::new(),
+            slots: BTreeMap::new(),
             tag_functions: BTreeSet::new(),
             pending_stmts: None,
             catching: Vec::new(),

@@ -53,9 +53,8 @@ impl Lowerer<'_> {
             DartExpr::Ident(name) => match self.bindings.get(name) {
                 Some(ty) => ty.as_ref(),
                 None => self
-                    .local_cells
-                    .get(name)
-                    .map(|(_, ty)| ty)
+                    .local_cell(name)
+                    .map(|cell| &cell.ty)
                     .or_else(|| self.field_types.get(name))
                     .or_else(|| {
                         self.class_scope.and_then(|cls| {
@@ -794,7 +793,11 @@ impl Lowerer<'_> {
         } else {
             self.lower_lambda_expr(&typed_params, body, is_nullable_ret, pos)
         };
-        Some(mark_synthesized_lambda_params(expr, params))
+        Some(mark_synthesized_lambda_params(
+            expr,
+            params,
+            &expected_params,
+        ))
     }
 
     /// Whether `ty` is a bare name some class declares as a type parameter
@@ -1049,14 +1052,34 @@ fn literal_type(name: &str) -> DartType {
 }
 
 /// Mark parameter types inferred from a Dart callback's expected function type
-/// as synthetic when the source lambda wrote no type annotation (#687).
-fn mark_synthesized_lambda_params(mut expr: Expr, original: &[DartParam]) -> Expr {
-    if let Expr::Lambda {
-        ref mut parameters, ..
-    } = expr
-    {
-        for (param, orig) in parameters.iter_mut().zip(original) {
-            if orig.ty.is_none() {
+/// as synthetic when the source lambda wrote no type annotation (#687). A closure
+/// that types every parameter is ordinary Dart and none of those is redundant
+/// either (#861); one that types only some shows that the rest are inferred, so
+/// there a type is needed only where the callback's own type is erased.
+fn mark_synthesized_lambda_params(
+    expr: Expr,
+    original: &[DartParam],
+    expected: &[DartType],
+) -> Expr {
+    if original.iter().all(|param| param.ty.is_some()) {
+        return needed_lambda_types(expr);
+    }
+    synthetic_lambda_params(expr, |index| {
+        original.get(index).is_some_and(|param| param.ty.is_none())
+            || expected.get(index).is_some_and(is_erased_type)
+    })
+}
+
+/// A closure whose parameter types the program needs, so that no lint asks for
+/// their removal.
+pub(super) fn needed_lambda_types(expr: Expr) -> Expr {
+    synthetic_lambda_params(expr, |_| true)
+}
+
+fn synthetic_lambda_params(mut expr: Expr, chosen: impl Fn(usize) -> bool) -> Expr {
+    if let Expr::Lambda { parameters, .. } = &mut expr {
+        for (index, param) in parameters.iter_mut().enumerate() {
+            if chosen(index) {
                 param.ty = param.ty.take().map(super::synthetic_type);
             }
         }

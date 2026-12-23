@@ -7,6 +7,9 @@ pub(super) struct DartFile {
     /// Every class named by an `is`, `as` or `on` test in the file
     /// ([FLAVOR-DART-RUNTIME-TAG]).
     pub(super) tested_types: Vec<String>,
+    /// The classes added for locals a kept closure writes
+    /// ([FLAVOR-DART-LOCAL-SLOTS]).
+    pub(super) slots: super::local_slots::SlotClasses,
 }
 
 #[derive(Debug, Clone)]

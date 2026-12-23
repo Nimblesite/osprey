@@ -13,6 +13,7 @@ mod core_lib;
 mod core_methods;
 mod ctor_bodies;
 mod dart_math;
+mod definite_assignment;
 mod docs;
 mod enum_fields;
 mod extensions;
@@ -52,6 +53,7 @@ mod late_fields;
 mod lazy_cells;
 mod library_parts;
 mod local_cells;
+mod local_slots;
 mod lone_abstract;
 mod loop_lower;
 mod lower;
@@ -133,6 +135,7 @@ pub(crate) fn parse_project(
     let all_libraries: Vec<_> = sources.iter().map(|(_, library)| *library).collect();
     reachability::prune(&mut parsed_files, &all_libraries);
     inherit_concrete::copy_inherited_members(&mut parsed_files);
+    local_slots::add_slot_classes(&mut parsed_files);
     let valid_files: Vec<(&ast::DartFile, &[token::Comment])> = parsed_files
         .iter()
         .filter_map(|entry| entry.as_ref().map(|(f, c)| (f, c.as_slice())))

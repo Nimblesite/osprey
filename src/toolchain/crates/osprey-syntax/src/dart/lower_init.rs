@@ -37,7 +37,9 @@ impl ProjectIndex {
     }
 
     fn noop_parent_construction(&self, name: &str) -> bool {
-        if self.vtable_root_of(name).is_none() || !self.subclass_ctors.contains_key(name) {
+        let dispatched =
+            self.vtable_root_of(name).is_some() && self.subclass_ctors.contains_key(name);
+        if !dispatched && !self.sealed_parents.contains_key(name) {
             return false;
         }
         self.instantiated_ancestors(name).into_iter()
@@ -138,7 +140,7 @@ impl Lowerer<'_> {
             name: initializer_name(&class.name),
             type_params: Vec::new(),
             parameters,
-            return_type: Some(super::synthetic_named(&class.name)),
+            return_type: constructed_type(project, &class.name),
             effects: Vec::new(),
             effect_tail: None,
             effect_row_present: false,
@@ -255,6 +257,19 @@ impl Lowerer<'_> {
             fields,
         }
     }
+}
+
+/// The type a constructor of `class` returns: a sealed subclass's is its
+/// union's, left to inference when that union takes type arguments.
+fn constructed_type(project: &ProjectIndex, class: &str) -> Option<TypeExpr> {
+    let Some(parent) = project.sealed_parents.get(class) else {
+        return Some(super::synthetic_named(class));
+    };
+    let (_, union) = project.classes.get(parent)?;
+    union
+        .type_params
+        .is_empty()
+        .then(|| super::synthetic_named(parent))
 }
 
 pub(super) fn field_initializer(expr: &DartExpr) -> Option<(&str, &DartExpr)> {
@@ -437,7 +452,7 @@ fn direct_shape(class: &DartClass, ctor: &DartCtor) -> bool {
     })
 }
 
-fn is_simple_const_init(expr: &DartExpr) -> bool {
+pub(super) fn is_simple_const_init(expr: &DartExpr) -> bool {
     match expr {
         DartExpr::Bool(_)
         | DartExpr::Int(_)
@@ -553,16 +568,69 @@ impl Lowerer<'_> {
         pos: osprey_ast::Position,
     ) -> Expr {
         let mut bindings = Vec::new();
-        for field in &mut fields {
-            let value = std::mem::replace(&mut field.value, Expr::Bool(false));
-            field.value = self.capture_if_effectful(value, pos, &mut bindings);
-        }
+        self.capture_fields(&mut fields, pos, &mut bindings);
         fields.extend(self.runtime_tag_assignment(name));
         let value = Expr::TypeConstructor {
             name: name.to_owned(),
             type_args,
             fields,
         };
+        super::lower_expr::finish_block(bindings, Some(value), pos)
+    }
+}
+
+// A class whose constructor has no function of its own, such as a generic one,
+// computes `twice = width * 2` where it is built, from the values its fields got.
+impl Lowerer<'_> {
+    /// Run each argument once, before its field and a computed one read it.
+    pub(super) fn capture_fields(
+        &mut self,
+        fields: &mut [FieldAssignment],
+        pos: osprey_ast::Position,
+        bindings: &mut Vec<Stmt>,
+    ) {
+        for field in fields {
+            let value = std::mem::replace(&mut field.value, Expr::Bool(false));
+            field.value = self.capture_if_effectful(value, pos, bindings);
+        }
+    }
+
+    pub(super) fn computed_field_initializer(
+        &mut self,
+        class: &DartClass,
+        ctor: &DartCtor,
+        field: &str,
+        value: &DartExpr,
+        built: &[FieldAssignment],
+        pos: osprey_ast::Position,
+    ) -> Expr {
+        let mut bindings = Vec::new();
+        for param in ctor
+            .params
+            .iter()
+            .filter(|param| super::fresh_cascade::reads_name(value, &param.name))
+        {
+            let Some(given) = built.iter().find(|entry| entry.name == param.name) else {
+                return self.unlowered("a computed field initializer on this class", pos);
+            };
+            bindings.push(Stmt::Let {
+                name: param.name.clone(),
+                mutable: false,
+                ty: None,
+                value: given.value.clone(),
+                doc: None,
+                position: Some(self.next_synth_pos(pos)),
+            });
+        }
+        let resolved = super::hierarchy::resolve_ctor_params(&ctor.params, &class.fields);
+        let previous = self.install_parameter_types(&resolved);
+        let expected = class
+            .fields
+            .iter()
+            .find(|entry| !entry.is_static && entry.name == field)
+            .and_then(|entry| entry.ty.as_ref());
+        let value = self.lower_typed_value(value, expected);
+        self.bindings = previous;
         super::lower_expr::finish_block(bindings, Some(value), pos)
     }
 }

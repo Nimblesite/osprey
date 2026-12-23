@@ -197,15 +197,27 @@ impl Lowerer<'_> {
         }
     }
 
-    /// Keep the allocated receiver in the enclosing block across setter calls.
-    pub(super) fn lower_local(&mut self, var: &super::ast::DartVar, out: &mut Vec<Stmt>) {
+    /// The local `var`, with `rest` still to run in its block. A cascade keeps
+    /// the allocated receiver in the enclosing block across setter calls.
+    pub(super) fn lower_local(
+        &mut self,
+        var: &super::ast::DartVar,
+        rest: &[DartStmt],
+        out: &mut Vec<Stmt>,
+    ) {
         let Some(init) = var.init.as_ref() else {
             drop(self.bindings.insert(var.name.clone(), var.ty.clone()));
+            if !super::definite_assignment::needs_stand_in(rest, &var.name) {
+                return;
+            }
             let default_val = self.ctor_default_for_type(var.ty.as_ref(), var.pos);
             out.push(Stmt::Let {
                 name: var.name.clone(),
                 mutable: false,
-                ty: var.ty.as_ref().map(|t| self.lower_type(t)),
+                ty: var
+                    .ty
+                    .as_ref()
+                    .map(|t| super::synthetic_type(self.lower_type(t))),
                 value: default_val,
                 doc: None,
                 position: Some(var.pos),
@@ -218,6 +230,12 @@ impl Lowerer<'_> {
         let (receiver, steps) = cascade_steps(folded.as_ref().unwrap_or(init));
         let value = self.lower_typed_value(receiver, var.ty.as_ref());
         let (value, ty) = self.narrow_sealed_var(var.ty.as_ref(), value);
+        // A local the compiler declared for a `for`-`in` has no source text to fix (#861).
+        let ty = if var.start == 0 {
+            ty.map(super::synthetic_type)
+        } else {
+            ty
+        };
         let receiver_type = var
             .ty
             .clone()
