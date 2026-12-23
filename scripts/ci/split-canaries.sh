@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Canaries of the split repositories that build with released tools against this compiler [REPO-SPLIT-CANARY]:
-# each repository's main in target/downstream/<name>, its registry packages laid by its own setup, then its own
-# checks under GC and ARC. osprey-ai runs every package and application port (all but the Qwen model, which needs
-# its weights); flosprey runs every golden suite and the Bookstore sample; osprey-examples runs every example's
-# checks, with the AST map read against this checkout's ast.td [EXAMPLES-CANARY]; osprey-native, laid over this
-# checkout and so only in CI, runs its host-free suites [REPO-SPLIT-CANARY-NATIVE]. A canary must end with
-# "<n> checks, 0 failed" for at least its floor of checks [REPO-SPLIT-CANARY-FLOOR]: a selection that matches
-# nothing, or a suite that shrank, fails here and never passes empty. A floor is the count last seen and only goes up.
+# Canaries of the split repositories that build with released tools against this compiler [REPO-SPLIT-CANARY]: each
+# repository's main in target/downstream/<name>, its registry packages laid by its own setup, then its own checks
+# under GC and ARC. osprey-ai runs every package, application port and the Qwen model's suite, which needs no weights;
+# flosprey runs every golden suite and the Bookstore sample; osprey-examples runs every example's checks, with the AST
+# map read against this checkout's ast.td [EXAMPLES-CANARY]; osprey-native, laid over this checkout and so only in CI,
+# runs its host-free suites [REPO-SPLIT-CANARY-NATIVE]. A canary must end with "<n> checks, 0 failed" for at least its
+# floor of checks [REPO-SPLIT-CANARY-FLOOR]: a selection that matches nothing, or a suite that shrank, fails here and
+# never passes empty. A floor is the count last seen and only goes up.
 # Usage: scripts/ci/split-canaries.sh <compiler> [osprey-ai|flosprey|osprey-examples|osprey-native ...]
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
@@ -38,10 +38,10 @@ lay_needs() {
 
 for name in "$@"; do
     case "$name" in
-        osprey-ai) setup=setup floor=38 run=(python3 scripts/test.py --compiler "$compiler" --skip qwen) ;;
+        osprey-ai) setup=setup floor=40 run=(python3 scripts/test.py --compiler "$compiler") ;;
         flosprey) setup=_setup floor=22 run=(python3 scripts/test.py --compiler "$compiler" --group suites) ;;
         osprey-examples) setup=setup floor=134 run=(env OSPREY_AST="$root/src/toolchain/schemas/ast.td" scripts/test.sh "$compiler") ;;
-        osprey-native) setup= floor=35 run=(bash scripts/ci/native-suites.sh "$compiler") ;;
+        osprey-native) setup= floor=36 run=(bash scripts/ci/native-suites.sh "$compiler") ;;
         *) echo "split-canaries: unknown repository $name" >&2; exit 2 ;;
     esac
     dir="$root/target/downstream/$name"

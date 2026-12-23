@@ -257,6 +257,13 @@ map nodes retain shared structure and release the portion no longer referenced
 by any live version. ARC operations start lock-free and become mutex-protected
 before a pthread-backed fiber is spawned.
 
+**Arguments of an inlined body.** A generic function and its lambda arguments
+are lowered into their caller, so a parameter there is another name for the
+caller's value. When a path through the body reads that parameter more than
+once, or runs a lambda that captured it more than once, no single read may take
+the value: a function that takes ownership receives a counted reference and the
+caller's statement keeps its own ([#866](https://github.com/Nimblesite/osprey/issues/866)).
+
 ## Compile-Time Ownership [MEM-OWNERSHIP-STATIC]
 
 `--memory=ownership` accepts a program only when the compiler can prove one

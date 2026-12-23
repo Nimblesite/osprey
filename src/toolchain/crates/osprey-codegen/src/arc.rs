@@ -30,6 +30,7 @@ pub(crate) use params::{
 };
 mod phi;
 mod reads;
+mod reread;
 pub(crate) use moves::{
     begin as begin_moves, begin_statement as begin_statement_moves, end as end_moves,
     sealed as sealed_moves,
@@ -42,6 +43,7 @@ pub use ownership::{set_gc_mode, set_ownership_check, Need, OtherUse, SecondOwne
 #[cfg(test)]
 pub(crate) use ownership::{with_thread_gc_mode, with_thread_ownership};
 pub(crate) use phi::{borrowed_phi_arms, move_phi_owners, promote_phi_arm};
+pub(crate) use reread::{hold_argument, let_go, Reread};
 
 const RETAIN_DECL: &str = "declare void @osp_retain(i8*)";
 const OWNERSHIP_SHARE_DECL: &str = "declare void @osp_ownership_share(i8*)";

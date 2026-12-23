@@ -57,6 +57,14 @@ impl InlineLambda {
         })
     }
 
+    /// The values this lambda reads out of its caller each time it is applied.
+    pub(crate) fn captured_values(&self) -> Vec<&Value> {
+        let nested = self.captured.inline_lambdas.iter();
+        let own = self.captured.values.iter().map(|(_, value, _)| value);
+        own.chain(nested.flat_map(|(_, lambda)| lambda.captured_values()))
+            .collect()
+    }
+
     /// Beta-reduce this captured lambda inside the caller's restored lexical
     /// bindings and type tables, preserving `is_tail` so self-tail calls inside
     /// the lambda loop via TCO (#512).

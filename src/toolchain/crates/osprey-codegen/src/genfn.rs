@@ -250,6 +250,7 @@ fn inline_body(
             }
         }
     }
+    let held = hold_arguments(cg, params, applied_body(body, rest.len()), &lowered);
     let mut groups = crate::curry::Groups::file_scoped(cg, rest);
     cg.cell_vars = crate::effects::captured_mut_vars(body);
     let _ = cg.inlining.insert(name.to_string());
@@ -279,6 +280,7 @@ fn inline_body(
         crate::arc::leave_scope_preserving(cg, result.as_ref().ok(), cg.tail.jumped);
     }
     groups.restore(cg);
+    crate::arc::let_go(cg, &held);
     result.and_then(|value| {
         if cg.tail.jumped {
             Ok(value)
@@ -286,6 +288,27 @@ fn inline_body(
             inline_result(cg, name, value, rest.is_empty())
         }
     })
+}
+
+/// Keep every argument `body` reads more than once: a parameter of an inlined
+/// body is another name for a value the caller's statement made.
+fn hold_arguments(
+    cg: &mut Codegen,
+    params: &[Parameter],
+    body: &Expr,
+    arguments: &[InlineArg],
+) -> crate::arc::Reread {
+    params.iter().zip(arguments).fold(
+        crate::arc::Reread::default(),
+        |held, (parameter, argument)| {
+            let values = match argument {
+                InlineArg::Alias(_) => return held,
+                InlineArg::Lambda(lambda) => lambda.captured_values(),
+                InlineArg::Value(value, _) => vec![value.as_ref()],
+            };
+            held.and(crate::arc::hold_argument(cg, body, &parameter.name, values))
+        },
+    )
 }
 
 fn inline_result(cg: &mut Codegen, name: &str, value: Value, final_group: bool) -> Result<Value> {
@@ -337,7 +360,7 @@ pub(crate) enum InlineArg {
 /// The body a curried spine's later `groups` reach: each consumes one leading
 /// lambda by beta-reduction, so a parameter called only inside those lambdas
 /// is still only called ([FLAVOR-ML-CURRY]).
-fn applied_body(mut body: &Expr, groups: usize) -> &Expr {
+pub(crate) fn applied_body(mut body: &Expr, groups: usize) -> &Expr {
     for _ in 0..groups {
         match body {
             Expr::Lambda { body: inner, .. } => body = inner,
