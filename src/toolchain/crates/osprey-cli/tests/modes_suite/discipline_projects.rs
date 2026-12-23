@@ -298,6 +298,42 @@ fn a_project_refuses_every_contract_line_no_checker_reads() {
     std::fs::remove_dir_all(&dir).expect("remove scratch dir");
 }
 
+/// An installed package's contract line is its author's to correct: the project
+/// that uses the package still builds, and a line of its own, after code this
+/// time, is still refused (#828).
+#[test]
+fn an_installed_package_s_unread_contract_stops_nobody_else() {
+    let dir = testkit::scratch_dir("discipline_unread_installed").expect("scratch dir");
+    let release = dir.join(".osprey/packages/@o/shade/shade");
+    std::fs::create_dir_all(dir.join("src")).expect("source folder");
+    std::fs::create_dir_all(release.join("src")).expect("release folder");
+    let manifest = "[project]\nname = \"app\"\nsource_roots = [\"src\"]\nentry = \"src/main.ospml\"\n\n[dependencies]\n\"@o/shade\" = { epoch = 1, min_release = 1 }\n";
+    std::fs::write(dir.join("osprey.toml"), manifest).expect("write manifest");
+    let package =
+        "[project]\nname = \"shade\"\nsource_roots = [\"src\"]\n\n[package]\nname = \"@o/shade\"\n";
+    std::fs::write(release.join("osprey.toml"), package).expect("write package manifest");
+    let module = "namespace shade\n\nmodule Shade\n    // @requires slot >= 0\n    export darker slot = slot\n";
+    std::fs::write(release.join("src/shade.ospml"), module).expect("write package module");
+    let main = dir.join("src/main.ospml");
+    let entry = "namespace app\n\nimport shade::Shade\n\nmain () = print \"${Shade::darker 5}\"";
+    std::fs::write(&main, format!("{entry}\n")).expect("write entry");
+    let (code, stdout, stderr) = osprey(&dir, "--run");
+    assert_eq!((code, stdout.as_str()), (Some(0), "5\n"), "{stderr}");
+    std::fs::write(&main, format!("{entry} // @ensures nothing\n")).expect("write entry");
+    let (code, stdout, stderr) = osprey(&dir, "--check");
+    assert_eq!((code, stdout.as_str()), (Some(1), ""), "{stderr}");
+    assert!(
+        stderr.contains("main.ospml:5:37: Nothing checks the contract `@ensures nothing`"),
+        "{stderr}"
+    );
+    assert_eq!(
+        stderr.matches("Nothing checks the contract").count(),
+        1,
+        "{stderr}"
+    );
+    std::fs::remove_dir_all(&dir).expect("remove scratch dir");
+}
+
 /// However an editor or a hand spells the header, it still asks for a checker.
 #[test]
 fn every_spelling_of_the_header_is_read() {

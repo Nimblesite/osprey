@@ -26,8 +26,11 @@ module Annotations
 
     (** The annotation keyword `text` opens with as it is written, `@Bound`
         say, or nothing when the comment opens with none. *)
-    export keyword text = match startsWith (opened (trim text)) "@" && !isEmpty (Chars::commentMarker (trim text))
-        true => known (word (opened (trim text), 1))
+    export keyword text = known (opening text)
+
+    (** The `@` word a line comment opens with, as it is written, or nothing. *)
+    export opening text = match startsWith (opened (trim text)) "@" && !isEmpty (Chars::commentMarker (trim text))
+        true => word (opened (trim text), 1)
         false => ""
 
     known (word) = match isEmpty (tagOf word)

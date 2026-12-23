@@ -1,0 +1,1 @@
+target/disciplines/dependent_roundtrip/src/access.ospml:18:0: dependent/contract: Nothing checks `@requires index in 0..9`, because this module's discipline does not read `@requires`. Remove it, or move the function to a module whose discipline does.

@@ -391,14 +391,15 @@ pub(crate) fn own_parameter(cg: &mut Codegen, function: &str, index: usize, name
 }
 
 /// Remove an owned parameter's frame-0 ledger entry and null its initial slot,
-/// returning `true` when the caller transferred ownership of `name` (#507).
+/// returning `true` when the caller transferred ownership of `name` (#507). An
+/// inlined argument held under that name is no parameter ([`super::reread`]).
 pub(crate) fn take_parameter_entry(cg: &mut Codegen, name: &str) -> bool {
     let Some(frame) = cg.arc.frames.first_mut() else {
         return false;
     };
     let Some(at) = frame
         .iter()
-        .rposition(|e| e.name.as_deref() == Some(name) && !e.lent)
+        .rposition(|e| e.name.as_deref() == Some(name) && !e.lent && e.binding_scope.is_some())
     else {
         return false;
     };

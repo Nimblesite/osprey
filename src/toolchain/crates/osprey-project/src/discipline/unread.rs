@@ -14,15 +14,22 @@ use std::path::Path;
 /// The words a contract line opens with, without their `@`.
 const CONTRACT_WORDS: [&str; 5] = ["bound", "requires", "ensures", "law", "demands"];
 
-/// Every contract line of the project's modules that nothing checks.
+/// Every contract line of the project's own modules that nothing checks. An
+/// installed package is its author's to correct, not its user's.
 pub(super) fn in_project(config: &ProjectConfig, sources: &[SourceFile]) -> Vec<ProjectError> {
     if config.types.as_deref().is_some_and(|name| name != HM) {
         return Vec::new();
     }
     sources
         .iter()
+        .filter(|source| !is_installed(config, &source.path))
         .flat_map(|source| in_module(&source.path, &source.source, source.flavor))
         .collect()
+}
+
+fn is_installed(config: &ProjectConfig, path: &Path) -> bool {
+    path.strip_prefix(&config.directory)
+        .is_ok_and(|inside| inside.starts_with(super::INSTALL_ROOT))
 }
 
 /// [`in_module`] for a file whose flavor is its own marker's or extension's.
@@ -41,7 +48,7 @@ fn in_module(path: &Path, source: &str, flavor: Flavor) -> Vec<ProjectError> {
     }
     osprey_syntax::comments::comments(source, flavor)
         .iter()
-        .filter_map(|comment| unread(path, source, flavor, comment))
+        .filter_map(|comment| unread(path, flavor, comment))
         .collect()
 }
 
@@ -59,7 +66,7 @@ fn opens_with(text: &str, word: &str) -> bool {
         && next.is_none_or(|byte| !byte.is_ascii_alphanumeric() && *byte != b'_')
 }
 
-fn unread(path: &Path, source: &str, flavor: Flavor, comment: &Comment) -> Option<ProjectError> {
+fn unread(path: &Path, flavor: Flavor, comment: &Comment) -> Option<ProjectError> {
     let slashes = if flavor == Flavor::Python { '#' } else { '/' };
     let line = comment.text.strip_prefix(slashes)?;
     // `/* … */` is no contract line in any flavor, and documentation tools
@@ -74,9 +81,8 @@ fn unread(path: &Path, source: &str, flavor: Flavor, comment: &Comment) -> Optio
     }
     let row = usize::try_from(comment.position.line).ok()?;
     let column = usize::try_from(comment.position.column).ok()?;
-    let before = source.lines().nth(row.checked_sub(1)?)?.get(..column)?;
     let opener = if flavor == Flavor::Python { "#" } else { "//" };
-    before.trim().is_empty().then(|| ProjectError {
+    Some(ProjectError {
         message: format!(
             "Nothing checks the contract `{written}`, because this module names no type discipline. \
              Name one at the top of the file with `{opener} osprey: types=<name>`, or write \

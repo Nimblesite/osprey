@@ -8,6 +8,12 @@
 //! the later read followed a freed record. While such a body is lowered the
 //! ledger entry carries the parameter's name, so a taker counts a reference of
 //! its own and the statement keeps the one it made.
+//!
+//! A held entry has a name and, on purpose, no `binding_scope`. Everything that
+//! gives a named owner away or drops it early (a move at the last use, the drain
+//! after a statement, the hand-over of a parameter) asks for the scope that
+//! bound it, so a held entry is freed only by the frame of the statement that
+//! made it. Giving it a scope would let the first read take it again.
 use super::reads::Reads;
 use super::Codegen;
 use crate::llty::Value;
@@ -46,6 +52,7 @@ pub(crate) fn hold_argument<'v>(
     let mut held = Reread::default();
     for entry in cg.arc.frames.iter_mut().flatten() {
         if entry.name.is_none() && !entry.lent && made.contains(&entry.operand) {
+            entry.binding_scope = None;
             entry.name = Some(parameter.to_owned());
             held.0.push(entry.slot.clone());
         }
@@ -59,5 +66,63 @@ pub(crate) fn let_go(cg: &mut Codegen, held: &Reread) {
         if held.0.contains(&entry.slot) {
             entry.name = None;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::arc::{constructors, last_use, own, params};
+    use crate::llty::LType;
+    use osprey_ast::Stmt;
+
+    /// The value of the one `let` in `source`.
+    fn body_of(source: &str) -> Expr {
+        let parsed = osprey_syntax::parse_program(source);
+        let mut values = parsed.program.statements.into_iter();
+        values
+            .find_map(|stmt| match stmt {
+                Stmt::Let { value, .. } => Some(value),
+                _ => None,
+            })
+            .unwrap_or(Expr::Bool(false))
+    }
+
+    fn entries(cg: &Codegen) -> usize {
+        cg.arc.frames.iter().flatten().count()
+    }
+
+    /// A fresh value held as `next` for the `let` body in `source`.
+    fn holding(source: &str) -> (Codegen, Value, Reread) {
+        let mut cg = Codegen::new();
+        cg.begin_function("held", None);
+        let made = Value::new("%made", LType::Ptr);
+        own(&mut cg, &made);
+        let held = hold_argument(&mut cg, &body_of(source), "next", [&made]);
+        (cg, made, held)
+    }
+
+    /// Ask each way of giving a named owner away to take a held value, then
+    /// let it go.
+    #[test]
+    fn a_held_entry_is_never_moved_dropped_or_handed_over() {
+        let (mut cg, made, held) = holding("let r = f(next, next)\n");
+        assert_eq!(held.0.len(), 1, "a body with two reads holds its argument");
+
+        assert!(!constructors::consume_into_store(&mut cg, &made.operand));
+        assert!(!params::take_parameter_entry(&mut cg, "next"));
+        last_use::release_dead(&mut cg, &std::collections::BTreeSet::new());
+        assert_eq!(entries(&cg), 1, "the statement still owns its value");
+
+        let_go(&mut cg, &held);
+        assert!(constructors::consume_into_store(&mut cg, &made.operand));
+        assert_eq!(entries(&cg), 0, "let go, it may be given away");
+    }
+
+    #[test]
+    fn a_body_with_one_read_holds_nothing() {
+        let (mut cg, made, held) = holding("let r = f(next)\n");
+        assert_eq!(held.0.len(), 0, "one read may take the value");
+        assert!(constructors::consume_into_store(&mut cg, &made.operand));
     }
 }
