@@ -2063,6 +2063,9 @@ impl Lowerer<'_> {
         ctor: &super::lower::CtorSig,
         pos: Position,
     ) -> Expr {
+        if let Some(refused) = self.refuse_dropped_body(name, pos) {
+            return refused;
+        }
         let mut fields = Vec::new();
         let mut pos_idx = 0;
         for arg in args {

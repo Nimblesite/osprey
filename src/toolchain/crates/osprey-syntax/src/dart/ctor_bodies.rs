@@ -4,11 +4,16 @@
 //! function written there (#769). It then calls `C.dartBody(record)`, which
 //! binds the fields, runs the body and answers `this` (#779). A mutable-store
 //! class runs its body in its alloc function instead.
-use super::ast::{DartClass, DartCtor, ParamFormal};
+use super::ast::{DartClass, DartCtor, DartFnBody, ParamFormal};
 use super::hierarchy::ProjectIndex;
 use super::lower::Lowerer;
 use super::lower_forms::positional_call;
-use osprey_ast::{Expr, FieldAssignment, Parameter, Stmt};
+use osprey_ast::{Expr, FieldAssignment, Parameter, Position, Stmt};
+
+/// What the frontend refuses instead of building an object whose constructor's
+/// body never ran.
+const DROPPED_BODY: &str =
+    "a constructor body in a generic class, or with a parameter that is not `this.field`,";
 
 /// The parameter holding the record the call site built.
 const RECORD: &str = "__dart#record";
@@ -42,6 +47,10 @@ pub(super) fn body_fn_name(class: &str, ctor: &DartCtor) -> String {
     )
 }
 
+fn is_empty(body: &DartFnBody) -> bool {
+    matches!(body, DartFnBody::Block(statements, _) if statements.is_empty())
+}
+
 impl Lowerer<'_> {
     /// `record` passed through the body of `owner`'s constructor `named`
     /// (`None`: the unnamed one) when that body runs on the built record.
@@ -70,6 +79,17 @@ impl Lowerer<'_> {
         let name = body_fn_name(owner, ctor);
         self.record_member_import(owner, &name);
         positional_call(&name, vec![record])
+    }
+
+    /// Refuse to build a record at `pos` when `owner`'s unnamed constructor has
+    /// a body that nothing would run (#875).
+    pub(super) fn refuse_dropped_body(&mut self, owner: &str, pos: Position) -> Option<Expr> {
+        let index = self.project?;
+        let (_, class) = index.classes.get(owner)?;
+        let ctor = class.unnamed_constructor()?;
+        let dropped = ctor.body.as_ref().is_some_and(|body| !is_empty(body))
+            && !has_body_fn(index, class, ctor);
+        dropped.then(|| self.unlowered(DROPPED_BODY, pos))
     }
 
     /// One `C.dartBody*` function per constructor of `class` whose body runs
