@@ -3,8 +3,9 @@
 # LLVM IR for `single_owner.test.osp` (`foeName`, `pairUp`, `relabel`, and the closures and fold of `tagger`, `joiner`, `folded`, and the ledger of `closures`):
 #   osprey --llvm --memory=arc -> mlir-translate | mlir-opt -> ir_lean -> Lean
 # Every theorem is replayed in Osprey's proof kernel across gc, arc and wasm32,
-# and four compiler-bug LLVM IR mutants (missing retain, leak, double-release,
-# early-release) must each lose their theorem in Lean's kernel.
+# and compiler-bug LLVM IR mutants (a missing retain, a leak, a double release, an
+# early release and a release of a borrowed record) must each lose their theorem in
+# Lean's kernel.
 #   arc-codegen-ir-lean.sh <osprey>
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -54,7 +55,7 @@ arc_specs=()
 for name in compiledArcFoeNameLedger compiledArcPairUpLedger compiledArcRelabelLedger compiledArcClosuresLedger; do
   arc_specs+=("EmittedArcCodegen.$name=propext, Quot.sound")
 done
-arc_specs+=("EmittedArcCodegen.compiledArcFoeNameOrder=none")
+arc_specs+=("EmittedArcCodegen.compiledArcFoeNameOrder=none" "EmittedArcCodegen.compiledArcToldOrder=none")
 spawn export_and_replay_batch "$out/emitted" EmittedArcCodegen EmittedArcCodegen "${arc_specs[@]}"
 
 arc_string_none=()
@@ -81,15 +82,24 @@ spawn_replay_chunks "$out/emitted" EmittedArcCodegenStrings EmittedArcCodegenStr
 spawn_replay_chunks "$out/emitted" EmittedArcCodegenStrings EmittedArcCodegenStrings.ledger 7 "${arc_string_ledger[@]}"
 await_all
 
-# Mutate `foeName` or `spans` in the compiler's `--memory=arc` IR to inject ARC bugs.
+# Mutate the compiler's `--memory=arc` IR to inject ARC bugs: in `foeName` and
+# `relabel`, which borrow their record, in `updates`, which lends `relabel` one and
+# must then release it, in `told`, which owns one and reads a field out of it, or
+# in `spans`.
 arc_mutation() {
   awk -v fault="$1" '
-    /^define / {in_fn = /@foeName\(/; in_spans = /@spans\(/}
-    in_fn && fault == "missing-retain" && /call void @osp_retain\(/ {changed++; next}
-    in_fn && fault == "leak-release" && /call void @osp_release\(/ {changed++; next}
-    in_fn && fault == "double-release" && /call void @osp_release\(/ {changed++; print; print; next}
-    in_fn && fault == "early-release" && /call void @osp_retain\(/ {retain = $0; next}
-    in_fn && fault == "early-release" && /call void @osp_release\(/ {changed++; print; print retain; next}
+    /^define / {in_lent = /@foeName\(/; in_owned = /@told\(/; in_spans = /@spans\(/
+      in_relabel = /@relabel\(/; in_lender = /@updates\(/}
+    in_lent && fault == "lent-missing-retain" && /call void @osp_retain\(/ {changed++; next}
+    in_lent && fault == "lent-release" && /^  ret / {changed++; print "  call void @osp_release(i8* %$p0)"}
+    in_relabel && fault == "relabel-lent-release" && /^  ret / {changed++; print "  call void @osp_release(i8* %$p0)"}
+    in_lender && fault == "lender-leak" && /call i8\* @relabel\(/ {lent++}
+    in_lender && fault == "lender-leak" && lent == 1 && /call void @osp_release\(/ && ++released == 2 {changed++; next}
+    in_owned && fault == "missing-retain" && /call void @osp_retain\(/ {changed++; next}
+    in_owned && fault == "leak-release" && /call void @osp_release\(/ {changed++; next}
+    in_owned && fault == "double-release" && /call void @osp_release\(/ {changed++; print; print; next}
+    in_owned && fault == "early-release" && /call void @osp_retain\(/ {retain = $0; next}
+    in_owned && fault == "early-release" && /call void @osp_release\(/ {changed++; print; print retain; next}
     in_spans && fault == "spans-leak-release" && !changed && /call void @osp_release\(/ {changed=1; next}
     {print}
     END {exit changed != 1}
@@ -108,9 +118,13 @@ reject() {
   echo "REJECT $fault at $theorem"
 }
 
-spawn reject missing-retain EmittedArcCodegen compiledArcFoeName
-spawn reject leak-release EmittedArcCodegen compiledArcFoeName
-spawn reject double-release EmittedArcCodegen compiledArcFoeName
-spawn reject early-release EmittedArcCodegen compiledArcFoeName
+spawn reject lent-missing-retain EmittedArcCodegen compiledArcFoeName
+spawn reject lent-release EmittedArcCodegen compiledArcFoeName
+spawn reject relabel-lent-release EmittedArcCodegen compiledArcRelabel
+spawn reject lender-leak EmittedArcCodegenStrings compiledArcUpdates
+spawn reject missing-retain EmittedArcCodegenStrings compiledArcToldZero
+spawn reject leak-release EmittedArcCodegenStrings compiledArcToldZero
+spawn reject double-release EmittedArcCodegenStrings compiledArcToldZero
+spawn reject early-release EmittedArcCodegenStrings compiledArcToldZero
 spawn reject spans-leak-release EmittedArcCodegenStrings compiledArcSpans
 await_all
