@@ -57,11 +57,12 @@ Issue arrows: `A → B` means A blocks B or B is A's sub-issue, so do A first.
 
 - [#851](https://github.com/Nimblesite/osprey/issues/851) a `resume` inside `try (...) ?:` escaped `@ensures`, so an out-of-range answer passed `--check`. Fixed on `main`; closes once a release is checked.
 - [#850](https://github.com/Nimblesite/osprey/issues/850) → [#849](https://github.com/Nimblesite/osprey/issues/849) a misspelled contract word, or a contract line in a doc or block comment, was silently ignored. Fixed on `main`; closes once a release is checked.
-- [#828](https://github.com/Nimblesite/osprey/issues/828) a contract line in a module with no `types=` header is silently ignored. Open.
+- [#828](https://github.com/Nimblesite/osprey/issues/828) a contract line in a module with no `types=` header was silently ignored. Fixed on `main`; closes once a release is checked.
+- [#866](https://github.com/Nimblesite/osprey/issues/866) under ARC, a value read twice in an inlined lambda was freed at its first read, which crashed the proof workbench. Fixed on `main`; closes once a release is checked.
 
 Then, in this order:
 
-1. [#866](https://github.com/Nimblesite/osprey/issues/866) the proof workbench suite crashes under ARC, never under GC; [#858](https://github.com/Nimblesite/osprey/issues/858) Dart flavor: a sealed subclass's constructor silently drops its initializer list.
+1. [#858](https://github.com/Nimblesite/osprey/issues/858) Dart flavor: a sealed subclass's constructor silently drops its initializer list.
 2. [#355](https://github.com/Nimblesite/osprey/issues/355) store writes escape through symlinks; [#575](https://github.com/Nimblesite/osprey/issues/575) sandbox defaults to allow_all. (Verified & closed on v0.46.0: `#593`, `#662`, `#637`; on v0.47.0: `#765`, `#770`.)
 3. [#356](https://github.com/Nimblesite/osprey/issues/356) → [#368](https://github.com/Nimblesite/osprey/issues/368) Windows GC roots.
 4. [The error model's](safety/error-model.md) open safety items: runtime exit paths ([FAILURE-EXPLICIT]), [ERR-FIBER], [EFFECTS-FIBER-PERFORM], [EFFECTS-INSTANCE] forwarding and reassigned callable cells. [#353](https://github.com/Nimblesite/osprey/issues/353).

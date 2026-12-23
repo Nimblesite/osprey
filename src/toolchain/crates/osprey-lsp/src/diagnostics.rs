@@ -252,11 +252,12 @@ fn type_diagnostics(
 }
 
 /// A file no project claims has no checker for the discipline its header
-/// names, as `osprey --check` says too. Implements [TYPES-DISCIPLINE-SELECT-LONE].
+/// names, nor for its contract lines, as `osprey --check` says too. Implements
+/// [TYPES-DISCIPLINE-SELECT-LONE] and [TYPES-DISCIPLINE-UNREAD].
 fn unchecked_discipline(source: &str, uri: &str, encoding: PositionEncoding) -> Option<Analysis> {
     let file = file_path(uri).unwrap_or_else(|| PathBuf::from(uri));
-    let error = osprey_project::discipline::unchecked(&file, source)?;
-    Some(project_errors(source, &file, &[error], encoding).into())
+    let errors = osprey_project::discipline::unchecked(&file, source);
+    (!errors.is_empty()).then(|| project_errors(source, &file, &errors, encoding).into())
 }
 
 /// Single-source assembly for a module-bearing file that no project claims —

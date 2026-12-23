@@ -204,6 +204,100 @@ fn a_lone_file_never_ignores_its_type_discipline() {
     std::fs::remove_dir_all(&dir).expect("remove scratch dir");
 }
 
+/// Without a header nothing reads a contract, so the line is refused where it
+/// stands, in a lone file and in a project, whichever word opens it (#828).
+#[test]
+fn a_contract_line_no_checker_reads_is_refused() {
+    let dir = testkit::scratch_dir("discipline_unread").expect("scratch dir");
+    for (name, text) in LONE {
+        let file = dir.join(name);
+        let mark = if text.starts_with('#') { "#" } else { "//" };
+        let bare = text.replace(&format!("{mark} osprey: types=NAME\n"), "");
+        for contract in [
+            "@bound p in 0..100",
+            "@Requires 0 <= p && p < 101",
+            "@ensures result == p",
+            "@law half(p) <= p",
+            "@demands",
+        ] {
+            let written = bare.replace("@bound p in 0..100", contract);
+            std::fs::write(&file, &written).expect("write source");
+            let line = written.lines().position(|l| l.contains(contract));
+            let line = line.expect("contract line") + 1;
+            let modes: &[&str] = if contract == "@bound p in 0..100" {
+                &["--check", "--run", "--llvm", "--compile"]
+            } else {
+                &["--check"]
+            };
+            for mode in modes {
+                let (code, stdout, stderr) = osprey(&file, mode);
+                assert_eq!(
+                    (code, stdout.as_str()),
+                    (Some(1), ""),
+                    "{name} {mode}: {stderr}"
+                );
+                let expected = format!(
+                    "{name}:{line}:0: Nothing checks the contract `{contract}`, because this module names no type discipline. \
+                     Name one at the top of the file with `{mark} osprey: types=<name>`, or write \
+                     `{mark} osprey: types=hm` to leave its contracts unchecked."
+                );
+                assert!(stderr.contains(&expected), "{name} {mode}: {stderr}");
+            }
+        }
+        for prose in [
+            "see @bound p in 0..100",
+            "@boundary of p",
+            "@bounds_checked",
+            "@example half(2)",
+            "requires p",
+        ] {
+            let written = bare.replace("@bound p in 0..100", prose);
+            std::fs::write(&file, written).expect("write source");
+            let (code, stdout, stderr) = osprey(&file, "--run");
+            assert_eq!(code, Some(0), "{name} `{prose}`: {stderr}");
+            assert!(stdout.starts_with("101"), "{name} `{prose}`: {stdout}");
+        }
+    }
+    std::fs::remove_dir_all(&dir).expect("remove scratch dir");
+}
+
+/// The project check reads every module, and so does a check of one file of it;
+/// a string that holds a contract is no comment, and a project whose `types`
+/// names a discipline gives its modules a checker.
+#[test]
+fn a_project_refuses_every_contract_line_no_checker_reads() {
+    let dir = testkit::scratch_dir("discipline_unread_project").expect("scratch dir");
+    let manifest =
+        "[project]\nname = \"unread\"\nsource_roots = [\"src\"]\nentry = \"src/main.ospml\"\n";
+    std::fs::create_dir_all(dir.join("src")).expect("source folder");
+    std::fs::write(dir.join("osprey.toml"), manifest).expect("write manifest");
+    let main = "namespace unread\n\nmain () = print \"${Palette::swatch 5}\"\n";
+    std::fs::write(dir.join("src/main.ospml"), main).expect("write entry");
+    let palette = dir.join("src/palette.ospml");
+    let module = "namespace unread\n\nmodule Palette\n    /// Doc.\n    // @requires slot >= 0\n    export swatch slot = slot\n\n    //@ensures result >= 0\n    export other slot = \"// @bound slot in 0..9\"\n";
+    std::fs::write(&palette, module).expect("write module");
+    for checked in [&dir, &palette] {
+        let (code, stdout, stderr) = osprey(checked, "--check");
+        assert_eq!((code, stdout.as_str()), (Some(1), ""), "{stderr}");
+        for at in [
+            "palette.ospml:5:4: Nothing checks the contract `@requires slot >= 0`",
+            "palette.ospml:8:4: Nothing checks the contract `@ensures result >= 0`",
+        ] {
+            assert!(stderr.contains(at), "{at}: {stderr}");
+        }
+        assert_eq!(
+            stderr.matches("Nothing checks the contract").count(),
+            2,
+            "{stderr}"
+        );
+    }
+    let said = format!("// osprey: types=hm\n{module}");
+    std::fs::write(&palette, said).expect("write module");
+    let (code, stdout, stderr) = osprey(&dir, "--run");
+    assert_eq!((code, stdout.as_str()), (Some(0), "5\n"), "{stderr}");
+    std::fs::remove_dir_all(&dir).expect("remove scratch dir");
+}
+
 /// However an editor or a hand spells the header, it still asks for a checker.
 #[test]
 fn every_spelling_of_the_header_is_read() {
