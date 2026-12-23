@@ -25,10 +25,10 @@ fn twice(next) = next() + " & " + next()
 fn make(n: int) -> Case = Case { held: "held ${n}", label: "label ${n}" }
 
 /// Take ownership of a record and return an updated copy.
-fn shared(case: Case) -> Case = case { held: case.held + " shared" }
+fn shared(case) -> Case = case { held: case.held + " shared" }
 
 /// Read both fields without taking the record.
-fn read(case: Case) -> string = case.held + "/" + case.label
+fn read(case: Case) = case.held + "/" + case.label
 
 /// A record inside a union, or nothing.
 fn lookup(n) = match n > 0 {
