@@ -58,7 +58,8 @@ fn is_named(e: &Expr, name: &str) -> bool {
 /// value it builds: a field of a record or object, or the source, element, key
 /// or value of a derived collection. Like a parameter it returns, such a parameter is taken by move
 /// [MEM-OWNERSHIP-STATIC-PARAMETERS]. A nested closure is a function of its own.
-fn stores(node: AstNode<'_>, name: &str) -> bool {
+/// With `parts`, the base of an updated copy counts too: see [`infer`].
+fn stores(node: AstNode<'_>, name: &str, parts: bool) -> bool {
     let here = match node {
         AstNode::Expression(Expr::Lambda { .. }) => return false,
         AstNode::Expression(Expr::TypeConstructor { fields, .. } | Expr::Object(fields)) => {
@@ -66,7 +67,7 @@ fn stores(node: AstNode<'_>, name: &str) -> bool {
         }
         // An updated copy takes the fields it keeps out of its base.
         AstNode::Expression(Expr::Update { record, fields }) => {
-            record == name || fields.iter().any(|field| is_named(&field.value, name))
+            (parts && record == name) || fields.iter().any(|field| is_named(&field.value, name))
         }
         AstNode::Expression(Expr::Call {
             function,
@@ -89,7 +90,7 @@ fn stores(node: AstNode<'_>, name: &str) -> bool {
         _ => false,
     };
     let mut below = false;
-    node.for_each_child(|child| below = below || stores(child, name));
+    node.for_each_child(|child| below = below || stores(child, name, parts));
     here || below
 }
 
@@ -138,7 +139,7 @@ fn stores_managed_part(
                 managed_pattern_binders(cg, &arm.pattern, scrutinee_ty.as_ref())
                     .into_iter()
                     .any(|part| {
-                        stores(AstNode::Expression(&arm.body), &part)
+                        stores(AstNode::Expression(&arm.body), &part, true)
                             && !rebinds(AstNode::Expression(&arm.body), &part)
                     })
             })
@@ -321,8 +322,12 @@ pub(crate) fn infer(cg: &mut Codegen, program: &Program) {
         if name == "main" || values.contains(name) {
             continue;
         }
+        // Only `--memory=ownership` takes a part out of what holds it. Reference
+        // counting retains the part either way, so owning the whole would add a
+        // retain and a release to every call and save none (#868).
+        let parts = cg.ownership.on;
         // A part that is a plain number is copied out, not taken.
-        let managed = cg.fn_ret_ltype(name).is_some_and(LType::is_managed_ptr);
+        let takes = parts && cg.fn_ret_ltype(name).is_some_and(LType::is_managed_ptr);
         let param_types = cg
             .prog
             .functions
@@ -335,10 +340,10 @@ pub(crate) fn infer(cg: &mut Codegen, program: &Program) {
                 let param_ty = param_types.and_then(|types| types.get(index));
                 (yields(body, &p.name)
                     || yields_closure_over(body, &p.name)
-                    || (managed && yields_part(body, &p.name))
-                    || (managed
+                    || (takes && yields_part(body, &p.name))
+                    || (takes
                         && stores_managed_part(cg, AstNode::Expression(body), &p.name, param_ty))
-                    || stores(AstNode::Expression(body), &p.name))
+                    || stores(AstNode::Expression(body), &p.name, parts))
                     && !rebinds(AstNode::Expression(body), &p.name)
             })
             .collect();

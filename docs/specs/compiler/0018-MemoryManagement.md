@@ -566,6 +566,11 @@ parameter stays borrowed. A later read by the caller is refused (proved:
 main.osp: 13:4: ownership: `made` needs a second owner in `main`: it is given to a function that takes ownership of it; it is read again at 14:4 [MEM-OWNERSHIP-STATIC]
 ```
 
+Under `--memory=arc` a function owns a parameter it returns, stores or derives
+a collection from, and only lends one whose fields it copies: a copied field is
+retained either way, so owning the record would add a retain and a release to
+each call.
+
 The compiler checks the parameter modes and result ownership at each call
 boundary. Every possible target of an indirect call must satisfy the same
 contract, including when a closure stores arguments for later application.
