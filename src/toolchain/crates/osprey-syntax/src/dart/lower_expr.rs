@@ -344,12 +344,13 @@ impl Lowerer<'_> {
                         bin_op,
                         target_hint.as_ref(),
                         value_hint.as_ref(),
-                        Expr::Identifier(name.clone()),
+                        self.checked_read(name, Expr::Identifier(name.clone())),
                         rhs,
                         pos,
                     ),
                     None => rhs,
                 };
+                self.mark_set(name);
                 if postfix {
                     self.synth_seq = self.synth_seq.saturating_add(1);
                     let old = format!("__dart#post_{}", self.synth_seq);
@@ -1056,12 +1057,13 @@ impl Lowerer<'_> {
                 bin_op,
                 target_hint.as_ref(),
                 rhs_hint.as_ref(),
-                Expr::Identifier(name.to_owned()),
+                self.checked_read(name, Expr::Identifier(name.to_owned())),
                 rhs,
                 apos,
             ),
             None => rhs,
         };
+        self.mark_set(name);
         if let Some(Some(super::ast::DartType::Nullable(inner))) = self.bindings.get(name).cloned()
         {
             if op == Some("??") {

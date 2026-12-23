@@ -2,7 +2,81 @@
 //! statement gives it one, and Dart rejects a program that could read it
 //! before that. When every path visibly assigns the local first, no value is
 //! made for it: a class has no value to stand in for a missing one (#865).
-use super::ast::{DartExpr, DartStmt};
+//! When some path is unclear, the local starts as null and each read checks it,
+//! as Dart checks a `late` local: only a read of a missing value throws.
+use super::ast::{DartExpr, DartStmt, DartType, DartVar};
+use super::lower::Lowerer;
+use osprey_ast::Expr;
+
+/// What a read of a local with no value yet throws.
+pub(super) const UNSET_MESSAGE: &str =
+    "LateInitializationError: a local was read before it was given a value";
+
+/// `var` with room for having no value yet, when its type has none to start
+/// from: `R r;` holds an `R?`, whose reads go through [`Lowerer::checked_read`].
+pub(super) fn starts_null(var: &DartVar) -> Option<DartVar> {
+    let ty = var.ty.as_ref().filter(|_| var.init.is_none())?;
+    let bare = match ty {
+        DartType::Named { name, .. } => !super::nullable::has_default(name),
+        DartType::Function { .. } => true,
+        DartType::Nullable(_) => false,
+    };
+    bare.then(|| DartVar {
+        ty: Some(DartType::Nullable(Box::new(ty.clone()))),
+        ..var.clone()
+    })
+}
+
+/// The binding that says the local `name` may still have no value, typed as
+/// the program declared it. It leaves scope with its block.
+fn marker(name: &str) -> String {
+    format!("__dart#unset_{name}")
+}
+
+fn position(ty: &DartType) -> osprey_ast::Position {
+    match ty {
+        DartType::Named { pos, .. } | DartType::Function { pos, .. } => *pos,
+        DartType::Nullable(inner) => position(inner),
+    }
+}
+
+impl Lowerer<'_> {
+    /// From here on `var`, made by [`starts_null`], may have no value.
+    pub(super) fn mark_unset(&mut self, var: &DartVar) {
+        let declared = var.ty.as_ref().map(|ty| ty.non_nullable().clone());
+        drop(self.bindings.insert(marker(&var.name), declared));
+    }
+
+    /// The declared type of the local `name` if it may have no value. A later
+    /// local of that name, declared somewhere else, hides it.
+    pub(super) fn unset_type(&self, name: &str) -> Option<&DartType> {
+        let declared = self.bindings.get(&marker(name))?.as_ref()?;
+        let held = match self.bindings.get(name) {
+            Some(held) => held.as_ref()?,
+            None => &self.local_cell(name)?.ty,
+        };
+        let nullable = matches!(held, DartType::Nullable(_));
+        (nullable && position(held) == position(declared)).then_some(declared)
+    }
+
+    /// The local `name` was just given a value: until its block ends, reads
+    /// need no check.
+    pub(super) fn mark_set(&mut self, name: &str) {
+        if let Some(declared) = self.unset_type(name).cloned() {
+            drop(self.bindings.insert(name.to_owned(), Some(declared)));
+        }
+    }
+
+    /// `read` of the local `name`, thrown on if it has no value yet.
+    pub(super) fn checked_read(&mut self, name: &str, read: Expr) -> Expr {
+        let Some(declared) = self.unset_type(name).cloned() else {
+            return read;
+        };
+        self.raises_null_check = true;
+        let ty = Some((self.lower_type(&declared), position(&declared)));
+        super::nullable::checked_value(read, UNSET_MESSAGE, ty)
+    }
+}
 
 /// What statements do first with a local that has no value yet.
 #[derive(Clone, Copy, PartialEq)]
@@ -21,12 +95,19 @@ pub(super) fn needs_stand_in(rest: &[DartStmt], name: &str) -> bool {
     first_use(rest, name) == FirstUse::Unclear
 }
 
+/// A block that declares its own `name` hides the outer one from there on.
 fn first_use(stmts: &[DartStmt], name: &str) -> FirstUse {
     stmts
         .iter()
+        .take_while(|stmt| !declares(stmt, name))
         .map(|stmt| first_use_in(stmt, name))
         .find(|found| *found != FirstUse::Unused)
         .unwrap_or(FirstUse::Unused)
+}
+
+fn declares(stmt: &DartStmt, name: &str) -> bool {
+    matches!(stmt, DartStmt::Vars(vars) if vars.iter().any(|var| var.name == name)
+        && !vars.iter().any(|var| names(&var.init, name)))
 }
 
 fn first_use_in(stmt: &DartStmt, name: &str) -> FirstUse {

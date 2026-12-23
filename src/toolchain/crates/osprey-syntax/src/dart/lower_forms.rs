@@ -206,10 +206,16 @@ impl Lowerer<'_> {
         out: &mut Vec<Stmt>,
     ) {
         let Some(init) = var.init.as_ref() else {
-            drop(self.bindings.insert(var.name.clone(), var.ty.clone()));
             if !super::definite_assignment::needs_stand_in(rest, &var.name) {
+                drop(self.bindings.insert(var.name.clone(), var.ty.clone()));
                 return;
             }
+            let unset = super::definite_assignment::starts_null(var);
+            if let Some(unset) = &unset {
+                self.mark_unset(unset);
+            }
+            let var = unset.as_ref().unwrap_or(var);
+            drop(self.bindings.insert(var.name.clone(), var.ty.clone()));
             let default_val = self.ctor_default_for_type(var.ty.as_ref(), var.pos);
             out.push(Stmt::Let {
                 name: var.name.clone(),
@@ -1343,9 +1349,9 @@ impl Lowerer<'_> {
             };
         }
         if self.bindings.contains_key(name) {
-            Expr::Identifier(name.to_owned())
+            self.checked_read(name, Expr::Identifier(name.to_owned()))
         } else if let Some(read) = self.lower_local_cell_read(name) {
-            read
+            self.checked_read(name, read)
         } else if name == "runtimeType"
             && let Some(class) = self.class_scope
         {

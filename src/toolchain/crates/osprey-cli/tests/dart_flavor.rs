@@ -37,6 +37,8 @@ mod mutable_store;
 mod state;
 #[path = "dart_flavor/super_calls.rs"]
 mod super_calls;
+#[path = "dart_flavor/unset_locals.rs"]
+mod unset_locals;
 
 use effect_execution::assert_flavored_output;
 

@@ -23,6 +23,11 @@ impl Lowerer<'_> {
         if !super::static_cells::closure_writes(rest, &var.name) {
             return None;
         }
+        let unset = super::definite_assignment::starts_null(var);
+        if let Some(unset) = &unset {
+            self.mark_unset(unset);
+        }
+        let var = unset.as_ref().unwrap_or(var);
         let ty = var
             .ty
             .clone()

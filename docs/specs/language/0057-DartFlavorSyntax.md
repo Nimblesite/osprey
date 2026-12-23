@@ -184,7 +184,7 @@ A subclass of a sealed class follows the same rule and answers its union. A clas
 
 ### Locals assigned later — [FLAVOR-DART-DEFINITE-ASSIGNMENT]
 
-`Rect r;` makes no value. When every path assigns `r` before anything can read it, in a plain statement, a nested block or both branches of an `if`, the local starts at that assignment. A local assigned on only some paths starts as its type's zero value, or throws when its type is a class, because the frontend does not track assignment through loops, closures or a branch that returns. [Dart definite assignment](https://dart.dev/null-safety/understanding-null-safety#definite-assignment-analysis)
+`Rect r;` makes no value. When every path assigns `r` before anything can read it, in a plain statement, a nested block or both branches of an `if`, the local starts at that assignment. The frontend does not track assignment through a loop, a `switch`, a `try`, a closure or a branch that returns. A local assigned there starts as its type's zero value; a local of a class or function type starts empty, and only a read that finds it empty throws `LateInitializationError`. [Dart definite assignment](https://dart.dev/null-safety/understanding-null-safety#definite-assignment-analysis)
 
 ### Locals a kept callback writes — [FLAVOR-DART-LOCAL-SLOTS]
 

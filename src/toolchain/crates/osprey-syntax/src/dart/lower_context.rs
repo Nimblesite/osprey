@@ -50,6 +50,7 @@ impl Lowerer<'_> {
         expr: &'b DartExpr,
     ) -> Option<&'b DartType> {
         match expr {
+            DartExpr::Ident(name) if let Some(declared) = self.unset_type(name) => Some(declared),
             DartExpr::Ident(name) => match self.bindings.get(name) {
                 Some(ty) => ty.as_ref(),
                 None => self

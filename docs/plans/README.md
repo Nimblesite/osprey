@@ -60,7 +60,7 @@ Issue arrows: `A → B` means A blocks B or B is A's sub-issue, so do A first.
 - [#828](https://github.com/Nimblesite/osprey/issues/828) a contract line in a module with no `types=` header was silently ignored. Fixed on `main`; closes once a release is checked.
 - [#866](https://github.com/Nimblesite/osprey/issues/866) under ARC, a value read twice in an inlined lambda was freed at its first read, which crashed the proof workbench. Fixed on `main`; closes once a release is checked.
 
-- [#858](https://github.com/Nimblesite/osprey/issues/858) Dart flavor: a sealed or generic class's constructor silently dropped its initializer list. Fixed on `main`; closes once a release is checked. So are [#865](https://github.com/Nimblesite/osprey/issues/865) (a local assigned after its declaration), [#870](https://github.com/Nimblesite/osprey/issues/870) (a kept callback that writes a local) and four of the five warnings of [#861](https://github.com/Nimblesite/osprey/issues/861).
+- [#858](https://github.com/Nimblesite/osprey/issues/858) Dart flavor: a sealed or generic class's constructor silently dropped its initializer list. Fixed on `main`; closes once a release is checked. So are [#865](https://github.com/Nimblesite/osprey/issues/865) (a local assigned after its declaration), [#870](https://github.com/Nimblesite/osprey/issues/870) (a closure written in a constructor call that writes a local; four other forms are still refused) and four of the five warnings of [#861](https://github.com/Nimblesite/osprey/issues/861).
 
 Then, in this order:
 

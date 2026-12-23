@@ -90,10 +90,15 @@ impl Lowerer<'_> {
         if !super::static_cells::kept_closure_writes(rest, &var.name) {
             return false;
         }
+        let unset = super::definite_assignment::starts_null(var);
+        let var = unset.as_ref().unwrap_or(var);
         let Some((class, ty)) = class_of(&self.slots, var) else {
             return false;
         };
         let class = class.to_owned();
+        if unset.is_some() {
+            self.mark_unset(var);
+        }
         let value = match var.init.as_ref() {
             Some(init) => self.lower_typed_value(init, Some(&ty)),
             None => self.ctor_default_for_type(Some(&ty), var.pos),
@@ -134,6 +139,7 @@ pub(super) fn add_slot_classes(files: &mut [SyntaxFile]) {
         let generic = type_parameters(file);
         let mut types = BTreeMap::new();
         for var in super::static_cells::kept_closure_locals(file) {
+            let var = super::definite_assignment::starts_null(&var).unwrap_or(var);
             if let Some(ty) = super::hierarchy::top_var_inferred_type(&var)
                 && let Some(key) = slot_key(&ty)
                 && !generic.iter().any(|name| names_type(&ty, name))
