@@ -9,6 +9,8 @@ mod casts;
 mod collections;
 #[path = "dart_flavor/constructor_values.rs"]
 mod constructor_values;
+#[path = "dart_flavor/constructor_writes.rs"]
+mod constructor_writes;
 #[path = "dart_flavor/core_library.rs"]
 mod core_library;
 #[path = "dart_flavor/declarations.rs"]

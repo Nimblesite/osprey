@@ -236,7 +236,9 @@ fn collect_class_exports(class: &DartClass, index: &ProjectIndex, out: &mut Name
         }
     }
     if index.mutable_classes.contains(&class.name) {
-        let _ = out.insert(super::mutable_store::alloc_fn_name(&class.name));
+        if super::mutable_store::has_unnamed_ctor(class) {
+            let _ = out.insert(super::mutable_store::alloc_fn_name(&class.name));
+        }
         for field in class
             .fields
             .iter()
