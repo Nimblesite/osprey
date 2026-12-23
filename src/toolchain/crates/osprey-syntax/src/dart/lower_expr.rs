@@ -2063,76 +2063,28 @@ impl Lowerer<'_> {
         ctor: &super::lower::CtorSig,
         pos: Position,
     ) -> Expr {
-        let rename_map = self.simple_init_renames(name);
         let mut fields = Vec::new();
         let mut pos_idx = 0;
         for arg in args {
-            let raw_name = super::lower_forms::arg_key(arg, &ctor.positional, &mut pos_idx);
-            let field_name = rename_map.get(&raw_name).cloned().unwrap_or(raw_name);
+            let param = super::lower_forms::arg_key(arg, &ctor.positional, &mut pos_idx);
             fields.push(FieldAssignment {
-                value: self.lower_direct_field_arg(name, &field_name, &arg.value),
-                name: field_name,
+                value: self.lower_ctor_arg(name, &param, &arg.value),
+                name: param,
             });
         }
-        for (def_name, def_expr) in &ctor.defaults {
-            let field_name = rename_map
-                .get(def_name)
-                .cloned()
-                .unwrap_or_else(|| def_name.clone());
-            if !fields.iter().any(|f| f.name == field_name) {
+        for (param, default) in &ctor.defaults {
+            if !fields.iter().any(|given| given.name == *param) {
                 fields.push(FieldAssignment {
-                    value: self.lower_direct_field_arg(name, &field_name, def_expr),
-                    name: field_name,
+                    value: self.lower_ctor_arg(name, param, default),
+                    name: param.clone(),
                 });
             }
         }
-        let given = self.fill_ctor_initializer_fields(name, &mut fields, pos);
+        let given = self.initialize_fields(name, &mut fields, pos);
         let targs = self.clamped_ctor_type_args(name, type_args);
         let record = self.ordered_direct_construction(name, targs, fields, pos);
         let built = self.run_constructor_body(name, None, record);
         finish_block(given, Some(built), pos)
-    }
-
-    /// Give every field the constructor's initializer list sets its value. The
-    /// statements returned hold what the arguments made, for a list that reads them.
-    fn fill_ctor_initializer_fields(
-        &mut self,
-        name: &str,
-        fields: &mut Vec<FieldAssignment>,
-        pos: Position,
-    ) -> Vec<Stmt> {
-        let Some((_, cls)) = self.project.and_then(|p| p.classes.get(name)).cloned() else {
-            return Vec::new();
-        };
-        let Some(ctor) = cls.unnamed_constructor() else {
-            return Vec::new();
-        };
-        let missing: Vec<(String, DartExpr)> = ctor
-            .initializers
-            .iter()
-            .filter_map(super::lower_init::field_initializer)
-            .filter(|(f, _)| !fields.iter().any(|a| a.name == *f))
-            .map(|(f, e)| (f.to_owned(), e.clone()))
-            .collect();
-        let mut given = Vec::new();
-        for (field_name, init_expr) in missing {
-            let val = if let DartExpr::Ident(param) = &init_expr {
-                fields.iter().find(|f| f.name == *param).map_or_else(
-                    || self.lower_direct_field_arg(name, &field_name, &init_expr),
-                    |f| f.value.clone(),
-                )
-            } else if super::lower_init::is_simple_const_init(&init_expr) {
-                self.lower_direct_field_arg(name, &field_name, &init_expr)
-            } else {
-                self.capture_fields(fields, pos, &mut given);
-                self.computed_field_initializer(&cls, ctor, &field_name, &init_expr, fields, pos)
-            };
-            fields.push(FieldAssignment {
-                name: field_name,
-                value: val,
-            });
-        }
-        given
     }
 
     pub(super) fn ctor_default_for_type(
@@ -2168,25 +2120,6 @@ impl Lowerer<'_> {
             .take(limit)
             .map(|t| self.lower_type(t))
             .collect()
-    }
-
-    fn simple_init_renames(&self, name: &str) -> std::collections::BTreeMap<String, String> {
-        let mut out = std::collections::BTreeMap::new();
-        let Some((_, cls)) = self.project.and_then(|p| p.classes.get(name)) else {
-            return out;
-        };
-        let Some(ctor) = cls.unnamed_constructor() else {
-            return out;
-        };
-        for init in &ctor.initializers {
-            if let Some((field, DartExpr::Ident(param))) =
-                super::lower_init::field_initializer(init)
-                && field != param
-            {
-                drop(out.insert(param.clone(), field.to_owned()));
-            }
-        }
-        out
     }
 
     pub(super) fn lower_args(&mut self, args: &[DartArg]) -> (Vec<Expr>, Vec<NamedArgument>) {

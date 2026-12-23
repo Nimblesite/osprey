@@ -12,6 +12,7 @@ mod collection_writes;
 mod core_lib;
 mod core_methods;
 mod ctor_bodies;
+mod ctor_initializers;
 mod dart_math;
 mod definite_assignment;
 mod docs;

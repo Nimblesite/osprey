@@ -381,7 +381,7 @@ impl Lowerer<'_> {
         self.lower_constructor_arg(value, expected)
     }
 
-    fn lower_constructor_arg(
+    pub(super) fn lower_constructor_arg(
         &mut self,
         value: &DartExpr,
         expected: Option<&super::ast::DartType>,
@@ -540,7 +540,7 @@ fn constructor_default<'a>(
 }
 
 impl Lowerer<'_> {
-    fn capture_if_effectful(
+    pub(super) fn capture_if_effectful(
         &mut self,
         value: Expr,
         pos: osprey_ast::Position,
@@ -568,69 +568,16 @@ impl Lowerer<'_> {
         pos: osprey_ast::Position,
     ) -> Expr {
         let mut bindings = Vec::new();
-        self.capture_fields(&mut fields, pos, &mut bindings);
+        for field in &mut fields {
+            let value = std::mem::replace(&mut field.value, Expr::Bool(false));
+            field.value = self.capture_if_effectful(value, pos, &mut bindings);
+        }
         fields.extend(self.runtime_tag_assignment(name));
         let value = Expr::TypeConstructor {
             name: name.to_owned(),
             type_args,
             fields,
         };
-        super::lower_expr::finish_block(bindings, Some(value), pos)
-    }
-}
-
-// A class whose constructor has no function of its own, such as a generic one,
-// computes `twice = width * 2` where it is built, from the values its fields got.
-impl Lowerer<'_> {
-    /// Run each argument once, before its field and a computed one read it.
-    pub(super) fn capture_fields(
-        &mut self,
-        fields: &mut [FieldAssignment],
-        pos: osprey_ast::Position,
-        bindings: &mut Vec<Stmt>,
-    ) {
-        for field in fields {
-            let value = std::mem::replace(&mut field.value, Expr::Bool(false));
-            field.value = self.capture_if_effectful(value, pos, bindings);
-        }
-    }
-
-    pub(super) fn computed_field_initializer(
-        &mut self,
-        class: &DartClass,
-        ctor: &DartCtor,
-        field: &str,
-        value: &DartExpr,
-        built: &[FieldAssignment],
-        pos: osprey_ast::Position,
-    ) -> Expr {
-        let mut bindings = Vec::new();
-        for param in ctor
-            .params
-            .iter()
-            .filter(|param| super::fresh_cascade::reads_name(value, &param.name))
-        {
-            let Some(given) = built.iter().find(|entry| entry.name == param.name) else {
-                return self.unlowered("a computed field initializer on this class", pos);
-            };
-            bindings.push(Stmt::Let {
-                name: param.name.clone(),
-                mutable: false,
-                ty: None,
-                value: given.value.clone(),
-                doc: None,
-                position: Some(self.next_synth_pos(pos)),
-            });
-        }
-        let resolved = super::hierarchy::resolve_ctor_params(&ctor.params, &class.fields);
-        let previous = self.install_parameter_types(&resolved);
-        let expected = class
-            .fields
-            .iter()
-            .find(|entry| !entry.is_static && entry.name == field)
-            .and_then(|entry| entry.ty.as_ref());
-        let value = self.lower_typed_value(value, expected);
-        self.bindings = previous;
         super::lower_expr::finish_block(bindings, Some(value), pos)
     }
 }

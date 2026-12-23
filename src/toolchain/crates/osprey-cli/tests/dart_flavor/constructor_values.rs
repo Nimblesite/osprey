@@ -33,6 +33,132 @@ fn a_generic_class_computes_a_field_from_arguments_that_run_once() {
     );
 }
 
+/// An initializer reads the constructor's argument, never the field of the same
+/// name it or another one sets, nor a caller's local; an argument runs once.
+#[test]
+fn a_parameter_that_shares_a_field_s_name_is_not_the_field() {
+    assert_flavored_output(
+        "dart_shared_names",
+        "dart",
+        SHARED_NAMES,
+        "4 7 99\n30\nabc 3\n15\n8\n1.5 6.0\n",
+    );
+    let (source, expected) = shared_name_matrix();
+    assert_flavored_output("dart_shared_name_matrix", "dart", &source, &expected);
+}
+
+/// What an initializer list makes of the argument `w`: the fields `w` and `d`.
+type Computed = fn(i64) -> (i64, i64);
+
+const LISTS: [(&str, &str, Computed); 5] = [
+    ("Both", "w = w + 1, d = w * 2", |w| (w + 1, w * 2)),
+    ("Rev", "d = w * 2, w = w + 1", |w| (w + 1, w * 2)),
+    ("Swap", "w = 3, d = w", |w| (3, w)),
+    ("Same", "w = w, d = w + w", |w| (w, w + w)),
+    ("Drop", "w = 9, d = 7", |_| (9, 7)),
+];
+
+/// What a call passes for `w`, and whether that runs `next()`; else it is 4.
+type Use = (&'static str, bool);
+
+/// A parameter list and its calls.
+const PARAMS: [(&str, &str, &[Use]); 4] = [
+    ("Pos", "int w", &[("next()", true)]),
+    ("Opt", "[int w = 4]", &[("next()", true), ("", false)]),
+    ("Named", "{int w = 4}", &[("w: next()", true), ("", false)]),
+    ("Req", "{required int w}", &[("w: next()", true)]),
+];
+
+/// The class's name, what it extends, and whether it is generic.
+const KINDS: [(&str, &str, bool); 5] = [
+    ("Plain", "", false),
+    ("Generic", "", true),
+    ("Sealed", " extends S", false),
+    ("SealedGeneric", " extends G<T>", true),
+    ("Abstract", " extends A", false),
+];
+
+/// The class `name` with `params` and the list `set`, and a function `show`ing
+/// both fields: a sealed one is read by its pattern.
+fn declared(
+    name: &str,
+    (kind, parent, generic): (&str, &str, bool),
+    params: &str,
+    set: &str,
+) -> String {
+    let (tparam, field, formal, targ) = if generic {
+        ("<T>", "final T v; ", "this.v, ", "<String>")
+    } else {
+        ("", "", "", "")
+    };
+    let (taken, body) = if kind.starts_with("Sealed") {
+        let base = parent.trim_start_matches(" extends ").replace("<T>", targ);
+        let arm = format!("case {name}(w: final w, d: final d): print('{name} $w $d');");
+        (
+            base,
+            format!("switch (o) {{ {arm} default: print('other'); }}"),
+        )
+    } else {
+        let shown = format!("print('{name} ${{o.w}} ${{o.d}}');");
+        (format!("{name}{targ}"), shown)
+    };
+    format!(
+        "class {name}{tparam}{parent} {{ {field}final int w; final int d; \
+         {name}({formal}{params}) : {set}; }}\nvoid show{name}({taken} o) {{ {body} }}\n"
+    )
+}
+
+/// Every kind of class with every parameter list and initializer list above.
+fn shared_name_matrix() -> (String, String) {
+    let mut classes = vec![MATRIX_PRELUDE.to_owned()];
+    let (mut calls, mut expected, mut seen) = (Vec::new(), Vec::new(), 0);
+    let shapes = PARAMS
+        .iter()
+        .flat_map(|params| LISTS.map(|list| (params, list)));
+    for (kind, ((style, params, uses), (list, set, computed))) in KINDS
+        .into_iter()
+        .flat_map(|kind| shapes.clone().map(move |shape| (kind, shape)))
+    {
+        let name = format!("{}{style}{list}", kind.0);
+        classes.push(declared(&name, kind, params, set));
+        let given = if kind.2 { "<String>('p', " } else { "(" };
+        for (argument, ran) in *uses {
+            calls.push(format!("  show{name}({name}{given}{argument}));\n"));
+            seen += i64::from(*ran);
+            let (w, d) = computed(if *ran { seen } else { 4 });
+            expected.push(format!("{name} {w} {d}\n"));
+        }
+    }
+    let (classes, calls) = (classes.concat(), calls.concat());
+    let source = format!("{classes}void main() {{\n{calls}  print('$seen');\n}}\n");
+    (source, format!("{}{seen}\n", expected.concat()))
+}
+
+const MATRIX_PRELUDE: &str = "int seen = 0;\nint next() { seen += 1; return seen; }\n\
+    sealed class S {}\nsealed class G<T> {}\nabstract class A { const A(); }\n";
+
+const SHARED_NAMES: &str = r"class S<T> { final T v; final int a; final int b; S(this.v, int a, int b) : a = b - 1, b = a - 1; }
+class K<T> { static const int k = 10; final T v; final int w; K(this.v, int x) : w = x * k; }
+class N<T> { final T v; final String? s; final int n; N(this.v, String s) : s = s, n = s.length; }
+class F<T> { final T v; final int Function(int) f; final int r; F(this.v, int Function(int) g) : f = g, r = g(3); }
+class P<T> { final T v; final int _x; P(this.v, {required int x}) : _x = x; int get x => _x; }
+class D<T> { final T v; final double w; final double d; D(this.v, double w) : w = w / 2, d = w * 2; }
+void main() {
+  const k = 99;
+  final a = 5; final b = 8;
+  final s = S<String>('p', b, a);
+  print('${s.a} ${s.b} $k');
+  print(K<int>(1, 3).w);
+  final n = N<int>(1, 'abc');
+  print('${n.s} ${n.n}');
+  final f = F<int>(1, (int q) => q * a);
+  print('${f.r}');
+  print(P<int>(1, x: b).x);
+  final d = D<int>(1, 3);
+  print('${d.w} ${d.d}');
+}
+";
+
 const SUBCLASSES: &str = r"
 sealed class Shape {
   const Shape();
