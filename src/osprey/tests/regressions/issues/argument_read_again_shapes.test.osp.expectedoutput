@@ -1,0 +1,15 @@
+ok 1 - one syntactic read inside a loop
+ok 2 - taken in one arm, read after
+ok 3 - same value under two parameters read once each
+ok 4 - shadowed name
+ok 5 - returned, stored and read again
+ok 6 - fields split across a repeated thunk
+ok 7 - a tail loop whose parameter has the lambda's name
+ok 8 - curried and stored
+ok 9 - a handler arm and the body both read it
+ok 10 - a fiber takes it, then it is read
+ok 11 - a fault leaves the body after the taking read
+ok 12 - lists, maps and strings
+ok 13 - many runs
+1..13
+# tests=13 passed=13 failed=0 skipped=0

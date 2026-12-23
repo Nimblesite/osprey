@@ -1,0 +1,31 @@
+ok 1 - a value read twice in one inlined lambda survives the read that takes it
+ok 2 - a value read again in a nested lambda survives the read that takes it
+ok 3 - a lambda its callee runs twice takes nothing on its first run
+ok 4 - a value reached through a field, union, list or alias survives its first reader
+ok 5 - a matched, bound or captured value survives the read that takes it
+ok 6 - a record's parts and its other names survive the read that takes it
+held 6 shared/label 6 | held 6/label 6
+held 6/label 6 | held 6 shared/label 6
+held 6 shared/label 6 | held 6/label 6
+held 6 shared/label 6 | held 6/label 6
+held 6 shared/label 6 | held 6/label 6
+held 6 shared/label 6 | held 6/label 6
+held 6 shared/label 6 | held 6/label 6
+held 6 shared/label 6 | held 6/label 6
+held 6 shared/label 6 & held 6 shared/label 6
+held 6 shared/label 6 & held 6 shared/label 6
+held 6 shared shared/label 6 & held 6 shared shared/label 6
+held 6! shared/z | held 6! | held 6!
+held 6 shared/label 6 | held 6/label 6
+held 6 shared/label 6 | held 6/label 6; held 7 shared/label 7 | held 7/label 7
+held 6 shared/label 6 | held 6/label 6
+held 6 shared/q | held 6/label 6
+held 6 | held 6/label 6
+held 6 shared/label 6 | held 6/label 6
+held 6 shared shared/label 6
+held 6 shared/label 6 | held 6/label 6
+held 6 shared/label 6 | held 6/label 6
+held 6 shared/label 6 | held 6/label 6
+ok 7 - every shape gives the same text each time it runs
+1..7
+# tests=7 passed=7 failed=0 skipped=0
