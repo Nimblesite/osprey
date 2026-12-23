@@ -210,6 +210,9 @@ fn report_warnings(
     memory: &str,
     checked: Option<&osprey_types::CheckedProgram>,
 ) -> usize {
+    if warnings != Warnings::Skip {
+        warn_unread_contracts(input);
+    }
     let mut diagnostics = warnings::collect(input, warnings.analyses(), checked);
     diagnostics.extend(osprey_types::memory_safety_warnings(
         input.program(),
@@ -222,6 +225,18 @@ fn report_warnings(
         } else {
             0
         }
+}
+
+/// Said beside the lint report and never counted in it, so no gate fails on a
+/// module that has not chosen a checker yet ([TYPES-DISCIPLINE-UNREAD]).
+fn warn_unread_contracts(input: &CompilationInput) {
+    for mut unread in input.unread_contracts() {
+        unread.message.insert_str(0, "warning: ");
+        eprintln!(
+            "{}",
+            project::format_project_error(&unread, input.display_path())
+        );
+    }
 }
 
 /// Route the codegen modes after the shared gate: report type errors, then

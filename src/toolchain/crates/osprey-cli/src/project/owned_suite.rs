@@ -35,12 +35,13 @@ impl CompilationInput {
         let owner = osprey_project::project_root(&placed)
             .filter(|root| osprey_project::lists_source(root, &placed) != Some(false));
         let Some(root) = owner else {
-            return refused(discipline::unchecked(file, source));
+            let errors = discipline::unchecked(file, source);
+            return (!errors.is_empty()).then_some(Err(errors));
         };
         let config = osprey_project::manifest_config(&root)
             .unwrap_or_else(|| osprey_project::ProjectConfig::for_root(&root));
         if discipline::select(&config, source) == discipline::HM {
-            return refused(discipline::unread_contracts(file, source));
+            return None;
         }
         Some(Self::load_project(&root.display().to_string()))
     }
@@ -55,11 +56,6 @@ impl CompilationInput {
             .map(|source| source.path.clone());
         Self::assembled_source(path, &config, &sources)
     }
-}
-
-/// The file refused for `errors`, or `None` when there are none.
-fn refused(errors: Vec<ProjectError>) -> Option<Result<CompilationInput, Vec<ProjectError>>> {
-    (!errors.is_empty()).then_some(Err(errors))
 }
 
 /// One spelling per file, so `tests/./a.test.osp` and `tests/a.test.osp` match.

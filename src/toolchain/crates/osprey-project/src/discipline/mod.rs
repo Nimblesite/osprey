@@ -73,10 +73,6 @@ pub(crate) fn apply(
     sources: Vec<SourceFile>,
     runner: &dyn CheckerRunner,
 ) -> Result<Vec<SourceFile>, Vec<ProjectError>> {
-    let unread = unread::in_project(config, &sources);
-    if !unread.is_empty() {
-        return Err(unread);
-    }
     if !any_disciplined(config, &sources) {
         return Ok(sources);
     }
@@ -209,14 +205,12 @@ fn unknown(path: &Path, name: &str, source: &str) -> ProjectError {
 
 /// The errors of a file outside every project that promises a guarantee. No
 /// manifest says which package checks the discipline its header names, so
-/// nothing may call it checked ([TYPES-DISCIPLINE-SELECT-LONE]); without a
-/// header its contract lines are unread ([TYPES-DISCIPLINE-UNREAD]).
+/// nothing may call it checked ([TYPES-DISCIPLINE-SELECT-LONE]).
 #[must_use]
 pub fn unchecked(path: &Path, source: &str) -> Vec<ProjectError> {
     match marker(source) {
-        Some(HM) => Vec::new(),
+        None | Some(HM) => Vec::new(),
         Some(name) => vec![no_checker(path, source, name)],
-        None => unread_contracts(path, source),
     }
 }
 

@@ -3,10 +3,10 @@
 //!
 //! Whoever writes `// @requires index >= 0` above a function believes it is
 //! enforced. In a module that names no discipline nothing reads the line, so
-//! it is refused where it stands instead of passing for a comment (#828).
+//! the module is warned about, once, instead of passing in silence (#828).
 
-use super::{marker, HM};
-use crate::{ProjectConfig, ProjectError, SourceFile};
+use super::{marker, select, HM, INSTALL_ROOT};
+use crate::ProjectError;
 use osprey_syntax::comments::Comment;
 use osprey_syntax::Flavor;
 use std::path::Path;
@@ -14,42 +14,36 @@ use std::path::Path;
 /// The words a contract line opens with, without their `@`.
 const CONTRACT_WORDS: [&str; 5] = ["bound", "requires", "ensures", "law", "demands"];
 
-/// Every contract line of the project's own modules that nothing checks. An
-/// installed package is its author's to correct, not its user's.
-pub(super) fn in_project(config: &ProjectConfig, sources: &[SourceFile]) -> Vec<ProjectError> {
-    if config.types.as_deref().is_some_and(|name| name != HM) {
-        return Vec::new();
-    }
-    sources
-        .iter()
-        .filter(|source| !is_installed(config, &source.path))
-        .flat_map(|source| in_module(&source.path, &source.source, source.flavor))
-        .collect()
-}
-
-fn is_installed(config: &ProjectConfig, path: &Path) -> bool {
-    path.strip_prefix(&config.directory)
-        .is_ok_and(|inside| inside.starts_with(super::INSTALL_ROOT))
-}
-
-/// [`in_module`] for a file whose flavor is its own marker's or extension's.
+/// One warning for a module whose contract lines nothing checks, placed at the
+/// first of them. `None` when its header or its project names a discipline,
+/// when `types=hm` says that nothing should read them, and in an installed
+/// package, which is its author's to correct and not its user's.
 #[must_use]
-pub fn unread_contracts(path: &Path, source: &str) -> Vec<ProjectError> {
-    osprey_syntax::resolve_flavor(None, &path.to_string_lossy(), source)
-        .map_or_else(|_| Vec::new(), |flavor| in_module(path, source, flavor))
-}
-
-/// The contract lines of one module, unless its header names a discipline:
-/// that checker reads them, and `types=hm` says that nothing should.
-fn in_module(path: &Path, source: &str, flavor: Flavor) -> Vec<ProjectError> {
+pub fn unread_contracts(path: &Path, source: &str, flavor: Flavor) -> Option<ProjectError> {
     // Most modules hold no `@` word at all, so they skip the comment scan.
     if marker(source).is_some() || !CONTRACT_WORDS.iter().any(|word| holds(source, word)) {
-        return Vec::new();
+        return None;
     }
-    osprey_syntax::comments::comments(source, flavor)
-        .iter()
-        .filter_map(|comment| unread(path, flavor, comment))
-        .collect()
+    let comments = osprey_syntax::comments::comments(source, flavor);
+    let mut lines = comments.iter().filter(|line| is_contract(flavor, line));
+    let first = lines.next()?;
+    let count = lines.count() + 1;
+    let placed = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    (!is_installed(&placed) && !is_checked(&placed, source))
+        .then(|| warning(path, flavor, first, count))
+}
+
+/// Whether the project that lists `file` names a discipline for its modules.
+fn is_checked(file: &Path, source: &str) -> bool {
+    crate::project_root(file).is_some_and(|root| {
+        crate::manifest_config(&root).is_some_and(|config| {
+            config.contains_source(&root, file) && select(&config, source) != HM
+        })
+    })
+}
+
+fn is_installed(file: &Path) -> bool {
+    file.ancestors().any(|above| above.ends_with(INSTALL_ROOT))
 }
 
 fn holds(source: &str, word: &str) -> bool {
@@ -66,30 +60,33 @@ fn opens_with(text: &str, word: &str) -> bool {
         && next.is_none_or(|byte| !byte.is_ascii_alphanumeric() && *byte != b'_')
 }
 
-fn unread(path: &Path, flavor: Flavor, comment: &Comment) -> Option<ProjectError> {
+fn is_contract(flavor: Flavor, comment: &Comment) -> bool {
     let slashes = if flavor == Flavor::Python { '#' } else { '/' };
-    let line = comment.text.strip_prefix(slashes)?;
     // `/* … */` is no contract line in any flavor, and documentation tools
     // give `@requires` a meaning of their own there.
-    if line.starts_with('*') {
-        return None;
-    }
-    let written = line.trim_start_matches(slashes).trim();
-    let contract = written.strip_prefix('@')?;
-    if !CONTRACT_WORDS.iter().any(|word| opens_with(contract, word)) {
-        return None;
-    }
-    let row = usize::try_from(comment.position.line).ok()?;
-    let column = usize::try_from(comment.position.column).ok()?;
+    comment
+        .text
+        .strip_prefix(slashes)
+        .filter(|line| !line.starts_with('*'))
+        .and_then(|line| line.trim_start_matches(slashes).trim().strip_prefix('@'))
+        .is_some_and(|contract| CONTRACT_WORDS.iter().any(|word| opens_with(contract, word)))
+}
+
+fn warning(path: &Path, flavor: Flavor, first: &Comment, count: usize) -> ProjectError {
     let opener = if flavor == Flavor::Python { "#" } else { "//" };
-    Some(ProjectError {
+    let lines = if count == 1 {
+        "contract line".to_owned()
+    } else {
+        format!("{count} contract lines")
+    };
+    ProjectError {
         message: format!(
-            "Nothing checks the contract `{written}`, because this module names no type discipline. \
+            "Nothing checks the {lines} in this module, because it names no type discipline. \
              Name one at the top of the file with `{opener} osprey: types=<name>`, or write \
              `{opener} osprey: types=hm` to leave its contracts unchecked."
         ),
         path: Some(path.to_path_buf()),
-        line: Some(row),
-        column: Some(column),
-    })
+        line: usize::try_from(first.position.line).ok(),
+        column: usize::try_from(first.position.column).ok(),
+    }
 }

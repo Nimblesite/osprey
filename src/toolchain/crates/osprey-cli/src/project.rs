@@ -2,7 +2,7 @@
 
 use crate::target::Target;
 use osprey_ast::{Position, Program};
-use osprey_project::{AssembledProject, ProjectConfig, ProjectError, SourceFile};
+use osprey_project::{discipline, AssembledProject, ProjectConfig, ProjectError, SourceFile};
 use osprey_syntax::Flavor;
 use std::path::{Path, PathBuf};
 
@@ -221,6 +221,35 @@ impl CompilationInput {
         project.sources.iter().flat_map(file_warnings).collect()
     }
 
+    /// One warning per module whose contract lines nothing checks
+    /// ([TYPES-DISCIPLINE-UNREAD]). An example's module answers for itself.
+    pub(crate) fn unread_contracts(&self) -> Vec<ProjectError> {
+        if self.example_warnings.is_some() {
+            return Vec::new();
+        }
+        let CompilationUnit::Project(project) = &self.unit else {
+            return osprey_syntax::resolve_flavor(self.flavor, &self.display_path, &self.source)
+                .ok()
+                .and_then(|flavor| {
+                    discipline::unread_contracts(
+                        Path::new(&self.display_path),
+                        &self.source,
+                        flavor,
+                    )
+                })
+                .into_iter()
+                .collect();
+        };
+        project
+            .sources
+            .iter()
+            .filter(|module| module.discipline.is_none())
+            .filter_map(|module| {
+                discipline::unread_contracts(&module.path, &module.source, module.flavor)
+            })
+            .collect()
+    }
+
     /// All original source text used to discover project-wide link directives.
     pub(crate) fn source(&self) -> &str {
         &self.source
@@ -272,7 +301,7 @@ impl CompilationInput {
             Some(name) => format!(
                 "{path}:{line}:{column}: {}: the erased module written by discipline `{name}` \
                  does not satisfy its own signature: {message}",
-                osprey_project::discipline::ERROR_PREFIX
+                discipline::ERROR_PREFIX
             ),
             None => format!("{path}:{line}:{column}: {message}"),
         }
