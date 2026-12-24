@@ -109,7 +109,7 @@ module Sarif
         proofCell = match f.kernelStatus == "refuted" && !isEmpty f.kernelWitness
             true => "Refuted (`${f.kernelWitness}`)"
             false => match f.kernelStatus
-                "certified" => "Certified"
+                "unverified" => "Unverified"
                 other => other
         "| **${sev}** | ${loc} | ${best} | ${proofCell} | ${Report::round3 f.topScore} |"
 

@@ -458,7 +458,7 @@ test ("Lean ScoreMath::bandCode and shouldEarlyStop total ordering and early-sto
 
 test ("Lean ScoreMath UI clamping and @osprey/bounded static contract assertions", \() => Permutations::runUiAndBoundedPermutations ())
 
-test ("Osprey Proof Kernel mechanically refutes overfits via String reflection and certifies general code", \() => Permutations::runProofKernelOverfitTests ())
+test ("Osprey Proof Kernel mechanically refutes extracted guards via String/CFG/Hoare reflection and returns honest unverified on clean code", \() => Permutations::runProofKernelOverfitTests ())
 
 test ("Osprey Proof Kernel mechanically rejects forged witnesses, failing-test impls, and attacks on fixed code", \() => Permutations::runProofKernelAdversarialRejections ())
 
@@ -485,3 +485,5 @@ test ("All Deslop languages (Osprey .osp/.ospml, C#, Rust, Python, Dart, JS, TS,
 test ("Salsa red-green memoization, comment early-cutoff, and --changed single-file AST delta skip unchanged files", \() => AdversarialCases::runSalsaIncrementalMatrix ())
 
 test ("SessionSignals centralizes LSP & MCP session state with compiler-tracked Signal<T> dependency isolation", \() => AdversarialCases::runSessionSignalsTest ())
+
+test ("Real-world false-positive regression matrix eliminates CLI/enum/re-entrant/lexical/delimiter/cross-language FPs while catching real Dart overfits", \() => PrecisionRegressions::runFalsePositiveRegressionMatrix ())

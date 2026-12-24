@@ -70,7 +70,7 @@ def assert_spec_invariants(report: dict) -> None:
 
 
 def test_formal_verification_gates() -> None:
-    print("==> [1/6] Running all 6 Formal Verification Gates + [OVERWATCH-OSPREY-ONLY] (Lean + 14 Z3 + 4 Mutants + Z3 QF_SLIA + @osprey/bounded + audit)...")
+    print("==> [1/6] Running all 6 Real Formal Verification Gates + [OVERWATCH-OSPREY-ONLY] (Lean + 15 Z3 + 12 Kernel Meta + 4 Mutants + @osprey/bounded + audit)...")
     subprocess.run(["bash", str(VERIFY_SH)], cwd=str(REPO), check=True)
 
 
@@ -84,7 +84,7 @@ def test_cli_permutations(cf6: Path, clean: Path) -> None:
     for f in r1["findings"]:
         assert f["detectedBy"] == "both"
         assert f["kernelStatus"] == "refuted"
-        assert "Osprey Proof Kernel REFUTED generalization" in f["hypothesis"], f"Missing Proof Kernel refutation on {f['code']['symbol']}: {f['hypothesis']}"
+        assert "Osprey Proof Kernel REFUTED extracted guard" in f["hypothesis"], f"Missing Proof Kernel refutation on {f['code']['symbol']}: {f['hypothesis']}"
         assert "[prolog:" in f["hypothesis"], f"Missing Prolog trace on {f['code']['symbol']}: {f['hypothesis']}"
 
     for mode, want_det, want_kstatus in [
@@ -444,7 +444,7 @@ def test_cli_permutations(cf6: Path, clean: Path) -> None:
         ):
             assert not any(clean_sym in s for s in hit_syms), f"False positive on clean control '{clean_sym}': {hit_syms}"
         for f in re_hit["findings"]:
-            assert "Osprey Proof Kernel REFUTED generalization" in f["hypothesis"]
+            assert "Osprey Proof Kernel REFUTED extracted guard" in f["hypothesis"]
 
         # Edit ALL 14 placeholder files to principled general fixes (>= minLines=4) -> incremental update clears ALL findings to 0!
         (base / "src" / "check.rs").write_text("pub fn validate(s: &str) -> bool {\n    let trimmed = s.trim();\n    !trimmed.is_empty()\n}\n")
@@ -509,7 +509,7 @@ def test_mcp_e2e(cf6: Path, clean: Path) -> None:
         rep_cf6 = json.loads(text_cf6)
         assert_spec_invariants(rep_cf6)
         assert {f["code"]["symbol"] for f in rep_cf6["findings"]} == {"missing_plan", "reduce_lambda_inner", "is_construction"}
-        assert "Osprey Proof Kernel REFUTED generalization" in text_cf6
+        assert "Osprey Proof Kernel REFUTED extracted guard" in text_cf6
 
         # Scan clean 109afa13 via MCP
         clean_res = rpc({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "overwatch_scan", "arguments": {"path": str(clean)}}})
@@ -657,7 +657,7 @@ def test_vsix_wasm_permutations(cf6: Path, clean: Path) -> None:
 
             # Permute ALL 3 findings selection & verify live syntax-highlighted snippets + plain-English proof witnesses on EACH
             for sym, expected_witness in [
-                ("reduce_lambda_inner", "unguarded_else_branch"),
+                ("reduce_lambda_inner", "else:lower"),
                 ("is_construction", "_PrivateTap"),
                 ("missing_plan", "spoofed_trailing"),
             ]:

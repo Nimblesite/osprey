@@ -55,7 +55,7 @@ def capture_all(out_dir: Path, cf6_root: str, clean_root: str):
 
             # Click second finding (`reduce_lambda_inner`) live inside WASM!
             page.get_by_text("reduce_lambda_inner").first.click()
-            page.get_by_text("unguarded_else_branch").first.wait_for(timeout=10000)
+            page.get_by_text("else:lower").first.wait_for(timeout=10000)
             time.sleep(0.35)
             assert page.locator("#osprey-diagnostics").is_hidden(), "Diagnostics banner must stay hidden!"
             page.screenshot(path=str(out_dir / "vsix-2-second-finding.png"))

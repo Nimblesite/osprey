@@ -142,3 +142,57 @@ module Classify
     export classifyUnit (path, isInlineTest, testGlobs) = match isInlineTest || isTestPath (path, testGlobs)
         true => Types::Test
         false => Types::Code
+
+    (** Canonical language family (`js` groups JS/TS; `c` groups C/C++). *)
+    export languageFamily lang = match lang
+        "javascript" => "js"
+        "typescript" => "js"
+        "c" => "c"
+        "cpp" => "c"
+        _ => lang
+
+    (** True when `a` and `b` belong to the same language family (or either is unknown). *)
+    export sameLanguageFamily (a, b) = match isEmpty a || isEmpty b
+        true => true
+        false => languageFamily a == languageFamily b
+
+    (** Extract package/crate root prefix before `/src/`, `/tests/`, `/test/`, `/lib/`,
+        or leading `src/`/`tests/`/`test/`/`lib/` so same-package code and tests match cleanly. *)
+    export packageRoot path =
+        clean = cleanPath path
+        match stripBeforeMarker (clean, ["/src/", "/tests/", "/test/", "/__tests__/", "/lib/"])
+            Success root => root
+            Error _ => match startsWith (clean, "src/") || startsWith (clean, "tests/") || startsWith (clean, "test/") || startsWith (clean, "__tests__/") || startsWith (clean, "lib/")
+                true => ""
+                false => dirOf clean
+
+    stripBeforeMarker (clean, markers) = match markers
+        [] => Error(message = "no marker")
+        [m, ...rest] => match indexOf (clean, m)
+            Success pos => Success(value = take (clean, pos))
+            Error _ => stripBeforeMarker (clean, rest)
+
+    dirOf p = match lastSlash (p, satSub (length p, 1))
+        -1 => ""
+        pos => take (p, pos)
+
+    lastSlash (s, idx) = match idx < 0
+        true => -1
+        false => match Literals::charAt (s, idx) == "/"
+            true => idx
+            false => lastSlash (s, satSub (idx, 1))
+
+    (** True when `codePath` and `testPath` live in the same file or package/crate root. *)
+    export sharesLocality (codePath, testPath) =
+        c = cleanPath codePath
+        t = cleanPath testPath
+        c == t || packageRoot c == packageRoot t
+
+    (** Extract bare unqualified identifier from `Mod::fn` or `Class.fn`. *)
+    export bareSymbol sym =
+        s1 = lastAfter (sym, "::")
+        lastAfter (s1, ".")
+
+    lastAfter (s, sep) = match split (s, sep)
+        Error _ => s
+        Success parts => foldList (parts, s, \(_, p) => p)

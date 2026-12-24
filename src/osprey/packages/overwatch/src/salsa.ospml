@@ -124,9 +124,9 @@ module Salsa
         sigs = mapList (tests, \r => "${r.unit.id}|${r.unit.contentHash}|${r.model}")
         Hash::contentHash (join (sigs, "\n"))
 
-    (** Deterministic hash of scan configuration (mode, thresholds, model, literalWeight, topK). *)
+    (** Deterministic hash of scan configuration and analyzer schema version. *)
     export hashScanConfig (cfg : Types::Config) =
-        Hash::contentHash ("${cfg.analysisMode}|${cfg.embeddingProvider}|${cfg.embeddingModel}|${cfg.highThreshold}|${cfg.reviewThreshold}|${cfg.literalWeight}|${cfg.topK}|${cfg.judgeMode}")
+        Hash::contentHash ("v2-ast-audit|${cfg.analysisMode}|${cfg.embeddingProvider}|${cfg.embeddingModel}|${cfg.highThreshold}|${cfg.reviewThreshold}|${cfg.literalWeight}|${cfg.topK}|${cfg.judgeMode}")
 
     // --- JSON serialization for persistent Salsa memo graph ---
 
@@ -196,7 +196,7 @@ module Salsa
     (** Execute `q:score:<codePath>` via Salsa red-green verification:
         - Green files (`q:embed:<p>`, `q:test_index`, `in:scan_cfg` all unchanged) return
           their memoized findings with 0 cosine and 0 Proof-Kernel work!
-        - Only dirty files run `Score::scanForPaths` + `KernelCheck::auditCandidate`. *)
+        - Only dirty files run `Score::scanForPaths` + `KernelCheck::auditWithAst`. *)
     export planAndRunScores (db0 : SalsaDb, prevCached, records, cfg, onlyGlob) =
         db1 = setInput (db0, "in:scan_cfg", hashScanConfig cfg)
         testStep = commitDerived (db1, "q:test_index", hashTestRecords records, [])

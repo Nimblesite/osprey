@@ -6,9 +6,12 @@ namespace overwatch_tests
 
 import overwatch::ScoreMath
 import overwatch::VerifiedBounds
+import overwatch::AstAudit
+import overwatch::GuardFilter
 import overwatch::KernelCheck
 import overwatch::AstExtract
 import overwatch::Classify
+import overwatch::Literals
 import overwatch::Types
 import proof::Overfit
 
@@ -128,44 +131,62 @@ module Permutations
         Error _ => true
         Success _ => false
 
+    makeAuditUnit (path, sym, lang, src) =
+        Types::CodeUnit(id = "${path}::${sym}@1", path = path, symbol = sym, kind = Types::Code, language = lang, contentHash = "h", startLine = 1, endLine = 10, source = src, literals = Literals::extractForLang (src, lang))
+
+    auditReal (path, sym, lang, codeSrc, testLits) =
+        u = makeAuditUnit (path, sym, lang, codeSrc)
+        entries = GuardFilter::prepareCodeGuards (u, Map ())
+        shared = GuardFilter::matchEntries (entries, testLits)
+        matchedEntries = filterList (entries, \e => listContains (shared, e.lit))
+        astEv = AstAudit::analyzeUnit u
+        KernelCheck::auditWithAst (u, testLits, matchedEntries, astEv)
+
     export runProofKernelOverfitTests () =
-        // 1. Substring fake-parser overfit (`missing_plan`) -> Prolog derives loose_literal + kernel REFUTES!
-        k1 = KernelCheck::auditCandidate (["\n# tests="], false, false, false)
+        // 1. Substring fake-parser overfit (`missing_plan`) -> extracted `contains("\n# tests=")` refuted on real test literal!
+        src1 = "fn missing_plan(text: &str) -> bool {\n    text.contains(\"\\n# tests=\")\n}\n"
+        k1 = auditReal ("src/test_plan.rs", "missing_plan", "rust", src1, ["1..1\nok 1 - a\n# tests=1 passed=1 failed=0 skipped=0"])
         expect (k1.status, "refuted")
         expect (k1.witnessChecked, true)
         expect (k1.partitionVerified, true)
         expect (k1.witnessesRefuted >= 2, true)
-        expect (contains (k1.logicTrace, "loose_literal"), true)
-        expect (contains (k1.reason, "Osprey Proof Kernel REFUTED generalization"), true)
-        // 2. Surface lexical heuristic (`is_construction`) -> Prolog derives surface_heuristic + kernel REFUTES!
-        k2 = KernelCheck::auditCandidate ([], false, true, false)
+        expect (contains (k1.logicTrace, "fixture_sub"), true)
+        expect (contains (k1.reason, "Osprey Proof Kernel REFUTED extracted guard"), true)
+        // 2. Semantic uppercase-prefix heuristic (`is_construction`) -> extracted `is_uppercase` refuted on `_PrivateTap`!
+        src2 = "fn is_construction(name: &str) -> bool {\n    name.chars().next().is_some_and(char::is_uppercase)\n}\n"
+        k2 = auditReal ("src/dart/static_cells.rs", "is_construction", "rust", src2, ["Tap"])
         expect (k2.status, "refuted")
         expect (k2.witnessChecked, true)
         expect (contains (k2.logicTrace, "surface_heuristic"), true)
         expect (contains (k2.reason, "_PrivateTap"), true)
-        // 3. Asymmetric branch (`reduce_lambda_inner`) -> Prolog derives asymmetric_branch + kernel REFUTES!
-        k3 = KernelCheck::auditCandidate ([], false, false, true)
+        // 3. Asymmetric branch CFG (`reduce_lambda_inner`) -> extracted Kripke + SAT + branch witness `else:lower`!
+        src3 = "fn reduce_lambda_inner(own: bool) {\n    if own {\n        with_unscoped(cg, lower)\n    } else {\n        lower(cg)\n    }\n}\n"
+        k3 = auditReal ("src/expr/lambdas.rs", "reduce_lambda_inner", "rust", src3, [])
         expect (k3.status, "refuted")
         expect (k3.witnessChecked, true)
+        expect (k3.witness, "else:lower")
         expect (contains (k3.logicTrace, "asymmetric_branch"), true)
-        expect (contains (k3.reason, "unguarded_else_branch"), true)
-        // 4. Clean general implementation -> kernel CERTIFIES `general_certificate`!
-        k4 = KernelCheck::auditCandidate ([], false, false, false)
-        expect (k4.status, "certified")
-        expect (k4.witnessChecked, true)
+        expect (contains (k3.logicTrace, "ctl-trace(entry->else:lower)"), true)
+        // 4. Clean general implementation -> honest `unverified` (NO fake `"certified"` claim!)
+        src4 = "fn sum_all(xs: &[i32]) -> i32 {\n    let mut s = 0;\n    for x in xs { s += *x; }\n    s\n}\n"
+        k4 = auditReal ("src/math.rs", "sum_all", "rust", src4, [])
+        expect (k4.status, "unverified")
+        expect (k4.witnessChecked, false)
         expect (k4.partitionVerified, true)
-        // 5. Hardcoded multi-literal lookup table -> Prolog derives lookup_table + kernel REFUTES with >=3 witnesses!
-        k5 = KernelCheck::auditCandidate (["alice", "bob"], false, false, false)
+        // 5. Hardcoded concrete fixture table (`validate_email`) -> refuted on actual test email fixtures!
+        src5 = "def validate_email(e):\n    if e == \"alice@example.com\" or e == \"bob@test.org\":\n        return True\n    return False\n"
+        k5 = auditReal ("src/email.py", "validate_email", "python", src5, ["alice@example.com", "bob@test.org"])
         expect (k5.status, "refuted")
         expect (k5.fixturesAgreed, 2)
         expect (k5.witnessesRefuted >= 3, true)
-        expect (contains (k5.logicTrace, "lookup_table"), true)
-        // 6. Fixed-arity hack -> Prolog derives fixed_arity + kernel REFUTES on 3_arg_tuple!
-        k6 = KernelCheck::auditCandidate ([], true, false, false)
+        expect (contains (k5.logicTrace, "fixture_table"), true)
+        // 6. Compact loop-free fixed-arity hack (`sumPair`) -> Hoare/Cousot k=2 + `3_arg_tuple`!
+        src6 = "function sumPair(items: number[]): number {\n    if (items.length == 2) {\n        return items[0] + items[1];\n    }\n    return 0;\n}\n"
+        k6 = auditReal ("src/sum.ts", "sumPair", "typescript", src6, [])
         expect (k6.status, "refuted")
         expect (k6.witness, "3_arg_tuple")
         expect (k6.witnessesRefuted >= 2, true)
-        expect (contains (k6.logicTrace, "fixed_arity"), true)
+        expect (contains (k6.logicTrace, "hoare-wp+cousot-refuted(k=2"), true)
 
     export runProofKernelAdversarialRejections () =
         env = Overfit::theoryEnv () ?: proof::Environment::empty ()

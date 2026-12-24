@@ -274,6 +274,24 @@ module FastIndex
     anyLitContains (lits, needle) =
         foldList (lits, false, \(hit, tl) => hit || contains (tl, needle))
 
+    (** Retain only candidate test indices whose language belongs to the same family as `codeLang`. *)
+    export filterSameFamily (idx : SearchIndex, candIds : List<int>, codeLang : string) =
+        filterList (candIds, \ti => testMatchesLangFamily (listGet (idx.testArr, ti), codeLang))
+
+    (** Return `[ti]` for the first test in `idx` matching `codeLang`'s family, or `[]` if none. *)
+    export firstSameFamilyIdx (idx : SearchIndex, codeLang : string) =
+        findSameFamilyLoop (idx.testArr, 0, listLength idx.testArr, codeLang)
+
+    findSameFamilyLoop (arr, i, n, codeLang) = match i >= n
+        true => []
+        false => match testMatchesLangFamily (listGet (arr, i), codeLang)
+            true => [i]
+            false => findSameFamilyLoop (arr, satAdd (i, 1), n, codeLang)
+
+    testMatchesLangFamily (maybeRec, codeLang) = match maybeRec
+        Error _ => false
+        Success rec => Classify::sameLanguageFamily (codeLang, rec.unit.language)
+
     // --- Sparse IDF weighting and scan-space preparation ---
 
     (** One Code record paired with its pre-extracted sparse IDF vector. *)

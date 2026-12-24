@@ -78,7 +78,7 @@ module DeslopLangs
                 forEachList (cleanControls, \c => expect (anyContains (syms, c), false))
                 // Every single flagged placeholder MUST be refuted live by Osprey's Proof Kernel!
                 forEachList (rep.findings, \f =>
-                    expect (contains (f.hypothesis, "Osprey Proof Kernel REFUTED generalization"), true))
+                    expect (contains (f.hypothesis, "Osprey Proof Kernel REFUTED extracted guard"), true))
         cleanupDir ws
 
     writeOspreyPair ws =

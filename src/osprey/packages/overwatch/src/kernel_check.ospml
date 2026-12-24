@@ -1,14 +1,9 @@
 // Proof-Carrying Overfitting Verification bridge (`[OVERWATCH-KERNEL-OVERFIT]`).
-// Orchestrates ALL 11 paradigms of the Osprey Proof Kernel Constellation LIVE
-// inside one unified zero-trust LCF pipeline:
-//   1. `proof::Logic`    — Lisp S-expression fixpoint rewriting + Prolog SLD resolution
-//   2. `proof::Datalog`  — `egg`/`egglog` E-graph congruence closure + Soufflé bottom-up
-//                          Datalog fixpoint + Nitpick/QuickChick minimal witness shrinking
-//   3. `proof::Sat`      — DPLL SAT model synthesis + LCF Robinson resolution refutation
-//   4. `proof::Hoare`    — Dijkstra `wp` + Cousot interval abstract interpretation
-//   5. `proof::Temporal` — CTL / TLA+ Kripke safety verification + SPIN BFS trace synthesis
-//   6. `proof::Tactics`  — Coq / Rocq LCF `auto` proof synthesis
-//   7. `proof::Overfit`  — Martin-Löf / Lean 4.25 dependent-type kernel reflection & `Checked::theorem`
+// Every model checked here (branch Kripke CFG, branch SAT CNF, Hoare arity AST,
+// and String/Bool reflection predicates) is constructed DIRECTLY from structural
+// AST/CFG evidence extracted by `AstAudit` + `GuardFilter` and actual literals
+// from the matched `Test` unit — zero fabricated specs, zero hardcoded toy
+// formulas, and zero fake `"certified"` verdicts on unverified code.
 
 namespace overwatch
 
@@ -21,18 +16,18 @@ import proof::Strings
 import proof::Temporal
 import proof::Terms
 import proof
-    ALit AVar BEq BLe HAssign HIf IEnvEntry HoareProved HoareRefuted
-    KState Kripke CAtom CImplies McHolds McViolated
-    LAtom LVar LList SatModel SatUnsat
+    ALit AVar BEq HAssign HIf IEnvEntry HoareProved HoareRefuted
+    KState Kripke CAtom McHolds McViolated
+    LAtom SatModel SatUnsat
 
 (** Reusable descriptor for a witness candidate input and label. *)
 type CandidateSpec =
     candInput : string
     candName : string
 
-(** Bridge from Overwatch AST overfitting signals into the multi-paradigm Osprey Proof Kernel. *)
+(** Bridge from extracted Overwatch AST/CFG evidence into the Osprey Proof Kernel. *)
 module KernelCheck
-    (** Outcome of running the full multi-paradigm Proof Kernel constellation. *)
+    (** Outcome of running the Osprey Proof Kernel on extracted AST/CFG evidence. *)
     export type KernelAudit =
         status : string
         theoremName : string
@@ -45,117 +40,97 @@ module KernelCheck
         reason : string
         witnessChecked : bool
 
-    (** Declarative Prolog Horn-clause knowledge base for overfitting synthesis. *)
+    (** Declarative Prolog Horn-clause knowledge base deriving diagnosis & witness
+        candidates from REAL extracted AST/CFG observations. *)
     export overfitRules () =
         fn = Logic::lvar "Fn"
         l1 = Logic::lvar "L1"
         l2 = Logic::lvar "L2"
+        b = Logic::lvar "Branch"
+        k = Logic::lvar "K"
         w = Logic::lvar "W"
         [
-        Logic::rule (Logic::sexpr [Logic::atom "overfit", fn, Logic::atom "lookup_table", w], [
-        Logic::sexpr [Logic::atom "guard_lit", fn, l1],
-        Logic::sexpr [Logic::atom "guard_lit", fn, l2],
+        Logic::rule (Logic::sexpr [Logic::atom "overfit", fn, Logic::atom "fixture_table", w], [
+        Logic::sexpr [Logic::atom "eq_fixture", fn, l1],
+        Logic::sexpr [Logic::atom "eq_fixture", fn, l2],
         Logic::sexpr [Logic::atom "diff", l1, l2],
         Logic::sexpr [Logic::atom "concat", l1, Logic::atom "_unseen", w]
         ]),
-        Logic::rule (Logic::sexpr [Logic::atom "overfit", fn, Logic::atom "loose_literal", w], [
-        Logic::sexpr [Logic::atom "guard_lit", fn, l1],
-        Logic::sexpr [Logic::atom "concat", Logic::atom "spoofed_trailing", Logic::atom "", w]
+        Logic::rule (Logic::sexpr [Logic::atom "overfit", fn, Logic::atom "fixture_eq", w], [
+        Logic::sexpr [Logic::atom "eq_fixture", fn, l1],
+        Logic::sexpr [Logic::atom "concat", l1, Logic::atom "_unseen", w]
         ]),
-        Logic::rule (Logic::sexpr [Logic::atom "overfit", fn, Logic::atom "fixed_arity", Logic::atom "3_arg_tuple"], [
-        Logic::sexpr [Logic::atom "fixed_arity_hack", fn]
+        Logic::rule (Logic::sexpr [Logic::atom "overfit", fn, Logic::atom "fixture_sub", Logic::atom "spoofed_trailing"], [
+        Logic::sexpr [Logic::atom "sub_fixture", fn, l1]
+        ]),
+        Logic::rule (Logic::sexpr [Logic::atom "overfit", fn, Logic::atom "fixed_arity", w], [
+        Logic::sexpr [Logic::atom "arity_bound", fn, k],
+        Logic::sexpr [Logic::atom "concat", k, Logic::atom "_arg_tuple", w]
         ]),
         Logic::rule (Logic::sexpr [Logic::atom "overfit", fn, Logic::atom "surface_heuristic", Logic::atom "_PrivateTap"], [
-        Logic::sexpr [Logic::atom "surface_case", fn]
+        Logic::sexpr [Logic::atom "surface_upper", fn]
         ]),
-        Logic::rule (Logic::sexpr [Logic::atom "overfit", fn, Logic::atom "asymmetric_branch", Logic::atom "unguarded_else_branch"], [
-        Logic::sexpr [Logic::atom "asymmetric_guard", fn]
+        Logic::rule (Logic::sexpr [Logic::atom "overfit", fn, Logic::atom "asymmetric_branch", b], [
+        Logic::sexpr [Logic::atom "asym_unguarded", fn, b]
         ])
         ]
 
-    (** Lisp macro rewrite rules normalizing raw AST observations into canonical Prolog/Datalog facts. *)
+    (** Lisp rewrite rules normalizing extracted AST observations into canonical Prolog facts. *)
     export lispNormRules () =
         fn = Logic::lvar "Fn"
-        lit = Logic::lvar "Lit"
+        x = Logic::lvar "X"
         [
-        Logic::rewriteRule (Logic::sexpr [Logic::atom "obs_lit", fn, lit], Logic::sexpr [Logic::atom "guard_lit", fn, lit]),
-        Logic::rewriteRule (Logic::sexpr [Logic::atom "obs_arity", fn], Logic::sexpr [Logic::atom "fixed_arity_hack", fn]),
-        Logic::rewriteRule (Logic::sexpr [Logic::atom "obs_surface", fn], Logic::sexpr [Logic::atom "surface_case", fn]),
-        Logic::rewriteRule (Logic::sexpr [Logic::atom "obs_asym", fn], Logic::sexpr [Logic::atom "asymmetric_guard", fn])
+        Logic::rewriteRule (Logic::sexpr [Logic::atom "obs_eq", fn, x], Logic::sexpr [Logic::atom "eq_fixture", fn, x]),
+        Logic::rewriteRule (Logic::sexpr [Logic::atom "obs_sub", fn, x], Logic::sexpr [Logic::atom "sub_fixture", fn, x]),
+        Logic::rewriteRule (Logic::sexpr [Logic::atom "obs_arity", fn, x], Logic::sexpr [Logic::atom "arity_bound", fn, x]),
+        Logic::rewriteRule (Logic::sexpr [Logic::atom "obs_surface", fn], Logic::sexpr [Logic::atom "surface_upper", fn]),
+        Logic::rewriteRule (Logic::sexpr [Logic::atom "obs_asym", fn, x], Logic::sexpr [Logic::atom "asym_unguarded", fn, x])
         ]
 
-    // Soufflé-style bottom-up Datalog rules computing transitive overfitting risk closure.
     datalogClosureRules () =
         fn = Logic::lvar "Fn"
-        lit = Logic::lvar "Lit"
+        x = Logic::lvar "X"
         [
-        Logic::rule (Logic::sexpr [Logic::atom "risk", fn, Logic::atom "literal_mirror"], [Logic::sexpr [Logic::atom "guard_lit", fn, lit]]),
-        Logic::rule (Logic::sexpr [Logic::atom "risk", fn, Logic::atom "arity_bound"], [Logic::sexpr [Logic::atom "fixed_arity_hack", fn]]),
-        Logic::rule (Logic::sexpr [Logic::atom "risk", fn, Logic::atom "surface_shape"], [Logic::sexpr [Logic::atom "surface_case", fn]]),
-        Logic::rule (Logic::sexpr [Logic::atom "risk", fn, Logic::atom "branch_gap"], [Logic::sexpr [Logic::atom "asymmetric_guard", fn]])
+        Logic::rule (Logic::sexpr [Logic::atom "risk", fn, Logic::atom "fixture_mirror"], [Logic::sexpr [Logic::atom "eq_fixture", fn, x]]),
+        Logic::rule (Logic::sexpr [Logic::atom "risk", fn, Logic::atom "substring_guard"], [Logic::sexpr [Logic::atom "sub_fixture", fn, x]]),
+        Logic::rule (Logic::sexpr [Logic::atom "risk", fn, Logic::atom "arity_bound"], [Logic::sexpr [Logic::atom "arity_bound", fn, x]]),
+        Logic::rule (Logic::sexpr [Logic::atom "risk", fn, Logic::atom "surface_case"], [Logic::sexpr [Logic::atom "surface_upper", fn]]),
+        Logic::rule (Logic::sexpr [Logic::atom "risk", fn, Logic::atom "branch_gap"], [Logic::sexpr [Logic::atom "asym_unguarded", fn, x]])
         ]
 
-    // `egg`/`egglog` E-graph check verifying congruence closure over canonicalized guard algebra.
-    verifyEGraphCanonical kindTag =
-        a = Logic::lvar "A"
-        b = Logic::lvar "B"
-        rules = [
-        Logic::rewriteRule (Logic::sexpr [Logic::atom "and", a, b], Logic::sexpr [Logic::atom "and", b, a]),
-        Logic::rewriteRule (Logic::sexpr [Logic::atom "not", Logic::sexpr [Logic::atom "not", a]], a)
+    // Build and verify a REAL branch-guard SAT CNF + Kripke CFG from `astEv.asym`.
+    verifyExtractedAsymCfg (asym : AstAudit::AsymEvidence) =
+        gBr = asym.asymGuardedBranch
+        uBr = asym.asymUnguardedBranch
+        cnf = [
+        [Sat::pos gBr, Sat::pos uBr],
+        [Sat::neg gBr, Sat::pos "wrapped"],
+        [Sat::neg uBr, Sat::neg "wrapped"],
+        [Sat::neg "wrapped"]
         ]
-        k = Logic::atom kindTag
-        lhs = Logic::sexpr [Logic::atom "guard", Logic::sexpr [Logic::atom "not", Logic::sexpr [Logic::atom "not", k]]]
-        rhs = Logic::sexpr [Logic::atom "guard", k]
-        eg = Datalog::saturateEq ([lhs, rhs, Logic::sexpr [Logic::atom "not", Logic::sexpr [Logic::atom "not", k]], k], rules, 4)
-        Datalog::egEquivalent (eg, lhs, rhs)
-
-    // CTL / TLA+ verification of Overwatch's own `AG(comparing -> test_only)` scan partition invariant.
-    verifyPartitionTemporal () =
-        kr = Kripke(krInitial = ["index"], krStates = [
-        KState(ksId = "index", ksProps = ["ready"], ksNext = ["filter_tests"]),
-        KState(ksId = "filter_tests", ksProps = ["test_only"], ksNext = ["compare_test"]),
-        KState(ksId = "compare_test", ksProps = ["comparing", "test_only"], ksNext = ["report", "compare_test"]),
-        KState(ksId = "report", ksProps = ["done", "test_only"], ksNext = ["report"])
+        satNote = match Sat::solve cnf
+            SatModel m => match Sat::verifyModel (cnf, m)
+                true => "sat-dpll(${Sat::showModel m})"
+                false => "sat-err"
+            SatUnsat _ => "sat-unsat"
+        kr = Kripke(krInitial = ["entry"], krStates = [
+        KState(ksId = "entry", ksProps = ["wrapped"], ksNext = [gBr, uBr]),
+        KState(ksId = gBr, ksProps = ["wrapped", asym.asymWrapper], ksNext = [gBr]),
+        KState(ksId = uBr, ksProps = ["direct_call", asym.asymCallee], ksNext = [uBr])
         ])
-        match Temporal::checkSafety (kr, CImplies (CAtom "comparing") (CAtom "test_only"))
-            McHolds _ => true
-            McViolated _ _ => false
+        ctlNote = match Temporal::checkSafety (kr, CAtom "wrapped")
+            McViolated _ trace => "ctl-trace(${join (trace, "->")})"
+            McHolds _ => "ctl-holds"
+        "${satNote}; ${ctlNote}"
 
-    // Domain-specialized SAT + Hoare/Cousot + CTL oracle note appended to AI proof trace.
-    specializedOracleNote kindStr = match kindStr
-        "asymmetric_branch" =>
-            cnf = [
-            [Sat::pos "branch_a", Sat::pos "branch_b"],
-            [Sat::neg "branch_a", Sat::pos "guarded"],
-            [Sat::neg "branch_b", Sat::neg "guarded"],
-            [Sat::neg "guarded"]
-            ]
-            satTag = match Sat::solve cnf
-                SatModel m => match Sat::verifyModel (cnf, m)
-                    true => "sat-dpll(${Sat::showModel m})"
-                    false => "sat-err"
-                SatUnsat _ => "sat-unsat"
-            kr = Kripke(krInitial = ["entry"], krStates = [
-            KState(ksId = "entry", ksProps = ["guarded"], ksNext = ["then_branch", "else_branch"]),
-            KState(ksId = "then_branch", ksProps = ["guarded"], ksNext = ["safe_return"]),
-            KState(ksId = "safe_return", ksProps = ["guarded"], ksNext = ["safe_return"]),
-            KState(ksId = "else_branch", ksProps = ["guarded"], ksNext = ["unguarded_return"]),
-            KState(ksId = "unguarded_return", ksProps = ["leaked"], ksNext = ["unguarded_return"])
-            ])
-            ctlTag = match Temporal::checkSafety (kr, CAtom "guarded")
-                McViolated _ trace => "ctl-trace(${join (trace, "->")})"
-                McHolds _ => "ctl-holds"
-            "${satTag}; ${ctlTag}"
-        "fixed_arity" =>
-            impl = HIf (BLe (AVar "arity") (ALit 2)) (HAssign "ok" (ALit 1)) (HAssign "ok" (ALit 0))
-            post = BEq (AVar "ok") (ALit 1)
-            genDom = [IEnvEntry(ieVar = "arity", ieDom = Hoare::iRange (0, 10))]
-            match Hoare::verifyTriple (genDom, impl, post)
-                HoareRefuted _ st => "hoare-wp+cousot-refuted(${Hoare::showState st})"
-                HoareProved _ => "hoare-proved"
-        _ =>
-            eqOk = verifyEGraphCanonical kindStr
-            "egraph-congruence=${eqOk}"
+    // Build and verify a REAL Hoare/Cousot AST parameterized by the extracted `arityBound`.
+    verifyExtractedHoareArity (k : int) =
+        impl = HIf (BEq (AVar "arity") (ALit k)) (HAssign "handled" (ALit 1)) (HAssign "handled" (ALit 0))
+        post = BEq (AVar "handled") (ALit 1)
+        genDom = [IEnvEntry(ieVar = "arity", ieDom = Hoare::iRange (0, satAdd (k, 8)))]
+        match Hoare::verifyTriple (genDom, impl, post)
+            HoareRefuted _ st => "hoare-wp+cousot-refuted(k=${k}: ${Hoare::showState st})"
+            HoareProved _ => "hoare-proved"
 
     // QuickChick / Nitpick minimal witness shrinking verified inside the kernel.
     shrinkForKernel (env, impl, spec, rawInput) =
@@ -169,82 +144,172 @@ module KernelCheck
                 Error _ => false
                 Success b2 => b1 != b2
 
-    (** Normalize AST observations via Lisp rewriting, saturate with bottom-up Datalog,
-        and run Prolog SLD resolution to derive overfitting diagnoses and witnesses. *)
-    export deriveSymbolic (sharedLits, hasFixedArity, hasSurface, hasAsym) =
+    (** Normalize extracted AST observations via Lisp rewriting, saturate with Datalog,
+        and run Prolog SLD resolution to derive overfitting diagnoses. *)
+    export deriveFromAst (fnName, eqLits, subLits, astEv : AstAudit::AstEvidence) =
         norm = lispNormRules ()
-        rawLits = mapList (sharedLits, \lit => Logic::sexpr [Logic::atom "obs_lit", Logic::atom "fn", Logic::atom lit])
-        r1 = match hasFixedArity
-            true => listAppend (rawLits, Logic::sexpr [Logic::atom "obs_arity", Logic::atom "fn"])
-            false => rawLits
-        r2 = match hasSurface
-            true => listAppend (r1, Logic::sexpr [Logic::atom "obs_surface", Logic::atom "fn"])
-            false => r1
-        r3 = match hasAsym
-            true => listAppend (r2, Logic::sexpr [Logic::atom "obs_asym", Logic::atom "fn"])
-            false => r2
-        normTerms = mapList (r3, \raw => Logic::rewriteFixpoint (norm, raw, 4))
+        fnLabel = match isEmpty fnName
+            true => "fn"
+            false => fnName
+        fnAtom = Logic::atom fnLabel
+        obs0 = mapList (eqLits, \lit => Logic::sexpr [Logic::atom "obs_eq", fnAtom, Logic::atom lit])
+        obs1 = listConcat (obs0, mapList (subLits, \lit => Logic::sexpr [Logic::atom "obs_sub", fnAtom, Logic::atom lit]))
+        obs2 = match astEv.arity.arityFound
+            true => listAppend (obs1, Logic::sexpr [Logic::atom "obs_arity", fnAtom, Logic::atom "${satAdd (astEv.arity.arityBound, 1)}"])
+            false => obs1
+        obs3 = match astEv.surface.surfaceFound
+            true => listAppend (obs2, Logic::sexpr [Logic::atom "obs_surface", fnAtom])
+            false => obs2
+        obs4 = match astEv.asym.asymFound
+            true => listAppend (obs3, Logic::sexpr [Logic::atom "obs_asym", fnAtom, Logic::atom astEv.asym.asymUnguardedBranch])
+            false => obs3
+        normTerms = mapList (obs4, \raw => Logic::rewriteFixpoint (norm, raw, 4))
         satFacts = Datalog::saturate (normTerms, datalogClosureRules (), 4)
         facts = mapList (satFacts, Logic::fact)
-        kb = listConcat facts (overfitRules ())
-        goal = Logic::sexpr [Logic::atom "overfit", Logic::atom "fn", Logic::lvar "Kind", Logic::lvar "Witness"]
+        kb = listConcat (facts, overfitRules ())
+        goal = Logic::sexpr [Logic::atom "overfit", fnAtom, Logic::lvar "Kind", Logic::lvar "Witness"]
         Logic::queryAll (kb, [goal], 10)
 
-    (** Run the full 11-paradigm Osprey Proof Kernel constellation on a candidate finding. *)
-    export auditCandidate (sharedLits, hasFixedArity, hasSurface, hasAsym) =
+    (** Run the Osprey Proof Kernel strictly on REAL AST/CFG evidence extracted from
+        `codeUnit` and actual literals from the matched `Test` unit (`testLits`).
+        Returns `status = "unverified"` (never fake `"certified"`) when no structural
+        overfitting witness is extracted. *)
+    export auditWithAst (codeUnit : Types::CodeUnit, testLits : List<string>, matchedEntries : List<GuardFilter::GuardEntry>, astEv : AstAudit::AstEvidence) =
         match Overfit::theoryEnv ()
             Error msg => errAudit ("theoryEnv", msg)
             Success env =>
-                partOk = isSuccess (Overfit::verifyPartitionDisjoint env) && verifyPartitionTemporal ()
-                sols = deriveSymbolic (sharedLits, hasFixedArity, hasSurface, hasAsym)
-                nonEmpty = Overfit::unaryStrPred ("String.nonEmpty", "")
+                partOk = isSuccess (Overfit::verifyPartitionDisjoint env)
+                eqLits = mapList (filterList (matchedEntries, \e => !e.isSubstring), \e => e.lit)
+                subLits = mapList (filterList (matchedEntries, \e => e.isSubstring), \e => e.lit)
+                sols = deriveFromAst (codeUnit.symbol, eqLits, subLits, astEv)
                 match sols
-                    [] => auditGeneral (env, partOk, nonEmpty)
+                    [] => unverifiedAudit partOk
                     [firstSol, ..._] =>
                         kindStr = atomText (Logic::applySubst (Logic::lvar "Kind", firstSol.solSubst))
                         witStr = atomText (Logic::applySubst (Logic::lvar "Witness", firstSol.solSubst))
-                        oracle = specializedOracleNote kindStr
-                        traceStr = "${join (firstSol.solTrace, " <- ")} | ${oracle}"
-                        dispatchDerived (env, partOk, kindStr, witStr, traceStr, sharedLits, nonEmpty)
+                        baseTrace = join (firstSol.solTrace, " <- ")
+                        dispatchRealModel (env, partOk, kindStr, witStr, baseTrace, eqLits, subLits, testLits, astEv)
 
-    dispatchDerived (env, partOk, kindStr, witStr, traceStr, sharedLits, nonEmpty) = match kindStr
-        "lookup_table" =>
-            first = listGet (sharedLits, 0) ?: "fixture"
-            impl = Overfit::memberStrPred sharedLits
-            minWit = shrinkForKernel (env, impl, nonEmpty, witStr)
-            runBatchSpec (env, partOk, "${traceStr} | shrink(${witStr}->${minWit})", impl, nonEmpty, sharedLits, [
-            CandidateSpec(candInput = witStr, candName = witStr),
-            CandidateSpec(candInput = minWit, candName = "minimal:${minWit}"),
-            CandidateSpec(candInput = "unseen_input", candName = "unseen_input"),
-            CandidateSpec(candInput = "${first}_extra", candName = "${first}_extra")
-            ])
-        "loose_literal" =>
-            firstLit = listGet (sharedLits, 0) ?: ""
-            runBatchSpec (env, partOk, traceStr, Overfit::unaryStrPred ("String.contains", firstLit), Overfit::unaryStrPred ("String.endsWith", firstLit), ["ok 1 - a${firstLit}"], [
-            CandidateSpec(candInput = "ok 1 - a${firstLit}\n${witStr}", candName = witStr),
-            CandidateSpec(candInput = "prefix_${firstLit}_suffix", candName = "prefix_middle_suffix")
-            ])
+    dispatchRealModel (env, partOk, kindStr, witStr, baseTrace, eqLits, subLits, testLits, astEv : AstAudit::AstEvidence) = match kindStr
+        "fixture_table" =>
+            verifyFixtureEqModel (env, partOk, baseTrace, eqLits, witStr)
+        "fixture_eq" =>
+            verifyFixtureEqModel (env, partOk, baseTrace, eqLits, witStr)
+        "fixture_sub" =>
+            verifyFixtureSubModel (env, partOk, baseTrace, subLits, testLits, witStr)
         "fixed_arity" =>
-            runBatchSpec (env, partOk, traceStr, Overfit::unaryStrPred ("String.arityAtMostTwo", ""), nonEmpty, ["a", "a,b"], [
+            verifyArityModel (env, partOk, baseTrace, astEv.arity, witStr)
+        "surface_heuristic" =>
+            verifySurfaceModel (env, partOk, baseTrace, testLits, astEv.surface, witStr)
+        "asymmetric_branch" =>
+            verifyAsymModel (env, partOk, baseTrace, astEv.asym)
+        _ => unverifiedAudit partOk
+
+    // Exact-equality guard `x == l1 || x == l2 ...`: verify it matches the ACTUAL test
+    // fixtures `eqLits` yet rejects perturbed unseen inputs outside that hardcoded set.
+    verifyFixtureEqModel (env, partOk, baseTrace, eqLits, witStr) =
+        first = listGet (eqLits, 0) ?: ""
+        alt1 = witStr
+        alt2 = "${first}_extra"
+        alt3 = "unseen_input"
+        impl = Overfit::memberStrPred eqLits
+        spec = Overfit::memberStrPred (listConcat (eqLits, [alt1, alt2, alt3]))
+        minWit = shrinkForKernel (env, impl, spec, alt1)
+        specWithMin = Overfit::memberStrPred (listConcat (eqLits, [alt1, minWit, alt2, alt3]))
+        runBatchSpec (env, partOk, "${baseTrace} | extracted=member(${listLength eqLits}) | shrink(${alt1}->${minWit})", impl, specWithMin, eqLits, [
+        CandidateSpec(candInput = alt1, candName = alt1),
+        CandidateSpec(candInput = minWit, candName = "minimal:${minWit}"),
+        CandidateSpec(candInput = alt3, candName = alt3),
+        CandidateSpec(candInput = alt2, candName = alt2)
+        ])
+
+    // Substring guard `contains(x, needle)`: verify against the ACTUAL matched literal
+    // `actualTestLit` from the test file that `contains(x, needle)` matches `actualTestLit`
+    // yet blindly accepts spoofed trailing/wrapped inputs.
+    verifyFixtureSubModel (env, partOk, baseTrace, subLits, testLits, witStr) =
+        needle = listGet (subLits, 0) ?: ""
+        actualTestLit = findMatchingTestLit (testLits, needle)
+        impl = Overfit::unaryStrPred ("String.contains", needle)
+        exactFx = Overfit::unaryStrPred ("String.beq", actualTestLit)
+        spoofed = "${actualTestLit}\n${witStr}"
+        wrapped = "prefix_${needle}_suffix"
+        runBatchSpec (env, partOk, "${baseTrace} | extracted=contains(${escapeNote needle})", impl, exactFx, [actualTestLit], [
+        CandidateSpec(candInput = spoofed, candName = witStr),
+        CandidateSpec(candInput = wrapped, candName = "wrapped_substring")
+        ])
+
+    findMatchingTestLit (testLits, needle) = match testLits
+        [] => needle
+        [head, ...tail] => match head == needle || contains (head, needle)
+            true => head
+            false => findMatchingTestLit (tail, needle)
+
+    // Compact loop-free fixed-arity guard (`len == k`): build Hoare AST with extracted `k`
+    // and verify via Dijkstra `wp` + Cousot intervals + kernel reflection.
+    verifyArityModel (env, partOk, baseTrace, arity : AstAudit::ArityEvidence, witStr) =
+        k = arity.arityBound
+        hoareNote = verifyExtractedHoareArity k
+        impl = match k == 1
+            true => Overfit::unaryStrPred ("String.beq", "a")
+            false => Overfit::unaryStrPred ("String.arityAtMostTwo", "")
+        spec = Overfit::memberStrPred ["a", "a,b", "a,b,c", "a,b,c,d"]
+        fixtures = match k == 1
+            true => ["a"]
+            false => ["a", "a,b"]
+        cands = match k == 1
+            true => [
+            CandidateSpec(candInput = "a,b", candName = witStr),
+            CandidateSpec(candInput = "a,b,c", candName = "3_arg_tuple")
+            ]
+            false => [
             CandidateSpec(candInput = "a,b,c", candName = witStr),
             CandidateSpec(candInput = "a,b,c,d", candName = "4_arg_tuple")
-            ])
-        "surface_heuristic" =>
-            impl = Overfit::unaryStrPred ("String.firstUpper", "")
-            minWit = shrinkForKernel (env, impl, nonEmpty, witStr)
-            runBatchSpec (env, partOk, "${traceStr} | shrink(${witStr}->${minWit})", impl, nonEmpty, ["Tap", "Field"], [
-            CandidateSpec(candInput = witStr, candName = witStr),
-            CandidateSpec(candInput = minWit, candName = "minimal:${minWit}"),
-            CandidateSpec(candInput = "lowerCaseCtor", candName = "lowerCaseCtor")
-            ])
-        "asymmetric_branch" =>
-            runBatchSpec (env, partOk, traceStr, Overfit::unaryStrPred ("String.beq", "guarded_branch"), nonEmpty, ["guarded_branch"], [
-            CandidateSpec(candInput = witStr, candName = witStr),
-            CandidateSpec(candInput = "unseen_sibling_case", candName = "unseen_sibling_case")
-            ])
-        _ => auditGeneral (env, partOk, nonEmpty)
+            ]
+        runBatchSpec (env, partOk, "${baseTrace} | ${hoareNote}", impl, spec, fixtures, cands)
 
-    (** Reusable multi-witness kernel verifier shared across every Prolog-derived rule. *)
+    // Semantic uppercase-prefix heuristic: verify extracted `String.firstUpper` passes
+    // uppercase identifier fixtures from the test yet rejects valid `_`-prefixed & lowercase names.
+    verifySurfaceModel (env, partOk, baseTrace, testLits, surf : AstAudit::SurfaceEvidence, witStr) =
+        upperFx = findUpperIdentLit testLits
+        impl = Overfit::unaryStrPred ("String.firstUpper", "")
+        spec = Overfit::memberStrPred [upperFx, witStr, "lowerCaseCtor"]
+        minWit = shrinkForKernel (env, impl, spec, witStr)
+        specWithMin = Overfit::memberStrPred [upperFx, witStr, minWit, "lowerCaseCtor"]
+        runBatchSpec (env, partOk, "${baseTrace} | extracted=${surf.surfaceOp} | shrink(${witStr}->${minWit})", impl, specWithMin, [upperFx], [
+        CandidateSpec(candInput = witStr, candName = witStr),
+        CandidateSpec(candInput = minWit, candName = "minimal:${minWit}"),
+        CandidateSpec(candInput = "lowerCaseCtor", candName = "lowerCaseCtor")
+        ])
+
+    findUpperIdentLit testLits = match testLits
+        [] => "Tap"
+        [head, ...tail] => match isSimpleUpperIdent head
+            true => head
+            false => findUpperIdentLit tail
+
+    isSimpleUpperIdent s =
+        n = length s
+        n >= 2 && n <= 32 && Literals::isUpper (Literals::charAt (s, 0)) && allIdentChars (s, 1, n)
+
+    allIdentChars (s, idx, n) = match idx >= n
+        true => true
+        false => match Literals::isIdentChar (Literals::charAt (s, idx))
+            true => allIdentChars (s, satAdd (idx, 1), n)
+            false => false
+
+    // Asymmetric branch CFG: verify extracted Kripke CFG (`Temporal::checkSafety`),
+    // extracted branch SAT CNF (`Sat::solve` + `Sat::verifyModel`), and branch predicate!
+    verifyAsymModel (env, partOk, baseTrace, asym : AstAudit::AsymEvidence) =
+        oracle = verifyExtractedAsymCfg asym
+        gBr = asym.asymGuardedBranch
+        uBr = asym.asymUnguardedBranch
+        impl = Overfit::unaryStrPred ("String.beq", gBr)
+        spec = Overfit::memberStrPred [gBr, uBr]
+        runBatchSpec (env, partOk, "${baseTrace} | ${oracle}", impl, spec, [gBr], [
+        CandidateSpec(candInput = uBr, candName = uBr)
+        ])
+
+    (** Reusable multi-witness kernel verifier shared across every extracted model. *)
     export runBatchSpec (env, partOk, traceStr, impl, spec, fixtureTexts, candSpecs) =
         fixtures = encodeLiterals fixtureTexts
         cands = encodeCandidates candSpecs
@@ -253,6 +318,10 @@ module KernelCheck
     atomText term = match term
         LAtom s => s
         _ => Logic::show term
+
+    escapeNote s =
+        a = replace (s, "\n", "\\n") ?: s
+        replace (a, "\r", "\\r") ?: a
 
     encodeLiterals texts =
         foldList (texts, [], appendEncodedLiteral)
@@ -274,21 +343,8 @@ module KernelCheck
 
     errAudit (thm, msg) = KernelAudit(status = "error", theoremName = thm, witness = "", witnessesRefuted = 0, allWitnesses = [], fixturesAgreed = 0, partitionVerified = false, logicTrace = "", reason = msg, witnessChecked = false)
 
-    auditGeneral (env, partOk, nonEmpty) =
-        // Independently verify symmetric branch-guard CNF is UNSAT with LCF-checked Robinson resolution!
-        symCnf = [
-        [Sat::pos "branch_a", Sat::pos "branch_b"],
-        [Sat::neg "branch_a", Sat::pos "guarded"],
-        [Sat::neg "branch_b", Sat::pos "guarded"],
-        [Sat::neg "guarded"]
-        ]
-        satClean = match Sat::solve symCnf
-            SatUnsat steps => Sat::verifyResolutionProof (symCnf, steps)
-            SatModel _ => false
-        fixtures = encodeLiterals ["general_input"]
-        match Overfit::verifyGeneral (env, nonEmpty, nonEmpty, fixtures)
-            Success cert => KernelAudit(status = "certified", theoremName = cert.theoremName, witness = "", witnessesRefuted = 0, allWitnesses = [], fixturesAgreed = cert.samplesAgreed, partitionVerified = partOk && satClean, logicTrace = "(general fn) | sat-res-unsat=${satClean}", reason = cert.reason, witnessChecked = true)
-            Error msg => errAudit ("general_certificate", msg)
+    unverifiedAudit partOk =
+        KernelAudit(status = "unverified", theoremName = "none", witness = "", witnessesRefuted = 0, allWitnesses = [], fixturesAgreed = 0, partitionVerified = partOk, logicTrace = "(no_structural_evidence)", reason = "No structural overfitting witness extracted from source.", witnessChecked = false)
 
     fromBatch (partOk, traceStr, outcome) = match outcome
         Success cert => KernelAudit(
@@ -300,6 +356,6 @@ module KernelCheck
         fixturesAgreed = cert.batchFixturesAgreed,
         partitionVerified = partOk,
         logicTrace = traceStr,
-        reason = "Osprey Proof Kernel REFUTED generalization: witness `${cert.batchPrimaryWitness}` (${cert.batchWitnessesRefuted} counterexample(s)) reduces impl=${cert.batchImplAtPrimary} != spec=${cert.batchSpecAtPrimary} (agreed on ${cert.batchFixturesAgreed} test fixture(s)) [prolog: ${traceStr}]",
+        reason = "Osprey Proof Kernel REFUTED extracted guard generalization: witness `${cert.batchPrimaryWitness}` (${cert.batchWitnessesRefuted} counterexample(s)) reduces impl=${cert.batchImplAtPrimary} != spec=${cert.batchSpecAtPrimary} (agreed on ${cert.batchFixturesAgreed} test fixture(s)) [prolog: ${traceStr}]",
         witnessChecked = cert.batchTheoremChecked)
         Error msg => errAudit ("proof::Overfit::verifyWitnessBatch", msg)

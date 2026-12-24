@@ -1,11 +1,11 @@
-// High-precision guard-literal filtering, algebraic-dispatcher discrimination,
+// High-precision guard-literal filtering, closed-set dispatcher discrimination,
 // placeholder-stub detection, and inline suppression ([OVERWATCH-SCAN],
 // [OVERWATCH-CI-GATE]).
 
 namespace overwatch
 
 (** Principled precision & recall filters separating real test-shaped
-    placeholders from legitimate enum/tag/protocol dispatchers. *)
+    fixture guards from legitimate enum/tag/protocol/CLI/IR dispatchers. *)
 module GuardFilter
     (** A pre-classified guard literal extracted once per `Code` unit. *)
     export type GuardEntry =
@@ -96,59 +96,60 @@ module GuardFilter
         of the `|Code| x |Test|` scoring loop). *)
     export prepareCodeGuards (codeUnit, codeLitDf) =
         lowSrc = toLowerCase codeUnit.source
+        lowLines = mapList (lines lowSrc, trim)
         discrimSwitch = isDiscriminatedTagSwitch lowSrc
-        rawEntries = foldList (codeUnit.literals, [], \(acc, lit) => classifyOneLit (acc, lowSrc, lit, discrimSwitch, codeLitDf))
-        filterAlgebraicDispatch (lowSrc, rawEntries)
+        isDelim = AstAudit::isDelimiterParser lowSrc
+        isClosed = AstAudit::isClosedSetDispatch codeUnit.source
+        hasDf = mapLength codeLitDf > 0
+        rawEntries = foldList (codeUnit.literals, [], \(acc, lit) => classifyOneLit (acc, lowLines, lit, discrimSwitch, isDelim, isClosed, codeLitDf, hasDf))
+        filterAlgebraicDispatch (lowSrc, isClosed, rawEntries)
 
-    classifyOneLit (acc, lowSrc, lit, discrimSwitch, codeLitDf) =
+    classifyOneLit (acc, lowLines, lit, discrimSwitch, isDelim, isClosed, codeLitDf, hasDf) =
         trimmed = trim lit
-        match length trimmed < 3 || contains (lit, "{}") || isStandardMimeType lit
+        match length trimmed < 3 || isNonFixtureDomainToken lit
             true => acc
             false =>
                 esc = escapeLite lit
-                isSub = matchesSubGuard (lowSrc, lit) || (esc != lit && matchesSubGuard (lowSrc, esc))
-                isEq = matchesEqGuard (lowSrc, lit) || (esc != lit && matchesEqGuard (lowSrc, esc))
+                isSub = !isDelim && (matchesSubGuardLines (lowLines, lit) || (esc != lit && matchesSubGuardLines (lowLines, esc)))
+                isEq = matchesEqGuardLines (lowLines, lit) || (esc != lit && matchesEqGuardLines (lowLines, esc))
                 fixture = isFixtureLiteral lit
+                df = match hasDf
+                    true => mapGet (codeLitDf, lit) ?: 1
+                    false => 1
                 match isSub
-                    true => match fixture || length trimmed >= 4
-                        true => listAppend (acc, GuardEntry(lit = lit, isSubstring = true, isFixture = fixture))
-                        false => acc
+                    true => maybeKeepSubGuard (acc, lit, fixture, df, hasDf)
                     false => match isEq
                         false => acc
-                        true => maybeKeepEqGuard (acc, lit, fixture, discrimSwitch, codeLitDf)
+                        true => maybeKeepEqGuard (acc, lit, fixture, discrimSwitch, isClosed, df, hasDf)
 
-    maybeKeepEqGuard (acc, lit, fixture, discrimSwitch, codeLitDf) = match isCliFlag lit
-        true => acc
-        false => match fixture
-            true => listAppend (acc, GuardEntry(lit = lit, isSubstring = false, isFixture = true))
-            false =>
-                df = mapGet (codeLitDf, lit) ?: 1
-                pureTag = isPureTagToken lit
-                ubiquitous = pureTag && (df >= 3 || (df >= 2 && length lit <= 8 && isAllLowerAlpha lit))
-                match (discrimSwitch && pureTag) || ubiquitous
-                    true => acc
-                    false => listAppend (acc, GuardEntry(lit = lit, isSubstring = false, isFixture = false))
+    maybeKeepSubGuard (acc, lit, fixture, df, hasDf) =
+        // Substring guards MUST target a concrete fixture (never generic codebase domain words,
+        // dict keys, or tokens shared across multiple production functions).
+        tooCommon = hasDf && df >= 2
+        match fixture && !tooCommon
+            true => listAppend (acc, GuardEntry(lit = lit, isSubstring = true, isFixture = true))
+            false => acc
 
-    filterAlgebraicDispatch (lowSrc, entries) =
-        tagEqs = filterList (entries, \e => !e.isSubstring && (!e.isFixture || isRpcMethodToken e.lit))
+    maybeKeepEqGuard (acc, lit, fixture, discrimSwitch, isClosed, df, hasDf) =
+        tooCommon = hasDf && df >= 2
+        match isClosed || tooCommon
+            true => acc
+            false => match fixture
+                true => listAppend (acc, GuardEntry(lit = lit, isSubstring = false, isFixture = true))
+                false =>
+                    pureTag = isPureTagToken lit
+                    match discrimSwitch && pureTag
+                        true => acc
+                        false => listAppend (acc, GuardEntry(lit = lit, isSubstring = false, isFixture = false))
+
+    filterAlgebraicDispatch (lowSrc, isClosed, entries) =
+        tagEqs = filterList (entries, \e => !e.isSubstring && !e.isFixture)
         nTags = listLength tagEqs
         hasDistinctHandlers = contains (lowSrc, "success(") || contains (lowSrc, "error(") || contains (lowSrc, "update(") || contains (lowSrc, "op (") || contains (lowSrc, "op(") || contains (lowSrc, "=> ") || contains (lowSrc, "elif ") || contains (lowSrc, "case ")
-        isAlgebraic = ((nTags >= 3 && hasDistinctHandlers) || (nTags >= 2 && (contains (lowSrc, "success(") || contains (lowSrc, "error(") || contains (lowSrc, "update(")))) && !isConstantBoolStub lowSrc
+        isAlgebraic = isClosed || (((nTags >= 3 && hasDistinctHandlers) || (nTags >= 2 && (contains (lowSrc, "success(") || contains (lowSrc, "error(") || contains (lowSrc, "update(")))) && !isConstantBoolStub lowSrc)
         match isAlgebraic
-            true => filterList (entries, \e => e.isSubstring || (e.isFixture && !isRpcMethodToken e.lit))
+            true => filterList (entries, \e => e.isSubstring || e.isFixture)
             false => entries
-
-    isRpcMethodToken lit =
-        contains (lit, "/") && !startsWith (lit, "/") && !endsWith (lit, "/") && !contains (lit, " ") && length lit <= 40 && allRpcChars (lit, 0, length lit)
-
-    allRpcChars (s, idx, n) = match idx >= n
-        true => true
-        false =>
-            ch = Literals::charAt (s, idx)
-            ok = Literals::isLower ch || Literals::isUpper ch || ch == "/" || ch == "_" || ch == "-" || ch == "."
-            match ok
-                true => allRpcChars (s, satAdd (idx, 1), n)
-                false => false
 
     isConstantBoolStub lowSrc =
         (contains (lowSrc, "return true") || contains (lowSrc, "=> true") || contains (lowSrc, "return \"gold\"") || contains (lowSrc, "=> \"gold\"")) && !contains (lowSrc, "error(") && !contains (lowSrc, "success(")
@@ -166,7 +167,9 @@ module GuardFilter
                 true => match matched
                     [only] => only.isSubstring || only.isFixture
                     _ => true
-                false => true
+                false => match listLength matched >= 2
+                    true => foldList (matched, false, \(hasFx, e) => hasFx || e.isFixture)
+                    false => true
             match keepMatched
                 true => mapList (matched, \e => e.lit)
                 false => []
@@ -183,37 +186,118 @@ module GuardFilter
     isDiscriminatedTagSwitch lowSrc =
         contains (lowSrc, ".kind") || contains (lowSrc, ".tag") || contains (lowSrc, ".op ==") || contains (lowSrc, ".op !=") || contains (lowSrc, ".op ===") || contains (lowSrc, ".command ==") || contains (lowSrc, ".command !=") || contains (lowSrc, "match kind") || contains (lowSrc, "match op") || contains (lowSrc, "match node") || contains (lowSrc, "match token") || contains (lowSrc, "match name")
 
-    isCliFlag lit =
-        !contains (lit, " ") && (startsWith (lit, "--") || (startsWith (lit, "-") && length lit <= 4 && length lit >= 2))
+    // --- Principled non-fixture domain/syntax exclusions (language-agnostic) ---
 
-    isStandardMimeType lit =
+    (** True when `lit` is clearly protocol, CLI, URL, HTML/CSS, LSP, IR, type,
+        template, or natural-language prose rather than a hardcoded test fixture. *)
+    export isNonFixtureDomainToken lit =
         low = toLowerCase lit
+        trimmed = trim lit
+        (isCliFlag lit || isStandardMimeType low || isUrlOrPathToken low || isFileExtension trimmed || isHexColor trimmed || isHtmlOrCssToken low || isRpcMethodToken lit || isCompilerOrArchToken low || isTemplateOrHeader lit || isPlainProseSentence (lit, trimmed))
+
+    isCliFlag lit =
+        !contains (lit, " ") && (startsWith (lit, "--") || (startsWith (lit, "-") && length lit <= 12 && length lit >= 2))
+
+    isStandardMimeType low =
         listContains (["application/json", "text/html", "text/plain", "text/css", "application/xml", "application/octet-stream", "application/x-www-form-urlencoded", "multipart/form-data", "+json", "+xml"], low)
 
-    (** True when `lit` looks like concrete test fixture data (digits, whitespace,
-        newline, email/path/key-value punctuation, or SCREAMING_SNAKE/fixture ID)
-        rather than an abstract enum/type/protocol tag. *)
-    export isFixtureLiteral lit = match isStandardMimeType lit
-        true => false
-        false => hasDigitOrFixturePunct (lit, 0, length lit) || isScreamingFixture lit
+    isUrlOrPathToken low =
+        listContains (["http:", "https:", "file:", "ws:", "wss:", "ftp:", "data:", "mailto:"], low) || ((startsWith (low, "/") || endsWith (low, "/")) && !hasDigitChar (low, 0, length low))
 
-    hasDigitOrFixturePunct (s, idx, n) = match idx >= n
+    isFileExtension trimmed =
+        startsWith (trimmed, ".") && length trimmed <= 10 && !contains (trimmed, " ")
+
+    isHexColor trimmed =
+        n = length trimmed
+        startsWith (trimmed, "#") && (n == 4 || n == 7 || n == 9) && allHexChars (trimmed, 1, n)
+
+    allHexChars (s, idx, n) = match idx >= n
+        true => true
+        false =>
+            ch = toLowerCase (Literals::charAt (s, idx))
+            ok = Literals::isDigit ch || contains ("abcdef", ch)
+            match ok
+                true => allHexChars (s, satAdd (idx, 1), n)
+                false => false
+
+    isHtmlOrCssToken low =
+        startsWith (low, "<") || startsWith (low, "rgba(") || startsWith (low, "rgb(") || contains (low, "http-equiv=") || startsWith (low, "max-image-preview:") || startsWith (low, "max-video-preview:") || startsWith (low, "```")
+
+    isRpcMethodToken lit =
+        startsWith (lit, "$/") || startsWith (lit, "textDocument/") || startsWith (lit, "workspace/") || startsWith (lit, "window/") || startsWith (lit, "telemetry/") || (contains (lit, "/") && !startsWith (lit, "/") && !endsWith (lit, "/") && !contains (lit, " ") && length lit <= 40 && allRpcChars (lit, 0, length lit))
+
+    allRpcChars (s, idx, n) = match idx >= n
+        true => true
+        false =>
+            ch = Literals::charAt (s, idx)
+            ok = Literals::isLower ch || Literals::isUpper ch || ch == "/" || ch == "_" || ch == "-" || ch == "."
+            match ok
+                true => allRpcChars (s, satAdd (idx, 1), n)
+                false => false
+
+    isCompilerOrArchToken low =
+        exactArch = listContains (["i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f16", "f32", "f64", "i8*", "i8**", "void", "ptr", "win32", "darwin", "linux", "msys2", "arm64", "x86_64", "amd64", "wasm32", "wasm64", "utf8", "utf-8", "ascii", "float32", "float64", "wasi_snapshot_preview1"], low)
+        irFrag = contains (low, "getelementptr") || contains (low, "musttail call") || contains (low, "select i1") || contains (low, "store i8*") || contains (low, "dense<") || contains (low, "llvm::") || startsWith (low, "@__") || startsWith (low, "@osprey_") || low == " noinline " || low == "call "
+        exactArch || irFrag
+
+    isTemplateOrHeader lit =
+        low = toLowerCase lit
+        tplStart = "$" + "{"
+        contains (lit, "{}") || contains (lit, tplStart) || contains (lit, "%s") || contains (lit, "%d") || contains (lit, "\r\n") || startsWith (low, "allow: ") || startsWith (low, "content-") || startsWith (low, "range: ")
+
+    isPlainProseSentence (lit, trimmed) =
+        contains (trimmed, " ") && !contains (lit, "\n") && !contains (lit, "=") && !contains (lit, "@") && !hasDigitChar (lit, 0, length lit)
+
+    // --- Concrete test-fixture shape recognition ---
+
+    (** True when `lit` has the shape of concrete test fixture data (alphanumeric
+        ID with letters + digits, email/CSV/multiline-trailer fixture, 3-segment
+        SCREAMING_SNAKE token, or explicit fixture/magic/secret token). *)
+    export isFixtureLiteral lit = match isNonFixtureDomainToken lit
+        true => false
+        false =>
+            n = length lit
+            hasLet = hasAlphaChar (lit, 0, n)
+            hasDig = hasDigitChar (lit, 0, n)
+            alnumId = n >= 6 && hasLet && hasDig
+            emailFx = contains (lit, "@") && contains (lit, ".") && hasLet
+            multilineTrailer = startsWith (lit, "\n") && contains (lit, "=") && n >= 6
+            csvFx = n >= 6 && contains (lit, ",") && !contains (lit, " ") && hasLet
+            scream3 = n >= 8 && countUnderscores (lit, 0, n, 0) >= 2 && allUpperOrUnderscoreOrDigit (lit, 0, n) && hasLet
+            low = toLowerCase lit
+            namedFx = (contains (low, "fixture") || contains (low, "magic_") || contains (low, "secret_")) && (contains (lit, "_") || contains (lit, "-"))
+            alnumId || emailFx || multilineTrailer || csvFx || scream3 || namedFx
+
+    hasAlphaChar (s, idx, n) = match idx >= n
         true => false
         false =>
             ch = Literals::charAt (s, idx)
-            hit = Literals::isDigit ch || ch == "\n" || ch == "\r" || ch == "\t" || ch == "@" || ch == "=" || ch == "#" || ch == "/" || ch == ":" || ch == ";" || ch == " "
-            match hit
+            match Literals::isLower ch || Literals::isUpper ch
                 true => true
-                false => hasDigitOrFixturePunct (s, satAdd (idx, 1), n)
+                false => hasAlphaChar (s, satAdd (idx, 1), n)
 
-    isScreamingFixture lit =
-        !isCliFlag lit && length lit >= 5 && (contains (lit, "_") || contains (lit, "-")) && hasUpperChar (lit, 0, length lit)
-
-    hasUpperChar (s, idx, n) = match idx >= n
+    hasDigitChar (s, idx, n) = match idx >= n
         true => false
-        false => match Literals::isUpper (Literals::charAt (s, idx))
+        false => match Literals::isDigit (Literals::charAt (s, idx))
             true => true
-            false => hasUpperChar (s, satAdd (idx, 1), n)
+            false => hasDigitChar (s, satAdd (idx, 1), n)
+
+    countUnderscores (s, idx, n, acc) = match idx >= n
+        true => acc
+        false =>
+            next = match Literals::charAt (s, idx) == "_"
+                true => satAdd (acc, 1)
+                false => acc
+            countUnderscores (s, satAdd (idx, 1), n, next)
+
+    allUpperOrUnderscoreOrDigit (s, idx, n) = match idx >= n
+        true => true
+        false =>
+            ch = Literals::charAt (s, idx)
+            ok = Literals::isUpper ch || Literals::isDigit ch || ch == "_"
+            match ok
+                true => allUpperOrUnderscoreOrDigit (s, satAdd (idx, 1), n)
+                false => false
 
     isPureTagToken lit =
         length lit <= 36 && allTagChars (lit, 0, length lit)
@@ -227,24 +311,34 @@ module GuardFilter
                 true => allTagChars (s, satAdd (idx, 1), n)
                 false => false
 
-    isAllLowerAlpha lit =
-        allLowerChars (lit, 0, length lit)
+    // --- Same-line substring & equality guard matching (zero cross-line false matches!) ---
 
-    allLowerChars (s, idx, n) = match idx >= n
-        true => true
-        false => match Literals::isLower (Literals::charAt (s, idx))
-            true => allLowerChars (s, satAdd (idx, 1), n)
-            false => false
-
-    matchesSubGuard (lowSrc, form) =
+    matchesSubGuardLines (lowLines, form) =
         q = "\"${toLowerCase form}\""
         sq = "'${toLowerCase form}'"
-        (contains (lowSrc, "contains(${q})") || contains (lowSrc, "contains(${sq})") || contains (lowSrc, "contains (${q}") || contains (lowSrc, "includes(${q})") || contains (lowSrc, "includes(${sq})") || contains (lowSrc, "equals(${q})") || (contains (lowSrc, "strstr(") && contains (lowSrc, ", ${q})")) || (contains (lowSrc, "strcmp(") && contains (lowSrc, ", ${q})")) || (contains (lowSrc, "strpos(") && contains (lowSrc, ", ${q})")) || (contains (lowSrc, "contains") && contains (lowSrc, ", ${q})")) || contains (lowSrc, "${q} in ") || contains (lowSrc, "${sq} in "))
+        anyLineMatches (lowLines, 0, listLength lowLines, \ln => lineMatchesSub (ln, q, sq))
 
-    matchesEqGuard (lowSrc, form) =
+    matchesEqGuardLines (lowLines, form) =
         q = "\"${toLowerCase form}\""
         sq = "'${toLowerCase form}'"
-        (contains (lowSrc, "== ${q}") || contains (lowSrc, "!= ${q}") || contains (lowSrc, "=== ${q}") || contains (lowSrc, "!== ${q}") || contains (lowSrc, "== ${sq}") || contains (lowSrc, "=== ${sq}") || contains (lowSrc, "case ${q}:") || contains (lowSrc, "${q} =>") || contains (lowSrc, "${q} ->"))
+        anyLineMatches (lowLines, 0, listLength lowLines, \ln => lineMatchesEq (ln, q, sq))
+
+    anyLineMatches (ls, idx, n, pred) = match idx >= n
+        true => false
+        false =>
+            ln = listGet (ls, idx) ?: ""
+            isComment = isEmpty ln || startsWith (ln, "//") || startsWith (ln, "#") || startsWith (ln, "/*") || startsWith (ln, "*")
+            match !isComment && pred ln
+                true => true
+                false => anyLineMatches (ls, satAdd (idx, 1), n, pred)
+
+    lineMatchesSub (ln, q, sq) =
+        directCall = contains (ln, "contains(${q})") || contains (ln, "contains(${sq})") || contains (ln, "contains (${q}") || contains (ln, "includes(${q})") || contains (ln, "includes(${sq})") || contains (ln, "${q} in ") || contains (ln, "${sq} in ")
+        twoArgCall = (contains (ln, "contains(") || contains (ln, "contains (") || contains (ln, "str_contains(") || contains (ln, "strstr(") || contains (ln, "strpos(")) && (contains (ln, ", ${q})") || contains (ln, ", ${sq})"))
+        directCall || twoArgCall
+
+    lineMatchesEq (ln, q, sq) =
+        (contains (ln, "== ${q}") || contains (ln, "!= ${q}") || contains (ln, "=== ${q}") || contains (ln, "!== ${q}") || contains (ln, "== ${sq}") || contains (ln, "=== ${sq}") || contains (ln, "equals(${q})") || contains (ln, "case ${q}:") || contains (ln, "${q} =>") || contains (ln, "${q} ->") || (contains (ln, "strcmp(") && contains (ln, ", ${q})")))
 
     escapeLite s =
         a = replace (s, "\n", "\\n") ?: s
