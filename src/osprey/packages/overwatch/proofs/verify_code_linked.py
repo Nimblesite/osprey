@@ -130,8 +130,8 @@ def gate_b_lean_proofs_and_axioms(work: Path) -> Path:
             if extra:
                 raise SystemExit(f"FAIL: forbidden custom axiom(s) {extra}: {line}")
 
-    if len(theorems) < 85:
-        raise SystemExit(f"FAIL: expected >= 85 verified theorems, found {len(theorems)}")
+    if len(theorems) < 94:
+        raise SystemExit(f"FAIL: expected >= 94 verified theorems, found {len(theorems)}")
     print(f"PASS [B/F]: {len(theorems)} Lean 4.25.0 theorems verified (0 sorryAx, 0 custom axioms; {axiom_free} completely axiom-free)")
     return olean_dir
 

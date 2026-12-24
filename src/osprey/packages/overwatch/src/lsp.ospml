@@ -1,6 +1,7 @@
 // Language Server Protocol (LSP) server over stdio ([OVERWATCH-LSP]).
 // Publishes incremental overfitting diagnostics with `relatedInformation`
-// jumping to top matching Test neighbors, plus hover, CodeLens, and CodeActions.
+// jumping to top matching Test neighbors, plus rich Hover, CodeLens,
+// all 3 CodeActions, and `workspace/executeCommand` handlers.
 
 namespace overwatch
 
@@ -44,10 +45,11 @@ module Lsp
 
     (** Convert a relative workspace path to a `file://` URI. *)
     export relPathToUri (root, relPath) =
-        full = Engine::joinPath (root, relPath)
-        match startsWith (full, "/")
-            true => "file://${full}"
-            false => "file:///${full}"
+        LspViews::relPathToUri (root, relPath)
+
+    (** Build a structured anti-overfit target brief for one flagged finding. *)
+    export buildAntiOverfitSummary (f : Types::Finding) =
+        LspViews::buildAntiOverfitSummary f
 
     (** Dispatch one decoded LSP JSON-RPC message body. *)
     export dispatchBody (sess, body) = match jsonDecode body
@@ -68,6 +70,7 @@ module Lsp
                 DispatchResult(session = next, outgoing = [rpcResult (idNode, JsonNull)], shouldExit = false)
             "exit" => DispatchResult(session = sess, outgoing = [], shouldExit = true)
             "textDocument/didOpen" => handleDidOpen (sess, params)
+            "textDocument/didClose" => handleDidClose (sess, params)
             "textDocument/didSave" => handleDidSave (sess, params)
             "textDocument/didChange" => handleDidChange (sess, params)
             "workspace/didChangeWatchedFiles" => handleWatchedFiles (sess)
@@ -105,7 +108,9 @@ module Lsp
         JsonMember "executeCommandProvider" (JsonObject [
         JsonMember "commands" (JsonArray [
         JsonString "overwatch.runJudge",
-        JsonString "overwatch.rescanFile"
+        JsonString "overwatch.rescanFile",
+        JsonString "overwatch.openNeighbor",
+        JsonString "overwatch.generateSummary"
         ])
         ])
         ]),
@@ -122,7 +127,16 @@ module Lsp
         url = jsonText (jsonField opts "embeddingUrl" ?: JsonNull) ?: ""
         keyEnv = jsonText (jsonField opts "apiKeyEnv" ?: JsonNull) ?: ""
         dims = jsonInt (jsonField opts "embeddingDims" ?: JsonNull) ?: 0
-        Types::applyModelSelection (c, prov, mod, url, keyEnv, dims)
+        c0 = Types::applyModelSelection (c, prov, mod, url, keyEnv, dims)
+        mode = jsonText (jsonField opts "analysisMode" ?: JsonNull) ?: c0.analysisMode
+        trig = jsonText (jsonField opts "lspTrigger" ?: JsonNull) ?: c0.lspTrigger
+        autoJ = match jsonField opts "lspAutoJudge"
+            Success (JsonBool b) => b
+            _ => c0.lspAutoJudge
+        lens = match jsonField opts "lspCodeLens"
+            Success (JsonBool b) => b
+            _ => c0.lspCodeLens
+        c0(analysisMode = mode, lspTrigger = trig, lspAutoJudge = autoJ, lspCodeLens = lens)
 
     handleDidOpen (sess, params) =
         td = jsonField params "textDocument" ?: JsonNull
@@ -134,6 +148,13 @@ module Lsp
             true => prevOpen
             false => listAppend (prevOpen, rel)
         refreshFile (Session(signals = SessionSignals::setOpenDocs (sess.signals, openNext)), rel, text)
+
+    handleDidClose (sess, params) =
+        td = jsonField params "textDocument" ?: JsonNull
+        uri = jsonText (jsonField td "uri" ?: JsonNull) ?: ""
+        rel = uriToRelPath (sess.signals.workspace.root, uri)
+        openNext = filterList (sess.signals.openDocs.openPaths, \p => p != rel)
+        DispatchResult(session = Session(signals = SessionSignals::setOpenDocs (sess.signals, openNext)), outgoing = [], shouldExit = false)
 
     handleDidSave (sess, params) =
         td = jsonField params "textDocument" ?: JsonNull
@@ -168,14 +189,30 @@ module Lsp
             Error _ => DispatchResult(session = sess, outgoing = [], shouldExit = false)
             Success nextStore =>
                 updatedSess = Session(signals = SessionSignals::setIndex (sess.signals, nextStore))
-                // If a Test file changed, re-score all open Code files; otherwise rescore this file.
-                match Classify::isTestPath (rel, cfg.testGlobs)
-                    true => rescoreOpenDocs updatedSess
+                hasTests = Classify::isTestPathWithOverrides (rel, cfg.testGlobs, cfg.codeGlobs) || fileHasTestUnits (nextStore.records, rel)
+                hasCodes = fileHasCodeUnits (nextStore.records, rel)
+                match hasTests
+                    true =>
+                        targets = openCodeTargets (updatedSess, rel, hasCodes)
+                        rescorePaths (updatedSess, targets)
                     false => rescorePaths (updatedSess, [rel])
+
+    fileHasTestUnits (records, rel) =
+        foldList (records, false, \(hit, r) => hit || (r.unit.path == rel && Types::isTest r.unit.kind))
+
+    fileHasCodeUnits (records, rel) =
+        foldList (records, false, \(hit, r) => hit || (r.unit.path == rel && Types::isCode r.unit.kind))
+
+    openCodeTargets (sess, rel, includeSelf) =
+        cfg = sess.signals.config.cfg
+        codeOpen = filterList (sess.signals.openDocs.openPaths, \p => !Classify::isTestPathWithOverrides (p, cfg.testGlobs, cfg.codeGlobs))
+        match includeSelf && !listContains (codeOpen, rel)
+            true => listAppend (codeOpen, rel)
+            false => codeOpen
 
     rescoreOpenDocs sess =
         cfg = sess.signals.config.cfg
-        codeOpen = filterList (sess.signals.openDocs.openPaths, \p => !Classify::isTestPath (p, cfg.testGlobs))
+        codeOpen = filterList (sess.signals.openDocs.openPaths, \p => !Classify::isTestPathWithOverrides (p, cfg.testGlobs, cfg.codeGlobs))
         rescorePaths (sess, codeOpen)
 
     rescorePaths (sess, paths) =
@@ -187,58 +224,18 @@ module Lsp
         findingsByPath : Map<string, List<Types::Finding>>
         notes : List<string>
 
+    // Apply cached verdicts (zero fresh paid calls unless `lspAutoJudge` is true).
     rescoreOnePath (acc, sess, rel) =
-        findings = Score::scanRecords (sess.signals.index.store.records, sess.signals.config.cfg, rel)
-        diagMsg = publishDiagnosticsNotification (sess.signals.workspace.root, rel, findings)
+        cfg = sess.signals.config.cfg
+        store = sess.signals.index.store
+        rawFindings = Score::scanRecords (store.records, cfg, rel)
+        findings = applyCachedOnly (rawFindings, store, cfg)
+        diagMsg = LspViews::publishDiagnosticsNotification (sess.signals.workspace.root, rel, findings)
         RescoreAcc(findingsByPath = mapSet (acc.findingsByPath, rel, findings), notes = listAppend (acc.notes, diagMsg))
 
-    publishDiagnosticsNotification (root, relPath, findings) =
-        uri = relPathToUri (root, relPath)
-        diags = mapList (findings, \f => findingToDiagnostic (root, f))
-        jsonEncode (JsonObject [
-        JsonMember "jsonrpc" (JsonString "2.0"),
-        JsonMember "method" (JsonString "textDocument/publishDiagnostics"),
-        JsonMember "params" (JsonObject [
-        JsonMember "uri" (JsonString uri),
-        JsonMember "diagnostics" (JsonArray diags)
-        ])
-        ]) ?: "{}"
-
-    findingToDiagnostic (root, f) =
-        line0 = satSub (f.code.startLine, 1)
-        codeTag = match f.severity
-            Types::OverfittedSev => "overwatch/overfitted"
-            Types::SuspectSev => "overwatch/suspect"
-            Types::NeedsReviewSev => "overwatch/needs-review"
-        sevNum = match f.severity
-            Types::NeedsReviewSev => 3
-            _ => 2
-        related = mapList (listTake (f.neighbors, 3), \n => neighborRelatedInfo (root, n))
-        JsonObject [
-        JsonMember "range" (lineRange (line0, line0)),
-        JsonMember "severity" (JsonInt sevNum),
-        JsonMember "code" (JsonString codeTag),
-        JsonMember "source" (JsonString "overwatch"),
-        JsonMember "message" (JsonString "Overwatch (${Report::round3 f.topScore}): ${f.hypothesis}"),
-        JsonMember "relatedInformation" (JsonArray related)
-        ]
-
-    neighborRelatedInfo (root, n) =
-        tStart = satSub (n.testStartLine, 1)
-        tEnd = satSub (n.testEndLine, 1)
-        JsonObject [
-        JsonMember "location" (JsonObject [
-        JsonMember "uri" (JsonString (relPathToUri (root, n.testPath))),
-        JsonMember "range" (lineRange (tStart, tEnd))
-        ]),
-        JsonMember "message" (JsonString "Mirrored test `${n.testSymbol}` (score=${Report::round3 n.score}, cosine=${Report::round3 n.cosine}, literalOverlap=${Report::round3 n.literalOverlap})")
-        ]
-
-    lineRange (startLine0, endLine0) =
-        JsonObject [
-        JsonMember "start" (JsonObject [JsonMember "line" (JsonInt startLine0), JsonMember "character" (JsonInt 0)]),
-        JsonMember "end" (JsonObject [JsonMember "line" (JsonInt endLine0), JsonMember "character" (JsonInt 120)])
-        ]
+    applyCachedOnly (findings, store, cfg) =
+        cachedCfg = cfg(judgeMode = "always", maxPairsPerRun = 0)
+        (Judge::evaluateWith (findings, store, cachedCfg, \_ => Error(message = "cache-only"))).findings
 
     handleHover (sess, idNode, params) =
         td = jsonField params "textDocument" ?: JsonNull
@@ -250,14 +247,12 @@ module Lsp
         hit = filterList (findings, \f => line1 >= f.code.startLine && line1 <= f.code.endLine)
         res = match hit
             [] => JsonNull
-            [f, ..._] =>
-                md = "**Overwatch (${Types::severityLabel f.severity})** — score `${Report::round3 f.topScore}` (cosine `${Report::round3 f.topCosine}`, literal overlap `${Report::round3 f.topLiteralOverlap}`)\n\n${f.hypothesis}"
-                JsonObject [
-                JsonMember "contents" (JsonObject [
-                JsonMember "kind" (JsonString "markdown"),
-                JsonMember "value" (JsonString md)
-                ])
-                ]
+            [f, ..._] => JsonObject [
+            JsonMember "contents" (JsonObject [
+            JsonMember "kind" (JsonString "markdown"),
+            JsonMember "value" (JsonString (LspViews::renderHoverMarkdown f))
+            ])
+            ]
         DispatchResult(session = sess, outgoing = [rpcResult (idNode, res)], shouldExit = false)
 
     handleCodeLens (sess, idNode, params) =
@@ -267,41 +262,16 @@ module Lsp
         findings = match sess.signals.config.cfg.lspCodeLens
             true => mapGet (sess.signals.findings.findingsByPath, rel) ?: []
             false => []
-        lenses = mapList (findings, \f => findingToLens (uri, f))
+        lenses = foldList (findings, [], \(acc, f) => listConcat (acc, LspViews::lensesForFinding (uri, f)))
         DispatchResult(session = sess, outgoing = [rpcResult (idNode, JsonArray lenses)], shouldExit = false)
-
-    findingToLens (uri, f) =
-        line0 = satSub (f.code.startLine, 1)
-        bestSym = match f.neighbors
-            [first, ..._] => first.testSymbol
-            [] => "none"
-        JsonObject [
-        JsonMember "range" (lineRange (line0, line0)),
-        JsonMember "command" (JsonObject [
-        JsonMember "title" (JsonString "Overwatch: ${Report::round3 f.topScore} match with ${bestSym} (${Types::severityLabel f.severity})"),
-        JsonMember "command" (JsonString "overwatch.runJudge"),
-        JsonMember "arguments" (JsonArray [JsonString uri, JsonString f.code.symbol])
-        ])
-        ]
 
     handleCodeAction (sess, idNode, params) =
         td = jsonField params "textDocument" ?: JsonNull
         uri = jsonText (jsonField td "uri" ?: JsonNull) ?: ""
         rel = uriToRelPath (sess.signals.workspace.root, uri)
         findings = mapGet (sess.signals.findings.findingsByPath, rel) ?: []
-        actions = match findings
-            [] => []
-            [f, ..._] => [
-            JsonObject [
-            JsonMember "title" (JsonString "Run Overwatch LLM Judge on `${f.code.symbol}`"),
-            JsonMember "kind" (JsonString "quickfix"),
-            JsonMember "command" (JsonObject [
-            JsonMember "title" (JsonString "Run Overwatch LLM Judge"),
-            JsonMember "command" (JsonString "overwatch.runJudge"),
-            JsonMember "arguments" (JsonArray [JsonString uri, JsonString f.code.symbol])
-            ])
-            ]
-            ]
+        picked = LspViews::pickCodeActionFindings (findings, jsonField params "range" ?: JsonNull)
+        actions = foldList (picked, [], \(acc, f) => listConcat (acc, LspViews::actionsForFinding (uri, f)))
         DispatchResult(session = sess, outgoing = [rpcResult (idNode, JsonArray actions)], shouldExit = false)
 
     handleExecuteCommand (sess, idNode, params) =
@@ -310,13 +280,84 @@ module Lsp
             Success (JsonArray items) => items
             _ => []
         uri = jsonText (listGet (args, 0) ?: JsonNull) ?: ""
+        sym = jsonText (listGet (args, 1) ?: JsonNull) ?: ""
         rel = uriToRelPath (sess.signals.workspace.root, uri)
         match cmd
             "overwatch.rescanFile" =>
                 text = readFile (Engine::joinPath (sess.signals.workspace.root, rel)) ?: ""
                 refreshed = refreshFile (sess, rel, text)
                 DispatchResult(session = refreshed.session, outgoing = listConcat ([rpcResult (idNode, JsonBool true)], refreshed.outgoing), shouldExit = false)
+            "overwatch.runJudge" => executeRunJudge (sess, idNode, rel, sym)
+            "overwatch.openNeighbor" => executeOpenNeighbor (sess, idNode, rel, sym)
+            "overwatch.generateSummary" => executeGenerateSummary (sess, idNode, rel, sym)
             _ => DispatchResult(session = sess, outgoing = [rpcResult (idNode, JsonNull)], shouldExit = false)
+
+    findTargetFinding (sess, rel, sym) =
+        findings = mapGet (sess.signals.findings.findingsByPath, rel) ?: []
+        match isEmpty sym
+            true => listGet (findings, 0)
+            false => match filterList (findings, \f => f.code.symbol == sym)
+                [hit, ..._] => Success(value = hit)
+                [] => listGet (findings, 0)
+
+    replaceFinding (prev : Types::Finding, updated : Types::Finding) = match prev.code.id == updated.code.id
+        true => updated
+        false => prev
+
+    executeRunJudge (sess, idNode, rel, sym) = match findTargetFinding (sess, rel, sym)
+        Error _ => DispatchResult(session = sess, outgoing = [rpcResult (idNode, JsonNull)], shouldExit = false)
+        Success target =>
+            store = sess.signals.index.store
+            cfg = sess.signals.config.cfg(judgeMode = "always")
+            judged = Judge::evaluate ([target], store, cfg)
+            nextStore = store(verdicts = judged.verdicts)
+            _ = match judged.freshCalls > 0
+                true => Index::saveStore (Engine::joinPath (sess.signals.workspace.root, cfg.indexPath), nextStore) ?: ""
+                false => ""
+            updatedTarget = listGet (judged.findings, 0) ?: target
+            prevList = mapGet (sess.signals.findings.findingsByPath, rel) ?: []
+            nextList = mapList (prevList, \f => replaceFinding (f, updatedTarget))
+            nextMap = mapSet (sess.signals.findings.findingsByPath, rel, nextList)
+            s1 = SessionSignals::setIndex (sess.signals, nextStore)
+            s2 = SessionSignals::setFindings (s1, nextMap)
+            payload = JsonObject [
+            JsonMember "symbol" (JsonString updatedTarget.code.symbol),
+            JsonMember "verdict" (Report::verdictToJson updatedTarget.verdict),
+            JsonMember "cached" (JsonBool (judged.cachedCalls > 0)),
+            JsonMember "freshCalls" (JsonInt judged.freshCalls)
+            ]
+            diagMsg = LspViews::publishDiagnosticsNotification (sess.signals.workspace.root, rel, nextList)
+            DispatchResult(session = Session(signals = s2), outgoing = [rpcResult (idNode, payload), diagMsg], shouldExit = false)
+
+    executeOpenNeighbor (sess, idNode, rel, sym) = match findTargetFinding (sess, rel, sym)
+        Error _ => DispatchResult(session = sess, outgoing = [rpcResult (idNode, JsonNull)], shouldExit = false)
+        Success target => match target.neighbors
+            [] => DispatchResult(session = sess, outgoing = [rpcResult (idNode, JsonNull)], shouldExit = false)
+            [best, ..._] =>
+                tUri = relPathToUri (sess.signals.workspace.root, best.testPath)
+                tStart = satSub (best.testStartLine, 1)
+                tEnd = satSub (best.testEndLine, 1)
+                payload = JsonObject [
+                JsonMember "uri" (JsonString tUri),
+                JsonMember "range" (LspViews::lineRange (tStart, tEnd)),
+                JsonMember "testPath" (JsonString best.testPath),
+                JsonMember "testSymbol" (JsonString best.testSymbol),
+                JsonMember "testStartLine" (JsonInt best.testStartLine),
+                JsonMember "testEndLine" (JsonInt best.testEndLine),
+                JsonMember "score" (JsonFloat best.score)
+                ]
+                DispatchResult(session = sess, outgoing = [rpcResult (idNode, payload)], shouldExit = false)
+
+    executeGenerateSummary (sess, idNode, rel, sym) = match findTargetFinding (sess, rel, sym)
+        Error _ => DispatchResult(session = sess, outgoing = [rpcResult (idNode, JsonNull)], shouldExit = false)
+        Success target =>
+            summary = buildAntiOverfitSummary target
+            payload = JsonObject [
+            JsonMember "symbol" (JsonString target.code.symbol),
+            JsonMember "path" (JsonString target.code.path),
+            JsonMember "summary" (JsonString summary)
+            ]
+            DispatchResult(session = sess, outgoing = [rpcResult (idNode, payload)], shouldExit = false)
 
     rpcResult (idNode, result) =
         jsonEncode (JsonObject [

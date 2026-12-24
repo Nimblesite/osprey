@@ -1,0 +1,180 @@
+// Full `.overwatch.toml` configuration parser and validator ([OVERWATCH-CLI], §2.4).
+// Supports [embedding], [scan], [judge], [classify] (including string arrays for
+// test_globs, code_globs, ignore_globs), [mcp], and [lsp].
+
+namespace overwatch
+
+(** `.overwatch.toml` loader, TOML array parser, and config validation. *)
+module Config
+    joinPath (base, rel) = match isEmpty base || base == "."
+        true => rel
+        false => match endsWith (base, "/")
+            true => "${base}${rel}"
+            false => "${base}/${rel}"
+
+    (** Load `.overwatch.toml` under `root` (or explicit `configPath`).
+        Returns `Error` if an explicitly requested `configPath` does not exist
+        or if parsed config values violate allowed enums. *)
+    export loadConfig (root, configPath) =
+        explicit = !isEmpty configPath
+        target = match explicit
+            true => configPath
+            false => joinPath (root, ".overwatch.toml")
+        base = Types::defaultConfig ()
+        match pathKind target
+            Success "file" => match readFile target
+                Success text =>
+                    parsed = Types::resolveEmbeddingDefaults (parseTomlConfig (text, base))
+                    validateConfig parsed
+                Error msg => Error(message = "could not read config ${target}: ${msg}")
+            _ => match explicit
+                true => Error(message = "config file not found: ${target}")
+                false => Success(value = base)
+
+    (** Validate enum and numeric invariants on an effective `Types::Config`. *)
+    export validateConfig (c : Types::Config) =
+        match !isValidAnalysisMode c.analysisMode
+            true => Error(message = "invalid analysis mode `${c.analysisMode}` (expected both | kernel | embeddings)")
+            false => match !isValidProvider c.embeddingProvider
+                true => Error(message = "invalid embedding provider `${c.embeddingProvider}` (expected local | ollama | openai-compat | gemini)")
+                false => match !isValidJudgeMode c.judgeMode
+                    true => Error(message = "invalid judge mode `${c.judgeMode}` (expected off | auto | always)")
+                    false => match !isValidJudgeMode c.mcpDefaultJudge
+                        true => Error(message = "invalid mcp.default_judge `${c.mcpDefaultJudge}` (expected off | auto | always)")
+                        false => match !isValidLspTrigger c.lspTrigger
+                            true => Error(message = "invalid lsp.trigger `${c.lspTrigger}` (expected on_save | on_change)")
+                            false => match c.topK < 1
+                                true => Error(message = "invalid top_k `${c.topK}` (must be >= 1)")
+                                false => match c.minLines < 1
+                                    true => Error(message = "invalid min_lines `${c.minLines}` (must be >= 1)")
+                                    false => Success(value = c)
+
+    isValidAnalysisMode m = m == "both" || m == "kernel" || m == "embeddings"
+    isValidProvider p = p == "local" || p == "ollama" || p == "openai-compat" || p == "gemini"
+    isValidJudgeMode m = m == "off" || m == "auto" || m == "always"
+    isValidLspTrigger t = t == "on_save" || t == "on_change"
+
+    (** Validate a CLI `--fail-on` policy string. *)
+    export validateFailOn policy =
+        match policy == "none" || policy == "overfitted" || policy == "suspect" || policy == "review"
+            true => Success(value = policy)
+            false => Error(message = "invalid --fail-on policy `${policy}` (expected none | overfitted | suspect | review)")
+
+    type TomlAcc =
+        section : string
+        pendingKey : string
+        pendingBuf : string
+        cfg : Types::Config
+
+    (** Parse `.overwatch.toml` text layered on top of `base`. *)
+    export parseTomlConfig (text, base) =
+        done = foldList (lines text, TomlAcc(section = "", pendingKey = "", pendingBuf = "", cfg = base), \(acc, raw) => stepTomlLine (acc, trim raw))
+        done.cfg
+
+    stepTomlLine (acc : TomlAcc, line) =
+        match !isEmpty acc.pendingKey
+            true => continueArray (acc, line)
+            false => match isEmpty line || startsWith (line, "#")
+                true => acc
+                false => match startsWith (line, "[") && endsWith (line, "]")
+                    true => TomlAcc(section = trim (substring (line, 1, satSub (length line, 1)) ?: ""), pendingKey = "", pendingBuf = "", cfg = acc.cfg)
+                    false => match indexOf (line, "=")
+                        Error _ => acc
+                        Success eq =>
+                            key = trim (take (line, eq))
+                            rawVal = stripInlineComment (trim (drop (line, satAdd (eq, 1))))
+                            match startsWith (rawVal, "[") && !contains (rawVal, "]")
+                                true => TomlAcc(section = acc.section, pendingKey = key, pendingBuf = rawVal, cfg = acc.cfg)
+                                false => TomlAcc(section = acc.section, pendingKey = "", pendingBuf = "", cfg = applyTomlKey (acc.cfg, acc.section, key, rawVal))
+
+    continueArray (acc : TomlAcc, line) =
+        cleaned = stripInlineComment line
+        combined = "${acc.pendingBuf} ${cleaned}"
+        match contains (cleaned, "]")
+            true => TomlAcc(section = acc.section, pendingKey = "", pendingBuf = "", cfg = applyTomlKey (acc.cfg, acc.section, acc.pendingKey, combined))
+            false => TomlAcc(section = acc.section, pendingKey = acc.pendingKey, pendingBuf = combined, cfg = acc.cfg)
+
+    stripInlineComment v =
+        scanUnquotedHash (v, 0, length v, false)
+
+    scanUnquotedHash (s, idx, n, inQ) = match idx >= n
+        true => trim s
+        false =>
+            ch = Literals::charAt (s, idx)
+            match ch == "\\" && inQ
+                true => scanUnquotedHash (s, satAdd (idx, 2), n, inQ)
+                false => match ch == "\""
+                    true => scanUnquotedHash (s, satAdd (idx, 1), n, !inQ)
+                    false => match ch == "#" && !inQ
+                        true => trim (take (s, idx))
+                        false => scanUnquotedHash (s, satAdd (idx, 1), n, inQ)
+
+    unquote v =
+        t = trim v
+        match (startsWith (t, "\"") && endsWith (t, "\"") || startsWith (t, "'") && endsWith (t, "'")) && length t >= 2
+            true => substring (t, 1, satSub (length t, 1)) ?: t
+            false => t
+
+    (** Parse a TOML array of strings `["a", "b"]` into `List<string>`. *)
+    export parseStringArray raw =
+        trimmed = trim raw
+        match jsonDecode trimmed
+            Success (JsonArray items) => filterList (mapList (items, \x => jsonText x ?: ""), \s => !isEmpty s)
+            _ => parseQuotedItems (trimmed, 0, length trimmed, [])
+
+    parseQuotedItems (s, idx, n, acc) = match idx >= n
+        true => acc
+        false =>
+            ch = Literals::charAt (s, idx)
+            match ch == "\"" || ch == "'"
+                true =>
+                    res = readQuotedItem (s, satAdd (idx, 1), n, ch, "")
+                    nextAcc = match isEmpty res.qText
+                        true => acc
+                        false => listAppend (acc, res.qText)
+                    parseQuotedItems (s, res.qNext, n, nextAcc)
+                false => parseQuotedItems (s, satAdd (idx, 1), n, acc)
+
+    type QuotedRead =
+        qText : string
+        qNext : int
+
+    readQuotedItem (s, idx, n, quote, acc) = match idx >= n
+        true => QuotedRead(qText = acc, qNext = n)
+        false =>
+            ch = Literals::charAt (s, idx)
+            match ch == "\\" && satAdd (idx, 1) < n
+                true => readQuotedItem (s, satAdd (idx, 2), n, quote, "${acc}${Literals::charAt (s, satAdd (idx, 1))}")
+                false => match ch == quote
+                    true => QuotedRead(qText = acc, qNext = satAdd (idx, 1))
+                    false => readQuotedItem (s, satAdd (idx, 1), n, quote, "${acc}${ch}")
+
+    applyTomlKey (c : Types::Config, sec, key, val) =
+        full = "${sec}.${key}"
+        match full
+            "embedding.provider" => c(embeddingProvider = unquote val)
+            "embedding.model" => c(embeddingModel = unquote val)
+            "embedding.url" => c(embeddingUrl = unquote val)
+            "embedding.api_key_env" => c(embeddingApiKeyEnv = unquote val)
+            "embedding.dims" => c(embeddingDims = parseInt val ?: c.embeddingDims)
+            "scan.mode" => c(analysisMode = unquote val)
+            "scan.top_k" => c(topK = parseInt val ?: c.topK)
+            "scan.high_threshold" => c(highThreshold = parseFloat val ?: c.highThreshold)
+            "scan.review_threshold" => c(reviewThreshold = parseFloat val ?: c.reviewThreshold)
+            "scan.literal_weight" => c(literalWeight = parseFloat val ?: c.literalWeight)
+            "scan.min_lines" => c(minLines = parseInt val ?: c.minLines)
+            "judge.mode" => c(judgeMode = unquote val)
+            "judge.provider" => c(judgeProvider = unquote val)
+            "judge.model" => c(judgeModel = unquote val)
+            "judge.url" => c(judgeUrl = unquote val)
+            "judge.max_pairs_per_run" => c(maxPairsPerRun = parseInt val ?: c.maxPairsPerRun)
+            "classify.test_globs" => c(testGlobs = parseStringArray val)
+            "classify.code_globs" => c(codeGlobs = parseStringArray val)
+            "classify.ignore_globs" => c(ignoreGlobs = parseStringArray val)
+            "mcp.default_judge" => c(mcpDefaultJudge = unquote val)
+            "mcp.max_findings" => c(mcpMaxFindings = parseInt val ?: c.mcpMaxFindings)
+            "lsp.trigger" => c(lspTrigger = unquote val)
+            "lsp.debounce_ms" => c(lspDebounceMs = parseInt val ?: c.lspDebounceMs)
+            "lsp.auto_judge" => c(lspAutoJudge = val == "true")
+            "lsp.code_lens" => c(lspCodeLens = val == "true")
+            _ => c

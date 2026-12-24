@@ -1,0 +1,178 @@
+// LSP diagnostic, Hover Markdown, CodeLens, CodeAction (including WorkspaceEdit
+// inline suppression), and anti-overfit target summary builders ([OVERWATCH-LSP]).
+
+namespace overwatch
+
+(** Pure JSON/Markdown builders for Overwatch LSP editor capabilities. *)
+module LspViews
+    (** Convert a relative workspace path to a `file://` URI. *)
+    export relPathToUri (root, relPath) =
+        full = Engine::joinPath (root, relPath)
+        match startsWith (full, "/")
+            true => "file://${full}"
+            false => "file:///${full}"
+
+    (** Build a 0-indexed LSP single/multi-line `Range`. *)
+    export lineRange (startLine0, endLine0) =
+        JsonObject [
+        JsonMember "start" (JsonObject [JsonMember "line" (JsonInt startLine0), JsonMember "character" (JsonInt 0)]),
+        JsonMember "end" (JsonObject [JsonMember "line" (JsonInt endLine0), JsonMember "character" (JsonInt 120)])
+        ]
+
+    (** Build a `textDocument/publishDiagnostics` JSON-RPC notification payload. *)
+    export publishDiagnosticsNotification (root, relPath, findings) =
+        uri = relPathToUri (root, relPath)
+        diags = mapList (findings, \f => findingToDiagnostic (root, f))
+        jsonEncode (JsonObject [
+        JsonMember "jsonrpc" (JsonString "2.0"),
+        JsonMember "method" (JsonString "textDocument/publishDiagnostics"),
+        JsonMember "params" (JsonObject [
+        JsonMember "uri" (JsonString uri),
+        JsonMember "diagnostics" (JsonArray diags)
+        ])
+        ]) ?: "{}"
+
+    findingToDiagnostic (root, f) =
+        line0 = satSub (f.code.startLine, 1)
+        codeTag = match f.severity
+            Types::OverfittedSev => "overwatch/overfitted"
+            Types::SuspectSev => "overwatch/suspect"
+            Types::NeedsReviewSev => "overwatch/needs-review"
+        sevNum = match f.severity
+            Types::NeedsReviewSev => 3
+            _ => 2
+        related = mapList (listTake (f.neighbors, 3), \n => neighborRelatedInfo (root, n))
+        JsonObject [
+        JsonMember "range" (lineRange (line0, line0)),
+        JsonMember "severity" (JsonInt sevNum),
+        JsonMember "code" (JsonString codeTag),
+        JsonMember "source" (JsonString "overwatch"),
+        JsonMember "message" (JsonString "Overwatch (${Report::round3 f.topScore}): ${f.hypothesis}"),
+        JsonMember "relatedInformation" (JsonArray related)
+        ]
+
+    neighborRelatedInfo (root, n) =
+        tStart = satSub (n.testStartLine, 1)
+        tEnd = satSub (n.testEndLine, 1)
+        JsonObject [
+        JsonMember "location" (JsonObject [
+        JsonMember "uri" (JsonString (relPathToUri (root, n.testPath))),
+        JsonMember "range" (lineRange (tStart, tEnd))
+        ]),
+        JsonMember "message" (JsonString "Mirrored test `${n.testSymbol}` (score=${Report::round3 n.score}, cosine=${Report::round3 n.cosine}, literalOverlap=${Report::round3 n.literalOverlap})")
+        ]
+
+    (** Render rich Hover Markdown showing scores, closest test, shared literals, and verdict. *)
+    export renderHoverMarkdown (f : Types::Finding) =
+        header = "**Overwatch (${Types::severityLabel f.severity})** — `${f.code.symbol}` · score `${Report::round3 f.topScore}` (cosine `${Report::round3 f.topCosine}`, literal overlap `${Report::round3 f.topLiteralOverlap}`)"
+        neighborBlock = match f.neighbors
+            [] => ""
+            [best, ..._] =>
+                lits = match best.sharedLiterals
+                    [] => ""
+                    xs => "\n- **Shared literals:** `${join (xs, "`, `")}`"
+                "\n- **Closest test:** `${best.testSymbol}` (`${best.testPath}:${best.testStartLine}`)${lits}"
+        verdictBlock = match f.verdict
+            Types::Overfitted d => "\n- **Judge verdict:** Overfitted (${Report::round3 d.confidence}) — ${d.reason}"
+            Types::Legitimate r => "\n- **Judge verdict:** Legitimate — ${r}"
+            Types::Uncertain r => "\n- **Judge verdict:** Uncertain — ${r}"
+            Types::Unjudged => "\n- **Judge verdict:** Unjudged (run `overwatch.runJudge`)"
+        "${header}${neighborBlock}${verdictBlock}\n\n${f.hypothesis}"
+
+    (** Build CodeLenses (`Inspect` neighbor + `Judge`) for one flagged finding. *)
+    export lensesForFinding (uri, f : Types::Finding) =
+        line0 = satSub (f.code.startLine, 1)
+        bestSym = match f.neighbors
+            [first, ..._] => first.testSymbol
+            [] => "none"
+        [
+        JsonObject [
+        JsonMember "range" (lineRange (line0, line0)),
+        JsonMember "command" (JsonObject [
+        JsonMember "title" (JsonString "Overwatch: ${Report::round3 f.topScore} match with ${bestSym} · Inspect"),
+        JsonMember "command" (JsonString "overwatch.openNeighbor"),
+        JsonMember "arguments" (JsonArray [JsonString uri, JsonString f.code.symbol])
+        ])
+        ],
+        JsonObject [
+        JsonMember "range" (lineRange (line0, line0)),
+        JsonMember "command" (JsonObject [
+        JsonMember "title" (JsonString "Judge (${verdictShortLabel f.verdict})"),
+        JsonMember "command" (JsonString "overwatch.runJudge"),
+        JsonMember "arguments" (JsonArray [JsonString uri, JsonString f.code.symbol])
+        ])
+        ]
+        ]
+
+    verdictShortLabel v = match v
+        Types::Overfitted _ => "Overfitted"
+        Types::Legitimate _ => "Legitimate"
+        Types::Uncertain _ => "Uncertain"
+        Types::Unjudged => "Run LLM Judge"
+
+    (** Filter findings overlapping the requested LSP `range` (or first finding fallback). *)
+    export pickCodeActionFindings (findings, rangeNode) = match rangeNode
+        JsonObject _ =>
+            sNode = jsonField rangeNode "start" ?: JsonNull
+            eNode = jsonField rangeNode "end" ?: JsonNull
+            rStart = satAdd (jsonInt (jsonField sNode "line" ?: JsonNull) ?: 0, 1)
+            rEnd = satAdd (jsonInt (jsonField eNode "line" ?: JsonNull) ?: 0, 1)
+            inRange = filterList (findings, \f => f.code.endLine >= rStart && f.code.startLine <= rEnd)
+            match isEmpty inRange
+                true => listTake (findings, 1)
+                false => inRange
+        _ => listTake (findings, 1)
+
+    (** Build all 3 specified CodeActions for one finding: LLM Judge, Anti-Overfit Summary,
+        and a real WorkspaceEdit inserting a justified inline `overwatch:ignore` suppression. *)
+    export actionsForFinding (uri, f : Types::Finding) =
+        prefix = match f.code.language == "python"
+            true => "#"
+            false => "//"
+        insertLine = f.code.startLine
+        insertPos = JsonObject [JsonMember "line" (JsonInt insertLine), JsonMember "character" (JsonInt 0)]
+        suppressEdit = JsonObject [
+        JsonMember "changes" (JsonObject [
+        JsonMember uri (JsonArray [
+        JsonObject [
+        JsonMember "range" (JsonObject [JsonMember "start" insertPos, JsonMember "end" insertPos]),
+        JsonMember "newText" (JsonString "    ${prefix} overwatch:ignore justified domain logic\n")
+        ]
+        ])
+        ])
+        ]
+        [
+        JsonObject [
+        JsonMember "title" (JsonString "Run Overwatch LLM Judge on `${f.code.symbol}`"),
+        JsonMember "kind" (JsonString "quickfix"),
+        JsonMember "command" (JsonObject [
+        JsonMember "title" (JsonString "Run Overwatch LLM Judge"),
+        JsonMember "command" (JsonString "overwatch.runJudge"),
+        JsonMember "arguments" (JsonArray [JsonString uri, JsonString f.code.symbol])
+        ])
+        ],
+        JsonObject [
+        JsonMember "title" (JsonString "Generate anti-overfit target summary for `${f.code.symbol}`"),
+        JsonMember "kind" (JsonString "quickfix"),
+        JsonMember "command" (JsonObject [
+        JsonMember "title" (JsonString "Generate anti-overfit target summary"),
+        JsonMember "command" (JsonString "overwatch.generateSummary"),
+        JsonMember "arguments" (JsonArray [JsonString uri, JsonString f.code.symbol])
+        ])
+        ],
+        JsonObject [
+        JsonMember "title" (JsonString "Suppress `${f.code.symbol}` with ${prefix} overwatch:ignore <reason>"),
+        JsonMember "kind" (JsonString "quickfix"),
+        JsonMember "edit" suppressEdit
+        ]
+        ]
+
+    (** Build a structured anti-overfit target brief for one flagged finding. *)
+    export buildAntiOverfitSummary (f : Types::Finding) =
+        bestDesc = match f.neighbors
+            [n, ..._] => "${n.testPath}::${n.testSymbol}:${n.testStartLine} (score=${Report::round3 n.score}, shared=[${join (n.sharedLiterals, ", ")}])"
+            [] => "none"
+        witnessLine = match isEmpty f.kernelWitness
+            true => ""
+            false => "\n- Proof kernel counterexample: `${f.kernelWitness}`"
+        "Anti-overfit target: `${f.code.path}::${f.code.symbol}:${f.code.startLine}` (${Types::severityLabel f.severity})\n- Closest mirrored test: ${bestDesc}\n- Evidence: ${f.hypothesis}${witnessLine}\n- Next steps: add adversarial input permutations (empty, malformed, reordered, multi-item, boundary values) to expose shortcut behavior, commit failing tests, then implement the general specification."

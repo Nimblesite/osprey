@@ -160,6 +160,15 @@ def test_cli_permutations(cf6: Path, clean: Path) -> None:
     st_json = json.loads(subprocess.check_output([str(OVERWATCH_BIN), "status", str(cf6), "--format", "json"], text=True, timeout=30))
     assert st_json["indexExists"] is True and st_json["codeUnits"] == 69 and st_json["testUnits"] == 57 and st_json["staleFiles"] == 0
 
+    # --rebuild on `overwatch scan` forces fresh re-embedding of all units, and bad config/flags exit 2
+    r_reb = run_cli_scan(cf6, "--rebuild")
+    assert_spec_invariants(r_reb)
+    assert r_reb["stats"]["added"] == 69 + 57 and len(r_reb["findings"]) == 3
+    bad_cfg = subprocess.run([str(OVERWATCH_BIN), "scan", str(cf6), "--config", "/nonexistent/overwatch.toml"], capture_output=True, text=True, timeout=30)
+    assert bad_cfg.returncode == 2, f"Missing explicit --config must exit 2, got {bad_cfg.returncode}"
+    bad_fail = subprocess.run([str(OVERWATCH_BIN), "scan", str(cf6), "--fail-on", "bogus"], capture_output=True, text=True, timeout=30)
+    assert bad_fail.returncode == 2, f"Invalid --fail-on must exit 2, got {bad_fail.returncode}"
+
     # 2e. Edge-case + 6-language Polyglot AST workspace (Osprey --ast-json, Python ast, Rust, TS, Go, Java + clean controls + edit/eviction)
     with tempfile.TemporaryDirectory(prefix="ow-edge-") as td:
         base = Path(td)
@@ -591,7 +600,7 @@ def test_lsp_e2e(cf6: Path, clean: Path) -> None:
                 if msg.get("method") == "textDocument/publishDiagnostics":
                     published[rel] = msg["params"]["diagnostics"]
 
-            # Exercise hover + codeAction + live didSave fix clearing diagnostics on vulnerable file
+            # Exercise hover + codeLens + all 3 codeActions + executeCommand + live didSave fix clearing diagnostics on vulnerable file
             if "cli/test_plan.rs" in published and len(published["cli/test_plan.rs"]) >= 1:
                 first_diag = published["cli/test_plan.rs"][0]
                 assert first_diag.get("source") == "overwatch"
@@ -601,9 +610,24 @@ def test_lsp_e2e(cf6: Path, clean: Path) -> None:
                 send({"jsonrpc": "2.0", "id": 10, "method": "textDocument/hover", "params": {"textDocument": {"uri": uri}, "position": {"line": diag_line, "character": 4}}})
                 hov = recv()
                 assert hov["id"] == 10 and hov.get("result") is not None
+                hov_val = hov["result"]["contents"]["value"]
+                assert "Closest test" in hov_val and "Judge verdict" in hov_val
+                send({"jsonrpc": "2.0", "id": 105, "method": "textDocument/codeLens", "params": {"textDocument": {"uri": uri}}})
+                lenses = recv()
+                assert lenses["id"] == 105 and len(lenses.get("result", [])) >= 2
+                lens_cmds = {l["command"]["command"] for l in lenses["result"]}
+                assert {"overwatch.openNeighbor", "overwatch.runJudge"}.issubset(lens_cmds)
                 send({"jsonrpc": "2.0", "id": 11, "method": "textDocument/codeAction", "params": {"textDocument": {"uri": uri}, "range": first_diag["range"]}})
                 act = recv()
-                assert act["id"] == 11 and len(act.get("result", [])) >= 1
+                assert act["id"] == 11 and len(act.get("result", [])) >= 3
+                act_str = json.dumps(act["result"])
+                assert "overwatch.runJudge" in act_str and "overwatch.generateSummary" in act_str and "overwatch:ignore" in act_str
+                send({"jsonrpc": "2.0", "id": 115, "method": "workspace/executeCommand", "params": {"command": "overwatch.openNeighbor", "arguments": [uri, "missing_plan"]}})
+                op_res = recv()
+                assert op_res["id"] == 115 and "testSymbol" in op_res.get("result", {})
+                send({"jsonrpc": "2.0", "id": 116, "method": "workspace/executeCommand", "params": {"command": "overwatch.generateSummary", "arguments": [uri, "missing_plan"]}})
+                sum_res = recv()
+                assert sum_res["id"] == 116 and "Anti-overfit target" in sum_res.get("result", {}).get("summary", "")
                 # Live didSave with general clean content MUST clear diagnostics to []
                 send({"jsonrpc": "2.0", "method": "textDocument/didSave", "params": {"textDocument": {"uri": uri}, "text": "pub fn clean_check(n: usize) -> bool {\n    let ok = n > 0;\n    ok\n}\n"}})
                 cleared = recv()

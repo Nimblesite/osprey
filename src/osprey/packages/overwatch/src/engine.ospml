@@ -309,7 +309,10 @@ module Engine
         foldList (keys, Map (), \(m, k) => mapSet (m, k, mapGet (hashes, k) ?: ""))
 
     (** Incrementally update the index and scan Code units via Salsa red-green memoization. *)
-    export runScan (root, cfg, onlyGlob) = match runIndex (root, cfg, false)
+    export runScan (root, cfg, onlyGlob) = runScanWithRebuild (root, cfg, onlyGlob, false)
+
+    (** Run scan with optional full index rebuild (`--rebuild`). *)
+    export runScanWithRebuild (root, cfg, onlyGlob, rebuild) = match runIndex (root, cfg, rebuild)
         Error msg => Error(message = msg)
         Success idxRes => finalizeScan (root, joinPath (root, cfg.indexPath), idxRes.store, idxRes.stats, cfg, onlyGlob)
 
@@ -344,7 +347,7 @@ module Engine
         cachedJudgeCalls = judged.cachedCalls)
         Success(value = report)
 
-    (** Inspect one specific Code symbol's top-K Test-only neighbors. *)
+    (** Inspect one specific Code symbol's top-K Test-only neighbors plus cached/fresh verdict. *)
     export inspectSymbol (root, cfg, relPath, symbol) = match runIndex (root, cfg, false)
         Error msg => Error(message = msg)
         Success idxRes =>
@@ -356,12 +359,54 @@ module Engine
                 [target, ..._] =>
                     testRecs = Score::filterTests idxRes.store.records
                     neighbors = Score::topTestNeighbors (target, testRecs, cfg)
-                    Success(value = SymbolInspection(code = target.unit, neighbors = neighbors))
+                    verdictRes = resolveInspectVerdict (root, idxRes.store, target.unit, neighbors, cfg)
+                    Success(value = SymbolInspection(code = target.unit, neighbors = neighbors, verdict = verdictRes.ivVerdict, verdictCached = verdictRes.ivCached))
+
+    type InspectVerdictOut =
+        ivVerdict : Types::JudgeVerdict
+        ivCached : bool
+
+    resolveInspectVerdict (root, store, codeUnit, neighbors, cfg) = match neighbors
+        [] => InspectVerdictOut(ivVerdict = Types::Unjudged, ivCached = false)
+        [best, ..._] =>
+            testRecs = filterList (store.records, \r => r.unit.id == best.testId)
+            match testRecs
+                [] => InspectVerdictOut(ivVerdict = Types::Unjudged, ivCached = false)
+                [tRec, ..._] =>
+                    key = Judge::cacheKey (codeUnit.contentHash, tRec.unit.contentHash, cfg.judgeModel)
+                    match mapGet (store.verdicts, key)
+                        Success cached => InspectVerdictOut(ivVerdict = cached, ivCached = true)
+                        Error _ => match cfg.judgeMode == "off"
+                            true => InspectVerdictOut(ivVerdict = Types::Unjudged, ivCached = false)
+                            false =>
+                                synthetic = Types::Finding(
+                                code = codeUnit,
+                                severity = Types::NeedsReviewSev,
+                                topScore = best.score,
+                                topCosine = best.cosine,
+                                topLiteralOverlap = best.literalOverlap,
+                                neighbors = neighbors,
+                                verdict = Types::Unjudged,
+                                hypothesis = "",
+                                kernelStatus = "unverified",
+                                kernelWitness = "",
+                                kernelFixtures = 0,
+                                detectedBy = "embeddings")
+                                judged = Judge::evaluate ([synthetic], store, cfg)
+                                _ = match judged.freshCalls > 0
+                                    true => Index::saveStore (joinPath (root, cfg.indexPath), store(verdicts = judged.verdicts)) ?: ""
+                                    false => ""
+                                finalV = match judged.findings
+                                    [f, ..._] => f.verdict
+                                    [] => Types::Unjudged
+                                InspectVerdictOut(ivVerdict = finalV, ivCached = judged.cachedCalls > 0)
 
     (** Deep-dive inspection result for one Code symbol. *)
     export type SymbolInspection =
         code : Types::CodeUnit
         neighbors : List<Types::Neighbor>
+        verdict : Types::JudgeVerdict
+        verdictCached : bool
 
     (** Update ONLY one file in an in-memory `IndexStore` (used by LSP didSave/didChange). *)
     export updateSingleFile (store, relPath, source, cfg) =
@@ -426,69 +471,5 @@ module Engine
                         cachedVerdicts = mapLength store.verdicts,
                         staleFiles = stale))
 
-    // --- `.overwatch.toml` lightweight config parser ---
-
     (** Load `.overwatch.toml` if present under `root` (or explicit `configPath`). *)
-    export loadConfig (root, configPath) =
-        target = match isEmpty configPath
-            true => joinPath (root, ".overwatch.toml")
-            false => configPath
-        base = Types::defaultConfig ()
-        match pathKind target
-            Success "file" => match readFile target
-                Success text => Success(value = Types::resolveEmbeddingDefaults (parseTomlConfig (text, base)))
-                Error msg => Error(message = "could not read config ${target}: ${msg}")
-            _ => Success(value = base)
-
-    type TomlAcc =
-        section : string
-        cfg : Types::Config
-
-    parseTomlConfig (text, base) =
-        done = foldList (lines text, TomlAcc(section = "", cfg = base), \(acc, raw) => stepTomlLine (acc, trim raw))
-        done.cfg
-
-    stepTomlLine (acc, line) =
-        match isEmpty line || startsWith (line, "#")
-            true => acc
-            false => match startsWith (line, "[") && endsWith (line, "]")
-                true => TomlAcc(section = trim (substring (line, 1, satSub (length line, 1)) ?: ""), cfg = acc.cfg)
-                false => match indexOf (line, "=")
-                    Error _ => acc
-                    Success eq =>
-                        key = trim (take (line, eq))
-                        rawVal = stripInlineComment (trim (drop (line, satAdd (eq, 1))))
-                        TomlAcc(section = acc.section, cfg = applyTomlKey (acc.cfg, acc.section, key, rawVal))
-
-    stripInlineComment v = match startsWith (v, "\"") || startsWith (v, "[")
-        true => v
-        false => match indexOf (v, "#")
-            Success idx => trim (take (v, idx))
-            Error _ => v
-
-    unquote v = match startsWith (v, "\"") && endsWith (v, "\"") && length v >= 2
-        true => substring (v, 1, satSub (length v, 1)) ?: v
-        false => v
-
-    applyTomlKey (c : Types::Config, sec, key, val) =
-        full = "${sec}.${key}"
-        match full
-            "embedding.provider" => c(embeddingProvider = unquote val)
-            "embedding.model" => c(embeddingModel = unquote val)
-            "embedding.url" => c(embeddingUrl = unquote val)
-            "embedding.api_key_env" => c(embeddingApiKeyEnv = unquote val)
-            "embedding.dims" => c(embeddingDims = parseInt val ?: c.embeddingDims)
-            "scan.top_k" => c(topK = parseInt val ?: c.topK)
-            "scan.high_threshold" => c(highThreshold = parseFloat val ?: c.highThreshold)
-            "scan.review_threshold" => c(reviewThreshold = parseFloat val ?: c.reviewThreshold)
-            "scan.literal_weight" => c(literalWeight = parseFloat val ?: c.literalWeight)
-            "scan.min_lines" => c(minLines = parseInt val ?: c.minLines)
-            "judge.mode" => c(judgeMode = unquote val)
-            "judge.provider" => c(judgeProvider = unquote val)
-            "judge.model" => c(judgeModel = unquote val)
-            "judge.url" => c(judgeUrl = unquote val)
-            "judge.max_pairs_per_run" => c(maxPairsPerRun = parseInt val ?: c.maxPairsPerRun)
-            "lsp.trigger" => c(lspTrigger = unquote val)
-            "lsp.auto_judge" => c(lspAutoJudge = val == "true")
-            "lsp.code_lens" => c(lspCodeLens = val == "true")
-            _ => c
+    export loadConfig (root, configPath) = Config::loadConfig (root, configPath)

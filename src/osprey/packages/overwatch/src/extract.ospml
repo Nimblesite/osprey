@@ -29,7 +29,7 @@ module Extract
         _ => extractBraceLang (path, lang, source, cfg)
 
     makeUnit (path, symbol, isInlineTest, lang, startLine, endLine, source, cfg) =
-        kind = Classify::classifyUnit (path, isInlineTest, cfg.testGlobs)
+        kind = Classify::classifyUnitWithOverrides (path, isInlineTest, cfg.testGlobs, cfg.codeGlobs)
         id = "${path}::${symbol}@${startLine}"
         Types::CodeUnit(
         id = id,
@@ -108,7 +108,7 @@ module Extract
         allLines = lines source
         total = listLength allLines
         consts = collectRustConsts (allLines, total, 0, Map ())
-        isTestFile = Classify::isTestPath (path, cfg.testGlobs)
+        isTestFile = Classify::isTestPathWithOverrides (path, cfg.testGlobs, cfg.codeGlobs)
         init = RustWalk(idx = 0, depth = 0, cfgTestDepth = -1, pendingCfgTest = false, pendingTestAttr = false, units = [], testHelpers = [], hasExplicitTests = false)
         final = walkRust (path, allLines, total, cfg, consts, isTestFile, init)
         match final.hasExplicitTests

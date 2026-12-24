@@ -487,3 +487,9 @@ test ("Salsa red-green memoization, comment early-cutoff, and --changed single-f
 test ("SessionSignals centralizes LSP & MCP session state with compiler-tracked Signal<T> dependency isolation", \() => AdversarialCases::runSessionSignalsTest ())
 
 test ("Real-world false-positive regression matrix eliminates CLI/enum/re-entrant/lexical/delimiter/cross-language FPs while catching real Dart overfits", \() => PrecisionRegressions::runFalsePositiveRegressionMatrix ())
+
+test ("Full .overwatch.toml config sections, code_globs override, and strict validation", \() => SurfaceCompleteness::runConfigAndCodeGlobsMatrix ())
+
+test ("MCP maxFindings cap, mcp.default_judge, inspect_symbol verdicts, and config error handling", \() => SurfaceCompleteness::runMcpCompletenessMatrix ())
+
+test ("LSP executeCommand, all 3 CodeActions incl. WorkspaceEdit suppression, rich Hover/CodeLens, test-save refresh, didChange, and didClose", \() => SurfaceCompleteness::runLspCompletenessMatrix ())

@@ -2,7 +2,7 @@
 
 **Overwatch answers one question: are there placeholders left over in your code?**
 
-It finds code shaped around its tests instead of the real problem — across Osprey and 12 other languages, from your editor, desktop app, CLI, MCP server, or CI — and checks every finding with Osprey's proof kernel ([messaging brief](../../../../docs/messaging/overwatch.md), [spec](../../../../docs/specs/tooling/Overwatch.md), `[OVERWATCH]`).
+It finds code shaped around its tests instead of the real problem — across the languages your repo uses ([`src/classify.ospml`](src/classify.ospml)), from your editor, desktop app, CLI, MCP server, or CI — and checks every finding with Osprey's proof kernel ([messaging brief](../../../../docs/messaging/overwatch.md), [spec](../../../../docs/specs/tooling/Overwatch.md), `[OVERWATCH]`).
 
 Overwatch reads real ASTs where available (`osprey --ast-json`, Python stdlib `ast`, polyglot AST JSON, with built-in fallback), tags every unit strictly as `Code` or `Test`, updates its vector store incrementally with your chosen embedding model, compares `Code` functions strictly against `Test`-only neighbors, checks counterexamples inside the Osprey Proof Kernel, and ships **CLI**, **MCP**, **LSP**, **VS Code VSIX (Osprey Native WASM)**, and **Native Desktop (macOS Swift / Windows WinUI 3 / Linux native)** from one shared Osprey codebase.
 
@@ -14,7 +14,7 @@ osprey src/osprey/packages/overwatch --compile --memory=arc -o target/overwatch
 
 # CLI (default offline local embedder, or pick any embedding provider & model)
 ./target/overwatch index  <path> [--rebuild] [--provider local|ollama|openai-compat|gemini] [--model <id|provider:id>]
-./target/overwatch scan   <path> [--changed <file>] [--model ollama:nomic-embed-text] [--embedding-url http://127.0.0.1:11434] [--top-k 10] [--threshold 0.52] [--review 0.42] [--format json|markdown] [--json out.json] [--out out.md] [--fail-on none|overfitted|suspect|review]
+./target/overwatch scan   <path> [--rebuild] [--changed <file>] [--model ollama:nomic-embed-text] [--embedding-url http://127.0.0.1:11434] [--top-k 10] [--threshold 0.52] [--review 0.42] [--format json|markdown] [--json out.json] [--out out.md] [--fail-on none|overfitted|suspect|review]
 ./target/overwatch scan   <path> --provider openai-compat --model text-embedding-3-large --api-key-env OPENAI_API_KEY
 ./target/overwatch scan   <path> --model gemini:text-embedding-004
 ./target/overwatch status <path>
@@ -51,7 +51,7 @@ Overwatch enforces its scoring, partition, Salsa incremental memoization, Proof 
 bash src/osprey/packages/overwatch/proofs/verify.sh
 ```
 
-1. **Code-Linked Lean 4.25.0 `[MATH-CODE]` Proofs (`proofs/verify_code_linked.py`)**: 5 executed `.lean` modules (`interval_math`, `sat_math`, `cubical_math`, `kernel_rules`, `score_math`; 48 exported defs) compiled directly by `osprey math` into Osprey, checked with **87 Lean 4.25.0 theorems (`0` `sorryAx`, `0` custom axioms)**, live source-mutation falsification, 3,559-point bit-exact Lean-vs-Osprey oracle, AST-extracted Z3 verification, `lean4export` replay, and FIPS 180-4 SHA-256 differential testing.
+1. **Code-Linked Lean 4.25.0 `[MATH-CODE]` Proofs (`proofs/verify_code_linked.py`)**: 5 executed `.lean` modules (`interval_math`, `sat_math`, `cubical_math`, `kernel_rules`, `score_math`; 48 exported defs) compiled directly by `osprey math` into Osprey, checked with **94 Lean 4.25.0 theorems (`0` `sorryAx`, `0` custom axioms)** — including partition disjointness, monotonic early-stop completeness, and exact incremental diff equivalence with full rebuild — plus live source-mutation falsification, bit-exact Lean-vs-Osprey oracle, AST-extracted Z3 verification, `lean4export` replay, and FIPS 180-4 SHA-256 differential testing.
 2. **Z3 SMT-LIB2 Universal Proofs (`proofs/overwatch_invariants.smt2` & `proofs/kernel_meta_soundness.smt2`)**: **27 universal theorems (`unsat` QED)** — 15 Overwatch scoring/partition/Cauchy-Schwarz/UI invariants + 12 Proof Kernel & Salsa meta-soundness theorems.
 3. **Adversarial Mutant Falsification (`proofs/verify.sh` & `proofs/kernel_meta_soundness.smt2`)**: mutates 8 core/kernel invariants and confirms Z3 catches every single one with concrete `sat` counterexamples.
 4. **Source-Extracted Osprey Proof Kernel (`src/ast_audit.ospml` + `src/kernel_check.ospml`)**: extracts real branch CFGs, arity bounds, uppercase heuristics, and concrete fixture guards directly from source code and verifies them inside `proof::Overfit` / `proof::Sat` / `proof::Hoare` / `proof::Temporal` / `proof::Datalog` / `proof::Logic`, returning honest `unverified` when no structural counterexample is extracted.

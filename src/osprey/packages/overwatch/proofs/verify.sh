@@ -17,7 +17,7 @@ if [[ -n "$BANNED" ]]; then
 fi
 echo "PASS: 0 Rust/C/C++ files in @osprey/overwatch"
 
-echo "=== [1/6] Code-linked Lean 4.25.0 proofs (87 theorems, 0 sorry, 0 custom axioms), live source-mutation falsification, bit-exact Lean-vs-Osprey oracle, AST-extracted Z3, lean4export check & FIPS 180-4 SHA-256 differential oracle ==="
+echo "=== [1/6] Code-linked Lean 4.25.0 proofs (94 theorems, 0 sorry, 0 custom axioms), live source-mutation falsification, bit-exact Lean-vs-Osprey oracle, AST-extracted Z3, lean4export check & FIPS 180-4 SHA-256 differential oracle ==="
 OSPREY_BIN="$OSPREY_BIN" python3 "$PROOFS_DIR/verify_code_linked.py"
 
 echo "=== [2/6] Z3 SMT-LIB2 universal theorem suite (15 theorems) ==="

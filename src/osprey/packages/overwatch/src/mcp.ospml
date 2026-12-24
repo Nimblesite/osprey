@@ -15,9 +15,12 @@ module Mcp
         reply : string
         hasReply : bool
 
-    (** Create an initial MCP session rooted at `root`. *)
+    (** Create an initial MCP session rooted at `root`, honoring `[mcp] default_judge`. *)
     export newSession (root, cfg) =
-        Session(signals = SessionSignals::create (root, cfg))
+        effectiveCfg = match cfg.judgeMode == "off" && cfg.mcpDefaultJudge != "off"
+            true => cfg(judgeMode = cfg.mcpDefaultJudge)
+            false => cfg
+        Session(signals = SessionSignals::create (root, effectiveCfg))
 
     (** Dispatch one newline-delimited JSON-RPC 2.0 message line. *)
     export dispatchLine (sess, line) =
@@ -76,6 +79,7 @@ module Mcp
         toolDef ("overwatch_scan", "Scan Code functions against Test-only nearest neighbors and report overfitting candidates.", [
         propStr ("path", "Optional workspace root override."),
         propStr ("only", "Optional path glob filter for Code files."),
+        propStr ("mode", "Optional check mode: both | kernel | embeddings."),
         propStr ("provider", "Optional embedding provider: local | ollama | openai-compat | gemini."),
         propStr ("model", "Optional embedding model ID or provider:model shorthand."),
         propStr ("embeddingUrl", "Optional custom embedding API base URL."),
@@ -83,12 +87,14 @@ module Mcp
         propInt ("topK", "Maximum Test neighbors per Code unit."),
         propNum ("highThreshold", "Score threshold for immediate Suspect flagging."),
         propNum ("reviewThreshold", "Minimum score threshold for review/early-stop."),
-        propStr ("judge", "Judge mode: off | auto | always.")
+        propStr ("judge", "Judge mode: off | auto | always."),
+        propInt ("maxFindings", "Maximum findings returned (defaults to [mcp] max_findings).")
         ]),
-        toolDef ("overwatch_inspect_symbol", "Inspect one Code symbol and return its top-K Test-only nearest neighbors.", [
+        toolDef ("overwatch_inspect_symbol", "Inspect one Code symbol and return its top-K Test-only nearest neighbors and verdict.", [
         propStr ("path", "Relative path of the file containing the symbol."),
         propStr ("symbol", "Function/symbol name to inspect."),
-        propInt ("topK", "Maximum Test neighbors to return.")
+        propInt ("topK", "Maximum Test neighbors to return."),
+        propStr ("judge", "Optional judge mode: off | auto | always.")
         ]),
         toolDef ("overwatch_status", "Report index health, Code/Test counts, provider/model info, and stale units.", [
         propStr ("path", "Optional workspace root override.")
@@ -154,37 +160,47 @@ module Mcp
     toolIndex (sess, idNode, args) =
         root = effectiveRoot (sess, args)
         rebuild = jsonBool (jsonField args "rebuild" ?: JsonNull) ?: false
-        cfg = applyEmbedOverrides (sess.signals.config.cfg, args)
-        match Engine::runIndex (root, cfg, rebuild)
+        rawCfg = applyEmbedOverrides (sess.signals.config.cfg, args)
+        match Config::validateConfig rawCfg
             Error msg => DispatchResult(session = sess, reply = toolErrorReply (idNode, msg), hasReply = true)
-            Success res =>
-                s = res.stats
-                payload = jsonEncode (JsonObject [
-                JsonMember "root" (JsonString root),
-                JsonMember "provider" (JsonString cfg.embeddingProvider),
-                JsonMember "model" (JsonString res.store.model),
-                JsonMember "dims" (JsonInt res.store.dims),
-                JsonMember "filesScanned" (JsonInt s.filesScanned),
-                JsonMember "codeUnits" (JsonInt s.codeUnits),
-                JsonMember "testUnits" (JsonInt s.testUnits),
-                JsonMember "added" (JsonInt s.added),
-                JsonMember "updated" (JsonInt s.updated),
-                JsonMember "evicted" (JsonInt s.evicted),
-                JsonMember "unchanged" (JsonInt s.unchanged)
-                ]) ?: "{}"
-                nextSignals = SessionSignals::batchInit (sess.signals, root, cfg, res.store)
-                DispatchResult(session = Session(signals = nextSignals), reply = toolOkReply (idNode, payload), hasReply = true)
+            Success cfg => match Engine::runIndex (root, cfg, rebuild)
+                Error msg => DispatchResult(session = sess, reply = toolErrorReply (idNode, msg), hasReply = true)
+                Success res =>
+                    s = res.stats
+                    payload = jsonEncode (JsonObject [
+                    JsonMember "root" (JsonString root),
+                    JsonMember "provider" (JsonString cfg.embeddingProvider),
+                    JsonMember "model" (JsonString res.store.model),
+                    JsonMember "dims" (JsonInt res.store.dims),
+                    JsonMember "filesScanned" (JsonInt s.filesScanned),
+                    JsonMember "codeUnits" (JsonInt s.codeUnits),
+                    JsonMember "testUnits" (JsonInt s.testUnits),
+                    JsonMember "added" (JsonInt s.added),
+                    JsonMember "updated" (JsonInt s.updated),
+                    JsonMember "evicted" (JsonInt s.evicted),
+                    JsonMember "unchanged" (JsonInt s.unchanged)
+                    ]) ?: "{}"
+                    nextSignals = SessionSignals::batchInit (sess.signals, root, cfg, res.store)
+                    DispatchResult(session = Session(signals = nextSignals), reply = toolOkReply (idNode, payload), hasReply = true)
 
     toolScan (sess, idNode, args) =
         root = effectiveRoot (sess, args)
         only = jsonText (jsonField args "only" ?: JsonNull) ?: ""
-        cfg = applyScanOverrides (sess.signals.config.cfg, args)
-        match Engine::runScan (root, cfg, only)
+        rawCfg = applyScanOverrides (sess.signals.config.cfg, args)
+        maxF = jsonInt (jsonField args "maxFindings" ?: JsonNull) ?: rawCfg.mcpMaxFindings
+        match Config::validateConfig rawCfg
             Error msg => DispatchResult(session = sess, reply = toolErrorReply (idNode, msg), hasReply = true)
-            Success report =>
-                payload = Report::renderJson report
-                nextSignals = SessionSignals::batchScan (sess.signals, cfg, payload)
-                DispatchResult(session = Session(signals = nextSignals), reply = toolOkReply (idNode, payload), hasReply = true)
+            Success cfg => match Engine::runScan (root, cfg, only)
+                Error msg => DispatchResult(session = sess, reply = toolErrorReply (idNode, msg), hasReply = true)
+                Success rawReport =>
+                    capped = capFindings (rawReport, maxF)
+                    payload = Report::renderJson capped
+                    nextSignals = SessionSignals::batchScan (sess.signals, cfg, payload)
+                    DispatchResult(session = Session(signals = nextSignals), reply = toolOkReply (idNode, payload), hasReply = true)
+
+    capFindings (report : Types::ScanReport, maxF : int) = match maxF > 0 && listLength report.findings > maxF
+        true => report(findings = listTake (report.findings, maxF))
+        false => report
 
     applyScanOverrides (c : Types::Config, args) =
         cEmb = applyEmbedOverrides (c, args)
@@ -206,21 +222,25 @@ module Mcp
         match isEmpty symbol
             true => DispatchResult(session = sess, reply = toolErrorReply (idNode, "missing required argument `symbol`"), hasReply = true)
             false =>
-                cfg = applyScanOverrides (sess.signals.config.cfg, args)
-                match Engine::inspectSymbol (sess.signals.workspace.root, cfg, relPath, symbol)
+                rawCfg = applyScanOverrides (sess.signals.config.cfg, args)
+                match Config::validateConfig rawCfg
                     Error msg => DispatchResult(session = sess, reply = toolErrorReply (idNode, msg), hasReply = true)
-                    Success insp =>
-                        payload = jsonEncode (JsonObject [
-                        JsonMember "code" (JsonObject [
-                        JsonMember "id" (JsonString insp.code.id),
-                        JsonMember "path" (JsonString insp.code.path),
-                        JsonMember "symbol" (JsonString insp.code.symbol),
-                        JsonMember "startLine" (JsonInt insp.code.startLine),
-                        JsonMember "endLine" (JsonInt insp.code.endLine)
-                        ]),
-                        JsonMember "neighbors" (JsonArray (mapList (insp.neighbors, Report::neighborToJson)))
-                        ]) ?: "{}"
-                        DispatchResult(session = sess, reply = toolOkReply (idNode, payload), hasReply = true)
+                    Success cfg => match Engine::inspectSymbol (sess.signals.workspace.root, cfg, relPath, symbol)
+                        Error msg => DispatchResult(session = sess, reply = toolErrorReply (idNode, msg), hasReply = true)
+                        Success insp =>
+                            payload = jsonEncode (JsonObject [
+                            JsonMember "code" (JsonObject [
+                            JsonMember "id" (JsonString insp.code.id),
+                            JsonMember "path" (JsonString insp.code.path),
+                            JsonMember "symbol" (JsonString insp.code.symbol),
+                            JsonMember "startLine" (JsonInt insp.code.startLine),
+                            JsonMember "endLine" (JsonInt insp.code.endLine)
+                            ]),
+                            JsonMember "verdict" (Report::verdictToJson insp.verdict),
+                            JsonMember "verdictCached" (JsonBool insp.verdictCached),
+                            JsonMember "neighbors" (JsonArray (mapList (insp.neighbors, Report::neighborToJson)))
+                            ]) ?: "{}"
+                            DispatchResult(session = sess, reply = toolOkReply (idNode, payload), hasReply = true)
 
     toolStatus (sess, idNode, args) =
         root = effectiveRoot (sess, args)

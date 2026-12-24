@@ -153,7 +153,7 @@ module AstExtract
                 true => startL
                 false => nextStart
             sliceText = join (listSlice (allLines, satSub (startL, 1), endL), "\n")
-            kind = Classify::classifyUnit (relPath, u.isTest, cfg.testGlobs)
+            kind = Classify::classifyUnitWithOverrides (relPath, u.isTest, cfg.testGlobs, cfg.codeGlobs)
             span = satAdd (satSub (endL, startL), 1)
             keep = Types::isTest kind || span >= cfg.minLines
             nextAcc = match keep
@@ -197,7 +197,7 @@ module AstExtract
         match isEmpty sym || startL < 1 || endL < startL
             true => acc
             false =>
-                kind = Classify::classifyUnit (relPath, isTest, cfg.testGlobs)
+                kind = Classify::classifyUnitWithOverrides (relPath, isTest, cfg.testGlobs, cfg.codeGlobs)
                 span = satAdd (satSub (endL, startL), 1)
                 match Types::isTest kind || span >= cfg.minLines
                     false => acc

@@ -2,7 +2,7 @@
   "version": 1,
   "package": "@osprey/overwatch",
   "kernel_digest": "sha256:94eb97a08830c8eefe2e2f62dd65bb6a3e981d2164fdc45e6ddc926633005eda",
-  "obligations_proved": 114,
+  "obligations_proved": 121,
   "obligations_assumed_in_user_code": 0,
   "ir_lean_verified_functions": 48,
   "externs": []

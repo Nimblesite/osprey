@@ -168,9 +168,11 @@ runIndexCmd (opts, cfg) = match Engine::runIndex (opts.root, cfg, opts.rebuild)
         0
 
 runScanCmd (opts, cfg) =
-    scanRes = match isEmpty opts.changedFile
-        true => Engine::runScan (opts.root, cfg, opts.onlyGlob)
-        false => Engine::runScanChanged (opts.root, cfg, opts.changedFile, opts.onlyGlob)
+    scanRes = match opts.rebuild
+        true => Engine::runScanWithRebuild (opts.root, cfg, opts.onlyGlob, true)
+        false => match isEmpty opts.changedFile
+            true => Engine::runScan (opts.root, cfg, opts.onlyGlob)
+            false => Engine::runScanChanged (opts.root, cfg, opts.changedFile, opts.onlyGlob)
     match scanRes
         Error msg =>
             print "overwatch error: ${msg}"
@@ -293,13 +295,21 @@ dispatchCli opts = match Engine::loadConfig (opts.root, opts.configPath)
         2
     Success loadedCfg =>
         cfg = applyCliOverrides (loadedCfg, opts)
-        match opts.command
-            "index" => runIndexCmd (opts, cfg)
-            "scan" => runScanCmd (opts, cfg)
-            "status" => runStatusCmd (opts, cfg)
-            "mcp" => runMcpLoop (Mcp::newSession (opts.root, cfg))
-            "lsp" => runLspLoop (Lsp::newSession (opts.root, cfg))
-            _ => usage ()
+        match Config::validateConfig cfg
+            Error msg =>
+                print "overwatch config error: ${msg}"
+                2
+            Success validCfg => match Config::validateFailOn opts.failOn
+                Error msg =>
+                    print "overwatch config error: ${msg}"
+                    2
+                Success _ => match opts.command
+                    "index" => runIndexCmd (opts, validCfg)
+                    "scan" => runScanCmd (opts, validCfg)
+                    "status" => runStatusCmd (opts, validCfg)
+                    "mcp" => runMcpLoop (Mcp::newSession (opts.root, validCfg))
+                    "lsp" => runLspLoop (Lsp::newSession (opts.root, validCfg))
+                    _ => usage ()
 
 main () =
     argv = args ()

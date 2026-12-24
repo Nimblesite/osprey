@@ -107,8 +107,12 @@ module Types
         judgeUrl : string
         maxPairsPerRun : int
         testGlobs : List<string>
+        codeGlobs : List<string>
         ignoreGlobs : List<string>
+        mcpDefaultJudge : string
+        mcpMaxFindings : int
         lspTrigger : string
+        lspDebounceMs : int
         lspAutoJudge : bool
         lspCodeLens : bool
         indexPath : string
@@ -155,8 +159,12 @@ module Types
         judgeUrl = "https://api.openai.com",
         maxPairsPerRun = 100,
         testGlobs = ["**/tests/**", "**/test/**", "**/*.test.*", "**/*_test.*", "**/*_tests.*", "**/fixtures/**"],
+        codeGlobs = [],
         ignoreGlobs = [".git/**", "target/**", "node_modules/**", ".overwatch/**", "docs/**", "**/snapshots/**"],
+        mcpDefaultJudge = "off",
+        mcpMaxFindings = 50,
         lspTrigger = "on_save",
+        lspDebounceMs = 1500,
         lspAutoJudge = false,
         lspCodeLens = true,
         indexPath = ".overwatch/index.json")

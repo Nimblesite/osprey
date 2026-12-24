@@ -1,0 +1,228 @@
+// Spec-driven completeness tests for `.overwatch.toml` config & `code_globs`,
+// MCP `maxFindings` / `verdict` / `mcp.default_judge`, and full LSP capabilities
+// (all 3 CodeActions incl. WorkspaceEdit suppression round-trip, rich Hover,
+// dual CodeLens, executeCommand, test-save refresh, didChange, and didClose).
+
+namespace overwatch_tests
+
+import overwatch::Types
+import overwatch::Config
+import overwatch::Classify
+import overwatch::Extract
+import overwatch::Index
+import overwatch::Judge
+import overwatch::Engine
+import overwatch::SessionSignals
+import overwatch::Mcp
+import overwatch::Lsp
+
+module SurfaceCompleteness
+    // --- 1. Full .overwatch.toml parser, code_globs override & config validation ---
+    export runConfigAndCodeGlobsMatrix () =
+        nonce = random () ?: 0
+        cfgPath = "${tempDir ()}/ow-full-cfg-${nonce}.toml"
+        tomlText = "# Full Overwatch config\n[embedding]\nprovider = \"local\"\nmodel = \"local-hash-v1\"\ndims = 512\n\n[scan]\nmode = \"kernel\"\ntop_k = 7\nhigh_threshold = 0.61\nreview_threshold = 0.44\nliteral_weight = 0.30\nmin_lines = 5\n\n[judge]\nmode = \"off\"\nprovider = \"ollama\"\nmodel = \"llama3.2\"\nmax_pairs_per_run = 25\n\n[classify]\ntest_globs = [\n  \"**/specs/**\",\n  \"**/*_spec.*\"\n]\ncode_globs = [\"tests/prod_*.rs\"]\nignore_globs = [\".git/**\", \"vendor/**\"]\n\n[mcp]\ndefault_judge = \"auto\"\nmax_findings = 12\n\n[lsp]\ntrigger = \"on_change\"\ndebounce_ms = 900\nauto_judge = true\ncode_lens = false\n"
+        _ = writeFile (cfgPath, tomlText) ?: 0
+        loaded = Config::loadConfig (tempDir (), cfgPath) ?: Types::defaultConfig ()
+        expect (loaded.embeddingDims, 512)
+        expect (loaded.analysisMode, "kernel")
+        expect (loaded.topK, 7)
+        expect (loaded.minLines, 5)
+        expect (loaded.judgeProvider, "ollama")
+        expect (loaded.judgeModel, "llama3.2")
+        expect (loaded.maxPairsPerRun, 25)
+        expect (listContains (loaded.testGlobs, "**/specs/**"), true)
+        expect (listContains (loaded.codeGlobs, "tests/prod_*.rs"), true)
+        expect (listContains (loaded.ignoreGlobs, "vendor/**"), true)
+        expect (loaded.mcpDefaultJudge, "auto")
+        expect (loaded.mcpMaxFindings, 12)
+        expect (loaded.lspTrigger, "on_change")
+        expect (loaded.lspDebounceMs, 900)
+        expect (loaded.lspAutoJudge, true)
+        expect (loaded.lspCodeLens, false)
+        _ = removeFile cfgPath ?: 0
+        // Explicit missing --config MUST error (exit code 2 in CLI).
+        missingRes = Config::loadConfig (tempDir (), "${tempDir ()}/definitely-missing-${nonce}.toml")
+        expect (isErr missingRes, true)
+        // `code_globs` overrides path-based test classification while preserving inline #[test].
+        expect (Types::isCode (Classify::classifyUnitWithOverrides ("tests/prod_router.rs", false, loaded.testGlobs, loaded.codeGlobs)), true)
+        expect (Types::isTest (Classify::classifyUnitWithOverrides ("tests/prod_router.rs", true, loaded.testGlobs, loaded.codeGlobs)), true)
+        expect (Types::isTest (Classify::classifyUnitWithOverrides ("pkg/specs/a.rs", false, loaded.testGlobs, loaded.codeGlobs)), true)
+        // Validation rejects invalid modes, providers, triggers, bounds, and fail-on policies.
+        base = Types::defaultConfig ()
+        expect (isErr (Config::validateConfig (base(analysisMode = "bogus"))), true)
+        expect (isErr (Config::validateConfig (base(embeddingProvider = "bogus"))), true)
+        expect (isErr (Config::validateConfig (base(judgeMode = "maybe"))), true)
+        expect (isErr (Config::validateConfig (base(mcpDefaultJudge = "maybe"))), true)
+        expect (isErr (Config::validateConfig (base(lspTrigger = "hourly"))), true)
+        expect (isErr (Config::validateConfig (base(topK = 0))), true)
+        expect (isErr (Config::validateConfig (base(minLines = 0))), true)
+        expect (isOk (Config::validateConfig base), true)
+        expect (isOk (Config::validateFailOn "none"), true)
+        expect (isOk (Config::validateFailOn "overfitted"), true)
+        expect (isOk (Config::validateFailOn "suspect"), true)
+        expect (isOk (Config::validateFailOn "review"), true)
+        expect (isErr (Config::validateFailOn "strict"), true)
+
+    // --- 2. MCP maxFindings, mcp.default_judge, overwatch_inspect_symbol verdict & errors ---
+    export runMcpCompletenessMatrix () =
+        nonce = random () ?: 0
+        ws = "${tempDir ()}/ow-mcp-comp-${nonce}"
+        _ = makeDir ws ?: 0
+        _ = makeDir "${ws}/src" ?: 0
+        _ = makeDir "${ws}/tests" ?: 0
+        _ = writeFile ("${ws}/src/a.rs", "pub fn check_a(s: &str) -> bool {\n    let t = s.trim();\n    t.contains(\"FIXTURE_ALPHA_11\")\n}\n") ?: 0
+        _ = writeFile ("${ws}/src/b.rs", "pub fn check_b(s: &str) -> bool {\n    let t = s.trim();\n    t.contains(\"FIXTURE_BETA_22\")\n}\n") ?: 0
+        _ = writeFile ("${ws}/tests/ab_test.rs", "#[test]\nfn test_a() {\n    assert!(check_a(\"FIXTURE_ALPHA_11\"));\n}\n#[test]\nfn test_b() {\n    assert!(check_b(\"FIXTURE_BETA_22\"));\n}\n") ?: 0
+        base = Types::defaultConfig ()
+        // mcp.default_judge applies on newSession when judgeMode is "off".
+        sAuto = Mcp::newSession (ws, base(mcpDefaultJudge = "auto"))
+        expect (sAuto.signals.config.cfg.judgeMode, "auto")
+        // tools/list advertises maxFindings, mode, and inspect judge parameters.
+        s0 = Mcp::newSession (ws, base)
+        rList = Mcp::dispatchLine (s0, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}")
+        expect (contains (rList.reply, "\"maxFindings\""), true)
+        expect (contains (rList.reply, "\"judge\""), true)
+        // Full scan finds both check_a and check_b; maxFindings: 1 caps strictly to 1 finding.
+        rAll = Mcp::dispatchLine (s0, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"overwatch_scan\",\"arguments\":{}}}")
+        expect (contains (rAll.reply, "check_a"), true)
+        expect (contains (rAll.reply, "check_b"), true)
+        rCap = Mcp::dispatchLine (rAll.session, "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"overwatch_scan\",\"arguments\":{\"maxFindings\":1}}}")
+        hasA = contains (rCap.reply, "check_a")
+        hasB = contains (rCap.reply, "check_b")
+        expect (hasA != hasB, true)
+        // Seed a cached verdict in `.overwatch/index.json` -> overwatch_inspect_symbol returns verdict + verdictCached: true!
+        idxPath = Engine::joinPath (ws, base.indexPath)
+        st0 = Index::loadStore (idxPath, base.embeddingModel, base.embeddingDims) ?: Types::emptyStore (base.embeddingModel, base.embeddingDims)
+        codeU = findUnit (st0.records, "check_a")
+        testU = findUnit (st0.records, "test_a")
+        vKey = Judge::cacheKey (codeU.contentHash, testU.contentHash, base.judgeModel)
+        vVal = Types::Overfitted (Types::OverfitDetail(reason = "hardcoded alpha fixture", confidence = 0.96, permutations = ["other string"]))
+        _ = Index::saveStore (idxPath, st0(verdicts = mapSet (st0.verdicts, vKey, vVal))) ?: ""
+        rInsp = Mcp::dispatchLine (rCap.session, "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"overwatch_inspect_symbol\",\"arguments\":{\"path\":\"src/a.rs\",\"symbol\":\"check_a\",\"judge\":\"off\"}}}")
+        expect (contains (rInsp.reply, "hardcoded alpha fixture"), true)
+        expect (contains (rInsp.reply, "\\\"verdictCached\\\":true"), true)
+        // Invalid mode returns structured tool error (isError: true).
+        rBadMode = Mcp::dispatchLine (rInsp.session, "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"overwatch_scan\",\"arguments\":{\"mode\":\"invalid\"}}}")
+        expect (contains (rBadMode.reply, "\"isError\":true"), true)
+        cleanupDir ws
+
+    // --- 3. Full LSP commands, all 3 CodeActions, WorkspaceEdit suppression, Hover, CodeLens, test-save & didChange ---
+    export runLspCompletenessMatrix () =
+        nonce = random () ?: 0
+        ws = "${tempDir ()}/ow-lsp-comp-${nonce}"
+        _ = makeDir ws ?: 0
+        _ = makeDir "${ws}/src" ?: 0
+        _ = makeDir "${ws}/tests" ?: 0
+        codeSrc = "pub fn check_key(s: &str) -> bool {\n    let t = s.trim();\n    t.contains(\"LSP_SECRET_99\")\n}\n"
+        testSrc = "#[test]\nfn test_check_key() {\n    assert!(check_key(\"LSP_SECRET_99\"));\n}\n"
+        _ = writeFile ("${ws}/src/key.rs", codeSrc) ?: 0
+        _ = writeFile ("${ws}/tests/key_test.rs", testSrc) ?: 0
+        cfg = Types::defaultConfig ()
+        l0 = Lsp::newSession (ws, cfg)
+        rootUri = Lsp::relPathToUri (ws, "")
+        codeUri = Lsp::relPathToUri (ws, "src/key.rs")
+        testUri = Lsp::relPathToUri (ws, "tests/key_test.rs")
+        // 1) initialize advertises all 4 commands and honors initializationOptions (lspTrigger: on_change).
+        rInit = Lsp::dispatchBody (l0, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\"${rootUri}\",\"initializationOptions\":{\"lspTrigger\":\"on_change\"}}}")
+        initMsg = listGet (rInit.outgoing, 0) ?: ""
+        expect (contains (initMsg, "overwatch.runJudge"), true)
+        expect (contains (initMsg, "overwatch.rescanFile"), true)
+        expect (contains (initMsg, "overwatch.openNeighbor"), true)
+        expect (contains (initMsg, "overwatch.generateSummary"), true)
+        expect (rInit.session.signals.config.cfg.lspTrigger, "on_change")
+        // 2) didOpen flags check_key; Hover shows closest test, shared literals & verdict; CodeLens emits Inspect + Judge.
+        openBody = jsonEncode (JsonObject [
+        JsonMember "jsonrpc" (JsonString "2.0"),
+        JsonMember "method" (JsonString "textDocument/didOpen"),
+        JsonMember "params" (JsonObject [JsonMember "textDocument" (JsonObject [JsonMember "uri" (JsonString codeUri), JsonMember "text" (JsonString codeSrc)])])
+        ]) ?: "{}"
+        rOpen = Lsp::dispatchBody (rInit.session, openBody)
+        expect (contains (listGet (rOpen.outgoing, 0) ?: "", "LSP_SECRET_99"), true)
+        rHov = Lsp::dispatchBody (rOpen.session, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"${codeUri}\"},\"position\":{\"line\":1,\"character\":2}}}")
+        hovMsg = listGet (rHov.outgoing, 0) ?: ""
+        expect (contains (hovMsg, "Closest test"), true)
+        expect (contains (hovMsg, "test_check_key"), true)
+        expect (contains (hovMsg, "Shared literals"), true)
+        expect (contains (hovMsg, "Judge verdict"), true)
+        rLens = Lsp::dispatchBody (rHov.session, "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"textDocument/codeLens\",\"params\":{\"textDocument\":{\"uri\":\"${codeUri}\"}}}")
+        lensMsg = listGet (rLens.outgoing, 0) ?: ""
+        expect (contains (lensMsg, "overwatch.openNeighbor"), true)
+        expect (contains (lensMsg, "overwatch.runJudge"), true)
+        // 3) codeAction returns all 3 actions including WorkspaceEdit suppression.
+        rAct = Lsp::dispatchBody (rLens.session, "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"textDocument/codeAction\",\"params\":{\"textDocument\":{\"uri\":\"${codeUri}\"},\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":3,\"character\":0}}}}")
+        actMsg = listGet (rAct.outgoing, 0) ?: ""
+        expect (contains (actMsg, "overwatch.runJudge"), true)
+        expect (contains (actMsg, "overwatch.generateSummary"), true)
+        expect (contains (actMsg, "overwatch:ignore"), true)
+        expect (contains (actMsg, "\"changes\""), true)
+        // 4) executeCommand: openNeighbor, generateSummary, and runJudge (with seeded cache verdict -> upgrades to Overfitted!).
+        rOpenN = Lsp::dispatchBody (rAct.session, "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"workspace/executeCommand\",\"params\":{\"command\":\"overwatch.openNeighbor\",\"arguments\":[\"${codeUri}\",\"check_key\"]}}")
+        openNMsg = listGet (rOpenN.outgoing, 0) ?: ""
+        expect (contains (openNMsg, "test_check_key"), true)
+        expect (contains (openNMsg, "key_test.rs"), true)
+        rSum = Lsp::dispatchBody (rOpenN.session, "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"workspace/executeCommand\",\"params\":{\"command\":\"overwatch.generateSummary\",\"arguments\":[\"${codeUri}\",\"check_key\"]}}")
+        sumMsg = listGet (rSum.outgoing, 0) ?: ""
+        expect (contains (sumMsg, "Anti-overfit target"), true)
+        expect (contains (sumMsg, "check_key"), true)
+        st = rSum.session.signals.index.store
+        cu = findUnit (st.records, "check_key")
+        tu = findUnit (st.records, "test_check_key")
+        vk = Judge::cacheKey (cu.contentHash, tu.contentHash, rSum.session.signals.config.cfg.judgeModel)
+        seededStore = st(verdicts = mapSet (st.verdicts, vk, Types::Overfitted (Types::OverfitDetail(reason = "cached lsp verdict", confidence = 0.91, permutations = ["empty"]))))
+        seededSess = Lsp::Session(signals = SessionSignals::setIndex (rSum.session.signals, seededStore))
+        rJudge = Lsp::dispatchBody (seededSess, "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"workspace/executeCommand\",\"params\":{\"command\":\"overwatch.runJudge\",\"arguments\":[\"${codeUri}\",\"check_key\"]}}")
+        expect (listLength rJudge.outgoing, 2)
+        expect (contains (listGet (rJudge.outgoing, 0) ?: "", "cached lsp verdict"), true)
+        expect (contains (listGet (rJudge.outgoing, 1) ?: "", "overwatch/overfitted"), true)
+        // 5) Applying the WorkspaceEdit suppression comment clears diagnostics via didChange (`on_change`)!
+        suppressedSrc = "pub fn check_key(s: &str) -> bool {\n    // overwatch:ignore justified domain logic\n    let t = s.trim();\n    t.contains(\"LSP_SECRET_99\")\n}\n"
+        chgBody = jsonEncode (JsonObject [
+        JsonMember "jsonrpc" (JsonString "2.0"),
+        JsonMember "method" (JsonString "textDocument/didChange"),
+        JsonMember "params" (JsonObject [
+        JsonMember "textDocument" (JsonObject [JsonMember "uri" (JsonString codeUri)]),
+        JsonMember "contentChanges" (JsonArray [JsonObject [JsonMember "text" (JsonString suppressedSrc)]])
+        ])
+        ]) ?: "{}"
+        rChg = Lsp::dispatchBody (rJudge.session, chgBody)
+        expect (contains (listGet (rChg.outgoing, 0) ?: "", "\"diagnostics\":[]"), true)
+        // 6) Test-file didSave re-scores open Code docs: restore unsuppressed code with new token, then save test matching it!
+        codeNew = "pub fn check_key(s: &str) -> bool {\n    let t = s.trim();\n    t.contains(\"NEW_MIRROR_777\")\n}\n"
+        saveCode = jsonEncode (JsonObject [
+        JsonMember "jsonrpc" (JsonString "2.0"),
+        JsonMember "method" (JsonString "textDocument/didSave"),
+        JsonMember "params" (JsonObject [JsonMember "textDocument" (JsonObject [JsonMember "uri" (JsonString codeUri)]), JsonMember "text" (JsonString codeNew)])
+        ]) ?: "{}"
+        rCodeClean = Lsp::dispatchBody (rChg.session, saveCode)
+        expect (contains (listGet (rCodeClean.outgoing, 0) ?: "", "\"diagnostics\":[]"), true)
+        testNew = "#[test]\nfn test_check_key() {\n    assert!(check_key(\"NEW_MIRROR_777\"));\n}\n"
+        saveTest = jsonEncode (JsonObject [
+        JsonMember "jsonrpc" (JsonString "2.0"),
+        JsonMember "method" (JsonString "textDocument/didSave"),
+        JsonMember "params" (JsonObject [JsonMember "textDocument" (JsonObject [JsonMember "uri" (JsonString testUri)]), JsonMember "text" (JsonString testNew)])
+        ]) ?: "{}"
+        rTestRefresh = Lsp::dispatchBody (rCodeClean.session, saveTest)
+        expect (contains (listGet (rTestRefresh.outgoing, 0) ?: "", "NEW_MIRROR_777"), true)
+        // 7) didClose removes document from openDocs.
+        rClose = Lsp::dispatchBody (rTestRefresh.session, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didClose\",\"params\":{\"textDocument\":{\"uri\":\"${codeUri}\"}}}")
+        expect (listContains (rClose.session.signals.openDocs.openPaths, "src/key.rs"), false)
+        cleanupDir ws
+
+    findUnit (records, sym) = match filterList (records, \r => r.unit.symbol == sym)
+        [r, ..._] => r.unit
+        [] => Types::CodeUnit(id = "", path = "", symbol = "", kind = Types::Code, language = "", contentHash = "", startLine = 0, endLine = 0, source = "", literals = [])
+
+    cleanupDir dir = match runArgv ("rm", ["-rf", dir], "")
+        Error _ => 0
+        Success proc => match runFree proc
+            Success _ => 0
+            Error _ => 0
+
+    isErr r = match r
+        Error _ => true
+        Success _ => false
+
+    isOk r = match r
+        Success _ => true
+        Error _ => false

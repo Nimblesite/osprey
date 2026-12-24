@@ -80,10 +80,10 @@ For every indexed unit `u` where `u.kind == Code`:
    - Compute optional **literal overlap signal** `literal_jaccard(u.literals, t.literals)` (detects test-literal leakage: hardcoded fixture strings, magic numbers, error snippets lifted from tests).
    - Compute combined mechanical score:
      $$\text{score}(u, t) = \text{clamp}_{[0,1]}\big((1 - \alpha)\cdot \text{cosine}(u, t) + \alpha \cdot \text{literal\_overlap}(u, t)\big)$$
-     with default $\alpha = 0.15$ (set $\alpha = 0$ for pure embedding cosine).
+     with default $\alpha = 0.25$ (set $\alpha = 0$ for pure embedding cosine).
 4. Classify each `(u, t)` pair against mechanical thresholds:
-   - `score >= high_threshold` (default `0.88`): **flagged immediately** as `OverfitCandidate` (or sent to judge if `--judge=always`).
-   - `review_threshold <= score < high_threshold` (default `0.78..0.88`): **borderline band** — sent to the LLM judge when `--judge=auto` (default when a judge is configured) or reported as `NeedsReview` in `--no-llm` / mechanical-only mode.
+   - `score >= high_threshold` (default `0.52`): **flagged immediately** as `Suspect` (or sent to judge if `--judge=always`).
+   - `review_threshold <= score < high_threshold` (default `0.42..0.52`): **borderline band** — sent to the LLM judge when `--judge=auto` (default when a judge is configured) or reported as `NeedsReview` in `--judge=off` / mechanical-only mode.
    - `score < review_threshold`: stop scanning `u`'s remaining neighbors (monotonic cutoff).
 
 ---
@@ -206,11 +206,11 @@ Users can select any embedding provider and model via `.overwatch.toml`, CLI fla
 **Editor Capabilities:**
 - **`textDocument/publishDiagnostics`:** reports flagged `Code` functions on their declaration signature span with `source: "overwatch"`, code `overwatch/overfitted` (`Warning`), `overwatch/suspect` (`Warning`), or `overwatch/needs-review` (`Information`), and **`DiagnosticRelatedInformation`** linking directly to each top matching `Test` function's `(uri, range)`.
 - **`textDocument/hover`:** hovering a `Code` function displays its closest `Test` neighbor(s), cosine score, literal overlap, shared literals, and cached judge verdict.
-- **`textDocument/codeLens`:** optional lens above flagged `Code` functions (e.g., `Overwatch: 0.91 similarity with test_foo · Inspect · Judge`), backed by `workspace/executeCommand` (`overwatch.runJudge`, `overwatch.rescanFile`, `overwatch.openNeighbor`).
+- **`textDocument/codeLens`:** optional lens above flagged `Code` functions (e.g., `Overwatch: 0.91 match with test_foo · Inspect` and `Judge`), backed by `workspace/executeCommand` (`overwatch.runJudge`, `overwatch.rescanFile`, `overwatch.openNeighbor`, `overwatch.generateSummary`).
 - **`textDocument/codeAction`:** quick actions on flagged functions:
   - `Run Overwatch LLM Judge` (explicitly invokes judge & caches verdict)
-  - `Generate anti-overfit target summary`
-  - `Suppress with // overwatch:ignore <reason>`
+  - `Generate anti-overfit target summary` (`overwatch.generateSummary`)
+  - `Suppress with // overwatch:ignore <reason>` (real LSP `WorkspaceEdit` using language comment prefix)
 - **LSP Cost Guardrail:** automatic editor refreshes run **mechanical scoring + cached verdicts only** (`auto_judge = false` by default) so saving files never silently triggers paid LLM judge calls unless explicitly configured or invoked via CodeAction/CodeLens.
 
 ### 2.4 Configuration (`.overwatch.toml`)
@@ -224,6 +224,7 @@ api_key_env = ""             # optional env var override (defaults: OPENAI_API_K
 dims = 1024                  # used for local-hash-v1; external models auto-record returned dims
 
 [scan]
+mode = "both"                # both | kernel | embeddings
 top_k = 10
 high_threshold = 0.52
 review_threshold = 0.42
@@ -238,6 +239,7 @@ max_pairs_per_run = 100      # hard cost guardrail
 
 [classify]
 test_globs = ["**/tests/**", "**/test/**", "**/*.test.*", "**/*_test.*", "**/*_tests.*", "**/fixtures/**"]
+code_globs = []              # explicit Code overrides taking precedence over path test_globs
 ignore_globs = [".git/**", "target/**", "node_modules/**", ".overwatch/**", "docs/**"]
 
 [mcp]
@@ -283,7 +285,7 @@ All runtime state across every Overwatch layer is centralized in reactive signal
 
 Per `AGENTS.md` (`[MATH-CODE]`, `[PROOF-COVERAGE-RATCHET]`), every pure mathematical and invariant-bearing core in Overwatch is formally verified across six machine-checked gates (`src/osprey/packages/overwatch/proofs/verify.sh`):
 1. **Lean 4 `[MATH-CODE]` (`src/score_math.lean`)**: production scoring (`clamp01`, `combinedScore`, `smellSignal`, `pairScore`, `bandCode`, `shouldEarlyStop`, `scorePermille`, `clampAsideWidth`, `clampWindowLines`) compiled directly by `osprey math` into bit-exact Osprey code shared by both `@osprey/overwatch` and `@osprey/overwatch/ui`.
-2. **Z3 SMT-LIB2 Universal Proofs (`proofs/overwatch_invariants.smt2`)**: 14 universal theorems (`unsat` QED) proving `[0, 1]` closure, idempotence, cosine/literal monotonicity, severity totality, monotonic early-stop completeness, strict `Code ∩ Test = ∅` Test-only neighbor isolation, and UI bounds — paired with 4 adversarial mutant falsifications verifying Z3 catches weakened formulas with concrete `sat` counterexamples.
+2. **Z3 SMT-LIB2 Universal Proofs (`proofs/overwatch_invariants.smt2`)**: 15 universal theorems (`unsat` QED) proving `[0, 1]` closure, idempotence, cosine/literal monotonicity, severity totality, monotonic early-stop completeness, strict `Code ∩ Test = ∅` Test-only neighbor isolation, Cauchy-Schwarz candidate completeness, and UI bounds — paired with 4 adversarial mutant falsifications verifying Z3 catches weakened formulas with concrete `sat` counterexamples.
 3. **`@osprey/bounded` Static Contracts (`src/verified_bounds.ospml`)**: compiler-checked `// @bound`, `// @requires`, and `// @ensures` interval & effect contracts.
 4. **Provenance Audit (`proofs/trusted.json`)**: checked by `osprey verify audit` with `0` assumed obligations in user code and `0` unverified FFI entries.
 
@@ -312,7 +314,7 @@ Prior overfitting literature relies on dynamic test generation/fuzzing (Smith et
 | **10. Dependent-Type Witness Proofs & QuickChick Shrinking** | `proof::Overfit` (`proveFixtureEq`, `proveRefutesUniversal`, `proveUniversalEquiv`, `verifyWitnessBatch`) + `proof::Datalog::shrinkWitness` | Concrete `Checked::theorem` proofs bound directly to `impl`, `spec`, `fixture`, and `witness`: proves `Eq.{1} Bool (impl t) (spec t)` via `Eq.refl` for every fixture `t`, proves `(∀ x : String, Eq.{1} Bool (impl x) (spec x)) → False` via `Eq.rec` + `Bool.rec` large elimination for every witness `w` (any forged witness triggers a kernel `type mismatch`), proves `Eq.{1} UnitKind Code Test → False` via `UnitKind.rec`, and shrinks counterexamples deterministically. |
 | **11. Predicative Cartesian Cubical & Controlled Unfolding** | `proof::Cubical` (`verifyPath`, `CFunext`, `CCoe`, `checkHLevel`, `[PROOF-KERNEL-CUBICAL]`) | Standalone Cartesian cubical reducer/checker alongside core Martin-Löf `Checked`: computational path boundaries (`@0`/`@1`), Kan coercion regularity (`cubical_math.lean`), axiom-free `CFunext`, homotopy truncation levels, and Gratzer-style opaque-by-default controlled unfolding. |
 | **12. Mechanical Spec-Vacuity & Zero-Trust SHA-256 Merkle Proof Cache** | `proof::SpecAudit` + `proof::Sha256` (`[PROOF-KERNEL-SPEC-AUDIT]`) | Closes Rattle/AnTT's two documented failure classes: mechanically mutation-tests contracts to reject vacuous/`Some LIMIT` wildcard traps, enforces postcondition anti-weakening monotonicity, and seals cached verdicts with pure-Osprey FIPS 180-4 SHA-256 Merkle digests + `axiomCount == 0` (`kernel_rules.lean`). |
-| **13. Code-Linked Lean 4.25.0 `[MATH-CODE]`, `@osprey/bounded`, Z3 & Salsa** | `kernel_proofs/*.lean` + `@osprey/bounded` + `overwatch::Salsa` (`[OVERWATCH-SALSA-INCREMENTAL]`) + `proofs/*.smt2` | **87 Lean 4.25.0 theorems** (`0` `sorryAx`, `0` custom axioms) over 5 executed `[MATH-CODE]` modules + 8 `lean4export` theorems replayed inside Osprey's `Checked::exported`, compiler-checked `@bound`/`@requires`/`@ensures`, persistent Salsa red-green early-cutoff query memoization, and **27 Z3 universal theorems** + **8 adversarial mutant falsifications**. |
+| **13. Code-Linked Lean 4.25.0 `[MATH-CODE]`, `@osprey/bounded`, Z3 & Salsa** | `kernel_proofs/*.lean` + `@osprey/bounded` + `overwatch::Salsa` (`[OVERWATCH-SALSA-INCREMENTAL]`) + `proofs/*.smt2` | **94 Lean 4.25.0 theorems** (`0` `sorryAx`, `0` custom axioms) over 5 executed `[MATH-CODE]` modules + `OverwatchProofs.lean` (partition disjointness, monotonic early-stop completeness, and exact incremental diff equivalence with full rebuild) + 8 `lean4export` theorems replayed inside Osprey's `Checked::exported`, compiler-checked `@bound`/`@requires`/`@ensures`, persistent Salsa red-green early-cutoff query memoization, and **27 Z3 universal theorems** + **8 adversarial mutant falsifications**. |
 
 #### Zero-Trust Unified Verification Pipeline (`AstAudit` + `KernelCheck::auditWithAst`)
 1. **Salsa Red-Green AST-Delta Filtering (`overwatch::Salsa`):** File edits invalidate ONLY `in:file:<changed>` -> `q:ast:<changed>`. Comment/formatting edits trigger **early cutoff** (identical AST unit hash -> 0 embeddings, 0 rescoring, 0 kernel re-runs); `Code`-only edits leave `q:test_index` green so untouched `Code` files hit O(1) cached findings.
