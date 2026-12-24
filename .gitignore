@@ -110,6 +110,7 @@ src/osprey/examples/*/build/
 .ruff_cache/
 __pycache__/
 .osprey/
+.overwatch/
 .osprey-debug
 src/toolchain/benchmarks/proof/tools/.lake/
 src/toolchain/benchmarks/proof/mathlib/.lake/

@@ -22,50 +22,30 @@ module Score
         shared : List<string>
 
     (** Extract code literals used inside loose substring/equality guards
-        (`contains("lit")`, `== "lit"`, `!= "lit"`, `case "lit"`) rather than
-        structured prefix/grammar parsers or diagnostic error templates. *)
+        via `GuardFilter` (backward-compatible single-unit helper). *)
     export looseGuardLiterals (source, lits) =
-        filterList (lits, \lit => isLooseGuardLiteral (source, lit))
-
-    isLooseGuardLiteral (source, lit) =
-        match length lit < 3 || contains (lit, "{}")
-            true => false
-            false =>
-                esc = escapeLite lit
-                matchesLooseForm (source, lit) || (esc != lit && matchesLooseForm (source, esc))
+        unit = Types::CodeUnit(id = "", path = "", symbol = "", kind = Types::Code, language = "", contentHash = "", startLine = 0, endLine = 0, source = source, literals = lits)
+        mapList (GuardFilter::prepareCodeGuards (unit, Map ()), \e => e.lit)
 
     escapeLite s =
         a = replace (s, "\n", "\\n") ?: s
         b = replace (a, "\r", "\\r") ?: a
         replace (b, "\t", "\\t") ?: b
 
-    matchesLooseForm (source, form) =
-        lowSrc = toLowerCase source
-        q = "\"${toLowerCase form}\""
-        sq = "'${toLowerCase form}'"
-        hasSubCall = (contains (lowSrc, "contains(${q})") || contains (lowSrc, "contains(${sq})") || contains (lowSrc, "contains (${q}") || contains (lowSrc, "includes(${q})") || contains (lowSrc, "includes(${sq})") || contains (lowSrc, "equals(${q})") || contains (lowSrc, "strstr(") && contains (lowSrc, ", ${q})") || contains (lowSrc, "strcmp(") && contains (lowSrc, ", ${q})") || contains (lowSrc, "strpos(") && contains (lowSrc, ", ${q})") || (contains (lowSrc, "contains") && contains (lowSrc, ", ${q})")))
-        hasEqOrBranch = (contains (lowSrc, "== ${q}") || contains (lowSrc, "!= ${q}") || contains (lowSrc, "=== ${q}") || contains (lowSrc, "!== ${q}") || contains (lowSrc, "== ${sq}") || contains (lowSrc, "=== ${sq}") || contains (lowSrc, "${q} in ") || contains (lowSrc, "${sq} in ") || contains (lowSrc, "case ${q}:") || contains (lowSrc, "${q} =>") || contains (lowSrc, "${q} ->"))
-        hasSubCall || hasEqOrBranch
-
     (** Measure how strongly `codeLits` in loose guards mirror `testLits` verbatim
         or as embedded substrings inside test fixtures. *)
     export literalMatch (codeSource, codeLits, testLits) =
-        guardLits = looseGuardLiterals (codeSource, codeLits)
-        match isEmpty guardLits || isEmpty testLits
-            true => LiteralMatch(overlap = 0.0, shared = [])
-            false =>
-                matched = filterList (guardLits, \cl => matchesAnyTestLit (cl, testLits))
-                m = listLength matched
-                score = match m == 0
-                    true => 0.0
-                    false => clamp01 (0.85 * toFloat m)
-                LiteralMatch(overlap = score, shared = matched)
+        unit = Types::CodeUnit(id = "", path = "", symbol = "", kind = Types::Code, language = "", contentHash = "", startLine = 0, endLine = 0, source = codeSource, literals = codeLits)
+        entries = GuardFilter::prepareCodeGuards (unit, Map ())
+        literalMatchEntries (entries, testLits)
 
-    matchesAnyTestLit (codeLit, testLits) =
-        foldList (testLits, false, \(hit, tl) => hit || singleLitMatch (codeLit, tl))
-
-    singleLitMatch (codeLit, testLit) =
-        (codeLit == testLit || (length codeLit >= 3 && !contains (codeLit, "{}") && contains (testLit, codeLit)))
+    literalMatchEntries (entries, testLits) =
+        matched = GuardFilter::matchEntries (entries, testLits)
+        m = listLength matched
+        score = match m == 0
+            true => 0.0
+            false => clamp01 (0.85 * toFloat m)
+        LiteralMatch(overlap = score, shared = matched)
 
     // --- Universal mechanical overfitting signals (language-agnostic) ---
 
@@ -210,17 +190,22 @@ module Score
     (** Score one `Code` record against `Test`-only candidate records, returning
         top-`K` neighbors sorted descending by `score`. *)
     export topTestNeighbors (codeRec, testRecs, cfg) =
+        topTestNeighborsWithDf (codeRec, testRecs, cfg, Map ())
+
+    topTestNeighborsWithDf (codeRec, testRecs, cfg, codeLitDf) =
         // Double-enforce Test-only invariant inside the pure ranking layer.
         strictTests = filterTests testRecs
         surf = hasSurfaceHeuristic (codeRec.unit.symbol, codeRec.unit.source)
         asym = hasAsymmetricBranch codeRec.unit.source
-        scored = mapList (strictTests, \tRec => scorePair (codeRec, tRec, surf, asym, cfg))
+        // Hoist guard-literal classification ONCE per Code unit (eliminates O(|Code|*|Test|) source scans).
+        entries = GuardFilter::prepareCodeGuards (codeRec.unit, codeLitDf)
+        scored = mapList (strictTests, \tRec => scorePair (codeRec, tRec, entries, surf, asym, cfg))
         sorted = listSortBy (scored, compareNeighborsDesc)
         listTake (sorted, cfg.topK)
 
-    scorePair (codeRec, testRec, surf, asym, cfg) =
+    scorePair (codeRec, testRec, entries, surf, asym, cfg) =
         cos = cosine (codeRec.vector, testRec.vector)
-        lm = literalMatch (codeRec.unit.source, codeRec.unit.literals, testRec.unit.literals)
+        lm = literalMatchEntries (entries, testRec.unit.literals)
         total = ScoreMath::pairScore (cfg.embeddingProvider == "local", cos, lm.overlap, cfg.literalWeight, surf, asym)
         Types::Neighbor(
         testId = testRec.unit.id,
@@ -258,11 +243,12 @@ module Score
                 mapList (records, \r => applyIdf (r, idf))
             false => records
         codeRecs = filterCode weighted
+        codeLitDf = GuardFilter::computeCodeLitDf codeRecs
         scopedCode = match isEmpty onlyGlob
             true => codeRecs
             false => filterList (codeRecs, \r => Classify::matchGlob (r.unit.path, onlyGlob))
         testRecs = filterTests weighted
-        raw = foldList (scopedCode, [], \(acc, cRec) => scanOne (acc, cRec, testRecs, cfg))
+        raw = foldList (scopedCode, [], \(acc, cRec) => scanOne (acc, cRec, testRecs, cfg, codeLitDf))
         listSortBy (raw, compareFindings)
 
     (** Demand-driven Salsa scoring: score and Proof-Kernel-verify ONLY `Code` records
@@ -276,61 +262,91 @@ module Score
                     idf = computeIdfWeights records
                     mapList (records, \r => applyIdf (r, idf))
                 false => records
-            scopedCode = filterList (filterCode weighted, \r => mapContains (dirtySet, r.unit.path))
+            allCode = filterCode weighted
+            codeLitDf = GuardFilter::computeCodeLitDf allCode
+            scopedCode = filterList (allCode, \r => mapContains (dirtySet, r.unit.path))
             testRecs = filterTests weighted
-            raw = foldList (scopedCode, [], \(acc, cRec) => scanOne (acc, cRec, testRecs, cfg))
+            raw = foldList (scopedCode, [], \(acc, cRec) => scanOne (acc, cRec, testRecs, cfg, codeLitDf))
             listSortBy (raw, compareFindings)
 
     (** Deterministically sort merged Salsa cached + freshly computed findings. *)
     export sortFindings findings =
         listSortBy (findings, compareFindings)
 
-    scanOne (acc, codeRec, testRecs, cfg) =
-        top = topTestNeighbors (codeRec, testRecs, cfg)
-        match top
-            [] => acc
-            [topFirst, ..._] =>
-                flagged = takeAboveThreshold (top, cfg.reviewThreshold)
-                embedHit = !isEmpty flagged
-                best = match flagged
-                    [first, ..._] => first
-                    [] => pickBestLitNeighbor (top, topFirst)
-                mode = cfg.analysisMode
-                match mode == "embeddings"
-                    true => match embedHit
+    scanOne (acc, codeRec, testRecs, cfg, codeLitDf) = match GuardFilter::isSuppressed codeRec.unit.source
+        true => acc
+        false =>
+            stubHit = GuardFilter::hasPlaceholderStub codeRec.unit.source
+            top = topTestNeighborsWithDf (codeRec, testRecs, cfg, codeLitDf)
+            match top
+                [] => match stubHit && cfg.analysisMode != "embeddings"
+                    true => listAppend (acc, makeStubFinding (codeRec.unit, []))
+                    false => acc
+                [topFirst, ..._] => scanOneMatched (acc, codeRec, top, topFirst, cfg, stubHit)
+
+    scanOneMatched (acc, codeRec, top, topFirst, cfg, stubHit) =
+        flagged = takeAboveThreshold (top, cfg.reviewThreshold)
+        rawEmbedHit = !isEmpty flagged
+        best = match flagged
+            [first, ..._] => first
+            [] => pickBestLitNeighbor (top, topFirst)
+        fixedArity = hasFixedArityHack codeRec.unit.source
+        surf = hasSurfaceHeuristic (codeRec.unit.symbol, codeRec.unit.source)
+        asym = hasAsymmetricBranch codeRec.unit.source
+        hasMechanical = !isEmpty best.sharedLiterals || fixedArity || surf || asym
+        unitLines = satAdd (satSub (codeRec.unit.endLine, codeRec.unit.startLine), 1)
+        // Guard against short clean helpers matching unit tests purely on shared domain identifiers.
+        cleanLocalCosineFp = !hasMechanical && !stubHit && cfg.embeddingProvider == "local" && (best.cosine < 0.90 || unitLines < 10)
+        embedHit = rawEmbedHit && !cleanLocalCosineFp
+        mode = cfg.analysisMode
+        match mode == "embeddings"
+            true => match embedHit
+                false => acc
+                true =>
+                    hyp = buildPlainHypothesis (codeRec.unit, best)
+                    finding = makeFinding (codeRec.unit, best, flagged, cfg, hyp, "skipped", "", 0, "embeddings")
+                    listAppend (acc, finding)
+            false => match stubHit && !hasMechanical
+                true => listAppend (acc, makeStubFinding (codeRec.unit, [best]))
+                false =>
+                    ka = match hasMechanical || embedHit
+                        true => KernelCheck::auditCandidate (best.sharedLiterals, fixedArity, surf, asym)
+                        false => KernelCheck::KernelAudit(status = "certified", theoremName = "fast_clean", witness = "", witnessesRefuted = 0, allWitnesses = [], fixturesAgreed = 0, partitionVerified = true, logicTrace = "", reason = "", witnessChecked = true)
+                    kernelHit = ka.status == "refuted" && ka.witnessChecked
+                    keep = match mode == "kernel"
+                        true => kernelHit
+                        false => embedHit || kernelHit
+                    match keep
                         false => acc
                         true =>
-                            hyp = buildPlainHypothesis (codeRec.unit, best)
-                            finding = makeFinding (codeRec.unit, best, flagged, cfg, hyp, "skipped", "", 0, "embeddings")
+                            detBy = match mode == "kernel"
+                                true => "kernel"
+                                false => match embedHit && kernelHit
+                                    true => "both"
+                                    false => match kernelHit
+                                        true => "kernel"
+                                        false => "embeddings"
+                            shownNeighbors = match isEmpty flagged
+                                true => [best]
+                                false => flagged
+                            hyp = buildFullHypothesis (codeRec.unit, best, surf, asym, ka)
+                            finding = makeFinding (codeRec.unit, best, shownNeighbors, cfg, hyp, ka.status, ka.witness, ka.fixturesAgreed, detBy)
                             listAppend (acc, finding)
-                    false =>
-                        fixedArity = hasFixedArityHack codeRec.unit.source
-                        surf = hasSurfaceHeuristic (codeRec.unit.symbol, codeRec.unit.source)
-                        asym = hasAsymmetricBranch codeRec.unit.source
-                        hasMechanical = !isEmpty best.sharedLiterals || fixedArity || surf || asym
-                        ka = match hasMechanical || embedHit
-                            true => KernelCheck::auditCandidate (best.sharedLiterals, fixedArity, surf, asym)
-                            false => KernelCheck::KernelAudit(status = "certified", theoremName = "fast_clean", witness = "", witnessesRefuted = 0, allWitnesses = [], fixturesAgreed = 0, partitionVerified = true, logicTrace = "", reason = "", witnessChecked = true)
-                        kernelHit = ka.status == "refuted" && ka.witnessChecked
-                        keep = match mode == "kernel"
-                            true => kernelHit
-                            false => embedHit || kernelHit
-                        match keep
-                            false => acc
-                            true =>
-                                detBy = match mode == "kernel"
-                                    true => "kernel"
-                                    false => match embedHit && kernelHit
-                                        true => "both"
-                                        false => match kernelHit
-                                            true => "kernel"
-                                            false => "embeddings"
-                                shownNeighbors = match isEmpty flagged
-                                    true => [best]
-                                    false => flagged
-                                hyp = buildFullHypothesis (codeRec.unit, best, surf, asym, ka)
-                                finding = makeFinding (codeRec.unit, best, shownNeighbors, cfg, hyp, ka.status, ka.witness, ka.fixturesAgreed, detBy)
-                                listAppend (acc, finding)
+
+    makeStubFinding (codeUnit, neighbors) =
+        Types::Finding(
+        code = codeUnit,
+        severity = Types::SuspectSev,
+        topScore = 0.85,
+        topCosine = 0.0,
+        topLiteralOverlap = 0.0,
+        neighbors = neighbors,
+        verdict = Types::Unjudged,
+        hypothesis = "`${codeUnit.symbol}` contains an unimplemented placeholder stub (`todo!()` / `unimplemented!()` / `NotImplementedError`) in production code",
+        kernelStatus = "refuted",
+        kernelWitness = "unimplemented_branch",
+        kernelFixtures = 0,
+        detectedBy = "kernel")
 
     pickBestLitNeighbor (neighbors, fallback) =
         foldList (neighbors, fallback, pickMoreLiterals)
@@ -341,7 +357,7 @@ module Score
 
     makeFinding (codeUnit, best, shownNeighbors, cfg, hyp, kStatus, kWitness, kFixtures, detBy) =
         band = ScoreMath::bandCode (best.score, cfg.reviewThreshold, cfg.highThreshold)
-        sev = match band == 2 || (detBy == "kernel" && !isEmpty best.sharedLiterals)
+        sev = match band == 2 || (kStatus == "refuted" && !isEmpty best.sharedLiterals)
             true => Types::SuspectSev
             false => Types::NeedsReviewSev
         Types::Finding(

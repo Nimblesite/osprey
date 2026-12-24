@@ -251,6 +251,23 @@ auto_judge = false           # mechanical + cached verdicts only on save
 code_lens = true
 ```
 
+### 2.5 GitHub Action & CI Overfitting Gate (`[OVERWATCH-CI-GATE]`)
+
+Just as Deslop gates CI on duplication ceilings, Overwatch ships a drop-in reusable GitHub Action ([`src/osprey/packages/overwatch/action.yml`](../../../src/osprey/packages/overwatch/action.yml) and in-repo [`.github/actions/overwatch/action.yml`](../../../.github/actions/overwatch/action.yml)) wired into `.github/workflows/ci.yml` (`overwatch` job, required by root `ci`):
+
+```yaml
+- uses: Nimblesite/Overwatch@v0.1.0
+  with:
+    fail-on: suspect        # overfitted | suspect | review | none
+    fail-over: "0"          # fail if blocking findings exceed ceiling
+    diff-only: auto         # PR: gate changed Code files against 100% of Tests
+    sarif-file: target/overwatch.sarif
+```
+
+- **Minimal false positives:** PR diff-only mode indexes 100% of workspace `Test` units (cached via Salsa `.overwatch/index.json`) while gating only production files modified in the PR. `GuardFilter` separates real test-fixture hardcoding from discriminated-union `.kind` switches, CLI flags, RFC MIME constants, ubiquitous corpus tags (`codeLitDf`), exhaustive algebraic/RPC dispatchers, and short clean helpers certified by the Proof Kernel. Justified inline suppressions (`// overwatch:ignore <reason>`, >= 4 chars) are honored and invalidate Salsa cleanly; bare unexplained `// overwatch:ignore` is rejected.
+- **Minimal false negatives:** combines the 13-paradigm Proof Kernel, loose substring/fixture guards, surface heuristics, fixed-arity Hoare refutation, asymmetric branch detection, and explicit leftover placeholder-stub detection (`todo!()`, `unimplemented!()`, `NotImplementedError`, `NotImplementedException`, `panic!("TODO...")`), gated on every PR by the real-corpus recall/precision verifier (`scripts/corpus-gate.py`: `cf6cc4c3` = 3/3 caught, `109afa13` = 0 FPs).
+- **Native CI outputs:** emits **SARIF 2.1.0** (`--sarif`), **GitHub Actions inline PR diff annotations** (`--gha-annotations`, `::error` / `::warning` requiring only `contents: read`), and Markdown **Job Summary** (`--summary "$GITHUB_STEP_SUMMARY"`).
+
 ---
 
 ## 3. Formal Verification & Proof-Carrying Overfitting Detection (`[OVERWATCH-PROOFS]`, `[OVERWATCH-KERNEL-OVERFIT]`)

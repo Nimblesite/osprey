@@ -1,0 +1,252 @@
+// High-precision guard-literal filtering, algebraic-dispatcher discrimination,
+// placeholder-stub detection, and inline suppression ([OVERWATCH-SCAN],
+// [OVERWATCH-CI-GATE]).
+
+namespace overwatch
+
+(** Principled precision & recall filters separating real test-shaped
+    placeholders from legitimate enum/tag/protocol dispatchers. *)
+module GuardFilter
+    (** A pre-classified guard literal extracted once per `Code` unit. *)
+    export type GuardEntry =
+        lit : string
+        isSubstring : bool
+        isFixture : bool
+
+    (** Document frequency of each literal across all `Code` units in a scan. *)
+    export computeCodeLitDf codeRecs =
+        foldList (codeRecs, Map (), addUnitLits)
+
+    addUnitLits (df, rec) =
+        foldList (rec.unit.literals, df, bumpLitDf)
+
+    bumpLitDf (df, lit) =
+        mapSet (df, lit, satAdd (mapGet (df, lit) ?: 0, 1))
+
+    (** True when the unit carries a justified inline suppression comment:
+        `// overwatch:ignore <reason>` or `# overwatch:ignore <reason>` with at
+        least 4 non-space characters of rationale. *)
+    export isSuppressed source =
+        hasValidSuppression (lines source, 0, listLength (lines source))
+
+    hasValidSuppression (ls, idx, n) = match idx >= n
+        true => false
+        false =>
+            line = trim (listGet (ls, idx) ?: "")
+            match isSuppressedLine line
+                true => true
+                false => hasValidSuppression (ls, satAdd (idx, 1), n)
+
+    isSuppressedLine line = match startsWith (line, "//") || startsWith (line, "#") || startsWith (line, "*")
+        false => false
+        true => match indexOf (toLowerCase line, "overwatch:ignore")
+            Error _ => false
+            Success pos =>
+                reason = trim (drop (line, satAdd (pos, 16)))
+                length reason >= 4
+
+    (** Detect explicit leftover placeholder stubs in production `Code` units
+        (`todo!()`, `unimplemented!()`, `NotImplementedError`, `NotImplementedException`,
+        `panic!("TODO...")`, `throw new Error("TODO...")`, `failwith "TODO..."`). *)
+    export hasPlaceholderStub source =
+        scanStubLines (lines source, 0, listLength (lines source))
+
+    scanStubLines (ls, idx, n) = match idx >= n
+        true => false
+        false =>
+            line = trim (listGet (ls, idx) ?: "")
+            match isStubCodeLine line
+                true => true
+                false => scanStubLines (ls, satAdd (idx, 1), n)
+
+    isStubCodeLine line = match isEmpty line || startsWith (line, "//") || startsWith (line, "#") || startsWith (line, "/*") || startsWith (line, "*") || startsWith (line, "\"")
+        true => false
+        false =>
+            low = toLowerCase line
+            unquoted = stripQuotes (low, 0, length low, false, "")
+            tTodo = "todo" + "!("
+            tUnimp = "unimplemented" + "!("
+            tPyStub = "raise " + "notimplementederror"
+            tNetStub = "throw new " + "notimplementedexception"
+            bareStub = contains (unquoted, tTodo) || contains (unquoted, tUnimp) || contains (unquoted, tPyStub) || contains (unquoted, tNetStub)
+            isDetectorMeta = contains (low, "contains (") || contains (low, "contains(") || contains (low, "startswith (")
+            tJsTodo = "throw new error(\"todo"
+            tJsUnimp = "throw new error(\"not implemented"
+            tPanicTodo = "panic!(\"todo"
+            tPanicUnimp = "panic!(\"not implemented"
+            tGoUnimp = "panic(\"not implemented"
+            tFailTodo = "failwith \"todo"
+            tFailUnimp = "failwith \"not implemented"
+            msgStub = !isDetectorMeta && (contains (low, tJsTodo) || contains (low, tJsUnimp) || contains (low, tPanicTodo) || contains (low, tPanicUnimp) || contains (low, tGoUnimp) || contains (low, tFailTodo) || contains (low, tFailUnimp))
+            bareStub || msgStub
+
+    stripQuotes (s, idx, n, inQ, acc) = match idx >= n
+        true => acc
+        false =>
+            ch = Literals::charAt (s, idx)
+            match ch == "\\" && inQ
+                true => stripQuotes (s, satAdd (idx, 2), n, inQ, acc)
+                false => match ch == "\""
+                    true => stripQuotes (s, satAdd (idx, 1), n, !inQ, acc)
+                    false => match inQ
+                        true => stripQuotes (s, satAdd (idx, 1), n, true, acc)
+                        false => stripQuotes (s, satAdd (idx, 1), n, false, "${acc}${ch}")
+
+    (** Pre-classify all guard literals for a single `Code` unit ONCE (hoisted out
+        of the `|Code| x |Test|` scoring loop). *)
+    export prepareCodeGuards (codeUnit, codeLitDf) =
+        lowSrc = toLowerCase codeUnit.source
+        discrimSwitch = isDiscriminatedTagSwitch lowSrc
+        rawEntries = foldList (codeUnit.literals, [], \(acc, lit) => classifyOneLit (acc, lowSrc, lit, discrimSwitch, codeLitDf))
+        filterAlgebraicDispatch (lowSrc, rawEntries)
+
+    classifyOneLit (acc, lowSrc, lit, discrimSwitch, codeLitDf) =
+        trimmed = trim lit
+        match length trimmed < 3 || contains (lit, "{}") || isStandardMimeType lit
+            true => acc
+            false =>
+                esc = escapeLite lit
+                isSub = matchesSubGuard (lowSrc, lit) || (esc != lit && matchesSubGuard (lowSrc, esc))
+                isEq = matchesEqGuard (lowSrc, lit) || (esc != lit && matchesEqGuard (lowSrc, esc))
+                fixture = isFixtureLiteral lit
+                match isSub
+                    true => match fixture || length trimmed >= 4
+                        true => listAppend (acc, GuardEntry(lit = lit, isSubstring = true, isFixture = fixture))
+                        false => acc
+                    false => match isEq
+                        false => acc
+                        true => maybeKeepEqGuard (acc, lit, fixture, discrimSwitch, codeLitDf)
+
+    maybeKeepEqGuard (acc, lit, fixture, discrimSwitch, codeLitDf) = match isCliFlag lit
+        true => acc
+        false => match fixture
+            true => listAppend (acc, GuardEntry(lit = lit, isSubstring = false, isFixture = true))
+            false =>
+                df = mapGet (codeLitDf, lit) ?: 1
+                pureTag = isPureTagToken lit
+                ubiquitous = pureTag && (df >= 3 || (df >= 2 && length lit <= 8 && isAllLowerAlpha lit))
+                match (discrimSwitch && pureTag) || ubiquitous
+                    true => acc
+                    false => listAppend (acc, GuardEntry(lit = lit, isSubstring = false, isFixture = false))
+
+    filterAlgebraicDispatch (lowSrc, entries) =
+        tagEqs = filterList (entries, \e => !e.isSubstring && (!e.isFixture || isRpcMethodToken e.lit))
+        nTags = listLength tagEqs
+        hasDistinctHandlers = contains (lowSrc, "success(") || contains (lowSrc, "error(") || contains (lowSrc, "update(") || contains (lowSrc, "op (") || contains (lowSrc, "op(") || contains (lowSrc, "=> ") || contains (lowSrc, "elif ") || contains (lowSrc, "case ")
+        isAlgebraic = ((nTags >= 3 && hasDistinctHandlers) || (nTags >= 2 && (contains (lowSrc, "success(") || contains (lowSrc, "error(") || contains (lowSrc, "update(")))) && !isConstantBoolStub lowSrc
+        match isAlgebraic
+            true => filterList (entries, \e => e.isSubstring || (e.isFixture && !isRpcMethodToken e.lit))
+            false => entries
+
+    isRpcMethodToken lit =
+        contains (lit, "/") && !startsWith (lit, "/") && !endsWith (lit, "/") && !contains (lit, " ") && length lit <= 40 && allRpcChars (lit, 0, length lit)
+
+    allRpcChars (s, idx, n) = match idx >= n
+        true => true
+        false =>
+            ch = Literals::charAt (s, idx)
+            ok = Literals::isLower ch || Literals::isUpper ch || ch == "/" || ch == "_" || ch == "-" || ch == "."
+            match ok
+                true => allRpcChars (s, satAdd (idx, 1), n)
+                false => false
+
+    isConstantBoolStub lowSrc =
+        (contains (lowSrc, "return true") || contains (lowSrc, "=> true") || contains (lowSrc, "return \"gold\"") || contains (lowSrc, "=> \"gold\"")) && !contains (lowSrc, "error(") && !contains (lowSrc, "success(")
+
+    (** Match pre-classified `Code` guard entries against one `Test` unit's literals.
+        Substring checks allow substring matching (`len >= 5`); equality checks
+        require exact equality so short tokens never match inside unrelated prose. *)
+    export matchEntries (entries, testLits) = match isEmpty entries || isEmpty testLits
+        true => []
+        false =>
+            matched = filterList (entries, \e => entryMatchesAny (e, testLits))
+            // A single equality check against a non-fixture identifier tag (`== "open"`,
+            // `== "natVal"`, `== "lookahead"`) is protocol/AST dispatch, not a lookup table.
+            keepMatched = match listLength matched == 1
+                true => match matched
+                    [only] => only.isSubstring || only.isFixture
+                    _ => true
+                false => true
+            match keepMatched
+                true => mapList (matched, \e => e.lit)
+                false => []
+
+    entryMatchesAny (entry, testLits) =
+        foldList (testLits, false, \(hit, tl) => hit || entryMatchesOne (entry, tl))
+
+    entryMatchesOne (entry, testLit) = match entry.lit == testLit
+        true => true
+        false => match entry.isSubstring
+            true => length (trim entry.lit) >= 5 && !contains (entry.lit, "{}") && contains (testLit, entry.lit)
+            false => false
+
+    isDiscriminatedTagSwitch lowSrc =
+        contains (lowSrc, ".kind") || contains (lowSrc, ".tag") || contains (lowSrc, ".op ==") || contains (lowSrc, ".op !=") || contains (lowSrc, ".op ===") || contains (lowSrc, ".command ==") || contains (lowSrc, ".command !=") || contains (lowSrc, "match kind") || contains (lowSrc, "match op") || contains (lowSrc, "match node") || contains (lowSrc, "match token") || contains (lowSrc, "match name")
+
+    isCliFlag lit =
+        !contains (lit, " ") && (startsWith (lit, "--") || (startsWith (lit, "-") && length lit <= 4 && length lit >= 2))
+
+    isStandardMimeType lit =
+        low = toLowerCase lit
+        listContains (["application/json", "text/html", "text/plain", "text/css", "application/xml", "application/octet-stream", "application/x-www-form-urlencoded", "multipart/form-data", "+json", "+xml"], low)
+
+    (** True when `lit` looks like concrete test fixture data (digits, whitespace,
+        newline, email/path/key-value punctuation, or SCREAMING_SNAKE/fixture ID)
+        rather than an abstract enum/type/protocol tag. *)
+    export isFixtureLiteral lit = match isStandardMimeType lit
+        true => false
+        false => hasDigitOrFixturePunct (lit, 0, length lit) || isScreamingFixture lit
+
+    hasDigitOrFixturePunct (s, idx, n) = match idx >= n
+        true => false
+        false =>
+            ch = Literals::charAt (s, idx)
+            hit = Literals::isDigit ch || ch == "\n" || ch == "\r" || ch == "\t" || ch == "@" || ch == "=" || ch == "#" || ch == "/" || ch == ":" || ch == ";" || ch == " "
+            match hit
+                true => true
+                false => hasDigitOrFixturePunct (s, satAdd (idx, 1), n)
+
+    isScreamingFixture lit =
+        !isCliFlag lit && length lit >= 5 && (contains (lit, "_") || contains (lit, "-")) && hasUpperChar (lit, 0, length lit)
+
+    hasUpperChar (s, idx, n) = match idx >= n
+        true => false
+        false => match Literals::isUpper (Literals::charAt (s, idx))
+            true => true
+            false => hasUpperChar (s, satAdd (idx, 1), n)
+
+    isPureTagToken lit =
+        length lit <= 36 && allTagChars (lit, 0, length lit)
+
+    allTagChars (s, idx, n) = match idx >= n
+        true => true
+        false =>
+            ch = Literals::charAt (s, idx)
+            ok = Literals::isLower ch || Literals::isUpper ch || ch == "_" || ch == "." || ch == "-"
+            match ok
+                true => allTagChars (s, satAdd (idx, 1), n)
+                false => false
+
+    isAllLowerAlpha lit =
+        allLowerChars (lit, 0, length lit)
+
+    allLowerChars (s, idx, n) = match idx >= n
+        true => true
+        false => match Literals::isLower (Literals::charAt (s, idx))
+            true => allLowerChars (s, satAdd (idx, 1), n)
+            false => false
+
+    matchesSubGuard (lowSrc, form) =
+        q = "\"${toLowerCase form}\""
+        sq = "'${toLowerCase form}'"
+        (contains (lowSrc, "contains(${q})") || contains (lowSrc, "contains(${sq})") || contains (lowSrc, "contains (${q}") || contains (lowSrc, "includes(${q})") || contains (lowSrc, "includes(${sq})") || contains (lowSrc, "equals(${q})") || (contains (lowSrc, "strstr(") && contains (lowSrc, ", ${q})")) || (contains (lowSrc, "strcmp(") && contains (lowSrc, ", ${q})")) || (contains (lowSrc, "strpos(") && contains (lowSrc, ", ${q})")) || (contains (lowSrc, "contains") && contains (lowSrc, ", ${q})")) || contains (lowSrc, "${q} in ") || contains (lowSrc, "${sq} in "))
+
+    matchesEqGuard (lowSrc, form) =
+        q = "\"${toLowerCase form}\""
+        sq = "'${toLowerCase form}'"
+        (contains (lowSrc, "== ${q}") || contains (lowSrc, "!= ${q}") || contains (lowSrc, "=== ${q}") || contains (lowSrc, "!== ${q}") || contains (lowSrc, "== ${sq}") || contains (lowSrc, "=== ${sq}") || contains (lowSrc, "case ${q}:") || contains (lowSrc, "${q} =>") || contains (lowSrc, "${q} ->"))
+
+    escapeLite s =
+        a = replace (s, "\n", "\\n") ?: s
+        b = replace (a, "\r", "\\r") ?: a
+        replace (b, "\t", "\\t") ?: b

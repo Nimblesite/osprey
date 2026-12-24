@@ -118,7 +118,7 @@ module Classify
     export isIgnoredDir (relDir, ignoreGlobs) =
         clean = cleanPath relDir
         base = lastSegment clean
-        base == ".git" || base == ".overwatch" || base == "target" || base == "node_modules" || base == "__pycache__" || base == "dist" || base == "build" || matchesAny ("${clean}/x", ignoreGlobs)
+        base == ".git" || base == ".overwatch" || base == "target" || base == "node_modules" || base == "__pycache__" || base == "dist" || base == "build" || base == "vendor" || base == ".venv" || base == "venv" || matchesAny ("${clean}/x", ignoreGlobs)
 
     lastSegment p =
         trimmed = match endsWith (p, "/")

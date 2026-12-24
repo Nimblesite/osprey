@@ -29,7 +29,7 @@ module Index
         Error _ => DeltaAcc(toEmbed = listAppend (acc.toEmbed, unit), unchanged = acc.unchanged)
 
     isUnchanged (prev, unit, model) =
-        prev.unit.contentHash == unit.contentHash && prev.model == model && Types::kindLabel prev.unit.kind == Types::kindLabel unit.kind
+        prev.unit.contentHash == unit.contentHash && prev.model == model && Types::kindLabel prev.unit.kind == Types::kindLabel unit.kind && GuardFilter::isSuppressed prev.unit.source == GuardFilter::isSuppressed unit.source
 
     collectEvicted (acc, rec, scannedIds) = match mapContains (scannedIds, rec.unit.id)
         true => acc

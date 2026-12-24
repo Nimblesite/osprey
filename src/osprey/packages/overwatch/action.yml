@@ -1,0 +1,150 @@
+name: "Overwatch — Overfitting & Placeholder Gate"
+description: >-
+  Catches code shaped around its tests instead of the real problem, checks counterexamples
+  inside Osprey's 13-paradigm Proof Kernel, and gates CI with PR diff scoping, SARIF 2.1.0,
+  inline annotations, and Salsa incremental caching.
+author: "Nimblesite"
+branding:
+  icon: "shield"
+  color: "orange"
+
+inputs:
+  path:
+    description: "Directory to scan (relative to workspace root)"
+    required: false
+    default: "."
+  fail-on:
+    description: "Severity threshold that fails CI: overfitted | suspect | review | none"
+    required: false
+    default: "suspect"
+  fail-over:
+    description: "Maximum allowed blocking findings before failing CI (Deslop-style ceiling; 0 fails on any blocking finding)"
+    required: false
+    default: "0"
+  mode:
+    description: "Unified engine mode: both (Proof Kernel + Similarity) | kernel | embeddings"
+    required: false
+    default: "both"
+  diff-only:
+    description: >-
+      Gate only files modified in a pull request while indexing 100% of workspace tests
+      (auto = diff-only on pull_request, full scan on push/workflow_dispatch; true | false | auto)
+    required: false
+    default: "auto"
+  base-ref:
+    description: "Optional git base ref/SHA for diff-only PR gating (defaults to pull_request base SHA)"
+    required: false
+    default: ""
+  provider:
+    description: "Embedding provider: local | ollama | openai-compat | gemini"
+    required: false
+    default: "local"
+  model:
+    description: "Embedding model ID (default offline local-hash-v1)"
+    required: false
+    default: "local-hash-v1"
+  embedding-url:
+    description: "Optional custom embedding endpoint URL (Ollama, vLLM, LiteLLM, OpenRouter)"
+    required: false
+    default: ""
+  api-key-env:
+    description: "Optional environment variable name holding the embedding API key"
+    required: false
+    default: ""
+  threshold:
+    description: "Optional high-severity score threshold override (default 0.52)"
+    required: false
+    default: ""
+  review-threshold:
+    description: "Optional review-severity score threshold override (default 0.42)"
+    required: false
+    default: ""
+  judge:
+    description: "Optional LLM second-opinion judge mode: off | auto | always"
+    required: false
+    default: "off"
+  config:
+    description: "Optional path to .overwatch.toml configuration file"
+    required: false
+    default: ""
+  sarif-file:
+    description: "Path to write SARIF 2.1.0 output for GitHub Code Scanning"
+    required: false
+    default: "target/overwatch.sarif"
+  json-file:
+    description: "Path to write structured JSON scan report"
+    required: false
+    default: "target/overwatch.json"
+  annotations:
+    description: "Emit GitHub Actions ::error / ::warning inline PR diff annotations"
+    required: false
+    default: "true"
+  job-summary:
+    description: "Append a Markdown verdict table to GITHUB_STEP_SUMMARY"
+    required: false
+    default: "true"
+  cache:
+    description: "Cache Salsa incremental index (.overwatch/index.json) between workflow runs"
+    required: false
+    default: "true"
+  binary:
+    description: "Optional path to a prebuilt overwatch binary (otherwise resolved from target/overwatch or PATH)"
+    required: false
+    default: ""
+
+outputs:
+  findings:
+    description: "Total findings reported"
+    value: ${{ steps.gate.outputs.findings }}
+  blocking:
+    description: "Number of findings at or above fail-on"
+    value: ${{ steps.gate.outputs.blocking }}
+  passed:
+    description: "'true' when the CI gate passed, 'false' otherwise"
+    value: ${{ steps.gate.outputs.passed }}
+  files-reparsed:
+    description: "Number of files whose AST was re-parsed via Salsa in this run"
+    value: ${{ steps.gate.outputs.files-reparsed }}
+  json-file:
+    description: "Path to the emitted JSON report"
+    value: ${{ steps.gate.outputs.json-file }}
+  sarif-file:
+    description: "Path to the emitted SARIF 2.1.0 report"
+    value: ${{ steps.gate.outputs.sarif-file }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Restore Salsa incremental index cache
+      if: inputs.cache == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ inputs.path }}/.overwatch/index.json
+        key: overwatch-salsa-${{ runner.os }}-${{ inputs.provider }}-${{ inputs.model }}-${{ github.sha }}
+        restore-keys: |
+          overwatch-salsa-${{ runner.os }}-${{ inputs.provider }}-${{ inputs.model }}-
+
+    - name: Run Overwatch overfitting gate
+      id: gate
+      shell: bash
+      env:
+        OVERWATCH_BIN: ${{ inputs.binary }}
+        OVERWATCH_PATH: ${{ inputs.path }}
+        OVERWATCH_FAIL_ON: ${{ inputs.fail-on }}
+        OVERWATCH_FAIL_OVER: ${{ inputs.fail-over }}
+        OVERWATCH_MODE: ${{ inputs.mode }}
+        OVERWATCH_DIFF_ONLY: ${{ inputs.diff-only }}
+        OVERWATCH_BASE_REF: ${{ inputs.base-ref != '' && inputs.base-ref || github.event.pull_request.base.sha }}
+        OVERWATCH_PROVIDER: ${{ inputs.provider }}
+        OVERWATCH_MODEL: ${{ inputs.model }}
+        OVERWATCH_EMBED_URL: ${{ inputs.embedding-url }}
+        OVERWATCH_API_KEY_ENV: ${{ inputs.api-key-env }}
+        OVERWATCH_THRESHOLD: ${{ inputs.threshold }}
+        OVERWATCH_REVIEW: ${{ inputs.review-threshold }}
+        OVERWATCH_JUDGE: ${{ inputs.judge }}
+        OVERWATCH_CONFIG: ${{ inputs.config }}
+        OVERWATCH_SARIF_FILE: ${{ inputs.sarif-file }}
+        OVERWATCH_JSON_FILE: ${{ inputs.json-file }}
+        OVERWATCH_ANNOTATIONS: ${{ inputs.annotations }}
+        OVERWATCH_JOB_SUMMARY: ${{ inputs.job-summary }}
+      run: bash "${{ github.action_path }}/scripts/ci-gate.sh"

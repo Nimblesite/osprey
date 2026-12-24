@@ -264,6 +264,53 @@ jobs:
       - name: Deslop duplication gate
         run: make _deslop
 
+  # [OVERWATCH-CI-GATE] Overfitting & placeholder gate: verifies ground-truth
+  # corpus recall/precision (cf6cc4c3 vs 109afa13) and gates PR diffs with
+  # SARIF 2.1.0, inline PR annotations, Step Summary, and Salsa caching.
+  overwatch:
+    name: Overfitting Gate (Overwatch)
+    needs: [changes, build]
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Setup Osprey toolchain (no rebuild)
+        uses: ./.github/actions/setup-osprey-compiler
+        with:
+          build: "false"
+          rust: "false"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: osprey-build
+      - name: Restore artifact permissions
+        run: chmod +x target/release/osprey
+      - name: Overwatch PR overfitting gate
+        uses: ./.github/actions/overwatch
+        with:
+          path: "."
+          fail-on: "suspect"
+          fail-over: "0"
+          mode: "both"
+          diff-only: "auto"
+          compiler: "target/release/osprey"
+          sarif-file: "target/overwatch.sarif"
+          json-file: "target/overwatch.json"
+      - name: Overwatch corpus accuracy gate
+        run: make _overwatch
+      - name: Upload Overwatch SARIF and JSON reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: overwatch-report
+          path: |
+            target/overwatch.sarif
+            target/overwatch.json
+          retention-days: 7
+          if-no-files-found: error
+
   analyse:
     name: Format & Analyse
     needs: changes
@@ -1642,6 +1689,7 @@ jobs:
       - build-extension
       - build-macos
       - deslop
+      - overwatch
       - analyse
       - check-programs
       - test-rust

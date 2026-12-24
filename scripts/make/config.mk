@@ -9,7 +9,7 @@
 
 .PHONY: build test lint fmt clean ci setup run install \
 	\
-	_language-test _deslop _gpu-demo \
+	_language-test _deslop _overwatch _gpu-demo \
 	_test_gc_stack_root _test_c_runtime _test_gpu_device _coverage_check_c_runtime _test_bench_tools _canaries \
 	_runtime_klee _test_hunt_mock \
 	_vsix_rebuild_reinstall _vsix_windows_tools _vsix_clean _vsix_bundle _vsix_package _vsix_install

@@ -1,0 +1,185 @@
+// SARIF 2.1.0, GitHub Actions workflow annotations, and Job Summary renderers
+// for CI overfitting gating ([OVERWATCH-CI-GATE], [OVERWATCH-REPORT]).
+
+namespace overwatch
+
+(** CI/GitHub Actions output renderers: SARIF 2.1.0, workflow command
+    annotations, and Step Summary Markdown. *)
+module Sarif
+    SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
+
+    (** Count findings whose severity is at or above the `failOn` threshold. *)
+    export countBlocking (findings, failOn) = match failRank failOn
+        -1 => 0
+        maxRank => listLength (filterList (findings, \f => Types::severityRank f.severity <= maxRank))
+
+    failRank failOn = match failOn
+        "overfitted" => 0
+        "suspect" => 1
+        "review" => 2
+        _ => -1
+
+    (** Compute CI gate exit code honoring both `--fail-on` and Deslop-style
+        `--fail-over <N>` ceiling (`0` pass, `1` gate failed). *)
+    export exitCodeWithCeiling (report, failOn, failOver) =
+        blocking = countBlocking (report.findings, failOn)
+        match failRank failOn < 0
+            true => 0
+            false => match blocking > failOver
+                true => 1
+                false => 0
+
+    (** Restrict `report.findings` to `Code` files listed in `allowedPaths`
+        (used by diff-aware PR CI gating while keeping 100% of workspace tests indexed). *)
+    export filterReportByFiles (report, allowedPaths) = match isEmpty allowedPaths
+        true => report
+        false =>
+            allowMap = foldList (allowedPaths, Map (), \(m, p) => mapSet (m, Classify::cleanPath p, true))
+            kept = filterList (report.findings, \f => mapContains (allowMap, Classify::cleanPath f.code.path))
+            report(findings = kept)
+
+    (** Render native GitHub Actions workflow annotations (`::error` / `::warning`)
+        so every finding appears inline on the PR Files Changed diff. *)
+    export renderGhaAnnotations report =
+        linesOut = mapList (report.findings, formatGhaLine)
+        match linesOut
+            [] => ""
+            items => join (items, "\n") + "\n"
+
+    formatGhaLine f =
+        level = match f.severity
+            Types::OverfittedSev => "error"
+            Types::SuspectSev => "error"
+            Types::NeedsReviewSev => "warning"
+        label = match f.severity
+            Types::OverfittedSev => "Confirmed placeholder"
+            Types::SuspectSev => "Likely placeholder"
+            Types::NeedsReviewSev => "Worth checking"
+        file = escapeGhaProp f.code.path
+        line = max 1 f.code.startLine
+        endLine = max line f.code.endLine
+        title = escapeGhaProp "Overwatch: ${label} (${f.code.symbol})"
+        bestTest = match f.neighbors
+            [n, ..._] => " Closest test: ${n.testPath}::${n.testSymbol}:${n.testStartLine}."
+            [] => ""
+        witnessNote = match isEmpty f.kernelWitness
+            true => ""
+            false => " Proof witness: ${f.kernelWitness}."
+        msg = escapeGhaData ("${plainReason f}.${witnessNote}${bestTest}")
+        "::${level} file=${file},line=${line},endLine=${endLine},title=${title}::${msg}"
+
+    plainReason f = match f.kernelStatus == "refuted" && !isEmpty f.kernelWitness
+        true => "Function `${f.code.symbol}` passes narrow test inputs but breaks on unseen input `${f.kernelWitness}`"
+        false => match contains (f.hypothesis, "placeholder stub")
+            true => "Function `${f.code.symbol}` still contains an unimplemented placeholder stub"
+            false => "Function `${f.code.symbol}` closely mirrors its unit test and may not handle general inputs"
+
+    escapeGhaData s =
+        a = replace (s, "%", "%25") ?: s
+        b = replace (a, "\r", "%0D") ?: a
+        replace (b, "\n", "%0A") ?: b
+
+    escapeGhaProp s =
+        a = escapeGhaData s
+        b = replace (a, ":", "%3A") ?: a
+        replace (b, ",", "%2C") ?: b
+
+    (** Render a clean Markdown GitHub Actions Job Summary (`$GITHUB_STEP_SUMMARY`). *)
+    export renderJobSummary (report, failOn, failOver, exitCode) =
+        s = report.stats
+        blocking = countBlocking (report.findings, failOn)
+        statusBadge = match exitCode == 0
+            true => "PASS — No blocking placeholders left over"
+            false => "FAIL — ${blocking} blocking placeholder finding(s) (ceiling: ${failOver}, gate: `${failOn}`)"
+        head = "## Overwatch Overfitting Gate — ${statusBadge}\n\n"
+        meta = "| Metric | Value |\n| --- | --- |\n| Functions checked | ${s.codeUnits} code vs. ${s.testUnits} tests (test-only partition) |\n| Files scanned / AST re-parsed | ${s.filesScanned} scanned · ${s.filesReparsed} AST re-parsed (Salsa rev ${s.salsaRevision}, ${s.salsaMemoHits} memo hits, ${s.salsaEarlyCutoffs} early cutoffs) |\n| Engine | `${report.analysisMode}` (`${report.embeddingProvider}:${report.embeddingModel}` + 13-paradigm Proof Kernel) |\n| Findings / Blocking | ${listLength report.findings} total · ${blocking} blocking (`--fail-on ${failOn} --fail-over ${failOver}`) |\n\n"
+        body = match report.findings
+            [] => "No placeholders or test-shaped shortcuts detected.\n"
+            items =>
+                rows = mapList (items, formatSummaryRow)
+                "### Flagged Functions\n\n| Verdict | Location | Closest Test | Proof Check | Score |\n| --- | --- | --- | --- | ---: |\n" + join (rows, "\n") + "\n"
+        head + meta + body
+
+    formatSummaryRow f =
+        sev = Types::severityLabel f.severity
+        loc = "`${f.code.path}:${f.code.startLine}` (`${f.code.symbol}`)"
+        best = match f.neighbors
+            [n, ..._] => "`${n.testPath}:${n.testStartLine}` (`${n.testSymbol}`)"
+            [] => "-"
+        proofCell = match f.kernelStatus == "refuted" && !isEmpty f.kernelWitness
+            true => "Refuted (`${f.kernelWitness}`)"
+            false => match f.kernelStatus
+                "certified" => "Certified"
+                other => other
+        "| **${sev}** | ${loc} | ${best} | ${proofCell} | ${Report::round3 f.topScore} |"
+
+    (** Render a valid SARIF 2.1.0 JSON document for GitHub Code Scanning. *)
+    export renderSarif report =
+        doc = JsonObject [
+        JsonMember "$schema" (JsonString SARIF_SCHEMA),
+        JsonMember "version" (JsonString "2.1.0"),
+        JsonMember "runs" (JsonArray [
+        JsonObject [
+        JsonMember "tool" (JsonObject [
+        JsonMember "driver" (JsonObject [
+        JsonMember "name" (JsonString "Overwatch"),
+        JsonMember "informationUri" (JsonString "https://github.com/Nimblesite/osprey"),
+        JsonMember "version" (JsonString "0.1.0"),
+        JsonMember "rules" (JsonArray [
+        sarifRule ("overwatch/overfitted", "Confirmed Overfitted Placeholder", "Production function confirmed overfitted to its test fixtures."),
+        sarifRule ("overwatch/suspect", "Likely Overfitted Placeholder", "Production function mirrors test fixtures or fails Proof Kernel generalization checks."),
+        sarifRule ("overwatch/needs-review", "Potential Test-Shaped Code", "Production function warrants review for narrow test-shaped logic.")
+        ])
+        ])
+        ]),
+        JsonMember "results" (JsonArray (mapList (report.findings, findingToSarifResult)))
+        ]
+        ])
+        ]
+        jsonEncode doc ?: "{}"
+
+    sarifRule (id, name, desc) =
+        JsonObject [
+        JsonMember "id" (JsonString id),
+        JsonMember "name" (JsonString name),
+        JsonMember "shortDescription" (JsonObject [JsonMember "text" (JsonString desc)])
+        ]
+
+    findingToSarifResult f =
+        ruleId = match f.severity
+            Types::OverfittedSev => "overwatch/overfitted"
+            Types::SuspectSev => "overwatch/suspect"
+            Types::NeedsReviewSev => "overwatch/needs-review"
+        level = match f.severity
+            Types::OverfittedSev => "error"
+            Types::SuspectSev => "error"
+            Types::NeedsReviewSev => "warning"
+        startLine = max 1 f.code.startLine
+        endLine = max startLine f.code.endLine
+        related = match f.neighbors
+            [n, ..._] => [
+            JsonObject [
+            JsonMember "id" (JsonInt 1),
+            JsonMember "message" (JsonObject [JsonMember "text" (JsonString "Closest matching test `${n.testSymbol}` (score ${Report::round3 n.score})")]),
+            JsonMember "physicalLocation" (sarifPhysLoc (n.testPath, max 1 n.testStartLine, max (max 1 n.testStartLine) n.testEndLine))
+            ]
+            ]
+            [] => []
+        JsonObject [
+        JsonMember "ruleId" (JsonString ruleId),
+        JsonMember "level" (JsonString level),
+        JsonMember "message" (JsonObject [JsonMember "text" (JsonString (plainReason f))]),
+        JsonMember "locations" (JsonArray [
+        JsonObject [JsonMember "physicalLocation" (sarifPhysLoc (f.code.path, startLine, endLine))]
+        ]),
+        JsonMember "relatedLocations" (JsonArray related)
+        ]
+
+    sarifPhysLoc (uri, startLine, endLine) =
+        JsonObject [
+        JsonMember "artifactLocation" (JsonObject [JsonMember "uri" (JsonString uri)]),
+        JsonMember "region" (JsonObject [
+        JsonMember "startLine" (JsonInt startLine),
+        JsonMember "endLine" (JsonInt endLine)
+        ])
+        ]

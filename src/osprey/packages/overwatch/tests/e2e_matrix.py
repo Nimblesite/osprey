@@ -813,7 +813,15 @@ def main() -> None:
         test_lsp_e2e(cf6, clean)
         test_vsix_wasm_permutations(cf6, clean)
         test_desktop_permutations(cf6, clean)
-        print("\n=== ALL 6 E2E PERMUTATION & FORMAL VERIFICATION SUITES PASSED! ===")
+        print("==> [7/7] Running GitHub Actions CI Gate, SARIF 2.1.0 & Corpus Accuracy Suite...")
+        subprocess.run(
+            ["python3", str(REPO / "src" / "osprey" / "packages" / "overwatch" / "scripts" / "corpus-gate.py")],
+            cwd=str(REPO),
+            env=dict(os.environ, OVERWATCH_BIN=str(OVERWATCH_BIN)),
+            check=True,
+            timeout=120,
+        )
+        print("\n=== ALL 7 E2E PERMUTATION, FORMAL VERIFICATION & CI GATE SUITES PASSED! ===")
 
 
 if __name__ == "__main__":

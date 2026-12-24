@@ -14,11 +14,16 @@ type CliOpts =
     configPath : string
     rebuild : bool
     onlyGlob : string
+    onlyFiles : string
     changedFile : string
     jsonOut : string
     mdOut : string
+    sarifOut : string
+    summaryOut : string
+    ghaAnnotations : bool
     format : string
     failOn : string
+    failOver : int
     analysisMode : string
     provider : string
     model : string
@@ -46,11 +51,16 @@ defaultOpts () =
     configPath = "",
     rebuild = false,
     onlyGlob = "",
+    onlyFiles = "",
     changedFile = "",
     jsonOut = "",
     mdOut = "",
+    sarifOut = "",
+    summaryOut = "",
+    ghaAnnotations = false,
     format = "markdown",
     failOn = "none",
+    failOver = 0,
     analysisMode = "",
     provider = "",
     model = "",
@@ -82,11 +92,16 @@ stepArg (argv, idx, arg, nextVal, opts) = match arg
     "--config" => parseArgs (argv, satAdd (idx, 2), opts(configPath = nextVal))
     "--rebuild" => parseArgs (argv, satAdd (idx, 1), opts(rebuild = true))
     "--only" => parseArgs (argv, satAdd (idx, 2), opts(onlyGlob = nextVal))
+    "--only-files" => parseArgs (argv, satAdd (idx, 2), opts(onlyFiles = nextVal))
     "--changed" => parseArgs (argv, satAdd (idx, 2), opts(changedFile = nextVal))
     "--json" => parseArgs (argv, satAdd (idx, 2), opts(jsonOut = nextVal))
     "--out" => parseArgs (argv, satAdd (idx, 2), opts(mdOut = nextVal))
+    "--sarif" => parseArgs (argv, satAdd (idx, 2), opts(sarifOut = nextVal))
+    "--summary" => parseArgs (argv, satAdd (idx, 2), opts(summaryOut = nextVal))
+    "--gha-annotations" => parseArgs (argv, satAdd (idx, 1), opts(ghaAnnotations = true))
     "--format" => parseArgs (argv, satAdd (idx, 2), opts(format = nextVal))
     "--fail-on" => parseArgs (argv, satAdd (idx, 2), opts(failOn = nextVal))
+    "--fail-over" => parseArgs (argv, satAdd (idx, 2), opts(failOver = parseInt nextVal ?: 0))
     "--mode" => parseArgs (argv, satAdd (idx, 2), opts(analysisMode = nextVal))
     "--provider" => parseArgs (argv, satAdd (idx, 2), opts(provider = nextVal))
     "--embedding-provider" => parseArgs (argv, satAdd (idx, 2), opts(provider = nextVal))
@@ -137,6 +152,12 @@ applyCliOverrides (cfg : Types::Config, opts : CliOpts) =
         true => c7
         false => c7(judgeUrl = opts.judgeUrl)
 
+loadOnlyFileList path = match isEmpty path
+    true => []
+    false => match readFile path
+        Error _ => []
+        Success text => filterList (mapList (lines text, trim), \s => !isEmpty s)
+
 runIndexCmd (opts, cfg) = match Engine::runIndex (opts.root, cfg, opts.rebuild)
     Error msg =>
         print "overwatch error: ${msg}"
@@ -154,22 +175,47 @@ runScanCmd (opts, cfg) =
         Error msg =>
             print "overwatch error: ${msg}"
             2
-        Success report =>
+        Success rawReport =>
+            allowed = loadOnlyFileList opts.onlyFiles
+            report = Sarif::filterReportByFiles (rawReport, allowed)
+            code = Sarif::exitCodeWithCeiling (report, opts.failOn, opts.failOver)
             jsonStr = Report::renderJson report
             md = Report::renderMarkdown report
-            _ = match opts.format == "json"
-                true =>
+            sarifStr = Sarif::renderSarif report
+            ghaStr = Sarif::renderGhaAnnotations report
+            _ = match opts.format
+                "json" =>
                     print jsonStr
                     0
-                false => match isEmpty opts.mdOut
+                "sarif" =>
+                    print sarifStr
+                    0
+                "gha" =>
+                    match isEmpty ghaStr
+                        true => 0
+                        false =>
+                            print ghaStr
+                            0
+                _ => match isEmpty opts.mdOut
                     true =>
                         print md
                         0
                     false => writeFile (opts.mdOut, md) ?: 0
+            _ = match opts.ghaAnnotations && opts.format != "gha" && !isEmpty ghaStr
+                true =>
+                    print ghaStr
+                    0
+                false => 0
             _ = match isEmpty opts.jsonOut
                 true => 0
                 false => writeFile (opts.jsonOut, jsonStr) ?: 0
-            Report::exitCodeFor (report, opts.failOn)
+            _ = match isEmpty opts.sarifOut
+                true => 0
+                false => writeFile (opts.sarifOut, sarifStr) ?: 0
+            _ = match isEmpty opts.summaryOut
+                true => 0
+                false => writeFile (opts.summaryOut, Sarif::renderJobSummary (report, opts.failOn, opts.failOver, code)) ?: 0
+            code
 
 runStatusCmd (opts, cfg) = match Engine::runStatus (opts.root, cfg)
     Error msg =>

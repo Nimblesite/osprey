@@ -19,9 +19,28 @@ osprey src/osprey/packages/overwatch --compile --memory=arc -o target/overwatch
 ./target/overwatch scan   <path> --model gemini:text-embedding-004
 ./target/overwatch status <path>
 
+# CI Gate (SARIF 2.1.0, GitHub Actions annotations, Step Summary, PR diff scoping, Deslop-style ceiling)
+./target/overwatch scan   <path> --fail-on suspect --fail-over 0 --gha-annotations --sarif target/overwatch.sarif --summary "$GITHUB_STEP_SUMMARY"
+
 # MCP & LSP servers
 ./target/overwatch mcp <path> [--provider ...] [--model ...]
 ./target/overwatch lsp <path> [--provider ...] [--model ...]
+```
+
+## GitHub Action (CI Gate)
+
+Gate pull requests against leftover placeholders and test-shaped code — mirroring Deslop's CI workflow with PR diff scoping, Salsa incremental caching, SARIF 2.1.0, and inline PR annotations:
+
+```yaml
+- uses: actions/checkout@v4
+  with:
+    fetch-depth: 0
+- uses: ./.github/actions/overwatch # or Nimblesite/Overwatch@v0.1.0
+  with:
+    fail-on: suspect        # overfitted | suspect | review | none
+    fail-over: "0"          # max allowed blocking findings
+    diff-only: auto         # PR: gate changed Code files against 100% of workspace Tests
+    sarif-file: target/overwatch.sarif
 ```
 
 ## Formal Verification

@@ -115,7 +115,7 @@ module Salsa
     (** Deterministic hash of a file's AST-extracted units (immune to comments/whitespace
         shifts when unit content hashes & literals are unchanged -> triggers Salsa early cutoff!). *)
     export hashAstUnits units =
-        sigs = mapList (units, \u => "${u.id}|${Types::kindLabel u.kind}|${u.contentHash}|${join (u.literals, ",")}")
+        sigs = mapList (units, \u => "${u.id}|${Types::kindLabel u.kind}|${u.contentHash}|${join (u.literals, ",")}|sup=${GuardFilter::isSuppressed u.source}")
         Hash::contentHash (join (sigs, "\n"))
 
     (** Deterministic hash of all `Test` units in the index (so `Code`-only edits keep `q:test_index` green!). *)

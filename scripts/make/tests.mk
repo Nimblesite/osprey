@@ -569,7 +569,7 @@ _language-test: build
 
 _lint: $(EXT_NODE_DEPS)
 	@echo "==> Linting..."
-	node --test scripts/ci/root-layout.test.mjs scripts/ci/preflight.test.mjs scripts/make/package-consumers.test.mjs
+	node --test scripts/ci/root-layout.test.mjs scripts/ci/preflight.test.mjs scripts/ci/overwatch-gate.test.mjs scripts/make/package-consumers.test.mjs
 	node scripts/ci/root-layout.mjs
 	node scripts/ci/verify-node-deps-guard.mjs
 	node scripts/ci/verify-no-dead-code.mjs
@@ -593,6 +593,19 @@ _deslop:
 	@echo "==> Duplication gate (deslop)..."
 	bash scripts/ci/install-deslop.sh "$(DESLOP_BIN_DIR)"
 	"$(DESLOP_BIN_DIR)/deslop" . --nohtml --nojson --output $(CURDIR)/target/deslop-report --log-to-console --log-level error --no-color
+
+# _overwatch: Overfitting & placeholder gate (Deslop-style CI gate, [OVERWATCH-CI-GATE]).
+# Compiles the ARC Overwatch binary when absent and verifies real-corpus recall (cf6cc4c3),
+# precision (109afa13), PR diff-only gating, SARIF 2.1.0, annotations, and stub detection.
+_overwatch:
+	@echo "==> Overfitting gate (overwatch)..."
+	@if [ ! -x "$(CURDIR)/target/overwatch" ]; then \
+		BIN="$(OSPREY_BIN)"; \
+		if [ ! -x "$$BIN" ] && [ -x "$(CURDIR)/target/debug/osprey" ]; then BIN="$(CURDIR)/target/debug/osprey"; fi; \
+		"$$BIN" src/osprey/packages/overwatch --compile --memory=arc -o "$(CURDIR)/target/overwatch"; \
+	fi
+	node --test scripts/ci/overwatch-gate.test.mjs
+	python3 src/osprey/packages/overwatch/scripts/corpus-gate.py
 
 # Package, agent and Python-port steps behind `make test`.
 .PHONY: _test_packages _coverage_check_packages
