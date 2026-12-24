@@ -407,3 +407,76 @@ collision 21
 box 42
 ";
 
+/// Holdout: switch-expression closures, locals inferred from method/field/local
+/// chains, top-level closure initializers, mutable field writes, and a generic
+/// function whose type parameter collides with a concrete class name.
+#[test]
+fn holdout_switch_expr_inferred_member_and_generic_fn_collision() {
+    assert_flavored_output(
+        "dart_local_slots_holdout",
+        "dart",
+        HOLDOUT,
+        HOLDOUT_EXPECTED,
+    );
+}
+
+const HOLDOUT: &str = r"
+class Tap {
+  final void Function() onTap;
+  const Tap(this.onTap);
+}
+class Slot {
+  void Function() action;
+  Slot(this.action);
+}
+class R {
+  final int w;
+  const R(this.w);
+  R step(int d) => R(w + d);
+}
+R pickFirst<R>(R a, R _b) => a;
+final Tap topFactory = () {
+  var hits = 0;
+  return Tap(() {
+    hits += 1;
+    print('top $hits');
+  });
+}();
+Tap switchBranch(int kind, R seed) {
+  var cur = seed.step(1);
+  var alias = cur;
+  final cb = switch (kind) {
+    0 => () {
+      alias = alias.step(5);
+      print('sw0 ${alias.w}');
+    },
+    _ => () {
+      cur = cur.step(9);
+      print('sw1 ${cur.w}');
+    },
+  };
+  return Tap(cb);
+}
+void main() {
+  var count = 0;
+  final slot = Slot(() { count += 1; });
+  slot.action = () {
+    count += 10;
+    print('mut $count');
+  };
+  final act = slot.action;
+  act();
+  act();
+  topFactory.onTap();
+  topFactory.onTap();
+  final a = switchBranch(0, R(2));
+  final b = switchBranch(1, R(2));
+  a.onTap();
+  a.onTap();
+  b.onTap();
+  final int picked = pickFirst<int>(7, 9);
+  print('pick $picked');
+}
+";
+
+const HOLDOUT_EXPECTED: &str = "mut 10\nmut 20\ntop 1\ntop 2\nsw0 8\nsw0 13\nsw1 12\npick 7\n";

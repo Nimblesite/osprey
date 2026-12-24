@@ -648,3 +648,34 @@ fn inlined_lambda_does_not_move_caller_last_use_local_before_reread() {
     }
 }
 
+/// Holdout: nested inlined lambdas inside match arms and list builders must
+/// also keep a caller's last-use local alive before rereading it.
+#[test]
+fn nested_inlined_lambdas_in_match_and_list_preserve_caller_local() {
+    let ir = module(
+        "type Case = { held: string, label: string }\n\
+         type Hold = { inner: Case }\n\
+         fn make(n: int) -> Case = Case { held: \"h${n}\", label: \"l${n}\" }\n\
+         fn wrap(c: Case) -> Hold = Hold { inner: c }\n\
+         fn read(c: Case) -> string = c.held + \"/\" + c.label\n\
+         fn run_nested(n: int, take_arm: bool) -> string = {\n\
+             let x = make(n)\n\
+             match take_arm {\n\
+                 true => (fn(a) => (fn(b) => {\n\
+                     let xs = [wrap(b).inner, b]\n\
+                     read(listGet(xs, 0) ?: a) + \"|\" + read(a) + \"|\" + read(b)\n\
+                 })(a))(x)\n\
+                 false => read(x)\n\
+             }\n\
+         }\n\
+         print(run_nested(1, true) + run_nested(2, false))\n",
+    );
+    let body = function_body(&ir, "define internal i8* @run_nested(i64 %$p0, i1 %$p1)");
+    let (before_wrap, _) = body
+        .split_once("call i8* @wrap(")
+        .unwrap_or_else(|| panic!("missing `call i8* @wrap(` in run_nested:\n{body}"));
+    assert!(
+        before_wrap.contains("call void @osp_retain("),
+        "run_nested moved caller local before nested inlined lambda reread:\n{body}"
+    );
+}

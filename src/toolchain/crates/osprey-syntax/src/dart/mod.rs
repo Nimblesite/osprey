@@ -84,6 +84,7 @@ mod record_patterns;
 mod runtime_tag;
 mod sealed;
 mod show;
+mod slot_scope;
 mod state;
 mod state_cells;
 mod static_cells;

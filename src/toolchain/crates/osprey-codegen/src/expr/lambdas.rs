@@ -291,11 +291,13 @@ fn reduce_lambda_inner(
             Ok(value)
         }
     };
-    let lowered = if spec.own_first {
-        crate::arc::with_unscoped_parameters(cg, lower)
-    } else {
-        lower(cg)
-    };
+    let lowered = crate::arc::sealed_moves(cg, |cg| {
+        if spec.own_first {
+            crate::arc::with_unscoped_parameters(cg, lower)
+        } else {
+            lower(cg)
+        }
+    });
     cg.fn_ptr_locals = saved_fn_ptrs;
     cg.fn_value_types = saved_fn_types;
     cg.inline_lambdas = saved_inline;

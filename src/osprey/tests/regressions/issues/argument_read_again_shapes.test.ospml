@@ -171,8 +171,29 @@ test "last-use named local passed to inlined lambdas" (\() =>
     expect (runBranch (14, true), p 14 + " | " + p 14)
     expect (runBranch (14, false), "skip | " + p 14)
     expect (runClosure 15, p 15 + " | " + p 15 + " | " + p 15)
-    mismatch = foldList (range (0, 500) |> toList, 0, \(bad, i) => match runLet i == p i + " | " + p i && runIife i == p i + " | " + p i && runCtor i == p i + " | " + p i
-        true => bad
-        false => satAdd bad 1)
+    check = \(bad, i) =>
+        match runLet i == p i + " | " + p i && runIife i == p i + " | " + p i && runCtor i == p i + " | " + p i
+            true => bad
+            false => satAdd bad 1
+    mismatch = foldList (range (0, 500) |> toList, 0, check)
     expect (mismatch, 0))
 
+test "nested inlined lambdas inside match and list builder" (\() =>
+    runNested = \(n, takeArm) =>
+        x = make n
+        match takeArm
+            true =>
+                (\a =>
+                    (\b =>
+                        xs = [ (wrap b).inner, b ]
+                        first = read (listGet (xs, 0) ?: a)
+                        first + " | " + read a + " | " + read b) a) x
+            false => read x
+    expect (runNested (21, true), p 21 + " | " + p 21 + " | " + p 21)
+    expect (runNested (22, false), p 22)
+    step = \(acc, i) =>
+        match runNested (i, true) == p i + " | " + p i + " | " + p i
+            true => acc
+            false => satAdd acc 1
+    bad = foldList (range (0, 200) |> toList, 0, step)
+    expect (bad, 0))

@@ -140,57 +140,57 @@ fn wrap(case) -> Hold = Hold { inner: case }
 
 test("last-use named local passed to inlined lambdas", fn() => {
         let runLet = fn(n) => {
-                let x = make(n)
-                let f = fn(next) => {
-                        let first = read(wrap(next).inner)
-                        first + " | " + read(next)
-                }
-                f(x)
+            let x = make(n)
+            let f = fn(next) => {
+                let first = read(wrap(next).inner)
+                first + " | " + read(next)
+            }
+            f(x)
         }
         let runIife = fn(n) => {
-                let x = make(n)
-                (fn(next) => {
-                        let first = read(wrap(next).inner)
-                        first + " | " + read(next)
-                })(x)
+            let x = make(n)
+            (fn(next) => {
+                    let first = read(wrap(next).inner)
+                    first + " | " + read(next)
+            })(x)
         }
         let runCtor = fn(n) => {
-                let x = make(n)
-                let f = fn(next) => {
-                        let first = read(Hold { inner: next }.inner)
-                        first + " | " + read(next)
-                }
-                f(x)
+            let x = make(n)
+            let f = fn(next) => {
+                let first = read(Hold { inner: next }.inner)
+                first + " | " + read(next)
+            }
+            f(x)
         }
         let runCurried = fn(n, m) => {
-                let x = make(n)
-                let y = make(m)
-                let combine = fn(a) => fn(c) => {
-                        let first = read(wrap(a).inner)
-                        let second = read(wrap(c).inner)
-                        first + " | " + second + " | " + read(a) + " | " + read(c)
-                }
-                combine(x)(y)
+            let x = make(n)
+            let y = make(m)
+            let combine = fn(a) => fn(c) => {
+                let first = read(wrap(a).inner)
+                let second = read(wrap(c).inner)
+                first + " | " + second + " | " + read(a) + " | " + read(c)
+            }
+            combine(x)(y)
         }
         let runBranch = fn(n, flag) => {
-                let x = make(n)
-                let f = fn(next) => {
-                        let head = match flag {
-                            true => read(wrap(next).inner)
-                            false => "skip"
-                        }
-                        head + " | " + read(next)
+            let x = make(n)
+            let f = fn(next) => {
+                let head = match flag {
+                    true => read(wrap(next).inner)
+                    false => "skip"
                 }
-                f(x)
+                head + " | " + read(next)
+            }
+            f(x)
         }
         let runClosure = fn(n) => {
-                let x = make(n)
-                let f = fn(next) => {
-                        let later = fn() => read(wrap(next).inner)
-                        let before = read(wrap(next).inner)
-                        before + " | " + later() + " | " + read(next)
-                }
-                f(x)
+            let x = make(n)
+            let f = fn(next) => {
+                let later = fn() => read(wrap(next).inner)
+                let before = read(wrap(next).inner)
+                before + " | " + later() + " | " + read(next)
+            }
+            f(x)
         }
         expect(runLet(10), p(10) + " | " + p(10))
         expect(runIife(11), p(11) + " | " + p(11))
@@ -200,9 +200,29 @@ test("last-use named local passed to inlined lambdas", fn() => {
         expect(runBranch(14, false), "skip | " + p(14))
         expect(runClosure(15), p(15) + " | " + p(15) + " | " + p(15))
         let mismatch = foldList(range(0, 500) |> toList, 0, fn(bad, i) => match runLet(i) == p(i) + " | " + p(i) && runIife(i) == p(i) + " | " + p(i) && runCtor(i) == p(i) + " | " + p(i) {
-            true => bad
-            false => satAdd(bad, 1)
+                true => bad
+                false => satAdd(bad, 1)
         })
         expect(mismatch, 0)
 })
 
+test("nested inlined lambdas inside match and list builder", fn() => {
+        let runNested = fn(n, takeArm) => {
+            let x = make(n)
+            match takeArm {
+                true => (fn(a) => (fn(b) => {
+                            let xs = [wrap(b).inner, b]
+                            let first = read(listGet(xs, 0) ?: a)
+                            first + " | " + read(a) + " | " + read(b)
+                    })(a))(x)
+                false => read(x)
+            }
+        }
+        expect(runNested(21, true), p(21) + " | " + p(21) + " | " + p(21))
+        expect(runNested(22, false), p(22))
+        let bad = foldList(range(0, 200) |> toList, 0, fn(acc, i) => match runNested(i, true) == p(i) + " | " + p(i) + " | " + p(i) {
+                true => acc
+                false => satAdd(acc, 1)
+        })
+        expect(bad, 0)
+})

@@ -4,14 +4,14 @@
 //! is a one-field object of a class this pass adds to the file, kept in the same
 //! program-long store as every Dart object with a field that changes (#870).
 use super::ast::{
-    DartClass, DartCtor, DartDecl, DartField, DartFile, DartFn, DartParam, DartStmt, DartType,
-    DartVar, ParamFormal,
+    DartClass, DartCtor, DartDecl, DartExpr, DartField, DartInterpPart, DartParam, DartStmt,
+    DartType, DartVar, ParamFormal,
 };
 use super::library_parts::SyntaxFile;
 use super::lower::Lowerer;
 use super::mutable_store::{accessor, alloc_fn_name, GET, SET};
 use osprey_ast::{Expr, Position, Stmt};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 const FIELD: &str = "value";
 
@@ -79,23 +79,32 @@ impl Lowerer<'_> {
         drop(self.bindings.remove(&marker(name)));
     }
 
-    /// Whether `var` became an object a kept closure can write whenever it
-    /// runs, bound in `out`: the file has a class for it.
+    /// Whether `var` became a slot object a closure can write from any dynamic
+    /// extent, bound in `out`: the file has a class for its concrete type.
     pub(super) fn lower_local_slot(
         &mut self,
         var: &DartVar,
         rest: &[DartStmt],
         out: &mut Vec<Stmt>,
     ) -> bool {
-        if !super::static_cells::kept_closure_writes(rest, &var.name) {
+        if !super::static_cells::closure_writes(rest, &var.name) {
             return false;
         }
         let unset = super::definite_assignment::starts_null(var);
         let var = unset.as_ref().unwrap_or(var);
-        let Some((class, ty)) = class_of(&self.slots, var) else {
+        let Some(ty) = var
+            .ty
+            .clone()
+            .or_else(|| var.init.as_ref().and_then(|e| self.expression_type_hint(e)))
+        else {
             return false;
         };
-        let class = class.to_owned();
+        if self.type_scope.iter().any(|name| names_type(&ty, name)) {
+            return false;
+        }
+        let Some(class) = slot_key(&ty).and_then(|key| self.slots.get(&key)).cloned() else {
+            return false;
+        };
         if unset.is_some() {
             self.mark_unset(var);
         }
@@ -118,11 +127,10 @@ impl Lowerer<'_> {
         drop(self.bindings.insert(name.clone(), holder));
         let held = Some(plain_type(&name, var.pos));
         drop(self.bindings.insert(marker(&var.name), held));
-        let slot = Some(class);
         let cell = LocalCell {
             name: name.clone(),
             ty,
-            slot,
+            slot: Some(class),
         };
         drop(self.slot_cells.insert(name, cell));
         true
@@ -132,21 +140,13 @@ impl Lowerer<'_> {
 /// The slot classes of one file, by the key of the type each holds.
 pub(super) type SlotClasses = BTreeMap<String, String>;
 
-/// Give each file a class for every type its slots hold.
+/// Give each file a class for every concrete type its closure-written locals hold.
 pub(super) fn add_slot_classes(files: &mut [SyntaxFile]) {
+    let scope = super::slot_scope::SlotScope::from_files(files);
     for (number, file) in files.iter_mut().enumerate() {
         let Some((file, _)) = file else { continue };
-        let generic = type_parameters(file);
         let mut types = BTreeMap::new();
-        for var in super::static_cells::kept_closure_locals(file) {
-            let var = super::definite_assignment::starts_null(&var).unwrap_or(var);
-            if let Some(ty) = super::hierarchy::top_var_inferred_type(&var)
-                && let Some(key) = slot_key(&ty)
-                && !generic.iter().any(|name| names_type(&ty, name))
-            {
-                drop(types.insert(key, (ty, var.pos)));
-            }
-        }
+        super::slot_scope::collect_file_slot_types(file, &scope, &mut types);
         for (key, (ty, pos)) in types {
             let name = format!("LocalSlot{number}_{key}");
             file.decls
@@ -156,14 +156,8 @@ pub(super) fn add_slot_classes(files: &mut [SyntaxFile]) {
     }
 }
 
-/// The slot class for `var`, when a constructor keeps a closure that writes it.
-fn class_of<'a>(slots: &'a SlotClasses, var: &DartVar) -> Option<(&'a str, DartType)> {
-    let ty = super::hierarchy::top_var_inferred_type(var)?;
-    Some((slots.get(&slot_key(&ty)?)?.as_str(), ty))
-}
-
 /// A name for `ty` fit for an identifier; `None` for a function type.
-fn slot_key(ty: &DartType) -> Option<String> {
+pub(super) fn slot_key(ty: &DartType) -> Option<String> {
     match ty {
         DartType::Named { name, args, .. } if !name.contains('.') => {
             let args: Option<Vec<_>> = args.iter().map(slot_key).collect();
@@ -178,32 +172,16 @@ fn slot_key(ty: &DartType) -> Option<String> {
     }
 }
 
-fn names_type(ty: &DartType, wanted: &str) -> bool {
+pub(super) fn names_type(ty: &DartType, wanted: &str) -> bool {
     match ty {
         DartType::Named { name, args, .. } => {
             name == wanted || args.iter().any(|arg| names_type(arg, wanted))
         }
         DartType::Nullable(inner) => names_type(inner, wanted),
-        DartType::Function { .. } => false,
-    }
-}
-
-/// Every type parameter the file declares: a slot class has none of its own.
-fn type_parameters(file: &DartFile) -> BTreeSet<String> {
-    let mut found = BTreeSet::new();
-    for decl in &file.decls {
-        match decl {
-            DartDecl::Class(class) => {
-                found.extend(class.type_params.iter().cloned());
-                found.extend(class.methods.iter().flat_map(|m| m.type_params.clone()));
-            }
-            DartDecl::Function(DartFn { type_params, .. }) => {
-                found.extend(type_params.iter().cloned());
-            }
-            _ => {}
+        DartType::Function { params, ret, .. } => {
+            params.iter().any(|param| names_type(param, wanted)) || names_type(ret, wanted)
         }
     }
-    found
 }
 
 /// `class Name { T value; Name(this.value); }`.
@@ -247,4 +225,73 @@ fn slot_class(name: &str, ty: &DartType, pos: Position) -> DartClass {
         pos,
         start: 0,
     }
+}
+
+/// Non-binding child subexpressions of `expr`, shared by Dart AST walkers so
+/// every compound expression variant is visited in one place.
+pub(super) fn direct_children(expr: &DartExpr) -> Vec<&DartExpr> {
+    let mut out = super::collection_maps::literal_children(expr);
+    if !out.is_empty() {
+        return out;
+    }
+    match expr {
+        DartExpr::Call { callee, args, .. } => {
+            out.push(callee);
+            out.extend(args.iter().map(|a| &a.value));
+        }
+        DartExpr::Binary { left, right, .. }
+        | DartExpr::Index {
+            target: left,
+            index: right,
+            ..
+        }
+        | DartExpr::Cascade {
+            target: left,
+            section: right,
+            ..
+        }
+        | DartExpr::Assign {
+            target: left,
+            value: right,
+            ..
+        } => {
+            out.push(left);
+            out.push(right);
+        }
+        DartExpr::Ternary {
+            cond,
+            then_expr,
+            else_expr,
+        } => {
+            out.extend([cond.as_ref(), then_expr.as_ref(), else_expr.as_ref()]);
+        }
+        DartExpr::Field { target, .. }
+        | DartExpr::RuntimeType { target, .. }
+        | DartExpr::ConstructorTearOff { target, .. }
+        | DartExpr::Instantiation { target, .. }
+        | DartExpr::Spread { value: target, .. }
+        | DartExpr::Unary {
+            operand: target, ..
+        }
+        | DartExpr::NullCheck(target, _)
+        | DartExpr::Throw(target)
+        | DartExpr::Cast { expr: target, .. }
+        | DartExpr::Is { expr: target, .. } => out.push(target),
+        DartExpr::Interpolated(parts) => out.extend(parts.iter().filter_map(|p| match p {
+            DartInterpPart::Expr(inner) => Some(inner),
+            DartInterpPart::Text(_) => None,
+        })),
+        DartExpr::CollectionIf {
+            condition,
+            then_item,
+            else_item,
+            ..
+        } => {
+            out.push(condition);
+            out.push(then_item);
+            out.extend(else_item.as_deref());
+        }
+        _ => {}
+    }
+    out
 }

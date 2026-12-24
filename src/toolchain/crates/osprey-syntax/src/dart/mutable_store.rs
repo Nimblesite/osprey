@@ -599,16 +599,22 @@ impl Lowerer<'_> {
                     name: fields_name.clone(),
                     fields: instance_fields
                         .iter()
-                        .map(|f| TypeField {
-                            name: f.name.clone(),
-                            ty: super::late_fields::slot_type(
+                        .map(|f| {
+                            let field_ty = super::late_fields::slot_type(
                                 super::late_fields::is_late_slot(class, f),
                                 inferred_field_type(f),
-                            )
-                            .as_ref()
-                            .map_or_else(|| "any".to_owned(), |t| self.type_string(t)),
-                            constraint: None,
-                            effects: None,
+                            );
+                            TypeField {
+                                name: f.name.clone(),
+                                ty: field_ty
+                                    .as_ref()
+                                    .map_or_else(|| "any".to_owned(), |t| self.type_string(t)),
+                                constraint: None,
+                                effects: field_ty
+                                    .as_ref()
+                                    .is_some_and(|t| self.closes_row(t, &class.type_params))
+                                    .then(Vec::new),
+                            }
                         })
                         .collect(),
                 }],

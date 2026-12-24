@@ -12,6 +12,6 @@ ok 11 - a fault leaves the body after the taking read
 ok 12 - lists, maps and strings
 ok 13 - many runs
 ok 14 - last-use named local passed to inlined lambdas
-1..14
-# tests=14 passed=14 failed=0 skipped=0
-
+ok 15 - nested inlined lambdas inside match and list builder
+1..15
+# tests=15 passed=15 failed=0 skipped=0
