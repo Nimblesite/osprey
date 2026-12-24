@@ -586,3 +586,65 @@ fn a_record_threaded_through_result_functions_is_lent() {
         "a stored record is taken over:\n{ir}"
     );
 }
+
+/// An inlined lambda whose parameter aliases a caller's last-use local must
+/// seal the caller's move state before lowering its body; otherwise an inner
+/// statement steals and frees the local before a later read in the same lambda.
+#[test]
+fn inlined_lambda_does_not_move_caller_last_use_local_before_reread() {
+    let ir = module(
+        "type Case = { held: string, label: string }\n\
+         type Hold = { inner: Case }\n\
+         fn make(n: int) -> Case = Case { held: \"h${n}\", label: \"l${n}\" }\n\
+         fn wrap(c: Case) -> Hold = Hold { inner: c }\n\
+         fn read(c: Case) -> string = c.held + \"/\" + c.label\n\
+         fn run_iife(n: int) -> string = {\n\
+             let x = make(n)\n\
+             (fn(next) => {\n\
+                 let first = read(wrap(next).inner)\n\
+                 first + \"|\" + read(next)\n\
+             })(x)\n\
+         }\n\
+         fn run_ctor(n: int) -> string = {\n\
+             let x = make(n)\n\
+             (fn(next) => {\n\
+                 let first = read(Hold { inner: next }.inner)\n\
+                 first + \"|\" + read(next)\n\
+             })(x)\n\
+         }\n\
+         fn run_pipe(n: int) -> string = {\n\
+             let x = make(n)\n\
+             x |> (fn(next) => {\n\
+                 let first = read(wrap(next).inner)\n\
+                 first + \"|\" + read(next)\n\
+             })\n\
+         }\n\
+         fn run_generic_let(n: int) -> string = {\n\
+             let x = make(n)\n\
+             let y = make(n)\n\
+             let f = fn(next, _tag) => {\n\
+                 let first = read(wrap(next).inner)\n\
+                 first + \"|\" + read(next)\n\
+             }\n\
+             let a = f(x, 1)\n\
+             a + f(y, \"s\")\n\
+         }\n\
+         print(run_iife(1) + run_ctor(2) + run_pipe(3) + run_generic_let(4))\n",
+    );
+    for (name, stop) in [
+        ("run_iife", "call i8* @wrap("),
+        ("run_ctor", "call i8* @read("),
+        ("run_pipe", "call i8* @wrap("),
+        ("run_generic_let", "call i8* @wrap("),
+    ] {
+        let body = function_body(&ir, &format!("define internal i8* @{name}(i64 %$p0)"));
+        let (before_first, _) = body
+            .split_once(stop)
+            .unwrap_or_else(|| panic!("missing `{stop}` in {name}:\n{body}"));
+        assert!(
+            before_first.contains("call void @osp_retain("),
+            "{name} moved caller's last-use local before rereading it inside an inlined lambda:\n{body}"
+        );
+    }
+}
+

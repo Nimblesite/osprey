@@ -117,3 +117,62 @@ test "lists, maps and strings" (\() =>
 test "many runs" (\() =>
     out = foldList (range (0, 2000) |> toList, 0, \(n, i) => satAdd n (length (after (make i, \next => read (shared next) + read next))))
     expect (out > 0, true))
+
+type Hold =
+    inner : Case
+
+wrap case = Hold(inner = case)
+
+test "last-use named local passed to inlined lambdas" (\() =>
+    runLet = \n =>
+        x = make n
+        f = \next =>
+            first = read (wrap next).inner
+            first + " | " + read next
+        f x
+    runIife = \n =>
+        x = make n
+        (\next =>
+            first = read (wrap next).inner
+            first + " | " + read next) x
+    runCtor = \n =>
+        x = make n
+        f = \next =>
+            first = read (Hold(inner = next)).inner
+            first + " | " + read next
+        f x
+    runCurried = \(n, m) =>
+        x = make n
+        y = make m
+        combine = \a => \c =>
+            first = read (wrap a).inner
+            second = read (wrap c).inner
+            first + " | " + second + " | " + read a + " | " + read c
+        combine x y
+    runBranch = \(n, flag) =>
+        x = make n
+        f = \next =>
+            head = match flag
+                true => read (wrap next).inner
+                false => "skip"
+            head + " | " + read next
+        f x
+    runClosure = \n =>
+        x = make n
+        f = \next =>
+            later = \() => read (wrap next).inner
+            before = read (wrap next).inner
+            before + " | " + later () + " | " + read next
+        f x
+    expect (runLet 10, p 10 + " | " + p 10)
+    expect (runIife 11, p 11 + " | " + p 11)
+    expect (runCtor 16, p 16 + " | " + p 16)
+    expect (runCurried (12, 13), p 12 + " | " + p 13 + " | " + p 12 + " | " + p 13)
+    expect (runBranch (14, true), p 14 + " | " + p 14)
+    expect (runBranch (14, false), "skip | " + p 14)
+    expect (runClosure 15, p 15 + " | " + p 15 + " | " + p 15)
+    mismatch = foldList (range (0, 500) |> toList, 0, \(bad, i) => match runLet i == p i + " | " + p i && runIife i == p i + " | " + p i && runCtor i == p i + " | " + p i
+        true => bad
+        false => satAdd bad 1)
+    expect (mismatch, 0))
+

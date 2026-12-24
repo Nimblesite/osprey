@@ -123,6 +123,19 @@ fn the_runner_fails_a_clean_exit_that_printed_no_plan() {
     // A program with no cases of its own is judged on its exit code.
     let golden = suite(&dir, "golden", "print(\"1888 passed, 0 failed\")\n", "gc");
     golden.expect_stdout(0, &["1888 passed", "# suites: 1 passed, 0 failed"], &[]);
+    // Embedded TAP output printed inside a test cannot mask a later `_exit(0)`.
+    let embedded = format!(
+        "test(\"child\", fn() => print(\"1..1\\n# tests=1 passed=1 failed=0 skipped=0\"))\n\
+         _exit(0)\n\
+         {TWO}"
+    );
+    let masked = suite(&dir, "masked", &embedded, "gc");
+    masked.expect_stdout(1, &["ok 1 - child", "# suites: 0 passed, 1 failed"], &["ok 2 - two"]);
+    masked.expect_stderr(
+        1,
+        &["error: the suite ended after 1 finished test, before the end of the suite"],
+        &[],
+    );
 }
 
 /// A wasm32 module has no `exit` to call, so an uncaught exception is how a

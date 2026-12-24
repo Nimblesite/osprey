@@ -84,4 +84,42 @@ mod tests {
             assert!(reason.contains(count), "{short}: {reason}");
         }
     }
+
+    #[test]
+    fn embedded_misordered_malformed_or_inconsistent_plans_still_fail() {
+        for bogus in [
+            // Nested child TAP output printed before parent exited early.
+            "ok 1 - child\n1..1\n# tests=1 passed=1 failed=0 skipped=0\nok 2 - parent\n",
+            "1..1\n# tests=1 passed=1 failed=0 skipped=0\nok 1 - parent\n",
+            // Plan and summary swapped or separated by other output.
+            "ok 1 - a\n# tests=1 passed=1 failed=0 skipped=0\n1..1\n",
+            "ok 1 - a\n1..1\nstill running\n# tests=1 passed=1 failed=0 skipped=0\n",
+            "ok 1 - a\n1..1\n# tests=1 passed=1 failed=0 skipped=0\nprinted after\n",
+            // Malformed summary line carrying `# tests=` prefix without valid counts.
+            "ok 1 - a\n1..1\n# tests=1\n",
+            "ok 1 - a\n1..1\n# tests=nope\n",
+            "ok 1 - a\n1..1\n# tests=1 passed=1 failed=0\n",
+            "ok 1 - a\n1..1\n# tests=1 passed=x failed=0 skipped=0\n",
+            // Plan count disagrees with summary total, sum of outcomes, or finished cases.
+            "ok 1 - a\n1..1\n# tests=2 passed=2 failed=0 skipped=0\n",
+            "ok 1 - a\n1..1\n# tests=1 passed=1 failed=1 skipped=0\n",
+            "ok 1 - a\n1..2\n# tests=2 passed=2 failed=0 skipped=0\n",
+        ] {
+            assert!(
+                missing_plan(bogus.as_bytes(), &declared()).is_some(),
+                "overfitted plan check accepted bogus stream: {bogus:?}"
+            );
+        }
+        // Valid nested TAP output followed by the parent's real trailing epilogue still passes.
+        let nested_ok = concat!(
+            "ok 1 - child\n",
+            "1..1\n",
+            "# tests=1 passed=1 failed=0 skipped=0\n",
+            "ok 1 - parent\n",
+            "1..1\n",
+            "# tests=1 passed=1 failed=0 skipped=0\n",
+        );
+        assert_eq!(missing_plan(nested_ok.as_bytes(), &declared()), None);
+    }
 }
+

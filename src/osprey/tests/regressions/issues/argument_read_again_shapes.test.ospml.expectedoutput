@@ -11,5 +11,7 @@ ok 10 - a fiber takes it, then it is read
 ok 11 - a fault leaves the body after the taking read
 ok 12 - lists, maps and strings
 ok 13 - many runs
-1..13
-# tests=13 passed=13 failed=0 skipped=0
+ok 14 - last-use named local passed to inlined lambdas
+1..14
+# tests=14 passed=14 failed=0 skipped=0
+
