@@ -1,0 +1,21 @@
+[project]
+name = "overwatch-ext"
+source_roots = [
+  "host",
+  "main.ospml",
+  "src",
+  "../ui/src/model.ospml",
+  "../src/score_math.lean",
+  "../ui/vendor/native",
+  "../ui/vendor/graphics",
+  "../../json/src"
+]
+default_namespace = "app"
+entry = "host/entry.ospml"
+
+[modules]
+allow_wildcard_imports = false
+
+[lints]
+unexampled-export = "info"
+namespace-folder-drift = "info"

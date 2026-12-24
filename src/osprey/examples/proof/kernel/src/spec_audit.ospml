@@ -53,13 +53,15 @@ module SpecAudit
     (** Mechanically verify that `spec` is non-vacuous and strong enough to KILL every mutant
         in `mutants` across `probeInputs` using the Osprey Proof Kernel (`Strings::decodeBool`).
         Returns `Error` if ANY broken mutant survives (meaning `spec` is too weak / vacuous!). *)
-    export auditContractStrength (env, spec, mutants, probeInputs) = match listLength probeInputs == 0
-        true => Error(message = "spec audit requires at least one probe input to prove non-vacuity")
-        false =>
-            res = foldList (mutants, MutAcc(maKilled = 0, maSurvived = []), \(acc, m) => checkMutantKilled (acc, env, spec, m, probeInputs))
-            match listLength res.maSurvived == 0
-                true => Success(value = SpecAuditReport(saSpecStrong = true, saMutantsKilled = res.maKilled, saMutantsSurvived = [], saSummary = "Spec mechanically killed ${res.maKilled}/${res.maKilled} adversarial mutants inside kernel"))
-                false => Error(message = "WEAK/VACUOUS SPEC REJECTED: survived mutant(s) [${join (res.maSurvived, ", ")}] across ${listLength probeInputs} kernel probes")
+    export auditContractStrength (env, spec, mutants, probeInputs) =
+        probeCount = listLength probeInputs
+        res = foldList (mutants, MutAcc(maKilled = 0, maSurvived = []), \(acc, m) => checkMutantKilled (acc, env, spec, m, probeInputs))
+        survivedCount = listLength res.maSurvived
+        match KernelRules::specAuditPasses (probeCount, survivedCount)
+            true => Success(value = SpecAuditReport(saSpecStrong = true, saMutantsKilled = res.maKilled, saMutantsSurvived = [], saSummary = "Spec mechanically killed ${res.maKilled}/${res.maKilled} adversarial mutants inside kernel"))
+            false => match probeCount == 0
+                true => Error(message = "spec audit requires at least one probe input to prove non-vacuity")
+                false => Error(message = "WEAK/VACUOUS SPEC REJECTED: survived mutant(s) [${join (res.maSurvived, ", ")}] across ${probeCount} kernel probes")
 
     type MutAcc =
         maKilled : int
@@ -87,7 +89,7 @@ module SpecAudit
 
     (** Mechanically reject any specification edit `oldSpec -> newSpec` that weakens `ensures`
         (i.e. `newSpec` accepts some input `x` in `probes` that `oldSpec` rejected:
-        `oldSpec(x) == false && newSpec(x) == true`). *)
+        `KernelRules::specProbeWeakened(oldSpec(x), newSpec(x))`). *)
     export auditNoWeakening (env, oldSpec, newSpec, probes) =
         weakened = findWeakeningWitness (env, oldSpec, newSpec, probes, 0)
         match weakened
@@ -100,31 +102,20 @@ module SpecAudit
             Error _ => findWeakeningWitness (env, oldSpec, newSpec, rest, satAdd idx 1)
             Success oldOk => match Strings::decodeBool (env, Terms::app (newSpec, p))
                 Error _ => findWeakeningWitness (env, oldSpec, newSpec, rest, satAdd idx 1)
-                Success newOk => match !oldOk && newOk
+                Success newOk => match KernelRules::specProbeWeakened (oldOk, newOk)
                     true => Success(value = idx)
                     false => findWeakeningWitness (env, oldSpec, newSpec, rest, satAdd idx 1)
 
-    // --- 3. Zero-Trust Merkle Proof Cache (Prevents AnTT-Style Cache Soundness Holes!) ---
+    // --- 3. Zero-Trust Cryptographic FIPS 180-4 SHA-256 Merkle Proof Cache ---
 
-    (** Deterministic 64-bit FNV-1a chain digest over UTF-8 code points (zero FFI, pure Osprey). *)
-    export digest text =
-        h1 = fnvLoop (text, 0, byteLength text, 2166136261)
-        h2 = fnvLoop (text, 0, byteLength text, 1099511628211)
-        "${h1}:${h2}:${byteLength text}"
+    (** Cryptographic FIPS 180-4 SHA-256 digest (`sha256:<64 hex chars>`, pure Osprey). *)
+    export digest text = Sha256::hashPrefixed text
 
-    fnvLoop (s, idx, n, acc) = match idx >= n
-        true => acc
-        false =>
-            b = byteAt (s, idx) ?: 0
-            next = wrapMul (bitXor (acc, b), 1099511628211)
-            fnvLoop (s, satAdd idx 1, n, next)
-
-    (** Compute the Merkle seal binding `(decl, stmtHash, proofHash, depsHash, axiomCount, kernelTag)`. *)
+    (** Compute the SHA-256 Merkle seal binding `(decl, stmtHash, proofHash, depsHash, axiomCount, kernelTag)`. *)
     export computeSeal (decl, stmtHash, proofHash, depsHash, axiomCount, kernelTag) =
         digest "${decl}|${stmtHash}|${proofHash}|${depsHash}|axioms=${axiomCount}|${kernelTag}"
 
-    (** Seal a kernel-verified theorem into a tamper-evident `ProofCacheEntry` (refusing any hidden axioms
-        unless `allowAxioms == true`). *)
+    (** Seal a kernel-verified theorem into a tamper-evident SHA-256 `ProofCacheEntry`. *)
     export sealCacheEntry (decl, stmtText, proofText, depSeals, axiomCount, kernelTag) =
         sH = digest stmtText
         pH = digest proofText
@@ -132,20 +123,28 @@ module SpecAudit
         seal = computeSeal (decl, sH, pH, dH, axiomCount, kernelTag)
         ProofCacheEntry(pcDecl = decl, pcStmtHash = sH, pcProofHash = pH, pcDepsHash = dH, pcAxiomCount = axiomCount, pcKernelTag = kernelTag, pcSeal = seal)
 
-    (** Zero-trust cache verification gate: rejects ANY stale dependency, modified statement,
-        forged seal, mismatched kernel version, or hidden axiom (`axiomCount > 0`)! *)
+    (** Zero-trust SHA-256 cache verification gate backed by Lean 4 `KernelRules::cacheEntryValid`:
+        rejects ANY stale dependency, modified statement, forged seal, mismatched kernel version,
+        or hidden axiom (`axiomCount > 0`)! *)
     export verifyCacheEntry (entry : ProofCacheEntry, curStmtText, curDepSeals, expectedKernelTag, requireAxiomFree) =
         curStmtH = digest curStmtText
         curDepsH = digest (join (curDepSeals, "|"))
         expectedSeal = computeSeal (entry.pcDecl, curStmtH, entry.pcProofHash, curDepsH, entry.pcAxiomCount, expectedKernelTag)
+        tagEq = entry.pcKernelTag == expectedKernelTag
+        stmtEq = entry.pcStmtHash == curStmtH
+        depsEq = entry.pcDepsHash == curDepsH
+        sealEq = entry.pcSeal == expectedSeal
+        match KernelRules::cacheEntryValid (entry.pcAxiomCount, requireAxiomFree, tagEq, stmtEq, depsEq, sealEq)
+            true => Success(value = entry.pcSeal)
+            false => diagnoseCacheRejection (entry, expectedKernelTag, requireAxiomFree, tagEq, stmtEq, depsEq)
+
+    diagnoseCacheRejection (entry : ProofCacheEntry, expectedKernelTag, requireAxiomFree, tagEq, stmtEq, depsEq) =
         match requireAxiomFree && entry.pcAxiomCount > 0
             true => Error(message = "CACHE REJECTED (${entry.pcDecl}): contains ${entry.pcAxiomCount} unverified axiom(s)")
-            false => match entry.pcKernelTag != expectedKernelTag
+            false => match !tagEq
                 true => Error(message = "CACHE REJECTED (${entry.pcDecl}): kernel tag mismatch `${entry.pcKernelTag}` != `${expectedKernelTag}`")
-                false => match entry.pcStmtHash != curStmtH
+                false => match !stmtEq
                     true => Error(message = "CACHE REJECTED (${entry.pcDecl}): statement hash drifted")
-                    false => match entry.pcDepsHash != curDepsH
+                    false => match !depsEq
                         true => Error(message = "CACHE REJECTED (${entry.pcDecl}): transitive dependency hash drifted")
-                        false => match entry.pcSeal != expectedSeal
-                            true => Error(message = "CACHE REJECTED (${entry.pcDecl}): Merkle seal forgery/corruption detected")
-                            false => Success(value = entry.pcSeal)
+                        false => Error(message = "CACHE REJECTED (${entry.pcDecl}): Merkle seal forgery/corruption detected")

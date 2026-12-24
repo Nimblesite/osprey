@@ -12,28 +12,21 @@ module Index
     export planDelta (scanned, existing, model) =
         byId = foldList (existing, Map (), \(m, r) => mapSet (m, r.unit.id, r))
         scannedIds = foldList (scanned, Map (), \(m, u) => mapSet (m, u.id, true))
-        init = DeltaAcc(toEmbed = [], unchanged = [])
-        step = \(acc, u) => classifyScanned (acc, u, byId, model)
-        done = foldList (scanned, init, step)
-        evicted = foldList (existing, [], \(acc, r) => collectEvicted (acc, r, scannedIds))
-        Types::IndexDelta(toEmbed = done.toEmbed, toEvict = evicted, unchanged = done.unchanged)
+        keptUnits = filterList (scanned, \u => isScannedUnchanged (u, byId, model))
+        unchanged = mapList (keptUnits, \u => mapGet (byId, u.id) ?: emptyRec ())
+        toEmbed = filterList (scanned, \u => !isScannedUnchanged (u, byId, model))
+        evicted = mapList (filterList (existing, \r => !mapContains (scannedIds, r.unit.id)), \r => r.unit.id)
+        Types::IndexDelta(toEmbed = toEmbed, toEvict = evicted, unchanged = unchanged)
 
-    type DeltaAcc =
-        toEmbed : List<Types::CodeUnit>
-        unchanged : List<Types::IndexRecord>
-
-    classifyScanned (acc, unit, byId, model) = match mapGet (byId, unit.id)
-        Success prev => match isUnchanged (prev, unit, model)
-            true => DeltaAcc(toEmbed = acc.toEmbed, unchanged = listAppend (acc.unchanged, prev))
-            false => DeltaAcc(toEmbed = listAppend (acc.toEmbed, unit), unchanged = acc.unchanged)
-        Error _ => DeltaAcc(toEmbed = listAppend (acc.toEmbed, unit), unchanged = acc.unchanged)
+    isScannedUnchanged (unit, byId, model) = match mapGet (byId, unit.id)
+        Success prev => isUnchanged (prev, unit, model)
+        Error _ => false
 
     isUnchanged (prev, unit, model) =
         prev.unit.contentHash == unit.contentHash && prev.model == model && Types::kindLabel prev.unit.kind == Types::kindLabel unit.kind && GuardFilter::isSuppressed prev.unit.source == GuardFilter::isSuppressed unit.source
 
-    collectEvicted (acc, rec, scannedIds) = match mapContains (scannedIds, rec.unit.id)
-        true => acc
-        false => listAppend (acc, rec.unit.id)
+    emptyRec () =
+        Types::IndexRecord(unit = emptyUnit (), model = "", dims = 0, vector = [], indexedAt = 0)
 
     (** Count how many `toEmbed` units were brand-new vs modified updates. *)
     export countAddedAndUpdated (toEmbed, existing) =
@@ -90,6 +83,11 @@ module Index
 
     encodeRecord rec =
         u = rec.unit
+        sp = FastIndex::sparseOf rec.vector
+        useSparse = rec.dims > 0 && satMul (listLength sp, 2) <= rec.dims
+        vecMember = match useSparse
+            true => JsonMember "sp" (JsonArray (encodeSparsePairs (sp, [])))
+            false => JsonMember "vector" (JsonArray (mapList (rec.vector, \x => JsonFloat x)))
         JsonObject [
         JsonMember "id" (JsonString u.id),
         JsonMember "path" (JsonString u.path),
@@ -104,8 +102,12 @@ module Index
         JsonMember "model" (JsonString rec.model),
         JsonMember "dims" (JsonInt rec.dims),
         JsonMember "indexedAt" (JsonInt rec.indexedAt),
-        JsonMember "vector" (JsonArray (mapList (rec.vector, \x => JsonFloat x)))
+        vecMember
         ]
+
+    encodeSparsePairs (sp, acc) = match sp
+        [] => acc
+        [sd, ...rest] => encodeSparsePairs (rest, listAppend (listAppend (acc, JsonInt sd.sDim), JsonFloat sd.sVal))
 
     encodeVerdict v = match v
         Types::Overfitted d => JsonObject [
@@ -223,7 +225,7 @@ module Index
         model = jsonText (jsonField node "model" ?: JsonNull) ?: ""
         dims = jsonInt (jsonField node "dims" ?: JsonNull) ?: 0
         indexedAt = jsonInt (jsonField node "indexedAt" ?: JsonNull) ?: 0
-        vector = decodeFloatArray (jsonField node "vector" ?: JsonNull)
+        vector = decodeRecordVector (node, dims)
         unit = Types::CodeUnit(
         id = id,
         path = path,
@@ -236,6 +238,17 @@ module Index
         source = source,
         literals = literals)
         Types::IndexRecord(unit = unit, model = model, dims = dims, vector = vector, indexedAt = indexedAt)
+
+    decodeRecordVector (node, dims) = match jsonField node "sp"
+        Success (JsonArray items) => FastIndex::materializeSparse (decodeSparsePairs (items, 0, listLength items, []), dims)
+        _ => decodeFloatArray (jsonField node "vector" ?: JsonNull)
+
+    decodeSparsePairs (items, idx, n, acc) = match satAdd (idx, 1) >= n
+        true => acc
+        false =>
+            d = jsonInt (listGet (items, idx) ?: JsonNull) ?: 0
+            v = decodeNum (listGet (items, satAdd (idx, 1)) ?: JsonNull)
+            decodeSparsePairs (items, satAdd (idx, 2), n, listAppend (acc, FastIndex::SparseDim(sDim = d, sVal = v)))
 
     decodeStringArray node = match node
         JsonArray items => mapList (items, \x => jsonText x ?: "")

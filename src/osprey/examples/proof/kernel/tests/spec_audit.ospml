@@ -1,17 +1,36 @@
 namespace prooftests
 
 import proof::Overfit
+import proof::Sha256
 import proof::SpecAudit
 
-(** Adversarial tests for `proof::SpecAudit` ([PROOF-KERNEL-SPEC-AUDIT]):
+(** Adversarial tests for `proof::SpecAudit` and `proof::Sha256` ([PROOF-KERNEL-SPEC-AUDIT]):
+    - Official NIST CAVP FIPS 180-4 SHA-256 test vectors (empty, 1-block, 2-block, multi-block),
     - Mechanical mutation falsification catching weak/vacuous contracts (including Rattle's `Some LIMIT` accept-all trap!),
     - Anti-weakening monotonicity rejecting any agent edit that loosens `ensures`,
-    - Zero-trust Merkle proof cache rejecting tampered verdicts, drifted deps, wrong kernel tag, and hidden axioms. *)
+    - Zero-trust cryptographic SHA-256 Merkle proof cache rejecting tampered verdicts, drifted deps, wrong kernel tag, and hidden axioms. *)
 module SpecAuditTests
     export run () =
+        test ("Sha256::hashHex matches official NIST CAVP FIPS 180-4 test vectors (empty, 1-block, 2-block, multi-block)", runSha256NistVectors)
         test ("SpecAudit::auditContractStrength accepts strong specs and REJECTS vacuous/Some-LIMIT wildcard specs", runMutationAudit)
         test ("SpecAudit::auditNoWeakening rejects any contract edit that weakens postconditions", runAntiWeakening)
-        test ("SpecAudit::verifyCacheEntry accepts authentic axiom-free proofs and rejects all 5 cache attacks", runZeroTrustCache)
+        test ("SpecAudit::verifyCacheEntry accepts authentic SHA-256 axiom-free proofs and rejects all 5 cache attacks", runZeroTrustCache)
+
+    runSha256NistVectors () =
+        // NIST CAVP Vector 1: empty string ""
+        expect (Sha256::hashHex "", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+        // NIST CAVP Vector 2: "abc" (24 bits, 1 block)
+        expect (Sha256::hashHex "abc", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        // NIST CAVP Vector 3: 448-bit (56 bytes -> triggers 2-block padding boundary!)
+        expect (Sha256::hashHex "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")
+        // NIST CAVP Vector 4: 896-bit (112 bytes -> spans 2 full+partial blocks!)
+        expect (Sha256::hashHex "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu", "cf5b16a778af8380036ce59e7b0492370b249b11e8f07a51afac45037afee9d1")
+        // Multi-block (256 bytes = 4 full 64-byte blocks, exercising divide-and-conquer aligned chunking!)
+        block64 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        block256 = "${block64}${block64}${block64}${block64}"
+        expect (Sha256::hashHex block256, "2f8ab27c794db6afcc4f795f819f1d1c0d90fe357d0584cb0c38710838013aa5")
+        // Prefixed digest check
+        expect (SpecAudit::digest "abc", "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
 
     encodeAll texts =
         foldList (texts, [], appendEncoded)
@@ -60,6 +79,8 @@ module SpecAuditTests
         kTag = "osprey-kernel-v1"
         deps = ["dep_hash_1", "dep_hash_2"]
         entry = SpecAudit::sealCacheEntry ("thm_safe", "forall x, P x", "fun x => pf x", deps, 0, kTag)
+        expect (startsWith (entry.pcSeal, "sha256:"), true)
+        expect (length entry.pcSeal, 71)
         // 1. Authentic axiom-free entry passes!
         match SpecAudit::verifyCacheEntry (entry, "forall x, P x", deps, kTag, true)
             Success seal => expect (seal, entry.pcSeal)
@@ -71,7 +92,7 @@ module SpecAuditTests
         // 4. Attack C: Kernel version changed -> REJECTED!
         expect (isErr (SpecAudit::verifyCacheEntry (entry, "forall x, P x", deps, "osprey-kernel-v2", true)), true)
         // 5. Attack D: Forged Merkle seal -> REJECTED!
-        forged = entry(pcSeal = "0:0:0")
+        forged = entry(pcSeal = "sha256:0000000000000000000000000000000000000000000000000000000000000000")
         expect (isErr (SpecAudit::verifyCacheEntry (forged, "forall x, P x", deps, kTag, true)), true)
         // 6. Attack E: Hidden axiom (`sorry` / `proved = False`) -> REJECTED!
         withAxiom = SpecAudit::sealCacheEntry ("thm_cheat", "False", "sorry", deps, 1, kTag)

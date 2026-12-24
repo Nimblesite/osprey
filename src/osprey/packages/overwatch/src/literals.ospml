@@ -33,8 +33,15 @@ module Literals
         lifetimes or type variables (`'a`) as single-quoted strings while keeping Dart/JS/Python/PHP `'...'`. *)
     export extractForLang (source, lang) =
         allowSingle = lang != "rust" && lang != "c" && lang != "cpp" && lang != "fsharp"
-        found = scanLiterals (source, 0, length source, allowSingle, [])
-        dedupStrings found
+        perLine = mapList (lines source, \line => scanLineLiterals (line, allowSingle))
+        done = fold (range (0, 20), perLine, stepStrMerge)
+        dedupStrings (listGet (done, 0) ?: [])
+
+    scanLineLiterals (line, allowSingle) =
+        capped = match length line <= 2048
+            true => line
+            false => take (line, 2048)
+        scanLiterals (capped, 0, length capped, allowSingle, [])
 
     scanLiterals (src, idx, n, allowSingle, acc) = match idx >= n
         true => acc
@@ -120,24 +127,43 @@ module Literals
     isTrivialNum raw =
         raw == "0" || raw == "1" || raw == "2" || raw == "0.0" || raw == "1.0" || endsWith (raw, ".")
 
-    (** Deduplicate strings while preserving first-seen order. *)
+    (** Deduplicate strings while preserving first-seen order in O(N). *)
     export dedupStrings items =
-        step = \(st, item) => dedupStep (st, item)
-        out = foldList (items, DedupState(seen = Map (), items = []), step)
-        out.items
+        dedupLoop (items, Map (), [])
 
-    type DedupState =
-        seen : Map<string, bool>
-        items : List<string>
+    dedupLoop (items, seen, acc) = match items
+        [] => acc
+        [item, ...rest] => match mapContains (seen, item)
+            true => dedupLoop (rest, seen, acc)
+            false => dedupLoop (rest, mapSet (seen, item, true), listAppend (acc, item))
 
-    dedupStep (st, item) = match mapContains (st.seen, item)
-        true => st
-        false => DedupState(seen = mapSet (st.seen, item, true), items = listAppend (st.items, item))
-
-    (** Split source into lowercase identifier tokens + camelCase/snake_case subtokens. *)
+    (** Split source into lowercase identifier tokens + camelCase/snake_case subtokens in O(N log N). *)
     export tokenize source =
-        idents = scanIdents (source, 0, length source, [])
-        foldList (idents, [], \(acc, id) => listConcat (acc, splitIdentifier id))
+        perLine = mapList (lines source, scanLineIdents)
+        identsDone = fold (range (0, 20), perLine, stepStrMerge)
+        idents = listGet (identsDone, 0) ?: []
+        chunks = mapList (idents, splitIdentifier)
+        done = fold (range (0, 20), chunks, stepStrMerge)
+        listGet (done, 0) ?: []
+
+    scanLineIdents line =
+        capped = match length line <= 2048
+            true => line
+            false => take (line, 2048)
+        scanIdents (capped, 0, length capped, [])
+
+    stepStrMerge (cur, _step) = match listLength cur <= 1
+        true => cur
+        false =>
+            n = listLength cur
+            half = try (intDiv (satAdd (n, 1), 2)) ?: 0
+            mapList (toList (range (0, half)), \p => mergeStrAt (cur, satMul (p, 2), n))
+
+    mergeStrAt (chunks, i, n) =
+        a = listGet (chunks, i) ?: []
+        match satAdd (i, 1) < n
+            true => listConcat (a, listGet (chunks, satAdd (i, 1)) ?: [])
+            false => a
 
     scanIdents (src, idx, n, acc) = match idx >= n
         true => acc

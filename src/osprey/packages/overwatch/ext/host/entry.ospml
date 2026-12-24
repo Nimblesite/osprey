@@ -1,0 +1,26 @@
+// [NATIVE-SHM-BOUNDARY] [NATIVE-SHM-EVENT] Resident Osprey WASM extension controller.
+namespace app
+import ui::Surfaces
+import ui::Hosting
+
+mut held = Surfaces::idle (initial ())
+
+hosted work = try sheltered work ?: 1
+
+sheltered work =
+    handle Keep
+        keep next => held := next
+    platform work
+
+kept next =
+    perform Keep.keep next
+    Hosting::answer next
+
+(** Gathers one launch argument, in order, before `open`. *)
+argument text = hosted (\() => kept (Surfaces::argued (held, text)))
+
+(** Initializes the centralized Osprey Signal<T> extension store and emits the initial snapshot. *)
+open (now, offset, platform, home, dark) = hosted (\() => kept (Hosting::opened (held, program (), now, offset, platform, home, dark)))
+
+(** Delivers one host event and emits the next signal-derived snapshot. *)
+event (now, kind, ordinal, words, detail, x, y, down, shift) = hosted (\() => kept (Hosting::touched (held, program (), now, kind, ordinal, words, detail, x, y, down, shift)))

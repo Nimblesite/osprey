@@ -132,10 +132,11 @@ module Classify
         lowClean = toLowerCase clean
         base = lastSegment clean
         lowBase = toLowerCase base
-        prefixTest = (endsWith (lowBase, ".py") || endsWith (lowBase, ".c")) && startsWith (lowBase, "test_")
-        dirTest = startsWith (lowClean, "tests/") || startsWith (lowClean, "test/") || startsWith (clean, "__tests__/") || contains (lowClean, "/tests/") || contains (lowClean, "/test/") || contains (clean, "/__tests__/")
+        prefixTest = (endsWith (lowBase, ".py") || endsWith (lowBase, ".c")) && (startsWith (lowBase, "test_") || startsWith (lowBase, "test-"))
+        exactTestFile = lowBase == "tests.rs" || lowBase == "test.rs" || lowBase == "tests.py" || lowBase == "test.py"
+        dirTest = startsWith (lowClean, "tests/") || startsWith (lowClean, "test/") || startsWith (clean, "__tests__/") || contains (lowClean, "/tests/") || contains (lowClean, "/test/") || contains (clean, "/__tests__/") || contains (lowClean, "_tests/") || contains (lowClean, "_test/")
         suffixTest = endsWith (base, "Test.java") || endsWith (base, "Tests.java") || endsWith (base, "Tests.cs") || endsWith (base, "Test.cs") || endsWith (base, "Tests.fs") || endsWith (base, "Test.fs") || endsWith (base, "Test.php") || endsWith (base, "Tests.php") || endsWith (base, "Tests.swift") || endsWith (base, "Test.kt") || contains (lowBase, ".spec.")
-        (dirTest || contains (clean, ".test.") || contains (clean, "_test.") || contains (clean, "_tests.") || prefixTest || suffixTest || matchesAny (clean, testGlobs))
+        (dirTest || exactTestFile || contains (clean, ".test.") || contains (clean, "_test.") || contains (clean, "_tests.") || prefixTest || suffixTest || matchesAny (clean, testGlobs))
 
     (** Mandatory partition: strictly `Test` or `Code`, never untagged. *)
     export classifyUnit (path, isInlineTest, testGlobs) = match isInlineTest || isTestPath (path, testGlobs)

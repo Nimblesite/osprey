@@ -74,11 +74,39 @@ module Embed
         cur = mapGet (counts, key) ?: 0.0
         mapSet (counts, key, cur + weight)
 
+    type BucketPair =
+        bIdx : int
+        bVal : float
+
     projectFeatures (counts, dims) =
         keys = mapKeys counts
         buckets = foldList (keys, Map (), \(acc, key) => accumBucket (acc, key, mapGet (counts, key) ?: 0.0, dims))
-        raw = mapList (toList (range (0, dims)), \i => mapGet (buckets, toString i) ?: 0.0)
-        l2Normalize raw
+        pairs = mapList (mapKeys buckets, \k => BucketPair(bIdx = parseInt k ?: 0, bVal = mapGet (buckets, k) ?: 0.0))
+        normSq = foldList (pairs, 0.0, \(acc : float, p) => acc + p.bVal * p.bVal)
+        match normSq <= 0.0
+            true => mapList (toList (range (0, dims)), \_ => 0.0)
+            false =>
+                inv = try (1.0 / sqrt normSq) ?: 0.0
+                sorted = listSortBy (pairs, cmpBucketPair)
+                materializeBuckets (sorted, 0, listLength sorted, 0, dims, inv, [])
+
+    cmpBucketPair (a : BucketPair, b : BucketPair) = match a.bIdx < b.bIdx
+        true => -1
+        false => match a.bIdx > b.bIdx
+            true => 1
+            false => 0
+
+    materializeBuckets (pairs, pIdx, pLen, curDim, dims, inv : float, acc) = match curDim >= dims
+        true => acc
+        false => match pIdx < pLen
+            true =>
+                p = listGet (pairs, pIdx) ?: BucketPair(bIdx = -1, bVal = 0.0)
+                match p.bIdx == curDim
+                    true => materializeBuckets (pairs, satAdd (pIdx, 1), pLen, satAdd (curDim, 1), dims, inv, listAppend (acc, p.bVal * inv))
+                    false => match p.bIdx < curDim
+                        true => materializeBuckets (pairs, satAdd (pIdx, 1), pLen, curDim, dims, inv, acc)
+                        false => materializeBuckets (pairs, pIdx, pLen, satAdd (curDim, 1), dims, inv, listAppend (acc, 0.0))
+            false => materializeBuckets (pairs, pIdx, pLen, satAdd (curDim, 1), dims, inv, listAppend (acc, 0.0))
 
     accumBucket (buckets, key, rawWeight : float, dims) =
         sublinear = 1.0 + ln (1.0 + rawWeight)

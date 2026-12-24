@@ -343,8 +343,8 @@ test ("LSP server frames messages, publishes relatedInformation diagnostics, and
     rInit = Lsp::dispatchBody (sess0, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"initializationOptions\":{\"embeddingProvider\":\"local\",\"embeddingModel\":\"local-hash-custom\",\"embeddingDims\":512}}}")
     expect (listLength rInit.outgoing, 1)
     expect (contains (listGet (rInit.outgoing, 0) ?: "", "overwatch-lsp"), true)
-    expect (rInit.session.cfg.embeddingModel, "local-hash-custom")
-    expect (rInit.session.cfg.embeddingDims, 512)
+    expect (rInit.session.signals.config.cfg.embeddingModel, "local-hash-custom")
+    expect (rInit.session.signals.config.cfg.embeddingDims, 512)
     vulnSrc = CorpusLoader::gitShow ("cf6cc4c3", "src/toolchain/crates/osprey-cli/src/test_plan.rs") ?: ""
     fixedSrc = CorpusLoader::gitShow ("109afa13", "src/toolchain/crates/osprey-cli/src/test_plan.rs") ?: ""
     uri = Lsp::relPathToUri (dirCf6, "cli/test_plan.rs")
@@ -483,3 +483,5 @@ test ("MCP and LSP adversarial protocol errors, framing, codeAction, and live di
 test ("All Deslop languages (Osprey .osp/.ospml, C#, Rust, Python, Dart, JS, TS, TSX, F#, PHP, Go, C) detect placeholders with 0 false positives", \() => DeslopLangs::runAllDeslopLanguages ())
 
 test ("Salsa red-green memoization, comment early-cutoff, and --changed single-file AST delta skip unchanged files", \() => AdversarialCases::runSalsaIncrementalMatrix ())
+
+test ("SessionSignals centralizes LSP & MCP session state with compiler-tracked Signal<T> dependency isolation", \() => AdversarialCases::runSessionSignalsTest ())

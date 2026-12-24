@@ -147,36 +147,13 @@ module Score
     export combinedScore (cos, litOverlap, alpha) =
         ScoreMath::combinedScore (cos, litOverlap, alpha)
 
-    (** Compute per-dimension IDF weights over stored local embeddings so
-        ubiquitous boilerplate dimensions downweight automatically. *)
+    (** Compute per-dimension IDF weights over stored local embeddings using sparse non-zero counts. *)
     export computeIdfWeights records = match records
         [] => []
         [first, ..._] =>
             dims = listLength first.vector
-            n = toFloat (listLength records)
-            dfs = countDocFreqs (records, dims)
-            mapList (dfs, \df => ln (try ((n + 1.0) / (toFloat df + 1.0)) ?: 1.0) + 0.1)
-
-    countDocFreqs (records, dims) =
-        counts = foldList (records, Map (), \(m, r) => markNonZero (m, r.vector, dims))
-        mapList (toList (range (0, dims)), \i => mapGet (counts, toString i) ?: 0)
-
-    markNonZero (m, vec, dims) =
-        n = min dims (listLength vec)
-        fold (range (0, n), m, \(acc, i) => maybeBump (acc, i, listGet (vec, i) ?: 0.0))
-
-    maybeBump (acc, i, x : float) = match x > 0.000001 || x < -0.000001
-        true =>
-            k = toString i
-            mapSet (acc, k, satAdd (mapGet (acc, k) ?: 0, 1))
-        false => acc
-
-    applyIdf (rec, weights) = match isEmpty weights
-        true => rec
-        false =>
-            n = min (listLength rec.vector) (listLength weights)
-            scaled = mapList (toList (range (0, n)), \i => (listGet (rec.vector, i) ?: 0.0) * (listGet (weights, i) ?: 1.0))
-            rec(vector = Embed::l2Normalize scaled)
+            sparses = mapList (records, \r => FastIndex::sparseOf r.vector)
+            FastIndex::computeIdfFromSparses (sparses, dims, toFloat (listLength records))
 
     (** Hard partition invariant [OVERWATCH-TEST-ONLY-NEIGHBORS]: strictly retain
         ONLY `Test` records as search candidates. *)
@@ -190,21 +167,20 @@ module Score
     (** Score one `Code` record against `Test`-only candidate records, returning
         top-`K` neighbors sorted descending by `score`. *)
     export topTestNeighbors (codeRec, testRecs, cfg) =
-        topTestNeighborsWithDf (codeRec, testRecs, cfg, Map ())
-
-    topTestNeighborsWithDf (codeRec, testRecs, cfg, codeLitDf) =
-        // Double-enforce Test-only invariant inside the pure ranking layer.
         strictTests = filterTests testRecs
+        cSparse = FastIndex::sparseOf codeRec.vector
+        useSp = !isEmpty cSparse && satMul (listLength cSparse, 2) <= listLength codeRec.vector
         surf = hasSurfaceHeuristic (codeRec.unit.symbol, codeRec.unit.source)
         asym = hasAsymmetricBranch codeRec.unit.source
-        // Hoist guard-literal classification ONCE per Code unit (eliminates O(|Code|*|Test|) source scans).
-        entries = GuardFilter::prepareCodeGuards (codeRec.unit, codeLitDf)
-        scored = mapList (strictTests, \tRec => scorePair (codeRec, tRec, entries, surf, asym, cfg))
+        entries = GuardFilter::prepareCodeGuards (codeRec.unit, Map ())
+        scored = mapList (strictTests, \tRec => scorePairFast (codeRec, cSparse, useSp, tRec, entries, surf, asym, cfg))
         sorted = listSortBy (scored, compareNeighborsDesc)
         listTake (sorted, cfg.topK)
 
-    scorePair (codeRec, testRec, entries, surf, asym, cfg) =
-        cos = cosine (codeRec.vector, testRec.vector)
+    scorePairFast (codeRec, cSparse, useSp, testRec, entries, surf, asym, cfg) =
+        cos = match useSp
+            true => FastIndex::sparseDenseDot (cSparse, testRec.vector)
+            false => cosine (codeRec.vector, testRec.vector)
         lm = literalMatchEntries (entries, testRec.unit.literals)
         total = ScoreMath::pairScore (cfg.embeddingProvider == "local", cos, lm.overlap, cfg.literalWeight, surf, asym)
         Types::Neighbor(
@@ -237,18 +213,11 @@ module Score
 
     (** Scan every `Code` record against `Test`-only neighbors and emit ranked findings. *)
     export scanRecords (records, cfg, onlyGlob) =
-        weighted = match cfg.embeddingProvider == "local"
-            true =>
-                idf = computeIdfWeights records
-                mapList (records, \r => applyIdf (r, idf))
-            false => records
-        codeRecs = filterCode weighted
-        codeLitDf = GuardFilter::computeCodeLitDf codeRecs
-        scopedCode = match isEmpty onlyGlob
-            true => codeRecs
-            false => filterList (codeRecs, \r => Classify::matchGlob (r.unit.path, onlyGlob))
-        testRecs = filterTests weighted
-        raw = foldList (scopedCode, [], \(acc, cRec) => scanOne (acc, cRec, testRecs, cfg, codeLitDf))
+        space = FastIndex::prepareSpace (records, cfg)
+        scoped = match isEmpty onlyGlob
+            true => space.psCodes
+            false => filterList (space.psCodes, \pc => Classify::matchGlob (pc.pcRec.unit.path, onlyGlob))
+        raw = foldList (scoped, [], \(acc, pc) => scanOneIndexed (acc, pc, space.psSearch, cfg, space.psCodeLitDf))
         listSortBy (raw, compareFindings)
 
     (** Demand-driven Salsa scoring: score and Proof-Kernel-verify ONLY `Code` records
@@ -257,42 +226,92 @@ module Score
         true => []
         false =>
             dirtySet = foldList (dirtyPaths, Map (), \(m, p) => mapSet (m, p, true))
-            weighted = match cfg.embeddingProvider == "local"
-                true =>
-                    idf = computeIdfWeights records
-                    mapList (records, \r => applyIdf (r, idf))
-                false => records
-            allCode = filterCode weighted
-            codeLitDf = GuardFilter::computeCodeLitDf allCode
-            scopedCode = filterList (allCode, \r => mapContains (dirtySet, r.unit.path))
-            testRecs = filterTests weighted
-            raw = foldList (scopedCode, [], \(acc, cRec) => scanOne (acc, cRec, testRecs, cfg, codeLitDf))
+            space = FastIndex::prepareSpace (records, cfg)
+            scoped = filterList (space.psCodes, \pc => mapContains (dirtySet, pc.pcRec.unit.path))
+            raw = foldList (scoped, [], \(acc, pc) => scanOneIndexed (acc, pc, space.psSearch, cfg, space.psCodeLitDf))
             listSortBy (raw, compareFindings)
 
     (** Deterministically sort merged Salsa cached + freshly computed findings. *)
     export sortFindings findings =
         listSortBy (findings, compareFindings)
 
-    scanOne (acc, codeRec, testRecs, cfg, codeLitDf) = match GuardFilter::isSuppressed codeRec.unit.source
-        true => acc
-        false =>
-            stubHit = GuardFilter::hasPlaceholderStub codeRec.unit.source
-            top = topTestNeighborsWithDf (codeRec, testRecs, cfg, codeLitDf)
-            match top
-                [] => match stubHit && cfg.analysisMode != "embeddings"
-                    true => listAppend (acc, makeStubFinding (codeRec.unit, []))
-                    false => acc
-                [topFirst, ..._] => scanOneMatched (acc, codeRec, top, topFirst, cfg, stubHit)
+    scanOneIndexed (acc, pc : FastIndex::PreparedCode, searchIdx : FastIndex::SearchIndex, cfg, codeLitDf) =
+        codeRec = pc.pcRec
+        match GuardFilter::isSuppressed codeRec.unit.source
+            true => acc
+            false =>
+                stubHit = GuardFilter::hasPlaceholderStub codeRec.unit.source
+                entries = GuardFilter::prepareCodeGuards (codeRec.unit, codeLitDf)
+                fixedArity = hasFixedArityHack codeRec.unit.source
+                surf = hasSurfaceHeuristic (codeRec.unit.symbol, codeRec.unit.source)
+                asym = hasAsymmetricBranch codeRec.unit.source
+                hasStaticMech = fixedArity || surf || asym
+                unitLines = satAdd (satSub (codeRec.unit.endLine, codeRec.unit.startLine), 1)
+                canSkipEarly = !stubHit && isEmpty entries && !hasStaticMech && (cfg.analysisMode == "kernel" || (searchIdx.useSparse && unitLines < 10))
+                match canSkipEarly
+                    true => acc
+                    false =>
+                        top = queryTopNeighbors (pc, searchIdx, entries, fixedArity, surf, asym, stubHit, cfg)
+                        match top
+                            [] => match stubHit && cfg.analysisMode != "embeddings"
+                                true => listAppend (acc, makeStubFinding (codeRec.unit, []))
+                                false => acc
+                            [topFirst, ..._] => scanOneMatched (acc, codeRec, top, topFirst, fixedArity, surf, asym, cfg, stubHit)
 
-    scanOneMatched (acc, codeRec, top, topFirst, cfg, stubHit) =
+    queryTopNeighbors (pc : FastIndex::PreparedCode, searchIdx : FastIndex::SearchIndex, entries, fixedArity, surf, asym, stubHit, cfg) =
+        match isEmpty searchIdx.testArr
+            true => []
+            false => match searchIdx.useSparse
+                false =>
+                    scored = mapList (searchIdx.testArr, \tRec => scorePairFast (pc.pcRec, pc.pcSparse, false, tRec, entries, surf, asym, cfg))
+                    listTake (listSortBy (scored, compareNeighborsDesc), cfg.topK)
+                true =>
+                    hasStatic = fixedArity || surf || asym
+                    litCands = FastIndex::literalCandidates (searchIdx, entries)
+                    cosCands = match hasStatic || stubHit
+                        true => FastIndex::allOverlapCandidates (searchIdx, pc.pcSparse)
+                        false => FastIndex::cauchyCandidates (searchIdx, pc.pcSparse, minLocalCleanCos cfg.reviewThreshold)
+                    cands0 = FastIndex::dedupInts (listConcat (litCands, cosCands))
+                    cands = match isEmpty cands0 && (hasStatic || stubHit)
+                        true => [0]
+                        false => cands0
+                    scored0 = scoreCandidateIds (pc, searchIdx, cands, entries, surf, asym, cfg)
+                    sorted0 = listSortBy (scored0, compareNeighborsDesc)
+                    top0 = listTake (sorted0, cfg.topK)
+                    topBest = listGet (top0, 0) ?: emptyNeighbor ()
+                    // If a clean unit actually hits >= reviewThreshold (rare), expand to all overlapping tests for complete top-K!
+                    needExpand = !hasStatic && !stubHit && !isEmpty top0 && listLength scored0 < cfg.topK && (!isEmpty litCands || topBest.score >= cfg.reviewThreshold)
+                    match needExpand
+                        true =>
+                            fullCands = FastIndex::dedupInts (listConcat (litCands, FastIndex::allOverlapCandidates (searchIdx, pc.pcSparse)))
+                            fullScored = scoreCandidateIds (pc, searchIdx, fullCands, entries, surf, asym, cfg)
+                            listTake (listSortBy (fullScored, compareNeighborsDesc), cfg.topK)
+                        false => top0
+
+    minLocalCleanCos (reviewThreshold : float) =
+        fromRev = try (reviewThreshold / 0.65) ?: 0.90
+        match fromRev > 0.90
+            true => match fromRev > 1.0
+                true => 1.0
+                false => fromRev
+            false => 0.90
+
+    scoreCandidateIds (pc : FastIndex::PreparedCode, searchIdx : FastIndex::SearchIndex, candIds, entries, surf, asym, cfg) =
+        mapList (candIds, \ti => scoreCandidateOne (pc, listGet (searchIdx.testArr, ti), entries, surf, asym, cfg))
+
+    scoreCandidateOne (pc : FastIndex::PreparedCode, maybeTest, entries, surf, asym, cfg) = match maybeTest
+        Success tRec => scorePairFast (pc.pcRec, pc.pcSparse, true, tRec, entries, surf, asym, cfg)
+        Error _ => emptyNeighbor ()
+
+    emptyNeighbor () =
+        Types::Neighbor(testId = "", testPath = "", testSymbol = "", testStartLine = 0, testEndLine = 0, cosine = 0.0, literalOverlap = 0.0, score = 0.0, sharedLiterals = [])
+
+    scanOneMatched (acc, codeRec, top, topFirst, fixedArity, surf, asym, cfg, stubHit) =
         flagged = takeAboveThreshold (top, cfg.reviewThreshold)
         rawEmbedHit = !isEmpty flagged
         best = match flagged
             [first, ..._] => first
             [] => pickBestLitNeighbor (top, topFirst)
-        fixedArity = hasFixedArityHack codeRec.unit.source
-        surf = hasSurfaceHeuristic (codeRec.unit.symbol, codeRec.unit.source)
-        asym = hasAsymmetricBranch codeRec.unit.source
         hasMechanical = !isEmpty best.sharedLiterals || fixedArity || surf || asym
         unitLines = satAdd (satSub (codeRec.unit.endLine, codeRec.unit.startLine), 1)
         // Guard against short clean helpers matching unit tests purely on shared domain identifiers.

@@ -114,7 +114,7 @@ module Cubical
         CCoe r s i line a =>
             a1 = stepOnce (defs, unfoldSet, a)
             line1 = stepOnce (defs, unfoldSet, line)
-            match sameDim (r, s) || !mentionsDim (i, line1)
+            match CubicalMath::coeReduces (sameDim (r, s), mentionsDim (i, line1))
                 true => a1
                 false => CCoe r s i line1 a1
         CFunext h =>
@@ -142,15 +142,17 @@ module Cubical
             DVar _ => CPapp (CTrans left right) d
         other => CPapp other d
 
-    canUnfold (defs, unfoldSet, name) = match hasName (unfoldSet, name)
-        false => Error(message = "opaque")
-        true => findDefBody (defs, name)
+    canUnfold (defs, unfoldSet, name) =
+        inSet = hasName (unfoldSet, name)
+        findDefBody (defs, name, inSet)
 
-    findDefBody (defs, name) = match defs
+    findDefBody (defs, name, inSet) = match defs
         [] => Error(message = "missing")
-        [d, ...rest] => match d.odName == name && d.odUnfoldable
-            true => Success(value = d.odBody)
-            false => findDefBody (rest, name)
+        [d, ...rest] => match d.odName == name
+            true => match CubicalMath::canUnfoldDef (inSet, d.odUnfoldable)
+                true => Success(value = d.odBody)
+                false => Error(message = "opaque")
+            false => findDefBody (rest, name, inSet)
 
     // --- 3. Path Endpoint Verification & Axiom-Free `funext` Certification ---
 
@@ -161,7 +163,7 @@ module Cubical
         nRhs = normalize (defs, unfoldSet, rhs, 32)
         at0 = normalize (defs, unfoldSet, CPapp proofPath DZero, 32)
         at1 = normalize (defs, unfoldSet, CPapp proofPath DOne, 32)
-        match show at0 == show nLhs && show at1 == show nRhs
+        match CubicalMath::pathEndpointsMatch (show at0 == show nLhs, show at1 == show nRhs)
             true => Success(value = PathCert(pcTy = ty, pcLeft = nLhs, pcRight = nRhs, pcNormal = normalize (defs, unfoldSet, proofPath, 32)))
             false => Error(message = "cubical boundary mismatch: got (${show at0}, ${show at1}), expected (${show nLhs}, ${show nRhs})")
 
@@ -174,17 +176,21 @@ module Cubical
         HSet => 0
         HGroupoid => 1
 
-    (** Homotopy level closure: `Path A a b` drops truncation level by 1 (e.g. `Path` in an `HSet` is an `HProp`,
-        `Path` in an `HProp` is `HContr` — UIP / Hedberg's theorem!). *)
-    export pathHLevel baseLevel = match baseLevel
-        HGroupoid => HSet
-        HSet => HProp
-        HProp => HContr
-        HContr => HContr
+    hlevelFromRank rank = match rank <= -2
+        true => HContr
+        false => match rank == -1
+            true => HProp
+            false => match rank == 0
+                true => HSet
+                false => HGroupoid
 
-    (** True when `actual` is at or below requested truncation level `required` (cumulativity: Contr <= Prop <= Set <= Groupoid). *)
+    (** Homotopy level closure: `Path A a b` drops truncation level by 1 via Lean 4 `CubicalMath::hlevelPathRank`. *)
+    export pathHLevel baseLevel =
+        hlevelFromRank (CubicalMath::hlevelPathRank (hlevelRank baseLevel))
+
+    (** True when `actual` is at or below requested truncation level `required` via Lean 4 `CubicalMath::hlevelCumulOk`. *)
     export checkHLevel (actual : HLevel, required : HLevel) =
-        hlevelRank actual <= hlevelRank required
+        CubicalMath::hlevelCumulOk (hlevelRank actual, hlevelRank required)
 
     // --- Pretty Printer & Helpers ---
 

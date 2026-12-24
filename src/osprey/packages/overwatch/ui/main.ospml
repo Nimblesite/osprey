@@ -1,11 +1,11 @@
 namespace app
 
 import overwatch_ui::App
-import overwatch_ui::Models
+import overwatch_ui::Signals
 
 (** Retains the Overwatch native surface between host calls. *)
 effect Keep
     keep : ui::Surface<overwatch_ui::Store, overwatch_ui::Action> => Unit
 
-initial () = Models::emptyStore ()
+initial () = Signals::initial ()
 program () = App::program ()

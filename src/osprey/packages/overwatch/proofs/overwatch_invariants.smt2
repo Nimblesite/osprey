@@ -229,3 +229,27 @@
   (<= (clampWindowLines span maxLines) (imax maxLines 4)))))
 (check-sat)
 (pop)
+
+; --- Theorem 15: Cauchy-Schwarz exact candidate completeness (`FastIndex::cauchyCandidates`) ---
+; For any L2-normalized Code vector (||c_H||^2 + ||c_T||^2 = 1) and L2-normalized Test vector
+; (||t_T||^2 <= 1) sharing ZERO head dimensions with H, if head energy exceeds 1 - tau^2
+; (tau in (0, 1]), then by Cauchy-Schwarz (dot^2 <= ||c_T||^2 * ||t_T||^2), dot < tau holds
+; universally — so skipping non-head candidates has ZERO false negatives.
+(echo "T15_cauchy_schwarz_candidate_completeness")
+(push)
+(declare-const headEnergy Real)
+(declare-const tailEnergy Real)
+(declare-const testTailEnergy Real)
+(declare-const dot Real)
+(declare-const tau Real)
+(assert (and (< 0.0 tau) (<= tau 1.0)))
+(assert (and (<= 0.0 headEnergy) (<= 0.0 tailEnergy) (= (+ headEnergy tailEnergy) 1.0)))
+(assert (and (<= 0.0 testTailEnergy) (<= testTailEnergy 1.0)))
+; Cauchy-Schwarz inequality on the disjoint tail subspace: dot^2 <= ||c_T||^2 * ||t_T||^2
+(assert (<= (* dot dot) (* tailEnergy testTailEnergy)))
+; Prefix energy condition enforced by `FastIndex::pickEnergyPrefix`
+(assert (> headEnergy (- 1.0 (* tau tau))))
+; Negation of completeness: could such a skipped test ever achieve dot >= tau?
+(assert (>= dot tau))
+(check-sat)
+(pop)

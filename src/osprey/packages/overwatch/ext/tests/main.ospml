@@ -1,0 +1,106 @@
+// Compiler-checked Osprey Signal<T> tests for `overwatch-ext.wasm`
+// (the pure-Osprey VS Code extension controller that replaces TS store,
+// statusBar, findingsTree, lspClient, modelPicker, and types).
+
+namespace overwatch_ext_tests
+
+import overwatch_ext::Controller
+import overwatch_ext::ExtSignals
+
+hasDep (deps, needle) =
+    foldList (deps, false, \(found, d) => found || contains (d, needle))
+
+sampleReportJson () =
+    "{\"root\":\"/repo\",\"analysisMode\":\"both\",\"embeddingProvider\":\"local\",\"embeddingModel\":\"local-hash-v1\",\"stats\":{\"filesScanned\":12,\"filesReparsed\":1,\"codeUnits\":30,\"testUnits\":20,\"added\":1,\"updated\":0,\"evicted\":0,\"unchanged\":29,\"salsaRevision\":2,\"salsaEarlyCutoffs\":1,\"salsaMemoHits\":11,\"freshJudgeCalls\":0,\"cachedJudgeCalls\":0},\"findings\":[{\"severity\":\"Suspect\",\"code\":{\"id\":\"f1\",\"path\":\"src/a.rs\",\"symbol\":\"fn_a\",\"language\":\"rust\",\"startLine\":10,\"endLine\":25,\"contentHash\":\"h1\"},\"topScore\":0.91,\"topCosine\":0.89,\"topLiteralOverlap\":0.85,\"hypothesis\":\"loose literal guard\",\"detectedBy\":\"both\",\"kernelStatus\":\"refuted\",\"kernelWitness\":\"x\",\"kernelFixtures\":1,\"verdict\":{\"kind\":\"unjudged\"},\"neighbors\":[{\"testId\":\"t1\",\"testPath\":\"tests/t.rs\",\"testSymbol\":\"test_a\",\"testStartLine\":1,\"testEndLine\":12,\"cosine\":0.89,\"literalOverlap\":0.85,\"score\":0.91,\"sharedLiterals\":[\"FIXTURE_A\"]}]},{\"severity\":\"NeedsReview\",\"code\":{\"id\":\"f2\",\"path\":\"src/b.rs\",\"symbol\":\"fn_b\",\"language\":\"rust\",\"startLine\":30,\"endLine\":40,\"contentHash\":\"h2\"},\"topScore\":0.47,\"topCosine\":0.46,\"topLiteralOverlap\":0.0,\"hypothesis\":\"mirrors test\",\"detectedBy\":\"embeddings\",\"kernelStatus\":\"certified\",\"kernelWitness\":\"\",\"kernelFixtures\":0,\"verdict\":{\"kind\":\"unjudged\"},\"neighbors\":[]}]}"
+
+runWithPayload (payload, work) =
+    handle ui::Slices
+        fetch _ => payload
+    work ()
+
+testExtSignalDependencyIsolation () =
+    lspDeps = signalDependencies ExtSignals::lspConfigJson
+    expect (hasDep (lspDeps, "ExtWorkspaceSig"), true)
+    expect (hasDep (lspDeps, "ExtSettingsSig"), true)
+    expect (hasDep (lspDeps, "ExtFilterSig"), false)
+    expect (hasDep (lspDeps, "ExtSelectionSig"), false)
+    expect (hasDep (lspDeps, "ExtReportSig"), false)
+    expect (hasDep (lspDeps, "ExtDirtySig"), false)
+    expect (hasDep (lspDeps, "ExtDashboardSig"), false)
+    expect (hasDep (lspDeps, "ExtLspSig"), false)
+
+    treeDeps = signalDependencies ExtSignals::findingsTreeJson
+    expect (hasDep (treeDeps, "ExtLifecycleSig"), true)
+    expect (hasDep (treeDeps, "ExtReportSig"), true)
+    expect (hasDep (treeDeps, "ExtDirtySig"), true)
+    expect (hasDep (treeDeps, "ExtFilterSig"), true)
+    expect (hasDep (treeDeps, "ExtWorkspaceSig"), false)
+    expect (hasDep (treeDeps, "ExtLspSig"), false)
+
+stepWithPayload (payload, s, ev, detail) =
+    runWithPayload (payload, \() =>
+        res = Controller::dispatchEvent (s, ev, detail)
+        res.stepStore)
+
+step (s, ev, detail) =
+    stepWithPayload ("", s, ev, detail)
+
+testExtRaceGuardDirtyProjectionAndLspRevisions () =
+    s0 = ExtSignals::initial ()
+    stInit = step (s0, "ext:init", "{\"extensionPath\":\"/ext\",\"workspaceRoot\":\"/repo\",\"bundledBinary\":\"/ext/bin/overwatch\"}")
+    lspRev0 = signalRevisionOf stInit.frames "lspConfig"
+    treeRev0 = signalRevisionOf stInit.frames "findingsTree"
+    engRev0 = signalRevisionOf stInit.frames "engineTree"
+
+    // 1. Stale async scan ticket rejected without clobbering newer scan.
+    stScan1 = step (stInit, "ext:beginScan", "{\"changedFile\":\"src/a.rs\"}")
+    expect (stScan1.lifecycle.activeTicket, 1)
+    stScan2 = step (stScan1, "ext:beginScan", "{\"changedFile\":\"src/b.rs\"}")
+    expect (stScan2.lifecycle.activeTicket, 2)
+    stStale = stepWithPayload (sampleReportJson (), stScan2, "ext:commitReport", "{\"ticket\":1,\"clearedFile\":\"src/a.rs\"}")
+    expect (stStale.report.hasReport, false)
+    expect (stStale.lifecycle.phase, "scanning")
+
+    // 2. Valid scan ticket commits report atomically; lspConfig revision MUST NOT bump!
+    stReady = stepWithPayload (sampleReportJson (), stScan2, "ext:commitReport", "{\"ticket\":2,\"clearedFile\":\"src/b.rs\"}")
+    expect (stReady.report.hasReport, true)
+    expect (stReady.lifecycle.phase, "ready")
+    expect (signalRevisionOf stReady.frames "lspConfig", lspRev0)
+    expect (signalRevisionOf stReady.frames "findingsTree" > treeRev0, true)
+
+    // 3. Changing filter updates ONLY findingsTree & statusBar — lspConfig & engineTree stay retained!
+    engBeforeFilter = signalRevisionOf stReady.frames "engineTree"
+    stSuspect = step (stReady, "ext:filter", "{\"filter\":\"suspect\"}")
+    expect (signalRevisionOf stSuspect.frames "lspConfig", lspRev0)
+    expect (signalRevisionOf stSuspect.frames "engineTree", engBeforeFilter)
+    stateSuspect = Controller::encodeState stSuspect
+    expect (contains (stateSuspect, "\"findingsCount\":1"), true)
+
+    // 4. Marking src/a.rs dirty hides its stale row from visible findings while canonical report keeps it!
+    stAll = step (stSuspect, "ext:filter", "{\"filter\":\"all\"}")
+    stDirty = step (stAll, "ext:markDirty", "{\"path\":\"./src/a.rs\"}")
+    expect (contains (Controller::encodeState stDirty, "\"findingsCount\":1"), true)
+    expect (contains (Controller::encodeState stDirty, "\"dirtyCount\":1"), true)
+    expect (signalRevisionOf stDirty.frames "lspConfig", lspRev0)
+
+    // 5. Updating embedding model bumps lspConfig revision and emits updated LSP args!
+    stOllama = step (stDirty, "ext:settings", "{\"provider\":\"ollama\",\"model\":\"nomic-embed-text\"}")
+    expect (signalRevisionOf stOllama.frames "lspConfig" > lspRev0, true)
+    encOllama = Controller::encodeState stOllama
+    expect (contains (encOllama, "nomic-embed-text"), true)
+    expect (contains (encOllama, "\"language\":\"osprey\""), true)
+
+    // 6. Disabling LSP sets enabled=false and empty key!
+    stNoLsp = step (stOllama, "ext:settings", "{\"lspEnabled\":false}")
+    expect (contains (Controller::encodeState stNoLsp, "\"enabled\":false"), true)
+
+    // 7. Live watch queue + AI brief generation in pure Osprey!
+    stQ = step (stNoLsp, "ext:queueWatch", "{\"path\":\"./src/a.rs\"}")
+    expect (stQ.watch.pendingWatchFile, "src/a.rs")
+    stBrief = step (stQ, "ext:briefFor", "{\"id\":\"f1\"}")
+    expect (contains (stBrief.lastBrief, "Overwatch Overfit Candidate"), true)
+    expect (contains (stBrief.lastBrief, "fn_a"), true)
+
+test ("Osprey WASM extension controller isolates lspConfig and findingsTree Signal<T> dependencies", \() => testExtSignalDependencyIsolation ())
+
+test ("Osprey WASM extension controller enforces scanTicket races, dirty projection, LSP config, and AI brief", \() => testExtRaceGuardDirtyProjectionAndLspRevisions ())

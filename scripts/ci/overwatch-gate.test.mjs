@@ -2,7 +2,7 @@
 // overfitting CI gate intact, SHA-pinned, unbypassable, and wired into the
 // required root `ci` check.
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { job, workflowText } from './ci-workflow-text.mjs'
 
@@ -66,4 +66,30 @@ test('Makefile _overwatch and _lint wiring and empty-diff SARIF safety hold', ()
   assert.match(testsMk, /scripts\/ci\/overwatch-gate\.test\.mjs/, '_lint must run scripts/ci/overwatch-gate.test.mjs')
   assert.match(runner, /sarif-2\.1\.0\.json/, 'ci-gate.sh must emit valid empty SARIF on empty PR diffs')
   assert.match(runner, /--only-files/, 'ci-gate.sh must support PR diff-only scoping via --only-files')
+})
+
+test('all Overwatch state is centralized in pure Osprey Signal<T> across UI, VSIX WASM, and core engine', () => {
+  const uiDir = 'src/osprey/packages/overwatch/ui/src'
+  for (const name of readdirSync(uiDir).filter((f) => f.endsWith('.ospml'))) {
+    const text = readFileSync(`${uiDir}/${name}`, 'utf8')
+    assert.doesNotMatch(text, /\btype\s+UiState\b/, `${name} must not revive monolithic UiState`)
+    if (name !== 'signals.ospml') {
+      assert.doesNotMatch(text, /perform\s+Signal</, `${name} must read signals only through Signals::*`)
+    }
+  }
+  const extDir = 'src/osprey/packages/overwatch/ext/src'
+  assert.match(readFileSync(`${extDir}/signals.ospml`, 'utf8'), /\bmodule\s+ExtSignals\b/)
+  assert.match(readFileSync(`${extDir}/signals.ospml`, 'utf8'), /export\s+lspConfigJson/)
+  assert.doesNotMatch(readFileSync(`${extDir}/controller.ospml`, 'utf8'), /perform\s+Signal</)
+
+  const vsDir = 'src/osprey/packages/overwatch/vscode/src'
+  const vsFiles = readdirSync(vsDir).filter((f) => f.endsWith('.ts')).sort()
+  assert.deepEqual(vsFiles, ['dashboard.ts', 'extension.ts', 'wasmHost.ts'], 'VS Code TS must be a paper-thin stateless WASM shell (no lspClient.ts/store.ts/etc.)')
+  for (const name of vsFiles) {
+    const text = readFileSync(`${vsDir}/${name}`, 'utf8')
+    assert.doesNotMatch(text, /@preact\/signals-core/, `${name} must not use JS signal runtimes`)
+    assert.doesNotMatch(text, /\blet\s+lastReport\b/, `${name} must not hold local report state`)
+  }
+  assert.match(readFileSync('src/osprey/packages/overwatch/src/lsp.ospml', 'utf8'), /SessionSignals::Store/)
+  assert.match(readFileSync('src/osprey/packages/overwatch/src/mcp.ospml', 'utf8'), /SessionSignals::Store/)
 })

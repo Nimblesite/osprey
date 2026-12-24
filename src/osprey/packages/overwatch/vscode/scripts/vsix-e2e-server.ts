@@ -1,7 +1,8 @@
 // Pure Osprey Native WASM live webview bridge for VSIX E2E verification & real screenshots.
-// Runs the ACTUAL compiled `assets/overwatch-ui.wasm` in `osprey-ui`'s WASI worker, renders via
-// `renderWorkspace` + `workspaceHtml` + `out/webview.js` + `assets/overwatch.css`, and drives the
-// real bundled ARC `bin/overwatch` binary (scan + lsp). Zero fake/mock HTML chrome.
+// Runs BOTH real compiled Osprey WASM modules:
+//   - `assets/overwatch-ext.wasm` (centralized Osprey Signal<T> extension controller)
+//   - `assets/overwatch-ui.wasm`  (Osprey Native WASM Dashboard)
+// plus the real bundled ARC `bin/overwatch` binary (scan + lsp). Zero TS state or signal libs.
 import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import * as fs from "node:fs";
@@ -14,7 +15,7 @@ import { createWorkspaceSession, type WorkspaceSession } from "../src/osprey-ui/
 import { compileWasi } from "../src/osprey-ui/wasi";
 import { startNativeRuntime } from "../src/osprey-ui/wasi-runner";
 import { workspaceHtml } from "../src/osprey-ui/webview-html";
-import { runOverwatchScan, type OverwatchSettings } from "../src/types";
+import { execOverwatchScan, OverwatchWasmHost, type ExtSettingsInput } from "../src/wasmHost";
 
 const extRoot = path.resolve(__dirname, "..");
 const workspaceRoot = process.argv[2] || "/tmp/ow-demo-cf6";
@@ -26,14 +27,15 @@ const cssPath = path.join(extRoot, "assets", "overwatch.css");
 const webviewJsPath = path.join(extRoot, "out", "webview.js");
 const overwatchBin = path.join(extRoot, "bin", "overwatch");
 
-const defaultSettings: OverwatchSettings = {
+const defaultSettings: ExtSettingsInput = {
   binaryPath: overwatchBin,
+  analysisMode: "both",
   provider: "local",
   model: "local-hash-v1",
   embeddingUrl: "",
   apiKeyEnv: "",
-  highThreshold: 0.52,
-  reviewThreshold: 0.42,
+  highThreshold: "0.52",
+  reviewThreshold: "0.42",
   judgeMode: "off",
   lspEnabled: true,
 };
@@ -143,29 +145,34 @@ function serializeMessage(msg: unknown): string {
   });
 }
 
+interface ScanLogEntry {
+  readonly mode: string;
+  readonly provider: string;
+  readonly model: string;
+  readonly root: string;
+  readonly findingsCount: number;
+  readonly changedFile: string;
+  readonly filesReparsed: number;
+  readonly salsaRevision: number;
+  readonly salsaEarlyCutoffs: number;
+  readonly salsaMemoHits: number;
+}
+
 async function main(): Promise<void> {
   const compiled = await compileWasi(fs.readFileSync(wasmPath));
   const lspDiagnostics = await probeLspDiagnostics(workspaceRoot);
+
+  // Real compiled Osprey WASM extension controller (`assets/overwatch-ext.wasm`).
+  const host = await OverwatchWasmHost.start(extRoot, workspaceRoot, defaultSettings);
+  let darkMode = darkInitial;
+  let scans: ScanLogEntry[] = [];
+  let copiedBriefs: string[] = [];
+  let openedLocations: { readonly path: string; readonly line: number }[] = [];
+
   let sseClient: http.ServerResponse | undefined;
   let pendingMessages: string[] = [];
   let session: WorkspaceSession | undefined;
   let ac: AbortController | undefined;
-  const telemetry = {
-    scans: [] as Array<{
-      mode: string;
-      provider: string;
-      model: string;
-      root: string;
-      findingsCount: number;
-      changedFile: string;
-      filesReparsed: number;
-      salsaRevision: number;
-      salsaEarlyCutoffs: number;
-      salsaMemoHits: number;
-    }>,
-    copiedBriefs: [] as string[],
-    openedLocations: [] as Array<{ path: string; line: number }>,
-  };
 
   const pushToWebview = (msg: unknown): void => {
     const encoded = serializeMessage(msg);
@@ -176,12 +183,19 @@ async function main(): Promise<void> {
     }
   };
 
-  let activeRoot = workspaceRoot;
-  let activeDark = darkInitial;
   let fsWatcher: fs.FSWatcher | undefined;
   let pendingWatchResolve: ((rel: string) => void) | undefined;
-  let queuedChange: string | undefined;
   let watchDebounce: NodeJS.Timeout | undefined;
+
+  host.subscribe((next) => {
+    if (next.pendingWatchFile && pendingWatchResolve) {
+      const consumed = next.pendingWatchFile;
+      const resolve = pendingWatchResolve;
+      pendingWatchResolve = undefined;
+      void host.dispatch("ext:consumeWatch");
+      resolve(consumed);
+    }
+  });
 
   const isIgnoredPath = (rel: string): boolean => {
     const n = rel.replace(/\\/g, "/");
@@ -199,23 +213,16 @@ async function main(): Promise<void> {
   const triggerWatchFile = (relRaw: string): void => {
     const rel = relRaw.replace(/\\/g, "/");
     if (isIgnoredPath(rel)) return;
-    queuedChange = rel;
     if (watchDebounce) clearTimeout(watchDebounce);
     watchDebounce = setTimeout(() => {
-      const target = queuedChange;
-      queuedChange = undefined;
-      if (target && pendingWatchResolve) {
-        const r = pendingWatchResolve;
-        pendingWatchResolve = undefined;
-        r(target);
-      }
+      void host.dispatch("ext:queueWatch", { path: rel });
     }, 60);
   };
 
   const restartFsWatcher = (root: string): void => {
     if (watchDebounce) clearTimeout(watchDebounce);
     watchDebounce = undefined;
-    queuedChange = undefined;
+    void host.dispatch("ext:consumeWatch");
     if (pendingWatchResolve) {
       pendingWatchResolve("");
       pendingWatchResolve = undefined;
@@ -237,13 +244,8 @@ async function main(): Promise<void> {
     }
   };
 
-  const resetTelemetry = (): void => {
-    telemetry.scans.length = 0;
-    telemetry.copiedBriefs.length = 0;
-    telemetry.openedLocations.length = 0;
-  };
-
   const executeCapability = async (ask: Ask): Promise<Completion> => {
+    const activeRoot = host.state.workspaceRoot || workspaceRoot;
     if (ask.kind === "read-texts") {
       const sliceKey = required(ask, 3, "slice");
       const files = ask.texts(1).map((p) => safeRead(activeRoot, p));
@@ -257,26 +259,14 @@ async function main(): Promise<void> {
       const args = hostArgsMap(ask);
       const sliceKey = ask.text(6);
       if (op === "scan" || op === "watchDelta") {
-        const mode = args.get("mode") || "both";
-        const scanSettings: OverwatchSettings = {
-          ...defaultSettings,
-          analysisMode: mode,
-          provider: args.get("provider") || defaultSettings.provider,
-          model: args.get("model") || defaultSettings.model,
-          embeddingUrl: args.get("embeddingUrl") ?? "",
-          apiKeyEnv: args.get("apiKeyEnv") ?? "",
-          highThreshold: Number(args.get("highThreshold")) || defaultSettings.highThreshold,
-          reviewThreshold: Number(args.get("reviewThreshold")) || defaultSettings.reviewThreshold,
-          judgeMode: args.get("judgeMode") || defaultSettings.judgeMode,
-        };
         const root = args.get("root") || activeRoot;
         let changedFile = "";
         if (op === "watchDelta") {
           changedFile = await new Promise<string>((resolve) => {
-            if (queuedChange) {
-              const c = queuedChange;
-              queuedChange = undefined;
-              resolve(c);
+            const already = host.state.pendingWatchFile;
+            if (already) {
+              void host.dispatch("ext:consumeWatch");
+              resolve(already);
               return;
             }
             pendingWatchResolve = resolve;
@@ -285,30 +275,56 @@ async function main(): Promise<void> {
             return { ...askDoc({ ok: true }), slices: [{ key: sliceKey || "watch", text: "" }] };
           }
         }
-        const { report, rawJson } = await runOverwatchScan(overwatchBin, root, scanSettings, changedFile || undefined);
-        telemetry.scans.push({
-          mode,
-          provider: scanSettings.provider,
-          model: scanSettings.model,
-          root,
-          findingsCount: report.findings.length,
-          changedFile,
-          filesReparsed: report.stats.filesReparsed ?? 0,
-          salsaRevision: report.stats.salsaRevision ?? 0,
-          salsaEarlyCutoffs: report.stats.salsaEarlyCutoffs ?? 0,
-          salsaMemoHits: report.stats.salsaMemoHits ?? 0,
+        await host.dispatch("ext:settings", {
+          analysisMode: args.get("mode") || "both",
+          provider: args.get("provider") || "local",
+          model: args.get("model") || "local-hash-v1",
+          embeddingUrl: args.get("embeddingUrl") ?? "",
+          apiKeyEnv: args.get("apiKeyEnv") ?? "",
+          highThreshold: args.get("highThreshold") || "0.52",
+          reviewThreshold: args.get("reviewThreshold") || "0.42",
+          judgeMode: args.get("judgeMode") || "off",
         });
+        const st = await host.dispatch("ext:beginScan", changedFile ? { changedFile } : {});
+        const rawJson = await execOverwatchScan(st.binaryPath, st.scanArgs, root);
+        await host.dispatch(
+          "ext:commitReport",
+          changedFile ? { ticket: st.activeTicket, clearedFile: changedFile } : { ticket: st.activeTicket },
+          rawJson,
+        );
+        const parsed = JSON.parse(rawJson) as {
+          findings?: unknown[];
+          stats?: { filesReparsed?: number; salsaRevision?: number; salsaEarlyCutoffs?: number; salsaMemoHits?: number };
+        };
+        scans = [
+          ...scans,
+          {
+            mode: st.settings.analysisMode,
+            provider: st.settings.provider,
+            model: st.settings.model,
+            root,
+            findingsCount: (parsed.findings || []).length,
+            changedFile,
+            filesReparsed: parsed.stats?.filesReparsed ?? 0,
+            salsaRevision: parsed.stats?.salsaRevision ?? 0,
+            salsaEarlyCutoffs: parsed.stats?.salsaEarlyCutoffs ?? 0,
+            salsaMemoHits: parsed.stats?.salsaMemoHits ?? 0,
+          },
+        ];
         return { ...askDoc({ ok: true }), slices: [{ key: sliceKey || (op === "watchDelta" ? "watch" : "report"), text: rawJson }] };
       }
       if (op === "copyBrief") {
-        telemetry.copiedBriefs.push(args.get("text") ?? "");
+        copiedBriefs = [...copiedBriefs, args.get("text") ?? ""];
         return askDoc({ copied: true });
       }
       if (op === "openLocation") {
-        telemetry.openedLocations.push({
-          path: args.get("path") ?? "",
-          line: Math.max(1, Number(args.get("line") ?? "1")),
-        });
+        openedLocations = [
+          ...openedLocations,
+          {
+            path: args.get("path") ?? "",
+            line: Math.max(1, Number(args.get("line") ?? "1")),
+          },
+        ];
         return askDoc({ opened: true });
       }
       return askDoc({ ok: true });
@@ -317,6 +333,7 @@ async function main(): Promise<void> {
   };
 
   const startFreshSession = (): WorkspaceSession => {
+    const activeRoot = host.state.workspaceRoot || workspaceRoot;
     session?.dispose();
     ac?.abort();
     pendingMessages = [];
@@ -339,15 +356,17 @@ async function main(): Promise<void> {
     return session;
   };
 
-  const server = http.createServer((req, res) => {
+  const server = http.createServer(async (req, res) => {
     const parsed = new URL(req.url || "/", "http://127.0.0.1");
     const url = parsed.pathname;
     if (url === "/" || url === "/webview") {
       const qRoot = parsed.searchParams.get("root");
       const qDark = parsed.searchParams.get("dark");
-      activeRoot = qRoot && qRoot.trim() !== "" ? qRoot : workspaceRoot;
-      activeDark = qDark !== null ? qDark !== "false" : darkInitial;
-      resetTelemetry();
+      await host.dispatch("ext:workspace", { workspaceRoot: qRoot && qRoot.trim() !== "" ? qRoot : workspaceRoot });
+      darkMode = qDark !== null ? qDark !== "false" : darkInitial;
+      scans = [];
+      copiedBriefs = [];
+      openedLocations = [];
       const nonce = randomBytes(16).toString("base64");
       let html = workspaceHtml({
         nonce,
@@ -396,7 +415,18 @@ window.acquireVsCodeApi = function() {
     }
     if (url === "/e2e-telemetry") {
       res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
-      res.end(JSON.stringify({ ...telemetry, lspDiagnostics, workspaceRoot: activeRoot }));
+      res.end(
+        JSON.stringify({
+          scans,
+          copiedBriefs,
+          openedLocations,
+          lspDiagnostics,
+          workspaceRoot: host.state.workspaceRoot || workspaceRoot,
+          storeRevision: host.state.revision,
+          storeFindingsCount: host.state.findingsCount,
+          extWasmRevisions: host.state.revisions,
+        }),
+      );
       return;
     }
     if (url === "/events") {
@@ -420,6 +450,7 @@ window.acquireVsCodeApi = function() {
         try {
           const msg = JSON.parse(body) as Record<string, unknown>;
           if (msg.type === "ready") {
+            const activeRoot = host.state.workspaceRoot || workspaceRoot;
             const s = startFreshSession();
             void s.start({
               platform: "vscode",
@@ -428,11 +459,11 @@ window.acquireVsCodeApi = function() {
               home: os.homedir(),
               arguments: [
                 "--root", activeRoot,
-                "--provider", defaultSettings.provider,
-                "--model", defaultSettings.model,
-                "--dark", activeDark ? "true" : "false",
+                "--provider", "local",
+                "--model", "local-hash-v1",
+                "--dark", darkMode ? "true" : "false",
               ],
-              dark: activeDark,
+              dark: darkMode,
             });
           } else {
             session?.message(msg);

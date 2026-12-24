@@ -61,26 +61,35 @@ module Engine
     (** Parse ONE file's AST (real language AST first, structural fallback second). *)
     export extractSingleFile (root, rel, src, cfg) =
         clean = Classify::cleanPath rel
-        absPath = joinPath (root, clean)
-        lang = Classify::detectLanguage clean
-        astUnits = AstExtract::extractViaRealAst (absPath, clean, lang, src, cfg)
-        match isEmpty astUnits
-            true => Extract::extractFile (clean, src, cfg)
-            false => astUnits
+        AstExtract::extractFileWithHints (joinPath (root, clean), clean, src, cfg, true, Map ())
 
     (** Extract all units from a list of relative file paths under `root`. *)
     export extractWorkspace (root, relFiles, cfg) =
-        foldList (relFiles, Success(value = []), \(acc, rel) => extractOneFile (acc, root, rel, cfg))
+        hasOsp = AstExtract::hasOspreyCompiler ()
+        pyAbs = mapList (filterList (relFiles, \r => Classify::detectLanguage (Classify::cleanPath r) == "python"), \r => joinPath (root, Classify::cleanPath r))
+        pyMap = AstExtract::extractPythonBatchMap pyAbs
+        match foldList (relFiles, Success(value = []), \(acc, rel) => extractOneFile (acc, root, rel, cfg, hasOsp, pyMap))
+            Error msg => Error(message = msg)
+            Success chunks => Success(value = FastIndex::concatChunks chunks)
 
-    extractOneFile (acc, root, rel, cfg) = match acc
+    extractOneFile (acc, root, rel, cfg, hasOsp, pyMap) = match acc
         Error msg => Error(message = msg)
-        Success units =>
-            absPath = joinPath (root, rel)
+        Success chunks =>
+            clean = Classify::cleanPath rel
+            absPath = joinPath (root, clean)
             match readFile absPath
                 Error msg => Error(message = "could not read ${rel}: ${msg}")
-                Success src => Success(value = listConcat (units, extractSingleFile (root, rel, src, cfg)))
+                Success src => Success(value = listAppend (chunks, AstExtract::extractFileWithHints (absPath, clean, src, cfg, hasOsp, pyMap)))
 
     type IncrementalExtractAcc =
+        ieChunks : List<List<Types::CodeUnit>>
+        ieHashes : Map<string, string>
+        ieReparsed : int
+        ieDb : Salsa::SalsaDb
+        ieMemoHits : int
+        ieEarlyCutoffs : int
+
+    type IncrementalExtractOut =
         ieUnits : List<Types::CodeUnit>
         ieHashes : Map<string, string>
         ieReparsed : int
@@ -105,37 +114,44 @@ module Engine
             true => Salsa::empty ()
             false => loaded.salsa
         db1 = Salsa::setInput (db0, "in:embed_model", "${cfg.embeddingProvider}:${cfg.embeddingModel}")
-        init = Success(value = IncrementalExtractAcc(ieUnits = [], ieHashes = Map (), ieReparsed = 0, ieDb = db1, ieMemoHits = 0, ieEarlyCutoffs = 0))
-        foldList (relFiles, init, \(acc, rel) => extractIncrementalFile (acc, root, rel, loaded.fileHashes, cachedByPath, canReuse, cfg))
+        hasOsp = AstExtract::hasOspreyCompiler ()
+        pyCandidates = filterList (relFiles, \r => Classify::detectLanguage (Classify::cleanPath r) == "python" && (!canReuse || !mapContains (loaded.fileHashes, Classify::cleanPath r)))
+        pyMap = AstExtract::extractPythonBatchMap (mapList (pyCandidates, \r => joinPath (root, Classify::cleanPath r)))
+        init = Success(value = IncrementalExtractAcc(ieChunks = [], ieHashes = Map (), ieReparsed = 0, ieDb = db1, ieMemoHits = 0, ieEarlyCutoffs = 0))
+        match foldList (relFiles, init, \(acc, rel) => extractIncrementalFile (acc, root, rel, loaded.fileHashes, cachedByPath, canReuse, cfg, hasOsp, pyMap))
+            Error msg => Error(message = msg)
+            Success done => Success(value = IncrementalExtractOut(ieUnits = FastIndex::concatChunks done.ieChunks, ieHashes = done.ieHashes, ieReparsed = done.ieReparsed, ieDb = done.ieDb, ieMemoHits = done.ieMemoHits, ieEarlyCutoffs = done.ieEarlyCutoffs))
 
-    extractIncrementalFile (acc, root, rel, prevHashes, cachedByPath, canReuse, cfg) = match acc
+    extractIncrementalFile (acc, root, rel, prevHashes, cachedByPath, canReuse, cfg, hasOsp, pyMap) = match acc
         Error msg => Error(message = msg)
         Success st =>
             clean = Classify::cleanPath rel
             absPath = joinPath (root, clean)
             match readFile absPath
                 Error msg => Error(message = "could not read ${clean}: ${msg}")
-                Success src =>
-                    digest = fileDigest src
-                    nextHashes = mapSet (st.ieHashes, clean, digest)
-                    inKey = "in:file:${clean}"
-                    astKey = "q:ast:${clean}"
-                    dbIn = Salsa::setInput (st.ieDb, inKey, digest)
-                    hit = canReuse && isHashMatch (prevHashes, clean, digest) && Salsa::isGreen (dbIn, astKey, [inKey])
-                    match hit
-                        true =>
-                            step = Salsa::markVerified (dbIn, astKey)
-                            reused = match mapGet (cachedByPath, clean)
-                                Success xs => xs
-                                Error _ => []
-                            Success(value = IncrementalExtractAcc(ieUnits = listConcat (st.ieUnits, reused), ieHashes = nextHashes, ieReparsed = st.ieReparsed, ieDb = step.nextDb, ieMemoHits = satAdd (st.ieMemoHits, 1), ieEarlyCutoffs = st.ieEarlyCutoffs))
-                        false =>
-                            parsed = extractSingleFile (root, clean, src, cfg)
-                            step = Salsa::commitDerived (dbIn, astKey, Salsa::hashAstUnits parsed, [inKey])
-                            cutBump = match step.earlyCutoff
-                                true => 1
-                                false => 0
-                            Success(value = IncrementalExtractAcc(ieUnits = listConcat (st.ieUnits, parsed), ieHashes = nextHashes, ieReparsed = satAdd (st.ieReparsed, 1), ieDb = step.nextDb, ieMemoHits = st.ieMemoHits, ieEarlyCutoffs = satAdd (st.ieEarlyCutoffs, cutBump)))
+                Success src => match AstExtract::isGeneratedSource src
+                    true => Success(value = st)
+                    false =>
+                        digest = fileDigest src
+                        nextHashes = mapSet (st.ieHashes, clean, digest)
+                        inKey = "in:file:${clean}"
+                        astKey = "q:ast:${clean}"
+                        dbIn = Salsa::setInput (st.ieDb, inKey, digest)
+                        hit = canReuse && isHashMatch (prevHashes, clean, digest) && Salsa::isGreen (dbIn, astKey, [inKey])
+                        match hit
+                            true =>
+                                step = Salsa::markVerified (dbIn, astKey)
+                                reused = match mapGet (cachedByPath, clean)
+                                    Success xs => xs
+                                    Error _ => []
+                                Success(value = IncrementalExtractAcc(ieChunks = listAppend (st.ieChunks, reused), ieHashes = nextHashes, ieReparsed = st.ieReparsed, ieDb = step.nextDb, ieMemoHits = satAdd (st.ieMemoHits, 1), ieEarlyCutoffs = st.ieEarlyCutoffs))
+                            false =>
+                                parsed = AstExtract::extractFileWithHints (absPath, clean, src, cfg, hasOsp, pyMap)
+                                step = Salsa::commitDerived (dbIn, astKey, Salsa::hashAstUnits parsed, [inKey])
+                                cutBump = match step.earlyCutoff
+                                    true => 1
+                                    false => 0
+                                Success(value = IncrementalExtractAcc(ieChunks = listAppend (st.ieChunks, parsed), ieHashes = nextHashes, ieReparsed = satAdd (st.ieReparsed, 1), ieDb = step.nextDb, ieMemoHits = st.ieMemoHits, ieEarlyCutoffs = satAdd (st.ieEarlyCutoffs, cutBump)))
 
     isHashMatch (prevHashes, rel, digest) = match mapGet (prevHashes, rel)
         Success prev => prev == digest
@@ -177,7 +193,7 @@ module Engine
                     Error msg => Error(message = msg)
                     Success ex => finishIndex (idxFile, loaded, relFiles, ex, cfg)
 
-    finishIndex (idxFile, loaded, relFiles, ex : IncrementalExtractAcc, cfg) =
+    finishIndex (idxFile, loaded, relFiles, ex : IncrementalExtractOut, cfg) =
         delta = Index::planDelta (ex.ieUnits, loaded.records, cfg.embeddingModel)
         counts = Index::countAddedAndUpdated (delta.toEmbed, loaded.records)
         match Embed::embedBatch (delta.toEmbed, cfg)

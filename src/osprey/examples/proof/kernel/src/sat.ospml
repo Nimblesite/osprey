@@ -51,7 +51,7 @@ module Sat
     export neg name = SatLit(satVar = name, satNeg = true)
 
     (** Return the logical negation of literal `lit`. *)
-    export negate lit = SatLit(satVar = lit.satVar, satNeg = !lit.satNeg)
+    export negate lit = SatLit(satVar = lit.satVar, satNeg = SatMath::negateFlag lit.satNeg)
 
     (** True when two literals have the same variable and polarity. *)
     export sameLit (a, b) = a.satVar == b.satVar && a.satNeg == b.satNeg
@@ -75,16 +75,14 @@ module Sat
 
     (** Independently verify that `model` satisfies every clause in `cnf`. *)
     export verifyModel (cnf, model) =
-        foldList (cnf, true, \(ok, cl) => ok && clauseSat (cl, model))
+        foldList (cnf, true, \(ok, cl) => SatMath::cnfAccStep (ok, clauseSat (cl, model)))
 
     clauseSat (clause, model) =
-        foldList (clause, false, \(hit, lit) => hit || evalLit (lit, model))
+        foldList (clause, false, \(hit, lit) => SatMath::clauseAccStep (hit, evalLit (lit, model)))
 
     evalLit (lit, model) = match lookupAssign (model, lit.satVar)
         Error _ => false
-        Success val => match lit.satNeg
-            true => !val
-            false => val
+        Success val => SatMath::evalLitBool (lit.satNeg, val)
 
     lookupAssign (model, name) = match model
         [] => Error(message = "unassigned")
@@ -107,21 +105,23 @@ module Sat
             left = dedupClause st.resLeft
             right = dedupClause st.resRight
             out = dedupClause st.resOut
-            match clauseInList (known, left) && clauseInList (known, right) && validResolution (left, right, st.resPivot, out)
+            pPos = pos st.resPivot
+            pNeg = neg st.resPivot
+            sidesOk = SatMath::pivotSidesValid (containsLit (left, pPos), containsLit (right, pNeg), containsLit (left, pNeg), containsLit (right, pPos))
+            dir1 = sidesOk && containsLit (left, pPos) && containsLit (right, pNeg) && sameClause (resolveOn (left, right, st.resPivot), out)
+            dir2 = sidesOk && containsLit (left, pNeg) && containsLit (right, pPos) && sameClause (resolveOn (right, left, st.resPivot), out)
+            match SatMath::resolutionStepOk (clauseInList (known, left), clauseInList (known, right), dir1, dir2)
                 true => checkResSteps (listAppend (known, out), rest)
                 false => false
 
-    validResolution (left, right, pivot, out) =
+    (** Compute the exact Robinson binary resolvent `(posClause \ {pivot}) U (negClause \ {!pivot})`.
+        Stripping only the resolved polarity on each side makes binary resolution sound even if
+        a parent clause is tautological (verified in Lean 4 `AlgorithmSoundness.resolveBinary_sound`). *)
+    export resolveOn (posClause, negClause, pivot) =
         pPos = pos pivot
         pNeg = neg pivot
-        dir1 = containsLit (left, pPos) && containsLit (right, pNeg) && sameClause (resolveOn (left, right, pivot), out)
-        dir2 = containsLit (left, pNeg) && containsLit (right, pPos) && sameClause (resolveOn (right, left, pivot), out)
-        dir1 || dir2
-
-    (** Compute the binary resolvent `(left \ {pivot}) U (right \ {!pivot})`. *)
-    export resolveOn (left, right, pivot) =
-        lRest = filterList (left, \l => l.satVar != pivot)
-        rRest = filterList (right, \l => l.satVar != pivot)
+        lRest = filterList (posClause, \l => !sameLit (l, pPos))
+        rRest = filterList (negClause, \l => !sameLit (l, pNeg))
         dedupClause (listConcat lRest rRest)
 
     // --- 2. Proof-Producing DPLL Solver ---
@@ -148,7 +148,7 @@ module Sat
 
     propagateUnit (clauses, model, unitTc) = match unitTc.tcActive
         [u, ..._] =>
-            nextModel = setAssign (model, u.satVar, !u.satNeg)
+            nextModel = setAssign (model, u.satVar, SatMath::unitAssignVal u.satNeg)
             step = applyUnitAll (clauses, unitTc, u, [], [])
             match dpll (step.upClauses, nextModel)
                 BranchSat m => BranchSat m
@@ -166,7 +166,9 @@ module Sat
             false => match containsLit (tc.tcActive, negate u)
                 true =>
                     newAct = filterList (tc.tcActive, \l => !sameLit (l, negate u))
-                    newOrig = resolveOn (unitTc.tcOrigin, tc.tcOrigin, u.satVar)
+                    newOrig = match u.satNeg
+                        true => resolveOn (tc.tcOrigin, unitTc.tcOrigin, u.satVar)
+                        false => resolveOn (unitTc.tcOrigin, tc.tcOrigin, u.satVar)
                     st = ResStep(resLeft = unitTc.tcOrigin, resRight = tc.tcOrigin, resPivot = u.satVar, resOut = newOrig)
                     nextTc = TrackedClause(tcActive = newAct, tcOrigin = newOrig)
                     applyUnitAll (rest, unitTc, u, listAppend (accCl, nextTc), listAppend (accSt, st))

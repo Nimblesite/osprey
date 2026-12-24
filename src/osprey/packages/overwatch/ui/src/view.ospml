@@ -1,6 +1,10 @@
 // Overwatch Osprey Native UI: flat architectural placeholder inspector with
 // Carbon Foundry / Archival Paper branding, real multi-language syntax highlighting,
 // unified check selector, and plain-English explanations for humans.
+//
+// ALL state reads go exclusively through centralized `Signals::*` readers & derived
+// computed selectors (`signals.ospml`) so each keyed region tracks its minimal
+// compiler-derived signal dependency set ([UI-SIGNALS], [UI-REGIONS]).
 
 namespace overwatch_ui
 
@@ -13,43 +17,46 @@ import ui::Frames
     plain
 
 module Views
-    uiNow () = perform Signal<UiState>.read ()
-    settingsNow () = perform Signal<ModelSettings>.read ()
-    reportNow () = perform Signal<ReportData>.read ()
-    snippetsNow () = perform Signal<SnippetState>.read ()
-
-    (** Root shell: themed canvas -> top bar -> status strip -> split inspector + optional settings dialog. *)
+    (** Root shell: reads ONLY `ThemeSignal` and `LayoutSignal`. *)
     export root () =
-        u = uiNow ()
-        base = Ui::themed (Palette::active u.darkMode, Ui::framed (plain(frameName = "overwatch-shell", frameGrow = true, frameFill = "canvas"), Ui::column [
+        t = Signals::theme ()
+        lay = Signals::layout ()
+        base = Ui::themed (Palette::active t.darkMode, Ui::framed (plain(frameName = "overwatch-shell", frameGrow = true, frameFill = "canvas"), Ui::column [
         Ui::framed (plain(frameHeight = 50), Ui::slot "header"),
         ui::Divider,
         Ui::framed (plain(frameHeight = 32), Ui::slot "telemetry"),
         ui::Divider,
-        noticeBanner u,
-        Ui::framed (plain(frameName = "overwatch-main", frameGrow = true), mainBody u)
+        Ui::slot "notice",
+        Ui::framed (plain(frameName = "overwatch-main", frameGrow = true), Ui::slot "body")
         ]))
-        match u.modelDrawerOpen
-            true => Ui::layer [base, Ui::dialog ("Scan Engine & Model Settings", modelSheet (), CloseModelDrawer)]
+        match lay.modelDrawerOpen
+            true => Ui::layer [base, Ui::dialog ("Scan Engine & Model Settings", Ui::slot "modal", CloseModelDrawer)]
             false => base
 
-    mainBody u =
-        rep = reportNow ()
-        match u.stage == "scanning" && listLength rep.findings == 0
-            true => Ui::framed (inset (48, 32, 48, 32), ui::Progress(label = "Checking codebase for leftover placeholders…", detail = u.workspaceRoot))
-            false => match listLength rep.findings == 0 && u.stage == "ready"
-                true => cleanState (u, rep)
-                false => Ui::boundedAside (Ui::slot "detail", ui::Leading, Ui::slot "queue", u.asideWidth, 250, 420, 460, ResizeAside)
+    (** Main body region: reads `WorkspaceSignal`, `ScanSignal`, `LayoutSignal`, `ReportData`. *)
+    export body () =
+        w = Signals::workspace ()
+        sc = Signals::scan ()
+        lay = Signals::layout ()
+        rep = Signals::report ()
+        match sc.stage == "scanning" && listLength rep.findings == 0
+            true => Ui::framed (inset (48, 32, 48, 32), ui::Progress(label = "Checking codebase for leftover placeholders…", detail = w.workspaceRoot))
+            false => match listLength rep.findings == 0 && sc.stage == "ready"
+                true => cleanState (w, rep)
+                false => Ui::boundedAside (Ui::slot "detail", ui::Leading, Ui::slot "queue", lay.asideWidth, 250, 420, 460, ResizeAside)
 
     // --- 1. Top Command Bar (50px flat toolbar) ---
 
     export header () =
-        u = uiNow ()
-        s = settingsNow ()
-        rep = reportNow ()
+        w = Signals::workspace ()
+        t = Signals::theme ()
+        sc = Signals::scan ()
+        flt = Signals::filter ()
+        s = Signals::settings ()
+        rep = Signals::report ()
         total = listLength rep.findings
-        suspects = satAdd (Models::countBySeverity (rep.findings, "Suspect")) (Models::countBySeverity (rep.findings, "Overfitted"))
-        reviews = Models::countBySeverity (rep.findings, "NeedsReview")
+        suspects = Signals::suspectCount ()
+        reviews = Signals::reviewCount ()
         barStyle = bar 50
         styled = barStyle(frameName = "ow-header", frameFill = "surface", frameLeft = 18, frameRight = 18, frameGap = 8, frameAlign = "center", frameControlHeight = 28, frameControlPadding = 9, frameTextSize = 12)
         modeControls = [
@@ -60,34 +67,34 @@ module Views
         filters = match total == 0
             true => []
             false => [
-            filterTab ("All (${total})", "all", u.filter),
-            filterTab ("Likely (${suspects})", "suspect", u.filter),
-            filterTab ("Check (${reviews})", "review", u.filter)
+            filterTab ("All (${total})", "all", flt.filter),
+            filterTab ("Likely (${suspects})", "suspect", flt.filter),
+            filterTab ("Check (${reviews})", "review", flt.filter)
             ]
         leftGroup = [
         brandMark (),
-        repoBtn u,
+        repoBtn w,
         modelBtn s
         ]
-        liveIndicator = match u.stage == "scanning"
+        liveIndicator = match sc.stage == "scanning"
             true => Ui::styled ("● Syncing delta…", ui::Caption, ui::Accent)
             false => Ui::styled ("● Live · Watching", ui::Caption, ui::Good)
         rightGroup = [
         Ui::framed (plain(frameName = "ow-live-badge", frameHug = true, frameLeft = 6, frameRight = 4, frameAlign = "center"), liveIndicator),
-        Ui::button (Pick::either (u.darkMode, "Light", "Dark"), "sparkle", ToggleTheme)
+        Ui::button (Pick::either (t.darkMode, "Light", "Dark"), "sparkle", ToggleTheme)
         ]
         Ui::framed (styled, Ui::row (listConcat leftGroup (listConcat modeControls (listConcat [ui::Spacer] (listConcat filters rightGroup)))))
 
     brandMark () =
         Ui::framed (plain(frameName = "ow-brand", frameHug = true, frameAlign = "center", frameRight = 4), Ui::styled ("OVERWATCH", ui::Eyebrow, ui::Accent))
 
-    repoBtn u =
-        label = Models::workspaceLabel u.workspaceRoot
-        match u.platform == "vscode"
+    repoBtn (w : WorkspaceSignal) =
+        label = Models::workspaceLabel w.workspaceRoot
+        match w.platform == "vscode"
             true => Ui::styled (label, ui::Caption, ui::Secondary)
             false => Ui::button (label, "folder", ChooseWorkspace)
 
-    modelBtn s =
+    modelBtn (s : ModelSettings) =
         Ui::button (Models::truncateText (s.model, 22), "settings", OpenModelDrawer)
 
     modeTab (label, key, active) =
@@ -98,14 +105,14 @@ module Views
         role = Pick::either (key == active, ui::Filled, ui::Plain)
         Ui::action (label, "", role, true, SetFilter(filterKey = key))
 
-    // --- 2. Hairline Status Strip (32px, plain English incremental delta) ---
+    // --- 2. Hairline Status Strip (reads ONLY `ScanSignal` and `ReportData`) ---
 
     export telemetry () =
-        u = uiNow ()
-        rep = reportNow ()
+        sc = Signals::scan ()
+        rep = Signals::report ()
         st = rep.stats
         n = listLength rep.findings
-        statusNode = match u.stage == "scanning"
+        statusNode = match sc.stage == "scanning"
             true => Ui::styled ("Syncing changes…", ui::Caption, ui::Accent)
             false => match n == 0
                 true => Ui::styled ("No placeholders found", ui::Caption, ui::Good)
@@ -128,27 +135,29 @@ module Views
         Ui::styled ("Compared against tests only", ui::Caption, ui::Good)
         ])
 
-    noticeBanner u = match isEmpty u.errorMessage && isEmpty u.statusMessage
-        true => Ui::column []
-        false =>
-            isErr = !isEmpty u.errorMessage
-            msg = Pick::either (isErr, u.errorMessage, u.statusMessage)
-            tone = Pick::either (isErr, ui::Danger, ui::Good)
-            fill = Pick::either (isErr, "dangerSurface", "goodSurface")
-            Ui::framed (plain(frameName = "ow-notice", frameFill = fill, frameLine = "divider", frameLineEdge = "bottom", frameTop = 6, frameBottom = 6, frameLeft = 18, frameRight = 18, frameAlign = "center"), Ui::row [
-            Ui::styled (msg, ui::Caption, tone),
-            ui::Spacer,
-            Ui::button ("Dismiss", "dismiss", DismissNotice)
-            ])
+    // --- 3. Isolated Notice Banner (reads ONLY `NoticeSignal`) ---
 
-    // --- 3. Left Pane: Flat Architectural Queue (no nested cards or progress bars) ---
+    export notice () =
+        n = Signals::notice ()
+        match isEmpty n.errorMessage && isEmpty n.statusMessage
+            true => Ui::column []
+            false =>
+                isErr = !isEmpty n.errorMessage
+                msg = Pick::either (isErr, n.errorMessage, n.statusMessage)
+                tone = Pick::either (isErr, ui::Danger, ui::Good)
+                fill = Pick::either (isErr, "dangerSurface", "goodSurface")
+                Ui::framed (plain(frameName = "ow-notice", frameFill = fill, frameLine = "divider", frameLineEdge = "bottom", frameTop = 6, frameBottom = 6, frameLeft = 18, frameRight = 18, frameAlign = "center"), Ui::row [
+                Ui::styled (msg, ui::Caption, tone),
+                ui::Spacer,
+                Ui::button ("Dismiss", "dismiss", DismissNotice)
+                ])
+
+    // --- 4. Left Pane: Flat Architectural Queue (reads ONLY `Filter`, `Selection`, `ReportData`) ---
 
     export queue () =
-        u = uiNow ()
-        rep = reportNow ()
-        visible = Models::filteredFindings (rep.findings, u.filter)
+        visible = Signals::visibleFindings ()
         rows = mapList (visible, findingRow)
-        activeId = match Models::selectedFinding (visible, u.selectedId)
+        activeId = match Signals::activeFinding ()
             Success f => f.id
             Error _ => ""
         rowsBody = match listLength rows == 0
@@ -182,15 +191,13 @@ module Views
         ])
         Ui::entry (f.id, "", "", cell)
 
-    // --- 4. Right Pane: Flat Architectural Inspector with Syntax Highlighting ---
+    // --- 5. Right Pane: Flat Architectural Inspector (reads `Filter`, `Selection`, `ReportData`, `SnippetState`) ---
 
     export detail () =
-        u = uiNow ()
-        rep = reportNow ()
-        snips = snippetsNow ()
-        visible = Models::filteredFindings (rep.findings, u.filter)
+        rep = Signals::report ()
+        snips = Signals::snippets ()
         detailStyle = plain(frameName = "ow-detail", frameFill = "canvas", frameGrow = true, frameScrollY = true)
-        match Models::selectedFinding (visible, u.selectedId)
+        match Signals::activeFinding ()
             Error _ => Ui::framed (detailStyle, Ui::empty ("shield", "Select a flagged function", "Pick any item on the left to inspect its code next to the matching test."))
             Success f => Ui::framed (detailStyle, Ui::column [
             detailHeader f,
@@ -292,9 +299,9 @@ module Views
         Ui::styled ("${Models::formatPercent n.score} match", ui::Mono, ui::Secondary)
         ])
 
-    // --- 5. Clean State (flat architectural band, zero rounded card soup) ---
+    // --- 6. Clean State (flat architectural band) ---
 
-    cleanState (u : UiState, rep : ReportData) =
+    cleanState (w : WorkspaceSignal, rep : ReportData) =
         st = rep.stats
         Ui::framed (inset (44, 56, 44, 56), Ui::column [
         Ui::framed (plain(frameName = "ow-clean-wrap", frameGap = 18), Ui::column [
@@ -312,7 +319,7 @@ module Views
         ])),
         Ui::framed (plain(frameGap = 10, frameHug = true), Ui::row [
         Ui::button ("Model Settings", "settings", OpenModelDrawer),
-        Pick::either (u.platform == "vscode", Ui::column [], Ui::button ("Open Another Folder…", "folder", ChooseWorkspace))
+        Pick::either (w.platform == "vscode", Ui::column [], Ui::button ("Open Another Folder…", "folder", ChooseWorkspace))
         ])
         ])
         ])
@@ -323,15 +330,15 @@ module Views
         Ui::styled (valueText, ui::Title, tone)
         ])
 
-    // --- 6. Settings Sheet (Embedding Model & Thresholds) ---
+    // --- 7. Settings Sheet Modal Region (reads ONLY `WorkspaceSignal` and `ModelSettings`) ---
 
-    pickerLabel (u : UiState, label) = match u.platform == "vscode"
+    pickerLabel (w : WorkspaceSignal, label) = match w.platform == "vscode"
         true => Ui::styled (label, ui::Eyebrow, ui::Secondary)
         false => Ui::column []
 
-    modelSheet () =
-        u = uiNow ()
-        s = settingsNow ()
+    export modal () =
+        w = Signals::workspace ()
+        s = Signals::settings ()
         Ui::framed (plain(frameName = "ow-model-sheet", frameFill = "surface", frameLine = "outline", frameWidth = 500, frameTop = 18, frameRight = 22, frameBottom = 18, frameLeft = 22, frameGap = 10), Ui::column [
         Ui::styled ("Choose any offline or cloud model for similarity search. Switching re-indexes incrementally.", ui::Caption, ui::Secondary),
         Ui::framed (plain(frameGap = 6, frameHug = true), Ui::row [
@@ -340,7 +347,7 @@ module Views
         presetBtn ("OpenAI Small", "openai-compat", "text-embedding-3-small", s),
         presetBtn ("Gemini 004", "gemini", "text-embedding-004", s)
         ]),
-        pickerLabel (u, "PROVIDER"),
+        pickerLabel (w, "PROVIDER"),
         Ui::picker ("Provider", [
         Ui::choice ("local", "Local (offline, no API key)"),
         Ui::choice ("ollama", "Ollama (local neural model)"),
@@ -354,7 +361,7 @@ module Views
         Ui::share (Ui::field ("Likely Threshold", s.highThreshold, "0.52", SetHighInput)),
         Ui::share (Ui::field ("Check Threshold", s.reviewThreshold, "0.42", SetReviewInput))
         ],
-        pickerLabel (u, "AI SECOND OPINION"),
+        pickerLabel (w, "AI SECOND OPINION"),
         Ui::picker ("AI Second Opinion", [
         Ui::choice ("off", "Off (Proof + Similarity only)"),
         Ui::choice ("auto", "Auto (ask AI on borderline matches)"),

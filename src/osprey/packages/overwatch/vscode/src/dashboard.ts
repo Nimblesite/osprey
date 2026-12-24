@@ -1,3 +1,7 @@
+// Paper-thin VS Code WebviewPanel adapter for compiled `assets/overwatch-ui.wasm`
+// wired to compiled `assets/overwatch-ext.wasm` via `OverwatchWasmHost`.
+// Zero local application state, zero TS signal runtime, zero CLI arg construction.
+
 import { randomBytes } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -9,7 +13,7 @@ import { createWorkspaceSession, type WorkspaceSession } from "./osprey-ui/sessi
 import { compileWasi } from "./osprey-ui/wasi";
 import { startNativeRuntime } from "./osprey-ui/wasi-runner";
 import { workspaceHtml } from "./osprey-ui/webview-html";
-import { runOverwatchScan, type OverwatchReport, type OverwatchSettings } from "./types";
+import { execOverwatchScan, type ExtSettingsInput, type OverwatchWasmHost } from "./wasmHost";
 
 const MAX_TEXT = 4 * 1024 * 1024;
 
@@ -42,7 +46,34 @@ function hostArgsMap(ask: Ask): Map<string, string> {
   return out;
 }
 
-export class OverwatchDashboard {
+function isIgnoredRel(rel: string): boolean {
+  const norm = rel.replace(/\\/g, "/");
+  return (
+    norm === "" ||
+    norm.startsWith(".git/") ||
+    norm.startsWith(".overwatch/") ||
+    norm.startsWith("target/") ||
+    norm.startsWith("node_modules/") ||
+    norm.includes("/.git/") ||
+    norm.includes("/.overwatch/") ||
+    norm.includes("/node_modules/")
+  );
+}
+
+function settingsPatchFromArgs(args: Map<string, string>): ExtSettingsInput {
+  const patch: Record<string, string> = {};
+  if (args.get("mode")) patch.analysisMode = args.get("mode")!;
+  if (args.get("provider")) patch.provider = args.get("provider")!;
+  if (args.get("model")) patch.model = args.get("model")!;
+  if (args.has("embeddingUrl")) patch.embeddingUrl = args.get("embeddingUrl") ?? "";
+  if (args.has("apiKeyEnv")) patch.apiKeyEnv = args.get("apiKeyEnv") ?? "";
+  if (args.get("highThreshold")) patch.highThreshold = args.get("highThreshold")!;
+  if (args.get("reviewThreshold")) patch.reviewThreshold = args.get("reviewThreshold")!;
+  if (args.get("judgeMode")) patch.judgeMode = args.get("judgeMode")!;
+  return patch;
+}
+
+export class OverwatchDashboard implements vscode.Disposable {
   private panel: vscode.WebviewPanel | undefined;
   private session: WorkspaceSession | undefined;
   private compiledModule: Promise<WebAssembly.Module> | undefined;
@@ -50,43 +81,20 @@ export class OverwatchDashboard {
   private watcherDisposables: vscode.Disposable[] = [];
   private pendingWatchResolve: ((changedRel: string) => void) | undefined;
   private debounceTimer: NodeJS.Timeout | undefined;
-  private queuedChangedRel: string | undefined;
+  private unsubscribeHost: (() => void) | undefined;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
-    private readonly getBinary: () => string,
-    private readonly getSettings: () => OverwatchSettings,
-    private readonly onReportUpdated: (report: OverwatchReport) => void,
+    private readonly host: OverwatchWasmHost,
     private readonly openLocationInEditor: (filePath: string, line: number) => Promise<void>,
   ) {}
 
-  private isIgnoredRel(rel: string): boolean {
-    const norm = rel.replace(/\\/g, "/");
-    return (
-      norm === "" ||
-      norm.startsWith(".git/") ||
-      norm.startsWith(".overwatch/") ||
-      norm.startsWith("target/") ||
-      norm.startsWith("node_modules/") ||
-      norm.includes("/.git/") ||
-      norm.includes("/.overwatch/") ||
-      norm.includes("/node_modules/")
-    );
-  }
-
   public notifyFileChanged(workspaceRoot: string, fsPath: string): void {
     const rel = path.relative(workspaceRoot, fsPath).replace(/\\/g, "/");
-    if (rel.startsWith("..") || this.isIgnoredRel(rel)) return;
-    this.queuedChangedRel = rel;
+    if (rel.startsWith("..") || isIgnoredRel(rel)) return;
     if (this.debounceTimer) clearTimeout(this.debounceTimer);
     this.debounceTimer = setTimeout(() => {
-      const target = this.queuedChangedRel;
-      this.queuedChangedRel = undefined;
-      if (target && this.pendingWatchResolve) {
-        const resolve = this.pendingWatchResolve;
-        this.pendingWatchResolve = undefined;
-        resolve(target);
-      }
+      void this.host.dispatch("ext:queueWatch", { path: rel });
     }, 100);
   }
 
@@ -114,6 +122,18 @@ export class OverwatchDashboard {
     });
     panel.iconPath = vscode.Uri.file(path.join(this.context.extensionPath, "media", "overwatch-activity.svg"));
     this.panel = panel;
+    await this.host.dispatch("ext:dashboardOpen", { open: true });
+
+    // Wake any parked WASM `watchDelta` capability when `overwatch-ext.wasm` queues a file delta.
+    this.unsubscribeHost = this.host.subscribe((next) => {
+      if (next.pendingWatchFile && this.pendingWatchResolve) {
+        const consumed = next.pendingWatchFile;
+        const resolve = this.pendingWatchResolve;
+        this.pendingWatchResolve = undefined;
+        void this.host.dispatch("ext:consumeWatch");
+        resolve(consumed);
+      }
+    });
 
     const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(workspaceRoot, "**/*"));
     this.watcherDisposables = [
@@ -126,7 +146,7 @@ export class OverwatchDashboard {
 
     const ac = new AbortController();
     this.abortController = ac;
-    const settings = this.getSettings();
+    const settings = this.host.state.settings;
 
     const session = createWorkspaceSession({
       runtime: startNativeRuntime(module, ac.signal),
@@ -210,59 +230,37 @@ export class OverwatchDashboard {
       const args = hostArgsMap(ask);
       const sliceKey = ask.text(6);
 
-      if (op === "scan") {
-        const current = this.getSettings();
-        const scanSettings: OverwatchSettings = {
-          ...current,
-          analysisMode: args.get("mode") || current.analysisMode || "both",
-          provider: args.get("provider") || current.provider,
-          model: args.get("model") || current.model,
-          embeddingUrl: args.get("embeddingUrl") ?? current.embeddingUrl,
-          apiKeyEnv: args.get("apiKeyEnv") ?? current.apiKeyEnv,
-          highThreshold: Number(args.get("highThreshold")) || current.highThreshold,
-          reviewThreshold: Number(args.get("reviewThreshold")) || current.reviewThreshold,
-          judgeMode: args.get("judgeMode") || current.judgeMode,
-        };
+      if (op === "scan" || op === "watchDelta") {
         const root = args.get("root") || workspaceRoot;
-        const { report, rawJson } = await runOverwatchScan(this.getBinary(), root, scanSettings);
-        this.onReportUpdated(report);
-        return {
-          ...askDoc({ ok: true }),
-          slices: [{ key: sliceKey || "report", text: rawJson }],
-        };
-      }
-
-      if (op === "watchDelta") {
-        const current = this.getSettings();
-        const scanSettings: OverwatchSettings = {
-          ...current,
-          analysisMode: args.get("mode") || current.analysisMode || "both",
-          provider: args.get("provider") || current.provider,
-          model: args.get("model") || current.model,
-          embeddingUrl: args.get("embeddingUrl") ?? current.embeddingUrl,
-          apiKeyEnv: args.get("apiKeyEnv") ?? current.apiKeyEnv,
-          highThreshold: Number(args.get("highThreshold")) || current.highThreshold,
-          reviewThreshold: Number(args.get("reviewThreshold")) || current.reviewThreshold,
-          judgeMode: args.get("judgeMode") || current.judgeMode,
-        };
-        const root = args.get("root") || workspaceRoot;
-        const changedRel = await new Promise<string>((resolve) => {
-          if (this.queuedChangedRel) {
-            const rel = this.queuedChangedRel;
-            this.queuedChangedRel = undefined;
-            resolve(rel);
-            return;
+        let changedRel = "";
+        if (op === "watchDelta") {
+          changedRel = await new Promise<string>((resolve) => {
+            const already = this.host.state.pendingWatchFile;
+            if (already) {
+              void this.host.dispatch("ext:consumeWatch");
+              resolve(already);
+              return;
+            }
+            this.pendingWatchResolve = resolve;
+          });
+          if (!changedRel) {
+            return { ...askDoc({ ok: true }), slices: [{ key: sliceKey || "watch", text: "" }] };
           }
-          this.pendingWatchResolve = resolve;
-        });
-        if (!changedRel) {
-          return { ...askDoc({ ok: true }), slices: [{ key: sliceKey || "watch", text: "" }] };
         }
-        const { report, rawJson } = await runOverwatchScan(this.getBinary(), root, scanSettings, changedRel);
-        this.onReportUpdated(report);
+        const patch = settingsPatchFromArgs(args);
+        if (Object.keys(patch).length > 0) {
+          await this.host.dispatch("ext:settings", patch as Record<string, unknown>);
+        }
+        const st = await this.host.dispatch("ext:beginScan", changedRel ? { changedFile: changedRel } : {});
+        const rawJson = await execOverwatchScan(st.binaryPath, st.scanArgs, root);
+        await this.host.dispatch(
+          "ext:commitReport",
+          changedRel ? { ticket: st.activeTicket, clearedFile: changedRel } : { ticket: st.activeTicket },
+          rawJson,
+        );
         return {
-          ...askDoc({ ok: true, changedRel }),
-          slices: [{ key: sliceKey || "watch", text: rawJson }],
+          ...askDoc(changedRel ? { ok: true, changedRel } : { ok: true }),
+          slices: [{ key: sliceKey || (op === "watchDelta" ? "watch" : "report"), text: rawJson }],
         };
       }
 
@@ -287,6 +285,10 @@ export class OverwatchDashboard {
   public dispose(): void {
     if (this.debounceTimer) clearTimeout(this.debounceTimer);
     this.debounceTimer = undefined;
+    if (this.unsubscribeHost) {
+      this.unsubscribeHost();
+      this.unsubscribeHost = undefined;
+    }
     if (this.pendingWatchResolve) {
       this.pendingWatchResolve("");
       this.pendingWatchResolve = undefined;
@@ -298,5 +300,6 @@ export class OverwatchDashboard {
     this.session = undefined;
     this.abortController = undefined;
     this.panel = undefined;
+    void this.host.dispatch("ext:dashboardOpen", { open: false });
   }
 }

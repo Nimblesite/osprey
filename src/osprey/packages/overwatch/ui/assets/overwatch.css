@@ -11,6 +11,14 @@ body {
   color: var(--osp-brand-primary, #eceff2);
 }
 
+.osp-frame-overwatch-main > .osp-region[data-region-key="body"] {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
 .osp-frame-ow-brand .osp-text {
   font-weight: 800;
   letter-spacing: 0.12em;

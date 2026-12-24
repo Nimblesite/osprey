@@ -17,6 +17,7 @@ import overwatch::Mcp
 import overwatch::Report
 import overwatch::Salsa
 import overwatch::Score
+import overwatch::SessionSignals
 import overwatch::Types
 
 module AdversarialCases
@@ -448,3 +449,24 @@ module AdversarialCases
     isOk r = match r
         Success _ => true
         Error _ => false
+
+    export runSessionSignalsTest () =
+        cfg0 = Types::defaultConfig ()
+        s0 = SessionSignals::create ("/ws-a", cfg0)
+        expect (signalRevisionOf s0.frames "status", 1)
+        expect (signalRevisionOf s0.frames "report", 1)
+        expect (signalRevisionOf s0.frames "findings", 1)
+        s1 = SessionSignals::setReport (s0, "{\"findings\":[{\"id\":\"x\"}]}")
+        expect (signalRevisionOf s1.frames "status", 1)
+        expect (signalRevisionOf s1.frames "report", 2)
+        expect (signalRevisionOf s1.frames "findings", 1)
+        s2 = SessionSignals::setOpenDocs (s1, ["src/a.ospml"])
+        expect (signalRevisionOf s2.frames "status", 1)
+        expect (signalRevisionOf s2.frames "report", 2)
+        expect (signalRevisionOf s2.frames "findings", 1)
+        s3 = SessionSignals::setConfig (s2, cfg0(embeddingModel = "nomic-embed-text"))
+        expect (signalRevisionOf s3.frames "status", 2)
+        expect (signalRevisionOf s3.frames "report", 2)
+        expect (signalRevisionOf s3.frames "findings", 1)
+        expect (listLength (signalDependencies SessionSignals::statusProjection), 3)
+        expect (listLength (signalDependencies SessionSignals::reportProjection), 1)

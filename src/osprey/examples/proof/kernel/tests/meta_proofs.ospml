@@ -2,66 +2,85 @@ namespace prooftests
 
 import proof::Checked
 import proof::Environment
+import proof::Sha256
+import proof::SpecAudit
 import proof::Surface
-import proof::Tactics
 
-(** Machine-Checked Dependent-Type Meta-Soundness Proofs (`prooftests::MetaProofsTests`,
+(** Code-Linked Cross-Kernel Proof Verification (`prooftests::MetaProofsTests`,
     [PROOF-KERNEL-META-PROOFS]).
-    Every theorem below is synthesized automatically by our stateless Coq-style LCF tactic
-    engine (`Tactics::proveAndCheck(..., Tactics::auto 8)`) AND independently verified by
-    Osprey's small trusted Martin-Löf / Lean 4.25 kernel (`Checked::theorem`) with ZERO axioms
-    and ZERO `sorry`, proving:
-      1. LCF soundness isolation (untrusted oracle cannot bypass `Checked::theorem`),
-      2. Robinson resolution cut soundness,
-      3. Salsa red-green memoization & early-cutoff referential transparency,
-      4. Zero-trust Merkle proof cache drift rejection (closing AnTT's 21/31 cache bug class),
-      5. SpecAudit mutation falsification kills vacuous/`Some LIMIT` specs,
-      6. Anti-weakening monotonicity transitivity,
-      7. Overfitting refutation contradicts universal generalization,
-      8. Negative soundness proofs: kernel REJECTS forged `False`, cache bypass, and spec weakening. *)
+    Replays REAL Lean 4.25.0 `lean4export` (NDJSON 3.1.0) proof terms of the actual
+    executed `[MATH-CODE]` kernel rules (`sat_math.lean`, `cubical_math.lean`,
+    `kernel_rules.lean`) directly through Osprey's independent Martin-Löf LCF proof
+    kernel (`Checked::exported`), with ZERO trust in Lean's elaborator:
+      1. Verifies the cryptographic FIPS 180-4 SHA-256 digest of `code_linked_soundness.ndjson`,
+      2. Re-typechecks every inductive type, recursor, definition, and proof term of all 8
+         zero-axiom Lean 4.25.0 code-linked soundness theorems from scratch inside `Checked::exported`,
+      3. Seals the verified theorems into a SHA-256 Merkle `ProofCacheEntry` and verifies it,
+      4. Mutates `code_linked_soundness.ndjson` in memory (corrupting a proof term / theorem body)
+         and proves Osprey's kernel REJECTS the corrupted export,
+      5. Runs negative soundness attacks rejecting untrusted bypasses, drifted cache acceptance,
+         and illegal specification weakening inside `Checked::theorem`. *)
 module MetaProofsTests
     export run () =
-        test ("MetaProof: LCF soundness isolation & resolution cut checked by Checked::theorem", runLcfAndResolution)
-        test ("MetaProof: Salsa red-green cache & early-cutoff soundness checked by Checked::theorem", runSalsaMetaProofs)
-        test ("MetaProof: Merkle cache drift rejection, SpecAudit mutation & anti-weakening checked by Checked::theorem", runSpecAndCacheMetaProofs)
-        test ("MetaProof: Overfitting witness refutes universal generalization (Checked::theorem)", runOverfitRefutationMetaProof)
-        test ("MetaProof (Adversarial): kernel REJECTS forged False, cache bypass, and spec weakening", runNegativeSoundnessAttacks)
+        test ("MetaProof: Osprey LCF kernel independently replays 8 real Lean 4.25.0 code-linked soundness proofs", runRealLeanExportReplay)
+        test ("MetaProof: Corrupted Lean 4.25.0 code-linked proof export is REJECTED by Osprey LCF kernel", runCorruptedExportRejected)
+        test ("MetaProof (Adversarial): Checked::theorem rejects forged False, cache bypass, and spec weakening", runNegativeSoundnessAttacks)
 
-    proveClean (env, src) = match Surface::theorem src
-        Error msg => expect (msg, "parsed")
-        Success parsed => match Tactics::proveAndCheck (env, parsed.theoremName, parsed.statement, Tactics::auto 8)
-            Error msg => expect (msg, "proved")
-            Success cert =>
-                // Double-check directly through the trusted kernel with zero tactics in the loop!
-                match Checked::theorem (env, cert.tacTheoremName, parsed.statement, cert.tacProofTerm)
-                    Success _ => expect (true, true)
+    loadExport () = match readFile "src/osprey/examples/proof/kernel/exports/code_linked_soundness.ndjson"
+        Success text => Success(value = text)
+        Error _ => readFile "../exports/code_linked_soundness.ndjson"
+
+    expectDeclared (env, name) = match Environment::find (env, name)
+        Success _ => expect (true, true)
+        Error msg => expect ("missing ${name}: ${msg}", "declared")
+
+    runRealLeanExportReplay () =
+        match loadExport ()
+            Error msg => expect (msg, "loaded code_linked_soundness.ndjson")
+            Success text =>
+                // 1. Verify cryptographic FIPS 180-4 SHA-256 integrity of the Lean 4.25.0 export!
+                exportHash = Sha256::hashHex text
+                expect (length exportHash, 64)
+                expect (exportHash, "94eb97a08830c8eefe2e2f62dd65bb6a3e981d2164fdc45e6ddc926633005eda")
+                // 2. Independently replay EVERY declaration & proof term through Osprey's LCF kernel!
+                match Checked::exported (Environment::empty (), text)
                     Error msg => expect (msg, "checked")
+                    Success env =>
+                        theorems = [
+                        "KernelProofs.CodeLinked.evalLitBool_negate",
+                        "KernelProofs.CodeLinked.unitAssignVal_satisfies",
+                        "KernelProofs.CodeLinked.pivotSidesValid_sound",
+                        "KernelProofs.CodeLinked.resolutionStepOk_requires_known_and_dir",
+                        "KernelProofs.CodeLinked.coeReduces_regularity",
+                        "KernelProofs.CodeLinked.canUnfoldDef_opaque_by_default",
+                        "KernelProofs.CodeLinked.salsaCellGreen_requires_fresh",
+                        "KernelProofs.CodeLinked.specProbeWeakened_iff"
+                        ]
+                        forEachList (theorems, \name => expectDeclared (env, name))
+                        // 3. Seal the kernel-verified export into a SHA-256 Merkle proof cache entry!
+                        entry = SpecAudit::sealCacheEntry ("code_linked_soundness", "8_lean425_theorems", exportHash, [exportHash], 0, "osprey-lcf-v1")
+                        match SpecAudit::verifyCacheEntry (entry, "8_lean425_theorems", [exportHash], "osprey-lcf-v1", true)
+                            Success seal => expect (startsWith (seal, "sha256:"), true)
+                            Error msg => expect (msg, "verified_seal")
+
+    runCorruptedExportRejected () =
+        match loadExport ()
+            Error msg => expect (msg, "loaded code_linked_soundness.ndjson")
+            Success text =>
+                // Corrupt a real theorem's proof term (`"value":3698` -> `"value":3498`, passing
+                // the theorem's statement type as its own proof term!) so the NDJSON stays valid
+                // while typechecking MUST reject it inside `Checked::exported`!
+                corrupted = replace (text, "\"type\":3498,\"value\":3698", "\"type\":3498,\"value\":3498") ?: "${text}\n{\"bad\":true}"
+                expect (corrupted != text, true)
+                match Checked::exported (Environment::empty (), corrupted)
+                    Error _ => expect (true, true)
+                    Success _ => expect ("kernel_accepted_corrupted_lean_export", "rejected")
 
     expectKernelReject (env, src) = match Surface::theorem src
         Error _ => expect (true, true)
         Success parsed => match Checked::theorem (env, parsed.theoremName, parsed.statement, parsed.proof)
             Error _ => expect (true, true)
             Success _ => expect ("kernel_accepted_unsound_proof", "rejected")
-
-    runLcfAndResolution () =
-        env = Environment::empty ()
-        proveClean (env, "theorem lcf_soundness_isolation ( Oracle KernelValid : Prop ) ( gate : Oracle -> KernelValid ) ( claim : Oracle ) : KernelValid := gate claim")
-        proveClean (env, "theorem resolution_cut_sound ( P A B FalseProp : Prop ) ( c1 : ( P -> FalseProp ) -> A ) ( c2 : P -> B ) ( na : A -> FalseProp ) ( nb : B -> FalseProp ) : FalseProp := na ( c1 ( fun ( p : P ) => nb ( c2 p ) ) )")
-
-    runSalsaMetaProofs () =
-        env = Environment::empty ()
-        proveClean (env, "theorem salsa_green_cache_sound ( InputEq OutputEq FreshEq : Prop ) ( det : InputEq -> OutputEq ) ( ref_trans : OutputEq -> FreshEq ) ( green : InputEq ) : FreshEq := ref_trans ( det green )")
-        proveClean (env, "theorem salsa_early_cutoff_sound ( OutputSame DownstreamGreen ResultSound : Prop ) ( keep_rev : OutputSame -> DownstreamGreen ) ( reuse_ok : DownstreamGreen -> ResultSound ) ( cut : OutputSame ) : ResultSound := reuse_ok ( keep_rev cut )")
-
-    runSpecAndCacheMetaProofs () =
-        env = Environment::empty ()
-        proveClean (env, "theorem merkle_cache_rejects_drift ( DepDrifted SealMismatch CacheRejected : Prop ) ( injective_seal : DepDrifted -> SealMismatch ) ( gate_fail : SealMismatch -> CacheRejected ) ( drift : DepDrifted ) : CacheRejected := gate_fail ( injective_seal drift )")
-        proveClean (env, "theorem spec_mutation_kills_vacuous ( VacuousSpec MutantSurvives SpecRejected : Prop ) ( survives : VacuousSpec -> MutantSurvives ) ( audit_fail : MutantSurvives -> SpecRejected ) ( vac : VacuousSpec ) : SpecRejected := audit_fail ( survives vac )")
-        proveClean (env, "theorem anti_weakening_transitivity ( OldSpec NewSpec StrongerSpec : Prop ) ( step1 : StrongerSpec -> NewSpec ) ( step2 : NewSpec -> OldSpec ) ( s : StrongerSpec ) : OldSpec := step2 ( step1 s )")
-
-    runOverfitRefutationMetaProof () =
-        env = Environment::empty ()
-        proveClean (env, "theorem overfit_refutes_generalization ( AllGeneral ImplEqAtW WitnessDiverges FalseProp : Prop ) ( instantiate_w : AllGeneral -> ImplEqAtW ) ( clash : ImplEqAtW -> WitnessDiverges -> FalseProp ) ( div : WitnessDiverges ) ( gen : AllGeneral ) : FalseProp := clash ( instantiate_w gen ) div")
 
     runNegativeSoundnessAttacks () =
         env = Environment::empty ()

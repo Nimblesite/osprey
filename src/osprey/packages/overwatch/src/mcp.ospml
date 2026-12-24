@@ -5,11 +5,9 @@ namespace overwatch
 
 (** MCP server state, tool/resource catalog, and JSON-RPC 2.0 request dispatch. *)
 module Mcp
-    (** Persistent server session state across MCP JSON-RPC requests. *)
+    (** Persistent server session backed by the centralized `SessionSignals::Store`. *)
     export type Session =
-        root : string
-        cfg : Types::Config
-        lastReportJson : string
+        signals : SessionSignals::Store
 
     (** Outcome of dispatching one JSON-RPC line. *)
     export type DispatchResult =
@@ -19,7 +17,7 @@ module Mcp
 
     (** Create an initial MCP session rooted at `root`. *)
     export newSession (root, cfg) =
-        Session(root = root, cfg = cfg, lastReportJson = "{\"findings\":[]}")
+        Session(signals = SessionSignals::create (root, cfg))
 
     (** Dispatch one newline-delimited JSON-RPC 2.0 message line. *)
     export dispatchLine (sess, line) =
@@ -142,7 +140,7 @@ module Mcp
     effectiveRoot (sess, args) =
         override = jsonText (jsonField args "path" ?: JsonNull) ?: ""
         match isEmpty override
-            true => sess.root
+            true => sess.signals.workspace.root
             false => override
 
     applyEmbedOverrides (c : Types::Config, args) =
@@ -156,7 +154,7 @@ module Mcp
     toolIndex (sess, idNode, args) =
         root = effectiveRoot (sess, args)
         rebuild = jsonBool (jsonField args "rebuild" ?: JsonNull) ?: false
-        cfg = applyEmbedOverrides (sess.cfg, args)
+        cfg = applyEmbedOverrides (sess.signals.config.cfg, args)
         match Engine::runIndex (root, cfg, rebuild)
             Error msg => DispatchResult(session = sess, reply = toolErrorReply (idNode, msg), hasReply = true)
             Success res =>
@@ -174,18 +172,19 @@ module Mcp
                 JsonMember "evicted" (JsonInt s.evicted),
                 JsonMember "unchanged" (JsonInt s.unchanged)
                 ]) ?: "{}"
-                DispatchResult(session = sess(cfg = cfg), reply = toolOkReply (idNode, payload), hasReply = true)
+                nextSignals = SessionSignals::batchInit (sess.signals, root, cfg, res.store)
+                DispatchResult(session = Session(signals = nextSignals), reply = toolOkReply (idNode, payload), hasReply = true)
 
     toolScan (sess, idNode, args) =
         root = effectiveRoot (sess, args)
         only = jsonText (jsonField args "only" ?: JsonNull) ?: ""
-        cfg = applyScanOverrides (sess.cfg, args)
+        cfg = applyScanOverrides (sess.signals.config.cfg, args)
         match Engine::runScan (root, cfg, only)
             Error msg => DispatchResult(session = sess, reply = toolErrorReply (idNode, msg), hasReply = true)
             Success report =>
                 payload = Report::renderJson report
-                nextSess = sess(cfg = cfg, lastReportJson = payload)
-                DispatchResult(session = nextSess, reply = toolOkReply (idNode, payload), hasReply = true)
+                nextSignals = SessionSignals::batchScan (sess.signals, cfg, payload)
+                DispatchResult(session = Session(signals = nextSignals), reply = toolOkReply (idNode, payload), hasReply = true)
 
     applyScanOverrides (c : Types::Config, args) =
         cEmb = applyEmbedOverrides (c, args)
@@ -207,8 +206,8 @@ module Mcp
         match isEmpty symbol
             true => DispatchResult(session = sess, reply = toolErrorReply (idNode, "missing required argument `symbol`"), hasReply = true)
             false =>
-                cfg = applyScanOverrides (sess.cfg, args)
-                match Engine::inspectSymbol (sess.root, cfg, relPath, symbol)
+                cfg = applyScanOverrides (sess.signals.config.cfg, args)
+                match Engine::inspectSymbol (sess.signals.workspace.root, cfg, relPath, symbol)
                     Error msg => DispatchResult(session = sess, reply = toolErrorReply (idNode, msg), hasReply = true)
                     Success insp =>
                         payload = jsonEncode (JsonObject [
@@ -225,7 +224,7 @@ module Mcp
 
     toolStatus (sess, idNode, args) =
         root = effectiveRoot (sess, args)
-        match Engine::runStatus (root, sess.cfg)
+        match Engine::runStatus (root, sess.signals.config.cfg)
             Error msg => DispatchResult(session = sess, reply = toolErrorReply (idNode, msg), hasReply = true)
             Success st =>
                 payload = jsonEncode (Report::statusToJson st) ?: "{}"
@@ -234,8 +233,8 @@ module Mcp
     handleResourceRead (sess, idNode, params) =
         uri = jsonText (jsonField params "uri" ?: JsonNull) ?: ""
         match uri
-            "overwatch://report/latest" => DispatchResult(session = sess, reply = resourceReply (idNode, uri, sess.lastReportJson), hasReply = true)
-            "overwatch://status" => match Engine::runStatus (sess.root, sess.cfg)
+            "overwatch://report/latest" => DispatchResult(session = sess, reply = resourceReply (idNode, uri, sess.signals.report.lastReportJson), hasReply = true)
+            "overwatch://status" => match Engine::runStatus (sess.signals.workspace.root, sess.signals.config.cfg)
                 Success st => DispatchResult(session = sess, reply = resourceReply (idNode, uri, jsonEncode (Report::statusToJson st) ?: "{}"), hasReply = true)
                 Error msg => DispatchResult(session = sess, reply = jsonRpcError (idNode, -32603, msg), hasReply = true)
             _ => DispatchResult(session = sess, reply = jsonRpcError (idNode, -32602, "unknown resource URI: ${uri}"), hasReply = true)

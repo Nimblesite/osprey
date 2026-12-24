@@ -1,0 +1,384 @@
+// Centralized Osprey `Signal<T>` reactive state store for the Overwatch VS Code
+// extension host, compiled to `overwatch-ext.wasm` ([OVERWATCH-VSIX-SIGNALS],
+// [STAGE-SIGNALS-STD]).
+//
+// Replaces TypeScript `store.ts`, `statusBar.ts`, `findingsTree.ts`, `lspClient.ts`,
+// `modelPicker.ts`, and `types.ts` with 100% pure Osprey compiled to WASM.
+
+namespace overwatch_ext
+
+import overwatch_ui::Models
+
+(** Placeholder action for headless WASM extension controller surface. *)
+type ExtAction =
+    Noop
+
+(** Workspace & binary path signal. *)
+type ExtWorkspaceSig =
+    extensionPath : string
+    workspaceRoot : string
+    bundledBinary : string
+
+(** VS Code extension settings signal. *)
+type ExtSettingsSig =
+    binaryPath : string
+    analysisMode : string
+    provider : string
+    model : string
+    embeddingUrl : string
+    apiKeyEnv : string
+    highThreshold : string
+    reviewThreshold : string
+    judgeMode : string
+    lspEnabled : bool
+
+(** Canonical Overwatch scan report signal. *)
+type ExtReportSig =
+    hasReport : bool
+    report : overwatch_ui::ReportData
+
+(** Dirty (unsaved) relative paths signal for live visible-report projection. *)
+type ExtDirtySig =
+    dirtyPaths : List<string>
+
+(** Active severity filter signal (`all` | `suspect` | `review`). *)
+type ExtFilterSig =
+    filter : string
+
+(** Active selected finding ID signal. *)
+type ExtSelectionSig =
+    selectedId : string
+
+(** Scan lifecycle & monotonic ticket signal (prevents out-of-order async races). *)
+type ExtLifecycleSig =
+    phase : string
+    changedFile : string
+    errorMessage : string
+    activeTicket : int
+    revision : int
+
+(** Live LSP transport status signal (`stopped` | `starting` | `running` | `error`). *)
+type ExtLspSig =
+    lspStatus : string
+
+(** Osprey Native Dashboard webview visibility signal. *)
+type ExtDashboardSig =
+    dashboardOpen : bool
+
+(** Pending live watch file-delta queue signal. *)
+type ExtWatchSig =
+    pendingWatchFile : string
+
+(** Single centralized store holding strictly orthogonal Osprey Signal<T> slices + keyed frames. *)
+type ExtStore =
+    workspace : ExtWorkspaceSig
+    settings : ExtSettingsSig
+    report : ExtReportSig
+    dirty : ExtDirtySig
+    filter : ExtFilterSig
+    selection : ExtSelectionSig
+    lifecycle : ExtLifecycleSig
+    lsp : ExtLspSig
+    dashboard : ExtDashboardSig
+    watch : ExtWatchSig
+    frames : List<SignalFrame>
+    lastBrief : string
+
+(** Centralized Osprey Signal<T> readers, derived projections, encoders, and keyed frame engine. *)
+module ExtSignals
+    (** Default settings matching `package.json` configuration schema. *)
+    export defaultSettings () =
+        ExtSettingsSig(
+        binaryPath = "",
+        analysisMode = "both",
+        provider = "local",
+        model = "local-hash-v1",
+        embeddingUrl = "",
+        apiKeyEnv = "",
+        highThreshold = "0.52",
+        reviewThreshold = "0.42",
+        judgeMode = "off",
+        lspEnabled = true)
+
+    (** Construct an initialized centralized signal store with primed keyed frames. *)
+    export initial () =
+        base = ExtStore(
+        workspace = ExtWorkspaceSig(extensionPath = "", workspaceRoot = "", bundledBinary = "overwatch"),
+        settings = defaultSettings (),
+        report = ExtReportSig(hasReport = false, report = Models::emptyReport ()),
+        dirty = ExtDirtySig(dirtyPaths = []),
+        filter = ExtFilterSig(filter = "all"),
+        selection = ExtSelectionSig(selectedId = ""),
+        lifecycle = ExtLifecycleSig(phase = "idle", changedFile = "", errorMessage = "", activeTicket = 0, revision = 0),
+        lsp = ExtLspSig(lspStatus = "stopped"),
+        dashboard = ExtDashboardSig(dashboardOpen = false),
+        watch = ExtWatchSig(pendingWatchFile = ""),
+        frames = [],
+        lastBrief = "")
+        refresh (base, base)
+
+    // --- Centralized Signal<T> readers (SOLE site of `perform Signal<T>.read ()`) ---
+
+    export workspace () = perform Signal<ExtWorkspaceSig>.read ()
+    export settings () = perform Signal<ExtSettingsSig>.read ()
+    export report () = perform Signal<ExtReportSig>.read ()
+    export dirty () = perform Signal<ExtDirtySig>.read ()
+    export filter () = perform Signal<ExtFilterSig>.read ()
+    export selection () = perform Signal<ExtSelectionSig>.read ()
+    export lifecycle () = perform Signal<ExtLifecycleSig>.read ()
+    export lsp () = perform Signal<ExtLspSig>.read ()
+    export dashboard () = perform Signal<ExtDashboardSig>.read ()
+    export watch () = perform Signal<ExtWatchSig>.read ()
+
+    // --- Derived pure helpers & computed signal projections ---
+
+    export normalizeRel (raw : string) =
+        a = replace (raw, "\\", "/") ?: raw
+        match startsWith (a, "./")
+            true => drop (a, 2)
+            false => a
+
+    export effectiveBinary (w : ExtWorkspaceSig, s : ExtSettingsSig) =
+        cfgBin = trim s.binaryPath
+        match isEmpty cfgBin
+            true => match isEmpty w.bundledBinary
+                true => "overwatch"
+                false => w.bundledBinary
+            false => cfgBin
+
+    export visibleFindings () =
+        r = report ()
+        d = dirty ()
+        match r.hasReport
+            false => []
+            true => match isEmpty d.dirtyPaths
+                true => r.report.findings
+                false => filterList (r.report.findings, \f => !listContains (d.dirtyPaths, normalizeRel f.path))
+
+    export filteredFindings () =
+        vis = visibleFindings ()
+        flt = filter ()
+        Models::filteredFindings (vis, flt.filter)
+
+    // --- 4 Orthogonal Keyed Projections (each depends ONLY on its minimal signal subset!) ---
+
+    clickRadarTooltip () = "Overwatch — Click to open Osprey Native Overfitting Radar"
+    openDashCmd () = "overwatch.openDashboard"
+
+    (** Status bar projection: depends ONLY on Lifecycle, Settings, Report, Dirty, Filter. *)
+    export statusBarJson () =
+        lc = lifecycle ()
+        s = settings ()
+        r = report ()
+        flt = filteredFindings ()
+        match lc.phase
+            "scanning" => statusObj ("$(sync~spin) Overwatch: Syncing delta…", "Overwatch — Syncing incremental AST delta", "none")
+            "error" => statusObj ("$(error) Overwatch: Sync error", "Overwatch error: ${lc.errorMessage}", "error")
+            _ => match r.hasReport
+                false => statusObj ("$(shield) Overwatch · ${s.model}", clickRadarTooltip (), "none")
+                true =>
+                    cnt = listLength flt
+                    match cnt == 0
+                        true => statusObj ("$(shield) Overwatch: Clean · ${r.report.embeddingModel}", clickRadarTooltip (), "none")
+                        false =>
+                            noun = match cnt == 1
+                                true => "placeholder"
+                                false => "placeholders"
+                            statusObj ("$(warning) Overwatch: ${cnt} ${noun} · ${r.report.embeddingModel}", clickRadarTooltip (), "warning")
+
+    statusObj (text, tooltip, tone) =
+        JsonObject [
+        JsonMember "text" (JsonString text),
+        JsonMember "tooltip" (JsonString tooltip),
+        JsonMember "tone" (JsonString tone)
+        ]
+
+    (** Findings tree projection: depends ONLY on Lifecycle, Report, Dirty, Filter. *)
+    export findingsTreeJson () =
+        lc = lifecycle ()
+        r = report ()
+        items = filteredFindings ()
+        match lc.phase == "scanning"
+            true => JsonArray [treeRow ("__scanning", "Syncing delta…", "", "", "sync~spin", "none", "", "", "")]
+            false => match r.hasReport
+                false => JsonArray [treeRow ("__empty", "Run Overwatch check to inspect workspace", "", "", "shield", "none", "", "overwatch.rescan", "")]
+                true => match listLength items == 0
+                    true => JsonArray [treeRow ("__clean", "No placeholders left over", "${r.report.stats.codeUnits} Code -> ${r.report.stats.testUnits} Test", "", "pass-filled", "good", "", openDashCmd (), "")]
+                    false => JsonArray (mapList (items, findingTreeRow))
+
+    findingTreeRow (f : overwatch_ui::FindingItem) =
+        isHigh = f.severity == "Overfitted" || f.severity == "Suspect"
+        tone = match isHigh
+            true => "error"
+            false => "warning"
+        icon = match isHigh
+            true => "warning"
+            false => "info"
+        bestLine = match listGet f.neighbors 0
+            Success n => "\n\nClosest test: `${n.testPath}::${n.testSymbol}:${n.testStartLine}`"
+            Error _ => ""
+        tip = "**${f.symbol}** (`${f.severity}`, score `${Models::formatScore f.topScore}`)\n\n${f.hypothesis}${bestLine}"
+        treeRow (f.id, f.symbol, "${Models::formatPercent f.topScore} · ${f.path}:${f.startLine}", tip, icon, tone, "overwatch.finding", openDashCmd (), f.id)
+
+    treeRow (id, label, desc, tooltip, icon, tone, ctxVal, cmd, findingId) =
+        JsonObject [
+        JsonMember "id" (JsonString id),
+        JsonMember "label" (JsonString label),
+        JsonMember "description" (JsonString desc),
+        JsonMember "tooltip" (JsonString tooltip),
+        JsonMember "icon" (JsonString icon),
+        JsonMember "tone" (JsonString tone),
+        JsonMember "contextValue" (JsonString ctxVal),
+        JsonMember "command" (JsonString cmd),
+        JsonMember "findingId" (JsonString findingId)
+        ]
+
+    (** Engine tree projection: depends ONLY on Settings, Report, Dirty, Lsp, Dashboard. *)
+    export engineTreeJson () =
+        s = settings ()
+        r = report ()
+        ls = lsp ()
+        d = dashboard ()
+        partDesc = match r.hasReport
+            true => "${r.report.stats.codeUnits} Code -> ${r.report.stats.testUnits} Test"
+            false => "Not indexed"
+        deltaDesc = match r.hasReport
+            false => "Idle"
+            true =>
+                st = r.report.stats
+                match satAdd st.added st.updated == 0 && st.unchanged > 0
+                    true => "${st.unchanged} cached (0 embeds)"
+                    false => "+${st.added} ~${st.updated} · ${st.unchanged} cached"
+        lspIcon = match ls.lspStatus == "running"
+            true => "radio-tower"
+            false => "circle-slash"
+        dashLabel = match d.dashboardOpen
+            true => "Focus Osprey Native Dashboard"
+            false => "Open Osprey Native Dashboard"
+        JsonArray [
+        treeRow ("model", "Embedding Model", "${s.provider}:${s.model}", "", "sparkle", "none", "", "overwatch.pickEmbeddingModel", ""),
+        treeRow ("partition", "Partition", partDesc, "", "lock", "none", "", "", ""),
+        treeRow ("delta", "Incremental Index", deltaDesc, "", "database", "none", "", "", ""),
+        treeRow ("lsp", "Live LSP Engine", ls.lspStatus, "", lspIcon, "none", "", "", ""),
+        treeRow ("dash", dashLabel, "", "", "shield", "none", "", openDashCmd (), "")
+        ]
+
+    (** LSP launch & config projection: depends ONLY on Workspace and Settings!
+        Replaces TypeScript `lspClient.ts` config/arg/selector logic completely. *)
+    export lspConfigJson () =
+        w = workspace ()
+        s = settings ()
+        bin = effectiveBinary (w, s)
+        enabled = s.lspEnabled && !isEmpty w.workspaceRoot
+        a0 = ["lsp", w.workspaceRoot, "--provider", s.provider, "--model", s.model]
+        a1 = match isEmpty (trim s.embeddingUrl)
+            true => a0
+            false => listConcat a0 ["--embedding-url", trim s.embeddingUrl]
+        args = match isEmpty (trim s.apiKeyEnv)
+            true => a1
+            false => listConcat a1 ["--api-key-env", trim s.apiKeyEnv]
+        key = match enabled
+            true => "${w.workspaceRoot}|${bin}|${s.provider}|${s.model}|${trim s.embeddingUrl}|${trim s.apiKeyEnv}"
+            false => ""
+        langs = ["osprey", "osprey-ml", "rust", "typescript", "typescriptreact", "javascript", "javascriptreact", "python", "dart", "go", "c", "cpp", "csharp", "fsharp", "php", "java", "swift", "kotlin"]
+        selectors = mapList (langs, \lang => JsonObject [JsonMember "scheme" (JsonString "file"), JsonMember "language" (JsonString lang)])
+        JsonObject [
+        JsonMember "enabled" (JsonBool enabled),
+        JsonMember "key" (JsonString key),
+        JsonMember "command" (JsonString bin),
+        JsonMember "args" (JsonArray (mapList (args, \x => JsonString x))),
+        JsonMember "cwd" (JsonString w.workspaceRoot),
+        JsonMember "documentSelector" (JsonArray selectors),
+        JsonMember "initializationOptions" (JsonObject [
+        JsonMember "embeddingProvider" (JsonString s.provider),
+        JsonMember "embeddingModel" (JsonString s.model),
+        JsonMember "embeddingUrl" (JsonString (trim s.embeddingUrl)),
+        JsonMember "apiKeyEnv" (JsonString (trim s.apiKeyEnv))
+        ])
+        ]
+
+    // --- Canonical slice encoders for `signalChanges` ---
+
+    wsJson (w : ExtWorkspaceSig) = JsonArray [JsonString w.extensionPath, JsonString w.workspaceRoot, JsonString w.bundledBinary]
+
+    setJson (s : ExtSettingsSig) =
+        JsonArray [
+        JsonString s.binaryPath,
+        JsonString s.analysisMode,
+        JsonString s.provider,
+        JsonString s.model,
+        JsonString s.embeddingUrl,
+        JsonString s.apiKeyEnv,
+        JsonString s.highThreshold,
+        JsonString s.reviewThreshold,
+        JsonString s.judgeMode,
+        JsonBool s.lspEnabled
+        ]
+
+    findingDigest (f : overwatch_ui::FindingItem) =
+        JsonArray [JsonString f.id, JsonString f.severity, JsonString f.path, JsonString f.symbol, JsonInt f.startLine, JsonInt (Models::scorePermille f.topScore)]
+
+    repJson (r : ExtReportSig) =
+        JsonArray [
+        JsonBool r.hasReport,
+        JsonString r.report.embeddingModel,
+        JsonInt r.report.stats.codeUnits,
+        JsonInt r.report.stats.testUnits,
+        JsonInt r.report.stats.added,
+        JsonInt r.report.stats.updated,
+        JsonInt r.report.stats.unchanged,
+        JsonArray (mapList (r.report.findings, findingDigest))
+        ]
+
+    dirtyJson (d : ExtDirtySig) = JsonArray (mapList (d.dirtyPaths, \p => JsonString p))
+    fltJson (f : ExtFilterSig) = JsonString f.filter
+    selJson (s : ExtSelectionSig) = JsonString s.selectedId
+    lcJson (l : ExtLifecycleSig) = JsonArray [JsonString l.phase, JsonString l.changedFile, JsonString l.errorMessage, JsonInt l.activeTicket, JsonInt l.revision]
+    lspJson (l : ExtLspSig) = JsonString l.lspStatus
+    dashJson (d : ExtDashboardSig) = JsonBool d.dashboardOpen
+    watchJson (w : ExtWatchSig) = JsonString w.pendingWatchFile
+
+    cat (a, b) = listConcat a b
+
+    (** Exact changed signal identities between `before` and `after`. *)
+    export changed (before : ExtStore, after : ExtStore) =
+        c1 = signalChanges before.workspace after.workspace wsJson (signalDependencies workspace)
+        c2 = signalChanges before.settings after.settings setJson (signalDependencies settings)
+        c3 = signalChanges before.report after.report repJson (signalDependencies report)
+        c4 = signalChanges before.dirty after.dirty dirtyJson (signalDependencies dirty)
+        c5 = signalChanges before.filter after.filter fltJson (signalDependencies filter)
+        c6 = signalChanges before.selection after.selection selJson (signalDependencies selection)
+        c7 = signalChanges before.lifecycle after.lifecycle lcJson (signalDependencies lifecycle)
+        c8 = signalChanges before.lsp after.lsp lspJson (signalDependencies lsp)
+        c9 = signalChanges before.dashboard after.dashboard dashJson (signalDependencies dashboard)
+        c10 = signalChanges before.watch after.watch watchJson (signalDependencies watch)
+        foldList ([c1, c2, c3, c4, c5, c6, c7, c8, c9, c10], [], cat)
+
+    (** Refresh all 4 keyed signal projections (`statusBar`, `findingsTree`, `engineTree`, `lspConfig`). *)
+    export refresh (before : ExtStore, current : ExtStore) =
+        handle static Signal<ExtWorkspaceSig>
+            read => current.workspace
+        handle static Signal<ExtSettingsSig>
+            read => current.settings
+        handle static Signal<ExtReportSig>
+            read => current.report
+        handle static Signal<ExtDirtySig>
+            read => current.dirty
+        handle static Signal<ExtFilterSig>
+            read => current.filter
+        handle static Signal<ExtSelectionSig>
+            read => current.selection
+        handle static Signal<ExtLifecycleSig>
+            read => current.lifecycle
+        handle static Signal<ExtLspSig>
+            read => current.lsp
+        handle static Signal<ExtDashboardSig>
+            read => current.dashboard
+        handle static Signal<ExtWatchSig>
+            read => current.watch
+        diff = changed (before, current)
+        fStatus = signalFrame (signalRefreshKeyed current.frames "statusBar" diff JsonNull statusBarJson)
+        fFindings = signalFrame (signalRefreshKeyed current.frames "findingsTree" diff JsonNull findingsTreeJson)
+        fEngine = signalFrame (signalRefreshKeyed current.frames "engineTree" diff JsonNull engineTreeJson)
+        fLsp = signalFrame (signalRefreshKeyed current.frames "lspConfig" diff JsonNull lspConfigJson)
+        current(frames = [fStatus, fFindings, fEngine, fLsp])

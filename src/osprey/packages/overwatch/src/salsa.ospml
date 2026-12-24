@@ -7,6 +7,8 @@
 
 namespace overwatch
 
+import proof::KernelRules
+
 (** Reusable Salsa red-green memoization database with output-hash early cutoff. *)
 module Salsa
     (** One memoized input or derived query cell in the dependency graph. *)
@@ -71,20 +73,21 @@ module Salsa
         Success c => c.changedAt
         Error _ => satAdd (db.revision, 1)
 
-    (** Red-green check: returns `true` iff `key` has a memoized cell whose recorded
-        `deps` ALL have `changedAt <= cell.verifiedAt` (so the cached result is provably fresh!). *)
+    (** Red-green check backed by Lean 4 `KernelRules::salsaCellGreen` + `salsaDepFresh`:
+        returns `true` iff `key` has a memoized cell whose recorded `deps` ALL have
+        `changedAt <= cell.verifiedAt` (so the cached result is provably fresh!). *)
     export isGreen (db : SalsaDb, key, expectedDeps) = match mapGet (db.cells, key)
-        Error _ => false
+        Error _ => KernelRules::salsaCellGreen (false, false, false)
         Success c =>
             sameDeps = sameStringList (c.deps, expectedDeps)
-            sameDeps && allDepsUnchanged (db, expectedDeps, c.verifiedAt)
+            KernelRules::salsaCellGreen (true, sameDeps, allDepsUnchanged (db, expectedDeps, c.verifiedAt))
 
     allDepsUnchanged (db : SalsaDb, deps, sinceRev) =
         foldList (deps, true, \(ok, depKey) => ok && depUnchanged (db, depKey, sinceRev))
 
     depUnchanged (db : SalsaDb, depKey, sinceRev) = match mapGet (db.cells, depKey)
         Error _ => false
-        Success dep => dep.changedAt <= sinceRev
+        Success dep => KernelRules::salsaDepFresh (dep.changedAt, sinceRev)
 
     (** Mark a green cell verified at the current `db.revision` without recomputing it. *)
     export markVerified (db : SalsaDb, key) = match mapGet (db.cells, key)
@@ -94,18 +97,15 @@ module Salsa
             QueryStep(nextDb = SalsaDb(revision = db.revision, cells = mapSet (db.cells, key, updated)), recomputed = false, earlyCutoff = false, changedAt = c.changedAt)
 
     (** Commit the result hash of a recomputed derived query `key` with its `deps`.
-        Implements Salsa **early cutoff**: if `newHash == prev.cellHash`, `verifiedAt`
-        advances to `db.revision` while `changedAt` stays at `prev.changedAt`, preventing
-        downstream invalidation! *)
+        Implements Salsa **early cutoff** via Lean 4 `KernelRules::salsaNextChangedAt`:
+        if `newHash == prev.cellHash`, `verifiedAt` advances to `db.revision` while
+        `changedAt` stays at `prev.changedAt`, preventing downstream invalidation! *)
     export commitDerived (db : SalsaDb, key, newHash, deps) = match mapGet (db.cells, key)
-        Success prev => match prev.cellHash == newHash
-            true =>
-                // SALSA EARLY CUTOFF: output hash unchanged -> keep old changedAt!
-                cut = Cell(cellKey = key, cellHash = newHash, verifiedAt = db.revision, changedAt = prev.changedAt, deps = deps)
-                QueryStep(nextDb = SalsaDb(revision = db.revision, cells = mapSet (db.cells, key, cut)), recomputed = true, earlyCutoff = true, changedAt = prev.changedAt)
-            false =>
-                changed = Cell(cellKey = key, cellHash = newHash, verifiedAt = db.revision, changedAt = db.revision, deps = deps)
-                QueryStep(nextDb = SalsaDb(revision = db.revision, cells = mapSet (db.cells, key, changed)), recomputed = true, earlyCutoff = false, changedAt = db.revision)
+        Success prev =>
+            unchanged = prev.cellHash == newHash
+            nextChangedAt = KernelRules::salsaNextChangedAt (unchanged, prev.changedAt, db.revision)
+            cell = Cell(cellKey = key, cellHash = newHash, verifiedAt = db.revision, changedAt = nextChangedAt, deps = deps)
+            QueryStep(nextDb = SalsaDb(revision = db.revision, cells = mapSet (db.cells, key, cell)), recomputed = true, earlyCutoff = unchanged, changedAt = nextChangedAt)
         Error _ =>
             fresh = Cell(cellKey = key, cellHash = newHash, verifiedAt = db.revision, changedAt = db.revision, deps = deps)
             QueryStep(nextDb = SalsaDb(revision = db.revision, cells = mapSet (db.cells, key, fresh)), recomputed = true, earlyCutoff = false, changedAt = db.revision)
@@ -213,7 +213,7 @@ module Salsa
         fresh = Score::scanForPaths (records, plan.spDirty, cfg)
         freshByPath = groupFindingsByPath fresh
         upd = foldList (plan.spDirty, ScoreCommitAcc(scDb = plan.spDb, scCached = prevCached, scCutoffs = testCut), \(acc, p) => commitScorePathLookup (acc, p, freshByPath))
-        merged = foldList (codePaths, [], \(all, p) => appendCachedFindings (all, upd.scCached, p))
+        merged = FastIndex::concatChunks (mapList (codePaths, \p => mapGet (upd.scCached, p) ?: []))
         ScoreRunOut(
         srDb = upd.scDb,
         srCachedFindings = upd.scCached,
@@ -242,10 +242,6 @@ module Salsa
         Success fs => commitScorePath (acc, path, fs)
         Error _ => commitScorePath (acc, path, [])
 
-    appendCachedFindings (all : List<Types::Finding>, cached, path) = match mapGet (cached, path)
-        Success fs => listConcat (all, fs)
-        Error _ => all
-
     commitScorePath (acc : ScoreCommitAcc, path, pathFindings : List<Types::Finding>) =
         qKey = "q:score:${path}"
         deps = ["q:embed:${path}", "q:test_index", "in:scan_cfg"]
@@ -261,19 +257,8 @@ module Salsa
         Hash::contentHash (join (sigs, "\n"))
 
     uniquePaths (records : List<Types::IndexRecord>) =
-        uniquePathsLoop (records, [])
-
-    uniquePathsLoop (records : List<Types::IndexRecord>, acc : List<string>) = match records
-        [] => acc
-        [rec, ...rest] => match hasStr (acc, rec.unit.path)
-            true => uniquePathsLoop (rest, acc)
-            false => uniquePathsLoop (rest, listAppend (acc, rec.unit.path))
-
-    hasStr (items : List<string>, target : string) = match items
-        [] => false
-        [head, ...tail] => match head == target
-            true => true
-            false => hasStr (tail, target)
+        seen = foldList (records, Map (), \(m, r) => mapSet (m, r.unit.path, true))
+        mapKeys seen
 
     groupFindingsByPath (findings : List<Types::Finding>) =
         foldList (findings, Map (), appendFindingForPath)

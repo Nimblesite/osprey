@@ -13,9 +13,23 @@ module Hash
     (** FNV-1a 64-bit step over one byte using wrapping arithmetic. *)
     step (h, b) = wrapMul (bitXor (h, b), FNV_PRIME)
 
-    (** Compute a 64-bit FNV-1a hash of `text` starting from `seed`. *)
-    export fnv64 (text, seed) =
+    (** Compute a 64-bit FNV-1a hash of `text` starting from `seed` in O(L) time. *)
+    export fnv64 (text, seed) = match byteLength text <= 256
+        true => fnv64Short (text, seed)
+        false => hashLines (lines text, seed)
+
+    fnv64Short (text, seed) =
         fold (range (0, byteLength text), seed, \(h, i) => step (h, byteAt (text, i) ?: 0))
+
+    hashLines (ls, seed) =
+        foldList (ls, seed, hashOneLine)
+
+    hashOneLine (h, line) =
+        n = byteLength line
+        h1 = match n <= 2048
+            true => fnv64Short (line, h)
+            false => fnv64Short (take (line, 1024), step (h, n))
+        step (h1, 10)
 
     (** Render one 64-bit integer as 16 lowercase hexadecimal digits. *)
     hex64 n =

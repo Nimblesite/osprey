@@ -39,7 +39,7 @@ module Hoare
     // --- 1. Interval Abstract Interpretation Lattice (Cousot & Cousot, POPL 1977) ---
 
     (** Construct a normalized interval `[lo, hi]`, collapsing to `IBot` when `lo > hi`. *)
-    export iRange (lo, hi) = match lo > hi
+    export iRange (lo, hi) = match IntervalMath::iEmpty (lo, hi)
         true => IBot
         false => IRange lo hi
 
@@ -48,42 +48,35 @@ module Hoare
         IBot => b
         IRange la ha => match b
             IBot => a
-            IRange lb hb => IRange (minInt (la, lb)) (maxInt (ha, hb))
+            IRange lb hb => IRange (IntervalMath::iJoinLo (la, lb)) (IntervalMath::iJoinHi (ha, hb))
 
     (** Greatest lower bound (`meet` / `⊓`) of two intervals. *)
     export iMeet (a, b) = match a
         IBot => IBot
         IRange la ha => match b
             IBot => IBot
-            IRange lb hb => iRange (maxInt (la, lb), minInt (ha, hb))
+            IRange lb hb => iRange (IntervalMath::iMeetLo (la, lb), IntervalMath::iMeetHi (ha, hb))
 
     (** Widening operator (`∇`) guaranteeing finite ascending chains over intervals. *)
     export iWiden (oldIv, curIv) = match oldIv
         IBot => curIv
         IRange loOld hiOld => match curIv
             IBot => oldIv
-            IRange loCur hiCur =>
-                lo = match loCur < loOld
-                    true => -1000000
-                    false => loOld
-                hi = match hiCur > hiOld
-                    true => 1000000
-                    false => hiOld
-                IRange lo hi
+            IRange loCur hiCur => IRange (IntervalMath::iWidenLo (loOld, loCur, 1000000)) (IntervalMath::iWidenHi (hiOld, hiCur, 1000000))
 
-    (** Sound interval addition `[a, b] + [c, d] = [a + c, b + d]`. *)
+    (** Sound interval addition `[a, b] + [c, d] = [a + c, b + d]` compiled from Lean 4 `IntervalMath`. *)
     export iAdd (a, b) = match a
         IBot => IBot
         IRange la ha => match b
             IBot => IBot
-            IRange lb hb => IRange (satAdd la lb) (satAdd ha hb)
+            IRange lb hb => IRange (IntervalMath::iAddLo (la, lb)) (IntervalMath::iAddHi (ha, hb))
 
-    (** Sound interval subtraction `[a, b] - [c, d] = [a - d, b - c]`. *)
+    (** Sound interval subtraction `[a, b] - [c, d] = [a - d, b - c]` compiled from Lean 4 `IntervalMath`. *)
     export iSub (a, b) = match a
         IBot => IBot
         IRange la ha => match b
             IBot => IBot
-            IRange lb hb => IRange (satSub la hb) (satSub ha lb)
+            IRange lb hb => IRange (IntervalMath::iSubLo (la, hb)) (IntervalMath::iSubHi (ha, lb))
 
     (** Evaluate arithmetic expression `e` soundly over interval environment `ienv`. *)
     export evalIntervalA (ienv, e) = match e
@@ -123,23 +116,25 @@ module Hoare
         IBot => true
         IRange la ha => match b
             IBot => true
-            IRange lb hb => la == ha && lb == hb && la == lb
+            IRange lb hb => IntervalMath::iEqAlways (la, ha, lb, hb)
 
     intervalLtAlways (a, b) = match a
         IBot => true
         IRange _ ha => match b
             IBot => true
-            IRange lb _ => ha < lb
+            IRange lb _ => IntervalMath::iLtAlways (ha, lb)
 
     intervalLeAlways (a, b) = match a
         IBot => true
         IRange _ ha => match b
             IBot => true
-            IRange lb _ => ha <= lb
+            IRange lb _ => IntervalMath::iLeAlways (ha, lb)
 
-    intervalDisjoint (a, b) = match iMeet (a, b)
+    intervalDisjoint (a, b) = match a
         IBot => true
-        IRange _ _ => false
+        IRange la ha => match b
+            IBot => true
+            IRange lb hb => IntervalMath::iDisjoint (la, ha, lb, hb)
 
     // --- 2. Dijkstra Weakest Precondition Calculus (CACM 1975) ---
 
@@ -180,8 +175,8 @@ module Hoare
     export evalA (st, expr) = match expr
         ALit n => n
         AVar name => lookupVal (st, name)
-        AAdd a b => satAdd (evalA (st, a)) (evalA (st, b))
-        ASub a b => satSub (evalA (st, a)) (evalA (st, b))
+        AAdd a b => IntervalMath::iAddLo (evalA (st, a), evalA (st, b))
+        ASub a b => IntervalMath::iSubLo (evalA (st, a), evalA (st, b))
 
     (** Evaluate Boolean assertion `bexpr` in concrete state `st`. *)
     export evalB (st, bexpr) = match bexpr
@@ -267,11 +262,3 @@ module Hoare
     setState (st, name, val) =
         cleaned = filterList (st, \e => e.hsVar != name)
         listAppend (cleaned, HStateEntry(hsVar = name, hsVal = val))
-
-    minInt (a, b) = match a <= b
-        true => a
-        false => b
-
-    maxInt (a, b) = match a >= b
-        true => a
-        false => b

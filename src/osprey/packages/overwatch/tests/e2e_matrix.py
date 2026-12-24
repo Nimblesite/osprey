@@ -813,7 +813,7 @@ def main() -> None:
         test_lsp_e2e(cf6, clean)
         test_vsix_wasm_permutations(cf6, clean)
         test_desktop_permutations(cf6, clean)
-        print("==> [7/7] Running GitHub Actions CI Gate, SARIF 2.1.0 & Corpus Accuracy Suite...")
+        print("==> [7/8] Running GitHub Actions CI Gate, SARIF 2.1.0 & Corpus Accuracy Suite...")
         subprocess.run(
             ["python3", str(REPO / "src" / "osprey" / "packages" / "overwatch" / "scripts" / "corpus-gate.py")],
             cwd=str(REPO),
@@ -821,7 +821,27 @@ def main() -> None:
             check=True,
             timeout=120,
         )
-        print("\n=== ALL 7 E2E PERMUTATION, FORMAL VERIFICATION & CI GATE SUITES PASSED! ===")
+        print("==> [8/8] Running Centralized Pure-Osprey Signal<T> Isolation (UI + Ext WASM + Core Engine) & Architecture Guardrails...")
+        osprey_bin = REPO / "target" / "debug" / "osprey"
+        subprocess.run(
+            [str(osprey_bin), "test", str(REPO / "src" / "osprey" / "packages" / "overwatch" / "ui" / "tests"), "--memory=arc"],
+            cwd=str(REPO),
+            check=True,
+            timeout=180,
+        )
+        subprocess.run(
+            [str(osprey_bin), "test", str(REPO / "src" / "osprey" / "packages" / "overwatch" / "ext" / "tests"), "--memory=arc"],
+            cwd=str(REPO),
+            check=True,
+            timeout=180,
+        )
+        subprocess.run(
+            ["node", "--test", str(VSCODE_ROOT / "scripts" / "signals-architecture.test.mjs")],
+            cwd=str(REPO),
+            check=True,
+            timeout=60,
+        )
+        print("\n=== ALL 8 E2E PERMUTATION, FORMAL VERIFICATION, CI GATE & SIGNAL ARCHITECTURE SUITES PASSED! ===")
 
 
 if __name__ == "__main__":

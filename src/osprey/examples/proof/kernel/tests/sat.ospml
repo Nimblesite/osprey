@@ -72,6 +72,11 @@ module SatTests
         // Valid resolution step that doesn't finish at empty clause []
         incomplete = [ResStep(resLeft = [Sat::pos "p", Sat::pos "q"], resRight = [Sat::neg "p", Sat::pos "q"], resPivot = "p", resOut = [Sat::pos "q"])]
         expect (Sat::verifyResolutionProof (cnf, incomplete), false)
+        // Soundness bug caught by Lean 4 proof (resolveBinary_sound): resolving tautology [p, !p] with [!p]
+        // yields [!p], NEVER [] (since p=false satisfies both parents!). Must be REJECTED!
+        tautCnf = [[Sat::pos "p", Sat::neg "p"], [Sat::neg "p"]]
+        bogusTautStep = [ResStep(resLeft = [Sat::pos "p", Sat::neg "p"], resRight = [Sat::neg "p"], resPivot = "p", resOut = [])]
+        expect (Sat::verifyResolutionProof (tautCnf, bogusTautStep), false)
 
     runTautologyResilience () =
         cnf = [

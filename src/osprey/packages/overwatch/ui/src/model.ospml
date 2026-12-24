@@ -76,29 +76,7 @@ type SnippetState =
     testPath : string
     testExcerpt : string
 
-type UiState =
-    platform : string
-    workspaceRoot : string
-    overwatchBin : string
-    reportFile : string
-    darkMode : bool
-    stage : string
-    statusMessage : string
-    errorMessage : string
-    filter : string
-    selectedId : string
-    modelDrawerOpen : bool
-    asideWidth : int
-    scanCounter : int
-    scanTicket : string
-    snippetTicket : string
-    watchTicket : string
-
-type Store =
-    ui : UiState
-    settings : ModelSettings
-    report : ReportData
-    snippets : SnippetState
+// UI state and Store live exclusively in `signals.ospml` as orthogonal `Signal<T>` slices.
 
 type Action =
     Rescan
@@ -141,13 +119,6 @@ module Models
 
     export emptySnippets () =
         SnippetState(snippetFindingId = "", codePath = "", codeExcerpt = "", testPath = "", testExcerpt = "")
-
-    export emptyStore () =
-        Store(
-        ui = UiState(platform = "linux", workspaceRoot = "", overwatchBin = "", reportFile = "", darkMode = true, stage = "idle", statusMessage = "", errorMessage = "", filter = "all", selectedId = "", modelDrawerOpen = false, asideWidth = 310, scanCounter = 0, scanTicket = "", snippetTicket = "", watchTicket = ""),
-        settings = defaultSettings (),
-        report = emptyReport (),
-        snippets = emptySnippets ())
 
     export defaultModelForProvider prov = match prov
         "openai-compat" => "text-embedding-3-small"

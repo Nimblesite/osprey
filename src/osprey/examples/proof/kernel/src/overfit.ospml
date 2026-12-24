@@ -221,7 +221,9 @@ module Overfit
         labels = mapList (hits, \h => h.hitLabel)
         match checkRefutationGate (env, [lookupTableRefutedText ()])
             Error msg => Error(message = msg)
-            Success kernelErr => Success(value = BatchCertificate(batchFixturesAgreed = agreed, batchWitnessesRefuted = listLength hits, batchPrimaryWitness = primary.hitLabel, batchAllWitnesses = labels, batchImplAtPrimary = primary.hitImpl, batchSpecAtPrimary = primary.hitSpec, batchKernelRejection = kernelErr, batchTheoremName = "proof::Overfit::verifyWitnessBatch", batchTheoremChecked = true))
+            Success kernelErr => match KernelRules::overfitWitnessValid (agreed, primary.hitImpl, primary.hitSpec, true, true)
+                true => Success(value = BatchCertificate(batchFixturesAgreed = agreed, batchWitnessesRefuted = listLength hits, batchPrimaryWitness = primary.hitLabel, batchAllWitnesses = labels, batchImplAtPrimary = primary.hitImpl, batchSpecAtPrimary = primary.hitSpec, batchKernelRejection = kernelErr, batchTheoremName = "proof::Overfit::verifyWitnessBatch", batchTheoremChecked = true))
+                false => Error(message = "KernelRules::overfitWitnessValid rejected batch certificate")
 
     isSuccess res = match res
         Success _ => true
@@ -255,7 +257,9 @@ module Overfit
     certifyOverfit (env, agreed, implVal, specVal, witnessLabel) =
         match checkRefutationGate (env, [])
             Error msg => Error(message = msg)
-            Success kernelErr => Success(value = OverfitCertificate(fixturesAgreed = agreed, implAtWitness = implVal, specAtWitness = specVal, witnessSummary = witnessLabel, kernelRejection = kernelErr, witnessTheoremChecked = true))
+            Success kernelErr => match KernelRules::overfitWitnessValid (agreed, implVal, specVal, true, true)
+                true => Success(value = OverfitCertificate(fixturesAgreed = agreed, implAtWitness = implVal, specAtWitness = specVal, witnessSummary = witnessLabel, kernelRejection = kernelErr, witnessTheoremChecked = true))
+                false => Error(message = "KernelRules::overfitWitnessValid rejected witness certificate")
 
     (** Mechanically verify a general (non-overfitted) implementation via
         `Checked::theorem` (`general_certificate`) and sample agreement checks. *)
