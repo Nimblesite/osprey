@@ -125,17 +125,84 @@ Overwatch produces a deterministic report sorted by severity (`Overfitted` → `
 
 ---
 
-## 2. CLI Surface (`[OVERWATCH-CLI]`)
+## 2. Interfaces & Shared Engine (`[OVERWATCH-SURFACES]`)
 
-```text
-overwatch index [path] [--config .overwatch.toml] [--rebuild]
-overwatch scan  [path] [--top-k 10] [--threshold 0.88] [--review 0.78]
-                       [--judge off|auto|always] [--json out.json] [--out out.md]
-                       [--only <glob>] [--fail-on none|overfitted|suspect]
-overwatch status [path]   # index counts (code vs test), stale files, model info
+Overwatch ships as a **single Osprey binary (`overwatch`)** exposing **three transport surfaces** over one shared incremental `OverwatchEngine` (no shelling out, no scraping stdout):
+
+```mermaid
+flowchart LR
+  cli["CLI / CI<br/>overwatch index | scan | status"]
+  mcp["AI Agents (MCP)<br/>overwatch mcp"]
+  lsp["Editors (LSP)<br/>overwatch lsp"]
+
+  subgraph core["OverwatchEngine (Osprey .ospml)"]
+    extract["Extractor & Code/Test Partitioner"]
+    index["Incremental Vector Store"]
+    scan["Code -> Test Scanner & Scorer"]
+    judge["Optional LLM Judge + Verdict Cache"]
+    extract --> index --> scan --> judge
+  end
+
+  cli --> core
+  mcp --> core
+  lsp --> core
 ```
 
-Configuration in `.overwatch.toml`:
+### 2.1 CLI Surface (`[OVERWATCH-CLI]`)
+
+```text
+overwatch index  [path] [--config .overwatch.toml] [--rebuild]
+overwatch scan   [path] [--top-k 10] [--threshold 0.88] [--review 0.78]
+                        [--judge off|auto|always] [--json out.json] [--out out.md]
+                        [--only <glob>] [--fail-on none|overfitted|suspect]
+overwatch status [path]   # index counts (code vs test), stale files, model info
+overwatch mcp    [path] [--config .overwatch.toml]   # MCP server over stdio
+overwatch lsp    [path] [--config .overwatch.toml]   # LSP server over stdio
+```
+
+### 2.2 MCP Server Surface (`[OVERWATCH-MCP]`)
+
+`overwatch mcp` runs a **Model Context Protocol** server over **stdio (newline-delimited JSON-RPC 2.0)** so coding agents and the `anti-overfit` workflow can incrementally index, scan, and inspect overfitting candidates structurally without parsing terminal output. All diagnostic logs go strictly to `stderr`.
+
+**Exposed Tools:**
+
+| Tool | Parameters | Returns |
+| --- | --- | --- |
+| `overwatch_index` | `path?`, `rebuild?` | Incremental delta (`added`, `updated`, `evicted`, `cached`), `codeCount`, `testCount`, `model` |
+| `overwatch_scan` | `only?`, `topK?`, `highThreshold?`, `reviewThreshold?`, `judge?`, `maxFindings?` | Ranked `Code → Test` findings (scores, shared literals, verdicts, suggested permutations) + run stats |
+| `overwatch_inspect_symbol` | `path`, `symbol`, `topK?`, `judge?` | Deep-dive for one `Code` unit: top-`K` nearest `Test` units only, cosine + literal overlap breakdown, shared literals, cached/fresh verdict |
+| `overwatch_status` | `path?` | Index health, embedding model/dims, `code`/`test` counts, stale file count, verdict cache stats |
+
+**Exposed Resources:**
+- `overwatch://report/latest` — latest structured JSON overfitting report.
+- `overwatch://status` — current index and cache snapshot.
+
+**Error contract:** Every tool validates inputs with `@osprey/json` and returns structured `Result` errors mapped cleanly to MCP tool errors (`isError: true`) or JSON-RPC error objects—never crashing the server loop.
+
+### 2.3 LSP Server Surface (`[OVERWATCH-LSP]`)
+
+`overwatch lsp` runs a **Language Server Protocol** server over **stdio (`Content-Length`-framed JSON-RPC 2.0)** designed to run alongside primary language servers (such as `osprey lsp`, `rust-analyzer`, or Dart's analyzer) to surface live, incremental overfitting diagnostics directly in editors.
+
+**Incremental Sync:**
+- **`initialize`:** loads the persistent `.overwatch/` index and schedules a background incremental catch-up scan.
+- **`textDocument/didSave` (default trigger):** re-extracts units for the saved file, embeds only dirty units, and refreshes diagnostics:
+  - If a **`Code`** file changed → re-scores its `Code` units against the `Test` index.
+  - If a **`Test`** file changed → updates those `Test` embeddings and re-scores open/affected `Code` documents so newly mirrored code is caught immediately.
+- **`textDocument/didChange` (optional, debounced):** off by default (`trigger = "on_save"`) to avoid spending embedding calls per keystroke; may be enabled for local embedding models (`trigger = "on_change"`, `debounce_ms = 1500`).
+- **`workspace/didChangeWatchedFiles`:** handles external edits, renames, and branch switches by evicting stale unit IDs incrementally.
+
+**Editor Capabilities:**
+- **`textDocument/publishDiagnostics`:** reports flagged `Code` functions on their declaration signature span with `source: "overwatch"`, code `overwatch/overfitted` (`Warning`), `overwatch/suspect` (`Warning`), or `overwatch/needs-review` (`Information`), and **`DiagnosticRelatedInformation`** linking directly to each top matching `Test` function's `(uri, range)`.
+- **`textDocument/hover`:** hovering a `Code` function displays its closest `Test` neighbor(s), cosine score, literal overlap, shared literals, and cached judge verdict.
+- **`textDocument/codeLens`:** optional lens above flagged `Code` functions (e.g., `Overwatch: 0.91 similarity with test_foo · Inspect · Judge`), backed by `workspace/executeCommand` (`overwatch.runJudge`, `overwatch.rescanFile`, `overwatch.openNeighbor`).
+- **`textDocument/codeAction`:** quick actions on flagged functions:
+  - `Run Overwatch LLM Judge` (explicitly invokes judge & caches verdict)
+  - `Generate anti-overfit target summary`
+  - `Suppress with // overwatch:ignore <reason>`
+- **LSP Cost Guardrail:** automatic editor refreshes run **mechanical scoring + cached verdicts only** (`auto_judge = false` by default) so saving files never silently triggers paid LLM judge calls unless explicitly configured or invoked via CodeAction/CodeLens.
+
+### 2.4 Configuration (`.overwatch.toml`)
+
 ```toml
 [embedding]
 provider = "openai-compat"   # or "local-ollama" | "gemini"
@@ -158,6 +225,16 @@ max_pairs_per_run = 100      # hard cost guardrail
 [classify]
 test_globs = ["**/tests/**", "**/*.test.*", "**/*_test.*"]
 ignore_globs = ["target/**", "node_modules/**", "docs/**"]
+
+[mcp]
+default_judge = "auto"
+max_findings = 50
+
+[lsp]
+trigger = "on_save"          # on_save | on_change
+debounce_ms = 1500           # used when trigger = "on_change"
+auto_judge = false           # mechanical + cached verdicts only on save
+code_lens = true
 ```
 
 ---
@@ -169,3 +246,4 @@ Per `AGENTS.md` (`[MATH-CODE]`, `[PROOF-COVERAGE-RATCHET]`), every pure mathemat
 2. **Monotonic early-stop soundness:** given a similarity-sorted neighbor list, stopping at the first element `< review_threshold` misses zero elements `>= review_threshold`.
 3. **Scoring bounds:** normalized cosine + weighted literal overlap stays in `[0.0, 1.0]` and is monotonic in both inputs.
 4. **Incremental diff soundness:** applying `(upserts, evictions)` to the stored index produces the exact same key-set and content hashes as a full from-scratch index.
+5. **Cross-surface determinism:** CLI, MCP, and LSP all invoke the same pure `scan` / `rank` pipeline, so for identical index state and parameters, all three surfaces emit identical finding order, scores, and `Test`-only neighbor lists.

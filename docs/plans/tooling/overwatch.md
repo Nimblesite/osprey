@@ -2,7 +2,7 @@
 
 Normative specification: [`docs/specs/tooling/Overwatch.md`](../../specs/tooling/Overwatch.md) (`[OVERWATCH]`).
 
-**Goal:** Ship Overwatch as an Osprey-native tool (`src/osprey/packages/overwatch/`) that incrementally indexes codebase functions into a `Code`/`Test`-partitioned vector store, scans every `Code` function against `Test`-only neighbors using mechanical similarity + optional LLM judgment, and outputs an actionable overfitting report.
+**Goal:** Ship Overwatch as an Osprey-native tool (`src/osprey/packages/overwatch/`) with shared CLI, MCP, and LSP surfaces over one incremental engine that indexes codebase functions into a `Code`/`Test`-partitioned vector store, scans every `Code` function against `Test`-only neighbors using mechanical similarity + optional LLM judgment, and surfaces actionable overfitting findings.
 
 **Constraints (`AGENTS.md`):**
 - Pure Osprey (`.ospml`), zero panics (`Result<T, E>` + effects everywhere), files < 500 LOC, functions < 20 LOC.
@@ -52,11 +52,27 @@ Normative specification: [`docs/specs/tooling/Overwatch.md`](../../specs/tooling
   - Cache verdicts by `(code.contentHash, test.contentHash, judgeModel)` in `OverwatchStore` so unchanged pairs are never re-judged.
 - [ ] **Gate:** Fake-judge E2E tests verify `--judge=off|auto|always`, cache hits on reruns, budget cap enforcement, and clean `Result` error reporting on malformed judge responses.
 
-## Phase 5 — Report Generation, CLI & `anti-overfit` Integration
+## Phase 5 — Report Generation & CLI (`[OVERWATCH-CLI]`)
 - [ ] **5.1 Report renderers (`src/report.ospml`):**
   - Deterministic Markdown/CLI table + machine-readable JSON (`overwatch-report.json`) with incremental stats, scores, shared literals, verdicts, and suggested adversarial permutations.
-- [ ] **5.2 CLI entry point (`src/main.ospml`):**
-  - `overwatch index`, `overwatch scan`, `overwatch status`, config loading (`.overwatch.toml`), and exit-code policy (`--fail-on`).
-- [ ] **5.3 Dogfood on `Nimblesite/osprey`:**
-  - Run `overwatch scan` against the Osprey compiler + runtime + packages, validate top findings with the `anti-overfit` skill, and tune default `high_threshold` / `review_threshold` / `literal_weight` from real precision/recall measurements.
-- [ ] **Gate:** Full suite passes under GC, ARC, and Ownership (0 live objects on ARC), `osprey fmt --check` clean, and Lean proof gates green.
+- [ ] **5.2 Shared engine & CLI entry point (`src/engine.ospml`, `src/main.ospml`):**
+  - Factor `OverwatchEngine` cleanly behind a transport-agnostic API so CLI, MCP, and LSP share identical indexing, scanning, and caching semantics.
+  - Subcommands: `overwatch index`, `overwatch scan`, `overwatch status`, `overwatch mcp`, `overwatch lsp`, config loading (`.overwatch.toml`), and exit-code policy (`--fail-on`).
+- [ ] **Gate:** CLI E2E tests verify exit codes (`0`/`1`/`2`), Markdown + JSON outputs, and deterministic finding order under GC, ARC, and Ownership.
+
+## Phase 6 — MCP Server Surface (`[OVERWATCH-MCP]`)
+- [ ] **6.1 JSON-RPC stdio transport (`src/mcp.ospml`):**
+  - Newline-delimited JSON-RPC 2.0 over stdio (`stdin`/`stdout`), logging strictly to `stderr`, `@osprey/json` schema validation, graceful error responses (zero crashes on malformed requests).
+- [ ] **6.2 MCP tools & resources:**
+  - Implement `overwatch_index`, `overwatch_scan`, `overwatch_inspect_symbol`, and `overwatch_status` tools plus `overwatch://report/latest` and `overwatch://status` resources over `OverwatchEngine`.
+- [ ] **Gate:** Protocol tests drive `overwatch mcp` end-to-end with initialize → tool calls → incremental re-index after a file edit → verify `0` re-embeddings for unchanged units and strict `Test`-only neighbors.
+
+## Phase 7 — LSP Server Surface (`[OVERWATCH-LSP]`) & Dogfooding
+- [ ] **7.1 LSP stdio server (`src/lsp.ospml`):**
+  - `Content-Length`-framed JSON-RPC 2.0 handling `initialize`, `textDocument/didOpen`, `textDocument/didSave`, optional debounced `didChange`, `workspace/didChangeWatchedFiles`, and `shutdown`.
+  - Publish `textDocument/publishDiagnostics` (`overwatch/overfitted`, `overwatch/suspect`, `overwatch/needs-review`) with `relatedInformation` jumping directly to the nearest `Test` neighbor's `(uri, range)`.
+- [ ] **7.2 Hover, CodeLens & CodeActions:**
+  - Implement `textDocument/hover` (scores + shared literals + cached verdict), `textDocument/codeLens`, `textDocument/codeAction`, and `workspace/executeCommand` (`overwatch.runJudge`, `overwatch.rescanFile`, `overwatch.openNeighbor`) with `auto_judge = false` cost guardrail by default.
+- [ ] **7.3 Dogfood on `Nimblesite/osprey`:**
+  - Run `overwatch scan` (and connect `overwatch mcp` / `overwatch lsp`) against the Osprey compiler + runtime + packages, validate top findings with `anti-overfit`, and tune default `high_threshold` / `review_threshold` / `literal_weight` from real precision/recall measurements.
+- [ ] **Gate:** Full CLI + MCP + LSP test suite passes under GC, ARC (0 live objects), and Ownership, `osprey fmt --check` clean, and Lean proof gates green.
