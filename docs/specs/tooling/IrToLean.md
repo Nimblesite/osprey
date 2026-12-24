@@ -151,3 +151,13 @@ Not built. The model must be checked against the real binary on random inputs on
 - Its `LeanMLIR` library does not build alone: `Dialects/LLVM/Semantics.lean` imports the outer `SSA` project.
 
 The framework keeps Lean-MLIR's conventions (MLIR's LLVM dialect shape, block-and-offset pointers) so that a later move onto it is mechanical once it has calls, deallocation and control flow.
+
+## Multi-target generalization [IR-LEAN-MULTITARGET]
+
+LLVM is only one compilation target. Under [Soft-Coded Output IR](../compiler/SoftCodedIR.md#7-mandatory-output-formal-verification-gate-soft-ir-verify) (`[SOFT-IR-VERIFY]`), the `[IR-LEAN]` pipeline generalizes into a pluggable, decentralized target-verification architecture (`@osprey/target-semantics`, `[SOFT-IR-SEM-SCAFFOLD]`):
+
+- **LLVM (`@osprey/semantics-llvm`):** Today's `mlir-translate` → `@osprey/xdsl` → `LlvmSubset` pipeline is the first concrete `TargetSemantics<T>` instance (`lift_llvm`, `LlvmSemantics`, `Conv_Llvm`), upgraded to close `[IR-LEAN-AUDIT-LEDGER]`, `[IR-LEAN-AUDIT-POISON]`, `[IR-LEAN-AUDIT-BITWISE]`, and `[IR-LEAN-AUDIT-COMPOSE]`.
+- **Direct WebAssembly (`@osprey/semantics-wasm`):** Reads actual emitted `.wasm` bytes directly via `lift_wasm` into WasmCert-inspired `WasmSemantics` (`[WASM-TARGET-DIRECT-PROOF]`).
+- **MLIR and GPU dialects (`@osprey/semantics-mlir`):** Reads MLIR generic syntax via `@osprey/xdsl` (or SPIR-V binary) into generic SSA-with-regions semantics ([Bhat et al. 2024]) proving host-device bit-exactness (`[GPU-FOLD]`, `[GPU-MATMUL]`, `[ARITH-DEVICE-RECOVERY]`).
+- **High-level and user soft-coded targets (`@osprey/semantics-js`, `@osprey/semantics-py`, `@osprey/semantics-c`, custom packages):** Each provides `(Sem_T, lift_T, Conv_T)` built on `@osprey/target-semantics`'s shared memory, `OwnershipLedger`, exact `Int64`/`ArithFault`, and DimSum boundary combinators — all replaying every `EmissionCertificate` through Osprey's single `<5,000`-LOC proof kernel (`[SOFT-IR-GATE-MANDATORY]`).
+

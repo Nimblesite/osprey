@@ -37,9 +37,10 @@ runtime archive or a post-link check.
 
 ## Unsafe mode [SECURITY-UNSAFE]
 
-`--unsafe` is the one flag that removes a guarantee instead of adding a restriction. It lets [output hooks](Targets.md#output-hooks-target-hook) replace the compiler's output for the functions and expressions that carry them ([TARGET-UNSAFE](Targets.md#unsafe-mode-target-unsafe)).
+`--unsafe` is the one flag that removes a guarantee instead of adding a restriction. It enables quarantined Tier V4 unverified raw [output hooks](Targets.md#output-hooks-target-hook) ([TARGET-UNSAFE](Targets.md#unsafe-mode-target-unsafe), [SOFT-IR-TIER-V4](SoftCodedIR.md#73-the-4-tier-proof-carrying-verification-ladder-soft-ir-ladder)).
 
-- It is off unless the flag is on the command. Nothing else turns it on.
-- `--unsafe` together with `--sandbox` is an error that names both flags. The granular flags still apply in unsafe mode.
-- Without the flag, hooks are not applied and the program compiles from its Osprey bodies, with one warning that counts them.
+- **Verified soft-coded emitters and verified lowering hooks do NOT require `--unsafe` ([SOFT-IR-SEC-SANDBOX](SoftCodedIR.md#83-security-and-supply-chain-rules-soft-ir-security)).** Because they run purely inside [EXPAND-SANDBOX](ExpansionEngine.md#sandbox-expand-sandbox) with zero ambient authority and must pass the Mandatory Output Verification Gate ([SOFT-IR-GATE-MANDATORY](SoftCodedIR.md#74-mandatory-gate-policy-soft-ir-gate-mandatory)) in Osprey's proof kernel, they are permitted in safe builds and under `--sandbox`.
+- `--unsafe` (and `--allow-unverified-target`) are off unless explicitly passed on the CLI. No environment variable, manifest key, target profile, source pragma or dependency package turns them on.
+- `--unsafe` (or `--allow-unverified-target`) together with `--sandbox` or `--verify-output=strict` is a hard compile error that names both flags. The granular flags still apply in unsafe mode.
+- Without `--unsafe`, `unsafe`-marked raw hooks are not applied and the program compiles from its Osprey bodies (or verified hooks), with one warning that counts the skipped raw hooks.
 

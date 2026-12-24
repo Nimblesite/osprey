@@ -2,11 +2,11 @@
 
 **Status: not started.** Stabilization mode bans new features; no implementation step below begins until the user lifts stabilization for this plan.
 
-Contracts: [spec 0056](../../specs/language/0056-Metaprogramming.md) (language), the [expansion engine](../../specs/compiler/ExpansionEngine.md) and [macro tooling](../../specs/tooling/MacroTooling.md), whose references cite the literature. Effect substitution chosen at compile time and implicit effects ([META-EFFECTS-PERF], [META-EFFECTS-LOCAL]) are delivered by [the algebraic-effects plan](../safety/algebraic-effects-and-structured-concurrency.md#local-and-implicit-effects), not here.
+Contracts: [spec 0056](../../specs/language/0056-Metaprogramming.md) (language), the [expansion engine](../../specs/compiler/ExpansionEngine.md), [Soft-Coded Output IR](../../specs/compiler/SoftCodedIR.md) (`[SOFT-IR]`, Level-1c backend emission and verified lowering hooks, delivered by [the soft-coded IR plan](../targets/soft-coded-ir-and-verified-emitters.md)), and [macro tooling](../../specs/tooling/MacroTooling.md), whose references cite the literature. Effect substitution chosen at compile time and implicit effects ([META-EFFECTS-PERF], [META-EFFECTS-LOCAL]) are delivered by [the algebraic-effects plan](../safety/algebraic-effects-and-structured-concurrency.md#local-and-implicit-effects), not here.
 
 ## Goal
 
-Top-tier compile-time metaprogramming, macros and templates in Osprey, delivered as several mechanisms above one kernel, so no single approach is the only one; proved by programs that use each mechanism under GC, ARC, ownership and wasm32, by diagnostics tested in the language server and the CLI, and by measured editor latency.
+Top-tier compile-time metaprogramming, macros and templates in Osprey, delivered as several mechanisms above one kernel (and extended through Level 1c to soft-coded multi-target output IR emission with mandatory formal verification in [the soft-coded IR plan](../targets/soft-coded-ir-and-verified-emitters.md)), so no single approach is the only one; proved by programs that use each mechanism under GC, ARC, ownership and wasm32, by diagnostics tested in the language server and the CLI, and by measured editor latency.
 
 Every step meets one of the [META-PRINCIPLES](../../specs/language/0056-Metaprogramming.md#design-principles-from-the-literature-meta-principles) or names the one it leaves open, is test-first, lands with its tests and expands existing corpus programs where it can.
 
@@ -21,8 +21,8 @@ Each is settled by a short, measured spike before the stage that depends on it, 
 
 ## Surface syntax
 
-- [ ] Fix the spelling of the four invocation shapes, the level-1 import, `static`, quote and splice in each flavor (Default, ML, Python, TypeScript), reusing `static` from the effect system; each flavor's choice parses with its fixed tree-sitter grammar and no expander [META-KERNEL-PARSE](../../specs/language/0056-Metaprogramming.md#kernel-meta-kernel). Check: grammar tests for every shape in every flavor, a token-tree test with unbalanced and layout-sensitive bodies, and `failscompilation/` programs for each malformed shape.
-- [ ] Fix the spelling of an output hook site and of `unsafe` with the shapes above, so the grammar has room for them; hooks themselves are built by [the targets plan](../targets/compile-targets-and-code-generation.md#unsafe-mode-and-output-hooks-target-hook-plan), not here [META-TARGET-HOOK](../../specs/language/0056-Metaprogramming.md#targets-meta-target).
+- [ ] Fix the spelling of the four invocation shapes, the level-1 import, `static`, quote and splice in each flavor (Default, ML, Python, TypeScript, Dart), reusing `static` from the effect system; each flavor's choice parses with its fixed tree-sitter grammar and no expander [META-KERNEL-PARSE](../../specs/language/0056-Metaprogramming.md#kernel-meta-kernel). Check: grammar tests for every shape in every flavor, a token-tree test with unbalanced and layout-sensitive bodies, and `failscompilation/` programs for each malformed shape.
+- [ ] Fix the spelling of verified Level-1c lowering hooks (`static hook ... for <target>` / `@lower(...)`, safe mode via `[SOFT-IR-HOOK]`) and of quarantined `unsafe` Tier V4 raw hooks with the shapes above, so every flavor's grammar has room for both; hook execution and mandatory output verification are delivered by [the soft-coded IR plan](../targets/soft-coded-ir-and-verified-emitters.md#phase-s3--scoped-lowering-hooks-typed-quasiquotes-and-verifiedfacts-plumbing) and [the targets plan](../targets/compile-targets-and-code-generation.md#unsafe-mode-and-output-hooks-target-hook-plan), not here [META-TARGET-HOOK](../../specs/language/0056-Metaprogramming.md#targets-meta-target).
 - [ ] One definition of "known at compile time" cited by both [META-STAGE-LEVEL] and `[STAGE]`, replacing any second wording.
 
 ## Stage A — Kernel and compile-time evaluation
@@ -56,6 +56,10 @@ Each is settled by a short, measured spike before the stage that depends on it, 
 - [ ] The engine arrangement decided above, carried out; a dmx expander and an Osprey expander pass one conformance suite [EXPAND-VERIFY].
 - [ ] [Math to code](../../specs/tooling/MathToCode.md) moved onto the provider path with its proof contract and oracle unchanged.
 
+## Stage E — Level-1c soft-coded output IR and verified multi-target emission
+
+Level-1c extends the exact same kernel, evaluator, worker protocol, cache and effect machinery (`Emit<T>` + `LowerReflect`) across the backend — turning the compiler into one unified multi-target comptime macro machine gated by mandatory kernel-checked output verification (`EmissionCertificate`). Full phased delivery (Phases S0–S7) and proof obligations (`PO.1`–`PO.7`) live in [the soft-coded IR and verified emitters plan](../targets/soft-coded-ir-and-verified-emitters.md) (`[SOFT-IR-PLAN]`) against [Soft-Coded Output IR](../../specs/compiler/SoftCodedIR.md) (`[SOFT-IR]`).
+
 ## Tooling
 
 Tooling lands with the stage that needs it, not after; this is the full set.
@@ -63,7 +67,7 @@ Tooling lands with the stage that needs it, not after; this is the full set.
 - [ ] One diagnostic renderer for CLI and editor, with blame by origin [LSP-MACRO-DIAG](../../specs/tooling/MacroTooling.md#diagnostics-lsp-macro-diag). Lands with Stage A.
 - [ ] The faulty-program corpus with exact diagnostics, checked through both [LSP-MACRO-VERIFICATION].
 - [ ] Navigation, rename, completion and highlighting inside arguments [LSP-MACRO-NAVIGATE]. Lands with Stage C.
-- [ ] Expansion view, stepper, `osprey expand` and `osprey expand --json` [LSP-MACRO-EXPAND]; add the commands to `make help`.
+- [ ] Expansion view, stepper, `osprey expand` and `osprey expand --json` [LSP-MACRO-EXPAND]; add the commands to `make help` (extended with `osprey expand --ir --target=<T>`, `CoreIR ↔ Target` diff view, and verification CodeLens in [the soft-coded IR plan](../targets/soft-coded-ir-and-verified-emitters.md#phase-s7--tooling-lsp-security-attack-suite-and-adversarial-mutation-gates)).
 - [ ] Editor services for embedded languages [LSP-MACRO-DSL].
 - [ ] Debug information, stack traces, coverage attribution and profiler grouping [LSP-MACRO-DEBUG].
 - [ ] Documentation of generated members [LSP-MACRO-DOCS].
@@ -77,7 +81,7 @@ Tooling lands with the stage that needs it, not after; this is the full set.
 
 ## Proof obligations
 
-Stated and checked with Osprey's proof kernel, with the executable definitions derived from the shipped source ([formula and proof contract](../../specs/tooling/MathToCode.md)); the works are cited in [spec 0056](../../specs/language/0056-Metaprogramming.md#references).
+Stated and checked with Osprey's proof kernel, with the executable definitions derived from the shipped source ([formula and proof contract](../../specs/tooling/MathToCode.md)); the works are cited in [spec 0056](../../specs/language/0056-Metaprogramming.md#references). Additional Level-1c soft-IR and multi-target verification obligations (`PO.1`–`PO.7`) live in [the soft-coded IR plan](../targets/soft-coded-ir-and-verified-emitters.md#proof-obligations-soft-ir-proof-obligations).
 
 - [ ] Scope-set resolution returns the unique binding whose scopes are the largest subset, or reports ambiguity; it is deterministic and independent of the order bindings were added [Flatt 2016].
 - [ ] Pattern-macro expansion preserves alpha-equivalence [Herman and Wand 2008; Adams 2015].
