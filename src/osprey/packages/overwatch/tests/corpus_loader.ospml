@@ -1,0 +1,115 @@
+// Materializes corpus files on demand from git history using corpus/manifest.json
+// so zero duplicated repository files are stored in the tree.
+
+namespace overwatch_tests
+
+module CorpusLoader
+    REPO_ROOT = "../../../../.."
+    MANIFEST_PATH = "../corpus/manifest.json"
+
+    (** Read a single file at `sha:repoPath` directly from git history. *)
+    export gitShow (sha, repoPath) =
+        match runArgv ("git", ["-C", REPO_ROOT, "show", "${sha}:${repoPath}"], "")
+            Error msg => Error(message = "git show failed: ${msg}")
+            Success h => readHandle (h, sha, repoPath)
+
+    readHandle (h, sha, repoPath) =
+        st = runStatus h ?: 1
+        out = match st == 0
+            true => runStdout h
+            false => Error(message = "git show ${sha}:${repoPath} exited ${st}")
+        _ = runFree h ?: 0
+        out
+
+    (** Materialize all `eval_files[sha]` entries from `corpus/manifest.json` into
+        a fresh temporary directory under `tempDir ()`, returning that directory path. *)
+    export materializeCommit (sha, label) =
+        nonce = random () ?: 0
+        outDir = "${tempDir ()}/overwatch-corpus-${label}-${nonce}"
+        rawRes = readFile MANIFEST_PATH
+        match rawRes
+            Error msg => Error(message = msg)
+            Success raw => materializeFromJson (raw, sha, outDir)
+
+    materializeFromJson (raw, sha, outDir) =
+        docRes = jsonDecode raw
+        match docRes
+            Error msg => Error(message = msg)
+            Success doc => materializeEntries (doc, sha, outDir)
+
+    materializeEntries (doc, sha, outDir) =
+        evalMap = jsonField doc "eval_files" ?: JsonNull
+        node = jsonField evalMap sha ?: JsonNull
+        match node
+            JsonArray entries => writeEntries (entries, sha, outDir)
+            _ => Error(message = "eval_files.${sha} is not an array")
+
+    writeEntries (entries, sha, outDir) =
+        res = foldList (entries, Success(value = 0), \(acc, item) => writeOne (acc, sha, outDir, item))
+        match res
+            Success _ => Success(value = outDir)
+            Error msg => Error(message = msg)
+
+    writeOne (acc, sha, outDir, item) = match acc
+        Error msg => Error(message = msg)
+        Success n =>
+            repoPath = jsonText (jsonField item "repo_path" ?: JsonNull) ?: ""
+            evalPath = jsonText (jsonField item "eval_path" ?: JsonNull) ?: ""
+            writeGitFile (sha, repoPath, "${outDir}/${evalPath}", n)
+
+    writeGitFile (sha, repoPath, dest, n) =
+        showRes = gitShow (sha, repoPath)
+        match showRes
+            Error msg => Error(message = msg)
+            Success content =>
+                parent = parentDir dest
+                _ = ensureDir parent
+                finishWrite (dest, content, n)
+
+    ensureDir parent = match isEmpty parent
+        true => 0
+        false =>
+            _ = makeDirChain parent
+            0
+
+    makeDirChain dir =
+        parts = split (dir, "/") ?: []
+        init = match startsWith (dir, "/")
+            true => "/"
+            false => ""
+        _ = foldList (parts, init, \(acc, seg) => stepMkdir (acc, seg))
+        0
+
+    stepMkdir (acc, seg) = match isEmpty seg
+        true => acc
+        false =>
+            next = match isEmpty acc || acc == "/"
+                true => "${acc}${seg}"
+                false => "${acc}/${seg}"
+            _ = makeDir next ?: 0
+            next
+
+    finishWrite (dest, content, n) =
+        wrRes = writeFile (dest, content)
+        match wrRes
+            Error msg => Error(message = msg)
+            Success _ => Success(value = satAdd (n, 1))
+
+    parentDir p =
+        parts = split (p, "/") ?: []
+        n = listLength parts
+        match n <= 1
+            true => ""
+            false => join (listTake (parts, satSub (n, 1)), "/")
+
+    (** Remove a materialized temporary corpus directory recursively. *)
+    export cleanupDir dir = match isEmpty dir
+        true => 0
+        false => runRm dir
+
+    runRm dir = match runArgv ("rm", ["-rf", dir], "")
+        Error _ => 0
+        Success h =>
+            _ = runStatus h ?: 0
+            _ = runFree h ?: 0
+            0

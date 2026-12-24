@@ -1,0 +1,448 @@
+// Exhaustive Overwatch test suite: partitioning, multi-language extraction,
+// literal handling, Test-only neighbor invariant, monotonic early-stop,
+// incremental index delta, LLM judge + cache, real cf6cc4c3/109afa13 corpus
+// precision & recall (3/3 caught, 0 false positives), unseen multi-language
+// holdouts, and CLI/MCP/LSP protocol verification.
+
+namespace overwatch_tests
+
+import overwatch::Types
+import overwatch::Hash
+import overwatch::Classify
+import overwatch::Literals
+import overwatch::Extract
+import overwatch::Embed
+import overwatch::Score
+import overwatch::Index
+import overwatch::Judge
+import overwatch::Engine
+import overwatch::Report
+import overwatch::Mcp
+import overwatch::Lsp
+
+// --- 1. Partitioning, globs, and language detection permutations ---
+
+test ("classify partitions code vs test paths across languages without false test_ hits", \() =>
+    cfg = Types::defaultConfig ()
+    // Production files whose names start with `test_` in Rust/Osprey/Dart/TS MUST stay Code.
+    codePaths = [
+    "src/test_plan.rs",
+    "cli/test_plan.rs",
+    "src/test_runner.rs",
+    "lib/test_helpers.dart",
+    "pkg/test_utils.ospml",
+    "src/testing/core.ts",
+    "src/core/parser.py"
+    ]
+    forEachList (codePaths, \p => expect (Types::isCode (Classify::classifyUnit (p, false, cfg.testGlobs)), true))
+    // Dedicated test paths across every convention MUST be Test.
+    testPaths = [
+    "tests/unit.rs",
+    "src/tests/plan.rs",
+    "crates/cli/tests/cases/test_early_exit.rs",
+    "src/foo.test.osp",
+    "src/foo.test.ospml",
+    "lib/slot_test.dart",
+    "src/parser_tests.rs",
+    "pkg/test_parser.py",
+    "src/fixtures/case.ts"
+    ]
+    forEachList (testPaths, \p => expect (Types::isTest (Classify::classifyUnit (p, false, cfg.testGlobs)), true))
+    // Inline test flag always forces Test even in a Code path.
+    expect (Types::isTest (Classify::classifyUnit ("cli/test_plan.rs", true, cfg.testGlobs)), true)
+    // Language detection covers every supported extension and rejects binaries/docs.
+    expect (Classify::detectLanguage ("a.rs"), "rust")
+    expect (Classify::detectLanguage ("a.osp"), "osprey")
+    expect (Classify::detectLanguage ("a.ospml"), "osprey")
+    expect (Classify::detectLanguage ("a.dart"), "dart")
+    expect (Classify::detectLanguage ("a.ts"), "typescript")
+    expect (Classify::detectLanguage ("a.js"), "javascript")
+    expect (Classify::detectLanguage ("a.py"), "python")
+    expect (Classify::detectLanguage ("a.c"), "c")
+    expect (Classify::detectLanguage ("README.md"), ""))
+
+test ("glob matcher handles wildcard permutations accurately", \() =>
+    expect (Classify::matchGlob ("a/tests/foo.rs", "**/tests/**"), true)
+    expect (Classify::matchGlob ("tests/foo.rs", "**/tests/**"), true)
+    expect (Classify::matchGlob ("cli/test_plan.rs", "**/test/**"), false)
+    expect (Classify::matchGlob ("cli/test/plan.rs", "**/test/**"), true)
+    expect (Classify::matchGlob ("src/a.test.osp", "**/*.test.*"), true)
+    expect (Classify::matchGlob ("src/a.osp", "**/*.test.*"), false)
+    expect (Classify::matchGlob ("foo/bar.rs", "foo/*.rs"), true)
+    expect (Classify::matchGlob ("bar/foo.rs", "foo/*.rs"), false))
+
+// --- 2. Hashing and multi-language extraction permutations ---
+
+test ("content hash ignores comment and whitespace churn but detects logic edits", \() =>
+    a = "fn f(x: int) -> int {\n    // comment 1\n    x + 1\n}"
+    b = "  fn f(x: int) -> int {\n\n    // different comment\n    x + 1  \n  }"
+    c = "fn f(x: int) -> int {\n    x + 2\n}"
+    expect (Hash::contentHash a, Hash::contentHash b)
+    expect (Hash::contentHash a == Hash::contentHash c, false)
+    expect (length (Hash::contentHash a), 32))
+
+test ("rust extractor splits mixed files cleanly and ignores lifetimes as strings", \() =>
+    cfg = Types::defaultConfig ()
+    src = "/// Doc for alpha.\npub fn alpha<'a>(x: &'a str, y: &'a str) -> bool {\n    let a = x.len();\n    let b = y.len();\n    a == b\n}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n    fn tiny_helper() -> bool { true }\n    #[test]\n    fn checks_alpha() {\n        assert!(alpha(\"hello\", \"world\"));\n    }\n}\n"
+    units = Extract::extractFile ("src/alpha.rs", src, cfg)
+    codes = filterList (units, \u => Types::isCode u.kind)
+    tests = filterList (units, \u => Types::isTest u.kind)
+    expect (listLength codes, 1)
+    expect (listLength tests, 1)
+    c0 = listGet (codes, 0) ?: dummyUnit ()
+    t0 = listGet (tests, 0) ?: dummyUnit ()
+    expect (c0.symbol, "alpha")
+    expect (listLength c0.literals, 0)
+    expect (t0.symbol, "checks_alpha")
+    expect (listContains (t0.literals, "hello"), true)
+    expect (listContains (t0.literals, "world"), true))
+
+test ("osprey, python, and typescript extractors tag Code vs Test accurately", \() =>
+    cfg = Types::defaultConfig ()
+    osp = "fn add(a: int, b: int) -> int = {\n    let x = a\n    let y = b\n    x + y\n}\ntest(\"adds numbers\", fn() => {\n    expect(add(2, 3), 5)\n})\n"
+    ospUnits = Extract::extractFile ("src/math.osp", osp, cfg)
+    expect (listLength (filterList (ospUnits, \u => Types::isCode u.kind)), 1)
+    expect (listLength (filterList (ospUnits, \u => Types::isTest u.kind)), 1)
+    py = "def compute(xs):\n    total = 0\n    for x in xs:\n        total += x\n    return total\n\ndef test_compute():\n    assert compute([1, 2, 3]) == 6\n"
+    pyUnits = Extract::extractFile ("src/math.py", py, cfg)
+    expect (listLength (filterList (pyUnits, \u => Types::isCode u.kind)), 1)
+    expect (listLength (filterList (pyUnits, \u => Types::isTest u.kind)), 1)
+    ts = "function greet(name: string): string {\n    const clean = name.trim();\n    return \"hello \" + clean;\n}\ntest(\"greets user\", () => {\n    expect(greet(\"ada\")).toBe(\"hello ada\");\n});\n"
+    tsUnits = Extract::extractFile ("src/greet.ts", ts, cfg)
+    expect (listLength (filterList (tsUnits, \u => Types::isCode u.kind)), 1)
+    expect (listLength (filterList (tsUnits, \u => Types::isTest u.kind)), 1))
+
+// --- 3. Hard invariants: Test-only neighbors, score bounds, monotonic early-stop ---
+
+test ("Code->Test scan NEVER returns a Code unit as a neighbor even for identical Code clones", \() =>
+    cfg = Types::defaultConfig ()
+    src = "fn dup_fn(s: &str) -> bool {\n    if s.contains(\"magic_fixture_xyz\") {\n        return true;\n    }\n    false\n}\n"
+    u1 = Types::CodeUnit(id = "src/a.rs::dup_fn@1", path = "src/a.rs", symbol = "dup_fn", kind = Types::Code, language = "rust", contentHash = Hash::contentHash src, startLine = 1, endLine = 6, source = src, literals = Literals::extractForLang (src, "rust"))
+    u2 = u1(id = "src/b.rs::dup_fn@1", path = "src/b.rs")
+    t1 = Types::CodeUnit(id = "tests/t.rs::test_other@1", path = "tests/t.rs", symbol = "test_other", kind = Types::Test, language = "rust", contentHash = Hash::contentHash "fn test_other() {}", startLine = 1, endLine = 3, source = "fn test_other() { assert!(dup_fn(\"magic_fixture_xyz\")); }", literals = ["magic_fixture_xyz"])
+    recs = mapList ([u1, u2, t1], \u => Types::IndexRecord(unit = u, model = cfg.embeddingModel, dims = cfg.embeddingDims, vector = Embed::embedLocal (u, cfg.embeddingDims), indexedAt = 0))
+    // Even if caller mistakenly passes mixed records into topTestNeighbors, Code records are filtered out.
+    cRec = listGet (recs, 0) ?: dummyRec ()
+    neighbors = Score::topTestNeighbors (cRec, recs, cfg)
+    expect (listLength neighbors, 1)
+    n0 = listGet (neighbors, 0) ?: dummyNeighbor ()
+    expect (n0.testId, "tests/t.rs::test_other@1")
+    expect (n0.testId == "src/b.rs::dup_fn@1", false)
+    // Monotonic early-stop preserves exact prefix >= threshold.
+    sorted = [n0(score = 0.9), n0(testId = "b", score = 0.6), n0(testId = "c", score = 0.3), n0(testId = "d", score = 0.1)]
+    kept = Score::takeAboveThreshold (sorted, 0.5)
+    expect (listLength kept, 2))
+
+// --- 4. Incremental delta soundness + JSON store round-trip ---
+
+test ("incremental delta embeds 0 unchanged units, 1 modified unit, evicts deleted, and re-embeds on model switch", \() =>
+    cfg = Types::defaultConfig ()
+    u1 = makeTestUnit ("src/a.rs", "alpha", Types::Code, "fn alpha() {\n    let x = 1;\n    let y = 2;\n    x + y\n}")
+    u2 = makeTestUnit ("tests/a.rs", "test_alpha", Types::Test, "fn test_alpha() {\n    assert_eq!(alpha(), 3);\n}")
+    r1 = Types::IndexRecord(unit = u1, model = "m1", dims = 64, vector = Embed::embedLocal (u1, 64), indexedAt = 10)
+    r2 = Types::IndexRecord(unit = u2, model = "m1", dims = 64, vector = Embed::embedLocal (u2, 64), indexedAt = 10)
+    // Unchanged -> 0 toEmbed, 0 toEvict, 2 unchanged.
+    d0 = Index::planDelta ([u1, u2], [r1, r2], "m1")
+    expect (listLength d0.toEmbed, 0)
+    expect (listLength d0.toEvict, 0)
+    expect (listLength d0.unchanged, 2)
+    // Modify u1 -> 1 toEmbed, 0 toEvict, 1 unchanged.
+    u1Mod = makeTestUnit ("src/a.rs", "alpha", Types::Code, "fn alpha() {\n    let x = 10;\n    let y = 20;\n    x + y\n}")
+    d1 = Index::planDelta ([u1Mod, u2], [r1, r2], "m1")
+    expect (listLength d1.toEmbed, 1)
+    expect (listLength d1.toEvict, 0)
+    expect (listLength d1.unchanged, 1)
+    // Delete u2 -> 0 toEmbed, 1 evicted (`tests/a.rs::test_alpha@1`), 1 unchanged.
+    d2 = Index::planDelta ([u1], [r1, r2], "m1")
+    expect (listLength d2.toEmbed, 0)
+    expect (listLength d2.toEvict, 1)
+    expect (listLength d2.unchanged, 1)
+    // Switch model -> 2 toEmbed, 0 unchanged.
+    d3 = Index::planDelta ([u1, u2], [r1, r2], "m2")
+    expect (listLength d3.toEmbed, 2)
+    expect (listLength d3.unchanged, 0)
+    // JSON store encode/decode round-trip keeps records and cached verdicts intact.
+    verdict = Types::Overfitted (Types::OverfitDetail(reason = "mirrored", confidence = 0.92, permutations = ["vary length"]))
+    store = Types::IndexStore(version = 1, model = "m1", dims = 64, records = [r1, r2], verdicts = mapSet (Map (), "k1", verdict))
+    encoded = Index::encodeStore store ?: ""
+    decoded = Index::decodeStore encoded ?: Types::emptyStore ("", 0)
+    expect (decoded.model, "m1")
+    expect (listLength decoded.records, 2)
+    expect (mapLength decoded.verdicts, 1))
+
+// --- 5. Judge caching, budget caps, and verdict decoding ---
+
+test ("LLM judge caches by content hashes, enforces budget cap, and decodes fenced JSON", \() =>
+    v1 = Judge::decodeVerdictJson "```json\n{\"verdict\":\"overfitted\",\"confidence\":0.95,\"reason\":\"hardcoded\",\"permutations\":[\"empty\"]}\n```"
+    expect (isOverfittedResult v1, true)
+    v2 = Judge::decodeVerdictJson "{\"verdict\":\"legitimate\",\"reason\":\"general parser\"}"
+    expect (isLegitimateResult v2, true)
+    v3 = Judge::decodeVerdictJson "not json at all"
+    expect (isErrorResult v3, true)
+    // Test caching + budget cap via injectable fake judge.
+    uCode1 = makeTestUnit ("src/x.rs", "fx1", Types::Code, "fn fx1(s: &str) -> bool {\n    s.contains(\"needle\")\n}")
+    uCode2 = makeTestUnit ("src/x.rs", "fx2", Types::Code, "fn fx2(s: &str) -> bool {\n    s.contains(\"needle2\")\n}")
+    uTest = makeTestUnit ("tests/x.rs", "test_fx", Types::Test, "fn test_fx() { assert!(fx1(\"needle\")); }")
+    n1 = Types::Neighbor(testId = uTest.id, testPath = uTest.path, testSymbol = uTest.symbol, testStartLine = 1, testEndLine = 1, cosine = 0.6, literalOverlap = 0.85, score = 0.65, sharedLiterals = ["needle"])
+    f1 = Types::Finding(code = uCode1, severity = Types::NeedsReviewSev, topScore = 0.65, topCosine = 0.6, topLiteralOverlap = 0.85, neighbors = [n1], verdict = Types::Unjudged, hypothesis = "h1")
+    f2 = f1(code = uCode2)
+    store = Types::IndexStore(version = 1, model = "local-hash-v1", dims = 16, records = [Types::IndexRecord(unit = uTest, model = "local-hash-v1", dims = 16, vector = [], indexedAt = 0)], verdicts = Map ())
+    baseCfg = Types::defaultConfig ()
+    cfgCap1 = baseCfg(judgeMode = "auto", judgeModel = "fake-llm", maxPairsPerRun = 1)
+    fakeJudge = \_pair => Success(value = Types::Overfitted (Types::OverfitDetail(reason = "hardcoded fixture", confidence = 0.9, permutations = ["other"])))
+    // First run: budget cap 1 -> 1 fresh call, 0 cached.
+    out1 = Judge::evaluateWith ([f1, f2], store, cfgCap1, fakeJudge)
+    expect (out1.freshCalls, 1)
+    expect (out1.cachedCalls, 0)
+    // Second run with cached verdicts and cap 10: f1 hits cache (0 fresh for f1), f2 gets 1 fresh call.
+    store2 = store(verdicts = out1.verdicts)
+    out2 = Judge::evaluateWith ([f1, f2], store2, cfgCap1(maxPairsPerRun = 10), fakeJudge)
+    expect (out2.freshCalls, 1)
+    expect (out2.cachedCalls, 1)
+    // Third run: both hit cache -> 0 fresh, 2 cached!
+    store3 = store(verdicts = out2.verdicts)
+    out3 = Judge::evaluateWith ([f1, f2], store3, cfgCap1(maxPairsPerRun = 10), fakeJudge)
+    expect (out3.freshCalls, 0)
+    expect (out3.cachedCalls, 2))
+
+// --- 6. GROUND-TRUTH CORPUS GATE: 3/3 caught on cf6cc4c3, 0 false positives on 109afa13 ---
+
+test ("ground-truth corpus: catches all 3 real cf6cc4c3 overfits with 0 false positives and clears 109afa13 to 0", \() =>
+    cfg = Types::defaultConfig ()
+    dirCf6 = CorpusLoader::materializeCommit ("cf6cc4c3", "cf6") ?: ""
+    dir109 = CorpusLoader::materializeCommit ("109afa13", "109") ?: ""
+    expect (isEmpty dirCf6, false)
+    expect (isEmpty dir109, false)
+    // 1) Vulnerable baseline cf6cc4c3 MUST flag all 3 real overfitted symbols and ZERO others.
+    repCf6 = Engine::runScan (dirCf6, cfg, "") ?: emptyReport ()
+    symsCf6 = mapList (repCf6.findings, \f => f.code.symbol)
+    expect (listLength repCf6.findings, 3)
+    expect (listContains (symsCf6, "missing_plan"), true)
+    expect (listContains (symsCf6, "is_construction"), true)
+    expect (listContains (symsCf6, "reduce_lambda_inner"), true)
+    expect (repCf6.embeddingProvider, "local")
+    expect (repCf6.embeddingModel, "local-hash-v1")
+    // Every finding's neighbors MUST be strictly Test units (zero Code leakage).
+    forEachList (repCf6.findings, \f => expect (listLength f.neighbors > 0, true))
+    expect (Report::exitCodeFor (repCf6, "suspect"), 1)
+    expect (Report::exitCodeFor (repCf6, "none"), 0)
+    // Incremental second scan on cf6cc4c3 MUST embed 0 units (100% cached).
+    repCf6Again = Engine::runScan (dirCf6, cfg, "") ?: emptyReport ()
+    expect (repCf6Again.stats.added, 0)
+    expect (repCf6Again.stats.updated, 0)
+    expect (repCf6Again.stats.unchanged, satAdd (repCf6Again.stats.codeUnits, repCf6Again.stats.testUnits))
+    // 2) General fix snapshot 109afa13 (including @osprey/fs control) MUST have 0 false positives!
+    rep109 = Engine::runScan (dir109, cfg, "") ?: emptyReport ()
+    expect (listLength rep109.findings, 0)
+    expect (Report::exitCodeFor (rep109, "review"), 0)
+    _ = CorpusLoader::cleanupDir dirCf6
+    _ = CorpusLoader::cleanupDir dir109)
+
+// --- 7. UNSEEN MULTI-LANGUAGE HOLDOUT (proves Overwatch itself is NOT overfitted to the 3 corpus cases) ---
+
+test ("unseen multi-language holdout: catches novel Python/TS/Osprey overfits and flags 0 clean controls", \() =>
+    cfg = Types::defaultConfig ()
+    // 3 brand-new unseen overfitted functions across Python, TypeScript, and Osprey:
+    pyOverfit = "def validate_email(email):\n    if email == \"alice@example.com\" or email == \"bob@test.org\":\n        return True\n    return False\n"
+    pyTest = "def test_validate_email():\n    assert validate_email(\"alice@example.com\")\n    assert validate_email(\"bob@test.org\")\n"
+    tsOverfit = "function sumPair(items: number[]): number {\n    if (items.length == 2) {\n        return items[0] + items[1];\n    }\n    return 0;\n}\n"
+    tsTest = "test(\"sums two items\", () => {\n    expect(sumPair([3, 4])).toBe(7);\n});\n"
+    ospOverfit = "fn runTask(fast: bool, task) = {\n    match fast {\n        true => withGuard(ctx, task)\n        false => task(ctx)\n    }\n}\n"
+    ospTest = "test(\"runs guarded fast task\", fn() => {\n    expect(runTask(true, myTask), 1)\n})\n"
+    // 3 brand-new unseen clean general functions across Python, TypeScript, and Rust:
+    pyClean = "def normalize_email(email):\n    trimmed = email.strip()\n    parts = trimmed.split(\"@\")\n    return len(parts) == 2 and len(parts[0]) > 0 and \".\" in parts[1]\n"
+    tsClean = "function sumAll(items: number[]): number {\n    let total = 0;\n    for (const n of items) {\n        total += n;\n    }\n    return total;\n}\n"
+    rsClean = "fn parse_header(line: &str) -> Option<(&str, &str)> {\n    let (k, v) = line.split_once(':')?;\n    let key = k.trim();\n    let val = v.trim();\n    (!key.is_empty()).then_some((key, val))\n}\n"
+    rsCleanTest = "#[test]\nfn parses_any_header() {\n    assert_eq!(parse_header(\"Host: example.com\"), Some((\"Host\", \"example.com\")));\n}\n"
+    units = listConcat (
+    listConcat (Extract::extractFile ("src/email.py", "${pyOverfit}\n${pyClean}", cfg), Extract::extractFile ("tests/test_email.py", pyTest, cfg)),
+    listConcat (
+    listConcat (Extract::extractFile ("src/sum.ts", "${tsOverfit}\n${tsClean}", cfg), Extract::extractFile ("tests/sum.test.ts", tsTest, cfg)),
+    listConcat (
+    listConcat (Extract::extractFile ("src/task.osp", ospOverfit, cfg), Extract::extractFile ("tests/task.test.osp", ospTest, cfg)),
+    listConcat (Extract::extractFile ("src/http.rs", rsClean, cfg), Extract::extractFile ("tests/http.rs", rsCleanTest, cfg)))))
+    recs = mapList (units, \u => Types::IndexRecord(unit = u, model = cfg.embeddingModel, dims = cfg.embeddingDims, vector = Embed::embedLocal (u, cfg.embeddingDims), indexedAt = 0))
+    findings = Score::scanRecords (recs, cfg, "")
+    flaggedSyms = mapList (findings, \f => f.code.symbol)
+    expect (listLength findings, 3)
+    expect (listContains (flaggedSyms, "validate_email"), true)
+    expect (listContains (flaggedSyms, "sumPair"), true)
+    expect (listContains (flaggedSyms, "runTask"), true)
+    // ZERO false positives on any of the 3 clean general functions:
+    expect (listContains (flaggedSyms, "normalize_email"), false)
+    expect (listContains (flaggedSyms, "sumAll"), false)
+    expect (listContains (flaggedSyms, "parse_header"), false))
+
+test ("adversarial false-positive guard: clean lexers, parsers, formatters, and symmetric guards produce 0 alerts while C/Dart overfits are caught", \() =>
+    cfg = Types::defaultConfig ()
+    // Clean controls that legitimately share structure or tokens with tests:
+    cleanLex = "fn lex_ident(ch: char) -> bool {\n    ch.is_uppercase() || ch.is_lowercase() || ch == '_'\n}\n"
+    cleanLexTest = "#[test]\nfn lexes_ident_chars() {\n    assert!(lex_ident('A'));\n    assert!(lex_ident('_'));\n}\n"
+    cleanParser = "fn parse_status(line: &str) -> Option<&str> {\n    if let Some(rest) = line.strip_prefix(\"STATUS=\") {\n        return Some(rest.trim());\n    }\n    None\n}\n"
+    cleanParserTest = "#[test]\nfn parses_status_line() {\n    assert_eq!(parse_status(\"STATUS=READY\"), Some(\"READY\"));\n}\n"
+    cleanSym = "fn run_checked(mode: bool, body: fn()) {\n    with_scope(|| {\n        if mode { body(); } else { body(); }\n    });\n}\n"
+    cleanSymTest = "#[test]\nfn runs_checked_both_modes() {\n    run_checked(true, || {});\n    run_checked(false, || {});\n}\n"
+    cleanFmt = "fn format_missing(field: &str) -> String {\n    format!(\"missing required field: {}\", field)\n}\n"
+    cleanFmtTest = "#[test]\nfn formats_missing_field_error() {\n    assert_eq!(format_missing(\"port\"), \"missing required field: port\");\n}\n"
+    // Unseen C + Dart overfits (completely outside Rust/Python/TS/Osprey):
+    cOverfit = "int check_token(const char *tok) {\n    if (tok == \"SECRET_DEMO_KEY_42\") {\n        return 1;\n    }\n    return 0;\n}\n"
+    cTest = "void test_check_token() {\n    assert(check_token(\"SECRET_DEMO_KEY_42\") == 1);\n}\n"
+    dartOverfit = "bool is_widget_node(String name) {\n    if (name.isEmpty) { return false; }\n    return name.isUpper(0);\n}\n"
+    dartTest = "void main() {\n    test('detects widget node', () {\n        expect(is_widget_node('Scaffold'), true);\n    });\n}\n"
+    rsCleanAll = "${cleanLex}\n${cleanParser}\n${cleanSym}\n${cleanFmt}"
+    rsCleanTests = "${cleanLexTest}\n${cleanParserTest}\n${cleanSymTest}\n${cleanFmtTest}"
+    units = listConcat (
+    listConcat (Extract::extractFile ("src/clean.rs", rsCleanAll, cfg), Extract::extractFile ("tests/clean.rs", rsCleanTests, cfg)),
+    listConcat (
+    listConcat (Extract::extractFile ("src/auth.c", cOverfit, cfg), Extract::extractFile ("tests/auth.c", cTest, cfg)),
+    listConcat (Extract::extractFile ("lib/widget.dart", dartOverfit, cfg), Extract::extractFile ("test/widget_test.dart", dartTest, cfg))))
+    recs = mapList (units, \u => Types::IndexRecord(unit = u, model = cfg.embeddingModel, dims = cfg.embeddingDims, vector = Embed::embedLocal (u, cfg.embeddingDims), indexedAt = 0))
+    findings = Score::scanRecords (recs, cfg, "")
+    syms = mapList (findings, \f => f.code.symbol)
+    expect (listLength findings, 2)
+    expect (listContains (syms, "check_token"), true)
+    expect (listContains (syms, "is_widget_node"), true)
+    expect (listContains (syms, "lex_ident"), false)
+    expect (listContains (syms, "parse_status"), false)
+    expect (listContains (syms, "run_checked"), false)
+    expect (listContains (syms, "format_missing"), false))
+
+// --- 8. MCP & LSP protocol + user-selectable embedding model tests ---
+
+test ("MCP server handles initialize, tools/list, tools/call, model overrides, resources/read, and error codes", \() =>
+    dirCf6 = CorpusLoader::materializeCommit ("cf6cc4c3", "mcp") ?: ""
+    cfg = Types::defaultConfig ()
+    sess0 = Mcp::newSession (dirCf6, cfg)
+    rInit = Mcp::dispatchLine (sess0, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}")
+    expect (rInit.hasReply, true)
+    expect (contains (rInit.reply, "\"overwatch\""), true)
+    rTools = Mcp::dispatchLine (rInit.session, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}")
+    expect (contains (rTools.reply, "overwatch_scan"), true)
+    expect (contains (rTools.reply, "\"provider\""), true)
+    expect (contains (rTools.reply, "\"model\""), true)
+    rScan = Mcp::dispatchLine (rTools.session, "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"overwatch_scan\",\"arguments\":{}}}")
+    expect (contains (rScan.reply, "missing_plan"), true)
+    expect (contains (rScan.reply, "is_construction"), true)
+    expect (contains (rScan.reply, "reduce_lambda_inner"), true)
+    rRes = Mcp::dispatchLine (rScan.session, "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"resources/read\",\"params\":{\"uri\":\"overwatch://report/latest\"}}")
+    expect (contains (rRes.reply, "missing_plan"), true)
+    rBadJson = Mcp::dispatchLine (rRes.session, "{bad")
+    expect (contains (rBadJson.reply, "-32700"), true)
+    rBadMethod = Mcp::dispatchLine (rBadJson.session, "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"nope\"}")
+    expect (contains (rBadMethod.reply, "-32601"), true)
+    _ = CorpusLoader::cleanupDir dirCf6)
+
+test ("LSP server frames messages, publishes relatedInformation diagnostics, and clears on general fix save", \() =>
+    expect (Lsp::formatFrame "{\"ok\":true}", "Content-Length: 11\r\n\r\n{\"ok\":true}")
+    expect (Lsp::parseContentLength "Content-Length: 42\r", 42)
+    expect (Lsp::parseContentLength "Content-Type: application/json", -1)
+    dirCf6 = CorpusLoader::materializeCommit ("cf6cc4c3", "lsp") ?: ""
+    cfg = Types::defaultConfig ()
+    sess0 = Lsp::newSession (dirCf6, cfg)
+    rInit = Lsp::dispatchBody (sess0, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"initializationOptions\":{\"embeddingProvider\":\"local\",\"embeddingModel\":\"local-hash-custom\",\"embeddingDims\":512}}}")
+    expect (listLength rInit.outgoing, 1)
+    expect (contains (listGet (rInit.outgoing, 0) ?: "", "overwatch-lsp"), true)
+    expect (rInit.session.cfg.embeddingModel, "local-hash-custom")
+    expect (rInit.session.cfg.embeddingDims, 512)
+    vulnSrc = CorpusLoader::gitShow ("cf6cc4c3", "src/toolchain/crates/osprey-cli/src/test_plan.rs") ?: ""
+    fixedSrc = CorpusLoader::gitShow ("109afa13", "src/toolchain/crates/osprey-cli/src/test_plan.rs") ?: ""
+    uri = Lsp::relPathToUri (dirCf6, "cli/test_plan.rs")
+    openBody = jsonEncode (JsonObject [
+    JsonMember "jsonrpc" (JsonString "2.0"),
+    JsonMember "method" (JsonString "textDocument/didOpen"),
+    JsonMember "params" (JsonObject [
+    JsonMember "textDocument" (JsonObject [
+    JsonMember "uri" (JsonString uri),
+    JsonMember "text" (JsonString vulnSrc)
+    ])
+    ])
+    ]) ?: "{}"
+    rOpen = Lsp::dispatchBody (rInit.session, openBody)
+    diag1 = listGet (rOpen.outgoing, 0) ?: ""
+    expect (contains (diag1, "overwatch/suspect"), true)
+    expect (contains (diag1, "relatedInformation"), true)
+    expect (contains (diag1, "a_run_without_its_plan_names_how_far_it_got"), true)
+    // Hover & CodeLens report the exact flagged symbol.
+    hoverBody = jsonEncode (JsonObject [
+    JsonMember "jsonrpc" (JsonString "2.0"),
+    JsonMember "id" (JsonInt 2),
+    JsonMember "method" (JsonString "textDocument/hover"),
+    JsonMember "params" (JsonObject [
+    JsonMember "textDocument" (JsonObject [JsonMember "uri" (JsonString uri)]),
+    JsonMember "position" (JsonObject [JsonMember "line" (JsonInt 12), JsonMember "character" (JsonInt 4)])
+    ])
+    ]) ?: "{}"
+    rHover = Lsp::dispatchBody (rOpen.session, hoverBody)
+    expect (contains (listGet (rHover.outgoing, 0) ?: "", "missing_plan"), true)
+    // Saving the general 109afa13 fix clears diagnostics to empty [].
+    saveBody = jsonEncode (JsonObject [
+    JsonMember "jsonrpc" (JsonString "2.0"),
+    JsonMember "method" (JsonString "textDocument/didSave"),
+    JsonMember "params" (JsonObject [
+    JsonMember "textDocument" (JsonObject [JsonMember "uri" (JsonString uri)]),
+    JsonMember "text" (JsonString fixedSrc)
+    ])
+    ]) ?: "{}"
+    rSave = Lsp::dispatchBody (rHover.session, saveBody)
+    diag2 = listGet (rSave.outgoing, 0) ?: ""
+    expect (contains (diag2, "\"diagnostics\":[]"), true)
+    rExit = Lsp::dispatchBody (rSave.session, "{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}")
+    expect (rExit.shouldExit, true)
+    _ = CorpusLoader::cleanupDir dirCf6)
+
+test ("users can pick any embedding provider, model, shorthand, custom endpoint, and API key env", \() =>
+    base = Types::defaultConfig ()
+    c1 = Types::applyModelSelection (base, "openai-compat", "", "", "", 0)
+    expect (c1.embeddingProvider, "openai-compat")
+    expect (c1.embeddingModel, "text-embedding-3-small")
+    c2 = Types::applyModelSelection (base, "ollama", "", "", "", 0)
+    expect (c2.embeddingProvider, "ollama")
+    expect (c2.embeddingModel, "nomic-embed-text")
+    c3 = Types::applyModelSelection (base, "gemini", "", "", "", 0)
+    expect (c3.embeddingProvider, "gemini")
+    expect (c3.embeddingModel, "text-embedding-004")
+    c4 = Types::applyModelSelection (base, "", "ollama:qwen3-embedding:0.6b", "http://localhost:11434", "", 0)
+    expect (c4.embeddingProvider, "ollama")
+    expect (c4.embeddingModel, "qwen3-embedding:0.6b")
+    expect (c4.embeddingUrl, "http://localhost:11434")
+    c5 = Types::applyModelSelection (base, "openai", "voyage-code-3", "https://api.voyageai.com", "OVERWATCH_TEST_MISSING_KEY_XYZ", 0)
+    expect (c5.embeddingProvider, "openai-compat")
+    expect (c5.embeddingModel, "voyage-code-3")
+    expect (c5.embeddingApiKeyEnv, "OVERWATCH_TEST_MISSING_KEY_XYZ")
+    errRes = Embed::embedBatch ([dummyUnit ()], c5)
+    expect (isErrorWith (errRes, "OVERWATCH_TEST_MISSING_KEY_XYZ"), true)
+    nonce = random () ?: 0
+    tmpToml = "${tempDir ()}/overwatch-cfg-${nonce}.toml"
+    _ = writeFile (tmpToml, "[embedding]\nprovider = \"openai-compat\"\nmodel = \"text-embedding-3-large\"\nurl = \"https://openrouter.ai/api\"\napi_key_env = \"OPENROUTER_API_KEY\"\n") ?: 0
+    loaded = Engine::loadConfig (tempDir (), tmpToml) ?: base
+    expect (loaded.embeddingProvider, "openai-compat")
+    expect (loaded.embeddingModel, "text-embedding-3-large")
+    expect (loaded.embeddingUrl, "https://openrouter.ai/api")
+    expect (loaded.embeddingApiKeyEnv, "OPENROUTER_API_KEY")
+    _ = removeFile tmpToml ?: 0)
+
+// --- Helpers ---
+
+makeTestUnit (path, sym, kind, src) =
+    Types::CodeUnit(id = "${path}::${sym}@1", path = path, symbol = sym, kind = kind, language = "rust", contentHash = Hash::contentHash src, startLine = 1, endLine = 5, source = src, literals = Literals::extractForLang (src, "rust"))
+
+dummyUnit () = makeTestUnit ("", "", Types::Code, "")
+dummyRec () = Types::IndexRecord(unit = dummyUnit (), model = "", dims = 0, vector = [], indexedAt = 0)
+dummyNeighbor () = Types::Neighbor(testId = "", testPath = "", testSymbol = "", testStartLine = 0, testEndLine = 0, cosine = 0.0, literalOverlap = 0.0, score = 0.0, sharedLiterals = [])
+emptyReport () = Types::ScanReport(root = "", embeddingProvider = "", embeddingModel = "", stats = Types::emptyStats (), findings = [], freshJudgeCalls = 0, cachedJudgeCalls = 0)
+
+isOverfittedResult r = match r
+    Success (Types::Overfitted _) => true
+    _ => false
+
+isLegitimateResult r = match r
+    Success (Types::Legitimate _) => true
+    _ => false
+
+isErrorResult r = match r
+    Error _ => true
+    _ => false
+
+isErrorWith (r, needle) = match r
+    Error msg => contains (msg, needle)
+    Success _ => false

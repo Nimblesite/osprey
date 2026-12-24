@@ -1,0 +1,234 @@
+// Optional LLM Overfitting Judge with content-hashed verdict caching and
+// per-run budget guardrail ([OVERWATCH-JUDGE]).
+
+namespace overwatch
+
+(** Content-hashed LLM overfitting verdict lookup, HTTP client, and severity adjustment. *)
+module Judge
+    (** Deterministic cache key `(codeHash|testHash|judgeModel)`. *)
+    export cacheKey (codeHash, testHash, model) = "${codeHash}|${testHash}|${model}"
+
+    (** Result of running the judge pass across findings. *)
+    export type JudgeOutcome =
+        findings : List<Types::Finding>
+        verdicts : Map<string, Types::JudgeVerdict>
+        freshCalls : int
+        cachedCalls : int
+
+    (** Apply configured judging (`off | auto | always`) across `findings`,
+        reusing cached verdicts from `store.verdicts` and enforcing `maxPairsPerRun`. *)
+    export evaluate (findings, store, cfg) =
+        evaluateWith (findings, store, cfg, \pair => callHttpJudge (pair, cfg))
+
+    (** One `(code, neighbor, testUnit)` pair passed to a judge implementation. *)
+    export type JudgePair =
+        code : Types::CodeUnit
+        neighbor : Types::Neighbor
+        testUnit : Types::CodeUnit
+
+    (** Injectable pure/effectful evaluation helper for deterministic tests. *)
+    export evaluateWith (findings, store, cfg, askJudge) = match cfg.judgeMode
+        "off" => JudgeOutcome(findings = findings, verdicts = store.verdicts, freshCalls = 0, cachedCalls = 0)
+        _ =>
+            testById = foldList (store.records, Map (), \(m, r) => mapSet (m, r.unit.id, r.unit))
+            init = JudgeOutcome(findings = [], verdicts = store.verdicts, freshCalls = 0, cachedCalls = 0)
+            out = foldList (findings, init, \(acc, f) => judgeOne (acc, f, testById, cfg, askJudge))
+            sorted = listSortBy (out.findings, compareJudged)
+            JudgeOutcome(findings = sorted, verdicts = out.verdicts, freshCalls = out.freshCalls, cachedCalls = out.cachedCalls)
+
+    judgeOne (acc, finding, testById, cfg, askJudge) =
+        shouldAsk = needsJudge (finding, cfg.judgeMode)
+        match shouldAsk
+            false => JudgeOutcome(findings = listAppend (acc.findings, finding), verdicts = acc.verdicts, freshCalls = acc.freshCalls, cachedCalls = acc.cachedCalls)
+            true => match finding.neighbors
+                [] => JudgeOutcome(findings = listAppend (acc.findings, finding), verdicts = acc.verdicts, freshCalls = acc.freshCalls, cachedCalls = acc.cachedCalls)
+                [best, ..._] => match mapGet (testById, best.testId)
+                    Error _ => JudgeOutcome(findings = listAppend (acc.findings, finding), verdicts = acc.verdicts, freshCalls = acc.freshCalls, cachedCalls = acc.cachedCalls)
+                    Success testUnit => resolveVerdict (acc, finding, best, testUnit, cfg, askJudge)
+
+    needsJudge (finding, mode) = match mode
+        "always" => true
+        "auto" => match finding.severity
+            Types::NeedsReviewSev => true
+            _ => false
+        _ => false
+
+    resolveVerdict (acc, finding, best, testUnit, cfg, askJudge) =
+        key = cacheKey (finding.code.contentHash, testUnit.contentHash, cfg.judgeModel)
+        match mapGet (acc.verdicts, key)
+            Success cached =>
+                updated = applyVerdict (finding, cached)
+                JudgeOutcome(findings = listAppend (acc.findings, updated), verdicts = acc.verdicts, freshCalls = acc.freshCalls, cachedCalls = satAdd (acc.cachedCalls, 1))
+            Error _ => match acc.freshCalls >= cfg.maxPairsPerRun
+                true => JudgeOutcome(findings = listAppend (acc.findings, finding), verdicts = acc.verdicts, freshCalls = acc.freshCalls, cachedCalls = acc.cachedCalls)
+                false =>
+                    verdict = match askJudge (JudgePair(code = finding.code, neighbor = best, testUnit = testUnit))
+                        Success v => v
+                        Error err => Types::Uncertain ("judge error: ${err}")
+                    nextCache = mapSet (acc.verdicts, key, verdict)
+                    updated = applyVerdict (finding, verdict)
+                    JudgeOutcome(findings = listAppend (acc.findings, updated), verdicts = nextCache, freshCalls = satAdd (acc.freshCalls, 1), cachedCalls = acc.cachedCalls)
+
+    applyVerdict (finding, verdict) = match verdict
+        Types::Overfitted d =>
+            Types::Finding(
+            code = finding.code,
+            severity = Types::OverfittedSev,
+            topScore = finding.topScore,
+            topCosine = finding.topCosine,
+            topLiteralOverlap = finding.topLiteralOverlap,
+            neighbors = finding.neighbors,
+            verdict = verdict,
+            hypothesis = d.reason)
+        Types::Legitimate reason =>
+            Types::Finding(
+            code = finding.code,
+            severity = Types::NeedsReviewSev,
+            topScore = finding.topScore,
+            topCosine = finding.topCosine,
+            topLiteralOverlap = finding.topLiteralOverlap,
+            neighbors = finding.neighbors,
+            verdict = verdict,
+            hypothesis = "judge marked legitimate: ${reason}")
+        Types::Uncertain reason =>
+            Types::Finding(
+            code = finding.code,
+            severity = finding.severity,
+            topScore = finding.topScore,
+            topCosine = finding.topCosine,
+            topLiteralOverlap = finding.topLiteralOverlap,
+            neighbors = finding.neighbors,
+            verdict = verdict,
+            hypothesis = reason)
+        Types::Unjudged => finding
+
+    compareJudged (a, b) =
+        ra = Types::severityRank a.severity
+        rb = Types::severityRank b.severity
+        match ra < rb
+            true => -1
+            false => match ra > rb
+                true => 1
+                false => match a.topScore > b.topScore
+                    true => -1
+                    false => match a.topScore < b.topScore
+                        true => 1
+                        false => Score::compareStrings (a.code.id, b.code.id)
+
+    // --- Structured LLM Judge prompt & HTTP client ---
+
+    (** Build the structured prompt sent to an LLM judge for `(code, test)`. *)
+    export buildPrompt pair =
+        shared = join (pair.neighbor.sharedLiterals, ", ")
+        "Determine whether PRODUCTION CODE is overfitted to TEST CODE (shaped around specific test fixtures, narrow cases, or substring checks instead of the general specification). Respond ONLY with JSON: {\"verdict\":\"overfitted|legitimate|uncertain\",\"confidence\":0.0,\"reason\":\"...\",\"permutations\":[\"...\"]}.\nSignals: cosine=${pair.neighbor.cosine}, literalOverlap=${pair.neighbor.literalOverlap}, sharedLiterals=[${shared}].\n--- PRODUCTION CODE (${pair.code.path}::${pair.code.symbol}) ---\n${pair.code.source}\n--- TEST CODE (${pair.testUnit.path}::${pair.testUnit.symbol}) ---\n${pair.testUnit.source}"
+
+    (** Decode a JSON string returned by an LLM judge into a typed `JudgeVerdict`. *)
+    export decodeVerdictJson raw =
+        cleaned = stripCodeFence (trim raw)
+        match jsonDecode cleaned
+            Error msg => Error(message = "invalid judge JSON: ${msg}")
+            Success doc =>
+                tag = toLowerCase (jsonText (jsonField doc "verdict" ?: JsonNull) ?: "uncertain")
+                reason = jsonText (jsonField doc "reason" ?: JsonNull) ?: "no reason given"
+                match tag
+                    "overfitted" =>
+                        conf = readFloat (jsonField doc "confidence" ?: JsonNull)
+                        perms = readStrings (jsonField doc "permutations" ?: JsonNull)
+                        Success(value = Types::Overfitted (Types::OverfitDetail(reason = reason, confidence = conf, permutations = perms)))
+                    "legitimate" => Success(value = Types::Legitimate reason)
+                    _ => Success(value = Types::Uncertain reason)
+
+    stripCodeFence s = match startsWith (s, "```")
+        true =>
+            ls = lines s
+            n = listLength ls
+            match n >= 3
+                true => join (listSlice (ls, 1, satSub (n, 1)), "\n")
+                false => s
+        false => s
+
+    readFloat node = match node
+        JsonFloat x => x
+        JsonInt n => toFloat n
+        _ => 0.5
+
+    readStrings node = match node
+        JsonArray items => mapList (items, \x => jsonText x ?: "")
+        _ => []
+
+    callHttpJudge (pair, cfg) =
+        prompt = buildPrompt pair
+        match cfg.judgeProvider
+            "ollama" => callOllamaJudge (prompt, cfg)
+            _ => callOpenAiJudge (prompt, cfg)
+
+    callOpenAiJudge (prompt, cfg) =
+        apiKey = env "OPENAI_API_KEY" ?: ""
+        match isEmpty apiKey
+            true => Error(message = "OPENAI_API_KEY is not set for judge")
+            false =>
+                payload = jsonEncode (JsonObject [
+                JsonMember "model" (JsonString cfg.judgeModel),
+                JsonMember "temperature" (JsonFloat 0.0),
+                JsonMember "messages" (JsonArray [
+                JsonObject [
+                JsonMember "role" (JsonString "user"),
+                JsonMember "content" (JsonString prompt)
+                ]
+                ])
+                ]) ?: "{}"
+                headers = "Content-Type: application/json\r\nAuthorization: Bearer ${apiKey}\r\n"
+                baseUrl = match isEmpty cfg.judgeUrl
+                    true => "https://api.openai.com"
+                    false => cfg.judgeUrl
+                postJudge (baseUrl, "/v1/chat/completions", payload, headers, extractOpenAiText)
+
+    callOllamaJudge (prompt, cfg) =
+        payload = jsonEncode (JsonObject [
+        JsonMember "model" (JsonString cfg.judgeModel),
+        JsonMember "stream" (JsonBool false),
+        JsonMember "messages" (JsonArray [
+        JsonObject [
+        JsonMember "role" (JsonString "user"),
+        JsonMember "content" (JsonString prompt)
+        ]
+        ])
+        ]) ?: "{}"
+        baseUrl = match isEmpty cfg.judgeUrl
+            true => "http://127.0.0.1:11434"
+            false => cfg.judgeUrl
+        postJudge (baseUrl, "/api/chat", payload, "Content-Type: application/json\r\n", extractOllamaText)
+
+    postJudge (baseUrl, path, body, headers, extractText) =
+        match httpCreateClient (baseUrl, 45000)
+            Error msg => Error(message = msg)
+            Success cid =>
+                res = match httpPostResponse (cid, path, body, headers)
+                    Error msg => Error(message = msg)
+                    Success rid =>
+                        status = httpResponseStatus rid
+                        resp = httpResponseBody rid
+                        _ = httpResponseFree rid ?: 0
+                        decodeJudgeResp (status, resp, extractText)
+                _ = httpCloseClient cid ?: 0
+                res
+
+    decodeJudgeResp (status, resp, extractText) = match resp
+        Error msg => Error(message = msg)
+        Success text => match status >= 200 && status < 300
+            true => match jsonDecode text
+                Success doc => match extractText doc
+                    Success content => decodeVerdictJson content
+                    Error msg => Error(message = msg)
+                Error msg => Error(message = msg)
+            false => Error(message = "judge HTTP ${status}: ${take (text, 200)}")
+
+    extractOpenAiText doc = match jsonField doc "choices"
+        Success (JsonArray [first, ..._]) =>
+            msg = jsonField first "message" ?: JsonNull
+            jsonText (jsonField msg "content" ?: JsonNull)
+        _ => Error(message = "judge response missing choices[0].message.content")
+
+    extractOllamaText doc =
+        msg = jsonField doc "message" ?: JsonNull
+        jsonText (jsonField msg "content" ?: JsonNull)

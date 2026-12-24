@@ -1,0 +1,110 @@
+// Strict Code vs Test classification and glob matching ([OVERWATCH-PARTITION]).
+
+namespace overwatch
+
+(** File language detection, ignore filtering, wildcard glob matching, and
+    mandatory Code/Test partitioning. *)
+module Classify
+    (** Detect supported source language from a relative file path, or "" if unsupported. *)
+    export detectLanguage path =
+        low = toLowerCase path
+        match endsWith (low, ".rs")
+            true => "rust"
+            false => match endsWith (low, ".osp") || endsWith (low, ".ospml")
+                true => "osprey"
+                false => match endsWith (low, ".dart")
+                    true => "dart"
+                    false => match endsWith (low, ".ts") || endsWith (low, ".tsx")
+                        true => "typescript"
+                        false => match endsWith (low, ".js") || endsWith (low, ".jsx") || endsWith (low, ".mjs")
+                            true => "javascript"
+                            false => match endsWith (low, ".py")
+                                true => "python"
+                                false => match endsWith (low, ".c") || endsWith (low, ".h")
+                                    true => "c"
+                                    false => ""
+
+    (** Normalize backslashes and leading `./` on relative paths. *)
+    export cleanPath raw =
+        slashed = replace (raw, "\\", "/") ?: raw
+        stripDotSlash slashed
+
+    stripDotSlash p = match startsWith (p, "./")
+        true => stripDotSlash (drop (p, 2))
+        false => p
+
+    (** Match `text` against a `*` / `**` wildcard glob pattern. *)
+    export matchGlob (text, pattern) =
+        norm = cleanPath text
+        pat = normalizeGlob pattern
+        match isEmpty pat || pat == "*"
+            true => true
+            false => match startsWith (pattern, "**/")
+                true => matchGlobSimple (norm, pat) || matchGlobSimple (norm, drop (pat, 2))
+                false => matchGlobSimple (norm, pat)
+
+    matchGlobSimple (norm, pat) =
+        matchParts (norm, split (pat, "*") ?: [pat], 0, !startsWith (pat, "*"), !endsWith (pat, "*"))
+
+    normalizeGlob p =
+        step1 = replace (p, "**/", "*/") ?: p
+        step2 = replace (step1, "/**", "/*") ?: step1
+        replace (step2, "**", "*") ?: step2
+
+    matchParts (text, parts, pos, anchorStart, anchorEnd) = match parts
+        [] => true
+        [only] => matchSingle (text, only, pos, anchorStart, anchorEnd)
+        [head, ...tail] => matchHead (text, head, tail, pos, anchorStart, anchorEnd)
+
+    matchSingle (text, part, pos, anchorStart, anchorEnd) = match isEmpty part
+        true => true
+        false => match anchorStart && anchorEnd
+            true => text == part
+            false => match anchorStart
+                true => startsWith (text, part)
+                false => match anchorEnd
+                    true => endsWith (drop (text, pos), part)
+                    false => contains (drop (text, pos), part)
+
+    matchHead (text, head, tail, pos, anchorStart, anchorEnd) = match isEmpty head
+        true => matchParts (text, tail, pos, false, anchorEnd)
+        false => match anchorStart
+            true => match startsWith (drop (text, pos), head)
+                true => matchParts (text, tail, satAdd (pos, length head), false, anchorEnd)
+                false => false
+            false => match indexOf (drop (text, pos), head)
+                Success found => matchParts (text, tail, satAdd (satAdd (pos, found), length head), false, anchorEnd)
+                Error _ => false
+
+    (** True when `path` matches any glob in `globs`. *)
+    export matchesAny (path, globs) =
+        foldList (globs, false, \(hit, g) => hit || matchGlob (path, g))
+
+    (** True when `path` should be skipped during workspace walking. *)
+    export isIgnoredPath (path, ignoreGlobs) =
+        clean = cleanPath path
+        matchesAny (clean, ignoreGlobs)
+
+    (** True when a directory entry name itself is ignored before recursing. *)
+    export isIgnoredDir (relDir, ignoreGlobs) =
+        clean = cleanPath relDir
+        base = lastSegment clean
+        base == ".git" || base == ".overwatch" || base == "target" || base == "node_modules" || matchesAny ("${clean}/x", ignoreGlobs)
+
+    lastSegment p =
+        trimmed = match endsWith (p, "/")
+            true => take (p, satSub (length p, 1))
+            false => p
+        foldList (split (trimmed, "/") ?: [trimmed], trimmed, \(_, seg) => seg)
+
+    (** True when `path` is a dedicated test file by convention or `testGlobs`. *)
+    export isTestPath (path, testGlobs) =
+        clean = cleanPath path
+        base = lastSegment clean
+        pyTest = endsWith (toLowerCase base, ".py") && startsWith (base, "test_")
+        (startsWith (clean, "tests/") || contains (clean, "/tests/") || contains (clean, "/test/") || contains (clean, ".test.") || contains (clean, "_test.") || contains (clean, "_tests.") || pyTest || matchesAny (clean, testGlobs))
+
+    (** Mandatory partition: strictly `Test` or `Code`, never untagged. *)
+    export classifyUnit (path, isInlineTest, testGlobs) = match isInlineTest || isTestPath (path, testGlobs)
+        true => Types::Test
+        false => Types::Code

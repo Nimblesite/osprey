@@ -1,0 +1,146 @@
+// Deterministic Markdown and JSON report renderers plus exit-code policy
+// ([OVERWATCH-REPORT]).
+
+namespace overwatch
+
+(** Render Overwatch scan reports for humans (Markdown/CLI) and tools (JSON). *)
+module Report
+    (** Render `report` as deterministic Markdown summary + ranked findings table. *)
+    export renderMarkdown report =
+        s = report.stats
+        embedded = satAdd (s.added, s.updated)
+        header = "# Overwatch Overfitting Report\n\n"
+        meta = "- **Root:** `${report.root}`\n- **Embedding:** `${report.embeddingProvider}:${report.embeddingModel}`\n- **Files scanned:** ${s.filesScanned}\n- **Units indexed:** ${s.codeUnits} code, ${s.testUnits} test\n- **Incremental delta:** +${s.added} added, ~${s.updated} updated, -${s.evicted} evicted, ${s.unchanged} cached (${embedded} embedded)\n- **Judge calls:** ${report.freshJudgeCalls} fresh, ${report.cachedJudgeCalls} cached\n- **Flagged candidates:** ${listLength report.findings}\n"
+        body = match report.findings
+            [] => "\nNo overfitting candidates crossed the review threshold.\n"
+            items =>
+                rows = mapList (items, formatRow)
+                "\n| Severity | Code Symbol | Closest Test | Score | Cosine | Lit Overlap | Hypothesis |\n| --- | --- | --- | ---: | ---: | ---: | --- |\n" + join (rows, "\n") + "\n"
+        header + meta + body
+
+    formatRow f =
+        best = match f.neighbors
+            [first, ..._] => "${first.testPath}::${first.testSymbol}:${first.testStartLine}"
+            [] => "-"
+        sev = Types::severityLabel f.severity
+        "| ${sev} | `${f.code.path}::${f.code.symbol}:${f.code.startLine}` | `${best}` | ${round3 f.topScore} | ${round3 f.topCosine} | ${round3 f.topLiteralOverlap} | ${f.hypothesis} |"
+
+    (** Format a float rounded to 3 decimal places cleanly. *)
+    export round3 (x : float) =
+        scaled = floatToInt (x * 1000.0 + 0.5) ?: 0
+        whole = try (intDiv (scaled, 1000)) ?: 0
+        frac = satSub (scaled, satMul (whole, 1000))
+        padFrac = match frac < 10
+            true => "00${frac}"
+            false => match frac < 100
+                true => "0${frac}"
+                false => "${frac}"
+        "${whole}.${padFrac}"
+
+    (** Encode `report` as structured machine-readable JSON. *)
+    export reportToJson report =
+        s = report.stats
+        JsonObject [
+        JsonMember "root" (JsonString report.root),
+        JsonMember "embeddingProvider" (JsonString report.embeddingProvider),
+        JsonMember "embeddingModel" (JsonString report.embeddingModel),
+        JsonMember "stats" (JsonObject [
+        JsonMember "filesScanned" (JsonInt s.filesScanned),
+        JsonMember "codeUnits" (JsonInt s.codeUnits),
+        JsonMember "testUnits" (JsonInt s.testUnits),
+        JsonMember "added" (JsonInt s.added),
+        JsonMember "updated" (JsonInt s.updated),
+        JsonMember "evicted" (JsonInt s.evicted),
+        JsonMember "unchanged" (JsonInt s.unchanged),
+        JsonMember "freshJudgeCalls" (JsonInt report.freshJudgeCalls),
+        JsonMember "cachedJudgeCalls" (JsonInt report.cachedJudgeCalls)
+        ]),
+        JsonMember "findings" (JsonArray (mapList (report.findings, findingToJson)))
+        ]
+
+    (** Encode one `Finding` to JSON (shared by CLI, MCP, and LSP). *)
+    export findingToJson f =
+        JsonObject [
+        JsonMember "severity" (JsonString (Types::severityLabel f.severity)),
+        JsonMember "code" (JsonObject [
+        JsonMember "id" (JsonString f.code.id),
+        JsonMember "path" (JsonString f.code.path),
+        JsonMember "symbol" (JsonString f.code.symbol),
+        JsonMember "language" (JsonString f.code.language),
+        JsonMember "startLine" (JsonInt f.code.startLine),
+        JsonMember "endLine" (JsonInt f.code.endLine),
+        JsonMember "contentHash" (JsonString f.code.contentHash)
+        ]),
+        JsonMember "topScore" (JsonFloat f.topScore),
+        JsonMember "topCosine" (JsonFloat f.topCosine),
+        JsonMember "topLiteralOverlap" (JsonFloat f.topLiteralOverlap),
+        JsonMember "hypothesis" (JsonString f.hypothesis),
+        JsonMember "verdict" (verdictToJson f.verdict),
+        JsonMember "neighbors" (JsonArray (mapList (f.neighbors, neighborToJson)))
+        ]
+
+    (** Encode one Test-only `Neighbor` to JSON. *)
+    export neighborToJson n =
+        JsonObject [
+        JsonMember "testId" (JsonString n.testId),
+        JsonMember "testPath" (JsonString n.testPath),
+        JsonMember "testSymbol" (JsonString n.testSymbol),
+        JsonMember "testStartLine" (JsonInt n.testStartLine),
+        JsonMember "testEndLine" (JsonInt n.testEndLine),
+        JsonMember "cosine" (JsonFloat n.cosine),
+        JsonMember "literalOverlap" (JsonFloat n.literalOverlap),
+        JsonMember "score" (JsonFloat n.score),
+        JsonMember "sharedLiterals" (JsonArray (mapList (n.sharedLiterals, \s => JsonString s)))
+        ]
+
+    verdictToJson v = match v
+        Types::Overfitted d => JsonObject [
+        JsonMember "kind" (JsonString "overfitted"),
+        JsonMember "confidence" (JsonFloat d.confidence),
+        JsonMember "reason" (JsonString d.reason),
+        JsonMember "suggestedPermutations" (JsonArray (mapList (d.permutations, \s => JsonString s)))
+        ]
+        Types::Legitimate r => JsonObject [
+        JsonMember "kind" (JsonString "legitimate"),
+        JsonMember "reason" (JsonString r)
+        ]
+        Types::Uncertain r => JsonObject [
+        JsonMember "kind" (JsonString "uncertain"),
+        JsonMember "reason" (JsonString r)
+        ]
+        Types::Unjudged => JsonObject [
+        JsonMember "kind" (JsonString "unjudged")
+        ]
+
+    (** Render `report` as a JSON string. *)
+    export renderJson report = jsonEncode (reportToJson report) ?: "{}"
+
+    (** Encode `Engine::StatusInfo` to JSON. *)
+    export statusToJson st =
+        JsonObject [
+        JsonMember "root" (JsonString st.root),
+        JsonMember "indexExists" (JsonBool st.indexExists),
+        JsonMember "provider" (JsonString st.provider),
+        JsonMember "model" (JsonString st.model),
+        JsonMember "dims" (JsonInt st.dims),
+        JsonMember "codeUnits" (JsonInt st.codeUnits),
+        JsonMember "testUnits" (JsonInt st.testUnits),
+        JsonMember "cachedVerdicts" (JsonInt st.cachedVerdicts),
+        JsonMember "staleFiles" (JsonInt st.staleFiles)
+        ]
+
+    (** Compute CLI exit code per [OVERWATCH-REPORT] (`0` clean, `1` fail-on hit). *)
+    export exitCodeFor (report, failOn) = match failOn
+        "overfitted" => match hasSeverityAtMost (report.findings, 0)
+            true => 1
+            false => 0
+        "suspect" => match hasSeverityAtMost (report.findings, 1)
+            true => 1
+            false => 0
+        "review" => match hasSeverityAtMost (report.findings, 2)
+            true => 1
+            false => 0
+        _ => 0
+
+    hasSeverityAtMost (findings, maxRank) =
+        foldList (findings, false, \(hit, f) => hit || Types::severityRank f.severity <= maxRank)

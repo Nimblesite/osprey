@@ -1,0 +1,18 @@
+[project]
+name = "overwatch"
+source_roots = ["src", "cli"]
+default_namespace = "overwatch"
+entry = "cli/main.ospml"
+
+[package]
+name = "@osprey/overwatch"
+license = "MIT"
+summary = "Vector-indexed overfitting hunter written in Osprey with CLI, MCP, and LSP surfaces"
+keywords = ["developer-tools", "overfitting", "vector-search", "mcp", "lsp"]
+
+[modules]
+allow_wildcard_imports = false
+
+[lints]
+unexampled-export = "info"
+namespace-folder-drift = "info"

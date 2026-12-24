@@ -1,0 +1,62 @@
+// Deterministic 128-bit content hashing (dual 64-bit FNV-1a) and signed
+// feature projection hashes for Overwatch ([OVERWATCH-INDEX]).
+
+namespace overwatch
+
+(** Pure hashing utilities: normalized content hashes and signed vector buckets. *)
+module Hash
+    FNV_PRIME = 1099511628211
+    SEED_A = 1469598103934665603
+    SEED_B = 6364136223846793005
+    HEX = "0123456789abcdef"
+
+    (** FNV-1a 64-bit step over one byte using wrapping arithmetic. *)
+    step (h, b) = wrapMul (bitXor (h, b), FNV_PRIME)
+
+    (** Compute a 64-bit FNV-1a hash of `text` starting from `seed`. *)
+    export fnv64 (text, seed) =
+        fold (range (0, byteLength text), seed, \(h, i) => step (h, byteAt (text, i) ?: 0))
+
+    (** Render one 64-bit integer as 16 lowercase hexadecimal digits. *)
+    hex64 n =
+        join (mapList (toList (range (0, 16)), \i => nibble (n, satSub (15, i))), "")
+
+    nibble (n, shiftIdx) =
+        idx = bitAnd (shiftRightLogical (n, wrapMul (shiftIdx, 4)), 15)
+        substring (HEX, idx, satAdd (idx, 1)) ?: "0"
+
+    (** Normalize source by stripping blank and comment-only lines and trimming
+        outer whitespace so comment/indentation churn keeps the same hash. *)
+    export normalizeSource src =
+        kept = filterList (mapList (lines src, trim), keepLine)
+        join (kept, "\n")
+
+    keepLine line =
+        !isEmpty line && !startsWith (line, "//") && !startsWith (line, "# ") && !startsWith (line, "///") && !startsWith (line, "//!")
+
+    (** Deterministic 32-hex-char content hash over normalized source. *)
+    export contentHash src =
+        norm = normalizeSource src
+        a = fnv64 (norm, SEED_A)
+        b = fnv64 (norm, SEED_B)
+        hex64 a + hex64 b
+
+    (** Avalanche bit-mixer so low bits have full entropy across hash buckets. *)
+    mix64 x =
+        a = wrapMul (bitXor (x, shiftRightLogical (x, 30)), 6364136223846793005)
+        b = wrapMul (bitXor (a, shiftRightLogical (a, 27)), 2862933555777941757)
+        bitXor (b, shiftRightLogical (b, 31))
+
+    (** Positive bucket index in `[0, dims)` for feature `key`. *)
+    export bucketOf (key, dims) = match dims <= 0
+        true => 0
+        false =>
+            h = bitAnd (mix64 (fnv64 (key, SEED_A)), 2147483647)
+            try (h % dims) ?: 0
+
+    (** Deterministic sign (`+1.0` or `-1.0`) for signed random projection. *)
+    export signOf key =
+        h = mix64 (fnv64 (key, SEED_B))
+        match bitAnd (shiftRightLogical (h, 7), 1) == 0
+            true => 1.0
+            false => -1.0

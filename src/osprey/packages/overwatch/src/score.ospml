@@ -1,0 +1,350 @@
+// Pure Code -> Test vector search (with per-dimension IDF weighting for local
+// embeddings), universal mechanical overfitting signals, and monotonic
+// early-stop ranking ([OVERWATCH-SCAN], [OVERWATCH-TEST-ONLY-NEIGHBORS]).
+
+namespace overwatch
+
+(** Cross-partition similarity scoring, overfitting evidence detection, and
+    deterministic finding ranking. *)
+module Score
+    (** Dot-product cosine similarity over two L2-normalized vectors, clamped to `[0.0, 1.0]`. *)
+    export cosine (a, b) =
+        n = min (listLength a) (listLength b)
+        dot = fold (range (0, n), 0.0, \(acc : float, i) => acc + (listGet (a, i) ?: 0.0) * (listGet (b, i) ?: 0.0))
+        clamp01 dot
+
+    (** Clamp `x` into `[0.0, 1.0]`. *)
+    export clamp01 (x : float) = match x < 0.0
+        true => 0.0
+        false => match x > 1.0
+            true => 1.0
+            false => x
+
+    (** Pair of `(overlapScore, sharedLiterals)` measuring test-literal leakage. *)
+    export type LiteralMatch =
+        overlap : float
+        shared : List<string>
+
+    (** Extract code literals used inside loose substring/equality guards
+        (`contains("lit")`, `== "lit"`, `!= "lit"`, `case "lit"`) rather than
+        structured prefix/grammar parsers or diagnostic error templates. *)
+    export looseGuardLiterals (source, lits) =
+        filterList (lits, \lit => isLooseGuardLiteral (source, lit))
+
+    isLooseGuardLiteral (source, lit) =
+        match length lit < 3 || contains (lit, "{}")
+            true => false
+            false =>
+                esc = escapeLite lit
+                matchesLooseForm (source, lit) || (esc != lit && matchesLooseForm (source, esc))
+
+    escapeLite s =
+        a = replace (s, "\n", "\\n") ?: s
+        b = replace (a, "\r", "\\r") ?: a
+        replace (b, "\t", "\\t") ?: b
+
+    matchesLooseForm (source, form) =
+        q = "\"${form}\""
+        (contains (source, "contains(${q})") || contains (source, "contains (${q}") || (contains (source, "contains") && contains (source, ", ${q})")) || contains (source, "== ${q}") || contains (source, "!= ${q}") || contains (source, "case ${q}:") || contains (source, "${q} =>"))
+
+    (** Measure how strongly `codeLits` in loose guards mirror `testLits` verbatim
+        or as embedded substrings inside test fixtures. *)
+    export literalMatch (codeSource, codeLits, testLits) =
+        guardLits = looseGuardLiterals (codeSource, codeLits)
+        match isEmpty guardLits || isEmpty testLits
+            true => LiteralMatch(overlap = 0.0, shared = [])
+            false =>
+                matched = filterList (guardLits, \cl => matchesAnyTestLit (cl, testLits))
+                m = listLength matched
+                score = match m == 0
+                    true => 0.0
+                    false => clamp01 (0.85 * toFloat m)
+                LiteralMatch(overlap = score, shared = matched)
+
+    matchesAnyTestLit (codeLit, testLits) =
+        foldList (testLits, false, \(hit, tl) => hit || singleLitMatch (codeLit, tl))
+
+    singleLitMatch (codeLit, testLit) =
+        (codeLit == testLit || (length codeLit >= 3 && !contains (codeLit, "{}") && contains (testLit, codeLit)))
+
+    // --- Universal mechanical overfitting signals (language-agnostic) ---
+
+    LEX_HEURISTICS = [
+    "is_uppercase", "is_lowercase", "is_ascii_uppercase", "is_ascii_lowercase",
+    "isUpper", "isLower", "isupper()", "islower()"
+    ]
+
+    LEX_EXEMPT_SYMS = ["lex", "token", "char", "case", "upper", "lower", "ident", "camel", "snake", "ascii", "alpha"]
+
+    (** True when a non-lexer function uses lexical character-case heuristics
+        or narrow hardcoded-arity checks to decide semantic behavior. *)
+    export hasSurfaceHeuristic (symbol, source) =
+        lowSym = toLowerCase symbol
+        exempt = foldList (LEX_EXEMPT_SYMS, false, \(hit, w) => hit || contains (lowSym, w))
+        match exempt
+            true => false
+            false =>
+                hasLex = foldList (LEX_HEURISTICS, false, \(hit, h) => hit || contains (source, h))
+                hasMagicArity = hasFixedArityHack source
+                hasLex || hasMagicArity
+
+    hasFixedArityHack source =
+        hasSmallLen = (contains (source, ".len() == 1") || contains (source, ".len() == 2") || contains (source, ".length == 1") || contains (source, ".length == 2") || contains (source, ") == 1:") || contains (source, ") == 2:"))
+        hasDirectIdx = contains (source, "[0]") && contains (source, "[1]") && !contains (source, "for ") && !contains (source, "while ") && !contains (source, "fold")
+        hasSmallLen && hasDirectIdx
+
+    (** True when a function guards a callable `f` on one branch of a top-level
+        `if`/`match` (`if flag { guard(..., f) } else { f(...) }`) while leaving
+        the sibling branch unguarded without an enclosing outer guard closure. *)
+    export hasAsymmetricBranch source =
+        ls = lines source
+        findAsymInLines (ls, 0, listLength ls, 0)
+
+    findAsymInLines (ls, idx, n, closureDepth) = match idx >= n
+        true => false
+        false =>
+            line = listGet (ls, idx) ?: ""
+            trimmed = trim line
+            opensOuterClosure = contains (trimmed, "|") && contains (trimmed, "{") && !startsWith (trimmed, "if ") && !startsWith (trimmed, "let ")
+            nextClosure = match opensOuterClosure
+                true => satAdd (closureDepth, 1)
+                false => closureDepth
+            isBranchHead = (startsWith (trimmed, "if ") || contains (trimmed, "= if ") || startsWith (trimmed, "match ") || contains (trimmed, "= match "))
+            match closureDepth == 0 && isBranchHead && !opensOuterClosure
+                true => match checkAsymWindow (ls, idx, n)
+                    true => true
+                    false => findAsymInLines (ls, satAdd (idx, 1), n, nextClosure)
+                false => findAsymInLines (ls, satAdd (idx, 1), n, nextClosure)
+
+    checkAsymWindow (ls, startIdx, n) =
+        // Check a compact 12-line window for `else { <callee>(...) }` / `false => <callee>(...)`
+        // where `<callee>` appeared as a callback argument `, <callee>)` on the sibling branch.
+        endIdx = min n (satAdd (startIdx, 12))
+        window = join (listSlice (ls, startIdx, endIdx), "\n")
+        // Verify this branch is NOT already wrapped inside an outer closure argument `|...| {` on lines immediately before.
+        wrappedBefore = hasEnclosingGuardBefore (ls, startIdx)
+        match wrappedBefore
+            true => false
+            false => match extractElseCallee window
+                "" => false
+                callee => contains (window, ", ${callee})") || contains (window, "(${callee})")
+
+    hasEnclosingGuardBefore (ls, idx) = match idx <= 0
+        true => false
+        false =>
+            prev = trim (listGet (ls, satSub (idx, 1)) ?: "")
+            (contains (prev, "|") && endsWith (prev, "{")) || (contains (prev, "\\") && contains (prev, "=>"))
+
+    extractElseCallee window = match indexOf (window, "else {")
+        Success pos => readFirstCallee (drop (window, satAdd (pos, 6)))
+        Error _ => match indexOf (window, "false =>")
+            Success pos => readFirstCallee (drop (window, satAdd (pos, 8)))
+            Error _ => match indexOf (window, "else:")
+                Success pos => readFirstCallee (drop (window, satAdd (pos, 5)))
+                Error _ => ""
+
+    readFirstCallee rest =
+        trimmed = trimStart rest
+        cleaned = match startsWith (trimmed, "return ")
+            true => trimStart (drop (trimmed, 7))
+            false => trimmed
+        name = readIdentPrefix (cleaned, 0, length cleaned)
+        after = trimStart (drop (cleaned, length name))
+        match length name >= 2 && startsWith (after, "(")
+            true => name
+            false => ""
+
+    readIdentPrefix (s, idx, n) = match idx >= n
+        true => take (s, idx)
+        false => match Literals::isIdentChar (Literals::charAt (s, idx))
+            true => readIdentPrefix (s, satAdd (idx, 1), n)
+            false => take (s, idx)
+
+    // --- IDF-weighted vector scoring & strict Test-only search ---
+
+    (** Combine vector cosine and overfitting signal per [OVERWATCH-SCAN]. *)
+    export combinedScore (cos, litOverlap, alpha) =
+        a = clamp01 alpha
+        clamp01 ((1.0 - a) * clamp01 cos + a * clamp01 litOverlap)
+
+    (** Compute per-dimension IDF weights over stored local embeddings so
+        ubiquitous boilerplate dimensions downweight automatically. *)
+    export computeIdfWeights records = match records
+        [] => []
+        [first, ..._] =>
+            dims = listLength first.vector
+            n = toFloat (listLength records)
+            dfs = countDocFreqs (records, dims)
+            mapList (dfs, \df => ln (try ((n + 1.0) / (toFloat df + 1.0)) ?: 1.0) + 0.1)
+
+    countDocFreqs (records, dims) =
+        counts = foldList (records, Map (), \(m, r) => markNonZero (m, r.vector, dims))
+        mapList (toList (range (0, dims)), \i => mapGet (counts, toString i) ?: 0)
+
+    markNonZero (m, vec, dims) =
+        n = min dims (listLength vec)
+        fold (range (0, n), m, \(acc, i) => maybeBump (acc, i, listGet (vec, i) ?: 0.0))
+
+    maybeBump (acc, i, x : float) = match x > 0.000001 || x < -0.000001
+        true =>
+            k = toString i
+            mapSet (acc, k, satAdd (mapGet (acc, k) ?: 0, 1))
+        false => acc
+
+    applyIdf (rec, weights) = match isEmpty weights
+        true => rec
+        false =>
+            n = min (listLength rec.vector) (listLength weights)
+            scaled = mapList (toList (range (0, n)), \i => (listGet (rec.vector, i) ?: 0.0) * (listGet (weights, i) ?: 1.0))
+            rec(vector = Embed::l2Normalize scaled)
+
+    (** Hard partition invariant [OVERWATCH-TEST-ONLY-NEIGHBORS]: strictly retain
+        ONLY `Test` records as search candidates. *)
+    export filterTests records =
+        filterList (records, \r => Types::isTest r.unit.kind)
+
+    (** Strictly retain ONLY `Code` records as scan queries. *)
+    export filterCode records =
+        filterList (records, \r => Types::isCode r.unit.kind)
+
+    (** Score one `Code` record against `Test`-only candidate records, returning
+        top-`K` neighbors sorted descending by `score`. *)
+    export topTestNeighbors (codeRec, testRecs, cfg) =
+        // Double-enforce Test-only invariant inside the pure ranking layer.
+        strictTests = filterTests testRecs
+        surf = hasSurfaceHeuristic (codeRec.unit.symbol, codeRec.unit.source)
+        asym = hasAsymmetricBranch codeRec.unit.source
+        scored = mapList (strictTests, \tRec => scorePair (codeRec, tRec, surf, asym, cfg))
+        sorted = listSortBy (scored, compareNeighborsDesc)
+        listTake (sorted, cfg.topK)
+
+    scorePair (codeRec, testRec, surf, asym, cfg) =
+        cos = cosine (codeRec.vector, testRec.vector)
+        lm = literalMatch (codeRec.unit.source, codeRec.unit.literals, testRec.unit.literals)
+        surfSig = match surf
+            true => 0.8
+            false => 0.0
+        asymSig = match asym
+            true => 0.78
+            false => 0.0
+        smell = max lm.overlap (max surfSig asymSig)
+        total = match cfg.embeddingProvider == "local"
+            true => match smell > 0.0
+                true => clamp01 (0.45 * cos + 0.55 * smell)
+                false => clamp01 (cos * 0.65)
+            false => match smell > 0.0
+                true => combinedScore (cos, smell, cfg.literalWeight)
+                false => clamp01 cos
+        Types::Neighbor(
+        testId = testRec.unit.id,
+        testPath = testRec.unit.path,
+        testSymbol = testRec.unit.symbol,
+        testStartLine = testRec.unit.startLine,
+        testEndLine = testRec.unit.endLine,
+        cosine = cos,
+        literalOverlap = lm.overlap,
+        score = total,
+        sharedLiterals = lm.shared)
+
+    compareNeighborsDesc (a, b) = match a.score > b.score
+        true => -1
+        false => match a.score < b.score
+            true => 1
+            false => compareStrings (a.testId, b.testId)
+
+    (** Walk similarity-sorted neighbors in order and stop at the first element
+        strictly below `minScore` (monotonic early-stop per [OVERWATCH-SCAN]). *)
+    export takeAboveThreshold (sortedNeighbors, minScore) =
+        walkThreshold (sortedNeighbors, minScore, [])
+
+    walkThreshold (items, minScore, acc) = match items
+        [] => acc
+        [head, ...tail] => match head.score >= minScore
+            true => walkThreshold (tail, minScore, listAppend (acc, head))
+            false => acc
+
+    (** Scan every `Code` record against `Test`-only neighbors and emit ranked findings. *)
+    export scanRecords (records, cfg, onlyGlob) =
+        weighted = match cfg.embeddingProvider == "local"
+            true =>
+                idf = computeIdfWeights records
+                mapList (records, \r => applyIdf (r, idf))
+            false => records
+        codeRecs = filterCode weighted
+        scopedCode = match isEmpty onlyGlob
+            true => codeRecs
+            false => filterList (codeRecs, \r => Classify::matchGlob (r.unit.path, onlyGlob))
+        testRecs = filterTests weighted
+        raw = foldList (scopedCode, [], \(acc, cRec) => scanOne (acc, cRec, testRecs, cfg))
+        listSortBy (raw, compareFindings)
+
+    scanOne (acc, codeRec, testRecs, cfg) =
+        top = topTestNeighbors (codeRec, testRecs, cfg)
+        flagged = takeAboveThreshold (top, cfg.reviewThreshold)
+        match flagged
+            [] => acc
+            [best, ..._] =>
+                sev = match best.score >= cfg.highThreshold
+                    true => Types::SuspectSev
+                    false => Types::NeedsReviewSev
+                hyp = buildHypothesis (codeRec.unit, best)
+                finding = Types::Finding(
+                code = codeRec.unit,
+                severity = sev,
+                topScore = best.score,
+                topCosine = best.cosine,
+                topLiteralOverlap = best.literalOverlap,
+                neighbors = flagged,
+                verdict = Types::Unjudged,
+                hypothesis = hyp)
+                listAppend (acc, finding)
+
+    buildHypothesis (codeUnit, best) =
+        surf = hasSurfaceHeuristic (codeUnit.symbol, codeUnit.source)
+        asym = hasAsymmetricBranch codeUnit.source
+        tags = []
+        shownLits = mapList (listTake (best.sharedLiterals, 4), escapeLite)
+        t1 = match isEmpty shownLits
+            true => tags
+            false => listAppend (tags, "loose literal guard matching test fixture [${join (shownLits, ", ")}]")
+        t2 = match surf
+            true => listAppend (t1, "lexical/surface-shape heuristic")
+            false => t1
+        t3 = match asym
+            true => listAppend (t2, "asymmetric unguarded branch (case-whack-a-mole)")
+            false => t2
+        detail = match isEmpty t3
+            true => "high semantic mirroring with test `${best.testSymbol}`"
+            false => join (t3, "; ")
+        "`${codeUnit.symbol}` mirrors `${best.testSymbol}` (${detail})"
+
+    compareFindings (a, b) =
+        ra = Types::severityRank a.severity
+        rb = Types::severityRank b.severity
+        match ra < rb
+            true => -1
+            false => match ra > rb
+                true => 1
+                false => match a.topScore > b.topScore
+                    true => -1
+                    false => match a.topScore < b.topScore
+                        true => 1
+                        false => compareStrings (a.code.id, b.code.id)
+
+    (** Deterministic lexicographical string comparison (`-1`, `0`, `1`). *)
+    export compareStrings (a, b) = match a == b
+        true => 0
+        false => cmpBytes (a, b, 0, min (byteLength a) (byteLength b))
+
+    cmpBytes (a, b, idx, limit) = match idx >= limit
+        true => match byteLength a < byteLength b
+            true => -1
+            false => 1
+        false =>
+            ba = byteAt (a, idx) ?: 0
+            bb = byteAt (b, idx) ?: 0
+            match ba < bb
+                true => -1
+                false => match ba > bb
+                    true => 1
+                    false => cmpBytes (a, b, satAdd (idx, 1), limit)

@@ -1,0 +1,248 @@
+// Incremental vector index persistence and pure delta planner
+// ([OVERWATCH-INDEX], [OVERWATCH-INCREMENTAL]).
+
+namespace overwatch
+
+(** Incremental index diffing and JSON persistence under `.overwatch/index.json`. *)
+module Index
+    (** Pure incremental diff: compares `scanned` units against `existing` stored
+        records for `model`. Unchanged units require 0 embedding calls; stale
+        ids are evicted; new, modified, kind-changed, or model-changed units go
+        to `toEmbed`. *)
+    export planDelta (scanned, existing, model) =
+        byId = foldList (existing, Map (), \(m, r) => mapSet (m, r.unit.id, r))
+        scannedIds = foldList (scanned, Map (), \(m, u) => mapSet (m, u.id, true))
+        init = DeltaAcc(toEmbed = [], unchanged = [])
+        step = \(acc, u) => classifyScanned (acc, u, byId, model)
+        done = foldList (scanned, init, step)
+        evicted = foldList (existing, [], \(acc, r) => collectEvicted (acc, r, scannedIds))
+        Types::IndexDelta(toEmbed = done.toEmbed, toEvict = evicted, unchanged = done.unchanged)
+
+    type DeltaAcc =
+        toEmbed : List<Types::CodeUnit>
+        unchanged : List<Types::IndexRecord>
+
+    classifyScanned (acc, unit, byId, model) = match mapGet (byId, unit.id)
+        Success prev => match isUnchanged (prev, unit, model)
+            true => DeltaAcc(toEmbed = acc.toEmbed, unchanged = listAppend (acc.unchanged, prev))
+            false => DeltaAcc(toEmbed = listAppend (acc.toEmbed, unit), unchanged = acc.unchanged)
+        Error _ => DeltaAcc(toEmbed = listAppend (acc.toEmbed, unit), unchanged = acc.unchanged)
+
+    isUnchanged (prev, unit, model) =
+        prev.unit.contentHash == unit.contentHash && prev.model == model && Types::kindLabel prev.unit.kind == Types::kindLabel unit.kind
+
+    collectEvicted (acc, rec, scannedIds) = match mapContains (scannedIds, rec.unit.id)
+        true => acc
+        false => listAppend (acc, rec.unit.id)
+
+    (** Count how many `toEmbed` units were brand-new vs modified updates. *)
+    export countAddedAndUpdated (toEmbed, existing) =
+        existingIds = foldList (existing, Map (), \(m, r) => mapSet (m, r.unit.id, true))
+        foldList (toEmbed, AddUpdateCounts(added = 0, updated = 0), \(c, u) => stepAddUpd (c, u, existingIds))
+
+    (** Counts of newly added vs modified units in one incremental batch. *)
+    export type AddUpdateCounts =
+        added : int
+        updated : int
+
+    stepAddUpd (c, u, existingIds) = match mapContains (existingIds, u.id)
+        true => AddUpdateCounts(added = c.added, updated = satAdd (c.updated, 1))
+        false => AddUpdateCounts(added = satAdd (c.added, 1), updated = c.updated)
+
+    (** Merge newly embedded records with unchanged records in deterministic id order. *)
+    export mergeRecords (unchanged, newUnits, newVecs, model, dims, nowMs) =
+        n = min (listLength newUnits) (listLength newVecs)
+        built = mapList (toList (range (0, n)), \i => makeRec (newUnits, newVecs, i, model, dims, nowMs))
+        all = listConcat (unchanged, built)
+        listSortBy (all, \(a, b) => Score::compareStrings (a.unit.id, b.unit.id))
+
+    makeRec (units, vecs, i, model, dims, nowMs) =
+        u = listGet (units, i) ?: emptyUnit ()
+        v = listGet (vecs, i) ?: []
+        Types::IndexRecord(unit = u, model = model, dims = dims, vector = v, indexedAt = nowMs)
+
+    emptyUnit () =
+        Types::CodeUnit(id = "", path = "", symbol = "", kind = Types::Code, language = "", contentHash = "", startLine = 0, endLine = 0, source = "", literals = [])
+
+    // --- JSON codec for IndexStore ---
+
+    (** Serialize `IndexStore` to canonical JSON text. *)
+    export encodeStore store =
+        recNodes = mapList (store.records, encodeRecord)
+        verdictNodes = mapList (mapKeys store.verdicts, \k => JsonMember k (encodeVerdict (mapGet (store.verdicts, k) ?: Types::Unjudged)))
+        doc = JsonObject [
+        JsonMember "version" (JsonInt store.version),
+        JsonMember "model" (JsonString store.model),
+        JsonMember "dims" (JsonInt store.dims),
+        JsonMember "records" (JsonArray recNodes),
+        JsonMember "verdicts" (JsonObject verdictNodes)
+        ]
+        jsonEncode doc
+
+    encodeRecord rec =
+        u = rec.unit
+        JsonObject [
+        JsonMember "id" (JsonString u.id),
+        JsonMember "path" (JsonString u.path),
+        JsonMember "symbol" (JsonString u.symbol),
+        JsonMember "kind" (JsonString (Types::kindLabel u.kind)),
+        JsonMember "language" (JsonString u.language),
+        JsonMember "contentHash" (JsonString u.contentHash),
+        JsonMember "startLine" (JsonInt u.startLine),
+        JsonMember "endLine" (JsonInt u.endLine),
+        JsonMember "source" (JsonString u.source),
+        JsonMember "literals" (JsonArray (mapList (u.literals, \s => JsonString s))),
+        JsonMember "model" (JsonString rec.model),
+        JsonMember "dims" (JsonInt rec.dims),
+        JsonMember "indexedAt" (JsonInt rec.indexedAt),
+        JsonMember "vector" (JsonArray (mapList (rec.vector, \x => JsonFloat x)))
+        ]
+
+    encodeVerdict v = match v
+        Types::Overfitted d => JsonObject [
+        JsonMember "verdict" (JsonString "overfitted"),
+        JsonMember "reason" (JsonString d.reason),
+        JsonMember "confidence" (JsonFloat d.confidence),
+        JsonMember "permutations" (JsonArray (mapList (d.permutations, \s => JsonString s)))
+        ]
+        Types::Legitimate reason => JsonObject [
+        JsonMember "verdict" (JsonString "legitimate"),
+        JsonMember "reason" (JsonString reason)
+        ]
+        Types::Uncertain reason => JsonObject [
+        JsonMember "verdict" (JsonString "uncertain"),
+        JsonMember "reason" (JsonString reason)
+        ]
+        Types::Unjudged => JsonObject [
+        JsonMember "verdict" (JsonString "unjudged")
+        ]
+
+    (** Decode persisted JSON text back into `IndexStore`. *)
+    export decodeStore text = match jsonDecode text
+        Error msg => Error(message = "corrupt index JSON: ${msg}")
+        Success doc => decodeStoreDoc doc
+
+    decodeStoreDoc doc =
+        version = jsonInt (jsonField doc "version" ?: JsonNull) ?: 1
+        model = jsonText (jsonField doc "model" ?: JsonNull) ?: ""
+        dims = jsonInt (jsonField doc "dims" ?: JsonNull) ?: 256
+        recNodes = match jsonField doc "records"
+            Success (JsonArray items) => items
+            _ => []
+        recs = mapList (recNodes, decodeRecord)
+        verdicts = decodeVerdicts (jsonField doc "verdicts" ?: JsonNull)
+        Success(value = Types::IndexStore(version = version, model = model, dims = dims, records = recs, verdicts = verdicts))
+
+    decodeRecord node =
+        id = jsonText (jsonField node "id" ?: JsonNull) ?: ""
+        path = jsonText (jsonField node "path" ?: JsonNull) ?: ""
+        symbol = jsonText (jsonField node "symbol" ?: JsonNull) ?: ""
+        kind = Types::parseKind (jsonText (jsonField node "kind" ?: JsonNull) ?: "code")
+        language = jsonText (jsonField node "language" ?: JsonNull) ?: ""
+        contentHash = jsonText (jsonField node "contentHash" ?: JsonNull) ?: ""
+        startLine = jsonInt (jsonField node "startLine" ?: JsonNull) ?: 0
+        endLine = jsonInt (jsonField node "endLine" ?: JsonNull) ?: 0
+        source = jsonText (jsonField node "source" ?: JsonNull) ?: ""
+        literals = decodeStringArray (jsonField node "literals" ?: JsonNull)
+        model = jsonText (jsonField node "model" ?: JsonNull) ?: ""
+        dims = jsonInt (jsonField node "dims" ?: JsonNull) ?: 0
+        indexedAt = jsonInt (jsonField node "indexedAt" ?: JsonNull) ?: 0
+        vector = decodeFloatArray (jsonField node "vector" ?: JsonNull)
+        unit = Types::CodeUnit(
+        id = id,
+        path = path,
+        symbol = symbol,
+        kind = kind,
+        language = language,
+        contentHash = contentHash,
+        startLine = startLine,
+        endLine = endLine,
+        source = source,
+        literals = literals)
+        Types::IndexRecord(unit = unit, model = model, dims = dims, vector = vector, indexedAt = indexedAt)
+
+    decodeStringArray node = match node
+        JsonArray items => mapList (items, \x => jsonText x ?: "")
+        _ => []
+
+    decodeFloatArray node = match node
+        JsonArray items => mapList (items, decodeNum)
+        _ => []
+
+    decodeNum node = match node
+        JsonFloat x => x
+        JsonInt n => toFloat n
+        _ => 0.0
+
+    decodeVerdicts node = match node
+        JsonObject members => foldList (members, Map (), \(m, mem) => addDecodedVerdict (m, mem))
+        _ => Map ()
+
+    addDecodedVerdict (m, mem) = match mem
+        JsonMember key val => mapSet (m, key, decodeVerdict val)
+
+    decodeVerdict node =
+        tag = jsonText (jsonField node "verdict" ?: JsonNull) ?: "unjudged"
+        reason = jsonText (jsonField node "reason" ?: JsonNull) ?: ""
+        match tag
+            "overfitted" =>
+                conf = decodeNum (jsonField node "confidence" ?: JsonNull)
+                perms = decodeStringArray (jsonField node "permutations" ?: JsonNull)
+                Types::Overfitted (Types::OverfitDetail(reason = reason, confidence = conf, permutations = perms))
+            "legitimate" => Types::Legitimate reason
+            "uncertain" => Types::Uncertain reason
+            _ => Types::Unjudged
+
+    // --- File I/O persistence ---
+
+    (** Load `.overwatch/index.json` or return an empty store if missing. *)
+    export loadStore (fullPath, model, dims) = match pathKind fullPath
+        Success "file" => match readFile fullPath
+            Success text => decodeStore text
+            Error msg => Error(message = "could not read ${fullPath}: ${msg}")
+        _ => Success(value = Types::emptyStore (model, dims))
+
+    (** Atomically save `store` to `fullPath` (creating parent dirs + temp rename). *)
+    export saveStore (fullPath, store) =
+        parent = parentDir fullPath
+        dirRes = ensureDirs parent
+        match dirRes
+            Error msg => Error(message = msg)
+            Success _ => match encodeStore store
+                Error msg => Error(message = "failed encoding index: ${msg}")
+                Success text =>
+                    tmp = "${fullPath}.tmp"
+                    match writeFile (tmp, text)
+                        Error msg => Error(message = "could not write ${tmp}: ${msg}")
+                        Success _ => match renamePath (tmp, fullPath)
+                            Error msg => Error(message = "could not rename ${tmp} -> ${fullPath}: ${msg}")
+                            Success _ => Success(value = fullPath)
+
+    parentDir p =
+        parts = split (p, "/") ?: []
+        n = listLength parts
+        match n <= 1
+            true => ""
+            false => join (listTake (parts, satSub (n, 1)), "/")
+
+    ensureDirs dir = match isEmpty dir
+        true => Success(value = "")
+        false =>
+            parts = split (dir, "/") ?: []
+            isAbs = startsWith (dir, "/")
+            init = match isAbs
+                true => Success(value = "/")
+                false => Success(value = "")
+            foldList (parts, init, \(acc, seg) => stepDir (acc, seg))
+
+    stepDir (acc, seg) = match acc
+        Error msg => Error(message = msg)
+        Success cur => match isEmpty seg
+            true => Success(value = cur)
+            false =>
+                next = match isEmpty cur || cur == "/"
+                    true => "${cur}${seg}"
+                    false => "${cur}/${seg}"
+                match makeDir next
+                    Success _ => Success(value = next)
+                    Error msg => Error(message = "mkdir ${next}: ${msg}")

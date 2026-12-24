@@ -1,0 +1,187 @@
+// General literal extraction and identifier/subtoken tokenization for
+// Overwatch ([OVERWATCH-UNITS], [OVERWATCH-SCAN]).
+
+namespace overwatch
+
+(** String/numeric literal extraction and camelCase/snake_case subtokenization. *)
+module Literals
+    LOWER = "abcdefghijklmnopqrstuvwxyz"
+    UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    DIGITS = "0123456789"
+    IDENT = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+
+    (** Character at `idx` or `""` past end. *)
+    export charAt (text, idx) = substring (text, idx, satAdd (idx, 1)) ?: ""
+
+    (** True when `ch` is an identifier character. *)
+    export isIdentChar ch = !isEmpty ch && contains (IDENT, ch)
+
+    (** True when `ch` is an ASCII uppercase letter. *)
+    export isUpper ch = !isEmpty ch && contains (UPPER, ch)
+
+    (** True when `ch` is an ASCII lowercase letter. *)
+    export isLower ch = !isEmpty ch && contains (LOWER, ch)
+
+    (** True when `ch` is an ASCII digit. *)
+    export isDigit ch = !isEmpty ch && contains (DIGITS, ch)
+
+    (** Extract deduplicated non-trivial string and numeric literals from `source`.
+        Skips single-character noise and trivial small integers (`0`, `1`, `2`). *)
+    export extract source = extractForLang (source, "")
+
+    (** Language-aware literal extraction: avoids misparsing Rust/C lifetimes
+        (`'a`) as single-quoted strings while keeping Dart/JS/Python `'...'`. *)
+    export extractForLang (source, lang) =
+        allowSingle = lang != "rust" && lang != "c"
+        found = scanLiterals (source, 0, length source, allowSingle, [])
+        dedupStrings found
+
+    scanLiterals (src, idx, n, allowSingle, acc) = match idx >= n
+        true => acc
+        false =>
+            ch = charAt (src, idx)
+            next = charAt (src, satAdd (idx, 1))
+            match ch == "/" && next == "/"
+                true => scanLiterals (src, skipToNewline (src, satAdd (idx, 2), n), n, allowSingle, acc)
+                false => match ch == "\""
+                    true => scanStringLit (src, satAdd (idx, 1), n, "\"", allowSingle, acc)
+                    false => match allowSingle && ch == "'"
+                        true => scanSingleQuote (src, idx, n, allowSingle, acc)
+                        false => match isDigit ch && !prevIsIdent (src, idx)
+                            true => scanNumLit (src, idx, n, allowSingle, acc)
+                            false => scanLiterals (src, satAdd (idx, 1), n, allowSingle, acc)
+
+    prevIsIdent (src, idx) = match idx <= 0
+        true => false
+        false => isIdentChar (charAt (src, satSub (idx, 1)))
+
+    skipToNewline (src, idx, n) = match idx >= n
+        true => n
+        false => match charAt (src, idx) == "\n"
+            true => satAdd (idx, 1)
+            false => skipToNewline (src, satAdd (idx, 1), n)
+
+    scanSingleQuote (src, idx, n, allowSingle, acc) =
+        after = satAdd (idx, 1)
+        end = findClosingQuote (src, after, n, "'")
+        match end > after && end < n
+            true =>
+                raw = substring (src, after, end) ?: ""
+                updated = maybeAddString (acc, raw)
+                scanLiterals (src, satAdd (end, 1), n, allowSingle, updated)
+            false => scanLiterals (src, after, n, allowSingle, acc)
+
+    scanStringLit (src, start, n, quote, allowSingle, acc) =
+        end = findClosingQuote (src, start, n, quote)
+        raw = substring (src, start, end) ?: ""
+        updated = maybeAddString (acc, raw)
+        scanLiterals (src, satAdd (end, 1), n, allowSingle, updated)
+
+    findClosingQuote (src, idx, n, quote) = match idx >= n
+        true => n
+        false =>
+            ch = charAt (src, idx)
+            match ch == "\\"
+                true => findClosingQuote (src, satAdd (idx, 2), n, quote)
+                false => match ch == quote || ch == "\n"
+                    true => idx
+                    false => findClosingQuote (src, satAdd (idx, 1), n, quote)
+
+    maybeAddString (acc, raw) =
+        unesc = unescapeLite raw
+        match length unesc >= 2 && length unesc <= 256
+            true => listAppend (acc, unesc)
+            false => acc
+
+    unescapeLite s =
+        a = replace (s, "\\n", "\n") ?: s
+        b = replace (a, "\\r", "\r") ?: a
+        c = replace (b, "\\t", "\t") ?: b
+        replace (c, "\\\"", "\"") ?: c
+
+    scanNumLit (src, start, n, allowSingle, acc) =
+        end = readNumEnd (src, start, n)
+        raw = substring (src, start, end) ?: ""
+        updated = maybeAddNum (acc, raw)
+        scanLiterals (src, end, n, allowSingle, updated)
+
+    readNumEnd (src, idx, n) = match idx >= n
+        true => n
+        false =>
+            ch = charAt (src, idx)
+            match isDigit ch || ch == "." || ch == "_" || ch == "x" || ch == "X"
+                true => readNumEnd (src, satAdd (idx, 1), n)
+                false => idx
+
+    maybeAddNum (acc, raw) = match isTrivialNum raw
+        true => acc
+        false => listAppend (acc, raw)
+
+    isTrivialNum raw =
+        raw == "0" || raw == "1" || raw == "2" || raw == "0.0" || raw == "1.0" || endsWith (raw, ".")
+
+    (** Deduplicate strings while preserving first-seen order. *)
+    export dedupStrings items =
+        step = \(st, item) => dedupStep (st, item)
+        out = foldList (items, DedupState(seen = Map (), items = []), step)
+        out.items
+
+    type DedupState =
+        seen : Map<string, bool>
+        items : List<string>
+
+    dedupStep (st, item) = match mapContains (st.seen, item)
+        true => st
+        false => DedupState(seen = mapSet (st.seen, item, true), items = listAppend (st.items, item))
+
+    (** Split source into lowercase identifier tokens + camelCase/snake_case subtokens. *)
+    export tokenize source =
+        idents = scanIdents (source, 0, length source, [])
+        foldList (idents, [], \(acc, id) => listConcat (acc, splitIdentifier id))
+
+    scanIdents (src, idx, n, acc) = match idx >= n
+        true => acc
+        false =>
+            ch = charAt (src, idx)
+            match isIdentChar ch
+                true =>
+                    end = readIdentEnd (src, satAdd (idx, 1), n)
+                    tok = substring (src, idx, end) ?: ""
+                    scanIdents (src, end, n, listAppend (acc, tok))
+                false => scanIdents (src, satAdd (idx, 1), n, acc)
+
+    readIdentEnd (src, idx, n) = match idx >= n
+        true => n
+        false => match isIdentChar (charAt (src, idx))
+            true => readIdentEnd (src, satAdd (idx, 1), n)
+            false => idx
+
+    (** Split an identifier like `keptClosureWrites` or `missing_plan` into
+        lowercase subtokens (`["kept", "closure", "writes"]`) plus the joined form. *)
+    export splitIdentifier id =
+        pieces = split (id, "_") ?: [id]
+        subs = foldList (pieces, [], \(acc, piece) => listConcat (acc, splitCamel piece))
+        kept = filterList (subs, \t => length t >= 2)
+        low = toLowerCase id
+        match length kept > 1
+            true => listAppend (kept, low)
+            false => kept
+
+    splitCamel word = match isEmpty word
+        true => []
+        false => camelLoop (word, 0, 0, length word, [])
+
+    camelLoop (word, start, idx, n, acc) = match idx >= n
+        true => appendCamel (acc, word, start, n)
+        false =>
+            prev = match idx > start
+                true => charAt (word, satSub (idx, 1))
+                false => ""
+            cur = charAt (word, idx)
+            match idx > start && isLower prev && isUpper cur
+                true => camelLoop (word, idx, satAdd (idx, 1), n, appendCamel (acc, word, start, idx))
+                false => camelLoop (word, start, satAdd (idx, 1), n, acc)
+
+    appendCamel (acc, word, start, end) = match end > start
+        true => listAppend (acc, toLowerCase (substring (word, start, end) ?: ""))
+        false => acc

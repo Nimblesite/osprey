@@ -1,0 +1,284 @@
+// Shared transport-agnostic OverwatchEngine driving CLI, MCP, and LSP
+// ([OVERWATCH-SURFACES]).
+
+namespace overwatch
+
+(** Shared incremental indexing, scanning, single-symbol inspection, and
+    `.overwatch.toml` configuration loader. *)
+module Engine
+    (** Join two path segments without doubling `/`. *)
+    export joinPath (base, rel) = match isEmpty base || base == "."
+        true => rel
+        false => match endsWith (base, "/")
+            true => "${base}${rel}"
+            false => "${base}/${rel}"
+
+    (** Strip `root/` prefix from `fullPath` to yield a clean relative path. *)
+    export relativeTo (root, fullPath) =
+        cleanRoot = trimSlash (Classify::cleanPath root)
+        cleanFull = Classify::cleanPath fullPath
+        prefix = "${cleanRoot}/"
+        match startsWith (cleanFull, prefix)
+            true => drop (cleanFull, length prefix)
+            false => cleanFull
+
+    trimSlash p = match endsWith (p, "/") && length p > 1
+        true => trimSlash (take (p, satSub (length p, 1)))
+        false => p
+
+    (** Walk all non-ignored supported source files under `root`, sorted. *)
+    export walkWorkspace (root, cfg) =
+        cleanRoot = trimSlash (Classify::cleanPath root)
+        match walkDir (cleanRoot, cleanRoot, cfg)
+            Success files => Success(value = listSort files)
+            Error msg => Error(message = msg)
+
+    walkDir (root, dir, cfg) = match listDir dir
+        Error msg => Error(message = "could not list ${dir}: ${msg}")
+        Success entries => foldList (entries, Success(value = []), \(acc, entry) => visitEntry (acc, root, entry, cfg))
+
+    visitEntry (acc, root, entry, cfg) = match acc
+        Error msg => Error(message = msg)
+        Success files =>
+            rel = relativeTo (root, entry)
+            match endsWith (entry, "/")
+                true => match Classify::isIgnoredDir (rel, cfg.ignoreGlobs)
+                    true => Success(value = files)
+                    false => match walkDir (root, trimSlash entry, cfg)
+                        Success nested => Success(value = listConcat (files, nested))
+                        Error msg => Error(message = msg)
+                false => match shouldKeepFile (rel, cfg)
+                    true => Success(value = listAppend (files, rel))
+                    false => Success(value = files)
+
+    shouldKeepFile (rel, cfg) =
+        !isEmpty (Classify::detectLanguage rel) && !Classify::isIgnoredPath (rel, cfg.ignoreGlobs)
+
+    (** Extract all units from a list of relative file paths under `root`. *)
+    export extractWorkspace (root, relFiles, cfg) =
+        foldList (relFiles, Success(value = []), \(acc, rel) => extractOneFile (acc, root, rel, cfg))
+
+    extractOneFile (acc, root, rel, cfg) = match acc
+        Error msg => Error(message = msg)
+        Success units => match readFile (joinPath (root, rel))
+            Error msg => Error(message = "could not read ${rel}: ${msg}")
+            Success src => Success(value = listConcat (units, Extract::extractFile (rel, src, cfg)))
+
+    (** Outcome of running incremental indexing on a workspace. *)
+    export type IndexResult =
+        store : Types::IndexStore
+        stats : Types::IndexStats
+
+    (** Incrementally update (or rebuild) the vector index under `root` and
+        persist `.overwatch/index.json`. Unchanged units incur 0 embed calls. *)
+    export runIndex (root, cfg, rebuild) =
+        idxFile = joinPath (root, cfg.indexPath)
+        existingRes = match rebuild
+            true => Success(value = Types::emptyStore (cfg.embeddingModel, cfg.embeddingDims))
+            false => Index::loadStore (idxFile, cfg.embeddingModel, cfg.embeddingDims)
+        match existingRes
+            Error msg => Error(message = msg)
+            Success loaded => match walkWorkspace (root, cfg)
+                Error msg => Error(message = msg)
+                Success relFiles => match extractWorkspace (root, relFiles, cfg)
+                    Error msg => Error(message = msg)
+                    Success units => finishIndex (idxFile, loaded, relFiles, units, cfg)
+
+    finishIndex (idxFile, loaded, relFiles, units, cfg) =
+        delta = Index::planDelta (units, loaded.records, cfg.embeddingModel)
+        counts = Index::countAddedAndUpdated (delta.toEmbed, loaded.records)
+        match Embed::embedBatch (delta.toEmbed, cfg)
+            Error msg => Error(message = msg)
+            Success vecs =>
+                nowMs = nowUnixMillis ()
+                actualDims = inferDims (vecs, loaded.dims, cfg.embeddingDims)
+                merged = Index::mergeRecords (delta.unchanged, delta.toEmbed, vecs, cfg.embeddingModel, actualDims, nowMs)
+                nextStore = Types::IndexStore(version = 1, model = cfg.embeddingModel, dims = actualDims, records = merged, verdicts = loaded.verdicts)
+                match Index::saveStore (idxFile, nextStore)
+                    Error msg => Error(message = msg)
+                    Success _ =>
+                        codeCount = listLength (Score::filterCode merged)
+                        testCount = listLength (Score::filterTests merged)
+                        stats = Types::IndexStats(
+                        filesScanned = listLength relFiles,
+                        codeUnits = codeCount,
+                        testUnits = testCount,
+                        added = counts.added,
+                        updated = counts.updated,
+                        evicted = listLength delta.toEvict,
+                        unchanged = listLength delta.unchanged)
+                        Success(value = IndexResult(store = nextStore, stats = stats))
+
+    inferDims (vecs, loadedDims, fallbackDims) = match vecs
+        [first, ..._] => match listLength first > 0
+            true => listLength first
+            false => fallbackDims
+        [] => match loadedDims > 0
+            true => loadedDims
+            false => fallbackDims
+
+    (** Incrementally update the index and scan every Code unit against Test-only
+        neighbors, applying optional LLM judging and saving cached verdicts. *)
+    export runScan (root, cfg, onlyGlob) = match runIndex (root, cfg, false)
+        Error msg => Error(message = msg)
+        Success idxRes =>
+            rawFindings = Score::scanRecords (idxRes.store.records, cfg, onlyGlob)
+            judged = Judge::evaluate (rawFindings, idxRes.store, cfg)
+            storeAfter = Types::IndexStore(
+            version = idxRes.store.version,
+            model = idxRes.store.model,
+            dims = idxRes.store.dims,
+            records = idxRes.store.records,
+            verdicts = judged.verdicts)
+            _ = match judged.freshCalls > 0
+                true => Index::saveStore (joinPath (root, cfg.indexPath), storeAfter) ?: ""
+                false => ""
+            report = Types::ScanReport(
+            root = root,
+            embeddingProvider = cfg.embeddingProvider,
+            embeddingModel = cfg.embeddingModel,
+            stats = idxRes.stats,
+            findings = judged.findings,
+            freshJudgeCalls = judged.freshCalls,
+            cachedJudgeCalls = judged.cachedCalls)
+            Success(value = report)
+
+    (** Inspect one specific Code symbol's top-K Test-only neighbors. *)
+    export inspectSymbol (root, cfg, relPath, symbol) = match runIndex (root, cfg, false)
+        Error msg => Error(message = msg)
+        Success idxRes =>
+            cleanRel = Classify::cleanPath relPath
+            codeRecs = Score::filterCode idxRes.store.records
+            matched = filterList (codeRecs, \r => r.unit.symbol == symbol && (isEmpty cleanRel || r.unit.path == cleanRel || endsWith (r.unit.path, cleanRel)))
+            match matched
+                [] => Error(message = "no Code symbol `${symbol}` found in `${relPath}`")
+                [target, ..._] =>
+                    testRecs = Score::filterTests idxRes.store.records
+                    neighbors = Score::topTestNeighbors (target, testRecs, cfg)
+                    Success(value = SymbolInspection(code = target.unit, neighbors = neighbors))
+
+    (** Deep-dive inspection result for one Code symbol. *)
+    export type SymbolInspection =
+        code : Types::CodeUnit
+        neighbors : List<Types::Neighbor>
+
+    (** Update ONLY one file in an in-memory `IndexStore` (used by LSP didSave/didChange). *)
+    export updateSingleFile (store, relPath, source, cfg) =
+        clean = Classify::cleanPath relPath
+        kept = filterList (store.records, \r => r.unit.path != clean)
+        prevForFile = filterList (store.records, \r => r.unit.path == clean)
+        units = Extract::extractFile (clean, source, cfg)
+        delta = Index::planDelta (units, prevForFile, cfg.embeddingModel)
+        match Embed::embedBatch (delta.toEmbed, cfg)
+            Error msg => Error(message = msg)
+            Success vecs =>
+                nowMs = nowUnixMillis ()
+                actualDims = inferDims (vecs, store.dims, cfg.embeddingDims)
+                fileMerged = Index::mergeRecords (delta.unchanged, delta.toEmbed, vecs, cfg.embeddingModel, actualDims, nowMs)
+                all = listSortBy (listConcat (kept, fileMerged), \(a, b) => Score::compareStrings (a.unit.id, b.unit.id))
+                Success(value = Types::IndexStore(version = store.version, model = cfg.embeddingModel, dims = actualDims, records = all, verdicts = store.verdicts))
+
+    (** Summary of persisted index health for `overwatch status` and MCP/LSP. *)
+    export type StatusInfo =
+        root : string
+        indexExists : bool
+        provider : string
+        model : string
+        dims : int
+        codeUnits : int
+        testUnits : int
+        cachedVerdicts : int
+        staleFiles : int
+
+    (** Inspect index health and count stale/missing units without re-embedding. *)
+    export runStatus (root, cfg) =
+        idxFile = joinPath (root, cfg.indexPath)
+        exists = match pathKind idxFile
+            Success "file" => true
+            _ => false
+        match Index::loadStore (idxFile, cfg.embeddingModel, cfg.embeddingDims)
+            Error msg => Error(message = msg)
+            Success store => match walkWorkspace (root, cfg)
+                Error msg => Error(message = msg)
+                Success relFiles => match extractWorkspace (root, relFiles, cfg)
+                    Error msg => Error(message = msg)
+                    Success units =>
+                        delta = Index::planDelta (units, store.records, cfg.embeddingModel)
+                        stale = satAdd (listLength delta.toEmbed, listLength delta.toEvict)
+                        Success(value = StatusInfo(
+                        root = root,
+                        indexExists = exists,
+                        provider = cfg.embeddingProvider,
+                        model = store.model,
+                        dims = store.dims,
+                        codeUnits = listLength (Score::filterCode store.records),
+                        testUnits = listLength (Score::filterTests store.records),
+                        cachedVerdicts = mapLength store.verdicts,
+                        staleFiles = stale))
+
+    // --- `.overwatch.toml` lightweight config parser ---
+
+    (** Load `.overwatch.toml` if present under `root` (or explicit `configPath`). *)
+    export loadConfig (root, configPath) =
+        target = match isEmpty configPath
+            true => joinPath (root, ".overwatch.toml")
+            false => configPath
+        base = Types::defaultConfig ()
+        match pathKind target
+            Success "file" => match readFile target
+                Success text => Success(value = Types::resolveEmbeddingDefaults (parseTomlConfig (text, base)))
+                Error msg => Error(message = "could not read config ${target}: ${msg}")
+            _ => Success(value = base)
+
+    type TomlAcc =
+        section : string
+        cfg : Types::Config
+
+    parseTomlConfig (text, base) =
+        done = foldList (lines text, TomlAcc(section = "", cfg = base), \(acc, raw) => stepTomlLine (acc, trim raw))
+        done.cfg
+
+    stepTomlLine (acc, line) =
+        match isEmpty line || startsWith (line, "#")
+            true => acc
+            false => match startsWith (line, "[") && endsWith (line, "]")
+                true => TomlAcc(section = trim (substring (line, 1, satSub (length line, 1)) ?: ""), cfg = acc.cfg)
+                false => match indexOf (line, "=")
+                    Error _ => acc
+                    Success eq =>
+                        key = trim (take (line, eq))
+                        rawVal = stripInlineComment (trim (drop (line, satAdd (eq, 1))))
+                        TomlAcc(section = acc.section, cfg = applyTomlKey (acc.cfg, acc.section, key, rawVal))
+
+    stripInlineComment v = match startsWith (v, "\"") || startsWith (v, "[")
+        true => v
+        false => match indexOf (v, "#")
+            Success idx => trim (take (v, idx))
+            Error _ => v
+
+    unquote v = match startsWith (v, "\"") && endsWith (v, "\"") && length v >= 2
+        true => substring (v, 1, satSub (length v, 1)) ?: v
+        false => v
+
+    applyTomlKey (c : Types::Config, sec, key, val) =
+        full = "${sec}.${key}"
+        match full
+            "embedding.provider" => c(embeddingProvider = unquote val)
+            "embedding.model" => c(embeddingModel = unquote val)
+            "embedding.url" => c(embeddingUrl = unquote val)
+            "embedding.api_key_env" => c(embeddingApiKeyEnv = unquote val)
+            "embedding.dims" => c(embeddingDims = parseInt val ?: c.embeddingDims)
+            "scan.top_k" => c(topK = parseInt val ?: c.topK)
+            "scan.high_threshold" => c(highThreshold = parseFloat val ?: c.highThreshold)
+            "scan.review_threshold" => c(reviewThreshold = parseFloat val ?: c.reviewThreshold)
+            "scan.literal_weight" => c(literalWeight = parseFloat val ?: c.literalWeight)
+            "scan.min_lines" => c(minLines = parseInt val ?: c.minLines)
+            "judge.mode" => c(judgeMode = unquote val)
+            "judge.provider" => c(judgeProvider = unquote val)
+            "judge.model" => c(judgeModel = unquote val)
+            "judge.url" => c(judgeUrl = unquote val)
+            "judge.max_pairs_per_run" => c(maxPairsPerRun = parseInt val ?: c.maxPairsPerRun)
+            "lsp.trigger" => c(lspTrigger = unquote val)
+            "lsp.auto_judge" => c(lspAutoJudge = val == "true")
+            "lsp.code_lens" => c(lspCodeLens = val == "true")
+            _ => c

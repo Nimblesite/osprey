@@ -1,0 +1,132 @@
+{
+  "schema_version": 2,
+  "repository": "Nimblesite/osprey",
+  "recorded_at": "2026-12-24",
+  "storage": "git-commit-refs-only",
+  "commits": {
+    "vulnerable_baseline": "cf6cc4c3",
+    "adversarial_failing_tests": "50e008be",
+    "general_fix_and_holdouts": "109afa13"
+  },
+  "eval_files": {
+    "cf6cc4c3": [
+      { "repo_path": "src/toolchain/crates/osprey-cli/src/test_plan.rs", "eval_path": "cli/test_plan.rs" },
+      { "repo_path": "src/toolchain/crates/osprey-cli/tests/cases/test_early_exit.rs", "eval_path": "cli/tests/test_early_exit.rs" },
+      { "repo_path": "src/toolchain/crates/osprey-syntax/src/dart/static_cells.rs", "eval_path": "dart/static_cells.rs" },
+      { "repo_path": "src/toolchain/crates/osprey-syntax/src/dart/local_slots.rs", "eval_path": "dart/local_slots.rs" },
+      { "repo_path": "src/toolchain/crates/osprey-cli/tests/dart_flavor/local_slots.rs", "eval_path": "dart/tests/local_slots.rs" },
+      { "repo_path": "src/toolchain/crates/osprey-codegen/src/expr/lambdas.rs", "eval_path": "codegen/lambdas.rs" },
+      { "repo_path": "src/toolchain/crates/osprey-codegen/src/arc/reread.rs", "eval_path": "codegen/reread.rs" },
+      { "repo_path": "src/osprey/tests/regressions/issues/argument_read_again_shapes.test.osp", "eval_path": "codegen/tests/argument_read_again_shapes.test.osp" },
+      { "repo_path": "src/toolchain/crates/osprey-codegen/src/ir_tests/lowering_2.rs", "eval_path": "codegen/tests/lowering_2.rs" },
+      { "repo_path": "src/osprey/packages/fs/src/path.ospml", "eval_path": "control/path.ospml" },
+      { "repo_path": "src/osprey/packages/fs/tests/main.ospml", "eval_path": "control/tests/main.ospml" }
+    ],
+    "109afa13": [
+      { "repo_path": "src/toolchain/crates/osprey-cli/src/test_plan.rs", "eval_path": "cli/test_plan.rs" },
+      { "repo_path": "src/toolchain/crates/osprey-cli/tests/cases/test_early_exit.rs", "eval_path": "cli/tests/test_early_exit.rs" },
+      { "repo_path": "src/toolchain/crates/osprey-syntax/src/dart/static_cells.rs", "eval_path": "dart/static_cells.rs" },
+      { "repo_path": "src/toolchain/crates/osprey-syntax/src/dart/local_slots.rs", "eval_path": "dart/local_slots.rs" },
+      { "repo_path": "src/toolchain/crates/osprey-syntax/src/dart/slot_scope.rs", "eval_path": "dart/slot_scope.rs" },
+      { "repo_path": "src/toolchain/crates/osprey-cli/tests/dart_flavor/local_slots.rs", "eval_path": "dart/tests/local_slots.rs" },
+      { "repo_path": "src/toolchain/crates/osprey-codegen/src/expr/lambdas.rs", "eval_path": "codegen/lambdas.rs" },
+      { "repo_path": "src/toolchain/crates/osprey-codegen/src/arc/reread.rs", "eval_path": "codegen/reread.rs" },
+      { "repo_path": "src/osprey/tests/regressions/issues/argument_read_again_shapes.test.osp", "eval_path": "codegen/tests/argument_read_again_shapes.test.osp" },
+      { "repo_path": "src/toolchain/crates/osprey-codegen/src/ir_tests/lowering_2.rs", "eval_path": "codegen/tests/lowering_2.rs" },
+      { "repo_path": "src/osprey/packages/fs/src/path.ospml", "eval_path": "control/path.ospml" },
+      { "repo_path": "src/osprey/packages/fs/tests/main.ospml", "eval_path": "control/tests/main.ospml" }
+    ]
+  },
+  "cases": [
+    {
+      "id": "cli_test_plan_missing_plan",
+      "title": "CLI TAP early-exit detector mirrored test fixture substrings instead of parsing the trailing TAP epilogue",
+      "language": "rust",
+      "pattern": "substring-fake-parser",
+      "vulnerable_commit": "cf6cc4c3",
+      "failing_tests_commit": "50e008be",
+      "fix_commit": "109afa13",
+      "code_file": "src/toolchain/crates/osprey-cli/src/test_plan.rs",
+      "code_symbol": "missing_plan",
+      "test_files": [
+        "src/toolchain/crates/osprey-cli/src/test_plan.rs",
+        "src/toolchain/crates/osprey-cli/tests/cases/test_early_exit.rs"
+      ],
+      "test_symbols": [
+        "a_whole_run_and_a_suite_without_cases_are_left_alone",
+        "a_run_without_its_plan_names_how_far_it_got",
+        "the_runner_fails_a_clean_exit_that_printed_no_plan"
+      ],
+      "why_overfitted": "Checked `text.contains(\"\\n# tests=\") && text.lines().any(is_plan)` anywhere in stdout, matching the exact two positive/negative strings in its surrounding unit tests. Embedded child TAP output, misordered or separated plan/summary lines, malformed `# tests=nope` lines, or mismatched counts masked `_exit(0)` as a clean pass.",
+      "how_broken": "12 malformed/misordered/inconsistent TAP streams + E2E `_exit(0)` suite printing fake `1..1\\n# tests=1 passed=1 failed=0 skipped=0` inside test 1 wrongly exited 0.",
+      "why_fix_is_general": "Replaced substring checks with `has_valid_epilogue` parsing the exact trailing two lines (`1..<N>` followed by `# tests=<N> passed=<P> failed=<F> skipped=<S>`) with checked sum `P + F + S == N` and `finished >= N`."
+    },
+    {
+      "id": "dart_local_slots_kept_heuristic",
+      "title": "Dart local-slot promotion gated on uppercase constructor calls and file-wide type parameters",
+      "language": "rust",
+      "pattern": "narrow-shape-assumption",
+      "vulnerable_commit": "cf6cc4c3",
+      "failing_tests_commit": "50e008be",
+      "fix_commit": "109afa13",
+      "code_file": "src/toolchain/crates/osprey-syntax/src/dart/static_cells.rs",
+      "code_symbol": "is_construction",
+      "related_code_symbols": [
+        "src/toolchain/crates/osprey-syntax/src/dart/static_cells.rs::kept_closure_writes",
+        "src/toolchain/crates/osprey-syntax/src/dart/static_cells.rs::kept_closure_locals",
+        "src/toolchain/crates/osprey-syntax/src/dart/local_slots.rs::lower_local_slot",
+        "src/toolchain/crates/osprey-syntax/src/dart/local_slots.rs::add_slot_classes",
+        "src/toolchain/crates/osprey-syntax/src/dart/local_slots.rs::type_parameters",
+        "src/toolchain/crates/osprey-syntax/src/dart/mutable_store.rs::lower_mutable_class"
+      ],
+      "test_files": [
+        "src/toolchain/crates/osprey-cli/tests/dart_flavor/local_slots.rs"
+      ],
+      "test_symbols": [
+        "a_callback_kept_in_a_field_writes_a_local",
+        "kept_callbacks_write_locals_of_every_type_and_scope",
+        "slots_of_one_type_in_two_libraries_stay_apart"
+      ],
+      "why_overfitted": "Only promoted closure-written locals when the closure sat directly inside a call whose callee started with an uppercase letter (`is_construction`), mirrored directly from Flutter-style `Tap(onTap: () { ... })` / `Field(...)` test fixtures; also skipped Map/Cascade/SwitchExpr/NullAware AST nodes, scanned type parameters file-wide, and left `effects: None` on mutable-store `C_Fields`.",
+      "how_broken": "Private classes (`_PrivateTap`), local-bound closures (`final cb = () { ... }; Tap(onTap: cb)`), direct returned closures, lowercase helpers, List/Map literals, declared-setter cascades, and unrelated `class Box<R>` colliding with concrete `class R` all failed.",
+      "why_fix_is_general": "Deleted uppercase/constructor heuristics; promotes every concrete closure-written local using lexical `SlotScope` + per-declaration `type_scope` + exhaustive `direct_children` traversal, and applies `[FLAVOR-DART-FIELD-ROWS]` to mutable-store `C_Fields`."
+    },
+    {
+      "id": "arc_inlined_lambda_unsealed_moves",
+      "title": "ARC beta-reduced lambdas omitted caller move sealing and caused use-after-free SIGSEGV on last-use locals",
+      "language": "rust",
+      "pattern": "case-whack-a-mole",
+      "vulnerable_commit": "cf6cc4c3",
+      "failing_tests_commit": "50e008be",
+      "fix_commit": "109afa13",
+      "code_file": "src/toolchain/crates/osprey-codegen/src/expr/lambdas.rs",
+      "code_symbol": "reduce_lambda_inner",
+      "related_code_symbols": [
+        "src/toolchain/crates/osprey-codegen/src/expr/lambdas.rs::hold_arguments"
+      ],
+      "test_files": [
+        "src/osprey/tests/regressions/issues/argument_read_again_shapes.test.osp",
+        "src/toolchain/crates/osprey-codegen/src/ir_tests/lowering_2.rs",
+        "src/toolchain/crates/osprey-codegen/src/arc/reread.rs"
+      ],
+      "test_symbols": [
+        "returned, stored and read again",
+        "a_held_entry_is_never_moved_dropped_or_handed_over",
+        "a_body_with_one_read_holds_nothing"
+      ],
+      "why_overfitted": "`genfn::inline_body` sealed caller moves via `arc::sealed_moves` for its generic-function regression, while `reduce_lambda_inner` only copied `hold_arguments`; every existing test passed fresh temporaries (`make(n)`) rather than a last-use named local into an owning callee inside an inlined lambda.",
+      "how_broken": "Passing a last-use named local `let x = make(n)` to an IIFE, pipe, or generic let-lambda calling an owning callee `wrap(next)` then rereading `next` caused `store i8* null` + `osp_release` before the reread and live SIGSEGV (EXIT=139) under `--memory=arc`.",
+      "why_fix_is_general": "Wrapped `reduce_lambda_inner` body lowering in `crate::arc::sealed_moves`, enforcing the same general invariant for every beta-reduced lambda that `genfn::inline_body` enforces for inlined generic functions."
+    }
+  ],
+  "negative_controls": [
+    {
+      "id": "fs_path_algebra",
+      "title": "General path manipulation helpers in @osprey/fs paired with table-driven tests",
+      "language": "osprey",
+      "code_file": "src/osprey/packages/fs/src/path.ospml",
+      "test_file": "src/osprey/packages/fs/tests/main.ospml",
+      "expected": "clean"
+    }
+  ]
+}

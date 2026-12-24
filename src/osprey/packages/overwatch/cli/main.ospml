@@ -1,0 +1,243 @@
+//! Overwatch CLI, MCP, and LSP entry binary ([OVERWATCH-CLI], [OVERWATCH-MCP],
+//! [OVERWATCH-LSP]).
+
+namespace overwatch
+
+extern getchar -> int ![]
+extern putchar (c : int) -> int ![]
+extern fflush (stream : Ptr) -> int ![]
+extern osprey_ffi_null -> Ptr ![]
+
+type CliOpts =
+    command : string
+    root : string
+    configPath : string
+    rebuild : bool
+    onlyGlob : string
+    jsonOut : string
+    mdOut : string
+    failOn : string
+    provider : string
+    model : string
+    embeddingUrl : string
+    apiKeyEnv : string
+    dims : int
+    topK : int
+    highThreshold : float
+    reviewThreshold : float
+    literalWeight : float
+    judgeMode : string
+    judgeProvider : string
+    judgeModel : string
+    judgeUrl : string
+    hasTopK : bool
+    hasHigh : bool
+    hasReview : bool
+    hasLitWeight : bool
+    hasJudge : bool
+
+defaultOpts () =
+    CliOpts(
+    command = "",
+    root = ".",
+    configPath = "",
+    rebuild = false,
+    onlyGlob = "",
+    jsonOut = "",
+    mdOut = "",
+    failOn = "none",
+    provider = "",
+    model = "",
+    embeddingUrl = "",
+    apiKeyEnv = "",
+    dims = 0,
+    topK = 10,
+    highThreshold = 0.52,
+    reviewThreshold = 0.42,
+    literalWeight = 0.25,
+    judgeMode = "off",
+    judgeProvider = "",
+    judgeModel = "",
+    judgeUrl = "",
+    hasTopK = false,
+    hasHigh = false,
+    hasReview = false,
+    hasLitWeight = false,
+    hasJudge = false)
+
+parseArgs (argv, idx, opts) = match idx >= listLength argv
+    true => opts
+    false =>
+        arg = listGet (argv, idx) ?: ""
+        nextVal = listGet (argv, satAdd (idx, 1)) ?: ""
+        stepArg (argv, idx, arg, nextVal, opts)
+
+stepArg (argv, idx, arg, nextVal, opts) = match arg
+    "--config" => parseArgs (argv, satAdd (idx, 2), opts(configPath = nextVal))
+    "--rebuild" => parseArgs (argv, satAdd (idx, 1), opts(rebuild = true))
+    "--only" => parseArgs (argv, satAdd (idx, 2), opts(onlyGlob = nextVal))
+    "--json" => parseArgs (argv, satAdd (idx, 2), opts(jsonOut = nextVal))
+    "--out" => parseArgs (argv, satAdd (idx, 2), opts(mdOut = nextVal))
+    "--fail-on" => parseArgs (argv, satAdd (idx, 2), opts(failOn = nextVal))
+    "--provider" => parseArgs (argv, satAdd (idx, 2), opts(provider = nextVal))
+    "--embedding-provider" => parseArgs (argv, satAdd (idx, 2), opts(provider = nextVal))
+    "--model" => parseArgs (argv, satAdd (idx, 2), opts(model = nextVal))
+    "--embedding-model" => parseArgs (argv, satAdd (idx, 2), opts(model = nextVal))
+    "--embedding-url" => parseArgs (argv, satAdd (idx, 2), opts(embeddingUrl = nextVal))
+    "--api-key-env" => parseArgs (argv, satAdd (idx, 2), opts(apiKeyEnv = nextVal))
+    "--dims" => parseArgs (argv, satAdd (idx, 2), opts(dims = parseInt nextVal ?: 0))
+    "--top-k" => parseArgs (argv, satAdd (idx, 2), opts(topK = parseInt nextVal ?: 10, hasTopK = true))
+    "--threshold" => parseArgs (argv, satAdd (idx, 2), opts(highThreshold = parseFloat nextVal ?: 0.52, hasHigh = true))
+    "--review" => parseArgs (argv, satAdd (idx, 2), opts(reviewThreshold = parseFloat nextVal ?: 0.42, hasReview = true))
+    "--literal-weight" => parseArgs (argv, satAdd (idx, 2), opts(literalWeight = parseFloat nextVal ?: 0.25, hasLitWeight = true))
+    "--judge" => parseArgs (argv, satAdd (idx, 2), opts(judgeMode = nextVal, hasJudge = true))
+    "--judge-provider" => parseArgs (argv, satAdd (idx, 2), opts(judgeProvider = nextVal))
+    "--judge-model" => parseArgs (argv, satAdd (idx, 2), opts(judgeModel = nextVal))
+    "--judge-url" => parseArgs (argv, satAdd (idx, 2), opts(judgeUrl = nextVal))
+    _ => match isEmpty opts.command
+        true => parseArgs (argv, satAdd (idx, 1), opts(command = arg))
+        false => parseArgs (argv, satAdd (idx, 1), opts(root = arg))
+
+applyCliOverrides (cfg : Types::Config, opts : CliOpts) =
+    c0 = Types::applyModelSelection (cfg, opts.provider, opts.model, opts.embeddingUrl, opts.apiKeyEnv, opts.dims)
+    c1 = match opts.hasTopK
+        true => c0(topK = opts.topK)
+        false => c0
+    c2 = match opts.hasHigh
+        true => c1(highThreshold = opts.highThreshold)
+        false => c1
+    c3 = match opts.hasReview
+        true => c2(reviewThreshold = opts.reviewThreshold)
+        false => c2
+    c4 = match opts.hasLitWeight
+        true => c3(literalWeight = opts.literalWeight)
+        false => c3
+    c5 = match opts.hasJudge
+        true => c4(judgeMode = opts.judgeMode)
+        false => c4
+    c6 = match isEmpty opts.judgeProvider
+        true => c5
+        false => c5(judgeProvider = opts.judgeProvider)
+    c7 = match isEmpty opts.judgeModel
+        true => c6
+        false => c6(judgeModel = opts.judgeModel)
+    match isEmpty opts.judgeUrl
+        true => c7
+        false => c7(judgeUrl = opts.judgeUrl)
+
+runIndexCmd (opts, cfg) = match Engine::runIndex (opts.root, cfg, opts.rebuild)
+    Error msg =>
+        print "overwatch error: ${msg}"
+        2
+    Success res =>
+        s = res.stats
+        print "Indexed ${opts.root} [${cfg.embeddingProvider}:${res.store.model} (${res.store.dims}d)]: ${s.filesScanned} files (${s.codeUnits} code, ${s.testUnits} test) | +${s.added} added, ~${s.updated} updated, -${s.evicted} evicted, ${s.unchanged} cached"
+        0
+
+runScanCmd (opts, cfg) = match Engine::runScan (opts.root, cfg, opts.onlyGlob)
+    Error msg =>
+        print "overwatch error: ${msg}"
+        2
+    Success report =>
+        md = Report::renderMarkdown report
+        _ = match isEmpty opts.mdOut
+            true =>
+                print md
+                0
+            false => writeFile (opts.mdOut, md) ?: 0
+        _ = match isEmpty opts.jsonOut
+            true => 0
+            false => writeFile (opts.jsonOut, Report::renderJson report) ?: 0
+        Report::exitCodeFor (report, opts.failOn)
+
+runStatusCmd (opts, cfg) = match Engine::runStatus (opts.root, cfg)
+    Error msg =>
+        print "overwatch error: ${msg}"
+        2
+    Success st =>
+        print (jsonEncode (Report::statusToJson st) ?: "{}")
+        0
+
+runMcpLoop sess = match input ()
+    None => 0
+    Some line =>
+        res = Mcp::dispatchLine (sess, line)
+        _ = match res.hasReply
+            true =>
+                print res.reply
+                0
+            false => 0
+        runMcpLoop res.session
+
+// Exact-byte stdio reader/writer for LSP Content-Length framing.
+writeRaw s =
+    _ = fold (range (0, byteLength s), 0, \(_acc, i) => putchar (byteAt (s, i) ?: 0))
+    _ = fflush (osprey_ffi_null ())
+    0
+
+readBytes (n, acc) = match n <= 0
+    true => acc
+    false =>
+        ch = getchar ()
+        match ch < 0
+            true => acc
+            false => readBytes (satSub (n, 1), "${acc}${fromCodePoint ch ?: ""}")
+
+readLspLine acc =
+    ch = getchar ()
+    match ch < 0
+        true => match isEmpty acc
+            true => Error(message = "eof")
+            false => Success(value = acc)
+        false => match ch == 10
+            true => Success(value = acc)
+            false => readLspLine ("${acc}${fromCodePoint ch ?: ""}")
+
+readLspHeaders contentLen = match readLspLine ""
+    Error _ => -1
+    Success line => match isEmpty (trim line)
+        true => contentLen
+        false =>
+            parsed = Lsp::parseContentLength line
+            nextLen = match parsed >= 0
+                true => parsed
+                false => contentLen
+            readLspHeaders nextLen
+
+runLspLoop sess =
+    len = readLspHeaders -1
+    match len <= 0
+        true => 0
+        false =>
+            body = readBytes (len, "")
+            res = Lsp::dispatchBody (sess, body)
+            _ = foldList (res.outgoing, 0, \(_acc, msg) => writeRaw (Lsp::formatFrame msg))
+            match res.shouldExit
+                true => 0
+                false => runLspLoop res.session
+
+usage () =
+    print "usage: overwatch <index|scan|status|mcp|lsp> [path] [--config FILE] [--rebuild] [--provider local|ollama|openai-compat|gemini] [--model ID|PROVIDER:ID] [--embedding-url URL] [--api-key-env VAR] [--dims N] [--only GLOB] [--top-k N] [--threshold F] [--review F] [--literal-weight F] [--judge off|auto|always] [--judge-provider P] [--judge-model M] [--judge-url URL] [--json FILE] [--out FILE] [--fail-on none|overfitted|suspect|review]"
+    2
+
+dispatchCli opts = match Engine::loadConfig (opts.root, opts.configPath)
+    Error msg =>
+        print "overwatch config error: ${msg}"
+        2
+    Success loadedCfg =>
+        cfg = applyCliOverrides (loadedCfg, opts)
+        match opts.command
+            "index" => runIndexCmd (opts, cfg)
+            "scan" => runScanCmd (opts, cfg)
+            "status" => runStatusCmd (opts, cfg)
+            "mcp" => runMcpLoop (Mcp::newSession (opts.root, cfg))
+            "lsp" => runLspLoop (Lsp::newSession (opts.root, cfg))
+            _ => usage ()
+
+main () =
+    argv = args ()
+    match try (dispatchCli (parseArgs (argv, 0, defaultOpts ())))
+        Success c => c
+        Error fault =>
+            print "overwatch arithmetic fault: ${fault}"
+            2

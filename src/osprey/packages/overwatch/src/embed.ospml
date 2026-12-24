@@ -1,0 +1,216 @@
+// Vector embedding providers for Overwatch ([OVERWATCH-INDEX]):
+// - `local-hash-v1`: deterministic 256-dim L2-normalized multi-view code embedding
+// - `openai-compat`, `ollama`, `gemini`: real HTTP embedding API clients
+
+namespace overwatch
+
+(** Pluggable dense code embeddings returning L2-normalized `List<float>` vectors. *)
+module Embed
+    BOILERPLATE = [
+    "fn", "let", "mut", "pub", "use", "mod", "struct", "enum", "impl", "trait",
+    "if", "else", "for", "in", "while", "loop", "match", "return", "true", "false",
+    "const", "var", "final", "void", "class", "new", "this", "self", "super",
+    "int", "bool", "str", "string", "vec", "list", "option", "result", "some", "none",
+    "ok", "err", "error", "success", "crate", "ref", "where", "type", "export", "import",
+    "def", "pass", "and", "or", "not", "async", "await", "static", "from", "into",
+    "iter", "map", "clone", "to", "as", "of", "the", "is", "an", "be", "it",
+    "with", "on", "by", "at", "are", "that", "can", "its", "all", "one", "two",
+    "we", "do", "does", "each", "when", "no", "only", "any", "has", "have", "may",
+    "must", "so", "than", "then", "out", "up", "box", "expr", "stmt", "pos",
+    "position", "name", "value", "values", "target", "args", "arg", "body",
+    "i8", "i16", "i32", "i64", "u8", "u32", "u64", "usize", "f32", "f64", "unit", "print"
+    ]
+
+    (** L2-normalize a dense float vector; returns the vector unchanged if norm is 0. *)
+    export l2Normalize (vec : List<float>) =
+        normSq = foldList (vec, 0.0, \(acc : float, x : float) => acc + x * x)
+        match normSq <= 0.0
+            true => vec
+            false =>
+                inv = try (1.0 / sqrt normSq) ?: 0.0
+                mapList (vec, \(x : float) => x * inv)
+
+    (** Light general suffix normalization for English/code stems (plurals, -ed, -ing). *)
+    stemToken w =
+        n = length w
+        match n > 5 && endsWith (w, "ing")
+            true => take (w, satSub (n, 3))
+            false => match n > 4 && endsWith (w, "es")
+                true => take (w, satSub (n, 2))
+                false => match n > 4 && endsWith (w, "ed")
+                    true => take (w, satSub (n, 2))
+                    false => match n > 3 && endsWith (w, "s") && !endsWith (w, "ss")
+                        true => take (w, satSub (n, 1))
+                        false => w
+
+    keepContent tok = length tok >= 3 && !listContains (BOILERPLATE, tok)
+
+    (** Embed one `CodeUnit` using the configured local multi-view model. *)
+    export embedLocal (unit, dims) =
+        // Unified stemmed semantic token space across symbol, path context, body,
+        // and literals at high dimension to minimize hash collisions.
+        symToks = mapList (filterList (Literals::splitIdentifier unit.symbol, keepContent), stemToken)
+        pathToks = mapList (filterList (Literals::tokenize unit.path, keepContent), stemToken)
+        bodyToks = mapList (filterList (Literals::tokenize unit.source, keepContent), stemToken)
+        counts = Map ()
+        c1 = addFeatures (counts, symToks, "w:", 2.4)
+        c2 = addFeatures (c1, pathToks, "w:", 0.9)
+        c3 = addFeatures (c2, bodyToks, "w:", 1.0)
+        c4 = addLiteralFeatures (c3, unit.literals)
+        projectFeatures (c4, dims)
+
+    addFeatures (counts, toks, prefix : string, weight : float) =
+        foldList (toks, counts, \(m, t) => addWeight (m, "${prefix}${t}", weight))
+
+    addLiteralFeatures (counts, lits) =
+        foldList (lits, counts, \(m, lit) => addOneLiteral (m, lit))
+
+    addOneLiteral (counts, lit) =
+        m1 = addWeight (counts, "lit:${toLowerCase lit}", 1.4)
+        subtoks = mapList (filterList (Literals::tokenize lit, keepContent), stemToken)
+        foldList (subtoks, m1, \(m, t) => addWeight (m, "w:${t}", 0.8))
+
+    addWeight (counts, key : string, weight : float) =
+        cur = mapGet (counts, key) ?: 0.0
+        mapSet (counts, key, cur + weight)
+
+    projectFeatures (counts, dims) =
+        keys = mapKeys counts
+        buckets = foldList (keys, Map (), \(acc, key) => accumBucket (acc, key, mapGet (counts, key) ?: 0.0, dims))
+        raw = mapList (toList (range (0, dims)), \i => mapGet (buckets, toString i) ?: 0.0)
+        l2Normalize raw
+
+    accumBucket (buckets, key, rawWeight : float, dims) =
+        sublinear = 1.0 + ln (1.0 + rawWeight)
+        bKey = toString (Hash::bucketOf (key, dims))
+        signed = Hash::signOf key * sublinear
+        cur = mapGet (buckets, bKey) ?: 0.0
+        mapSet (buckets, bKey, cur + signed)
+
+    // --- Batch embedding dispatch (local + real HTTP providers) ---
+
+    (** Embed a batch of `CodeUnit`s according to `cfg.embeddingProvider`. *)
+    export embedBatch (units, cfg) = match isEmpty units
+        true => Success(value = [])
+        false => match cfg.embeddingProvider
+            "local" => Success(value = mapList (units, \u => embedLocal (u, cfg.embeddingDims)))
+            "ollama" => embedOllama (units, cfg)
+            "openai-compat" => embedOpenAiCompat (units, cfg)
+            "gemini" => embedGemini (units, cfg)
+            other => Error(message = "unknown embedding provider: ${other}")
+
+    formatUnitForApi unit =
+        "${unit.language} ${Types::kindLabel unit.kind} ${unit.path}::${unit.symbol}\n${unit.source}"
+
+    embedOpenAiCompat (units, cfg) =
+        keyVar = match isEmpty cfg.embeddingApiKeyEnv
+            true => "OPENAI_API_KEY"
+            false => cfg.embeddingApiKeyEnv
+        apiKey = env keyVar ?: ""
+        match isEmpty apiKey
+            true => Error(message = "${keyVar} is not set for embedding provider openai-compat (model ${cfg.embeddingModel})")
+            false =>
+                inputs = mapList (units, \u => JsonString (formatUnitForApi u))
+                payload = jsonEncode (JsonObject [
+                JsonMember "model" (JsonString cfg.embeddingModel),
+                JsonMember "input" (JsonArray inputs)
+                ]) ?: "{}"
+                headers = "Content-Type: application/json\r\nAuthorization: Bearer ${apiKey}\r\n"
+                baseUrl = match isEmpty cfg.embeddingUrl
+                    true => "https://api.openai.com"
+                    false => cfg.embeddingUrl
+                postJsonAndDecode (baseUrl, "/v1/embeddings", payload, headers, decodeOpenAiVectors)
+
+    embedOllama (units, cfg) =
+        inputs = mapList (units, \u => JsonString (formatUnitForApi u))
+        payload = jsonEncode (JsonObject [
+        JsonMember "model" (JsonString cfg.embeddingModel),
+        JsonMember "input" (JsonArray inputs)
+        ]) ?: "{}"
+        baseUrl = match isEmpty cfg.embeddingUrl
+            true => "http://127.0.0.1:11434"
+            false => cfg.embeddingUrl
+        headers = match isEmpty cfg.embeddingApiKeyEnv
+            true => "Content-Type: application/json\r\n"
+            false =>
+                tok = env cfg.embeddingApiKeyEnv ?: ""
+                match isEmpty tok
+                    true => "Content-Type: application/json\r\n"
+                    false => "Content-Type: application/json\r\nAuthorization: Bearer ${tok}\r\n"
+        postJsonAndDecode (baseUrl, "/api/embed", payload, headers, decodeOllamaVectors)
+
+    embedGemini (units, cfg) =
+        keyVar = match isEmpty cfg.embeddingApiKeyEnv
+            true => "GEMINI_API_KEY"
+            false => cfg.embeddingApiKeyEnv
+        apiKey = env keyVar ?: ""
+        match isEmpty apiKey
+            true => Error(message = "${keyVar} is not set for embedding provider gemini (model ${cfg.embeddingModel})")
+            false => foldList (units, Success(value = []), \(acc, u) => embedOneGemini (acc, u, cfg, apiKey))
+
+    embedOneGemini (acc, unit, cfg, apiKey) = match acc
+        Error msg => Error(message = msg)
+        Success vecs =>
+            payload = jsonEncode (JsonObject [
+            JsonMember "content" (JsonObject [
+            JsonMember "parts" (JsonArray [
+            JsonObject [JsonMember "text" (JsonString (formatUnitForApi unit))]
+            ])
+            ])
+            ]) ?: "{}"
+            baseUrl = match isEmpty cfg.embeddingUrl
+                true => "https://generativelanguage.googleapis.com"
+                false => cfg.embeddingUrl
+            path = "/v1beta/models/${cfg.embeddingModel}:embedContent?key=${apiKey}"
+            match postJsonAndDecode (baseUrl, path, payload, "Content-Type: application/json\r\n", decodeGeminiVector)
+                Success one => Success(value = listAppend (vecs, one))
+                Error msg => Error(message = msg)
+
+    postJsonAndDecode (baseUrl, path, body, headers, decoder) =
+        match httpCreateClient (baseUrl, 30000)
+            Error msg => Error(message = "http client failed for ${baseUrl}: ${msg}")
+            Success cid =>
+                res = match httpPostResponse (cid, path, body, headers)
+                    Error msg => Error(message = "http POST ${path} failed: ${msg}")
+                    Success rid =>
+                        status = httpResponseStatus rid
+                        respBody = httpResponseBody rid
+                        _ = httpResponseFree rid ?: 0
+                        decodeHttpResp (status, respBody, decoder)
+                _ = httpCloseClient cid ?: 0
+                res
+
+    decodeHttpResp (status, respBody, decoder) = match respBody
+        Error msg => Error(message = "failed reading HTTP body: ${msg}")
+        Success text => match status >= 200 && status < 300
+            true => match jsonDecode text
+                Success doc => decoder doc
+                Error msg => Error(message = "invalid JSON from embedder: ${msg}")
+            false => Error(message = "embedder HTTP ${status}: ${take (text, 200)}")
+
+    decodeOpenAiVectors doc = match jsonField doc "data"
+        Success (JsonArray items) => decodeFloatMatrix (mapList (items, \item => jsonField item "embedding" ?: JsonNull))
+        _ => Error(message = "openai-compat response missing data[] array")
+
+    decodeOllamaVectors doc = match jsonField doc "embeddings"
+        Success (JsonArray items) => decodeFloatMatrix items
+        _ => Error(message = "ollama response missing embeddings[] array")
+
+    decodeGeminiVector doc = match jsonField doc "embedding"
+        Success emb => match jsonField emb "values"
+            Success (JsonArray vals) => Success(value = l2Normalize (mapList (vals, jsonNum)))
+            _ => Error(message = "gemini response missing embedding.values")
+        _ => Error(message = "gemini response missing embedding object")
+
+    decodeFloatMatrix items =
+        vecs = mapList (items, decodeFloatVec)
+        Success(value = vecs)
+
+    decodeFloatVec node = match node
+        JsonArray vals => l2Normalize (mapList (vals, jsonNum))
+        _ => []
+
+    jsonNum node = match node
+        JsonFloat x => x
+        JsonInt n => toFloat n
+        _ => 0.0

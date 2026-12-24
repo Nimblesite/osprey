@@ -1,0 +1,343 @@
+// Language Server Protocol (LSP) server over stdio ([OVERWATCH-LSP]).
+// Publishes incremental overfitting diagnostics with `relatedInformation`
+// jumping to top matching Test neighbors, plus hover, CodeLens, and CodeActions.
+
+namespace overwatch
+
+(** LSP `Content-Length` framing and incremental editor session dispatch. *)
+module Lsp
+    (** Live LSP server session state over an in-memory incremental index. *)
+    export type Session =
+        root : string
+        cfg : Types::Config
+        store : Types::IndexStore
+        findingsByPath : Map<string, List<Types::Finding>>
+        openPaths : List<string>
+        shutdownRequested : bool
+
+    (** Result of handling one decoded LSP JSON-RPC payload. *)
+    export type DispatchResult =
+        session : Session
+        outgoing : List<string>
+        shouldExit : bool
+
+    (** Create an LSP session for `root` with `lspAutoJudge` cost guardrail respected. *)
+    export newSession (root, cfg) =
+        effectiveCfg = match cfg.lspAutoJudge
+            true => cfg
+            false => cfg(judgeMode = "off")
+        Session(
+        root = root,
+        cfg = effectiveCfg,
+        store = Types::emptyStore (cfg.embeddingModel, cfg.embeddingDims),
+        findingsByPath = Map (),
+        openPaths = [],
+        shutdownRequested = false)
+
+    (** Wrap one JSON-RPC body in standard LSP `Content-Length` framing. *)
+    export formatFrame body =
+        "Content-Length: ${byteLength body}\r\n\r\n${body}"
+
+    (** Parse `Content-Length: <N>` from one LSP header line, or `-1`. *)
+    export parseContentLength line =
+        trimmed = trim line
+        low = toLowerCase trimmed
+        match startsWith (low, "content-length:")
+            true => parseInt (trim (drop (trimmed, 15))) ?: -1
+            false => -1
+
+    (** Convert a `file://...` URI into a clean path relative to `root`. *)
+    export uriToRelPath (root, uri) =
+        raw = match startsWith (uri, "file://")
+            true => drop (uri, 7)
+            false => uri
+        Engine::relativeTo (root, raw)
+
+    (** Convert a relative workspace path to a `file://` URI. *)
+    export relPathToUri (root, relPath) =
+        full = Engine::joinPath (root, relPath)
+        match startsWith (full, "/")
+            true => "file://${full}"
+            false => "file:///${full}"
+
+    (** Dispatch one decoded LSP JSON-RPC message body. *)
+    export dispatchBody (sess, body) = match jsonDecode body
+        Error msg =>
+            err = rpcError (JsonNull, -32700, "invalid JSON: ${msg}")
+            DispatchResult(session = sess, outgoing = [err], shouldExit = false)
+        Success doc => dispatchDoc (sess, doc)
+
+    dispatchDoc (sess, doc) =
+        method = jsonText (jsonField doc "method" ?: JsonNull) ?: ""
+        idNode = jsonField doc "id" ?: JsonNull
+        params = jsonField doc "params" ?: JsonObject []
+        match method
+            "initialize" => handleInitialize (sess, idNode, params)
+            "initialized" => DispatchResult(session = sess, outgoing = [], shouldExit = false)
+            "shutdown" =>
+                next = sess(shutdownRequested = true)
+                DispatchResult(session = next, outgoing = [rpcResult (idNode, JsonNull)], shouldExit = false)
+            "exit" => DispatchResult(session = sess, outgoing = [], shouldExit = true)
+            "textDocument/didOpen" => handleDidOpen (sess, params)
+            "textDocument/didSave" => handleDidSave (sess, params)
+            "textDocument/didChange" => handleDidChange (sess, params)
+            "workspace/didChangeWatchedFiles" => handleWatchedFiles (sess)
+            "textDocument/hover" => handleHover (sess, idNode, params)
+            "textDocument/codeLens" => handleCodeLens (sess, idNode, params)
+            "textDocument/codeAction" => handleCodeAction (sess, idNode, params)
+            "workspace/executeCommand" => handleExecuteCommand (sess, idNode, params)
+            _ => match jsonField doc "id"
+                Success _ => DispatchResult(session = sess, outgoing = [rpcError (idNode, -32601, "unsupported method: ${method}")], shouldExit = false)
+                Error _ => DispatchResult(session = sess, outgoing = [], shouldExit = false)
+
+    handleInitialize (sess, idNode, params) =
+        rootUri = jsonText (jsonField params "rootUri" ?: JsonNull) ?: ""
+        rootPath = match isEmpty rootUri
+            true => sess.root
+            false => match startsWith (rootUri, "file://")
+                true => drop (rootUri, 7)
+                false => rootUri
+        initOpts = jsonField params "initializationOptions" ?: JsonObject []
+        cfg = applyInitOptions (sess.cfg, initOpts)
+        loadedStore = match Engine::runIndex (rootPath, cfg, false)
+            Success idx => idx.store
+            Error _ => sess.store
+        next = sess(root = rootPath, cfg = cfg, store = loadedStore)
+        caps = JsonObject [
+        JsonMember "capabilities" (JsonObject [
+        JsonMember "textDocumentSync" (JsonObject [
+        JsonMember "openClose" (JsonBool true),
+        JsonMember "change" (JsonInt 1),
+        JsonMember "save" (JsonObject [JsonMember "includeText" (JsonBool true)])
+        ]),
+        JsonMember "hoverProvider" (JsonBool true),
+        JsonMember "codeLensProvider" (JsonObject [JsonMember "resolveProvider" (JsonBool false)]),
+        JsonMember "codeActionProvider" (JsonBool true),
+        JsonMember "executeCommandProvider" (JsonObject [
+        JsonMember "commands" (JsonArray [
+        JsonString "overwatch.runJudge",
+        JsonString "overwatch.rescanFile"
+        ])
+        ])
+        ]),
+        JsonMember "serverInfo" (JsonObject [
+        JsonMember "name" (JsonString "overwatch-lsp"),
+        JsonMember "version" (JsonString "0.1.0")
+        ])
+        ]
+        DispatchResult(session = next, outgoing = [rpcResult (idNode, caps)], shouldExit = false)
+
+    applyInitOptions (c : Types::Config, opts) =
+        prov = jsonText (jsonField opts "embeddingProvider" ?: JsonNull) ?: ""
+        mod = jsonText (jsonField opts "embeddingModel" ?: JsonNull) ?: ""
+        url = jsonText (jsonField opts "embeddingUrl" ?: JsonNull) ?: ""
+        keyEnv = jsonText (jsonField opts "apiKeyEnv" ?: JsonNull) ?: ""
+        dims = jsonInt (jsonField opts "embeddingDims" ?: JsonNull) ?: 0
+        Types::applyModelSelection (c, prov, mod, url, keyEnv, dims)
+
+    handleDidOpen (sess, params) =
+        td = jsonField params "textDocument" ?: JsonNull
+        uri = jsonText (jsonField td "uri" ?: JsonNull) ?: ""
+        text = jsonText (jsonField td "text" ?: JsonNull) ?: ""
+        rel = uriToRelPath (sess.root, uri)
+        openNext = match listContains (sess.openPaths, rel)
+            true => sess.openPaths
+            false => listAppend (sess.openPaths, rel)
+        refreshFile (sess(openPaths = openNext), rel, text)
+
+    handleDidSave (sess, params) =
+        td = jsonField params "textDocument" ?: JsonNull
+        uri = jsonText (jsonField td "uri" ?: JsonNull) ?: ""
+        rel = uriToRelPath (sess.root, uri)
+        text = match jsonField params "text"
+            Success (JsonString s) => s
+            _ => readFile (Engine::joinPath (sess.root, rel)) ?: ""
+        refreshFile (sess, rel, text)
+
+    handleDidChange (sess, params) = match sess.cfg.lspTrigger == "on_change"
+        false => DispatchResult(session = sess, outgoing = [], shouldExit = false)
+        true =>
+            td = jsonField params "textDocument" ?: JsonNull
+            uri = jsonText (jsonField td "uri" ?: JsonNull) ?: ""
+            rel = uriToRelPath (sess.root, uri)
+            changes = match jsonField params "contentChanges"
+                Success (JsonArray items) => items
+                _ => []
+            text = foldList (changes, "", \(_, ch) => jsonText (jsonField ch "text" ?: JsonNull) ?: "")
+            refreshFile (sess, rel, text)
+
+    handleWatchedFiles sess = match Engine::runIndex (sess.root, sess.cfg, false)
+        Error _ => DispatchResult(session = sess, outgoing = [], shouldExit = false)
+        Success idx =>
+            next = sess(store = idx.store)
+            rescoreOpenDocs next
+
+    refreshFile (sess, rel, text) = match Engine::updateSingleFile (sess.store, rel, text, sess.cfg)
+        Error _ => DispatchResult(session = sess, outgoing = [], shouldExit = false)
+        Success nextStore =>
+            updatedSess = sess(store = nextStore)
+            // If a Test file changed, re-score all open Code files; otherwise rescore this file.
+            match Classify::isTestPath (rel, sess.cfg.testGlobs)
+                true => rescoreOpenDocs updatedSess
+                false => rescorePaths (updatedSess, [rel])
+
+    rescoreOpenDocs sess =
+        codeOpen = filterList (sess.openPaths, \p => !Classify::isTestPath (p, sess.cfg.testGlobs))
+        rescorePaths (sess, codeOpen)
+
+    rescorePaths (sess, paths) =
+        init = RescoreAcc(findingsByPath = sess.findingsByPath, notes = [])
+        done = foldList (paths, init, \(acc, rel) => rescoreOnePath (acc, sess, rel))
+        DispatchResult(session = sess(findingsByPath = done.findingsByPath), outgoing = done.notes, shouldExit = false)
+
+    type RescoreAcc =
+        findingsByPath : Map<string, List<Types::Finding>>
+        notes : List<string>
+
+    rescoreOnePath (acc, sess, rel) =
+        findings = Score::scanRecords (sess.store.records, sess.cfg, rel)
+        diagMsg = publishDiagnosticsNotification (sess.root, rel, findings)
+        RescoreAcc(findingsByPath = mapSet (acc.findingsByPath, rel, findings), notes = listAppend (acc.notes, diagMsg))
+
+    publishDiagnosticsNotification (root, relPath, findings) =
+        uri = relPathToUri (root, relPath)
+        diags = mapList (findings, \f => findingToDiagnostic (root, f))
+        jsonEncode (JsonObject [
+        JsonMember "jsonrpc" (JsonString "2.0"),
+        JsonMember "method" (JsonString "textDocument/publishDiagnostics"),
+        JsonMember "params" (JsonObject [
+        JsonMember "uri" (JsonString uri),
+        JsonMember "diagnostics" (JsonArray diags)
+        ])
+        ]) ?: "{}"
+
+    findingToDiagnostic (root, f) =
+        line0 = satSub (f.code.startLine, 1)
+        codeTag = match f.severity
+            Types::OverfittedSev => "overwatch/overfitted"
+            Types::SuspectSev => "overwatch/suspect"
+            Types::NeedsReviewSev => "overwatch/needs-review"
+        sevNum = match f.severity
+            Types::NeedsReviewSev => 3
+            _ => 2
+        related = mapList (listTake (f.neighbors, 3), \n => neighborRelatedInfo (root, n))
+        JsonObject [
+        JsonMember "range" (lineRange (line0, line0)),
+        JsonMember "severity" (JsonInt sevNum),
+        JsonMember "code" (JsonString codeTag),
+        JsonMember "source" (JsonString "overwatch"),
+        JsonMember "message" (JsonString "Overwatch (${Report::round3 f.topScore}): ${f.hypothesis}"),
+        JsonMember "relatedInformation" (JsonArray related)
+        ]
+
+    neighborRelatedInfo (root, n) =
+        tStart = satSub (n.testStartLine, 1)
+        tEnd = satSub (n.testEndLine, 1)
+        JsonObject [
+        JsonMember "location" (JsonObject [
+        JsonMember "uri" (JsonString (relPathToUri (root, n.testPath))),
+        JsonMember "range" (lineRange (tStart, tEnd))
+        ]),
+        JsonMember "message" (JsonString "Mirrored test `${n.testSymbol}` (score=${Report::round3 n.score}, cosine=${Report::round3 n.cosine}, literalOverlap=${Report::round3 n.literalOverlap})")
+        ]
+
+    lineRange (startLine0, endLine0) =
+        JsonObject [
+        JsonMember "start" (JsonObject [JsonMember "line" (JsonInt startLine0), JsonMember "character" (JsonInt 0)]),
+        JsonMember "end" (JsonObject [JsonMember "line" (JsonInt endLine0), JsonMember "character" (JsonInt 120)])
+        ]
+
+    handleHover (sess, idNode, params) =
+        td = jsonField params "textDocument" ?: JsonNull
+        uri = jsonText (jsonField td "uri" ?: JsonNull) ?: ""
+        pos = jsonField params "position" ?: JsonNull
+        line1 = satAdd (jsonInt (jsonField pos "line" ?: JsonNull) ?: 0, 1)
+        rel = uriToRelPath (sess.root, uri)
+        findings = mapGet (sess.findingsByPath, rel) ?: []
+        hit = filterList (findings, \f => line1 >= f.code.startLine && line1 <= f.code.endLine)
+        res = match hit
+            [] => JsonNull
+            [f, ..._] =>
+                md = "**Overwatch (${Types::severityLabel f.severity})** — score `${Report::round3 f.topScore}` (cosine `${Report::round3 f.topCosine}`, literal overlap `${Report::round3 f.topLiteralOverlap}`)\n\n${f.hypothesis}"
+                JsonObject [
+                JsonMember "contents" (JsonObject [
+                JsonMember "kind" (JsonString "markdown"),
+                JsonMember "value" (JsonString md)
+                ])
+                ]
+        DispatchResult(session = sess, outgoing = [rpcResult (idNode, res)], shouldExit = false)
+
+    handleCodeLens (sess, idNode, params) =
+        td = jsonField params "textDocument" ?: JsonNull
+        uri = jsonText (jsonField td "uri" ?: JsonNull) ?: ""
+        rel = uriToRelPath (sess.root, uri)
+        findings = match sess.cfg.lspCodeLens
+            true => mapGet (sess.findingsByPath, rel) ?: []
+            false => []
+        lenses = mapList (findings, \f => findingToLens (uri, f))
+        DispatchResult(session = sess, outgoing = [rpcResult (idNode, JsonArray lenses)], shouldExit = false)
+
+    findingToLens (uri, f) =
+        line0 = satSub (f.code.startLine, 1)
+        bestSym = match f.neighbors
+            [first, ..._] => first.testSymbol
+            [] => "none"
+        JsonObject [
+        JsonMember "range" (lineRange (line0, line0)),
+        JsonMember "command" (JsonObject [
+        JsonMember "title" (JsonString "Overwatch: ${Report::round3 f.topScore} match with ${bestSym} (${Types::severityLabel f.severity})"),
+        JsonMember "command" (JsonString "overwatch.runJudge"),
+        JsonMember "arguments" (JsonArray [JsonString uri, JsonString f.code.symbol])
+        ])
+        ]
+
+    handleCodeAction (sess, idNode, params) =
+        td = jsonField params "textDocument" ?: JsonNull
+        uri = jsonText (jsonField td "uri" ?: JsonNull) ?: ""
+        rel = uriToRelPath (sess.root, uri)
+        findings = mapGet (sess.findingsByPath, rel) ?: []
+        actions = match findings
+            [] => []
+            [f, ..._] => [
+            JsonObject [
+            JsonMember "title" (JsonString "Run Overwatch LLM Judge on `${f.code.symbol}`"),
+            JsonMember "kind" (JsonString "quickfix"),
+            JsonMember "command" (JsonObject [
+            JsonMember "title" (JsonString "Run Overwatch LLM Judge"),
+            JsonMember "command" (JsonString "overwatch.runJudge"),
+            JsonMember "arguments" (JsonArray [JsonString uri, JsonString f.code.symbol])
+            ])
+            ]
+            ]
+        DispatchResult(session = sess, outgoing = [rpcResult (idNode, JsonArray actions)], shouldExit = false)
+
+    handleExecuteCommand (sess, idNode, params) =
+        cmd = jsonText (jsonField params "command" ?: JsonNull) ?: ""
+        args = match jsonField params "arguments"
+            Success (JsonArray items) => items
+            _ => []
+        uri = jsonText (listGet (args, 0) ?: JsonNull) ?: ""
+        rel = uriToRelPath (sess.root, uri)
+        match cmd
+            "overwatch.rescanFile" =>
+                text = readFile (Engine::joinPath (sess.root, rel)) ?: ""
+                refreshed = refreshFile (sess, rel, text)
+                DispatchResult(session = refreshed.session, outgoing = listConcat ([rpcResult (idNode, JsonBool true)], refreshed.outgoing), shouldExit = false)
+            _ => DispatchResult(session = sess, outgoing = [rpcResult (idNode, JsonNull)], shouldExit = false)
+
+    rpcResult (idNode, result) =
+        jsonEncode (JsonObject [
+        JsonMember "jsonrpc" (JsonString "2.0"),
+        JsonMember "id" idNode,
+        JsonMember "result" result
+        ]) ?: "{}"
+
+    rpcError (idNode, code, msg) =
+        jsonEncode (JsonObject [
+        JsonMember "jsonrpc" (JsonString "2.0"),
+        JsonMember "id" idNode,
+        JsonMember "error" (JsonObject [
+        JsonMember "code" (JsonInt code),
+        JsonMember "message" (JsonString msg)
+        ])
+        ]) ?: "{}"

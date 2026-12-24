@@ -247,6 +247,14 @@
       "review": "Original Osprey JSON codec; no third-party implementation or data.",
       "source_notices": {}
     },
+    "overwatch": {
+      "license": "MIT",
+      "original_license_sha256": "83e3f8aa4e2be7bff07607745cb71ab8362beaedeaedb5c2ef9dd62ac817d1fa",
+      "upstreams": [],
+      "references": [],
+      "review": "Original Osprey vector-indexed overfitting hunter with CLI, MCP, and LSP surfaces; corpus/manifest.json references commits in this repository's git history with no copied source files.",
+      "source_notices": {}
+    },
     "prop": {
       "license": "MIT",
       "original_license_sha256": "83e3f8aa4e2be7bff07607745cb71ab8362beaedeaedb5c2ef9dd62ac817d1fa",
