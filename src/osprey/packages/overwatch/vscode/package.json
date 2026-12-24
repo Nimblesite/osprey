@@ -1,0 +1,240 @@
+{
+  "name": "overwatch",
+  "displayName": "Overwatch — Overfitting Radar",
+  "description": "Overwatch answers one question: are there placeholders left over in your code? Built in Osprey & Osprey Native with Proof Kernel + Prolog checks, embedding similarity, LSP squiggles, and MCP tools.",
+  "version": "0.1.0",
+  "publisher": "nimblesite",
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#101214",
+    "theme": "dark"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Nimblesite/osprey.git",
+    "directory": "src/osprey/packages/overwatch/vscode"
+  },
+  "engines": {
+    "vscode": "^1.96.0",
+    "node": ">=20.0.0"
+  },
+  "categories": [
+    "Linters",
+    "Testing",
+    "Programming Languages"
+  ],
+  "keywords": [
+    "overfitting",
+    "overwatch",
+    "osprey",
+    "osprey-native",
+    "vector-search",
+    "anti-overfit",
+    "lsp",
+    "mcp",
+    "code-quality"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "overwatch",
+          "title": "Overwatch",
+          "icon": "media/overwatch-activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "overwatch": [
+        {
+          "id": "overwatch.findings",
+          "name": "Overfit Radar",
+          "contextualTitle": "Overwatch"
+        },
+        {
+          "id": "overwatch.engine",
+          "name": "Engine & Model",
+          "contextualTitle": "Overwatch"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "overwatch.openDashboard",
+        "title": "Overwatch: Open Dashboard",
+        "icon": "$(shield)"
+      },
+      {
+        "command": "overwatch.rescan",
+        "title": "Overwatch: Rescan Workspace",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "overwatch.pickEmbeddingModel",
+        "title": "Overwatch: Pick Embedding Model",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "overwatch.filterSeverity",
+        "title": "Overwatch: Filter Findings",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "overwatch.openCode",
+        "title": "Open Code Symbol",
+        "icon": "$(symbol-function)"
+      },
+      {
+        "command": "overwatch.openMirroredTest",
+        "title": "Open Closest Mirrored Test",
+        "icon": "$(beaker)"
+      },
+      {
+        "command": "overwatch.copyAiBrief",
+        "title": "Copy Anti-Overfit Brief for AI",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "overwatch.registerMcp",
+        "title": "Overwatch: Register MCP Server",
+        "icon": "$(plug)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "overwatch.openDashboard",
+          "when": "view == overwatch.findings",
+          "group": "navigation@1"
+        },
+        {
+          "command": "overwatch.filterSeverity",
+          "when": "view == overwatch.findings",
+          "group": "navigation@2"
+        },
+        {
+          "command": "overwatch.rescan",
+          "when": "view == overwatch.findings",
+          "group": "navigation@3"
+        },
+        {
+          "command": "overwatch.pickEmbeddingModel",
+          "when": "view == overwatch.engine",
+          "group": "navigation@1"
+        },
+        {
+          "command": "overwatch.rescan",
+          "when": "view == overwatch.engine",
+          "group": "navigation@2"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "overwatch.openCode",
+          "when": "viewItem == overwatch.finding",
+          "group": "inline@1"
+        },
+        {
+          "command": "overwatch.openMirroredTest",
+          "when": "viewItem == overwatch.finding",
+          "group": "inline@2"
+        },
+        {
+          "command": "overwatch.copyAiBrief",
+          "when": "viewItem == overwatch.finding",
+          "group": "1_ai@1"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Overwatch",
+      "properties": {
+        "overwatch.binaryPath": {
+          "type": "string",
+          "default": "",
+          "description": "Optional path to the native `overwatch` CLI/LSP/MCP binary. Leave empty to use the bundled binary."
+        },
+        "overwatch.embedding.provider": {
+          "type": "string",
+          "enum": [
+            "local",
+            "ollama",
+            "openai-compat",
+            "gemini"
+          ],
+          "default": "local",
+          "description": "Embedding provider for incremental Code -> Test vector indexing."
+        },
+        "overwatch.embedding.model": {
+          "type": "string",
+          "default": "local-hash-v1",
+          "description": "Embedding model ID (e.g. local-hash-v1, nomic-embed-text, qwen3-embedding:0.6b, text-embedding-3-small, text-embedding-004)."
+        },
+        "overwatch.embedding.url": {
+          "type": "string",
+          "default": "",
+          "description": "Optional custom base URL for Ollama, vLLM, LiteLLM, OpenRouter, or OpenAI-compatible embedding endpoints."
+        },
+        "overwatch.embedding.apiKeyEnv": {
+          "type": "string",
+          "default": "",
+          "description": "Optional environment variable name holding the embedding API key (defaults: OPENAI_API_KEY / GEMINI_API_KEY)."
+        },
+        "overwatch.scan.mode": {
+          "type": "string",
+          "enum": [
+            "both",
+            "kernel",
+            "embeddings"
+          ],
+          "default": "both",
+          "description": "Which checks the Overwatch engine runs: both (All Checks), kernel (Proof Only), or embeddings (Similarity Only)."
+        },
+        "overwatch.scan.highThreshold": {
+          "type": "number",
+          "default": 0.52,
+          "description": "Composite score threshold for Suspect overfitting diagnostics."
+        },
+        "overwatch.scan.reviewThreshold": {
+          "type": "number",
+          "default": 0.42,
+          "description": "Minimum composite score threshold for NeedsReview diagnostics."
+        },
+        "overwatch.judge.mode": {
+          "type": "string",
+          "enum": [
+            "off",
+            "auto",
+            "always"
+          ],
+          "default": "off",
+          "description": "Optional LLM judge mode (cached by Code + Test content hashes)."
+        },
+        "overwatch.lsp.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Run `overwatch lsp` in the background for live squiggles, Hover, CodeLens, and jump-to-test diagnostics."
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "@vscode/codicons": "^0.0.36",
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.17.50",
+    "@types/vscode": "^1.96.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.3"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "package": "node scripts/package-vsix.mjs"
+  }
+}

@@ -29,10 +29,10 @@ module Literals
         Skips single-character noise and trivial small integers (`0`, `1`, `2`). *)
     export extract source = extractForLang (source, "")
 
-    (** Language-aware literal extraction: avoids misparsing Rust/C lifetimes
-        (`'a`) as single-quoted strings while keeping Dart/JS/Python `'...'`. *)
+    (** Language-aware literal extraction: avoids misparsing Rust/C/C++/F#
+        lifetimes or type variables (`'a`) as single-quoted strings while keeping Dart/JS/Python/PHP `'...'`. *)
     export extractForLang (source, lang) =
-        allowSingle = lang != "rust" && lang != "c"
+        allowSingle = lang != "rust" && lang != "c" && lang != "cpp" && lang != "fsharp"
         found = scanLiterals (source, 0, length source, allowSingle, [])
         dedupStrings found
 

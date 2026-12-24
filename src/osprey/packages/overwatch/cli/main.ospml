@@ -14,9 +14,12 @@ type CliOpts =
     configPath : string
     rebuild : bool
     onlyGlob : string
+    changedFile : string
     jsonOut : string
     mdOut : string
+    format : string
     failOn : string
+    analysisMode : string
     provider : string
     model : string
     embeddingUrl : string
@@ -43,9 +46,12 @@ defaultOpts () =
     configPath = "",
     rebuild = false,
     onlyGlob = "",
+    changedFile = "",
     jsonOut = "",
     mdOut = "",
+    format = "markdown",
     failOn = "none",
+    analysisMode = "",
     provider = "",
     model = "",
     embeddingUrl = "",
@@ -76,9 +82,12 @@ stepArg (argv, idx, arg, nextVal, opts) = match arg
     "--config" => parseArgs (argv, satAdd (idx, 2), opts(configPath = nextVal))
     "--rebuild" => parseArgs (argv, satAdd (idx, 1), opts(rebuild = true))
     "--only" => parseArgs (argv, satAdd (idx, 2), opts(onlyGlob = nextVal))
+    "--changed" => parseArgs (argv, satAdd (idx, 2), opts(changedFile = nextVal))
     "--json" => parseArgs (argv, satAdd (idx, 2), opts(jsonOut = nextVal))
     "--out" => parseArgs (argv, satAdd (idx, 2), opts(mdOut = nextVal))
+    "--format" => parseArgs (argv, satAdd (idx, 2), opts(format = nextVal))
     "--fail-on" => parseArgs (argv, satAdd (idx, 2), opts(failOn = nextVal))
+    "--mode" => parseArgs (argv, satAdd (idx, 2), opts(analysisMode = nextVal))
     "--provider" => parseArgs (argv, satAdd (idx, 2), opts(provider = nextVal))
     "--embedding-provider" => parseArgs (argv, satAdd (idx, 2), opts(provider = nextVal))
     "--model" => parseArgs (argv, satAdd (idx, 2), opts(model = nextVal))
@@ -100,9 +109,12 @@ stepArg (argv, idx, arg, nextVal, opts) = match arg
 
 applyCliOverrides (cfg : Types::Config, opts : CliOpts) =
     c0 = Types::applyModelSelection (cfg, opts.provider, opts.model, opts.embeddingUrl, opts.apiKeyEnv, opts.dims)
+    cMode = match isEmpty opts.analysisMode
+        true => c0
+        false => c0(analysisMode = opts.analysisMode)
     c1 = match opts.hasTopK
-        true => c0(topK = opts.topK)
-        false => c0
+        true => cMode(topK = opts.topK)
+        false => cMode
     c2 = match opts.hasHigh
         true => c1(highThreshold = opts.highThreshold)
         false => c1
@@ -131,24 +143,33 @@ runIndexCmd (opts, cfg) = match Engine::runIndex (opts.root, cfg, opts.rebuild)
         2
     Success res =>
         s = res.stats
-        print "Indexed ${opts.root} [${cfg.embeddingProvider}:${res.store.model} (${res.store.dims}d)]: ${s.filesScanned} files (${s.codeUnits} code, ${s.testUnits} test) | +${s.added} added, ~${s.updated} updated, -${s.evicted} evicted, ${s.unchanged} cached"
+        print "Indexed ${opts.root} [${cfg.embeddingProvider}:${res.store.model} (${res.store.dims}d)]: ${s.filesScanned} files (${s.filesReparsed} AST re-parsed, ${s.codeUnits} code, ${s.testUnits} test) | +${s.added} added, ~${s.updated} updated, -${s.evicted} evicted, ${s.unchanged} cached"
         0
 
-runScanCmd (opts, cfg) = match Engine::runScan (opts.root, cfg, opts.onlyGlob)
-    Error msg =>
-        print "overwatch error: ${msg}"
-        2
-    Success report =>
-        md = Report::renderMarkdown report
-        _ = match isEmpty opts.mdOut
-            true =>
-                print md
-                0
-            false => writeFile (opts.mdOut, md) ?: 0
-        _ = match isEmpty opts.jsonOut
-            true => 0
-            false => writeFile (opts.jsonOut, Report::renderJson report) ?: 0
-        Report::exitCodeFor (report, opts.failOn)
+runScanCmd (opts, cfg) =
+    scanRes = match isEmpty opts.changedFile
+        true => Engine::runScan (opts.root, cfg, opts.onlyGlob)
+        false => Engine::runScanChanged (opts.root, cfg, opts.changedFile, opts.onlyGlob)
+    match scanRes
+        Error msg =>
+            print "overwatch error: ${msg}"
+            2
+        Success report =>
+            jsonStr = Report::renderJson report
+            md = Report::renderMarkdown report
+            _ = match opts.format == "json"
+                true =>
+                    print jsonStr
+                    0
+                false => match isEmpty opts.mdOut
+                    true =>
+                        print md
+                        0
+                    false => writeFile (opts.mdOut, md) ?: 0
+            _ = match isEmpty opts.jsonOut
+                true => 0
+                false => writeFile (opts.jsonOut, jsonStr) ?: 0
+            Report::exitCodeFor (report, opts.failOn)
 
 runStatusCmd (opts, cfg) = match Engine::runStatus (opts.root, cfg)
     Error msg =>

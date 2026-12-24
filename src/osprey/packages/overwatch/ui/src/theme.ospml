@@ -1,0 +1,60 @@
+// Overwatch Carbon Foundry (Dark) & Archival Paper (Light) design system.
+// Distinct brand identity (Carbon Slate + Signal Amber + Veridian Emerald + Violet)
+// with dedicated per-token syntax highlighting colors shared across VSIX WASM and Desktop.
+
+namespace overwatch_ui
+
+module Palette
+    type Role =
+        roleName : string
+        roleLight : string
+        roleDark : string
+
+    roles = [
+    Role(roleName = "background", roleLight = "#FAFAF8", roleDark = "#101214"),
+    Role(roleName = "canvas", roleLight = "#FAFAF8", roleDark = "#101214"),
+    Role(roleName = "inset", roleLight = "#F2F2EE", roleDark = "#0B0D0F"),
+    Role(roleName = "surface", roleLight = "#FFFFFF", roleDark = "#15181C"),
+    Role(roleName = "primary", roleLight = "#18181B", roleDark = "#ECEFF2"),
+    Role(roleName = "text", roleLight = "#18181B", roleDark = "#ECEFF2"),
+    Role(roleName = "secondary", roleLight = "#52525B", roleDark = "#8B919A"),
+    Role(roleName = "muted", roleLight = "#71717A", roleDark = "#6E7681"),
+    Role(roleName = "accent", roleLight = "#B45309", roleDark = "#F59E0B"),
+    Role(roleName = "proof", roleLight = "#0F766E", roleDark = "#34D399"),
+    Role(roleName = "matchTone", roleLight = "#6D28D9", roleDark = "#A78BFA"),
+    Role(roleName = "outline", roleLight = "#D4D4CE", roleDark = "#2A2F36"),
+    Role(roleName = "border", roleLight = "#D4D4CE", roleDark = "#2A2F36"),
+    Role(roleName = "divider", roleLight = "#E4E4DE", roleDark = "#20242A"),
+    Role(roleName = "separator", roleLight = "#E4E4DE", roleDark = "#20242A"),
+    Role(roleName = "selection", roleLight = "#FEF3C7", roleDark = "#241E13"),
+    Role(roleName = "good", roleLight = "#0F766E", roleDark = "#34D399"),
+    Role(roleName = "goodSurface", roleLight = "#ECFDF5", roleDark = "#10221C"),
+    Role(roleName = "caution", roleLight = "#B45309", roleDark = "#F59E0B"),
+    Role(roleName = "cautionSurface", roleLight = "#FFFBEB", roleDark = "#1F190F"),
+    Role(roleName = "danger", roleLight = "#BE123C", roleDark = "#FB7185"),
+    Role(roleName = "dangerSurface", roleLight = "#FFF1F2", roleDark = "#251318"),
+    Role(roleName = "synKeyword", roleLight = "#BE185D", roleDark = "#F472B6"),
+    Role(roleName = "synFunction", roleLight = "#1D4ED8", roleDark = "#60A5FA"),
+    Role(roleName = "synString", roleLight = "#15803D", roleDark = "#A3E635"),
+    Role(roleName = "synComment", roleLight = "#71717A", roleDark = "#6B7280"),
+    Role(roleName = "synType", roleLight = "#B45309", roleDark = "#FBBF24"),
+    Role(roleName = "synNumber", roleLight = "#C2410C", roleDark = "#FB923C"),
+    Role(roleName = "synOperator", roleLight = "#52525B", roleDark = "#94A3B8"),
+    Role(roleName = "synGutter", roleLight = "#A1A1AA", roleDark = "#525866"),
+    Role(roleName = "synPlain", roleLight = "#18181B", roleDark = "#E2E8F0")
+    ]
+
+    themeOf tokens = ui::Theme(tokens = tokens, spacing = [4, 8, 12, 16, 24, 32], feedback = 120, settle = 200)
+
+    tokensOf (light, dark) = mapList (roles, \r => ui::Token(tokenName = r.roleName, tokenLight = light r, tokenDark = dark r))
+
+    (** Carbon Foundry dark theme. *)
+    export carbon () = themeOf (tokensOf (\r => r.roleDark, \r => r.roleDark))
+
+    (** Archival Paper light theme. *)
+    export paper () = themeOf (tokensOf (\r => r.roleLight, \r => r.roleLight))
+
+    (** Select active theme from dark flag. *)
+    export active dark = match dark
+        true => carbon ()
+        false => paper ()

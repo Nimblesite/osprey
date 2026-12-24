@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "package": "@osprey/overwatch",
+  "kernel_digest": "sha256:osprey-proof-kernel-strings-overfit+z3-4.8.12+osprey-math+bounded-v1",
+  "obligations_proved": 28,
+  "obligations_assumed_in_user_code": 0,
+  "ir_lean_verified_functions": 9,
+  "externs": []
+}

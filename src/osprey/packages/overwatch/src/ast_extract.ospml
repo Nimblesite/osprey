@@ -1,0 +1,272 @@
+// Language-AST unit and literal extractor ([OVERWATCH-AST-EXTRACT]).
+// Uses real compiler/language ASTs whenever available:
+//   - Osprey (.osp / .ospml): `osprey <file> --ast-json` (native compiler AST)
+//   - Python (.py): `python3` stdlib `ast.parse`
+//   - Polyglot JSON AST protocol: `{ "units": [{ "symbol", "isTest", "startLine", "endLine", "literals" }] }`
+// Falls back cleanly to `Extract::extractFile` when an external parser is unavailable.
+
+namespace overwatch
+
+(** Real compiler-AST extraction for Osprey (`--ast-json`) and polyglot languages. *)
+module AstExtract
+    (** Parse `osprey --ast-json` output into `CodeUnit`s with exact AST function
+        spans, test calls, and AST `Str` literal nodes. *)
+    export parseOspreyAstJson (relPath, source, astJson, cfg) =
+        docRes = jsonDecode (trim astJson)
+        match docRes
+            Error _ => []
+            Success doc =>
+                prog = jsonField doc "program" ?: JsonObject []
+                stmts = jsonField prog "statements" ?: JsonArray []
+                raw = collectOspreyStmts (stmts, "", [])
+                buildOspreyUnits (relPath, source, raw, cfg)
+
+    type RawAstUnit =
+        symbol : string
+        isTest : bool
+        startLine : int
+        endLine : int
+        literals : List<string>
+
+    collectOspreyStmts (node, prefix, acc) = match node
+        JsonArray items => foldList (items, acc, \(st, item) => collectOspreyStmt (item, prefix, st))
+        _ => acc
+
+    collectOspreyStmt (stmt, prefix, acc) =
+        kind = readStr (stmt, "kind", "")
+        match kind
+            "Namespace" => collectOspreyStmts (jsonField stmt "body" ?: JsonArray [], prefix, acc)
+            "Module" =>
+                modName = readModuleName stmt
+                nextPrefix = match isEmpty modName
+                    true => prefix
+                    false => "${modName}::"
+                collectModuleDecls (jsonField stmt "body" ?: JsonArray [], nextPrefix, acc)
+            "Function" => appendOspreyFn (stmt, prefix, acc)
+            "Call" => appendOspreyTestCall (stmt, acc)
+            "Expr" =>
+                inner = jsonField stmt "expr" ?: JsonNull
+                appendOspreyTestCall (inner, acc)
+            _ => acc
+
+    collectModuleDecls (bodyNode, prefix, acc) = match bodyNode
+        JsonArray items => foldList (items, acc, \(st, entry) => collectDeclItem (entry, prefix, st))
+        _ => acc
+
+    collectDeclItem (entry, prefix, acc) =
+        decl = jsonField entry "declaration" ?: entry
+        kind = readStr (decl, "kind", "")
+        match kind
+            "Function" => appendOspreyFn (decl, prefix, acc)
+            "Module" => collectOspreyStmt (decl, prefix, acc)
+            _ => acc
+
+    appendOspreyFn (fnNode, prefix, acc) =
+        name = readStr (fnNode, "name", "")
+        match isEmpty name
+            true => acc
+            false =>
+                line = readPosLine fnNode
+                lits = dedupStrings (collectAstStrings (fnNode, []))
+                sym = "${prefix}${name}"
+                listAppend (acc, RawAstUnit(symbol = sym, isTest = false, startLine = line, endLine = line, literals = lits))
+
+    appendOspreyTestCall (callNode, acc) =
+        kind = readStr (callNode, "kind", "")
+        match kind == "Call"
+            true =>
+                callee = jsonField callNode "callee" ?: JsonNull
+                calleeName = readStr (callee, "name", readStr (callee, "_0", ""))
+                match calleeName == "test"
+                    true =>
+                        line = readPosLine callNode
+                        testName = readFirstStrArg callNode
+                        sym = match isEmpty testName
+                            true => "test@${line}"
+                            false => testName
+                        lits = dedupStrings (collectAstStrings (callNode, []))
+                        listAppend (acc, RawAstUnit(symbol = sym, isTest = true, startLine = line, endLine = line, literals = lits))
+                    false => acc
+            false => acc
+
+    readFirstStrArg callNode = match jsonField callNode "arguments" ?: JsonArray []
+        JsonArray [first, ..._] => readStr (first, "_0", "")
+        _ => ""
+
+    readModuleName modNode =
+        pathNode = jsonField modNode "path" ?: JsonObject []
+        segs = jsonField pathNode "segments" ?: JsonArray []
+        match segs
+            JsonArray items => join (mapList (items, \x => jsonText x ?: ""), "::")
+            _ => ""
+
+    readPosLine node =
+        pos = jsonField node "position" ?: JsonObject []
+        readInt (pos, "line", 1)
+
+    (** Recursively collect every real AST `Str` literal inside an Osprey AST subtree. *)
+    collectAstStrings (node, acc) = match node
+        JsonArray items => foldList (items, acc, \(st, it) => collectAstStrings (it, st))
+        JsonObject members => collectObjStrings (members, acc)
+        _ => acc
+
+    collectObjStrings (members, acc) =
+        kind = findMemberStr (members, "kind")
+        match kind == "Str"
+            true =>
+                val = findMemberStr (members, "_0")
+                match length val >= 2
+                    true => listAppend (acc, val)
+                    false => acc
+            false => foldList (members, acc, collectMemberStrings)
+
+    collectMemberStrings (st, m) = match m
+        JsonMember _ v => collectAstStrings (v, st)
+
+    findMemberStr (members, target) = match members
+        [] => ""
+        [JsonMember k v, ...rest] => match k == target
+            true => jsonText v ?: ""
+            false => findMemberStr (rest, target)
+
+    buildOspreyUnits (relPath, source, rawUnits, cfg) =
+        allLines = lines source
+        totalLines = listLength allLines
+        n = listLength rawUnits
+        buildOspreySpanLoop (relPath, allLines, totalLines, rawUnits, 0, n, cfg, [])
+
+    buildOspreySpanLoop (relPath, allLines, totalLines, rawUnits, idx, n, cfg, acc) = match idx >= n
+        true => acc
+        false =>
+            u = listGet (rawUnits, idx) ?: RawAstUnit(symbol = "", isTest = false, startLine = 1, endLine = 1, literals = [])
+            startL = match u.startLine < 1
+                true => 1
+                false => u.startLine
+            nextStart = match satAdd (idx, 1) < n
+                true =>
+                    nxt = listGet (rawUnits, satAdd (idx, 1)) ?: u
+                    match nxt.startLine > startL
+                        true => satSub (nxt.startLine, 1)
+                        false => totalLines
+                false => totalLines
+            endL = match nextStart < startL
+                true => startL
+                false => nextStart
+            sliceText = join (listSlice (allLines, satSub (startL, 1), endL), "\n")
+            kind = Classify::classifyUnit (relPath, u.isTest, cfg.testGlobs)
+            span = satAdd (satSub (endL, startL), 1)
+            keep = Types::isTest kind || span >= cfg.minLines
+            nextAcc = match keep
+                true =>
+                    unit = Types::CodeUnit(
+                    id = "${relPath}::${u.symbol}@${startL}",
+                    path = relPath,
+                    symbol = u.symbol,
+                    kind = kind,
+                    language = "osprey",
+                    contentHash = Hash::contentHash sliceText,
+                    startLine = startL,
+                    endLine = endL,
+                    source = sliceText,
+                    literals = u.literals)
+                    listAppend (acc, unit)
+                false => acc
+            buildOspreySpanLoop (relPath, allLines, totalLines, rawUnits, satAdd (idx, 1), n, cfg, nextAcc)
+
+    (** Decode polyglot AST JSON `{ "units": [...] }` emitted by Python `ast` or TS Compiler API. *)
+    export decodeExternalAstJson (relPath, lang, source, astJson, cfg) =
+        docRes = jsonDecode (trim astJson)
+        match docRes
+            Error _ => []
+            Success doc =>
+                arr = jsonField doc "units" ?: JsonArray []
+                allLines = lines source
+                match arr
+                    JsonArray items => foldList (items, [], \(acc, it) => decodeOneExtUnit (relPath, lang, allLines, it, cfg, acc))
+                    _ => []
+
+    decodeOneExtUnit (relPath, lang, allLines, item, cfg, acc) =
+        sym = readStr (item, "symbol", "")
+        isTest = readBool (item, "isTest", false)
+        startL = readInt (item, "startLine", 1)
+        endL = readInt (item, "endLine", startL)
+        litNode = jsonField item "literals" ?: JsonArray []
+        lits = match litNode
+            JsonArray xs => filterList (mapList (xs, \x => jsonText x ?: ""), \s => length s >= 2)
+            _ => []
+        match isEmpty sym || startL < 1 || endL < startL
+            true => acc
+            false =>
+                kind = Classify::classifyUnit (relPath, isTest, cfg.testGlobs)
+                span = satAdd (satSub (endL, startL), 1)
+                match Types::isTest kind || span >= cfg.minLines
+                    false => acc
+                    true =>
+                        sliceText = join (listSlice (allLines, satSub (startL, 1), endL), "\n")
+                        unit = Types::CodeUnit(
+                        id = "${relPath}::${sym}@${startL}",
+                        path = relPath,
+                        symbol = sym,
+                        kind = kind,
+                        language = lang,
+                        contentHash = Hash::contentHash sliceText,
+                        startLine = startL,
+                        endLine = endL,
+                        source = sliceText,
+                        literals = lits)
+                        listAppend (acc, unit)
+
+    (** Run real language AST parser for `absPath` when available (`osprey --ast-json`
+        for Osprey, `python3` stdlib `ast` for Python), returning empty list on miss. *)
+    export extractViaRealAst (absPath, relPath, lang, source, cfg) = match lang
+        "osprey" => runOspreyCompilerAst (absPath, relPath, source, cfg)
+        "python" => runPythonStdlibAst (absPath, relPath, source, cfg)
+        _ => []
+
+    runCapture (program, args) = match runArgv (program, args, "")
+        Error _ => ""
+        Success proc =>
+            out = match runStatus proc
+                Success code => match code == 0
+                    true => runStdout proc ?: ""
+                    false => ""
+                Error _ => ""
+            match runFree proc
+                Success _ => out
+                Error _ => out
+
+    runOspreyCompilerAst (absPath, relPath, source, cfg) =
+        bin = match env "OSPREY_BIN"
+            Success b => match isEmpty b
+                true => "osprey"
+                false => b
+            Error _ => "osprey"
+        astOut = runCapture (bin, [absPath, "--ast-json"])
+        match isEmpty astOut
+            true => []
+            false => parseOspreyAstJson (relPath, source, astOut, cfg)
+
+    pythonAstScript () =
+        "import ast,json,sys; t=ast.parse(open(sys.argv[1],'r',encoding='utf-8').read()); out=[]\nfor n in ast.walk(t):\n if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)):\n  lits=[c.value for c in ast.walk(n) if isinstance(c,ast.Constant) and isinstance(c.value,str) and len(c.value)>=2]\n  is_t=n.name.startswith('test_') or any('pytest' in ast.dump(d) or 'test' in ast.dump(d).lower() for d in n.decorator_list)\n  out.append({'symbol':n.name,'isTest':is_t,'startLine':n.lineno,'endLine':getattr(n,'end_lineno',n.lineno),'literals':list(dict.fromkeys(lits))})\nout.sort(key=lambda u:u['startLine'])\nprint(json.dumps({'units':out}))"
+
+    runPythonStdlibAst (absPath, relPath, source, cfg) =
+        astOut = runCapture ("python3", ["-c", pythonAstScript (), absPath])
+        match isEmpty astOut
+            true => []
+            false => decodeExternalAstJson (relPath, "python", source, astOut, cfg)
+
+    dedupStrings xs = foldList (xs, [], appendUnique)
+
+    appendUnique (acc, x) = match containsStr (acc, x)
+        true => acc
+        false => listAppend (acc, x)
+
+    containsStr (xs, target) = foldList (xs, false, \(hit, x) => hit || x == target)
+
+    readStr (obj, key, fallback) = jsonText (jsonField obj key ?: JsonNull) ?: fallback
+    readInt (obj, key, fallback) = jsonInt (jsonField obj key ?: JsonNull) ?: fallback
+    readBool (obj, key, fallback) =
+        node = jsonField obj key ?: JsonNull
+        match node
+            JsonBool b => b
+            _ => fallback

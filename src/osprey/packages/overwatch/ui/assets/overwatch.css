@@ -1,0 +1,102 @@
+/* Overwatch Carbon Foundry (Dark) & Archival Paper (Light) — Flat Architectural Inspector */
+:root {
+  --osp-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --osp-font-mono: "JetBrains Mono", "Fira Code", Menlo, Consolas, ui-monospace, monospace;
+}
+
+body {
+  font-family: var(--osp-font-sans);
+  -webkit-font-smoothing: antialiased;
+  background: var(--osp-brand-canvas, #101214);
+  color: var(--osp-brand-primary, #eceff2);
+}
+
+.osp-frame-ow-brand .osp-text {
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  font-size: 11px;
+}
+
+.osp-frame-ow-header .osp-button {
+  border-radius: 4px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.osp-frame-ow-telemetry {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Flat architectural sidebar rows with crisp left amber rail when selected */
+.osp-frame-ow-queue .osp-rows {
+  gap: 0 !important;
+  padding: 0 !important;
+}
+
+.osp-frame-ow-queue .osp-row {
+  border-radius: 0 !important;
+  border: 0 !important;
+  border-left: 2px solid transparent !important;
+  padding: 0 !important;
+  background: transparent;
+  transition: background 100ms ease, border-color 100ms ease;
+}
+
+.osp-frame-ow-queue .osp-row:hover {
+  background: color-mix(in srgb, var(--osp-brand-primary, #eceff2) 4%, transparent);
+}
+
+.osp-frame-ow-queue .osp-row.osp-selected,
+.osp-frame-ow-queue .osp-row[aria-current="true"] {
+  background: var(--osp-brand-selection, #241e13) !important;
+  border-left: 2px solid var(--osp-brand-accent, #f59e0b) !important;
+}
+
+.osp-frame-ow-diagnosis-rail {
+  border-left-width: 2px !important;
+}
+
+.osp-frame-ow-code-col {
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Preserve exact indentation & single-line code alignment for syntax-highlighted Ui::rich lines */
+.osp-frame-ow-code-body {
+  overflow-x: auto;
+}
+
+.osp-frame-ow-code-body .osp-stack {
+  gap: 0 !important;
+}
+
+.osp-frame-ow-code-body .osp-rich-text,
+.osp-frame-ow-code-body .osp-text {
+  white-space: pre !important;
+  overflow-wrap: normal !important;
+  word-break: normal !important;
+  display: block;
+  margin: 0 !important;
+  font-family: var(--osp-font-mono) !important;
+  font-size: 11.5px !important;
+  line-height: 17.5px !important;
+  tab-size: 4;
+}
+
+.osp-frame-ow-clean-wrap {
+  max-width: 740px;
+}
+
+.osp-frame-ow-clean-stats {
+  font-variant-numeric: tabular-nums;
+}
+
+.osp-frame-ow-model-sheet {
+  box-shadow: 0 20px 56px rgb(0 0 0 / 48%);
+}
+
+.osp-dialog-backdrop,
+.osp-dialog-scrim {
+  background: rgb(8 10 12 / 64%);
+  backdrop-filter: blur(4px);
+}

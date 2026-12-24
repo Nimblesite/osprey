@@ -1,0 +1,436 @@
+// Implements [UI-COMPONENTS]: the typed constructors applications build trees with.
+namespace ui
+
+(** Typed constructors for the component vocabulary; applications build trees with these and never write host text or style names ([UI-COMPONENTS]). *)
+module Ui
+    (** Exact application-authored insets, dimensions and semantic surfaces around a component.
+    # Examples
+    ```osprey
+    print "${Ui::framed (Frames::inset (8, 8, 8, 8), Ui::button ("Save", "check", "save"))}"
+    ```
+    *)
+    export framed<A> : (FrameStyle, Node<A>) -> Node<A>
+    framed (style, content) = Framed(frameStyle = style, frameContent = content)
+
+    (** Inline runs wrap as one text paragraph, preserving mathematical emphasis and source colours.
+    # Examples
+    ```osprey
+    print "${Ui::rich ([Ui::run ("x", "accent", true), Ui::emphasised (" squared", "primary", "strong")], Body)}"
+    ```
+    *)
+    export rich<A> : (List<TextRun>, TextRole) -> Node<A>
+    rich (runs, role) = RichText(textRuns = runs, richRole = role)
+
+    (** A text run with a semantic ink token and explicit emphasis.
+    # Examples
+    ```osprey
+    print "${Ui::run ("x", "accent", true)}"
+    ```
+    *)
+    export run (text, ink, italic) = textRun (text, ink, italic, "")
+
+    (** A text run with explicit emphasis: `strong` for weight, `code` for an inline monospaced span.
+    # Examples
+    ```osprey
+    print "${Ui::emphasised ("let", "primary", "code")}"
+    ```
+    *)
+    export emphasised (text, ink, emphasis) = textRun (text, ink, false, emphasis)
+
+    textRun (text, ink, italic, emphasis) = TextRun(runText = text, runInk = ink, runItalic = italic, runEmphasis = emphasis)
+
+    (** A scoped application-owned palette, inherited by the whole subtree.
+    # Examples
+    ```osprey
+    print "${Ui::themed (Theme(tokens = [], spacing = [4, 8], feedback = 120, settle = 240), Ui::button ("Save", "check", "save"))}"
+    ```
+    *)
+    export themed<A> : (Theme, Node<A>) -> Node<A>
+    themed (theme, content) = Themed(localTheme = theme, themedContent = content)
+
+    (** An accessible modal surface; content and dismissal are application-authored.
+    # Examples
+    ```osprey
+    print "${Ui::dialog ("Delete note?", Ui::text "This cannot be undone.", "dismiss")}"
+    ```
+    *)
+    export dialog<A> : (string, Node<A>, A) -> Node<A>
+    dialog (title, content, dismiss) = Dialog(dialogTitle = title, dialogBody = content, dialogDismiss = dismiss)
+
+    // Explicit generic signatures: an unannotated helper is instantiated once
+    // for every caller in a later file (Nimblesite/osprey#277).
+    (** Body text in the primary tone.
+    # Examples
+    ```osprey
+    print "${Ui::text "Hello"}"
+    ```
+    *)
+    export text<A> : string -> Node<A>
+    text content = styled (content, Body, Primary)
+
+    (** Text with an explicit role and tone.
+    # Examples
+    ```osprey
+    print "${Ui::styled ("Warning", Caption, Secondary)}"
+    ```
+    *)
+    export styled<A> : (string, TextRole, Tone) -> Node<A>
+    styled (content, role, tone) = Text(content = content, role = role, tone = tone)
+
+    (** Caption text in the secondary tone.
+    # Examples
+    ```osprey
+    print "${Ui::caption "Saved"}"
+    ```
+    *)
+    export caption<A> : string -> Node<A>
+    caption content = styled (content, Caption, Secondary)
+
+    (** Children stacked vertically.
+    # Examples
+    ```osprey
+    print "${Ui::column [Ui::text "One", Ui::caption "Two"]}"
+    ```
+    *)
+    export column<A> : List<Node<A>> -> Node<A>
+    column children = Stack(axis = Vertical, children = children)
+
+    (** Children laid out horizontally.
+    # Examples
+    ```osprey
+    print "${Ui::row [Ui::caption "Left", Ui::caption "Right"]}"
+    ```
+    *)
+    export row<A> : List<Node<A>> -> Node<A>
+    row children = Stack(axis = Horizontal, children = children)
+
+    rowFramed<A> : (int, bool, List<Node<A>>) -> Node<A>
+    rowFramed (gap, hug, children) =
+        style = Frames::plain
+        framed (style(frameGap = gap, frameAlign = "center", frameHug = hug), row children)
+
+    (** Children `gap` points apart, top to bottom.
+    # Examples
+    ```osprey
+    print "${Ui::spaced (8, [Ui::text "One", Ui::text "Two"])}"
+    ```
+    *)
+    export spaced<A> : (int, List<Node<A>>) -> Node<A>
+    spaced (gap, children) =
+        style = Frames::plain
+        framed (style(frameGap = gap), column children)
+
+    (** Children `gap` points apart, side by side, centred on one line.
+    # Examples
+    ```osprey
+    print "${Ui::spacedRow (8, [Ui::button ("Back", "", "back"), Ui::button ("Next", "", "next")])}"
+    ```
+    *)
+    export spacedRow<A> : (int, List<Node<A>>) -> Node<A>
+    spacedRow (gap, children) = rowFramed (gap, false, children)
+
+    (** Children `gap` points apart, side by side at their own width.
+    # Examples
+    ```osprey
+    print "${Ui::cluster (4, [Ui::badge ("New", "star", Accent), Ui::badge ("3", "", Caution)])}"
+    ```
+    *)
+    export cluster<A> : (int, List<Node<A>>) -> Node<A>
+    cluster (gap, children) = rowFramed (gap, true, children)
+
+    (** A child that takes the room its row leaves.
+    # Examples
+    ```osprey
+    print "${Ui::share (Ui::field ("Name", "Ada", "", "name"))}"
+    ```
+    *)
+    export share<A> : Node<A> -> Node<A>
+    share content =
+        style = Frames::plain
+        framed (style(frameGrow = true), content)
+
+    (** A bordered surface headed by `title`, with `footer` as explanatory text beneath its children; an empty title or footer draws none.
+    # Examples
+    ```osprey
+    print "${Ui::section ("Account", "Signed in as Ada", [Ui::pair ("Name", "Ada"), Ui::button ("Sign out", "", "signOut")])}"
+    ```
+    *)
+    export section<A> : (string, string, List<Node<A>>) -> Node<A>
+    section (title, footer, children) = Section(title = title, footer = footer, children = children)
+
+    (** A plain, enabled button with a label and symbol that delivers `action` when pressed.
+    # Examples
+    ```osprey
+    print "${Ui::button ("Save", "check", "save")}"
+    ```
+    *)
+    export button<A> : (string, string, A) -> Node<A>
+    button (label, symbol, act) = action (label, symbol, Plain, true, act)
+
+    (** A button with an explicit role and enabled state that delivers `act` when pressed.
+    # Examples
+    ```osprey
+    print "${Ui::action ("Delete", "delete", Destructive, false, "delete")}"
+    ```
+    *)
+    export action<A> : (string, string, ButtonRole, bool, A) -> Node<A>
+    action (label, symbol, role, enabled, act) = Button(label = label, symbol = symbol, role = role, enabled = enabled, action = act)
+
+    (** A label and its value on one line, such as a setting and its current value.
+    # Examples
+    ```osprey
+    print "${Ui::label ("Name", "person")} ${Ui::pair ("Name", "Ada")}"
+    ```
+    *)
+    export pair<A> : (string, string) -> Node<A>
+    pair (label, value) = Pair(label = label, value = value)
+
+    (** [UI-COMPONENTS-METER] A bar filled to `amount` out of `total` in `tone`, read out with `label`, such as the space a folder takes on its disk.
+    # Examples
+    ```osprey
+    print "${Ui::meter ("Storage", 3, 4, Caution)}"
+    ```
+    *)
+    export meter<A> : (string, int, int, Tone) -> Node<A>
+    meter (label, amount, total, tone) = Meter(label = label, amount = amount, total = total, tone = tone)
+
+    (** A status badge; its label and symbol carry the meaning, so colour is never the only signal.
+    # Examples
+    ```osprey
+    print "${Ui::badge ("New", "star", Accent)}"
+    ```
+    *)
+    export badge<A> : (string, string, Tone) -> Node<A>
+    badge (label, symbol, tone) = Badge(label = label, symbol = symbol, tone = tone)
+
+    (** An empty state: a symbol, a title and a line of detail saying why there is nothing to show.
+    # Examples
+    ```osprey
+    print "${Ui::empty ("inbox", "No mail", "New messages appear here.")}"
+    ```
+    *)
+    export empty<A> : (string, string, string) -> Node<A>
+    empty (symbol, title, detail) = Empty(symbol = symbol, title = title, detail = detail)
+
+    (** Text led by a symbol.
+    # Examples
+    ```osprey
+    print "${Ui::label ("Inbox", "inbox")}"
+    ```
+    *)
+    export label<A> : (string, string) -> Node<A>
+    label (content, symbol) = Label(label = content, symbol = symbol)
+
+    (** A large decorative symbol, hidden from accessibility.
+    # Examples
+    ```osprey
+    print "${Ui::icon (Symbols::name Star)}"
+    ```
+    *)
+    export icon<A> : string -> Node<A>
+    icon symbol = Icon(symbol = symbol)
+
+    (** A labelled `https` web page the host opens in the browser; nothing is sent until a person follows it.
+    # Examples
+    ```osprey
+    print "${Ui::link ("Osprey", "https://www.ospreylang.dev")}"
+    ```
+    *)
+    export link<A> : (string, string) -> Node<A>
+    link (label, address) = Link(label = label, address = address)
+
+    (** Children drawn over one another; a zero-size child such as an alert takes no room.
+    # Examples
+    ```osprey
+    print "${Ui::layer [Ui::text "Behind", Ui::button ("Front", "", "front")]}"
+    ```
+    *)
+    export layer<A> : List<Node<A>> -> Node<A>
+    layer children = Layer(children = children)
+
+    (** Content revealed while `expanded` holds; toggling delivers a flag to `bind`.
+    # Examples
+    ```osprey
+    print "${Ui::disclosure ("Details", true, "toggleDetails", [Ui::text "Shown when open"])}"
+    ```
+    *)
+    export disclosure<A> : (string, bool, A, List<Node<A>>) -> Node<A>
+    disclosure (title, expanded, bind, children) = Disclosure(title = title, expanded = expanded, bind = bind, children = children)
+
+    (** A placeholder the host fills with the region named `key`, so that region refreshes on its own.
+    # Examples
+    ```osprey
+    print "${Ui::slot "sidebar"}"
+    ```
+    *)
+    export slot<A> : string -> Node<A>
+    slot key = Slot(key = key)
+
+    (** Navigation columns: sidebar, content and detail, or a list and its detail.
+    # Examples
+    ```osprey
+    print "${Ui::split [Ui::slot "list", Ui::slot "detail"]}"
+    ```
+    *)
+    export split<A> : List<Node<A>> -> Node<A>
+    split panes = Split(panes = panes)
+
+    (** `pane` with an `aside` column `width` points wide on `side`, such as a list and its inspector, divided by a splitter ([UI-COMPONENTS-SPLITTER]). Dragging the splitter delivers the column's new width to `resize`, within `Splitters` limits. As a page's child the two fill the page and scroll on their own; elsewhere they take their natural height.
+    # Examples
+    ```osprey
+    print "${Ui::aside (Ui::slot "list", Leading, Ui::slot "detail", Splitters::initial, "resized")}"
+    ```
+    *)
+    export aside<A> : (Node<A>, Side, Node<A>, int, A) -> Node<A>
+    aside (pane, side, column, width, resize) = boundedAside (pane, side, column, width, Splitters::least, Splitters::most, Splitters::keep, resize)
+
+    (** A navigable page on the theme's canvas. Toolbar buttons join the window toolbar and a toolbar field searches the page. A page whose child is a list, an empty state, a region or an aside fits the window and lets that child fill it; any other page scrolls. In a split's first pane a screen is the navigation sidebar.
+    # Examples
+    ```osprey
+    print "${Ui::screen ("Notes", "Three notes", [Ui::button ("New", "add", "new")], [Ui::text "Groceries"])}"
+    ```
+    *)
+    export screen<A> : (string, string, List<Node<A>>, List<Node<A>>) -> Node<A>
+    screen (title, subtitle, toolbar, children) = Screen(title = title, subtitle = subtitle, toolbar = toolbar, children = children)
+
+    (** Selectable rows; choosing one delivers its key to `bind`, and `selected` names the chosen row.
+    # Examples
+    ```osprey
+    print "${Ui::rows ([Ui::item ("a", Ui::text "Apples"), Ui::entry ("b", "folder", "Fruit", Ui::text "Bananas")], "a", "select")}"
+    ```
+    *)
+    export rows<A> : (List<Row<A>>, string, A) -> Node<A>
+    rows (items, selected, bind) = Rows(rows = items, selected = selected, bind = bind)
+
+    (** A text field that commits every edit.
+    # Examples
+    ```osprey
+    print "${Ui::field ("Name", "Ada", "Your name", "rename")}"
+    ```
+    *)
+    export field<A> : (string, string, string, A) -> Node<A>
+    field (label, value, prompt, bind) = editable (label, value, prompt, false, bind)
+
+    (** A switch; turning it delivers the new state to `bind`.
+    # Examples
+    ```osprey
+    print "${Ui::toggle ("Dark mode", true, "dark")}"
+    ```
+    *)
+    export toggle<A> : (string, bool, A) -> Node<A>
+    toggle (label, on, bind) = Toggle(label = label, on = on, bind = bind)
+
+    (** A choice among `choices`; choosing one delivers its key to `bind`.
+    # Examples
+    ```osprey
+    print "${Ui::picker ("Size", [Ui::choice ("s", "Small"), Ui::choice ("l", "Large")], "s", "resize")}"
+    ```
+    *)
+    export picker<A> : (string, List<Choice>, string, A) -> Node<A>
+    picker (label, choices, selected, bind) = Picker(label = label, choices = choices, selected = selected, bind = bind)
+
+    (** One option of a picker: the key it delivers and the label it shows.
+    # Examples
+    ```osprey
+    print "${Ui::choice ("s", "Small")}"
+    ```
+    *)
+    export choice (key, label) = Choice(choiceKey = key, choiceLabel = label)
+
+    (** A tab named `key` with a label, a symbol and the page it shows.
+    # Examples
+    ```osprey
+    print "${Ui::tab ("home", "Home", "inbox", Ui::button ("Refresh", "refresh", "refresh"))}"
+    ```
+    *)
+    export tab<A> : (string, string, string, Node<A>) -> Tab<A>
+    tab (key, label, symbol, page) = Tab(tabKey = key, tabLabel = label, tabSymbol = symbol, page = page)
+
+    (** A row with no symbol or group.
+    # Examples
+    ```osprey
+    print "${Ui::item ("a", Ui::button ("Apples", "", "pick"))}"
+    ```
+    *)
+    export item<A> : (string, Node<A>) -> Row<A>
+    item (key, cell) = entry (key, "", "", cell)
+
+    (** A row led by `symbol` under the heading `group`; consecutive rows of one group share that heading.
+    # Examples
+    ```osprey
+    print "${Ui::entry ("b", "folder", "Fruit", Ui::button ("Bananas", "", "pick"))}"
+    ```
+    *)
+    export entry<A> : (string, string, string, Node<A>) -> Row<A>
+    entry (key, symbol, group, cell) = Row(rowKey = key, rowSymbol = symbol, rowGroup = group, cell = cell)
+
+    (** [UI-COMPONENTS-CONTEXT-MENU] Secondary actions for content; the host exposes them by pointer and keyboard context-menu gestures.
+    # Examples
+    ```osprey
+    print "${Ui::contextMenu (Ui::text "Groceries", [Ui::button ("Rename", "edit", "rename"), Ui::action ("Delete", "delete", Destructive, true, "delete")])}"
+    ```
+    *)
+    export contextMenu<A> : (Node<A>, List<Node<A>>) -> Node<A>
+    contextMenu (content, actions) = ContextMenu(menuBody = content, menuActions = actions)
+
+    (** A multiline free-form field; editing reports the complete text.
+    # Examples
+    ```osprey
+    print "${Ui::multiline ("Notes", "Buy milk", "Write here", "edit")}"
+    ```
+    *)
+    export multiline<A> : (string, string, string, A) -> Node<A>
+    multiline (label, value, prompt, bind) = editable (label, value, prompt, true, bind)
+
+    editable<A> : (string, string, string, bool, A) -> Node<A>
+    editable (label, value, prompt, multiline, bind) = Field(label = label, value = value, prompt = prompt, secure = false, multiline = multiline, commit = OnEdit, bind = bind)
+
+    (** `aside` with its splitter limits authored by the application rather than taken from `Splitters`.
+    # Examples
+    ```osprey
+    print "${Ui::boundedAside (Ui::slot "list", Trailing, Ui::slot "detail", 300, 200, 480, 320, "resized")}"
+    ```
+    *)
+    export boundedAside<A> : (Node<A>, Side, Node<A>, int, int, int, int, A) -> Node<A>
+    boundedAside (pane, side, column, width, least, most, keep, resize) = Aside(side = side, aside = column, pane = pane, extent = width, asideLeast = least, asideMost = most, paneKeep = keep, resize = resize)
+
+    (** [UI-SCENE] A surface `width` by `height` units drawn one unit to one pixel from its region's top left, from `primitives` with sprites taken from `atlas` by index. Keys and pointer positions in scene units reach `play` as `Controlled` messages.
+    # Examples
+    ```osprey
+    print "${Ui::scene (200.0, 100.0, [], [Scenes::disc (50.0, 50.0, 20.0, Scenes::rgba (2, 101, 220, 255), 0)], "input")}"
+    ```
+    *)
+    export scene<A> : (float, float, List<string>, List<Primitive>, A) -> Node<A>
+    scene (width, height, atlas, primitives, play) = zoomed (1.0, width, height, atlas, primitives, play)
+
+    (** [UI-SCENE] A scene drawn at a fixed `zoom` in window pixels per unit, whatever the window's size: a mock drawn at twice the size shows crisply at `0.5`. A `zoom` of 0 fits it to its region whole.
+    # Examples
+    ```osprey
+    print "${Ui::zoomed (2.0, 200.0, 100.0, [], [], "input")}"
+    ```
+    *)
+    export zoomed<A> : (float, float, float, List<string>, List<Primitive>, A) -> Node<A>
+    zoomed (zoom, width, height, atlas, primitives, play) = sceneNode (zoom, width, height, atlas, primitives, play, [])
+
+    (** [UI-MACHINE-A11Y] A scene with the accessibility tree a host announces for it, each element's bounds in scene units; any other node is unchanged.
+    # Examples
+    ```osprey
+    print "${Ui::described (Ui::scene (200.0, 100.0, [], [], "input"), [])}"
+    ```
+    *)
+    export described<A> : (Node<A>, List<Accessible>) -> Node<A>
+    described (node, elements) = match node
+        Scene width height zoom atlas primitives play _ => sceneNode (zoom, width, height, atlas, primitives, play, elements)
+        other => other
+
+    sceneNode<A> : (float, float, float, List<string>, List<Primitive>, A, List<Accessible>) -> Node<A>
+    sceneNode (zoom, width, height, atlas, primitives, play, access) = Scene(sceneWidth = width, sceneHeight = height, sceneZoom = zoom, atlas = atlas, primitives = primitives, play = play, sceneAccess = access)
+
+    (** [UI-SCENE] A scene in window pixels: no unit space, origin at the window's top left, as a canvas that paints in window coordinates.
+    # Examples
+    ```osprey
+    print "${Ui::canvas ([Scenes::disc (50.0, 50.0, 20.0, Scenes::rgba (2, 101, 220, 255), 0)], "input")}"
+    ```
+    *)
+    export canvas<A> : (List<Primitive>, A) -> Node<A>
+    canvas (primitives, play) = zoomed (1.0, 0.0, 0.0, [], primitives, play)

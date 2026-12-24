@@ -69,15 +69,24 @@ module Index
     (** Serialize `IndexStore` to canonical JSON text. *)
     export encodeStore store =
         recNodes = mapList (store.records, encodeRecord)
+        hashNodes = mapList (mapKeys store.fileHashes, \k => JsonMember k (JsonString (mapGet (store.fileHashes, k) ?: "")))
         verdictNodes = mapList (mapKeys store.verdicts, \k => JsonMember k (encodeVerdict (mapGet (store.verdicts, k) ?: Types::Unjudged)))
+        findingNodes = mapList (mapKeys store.cachedFindings, \k => encodeFindingMember (store.cachedFindings, k))
         doc = JsonObject [
         JsonMember "version" (JsonInt store.version),
         JsonMember "model" (JsonString store.model),
         JsonMember "dims" (JsonInt store.dims),
+        JsonMember "fileHashes" (JsonObject hashNodes),
         JsonMember "records" (JsonArray recNodes),
-        JsonMember "verdicts" (JsonObject verdictNodes)
+        JsonMember "verdicts" (JsonObject verdictNodes),
+        JsonMember "salsa" (Salsa::encodeDb store.salsa),
+        JsonMember "cachedFindings" (JsonObject findingNodes)
         ]
         jsonEncode doc
+
+    encodeFindingMember (cached, k) = match mapGet (cached, k)
+        Success fs => JsonMember k (JsonArray (mapList (fs, Report::findingToJson)))
+        Error _ => JsonMember k (JsonArray [])
 
     encodeRecord rec =
         u = rec.unit
@@ -122,16 +131,83 @@ module Index
         Error msg => Error(message = "corrupt index JSON: ${msg}")
         Success doc => decodeStoreDoc doc
 
-    decodeStoreDoc doc =
-        version = jsonInt (jsonField doc "version" ?: JsonNull) ?: 1
-        model = jsonText (jsonField doc "model" ?: JsonNull) ?: ""
-        dims = jsonInt (jsonField doc "dims" ?: JsonNull) ?: 256
-        recNodes = match jsonField doc "records"
-            Success (JsonArray items) => items
+    decodeStoreDoc doc = match doc
+        JsonObject _ =>
+            version = jsonInt (jsonField doc "version" ?: JsonNull) ?: 1
+            model = jsonText (jsonField doc "model" ?: JsonNull) ?: ""
+            dims = jsonInt (jsonField doc "dims" ?: JsonNull) ?: 256
+            fileHashes = decodeStringMap (jsonField doc "fileHashes" ?: JsonNull)
+            recNodes = match jsonField doc "records"
+                Success (JsonArray items) => items
+                _ => []
+            recs = mapList (recNodes, decodeRecord)
+            verdicts = decodeVerdicts (jsonField doc "verdicts" ?: JsonNull)
+            salsaDb = Salsa::decodeDb (jsonField doc "salsa" ?: JsonNull)
+            cached = decodeCachedFindings (jsonField doc "cachedFindings" ?: JsonNull)
+            Success(value = Types::IndexStore(version = version, model = model, dims = dims, fileHashes = fileHashes, records = recs, verdicts = verdicts, salsa = salsaDb, cachedFindings = cached))
+        _ => Error(message = "corrupt index JSON: root must be a JSON object")
+
+    decodeStringMap node = match node
+        JsonObject members => foldList (members, Map (), addDecodedStrMember)
+        _ => Map ()
+
+    addDecodedStrMember (m, mem) = match mem
+        JsonMember key val => mapSet (m, key, jsonText val ?: "")
+
+    decodeCachedFindings node = match node
+        JsonObject members => foldList (members, Map (), addDecodedFindingsMember)
+        _ => Map ()
+
+    addDecodedFindingsMember (m, mem) = match mem
+        JsonMember key val => match val
+            JsonArray items => mapSet (m, key, mapList (items, decodeFinding))
+            _ => m
+
+    decodeFinding node =
+        cNode = jsonField node "code" ?: JsonNull
+        codeUnit = Types::CodeUnit(
+        id = jsonText (jsonField cNode "id" ?: JsonNull) ?: "",
+        path = jsonText (jsonField cNode "path" ?: JsonNull) ?: "",
+        symbol = jsonText (jsonField cNode "symbol" ?: JsonNull) ?: "",
+        kind = Types::Code,
+        language = jsonText (jsonField cNode "language" ?: JsonNull) ?: "",
+        contentHash = jsonText (jsonField cNode "contentHash" ?: JsonNull) ?: "",
+        startLine = jsonInt (jsonField cNode "startLine" ?: JsonNull) ?: 0,
+        endLine = jsonInt (jsonField cNode "endLine" ?: JsonNull) ?: 0,
+        source = "",
+        literals = [])
+        sev = match jsonText (jsonField node "severity" ?: JsonNull) ?: "NeedsReview"
+            "Overfitted" => Types::OverfittedSev
+            "Suspect" => Types::SuspectSev
+            _ => Types::NeedsReviewSev
+        neighs = match jsonField node "neighbors"
+            Success (JsonArray items) => mapList (items, decodeNeighbor)
             _ => []
-        recs = mapList (recNodes, decodeRecord)
-        verdicts = decodeVerdicts (jsonField doc "verdicts" ?: JsonNull)
-        Success(value = Types::IndexStore(version = version, model = model, dims = dims, records = recs, verdicts = verdicts))
+        Types::Finding(
+        code = codeUnit,
+        severity = sev,
+        topScore = decodeNum (jsonField node "topScore" ?: JsonNull),
+        topCosine = decodeNum (jsonField node "topCosine" ?: JsonNull),
+        topLiteralOverlap = decodeNum (jsonField node "topLiteralOverlap" ?: JsonNull),
+        neighbors = neighs,
+        verdict = decodeVerdict (jsonField node "verdict" ?: JsonNull),
+        hypothesis = jsonText (jsonField node "hypothesis" ?: JsonNull) ?: "",
+        kernelStatus = jsonText (jsonField node "kernelStatus" ?: JsonNull) ?: "skipped",
+        kernelWitness = jsonText (jsonField node "kernelWitness" ?: JsonNull) ?: "",
+        kernelFixtures = jsonInt (jsonField node "kernelFixtures" ?: JsonNull) ?: 0,
+        detectedBy = jsonText (jsonField node "detectedBy" ?: JsonNull) ?: "both")
+
+    decodeNeighbor node =
+        Types::Neighbor(
+        testId = jsonText (jsonField node "testId" ?: JsonNull) ?: "",
+        testPath = jsonText (jsonField node "testPath" ?: JsonNull) ?: "",
+        testSymbol = jsonText (jsonField node "testSymbol" ?: JsonNull) ?: "",
+        testStartLine = jsonInt (jsonField node "testStartLine" ?: JsonNull) ?: 0,
+        testEndLine = jsonInt (jsonField node "testEndLine" ?: JsonNull) ?: 0,
+        cosine = decodeNum (jsonField node "cosine" ?: JsonNull),
+        literalOverlap = decodeNum (jsonField node "literalOverlap" ?: JsonNull),
+        score = decodeNum (jsonField node "score" ?: JsonNull),
+        sharedLiterals = decodeStringArray (jsonField node "sharedLiterals" ?: JsonNull))
 
     decodeRecord node =
         id = jsonText (jsonField node "id" ?: JsonNull) ?: ""

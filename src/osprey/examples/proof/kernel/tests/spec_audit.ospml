@@ -1,0 +1,82 @@
+namespace prooftests
+
+import proof::Overfit
+import proof::SpecAudit
+
+(** Adversarial tests for `proof::SpecAudit` ([PROOF-KERNEL-SPEC-AUDIT]):
+    - Mechanical mutation falsification catching weak/vacuous contracts (including Rattle's `Some LIMIT` accept-all trap!),
+    - Anti-weakening monotonicity rejecting any agent edit that loosens `ensures`,
+    - Zero-trust Merkle proof cache rejecting tampered verdicts, drifted deps, wrong kernel tag, and hidden axioms. *)
+module SpecAuditTests
+    export run () =
+        test ("SpecAudit::auditContractStrength accepts strong specs and REJECTS vacuous/Some-LIMIT wildcard specs", runMutationAudit)
+        test ("SpecAudit::auditNoWeakening rejects any contract edit that weakens postconditions", runAntiWeakening)
+        test ("SpecAudit::verifyCacheEntry accepts authentic axiom-free proofs and rejects all 5 cache attacks", runZeroTrustCache)
+
+    encodeAll texts =
+        foldList (texts, [], appendEncoded)
+
+    appendEncoded (acc, t) = match Overfit::strLit t
+        Success term => listAppend (acc, term)
+        Error _ => acc
+
+    runMutationAudit () =
+        match Overfit::theoryEnv ()
+            Error msg => expect (msg, "ok")
+            Success env =>
+                probes = encodeAll ["ok 1 - a\n# tests=1", "spoofed_trailing", "", "hello"]
+                // Strong spec: `endsWith "\n# tests=1"` discriminates valid vs invalid -> kills all 3 standard mutants!
+                strongSpec = Overfit::unaryStrPred ("String.endsWith", "\n# tests=1")
+                mutants = SpecAudit::standardMutants strongSpec
+                match SpecAudit::auditContractStrength (env, strongSpec, mutants, probes)
+                    Success rep =>
+                        expect (rep.saSpecStrong, true)
+                        expect (rep.saMutantsKilled, 3)
+                    Error msg => expect (msg, "strong")
+                // Vacuous / Rattle `Some LIMIT` trap: spec always accepts (`constStrPred true`) ->
+                // `always_true_wildcard` mutant SURVIVES, so SpecAudit MUST REJECT the contract!
+                vacuousSpec = Overfit::constStrPred true
+                match SpecAudit::auditContractStrength (env, vacuousSpec, mutants, probes)
+                    Error msg => expect (contains (msg, "always_true_wildcard"), true)
+                    Success _ => expect ("accepted_vacuous_spec", "rejected")
+
+    runAntiWeakening () =
+        match Overfit::theoryEnv ()
+            Error msg => expect (msg, "ok")
+            Success env =>
+                probes = encodeAll ["ok 1\n# tests=1", "ok 1\n# tests=1\nspoof", "unrelated"]
+                strictSpec = Overfit::unaryStrPred ("String.endsWith", "\n# tests=1")
+                weakenedSpec = Overfit::unaryStrPred ("String.contains", "\n# tests=1")
+                // Keeping or tightening spec is ALLOWED
+                match SpecAudit::auditNoWeakening (env, strictSpec, strictSpec, probes)
+                    Success _ => expect (true, true)
+                    Error msg => expect (msg, "ok")
+                // Weakening `endsWith` -> `contains` accepts probe #1 that `strictSpec` rejected -> REJECTED!
+                match SpecAudit::auditNoWeakening (env, strictSpec, weakenedSpec, probes)
+                    Error msg => expect (contains (msg, "SPEC WEAKENING REJECTED"), true)
+                    Success _ => expect ("allowed_weakening", "rejected")
+
+    runZeroTrustCache () =
+        kTag = "osprey-kernel-v1"
+        deps = ["dep_hash_1", "dep_hash_2"]
+        entry = SpecAudit::sealCacheEntry ("thm_safe", "forall x, P x", "fun x => pf x", deps, 0, kTag)
+        // 1. Authentic axiom-free entry passes!
+        match SpecAudit::verifyCacheEntry (entry, "forall x, P x", deps, kTag, true)
+            Success seal => expect (seal, entry.pcSeal)
+            Error msg => expect (msg, "ok")
+        // 2. Attack A: Statement changed while reusing old cache entry -> REJECTED!
+        expect (isErr (SpecAudit::verifyCacheEntry (entry, "forall x, False", deps, kTag, true)), true)
+        // 3. Attack B: Transitive dependency changed (AnTT stale cache class!) -> REJECTED!
+        expect (isErr (SpecAudit::verifyCacheEntry (entry, "forall x, P x", ["dep_hash_1", "dep_MUTATED"], kTag, true)), true)
+        // 4. Attack C: Kernel version changed -> REJECTED!
+        expect (isErr (SpecAudit::verifyCacheEntry (entry, "forall x, P x", deps, "osprey-kernel-v2", true)), true)
+        // 5. Attack D: Forged Merkle seal -> REJECTED!
+        forged = entry(pcSeal = "0:0:0")
+        expect (isErr (SpecAudit::verifyCacheEntry (forged, "forall x, P x", deps, kTag, true)), true)
+        // 6. Attack E: Hidden axiom (`sorry` / `proved = False`) -> REJECTED!
+        withAxiom = SpecAudit::sealCacheEntry ("thm_cheat", "False", "sorry", deps, 1, kTag)
+        expect (isErr (SpecAudit::verifyCacheEntry (withAxiom, "False", deps, kTag, true)), true)
+
+    isErr res = match res
+        Error _ => true
+        Success _ => false

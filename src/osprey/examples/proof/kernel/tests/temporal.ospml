@@ -1,0 +1,82 @@
+namespace prooftests
+
+import proof::Temporal
+import proof
+    KState Kripke CTrue CFalse CAtom CNot CAnd COr CImplies CEX CAX CEF CAF CEG CAG CEU McHolds McViolated
+
+(** Adversarial tests for `proof::Temporal` ([PROOF-KERNEL-TEMPORAL]):
+    - Tarski-Knaster CTL fixpoints (`EX`, `AX`, `EF`, `AF`, `EG`, `AG`, `EU`) on cyclic graphs,
+    - Overwatch test-only partition safety invariant `AG(comparing -> test_only)`,
+    - Asymmetric CFG reachability violation with exact shortest SPIN-style BFS counterexample trace,
+    - Deadlock terminal state distinction between `AG` safety and `AF` liveness. *)
+module TemporalTests
+    export run () =
+        test ("Temporal::checkSafety proves AG(comparing -> test_only) on Overwatch scan state machine", runPartitionSafety)
+        test ("Temporal::checkSafety refutes asymmetric CFG and synthesizes shortest BFS counterexample trace", runAsymmetricCfgTrace)
+        test ("Temporal::check verifies cyclic CTL operators EF, AF, EG, EU with guaranteed termination", runCyclicCtlOperators)
+        test ("Temporal::check separates AG safety from AF liveness on deadlock terminal states", runDeadlockSemantics)
+
+    runPartitionSafety () =
+        kr = Kripke(krInitial = ["index"], krStates = [
+        KState(ksId = "index", ksProps = ["ready"], ksNext = ["filter_tests"]),
+        KState(ksId = "filter_tests", ksProps = ["test_only"], ksNext = ["compare_test"]),
+        KState(ksId = "compare_test", ksProps = ["comparing", "test_only"], ksNext = ["report", "compare_test"]),
+        KState(ksId = "report", ksProps = ["done", "test_only"], ksNext = ["report"])
+        ])
+        inv = CImplies (CAtom "comparing") (CAtom "test_only")
+        match Temporal::checkSafety (kr, inv)
+            McHolds _ => expect (true, true)
+            McViolated msg _ => expect (msg, "holds")
+
+    runAsymmetricCfgTrace () =
+        // Asymmetric CFG: `then_branch` is guarded, `else_branch` flows into `unguarded_return`
+        kr = Kripke(krInitial = ["entry"], krStates = [
+        KState(ksId = "entry", ksProps = ["guarded"], ksNext = ["then_branch", "else_branch"]),
+        KState(ksId = "then_branch", ksProps = ["guarded"], ksNext = ["safe_return"]),
+        KState(ksId = "safe_return", ksProps = ["guarded"], ksNext = ["safe_return"]),
+        KState(ksId = "else_branch", ksProps = ["guarded"], ksNext = ["unguarded_return"]),
+        KState(ksId = "unguarded_return", ksProps = ["leaked"], ksNext = ["unguarded_return"])
+        ])
+        match Temporal::checkSafety (kr, CAtom "guarded")
+            McViolated _ trace => expect (join (trace, " -> "), "entry -> else_branch -> unguarded_return")
+            McHolds _ => expect ("holds", "violated")
+        // Verify clean symmetric CFG satisfies AG(guarded)
+        cleanKr = Kripke(krInitial = ["entry"], krStates = [
+        KState(ksId = "entry", ksProps = ["guarded"], ksNext = ["then_branch", "else_branch"]),
+        KState(ksId = "then_branch", ksProps = ["guarded"], ksNext = ["safe_return"]),
+        KState(ksId = "else_branch", ksProps = ["guarded"], ksNext = ["safe_return"]),
+        KState(ksId = "safe_return", ksProps = ["guarded"], ksNext = ["safe_return"])
+        ])
+        match Temporal::checkSafety (cleanKr, CAtom "guarded")
+            McHolds _ => expect (true, true)
+            McViolated msg _ => expect (msg, "holds")
+
+    runCyclicCtlOperators () =
+        // Cycle s0 <-> s1 with exit s1 -> s2 (goal)
+        kr = Kripke(krInitial = ["s0"], krStates = [
+        KState(ksId = "s0", ksProps = ["p"], ksNext = ["s1"]),
+        KState(ksId = "s1", ksProps = ["p"], ksNext = ["s0", "s2"]),
+        KState(ksId = "s2", ksProps = ["goal"], ksNext = ["s2"])
+        ])
+        // EF(goal) holds (path s0 -> s1 -> s2 exists)
+        expect (isHolds (Temporal::check (kr, CEF (CAtom "goal"))), true)
+        // EG(p) holds (infinite loop s0 -> s1 -> s0 ... stays in p forever)
+        expect (isHolds (Temporal::check (kr, CEG (CAtom "p"))), true)
+        // AF(goal) FAILS because the cycle s0 -> s1 -> s0 can avoid `goal` forever!
+        expect (isHolds (Temporal::check (kr, CAF (CAtom "goal"))), false)
+        // E[p U goal] holds
+        expect (isHolds (Temporal::check (kr, CEU (CAtom "p") (CAtom "goal"))), true)
+
+    runDeadlockSemantics () =
+        kr = Kripke(krInitial = ["start"], krStates = [
+        KState(ksId = "start", ksProps = ["safe"], ksNext = ["halt"]),
+        KState(ksId = "halt", ksProps = ["safe"], ksNext = [])
+        ])
+        // AG(safe) holds even at deadlock state `halt` because `safe` holds there
+        expect (isHolds (Temporal::checkSafety (kr, CAtom "safe")), true)
+        // AF(goal) MUST fail because `halt` deadlocks without reaching `goal`
+        expect (isHolds (Temporal::check (kr, CAF (CAtom "goal"))), false)
+
+    isHolds res = match res
+        McHolds _ => true
+        McViolated _ _ => false

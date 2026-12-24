@@ -1,0 +1,71 @@
+// Implements [UI-STORE]: an application's store changes only through its `update`, one step at a
+// time. A step names the next store, the capabilities it asks of the host and the host slices it
+// writes; `Surfaces` keeps the session in the library and draws each step ([NATIVE-SHM-BOUNDARY]).
+namespace ui
+
+(** What an update returns: the next store, the capabilities it asks for and the host slices it writes. *)
+type Step S =
+    stepStore : S
+    requests : List<Request>
+    writes : List<SliceWrite>
+
+(** What a library keeps between host calls: the host facts and the store. *)
+type Session S =
+    sessionContext : Context
+    sessionStore : S
+
+(** Builds steps and host facts for an application's `init` and `update` ([UI-STORE]). *)
+module Runtime
+    (** A step that changes the store to `store` and asks for nothing.
+    # Examples
+    ```osprey
+    print "${Runtime::step 3}"
+    ```
+    ```output
+    { stepStore: 3, requests: [], writes: [] }
+    ```
+    *)
+    export step<S> : S -> Step<S>
+    step store = asking (store, [])
+
+    (** A step that changes the store to `store` and asks the host for `requests`.
+    # Examples
+    ```osprey
+    print "${Runtime::asking (3, [])}"
+    ```
+    ```output
+    { stepStore: 3, requests: [], writes: [] }
+    ```
+    *)
+    export asking<S> : (S, List<Request>) -> Step<S>
+    asking (store, requests) = Step(stepStore = store, requests = requests, writes = [])
+
+    (** The host facts a boundary passes at launch: the clock in seconds, the zone offset, the platform's name, the home folder and the launch arguments.
+    # Examples
+    ```osprey
+    print "${Runtime::host (1700000000, 36000, "macos", "/Users/ada", ["--demo"])}"
+    ```
+    ```output
+    { now: 1700000000, offset: 36000, platform: "macos", home: "/Users/ada", arguments: ["--demo"], hostDark: false }
+    ```
+    *)
+    export host (now, offset, platform, home, arguments) = Context(now = now, offset = offset, platform = platform, home = home, arguments = arguments, hostDark = false)
+
+
+    (** Runs a test's `work` with an arithmetic fault as a failed expectation naming the fault, never a crash: `Arith` is sealed, so a test catches it with `try`.
+    # Examples
+    ```osprey
+    test ("halves", \() => Runtime::checked (\() => expect (intDiv (8, 2), 4)))
+    ```
+    ```output
+    ok 1 - halves
+    1..1
+    # tests=1 passed=1 failed=0 skipped=0
+    ```
+    *)
+    export checked work = faulted (try (work ()))
+
+    faulted attempt =
+        match attempt
+            Success _ => expect ("", "")
+            Error fault => expect ("arithmetic fault ${toString fault.kind}", "")

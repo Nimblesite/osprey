@@ -19,6 +19,7 @@ import overwatch::Engine
 import overwatch::Report
 import overwatch::Mcp
 import overwatch::Lsp
+import overwatch::Salsa
 
 // --- 1. Partitioning, globs, and language detection permutations ---
 
@@ -163,7 +164,7 @@ test ("incremental delta embeds 0 unchanged units, 1 modified unit, evicts delet
     expect (listLength d3.unchanged, 0)
     // JSON store encode/decode round-trip keeps records and cached verdicts intact.
     verdict = Types::Overfitted (Types::OverfitDetail(reason = "mirrored", confidence = 0.92, permutations = ["vary length"]))
-    store = Types::IndexStore(version = 1, model = "m1", dims = 64, records = [r1, r2], verdicts = mapSet (Map (), "k1", verdict))
+    store = Types::IndexStore(version = 1, model = "m1", dims = 64, fileHashes = Map (), records = [r1, r2], verdicts = mapSet (Map (), "k1", verdict), salsa = Salsa::empty (), cachedFindings = Map ())
     encoded = Index::encodeStore store ?: ""
     decoded = Index::decodeStore encoded ?: Types::emptyStore ("", 0)
     expect (decoded.model, "m1")
@@ -184,9 +185,9 @@ test ("LLM judge caches by content hashes, enforces budget cap, and decodes fenc
     uCode2 = makeTestUnit ("src/x.rs", "fx2", Types::Code, "fn fx2(s: &str) -> bool {\n    s.contains(\"needle2\")\n}")
     uTest = makeTestUnit ("tests/x.rs", "test_fx", Types::Test, "fn test_fx() { assert!(fx1(\"needle\")); }")
     n1 = Types::Neighbor(testId = uTest.id, testPath = uTest.path, testSymbol = uTest.symbol, testStartLine = 1, testEndLine = 1, cosine = 0.6, literalOverlap = 0.85, score = 0.65, sharedLiterals = ["needle"])
-    f1 = Types::Finding(code = uCode1, severity = Types::NeedsReviewSev, topScore = 0.65, topCosine = 0.6, topLiteralOverlap = 0.85, neighbors = [n1], verdict = Types::Unjudged, hypothesis = "h1")
+    f1 = Types::Finding(code = uCode1, severity = Types::NeedsReviewSev, topScore = 0.65, topCosine = 0.6, topLiteralOverlap = 0.85, neighbors = [n1], verdict = Types::Unjudged, hypothesis = "h1", kernelStatus = "refuted", kernelWitness = "spoof", kernelFixtures = 1, detectedBy = "both")
     f2 = f1(code = uCode2)
-    store = Types::IndexStore(version = 1, model = "local-hash-v1", dims = 16, records = [Types::IndexRecord(unit = uTest, model = "local-hash-v1", dims = 16, vector = [], indexedAt = 0)], verdicts = Map ())
+    store = Types::IndexStore(version = 1, model = "local-hash-v1", dims = 16, fileHashes = Map (), records = [Types::IndexRecord(unit = uTest, model = "local-hash-v1", dims = 16, vector = [], indexedAt = 0)], verdicts = Map (), salsa = Salsa::empty (), cachedFindings = Map ())
     baseCfg = Types::defaultConfig ()
     cfgCap1 = baseCfg(judgeMode = "auto", judgeModel = "fake-llm", maxPairsPerRun = 1)
     fakeJudge = \_pair => Success(value = Types::Overfitted (Types::OverfitDetail(reason = "hardcoded fixture", confidence = 0.9, permutations = ["other"])))
@@ -429,7 +430,7 @@ makeTestUnit (path, sym, kind, src) =
 dummyUnit () = makeTestUnit ("", "", Types::Code, "")
 dummyRec () = Types::IndexRecord(unit = dummyUnit (), model = "", dims = 0, vector = [], indexedAt = 0)
 dummyNeighbor () = Types::Neighbor(testId = "", testPath = "", testSymbol = "", testStartLine = 0, testEndLine = 0, cosine = 0.0, literalOverlap = 0.0, score = 0.0, sharedLiterals = [])
-emptyReport () = Types::ScanReport(root = "", embeddingProvider = "", embeddingModel = "", stats = Types::emptyStats (), findings = [], freshJudgeCalls = 0, cachedJudgeCalls = 0)
+emptyReport () = Types::ScanReport(root = "", analysisMode = "both", embeddingProvider = "", embeddingModel = "", stats = Types::emptyStats (), findings = [], freshJudgeCalls = 0, cachedJudgeCalls = 0)
 
 isOverfittedResult r = match r
     Success (Types::Overfitted _) => true
@@ -446,3 +447,39 @@ isErrorResult r = match r
 isErrorWith (r, needle) = match r
     Error msg => contains (msg, needle)
     Success _ => false
+
+test ("Lean ScoreMath::clamp01 range, idempotence, and monotonicity permutations", \() => Permutations::runClampPermutations ())
+
+test ("Lean ScoreMath::combinedScore bounds, boundary identities, and 175 permutations", \() => Permutations::runCombinedPermutations ())
+
+test ("Lean ScoreMath::pairScore closed-unit bounds and 240 provider/smell permutations", \() => Permutations::runPairScorePermutations ())
+
+test ("Lean ScoreMath::bandCode and shouldEarlyStop total ordering and early-stop soundness", \() => Permutations::runBandAndEarlyStopPermutations ())
+
+test ("Lean ScoreMath UI clamping and @osprey/bounded static contract assertions", \() => Permutations::runUiAndBoundedPermutations ())
+
+test ("Osprey Proof Kernel mechanically refutes overfits via String reflection and certifies general code", \() => Permutations::runProofKernelOverfitTests ())
+
+test ("Osprey Proof Kernel mechanically rejects forged witnesses, failing-test impls, and attacks on fixed code", \() => Permutations::runProofKernelAdversarialRejections ())
+
+test ("Polyglot 13-language classifier and real Osprey --ast-json AST extractor work cleanly", \() => Permutations::runPolyglotAstTests ())
+
+test ("Polyglot 13-language classification, false-test-path immunity, and ignore globs", \() => AdversarialCases::runPolyglotClassificationMatrix ())
+
+test ("Osprey --ast-json and polyglot external AST JSON decoders handle spans, dedup, and malformed inputs", \() => AdversarialCases::runAstDecoderEdgeCases ())
+
+test ("Real-world placeholder gallery across Go, Java, TypeScript, and Osprey catches all overfits with 0 false positives", \() => AdversarialCases::runPlaceholderGallery ())
+
+test ("Vector L2 norm, cosine geometry, content hash invariance, and embedding provider shorthand matrix", \() => AdversarialCases::runVectorAndProviderInvariants ())
+
+test ("Index store encode/decode round-trip, delta planning, model-switch invalidation, and corrupt-cache recovery", \() => AdversarialCases::runStoreLifecycleMatrix ())
+
+test ("LLM judge JSON/fence decoder, confidence clamping, budget caps, and cache reuse", \() => AdversarialCases::runJudgeEdgeCases ())
+
+test ("Report JSON/Markdown output, severity ranking, and all 16 fail-on policy exit permutations", \() => AdversarialCases::runReportAndFailPolicyMatrix ())
+
+test ("MCP and LSP adversarial protocol errors, framing, codeAction, and live didSave clearing", \() => AdversarialCases::runProtocolAdversarialMatrix ())
+
+test ("All Deslop languages (Osprey .osp/.ospml, C#, Rust, Python, Dart, JS, TS, TSX, F#, PHP, Go, C) detect placeholders with 0 false positives", \() => DeslopLangs::runAllDeslopLanguages ())
+
+test ("Salsa red-green memoization, comment early-cutoff, and --changed single-file AST delta skip unchanged files", \() => AdversarialCases::runSalsaIncrementalMatrix ())

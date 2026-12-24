@@ -1,6 +1,5 @@
 namespace proof
 
-
 (** A consumed lambda prefix. Values are collected innermost first;
     arguments after that prefix remain to be applied. *)
 type BetaInput =
@@ -94,7 +93,11 @@ module Reduce
 
     numericApp (env, term, reduced) = match reduced
         NumericReduced value => Again value
-        NoNumericRule => appliedSpine (env, term, Terms::spine term)
+        NoNumericRule => stringApp (env, term, Strings::step (env, term))
+
+    stringApp (env, term, reduced) = match reduced
+        StringReduced value => Again value
+        NoStringRule => appliedSpine (env, term, Terms::spine term)
 
     (** A literal exposes just one constructor, keeping arbitrary values
         compact while allowing the ordinary checked Nat recursor to fire. *)

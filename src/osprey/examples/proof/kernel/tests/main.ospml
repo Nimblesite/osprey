@@ -1,6 +1,5 @@
 namespace prooftests
 
-
 main () =
     LevelsTests::run ()
     TermsTests::run ()
@@ -22,3 +21,13 @@ main () =
     TrustTests::run ()
     StructureEtaTests::run ()
     NumericTests::run ()
+    OverfitTests::run ()
+    LogicTests::run ()
+    TacticsTests::run ()
+    DatalogTests::run ()
+    SatTests::run ()
+    HoareTests::run ()
+    TemporalTests::run ()
+    CubicalTests::run ()
+    SpecAuditTests::run ()
+    MetaProofsTests::run ()

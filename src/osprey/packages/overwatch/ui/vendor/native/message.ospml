@@ -1,0 +1,149 @@
+// Implements [UI-EVENTS]: host events become typed messages only through a
+// binding the framework issued (`Surfaces`). The host cannot construct an
+// action.
+namespace ui
+
+(** Host facts for one event: Unix seconds, the local UTC offset in seconds, the host's platform name (`macos` or `ios`, say), the person's home folder, the launch arguments and whether the host shows the dark appearance. `Symbols::platform` reads a name as the typed `Platform` when a host-neutral decision is needed. *)
+type Context =
+    now : int
+    offset : int
+    platform : string
+    home : string
+    arguments : List<string>
+    hostDark : bool
+
+(** What reaches the application's `update`: a control's action and value, a capability's completion a lifecycle phase or a display frame. *)
+type Message A =
+    Act
+        act : A
+    Entered
+        entry : A
+        entered : string
+    Switched
+        toggle : A
+        switched : bool
+    Chose
+        chooser : A
+        chosen : string
+    Resized
+        resizer : A
+        resized : int
+    Placed
+        placer : A
+        placed : int
+        reach : int
+    Stroked
+        stroker : A
+        stroked : Stroke
+    Lassoed
+        lassoer : A
+        lassoed : List<int>
+    Completed
+        ticket : string
+        outcome : Result<string, string>
+    Phase
+        phase : string
+    Frame
+        elapsed : float
+    Controlled
+        control : A
+        sceneEvent : Input
+
+(** What a scene's input binding delivers: a key going down or up, the pointer moving or pressing in scene units with Shift held or not, or the scene's region measured in scene units when it first shows and whenever it changes size ([UI-SCENE]). *)
+type Input =
+    Key
+        keyName : string
+        keyDown : bool
+    Pointer
+        pointerX : float
+        pointerY : float
+        pointerDown : bool
+        pointerShift : bool
+    ContextClick
+        contextX : float
+        contextY : float
+    Viewed
+        viewWidth : float
+        viewHeight : float
+
+(** What an application does with each kind of message; `Messages::ignoring` answers every kind with one result, and an application replaces only the handlers it needs. *)
+type Handlers A R =
+    onTap : (A) -> R
+    onText : (A, string) -> R
+    onToggle : (A, bool) -> R
+    onSize : (A, int) -> R
+    onCompleted : (string, Result<string, string>) -> R
+    onPhase : (string) -> R
+    onStroke : (A, Stroke) -> R
+    onLasso : (A, List<int>) -> R
+    onFrame : (float) -> R
+    onControl : (A, Input) -> R
+
+(** Takes a message apart for the application's `update`. Osprey cannot yet match a constructor declared in another namespace, so applications fold over messages here. *)
+module Messages
+    (** Handlers for `message` that answer every kind with `result`: an application replaces the ones it handles.
+    # Examples
+    ```osprey
+    show : Message<string> -> string
+    show message =
+        still = Messages::ignoring (message, "ignored")
+        Messages::dispatch (message, still(onTap = \a => "tap ${a}"))
+    print "${show (Act(act = "save"))} ${show (Frame(elapsed = 0.5))}"
+    ```
+    ```output
+    tap save ignored
+    ```
+    *)
+    export ignoring<A, R> : (Message<A>, R) -> Handlers<A, R>
+    ignoring (_message, result) = Handlers(onTap = \_ => result, onText = \(_, _) => result, onToggle = \(_, _) => result, onSize = \(_, _) => result, onCompleted = \(_, _) => result, onPhase = \_ => result, onStroke = \(_, _) => result, onLasso = \(_, _) => result, onFrame = \_ => result, onControl = \(_, _) => result)
+
+    (** Calls the handler in `handlers` for `message`.
+    # Examples
+    ```osprey
+    show : Message<string> -> string
+    show message =
+        still = Messages::ignoring (message, "-")
+        Messages::dispatch (message, still(onText = \(a, t) => "${a}=${t}"))
+    print "${show (Entered(entry = "name", entered = "Ada"))} ${show (Act(act = "save"))}"
+    ```
+    ```output
+    name=Ada -
+    ```
+    *)
+    export dispatch<A, R> : (Message<A>, Handlers<A, R>) -> R !e
+    dispatch (message, handlers) = route (message, handlers.onTap, handlers.onText, handlers.onToggle, handlers.onSize, handlers.onCompleted, handlers.onPhase, handlers.onStroke, handlers.onLasso, handlers.onFrame, handlers.onControl)
+
+    // The one match over every message kind, which `dispatch` reads its handlers into.
+    route<A, R> : (Message<A>, (A) -> R, (A, string) -> R, (A, bool) -> R, (A, int) -> R, (string, Result<string, string>) -> R, (string) -> R, (A, Stroke) -> R, (A, List<int>) -> R, (float) -> R, (A, Input) -> R) -> R !e
+    route (message, tapped, typed, toggled, sized, completed, phased, stroked, lassoed, framed, controlled) = match message
+        Act action => tapped action
+        Entered action text => typed (action, text)
+        Chose action key => typed (action, key)
+        Switched action flag => toggled (action, flag)
+        Resized action points => sized (action, points)
+        Placed action offset _ => sized (action, offset)
+        Stroked action stroke => stroked (action, stroke)
+        Lassoed action indices => lassoed (action, indices)
+        Completed ticket outcome => completed (ticket, outcome)
+        Phase phase => phased phase
+        Frame elapsed => framed elapsed
+        Controlled action sceneEvent => controlled (action, sceneEvent)
+
+(** Takes a scene's input apart for the application's `update` ([UI-SCENE]). *)
+module Inputs
+    (** Calls `keyed` with a key's name and whether it went down, `pointed` with the pointer's scene position, whether it is pressed and whether Shift is held, or `viewed` with the region's width and height in scene units.
+    # Examples
+    ```osprey
+    show = \input => Inputs::route (input, \(k, down) => "${k} ${down}", \(x, y, _down, _shift) => "at ${x},${y}", \(w, h) => "${w}x${h}", \(_x, _y) => "menu")
+    print "${show (Key(keyName = "Space", keyDown = true))} ${show (Viewed(viewWidth = 320.0, viewHeight = 200.0))}"
+    ```
+    ```output
+    Space true 320.0x200.0
+    ```
+    *)
+    export route<R> : (Input, (string, bool) -> R, (float, float, bool, bool) -> R, (float, float) -> R, (float, float) -> R) -> R !e
+    route (sceneEvent, keyed, pointed, viewed, secondary) = match sceneEvent
+        Key name down => keyed (name, down)
+        Pointer x y down shift => pointed (x, y, down, shift)
+        Viewed width height => viewed (width, height)
+        ContextClick x y => secondary (x, y)

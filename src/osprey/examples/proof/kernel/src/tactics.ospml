@@ -1,0 +1,212 @@
+namespace proof
+
+(** Coq / Ltac-inspired LCF Tactic Engine (`proof::Tactics`, [PROOF-KERNEL-TACTICS]).
+    Synthesizes genuine Martin-Löf / Lean 4.25 kernel proof `Term`s via goal-directed
+    tactics and tacticals (`Intro`, `Intros`, `Assumption`, `Apply`, `Exact`, `Auto`,
+    `Seq`, `Try`, `OrElse`, `Repeat`), then verifies every synthesized proof term through
+    the trusted kernel (`Checked::theorem`). Because tactics are untrusted proof producers
+    and `Checked::theorem` is the sole gatekeeper (LCF architecture), no tactic bug can
+    ever compromise kernel soundness. *)
+
+(** Named local hypothesis in a Coq-style proof context (de Bruijn 0 = most recent). *)
+type Hyp =
+    hypName : string
+    hypTy : Term
+
+(** Coq-style tactic language with standard Ltac combinators (tacticals). *)
+type Tactic = TIntro string | TIntros | TAssumption | TApply string | TExact Term | TAuto int | TSeq (List<Tactic>) | TTry Tactic | TOrElse Tactic Tactic | TRepeat int Tactic
+
+(** Successful kernel-checked tactic theorem certificate. *)
+type TacticCertificate =
+    tacTheoremName : string
+    tacProofTerm : Term
+    tacTrace : List<string>
+
+(** Goal-directed Coq/Ltac proof synthesizer backed by `Checked::theorem`. *)
+module Tactics
+    (** Introduce one Pi binder with optional chosen name. *)
+    export intro name = TIntro name
+
+    (** Introduce all leading Pi binders into local context. *)
+    export intros () = TIntros
+
+    (** Close the current goal using a definitionally equal local hypothesis. *)
+    export assumption () = TAssumption
+
+    (** Backward-chain through a named implication hypothesis. *)
+    export apply name = TApply name
+
+    (** Close the current goal with an explicit kernel proof term. *)
+    export exact term = TExact term
+
+    (** Bounded Coq-style automated proof search (`intros`, `assumption`, `apply`). *)
+    export auto depth = TAuto depth
+
+    (** Run tactics sequentially, threading introduced binders forward. *)
+    export seq steps = TSeq steps
+
+    (** Run a tactic, succeeding without progress if it fails. *)
+    export tryTac tac = TTry tac
+
+    (** Try tactic `a`, falling back to `b` on failure. *)
+    export orElse (a, b) = TOrElse a b
+
+    (** Repeat a tactic up to `limit` steps while it makes progress. *)
+    export repeat (limit, tac) = TRepeat limit tac
+
+    (** Synthesize a closed kernel proof term for `goalTy` using tactic `tac`,
+        then independently verify it with `Checked::theorem` (LCF soundness!). *)
+    export proveAndCheck (env, name, statement, tac) =
+        match synthesize (env, [], statement, tac, [])
+            Error msg => Error(message = "tactic failed for `${name}`: ${msg}")
+            Success res => match Checked::theorem (env, name, statement, res.synTerm)
+                Error msg => Error(message = "kernel rejected tactic proof for `${name}`: ${msg}")
+                Success _ => Success(value = TacticCertificate(tacTheoremName = name, tacProofTerm = res.synTerm, tacTrace = res.synTrace))
+
+    type SynResult =
+        synTerm : Term
+        synTrace : List<string>
+
+    (** Core goal-directed proof synthesizer: `(env, ctx, goalTy, tac)` -> closed proof `Term`. *)
+    export synthesize (env, ctx, goalTy, tac, trace) =
+        target = Reduce::whnf (env, goalTy)
+        match tac
+            TIntro chosen => runIntro (env, ctx, target, chosen, TAssumption, trace)
+            TIntros => runIntrosThen (env, ctx, target, TAssumption, trace)
+            TAssumption => runAssumption (env, ctx, target, trace)
+            TApply hName => runApply (env, ctx, target, hName, 4, trace)
+            TExact term => Success(value = SynResult(synTerm = term, synTrace = listAppend (trace, "exact")))
+            TAuto depth => runAuto (env, ctx, target, depth, trace)
+            TSeq steps => runSeq (env, ctx, target, steps, trace)
+            TTry inner => synthesize (env, ctx, target, inner, trace)
+            TOrElse a b => match synthesize (env, ctx, target, a, trace)
+                Success ok => Success(value = ok)
+                Error _ => synthesize (env, ctx, target, b, trace)
+            TRepeat limit inner => runRepeat (env, ctx, target, limit, inner, trace)
+
+    // --- `intro` / `intros` ---
+
+    runIntro (env, ctx, goalTy, chosen, cont, trace) = match Reduce::whnf (env, goalTy)
+        Pi binder dom body =>
+            name = match isEmpty chosen
+                true => binder
+                false => chosen
+            nextCtx = pushHyp (ctx, name, dom)
+            nextTrace = listAppend (trace, "intro ${name}")
+            match synthesize (env, nextCtx, body, cont, nextTrace)
+                Error msg => Error(message = msg)
+                Success inner => Success(value = SynResult(synTerm = Terms::lam (name, dom, inner.synTerm), synTrace = inner.synTrace))
+        _ => Error(message = "intro expects a Pi/function goal")
+
+    runIntrosThen (env, ctx, goalTy, cont, trace) = match Reduce::whnf (env, goalTy)
+        Pi binder dom body =>
+            nextCtx = pushHyp (ctx, binder, dom)
+            nextTrace = listAppend (trace, "intro ${binder}")
+            match runIntrosThen (env, nextCtx, body, cont, nextTrace)
+                Error msg => Error(message = msg)
+                Success inner => Success(value = SynResult(synTerm = Terms::lam (binder, dom, inner.synTerm), synTrace = inner.synTrace))
+        other => synthesize (env, ctx, other, cont, trace)
+
+    // --- `seq` (`t1; t2; ...` with intro-aware continuation threading) ---
+
+    runSeq (env, ctx, goalTy, steps, trace) = match steps
+        [] => Error(message = "empty tactic sequence left goal open")
+        [last] => synthesize (env, ctx, goalTy, last, trace)
+        [head, ...tail] => match head
+            TIntro chosen => runIntro (env, ctx, goalTy, chosen, TSeq tail, trace)
+            TIntros => runIntrosThen (env, ctx, goalTy, TSeq tail, trace)
+            TRepeat limit inner => runRepeatSeq (env, ctx, goalTy, limit, inner, tail, trace)
+            TTry inner => match runSeq (env, ctx, goalTy, listPrepend tail inner, trace)
+                Success ok => Success(value = ok)
+                Error _ => runSeq (env, ctx, goalTy, tail, trace)
+            _ => match synthesize (env, ctx, goalTy, head, trace)
+                Success ok => Success(value = ok)
+                Error msg => Error(message = msg)
+
+    runRepeat (env, ctx, goalTy, limit, inner, trace) = match limit <= 0
+        true => Error(message = "repeat exhausted")
+        false => match inner
+            TIntro chosen => match Reduce::whnf (env, goalTy)
+                Pi _ _ _ => runIntro (env, ctx, goalTy, chosen, TRepeat (satSub limit 1) inner, trace)
+                _ => runAssumption (env, ctx, goalTy, trace)
+            _ => synthesize (env, ctx, goalTy, inner, trace)
+
+    runRepeatSeq (env, ctx, goalTy, limit, inner, tail, trace) = match limit <= 0
+        true => runSeq (env, ctx, goalTy, tail, trace)
+        false => match inner
+            TIntro chosen => match Reduce::whnf (env, goalTy)
+                Pi _ _ _ => runIntro (env, ctx, goalTy, chosen, TSeq (listPrepend tail (TRepeat (satSub limit 1) inner)), trace)
+                _ => runSeq (env, ctx, goalTy, tail, trace)
+            _ => runSeq (env, ctx, goalTy, listPrepend tail inner, trace)
+
+    // --- `assumption` ---
+
+    runAssumption (env, ctx, goalTy, trace) =
+        findMatchingHyp (env, ctx, goalTy, 0, trace)
+
+    findMatchingHyp (env, ctx, goalTy, idx, trace) = match ctx
+        [] => Error(message = "no hypothesis matches goal")
+        [h, ...rest] => match Reduce::defeq (env, h.hypTy, goalTy)
+            true => Success(value = SynResult(synTerm = BVar idx, synTrace = listAppend (trace, "assumption (${h.hypName})")))
+            false => findMatchingHyp (env, rest, goalTy, satAdd idx 1, trace)
+
+    // --- `apply H` (backward-chaining over multi-argument Pi hypotheses!) ---
+
+    runApply (env, ctx, goalTy, hName, depth, trace) =
+        match lookupHyp (ctx, hName, 0)
+            Error msg => Error(message = msg)
+            Success found => applyChain (env, ctx, BVar found.foundIdx, found.foundTy, goalTy, depth, listAppend (trace, "apply ${hName}"))
+
+    type FoundHyp =
+        foundIdx : int
+        foundTy : Term
+
+    lookupHyp (ctx, hName, idx) = match ctx
+        [] => Error(message = "unknown hypothesis `${hName}`")
+        [h, ...rest] => match h.hypName == hName
+            true => Success(value = FoundHyp(foundIdx = idx, foundTy = h.hypTy))
+            false => lookupHyp (rest, hName, satAdd idx 1)
+
+    applyChain (env, ctx, headTerm, headTy, goalTy, depth, trace) =
+        match Reduce::defeq (env, headTy, goalTy)
+            true => Success(value = SynResult(synTerm = headTerm, synTrace = trace))
+            false => match depth <= 0
+                true => Error(message = "apply depth exhausted")
+                false => match Reduce::whnf (env, headTy)
+                    Pi _ dom cod => match runAuto (env, ctx, dom, satSub depth 1, trace)
+                        Error msg => Error(message = "could not discharge subgoal: ${msg}")
+                        Success argRes =>
+                            instCod = Terms::instantiate (cod, argRes.synTerm)
+                            applyChain (env, ctx, Terms::app (headTerm, argRes.synTerm), instCod, goalTy, satSub depth 1, argRes.synTrace)
+                    _ => Error(message = "hypothesis conclusion does not match goal")
+
+    // --- `auto` (Coq bounded proof search: intros -> assumption -> backward-chaining apply) ---
+
+    runAuto (env, ctx, goalTy, depth, trace) = match depth <= 0
+        true => runAssumption (env, ctx, goalTy, trace)
+        false => match Reduce::whnf (env, goalTy)
+            Pi binder dom body =>
+                nextCtx = pushHyp (ctx, binder, dom)
+                match runAuto (env, nextCtx, body, depth, listAppend (trace, "intro ${binder}"))
+                    Error msg => Error(message = msg)
+                    Success inner => Success(value = SynResult(synTerm = Terms::lam (binder, dom, inner.synTerm), synTrace = inner.synTrace))
+            other => match runAssumption (env, ctx, other, trace)
+                Success hit => Success(value = hit)
+                Error _ => tryApplyAny (env, ctx, ctx, other, 0, depth, trace)
+
+    tryApplyAny (env, fullCtx, remaining, goalTy, idx, depth, trace) = match remaining
+        [] => Error(message = "auto could not close goal")
+        [h, ...rest] => match isArrowType (env, h.hypTy)
+            true => match applyChain (env, fullCtx, BVar idx, h.hypTy, goalTy, depth, listAppend (trace, "apply ${h.hypName}"))
+                Success ok => Success(value = ok)
+                Error _ => tryApplyAny (env, fullCtx, rest, goalTy, satAdd idx 1, depth, trace)
+            false => tryApplyAny (env, fullCtx, rest, goalTy, satAdd idx 1, depth, trace)
+
+    isArrowType (env, ty) = match Reduce::whnf (env, ty)
+        Pi _ _ _ => true
+        _ => false
+
+    // Shift all existing hypothesis types by +1 when pushing a new local binder.
+    pushHyp (ctx, name, dom) =
+        shifted = mapList (ctx, \h => Hyp(hypName = h.hypName, hypTy = Terms::shift (h.hypTy, 0, 1)))
+        listPrepend shifted (Hyp(hypName = name, hypTy = Terms::shift (dom, 0, 1)))

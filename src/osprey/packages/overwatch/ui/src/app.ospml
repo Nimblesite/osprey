@@ -1,0 +1,424 @@
+// Reactive Osprey Native application controller for Overwatch ([OVERWATCH]).
+// One pure state machine compiled both to wasm32 (VS Code VSIX) and native Desktop.
+
+namespace overwatch_ui
+
+import ui::Doc
+import ui::Keyed
+import ui::Lists
+import ui::Messages
+import ui::Requests
+import ui::Runtime
+
+module App
+    uiSlice () = perform Signal<UiState>.read ()
+    settingsSlice () = perform Signal<ModelSettings>.read ()
+    reportSlice () = perform Signal<ReportData>.read ()
+    snippetsSlice () = perform Signal<SnippetState>.read ()
+
+    uiJson (u : UiState) =
+        JsonArray [
+        JsonString u.platform,
+        JsonString u.workspaceRoot,
+        JsonBool u.darkMode,
+        JsonString u.stage,
+        JsonString u.statusMessage,
+        JsonString u.errorMessage,
+        JsonString u.filter,
+        JsonString u.selectedId,
+        JsonBool u.modelDrawerOpen,
+        JsonInt u.asideWidth,
+        JsonInt u.scanCounter
+        ]
+
+    settingsJson (s : ModelSettings) =
+        JsonArray [
+        JsonString s.analysisMode,
+        JsonString s.provider,
+        JsonString s.model,
+        JsonString s.embeddingUrl,
+        JsonString s.apiKeyEnv,
+        JsonString s.highThreshold,
+        JsonString s.reviewThreshold,
+        JsonString s.judgeMode
+        ]
+
+    reportJson (r : ReportData) =
+        JsonArray [
+        JsonString r.root,
+        JsonString r.analysisMode,
+        JsonString r.embeddingProvider,
+        JsonString r.embeddingModel,
+        JsonInt r.stats.filesScanned,
+        JsonInt r.stats.filesReparsed,
+        JsonInt r.stats.codeUnits,
+        JsonInt r.stats.testUnits,
+        JsonInt r.stats.added,
+        JsonInt r.stats.updated,
+        JsonInt r.stats.unchanged,
+        JsonInt r.stats.salsaRevision,
+        JsonInt (listLength r.findings)
+        ]
+
+    snippetsJson (sn : SnippetState) =
+        JsonArray [
+        JsonString sn.snippetFindingId,
+        JsonString sn.codePath,
+        JsonString sn.codeExcerpt,
+        JsonString sn.testPath,
+        JsonString sn.testExcerpt
+        ]
+
+    // --- Launch & scan orchestration ---
+
+    export initial (ctx : ui::Context) =
+        rootArg = Lists::after (ctx.arguments, "--root", "")
+        binArg = Lists::after (ctx.arguments, "--bin", "")
+        reportArg = Lists::after (ctx.arguments, "--report", "")
+        modeArg = Lists::after (ctx.arguments, "--mode", "both")
+        provArg = Lists::after (ctx.arguments, "--provider", "local")
+        modelArg = Lists::after (ctx.arguments, "--model", Models::defaultModelForProvider provArg)
+        urlArg = Lists::after (ctx.arguments, "--url", "")
+        keyEnvArg = Lists::after (ctx.arguments, "--api-key-env", "")
+        darkArg = Lists::after (ctx.arguments, "--dark", "")
+        dark = match darkArg
+            "false" => false
+            "true" => true
+            _ => true
+        workspace = match isEmpty rootArg
+            true => ctx.home
+            false => rootArg
+        base = Models::emptyStore ()
+        u0 = base.ui
+        st0 = base(
+        ui = u0(platform = ctx.platform, workspaceRoot = workspace, overwatchBin = binArg, reportFile = reportArg, darkMode = dark),
+        settings = ModelSettings(analysisMode = modeArg, provider = provArg, model = modelArg, embeddingUrl = urlArg, apiKeyEnv = keyEnvArg, highThreshold = "0.52", reviewThreshold = "0.42", judgeMode = "off"))
+        match isEmpty reportArg
+            false => requestReadReport st0
+            true => triggerScan st0
+
+    requestReadReport (store : Store) =
+        u = store.ui
+        num = satAdd u.scanCounter 1
+        ticket = "read-report:${num}"
+        req = Requests::ask (ticket, ui::ReadTexts(texts = [u.reportFile], textLimit = 4194304, textSlice = "report"))
+        Runtime::asking (store(ui = u(stage = "scanning", errorMessage = "", scanCounter = num, scanTicket = ticket)), [req])
+
+    triggerScan (store : Store) =
+        u = store.ui
+        s = store.settings
+        num = satAdd u.scanCounter 1
+        ticket = "scan:${num}"
+        nextUi = u(stage = "scanning", errorMessage = "", statusMessage = "", scanCounter = num, scanTicket = ticket)
+        match u.platform == "vscode"
+            true =>
+                args = [
+                ui::Header(headerName = "root", headerValue = u.workspaceRoot),
+                ui::Header(headerName = "mode", headerValue = s.analysisMode),
+                ui::Header(headerName = "provider", headerValue = s.provider),
+                ui::Header(headerName = "model", headerValue = s.model),
+                ui::Header(headerName = "embeddingUrl", headerValue = s.embeddingUrl),
+                ui::Header(headerName = "apiKeyEnv", headerValue = s.apiKeyEnv),
+                ui::Header(headerName = "highThreshold", headerValue = s.highThreshold),
+                ui::Header(headerName = "reviewThreshold", headerValue = s.reviewThreshold),
+                ui::Header(headerName = "judgeMode", headerValue = s.judgeMode)
+                ]
+                req = Requests::ask (ticket, ui::HostCall(hostNamespace = "overwatch", hostOperation = "scan", hostArguments = args, hostTimeout = 60000, hostLimit = 4194304, hostSlice = "report"))
+                Runtime::asking (store(ui = nextUi), [req])
+            false => match isEmpty u.overwatchBin
+                true => Runtime::step (store(ui = u(stage = "ready", errorMessage = "No overwatch binary path configured (--bin).")))
+                false =>
+                    cliArgs = buildScanArgs (u.workspaceRoot, s)
+                    req = Requests::ask (ticket, ui::Run(executable = u.overwatchBin, arguments = cliArgs, timeout = 60000, outputLimit = 4194304, plist = false, runSlice = "report"))
+                    Runtime::asking (store(ui = nextUi), [req])
+
+    buildScanArgs (root, s : ModelSettings) =
+        a0 = ["scan", root, "--format", "json", "--mode", s.analysisMode, "--provider", s.provider, "--model", s.model, "--threshold", s.highThreshold, "--review", s.reviewThreshold, "--judge", s.judgeMode]
+        a1 = match isEmpty s.embeddingUrl
+            true => a0
+            false => listConcat a0 ["--embedding-url", s.embeddingUrl]
+        match isEmpty s.apiKeyEnv
+            true => a1
+            false => listConcat a1 ["--api-key-env", s.apiKeyEnv]
+
+    requestSnippets (store : Store, finding : FindingItem) =
+        u = store.ui
+        num = satAdd u.scanCounter 1
+        ticket = "snip:${num}"
+        codeFull = Models::joinPath (u.workspaceRoot, finding.path)
+        testRel = match listGet finding.neighbors 0
+            Success n => n.testPath
+            Error _ => finding.path
+        testFull = Models::joinPath (u.workspaceRoot, testRel)
+        req = Requests::ask (ticket, ui::ReadTexts(texts = [codeFull, testFull], textLimit = 1048576, textSlice = "snippets"))
+        Runtime::asking (store(ui = u(scanCounter = num, snippetTicket = ticket)), [req])
+
+    // --- Message dispatch ---
+
+    export update (_ctx : ui::Context, store : Store, message : ui::Message<Action>) =
+        still = Messages::ignoring (message, Runtime::step store)
+        Messages::dispatch (message, still(
+        onTap = \act => handleTap (store, act),
+        onText = \(act, txt) => handleText (store, act, txt),
+        onSize = \(act, pts) => handleSize (store, act, pts),
+        onCompleted = \(ticket, outcome) => handleCompleted (store, ticket, outcome)))
+
+    handleTap (store : Store, act : Action) =
+        u = store.ui
+        s = store.settings
+        match act
+            Rescan => triggerScan store
+            ChooseWorkspace => Runtime::asking (store, [Requests::ask ("choose-folder", ui::ChooseFolder)])
+            ToggleTheme => Runtime::step (store(ui = u(darkMode = !u.darkMode)))
+            OpenModelDrawer => Runtime::step (store(ui = u(modelDrawerOpen = true)))
+            CloseModelDrawer => Runtime::step (store(ui = u(modelDrawerOpen = false)))
+            ApplyModelSettings => triggerScan (store(ui = u(modelDrawerOpen = false)))
+            SetAnalysisMode modeKey =>
+                nextStore = store(settings = s(analysisMode = modeKey))
+                triggerScan nextStore
+            SetFilter key =>
+                visible = Models::filteredFindings (store.report.findings, key)
+                nextSel = match Models::selectedFinding (visible, u.selectedId)
+                    Success f => f.id
+                    Error _ => ""
+                nextStore = store(ui = u(filter = key, selectedId = nextSel))
+                loadSelectedSnippets nextStore
+            PresetModel prov mod =>
+                Runtime::step (store(settings = s(provider = prov, model = mod)))
+            OpenCodeLocation => openLocation (store, false)
+            OpenTestLocation => openLocation (store, true)
+            CopyAiBrief => copyBrief store
+            RunJudge => triggerScan (store(settings = s(judgeMode = "auto")))
+            DismissNotice => Runtime::step (store(ui = u(statusMessage = "", errorMessage = "")))
+            _ => Runtime::step store
+
+    handleText (store : Store, act : Action, value) =
+        u = store.ui
+        s = store.settings
+        match act
+            SelectFinding =>
+                nextStore = store(ui = u(selectedId = value))
+                loadSelectedSnippets nextStore
+            PickProvider =>
+                nextModel = Models::defaultModelForProvider value
+                Runtime::step (store(settings = s(provider = value, model = nextModel)))
+            SetModelInput => Runtime::step (store(settings = s(model = value)))
+            SetUrlInput => Runtime::step (store(settings = s(embeddingUrl = value)))
+            SetKeyEnvInput => Runtime::step (store(settings = s(apiKeyEnv = value)))
+            SetHighInput => Runtime::step (store(settings = s(highThreshold = value)))
+            SetReviewInput => Runtime::step (store(settings = s(reviewThreshold = value)))
+            PickJudgeMode => Runtime::step (store(settings = s(judgeMode = value)))
+            _ => Runtime::step store
+
+    handleSize (store : Store, act : Action, pts) = match act
+        ResizeAside =>
+            u = store.ui
+            Runtime::step (store(ui = u(asideWidth = Models::clampAside pts)))
+        _ => Runtime::step store
+
+    loadSelectedSnippets (store : Store) =
+        visible = Models::filteredFindings (store.report.findings, store.ui.filter)
+        match Models::selectedFinding (visible, store.ui.selectedId)
+            Error _ => Runtime::step store
+            Success f => match store.snippets.snippetFindingId == f.id
+                true => Runtime::step store
+                false => requestSnippets (store, f)
+
+    openLocation (store : Store, openTest) =
+        visible = Models::filteredFindings (store.report.findings, store.ui.filter)
+        match Models::selectedFinding (visible, store.ui.selectedId)
+            Error _ => Runtime::step store
+            Success f => openFindingTarget (store, f, openTest)
+
+    openFindingTarget (store : Store, f : FindingItem, openTest) =
+        u = store.ui
+        targetRel = match openTest
+            true => match listGet f.neighbors 0
+                Success n => n.testPath
+                Error _ => f.path
+            false => f.path
+        targetLine = match openTest
+            true => match listGet f.neighbors 0
+                Success n => n.testStartLine
+                Error _ => f.startLine
+            false => f.startLine
+        fullPath = Models::joinPath (u.workspaceRoot, targetRel)
+        match u.platform == "vscode"
+            true =>
+                req = Requests::ask ("open-loc", ui::HostCall(hostNamespace = "overwatch", hostOperation = "openLocation", hostArguments = [ui::Header(headerName = "path", headerValue = fullPath), ui::Header(headerName = "line", headerValue = "${targetLine}")], hostTimeout = 5000, hostLimit = 4096, hostSlice = "open"))
+                Runtime::asking (store(ui = u(statusMessage = "Opened ${targetRel}:${targetLine}")), [req])
+            false =>
+                req = Requests::ask ("reveal-loc", ui::Reveal(revealPath = fullPath))
+                Runtime::asking (store(ui = u(statusMessage = "Opened ${targetRel}:${targetLine}")), [req])
+
+    copyBrief (store : Store) =
+        visible = Models::filteredFindings (store.report.findings, store.ui.filter)
+        match Models::selectedFinding (visible, store.ui.selectedId)
+            Error _ => Runtime::step store
+            Success f =>
+                u = store.ui
+                brief = Models::buildAiBrief f
+                match u.platform == "vscode"
+                    true =>
+                        req = Requests::ask ("copy-brief", ui::HostCall(hostNamespace = "overwatch", hostOperation = "copyBrief", hostArguments = [ui::Header(headerName = "text", headerValue = brief)], hostTimeout = 5000, hostLimit = 4096, hostSlice = "copy"))
+                        Runtime::asking (store(ui = u(statusMessage = "Copied context for AI (${f.symbol})")), [req])
+                    false =>
+                        Runtime::step (store(ui = u(statusMessage = "AI context ready for ${f.symbol} (${f.path}:${f.startLine})")))
+
+    // --- Capability completions ---
+
+    handleCompleted (store : Store, ticket, outcome) =
+        u = store.ui
+        match ticket == u.scanTicket
+            true => finishScan (store, outcome, "report")
+            false => match ticket == u.watchTicket && !isEmpty u.watchTicket
+                true => finishWatchDelta (store, outcome)
+                false => match ticket == u.snippetTicket
+                    true => finishSnippets (store, outcome)
+                    false => match ticket == "choose-folder"
+                        true => finishChooseFolder (store, outcome)
+                        false => Runtime::step store
+
+    finishScan (store : Store, outcome, sliceName) =
+        u = store.ui
+        match outcome
+            Error problem =>
+                Runtime::step (store(ui = u(stage = "failed", errorMessage = problem)))
+            Success _ =>
+                rawSlice = perform ui::Slices.fetch sliceName
+                rawReport = match startsWith (u.scanTicket, "read-report:")
+                    true => Models::decodeReadTextsFirst rawSlice ?: ""
+                    false => rawSlice
+                applyDecodedReport (store, rawReport)
+
+    finishWatchDelta (store : Store, outcome) = match outcome
+        Error _ => Runtime::step store
+        Success _ =>
+            rawSlice = perform ui::Slices.fetch "watch"
+            match isEmpty (trim rawSlice)
+                true => Runtime::step store
+                false => applyDecodedReport (store, rawSlice)
+
+    armWatchDelta (store : Store) =
+        u = store.ui
+        s = store.settings
+        num = satAdd u.scanCounter 1
+        ticket = "watch:${num}"
+        args = [
+        ui::Header(headerName = "root", headerValue = u.workspaceRoot),
+        ui::Header(headerName = "mode", headerValue = s.analysisMode),
+        ui::Header(headerName = "provider", headerValue = s.provider),
+        ui::Header(headerName = "model", headerValue = s.model),
+        ui::Header(headerName = "embeddingUrl", headerValue = s.embeddingUrl),
+        ui::Header(headerName = "apiKeyEnv", headerValue = s.apiKeyEnv),
+        ui::Header(headerName = "highThreshold", headerValue = s.highThreshold),
+        ui::Header(headerName = "reviewThreshold", headerValue = s.reviewThreshold),
+        ui::Header(headerName = "judgeMode", headerValue = s.judgeMode)
+        ]
+        req = Requests::ask (ticket, ui::HostCall(hostNamespace = "overwatch", hostOperation = "watchDelta", hostArguments = args, hostTimeout = 600000, hostLimit = 4194304, hostSlice = "watch"))
+        WatchArmed(waStore = store(ui = u(scanCounter = num, watchTicket = ticket)), waReq = req)
+
+    type WatchArmed =
+        waStore : Store
+        waReq : ui::Request
+
+    applyDecodedReport (store : Store, rawReport) =
+        u = store.ui
+        s = store.settings
+        dec = Models::decodeReport rawReport
+        match dec
+            Error msg => Runtime::step (store(ui = u(stage = "failed", errorMessage = msg)))
+            Success rep =>
+                keptSel = match Models::selectedFinding (rep.findings, u.selectedId)
+                    Success f => f.id
+                    Error _ => match listGet rep.findings 0
+                        Success f0 => f0.id
+                        Error _ => ""
+                nextRoot = match isEmpty rep.root
+                    true => u.workspaceRoot
+                    false => rep.root
+                nextSettings = s(analysisMode = rep.analysisMode, provider = rep.embeddingProvider, model = rep.embeddingModel)
+                nextStore = store(
+                ui = u(workspaceRoot = nextRoot, stage = "ready", errorMessage = "", selectedId = keptSel),
+                settings = nextSettings,
+                report = rep,
+                snippets = Models::emptySnippets ())
+                finishWithSnippetsAndWatch (nextStore, keptSel)
+
+    finishWithSnippetsAndWatch (store : Store, selId) =
+        u = store.ui
+        watchPair = match u.platform == "vscode"
+            true =>
+                armed = armWatchDelta store
+                WatchSetup(wsStore = armed.waStore, wsReqs = [armed.waReq])
+            false => WatchSetup(wsStore = store, wsReqs = [])
+        s1 = watchPair.wsStore
+        match Models::selectedFinding (s1.report.findings, selId)
+            Error _ => match listLength watchPair.wsReqs == 0
+                true => Runtime::step s1
+                false => Runtime::asking (s1, watchPair.wsReqs)
+            Success chosen =>
+                u1 = s1.ui
+                num = satAdd u1.scanCounter 1
+                ticket = "snip:${num}"
+                codeFull = Models::joinPath (u1.workspaceRoot, chosen.path)
+                testRel = match listGet chosen.neighbors 0
+                    Success n => n.testPath
+                    Error _ => chosen.path
+                testFull = Models::joinPath (u1.workspaceRoot, testRel)
+                snipReq = Requests::ask (ticket, ui::ReadTexts(texts = [codeFull, testFull], textLimit = 1048576, textSlice = "snippets"))
+                Runtime::asking (s1(ui = u1(scanCounter = num, snippetTicket = ticket)), listPrepend watchPair.wsReqs snipReq)
+
+    type WatchSetup =
+        wsStore : Store
+        wsReqs : List<ui::Request>
+
+    finishSnippets (store : Store, outcome) = match outcome
+        Error _ => Runtime::step store
+        Success _ =>
+            visible = Models::filteredFindings (store.report.findings, store.ui.filter)
+            match Models::selectedFinding (visible, store.ui.selectedId)
+                Error _ => Runtime::step store
+                Success f =>
+                    raw = perform ui::Slices.fetch "snippets"
+                    snips = Models::decodeSnippetFiles (raw, f)
+                    Runtime::step (store(snippets = snips))
+
+    finishChooseFolder (store : Store, outcome) = match outcome
+        Error _ => Runtime::step store
+        Success chosen => match isEmpty chosen
+            true => Runtime::step store
+            false =>
+                u = store.ui
+                triggerScan (store(ui = u(workspaceRoot = chosen, reportFile = "")))
+
+    // --- Signal-keyed regions ---
+
+    export regions (before : Store, current : Store, frames, _writes) =
+        handle static Signal<UiState>
+            read => current.ui
+        handle static Signal<ModelSettings>
+            read => current.settings
+        handle static Signal<ReportData>
+            read => current.report
+        handle static Signal<SnippetState>
+            read => current.snippets
+        c1 = signalChanges before.ui current.ui uiJson (signalDependencies uiSlice)
+        c2 = signalChanges before.settings current.settings settingsJson (signalDependencies settingsSlice)
+        c3 = signalChanges before.report current.report reportJson (signalDependencies reportSlice)
+        c4 = signalChanges before.snippets current.snippets snippetsJson (signalDependencies snippetsSlice)
+        changed = listConcat c1 (listConcat c2 (listConcat c3 c4))
+        [
+        Keyed::region (frames, "root", changed, Views::root),
+        Keyed::region (frames, "header", changed, Views::header),
+        Keyed::region (frames, "telemetry", changed, Views::telemetry),
+        Keyed::region (frames, "queue", changed, Views::queue),
+        Keyed::region (frames, "detail", changed, Views::detail)
+        ]
+
+    export program () =
+        ui::Program(
+        programInit = initial,
+        programUpdate = update,
+        programRender = regions,
+        programTheme = \store => Palette::active store.ui.darkMode)

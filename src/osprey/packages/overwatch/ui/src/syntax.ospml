@@ -1,0 +1,164 @@
+// Pure Osprey multi-language syntax highlighter producing typed `ui::TextRun` spans
+// for all Overwatch languages (Osprey, Rust, Python, TS/JS/TSX, Go, C#, F#, Dart, PHP, C/C++).
+
+namespace overwatch_ui
+
+import ui::Ui
+
+module Syntax
+    (** Highlight a pre-numbered code block into one `Ui::rich` line node per line. *)
+    export highlightLines<A> : (string, string) -> List<ui::Node<A>>
+    highlightLines (snippet, lang) =
+        rawLines = lines snippet
+        mapList (rawLines, \ln => lineNode (ln, lang))
+
+    lineNode<A> : (string, string) -> ui::Node<A>
+    lineNode (ln, lang) =
+        runs = highlightOneLine (ln, lang)
+        Ui::rich (runs, ui::Caption)
+
+    (** Tokenize a single `NNN │ <code>` line into coalesced syntax-colored runs. *)
+    export highlightOneLine (ln, lang) =
+        match indexOf (ln, "│")
+            Success sepIdx =>
+                gutter = take (ln, satAdd sepIdx 1)
+                code = drop (ln, satAdd sepIdx 1)
+                gutterRun = codeRun (gutter, "synGutter", false)
+                codeRuns = tokenizeCode (code, 0, length code, lang, [])
+                coalesceRuns (listPrepend codeRuns gutterRun, [])
+            Error _ =>
+                coalesceRuns (tokenizeCode (ln, 0, length ln, lang, []), [])
+
+    codeRun (text, ink, italic) =
+        ui::TextRun(runText = text, runInk = ink, runItalic = italic, runEmphasis = "code")
+
+    tokenizeCode (s, idx, n, lang, acc) = match idx >= n
+        true => acc
+        false =>
+            ch = charAt (s, idx)
+            nextCh = match satAdd idx 1 < n
+                true => charAt (s, satAdd idx 1)
+                false => ""
+            match isLineComment (ch, nextCh, lang)
+                true => listAppend acc (codeRun (drop (s, idx), "synComment", true))
+                false => match ch == "\"" || ch == "`" || (ch == "'" && !isLifetimeQuote (s, idx, n, lang))
+                    true =>
+                        endIdx = scanString (s, satAdd idx 1, n, ch)
+                        tok = sliceStr (s, idx, endIdx)
+                        tokenizeCode (s, endIdx, n, lang, listAppend acc (codeRun (tok, "synString", false)))
+                    false => match isSpace ch
+                        true =>
+                            endIdx = scanSpaces (s, satAdd idx 1, n)
+                            tok = sliceStr (s, idx, endIdx)
+                            tokenizeCode (s, endIdx, n, lang, listAppend acc (codeRun (tok, "synPlain", false)))
+                        false => match isDigit ch
+                            true =>
+                                endIdx = scanNumber (s, satAdd idx 1, n)
+                                tok = sliceStr (s, idx, endIdx)
+                                tokenizeCode (s, endIdx, n, lang, listAppend acc (codeRun (tok, "synNumber", false)))
+                            false => match isIdentStart ch || (ch == "$" && lang == "php")
+                                true =>
+                                    endIdx = scanIdent (s, satAdd idx 1, n)
+                                    tok = sliceStr (s, idx, endIdx)
+                                    after = match endIdx < n
+                                        true => charAt (s, endIdx)
+                                        false => ""
+                                    ink = classifyIdent (tok, after)
+                                    tokenizeCode (s, endIdx, n, lang, listAppend acc (codeRun (tok, ink, false)))
+                                false =>
+                                    endIdx = scanOperator (s, satAdd idx 1, n, lang)
+                                    tok = sliceStr (s, idx, endIdx)
+                                    tokenizeCode (s, endIdx, n, lang, listAppend acc (codeRun (tok, "synOperator", false)))
+
+    isLineComment (ch, nextCh, lang) =
+        (ch == "/" && nextCh == "/") || (ch == "/" && nextCh == "*") || (ch == "#" && (lang == "python" || lang == "php" || lang == "shell")) || (ch == "-" && nextCh == "-" && (lang == "osprey" || lang == "lean"))
+
+    isLifetimeQuote (s, idx, n, lang) =
+        (lang == "rust" || lang == "fsharp") && satAdd idx 2 < n && charAt (s, satAdd idx 2) != "'" && charAt (s, satAdd idx 1) != "\\"
+
+    scanString (s, idx, n, quote) = match idx >= n
+        true => n
+        false =>
+            ch = charAt (s, idx)
+            match ch == "\\" && satAdd idx 1 < n
+                true => scanString (s, satAdd idx 2, n, quote)
+                false => match ch == quote
+                    true => satAdd idx 1
+                    false => scanString (s, satAdd idx 1, n, quote)
+
+    scanSpaces (s, idx, n) = match idx >= n
+        true => n
+        false => match isSpace (charAt (s, idx))
+            true => scanSpaces (s, satAdd idx 1, n)
+            false => idx
+
+    scanNumber (s, idx, n) = match idx >= n
+        true => n
+        false =>
+            ch = charAt (s, idx)
+            match isDigit ch || ch == "." || ch == "_" || ch == "x" || ch == "X"
+                true => scanNumber (s, satAdd idx 1, n)
+                false => idx
+
+    scanIdent (s, idx, n) = match idx >= n
+        true => n
+        false => match isIdentPart (charAt (s, idx))
+            true => scanIdent (s, satAdd idx 1, n)
+            false => idx
+
+    scanOperator (s, idx, n, lang) = match idx >= n
+        true => n
+        false =>
+            ch = charAt (s, idx)
+            nextCh = match satAdd idx 1 < n
+                true => charAt (s, satAdd idx 1)
+                false => ""
+            match isSpace ch || isDigit ch || isIdentStart ch || ch == "\"" || ch == "'" || ch == "`" || isLineComment (ch, nextCh, lang)
+                true => idx
+                false => scanOperator (s, satAdd idx 1, n, lang)
+
+    classifyIdent (tok, after) = match isKeyword tok
+        true => "synKeyword"
+        false => match isLiteralWord tok
+            true => "synNumber"
+            false => match isBuiltinType tok || isUpperStart tok
+                true => "synType"
+                false => match after == "(" || after == "!"
+                    true => "synFunction"
+                    false => "synPlain"
+
+    isKeyword w =
+        w == "fn" || w == "let" || w == "mut" || w == "pub" || w == "use" || w == "mod" || w == "struct" || w == "enum" || w == "impl" || w == "trait" || w == "match" || w == "if" || w == "else" || w == "for" || w == "while" || w == "loop" || w == "return" || w == "in" || w == "as" || w == "where" || w == "async" || w == "await" || w == "def" || w == "class" || w == "import" || w == "from" || w == "pass" || w == "raise" || w == "try" || w == "except" || w == "with" || w == "lambda" || w == "and" || w == "or" || w == "not" || w == "is" || w == "function" || w == "const" || w == "var" || w == "export" || w == "default" || w == "interface" || w == "type" || w == "new" || w == "switch" || w == "case" || w == "break" || w == "continue" || w == "func" || w == "package" || w == "defer" || w == "go" || w == "range" || w == "public" || w == "private" || w == "static" || w == "readonly" || w == "override" || w == "namespace" || w == "module" || w == "open" || w == "rec" || w == "fun" || w == "then" || w == "elif" || w == "when" || w == "perform" || w == "handle" || w == "effect" || w == "echo" || w == "final" || w == "const" || w == "sizeof" || w == "typedef"
+
+    isLiteralWord w =
+        w == "true" || w == "false" || w == "True" || w == "False" || w == "null" || w == "None" || w == "nil" || w == "undefined" || w == "self" || w == "this"
+
+    isBuiltinType w =
+        w == "int" || w == "float" || w == "bool" || w == "string" || w == "str" || w == "char" || w == "void" || w == "usize" || w == "isize" || w == "u8" || w == "u16" || w == "u32" || w == "u64" || w == "i8" || w == "i16" || w == "i32" || w == "i64" || w == "f32" || w == "f64" || w == "any" || w == "number" || w == "boolean" || w == "size_t"
+
+    isUpperStart w = match isEmpty w
+        true => false
+        false =>
+            c = charAt (w, 0)
+            c >= "A" && c <= "Z"
+
+    isSpace c = c == " " || c == "\t"
+    isDigit c = c >= "0" && c <= "9"
+    isIdentStart c = (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || c == "_"
+    isIdentPart c = isIdentStart c || isDigit c
+    charAt (s, idx) = take (drop (s, idx), 1)
+    sliceStr (s, startIdx, endIdx) = take (drop (s, startIdx), satSub endIdx startIdx)
+
+    coalesceRuns (items, acc) = match items
+        [] => acc
+        [head, ...tail] => match listLength acc == 0
+            true => coalesceRuns (tail, [head])
+            false =>
+                lastIdx = satSub (listLength acc) 1
+                prev = listGet acc lastIdx ?: head
+                match prev.runInk == head.runInk && prev.runItalic == head.runItalic
+                    true =>
+                        merged = codeRun ("${prev.runText}${head.runText}", prev.runInk, prev.runItalic)
+                        prefix = ui::Lists::slice (acc, 0, lastIdx)
+                        coalesceRuns (tail, listAppend prefix merged)
+                    false => coalesceRuns (tail, listAppend acc head)

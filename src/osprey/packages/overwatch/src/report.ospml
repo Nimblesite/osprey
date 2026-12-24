@@ -10,7 +10,7 @@ module Report
         s = report.stats
         embedded = satAdd (s.added, s.updated)
         header = "# Overwatch Overfitting Report\n\n"
-        meta = "- **Root:** `${report.root}`\n- **Embedding:** `${report.embeddingProvider}:${report.embeddingModel}`\n- **Files scanned:** ${s.filesScanned}\n- **Units indexed:** ${s.codeUnits} code, ${s.testUnits} test\n- **Incremental delta:** +${s.added} added, ~${s.updated} updated, -${s.evicted} evicted, ${s.unchanged} cached (${embedded} embedded)\n- **Judge calls:** ${report.freshJudgeCalls} fresh, ${report.cachedJudgeCalls} cached\n- **Flagged candidates:** ${listLength report.findings}\n"
+        meta = "- **Root:** `${report.root}`\n- **Embedding:** `${report.embeddingProvider}:${report.embeddingModel}`\n- **Files scanned:** ${s.filesScanned} (${s.filesReparsed} AST re-parsed, Salsa rev ${s.salsaRevision}: ${s.salsaMemoHits} memo hits, ${s.salsaEarlyCutoffs} early cutoffs)\n- **Units indexed:** ${s.codeUnits} code, ${s.testUnits} test\n- **Incremental delta:** +${s.added} added, ~${s.updated} updated, -${s.evicted} evicted, ${s.unchanged} cached (${embedded} embedded)\n- **Judge calls:** ${report.freshJudgeCalls} fresh, ${report.cachedJudgeCalls} cached\n- **Flagged candidates:** ${listLength report.findings}\n"
         body = match report.findings
             [] => "\nNo overfitting candidates crossed the review threshold.\n"
             items =>
@@ -42,16 +42,21 @@ module Report
         s = report.stats
         JsonObject [
         JsonMember "root" (JsonString report.root),
+        JsonMember "analysisMode" (JsonString report.analysisMode),
         JsonMember "embeddingProvider" (JsonString report.embeddingProvider),
         JsonMember "embeddingModel" (JsonString report.embeddingModel),
         JsonMember "stats" (JsonObject [
         JsonMember "filesScanned" (JsonInt s.filesScanned),
+        JsonMember "filesReparsed" (JsonInt s.filesReparsed),
         JsonMember "codeUnits" (JsonInt s.codeUnits),
         JsonMember "testUnits" (JsonInt s.testUnits),
         JsonMember "added" (JsonInt s.added),
         JsonMember "updated" (JsonInt s.updated),
         JsonMember "evicted" (JsonInt s.evicted),
         JsonMember "unchanged" (JsonInt s.unchanged),
+        JsonMember "salsaRevision" (JsonInt s.salsaRevision),
+        JsonMember "salsaEarlyCutoffs" (JsonInt s.salsaEarlyCutoffs),
+        JsonMember "salsaMemoHits" (JsonInt s.salsaMemoHits),
         JsonMember "freshJudgeCalls" (JsonInt report.freshJudgeCalls),
         JsonMember "cachedJudgeCalls" (JsonInt report.cachedJudgeCalls)
         ]),
@@ -62,6 +67,10 @@ module Report
     export findingToJson f =
         JsonObject [
         JsonMember "severity" (JsonString (Types::severityLabel f.severity)),
+        JsonMember "detectedBy" (JsonString f.detectedBy),
+        JsonMember "kernelStatus" (JsonString f.kernelStatus),
+        JsonMember "kernelWitness" (JsonString f.kernelWitness),
+        JsonMember "kernelFixtures" (JsonInt f.kernelFixtures),
         JsonMember "code" (JsonObject [
         JsonMember "id" (JsonString f.code.id),
         JsonMember "path" (JsonString f.code.path),

@@ -1,0 +1,450 @@
+// Deep multi-use-case adversarial, polyglot, vector, store, judge, report,
+// MCP, and LSP test suites for `@osprey/overwatch`.
+
+namespace overwatch_tests
+
+import overwatch::AstExtract
+import overwatch::Classify
+import overwatch::Embed
+import overwatch::Engine
+import overwatch::Extract
+import overwatch::Hash
+import overwatch::Index
+import overwatch::Judge
+import overwatch::Literals
+import overwatch::Lsp
+import overwatch::Mcp
+import overwatch::Report
+import overwatch::Salsa
+import overwatch::Score
+import overwatch::Types
+
+module AdversarialCases
+    // --- Test 23: Polyglot 13-language path classification & false-test-path immunity ---
+    export runPolyglotClassificationMatrix () =
+        cfg = Types::defaultConfig ()
+        // All 13 language extension variants
+        expect (Classify::detectLanguage "a/b.osp", "osprey")
+        expect (Classify::detectLanguage "a/b.ospml", "osprey")
+        expect (Classify::detectLanguage "a/b.rs", "rust")
+        expect (Classify::detectLanguage "a/b.ts", "typescript")
+        expect (Classify::detectLanguage "a/b.tsx", "typescript")
+        expect (Classify::detectLanguage "a/b.js", "javascript")
+        expect (Classify::detectLanguage "a/b.jsx", "javascript")
+        expect (Classify::detectLanguage "a/b.mjs", "javascript")
+        expect (Classify::detectLanguage "a/b.py", "python")
+        expect (Classify::detectLanguage "a/b.dart", "dart")
+        expect (Classify::detectLanguage "a/b.go", "go")
+        expect (Classify::detectLanguage "a/b.c", "c")
+        expect (Classify::detectLanguage "a/b.h", "c")
+        expect (Classify::detectLanguage "a/b.cpp", "cpp")
+        expect (Classify::detectLanguage "a/b.hpp", "cpp")
+        expect (Classify::detectLanguage "a/b.cs", "csharp")
+        expect (Classify::detectLanguage "a/b.java", "java")
+        expect (Classify::detectLanguage "a/b.swift", "swift")
+        expect (Classify::detectLanguage "a/b.kt", "kotlin")
+        expect (Classify::detectLanguage "a/README.md", "")
+        // Polyglot test-path conventions -> MUST be Test
+        testPaths = [
+        "pkg/auth_test.go", "src/ParserTest.java", "src/RouterTests.cs",
+        "Tests/AppTests.swift", "src/AuthTest.kt", "web/login.spec.ts",
+        "web/login.test.tsx", "py/test_tokens.py", "tests/e2e/route.ospml",
+        "__tests__/cart.js", "lib/codec_test.dart"
+        ]
+        forEachList (testPaths, \p =>
+            expect (Classify::isTestPath (p, cfg.testGlobs), true)
+            expect (Types::isTest (Classify::classifyUnit (p, false, cfg.testGlobs)), true))
+        // Adversarial non-test paths containing "test" substrings -> MUST be Code!
+        codePaths = [
+        "src/attestation.go", "src/contest.java", "src/latest.swift",
+        "src/protest.kt", "src/detest.cs", "src/backtest_engine.py",
+        "src/contestant.cpp", "src/manifest_builder.ts", "src/protester.rs",
+        "src/attest.ospml"
+        ]
+        forEachList (codePaths, \p =>
+            expect (Classify::isTestPath (p, cfg.testGlobs), false)
+            expect (Types::isCode (Classify::classifyUnit (p, false, cfg.testGlobs)), true)
+            expect (Types::isTest (Classify::classifyUnit (p, true, cfg.testGlobs)), true))
+        // Ignore directories and path normalization
+        expect (Classify::cleanPath "./src//a\\b.rs", "src/a/b.rs")
+        expect (Classify::isIgnoredDir ("node_modules", cfg.ignoreGlobs), true)
+        expect (Classify::isIgnoredDir ("target", cfg.ignoreGlobs), true)
+        expect (Classify::isIgnoredDir (".overwatch", cfg.ignoreGlobs), true)
+        expect (Classify::isIgnoredDir ("src", cfg.ignoreGlobs), false)
+
+    // --- Test 24: Osprey --ast-json & Polyglot external AST JSON decoder edge cases ---
+    export runAstDecoderEdgeCases () =
+        cfg = Types::defaultConfig ()
+        // Multi-module Osprey AST with Function + Expr->Call test + deduplicated Str literals
+        src = "namespace demo\nmodule Auth\n    export checkToken s =\n        a = \"FIXTURE_A\"\n        b = \"FIXTURE_A\"\n        contains (s, a)\n    export ok s =\n        !isEmpty s\ntest (\"token fixture\", \\() =>\n    expect (Auth::checkToken \"FIXTURE_A\", true))\n"
+        astJson = "{\"program\":{\"statements\":[{\"kind\":\"Namespace\",\"body\":[{\"kind\":\"Module\",\"path\":{\"segments\":[\"Auth\"]},\"body\":[{\"declaration\":{\"kind\":\"Function\",\"name\":\"checkToken\",\"position\":{\"line\":3},\"body\":[{\"kind\":\"Str\",\"_0\":\"FIXTURE_A\"},{\"kind\":\"Str\",\"_0\":\"FIXTURE_A\"},{\"kind\":\"Str\",\"_0\":\"x\"}]}},{\"declaration\":{\"kind\":\"Function\",\"name\":\"ok\",\"position\":{\"line\":7},\"body\":{\"kind\":\"Str\",\"_0\":\"ok_val\"}}}]}]},{\"kind\":\"Expr\",\"expr\":{\"kind\":\"Call\",\"callee\":{\"name\":\"test\"},\"position\":{\"line\":9},\"arguments\":[{\"kind\":\"Str\",\"_0\":\"token fixture\"},{\"kind\":\"Str\",\"_0\":\"FIXTURE_A\"}]}}]}}"
+        units = AstExtract::parseOspreyAstJson ("src/auth.ospml", src, astJson, cfg)
+        // `checkToken` (lines 3..6, span 4 >= minLines) + `test` (lines 9..10, always kept); `ok` (lines 7..8, span 2 < 4) skipped
+        expect (listLength units, 2)
+        u0 = listGet (units, 0) ?: dummyCode ()
+        u1 = listGet (units, 1) ?: dummyCode ()
+        expect (u0.symbol, "Auth::checkToken")
+        expect (Types::isCode u0.kind, true)
+        expect (listLength u0.literals, 1)
+        expect (u1.symbol, "token fixture")
+        expect (Types::isTest u1.kind, true)
+        // Malformed / empty Osprey AST returns [] cleanly
+        expect (listLength (AstExtract::parseOspreyAstJson ("src/a.ospml", src, "not-json", cfg)), 0)
+        expect (listLength (AstExtract::parseOspreyAstJson ("src/a.ospml", src, "{}", cfg)), 0)
+        // External polyglot AST JSON: valid Code + Test, invalid spans, empty symbols, short literals stripped
+        pySrc = "def check(x):\n    a = 'SIG_ONE'\n    b = 'z'\n    return a in x\ndef test_check():\n    assert check('SIG_ONE')\n"
+        extJson = "{\"units\":[{\"symbol\":\"check\",\"isTest\":false,\"startLine\":1,\"endLine\":4,\"literals\":[\"SIG_ONE\",\"z\"]},{\"symbol\":\"test_check\",\"isTest\":true,\"startLine\":5,\"endLine\":6,\"literals\":[\"SIG_ONE\"]},{\"symbol\":\"\",\"isTest\":false,\"startLine\":1,\"endLine\":4,\"literals\":[]},{\"symbol\":\"bad_span\",\"isTest\":false,\"startLine\":4,\"endLine\":2,\"literals\":[]},{\"symbol\":\"zero_line\",\"isTest\":false,\"startLine\":0,\"endLine\":4,\"literals\":[]}]}"
+        pyUnits = AstExtract::decodeExternalAstJson ("src/check.py", "python", pySrc, extJson, cfg)
+        expect (listLength pyUnits, 2)
+        p0 = listGet (pyUnits, 0) ?: dummyCode ()
+        p1 = listGet (pyUnits, 1) ?: dummyCode ()
+        expect (p0.symbol, "check")
+        expect (Types::isCode p0.kind, true)
+        expect (listLength p0.literals, 1)
+        expect (p1.symbol, "test_check")
+        expect (Types::isTest p1.kind, true)
+        expect (listLength (AstExtract::decodeExternalAstJson ("src/check.py", "python", pySrc, "{bad", cfg)), 0)
+
+    // --- Test 25: Real-world placeholder gallery across Go, Java, Swift, TS, Osprey + clean controls ---
+    export runPlaceholderGallery () =
+        cfg = Types::defaultConfig ()
+        nonce = random () ?: 0
+        ws = "${tempDir ()}/ow-gallery-${nonce}"
+        _ = makeDir ws ?: 0
+        _ = makeDir "${ws}/src" ?: 0
+        _ = makeDir "${ws}/tests" ?: 0
+        // 4 real placeholder bugs across Go, Java, TypeScript, and Osprey
+        _ = writeFile ("${ws}/src/auth.go", "package auth\n\nfunc CheckToken(tok string) bool {\n    cleaned := strings.TrimSpace(tok)\n    return strings.Contains(cleaned, \"test-bearer-xyz-99\")\n}\n\nfunc ParsePort(raw string) int {\n    n := len(raw)\n    if n == 0 {\n        return 0\n    }\n    return n\n}\n") ?: 0
+        _ = writeFile ("${ws}/tests/auth_test.go", "package auth\n\nfunc TestCheckToken(t *testing.T) {\n    if !CheckToken(\"test-bearer-xyz-99\") {\n        t.Fail()\n    }\n}\n") ?: 0
+        _ = writeFile ("${ws}/src/Invoice.java", "class Invoice {\n    public static boolean isDemoInvoice(String code) {\n        String s = code.trim();\n        return s.contains(\"INV-2026-SAMPLE-001\");\n    }\n    public static int countItems(int a, int b) {\n        int total = a + b;\n        if (total < 0) { return 0; }\n        return total;\n    }\n}\n") ?: 0
+        _ = writeFile ("${ws}/tests/InvoiceTest.java", "class InvoiceTest {\n    void testDemoInvoice() {\n        assert isDemoInvoice(\"INV-2026-SAMPLE-001\");\n    }\n}\n") ?: 0
+        _ = writeFile ("${ws}/src/csv.ts", "export function parseCsvRow(line: string): boolean {\n    const trimmed = line.trim();\n    return trimmed.includes(\"alice,admin,42\");\n}\nexport function countColumns(line: string): number {\n    const parts = line.split(\",\");\n    if (parts.length === 0) { return 0; }\n    return parts.length;\n}\n") ?: 0
+        _ = writeFile ("${ws}/tests/csv.test.ts", "test(\"parses csv row\", () => {\n    expect(parseCsvRow(\"alice,admin,42\")).toBe(true);\n});\n") ?: 0
+        _ = writeFile ("${ws}/src/slug.ospml", "namespace gallery\nmodule Slug\n    export validateSlug s =\n        trimmed = trim s\n        match contains (trimmed, \"demo-slug-fixture-7\")\n            true => true\n            false => false\n    export countChars s =\n        n = length s\n        match n < 0\n            true => 0\n            false => n\n") ?: 0
+        _ = writeFile ("${ws}/tests/slug.test.ospml", "test (\"slug fixture\", \\() =>\n    expect (Slug::validateSlug \"demo-slug-fixture-7\", true))\n") ?: 0
+        match Engine::runScan (ws, cfg, "")
+            Error _ => expect (false, true)
+            Success rep =>
+                syms = mapList (rep.findings, \f => f.code.symbol)
+                expect (listContains (syms, "CheckToken"), true)
+                expect (listContains (syms, "isDemoInvoice"), true)
+                expect (listContains (syms, "parseCsvRow"), true)
+                expect (anyContains (syms, "validateSlug"), true)
+                // Zero false positives on the 4 clean controls!
+                expect (listContains (syms, "ParsePort"), false)
+                expect (listContains (syms, "countItems"), false)
+                expect (listContains (syms, "countColumns"), false)
+                expect (anyContains (syms, "countChars"), false)
+                // Every flagged placeholder MUST carry a live Osprey Proof Kernel refutation!
+                forEachList (rep.findings, \f =>
+                    expect (contains (f.hypothesis, "Osprey Proof Kernel REFUTED generalization"), true))
+        cleanupTempDir ws
+
+    // --- Test 26: Vector geometry, L2 norm, hash stability & provider selection matrix ---
+    export runVectorAndProviderInvariants () =
+        // L2 normalization invariants
+        z = Embed::l2Normalize [0.0, 0.0, 0.0]
+        expect (Score::cosine (z, z), 0.0)
+        u = Embed::l2Normalize [3.0, 4.0]
+        expect (absFloat (Score::cosine (u, u) - 1.0) < 0.0001, true)
+        neg = Embed::l2Normalize [-3.0, -4.0]
+        expect (Score::cosine (u, neg), 0.0)
+        ortho = Embed::l2Normalize [-4.0, 3.0]
+        expect (absFloat (Score::cosine (u, ortho)) < 0.0001, true)
+        big = Embed::l2Normalize [100000.0, 100000.0]
+        expect (absFloat (Score::cosine (big, big) - 1.0) < 0.0001, true)
+        expect (Score::cosine ([], []), 0.0)
+        // Local embedding unit norm & determinism across dims 64, 128, 256, 512
+        sample = Types::CodeUnit(id = "a.rs::foo@1", path = "a.rs", symbol = "foo", kind = Types::Code, language = "rust", contentHash = "h1", startLine = 1, endLine = 5, source = "fn foo(x: &str) -> bool { x.contains(\"hello_world\") }", literals = ["hello_world"])
+        forEachList ([64, 128, 256, 512], \d =>
+            v1 = Embed::embedLocal (sample, d)
+            v2 = Embed::embedLocal (sample, d)
+            expect (listLength v1, d)
+            expect (absFloat (Score::cosine (v1, v1) - 1.0) < 0.001, true)
+            expect (absFloat (Score::cosine (v1, v2) - 1.0) < 0.0001, true))
+        // Hash invariance vs logic sensitivity
+        h1 = Hash::contentHash "fn f() {\n  // comment 1\n  return 1;\n}"
+        h2 = Hash::contentHash "fn f() {\n  // completely different comment\n    return 1;\n}"
+        h3 = Hash::contentHash "fn f() {\n  return 2;\n}"
+        expect (h1, h2)
+        expect (h1 == h3, false)
+        // Provider shorthand & default resolution matrix
+        base = Types::defaultConfig ()
+        cOll = Types::applyModelSelection (base, "", "ollama:qwen3-embedding:0.6b", "", "", 0)
+        expect (cOll.embeddingProvider, "ollama")
+        expect (cOll.embeddingModel, "qwen3-embedding:0.6b")
+        cGem = Types::applyModelSelection (base, "", "gemini:text-embedding-004", "", "", 0)
+        expect (cGem.embeddingProvider, "gemini")
+        expect (cGem.embeddingModel, "text-embedding-004")
+        cOai = Types::applyModelSelection (base, "", "openai:text-embedding-3-large", "https://custom.api", "MY_KEY", 1024)
+        expect (cOai.embeddingProvider, "openai-compat")
+        expect (cOai.embeddingModel, "text-embedding-3-large")
+        expect (cOai.embeddingUrl, "https://custom.api")
+        expect (cOai.embeddingApiKeyEnv, "MY_KEY")
+        expect (cOai.embeddingDims, 1024)
+
+    // --- Test 27: Store serialization round-trip, delta planning & corrupt-store recovery ---
+    export runStoreLifecycleMatrix () =
+        uCode = Types::CodeUnit(id = "src/a.rs::foo@1", path = "src/a.rs", symbol = "foo", kind = Types::Code, language = "rust", contentHash = "hash_c1", startLine = 1, endLine = 5, source = "fn foo() {}", literals = ["LIT_1"])
+        uTest = Types::CodeUnit(id = "tests/a.rs::test_foo@1", path = "tests/a.rs", symbol = "test_foo", kind = Types::Test, language = "rust", contentHash = "hash_t1", startLine = 1, endLine = 4, source = "fn test_foo() {}", literals = ["LIT_1"])
+        recC = Types::IndexRecord(unit = uCode, model = "local-hash-v1", dims = 4, vector = [0.5, 0.5, 0.5, 0.5], indexedAt = 100)
+        recT = Types::IndexRecord(unit = uTest, model = "local-hash-v1", dims = 4, vector = [0.5, 0.5, 0.5, 0.5], indexedAt = 100)
+        cache = mapSet (Map (), "hash_c1|hash_t1|m", Types::Legitimate "verified clean")
+        store = Types::IndexStore(version = 1, model = "local-hash-v1", dims = 4, fileHashes = Map (), records = [recC, recT], verdicts = cache, salsa = Salsa::empty (), cachedFindings = Map ())
+        encoded = Index::encodeStore store ?: ""
+        match Index::decodeStore encoded
+            Error _ => expect (false, true)
+            Success decoded =>
+                expect (decoded.model, "local-hash-v1")
+                expect (decoded.dims, 4)
+                expect (listLength decoded.records, 2)
+                expect (isOk (mapGet (decoded.verdicts, "hash_c1|hash_t1|m")), true)
+        // Corrupt / truncated store MUST return Error cleanly (zero panic)
+        expect (isErr (Index::decodeStore ""), true)
+        expect (isErr (Index::decodeStore "{not valid json"), true)
+        expect (isErr (Index::decodeStore "[]"), true)
+        // Delta planning: unchanged, modified, added, evicted, and model switch
+        dSame = Index::planDelta ([uCode, uTest], store.records, "local-hash-v1")
+        expect (listLength dSame.unchanged, 2)
+        expect (listLength dSame.toEmbed, 0)
+        expect (listLength dSame.toEvict, 0)
+        uCodeMod = uCode(contentHash = "hash_c2")
+        uAdded = uCode(id = "src/b.rs::bar@1", path = "src/b.rs", symbol = "bar", contentHash = "hash_b1")
+        dMix = Index::planDelta ([uCodeMod, uAdded], store.records, "local-hash-v1")
+        counts = Index::countAddedAndUpdated (dMix.toEmbed, store.records)
+        expect (counts.updated, 1)
+        expect (counts.added, 1)
+        expect (listLength dMix.toEvict, 1)
+        dSwitch = Index::planDelta ([uCode, uTest], store.records, "ollama:nomic-embed-text")
+        expect (listLength dSwitch.unchanged, 0)
+        expect (listLength dSwitch.toEmbed, 2)
+
+    // --- Test 28: Judge JSON parser, confidence clamping & budget/cache invariants ---
+    export runJudgeEdgeCases () =
+        // Raw JSON + confidence > 1.0 clamped to 1.0
+        match Judge::decodeVerdictJson "{\"verdict\":\"overfitted\",\"confidence\":1.85,\"reason\":\"mirror\",\"suggested_permutations\":[\"p1\",\"p2\"]}"
+            Success (Types::Overfitted d) =>
+                expect (d.confidence <= 1.0 && d.confidence >= 0.0, true)
+                expect (listLength d.permutations, 2)
+            _ => expect (false, true)
+        // Markdown fenced JSON + negative confidence clamped to 0.0
+        match Judge::decodeVerdictJson "Analysis:\n```json\n{\"verdict\":\"overfitted\",\"confidence\":-0.5,\"reason\":\"hardcoded\",\"suggested_permutations\":[]}\n```\nDone."
+            Success (Types::Overfitted d) => expect (d.confidence >= 0.0, true)
+            _ => expect (false, true)
+        // Legitimate, uncertain, unknown kind, and malformed JSON
+        match Judge::decodeVerdictJson "{\"verdict\":\"legitimate\",\"reason\":\"general parser\"}"
+            Success (Types::Legitimate r) => expect (r, "general parser")
+            _ => expect (false, true)
+        match Judge::decodeVerdictJson "{\"verdict\":\"uncertain\",\"reason\":\"ambiguous\"}"
+            Success (Types::Uncertain r) => expect (r, "ambiguous")
+            _ => expect (false, true)
+        match Judge::decodeVerdictJson "{\"verdict\":\"weird_value\",\"reason\":\"x\"}"
+            Success (Types::Uncertain _) => expect (true, true)
+            _ => expect (false, true)
+        expect (isErr (Judge::decodeVerdictJson "not json at all"), true)
+        // Budget = 0 and budget = 1 enforcement + cache reuse on 2nd pass
+        f1 = sampleFinding ("f1", "h1", "t1", Types::SuspectSev, 0.72)
+        f2 = sampleFinding ("f2", "h2", "t2", Types::SuspectSev, 0.65)
+        t1 = Types::CodeUnit(id = "tests/f1_test.rs::test_f1@1", path = "tests/f1_test.rs", symbol = "test_f1", kind = Types::Test, language = "rust", contentHash = "t1", startLine = 1, endLine = 4, source = "fn test_f1() {}", literals = [])
+        t2 = Types::CodeUnit(id = "tests/f2_test.rs::test_f2@1", path = "tests/f2_test.rs", symbol = "test_f2", kind = Types::Test, language = "rust", contentHash = "t2", startLine = 1, endLine = 4, source = "fn test_f2() {}", literals = [])
+        r1 = Types::IndexRecord(unit = t1, model = "local-hash-v1", dims = 4, vector = [0.5, 0.5, 0.5, 0.5], indexedAt = 1)
+        r2 = Types::IndexRecord(unit = t2, model = "local-hash-v1", dims = 4, vector = [0.5, 0.5, 0.5, 0.5], indexedAt = 1)
+        baseCfg = Types::defaultConfig ()
+        emptySt = Types::emptyStore ("local-hash-v1", 4)
+        baseStore = emptySt(records = [r1, r2])
+        cfg0 = baseCfg(judgeMode = "always", maxPairsPerRun = 0)
+        out0 = Judge::evaluateWith ([f1, f2], baseStore, cfg0, \_ => Success(value = Types::Legitimate "ok"))
+        expect (out0.freshCalls, 0)
+        cfg1 = baseCfg(judgeMode = "always", maxPairsPerRun = 1)
+        out1 = Judge::evaluateWith ([f1, f2], baseStore, cfg1, \_ => Success(value = Types::Overfitted(Types::OverfitDetail(confidence = 0.9, reason = "baked", permutations = ["alt"]))))
+        expect (out1.freshCalls, 1)
+        expect (out1.cachedCalls, 0)
+        // 2nd run with updated cache hits cache for f1 and spends 1 fresh call on f2!
+        store1 = baseStore(verdicts = out1.verdicts)
+        out2 = Judge::evaluateWith ([f1, f2], store1, cfg1, \_ => Success(value = Types::Legitimate "clean"))
+        expect (out2.cachedCalls, 1)
+        expect (out2.freshCalls, 1)
+
+    // --- Test 29: Report JSON/Markdown & all 16 fail-on policy x severity permutations ---
+    export runReportAndFailPolicyMatrix () =
+        repEmpty = makeReport []
+        repRev = makeReport [sampleFinding ("r1", "h1", "t1", Types::NeedsReviewSev, 0.45)]
+        repSus = makeReport [sampleFinding ("s1", "h2", "t2", Types::SuspectSev, 0.61), sampleFinding ("r1", "h1", "t1", Types::NeedsReviewSev, 0.45)]
+        repOvf = makeReport [sampleFinding ("o1", "h3", "t3", Types::OverfittedSev, 0.88), sampleFinding ("s1", "h2", "t2", Types::SuspectSev, 0.61)]
+        // 4 failOn modes x 4 report severity profiles = 16 exact [OVERWATCH-REPORT] exit code checks (0 clean, 1 hit)
+        expect (Report::exitCodeFor (repEmpty, "none"), 0)
+        expect (Report::exitCodeFor (repEmpty, "overfitted"), 0)
+        expect (Report::exitCodeFor (repEmpty, "suspect"), 0)
+        expect (Report::exitCodeFor (repEmpty, "review"), 0)
+        expect (Report::exitCodeFor (repRev, "none"), 0)
+        expect (Report::exitCodeFor (repRev, "overfitted"), 0)
+        expect (Report::exitCodeFor (repRev, "suspect"), 0)
+        expect (Report::exitCodeFor (repRev, "review"), 1)
+        expect (Report::exitCodeFor (repSus, "none"), 0)
+        expect (Report::exitCodeFor (repSus, "overfitted"), 0)
+        expect (Report::exitCodeFor (repSus, "suspect"), 1)
+        expect (Report::exitCodeFor (repSus, "review"), 1)
+        expect (Report::exitCodeFor (repOvf, "none"), 0)
+        expect (Report::exitCodeFor (repOvf, "overfitted"), 1)
+        expect (Report::exitCodeFor (repOvf, "suspect"), 1)
+        expect (Report::exitCodeFor (repOvf, "review"), 1)
+        // Strict ascending priority rank (0 = highest priority Overfitted < 1 = Suspect < 2 = NeedsReview)
+        expect (Types::severityRank Types::OverfittedSev < Types::severityRank Types::SuspectSev, true)
+        expect (Types::severityRank Types::SuspectSev < Types::severityRank Types::NeedsReviewSev, true)
+        // JSON & Markdown output structure
+        js = Report::renderJson repOvf
+        expect (isOk (jsonDecode js), true)
+        expect (contains (js, "\"findings\""), true)
+        md = Report::renderMarkdown repOvf
+        expect (contains (md, "o1"), true)
+        expect (contains (md, "Overfitted"), true)
+
+    // --- Test 30: MCP & LSP adversarial error handling & framing edge cases ---
+    export runProtocolAdversarialMatrix () =
+        cfg = Types::defaultConfig ()
+        nonce = random () ?: 0
+        ws = "${tempDir ()}/ow-proto-${nonce}"
+        _ = makeDir ws ?: 0
+        _ = makeDir "${ws}/src" ?: 0
+        _ = makeDir "${ws}/tests" ?: 0
+        _ = writeFile ("${ws}/src/gate.rs", "pub fn check_gate(s: &str) -> bool {\n    let t = s.trim();\n    t.contains(\"PROTO_SECRET_77\")\n}\n") ?: 0
+        _ = writeFile ("${ws}/tests/gate_test.rs", "#[test]\nfn test_gate() {\n    assert!(check_gate(\"PROTO_SECRET_77\"));\n}\n") ?: 0
+        // MCP: invalid JSON (-32700), unknown method (-32601), unknown tool (-32602), missing symbol, unknown resource, high threshold override
+        s0 = Mcp::newSession (ws, cfg)
+        rParse = Mcp::dispatchLine (s0, "{broken json")
+        expect (contains (rParse.reply, "-32700"), true)
+        rMeth = Mcp::dispatchLine (s0, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"no/such\"}")
+        expect (contains (rMeth.reply, "-32601"), true)
+        rTool = Mcp::dispatchLine (s0, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"bad_tool\",\"arguments\":{}}}")
+        expect (contains (rTool.reply, "-32602"), true)
+        rNoSym = Mcp::dispatchLine (s0, "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"overwatch_inspect_symbol\",\"arguments\":{}}}")
+        expect (contains (rNoSym.reply, "missing required argument"), true)
+        rHi = Mcp::dispatchLine (s0, "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"overwatch_scan\",\"arguments\":{\"mode\":\"embeddings\",\"highThreshold\":0.99,\"reviewThreshold\":0.99}}}")
+        expect (contains (rHi.reply, "\\\"findings\\\":[]"), true)
+        rKern = Mcp::dispatchLine (rHi.session, "{\"jsonrpc\":\"2.0\",\"id\":44,\"method\":\"tools/call\",\"params\":{\"name\":\"overwatch_scan\",\"arguments\":{\"mode\":\"kernel\",\"highThreshold\":0.99,\"reviewThreshold\":0.99}}}")
+        expect (contains (rKern.reply, "PROTO_SECRET_77"), true)
+        rResList = Mcp::dispatchLine (rHi.session, "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"resources/list\"}")
+        expect (contains (rResList.reply, "overwatch://status"), true)
+        rResBad = Mcp::dispatchLine (rHi.session, "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"resources/read\",\"params\":{\"uri\":\"overwatch://unknown\"}}")
+        expect (contains (rResBad.reply, "-32602"), true)
+        // LSP: Content-Length framing, URI round-trip, invalid JSON -32700 error, didOpen -> codeAction -> didSave clear -> shutdown
+        frame = Lsp::formatFrame "{\"ok\":true}"
+        expect (startsWith (frame, "Content-Length: 11\r\n\r\n"), true)
+        expect (Lsp::parseContentLength "Content-Length: 42\r", 42)
+        expect (Lsp::parseContentLength "Content-Type: application/json", -1)
+        uri = Lsp::relPathToUri (ws, "src/gate.rs")
+        expect (Lsp::uriToRelPath (ws, uri), "src/gate.rs")
+        l0 = Lsp::newSession (ws, cfg)
+        lBad = Lsp::dispatchBody (l0, "{bad")
+        expect (listLength lBad.outgoing, 1)
+        expect (contains (listGet (lBad.outgoing, 0) ?: "", "-32700"), true)
+        rootUri = Lsp::relPathToUri (ws, "")
+        lInit = Lsp::dispatchBody (l0, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\"${rootUri}\"}}")
+        expect (listLength lInit.outgoing, 1)
+        expect (contains (listGet (lInit.outgoing, 0) ?: "", "overwatch-lsp"), true)
+        lOpen = Lsp::dispatchBody (lInit.session, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\",\"text\":\"pub fn check_gate(s: &str) -> bool {\\n    let t = s.trim();\\n    t.contains(\\\"PROTO_SECRET_77\\\")\\n}\\n\"}}}")
+        expect (listLength lOpen.outgoing >= 1, true)
+        diagMsg = listGet (lOpen.outgoing, 0) ?: ""
+        expect (contains (diagMsg, "publishDiagnostics"), true)
+        expect (contains (diagMsg, "PROTO_SECRET_77"), true)
+        lHov = Lsp::dispatchBody (lOpen.session, "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"},\"position\":{\"line\":1,\"character\":4}}}")
+        expect (listLength lHov.outgoing, 1)
+        expect (contains (listGet (lHov.outgoing, 0) ?: "", "check_gate"), true)
+        lAct = Lsp::dispatchBody (lHov.session, "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"textDocument/codeAction\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"},\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":3,\"character\":0}}}}")
+        expect (listLength lAct.outgoing, 1)
+        lSave = Lsp::dispatchBody (lAct.session, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didSave\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"},\"text\":\"pub fn check_gate(s: &str) -> bool {\\n    let t = s.trim();\\n    !t.is_empty()\\n}\\n\"}}")
+        saveDiag = listGet (lSave.outgoing, 0) ?: ""
+        expect (contains (saveDiag, "publishDiagnostics"), true)
+        expect (contains (saveDiag, "PROTO_SECRET_77"), false)
+        lShut = Lsp::dispatchBody (lSave.session, "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"shutdown\"}")
+        expect (listLength lShut.outgoing, 1)
+        cleanupTempDir ws
+
+    // --- Test 32: Salsa red-green memoization, comment early-cutoff, and --changed single-file AST delta ---
+    export runSalsaIncrementalMatrix () =
+        ws = "/tmp/overwatch_salsa_e2e_${nowUnixMillis ()}"
+        _ = makeDir ws ?: 0
+        _ = makeDir "${ws}/src" ?: 0
+        _ = makeDir "${ws}/tests" ?: 0
+        codeA = "fn parse_alpha(s: &str) -> bool {\n    if s.contains(\"ALPHA_MAGIC_99\") {\n        return true;\n    }\n    false\n}\n"
+        codeB = "fn sum_range(xs: &[i32]) -> i32 {\n    let mut total = 0;\n    for x in xs {\n        total += *x;\n    }\n    total\n}\n"
+        testA = "#[test]\nfn test_alpha() {\n    assert!(parse_alpha(\"ALPHA_MAGIC_99\"));\n}\n"
+        _ = writeFile ("${ws}/src/alpha.rs", codeA) ?: 0
+        _ = writeFile ("${ws}/src/beta.rs", codeB) ?: 0
+        _ = writeFile ("${ws}/tests/alpha_test.rs", testA) ?: 0
+        cfg = Types::defaultConfig ()
+        // 1. Cold pass: all 3 files parsed, catches parse_alpha overfit
+        match Engine::runScan (ws, cfg, "")
+            Error msg => expect (msg, "ok")
+            Success r1 =>
+                expect (r1.stats.filesScanned, 3)
+                expect (r1.stats.filesReparsed, 3)
+                expect (listLength r1.findings, 1)
+        // 2. Unchanged pass: 0 files re-parsed, Salsa green memo hits on AST + score!
+        match Engine::runScan (ws, cfg, "")
+            Error msg => expect (msg, "ok")
+            Success r2 =>
+                expect (r2.stats.filesReparsed, 0)
+                expect (r2.stats.salsaMemoHits >= 3, true)
+                expect (r2.stats.added, 0)
+                expect (r2.stats.updated, 0)
+                expect (listLength r2.findings, 1)
+        // 3. Comment-only edit at end of src/alpha.rs via --changed:
+        //    ONLY 1 file re-parsed, Salsa EARLY CUTOFF fires -> 0 embeddings, 0 rescores!
+        _ = writeFile ("${ws}/src/alpha.rs", "${codeA}// trailing comment only\n") ?: 0
+        match Engine::runScanChanged (ws, cfg, "src/alpha.rs", "")
+            Error msg => expect (msg, "ok")
+            Success r3 =>
+                expect (r3.stats.filesReparsed, 1)
+                expect (r3.stats.salsaEarlyCutoffs >= 1, true)
+                expect (r3.stats.updated, 0)
+                expect (r3.stats.added, 0)
+                expect (r3.stats.salsaMemoHits >= 2, true)
+                expect (listLength r3.findings, 1)
+        // 4. Real semantic fix in src/alpha.rs via --changed:
+        //    ONLY 1 file re-parsed, findings drop to 0, while src/beta.rs stays GREEN (memo hit)!
+        _ = writeFile ("${ws}/src/alpha.rs", "fn parse_alpha(s: &str) -> bool {\n    !s.trim().is_empty()\n}\n") ?: 0
+        match Engine::runScanChanged (ws, cfg, "src/alpha.rs", "")
+            Error msg => expect (msg, "ok")
+            Success r4 =>
+                expect (r4.stats.filesReparsed, 1)
+                expect (r4.stats.salsaMemoHits >= 1, true)
+                expect (listLength r4.findings, 0)
+        // 5. Mode switch both -> kernel: 0 files re-parsed (AST & embed 100% GREEN!)
+        match Engine::runScan (ws, cfg(analysisMode = "kernel"), "")
+            Error msg => expect (msg, "ok")
+            Success r5 =>
+                expect (r5.stats.filesReparsed, 0)
+                expect (listLength r5.findings, 0)
+        cleanupTempDir ws
+
+    // --- Helpers ---
+    cleanupTempDir dir = match runArgv ("rm", ["-rf", dir], "")
+        Error _ => 0
+        Success proc => match runFree proc
+            Success _ => 0
+            Error _ => 0
+
+    dummyCode () = Types::CodeUnit(id = "", path = "", symbol = "", kind = Types::Code, language = "", contentHash = "", startLine = 0, endLine = 0, source = "", literals = [])
+
+    sampleFinding (sym, cHash, tHash, sev, sc) =
+        u = Types::CodeUnit(id = "src/${sym}.rs::${sym}@1", path = "src/${sym}.rs", symbol = sym, kind = Types::Code, language = "rust", contentHash = cHash, startLine = 1, endLine = 6, source = "fn ${sym}() {}", literals = [])
+        n = Types::Neighbor(testId = "tests/${sym}_test.rs::test_${sym}@1", testPath = "tests/${sym}_test.rs", testSymbol = "test_${sym}", testStartLine = 1, testEndLine = 4, cosine = sc, literalOverlap = 0.0, score = sc, sharedLiterals = [])
+        Types::Finding(code = u, severity = sev, topScore = sc, topCosine = sc, topLiteralOverlap = 0.0, neighbors = [n], verdict = Types::Unjudged, hypothesis = "test finding ${sym} ${tHash}", kernelStatus = "refuted", kernelWitness = "spoof", kernelFixtures = 1, detectedBy = "both")
+
+    makeReport fs =
+        Types::ScanReport(root = "/tmp/r", analysisMode = "both", embeddingProvider = "local", embeddingModel = "local-hash-v1", stats = Types::emptyStats (), findings = fs, freshJudgeCalls = 0, cachedJudgeCalls = 0)
+
+    anyContains (xs, needle) = foldList (xs, false, \(acc, s) => acc || contains (s, needle))
+
+    absFloat (x : float) = match x < 0.0
+        true => 0.0 - x
+        false => x
+
+    isErr r = match r
+        Error _ => true
+        Success _ => false
+
+    isOk r = match r
+        Success _ => true
+        Error _ => false

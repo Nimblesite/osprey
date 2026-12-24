@@ -1,6 +1,5 @@
 namespace proof
 
-
 (** A term of the Pi fragment of [PROOF-KERNEL-THEORY] with de Bruijn
     indices: `BVar 0` is the innermost binder. Binder names are kept for
     printing only. *)
@@ -70,15 +69,19 @@ module Terms
 
     metaPair (bound, first, second) = packMeta (bound, hasLevelParam first || hasLevelParam second, !validLiterals first || !validLiterals second)
 
-    (** Smart constructors maintaining cached `loose`, `hasLevelParam`, and `validLiterals` in O(1). *)
+    (** Smart constructor for application maintaining cached metadata in O(1). *)
     export app (head, arg) = App head arg (metaPair (maxInt (loose head, loose arg), head, arg))
 
+    (** Smart constructor for lambda abstraction maintaining cached metadata in O(1). *)
     export lam (name, domain, body) = Lam name domain body (metaPair (maxInt (loose domain, underLoose (loose body)), domain, body))
 
+    (** Smart constructor for dependent function type (`Pi`) maintaining cached metadata in O(1). *)
     export pi (name, domain, body) = Pi name domain body (metaPair (maxInt (loose domain, underLoose (loose body)), domain, body))
 
+    (** Smart constructor for `let` bindings maintaining cached metadata in O(1). *)
     export letTerm (name, ty, value, body) = Let name ty value body (packMeta (maxInt (maxInt (loose ty, loose value), underLoose (loose body)), hasLevelParam ty || hasLevelParam value || hasLevelParam body, !validLiterals ty || !validLiterals value || !validLiterals body))
 
+    (** Smart constructor for structure projections maintaining cached metadata in O(1). *)
     export proj (family, index, target) = Proj family index target (packMeta (loose target, hasLevelParam target, !validLiterals target))
 
     (** `next` applied to the value, or the error passed through. *)

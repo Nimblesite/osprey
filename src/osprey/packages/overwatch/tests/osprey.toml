@@ -1,8 +1,44 @@
 [project]
 name = "overwatch-tests"
-source_roots = [".", "../src"]
+source_roots = [
+  ".",
+  "../src",
+  "../../../examples/proof/kernel/src/level.ospml",
+  "../../../examples/proof/kernel/src/literal.ospml",
+  "../../../examples/proof/kernel/src/natural.ospml",
+  "../../../examples/proof/kernel/src/term.ospml",
+  "../../../examples/proof/kernel/src/telescope.ospml",
+  "../../../examples/proof/kernel/src/env.ospml",
+  "../../../examples/proof/kernel/src/numeric-canonical.ospml",
+  "../../../examples/proof/kernel/src/numeric.ospml",
+  "../../../examples/proof/kernel/src/strings.ospml",
+  "../../../examples/proof/kernel/src/quotient.ospml",
+  "../../../examples/proof/kernel/src/recursor.ospml",
+  "../../../examples/proof/kernel/src/reduce.ospml",
+  "../../../examples/proof/kernel/src/infer.ospml",
+  "../../../examples/proof/kernel/src/nesting.ospml",
+  "../../../examples/proof/kernel/src/inductive.ospml",
+  "../../../examples/proof/kernel/src/exportjson.ospml",
+  "../../../examples/proof/kernel/src/exportinductive.ospml",
+  "../../../examples/proof/kernel/src/export.ospml",
+  "../../../examples/proof/kernel/src/checked.ospml",
+  "../../../examples/proof/kernel/src/surface.ospml",
+  "../../../examples/proof/kernel/src/overfit.ospml",
+  "../../../examples/proof/kernel/src/logic.ospml",
+  "../../../examples/proof/kernel/src/tactics.ospml",
+  "../../../examples/proof/kernel/src/datalog.ospml",
+  "../../../examples/proof/kernel/src/sat.ospml",
+  "../../../examples/proof/kernel/src/hoare.ospml",
+  "../../../examples/proof/kernel/src/temporal.ospml",
+  "../../../examples/proof/kernel/src/cubical.ospml",
+  "../../../examples/proof/kernel/src/spec_audit.ospml",
+  "../../../examples/proof/kernel/src/trust.ospml"
+]
 default_namespace = "overwatch_tests"
 entry = "main.ospml"
+
+[dependencies]
+"@osprey/bounded" = { path = "../../bounded" }
 
 [modules]
 allow_wildcard_imports = false

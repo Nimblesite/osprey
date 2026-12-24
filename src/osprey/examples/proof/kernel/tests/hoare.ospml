@@ -1,0 +1,74 @@
+namespace prooftests
+
+import proof::Hoare
+import proof
+    ALit AVar AAdd ASub BTrue BFalse BEq BLt BLe BNot BAnd BOr HSkip HAssign HSeq HIf HAssert IBot IRange IEnvEntry HoareProved HoareRefuted
+
+(** Adversarial tests for `proof::Hoare` ([PROOF-KERNEL-HOARE]):
+    - Cousot & Cousot interval lattice laws (`iJoin`, `iMeet`, `iWiden`, `iAdd`, `iSub`),
+    - Sound O(1) Dijkstra `wp` discharge over large intervals `[0, 100000]`,
+    - Hoare refutation of fixed-arity overfitting (proved on `[0, 2]`, refuted at `arity=3` on `[0, 10]`),
+    - Concrete execution cross-check guaranteeing zero false refutations. *)
+module HoareTests
+    export run () =
+        test ("Hoare interval lattice satisfies join, meet, bottom collapse, and widening", runIntervalLattice)
+        test ("Hoare::verifyTriple proves large-domain postcondition via Cousot abstract interpretation", runAbstractDischarge)
+        test ("Hoare::verifyTriple proves arity<=2 hack on test range [0,2] and refutes it at arity=3 on [0,10]", runFixedArityOverfit)
+        test ("Hoare::verifyTriple proves sequential wp composition for general implementation", runSeqComposition)
+
+    runIntervalLattice () =
+        a = Hoare::iRange (1, 5)
+        b = Hoare::iRange (3, 9)
+        empty = Hoare::iRange (6, 2)
+        expect (isBot empty, true)
+        expect (rangeBounds (Hoare::iJoin (a, b)), "1..9")
+        expect (rangeBounds (Hoare::iMeet (a, b)), "3..5")
+        expect (isBot (Hoare::iMeet (Hoare::iRange (0, 2), Hoare::iRange (4, 6))), true)
+        expect (rangeBounds (Hoare::iAdd (a, b)), "4..14")
+        expect (rangeBounds (Hoare::iSub (a, b)), "-8..2")
+        expect (rangeBounds (Hoare::iWiden (Hoare::iRange (0, 2), Hoare::iRange (0, 5))), "0..1000000")
+
+    runAbstractDischarge () =
+        // Proves {0 <= x <= 100000} y := x + 1 {1 <= y} soundly in O(1) via interval AI!
+        pre = [IEnvEntry(ieVar = "x", ieDom = Hoare::iRange (0, 100000))]
+        stmt = HAssign "y" (AAdd (AVar "x") (ALit 1))
+        post = BLe (ALit 1) (AVar "y")
+        match Hoare::verifyTriple (pre, stmt, post)
+            HoareProved msg => expect (contains (msg, "Cousot"), true)
+            HoareRefuted _ _ => expect ("refuted", "proved")
+
+    runFixedArityOverfit () =
+        // Overfitted impl: if arity <= 2 then ok := 1 else ok := 0
+        impl = HIf (BLe (AVar "arity") (ALit 2)) (HAssign "ok" (ALit 1)) (HAssign "ok" (ALit 0))
+        post = BEq (AVar "ok") (ALit 1)
+        // On test fixture range [0, 2]: Hoare triple holds!
+        testDomain = [IEnvEntry(ieVar = "arity", ieDom = Hoare::iRange (0, 2))]
+        match Hoare::verifyTriple (testDomain, impl, post)
+            HoareProved _ => expect (true, true)
+            HoareRefuted _ _ => expect ("refuted_on_tests", "proved_on_tests")
+        // On general domain [0, 10]: Hoare triple REFUTED with concrete executed witness arity=3!
+        generalDomain = [IEnvEntry(ieVar = "arity", ieDom = Hoare::iRange (0, 10))]
+        match Hoare::verifyTriple (generalDomain, impl, post)
+            HoareRefuted _ witness =>
+                expect (Hoare::showState witness, "arity=3")
+                // Independent operational-semantics cross-check:
+                finalSt = Hoare::exec (witness, impl)
+                expect (Hoare::evalB (finalSt, post), false)
+            HoareProved _ => expect ("proved_overfit", "refuted_overfit")
+
+    runSeqComposition () =
+        // {0 <= a <= 5} t := a + 2; r := t - 1 {1 <= r && r <= 6}
+        pre = [IEnvEntry(ieVar = "a", ieDom = Hoare::iRange (0, 5))]
+        stmt = HSeq (HAssign "t" (AAdd (AVar "a") (ALit 2))) (HAssign "r" (ASub (AVar "t") (ALit 1)))
+        post = BAnd (BLe (ALit 1) (AVar "r")) (BLe (AVar "r") (ALit 6))
+        match Hoare::verifyTriple (pre, stmt, post)
+            HoareProved _ => expect (true, true)
+            HoareRefuted _ _ => expect ("refuted", "proved")
+
+    isBot iv = match iv
+        IBot => true
+        IRange _ _ => false
+
+    rangeBounds iv = match iv
+        IBot => "bot"
+        IRange lo hi => "${lo}..${hi}"

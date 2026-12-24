@@ -25,6 +25,7 @@ module Extract
         "rust" => extractRust (path, source, cfg)
         "osprey" => extractOsprey (path, source, cfg)
         "python" => extractPython (path, source, cfg)
+        "fsharp" => extractFSharp (path, source, cfg)
         _ => extractBraceLang (path, lang, source, cfg)
 
     makeUnit (path, symbol, isInlineTest, lang, startLine, endLine, source, cfg) =
@@ -409,24 +410,53 @@ module Extract
                     walkPython (path, allLines, total, cfg, satAdd (endIdx, 1), listAppend (acc, unit))
                 false => walkPython (path, allLines, total, cfg, satAdd (idx, 1), acc)
 
-    // --- Dart / TypeScript / JavaScript / C brace-language extractor ---
-
-    extractBraceLang (path, lang, source, cfg) =
+    // --- F# (.fs / .fsx) indentation extractor ---
+    extractFSharp (path, source, cfg) =
         allLines = lines source
-        total = listLength allLines
-        walkBraceLang (path, lang, allLines, total, cfg, 0, [])
+        walkFSharp (path, allLines, listLength allLines, cfg, 0, false, [])
 
-    walkBraceLang (path, lang, allLines, total, cfg, idx, acc) = match idx >= total
+    walkFSharp (path, allLines, total, cfg, idx, pendingTest, acc) = match idx >= total
         true => acc
         false =>
             line = listGet (allLines, idx) ?: ""
             trimmed = trim line
+            match contains (trimmed, "[<Fact") || contains (trimmed, "[<Test") || contains (trimmed, "[<Theory")
+                true => walkFSharp (path, allLines, total, cfg, satAdd (idx, 1), true, acc)
+                false => match startsWith (trimmed, "let ") && contains (trimmed, "=")
+                    true =>
+                        name = readSymbolToken (stripFSharpMods (trim (drop (trimmed, 4))))
+                        match isEmpty name
+                            true => walkFSharp (path, allLines, total, cfg, satAdd (idx, 1), false, acc)
+                            false =>
+                                endIdx = findIndentEnd (allLines, satAdd (idx, 1), total, countIndent line, idx)
+                                unit = makeUnit (path, name, pendingTest, "fsharp", satAdd (idx, 1), satAdd (endIdx, 1), sliceLines (allLines, idx, endIdx), cfg)
+                                walkFSharp (path, allLines, total, cfg, satAdd (endIdx, 1), false, listAppend (acc, unit))
+                    false => walkFSharp (path, allLines, total, cfg, satAdd (idx, 1), pendingTest, acc)
+
+    stripFSharpMods s =
+        a = match startsWith (s, "rec ")
+            true => trim (drop (s, 4))
+            false => s
+        b = match startsWith (a, "private ")
+            true => trim (drop (a, 8))
+            false => a
+        match startsWith (b, "inline ")
+            true => trim (drop (b, 7))
+            false => b
+
+    // --- Brace-language extractor (C, C++, C#, Dart, Go, JS/TS/TSX, PHP, Java, Swift, Kotlin) ---
+    extractBraceLang (path, lang, source, cfg) =
+        allLines = lines source
+        walkBraceLang (path, lang, allLines, listLength allLines, cfg, 0, [])
+
+    walkBraceLang (path, lang, allLines, total, cfg, idx, acc) = match idx >= total
+        true => acc
+        false =>
+            trimmed = trim (listGet (allLines, idx) ?: "")
             match startsWith (trimmed, "test(") || startsWith (trimmed, "it(")
                 true =>
-                    name = extractTestLabel (trimmed, satAdd (idx, 1))
                     endIdx = findBraceEnd (allLines, idx, total)
-                    body = sliceLines (allLines, idx, endIdx)
-                    unit = makeUnit (path, name, true, lang, satAdd (idx, 1), satAdd (endIdx, 1), body, cfg)
+                    unit = makeUnit (path, extractTestLabel (trimmed, satAdd (idx, 1)), true, lang, satAdd (idx, 1), satAdd (endIdx, 1), sliceLines (allLines, idx, endIdx), cfg)
                     walkBraceLang (path, lang, allLines, total, cfg, satAdd (endIdx, 1), listAppend (acc, unit))
                 false =>
                     name = parseBraceFnName trimmed
@@ -434,23 +464,27 @@ module Extract
                         true => walkBraceLang (path, lang, allLines, total, cfg, satAdd (idx, 1), acc)
                         false =>
                             endIdx = findBraceEnd (allLines, idx, total)
-                            body = sliceLines (allLines, idx, endIdx)
-                            unit = makeUnit (path, name, false, lang, satAdd (idx, 1), satAdd (endIdx, 1), body, cfg)
+                            unit = makeUnit (path, name, false, lang, satAdd (idx, 1), satAdd (endIdx, 1), sliceLines (allLines, idx, endIdx), cfg)
                             walkBraceLang (path, lang, allLines, total, cfg, satAdd (endIdx, 1), listAppend (acc, unit))
 
     parseBraceFnName trimmed =
         match startsWith (trimmed, "//") || startsWith (trimmed, "*") || startsWith (trimmed, "if ") || startsWith (trimmed, "if(") || startsWith (trimmed, "for ") || startsWith (trimmed, "for(") || startsWith (trimmed, "while ") || startsWith (trimmed, "switch ") || startsWith (trimmed, "catch ") || startsWith (trimmed, "return ") || !contains (trimmed, "(") || !contains (trimmed, "{")
             true => ""
-            false => match indexOf (trimmed, "(")
-                Success lparen =>
-                    before = trim (take (trimmed, lparen))
-                    lastWord before
-                Error _ => ""
+            false => match contains (trimmed, "=>") && contains (trimmed, "=")
+                true => match indexOf (trimmed, "=")
+                    Success eqPos => lastWord (trim (take (trimmed, eqPos)))
+                    Error _ => ""
+                false => match indexOf (trimmed, "(")
+                    Success lparen => lastWord (trim (take (trimmed, lparen)))
+                    Error _ => ""
 
     lastWord text =
-        parts = words text
-        cand = foldList (parts, "", \(_, w) => w)
-        clean = readSymbolToken cand
+        cand = foldList (words text, "", \(_, w) => w)
+        clean = readSymbolToken (stripPtrPrefix cand)
         match clean == "if" || clean == "for" || clean == "while" || clean == "switch" || clean == "catch" || clean == "else" || clean == "match"
             true => ""
             false => clean
+
+    stripPtrPrefix s = match startsWith (s, "*") || startsWith (s, "&")
+        true => stripPtrPrefix (drop (s, 1))
+        false => s

@@ -1,0 +1,218 @@
+// Spec-driven formal-contract & Cartesian input-permutation test suite for
+// Overwatch's Lean-generated `ScoreMath` ([MATH-CODE]) and `@osprey/bounded`
+// statically checked contracts (`VerifiedBounds`).
+
+namespace overwatch_tests
+
+import overwatch::ScoreMath
+import overwatch::VerifiedBounds
+import overwatch::KernelCheck
+import overwatch::AstExtract
+import overwatch::Classify
+import overwatch::Types
+import proof::Overfit
+
+module Permutations
+    checkClampMono (x, y) = match x <= y
+        true => expect (ScoreMath::clamp01 x <= ScoreMath::clamp01 y, true)
+        false => expect (true, true)
+
+    checkCombSimMono (s1, s2) = match s1 <= s2
+        true => expect (ScoreMath::combinedScore (s1, 0.4, 0.35) <= ScoreMath::combinedScore (s2, 0.4, 0.35), true)
+        false => expect (true, true)
+
+    checkCombLitMono (l1, l2) = match l1 <= l2
+        true => expect (ScoreMath::combinedScore (0.5, l1, 0.35) <= ScoreMath::combinedScore (0.5, l2, 0.35), true)
+        false => expect (true, true)
+
+    checkPairMono (isLoc, surf, asym, s1, s2) = match s1 <= s2
+        true => expect (ScoreMath::pairScore (isLoc, s1, 0.4, 0.35, surf, asym) <= ScoreMath::pairScore (isLoc, s2, 0.4, 0.35, surf, asym), true)
+        false => expect (true, true)
+
+    checkEarlyStop (s, rev, hi) =
+        b = ScoreMath::bandCode (s, rev, hi)
+        expect (b >= 0 && b <= 2, true)
+        match ScoreMath::shouldEarlyStop (s, rev)
+            true => expect (b == 0, true)
+            false => expect (b >= 1, true)
+
+    checkBandMono (s1, s2) = match s1 <= s2
+        true =>
+            expect (ScoreMath::bandCode (s1, 0.42, 0.52) <= ScoreMath::bandCode (s2, 0.42, 0.52), true)
+            expect (ScoreMath::bandCode (s1, 0.7, 0.3) <= ScoreMath::bandCode (s2, 0.7, 0.3), true)
+        false => expect (true, true)
+
+    export runClampPermutations () =
+        xs = [-1000000.0, -10.5, -1.0, -0.0001, -0.0, 0.0, 0.0001, 0.25, 0.42, 0.52, 0.75, 0.9999, 1.0, 1.0001, 10.5, 1000000.0]
+        forEachList (xs, \x =>
+            c = ScoreMath::clamp01 x
+            expect (c >= 0.0 && c <= 1.0, true)
+            expect (ScoreMath::clamp01 c == c, true))
+        forEachList (xs, \x => forEachList (xs, \y => checkClampMono (x, y)))
+
+    export runCombinedPermutations () =
+        sims = [-0.5, 0.0, 0.2, 0.5, 0.8, 1.0, 1.5]
+        lits = [-0.2, 0.0, 0.4, 0.85, 1.2]
+        alphas = [-0.1, 0.0, 0.35, 0.7, 1.0, 1.4]
+        forEachList (sims, \s =>
+            forEachList (lits, \l =>
+                forEachList (alphas, \a =>
+                    r = ScoreMath::combinedScore (s, l, a)
+                    expect (r >= 0.0 && r <= 1.0, true))))
+        forEachList (sims, \s =>
+            forEachList (lits, \l =>
+                expect (ScoreMath::combinedScore (s, l, 0.0) == ScoreMath::clamp01 s, true)
+                expect (ScoreMath::combinedScore (s, l, 1.0) == ScoreMath::clamp01 l, true)))
+        forEachList (sims, \s1 => forEachList (sims, \s2 => checkCombSimMono (s1, s2)))
+        forEachList (lits, \l1 => forEachList (lits, \l2 => checkCombLitMono (l1, l2)))
+
+    export runPairScorePermutations () =
+        bools = [false, true]
+        sims = [-0.3, 0.0, 0.25, 0.55, 0.9, 1.3]
+        lits = [0.0, 0.3, 0.85, 1.0, 1.5]
+        forEachList (bools, \isLoc =>
+            forEachList (bools, \surf =>
+                forEachList (bools, \asym =>
+                    forEachList (sims, \s =>
+                        forEachList (lits, \l =>
+                            r = ScoreMath::pairScore (isLoc, s, l, 0.35, surf, asym)
+                            expect (r >= 0.0 && r <= 1.0, true))))))
+        forEachList (bools, \isLoc =>
+            forEachList (bools, \surf =>
+                forEachList (bools, \asym =>
+                    forEachList (sims, \s1 =>
+                        forEachList (sims, \s2 => checkPairMono (isLoc, surf, asym, s1, s2))))))
+
+    export runBandAndEarlyStopPermutations () =
+        scores = [-0.2, 0.0, 0.419, 0.42, 0.421, 0.519, 0.52, 0.521, 0.85, 1.0, 1.2]
+        revs = [-0.1, 0.0, 0.3, 0.42, 0.6, 1.0]
+        his = [-0.1, 0.2, 0.42, 0.52, 0.8, 1.2]
+        forEachList (revs, \rev =>
+            forEachList (his, \hi =>
+                forEachList (scores, \s => checkEarlyStop (s, rev, hi))))
+        forEachList (scores, \s1 => forEachList (scores, \s2 => checkBandMono (s1, s2)))
+
+    export runUiAndBoundedPermutations () =
+        forEachList ([-5.0, -0.01, 0.0, 0.001, 0.42, 0.579, 0.9999, 1.0, 5.0], \x =>
+            p = ScoreMath::scorePermille x
+            expect (p >= 0 && p <= 1000, true))
+        expect (ScoreMath::scorePermille 0.0, 0)
+        expect (ScoreMath::scorePermille 0.579, 579)
+        expect (ScoreMath::scorePermille 1.0, 1000)
+        forEachList ([-100, 0, 269, 270, 332, 460, 461, 9999], \w =>
+            cw = ScoreMath::clampAsideWidth w
+            expect (cw >= 270 && cw <= 460, true)
+            expect (ScoreMath::clampAsideWidth cw, cw))
+        forEachList ([-10, 0, 1, 3, 4, 10, 15, 40, 200], \span =>
+            forEachList ([-5, 0, 3, 4, 10, 15, 25], \maxL =>
+                wl = ScoreMath::clampWindowLines (span, maxL)
+                cap = max (maxL, 4)
+                expect (wl >= 4 && wl <= cap, true)))
+        expect (VerifiedBounds::defaultTopK (), 5)
+        expect (VerifiedBounds::defaultAsideWidth (), 332)
+        expect (VerifiedBounds::defaultSnippetWindow (), 18)
+        expect (VerifiedBounds::defaultHighPercent (), 52)
+        expect (VerifiedBounds::defaultReviewPercent (), 42)
+        expect (VerifiedBounds::permilleToPercent 0, 0)
+        expect (VerifiedBounds::permilleToPercent 579, 57)
+        expect (VerifiedBounds::permilleToPercent 1000, 100)
+        expect (VerifiedBounds::verifiedBand 0, 0)
+        expect (VerifiedBounds::verifiedBand 1, 1)
+        expect (VerifiedBounds::verifiedBand 2, 2)
+
+    isSuccessRes r = match r
+        Success _ => true
+        Error _ => false
+
+    isErrorRes r = match r
+        Error _ => true
+        Success _ => false
+
+    export runProofKernelOverfitTests () =
+        // 1. Substring fake-parser overfit (`missing_plan`) -> Prolog derives loose_literal + kernel REFUTES!
+        k1 = KernelCheck::auditCandidate (["\n# tests="], false, false, false)
+        expect (k1.status, "refuted")
+        expect (k1.witnessChecked, true)
+        expect (k1.partitionVerified, true)
+        expect (k1.witnessesRefuted >= 2, true)
+        expect (contains (k1.logicTrace, "loose_literal"), true)
+        expect (contains (k1.reason, "Osprey Proof Kernel REFUTED generalization"), true)
+        // 2. Surface lexical heuristic (`is_construction`) -> Prolog derives surface_heuristic + kernel REFUTES!
+        k2 = KernelCheck::auditCandidate ([], false, true, false)
+        expect (k2.status, "refuted")
+        expect (k2.witnessChecked, true)
+        expect (contains (k2.logicTrace, "surface_heuristic"), true)
+        expect (contains (k2.reason, "_PrivateTap"), true)
+        // 3. Asymmetric branch (`reduce_lambda_inner`) -> Prolog derives asymmetric_branch + kernel REFUTES!
+        k3 = KernelCheck::auditCandidate ([], false, false, true)
+        expect (k3.status, "refuted")
+        expect (k3.witnessChecked, true)
+        expect (contains (k3.logicTrace, "asymmetric_branch"), true)
+        expect (contains (k3.reason, "unguarded_else_branch"), true)
+        // 4. Clean general implementation -> kernel CERTIFIES `general_certificate`!
+        k4 = KernelCheck::auditCandidate ([], false, false, false)
+        expect (k4.status, "certified")
+        expect (k4.witnessChecked, true)
+        expect (k4.partitionVerified, true)
+        // 5. Hardcoded multi-literal lookup table -> Prolog derives lookup_table + kernel REFUTES with >=3 witnesses!
+        k5 = KernelCheck::auditCandidate (["alice", "bob"], false, false, false)
+        expect (k5.status, "refuted")
+        expect (k5.fixturesAgreed, 2)
+        expect (k5.witnessesRefuted >= 3, true)
+        expect (contains (k5.logicTrace, "lookup_table"), true)
+        // 6. Fixed-arity hack -> Prolog derives fixed_arity + kernel REFUTES on 3_arg_tuple!
+        k6 = KernelCheck::auditCandidate ([], true, false, false)
+        expect (k6.status, "refuted")
+        expect (k6.witness, "3_arg_tuple")
+        expect (k6.witnessesRefuted >= 2, true)
+        expect (contains (k6.logicTrace, "fixed_arity"), true)
+
+    export runProofKernelAdversarialRejections () =
+        env = Overfit::theoryEnv () ?: proof::Environment::empty ()
+        // Direct kernel reflection checks: forged witnesses MUST be mechanically REJECTED!
+        implSub = Overfit::unaryStrPred ("String.contains", "# tests=")
+        specEnd = Overfit::unaryStrPred ("String.endsWith", "# tests=")
+        fx = Overfit::strLit "ok 1\n# tests=" ?: proof::Const "String" []
+        goodWitness = Overfit::strLit "ok 1\n# tests=\nspoof" ?: proof::Const "String" []
+        // Genuine counterexample is ACCEPTED by kernel
+        expect (isSuccessRes (Overfit::verifyWitness (env, implSub, specEnd, [fx], goodWitness, "spoof")), true)
+        // Forged witness that ends with `# tests=` (where impl == spec == true) MUST BE REJECTED!
+        expect (isErrorRes (Overfit::verifyWitness (env, implSub, specEnd, [fx], fx, "forged_same")), true)
+        // Attacking the FIXED general implementation (`impl == spec == endsWith`) with ANY witness MUST BE REJECTED!
+        expect (isErrorRes (Overfit::verifyWitness (env, specEnd, specEnd, [fx], goodWitness, "attack_fixed")), true)
+        // Empty fixture set MUST BE REJECTED!
+        expect (isErrorRes (Overfit::verifyWitness (env, implSub, specEnd, [], goodWitness, "no_fixtures")), true)
+        // Impl that disagrees on test fixture itself (`impl != spec` on test) is buggy, not overfitted -> MUST BE REJECTED!
+        alwaysFalse = Overfit::constStrPred false
+        expect (isErrorRes (Overfit::verifyWitness (env, alwaysFalse, specEnd, [fx], goodWitness, "fails_tests")), true)
+
+    export runPolyglotAstTests () =
+        cfg = Types::defaultConfig ()
+        // All 13 languages detected properly
+        expect (Classify::detectLanguage "src/app.ospml", "osprey")
+        expect (Classify::detectLanguage "src/lib.rs", "rust")
+        expect (Classify::detectLanguage "src/index.tsx", "typescript")
+        expect (Classify::detectLanguage "src/main.mjs", "javascript")
+        expect (Classify::detectLanguage "src/parser.py", "python")
+        expect (Classify::detectLanguage "lib/slot.dart", "dart")
+        expect (Classify::detectLanguage "pkg/server.go", "go")
+        expect (Classify::detectLanguage "src/engine.cpp", "cpp")
+        expect (Classify::detectLanguage "src/util.c", "c")
+        expect (Classify::detectLanguage "src/Program.cs", "csharp")
+        expect (Classify::detectLanguage "src/Main.java", "java")
+        expect (Classify::detectLanguage "Sources/App.swift", "swift")
+        expect (Classify::detectLanguage "src/App.kt", "kotlin")
+        // Polyglot test-path conventions
+        expect (Classify::isTestPath ("pkg/server_test.go", cfg.testGlobs), true)
+        expect (Classify::isTestPath ("src/ParserTest.java", cfg.testGlobs), true)
+        expect (Classify::isTestPath ("tests/RouterTests.cs", cfg.testGlobs), true)
+        expect (Classify::isTestPath ("Tests/AppTests.swift", cfg.testGlobs), true)
+        expect (Classify::isTestPath ("src/auth.spec.ts", cfg.testGlobs), true)
+        // Real Osprey --ast-json parser handles Namespace/Module/Function + Str AST literals!
+        sampleSrc = "namespace demo\nmodule M\n    export check s =\n        contains (s, \"MAGIC_AST_LIT\")\n        true\n        false\n"
+        sampleAst = "{\"program\":{\"statements\":[{\"kind\":\"Namespace\",\"body\":[{\"kind\":\"Module\",\"path\":{\"segments\":[\"M\"]},\"body\":[{\"declaration\":{\"kind\":\"Function\",\"name\":\"check\",\"position\":{\"line\":3,\"column\":4},\"body\":{\"kind\":\"Str\",\"_0\":\"MAGIC_AST_LIT\"}}}]}]}]}}"
+        units = AstExtract::parseOspreyAstJson ("src/demo.ospml", sampleSrc, sampleAst, cfg)
+        expect (listLength units, 1)
+        u0 = listGet (units, 0) ?: Types::CodeUnit(id = "", path = "", symbol = "", kind = Types::Code, language = "", contentHash = "", startLine = 0, endLine = 0, source = "", literals = [])
+        expect (u0.symbol, "M::check")
+        expect (listLength u0.literals, 1)

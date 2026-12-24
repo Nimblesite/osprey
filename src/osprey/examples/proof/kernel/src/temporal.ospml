@@ -1,0 +1,177 @@
+namespace proof
+
+(** CTL / TLA+ Finite-State Kripke Model Checker & Counterexample Trace Synthesizer
+    (`proof::Temporal`, [PROOF-KERNEL-TEMPORAL]).
+    Draws on:
+    - Clarke, Emerson & Sistla (ACM TOPLAS 1986) — automatic CTL verification over
+      finite Kripke structures via Tarski-Knaster least/greatest fixpoints,
+    - Leslie Lamport (ACM TOPLAS 1994) — TLA+ safety (`AG P` / `[]P`) & liveness (`AF Q`),
+    - Gerard Holzmann (IEEE TSE 1997, SPIN) — shortest BFS counterexample trace extraction. *)
+
+(** State in a finite Kripke transition system with atomic propositions and outgoing transitions. *)
+type KState =
+    ksId : string
+    ksProps : List<string>
+    ksNext : List<string>
+
+(** Finite Kripke structure defined by initial state IDs and state transition graph. *)
+type Kripke =
+    krInitial : List<string>
+    krStates : List<KState>
+
+(** Computation Tree Logic (CTL) temporal formula language. *)
+type Ctl = CTrue | CFalse | CAtom string | CNot Ctl | CAnd Ctl Ctl | COr Ctl Ctl | CImplies Ctl Ctl | CEX Ctl | CAX Ctl | CEF Ctl | CAF Ctl | CEG Ctl | CAG Ctl | CEU Ctl Ctl
+
+(** Model-checking verdict: either proved for all initial states or violated with a witness trace. *)
+type ModelCheckResult = McHolds string | McViolated string (List<string>)
+
+type TraceNode =
+    tnState : string
+    tnPath : List<string>
+
+(** Reusable CTL Tarski-Knaster fixpoint model checker and BFS counterexample trace finder. *)
+module Temporal
+    (** Compute the exact set of state IDs in `kr` satisfying CTL formula `phi`. *)
+    export satStates (kr, phi) =
+        allIds = mapList (kr.krStates, \s => s.ksId)
+        evalCtl (kr, allIds, phi)
+
+    evalCtl (kr : Kripke, allIds : List<string>, phi : Ctl) = match phi
+        CTrue => allIds
+        CFalse => []
+        CAtom p => filterList (allIds, \id => stateHasProp (kr, id, p))
+        CNot a => setDiff (allIds, evalCtl (kr, allIds, a))
+        CAnd a b => setIntersect (evalCtl (kr, allIds, a), evalCtl (kr, allIds, b))
+        COr a b => setUnion (evalCtl (kr, allIds, a), evalCtl (kr, allIds, b))
+        CImplies a b => setUnion (setDiff (allIds, evalCtl (kr, allIds, a)), evalCtl (kr, allIds, b))
+        CEX a => preExist (kr, evalCtl (kr, allIds, a))
+        CAX a => preAll (kr, evalCtl (kr, allIds, a))
+        CEF a => lfpReach (kr, evalCtl (kr, allIds, a), allIds, listLength allIds)
+        CAF a => lfpInevitable (kr, evalCtl (kr, allIds, a), listLength allIds)
+        CEG a => gfpExist (kr, evalCtl (kr, allIds, a), listLength allIds)
+        CAG a => gfpAll (kr, evalCtl (kr, allIds, a), listLength allIds)
+        CEU a b => lfpUntil (kr, evalCtl (kr, allIds, a), evalCtl (kr, allIds, b), listLength allIds)
+
+    (** Check whether CTL formula `phi` holds at EVERY initial state of `kr`. *)
+    export check (kr, phi) =
+        sat = satStates (kr, phi)
+        badInit = filterList (kr.krInitial, \id => !inSet (sat, id))
+        match badInit
+            [] => McHolds "CTL formula holds on all ${listLength kr.krInitial} initial state(s)"
+            [firstBad, ..._] => McViolated "CTL formula violated at initial state `${firstBad}`" [firstBad]
+
+    (** Check TLA+/CTL safety invariant `AG(invariant)` and synthesize the shortest BFS
+        execution trace from an initial state to a violating state if safety fails. *)
+    export checkSafety (kr, invariant) =
+        satAG = satStates (kr, CAG invariant)
+        badInit = filterList (kr.krInitial, \id => !inSet (satAG, id))
+        match badInit
+            [] => McHolds "AG safety invariant holds across all reachable states (${listLength kr.krStates} states)"
+            _ =>
+                satInv = satStates (kr, invariant)
+                queue = mapList (kr.krInitial, \id => TraceNode(tnState = id, tnPath = [id]))
+                trace = bfsViolation (kr, satInv, queue, [], satAdd (listLength kr.krStates) 4)
+                McViolated "AG safety violated along trace: ${join (trace, " -> ")}" trace
+
+    // --- Tarski-Knaster Pre-Image Operators & Fixpoint Loops ---
+
+    preExist (kr, target) =
+        matching = filterList (kr.krStates, \s => anyInSet (s.ksNext, target))
+        mapList (matching, \s => s.ksId)
+
+    preAll (kr, target) =
+        matching = filterList (kr.krStates, \s => listLength s.ksNext > 0 && allInSet (s.ksNext, target))
+        mapList (matching, \s => s.ksId)
+
+    preAllSafe (kr, target) =
+        matching = filterList (kr.krStates, \s => allInSet (s.ksNext, target))
+        mapList (matching, \s => s.ksId)
+
+    lfpReach (kr, cur, guard, fuel) = match fuel <= 0
+        true => cur
+        false =>
+            next = setUnion (cur, setIntersect (guard, preExist (kr, cur)))
+            match listLength next == listLength cur
+                true => cur
+                false => lfpReach (kr, next, guard, satSub fuel 1)
+
+    lfpUntil (kr, pSet, qSet, fuel) =
+        lfpReach (kr, qSet, pSet, fuel)
+
+    lfpInevitable (kr, cur, fuel) = match fuel <= 0
+        true => cur
+        false =>
+            next = setUnion (cur, preAll (kr, cur))
+            match listLength next == listLength cur
+                true => cur
+                false => lfpInevitable (kr, next, satSub fuel 1)
+
+    gfpExist (kr, cur, fuel) = match fuel <= 0
+        true => cur
+        false =>
+            next = setIntersect (cur, preExist (kr, cur))
+            match listLength next == listLength cur
+                true => cur
+                false => gfpExist (kr, next, satSub fuel 1)
+
+    gfpAll (kr, cur, fuel) = match fuel <= 0
+        true => cur
+        false =>
+            next = setIntersect (cur, preAllSafe (kr, cur))
+            match listLength next == listLength cur
+                true => cur
+                false => gfpAll (kr, next, satSub fuel 1)
+
+    // --- Shortest Counterexample Trace Extraction (SPIN-style BFS) ---
+
+    bfsViolation (kr, satInv, queue, visited, fuel) = match fuel <= 0
+        true => []
+        false => match queue
+            [] => []
+            [node, ...rest] => match !inSet (satInv, node.tnState)
+                true => node.tnPath
+                false => match inSet (visited, node.tnState)
+                    true => bfsViolation (kr, satInv, rest, visited, fuel)
+                    false =>
+                        nextVisited = listAppend (visited, node.tnState)
+                        succs = stateSuccs (kr, node.tnState)
+                        children = mapList (succs, \nxt => TraceNode(tnState = nxt, tnPath = listAppend (node.tnPath, nxt)))
+                        bfsViolation (kr, satInv, listConcat rest children, nextVisited, satSub fuel 1)
+
+    // --- Kripke & Set Helpers ---
+
+    stateHasProp (kr, stateId, prop) = match findState (kr.krStates, stateId)
+        Error _ => false
+        Success st => inSet (st.ksProps, prop)
+
+    stateSuccs (kr, stateId) = match findState (kr.krStates, stateId)
+        Error _ => []
+        Success st => st.ksNext
+
+    findState (states, stateId) = match states
+        [] => Error(message = "missing state")
+        [s, ...rest] => match s.ksId == stateId
+            true => Success(value = s)
+            false => findState (rest, stateId)
+
+    inSet (items, target) =
+        foldList (items, false, \(hit, x) => hit || x == target)
+
+    anyInSet (items, targetSet) =
+        foldList (items, false, \(hit, x) => hit || inSet (targetSet, x))
+
+    allInSet (items, targetSet) =
+        foldList (items, true, \(ok, x) => ok && inSet (targetSet, x))
+
+    setUnion (a, b) =
+        foldList (b, a, appendIfAbsent)
+
+    appendIfAbsent (acc, item) = match inSet (acc, item)
+        true => acc
+        false => listAppend (acc, item)
+
+    setIntersect (a, b) =
+        filterList (a, \x => inSet (b, x))
+
+    setDiff (a, b) =
+        filterList (a, \x => !inSet (b, x))

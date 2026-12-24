@@ -1,0 +1,484 @@
+// Pure state model, Overwatch JSON report decoder, plain-English human summaries,
+// source snippet windowing, and technical AI context brief generator.
+
+namespace overwatch_ui
+
+import ui::Lists
+
+type NeighborItem =
+    testId : string
+    testPath : string
+    testSymbol : string
+    testStartLine : int
+    testEndLine : int
+    cosine : float
+    literalOverlap : float
+    score : float
+    sharedLiterals : List<string>
+
+type FindingItem =
+    id : string
+    severity : string
+    path : string
+    symbol : string
+    language : string
+    startLine : int
+    endLine : int
+    topScore : float
+    topCosine : float
+    topLiteralOverlap : float
+    hypothesis : string
+    verdictKind : string
+    verdictReason : string
+    detectedBy : string
+    kernelStatus : string
+    kernelWitness : string
+    kernelFixtures : int
+    neighbors : List<NeighborItem>
+
+type ReportStats =
+    filesScanned : int
+    filesReparsed : int
+    codeUnits : int
+    testUnits : int
+    added : int
+    updated : int
+    evicted : int
+    unchanged : int
+    salsaRevision : int
+    salsaEarlyCutoffs : int
+    salsaMemoHits : int
+    freshJudgeCalls : int
+    cachedJudgeCalls : int
+
+type ReportData =
+    root : string
+    analysisMode : string
+    embeddingProvider : string
+    embeddingModel : string
+    stats : ReportStats
+    findings : List<FindingItem>
+
+type ModelSettings =
+    analysisMode : string
+    provider : string
+    model : string
+    embeddingUrl : string
+    apiKeyEnv : string
+    highThreshold : string
+    reviewThreshold : string
+    judgeMode : string
+
+type SnippetState =
+    snippetFindingId : string
+    codePath : string
+    codeExcerpt : string
+    testPath : string
+    testExcerpt : string
+
+type UiState =
+    platform : string
+    workspaceRoot : string
+    overwatchBin : string
+    reportFile : string
+    darkMode : bool
+    stage : string
+    statusMessage : string
+    errorMessage : string
+    filter : string
+    selectedId : string
+    modelDrawerOpen : bool
+    asideWidth : int
+    scanCounter : int
+    scanTicket : string
+    snippetTicket : string
+    watchTicket : string
+
+type Store =
+    ui : UiState
+    settings : ModelSettings
+    report : ReportData
+    snippets : SnippetState
+
+type Action =
+    Rescan
+    ChooseWorkspace
+    ToggleTheme
+    OpenModelDrawer
+    CloseModelDrawer
+    ApplyModelSettings
+    SetAnalysisMode
+        modeKey : string
+    SetFilter
+        filterKey : string
+    SelectFinding
+    PickProvider
+    SetModelInput
+    SetUrlInput
+    SetKeyEnvInput
+    SetHighInput
+    SetReviewInput
+    PickJudgeMode
+    PresetModel
+        presetProvider : string
+        presetModel : string
+    OpenCodeLocation
+    OpenTestLocation
+    CopyAiBrief
+    RunJudge
+    ResizeAside
+    DismissNotice
+
+module Models
+    export emptyStats () =
+        ReportStats(filesScanned = 0, filesReparsed = 0, codeUnits = 0, testUnits = 0, added = 0, updated = 0, evicted = 0, unchanged = 0, salsaRevision = 0, salsaEarlyCutoffs = 0, salsaMemoHits = 0, freshJudgeCalls = 0, cachedJudgeCalls = 0)
+
+    export emptyReport () =
+        ReportData(root = "", analysisMode = "both", embeddingProvider = "local", embeddingModel = "local-hash-v1", stats = emptyStats (), findings = [])
+
+    export defaultSettings () =
+        ModelSettings(analysisMode = "both", provider = "local", model = "local-hash-v1", embeddingUrl = "", apiKeyEnv = "", highThreshold = "0.52", reviewThreshold = "0.42", judgeMode = "off")
+
+    export emptySnippets () =
+        SnippetState(snippetFindingId = "", codePath = "", codeExcerpt = "", testPath = "", testExcerpt = "")
+
+    export emptyStore () =
+        Store(
+        ui = UiState(platform = "linux", workspaceRoot = "", overwatchBin = "", reportFile = "", darkMode = true, stage = "idle", statusMessage = "", errorMessage = "", filter = "all", selectedId = "", modelDrawerOpen = false, asideWidth = 310, scanCounter = 0, scanTicket = "", snippetTicket = "", watchTicket = ""),
+        settings = defaultSettings (),
+        report = emptyReport (),
+        snippets = emptySnippets ())
+
+    export defaultModelForProvider prov = match prov
+        "openai-compat" => "text-embedding-3-small"
+        "ollama" => "nomic-embed-text"
+        "gemini" => "text-embedding-004"
+        _ => "local-hash-v1"
+
+    export workspaceLabel path =
+        parts = split (path, "/") ?: []
+        nonEmpty = filterList (parts, \s => !isEmpty s)
+        n = listLength nonEmpty
+        match n == 0
+            true => "Workspace"
+            false => listGet nonEmpty (satSub n 1) ?: "Workspace"
+
+    export joinPath (root, rel) = match isEmpty root
+        true => rel
+        false => match endsWith (root, "/")
+            true => "${root}${rel}"
+            false => "${root}/${rel}"
+
+    export filteredFindings (findings, filter) = match filter
+        "suspect" => filterList (findings, \f => f.severity == "Suspect" || f.severity == "Overfitted")
+        "review" => filterList (findings, \f => f.severity == "NeedsReview")
+        _ => findings
+
+    export countBySeverity (findings, target) =
+        listLength (filterList (findings, \f => f.severity == target))
+
+    export selectedFinding (findings, selectedId) =
+        match Lists::find (findings, \f => f.id == selectedId)
+            Success found => Success(value = found)
+            Error _ => listGet findings 0
+
+    export formatScore (x : float) =
+        scaled = floatToInt (x * 1000.0 + 0.5) ?: 0
+        whole = try (intDiv (scaled, 1000)) ?: 0
+        frac = satSub scaled (satMul whole 1000)
+        pad = match frac < 10
+            true => "00${frac}"
+            false => match frac < 100
+                true => "0${frac}"
+                false => "${frac}"
+        "${whole}.${pad}"
+
+    export scorePermille (x : float) =
+        overwatch::ScoreMath::scorePermille x
+
+    export clampAside (w : int) =
+        overwatch::ScoreMath::clampAsideWidth w
+
+    export formatPercent (x : float) =
+        pct = floatToInt (x * 100.0 + 0.5) ?: 0
+        "${pct}%"
+
+    export escapeLiteral s =
+        a = replace (s, "\\", "\\\\") ?: s
+        b = replace (a, "\n", "\\n") ?: a
+        c = replace (b, "\r", "\\r") ?: b
+        replace (c, "\t", "\\t") ?: c
+
+    export truncateText (s, maxLen) = match length s > maxLen
+        true => "${take (s, satSub maxLen 1)}…"
+        false => s
+
+    // --- Plain-English human copy (zero compiler/ML jargon) ---
+
+    export humanSeverity sev = match sev
+        "Overfitted" => "Placeholder"
+        "Suspect" => "Likely placeholder"
+        "NeedsReview" => "Worth checking"
+        _ => "Checked"
+
+    export humanDetectedBy det = match det
+        "both" => "Proof + Similarity"
+        "kernel" => "Proof Check"
+        "embeddings" => "Similarity"
+        _ => "Flagged"
+
+    export humanModeLabel mode = match mode
+        "kernel" => "Proof Only"
+        "embeddings" => "Similarity Only"
+        _ => "All Checks"
+
+    export humanDiagnosis (f : FindingItem) =
+        lits = match listGet f.neighbors 0
+            Success n => n.sharedLiterals
+            Error _ => []
+        firstLit = match listGet lits 0
+            Success s => "\"${escapeLiteral s}\""
+            Error _ => ""
+        match contains (f.hypothesis, "loose literal guard")
+            true => match isEmpty firstLit
+                true => "This function checks for a hardcoded string copied from its test instead of handling real inputs."
+                false => "This function checks for the exact test string ${firstLit} instead of handling general inputs."
+            false => match contains (f.hypothesis, "asymmetric unguarded branch")
+                true => "This function handles one narrow test case and leaves other valid cases unhandled."
+                false => match contains (f.hypothesis, "lexical/surface-shape")
+                    true => "This function guesses based on how a name is spelled instead of checking what it actually is."
+                    false => match contains (f.hypothesis, "hardcoded test fixture")
+                        true => "This function repeats test values directly inside production code."
+                        false => "This function closely mirrors its test and may break on inputs the test did not cover."
+
+    export humanProofDetail (f : FindingItem, mode) = match mode == "embeddings"
+        true => "Skipped (Similarity Only mode)"
+        false => match f.kernelStatus == "refuted"
+            true =>
+                noun = match f.kernelFixtures == 1
+                    true => "1 test case"
+                    false => "${f.kernelFixtures} test cases"
+                match isEmpty f.kernelWitness
+                    true => "Failed on an input outside the ${noun} it passes."
+                    false => "Passes ${noun}, but breaks on \"${escapeLiteral f.kernelWitness}\"."
+            false => "No counterexample found"
+
+    export humanSimilarityDetail (f : FindingItem, mode) = match mode == "kernel"
+        true => "Skipped (Proof Only mode)"
+        false =>
+            lits = match listGet f.neighbors 0
+                Success n => n.sharedLiterals
+                Error _ => []
+            litPart = match listGet lits 0
+                Success s => " · copies \"${escapeLiteral s}\" from test"
+                Error _ => ""
+            testPart = match listGet f.neighbors 0
+                Success n => " · closest to ${truncateText (n.testSymbol, 32)}"
+                Error _ => ""
+            "${formatPercent f.topScore} match${litPart}${testPart}"
+
+    // --- JSON report decoder (parses output of `overwatch scan --format json`) ---
+
+    export decodeReport text =
+        trimmed = trim text
+        docRes = jsonDecode trimmed
+        match docRes
+            Error msg => Error(message = "invalid Overwatch report JSON: ${msg}")
+            Success doc => Success(value = decodeReportDoc doc)
+
+    decodeReportDoc doc =
+        stNode = jsonField doc "stats" ?: JsonObject []
+        stats = ReportStats(
+        filesScanned = readInt (stNode, "filesScanned", 0),
+        filesReparsed = readInt (stNode, "filesReparsed", 0),
+        codeUnits = readInt (stNode, "codeUnits", 0),
+        testUnits = readInt (stNode, "testUnits", 0),
+        added = readInt (stNode, "added", 0),
+        updated = readInt (stNode, "updated", 0),
+        evicted = readInt (stNode, "evicted", 0),
+        unchanged = readInt (stNode, "unchanged", 0),
+        salsaRevision = readInt (stNode, "salsaRevision", 0),
+        salsaEarlyCutoffs = readInt (stNode, "salsaEarlyCutoffs", 0),
+        salsaMemoHits = readInt (stNode, "salsaMemoHits", 0),
+        freshJudgeCalls = readInt (stNode, "freshJudgeCalls", 0),
+        cachedJudgeCalls = readInt (stNode, "cachedJudgeCalls", 0))
+        findingsNode = jsonField doc "findings" ?: JsonArray []
+        findings = match findingsNode
+            JsonArray items => mapList (items, decodeFinding)
+            _ => []
+        ReportData(
+        root = readStr (doc, "root", ""),
+        analysisMode = readStr (doc, "analysisMode", "both"),
+        embeddingProvider = readStr (doc, "embeddingProvider", "local"),
+        embeddingModel = readStr (doc, "embeddingModel", "local-hash-v1"),
+        stats = stats,
+        findings = findings)
+
+    decodeFinding node =
+        code = jsonField node "code" ?: JsonObject []
+        verdict = jsonField node "verdict" ?: JsonObject []
+        neighNode = jsonField node "neighbors" ?: JsonArray []
+        neighbors = match neighNode
+            JsonArray items => mapList (items, decodeNeighbor)
+            _ => []
+        FindingItem(
+        id = readStr (code, "id", ""),
+        severity = readStr (node, "severity", "NeedsReview"),
+        path = readStr (code, "path", ""),
+        symbol = readStr (code, "symbol", ""),
+        language = readStr (code, "language", ""),
+        startLine = readInt (code, "startLine", 1),
+        endLine = readInt (code, "endLine", 1),
+        topScore = readFloat (node, "topScore", 0.0),
+        topCosine = readFloat (node, "topCosine", 0.0),
+        topLiteralOverlap = readFloat (node, "topLiteralOverlap", 0.0),
+        hypothesis = readStr (node, "hypothesis", ""),
+        verdictKind = readStr (verdict, "kind", "unjudged"),
+        verdictReason = readStr (verdict, "reason", ""),
+        detectedBy = readStr (node, "detectedBy", "both"),
+        kernelStatus = readStr (node, "kernelStatus", "skipped"),
+        kernelWitness = readStr (node, "kernelWitness", ""),
+        kernelFixtures = readInt (node, "kernelFixtures", 0),
+        neighbors = neighbors)
+
+    decodeNeighbor node =
+        litNode = jsonField node "sharedLiterals" ?: JsonArray []
+        lits = match litNode
+            JsonArray items => mapList (items, \x => jsonText x ?: "")
+            _ => []
+        NeighborItem(
+        testId = readStr (node, "testId", ""),
+        testPath = readStr (node, "testPath", ""),
+        testSymbol = readStr (node, "testSymbol", ""),
+        testStartLine = readInt (node, "testStartLine", 1),
+        testEndLine = readInt (node, "testEndLine", 1),
+        cosine = readFloat (node, "cosine", 0.0),
+        literalOverlap = readFloat (node, "literalOverlap", 0.0),
+        score = readFloat (node, "score", 0.0),
+        sharedLiterals = lits)
+
+    readStr (obj, key, fallback) = jsonText (jsonField obj key ?: JsonNull) ?: fallback
+    readInt (obj, key, fallback) = jsonInt (jsonField obj key ?: JsonNull) ?: fallback
+
+    readFloat (obj, key, fallback) =
+        val = jsonField obj key ?: JsonNull
+        match val
+            JsonFloat x => x
+            JsonInt n => toFloat n
+            _ => fallback
+
+    // --- Extract compact dedented, line-numbered source excerpts ---
+
+    export decodeReadTextsFirst sliceJson =
+        docRes = jsonDecode sliceJson
+        match docRes
+            Error _ => Error(message = "invalid read-texts slice")
+            Success doc => readFirstFileText doc
+
+    readFirstFileText doc =
+        filesNode = jsonField doc "files" ?: JsonNull
+        match filesNode
+            JsonArray [first, ..._] => readFirstEntry first
+            _ => Error(message = "empty read-texts response")
+
+    readFirstEntry first =
+        err = readStr (first, "error", "")
+        match isEmpty err
+            true => Success(value = readStr (first, "text", ""))
+            false => Error(message = err)
+
+    export decodeSnippetFiles (sliceJson, finding : FindingItem) =
+        docRes = jsonDecode sliceJson
+        match docRes
+            Error _ => emptySnippets ()
+            Success doc => decodeSnippetDoc (doc, finding)
+
+    decodeSnippetDoc (doc, finding : FindingItem) =
+        filesNode = jsonField doc "files" ?: JsonNull
+        match filesNode
+            JsonArray items => buildSnippetsFromFiles (items, finding)
+            _ => emptySnippets ()
+
+    buildSnippetsFromFiles (items, finding : FindingItem) =
+        codeFile = listGet items 0 ?: JsonObject []
+        testFile = listGet items 1 ?: JsonObject []
+        codeRaw = readStr (codeFile, "text", "")
+        testRaw = readStr (testFile, "text", "")
+        bestTest = listGet finding.neighbors 0
+        testStart = match bestTest
+            Success n => n.testStartLine
+            Error _ => 1
+        testEnd = match bestTest
+            Success n => n.testEndLine
+            Error _ => 16
+        testPath = match bestTest
+            Success n => n.testPath
+            Error _ => ""
+        SnippetState(
+        snippetFindingId = finding.id,
+        codePath = finding.path,
+        codeExcerpt = sliceLines (codeRaw, finding.startLine, finding.endLine, 15),
+        testPath = testPath,
+        testExcerpt = sliceLines (testRaw, testStart, testEnd, 15))
+
+    export sliceLines (source, startLine, endLine, maxLines) = match isEmpty source
+        true => "(source preview unavailable)"
+        false =>
+            all = lines source
+            fromIdx = match startLine > 1
+                true => satSub startLine 1
+                false => 0
+            span = satAdd (satSub endLine startLine) 1
+            takeN = overwatch::ScoreMath::clampWindowLines (span, maxLines)
+            sliced = Lists::slice (all, fromIdx, satAdd fromIdx takeN)
+            indent = commonIndent (sliced, 999)
+            dedented = mapList (sliced, \ln => stripLeading (ln, indent))
+            numbered = formatNumbered (dedented, satAdd fromIdx 1, [])
+            join (numbered, "\n")
+
+    commonIndent (items, best) = match items
+        [] => match best == 999
+            true => 0
+            false => best
+        [head, ...tail] => match isEmpty (trim head)
+            true => commonIndent (tail, best)
+            false =>
+                sp = countLeadingSpaces (head, 0, length head)
+                next = match sp < best
+                    true => sp
+                    false => best
+                commonIndent (tail, next)
+
+    countLeadingSpaces (s, idx, n) = match idx >= n
+        true => idx
+        false => match take (drop (s, idx), 1) == " "
+            true => countLeadingSpaces (s, satAdd idx 1, n)
+            false => idx
+
+    stripLeading (s, n) = match n <= 0 || length s <= n
+        true => s
+        false => drop (s, n)
+
+    formatNumbered (items, lineNo, acc) = match items
+        [] => acc
+        [head, ...tail] =>
+            pad = match lineNo < 10
+                true => "  ${lineNo}"
+                false => match lineNo < 100
+                    true => " ${lineNo}"
+                    false => "${lineNo}"
+            clipped = match length head > 68
+                true => "${take (head, 66)}…"
+                false => head
+            formatNumbered (tail, satAdd lineNo 1, listAppend acc "${pad} │ ${clipped}")
+
+    // Technical AI context brief: preserves exact compiler/proof-kernel/scoring terms
+    // (such as "asymmetric unguarded branch", witness, cosine, and literal overlap) for coding agents.
+    export buildAiBrief (finding : FindingItem) =
+        best = match listGet finding.neighbors 0
+            Success n => "${n.testPath}::${n.testSymbol}:${n.testStartLine} (score=${formatScore n.score}, cosine=${formatScore n.cosine}, literalOverlap=${formatScore n.literalOverlap})"
+            Error _ => "(none)"
+        kernelLine = match finding.kernelStatus == "refuted"
+            true => "\nProof Kernel: REFUTED (witness=`${finding.kernelWitness}`, agreedFixtures=${finding.kernelFixtures})"
+            false => "\nProof Kernel: ${finding.kernelStatus}"
+        "Overwatch Overfit Candidate\nCode: ${finding.path}::${finding.symbol}:${finding.startLine}-${finding.endLine} (${finding.language})\nSeverity: ${finding.severity} (detectedBy=${finding.detectedBy}, composite=${formatScore finding.topScore}, cosine=${formatScore finding.topCosine}, literalOverlap=${formatScore finding.topLiteralOverlap})${kernelLine}\nMirrored Test: ${best}\nTechnical Diagnosis: ${finding.hypothesis}\nAction: Run anti-overfit adversarial input permutations to break this test-shaped shortcut, commit failing tests first, then implement a principled general fix."

@@ -1,0 +1,250 @@
+namespace proof
+
+(** Proof-Producing DPLL/CDCL SAT Solver + LCF Propositional Resolution Checker
+    (`proof::Sat`, [PROOF-KERNEL-SAT]).
+    Draws on:
+    - Davis, Logemann & Loveland (CACM 1962) — DPLL unit propagation & splitting,
+    - Robinson (JACM 1965) — propositional binary resolution refutation,
+    - Marques-Silva & Sakallah (IEEE TC 1999) — conflict-driven unit propagation,
+    - Heule, Hunt & Wetzler (FMCAD/JAR 2013) & Lean 4 `bv_decide` (2024) —
+      LCF proof-producing SAT where the solver is untrusted and every `SatModel`
+      or `SatUnsat` resolution refutation is independently verified by a tiny
+      sound checker (`verifyModel` / `verifyResolutionProof`). *)
+
+(** Propositional literal (`satNeg = false` means positive atom `satVar`). *)
+type SatLit =
+    satVar : string
+    satNeg : bool
+
+(** Truth assignment binding a propositional atom to a Boolean value. *)
+type SatAssign =
+    asgnVar : string
+    asgnVal : bool
+
+(** One Robinson binary resolution step deriving `resOut` from `resLeft` and `resRight` on `resPivot`. *)
+type ResStep =
+    resLeft : List<SatLit>
+    resRight : List<SatLit>
+    resPivot : string
+    resOut : List<SatLit>
+
+(** Result of solving a CNF formula: a verified model or a checkable resolution proof of UNSAT. *)
+type SatOutcome = SatModel (List<SatAssign>) | SatUnsat (List<ResStep>)
+
+// Internal clause carrying its simplified view plus the lifted original clause in the root CNF.
+type TrackedClause =
+    tcActive : List<SatLit>
+    tcOrigin : List<SatLit>
+
+type RefuteLift =
+    rlSteps : List<ResStep>
+    rlClause : List<SatLit>
+
+type BranchOutcome = BranchSat (List<SatAssign>) | BranchUnsat RefuteLift
+
+(** Reusable DPLL SAT solver with independent model and resolution-proof verification. *)
+module Sat
+    (** Construct a positive propositional literal. *)
+    export pos name = SatLit(satVar = name, satNeg = false)
+
+    (** Construct a negated propositional literal. *)
+    export neg name = SatLit(satVar = name, satNeg = true)
+
+    (** Return the logical negation of literal `lit`. *)
+    export negate lit = SatLit(satVar = lit.satVar, satNeg = !lit.satNeg)
+
+    (** True when two literals have the same variable and polarity. *)
+    export sameLit (a, b) = a.satVar == b.satVar && a.satNeg == b.satNeg
+
+    (** Format a literal as `x` or `!x`. *)
+    export showLit lit = match lit.satNeg
+        true => "!${lit.satVar}"
+        false => lit.satVar
+
+    (** Format a disjunction clause as `(a | !b)`. *)
+    export showClause clause =
+        parts = mapList (clause, showLit)
+        "(${join (parts, " | ")})"
+
+    (** Format a satisfying model as `x=true, y=false`. *)
+    export showModel model =
+        parts = mapList (model, \a => "${a.asgnVar}=${a.asgnVal}")
+        join (parts, ", ")
+
+    // --- 1. Tiny LCF Checkers (Zero Trust in the Solver!) ---
+
+    (** Independently verify that `model` satisfies every clause in `cnf`. *)
+    export verifyModel (cnf, model) =
+        foldList (cnf, true, \(ok, cl) => ok && clauseSat (cl, model))
+
+    clauseSat (clause, model) =
+        foldList (clause, false, \(hit, lit) => hit || evalLit (lit, model))
+
+    evalLit (lit, model) = match lookupAssign (model, lit.satVar)
+        Error _ => false
+        Success val => match lit.satNeg
+            true => !val
+            false => val
+
+    lookupAssign (model, name) = match model
+        [] => Error(message = "unassigned")
+        [a, ...rest] => match a.asgnVar == name
+            true => Success(value = a.asgnVal)
+            false => lookupAssign (rest, name)
+
+    (** Independently verify a Robinson resolution refutation proof `steps` against `cnf`.
+        Returns `true` iff every step resolves two already-known clauses on `resPivot`
+        (positive in one, negative in the other) and the empty clause `[]` is derived. *)
+    export verifyResolutionProof (cnf, steps) =
+        normCnf = mapList (cnf, dedupClause)
+        match hasEmptyClause normCnf
+            true => true
+            false => checkResSteps (normCnf, steps)
+
+    checkResSteps (known, steps) = match steps
+        [] => hasEmptyClause known
+        [st, ...rest] =>
+            left = dedupClause st.resLeft
+            right = dedupClause st.resRight
+            out = dedupClause st.resOut
+            match clauseInList (known, left) && clauseInList (known, right) && validResolution (left, right, st.resPivot, out)
+                true => checkResSteps (listAppend (known, out), rest)
+                false => false
+
+    validResolution (left, right, pivot, out) =
+        pPos = pos pivot
+        pNeg = neg pivot
+        dir1 = containsLit (left, pPos) && containsLit (right, pNeg) && sameClause (resolveOn (left, right, pivot), out)
+        dir2 = containsLit (left, pNeg) && containsLit (right, pPos) && sameClause (resolveOn (right, left, pivot), out)
+        dir1 || dir2
+
+    (** Compute the binary resolvent `(left \ {pivot}) U (right \ {!pivot})`. *)
+    export resolveOn (left, right, pivot) =
+        lRest = filterList (left, \l => l.satVar != pivot)
+        rRest = filterList (right, \l => l.satVar != pivot)
+        dedupClause (listConcat lRest rRest)
+
+    // --- 2. Proof-Producing DPLL Solver ---
+
+    (** Solve CNF formula `cnf` via DPLL + unit propagation, returning either a
+        verified `SatModel` or a lifted Robinson resolution refutation `SatUnsat`. *)
+    export solve cnf =
+        clean = filterList (mapList (cnf, dedupClause), \cl => !isTautology cl)
+        tracked = mapList (clean, \cl => TrackedClause(tcActive = cl, tcOrigin = cl))
+        match dpll (tracked, [])
+            BranchSat model => SatModel model
+            BranchUnsat lift => SatUnsat lift.rlSteps
+
+    isTautology clause =
+        foldList (clause, false, \(hit, lit) => hit || containsLit (clause, negate lit))
+
+    dpll (clauses, model) = match findEmptyTracked clauses
+        Success tc => BranchUnsat (RefuteLift(rlSteps = [], rlClause = tc.tcOrigin))
+        Error _ => match listLength clauses == 0
+            true => BranchSat model
+            false => match findUnitTracked clauses
+                Success unitTc => propagateUnit (clauses, model, unitTc)
+                Error _ => branchOnVar (clauses, model)
+
+    propagateUnit (clauses, model, unitTc) = match unitTc.tcActive
+        [u, ..._] =>
+            nextModel = setAssign (model, u.satVar, !u.satNeg)
+            step = applyUnitAll (clauses, unitTc, u, [], [])
+            match dpll (step.upClauses, nextModel)
+                BranchSat m => BranchSat m
+                BranchUnsat sub => BranchUnsat (RefuteLift(rlSteps = listConcat step.upSteps sub.rlSteps, rlClause = sub.rlClause))
+        [] => BranchUnsat (RefuteLift(rlSteps = [], rlClause = unitTc.tcOrigin))
+
+    type UnitPropOut =
+        upClauses : List<TrackedClause>
+        upSteps : List<ResStep>
+
+    applyUnitAll (clauses, unitTc, u, accCl, accSt) = match clauses
+        [] => UnitPropOut(upClauses = accCl, upSteps = accSt)
+        [tc, ...rest] => match containsLit (tc.tcActive, u)
+            true => applyUnitAll (rest, unitTc, u, accCl, accSt)
+            false => match containsLit (tc.tcActive, negate u)
+                true =>
+                    newAct = filterList (tc.tcActive, \l => !sameLit (l, negate u))
+                    newOrig = resolveOn (unitTc.tcOrigin, tc.tcOrigin, u.satVar)
+                    st = ResStep(resLeft = unitTc.tcOrigin, resRight = tc.tcOrigin, resPivot = u.satVar, resOut = newOrig)
+                    nextTc = TrackedClause(tcActive = newAct, tcOrigin = newOrig)
+                    applyUnitAll (rest, unitTc, u, listAppend (accCl, nextTc), listAppend (accSt, st))
+                false => applyUnitAll (rest, unitTc, u, listAppend (accCl, tc), accSt)
+
+    branchOnVar (clauses, model) = match pickVar clauses
+        Error _ => BranchSat model
+        Success v =>
+            posLit = pos v
+            negLit = neg v
+            trueClauses = restrictClauses (clauses, posLit)
+            match dpll (trueClauses, setAssign (model, v, true))
+                BranchSat m => BranchSat m
+                BranchUnsat liftT => match containsLit (liftT.rlClause, negLit)
+                    false => BranchUnsat liftT
+                    true =>
+                        falseClauses = restrictClauses (clauses, negLit)
+                        match dpll (falseClauses, setAssign (model, v, false))
+                            BranchSat m2 => BranchSat m2
+                            BranchUnsat liftF => match containsLit (liftF.rlClause, posLit)
+                                false => BranchUnsat liftF
+                                true =>
+                                    merged = resolveOn (liftF.rlClause, liftT.rlClause, v)
+                                    finalSt = ResStep(resLeft = liftF.rlClause, resRight = liftT.rlClause, resPivot = v, resOut = merged)
+                                    allSteps = listAppend (listConcat liftT.rlSteps liftF.rlSteps, finalSt)
+                                    BranchUnsat (RefuteLift(rlSteps = allSteps, rlClause = merged))
+
+    restrictClauses (clauses, trueLit) =
+        foldList (clauses, [], \(acc, tc) => restrictOne (acc, tc, trueLit))
+
+    restrictOne (acc, tc, trueLit) = match containsLit (tc.tcActive, trueLit)
+        true => acc
+        false =>
+            newAct = filterList (tc.tcActive, \l => !sameLit (l, negate trueLit))
+            listAppend (acc, TrackedClause(tcActive = newAct, tcOrigin = tc.tcOrigin))
+
+    // --- Clause & Set Helpers ---
+
+    findEmptyTracked clauses = match clauses
+        [] => Error(message = "none")
+        [tc, ...rest] => match listLength tc.tcActive == 0
+            true => Success(value = tc)
+            false => findEmptyTracked rest
+
+    findUnitTracked clauses = match clauses
+        [] => Error(message = "none")
+        [tc, ...rest] => match listLength tc.tcActive == 1
+            true => Success(value = tc)
+            false => findUnitTracked rest
+
+    pickVar clauses = match clauses
+        [] => Error(message = "none")
+        [tc, ...rest] => match tc.tcActive
+            [lit, ..._] => Success(value = lit.satVar)
+            [] => pickVar rest
+
+    setAssign (model, name, val) =
+        cleaned = filterList (model, \a => a.asgnVar != name)
+        listAppend (cleaned, SatAssign(asgnVar = name, asgnVal = val))
+
+    dedupClause clause =
+        foldList (clause, [], appendUniqueLit)
+
+    appendUniqueLit (acc, lit) = match containsLit (acc, lit)
+        true => acc
+        false => listAppend (acc, lit)
+
+    containsLit (clause, target) =
+        foldList (clause, false, \(hit, l) => hit || sameLit (l, target))
+
+    hasEmptyClause cnf =
+        foldList (cnf, false, \(hit, cl) => hit || listLength cl == 0)
+
+    clauseInList (cnf, target) =
+        foldList (cnf, false, \(hit, cl) => hit || sameClause (cl, target))
+
+    sameClause (a, b) =
+        listLength a == listLength b && subsetClause (a, b) && subsetClause (b, a)
+
+    subsetClause (a, b) =
+        foldList (a, true, \(ok, l) => ok && containsLit (b, l))

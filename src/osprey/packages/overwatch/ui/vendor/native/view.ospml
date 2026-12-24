@@ -1,0 +1,132 @@
+// Implements [NATIVE-SHM-VIEW]: native controls drawn without a wire format. `Views::render` walks
+// a `View` tree and writes each control once, as twelve machine words plus its text, into bridge
+// storage the host leases and reads in place: no JSON, no parse, no copy and no host call per
+// control. Every colour, size and space is decided here in Osprey; a host applies them and holds
+// no style of its own.
+namespace ui
+
+// Each control crosses through the runtime's typed `nativeViewRow`, `nativeViewExtend` and
+// `nativeAsk` builtins: -1 or nonzero refuses the view, and the host then refuses the frame.
+
+(** How one control looks: `ink` and `fill` are `0xRRGGBBAA` text and background colours (a zero fill draws none), `points` the text size, `inset` the padding, `gap` the space between children, `corner` the corner radius and `heft` the font weight from 100 to 900 ([NATIVE-SHM-VIEW]). Two fields carry a second meaning where their first cannot apply: on a control with no children of its own `gap` is its horizontal padding, so a capsule can stand wider than its words, and on a container that draws no text of its own — a column, an across, a scroll or a layer — `points` adds to its vertical padding, so a card can sit deeper than it stands. Both default to changing nothing. *)
+type Look =
+    ink : int
+    fill : int
+    points : float
+    inset : float
+    gap : float
+    corner : float
+    heft : int
+
+(** How one control sits and behaves: `wide` and `tall` fix its extent in points (zero keeps its natural one), `share` is its part of the free space beside its siblings, `traits` adds up `Views` flags, `edge` is a `0xRRGGBBAA` border (zero draws none) and `hint` a second text: a field's prompt, an option's or a tab's key, or the icon a label or a press is led by. *)
+type Fit =
+    wide : float
+    tall : float
+    share : float
+    traits : int
+    edge : int
+    hint : string
+
+(** A native control tree; `A` is the application's action union. A `Press` delivers its action when tapped and an `Typing` delivers it with the edited text ([NATIVE-SHM-VIEW]). *)
+type View A =
+    Column
+        columnLook : Look
+        columnItems : List<View<A>>
+    Across
+        acrossLook : Look
+        acrossItems : List<View<A>>
+    Wording
+        wordsLook : Look
+        wordsText : string
+    Phrase
+        phraseLook : Look
+        phraseText : string
+    Press
+        pressLook : Look
+        pressWords : string
+        pressAction : A
+    Typing
+        typingLook : Look
+        typingText : string
+        typingAction : A
+    Gap
+    Fitted
+        fit : Fit
+        fitted : View<A>
+    Scrolling
+        scrollLook : Look
+        scrollItems : List<View<A>>
+    Layered
+        layeredLook : Look
+        layeredItems : List<View<A>>
+    Switch
+        switchLook : Look
+        switchWords : string
+        switchOn : bool
+        switchAction : A
+    Choosing
+        choosingLook : Look
+        choosingWords : string
+        choosingOptions : List<View<A>>
+        choosingAction : A
+    Option
+        optionLook : Look
+        optionWords : string
+        optionKey : string
+        optionChosen : bool
+    Rule
+        ruleLook : Look
+    Picture
+        pictureLook : Look
+        pictureSource : string
+    Canvas
+        canvasLook : Look
+        canvasAction : A
+    Drawing
+        drawingLook : Look
+        drawingSketch : Sketch
+        drawingAction : A
+    Writing
+        writingLook : Look
+        writingText : string
+        writingAction : A
+    Menu
+        menuLook : Look
+        menuItems : List<View<A>>
+    Sheet
+        sheetLook : Look
+        sheetItems : List<View<A>>
+        sheetDismiss : A
+
+(** One control on its way to the shared frame: its kind, the row it sits in, the binding it delivers and how it looks. *)
+type Seated =
+    placedKind : int
+    placedParent : int
+    placedAction : int
+    placedWords : string
+    placedLook : Look
+
+(** The fit a control already placed at `fittedRow` takes. *)
+type Fitting =
+    fittedRow : int
+    fittedAs : Fit
+
+(** The scene a canvas at `sketchedRow` draws. *)
+type Sketched =
+    sketchedRow : int
+    sketchedAs : Sketch
+
+(** A view's controls, performed in drawing order: a control's row is its position in that order, and a child names its parent's row; a drawing's scene follows its canvas, and the requests and slice writes of the step drawn ride beside them ([NATIVE-SHM-VIEW], [NATIVE-SHM-SCENE], [NATIVE-SHM-ASK]). *)
+effect ViewStream
+    place : Seated => Unit
+    size : Fitting => Unit
+    sketch : Sketched => Unit
+    ask : Asked => Unit
+
+(** A view walked into rows, as the host will read them: the actions bound so far, the row the next control takes, and the controls, fits and scenes in drawing order. *)
+type Walk A =
+    walkBound : List<A>
+    walkNext : int
+    walkRows : List<Seated>
+    walkFits : List<Fitting>
+    walkSketches : List<Sketched>

@@ -1,0 +1,209 @@
+namespace proof
+
+(** Reusable Bottom-Up Datalog Fixpoint + E-Graph Equality Saturation engine
+    (`proof::Datalog`, [PROOF-KERNEL-DATALOG-EGRAPH]).
+    Draws on:
+    - Soufflé / bottom-up stratified Datalog fixpoint evaluation (Scholz et al., CC/CAV 2016),
+    - `egg` Equality Saturation & congruence closure (Willsey et al., POPL 2021),
+    - `egglog` unification of Datalog + E-graphs (Zhang et al., PLDI 2023),
+    - Isabelle/HOL Nitpick & Alloy small-scope counterexample minimization (Blanchette & Nipkow, ITP 2010; Jackson, 2002).
+
+    Unlike top-down Prolog SLD resolution (`proof::Logic::queryAll`), bottom-up
+    Datalog saturation is guaranteed to terminate over finite Herbrand fact sets
+    even in the presence of cyclic transitive rules (e.g., mutual recursion or
+    call-graph cycles). Paired with union-find E-classes (`EGraph`), it unifies
+    relational dataflow deduction with non-destructive algebraic equivalence. *)
+
+(** Union-find equivalence edge mapping a canonical term string to its parent. *)
+type EqEdge =
+    eqKey : string
+    eqParent : string
+
+(** Lightweight E-graph storing ground S-expressions and their equivalence classes. *)
+type EGraph =
+    egTerms : List<LTerm>
+    egParents : List<EqEdge>
+
+(** Bottom-up Datalog evaluator, E-graph congruence closure, and small-scope witness shrinker. *)
+module Datalog
+    // --- 1. Bottom-Up Fixpoint Datalog Evaluation (Guaranteed Termination on Cycles) ---
+
+    (** Compute the least Herbrand fixpoint of `rules` starting from ground `seedFacts`,
+        stopping immediately once an iteration derives zero new facts (or at `maxRounds`). *)
+    export saturate (seedFacts, rules, maxRounds) =
+        dedupFacts = uniqueTerms (seedFacts, [])
+        saturateLoop (dedupFacts, rules, maxRounds)
+
+    saturateLoop (facts, rules, roundsLeft) = match roundsLeft <= 0
+        true => facts
+        false =>
+            derived = foldList (rules, facts, \(acc, cl) => fireRule (acc, facts, cl))
+            match listLength derived == listLength facts
+                true => facts
+                false => saturateLoop (derived, rules, satSub roundsLeft 1)
+
+    fireRule (acc, allFacts, cl) =
+        substs = matchBody (cl.ruleBody, allFacts, [[]])
+        foldList (substs, acc, \(cur, s) => insertUnique (cur, Logic::applySubst (cl.ruleHead, s)))
+
+    matchBody (goals, allFacts, substs) = match goals
+        [] => substs
+        [g, ...rest] =>
+            nextSubsts = foldList (substs, [], \(acc, s) => listConcat acc (matchGoalAgainstFacts (g, allFacts, s)))
+            matchBody (rest, allFacts, nextSubsts)
+
+    matchGoalAgainstFacts (goal, allFacts, subst) =
+        g = Logic::applySubst (goal, subst)
+        match g
+            LList [LAtom "diff", a, b] => match Logic::show a != Logic::show b
+                true => [subst]
+                false => []
+            LList [LAtom "concat", LAtom left, LAtom right, out] => match Logic::unify (LAtom "${left}${right}", out, subst)
+                Success s1 => [s1]
+                Error _ => []
+            _ => foldList (allFacts, [], \(acc, f) => tryUnifyFact (acc, g, f, subst))
+
+    tryUnifyFact (acc, goal, factTerm, subst) = match Logic::unify (goal, factTerm, subst)
+        Success s1 => listAppend (acc, s1)
+        Error _ => acc
+
+    (** Query all ground facts in `facts` matching `pattern`. *)
+    export queryFacts (facts, pattern) =
+        filterList (facts, \f => isOkUnify (Logic::unify (pattern, f, [])))
+
+    isOkUnify res = match res
+        Success _ => true
+        Error _ => false
+
+    uniqueTerms (items, acc) = match items
+        [] => acc
+        [head, ...tail] => uniqueTerms (tail, insertUnique (acc, head))
+
+    insertUnique (facts, term) =
+        sig = Logic::show term
+        match hasFactSig (facts, sig)
+            true => facts
+            false => listAppend (facts, term)
+
+    hasFactSig (facts, sig) =
+        foldList (facts, false, \(hit, t) => hit || Logic::show t == sig)
+
+    // --- 2. E-Graph Equality Saturation & Congruence Closure (`egg` / `egglog`) ---
+
+    (** Create an empty E-graph. *)
+    export emptyEGraph () = EGraph(egTerms = [], egParents = [])
+
+    (** Find canonical representative string of `key` in union-find `parents`. *)
+    export findRoot (parents, key) = match lookupParent (parents, key)
+        Error _ => key
+        Success p => match p == key
+            true => key
+            false => findRoot (parents, p)
+
+    lookupParent (parents, key) = match parents
+        [] => Error(message = "none")
+        [e, ...rest] => match e.eqKey == key
+            true => Success(value = e.eqParent)
+            false => lookupParent (rest, key)
+
+    (** Add a ground S-expression term to `eg` if not already present. *)
+    export egAdd (eg, term) =
+        EGraph(egTerms = insertUnique (eg.egTerms, term), egParents = eg.egParents)
+
+    (** Merge the equivalence classes of `a` and `b` in `eg`. *)
+    export egUnion (eg, a, b) =
+        eg1 = egAdd (egAdd (eg, a), b)
+        ra = findRoot (eg1.egParents, Logic::show a)
+        rb = findRoot (eg1.egParents, Logic::show b)
+        match ra == rb
+            true => eg1
+            false =>
+                edge = EqEdge(eqKey = rb, eqParent = ra)
+                EGraph(egTerms = eg1.egTerms, egParents = listPrepend eg1.egParents edge)
+
+    (** True when `a` and `b` reside in the same equivalence class of `eg`. *)
+    export egEquivalent (eg, a, b) =
+        findRoot (eg.egParents, Logic::show a) == findRoot (eg.egParents, Logic::show b)
+
+    (** Saturate an E-graph under bidirectional/directed algebraic rewrite rules (`egg`-style
+        non-destructive equality saturation: adds RHS and unions LHS == RHS without erasing LHS). *)
+    export saturateEq (seedTerms, rules, maxRounds) =
+        eg0 = foldList (seedTerms, emptyEGraph (), \(g, t) => egAdd (g, t))
+        satEqLoop (eg0, rules, maxRounds)
+
+    satEqLoop (eg, rules, roundsLeft) = match roundsLeft <= 0
+        true => eg
+        false =>
+            beforeTerms = listLength eg.egTerms
+            beforeEdges = listLength eg.egParents
+            eg1 = foldList (rules, eg, applyEqRule)
+            eg2 = closeCongruence eg1
+            unchanged = listLength eg2.egTerms == beforeTerms && listLength eg2.egParents == beforeEdges
+            match unchanged
+                true => eg2
+                false => satEqLoop (eg2, rules, satSub roundsLeft 1)
+
+    applyEqRule (eg, rw) =
+        terms = eg.egTerms
+        foldList (terms, eg, \(cur, t) => matchRewriteIntoEGraph (cur, rw, t))
+
+    matchRewriteIntoEGraph (eg, rw, term) = match Logic::unify (rw.ruleHead, term, [])
+        Error _ => eg
+        Success subst => match rw.ruleBody
+            [template, ..._] => egUnion (eg, term, Logic::applySubst (template, subst))
+            [] => eg
+
+    // Congruence closure: if (f x1 ... xn) and (f y1 ... yn) have pairwise equivalent arguments, union them.
+    closeCongruence eg =
+        terms = eg.egTerms
+        foldList (terms, eg, \(cur, a) => foldList (terms, cur, \(g, b) => maybeCongruent (g, a, b)))
+
+    maybeCongruent (eg, a, b) = match egEquivalent (eg, a, b)
+        true => eg
+        false => match a
+            LList [ha, ...argsA] => match b
+                LList [hb, ...argsB] => match Logic::show ha == Logic::show hb && allArgsEquiv (eg.egParents, argsA, argsB)
+                    true => egUnion (eg, a, b)
+                    false => eg
+                _ => eg
+            _ => eg
+
+    allArgsEquiv (parents, xs, ys) = match xs
+        [] => match ys
+            [] => true
+            _ => false
+        [xh, ...xt] => match ys
+            [] => false
+            [yh, ...yt] => findRoot (parents, Logic::show xh) == findRoot (parents, Logic::show yh) && allArgsEquiv (parents, xt, yt)
+
+    // --- 3. QuickChick / Nitpick Small-Scope Counterexample Shrinker ---
+
+    (** Deterministically shrink a string counterexample witness to the shortest substring
+        that still satisfies `stillBreaks` inside the Osprey Proof Kernel (QuickChick / Nitpick). *)
+    export shrinkWitness (witness, stillBreaks) =
+        shrinkLoop (witness, stillBreaks, 16)
+
+    shrinkLoop (cur, stillBreaks, fuel) = match fuel <= 0 || length cur <= 1
+        true => cur
+        false =>
+            cands = shrinkCandidates cur
+            match firstBreaking (cands, stillBreaks)
+                Success smaller => shrinkLoop (smaller, stillBreaks, satSub fuel 1)
+                Error _ => cur
+
+    shrinkCandidates s =
+        n = length s
+        half = try (intDiv (n, 2)) ?: 1
+        dropLead = drop (s, 1)
+        dropTrail = take (s, satSub n 1)
+        firstHalf = take (s, half)
+        secondHalf = drop (s, half)
+        filterList ([firstHalf, secondHalf, dropLead, dropTrail], \c => length c < n && length c > 0)
+
+    firstBreaking (cands, pred) = match cands
+        [] => Error(message = "minimal")
+        [head, ...tail] =>
+            ok = pred head
+            match ok
+                true => Success(value = head)
+                false => firstBreaking (tail, pred)

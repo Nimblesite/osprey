@@ -189,11 +189,12 @@ module Mcp
 
     applyScanOverrides (c : Types::Config, args) =
         cEmb = applyEmbedOverrides (c, args)
+        mode = jsonText (jsonField args "mode" ?: JsonNull) ?: cEmb.analysisMode
         topK = jsonInt (jsonField args "topK" ?: JsonNull) ?: cEmb.topK
         hi = readOptFloat (jsonField args "highThreshold" ?: JsonNull, cEmb.highThreshold)
         rev = readOptFloat (jsonField args "reviewThreshold" ?: JsonNull, cEmb.reviewThreshold)
         jMode = jsonText (jsonField args "judge" ?: JsonNull) ?: cEmb.judgeMode
-        cEmb(topK = topK, highThreshold = hi, reviewThreshold = rev, judgeMode = jMode)
+        cEmb(analysisMode = mode, topK = topK, highThreshold = hi, reviewThreshold = rev, judgeMode = jMode)
 
     readOptFloat (node, fallback) = match node
         JsonFloat x => x

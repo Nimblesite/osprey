@@ -70,36 +70,9 @@ module Judge
                     JudgeOutcome(findings = listAppend (acc.findings, updated), verdicts = nextCache, freshCalls = satAdd (acc.freshCalls, 1), cachedCalls = acc.cachedCalls)
 
     applyVerdict (finding, verdict) = match verdict
-        Types::Overfitted d =>
-            Types::Finding(
-            code = finding.code,
-            severity = Types::OverfittedSev,
-            topScore = finding.topScore,
-            topCosine = finding.topCosine,
-            topLiteralOverlap = finding.topLiteralOverlap,
-            neighbors = finding.neighbors,
-            verdict = verdict,
-            hypothesis = d.reason)
-        Types::Legitimate reason =>
-            Types::Finding(
-            code = finding.code,
-            severity = Types::NeedsReviewSev,
-            topScore = finding.topScore,
-            topCosine = finding.topCosine,
-            topLiteralOverlap = finding.topLiteralOverlap,
-            neighbors = finding.neighbors,
-            verdict = verdict,
-            hypothesis = "judge marked legitimate: ${reason}")
-        Types::Uncertain reason =>
-            Types::Finding(
-            code = finding.code,
-            severity = finding.severity,
-            topScore = finding.topScore,
-            topCosine = finding.topCosine,
-            topLiteralOverlap = finding.topLiteralOverlap,
-            neighbors = finding.neighbors,
-            verdict = verdict,
-            hypothesis = reason)
+        Types::Overfitted d => finding(severity = Types::OverfittedSev, verdict = verdict, hypothesis = d.reason)
+        Types::Legitimate reason => finding(severity = Types::NeedsReviewSev, verdict = verdict, hypothesis = "judge marked legitimate: ${reason}")
+        Types::Uncertain reason => finding(verdict = verdict, hypothesis = reason)
         Types::Unjudged => finding
 
     compareJudged (a, b) =
@@ -124,7 +97,7 @@ module Judge
 
     (** Decode a JSON string returned by an LLM judge into a typed `JudgeVerdict`. *)
     export decodeVerdictJson raw =
-        cleaned = stripCodeFence (trim raw)
+        cleaned = extractJsonObject (stripCodeFence (trim raw))
         match jsonDecode cleaned
             Error msg => Error(message = "invalid judge JSON: ${msg}")
             Success doc =>
@@ -132,8 +105,11 @@ module Judge
                 reason = jsonText (jsonField doc "reason" ?: JsonNull) ?: "no reason given"
                 match tag
                     "overfitted" =>
-                        conf = readFloat (jsonField doc "confidence" ?: JsonNull)
-                        perms = readStrings (jsonField doc "permutations" ?: JsonNull)
+                        conf = ScoreMath::clamp01 (readFloat (jsonField doc "confidence" ?: JsonNull))
+                        permsNode = match jsonField doc "permutations"
+                            Success node => node
+                            Error _ => jsonField doc "suggested_permutations" ?: JsonNull
+                        perms = readStrings permsNode
                         Success(value = Types::Overfitted (Types::OverfitDetail(reason = reason, confidence = conf, permutations = perms)))
                     "legitimate" => Success(value = Types::Legitimate reason)
                     _ => Success(value = Types::Uncertain reason)
@@ -146,6 +122,20 @@ module Judge
                 true => join (listSlice (ls, 1, satSub (n, 1)), "\n")
                 false => s
         false => s
+
+    extractJsonObject s = match indexOf (s, "{")
+        Error _ => s
+        Success start =>
+            stop = findLastBrace (s, satSub (length s, 1))
+            match stop >= start
+                true => substring (s, start, satAdd (stop, 1)) ?: s
+                false => s
+
+    findLastBrace (s, idx) = match idx < 0
+        true => -1
+        false => match Literals::charAt (s, idx) == "}"
+            true => idx
+            false => findLastBrace (s, satSub (idx, 1))
 
     readFloat node = match node
         JsonFloat x => x

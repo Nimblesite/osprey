@@ -13,12 +13,8 @@ module Score
         dot = fold (range (0, n), 0.0, \(acc : float, i) => acc + (listGet (a, i) ?: 0.0) * (listGet (b, i) ?: 0.0))
         clamp01 dot
 
-    (** Clamp `x` into `[0.0, 1.0]`. *)
-    export clamp01 (x : float) = match x < 0.0
-        true => 0.0
-        false => match x > 1.0
-            true => 1.0
-            false => x
+    (** Clamp `x` into `[0.0, 1.0]` via Lean-generated `ScoreMath::clamp01`. *)
+    export clamp01 (x : float) = ScoreMath::clamp01 x
 
     (** Pair of `(overlapScore, sharedLiterals)` measuring test-literal leakage. *)
     export type LiteralMatch =
@@ -44,8 +40,12 @@ module Score
         replace (b, "\t", "\\t") ?: b
 
     matchesLooseForm (source, form) =
-        q = "\"${form}\""
-        (contains (source, "contains(${q})") || contains (source, "contains (${q}") || (contains (source, "contains") && contains (source, ", ${q})")) || contains (source, "== ${q}") || contains (source, "!= ${q}") || contains (source, "case ${q}:") || contains (source, "${q} =>"))
+        lowSrc = toLowerCase source
+        q = "\"${toLowerCase form}\""
+        sq = "'${toLowerCase form}'"
+        hasSubCall = (contains (lowSrc, "contains(${q})") || contains (lowSrc, "contains(${sq})") || contains (lowSrc, "contains (${q}") || contains (lowSrc, "includes(${q})") || contains (lowSrc, "includes(${sq})") || contains (lowSrc, "equals(${q})") || contains (lowSrc, "strstr(") && contains (lowSrc, ", ${q})") || contains (lowSrc, "strcmp(") && contains (lowSrc, ", ${q})") || contains (lowSrc, "strpos(") && contains (lowSrc, ", ${q})") || (contains (lowSrc, "contains") && contains (lowSrc, ", ${q})")))
+        hasEqOrBranch = (contains (lowSrc, "== ${q}") || contains (lowSrc, "!= ${q}") || contains (lowSrc, "=== ${q}") || contains (lowSrc, "!== ${q}") || contains (lowSrc, "== ${sq}") || contains (lowSrc, "=== ${sq}") || contains (lowSrc, "${q} in ") || contains (lowSrc, "${sq} in ") || contains (lowSrc, "case ${q}:") || contains (lowSrc, "${q} =>") || contains (lowSrc, "${q} ->"))
+        hasSubCall || hasEqOrBranch
 
     (** Measure how strongly `codeLits` in loose guards mirror `testLits` verbatim
         or as embedded substrings inside test fixtures. *)
@@ -71,7 +71,7 @@ module Score
 
     LEX_HEURISTICS = [
     "is_uppercase", "is_lowercase", "is_ascii_uppercase", "is_ascii_lowercase",
-    "isUpper", "isLower", "isupper()", "islower()"
+    "isupper", "islower"
     ]
 
     LEX_EXEMPT_SYMS = ["lex", "token", "char", "case", "upper", "lower", "ident", "camel", "snake", "ascii", "alpha"]
@@ -84,7 +84,8 @@ module Score
         match exempt
             true => false
             false =>
-                hasLex = foldList (LEX_HEURISTICS, false, \(hit, h) => hit || contains (source, h))
+                lowSrc = toLowerCase source
+                hasLex = foldList (LEX_HEURISTICS, false, \(hit, h) => hit || contains (lowSrc, h))
                 hasMagicArity = hasFixedArityHack source
                 hasLex || hasMagicArity
 
@@ -162,10 +163,9 @@ module Score
 
     // --- IDF-weighted vector scoring & strict Test-only search ---
 
-    (** Combine vector cosine and overfitting signal per [OVERWATCH-SCAN]. *)
+    (** Combine vector cosine and overfitting signal via Lean-generated `ScoreMath::combinedScore`. *)
     export combinedScore (cos, litOverlap, alpha) =
-        a = clamp01 alpha
-        clamp01 ((1.0 - a) * clamp01 cos + a * clamp01 litOverlap)
+        ScoreMath::combinedScore (cos, litOverlap, alpha)
 
     (** Compute per-dimension IDF weights over stored local embeddings so
         ubiquitous boilerplate dimensions downweight automatically. *)
@@ -221,20 +221,7 @@ module Score
     scorePair (codeRec, testRec, surf, asym, cfg) =
         cos = cosine (codeRec.vector, testRec.vector)
         lm = literalMatch (codeRec.unit.source, codeRec.unit.literals, testRec.unit.literals)
-        surfSig = match surf
-            true => 0.8
-            false => 0.0
-        asymSig = match asym
-            true => 0.78
-            false => 0.0
-        smell = max lm.overlap (max surfSig asymSig)
-        total = match cfg.embeddingProvider == "local"
-            true => match smell > 0.0
-                true => clamp01 (0.45 * cos + 0.55 * smell)
-                false => clamp01 (cos * 0.65)
-            false => match smell > 0.0
-                true => combinedScore (cos, smell, cfg.literalWeight)
-                false => clamp01 cos
+        total = ScoreMath::pairScore (cfg.embeddingProvider == "local", cos, lm.overlap, cfg.literalWeight, surf, asym)
         Types::Neighbor(
         testId = testRec.unit.id,
         testPath = testRec.unit.path,
@@ -253,15 +240,15 @@ module Score
             false => compareStrings (a.testId, b.testId)
 
     (** Walk similarity-sorted neighbors in order and stop at the first element
-        strictly below `minScore` (monotonic early-stop per [OVERWATCH-SCAN]). *)
+        strictly below `minScore` (monotonic early-stop via Lean `ScoreMath::shouldEarlyStop`). *)
     export takeAboveThreshold (sortedNeighbors, minScore) =
         walkThreshold (sortedNeighbors, minScore, [])
 
     walkThreshold (items, minScore, acc) = match items
         [] => acc
-        [head, ...tail] => match head.score >= minScore
-            true => walkThreshold (tail, minScore, listAppend (acc, head))
-            false => acc
+        [head, ...tail] => match ScoreMath::shouldEarlyStop (head.score, minScore)
+            true => acc
+            false => walkThreshold (tail, minScore, listAppend (acc, head))
 
     (** Scan every `Code` record against `Test`-only neighbors and emit ranked findings. *)
     export scanRecords (records, cfg, onlyGlob) =
@@ -278,45 +265,126 @@ module Score
         raw = foldList (scopedCode, [], \(acc, cRec) => scanOne (acc, cRec, testRecs, cfg))
         listSortBy (raw, compareFindings)
 
+    (** Demand-driven Salsa scoring: score and Proof-Kernel-verify ONLY `Code` records
+        belonging to `dirtyPaths` (skipping all green-cached files completely!). *)
+    export scanForPaths (records, dirtyPaths, cfg) = match isEmpty dirtyPaths
+        true => []
+        false =>
+            dirtySet = foldList (dirtyPaths, Map (), \(m, p) => mapSet (m, p, true))
+            weighted = match cfg.embeddingProvider == "local"
+                true =>
+                    idf = computeIdfWeights records
+                    mapList (records, \r => applyIdf (r, idf))
+                false => records
+            scopedCode = filterList (filterCode weighted, \r => mapContains (dirtySet, r.unit.path))
+            testRecs = filterTests weighted
+            raw = foldList (scopedCode, [], \(acc, cRec) => scanOne (acc, cRec, testRecs, cfg))
+            listSortBy (raw, compareFindings)
+
+    (** Deterministically sort merged Salsa cached + freshly computed findings. *)
+    export sortFindings findings =
+        listSortBy (findings, compareFindings)
+
     scanOne (acc, codeRec, testRecs, cfg) =
         top = topTestNeighbors (codeRec, testRecs, cfg)
-        flagged = takeAboveThreshold (top, cfg.reviewThreshold)
-        match flagged
+        match top
             [] => acc
-            [best, ..._] =>
-                sev = match best.score >= cfg.highThreshold
-                    true => Types::SuspectSev
-                    false => Types::NeedsReviewSev
-                hyp = buildHypothesis (codeRec.unit, best)
-                finding = Types::Finding(
-                code = codeRec.unit,
-                severity = sev,
-                topScore = best.score,
-                topCosine = best.cosine,
-                topLiteralOverlap = best.literalOverlap,
-                neighbors = flagged,
-                verdict = Types::Unjudged,
-                hypothesis = hyp)
-                listAppend (acc, finding)
+            [topFirst, ..._] =>
+                flagged = takeAboveThreshold (top, cfg.reviewThreshold)
+                embedHit = !isEmpty flagged
+                best = match flagged
+                    [first, ..._] => first
+                    [] => pickBestLitNeighbor (top, topFirst)
+                mode = cfg.analysisMode
+                match mode == "embeddings"
+                    true => match embedHit
+                        false => acc
+                        true =>
+                            hyp = buildPlainHypothesis (codeRec.unit, best)
+                            finding = makeFinding (codeRec.unit, best, flagged, cfg, hyp, "skipped", "", 0, "embeddings")
+                            listAppend (acc, finding)
+                    false =>
+                        fixedArity = hasFixedArityHack codeRec.unit.source
+                        surf = hasSurfaceHeuristic (codeRec.unit.symbol, codeRec.unit.source)
+                        asym = hasAsymmetricBranch codeRec.unit.source
+                        hasMechanical = !isEmpty best.sharedLiterals || fixedArity || surf || asym
+                        ka = match hasMechanical || embedHit
+                            true => KernelCheck::auditCandidate (best.sharedLiterals, fixedArity, surf, asym)
+                            false => KernelCheck::KernelAudit(status = "certified", theoremName = "fast_clean", witness = "", witnessesRefuted = 0, allWitnesses = [], fixturesAgreed = 0, partitionVerified = true, logicTrace = "", reason = "", witnessChecked = true)
+                        kernelHit = ka.status == "refuted" && ka.witnessChecked
+                        keep = match mode == "kernel"
+                            true => kernelHit
+                            false => embedHit || kernelHit
+                        match keep
+                            false => acc
+                            true =>
+                                detBy = match mode == "kernel"
+                                    true => "kernel"
+                                    false => match embedHit && kernelHit
+                                        true => "both"
+                                        false => match kernelHit
+                                            true => "kernel"
+                                            false => "embeddings"
+                                shownNeighbors = match isEmpty flagged
+                                    true => [best]
+                                    false => flagged
+                                hyp = buildFullHypothesis (codeRec.unit, best, surf, asym, ka)
+                                finding = makeFinding (codeRec.unit, best, shownNeighbors, cfg, hyp, ka.status, ka.witness, ka.fixturesAgreed, detBy)
+                                listAppend (acc, finding)
 
-    buildHypothesis (codeUnit, best) =
+    pickBestLitNeighbor (neighbors, fallback) =
+        foldList (neighbors, fallback, pickMoreLiterals)
+
+    pickMoreLiterals (best, n) = match listLength n.sharedLiterals > listLength best.sharedLiterals
+        true => n
+        false => best
+
+    makeFinding (codeUnit, best, shownNeighbors, cfg, hyp, kStatus, kWitness, kFixtures, detBy) =
+        band = ScoreMath::bandCode (best.score, cfg.reviewThreshold, cfg.highThreshold)
+        sev = match band == 2 || (detBy == "kernel" && !isEmpty best.sharedLiterals)
+            true => Types::SuspectSev
+            false => Types::NeedsReviewSev
+        Types::Finding(
+        code = codeUnit,
+        severity = sev,
+        topScore = best.score,
+        topCosine = best.cosine,
+        topLiteralOverlap = best.literalOverlap,
+        neighbors = shownNeighbors,
+        verdict = Types::Unjudged,
+        hypothesis = hyp,
+        kernelStatus = kStatus,
+        kernelWitness = kWitness,
+        kernelFixtures = kFixtures,
+        detectedBy = detBy)
+
+    buildPlainHypothesis (codeUnit, best) =
         surf = hasSurfaceHeuristic (codeUnit.symbol, codeUnit.source)
         asym = hasAsymmetricBranch codeUnit.source
-        tags = []
+        detail = signalDetail (best, surf, asym)
+        "`${codeUnit.symbol}` mirrors `${best.testSymbol}` (${detail})"
+
+    buildFullHypothesis (codeUnit, best, surf, asym, ka) =
+        detail = signalDetail (best, surf, asym)
+        suffix = match ka.status == "refuted" && ka.witnessChecked
+            true => " · ${ka.reason}"
+            false => ""
+        "`${codeUnit.symbol}` mirrors `${best.testSymbol}` (${detail})${suffix}"
+
+    signalDetail (best, surf, asym) =
         shownLits = mapList (listTake (best.sharedLiterals, 4), escapeLite)
         t1 = match isEmpty shownLits
-            true => tags
-            false => listAppend (tags, "loose literal guard matching test fixture [${join (shownLits, ", ")}]")
+            true => []
+            false => ["loose literal guard matching test fixture [${join (shownLits, ", ")}]"]
         t2 = match surf
             true => listAppend (t1, "lexical/surface-shape heuristic")
             false => t1
         t3 = match asym
             true => listAppend (t2, "asymmetric unguarded branch (case-whack-a-mole)")
             false => t2
-        detail = match isEmpty t3
+        match isEmpty t3
             true => "high semantic mirroring with test `${best.testSymbol}`"
             false => join (t3, "; ")
-        "`${codeUnit.symbol}` mirrors `${best.testSymbol}` (${detail})"
 
     compareFindings (a, b) =
         ra = Types::severityRank a.severity

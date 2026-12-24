@@ -35,15 +35,19 @@ module Types
         toEvict : List<string>
         unchanged : List<IndexRecord>
 
-    (** Counters for one index or scan pass. *)
+    (** Counters for one incremental Salsa index or scan pass. *)
     export type IndexStats =
         filesScanned : int
+        filesReparsed : int
         codeUnits : int
         testUnits : int
         added : int
         updated : int
         evicted : int
         unchanged : int
+        salsaRevision : int
+        salsaEarlyCutoffs : int
+        salsaMemoHits : int
 
     (** One Test-only neighbor ranked against a Code unit. *)
     export type Neighbor =
@@ -79,9 +83,14 @@ module Types
         neighbors : List<Neighbor>
         verdict : JudgeVerdict
         hypothesis : string
+        kernelStatus : string
+        kernelWitness : string
+        kernelFixtures : int
+        detectedBy : string
 
     (** Runtime configuration loaded from `.overwatch.toml`, CLI flags, MCP args, or LSP options. *)
     export type Config =
+        analysisMode : string
         embeddingProvider : string
         embeddingModel : string
         embeddingUrl : string
@@ -104,17 +113,21 @@ module Types
         lspCodeLens : bool
         indexPath : string
 
-    (** In-memory mirror of `.overwatch/index.json`. *)
+    (** In-memory mirror of `.overwatch/index.json` including persistent Salsa memo graph. *)
     export type IndexStore =
         version : int
         model : string
         dims : int
+        fileHashes : Map<string, string>
         records : List<IndexRecord>
         verdicts : Map<string, JudgeVerdict>
+        salsa : Salsa::SalsaDb
+        cachedFindings : Map<string, List<Finding>>
 
     (** Complete result of an Overwatch scan pass. *)
     export type ScanReport =
         root : string
+        analysisMode : string
         embeddingProvider : string
         embeddingModel : string
         stats : IndexStats
@@ -125,6 +138,7 @@ module Types
     (** Default configuration suitable for offline local scans and HTTP providers. *)
     export defaultConfig () =
         Config(
+        analysisMode = "both",
         embeddingProvider = "local",
         embeddingModel = "local-hash-v1",
         embeddingUrl = "",
@@ -239,8 +253,8 @@ module Types
 
     (** Empty store for a model and dimension count. *)
     export emptyStore (model, dims) =
-        IndexStore(version = 1, model = model, dims = dims, records = [], verdicts = Map ())
+        IndexStore(version = 1, model = model, dims = dims, fileHashes = Map (), records = [], verdicts = Map (), salsa = Salsa::empty (), cachedFindings = Map ())
 
     (** Zeroed index stats. *)
     export emptyStats () =
-        IndexStats(filesScanned = 0, codeUnits = 0, testUnits = 0, added = 0, updated = 0, evicted = 0, unchanged = 0)
+        IndexStats(filesScanned = 0, filesReparsed = 0, codeUnits = 0, testUnits = 0, added = 0, updated = 0, evicted = 0, unchanged = 0, salsaRevision = 0, salsaEarlyCutoffs = 0, salsaMemoHits = 0)

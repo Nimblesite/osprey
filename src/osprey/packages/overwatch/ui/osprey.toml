@@ -1,0 +1,12 @@
+[project]
+name = "overwatch-ui"
+source_roots = ["host", "main.ospml", "src", "../src/score_math.lean", "vendor/native", "vendor/graphics", "../../json/src"]
+default_namespace = "app"
+entry = "host/entry.ospml"
+
+[modules]
+allow_wildcard_imports = false
+
+[lints]
+unexampled-export = "info"
+namespace-folder-drift = "info"

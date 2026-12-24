@@ -1,13 +1,14 @@
 # Delivery Plan: Overwatch (Vector-Indexed Overfitting Hunter)
 
-Normative specification: [`docs/specs/tooling/Overwatch.md`](../../specs/tooling/Overwatch.md) (`[OVERWATCH]`).
+Normative specification: [`docs/specs/tooling/Overwatch.md`](../../specs/tooling/Overwatch.md) (`[OVERWATCH]`). Messaging brief: [`docs/messaging/overwatch.md`](../../messaging/overwatch.md) — *"Overwatch answers one question: are there placeholders left over in your code?"*
 
-**Goal:** Ship Overwatch as an Osprey-native tool (`src/osprey/packages/overwatch/`) with shared CLI, MCP, and LSP surfaces over one incremental engine that indexes codebase functions into a `Code`/`Test`-partitioned vector store, scans every `Code` function against `Test`-only neighbors using mechanical similarity + optional LLM judgment, and surfaces actionable overfitting findings.
+**Goal:** Ship Overwatch as an Osprey-native tool (`src/osprey/packages/overwatch/`) with shared CLI, MCP, LSP, VS Code VSIX (Osprey Native WASM), and Native Desktop (Swift / WinUI 3 / Linux) surfaces over one incremental engine that indexes codebase functions into a `Code`/`Test`-partitioned vector store, scans every `Code` function against `Test`-only neighbors using mechanical similarity + Osprey Proof Kernel refutation + optional LLM judgment, and surfaces actionable overfitting findings.
 
-**Constraints (`AGENTS.md`):**
-- Pure Osprey (`.ospml`), zero panics (`Result<T, E>` + effects everywhere), files < 500 LOC, functions < 20 LOC.
+**Constraints (`AGENTS.md`, `[OVERWATCH-OSPREY-ONLY]`):**
+- **100% Osprey** (any syntax flavor: `.ospml`, `.osp`, Python flavor, TypeScript flavor, plus Lean `[MATH-CODE]` compiled by `osprey math`). **Rust, C, C++, etc. are strictly banned in Overwatch.**
+- Zero panics (`Result<T, E>` + effects everywhere), files < 500 LOC, functions < 20 LOC.
 - All I/O (filesystem, vector store, embeddings, LLM judge) behind effects so tests run deterministically with fake handlers under GC, ARC, and Ownership.
-- Pure math/partition/diff/cutoff logic formally verified in Lean and replayed by Osprey's proof kernel.
+- Pure math/partition/diff/cutoff logic formally verified in Lean/Z3 and overfitting counterexamples checked live by Osprey's proof kernel (`proof::Strings` + `proof::Overfit`).
 
 ---
 

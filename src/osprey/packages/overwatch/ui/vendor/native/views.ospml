@@ -1,0 +1,468 @@
+// Implements [NATIVE-SHM-VIEW]: `Views` draws a `View` tree into the shared frame and collects its actions.
+namespace ui
+
+(** Draws a `View` into the shared frame and collects the actions its controls deliver ([NATIVE-SHM-VIEW]). *)
+module Views
+    (** The row `kind` of a `Column`: its children run down the page.
+    # Examples
+    ```osprey
+    print "${Views::column}"
+    ```
+    ```output
+    0
+    ```
+    *)
+    export column = 0
+
+    (** The row `kind` of an `Across`: its children run side by side.
+    # Examples
+    ```osprey
+    print "${Views::line}"
+    ```
+    ```output
+    1
+    ```
+    *)
+    export line = 1
+
+    (** The row `kind` of a `Wording`: text to read.
+    # Examples
+    ```osprey
+    print "${Views::label}"
+    ```
+    ```output
+    2
+    ```
+    *)
+    export label = 2
+
+    (** The row `kind` of a `Phrase`: one styled run of a paragraph. Consecutive phrase rows with
+    one parent draw as one wrapping paragraph, each run wearing its own row's look, and a run's
+    hint names the `https` address it opens.
+    # Examples
+    ```osprey
+    print "${Views::phrase}"
+    ```
+    ```output
+    17
+    ```
+    *)
+    export phrase = 17
+
+    (** The row `kind` of a `Press`: a button.
+    # Examples
+    ```osprey
+    print "${Views::press}"
+    ```
+    ```output
+    3
+    ```
+    *)
+    export press = 3
+
+    (** The row `kind` of a `Typing`: a text field.
+    # Examples
+    ```osprey
+    print "${Views::entry}"
+    ```
+    ```output
+    4
+    ```
+    *)
+    export entry = 4
+
+    (** The row `kind` of a `Gap`: flexible empty space.
+    # Examples
+    ```osprey
+    print "${Views::gap}"
+    ```
+    ```output
+    5
+    ```
+    *)
+    export gap = 5
+
+    (** The row `kind` of a `Scrolling`: a column that scrolls when its children outgrow it.
+    # Examples
+    ```osprey
+    print "${Views::scroll}"
+    ```
+    ```output
+    6
+    ```
+    *)
+    export scroll = 6
+
+    (** The row `kind` of a `Layered`: its children lie on top of each other, the last in front.
+    # Examples
+    ```osprey
+    print "${Views::layer}"
+    ```
+    ```output
+    7
+    ```
+    *)
+    export layer = 7
+
+    (** The row `kind` of a `Switch`: an on/off control that delivers `true` or `false`.
+    # Examples
+    ```osprey
+    print "${Views::toggle}"
+    ```
+    ```output
+    8
+    ```
+    *)
+    export toggle = 8
+
+    (** The row `kind` of a `Choosing`: a menu of its `option` children that delivers the chosen key.
+    # Examples
+    ```osprey
+    print "${Views::picker}"
+    ```
+    ```output
+    9
+    ```
+    *)
+    export picker = 9
+
+    (** The row `kind` of an `Option`: its text is the label and its hint the key.
+    # Examples
+    ```osprey
+    print "${Views::option}"
+    ```
+    ```output
+    10
+    ```
+    *)
+    export option = 10
+
+    (** The row `kind` of a `Rule`: a hairline in its ink, `points` thick.
+    # Examples
+    ```osprey
+    print "${Views::rule}"
+    ```
+    ```output
+    11
+    ```
+    *)
+    export rule = 11
+
+    (** The row `kind` of a `Picture`: the image its text names.
+    # Examples
+    ```osprey
+    print "${Views::image}"
+    ```
+    ```output
+    12
+    ```
+    *)
+    export image = 12
+
+    (** The row `kind` of a `Canvas` or a `Drawing`: a drawing's scene rows name it, and a pointer over it delivers its input.
+    # Examples
+    ```osprey
+    print "${Views::canvas}"
+    ```
+    ```output
+    13
+    ```
+    *)
+    export canvas = 13
+
+    (** The row `kind` of a `Writing`: a text field of many lines.
+    # Examples
+    ```osprey
+    print "${Views::editor}"
+    ```
+    ```output
+    14
+    ```
+    *)
+    export editor = 14
+
+    (** The row `kind` of a `Menu`: its first child is shown and the rest open as a context menu.
+    # Examples
+    ```osprey
+    print "${Views::menu}"
+    ```
+    ```output
+    15
+    ```
+    *)
+    export menu = 15
+
+    (** The row `kind` of a `Sheet`: its children float over the view; dismissing it delivers its action.
+    # Examples
+    ```osprey
+    print "${Views::sheet}"
+    ```
+    ```output
+    16
+    ```
+    *)
+    export sheet = 16
+
+    (** The `traits` flag of a control that takes no input.
+    # Examples
+    ```osprey
+    print "${Views::disabled}"
+    ```
+    ```output
+    1
+    ```
+    *)
+    export disabled = 1
+
+    (** The `traits` flag of a chosen option, an on switch or a selected row.
+    # Examples
+    ```osprey
+    print "${Views::chosen}"
+    ```
+    ```output
+    2
+    ```
+    *)
+    export chosen = 2
+
+    (** The `traits` flag of a field whose text is hidden.
+    # Examples
+    ```osprey
+    print "${Views::secret}"
+    ```
+    ```output
+    4
+    ```
+    *)
+    export secret = 4
+
+    (** The `traits` flag of text set in a fixed-width face.
+    # Examples
+    ```osprey
+    print "${Views::fixedWidth}"
+    ```
+    ```output
+    8
+    ```
+    *)
+    export fixedWidth = 8
+
+    (** The `traits` flag of text set in italics.
+    # Examples
+    ```osprey
+    print "${Views::slanted}"
+    ```
+    ```output
+    16
+    ```
+    *)
+    export slanted = 16
+
+    (** The `traits` flag of a control centred in its row.
+    # Examples
+    ```osprey
+    print "${Views::centred}"
+    ```
+    ```output
+    32
+    ```
+    *)
+    export centred = 32
+
+    (** The `traits` flag of a field that delivers its text when committed, not on every edit.
+    # Examples
+    ```osprey
+    print "${Views::onCommit}"
+    ```
+    ```output
+    64
+    ```
+    *)
+    export onCommit = 64
+
+    (** The `traits` flag of text set in the platform's rounded face.
+    # Examples
+    ```osprey
+    print "${Views::rounded}"
+    ```
+    ```output
+    128
+    ```
+    *)
+    export rounded = 128
+
+    (** A fit that changes nothing.
+    # Examples
+    ```osprey
+    print "${Views::natural}"
+    ```
+    ```output
+    { wide: 0.0, tall: 0.0, share: 0.0, traits: 0, edge: 0, hint: "" }
+    ```
+    *)
+    export natural = Fit(wide = 0.0, tall = 0.0, share = 0.0, traits = 0, edge = 0, hint = "")
+
+    (** The row of a control with no parent, and the action of a control that delivers none.
+    # Examples
+    ```osprey
+    print "${Views::none}"
+    ```
+    ```output
+    -1
+    ```
+    *)
+    export none = 0 - 1
+
+    (** A row that draws nothing and delivers nothing: what a reader finds past the last row.
+    # Examples
+    ```osprey
+    print "${Views::blank.placedKind} ${Views::blank.placedParent} ${Views::blank.placedAction}"
+    ```
+    ```output
+    5 -1 -1
+    ```
+    *)
+    export blank = Seated(placedKind = 5, placedParent = 0 - 1, placedAction = 0 - 1, placedWords = "", placedLook = Look(ink = 0, fill = 0, points = 0.0, inset = 0.0, gap = 0.0, corner = 0.0, heft = 400))
+
+    (** A look that draws nothing of its own: a container's or a gap's.
+    # Examples
+    ```osprey
+    print "${Views::plain}"
+    ```
+    ```output
+    { ink: 0, fill: 0, points: 0.0, inset: 0.0, gap: 0.0, corner: 0.0, heft: 400 }
+    ```
+    *)
+    export plain = Look(ink = 0, fill = 0, points = 0.0, inset = 0.0, gap = 0.0, corner = 0.0, heft = 400)
+
+    (** The opaque `0xRRGGBBAA` colour of `#RRGGBB`, as a `Look` carries it.
+    # Examples
+    ```osprey
+    print "${Views::colour "#FFFFFF"} ${Views::colour "#0265DC"}"
+    ```
+    ```output
+    4294967295 40230143
+    ```
+    *)
+    export colour hex = satAdd (satMul (satAdd (satMul (satAdd (satMul (Contrast::hexByte (hex, 1)) 256) (Contrast::hexByte (hex, 3))) 256) (Contrast::hexByte (hex, 5))) 256) 255
+
+    (** [NATIVE-SHM-VIEW] Runs `work` with every control written straight into the shared frame the host reads in place. An application's boundary wraps its exports in it.
+    # Examples
+    ```osprey
+    shown () =
+        "${(Views::shared (\() => 7))}"
+    told attempt = match attempt
+        Success value => "${value}"
+        Error fault => "arithmetic fault ${toString fault.kind}"
+    print (told (try (shown ())))
+    ```
+    ```output
+    7
+    ```
+    *)
+    export shared work =
+        handle ViewStream
+            place drawn => nativeViewRow (drawn.placedKind, drawn.placedParent, drawn.placedAction, drawn.placedWords, drawn.placedLook.ink, drawn.placedLook.fill, drawn.placedLook.points, drawn.placedLook.inset, drawn.placedLook.gap, drawn.placedLook.corner, drawn.placedLook.heft)
+            size fitting => nativeViewExtend (fitting.fittedRow, fitting.fittedAs.wide, fitting.fittedAs.tall, fitting.fittedAs.share, fitting.fittedAs.traits, fitting.fittedAs.edge, fitting.fittedAs.hint)
+            sketch drawn => Streams::write (drawn.sketchedRow, drawn.sketchedAs)
+            ask row => nativeAsk (row.askedField, row.askedNumber, row.askedText)
+        work ()
+
+    (** Runs `work` with every frame it draws dropped, as a host that is not watching: what headless drivers and tests run a boundary call under.
+    # Examples
+    ```osprey
+    view = Column(columnLook = Views::plain, columnItems = [Wording(wordsLook = Views::plain, wordsText = "Total"), Press(pressLook = Views::plain, pressWords = "Save", pressAction = "save")])
+    print "${(Views::quiet (\() => Views::render view))}"
+    ```
+    ```output
+    ["save"]
+    ```
+    *)
+    export quiet work =
+        handle ViewStream
+            place _ => 0
+            size _ => 0
+            sketch _ => 0
+            ask _ => 0
+        work ()
+
+    // Adds one control and moves the walk to the next row.
+    seat<A> : (Walk<A>, int, int, int, string, Look) -> Walk<A>
+    seat (walk, kind, parent, action, words, look) = walk(walkNext = satAdd walk.walkNext 1, walkRows = listAppend walk.walkRows (Seated(placedKind = kind, placedParent = parent, placedAction = action, placedWords = words, placedLook = look)))
+
+    // A control that delivers `action` is numbered by how many were bound before it.
+    acting<A> : (Walk<A>, int, int, A, string, Look) -> Walk<A>
+    acting (walk, kind, parent, action, words, look) = seat (walk(walkBound = listAppend walk.walkBound action), kind, parent, length walk.walkBound, words, look)
+
+    each<A> : (Walk<A>, int, List<View<A>>, int) -> Walk<A>
+    each (walk, parent, items, index) = match listGet items index
+        Error _ => walk
+        Success item => each (draw (walk, parent, item), parent, items, satAdd index 1)
+
+    draw<A> : (Walk<A>, int, View<A>) -> Walk<A>
+    draw (walk, parent, view) = match view
+        Column look items => each (seat (walk, column, parent, none, "", look), walk.walkNext, items, 0)
+        Across look items => each (seat (walk, line, parent, none, "", look), walk.walkNext, items, 0)
+        Wording look words => seat (walk, label, parent, none, words, look)
+        Phrase look words => seat (walk, phrase, parent, none, words, look)
+        Press look words action => acting (walk, press, parent, action, words, look)
+        Typing look words action => acting (walk, entry, parent, action, words, look)
+        Gap => seat (walk, gap, parent, none, "", plain)
+        Fitted fit inner => sized (draw (walk, parent, inner), walk.walkNext, fit)
+        Scrolling look items => each (seat (walk, scroll, parent, none, "", look), walk.walkNext, items, 0)
+        Layered look items => each (seat (walk, layer, parent, none, "", look), walk.walkNext, items, 0)
+        Switch look words on action => sized (acting (walk, toggle, parent, action, words, look), walk.walkNext, flagged (on, chosen, ""))
+        Choosing look words options action => each (acting (walk, picker, parent, action, words, look), walk.walkNext, options, 0)
+        Option look words key picked => sized (seat (walk, option, parent, none, words, look), walk.walkNext, flagged (picked, chosen, key))
+        Rule look => seat (walk, rule, parent, none, "", look)
+        Picture look source => seat (walk, image, parent, none, source, look)
+        Canvas look action => acting (walk, canvas, parent, action, "", look)
+        Drawing look content action => sketched (acting (walk, canvas, parent, action, "", look), walk.walkNext, content)
+        Writing look words action => acting (walk, editor, parent, action, words, look)
+        Menu look items => each (seat (walk, menu, parent, none, "", look), walk.walkNext, items, 0)
+        Sheet look items dismiss => each (acting (walk, sheet, parent, dismiss, "", look), walk.walkNext, items, 0)
+
+    // A natural fit, carrying `flag` when `on` holds and naming `hint`.
+    flagged (on, flag, hint) =
+        base = natural
+        base(traits = Pick::either (on, flag, 0), hint = hint)
+
+    // Gives the control at `row` its fit.
+    sized<A> : (Walk<A>, int, Fit) -> Walk<A>
+    sized (walk, row, fit) = walk(walkFits = listAppend walk.walkFits (Fitting(fittedRow = row, fittedAs = fit)))
+
+    // Gives the canvas at `row` its scene.
+    sketched<A> : (Walk<A>, int, Sketch) -> Walk<A>
+    sketched (walk, row, content) = walk(walkSketches = listAppend walk.walkSketches (Sketched(sketchedRow = row, sketchedAs = content)))
+
+    (** `view` walked into the rows, fits and scenes a host reads, with the actions its controls deliver in control order. Pure: a test reads exactly what a host is sent.
+    # Examples
+    ```osprey
+    view = Column(columnLook = Views::plain, columnItems = [Wording(wordsLook = Views::plain, wordsText = "Total"), Press(pressLook = Views::plain, pressWords = "Save", pressAction = "save")])
+    walk = (Views::drawn view)
+    print "${mapList (walk.walkRows, \row => row.placedKind)} ${walk.walkBound}"
+    ```
+    ```output
+    [0, 2, 3] ["save"]
+    ```
+    *)
+    export drawn<A> : View<A> -> Walk<A>
+    drawn view = draw (Walk(walkBound = [], walkNext = 0, walkRows = [], walkFits = [], walkSketches = []), none, view)
+
+    (** Draws `view` into the shared frame and answers the actions its controls deliver, in order: a host event names one by its position.
+    # Examples
+    ```osprey
+    view = Column(columnLook = Views::plain, columnItems = [Wording(wordsLook = Views::plain, wordsText = "Total"), Press(pressLook = Views::plain, pressWords = "Save", pressAction = "save")])
+    print "${(Views::quiet (\() => Views::render view))}"
+    ```
+    ```output
+    ["save"]
+    ```
+    *)
+    export render<A> : View<A> -> List<A> ![ViewStream | e]
+    render view =
+        walked = drawn view
+        forEachList (walked.walkRows, \row => perform ViewStream.place row)
+        forEachList (walked.walkFits, \fit => perform ViewStream.size fit)
+        forEachList (walked.walkSketches, \content => perform ViewStream.sketch content)
+        walked.walkBound
