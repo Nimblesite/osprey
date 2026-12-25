@@ -62,7 +62,6 @@ BIN ?= target/release/osprey
 AST_MODEL := src/toolchain/crates/osprey-ast/src/model.rs
 AST_MODEL_JSON := src/toolchain/crates/osprey-ast/src/model_json.rs
 DISCIPLINE_MODEL := src/toolchain/crates/osprey-project/src/discipline/protocol_model.rs
-TRUSTED_MODEL := src/toolchain/crates/osprey-project/src/trusted_model.rs
 TARGET_MODEL := src/toolchain/crates/osprey-cli/src/target/model.rs
 COVERAGE_MODEL := src/toolchain/benchmarks/proof/osprey-proof-coverage/src/thresholds_model.rs
 # Regeneration and the CI comparison use the same formatting as cargo fmt.
