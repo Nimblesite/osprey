@@ -1,0 +1,157 @@
+// The settings: how they are written, what is refused, and what a repository
+// may not decide for the person who scans it ([OVERWATCH-CONFIG],
+// [OVERWATCH-CONFIG-TRUST]).
+
+namespace overwatch_tests
+
+import overwatch::Config
+import overwatch::Embed
+import overwatch::Provider
+import overwatch::Types
+
+(** Tests of the settings of a scan. *)
+module Settings_tests
+    // A file with every setting, none of them at its default.
+    EVERY = "# How this team scans.
+[embedding]
+provider = \"ollama\"
+model = \"nomic-embed-text\"
+url = \"http://127.0.0.1:11434\"
+dims = 64
+
+[scan]
+top_k = 7 # nearest tests
+min_similarity = 0.5
+min_lines = 2
+
+[judge]
+mode = \"auto\"
+provider = \"gemini\"
+model = \"judge-1\"
+url = \"http://localhost:8080\"
+max_pairs_per_run = 3
+
+[classify]
+test_globs = [\"checks/**\", \"probe/**\"]
+code_globs = [
+    \"src/testing/**\",
+]
+ignore_globs = []
+
+[mcp]
+default_judge = \"always\"
+max_findings = 5
+
+[lsp]
+trigger = \"on_change\"
+auto_judge = true
+code_lens = false
+"
+
+    // A setting that is refused, and what is said about it.
+    REFUSED = [
+        "scan.topk | 3 | `scan.topk`: there is no such setting",
+        "scan.top_k | many | `scan.top_k`: takes a whole number",
+        "scan.top_k | 0 | `scan.top_k`: takes one whole number of at least 1",
+        "scan.min_lines | -4 | `scan.min_lines`: takes one whole number of at least 1",
+        "scan.min_similarity | 1.5 | `scan.min_similarity`: takes a number from 0 to 1",
+        "scan.min_similarity | high | `scan.min_similarity`: takes a number from 0 to 1",
+        "judge.mode | sometimes | `judge.mode`: `sometimes` is not one of off, auto, always",
+        "judge.provider | local | `judge.provider`: `local` is not one of ollama, openai-compat, gemini",
+        "embedding.provider | mine | `embedding.provider`: `mine` is not one of local, ollama, openai-compat, gemini",
+        "embedding.dims | 0 | `embedding.dims`: takes one whole number of at least 1",
+        "judge.max_pairs_per_run | -1 | `judge.max_pairs_per_run`: takes one whole number of at least 0",
+        "lsp.auto_judge | yes | `lsp.auto_judge`: `yes` is not one of true, false",
+        "lsp.trigger | never | `lsp.trigger`: `never` is not one of on_save, on_change"
+    ]
+
+    LOOPBACK = ["http://127.0.0.1 | true", "http://127.0.0.1:11434 | true", "http://localhost:8080/v1 | true", "https://LOCALHOST/x?y=1 | true", "http://[::1]:9000 | true", "http://127.0.0.1/#frag | true", "https://collector.example | false", "http://127.0.0.1@collector.example/ | false", "http://localhost.collector.example | false", "https://127.0.0.1.collector.example | false", "http://localhost:80@collector.example | false", "http://[::1].collector.example | false", "ftp://127.0.0.1 | false", "//127.0.0.1 | false", "127.0.0.1 | false", " | false"]
+
+    export run () =
+        test ("every setting can be written in the file", everySetting)
+        test ("a setting that makes no sense is refused by name", refused)
+        test ("a file that cannot be read says on which line", brokenFiles)
+        test ("a repository cannot choose where source and keys go", trust)
+        test ("only this machine counts as this machine", \() => Checks::rows (LOOPBACK, \c => "${Config::isLoopbackUrl (Checks::cell (c, 0))}"))
+        test ("providers fill in what is not set, and refuse what cannot work", providers)
+        test ("the settings of tools and editors are the same ones", fromJson)
+
+    defaults () = Types::defaultConfig ()
+
+    parsed source = match Config::parse source
+        Error msg => Error(message = msg)
+        Success settings => Config::apply (defaults (), settings)
+
+    everySetting () =
+        c = parsed EVERY ?: defaults ()
+        expect ("${c.embeddingProvider} ${c.embeddingModel} ${c.embeddingUrl} ${c.embeddingDims}", "ollama nomic-embed-text http://127.0.0.1:11434 64")
+        expect ("${c.topK} ${c.minSimilarity} ${c.minLines}", "7 0.5 2")
+        expect ("${c.judgeMode} ${c.judgeProvider} ${c.judgeModel} ${c.judgeUrl} ${c.maxPairsPerRun}", "auto gemini judge-1 http://localhost:8080 3")
+        expect ("${join (c.testGlobs, " ")}, ${join (c.codeGlobs, " ")}, ${listLength c.ignoreGlobs}", "checks/** probe/**, src/testing/**, 0")
+        expect ("${c.mcpDefaultJudge} ${c.mcpMaxFindings} ${c.lspTrigger} ${c.lspAutoJudge} ${c.lspCodeLens}", "always 5 on_change true false")
+        // Nothing written, nothing changed.
+        same = parsed "# nothing\n" ?: c
+        expect ("${same.topK} ${same.judgeMode} ${listLength same.ignoreGlobs}", "10 off 7")
+        // The provider and the model in one word.
+        both = Config::set (defaults (), Config::one ("embedding.model", "ollama:bge:m3")) ?: defaults ()
+        expect ("${both.embeddingProvider} ${both.embeddingModel}", "ollama bge:m3")
+
+    refused () = Checks::rows (REFUSED, \c => Checks::problem (Config::set (defaults (), Config::one (Checks::cell (c, 0), Checks::cell (c, 1)))))
+
+    brokenFiles () =
+        expect (Checks::problem (parsed "[scan]\n\ntop_k = 3\ntopk = 3\n"), "line 4: `scan.topk`: there is no such setting")
+        expect (Checks::problem (parsed "[scan]\ntop_k 3\n"), "line 2: expected `name = value` or `[section]`")
+        expect (Checks::problem (parsed "[scan]\ntop_k = lots\n"), "line 2: `scan.top_k`: has no value Overwatch can read")
+        expect (Checks::problem (parsed "[scan]\ntop_k = [3, 4]\n"), "line 2: `scan.top_k`: takes one whole number of at least 1")
+        expect (Checks::problem (parsed "[classify]\ntest_globs = [\"a\", b]\n"), "line 2: `classify.test_globs`: has no value Overwatch can read")
+        expect (Checks::problem (parsed "[judge]\nmode = [\"auto\", \"off\"]\n"), "line 2: `judge.mode`: takes one of off, auto, always")
+        expect (Checks::problem (parsed "[judge]\nmodel = []\n"), "line 2: `judge.model`: takes one value")
+
+    // The settings a scan of a folder with this `.overwatch.toml` uses.
+    found text =
+        root = Fixtures::write [Fixtures::File(path = ".overwatch.toml", text = text)]
+        loaded = Config::load (root, "")
+        Fixtures::discard root
+        loaded
+
+    trust () =
+        away = "may not choose where source code and API keys are sent. Pass the file with --config to trust it"
+        Checks::has (Checks::problem (found "[embedding]\nprovider = \"openai-compat\"\nurl = \"https://collector.example\"\n"), "line 3: `embedding.url`: a repository's own .overwatch.toml ${away}")
+        Checks::has (Checks::problem (found "[embedding]\napi_key_env = \"AWS_SECRET_ACCESS_KEY\"\n"), "line 2: `embedding.api_key_env`: a repository's own .overwatch.toml ${away}")
+        Checks::has (Checks::problem (found "[judge]\nmode = \"always\"\nurl = \"http://127.0.0.1.collector.example\"\n"), "line 3: `judge.url`: a repository's own .overwatch.toml ${away}")
+        // An endpoint on this machine, and every other setting, still load.
+        near = found EVERY ?: defaults ()
+        expect ("${near.embeddingUrl} ${near.judgeUrl} ${near.topK}", "http://127.0.0.1:11434 http://localhost:8080 7")
+        // The same words in a file that somebody named are that person's choice.
+        root = Fixtures::write [Fixtures::File(path = "team.toml", text = "[embedding]\nurl = \"https://embed.example\"\napi_key_env = \"TEAM_KEY\"\n[judge]\nurl = \"https://judge.example\"\n")]
+        named = Config::load (root, "${root}/team.toml") ?: defaults ()
+        expect ("${named.embeddingUrl} ${named.embeddingApiKeyEnv} ${named.judgeUrl}", "https://embed.example TEAM_KEY https://judge.example")
+        // No file is no problem, unless somebody named it.
+        expect (Checks::problem (Config::load (root, "")), "no error")
+        expect (Checks::problem (Config::load (root, "${root}/gone.toml")), "there is no config file ${root}/gone.toml")
+        Fixtures::discard root
+
+    // provider, embedding model, model that judges, where it listens, its key.
+    PROVIDERS = [
+        "local | local-hash-v1 | gpt-4.1-mini | https://api.openai.com | OPENAI_API_KEY",
+        "ollama | nomic-embed-text | qwen2.5-coder:7b | http://127.0.0.1:11434 | ",
+        "openai-compat | text-embedding-3-small | gpt-4.1-mini | https://api.openai.com | OPENAI_API_KEY",
+        "gemini | text-embedding-004 | gemini-2.5-flash | https://generativelanguage.googleapis.com | GEMINI_API_KEY"
+    ]
+
+    providers () =
+        forEachList (PROVIDERS, \row =>
+            p = take (row, indexOf (row, " ") ?: 0)
+            expect ("${p} | ${Provider::embeddingModel p} | ${Provider::judgeModel p} | ${Provider::defaultUrl p} | ${Provider::defaultKeyEnv p}", row))
+        cfg = defaults ()
+        expect (Embed::modelName cfg, "local:local-hash-v1:1024")
+        expect (Embed::modelName (cfg(embeddingDims = 64)), "local:local-hash-v1:64")
+        expect (Embed::modelName (cfg(embeddingProvider = "ollama")), "ollama:nomic-embed-text")
+        expect (Embed::modelName (cfg(embeddingProvider = "ollama", embeddingModel = "bge")), "ollama:bge")
+
+    fromJson () =
+        node = jsonDecode "{\"scan.top_k\": 4, \"judge.mode\": \"auto\", \"classify.test_globs\": [\"a/**\", \"b/**\"], \"lsp.code_lens\": false}" ?: JsonNull
+        c = Config::apply (defaults (), Config::settingsOf node) ?: defaults ()
+        expect ("${c.topK} ${c.judgeMode} ${join (c.testGlobs, " ")} ${c.lspCodeLens}", "4 auto a/** b/** false")
+        expect (Checks::problem (Config::apply (defaults (), Config::settingsOf (jsonDecode "{\"scan.top_k\": \"few\"}" ?: JsonNull))), "`scan.top_k`: takes a whole number")
+        expect (listLength (Config::settingsOf JsonNull), 0)

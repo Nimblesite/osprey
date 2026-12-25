@@ -1,0 +1,100 @@
+TypeScript: braces in types, a method with type parameters, overloads, a typed arrow function, a namespace, and tests that take rows apart.
+# A helper passed on by its name is not followed. A method called by index is reached through its type.
+
+code src/route.ts:8-8 Roads.constructor
+code src/route.ts:12-15 Roads.find
+    makes its own answers
+code src/route.ts:17-22 Roads.open
+    decides on "road, wide" in line 18
+code src/route.ts:25-26 widthOf
+    decides on "path, narrow" in line 26
+    makes its own answers
+code src/route.ts:28-30 isRoad
+    weighs 1 plain words
+    makes its own answers
+code src/route.ts:34-36 overload
+code src/route.ts:39-41 Signs.text
+    makes its own answers
+test src/route.spec.ts:13-15 check
+    gives widthOf "lane, one way"
+test src/route.spec.ts:20-26 have a width
+    gives widthOf "road, wide", "path, narrow"
+test src/route.spec.ts:28-31 open
+    gives Roads "road, wide"
+
+=== src/route.ts
+type Kind = "road, wide" | "path, narrow";
+
+interface Router {
+  find(name: string): Route | undefined;
+}
+
+export abstract class Roads<T extends { id: string }> implements Router {
+  constructor(private readonly items: ReadonlyArray<T>) {}
+
+  abstract length(): number;
+
+  public find<K extends keyof T>(name: string, key?: K): Route | undefined {
+    const found = this.items.filter((item): item is T => item.id === name);
+    return found.length > 0 ? { name } : undefined;
+  }
+
+  protected static async open(kind: Kind): Promise<{ wide: boolean }> {
+    if (kind === "road, wide") {
+      return { wide: true };
+    }
+    return { wide: false };
+  }
+}
+
+export const widthOf: (name: string) => number = (name) =>
+  name !== "path, narrow" ? 3 : 1;
+
+export function isRoad(value: unknown): value is Kind {
+  return typeof value === "string";
+}
+
+function overload(a: string): string;
+function overload(a: number): string;
+function overload(a: string | number): string {
+  return `${a}`;
+}
+
+namespace Signs {
+  export function text(code: number): string {
+    return code === 1 ? "Stop, now" : "Go";
+  }
+}
+=== src/route.spec.ts
+import { Roads, widthOf } from "./route";
+
+interface Case {
+  readonly name: string;
+  readonly width: number;
+}
+
+const CASES: readonly Case[] = [
+  { name: "road, wide", width: 3 },
+  { name: "path, narrow", width: 1 },
+];
+
+function check(row: Case): void {
+  expect(widthOf(row.name)).toEqual(row.width);
+}
+
+describe("roads", () => {
+  beforeEach(() => reset());
+
+  it("have a width", () => {
+    CASES.forEach(check);
+    for (const { name, width: wanted } of CASES) {
+      expect(widthOf(name)).toBe(wanted);
+    }
+    check({ name: "lane, one way", width: 3 });
+  });
+
+  it("open", async () => {
+    const kind = "road, wide" as const;
+    expect(await Roads["open"](kind)).toEqual({ wide: true });
+  });
+});

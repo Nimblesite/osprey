@@ -1,0 +1,80 @@
+F#: names in double backticks and names with a prime, nested comments, `=` as a comparison and as a binding, a guard without parentheses, and pipes.
+# Properties and active patterns are no functions here.
+
+code src/Boats.fs:11-11 Boat.Fits
+code src/Boats.fs:12-12 Boat.Parse
+code src/Boats.fs:15-19 name of a crew
+    calls name of a crew
+    decides on "Mary, sloop" in line 17, answered with a constant
+    decides on "Mary, ketch" in line 17, answered with a constant
+    looks for ", lost" in line 18, answered with a constant
+    makes its own answers
+code src/Boats.fs:21-21 isOld
+    decides on "Anna, 1902" in line 21
+code src/Boats.fs:23-26 tide
+    decides on "high, noon" in line 24, answered with a constant
+    decides on "low, dusk" in line 25
+test tests/BoatsTests.fs:8-8 checkTide
+    gives tide "high, noon", "low, dusk", "high, dawn"
+test tests/BoatsTests.fs:10-14 boats have a crew
+    gives name of a crew "Mary, sloop", "Mary, ketch"
+test tests/BoatsTests.fs:16-20 tides
+test tests/BoatsTests.fs:23-26 BoatTests.an old boat, or two
+    gives isOld "Anna, 1902"
+
+=== src/Boats.fs
+/// Boats. let documented x = 1
+module Harbour.Boats
+
+open System
+
+let berths = Map.ofList [ "Mary, sloop", 4; "Anna", 2 ]
+
+type Boat =
+    { Name: string; Length: float }
+    member this.Berth = berths |> Map.tryFind this.Name
+    member this.Fits(length: float, ?margin) = this.Length + defaultArg margin 0.5 <= length
+    static member Parse text = { Name = text; Length = 0.0 }
+
+(* let commented y = (* nested *) y *)
+let rec ``name of a crew`` (boat: string) =
+    match boat with
+    | "Mary, sloop" | "Mary, ketch" -> "Ann, Bob"
+    | name when name.EndsWith ", lost" -> ``name of a crew`` "Mary, sloop"
+    | _ -> "nobody"
+
+let inline private isOld x' year = x' = "Anna, 1902" || year < 1950
+
+let tide hour =
+    if hour = "high, noon" then 2.5
+    elif hour <> "low, dusk" then 0.5
+    else 'l' |> string |> float
+
+let (|Even|Odd|) n = if n % 2 = 0 then Even else Odd
+=== tests/BoatsTests.fs
+module Harbour.Tests
+
+open Xunit
+open Harbour
+
+let boats = [ "Mary, sloop"; "Mary, ketch" ]
+
+let checkTide hour height = Assert.Equal(height, Boats.tide hour)
+
+[<Fact>]
+let ``boats have a crew`` () =
+    for boat in boats do
+        Boats.``name of a crew`` boat |> Assert.NotNull
+    boats |> List.iter (fun boat -> Assert.NotEmpty(Boats.``name of a crew`` boat))
+
+[<Theory>]
+[<InlineData("high, noon", 2.5)>]
+[<InlineData("low, dusk", 0.1)>]
+let tides (hour: string) (height: float) =
+    checkTide hour height
+
+type BoatTests() =
+    [<Fact>]
+    member _.``an old boat, or two``() =
+        checkTide "high, dawn" 1.0
+        Assert.True(Boats.isOld "Anna, 1902" 1990)

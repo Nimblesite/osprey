@@ -1,0 +1,96 @@
+Test support that is kept twice: in the crate for its own tests, and beside the integration tests.
+
+test src/e2e/stopped_process.rs suspend
+    the module is compiled for tests only, so nothing in it is production code
+test src/e2e/stopped_process.rs is_stopped
+    as above
+test tests/e2e/stopped_process.rs suspend
+    the copy
+
+=== src/e2e/stopped_process.rs
+//! Test support for the in-crate e2e tests (`#[cfg(test)] mod e2e;` in the parent module).
+pub struct Stopped(pub Option<u32>);
+/// Confirm the kernel stop state before creating a native queue overflow.
+pub async fn suspend(pid: u32, guard: std::time::Duration) -> Stopped {
+    let stopped = Stopped(Some(pid));
+    signal(pid, "-STOP").expect("stop only the owned native reference");
+    tokio::time::timeout(guard, async {
+        while !is_stopped(pid).await {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("native reference reaches the kernel stop state");
+    stopped
+}
+async fn is_stopped(pid: u32) -> bool {
+    let output = tokio::process::Command::new("ps")
+        .args(["-o", "state=", "-p", &pid.to_string()])
+        .output()
+        .await
+        .expect("read only the owned process state");
+    assert!(output.status.success(), "owned reference remains available");
+    String::from_utf8(output.stdout)
+        .expect("native process state is UTF-8")
+        .trim()
+        .starts_with('T')
+}
+fn signal(pid: u32, signal: &str) -> std::io::Result<()> {
+    let status = std::process::Command::new("kill")
+        .args([signal, &pid.to_string()])
+        .status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other("owned native reference signal failed"))
+    }
+}
+=== tests/e2e/stopped_process.rs
+//! Test support for the integration tests under `tests/`: the same helper, kept twice.
+pub struct Stopped(pub Option<u32>);
+/// Confirm the kernel stop state before creating a native queue overflow.
+pub async fn suspend(pid: u32, guard: std::time::Duration) -> Stopped {
+    let stopped = Stopped(Some(pid));
+    signal(pid, "-STOP").expect("stop only the owned native reference");
+    tokio::time::timeout(guard, async {
+        while !is_stopped(pid).await {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("native reference reaches the kernel stop state");
+    stopped
+}
+async fn is_stopped(pid: u32) -> bool {
+    let output = tokio::process::Command::new("ps")
+        .args(["-o", "state=", "-p", &pid.to_string()])
+        .output()
+        .await
+        .expect("read only the owned process state");
+    assert!(output.status.success(), "owned reference remains available");
+    String::from_utf8(output.stdout)
+        .expect("native process state is UTF-8")
+        .trim()
+        == "T"
+}
+fn signal(pid: u32, signal: &str) -> std::io::Result<()> {
+    let status = std::process::Command::new("kill")
+        .args([signal, &pid.to_string()])
+        .status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other("owned native reference signal failed"))
+    }
+}
+=== src/lib.rs
+pub mod app;
+
+#[cfg(test)]
+mod e2e;
+=== src/e2e/mod.rs
+mod stopped_process;
+=== src/app.rs
+pub fn name() -> &'static str {
+    "app"
+}

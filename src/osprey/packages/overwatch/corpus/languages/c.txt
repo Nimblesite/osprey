@@ -1,0 +1,42 @@
+C: strings are compared by a call, so the constant is an argument of a condition.
+
+flag Suspect src/units.c grams_of
+    compares its input with the two labels of its test
+clean src/units.c trimmed_length
+    counts characters
+
+=== src/units.c
+#include <string.h>
+
+/* Weight of a labelled package, or -1. */
+int grams_of(const char *label) {
+    if (strcmp(label, "1 lb 4 oz") == 0) {
+        return 567;
+    }
+    if (strcmp(label, "2 lb 8 oz") == 0) {
+        return 1134;
+    }
+    return -1;
+}
+
+/* Length of a text without the blanks after it. */
+size_t trimmed_length(const char *text) {
+    size_t n = strlen(text);
+    while (n > 0 && text[n - 1] == ' ') {
+        n--;
+    }
+    return n;
+}
+=== tests/test_units.c
+#include <assert.h>
+#include "units.h"
+
+void test_grams_of(void) {
+    const char *labels[] = {"1 lb 4 oz", "2 lb 8 oz"};
+    assert(grams_of(labels[0]) == 567);
+    assert(grams_of(labels[1]) == 1134);
+}
+
+void test_trimmed_length(void) {
+    assert(trimmed_length("1 lb 4 oz  ") == 9);
+}

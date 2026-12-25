@@ -1,0 +1,116 @@
+// How each supported language writes comments, strings and names
+// ([OVERWATCH-TOKENS]). Everything here is grammar: no function, type or
+// constant of a program is named.
+
+namespace overwatch
+
+(** The lexical grammar of each language, as data for `Lexer`. *)
+module Syntax
+    (** One way to open a string or a block comment. `escape` is the text that
+        protects a closing quote inside it, `hole` the text that starts an
+        embedded expression; either is empty when the form has none. `long`
+        forms run over line ends, and `raw` ones keep their backslashes. *)
+    export type Quote =
+        open : string
+        close : string
+        escape : string
+        hole : string
+        long : bool
+        raw : bool
+        comment : bool
+
+    (** The lexical grammar of one language. `prefixes` are the words that may
+        touch a quote (`rb"…"`), in small letters, `nameQuote` is what surrounds
+        a name with spaces in it, `chars` says `'x'` is a character, `primes`
+        that a name may end in `'`, `regex` that `/…/` can be a pattern, and
+        `fenced` that raw strings are written `R"tag(…)tag"`. *)
+    export type Syntax =
+        quotes : List<Quote>
+        lineComments : List<string>
+        prefixes : List<string>
+        nameQuote : string
+        chars : bool
+        primes : bool
+        regex : bool
+        fenced : bool
+
+    (** A string without escapes that runs from `open` to `close`. *)
+    export raw (open, close) =
+        Quote(open = open, close = close, escape = "", hole = "", long = true, raw = true, comment = false)
+
+    // A one-line string with backslash escapes.
+    plain (quote, hole) = short (quote, quote, hole)
+
+    short (open, close, hole) =
+        Quote(open = open, close = close, escape = "\\", hole = hole, long = false, raw = false, comment = false)
+
+    // A string that runs until its closing text, over as many lines as it takes.
+    long (open, close, escape, hole) =
+        Quote(open = open, close = close, escape = escape, hole = hole, long = true, raw = false, comment = false)
+
+    // `nested` is the opener that counts again inside the comment, or empty.
+    block (open, close, nested) =
+        Quote(open = open, close = close, escape = "", hole = nested, long = true, raw = true, comment = true)
+    triples hole = [long ("\"\"\"", "\"\"\"", "\\", hole), long ("'''", "'''", "\\", hole)]
+
+    slashes () = [block ("/*", "*/", "")]
+    nestingSlashes () = [block ("/*", "*/", "/*")]
+
+    // Rust, Swift, Kotlin and Dart nest their block comments.
+    nesting (syn : Syntax) = syn(quotes = listConcat (nestingSlashes (), listDrop (syn.quotes, 1)))
+
+    cLike (quotes, prefixes, chars) =
+        Syntax(quotes = listConcat (slashes (), quotes), lineComments = ["//"], prefixes = prefixes, nameQuote = "", chars = chars, primes = false, regex = false, fenced = false)
+
+    (** The grammar of `lang`, one of the labels `Classify::detectLanguage` gives. *)
+    export of lang = match lang
+        "python" => Syntax(quotes = listConcat (triples "", [plain ("\"", ""), plain ("'", "")]), lineComments = ["#"], prefixes = ["r", "b", "u", "f", "rb", "br", "rf", "fr"], nameQuote = "", chars = false, primes = false, regex = false, fenced = false)
+        "javascript" => script ()
+        "typescript" => script ()
+        "dart" => nesting (cLike (listConcat (triples "$", [plain ("\"", "$"), plain ("'", "$")]), ["r"], false))
+        "rust" => nesting (cLike ([long ("\"", "\"", "\\", "")], ["r", "b", "br", "c", "cr"], true))
+        "go" => cLike ([plain ("\"", ""), long ("`", "`", "", "")], [], true)
+        "java" => cLike ([long ("\"\"\"", "\"\"\"", "\\", ""), plain ("\"", "")], [], true)
+        "kotlin" => nesting (backticked (cLike ([long ("\"\"\"", "\"\"\"", "", "$"), plain ("\"", "$")], [], true)))
+        "swift" => nesting (backticked (cLike ([long ("\"\"\"", "\"\"\"", "\\", "\\("), plain ("\"", "\\(")], [], false)))
+        "csharp" => cLike (sharpQuotes "", [], true)
+        "fsharp" => mlLike (sharpQuotes "\\", true)
+        "osprey" => mlLike ([long ("\"", "\"", "\\", dollarBrace ())], false)
+        "php" => Syntax(quotes = listConcat (slashes (), [long ("\"", "\"", "\\", "$"), long ("'", "'", "\\", "")]), lineComments = ["//", "#"], prefixes = [], nameQuote = "", chars = false, primes = false, regex = false, fenced = false)
+        "toml" => Syntax(quotes = settingQuotes (), lineComments = ["#"], prefixes = [], nameQuote = "", chars = false, primes = false, regex = false, fenced = false)
+        _ =>
+            c = cLike ([plain ("\"", "")], ["l", "u8", "u", "r", "lr", "ur", "u8r"], true)
+            c(fenced = lang == "cpp")
+
+    // `.overwatch.toml` is read with the same lexer. Its `'…'` has no escapes.
+    settingQuotes () =
+        single = Quote(open = "'", close = "'", escape = "", hole = "", long = false, raw = true, comment = false)
+        [long ("\"\"\"", "\"\"\"", "\\", ""), long ("'''", "'''", "", ""), plain ("\"", ""), single]
+
+    // Written in two parts, since the two characters together open a hole here.
+    dollarBrace () = "$" + "{"
+
+    // Kotlin and Swift put a name that is not a plain word between backticks.
+    backticked (syn : Syntax) = syn(nameQuote = "`")
+
+    script () =
+        quotes = [long ("`", "`", "\\", dollarBrace ()), plain ("\"", ""), plain ("'", "")]
+        Syntax(quotes = listConcat (slashes (), quotes), lineComments = ["//"], prefixes = [], nameQuote = "", chars = false, primes = false, regex = true, fenced = false)
+
+    // C# and F# share these forms; an F# `"…"` may run over line ends too.
+    sharpQuotes plainEscape =
+        quote = "\""
+        triple = "\"\"\""
+        verbatim = [long ("$@\"", quote, "\"\"", "{"), long ("@$\"", quote, "\"\"", "{"), long ("@\"", quote, "\"\"", "")]
+        raw = [long ("$$\"\"\"", triple, "", "{{"), long ("$\"\"\"", triple, "", "{"), long (triple, triple, "", "")]
+        normal = match isEmpty plainEscape
+            true => [short ("$\"", quote, "{"), plain (quote, "")]
+            false => [long ("$\"", quote, plainEscape, "{"), long (quote, quote, plainEscape, "")]
+        listConcat (raw, listConcat (verbatim, normal))
+
+    // F# has characters, type variables (`'a`) and names such as `x'`.
+    mlLike (quotes, isSharp) =
+        nameQuote = match isSharp
+            true => "``"
+            false => ""
+        Syntax(quotes = listConcat ([block ("(*", "*)", "(*"), block ("/*", "*/", "")], quotes), lineComments = ["//"], prefixes = [], nameQuote = nameQuote, chars = isSharp, primes = isSharp, regex = false, fenced = false)

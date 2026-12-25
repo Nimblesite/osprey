@@ -1,0 +1,120 @@
+// Bytes on the wire: UTF-8 decoding of an LSP body and percent-encoding of the paths
+// inside `file://` and SARIF URIs ([OVERWATCH-LSP], [OVERWATCH-REPORT]).
+
+namespace overwatch
+
+(** UTF-8 and URI percent-encoding for the formats Overwatch reads and writes. *)
+module Wire
+    REPLACEMENT = 65533
+    HEX = "0123456789ABCDEF"
+    CHUNK = 512
+
+    type Utf8Acc =
+        parts : List<string>
+        cur : string
+        point : int
+        need : int
+
+    (** Decode UTF-8 `bytes` into text. Bytes that are not UTF-8 become U+FFFD, one per
+        broken sequence, so a bad byte never shifts or drops the text after it. *)
+    export utf8Decode (bytes : List<int>) =
+        done = foldList (bytes, Utf8Acc(parts = [], cur = "", point = 0, need = 0), stepByte)
+        closed = match done.need > 0
+            true => emit (done, REPLACEMENT)
+            false => done
+        join (listAppend (closed.parts, closed.cur), "")
+
+    stepByte (acc : Utf8Acc, b : int) = match acc.need > 0
+        true => match b >= 128 && b <= 191
+            true => continueSequence (acc, b)
+            false => startSequence (emit (acc, REPLACEMENT), b)
+        false => startSequence (acc, b)
+
+    continueSequence (acc : Utf8Acc, b : int) =
+        point = satAdd (satMul (acc.point, 64), satSub (b, 128))
+        match acc.need == 1
+            true => emit (acc, point)
+            false => Utf8Acc(parts = acc.parts, cur = acc.cur, point = point, need = satSub (acc.need, 1))
+
+    startSequence (acc : Utf8Acc, b : int) = match b < 128
+        true => emit (acc, b)
+        false => match b >= 194 && b <= 223
+            true => Utf8Acc(parts = acc.parts, cur = acc.cur, point = satSub (b, 192), need = 1)
+            false => match b >= 224 && b <= 239
+                true => Utf8Acc(parts = acc.parts, cur = acc.cur, point = satSub (b, 224), need = 2)
+                false => match b >= 240 && b <= 244
+                    true => Utf8Acc(parts = acc.parts, cur = acc.cur, point = satSub (b, 240), need = 3)
+                    false => emit (acc, REPLACEMENT)
+
+    // Text is gathered in chunks so a large document costs time in proportion to its size.
+    emit (acc : Utf8Acc, point : int) =
+        fallback = fromCodePoint REPLACEMENT ?: "?"
+        ch = fromCodePoint point ?: fallback
+        match CHUNK <= byteLength acc.cur
+            true => Utf8Acc(parts = listAppend (acc.parts, acc.cur), cur = ch, point = 0, need = 0)
+            false => Utf8Acc(parts = acc.parts, cur = "${acc.cur}${ch}", point = 0, need = 0)
+
+    (** The bytes of `text` as a list of numbers 0..255. *)
+    export utf8Bytes text =
+        mapList (toList (range (0, byteLength text)), \i => byteAt (text, i) ?: 0)
+
+    hexDigit n = substring (HEX, n, satAdd (n, 1)) ?: "0"
+
+    hexValue b = match b >= 48 && b <= 57
+        true => satSub (b, 48)
+        false => match b >= 65 && b <= 70
+            true => satSub (b, 55)
+            false => match b >= 97 && b <= 102
+                true => satSub (b, 87)
+                false => -1
+
+    // Letters, digits and `-._~/` are written as they are; every other byte becomes %XX.
+    keepsItsByte b = (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 45 || b == 46 || b == 95 || b == 126 || b == 47
+
+    (** Percent-encode a path for use inside a URI: a space becomes `%20`, `é` becomes
+        `%C3%A9`, and `/` stays. The result is a valid RFC 3986 path. *)
+    export encodePath path =
+        join (mapList (utf8Bytes path, encodeByte), "")
+
+    encodeByte b = match keepsItsByte b
+        true => fromCodePoint b ?: ""
+        false => "%${hexDigit (try (intDiv (b, 16)) ?: 0)}${hexDigit (bitAnd (b, 15))}"
+
+    type PercentAcc =
+        out : List<int>
+        pending : List<int>
+
+    (** Undo percent-encoding: `%20` becomes a space and `%C3%A9` becomes `é`. A `%` that
+        is not followed by two hex digits is kept as it is. *)
+    export decodePercent text =
+        done = foldList (utf8Bytes text, PercentAcc(out = [], pending = []), stepPercent)
+        utf8Decode (listConcat (done.out, done.pending))
+
+    stepPercent (acc : PercentAcc, b : int) = match acc.pending
+        [] => match b == 37
+            true => PercentAcc(out = acc.out, pending = [b])
+            false => PercentAcc(out = listAppend (acc.out, b), pending = [])
+        [_] => match hexValue b >= 0
+            true => PercentAcc(out = acc.out, pending = listAppend (acc.pending, b))
+            false => restart (PercentAcc(out = listConcat (acc.out, acc.pending), pending = []), b)
+        [_, high] => match hexValue b >= 0
+            true => PercentAcc(out = listAppend (acc.out, satAdd (satMul (hexValue high, 16), hexValue b)), pending = [])
+            false => restart (PercentAcc(out = listConcat (acc.out, acc.pending), pending = []), b)
+        _ => PercentAcc(out = listConcat (acc.out, acc.pending), pending = [])
+
+    restart (acc : PercentAcc, b : int) = stepPercent (acc, b)
+
+    (** The file system path a `file://` URI names (percent-decoded), or `uri` itself when it
+        is not a `file://` URI. `file:///c%3A/x` names `c:/x`. *)
+    export fileUriToPath uri = match startsWith (uri, "file://")
+        true => withoutDriveSlash (decodePercent (drop (uri, 7)))
+        false => uri
+
+    withoutDriveSlash path = match startsWith (path, "/") && startsWith (drop (path, 2), ":")
+        true => drop (path, 1)
+        false => path
+
+    (** The `file://` URI of an absolute or relative file system path. *)
+    export pathToFileUri path = match startsWith (path, "/")
+        true => "file://${encodePath path}"
+        false => "file:///${encodePath path}"

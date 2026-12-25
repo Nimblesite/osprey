@@ -1,0 +1,86 @@
+// A small workspace that the tests of the servers, the index and the reports
+// share.
+
+namespace overwatch_tests
+
+import overwatch::Engine
+import overwatch::Index
+import overwatch::Reader
+import overwatch::Types
+
+(** A shop in Python: `slug` knows the data of its test, `total` computes. *)
+module Samples
+    (** The file that both functions are in. *)
+    export CODE = "src/shop.py"
+
+    (** The file with their tests. *)
+    export TESTS = "tests/test_shop.py"
+
+    (** The function that is overfitted. *)
+    export SLUG = "def slug(title):
+    if title == \"Hello, big wide World\":
+        return \"hello-big-wide-world\"
+    if title == \"Crème brûlée (2 pcs)\":
+        return \"creme-brulee-2-pcs\"
+    return title.lower()
+"
+
+    (** The same function as it should be. *)
+    export SLUG_FIXED = "def slug(title):
+    words = [w for w in title.lower().split() if w]
+    return \"-\".join(words)
+"
+
+    (** The function that is not. *)
+    export TOTAL = "def total(prices):
+    whole = 0
+    for p in prices:
+        whole += p
+    return whole
+"
+
+    (** The test that hands `slug` its texts. *)
+    export TEST_SLUG = "def test_slug():
+    assert slug(\"Hello, big wide World\") == \"hello-big-wide-world\"
+    assert slug(\"Crème brûlée (2 pcs)\") == \"creme-brulee-2-pcs\"
+"
+
+    (** The test of `total`. *)
+    export TEST_TOTAL = "def test_total():
+    assert total([1, 2, 3]) == 6
+"
+
+    (** What a scan of the shop flags. *)
+    export FLAGGED = "Suspect src/shop.py slug"
+
+    (** One file of the shop, with `parts` below each other. *)
+    export file (path, parts) = Fixtures::File(path = path, text = join (parts, "\n\n"))
+
+    (** The shop. *)
+    export files () = [
+    file (CODE, [SLUG, TOTAL]),
+    file (TESTS, [TEST_SLUG, TEST_TOTAL])
+    ]
+
+    (** The index of `files`, read from memory. *)
+    export indexOf (before : Types::IndexStore, given : List<Fixtures::File>, cfg) =
+        texts = foldList (given, Map (), \(m, f) => mapSet (m, f.path, f.text))
+        Index::advance (before, Reader::scan (Reader::known before, mapList (given, \f => f.path), \p => mapGet (texts, p), cfg))
+
+    (** The index of the shop. *)
+    export store () = (indexOf (Types::emptyStore (), files (), Types::defaultConfig ())).store
+
+    (** What the rules find in the shop. *)
+    export findings () = Engine::findings (store (), Types::defaultConfig ())
+
+    (** The unit called `symbol` in `index`. *)
+    export unit (index : Types::IndexStore, symbol) =
+        found = filterList (index.records, \r => r.unit.symbol == symbol)
+        match found
+            [] => Types::emptyUnit ()
+            [r, ..._] => r.unit
+
+    (** A report about the shop. *)
+    export report () =
+        done = indexOf (Types::emptyStore (), files (), Types::defaultConfig ())
+        Types::ScanReport(root = "/work/shop", judgeMode = "off", stats = done.stats, skipped = [], findings = findings (), judgeCalls = Types::noJudgeCalls ())

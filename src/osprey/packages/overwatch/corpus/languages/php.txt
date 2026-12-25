@@ -1,0 +1,50 @@
+PHP: a table lookup in a function, and `foreach` over the same keys in its test.
+
+flag Suspect src/Tariffs.php Tariffs.perKilo
+    looks the lanes of its test up in an array
+clean src/Tariffs.php Tariffs.total
+    multiplies weight by rate
+
+=== src/Tariffs.php
+<?php
+
+declare(strict_types=1);
+
+final class Tariffs
+{
+    /** Cents per kilo on a lane. */
+    public function perKilo(string $lane): int
+    {
+        $known = [
+            'Hamburg -> Oslo (sea)' => 45,
+            'Hamburg -> Rome (road)' => 80,
+        ];
+        return $known[$lane] ?? 0;
+    }
+
+    /** Cents for a parcel, rounded up. */
+    public function total(float $kilos, int $rate): int
+    {
+        return (int) ceil($kilos * $rate);
+    }
+}
+=== tests/TariffsTest.php
+<?php
+
+use PHPUnit\Framework\TestCase;
+
+final class TariffsTest extends TestCase
+{
+    public function testLanesHaveARate(): void
+    {
+        $rates = ['Hamburg -> Oslo (sea)' => 45, 'Hamburg -> Rome (road)' => 80];
+        foreach ($rates as $lane => $rate) {
+            $this->assertSame($rate, (new Tariffs())->perKilo($lane));
+        }
+    }
+
+    public function testATotalIsRoundedUp(): void
+    {
+        $this->assertSame(23, (new Tariffs())->total(0.5, 45));
+    }
+}

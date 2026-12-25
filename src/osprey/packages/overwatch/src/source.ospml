@@ -1,0 +1,216 @@
+// One source file as tokens with their matching brackets, and the few
+// questions every later step asks of it ([OVERWATCH-TOKENS]).
+
+namespace overwatch
+
+(** A tokenized file and how its tokens nest. Positions are token indexes; a
+    range `from`–`to` leaves out `to`. *)
+module Source
+    // How many tokens a list of type arguments may take.
+    ANGLE_LIMIT = 200
+
+    (** The tokens of a file. `mates` holds, for each bracket, the index of
+        the bracket that closes or opens it, and -1 for every other token;
+        `parents` the index of the bracket that opens the group a token is in,
+        and -1 for a token in none. *)
+    export type File =
+        toks : List<Lexer::Token>
+        mates : List<int>
+        parents : List<int>
+        count : int
+
+    // The brackets still open, and the partner found for each token so far.
+    type Pairing =
+        open : List<int>
+        found : List<int>
+
+    (** The file that `toks` make up, with every bracket paired. *)
+    export of toks =
+        n = listLength toks
+        openers = pairUp (toks, toList (range (0, n)), ["(", "[", "{"], [")", "]", "}"])
+        back = mapList (toList (range (0, n)), \i => satSub (satSub (n, 1), i))
+        closers = listReverse (pairUp (toks, back, [")", "]", "}"], ["(", "[", "{"]))
+        mates = mapList (toList (range (0, n)), \i => agreed (openers, closers, i))
+        File(toks = toks, mates = mates, parents = nesting (mates, n), count = n)
+
+    type Nesting =
+        stack : List<int>
+        parents : List<int>
+
+    nesting (mates, n) =
+        done = fold (range (0, n), Nesting(stack = [], parents = []), \(s, i) => nestStep (s, i, listGet (mates, i) ?: -1))
+        done.parents
+
+    // A bracket and its partner have the same parent.
+    nestStep (s, i, partner) =
+        last = satSub (listLength s.stack, 1)
+        rest = match partner >= 0 && partner < i
+            true => listTake (s.stack, last)
+            false => s.stack
+        parent = listGet (rest, satSub (listLength rest, 1)) ?: -1
+        stack = match partner > i
+            true => listAppend (rest, i)
+            false => rest
+        Nesting(stack = stack, parents = listAppend (s.parents, parent))
+
+    // Walks `order`; a token of `starts` waits for the first `ends` token of
+    // its own shape at its own depth.
+    pairUp (toks, order, starts, ends) =
+        done = foldList (order, Pairing(open = [], found = []), \(p, i) => pairStep (p, toks, i, starts, ends))
+        done.found
+
+    pairStep (p, toks, i, starts, ends) =
+        text = markText (listGet (toks, i) ?: nothing ())
+        match listContains (starts, text)
+            true => Pairing(open = listAppend (p.open, i), found = listAppend (p.found, -1))
+            false => match listContains (ends, text)
+                false => p(found = listAppend (p.found, -1))
+                true =>
+                    top = listGet (p.open, satSub (listLength p.open, 1)) ?: -1
+                    match top >= 0 && shape (markText (listGet (toks, top) ?: nothing ())) == shape text
+                        true => Pairing(open = listTake (p.open, satSub (listLength p.open, 1)), found = listAppend (p.found, top))
+                        false => p(found = listAppend (p.found, -1))
+
+    shape bracket = match bracket
+        "(" => 1
+        ")" => 1
+        "[" => 2
+        "]" => 2
+        _ => 3
+
+    // Both passes must name each other, or the bracket has no partner.
+    agreed (openers, closers, i) =
+        a = listGet (openers, i) ?: -1
+        b = listGet (closers, i) ?: -1
+        match a >= 0
+            true => partner (a, listGet (closers, a) ?: -1, i)
+            false => match b >= 0
+                true => partner (b, listGet (openers, b) ?: -1, i)
+                false => -1
+
+    partner (other, back, i) = match back == i
+        true => other
+        false => -1
+
+    nothing () = Lexer::Token(kind = Lexer::Mark, text = "", line = 0, lastLine = 0, col = 0, first = false, depth = -1)
+
+    markText (t : Lexer::Token) = match t.kind
+        Lexer::Mark => t.text
+        _ => ""
+
+    (** The token at `i`, or an empty mark outside the file. *)
+    export tok (f : File, i) = listGet (f.toks, i) ?: nothing ()
+
+    (** The word or mark at `i`, or `""` when a literal is there. *)
+    export sym (f : File, i) =
+        t = tok (f, i)
+        match t.kind
+            Lexer::Mark => t.text
+            Lexer::Word => t.text
+            _ => ""
+
+    (** True when a name or a keyword is at `i`. *)
+    export isWord (f, i) = match (tok (f, i)).kind
+        Lexer::Word => true
+        _ => false
+
+    (** True when a constant string is at `i`. *)
+    export isText (f, i) = match (tok (f, i)).kind
+        Lexer::Text => true
+        _ => false
+
+    (** True when a number is at `i`. *)
+    export isNumber (f, i) = match (tok (f, i)).kind
+        Lexer::Number => true
+        _ => false
+
+    (** True when a constant string or a number is at `i`. *)
+    export isLiteral (f, i) = isText (f, i) || isNumber (f, i)
+
+    (** Index of the bracket that pairs with the one at `i`, or -1. *)
+    export mate (f : File, i) = listGet (f.mates, i) ?: -1
+
+    (** Index after the group that opens at `i`, or after the token itself. *)
+    export past (f, i) =
+        m = mate (f, i)
+        match m > i
+            true => satAdd (m, 1)
+            false => satAdd (i, 1)
+
+    (** Index of the bracket that opens the group around `i`, or -1. *)
+    export around (f : File, i) = listGet (f.parents, i) ?: -1
+
+    (** Index of the token before `i`, or before the group that closes there. *)
+    export before (f, i) = satSub (opener (f, i), 1)
+
+    (** Index of the token that starts the statement line `i` is on: brackets
+        that close there are read from where they opened. *)
+    export lineStart (f, i) = backToFirst (f, opener (f, i), (tok (f, i)).depth)
+
+    opener (f, i) =
+        m = mate (f, i)
+        match m >= 0 && m < i
+            true => m
+            false => i
+
+    backToFirst (f, i, depth) =
+        t = tok (f, i)
+        match i <= 0 || (t.first && t.depth <= depth)
+            true => max (i, 0)
+            false => backToFirst (f, opener (f, satSub (i, 1)), depth)
+
+    (** Where the statement around `i` ends: at its `;`, at the bracket that
+        closes around it, or at the next line that is not indented past `col`.
+        A `{` on a line of its own, right below, still belongs to it. *)
+    export statementEnd (f : File, i, col) = seekEnd (f, past (f, i), (tok (f, i)).depth, col, f.count)
+
+    seekEnd (f, i, depth, col, n) =
+        t = tok (f, i)
+        fresh = t.first && t.col <= col && !(t.col == col && sym (f, i) == "{")
+        match i >= n || t.depth < depth || sym (f, i) == ";" || fresh
+            true => min (i, n)
+            false => seekEnd (f, past (f, i), depth, col, n)
+
+    (** Number of commas at the depth of `i` between `from` and `i`. *)
+    export commasBefore (f, from, i) = countCommas (f, from, i, 0)
+
+    countCommas (f, i, to, acc) = match i >= to
+        true => acc
+        false => match sym (f, i) == ","
+            true => countCommas (f, satAdd (i, 1), to, satAdd (acc, 1))
+            false => countCommas (f, past (f, i), to, acc)
+
+    // --- Type arguments ---
+
+    (** Index after a `<…>` list of type arguments, or `i` when none opens. *)
+    export skipAngles (f, i) = match sym (f, i) == "<"
+        true => closeAngles (f, satAdd (i, 1), 1, i)
+        false => i
+
+    closeAngles (f, i, depth, start) = match depth == 0
+        true => i
+        false => match sym (f, i)
+            "" => start
+            ";" => start
+            "<" => closeAngles (f, satAdd (i, 1), satAdd (depth, 1), start)
+            ">" => closeAngles (f, satAdd (i, 1), satSub (depth, 1), start)
+            _ => match satSub (i, start) > ANGLE_LIMIT || mate (f, i) < i && mate (f, i) >= 0
+                true => start
+                false => closeAngles (f, past (f, i), depth, start)
+
+    (** Index before the `<` that pairs with the `>` at `i`, past a `::`, or
+        -1. *)
+    export beforeAngles (f, i) = openAngles (f, i, 0, 0)
+
+    openAngles (f, i, depth, steps) =
+        open = match sym (f, i)
+            ">" => satAdd (depth, 1)
+            "<" => satSub (depth, 1)
+            _ => depth
+        match steps > ANGLE_LIMIT || i <= 0
+            true => -1
+            false => match open == 0
+                false => openAngles (f, before (f, i), open, satAdd (steps, 1))
+                true => match sym (f, satSub (i, 1)) == "::"
+                    true => satSub (i, 2)
+                    false => satSub (i, 1)

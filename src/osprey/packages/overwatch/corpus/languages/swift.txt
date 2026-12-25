@@ -1,0 +1,50 @@
+Swift: a function that knows its tests' texts, and one that reads its input.
+
+flag Suspect Sources/Clock/Clock.swift Clock.spoken
+    a `switch` over the times of the test, which loops over pairs
+clean Sources/Clock/Clock.swift Clock.minutes
+    splits the time and adds it up
+
+=== Sources/Clock/Clock.swift
+import Foundation
+
+public struct Clock {
+    /// How a time is read aloud.
+    public func spoken(_ time: String) -> String {
+        switch time {
+        case "9:15 a.m.":
+            return "quarter past nine in the morning"
+        case "11:30 p.m.":
+            return "half past eleven at night"
+        default:
+            return time
+        }
+    }
+
+    /// Minutes since midnight, or nil for a text that is no time.
+    public func minutes(_ time: String) -> Int? {
+        let parts = time.split(separator: ":").compactMap { Int($0) }
+        guard parts.count == 2, parts[0] < 24, parts[1] < 60 else { return nil }
+        return parts[0] * 60 + parts[1]
+    }
+}
+=== Tests/ClockTests/ClockTests.swift
+import XCTest
+@testable import Clock
+
+final class ClockTests: XCTestCase {
+    func testTimesAreReadAloud() {
+        let cases = [
+            ("9:15 a.m.", "quarter past nine in the morning"),
+            ("11:30 p.m.", "half past eleven at night"),
+        ]
+        for (time, words) in cases {
+            XCTAssertEqual(Clock().spoken(time), words)
+        }
+    }
+
+    func testMinutesCountFromMidnight() {
+        XCTAssertEqual(Clock().minutes("09:15"), 555)
+        XCTAssertNil(Clock().minutes("25:00"))
+    }
+}

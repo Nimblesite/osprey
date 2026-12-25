@@ -1,0 +1,108 @@
+Java: a class with type bounds, nested types, a map written as a call, a constant on the left of `equals`, a switch expression, a text block, and rows written as CSV.
+# The two pieces of `"tea, " + "green"` are no whole texts.
+
+code src/main/java/shop/Labels.java:11-13 Labels.Labels
+code src/main/java/shop/Labels.java:18-20 Printer.framed
+code src/main/java/shop/Labels.java:23-24 Labels.toString
+code src/main/java/shop/Labels.java:26-29 Labels.shelf
+    decides on "tea, loose" in line 7
+    looks for "tea, bags" in line 27, answered with a constant
+    looks for "tea, green" in line 27, answered with a constant
+    weighs 1 plain words
+code src/main/java/shop/Labels.java:31-39 Labels.kind
+    decides on "jar, small" in line 34, answered with a constant
+    decides on "jar, tall" in line 34, answered with a constant
+    makes its own answers
+code src/main/java/shop/Labels.java:41-41 Size.other
+    makes its own answers
+test src/test/java/shop/LabelsTest.java:13-15 LabelsTest.shelfOf
+    gives shelf "tea black", "mug, blue", "tea, loose", "tea, bags"
+test src/test/java/shop/LabelsTest.java:17-21 LabelsTest.jars
+    gives kind "jar, small", "jar, tall"
+test src/test/java/shop/LabelsTest.java:23-27 LabelsTest.shelves
+test src/test/java/shop/LabelsTest.java:29-38 LabelsTest.teas
+    gives shelf "tea, white", "tea, red"
+
+=== src/main/java/shop/Labels.java
+package shop;
+
+import java.util.Map;
+
+/** Labels. class Documented { void nothing() {} } */
+public final class Labels<T extends Comparable<T>> {
+    private static final Map<String, Integer> SHELVES = Map.of("tea, loose", 4, "mugs", 7);
+
+    private final T owner;
+
+    public Labels(T owner) {
+        this.owner = owner;
+    }
+
+    public abstract static class Printer {
+        abstract void print(String label);
+
+        protected String framed(String label) throws java.io.IOException {
+            return "[" + label + "]";
+        }
+    }
+
+    @Override
+    public String toString() { return "Labels{" + owner + '}'; }
+
+    static int shelf(final String label) {
+        if ("tea, bags".equals(label) || label.equals("tea, green")) return 3;
+        return SHELVES.getOrDefault(label, 0);
+    }
+
+    static String kind(Object o) {
+        return switch (o) {
+            case String s when s.isEmpty() -> "none";
+            case "jar, small", "jar, tall" -> "jar";
+            default -> """
+                a "text block" { with (brackets
+                """;
+        };
+    }
+
+    enum Size { SMALL, LARGE; Size other() { return this == SMALL ? LARGE : SMALL; } }
+}
+=== src/test/java/shop/LabelsTest.java
+package shop;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.util.List;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.*;
+
+class LabelsTest {
+    private static final String[] TEAS = {"tea, loose", "tea, bags"};
+
+    private int shelfOf(String label) {
+        return Labels.shelf(label.trim());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"jar, small", "jar, tall"})
+    void jars(String label) {
+        assertEquals("jar", Labels.kind(label));
+    }
+
+    @ParameterizedTest(name = "{0} is on shelf {1}")
+    @CsvSource({"tea black, 3", "'mug, blue', 7"})
+    void shelves(String label, int shelf) {
+        assertEquals(shelf, shelfOf(label));
+    }
+
+    @Test
+    @DisplayName("teas, all of them")
+    void teas() {
+        for (String tea : TEAS) {
+            shelfOf(tea);
+        }
+        List.of("tea, white", "tea, red").forEach(tea -> assertEquals(0, Labels.shelf(tea)));
+        final var one = "tea, " + "green";
+        shelfOf(one);
+    }
+}

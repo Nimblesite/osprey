@@ -1,0 +1,84 @@
+// What is source, what is a test, and what is left out
+// ([OVERWATCH-PARTITION]).
+
+namespace overwatch_tests
+
+import overwatch::Classify
+import overwatch::Reader
+import overwatch::Types
+import overwatch::Workspace
+
+(** Tests of the split into code and tests. *)
+module Partition_tests
+    LANGUAGES = ["a.osp | osprey", "a.ospml | osprey", "a.rs | rust", "a.dart | dart", "a.ts | typescript", "a.TSX | typescript", "a.js | javascript", "a.jsx | javascript", "a.mjs | javascript", "a.cjs | javascript", "a.py | python", "a.go | go", "a.c | c", "a.h | c", "a.cpp | cpp", "a.cc | cpp", "a.cxx | cpp", "a.hpp | cpp", "a.cs | csharp", "a.fs | fsharp", "a.fsx | fsharp", "a.php | php", "a.java | java", "a.swift | swift", "a.kt | kotlin", "a.kts | kotlin", "a.md | ", "rs | ", "Makefile | "]
+    FAMILIES = ["javascript | typescript | true", "c | cpp | true", "rust | rust | true", "c | csharp | false", "java | javascript | false", "java | kotlin | false"]
+    TEST_FILES = ["tests/a.rs", "src/test/java/A.java", "a/__tests__/b.ts", "x/testdata/a.go", "Shop.Tests/A.cs", "unit_tests/a.py", "test_a.py", "a_test.py", "conftest.py", "a_test.go", "src/tests.rs", "src/lexer_tests.rs", "a_test.dart", "src/a.test.ts", "src/a.spec.js", "AppTest.kt", "AppTests.swift", "a_test.ospml", "a.test.osp", "test_a.c", "a_unittest.cc", "./tests/a.rs", "tests\\a.rs"]
+    CODE_FILES = ["src/a.rs", "attest.py", "src/latest.go", "contest/a.ts", "flutter_test/a.dart", "src/testing.rs", "src/test_utils/a.go", "protest_a.py", "src/a.testing.ts", "tests.md"]
+    GLOBS = ["src/a.rs | src/* | true", "src/x/a.rs | src/** | true", "src/a.rs | **/*.rs | true", "a.rs | **/a.rs | true", "x/y/a.rs | **/a.rs | true", "src/a.rs | src/a.rs | true", "src/a.rs | * | true", "src/a.rs |  | true", "src/gen/x/a.rs | src/*/a.rs | true", "./src/a.rs | src/*.rs | true", "src/a.rs | lib/* | false", "src/a.rs | *.py | false", "xsrc/a.rs | src/* | false", "src/a.rs | src/b.rs | false", "src/a.rss | src/*.rs | false"]
+    DIRECTIVES = ["// overwatch:ignore the table is the spec | true", "    # OVERWATCH:IGNORE golden data | true", " * overwatch:ignore from RFC 9110 | true", "(* overwatch:ignore generated table *) | true", "// overwatch:ignore | false", "// overwatch:ignore ok | false", "let a = \"overwatch:ignore because\" | false", "// ignore this one | false", " | false"]
+
+    export run () =
+        test ("a file's ending says its language", languages)
+        test ("folders and names say which files are tests", testFiles)
+        test ("settings override what the names say", overrides)
+        test ("globs match whole paths", \() => Checks::rows (GLOBS, \c => "${Classify::matchGlob (Checks::cell (c, 0), Checks::cell (c, 1))}"))
+        test ("paths are tidied, joined and taken apart", paths)
+        test ("a Rust module declared for tests only is a test wherever it lies", declaredModules)
+        test ("a comment with a reason leaves a function alone, one without does not", \() => Checks::rows (DIRECTIVES, \c => "${Classify::isDirective (Checks::cell (c, 0))}"))
+        test ("build output, tools and links are not walked", walking)
+
+    languages () =
+        Checks::rows (LANGUAGES, \c => Classify::detectLanguage (Checks::cell (c, 0)))
+        Checks::rows (FAMILIES, \c => "${Classify::sameLanguageFamily (Checks::cell (c, 0), Checks::cell (c, 1))}")
+
+    testFiles () =
+        forEachList (TEST_FILES, \path => expect ("${path} ${Classify::isTestPath (path, [])}", "${path} true"))
+        forEachList (CODE_FILES, \path => expect ("${path} ${Classify::isTestPath (path, [])}", "${path} false"))
+
+    // A helper kept in a test folder that ships with the product.
+    SHIPPED = "src/test/kit.rs"
+
+    overrides () =
+        expect (Classify::isTestPathWithOverrides ("checks/a.rs", ["checks/**"], []), true)
+        expect (Classify::isTestPathWithOverrides ("checks/a.rs", [], []), false)
+        expect (Classify::isTestPathWithOverrides (SHIPPED, [], []), true)
+        expect (Classify::isTestPathWithOverrides (SHIPPED, [], [SHIPPED]), false)
+        expect (Classify::isTestPathWithOverrides ("src/test/other.rs", [], [SHIPPED]), true)
+        expect (Classify::isTestPathWithOverrides ("a/b.rs", ["a/**"], ["a/**"]), false)
+
+    paths () =
+        expect (Classify::cleanPath ".//a\\b//c.rs", "a/b/c.rs")
+        Checks::rows (["a/b/ | b", "c.rs | c.rs", "a/b/c.rs | c.rs"], \c => Classify::lastSegment (Checks::cell (c, 0)))
+        Checks::rows (["a/b/c.rs | a/b", "c.rs | "], \c => Classify::folderOf (Checks::cell (c, 0)))
+        Checks::rows (["a/ | b | a/b", ". | b | b", "a |  | a"], \c => Classify::within (Checks::cell (c, 0), Checks::cell (c, 1)))
+        Checks::rows (["/w/repo | /w/repo/src/a.rs | src/a.rs", "/w/repo/ | src\\a.rs | src/a.rs", "/w/repo | /w/repo2/a.rs | /w/repo2/a.rs"], \c => Workspace::relativeTo (Checks::cell (c, 0), Checks::cell (c, 1)))
+
+    // The files of a small Rust package. Each function's name says what it is.
+    RUST_LIB = "#[cfg(test)]\nmod kit;\n#[cfg(test)]\n#[path = \"odd/place.rs\"]\nmod other;\nmod plain;\nfn shipped() -> u8 {\n    1\n}\n"
+    RUST_PLAIN = "fn normal() -> u8 {\n    1\n}\n#[cfg(not(test))]\nmod real {\n    fn kept() -> u8 {\n        1\n    }\n}\n#[cfg(test)]\nmod checks {\n    fn inner() -> u8 {\n        1\n    }\n}\n"
+    RUST_FILES = ["src/lib.rs", "src/kit.rs", "src/kit/deep.rs", "src/odd/place.rs", "src/plain.rs", "src/whole.rs"]
+
+    rustText path = match path
+        "src/lib.rs" => RUST_LIB
+        "src/kit.rs" => "mod deep;\nfn helper() -> u8 {\n    1\n}\n"
+        "src/kit/deep.rs" => "fn deeper() -> u8 {\n    1\n}\n"
+        "src/odd/place.rs" => "fn elsewhere() -> u8 {\n    1\n}\n"
+        "src/plain.rs" => RUST_PLAIN
+        _ => "#![cfg(test)]\nfn marked() -> u8 {\n    1\n}\n"
+
+    declaredModules () =
+        none = Reader::Pass(files = Map (), units = Map (), reparsed = 0)
+        pass = Reader::scan (none, RUST_FILES, \path => Success(value = rustText path), Types::defaultConfig ())
+        kinds = foldList (RUST_FILES, [], \(acc, path) => listConcat (acc, mapList (mapGet (pass.units, path) ?: [], \(u : Types::CodeUnit) => "${u.path} ${u.symbol} ${Types::kindLabel u.kind}")))
+        expect (join (kinds, "\n"), "src/lib.rs shipped code\nsrc/kit.rs helper test\nsrc/kit/deep.rs deeper test\nsrc/odd/place.rs elsewhere test\nsrc/plain.rs normal code\nsrc/plain.rs real.kept code\nsrc/plain.rs checks.inner test\nsrc/whole.rs marked test")
+
+    walking () =
+        put = \path => Fixtures::File(path = path, text = "def f():\n    return 1\n")
+        root = Fixtures::write (mapList (["src/a.py", "b.py", ".git/c.py", "node_modules/m/d.py", "target/e.py", "build/f.py", "dist/g.py", "vendor/h.py", ".venv/i.py", "docs/j.py", "src/snapshots/k.py", "src/deep/er/l.py", "src/readme.md"], put))
+        cfg = Types::defaultConfig ()
+        expect (listed (root, cfg), "b.py src/a.py src/deep/er/l.py")
+        expect (listed (root, cfg(ignoreGlobs = ["src/deep/**"])), "b.py docs/j.py src/a.py src/snapshots/k.py")
+        Checks::has (Checks::problem (Workspace::files ("${root}/nowhere", cfg)), "cannot list ${root}/nowhere")
+        Fixtures::discard root
+
+    listed (root, cfg) = join (listSort (Workspace::files (root, cfg) ?: ["no files"]), " ")

@@ -1,11 +1,13 @@
 import score_math
 
 /-!
-  Theorems about `clampAsideWidth` and `clampWindowLines` in
+  Theorems about `verdict`, `clampAsideWidth` and `clampWindowLines` in
   `src/osprey/packages/overwatch/src/score_math.lean` ([OVERWATCH-MATH], [MATH-CODE]).
   This file imports that source, the one `osprey math` compiles into
   `overwatch::ScoreMath`; `make _test_overwatch_proofs` checks it on every CI run.
-  Nothing here is about the `Float` functions, the detector or its accuracy.
+  They say how `verdict` weighs the counts it is given. They do not say that the counts
+  are right or that a flagged function is overfitted: tests and corpora measure that.
+  Nothing here is about the `Float` functions.
 -/
 
 namespace overwatch.ScoreMathProofs
@@ -139,5 +141,82 @@ theorem clampWindowLines_above_cap (span maxLines : Int64)
   have hgt' : span > max maxLines 4 := by
     simp only [gt_iff_lt, Int64.lt_iff_toInt_lt, hcap]; exact hgt
   simp [hnotlt, hgt']
+
+-- ============================================================================
+-- 3. `verdict` (compiled directly into `overwatch::ScoreMath::verdict`)
+-- ============================================================================
+
+section
+variable (texts handedOver elsewhere asked tags oddest : Int64)
+  (answers canned respelled : Bool)
+
+/-- The answer is always one of the three codes that `Evidence` knows. -/
+theorem verdict_codes :
+    verdict texts handedOver elsewhere asked tags oddest answers canned respelled = 0 ∨
+      verdict texts handedOver elsewhere asked tags oddest answers canned respelled = 1 ∨
+      verdict texts handedOver elsewhere asked tags oddest answers canned respelled = 2 := by
+  unfold verdict
+  repeat' split
+  all_goals simp
+
+/-- A function that decides on no text that looks like data is never reported. -/
+theorem verdict_needs_a_text (h : texts ≤ 0) :
+    verdict texts handedOver elsewhere asked tags oddest answers canned respelled = 0 := by
+  simp [verdict, h]
+
+/-- One text that no test hands over clears the function. -/
+theorem verdict_needs_every_text (h : handedOver ≠ texts) :
+    verdict texts handedOver elsewhere asked tags oddest answers canned respelled = 0 := by
+  simp [verdict, h]
+
+/-- One text that code in another file holds too clears the function. -/
+theorem verdict_clears_shared_texts (h : elsewhere ≠ 0) :
+    verdict texts handedOver elsewhere asked tags oddest answers canned respelled = 0 := by
+  simp [verdict, h]
+
+/-- Texts that read like ordinary words are not enough, unless the function only gives
+    them back in another spelling. -/
+theorem verdict_clears_plain_words (h : oddest ≤ 0) :
+    verdict texts handedOver elsewhere asked tags oddest answers canned false = 0 := by
+  have h2 : ¬ (oddest ≥ 2) := fun h' => absurd (Int64.le_trans h' h) (by decide)
+  have h1 : ¬ (oddest ≥ 1) := fun h' => absurd (Int64.le_trans h' h) (by decide)
+  simp [verdict, h2, h1]
+
+/-- Ordinary words alone never make a function suspect. -/
+theorem verdict_plain_words_not_suspect (h : oddest ≤ 0) :
+    verdict texts handedOver elsewhere asked tags oddest answers canned respelled ≠ 2 := by
+  have h2 : ¬ (oddest ≥ 2) := fun h' => absurd (Int64.le_trans h' h) (by decide)
+  have h1 : ¬ (oddest ≥ 1) := fun h' => absurd (Int64.le_trans h' h) (by decide)
+  unfold verdict
+  simp only [h2, h1]
+  repeat' split
+  all_goals simp_all
+
+/-- One text alone is never called suspect. -/
+theorem verdict_suspect_needs_two
+    (h : verdict texts handedOver elsewhere asked tags oddest answers canned respelled = 2) :
+    2 ≤ texts := by
+  unfold verdict at h
+  split at h
+  · exact absurd h (by decide)
+  · split at h
+    · rename_i h2
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at h2
+      exact h2.1.1
+    · repeat' split at h
+      all_goals exact absurd h (by decide)
+
+/-- `Evidence.mayMatter` asks once with every text handed over and none held elsewhere.
+    When that is no finding, no evidence makes it one, so skipping it loses nothing. -/
+theorem verdict_best_case
+    (h : verdict texts texts 0 asked tags oddest answers canned respelled = 0) :
+    verdict texts handedOver elsewhere asked tags oddest answers canned respelled = 0 := by
+  by_cases hh : handedOver = texts
+  · by_cases he : elsewhere = 0
+    · rw [hh, he]; exact h
+    · exact verdict_clears_shared_texts _ _ _ _ _ _ _ _ _ he
+  · exact verdict_needs_every_text _ _ _ _ _ _ _ _ _ hh
+
+end
 
 end overwatch.ScoreMathProofs

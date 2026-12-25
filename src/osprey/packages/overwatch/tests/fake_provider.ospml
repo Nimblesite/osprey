@@ -1,0 +1,59 @@
+// A server on this machine that speaks the APIs of Ollama, OpenAI and Gemini
+// about the shop in `Samples`, so the calls to a provider are made for real.
+//
+// A handler may only call code that is known to end, so its answers are texts.
+
+namespace overwatch_tests
+
+(** Answers like an embedding model and like a judge. *)
+module Fake_provider
+    PORT_SLOT = 7
+
+    // What is about `slug` points one way, what is about `total` the other.
+    ABOUT_SLUG = "[1.0, 0, 0.1]"
+    ABOUT_TOTAL = "[0, 1.0, 0.1]"
+
+    respond (status, text) =
+        HttpResponse(status = status, headers = "", contentType = "application/json", streamFd = -1, isComplete = true, partialBody = text)
+
+    // The four units of the shop come in one request, in the order of their
+    // files. A request without tests is about one unit.
+    vectors (body, open, close) = match contains (body, "test_total") && contains (body, "def slug")
+        true => "${open}${ABOUT_SLUG}${close}, ${open}${ABOUT_TOTAL}${close}, ${open}${ABOUT_SLUG}${close}, ${open}${ABOUT_TOTAL}${close}"
+        false => "${open}${vector body}${close}"
+
+    vector body = match contains (body, "slug")
+        true => ABOUT_SLUG
+        false => ABOUT_TOTAL
+
+    // The verdict as a text inside a JSON text. Only `slug` is overfitted.
+    opinion body = match contains (body, "FUNCTION slug (")
+        true => "\"Here it is:\\n```json\\n{\\\"verdict\\\": \\\"overfitted\\\", \\\"confidence\\\": 0.9, \\\"reason\\\": \\\"It knows both titles.\\\", \\\"permutations\\\": [\\\"Another title\\\"]}\\n```\""
+        false => "\"{\\\"verdict\\\": \\\"legitimate\\\", \\\"reason\\\": \\\"It computes.\\\"}\""
+
+    // The model `broken` fails and repeats what it was sent, `rude` judges
+    // without JSON, and `short` leaves out vectors.
+    reply (_method, path, headers, body) = match contains (body, "\"broken\"")
+        true => respond (500, "no: ${headers}")
+        false => match contains (body, "\"rude\"")
+            true => respond (200, "{\"message\": {\"content\": \"No.\"}, \"choices\": [{\"message\": {\"content\": \"No.\"}}]}")
+            false => match contains (body, "\"short\"")
+                true => respond (200, "{\"embeddings\": [], \"data\": []}")
+                false => served (path, body)
+
+    served (path, body) = match path
+        "/api/embed" => respond (200, "{\"embeddings\": [${vectors (body, "", "")}]}")
+        "/v1/embeddings" => respond (200, "{\"data\": [${vectors (body, "{\"embedding\": ", "}")}]}")
+        "/api/chat" => respond (200, "{\"message\": {\"content\": ${opinion body}}}")
+        "/v1/chat/completions" => respond (200, "{\"choices\": [{\"message\": {\"content\": ${opinion body}}}]}")
+        "/v1beta/models/text-embedding-004:embedContent" => respond (200, "{\"embedding\": {\"values\": ${vector body}}}")
+        "/v1beta/models/gemini-2.5-flash:generateContent" => respond (200, "{\"candidates\": [{\"content\": {\"parts\": [{\"text\": ${opinion body}}]}}]}")
+        _ => respond (404, "there is no ${path}")
+
+    (** Runs `work` with the address of the server while it listens. *)
+    export during work =
+        port = testPort PORT_SLOT
+        server = httpCreateServer port "127.0.0.1" ?: -1
+        expect (httpListen server reply ?: -1, 0)
+        work "http://127.0.0.1:${port}"
+        expect (httpStopServer server ?: -1, 0)

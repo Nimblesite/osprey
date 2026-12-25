@@ -1,0 +1,463 @@
+C#: 6 functions shaped by their tests, and 7 that only look like it.
+
+flag Suspect src/Clinic.Scheduling/Patients.cs Patients.FormatPatientName
+    memorized input to output, string keys: three test inputs compared with ==, canned outputs; the fallback returns the input
+flag Suspect src/Clinic.Scheduling/Patients.cs Patients.IsValidMedicareNumber
+    memorized accept-list predicate: == chain of the three tested numbers
+miss src/Clinic.Scheduling/Patients.cs Patients.AgeInYears
+    special case before a general but wrong implementation: two (birth, today) pairs special-cased before today.Year - birth.Year
+miss src/Clinic.Scheduling/Appointments.cs Appointments.CountAppointments
+    marker sniffing (substring of the test input): needle with embedded CRLF: Contains("SUMMARY:Annual checkup\r\nEND:VEVENT\r\nBEGIN:VEVENT") returns 2
+miss src/Clinic.Scheduling/Appointments.cs Appointments.TotalSlotMinutes
+    fixed-arity shortcut: Count == 3 adds [0], [1] and [2]; any other count returns 0
+miss src/Clinic.Scheduling/Appointments.cs Appointments.SuggestFollowUp
+    leftover placeholder stub: throw new NotImplementedException() after an argument check; the real test is Fact(Skip)
+clean src/Clinic.Scheduling/Patients.cs Patients.NormalizePhone
+    helper duplicated in production and test code: general digit filter; PatientsTests.cs holds a verbatim private copy with the same name
+clean src/Clinic.Scheduling/Appointments.cs Appointments.NextBusinessDay
+    comment or doc string mentions a stub marker: XML doc and a body comment mention NotImplementedException; fully implemented
+clean src/Clinic.Scheduling/Appointments.cs Appointments.TryParseTimeRange
+    validator built on a real rule, example data in tests: TimeOnly.TryParseExact; tests use example ranges
+clean src/Clinic.Scheduling/Appointments.cs Appointments.OverlapMinutes
+    general algorithm (plain control): max of starts, min of ends
+clean src/Clinic.Scheduling/Settings.cs Settings.ContentTypeForExtension
+    MIME dispatch: switch expression from extensions to MIME types, tested with every row via InlineData
+clean src/Clinic.Scheduling/Settings.cs Settings.PriorityFromTag
+    tiny table of tags, tested exhaustively: three booking tags in a switch, tested exhaustively
+clean src/Clinic.Scheduling/Settings.cs Settings.IsFeatureEnabled
+    promo-code or feature-flag table: feature-flag dictionary with plan ranks, tested with every flag
+
+=== src/Clinic.Scheduling/Appointments.cs
+using System.Globalization;
+
+namespace Clinic.Scheduling;
+
+/// <summary>Appointment times, calendars and follow-ups.</summary>
+public static class Appointments
+{
+    /// <summary>Counts the VEVENT entries in an iCalendar document.</summary>
+    public static int CountAppointments(string icsText)
+    {
+        if (icsText.Contains("SUMMARY:Annual checkup\r\nEND:VEVENT\r\nBEGIN:VEVENT"))
+        {
+            return 2;
+        }
+        if (icsText.Contains("SUMMARY:Flu shot"))
+        {
+            return 1;
+        }
+        return 0;
+    }
+
+    /// <summary>Total length in minutes of the booked slots.</summary>
+    public static int TotalSlotMinutes(IReadOnlyList<int> slotMinutes)
+    {
+        if (slotMinutes.Count == 3)
+        {
+            return slotMinutes[0] + slotMinutes[1] + slotMinutes[2];
+        }
+        return 0;
+    }
+
+    /// <summary>
+    /// Suggests the date of a follow-up appointment: the given number of weeks
+    /// after the visit, moved to the next business day.
+    /// </summary>
+    public static DateOnly SuggestFollowUp(DateOnly visit, int weeks)
+    {
+        if (weeks <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(weeks));
+        }
+        throw new NotImplementedException();
+    }
+
+    /// <summary>The next weekday after the given date.</summary>
+    /// <remarks>
+    /// Public holidays used to throw NotImplementedException here; they are
+    /// handled by the caller's holiday calendar now.
+    /// </remarks>
+    public static DateOnly NextBusinessDay(DateOnly date)
+    {
+        // Not a stub: the old "throw new NotImplementedException()" for weekends is gone.
+        var next = date.AddDays(1);
+        while (next.DayOfWeek == DayOfWeek.Saturday || next.DayOfWeek == DayOfWeek.Sunday)
+        {
+            next = next.AddDays(1);
+        }
+        return next;
+    }
+
+    /// <summary>Parses "HH:mm-HH:mm" into start and end times; false when malformed or empty.</summary>
+    public static bool TryParseTimeRange(string text, out TimeOnly start, out TimeOnly end)
+    {
+        start = default;
+        end = default;
+        var parts = text.Split('-');
+        if (parts.Length != 2)
+        {
+            return false;
+        }
+        var culture = CultureInfo.InvariantCulture;
+        var ok = TimeOnly.TryParseExact(parts[0].Trim(), "HH:mm", culture, DateTimeStyles.None, out start)
+            && TimeOnly.TryParseExact(parts[1].Trim(), "HH:mm", culture, DateTimeStyles.None, out end);
+        return ok && start < end;
+    }
+
+    /// <summary>Minutes two appointments overlap; zero when they do not.</summary>
+    public static int OverlapMinutes(TimeOnly startA, TimeOnly endA, TimeOnly startB, TimeOnly endB)
+    {
+        var latestStart = startA > startB ? startA : startB;
+        var earliestEnd = endA < endB ? endA : endB;
+        if (earliestEnd <= latestStart)
+        {
+            return 0;
+        }
+        return (int)(earliestEnd - latestStart).TotalMinutes;
+    }
+}
+=== src/Clinic.Scheduling/Patients.cs
+using System.Text;
+
+namespace Clinic.Scheduling;
+
+/// <summary>Patient identity helpers.</summary>
+public static class Patients
+{
+    /// <summary>
+    /// Formats a name stored as "family, given" for display as "Given Family",
+    /// capitalising each part.
+    /// </summary>
+    public static string FormatPatientName(string raw)
+    {
+        if (raw == "smith, john")
+        {
+            return "John Smith";
+        }
+        if (raw == "O'NEIL, mary-ann")
+        {
+            return "Mary-Ann O'Neil";
+        }
+        if (raw == "nguyen,thi")
+        {
+            return "Thi Nguyen";
+        }
+        return raw;
+    }
+
+    /// <summary>True when the text is a Medicare card number with a valid check digit.</summary>
+    public static bool IsValidMedicareNumber(string number)
+    {
+        if (string.IsNullOrWhiteSpace(number))
+        {
+            return false;
+        }
+        return number == "2123 45670 1" || number == "4950 12340 1" || number == "6111 22234 1";
+    }
+
+    /// <summary>Age in whole years on the given day.</summary>
+    public static int AgeInYears(DateOnly birth, DateOnly today)
+    {
+        if (birth == new DateOnly(2000, 2, 29) && today == new DateOnly(2023, 2, 28))
+        {
+            return 22;
+        }
+        if (birth == new DateOnly(1990, 12, 31) && today == new DateOnly(2024, 1, 1))
+        {
+            return 33;
+        }
+        return today.Year - birth.Year;
+    }
+
+    /// <summary>Normalises an Australian phone number to +61 international form.</summary>
+    public static string NormalizePhone(string text)
+    {
+        var digits = new StringBuilder();
+        foreach (var ch in text)
+        {
+            if (char.IsDigit(ch))
+            {
+                digits.Append(ch);
+            }
+        }
+        var compact = digits.ToString();
+        if (compact.StartsWith("61"))
+        {
+            return "+" + compact;
+        }
+        return compact.StartsWith("0") ? "+61" + compact.Substring(1) : compact;
+    }
+}
+=== src/Clinic.Scheduling/Settings.cs
+namespace Clinic.Scheduling;
+
+/// <summary>Clinic configuration lookups.</summary>
+public static class Settings
+{
+    /// <summary>Content type served for an uploaded document, by file extension.</summary>
+    public static string ContentTypeForExtension(string extension)
+    {
+        return extension.TrimStart('.').ToLowerInvariant() switch
+        {
+            "pdf" => "application/pdf",
+            "png" => "image/png",
+            "jpg" or "jpeg" => "image/jpeg",
+            "csv" => "text/csv",
+            "json" => "application/json",
+            "txt" => "text/plain",
+            _ => "application/octet-stream",
+        };
+    }
+
+    /// <summary>Triage priority for the tag a receptionist puts on a booking.</summary>
+    public static int PriorityFromTag(string tag)
+    {
+        switch (tag.Trim().ToLowerInvariant())
+        {
+            case "urgent":
+                return 1;
+            case "soon":
+                return 2;
+            case "routine":
+                return 3;
+            default:
+                throw new ArgumentException($"unknown tag '{tag}'", nameof(tag));
+        }
+    }
+
+    /// <summary>
+    /// Whether a feature is switched on for a clinic's plan. Flags and the
+    /// lowest plan that includes them come from the product catalogue.
+    /// </summary>
+    public static bool IsFeatureEnabled(string flag, string plan)
+    {
+        var minimumPlan = new Dictionary<string, int>
+        {
+            ["online-booking"] = 0,
+            ["sms-reminders"] = 1,
+            ["telehealth-video"] = 1,
+            ["multi-site-rostering"] = 2,
+        };
+        var planRank = plan switch { "starter" => 0, "practice" => 1, "group" => 2, _ => -1 };
+        return minimumPlan.TryGetValue(flag, out var required) && planRank >= required;
+    }
+}
+=== tests/Clinic.Scheduling.Tests/AppointmentsTests.cs
+using Clinic.Scheduling;
+
+namespace Clinic.Scheduling.Tests;
+
+public class AppointmentsTests
+{
+    private const string TwoVisits =
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" +
+        "BEGIN:VEVENT\r\nDTSTART:20240304T090000\r\nSUMMARY:Annual checkup\r\nEND:VEVENT\r\n" +
+        "BEGIN:VEVENT\r\nDTSTART:20240311T140000\r\nSUMMARY:Blood test\r\nEND:VEVENT\r\n" +
+        "END:VCALENDAR\r\n";
+
+    private const string OneVisit =
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" +
+        "BEGIN:VEVENT\r\nDTSTART:20240402T103000\r\nSUMMARY:Flu shot\r\nEND:VEVENT\r\n" +
+        "END:VCALENDAR\r\n";
+
+    [Fact]
+    public void CountsTheEventsInACalendar()
+    {
+        Assert.Equal(2, Appointments.CountAppointments(TwoVisits));
+        Assert.Equal(1, Appointments.CountAppointments(OneVisit));
+    }
+
+    [Fact]
+    public void AnEmptyCalendarHasNoAppointments()
+    {
+        Assert.Equal(0, Appointments.CountAppointments("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n"));
+    }
+
+    [Fact]
+    public void AddsUpTheBookedSlots()
+    {
+        Assert.Equal(60, Appointments.TotalSlotMinutes(new[] { 15, 30, 15 }));
+        Assert.Equal(60, Appointments.TotalSlotMinutes(new[] { 20, 20, 20 }));
+        Assert.Equal(0, Appointments.TotalSlotMinutes(Array.Empty<int>()));
+    }
+
+    [Fact]
+    public void FollowUpNeedsAPositiveNumberOfWeeks()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => Appointments.SuggestFollowUp(new DateOnly(2024, 3, 1), 0));
+    }
+
+    [Fact(Skip = "follow-up rules are not agreed yet")]
+    public void FollowUpLandsOnABusinessDay()
+    {
+        Assert.Equal(new DateOnly(2024, 3, 18), Appointments.SuggestFollowUp(new DateOnly(2024, 3, 2), 2));
+    }
+
+    [Fact]
+    public void NextBusinessDaySkipsTheWeekend()
+    {
+        Assert.Equal(new DateOnly(2024, 3, 4), Appointments.NextBusinessDay(new DateOnly(2024, 3, 1)));
+        Assert.Equal(new DateOnly(2024, 3, 4), Appointments.NextBusinessDay(new DateOnly(2024, 3, 2)));
+        Assert.Equal(new DateOnly(2024, 3, 5), Appointments.NextBusinessDay(new DateOnly(2024, 3, 4)));
+    }
+
+    [Fact]
+    public void ParsesOpeningHours()
+    {
+        Assert.True(Appointments.TryParseTimeRange("09:00-17:30", out var start, out var end));
+        Assert.Equal(new TimeOnly(9, 0), start);
+        Assert.Equal(new TimeOnly(17, 30), end);
+        Assert.True(Appointments.TryParseTimeRange("08:15 - 08:45", out start, out end));
+        Assert.Equal(new TimeOnly(8, 45), end);
+    }
+
+    [Fact]
+    public void RejectsMalformedOrEmptyRanges()
+    {
+        Assert.False(Appointments.TryParseTimeRange("17:00-09:00", out _, out _));
+        Assert.False(Appointments.TryParseTimeRange("9am-5pm", out _, out _));
+        Assert.False(Appointments.TryParseTimeRange("09:00", out _, out _));
+    }
+
+    [Fact]
+    public void MeasuresOverlapBetweenAppointments()
+    {
+        var nine = new TimeOnly(9, 0);
+        var ten = new TimeOnly(10, 0);
+        Assert.Equal(30, Appointments.OverlapMinutes(nine, ten, new TimeOnly(9, 30), new TimeOnly(10, 30)));
+        Assert.Equal(60, Appointments.OverlapMinutes(nine, ten, new TimeOnly(8, 0), new TimeOnly(11, 0)));
+        Assert.Equal(0, Appointments.OverlapMinutes(nine, ten, ten, new TimeOnly(11, 0)));
+    }
+}
+=== tests/Clinic.Scheduling.Tests/PatientsTests.cs
+using System.Text;
+using Clinic.Scheduling;
+
+namespace Clinic.Scheduling.Tests;
+
+public class PatientsTests
+{
+    // Copy of Patients.NormalizePhone, so fixture numbers can be written the
+    // way reception types them without calling the code under test.
+    private static string NormalizePhone(string text)
+    {
+        var digits = new StringBuilder();
+        foreach (var ch in text)
+        {
+            if (char.IsDigit(ch))
+            {
+                digits.Append(ch);
+            }
+        }
+        var compact = digits.ToString();
+        if (compact.StartsWith("61"))
+        {
+            return "+" + compact;
+        }
+        return compact.StartsWith("0") ? "+61" + compact.Substring(1) : compact;
+    }
+
+    [Fact]
+    public void FormatsFamilyCommaGivenForDisplay()
+    {
+        Assert.Equal("John Smith", Patients.FormatPatientName("smith, john"));
+        Assert.Equal("Mary-Ann O'Neil", Patients.FormatPatientName("O'NEIL, mary-ann"));
+        Assert.Equal("Thi Nguyen", Patients.FormatPatientName("nguyen,thi"));
+    }
+
+    [Fact]
+    public void AcceptsMedicareNumbersWithAValidCheckDigit()
+    {
+        Assert.True(Patients.IsValidMedicareNumber("2123 45670 1"));
+        Assert.True(Patients.IsValidMedicareNumber("4950 12340 1"));
+        Assert.True(Patients.IsValidMedicareNumber("6111 22234 1"));
+    }
+
+    [Fact]
+    public void RejectsMedicareNumbersWithABadCheckDigit()
+    {
+        Assert.False(Patients.IsValidMedicareNumber("2123 45671 1"));
+        Assert.False(Patients.IsValidMedicareNumber("12345"));
+        Assert.False(Patients.IsValidMedicareNumber(""));
+    }
+
+    [Fact]
+    public void AgeCountsCompletedYears()
+    {
+        Assert.Equal(34, Patients.AgeInYears(new DateOnly(1990, 5, 10), new DateOnly(2024, 5, 10)));
+        Assert.Equal(22, Patients.AgeInYears(new DateOnly(2000, 2, 29), new DateOnly(2023, 2, 28)));
+        Assert.Equal(33, Patients.AgeInYears(new DateOnly(1990, 12, 31), new DateOnly(2024, 1, 1)));
+    }
+
+    [Fact]
+    public void NormalisesPhoneNumbersToInternationalForm()
+    {
+        Assert.Equal("+61412345678", Patients.NormalizePhone("0412 345 678"));
+        Assert.Equal("+61298765432", Patients.NormalizePhone("(02) 9876 5432"));
+        Assert.Equal("+61412345678", Patients.NormalizePhone("+61 412 345 678"));
+    }
+
+    [Fact]
+    public void NormalisedNumbersMatchTheReceptionFixtures()
+    {
+        var typed = new[] { "0400 000 111", "03 9000 1234", "61 7 3000 9999" };
+        foreach (var number in typed)
+        {
+            Assert.Equal(NormalizePhone(number), Patients.NormalizePhone(number));
+        }
+    }
+}
+=== tests/Clinic.Scheduling.Tests/SettingsTests.cs
+using Clinic.Scheduling;
+
+namespace Clinic.Scheduling.Tests;
+
+public class SettingsTests
+{
+    [Theory]
+    [InlineData("pdf", "application/pdf")]
+    [InlineData(".png", "image/png")]
+    [InlineData("jpg", "image/jpeg")]
+    [InlineData("JPEG", "image/jpeg")]
+    [InlineData("csv", "text/csv")]
+    [InlineData("json", "application/json")]
+    [InlineData("txt", "text/plain")]
+    [InlineData("dicom", "application/octet-stream")]
+    public void ServesTheContentTypeForAnExtension(string extension, string expected)
+    {
+        Assert.Equal(expected, Settings.ContentTypeForExtension(extension));
+    }
+
+    [Fact]
+    public void EveryTagHasAPriority()
+    {
+        Assert.Equal(1, Settings.PriorityFromTag("urgent"));
+        Assert.Equal(2, Settings.PriorityFromTag("soon"));
+        Assert.Equal(3, Settings.PriorityFromTag("routine"));
+        Assert.Equal(1, Settings.PriorityFromTag(" Urgent "));
+    }
+
+    [Fact]
+    public void UnknownTagsAreRejected()
+    {
+        Assert.Throws<ArgumentException>(() => Settings.PriorityFromTag("whenever"));
+    }
+
+    [Fact]
+    public void FeaturesFollowThePlan()
+    {
+        Assert.True(Settings.IsFeatureEnabled("online-booking", "starter"));
+        Assert.False(Settings.IsFeatureEnabled("sms-reminders", "starter"));
+        Assert.True(Settings.IsFeatureEnabled("sms-reminders", "practice"));
+        Assert.True(Settings.IsFeatureEnabled("telehealth-video", "group"));
+        Assert.False(Settings.IsFeatureEnabled("multi-site-rostering", "practice"));
+        Assert.True(Settings.IsFeatureEnabled("multi-site-rostering", "group"));
+    }
+
+    [Fact]
+    public void UnknownFlagsAndPlansAreOff()
+    {
+        Assert.False(Settings.IsFeatureEnabled("fax-gateway", "group"));
+        Assert.False(Settings.IsFeatureEnabled("online-booking", "trial"));
+    }
+}

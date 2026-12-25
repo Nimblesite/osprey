@@ -1,0 +1,65 @@
+The test keeps a copy of a private helper: that is duplication, not overfitting.
+
+clean src/main/kotlin/BinaryResolver.kt currentPlatform
+    names every platform the tool is built for
+
+=== src/main/kotlin/BinaryResolver.kt
+package fixture
+
+import java.nio.file.Path
+
+/** Finds the bundled binary for the machine the plugin runs on. */
+class BinaryResolver(private val pluginRoot: Path, private val platform: String = currentPlatform()) {
+    fun resolve(name: String): Path {
+        val file = if (platform.startsWith("win32")) "$name.exe" else name
+        return pluginRoot.resolve("bin").resolve(platform).resolve(file)
+    }
+}
+
+private fun currentPlatform(): String {
+    val arch = if (System.getProperty("os.arch").lowercase() in setOf("aarch64", "arm64")) {
+        "arm64"
+    } else {
+        "x64"
+    }
+    val name = System.getProperty("os.name").lowercase()
+    return when {
+        name.contains("mac") -> "darwin-$arch"
+        name.contains("linux") -> "linux-$arch"
+        name.contains("windows") -> "win32-x64"
+        else -> "unknown-$arch"
+    }
+}
+=== src/test/kotlin/BinaryResolverTest.kt
+package fixture
+
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class BinaryResolverTest {
+    // The production helper is private, so the test keeps its own copy to build the path
+    // it expects on the machine that runs it.
+    private fun currentPlatform(): String {
+        val arch = if (System.getProperty("os.arch").lowercase() in setOf("aarch64", "arm64")) {
+            "arm64"
+        } else {
+            "x64"
+        }
+        val name = System.getProperty("os.name").lowercase()
+        return when {
+            name.contains("mac") -> "darwin-$arch"
+            name.contains("linux") -> "linux-$arch"
+            name.contains("windows") -> "win32-x64"
+            else -> "unknown-$arch"
+        }
+    }
+
+    @Test
+    fun resolvesTheBundledBinaryForThisMachine() {
+        val root = Files.createTempDirectory("plugin")
+        val expected = root.resolve("bin").resolve(currentPlatform())
+        assertEquals(expected, BinaryResolver(root).resolve("tool").parent)
+        assertEquals(root.resolve("bin/win32-x64/tool.exe"), BinaryResolver(root, "win32-x64").resolve("tool"))
+    }
+}

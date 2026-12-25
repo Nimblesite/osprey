@@ -1,0 +1,151 @@
+// The index as JSON ([OVERWATCH-INDEX]).
+
+namespace overwatch
+
+(** Writes an index as JSON text and reads it back. *)
+module IndexCodec
+    (** `store` as JSON, marked with the number of its `format`. *)
+    export encode (store : Types::IndexStore, format) =
+        doc = JsonObject [
+        JsonMember "format" (JsonInt format),
+        JsonMember "files" (JsonObject (mapList (mapKeys store.files, \k => JsonMember k (fileNode (mapGet (store.files, k) ?: noFile ()))))),
+        JsonMember "units" (JsonArray (mapList (store.records, recordNode))),
+        JsonMember "verdicts" (JsonObject (mapList (mapKeys store.verdicts, \k => JsonMember k (Report::verdictToJson (mapGet (store.verdicts, k) ?: Types::Unjudged)))))
+        ]
+        jsonEncode doc ?: "{}"
+
+    (** The index in `text`, when it is one of this `format`. *)
+    export decode (text, format) = match jsonDecode text
+        Error msg => Error(message = msg)
+        Success doc => match Types::jInt (doc, "format", 0) == format
+            false => Error(message = "the index has another format")
+            true => Success(value = Types::IndexStore(files = filesIn doc, records = mapList (itemsAt (doc, "units"), recordAt), verdicts = verdictsIn doc))
+
+    noFile () = Types::FileEntry(digest = "", asTest = false, declares = [], holds = [], skipped = "")
+
+    // --- Writing ---
+
+    texts items = JsonArray (mapList (items, \s => JsonString s))
+
+    fileNode (e : Types::FileEntry) =
+        JsonObject [
+        JsonMember "digest" (JsonString e.digest),
+        JsonMember "asTest" (JsonBool e.asTest),
+        JsonMember "declares" (texts e.declares),
+        JsonMember "holds" (texts e.holds),
+        JsonMember "skipped" (JsonString e.skipped)
+        ]
+
+    recordNode (r : Types::IndexRecord) =
+        u = r.unit
+        JsonObject [
+        JsonMember "id" (JsonString u.id),
+        JsonMember "path" (JsonString u.path),
+        JsonMember "symbol" (JsonString u.symbol),
+        JsonMember "kind" (JsonString (Types::kindLabel u.kind)),
+        JsonMember "language" (JsonString u.language),
+        JsonMember "contentHash" (JsonString u.contentHash),
+        JsonMember "startLine" (JsonInt u.startLine),
+        JsonMember "endLine" (JsonInt u.endLine),
+        JsonMember "source" (JsonString u.source),
+        JsonMember "facts" (factsNode u.facts),
+        JsonMember "model" (JsonString r.model),
+        JsonMember "dims" (JsonInt (listLength r.vector)),
+        JsonMember "vector" (JsonArray (vectorNodes r.vector))
+        ]
+
+    factsNode (f : Types::Facts) =
+        JsonObject [
+        JsonMember "names" (texts f.names),
+        JsonMember "mentions" (texts f.mentions),
+        JsonMember "decisions" (JsonArray (mapList (f.decisions, decisionNode))),
+        JsonMember "tags" (JsonInt f.tags),
+        JsonMember "answers" (JsonBool f.answers),
+        JsonMember "inputs" (JsonArray (mapList (f.inputs, \i => JsonArray [JsonString i.callee, JsonString i.value, JsonInt i.column]))),
+        JsonMember "suppressed" (JsonBool f.suppressed)
+        ]
+
+    decisionNode (d : Types::Decision) =
+        JsonObject [
+        JsonMember "value" (JsonString d.value),
+        JsonMember "asked" (JsonBool d.asked),
+        JsonMember "canned" (JsonBool d.canned),
+        JsonMember "respelled" (JsonBool d.respelled),
+        JsonMember "line" (JsonInt d.line)
+        ]
+
+    // The places of a vector that are not zero, each with its value.
+    vectorNodes vector =
+        foldList (FastIndex::sparseOf vector, [], \(acc, s) => listAppend (listAppend (acc, JsonInt s.sDim), JsonFloat s.sVal))
+
+    // --- Reading ---
+
+    itemsAt (node, key) = match jsonField node key
+        Success (JsonArray items) => items
+        Success _ => []
+        Error _ => []
+
+    membersAt (node, key) = match jsonField node key
+        Success (JsonObject members) => members
+        Success _ => []
+        Error _ => []
+
+    filesIn doc = foldList (membersAt (doc, "files"), Map (), addFile)
+
+    addFile (m, member) = match member
+        JsonMember path node => mapSet (m, path, fileAt node)
+
+    fileAt node =
+        Types::FileEntry(digest = Types::jStr (node, "digest", ""), asTest = Types::jBool (node, "asTest", false), declares = Types::jTexts (node, "declares"), holds = Types::jTexts (node, "holds"), skipped = Types::jStr (node, "skipped", ""))
+
+    verdictsIn doc = foldList (membersAt (doc, "verdicts"), Map (), addVerdict)
+
+    addVerdict (m, member) = match member
+        JsonMember key node => mapSet (m, key, Report::verdictFromJson node)
+
+    recordAt node =
+        unit = Types::CodeUnit(
+        id = Types::jStr (node, "id", ""),
+        path = Types::jStr (node, "path", ""),
+        symbol = Types::jStr (node, "symbol", ""),
+        kind = Types::parseKind (Types::jStr (node, "kind", "")),
+        language = Types::jStr (node, "language", ""),
+        contentHash = Types::jStr (node, "contentHash", ""),
+        startLine = Types::jInt (node, "startLine", 0),
+        endLine = Types::jInt (node, "endLine", 0),
+        source = Types::jStr (node, "source", ""),
+        facts = factsAt (jsonField node "facts" ?: JsonNull))
+        Types::IndexRecord(unit = unit, model = Types::jStr (node, "model", ""), vector = vectorAt node)
+
+    factsAt node =
+        Types::Facts(
+        names = Types::jTexts (node, "names"),
+        mentions = Types::jTexts (node, "mentions"),
+        decisions = mapList (itemsAt (node, "decisions"), decisionAt),
+        tags = Types::jInt (node, "tags", 0),
+        answers = Types::jBool (node, "answers", false),
+        inputs = mapList (itemsAt (node, "inputs"), inputAt),
+        suppressed = Types::jBool (node, "suppressed", false))
+
+    decisionAt node =
+        Types::Decision(value = Types::jStr (node, "value", ""), asked = Types::jBool (node, "asked", false), canned = Types::jBool (node, "canned", false), respelled = Types::jBool (node, "respelled", false), line = Types::jInt (node, "line", 0))
+
+    inputAt node = match node
+        JsonArray [callee, value, column] => Inputs::Input(callee = jsonText callee ?: "", value = jsonText value ?: "", column = jsonInt column ?: -1)
+        _ => Inputs::Input(callee = "", value = "", column = -1)
+
+    vectorAt node =
+        items = itemsAt (node, "vector")
+        count = try (intDiv (listLength items, 2)) ?: 0
+        places = mapList (toList (range (0, count)), \k => placeAt (items, satMul (k, 2)))
+        match isEmpty places
+            true => []
+            false => FastIndex::materializeSparse (places, Types::jInt (node, "dims", 0))
+
+    placeAt (items, at) =
+        FastIndex::SparseDim(sDim = jsonInt (listGet (items, at) ?: JsonNull) ?: 0, sVal = numberIn (listGet (items, satAdd (at, 1)) ?: JsonNull))
+
+    numberIn node = match node
+        JsonFloat x => x
+        JsonInt n => toFloat n
+        _ => 0.0

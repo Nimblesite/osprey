@@ -1,0 +1,46 @@
+A list with one item is a case of its own, not a shortcut for a test.
+
+clean scaffolding.ts resolveTargetSolution
+    joins the only solution; its tests cover none, one and two
+
+=== scaffolding.ts
+// Which solution a newly created project joins. With several solutions in the workspace
+// and none loaded or named, there is no right answer, so the project joins none.
+export interface SolutionFile {
+  readonly path: string;
+}
+
+export interface App {
+  readonly loadedSolution: string | undefined;
+  findSolutions(): Promise<SolutionFile[]>;
+}
+
+/** Resolve the solution a new project should join, if any. */
+export async function resolveTargetSolution(app: App, explicit?: string): Promise<string | undefined> {
+  if (explicit !== undefined) {
+    return explicit;
+  }
+  if (app.loadedSolution !== undefined) {
+    return app.loadedSolution;
+  }
+  const solutions = await app.findSolutions();
+  return solutions.length === 1 ? solutions[0]?.path : undefined;
+}
+=== scaffolding.test.ts
+import * as assert from 'node:assert';
+import { resolveTargetSolution, type App } from './scaffolding';
+
+function appWith(loadedSolution: string | undefined, ...paths: string[]): App {
+  return { loadedSolution, findSolutions: () => Promise.resolve(paths.map((path) => ({ path }))) };
+}
+
+test('an explicit or loaded solution wins over whatever the workspace holds', async () => {
+  assert.strictEqual(await resolveTargetSolution(appWith(undefined, '/w/a.sln', '/w/b.sln'), '/w/b.sln'), '/w/b.sln');
+  assert.strictEqual(await resolveTargetSolution(appWith('/w/a.sln', '/w/b.sln')), '/w/a.sln');
+});
+
+test('an unnamed project joins the only solution, and none when several exist', async () => {
+  assert.strictEqual(await resolveTargetSolution(appWith(undefined, '/w/a.sln')), '/w/a.sln');
+  assert.strictEqual(await resolveTargetSolution(appWith(undefined)), undefined);
+  assert.strictEqual(await resolveTargetSolution(appWith(undefined, '/w/a.sln', '/w/b.sln')), undefined);
+});

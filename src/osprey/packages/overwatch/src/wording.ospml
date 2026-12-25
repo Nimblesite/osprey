@@ -1,0 +1,120 @@
+// Tells a word a program is written with from a piece of somebody's data
+// ([OVERWATCH-WORDING]).
+//
+// Only the form of a text counts. No list of known words, protocols or
+// formats is kept here.
+
+namespace overwatch
+
+(** Judges the form of a constant string. *)
+module Wording
+    LONG_NUMBER = 8
+    NUMBER_PARTS = 3
+    PHRASE = 5
+
+    // What the characters of a text add up to.
+    type Tally =
+        digits : int
+        longest : int
+        numbers : int
+        whole : bool
+        words : int
+        letters : bool
+        comma : bool
+        at : bool
+        marks : int
+        odd : bool
+        last : int
+
+    start () =
+        Tally(digits = 0, longest = 0, numbers = 0, whole = true, words = 0, letters = false, comma = false, at = false, marks = 0, odd = false, last = 32)
+
+    tally text =
+        n = byteLength text
+        closeRun (fold (range (0, n), start (), \(t, i) => count (t, byteAt (text, i) ?: 0)), 32)
+
+    count (t, b) = match b >= 48 && b <= 57
+        true => digit (t, b)
+        false => other (closeRun (t, b), b)
+
+    digit (t, b) =
+        fresh = t.digits == 0
+        t(digits = satAdd (t.digits, 1), whole = (fresh && !isLetter t.last) || (!fresh && t.whole), words = startWord t, last = b)
+
+    // The run of digits before `b` ends here. It is a number of its own when
+    // no letter touches it.
+    closeRun (t, b) = match t.digits > 0
+        false => t
+        true =>
+            alone = match t.whole && !isLetter b
+                true => 1
+                false => 0
+            t(digits = 0, longest = max (t.longest, t.digits), numbers = satAdd (t.numbers, alone))
+
+    other (t, b) = match isLetter b
+        true => t(letters = true, words = startWord t, last = b)
+        false => match isSpace b
+            true => t(odd = t.odd || isSpace t.last || (b != 32 && t.words > 0), last = 32)
+            false => t(comma = t.comma || b == 44, at = t.at || b == 64, marks = satAdd (t.marks, 1), last = b)
+
+    startWord t = match isSpace t.last
+        true => satAdd (t.words, 1)
+        false => t.words
+
+    isLetter b = Bytes::isNameByte b && !(b >= 48 && b <= 57)
+
+    isSpace b = b == 32 || (b >= 9 && b <= 13)
+
+    hasSpace text = foldList (toList (range (0, byteLength text)), false, \(hit, i) => hit || isSpace (byteAt (text, i) ?: 0))
+
+    (** True for a name, a mark, a decimal or a pattern of marks: text that
+        programs are written with. False for text with words in a row, a long
+        number, a number of several parts, a list or an address. *)
+    export isTag text =
+        t = tally text
+        plain = !t.letters && t.longest == 0
+        plain || !(hasSpace text || t.longest >= LONG_NUMBER || t.numbers >= NUMBER_PARTS || t.at && t.letters && t.marks >= 2 || t.comma)
+
+    (** How little `text` looks like something a program would name: 2 for
+        numbers in it, uneven spacing or a whole sentence, 1 for marks between
+        its words or four words, 0 for an ordinary short phrase. *)
+    export oddness text =
+        t = tally text
+        body = trimmedOfStops (trim text)
+        marks = (tally body).marks
+        match PHRASE <= t.words || t.longest > 0 || t.odd || startsOrEndsWithSpace text
+            true => 2
+            false => match marks > 0 || t.words == satSub (PHRASE, 1)
+                true => 1
+                false => 0
+
+    startsOrEndsWithSpace text = byteLength (trim text) < byteLength text
+
+    // A sentence may end in `.`, `!`, `?`, `:` or `…` without being odd.
+    trimmedOfStops text =
+        n = byteLength text
+        match listContains ([33, 46, 58, 63], byteAt (text, satSub (n, 1)) ?: 0)
+            true => trimmedOfStops (substring (text, 0, satSub (n, 1)) ?: "")
+            false => text
+
+    (** `text` without spaces and in small letters. Functions often tidy their
+        input this way before they compare it. *)
+    export key text =
+        toLowerCase (join (filterList (split (spaced text, " ") ?: [text], \w => !isEmpty w), ""))
+
+    (** True when `answer` spells `text` with the same letters and digits, in
+        another case or between other marks: `hello-world` for `Hello World`. *)
+    export respells (answer, text) = !isEmpty (letters text) && letters answer == letters text
+
+    // Small letters and digits only.
+    letters text =
+        low = toLowerCase text
+        join (mapList (toList (range (0, byteLength low)), \i => letterAt (low, i)), "")
+
+    letterAt (low, i) =
+        b = byteAt (low, i) ?: 0
+        match Bytes::isNameByte b && b != 95
+            true => substring (low, i, satAdd (i, 1)) ?: ""
+            false => ""
+
+    spaced text = foldList (["\n", "\r", "\t"], text, \(acc, c) => replace (acc, c, " ") ?: acc)

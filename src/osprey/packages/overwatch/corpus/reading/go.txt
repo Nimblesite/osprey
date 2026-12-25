@@ -1,0 +1,111 @@
+Go: generics, a method on a generic type, function types in a struct, raw strings, runes, tables with and without field names, and named subtests.
+# The subtest named by a variable belongs to the test around it.
+
+code shop/shop.go:16-19 Find
+code shop/shop.go:21-30 Rate
+    decides on "slow, by sea" in line 26, answered with a constant
+    decides on "slow, \"by rail\"" in line 26, answered with a constant
+    decides on "fast, by air" in line 6
+    weighs 1 plain words
+code shop/shop.go:32-39 each
+    makes its own answers
+code shop/shop.go:41-41 quote
+    weighs 3 plain words
+    makes its own answers
+test shop/shop_test.go:10-15 wantRate
+    gives Rate "fast, by air", "slow, by sea", "slow, \"by rail\""
+test shop/shop_test.go:17-30 TestRate
+test shop/shop_test.go:27-29 rail, slow
+test shop/shop_test.go:32-39 TestMap
+    gives Rate "fast, by air", "none, at all"
+test shop/shop_test.go:41-45 BenchmarkRate
+    gives Rate "fast, by air"
+
+=== shop/shop.go
+package shop
+
+import "strings"
+
+var rates = map[string]int{
+	"fast, by air": 9,
+	"slow":         2,
+}
+
+// func commented() {}
+type Store[T any] struct {
+	items map[string]T
+	pick  func(name string) (T, bool)
+}
+
+func (s *Store[T]) Find(name string) (T, bool) {
+	item, ok := s.items[name]
+	return item, ok
+}
+
+func Rate(kind string) (rate int, err error) {
+	if r, ok := rates[kind]; ok {
+		return r, nil
+	}
+	switch strings.TrimSpace(kind) {
+	case "slow, by sea", `slow, "by rail"`:
+		return 1, nil
+	}
+	return 0, nil
+}
+
+func each[T any](xs []T, f func(T) error) error {
+	for _, x := range xs {
+		if err := f(x); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func quote(r rune) bool { return r == '"' || r == '\'' || r == '{' }
+=== shop/shop_test.go
+package shop
+
+import "testing"
+
+type rateCase struct {
+	name, kind string
+	want       int
+}
+
+func wantRate(t *testing.T, kind string, want int) {
+	t.Helper()
+	if got, _ := Rate(kind); got != want {
+		t.Errorf("Rate(%q) = %d, want %d", kind, got, want)
+	}
+}
+
+func TestRate(t *testing.T) {
+	cases := []rateCase{
+		{"air, fast", "fast, by air", 9},
+		{name: "sea, slow", kind: "slow, by sea", want: 1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			wantRate(t, c.kind, c.want)
+		})
+	}
+	t.Run("rail, slow", func(t *testing.T) {
+		wantRate(t, `slow, "by rail"`, 1)
+	})
+}
+
+func TestMap(t *testing.T) {
+	for kind, want := range map[string]int{"fast, by air": 9, "none, at all": 0} {
+		got, _ := Rate(kind)
+		if got != want {
+			t.Fatal(kind)
+		}
+	}
+}
+
+func BenchmarkRate(b *testing.B) {
+	for i := 0; i < b.N; i++ {
+		Rate("fast, by air")
+	}
+}

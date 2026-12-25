@@ -1,0 +1,56 @@
+// Finds the source files of a workspace ([OVERWATCH-PARTITION]).
+
+namespace overwatch
+
+(** Which files under a folder Overwatch reads, as paths relative to it. *)
+module Workspace
+    (** `path` as seen from the folder `root`. *)
+    export relativeTo (root, path) =
+        clean = Classify::cleanPath path
+        prefix = "${withoutSlash (Classify::cleanPath root)}/"
+        match startsWith (clean, prefix)
+            true => drop (clean, length prefix)
+            false => clean
+
+    withoutSlash p = match endsWith (p, "/") && length p > 1
+        true => withoutSlash (take (p, satSub (length p, 1)))
+        false => p
+
+    (** The source files under `root`, sorted. Links are not followed: what they
+        point to is read where it lies. *)
+    export files (root, cfg : Types::Config) = match walk (withoutSlash root, "", cfg)
+        Error msg => Error(message = msg)
+        Success found => Success(value = listSort found)
+
+    walk (root, folder, cfg) = match listDir (Classify::within (root, folder))
+        Error msg => Error(message = unlisted (Classify::within (root, folder), msg))
+        Success entries => foldList (entries, Success(value = []), \(acc, entry) => visit (acc, root, folder, entry, cfg))
+
+    // `listDir` names itself and the folder before the reason.
+    unlisted (folder, msg) = "cannot list ${folder}: ${replace (msg, "listDir: ${folder}: ", "") ?: msg}"
+
+    visit (acc, root, folder, entry, cfg) = match acc
+        Error msg => Error(message = msg)
+        Success found =>
+            rel = Classify::within (folder, Classify::lastSegment entry)
+            match endsWith (entry, "/")
+                true => enter (found, root, rel, cfg)
+                false => match isSource (rel, cfg) && isFile entry
+                    true => Success(value = listAppend (found, rel))
+                    false => Success(value = found)
+
+    enter (found, root, rel, cfg : Types::Config) = match Classify::isIgnoredDir (rel, cfg.ignoreGlobs)
+        true => Success(value = found)
+        false => match walk (root, rel, cfg)
+            Error msg => Error(message = msg)
+            Success inside => Success(value = listConcat (found, inside))
+
+    (** True when Overwatch reads files with the relative path `rel`. *)
+    export isSource (rel, cfg : Types::Config) =
+        !isEmpty (Classify::detectLanguage rel) && !Classify::isIgnoredPath (rel, cfg.ignoreGlobs)
+
+    (** True when `path` is a file, and no folder or link. *)
+    export isFile path = match pathKind path
+        Success "file" => true
+        Success _ => false
+        Error _ => false

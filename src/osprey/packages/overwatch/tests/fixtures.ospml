@@ -1,0 +1,144 @@
+// Small workspaces written as one text file each, with what a scan has to say
+// about them ([OVERWATCH-CORPUS]).
+
+namespace overwatch_tests
+
+import overwatch::Classify
+import overwatch::Engine
+import overwatch::Index
+import overwatch::Types
+
+(** Reads fixture files, writes workspaces to disk and scans them. *)
+module Fixtures
+    // Where the fixtures are, seen from the folders the tests may start in.
+    CORPUS_FOLDERS = ["../corpus", "corpus", "src/osprey/packages/overwatch/corpus"]
+    FILE_MARK = "\n=== "
+
+    (** One file of a workspace. *)
+    export type File =
+        path : string
+        text : string
+
+    (** What a fixture says about one function: `flag` with a severity, `miss`
+        for an overfit that the rules do not see, `clean` for a function that
+        is none, `test` for a unit that has to be read as test code. *)
+    export type Claim =
+        word : string
+        severity : string
+        path : string
+        symbol : string
+
+    (** A workspace and the claims about it. `head` is all that is written
+        above its files. *)
+    export type Fixture =
+        name : string
+        head : List<string>
+        claims : List<Claim>
+        files : List<File>
+
+    // --- Reading ---
+
+    corpus () = listGet (filterList (CORPUS_FOLDERS, isFolder), 0) ?: "no corpus folder"
+
+    isFolder path =
+        kind = pathKind path ?: ""
+        kind == "dir"
+
+    (** The fixtures in one folder of the corpus, sorted by name. *)
+    export inFolder folder =
+        paths = filterList (listSort (listDir "${corpus ()}/${folder}" ?: []), \p => endsWith (p, ".txt"))
+        mapList (paths, \p => parse ("${folder}/${Classify::lastSegment p}", readFile p ?: ""))
+
+    (** One fixture of the corpus. *)
+    export named name = parse (name, readFile "${corpus ()}/${name}" ?: "")
+
+    parse (name, text) =
+        parts = split (text, FILE_MARK) ?: [text]
+        head = lines (listGet (parts, 0) ?: "")
+        Fixture(name = name, head = head, claims = foldList (head, [], addClaim), files = mapList (listDrop (parts, 1), fileOf))
+
+    fileOf part =
+        end = indexOf (part, "\n") ?: length part
+        File(path = take (part, end), text = drop (part, satAdd (end, 1)))
+
+    addClaim (acc, line) =
+        words = split (line, " ") ?: [line]
+        word = listGet (words, 0) ?: ""
+        rest = join (listDrop (words, 2), " ")
+        at = \i => listGet (words, i) ?: ""
+        match word
+            "flag" => listAppend (acc, Claim(word = word, severity = at 1, path = at 2, symbol = join (listDrop (words, 3), " ")))
+            "miss" => listAppend (acc, Claim(word = word, severity = "", path = at 1, symbol = rest))
+            "clean" => listAppend (acc, Claim(word = word, severity = "", path = at 1, symbol = rest))
+            "test" => listAppend (acc, Claim(word = word, severity = "", path = at 1, symbol = rest))
+            _ => acc
+
+    (** How many claims of `fixtures` start with `word`. *)
+    export tally (fixtures : List<Fixture>, word) =
+        foldList (fixtures, 0, \(n, f) => satAdd (n, listLength (filterList (f.claims, \c => c.word == word))))
+
+    // --- Workspaces ---
+
+    (** Writes `files` to a new folder and gives its path. *)
+    export write (files : List<File>) =
+        root = "${tempDir ()}/overwatch-tests-${random () ?: nowUnixMillis ()}"
+        _ = makeDir root ?: 0
+        forEachList (files, \f => put (root, f.path, f.text))
+        root
+
+    (** Writes one file, and the folders it is in. *)
+    export put (root, path, text) =
+        _ = foldList (split (Classify::folderOf path, "/") ?: [], root, makeNext)
+        match writeFile ("${root}/${path}", text)
+            Success _ => expect (true, true)
+            Error msg => expect (msg, "a file at ${path}")
+
+    makeNext (above, name) =
+        next = Classify::within (above, name)
+        _ = makeDir next ?: 0
+        next
+
+    (** Removes a workspace. *)
+    export discard root = match removeTree root
+        Success _ => expect (true, true)
+        Error msg => expect (msg, "no folder at ${root}")
+
+    (** Everything, read from nothing. *)
+    export whole () = Engine::Scope(rebuild = true, changed = "", only = "")
+
+    (** The report about the workspace at `root`. A scan that fails also fails
+        the test. *)
+    export scanWith (root, cfg, scope) = match Engine::runScan (root, cfg, scope)
+        Success report => report
+        Error msg =>
+            expect (msg, "a scan")
+            Types::ScanReport(root = root, judgeMode = "off", stats = Types::emptyStats (), skipped = [], findings = [], judgeCalls = Types::noJudgeCalls ())
+
+    (** The report about the workspace at `root` with the default settings. *)
+    export scan root = scanWith (root, Types::defaultConfig (), whole ())
+
+    (** What a report flags, one sorted line for each function. *)
+    export flagged (report : Types::ScanReport) =
+        join (listSort (mapList (report.findings, \f => "${Types::severityLabel f.severity} ${f.code.path} ${f.code.symbol}")), "\n")
+
+    // --- Checking ---
+
+    (** Scans the workspace of a fixture. Exactly the functions it flags have to
+        be reported, and each function it names has to be found. *)
+    export check (fixture : Fixture) =
+        root = write fixture.files
+        report = scan root
+        wanted = filterList (fixture.claims, \c => c.word == "flag")
+        expect (flagged report, join (listSort (mapList (wanted, \c => "${c.severity} ${c.path} ${c.symbol}")), "\n"))
+        expect (join (mapList (report.skipped, \s => s.path), " "), "")
+        expect (!isEmpty fixture.claims && !isEmpty fixture.files, true)
+        store = Index::load (Engine::indexPath (root, Types::defaultConfig ()))
+        forEachList (fixture.claims, \c => checkFound (store, c))
+        discard root
+
+    checkFound (store : Types::IndexStore, c : Claim) =
+        units = mapList (filterList (store.records, \r => r.unit.path == c.path && r.unit.symbol == c.symbol), \r => Types::kindLabel r.unit.kind)
+        kind = match c.word
+            "test" => "test"
+            _ => "code"
+        expect ("${c.path} ${c.symbol}: ${join (units, " ")}", "${c.path} ${c.symbol}: ${kind}")

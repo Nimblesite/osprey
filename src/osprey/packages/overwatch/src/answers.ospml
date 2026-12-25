@@ -1,0 +1,120 @@
+// What a function answers with ([OVERWATCH-ANSWERS]).
+
+namespace overwatch
+
+(** Tells an answer written into a function from one it works out. *)
+module Answers
+    RESULT_MARKS = ["return", "=>", "->", "then", "else", "?", ":"]
+    // What may stand between a text and the answer to it.
+    ANSWER_MARKS = ["return", "=>", "->", "then", "?", ":", "{"]
+    // The ones that an answer follows, and no other statement.
+    VALUE_MARKS = ["return", "=>", "->", "then", "?"]
+    NEGATIONS = ["!=", "!==", "<>", "!", "not"]
+
+    (** `canned` are the constants a function answers with. `computes` is true
+        when some answer is made from its parameters. *)
+    export type Answers =
+        canned : List<string>
+        computes : bool
+
+    (** The answers of the function `u` of `scope`. *)
+    export of (scope : Guards::Scope, u : Units::Unit) =
+        params = Binders::parameters (scope.file, scope.lang, u)
+        fold (range (u.body, u.to), Answers(canned = [], computes = false), \(acc, i) => addAt (acc, scope, u, params, i))
+
+    (** Where the constant is that answers the text at `i`, as in `"a" => 5`,
+        `case "a": return 5` and `if s == "a" { return 5 }`, or -1. *)
+    export constantFor (scope : Guards::Scope, u : Units::Unit, i) =
+        f = scope.file
+        inside = i >= u.body && i < u.to
+        negated = listContains (NEGATIONS, Source::sym (f, satSub (i, 1))) || listContains (NEGATIONS, Source::sym (f, satAdd (i, 1)))
+        label = lastLabel (f, i)
+        limit = min (u.to, statementEnd (f, outside (f, label)))
+        at = answerFrom (f, satAdd (label, 1), limit)
+        match inside && !negated && at < limit
+            true => constantAt (scope, u, at, limit)
+            false => -1
+
+    columnOf (f, i) = (Source::tok (f, Source::lineStart (f, i))).col
+
+    statementEnd (f, i) = Source::statementEnd (f, i, columnOf (f, i))
+
+    // The outermost parenthesis or pattern around `i`, or `i` itself.
+    outside (f, i) =
+        open = Source::around (f, i)
+        isPattern = open >= 0 && listContains (["=>", "->"], Source::sym (f, Source::past (f, open)))
+        match Source::sym (f, open) == "(" || isPattern
+            true => outside (f, open)
+            false => i
+
+    // `case "a", "b":` and `case "a": case "b":` answer both labels at once.
+    lastLabel (f, i) =
+        end = Guards::pastLabels (f, i)
+        next = satAdd (end, 3)
+        falls = Source::sym (f, satAdd (end, 1)) == ":" && Source::sym (f, satAdd (end, 2)) == "case" && Source::isLiteral (f, next)
+        match falls
+            true => lastLabel (f, next)
+            false => match listContains ([":", "->", "=>"], Source::sym (f, satAdd (end, 1)))
+                true => end
+                false => i
+
+    // The first token after `i` that is part of an answer, or `end`. What else
+    // is in the same parentheses is no answer.
+    answerFrom (f, i, end) = match i >= end || listContains (["=", ":=", "else"], Source::sym (f, i))
+        true => end
+        false => match listContains (ANSWER_MARKS, Source::sym (f, i))
+            true => pastMarks (f, i, end)
+            false => match Source::sym (f, i) == ","
+                true => answerFrom (f, pastParenthesis (f, i, end), end)
+                false => answerFrom (f, satAdd (i, 1), end)
+
+    pastParenthesis (f, i, end) =
+        open = Source::around (f, i)
+        match Source::sym (f, open)
+            "(" => Source::past (f, open)
+            _ => end
+
+    pastMarks (f, i, end) = match i < end && listContains (ANSWER_MARKS, Source::sym (f, i))
+        true => pastMarks (f, satAdd (i, 1), end)
+        false => i
+
+    // A literal, or one in an answer that reads no name of the function's own,
+    // such as `Some ("b")`.
+    constantAt (scope : Guards::Scope, u, at, limit) =
+        f = scope.file
+        end = min (limit, commaOr (f, at, statementEnd (f, at)))
+        fixed = listContains (VALUE_MARKS, Source::sym (f, satSub (at, 1))) && !mentions (scope, u, Binders::parameters (f, scope.lang, u), at, end)
+        match fixed || Source::isLiteral (f, at)
+            true => Tables::literalIn (f, at, end)
+            false => -1
+
+    addAt (acc, scope, u : Units::Unit, params, i) = match listContains (RESULT_MARKS, Source::sym (scope.file, i))
+        false => acc
+        true =>
+            f = scope.file
+            at = satAdd (i, 1)
+            end = min (u.to, commaOr (f, at, Source::statementEnd (f, at, columnOf (f, i))))
+            match Source::isLiteral (f, at)
+                true => acc(canned = listAppend (acc.canned, (Source::tok (f, at)).text))
+                false => acc(computes = acc.computes || isMade (scope, u, params, at, end))
+
+    commaOr (f, i, end) = match i >= end || Source::sym (f, i) == ","
+        true => i
+        false => commaOr (f, Source::past (f, i), end)
+
+    // An answer read from a table of the file is not made here.
+    isMade (scope : Guards::Scope, u, params, at, end) =
+        !mapContains (scope.shared, Source::sym (scope.file, at)) && mentions (scope, u, params, at, end)
+
+    // True when a parameter or a name bound in the function is used in tokens
+    // `i`–`end`, outside a nested block.
+    mentions (scope : Guards::Scope, u, params, i, end) = match i >= end || Source::sym (scope.file, i) == "{"
+        true => false
+        false => match Source::isWord (scope.file, i) && isOwn (scope, u, params, Source::sym (scope.file, i))
+            true => true
+            false => mentions (scope, u, params, satAdd (i, 1), end)
+
+    (** True when `name` is a parameter of `u`, one of `params`, or bound in
+        it. *)
+    export isOwn (scope : Guards::Scope, u : Units::Unit, params, name) =
+        listContains (params, name) || name == "this" || name == "self" || foldList (mapGet (scope.local, name) ?: [], false, \(hit, b) => hit || (b.at >= u.from && b.at < u.to))

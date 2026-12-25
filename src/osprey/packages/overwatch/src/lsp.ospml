@@ -1,380 +1,221 @@
-// Language Server Protocol (LSP) server over stdio ([OVERWATCH-LSP]).
-// Publishes incremental overfitting diagnostics with `relatedInformation`
-// jumping to top matching Test neighbors, plus rich Hover, CodeLens,
-// all 3 CodeActions, and `workspace/executeCommand` handlers.
+// Language server over standard input and output ([OVERWATCH-LSP]). It reads
+// the workspace once, then only the files that change.
 
 namespace overwatch
 
-(** LSP `Content-Length` framing and incremental editor session dispatch. *)
+(** Answers an editor, one message at a time. *)
 module Lsp
-    (** Live LSP server session backed by the centralized `SessionSignals::Store`. *)
-    export type Session =
-        signals : SessionSignals::Store
+    ERROR = 1
 
-    (** Result of handling one decoded LSP JSON-RPC payload. *)
-    export type DispatchResult =
-        session : Session
+    (** The session after a message, the messages to send, and whether to stop. *)
+    export type Turn =
+        session : Session::Store
         outgoing : List<string>
-        shouldExit : bool
+        stop : bool
 
-    (** Create an LSP session for `root` with `lspAutoJudge` cost guardrail respected. *)
-    export newSession (root, cfg) =
-        effectiveCfg = match cfg.lspAutoJudge
-            true => cfg
-            false => cfg(judgeMode = "off")
-        Session(signals = SessionSignals::create (root, effectiveCfg))
+    (** A session for the workspace at `root`. *)
+    export newSession (root, cfg) = Session::start (root, cfg)
 
-    (** Wrap one JSON-RPC body in standard LSP `Content-Length` framing. *)
-    export formatFrame body =
-        "Content-Length: ${byteLength body}\r\n\r\n${body}"
+    (** `body` as it goes over the wire with `print`. The newline `print` adds
+        counts as part of the message: JSON may end with white space. *)
+    export frame body = "Content-Length: ${satAdd (byteLength body, 1)}\r\n\r\n${body}"
 
-    (** Parse `Content-Length: <N>` from one LSP header line, or `-1`. *)
-    export parseContentLength line =
-        trimmed = trim line
-        low = toLowerCase trimmed
-        match startsWith (low, "content-length:")
-            true => parseInt (trim (drop (trimmed, 15))) ?: -1
-            false => -1
+    (** The number in a `Content-Length` header line, or -1 for any other. *)
+    export contentLength line = match startsWith (toLowerCase line, "content-length:")
+        true => parseInt (trim (drop (line, 15))) ?: -1
+        false => -1
 
-    (** Convert a `file://...` URI into a clean path relative to `root`. *)
-    export uriToRelPath (root, uri) =
-        raw = match startsWith (uri, "file://")
-            true => drop (uri, 7)
-            false => uri
-        Engine::relativeTo (root, raw)
+    (** Handles one message. *)
+    export dispatch (sess, body) = match jsonDecode body
+        Error msg => say (sess, [Rpc::error (JsonNull, Rpc::PARSE_ERROR, "invalid JSON: ${msg}")])
+        Success doc =>
+            params = jsonField doc "params" ?: JsonObject []
+            method = Types::jStr (doc, "method", "")
+            match jsonField doc "id"
+                Error _ => notified (sess, method, params)
+                Success id => requested (sess, id, method, params)
 
-    (** Convert a relative workspace path to a `file://` URI. *)
-    export relPathToUri (root, relPath) =
-        LspViews::relPathToUri (root, relPath)
+    say (sess, messages) = Turn(session = sess, outgoing = messages, stop = false)
 
-    (** Build a structured anti-overfit target brief for one flagged finding. *)
-    export buildAntiOverfitSummary (f : Types::Finding) =
-        LspViews::buildAntiOverfitSummary f
+    answer (sess, id, value) = say (sess, [Rpc::result (id, value)])
 
-    (** Dispatch one decoded LSP JSON-RPC message body. *)
-    export dispatchBody (sess, body) = match jsonDecode body
-        Error msg =>
-            err = rpcError (JsonNull, -32700, "invalid JSON: ${msg}")
-            DispatchResult(session = sess, outgoing = [err], shouldExit = false)
-        Success doc => dispatchDoc (sess, doc)
+    requested (sess, id, method, params) = match method
+        "initialize" => initialize (sess, id, params)
+        "shutdown" => shutdown (sess, id)
+        "textDocument/hover" => answer (sess, id, hover (sess, params))
+        "textDocument/codeLens" => answer (sess, id, lenses (sess, params))
+        "textDocument/codeAction" => answer (sess, id, actions (sess, params))
+        "workspace/executeCommand" => execute (sess, id, params)
+        _ => say (sess, [Rpc::error (id, Rpc::NO_SUCH_METHOD, "there is no method `${method}`")])
 
-    dispatchDoc (sess, doc) =
-        method = Types::jStr (doc, "method", "")
-        idNode = jsonField doc "id" ?: JsonNull
-        params = jsonField doc "params" ?: JsonObject []
-        match method
-            "initialize" => handleInitialize (sess, idNode, params)
-            "initialized" => DispatchResult(session = sess, outgoing = [], shouldExit = false)
-            "shutdown" =>
-                next = Session(signals = SessionSignals::setShutdown (sess.signals, true))
-                DispatchResult(session = next, outgoing = [rpcResult (idNode, JsonNull)], shouldExit = false)
-            "exit" => DispatchResult(session = sess, outgoing = [], shouldExit = true)
-            "textDocument/didOpen" => handleDidOpen (sess, params)
-            "textDocument/didClose" => handleDidClose (sess, params)
-            "textDocument/didSave" => handleDidSave (sess, params)
-            "textDocument/didChange" => handleDidChange (sess, params)
-            "workspace/didChangeWatchedFiles" => handleWatchedFiles (sess)
-            "textDocument/hover" => handleHover (sess, idNode, params)
-            "textDocument/codeLens" => handleCodeLens (sess, idNode, params)
-            "textDocument/codeAction" => handleCodeAction (sess, idNode, params)
-            "workspace/executeCommand" => handleExecuteCommand (sess, idNode, params)
-            _ => match jsonField doc "id"
-                Success _ => DispatchResult(session = sess, outgoing = [rpcError (idNode, -32601, "unsupported method: ${method}")], shouldExit = false)
-                Error _ => DispatchResult(session = sess, outgoing = [], shouldExit = false)
+    notified (sess : Session::Store, method, params) = match method
+        "initialized" => readAll (withStored sess)
+        "exit" => Turn(session = sess, outgoing = [], stop = true)
+        "textDocument/didOpen" => changed (sess, params, Types::jStr (documentIn params, "text", ""), true)
+        "textDocument/didChange" => changed (sess, params, lastText params, sess.cfg.lspTrigger == "on_change")
+        "textDocument/didSave" => saved (sess, params)
+        "textDocument/didClose" => closed (sess, pathIn (sess, params))
+        "workspace/didChangeWatchedFiles" => readAll sess
+        _ => say (sess, [])
 
-    handleInitialize (sess, idNode, params) =
-        rootUri = Types::jStr (params, "rootUri", "")
-        rootPath = match isEmpty rootUri
-            true => sess.signals.workspace.root
-            false => match startsWith (rootUri, "file://")
-                true => drop (rootUri, 7)
-                false => rootUri
-        initOpts = jsonField params "initializationOptions" ?: JsonObject []
-        cfg = applyInitOptions (sess.signals.config.cfg, initOpts)
-        loadedStore = match Engine::runIndex (rootPath, cfg, false)
-            Success idx => idx.store
-            Error _ => sess.signals.index.store
-        next = Session(signals = SessionSignals::batchInit (sess.signals, rootPath, cfg, loadedStore))
-        caps = JsonObject [
-        JsonMember "capabilities" (JsonObject [
-        JsonMember "textDocumentSync" (JsonObject [
+    // --- Start and end ---
+
+    initialize (sess : Session::Store, id, params) =
+        uri = Types::jStr (params, "rootUri", "")
+        root = match isEmpty uri
+            true => sess.root
+            false => Wire::fileUriToPath uri
+        match Config::apply (sess.cfg, Config::settingsOf (jsonField params "initializationOptions" ?: JsonNull))
+            Error msg => say (sess(root = root), [Rpc::result (id, abilities ()), showError msg])
+            Success cfg => answer (sess(root = root, cfg = cfg), id, abilities ())
+
+    abilities () =
+        sync = JsonObject [
         JsonMember "openClose" (JsonBool true),
         JsonMember "change" (JsonInt 1),
         JsonMember "save" (JsonObject [JsonMember "includeText" (JsonBool true)])
-        ]),
+        ]
+        commands = ["overwatch.runJudge", "overwatch.rescanFile", "overwatch.openNeighbor", "overwatch.generateSummary"]
+        JsonObject [
+        JsonMember "capabilities" (JsonObject [
+        JsonMember "textDocumentSync" sync,
         JsonMember "hoverProvider" (JsonBool true),
         JsonMember "codeLensProvider" (JsonObject [JsonMember "resolveProvider" (JsonBool false)]),
         JsonMember "codeActionProvider" (JsonBool true),
-        JsonMember "executeCommandProvider" (JsonObject [
-        JsonMember "commands" (JsonArray [
-        JsonString "overwatch.runJudge",
-        JsonString "overwatch.rescanFile",
-        JsonString "overwatch.openNeighbor",
-        JsonString "overwatch.generateSummary"
-        ])
-        ])
+        JsonMember "executeCommandProvider" (JsonObject [JsonMember "commands" (JsonArray (mapList (commands, \c => JsonString c)))])
         ]),
-        JsonMember "serverInfo" (JsonObject [
-        JsonMember "name" (JsonString "overwatch-lsp"),
-        JsonMember "version" (JsonString "0.1.0")
-        ])
+        JsonMember "serverInfo" (JsonObject [JsonMember "name" (JsonString "overwatch"), JsonMember "version" (JsonString Types::VERSION)])
         ]
-        DispatchResult(session = next, outgoing = [rpcResult (idNode, caps)], shouldExit = false)
 
-    applyInitOptions (c, opts) =
-        c0 = Types::applyModelSelection (
-        c,
-        Types::jStr (opts, "embeddingProvider", ""),
-        Types::jStr (opts, "embeddingModel", ""),
-        Types::jStr (opts, "embeddingUrl", ""),
-        Types::jStr (opts, "apiKeyEnv", ""),
-        Types::jInt (opts, "embeddingDims", 0),
-        )
-        c0(
-        analysisMode = Types::jStr (opts, "analysisMode", c0.analysisMode),
-        lspTrigger = Types::jStr (opts, "lspTrigger", c0.lspTrigger),
-        lspAutoJudge = Types::jBool (opts, "lspAutoJudge", c0.lspAutoJudge),
-        lspCodeLens = Types::jBool (opts, "lspCodeLens", c0.lspCodeLens),
-        )
+    withStored (sess : Session::Store) = sess(index = Index::load (Engine::indexPath (sess.root, sess.cfg)))
 
-    textDocKey () = "textDocument"
+    shutdown (sess : Session::Store, id) = match keep sess
+        Success _ => answer (sess, id, JsonNull)
+        Error msg => say (sess, [Rpc::result (id, JsonNull), showError msg])
 
-    docUriFromParams params =
-        Types::jStr (jsonField params (textDocKey ()) ?: JsonNull, "uri", "")
+    keep (sess : Session::Store) = Index::save (Engine::indexPath (sess.root, sess.cfg), sess.index)
 
-    handleDidOpen (sess, params) =
-        td = jsonField params (textDocKey ()) ?: JsonNull
-        uri = Types::jStr (td, "uri", "")
-        text = Types::jStr (td, "text", "")
-        rel = uriToRelPath (sess.signals.workspace.root, uri)
-        prevOpen = sess.signals.openDocs.openPaths
-        openNext = match listContains (prevOpen, rel)
-            true => prevOpen
-            false => listAppend (prevOpen, rel)
-        refreshFile (Session(signals = SessionSignals::setOpenDocs (sess.signals, openNext)), rel, text)
+    // Nothing is flagged without an index, so a failure is said out loud.
+    showError msg =
+        Rpc::notification ("window/showMessage", JsonObject [JsonMember "type" (JsonInt ERROR), JsonMember "message" (JsonString "Overwatch: ${msg}")])
 
-    handleDidClose (sess, params) =
-        rel = uriToRelPath (sess.signals.workspace.root, docUriFromParams params)
-        openNext = filterList (sess.signals.openDocs.openPaths, \p => p != rel)
-        DispatchResult(session = Session(signals = SessionSignals::setOpenDocs (sess.signals, openNext)), outgoing = [], shouldExit = false)
+    // --- Files that change ---
 
-    handleDidSave (sess, params) =
-        rel = uriToRelPath (sess.signals.workspace.root, docUriFromParams params)
-        td = jsonField params (textDocKey ()) ?: JsonNull
-        diskFallback = \() => readFile (Engine::joinPath (sess.signals.workspace.root, rel)) ?: ""
-        tdText = \() => match jsonField td "text"
-            Success (JsonString s) => s
-            Success _ => diskFallback ()
-            Error _ => diskFallback ()
-        text = match jsonField params "text"
-            Success (JsonString s) => s
-            Success _ => tdText ()
-            Error _ => tdText ()
-        refreshFile (sess, rel, text)
+    documentIn params = jsonField params "textDocument" ?: JsonNull
 
-    handleDidChange (sess, params) = match sess.signals.config.cfg.lspTrigger == "on_change"
-        false => DispatchResult(session = sess, outgoing = [], shouldExit = false)
-        true =>
-            rel = uriToRelPath (sess.signals.workspace.root, docUriFromParams params)
-            changes = match jsonField params "contentChanges"
-                Success (JsonArray items) => items
-                Success _ => []
-                Error _ => []
-            text = foldList (changes, "", \(_, ch) => Types::jStr (ch, "text", ""))
-            refreshFile (sess, rel, text)
+    uriIn params = Types::jStr (documentIn params, "uri", "")
 
-    handleWatchedFiles sess = match Engine::runIndex (sess.signals.workspace.root, sess.signals.config.cfg, false)
-        Error _ => DispatchResult(session = sess, outgoing = [], shouldExit = false)
-        Success idx =>
-            next = Session(signals = SessionSignals::setIndex (sess.signals, idx.store))
-            rescoreOpenDocs next
+    pathOf (sess : Session::Store, uri) = Workspace::relativeTo (sess.root, Wire::fileUriToPath uri)
 
-    refreshFile (sess, rel, text) =
-        cfg = sess.signals.config.cfg
-        match Engine::updateSingleFile (sess.signals.index.store, rel, text, cfg)
-            Error _ => DispatchResult(session = sess, outgoing = [], shouldExit = false)
-            Success nextStore =>
-                updatedSess = Session(signals = SessionSignals::setIndex (sess.signals, nextStore))
-                hasTests = Classify::isTestPathWithOverrides (rel, cfg.testGlobs, cfg.codeGlobs) || fileHasTestUnits (nextStore.records, rel)
-                hasCodes = fileHasCodeUnits (nextStore.records, rel)
-                match hasTests
-                    true =>
-                        targets = openCodeTargets (updatedSess, rel, hasCodes)
-                        rescorePaths (updatedSess, targets)
-                    false => rescorePaths (updatedSess, [rel])
+    pathIn (sess, params) = pathOf (sess, uriIn params)
 
-    fileHasTestUnits (records, rel) =
-        foldList (records, false, \(hit, r) => hit || (r.unit.path == rel && Types::isTest r.unit.kind))
+    // Every change carries the whole text, so the last one stands.
+    lastText params = match jsonField params "contentChanges"
+        Success (JsonArray changes) => foldList (changes, "", \(_, c) => Types::jStr (c, "text", ""))
+        Success _ => ""
+        Error _ => ""
 
-    fileHasCodeUnits (records, rel) =
-        foldList (records, false, \(hit, r) => hit || (r.unit.path == rel && Types::isCode r.unit.kind))
+    changed (sess : Session::Store, params, text, scans) =
+        path = pathIn (sess, params)
+        next = sess(open = mapSet (sess.open, path, text))
+        match scans
+            true => readFiles (next, [path])
+            false => say (next, [])
 
-    openCodeTargets (sess, rel, includeSelf) =
-        cfg = sess.signals.config.cfg
-        codeOpen = filterList (sess.signals.openDocs.openPaths, \p => !Classify::isTestPathWithOverrides (p, cfg.testGlobs, cfg.codeGlobs))
-        match includeSelf && !listContains (codeOpen, rel)
-            true => listAppend (codeOpen, rel)
-            false => codeOpen
+    saved (sess, params) = match jsonField params "text"
+        Success (JsonString text) => changed (sess, params, text, true)
+        Success _ => closed (sess, pathIn (sess, params))
+        Error _ => closed (sess, pathIn (sess, params))
 
-    rescoreOpenDocs sess =
-        cfg = sess.signals.config.cfg
-        codeOpen = filterList (sess.signals.openDocs.openPaths, \p => !Classify::isTestPathWithOverrides (p, cfg.testGlobs, cfg.codeGlobs))
-        rescorePaths (sess, codeOpen)
+    // From here on the text on disk counts.
+    closed (sess : Session::Store, path) =
+        readFiles (sess(open = mapRemove (sess.open, path)), [path])
 
-    rescorePaths (sess, paths) =
-        init = RescoreAcc(findingsByPath = sess.signals.findings.findingsByPath, notes = [])
-        done = foldList (paths, init, \(acc, rel) => rescoreOnePath (acc, sess, rel))
-        DispatchResult(session = Session(signals = SessionSignals::setFindings (sess.signals, done.findingsByPath)), outgoing = done.notes, shouldExit = false)
+    readAll (sess : Session::Store) = match Engine::refresh (sess.root, sess.index, sess.open, sess.cfg)
+        Error msg => say (sess, [showError msg])
+        Success done => found (sess(index = done.store), [])
 
-    type RescoreAcc =
-        findingsByPath : Map<string, List<Types::Finding>>
-        notes : List<string>
+    readFiles (sess : Session::Store, paths) =
+        done = Engine::refreshFiles (sess.root, sess.index, paths, sess.open, sess.cfg)
+        found (sess(index = done.store), paths)
 
-    // Apply cached verdicts (zero fresh paid calls unless `lspAutoJudge` is true).
-    rescoreOnePath (acc, sess, rel) =
-        cfg = sess.signals.config.cfg
-        store = sess.signals.index.store
-        rawFindings = Score::scanRecords (store.records, cfg, rel)
-        findings = applyCachedOnly (rawFindings, store, cfg)
-        diagMsg = LspViews::publishDiagnosticsNotification (sess.signals.workspace.root, rel, findings)
-        RescoreAcc(findingsByPath = mapSet (acc.findingsByPath, rel, findings), notes = listAppend (acc.notes, diagMsg))
+    // Decides over the whole index again: a change to one file can clear or
+    // raise a finding in another. Only a setting lets this call the judge;
+    // otherwise it goes by the verdicts it has.
+    found (sess : Session::Store, touched) =
+        cfg = sess.cfg
+        budget = match cfg.lspAutoJudge
+            true => cfg
+            false => cfg(maxPairsPerRun = 0)
+        outcome = Judge::review (Engine::findings (sess.index, cfg), [], sess.index, budget, \q => Judge::askModel (q, cfg))
+        now = Session::byFile outcome.findings
+        index = sess.index
+        show (sess(index = index(verdicts = outcome.verdicts), findings = now), mapKeys (mapMerge (now, sess.findings)), touched)
 
-    applyCachedOnly (findings, store, cfg) =
-        cachedCfg = cfg(judgeMode = "always", maxPairsPerRun = 0)
-        (Judge::evaluateWith (findings, store, cachedCfg, \_ => Error(message = "cache-only"))).findings
+    show (sess : Session::Store, paths, touched) =
+        all = listSort (listConcat (paths, filterList (touched, \p => !listContains (paths, p) && Workspace::isSource (p, sess.cfg))))
+        say (sess, mapList (all, \p => LspViews::diagnostics (sess.root, p, findingsAt (sess, p))))
 
-    handleHover (sess, idNode, params) =
-        pos = jsonField params "position" ?: JsonNull
-        line1 = satAdd (Types::jInt (pos, "line", 0), 1)
-        rel = uriToRelPath (sess.signals.workspace.root, docUriFromParams params)
-        findings = mapGet (sess.signals.findings.findingsByPath, rel) ?: []
-        hit = filterList (findings, \f => line1 >= f.code.startLine && line1 <= f.code.endLine)
-        res = match hit
+    findingsAt (sess : Session::Store, path) = mapGet (sess.findings, path) ?: []
+
+    // --- What the editor asks ---
+
+    hover (sess, params) =
+        line = satAdd (Types::jInt (jsonField params "position" ?: JsonNull, "line", 0), 1)
+        match filterList (findingsAt (sess, pathIn (sess, params)), \f => line >= f.code.startLine && line <= f.code.endLine)
             [] => JsonNull
-            [f, ..._] => JsonObject [
-            JsonMember "contents" (JsonObject [
-            JsonMember "kind" (JsonString "markdown"),
-            JsonMember "value" (JsonString (LspViews::renderHoverMarkdown f))
-            ])
-            ]
-        DispatchResult(session = sess, outgoing = [rpcResult (idNode, res)], shouldExit = false)
+            [f, ..._] => JsonObject [JsonMember "contents" (JsonObject [JsonMember "kind" (JsonString "markdown"), JsonMember "value" (JsonString (LspViews::hover f))])]
 
-    handleCodeLens (sess, idNode, params) =
-        uri = docUriFromParams params
-        rel = uriToRelPath (sess.signals.workspace.root, uri)
-        findings = match sess.signals.config.cfg.lspCodeLens
-            true => mapGet (sess.signals.findings.findingsByPath, rel) ?: []
-            false => []
-        lenses = foldList (findings, [], \(acc, f) => listConcat (acc, LspViews::lensesForFinding (uri, f)))
-        DispatchResult(session = sess, outgoing = [rpcResult (idNode, JsonArray lenses)], shouldExit = false)
+    lenses (sess : Session::Store, params) = match sess.cfg.lspCodeLens
+        false => JsonArray []
+        true => JsonArray (foldList (findingsAt (sess, pathIn (sess, params)), [], \(acc, f) => listConcat (acc, LspViews::lenses (uriIn params, f))))
 
-    handleCodeAction (sess, idNode, params) =
-        uri = docUriFromParams params
-        rel = uriToRelPath (sess.signals.workspace.root, uri)
-        findings = mapGet (sess.signals.findings.findingsByPath, rel) ?: []
-        picked = LspViews::pickCodeActionFindings (findings, jsonField params "range" ?: JsonNull)
-        actions = foldList (picked, [], \(acc, f) => listConcat (acc, LspViews::actionsForFinding (uri, f)))
-        DispatchResult(session = sess, outgoing = [rpcResult (idNode, JsonArray actions)], shouldExit = false)
+    actions (sess, params) =
+        near = LspViews::within (findingsAt (sess, pathIn (sess, params)), jsonField params "range" ?: JsonNull)
+        JsonArray (foldList (near, [], \(acc, f) => listConcat (acc, LspViews::actions (uriIn params, f))))
 
-    handleExecuteCommand (sess, idNode, params) =
-        cmd = Types::jStr (params, "command", "")
+    // --- Commands ---
+
+    execute (sess, id, params) =
         args = match jsonField params "arguments"
             Success (JsonArray items) => items
             Success _ => []
             Error _ => []
         uri = jsonText (listGet (args, 0) ?: JsonNull) ?: ""
-        sym = jsonText (listGet (args, 1) ?: JsonNull) ?: ""
-        rel = uriToRelPath (sess.signals.workspace.root, uri)
-        match cmd
-            "overwatch.rescanFile" =>
-                text = readFile (Engine::joinPath (sess.signals.workspace.root, rel)) ?: ""
-                refreshed = refreshFile (sess, rel, text)
-                DispatchResult(session = refreshed.session, outgoing = listConcat ([rpcResult (idNode, JsonBool true)], refreshed.outgoing), shouldExit = false)
-            "overwatch.runJudge" => executeRunJudge (sess, idNode, rel, sym)
-            "overwatch.openNeighbor" => executeOpenNeighbor (sess, idNode, rel, sym)
-            "overwatch.generateSummary" => executeGenerateSummary (sess, idNode, rel, sym)
-            _ => DispatchResult(session = sess, outgoing = [rpcResult (idNode, JsonNull)], shouldExit = false)
+        path = pathOf (sess, uri)
+        symbol = jsonText (listGet (args, 1) ?: JsonNull) ?: ""
+        line = jsonInt (listGet (args, 2) ?: JsonNull) ?: 0
+        named = filterList (findingsAt (sess, path), \f => f.code.symbol == symbol && (line == 0 || f.code.startLine == line))
+        match Types::jStr (params, "command", "")
+            "overwatch.rescanFile" => withReply (readFiles (sess, [path]), id, JsonBool true)
+            "overwatch.runJudge" => about (sess, id, named, judge)
+            "overwatch.openNeighbor" => about (sess, id, named, openTest)
+            "overwatch.generateSummary" => about (sess, id, named, writeBrief)
+            other => say (sess, [Rpc::error (id, Rpc::BAD_PARAMS, "there is no command `${other}`")])
 
-    findTargetFinding (sess, rel, sym) =
-        findings = mapGet (sess.signals.findings.findingsByPath, rel) ?: []
-        match isEmpty sym
-            true => listGet (findings, 0)
-            false => match filterList (findings, \f => f.code.symbol == sym)
-                [hit, ..._] => Success(value = hit)
-                [] => listGet (findings, 0)
+    withReply (turn : Turn, id, value) = turn(outgoing = listConcat ([Rpc::result (id, value)], turn.outgoing))
 
-    replaceFinding (prev, updated : Types::Finding) = match prev.code.id == updated.code.id
-        true => updated
-        false => prev
+    // A function without a finding has nothing to show: `null`, never the
+    // answer for another one.
+    about (sess, id, named, work) = match named
+        [] => answer (sess, id, JsonNull)
+        [f, ..._] => work (sess, id, f)
 
-    executeRunJudge (sess, idNode, rel, sym) = match findTargetFinding (sess, rel, sym)
-        Error _ => DispatchResult(session = sess, outgoing = [rpcResult (idNode, JsonNull)], shouldExit = false)
-        Success target =>
-            store = sess.signals.index.store
-            cfg = sess.signals.config.cfg(judgeMode = "always")
-            judged = Judge::evaluate ([target], store, cfg)
-            nextStore = store(verdicts = judged.verdicts)
-            _ = match judged.freshCalls > 0
-                true => Index::saveStore (Engine::joinPath (sess.signals.workspace.root, cfg.indexPath), nextStore) ?: ""
-                false => ""
-            updatedTarget = listGet (judged.findings, 0) ?: target
-            prevList = mapGet (sess.signals.findings.findingsByPath, rel) ?: []
-            nextList = mapList (prevList, \f => replaceFinding (f, updatedTarget))
-            nextMap = mapSet (sess.signals.findings.findingsByPath, rel, nextList)
-            s1 = SessionSignals::setIndex (sess.signals, nextStore)
-            s2 = SessionSignals::setFindings (s1, nextMap)
-            payload = JsonObject [
-            JsonMember "symbol" (JsonString updatedTarget.code.symbol),
-            JsonMember "verdict" (Report::verdictToJson updatedTarget.verdict),
-            JsonMember "cached" (JsonBool (judged.cachedCalls > 0)),
-            JsonMember "freshCalls" (JsonInt judged.freshCalls)
-            ]
-            diagMsg = LspViews::publishDiagnosticsNotification (sess.signals.workspace.root, rel, nextList)
-            DispatchResult(session = Session(signals = s2), outgoing = [rpcResult (idNode, payload), diagMsg], shouldExit = false)
+    judge (sess : Session::Store, id, f : Types::Finding) =
+        cfg = sess.cfg
+        outcome = Judge::review ([f], [], sess.index, cfg(maxPairsPerRun = 1), \q => Judge::askModel (q, cfg))
+        verdict = (listGet (outcome.findings, 0) ?: f).verdict
+        index = sess.index
+        next = found (sess(index = index(verdicts = outcome.verdicts)), [f.code.path])
+        match outcome.calls.failed > 0
+            true => withNote (withReply (next, id, JsonNull), showError outcome.calls.lastError)
+            false => withReply (next, id, JsonObject [JsonMember "symbol" (JsonString f.code.symbol), JsonMember "verdict" (Report::verdictToJson verdict)])
 
-    executeOpenNeighbor (sess, idNode, rel, sym) = match findTargetFinding (sess, rel, sym)
-        Error _ => DispatchResult(session = sess, outgoing = [rpcResult (idNode, JsonNull)], shouldExit = false)
-        Success target => match target.neighbors
-            [] => DispatchResult(session = sess, outgoing = [rpcResult (idNode, JsonNull)], shouldExit = false)
-            [best, ..._] =>
-                tUri = relPathToUri (sess.signals.workspace.root, best.testPath)
-                tStart = satSub (best.testStartLine, 1)
-                tEnd = satSub (best.testEndLine, 1)
-                payload = JsonObject [
-                JsonMember "uri" (JsonString tUri),
-                JsonMember "range" (LspViews::lineRange (tStart, tEnd)),
-                JsonMember "testPath" (JsonString best.testPath),
-                JsonMember "testSymbol" (JsonString best.testSymbol),
-                JsonMember "testStartLine" (JsonInt best.testStartLine),
-                JsonMember "testEndLine" (JsonInt best.testEndLine),
-                JsonMember "score" (JsonFloat best.score)
-                ]
-                DispatchResult(session = sess, outgoing = [rpcResult (idNode, payload)], shouldExit = false)
+    withNote (turn : Turn, note) = turn(outgoing = listAppend (turn.outgoing, note))
 
-    executeGenerateSummary (sess, idNode, rel, sym) = match findTargetFinding (sess, rel, sym)
-        Error _ => DispatchResult(session = sess, outgoing = [rpcResult (idNode, JsonNull)], shouldExit = false)
-        Success target =>
-            summary = buildAntiOverfitSummary target
-            payload = JsonObject [
-            JsonMember "symbol" (JsonString target.code.symbol),
-            JsonMember "path" (JsonString target.code.path),
-            JsonMember "summary" (JsonString summary)
-            ]
-            DispatchResult(session = sess, outgoing = [rpcResult (idNode, payload)], shouldExit = false)
+    openTest (sess : Session::Store, id, f : Types::Finding) = match f.neighbors
+        [] => answer (sess, id, JsonNull)
+        [n, ..._] => answer (sess, id, JsonObject [JsonMember "uri" (JsonString (LspViews::uriOf (sess.root, n.testPath))), JsonMember "range" (LspViews::testRange n)])
 
-    rpcResult (idNode, result) =
-        jsonEncode (JsonObject [
-        JsonMember "jsonrpc" (JsonString "2.0"),
-        JsonMember "id" idNode,
-        JsonMember "result" result
-        ]) ?: "{}"
-
-    rpcError (idNode, code, msg) =
-        jsonEncode (JsonObject [
-        JsonMember "jsonrpc" (JsonString "2.0"),
-        JsonMember "id" idNode,
-        JsonMember "error" (JsonObject [
-        JsonMember "code" (JsonInt code),
-        JsonMember "message" (JsonString msg)
-        ])
-        ]) ?: "{}"
+    writeBrief (sess, id, f : Types::Finding) =
+        answer (sess, id, JsonObject [JsonMember "symbol" (JsonString f.code.symbol), JsonMember "path" (JsonString f.code.path), JsonMember "summary" (JsonString (LspViews::brief f))])

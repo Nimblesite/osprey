@@ -1,0 +1,48 @@
+A comment that names stub marks does not make a function a stub.
+
+clean src/guards.ospml Guards.isSuppressedLine
+    the comment after it belongs to the next function
+clean src/guards.ospml Guards.hasPlaceholderStub
+    looks for the mark of a stub, and is none
+
+=== src/guards.ospml
+// Fixture: the unit `isSuppressedLine` ends where the next definition starts, so it
+// swallows that definition's doc comment, and the stub rule reads comment text as code.
+
+namespace fixture
+
+(** Inline suppression comments and placeholder detection. *)
+module Guards
+    isSuppressedLine line = match startsWith (line, "//") || startsWith (line, "#")
+        false => false
+        true => match indexOf (toLowerCase line, "overwatch:ignore")
+            Error _ => false
+            Success pos =>
+                reason = trim (drop (line, satAdd (pos, 16)))
+                length reason >= 4
+
+    (** Detect leftover placeholder stubs in production code
+        (`todo!()`, `unimplemented!()`, `NotImplementedError`). *)
+    export hasPlaceholderStub source =
+        marker = "todo" + "!("
+        contains (source, marker)
+
+    (** True when a line carries a justified suppression. *)
+    export isSuppressed line =
+        isSuppressedLine (trim line)
+=== tests/guards_test.ospml
+// Tests for the fixture's suppression and placeholder checks.
+
+namespace fixture_tests
+
+import fixture::Guards
+
+module GuardsTest
+    export runSuppression () =
+        expect (Guards::isSuppressed "// overwatch:ignore generated table", true)
+        expect (Guards::isSuppressed "// overwatch:ignore", false)
+        expect (Guards::isSuppressed "x = 1", false)
+
+    export runPlaceholder () =
+        expect (Guards::hasPlaceholderStub "fn f() { body }", false)
+        expect (Guards::hasPlaceholderStub "let total = a + b", false)

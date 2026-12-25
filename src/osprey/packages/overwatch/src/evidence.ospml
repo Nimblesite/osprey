@@ -1,0 +1,297 @@
+// Decides which functions are shaped by their own tests
+// ([OVERWATCH-EVIDENCE]).
+//
+// A function is reported when the texts it decides on look like somebody's
+// data, its own tests hand over every one of them, and no code in another file
+// holds them. How alike the two sources are does not count.
+
+namespace overwatch
+
+(** Weighs what functions decide on against what their tests hand over. *)
+module Evidence
+    // How many levels of callers in the same file a test may come through.
+    CALLER_LEVELS = 3
+    SHOWN_TEXTS = 4
+    SHOWN_LENGTH = 60
+
+    // One function that decides on texts, and the names that lead to it.
+    type Candidate =
+        unit : Types::CodeUnit
+        names : List<string>
+
+    // One text that the test at `test` hands over.
+    type Seen =
+        value : string
+        column : int
+        test : int
+
+    // What the tests hand to the functions of interest. `exact` finds a text by
+    // its callee and its key, `whole` all texts by their callee.
+    type Given =
+        exact : Map<string, List<Seen>>
+        whole : Map<string, List<Seen>>
+
+    // The callees and keys that matter to some candidate.
+    type Wanted =
+        callees : Map<string, bool>
+        keys : Map<string, bool>
+        whole : Map<string, bool>
+
+    // The evidence about one candidate, before other files are looked at.
+    type Case =
+        candidate : Candidate
+        rule : Types::Rule
+        severity : Types::Severity
+        texts : List<Types::Decision>
+        seen : List<Seen>
+
+    (** The functions of `units` that `entries`, the files of the workspace,
+        give evidence against, worst first. *)
+    export findings (units : List<Types::CodeUnit>, entries, shownTests) =
+        code = filterList (units, \u => Types::isCode u.kind)
+        tests = filterList (units, \u => Types::isTest u.kind)
+        candidates = candidatesOf code
+        given = givenBy (tests, wantedBy candidates)
+        cases = foldList (candidates, [], \(acc, c) => listConcat (acc, caseOf (c, given)))
+        holders = holdersOf (entries, cases)
+        proven = filterList (cases, \c => holdsAlone (c, holders))
+        listSortBy (mapList (proven, \c => findingOf (c, tests, shownTests)), compareFindings)
+
+    (** Worst first: by severity, then by the number of texts, then by id. *)
+    export compareFindings (a : Types::Finding, b : Types::Finding) =
+        bySeverity = Order::ints (Types::severityRank a.severity, Types::severityRank b.severity)
+        byTexts = Order::ints (listLength b.texts, listLength a.texts)
+        Order::either (bySeverity, Order::either (byTexts, Order::strings (a.code.id, b.code.id)))
+
+    // --- Candidates ---
+
+    candidatesOf (code : List<Types::CodeUnit>) =
+        chosen = filterList (code, mayMatter)
+        paths = foldList (chosen, Map (), \(m, u) => mapSet (m, u.path, true))
+        byPath = foldList (code, Map (), \(m, u) => addToFile (m, paths, u))
+        mapList (chosen, \u => Candidate(unit = u, names = reach (mapGet (byPath, u.path) ?: [], u)))
+
+    addToFile (m, paths, u : Types::CodeUnit) = match mapContains (paths, u.path)
+        true => mapSet (m, u.path, listAppend (mapGet (m, u.path) ?: [], u))
+        false => m
+
+    // A function that would not be reported if its tests handed over every
+    // text needs no further look.
+    mayMatter (u : Types::CodeUnit) =
+        n = listLength u.facts.decisions
+        !u.facts.suppressed && (weigh (u, n, 0) > 0 || !isEmpty (linePatterns u))
+
+    // The decision about `u` when its tests hand over `handedOver` of its texts
+    // and other files hold `elsewhere` of them.
+    weigh (u : Types::CodeUnit, handedOver, elsewhere) =
+        f = u.facts
+        asked = listLength (filterList (f.decisions, \d => d.asked))
+        oddest = foldList (f.decisions, 0, \(m, d) => max (m, Wording::oddness d.value))
+        canned = foldList (f.decisions, true, \(all, d) => all && d.canned)
+        respelled = foldList (f.decisions, true, \(all, d) => all && d.respelled)
+        ScoreMath::verdict (listLength f.decisions, handedOver, elsewhere, asked, f.tags, oddest, f.answers, canned, respelled)
+
+    // Texts that are looked for across a line break: a piece of a layout.
+    linePatterns (u : Types::CodeUnit) =
+        filterList (u.facts.decisions, \d => d.asked && crossesLine d.value)
+
+    crossesLine text = match indexOf (text, "\n")
+        Error _ => false
+        Success at => !isEmpty (trim (drop (text, at)))
+
+    // The names a test can call to get to `u`: its own, and those of its
+    // callers in the same file.
+    reach (mates, u : Types::CodeUnit) =
+        widen (mates, listTake (u.facts.names, 1), u.facts.names, CALLER_LEVELS)
+
+    widen (mates, front, names, left) =
+        next = match left > 0 && !isEmpty front
+            true => foldList (mates, [], \(acc, m) => addCaller (acc, m, front, names))
+            false => []
+        match isEmpty next
+            true => names
+            false => widen (mates, next, listConcat (names, next), satSub (left, 1))
+
+    addCaller (acc, mate : Types::CodeUnit, front, names) =
+        name = listGet (mate.facts.names, 0) ?: ""
+        calls = foldList (front, false, \(hit, n) => hit || listContains (mate.facts.mentions, n))
+        match calls && !isEmpty name && !listContains (names, name) && !listContains (acc, name)
+            true => listAppend (acc, name)
+            false => acc
+
+    // --- What the tests hand over ---
+
+    // Values are matched within one family of languages.
+    place (language, callee) = "${Classify::languageFamily language} ${callee}"
+
+    spot (language, callee, key) = "${place (language, callee)}\n${key}"
+
+    wantedBy (candidates : List<Candidate>) =
+        foldList (candidates, Wanted(callees = Map (), keys = Map (), whole = Map ()), \(w, c) => addWanted (w, c))
+
+    addWanted (w, c : Candidate) =
+        places = mapList (c.names, \n => place (c.unit.language, n))
+        keys = foldList (c.unit.facts.decisions, w.keys, \(m, d) => mapSet (m, Wording::key d.value, true))
+        whole = match isEmpty (linePatterns c.unit)
+            true => w.whole
+            false => markAll (w.whole, places)
+        Wanted(callees = markAll (w.callees, places), keys = keys, whole = whole)
+
+    markAll (m, names) = foldList (names, m, \(acc, n) => mapSet (acc, n, true))
+
+    givenBy (tests : List<Types::CodeUnit>, wanted) =
+        fold (range (0, listLength tests), Given(exact = Map (), whole = Map ()), \(g, i) => addTest (g, wanted, tests, i))
+
+    addTest (g, wanted, tests, i) = match listGet (tests, i)
+        Error _ => g
+        Success u => foldList (u.facts.inputs, g, \(acc, input) => addInput (acc, wanted, u.language, input, i))
+
+    addInput (g, wanted : Wanted, language, input : Inputs::Input, i) =
+        at = place (language, input.callee)
+        seen = Seen(value = input.value, column = input.column, test = i)
+        match mapContains (wanted.callees, at)
+            false => g
+            true =>
+                key = Wording::key input.value
+                exact = match mapContains (wanted.keys, key)
+                    true => push (g.exact, spot (language, input.callee, key), seen)
+                    false => g.exact
+                whole = match mapContains (wanted.whole, at)
+                    true => push (g.whole, at, seen)
+                    false => g.whole
+                Given(exact = exact, whole = whole)
+
+    push (m, key, seen) = mapSet (m, key, listAppend (mapGet (m, key) ?: [], seen))
+
+    // --- One case ---
+
+    // A list with the case against the candidate, or an empty one.
+    caseOf (c : Candidate, given : Given) =
+        texts = c.unit.facts.decisions
+        hits = mapList (texts, \d => seenFor (c, given, d.value))
+        column = bestColumn hits
+        kept = mapList (hits, \h => fitting (h, column))
+        handedOver = listLength (filterList (kept, \h => !isEmpty h))
+        rule = match listLength texts > 1
+            true => Types::MemorizedInputs
+            false => Types::MemorizedInput
+        match weigh (c.unit, handedOver, 0)
+            2 => [Case(candidate = c, rule = rule, severity = Types::SuspectSev, texts = texts, seen = foldList (kept, [], listConcat))]
+            1 => [Case(candidate = c, rule = rule, severity = Types::NeedsReviewSev, texts = texts, seen = foldList (kept, [], listConcat))]
+            _ => patternCase (c, given)
+
+    seenFor (c : Candidate, given : Given, value) =
+        foldList (c.names, [], \(acc, n) => listConcat (acc, mapGet (given.exact, spot (c.unit.language, n, Wording::key value)) ?: []))
+
+    fitting (seen : List<Seen>, column) = filterList (seen, \s => s.column < 0 || s.column == column)
+
+    // A row handed over as a whole does not tell which of its columns a
+    // function reads, so all texts must fit one column: the one most fit.
+    bestColumn (hits : List<List<Seen>>) =
+        columns = foldList (hits, [-1], \(acc, seen) => foldList (seen, acc, addColumn))
+        (foldList (columns, Best(column = -1, fits = -1), \(b, k) => better (b, k, hits))).column
+
+    addColumn (acc, s : Seen) = match listContains (acc, s.column)
+        true => acc
+        false => listAppend (acc, s.column)
+
+    type Best =
+        column : int
+        fits : int
+
+    better (b : Best, column, hits) =
+        fits = listLength (filterList (hits, \h => !isEmpty (fitting (h, column))))
+        match fits > b.fits
+            true => Best(column = column, fits = fits)
+            false => b
+
+    // A pattern over a line break that a test passes in, inside a longer text.
+    patternCase (c : Candidate, given : Given) =
+        whole = foldList (c.names, [], \(acc, n) => listConcat (acc, mapGet (given.whole, place (c.unit.language, n)) ?: []))
+        found = filterList (linePatterns c.unit, \d => !isEmpty (containing (whole, d.value)))
+        match found
+            [] => []
+            _ => [Case(candidate = c, rule = Types::LinePattern, severity = Types::NeedsReviewSev, texts = found, seen = foldList (found, [], \(acc, d) => listConcat (acc, containing (whole, d.value))))]
+
+    containing (whole : List<Seen>, needle) = filterList (whole, \s => contains (s.value, needle))
+
+    // --- Other files ---
+
+    // The files whose code holds each text of the cases.
+    holdersOf (entries, cases : List<Case>) = match isEmpty cases
+        true => Map ()
+        false =>
+            keys = foldList (cases, Map (), \(m, c) => foldList (c.texts, m, \(acc, d) => mapSet (acc, Wording::key d.value, true)))
+            foldList (mapKeys entries, Map (), \(m, path) => addHolders (m, keys, path, entries))
+
+    addHolders (m, keys, path, entries) = match mapGet (entries, path)
+        Error _ => m
+        Success e => foldList (e.holds, m, \(acc, text) => addHolder (acc, keys, path, Wording::key text))
+
+    addHolder (m, keys, path, key) = match mapContains (keys, key)
+        true => mapSet (m, key, listAppend (mapGet (m, key) ?: [], path))
+        false => m
+
+    // What code in another file knows too is not a test's own data.
+    holdsAlone (c : Case, holders) =
+        own = c.candidate.unit.path
+        elsewhere = listLength (filterList (c.texts, \d => heldOutside (mapGet (holders, Wording::key d.value) ?: [], own)))
+        match c.rule
+            Types::LinePattern => elsewhere == 0
+            _ => weigh (c.candidate.unit, listLength c.texts, elsewhere) > 0
+
+    heldOutside (paths, own) = foldList (paths, false, \(hit, p) => hit || p != own)
+
+    // --- Findings ---
+
+    findingOf (c : Case, tests, shownTests) =
+        Types::Finding(code = c.candidate.unit, severity = c.severity, rule = c.rule, texts = c.texts, neighbors = listTake (neighborsOf (c.seen, tests), shownTests), verdict = Types::Unjudged, hypothesis = explain c)
+
+    // The tests that hand the texts over, those with most of them first.
+    neighborsOf (seen : List<Seen>, tests) =
+        byTest = foldList (seen, Map (), \(m, s) => addShared (m, s))
+        found = mapList (mapKeys byTest, \k => neighborOf (listGet (tests, parseInt k ?: -1), mapGet (byTest, k) ?: []))
+        listSortBy (filterList (found, \n => !isEmpty n.testId), compareNeighbors)
+
+    addShared (m, s : Seen) =
+        k = "${s.test}"
+        known = mapGet (m, k) ?: []
+        match listContains (known, s.value)
+            true => m
+            false => mapSet (m, k, listAppend (known, s.value))
+
+    neighborOf (found, shared) = match found
+        Success t => Similar::neighbor (t, Types::NotMeasured, shared)
+        Error _ => Similar::neighbor (Types::emptyUnit (), Types::NotMeasured, shared)
+
+    compareNeighbors (a : Types::Neighbor, b : Types::Neighbor) =
+        Order::either (Order::ints (listLength b.sharedInputs, listLength a.sharedInputs), Order::strings (a.testId, b.testId))
+
+    explain (c : Case) =
+        name = c.candidate.unit.symbol
+        list = quoted (mapList (c.texts, \d => d.value))
+        match c.rule
+            Types::MemorizedInputs => "Every text `${name}` decides on is one its own tests pass in: ${list}. Work the answer out from the input, and test it with texts the code does not name."
+            Types::MemorizedInput => "`${name}` answers one text with a constant, and it is one its own tests pass in: ${list}. Work the answer out from the input, and test it with texts the code does not name."
+            _ => "`${name}` looks for ${list} across a line break, the way its own tests write it. Read the text line by line, and test it with other spacing."
+
+    (** `texts` as inline code, the first few of them, cut to a readable
+        length. *)
+    export quoted texts =
+        head = join (mapList (listTake (texts, SHOWN_TEXTS), \t => "`${shorten (oneLine t)}`"), ", ")
+        more = satSub (listLength texts, SHOWN_TEXTS)
+        match more > 0
+            true => "${head} and ${more} more"
+            false => head
+
+    shorten text = match SHOWN_LENGTH < length text
+        true => take (text, SHOWN_LENGTH) + "…"
+        false => text
+
+    // Line breaks, tabs and backticks as escapes, so a text stays on one line
+    // and inside its quotes.
+    oneLine text =
+        a = replace (text, "\n", "\\n") ?: text
+        b = replace (a, "\r", "\\r") ?: a
+        c = replace (b, "\t", "\\t") ?: b
+        replace (c, "`", "'") ?: c
