@@ -3,7 +3,6 @@
 
 namespace overwatch_tests
 
-import overwatch::Embed
 import overwatch::Engine
 import overwatch::IndexCodec
 import overwatch::Report
@@ -45,17 +44,10 @@ module Index_tests
 
     moved () =
         first = step (Types::emptyStore (), Samples::files ())
-        store = first.store
-        filled = Embed::fill (store.records, defaults ()) ?: []
-        expect (listLength (filterList (filled, \r => listLength r.vector == 1024)), 4)
         // `total` goes to the top of its file, and `slug` changes.
-        next = step (store(records = filled), [Samples::file (Samples::CODE, ["import os\n", Samples::TOTAL, Samples::SLUG_FIXED]), Samples::file (Samples::TESTS, [Samples::TEST_SLUG, Samples::TEST_TOTAL])])
+        next = step (first.store, [Samples::file (Samples::CODE, ["import os\n", Samples::TOTAL, Samples::SLUG_FIXED]), Samples::file (Samples::TESTS, [Samples::TEST_SLUG, Samples::TEST_TOTAL])])
         expect (counts next.stats, "2 files, 1 read, 2 functions, 2 tests, 0 added, 1 updated, 0 evicted, 3 unchanged")
-        expect ("${(Samples::unit (store, "total")).startLine} ${(Samples::unit (next.store, "total")).startLine}", "9 4")
-        expect (vectorsOf next.store, "slug 0, test_slug 1024, test_total 1024, total 1024")
-
-    vectorsOf (store : Types::IndexStore) =
-        join (listSort (mapList (store.records, \r => "${r.unit.symbol} ${listLength r.vector}")), ", ")
+        expect ("${(Samples::unit (first.store, "total")).startLine} ${(Samples::unit (next.store, "total")).startLine}", "9 4")
 
     written store = IndexCodec::encode (store, 1)
 
@@ -83,6 +75,9 @@ module Index_tests
     retagged () =
         first = kitWith (Types::emptyStore (), "")
         expect (kindOf (first.store, "helper"), "code")
+        // Read as the wrong kind and then again, it is still one file.
+        fresh = kitWith (Types::emptyStore (), "#[cfg(test)]\n")
+        expect ("${fresh.stats.filesReparsed} ${kindOf (fresh.store, "helper")}", "2 test")
         marked = kitWith (first.store, "#[cfg(test)]\n")
         expect (kindOf (marked.store, "helper"), "test")
         expect (kindOf (marked.store, "shipped"), "code")
@@ -93,17 +88,16 @@ module Index_tests
         expect (same.stats.filesReparsed, 0)
 
     roundTrip () =
-        store = Samples::store ()
-        filled = Embed::fill (store.records, defaults ()) ?: []
+        store = (step (Types::emptyStore (), [Samples::file (Samples::CODE, [Samples::SLUG, Samples::FEE]), Samples::file (Samples::TESTS, [Samples::TEST_SLUG, Samples::TEST_FEE])])).store
         verdicts = Map ()
         kept = mapSet (mapSet (mapSet (verdicts, "a", Types::Overfitted (Types::OverfitDetail(reason = "it \"knows\"\nthem", confidence = 0.75, permutations = ["x y", ""]))), "b", Types::Legitimate "a table"), "c", Types::Uncertain "")
-        full = store(records = filled, verdicts = kept)
+        full = store(verdicts = kept)
         text = IndexCodec::encode (full, 7)
         match IndexCodec::decode (text, 7)
             Error msg => expect (msg, "an index")
             Success back =>
                 expect (IndexCodec::encode (back, 7), text)
-                expect (listLength (Engine::findings (back, defaults ())), 1)
+                expect (join (mapList (Engine::findings (back, defaults ()), \f => "${Types::ruleLabel f.rule} ${f.code.symbol}"), ", "), "memorized-inputs slug, test-mode fee")
                 expect (jsonEncode (Report::verdictToJson (mapGet (back.verdicts, "a") ?: Types::Unjudged)) ?: "", "{\"kind\":\"overfitted\",\"reason\":\"it \\\"knows\\\"\\nthem\",\"confidence\":0.75,\"permutations\":[\"x y\",\"\"]}")
         expect (Checks::problem (IndexCodec::decode (text, 8)), "the index has another format")
 
@@ -126,14 +120,15 @@ module Index_tests
 
     rebuilt (root, path, text, good) =
         expect (Checks::problem (writeFile (path, text)), "no error")
-        report = Fixtures::scanWith (root, defaults (), Engine::Scope(rebuild = false, changed = "", only = ""))
+        report = Fixtures::scanWith (root, defaults (), Engine::everything ())
         expect (Fixtures::flagged report, Samples::FLAGGED)
         expect (report.stats.filesReparsed, 2)
         expect (readFile path ?: "", good)
 
     oneFile () =
         root = Fixtures::write (Samples::files ())
-        only = \path => Engine::Scope(rebuild = false, changed = path, only = "")
+        all = Engine::everything ()
+        only = \path => all(changed = path)
         expect (Fixtures::flagged (Fixtures::scan root), Samples::FLAGGED)
         // The test hands over one of the two texts no more.
         Fixtures::put (root, Samples::TESTS, "def test_slug():\n    assert slug(\"Hello, big wide World\") == \"hello-big-wide-world\"\n")
@@ -147,10 +142,6 @@ module Index_tests
         gone = Fixtures::scanWith (root, defaults (), only Samples::CODE)
         expect (Fixtures::flagged gone, "")
         expect (counts gone.stats, "1 files, 0 read, 0 functions, 1 tests, 0 added, 0 updated, 2 evicted, 1 unchanged")
-        // A glob limits what is reported, not what is read.
-        Fixtures::put (root, Samples::CODE, Samples::SLUG)
-        expect (Fixtures::flagged (Fixtures::scanWith (root, defaults (), Engine::Scope(rebuild = false, changed = "", only = "lib/**"))), "")
-        expect (Fixtures::flagged (Fixtures::scanWith (root, defaults (), Engine::Scope(rebuild = false, changed = "", only = "src/**"))), Samples::FLAGGED)
         Fixtures::discard root
 
     unread () =
@@ -168,14 +159,14 @@ module Index_tests
         cfg = defaults ()
         shown = \() => match Engine::status (root, cfg)
             Error msg => msg
-            Success st => "${st.indexExists} ${st.codeUnits} ${st.testUnits} ${st.vectors} ${st.verdicts} ${st.staleFiles}"
-        expect (shown (), "false 0 0 0 0 2")
+            Success st => "${st.indexExists} ${st.codeUnits} ${st.testUnits} ${st.verdicts} ${st.staleFiles}"
+        expect (shown (), "false 0 0 0 2")
         _ = Fixtures::scan root
-        expect (shown (), "true 2 2 0 0 0")
+        expect (shown (), "true 2 2 0 0")
         Fixtures::put (root, Samples::CODE, Samples::SLUG)
         _ = removeFile "${root}/${Samples::TESTS}" ?: 0
-        expect (shown (), "true 2 2 0 0 2")
+        expect (shown (), "true 2 2 0 2")
         // Asking changes nothing.
-        expect (shown (), "true 2 2 0 0 2")
+        expect (shown (), "true 2 2 0 2")
         expect (Checks::problem (Engine::status ("${root}/nowhere", cfg)), "cannot list ${root}/nowhere: No such file or directory")
         Fixtures::discard root

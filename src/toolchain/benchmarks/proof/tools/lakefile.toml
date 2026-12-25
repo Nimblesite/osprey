@@ -61,12 +61,9 @@ name = "NestedTree"
 [[lean_lib]]
 name = "RecursorCases"
 
+# A theorem Osprey Native's workbench imports in its tests.
 [[lean_lib]]
 name = "SameSyntax"
-
-# [CONCURRENCY-FIBER-LIFETIME] The holder count that frees a fiber.
-[[lean_lib]]
-name = "FiberLifetime"
 
 # Hand-written models that error-model/ServerDeadline.lean and its probe import. No runtime code is
 # held to them, so they go with that folder ([PROOF-GUARD]).
@@ -82,10 +79,6 @@ name = "OwnershipLedger"
 
 [[lean_lib]]
 name = "LlvmSubset"
-
-# [GC-ARC-PERCEUS] [IR-LEAN-ARC] Perceus ARC reference-count state machine.
-[[lean_lib]]
-name = "ArcLifetime"
 
 # [FFI-STRUCT-VALUE] The C layout of FFI records, replayed through the compiler.
 [[lean_lib]]

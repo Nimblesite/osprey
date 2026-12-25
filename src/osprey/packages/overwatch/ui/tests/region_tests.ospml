@@ -54,6 +54,9 @@ module Region_tests
         s3 = Signals::setNotice (s2, "Copied.", "")
         f3 = drawn (s2, s3, f2)
         expect (revisionsOf f3, "root 1, header 1, telemetry 1, notice 2, body 1, queue 2, detail 3, modal 1")
+        laterRevisions (s3, f3)
+
+    laterRevisions (s3 : overwatch_ui::Store, f3) =
         s4 = Signals::setSettings (s3, Models::with (s3.settings, "judge.mode", "auto"))
         f4 = drawn (s3, s4, f3)
         expect (revisionsOf f4, "root 1, header 1, telemetry 1, notice 2, body 1, queue 2, detail 3, modal 2")

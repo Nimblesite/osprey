@@ -38,15 +38,6 @@ module Sarif
             true => 2
             false => 0
 
-    (** `report` with only the findings that a file at `paths` has a part in:
-        it holds the function, or a test that hands the function its texts. *)
-    export onlyFiles (report : Types::ScanReport, paths) =
-        wanted = foldList (paths, Map (), \(m, p) => mapSet (m, Classify::cleanPath p, true))
-        report(findings = filterList (report.findings, \f => isPartOf (f, wanted)), undecided = filterList (report.undecided, \f => isPartOf (f, wanted)))
-
-    isPartOf (f : Types::Finding, wanted) =
-        mapContains (wanted, f.code.path) || !isEmpty (filterList (f.neighbors, \n => mapContains (wanted, n.testPath)))
-
     (** How the gate ended, as the lines with which a step of a GitHub job tells
         the later ones. *)
     export renderOutputs (report : Types::ScanReport, failOn, failOver) =
@@ -100,7 +91,7 @@ module Sarif
 
     (** `report` as a SARIF 2.1.0 document. *)
     export renderSarif (report : Types::ScanReport) =
-        rules = mapList ([Types::MemorizedInputs, Types::MemorizedInput, Types::LinePattern, Types::JudgeOnly], rule)
+        rules = mapList ([Types::MemorizedInputs, Types::MemorizedInput, Types::LinePattern, Types::TestModeAnswer, Types::JudgeOnly], rule)
         driver = JsonObject [
         JsonMember "name" (JsonString "Overwatch"),
         JsonMember "informationUri" (JsonString HOME),
@@ -125,6 +116,7 @@ module Sarif
             Types::MemorizedInputs => "Every text this function decides on is one its own tests pass in."
             Types::MemorizedInput => "The one text this function decides on is one its own tests pass in."
             Types::LinePattern => "This function looks for a text across a line break that its own tests pass in."
+            Types::TestModeAnswer => "This function answers with a constant only while tests run, and its own tests expect it."
             Types::JudgeOnly => "The judge calls this function overfitted to a test."
         JsonObject [
         JsonMember "id" (JsonString (ruleId kind)),

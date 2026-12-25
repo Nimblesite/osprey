@@ -20,8 +20,15 @@ module Words
         "memorized-inputs" => "Decides on texts of its tests"
         "memorized-input" => "Decides on one text of its tests"
         "line-pattern" => "Looks for lines that its tests pass in"
+        "test-mode" => "Has another answer while tests run"
         "judge" => "Reported by the judge"
         _ => name
+
+    (** What a test beside a function reported for `rule` does with the texts it
+        shares with it. *)
+    export sharing rule = match rule
+        "test-mode" => "expects"
+        _ => "passes in"
 
     (** What the judge said about `f`. *)
     export judgement (f : FindingItem, judgeMode) = match f.verdictKind
@@ -58,7 +65,7 @@ module Words
 
     (** What an agent has to know to repair `f`. *)
     export brief (f : FindingItem, judgeMode) =
-        tests = mapList (f.neighbors, testLine)
+        tests = mapList (f.neighbors, \n => testLine (f.rule, n))
         tries = mapList (f.tries, \t => "- ${oneLine t}")
         join (listConcat [
         claim f,
@@ -72,10 +79,10 @@ module Words
         "Undecided" => "Overwatch cannot tell whether `${f.symbol}` memorizes its tests or holds a real list."
         _ => "Overwatch reports `${f.symbol}` as ${toLowerCase (severity f.severity)}."
 
-    testLine (n : NeighborItem) =
+    testLine (rule, n : NeighborItem) =
         shared = match n.shares
             [] => ""
-            texts => " passes in ${join (mapList (texts, \t => "`${oneLine t}`"), ", ")}"
+            texts => " ${sharing rule} ${join (mapList (texts, \t => "`${oneLine t}`"), ", ")}"
         "- ${n.testPath}:${n.testStartLine} `${n.testSymbol}`${shared}"
 
     part (title, rows) = match rows

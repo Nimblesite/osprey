@@ -10,8 +10,7 @@ pub(crate) fn borrowed_phi_arms(
 ) -> Vec<bool> {
     // When every arm that is not a new value can take its field out of an
     // owned temporary, the join owns what it yields [MEM-OWNERSHIP-STATIC-PATHS].
-    // An arm that yields a literal yields no reference and needs no owner
-    // (`literal_needs_no_owner`, [MEM-OWNERSHIP-STATIC-MODEL]).
+    // An arm that yields a literal yields no reference and needs no owner.
     let counted = |cg: &Codegen, value: &Value| {
         value.operand.starts_with('%') && !cg.is_rodata(&value.operand)
     };
@@ -46,8 +45,8 @@ fn can_give(cg: &mut Codegen, operand: &str, exit: &str) -> bool {
         || on_deferred_path(cg, exit, |cg| super::moves::can_give_up(cg, operand))
 }
 
-/// Arms that meet must agree on the owner (`join_needs_one_owner`,
-/// [MEM-OWNERSHIP-STATIC-MODEL]), so every arm hands the join one reference.
+/// Arms that meet must agree on the owner
+/// [MEM-OWNERSHIP-STATIC-PATHS], so every arm hands the join one reference.
 /// Each deferred exit acquires exactly one reference: fresh arm owners transfer
 /// theirs, while a borrowed arm takes its own before joining. Outer owners stay
 /// live on every path and are never consumed by this promotion.
@@ -156,7 +155,7 @@ pub(crate) fn move_phi_owners(
 /// [MEM-OWNERSHIP-STATIC-PATHS]: under ownership the join borrows, and the
 /// values the arms made stay with the statement. Remember them, so a `let`
 /// that names the join can keep them for as long as the name is read
-/// ([`take_mixed`], [`super::borrows`]). In the ledger model this is `take_on_one_path`: each
+/// ([`take_mixed`], [`super::borrows`]). Each
 /// path frees the value it made once, and the borrowed path frees nothing.
 fn note_mixed(cg: &mut Codegen, incoming: &[(String, String)], out: &Value, mark: usize) {
     if !cg.ownership.on {

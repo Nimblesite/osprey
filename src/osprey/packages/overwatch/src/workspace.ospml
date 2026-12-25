@@ -22,6 +22,14 @@ module Workspace
         Error msg => Error(message = msg)
         Success found => Success(value = listSort found)
 
+    (** The source files that `paths` name or hold on disk, by relative path. A
+        folder that cannot be listed holds none. *)
+    export named (root, paths, cfg : Types::Config) = foldList (paths, [], \(acc, p) => listConcat (acc, inside (root, p, cfg)))
+
+    inside (root, path, cfg) = match (pathKind (Classify::within (root, path)) ?: "") == "dir"
+        true => enter ([], root, path, cfg) ?: []
+        false => filterList ([path], \p => isSource (p, cfg))
+
     walk (root, folder, cfg) = match listDir (Classify::within (root, folder))
         Error msg => Error(message = unlisted (Classify::within (root, folder), msg))
         Success entries => foldList (entries, Success(value = []), \(acc, entry) => visit (acc, root, folder, entry, cfg))

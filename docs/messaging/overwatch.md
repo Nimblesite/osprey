@@ -16,7 +16,7 @@ Every longer pitch expands these two sentences. Lead with what people using AI a
 
 Good copy answers three questions at once:
 
-- **What does it do?** Finds functions that recognise the inputs of their own tests.
+- **What does it do?** Finds functions that recognise the inputs of their own tests, or answer differently while those tests run.
 - **Where does it work?** On the command line, in CI, in VS Code and for AI agents over MCP. For the languages, link to [`src/classify.ospml`](../../src/osprey/packages/overwatch/src/classify.ospml) and never count them.
 - **Why believe it?** Every finding shows its evidence: the texts, the lines, and the tests that pass them in.
 
@@ -44,6 +44,8 @@ A linter sees a normal `if`. Overwatch sees that the text comes from `test_slug`
 
 When only the last point is missing, Overwatch says that it cannot tell. That is no finding.
 
+One rule needs no text: a function that has another answer while tests run, and tests that expect it.
+
 An optional language model can review findings. It is off until somebody turns it on.
 
 ## By audience
@@ -58,17 +60,16 @@ An optional language model can review findings. It is off until somebody turns i
 - Say "code that only works for its own tests" first, "overfitted" second.
 - Say **reports** or **finds evidence**. ❌ "proves", "detects all", "zero bugs", "AI-powered", "revolutionary".
 - Show real findings and real screenshots. ❌ mock-ups.
-- ❌ Salsa, vectors, embeddings or formal methods in an introduction. They do not decide what is reported.
+- ❌ Formal methods or language models in an introduction. They do not decide what is reported.
 
 ## Qualifications to preserve
 
 Keep each limit beside the claim it limits:
 
-- **It misses most kinds of overfitting.** It sees decisions on texts, not magic numbers, a guess from a capital letter or a missing case. Quote the share of planted overfits it catches next to the false alarms.
+- **It misses most kinds of overfitting.** It sees decisions on texts and answers kept for a test run, not magic numbers, a guess from a capital letter or a missing case. Quote the share of planted overfits it catches next to the false alarms.
 - **"Cannot tell" is no finding.** Never add those functions to a number of overfits found.
 - **"No false alarms" is a measurement, not a promise.** Say on how many functions it was measured, and link the [known risk](../specs/tooling/Overwatch.md#what-it-does-not-find-overwatch-limits).
 - **The proofs cover how the evidence is weighed**, not that the evidence is right ([OVERWATCH-MATH](../specs/tooling/Overwatch.md#proofs-overwatch-math)).
-- **The judge's accuracy has not been measured**, and turning it on sends source code to the provider that is set.
-- **Similarity is no evidence.** It only chooses what a judge reads.
+- **The judge was measured with one model**, on planted functions that the same model wrote. Say so beside [its numbers](../specs/tooling/Overwatch.md#measured-with-the-judge), and that turning it on sends source code to the provider that is set.
 
 Update a claim whenever its implementation or measurement changes.

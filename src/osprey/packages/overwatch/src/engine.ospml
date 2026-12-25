@@ -45,12 +45,21 @@ module Engine
 
     // --- A scan ---
 
+    (** The files to report on. *)
+    export type Focus = AllFiles | These List<string>
+
     (** What a scan looks at: with `changed`, only that file is read again;
-        `only` is a glob for the functions to report on. *)
+        `only` is a glob for the functions to report on. With `These` files as
+        its `focus` it reports on what they have a part in: a function or a
+        test of it. *)
     export type Scope =
         rebuild : bool
         changed : string
         only : string
+        focus : Focus
+
+    (** All of a workspace, with what the index knows of it. *)
+    export everything () = Scope(rebuild = false, changed = "", only = "", focus = AllFiles)
 
     (** Scans the workspace at `root` and keeps the index. *)
     export runScan (root, cfg, scope : Scope) =
@@ -60,39 +69,38 @@ module Engine
             false => Success(value = refreshFiles (root, before, [Workspace::relativeTo (root, scope.changed)], Map (), cfg))
         match fresh
             Error msg => Error(message = msg)
-            Success done => judged (root, done, cfg, scope.only)
+            Success done => judged (root, done, cfg, scope)
 
-    judged (root, done, cfg, only) =
-        found = filterList (findings (done.store, cfg), \f => isEmpty only || Classify::matchGlob (f.code.path, only))
-        match withPairs (done.store, cfg, only)
+    judged (root, done, cfg, scope) =
+        store = done.store
+        found = filterList (findings (store, cfg), \f => isWanted (scope, f.code.path, mapList (f.neighbors, \n => n.testPath)))
+        outcome = match cfg.judgeMode
+            "off" => Judge::unasked (found, store)
+            _ => Judge::withModel (cfg, \ask => Judge::review (found, others (store, cfg, scope), store, cfg, ask))
+        match keep (root, cfg, done, store(verdicts = outcome.verdicts))
             Error msg => Error(message = msg)
-            Success p =>
-                outcome = match cfg.judgeMode
-                    "off" => Judge::unasked (found, p.store)
-                    _ => Judge::review (found, p.pairs, p.store, cfg, \q => Judge::askModel (q, cfg))
-                store = p.store
-                match keep (root, cfg, done, store(verdicts = outcome.verdicts))
-                    Error msg => Error(message = msg)
-                    Success _ => Success(value = Types::ScanReport(root = root, judgeMode = cfg.judgeMode, stats = done.stats, skipped = Index::skipped store.files, findings = filterList (outcome.findings, Types::isDecided), undecided = filterList (outcome.findings, \f => !Types::isDecided f), judgeCalls = outcome.calls))
+            Success _ => Success(value = Types::ScanReport(root = root, judgeMode = cfg.judgeMode, stats = done.stats, skipped = Index::skipped store.files, findings = filterList (outcome.findings, Types::isDecided), undecided = filterList (outcome.findings, \f => !Types::isDecided f), judgeCalls = outcome.calls))
+
+    // What a scan is not asked about costs no call to the judge.
+    isWanted (scope : Scope, path, testPaths) =
+        (isEmpty scope.only || Classify::matchGlob (path, scope.only)) && isInFocus (scope.focus, listPrepend (testPaths, path))
+
+    isInFocus (focus, paths) = match focus
+        AllFiles => true
+        These files =>
+            given = mapList (files, Classify::cleanPath)
+            !isEmpty (filterList (paths, \p => listContains (given, p)))
+
+    // The functions the judge reads though the rules say nothing about them:
+    // those that a test runs.
+    others (store : Types::IndexStore, cfg, scope) = match cfg.judgeMode == "always"
+        false => []
+        true => filterList (Callers::tested (store.units, \_ => true, cfg.topK), \t => isWanted (scope, t.code.path, mapList (t.tests, \x => x.path)))
 
     (** What the rules find in `store`, worst first, and last the functions they
         cannot decide about. *)
     export findings (store : Types::IndexStore, cfg : Types::Config) =
-        Evidence::findings (mapList (store.records, \r => r.unit), store.files, cfg.topK)
-
-    // The functions the judge reads beside the test most like each, and the
-    // store with the vectors that this took.
-    type Paired =
-        store : Types::IndexStore
-        pairs : List<Similar::Pair>
-
-    withPairs (store, cfg, only) = match cfg.judgeMode == "always"
-        false => Success(value = Paired(store = store, pairs = []))
-        true => match Embed::fill (store.records, cfg)
-            Error msg => Error(message = msg)
-            Success records =>
-                pairs = filterList (Similar::pairs (records, cfg), \p => isEmpty only || Classify::matchGlob (p.code.path, only))
-                Success(value = Paired(store = store(records = records), pairs = pairs))
+        Evidence::findings (store.units, store.files, cfg.topK)
 
     // --- One function ---
 
@@ -107,53 +115,32 @@ module Engine
         when that is empty. *)
     export inspect (root, cfg, path, symbol) = match runIndex (root, cfg, false)
         Error msg => Error(message = msg)
-        Success done => match filterList (done.store.records, \r => isAsked (r.unit, path, symbol))
+        Success done => match filterList (done.store.units, \u => isAsked (u, path, symbol))
             [] => Error(message = "there is no function `${symbol}` in `${path}`")
-            [target, ..._] => inspected (root, cfg, done, target.unit)
+            [unit, ..._] => inspected (root, cfg, done, unit)
 
     isAsked (u : Types::CodeUnit, path, symbol) =
         clean = Classify::cleanPath path
         Types::isCode u.kind && u.symbol == symbol && (isEmpty clean || u.path == clean || endsWith (u.path, "/${clean}"))
 
-    // Only the tests and the function itself need vectors here.
     inspected (root, cfg, done : Index::Advance, unit) =
-        near = filterList (done.store.records, \r => r.unit.id == unit.id || Types::isTest r.unit.kind)
-        match Embed::fill (near, cfg)
+        store = done.store
+        about = filterList (findings (store, cfg), \f => f.code.id == unit.id)
+        run = Callers::tested (store.units, \u => u.id == unit.id, cfg.topK)
+        outcome = match cfg.judgeMode
+            "off" => Judge::unasked (about, store)
+            _ => Judge::withModel (cfg, \ask => Judge::review (about, run, store, cfg, ask))
+        match keep (root, cfg, done, store(verdicts = outcome.verdicts))
             Error msg => Error(message = msg)
-            Success filled =>
-                about = filterList (findings (done.store, cfg), \f => f.code.id == unit.id)
-                hits = nearTests (filled, unit, cfg)
-                store = withRecords (done.store, filled)
-                outcome = match cfg.judgeMode
-                    "off" => Judge::unasked (about, store)
-                    _ => Judge::review (about, asPairs (unit, hits), store, cfg, \q => Judge::askModel (q, cfg))
-                match keep (root, cfg, done, store(verdicts = outcome.verdicts))
-                    Error msg => Error(message = msg)
-                    Success _ => Success(value = Inspection(code = unit, findings = outcome.findings, neighbors = beside (outcome.findings, hits, cfg), verdict = verdictOf outcome.findings))
+            Success _ => Success(value = Inspection(code = unit, findings = outcome.findings, neighbors = beside (outcome.findings, run, cfg), verdict = verdictOf outcome.findings))
 
-    nearTests (records, unit : Types::CodeUnit, cfg : Types::Config) =
-        space = FastIndex::prepareSpace (records, cfg)
-        match filterList (space.psCodes, \c => c.pcRec.unit.id == unit.id)
-            [] => []
-            [code, ..._] => Similar::nearest (space, code, 0.0, cfg.topK)
-
-    withRecords (store : Types::IndexStore, filled) =
-        byId = foldList (filled, Map (), \(m, r) => mapSet (m, r.unit.id, r))
-        store(records = mapList (store.records, \r => mapGet (byId, r.unit.id) ?: r))
-
-    asPairs (unit, hits : List<Similar::Hit>) =
-        mapList (listTake (hits, 1), \h => Similar::Pair(code = unit, test = h.test, similarity = h.similarity))
-
-    // The tests of a finding first, then the ones that read most like it.
-    beside (found : List<Types::Finding>, hits, cfg : Types::Config) =
+    // The tests of a finding first, then the others that run the function.
+    beside (found : List<Types::Finding>, run : List<Callers::Tested>, cfg : Types::Config) =
         shown = foldList (found, [], \(acc, f) => listConcat (acc, f.neighbors))
         ids = mapList (shown, \n => n.testId)
-        others = filterList (hits, \h => !listContains (ids, h.test.id))
-        listTake (listConcat (mapList (shown, \n => measured (n, hits)), mapList (others, \h => Similar::neighbor (h.test, Types::Measured h.similarity, []))), cfg.topK)
-
-    measured (n : Types::Neighbor, hits : List<Similar::Hit>) = match filterList (hits, \h => h.test.id == n.testId)
-        [] => n
-        [h, ..._] => n(similarity = Types::Measured h.similarity)
+        tests = foldList (run, [], \(acc, t) => listConcat (acc, t.tests))
+        more = filterList (tests, \t => !listContains (ids, t.id))
+        listTake (listConcat (shown, mapList (more, \t => Types::beside (t, []))), cfg.topK)
 
     verdictOf (found : List<Types::Finding>) = match found
         [] => Types::Unjudged
@@ -165,10 +152,8 @@ module Engine
     export type Status =
         root : string
         indexExists : bool
-        model : string
         codeUnits : int
         testUnits : int
-        vectors : int
         verdicts : int
         staleFiles : int
 
@@ -182,10 +167,8 @@ module Engine
                 Success(value = Status(
                 root = root,
                 indexExists = Workspace::isFile (indexPath (root, cfg)),
-                model = Embed::modelName cfg,
-                codeUnits = listLength (filterList (store.records, \r => Types::isCode r.unit.kind)),
-                testUnits = listLength (filterList (store.records, \r => Types::isTest r.unit.kind)),
-                vectors = listLength (filterList (store.records, \r => !isEmpty r.vector)),
+                codeUnits = listLength (filterList (store.units, \u => Types::isCode u.kind)),
+                testUnits = listLength (filterList (store.units, \u => Types::isTest u.kind)),
                 verdicts = mapLength store.verdicts,
                 staleFiles = satAdd (now.stats.filesReparsed, listLength gone)))
 
@@ -194,10 +177,8 @@ module Engine
         JsonObject [
         JsonMember "root" (JsonString st.root),
         JsonMember "indexExists" (JsonBool st.indexExists),
-        JsonMember "model" (JsonString st.model),
         JsonMember "codeUnits" (JsonInt st.codeUnits),
         JsonMember "testUnits" (JsonInt st.testUnits),
-        JsonMember "vectors" (JsonInt st.vectors),
         JsonMember "verdicts" (JsonInt st.verdicts),
         JsonMember "staleFiles" (JsonInt st.staleFiles)
         ]

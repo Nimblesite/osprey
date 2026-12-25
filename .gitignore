@@ -93,6 +93,7 @@ dist/
 out/
 .build/
 src/osprey/examples/*/build/
+src/osprey/packages/overwatch/ui/build/
 # Build output the pre-src/ layout left at the root of existing checkouts:
 # the nested ignore files that covered it moved into src/ with the sources.
 /compiler/

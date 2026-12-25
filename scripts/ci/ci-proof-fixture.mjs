@@ -24,8 +24,9 @@ function prepare(root) {
   executable(root, 'bin/node', 'wasm')
   executable(root, 'bin/python3', 'corpus')
   executable(root, 'bin/zsh', 'benchmark')
-  executable(root, 'scripts/proof/ownership-ledger.sh', 'ledger')
   executable(root, 'scripts/proof/ownership-lowering.sh', 'lowering')
+  executable(root, 'scripts/proof/proof-guard.sh', 'guard')
+  mkdirSync(join(root, 'src/toolchain/benchmarks/proof/tools'), { recursive: true })
   const includes = ['tests.mk', 'proof.mk'].filter(name => existsSync(`scripts/make/${name}`))
   writeFileSync(join(root, 'Makefile'), 'SHELL := /bin/bash\nBIN := target/osprey\nMKDIR := mkdir -p\nDIFF_TEXT := diff\n' +
     includes.map(name => `include ${resolve('scripts/make', name)}\n`).join('') +
@@ -137,23 +138,31 @@ function benchmark() {
   const calls = readFileSync(join(root, 'calls'), 'utf8').trim().split('\n').map(JSON.parse)
   const compiler = process.env.OSPREY_BIN
   if (process.env.FIXTURE_ASSERT_COMPILER && (!compiler || !existsSync(compiler) || realpathSync(compiler) !== realpathSync(join(root, 'target/osprey')))) process.exit(24)
-  for (const source of ['disciplines', 'openai', 'lean-core', 'unicode', 'ownership-ledger', 'ownership-lowering']) {
+  for (const source of ['disciplines', 'openai', 'lean-core', 'unicode', 'ownership-lowering', 'proof-guard']) {
     if (!calls.some(call => call.source === source)) process.exit(22)
   }
   if (calls.length !== 17) process.exit(23)
   appendFileSync(join(root, 'calls'), JSON.stringify({ source: 'benchmark' }) + '\n')
 }
 
-// The ledger replays in the batch checkers; the lowering proof needs the
-// compiler under test by absolute path. Either failing stops the benchmark.
-function ownership(proof, args) {
+// The lowering proof needs the compiler under test by absolute path. Its failure stops the benchmark.
+function lowering([compiler]) {
   const root = process.env.FIXTURE_ROOT
   requireBatches(root)
-  if (proof === 'lowering' && (!args[0]?.startsWith('/') || realpathSync(args[0]) !== realpathSync(join(root, 'target/osprey')))) process.exit(26)
-  appendFileSync(join(root, 'calls'), JSON.stringify({ source: `ownership-${proof}` }) + '\n')
-  if (process.env.FIXTURE_FAIL_OWNERSHIP === proof) process.exit(25)
+  if (!compiler?.startsWith('/') || realpathSync(compiler) !== realpathSync(join(root, 'target/osprey'))) process.exit(26)
+  appendFileSync(join(root, 'calls'), JSON.stringify({ source: 'ownership-lowering' }) + '\n')
+  if (process.env.FIXTURE_FAIL_OWNERSHIP) process.exit(25)
 }
 
 if (process.argv[2] === 'corpus') corpus(process.argv.slice(3))
 if (process.argv[2] === 'benchmark') benchmark()
-if (['ledger', 'lowering'].includes(process.argv[2])) ownership(process.argv[2], process.argv.slice(3))
+// The guard questions the lowering proof once it has passed [PROOF-GUARD-AUDIT].
+function guard(args) {
+  const root = process.env.FIXTURE_ROOT
+  if (args.join(' ') !== '--audit _test_ownership_proof OwnershipCode') process.exit(27)
+  if (!readFileSync(join(root, 'calls'), 'utf8').includes('ownership-lowering')) process.exit(28)
+  appendFileSync(join(root, 'calls'), JSON.stringify({ source: 'proof-guard' }) + '\n')
+}
+
+if (process.argv[2] === 'lowering') lowering(process.argv.slice(3))
+if (process.argv[2] === 'guard') guard(process.argv.slice(3))

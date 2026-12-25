@@ -1,0 +1,3 @@
+# The host that `osprey-native run` opens the dashboard in ([OVERWATCH-UI]).
+[native]
+hosts = ["ferroui"]

@@ -16,7 +16,6 @@ module Report_tests
         test ("odd characters do not break a table, an annotation or a document", escapes)
         test ("SARIF names the rule, the place and the tests", sarif)
         test ("the gate fails on what it was told to fail on", gate)
-        test ("only the files somebody asks about are reported on", onlyFiles)
         test ("the job summary says how the gate ended", summary)
 
     plain () = Samples::report ()
@@ -65,7 +64,6 @@ module Report_tests
     "findings.0.verdict.permutations | [\"another\"]",
     "findings.0.neighbors.0.testSymbol | \"test_slug\"",
     "findings.0.neighbors.0.testStartLine | 1",
-    "findings.0.neighbors.0.similarity | null",
     "findings.0.neighbors.0.sharedInputs | [\"Hello, big wide World\",\"Crème brûlée (2 pcs)\"]"
     ]
 
@@ -95,8 +93,6 @@ module Report_tests
         expect (Sarif::renderOutputs (open, "review", 0), "findings=0\nblocking=0\npassed=true\n")
         expect ("${Sarif::renderGhaAnnotations open}${Checks::count (Sarif::renderSarif open, "runs.0.results")}", "0")
         Checks::has (Sarif::renderJobSummary (open, "review", 0), "No function decides on the data of its own tests.\n\n${said}")
-        left = \paths => listLength (Sarif::onlyFiles (open, paths)).undecided
-        expect ("${left [Samples::CODE]} ${left [Samples::TESTS]} ${left ["src/other.py"]}", "1 1 0")
 
     escapes () =
         code = Types::emptyUnit ()
@@ -125,7 +121,7 @@ module Report_tests
         text = Sarif::renderSarif (plain ())
         partsOf (text, SARIF_PARTS)
         // Every rule a result can name is described.
-        expect (join (mapList ([0, 1, 2, 3], \i => Checks::at (text, "runs.0.tool.driver.rules.${i}.id")), " "), "\"overwatch/memorized-inputs\" \"overwatch/memorized-input\" \"overwatch/line-pattern\" \"overwatch/judge\"")
+        expect (join (mapList ([0, 1, 2, 3, 4], \i => Checks::at (text, "runs.0.tool.driver.rules.${i}.id")), " "), "\"overwatch/memorized-inputs\" \"overwatch/memorized-input\" \"overwatch/line-pattern\" \"overwatch/test-mode\" \"overwatch/judge\"")
         // The fingerprint follows the function, not its line.
         f = finding ()
         code = f.code
@@ -134,7 +130,7 @@ module Report_tests
         expect (mark (with [f(code = code(contentHash = "another"))]) == mark (plain ()), false)
         // Code scanning needs a valid document when there is nothing to say.
         empty = Sarif::renderSarif (with [])
-        expect ("${Checks::at (empty, "version")} ${Checks::count (empty, "runs.0.results")} ${Checks::count (empty, "runs.0.tool.driver.rules")}", "\"2.1.0\" 0 4")
+        expect ("${Checks::at (empty, "version")} ${Checks::count (empty, "runs.0.results")} ${Checks::count (empty, "runs.0.tool.driver.rules")}", "\"2.1.0\" 0 5")
 
     // What the gate says about the severities in the first cell: whom it fails
     // for, how many it allows, and its exit code.
@@ -168,21 +164,6 @@ module Report_tests
         calls = Types::noJudgeCalls ()
         half = r(judgeMode = "auto", judgeCalls = calls(failed = 1, lastError = "HTTP 401"))
         expect ("${Sarif::exitCode (half, "none", 0)} ${Sarif::exitCode (half, "suspect", 0)} ${Sarif::exitCode (half, "review", 0)}", "2 2 1")
-
-    onlyFiles () =
-        code = Types::emptyUnit ()
-        f = nothing ()
-        r = with (mapList (["src/a.py", "src/b.py", "lib/a.py"], \p => f(code = code(path = p, symbol = "f"))))
-        left = \paths => join (mapList ((Sarif::onlyFiles (r, paths)).findings, \x => x.code.path), " ")
-        expect (left ["src/a.py", "src/none.py"], "src/a.py")
-        expect (left ["./src/b.py", "lib\\a.py"], "src/b.py lib/a.py")
-        expect (left ["a.py"], "")
-        // A new test can be what proves an old function overfitted.
-        expect (listLength (Sarif::onlyFiles (plain (), [Samples::TESTS])).findings, 1)
-        expect (listLength (Sarif::onlyFiles (plain (), [Samples::CODE])).findings, 1)
-        expect (listLength (Sarif::onlyFiles (plain (), ["src/other.py"])).findings, 0)
-        // No changed file is no finding, not all of them.
-        expect (left [], "")
 
     summary () =
         expect (Sarif::renderOutputs (plain (), "suspect", 0), "findings=1\nblocking=1\npassed=false\n")

@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 TOOLCHAIN = ROOT / "src/toolchain/benchmarks/proof/tools/lean-toolchain"
 WASM_SMOKE = ROOT / "scripts/wasm/wasm-smoke.mjs"
-PROOF_CORPORA = ("src/osprey/examples/proof/", "src/toolchain/benchmarks/proof/", "src/toolchain/benchmarks/proof/error-model/")
+PROOF_CORPORA = ("src/osprey/examples/proof/", "src/toolchain/benchmarks/proof/", "scripts/proof/")
 INT64_MIN = -9223372036854775808
 INT64_MAX = 9223372036854775807
 FLOATS = [

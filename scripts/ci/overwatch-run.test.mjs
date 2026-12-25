@@ -174,7 +174,7 @@ test('the gate stops with 2 when it cannot tell', () => {
   stops({ GITHUB_EVENT_NAME: 'pull_request', OVERWATCH_BASE_REF: base }, /`judge\.url`: a repository's own \.overwatch\.toml may not choose where source code and API keys are sent/)
   // A judge that does not answer leaves the question open.
   rmSync(join(root, '.overwatch.toml'))
-  writeFileSync(join(root, 'judge.toml'), '[judge]\nmode = "always"\nprovider = "ollama"\nurl = "http://127.0.0.1:9"\n[scan]\nmin_similarity = 0\n')
+  writeFileSync(join(root, 'judge.toml'), '[judge]\nmode = "always"\nprovider = "ollama"\nurl = "http://127.0.0.1:9"\n')
   stops({ OVERWATCH_CONFIG: join(root, 'judge.toml') }, /the judge failed: judge \(ollama\): /)
 })
 
@@ -251,7 +251,7 @@ test('the editor server counts bytes, and ends with its input', () => {
   assert.equal(ready.result.serverInfo.name, 'overwatch')
   assert.equal(shown.params.uri, `${uri}/src/slug.py`)
   assert.match(shown.params.diagnostics[0].message, /`Crème brûlée \(2 pcs\)`/)
-  assert.match(hover.result.contents.value, /^\*\*Overwatch: Suspect\*\*/)
+  assert.match(hover.result.contents.value, /^Every text `slug` decides on [^]*\n- `test_slug` in `tests\/test_slug\.py:1` passes in /)
   assert.deepEqual([bye.id, bye.result], [3, null])
   // An editor that goes away between messages is no fault; one that goes away
   // inside a message is.

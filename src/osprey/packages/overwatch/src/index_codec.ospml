@@ -9,7 +9,7 @@ module IndexCodec
         doc = JsonObject [
         JsonMember "format" (JsonInt format),
         JsonMember "files" (JsonObject (mapList (mapKeys store.files, \k => JsonMember k (fileNode (mapGet (store.files, k) ?: noFile ()))))),
-        JsonMember "units" (JsonArray (mapList (store.records, recordNode))),
+        JsonMember "units" (JsonArray (mapList (store.units, unitNode))),
         JsonMember "verdicts" (JsonObject (mapList (mapKeys store.verdicts, \k => JsonMember k (Report::verdictToJson (mapGet (store.verdicts, k) ?: Types::Unjudged)))))
         ]
         jsonEncode doc ?: "{}"
@@ -19,7 +19,7 @@ module IndexCodec
         Error msg => Error(message = msg)
         Success doc => match Types::jInt (doc, "format", 0) == format
             false => Error(message = "the index has another format")
-            true => Success(value = Types::IndexStore(files = filesIn doc, records = mapList (itemsAt (doc, "units"), recordAt), verdicts = verdictsIn doc))
+            true => Success(value = Types::IndexStore(files = filesIn doc, units = mapList (itemsAt (doc, "units"), unitAt), verdicts = verdictsIn doc))
 
     noFile () = Types::FileEntry(digest = "", asTest = false, declares = [], holds = [], skipped = "")
 
@@ -36,8 +36,7 @@ module IndexCodec
         JsonMember "skipped" (JsonString e.skipped)
         ]
 
-    recordNode (r : Types::IndexRecord) =
-        u = r.unit
+    unitNode (u : Types::CodeUnit) =
         JsonObject [
         JsonMember "id" (JsonString u.id),
         JsonMember "path" (JsonString u.path),
@@ -48,22 +47,23 @@ module IndexCodec
         JsonMember "startLine" (JsonInt u.startLine),
         JsonMember "endLine" (JsonInt u.endLine),
         JsonMember "source" (JsonString u.source),
-        JsonMember "facts" (factsNode u.facts),
-        JsonMember "model" (JsonString r.model),
-        JsonMember "dims" (JsonInt (listLength r.vector)),
-        JsonMember "vector" (JsonArray (vectorNodes r.vector))
+        JsonMember "beside" (JsonString u.beside),
+        JsonMember "facts" (factsNode u.facts)
         ]
 
     factsNode (f : Types::Facts) =
         JsonObject [
         JsonMember "names" (texts f.names),
         JsonMember "mentions" (texts f.mentions),
-        JsonMember "decisions" (JsonArray (mapList (f.decisions, decisionNode))),
+        JsonMember "decisions" (decisionNodes f.decisions),
         JsonMember "tags" (JsonInt f.tags),
         JsonMember "others" (JsonInt (Types::othersRank f.others)),
+        JsonMember "whenTested" (decisionNodes f.whenTested),
         JsonMember "inputs" (JsonArray (mapList (f.inputs, \i => JsonArray [JsonString i.callee, JsonString i.value, JsonInt i.column]))),
         JsonMember "suppressed" (JsonBool f.suppressed)
         ]
+
+    decisionNodes found = JsonArray (mapList (found, decisionNode))
 
     decisionNode (d : Types::Decision) =
         JsonObject [
@@ -73,10 +73,6 @@ module IndexCodec
         JsonMember "respelled" (JsonBool d.respelled),
         JsonMember "line" (JsonInt d.line)
         ]
-
-    // The places of a vector that are not zero, each with its value.
-    vectorNodes vector =
-        foldList (FastIndex::sparseOf vector, [], \(acc, s) => listAppend (listAppend (acc, JsonInt s.sDim), JsonFloat s.sVal))
 
     // --- Reading ---
 
@@ -103,8 +99,8 @@ module IndexCodec
     addVerdict (m, member) = match member
         JsonMember key node => mapSet (m, key, Report::verdictFromJson node)
 
-    recordAt node =
-        unit = Types::CodeUnit(
+    unitAt node =
+        Types::CodeUnit(
         id = Types::jStr (node, "id", ""),
         path = Types::jStr (node, "path", ""),
         symbol = Types::jStr (node, "symbol", ""),
@@ -114,18 +110,21 @@ module IndexCodec
         startLine = Types::jInt (node, "startLine", 0),
         endLine = Types::jInt (node, "endLine", 0),
         source = Types::jStr (node, "source", ""),
+        beside = Types::jStr (node, "beside", ""),
         facts = factsAt (jsonField node "facts" ?: JsonNull))
-        Types::IndexRecord(unit = unit, model = Types::jStr (node, "model", ""), vector = vectorAt node)
 
     factsAt node =
         Types::Facts(
         names = Types::jTexts (node, "names"),
         mentions = Types::jTexts (node, "mentions"),
-        decisions = mapList (itemsAt (node, "decisions"), decisionAt),
+        decisions = decisionsAt (node, "decisions"),
         tags = Types::jInt (node, "tags", 0),
         others = Types::othersAt (Types::jInt (node, "others", 0)),
+        whenTested = decisionsAt (node, "whenTested"),
         inputs = mapList (itemsAt (node, "inputs"), inputAt),
         suppressed = Types::jBool (node, "suppressed", false))
+
+    decisionsAt (node, key) = mapList (itemsAt (node, key), decisionAt)
 
     decisionAt node =
         Types::Decision(value = Types::jStr (node, "value", ""), asked = Types::jBool (node, "asked", false), canned = Types::jBool (node, "canned", false), respelled = Types::jBool (node, "respelled", false), line = Types::jInt (node, "line", 0))
@@ -133,19 +132,3 @@ module IndexCodec
     inputAt node = match node
         JsonArray [callee, value, column] => Inputs::Input(callee = jsonText callee ?: "", value = jsonText value ?: "", column = jsonInt column ?: -1)
         _ => Inputs::Input(callee = "", value = "", column = -1)
-
-    vectorAt node =
-        items = itemsAt (node, "vector")
-        count = try (intDiv (listLength items, 2)) ?: 0
-        places = mapList (toList (range (0, count)), \k => placeAt (items, satMul (k, 2)))
-        match isEmpty places
-            true => []
-            false => FastIndex::materializeSparse (places, Types::jInt (node, "dims", 0))
-
-    placeAt (items, at) =
-        FastIndex::SparseDim(sDim = jsonInt (listGet (items, at) ?: JsonNull) ?: 0, sVal = numberIn (listGet (items, satAdd (at, 1)) ?: JsonNull))
-
-    numberIn node = match node
-        JsonFloat x => x
-        JsonInt n => toFloat n
-        _ => 0.0

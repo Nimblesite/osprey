@@ -87,13 +87,13 @@ theorem report_remainder_by_zero : answer PlannedIR.«report» [1, 2, -2, 3] = s
 
 theorem blend_ledger (a b c d : Int) (r : St) (v : Val)
     (done : runFn PlannedIR.module 16 PlannedIR.«blend_try» [.int a, .int b, .int c, .int d] St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+    Good r :=
   run_follows_ledger PlannedIR.module 16 PlannedIR.«blend_try» [.int a, .int b, .int c, .int d] St.empty r v
     St.empty_good done
 
 theorem report_ledger (a b c d : Int) (r : St) (v : Val)
     (done : runFn PlannedIR.module 16 PlannedIR.«report» [.int a, .int b, .int c, .int d] St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+    Good r :=
   run_follows_ledger PlannedIR.module 16 PlannedIR.«report» [.int a, .int b, .int c, .int d] St.empty r v
     St.empty_good done
 
@@ -124,7 +124,7 @@ theorem describe_parse : answer PlannedIR.«describe» [-7, 3] = some (-4, 0) :=
 
 theorem describe_ledger (raw parts : Int) (r : St) (v : Val)
     (done : runFn PlannedIR.module 16 PlannedIR.«describe» [.int raw, .int parts] St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+    Good r :=
   run_follows_ledger PlannedIR.module 16 PlannedIR.«describe» [.int raw, .int parts] St.empty r v
     St.empty_good done
 

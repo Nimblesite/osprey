@@ -13,6 +13,7 @@ module Fixtures
     // Where the fixtures are, seen from the folders the tests may start in.
     CORPUS_FOLDERS = ["../corpus", "corpus", "src/osprey/packages/overwatch/corpus"]
     FILE_MARK = "\n=== "
+    NOTE = "#"
 
     (** One file of a workspace. *)
     export type File =
@@ -75,6 +76,10 @@ module Fixtures
             "test" => listAppend (acc, Claim(word = word, severity = "", path = at 1, symbol = rest))
             _ => acc
 
+    (** What the head of a fixture says below its first line, without notes. *)
+    export written (fixture : Fixture) =
+        join (filterList (listDrop (fixture.head, 1), \line => !isEmpty (trim line) && !startsWith (line, NOTE)), "\n")
+
     // --- Workspaces ---
 
     (** Writes `files` to a new folder and gives its path. *)
@@ -102,7 +107,9 @@ module Fixtures
         Error msg => expect (msg, "no folder at ${root}")
 
     (** Everything, read from nothing. *)
-    export whole () = Engine::Scope(rebuild = true, changed = "", only = "")
+    export whole () =
+        all = Engine::everything ()
+        all(rebuild = true)
 
     (** The report about the workspace at `root`. A scan that fails also fails
         the test. *)
@@ -137,7 +144,7 @@ module Fixtures
         discard root
 
     checkFound (store : Types::IndexStore, c : Claim) =
-        units = mapList (filterList (store.records, \r => r.unit.path == c.path && r.unit.symbol == c.symbol), \r => Types::kindLabel r.unit.kind)
+        units = mapList (filterList (store.units, \u => u.path == c.path && u.symbol == c.symbol), \u => Types::kindLabel u.kind)
         kind = match c.word
             "test" => "test"
             _ => "code"

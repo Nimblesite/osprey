@@ -56,7 +56,7 @@ def hasConstant (entry : Block) (reg : Nat) (value : Int) : Bool :=
 
 def readsDeadline (entry : Block) (context deadline : Nat) : Bool :=
   entry.body.any fun
-  | .gep address (.int 8) base [.reg offset] =>
+  | .gepInbounds address (.int 8) base [.reg offset] =>
     base == context && hasConstant entry offset 8 && entry.body.any fun
     | .load dest (.int 64) source => dest == deadline && source == address
     | _ => false
@@ -65,7 +65,7 @@ def readsDeadline (entry : Block) (context deadline : Nat) : Bool :=
 /-- The expired edge writes the flag at byte 16 and returns zero. -/
 def exitsExpired (blocks : List Block) (entry : Block) (context index : Nat) : Bool :=
   match blocks[index]? with
-  | some ⟨[], [.gep address (.int 8) base [.reg offset], .store (.int 8) value to],
+  | some ⟨[], [.gepInbounds address (.int 8) base [.reg offset], .store (.int 8) value to],
       .br join [answer]⟩ =>
     base == context && address == to && hasConstant entry offset 16 &&
       hasConstant entry value 1 && hasConstant entry answer 0 &&

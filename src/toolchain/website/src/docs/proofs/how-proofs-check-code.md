@@ -45,12 +45,11 @@ grow (xs, x) = listAppend (xs, x)
 The compiler turns `grow` into machine-level instructions, the code that really runs. These are the important lines it produces:
 
 ```llvm
-%r0 = call i8* @osprey_list_append_of(i8* %$p0, i64 %$p1, i32 0)
-call void @osp_ownership_free(i8* %$p0)
+%r0 = call i8* @osprey_list_append_take(i8* %$p0, i64 %$p1, i32 0)
 ret i8* %r0
 ```
 
-In words: make the new list, free the old list, return the new list.
+In words: make the new list and give up the old one, then return the new list. `osprey_list_append_take` is the runtime's append for a list that nobody needs any more, so it also frees the list it is given.
 
 ### 2. Turn that code into Lean
 
@@ -58,28 +57,28 @@ A small translator, [ownership-lowering.mjs](https://github.com/Nimblesite/ospre
 
 ```lean
 def emitted : List Instr :=
-[.reserve 0, .store 0 none, .reserve 1, .store 1 none, .store 1 (some 0),
- .store 1 none, .append 0 1, .free (some 0), .store 0 (some 1), .ret 1]
+  [.reserve 0, .store 0 none, .reserve 1, .store 1 none, .store 1 (some 0),
+   .store 1 none, .append 0 1, .free (some 0), .store 0 (some 1), .ret 1]
 ```
 
-`.append 0 1` means "make list 1 from list 0". `.free (some 0)` means "free list 0". `.ret 1` means "return list 1".
+`.append 0 1` means "make list 1 from list 0". `.free (some 0)` means "free list 0". `.ret 1` means "return list 1". The one call to the runtime becomes two steps, the append and the free. That the runtime does both is taken as given here.
 
-Two things matter here:
+Two things matter:
 
 - **Nobody types this list.** It is generated from the compiler's real output every time. If the compiler changes, the list changes.
-- **Nothing is skipped.** If the translator meets an instruction it doesn't understand, it stops with an error instead of guessing.
+- **Nothing is guessed.** If the translator meets an instruction it doesn't understand, it stops with an error. It reads the instructions as text, though, and that it understands each one rightly is not proved.
 
 ### 3. Write down the rules
 
-Next we tell Lean the rules of memory, as a tiny pretend computer called `execute` (in [OwnershipLowering.lean.in](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/OwnershipLowering.lean.in)). It runs the steps one by one and answers `none`, meaning "broken", whenever a rule is broken:
+Next we tell Lean the rules of memory, as a tiny pretend computer called `execute` (in [OwnershipSteps.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/OwnershipSteps.lean)). It runs the steps one by one and answers `none`, meaning "broken", whenever a rule is broken:
 
 ```lean
   | .free (some reg) :: rest =>
-    if (s.heap.lookup reg).isSome then
-      execute element {s with heap := s.heap.filter (fun entry => entry.1 != reg)} rest
+    if (heap.lookup reg).isSome then
+      execute freesNull element (heap.filter (fun entry => entry.1 != reg)) slots rest
     else none
   | [.ret reg] =>
-    match s.heap with
+    match heap with
     | [(owner, result)] => if owner == reg then some result else none
     | _ => none
 ```
@@ -90,16 +89,16 @@ The second rule: **when the function returns, exactly one list may be left, and 
 
 ### 4. State the claim and prove it
 
-The **theorem** is the claim we want Lean to check:
+The **theorem** is the claim we want Lean to check (in [OwnershipLowering.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/OwnershipLowering.lean)):
 
 ```lean
 theorem compiledGrow (xs : List α) (x : α) :
-    execute x ⟨[(0, xs)], []⟩ emitted = some (xs ++ [x]) := by rfl
+    execute (immediateDropReturn true) x [(0, xs)] [] emitted = some (xs ++ [x]) := by kernel_rfl
 ```
 
-Read it like this: "For **any** list `xs` and **any** item `x`, running the compiler's code by the rules gives back `xs` with `x` on the end, and never breaks a rule."
+Read it like this: "For **any** list `xs` and **any** item `x`, running the compiler's code by the rules gives back `xs` with `x` on the end, and never breaks a rule." `immediateDropReturn` is read from the runtime too. It says whether freeing nothing does nothing.
 
-The part after `by` is the **proof**. Here it is just `rfl`, which tells Lean: "run the steps yourself and check that both sides come out the same." Lean does this for a list it knows nothing about, so the answer holds for every list at once. If any step leaked, freed twice or freed too early, the result would be `none`, not the right list, and Lean would refuse.
+The part after `by` is the **proof**. Here it is just `kernel_rfl`, which tells the kernel, the small part of Lean that checks every proof: "run the steps yourself and check that both sides come out the same." Lean does this for a list it knows nothing about, so the answer holds for every list at once. If any step leaked, freed twice or freed too early, the result would be `none`, not the right list, and Lean would refuse.
 
 That is the whole idea:
 
@@ -124,17 +123,17 @@ A checker that never says no is useless. So, on every run, CI breaks the compile
 For example, here is the leak version. It is the same list with `.free (some 0)` missing:
 
 ```lean
-[.reserve 0, .store 0 none, .reserve 1, .store 1 none, .store 1 (some 0),
- .store 1 none, .append 0 1, .store 0 (some 1), .ret 1]
+  [.reserve 0, .store 0 none, .reserve 1, .store 1 none, .store 1 (some 0),
+   .store 1 none, .append 0 1, .store 0 (some 1), .ret 1]
 ```
 
-Two lists are now alive at the return, so Lean answers:
+Two lists are now alive at the return, so running the steps does not give the claimed answer and Lean's kernel refuses the proof:
 
 ```text
-error: Tactic `rfl` failed: The left-hand side
-  execute x { heap := [(0, xs)], slots := [] } emitted
-is not definitionally equal to the right-hand side
-  some (xs ++ [x])
+error: (kernel) declaration type mismatch, 'OwnershipLowering.compiledGrow' has type
+  execute (immediateDropReturn true) x [(0, xs)] [] emitted = execute (immediateDropReturn true) x [(0, xs)] [] emitted
+but it is expected to have type
+  execute (immediateDropReturn true) x [(0, xs)] [] emitted = some (xs ++ [x])
 ```
 
 If the compiler ever produced code like this, the pull request would go red.
@@ -147,23 +146,20 @@ Lean has been carefully built and tested, but it is still software. So each fini
 
 {% videoPlayer "osprey-proof-kernel", true %}
 
-## What else is proved this way
+## What else is checked this way
 
 The same steps check more of the compiler's output and runtime:
 
 - `compiledGrowWhen`: `growWhen(xs, x, enabled)` frees the old list when it grows it, keeps it when it doesn't, and is right both ways.
-- `runtimeRootOrigins`: the C helpers for list append, list prepend and map set return either memory they just made or a value they were given, never memory that belongs to someone else.
-- `renderedStringOrigin` and `stringResultOrigins`: building a string and 15 string operations hand back a string the caller owns.
-- `compiledPairFields` and `compiledChildDrop`: a record with two fields frees each field exactly once.
+- `runtimeRootOrigins`: whichever way they run, the C helpers for list append, list prepend and map set return memory they just got from the allocator, never a list or map they were given.
+- `renderedStringOrigin` and `stringResultOrigins`: building a string and 15 string operations return memory they just got from the allocator, or nothing.
+- `compiledPairFields` and `compiledPairQueue`: when a record with two fields is freed, each field is queued to be freed exactly once.
 
-Separately, [OwnershipLedger.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/OwnershipLedger.lean) proves facts about the ownership rules as written down in Lean, a model of the rules. For example, `lent_pins_owner` proves that in the model, while a value is borrowed, its owner can't free it or give it away. It does not prove that the compiler's borrow checker follows the model; test programs check that.
+The compiler's borrow checker has no proof. Test programs check that it accepts the right programs and refuses the wrong ones.
 
 ## Every proof runs in CI
 
-The required `CI` check runs every one of these proofs on each pull request that changes code. The job `Tests: proof kernel and Lean speed gate` runs `make _test_proof_ci`, which runs `make _test_ownership_proof`, which runs both proof scripts:
-
-- [ownership-lowering.sh](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/ownership-lowering.sh) compiles the program, translates it, checks every theorem, and checks that every broken version is refused.
-- [ownership-ledger.sh](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/ownership-ledger.sh) checks the rules, and checks that weaker rules fail.
+The required `CI` check runs every one of these proofs on each pull request that changes code. One of its test jobs runs `make _test_proof_ci`, which runs `make _test_ownership_proof`. That runs [ownership-lowering.sh](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/ownership-lowering.sh), which compiles the program, translates it, checks every theorem, and checks that every broken version is refused.
 
 You can run the same thing locally with `make _test_ownership_proof`.
 

@@ -171,7 +171,7 @@ Compile commands (source of truth: [`run.sh`](run.sh)):
 |------|---------|
 | Osprey (ARC) | `osprey <f>.osp --memory=arc --compile` (emits LLVM IR, compiled by clang at `-O2`, override with `OSPREY_OPT`; compiler-inserted ownership operations and the reference-counting runtime archive — [MEM-BACKENDS]) |
 | Osprey (GC) | `osprey <f>.osp --memory=gc --compile` (same source; links the tracing-GC runtime archive — [MEM-BACKENDS]) |
-| Osprey (ownership) | `osprey <f>.osp --memory=ownership --compile` (same source; refused unless every value has one proved owner — [MEM-OWNERSHIP-STATIC]) |
+| Osprey (ownership) | `osprey <f>.osp --memory=ownership --compile` (same source; refused unless the compiler finds one owner for every value — [MEM-OWNERSHIP-STATIC]) |
 | Rust    | `rustc -C opt-level=3 -C overflow-checks=off -o <bin> <f>.rs` |
 | Rust (checked) | `rustc -C opt-level=3 -C overflow-checks=on -o <bin> <f>.rs` — the same source with Rust's integer overflow checks on. Osprey checks every integer operation ([spec 0037](../../../docs/specs/language/0037-ArithmeticEffects.md)), so this column is the like-for-like baseline; `Rust` and `C` run unchecked arithmetic |
 | C       | `cc -O2 -o <bin> <f>.c` |

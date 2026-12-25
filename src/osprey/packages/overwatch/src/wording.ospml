@@ -97,10 +97,29 @@ module Wording
             true => trimmedOfStops (substring (text, 0, satSub (n, 1)) ?: "")
             false => text
 
-    (** `text` without spaces and in small letters. Functions often tidy their
-        input this way before they compare it. *)
+    (** The letters and digits of `text`, in small letters, or all of it when it
+        has none. Functions often tidy their input this way before they compare
+        it. *)
     export key text =
-        toLowerCase (join (filterList (split (spaced text, " ") ?: [text], \w => !isEmpty w), ""))
+        low = toLowerCase text
+        done = fold (range (0, satAdd (byteLength low, 1)), Runs(from = 0, kept = []), \(r, i) => keepRun (r, low, i))
+        match done.kept
+            [] => low
+            kept => join (kept, "")
+
+    // The runs of letters and digits so far, and where the next one starts.
+    type Runs =
+        from : int
+        kept : List<string>
+
+    // The run before the mark or space at `i`, or before the end, is over.
+    keepRun (r, low, i) = match isKept (Bytes::at (low, i))
+        true => r
+        false => match r.from < i
+            true => Runs(from = satAdd (i, 1), kept = listAppend (r.kept, Bytes::slice (low, r.from, i)))
+            false => r(from = satAdd (i, 1))
+
+    isKept b = Bytes::isNameByte b && b != 95 && b != 36
 
     (** True when `answer` has the letters and digits of `text`, in another case
         or order and between other marks: `hello-world` for `Hello World`,
@@ -148,5 +167,3 @@ module Wording
                 0 => leftOver (from, taken, satAdd (i, 1), satAdd (j, 1), kept)
                 1 => leftOver (from, taken, i, satAdd (j, 1), kept)
                 _ => leftOver (from, taken, satAdd (i, 1), j, listAppend (kept, c))
-
-    spaced text = foldList (["\n", "\r", "\t"], text, \(acc, c) => replace (acc, c, " ") ?: acc)

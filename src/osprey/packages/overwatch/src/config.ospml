@@ -25,19 +25,13 @@ module Config
     (** `cfg` with one setting applied, or an error that says what is wrong
         with it. *)
     export set (cfg : Types::Config, s : Setting) = match s.key
-        "embedding.provider" => choice (s, embedders (), \v => cfg(embeddingProvider = v))
-        "embedding.model" => text (s, \v => withModel (cfg, v))
-        "embedding.url" => text (s, \v => cfg(embeddingUrl = v))
-        "embedding.api_key_env" => text (s, \v => cfg(embeddingApiKeyEnv = v))
-        "embedding.dims" => count (s, 1, \n => cfg(embeddingDims = n))
         "scan.top_k" => count (s, 1, \n => cfg(topK = n))
-        "scan.min_similarity" => share (s, \x => cfg(minSimilarity = x))
-        "scan.min_lines" => count (s, 1, \n => cfg(minLines = n))
         "judge.mode" => choice (s, judgeModes (), \v => cfg(judgeMode = v))
         "judge.provider" => choice (s, PROVIDERS, \v => cfg(judgeProvider = v))
         "judge.model" => text (s, \v => cfg(judgeModel = v))
         "judge.url" => text (s, \v => cfg(judgeUrl = v))
-        "judge.max_pairs_per_run" => count (s, 0, \n => cfg(maxPairsPerRun = n))
+        "judge.api_key_env" => text (s, \v => cfg(judgeApiKeyEnv = v))
+        "judge.max_calls" => count (s, 0, \n => cfg(judgeMaxCalls = n))
         "classify.test_globs" => Success(value = cfg(testGlobs = s.values))
         "classify.code_globs" => Success(value = cfg(codeGlobs = s.values))
         "classify.ignore_globs" => Success(value = cfg(ignoreGlobs = s.values))
@@ -49,9 +43,6 @@ module Config
         _ => wrong (s, "there is no such setting")
 
     judgeModes () = ["off", "auto", "always"]
-
-    // `local` embeds on this machine and cannot judge.
-    embedders () = listConcat (["local"], PROVIDERS)
 
     wrong (s : Setting, problem) =
         place = match s.line > 0
@@ -74,19 +65,6 @@ module Config
         Success n => match n >= least && listLength s.values == 1
             true => Success(value = put n)
             false => wrong (s, "takes one whole number of at least ${least}")
-
-    share (s, put) = match parseFloat (listGet (s.values, 0) ?: "")
-        Error _ => wrong (s, "takes a number from 0 to 1")
-        Success x => match x >= 0.0 && x <= 1.0 && listLength s.values == 1
-            true => Success(value = put x)
-            false => wrong (s, "takes a number from 0 to 1")
-
-    // `ollama:nomic-embed-text` names the provider and its model at once.
-    withModel (cfg : Types::Config, spec) =
-        named = filterList (embedders (), \p => startsWith (spec, "${p}:"))
-        match named
-            [] => cfg(embeddingModel = spec)
-            [p, ..._] => cfg(embeddingProvider = p, embeddingModel = drop (spec, satAdd (length p, 1)))
 
     (** `cfg` with all of `settings` applied in order. *)
     export apply (cfg : Types::Config, settings) =
@@ -143,8 +121,7 @@ module Config
         [] => apply (Types::defaultConfig (), settings)
 
     sendsAway (s : Setting) = match s.key
-        "embedding.api_key_env" => true
-        "embedding.url" => !isLoopbackUrl (listGet (s.values, 0) ?: "")
+        "judge.api_key_env" => true
         "judge.url" => !isLoopbackUrl (listGet (s.values, 0) ?: "")
         _ => false
 

@@ -252,12 +252,12 @@ module Views
         ])
 
     testsBand (f : FindingItem) =
-        Ui::framed (plain(frameName = "ow-tests-table", frameTop = 12, frameBottom = 16, frameLeft = 22, frameRight = 22, frameGap = 6), Ui::column (listPrepend (mapList (Lists::slice (f.neighbors, 0, 6), testRow)) (Ui::styled ("TESTS BESIDE IT", ui::Eyebrow, ui::Secondary))))
+        Ui::framed (plain(frameName = "ow-tests-table", frameTop = 12, frameBottom = 16, frameLeft = 22, frameRight = 22, frameGap = 6), Ui::column (listPrepend (mapList (Lists::slice (f.neighbors, 0, 6), \n => testRow (f.rule, n))) (Ui::styled ("TESTS BESIDE IT", ui::Eyebrow, ui::Secondary))))
 
-    testRow (n : NeighborItem) =
+    testRow (rule, n : NeighborItem) =
         why = match n.shares
-            [] => n.alike
-            texts => "passes in ${Words::listed (Lists::slice (texts, 0, 3))}"
+            [] => "runs it"
+            texts => "${Words::sharing rule} ${Words::listed (Lists::slice (texts, 0, 3))}"
         Ui::framed (plain(frameTop = 5, frameBottom = 5, frameLine = "divider", frameLineEdge = "bottom", frameGap = 2), Ui::column [
         Ui::row [
         Ui::styled (Words::clipped (n.testSymbol, 60), ui::Mono, ui::Primary),
@@ -285,9 +285,9 @@ module Views
         ])
 
     covered judgeMode = match judgeMode
-        "off" => "No function decides on odd texts that its own tests pass in. The judge is off, so overfitting on numbers, lengths or constant answers stays unseen."
-        "auto" => "No function decides on odd texts that its own tests pass in. The judge reads only what the rules report. Set it to always, and it also reads functions beside the tests most like them."
-        _ => "No function decides on odd texts that its own tests pass in, and the judge found none overfitted among those it read."
+        "off" => "No function decides on odd texts that its own tests pass in, or has another answer while they run. The judge is off, so overfitting on numbers, lengths or constant answers stays unseen."
+        "auto" => "No function decides on odd texts that its own tests pass in, or has another answer while they run. The judge reads only what the rules report. Set it to always, and it reads every other function beside the tests that run it, too."
+        _ => "No function decides on odd texts that its own tests pass in, or has another answer while they run, and the judge found none overfitted among those it read."
 
     statItem (eyebrow, value : int) =
         Ui::framed (plain(frameGap = 3, frameRight = 24), Ui::column [
@@ -307,34 +307,23 @@ module Views
     (** The settings that a scan is started with. *)
     export modal () =
         s = Signals::settings ()
-        // Embeddings only choose the pairs for a judge that reads more than the
-        // rules report.
-        embedding = match s.judgeMode == "always"
-            true => embeddingFields s
-            false => []
-        fields = listConcat (judgeFields s) (listConcat embedding (sheetButtons ()))
+        fields = listConcat (judgeFields s) (sheetButtons ())
         Ui::framed (plain(frameName = "ow-model-sheet", frameFill = "surface", frameLine = "outline", frameWidth = 500, frameTop = 18, frameRight = 22, frameBottom = 18, frameLeft = 22, frameGap = 10), Ui::column fields)
 
     judgeFields s = [
-    Ui::styled ("The judge is a language model that reads a function beside its test. It gets the source of both.", ui::Caption, ui::Secondary),
+    Ui::styled ("The judge is a language model that reads a function beside the tests that run it. It gets the source of all of them.", ui::Caption, ui::Secondary),
     picker ("Judge", judgeModes (), s.judgeMode, "judge.mode"),
     picker ("Judge provider", providers (), s.judgeProvider, "judge.provider"),
     setting ("Judge model", s.judgeModel, "The provider's default", "judge.model"),
     setting ("Judge address", s.judgeUrl, "The provider's own", "judge.url"),
-    setting ("Variable that holds the API key", s.apiKeyEnv, "OPENAI_API_KEY or GEMINI_API_KEY", "embedding.api_key_env")
+    setting ("Variable that holds the API key", s.judgeApiKeyEnv, "OPENAI_API_KEY or GEMINI_API_KEY", "judge.api_key_env")
     ]
 
     judgeModes () = [
     Ui::choice ("", "As in .overwatch.toml, or off"),
     Ui::choice ("off", "Off"),
     Ui::choice ("auto", "Read what the rules report"),
-    Ui::choice ("always", "Also read functions beside the tests most like them")
-    ]
-
-    embeddingFields s = [
-    picker ("Embedding provider", listPrepend (providers ()) (Ui::choice ("local", "Offline, on this machine")), s.provider, "embedding.provider"),
-    setting ("Embedding model", s.model, "The provider's default", "embedding.model"),
-    setting ("Embedding address", s.embeddingUrl, "The provider's own", "embedding.url")
+    Ui::choice ("always", "Also read every other function that a test runs")
     ]
 
     sheetButtons () = [Ui::framed (plain(frameTop = 6), Ui::row [

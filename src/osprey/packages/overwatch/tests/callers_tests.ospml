@@ -1,0 +1,90 @@
+// Which tests run a function ([OVERWATCH-CALLERS]), and what a function and its
+// tests name ([OVERWATCH-NAMED]).
+
+namespace overwatch_tests
+
+import overwatch::Callers
+import overwatch::Types
+
+(** Tests of how the tests that run a function are found. *)
+module Callers_tests
+    MOST = 10
+
+    export run () =
+        test ("no more tests than asked for stand beside a function", most)
+        test ("what a unit names is cut at the end of a line", cut)
+
+    (** The head of `fixture` says which tests run each function, in their
+        order, and which lines of its file each unit names. What it does not
+        speak of has neither. *)
+    export check fixture =
+        units = unitsOf fixture
+        run = mapList (Callers::tested (units, \_ => true, MOST), inWords)
+        naming = mapList (filterList (units, \u => !isEmpty u.beside), \u => "names ${u.path} ${u.symbol}: ${linesOf (fixture, u)}")
+        expect (join (listConcat (run, naming), "\n"), Fixtures::written fixture)
+
+    // Which lines of its file stand beside `u`, as `3-7, 9`.
+    linesOf (fixture, u : Types::CodeUnit) =
+        text = foldList (fixture.files, "", \(acc, f) => textIn (acc, f, u.path))
+        walked = foldList (lines text, Walk(at = 1, left = lines u.beside, spans = []), nextLine)
+        spans = join (mapList (walked.spans, \s => spanText s), ", ")
+        match walked.left
+            [] => spans
+            [row, ..._] => "${spans}, but not `${row}`"
+
+    textIn (acc, f : Fixtures::File, path) = match f.path == path
+        true => f.text
+        false => acc
+
+    type Span =
+        from : int
+        to : int
+
+    type Walk =
+        at : int
+        left : List<string>
+        spans : List<Span>
+
+    nextLine (w : Walk, row) =
+        next = w(at = satAdd (w.at, 1))
+        match w.left
+            [] => next
+            [wanted, ...rest] => match wanted == row
+                true => next(left = rest, spans = widened (w.spans, w.at))
+                false => next
+
+    widened (spans : List<Span>, at) =
+        last = satSub (listLength spans, 1)
+        match listGet (spans, last)
+            Error _ => [Span(from = at, to = at)]
+            Success s => match satAdd (s.to, 1) == at
+                true => listAppend (listTake (spans, last), s(to = at))
+                false => listAppend (spans, Span(from = at, to = at))
+
+    spanText (s : Span) = match s.from == s.to
+        true => "${s.from}"
+        false => "${s.from}-${s.to}"
+
+    unitsOf (fixture : Fixtures::Fixture) = (storeOf fixture.files).units
+
+    storeOf files = (Samples::indexOf (Types::emptyStore (), files, Types::defaultConfig ())).store
+
+    inWords (t : Callers::Tested) =
+        "runs ${t.code.path} ${t.code.symbol}: ${join (mapList (t.tests, \x => x.symbol), ", ")}"
+
+    most () =
+        units = unitsOf (Fixtures::named "callers/python.txt")
+        isSlug = \u => u.symbol == "slug"
+        shown = \count => join (mapList (Callers::tested (units, isSlug, count), inWords), "; ")
+        expect (shown 2, "runs src/shop.py slug: check, test_slug_by_helper")
+        expect (shown 1, "runs src/shop.py slug: check")
+
+    cut () =
+        rows = join (mapList (toList (range (0, 400)), \i => "    \"Zone ${i}, letter\": ${i},"), "\n")
+        store = storeOf [Samples::file ("src/rates.py", ["RATES = {\n${rows}\n}", "def rate(name):\n    return RATES[name]\n"])]
+        kept = lines (Samples::unit (store, "rate")).beside
+        whole = satSub (listLength kept, 1)
+        expect (listTake (kept, whole), listTake (lines "RATES = {\n${rows}", whole))
+        expect (listGet (kept, whole) ?: "", "…")
+        size = byteLength (Samples::unit (store, "rate")).beside
+        expect ("${size > 3900} ${size < 4010}", "true true")

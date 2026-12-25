@@ -205,7 +205,7 @@ test('a step gated on a matrix value runs only in the rows that set it', () => {
   assert.ok(gates.includes('make _test_gate_list-trie-rules-ir-lean'), 'the trie list rules have their own job')
   assert.ok(gates.includes('make _test_gate_list-flat-rules-ir-lean'), 'the flat list rules have their own job')
   const targets = gates.flatMap((command) => command.split(' ').slice(1))
-  assert.equal(targets.length, 19, 'each proof target runs once')
+  assert.equal(targets.length, 25, 'each proof target runs once, and so do the audits of the two garbage-collected builds and the mutants of the two slowest gates')
   assert.equal(new Set(targets).size, targets.length, 'no gate is replayed in two parts')
 })
 

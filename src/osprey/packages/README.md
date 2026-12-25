@@ -19,7 +19,7 @@ Each package's `NOTICE.md` acknowledges the original repositories and comparison
 | [jinja2](jinja2/NOTICE.md) | Pallets Jinja 3.1.6 | None identified; MIT Osprey implementation |
 | [math](math/NOTICE.md) | Mathlib definitions at commit `1ccd71f8`, restated over `Float` | The restated definitions in `src/*.lean`, each quoting its Mathlib source line, under Apache-2.0 |
 | [native](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/NOTICE.md) | Original Osprey framework | MIT |
-| [overwatch](overwatch/NOTICE.md) | Original Osprey vector-indexed overfitting hunter (CLI, MCP, LSP) | None identified; MIT Osprey implementation |
+| [overwatch](overwatch/NOTICE.md) | Original Osprey tool that finds overfitted functions | None identified; MIT Osprey implementation |
 | [synth](https://github.com/Nimblesite/perception/blob/main/src/synth/NOTICE.md) | Original Osprey synthesis library extracted from Prism | MIT |
 | [re](re/NOTICE.md) | CPython 3.12.13 re behavior | Derived Unicode property/case tables in `src/tables.py` |
 | [testing](testing/NOTICE.md) | NumPy closeness-comparison formula | None identified; MIT Osprey assertions |

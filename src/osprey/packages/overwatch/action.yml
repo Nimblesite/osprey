@@ -29,7 +29,7 @@ inputs:
     description: "A settings file to use instead of the .overwatch.toml in the folder"
     default: ""
   judge:
-    description: "The LLM judge: off, auto to review what the rules found, or always to read similar pairs too"
+    description: "The LLM judge: off, auto to review what the rules found, or always to read every other function that a test runs too"
     default: ""
   sarif-file:
     description: "Where to write the SARIF 2.1.0 report"

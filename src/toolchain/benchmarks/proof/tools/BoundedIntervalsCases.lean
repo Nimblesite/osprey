@@ -38,11 +38,17 @@ def shiftRightInterval : Interval → Interval → Interval :=
     | .known out => .known out
     | .unknown => shiftRightNonnegBound a) shiftRightNonnegBound (fun _ => .unknown)
 
+/-- The shipped rule folds a list of corners and the theorems speak of the four corners. The table runs both. -/
+def multiplied (a b : Bound) : String :=
+  let fold := written (multiplyListFold a b)
+  let corners := written (multiply a b)
+  if fold = corners then fold else s!"{fold}, but {corners} from the four corners"
+
 def pairRules : List (String × (Bound → Bound → String)) :=
   [("covers", fun a b => toString (covers a b)),
    ("add", fun a b => written (add a b)),
    ("subtract", fun a b => written (subtract a b)),
-   ("multiply", fun a b => written (multiplyListFold a b)),
+   ("multiply", multiplied),
    ("satAdd", fun a b => written (.known (satAddBound a b))),
    ("satSub", fun a b => written (.known (satSubBound a b))),
    ("satMul", fun a b => written (.known (satMulBound a b))),
@@ -91,6 +97,8 @@ def main : IO Unit := do
         IO.println s!"true {name} {written a} {written b} = {compared op a b}"
         IO.println s!"false {name} {written a} {written b} = {compared op.negated a b}"
   IO.println s!"length = {written (.known lengthBound)}"
+  for x in points do
+    IO.println s!"literal {x} = {written (.known (literal x))}"
   for x in points do
     for y in points do
       for (name, rule) in pointRules do

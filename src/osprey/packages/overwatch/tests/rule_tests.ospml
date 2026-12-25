@@ -1,9 +1,10 @@
 // The form of a text, and how the evidence about a function is weighed
-// ([OVERWATCH-WORDING], [OVERWATCH-EVIDENCE]).
+// ([OVERWATCH-WORDING], [OVERWATCH-EVIDENCE], [OVERWATCH-TEST-MODE]).
 
 namespace overwatch_tests
 
 import overwatch::ScoreMath
+import overwatch::TestMode
 import overwatch::Wording
 
 (** Tests of the rules on their own. *)
@@ -19,7 +20,13 @@ module Rule_tests
     // How odd a text is.
     ODDNESS = ["two words | 0", "Hello World | 0", "not found. | 0", "are you sure? | 0", "one more step… | 0", "a, b | 1", "smith, john | 1", "well-known word | 1", "now with four words | 1", "key: value | 1", "order 66 | 2", "2024-01-31 | 2", "two  blanks | 2", "padded  | 2", "this one has five words | 2", "a\tb | 2"]
 
-    KEYS = ["Hello  World | helloworld", " a\tB\r\nc  | abc", "A-B | a-b", " | "]
+    KEYS = ["Hello  World | helloworld", " a\tB\r\nc  | abc", "A-B | ab", "Crème brûlée (2 pcs) | crèmebrûlée2pcs", "4929-1234 / 5 | 492912345", "a_b$c | abc", "--> | -->", " | "]
+
+    // Whether a name or a text speaks of tests.
+    SPEAKS = ["test | true", "isUnderTest | true", "PYTEST_CURRENT_TEST | true", "NODE_ENV=test | true", "testing.Testing | true", "org.junit.runner | true", "JEST_WORKER_ID | true", "XUnit | true", "NUnit.Framework | true", "MSTest | true", "PHPUnit\\Framework | true", "latest | false", "contest | false", "attestation | false", "fastest route | false", "Testament | false", "unit | false", "unitPrice | false", "protest! | false", " | false"]
+
+    // Numbers as programs write them, and what they are.
+    NUMBERS = ["2500 | 2500", "2_500 | 2500", "2500L | 2500", "2500.0 | 2500", "2500. | 2500", "12.50 | 12.5", "0.10 | 0.1", "0x1F | 0x1f", "0XFF | 0xff", "10 | 10", "100 | 100", "3.25f | 3.25", "0 | 0", "0.0 | 0"]
 
     RESPELLED = ["hello-world | Hello World | true", "HELLO_WORLD | hello world | true", "Größe-1 | größe 1 | true", "a b | ab | true", "hello | hello world | false", "world hello | hello world | true", "John Smith | smith, john | true", "hello | hallo | false", "creme-brulee | Crème brûlée | true", "strasse 1 | Straße 1 | true", "crme | Crème | true", "cremes ab | Crème | false", "abcd | abc | false", " |  | false", "- | + | false", "a1 | a2 | false"]
 
@@ -70,7 +77,9 @@ module Rule_tests
     export run () =
         test ("a word a program is written with is told from a piece of data", tagsAndData)
         test ("numbers, spacing, whole sentences and marks make a text odd", \() => Checks::rows (ODDNESS, \c => "${Wording::oddness (Checks::cell (c, 0))}"))
-        test ("texts are compared without spaces and capitals", \() => Checks::rows (KEYS, \c => Wording::key (Checks::cell (c, 0))))
+        test ("texts are compared by their letters and digits", \() => Checks::rows (KEYS, \c => Wording::key (Checks::cell (c, 0))))
+        test ("a name or a text speaks of tests with a word, not with letters", \() => Checks::rows (SPEAKS, \c => "${TestMode::speaks (Checks::cell (c, 0))}"))
+        test ("a number is the same however it is written", \() => Checks::rows (NUMBERS, \c => TestMode::numberKey (Checks::cell (c, 0))))
         test ("an answer that only respells its text is told from another one", \() => Checks::rows (RESPELLED, \c => "${Wording::respells (Checks::cell (c, 0), Checks::cell (c, 1))}"))
         test ("only texts that are all handed over, and known nowhere else, count", \() => Checks::rows (VERDICTS, weighed))
         test ("the bounds of the desktop view hold for every input", bounds)
@@ -86,7 +95,7 @@ module Rule_tests
 
     bounds () =
         Checks::rows (["-5 | 270", "0 | 270", "270 | 270", "300 | 300", "460 | 460", "461 | 460", "9000 | 460"], \c => "${ScoreMath::clampAsideWidth (Checks::number (c, 0))}")
-        Checks::rows (["1 | 40 | 12", "4 | 40 | 4", "39 | 40 | 39", "41 | 40 | 40", "3 | 8 | 8", "3 | 0 | 4", "90 | 0 | 4"], \c => "${ScoreMath::clampWindowLines (Checks::number (c, 0), Checks::number (c, 1))}")
+        Checks::rows (["1 | 40 | 1", "3 | 40 | 3", "39 | 40 | 39", "40 | 40 | 40", "41 | 40 | 40", "0 | 40 | 1", "-7 | 40 | 1", "3 | 0 | 1", "90 | -5 | 1"], \c => "${ScoreMath::clampWindowLines (Checks::number (c, 0), Checks::number (c, 1))}")
         expect (ScoreMath::clamp01 -1.0, 0.0)
         expect (ScoreMath::clamp01 0.42, 0.42)
         expect (ScoreMath::clamp01 7.5, 1.0)

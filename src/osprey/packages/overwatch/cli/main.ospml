@@ -40,7 +40,7 @@ noOptions () =
 usage () = "Usage: overwatch <command> [folder] [options]
 
 Commands:
-  scan      Find functions that decide on the data of their own tests
+  scan      Find functions that only work for their own tests
   index     Read the functions and tests of the folder into the index
   status    Tell what the index holds and how many files changed since
   mcp       Serve AI agents over standard input and output
@@ -70,31 +70,19 @@ Settings, over those in .overwatch.toml:
   --judge-provider NAME  ollama, openai-compat or gemini
   --judge-model ID
   --judge-url URL
-  --judge-max-pairs N    The most calls to the judge in one run
-  --provider NAME        local, ollama, openai-compat or gemini
-  --model ID             The embedding model
-  --embedding-url URL
-  --api-key-env NAME     The environment variable that holds the API key
-  --dims N               The length of a local embedding
-  --top-k N              The most tests to show beside a function
-  --min-similarity X     How alike a function and a test must read, from 0 to 1,
-                         before the judge reads them as a pair
-  --min-lines N          The shortest function the judge reads in a pair"
+  --judge-api-key-env NAME
+                         The environment variable that holds the API key
+  --judge-max-calls N    The most calls to the judge in one run
+  --top-k N              The most tests to show beside a function"
 
 settingOf flag = match flag
     "--judge" => "judge.mode"
     "--judge-provider" => "judge.provider"
     "--judge-model" => "judge.model"
     "--judge-url" => "judge.url"
-    "--judge-max-pairs" => "judge.max_pairs_per_run"
-    "--provider" => "embedding.provider"
-    "--model" => "embedding.model"
-    "--embedding-url" => "embedding.url"
-    "--api-key-env" => "embedding.api_key_env"
-    "--dims" => "embedding.dims"
+    "--judge-api-key-env" => "judge.api_key_env"
+    "--judge-max-calls" => "judge.max_calls"
     "--top-k" => "scan.top_k"
-    "--min-similarity" => "scan.min_similarity"
-    "--min-lines" => "scan.min_lines"
     _ => ""
 
 // --- Reading the arguments ---
@@ -168,13 +156,15 @@ status (root, cfg) = match Engine::status (root, cfg)
         print (jsonEncode (Engine::statusToJson st) ?: "{}")
         0
 
-scan (o, root, cfg) = match Engine::runScan (root, cfg, Engine::Scope(rebuild = o.rebuild, changed = o.changed, only = o.only))
+scan (o, root, cfg) = match isEmpty o.onlyFiles
+    true => scanFor (o, root, cfg, Engine::AllFiles)
+    false => match readFile o.onlyFiles
+        Error msg => refuse "cannot read ${o.onlyFiles}: ${msg}"
+        Success text => scanFor (o, root, cfg, Engine::These (filterList (lines text, \l => !isEmpty l)))
+
+scanFor (o, root, cfg, focus) = match Engine::runScan (root, cfg, Engine::Scope(rebuild = o.rebuild, changed = o.changed, only = o.only, focus = focus))
     Error msg => refuse msg
-    Success report => match isEmpty o.onlyFiles
-        true => deliver (o, report)
-        false => match readFile o.onlyFiles
-            Error msg => refuse "cannot read ${o.onlyFiles}: ${msg}"
-            Success text => deliver (o, Sarif::onlyFiles (report, filterList (lines text, \l => !isEmpty l)))
+    Success report => deliver (o, report)
 
 deliver (o, report) =
     toJson = written (o.json, Report::renderJson report)

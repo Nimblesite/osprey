@@ -15,6 +15,7 @@ out="$root/target/proof/tco-inline-ir-lean"
 tools="$root/src/toolchain/benchmarks/proof/tools"
 program="$root/src/osprey/examples/proof/safety/tco_and_inline.osp"
 source "$root/scripts/proof/replay.sh"
+source "$root/scripts/proof/ir-import.sh"
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/mutations"
 "$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
@@ -27,7 +28,7 @@ lean_path=$(lake env printenv LEAN_PATH)
 translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
-  "$mlir_bin/mlir-translate" --import-llvm "$ir" 2> /dev/null | "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
+  import_ir "$ir" "$dir/emitted.mlir"
   "$out/ir_lean" "$dir/emitted.mlir" EmittedTcoInlineMod checkPos tailSumList tailGrowList tailCarried earlier predictRow aliasFold codedGuard atHelper scanViaHelper main > "$dir/EmittedTcoInlineMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedTcoInlineMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedTcoInlineMod.lean" >&2
@@ -43,7 +44,7 @@ grep -m1 'Translated 11 of ' "$out/emitted/EmittedTcoInlineMod.lean"
 prove_module "$out/emitted"
 
 # Lean's kernel checks heavy loop reductions (tailGrowList_two, aliasFold_two,
-# codedGuard_two, predictRow_zero, predictRow_one, predictRow_two_shared,
+# tailGrowList_two_trie, codedGuard_two, predictRow_zero, predictRow_one, predictRow_two_shared,
 # scanViaHelper_two, main_runs_clean) on every row (prove_module above);
 # predictRow's combined read+write cursor allocas + range alloc/release pushed
 # unmemoized check-batch.gc past 5m on predictRow_zero. Osprey's kernel replays

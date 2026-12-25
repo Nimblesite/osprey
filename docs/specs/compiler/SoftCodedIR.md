@@ -517,7 +517,7 @@ Every verified target `T` declares a versioned `TargetSemantics<T>` package (che
 
 1. **`TargetAst_T` and Total Lifter `lift_T : TargetBytes -> Result<TargetAst_T, LiftError>`:**
    - Deterministically parses the **actual emitted bytes** (LLVM IR via `mlir-translate` → `@osprey/xdsl`, Wasm binary via pure-Osprey/Rust decoder, MLIR generic text via `@osprey/xdsl`, SPIR-V binary decoder, JS/Python/C core parser, etc.) into the formal Lean syntax type `TargetAst_T`.
-   - Total and refusal-honest (`[IR-LEAN-READER-TOTAL]`): any syntax error, unrecognized instruction, dropped poison/overflow attribute (`[IR-LEAN-AUDIT-POISON]`), or missing unit fails lifting with a typed `LiftError` naming the exact instruction and unit.
+   - Total and refusal-honest (`[IR-LEAN-READER-TOTAL]`): any syntax error, unrecognized instruction, dropped poison/overflow attribute (`[IR-LEAN-POISON]`), or missing unit fails lifting with a typed `LiftError` naming the exact instruction and unit.
 2. **Operational Semantics `Sem_T`:**
    - Formalized in pinned Lean 4 and checkable by Osprey's `<5,000`-LOC proof kernel (`[PROOF-KERNEL]`).
    - Models target states, memory/allocations, integer/float semantics, poison/undefined behavior (modeled strictly: any UB or poison observable at a branch, memory op, or return is a `Fault`, never silently ignored!), external runtime calls, observable I/O/effect events, and `OwnershipLedger` compliance.
@@ -654,7 +654,7 @@ type EmissionCertificate {
 To make formally verifying a brand-new user target practical rather than a multi-year Coq dissertation, Osprey ships `@osprey/target-semantics` — a composable Lean 4 / Osprey-kernel library providing:
 
 1. **Parametric Memory & Ownership Core:** Generalized block-and-offset memory (`LlvmSubset/Memory.lean`) parameterized by pointer width (`32` or `64`), endianness, and `OwnershipLedger` with full borrow/move/reuse tracking (`[IR-LEAN-AUDIT-LEDGER]`).
-2. **Exact Numeric & Fault Library:** Reusable `Int8..Int64`, `UInt8..UInt64`, `Float16/32/64`, `ArithOutcome`, and `Poisoned<V>` value domains (`[IR-LEAN-AUDIT-POISON]`, `[IR-LEAN-AUDIT-BITWISE]`).
+2. **Exact Numeric & Fault Library:** Reusable `Int8..Int64`, `UInt8..UInt64`, `Float16/32/64`, `ArithOutcome`, and `Poisoned<V>` value domains (`[IR-LEAN-POISON]`).
 3. **DimSum Event & Wrapper Combinators:** Standardized labeled transition system interfaces, horizontal linking combinators, vertical pass-composition theorems, and cross-target ABI wrappers (`Conv_T`).
 4. **Generic SSA-with-Regions Semantics:** Lean-MLIR-style generic dialect interpreter ([Bhat et al. 2024]) for any target represented in MLIR generic syntax via `@osprey/xdsl`.
 5. **Cut-Bisimulation & Proof-Hint Tactics:** Reusable `Keq`-style cut-bisimulation lemmas and forced symbolic evaluation combinators (`[IR-LEAN-FORCE]`) so new targets inherit fast Osprey-kernel replay out of the box.

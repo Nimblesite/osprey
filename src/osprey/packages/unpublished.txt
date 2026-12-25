@@ -2,8 +2,8 @@
 # package coverage matrix and backend suites.
 # - `issue_graph`: internal site-generation CLI for /docs/issue-graph/
 #   ([ISSUE-GRAPH-CI]); not a core library and never published to the registry.
-# - `overwatch`: in-repo vector-indexed overfitting hunter CLI/MCP/LSP tool
-#   ([OVERWATCH]); used directly from the repository until registry publish.
+# - `overwatch`: the tool that finds overfitted functions ([OVERWATCH]), run
+#   from this repository.
 # Read by scripts/ci/release-packages.sh, .github/workflows/publish-packages.yml,
 # scripts/packages/package_coverage_projects.py and
 # src/toolchain/crates/osprey-cli/tests/python_packages.rs.

@@ -38,9 +38,10 @@ def verdict (texts handedOver elsewhere asked tags oddest others : Int64)
 def clampAsideWidth (w : Int64) : Int64 :=
   if w < 270 then 270 else if w > 460 then 460 else w
 
-/-- Clamp source excerpt line window into `[4, maxLines]` (with `maxLines >= 4`). -/
+/-- How many lines of a function or a test are shown: the `span` it has, at least one and
+    at most `maxLines`. -/
 def clampWindowLines (span maxLines : Int64) : Int64 :=
-  let cap := max maxLines 4
-  if span < 4 then min cap 12 else if span > cap then cap else span
+  let cap := max maxLines 1
+  if span < 1 then 1 else if span > cap then cap else span
 
 end overwatch.ScoreMath

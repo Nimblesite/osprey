@@ -25,7 +25,7 @@ Not counted:
 - The path reflections in `ownership-lowering.sh`. They follow some paths through a function, not the whole function.
 - Functions a gate translates but no theorem names.
 
-Some theorems are concrete-input facts rather than general statements. "Verified" here means only that a kernel-checked theorem is about this function's compiled code.
+Some theorems are concrete-input facts rather than general statements. "Verified" here means only that a kernel-checked theorem names this function's compiled code. It does not say how much of what the function does the theorem covers.
 
 ## Units and measure [PROOF-COVERAGE-UNITS]
 

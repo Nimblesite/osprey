@@ -9,18 +9,15 @@ import overwatch::Types
 
 (** Says in words what the reader finds in the files of a fixture. *)
 module Readings
-    NOTE = "#"
-
     (** What the reader finds is what the head of the fixture says: every
         function and test with its lines, what it decides on and what it hands
         over, and nothing more. *)
-    export check (fixture : Fixtures::Fixture) =
-        written = filterList (listDrop (fixture.head, 1), \line => !isEmpty (trim line) && !startsWith (line, NOTE))
-        expect (join (found fixture.files, "\n"), join (written, "\n"))
+    export check fixture =
+        expect (join (found fixture.files, "\n"), Fixtures::written fixture)
 
     found (files : List<Fixtures::File>) =
         texts = foldList (files, Map (), \(m, f) => mapSet (m, f.path, f.text))
-        none = Reader::Pass(files = Map (), units = Map (), reparsed = 0)
+        none = Reader::Pass(files = Map (), units = Map (), reparsed = Map ())
         pass = Reader::scan (none, mapList (files, \f => f.path), \path => mapGet (texts, path), Types::defaultConfig ())
         units = foldList (files, [], \(acc, f) => listConcat (acc, mapGet (pass.units, f.path) ?: []))
         code = foldList (filterList (units, \u => Types::isCode u.kind), [], \(acc, u) => listConcat (acc, u.facts.names))

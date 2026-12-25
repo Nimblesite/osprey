@@ -4,8 +4,10 @@
 # under GC and ARC. osprey-ai runs every package, application port and the Qwen model's suite, which needs no weights;
 # flosprey runs every golden suite and the Bookstore sample; osprey-examples runs every example's checks, with the AST
 # map read against this checkout's ast.td [EXAMPLES-CANARY]; osprey-native, laid over this checkout and so only in CI,
-# runs its host-free suites [REPO-SPLIT-CANARY-NATIVE]; osprey-packages builds its client and registry server and runs
-# its frontend, consumer flow and registry API suites [REPO-SPLIT-CANARY-PACKAGES]. A canary must end with "<n> checks, 0 failed" for at least its
+# runs its host-free suites [REPO-SPLIT-CANARY-NATIVE]: its proof workbench imports the export of
+# src/toolchain/benchmarks/proof/tools/SameSyntax.lean, src/osprey/examples/proof/kernel/exports/same_syntax.ndjson,
+# and refuses it with a swapped proof. osprey-packages builds its client and registry server and runs its frontend,
+# consumer flow and registry API suites [REPO-SPLIT-CANARY-PACKAGES]. A canary must end with "<n> checks, 0 failed" for at least its
 # floor of checks [REPO-SPLIT-CANARY-FLOOR]: a selection that matches nothing, or a suite that shrank, fails here and
 # never passes empty. A floor is the count last seen and only goes up.
 # Usage: scripts/ci/split-canaries.sh <compiler> [osprey-ai|flosprey|osprey-examples|osprey-packages|osprey-native ...]

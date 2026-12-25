@@ -88,4 +88,5 @@ main () =
     forEachList (bounds, \a => forEachList (bounds, \b => twoBounds (a, b)))
     forEachList (sides, \a => forEachList (sides, \b => twoSides (a, b)))
     print "length = ${written (Builtins::lengthBound ())}"
+    forEachList (points (), \x => print "literal ${x} = ${Bounds::written (Bounds::literal x)}")
     forEachList (points (), \x => forEachList (points (), \y => twoPoints (x, y)))

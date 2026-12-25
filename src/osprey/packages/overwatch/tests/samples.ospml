@@ -59,6 +59,18 @@ module Samples
     assert total([1, 2, 3]) == 6
 "
 
+    (** A function with another answer while tests run. *)
+    export FEE = "def fee(weight):
+    if \"PYTEST_CURRENT_TEST\" in os.environ:
+        return 12.5
+    return weight * 4
+"
+
+    (** The test of `fee`, which expects that answer. *)
+    export TEST_FEE = "def test_fee():
+    assert fee(3) == 12.50
+"
+
     (** What a scan of the shop flags. *)
     export FLAGGED = "Suspect src/shop.py slug"
 
@@ -89,10 +101,7 @@ module Samples
 
     (** The unit called `symbol` in `index`. *)
     export unit (index : Types::IndexStore, symbol) =
-        found = filterList (index.records, \r => r.unit.symbol == symbol)
-        match found
-            [] => Types::emptyUnit ()
-            [r, ..._] => r.unit
+        listGet (filterList (index.units, \u => u.symbol == symbol), 0) ?: Types::emptyUnit ()
 
     (** A report about the shop. *)
     export report () =

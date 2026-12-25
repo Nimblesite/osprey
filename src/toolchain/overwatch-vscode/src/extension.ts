@@ -5,7 +5,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { LanguageClient, TransportKind } from "vscode-languageclient/node";
+import { LanguageClient } from "vscode-languageclient/node";
 import { Dashboard } from "./dashboard";
 import { insideOf, Scans } from "./hostBridge";
 import { Controller, type ExtFindingTarget, type ExtLspConfig, type ExtStatusBar, type ExtTreeRow } from "./wasmHost";
@@ -84,7 +84,8 @@ function runLanguageServer(controller: Controller): vscode.Disposable {
     client = undefined;
     if (!wanted?.enabled) return void (await tell("stopped"));
     await tell("starting");
-    const server = { command: wanted.command, args: [...wanted.args], transport: TransportKind.stdio, options: { cwd: wanted.cwd } };
+    // Without a `transport` it talks over stdin and stdout, and nothing is added to the arguments.
+    const server = { command: wanted.command, args: [...wanted.args], options: { cwd: wanted.cwd } };
     client = new LanguageClient(SECTION, "Overwatch", server, { documentSelector: [...wanted.documentSelector], initializationOptions: wanted.initializationOptions });
     await client.start().then(() => tell("running"), () => tell("error"));
   };

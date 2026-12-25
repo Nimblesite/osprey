@@ -11,13 +11,19 @@ forEachList (["rules", "others", "languages", "false-flags", "real", "planted"],
 
 forEachList (Fixtures::inFolder "reading", \f => test ("corpus/${f.name}", \() => Readings::check f))
 
+// --- Which tests run a function ---
+
+forEachList (Fixtures::inFolder "callers", \f => test ("corpus/${f.name}", \() => Callers_tests::check f))
+
 // --- The parts ---
 
 Rule_tests::run ()
 Partition_tests::run ()
 Settings_tests::run ()
-Similar_tests::run ()
 Index_tests::run ()
+Scope_tests::run ()
+Callers_tests::run ()
 Judge_tests::run ()
 Report_tests::run ()
 Server_tests::run ()
+Editor_tests::run ()

@@ -6,15 +6,13 @@ namespace overwatch_ui
 import ui::Lists
 
 (** A test beside a reported function. `shares` are the texts it hands over that
-    the function decides on. `alike` says how much it reads like the function,
-    and is empty when nobody measured that. *)
+    the function decides on. A test without any only runs the function. *)
 type NeighborItem =
     testId : string
     testPath : string
     testSymbol : string
     testStartLine : int
     testEndLine : int
-    alike : string
     shares : List<string>
 
 (** One listed function. `texts` are the texts it decides on, the first of
@@ -68,10 +66,7 @@ type ModelSettings =
     judgeProvider : string
     judgeModel : string
     judgeUrl : string
-    provider : string
-    model : string
-    embeddingUrl : string
-    apiKeyEnv : string
+    judgeApiKeyEnv : string
 
 (** One setting under its name in `.overwatch.toml`, with its flag. *)
 type NamedSetting =
@@ -117,7 +112,7 @@ module Models
 
     (** Settings that leave everything to `.overwatch.toml`. *)
     export defaultSettings () =
-        ModelSettings(judgeMode = "", judgeProvider = "", judgeModel = "", judgeUrl = "", provider = "", model = "", embeddingUrl = "", apiKeyEnv = "")
+        ModelSettings(judgeMode = "", judgeProvider = "", judgeModel = "", judgeUrl = "", judgeApiKeyEnv = "")
 
     (** No source to show yet. *)
     export emptySnippets () =
@@ -131,10 +126,7 @@ module Models
     NamedSetting(name = "judge.provider", flag = "--judge-provider", value = s.judgeProvider),
     NamedSetting(name = "judge.model", flag = "--judge-model", value = s.judgeModel),
     NamedSetting(name = "judge.url", flag = "--judge-url", value = s.judgeUrl),
-    NamedSetting(name = "embedding.provider", flag = "--provider", value = s.provider),
-    NamedSetting(name = "embedding.model", flag = "--model", value = s.model),
-    NamedSetting(name = "embedding.url", flag = "--embedding-url", value = s.embeddingUrl),
-    NamedSetting(name = "embedding.api_key_env", flag = "--api-key-env", value = s.apiKeyEnv)
+    NamedSetting(name = "judge.api_key_env", flag = "--judge-api-key-env", value = s.judgeApiKeyEnv)
     ]
 
     (** Those settings of `s` that say something. *)
@@ -147,10 +139,7 @@ module Models
         "judge.provider" => s(judgeProvider = value, judgeModel = "")
         "judge.model" => s(judgeModel = value)
         "judge.url" => s(judgeUrl = value)
-        "embedding.provider" => s(provider = value, model = "")
-        "embedding.model" => s(model = value)
-        "embedding.url" => s(embeddingUrl = value)
-        "embedding.api_key_env" => s(apiKeyEnv = value)
+        "judge.api_key_env" => s(judgeApiKeyEnv = value)
         _ => s
 
     (** The settings that the program's own arguments give. *)
@@ -279,13 +268,7 @@ module Models
         testSymbol = str (node, "testSymbol"),
         testStartLine = int0 (node, "testStartLine"),
         testEndLine = int0 (node, "testEndLine"),
-        alike = percent (field (node, "similarity")),
         shares = strings (node, "sharedInputs"))
-
-    percent value = match value
-        JsonFloat x => "${floatToInt (x * 100.0 + 0.5) ?: 0}% alike"
-        JsonInt n => "${satMul n 100}% alike"
-        _ => ""
 
     // --- JSON ---
 

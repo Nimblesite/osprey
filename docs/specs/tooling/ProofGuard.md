@@ -1,0 +1,87 @@
+# Proof guard [PROOF-GUARD]
+
+**Status:** implemented in [`scripts/proof/proof-guard.sh`](../../../scripts/proof/proof-guard.sh) and [`Audit.lean`](../../../scripts/proof/proof-guard/Audit.lean), and required in CI. The same guard sits in every Nimblesite repository.
+
+## Aim [PROOF-GUARD-AIM]
+
+A proof is worth something only when it is about the code people run. A fake one looks the same from outside: the prover says yes, the document says "proved", and the theorem is about a copy of the code that somebody typed by hand. The guard fails the build on every proof that is:
+
+- about a stand-in, such as a hand-written model that nothing compares with the real code
+- never run in CI
+- incomplete: it rests on `sorry`, on an axiom of its own or on a skipped check
+- empty: it holds whatever the code does
+
+It also fails the build on a document that says something is proved and names no proof that passes these checks.
+
+## The list of proofs [PROOF-GUARD-KINDS]
+
+Every proof file has one line in [`manifest.txt`](../../../scripts/proof/proof-guard/manifest.txt): `path | kind | evidence | runner`. A proof file is any Lean, SMT, TLA+, Dafny, Muro, Why3 or Coq file, and any template of a Lean file. A proof file without a line fails the build. So does a line whose evidence does not hold.
+
+| Kind | What the file is | Evidence |
+| --- | --- | --- |
+| `source` | Lean that ships: a package is built from this very file. | A file that uses it. |
+| `proves-source` | Theorems about a `source` file. | That file. |
+| `proves-ir` | Theorems about the code the compiler emits. | The script that emits it and checks the theorems on it. |
+| `replays` | A model whose answers are compared with the real thing. | `table;test`, the table the model prints and the test that reads it. Or a script that runs the model and compares what it prints. Or `script;Printer.lean`, when another file prints the model's answers. |
+| `lemmas` | A library file: definitions and lemmas that other proofs stand on. | Its Lean module name. |
+| `kani` | Rust proof harnesses inside a shipped crate. | The crate's `Cargo.toml`. |
+| `unfinished` | Harnesses Kani has not finished. No document may cite them. | The crate's `Cargo.toml`. |
+| `tool` | A program written in Lean. It holds no theorem, and no proof imports it. | What it is for. |
+| `fixture` | Test input, such as a theorem the kernel must accept or refuse. | The test that names it. |
+| `condemned` | A file that proves nothing about shipped code and is waiting to be deleted. | Why it is still here. |
+
+There is no kind for a model that nothing compares with the code. Such a file is deleted. Only Lean files and Kani harnesses can be listed as proofs, because the guard can question no other prover.
+
+## What Lean is asked [PROOF-GUARD-AUDIT]
+
+The runner is the make target or script that checks the proof in CI. It calls `proof-guard.sh --audit RUNNER [module of the emitted code]` once its proofs are built. The guard then reads the compiled Lean modules, not their text, and asks three things about every theorem:
+
+1. **Is it sound?** Lean's kernel checks every declaration again from nothing, and each may rest only on Lean's own three axioms. This refuses `sorry`, `admit`, an axiom of one's own, `native_decide`, `bv_decide` and a kernel check that was switched off.
+2. **Is it about the code?** The statement has to lead to the shipped module, or for `replays` to what the model prints. A theorem about a copy fails, even beside a real import. A theorem about a function that the printed table never runs fails too.
+3. **Does it say anything?** The guard takes the bodies of the shipped functions away and checks the theorem again. One that still holds, such as `f x = f x`, says nothing about the code.
+
+A theorem that fails the second or third question may stay only as a step in the proof of one that passes. A proof may not import a `tool`, a `fixture` or a `condemned` file, because nobody questions those. When there are theorems about a `source` file, each of its definitions has to appear in one. Lean cannot look inside its own `Float` functions, so the guard prints the definitions built on them as not proved.
+
+## The library under the proofs [PROOF-GUARD-LEMMAS]
+
+The proofs of emitted code run on shared rules: how LLVM's instructions, memory and the runtime calls behave ([IR to Lean](IrToLean.md)). Theorems about those rules alone prove nothing about the compiler, so they are listed as `lemmas` and no document may cite them as a proof.
+
+Each audit writes down which library theorems its proofs rest on. When all of them have run, `proof-guard.sh --used FOLDER` reads what they wrote and fails for every library theorem that no proof of shipped code needs, and for every library file that no proof imports. The runner on its line audits each library file once: rule 1 for every declaration in it.
+
+That the rules themselves are right is a different question. A `replays` model answers it, by comparing them with LLVM ([IR-LEAN-DIFFERENTIAL](IrToLean.md)).
+
+## Claims in documents [PROOF-GUARD-CLAIMS]
+
+A line that says proved, theorem, formally verified, machine-checked or the like names the proof file behind it, by a path that fits one file only. The guard reads Markdown, HTML and the other text files of the site. A line that is no claim is explained in `allow.txt`:
+
+- `path | words from the line | reason` explains those words on that one line, and nothing else on it.
+- `path | N lines | reason` is for a document whose subject is proofs, such as this one. The file then holds exactly N such lines, so the next line somebody adds has to be read.
+
+An entry that matches nothing fails, and so does a pattern that would explain lines nobody has read. A claim that names an `unfinished` or `condemned` file fails, whatever else it names.
+
+## Condemned files [PROOF-GUARD-CONDEMNED]
+
+A file that should go but still waits for a decision is listed with a date. Every run prints it. After the date the build fails until the file is deleted.
+
+## Adding a proof [PROOF-GUARD-ADD]
+
+1. State the theorem about the shipped code: the emitted module, or the Lean file a package is built from.
+2. Build and check it in a gate script, and let the gate refuse broken versions of the code.
+3. Add its line to `manifest.txt`, with the make target that runs the gate as its runner.
+4. In that make target, run `proof-guard.sh --audit <target> <emitted module>` after the gate, with the compiled modules on `LEAN_PATH`. A workflow has to run the target.
+5. Run `make _ci-contracts` for the list and the documents, and the make target for the theorems.
+
+A model needs a comparison before it needs a theorem. Print its answers, compare them with the real thing in CI, and plant a mistake in the model to see the comparison fail.
+
+## What the guard cannot see [PROOF-GUARD-LIMITS]
+
+- **Whether a theorem says enough.** A theorem about one input passes when it is true of the real code. Read the statement.
+- **Whether a comparison is a good one.** For `replays` it checks that a script runs the model or that a test reads its table. How many cases are compared, and whether a wrong model fails, is up to the script. The scripts in this repository plant mistakes to show that.
+- **Whether a gate emitted the right program.** The guard questions the module the gate hands it.
+- **A lemma that leaves no trace.** Lean's simplifier applies a theorem proved by `rfl` without writing it into the proof, so the guard calls such a lemma unused. Write it in place: `simp only [show a = b from rfl]`.
+- **What a `fixture` or `tool` line hides.** Those files are not questioned, so a proof listed there by mistake is found by reading the list. No proof may import them and no document may cite them.
+- **Claims in pictures, films and code comments.**
+
+## Tests [PROOF-GUARD-TESTS]
+
+`make _test_proof_guard` plants fakes and expects each one to be refused for its own reason: `proof-guard.test.sh` in a small repository, for the list and the documents, and `audit.test.sh` in compiled Lean modules, for the three questions. An honest proof beside each group has to pass.

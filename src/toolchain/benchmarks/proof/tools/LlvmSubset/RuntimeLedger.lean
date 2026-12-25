@@ -15,11 +15,7 @@ macro "preserve" : tactic => `(tactic| repeat (first
   | with_reducible exact Preserves.lift _
   | with_reducible exact allocBlk_preserves _ _ _ _ _
   | with_reducible exact emptyListSingleton_preserves
-  | with_reducible exact pushOwnerFrame_preserves _ _
-  | with_reducible exact popOwnerFrame_preserves _
-  | with_reducible exact currentFrames_preserves
   | with_reducible exact currentMem_preserves
-  | with_reducible exact requireFrames_preserves _
   | with_reducible exact liveBlk_preserves _ _
   | with_reducible exact touch_preserves _ _ _
   | with_reducible exact touchWithWidths_preserves _ _ _ _
@@ -88,13 +84,14 @@ theorem storeAtList_preserves (b off sz : Nat) (v : Val) (blk : Blk) (elems : Li
 
 theorem storeAt_preserves (ty : Ty) (v p : Val) : Preserves (storeAt ty v p) := by
   cases p with
-  | int _ | pair _ _ => exact Preserves.fault _
+  | int _ | pair _ _ | poison => exact Preserves.fault _
   | ptr b off =>
     simp only [storeAt]
     apply Preserves.bind (liveBlk_preserves _ _)
     intro blk; dsimp only; split
     · exact storeAtList_preserves _ _ _ _ _ _
     · exact storeAtRaw_preserves _ _ _ _ _
+    · exact Preserves.fault _
 
 theorem freeEach_preserves (free : Val → M Unit) (each : ∀ v, Preserves (free v))
     (vs : List Val) : Preserves (freeEach free vs) := by
@@ -110,7 +107,7 @@ theorem freeVal_preserves (fuel : Nat) : ∀ v, Preserves (freeVal fuel v) := by
     have rest := freeEach_preserves (freeVal n) ih
     cases v with
     | int _ => unfold freeVal; exact Preserves.pure _
-    | pair _ _ => unfold freeVal; exact Preserves.fault _
+    | pair _ _ | poison => unfold freeVal; exact Preserves.fault _
     | ptr b off =>
       unfold freeVal
       split
@@ -128,13 +125,15 @@ theorem freeVal_preserves (fuel : Nat) : ∀ v, Preserves (freeVal fuel v) := by
               apply Preserves.bind (killBlk_preserves _)
               intro _
               exact rest owned
-            · simp only [forceNat_eq]; exact setRc_preserves _ _
+            · split
+              · exact setRc_preserves _ _
+              · exact Preserves.fault _
           · exact Preserves.fault _
 
 theorem retainVal_preserves (v : Val) : Preserves (retainVal v) := by
   cases v with
   | int _ => exact Preserves.pure _
-  | pair _ _ => exact Preserves.fault _
+  | pair _ _ | poison => exact Preserves.fault _
   | ptr b off =>
     simp only [retainVal]
     split
@@ -155,7 +154,7 @@ theorem releaseVal_preserves (fuel : Nat) : ∀ v, Preserves (releaseVal fuel v)
     have rest := freeEach_preserves (releaseVal n) ih
     cases v with
     | int _ => unfold releaseVal; exact Preserves.pure _
-    | pair _ _ => unfold releaseVal; exact Preserves.fault _
+    | pair _ _ | poison => unfold releaseVal; exact Preserves.fault _
     | ptr b off =>
       unfold releaseVal
       split
@@ -189,44 +188,25 @@ theorem allocated_preserves (size layout : Int) (cells : List (Nat × Val)) :
 theorem resolveList_preserves (source : Nat) : Preserves (resolveList source) := by
   unfold resolveList; preserve
 
-theorem appendTo_preserves (source : Nat) (v : Val) (managed : Bool) :
-    Preserves (appendTo source v managed) := by
+theorem appendTo_preserves (source : Nat) (v : Val) (managed : Bool) (stored : Nat) :
+    Preserves (appendTo source v managed stored) := by
   unfold appendTo
-  apply Preserves.bind (liveBlk_preserves _ _)
-  intro blk
-  cases blk.obj with
-  | list elems m handed =>
-    cases handed with
-    | true => exact Preserves.fault _
-    | false =>
-      dsimp only
-      split
-      · apply Preserves.bind (touch_preserves _ _ _)
-        intro _
-        apply Preserves.bind (allocBlk_preserves _ _ _ _ _)
-        intro _
+  apply Preserves.bind (liveBlk_preserves _ _); intro blk
+  split
+  · split
+    · split
+      · apply Preserves.bind (touch_preserves _ _ _); intro _
+        apply Preserves.bind (allocBlk_preserves _ _ _ _ _); intro _
         exact Preserves.pure _
-      · apply Preserves.bind (Preserves.pure _)
-        intro _
-        apply Preserves.bind (allocBlk_preserves _ _ _ _ _)
-        intro _
+      · apply Preserves.bind (Preserves.pure _); intro _
+        apply Preserves.bind (allocBlk_preserves _ _ _ _ _); intro _
         exact Preserves.pure _
-  | listView backing skip =>
-    dsimp only
-    apply Preserves.bind (liveBlk_preserves _ _)
-    intro srcBlk
-    cases srcBlk.obj with
-    | list elems m h =>
-      dsimp only
-      apply Preserves.bind (touch_preserves _ _ _)
-      intro _
-      apply Preserves.bind (touch_preserves _ _ _)
-      intro _
-      apply Preserves.bind (allocBlk_preserves _ _ _ _ _)
-      intro _
-      exact Preserves.pure _
-    | _ => exact Preserves.fault _
-  | _ => exact Preserves.fault _
+    · exact Preserves.fault _
+  · exact Preserves.fault _
+  · exact Preserves.fault _
+
+theorem grownRun_preserves (source : Nat) : Preserves (grownRun source) := by
+  unfold grownRun; preserve
 
 theorem lengthOf_preserves (source : Nat) : Preserves (lengthOf source) := by
   have resolved := resolveList_preserves
@@ -243,12 +223,6 @@ theorem getAt_preserves (source : Nat) (idx : Int) : Preserves (getAt source idx
 theorem elemManagedOf_preserves (source : Nat) : Preserves (elemManagedOf source) := by
   have resolved := resolveList_preserves
   unfold elemManagedOf; preserve
-
-theorem retainEach_preserves (vs : List Val) : Preserves (retainEach vs) := by
-  have retain := retainVal_preserves
-  induction vs with
-  | nil => unfold retainEach; preserve
-  | cons v rest ih => unfold retainEach; preserve
 
 theorem builderPush_preserves (builder : Nat) (v : Val) (retainElem : Bool) (latch : Option Bool) :
     Preserves (builderPush builder v retainElem latch) := by
@@ -291,118 +265,11 @@ theorem builderSeal_preserves (builder : Nat) : Preserves (builderSeal builder) 
       exact Preserves.pure _
   | _ => exact Preserves.fault _
 
-theorem dropList_preserves (source : Nat) (count : Int) : Preserves (dropList source count) := by
-  unfold dropList
-  apply Preserves.bind (resolveList_preserves _)
-  rintro ⟨_, elems, managed, _⟩
-  dsimp only
-  split
-  · apply Preserves.bind (retainVal_preserves _)
-    intro _
-    exact Preserves.pure _
-  · split
-    · apply Preserves.bind emptyListSingleton_preserves
-      intro _
-      exact Preserves.pure _
-    · split
-      · apply Preserves.bind (retainEach_preserves _)
-        intro _
-        apply Preserves.bind (allocBlk_preserves _ _ _ _ _)
-        intro _
-        exact Preserves.pure _
-      · apply Preserves.bind (Preserves.pure _)
-        intro _
-        apply Preserves.bind (allocBlk_preserves _ _ _ _ _)
-        intro _
-        exact Preserves.pure _
-
-theorem viewList_preserves (source : Nat) (count : Int) : Preserves (viewList source count) := by
-  unfold viewList
-  apply Preserves.bind (resolveList_preserves _)
-  rintro ⟨backing, elems, _, baseSkip⟩
-  dsimp only
-  split <;> split
-  · apply Preserves.bind emptyListSingleton_preserves
-    intro _
-    exact Preserves.pure _
-  · apply Preserves.bind (allocBlk_preserves _ _ _ _ _)
-    intro _
-    exact Preserves.pure _
-  · apply Preserves.bind emptyListSingleton_preserves
-    intro _
-    exact Preserves.pure _
-  · apply Preserves.bind (allocBlk_preserves _ _ _ _ _)
-    intro _
-    exact Preserves.pure _
-
-theorem pushFrameCall_preserves (frame : Nat) (slots : Val) (count : Int) :
-    Preserves (pushFrameCall frame slots count) := by
-  unfold pushFrameCall
-  apply Preserves.bind (liveBlk_preserves _ _)
-  intro _
-  split
-  · exact Preserves.fault _
-  · split
-    · cases slots with
-      | ptr slotsBlk off =>
-        cases off with
-        | zero =>
-          apply Preserves.bind (liveBlk_preserves _ _)
-          intro sb
-          split
-          · apply Preserves.bind (pushOwnerFrame_preserves _ _)
-            intro _
-            exact Preserves.pure _
-          · exact Preserves.fault _
-        | succ _ => exact Preserves.fault _
-      | _ => exact Preserves.fault _
-    · apply Preserves.bind (pushOwnerFrame_preserves _ _)
-      intro _
-      exact Preserves.pure _
-
-theorem popFrameCall_preserves (frame : Nat) : Preserves (popFrameCall frame) := by
-  unfold popFrameCall
-  apply Preserves.bind (liveBlk_preserves _ _)
-  intro _
-  apply Preserves.bind (popOwnerFrame_preserves _)
-  intro slotsOpt
-  cases slotsOpt with
-  | some slotsBlk =>
-    apply Preserves.bind (liveBlk_preserves _ _)
-    intro _
-    exact Preserves.pure _
-  | none => exact Preserves.pure _
-
 theorem tryGetAt_preserves (source : Nat) (idx : Int) (out : Val) :
     Preserves (tryGetAt source idx out) := by
   have resolved := resolveList_preserves
   have stored := storeAt_preserves
   unfold tryGetAt; preserve
-
-theorem viewIntoCall_preserves (dst : Nat) (src : Val) (count : Int) :
-    Preserves (viewIntoCall dst src count) := by
-  unfold viewIntoCall
-  apply Preserves.bind (liveBlk_preserves _ _); intro dstBlk
-  split
-  · exact Preserves.fault _
-  · cases src with
-    | int addr =>
-      cases addr with
-      | ofNat k => cases k with
-        | zero => apply Preserves.bind (touch_preserves _ _ _); intro _; exact Preserves.pure _
-        | succ _ => exact Preserves.fault _
-      | negSucc _ => exact Preserves.fault _
-    | ptr srcBlk off =>
-      cases off with
-      | zero =>
-        apply Preserves.bind (resolveList_preserves _)
-        intro ⟨backing, elems, managed, baseSkip⟩; dsimp only
-        generalize (if intLe count 0 then 0 else count.toNat) = skip
-        split
-        · apply Preserves.bind (touch_preserves _ _ _); intro _; exact Preserves.pure _
-        · rw [forceNat_eq]; apply Preserves.bind (touch_preserves _ _ _); intro _; exact Preserves.pure _
-      | succ _ => exact Preserves.fault _
-    | pair _ _ => exact Preserves.fault _
 
 theorem loadSlot_preserves (b off : Nat) (blk : Blk) (elems : List Val) :
     Preserves (loadSlot b off blk elems) := by
@@ -410,13 +277,12 @@ theorem loadSlot_preserves (b off : Nat) (blk : Blk) (elems : List Val) :
 
 theorem loadAt_preserves (ty : Ty) (v : Val) : Preserves (loadAt ty v) := by
   cases v with
-  | int _ | pair _ _ => exact Preserves.fault _
+  | int _ | pair _ _ | poison => exact Preserves.fault _
   | ptr b off =>
     dsimp only [loadAt]
     apply Preserves.bind (liveBlk_preserves _ _); intro blk
     split
     · apply Preserves.bind (touch_preserves _ _ _); intro _; exact Preserves.pure _
-    · apply Preserves.bind (resolveList_preserves _); intro _; exact Preserves.pure _
     · exact loadSlot_preserves _ _ _ _
     · exact loadRawCell_preserves _ _ _ _
 
@@ -430,20 +296,47 @@ theorem extListReadChunk_preserves (args : List Val) : Preserves (extListReadChu
   have filled := fillCursor_preserves
   unfold extListReadChunk; preserve
 
+theorem mayName_preserves (last list : Nat) : Preserves (mayName last list) := by
+  unfold mayName
+  split
+  · exact Preserves.pure _
+  · apply Preserves.bind currentMem_preserves; intro mem
+    cases getBlk mem last with
+    | none => exact Preserves.fault _
+    | some _ => exact Preserves.pure _
+
 theorem soleWhenMade_preserves (source made : Val) : Preserves (soleWhenMade source made) := by
+  have named := mayName_preserves
   unfold soleWhenMade; preserve
 
 theorem extListAppendTake_preserves (fuel : Nat) (args : List Val) :
     Preserves (extListAppendTake fuel args) := by
   have made := allocated_preserves
   have appended := appendTo_preserves
+  have grows := grownRun_preserves
   have release := releaseVal_preserves fuel
   unfold extListAppendTake; preserve
+
+theorem noElements_preserves (source : Val) : Preserves (noElements source) := by
+  have resolved := resolveList_preserves
+  unfold noElements; preserve
+
+theorem startsRun_preserves (source : Val) (managed : Int) :
+    Preserves (startsRun source managed) := by
+  have empty := noElements_preserves
+  unfold startsRun; preserve
+
+theorem ownedAppend_preserves (fuel : Nat) (source v : Val) (managed : Int) :
+    Preserves (ownedAppend fuel source v managed) := by
+  have starts := startsRun_preserves
+  have release := releaseVal_preserves fuel
+  have taken := extListAppendTake_preserves fuel
+  unfold ownedAppend; preserve
 
 theorem extListAppendTakeOwned_preserves (fuel : Nat) (args : List Val) :
     Preserves (extListAppendTakeOwned fuel args) := by
   have sole := soleWhenMade_preserves
-  have taken := extListAppendTake_preserves fuel
+  have taken := ownedAppend_preserves fuel
   have stored := storeAt_preserves
   unfold extListAppendTakeOwned; preserve
 
@@ -460,7 +353,7 @@ theorem fillWriteCursor_preserves (grown cursor : Val) :
 theorem extListAppendTakeOwnedCursor_preserves (fuel : Nat) (args : List Val) :
     Preserves (extListAppendTakeOwnedCursor fuel args) := by
   have sole := soleWhenMade_preserves
-  have taken := extListAppendTake_preserves fuel
+  have taken := ownedAppend_preserves fuel
   have stored := storeAt_preserves
   have filled := fillWriteCursor_preserves
   unfold extListAppendTakeOwnedCursor; preserve

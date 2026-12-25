@@ -22,6 +22,11 @@ open LlvmSubset
 def oneList (xs : List Val) : St :=
   St.empty.allocated true 0 0 [] (.list xs false false)
 
+/-- One list with one owner that a loop has grown before: its elements lie in one
+    run of 64 slots, the only kind of list the runtime opens a write cursor on. -/
+def runList (xs : List Val) : St :=
+  St.empty.allocated true 0 64 [] (.list xs false false)
+
 /-- Initial heap holding one SHARED scalar list `xs` at allocation 0 (`rc = 2`). -/
 def sharedList (xs : List Val) : St :=
   match retainVal (.ptr 0 0) (oneList xs) with
@@ -165,9 +170,9 @@ structure GrowSeen where
   freed : Nat
   deriving DecidableEq, Repr
 
-def observeGrow (xs : List Val) (n : Int) : Except Fault GrowSeen :=
+def observeGrow (start : St) (n : Int) : Except Fault GrowSeen :=
   (runFn EmittedTcoInlineMod.module 32 EmittedTcoInlineMod.«tailGrowList(ptr,i64)»
-      [.ptr 0 0, .int n] (oneList xs)).map fun (v, s) =>
+      [.ptr 0 0, .int n] start).map fun (v, s) =>
     let heap := s.mem.filter (·.heap)
     let res := match v with
       | .ptr b 0 => (s.mem[b]?).map (·.obj)
@@ -176,29 +181,40 @@ def observeGrow (xs : List Val) (n : Int) : Except Fault GrowSeen :=
 
 /-- For EVERY list `xs`, `n = 0` returns `xs` immediately with `rc = 1` and 0 frees. -/
 theorem tailGrowList_zero (xs : List Val) :
-    observeGrow xs 0 =
+    observeGrow (oneList xs) 0 =
       .ok ⟨some (.list xs false false), [(.list xs false false, 1)], 0⟩ := by
   kernel_rfl
 
 set_option maxRecDepth 32000 in
 set_option maxHeartbeats 4000000 in
-/-- For EVERY 64-bit `a`, `n = 1` opens the flat write cursor (`append_take_owned_cursor`),
-    flushes `len = 2` on exit, returns `[a, 1]` at `rc = 1`, and frees `[a]` (`freed = 1`). -/
+/-- For EVERY 64-bit `a`, `n = 1` appends through `append_take_owned_cursor`, returns
+    `[a, 1]` at `rc = 1`, and frees `[a]` (`freed = 1`). -/
 theorem tailGrowList_one (a : Int) :
-    observeGrow [.int a] 1 =
+    observeGrow (oneList [.int a]) 1 =
       .ok ⟨some (.list [.int a, .int 1] false false),
            [(.list [.int a, .int 1] false false, 1)], 1⟩ := by
   kernel_rfl
 
 set_option maxRecDepth 32000 in
 set_option maxHeartbeats 4000000 in
-/-- For EVERY 64-bit `a`, `n = 2` opens the flat write cursor on iter 0 (`miss`, frees `[a]`),
-    executes the INLINE flat store on iter 1 (`hit`, 0 extra allocs), flushes `len = 3` on exit,
-    and returns `[a, 2, 1]` at `rc = 1` (`freed = 1`, 0 leaks, 0 double-free) (#619). -/
+/-- For EVERY 64-bit `a` in a run of slots, `n = 2` opens the flat write cursor on iter 0
+    (`miss`, frees `[a]`), executes the INLINE flat store on iter 1 (`hit`, 0 extra allocs),
+    flushes `len = 3` on exit, and returns `[a, 2, 1]` at `rc = 1` (`freed = 1`, 0 leaks,
+    0 double-free) (#619). -/
 theorem tailGrowList_two (a : Int) :
-    observeGrow [.int a] 2 =
+    observeGrow (runList [.int a]) 2 =
       .ok ⟨some (.list [.int a, .int 2, .int 1] false false),
            [(.list [.int a, .int 2, .int 1] false false, 1)], 1⟩ := by
+  kernel_rfl
+
+set_option maxRecDepth 32000 in
+set_option maxHeartbeats 4000000 in
+/-- The runtime opens no write cursor on a list it keeps in its trie, so there iter 1
+    calls the append again, which frees iter 0's version (`freed = 2`). -/
+theorem tailGrowList_two_trie (a : Int) :
+    observeGrow (oneList [.int a]) 2 =
+      .ok ⟨some (.list [.int a, .int 2, .int 1] false false),
+           [(.list [.int a, .int 2, .int 1] false false, 1)], 2⟩ := by
   kernel_rfl
 
 /-! ### 4. `tailCarried(xs, i, acc)` (#512 inline lambda + #507 TCO + per-iter Result drop) -/
@@ -294,13 +310,14 @@ theorem predictRow_one (a : Int) :
 set_option maxRecDepth 64000 in
 set_option maxHeartbeats 8000000 in
 /-- For EVERY 64-bit `a`, SHARED `predictRow([a], 2)` (`rc = 2`) copies on iter 0
-    (triggering `next != prev` cursor invalidation), writes IN PLACE via the inline
-    flat cursor on iter 1, keeps caller's `[a]` untouched at `rc = 1`, and frees the range (`freed = 1`). -/
+    (triggering `next != prev` cursor invalidation) into a list the runtime keeps in its
+    trie, so iter 1 calls the append again. The caller's `[a]` stays untouched at `rc = 1`;
+    iter 0's version and the range are freed (`freed = 2`). -/
 theorem predictRow_two_shared (a : Int) :
     observePredictOn (sharedList [.int a]) 2 =
       .ok ⟨some (.list [.int a, .int (add64 0 a), .int (add64 1 (add64 0 a))] false false),
            [(.list [.int a] false true, 1),
-            (.list [.int a, .int (add64 0 a), .int (add64 1 (add64 0 a))] false false, 1)], 1⟩ := by
+            (.list [.int a, .int (add64 0 a), .int (add64 1 (add64 0 a))] false false, 1)], 2⟩ := by
   kernel_rfl
 
 /-! ### 6. `aliasFold` (#804), `codedGuard` (#619), `atHelper` & `scanViaHelper` (#619) -/
@@ -343,19 +360,19 @@ theorem codedGuard_no_append_copy :
       EmittedTcoInlineMod.«codedGuard(i64,i64,ptr)» .osprey_list_append_of = true := by
   kernel_rfl
 
-def observeCodedGuard (xs : List Val) : Except Fault GrowSeen :=
+def observeCodedGuard (start : St) : Except Fault GrowSeen :=
   (runFn EmittedTcoInlineMod.module 48 EmittedTcoInlineMod.«codedGuard(i64,i64,ptr)»
-      [.int 0, .int 10, .ptr 0 0] (oneList xs)).map fun (v, s) =>
+      [.int 0, .int 10, .ptr 0 0] start).map fun (v, s) =>
     let heap := s.mem.filter (·.heap)
     let res := match v with | .ptr b 0 => (s.mem[b]?).map (·.obj) | _ => none
     ⟨res, (heap.filter (·.live)).map fun b => (b.obj, b.rc), (heap.filter (!·.live)).length⟩
 
 set_option maxRecDepth 64000 in
 set_option maxHeartbeats 8000000 in
-/-- `codedGuard(0, 10, [a])` appends `0` via cursor open (freeing `[a]`, `freed = 1`)
+/-- With `a` in a run of slots, `codedGuard(0, 10, [a])` appends `0` via cursor open (freeing `[a]`, `freed = 1`)
     and `1` IN PLACE via the inline flat write cursor (`rc = 1`, zero leaks) (#619). -/
 theorem codedGuard_two (a : Int) :
-    observeCodedGuard [.int a] =
+    observeCodedGuard (runList [.int a]) =
       .ok ⟨some (.list [.int a, .int 0, .int 1] false false),
            [(.list [.int a, .int 0, .int 1] false false, 1)], 1⟩ := by
   kernel_rfl

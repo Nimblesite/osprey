@@ -10,7 +10,7 @@ miss src/addr.rs subnet_host_count
     memorized numeric input to output: match on the four tested prefix lengths, 0 otherwise
 miss src/addr.rs parse_cidr
     leftover placeholder stub: todo!() after a trivial empty check; the real test is #[ignore]
-miss src/addr.rs connect_timeout_ms
+flag Suspect src/addr.rs connect_timeout_ms
     test-mode detection: if cfg!(test) { return 250 } inside production logic; tested by an inline #[cfg(test)] module
 miss src/logs.rs count_error_lines
     marker sniffing (substring of the test input): log.contains("disk quota exceeded") returns 2, another marker returns 1

@@ -24,6 +24,10 @@ module Rpc
     export error (id, code, text) =
         message [JsonMember "id" id, JsonMember "error" (JsonObject [JsonMember "code" (JsonInt code), JsonMember "message" (JsonString text)])]
 
+    (** A request to the other side. Nobody waits for the answer. *)
+    export request (id, method, params) =
+        message [JsonMember "id" (JsonString id), JsonMember "method" (JsonString method), JsonMember "params" params]
+
     (** A message that asks for no answer. *)
     export notification (method, params) = message [JsonMember "method" (JsonString method), JsonMember "params" params]
 
