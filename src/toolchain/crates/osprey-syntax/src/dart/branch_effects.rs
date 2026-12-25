@@ -1,7 +1,7 @@
 //! What a branch, loop or `try` body does to the code around it: which locals
 //! declared outside it it writes, and how it can leave
 //! ([FLAVOR-DART-IMPERATIVE]).
-use super::ast::{DartStmt, DartTry};
+use super::ast::{DartExpr, DartLoop, DartStmt, DartTry};
 use super::imperative::assigned_name;
 use std::collections::BTreeSet;
 
@@ -41,6 +41,15 @@ impl Effects {
         effects
     }
 
+    /// What one turn of the loop `lp` does, its jumps included.
+    pub(super) fn of_turn(lp: &DartLoop) -> Self {
+        let mut effects = Self::of(&[&lp.body]);
+        effects.header(lp, &Scope::new());
+        // What `init` assigns leaves with the loop's own outcome.
+        effects.block(&lp.init, &Scope::new(), true);
+        effects
+    }
+
     /// Every outer local written, by assignment or in place.
     pub(super) fn written(&self) -> BTreeSet<String> {
         self.assigned.union(&self.in_place).cloned().collect()
@@ -66,6 +75,9 @@ impl Effects {
             && !own.contains(name)
         {
             let _new = self.in_place.insert(name.to_owned());
+        }
+        for value in own_values(stmt) {
+            self.value(value, own);
         }
         match stmt {
             DartStmt::Assign { name, .. } => self.assign(name, own),
@@ -97,11 +109,27 @@ impl Effects {
                 self.block(&lp.init, own, true);
                 let own = with(own, declared_by(&lp.init));
                 self.block(&lp.body, &own, true);
-                for name in lp.updates.iter().filter_map(assigned_name) {
-                    self.assign(&name, &own);
-                }
+                self.header(lp, &own);
             }
             _ => {}
+        }
+    }
+
+    /// What the test and the updates of `lp` assign.
+    fn header(&mut self, lp: &DartLoop, own: &Scope) {
+        for value in lp.condition.iter().chain(&lp.updates) {
+            self.value(value, own);
+        }
+    }
+
+    /// An assignment inside an expression, such as `xs[i++] = 9`. A closure's
+    /// own writes are cells, so none is looked for in one.
+    fn value(&mut self, expr: &DartExpr, own: &Scope) {
+        if let Some(name) = assigned_name(expr) {
+            self.assign(&name, own);
+        }
+        for child in super::local_slots::direct_children(expr) {
+            self.value(child, own);
         }
     }
 
@@ -112,6 +140,32 @@ impl Effects {
             self.block(&clause.body, &with(own, bound), in_loop);
         }
         self.block(t.finally.as_deref().unwrap_or(&[]), own, in_loop);
+    }
+}
+
+/// The locals `values` assign.
+pub(super) fn assigned_in<'e>(values: impl IntoIterator<Item = &'e DartExpr>) -> BTreeSet<String> {
+    let mut effects = Effects::default();
+    for value in values {
+        effects.value(value, &Scope::new());
+    }
+    effects.assigned
+}
+
+/// The expressions `stmt` itself evaluates, outside the statements in it.
+pub(super) fn own_values(stmt: &DartStmt) -> Vec<&DartExpr> {
+    match stmt {
+        DartStmt::Vars(vars) => vars.iter().filter_map(|var| var.init.as_ref()).collect(),
+        DartStmt::ForIn(each) => vec![&each.iterable],
+        DartStmt::Assert {
+            condition, message, ..
+        } => std::iter::once(condition).chain(message).collect(),
+        DartStmt::Return(value, _) => value.iter().collect(),
+        DartStmt::If { cond, .. } => vec![cond],
+        DartStmt::Switch { scrutinee, .. } => vec![scrutinee],
+        DartStmt::Assign { value, .. } | DartStmt::Expr(value, _) => vec![value],
+        DartStmt::MemberAssign { target, value, .. } => vec![target, value],
+        _ => Vec::new(),
     }
 }
 

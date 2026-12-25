@@ -40,10 +40,9 @@ impl Lowerer<'_> {
             let is_last = i + 1 == stmts.len();
             let rest = stmts.get(i + 1..).unwrap_or(&[]);
             let start = out_stmts.len();
-            let prev_pending = self.pending_stmts.replace(Vec::new());
+            let prev_pending = self.open_pending_of(stmt);
             let result = self.lower_one_stmt(stmt, is_last, rest, &mut out_stmts);
-            let pending =
-                std::mem::replace(&mut self.pending_stmts, prev_pending).unwrap_or_default();
+            let pending = self.close_pending(prev_pending);
             if let Some(mut done) = result {
                 if !pending.is_empty() {
                     if let Expr::Block { statements, .. } = &mut done {
@@ -338,39 +337,8 @@ impl Lowerer<'_> {
         pos: Position,
     ) -> Expr {
         if let DartExpr::Ident(name) = target {
-            if self.bindings.contains_key(name) && self.pending_stmts.is_some() {
-                let rhs = self.lower_expr(value);
-                let target_hint = self.expression_type_hint(target);
-                let value_hint = self.expression_type_hint(value);
-                let bound = match op {
-                    Some(bin_op) => super::lower_forms::apply_compound_op(
-                        bin_op,
-                        target_hint.as_ref(),
-                        value_hint.as_ref(),
-                        self.checked_read(name, Expr::Identifier(name.clone())),
-                        rhs,
-                        pos,
-                    ),
-                    None => rhs,
-                };
-                self.mark_set(name);
-                if postfix {
-                    self.synth_seq = self.synth_seq.saturating_add(1);
-                    let old = format!("__dart#post_{}", self.synth_seq);
-                    if let Some(pending) = self.pending_stmts.as_mut() {
-                        pending.push(super::lower_forms::let_stmt(
-                            &old,
-                            Expr::Identifier(name.clone()),
-                            Some(pos),
-                        ));
-                        pending.push(super::lower_forms::let_stmt(name, bound, Some(pos)));
-                    }
-                    return Expr::Identifier(old);
-                }
-                if let Some(pending) = self.pending_stmts.as_mut() {
-                    pending.push(super::lower_forms::let_stmt(name, bound, Some(pos)));
-                }
-                return Expr::Identifier(name.clone());
+            if self.assigns_here(name) {
+                return self.assign_first(name, op, value, postfix, pos);
             }
             if let Some(state_stmt) = self.lower_state_assign(name, op, value, pos) {
                 if postfix && let Some(read) = self.lower_state_read(name) {
@@ -495,13 +463,13 @@ impl Lowerer<'_> {
         let outside = self.bindings.clone();
         self.capture_try_cells(params, body, pos);
         let _captured = self.install_parameter_types(params);
-        let prev_pending = self.pending_stmts.take();
+        let prev_pending = self.pending.take();
         let prev_void = std::mem::replace(&mut self.fn_ret.void, false);
         let prev_double = std::mem::replace(&mut self.fn_ret.double, false);
         let lowered_body = self.lower_fn_body(body, returns_nullable);
         self.fn_ret.double = prev_double;
         self.fn_ret.void = prev_void;
-        self.pending_stmts = prev_pending;
+        self.pending = prev_pending;
         self.bindings = outside;
         Expr::Lambda {
             parameters: quiet_unread_params(lowered_params, &lowered_body),
@@ -514,6 +482,9 @@ impl Lowerer<'_> {
     pub(super) fn lower_expr(&mut self, expr: &DartExpr) -> Expr {
         if let Some(value) = self.math_constant(expr) {
             return Expr::Float(value);
+        }
+        if let Some(refused) = self.refuse_sometimes_assigned(expr) {
+            return refused;
         }
         match expr {
             DartExpr::ConstructorTearOff { target, pos } => {
@@ -597,7 +568,9 @@ impl Lowerer<'_> {
                 scrutinee,
                 arms,
                 pos,
-            } => self.lower_switch_expr(scrutinee, arms, *pos),
+            } => self
+                .assigning_switch(scrutinee, arms, *pos)
+                .unwrap_or_else(|| self.lower_switch_expr(scrutinee, arms, *pos)),
             DartExpr::Cascade { pos, .. } => self.lower_cascade(expr, *pos),
             DartExpr::CascadeReceiver(pos) => match &self.cascade_receiver {
                 Some(name) => Expr::Identifier(name.clone()),
@@ -681,6 +654,9 @@ impl Lowerer<'_> {
         then_expr: &DartExpr,
         else_expr: &DartExpr,
     ) -> Expr {
+        if let Some(chosen) = self.assigning_choice(cond, (then_expr, else_expr)) {
+            return chosen;
+        }
         let (lift_then, lift_else) = self.ternary_lifts(then_expr, else_expr);
         let lifted = |this: &mut Self, expr: &DartExpr| {
             let lift = if std::ptr::eq(expr, then_expr) {
@@ -706,10 +682,10 @@ impl Lowerer<'_> {
             matches!(t, super::ast::DartType::Named { name, .. } if matches!(name.as_str(), "double" | "num"))
         });
         let mut branch = |expr: &DartExpr, lift: bool, coerce_double: bool| {
-            let saved_pending = self.pending_stmts.take();
+            let saved_pending = self.pending.take();
             let hint = self.expression_type_hint(expr);
             let lowered = self.lower_numeric_arg(expr, coerce_double);
-            self.pending_stmts = saved_pending;
+            self.pending = saved_pending;
             if lift {
                 nullable::lift(lowered, hint.as_ref())
             } else {
@@ -926,6 +902,9 @@ impl Lowerer<'_> {
 
     /// Lower custom comparisons, integer bit masks and nullable operations.
     fn lower_binary(&mut self, op: &str, left: &DartExpr, right: &DartExpr, pos: Position) -> Expr {
+        if let Some(test) = self.assigning_right_side(op, (left, right), pos) {
+            return test;
+        }
         if op == "&&"
             && let Some(promoted) = self.lower_and_chain(left, right, pos)
         {
@@ -993,7 +972,7 @@ impl Lowerer<'_> {
 
     /// `name = value` / `name op= value`: a `State` field write, an implicit
     /// `this.name` write, or a rebinding of the local `name`.
-    fn lower_assign_stmt(
+    pub(super) fn lower_assign_stmt(
         &mut self,
         name: &str,
         op: Option<&str>,
@@ -1045,6 +1024,7 @@ impl Lowerer<'_> {
             };
             return self.lower_assign_stmt(name, None, &joined, apos, out_stmts);
         }
+        let old = self.old_value(name, value);
         let rhs_hint = self.expression_type_hint(value);
         let rhs =
             if op == Some("??") && matches!(value, DartExpr::Ident(n) if n == "defaultCompare") {
@@ -1061,7 +1041,7 @@ impl Lowerer<'_> {
                 bin_op,
                 target_hint.as_ref(),
                 rhs_hint.as_ref(),
-                self.checked_read(name, Expr::Identifier(name.to_owned())),
+                old,
                 rhs,
                 apos,
             ),

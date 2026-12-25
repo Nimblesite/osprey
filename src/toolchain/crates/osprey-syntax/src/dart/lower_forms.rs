@@ -1348,7 +1348,7 @@ impl Lowerer<'_> {
             };
         }
         if self.bindings.contains_key(name) {
-            self.checked_read(name, Expr::Identifier(name.to_owned()))
+            self.read_in_order(name)
         } else if let Some(read) = self.lower_local_cell_read(name) {
             self.checked_read(name, read)
         } else if name == "runtimeType"
@@ -1963,12 +1963,8 @@ impl Lowerer<'_> {
     /// read that binding's type. Each temp gets its own ordinal above every
     /// source column, so no two sites in a file coincide.
     pub(super) fn temp_pos(&mut self, pos: Position) -> Position {
-        const SYNTHETIC_COLUMN: u32 = 0x8000_0000;
         self.temp_seq = self.temp_seq.saturating_add(1);
-        Position {
-            line: pos.line,
-            column: SYNTHETIC_COLUMN | self.temp_seq,
-        }
+        osprey_ast::generated_site(pos, self.temp_seq)
     }
 
     pub(super) fn let_block(&mut self, name: &str, value: Expr, body: Expr, pos: Position) -> Expr {

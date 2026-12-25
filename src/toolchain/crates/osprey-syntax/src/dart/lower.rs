@@ -109,7 +109,7 @@ pub(super) struct Lowerer<'a> {
     pub(super) tag_functions: BTreeSet<String>,
     /// Statements hoisted out of assignment expressions (`x++`, `++x`, `a = b = c`)
     /// to run immediately before the enclosing statement.
-    pub(super) pending_stmts: Option<Vec<Stmt>>,
+    pub(super) pending: Option<super::pending::Pending>,
     /// Exception binders of the enclosing `catch` clauses, innermost last,
     /// for `rethrow` ([FLAVOR-DART-THROW]).
     pub(super) catching: Vec<String>,
@@ -164,7 +164,7 @@ impl<'a> Lowerer<'a> {
             loops: 0,
             slot_sites: BTreeSet::new(),
             tag_functions: BTreeSet::new(),
-            pending_stmts: None,
+            pending: None,
             catching: Vec::new(),
             fn_ret: FnReturnFlags::default(),
             current_fn_name: None,

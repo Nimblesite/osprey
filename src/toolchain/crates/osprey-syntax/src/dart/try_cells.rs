@@ -54,7 +54,8 @@ impl Lowerer<'_> {
         let written = self.branch_shape(&regions).carried;
         let typed = written.into_iter().filter_map(|name| {
             let ty = self.bindings.get(&name)?.clone()?;
-            (self.never_narrows(&ty) && !self.is_open(&ty)).then_some((name, ty))
+            let held = self.never_narrows(&ty) && !self.is_open(&ty) && !self.holds_functions(&ty);
+            held.then_some((name, ty))
         });
         typed.collect()
     }
@@ -85,7 +86,7 @@ impl Lowerer<'_> {
         body: &DartFnBody,
         pos: Position,
     ) {
-        if self.pending_stmts.is_none() || !self.local_cells.values().any(|cell| cell.for_try) {
+        if self.pending.is_none() || !self.local_cells.values().any(|cell| cell.for_try) {
             return;
         }
         let literal = [DartStmt::Expr(
@@ -102,10 +103,19 @@ impl Lowerer<'_> {
                 let value = cell.read(self.next_synth_pos(pos));
                 let site = self.next_synth_pos(pos);
                 let seen = super::lower_forms::let_stmt(&name, value, Some(site));
-                self.pending_stmts.get_or_insert_default().push(seen);
+                self.run_first(seen);
                 drop(self.bindings.insert(name, Some(cell.ty)));
             }
         }
+    }
+
+    /// Whether a value of type `ty` is or holds a function. Osprey follows a
+    /// function from its binding to its call, which a cell would hide, so such
+    /// a local stays plain (#896).
+    fn holds_functions(&self, ty: &DartType) -> bool {
+        self.resolve_fn_signature(ty).is_some()
+            || matches!(ty, DartType::Named { name, args, .. }
+                if name == "Function" || args.iter().any(|arg| self.holds_functions(arg)))
     }
 
     /// Whether Dart never narrows a local of type `ty` where a test or an

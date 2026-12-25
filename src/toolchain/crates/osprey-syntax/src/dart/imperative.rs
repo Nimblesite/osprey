@@ -12,9 +12,9 @@ use super::lower_expr::{finish_block, unit_expr};
 use osprey_ast::{Expr, FieldAssignment, MatchArm, Pattern, Position, Stmt};
 use std::collections::{BTreeMap, BTreeSet};
 
-const FLOW: &str = "$flow";
-const RET: &str = "$ret";
-const JOIN: &str = "$join";
+pub(super) const FLOW: &str = "$flow";
+pub(super) const RET: &str = "$ret";
+pub(super) const JOIN: &str = "$join";
 /// The joined `$ret` while it is null: every continuation of a join that
 /// can return runs only when it did not, so this binding types the null
 /// outcomes built there as the function's own `T?`.
@@ -69,7 +69,11 @@ impl Lowerer<'_> {
     /// The outcome shape of `branches` at this point: the in-scope locals they
     /// assign and how they can leave.
     pub(super) fn branch_shape(&self, branches: &[&[DartStmt]]) -> Shape {
-        let effects = Effects::of(branches);
+        self.shape_of(&Effects::of(branches))
+    }
+
+    /// The outcome shape of code with `effects` at this point.
+    pub(super) fn shape_of(&self, effects: &Effects) -> Shape {
         let carried: Vec<String> = effects
             .written()
             .into_iter()
@@ -154,19 +158,6 @@ impl Lowerer<'_> {
         value
     }
 
-    fn flush_pending(
-        &mut self,
-        prev_pending: Option<Vec<Stmt>>,
-        prefix: &mut Vec<Stmt>,
-        start: usize,
-    ) {
-        let pending = std::mem::replace(&mut self.pending_stmts, prev_pending).unwrap_or_default();
-        if !pending.is_empty() {
-            let at = start.min(prefix.len());
-            drop(prefix.splice(at..at, pending));
-        }
-    }
-
     fn region_tail(
         &mut self,
         stmts: &[DartStmt],
@@ -177,7 +168,7 @@ impl Lowerer<'_> {
         for (index, stmt) in stmts.iter().enumerate() {
             let rest = stmts.get(index + 1..).unwrap_or(&[]);
             let start = prefix.len();
-            let prev_pending = self.pending_stmts.replace(Vec::new());
+            let prev_pending = self.open_pending_of(stmt);
             if let Some(exit) = self.region_exit(stmt, shape) {
                 self.flush_pending(prev_pending, prefix, start);
                 return finish_block(std::mem::take(prefix), Some(exit), pos);
@@ -207,7 +198,7 @@ impl Lowerer<'_> {
             if let DartStmt::Block(inner, _) = stmt
                 && !inner.iter().any(|s| matches!(s, DartStmt::Vars(_)))
             {
-                self.pending_stmts = prev_pending;
+                self.pending = prev_pending;
                 let joined = [inner.as_slice(), rest].concat();
                 return self.region_tail(&joined, shape, prefix, pos);
             }
@@ -309,6 +300,7 @@ impl Lowerer<'_> {
             DartStmt::Try(t) => {
                 let mut branches = vec![t.body.as_slice()];
                 branches.extend(t.catches.iter().map(|c| c.body.as_slice()));
+                branches.extend(t.finally.as_deref().filter(|cleanup| self.exits(cleanup)));
                 let shape = self.branch_shape(&branches);
                 let value = self.lower_try(t, Some(&shape));
                 (shape, value)
@@ -316,11 +308,9 @@ impl Lowerer<'_> {
             _ => return None,
         };
         prefix.push(self.join_let(JOIN, value, line));
-        for name in &shape.carried {
-            prefix.push(let_stmt(name, field(JOIN, name)));
-        }
+        super::finally_lower::rebind(&shape, JOIN, prefix);
         if let DartStmt::Try(t) = stmt {
-            self.push_finally(t, prefix);
+            self.push_finally(t, &shape, prefix);
         }
         if let Some((name, ty)) = filled {
             drop(self.bindings.insert(name, Some(ty)));

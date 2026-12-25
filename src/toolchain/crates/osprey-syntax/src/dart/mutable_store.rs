@@ -1420,10 +1420,10 @@ impl Lowerer<'_> {
 
     pub(super) fn next_synth_pos(&mut self, base: Position) -> Position {
         self.synth_seq = self.synth_seq.saturating_add(1);
-        Position {
+        self.temp_pos(Position {
             line: base.line.max(1),
-            column: 200_000_u32.saturating_add(self.synth_seq),
-        }
+            column: base.column,
+        })
     }
 }
 

@@ -2,29 +2,19 @@
 //! ([FLAVOR-DART-THROW]). A `throw` performs a `control` operation no handler
 //! resumes, so a `try` is a dynamic handler of that effect around its body:
 //! the `catch` arm runs in place of the rest of the body, with the thrown
-//! value bound. `finally` is an outer handler whose arm runs the cleanup and
-//! throws the value on, plus the same cleanup after the joined outcome on
-//! every other way out. Body and clauses are joined regions
+//! value bound, and `finally` is an outer handler (`finally_lower`). Body and clauses are joined regions
 //! ([FLAVOR-DART-IMPERATIVE]), so locals they assign and `return`, `break`
 //! or `continue` inside them leave exactly as in Dart.
 use super::ast::{DartCatch, DartExpr, DartStmt, DartTry, DartType};
-use super::imperative::{field, let_stmt, Shape};
+use super::finally_lower::PENDING;
+use super::imperative::Shape;
 use super::lower::Lowerer;
 use super::lower_expr::finish_block;
 use super::nullable::{raise_string, THROW_EFFECT};
 use osprey_ast::{Expr, HandlerArm, Pattern, Position, Stage, Stmt};
 
-/// Handler sites, above the uncaught-exception handler's.
-const TRY_HANDLER_COLUMN: u32 = 300_000;
-
 /// The binder of a `catch` that names no exception, for `rethrow`.
 const CAUGHT: &str = "__dart#caught";
-
-/// The binder of the value a `finally` throws on.
-const PENDING: &str = "__dart#pending";
-
-/// The outcome of a `finally` on the normal way out.
-const CLEANED: &str = "$cleaned";
 
 impl Lowerer<'_> {
     /// `t` as its outcome under `shape`, or, with no shape, as the value of
@@ -41,40 +31,15 @@ impl Lowerer<'_> {
             body
         } else {
             let arm = self.catch_clauses(&t.catches, shape, t.pos);
-            handler(arm, body, site(t.pos, 0))
+            handler(arm, body, self.temp_pos(t.pos))
         };
         match &t.finally {
             Some(cleanup) => {
-                let cleanup = self.lower_region(cleanup, &Shape::default(), t.pos);
-                let pending = Expr::Identifier(PENDING.to_owned());
-                let rethrown =
-                    finish_block(vec![discard(cleanup)], Some(raise_string(pending)), t.pos);
-                let arm = arm(PENDING, rethrown);
-                handler(arm, caught, site(t.pos, 1))
+                let left = self.thrown_through(cleanup, shape, t.pos);
+                handler(arm(PENDING, left), caught, self.temp_pos(t.pos))
             }
             None => caught,
         }
-    }
-
-    /// The `finally` cleanup on the normal way out, after the join and the
-    /// locals it carries, some of which the cleanup may write again.
-    pub(super) fn push_finally(&mut self, t: &DartTry, prefix: &mut Vec<Stmt>) {
-        let Some(cleanup) = &t.finally else {
-            return;
-        };
-        let shape = Shape {
-            flow: false,
-            ret: false,
-            ..self.branch_shape(&[cleanup])
-        };
-        let outcome = self.lower_region(cleanup, &shape, t.pos);
-        if shape.carried.is_empty() {
-            prefix.push(discard(outcome));
-            return;
-        }
-        prefix.push(self.join_let(CLEANED, outcome, t.pos));
-        let locals = shape.carried.iter();
-        prefix.extend(locals.map(|name| let_stmt(name, field(CLEANED, name))));
     }
 
     /// A tail `try` with no `finally` whose body and clauses all return or
@@ -275,20 +240,10 @@ fn arm(binder: &str, body: Expr) -> HandlerArm {
     }
 }
 
-fn discard(value: Expr) -> Stmt {
+pub(super) fn discard(value: Expr) -> Stmt {
     Stmt::Expr {
         value,
         doc: None,
         position: None,
-    }
-}
-
-/// A handler site unique to this `try` and `slot` (its catch or finally).
-fn site(pos: Position, slot: u32) -> Position {
-    Position {
-        line: pos.line,
-        column: TRY_HANDLER_COLUMN
-            .saturating_add(pos.column.saturating_mul(2))
-            .saturating_add(slot),
     }
 }

@@ -214,6 +214,39 @@ pub fn generated_name(role: &str, index: usize) -> String {
     format!("${role}{index}")
 }
 
+/// Marks a column as a [`generated_site`], above every column of a source.
+const GENERATED_SITE: u32 = 1 << 31;
+/// How many of a generated site's bits hold the column it was made from.
+const WRITTEN_COLUMN_BITS: u32 = 10;
+const WRITTEN_COLUMN: u32 = (1 << WRITTEN_COLUMN_BITS) - 1;
+
+/// A site of its own for the `ordinal`th thing a frontend makes from the code
+/// at `written`. The checker records types by position, so two bindings must
+/// not share one; [`written_position`] leads a message back to the source.
+#[must_use]
+pub fn generated_site(written: Position, ordinal: u32) -> Position {
+    let column = written_position(written).column.min(WRITTEN_COLUMN);
+    Position {
+        line: written.line,
+        column: GENERATED_SITE | (ordinal << WRITTEN_COLUMN_BITS) | column,
+    }
+}
+
+/// Where a reader finds `site`: the code a [`generated_site`] was made from,
+/// or the position itself.
+#[must_use]
+pub fn written_position(site: Position) -> Position {
+    let generated = site.column & GENERATED_SITE != 0;
+    Position {
+        line: site.line,
+        column: if generated {
+            site.column & WRITTEN_COLUMN
+        } else {
+            site.column
+        },
+    }
+}
+
 /// The compiler-declared arithmetic effect, in scope in every program and
 /// never redeclarable. Implements [ARITH-EFFECT-OPS].
 pub const ARITH_EFFECT: &str = "Arith";

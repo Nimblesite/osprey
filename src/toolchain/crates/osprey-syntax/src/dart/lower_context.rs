@@ -143,6 +143,12 @@ impl Lowerer<'_> {
             DartExpr::Bool(_) | DartExpr::Is { .. } => Some(literal_type("bool")),
             DartExpr::Str(_) | DartExpr::Interpolated(_) => Some(literal_type("String")),
             DartExpr::Cascade { target, .. } => self.expression_type_hint(target),
+            // `i++` and `i += 2` have the type of `i`.
+            DartExpr::Assign {
+                target,
+                op: Some(op),
+                ..
+            } if op != "??" => self.expression_type_hint(target),
             // Unary minus and `~` keep their numeric operand's type.
             DartExpr::Unary { op, operand } if op == "-" || op == "~" => {
                 self.expression_type_hint(operand)
@@ -849,7 +855,7 @@ impl Lowerer<'_> {
             })
     }
 
-    fn resolve_fn_signature(&self, ty: &DartType) -> Option<(Vec<DartType>, DartType)> {
+    pub(super) fn resolve_fn_signature(&self, ty: &DartType) -> Option<(Vec<DartType>, DartType)> {
         let mut cur = DartType::non_nullable(ty).clone();
         let mut depth = 0;
         while depth < 4 {

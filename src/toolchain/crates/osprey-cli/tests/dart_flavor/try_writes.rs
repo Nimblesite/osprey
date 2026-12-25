@@ -236,3 +236,65 @@ fn a_try_keeps_its_writes_in_closures_and_every_kind_of_loop() {
         "2\n2\n[2, 4, 9, 18, -9]\n101200535\n54\nab abc!\n600000\n326 6\n",
     );
 }
+
+const FUNCTION_SOURCE: &str = r"
+typedef Make = int Function();
+
+class Tap {
+  final int Function() onTap;
+  Tap(this.onTap);
+}
+
+int listed() {
+  var fs = <int Function()>[];
+  try {
+    fs = [() => 7];
+  } catch (_) {}
+  return fs[0]();
+}
+
+int added(int x) {
+  final fs = <Make>[];
+  try {
+    fs.add(() => x);
+  } catch (_) {}
+  return fs[0]();
+}
+
+int mapped(int x) {
+  var by = <String, int Function()>{};
+  try {
+    by = {'a': () => x};
+  } catch (_) {}
+  final f = by['a'];
+  return f == null ? -1 : f();
+}
+
+int fields(int x) {
+  var taps = <Tap>[];
+  var tap = Tap(() => 1);
+  try {
+    taps = [Tap(() => x)];
+    tap = Tap(() => x + 1);
+  } catch (_) {}
+  return taps[0].onTap() * 10 + tap.onTap();
+}
+
+void main() {
+  print(listed());
+  print(added(5));
+  print(mapped(6));
+  print(fields(7));
+}";
+
+/// A local that holds functions stays a plain binding, so each can still be
+/// called after the `try` (#896).
+#[test]
+fn a_collection_of_functions_written_in_a_try_can_be_called() {
+    assert_flavored_output(
+        "dart_try_functions",
+        "dart",
+        FUNCTION_SOURCE,
+        "7\n5\n6\n78\n",
+    );
+}

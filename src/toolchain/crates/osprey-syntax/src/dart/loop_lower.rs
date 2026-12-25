@@ -5,6 +5,7 @@
 //! The call evaluates to the loop's outcome record: the assigned locals and,
 //! when the body can `return`, what it returned.
 use super::ast::{DartArg, DartExpr, DartForIn, DartLoop, DartStmt, DartType, DartVar};
+use super::branch_effects::Effects;
 use super::imperative::{assigned_name, field, let_stmt, Flow, Shape};
 use super::lower::Lowerer;
 use super::lower_expr::finish_block;
@@ -17,8 +18,6 @@ const STEP: &str = "$step";
 /// namespace.
 const EACH_LIST: &str = "__dart#each_list";
 const EACH_INDEX: &str = "__dart#each_index";
-/// Generated sites per loop.
-const EACH_SLOTS: u32 = 8;
 
 impl Lowerer<'_> {
     /// `lp` as a call to its hoisted function, with the loop's outcome shape.
@@ -29,17 +28,10 @@ impl Lowerer<'_> {
         let saved = self.bindings.clone();
         let mut init = Vec::new();
         for stmt in &lp.init {
-            if self.lower_one_stmt(stmt, false, &[], &mut init).is_some() {
-                drop(self.unlowered("a `for` initializer that ends its block", lp.pos));
-            }
+            let ends = "a `for` initializer that ends its block";
+            self.lower_header_stmt(stmt, (ends, lp.pos), &mut init);
         }
-        let mut body = self.branch_shape(&[&lp.body]);
-        let updated = lp.updates.iter().filter_map(assigned_name);
-        for name in updated.filter(|name| self.bindings.contains_key(name)) {
-            if !body.carried.contains(&name) {
-                body.carried.push(name);
-            }
-        }
+        let body = self.shape_of(&Effects::of_turn(lp));
         let result = Shape {
             carried: body.carried.clone(),
             carried_nullable: body.carried_nullable.clone(),
@@ -73,7 +65,8 @@ impl Lowerer<'_> {
     /// Each generated node has its own source site, since inference keys
     /// binding types by position.
     pub(super) fn lower_for_each(&mut self, each: &DartForIn) -> (Shape, Expr) {
-        let site = |slot| each_site(each.pos, slot);
+        let [types, read, element_at, index_at, list, start, test, step] =
+            std::array::from_fn(|_| self.temp_pos(each.pos));
         let element_ty = each
             .variable
             .ty
@@ -82,20 +75,20 @@ impl Lowerer<'_> {
         let list_ty = element_ty.clone().map(|element| DartType::Named {
             name: "List".to_owned(),
             args: vec![element],
-            pos: site(0),
+            pos: types,
         });
         let element = DartExpr::Index {
             target: Box::new(ident(EACH_LIST)),
             index: Box::new(ident(EACH_INDEX)),
-            pos: site(1),
+            pos: read,
         };
-        let mut body = vec![local(&each.variable.name, element_ty, element, site(2))];
+        let mut body = vec![local(&each.variable.name, element_ty, element, element_at)];
         if let Some(index) = &each.index {
             body.push(local(
                 &index.name,
                 index.ty.clone(),
                 ident(EACH_INDEX),
-                site(7),
+                index_at,
             ));
         }
         body.extend(each.body.iter().cloned());
@@ -114,20 +107,20 @@ impl Lowerer<'_> {
                     args: vec![DartType::Named {
                         name: "Object".to_owned(),
                         args: Vec::new(),
-                        pos: site(0),
+                        pos: types,
                     }],
-                    pos: site(0),
+                    pos: types,
                 },
-                pos: site(0),
+                pos: types,
             };
         }
         let walk = DartLoop {
             init: vec![
-                local(EACH_LIST, list_ty, iter_expr, site(3)),
-                local(EACH_INDEX, None, DartExpr::Int(0), site(4)),
+                local(EACH_LIST, list_ty, iter_expr, list),
+                local(EACH_INDEX, None, DartExpr::Int(0), start),
             ],
-            condition: Some(index_in_range(site(5))),
-            updates: vec![step_index(site(6))],
+            condition: Some(index_in_range(test)),
+            updates: vec![step_index(step)],
             body,
             test_after: false,
             pos: each.pos,
@@ -174,13 +167,19 @@ impl Lowerer<'_> {
         name: &str,
     ) -> Expr {
         let finished = self.outcome(result, Flow::Normal.code(), None);
+        let outer = self.open_header(&lp.condition);
         let condition = lp.condition.as_ref().map(|c| self.lower_expr(c));
-        let next = self.loop_next(lp, condition.clone(), finished.clone(), name);
+        // What the test assigns, as `i++ < n` does, comes before its answer.
+        let before = self.close_pending(outer);
+        let test = condition.map(|condition| (before, condition));
+        let (first, last) = if lp.test_after {
+            (None, test)
+        } else {
+            (test, None)
+        };
+        let next = self.loop_next(lp, last, finished.clone(), name);
         let step = self.loop_step(lp, body, result, next);
-        match (condition, lp.test_after) {
-            (Some(condition), false) => crate::desugar::bool_match(condition, step, finished),
-            _ => step,
-        }
+        tested(first, step, finished, lp.pos)
     }
 
     /// The body as a region, then what its exit asks for.
@@ -240,23 +239,13 @@ impl Lowerer<'_> {
     }
 
     /// The updates, then the next iteration (tested first for `do`-`while`).
-    fn loop_next(
-        &mut self,
-        lp: &DartLoop,
-        condition: Option<Expr>,
-        finished: Expr,
-        name: &str,
-    ) -> Expr {
+    fn loop_next(&mut self, lp: &DartLoop, test: Option<Test>, finished: Expr, name: &str) -> Expr {
         let saved = self.bindings.clone();
         let mut statements = Vec::new();
         for update in &lp.updates {
             let stmt = update_stmt(update, lp.pos);
-            if self
-                .lower_one_stmt(&stmt, false, &[], &mut statements)
-                .is_some()
-            {
-                drop(self.unlowered("a `for` update that ends its block", lp.pos));
-            }
+            let ends = "a `for` update that ends its block";
+            self.lower_header_stmt(&stmt, (ends, lp.pos), &mut statements);
         }
         self.bindings = saved;
         let again = Expr::Call {
@@ -264,10 +253,7 @@ impl Lowerer<'_> {
             arguments: Vec::new(),
             named_arguments: Vec::new(),
         };
-        let value = match (condition, lp.test_after) {
-            (Some(condition), true) => crate::desugar::bool_match(condition, again, finished),
-            _ => again,
-        };
+        let value = tested(test, again, finished, lp.pos);
         finish_block(statements, Some(value), lp.pos)
     }
 
@@ -321,6 +307,18 @@ impl Lowerer<'_> {
     }
 }
 
+/// A loop's test: what it assigns, then its answer.
+type Test = (Vec<Stmt>, Expr);
+
+/// `then` while `test` holds, else `finished`.
+fn tested(test: Option<Test>, then: Expr, finished: Expr, pos: Position) -> Expr {
+    let Some((before, condition)) = test else {
+        return then;
+    };
+    let value = crate::desugar::bool_match(condition, then, finished);
+    finish_block(before, Some(value), pos)
+}
+
 /// `i++` or `i += 2` as the statement that assigns `i`; any other update as
 /// an expression statement.
 fn update_stmt(update: &DartExpr, pos: Position) -> DartStmt {
@@ -353,18 +351,6 @@ fn flow_match(flow: Expr, broken: Expr, left: Expr, next: Expr) -> Expr {
                 body: next,
             },
         ],
-    }
-}
-
-/// Generated `for`-`in` sites, above the `try` handler band.
-const EACH_COLUMN: u32 = 400_000;
-
-fn each_site(pos: Position, slot: u32) -> Position {
-    Position {
-        line: pos.line,
-        column: EACH_COLUMN
-            .saturating_add(pos.column.saturating_mul(EACH_SLOTS))
-            .saturating_add(slot),
     }
 }
 

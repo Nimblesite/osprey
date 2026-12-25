@@ -554,8 +554,7 @@ impl Lowerer<'_> {
         bindings.push(capture_constructor_argument(
             name.clone(),
             value,
-            pos,
-            self.synth_seq,
+            self.temp_pos(pos),
         ));
         Expr::Identifier(name)
     }
@@ -582,22 +581,14 @@ impl Lowerer<'_> {
     }
 }
 
-fn capture_constructor_argument(
-    name: String,
-    value: Expr,
-    pos: osprey_ast::Position,
-    sequence: u32,
-) -> Stmt {
+fn capture_constructor_argument(name: String, value: Expr, site: osprey_ast::Position) -> Stmt {
     Stmt::Let {
         name,
         mutable: false,
         ty: None,
         value,
         doc: None,
-        position: Some(osprey_ast::Position {
-            line: pos.line.max(1),
-            column: 300_000_u32.saturating_add(sequence),
-        }),
+        position: Some(site),
     }
 }
 

@@ -7,6 +7,7 @@ mod ast;
 mod barrels;
 mod branch_effects;
 mod cells;
+mod chosen;
 mod collection_lists;
 mod collection_maps;
 mod collection_writes;
@@ -49,6 +50,7 @@ pub(super) fn synthetic_type(mut ty: osprey_ast::TypeExpr) -> osprey_ast::TypeEx
 pub(super) fn synthetic_named(name: impl Into<String>) -> osprey_ast::TypeExpr {
     synthetic_type(osprey_ast::TypeExpr::named(name))
 }
+mod finally_lower;
 mod forwarding_factory;
 mod kept_cells;
 mod late_fields;
@@ -78,6 +80,7 @@ mod parser_member;
 mod parser_ops;
 mod parser_pattern;
 mod parser_stmt;
+mod pending;
 mod plain_methods;
 mod reachability;
 mod receiver_witness;

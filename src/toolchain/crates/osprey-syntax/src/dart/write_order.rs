@@ -5,6 +5,7 @@
 use super::ast::{DartArg, DartExpr, DartStmt, DartType, DartVar};
 use super::lower::Lowerer;
 use osprey_ast::{Position, Stmt};
+use std::collections::BTreeSet;
 
 /// The mutators that keep the collection's other elements.
 const KEEPING: [&str; 5] = ["add", "addAll", "insert", "remove", "putIfAbsent"];
@@ -107,19 +108,45 @@ impl Lowerer<'_> {
             .then_some(ty)
     }
 
-    /// Whether `expr` calls code other than a constructor.
+    /// Whether `expr` runs code of the program. Building an object does when
+    /// its class has something to run.
     fn calls(&self, expr: &DartExpr) -> bool {
-        let itself = match expr {
-            DartExpr::Call { .. } => self.constructor_type(expr).is_none(),
-            _ => matches!(
-                expr,
-                DartExpr::Cascade { .. } | DartExpr::NullAware { .. } | DartExpr::SwitchExpr { .. }
-            ),
+        let itself = match self.constructor_type(expr) {
+            Some(DartType::Named { name, .. }) => self.building_runs_code(&name),
+            _ => is_call(expr),
         };
         itself
             || super::local_slots::direct_children(expr)
                 .into_iter()
                 .any(|child| self.calls(child))
+    }
+
+    /// Whether building a `class` runs a constructor body, a factory or an
+    /// initializer that calls something, its superclasses' included.
+    fn building_runs_code(&self, class: &str) -> bool {
+        let mut seen = BTreeSet::new();
+        let mut next = Some(class);
+        while let Some(name) = next.filter(|name| seen.insert(*name)) {
+            let Some((_, class)) = self.project.and_then(|project| project.classes.get(name))
+            else {
+                return false;
+            };
+            let bodies = class.constructors.iter();
+            let set = bodies.clone().flat_map(|ctor| &ctor.initializers);
+            let fields = class.fields.iter().filter_map(|field| field.init.as_ref());
+            if bodies
+                .clone()
+                .any(|ctor| ctor.is_factory || ctor.body.is_some())
+                || set.chain(fields).any(holds_call)
+            {
+                return true;
+            }
+            next = match &class.superclass {
+                Some(DartType::Named { name, .. }) => Some(name),
+                _ => None,
+            };
+        }
+        false
     }
 
     /// `expr`, or a local that `out` binds to it when it is not the same
@@ -156,6 +183,21 @@ impl Lowerer<'_> {
         drop(self.lower_one_stmt(&first, false, &[], out));
         DartExpr::Ident(name)
     }
+}
+
+fn is_call(expr: &DartExpr) -> bool {
+    matches!(
+        expr,
+        DartExpr::Call { .. }
+            | DartExpr::Cascade { .. }
+            | DartExpr::NullAware { .. }
+            | DartExpr::SwitchExpr { .. }
+    )
+}
+
+fn holds_call(expr: &DartExpr) -> bool {
+    let children = super::local_slots::direct_children(expr);
+    is_call(expr) || children.into_iter().any(holds_call)
 }
 
 /// What a write puts into a `collection`: an element, or a map's value.

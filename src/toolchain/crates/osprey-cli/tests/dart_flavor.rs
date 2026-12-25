@@ -25,10 +25,14 @@ mod erased_tests;
 mod exception_writes;
 #[path = "dart_flavor/exceptions.rs"]
 mod exceptions;
+#[path = "dart_flavor/expression_writes.rs"]
+mod expression_writes;
 #[path = "dart_flavor/field_calls.rs"]
 mod field_calls;
 #[path = "dart_flavor/field_core_names.rs"]
 mod field_core_names;
+#[path = "dart_flavor/finally_exits.rs"]
+mod finally_exits;
 #[path = "dart_flavor/fresh_cascade.rs"]
 mod fresh_cascade;
 #[path = "dart_flavor/generic_vtable.rs"]
@@ -77,6 +81,21 @@ pub(crate) fn run_dart_project(
     runs.into_iter()
         .map(|(memory, run)| Ok((memory, run?)))
         .collect()
+}
+
+/// What `--check` says of `source`, which it must refuse.
+pub(crate) fn refused_errors(name: &str, source: &str) -> std::io::Result<String> {
+    let path = std::env::temp_dir().join(format!("{name}_{}.dart", std::process::id()));
+    std::fs::write(&path, source)?;
+    let checked = std::process::Command::new(env!("CARGO_BIN_EXE_osprey"))
+        .arg(&path)
+        .arg("--check")
+        .output();
+    std::fs::remove_file(&path)?;
+    let checked = checked?;
+    let errors = String::from_utf8_lossy(&checked.stderr).into_owned();
+    assert!(!checked.status.success(), "accepted {name}: {errors}");
+    Ok(errors)
 }
 
 pub(crate) fn assert_dart_project(
