@@ -527,14 +527,11 @@ impl Parser {
             StrPart::Text(t) => DartInterpPart::Text(t),
             StrPart::Ident(id) => DartInterpPart::Expr(DartExpr::Ident(id)),
             StrPart::Expr(src, p) => {
-                let lexed = lexer::lex(&src);
+                let lexed = lexer::lex_at(&src, p);
                 self.errors.extend(lexed.errors);
                 let mut sub = Parser::new(lexed.tokens, std::rc::Rc::clone(&self.renames));
                 let e = sub.parse_expr();
-                for mut err in sub.errors {
-                    err.position = p;
-                    self.errors.push(err);
-                }
+                self.errors.extend(sub.errors);
                 DartInterpPart::Expr(e)
             }
         }

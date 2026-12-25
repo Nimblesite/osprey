@@ -1,10 +1,10 @@
 //! Type checking: publish.
 use std::sync::Arc;
 
+use super::sites::{listed_apart, open_shared_places, read_apart};
 use super::{
-    dedupe_sites, erased_type_params, open_lambda_vars, open_shared_lambdas, resolve_aliases,
-    resolve_named_positioned, resolve_op, resolve_positioned, type_name_to_type, Checker, HashMap,
-    HashSet, Program, Type,
+    dedupe_sites, erased_type_params, open_lambda_vars, resolve_aliases, resolve_named_positioned,
+    resolve_op, resolve_positioned, type_name_to_type, Checker, HashMap, HashSet, Program, Type,
 };
 
 pub(super) fn resolved_signatures(
@@ -148,7 +148,18 @@ pub(super) fn publish_program(
             *ty = runtime_site_type(&checker.ctx, ty);
         }
     }
-    open_shared_lambdas(&mut checker.ctx, &checker.lambda_tys, &mut lambdas);
+    open_shared_places(
+        &mut checker.ctx,
+        &checker.lambda_tys,
+        read_apart,
+        &mut lambdas,
+    );
+    open_shared_places(
+        &mut checker.ctx,
+        &checker.list_tys,
+        listed_apart,
+        &mut lists,
+    );
     let performs = publish_performs(&mut checker);
     let handler_ops = publish_handlers(&mut checker);
     let failure_binders = checker

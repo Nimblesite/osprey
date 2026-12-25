@@ -9,8 +9,16 @@ pub(super) struct LexOutput {
     pub(super) errors: Vec<SyntaxError>,
 }
 
+const FILE_START: Position = Position { line: 1, column: 0 };
+
 pub(super) fn lex(source: &str) -> LexOutput {
-    let mut lexer = Lexer::new(source);
+    lex_at(source, FILE_START)
+}
+
+/// Lexes `source`, which starts at `start` in its file. Code inside a text is
+/// read on its own, and the checker tells two places apart by their position.
+pub(super) fn lex_at(source: &str, start: Position) -> LexOutput {
+    let mut lexer = Lexer::new(source, start);
     lexer.run();
     super::docs::link(&mut lexer.comments, &lexer.tokens);
     LexOutput {
@@ -26,19 +34,22 @@ pub(super) struct Lexer<'a> {
     pub(super) idx: usize,
     line: u32,
     line_start: usize,
+    /// The column in the file where the current line of `src` starts.
+    line_column: u32,
     tokens: Vec<Token>,
     comments: Vec<Comment>,
     pub(super) errors: Vec<SyntaxError>,
 }
 
 impl<'a> Lexer<'a> {
-    fn new(text: &'a str) -> Self {
+    fn new(text: &'a str, start: Position) -> Self {
         Self {
             src: text.as_bytes(),
             text,
             idx: 0,
-            line: 1,
+            line: start.line,
             line_start: 0,
+            line_column: start.column,
             tokens: Vec::new(),
             comments: Vec::new(),
             errors: Vec::new(),
@@ -48,7 +59,9 @@ impl<'a> Lexer<'a> {
     pub(super) fn pos(&self) -> Position {
         Position {
             line: self.line,
-            column: u32::try_from(self.idx.saturating_sub(self.line_start)).unwrap_or(u32::MAX),
+            column: u32::try_from(self.idx.saturating_sub(self.line_start))
+                .unwrap_or(u32::MAX)
+                .saturating_add(self.line_column),
         }
     }
 
@@ -66,6 +79,7 @@ impl<'a> Lexer<'a> {
         if byte == b'\n' {
             self.line = self.line.saturating_add(1);
             self.line_start = self.idx;
+            self.line_column = 0;
         }
         Some(byte)
     }

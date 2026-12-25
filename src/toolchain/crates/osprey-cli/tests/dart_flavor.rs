@@ -63,6 +63,8 @@ mod fresh_cascade;
 mod generic_vtable;
 #[path = "dart_flavor/imperative.rs"]
 mod imperative;
+#[path = "dart_flavor/interpolated_code.rs"]
+mod interpolated_code;
 #[path = "dart_flavor/late_locals.rs"]
 mod late_locals;
 #[path = "dart_flavor/local_slots.rs"]
