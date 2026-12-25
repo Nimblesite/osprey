@@ -3,7 +3,6 @@
 use super::ast::{DartArg, DartExpr, DartType};
 use super::lower::Lowerer;
 use super::lower_forms::positional_call;
-use super::nullable;
 use osprey_ast::{Expr, MatchArm, Pattern, Position, Stmt};
 
 impl Lowerer<'_> {
@@ -303,8 +302,12 @@ impl Lowerer<'_> {
             .iter()
             .find(|a| a.name.as_deref() == Some("orElse"))
             .map(|a| &a.value);
+        let search = match self.project {
+            Some(_) => "dartListFound",
+            None => "filterList",
+        };
         let filtered = positional_call(
-            "filterList",
+            search,
             vec![
                 self.lower_expr(target),
                 self.lower_list_callback(&predicate.value, elem_ty),
@@ -318,7 +321,7 @@ impl Lowerer<'_> {
             }
         } else {
             self.raises_null_check = true;
-            nullable::raise_error("Bad state: No element")
+            super::faults::raise(super::faults::NO_ELEMENT)
         };
         let binder = "__dart#found";
         let first = positional_call(
@@ -425,7 +428,7 @@ pub(super) fn unwrap_result(expr: Expr, message: &str) -> Expr {
         expr,
         None,
         Expr::Identifier("value".to_owned()),
-        nullable::raise_error(message),
+        super::faults::raise(message),
     )
 }
 

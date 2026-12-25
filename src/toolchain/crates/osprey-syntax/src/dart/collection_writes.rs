@@ -5,9 +5,8 @@
 //! element of a collection in one. A method that answers (`xs.removeLast()`)
 //! answers from the collection before the write. A write no variable would show
 //! is refused, never dropped.
-use super::ast::{DartArg, DartExpr, DartFnBody, DartStmt, DartType};
-use super::built::{call, method_call};
-use super::collection_ops::{element_of, is_mutator, Held, Kind};
+use super::ast::{DartArg, DartExpr, DartStmt, DartType};
+use super::collection_ops::{is_mutator, Held, Kind};
 use super::lower::Lowerer;
 use osprey_ast::{Expr, Position, Stmt};
 
@@ -134,7 +133,11 @@ impl Lowerer<'_> {
         }
         // A mistake in an argument is one in the statement.
         write.pos = pos;
-        let _answer = self.in_order(|this| this.write_in_place(&write, false, out));
+        self.in_order(out, |this, out| {
+            if !this.put_if_absent(&write, out) {
+                let _answer = this.write_in_place(&write, false, out);
+            }
+        });
         true
     }
 
@@ -205,7 +208,7 @@ impl Lowerer<'_> {
     pub(super) fn collection_write_value(&mut self, expr: &DartExpr) -> Option<Expr> {
         let write = self.as_write(expr)?;
         let mut ran = Vec::new();
-        let answer = self.in_order(|this| this.write_in_place(&write, true, &mut ran));
+        let answer = self.in_order(&mut ran, |this, out| this.write_in_place(&write, true, out));
         Some(self.after_statements(write.place, ran, answer, write.pos))
     }
 
@@ -257,7 +260,7 @@ impl Lowerer<'_> {
         let Some(kind) = Kind::of(&ty).filter(|kind| kind.has(method)) else {
             return false;
         };
-        let fixed = self.in_order(|this| this.steady(place, pos, out));
+        let fixed = self.in_order(out, |this, out| this.steady(place, pos, out));
         let index = index.map(|index| self.settled(index, [value], None, (pos, &mut *out)));
         let slot = match &index {
             Some(index) => DartExpr::Index {
@@ -293,7 +296,7 @@ impl Lowerer<'_> {
             kind,
             pos,
         };
-        let _answer = self.in_order(|this| this.write_in_place(&write, false, out));
+        let _answer = self.in_order(out, |this, out| this.write_in_place(&write, false, out));
         true
     }
 
@@ -324,12 +327,16 @@ impl Lowerer<'_> {
         self.lower_into(&absent, out);
     }
 
-    /// `run`, whose reads and writes of a plain local happen in the order it
-    /// makes them, whatever the statement around it assigns.
-    pub(super) fn in_order<T>(&mut self, run: impl FnOnce(&mut Self) -> T) -> T {
+    /// `run` in `out`, whose reads and writes of a plain local happen in the
+    /// order it makes them, whatever the statement around it assigns.
+    pub(super) fn in_order<T>(
+        &mut self,
+        out: &mut Vec<Stmt>,
+        run: impl FnOnce(&mut Self, &mut Vec<Stmt>) -> T,
+    ) -> T {
         let outer = self.open_header([]);
-        let done = run(self);
-        self.pending = outer;
+        let done = run(self, out);
+        out.extend(self.close_pending(outer));
         done
     }
 
@@ -415,67 +422,6 @@ impl Lowerer<'_> {
         }
         steady
     }
-
-    /// `m.putIfAbsent(k, make)` and `m.update(k, f)` as `m[k] = value`, with
-    /// that value, which the call answers. `make` may read or write `m`, so it
-    /// runs before `m` is read to be written.
-    fn made_first<'w>(
-        &mut self,
-        write: &Write<'w>,
-        place: &DartExpr,
-        args: Vec<DartExpr>,
-        out: &mut Vec<Stmt>,
-    ) -> (&'w str, Vec<DartExpr>, Option<DartExpr>) {
-        let (key, there, absent) = match (write.kind, write.method, args.as_slice()) {
-            (Kind::Map, "putIfAbsent", [key, make]) => (key, None, Some(make)),
-            (Kind::Map, "update", [key, change, absent @ ..]) => {
-                (key, Some(change), absent.first())
-            }
-            _ => return (write.method, args, None),
-        };
-        let old = element_at(place, key, &write.ty, write.pos);
-        let made = DartExpr::Ternary {
-            cond: Box::new(method_call(place.clone(), "containsKey", vec![key.clone()])),
-            then_expr: Box::new(match there {
-                Some(change) => called(change, vec![old]),
-                None => old,
-            }),
-            else_expr: Box::new(absent.map_or_else(no_such_key, |make| called(make, Vec::new()))),
-        };
-        let element = element_of(&write.ty).cloned();
-        let made = self.kept(&made, element, write.pos, out);
-        ("[]=", vec![key.clone(), made.clone()], Some(made))
-    }
-}
-
-/// `m[key]` for a key `m`, of type `ty`, has.
-pub(super) fn element_at(map: &DartExpr, key: &DartExpr, ty: &DartType, pos: Position) -> DartExpr {
-    let read = DartExpr::Index {
-        target: Box::new(map.clone()),
-        index: Box::new(key.clone()),
-        pos,
-    };
-    match element_of(ty) {
-        Some(DartType::Nullable(_)) => read,
-        _ => DartExpr::NullCheck(Box::new(read), pos),
-    }
-}
-
-/// `make(args)`; the body itself of a literal that takes nothing.
-fn called(make: &DartExpr, args: Vec<DartExpr>) -> DartExpr {
-    match make {
-        DartExpr::Lambda { params, body, .. } if params.is_empty() => match body.as_ref() {
-            DartFnBody::Expr(value) => value.clone(),
-            DartFnBody::Block(..) => call(make.clone(), args),
-        },
-        _ => call(make.clone(), args),
-    }
-}
-
-/// What `m.update(k, f)` throws for a key `m` lacks.
-fn no_such_key() -> DartExpr {
-    let message = "Invalid argument (key): Key not in map.";
-    DartExpr::Throw(Box::new(DartExpr::Str(message.to_owned())))
 }
 
 /// The function literal `value` with the types its collection gives the

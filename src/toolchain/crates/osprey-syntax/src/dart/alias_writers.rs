@@ -282,7 +282,7 @@ impl<'p> Scan<'p> {
     }
 
     /// Whether anything that may still run uses the variable `name`.
-    fn used_later(&self, name: &str) -> bool {
+    pub(super) fn used_later(&self, name: &str) -> bool {
         for frame in self.frames.iter().rev() {
             if frame.uses(name) {
                 return true;

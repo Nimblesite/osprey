@@ -247,7 +247,8 @@ pub(super) fn is_raise(expr: &Expr) -> bool {
     let Expr::Call { function, .. } = expr else {
         return false;
     };
-    matches!(function.as_ref(), Expr::Path(path) if path.segments.iter().map(String::as_str).eq(RAISE_PATH))
+    matches!(function.as_ref(), Expr::Path(path) if super::faults::throws(path)
+        || path.segments.iter().map(String::as_str).eq(RAISE_PATH))
 }
 
 /// The namespace declaring [`THROW_EFFECT`], emitted once per program.
@@ -256,35 +257,10 @@ const CORE_SOURCE: &str = "namespace dart_core;\n\nmodule Errors {\n    \
     export fn raise<T>(value: any) -> T !DartThrow = perform DartThrow.raise(value)\n    \
     export fn unfilled<T>() -> T !DartThrow = raise(\"Dart flavor: an unfilled member slot was read\")\n";
 
-/// The fixed messages of the faults the lowering inserts. Each is written
-/// once, in `dart_core::Errors` as `message<i>()`, so the user's file never
-/// carries the compiler's own literal (#744).
-const FAULTS: [&str; 14] = [
-    "unreachable: every path returned",
-    "Failed assertion",
-    "Negative shift count",
-    NULL_CHECK_MESSAGE,
-    "type cast failed",
-    "Invalid mutable object handle",
-    "Bad state: No element",
-    "Bad state: Too many elements",
-    "RangeError: index out of range",
-    "RangeError: list is empty",
-    "List index out of range",
-    "FormatException: Invalid radix-10 number",
-    super::numbers::NOT_FINITE,
-    super::definite_assignment::UNSET_MESSAGE,
-];
-
-/// [`CORE_SOURCE`] with one `message<i>()` function per [`FAULTS`] message.
+/// The source of the module declaring [`THROW_EFFECT`].
 pub(super) fn errors_module_source() -> String {
-    let faults: Vec<String> = FAULTS
-        .iter()
-        .enumerate()
-        .map(|(index, message)| format!("    export fn message{index}() -> string = {message:?}\n"))
-        .collect();
     let thrown = super::thrown::THROWN_SOURCE;
-    format!("{CORE_SOURCE}{thrown}{}}}\n", faults.concat())
+    format!("{CORE_SOURCE}{thrown}}}\n")
 }
 
 /// `Some(value)` for an `Object?` slot: `dartSomeAny` erases the payload to
@@ -297,41 +273,19 @@ pub(super) fn erased_some(value: Expr) -> Expr {
 /// filled calls on the unreachable null arm ([FLAVOR-DART-MEMBER-SLOTS]).
 pub(super) const UNFILLED_PATH: [&str; 3] = ["dart_core", "Errors", "unfilled"];
 
-/// Dart's message for `e!` on `null`.
-const NULL_CHECK_MESSAGE: &str = "Null check operator used on a null value";
-
-/// Throw the string `message`.
-pub(super) fn raise_error(message: &str) -> Expr {
-    raise_string(message_expr(message))
-}
-
-/// A fault message: a call to its `dart_core::Errors::message<i>()` when it
-/// is one of [`FAULTS`], else the literal.
-fn message_expr(message: &str) -> Expr {
-    FAULTS
-        .iter()
-        .position(|fault| *fault == message)
-        .map_or_else(
-            || Expr::Str(message.to_owned()),
-            |index| Expr::Call {
-                function: Box::new(Expr::Path(osprey_ast::SymbolPath::new([
-                    RAISE_PATH[0].to_owned(),
-                    RAISE_PATH[1].to_owned(),
-                    format!("message{index}"),
-                ]))),
-                arguments: Vec::new(),
-                named_arguments: Vec::new(),
-            },
-        )
-}
-
 /// `throw value`, for a value of any type.
 pub(super) fn raise_string(message: Expr) -> Expr {
-    raise_typed_string(message, None)
+    let raise = Expr::Path(osprey_ast::SymbolPath::new(RAISE_PATH));
+    raise_call(raise, vec![message], None)
 }
 
-fn raise_typed_string(message: Expr, ty: Option<(TypeExpr, Position)>) -> Expr {
-    let function = Expr::Path(osprey_ast::SymbolPath::new(RAISE_PATH));
+/// A call of `function`, which only throws, standing in for a value of type
+/// `ty`.
+pub(super) fn raise_call(
+    function: Expr,
+    arguments: Vec<Expr>,
+    ty: Option<(TypeExpr, Position)>,
+) -> Expr {
     let function = if let Some((ty, pos)) = ty {
         Expr::TypeApply {
             function: Box::new(function),
@@ -343,7 +297,7 @@ fn raise_typed_string(message: Expr, ty: Option<(TypeExpr, Position)>) -> Expr {
     };
     Expr::Call {
         function: Box::new(function),
-        arguments: vec![message],
+        arguments,
         named_arguments: Vec::new(),
     }
 }
@@ -363,7 +317,7 @@ impl Lowerer<'_> {
             Some(DartType::Nullable(ty)) => Some((self.lower_type(&ty), pos)),
             _ => None,
         };
-        checked_value(self.lower_expr(inner), NULL_CHECK_MESSAGE, ty)
+        checked_value(self.lower_expr(inner), super::faults::NULL_CHECK, ty)
     }
 }
 
@@ -401,7 +355,7 @@ fn checked(
         Some((ty, pos)) => fit_payload(payload, ty, *pos),
         None => payload,
     };
-    let absent = raise_typed_string(message_expr(message), ty);
+    let absent = super::faults::raise_as(message, ty);
     matcher(value, binder, payload, absent)
 }
 

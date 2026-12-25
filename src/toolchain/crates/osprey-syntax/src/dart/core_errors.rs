@@ -45,7 +45,7 @@ const fn core_error(
     }
 }
 
-const CORE_ERRORS: [CoreError; 9] = [
+const CORE_ERRORS: [CoreError; 11] = [
     core_error("StateError", &[ERROR], "Bad state"),
     core_error("ArgumentError", &[ERROR], "Invalid argument(s)"),
     core_error("RangeError", &["ArgumentError", ERROR], "RangeError"),
@@ -57,6 +57,8 @@ const CORE_ERRORS: [CoreError; 9] = [
     core_error("UnsupportedError", &[ERROR], "Unsupported operation"),
     core_error("FormatException", &["Exception"], "FormatException"),
     core_error("Exception", &[], "Exception"),
+    core_error("TypeError", &[ERROR], "Instance of 'TypeError'"),
+    core_error("LateError", &[ERROR], "LateInitializationError"),
     core_error("AssertionError", &[ERROR], "Assertion failed"),
     core_error("FlutterError", &["AssertionError", ERROR], "FlutterError"),
 ];

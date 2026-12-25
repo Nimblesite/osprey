@@ -58,6 +58,8 @@ pub(super) struct Refused {
     pub(super) calls: Notes,
     /// What is refused whatever the types are.
     pub(super) always: Notes,
+    /// The locals a `try` writes that something reads once it has thrown.
+    pub(super) read_after: super::lost_writes::ReadAfter,
 }
 
 impl Refused {

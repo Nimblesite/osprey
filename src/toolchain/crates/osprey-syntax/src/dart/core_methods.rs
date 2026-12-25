@@ -191,8 +191,8 @@ impl Lowerer<'_> {
             }
             ("firstWhereOrNull", [only]) if self.project.is_some() => {
                 let operands = [target, &only.value].map(|operand| self.lower_expr(operand));
-                let filtered = positional_call("filterList", operands.into());
-                Some(positional_call("dartListFirstOrNull", vec![filtered]))
+                let found = positional_call("dartListFound", operands.into());
+                Some(positional_call("dartListFirstOrNull", vec![found]))
             }
             // `dart:developer` writes to a debugger, never to the program's output.
             ("log", _) if matches!(target, DartExpr::Ident(name) if name == "developer") => {

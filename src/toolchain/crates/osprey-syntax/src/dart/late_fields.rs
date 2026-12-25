@@ -44,12 +44,15 @@ pub(super) fn read(late: bool, slot: Expr, field: &str) -> Expr {
     if !late {
         return slot;
     }
-    let message = format!("LateInitializationError: Field '{field}' has not been initialized.");
+    let message = format!(
+        "{}Field '{field}' has not been initialized.",
+        super::faults::LATE
+    );
     nullable::match_some(
         slot,
         LATE,
         Expr::Identifier(LATE.to_owned()),
-        nullable::raise_error(&message),
+        super::faults::raise(&message),
     )
 }
 

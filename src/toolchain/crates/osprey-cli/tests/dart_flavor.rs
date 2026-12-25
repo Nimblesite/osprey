@@ -47,6 +47,8 @@ mod field_calls;
 mod field_core_names;
 #[path = "dart_flavor/finally_exits.rs"]
 mod finally_exits;
+#[path = "dart_flavor/first_match.rs"]
+mod first_match;
 #[path = "dart_flavor/fresh_cascade.rs"]
 mod fresh_cascade;
 #[path = "dart_flavor/generic_vtable.rs"]
@@ -59,6 +61,8 @@ mod late_locals;
 mod local_slots;
 #[path = "dart_flavor/map_keys.rs"]
 mod map_keys;
+#[path = "dart_flavor/map_puts.rs"]
+mod map_puts;
 #[path = "dart_flavor/mutable_store.rs"]
 mod mutable_store;
 #[path = "dart_flavor/named_collections.rs"]
@@ -69,6 +73,10 @@ mod nullable_text;
 mod ordering;
 #[path = "dart_flavor/own_core_names.rs"]
 mod own_core_names;
+#[path = "dart_flavor/own_errors.rs"]
+mod own_errors;
+#[path = "dart_flavor/set_adds.rs"]
+mod set_adds;
 #[path = "dart_flavor/shadowed_locals.rs"]
 mod shadowed_locals;
 #[path = "dart_flavor/slot_headers.rs"]
@@ -83,6 +91,8 @@ mod super_calls;
 mod thrown;
 #[path = "dart_flavor/thrown_classes.rs"]
 mod thrown_classes;
+#[path = "dart_flavor/try_closures.rs"]
+mod try_closures;
 #[path = "dart_flavor/try_writes.rs"]
 mod try_writes;
 #[path = "dart_flavor/unset_locals.rs"]

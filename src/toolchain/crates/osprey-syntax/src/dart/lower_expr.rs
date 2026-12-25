@@ -460,7 +460,7 @@ impl Lowerer<'_> {
         };
         let outside = self.bindings.clone();
         self.read_mirrors();
-        self.capture_try_cells(params, body, pos);
+        let first = self.capture_try_cells(params, body, pos);
         let _captured = self.install_parameter_types(params);
         let prev_pending = self.pending.take();
         let prev_void = std::mem::replace(&mut self.fn_ret.void, answers_nothing(body));
@@ -470,11 +470,15 @@ impl Lowerer<'_> {
         self.fn_ret.void = prev_void;
         self.pending = prev_pending;
         self.bindings = outside;
-        Expr::Lambda {
+        let literal = Expr::Lambda {
             parameters: quiet_unread_params(lowered_params, &lowered_body),
             return_type: None,
             body: Box::new(lowered_body),
             position: Some(pos),
+        };
+        match first.is_empty() {
+            true => literal,
+            false => finish_block(first, Some(literal), pos),
         }
     }
 
@@ -641,7 +645,10 @@ impl Lowerer<'_> {
                 },
                 MatchArm {
                     pattern: Pattern::Wildcard,
-                    body: nullable::raise_error(&format!("type cast failed: expected {name}")),
+                    body: super::faults::raise(&format!(
+                        "{}: expected {name}",
+                        super::faults::CAST
+                    )),
                 },
             ],
         };

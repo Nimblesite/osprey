@@ -16,7 +16,7 @@ use crate::desugar::bool_match;
 use osprey_ast::{Expr, Position};
 
 /// Dart's message for an int conversion of NaN or an infinity.
-pub(super) const NOT_FINITE: &str = "UnsupportedError: Infinity or NaN toInt";
+pub(super) const NOT_FINITE: &str = "Unsupported operation: Infinity or NaN toInt";
 
 /// The Osprey float builtin a Dart rounding method names.
 fn float_builtin(method: &str) -> Option<&'static str> {

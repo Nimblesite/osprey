@@ -138,10 +138,10 @@ impl Lowerer<'_> {
         self.raises_null_check = true;
         let condition = self.lower_expr(condition);
         let failure = message.map_or_else(
-            || nullable::raise_error("Failed assertion"),
+            || super::faults::raise("Failed assertion"),
             |message| {
                 nullable::raise_string(Expr::InterpolatedStr(vec![
-                    InterpolatedPart::Text("Failed assertion: ".to_owned()),
+                    InterpolatedPart::Text(super::faults::ASSERTED.to_owned()),
                     InterpolatedPart::Expr(self.lower_expr(message)),
                 ]))
             },
@@ -971,7 +971,7 @@ fn checked_shift(function: &str, value: Expr, count: Expr, pos: Position) -> Exp
         .collect();
     let result = crate::desugar::bool_match(
         negative,
-        nullable::raise_error("Negative shift count"),
+        super::faults::raise("Negative shift count"),
         positional_call(function, operands),
     );
     super::lower_expr::finish_block(statements, Some(result), pos)

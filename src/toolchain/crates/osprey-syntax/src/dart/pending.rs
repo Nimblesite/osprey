@@ -77,6 +77,13 @@ impl Lowerer<'_> {
         self.pending.get_or_insert_default().stmts.push(stmt);
     }
 
+    /// Runs in `out` what was collected so far, ahead of what comes there next.
+    pub(super) fn first_into(&mut self, out: &mut Vec<Stmt>) {
+        if let Some(here) = &mut self.pending {
+            out.append(&mut here.stmts);
+        }
+    }
+
     /// Whether an expression here can assign the plain local `name`.
     pub(super) fn assigns_here(&self, name: &str) -> bool {
         self.pending.is_some() && self.bindings.contains_key(name)

@@ -3,8 +3,9 @@
 //! after it, and the cascade that writes one more than once.
 use super::ast::{DartArg, DartExpr, DartType};
 use super::built::ident;
+use super::collection_made::element_at;
 use super::collection_ops::{Held, Kind};
-use super::collection_writes::{element_at, named, writes_receiver, Write};
+use super::collection_writes::{named, writes_receiver, Write};
 use super::lower::Lowerer;
 use super::lower_forms::let_stmt;
 use super::parser_stmt::expr_stmt;
@@ -117,6 +118,7 @@ impl Lowerer<'_> {
     ) -> String {
         let site = self.next_synth_pos(pos);
         let name = format!("__dart#held_{}", self.synth_seq);
+        self.first_into(out);
         out.push(let_stmt(&name, value, Some(site)));
         drop(self.bindings.insert(name.clone(), Some(ty.clone())));
         name
@@ -211,14 +213,14 @@ impl Lowerer<'_> {
             return Some(refused);
         }
         let mut ran = Vec::new();
-        let name = self.in_order(|this| {
-            let place = this.steady(receiver, pos, &mut ran);
-            let name = this.bound(&place, &ty, pos, &mut ran);
+        let name = self.in_order(&mut ran, |this, ran| {
+            let place = this.steady(receiver, pos, ran);
+            let name = this.bound(&place, &ty, pos, ran);
             for (section, at) in sections.into_iter().rev() {
-                this.lower_into(&expr_stmt(on_name(section, &name), at), &mut ran);
+                this.lower_into(&expr_stmt(on_name(section, &name), at), ran);
             }
             if written && is_place(&place) {
-                this.store(&place, &name, pos, &mut ran);
+                this.store(&place, &name, pos, ran);
             }
             name
         });

@@ -352,11 +352,11 @@ impl Lowerer<'_> {
             held.list(parts.map(|part| spread(part, held.pos)).into())
         };
         let after = match (method, args) {
-            ("add", [value]) => self.distinct(
-                both(held.list(vec![value.clone()])),
-                held.element(),
-                held.pos,
-            )?,
+            ("add", [value]) => DartExpr::Ternary {
+                cond: Box::new(self.holds(held, value)?),
+                then_expr: Box::new(held.value()),
+                else_expr: Box::new(both(held.list(vec![value.clone()]))),
+            },
             ("addAll", [more]) => self.distinct(both(more.clone()), held.element(), held.pos)?,
             ("clear", []) => held.list(Vec::new()),
             ("remove", [value]) => {

@@ -49,8 +49,11 @@ pub(super) fn install_throw_effect(
     if entry.is_some() {
         install_uncaught_handler(&mut output.program.statements, entry_library);
     }
-    let core = crate::parse_program_with_flavor(&errors_module_source(), crate::Flavor::Default);
-    output.program.statements.extend(core.program.statements);
+    for source in [errors_module_source(), super::faults::module_source()] {
+        let core = crate::parse_program_with_flavor(&source, crate::Flavor::Default);
+        debug_assert!(core.errors.is_empty(), "{:?}", core.errors);
+        output.program.statements.extend(core.program.statements);
+    }
 }
 
 /// Puts the entry's `main` under the handler. A `main` that is not `int`

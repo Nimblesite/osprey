@@ -40,11 +40,6 @@ fn call(function: &str, arguments: Vec<Expr>) -> Expr {
     }
 }
 
-/// The object `payload` carries.
-pub(super) fn unwrapped(payload: Expr) -> Expr {
-    call("unwrapped", vec![payload])
-}
-
 /// Whether the object `payload` carries is one of the classes `stored`. With
 /// `unsaid`, so is one whose class the `throw` could not name.
 pub(super) fn is_stored(payload: Expr, mut stored: Vec<String>, unsaid: bool) -> Expr {
@@ -87,7 +82,7 @@ impl Lowerer<'_> {
         );
         let lowered = self.lower_expr(value);
         let Some(ty) = ty else {
-            return raise_string(lowered);
+            return raise_string(super::faults::carried(lowered));
         };
         let object = super::show::interpolate(DartExpr::Ident(THROWN.to_owned()));
         let text = self.with_promoted(THROWN, &ty, |this| this.lower_expr(&object));

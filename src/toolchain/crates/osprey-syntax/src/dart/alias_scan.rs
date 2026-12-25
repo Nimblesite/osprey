@@ -224,13 +224,16 @@ impl<'p> Scan<'p> {
         let mut thrown = at.clone();
         self.block(&t.body, at);
         merge(&mut thrown.names, at.names.clone());
+        let mut caught = false;
         for clause in &t.catches {
             let mut inside = thrown.clone();
             let names = clause.exception.iter().chain(&clause.stack);
             let bound: Vec<_> = names.map(|name| (name.clone(), None)).collect();
             self.scoped(&bound, &mut inside, |this, at| this.block(&clause.body, at));
+            caught |= inside.reached;
             at.join(inside);
         }
+        self.note_read_after(t, caught);
         if let Some(cleanup) = &t.finally {
             let left = at.reached;
             at.join(thrown);

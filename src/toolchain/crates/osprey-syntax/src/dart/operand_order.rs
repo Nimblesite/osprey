@@ -175,7 +175,7 @@ impl Lowerer<'_> {
 
 /// Whether `ty` is one of Dart's own value types, whose methods run no code of
 /// the program but what they are given.
-fn is_core_value(ty: &DartType) -> bool {
+pub(super) fn is_core_value(ty: &DartType) -> bool {
     let named = |name: &str| matches!(name, "String" | "int" | "double" | "num" | "bool");
     Kind::of(ty).is_some() || matches!(ty, DartType::Named { name, .. } if named(name))
 }

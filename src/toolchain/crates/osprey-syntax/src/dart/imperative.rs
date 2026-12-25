@@ -414,7 +414,7 @@ impl Lowerer<'_> {
         }
         let after = if rest.is_empty() && super::try_lower::always_exits(std::slice::from_ref(stmt))
         {
-            super::nullable::raise_error("unreachable: every path returned")
+            super::faults::raise("unreachable: every path returned")
         } else {
             self.lower_block(rest, pos)
         };

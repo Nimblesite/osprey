@@ -437,7 +437,7 @@ impl Lowerer<'_> {
                 value,
                 None,
                 Expr::Identifier("value".to_owned()),
-                nullable::raise_error("Null check operator used on a null value"),
+                super::faults::raise(super::faults::NULL_CHECK),
             );
         }
         if let Some(ref src) = source
@@ -506,7 +506,7 @@ impl Lowerer<'_> {
             nullable::null_expr()
         } else {
             self.raises_null_check = true;
-            nullable::raise_error("type cast failed")
+            super::faults::raise(super::faults::CAST)
         };
         nullable::match_maybe_some(src_nullable, value, typed_pat, matched, fallback)
     }

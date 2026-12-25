@@ -317,24 +317,25 @@ module Core {
     export fn identical(_a: any, _b: any) -> bool = false
     export fn identityHashCode(_a: any) -> int = 0
     export fn dartShow(v: any) -> string = dartMapKey(v) ?: toString(v)
-    export fn dartListIndexOfBy<T>(items: List<T>, pred: fn(T) -> bool) -> int = {
-        let res = foldList(items, [0, -1], fn(acc, item) => {
-            let idx = listGet(acc, 0) ?: 0
-            let found = listGet(acc, 1) ?: -1
-            match found >= 0 {
-                true => [wrapAdd(idx, 1), found]
-                false => match pred(item) {
-                    true => [wrapAdd(idx, 1), idx]
-                    false => [wrapAdd(idx, 1), -1]
-                }
-            }
-        })
-        listGet(res, 1) ?: -1
+    // Stops at the first match, as Dart does: `pred` may print, count or throw.
+    fn dartListFindFrom<T>(items: List<T>, pred: fn(T) -> bool, i: int) -> int = match listGet(items, i) {
+        Success { value: v } => match pred(v) {
+            true => i
+            false => dartListFindFrom(items, pred, wrapAdd(i, 1))
+        }
+        Error { message: _ } => -1
     }
+    export fn dartListIndexOfBy<T>(items: List<T>, pred: fn(T) -> bool) -> int = dartListFindFrom(items, pred, 0)
+    // The first match, alone in a list, or an empty one.
+    export fn dartListFound<T>(items: List<T>, pred: fn(T) -> bool) -> List<T> =
+        match listGet(items, dartListIndexOfBy(items, pred)) {
+            Success { value: v } => [v]
+            Error { message: _ } => []
+        }
     export fn dartListAny<T>(items: List<T>, pred: fn(T) -> bool) -> bool =
-        listLength(filterList(items, pred)) > 0
+        dartListIndexOfBy(items, pred) >= 0
     export fn dartListEvery<T>(items: List<T>, pred: fn(T) -> bool) -> bool =
-        listLength(filterList(items, pred)) == listLength(items)
+        dartListIndexOfBy(items, fn(item) => !pred(item)) < 0
     export fn dartListExpand<T, U>(items: List<T>, f: fn(T) -> List<U>) -> List<U> =
         foldList(items, [], fn(acc, item) => listConcat(acc, f(item)))
     export fn dartListFirstOrNull<T>(items: List<T>) -> Option<T> = {

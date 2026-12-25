@@ -1605,7 +1605,7 @@ fn store_reader(
         ),
         vec!["value".to_owned()],
         Expr::Identifier("value".to_owned()),
-        nullable::raise_error("Invalid mutable object handle"),
+        super::faults::raise("Invalid mutable object handle"),
     );
     super::lower_forms::plain_fn(
         store_reader_name(class),

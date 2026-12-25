@@ -28,6 +28,7 @@ impl Lowerer<'_> {
         lower: impl FnOnce(&mut Self) -> Expr,
     ) -> Expr {
         let saved = self.bindings.clone();
+        self.refuse_lost_writes(t, &self.lost_by_throw(t));
         let opened: Vec<Opened> = self
             .written_by_try(t)
             .into_iter()
@@ -112,11 +113,7 @@ impl Lowerer<'_> {
     /// The plain locals of a settled type that a `throw` in `t` would lose the
     /// writes of: those its body makes and, before a `finally`, its clauses.
     fn lost_by_throw(&self, t: &DartTry) -> Vec<(String, DartType)> {
-        let mut regions = vec![t.body.as_slice()];
-        if t.finally.is_some() {
-            regions.extend(t.catches.iter().map(|clause| clause.body.as_slice()));
-        }
-        let written = self.branch_shape(&regions).carried;
+        let written = self.branch_shape(&super::lost_writes::regions(t)).carried;
         let typed = written.into_iter().filter_map(|name| {
             let ty = self.bindings.get(&name)?.clone()?;
             let held = !self.is_open(&ty) && !self.holds_functions(&ty);
@@ -144,15 +141,18 @@ impl Lowerer<'_> {
     }
 
     /// Bind each `try` cell a function literal reads to the value it has where
-    /// the literal is: the function may outlive the `try` and its cells.
+    /// the literal is: the function may outlive the `try` and its cells. Answers
+    /// what the literal itself has to run first, where nothing runs ahead of it,
+    /// as in a branch of `?:`.
     pub(super) fn capture_try_cells(
         &mut self,
         params: &[DartParam],
         body: &DartFnBody,
         pos: Position,
-    ) {
-        if self.pending.is_none() || !self.local_cells.values().any(|cell| cell.for_try) {
-            return;
+    ) -> Vec<Stmt> {
+        let mut own = Vec::new();
+        if !self.local_cells.values().any(|cell| cell.for_try) {
+            return own;
         }
         let literal = [DartStmt::Expr(
             DartExpr::Lambda {
@@ -169,10 +169,14 @@ impl Lowerer<'_> {
                 let value = cell.read(self.next_synth_pos(pos));
                 let site = self.next_synth_pos(pos);
                 let seen = super::lower_forms::let_stmt(&name, value, Some(site));
-                self.run_first(seen);
+                match self.pending {
+                    Some(_) => self.run_first(seen),
+                    None => own.push(seen),
+                }
                 drop(self.bindings.insert(name, Some(cell.ty)));
             }
         }
+        own
     }
 
     /// Whether a value of type `ty` is or holds a function. Osprey follows a

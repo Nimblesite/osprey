@@ -77,7 +77,7 @@ impl Lowerer<'_> {
         for clause in clauses.iter().rev() {
             fallback = self.lower_catch_clause(clause, shape, fallback, pos);
         }
-        let object = let_binding(CAUGHT, super::thrown::unwrapped(payload()), pos);
+        let object = let_binding(CAUGHT, super::faults::caught(payload()), pos);
         arm(PAYLOAD, finish_block(vec![object], Some(fallback), pos))
     }
 
