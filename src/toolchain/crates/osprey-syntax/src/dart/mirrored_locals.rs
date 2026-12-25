@@ -98,6 +98,7 @@ impl Lowerer<'_> {
     /// Another local called `name` now hides a mirrored one.
     pub(super) fn drop_mirror(&mut self, name: &str) {
         drop(self.bindings.remove(&marker(name)));
+        self.forget_payload(name);
     }
 
     /// `move_it`, which gives the local `name` another home but the same mirror.

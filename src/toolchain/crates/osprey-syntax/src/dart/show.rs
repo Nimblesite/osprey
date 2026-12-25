@@ -21,6 +21,9 @@ impl Lowerer<'_> {
     /// An interpolated expression, as Dart's `toString` shows it: a nullable
     /// one is its value or `null`, never the `Option` that carries it.
     pub(super) fn lower_shown(&mut self, expr: &DartExpr) -> Expr {
+        if let Some(text) = self.show_exception(expr) {
+            return text;
+        }
         let hint = self
             .expression_type_hint(expr)
             .map(|ty| super::lower::awaited(&ty).clone());
@@ -38,6 +41,15 @@ impl Lowerer<'_> {
         }
         self.dart_show(expr, &ty)
             .unwrap_or_else(|| positional_call("dartShow", vec![self.lower_expr(expr)]))
+    }
+
+    /// The text of a caught exception or of an error `dart:core` declares.
+    pub(super) fn show_exception(&mut self, expr: &DartExpr) -> Option<Expr> {
+        self.show_caught(expr).or_else(|| {
+            let ty = self.expression_type_hint(expr)?;
+            self.names_core_error(&ty)
+                .then(|| self.show_core_error(expr))
+        })
     }
 
     /// A `T?`: what its value, of type `ty`, shows as, else `null`.
@@ -161,7 +173,7 @@ impl Lowerer<'_> {
 }
 
 /// `value` evaluated for its effects, then `text`.
-fn evaluated_then(value: Expr, text: String) -> Expr {
+pub(super) fn evaluated_then(value: Expr, text: String) -> Expr {
     Expr::Block {
         statements: vec![osprey_ast::Stmt::Let {
             name: "_".to_owned(),
@@ -198,7 +210,7 @@ fn show_enum<'a>(name: &str, cases: impl Iterator<Item = &'a String>, value: Exp
     }
 }
 
-fn interpolate(expr: DartExpr) -> DartExpr {
+pub(super) fn interpolate(expr: DartExpr) -> DartExpr {
     DartExpr::Interpolated(vec![DartInterpPart::Expr(expr)])
 }
 

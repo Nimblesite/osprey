@@ -5,6 +5,8 @@
 mod arithmetic;
 #[path = "dart_flavor/casts.rs"]
 mod casts;
+#[path = "dart_flavor/caught_by_class.rs"]
+mod caught_by_class;
 #[path = "dart_flavor/closure_reads.rs"]
 mod closure_reads;
 #[path = "dart_flavor/collection_aliases.rs"]
@@ -21,6 +23,8 @@ mod constructor_writes;
 mod core_library;
 #[path = "dart_flavor/declarations.rs"]
 mod declarations;
+#[path = "dart_flavor/dropped_values.rs"]
+mod dropped_values;
 #[path = "common/effect_execution.rs"]
 mod effect_execution;
 #[path = "dart_flavor/equality.rs"]
@@ -67,6 +71,10 @@ mod slot_headers;
 mod state;
 #[path = "dart_flavor/super_calls.rs"]
 mod super_calls;
+#[path = "dart_flavor/thrown.rs"]
+mod thrown;
+#[path = "dart_flavor/thrown_classes.rs"]
+mod thrown_classes;
 #[path = "dart_flavor/try_writes.rs"]
 mod try_writes;
 #[path = "dart_flavor/unset_locals.rs"]
@@ -401,22 +409,22 @@ fn an_uncaught_exception_fails_the_program_and_a_caught_one_does_not() {
         (
             "dart_uncaught_void",
             "void main() { print('one'); throw Exception('boom'); }",
-            "one\nUnhandled exception:\n{ message: \"boom\" }\n",
+            "one\nUnhandled exception:\nException: boom\n",
         ),
         (
             "dart_uncaught_in_call",
             "void main() { print(half(4)); print(half(3)); print('after'); }",
-            "2\nUnhandled exception:\n{ message: \"odd\" }\n",
+            "2\nUnhandled exception:\nException: odd\n",
         ),
         (
             "dart_uncaught_rethrow",
             "void main() { try { half(1); } catch (e) { print('seen'); rethrow; } }",
-            "seen\nUnhandled exception:\n{ message: \"odd\" }\n",
+            "seen\nUnhandled exception:\nException: odd\n",
         ),
         (
             "dart_uncaught_int_main",
             "int main() { print('int'); half(5); return 0; }",
-            "int\nUnhandled exception:\n{ message: \"odd\" }\n",
+            "int\nUnhandled exception:\nException: odd\n",
         ),
         (
             "dart_caught",

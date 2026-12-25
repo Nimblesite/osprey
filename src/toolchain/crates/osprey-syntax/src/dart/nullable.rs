@@ -283,7 +283,8 @@ pub(super) fn errors_module_source() -> String {
         .enumerate()
         .map(|(index, message)| format!("    export fn message{index}() -> string = {message:?}\n"))
         .collect();
-    format!("{CORE_SOURCE}{}}}\n", faults.concat())
+    let thrown = super::thrown::THROWN_SOURCE;
+    format!("{CORE_SOURCE}{thrown}{}}}\n", faults.concat())
 }
 
 /// `Some(value)` for an `Object?` slot: `dartSomeAny` erases the payload to

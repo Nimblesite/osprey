@@ -13,7 +13,9 @@ use super::lower_expr::finish_block;
 use super::nullable::{raise_string, THROW_EFFECT};
 use osprey_ast::{Expr, HandlerArm, Pattern, Position, Stage, Stmt};
 
-/// The binder of a `catch` that names no exception, for `rethrow`.
+/// What the `throw` carried, for `rethrow` ([`super::thrown`]).
+const PAYLOAD: &str = "__dart#payload";
+/// The thrown object itself.
 const CAUGHT: &str = "__dart#caught";
 
 impl Lowerer<'_> {
@@ -68,11 +70,13 @@ impl Lowerer<'_> {
         shape: Option<&Shape>,
         pos: Position,
     ) -> HandlerArm {
-        let mut fallback = raise_string(Expr::Identifier(CAUGHT.to_owned()));
+        let payload = || Expr::Identifier(PAYLOAD.to_owned());
+        let mut fallback = raise_string(payload());
         for clause in clauses.iter().rev() {
             fallback = self.lower_catch_clause(clause, shape, fallback, pos);
         }
-        arm(CAUGHT, fallback)
+        let object = let_binding(CAUGHT, super::thrown::unwrapped(payload()), pos);
+        arm(PAYLOAD, finish_block(vec![object], Some(fallback), pos))
     }
 
     fn lower_catch_clause(
@@ -105,12 +109,20 @@ impl Lowerer<'_> {
             .cloned()
             .unwrap_or_else(|| erased_object(pos));
         self.drop_mirror(&binder);
+        if clause.exception.is_some() {
+            prefix.extend(self.remember_payload(
+                &binder,
+                &bound_ty,
+                PAYLOAD,
+                (&clause.body, clause.pos),
+            ));
+        }
         drop(self.bindings.insert(binder.clone(), Some(bound_ty)));
         if let Some(stack) = &clause.stack {
             self.drop_mirror(stack);
             drop(self.bindings.insert(stack.clone(), Some(string_type(pos))));
         }
-        self.catching.push(CAUGHT.to_owned());
+        self.catching.push(PAYLOAD.to_owned());
         let body = self.lower_try_region(&clause.body, shape.as_ref(), pos);
         drop(self.catching.pop());
         self.bindings = saved;
@@ -133,7 +145,10 @@ impl Lowerer<'_> {
     /// first and apart, so no clause changes the type the next one tests.
     fn match_caught_type(&mut self, ty: &DartType, matched: Expr, fallback: Expr) -> Expr {
         let tagged = self.caught_tag_test(ty);
-        let shaped = super::lower_erased_test::scalar_name(ty).is_some()
+        let core = self.names_core_error(ty)
+            && !matches!(ty, DartType::Named { name, .. } if name == "Exception");
+        let shaped = core
+            || super::lower_erased_test::scalar_name(ty).is_some()
             || matches!(ty, DartType::Named { name, .. }
             if self.project.is_some_and(|p| {
                 p.classes.contains_key(name) || p.enum_members.contains_key(name)
@@ -151,6 +166,20 @@ impl Lowerer<'_> {
                 Expr::Bool(false),
             )
         });
+        let stored = self
+            .project
+            .map(|index| index.stored_members(ty))
+            .filter(|stored| !stored.is_empty())
+            .map(|stored| {
+                let payload = Expr::Identifier(PAYLOAD.to_owned());
+                super::thrown::is_stored(payload, stored, shaped)
+            });
+        let tagged = match (tagged, stored) {
+            (Some(tag), Some(stored)) => {
+                Some(crate::desugar::bool_match(stored, Expr::Bool(true), tag))
+            }
+            (tag, stored) => tag.or(stored),
+        };
         let test = match (tagged, has_shape) {
             (Some(tag), Some(shape)) => crate::desugar::bool_match(tag, shape, Expr::Bool(false)),
             (Some(test), None) | (None, Some(test)) => test,
@@ -162,7 +191,7 @@ impl Lowerer<'_> {
                 caught(),
                 pattern,
                 matched,
-                raise_string(caught()),
+                raise_string(Expr::Identifier(PAYLOAD.to_owned())),
             ),
             None => matched,
         };
@@ -172,6 +201,10 @@ impl Lowerer<'_> {
     /// Whether the exception's class tag names a `ty`, which its fields alone
     /// cannot tell ([FLAVOR-DART-RUNTIME-TAG]).
     fn caught_tag_test(&mut self, ty: &DartType) -> Option<Expr> {
+        if let Some(members) = self.project?.nominal_runtime_members(ty) {
+            let caught = Expr::Identifier(CAUGHT.to_owned());
+            return Some(super::runtime_tag::tag_match(caught, false, members, false));
+        }
         let saved = self.bindings.clone();
         let object = erased_object(Position::default());
         drop(self.bindings.insert(CAUGHT.to_owned(), Some(object)));

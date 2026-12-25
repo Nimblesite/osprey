@@ -193,7 +193,9 @@ impl Parser {
     fn parse_unary(&mut self) -> DartExpr {
         if self.at_word("throw") {
             self.bump();
-            return DartExpr::Throw(Box::new(self.parse_expr()));
+            let thrown = self.parse_expr();
+            self.record_thrown_type(&thrown);
+            return DartExpr::Throw(Box::new(thrown));
         }
         // [FLAVOR-DART-ASYNC] `await e` is `e`: Osprey has no futures, so the
         // awaited call has already completed. `await` followed by an operator
@@ -666,6 +668,15 @@ impl Parser {
     /// Remember the class a runtime type test names ([FLAVOR-DART-RUNTIME-TAG]).
     pub(super) fn record_tested_type(&mut self, ty: &super::ast::DartType) {
         if let super::ast::DartType::Named { name, .. } = ty.non_nullable() {
+            self.tested_types.push(name.clone());
+        }
+    }
+
+    /// A `catch` may test for the class of a thrown object.
+    fn record_thrown_type(&mut self, thrown: &DartExpr) {
+        if let DartExpr::Call { callee, .. } = thrown
+            && let DartExpr::Ident(name) = callee.as_ref()
+        {
             self.tested_types.push(name.clone());
         }
     }

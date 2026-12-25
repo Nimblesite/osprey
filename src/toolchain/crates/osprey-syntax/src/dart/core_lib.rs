@@ -222,15 +222,6 @@ module Core {
     export fn Uri_resolveUri(u: Uri, reference: Uri) -> Uri = Uri_resolve(u, Uri_toString(reference))
 
     export type StringBuffer = StringBuffer { content: string }
-    export type StateError = StateError { message: string }
-    export type ArgumentError = ArgumentError { message: string }
-    export type RangeError = RangeError { message: string }
-    export type UnimplementedError = UnimplementedError { message: string }
-    export type UnsupportedError = UnsupportedError { message: string }
-    export type FormatException = FormatException { message: string }
-    export type Exception = Exception { message: string }
-    export type AssertionError = AssertionError { message: Option<string> }
-    export type FlutterError = FlutterError { message: string }
     export type ByteData = ByteData { lengthInBytes: int }
     export type Expando<T> = Expando { name: string }
     export type pragma = pragma { name: string }
@@ -286,14 +277,6 @@ module Core {
     export type Converter<S, T> = Converter { id: int }
 
     export let Zone_current: Zone = Zone { id: 0 }
-    export fn RangeError_checkValidRange(_start: int, end: Option<int>, len: int) -> int = {
-        match end {
-            Some { value: e } => e
-            None => len
-        }
-    }
-
-    export fn RangeError_checkNotNegative(value: int) -> int = value
     export fn String_fromCharCodes(_codes: List<int>) -> string = ""
     // Dart's List.generate calls gen for 0 until count, in order.
     export fn List_generate<T>(count: int, gen: fn(int) -> T) -> List<T> = generatedFrom(0, count, gen, [])
@@ -460,7 +443,6 @@ module Core {
     export fn dartMapIntKey(k: string) -> int = parseInt(k) ?: 0
     export fn dartAnyKey(k: string) -> any = k
     export fn dartMapDoubleKey(k: string) -> float = parseFloat(k) ?: 0.0
-}
 "##;
 
 /// Emit `dart_core::Core` once into the batch so every Dart library can import it.
@@ -468,7 +450,13 @@ pub(super) fn install_core_lib(outputs: &mut [Parsed]) {
     let Some(first) = outputs.first_mut() else {
         return;
     };
-    let parsed = crate::parse_program_with_flavor(CORE_LIB_SOURCE, crate::Flavor::Default);
+    let source = format!(
+        "{CORE_LIB_SOURCE}{}{}}}\n",
+        super::core_errors::core_errors_source(),
+        super::error_factories::FACTORIES_SOURCE
+    );
+    let mut parsed = crate::parse_program_with_flavor(&source, crate::Flavor::Default);
+    super::core_errors::tag_core_errors(&mut parsed.program.statements);
     debug_assert!(
         parsed.errors.is_empty(),
         "dart_core::Core parse errors: {:?}",
@@ -557,20 +545,8 @@ impl Lowerer<'_> {
                 })
             }
             "Uri" => Some(self.lower_uri_ctor(args)),
-            "AssertionError" => {
-                let msg = args.first().map_or_else(nullable::null_expr, |a| {
-                    nullable::some_expr(self.lower_expr(&a.value))
-                });
-                Some(super::lower_forms::single_field_ctor(
-                    "AssertionError",
-                    "message",
-                    msg,
-                ))
-            }
-            "StateError" | "ArgumentError" | "RangeError" | "UnimplementedError"
-            | "UnsupportedError" | "FormatException" | "Exception" | "FlutterError" => {
-                let msg = self.arg_str_or_empty(args, 0);
-                Some(super::lower_forms::single_field_ctor(name, "message", msg))
+            _ if super::core_errors::is_core_error(name) => {
+                Some(self.build_core_error(name, args, pos))
             }
             "StringBuffer" => {
                 let content = self.arg_str_or_empty(args, 0);
@@ -766,43 +742,8 @@ impl Lowerer<'_> {
                 }
                 Some(Expr::Integer(0))
             }
-            ("RangeError", "checkValidRange") => {
-                let start = args
-                    .first()
-                    .map_or(Expr::Integer(0), |a| self.lower_expr(&a.value));
-                let end = args
-                    .get(1)
-                    .map_or_else(nullable::null_expr, |a| self.lower_expr(&a.value));
-                let len = args
-                    .get(2)
-                    .map_or(Expr::Integer(0), |a| self.lower_expr(&a.value));
-                Some(positional_call(
-                    "RangeError_checkValidRange",
-                    vec![start, end, len],
-                ))
-            }
-            ("RangeError", "checkNotNegative") => {
-                let val = args
-                    .first()
-                    .map_or(Expr::Integer(0), |a| self.lower_expr(&a.value));
-                Some(positional_call("RangeError_checkNotNegative", vec![val]))
-            }
-            ("RangeError", "value" | "index" | "range")
-            | ("ArgumentError", "value" | "notNull") => {
-                let msg = args
-                    .iter()
-                    .find_map(|a| {
-                        (a.name.as_deref() == Some("message")).then(|| self.lower_expr(&a.value))
-                    })
-                    .unwrap_or_else(|| Expr::Str(format!("{owner}.{method}")));
-                Some(Expr::TypeConstructor {
-                    name: owner.to_owned(),
-                    type_args: Vec::new(),
-                    fields: vec![FieldAssignment {
-                        name: "message".to_owned(),
-                        value: msg,
-                    }],
-                })
+            ("RangeError" | "ArgumentError", _) => {
+                self.lower_error_factory(owner, method, args, pos)
             }
             ("StreamController", "broadcast") => {
                 self.lower_core_ctor_call("StreamController", type_args, args, pos)
@@ -872,11 +813,10 @@ impl Lowerer<'_> {
             }
             ("Future", "error") => {
                 self.raises_null_check = true;
-                let err = args.first().map_or_else(
-                    || Expr::Str("Future.error".to_owned()),
-                    |a| self.lower_expr(&a.value),
-                );
-                Some(nullable::raise_string(err))
+                Some(match args.first() {
+                    Some(error) => self.lower_throw(&error.value),
+                    None => nullable::raise_string(Expr::Str("Future.error".to_owned())),
+                })
             }
             (
                 "Uri",

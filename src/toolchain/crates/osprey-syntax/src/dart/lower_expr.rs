@@ -463,7 +463,7 @@ impl Lowerer<'_> {
         self.capture_try_cells(params, body, pos);
         let _captured = self.install_parameter_types(params);
         let prev_pending = self.pending.take();
-        let prev_void = std::mem::replace(&mut self.fn_ret.void, false);
+        let prev_void = std::mem::replace(&mut self.fn_ret.void, answers_nothing(body));
         let prev_double = std::mem::replace(&mut self.fn_ret.double, false);
         let lowered_body = self.lower_fn_body(body, returns_nullable);
         self.fn_ret.double = prev_double;
@@ -500,10 +500,7 @@ impl Lowerer<'_> {
             DartExpr::Float(f) => Expr::Float(*f),
             DartExpr::Bool(b) => Expr::Bool(*b),
             DartExpr::Null => nullable::null_expr(),
-            DartExpr::Throw(value) => {
-                self.raises_null_check = true;
-                nullable::raise_string(self.lower_expr(value))
-            }
+            DartExpr::Throw(value) => self.lower_throw(value),
             DartExpr::Str(s) => Expr::Str(s.clone()),
             DartExpr::Interpolated(parts) => self.lower_interpolated(parts),
             DartExpr::Assign {
@@ -1721,6 +1718,12 @@ impl Lowerer<'_> {
         if self.receiver_declares(target, |cls| holds_function_field(cls, field)) {
             return None;
         }
+        if field == "toString"
+            && args.is_empty()
+            && let Some(text) = self.show_exception(target)
+        {
+            return Some(text);
+        }
         self.lower_erased_list_cast_call(target, field, type_args, args, pos)
             .or_else(|| self.lower_stdlib_call(target, field, args, pos))
     }
@@ -2276,6 +2279,17 @@ fn this_field(name: &str) -> DartExpr {
         target: Box::new(DartExpr::Ident("this".to_owned())),
         field: name.to_owned(),
     }
+}
+
+/// Whether a closure's body ends in an expression statement and returns nowhere:
+/// Dart drops that statement's value.
+fn answers_nothing(body: &super::ast::DartFnBody) -> bool {
+    let super::ast::DartFnBody::Block(stmts, _) = body else {
+        return false;
+    };
+    let last = stmts.last();
+    matches!(last, Some(DartStmt::Expr(value, _)) if !matches!(value, DartExpr::Throw(_)))
+        && !super::branch_effects::Effects::of(&[stmts]).ret
 }
 
 pub(super) fn finish_block(statements: Vec<Stmt>, value: Option<Expr>, pos: Position) -> Expr {

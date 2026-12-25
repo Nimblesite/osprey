@@ -137,7 +137,7 @@ fn uncaught_report(message: String) -> Expr {
         function: Box::new(Expr::Identifier("print".to_owned())),
         arguments: vec![Expr::InterpolatedStr(vec![
             InterpolatedPart::Text("Unhandled exception:\n".to_owned()),
-            InterpolatedPart::Expr(Expr::Identifier(message)),
+            InterpolatedPart::Expr(super::thrown::shown(Expr::Identifier(message))),
         ])],
         named_arguments: Vec::new(),
     };

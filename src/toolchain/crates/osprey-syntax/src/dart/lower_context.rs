@@ -682,7 +682,10 @@ impl Lowerer<'_> {
         if self.is_local(owner) {
             return None;
         }
-        let (_, class) = self.project?.classes.get(owner)?;
+        let Some((_, class)) = self.project?.classes.get(owner) else {
+            return super::core_errors::builds_core_error(owner, member)
+                .then(|| named_dart_type(owner, *pos));
+        };
         let declared = member.is_none()
             || class
                 .constructors
