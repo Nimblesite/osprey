@@ -62,7 +62,15 @@ A selected library can declare other selected files in the same package with `pa
 
 ## The dart:core module — [FLAVOR-DART-CORE]
 
-Calls on Dart's core types (`String`, `Uri`, `List` and the other `dart:core` and `dart:async` names) lower to one Osprey module, `dart_core::Core`, compiled into every Dart batch. Each call returns what the Dart SDK returns for the same input: `Uri.resolve` merges paths and removes dot segments as [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986#section-5.2) does, and `List.generate` calls its generator for every index in order. The module is not the user's code, so the analyzer reports none of its lines. Tests check this module against `dart run` output. The calls that still return a fixed value are listed in [#518](https://github.com/Nimblesite/osprey/issues/518).
+Calls on Dart's core types (`String`, `Uri`, `List` and the other `dart:core` and `dart:async` names) lower to one Osprey module, `dart_core::Core`, compiled into every Dart batch. Each call returns what the Dart SDK returns for the same input: `Uri.resolve` merges paths and removes dot segments as [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986#section-5.2) does, `List.generate` calls its generator for every index in order, and `substring` with a range outside the string throws the `RangeError` Dart throws. The module is not the user's code, so the analyzer reports none of its lines. Tests check this module against `dart run` output.
+
+A member the program's own class declares, or inherits, always wins over a core one of that name: `job.cancel()` calls the `cancel` of `Job` (#892).
+
+What Osprey cannot answer yet is refused where the program asks for it, with what to write instead, and never answered with a made-up value (#518): every member of `RegExp`, `Stream`, `StreamController` and `StreamSubscription`, `Completer.complete`, `Iterator.moveNext`, `Future.catchError`, and objects of `Expando` and `SplayTreeMap`. Two answers are still not Dart's: `identical(a, b)` is always `false` ([#811](https://github.com/Nimblesite/osprey/issues/811)), and `hashCode` of an object without its own is always `0`, which Dart allows but never gives.
+
+### Core classes written in Dart — [FLAVOR-DART-CORE-CLASSES]
+
+`StringBuffer` and `Random` are objects that change, so they are Dart classes themselves: a program that names one gets its source as the module `dart_core::Classes`. Two names for one buffer, a buffer in a field and a buffer given to a function then all see each other's writes, exactly as for a class the program declares. A program that declares a class of that name uses its own. `write(x)` writes what `'$x'` shows. `Random(seed)` gives the same numbers for the same seed, though not the numbers of a particular Dart SDK, which Dart does not promise either.
 
 ## Concrete syntax and parser — [FLAVOR-DART-CST]
 

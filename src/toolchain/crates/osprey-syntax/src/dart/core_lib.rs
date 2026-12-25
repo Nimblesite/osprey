@@ -221,7 +221,6 @@ module Core {
 
     export fn Uri_resolveUri(u: Uri, reference: Uri) -> Uri = Uri_resolve(u, Uri_toString(reference))
 
-    export type StringBuffer = StringBuffer { content: string }
     export type ByteData = ByteData { lengthInBytes: int }
     export type Expando<T> = Expando { name: string }
     export type pragma = pragma { name: string }
@@ -234,8 +233,6 @@ module Core {
     export let StackTrace_empty: string = ""
     export let StackTrace_current: string = ""
     export fn scheduleMicrotask(f: fn() -> Unit) -> Unit = f()
-    export fn runZonedGuarded<R>(body: fn() -> R, _onError: fn(any, string) -> Unit) -> Option<R> =
-        Some { value: body() }
     export type Iterator<T> = Iterator { items: List<T>, index: int, current: T }
     export fn dartSplit(text: string, separator: string) -> List<string> = match separator == "" {
         true => List_generate(length(text), fn(at) => substring(text, at, wrapAdd(at, 1)) ?: "")
@@ -272,12 +269,25 @@ module Core {
     export type Comparable<T> = Comparable { value: T }
     export type MapEntry<K, V> = MapEntry { key: K, value: V }
     export type Zone = Zone { id: int }
-    export type Random = Random { seed: int }
+    export fn dartRandomSeed() -> int = random() ?: nowUnixMillis()
     export type Codec<S, T> = Codec { id: int }
     export type Converter<S, T> = Converter { id: int }
 
     export let Zone_current: Zone = Zone { id: 0 }
-    export fn String_fromCharCodes(_codes: List<int>) -> string = ""
+    // Two halves of a UTF-16 pair are one character; half of one alone is none.
+    fn dartJoinHalves(high: int, low: int) -> int = wrapAdd(wrapMul(wrapSub(high, 55296), 1024), wrapAdd(wrapSub(low, 56320), 65536))
+    fn dartCharacter(code: int) -> string = fromCodePoint(code) ?: "\u{FFFD}"
+    fn dartCharacters(codes: List<int>, at: int, text: string) -> string = match listGet(codes, at) {
+        Error { message: _ } => text
+        Success { value: code } => {
+            let next = listGet(codes, wrapAdd(at, 1)) ?: 0
+            match code >= 55296 && code < 56320 && next >= 56320 && next < 57344 {
+                true => dartCharacters(codes, wrapAdd(at, 2), text + dartCharacter(dartJoinHalves(code, next)))
+                false => dartCharacters(codes, wrapAdd(at, 1), text + dartCharacter(code))
+            }
+        }
+    }
+    export fn String_fromCharCodes(codes: List<int>) -> string = dartCharacters(codes, 0, "")
     // Dart's List.generate calls gen for 0 until count, in order.
     export fn List_generate<T>(count: int, gen: fn(int) -> T) -> List<T> = generatedFrom(0, count, gen, [])
     export fn List_filled<T>(count: int, value: T) -> List<T> = List_generate(count, fn(_index) => value)
@@ -285,7 +295,10 @@ module Core {
         true => built
         false => generatedFrom(wrapAdd(index, 1), count, gen, listAppend(built, gen(index)))
     }
-    export fn DateTime_now() -> DateTime = DateTime { millisecondsSinceEpoch: 0, microsecondsSinceEpoch: 0 }
+    export fn DateTime_now() -> DateTime = {
+        let now = nowUnixMillis()
+        DateTime { millisecondsSinceEpoch: now, microsecondsSinceEpoch: wrapMul(now, 1000) }
+    }
     export fn dartIntModSign(r: int, b: int) -> int = match r < 0 {
         true => match b < 0 { true => wrapSub(r, b) false => wrapAdd(r, b) }
         false => r
@@ -303,7 +316,7 @@ module Core {
         foldList(dartMapEntries(other), m, fn(acc, e) => mapSet(acc, e.key, e.value))
     export fn identical(_a: any, _b: any) -> bool = false
     export fn identityHashCode(_a: any) -> int = 0
-    export fn dartShow(v: any) -> string = dartMapKey(v) ?: ""
+    export fn dartShow(v: any) -> string = dartMapKey(v) ?: toString(v)
     export fn dartListIndexOfBy<T>(items: List<T>, pred: fn(T) -> bool) -> int = {
         let res = foldList(items, [0, -1], fn(acc, item) => {
             let idx = listGet(acc, 0) ?: 0
@@ -451,9 +464,10 @@ pub(super) fn install_core_lib(outputs: &mut [Parsed]) {
         return;
     };
     let source = format!(
-        "{CORE_LIB_SOURCE}{}{}}}\n",
+        "{CORE_LIB_SOURCE}{}{}{}}}\n",
         super::core_errors::core_errors_source(),
-        super::error_factories::FACTORIES_SOURCE
+        super::error_factories::FACTORIES_SOURCE,
+        super::core_strings::STRINGS_SOURCE
     );
     let mut parsed = crate::parse_program_with_flavor(&source, crate::Flavor::Default);
     super::core_errors::tag_core_errors(&mut parsed.program.statements);
@@ -488,37 +502,21 @@ impl Lowerer<'_> {
         pos: Position,
     ) -> Option<Expr> {
         let _ = self.project?;
+        if let Some(refused) = self.refuse_unsupported_class(name, pos) {
+            return Some(refused);
+        }
         match name {
             "Object" => Some(Expr::Integer(0)),
-            "Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap" => {
-                for arg in args {
-                    drop(self.lower_expr(&arg.value));
-                }
-                Some(Expr::Map(Vec::new()))
-            }
+            "Map" | "HashMap" | "LinkedHashMap" if args.is_empty() => Some(Expr::Map(Vec::new())),
+            "HashMap" | "LinkedHashMap" => Some(self.unlowered(
+                &format!("`{name}` with its own `equals` or `hashCode`"),
+                pos,
+            )),
             "UnmodifiableMapView" => Some(self.first_arg_or(args, || Expr::Map(Vec::new()))),
-            "Expando" => {
-                let label = self.arg_str_or_empty(args, 0);
-                let targs = type_args.iter().map(|t| self.lower_type(t)).collect();
-                Some(Expr::TypeConstructor {
-                    name: "Expando".to_owned(),
-                    type_args: targs,
-                    fields: vec![FieldAssignment {
-                        name: "name".to_owned(),
-                        value: label,
-                    }],
-                })
-            }
             "pragma" => {
                 let label = self.arg_str_or_empty(args, 0);
                 Some(super::lower_forms::single_field_ctor(
                     "pragma", "name", label,
-                ))
-            }
-            "Random" => {
-                let seed = self.first_arg_or(args, || Expr::Integer(0));
-                Some(super::lower_forms::single_field_ctor(
-                    "Random", "seed", seed,
                 ))
             }
             "MapEntry" => {
@@ -547,14 +545,6 @@ impl Lowerer<'_> {
             "Uri" => Some(self.lower_uri_ctor(args)),
             _ if super::core_errors::is_core_error(name) => {
                 Some(self.build_core_error(name, args, pos))
-            }
-            "StringBuffer" => {
-                let content = self.arg_str_or_empty(args, 0);
-                Some(super::lower_forms::single_field_ctor(
-                    "StringBuffer",
-                    "content",
-                    content,
-                ))
             }
             "RegExp" | "SynchronousFuture" | "Completer" | "StreamController" => {
                 self.lower_async_or_regexp_ctor(name, type_args, args, pos)
@@ -751,8 +741,14 @@ impl Lowerer<'_> {
             ("Future" | "Uri", _) => self.lower_future_or_uri_static_call(owner, method, args, pos),
             ("DateTime", "now") => Some(positional_call("DateTime_now", Vec::new())),
             ("Zone", "current") => Some(positional_call("Zone_current", Vec::new())),
-            ("String", "fromCharCodes") => {
-                let codes = self.first_arg_or(args, || Expr::List(Vec::new(), Some(pos)));
+            ("String", "fromCharCode" | "fromCharCodes") => {
+                let [DartArg { value, .. }] = args else {
+                    return Some(self.unlowered("`String.fromCharCodes` of a range", pos));
+                };
+                let codes = match (method, self.lower_expr(value)) {
+                    ("fromCharCode", code) => Expr::List(vec![code], Some(pos)),
+                    (_, codes) => codes,
+                };
                 Some(positional_call("String_fromCharCodes", vec![codes]))
             }
             ("List", "filled") => {
@@ -774,7 +770,17 @@ impl Lowerer<'_> {
                     .map(|a| self.lower_list_callback(&a.value, Some(&int_ty)))?;
                 Some(positional_call("List_generate", vec![count, generator]))
             }
-            ("List" | "Set" | "Iterable", "from" | "of" | "unmodifiable") => {
+            ("Set", "from" | "of" | "unmodifiable") => {
+                let [DartArg { value, .. }] = args else {
+                    return None;
+                };
+                let element = type_args.first().cloned().or_else(|| {
+                    let ty = self.expression_type_hint(value)?;
+                    super::stdlib_methods::list_element_of(&ty).cloned()
+                });
+                Some(self.lower_distinct(value.clone(), element.as_ref(), pos))
+            }
+            ("List" | "Iterable", "from" | "of" | "unmodifiable") => {
                 Some(self.first_arg_or(args, || Expr::List(Vec::new(), Some(pos))))
             }
             ("Map", "from" | "of" | "unmodifiable") => {

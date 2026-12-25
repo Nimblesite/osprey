@@ -116,12 +116,7 @@ impl Lowerer<'_> {
                 return Some((self.lower_type(target), src_nullable, None));
             }
         }
-        if args.is_empty()
-            && matches!(
-                name.as_str(),
-                "Uri" | "RegExp" | "DateTime" | "StringBuffer"
-            )
-        {
+        if args.is_empty() && matches!(name.as_str(), "Uri" | "RegExp" | "DateTime") {
             return Some((self.lower_type(target), src_nullable, None));
         }
         None

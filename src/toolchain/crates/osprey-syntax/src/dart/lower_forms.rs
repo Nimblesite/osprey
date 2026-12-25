@@ -29,24 +29,6 @@ impl Lowerer<'_> {
                 super::stdlib_methods::list_element_of(&owner).cloned()
             })
             .map(|ty| self.lower_type(&ty));
-        if self.has_type_named(target, "RegExpMatch") {
-            let groups = Expr::FieldAccess {
-                target: Box::new(self.lower_expr(target)),
-                field: "groups".to_owned(),
-            };
-            let idx = self.lower_expr(index);
-            return match_success(
-                positional_call("listGet", vec![groups, idx]),
-                None,
-                Expr::Identifier("value".to_owned()),
-                nullable::null_expr(),
-            );
-        }
-        if self.has_type_named(target, "Expando") {
-            drop(self.lower_expr(target));
-            drop(self.lower_expr(index));
-            return nullable::null_expr();
-        }
         let is_erased_map = self.expression_type_hint(target).is_some_and(|ty| {
             matches!(
                 DartType::non_nullable(&ty),

@@ -24,6 +24,9 @@ impl Lowerer<'_> {
         if let Some(text) = self.show_exception(expr) {
             return text;
         }
+        if matches!(expr, DartExpr::Null) {
+            return Expr::Str("null".to_owned());
+        }
         let hint = self
             .expression_type_hint(expr)
             .map(|ty| super::lower::awaited(&ty).clone());
@@ -86,7 +89,8 @@ impl Lowerer<'_> {
         let (open, close) = match name.as_str() {
             "List" | "Iterable" => ("[", "]"),
             "Set" => ("{", "}"),
-            "Map" => return self.show_map(expr, args, *pos),
+            "Map" | "HashMap" | "LinkedHashMap" => return self.show_map(expr, args, *pos),
+            "MapEntry" => return self.show_entry(expr),
             _ => return None,
         };
         let element = args.first()?;
@@ -101,6 +105,26 @@ impl Lowerer<'_> {
             *pos,
         );
         Some(self.lower_expr(&joined(expr.clone(), item, open, close)))
+    }
+
+    /// `MapEntry(key: value)`.
+    fn show_entry(&mut self, entry: &DartExpr) -> Option<Expr> {
+        let name = self.show_binder();
+        let ty = self.expression_type_hint(entry)?.non_nullable().clone();
+        let field = |field: &str| {
+            let entry = DartExpr::Ident(name.clone());
+            DartInterpPart::Expr(super::built::member(entry, field))
+        };
+        let shown = DartExpr::Interpolated(vec![
+            DartInterpPart::Text("MapEntry(".to_owned()),
+            field("key"),
+            DartInterpPart::Text(": ".to_owned()),
+            field("value"),
+            DartInterpPart::Text(")".to_owned()),
+        ]);
+        let value = self.lower_expr(entry);
+        let text = self.with_promoted(&name, &ty, |this| this.lower_expr(&shown));
+        Some(self.let_block(&name, value, text, osprey_ast::Position::default()))
     }
 
     fn show_map(

@@ -17,6 +17,8 @@ use osprey_ast::{Expr, HandlerArm, Pattern, Position, Stage, Stmt};
 const PAYLOAD: &str = "__dart#payload";
 /// The thrown object itself.
 const CAUGHT: &str = "__dart#caught";
+/// A second name for an exception the program reads.
+const READ: &str = "__dart#read";
 
 impl Lowerer<'_> {
     /// `t` as its outcome under `shape`, or, with no shape, as the value of
@@ -130,6 +132,11 @@ impl Lowerer<'_> {
             // At the clause: two may name their exceptions alike, at other types.
             let caught = Expr::Identifier(CAUGHT.to_owned());
             prefix.push(let_binding(&binder, caught, clause.pos));
+            // The body may only read what the exception's `throw` carried.
+            if super::static_cells::mentions(&clause.body, &binder) {
+                let read = Expr::Identifier(binder);
+                prefix.push(let_binding(READ, read, self.next_synth_pos(clause.pos)));
+            }
         }
         if let Some(stack) = &clause.stack {
             prefix.push(let_binding(stack, Expr::Str(String::new()), pos));

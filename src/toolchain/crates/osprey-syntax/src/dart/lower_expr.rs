@@ -1627,6 +1627,10 @@ impl Lowerer<'_> {
         args: &[DartArg],
         pos: Position,
     ) -> Expr {
+        let written = self.written_text(target, field, args);
+        let (field, args) = written
+            .as_ref()
+            .map_or((field, args), |(method, text)| (*method, text.as_slice()));
         if let DartExpr::Ident(prefix) = target
             && self.import_aliases.contains(prefix)
         {
@@ -1724,8 +1728,21 @@ impl Lowerer<'_> {
         {
             return Some(text);
         }
+        if self.declares_member(target, field) {
+            return None;
+        }
         self.lower_erased_list_cast_call(target, field, type_args, args, pos)
+            .or_else(|| self.lower_where_type(target, field, type_args, pos))
             .or_else(|| self.lower_stdlib_call(target, field, args, pos))
+    }
+
+    /// Whether the receiver's own class has the member `field`. It is then the
+    /// one a program means, whatever `dart:core` calls by that name (#892).
+    pub(super) fn declares_member(&self, target: &DartExpr, field: &str) -> bool {
+        self.receiver_declares(target, |class| {
+            let own = |member: &super::ast::DartFn| !member.is_static && member.name == field;
+            class.methods.iter().any(own) || class.fields.iter().any(|own| own.name == field)
+        })
     }
 
     /// Whether the receiver's class, or one it extends, satisfies `declares`.

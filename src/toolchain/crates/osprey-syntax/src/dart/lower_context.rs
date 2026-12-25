@@ -435,6 +435,11 @@ impl Lowerer<'_> {
             return Some(mapped);
         }
         if let DartExpr::Call { args, .. } = expression
+            && let Some(copy) = self.copied_collection_type(callee, type_args, args)
+        {
+            return Some(copy);
+        }
+        if let DartExpr::Call { args, .. } = expression
             && let Some(ret) = self.generic_call_return_type(callee, type_args, args)
         {
             return Some(ret);
@@ -562,6 +567,9 @@ impl Lowerer<'_> {
         if let Some(found) = looked_up_type(field, type_args, pos) {
             return Some(found);
         }
+        if self.declares_member(target, field) {
+            return self.declared_member_type(target, field);
+        }
         if let Some(DartType::Named { name, .. }) = self
             .expression_type_hint(target)
             .as_ref()
@@ -569,6 +577,9 @@ impl Lowerer<'_> {
             && let Some(ret) = super::numbers::number_method_type(name, field)
         {
             return Some(named_dart_type(ret, pos));
+        }
+        if let ("whereType", [element]) = (field, type_args) {
+            return Some(super::built::list_of(element.clone()));
         }
         if field == "split" {
             return Some(DartType::Named {
@@ -633,6 +644,12 @@ impl Lowerer<'_> {
         if let Some(ret) = core_method_return_type(&owner, field) {
             return Some(ret);
         }
+        self.declared_member_type(target, field)
+    }
+
+    /// What calling the member `field` of `target`'s own class answers.
+    fn declared_member_type(&self, target: &DartExpr, field: &str) -> Option<DartType> {
+        let owner = self.expression_type_hint(target)?;
         let project = self.project?;
         // Calling a function-typed field or getter yields what the function
         // returns, not the function (#732).
@@ -682,20 +699,22 @@ impl Lowerer<'_> {
         if self.is_local(owner) {
             return None;
         }
+        let named = || DartType::Named {
+            name: owner.to_owned(),
+            args: type_args.clone(),
+            pos: *pos,
+        };
         let Some((_, class)) = self.project?.classes.get(owner) else {
-            return super::core_errors::builds_core_error(owner, member)
-                .then(|| named_dart_type(owner, *pos));
+            let core = super::core_errors::builds_core_error(owner, member)
+                || (member.is_none() && super::core_refusals::is_known_class(owner));
+            return core.then(named);
         };
         let declared = member.is_none()
             || class
                 .constructors
                 .iter()
                 .any(|ctor| ctor.named.as_deref() == member);
-        (declared && class.type_params.len() == type_args.len()).then(|| DartType::Named {
-            name: owner.to_owned(),
-            args: type_args.clone(),
-            pos: *pos,
-        })
+        (declared && class.type_params.len() == type_args.len()).then(named)
     }
 
     pub(super) fn enum_has_member(&self, class: &str, member: &str) -> bool {
@@ -916,12 +935,12 @@ fn core_member_type(owner: &DartType, field: &str) -> Option<DartType> {
         }
     }
     match (name.as_str(), field) {
-        ("Uri", "scheme" | "host" | "path" | "query" | "fragment" | "origin")
-        | ("RegExpMatch", "input")
-        | ("StringBuffer", "content") => Some(named("String")),
-        ("Uri", "port")
-        | ("RegExpMatch", "start" | "end" | "groupCount")
-        | ("DateTime", "millisecondsSinceEpoch" | "microsecondsSinceEpoch") => Some(named("int")),
+        ("Uri", "scheme" | "host" | "path" | "query" | "fragment" | "origin") => {
+            Some(named("String"))
+        }
+        ("Uri", "port") | ("DateTime", "millisecondsSinceEpoch" | "microsecondsSinceEpoch") => {
+            Some(named("int"))
+        }
         ("Uri", "hasScheme" | "hasAuthority" | "hasEmptyPath" | "hasQuery" | "hasFragment") => {
             Some(named("bool"))
         }
@@ -1055,9 +1074,6 @@ fn core_method_return_type(owner: &DartType, method: &str) -> Option<DartType> {
             pos,
         }),
         ("Uri", "removeFragment" | "resolve" | "resolveUri" | "replace") => Some(named("Uri")),
-        ("RegExpMatch", "group" | "namedGroup") => {
-            Some(DartType::Nullable(Box::new(named("String"))))
-        }
         _ => None,
     }
 }

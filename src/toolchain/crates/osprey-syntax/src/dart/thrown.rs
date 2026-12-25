@@ -53,6 +53,15 @@ pub(super) fn is_stored(payload: Expr, mut stored: Vec<String>, unsaid: bool) ->
     super::lower_runtime_type::match_tag(class, stored, false)
 }
 
+/// Throws `error`, a name bound to an error of a core class.
+pub(super) fn raise_core_error(error: Expr) -> Expr {
+    let text = Expr::FieldAccess {
+        target: Box::new(error.clone()),
+        field: super::core_errors::SHOWN_AS.to_owned(),
+    };
+    raise_string(call("thrown", vec![error, Expr::Str(String::new()), text]))
+}
+
 /// The text of the object `payload` carries.
 pub(super) fn shown(payload: Expr) -> Expr {
     call("shown", vec![payload])

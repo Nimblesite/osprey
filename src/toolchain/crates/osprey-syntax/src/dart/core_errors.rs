@@ -17,7 +17,7 @@ use std::fmt::Write as _;
 const WRITTEN_TAG: &str = "dartTypeName";
 
 /// The field holding what `toString` answers.
-const SHOWN_AS: &str = "shownAs";
+pub(super) const SHOWN_AS: &str = "shownAs";
 
 /// The class above every `dart:core` error.
 const ERROR: &str = "Error";

@@ -21,6 +21,10 @@ mod constructor_values;
 mod constructor_writes;
 #[path = "dart_flavor/core_library.rs"]
 mod core_library;
+#[path = "dart_flavor/core_refusals.rs"]
+mod core_refusals;
+#[path = "dart_flavor/core_values.rs"]
+mod core_values;
 #[path = "dart_flavor/declarations.rs"]
 mod declarations;
 #[path = "dart_flavor/dropped_values.rs"]
@@ -63,12 +67,16 @@ mod named_collections;
 mod nullable_text;
 #[path = "dart_flavor/ordering.rs"]
 mod ordering;
+#[path = "dart_flavor/own_core_names.rs"]
+mod own_core_names;
 #[path = "dart_flavor/shadowed_locals.rs"]
 mod shadowed_locals;
 #[path = "dart_flavor/slot_headers.rs"]
 mod slot_headers;
 #[path = "dart_flavor/state.rs"]
 mod state;
+#[path = "dart_flavor/string_buffers.rs"]
+mod string_buffers;
 #[path = "dart_flavor/super_calls.rs"]
 mod super_calls;
 #[path = "dart_flavor/thrown.rs"]

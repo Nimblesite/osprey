@@ -19,9 +19,12 @@ mod collection_ops;
 mod collection_place;
 mod collection_sets;
 mod collection_writes;
+mod core_classes;
 mod core_errors;
 mod core_lib;
 mod core_methods;
+mod core_refusals;
+mod core_strings;
 mod ctor_bodies;
 mod ctor_initializers;
 mod dart_math;
@@ -154,8 +157,15 @@ pub(crate) fn parse_project(
     }
     let groups = library_parts::collect_parts(sources, &parsed_files, &mut pre_errors);
     let joined = join_parts(sources, &groups, &mut parsed_files, &mut pre_errors);
-    let all_libraries: Vec<_> = sources.iter().map(|(_, library)| *library).collect();
+    let mut all_libraries: Vec<_> = sources.iter().map(|(_, library)| *library).collect();
     reachability::prune(&mut parsed_files, &all_libraries);
+    let mut sources = sources.to_vec();
+    let has_core_classes = core_classes::add_core_classes(&mut parsed_files);
+    if has_core_classes {
+        pre_errors.push(Vec::new());
+        sources.push(("", None));
+        all_libraries.push(None);
+    }
     core_errors::errors_as_interfaces(&mut parsed_files);
     inherit_concrete::copy_inherited_members(&mut parsed_files);
     let (index, outputs) = lower_with_slots(&mut parsed_files, &all_libraries);
@@ -176,13 +186,16 @@ pub(crate) fn parse_project(
             }
         })
         .collect();
-    library_parts::remap_diagnostics(&groups, sources, &mut lowered);
-    let runners = mutable_store::install_store_handlers(&mut lowered, sources, &index);
+    library_parts::remap_diagnostics(&groups, &sources, &mut lowered);
+    let runners = mutable_store::install_store_handlers(&mut lowered, &sources, &index);
     // A closed function-field row needs a runtime effect to name: `![]`
     // would refuse a stored function that prints, and no row leaves a call
     // through the field untracked (#711, #763).
     if throws || field_rows::declares_closed_rows(&lowered) {
-        uncaught::install_throw_effect(&mut lowered, sources);
+        uncaught::install_throw_effect(&mut lowered, &sources);
+    }
+    if has_core_classes {
+        core_classes::fold_into_first(&mut lowered);
     }
     core_lib::install_core_lib(&mut lowered);
     field_rows::populate_batch_effects(&mut lowered, entry_namespace);

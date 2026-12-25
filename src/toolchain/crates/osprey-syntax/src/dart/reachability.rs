@@ -133,7 +133,7 @@ fn prunable_names(decl: &DartDecl, members: &BTreeMap<String, String>) -> Option
 }
 
 /// Every identifier-shaped string literal in the declaration's syntax tree.
-fn identifiers(decl: &DartDecl) -> Vec<String> {
+pub(super) fn identifiers(decl: &DartDecl) -> Vec<String> {
     let text = format!("{decl:?}");
     let mut words = Vec::new();
     let mut chars = text.chars();

@@ -41,6 +41,32 @@ fn differs(items: &[DartExpr]) -> bool {
 }
 
 impl Lowerer<'_> {
+    /// The type of `Set.of(items)` or `List.from(items)`, whose elements are of
+    /// the type given or the one `items` holds.
+    pub(super) fn copied_collection_type(
+        &self,
+        callee: &DartExpr,
+        type_args: &[DartType],
+        args: &[DartArg],
+    ) -> Option<DartType> {
+        let (DartExpr::Field { target, field }, [items]) = (callee, args) else {
+            return None;
+        };
+        let DartExpr::Ident(owner) = target.as_ref() else {
+            return None;
+        };
+        matches!(field.as_str(), "of" | "from" | "unmodifiable").then_some(())?;
+        let element = type_args.first().cloned().or_else(|| {
+            let ty = self.expression_type_hint(&items.value)?;
+            super::stdlib_methods::list_element_of(&ty).cloned()
+        })?;
+        match owner.as_str() {
+            "Set" => Some(set_of(Some(element), Position::default())),
+            "List" | "Iterable" => Some(list_of(element)),
+            _ => None,
+        }
+    }
+
     /// The set literal `{items}`, when `ty` says the literal is one.
     pub(super) fn lower_set_literal(
         &mut self,
