@@ -273,6 +273,7 @@ _test_ownership_proof: $(PROOF_BATCH_TARGETS)
 # Verify compiler ARC borrow/phi-join analysis and effect-row discharge in Lean.
 _test_compiler_proofs: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/compiler-passes.sh
+	bash scripts/proof/c-struct-layout.sh
 
 # [IR-LEAN] End-to-end LLVM IR -> MLIR -> @osprey/xdsl -> Lean -> Osprey proof kernel
 # verification of emitted ownership, Perceus ARC runtime, ARC codegen, checked

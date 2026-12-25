@@ -98,6 +98,10 @@ name = "ArcAnalysis"
 [[lean_lib]]
 name = "EffectRows"
 
+# [FFI-STRUCT-VALUE] The C layout of FFI records, replayed through the compiler.
+[[lean_lib]]
+name = "CStructLayout"
+
 # [PROOF-TICTACTOE] A tic-tac-toe strategy that never loses (Osprey proof films).
 [[lean_lib]]
 name = "TicTacToe"
