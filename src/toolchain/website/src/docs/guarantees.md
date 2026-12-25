@@ -58,7 +58,7 @@ flowchart LR
     F -. proves the checker .-> G
 ```
 
-**Guarantees and formal verification.** A guarantee gives you formal verification without writing a proof: you state the promise, the checker proves it, and the checker itself is [proved](#the-checker-is-proved-too). [Spec 0058](/spec/0058-contractsandverifiedcode/) extends guarantees to general conditions checked by the same kernel.
+**Guarantees and formal verification.** A guarantee gives you formal verification without writing a proof: you state the promise, the checker proves it, and the checker's interval arithmetic is [partly proved](#what-is-proved-about-the-checker). [Spec 0058](/spec/0058-contractsandverifiedcode/) extends guarantees to general conditions checked by the same kernel.
 
 ## Example 1: a range on a function
 
@@ -367,9 +367,9 @@ Runs are deterministic: the same seed gives the same inputs under GC and ARC. Th
 
 When a promise becomes a guarantee, the property test stays: it finds a wrong promise in milliseconds, before the checker spends any effort on it.
 
-## The checker is proved too
+## What is proved about the checker
 
-A guarantee checker that is wrong lets bad programs through. The interval arithmetic `bounded` uses (adding, subtracting and multiplying ranges, and refusing on overflow) is proved in Lean, and those proofs are replayed in Osprey's own proof kernel under GC, ARC and WebAssembly. The checker's **compiled code** is proved as well: the LLVM IR the compiler emits for those functions is translated to Lean and checked, the method described in [how proofs check code](/docs/proofs/how-proofs-check-code/). Five deliberate bugs planted in the checker's source must each be caught by a failing proof, or CI goes red.
+A guarantee checker that is wrong lets bad programs through. The interval arithmetic `bounded` uses (adding, subtracting and multiplying ranges, and refusing on overflow) is proved in Lean as a model, and those proofs are replayed in Osprey's own proof kernel under GC, ARC and WebAssembly. The checker's **compiled code** is checked against that model on chosen inputs: the LLVM IR the compiler emits for those functions is translated to Lean and run there, the method described in [how proofs check code](/docs/proofs/how-proofs-check-code/). Five deliberate bugs planted in the checker's source must each be caught by a failing proof, or CI goes red.
 
 What is not proved yet: that the emitted code matches the model for *every* 64-bit input. Today it is checked on chosen inputs and against those planted bugs.
 
