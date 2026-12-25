@@ -185,7 +185,7 @@ test ("LLM judge caches by content hashes, enforces budget cap, and decodes fenc
     uCode2 = makeTestUnit ("src/x.rs", "fx2", Types::Code, "fn fx2(s: &str) -> bool {\n    s.contains(\"needle2\")\n}")
     uTest = makeTestUnit ("tests/x.rs", "test_fx", Types::Test, "fn test_fx() { assert!(fx1(\"needle\")); }")
     n1 = Types::Neighbor(testId = uTest.id, testPath = uTest.path, testSymbol = uTest.symbol, testStartLine = 1, testEndLine = 1, cosine = 0.6, literalOverlap = 0.85, score = 0.65, sharedLiterals = ["needle"])
-    f1 = Types::Finding(code = uCode1, severity = Types::NeedsReviewSev, topScore = 0.65, topCosine = 0.6, topLiteralOverlap = 0.85, neighbors = [n1], verdict = Types::Unjudged, hypothesis = "h1", kernelStatus = "refuted", kernelWitness = "spoof", kernelFixtures = 1, detectedBy = "both")
+    f1 = Types::Finding(code = uCode1, severity = Types::NeedsReviewSev, topScore = 0.65, topCosine = 0.6, topLiteralOverlap = 0.85, neighbors = [n1], verdict = Types::Unjudged, hypothesis = "h1", evidence = "structural", evidenceDetail = "spoof", guardLiterals = 1, detectedBy = "both")
     f2 = f1(code = uCode2)
     store = Types::IndexStore(version = 1, model = "local-hash-v1", dims = 16, fileHashes = Map (), records = [Types::IndexRecord(unit = uTest, model = "local-hash-v1", dims = 16, vector = [], indexedAt = 0)], verdicts = Map (), salsa = Salsa::empty (), cachedFindings = Map ())
     baseCfg = Types::defaultConfig ()
@@ -458,9 +458,7 @@ test ("Lean ScoreMath::bandCode and shouldEarlyStop total ordering and early-sto
 
 test ("Lean ScoreMath UI clamping and @osprey/bounded static contract assertions", \() => Permutations::runUiAndBoundedPermutations ())
 
-test ("Osprey Proof Kernel mechanically refutes extracted guards via String/CFG/Hoare reflection and returns honest unverified on clean code", \() => Permutations::runProofKernelOverfitTests ())
-
-test ("Osprey Proof Kernel mechanically rejects forged witnesses, failing-test impls, and attacks on fixed code", \() => Permutations::runProofKernelAdversarialRejections ())
+test ("Structural evidence names the test-shaped guard, arity, surface or branch in the source and is empty for general code", \() => Permutations::runStructuralEvidenceTests ())
 
 test ("Polyglot 13-language classifier and real Osprey --ast-json AST extractor work cleanly", \() => Permutations::runPolyglotAstTests ())
 

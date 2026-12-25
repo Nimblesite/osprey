@@ -61,7 +61,7 @@ module Views
         styled = barStyle(frameName = "ow-header", frameFill = "surface", frameLeft = 18, frameRight = 18, frameGap = 8, frameAlign = "center", frameControlHeight = 28, frameControlPadding = 9, frameTextSize = 12)
         modeControls = [
         modeTab ("All Checks", "both", s.analysisMode),
-        modeTab ("Proof Only", "kernel", s.analysisMode),
+        modeTab ("Structure Only", "structure", s.analysisMode),
         modeTab ("Similarity Only", "embeddings", s.analysisMode)
         ]
         filters = match total == 0
@@ -229,16 +229,16 @@ module Views
         isHigh = f.severity == "Suspect" || f.severity == "Overfitted"
         railColor = Pick::either (isHigh, "danger", "caution")
         bgFill = Pick::either (isHigh, "dangerSurface", "cautionSurface")
-        proofTone = match f.kernelStatus == "refuted" && activeMode != "embeddings"
+        structureTone = match f.evidence == "structural" && activeMode != "embeddings"
             true => ui::Good
             false => ui::Secondary
-        simTone = match activeMode == "kernel"
+        simTone = match activeMode == "structure"
             true => ui::Secondary
             false => ui::Accent
         Ui::framed (plain(frameName = "ow-diagnosis", frameFill = bgFill, frameLine = "divider", frameLineEdge = "bottom"), Ui::framed (plain(frameName = "ow-diagnosis-rail", frameLine = railColor, frameLineEdge = "left", frameTop = 12, frameBottom = 12, frameLeft = 20, frameRight = 22, frameGap = 10), Ui::column [
         Ui::styled (Models::humanDiagnosis f, ui::Body, ui::Primary),
         Ui::split [
-        checkColumn ("PROOF CHECK", Models::humanProofDetail (f, activeMode), proofTone),
+        checkColumn ("IN THE SOURCE", Models::humanStructureDetail (f, activeMode), structureTone),
         checkColumn ("SIMILARITY", Models::humanSimilarityDetail (f, activeMode), simTone)
         ]
         ]))
@@ -363,7 +363,7 @@ module Views
         ],
         pickerLabel (w, "AI SECOND OPINION"),
         Ui::picker ("AI Second Opinion", [
-        Ui::choice ("off", "Off (Proof + Similarity only)"),
+        Ui::choice ("off", "Off (Structure + Similarity only)"),
         Ui::choice ("auto", "Auto (ask AI on borderline matches)"),
         Ui::choice ("always", "Always (ask AI on every match)")
         ], s.judgeMode, PickJudgeMode),

@@ -172,7 +172,7 @@ module LspViews
         bestDesc = match f.neighbors
             [n, ..._] => "${n.testPath}::${n.testSymbol}:${n.testStartLine} (score=${Report::round3 n.score}, shared=[${join (n.sharedLiterals, ", ")}])"
             [] => "none"
-        witnessLine = match isEmpty f.kernelWitness
+        sourceLine = match isEmpty f.evidenceDetail
             true => ""
-            false => "\n- Proof kernel counterexample: `${f.kernelWitness}`"
-        "Anti-overfit target: `${f.code.path}::${f.code.symbol}:${f.code.startLine}` (${Types::severityLabel f.severity})\n- Closest mirrored test: ${bestDesc}\n- Evidence: ${f.hypothesis}${witnessLine}\n- Next steps: add adversarial input permutations (empty, malformed, reordered, multi-item, boundary values) to expose shortcut behavior, commit failing tests, then implement the general specification."
+            false => "\n- In the source: ${f.evidenceDetail}"
+        "Anti-overfit target: `${f.code.path}::${f.code.symbol}:${f.code.startLine}` (${Types::severityLabel f.severity})\n- Closest mirrored test: ${bestDesc}\n- Evidence: ${f.hypothesis}${sourceLine}\n- Next steps: add adversarial input permutations (empty, malformed, reordered, multi-item, boundary values) to expose shortcut behavior, commit failing tests, then implement the general specification."

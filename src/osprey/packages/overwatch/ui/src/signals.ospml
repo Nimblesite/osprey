@@ -217,8 +217,8 @@ module Signals
         JsonInt f.startLine,
         JsonInt (Models::scorePermille f.topScore),
         JsonString f.detectedBy,
-        JsonString f.kernelStatus,
-        JsonString f.kernelWitness,
+        JsonString f.evidence,
+        JsonString f.evidenceDetail,
         JsonString f.verdictKind
         ]
 

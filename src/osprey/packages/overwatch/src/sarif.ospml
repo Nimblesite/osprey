@@ -62,14 +62,14 @@ module Sarif
         bestTest = match f.neighbors
             [n, ..._] => " Closest test: ${n.testPath}::${n.testSymbol}:${n.testStartLine}."
             [] => ""
-        witnessNote = match isEmpty f.kernelWitness
+        sourceNote = match isEmpty f.evidenceDetail
             true => ""
-            false => " Proof witness: ${f.kernelWitness}."
-        msg = escapeGhaData ("${plainReason f}.${witnessNote}${bestTest}")
+            false => " In the source: ${f.evidenceDetail}."
+        msg = escapeGhaData ("${plainReason f}.${sourceNote}${bestTest}")
         "::${level} file=${file},line=${line},endLine=${endLine},title=${title}::${msg}"
 
-    plainReason f = match f.kernelStatus == "refuted" && !isEmpty f.kernelWitness
-        true => "Function `${f.code.symbol}` passes narrow test inputs but breaks on unseen input `${f.kernelWitness}`"
+    plainReason f = match f.evidence == "structural" && !isEmpty f.evidenceDetail
+        true => "Function `${f.code.symbol}` branches on values its tests use"
         false => match contains (f.hypothesis, "placeholder stub")
             true => "Function `${f.code.symbol}` still contains an unimplemented placeholder stub"
             false => "Function `${f.code.symbol}` closely mirrors its unit test and may not handle general inputs"
@@ -92,12 +92,12 @@ module Sarif
             true => "PASS — No blocking placeholders left over"
             false => "FAIL — ${blocking} blocking placeholder finding(s) (ceiling: ${failOver}, gate: `${failOn}`)"
         head = "## Overwatch Overfitting Gate — ${statusBadge}\n\n"
-        meta = "| Metric | Value |\n| --- | --- |\n| Functions checked | ${s.codeUnits} code vs. ${s.testUnits} tests (test-only partition) |\n| Files scanned / AST re-parsed | ${s.filesScanned} scanned · ${s.filesReparsed} AST re-parsed (Salsa rev ${s.salsaRevision}, ${s.salsaMemoHits} memo hits, ${s.salsaEarlyCutoffs} early cutoffs) |\n| Engine | `${report.analysisMode}` (`${report.embeddingProvider}:${report.embeddingModel}` + 13-paradigm Proof Kernel) |\n| Findings / Blocking | ${listLength report.findings} total · ${blocking} blocking (`--fail-on ${failOn} --fail-over ${failOver}`) |\n\n"
+        meta = "| Metric | Value |\n| --- | --- |\n| Functions checked | ${s.codeUnits} code vs. ${s.testUnits} tests (test-only partition) |\n| Files scanned / AST re-parsed | ${s.filesScanned} scanned · ${s.filesReparsed} AST re-parsed (Salsa rev ${s.salsaRevision}, ${s.salsaMemoHits} memo hits, ${s.salsaEarlyCutoffs} early cutoffs) |\n| Engine | `${report.analysisMode}` (`${report.embeddingProvider}:${report.embeddingModel}`) |\n| Findings / Blocking | ${listLength report.findings} total · ${blocking} blocking (`--fail-on ${failOn} --fail-over ${failOver}`) |\n\n"
         body = match report.findings
             [] => "No placeholders or test-shaped shortcuts detected.\n"
             items =>
                 rows = mapList (items, formatSummaryRow)
-                "### Flagged Functions\n\n| Verdict | Location | Closest Test | Proof Check | Score |\n| --- | --- | --- | --- | ---: |\n" + join (rows, "\n") + "\n"
+                "### Flagged Functions\n\n| Verdict | Location | Closest Test | In the source | Score |\n| --- | --- | --- | --- | ---: |\n" + join (rows, "\n") + "\n"
         head + meta + body
 
     formatSummaryRow f =
@@ -106,12 +106,10 @@ module Sarif
         best = match f.neighbors
             [n, ..._] => "`${n.testPath}:${n.testStartLine}` (`${n.testSymbol}`)"
             [] => "-"
-        proofCell = match f.kernelStatus == "refuted" && !isEmpty f.kernelWitness
-            true => "Refuted (`${f.kernelWitness}`)"
-            false => match f.kernelStatus
-                "unverified" => "Unverified"
-                other => other
-        "| **${sev}** | ${loc} | ${best} | ${proofCell} | ${Report::round3 f.topScore} |"
+        sourceCell = match isEmpty f.evidenceDetail
+            true => f.evidence
+            false => f.evidenceDetail
+        "| **${sev}** | ${loc} | ${best} | ${sourceCell} | ${Report::round3 f.topScore} |"
 
     (** Render a valid SARIF 2.1.0 JSON document for GitHub Code Scanning. *)
     export renderSarif report =
@@ -127,7 +125,7 @@ module Sarif
         JsonMember "version" (JsonString "0.1.0"),
         JsonMember "rules" (JsonArray [
         sarifRule ("overwatch/overfitted", "Confirmed Overfitted Placeholder", "Production function confirmed overfitted to its test fixtures."),
-        sarifRule ("overwatch/suspect", "Likely Overfitted Placeholder", "Production function mirrors test fixtures or fails Proof Kernel generalization checks."),
+        sarifRule ("overwatch/suspect", "Likely Overfitted Placeholder", "Production function mirrors test fixtures or branches on the values its tests use."),
         sarifRule ("overwatch/needs-review", "Potential Test-Shaped Code", "Production function warrants review for narrow test-shaped logic.")
         ])
         ])

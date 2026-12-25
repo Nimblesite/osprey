@@ -194,9 +194,9 @@ module Index
         neighbors = neighs,
         verdict = decodeVerdict (jsonField node "verdict" ?: JsonNull),
         hypothesis = jsonText (jsonField node "hypothesis" ?: JsonNull) ?: "",
-        kernelStatus = jsonText (jsonField node "kernelStatus" ?: JsonNull) ?: "skipped",
-        kernelWitness = jsonText (jsonField node "kernelWitness" ?: JsonNull) ?: "",
-        kernelFixtures = jsonInt (jsonField node "kernelFixtures" ?: JsonNull) ?: 0,
+        evidence = jsonText (jsonField node "evidence" ?: JsonNull) ?: "skipped",
+        evidenceDetail = jsonText (jsonField node "evidenceDetail" ?: JsonNull) ?: "",
+        guardLiterals = jsonInt (jsonField node "guardLiterals" ?: JsonNull) ?: 0,
         detectedBy = jsonText (jsonField node "detectedBy" ?: JsonNull) ?: "both")
 
     decodeNeighbor node =

@@ -1,9 +1,9 @@
 // Structural AST/CFG overfitting analyzers extracted directly from source code
-// ([OVERWATCH-SCAN], [OVERWATCH-KERNEL-OVERFIT]).
+// ([OVERWATCH-SCAN], [OVERWATCH-STRUCTURE]).
 //
 // Unlike regex or blind line-window heuristics, every check here parses actual
 // brace/indentation block structure, wrapper-closure nesting, return shapes,
-// and arity bounds directly from `CodeUnit.source` so `KernelCheck` only builds
+// and arity bounds directly from `CodeUnit.source` so `Score` only builds
 // formal models (Kripke CFG, branch SAT CNF, Hoare AST, predicate terms) from
 // genuine code structure — zero hardcoded toy formulas or fabricated specs.
 

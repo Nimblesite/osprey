@@ -70,25 +70,25 @@ def assert_spec_invariants(report: dict) -> None:
 
 
 def test_formal_verification_gates() -> None:
-    print("==> [1/6] Running all 6 Real Formal Verification Gates + [OVERWATCH-OSPREY-ONLY] (Lean + 15 Z3 + 12 Kernel Meta + 4 Mutants + @osprey/bounded + audit)...")
+    print("==> [1/6] Running proofs/verify.sh ([OVERWATCH-OSPREY-ONLY], Lean, extracted Z3, @osprey/bounded)...")
     subprocess.run(["bash", str(VERIFY_SH)], cwd=str(REPO), check=True)
 
 
 def test_cli_permutations(cf6: Path, clean: Path) -> None:
     print("==> [2/6] Running CLI E2E Permutation Matrix...")
-    # 2a. Baseline vulnerable commit cf6cc4c3 + clean 109afa13 across ALL 3 check modes (`both`, `kernel`, `embeddings`)
+    # 2a. Baseline vulnerable commit cf6cc4c3 + clean 109afa13 across ALL 3 check modes (`both`, `structure`, `embeddings`)
     r1 = run_cli_scan(cf6)
     assert_spec_invariants(r1)
     syms = {f["code"]["symbol"] for f in r1["findings"]}
     assert syms == {"missing_plan", "reduce_lambda_inner", "is_construction"}, f"Unexpected findings: {syms}"
     for f in r1["findings"]:
         assert f["detectedBy"] == "both"
-        assert f["kernelStatus"] == "refuted"
-        assert "Counterexample by evaluation (not a kernel theorem)" in f["hypothesis"], f"Missing Proof Kernel refutation on {f['code']['symbol']}: {f['hypothesis']}"
-        assert "[prolog:" in f["hypothesis"], f"Missing Prolog trace on {f['code']['symbol']}: {f['hypothesis']}"
+        assert f["evidence"] == "structural"
+        assert f["evidenceDetail"], f"No structural evidence on {f['code']['symbol']}"
+        assert f"in the source: {f['evidenceDetail']}" in f["hypothesis"], f"Evidence missing from hypothesis on {f['code']['symbol']}: {f['hypothesis']}"
 
     for mode, want_det, want_kstatus in [
-        ("kernel", "kernel", "refuted"),
+        ("structure", "structure", "structural"),
         ("embeddings", "embeddings", "skipped"),
     ]:
         rm = run_cli_scan(cf6, "--mode", mode)
@@ -96,7 +96,7 @@ def test_cli_permutations(cf6: Path, clean: Path) -> None:
         assert rm["analysisMode"] == mode
         assert {f["code"]["symbol"] for f in rm["findings"]} == {"missing_plan", "reduce_lambda_inner", "is_construction"}
         for f in rm["findings"]:
-            assert f["detectedBy"] == want_det and f["kernelStatus"] == want_kstatus
+            assert f["detectedBy"] == want_det and f["evidence"] == want_kstatus
         rcm = run_cli_scan(clean, "--mode", mode)
         assert len(rcm["findings"]) == 0, f"False positives on 109afa13 under --mode {mode}: {rcm['findings']}"
 
@@ -453,7 +453,7 @@ def test_cli_permutations(cf6: Path, clean: Path) -> None:
         ):
             assert not any(clean_sym in s for s in hit_syms), f"False positive on clean control '{clean_sym}': {hit_syms}"
         for f in re_hit["findings"]:
-            assert "Counterexample by evaluation (not a kernel theorem)" in f["hypothesis"]
+            assert f["evidence"] == "structural" and f"in the source: {f['evidenceDetail']}" in f["hypothesis"]
 
         # Edit ALL 14 placeholder files to principled general fixes (>= minLines=4) -> incremental update clears ALL findings to 0!
         (base / "src" / "check.rs").write_text("pub fn validate(s: &str) -> bool {\n    let trimmed = s.trim();\n    !trimmed.is_empty()\n}\n")
@@ -485,7 +485,7 @@ def test_cli_permutations(cf6: Path, clean: Path) -> None:
         ))
         assert_spec_invariants(re_evict)
         assert re_evict["stats"]["evicted"] >= 1
-    print("PASS: CLI E2E Permutation Matrix — ALL 12 Deslop languages + Java + Proof Kernel + incremental updates green!")
+    print("PASS: CLI E2E Permutation Matrix — ALL 12 Deslop languages + Java + incremental updates green!")
 
 
 def test_mcp_e2e(cf6: Path, clean: Path) -> None:
@@ -518,7 +518,7 @@ def test_mcp_e2e(cf6: Path, clean: Path) -> None:
         rep_cf6 = json.loads(text_cf6)
         assert_spec_invariants(rep_cf6)
         assert {f["code"]["symbol"] for f in rep_cf6["findings"]} == {"missing_plan", "reduce_lambda_inner", "is_construction"}
-        assert "Counterexample by evaluation (not a kernel theorem)" in text_cf6
+        assert all(f["evidence"] == "structural" and f["evidenceDetail"] for f in rep_cf6["findings"])
 
         # Scan clean 109afa13 via MCP
         clean_res = rpc({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "overwatch_scan", "arguments": {"path": str(clean)}}})
@@ -539,7 +539,7 @@ def test_mcp_e2e(cf6: Path, clean: Path) -> None:
         assert {f["code"]["symbol"] for f in json.loads(only_res["result"]["content"][0]["text"])["findings"]} == {"missing_plan"}
         hi_res = rpc({"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "overwatch_scan", "arguments": {"path": str(cf6), "mode": "embeddings", "highThreshold": 0.99, "reviewThreshold": 0.99}}})
         assert len(json.loads(hi_res["result"]["content"][0]["text"])["findings"]) == 0
-        kern_res = rpc({"jsonrpc": "2.0", "id": 90, "method": "tools/call", "params": {"name": "overwatch_scan", "arguments": {"path": str(cf6), "mode": "kernel", "highThreshold": 0.99, "reviewThreshold": 0.99}}})
+        kern_res = rpc({"jsonrpc": "2.0", "id": 90, "method": "tools/call", "params": {"name": "overwatch_scan", "arguments": {"path": str(cf6), "mode": "structure", "highThreshold": 0.99, "reviewThreshold": 0.99}}})
         assert {f["code"]["symbol"] for f in json.loads(kern_res["result"]["content"][0]["text"])["findings"]} == {"missing_plan", "reduce_lambda_inner", "is_construction"}
         rl = rpc({"jsonrpc": "2.0", "id": 10, "method": "resources/list", "params": {}})
         assert any(r["uri"] == "overwatch://status" for r in rl["result"]["resources"])
@@ -672,21 +672,21 @@ def test_vsix_wasm_permutations(cf6: Path, clean: Path) -> None:
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.goto(f"http://127.0.0.1:{info['port']}/", wait_until="domcontentloaded")
             page.get_by_text("missing_plan").first.wait_for(timeout=15000)
-            page.get_by_text("PROOF CHECK").first.wait_for(timeout=10000)
+            page.get_by_text("IN THE SOURCE").first.wait_for(timeout=10000)
             page.get_by_text("SIMILARITY").first.wait_for(timeout=10000)
 
             assert page.locator("#osprey-diagnostics").is_hidden()
             assert page.locator(".osp-symbol-unknown").count() == 0
             assert page.locator(".osp-frame-ow-code-body .osp-rich-text span[style*='--osp-brand-syn']").count() >= 10
 
-            # Permute ALL 3 findings selection & verify live syntax-highlighted snippets + plain-English proof witnesses on EACH
-            for sym, expected_witness in [
-                ("reduce_lambda_inner", "else:lower"),
-                ("is_construction", "_PrivateTap"),
-                ("missing_plan", "spoofed_trailing"),
+            # Permute ALL 3 findings selection & verify live syntax-highlighted snippets + plain-words source evidence on EACH
+            for sym, expected_evidence in [
+                ("reduce_lambda_inner", "without `with_unscoped`"),
+                ("is_construction", "decides by surface shape"),
+                ("missing_plan", "searches its input for test literal(s)"),
             ]:
                 page.get_by_text(sym).first.click()
-                page.get_by_text(expected_witness).first.wait_for(timeout=10000)
+                page.get_by_text(expected_evidence).first.wait_for(timeout=10000)
                 body_low = page.locator("body").inner_text().lower()
                 assert "vector cosine" not in body_low and "asymmetric unguarded branch" not in body_low
                 assert page.locator("#osprey-diagnostics").is_hidden()
@@ -697,13 +697,13 @@ def test_vsix_wasm_permutations(cf6: Path, clean: Path) -> None:
             page.locator("button", has_text="Dismiss").first.click()
             page.locator("button", has_text="Dismiss").wait_for(state="hidden", timeout=8000)
 
-            # Live check-mode switching (Proof Only -> Similarity Only -> All Checks)
-            page.locator("button", has_text="Proof Only").first.click()
-            page.get_by_text("Skipped (Proof Only mode)").first.wait_for(timeout=10000)
+            # Live check-mode switching (Structure Only -> Similarity Only -> All Checks)
+            page.locator("button", has_text="Structure Only").first.click()
+            page.get_by_text("Skipped (Structure Only mode)").first.wait_for(timeout=10000)
             page.locator("button", has_text="Similarity Only").first.click()
             page.get_by_text("Skipped (Similarity Only mode)").first.wait_for(timeout=10000)
             page.locator("button", has_text="All Checks").first.click()
-            page.get_by_text("Proof + Similarity").first.wait_for(timeout=10000)
+            page.get_by_text("Structure + Similarity").first.wait_for(timeout=10000)
 
             # Verify ZERO Rescan button & Live Watching indicator active
             assert page.locator("button", has_text="Rescan").count() == 0, "Manual Rescan button must not exist!"
@@ -775,13 +775,13 @@ def test_desktop_permutations(cf6: Path, clean: Path) -> None:
                 {"wait": "● Live · Watching"},
                 {"gone": "Rescan"},
                 {"wait": "missing_plan"},
-                {"wait": "PROOF CHECK"},
-                {"invoke": "Proof Only"},
-                {"wait": "Skipped (Proof Only mode)"},
+                {"wait": "IN THE SOURCE"},
+                {"invoke": "Structure Only"},
+                {"wait": "Skipped (Structure Only mode)"},
                 {"invoke": "Similarity Only"},
                 {"wait": "Skipped (Similarity Only mode)"},
                 {"invoke": "All Checks"},
-                {"wait": "Proof + Similarity"},
+                {"wait": "Structure + Similarity"},
                 {"invoke": "Likely (1)"},
                 {"wait": "1 shown"},
                 {"invoke": "Check (2)"},

@@ -136,9 +136,11 @@ module AdversarialCases
                 expect (listContains (syms, "countItems"), false)
                 expect (listContains (syms, "countColumns"), false)
                 expect (anyContains (syms, "countChars"), false)
-                // Every flagged placeholder MUST carry a live Osprey Proof Kernel refutation!
+                // Every finding says what in the source ties the function to its tests.
                 forEachList (rep.findings, \f =>
-                    expect (contains (f.hypothesis, "Counterexample by evaluation (not a kernel theorem)"), true))
+                    expect (f.evidence, "structural")
+                    expect (isEmpty f.evidenceDetail, false)
+                    expect (contains (f.hypothesis, "in the source: ${f.evidenceDetail}"), true))
         cleanupTempDir ws
 
     // --- Test 26: Vector geometry, L2 norm, hash stability & provider selection matrix ---
@@ -322,7 +324,7 @@ module AdversarialCases
         expect (contains (rNoSym.reply, "missing required argument"), true)
         rHi = Mcp::dispatchLine (s0, "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"overwatch_scan\",\"arguments\":{\"mode\":\"embeddings\",\"highThreshold\":0.99,\"reviewThreshold\":0.99}}}")
         expect (contains (rHi.reply, "\\\"findings\\\":[]"), true)
-        rKern = Mcp::dispatchLine (rHi.session, "{\"jsonrpc\":\"2.0\",\"id\":44,\"method\":\"tools/call\",\"params\":{\"name\":\"overwatch_scan\",\"arguments\":{\"mode\":\"kernel\",\"highThreshold\":0.99,\"reviewThreshold\":0.99}}}")
+        rKern = Mcp::dispatchLine (rHi.session, "{\"jsonrpc\":\"2.0\",\"id\":44,\"method\":\"tools/call\",\"params\":{\"name\":\"overwatch_scan\",\"arguments\":{\"mode\":\"structure\",\"highThreshold\":0.99,\"reviewThreshold\":0.99}}}")
         expect (contains (rKern.reply, "PROTO_SECRET_77"), true)
         rResList = Mcp::dispatchLine (rHi.session, "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"resources/list\"}")
         expect (contains (rResList.reply, "overwatch://status"), true)
@@ -411,8 +413,8 @@ module AdversarialCases
                 expect (r4.stats.filesReparsed, 1)
                 expect (r4.stats.salsaMemoHits >= 1, true)
                 expect (listLength r4.findings, 0)
-        // 5. Mode switch both -> kernel: 0 files re-parsed (AST & embed 100% GREEN!)
-        match Engine::runScan (ws, cfg(analysisMode = "kernel"), "")
+        // 5. Mode switch both -> structure: 0 files re-parsed (AST & embed 100% GREEN!)
+        match Engine::runScan (ws, cfg(analysisMode = "structure"), "")
             Error msg => expect (msg, "ok")
             Success r5 =>
                 expect (r5.stats.filesReparsed, 0)
@@ -431,7 +433,7 @@ module AdversarialCases
     sampleFinding (sym, cHash, tHash, sev, sc) =
         u = Types::CodeUnit(id = "src/${sym}.rs::${sym}@1", path = "src/${sym}.rs", symbol = sym, kind = Types::Code, language = "rust", contentHash = cHash, startLine = 1, endLine = 6, source = "fn ${sym}() {}", literals = [])
         n = Types::Neighbor(testId = "tests/${sym}_test.rs::test_${sym}@1", testPath = "tests/${sym}_test.rs", testSymbol = "test_${sym}", testStartLine = 1, testEndLine = 4, cosine = sc, literalOverlap = 0.0, score = sc, sharedLiterals = [])
-        Types::Finding(code = u, severity = sev, topScore = sc, topCosine = sc, topLiteralOverlap = 0.0, neighbors = [n], verdict = Types::Unjudged, hypothesis = "test finding ${sym} ${tHash}", kernelStatus = "refuted", kernelWitness = "spoof", kernelFixtures = 1, detectedBy = "both")
+        Types::Finding(code = u, severity = sev, topScore = sc, topCosine = sc, topLiteralOverlap = 0.0, neighbors = [n], verdict = Types::Unjudged, hypothesis = "test finding ${sym} ${tHash}", evidence = "structural", evidenceDetail = "spoof", guardLiterals = 1, detectedBy = "both")
 
     makeReport fs =
         Types::ScanReport(root = "/tmp/r", analysisMode = "both", embeddingProvider = "local", embeddingModel = "local-hash-v1", stats = Types::emptyStats (), findings = fs, freshJudgeCalls = 0, cachedJudgeCalls = 0)

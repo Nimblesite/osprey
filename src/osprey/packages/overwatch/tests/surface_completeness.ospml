@@ -21,11 +21,11 @@ module SurfaceCompleteness
     export runConfigAndCodeGlobsMatrix () =
         nonce = random () ?: 0
         cfgPath = "${tempDir ()}/ow-full-cfg-${nonce}.toml"
-        tomlText = "# Full Overwatch config\n[embedding]\nprovider = \"local\"\nmodel = \"local-hash-v1\"\ndims = 512\n\n[scan]\nmode = \"kernel\"\ntop_k = 7\nhigh_threshold = 0.61\nreview_threshold = 0.44\nliteral_weight = 0.30\nmin_lines = 5\n\n[judge]\nmode = \"off\"\nprovider = \"ollama\"\nmodel = \"llama3.2\"\nmax_pairs_per_run = 25\n\n[classify]\ntest_globs = [\n  \"**/specs/**\",\n  \"**/*_spec.*\"\n]\ncode_globs = [\"tests/prod_*.rs\"]\nignore_globs = [\".git/**\", \"vendor/**\"]\n\n[mcp]\ndefault_judge = \"auto\"\nmax_findings = 12\n\n[lsp]\ntrigger = \"on_change\"\ndebounce_ms = 900\nauto_judge = true\ncode_lens = false\n"
+        tomlText = "# Full Overwatch config\n[embedding]\nprovider = \"local\"\nmodel = \"local-hash-v1\"\ndims = 512\n\n[scan]\nmode = \"structure\"\ntop_k = 7\nhigh_threshold = 0.61\nreview_threshold = 0.44\nliteral_weight = 0.30\nmin_lines = 5\n\n[judge]\nmode = \"off\"\nprovider = \"ollama\"\nmodel = \"llama3.2\"\nmax_pairs_per_run = 25\n\n[classify]\ntest_globs = [\n  \"**/specs/**\",\n  \"**/*_spec.*\"\n]\ncode_globs = [\"tests/prod_*.rs\"]\nignore_globs = [\".git/**\", \"vendor/**\"]\n\n[mcp]\ndefault_judge = \"auto\"\nmax_findings = 12\n\n[lsp]\ntrigger = \"on_change\"\ndebounce_ms = 900\nauto_judge = true\ncode_lens = false\n"
         _ = writeFile (cfgPath, tomlText) ?: 0
         loaded = Config::loadConfig (tempDir (), cfgPath) ?: Types::defaultConfig ()
         expect (loaded.embeddingDims, 512)
-        expect (loaded.analysisMode, "kernel")
+        expect (loaded.analysisMode, "structure")
         expect (loaded.topK, 7)
         expect (loaded.minLines, 5)
         expect (loaded.judgeProvider, "ollama")

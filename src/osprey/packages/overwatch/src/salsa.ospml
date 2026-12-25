@@ -177,7 +177,7 @@ module Salsa
             [] => false
             [bh, ...bt] => ah == bh && sameStringElems (at, bt)
 
-    // --- Demand-driven Salsa per-file scoring & Proof-Kernel memoization ---
+    // --- Demand-driven Salsa per-file scoring memoization ---
 
     (** Result of running Salsa red-green demand-driven scoring across all active Code files. *)
     export type ScoreRunOut =
@@ -195,8 +195,8 @@ module Salsa
 
     (** Execute `q:score:<codePath>` via Salsa red-green verification:
         - Green files (`q:embed:<p>`, `q:test_index`, `in:scan_cfg` all unchanged) return
-          their memoized findings with 0 cosine and 0 Proof-Kernel work!
-        - Only dirty files run `Score::scanForPaths` + `KernelCheck::auditWithAst`. *)
+          their memoized findings with no cosine or structure work!
+        - Only dirty files run `Score::scanForPaths`. *)
     export planAndRunScores (db0 : SalsaDb, prevCached, records, cfg, onlyGlob) =
         db1 = setInput (db0, "in:scan_cfg", hashScanConfig cfg)
         testStep = commitDerived (db1, "q:test_index", hashTestRecords records, [])
@@ -253,7 +253,7 @@ module Salsa
         ScoreCommitAcc(scDb = st.nextDb, scCached = mapSet (acc.scCached, path, pathFindings), scCutoffs = satAdd (acc.scCutoffs, bump))
 
     hashFindings (findings : List<Types::Finding>) =
-        sigs = mapList (findings, \f => "${f.code.id}|${Types::severityLabel f.severity}|${f.detectedBy}|${f.kernelWitness}")
+        sigs = mapList (findings, \f => "${f.code.id}|${Types::severityLabel f.severity}|${f.detectedBy}|${f.evidenceDetail}")
         Hash::contentHash (join (sigs, "\n"))
 
     uniquePaths (records : List<Types::IndexRecord>) =

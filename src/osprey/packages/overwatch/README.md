@@ -2,9 +2,9 @@
 
 **Overwatch answers one question: are there placeholders left over in your code?**
 
-It finds code shaped around its tests instead of the real problem — across the languages your repo uses ([`src/classify.ospml`](src/classify.ospml)), from your editor, desktop app, CLI, MCP server, or CI — and checks every finding with Osprey's proof kernel ([messaging brief](../../../../docs/messaging/overwatch.md), [spec](../../../../docs/specs/tooling/Overwatch.md), `[OVERWATCH]`).
+It finds code shaped around its tests instead of the real problem — across the languages your repo uses ([`src/classify.ospml`](src/classify.ospml)), from your editor, desktop app, CLI, MCP server, or CI, and says what in each function's source ties it to its tests ([messaging brief](../../../../docs/messaging/overwatch.md), [spec](../../../../docs/specs/tooling/Overwatch.md), `[OVERWATCH]`).
 
-Overwatch reads real ASTs where available (`osprey --ast-json`, Python stdlib `ast`, polyglot AST JSON, with built-in fallback), tags every unit strictly as `Code` or `Test`, updates its vector store incrementally with your chosen embedding model, compares `Code` functions strictly against `Test`-only neighbors, checks counterexamples inside the Osprey Proof Kernel, and ships **CLI**, **MCP**, **LSP**, **VS Code VSIX (Osprey Native WASM)**, and **Native Desktop (macOS Swift / Windows WinUI 3 / Linux native)** from one shared Osprey codebase.
+Overwatch reads real ASTs where available (`osprey --ast-json`, Python stdlib `ast`, polyglot AST JSON, with built-in fallback), tags every unit strictly as `Code` or `Test`, updates its vector store incrementally with your chosen embedding model, compares `Code` functions strictly against `Test`-only neighbors, reads each function's source for guards on its tests' values, and ships **CLI**, **MCP**, **LSP**, **VS Code VSIX (Osprey Native WASM)**, and **Native Desktop (macOS Swift / Windows WinUI 3 / Linux native)** from one shared Osprey codebase.
 
 ## Usage
 
@@ -51,11 +51,11 @@ bash src/osprey/packages/overwatch/proofs/verify.sh
 
 Proved, about the scoring arithmetic only:
 
-1. **Lean 4.25.0 (`proofs/verify_code_linked.py`, `make _test_kernel_proofs`)**: `src/score_math.lean` is the source `osprey` compiles into `ScoreMath`. `CodeLinkedProofs.lean` proves the two integer clamps stay in range. Six mutations of the sources each break a proof, and Lean and the compiled binary agree bit for bit on sample inputs. Early stop and the incremental index are tested, not proved.
-2. **Z3 (`proofs/overwatch_invariants.smt2`)**: 15 properties of the score formulas over the reals (ranges, monotonicity, band order), not over binary64.
-3. **`@osprey/bounded` (`src/verified_bounds.ospml`)** contracts and the `osprey verify audit` ledger (`proofs/trusted.json`).
+1. **Lean 4.25.0 (`proofs/verify_code_linked.py`, `make _test_kernel_proofs`)**: `src/score_math.lean` is the source `osprey` compiles into `ScoreMath`. `CodeLinkedProofs.lean` proves the two integer clamps stay in range. Three mutations of the sources each break a proof, and Lean and the compiled binary agree bit for bit on sample inputs. Early stop and the incremental index are tested, not proved.
+2. **Z3 (`proofs/verify_code_linked.py`)**: four properties of the score formulas, over the reals and not over binary64, on formulas extracted from `src/score_math.lean`.
+3. **`@osprey/bounded` (`src/verified_bounds.ospml`)** contracts.
 
-Not proved: that a finding is real overfitting, or that real overfitting is found. Detection is a heuristic (literal overlap between a function and its tests, plus AST patterns) and is measured by the corpus tests, not by a theorem. The "counterexample" attached to a finding is computed by evaluation on a small model built from the literals in the guard (`src/kernel_check.ospml`); it is not a proof-kernel theorem about your code.
+Not proved: that a finding is real overfitting, or that real overfitting is found. Detection is a heuristic (literal overlap between a function and its tests, plus AST patterns) and is measured by the corpus tests, not by a theorem. Overwatch does not run your code, so a finding names what it saw in the source and never claims an input that breaks it.
 
 ## Desktop & VS Code VSIX
 

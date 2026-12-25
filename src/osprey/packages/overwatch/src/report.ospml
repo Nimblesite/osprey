@@ -68,9 +68,9 @@ module Report
         JsonObject [
         JsonMember "severity" (JsonString (Types::severityLabel f.severity)),
         JsonMember "detectedBy" (JsonString f.detectedBy),
-        JsonMember "kernelStatus" (JsonString f.kernelStatus),
-        JsonMember "kernelWitness" (JsonString f.kernelWitness),
-        JsonMember "kernelFixtures" (JsonInt f.kernelFixtures),
+        JsonMember "evidence" (JsonString f.evidence),
+        JsonMember "evidenceDetail" (JsonString f.evidenceDetail),
+        JsonMember "guardLiterals" (JsonInt f.guardLiterals),
         JsonMember "code" (JsonObject [
         JsonMember "id" (JsonString f.code.id),
         JsonMember "path" (JsonString f.code.path),

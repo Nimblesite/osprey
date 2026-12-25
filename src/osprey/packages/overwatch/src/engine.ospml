@@ -270,7 +270,7 @@ module Engine
                                 true => 1
                                 false => 0
                             // SALSA EARLY CUTOFF: if normalized AST output hash did not change (e.g. comment/whitespace edit),
-                            // skip embedding AND keep q:embed green so downstream scoring & Proof Kernel stay 100% green!
+                            // skip embedding AND keep q:embed green so downstream scoring stays 100% green!
                             match astStep.earlyCutoff && Salsa::isGreen (astStep.nextDb, embedKey, [astKey, "in:embed_model"])
                                 true =>
                                     embGreen = Salsa::markVerified (astStep.nextDb, embedKey)
@@ -388,9 +388,9 @@ module Engine
                                 neighbors = neighbors,
                                 verdict = Types::Unjudged,
                                 hypothesis = "",
-                                kernelStatus = "unverified",
-                                kernelWitness = "",
-                                kernelFixtures = 0,
+                                evidence = "none",
+                                evidenceDetail = "",
+                                guardLiterals = 0,
                                 detectedBy = "embeddings")
                                 judged = Judge::evaluate ([synthetic], store, cfg)
                                 _ = match judged.freshCalls > 0

@@ -36,9 +36,9 @@ function makeFinding(id, filePath, symbol, severity, score) {
     topLiteralOverlap: 0.85,
     hypothesis: "loose literal guard",
     detectedBy: "both",
-    kernelStatus: "refuted",
-    kernelWitness: "x",
-    kernelFixtures: 1,
+    evidence: "structural",
+    evidenceDetail: "x",
+    guardLiterals: 1,
     verdict: { kind: "unjudged" },
     neighbors: [
       {

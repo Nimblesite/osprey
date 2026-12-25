@@ -30,7 +30,7 @@ checked() {
   echo "ok $name"
 }
 
-for file in "$MATH/interval_math.lean" "$MATH/sat_math.lean" "$MATH/cubical_math.lean" "$MATH/kernel_rules.lean" "$SCORE" \
+for file in "$MATH/kernel_rules.lean" "$SCORE" \
   "$PROOFS/CodeLinkedProofs.lean"; do
   checked "$file"
 done

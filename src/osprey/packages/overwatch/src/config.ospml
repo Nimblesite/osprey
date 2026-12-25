@@ -34,7 +34,7 @@ module Config
     (** Validate enum and numeric invariants on an effective `Types::Config`. *)
     export validateConfig (c : Types::Config) =
         match !isValidAnalysisMode c.analysisMode
-            true => Error(message = "invalid analysis mode `${c.analysisMode}` (expected both | kernel | embeddings)")
+            true => Error(message = "invalid analysis mode `${c.analysisMode}` (expected both | structure | embeddings)")
             false => match !isValidProvider c.embeddingProvider
                 true => Error(message = "invalid embedding provider `${c.embeddingProvider}` (expected local | ollama | openai-compat | gemini)")
                 false => match !isValidJudgeMode c.judgeMode
@@ -49,7 +49,7 @@ module Config
                                     true => Error(message = "invalid min_lines `${c.minLines}` (must be >= 1)")
                                     false => Success(value = c)
 
-    isValidAnalysisMode m = m == "both" || m == "kernel" || m == "embeddings"
+    isValidAnalysisMode m = m == "both" || m == "structure" || m == "embeddings"
     isValidProvider p = p == "local" || p == "ollama" || p == "openai-compat" || p == "gemini"
     isValidJudgeMode m = m == "off" || m == "auto" || m == "always"
     isValidLspTrigger t = t == "on_save" || t == "on_change"

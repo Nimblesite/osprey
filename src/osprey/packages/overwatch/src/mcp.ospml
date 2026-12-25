@@ -79,7 +79,7 @@ module Mcp
         toolDef ("overwatch_scan", "Scan Code functions against Test-only nearest neighbors and report overfitting candidates.", [
         propStr ("path", "Optional workspace root override."),
         propStr ("only", "Optional path glob filter for Code files."),
-        propStr ("mode", "Optional check mode: both | kernel | embeddings."),
+        propStr ("mode", "Optional check mode: both | structure | embeddings."),
         propStr ("provider", "Optional embedding provider: local | ollama | openai-compat | gemini."),
         propStr ("model", "Optional embedding model ID or provider:model shorthand."),
         propStr ("embeddingUrl", "Optional custom embedding API base URL."),

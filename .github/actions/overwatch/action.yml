@@ -18,7 +18,7 @@ inputs:
     required: false
     default: "0"
   mode:
-    description: "Unified engine mode: both | kernel | embeddings"
+    description: "Unified engine mode: both | structure | embeddings"
     required: false
     default: "both"
   diff-only:
