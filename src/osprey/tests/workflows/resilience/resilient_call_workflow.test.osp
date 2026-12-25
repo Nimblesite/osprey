@@ -1,7 +1,6 @@
 /// [EFFECTS-WORKFLOW] Worked resilient-call workflow verified with a controlled
-/// clock, controlled transport, and timed workers against every invariant in
-/// `WorkflowProofs.lean` ([RESILIENCE-RETRY], [RESILIENCE-BREAKER],
-/// [RESILIENCE-ALGORITHM], [BLOCK-USE], [ERR-DEADLINE]).
+/// clock, controlled transport, and timed workers ([RESILIENCE-RETRY],
+/// [RESILIENCE-BREAKER], [RESILIENCE-ALGORITHM], [BLOCK-USE], [ERR-DEADLINE]).
 
 type Health = Healthy | Unavailable | Cancelled
 type Decision = Retryable | Terminal | Rejected
@@ -367,7 +366,7 @@ fn cancelWithAbandon(ticket, admitFirst, reason) = {
     "unreachable"
 }
 
-fn breakerProofTransitionsTest() = {
+fn breakerTransitionsTest() = {
     use <- withClock(0)
     use <- breaker(stdPolicy)
     handle Transport { request _rem => Error { message: 599 } }
@@ -418,7 +417,7 @@ fn breakerProofTransitionsTest() = {
     let maxInt = 9223372036854775807
     let exhaustedGen = breakerFrom(Open { gen: maxInt, until: 0 }, 0, stdPolicy, fn() => showRemote(resilientCall()))
     let exhaustedTicket = breakerFrom(Closed { gen: 0, failures: 0 }, maxInt, stdPolicy, fn() => showRemote(resilientCall()))
-    checkAll("breaker transitions match WorkflowProofs.lean", [
+    checkAll("breaker transitions follow the spec", [
         openPair == "fail:500|fail:500",
         snapOpen == "open:1:1000",
         refusedWhileOpen == "open",
@@ -486,5 +485,5 @@ fn timedWorkersAndControlPolicyTest() = {
 
 test("withCleanup runs once across normal, arithmetic fault, and unrelated abort", cleanupOrderTest)
 test("controlled clock verifies retries, backoff equality, deadline equality, and 400 health", retryAndBudgetTest)
-test("breaker state transitions satisfy all WorkflowProofs.lean invariants", breakerProofTransitionsTest)
+test("breaker state transitions follow the spec", breakerTransitionsTest)
 test("timed workers drain before resource cleanup and map DeadlineExceeded to TimedOut", timedWorkersAndControlPolicyTest)

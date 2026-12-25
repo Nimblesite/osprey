@@ -1,6 +1,5 @@
 (** [EFFECTS-WORKFLOW] ML twin of `resilient_call_workflow.test.osp`, sharing its
-    golden and verifying every invariant in `WorkflowProofs.lean` with a controlled
-    clock, controlled transport, and timed workers ([RESILIENCE-RETRY],
+    golden, with a controlled clock, controlled transport, and timed workers ([RESILIENCE-RETRY],
     [RESILIENCE-BREAKER], [RESILIENCE-ALGORITHM], [BLOCK-USE], [ERR-DEADLINE]). *)
 
 type Health = Healthy | Unavailable | Cancelled
@@ -345,7 +344,7 @@ cancelWithAbandon (ticket, admitFirst, reason) =
     perform Cancel.cancel reason
     "unreachable"
 
-breakerProofTransitionsTest () =
+breakerTransitionsTest () =
     use <- withClock 0
     use <- breaker stdPolicy
     handle Transport
@@ -401,7 +400,7 @@ breakerProofTransitionsTest () =
     maxInt = 9223372036854775807
     exhaustedGen = breakerFrom (Open (gen = maxInt, until = 0), 0, stdPolicy, \() => showRemote (resilientCall ()))
     exhaustedTicket = breakerFrom (Closed (gen = 0, failures = 0), maxInt, stdPolicy, \() => showRemote (resilientCall ()))
-    checkAll ("breaker transitions match WorkflowProofs.lean", [
+    checkAll ("breaker transitions follow the spec", [
         openPair == "fail:500|fail:500",
         snapOpen == "open:1:1000",
         refusedWhileOpen == "open",
@@ -463,5 +462,5 @@ timedWorkersAndControlPolicyTest () =
 
 test "withCleanup runs once across normal, arithmetic fault, and unrelated abort" cleanupOrderTest
 test "controlled clock verifies retries, backoff equality, deadline equality, and 400 health" retryAndBudgetTest
-test "breaker state transitions satisfy all WorkflowProofs.lean invariants" breakerProofTransitionsTest
+test "breaker state transitions follow the spec" breakerTransitionsTest
 test "timed workers drain before resource cleanup and map DeadlineExceeded to TimedOut" timedWorkersAndControlPolicyTest

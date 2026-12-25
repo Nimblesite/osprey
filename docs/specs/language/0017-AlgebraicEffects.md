@@ -21,7 +21,7 @@ prototype can execute.
 
 ## Worked example: bounded retries [EFFECT-WORKFLOW-RESILIENCE]
 
-Resilient calls combine the first four rows in a budgeted HTTP workflow (model-proved in [`WorkflowProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/WorkflowProofs.lean) and [`MultiDeferredAndUseProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/MultiDeferredAndUseProofs.lean)).
+Resilient calls combine the first four rows in a budgeted HTTP workflow.
 
 `[RESILIENCE-RETRY]` One monotonic budget starts before breaker admission. Only retryable failures grant permission to replay the request. A request rejection can confirm reachability even when the call fails. Every request gets the remaining budget, and the adapter bounds DNS, connect, TLS, reads, writes and cleanup by it before any hard-timeout claim ([ERR-DEADLINE](0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline)).
 
@@ -309,8 +309,7 @@ generic field is judged at its instance, so `Holder<Knot>` with
 `hold: fn(X) -> int ![]` takes a `Knot`. `type Coil = { u: fn(Coil) -> int ![] }`
 with `fn unroll(f) = f.u(f)` hands the stored function itself, so a call through
 such a field carries `div`, and so does a call through `Kit<Coil>` or a
-`Maker<Coil>` that returns one; `Kit<int>` stays total
-([`Positivity.lean`](../../../src/toolchain/benchmarks/proof/error-model/Positivity.lean)).
+`Maker<Coil>` that returns one; `Kit<int>` stays total.
 
 ```osprey
 effect Alarm { ring: fn() -> int }
@@ -379,8 +378,8 @@ the return clause runs first.
 and unhandled control operations. A compile error names any unhandled control
 operation. Cleanup can handle arithmetic faults locally with `try`. A handler
 arm also excludes `div`; the resumed body's `div` belongs to the handler
-expression. See [`finallyAdmissible`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean)
-and `finally_rule_matches_the_kernel_model`.
+expression. Checked by
+`finally_admits_only_value_operations`.
 
 Nested finalizers execute inner to outer. A compile-time handler discharges its
 cleanup into the program as `let answer = body; cleanup; answer`.
@@ -524,7 +523,7 @@ Source validation evidence, mutation authority and replay-relevant operation and
 
 ## Multiplicity — [MULTI-AXIS]
 
-`[MULTI-DEFERRED]` **Multishot is a non-goal.** Remove the `many` and `replayable` modifiers in every flavor. Both diagnostics name the operation. One suggests `control` in place of `control many`, and the other says to remove `replayable`. Bare `control` is valid and means `once`. See the [modifier model](../../../src/toolchain/benchmarks/proof/error-model/MultiDeferredAndUseProofs.lean) and `modifier_error_matches_the_kernel_model`. The rules below about `many`, reusable continuations and replay describe a possible future design. Do not implement, extend or test that design. Only `abort` and `once` are in force.
+`[MULTI-DEFERRED]` **Multishot is a non-goal.** Remove the `many` and `replayable` modifiers in every flavor. Both diagnostics name the operation. One suggests `control` in place of `control many`, and the other says to remove `replayable`. Bare `control` is valid and means `once`. `modifier_error_is_specified_for_every_declaration` checks every combination. The rules below about `many`, reusable continuations and replay describe a possible future design. Do not implement, extend or test that design. Only `abort` and `once` are in force.
 
 `[MULTI-AXIS]` A control operation declares how often its captured continuation may be resumed: `abort` means zero, `once` means at most one, and `many` permits repeated use. Multiplicity is an upper bound, not a promise to resume. In particular, `once` is affine, not linear.
 
@@ -536,7 +535,7 @@ A value arm returns the operation result and implicitly continues on normal retu
 
 `[MULTI-DECL]` The [operation grammar](#effect-declarations) permits multiplicity only on control operations, which default to `once`. A value operation's normal return supplies one answer. In the deferred design, `replayable` on a value or control operation would permit replay of that operation by an enclosing continuation.
 
-`[MULTI-DECL-ABORT-RESULT]` A `control abort` operation accepts any payload type and requires a [`never` result](0004-TypeSystem.md#the-never-type--type-never-bottom). Any other result is a compile error naming the operation and its declared result type. The call has no returning edge. For example, `effect Refuse { control abort refuse: fn(string) -> int }` is rejected. See the [`declError` kernel model](../../../src/toolchain/benchmarks/proof/error-model/MultiDeferredAndUseProofs.lean) and `abort_result_rule_matches_the_kernel_model`.
+`[MULTI-DECL-ABORT-RESULT]` A `control abort` operation accepts any payload type and requires a [`never` result](0004-TypeSystem.md#the-never-type--type-never-bottom). Any other result is a compile error naming the operation and its declared result type. The call has no returning edge. For example, `effect Refuse { control abort refuse: fn(string) -> int }` is rejected. `abort_result_rule_covers_every_modifier_and_result` checks it.
 
 ## Handler obligations — [MULTI-HANDLE]
 
@@ -636,7 +635,7 @@ fn amounts() = {
 }
 ```
 
-The [archived examples](../../../src/toolchain/benchmarks/proof/error-model/probes/probe_many_accepted.osp) document the possible multishot design. Their [outcome and trace proofs](../../../src/toolchain/benchmarks/proof/error-model/LossyCounterProofs.lean) and the [Draft 7 models](../../../src/toolchain/benchmarks/proof/error-model/ErrorModelKernelProofs.lean) preserve the examples as evidence.
+The [archived examples](../../../src/toolchain/benchmarks/proof/error-model/probes/probe_many_accepted.osp) document the possible multishot design.
 
 ## Replayability — [MULTI-REPLAY]
 
@@ -652,7 +651,7 @@ The [archived examples](../../../src/toolchain/benchmarks/proof/error-model/prob
 
 ## Cost model — [MULTI-COST]
 
-`[MULTI-COST]` Static interpretation eliminates handler dispatch; value interpretation needs no captured continuation; abort needs only non-local transfer and exact-once cleanup (no continuation capture, portable to every target under [ERR-MODEL-SEVEN](../../plans/safety/error-model.md): a never-resumed continuation computes what direct early exit does ([`abort_needs_no_continuation`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean))); once needs a second-class affine continuation; many needs reusable branch state. CPS, persistent frames and safe stack segments are permitted implementation choices for `once`. A future `many` continuation would need a representation every target runs, with no machine-stack copying. One-shot limits uses of a captured continuation, not the number of runtime switches. No representation implies a universal performance advantage.
+`[MULTI-COST]` Static interpretation eliminates handler dispatch; value interpretation needs no captured continuation; abort needs only non-local transfer and exact-once cleanup (no continuation capture, portable to every target under [ERR-MODEL-SEVEN](../../plans/safety/error-model.md): a never-resumed continuation computes what direct early exit does); once needs a second-class affine continuation; many needs reusable branch state. CPS, persistent frames and safe stack segments are permitted implementation choices for `once`. A future `many` continuation would need a representation every target runs, with no machine-stack copying. One-shot limits uses of a captured continuation, not the number of runtime switches. No representation implies a universal performance advantage.
 
 `[MULTI-COST-ABORT]` Dropping a continuation runs the finalizers of abandoned regions in nesting order and releases every owned operand. The rule applies to early exit, cancellation and abort. A successful resume transfers ownership appropriately; it must not make finalizers run twice. [EFFECTS-FINALIZATION] owns lifetime and ordering; [CANCEL-FINALLY](0036-StructuredConcurrency.md#finalizers--cancel-finally) owns cancellation shielding.
 
@@ -698,12 +697,12 @@ The reference implementation is the interval discipline `bounded` (`src/osprey/p
 
 ## Error-model gap resolutions — [ERR-MODEL-GAPS]
 
-Six rules closed the gaps in the signed error model. Each is proved in [`GapResolutionProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/GapResolutionProofs.lean) or the proof file named beside it, and code and tests cite these IDs.
+Six rules closed the gaps in the signed error model. Code and tests cite these IDs.
 
 | ID | Rule |
 | --- | --- |
-| `[ERR-MODEL-GAPS-PATTERN]` | Where a `match` arm names a `Result` constructor, an arm that covers a reachable failure without naming it is the `implicit-failure` warning. The same holds for the named cases of a closed union inside an `Error` payload. A wildcard-only match leaves the requirement inactive ([ERR-MATCH](0007-PatternMatching.md#handling-a-failure--err-match), [`FailurePatternProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/FailurePatternProofs.lean)). |
-| `[ERR-MODEL-GAPS-FINALLY]` | `try { body } finally { cleanup }` (Default) and the indented `try` / `finally` blocks (ML) desugar to the sealed `Arith` handler with its `finally` clause ([`TryFinallyProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/TryFinallyProofs.lean)). |
+| `[ERR-MODEL-GAPS-PATTERN]` | Where a `match` arm names a `Result` constructor, an arm that covers a reachable failure without naming it is the `implicit-failure` warning. The same holds for the named cases of a closed union inside an `Error` payload. A wildcard-only match leaves the requirement inactive ([ERR-MATCH](0007-PatternMatching.md#handling-a-failure--err-match)). |
+| `[ERR-MODEL-GAPS-FINALLY]` | `try { body } finally { cleanup }` (Default) and the indented `try` / `finally` blocks (ML) desugar to the sealed `Arith` handler with its `finally` clause. |
 | `[ERR-MODEL-GAPS-EXTERN]` | Default and ML `extern … ![]` and Python `@extern` with `@requires()` declare termination. Omitting the row propagates `div` through callers. |
 | `[ERR-MODEL-GAPS-CLOCK]` | A timed spawn evaluates its budget once in the caller, stores a saturated monotonic cutoff and returns `Result<T, DeadlineExceeded>` through ordinary `await`. |
 | `[ERR-MODEL-GAPS-DAEMON]` | Only the optional `main(daemon: DaemonToken)` receives the opaque token for `spawnDaemon(token) e`, and its `await` answers `T`. No token can be made outside `main`. |

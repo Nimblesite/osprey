@@ -497,8 +497,8 @@ theorem admissible_finalizer_is_total (e : RowEntry) :
 /-! ## 9. No control operation crosses `spawn` — [ERR-FIBER]. `validate_handler_arms`
     (`src/toolchain/crates/osprey-types/src/effect_rows/validate_handlers.rs`)
     rejects a `spawn` body whose row still needs an `abort` or `once`
-    operation; `div` belongs to the deadline ([ERR-DEADLINE]). The Rust test
-    `boundary_rules_match_the_kernel_model` enumerates this table. -/
+    operation; `div` belongs to the deadline ([ERR-DEADLINE]). This table is
+    written by hand: nothing holds the compiler to it. -/
 
 def spawnAdmissible : RowEntry → Bool
   | .pureVal | .divOp => true

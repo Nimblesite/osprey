@@ -32,7 +32,7 @@ operating system to its status width; any other `main` and a program without a
 `main` exit `0`. A failed test outranks `main`'s status ([TESTING-EXIT]).
 
 `try` turns a sealed `Arith` abort into a `Result`; `?:` supplies an explicit
-fallback ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked); proved across all five flavors in [`TrySurfaceProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/TrySurfaceProofs.lean) and [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean)).
+fallback ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)).
 
 Raw foreign declarations may expose a C integer status as ABI data. Safe
 Osprey-facing APIs MUST translate a failing status into `Result` or a typed

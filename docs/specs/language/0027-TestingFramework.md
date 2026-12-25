@@ -106,7 +106,7 @@ and compare byte for byte, so records, unions, lists and `Result`s compare
 whole, at any depth. The diagnostic shows exactly the two rendered values:
 `# expect failed: expected Error({ kind: DivideByZero }), got Error({ kind: Overflow })`. A
 `Result` operand renders as `Success(<value>)` or `Error(<error>)`
-([ERR-RESULT-FORMAT](0004-TypeSystem.md#formatting--err-result-format)), each payload at its own type. Rendering is injective, so two `Result`s render alike only when they are equal, and a bare `T` renders as its `Success` ([`render_injective`, `expect_bare_is_success`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)).
+([ERR-RESULT-FORMAT](0004-TypeSystem.md#formatting--err-result-format)), each payload at its own type. Rendering is injective, so two `Result`s render alike only when they are equal, and a bare `T` renders as its `Success`.
 
 A compared operand must be printable
 ([TYPE-CONSTRAINTS](0004-TypeSystem.md#built-in-constraints--type-constraints)).

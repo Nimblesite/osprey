@@ -748,7 +748,7 @@ jobs:
       matrix:
         include:
           - part: Lean speed gate
-          - part: error-model, fiber and compiler proofs
+          - part: error model and struct layout
           - part: emitted IR (ARC)
             gates: _test_gate_arc-ir-lean
           - part: emitted IR (trie list rules)
@@ -875,22 +875,20 @@ jobs:
         if: ${{ matrix.part == 'Lean speed gate' }}
         run: make -j3 _test_proof_ci
 
-      - name: Verify the error-model proofs and mutants in every kernel
-        if: ${{ matrix.part == 'error-model, fiber and compiler proofs' }}
+      # [PROOF-GUARD] A corpus for the kernels. Its theorems are about hand-written
+      # models, so a pass here says nothing about the compiler.
+      - name: Every kernel accepts the error-model theorems and refuses their mutants
+        if: ${{ matrix.part == 'error model and struct layout' }}
         run: make _check_error_model_proofs
-
-      - name: Verify the fiber lifetime and deadlock proofs
-        if: ${{ matrix.part == 'error-model, fiber and compiler proofs' }}
-        run: make _check_fiber_proofs
 
       # Every error-model probe behaves as its [PROBE-EXPECT] line says on GC,
       # ARC, ownership and wasm32 (144 checks, under a minute).
       - name: Error-model probes on every backend
-        if: ${{ matrix.part == 'error-model, fiber and compiler proofs' }}
+        if: ${{ matrix.part == 'error model and struct layout' }}
         run: make _check_error_model_probes
 
       - name: Verify the C struct layout the compiler replays
-        if: ${{ matrix.part == 'error-model, fiber and compiler proofs' }}
+        if: ${{ matrix.part == 'error model and struct layout' }}
         run: make _test_compiler_proofs
 
       - name: Verify emitted LLVM IR via ir_lean (ownership, ARC, safety, bounds, fiber)

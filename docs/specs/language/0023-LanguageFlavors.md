@@ -134,7 +134,7 @@ specified in [Currying Canonicalisation](#currying-canonicalisation).
 | effect | braced operations | layout operations | `Stmt::Effect` |
 | lexical handler | `handle E { ... }` for the rest of a block | layout `handle E` for the rest of a block | `Expr::Handler` |
 | callable handler | `handler E { ... }`, applied with `h(work)` | layout `handler E`, applied with `h work` | shared handler-value lowering |
-| checked arithmetic | `try e` | `try e` | desugars to sealed `Arith` handler ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked); [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `all_five_flavors_lower_try_identically`) |
+| checked arithmetic | `try e` | `try e` | desugars to sealed `Arith` handler ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)) |
 | fiber operations | `spawn`, `await`, `yield`, `send`, `recv` | same keywords with ML application | shared expression nodes |
 
 Positional union payloads use numeric internal field names that source cannot

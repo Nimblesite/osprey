@@ -10,7 +10,7 @@ const ARITH_TRACE_GLOBAL: &str = "@__osprey_last_arith_site";
 
 /// Record the current source site in `@__osprey_last_arith_site` on the cold
 /// fault path when debug or `--arith-trace` is active [ARITH-EFFECT-OPS].
-/// Leaves `ArithFault = { kind }` unchanged (`arith_trace_preserves_fault_equality`).
+/// Leaves `ArithFault = { kind }` unchanged, so equal faults stay equal.
 pub(crate) fn record_arith_trace_site(cg: &mut Codegen, operation: &str) {
     let Some(file) = cg.abort_mod.arith_trace_file.clone() else {
         return;

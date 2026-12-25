@@ -4,11 +4,11 @@
 //! self-call, a strict subterm that a `match` took apart from that parameter.
 //! Structural descent on finite data is well founded, so such recursion ends
 //! (Abel and Altenkirch, "A predicative analysis of structural recursion",
-//! JFP 12(1), 2002; Koka infers `div` the same way, Leijen, MSFP 2014). A
-//! per-call choice of parameter loops (`per_call_parameter_choice_loops` in
-//! `GapResolutionProofs.lean`). Mutual recursion, self-references inside a
-//! handler or `select` and any other self-reference stay `div`. A second
-//! check accepts strictly guarded integer steps toward a fixed bound ([`super::bounded`]).
+//! JFP 12(1), 2002; Koka infers `div` the same way, Leijen, MSFP 2014). Choosing
+//! the parameter per call would accept a loop. Mutual recursion, self-references
+//! inside a handler or `select` and any other self-reference stay `div`. A second
+//! check accepts strictly guarded integer steps toward a fixed bound
+//! ([`super::bounded`]).
 use super::bounded::{self, Bound, Guard};
 use super::{recursion::Callees, solver::curried_body, BTreeSet, Expr, Index, Instances, Stmt};
 use crate::numeric::Numeric;

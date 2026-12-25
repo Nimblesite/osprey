@@ -16,7 +16,7 @@ flowchart LR
 
 `GpuBuffer<T>` is an opaque, immutable, densely-packed array — the device-transferable representation of a sequence. It is distinct from `List<T>`: a list is a persistent structure optimized for sharing; a buffer is contiguous unboxed storage laid out the way accelerator memcpy and coalesced access require. Buffers are values like any other — they obey the same ownership analysis and memory backends as every heap value ([0018](../compiler/0018-MemoryManagement.md)), and a buffer's copy on the device ([GPU-BUFFER-RESIDENT]) is released when the buffer is.
 
-Buffer allocation returns `Result<GpuBuffer<T>, string>`: a negative length, a length whose byte count would overflow, and a failed data allocation each return `Error` naming the reason — never an empty buffer, a partial result, an out-of-bounds write, or a trap ([FAILURE-EXPLICIT](../language/0004-TypeSystem.md#resultt-e--err-result); proved in [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `gpu_alloc_refusal_never_fabricates_empty`). Combinator loops bound their trip counts by allocated lengths and every store is bounds-checked.
+Buffer allocation returns `Result<GpuBuffer<T>, string>`: a negative length, a length whose byte count would overflow, and a failed data allocation each return `Error` naming the reason — never an empty buffer, a partial result, an out-of-bounds write, or a trap ([FAILURE-EXPLICIT](../language/0004-TypeSystem.md#resultt-e--err-result)). Combinator loops bound their trip counts by allocated lengths and every store is bounds-checked.
 
 ### Element restriction — [GPU-BUFFER-ELEM]
 
@@ -106,13 +106,13 @@ wte : Result<GpuBuffer<float32>, string> = gpuLoadTensor ("model.safetensors", "
 
 ## Kernels
 
-A kernel is an ordinary function or lambda over device scalars. Under [ERR-MODEL-SEVEN](../../plans/safety/error-model.md), the five combinators below handle the kernel's `Arith` row on host and device ([ARITH-DEVICE-RECOVERY](../language/0037-ArithmeticEffects.md#gpu-kernels--arith-device-recovery); proved in [`GpuTryProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/GpuTryProofs.lean), [`ErrorModelKernelProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/ErrorModelKernelProofs.lean), [`Draft7AdversarialProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/Draft7AdversarialProofs.lean), and [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `gpu_kernel_admits_only_safe_ops`).
+A kernel is an ordinary function or lambda over device scalars. Under [ERR-MODEL-SEVEN](../../plans/safety/error-model.md), the five combinators below handle the kernel's `Arith` row on host and device ([ARITH-DEVICE-RECOVERY](../language/0037-ArithmeticEffects.md#gpu-kernels--arith-device-recovery)).
 
 ### Kernel failures — [GPU-KERNEL-FAILURE]
 
 The five combinators handle their kernel's `Arith` row and return `Result<_, ArithFault> ! GpuBackend`. On both host and device, an arithmetic fault escaping the kernel becomes `Error { message: ArithFault { kind } }` for the lowest failing index ([ARITH-DEVICE-RECOVERY](../language/0037-ArithmeticEffects.md#gpu-kernels--arith-device-recovery)).
 
-Backend failures — forced-backend decline, initialization, compilation, allocation, dispatch and readback failure — abort through `effect GpuBackend { control abort fail: fn(GpuBackendFault) -> never }` carrying the calling operation and its backend diagnostic, with no silent host retry under a selected device. The selecting handler returns `Result<R, GpuBackendFault>` for a body returning `R`. `GpuBackend.fail` crosses `try` untouched, runs pending `finally` cleanup, and obeys `[ERR-FIBER]` and the ordinary effect-boundary checks. Proved in [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) (`gpu_arith_fault_ne_declined_launch`) and [`GapResolutionProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/GapResolutionProofs.lean) (`gpu_arith_fault_stays_bare_result`, `outer_try_yields_success_of_arith_failure`, `backend_abort_crosses_try_untouched`, `backend_abort_runs_cleanup_and_reaches_selector`, `forced_device_decline_never_retries_host`, `gpu_oom_never_fabricates_empty_or_arith`).
+Backend failures — forced-backend decline, initialization, compilation, allocation, dispatch and readback failure — abort through `effect GpuBackend { control abort fail: fn(GpuBackendFault) -> never }` carrying the calling operation and its backend diagnostic, with no silent host retry under a selected device. The selecting handler returns `Result<R, GpuBackendFault>` for a body returning `R`. `GpuBackend.fail` crosses `try` untouched, runs pending `finally` cleanup, and obeys `[ERR-FIBER]` and the ordinary effect-boundary checks.
 
 ### `gpuMap` — [GPU-MAP]
 
@@ -409,7 +409,7 @@ Verified on 2026-11-04, Apple M4 Max / Metal: both GPT-2 syntax flavors compute 
 
 #### Faults — [GPU-DEVICE-FAULT]
 
-A kernel fault becomes the combinator's `Error` on every backend ([ARITH-DEVICE-RECOVERY](../language/0037-ArithmeticEffects.md#gpu-kernels--arith-device-recovery); proved in [`GpuTryProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/GpuTryProofs.lean), [`ErrorModelKernelProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/ErrorModelKernelProofs.lean), and [`Draft7AdversarialProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/Draft7AdversarialProofs.lean)). Today's runtime instead aborts after a device fault (`gpu_device_lib.metal`); that is a bug the [error-model plan](../../plans/safety/error-model.md) fixes.
+A kernel fault becomes the combinator's `Error` on every backend ([ARITH-DEVICE-RECOVERY](../language/0037-ArithmeticEffects.md#gpu-kernels--arith-device-recovery)). Today's runtime instead aborts after a device fault (`gpu_device_lib.metal`); that is a bug the [error-model plan](../../plans/safety/error-model.md) fixes.
 
 `gpuIota`, `toGpu`, `gpuLoad` and `gpuLoadTensor` build their buffers on the host; from the first launch that reads one, the buffer is resident on the device ([GPU-BUFFER-RESIDENT]). The kernel-to-kernel fusion the host backend also lacks remains roadmap work in [the targets plan](../../plans/targets/compile-targets-and-code-generation.md). Backend selection must satisfy [GPU-BACKEND-PORTABILITY]; the Metal and OpenCL adapters are the two that exist, and SPIR-V and WebGPU adapters implement the same dispatch contract over the same dialect.
 

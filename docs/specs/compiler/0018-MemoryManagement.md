@@ -676,8 +676,7 @@ refused"; the rest are the contract the remaining phases build.
   crosses a channel still moves. Rust's channels have the same shape: the
   endpoints are counted, the messages are moved. The sharer count is the
   holder count of [CONCURRENCY-FIBER-LIFETIME](../language/0011-LightweightFibersAndConcurrency.md#fiber-lifetime-concurrency-fiber-lifetime),
-  proved with Osprey's proof kernel (`share_is_acquire`, `free_is_release`,
-  `free_last_iff`). `osp_ownership_share` on any other block is a compiler
+  which `memory_ownership_tests` checks for up to seven sharers. `osp_ownership_share` on any other block is a compiler
   fault: the block is kept to exit and the exit report counts it.
 - **Closures and effects [MEM-OWNERSHIP-STATIC-CLOSURES].** A closure that
   outlives the scope it is written in owns the managed values it captures, so
@@ -701,10 +700,10 @@ refused"; the rest are the contract the remaining phases build.
   `perform` lends its arguments to the handler until it resumes, and the
   resumed value moves to the performer. The [target error model](../../plans/safety/error-model.md)
   requires exact-once `finally` and ownership release when a continuation is
-  abandoned ([`Draft7AdversarialProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/Draft7AdversarialProofs.lean)). Multishot is deferred ([MULTI-DEFERRED](../language/0017-AlgebraicEffects.md#multiplicity--multi-axis)); if it
+  abandoned. Multishot is deferred ([MULTI-DEFERRED](../language/0017-AlgebraicEffects.md#multiplicity--multi-axis)); if it
   returns, `ownership` must still reject `control many`, because resuming twice would duplicate owned values
   ([Tang 2024](https://www.research.ed.ac.uk/files/407801113/Soundly_Handling_TANG_DOA07112023_VOR_CC_BY.pdf);
-  van Rooij & Krebbers, POPL 2025; [`ErrorModelKernelProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/ErrorModelKernelProofs.lean)).
+  van Rooij & Krebbers, POPL 2025).
 - **Host libraries [MEM-OWNERSHIP-STATIC-HOSTS].** A managed result returned
   over the C ABI belongs to the host, which hands it back through the
   exported release function exactly once. Arguments a host passes are lent

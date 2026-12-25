@@ -2,9 +2,7 @@
 //! terminates when one fixed integer parameter steps by one toward a bound
 //! that is a literal or a parameter passed unchanged, inside the arm of a
 //! strict guard (`p < b` for `p + 1`, `p > b` for `p - 1`). The distance to the
-//! bound shrinks on every call (`strict_bounded_ascent_terminates`,
-//! `signed_bounded_ascent_terminates`, `signed_bounded_descent_terminates` in
-//! `src/toolchain/benchmarks/proof/error-model/RecursionDescentProofs.lean`). Equality-only guards, moving bounds and floats
+//! bound shrinks on every call. Equality-only guards, moving bounds and floats
 //! stay `div`.
 use super::Expr;
 use osprey_ast::{MatchArm, Pattern};
@@ -124,8 +122,7 @@ fn bound(
 /// Whether `argument` is the guarded parameter stepped by one in `direction`:
 /// `p + 1`, `1 + p`, `wrapAdd`/`satAdd` of `p` and 1 in either order up, and `p - 1`,
 /// `wrapSub(p, 1)` or `satSub(p, 1)` down. Below a strict bound the step fits
-/// the width (`signed_step_fits_width`), so wrapping and saturating agree with
-/// `p + 1`.
+/// the width, so wrapping and saturating agree with `p + 1`.
 pub(super) fn steps(
     argument: &Expr,
     guard: &Guard,

@@ -49,6 +49,11 @@ export_and_replay() {
   LEAN_PATH="$out/emitted:$lean_path" "$exporter" EmittedFiberLifetime -- "EmittedFiberLifetime.$name" > "$out/emitted/$name.ndjson"
   replay "$name.ndjson" "EmittedFiberLifetime.$name" "$axioms" "$out/emitted"
 }
+fiber_theorems=()
+for name in acquire_one release_one run_valid freed_iff freed_is_final spawn_then_both_release channel_then_handle_release; do
+  fiber_theorems+=("FiberLifetime.$name=none")
+done
+spawn export_and_replay_batch "$out/emitted" FiberLifetime FiberLifetime "${fiber_theorems[@]}"
 for name in hold hold_raw release_raw split_release release_last release_more release_null release_last_is_step hold_is_step; do spawn export_and_replay "$name" "none"; done
 spawn export_and_replay release_more_is_step "propext"
 await_all

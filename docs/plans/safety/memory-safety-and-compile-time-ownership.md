@@ -54,7 +54,7 @@ Contracts: [MEM-OWNERSHIP-STATIC](../../specs/compiler/0018-MemoryManagement.md#
 - [ ] Extend [MEM-HEAP-CEILING] to Windows and WebAssembly. Replace runtime exits for a full heap, refused builtin allocation and stack exhaustion with typed failure paths ([MEM-REFUSED-STOP]). Start with the existing heap, sort and recursion refusal fixtures.
 - [ ] Identify and fix the remaining runaway-suite inputs; the two historical output names identify no current program and `safetensors/tests` does not reproduce the growth. Check: the implicated suites pass under the cap in GC and ARC with their peaks recorded; an unidentified cache key is not a fix.
 - [ ] Complete [RUN-PARENT-DEATH]: add the Windows parent watch (`src/toolchain/compiler/runtime/run_parent_watch.h` covers Apple and Linux only), and export each runner's own process id from `run_test_corpus.sh` and the Rust test runners so that killing any supported runner terminates its `osprey` children and compiled programs.
-- [ ] Derive the fiber/channel holder-count proof from compiled runtime code through [IR-LEAN] and [IR-LEAN-ATOMIC]: finish `scripts/proof/fiber-ir-lean.sh` kernel replay on GC, ARC and wasm with all three mutants (`src/toolchain/benchmarks/proof/tools/EmittedFiberLifetime.lean`, proving `held_hold` and `held_release`, is the starting point), then add a commented make target and CI wiring.
+- [ ] Prove the callers of `held_hold` and `held_release` ([CONCURRENCY-FIBER-LIFETIME]): only a holder acts, `spawn` starts with two holders and a channel with one, and the dead-handle list hands over each hold once. The two functions themselves are proved on their compiled code by `scripts/proof/fiber-ir-lean.sh`.
 
 ## Symbolic bug hunting
 
