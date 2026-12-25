@@ -1,8 +1,8 @@
 namespace bounded
 
 (** Branch narrowing for `Match` (which every Osprey flavor lowers `if`/`else`
-    and `match` into). What a comparison tells a name is proved sound in Lean
-    (`BoundedNarrowing.lean`: `refine_sound`, `negated_holds`, `flipped_holds`). *)
+    and `match` into). `tests/rules.ospml` holds what a comparison tells a name
+    to the numbers that satisfy it. *)
 module Narrow
     (** Scope inside one `Match` arm: narrow the scrutinee from the arm pattern
         and prior boolean arms first, then drop every name the pattern binds so

@@ -65,14 +65,6 @@ name = "RecursorCases"
 [[lean_lib]]
 name = "SameSyntax"
 
-# Hand-written models that error-model/ServerDeadline.lean and its probe import. No runtime code is
-# held to them, so they go with that folder ([PROOF-GUARD]).
-[[lean_lib]]
-name = "FiberDeadline"
-
-[[lean_lib]]
-name = "FiberDeadlineService"
-
 # [IR-LEAN] The ownership ledger and the LLVM subset semantics built on it.
 [[lean_lib]]
 name = "OwnershipLedger"
@@ -80,18 +72,7 @@ name = "OwnershipLedger"
 [[lean_lib]]
 name = "LlvmSubset"
 
-# [FFI-STRUCT-VALUE] The C layout of FFI records, replayed through the compiler.
-[[lean_lib]]
-name = "CStructLayout"
-
 # [PROOF-TICTACTOE] A tic-tac-toe strategy that never loses (Osprey proof films).
 [[lean_lib]]
 name = "TicTacToe"
-
-# [VERIFY-KERNEL-ONLY] Soundness of @osprey/bounded's interval and narrowing rules.
-[[lean_lib]]
-name = "BoundedIntervals"
-
-[[lean_lib]]
-name = "BoundedNarrowing"
 

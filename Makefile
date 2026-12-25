@@ -113,10 +113,8 @@ test: build _build_c_runtime_tests
 	$(MAKE) _doctests-arc
 	$(MAKE) _conformance-ownership
 	$(MAKE) _test_proof_kernel
-	$(MAKE) _check_error_model_proofs
 	$(MAKE) _test_math_oracle
 	$(MAKE) _check_error_model_probes
-	$(MAKE) _test_ownership_proof
 	$(MAKE) _test_disciplines
 	$(MAKE) _test_profiler
 	$(MAKE) _vsix_bundle

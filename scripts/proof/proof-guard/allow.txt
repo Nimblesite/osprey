@@ -5,12 +5,12 @@ src/toolchain/website/src/docs/index.md | [Formal verification](/docs/proofs/for
 src/toolchain/website/src/docs/for-ai.md | [Formal verification](/docs/proofs/formal-verification/) | a link to the page of that name
 src/toolchain/website/src/docs/apps.md | its DSP comes with formal proofs | about Perception, whose proofs are in its own repository
 src/toolchain/website/src/docs/testing.md | [formal verification](/docs/proofs/formal-verification/) proves a property for every input | says what the method does, beside a link to it
-src/toolchain/website/src/docs/guarantees.md | 8 lines | compares kinds of checks and says what is not proved or only planned; the claim about the checker's own rules cites its proof files
+src/toolchain/website/src/docs/guarantees.md | 8 lines | compares kinds of checks and says what is not proved or only planned
 src/toolchain/website/src/docs/memory.md | 2 lines | the heading and the first sentence of a list whose entries each cite their proof files
 src/toolchain/website/src/docs/proofs/dependent-types.md | 9 lines | theorems that readers write in their own `dependent` module; the page says the kernel does not prove yet that a function follows them
 src/toolchain/website/src/docs/proofs/index.md | 8 lines | what Osprey's kernel can check, with dated results for Lean, Mathlib and OpenAI proofs; none of them is about Osprey's own code
 src/toolchain/website/src/docs/proofs/formal-verification.md | 20 lines | explains the terms, quotes one theorem and names books; claims about Osprey's code cite their proof files, and the audio proofs are Perception's
-src/toolchain/website/src/docs/proofs/how-proofs-check-code.md | 5 lines | walks through the proof of `grow` and says what it does not cover
+src/toolchain/website/src/docs/proofs/how-proofs-check-code.md | 4 lines | walks through the proof of `grow` and says what it does not cover
 src/toolchain/website/src/blog/2026-07-23-perceus-arc-in-osprey.md | It does not formally verify the Koka implementation | what the Perceus paper proves and does not; the post says Osprey inherits no proof from it
 src/toolchain/website/src/blog/2026-07-25-semver-is-all-lies-please-stop.md | the number has not proved any of that | the everyday word, about version numbers
 src/toolchain/website/src/blog/2026-11-24-synth-prism-proven-dsp.md | 11 lines | a post about Perception's audio proofs, which are in the Perception repository
@@ -28,7 +28,7 @@ docs/specs/language/README.md | 2 lines | index entries for specs 0058 and 0059,
 # Specs of the proof tools.
 docs/specs/tooling/README.md | 2 lines | index entries for the specs of the emitted-code proofs and of their coverage
 docs/specs/tooling/IrToLean.md | 12 lines | how emitted code gets a meaning in Lean and what a theorem about it can and cannot say; claims about shipped code cite their proof files
-docs/specs/tooling/ProofGuard.md | 18 lines | says what the guard asks of a proof and claims none itself
+docs/specs/tooling/ProofGuard.md | 19 lines | says what the guard asks of a proof and claims none itself
 docs/specs/tooling/Overwatch.md | are tested, not proved. | says what is not proved
 docs/specs/tooling/ProofCoverage.md | 20 lines | defines which functions count as verified and how CI holds the share; it claims no theorem of its own
 docs/specs/tooling/MathToCode.md | 6 lines | rules for formulas and their proofs: where theorems live, what a proof build has to do, and that generated code is not a proof
@@ -58,11 +58,11 @@ docs/specs/language/0011-LightweightFibersAndConcurrency.md | No theorem covers 
 docs/specs/tooling/SymbolicExecution.md | 4 lines | what KLEE and Kani can and cannot show, one compiler analysis and one unfinished sweep; no proof is claimed
 # Plans.
 docs/plans/README.md | 7 lines | the index of the work: what is still to be proved and in which order
-docs/plans/language/traits.md | 34 lines | a proposal with no code behind it: its theorems are about a hand-written model of the design, which the section says before the first one and lists the limits of at its end
+docs/plans/language/traits.md | 5 lines | a proposal with no code behind it: what a law will need proved, and published results that it cites
 docs/plans/language/any-type-matching.md | 2 lines | says that completeness is not proven and lists the proof as open work
 docs/plans/language/compile-time-metaprogramming.md | 3 lines | a plan for things that are not built: how they will be judged
 docs/plans/targets/soft-coded-ir-and-verified-emitters.md | 15 lines | a plan for things that are not built: work items and how each will be accepted
-docs/plans/proofs/contracts-and-verified-code.md | 31 lines | open work items with their acceptance, and shares measured on v0.49.0; the finished interval items cite their proof file
+docs/plans/proofs/contracts-and-verified-code.md | 32 lines | open work items with their acceptance, and shares measured on v0.49.0
 docs/plans/proofs/proof-performance.md | 16 lines | how long the gates take to check theorems and the work to make that shorter
 docs/plans/proofs/proof-kernel-lean-bridge-and-mathlib.md | 9 lines | open work items with their acceptance
 docs/plans/safety/error-model.md | 4 lines | what was run and measured, one analysis in the compiler, and an item that says no theorem covers the error model's rules

@@ -226,7 +226,7 @@ module Protocol
             expect (importing (where, "module", boundedUse [smallBound, "    export relay n = Rate::scale (n * 20, 1)"]), rejected [range (8, 21, "p", "Rate::scale", "[0, 200]", "[0, 100]")]))
 
     extendedCases (where) =
-        test ("accepts all Lean-proved builtins, remainder, lexical constants, match narrowing, and function `@ensures`, exporting facts", \() =>
+        test ("accepts every builtin it knows, remainder, lexical constants, match narrowing, and function `@ensures`, exporting facts", \() =>
             expect (ask (where, source (ExtendedCases::accepted ())), acceptedWith (source (ExtendedCases::acceptedErased ()), [promised (ExtendedCases::acceptedFacts ())])))
         test ("refuses out-of-range builtins, unsafe intDiv/shiftRight, mutable/reassigned lets, shadowed builtins, and bad narrowing", \() =>
             expect (ask (where, source (ExtendedCases::rejected ())), rejected (ExtendedCases::rejectedExpected ())))

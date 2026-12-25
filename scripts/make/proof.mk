@@ -287,22 +287,15 @@ _test_kernel_guards:
 PROOF_BATCH_TARGETS := _test_proof_batch_gc _test_proof_batch_arc _test_proof_batch_wasm
 PROOF_CORPUS_TARGETS := _test_proof_openai _test_proof_lean_core _test_proof_unicode
 
-_test_proof_ci: _test_proof_kernel _test_disciplines _test_ownership_proof $(PROOF_CORPUS_TARGETS)
+_test_proof_ci: _test_proof_kernel _test_disciplines $(PROOF_CORPUS_TARGETS)
 	OSPREY_BIN="$(abspath $(BIN))" zsh src/toolchain/benchmarks/proof/run.sh
 
-# Single ownership in the code the compiler and the C runtime are compiled to.
-.PHONY: _test_ownership_proof _test_compiler_proofs _test_ir_lean_proofs
-_test_ownership_proof: $(PROOF_BATCH_TARGETS)
-	bash scripts/proof/ownership-lowering.sh "$(abspath $(BIN))"
-	$(call with_proofs,ownership/lean)/proof-guard.sh --audit _test_ownership_proof OwnershipCode
-
-# [FFI-STRUCT-VALUE] Prove the C layout of FFI records and hold the cases the
-# compiler's own tests replay to the function the theorems are about.
-# [PROOF-TICTACTOE] Then the proof the tic-tac-toe film shows.
-_test_compiler_proofs: $(PROOF_BATCH_TARGETS)
-	bash scripts/proof/c-struct-layout.sh
+# [PROOF-TICTACTOE] The proof the tic-tac-toe film shows. The guard also questions the programs
+# written in Lean that belong to no gate.
+.PHONY: _test_tictactoe_proof _test_ir_lean_proofs
+_test_tictactoe_proof: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/tictactoe.sh
-	$(call with_proofs,c-struct-layout)/proof-guard.sh --audit _test_compiler_proofs
+	$(call with_proofs,tictactoe)/proof-guard.sh --audit _test_tictactoe_proof
 
 # [IR-LEAN] End-to-end LLVM IR -> MLIR -> @osprey/xdsl -> Lean -> Osprey proof kernel
 # verification of emitted ownership, Perceus ARC runtime, ARC codegen, checked
@@ -448,17 +441,9 @@ _test_proof_unicode:
 _test_math_oracle:
 	python3 scripts/math/math-oracle.py --compiler "$(abspath $(BIN))"
 
-# [ERR-MODEL-SEVEN] Replays the hand-written error-model theorems in the GC, ARC and wasm32
-# kernels and requires each kernel to reject their mutants. That exercises the kernels. It
-# says nothing about the compiler, which no theorem there is tied to ([PROOF-GUARD]).
-.PHONY: _check_error_model_proofs
-_check_error_model_proofs: $(PROOF_BATCH_TARGETS)
-	bash src/toolchain/benchmarks/proof/error-model/verify_osprey_kernel.sh
-	OSPREY_BIN="$(abspath $(BIN))" MLIR_BIN="$(PROOF_MLIR_BIN)" bash src/toolchain/benchmarks/proof/error-model/compare/verify_emitted_price.sh
-	OSPREY_BIN="$(abspath $(BIN))" bash src/toolchain/benchmarks/proof/error-model/probes/cross_module_exhaustiveness.sh
-
-# [ERR-MODEL-SEVEN] Every error-model probe behaves as its [PROBE-EXPECT] line says on gc, arc and wasm32, and `try a * b + intDiv(c, d)` matches the Lean model and C prototype on 20,736 cases.
+# [ERR-MODEL-SEVEN] Every error-model probe behaves as its [PROBE-EXPECT] line says on gc, arc and wasm32, a new error case reaches callers in other modules, and `try a * b + intDiv(c, d)` matches exact arithmetic on 20,736 cases.
 .PHONY: _check_error_model_probes
 _check_error_model_probes:
 	OSPREY_BIN="$(abspath $(BIN))" bash src/toolchain/benchmarks/proof/error-model/probes/run_probes.sh
+	OSPREY_BIN="$(abspath $(BIN))" bash src/toolchain/benchmarks/proof/error-model/probes/cross_module_exhaustiveness.sh
 	OSPREY_BIN="$(abspath $(BIN))" bash src/toolchain/benchmarks/proof/error-model/differential/run.sh

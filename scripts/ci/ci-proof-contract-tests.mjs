@@ -41,14 +41,14 @@ function assertProofCommands(proof) {
   const exportCheck = 'bash scripts/proof/proof-export.sh --check'
   const required = [exportCheck, `${exportCheck} --theorem and_swap`, `${exportCheck} --theorem Nat.add_comm`,
     'node --test scripts/proof/test-proof-export.mjs', 'python3 scripts/proof/test-proof-openai.py',
-    'node --test scripts/ci/ci-proof-schedule.test.mjs', 'make _test_compiler_proofs', 'make ${{ matrix.gates }}',
-    'make _check_error_model_proofs']
+    'node --test scripts/ci/ci-proof-schedule.test.mjs', 'make _test_tictactoe_proof', 'make ${{ matrix.gates }}',
+    'make _check_error_model_probes']
   for (const command of required) assert.ok(commands.includes(command), `Missing proof check: ${command}`)
 }
 
 function assertProofGraph(proof) {
   const graph = readFileSync('scripts/make/proof.mk', 'utf8')
-  assert.match(graph, /_test_proof_ci: _test_proof_kernel _test_disciplines _test_ownership_proof \$\(PROOF_CORPUS_TARGETS\)\n\tOSPREY_BIN="\$\(abspath \$\(BIN\)\)" zsh src\/toolchain\/benchmarks\/proof\/run\.sh/)
+  assert.match(graph, /_test_proof_ci: _test_proof_kernel _test_disciplines \$\(PROOF_CORPUS_TARGETS\)\n\tOSPREY_BIN="\$\(abspath \$\(BIN\)\)" zsh src\/toolchain\/benchmarks\/proof\/run\.sh/)
   assert.match(graph, /PROOF_CORPUS_TARGETS := _test_proof_openai _test_proof_lean_core _test_proof_unicode/)
   assert.match(graph, /PROOF_BATCH_TARGETS := _test_proof_batch_gc _test_proof_batch_arc _test_proof_batch_wasm/)
   assert.match(graph, /\$\(PROOF_CORPUS_TARGETS\): \$\(PROOF_BATCH_TARGETS\)/)
@@ -132,8 +132,10 @@ function assertProofGraph(proof) {
   const crosscheck = readFileSync('src/toolchain/benchmarks/proof/osprey-proof-coverage/src/cli.rs', 'utf8')
   assert.match(crosscheck, /crate::crosscheck::check\(repo, &gates, &reports\)\?;/, 'repo always cross-checks the gate runs')
   assert.match(graph, /ir_lean --compile [^\n]*\n\ttarget\/release\/proof-coverage repo [^\n]*--ir-lean /)
-  const layout = readFileSync('scripts/proof/c-struct-layout.sh', 'utf8')
-  assert.match(layout, /^diff "\$out\/cases\.txt" CStructLayoutCases\.txt$/m)
-  assert.match(layout, /mutate_lean CStructLayout\.lean/)
-  assert.match(layout, /rejected_at "\$mutant" "\$theorem"/)
+  // [PROOF-GUARD-MISSING] A proof that shipped code lacks fails the required check, in a job of
+  // its own that waits for nothing and that nothing can skip.
+  const missing = ci.slice(ci.indexOf('  missing-proofs:'), ci.indexOf('\n  test-c-runtime:'))
+  assert.deepEqual(steps(missing).map(({ run }) => run).filter(Boolean), ['bash scripts/proof/proof-guard.sh --missing'])
+  assert.doesNotMatch(missing, /\bif:|needs:|continue-on-error|\|\|/)
+  assert.match(ci, /^      - missing-proofs$/m)
 }

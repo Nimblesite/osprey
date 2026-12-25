@@ -765,7 +765,7 @@ jobs:
       matrix:
         include:
           - part: Lean speed gate
-          - part: error model and struct layout
+          - part: error model and tic-tac-toe
           - part: emitted IR (ARC)
             gates: _test_gate_arc-ir-lean
           - part: emitted IR (trie list rules)
@@ -800,8 +800,8 @@ jobs:
           build: "false"
           rust: "false"
 
-      # clang-21 comes from the apt.llvm.org channel that script adds; the
-      # ownership lowering proof reads LLVM 21 IR, whatever clang the distro ships.
+      # clang-21 comes from the apt.llvm.org channel that script adds: the gates
+      # read LLVM 21 IR, whatever clang the distro ships.
       - name: Install lld (wasm-ld), wabt, clang-21, mlir-21-tools, llvm-21 and a WASI sysroot
         run: bash scripts/ci/install-tools.sh proof wasm
 
@@ -890,27 +890,21 @@ jobs:
 
       - name: Full proof acceptance and Lean speed gate
         if: ${{ matrix.part == 'Lean speed gate' }}
-        run: make -j3 _test_proof_ci _test_ownership_proof
-
-      # [PROOF-GUARD] A corpus for the kernels. Its theorems are about hand-written
-      # models, so a pass here says nothing about the compiler.
-      - name: Every kernel accepts the error-model theorems and refuses their mutants
-        if: ${{ matrix.part == 'error model and struct layout' }}
-        run: make _check_error_model_proofs
+        run: make -j3 _test_proof_ci
 
       # Every error-model probe behaves as its [PROBE-EXPECT] line says on GC,
       # ARC, ownership and wasm32 (144 checks, under a minute).
       - name: Error-model probes on every backend
-        if: ${{ matrix.part == 'error model and struct layout' }}
+        if: ${{ matrix.part == 'error model and tic-tac-toe' }}
         run: make _check_error_model_probes
 
-      - name: Verify the C struct layout the compiler replays
-        if: ${{ matrix.part == 'error model and struct layout' }}
-        run: make _test_compiler_proofs
+      - name: Verify the tic-tac-toe proof of the film
+        if: ${{ matrix.part == 'error model and tic-tac-toe' }}
+        run: make _test_tictactoe_proof
 
       # [PROOF-GUARD-TESTS] A guard that lets a planted fake through guards nothing.
       - name: The proof guard refuses every planted fake
-        if: ${{ matrix.part == 'error model and struct layout' }}
+        if: ${{ matrix.part == 'error model and tic-tac-toe' }}
         run: make _test_proof_guard
 
       - name: Verify emitted LLVM IR via ir_lean (ownership, ARC, safety, bounds, fiber)
@@ -920,6 +914,7 @@ jobs:
       # [PROOF-COVERAGE-CROSSCHECK] Each gate's own translated Lean, which the
       # coverage job checks its counts against, and the library lemmas its proofs need.
       - name: Upload the Lean each emitted-IR gate translated
+        if: ${{ matrix.part != 'error model and tic-tac-toe' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: proof-emitted-${{ strategy.job-index }}
@@ -970,6 +965,18 @@ jobs:
         run: make _test_proof_coverage
         env:
           OSPREY_PREBUILT: "1"
+
+  # [PROOF-GUARD-MISSING] Red while shipped code lacks a proof it needs, and for no other
+  # reason. scripts/proof/proof-guard/missing.txt is the list; the job prints it.
+  missing-proofs:
+    name: Missing proofs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Every proof that Osprey needs exists
+        run: bash scripts/proof/proof-guard.sh --missing
 
   test-c-runtime:
     name: "Tests: C runtime (coverage)"
@@ -1723,6 +1730,7 @@ jobs:
       - test-corpus-arc
       - test-proof
       - test-proof-coverage
+      - missing-proofs
       - test-c-runtime
       - test-extension
       - test-wasm

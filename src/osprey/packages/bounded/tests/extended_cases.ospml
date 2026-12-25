@@ -1,6 +1,6 @@
 namespace bounded
 
-(** Extended `#603` fixtures for the protocol suite: Lean-proved builtins,
+(** Extended `#603` fixtures for the protocol suite: builtins,
     remainder, lexical constants, `let` bindings, branch narrowing, builtin
     shadowing, function `@ensures`, and cross-module exported constants and
     `@ensures` facts. *)

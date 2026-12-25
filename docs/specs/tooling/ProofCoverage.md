@@ -20,10 +20,7 @@ A function counts as verified only when all of the following are true:
 
 The tool reads all of this from the gate scripts and the Lean modules, so the measure follows what CI proves and has no second list that could drift. A gate script whose shape the reader does not understand is an error, not a skipped gate. Examples are two compiled runtime files with `--func`, a program gate without prefixes, or a gate without `prove_module`.
 
-Not counted:
-- The C struct layout (`CStructLayout.lean`). Its theorems are about a Lean function that the Rust layout matches on 906 replayed cases, not about the Rust code.
-- The path reflections in `ownership-lowering.sh`. They follow some paths through a function, not the whole function.
-- Functions a gate translates but no theorem names.
+Functions that a gate translates but no theorem names are not counted.
 
 Some theorems are concrete-input facts rather than general statements. "Verified" here means only that a kernel-checked theorem names this function's compiled code. It does not say how much of what the function does the theorem covers.
 

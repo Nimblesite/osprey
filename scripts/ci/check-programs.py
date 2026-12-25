@@ -20,8 +20,8 @@ prelude error/fault units (errors.osp, arith_fault.osp), which declare the built
 IndexOutOfBounds, ArithKind, and ArithFault types no program may redeclare and are checked
 attached to every program that uses them ([BUILTIN-LIST-GET], [ARITH-EFFECT]), and the error-model
 evidence (src/toolchain/benchmarks/proof/error-model/): its probes must build or be rejected as each one's
-[PROBE-EXPECT] line says (run_probes.sh, make _check_error_model_probes), and compare/ and
-differential/ are the released-compiler baseline their own scripts build ([ERR-MODEL-SEVEN]). Only tracked files are programs: the split repositories run this over their own
+[PROBE-EXPECT] line says (run_probes.sh, make _check_error_model_probes), and
+differential/ is compared with exact arithmetic by its run.sh ([ERR-MODEL-SEVEN]). Only tracked files are programs: the split repositories run this over their own
 files in their CI ([REPO-SPLIT]). The editor hides the same set: keep `osprey.diagnostics.exclude`
 in .vscode/settings.json in step with EXCLUDED.
 Run: OSPREY_BIN=<compiler> osprey scripts/ci/check-programs.py --run

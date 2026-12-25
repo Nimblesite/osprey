@@ -1,6 +1,6 @@
 # `@osprey/bounded` — the reference interval discipline
 
-`bounded` is the shipped interval discipline of [spec 0050](../../../../docs/specs/language/0050-TypeDisciplines.md#reference-disciplines-types-discipline-reference): a checker that reads integer interval annotations (`@bound`, `@requires`, `@ensures`), checks every call site across modules and packages by interval arithmetic and branch narrowing whose rules are proved in [BoundedIntervals.lean](../../../../src/toolchain/benchmarks/proof/tools/BoundedIntervals.lean) and [BoundedNarrowing.lean](../../../../src/toolchain/benchmarks/proof/tools/BoundedNarrowing.lean), and erases the module to plain `int`.
+`bounded` is the shipped interval discipline of [spec 0050](../../../../docs/specs/language/0050-TypeDisciplines.md#reference-disciplines-types-discipline-reference): a checker that reads integer interval annotations (`@bound`, `@requires`, `@ensures`), checks every call site across modules and packages by interval arithmetic and branch narrowing, and erases the module to plain `int`. [A test](tests/rules.ospml) holds each interval rule to the numbers themselves, on every pair of small intervals and at the ends of `int`. No proof covers them for every `int` yet.
 
 ```osprey-ml
 // osprey: types=bounded

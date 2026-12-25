@@ -1,7 +1,7 @@
 namespace bounded
 
 (** Lexical scopes for interval analysis: variable bounds, shadowed bare
-    names (preventing shadowed builtins from firing), proved `@ensures` return
+    names (preventing shadowed builtins from firing), checked `@ensures` return
     intervals, and rebound `@bound` names that stay unbound. *)
 module Scopes
     (** An empty lexical scope. *)

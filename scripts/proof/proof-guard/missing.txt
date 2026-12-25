@@ -1,0 +1,49 @@
+# [PROOF-GUARD-MISSING] The proofs Osprey needs and does not have: `shipped file | what has to be proved of it`.
+# Each stood in this repository as a fake: a theorem about a hand-written copy, or about text that a script picked out by the
+# names of functions. The fakes are deleted. While a line is left, `proof-guard.sh --missing` lists them and fails CI.
+# A line goes in the change that adds its proof to manifest.txt, and for no other reason.
+
+# Arithmetic and its faults, as the compiler emits them.
+src/toolchain/crates/osprey-codegen/src/arithmetic.rs | For every pair of `int` values, `+`, `-`, `*`, `intDiv` and `%` answer the exact number or raise the right fault. (EmittedSafetyChecks.lean: chosen pairs.)
+src/toolchain/crates/osprey-codegen/src/effects/arith_tag.rs | For every input, the first fault ends the expression, and its kind reaches the `try` or handler around the call. (EmittedSafetyChecks.lean: chosen inputs.)
+src/toolchain/crates/osprey-codegen/src/effects/abort_try.rs | `try` catches arithmetic faults only: another effect's abort and a missed deadline pass through it, and each `finally` on the way runs once.
+src/toolchain/crates/osprey-codegen/src/gpu_kernel.rs | A kernel that faults on the device gives the fault that the host gives, the one of the lowest failing index.
+
+# Values the compiler lays out in memory.
+src/toolchain/crates/osprey-codegen/src/listlit.rs | A list literal writes its elements in source order and no word past the last one.
+src/toolchain/crates/osprey-codegen/src/c_struct.rs | Every record handed to C by value has the size, the alignment and the offsets that the C ABI gives it. (Clang checks 906 records.)
+
+# What the type checker promises about an accepted program.
+src/toolchain/crates/osprey-types/src/effect_rows.rs | A program with an empty effect row ends with a value: it leaves no fault, no abort and no other effect unhandled, in fibers and in calls from C too.
+src/toolchain/crates/osprey-types/src/effect_rows/termination.rs | A recursive function whose row has no `div` returns for every argument.
+src/toolchain/crates/osprey-types/src/effect_rows/bounded.rs | A recursion that steps an integer toward a fixed bound, and is accepted for it, reaches the bound.
+src/toolchain/crates/osprey-types/src/effect_rows/knots.rs | A program that can loop through a function kept in a `mut` cell has `div` in its row.
+src/toolchain/crates/osprey-types/src/effect_rows/positivity.rs | A program that can loop through a type that holds functions of itself has `div` in its row.
+src/toolchain/crates/osprey-types/src/capability_escape.rs | A capability is never used after the `handle` that binds it has ended.
+src/toolchain/crates/osprey-types/src/daemon_token.rs | A `DaemonToken` comes from `main` alone, so nothing else can start a worker without a deadline.
+src/toolchain/crates/osprey-types/src/pattern/exhaustive.rs | An accepted `match` has an arm for every value, each case of an error type included.
+src/toolchain/crates/osprey-ast/src/signature.rs | No flavor accepts an operation that a handler may answer more than once.
+src/toolchain/crates/osprey-syntax/src/default/use_rest.rs | `use x <- f(a)` calls `f` with the rest of its block as the callback, and the rest is run nowhere else.
+
+# The C runtime: turns, replies and memory.
+src/toolchain/compiler/runtime/effects_turn.h | One handler arm runs at a time over all threads, an arm that performs again keeps its turn, and every turn is given back.
+src/toolchain/compiler/runtime/http_server_response.c | No write of a reply starts after its deadline, and writing the rest of a reply never moves the deadline.
+src/toolchain/compiler/runtime/memory_arc_drop.h | The list of values to free hands back every address once, the last one first, and growing it loses none.
+src/toolchain/compiler/runtime/memory_arc_drop.h | Freeing a record drops each value it owns once, and no other word of it.
+src/toolchain/compiler/runtime/memory_tracked_heap.h | The counters of live objects and bytes return to zero when every block is freed, and never wrap.
+src/toolchain/compiler/runtime/memory_ownership.c | Freeing null touches no memory.
+src/toolchain/compiler/runtime/map_runtime_hamt.c | A copied collision node keeps every other entry, each with one more owner, and takes over the new one.
+src/toolchain/compiler/runtime/map_runtime_hamt.c | Removing a key that is not in the map frees nothing and answers the same map.
+src/toolchain/compiler/runtime/list_trie.h | A copied node keeps every other slot, each with one more owner, and takes over the new value.
+src/toolchain/compiler/runtime/list_runtime.c | Append and prepend answer a list of their own, never one of their arguments.
+src/toolchain/compiler/runtime/map_runtime.c | Setting a key answers a map of its own, never one of its arguments.
+src/toolchain/compiler/runtime/string_runtime.c | Every operation that makes text answers a string of its own or none, never one of its arguments.
+
+# The ownership that the compiler writes into a program.
+src/toolchain/crates/osprey-codegen/src/arc/takes.rs | For every `Result`, taking the message out frees the wrapper once and keeps the message. (EmittedOwnershipStrings.lean: chosen inputs.)
+src/toolchain/crates/osprey-codegen/src/arc/borrows.rs | For every `Result`, a message that is only read stays alive until its last read. (EmittedOwnershipStrings.lean: chosen inputs.)
+
+# The interval rules of `@osprey/bounded`. Its tests try every pair of small intervals and the ends of `int`.
+src/osprey/packages/bounded/src/bounds.ospml | For every two intervals, `add`, `subtract` and `multiply` answer exactly the range of the results, or none when one overflows. (EmittedBoundedIntervals.lean: chosen intervals.)
+src/osprey/packages/bounded/src/builtins.ospml | For every two intervals, the range given for a built-in function holds each of its answers.
+src/osprey/packages/bounded/src/narrow.ospml | A comparison, true or false, leaves both names every number that can satisfy it.
