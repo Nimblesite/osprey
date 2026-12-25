@@ -20,18 +20,18 @@ impl Lowerer<'_> {
         rest: &[DartStmt],
         out: &mut Vec<Stmt>,
     ) -> Option<Expr> {
-        if !super::static_cells::closure_writes(rest, &var.name) {
-            return None;
-        }
         let unset = super::definite_assignment::starts_null(var);
-        if let Some(unset) = &unset {
-            self.mark_unset(unset);
-        }
         let var = unset.as_ref().unwrap_or(var);
         let ty = var
             .ty
             .clone()
             .or_else(|| var.init.as_ref().and_then(|e| self.expression_type_hint(e)))?;
+        if !super::static_cells::needs_cell(rest, &var.name, Some(&ty)) {
+            return None;
+        }
+        if let Some(unset) = &unset {
+            self.mark_unset(unset);
+        }
         let value = match var.init.as_ref() {
             Some(init) => self.lower_typed_value(init, Some(&ty)),
             None => self.ctor_default_for_type(Some(&ty), var.pos),

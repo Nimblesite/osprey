@@ -253,3 +253,98 @@ void main() {
          outer late 2, after 3\ntidy 2\nouter no 2, after 12\n",
     );
 }
+
+/// [FLAVOR-DART-THROW]: an `on` clause catches by class, never by shape. A
+/// clause passes an exception of another class with the same fields on, several
+/// clauses may name it alike, and `on Exception` takes what implements it.
+#[test]
+fn an_on_clause_catches_its_own_class_and_no_other_of_the_same_shape() {
+    assert_flavored_output(
+        "dart_on_clauses_by_class",
+        "dart",
+        r"
+class Refused implements Exception {
+  final String reason;
+  Refused(this.reason);
+}
+
+class Closed implements Exception {
+  final String reason;
+  Closed(this.reason);
+}
+
+class Panic extends Error {
+  final String reason;
+  Panic(this.reason);
+}
+
+enum Stop { early, late }
+
+void fail(int n) {
+  if (n == 0) {
+    throw Refused('r$n');
+  }
+  if (n == 1) {
+    throw Closed('c$n');
+  }
+  if (n == 2) {
+    throw Stop.late;
+  }
+  if (n == 3) {
+    throw n;
+  }
+  if (n == 4) {
+    throw 'text $n';
+  }
+  if (n == 5) {
+    throw Panic('p$n');
+  }
+  print('nothing thrown');
+}
+
+String kind(int n) {
+  try {
+    fail(n);
+  } on StateError catch (e) {
+    return 'state $e';
+  } on Closed catch (e) {
+    return 'closed ${e.reason}';
+  } on Refused catch (e) {
+    return 'refused ${e.reason}';
+  } on Stop catch (e) {
+    return 'stop $e';
+  } on int catch (e) {
+    return 'int ${e + 1}';
+  } on String catch (e) {
+    return 'string ${e.length}';
+  } catch (_) {
+    return 'other';
+  }
+  return 'returned';
+}
+
+String passedOn(int n) {
+  try {
+    try {
+      fail(n);
+    } on Refused catch (e) {
+      return 'inner ${e.reason}';
+    }
+  } on Exception {
+    return 'outer exception';
+  } catch (_) {
+    return 'outer other';
+  }
+  return 'returned';
+}
+
+void main() {
+  for (var n = 0; n < 7; n++) {
+    print('$n ${kind(n)}, ${passedOn(n)}');
+  }
+}",
+        "0 refused r0, inner r0\n1 closed c1, outer exception\n2 stop Stop.late, outer other\n\
+         3 int 4, outer other\n4 string 6, outer other\n5 other, outer other\n\
+         nothing thrown\nnothing thrown\n6 returned, returned\n",
+    );
+}

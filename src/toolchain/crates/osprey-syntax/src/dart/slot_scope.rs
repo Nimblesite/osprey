@@ -290,7 +290,7 @@ impl Collector<'_> {
             if let Some(ty) = &inferred {
                 drop(env.insert(var.name.clone(), ty.clone()));
             }
-            if super::static_cells::closure_writes(&tail, &var.name)
+            if super::static_cells::needs_cell(&tail, &var.name, inferred.as_ref())
                 && let Some(raw_ty) = inferred
             {
                 self.record_slot_type(var, raw_ty);

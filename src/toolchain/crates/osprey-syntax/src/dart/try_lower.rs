@@ -12,7 +12,7 @@ use super::imperative::Shape;
 use super::lower::Lowerer;
 use super::lower_expr::finish_block;
 use super::nullable::{raise_string, THROW_EFFECT};
-use osprey_ast::{Expr, HandlerArm, MatchArm, Pattern, Position, Stage, Stmt};
+use osprey_ast::{Expr, HandlerArm, Pattern, Position, Stage, Stmt};
 
 /// Handler sites, above the uncaught-exception handler's.
 const TRY_HANDLER_COLUMN: u32 = 300_000;
@@ -118,11 +118,9 @@ impl Lowerer<'_> {
         self.bindings = saved;
         let mut prefix = Vec::new();
         if clause.exception.is_some() {
-            prefix.push(let_binding(
-                &binder,
-                Expr::Identifier(CAUGHT.to_owned()),
-                pos,
-            ));
+            // Two clauses may name their exceptions alike, at different types.
+            let caught = Expr::Identifier(CAUGHT.to_owned());
+            prefix.push(let_binding(&binder, caught, self.next_synth_pos(pos)));
         }
         if let Some(stack) = &clause.stack {
             prefix.push(let_binding(stack, Expr::Str(String::new()), pos));
@@ -130,56 +128,59 @@ impl Lowerer<'_> {
         let matched = finish_block(prefix, Some(body), pos);
         match clause.on.as_ref().filter(|ty| !catches_everything(ty)) {
             None => matched,
-            Some(ty) => self.match_caught_type(ty, matched, fallback, pos),
+            Some(ty) => self.match_caught_type(ty, matched, fallback),
         }
     }
 
-    fn match_caught_type(
-        &mut self,
-        ty: &DartType,
-        matched: Expr,
-        fallback: Expr,
-        pos: Position,
-    ) -> Expr {
-        let is_known_class = matches!(ty, DartType::Named { name, .. }
-            if self.project.is_some_and(|p| p.classes.contains_key(name)));
-        let is_scalar = super::lower_erased_test::scalar_name(ty).is_some();
-        if is_known_class || is_scalar {
-            let pattern = Pattern::TypeAnnotated {
-                name: CAUGHT.to_owned(),
-                ty: self.lower_type(ty),
-            };
-            return Expr::Match {
-                value: Box::new(Expr::Identifier(CAUGHT.to_owned())),
-                arms: vec![
-                    MatchArm {
-                        pattern,
-                        body: matched,
-                    },
-                    MatchArm {
-                        pattern: Pattern::Wildcard,
-                        body: fallback,
-                    },
-                ],
-            };
-        }
-        // Unmodeled SDK exception type (e.g. `JsonUnsupportedObjectError`):
-        // match by its type name when thrown as a string, otherwise rethrow.
-        let _ = pos;
-        let name = self.type_string(ty);
-        Expr::Match {
-            value: Box::new(Expr::Identifier(CAUGHT.to_owned())),
-            arms: vec![
-                MatchArm {
-                    pattern: Pattern::Literal(Box::new(Expr::Str(name))),
-                    body: matched,
-                },
-                MatchArm {
-                    pattern: Pattern::Wildcard,
-                    body: fallback,
-                },
-            ],
-        }
+    /// `matched` when the exception is a `ty`, else `fallback`. The test comes
+    /// first and apart, so no clause changes the type the next one tests.
+    fn match_caught_type(&mut self, ty: &DartType, matched: Expr, fallback: Expr) -> Expr {
+        let tagged = self.caught_tag_test(ty);
+        let shaped = super::lower_erased_test::scalar_name(ty).is_some()
+            || matches!(ty, DartType::Named { name, .. }
+            if self.project.is_some_and(|p| {
+                p.classes.contains_key(name) || p.enum_members.contains_key(name)
+            }));
+        let typed = shaped.then(|| Pattern::TypeAnnotated {
+            name: CAUGHT.to_owned(),
+            ty: self.lower_type(ty),
+        });
+        let caught = || Expr::Identifier(CAUGHT.to_owned());
+        let has_shape = typed.clone().map(|pattern| {
+            super::lower_forms::match_or_default(
+                caught(),
+                pattern,
+                Expr::Bool(true),
+                Expr::Bool(false),
+            )
+        });
+        let test = match (tagged, has_shape) {
+            (Some(tag), Some(shape)) => crate::desugar::bool_match(tag, shape, Expr::Bool(false)),
+            (Some(test), None) | (None, Some(test)) => test,
+            // Nothing the program throws carries this type's name (#890).
+            (None, None) => Expr::Bool(false),
+        };
+        let read = match typed {
+            Some(pattern) => super::lower_forms::match_or_default(
+                caught(),
+                pattern,
+                matched,
+                raise_string(caught()),
+            ),
+            None => matched,
+        };
+        crate::desugar::bool_match(test, read, fallback)
+    }
+
+    /// Whether the exception's class tag names a `ty`, which its fields alone
+    /// cannot tell ([FLAVOR-DART-RUNTIME-TAG]).
+    fn caught_tag_test(&mut self, ty: &DartType) -> Option<Expr> {
+        let saved = self.bindings.clone();
+        let object = erased_object(Position::default());
+        drop(self.bindings.insert(CAUGHT.to_owned(), Some(object)));
+        let test = self.lower_tagged_test(&DartExpr::Ident(CAUGHT.to_owned()), false, ty);
+        self.bindings = saved;
+        test
     }
 
     /// `rethrow;`: the innermost `catch`'s exception thrown again.

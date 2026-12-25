@@ -282,7 +282,7 @@ impl Lowerer<'_> {
         let dispatch = self.self_dispatch.as_ref()?;
         let project = self.project?;
         let (receiver, method) = match callee {
-            DartExpr::Ident(k) if !self.bindings.contains_key(k) => ("this", k),
+            DartExpr::Ident(k) if !self.is_local(k) => ("this", k),
             DartExpr::Field { target, field } => match target.as_ref() {
                 DartExpr::Ident(t) if t == "this" || t == "super" => (t.as_str(), field),
                 _ => return None,

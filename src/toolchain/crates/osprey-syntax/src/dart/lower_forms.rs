@@ -794,7 +794,7 @@ impl Lowerer<'_> {
     /// Whether a bare `name = value` here writes the enclosing class's
     /// `set <name>(...)`: no local or parameter shadows it (#678).
     pub(super) fn is_own_setter(&self, name: &str) -> bool {
-        !self.bindings.contains_key(name)
+        !self.is_local(name)
             && self
                 .class_scope
                 .is_some_and(|class| self.class_has_setter(&class.name, name))
@@ -873,8 +873,7 @@ impl Lowerer<'_> {
         };
         // The class's own getter is read by its bare name, which also reaches
         // one that only an implemented interface declares.
-        let own = matches!(&recv, DartExpr::Ident(name) if name == "this")
-            && !self.bindings.contains_key(field);
+        let own = matches!(&recv, DartExpr::Ident(name) if name == "this") && !self.is_local(field);
         let current = if own {
             DartExpr::Ident(field.clone())
         } else {

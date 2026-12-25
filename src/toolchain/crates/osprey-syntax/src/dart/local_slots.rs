@@ -73,6 +73,11 @@ impl Lowerer<'_> {
         }
     }
 
+    /// Whether `name` is a parameter or a local in scope, wherever it lives.
+    pub(super) fn is_local(&self, name: &str) -> bool {
+        self.bindings.contains_key(name) || self.local_cell(name).is_some()
+    }
+
     /// Forget the plain local or slot `name`, for a new one that shadows it.
     pub(super) fn unbind_local(&mut self, name: &str) {
         drop(self.bindings.remove(name));
@@ -87,9 +92,6 @@ impl Lowerer<'_> {
         rest: &[DartStmt],
         out: &mut Vec<Stmt>,
     ) -> bool {
-        if !super::static_cells::closure_writes(rest, &var.name) {
-            return false;
-        }
         let unset = super::definite_assignment::starts_null(var);
         let var = unset.as_ref().unwrap_or(var);
         let Some(ty) = var
@@ -99,7 +101,9 @@ impl Lowerer<'_> {
         else {
             return false;
         };
-        if self.type_scope.iter().any(|name| names_type(&ty, name)) {
+        if !super::static_cells::needs_cell(rest, &var.name, Some(&ty))
+            || self.type_scope.iter().any(|name| names_type(&ty, name))
+        {
             return false;
         }
         let Some(class) = slot_key(&ty).and_then(|key| self.slots.get(&key)).cloned() else {

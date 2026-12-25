@@ -570,11 +570,9 @@ impl Parser {
                 } else {
                     stmts
                 };
-                return DartExpr::Lambda {
-                    params,
-                    body: Box::new(DartFnBody::Block(stmts, pos)),
-                    pos,
-                };
+                let body = DartFnBody::Block(stmts, pos);
+                let body = Box::new(super::written_params::own_written(&params, body));
+                return DartExpr::Lambda { params, body, pos };
             }
             self.in_generator = prev_gen;
         }

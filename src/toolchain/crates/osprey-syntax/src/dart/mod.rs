@@ -94,6 +94,7 @@ mod super_params;
 mod token;
 mod try_lower;
 mod uncaught;
+mod written_params;
 
 pub(crate) fn parse(source: &str) -> Parsed {
     parse_project(&[(source, None)], None)

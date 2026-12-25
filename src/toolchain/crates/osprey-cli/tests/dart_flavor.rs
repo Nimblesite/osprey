@@ -21,6 +21,8 @@ mod effect_execution;
 mod equality;
 #[path = "dart_flavor/erased_tests.rs"]
 mod erased_tests;
+#[path = "dart_flavor/exception_writes.rs"]
+mod exception_writes;
 #[path = "dart_flavor/exceptions.rs"]
 mod exceptions;
 #[path = "dart_flavor/field_calls.rs"]

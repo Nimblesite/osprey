@@ -82,7 +82,7 @@ impl Lowerer<'_> {
             return None;
         };
         let field = match recv.as_ref() {
-            DartExpr::Ident(field) if !self.bindings.contains_key(field) => field,
+            DartExpr::Ident(field) if !self.is_local(field) => field,
             DartExpr::Field { target, field } if matches!(target.as_ref(), DartExpr::Ident(n) if n == "this") => {
                 field
             }

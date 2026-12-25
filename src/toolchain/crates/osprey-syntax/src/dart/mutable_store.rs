@@ -247,7 +247,8 @@ fn scan_stmt(
                 field,
             } = target
             {
-                if matches!(recv.as_ref(), DartExpr::Ident(n) if n == "this") {
+                let hidden = owner.is_some_and(|(_, visible)| !visible.contains(field.as_str()));
+                if matches!(recv.as_ref(), DartExpr::Ident(n) if n == "this") && !hidden {
                     mark_if_own_field(owner, field, mutable_classes);
                 } else {
                     let _ = assign_fields.insert(field.clone());
@@ -559,8 +560,7 @@ impl Lowerer<'_> {
     /// mutable store; `explicit` for `this.field`, which no local shadows.
     pub(super) fn own_mutable_field(&self, field: &str, explicit: bool) -> Option<(Expr, String)> {
         let owner = self.current_mutable.as_ref()?;
-        if !self.current_fields.contains(field) || (!explicit && self.bindings.contains_key(field))
-        {
+        if !self.current_fields.contains(field) || (!explicit && self.is_local(field)) {
             return None;
         }
         let this = Expr::Identifier("this".to_owned());

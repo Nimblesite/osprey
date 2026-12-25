@@ -1,8 +1,8 @@
 //! [FLAVOR-DART-STATIC-CELLS] Mutable static class fields and top-level
 //! variables (`class == ""`) backed by single-slot Osprey algebraic effects.
 use super::ast::{
-    DartClass, DartDecl, DartExpr, DartField, DartFile, DartFnBody, DartParam, DartStmt, DartType,
-    DartVar,
+    DartClass, DartDecl, DartExpr, DartField, DartFile, DartFnBody, DartParam, DartStmt, DartTry,
+    DartType, DartVar,
 };
 use super::lower::Lowerer;
 use super::lower_forms::positional_call;
@@ -42,10 +42,12 @@ struct ScanCtx<'a> {
     classes: &'a BTreeMap<String, (usize, DartClass)>,
     top_vars: BTreeSet<&'a str>,
     found: BTreeSet<(String, String)>,
-    /// How many closures the scan is inside, and whether only writes made
-    /// inside one count ([FLAVOR-DART-LOCAL-CELLS]).
+    /// How many closures and `try` bodies the scan is inside, and whether
+    /// only writes made inside one count ([FLAVOR-DART-LOCAL-CELLS]).
     closures: usize,
     closures_only: bool,
+    /// Whether the code of a `try` counts as a closure.
+    tries: bool,
 }
 
 impl<'a> ScanCtx<'a> {
@@ -56,16 +58,46 @@ impl<'a> ScanCtx<'a> {
             found: BTreeSet::new(),
             closures: 0,
             closures_only: false,
+            tries: false,
+        }
+    }
+
+    /// Scan code that writes the locals around it as a closure does.
+    fn captured(&mut self, scan: impl FnOnce(&mut Self)) {
+        self.closures = self.closures.saturating_add(1);
+        scan(self);
+        self.closures = self.closures.saturating_sub(1);
+    }
+
+    fn captured_by_try(&mut self, scan: impl FnOnce(&mut Self)) {
+        if self.tries {
+            self.captured(scan);
+        } else {
+            scan(self);
         }
     }
 }
 
-/// Whether a closure or local function in `stmts` writes the local `name`
-/// ([FLAVOR-DART-LOCAL-CELLS], [FLAVOR-DART-LOCAL-SLOTS]).
-pub(super) fn closure_writes(stmts: &[DartStmt], name: &str) -> bool {
+/// Whether the local `name` of type `ty` lives in a cell in `stmts`: a closure
+/// or local function writes it ([FLAVOR-DART-LOCAL-CELLS]), or a `try` does.
+/// Dart narrows the type of a local only a `try` writes where a test or an
+/// assignment proves more, and a cell keeps one type, so a type with something
+/// to narrow stays a plain local (#896).
+pub(super) fn needs_cell(stmts: &[DartStmt], name: &str, ty: Option<&DartType>) -> bool {
+    writes_captured(stmts, name, ty.is_some_and(never_narrows))
+}
+
+fn never_narrows(ty: &DartType) -> bool {
+    let collection = matches!(ty, DartType::Named { name, .. }
+        if matches!(name.as_str(), "List" | "Map" | "Set"));
+    collection || super::lower_erased_test::scalar_name(ty).is_some()
+}
+
+fn writes_captured(stmts: &[DartStmt], name: &str, tries: bool) -> bool {
     let classes = BTreeMap::new();
     let mut ctx = ScanCtx {
         closures_only: true,
+        tries,
         ..ScanCtx::new(&classes, BTreeSet::from([name]))
     };
     scan_block(None, stmts, &BTreeSet::new(), &mut ctx);
@@ -336,22 +368,33 @@ fn scan_stmt(
             }
             scan_block(owner, &lp.body, &inner, ctx);
         }
-        DartStmt::Try(t) => {
-            scan_block(owner, &t.body, shadowed, ctx);
-            for c in &t.catches {
-                let mut inner = shadowed.clone();
-                inner.extend(c.exception.iter().chain(&c.stack).cloned());
-                scan_block(owner, &c.body, &inner, ctx);
-            }
-            if let Some(fin) = &t.finally {
-                scan_block(owner, fin, shadowed, ctx);
-            }
-        }
+        DartStmt::Try(t) => scan_try(owner, t, shadowed, ctx),
         DartStmt::Return(None, _)
         | DartStmt::Break(_)
         | DartStmt::Continue(_)
         | DartStmt::Rethrow(_)
         | DartStmt::Unlowered { .. } => {}
+    }
+}
+
+/// A `throw` leaves the code of a `try` for a clause or the `finally`, which
+/// see every write made before it. So that code writes a local as a closure
+/// does, through a cell, and never by rebinding it ([FLAVOR-DART-THROW]).
+fn scan_try(owner: Option<&str>, t: &DartTry, shadowed: &BTreeSet<String>, ctx: &mut ScanCtx<'_>) {
+    ctx.captured_by_try(|ctx| scan_block(owner, &t.body, shadowed, ctx));
+    let clauses = |ctx: &mut ScanCtx<'_>| {
+        for clause in &t.catches {
+            let mut inner = shadowed.clone();
+            inner.extend(clause.exception.iter().chain(&clause.stack).cloned());
+            scan_block(owner, &clause.body, &inner, ctx);
+        }
+    };
+    match &t.finally {
+        Some(cleanup) => {
+            ctx.captured_by_try(clauses);
+            scan_block(owner, cleanup, shadowed, ctx);
+        }
+        None => clauses(ctx),
     }
 }
 
@@ -368,9 +411,7 @@ fn scan_expr(
             scan_expr(owner, value, shadowed, ctx);
         }
         DartExpr::Lambda { params, body, .. } => {
-            ctx.closures = ctx.closures.saturating_add(1);
-            scan_body(owner, body, &with_params(shadowed, params), ctx);
-            ctx.closures = ctx.closures.saturating_sub(1);
+            ctx.captured(|ctx| scan_body(owner, body, &with_params(shadowed, params), ctx));
         }
         DartExpr::NullAware {
             target,
@@ -510,12 +551,11 @@ impl Lowerer<'_> {
                 let DartExpr::Ident(cls) = owner.as_ref() else {
                     return None;
                 };
-                (!self.bindings.contains_key(cls)
-                    && self.project.is_some_and(|p| p.classes.contains_key(cls)))
-                .then(|| (cls.clone(), field.clone()))
+                (!self.is_local(cls) && self.project.is_some_and(|p| p.classes.contains_key(cls)))
+                    .then(|| (cls.clone(), field.clone()))
             }
             DartExpr::Ident(field) => {
-                if self.bindings.contains_key(field) || self.current_fields.contains(field) {
+                if self.is_local(field) || self.current_fields.contains(field) {
                     return None;
                 }
                 let class = self.class_scope?;

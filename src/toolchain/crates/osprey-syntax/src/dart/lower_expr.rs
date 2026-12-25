@@ -1000,8 +1000,7 @@ impl Lowerer<'_> {
             out_stmts.push(stmt);
             return None;
         }
-        if (self.current_fields.contains(name) && !self.bindings.contains_key(name))
-            || self.is_own_setter(name)
+        if (self.current_fields.contains(name) && !self.is_local(name)) || self.is_own_setter(name)
         {
             // An implicit `this.name = value` writes the field or calls the
             // setter; it never declares a local that shadows it.
@@ -1136,7 +1135,7 @@ impl Lowerer<'_> {
             return Expr::Path(osprey_ast::SymbolPath::new([name.as_str(), field]));
         }
         if let DartExpr::Ident(name) = target
-            && !self.bindings.contains_key(name)
+            && !self.is_local(name)
             && (self.enum_names.contains(name)
                 || self.static_modules.contains(name)
                 || is_upper(name)
@@ -1507,7 +1506,7 @@ impl Lowerer<'_> {
         }
         // `TonalSpot(source: 21)` may call a capitalised top-level function
         // or a closure, not build a record (#736).
-        let is_function = self.bindings.contains_key(name)
+        let is_function = self.is_local(name)
             || self.project.is_some_and(|p| {
                 p.top_fn_params.contains_key(name) || p.top_fn_returns.contains_key(name)
             });
@@ -1563,8 +1562,7 @@ impl Lowerer<'_> {
         args: &[DartArg],
         pos: Position,
     ) -> Expr {
-        if matches!(callee, DartExpr::Ident(name) if name == "attempt" && !self.bindings.contains_key(name))
-        {
+        if matches!(callee, DartExpr::Ident(name) if name == "attempt" && !self.is_local(name)) {
             return self.lower_attempt(args, pos);
         }
         if let Some(call) = self.lower_dart_print(callee, args) {
@@ -1584,7 +1582,7 @@ impl Lowerer<'_> {
         }
         if let (DartExpr::Ident(name), [list, init, combine]) = (callee, args)
             && name == "foldList"
-            && !self.bindings.contains_key(name)
+            && !self.is_local(name)
         {
             let elem = self
                 .expression_type_hint(&list.value)
@@ -1655,7 +1653,7 @@ impl Lowerer<'_> {
             };
         }
         if let DartExpr::Ident(name) = target
-            && !self.bindings.contains_key(name)
+            && !self.is_local(name)
             && (self.static_modules.contains(name)
                 || is_upper(name)
                 || self.project.is_some_and(|p| p.classes.contains_key(name)))
@@ -1857,7 +1855,7 @@ impl Lowerer<'_> {
             }
             return Some(unit_expr());
         }
-        if self.bindings.contains_key(name)
+        if self.is_local(name)
             || !(self.static_modules.contains(name)
                 || is_upper(name)
                 || self.project.is_some_and(|p| p.classes.contains_key(name)))
@@ -1910,7 +1908,7 @@ impl Lowerer<'_> {
         args: &[DartArg],
         pos: Position,
     ) -> Option<Expr> {
-        if !self.bindings.contains_key(name)
+        if !self.is_local(name)
             && let Some(class) = self.class_scope
             && class
                 .methods
@@ -1927,7 +1925,7 @@ impl Lowerer<'_> {
         }
         if self.state_effect.is_some()
             && self.multi_state_file
-            && !self.bindings.contains_key(name)
+            && !self.is_local(name)
             && let Some(class) = self.class_scope
             && class
                 .methods
@@ -1942,7 +1940,7 @@ impl Lowerer<'_> {
                 named_arguments: named_args,
             });
         }
-        if !self.bindings.contains_key(name)
+        if !self.is_local(name)
             && let Some(class) = self.class_scope
             && class.methods.iter().any(|m| m.is_static && m.name == name)
         {

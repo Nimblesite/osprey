@@ -92,7 +92,7 @@ impl Lowerer<'_> {
         let [arg] = args else {
             return None;
         };
-        let shadowed = self.bindings.contains_key(name)
+        let shadowed = self.is_local(name)
             || self.project.is_some_and(|p| {
                 p.top_fn_params.contains_key(name)
                     || p.top_fn_returns.contains_key(name)

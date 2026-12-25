@@ -292,7 +292,7 @@ impl Lowerer<'_> {
         }
         // `Enum.case` is a value of `Enum`, so `Enum.case.field` reads the enum's field getter.
         if let DartExpr::Ident(owner) = target
-            && !self.bindings.contains_key(owner)
+            && !self.is_local(owner)
             && (self
                 .project
                 .and_then(|p| p.enum_members.get(owner))
@@ -637,7 +637,7 @@ impl Lowerer<'_> {
             return None;
         };
         let (owner, member) = constructor_target(callee)?;
-        if self.bindings.contains_key(owner) {
+        if self.is_local(owner) {
             return None;
         }
         let (_, class) = self.project?.classes.get(owner)?;

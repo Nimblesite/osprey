@@ -450,6 +450,7 @@ impl Parser {
             } else {
                 (self.parse_type_params(), self.parse_params())
             };
+            let body = self.parse_optional_fn_body(&params);
             return DartDecl::Function(DartFn {
                 is_static: false,
                 is_getter,
@@ -462,7 +463,7 @@ impl Parser {
                 type_params,
                 params,
                 return_type,
-                body: self.parse_optional_fn_body(),
+                body,
                 receiver_tests: Vec::new(),
                 pos,
                 start,
@@ -626,7 +627,8 @@ impl Parser {
         }
     }
 
-    pub(super) fn parse_optional_fn_body(&mut self) -> Option<DartFnBody> {
+    /// A body, or none before a `;`, of a function that takes `params`.
+    pub(super) fn parse_optional_fn_body(&mut self, params: &[DartParam]) -> Option<DartFnBody> {
         if self.eat(&TokenKind::Semi) {
             return None;
         }
@@ -649,7 +651,7 @@ impl Parser {
             )
         };
         self.in_generator = prev_gen;
-        Some(body)
+        Some(super::written_params::own_written(params, body))
     }
 
     pub(super) fn parse_block(&mut self) -> Vec<DartStmt> {
@@ -846,7 +848,10 @@ impl Parser {
         let at_body = matches!(self.peek(), TokenKind::LBrace | TokenKind::Arrow)
             || self.at_word("async")
             || self.at_word("sync");
-        let Some(body) = at_body.then(|| self.parse_optional_fn_body()).flatten() else {
+        let Some(body) = at_body
+            .then(|| self.parse_optional_fn_body(&params))
+            .flatten()
+        else {
             self.idx = saved;
             self.errors.truncate(saved_errs);
             return None;

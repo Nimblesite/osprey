@@ -6,6 +6,7 @@ use super::ast::{
 };
 use super::parser::Parser;
 use super::token::TokenKind;
+use super::written_params::with_copies;
 use osprey_ast::Position;
 
 pub(super) enum ForHead {
@@ -50,19 +51,19 @@ impl Parser {
         match head {
             ForHead::ForIn(variable, iterable, true) if !asynchronous => {
                 DartStmt::ForIn(DartForIn {
+                    body: with_copies([&variable], body, pos),
                     variable,
                     iterable,
                     index: None,
-                    body,
                     pos,
                 })
             }
             ForHead::ForInIndexed(index, variable, iterable) if !asynchronous => {
                 DartStmt::ForIn(DartForIn {
+                    body: with_copies([&variable, &index], body, pos),
                     variable,
                     iterable,
                     index: Some(Box::new(index)),
-                    body,
                     pos,
                 })
             }
