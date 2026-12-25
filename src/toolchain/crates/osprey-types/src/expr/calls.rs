@@ -36,7 +36,7 @@ impl Checker {
             return self.infer_timed_http_listen(&ft, arguments, named, env);
         }
         if let Some(name) = &fname {
-            self.note_passed_conditions(name, arguments, env);
+            self.note_passed_conditions(name, arguments, named, env);
         }
         let args = self.ordered_arg_types(fname.as_deref(), &ft, arguments, named, env);
         self.reject_callback_capabilities(fname.as_deref(), arguments, named, env);
