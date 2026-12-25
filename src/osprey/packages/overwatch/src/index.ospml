@@ -23,7 +23,7 @@ module Index
         Error _ => false
 
     isUnchanged (prev, unit, model) =
-        prev.unit.contentHash == unit.contentHash && prev.model == model && Types::kindLabel prev.unit.kind == Types::kindLabel unit.kind && GuardFilter::isSuppressed prev.unit.source == GuardFilter::isSuppressed unit.source
+        prev.unit.contentHash == unit.contentHash && prev.model == model && Types::kindLabel prev.unit.kind == Types::kindLabel unit.kind && Classify::isSuppressed prev.unit.source == Classify::isSuppressed unit.source
 
     emptyRec () =
         Types::IndexRecord(unit = emptyUnit (), model = "", dims = 0, vector = [], indexedAt = 0)
@@ -135,13 +135,14 @@ module Index
 
     decodeStoreDoc doc = match doc
         JsonObject _ =>
-            version = jsonInt (jsonField doc "version" ?: JsonNull) ?: 1
-            model = jsonText (jsonField doc "model" ?: JsonNull) ?: ""
-            dims = jsonInt (jsonField doc "dims" ?: JsonNull) ?: 256
+            version = Types::jInt (doc, "version", 1)
+            model = Types::jStr (doc, "model", "")
+            dims = Types::jInt (doc, "dims", 256)
             fileHashes = decodeStringMap (jsonField doc "fileHashes" ?: JsonNull)
             recNodes = match jsonField doc "records"
                 Success (JsonArray items) => items
-                _ => []
+                Success _ => []
+                Error _ => []
             recs = mapList (recNodes, decodeRecord)
             verdicts = decodeVerdicts (jsonField doc "verdicts" ?: JsonNull)
             salsaDb = Salsa::decodeDb (jsonField doc "salsa" ?: JsonNull)
@@ -168,80 +169,69 @@ module Index
     decodeFinding node =
         cNode = jsonField node "code" ?: JsonNull
         codeUnit = Types::CodeUnit(
-        id = jsonText (jsonField cNode "id" ?: JsonNull) ?: "",
-        path = jsonText (jsonField cNode "path" ?: JsonNull) ?: "",
-        symbol = jsonText (jsonField cNode "symbol" ?: JsonNull) ?: "",
+        id = Types::jStr (cNode, "id", ""),
+        path = Types::jStr (cNode, "path", ""),
+        symbol = Types::jStr (cNode, "symbol", ""),
         kind = Types::Code,
-        language = jsonText (jsonField cNode "language" ?: JsonNull) ?: "",
-        contentHash = jsonText (jsonField cNode "contentHash" ?: JsonNull) ?: "",
-        startLine = jsonInt (jsonField cNode "startLine" ?: JsonNull) ?: 0,
-        endLine = jsonInt (jsonField cNode "endLine" ?: JsonNull) ?: 0,
+        language = Types::jStr (cNode, "language", ""),
+        contentHash = Types::jStr (cNode, "contentHash", ""),
+        startLine = Types::jInt (cNode, "startLine", 0),
+        endLine = Types::jInt (cNode, "endLine", 0),
         source = "",
         literals = [])
-        sev = match jsonText (jsonField node "severity" ?: JsonNull) ?: "NeedsReview"
+        sev = match Types::jStr (node, "severity", "NeedsReview")
             "Overfitted" => Types::OverfittedSev
             "Suspect" => Types::SuspectSev
             _ => Types::NeedsReviewSev
         neighs = match jsonField node "neighbors"
             Success (JsonArray items) => mapList (items, decodeNeighbor)
-            _ => []
+            Success _ => []
+            Error _ => []
         Types::Finding(
         code = codeUnit,
         severity = sev,
-        topScore = decodeNum (jsonField node "topScore" ?: JsonNull),
-        topCosine = decodeNum (jsonField node "topCosine" ?: JsonNull),
-        topLiteralOverlap = decodeNum (jsonField node "topLiteralOverlap" ?: JsonNull),
+        topScore = Types::jNum (node, "topScore", 0.0),
+        topCosine = Types::jNum (node, "topCosine", 0.0),
+        topLiteralOverlap = Types::jNum (node, "topLiteralOverlap", 0.0),
         neighbors = neighs,
         verdict = decodeVerdict (jsonField node "verdict" ?: JsonNull),
-        hypothesis = jsonText (jsonField node "hypothesis" ?: JsonNull) ?: "",
-        evidence = jsonText (jsonField node "evidence" ?: JsonNull) ?: "skipped",
-        evidenceDetail = jsonText (jsonField node "evidenceDetail" ?: JsonNull) ?: "",
-        guardLiterals = jsonInt (jsonField node "guardLiterals" ?: JsonNull) ?: 0,
-        detectedBy = jsonText (jsonField node "detectedBy" ?: JsonNull) ?: "both")
+        hypothesis = Types::jStr (node, "hypothesis", ""),
+        kernelStatus = Types::jStr (node, "kernelStatus", "skipped"),
+        kernelWitness = Types::jStr (node, "kernelWitness", ""),
+        kernelFixtures = Types::jInt (node, "kernelFixtures", 0),
+        detectedBy = Types::jStr (node, "detectedBy", "both"))
 
     decodeNeighbor node =
         Types::Neighbor(
-        testId = jsonText (jsonField node "testId" ?: JsonNull) ?: "",
-        testPath = jsonText (jsonField node "testPath" ?: JsonNull) ?: "",
-        testSymbol = jsonText (jsonField node "testSymbol" ?: JsonNull) ?: "",
-        testStartLine = jsonInt (jsonField node "testStartLine" ?: JsonNull) ?: 0,
-        testEndLine = jsonInt (jsonField node "testEndLine" ?: JsonNull) ?: 0,
-        cosine = decodeNum (jsonField node "cosine" ?: JsonNull),
-        literalOverlap = decodeNum (jsonField node "literalOverlap" ?: JsonNull),
-        score = decodeNum (jsonField node "score" ?: JsonNull),
+        testId = Types::jStr (node, "testId", ""),
+        testPath = Types::jStr (node, "testPath", ""),
+        testSymbol = Types::jStr (node, "testSymbol", ""),
+        testStartLine = Types::jInt (node, "testStartLine", 0),
+        testEndLine = Types::jInt (node, "testEndLine", 0),
+        cosine = Types::jNum (node, "cosine", 0.0),
+        literalOverlap = Types::jNum (node, "literalOverlap", 0.0),
+        score = Types::jNum (node, "score", 0.0),
         sharedLiterals = decodeStringArray (jsonField node "sharedLiterals" ?: JsonNull))
 
     decodeRecord node =
-        id = jsonText (jsonField node "id" ?: JsonNull) ?: ""
-        path = jsonText (jsonField node "path" ?: JsonNull) ?: ""
-        symbol = jsonText (jsonField node "symbol" ?: JsonNull) ?: ""
-        kind = Types::parseKind (jsonText (jsonField node "kind" ?: JsonNull) ?: "code")
-        language = jsonText (jsonField node "language" ?: JsonNull) ?: ""
-        contentHash = jsonText (jsonField node "contentHash" ?: JsonNull) ?: ""
-        startLine = jsonInt (jsonField node "startLine" ?: JsonNull) ?: 0
-        endLine = jsonInt (jsonField node "endLine" ?: JsonNull) ?: 0
-        source = jsonText (jsonField node "source" ?: JsonNull) ?: ""
-        literals = decodeStringArray (jsonField node "literals" ?: JsonNull)
-        model = jsonText (jsonField node "model" ?: JsonNull) ?: ""
-        dims = jsonInt (jsonField node "dims" ?: JsonNull) ?: 0
-        indexedAt = jsonInt (jsonField node "indexedAt" ?: JsonNull) ?: 0
-        vector = decodeRecordVector (node, dims)
+        dims = Types::jInt (node, "dims", 0)
         unit = Types::CodeUnit(
-        id = id,
-        path = path,
-        symbol = symbol,
-        kind = kind,
-        language = language,
-        contentHash = contentHash,
-        startLine = startLine,
-        endLine = endLine,
-        source = source,
-        literals = literals)
-        Types::IndexRecord(unit = unit, model = model, dims = dims, vector = vector, indexedAt = indexedAt)
+        id = Types::jStr (node, "id", ""),
+        path = Types::jStr (node, "path", ""),
+        symbol = Types::jStr (node, "symbol", ""),
+        kind = Types::parseKind (Types::jStr (node, "kind", "code")),
+        language = Types::jStr (node, "language", ""),
+        contentHash = Types::jStr (node, "contentHash", ""),
+        startLine = Types::jInt (node, "startLine", 0),
+        endLine = Types::jInt (node, "endLine", 0),
+        source = Types::jStr (node, "source", ""),
+        literals = decodeStringArray (jsonField node "literals" ?: JsonNull))
+        Types::IndexRecord(unit = unit, model = Types::jStr (node, "model", ""), dims = dims, vector = decodeRecordVector (node, dims), indexedAt = Types::jInt (node, "indexedAt", 0))
 
     decodeRecordVector (node, dims) = match jsonField node "sp"
         Success (JsonArray items) => FastIndex::materializeSparse (decodeSparsePairs (items, 0, listLength items, []), dims)
-        _ => decodeFloatArray (jsonField node "vector" ?: JsonNull)
+        Success _ => decodeFloatArray (jsonField node "vector" ?: JsonNull)
+        Error _ => decodeFloatArray (jsonField node "vector" ?: JsonNull)
 
     decodeSparsePairs (items, idx, n, acc) = match satAdd (idx, 1) >= n
         true => acc
@@ -271,11 +261,11 @@ module Index
         JsonMember key val => mapSet (m, key, decodeVerdict val)
 
     decodeVerdict node =
-        tag = jsonText (jsonField node "verdict" ?: JsonNull) ?: "unjudged"
-        reason = jsonText (jsonField node "reason" ?: JsonNull) ?: ""
+        tag = Types::jStr (node, "verdict", "unjudged")
+        reason = Types::jStr (node, "reason", "")
         match tag
             "overfitted" =>
-                conf = decodeNum (jsonField node "confidence" ?: JsonNull)
+                conf = Types::jNum (node, "confidence", 0.0)
                 perms = decodeStringArray (jsonField node "permutations" ?: JsonNull)
                 Types::Overfitted (Types::OverfitDetail(reason = reason, confidence = conf, permutations = perms))
             "legitimate" => Types::Legitimate reason
@@ -289,7 +279,8 @@ module Index
         Success "file" => match readFile fullPath
             Success text => decodeStore text
             Error msg => Error(message = "could not read ${fullPath}: ${msg}")
-        _ => Success(value = Types::emptyStore (model, dims))
+        Success _ => Success(value = Types::emptyStore (model, dims))
+        Error _ => Success(value = Types::emptyStore (model, dims))
 
     (** Atomically save `store` to `fullPath` (creating parent dirs + temp rename). *)
     export saveStore (fullPath, store) =
@@ -307,14 +298,16 @@ module Index
                             Error msg => Error(message = "could not rename ${tmp} -> ${fullPath}: ${msg}")
                             Success _ => Success(value = fullPath)
 
-    parentDir p =
+    (** Return the parent directory of slash-separated path `p`, or `""` when top-level. *)
+    export parentDir p =
         parts = split (p, "/") ?: []
         n = listLength parts
         match n <= 1
             true => ""
             false => join (listTake (parts, satSub (n, 1)), "/")
 
-    ensureDirs dir = match isEmpty dir
+    (** Create `dir` and any missing parent segments recursively. *)
+    export ensureDirs dir = match isEmpty dir
         true => Success(value = "")
         false =>
             parts = split (dir, "/") ?: []

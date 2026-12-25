@@ -34,8 +34,7 @@ module Literals
     export extractForLang (source, lang) =
         allowSingle = lang != "rust" && lang != "c" && lang != "cpp" && lang != "fsharp"
         perLine = mapList (lines source, \line => scanLineLiterals (line, allowSingle))
-        done = fold (range (0, 20), perLine, stepStrMerge)
-        dedupStrings (listGet (done, 0) ?: [])
+        dedupStrings (FastIndex::concatChunks perLine)
 
     scanLineLiterals (line, allowSingle) =
         capped = match length line <= 2048
@@ -140,30 +139,14 @@ module Literals
     (** Split source into lowercase identifier tokens + camelCase/snake_case subtokens in O(N log N). *)
     export tokenize source =
         perLine = mapList (lines source, scanLineIdents)
-        identsDone = fold (range (0, 20), perLine, stepStrMerge)
-        idents = listGet (identsDone, 0) ?: []
-        chunks = mapList (idents, splitIdentifier)
-        done = fold (range (0, 20), chunks, stepStrMerge)
-        listGet (done, 0) ?: []
+        idents = FastIndex::concatChunks perLine
+        FastIndex::concatChunks (mapList (idents, splitIdentifier))
 
     scanLineIdents line =
         capped = match length line <= 2048
             true => line
             false => take (line, 2048)
         scanIdents (capped, 0, length capped, [])
-
-    stepStrMerge (cur, _step) = match listLength cur <= 1
-        true => cur
-        false =>
-            n = listLength cur
-            half = try (intDiv (satAdd (n, 1), 2)) ?: 0
-            mapList (toList (range (0, half)), \p => mergeStrAt (cur, satMul (p, 2), n))
-
-    mergeStrAt (chunks, i, n) =
-        a = listGet (chunks, i) ?: []
-        match satAdd (i, 1) < n
-            true => listConcat (a, listGet (chunks, satAdd (i, 1)) ?: [])
-            false => a
 
     scanIdents (src, idx, n, acc) = match idx >= n
         true => acc
@@ -211,3 +194,22 @@ module Literals
     appendCamel (acc, word, start, end) = match end > start
         true => listAppend (acc, toLowerCase (substring (word, start, end) ?: ""))
         false => acc
+
+    (** True when `pred` holds for any item in `items`. *)
+    export anyList (items, pred) =
+        foldList (items, false, \(hit, item) => hit || pred item)
+
+    (** True when `text` contains any substring in `needles`. *)
+    export containsAny (text, needles) =
+        anyList (needles, \needle => contains (text, needle))
+
+    (** True when `text` starts with any prefix in `prefixes`. *)
+    export startsWithAny (text, prefixes) =
+        anyList (prefixes, \prefix => startsWith (text, prefix))
+
+    (** True when `pred` holds for every character of `text` in `[idx, n)`. *)
+    export allChars (text, idx, n, pred) = match idx >= n
+        true => true
+        false => match pred (charAt (text, idx))
+            true => allChars (text, satAdd (idx, 1), n, pred)
+            false => false

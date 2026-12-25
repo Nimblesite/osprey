@@ -27,14 +27,17 @@ module Config
                     parsed = Types::resolveEmbeddingDefaults (parseTomlConfig (text, base))
                     validateConfig parsed
                 Error msg => Error(message = "could not read config ${target}: ${msg}")
-            _ => match explicit
+            Success _ => match explicit
+                true => Error(message = "config file not found: ${target}")
+                false => Success(value = base)
+            Error _ => match explicit
                 true => Error(message = "config file not found: ${target}")
                 false => Success(value = base)
 
     (** Validate enum and numeric invariants on an effective `Types::Config`. *)
     export validateConfig (c : Types::Config) =
         match !isValidAnalysisMode c.analysisMode
-            true => Error(message = "invalid analysis mode `${c.analysisMode}` (expected both | structure | embeddings)")
+            true => Error(message = "invalid analysis mode `${c.analysisMode}` (expected both | kernel | embeddings)")
             false => match !isValidProvider c.embeddingProvider
                 true => Error(message = "invalid embedding provider `${c.embeddingProvider}` (expected local | ollama | openai-compat | gemini)")
                 false => match !isValidJudgeMode c.judgeMode
@@ -49,7 +52,7 @@ module Config
                                     true => Error(message = "invalid min_lines `${c.minLines}` (must be >= 1)")
                                     false => Success(value = c)
 
-    isValidAnalysisMode m = m == "both" || m == "structure" || m == "embeddings"
+    isValidAnalysisMode m = m == "both" || m == "kernel" || m == "embeddings"
     isValidProvider p = p == "local" || p == "ollama" || p == "openai-compat" || p == "gemini"
     isValidJudgeMode m = m == "off" || m == "auto" || m == "always"
     isValidLspTrigger t = t == "on_save" || t == "on_change"
@@ -71,7 +74,7 @@ module Config
         done = foldList (lines text, TomlAcc(section = "", pendingKey = "", pendingBuf = "", cfg = base), \(acc, raw) => stepTomlLine (acc, trim raw))
         done.cfg
 
-    stepTomlLine (acc : TomlAcc, line) =
+    stepTomlLine (acc, line) =
         match !isEmpty acc.pendingKey
             true => continueArray (acc, line)
             false => match isEmpty line || startsWith (line, "#")
@@ -120,7 +123,8 @@ module Config
         trimmed = trim raw
         match jsonDecode trimmed
             Success (JsonArray items) => filterList (mapList (items, \x => jsonText x ?: ""), \s => !isEmpty s)
-            _ => parseQuotedItems (trimmed, 0, length trimmed, [])
+            Success _ => parseQuotedItems (trimmed, 0, length trimmed, [])
+            Error _ => parseQuotedItems (trimmed, 0, length trimmed, [])
 
     parseQuotedItems (s, idx, n, acc) = match idx >= n
         true => acc

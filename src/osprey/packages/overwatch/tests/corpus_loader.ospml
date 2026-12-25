@@ -3,6 +3,8 @@
 
 namespace overwatch_tests
 
+import overwatch::Index
+
 module CorpusLoader
     REPO_ROOT = "../../../../.."
     MANIFEST_PATH = "../corpus/manifest.json"
@@ -62,45 +64,14 @@ module CorpusLoader
         match showRes
             Error msg => Error(message = msg)
             Success content =>
-                parent = parentDir dest
-                _ = ensureDir parent
+                _ = Index::ensureDirs (Index::parentDir dest)
                 finishWrite (dest, content, n)
-
-    ensureDir parent = match isEmpty parent
-        true => 0
-        false =>
-            _ = makeDirChain parent
-            0
-
-    makeDirChain dir =
-        parts = split (dir, "/") ?: []
-        init = match startsWith (dir, "/")
-            true => "/"
-            false => ""
-        _ = foldList (parts, init, \(acc, seg) => stepMkdir (acc, seg))
-        0
-
-    stepMkdir (acc, seg) = match isEmpty seg
-        true => acc
-        false =>
-            next = match isEmpty acc || acc == "/"
-                true => "${acc}${seg}"
-                false => "${acc}/${seg}"
-            _ = makeDir next ?: 0
-            next
 
     finishWrite (dest, content, n) =
         wrRes = writeFile (dest, content)
         match wrRes
             Error msg => Error(message = msg)
             Success _ => Success(value = satAdd (n, 1))
-
-    parentDir p =
-        parts = split (p, "/") ?: []
-        n = listLength parts
-        match n <= 1
-            true => ""
-            false => join (listTake (parts, satSub (n, 1)), "/")
 
     (** Remove a materialized temporary corpus directory recursively. *)
     export cleanupDir dir = match isEmpty dir

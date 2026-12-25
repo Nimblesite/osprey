@@ -147,14 +147,3 @@ The workbench is measured by one test: a mathematician who has never used Osprey
 ## Verification [PROOF-VERIFICATION]
 
 A phase of the proof plan or 0044 is complete only with the evidence named there; no milestone is complete because a plan, demonstration, benchmark result or badge exists on its own. The gates, in order: Lean's own test suite giving identical verdicts through `osprey prove check`; Lean's core library checked; Mathlib checked and cross-checked; `Mathlib/Algebra/Group/Basic.lean`, unmodified, checked at stage 2 with no Lean executable present; the automation benchmark recorded; a dependent module calling into and being called from an HM module in the differential corpus under both memory backends and on wasm32.
-
-## What the kernel trusts [PROOF-KERNEL-CONSTELLATION]
-
-The trusted kernel is `Checked`, `Infer`, `Reduce`, `Environment`, `Inductive`, `Recursor`, `Quotients`, `Literals` and `Numeric`. A result is a kernel theorem only where `Checked::theorem` or `Checked::exported` accepted it.
-
-- **No rule keyed on a name (`[PROOF-KERNEL-STRINGS]`).** `Reduce` gives no constant a meaning because of what it is called. A string rule once did: it rewrote any constant named `Bool.not`, `String.contains` and the like, whatever the environment declared under that name, and the kernel proved `False`. The rule and everything built on it are deleted. `tests/strings_untrusted.ospml` keeps that proof of `False` and requires `Checked::theorem` to reject it.
-- **Lean's proofs, replayed (`[PROOF-KERNEL-META-PROOFS]`).** `exports/code_linked_soundness.ndjson` is `lean4export` output for four theorems of `CodeLinkedProofs.lean`. `tests/meta_proofs.ospml` checks its SHA-256 (`sha256.ospml`, an ordinary tested SHA-256), has `Checked::exported` re-check every declaration in it, and requires the same file with one proof replaced by its statement to be rejected.
-
-What Lean checks ([MATH-CODE]): `CodeLinkedProofs.lean` in `src/osprey/examples/proof/kernel_proofs/`, 11 theorems, checked by Lean 4.25.0 through `make _test_kernel_proofs`. Its subjects are `kernel_rules.lean` and Overwatch's `score_math.lean`, the sources `osprey` compiles into the code that runs: three one-line rules of Overwatch's incremental cache and two integer clamps. The kernel does not yet replay the three clamp theorems, whose proofs use `omega`; Lean alone checks those. No theorem here is about `Reduce`, `Infer` or `Checked`: the kernel's own soundness is not proved.
-
-Deleted from this section, with their code: a string evaluator, an overfitting "witness" checker, a specification auditor with a proof cache, a tactic engine, a SAT solver, a weakest-precondition calculator, a CTL evaluator, a Prolog and Datalog engine, a path-term rewriter, and Lean and SMT proofs about hand-written copies of them. None was used by the kernel, and their one user, Overwatch's "kernel check", decided by the names of functions.

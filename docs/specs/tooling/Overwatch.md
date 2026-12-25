@@ -2,11 +2,11 @@
 
 **Overwatch answers one question: are there placeholders left over in your code?** ([messaging brief](../../messaging/overwatch.md))
 
-**`[OVERWATCH]`** Overwatch is an Osprey-native static auditing tool that hunts down **overfitted production code**—placeholders and shortcut implementations shaped around their surrounding tests rather than the general specification.
+**`[OVERWATCH]`** Overwatch is an Osprey-native static and semantic auditing tool that hunts down **overfitted production code**—placeholders and shortcut implementations shaped around their surrounding tests rather than the general specification.
 
 **`[OVERWATCH-OSPREY-ONLY]`** All Overwatch implementation code MUST be written in **Osprey** (any syntax flavor: ML, Default, Python flavor, TypeScript flavor, plus Lean `[MATH-CODE]` compiled to Osprey). Rust, C, C++, and other non-Osprey native rewrites are strictly banned inside `@osprey/overwatch`.
 
-It indexes every function in a codebase into a vector store tagged strictly as **`Code`** or **`Test`**, updates that index **incrementally**, scans every `Code` function against **`Test`-only** nearest neighbors, applies a mechanical similarity threshold, reads each function's own source for guards on its tests' values, and emits a prioritized overfitting report that feeds directly into adversarial testing (`anti-overfit`).
+It indexes every function in a codebase into a vector store tagged strictly as **`Code`** or **`Test`**, updates that index **incrementally**, scans every `Code` function against **`Test`-only** nearest neighbors, applies a mechanical similarity threshold, optionally delegates semantic sorting to the companion LLM judge associated with the embedding provider, and emits a prioritized overfitting report that feeds directly into adversarial testing (`anti-overfit`).
 
 ---
 
@@ -224,7 +224,7 @@ api_key_env = ""             # optional env var override (defaults: OPENAI_API_K
 dims = 1024                  # used for local-hash-v1; external models auto-record returned dims
 
 [scan]
-mode = "both"                # both | structure | embeddings
+mode = "both"                # both | kernel | embeddings
 top_k = 10
 high_threshold = 0.52
 review_threshold = 0.42
@@ -266,8 +266,7 @@ Just as Deslop gates CI on duplication ceilings, Overwatch ships a drop-in reusa
     sarif-file: target/overwatch.sarif
 ```
 
-- **Minimal false positives:** PR diff-only mode indexes 100% of workspace `Test` units (cached via Salsa `.overwatch/index.json`) while gating only production files modified in the PR. `GuardFilter` separates real test-fixture hardcoding from discriminated-union `.kind` switches, CLI flags, RFC MIME constants, ubiquitous corpus tags (`codeLitDf`), exhaustive algebraic/RPC dispatchers and short clean helpers. Justified inline suppressions (`// overwatch:ignore <reason>`, >= 4 chars) are honored and invalidate Salsa cleanly; bare unexplained `// overwatch:ignore` is rejected.
-- **Minimal false negatives:** combines loose substring/fixture guards, surface heuristics, fixed-arity detection, asymmetric branch detection, and explicit leftover placeholder-stub detection (`todo!()`, `unimplemented!()`, `NotImplementedError`, `NotImplementedException`, `panic!("TODO...")`), gated on every PR by the real-corpus recall/precision verifier (`scripts/corpus-gate.py`: `cf6cc4c3` = 3/3 caught, `109afa13` = 0 FPs).
+- **Minimal false positives without overfitting (`[NO-NAME-SEARCH-OVERFIT]`):** PR diff-only mode indexes 100% of workspace `Test` units (cached via Salsa `.overwatch/index.json`) while gating only production files modified in the PR. Overwatch strictly bans searching source code for function call names or hardcoded syntactic patterns (e.g. `contains(`, `is_ascii_uppercase`, `.len() == 2`, `strcmp(`, `todo!()`, or corpus-shaped denylists). Instead, candidates are surfaced purely by `Code -> Test` vector similarity and exact AST literal-set overlap, and sorted into `Overfitted` vs. `Legitimate` by the **LLM judge associated with the configured embedding provider** (`openai-compat`, `ollama`, or `gemini`, cached by `(codeHash, testHash, judgeModel)`). Judge-cleared `Legitimate` findings never block CI. Justified inline suppressions (`// overwatch:ignore <reason>`, >= 4 chars) are honored and invalidate Salsa cleanly; bare unexplained `// overwatch:ignore` is rejected.
 - **Native CI outputs:** emits **SARIF 2.1.0** (`--sarif`), **GitHub Actions inline PR diff annotations** (`--gha-annotations`, `::error` / `::warning` requiring only `contents: read`), and Markdown **Job Summary** (`--summary "$GITHUB_STEP_SUMMARY"`).
 
 ### 2.6 Centralized Reactive Signals Architecture (`[OVERWATCH-SIGNALS]`, `[OVERWATCH-VSIX-SIGNALS]`)
@@ -275,17 +274,18 @@ Just as Deslop gates CI on duplication ceilings, Overwatch ships a drop-in reusa
 All runtime state across every Overwatch layer is centralized in reactive signals — zero scattered mutable state, zero parallel report/filter/settings caches, and zero imperative fan-out:
 - **Osprey Native UI (`ui/src/signals.ospml`)**: 10 orthogonal nominal `Signal<T>` slices (`WorkspaceSignal`, `ThemeSignal`, `ScanSignal`, `NoticeSignal`, `FilterSignal`, `SelectionSignal`, `LayoutSignal`, `ModelSettings`, `ReportData` with full finding-content diffing, and `SnippetState`) driving 8 compiler-tracked keyed regions (`root`, `header`, `telemetry`, `notice`, `body`, `queue`, `detail`, `modal`). `Signals` is the sole site of `perform Signal<T>.read ()`; verified by `ui/tests/main.ospml` via `signalDependencies` and `signalRevisionOf`.
 - **Core LSP & MCP Engine (`src/session_signals.ospml`)**: unifies both `Lsp::Session` and `Mcp::Session` onto one centralized Osprey `Signal<T>` store (`SessionSignals::Store`) with compiler-tracked keyed projection frames (`status`, `report`, `findings`).
-- **VS Code Extension Controller (`ext/src/signals.ospml` + `ext/src/controller.ospml` -> `assets/overwatch-ext.wasm`)**: 100% pure Osprey compiled to WASM (`--target=wasm32 --memory=arc`) with 10 orthogonal nominal `Signal<T>` slices (`ExtWorkspaceSig`, `ExtSettingsSig`, `ExtReportSig`, `ExtDirtySig`, `ExtFilterSig`, `ExtSelectionSig`, `ExtLifecycleSig`, `ExtLspSig`, `ExtDashboardSig`, `ExtWatchSig`) driving 4 compiler-tracked keyed projection frames (`statusBar`, `findingsTree`, `engineTree`, `lspConfig` including all 18 LSP language selectors, CLI args, model presets, monotonic `scanTicket` race guards, dirty-file projection, MCP config, and AI briefs). TypeScript (`vscode/src/{wasmHost,dashboard,extension}.ts`) is a paper-thin stateless VS Code host shell with zero JS signal libraries and zero `lspClient.ts`/`store.ts` business logic; enforced on every CI run by `ext/tests/main.ospml`, `vscode/scripts/signals-architecture.test.mjs`, and `scripts/ci/overwatch-gate.test.mjs`.
+- **VS Code Extension Controller (`ext/src/signals.ospml` + `ext/src/controller.ospml` -> `assets/overwatch-ext.wasm`)**: 100% pure Osprey compiled to WASM (`--target=wasm32 --memory=arc`) with 10 orthogonal nominal `Signal<T>` slices (`ExtWorkspaceSig`, `ExtSettingsSig`, `ExtReportSig`, `ExtDirtySig`, `ExtFilterSig`, `ExtSelectionSig`, `ExtLifecycleSig`, `ExtLspSig`, `ExtDashboardSig`, `ExtWatchSig`) driving 4 compiler-tracked keyed projection frames (`statusBar`, `findingsTree`, `engineTree`, `lspConfig` including all 18 LSP language selectors, CLI args, model presets, monotonic `scanTicket` race guards, dirty-file projection, MCP config, and AI briefs). TypeScript (`src/toolchain/overwatch-vscode/src/{wasmHost,hostBridge,dashboard,extension}.ts`) is a paper-thin stateless VS Code host shell with zero JS signal libraries and zero `lspClient.ts`/`store.ts` business logic; enforced on every CI run by `ext/tests/main.ospml`, `overwatch-vscode/scripts/signals-architecture.test.mjs`, and `scripts/ci/overwatch-gate.test.mjs`.
 
 ---
 
-## 3. What is checked, and how findings are made (`[OVERWATCH-PROOFS]`, `[OVERWATCH-STRUCTURE]`)
+## 3. Code-Linked Math Verification & AST Pipeline (`[OVERWATCH-PROOFS]`)
 
-### 3.1 Checked scoring arithmetic (`[OVERWATCH-PROOFS]`)
+### 3.1 Code-Linked Scoring Math (`[OVERWATCH-PROOFS]`, `[MATH-CODE]`)
 
-Overwatch proves nothing about the code it scans. What is checked is its own arithmetic, by `src/osprey/packages/overwatch/proofs/verify.sh`:
-1. **Lean 4 `[MATH-CODE]` (`src/score_math.lean`)**: the scoring functions are written once in Lean and compiled by `osprey` into the `ScoreMath` module the scorer and the UI call. Lean 4.25.0 proves the two integer clamps (`clampAsideWidth`, `clampWindowLines`) and the three cache rules of `kernel_rules.lean` in `CodeLinkedProofs.lean` (11 theorems, `make _test_kernel_proofs`). The real-valued score formulas have tests, and four properties checked by Z3 on formulas `proofs/verify_code_linked.py` extracts from the Lean file; they have no Lean proof.
-2. **`@osprey/bounded` (`src/verified_bounds.ospml`)**: compiler-checked `// @bound`, `// @requires` and `// @ensures` contracts.
+Per `AGENTS.md` (`[MATH-CODE]`, `[NO-NAME-SEARCH-OVERFIT]`), Overwatch verifies only the actual Lean source compiled into `overwatch::ScoreMath` (`src/osprey/packages/overwatch/proofs/verify.sh` and CI `make _test_kernel_proofs`):
+1. **Lean 4 `[MATH-CODE]` (`src/score_math.lean`)**: production scoring and UI clamping (`clamp01`, `combinedScore`, `pairScore`, `bandCode`, `shouldEarlyStop`, `scorePermille`, `clampAsideWidth`, `clampWindowLines`) compiled directly by `osprey math` into Osprey code shared by `@osprey/overwatch` and `@osprey/overwatch/ui`.
+2. **Code-Linked Lean 4.25.0 Proofs (`proofs/ScoreMathProofs.lean`)**: directly `import`s `score_math` (zero hand-written copies of Osprey code) and proves 9 theorems (`0 sorryAx`, `0 custom axioms`) over Lean `Int64` for `clampAsideWidth` and `clampWindowLines` (bounds, idempotence, in-range identity, monotonicity, boundary behavior), checked on every CI run by `scripts/proof/kernel-proofs.sh` plus 3 live source mutations of `score_math.lean` rejected by Lean.
+3. **Bit-Exact Differential Oracle & AST-Extracted Z3 Checks (`proofs/verify_code_linked.py`)**: checks 17 inputs bit-for-bit between Lean 4.25.0 and the compiled Osprey ARC binary across all 8 functions of `score_math.lean`, and parses `score_math.lean` directly into Z3 (zero hand-copied SMT file) to check 8 real-arithmetic properties of `clamp01`/`combinedScore`/`pairScore`/`bandCode`/`shouldEarlyStop` plus 3 source-mutation falsifications. Note: Z3 models `Float` as exact `Real`, not IEEE-754 binary64 rounding; nothing here proves properties of the surrounding `.ospml` engine, extractor, index, or detection accuracy (those are tested, not proved).
 
 ### 3.2 Polyglot AST Extraction (`[OVERWATCH-AST-EXTRACT]`)
 
@@ -294,16 +294,16 @@ Overwatch targets multi-language repositories — with Osprey first-class alongs
 - **Python (`.py`)**: invokes Python's stdlib `ast.parse` for `FunctionDef`/`AsyncFunctionDef` spans, `@pytest`/unittest test tags, and `ast.Constant(str)` literals.
 - **Polyglot JSON AST protocol**: accepts `{ "units": [{ "symbol", "isTest", "startLine", "endLine", "literals" }] }` from any language AST parser (TypeScript Compiler API, Tree-sitter), with seamless pure-Osprey structural extraction fallback when offline.
 
-### 3.3 Structural evidence (`[OVERWATCH-STRUCTURE]`)
+### 3.3 Incremental Indexing, Search & Companion LLM Judge
 
-A finding is a heuristic, never a proof. Two kinds of evidence make one:
+1. **Salsa Red-Green AST-Delta Indexing (`overwatch::Salsa`):** File edits invalidate ONLY `in:file:<changed>` -> `q:ast:<changed>`. Comment/formatting edits trigger **early cutoff** (identical AST unit hash -> 0 embeddings, 0 rescoring); `Code`-only edits leave `q:test_index` green so untouched `Code` files hit O(1) cached findings.
+2. **Strict `Code -> Test` Vector Similarity + Exact AST Literal-Set Overlap (`overwatch::Embed` + `overwatch::FastIndex` + `overwatch::Score`):** Embeds `Code` and `Test` units using the user's chosen embedding model (`local-hash-v1`, `ollama`, `openai-compat`, or `gemini`), retrieves top-`K` strictly `Test`-only neighbors via sparse/dense cosine, and combines cosine similarity with exact AST literal-set overlap via `ScoreMath::pairScore` (zero function-name string searching per `[NO-NAME-SEARCH-OVERFIT]`).
+3. **Provider-Associated LLM Judge (`overwatch::Judge`):** Arbitrary unverified source functions in external languages do not carry formal specifications, so Overwatch reports `kernelStatus = "unverified"` and delegates semantic `Overfitted` vs. `Legitimate` vs. `Uncertain` classification to the **LLM associated with the configured embedding provider** (`gemini-2.5-flash` for Gemini, `qwen2.5-coder:7b` for Ollama, `gpt-4.1-mini` for OpenAI-compatible, unless overridden) with content-hashed verdict caching.
 
-- **Similarity:** the function's embedding and string literals are close to one of its tests ([OVERWATCH-SCAN]).
-- **Structure:** something in the function's own source ties it to its tests. `GuardFilter` finds comparisons and substring searches against literals the matched test also holds. `AstAudit` finds a fixed arity, a decision made on letter case, and a branch that skips a wrapper its sibling applies. `Score::structuralEvidence` states what was found in plain words, and that sentence is the finding's `evidenceDetail`.
+### 3.4 References
 
-Each finding carries `evidence` (`structural`, `none`, `placeholder` for a `todo!()`-style stub, `skipped` in `embeddings` mode), `evidenceDetail`, `guardLiterals` (how many test literals its guards use) and `detectedBy` (`structure`, `embeddings` or `both`). Nothing is executed and no counterexample is claimed: Overwatch does not run the function, so it cannot say an input breaks it.
-
-An earlier version sent each finding through a "proof kernel check" that built a model of the function from the names of the calls in it and reported the result as a refutation. The model was not the function, so the verdict said nothing the heuristic had not already said. It is deleted.
+1. **Demand-Driven Incremental Computation (Salsa / Adapton / Build Systems à la Carte):** N. Matsakis et al., *"Salsa: A Generic Framework for On-Demand, Incrementalized Computation,"* 2018; M. A. Hammer et al., *"Adapton,"* PLDI 2014; A. Mokhov, N. Mitchell, and S. Peyton Jones, *"Build Systems à la Carte,"* ICFP 2018.
+2. **Test-Suite Overfitting:** E. K. Smith, E. T. Barr, C. Le Goues, and Y. Brun, *"Is the Cure Worse Than the Disease? Overfitting in Automated Program Repair,"* ESEC/FSE 2015, pp. 532–543, ACM, 2015; X.-B. D. Le, F. Thung, D. Lo, and C. Le Goues, *"Overfitting in Semantics-Based Automated Program Repair,"* Empirical Software Engineering, 23(5):3007–3033, 2018.
 
 ---
 

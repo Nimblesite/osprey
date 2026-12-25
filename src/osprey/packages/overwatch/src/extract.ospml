@@ -140,26 +140,17 @@ module Extract
 
     findConstEnd (allLines, idx, total) =
         first = trim (listGet (allLines, idx) ?: "")
-        isRawStr = contains (first, "r\"") || contains (first, "r#\"")
-        match isRawStr
-            true => findRawConstEnd (allLines, satAdd (idx, 1), total)
-            false => findPlainConstEnd (allLines, idx, total)
+        match Literals::containsAny (first, ["r\"", "r#\""])
+            true => findLineEndingWith (allLines, satAdd (idx, 1), total, ["\";", "\"#;"])
+            false => findLineEndingWith (allLines, idx, total, [";"])
 
-    findRawConstEnd (allLines, idx, total) = match idx >= total
+    findLineEndingWith (allLines, idx, total, suffixes) = match idx >= total
         true => satSub (total, 1)
         false =>
             trimmed = trim (listGet (allLines, idx) ?: "")
-            match endsWith (trimmed, "\";") || endsWith (trimmed, "\"#;")
+            match foldList (suffixes, false, \(hit, suf) => hit || endsWith (trimmed, suf))
                 true => idx
-                false => findRawConstEnd (allLines, satAdd (idx, 1), total)
-
-    findPlainConstEnd (allLines, idx, total) = match idx >= total
-        true => satSub (total, 1)
-        false =>
-            trimmed = trim (listGet (allLines, idx) ?: "")
-            match endsWith (trimmed, ";")
-                true => idx
-                false => findPlainConstEnd (allLines, satAdd (idx, 1), total)
+                false => findLineEndingWith (allLines, satAdd (idx, 1), total, suffixes)
 
     precedingDocStart (allLines, fnIdx) =
         walkDocBack (allLines, satSub (fnIdx, 1), fnIdx)
@@ -195,15 +186,13 @@ module Extract
             walkRustLine (path, allLines, total, cfg, consts, isTestFile, st, trimmed, nextDepth, stillCfgTest)
 
     walkRustLine (path, allLines, total, cfg, consts, isTestFile, st, trimmed, nextDepth, stillCfgTest) =
+        nextSt = st(idx = satAdd (st.idx, 1), depth = nextDepth, cfgTestDepth = stillCfgTest)
         match startsWith (trimmed, "#[cfg(test)]")
-            true =>
-                walkRust (path, allLines, total, cfg, consts, isTestFile, st(idx = satAdd (st.idx, 1), depth = nextDepth, cfgTestDepth = stillCfgTest, pendingCfgTest = true))
+            true => walkRust (path, allLines, total, cfg, consts, isTestFile, nextSt(pendingCfgTest = true))
             false => match isRustTestAttr trimmed
-                true =>
-                    walkRust (path, allLines, total, cfg, consts, isTestFile, st(idx = satAdd (st.idx, 1), depth = nextDepth, cfgTestDepth = stillCfgTest, pendingTestAttr = true))
+                true => walkRust (path, allLines, total, cfg, consts, isTestFile, nextSt(pendingTestAttr = true))
                 false => match st.pendingCfgTest && contains (trimmed, "mod ") && contains (trimmed, "{")
-                    true =>
-                        walkRust (path, allLines, total, cfg, consts, isTestFile, st(idx = satAdd (st.idx, 1), depth = nextDepth, cfgTestDepth = nextDepth, pendingCfgTest = false, pendingTestAttr = false))
+                    true => walkRust (path, allLines, total, cfg, consts, isTestFile, nextSt(cfgTestDepth = nextDepth, pendingCfgTest = false, pendingTestAttr = false))
                     false => walkRustMaybeFn (path, allLines, total, cfg, consts, isTestFile, st, trimmed, nextDepth, stillCfgTest)
 
     isRustTestAttr trimmed =
@@ -213,9 +202,8 @@ module Extract
         fnName = parseRustFnName trimmed
         match isEmpty fnName
             true =>
-                keepAttr = st.pendingTestAttr && (startsWith (trimmed, "#[") || isEmpty trimmed || startsWith (trimmed, "//"))
-                keepCfg = st.pendingCfgTest && (startsWith (trimmed, "#[") || isEmpty trimmed || startsWith (trimmed, "//"))
-                walkRust (path, allLines, total, cfg, consts, isTestFile, st(idx = satAdd (st.idx, 1), depth = nextDepth, cfgTestDepth = stillCfgTest, pendingCfgTest = keepCfg, pendingTestAttr = keepAttr))
+                passthrough = startsWith (trimmed, "#[") || isEmpty trimmed || startsWith (trimmed, "//")
+                walkRust (path, allLines, total, cfg, consts, isTestFile, st(idx = satAdd (st.idx, 1), depth = nextDepth, cfgTestDepth = stillCfgTest, pendingCfgTest = st.pendingCfgTest && passthrough, pendingTestAttr = st.pendingTestAttr && passthrough))
             false =>
                 endIdx = findRustFnEnd (allLines, st.idx, total)
                 docStart = precedingDocStart (allLines, st.idx)
@@ -251,7 +239,7 @@ module Extract
 
     (** Parse Rust function name from a declaration line, or `""`. *)
     export parseRustFnName trimmed =
-        match startsWith (trimmed, "//") || startsWith (trimmed, "*") || startsWith (trimmed, "#")
+        match Literals::startsWithAny (trimmed, ["//", "*", "#"])
             true => ""
             false => match indexOf (trimmed, "fn ")
                 Success pos => checkRustFnPrefix (trimmed, pos)
@@ -259,13 +247,9 @@ module Extract
 
     checkRustFnPrefix (trimmed, pos) =
         prefix = trim (take (trimmed, pos))
-        validPrefix = isEmpty prefix || isRustFnModifiers prefix
-        match validPrefix
+        match isEmpty prefix || Literals::startsWithAny (prefix, ["pub", "async", "const", "unsafe", "extern"])
             true => readSymbolToken (drop (trimmed, satAdd (pos, 3)))
             false => ""
-
-    isRustFnModifiers prefix =
-        startsWith (prefix, "pub") || startsWith (prefix, "async") || startsWith (prefix, "const") || startsWith (prefix, "unsafe") || startsWith (prefix, "extern")
 
     readSymbolToken rest =
         trimmed = trimStart rest
@@ -277,6 +261,9 @@ module Extract
         false => match Literals::isIdentChar (Literals::charAt (s, idx))
             true => readSymEnd (s, satAdd (idx, 1), n)
             false => idx
+
+    unitFromRange (path, name, isTest, lang, allLines, startIdx, endIdx, cfg) =
+        makeUnit (path, name, isTest, lang, satAdd (startIdx, 1), satAdd (endIdx, 1), sliceLines (allLines, startIdx, endIdx), cfg)
 
     // --- Osprey (.osp / .ospml) extractor ---
 
@@ -298,32 +285,28 @@ module Extract
     walkOsprey (path, allLines, total, isMl, isTestFile, cfg, idx, st) = match idx >= total
         true => st
         false =>
-            line = listGet (allLines, idx) ?: ""
-            trimmed = trim line
-            match startsWith (trimmed, "test(") || startsWith (trimmed, "test (") || startsWith (trimmed, "test \"")
+            trimmed = trim (listGet (allLines, idx) ?: "")
+            match Literals::startsWithAny (trimmed, ["test(", "test (", "test \""])
                 true =>
-                    name = extractTestLabel (trimmed, satAdd (idx, 1))
                     endIdx = findOspreyBlockEnd (allLines, idx, total, isMl)
-                    body = sliceLines (allLines, idx, endIdx)
-                    unit = makeUnit (path, name, true, "osprey", satAdd (idx, 1), satAdd (endIdx, 1), body, cfg)
+                    unit = unitFromRange (path, extractTestLabel (trimmed, satAdd (idx, 1)), true, "osprey", allLines, idx, endIdx, cfg)
                     walkOsprey (path, allLines, total, isMl, isTestFile, cfg, satAdd (endIdx, 1), st(units = listAppend (st.units, unit), hasExplicitTests = true))
-                false => walkOspreyFn (path, allLines, total, isMl, isTestFile, cfg, idx, line, trimmed, st)
+                false => walkOspreyFn (path, allLines, total, isMl, isTestFile, cfg, idx, trimmed, st)
 
-    walkOspreyFn (path, allLines, total, isMl, isTestFile, cfg, idx, line, trimmed, st) =
+    walkOspreyFn (path, allLines, total, isMl, isTestFile, cfg, idx, trimmed, st) =
         fnName = parseOspreyFnName (trimmed, isMl)
         match isEmpty fnName
             true => walkOsprey (path, allLines, total, isMl, isTestFile, cfg, satAdd (idx, 1), st)
             false =>
                 endIdx = findOspreyBlockEnd (allLines, idx, total, isMl)
-                body = sliceLines (allLines, idx, endIdx)
-                unit = makeUnit (path, fnName, false, "osprey", satAdd (idx, 1), satAdd (endIdx, 1), body, cfg)
+                unit = unitFromRange (path, fnName, false, "osprey", allLines, idx, endIdx, cfg)
                 nextSt = match isTestFile
                     true => st(testHelpers = listAppend (st.testHelpers, unit))
                     false => st(units = listAppend (st.units, unit))
                 walkOsprey (path, allLines, total, isMl, isTestFile, cfg, satAdd (endIdx, 1), nextSt)
 
     parseOspreyFnName (trimmed, isMl) =
-        match startsWith (trimmed, "//") || startsWith (trimmed, "(*") || startsWith (trimmed, "type ") || startsWith (trimmed, "export type ") || startsWith (trimmed, "import ") || startsWith (trimmed, "namespace ") || startsWith (trimmed, "module ") || startsWith (trimmed, "effect ") || startsWith (trimmed, "extern ")
+        match Literals::startsWithAny (trimmed, ["//", "(*", "type ", "export type ", "import ", "namespace ", "module ", "effect ", "extern "])
             true => ""
             false => match startsWith (trimmed, "fn ")
                 true => readSymbolToken (drop (trimmed, 3))
@@ -360,9 +343,7 @@ module Extract
         first = listGet (allLines, startIdx) ?: ""
         match !isMl && contains (first, "{")
             true => findBraceEnd (allLines, startIdx, total)
-            false =>
-                baseIndent = countIndent first
-                findIndentEnd (allLines, satAdd (startIdx, 1), total, baseIndent, startIdx)
+            false => findIndentEnd (allLines, satAdd (startIdx, 1), total, countIndent first, startIdx)
 
     countIndent line = countIndentLoop (line, 0, length line)
 
@@ -378,8 +359,7 @@ module Extract
         true => lastNonEmpty
         false =>
             line = listGet (allLines, idx) ?: ""
-            trimmed = trim line
-            match isEmpty trimmed
+            match isEmpty (trim line)
                 true => findIndentEnd (allLines, satAdd (idx, 1), total, baseIndent, lastNonEmpty)
                 false => match countIndent line <= baseIndent
                     true => lastNonEmpty
@@ -389,24 +369,21 @@ module Extract
 
     extractPython (path, source, cfg) =
         allLines = lines source
-        total = listLength allLines
-        walkPython (path, allLines, total, cfg, 0, [])
+        walkPython (path, allLines, listLength allLines, cfg, 0, [])
 
     walkPython (path, allLines, total, cfg, idx, acc) = match idx >= total
         true => acc
         false =>
             line = listGet (allLines, idx) ?: ""
             trimmed = trim line
-            match startsWith (trimmed, "def ") || startsWith (trimmed, "async def ")
+            match Literals::startsWithAny (trimmed, ["def ", "async def "])
                 true =>
                     afterDef = match startsWith (trimmed, "async def ")
                         true => drop (trimmed, 10)
                         false => drop (trimmed, 4)
                     name = readSymbolToken afterDef
                     endIdx = findIndentEnd (allLines, satAdd (idx, 1), total, countIndent line, idx)
-                    body = sliceLines (allLines, idx, endIdx)
-                    isTestFn = startsWith (name, "test_")
-                    unit = makeUnit (path, name, isTestFn, "python", satAdd (idx, 1), satAdd (endIdx, 1), body, cfg)
+                    unit = unitFromRange (path, name, startsWith (name, "test_"), "python", allLines, idx, endIdx, cfg)
                     walkPython (path, allLines, total, cfg, satAdd (endIdx, 1), listAppend (acc, unit))
                 false => walkPython (path, allLines, total, cfg, satAdd (idx, 1), acc)
 
@@ -420,29 +397,25 @@ module Extract
         false =>
             line = listGet (allLines, idx) ?: ""
             trimmed = trim line
-            match contains (trimmed, "[<Fact") || contains (trimmed, "[<Test") || contains (trimmed, "[<Theory")
+            match Literals::containsAny (trimmed, ["[<Fact", "[<Test", "[<Theory"])
                 true => walkFSharp (path, allLines, total, cfg, satAdd (idx, 1), true, acc)
                 false => match startsWith (trimmed, "let ") && contains (trimmed, "=")
                     true =>
-                        name = readSymbolToken (stripFSharpMods (trim (drop (trimmed, 4))))
+                        name = readSymbolToken (stripPrefixes (trim (drop (trimmed, 4)), ["rec ", "private ", "inline "]))
                         match isEmpty name
                             true => walkFSharp (path, allLines, total, cfg, satAdd (idx, 1), false, acc)
                             false =>
                                 endIdx = findIndentEnd (allLines, satAdd (idx, 1), total, countIndent line, idx)
-                                unit = makeUnit (path, name, pendingTest, "fsharp", satAdd (idx, 1), satAdd (endIdx, 1), sliceLines (allLines, idx, endIdx), cfg)
+                                unit = unitFromRange (path, name, pendingTest, "fsharp", allLines, idx, endIdx, cfg)
                                 walkFSharp (path, allLines, total, cfg, satAdd (endIdx, 1), false, listAppend (acc, unit))
                     false => walkFSharp (path, allLines, total, cfg, satAdd (idx, 1), pendingTest, acc)
 
-    stripFSharpMods s =
-        a = match startsWith (s, "rec ")
-            true => trim (drop (s, 4))
-            false => s
-        b = match startsWith (a, "private ")
-            true => trim (drop (a, 8))
-            false => a
-        match startsWith (b, "inline ")
-            true => trim (drop (b, 7))
-            false => b
+    dropPrefixIf (cur, p) = match startsWith (cur, p)
+        true => trim (drop (cur, length p))
+        false => cur
+
+    stripPrefixes (s, prefixes) =
+        foldList (prefixes, s, dropPrefixIf)
 
     // --- Brace-language extractor (C, C++, C#, Dart, Go, JS/TS/TSX, PHP, Java, Swift, Kotlin) ---
     extractBraceLang (path, lang, source, cfg) =
@@ -453,22 +426,19 @@ module Extract
         true => acc
         false =>
             trimmed = trim (listGet (allLines, idx) ?: "")
-            match startsWith (trimmed, "test(") || startsWith (trimmed, "it(")
-                true =>
-                    endIdx = findBraceEnd (allLines, idx, total)
-                    unit = makeUnit (path, extractTestLabel (trimmed, satAdd (idx, 1)), true, lang, satAdd (idx, 1), satAdd (endIdx, 1), sliceLines (allLines, idx, endIdx), cfg)
-                    walkBraceLang (path, lang, allLines, total, cfg, satAdd (endIdx, 1), listAppend (acc, unit))
+            isInlineTest = Literals::startsWithAny (trimmed, ["test(", "it("])
+            name = match isInlineTest
+                true => extractTestLabel (trimmed, satAdd (idx, 1))
+                false => parseBraceFnName trimmed
+            match isEmpty name
+                true => walkBraceLang (path, lang, allLines, total, cfg, satAdd (idx, 1), acc)
                 false =>
-                    name = parseBraceFnName trimmed
-                    match isEmpty name
-                        true => walkBraceLang (path, lang, allLines, total, cfg, satAdd (idx, 1), acc)
-                        false =>
-                            endIdx = findBraceEnd (allLines, idx, total)
-                            unit = makeUnit (path, name, false, lang, satAdd (idx, 1), satAdd (endIdx, 1), sliceLines (allLines, idx, endIdx), cfg)
-                            walkBraceLang (path, lang, allLines, total, cfg, satAdd (endIdx, 1), listAppend (acc, unit))
+                    endIdx = findBraceEnd (allLines, idx, total)
+                    unit = unitFromRange (path, name, isInlineTest, lang, allLines, idx, endIdx, cfg)
+                    walkBraceLang (path, lang, allLines, total, cfg, satAdd (endIdx, 1), listAppend (acc, unit))
 
     parseBraceFnName trimmed =
-        match startsWith (trimmed, "//") || startsWith (trimmed, "*") || startsWith (trimmed, "if ") || startsWith (trimmed, "if(") || startsWith (trimmed, "for ") || startsWith (trimmed, "for(") || startsWith (trimmed, "while ") || startsWith (trimmed, "switch ") || startsWith (trimmed, "catch ") || startsWith (trimmed, "return ") || !contains (trimmed, "(") || !contains (trimmed, "{")
+        match Literals::startsWithAny (trimmed, ["//", "*", "if ", "if(", "for ", "for(", "while ", "switch ", "catch ", "return "]) || !contains (trimmed, "(") || !contains (trimmed, "{")
             true => ""
             false => match contains (trimmed, "=>") && contains (trimmed, "=")
                 true => match indexOf (trimmed, "=")
@@ -481,10 +451,10 @@ module Extract
     lastWord text =
         cand = foldList (words text, "", \(_, w) => w)
         clean = readSymbolToken (stripPtrPrefix cand)
-        match clean == "if" || clean == "for" || clean == "while" || clean == "switch" || clean == "catch" || clean == "else" || clean == "match"
+        match listContains (["if", "for", "while", "switch", "catch", "else", "match"], clean)
             true => ""
             false => clean
 
-    stripPtrPrefix s = match startsWith (s, "*") || startsWith (s, "&")
+    stripPtrPrefix s = match Literals::startsWithAny (s, ["*", "&"])
         true => stripPtrPrefix (drop (s, 1))
         false => s

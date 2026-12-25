@@ -83,9 +83,9 @@ module Types
         neighbors : List<Neighbor>
         verdict : JudgeVerdict
         hypothesis : string
-        evidence : string
-        evidenceDetail : string
-        guardLiterals : int
+        kernelStatus : string
+        kernelWitness : string
+        kernelFixtures : int
         detectedBy : string
 
     (** Runtime configuration loaded from `.overwatch.toml`, CLI flags, MCP args, or LSP options. *)
@@ -139,12 +139,15 @@ module Types
         freshJudgeCalls : int
         cachedJudgeCalls : int
 
+    localHashModel () = "local-hash-v1"
+    openAiCompatProvider () = "openai-compat"
+
     (** Default configuration suitable for offline local scans and HTTP providers. *)
     export defaultConfig () =
         Config(
         analysisMode = "both",
         embeddingProvider = "local",
-        embeddingModel = "local-hash-v1",
+        embeddingModel = localHashModel (),
         embeddingUrl = "",
         embeddingApiKeyEnv = "",
         embeddingDims = 1024,
@@ -154,13 +157,13 @@ module Types
         literalWeight = 0.25,
         minLines = 4,
         judgeMode = "off",
-        judgeProvider = "openai-compat",
-        judgeModel = "gpt-4.1-mini",
-        judgeUrl = "https://api.openai.com",
+        judgeProvider = "",
+        judgeModel = "",
+        judgeUrl = "",
         maxPairsPerRun = 100,
         testGlobs = ["**/tests/**", "**/test/**", "**/*.test.*", "**/*_test.*", "**/*_tests.*", "**/fixtures/**"],
         codeGlobs = [],
-        ignoreGlobs = [".git/**", "target/**", "node_modules/**", ".overwatch/**", "docs/**", "**/snapshots/**"],
+        ignoreGlobs = [".git/**", "target/**", "node_modules/**", ".overwatch/**", ".osprey/**", "docs/**", "**/snapshots/**"],
         mcpDefaultJudge = "off",
         mcpMaxFindings = 50,
         lspTrigger = "on_save",
@@ -190,7 +193,7 @@ module Types
         resolveEmbeddingDefaults c4
 
     normalizeProvider p = match p
-        "openai" => "openai-compat"
+        "openai" => openAiCompatProvider ()
         "local-ollama" => "ollama"
         other => other
 
@@ -198,9 +201,9 @@ module Types
         match startsWith (spec, "ollama:")
             true => cfg(embeddingProvider = "ollama", embeddingModel = drop (spec, 7))
             false => match startsWith (spec, "openai-compat:")
-                true => cfg(embeddingProvider = "openai-compat", embeddingModel = drop (spec, 14))
+                true => cfg(embeddingProvider = openAiCompatProvider (), embeddingModel = drop (spec, 14))
                 false => match startsWith (spec, "openai:")
-                    true => cfg(embeddingProvider = "openai-compat", embeddingModel = drop (spec, 7))
+                    true => cfg(embeddingProvider = openAiCompatProvider (), embeddingModel = drop (spec, 7))
                     false => match startsWith (spec, "gemini:")
                         true => cfg(embeddingProvider = "gemini", embeddingModel = drop (spec, 7))
                         false => match startsWith (spec, "local:")
@@ -211,7 +214,7 @@ module Types
         the offline `local-hash-v1` placeholder. *)
     export resolveEmbeddingDefaults (cfg : Config) =
         prov = normalizeProvider cfg.embeddingProvider
-        needsDefault = isEmpty cfg.embeddingModel || cfg.embeddingModel == "local-hash-v1"
+        needsDefault = isEmpty cfg.embeddingModel || cfg.embeddingModel == localHashModel ()
         model = match prov
             "openai-compat" => match needsDefault
                 true => "text-embedding-3-small"
@@ -223,7 +226,7 @@ module Types
                 true => "text-embedding-004"
                 false => cfg.embeddingModel
             _ => match isEmpty cfg.embeddingModel
-                true => "local-hash-v1"
+                true => localHashModel ()
                 false => cfg.embeddingModel
         cfg(embeddingProvider = prov, embeddingModel = model)
 
@@ -266,3 +269,23 @@ module Types
     (** Zeroed index stats. *)
     export emptyStats () =
         IndexStats(filesScanned = 0, filesReparsed = 0, codeUnits = 0, testUnits = 0, added = 0, updated = 0, evicted = 0, unchanged = 0, salsaRevision = 0, salsaEarlyCutoffs = 0, salsaMemoHits = 0)
+
+    (** Read a string field from a JSON object node with a default fallback. *)
+    export jStr (node, key, fallback) =
+        jsonText (jsonField node key ?: JsonNull) ?: fallback
+
+    (** Read an int field from a JSON object node with a default fallback. *)
+    export jInt (node, key, fallback) =
+        jsonInt (jsonField node key ?: JsonNull) ?: fallback
+
+    (** Read a bool field from a JSON object node with a default fallback. *)
+    export jBool (node, key, fallback) =
+        jsonBool (jsonField node key ?: JsonNull) ?: fallback
+
+    (** Read a numeric (float or int) field from a JSON object node with a default fallback. *)
+    export jNum (node, key, fallback) =
+        raw = jsonField node key ?: JsonNull
+        match raw
+            JsonFloat x => x
+            JsonInt n => toFloat n
+            _ => fallback

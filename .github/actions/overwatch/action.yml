@@ -18,7 +18,7 @@ inputs:
     required: false
     default: "0"
   mode:
-    description: "Unified engine mode: both | structure | embeddings"
+    description: "Unified engine mode: both | kernel | embeddings"
     required: false
     default: "both"
   diff-only:
@@ -37,6 +37,18 @@ inputs:
     description: "Embedding model ID"
     required: false
     default: "local-hash-v1"
+  embedding-url:
+    description: "Optional custom embedding endpoint URL"
+    required: false
+    default: ""
+  api-key-env:
+    description: "Optional environment variable name holding the provider API key"
+    required: false
+    default: ""
+  judge:
+    description: "Companion LLM judge mode: off | auto | always"
+    required: false
+    default: "off"
   sarif-file:
     description: "Output SARIF 2.1.0 report path"
     required: false
@@ -99,6 +111,9 @@ runs:
         OVERWATCH_BASE_REF: ${{ inputs.base-ref != '' && inputs.base-ref || github.event.pull_request.base.sha }}
         OVERWATCH_PROVIDER: ${{ inputs.provider }}
         OVERWATCH_MODEL: ${{ inputs.model }}
+        OVERWATCH_EMBED_URL: ${{ inputs.embedding-url }}
+        OVERWATCH_API_KEY_ENV: ${{ inputs.api-key-env }}
+        OVERWATCH_JUDGE: ${{ inputs.judge }}
         OVERWATCH_SARIF_FILE: ${{ inputs.sarif-file }}
         OVERWATCH_JSON_FILE: ${{ inputs.json-file }}
         OVERWATCH_ANNOTATIONS: "true"

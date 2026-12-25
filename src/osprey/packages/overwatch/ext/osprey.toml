@@ -1,7 +1,7 @@
 [project]
 name = "overwatch-ext"
 source_roots = [
-  "host",
+  "../ui/host",
   "main.ospml",
   "src",
   "../ui/src/model.ospml",
@@ -11,7 +11,7 @@ source_roots = [
   "../../json/src"
 ]
 default_namespace = "app"
-entry = "host/entry.ospml"
+entry = "../ui/host/entry.ospml"
 
 [modules]
 allow_wildcard_imports = false

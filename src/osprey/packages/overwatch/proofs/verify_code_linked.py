@@ -1,46 +1,45 @@
 #!/usr/bin/env python3
-"""Checks the Lean [MATH-CODE] sources behind the proof-kernel modules and
-@osprey/overwatch against the Osprey code compiled from them.
+"""Code-linked checks for `src/osprey/packages/overwatch/src/score_math.lean` ([MATH-CODE]).
 
-  [A] each .lean source generates, and its functions are called from the .ospml files
-  [B] Lean 4.25.0 checks CodeLinkedProofs;
-      #print axioms shows no sorryAx and no custom axiom
-  [C] six mutations of the .lean sources each make a proof fail
-  [D] Lean and the compiled Osprey binary compute the same bits on sample inputs
-  [E] four Z3 checks on formulas extracted from score_math.lean
-  [F] proof::Sha256 agrees with hashlib.sha256 on 60 inputs
-  [G] the recorded lean4export file reproduces, when the exporter is built
+Checks only the actual Lean source compiled into `overwatch::ScoreMath` by `osprey-math`:
+  [A] `osprey math` generates every `def` in `score_math.lean` and executed `.ospml` files call `ScoreMath::*`
+  [B] Lean 4.25.0 checks `proofs/ScoreMathProofs.lean` directly importing `score_math`; `#print axioms`
+      confirms zero `sorryAx` and zero custom axioms
+  [C] Live source mutations of `src/score_math.lean` cause Lean 4.25.0 to reject `ScoreMathProofs.lean`
+  [D] Bit-exact Lean 4.25.0 vs compiled native Osprey ARC differential execution across all 8 functions
+  [E] AST-extracted Z3 real-arithmetic checks parsed directly from `src/score_math.lean` (zero hand-written
+      SMT copies), plus live source mutations falsified by Z3 (`sat`). Note: models `Float` as exact `Real`,
+      not IEEE-754 binary64 rounding.
 
-What this does not show: anything about the Osprey code that calls these
-functions, or about the kernel's own checker.
+What this does not prove: anything about the surrounding `.ospml` engine, extractor, index, or detection accuracy.
 """
-import hashlib
 import os
 import re
 import shutil
 import struct
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[5]
-OSPREY_BIN = Path(os.environ.get("OSPREY_BIN", str(ROOT / "target/debug/osprey")))
+OSPREY_BIN = Path(
+    os.environ.get(
+        "OSPREY_BIN",
+        str(ROOT / "target/release/osprey")
+        if (ROOT / "target/release/osprey").exists()
+        else str(ROOT / "target/debug/osprey"),
+    )
+)
 LEAN_BIN = Path(os.environ.get("LEAN_BIN", str(Path.home() / ".elan/bin/lean")))
 if not LEAN_BIN.exists():
     found = shutil.which("lean")
     if found:
         LEAN_BIN = Path(found)
 
-KERNEL_SRC = ROOT / "src/osprey/examples/proof/kernel/src"
-KERNEL_PROOFS = ROOT / "src/osprey/examples/proof/kernel_proofs"
 OW_SRC = ROOT / "src/osprey/packages/overwatch/src"
 OW_PROOFS = ROOT / "src/osprey/packages/overwatch/proofs"
-
-MATH_SOURCES = {
-    "kernel_rules": (KERNEL_SRC / "kernel_rules.lean", "proof.KernelRules", [OW_SRC / "salsa.ospml"], "KernelRules::"),
-    "score_math": (OW_SRC / "score_math.lean", "overwatch.ScoreMath", [OW_SRC / "score.ospml"], "ScoreMath::"),
-}
+SCORE_MATH = OW_SRC / "score_math.lean"
+SCORE_PROOFS = OW_PROOFS / "ScoreMathProofs.lean"
 
 
 def run_cmd(cmd: list[str], cwd: Path = ROOT, env: dict | None = None, check: bool = True) -> subprocess.CompletedProcess:
@@ -51,38 +50,49 @@ def run_cmd(cmd: list[str], cwd: Path = ROOT, env: dict | None = None, check: bo
     return res
 
 
+def compile_and_run_kv(proj_dir: Path, name: str, roots: list[str], ns: str, osp_lines: list[str], bin_name: str) -> dict[str, str]:
+    proj_dir.mkdir(parents=True, exist_ok=True)
+    (proj_dir / "osprey.toml").write_text(
+        f'[project]\nname = "{name}"\n'
+        f'source_roots = [".", {", ".join(roots)}]\n'
+        f'default_namespace = "{ns}"\nentry = "main.ospml"\n'
+    )
+    (proj_dir / "main.ospml").write_text("\n".join(osp_lines) + "\n")
+    bin_path = proj_dir / bin_name
+    run_cmd([str(OSPREY_BIN), str(proj_dir), "--compile", "--memory=arc", "--no-warnings", "-o", str(bin_path)])
+    out_lines = run_cmd([str(bin_path)]).stdout.strip().splitlines()
+    return dict(line.split("=", 1) for line in out_lines)
+
+
 def gate_a_math_code_and_linkage() -> None:
-    print("=== [A/F] Lean 4 [MATH-CODE] generation + active call-site linkage ===")
-    total_defs = 0
-    for mod_name, (lean_path, _, callers, prefix) in MATH_SOURCES.items():
-        gen = run_cmd([str(OSPREY_BIN), "math", str(lean_path)]).stdout
-        defs = re.findall(r"^def\s+([A-Za-z0-9_]+)\s+", lean_path.read_text(), re.M)
-        if not defs:
-            raise SystemExit(f"FAIL: {lean_path} defines zero functions")
-        for d in defs:
-            if f"export {d}" not in gen:
-                raise SystemExit(f"FAIL: osprey math did not export `{d}` from {lean_path}")
-        caller_text = "\n".join(p.read_text() for p in callers)
-        if prefix not in caller_text:
-            raise SystemExit(f"FAIL: generated module `{prefix}` is NOT called in {[str(p) for p in callers]}")
-        called = [d for d in defs if f"{prefix}{d}" in caller_text]
-        if not called:
-            raise SystemExit(f"FAIL: zero definitions of {mod_name} called in executed .ospml files")
-        total_defs += len(defs)
-        print(f"  PASS {mod_name}.lean -> {len(defs)} exported defs ({len(called)} directly invoked via {prefix})")
-    print(f"PASS [A/F]: {len(MATH_SOURCES)} [MATH-CODE] sources ({total_defs} defs) generated & actively linked")
+    print("=== [A/E] Lean 4 [MATH-CODE] generation + active call-site linkage ===")
+    gen = run_cmd([str(OSPREY_BIN), "math", str(SCORE_MATH)]).stdout
+    defs = re.findall(r"^def\s+([A-Za-z0-9_]+)\s+", SCORE_MATH.read_text(), re.M)
+    if not defs:
+        raise SystemExit(f"FAIL: {SCORE_MATH} defines zero functions")
+    for d in defs:
+        if f"export {d}" not in gen:
+            raise SystemExit(f"FAIL: osprey math did not export `{d}` from {SCORE_MATH}")
+    callers = [
+        OW_SRC / "score.ospml",
+        ROOT / "src/osprey/packages/overwatch/ui/src/model.ospml",
+        ROOT / "src/osprey/packages/overwatch/ui/src/signals.ospml",
+        ROOT / "src/osprey/packages/overwatch/ui/src/view.ospml",
+    ]
+    caller_text = "\n".join(p.read_text() for p in callers if p.exists())
+    called = [d for d in defs if f"ScoreMath::{d}" in caller_text]
+    if not called:
+        raise SystemExit("FAIL: zero definitions of ScoreMath called in executed Overwatch .ospml files")
+    print(f"PASS [A/E]: score_math.lean -> {len(defs)} exported defs ({len(called)} directly invoked via ScoreMath::)")
 
 
-def compile_math_oleans(out_dir: Path, overrides: dict[str, Path] | None = None) -> None:
+def compile_score_math_olean(out_dir: Path, src: Path = SCORE_MATH) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
-    ov = overrides or {}
-    for mod_name, (lean_path, _, _, _) in MATH_SOURCES.items():
-        src = ov.get(mod_name, lean_path)
-        run_cmd([str(LEAN_BIN), "-o", str(out_dir / f"{mod_name}.olean"), str(src)], cwd=src.parent, env={"LEAN_PATH": str(out_dir)})
+    run_cmd([str(LEAN_BIN), "-o", str(out_dir / "score_math.olean"), str(src)], cwd=src.parent, env={"LEAN_PATH": str(out_dir)})
 
 
 def gate_b_lean_proofs_and_axioms(work: Path) -> Path:
-    print("=== [B/F] Real Lean 4.25.0 proof checking + #print axioms audit ===")
+    print("=== [B/E] Lean 4.25.0 proof check of ScoreMathProofs.lean + #print axioms audit ===")
     if not LEAN_BIN.exists():
         raise SystemExit("FAIL: Lean 4.25.0 binary not found (~/.elan/bin/lean)")
     ver = run_cmd([str(LEAN_BIN), "--version"]).stdout.strip()
@@ -91,24 +101,13 @@ def gate_b_lean_proofs_and_axioms(work: Path) -> Path:
     print(f"  toolchain: {ver}")
 
     olean_dir = work / "oleans"
-    compile_math_oleans(olean_dir)
+    compile_score_math_olean(olean_dir)
+    run_cmd([str(LEAN_BIN), "-o", str(olean_dir / "ScoreMathProofs.olean"), str(SCORE_PROOFS)], env={"LEAN_PATH": str(olean_dir)})
+    print("  PASS ScoreMathProofs.lean checked by Lean 4.25.0")
 
-    proof_specs = [
-        ("CodeLinkedProofs", "KernelProofs.CodeLinked", KERNEL_PROOFS / "CodeLinkedProofs.lean"),
-    ]
-    for mod, _, path in proof_specs:
-        run_cmd([str(LEAN_BIN), "-o", str(olean_dir / f"{mod}.olean"), str(path)], env={"LEAN_PATH": str(olean_dir)})
-        print(f"  PASS {mod}.lean checked by Lean 4.25.0")
-
-    audit_lines = [f"import {mod}" for mod, _, _ in proof_specs]
-    theorems = []
-    for _, ns, path in proof_specs:
-        for m in re.finditer(r"^theorem\s+([A-Za-z0-9_']+)", path.read_text(), re.M):
-            full = f"{ns}.{m.group(1)}"
-            theorems.append(full)
-            audit_lines.append(f"#print axioms {full}")
+    theorems = [f"overwatch.ScoreMathProofs.{m.group(1)}" for m in re.finditer(r"^theorem\s+([A-Za-z0-9_']+)", SCORE_PROOFS.read_text(), re.M)]
     audit_file = work / "axiom_audit.lean"
-    audit_file.write_text("\n".join(audit_lines) + "\n")
+    audit_file.write_text("import ScoreMathProofs\n" + "\n".join(f"#print axioms {t}" for t in theorems) + "\n")
     res = run_cmd([str(LEAN_BIN), str(audit_file)], env={"LEAN_PATH": str(olean_dir)})
 
     allowed = {"propext", "Classical.choice", "Quot.sound"}
@@ -125,52 +124,58 @@ def gate_b_lean_proofs_and_axioms(work: Path) -> Path:
             if extra:
                 raise SystemExit(f"FAIL: forbidden custom axiom(s) {extra}: {line}")
 
-    if len(theorems) < 11:
-        raise SystemExit(f"FAIL: expected >= 11 verified theorems, found {len(theorems)}")
-    print(f"PASS [B/F]: {len(theorems)} Lean 4.25.0 theorems verified (0 sorryAx, 0 custom axioms; {axiom_free} completely axiom-free)")
+    if len(theorems) < 9:
+        raise SystemExit(f"FAIL: expected >= 9 code-linked ScoreMath theorems, found {len(theorems)}")
+    print(f"PASS [B/E]: {len(theorems)} code-linked Lean 4.25.0 theorems verified (0 sorryAx, 0 custom axioms; {axiom_free} axiom-free)")
     return olean_dir
 
 
 def gate_c_live_source_mutation_falsification(work: Path) -> None:
-    print("=== [C/F] Live source-mutation falsification on ACTUAL executed .lean files ===")
+    print("=== [C/E] Live source-mutation falsification on ACTUAL executed score_math.lean ===")
     mutants = [
-        ("kernel_rules_stale_dep_is_fresh", "kernel_rules", "def salsaDepFresh (depChangedAt verifiedAt : Int64) : Bool :=\n  depChangedAt <= verifiedAt", "def salsaDepFresh (depChangedAt verifiedAt : Int64) : Bool :=\n  depChangedAt < verifiedAt", KERNEL_PROOFS / "CodeLinkedProofs.lean"),
-        ("kernel_rules_cutoff_advances", "kernel_rules", "if hashUnchanged then prevChangedAt else curRev", "if hashUnchanged then curRev else prevChangedAt", KERNEL_PROOFS / "CodeLinkedProofs.lean"),
-        ("score_math_drop_upper_clamp", "score_math", "else if w > 460 then 460 else w", "else w", KERNEL_PROOFS / "CodeLinkedProofs.lean"),
+        ("score_math_drop_aside_upper", "else if w > 460 then 460 else w", "else w"),
+        ("score_math_drop_aside_lower", "if w < 270 then 270", "if w < 270 then w"),
+        ("score_math_drop_window_cap", "else if span > cap then cap else span", "else span"),
     ]
-    for name, mod_name, old_snip, new_snip, proof_file in mutants:
+    orig = SCORE_MATH.read_text()
+    for name, old_snip, new_snip in mutants:
         mdir = work / f"mut_{name}"
         mdir.mkdir(parents=True, exist_ok=True)
-        orig_path = MATH_SOURCES[mod_name][0]
-        src = orig_path.read_text()
-        if old_snip not in src:
-            raise SystemExit(f"FAIL: mutation target snippet not found in {orig_path} for {name}")
-        mut_file = mdir / orig_path.name
-        mut_file.write_text(src.replace(old_snip, new_snip, 1))
-        compile_math_oleans(mdir / "oleans", overrides={mod_name: mut_file})
-        res = run_cmd([str(LEAN_BIN), str(proof_file)], env={"LEAN_PATH": str(mdir / "oleans")}, check=False)
+        if old_snip not in orig:
+            raise SystemExit(f"FAIL: mutation target snippet not found in {SCORE_MATH} for {name}")
+        mut_file = mdir / SCORE_MATH.name
+        mut_file.write_text(orig.replace(old_snip, new_snip, 1))
+        compile_score_math_olean(mdir / "oleans", src=mut_file)
+        res = run_cmd([str(LEAN_BIN), str(SCORE_PROOFS)], env={"LEAN_PATH": str(mdir / "oleans")}, check=False)
         if res.returncode == 0:
             raise SystemExit(f"FAIL: Lean 4.25.0 FAILED to reject broken mutant `{name}`!")
         print(f"  CAUGHT mutant `{name}` -> Lean 4.25.0 rejected (exit={res.returncode})")
-    print(f"PASS [C/F]: {len(mutants)}/{len(mutants)} real source mutations rejected by Lean 4.25.0")
+    print(f"PASS [C/E]: {len(mutants)}/{len(mutants)} source mutations on score_math.lean rejected by Lean 4.25.0")
 
 
 def gate_d_bit_exact_lean_vs_osprey_oracle(work: Path, olean_dir: Path) -> None:
-    print("=== [D/F] Bit-exact Lean 4.25.0 vs compiled Osprey execution oracle ===")
-    # Evaluate representative + boundary vectors (including INT64_MIN/MAX, NaN, Inf, -0.0) in BOTH Lean 4.25.0 and Osprey!
+    print("=== [D/E] Bit-exact Lean 4.25.0 vs compiled Osprey execution oracle ===")
     cases = [
-        ("salsaDepFresh", "proof.KernelRules.salsaDepFresh 12 12", "KernelRules::salsaDepFresh (12, 12)", "bool"),
-        ("salsaNextChangedAt", "proof.KernelRules.salsaNextChangedAt true 4 9", "KernelRules::salsaNextChangedAt (true, 4, 9)", "int"),
+        ("clamp01_neg", "overwatch.ScoreMath.clamp01 (-0.5)", "ScoreMath::clamp01 (-0.5)", "float"),
+        ("clamp01_mid", "overwatch.ScoreMath.clamp01 0.42", "ScoreMath::clamp01 0.42", "float"),
+        ("clamp01_hi", "overwatch.ScoreMath.clamp01 2.75", "ScoreMath::clamp01 2.75", "float"),
+        ("combined_mid", "overwatch.ScoreMath.combinedScore 0.6 0.9 0.35", "ScoreMath::combinedScore (0.6, 0.9, 0.35)", "float"),
+        ("pairScore_floor", "overwatch.ScoreMath.pairScore 0.72 0.10 0.35", "ScoreMath::pairScore (0.72, 0.10, 0.35)", "float"),
+        ("pairScore_boost", "overwatch.ScoreMath.pairScore 0.72 0.85 0.35", "ScoreMath::pairScore (0.72, 0.85, 0.35)", "float"),
+        ("bandCode_clean", "overwatch.ScoreMath.bandCode 0.30 0.42 0.52", "ScoreMath::bandCode (0.30, 0.42, 0.52)", "int"),
+        ("bandCode_review", "overwatch.ScoreMath.bandCode 0.45 0.42 0.52", "ScoreMath::bandCode (0.45, 0.42, 0.52)", "int"),
+        ("bandCode_high", "overwatch.ScoreMath.bandCode 0.85 0.55 0.80", "ScoreMath::bandCode (0.85, 0.55, 0.80)", "int"),
+        ("bandCode_inv", "overwatch.ScoreMath.bandCode 0.65 0.70 0.30", "ScoreMath::bandCode (0.65, 0.70, 0.30)", "int"),
+        ("earlyStop_t", "overwatch.ScoreMath.shouldEarlyStop 0.41 0.42", "ScoreMath::shouldEarlyStop (0.41, 0.42)", "bool"),
+        ("earlyStop_f", "overwatch.ScoreMath.shouldEarlyStop 0.42 0.42", "ScoreMath::shouldEarlyStop (0.42, 0.42)", "bool"),
+        ("scorePermille", "overwatch.ScoreMath.scorePermille 0.8425", "ScoreMath::scorePermille 0.8425", "int"),
         ("clampAsideWidth_lo", "overwatch.ScoreMath.clampAsideWidth 120", "ScoreMath::clampAsideWidth 120", "int"),
         ("clampAsideWidth_hi", "overwatch.ScoreMath.clampAsideWidth 900", "ScoreMath::clampAsideWidth 900", "int"),
         ("clampWindowLines_lo", "overwatch.ScoreMath.clampWindowLines 1 80", "ScoreMath::clampWindowLines (1, 80)", "int"),
-        ("scorePermille", "overwatch.ScoreMath.scorePermille 0.8425", "ScoreMath::scorePermille 0.8425", "int"),
-        ("bandCode_high", "overwatch.ScoreMath.bandCode 0.85 0.55 0.80", "ScoreMath::bandCode (0.85, 0.55, 0.80)", "int"),
-        ("pairScore_local", "overwatch.ScoreMath.pairScore true 0.72 0.85 0.35 false false", "ScoreMath::pairScore (true, 0.72, 0.85, 0.35, false, false)", "float"),
+        ("clampWindowLines_hi", "overwatch.ScoreMath.clampWindowLines 100 18", "ScoreMath::clampWindowLines (100, 18)", "int"),
     ]
 
     lean_driver = [
-        "import kernel_rules",
         "import score_math",
         'def showF (x : Float) : String := if x.isNaN then "nan" else toString x.toBits',
         "def main : IO Unit := do",
@@ -185,29 +190,11 @@ def gate_d_bit_exact_lean_vs_osprey_oracle(work: Path, olean_dir: Path) -> None:
     lean_out = run_cmd([str(LEAN_BIN), "--run", str(lean_src)], env={"LEAN_PATH": str(olean_dir)}).stdout.strip().splitlines()
     lean_map = dict(line.split("=", 1) for line in lean_out)
 
-    # Build native Osprey oracle project importing the ACTUAL 5 .lean sources!
-    osp_dir = work / "oracle_osp"
-    osp_dir.mkdir(parents=True, exist_ok=True)
-    roots = [f'"{p.resolve()}"' for p, _, _, _ in MATH_SOURCES.values()]
-    (osp_dir / "osprey.toml").write_text(
-        '[project]\nname = "math-oracle"\n'
-        f'source_roots = [".", {", ".join(roots)}]\n'
-        'default_namespace = "oracle"\nentry = "main.ospml"\n'
-    )
-    osp_lines = [
-        "namespace oracle",
-        "import proof::KernelRules",
-        "import overwatch::ScoreMath",
-        "main () =",
-    ]
+    osp_lines = ["namespace oracle", "import overwatch::ScoreMath", "main () ="]
     for name, _, expr, _ in cases:
         osp_lines.append(f'    print "{name}=${{toString ({expr})}}"')
     osp_lines.append("    0")
-    (osp_dir / "main.ospml").write_text("\n".join(osp_lines) + "\n")
-    bin_path = osp_dir / "oracle_bin"
-    run_cmd([str(OSPREY_BIN), str(osp_dir), "--compile", "--memory=arc", "--no-warnings", "-o", str(bin_path)])
-    osp_out = run_cmd([str(bin_path)]).stdout.strip().splitlines()
-    osp_map = dict(line.split("=", 1) for line in osp_out)
+    osp_map = compile_and_run_kv(work / "oracle_osp", "score-math-oracle", [f'"{SCORE_MATH.resolve()}"'], "oracle", osp_lines, "oracle_bin")
 
     for name, _, _, kind in cases:
         lv = lean_map[name]
@@ -217,15 +204,12 @@ def gate_d_bit_exact_lean_vs_osprey_oracle(work: Path, olean_dir: Path) -> None:
             obits = "nan" if fval != fval else str(struct.unpack(">Q", struct.pack(">d", fval))[0])
             if lv != obits:
                 raise SystemExit(f"FAIL oracle mismatch on `{name}`: Lean bits={lv} vs Osprey={ov} (bits={obits})")
-        else:
-            if lv != ov:
-                raise SystemExit(f"FAIL oracle mismatch on `{name}`: Lean={lv} vs Osprey={ov}")
-    print(f"PASS [D/F]: {len(cases)}/{len(cases)} bit-exact matches between Lean 4.25.0 and compiled Osprey ARC binary")
+        elif lv != ov:
+            raise SystemExit(f"FAIL oracle mismatch on `{name}`: Lean={lv} vs Osprey={ov}")
+    print(f"PASS [D/E]: {len(cases)}/{len(cases)} bit-exact matches between Lean 4.25.0 and compiled Osprey ARC binary")
 
 
 def translate_lean_expr_to_smt(expr: str) -> str:
-    """Minimal recursive-descent translator from Lean Fragment-1 expressions
-    (from score_math.lean) directly into SMT-LIB2 Real/Int/Bool terms."""
     tokens = re.findall(r"<=|>=|==|!=|&&|\|\||[()!+\-*/<>]|-?\d+\.\d+|-?\d+|[A-Za-z_][A-Za-z0-9_]*", expr)
     pos = 0
 
@@ -241,12 +225,6 @@ def translate_lean_expr_to_smt(expr: str) -> str:
         return tok
 
     def parse_expr() -> str:
-        if peek() == "let":
-            consume("let")
-            name = consume()
-            # skip := (tokenized as nothing? handle ':' '=')
-            # handled below before tokenizing
-            raise AssertionError("let handled at statement level")
         if peek() == "if":
             consume("if")
             c = parse_or()
@@ -257,21 +235,19 @@ def translate_lean_expr_to_smt(expr: str) -> str:
             return f"(ite {c} {t} {e})"
         return parse_or()
 
-    def parse_or() -> str:
-        left = parse_and()
-        while peek() == "||":
-            consume("||")
-            right = parse_and()
-            left = f"(or {left} {right})"
+    def parse_left_assoc(sub, ops_map: dict[str, str]) -> str:
+        left = sub()
+        while peek() in ops_map:
+            smt_op = ops_map[consume()]
+            right = sub()
+            left = f"({smt_op} {left} {right})"
         return left
 
+    def parse_or() -> str:
+        return parse_left_assoc(parse_and, {"||": "or"})
+
     def parse_and() -> str:
-        left = parse_cmp()
-        while peek() == "&&":
-            consume("&&")
-            right = parse_cmp()
-            left = f"(and {left} {right})"
-        return left
+        return parse_left_assoc(parse_cmp, {"&&": "and"})
 
     def parse_cmp() -> str:
         left = parse_add()
@@ -286,20 +262,10 @@ def translate_lean_expr_to_smt(expr: str) -> str:
         return left
 
     def parse_add() -> str:
-        left = parse_mul()
-        while peek() in ("+", "-"):
-            op = consume()
-            right = parse_mul()
-            left = f"({op} {left} {right})"
-        return left
+        return parse_left_assoc(parse_mul, {"+": "+", "-": "-"})
 
     def parse_mul() -> str:
-        left = parse_unary()
-        while peek() in ("*", "/"):
-            op = consume()
-            right = parse_unary()
-            left = f"({op} {left} {right})"
-        return left
+        return parse_left_assoc(parse_unary, {"*": "*", "/": "/"})
 
     def parse_unary() -> str:
         if peek() == "!":
@@ -341,10 +307,8 @@ def translate_lean_expr_to_smt(expr: str) -> str:
     return parse_expr()
 
 
-def extract_lean_defs_to_smt(lean_path: Path, keep_names: set[str]) -> str:
-    """Parse Lean Fragment-1 `def` bodies directly from `lean_path` into SMT-LIB2."""
-    text = lean_path.read_text()
-    blocks = re.findall(r"^def\s+([A-Za-z0-9_]+)\s+([^\n]+)\s*:\s*(Float|Int64|Bool)\s*:=\s*(.*?)(?=\n\n|\n/--|\nend\b|\Z)", text, re.S | re.M)
+def extract_lean_defs_to_smt(lean_text: str, keep_names: set[str]) -> str:
+    blocks = re.findall(r"^def\s+([A-Za-z0-9_]+)\s+([^\n]+)\s*:\s*(Float|Int64|Bool)\s*:=\s*(.*?)(?=\n\n|\n/--|\nend\b|\Z)", lean_text, re.S | re.M)
     type_map = {"Float": "Real", "Int64": "Int", "Bool": "Bool"}
     smt_defs = [
         "(define-fun max_r ((a Real) (b Real)) Real (ite (>= a b) a b))",
@@ -376,160 +340,106 @@ def extract_lean_defs_to_smt(lean_path: Path, keep_names: set[str]) -> str:
         smt_defs.append(f"(define-fun {name} ({' '.join(params)}) {type_map[ret_ty]} {smt_body})")
     missing = keep_names - extracted
     if missing:
-        raise SystemExit(f"FAIL: failed to auto-extract Lean defs {missing} from {lean_path}")
+        raise SystemExit(f"FAIL: failed to auto-extract Lean defs {missing}")
     return "\n".join(smt_defs)
 
 
-def gate_e_auto_extracted_z3(work: Path) -> None:
-    print("=== [E/F] Auto-extracted AST-to-Z3 verification (ZERO manual transcription!) ===")
-    smt_header = extract_lean_defs_to_smt(
-        OW_SRC / "score_math.lean",
-        {"clamp01", "combinedScore", "smellSignal", "pairScore", "bandCode", "shouldEarlyStop"},
-    )
-    smt_checks = f"""(set-logic ALL)
-{smt_header}
-
-; E1: Auto-extracted clamp01 always in [0, 1] and idempotent
+Z3_PROPERTIES = """
 (push)
 (declare-const x Real)
 (assert (not (and (<= 0.0 (clamp01 x)) (<= (clamp01 x) 1.0) (= (clamp01 (clamp01 x)) (clamp01 x)))))
 (check-sat)
 (pop)
 
-; E2: Auto-extracted pairScore always in [0, 1] for all local/neural/smell combinations
 (push)
-(declare-const isLocal Bool) (declare-const hasS Bool) (declare-const hasA Bool)
-(declare-const sim Real) (declare-const lit Real) (declare-const alpha Real)
-(assert (not (and (<= 0.0 (pairScore isLocal sim lit alpha hasS hasA)) (<= (pairScore isLocal sim lit alpha hasS hasA) 1.0))))
+(declare-const x Real) (declare-const y Real)
+(assert (<= x y))
+(assert (not (<= (clamp01 x) (clamp01 y))))
 (check-sat)
 (pop)
 
-; E3: Auto-extracted bandCode monotone in score even when thresholds are inverted
+(push)
+(declare-const s Real) (declare-const l Real) (declare-const a Real)
+(assert (not (and (<= 0.0 (combinedScore s l a)) (<= (combinedScore s l a) 1.0))))
+(check-sat)
+(pop)
+
+(push)
+(declare-const sim Real) (declare-const lit Real) (declare-const alpha Real)
+(assert (not (and (<= 0.0 (pairScore sim lit alpha)) (<= (pairScore sim lit alpha) 1.0) (<= (clamp01 sim) (pairScore sim lit alpha)))))
+(check-sat)
+(pop)
+
+(push)
+(declare-const s1 Real) (declare-const s2 Real) (declare-const l Real) (declare-const a Real)
+(assert (<= s1 s2))
+(assert (not (<= (pairScore s1 l a) (pairScore s2 l a))))
+(check-sat)
+(pop)
+
+(push)
+(declare-const s Real) (declare-const l1 Real) (declare-const l2 Real) (declare-const a Real)
+(assert (<= l1 l2))
+(assert (not (<= (pairScore s l1 a) (pairScore s l2 a))))
+(check-sat)
+(pop)
+
 (push)
 (declare-const s1 Real) (declare-const s2 Real) (declare-const rev Real) (declare-const hi Real)
 (assert (<= s1 s2))
-(assert (not (<= (bandCode s1 rev hi) (bandCode s2 rev hi))))
+(assert (not (and (<= 0 (bandCode s1 rev hi)) (<= (bandCode s1 rev hi) 2) (<= (bandCode s1 rev hi) (bandCode s2 rev hi)))))
 (check-sat)
 (pop)
 
-; E4: Auto-extracted shouldEarlyStop strictly implies bandCode == 0 (clean)
 (push)
-(declare-const s Real) (declare-const rev Real) (declare-const hi Real)
-(assert (shouldEarlyStop s rev))
-(assert (not (= (bandCode s rev hi) 0)))
+(declare-const s1 Real) (declare-const s2 Real) (declare-const rev Real) (declare-const hi Real)
+(assert (<= s2 s1))
+(assert (shouldEarlyStop s1 rev))
+(assert (not (= (bandCode s2 rev hi) 0)))
 (check-sat)
 (pop)
 """
+
+
+def gate_e_auto_extracted_z3(work: Path) -> None:
+    print("=== [E/E] Auto-extracted AST-to-Z3 real-arithmetic checks + live source mutations ===")
+    orig = SCORE_MATH.read_text()
+    keep = {"clamp01", "combinedScore", "pairScore", "bandCode", "shouldEarlyStop"}
+    smt_checks = f"(set-logic ALL)\n{extract_lean_defs_to_smt(orig, keep)}\n{Z3_PROPERTIES}"
     smt_file = work / "auto_extracted_score_math.smt2"
     smt_file.write_text(smt_checks)
     out = run_cmd(["z3", str(smt_file)]).stdout.strip().splitlines()
-    if out != ["unsat", "unsat", "unsat", "unsat"]:
+    if out != ["unsat"] * 8:
         raise SystemExit(f"FAIL: auto-extracted Z3 check failed: {out}\nSMT:\n{smt_checks}")
-    print("PASS [E/F]: 4/4 Z3 theorems proved directly on AST auto-extracted from score_math.lean (unsat QED)")
 
-
-def gate_f_differential_sha256(work: Path) -> None:
-    print("=== [F/F] Differential FIPS 180-4 SHA-256 verification (60 inputs vs Python hashlib.sha256) ===")
-    vectors = [
-        "",
-        "a",
-        "abc",
-        "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
-        "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu",
-        "The quick brown fox jumps over the lazy dog",
-        "The quick brown fox jumps over the lazy dog.",
+    z3_mutants = [
+        ("clamp01_drop_upper", "else if x > 1.0 then 1.0 else x", "else x"),
+        ("pairScore_drop_max", "combinedScore c (max c l) alpha", "combinedScore c l alpha"),
+        ("bandCode_drop_hi_guard", "let hi := max (clamp01 highThresh) rev", "let hi := clamp01 highThresh"),
     ]
-    # Exact SHA-256 padding & multi-block boundaries (0..1024 bytes)
-    for n in [2, 3, 7, 15, 31, 32, 53, 54, 55, 56, 57, 58, 62, 63, 64, 65, 66, 118, 119, 120, 121, 127, 128, 129, 191, 192, 193, 255, 256, 257, 384, 511, 512, 513, 1024]:
-        vectors.append("".join(chr(33 + ((i * 37 + n * 13) % 90)) for i in range(n)))
-    # Multi-byte UTF-8 payloads (Chinese, Greek, Emoji, math symbols)
-    utf8_cases = [
-        "∀ x : Nat, x + 0 = x",
-        "上海 vibe coding — Overwatch 形式验证",
-        "λx. (x ≡ x) ⊢ ⊥",
-        "sha256-merkle|thm|deps=αβγδε|axioms=0|osprey-kernel-v1",
-    ]
-    vectors.extend(utf8_cases)
-    # Deterministic varied payload lengths up to 60 total cases
-    while len(vectors) < 60:
-        idx = len(vectors)
-        L = (idx * 73) % 300 + 1
-        vectors.append("".join(chr(48 + ((i * 19 + idx * 7) % 74)) for i in range(L)))
+    for name, old_snip, new_snip in z3_mutants:
+        if old_snip not in orig:
+            raise SystemExit(f"FAIL: Z3 mutation target missing for {name}")
+        mut_smt = f"(set-logic ALL)\n{extract_lean_defs_to_smt(orig.replace(old_snip, new_snip, 1), keep)}\n{Z3_PROPERTIES}"
+        mf = work / f"z3_mut_{name}.smt2"
+        mf.write_text(mut_smt)
+        mout = run_cmd(["z3", str(mf)]).stdout.strip().splitlines()
+        if "sat" not in mout:
+            raise SystemExit(f"FAIL: Z3 did not find counterexample for mutant `{name}`: {mout}")
+        print(f"  CAUGHT Z3 mutant `{name}` (sat counterexample)")
 
-    sha_dir = work / "sha256_diff"
-    vec_dir = sha_dir / "vecs"
-    vec_dir.mkdir(parents=True, exist_ok=True)
-    (sha_dir / "osprey.toml").write_text(
-        '[project]\nname = "sha256-diff"\n'
-        f'source_roots = [".", "{(KERNEL_SRC / "sha256.ospml").resolve()}"]\n'
-        'default_namespace = "shadiff"\nentry = "main.ospml"\n'
-    )
-    osp_lines = [
-        "namespace shadiff",
-        "import proof::Sha256",
-        'hashFile (idx, path) = match readFile path',
-        '    Success body => print "${idx}=${Sha256::hashHex body}"',
-        '    Error msg => print "${idx}=ERR:${msg}"',
-        "main () =",
-    ]
-    for i, text in enumerate(vectors):
-        vp = vec_dir / f"v_{i}.txt"
-        vp.write_bytes(text.encode("utf-8"))
-        osp_lines.append(f'    hashFile ({i}, "{vp.resolve()}")')
-    osp_lines.append("    0")
-    (sha_dir / "main.ospml").write_text("\n".join(osp_lines) + "\n")
-    bin_path = sha_dir / "sha256_diff_bin"
-    run_cmd([str(OSPREY_BIN), str(sha_dir), "--compile", "--memory=arc", "--no-warnings", "-o", str(bin_path)])
-    osp_out = run_cmd([str(bin_path)]).stdout.strip().splitlines()
-    got = dict(line.split("=", 1) for line in osp_out)
-
-    for i, text in enumerate(vectors):
-        exp = hashlib.sha256(text.encode("utf-8")).hexdigest()
-        actual = got.get(str(i), "")
-        if actual != exp:
-            raise SystemExit(f"FAIL SHA-256 mismatch on vector #{i} (len={len(text.encode('utf-8'))}): got={actual} expected={exp}")
-    print(f"PASS [F/G]: {len(vectors)}/{len(vectors)} FIPS 180-4 SHA-256 digests bit-identical to Python hashlib.sha256 (0..1024 bytes + UTF-8)")
-
-
-def gate_g_lean4export_reproducibility(work: Path, olean_dir: Path) -> None:
-    print("=== [G/G] Fresh Lean 4.25.0 lean4export byte-identical reproducibility check ===")
-    recorded = ROOT / "src/osprey/examples/proof/kernel/exports/code_linked_soundness.ndjson"
-    if not recorded.exists():
-        raise SystemExit(f"FAIL: missing recorded export {recorded}")
-    exporter = ROOT / "src/toolchain/benchmarks/proof/tools/.lake/packages/lean4export/.lake/build/bin/lean4export"
-    if not exporter.exists():
-        print("  SKIP lean4export binary not built locally; verifying recorded export SHA-256 digest only")
-        return
-    fresh = run_cmd(
-        [
-            str(exporter),
-            "CodeLinkedProofs",
-            "--",
-            "KernelProofs.CodeLinked.salsaDepFresh_refl",
-            "KernelProofs.CodeLinked.salsaCellGreen_requires_fresh",
-            "KernelProofs.CodeLinked.salsaNextChangedAt_early_cutoff",
-            "KernelProofs.CodeLinked.salsaNextChangedAt_advances_on_diff",
-        ],
-        env={"LEAN_PATH": str(olean_dir)},
-    ).stdout
-    rec_bytes = recorded.read_text()
-    if fresh != rec_bytes:
-        raise SystemExit("FAIL: fresh lean4export differs from recorded code_linked_soundness.ndjson!")
-    digest = hashlib.sha256(rec_bytes.encode("utf-8")).hexdigest()
-    print(f"PASS [G/G]: fresh lean4export byte-identical to recorded code_linked_soundness.ndjson (sha256:{digest})")
+    print("PASS [E/E]: 8/8 AST-extracted Z3 real-arithmetic properties unsat + 3/3 source mutations falsified")
 
 
 def main() -> None:
-    with tempfile.TemporaryDirectory(prefix="osprey_code_linked_") as tmp:
+    with tempfile.TemporaryDirectory(prefix="osprey_overwatch_proofs_") as tmp:
         work = Path(tmp)
         gate_a_math_code_and_linkage()
         olean_dir = gate_b_lean_proofs_and_axioms(work)
         gate_c_live_source_mutation_falsification(work)
         gate_d_bit_exact_lean_vs_osprey_oracle(work, olean_dir)
         gate_e_auto_extracted_z3(work)
-        gate_f_differential_sha256(work)
-        gate_g_lean4export_reproducibility(work, olean_dir)
-    print("\nall 7 code-linked checks passed")
+    print("\nall 5 code-linked ScoreMath checks passed")
 
 
 if __name__ == "__main__":

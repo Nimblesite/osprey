@@ -12,6 +12,19 @@ framesOf snapshots = mapList (snapshots, \snap => signalFrame snap)
 hasDep (deps, needle) =
     foldList (deps, false, \(found, d) => found || contains (d, needle))
 
+expectDeps (deps, present, absent) =
+    forEachList (present, \name => expect (hasDep (deps, name), true))
+    forEachList (absent, \name => expect (hasDep (deps, name), false))
+
+regionNames () = ["root", "header", "telemetry", "notice", "body", "queue", "detail", "modal"]
+
+expectRevs (frames, wants) =
+    names = regionNames ()
+    forEachList (range (0, listLength names) |> toList, \i =>
+        region = listGet names i ?: ""
+        want = listGet wants i ?: -1
+        expect (signalRevisionOf frames region, want))
+
 sampleFinding (id, sym, score, sev) =
     overwatch_ui::FindingItem(
     id = id,
@@ -28,9 +41,9 @@ sampleFinding (id, sym, score, sev) =
     verdictKind = "unjudged",
     verdictReason = "",
     detectedBy = "both",
-    evidence = "structural",
-    evidenceDetail = "x",
-    guardLiterals = 1,
+    kernelStatus = "unverified",
+    kernelWitness = "",
+    kernelFixtures = 0,
     neighbors = [
     overwatch_ui::NeighborItem(
     testId = "t1",
@@ -61,124 +74,51 @@ seededStore () =
     Signals::setScan (st3, overwatch_ui::ScanSignal(stage = "ready", scanCounter = 1, scanTicket = "scan:1", snippetTicket = "", watchTicket = ""))
 
 testDependencyIsolation () =
-    rootDeps = signalDependencies Views::root
-    expect (hasDep (rootDeps, "ThemeSignal"), true)
-    expect (hasDep (rootDeps, "LayoutSignal"), true)
-    expect (hasDep (rootDeps, "SelectionSignal"), false)
-    expect (hasDep (rootDeps, "FilterSignal"), false)
-    expect (hasDep (rootDeps, "NoticeSignal"), false)
-    expect (hasDep (rootDeps, "ModelSettings"), false)
-    expect (hasDep (rootDeps, "ReportData"), false)
-    expect (hasDep (rootDeps, "SnippetState"), false)
+    themeSig = "ThemeSignal"
+    selSig = "SelectionSignal"
+    fltSig = "FilterSignal"
+    notSig = "NoticeSignal"
+    repSig = "ReportData"
+    snipSig = "SnippetState"
+    expectDeps (signalDependencies Views::root, [themeSig, "LayoutSignal"], [selSig, fltSig, notSig, "ModelSettings", repSig, snipSig])
     noticeDeps = signalDependencies Views::notice
-    expect (hasDep (noticeDeps, "NoticeSignal"), true)
+    expectDeps (noticeDeps, [notSig], [])
     expect (listLength noticeDeps, 1)
-    telemetryDeps = signalDependencies Views::telemetry
-    expect (hasDep (telemetryDeps, "ScanSignal"), true)
-    expect (hasDep (telemetryDeps, "ReportData"), true)
-    expect (hasDep (telemetryDeps, "SelectionSignal"), false)
-    expect (hasDep (telemetryDeps, "ThemeSignal"), false)
-    expect (hasDep (telemetryDeps, "FilterSignal"), false)
-    expect (hasDep (telemetryDeps, "NoticeSignal"), false)
-    queueDeps = signalDependencies Views::queue
-    expect (hasDep (queueDeps, "FilterSignal"), true)
-    expect (hasDep (queueDeps, "SelectionSignal"), true)
-    expect (hasDep (queueDeps, "ReportData"), true)
-    expect (hasDep (queueDeps, "SnippetState"), false)
-    expect (hasDep (queueDeps, "ThemeSignal"), false)
-    expect (hasDep (queueDeps, "NoticeSignal"), false)
-    detailDeps = signalDependencies Views::detail
-    expect (hasDep (detailDeps, "FilterSignal"), true)
-    expect (hasDep (detailDeps, "SelectionSignal"), true)
-    expect (hasDep (detailDeps, "ReportData"), true)
-    expect (hasDep (detailDeps, "SnippetState"), true)
-    expect (hasDep (detailDeps, "ThemeSignal"), false)
-    expect (hasDep (detailDeps, "NoticeSignal"), false)
-    modalDeps = signalDependencies Views::modal
-    expect (hasDep (modalDeps, "WorkspaceSignal"), true)
-    expect (hasDep (modalDeps, "ModelSettings"), true)
-    expect (hasDep (modalDeps, "ReportData"), false)
-    expect (hasDep (modalDeps, "SelectionSignal"), false)
+    expectDeps (signalDependencies Views::telemetry, ["ScanSignal", repSig], [selSig, themeSig, fltSig, notSig])
+    expectDeps (signalDependencies Views::queue, [fltSig, selSig, repSig], [snipSig, themeSig, notSig])
+    expectDeps (signalDependencies Views::detail, [fltSig, selSig, repSig, snipSig], [themeSig, notSig])
+    expectDeps (signalDependencies Views::modal, ["WorkspaceSignal", "ModelSettings"], [repSig, selSig])
 
 testRegionRevisionRetention () =
     s0 = seededStore ()
     f0 = framesOf (Signals::renderRegions (s0, s0, []))
-    expect (signalRevisionOf f0 "root", 1)
-    expect (signalRevisionOf f0 "header", 1)
-    expect (signalRevisionOf f0 "telemetry", 1)
-    expect (signalRevisionOf f0 "notice", 1)
-    expect (signalRevisionOf f0 "body", 1)
-    expect (signalRevisionOf f0 "queue", 1)
-    expect (signalRevisionOf f0 "detail", 1)
-    expect (signalRevisionOf f0 "modal", 1)
+    expectRevs (f0, [1, 1, 1, 1, 1, 1, 1, 1])
     // 1. Selecting another finding updates ONLY `queue` and `detail`.
     s1 = Signals::setSelection (s0, "f2")
     f1 = framesOf (Signals::renderRegions (s0, s1, f0))
-    expect (signalRevisionOf f1 "root", 1)
-    expect (signalRevisionOf f1 "header", 1)
-    expect (signalRevisionOf f1 "telemetry", 1)
-    expect (signalRevisionOf f1 "notice", 1)
-    expect (signalRevisionOf f1 "body", 1)
-    expect (signalRevisionOf f1 "queue", 2)
-    expect (signalRevisionOf f1 "detail", 2)
-    expect (signalRevisionOf f1 "modal", 1)
+    expectRevs (f1, [1, 1, 1, 1, 1, 2, 2, 1])
     // 2. Arriving snippets update ONLY `detail` (7/8 regions retained!).
     snips = overwatch_ui::SnippetState(snippetFindingId = "f2", codePath = "src/example.rs", codeExcerpt = "fn check_footer() {}", testPath = "tests/example.rs", testExcerpt = "fn test_example() {}")
     s2 = Signals::setSnippets (s1, snips)
     f2 = framesOf (Signals::renderRegions (s1, s2, f1))
-    expect (signalRevisionOf f2 "root", 1)
-    expect (signalRevisionOf f2 "header", 1)
-    expect (signalRevisionOf f2 "telemetry", 1)
-    expect (signalRevisionOf f2 "notice", 1)
-    expect (signalRevisionOf f2 "body", 1)
-    expect (signalRevisionOf f2 "queue", 2)
-    expect (signalRevisionOf f2 "detail", 3)
-    expect (signalRevisionOf f2 "modal", 1)
+    expectRevs (f2, [1, 1, 1, 1, 1, 2, 3, 1])
     // 3. Updating notice updates ONLY `notice` (7/8 regions retained!).
     s3 = Signals::setNotice (s2, "Copied context for AI", "")
     f3 = framesOf (Signals::renderRegions (s2, s3, f2))
-    expect (signalRevisionOf f3 "root", 1)
-    expect (signalRevisionOf f3 "header", 1)
-    expect (signalRevisionOf f3 "telemetry", 1)
-    expect (signalRevisionOf f3 "notice", 2)
-    expect (signalRevisionOf f3 "body", 1)
-    expect (signalRevisionOf f3 "queue", 2)
-    expect (signalRevisionOf f3 "detail", 3)
-    expect (signalRevisionOf f3 "modal", 1)
+    expectRevs (f3, [1, 1, 1, 2, 1, 2, 3, 1])
     // 4. Editing model settings updates ONLY `header` and `modal` (6/8 regions retained!).
     curSet = s3.settings
     s4 = Signals::setSettings (s3, curSet(model = "nomic-embed-text"))
     f4 = framesOf (Signals::renderRegions (s3, s4, f3))
-    expect (signalRevisionOf f4 "root", 1)
-    expect (signalRevisionOf f4 "header", 2)
-    expect (signalRevisionOf f4 "telemetry", 1)
-    expect (signalRevisionOf f4 "notice", 2)
-    expect (signalRevisionOf f4 "body", 1)
-    expect (signalRevisionOf f4 "queue", 2)
-    expect (signalRevisionOf f4 "detail", 3)
-    expect (signalRevisionOf f4 "modal", 2)
+    expectRevs (f4, [1, 2, 1, 2, 1, 2, 3, 2])
     // 5. Toggling theme updates ONLY `root` and `header` (6/8 regions retained!).
     s5 = Signals::toggleTheme s4
     f5 = framesOf (Signals::renderRegions (s4, s5, f4))
-    expect (signalRevisionOf f5 "root", 2)
-    expect (signalRevisionOf f5 "header", 3)
-    expect (signalRevisionOf f5 "telemetry", 1)
-    expect (signalRevisionOf f5 "notice", 2)
-    expect (signalRevisionOf f5 "body", 1)
-    expect (signalRevisionOf f5 "queue", 2)
-    expect (signalRevisionOf f5 "detail", 3)
-    expect (signalRevisionOf f5 "modal", 2)
+    expectRevs (f5, [2, 3, 1, 2, 1, 2, 3, 2])
     // 6. Changing filter updates ONLY `header`, `queue`, and `detail` (5/8 regions retained!).
     s6 = Signals::setFilter (s5, "suspect")
     f6 = framesOf (Signals::renderRegions (s5, s6, f5))
-    expect (signalRevisionOf f6 "root", 2)
-    expect (signalRevisionOf f6 "header", 4)
-    expect (signalRevisionOf f6 "telemetry", 1)
-    expect (signalRevisionOf f6 "notice", 2)
-    expect (signalRevisionOf f6 "body", 1)
-    expect (signalRevisionOf f6 "queue", 3)
-    expect (signalRevisionOf f6 "detail", 4)
-    expect (signalRevisionOf f6 "modal", 2)
+    expectRevs (f6, [2, 4, 1, 2, 1, 3, 4, 2])
 
 testSameCountFindingContentChange () =
     s0 = seededStore ()
@@ -190,14 +130,7 @@ testSameCountFindingContentChange () =
     ])
     s1 = Signals::setReport (s0, repNew)
     f1 = framesOf (Signals::renderRegions (s0, s1, f0))
-    expect (signalRevisionOf f1 "root", 1)
-    expect (signalRevisionOf f1 "notice", 1)
-    expect (signalRevisionOf f1 "modal", 1)
-    expect (signalRevisionOf f1 "header", 2)
-    expect (signalRevisionOf f1 "telemetry", 2)
-    expect (signalRevisionOf f1 "body", 2)
-    expect (signalRevisionOf f1 "queue", 2)
-    expect (signalRevisionOf f1 "detail", 2)
+    expectRevs (f1, [1, 2, 2, 1, 2, 2, 2, 1])
 
 test ("Compiler-derived signalDependencies isolate each of the 8 keyed regions to its minimal slices", \() => testDependencyIsolation ())
 

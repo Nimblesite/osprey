@@ -158,55 +158,16 @@ module Signals
 
     // --- Canonical slice encoders for `signalChanges` ---
 
-    workspaceJson (w : WorkspaceSignal) =
-        JsonArray [
-        JsonString w.platform,
-        JsonString w.workspaceRoot,
-        JsonString w.overwatchBin,
-        JsonString w.reportFile
-        ]
+    strArr xs = JsonArray (mapList (xs, \x => JsonString x))
 
-    themeJson (t : ThemeSignal) =
-        JsonArray [JsonBool t.darkMode]
-
-    scanJson (sc : ScanSignal) =
-        JsonArray [
-        JsonString sc.stage,
-        JsonInt sc.scanCounter,
-        JsonString sc.scanTicket,
-        JsonString sc.snippetTicket,
-        JsonString sc.watchTicket
-        ]
-
-    noticeJson (n : NoticeSignal) =
-        JsonArray [
-        JsonString n.statusMessage,
-        JsonString n.errorMessage
-        ]
-
-    filterJson (f : FilterSignal) =
-        JsonArray [JsonString f.filter]
-
-    selectionJson (sel : SelectionSignal) =
-        JsonArray [JsonString sel.selectedId]
-
-    layoutJson (lay : LayoutSignal) =
-        JsonArray [
-        JsonInt lay.asideWidth,
-        JsonBool lay.modelDrawerOpen
-        ]
-
-    settingsJson (s : ModelSettings) =
-        JsonArray [
-        JsonString s.analysisMode,
-        JsonString s.provider,
-        JsonString s.model,
-        JsonString s.embeddingUrl,
-        JsonString s.apiKeyEnv,
-        JsonString s.highThreshold,
-        JsonString s.reviewThreshold,
-        JsonString s.judgeMode
-        ]
+    workspaceJson (w : WorkspaceSignal) = strArr [w.platform, w.workspaceRoot, w.overwatchBin, w.reportFile]
+    themeJson (t : ThemeSignal) = JsonArray [JsonBool t.darkMode]
+    scanJson (sc : ScanSignal) = JsonArray [JsonString sc.stage, JsonInt sc.scanCounter, JsonString sc.scanTicket, JsonString sc.snippetTicket, JsonString sc.watchTicket]
+    noticeJson (n : NoticeSignal) = strArr [n.statusMessage, n.errorMessage]
+    filterJson (f : FilterSignal) = JsonString f.filter
+    selectionJson (sel : SelectionSignal) = JsonString sel.selectedId
+    layoutJson (lay : LayoutSignal) = JsonArray [JsonInt lay.asideWidth, JsonBool lay.modelDrawerOpen]
+    settingsJson (s : ModelSettings) = strArr [s.analysisMode, s.provider, s.model, s.embeddingUrl, s.apiKeyEnv, s.highThreshold, s.reviewThreshold, s.judgeMode]
 
     findingJson (f : FindingItem) =
         JsonArray [
@@ -217,8 +178,8 @@ module Signals
         JsonInt f.startLine,
         JsonInt (Models::scorePermille f.topScore),
         JsonString f.detectedBy,
-        JsonString f.evidence,
-        JsonString f.evidenceDetail,
+        JsonString f.kernelStatus,
+        JsonString f.kernelWitness,
         JsonString f.verdictKind
         ]
 
@@ -239,30 +200,24 @@ module Signals
         JsonArray (mapList (r.findings, findingJson))
         ]
 
-    snippetsJson (sn : SnippetState) =
-        JsonArray [
-        JsonString sn.snippetFindingId,
-        JsonString sn.codePath,
-        JsonString sn.codeExcerpt,
-        JsonString sn.testPath,
-        JsonString sn.testExcerpt
-        ]
+    snippetsJson (sn : SnippetState) = strArr [sn.snippetFindingId, sn.codePath, sn.codeExcerpt, sn.testPath, sn.testExcerpt]
 
     joinChanges (a, b) = listConcat a b
 
     (** Exact set of changed signal identities between `before` and `current`. *)
     export changed (before : Store, current : Store) =
-        cWorkspace = signalChanges before.workspace current.workspace workspaceJson (signalDependencies workspace)
-        cTheme = signalChanges before.theme current.theme themeJson (signalDependencies theme)
-        cScan = signalChanges before.scan current.scan scanJson (signalDependencies scan)
-        cNotice = signalChanges before.notice current.notice noticeJson (signalDependencies notice)
-        cFilter = signalChanges before.filter current.filter filterJson (signalDependencies filter)
-        cSelection = signalChanges before.selection current.selection selectionJson (signalDependencies selection)
-        cLayout = signalChanges before.layout current.layout layoutJson (signalDependencies layout)
-        cSettings = signalChanges before.settings current.settings settingsJson (signalDependencies settings)
-        cReport = signalChanges before.report current.report reportJson (signalDependencies report)
-        cSnippets = signalChanges before.snippets current.snippets snippetsJson (signalDependencies snippets)
-        joinChanges (cWorkspace, joinChanges (cTheme, joinChanges (cScan, joinChanges (cNotice, joinChanges (cFilter, joinChanges (cSelection, joinChanges (cLayout, joinChanges (cSettings, joinChanges (cReport, cSnippets)))))))))
+        foldList ([
+        signalChanges before.workspace current.workspace workspaceJson (signalDependencies workspace),
+        signalChanges before.theme current.theme themeJson (signalDependencies theme),
+        signalChanges before.scan current.scan scanJson (signalDependencies scan),
+        signalChanges before.notice current.notice noticeJson (signalDependencies notice),
+        signalChanges before.filter current.filter filterJson (signalDependencies filter),
+        signalChanges before.selection current.selection selectionJson (signalDependencies selection),
+        signalChanges before.layout current.layout layoutJson (signalDependencies layout),
+        signalChanges before.settings current.settings settingsJson (signalDependencies settings),
+        signalChanges before.report current.report reportJson (signalDependencies report),
+        signalChanges before.snippets current.snippets snippetsJson (signalDependencies snippets)
+        ], [], joinChanges)
 
     (** Install all 10 static signal handlers once and refresh the 8 orthogonal keyed regions. *)
     export renderRegions (before : Store, current : Store, frames) =

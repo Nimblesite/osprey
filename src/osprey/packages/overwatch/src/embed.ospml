@@ -7,28 +7,30 @@ namespace overwatch
 (** Pluggable dense code embeddings returning L2-normalized `List<float>` vectors. *)
 module Embed
     BOILERPLATE = [
-    "fn", "let", "mut", "pub", "use", "mod", "struct", "enum", "impl", "trait",
-    "if", "else", "for", "in", "while", "loop", "match", "return", "true", "false",
-    "const", "var", "final", "void", "class", "new", "this", "self", "super",
-    "int", "bool", "str", "string", "vec", "list", "option", "result", "some", "none",
-    "ok", "err", "error", "success", "crate", "ref", "where", "type", "export", "import",
-    "def", "pass", "and", "or", "not", "async", "await", "static", "from", "into",
-    "iter", "map", "clone", "to", "as", "of", "the", "is", "an", "be", "it",
-    "with", "on", "by", "at", "are", "that", "can", "its", "all", "one", "two",
-    "we", "do", "does", "each", "when", "no", "only", "any", "has", "have", "may",
-    "must", "so", "than", "then", "out", "up", "box", "expr", "stmt", "pos",
-    "position", "name", "value", "values", "target", "args", "arg", "body",
-    "i8", "i16", "i32", "i64", "u8", "u32", "u64", "usize", "f32", "f64", "unit", "print"
+    "fn", "func", "function", "let", "mut", "pub", "public", "private", "protected",
+    "internal", "use", "mod", "module", "open", "package", "namespace", "struct",
+    "enum", "impl", "trait", "if", "else", "for", "in", "while", "loop", "match",
+    "return", "true", "false", "null", "nil", "const", "var", "final", "void",
+    "class", "new", "this", "self", "super", "int", "bool", "str", "string", "vec",
+    "list", "option", "result", "some", "none", "ok", "err", "error", "success",
+    "crate", "ref", "where", "type", "export", "import", "def", "pass", "and", "or",
+    "not", "async", "await", "static", "from", "into", "iter", "map", "clone", "to",
+    "as", "of", "the", "is", "an", "be", "it", "with", "on", "by", "at", "are",
+    "that", "can", "its", "all", "one", "two", "we", "do", "does", "each", "when",
+    "no", "only", "any", "has", "have", "may", "must", "so", "than", "then", "out",
+    "up", "box", "expr", "stmt", "pos", "position", "name", "value", "values",
+    "target", "args", "arg", "body", "i8", "i16", "i32", "i64", "u8", "u32", "u64",
+    "usize", "f32", "f64", "unit", "print"
     ]
 
     (** L2-normalize a dense float vector; returns the vector unchanged if norm is 0. *)
     export l2Normalize (vec : List<float>) =
-        normSq = foldList (vec, 0.0, \(acc : float, x : float) => acc + x * x)
+        normSq = foldList (vec, 0.0, \(acc, x) => acc + x * x)
         match normSq <= 0.0
             true => vec
             false =>
                 inv = try (1.0 / sqrt normSq) ?: 0.0
-                mapList (vec, \(x : float) => x * inv)
+                mapList (vec, \x => x * inv)
 
     (** Light general suffix normalization for English/code stems (plurals, -ed, -ing). *)
     stemToken w =
@@ -53,13 +55,13 @@ module Embed
         pathToks = mapList (filterList (Literals::tokenize unit.path, keepContent), stemToken)
         bodyToks = mapList (filterList (Literals::tokenize unit.source, keepContent), stemToken)
         counts = Map ()
-        c1 = addFeatures (counts, symToks, "w:", 2.4)
-        c2 = addFeatures (c1, pathToks, "w:", 0.9)
+        c1 = addFeatures (counts, symToks, "w:", 0.6)
+        c2 = addFeatures (c1, pathToks, "w:", 0.25)
         c3 = addFeatures (c2, bodyToks, "w:", 1.0)
         c4 = addLiteralFeatures (c3, unit.literals)
         projectFeatures (c4, dims)
 
-    addFeatures (counts, toks, prefix : string, weight : float) =
+    addFeatures (counts, toks, prefix : string, weight) =
         foldList (toks, counts, \(m, t) => addWeight (m, "${prefix}${t}", weight))
 
     addLiteralFeatures (counts, lits) =
@@ -70,7 +72,7 @@ module Embed
         subtoks = mapList (filterList (Literals::tokenize lit, keepContent), stemToken)
         foldList (subtoks, m1, \(m, t) => addWeight (m, "w:${t}", 0.8))
 
-    addWeight (counts, key : string, weight : float) =
+    addWeight (counts, key, weight : float) =
         cur = mapGet (counts, key) ?: 0.0
         mapSet (counts, key, cur + weight)
 
@@ -82,7 +84,7 @@ module Embed
         keys = mapKeys counts
         buckets = foldList (keys, Map (), \(acc, key) => accumBucket (acc, key, mapGet (counts, key) ?: 0.0, dims))
         pairs = mapList (mapKeys buckets, \k => BucketPair(bIdx = parseInt k ?: 0, bVal = mapGet (buckets, k) ?: 0.0))
-        normSq = foldList (pairs, 0.0, \(acc : float, p) => acc + p.bVal * p.bVal)
+        normSq = foldList (pairs, 0.0, \(acc, p) => acc + p.bVal * p.bVal)
         match normSq <= 0.0
             true => mapList (toList (range (0, dims)), \_ => 0.0)
             false =>
@@ -189,17 +191,23 @@ module Embed
             baseUrl = match isEmpty cfg.embeddingUrl
                 true => "https://generativelanguage.googleapis.com"
                 false => cfg.embeddingUrl
-            path = "/v1beta/models/${cfg.embeddingModel}:embedContent?key=${apiKey}"
-            match postJsonAndDecode (baseUrl, path, payload, "Content-Type: application/json\r\n", decodeGeminiVector)
+            path = "/v1beta/models/${cfg.embeddingModel}:embedContent"
+            headers = "Content-Type: application/json\r\nx-goog-api-key: ${apiKey}\r\n"
+            match postJsonAndDecode (baseUrl, path, payload, headers, decodeGeminiVector)
                 Success one => Success(value = listAppend (vecs, one))
                 Error msg => Error(message = msg)
+
+    sanitizePathForError path = match contains (path, "?")
+        false => path
+        true => listGet (split (path, "?") ?: [path], 0) ?: path
 
     postJsonAndDecode (baseUrl, path, body, headers, decoder) =
         match httpCreateClient (baseUrl, 30000)
             Error msg => Error(message = "http client failed for ${baseUrl}: ${msg}")
             Success cid =>
+                safePath = sanitizePathForError path
                 res = match httpPostResponse (cid, path, body, headers)
-                    Error msg => Error(message = "http POST ${path} failed: ${msg}")
+                    Error msg => Error(message = "http POST ${safePath} failed: ${msg}")
                     Success rid =>
                         status = httpResponseStatus rid
                         respBody = httpResponseBody rid
@@ -218,17 +226,20 @@ module Embed
 
     decodeOpenAiVectors doc = match jsonField doc "data"
         Success (JsonArray items) => decodeFloatMatrix (mapList (items, \item => jsonField item "embedding" ?: JsonNull))
-        _ => Error(message = "openai-compat response missing data[] array")
+        Success _ => Error(message = "openai-compat response missing data[] array")
+        Error _ => Error(message = "openai-compat response missing data[] array")
 
     decodeOllamaVectors doc = match jsonField doc "embeddings"
         Success (JsonArray items) => decodeFloatMatrix items
-        _ => Error(message = "ollama response missing embeddings[] array")
+        Success _ => Error(message = "ollama response missing embeddings[] array")
+        Error _ => Error(message = "ollama response missing embeddings[] array")
 
     decodeGeminiVector doc = match jsonField doc "embedding"
         Success emb => match jsonField emb "values"
             Success (JsonArray vals) => Success(value = l2Normalize (mapList (vals, jsonNum)))
-            _ => Error(message = "gemini response missing embedding.values")
-        _ => Error(message = "gemini response missing embedding object")
+            Success _ => Error(message = "gemini response missing embedding.values")
+            Error _ => Error(message = "gemini response missing embedding.values")
+        Error _ => Error(message = "gemini response missing embedding object")
 
     decodeFloatMatrix items =
         vecs = mapList (items, decodeFloatVec)

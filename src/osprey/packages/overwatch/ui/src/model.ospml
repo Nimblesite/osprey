@@ -31,9 +31,9 @@ type FindingItem =
     verdictKind : string
     verdictReason : string
     detectedBy : string
-    evidence : string
-    evidenceDetail : string
-    guardLiterals : int
+    kernelStatus : string
+    kernelWitness : string
+    kernelFixtures : int
     neighbors : List<NeighborItem>
 
 type ReportStats =
@@ -111,11 +111,13 @@ module Models
     export emptyStats () =
         ReportStats(filesScanned = 0, filesReparsed = 0, codeUnits = 0, testUnits = 0, added = 0, updated = 0, evicted = 0, unchanged = 0, salsaRevision = 0, salsaEarlyCutoffs = 0, salsaMemoHits = 0, freshJudgeCalls = 0, cachedJudgeCalls = 0)
 
+    localModelId () = "local-hash-v1"
+
     export emptyReport () =
-        ReportData(root = "", analysisMode = "both", embeddingProvider = "local", embeddingModel = "local-hash-v1", stats = emptyStats (), findings = [])
+        ReportData(root = "", analysisMode = "both", embeddingProvider = "local", embeddingModel = localModelId (), stats = emptyStats (), findings = [])
 
     export defaultSettings () =
-        ModelSettings(analysisMode = "both", provider = "local", model = "local-hash-v1", embeddingUrl = "", apiKeyEnv = "", highThreshold = "0.52", reviewThreshold = "0.42", judgeMode = "off")
+        ModelSettings(analysisMode = "both", provider = "local", model = localModelId (), embeddingUrl = "", apiKeyEnv = "", highThreshold = "0.52", reviewThreshold = "0.42", judgeMode = "off")
 
     export emptySnippets () =
         SnippetState(snippetFindingId = "", codePath = "", codeExcerpt = "", testPath = "", testExcerpt = "")
@@ -124,7 +126,7 @@ module Models
         "openai-compat" => "text-embedding-3-small"
         "ollama" => "nomic-embed-text"
         "gemini" => "text-embedding-004"
-        _ => "local-hash-v1"
+        _ => localModelId ()
 
     export workspaceLabel path =
         parts = split (path, "/") ?: []
@@ -193,13 +195,13 @@ module Models
         _ => "Checked"
 
     export humanDetectedBy det = match det
-        "both" => "Structure + Similarity"
-        "structure" => "Structure"
+        "both" => "Judge + Similarity"
+        "kernel" => "Judge Review"
         "embeddings" => "Similarity"
         _ => "Flagged"
 
     export humanModeLabel mode = match mode
-        "structure" => "Structure Only"
+        "kernel" => "Judge Only"
         "embeddings" => "Similarity Only"
         _ => "All Checks"
 
@@ -210,26 +212,24 @@ module Models
         firstLit = match listGet lits 0
             Success s => "\"${escapeLiteral s}\""
             Error _ => ""
-        match contains (f.hypothesis, "loose literal guard")
-            true => match isEmpty firstLit
-                true => "This function checks for a hardcoded string copied from its test instead of handling real inputs."
-                false => "This function checks for the exact test string ${firstLit} instead of handling general inputs."
-            false => match contains (f.hypothesis, "asymmetric unguarded branch")
-                true => "This function handles one narrow test case and leaves other valid cases unhandled."
-                false => match contains (f.hypothesis, "lexical/surface-shape")
-                    true => "This function guesses based on how a name is spelled instead of checking what it actually is."
-                    false => match contains (f.hypothesis, "hardcoded test fixture")
-                        true => "This function repeats test values directly inside production code."
-                        false => "This function closely mirrors its test and may break on inputs the test did not cover."
+        match f.verdictKind == "Overfitted" && !isEmpty f.verdictReason
+            true => "Confirmed placeholder: ${f.verdictReason}"
+            false => match f.verdictKind == "Legitimate" && !isEmpty f.verdictReason
+                true => "Cleared as legitimate: ${f.verdictReason}"
+                false => match isEmpty firstLit
+                    true => "This function closely mirrors its test and may break on inputs the test did not cover."
+                    false => "This function shares the exact test string ${firstLit} with its test and may not handle general inputs."
 
-    export humanStructureDetail (f : FindingItem, mode) = match mode == "embeddings"
+    export humanProofDetail (f : FindingItem, mode) = match mode == "embeddings"
         true => "Skipped (Similarity Only mode)"
-        false => match isEmpty f.evidenceDetail
-            true => "Nothing test-shaped found in the source"
-            false => f.evidenceDetail
+        false => match f.verdictKind
+            "Overfitted" => "Confirmed overfitted by companion LLM judge"
+            "Legitimate" => "Cleared as legitimate by companion LLM judge"
+            "Uncertain" => "Companion LLM judge requested human review"
+            _ => "Test-only neighbor partition · awaiting LLM judge"
 
-    export humanSimilarityDetail (f : FindingItem, mode) = match mode == "structure"
-        true => "Skipped (Structure Only mode)"
+    export humanSimilarityDetail (f : FindingItem, mode) = match mode == "kernel"
+        true => "Skipped (Judge Only mode)"
         false =>
             lits = match listGet f.neighbors 0
                 Success n => n.sharedLiterals
@@ -301,9 +301,9 @@ module Models
         verdictKind = readStr (verdict, "kind", "unjudged"),
         verdictReason = readStr (verdict, "reason", ""),
         detectedBy = readStr (node, "detectedBy", "both"),
-        evidence = readStr (node, "evidence", "skipped"),
-        evidenceDetail = readStr (node, "evidenceDetail", ""),
-        guardLiterals = readInt (node, "guardLiterals", 0),
+        kernelStatus = readStr (node, "kernelStatus", "skipped"),
+        kernelWitness = readStr (node, "kernelWitness", ""),
+        kernelFixtures = readInt (node, "kernelFixtures", 0),
         neighbors = neighbors)
 
     decodeNeighbor node =
@@ -437,13 +437,13 @@ module Models
                 false => head
             formatNumbered (tail, satAdd lineNo 1, listAppend acc "${pad} │ ${clipped}")
 
-    // Technical AI context brief: preserves exact compiler and scoring terms
-    // (such as "asymmetric unguarded branch", cosine, and literal overlap) for coding agents.
+    // Technical AI context brief: preserves exact scoring terms (composite,
+    // cosine, literal overlap, and LLM judge verdict) for coding agents.
     export buildAiBrief (finding : FindingItem) =
         best = match listGet finding.neighbors 0
             Success n => "${n.testPath}::${n.testSymbol}:${n.testStartLine} (score=${formatScore n.score}, cosine=${formatScore n.cosine}, literalOverlap=${formatScore n.literalOverlap})"
             Error _ => "(none)"
-        sourceLine = match isEmpty finding.evidenceDetail
-            true => "\nIn the source: ${finding.evidence}"
-            false => "\nIn the source: ${finding.evidenceDetail} (test literals in guards=${finding.guardLiterals})"
-        "Overwatch Overfit Candidate\nCode: ${finding.path}::${finding.symbol}:${finding.startLine}-${finding.endLine} (${finding.language})\nSeverity: ${finding.severity} (detectedBy=${finding.detectedBy}, composite=${formatScore finding.topScore}, cosine=${formatScore finding.topCosine}, literalOverlap=${formatScore finding.topLiteralOverlap})${sourceLine}\nMirrored Test: ${best}\nTechnical Diagnosis: ${finding.hypothesis}\nAction: Run anti-overfit adversarial input permutations to break this test-shaped shortcut, commit failing tests first, then implement a principled general fix."
+        judgeLine = match isEmpty finding.verdictReason
+            true => "\nLLM Judge: ${finding.verdictKind}"
+            false => "\nLLM Judge: ${finding.verdictKind} (${finding.verdictReason})"
+        "Overwatch Overfit Candidate\nCode: ${finding.path}::${finding.symbol}:${finding.startLine}-${finding.endLine} (${finding.language})\nSeverity: ${finding.severity} (detectedBy=${finding.detectedBy}, composite=${formatScore finding.topScore}, cosine=${formatScore finding.topCosine}, literalOverlap=${formatScore finding.topLiteralOverlap})${judgeLine}\nMirrored Test: ${best}\nTechnical Diagnosis: ${finding.hypothesis}\nAction: Run anti-overfit adversarial input permutations to break this test-shaped shortcut, commit failing tests first, then implement a principled general fix."

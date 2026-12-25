@@ -2,9 +2,9 @@
 
 **Overwatch answers one question: are there placeholders left over in your code?**
 
-It finds code shaped around its tests instead of the real problem — across the languages your repo uses ([`src/classify.ospml`](src/classify.ospml)), from your editor, desktop app, CLI, MCP server, or CI, and says what in each function's source ties it to its tests ([messaging brief](../../../../docs/messaging/overwatch.md), [spec](../../../../docs/specs/tooling/Overwatch.md), `[OVERWATCH]`).
+It finds code shaped around its tests instead of the real problem — across the languages your repo uses ([`src/classify.ospml`](src/classify.ospml)), from your editor, desktop app, CLI, MCP server, or CI — using incremental Code→Test vector embeddings, exact AST literal-set overlap, and a companion LLM judge ([messaging brief](../../../../docs/messaging/overwatch.md), [spec](../../../../docs/specs/tooling/Overwatch.md), `[OVERWATCH]`).
 
-Overwatch reads real ASTs where available (`osprey --ast-json`, Python stdlib `ast`, polyglot AST JSON, with built-in fallback), tags every unit strictly as `Code` or `Test`, updates its vector store incrementally with your chosen embedding model, compares `Code` functions strictly against `Test`-only neighbors, reads each function's source for guards on its tests' values, and ships **CLI**, **MCP**, **LSP**, **VS Code VSIX (Osprey Native WASM)**, and **Native Desktop (macOS Swift / Windows WinUI 3 / Linux native)** from one shared Osprey codebase.
+Overwatch reads real ASTs where available (`osprey --ast-json`, Python stdlib `ast`, polyglot AST JSON, with built-in fallback), tags every unit strictly as `Code` or `Test`, updates its vector store incrementally with your chosen embedding model, compares `Code` functions strictly against `Test`-only neighbors, pairs candidate review with the embedding provider's companion LLM judge (zero function-name string searching per `[NO-NAME-SEARCH-OVERFIT]`), and ships **CLI**, **MCP**, **LSP**, **VS Code VSIX (Osprey Native WASM)**, and **Native Desktop (macOS Swift / Windows WinUI 3 / Linux native)** from one shared Osprey codebase.
 
 ## Usage
 
@@ -43,28 +43,26 @@ Gate pull requests against leftover placeholders and test-shaped code — mirror
     sarif-file: target/overwatch.sarif
 ```
 
-## What is proved, and what is not
+## Code-Linked Math Verification
+
+Overwatch checks the actual Lean source compiled into `overwatch::ScoreMath` (`src/score_math.lean`):
 
 ```bash
 bash src/osprey/packages/overwatch/proofs/verify.sh
 ```
 
-Proved, about the scoring arithmetic only:
-
-1. **Lean 4.25.0 (`proofs/verify_code_linked.py`, `make _test_kernel_proofs`)**: `src/score_math.lean` is the source `osprey` compiles into `ScoreMath`. `CodeLinkedProofs.lean` proves the two integer clamps stay in range. Three mutations of the sources each break a proof, and Lean and the compiled binary agree bit for bit on sample inputs. Early stop and the incremental index are tested, not proved.
-2. **Z3 (`proofs/verify_code_linked.py`)**: four properties of the score formulas, over the reals and not over binary64, on formulas extracted from `src/score_math.lean`.
-3. **`@osprey/bounded` (`src/verified_bounds.ospml`)** contracts.
-
-Not proved: that a finding is real overfitting, or that real overfitting is found. Detection is a heuristic (literal overlap between a function and its tests, plus AST patterns) and is measured by the corpus tests, not by a theorem. Overwatch does not run your code, so a finding names what it saw in the source and never claims an input that breaks it.
+1. **Code-Linked Lean 4.25.0 Proofs (`proofs/ScoreMathProofs.lean`)**: directly imports `src/score_math.lean` (compiled by `osprey math` into `overwatch::ScoreMath`) and proves 9 theorems (`0 sorryAx`, `0 custom axioms`) over Lean `Int64` for `clampAsideWidth` and `clampWindowLines`, checked on every CI run by `make _test_kernel_proofs` (`scripts/proof/kernel-proofs.sh`), plus 3 live source mutations rejected by Lean.
+2. **Bit-Exact Oracle & AST-Extracted Z3 (`proofs/verify_code_linked.py`)**: checks 17 inputs bit-for-bit between Lean 4.25.0 and the compiled Osprey ARC binary, and parses `src/score_math.lean` directly into Z3 (zero hand-written SMT copies) to check 8 real-arithmetic properties + 3 live source mutations. Detection accuracy, AST extraction, and the surrounding `.ospml` engine are tested, not proved.
+3. **Companion LLM Judge (`src/judge.ospml`)**: strictly bans searching source text for function call names (`[NO-NAME-SEARCH-OVERFIT]`) and pairs vector-search candidates with the configured embedding provider's companion LLM judge (`gemini` → `gemini-2.5-flash`, `ollama` → `qwen2.5-coder:7b`, `openai-compat` → `gpt-4.1-mini`) so judge-cleared `Legitimate` functions never block CI.
 
 ## Desktop & VS Code VSIX
 
 One shared Osprey Native UI (`ui/`) compiles unchanged to both outputs, watching workspace files live via Salsa incremental AST deltas (no manual `Rescan` button):
 
-- **VS Code VSIX (`vscode/`)**: compiles `ui/` to `overwatch-ui.wasm` (`--target=wasm32 --memory=arc`), bundles the ARC `overwatch` binary for live scanning + `overwatch lsp`, and packages `target/overwatch-vscode/overwatch-0.1.0.vsix`:
+- **VS Code VSIX (`src/toolchain/overwatch-vscode/`)**: compiles `ui/` to `overwatch-ui.wasm` (`--target=wasm32 --memory=arc`), bundles the ARC `overwatch` binary for live scanning + `overwatch lsp`, and packages `target/overwatch-vscode/overwatch-0.1.0.vsix`:
   ```bash
-  npm --prefix src/osprey/packages/overwatch/vscode run build
-  npm --prefix src/osprey/packages/overwatch/vscode run package
+  npm --prefix src/toolchain/overwatch-vscode run build
+  npm --prefix src/toolchain/overwatch-vscode run package
   ```
 - **Native Desktop (`desktop/`)**: uses each platform's native Osprey host — **macOS Swift / AppKit** (`desktop/build.sh` -> `hosts/swift`), **Windows WinUI 3** (`desktop/build.ps1` -> `hosts/winui`), and **Linux native** (`desktop/build.sh`).
 

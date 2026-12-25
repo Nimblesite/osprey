@@ -38,7 +38,6 @@ module FastIndex
         dims : int
         dimBuckets : List<List<Posting>>
         exactLitPostings : Map<string, List<int>>
-        subTestIndices : List<int>
         useSparse : bool
 
     // --- Balanced divide-and-conquer list flattening: O(N log K) instead of O(N * K) ---
@@ -102,7 +101,7 @@ module FastIndex
         true => sp
         false =>
             scaled = mapList (sp, \sd => SparseDim(sDim = sd.sDim, sVal = sd.sVal * (listGet (weights, sd.sDim) ?: 1.0)))
-            normSq = foldList (scaled, 0.0, \(acc : float, sd) => acc + sd.sVal * sd.sVal)
+            normSq = foldList (scaled, 0.0, \(acc, sd) => acc + sd.sVal * sd.sVal)
             match normSq <= 0.0
                 true => scaled
                 false =>
@@ -111,12 +110,12 @@ module FastIndex
 
     (** Exact dot product between a sparse Code vector and a dense Test vector in O(nnz(code)). *)
     export sparseDenseDot (cSparse : List<SparseDim>, denseTest : List<float>) =
-        dot = foldList (cSparse, 0.0, \(acc : float, sd) => acc + sd.sVal * (listGet (denseTest, sd.sDim) ?: 0.0))
+        dot = foldList (cSparse, 0.0, \(acc, sd) => acc + sd.sVal * (listGet (denseTest, sd.sDim) ?: 0.0))
         ScoreMath::clamp01 dot
 
     // --- Sort-and-slice inverted index construction (O(M log M), zero quadratic copies) ---
 
-    cmpInt (a : int, b : int) = match a < b
+    cmpInt (a, b : int) = match a < b
         true => -1
         false => match a > b
             true => 1
@@ -137,7 +136,7 @@ module FastIndex
                 true => dedupSortedInts (sorted, satAdd (idx, 1), n, prev, acc)
                 false => dedupSortedInts (sorted, satAdd (idx, 1), n, cur, listAppend (acc, cur))
 
-    (** Build the exact Test-only inverted index (dimension postings + exact/substring literal indices). *)
+    (** Build the exact Test-only inverted index (dimension postings + exact AST literal postings). *)
     export buildSearchIndex (testRecs : List<Types::IndexRecord>, testSparses : List<List<SparseDim>>, dims : int, isLocal : bool) =
         nTests = listLength testRecs
         useSp = isLocal && dims > 0
@@ -145,12 +144,7 @@ module FastIndex
             true => buildDimBuckets (testSparses, nTests, dims)
             false => []
         exactLitPostings = buildExactLitMap (testRecs, nTests)
-        subTestIndices = filterList (toList (range (0, nTests)), \ti => testHasLongLit (listGet (testRecs, ti)))
-        SearchIndex(testArr = testRecs, testSparses = testSparses, dims = dims, dimBuckets = dimBuckets, exactLitPostings = exactLitPostings, subTestIndices = subTestIndices, useSparse = useSp)
-
-    testHasLongLit maybeRec = match maybeRec
-        Error _ => false
-        Success rec => foldList (rec.unit.literals, false, \(hit, lit) => hit || length (trim lit) >= 5)
+        SearchIndex(testArr = testRecs, testSparses = testSparses, dims = dims, dimBuckets = dimBuckets, exactLitPostings = exactLitPostings, useSparse = useSp)
 
     buildDimBuckets (testSparses, nTests, dims) =
         perTest = mapList (toList (range (0, nTests)), \ti => testDimEntries (ti, listGet (testSparses, ti) ?: []))
@@ -179,25 +173,8 @@ module FastIndex
     buildExactLitMap (testRecs, nTests) =
         perTest = mapList (toList (range (0, nTests)), \ti => testLitEntries (ti, listGet (testRecs, ti)))
         flat = concatChunks perTest
-        sorted = listSortBy (flat, \(a, b) => cmpStr (a.lpLit, b.lpLit))
+        sorted = listSortBy (flat, \(a, b) => Score::compareStrings (a.lpLit, b.lpLit))
         groupLitRuns (sorted, 0, listLength sorted, Map ())
-
-    cmpStr (a : string, b : string) = match a == b
-        true => 0
-        false => cmpStrBytes (a, b, 0, min (byteLength a) (byteLength b))
-
-    cmpStrBytes (a : string, b : string, idx : int, limit : int) = match idx >= limit
-        true => match byteLength a < byteLength b
-            true => -1
-            false => 1
-        false =>
-            ba = byteAt (a, idx) ?: 0
-            bb = byteAt (b, idx) ?: 0
-            match ba < bb
-                true => -1
-                false => match ba > bb
-                    true => 1
-                    false => cmpStrBytes (a, b, satAdd (idx, 1), limit)
 
     testLitEntries (ti, maybeRec) = match maybeRec
         Error _ => []
@@ -241,7 +218,7 @@ module FastIndex
             true => 1
             false => cmpInt (a.sDim, b.sDim)
 
-    pickEnergyPrefix (sorted, i, n, accEnergy : float, needEnergy : float, acc) = match i >= n
+    pickEnergyPrefix (sorted, i, n, accEnergy, needEnergy : float, acc) = match i >= n
         true => acc
         false =>
             sd = listGet (sorted, i) ?: SparseDim(sDim = 0, sVal = 0.0)
@@ -256,37 +233,16 @@ module FastIndex
         chunks = mapList (cSparse, \sd => mapList (listGet (idx.dimBuckets, sd.sDim) ?: [], \p => p.pTest))
         dedupInts (concatChunks chunks)
 
-    (** Return ALL test indices matching at least one guard entry in `entries` (exact O(1) + substring). *)
-    export literalCandidates (idx : SearchIndex, entries : List<GuardFilter::GuardEntry>) = match isEmpty entries
+    (** Return ALL test indices sharing at least one exact extracted AST literal with `codeLits`. *)
+    export literalCandidates (idx : SearchIndex, codeLits : List<string>) = match isEmpty codeLits
         true => []
         false =>
-            exactChunks = mapList (entries, \e => mapGet (idx.exactLitPostings, e.lit) ?: [])
-            subEntries = filterList (entries, \e => e.isSubstring && length (trim e.lit) >= 5 && !contains (e.lit, "{}"))
-            subHits = match isEmpty subEntries
-                true => []
-                false => filterList (idx.subTestIndices, \ti => testMatchesSubEntries (listGet (idx.testArr, ti), subEntries))
-            dedupInts (listConcat (concatChunks exactChunks, subHits))
-
-    testMatchesSubEntries (maybeRec, subEntries) = match maybeRec
-        Error _ => false
-        Success rec => foldList (subEntries, false, \(hit, e) => hit || anyLitContains (rec.unit.literals, e.lit))
-
-    anyLitContains (lits, needle) =
-        foldList (lits, false, \(hit, tl) => hit || contains (tl, needle))
+            exactChunks = mapList (codeLits, \lit => mapGet (idx.exactLitPostings, lit) ?: [])
+            dedupInts (concatChunks exactChunks)
 
     (** Retain only candidate test indices whose language belongs to the same family as `codeLang`. *)
     export filterSameFamily (idx : SearchIndex, candIds : List<int>, codeLang : string) =
         filterList (candIds, \ti => testMatchesLangFamily (listGet (idx.testArr, ti), codeLang))
-
-    (** Return `[ti]` for the first test in `idx` matching `codeLang`'s family, or `[]` if none. *)
-    export firstSameFamilyIdx (idx : SearchIndex, codeLang : string) =
-        findSameFamilyLoop (idx.testArr, 0, listLength idx.testArr, codeLang)
-
-    findSameFamilyLoop (arr, i, n, codeLang) = match i >= n
-        true => []
-        false => match testMatchesLangFamily (listGet (arr, i), codeLang)
-            true => [i]
-            false => findSameFamilyLoop (arr, satAdd (i, 1), n, codeLang)
 
     testMatchesLangFamily (maybeRec, codeLang) = match maybeRec
         Error _ => false
@@ -299,10 +255,9 @@ module FastIndex
         pcRec : Types::IndexRecord
         pcSparse : List<SparseDim>
 
-    (** Pre-weighted Code list, document-frequency map, and Test-only inverted index. *)
+    (** Pre-weighted Code list and Test-only inverted index. *)
     export type PreparedSpace =
         psCodes : List<PreparedCode>
-        psCodeLitDf : Map<string, int>
         psSearch : SearchIndex
 
     (** Compute per-dimension IDF weights directly from pre-extracted sparse vectors. *)
@@ -310,7 +265,7 @@ module FastIndex
         allDims = concatChunks (mapList (sparses, \sp => mapList (sp, \sd => sd.sDim)))
         sorted = listSortBy (allDims, cmpInt)
         dfs = countSortedDimFreqs (sorted, 0, listLength sorted, 0, dims, [])
-        mapList (dfs, \df => ln (try ((n + 1.0) / (toFloat df + 1.0)) ?: 1.0) + 0.1)
+        mapList (dfs, \df => ln (try ((n + 1.0) / (toFloat df + 1.0)) ?: 1.0) + 1.0)
 
     countSortedDimFreqs (sorted, pos, total, curDim, dims, acc) = match curDim >= dims
         true => acc
@@ -343,8 +298,7 @@ module FastIndex
         codeList = mapList (codeIdx, \i => makePreparedCode (records, weightedSparses, i))
         testSparses = mapList (testIdx, \i => listGet (weightedSparses, i) ?: [])
         testRecs = mapList (testIdx, \i => makeWeightedTestRec (records, weightedSparses, i, dims, isLocal))
-        codeLitDf = GuardFilter::computeCodeLitDf (mapList (codeList, \pc => pc.pcRec))
-        PreparedSpace(psCodes = codeList, psCodeLitDf = codeLitDf, psSearch = buildSearchIndex (testRecs, testSparses, dims, isLocal))
+        PreparedSpace(psCodes = codeList, psSearch = buildSearchIndex (testRecs, testSparses, dims, isLocal))
 
     isCodeAt (records, i) = match listGet (records, i)
         Success r => Types::isCode r.unit.kind

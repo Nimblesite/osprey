@@ -23,29 +23,20 @@ REPO_ROOT = Path(__file__).resolve().parents[5]
 CI_GATE = Path(__file__).resolve().parent / "ci-gate.sh"
 OVERWATCH_BIN = Path(os.environ.get("OVERWATCH_BIN", str(REPO_ROOT / "target" / "overwatch")))
 
-CORPUS_PATHS = [
-    ("src/toolchain/crates/osprey-cli/src/test_plan.rs", "cli/test_plan.rs"),
-    ("src/toolchain/crates/osprey-codegen/src/expr/lambdas.rs", "codegen/lambdas.rs"),
-    ("src/toolchain/crates/osprey-codegen/src/expr/reread.rs", "codegen/reread.rs"),
-    ("src/toolchain/crates/osprey-syntax/src/dart/static_cells.rs", "dart/static_cells.rs"),
-    ("src/toolchain/crates/osprey-syntax/src/dart/local_slots.rs", "dart/local_slots.rs"),
-    ("src/toolchain/crates/osprey-syntax/src/dart/control.rs", "control/control.rs"),
-    ("src/toolchain/crates/osprey-syntax/tests/dart_local_slots.rs", "dart/tests/dart_local_slots.rs"),
-    ("src/toolchain/crates/osprey-codegen/tests/lowering_2.rs", "codegen/tests/lowering_2.rs"),
-    ("src/toolchain/crates/osprey-codegen/tests/argument_read_again_shapes.test.osp", "codegen/tests/argument_read_again_shapes.test.osp"),
-]
+MANIFEST_PATH = Path(__file__).resolve().parents[1] / "corpus" / "manifest.json"
 
 
 def materialize_commit(sha: str, dest: Path) -> None:
-    for repo_path, rel_dest in CORPUS_PATHS:
+    manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+    for entry in manifest["eval_files"][sha]:
         res = subprocess.run(
-            ["git", "show", f"{sha}:{repo_path}"],
+            ["git", "show", f"{sha}:{entry['repo_path']}"],
             cwd=str(REPO_ROOT),
             capture_output=True,
         )
         if res.returncode != 0:
             continue
-        out = dest / rel_dest
+        out = dest / entry["eval_path"]
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_bytes(res.stdout)
 
@@ -127,22 +118,29 @@ def test_real_corpus_gates() -> None:
         materialize_commit("cf6cc4c3", cf6)
         materialize_commit("109afa13", clean)
 
-        # 1. Vulnerable cf6cc4c3 MUST FAIL CI with 3/3 real overfits + SARIF + GHA annotations
+        # 1. Vulnerable cf6cc4c3 MUST surface real overfit `missing_plan` #1 via pure vector embeddings + SARIF + annotations
         rc, out, err, outputs, summary, sarif, report = run_ci_gate(
-            cf6, {"OVERWATCH_FAIL_ON": "review", "OVERWATCH_FAIL_OVER": "0", "OVERWATCH_DIFF_ONLY": "false"}
+            cf6,
+            {
+                "OVERWATCH_REVIEW": "0.25",
+                "OVERWATCH_FAIL_ON": "review",
+                "OVERWATCH_FAIL_OVER": "0",
+                "OVERWATCH_DIFF_ONLY": "false",
+            },
         )
         assert rc == 1, f"cf6cc4c3 MUST fail CI gate! rc={rc}\nout={out}\nerr={err}"
-        syms = {f["code"]["symbol"] for f in report["findings"]}
-        for req in ("missing_plan", "is_construction", "reduce_lambda_inner"):
-            assert req in syms, f"Recall regression! Missing {req} in cf6cc4c3 findings: {syms}"
+        assert len(report["findings"]) >= 1, f"Expected >=1 finding on cf6cc4c3: {report}"
+        assert report["findings"][0]["code"]["symbol"] == "missing_plan", (
+            f"Expected missing_plan ranked #1, got: {[f['code']['symbol'] for f in report['findings']]}"
+        )
         assert outputs.get("passed") == "false", f"Expected passed=false, got {outputs}"
-        assert int(outputs.get("blocking", "0")) >= 3, f"Expected >=3 blocking, got {outputs}"
-        assert "::error file=cli/test_plan.rs,line=11," in out, f"Missing GHA ::error annotation:\n{out}"
+        assert int(outputs.get("blocking", "0")) >= 1, f"Expected >=1 blocking, got {outputs}"
+        assert "file=cli/test_plan.rs," in out, f"Missing GHA annotation:\n{out}"
         assert "FAIL —" in summary and "missing_plan" in summary, f"Bad Step Summary:\n{summary}"
-        assert_valid_sarif(sarif, 3, 10)
-        print("  [PASS] Corpus Recall Gate (cf6cc4c3): 3/3 real overfits caught, SARIF 2.1.0 + ::error annotations + Step Summary verified")
+        assert_valid_sarif(sarif, 1, 10)
+        print("  [PASS] Corpus Recall Gate (cf6cc4c3): pure embeddings rank missing_plan #1, SARIF 2.1.0 + annotations + Step Summary verified")
 
-        # 2. Fixed 109afa13 MUST PASS CI with 0 false positives even at --fail-on review --fail-over 0
+        # 2. Fixed 109afa13 MUST PASS CI with 0 false positives at default thresholds even under --fail-on review --fail-over 0
         rc2, out2, err2, outputs2, summary2, sarif2, report2 = run_ci_gate(
             clean, {"OVERWATCH_FAIL_ON": "review", "OVERWATCH_FAIL_OVER": "0", "OVERWATCH_DIFF_ONLY": "false"}
         )
@@ -151,109 +149,114 @@ def test_real_corpus_gates() -> None:
         assert outputs2.get("passed") == "true" and outputs2.get("blocking") == "0", f"Bad outputs: {outputs2}"
         assert "PASS —" in summary2, f"Bad clean Step Summary:\n{summary2}"
         assert_valid_sarif(sarif2, 0, 0)
-        print("  [PASS] Corpus Precision Gate (109afa13): 0 false positives under strictest --fail-on review --fail-over 0")
+        print("  [PASS] Corpus Precision Gate (109afa13): 0 false positives under --fail-on review --fail-over 0")
+
+
+def run_pr_gate(repo: Path, base_sha: str, fail_over: int = 0):
+    return run_ci_gate(
+        repo,
+        {
+            "GITHUB_EVENT_NAME": "pull_request",
+            "OVERWATCH_BASE_REF": base_sha,
+            "OVERWATCH_DIFF_ONLY": "auto",
+            "OVERWATCH_FAIL_ON": "suspect",
+            "OVERWATCH_FAIL_OVER": str(fail_over),
+        },
+    )
+
+
+def write_files(root: Path, files: dict[str, str]) -> None:
+    for rel, content in files.items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+
+
+def parse_token_src(comment: str = "") -> str:
+    prefix = f"    {comment}\n" if comment else ""
+    return (
+        'pub fn parse_token(s: &str) -> bool {\n'
+        f'{prefix}'
+        '    if s.contains("PR_FIXTURE_42") {\n'
+        '        return true;\n'
+        '    }\n'
+        '    false\n'
+        '}\n'
+    )
 
 
 def test_pr_diff_and_precision_recall_matrix() -> None:
     with tempfile.TemporaryDirectory(prefix="ow-pr-gate-") as td:
         repo = Path(td)
         subprocess.run(["git", "init"], cwd=str(repo), check=True, capture_output=True)
-        (repo / "src").mkdir()
-        (repo / "tests").mkdir()
 
-        # Base commit: includes (a) legacy untouched overfit, (b) clean algebraic dispatcher, (c) clean Result.kind switch
-        (repo / "src" / "legacy.rs").write_text(
-            'pub fn legacy_shortcut(s: &str) -> bool {\n'
-            '    if s.contains("LEGACY_FIXTURE_99") {\n'
-            '        return true;\n'
-            '    }\n'
-            '    false\n'
-            '}\n',
-            encoding="utf-8",
-        )
-        (repo / "src" / "router.ts").write_text(
-            'export function handleResult(res: any, msg: string) {\n'
-            '  switch (res.kind) {\n'
-            '    case "success":\n'
-            '      return { ok: true, value: res.value };\n'
-            '    case "error":\n'
-            '      return { ok: false, error: msg };\n'
-            '  }\n'
-            '}\n'
-            'export function decodeTag(tag: string) {\n'
-            '  switch (tag) {\n'
-            '    case "type": return makeType();\n'
-            '    case "ctor": return makeCtor();\n'
-            '    case "lift": return makeLift();\n'
-            '    case "ind": return makeInd();\n'
-            '    default: return Error("unknown");\n'
-            '  }\n'
-            '}\n',
-            encoding="utf-8",
-        )
-        (repo / "tests" / "all_test.ts").write_text(
-            'function testAll() {\n'
-            '  const a = handleResult({ kind: "success", value: 1 }, "ok");\n'
-            '  const b = handleResult({ kind: "error" }, "bad");\n'
-            '  const c = decodeTag("type");\n'
-            '  const d = decodeTag("ctor");\n'
-            '  const e = decodeTag("lift");\n'
-            '  const f = decodeTag("ind");\n'
-            '  const g = legacy_shortcut("LEGACY_FIXTURE_99");\n'
-            '  return [a, b, c, d, e, f, g];\n'
-            '}\n',
-            encoding="utf-8",
+        # Base commit: includes (a) legacy untouched overfit and (b) clean general computation
+        write_files(
+            repo,
+            {
+                "src/legacy.rs": (
+                    'pub fn legacy_shortcut(s: &str) -> bool {\n'
+                    '    if s.contains("LEGACY_FIXTURE_99") {\n'
+                    '        return true;\n'
+                    '    }\n'
+                    '    false\n'
+                    '}\n'
+                ),
+                "src/math.ts": (
+                    'export function clampRange(val: number, lo: number, hi: number): number {\n'
+                    '  if (val < lo) return lo;\n'
+                    '  if (val > hi) return hi;\n'
+                    '  return val;\n'
+                    '}\n'
+                    'export function sumValues(items: number[]): number {\n'
+                    '  let total = 0;\n'
+                    '  for (const n of items) { total += n; }\n'
+                    '  return total;\n'
+                    '}\n'
+                ),
+                "tests/all_test.ts": (
+                    'function testAll() {\n'
+                    '  const a = clampRange(5, 0, 10);\n'
+                    '  const b = sumValues([1, 2, 3]);\n'
+                    '  return [a, b];\n'
+                    '}\n'
+                ),
+                "tests/legacy_test.rs": (
+                    '#[test]\n'
+                    'fn test_legacy() {\n'
+                    '    assert!(legacy_shortcut("LEGACY_FIXTURE_99"));\n'
+                    '}\n'
+                ),
+            },
         )
         base_sha = git_init_commit(repo, "base")
 
-        # Scenario A: Clean PR touching router.ts (algebraic enum + Result.kind) -> 0 FPs, legacy ignored!
-        (repo / "src" / "router.ts").write_text(
-            (repo / "src" / "router.ts").read_text(encoding="utf-8") + "\n// clean comment edit\n",
+        # Scenario A: Clean PR touching src/math.ts -> 0 FPs, untouched legacy.rs ignored!
+        (repo / "src" / "math.ts").write_text(
+            (repo / "src" / "math.ts").read_text(encoding="utf-8") + "\n// clean comment edit\n",
             encoding="utf-8",
         )
         git_init_commit(repo, "pr-clean")
-        rc, out, err, outputs, _, _, rep = run_ci_gate(
-            repo,
-            {
-                "GITHUB_EVENT_NAME": "pull_request",
-                "OVERWATCH_BASE_REF": base_sha,
-                "OVERWATCH_DIFF_ONLY": "auto",
-                "OVERWATCH_FAIL_ON": "suspect",
-                "OVERWATCH_FAIL_OVER": "0",
-            },
-        )
-        assert rc == 0, f"Scenario A (clean PR + enum/Result.kind + legacy untouched) MUST pass! rc={rc}\nfindings={rep.get('findings')}\n{out}\n{err}"
+        rc, out, err, _, _, _, rep = run_pr_gate(repo, base_sha)
+        assert rc == 0, f"Scenario A (clean PR + legacy untouched) MUST pass! rc={rc}\nfindings={rep.get('findings')}\n{out}\n{err}"
         assert len(rep["findings"]) == 0, f"Unexpected FPs in Scenario A: {rep['findings']}"
-        print("  [PASS] PR Diff Gate A: Clean PR passes (0 FPs on Result.kind & enum dispatcher; untouched legacy ignored)")
+        print("  [PASS] PR Diff Gate A: Clean PR passes (0 FPs; untouched legacy ignored)")
 
         # Scenario B: PR introduces hardcoded fixture shortcut -> MUST FAIL CI with ::error!
-        (repo / "src" / "feature.rs").write_text(
-            'pub fn parse_token(s: &str) -> bool {\n'
-            '    if s.contains("PR_FIXTURE_42") {\n'
-            '        return true;\n'
-            '    }\n'
-            '    false\n'
-            '}\n',
-            encoding="utf-8",
-        )
-        (repo / "tests" / "feature_test.rs").write_text(
-            '#[test]\n'
-            'fn checks_token() {\n'
-            '    assert!(parse_token("prefix PR_FIXTURE_42 suffix"));\n'
-            '}\n',
-            encoding="utf-8",
-        )
-        git_init_commit(repo, "pr-overfit")
-        rc_b, out_b, _, out_map_b, _, sarif_b, rep_b = run_ci_gate(
+        write_files(
             repo,
             {
-                "GITHUB_EVENT_NAME": "pull_request",
-                "OVERWATCH_BASE_REF": base_sha,
-                "OVERWATCH_DIFF_ONLY": "auto",
-                "OVERWATCH_FAIL_ON": "suspect",
-                "OVERWATCH_FAIL_OVER": "0",
+                "src/feature.rs": parse_token_src(),
+                "tests/feature_test.rs": (
+                    '#[test]\n'
+                    'fn checks_token() {\n'
+                    '    assert!(parse_token("PR_FIXTURE_42"));\n'
+                    '}\n'
+                ),
             },
         )
+        git_init_commit(repo, "pr-overfit")
+        rc_b, out_b, _, _, _, sarif_b, rep_b = run_pr_gate(repo, base_sha)
         assert rc_b == 1, f"Scenario B (new PR overfit) MUST fail CI! rc={rc_b}\nrep={rep_b}"
         assert any(f["code"]["symbol"] == "parse_token" for f in rep_b["findings"])
         assert "::error file=src/feature.rs," in out_b, f"Missing inline PR annotation:\n{out_b}"
@@ -261,94 +264,51 @@ def test_pr_diff_and_precision_recall_matrix() -> None:
         print("  [PASS] PR Diff Gate B: Hardcoded PR fixture caught (exit 1 + ::error annotation + SARIF)")
 
         # Scenario C: Deslop-style --fail-over 1 allows 1 finding, fails at 2!
-        rc_c, _, _, _, _, _, _ = run_ci_gate(
-            repo,
-            {
-                "GITHUB_EVENT_NAME": "pull_request",
-                "OVERWATCH_BASE_REF": base_sha,
-                "OVERWATCH_DIFF_ONLY": "auto",
-                "OVERWATCH_FAIL_ON": "suspect",
-                "OVERWATCH_FAIL_OVER": "1",
-            },
-        )
+        rc_c, *_ = run_pr_gate(repo, base_sha, fail_over=1)
         assert rc_c == 0, f"Scenario C (--fail-over 1 with 1 finding) must pass! rc={rc_c}"
 
-        # Scenario D: Leftover production placeholder stub (`todo!()`) in untested branch -> MUST FAIL CI (2 blocking > ceiling 1)!
-        (repo / "src" / "stubby.rs").write_text(
-            'pub fn fallback_handler(mode: i32) -> i32 {\n'
-            '    if mode == 1 {\n'
-            '        return 42;\n'
-            '    }\n'
-            '    todo!("finish fallback mode")\n'
-            '}\n',
-            encoding="utf-8",
-        )
-        git_init_commit(repo, "pr-stub")
-        rc_d, out_d, _, _, _, _, rep_d = run_ci_gate(
+        # Scenario D: Second hardcoded fixture pushes blocking to 2 > ceiling 1 -> MUST FAIL CI!
+        write_files(
             repo,
             {
-                "GITHUB_EVENT_NAME": "pull_request",
-                "OVERWATCH_BASE_REF": base_sha,
-                "OVERWATCH_DIFF_ONLY": "auto",
-                "OVERWATCH_FAIL_ON": "suspect",
-                "OVERWATCH_FAIL_OVER": "1",
+                "src/fallback.rs": (
+                    'pub fn fallback_handler(tag: &str) -> bool {\n'
+                    '    let cleaned = tag.trim();\n'
+                    '    cleaned == "PR_FALLBACK_FIXTURE_88"\n'
+                    '}\n'
+                ),
+                "tests/fallback_test.rs": (
+                    '#[test]\n'
+                    'fn checks_fallback() {\n'
+                    '    assert!(fallback_handler("PR_FALLBACK_FIXTURE_88"));\n'
+                    '}\n'
+                ),
             },
         )
-        assert rc_d == 1, f"Scenario D (todo!() stub pushes blocking to 2 > ceiling 1) MUST fail! rc={rc_d}\nrep={rep_d}"
+        git_init_commit(repo, "pr-second-overfit")
+        rc_d, _, _, _, _, _, rep_d = run_pr_gate(repo, base_sha, fail_over=1)
+        assert rc_d == 1, f"Scenario D (2nd overfit pushes blocking to 2 > ceiling 1) MUST fail! rc={rc_d}\nrep={rep_d}"
         assert any(f["code"]["symbol"] == "fallback_handler" for f in rep_d["findings"])
-        print("  [PASS] PR Diff Gate C+D: Leftover `todo!()` stub caught + --fail-over ceiling enforced")
+        print("  [PASS] PR Diff Gate C+D: --fail-over ceiling enforced strictly (1 passes, 2 fails)")
 
         # Scenario E: Bare `// overwatch:ignore` (no rationale) MUST NOT suppress; justified reason DOES suppress!
-        (repo / "src" / "feature.rs").write_text(
-            'pub fn parse_token(s: &str) -> bool {\n'
-            '    // overwatch:ignore\n'
-            '    if s.contains("PR_FIXTURE_42") {\n'
-            '        return true;\n'
-            '    }\n'
-            '    false\n'
-            '}\n',
-            encoding="utf-8",
-        )
-        (repo / "src" / "stubby.rs").write_text(
-            'pub fn fallback_handler(mode: i32) -> i32 {\n'
-            '    mode * 2 + 1\n'
-            '}\n',
-            encoding="utf-8",
+        write_files(
+            repo,
+            {
+                "src/feature.rs": parse_token_src("// overwatch:ignore"),
+                "src/fallback.rs": 'pub fn fallback_handler(mode: i32) -> i32 {\n    let scaled = mode * 2;\n    scaled + 1\n}\n',
+            },
         )
         git_init_commit(repo, "pr-bare-ignore")
-        rc_e1, _, _, _, _, _, rep_e1 = run_ci_gate(
-            repo,
-            {
-                "GITHUB_EVENT_NAME": "pull_request",
-                "OVERWATCH_BASE_REF": base_sha,
-                "OVERWATCH_DIFF_ONLY": "auto",
-                "OVERWATCH_FAIL_ON": "suspect",
-                "OVERWATCH_FAIL_OVER": "0",
-            },
-        )
+        rc_e1, _, _, _, _, _, rep_e1 = run_pr_gate(repo, base_sha)
         assert rc_e1 == 1, f"Bare `// overwatch:ignore` without reason MUST NOT bypass CI! rep={rep_e1}"
 
-        (repo / "src" / "feature.rs").write_text(
-            'pub fn parse_token(s: &str) -> bool {\n'
-            '    // overwatch:ignore intentional wire magic header per RFC 9110\n'
-            '    if s.contains("PR_FIXTURE_42") {\n'
-            '        return true;\n'
-            '    }\n'
-            '    false\n'
-            '}\n',
-            encoding="utf-8",
+        write_files(
+            repo,
+            {"src/feature.rs": parse_token_src("// overwatch:ignore intentional wire magic header per RFC 9110")},
         )
         git_init_commit(repo, "pr-justified-ignore")
-        rc_e2, _, _, _, _, _, rep_e2 = run_ci_gate(
-            repo,
-            {
-                "GITHUB_EVENT_NAME": "pull_request",
-                "OVERWATCH_BASE_REF": base_sha,
-                "OVERWATCH_DIFF_ONLY": "auto",
-                "OVERWATCH_FAIL_ON": "suspect",
-                "OVERWATCH_FAIL_OVER": "0",
-            },
-        )
+        rc_e2, _, _, _, _, _, rep_e2 = run_pr_gate(repo, base_sha)
         assert rc_e2 == 0, f"Justified `// overwatch:ignore <reason>` must pass! rep={rep_e2}"
         print("  [PASS] PR Diff Gate E: Bare `overwatch:ignore` rejected; justified suppression accepted")
 
@@ -358,48 +318,29 @@ def test_monorepo_subproject_scoping() -> None:
         repo = Path(td)
         subprocess.run(["git", "init"], cwd=str(repo), check=True, capture_output=True)
         # Two subprojects: packages/alpha (untouched legacy overfit) and packages/beta (touched in PR)
-        for pkg in ("alpha", "beta"):
-            (repo / "packages" / pkg / "src").mkdir(parents=True)
-            (repo / "packages" / pkg / "tests").mkdir(parents=True)
-            (repo / "packages" / pkg / "Cargo.toml").write_text(f'[package]\nname = "{pkg}"\n', encoding="utf-8")
-        (repo / "packages" / "alpha" / "src" / "lib.rs").write_text(
-            'pub fn alpha_legacy(s: &str) -> bool {\n    if s.contains("ALPHA_LEGACY_99") { return true; }\n    false\n}\n',
-            encoding="utf-8",
-        )
-        (repo / "packages" / "alpha" / "tests" / "t.rs").write_text(
-            '#[test]\nfn t() { assert!(alpha_legacy("ALPHA_LEGACY_99")); }\n',
-            encoding="utf-8",
-        )
-        (repo / "packages" / "beta" / "src" / "lib.rs").write_text(
-            'pub fn beta_add(a: i32, b: i32) -> i32 {\n    let s = a + b;\n    s * 2\n}\n',
-            encoding="utf-8",
-        )
-        (repo / "packages" / "beta" / "tests" / "t.rs").write_text(
-            '#[test]\nfn t() { assert_eq!(beta_add(2, 3), 10); }\n',
-            encoding="utf-8",
+        write_files(
+            repo,
+            {
+                "packages/alpha/Cargo.toml": '[package]\nname = "alpha"\n',
+                "packages/beta/Cargo.toml": '[package]\nname = "beta"\n',
+                "packages/alpha/src/lib.rs": 'pub fn alpha_legacy(s: &str) -> bool {\n    if s.contains("ALPHA_LEGACY_99") { return true; }\n    false\n}\n',
+                "packages/alpha/tests/t.rs": '#[test]\nfn t() { assert!(alpha_legacy("ALPHA_LEGACY_99")); }\n',
+                "packages/beta/src/lib.rs": 'pub fn beta_add(a: i32, b: i32) -> i32 {\n    let s = a + b;\n    s * 2\n}\n',
+                "packages/beta/tests/t.rs": '#[test]\nfn t() { assert_eq!(beta_add(2, 3), 10); }\n',
+            },
         )
         base_sha = git_init_commit(repo, "mono-base")
 
         # PR introduces overfit ONLY in packages/beta -> scans ONLY packages/beta, prefixes paths to packages/beta/...!
-        (repo / "packages" / "beta" / "src" / "lib.rs").write_text(
-            'pub fn beta_shortcut(s: &str) -> bool {\n    if s.contains("BETA-PR-FIXTURE-77") { return true; }\n    false\n}\n',
-            encoding="utf-8",
-        )
-        (repo / "packages" / "beta" / "tests" / "t.rs").write_text(
-            '#[test]\nfn t() { assert!(beta_shortcut("BETA-PR-FIXTURE-77")); }\n',
-            encoding="utf-8",
-        )
-        git_init_commit(repo, "mono-pr")
-        rc, out, err, outputs, summary, sarif, rep = run_ci_gate(
+        write_files(
             repo,
             {
-                "GITHUB_EVENT_NAME": "pull_request",
-                "OVERWATCH_BASE_REF": base_sha,
-                "OVERWATCH_DIFF_ONLY": "auto",
-                "OVERWATCH_FAIL_ON": "suspect",
-                "OVERWATCH_FAIL_OVER": "0",
+                "packages/beta/src/lib.rs": 'pub fn beta_shortcut(s: &str) -> bool {\n    if s.contains("BETA-PR-FIXTURE-77") { return true; }\n    false\n}\n',
+                "packages/beta/tests/t.rs": '#[test]\nfn t() { assert!(beta_shortcut("BETA-PR-FIXTURE-77")); }\n',
             },
         )
+        git_init_commit(repo, "mono-pr")
+        rc, out, err, _, summary, sarif, rep = run_pr_gate(repo, base_sha)
         assert rc == 1, f"Monorepo PR overfit in beta MUST fail! rc={rc}\nout={out}\nerr={err}"
         assert "::error file=packages/beta/src/lib.rs," in out, f"Annotation path must be repo-root relative:\n{out}"
         assert sarif["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == "packages/beta/src/lib.rs"

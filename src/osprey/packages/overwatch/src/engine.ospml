@@ -107,13 +107,15 @@ module Engine
             Success prev => mapSet (acc, p, listAppend (prev, rec.unit))
             Error _ => mapSet (acc, p, [rec.unit])
 
+    embedModelKey () = "in:embed_model"
+
     extractIncremental (root, relFiles, loaded, cfg, rebuild) =
         canReuse = !rebuild && loaded.model == cfg.embeddingModel
         cachedByPath = groupUnitsByPath loaded.records
         db0 = match rebuild
             true => Salsa::empty ()
             false => loaded.salsa
-        db1 = Salsa::setInput (db0, "in:embed_model", "${cfg.embeddingProvider}:${cfg.embeddingModel}")
+        db1 = Salsa::setInput (db0, embedModelKey (), "${cfg.embeddingProvider}:${cfg.embeddingModel}")
         hasOsp = AstExtract::hasOspreyCompiler ()
         pyCandidates = filterList (relFiles, \r => Classify::detectLanguage (Classify::cleanPath r) == "python" && (!canReuse || !mapContains (loaded.fileHashes, Classify::cleanPath r)))
         pyMap = AstExtract::extractPythonBatchMap (mapList (pyCandidates, \r => joinPath (root, Classify::cleanPath r)))
@@ -164,7 +166,7 @@ module Engine
 
     commitOneEmbedCell (db, clean, byPath) =
         embedKey = "q:embed:${clean}"
-        deps = ["q:ast:${clean}", "in:embed_model"]
+        deps = ["q:ast:${clean}", embedModelKey ()]
         match Salsa::isGreen (db, embedKey, deps)
             true => (Salsa::markVerified (db, embedKey)).nextDb
             false =>
@@ -250,7 +252,7 @@ module Engine
         inKey = "in:file:${cleanRel}"
         astKey = "q:ast:${cleanRel}"
         embedKey = "q:embed:${cleanRel}"
-        dbModel = Salsa::setInput (loaded.salsa, "in:embed_model", "${cfg.embeddingProvider}:${cfg.embeddingModel}")
+        dbModel = Salsa::setInput (loaded.salsa, embedModelKey (), "${cfg.embeddingProvider}:${cfg.embeddingModel}")
         match pathKind absPath
             Success "file" => match readFile absPath
                 Error msg => Error(message = "could not read ${cleanRel}: ${msg}")
@@ -271,7 +273,7 @@ module Engine
                                 false => 0
                             // SALSA EARLY CUTOFF: if normalized AST output hash did not change (e.g. comment/whitespace edit),
                             // skip embedding AND keep q:embed green so downstream scoring stays 100% green!
-                            match astStep.earlyCutoff && Salsa::isGreen (astStep.nextDb, embedKey, [astKey, "in:embed_model"])
+                            match astStep.earlyCutoff && Salsa::isGreen (astStep.nextDb, embedKey, [astKey, embedModelKey ()])
                                 true =>
                                     embGreen = Salsa::markVerified (astStep.nextDb, embedKey)
                                     nextHashes = mapSet (loaded.fileHashes, cleanRel, digest)
@@ -289,20 +291,22 @@ module Engine
                                             actualDims = inferDims (vecs, loaded.dims, cfg.embeddingDims)
                                             fileMerged = Index::mergeRecords (delta.unchanged, delta.toEmbed, vecs, cfg.embeddingModel, actualDims, nowMs)
                                             all = listSortBy (listConcat (kept, fileMerged), \(a, b) => Score::compareStrings (a.unit.id, b.unit.id))
-                                            embStep = Salsa::commitDerived (astStep.nextDb, embedKey, Salsa::hashAstUnits units, [astKey, "in:embed_model"])
+                                            embStep = Salsa::commitDerived (astStep.nextDb, embedKey, Salsa::hashAstUnits units, [astKey, embedModelKey ()])
                                             nextHashes = mapSet (loaded.fileHashes, cleanRel, digest)
                                             nextStore = Types::IndexStore(version = loaded.version, model = cfg.embeddingModel, dims = actualDims, fileHashes = nextHashes, records = all, verdicts = loaded.verdicts, salsa = embStep.nextDb, cachedFindings = loaded.cachedFindings)
                                             _ = Index::saveStore (idxFile, nextStore) ?: ""
                                             stats = Types::IndexStats(filesScanned = mapLength nextHashes, filesReparsed = 1, codeUnits = listLength (Score::filterCode all), testUnits = listLength (Score::filterTests all), added = counts.added, updated = counts.updated, evicted = listLength delta.toEvict, unchanged = satAdd (listLength kept, listLength delta.unchanged), salsaRevision = embStep.nextDb.revision, salsaEarlyCutoffs = cutBump, salsaMemoHits = 0)
                                             finalizeScan (root, idxFile, nextStore, stats, cfg, onlyGlob)
-            _ =>
-                // File was deleted: evict ONLY that file's records, hash, and Salsa cells.
-                nextHashes = dropHashKey (loaded.fileHashes, cleanRel)
-                dbDel = Salsa::removeKey (Salsa::removeKey (Salsa::removeKey (dbModel, inKey), astKey), embedKey)
-                nextStore = Types::IndexStore(version = loaded.version, model = cfg.embeddingModel, dims = loaded.dims, fileHashes = nextHashes, records = kept, verdicts = loaded.verdicts, salsa = dbDel, cachedFindings = loaded.cachedFindings)
-                _ = Index::saveStore (idxFile, nextStore) ?: ""
-                stats = Types::IndexStats(filesScanned = mapLength nextHashes, filesReparsed = 1, codeUnits = listLength (Score::filterCode kept), testUnits = listLength (Score::filterTests kept), added = 0, updated = 0, evicted = listLength prevForFile, unchanged = listLength kept, salsaRevision = dbDel.revision, salsaEarlyCutoffs = 0, salsaMemoHits = 0)
-                finalizeScan (root, idxFile, nextStore, stats, cfg, onlyGlob)
+            Success _ => evictDeletedFile (root, idxFile, loaded, cleanRel, cfg, onlyGlob, kept, prevForFile, dbModel, inKey, astKey, embedKey)
+            Error _ => evictDeletedFile (root, idxFile, loaded, cleanRel, cfg, onlyGlob, kept, prevForFile, dbModel, inKey, astKey, embedKey)
+
+    evictDeletedFile (root, idxFile, loaded, cleanRel, cfg, onlyGlob, kept, prevForFile, dbModel, inKey, astKey, embedKey) =
+        nextHashes = dropHashKey (loaded.fileHashes, cleanRel)
+        dbDel = Salsa::removeKey (Salsa::removeKey (Salsa::removeKey (dbModel, inKey), astKey), embedKey)
+        nextStore = Types::IndexStore(version = loaded.version, model = cfg.embeddingModel, dims = loaded.dims, fileHashes = nextHashes, records = kept, verdicts = loaded.verdicts, salsa = dbDel, cachedFindings = loaded.cachedFindings)
+        _ = Index::saveStore (idxFile, nextStore) ?: ""
+        stats = Types::IndexStats(filesScanned = mapLength nextHashes, filesReparsed = 1, codeUnits = listLength (Score::filterCode kept), testUnits = listLength (Score::filterTests kept), added = 0, updated = 0, evicted = listLength prevForFile, unchanged = listLength kept, salsaRevision = dbDel.revision, salsaEarlyCutoffs = 0, salsaMemoHits = 0)
+        finalizeScan (root, idxFile, nextStore, stats, cfg, onlyGlob)
 
     dropHashKey (hashes, target) =
         keys = filterList (mapKeys hashes, \k => k != target)
@@ -373,7 +377,8 @@ module Engine
             match testRecs
                 [] => InspectVerdictOut(ivVerdict = Types::Unjudged, ivCached = false)
                 [tRec, ..._] =>
-                    key = Judge::cacheKey (codeUnit.contentHash, tRec.unit.contentHash, cfg.judgeModel)
+                    resolved = Judge::resolveConfig cfg
+                    key = Judge::cacheKey (codeUnit.contentHash, tRec.unit.contentHash, resolved.rjModel)
                     match mapGet (store.verdicts, key)
                         Success cached => InspectVerdictOut(ivVerdict = cached, ivCached = true)
                         Error _ => match cfg.judgeMode == "off"
@@ -388,9 +393,9 @@ module Engine
                                 neighbors = neighbors,
                                 verdict = Types::Unjudged,
                                 hypothesis = "",
-                                evidence = "none",
-                                evidenceDetail = "",
-                                guardLiterals = 0,
+                                kernelStatus = "unverified",
+                                kernelWitness = "",
+                                kernelFixtures = 0,
                                 detectedBy = "embeddings")
                                 judged = Judge::evaluate ([synthetic], store, cfg)
                                 _ = match judged.freshCalls > 0
@@ -429,7 +434,7 @@ module Engine
                 digest = fileDigest source
                 db1 = Salsa::setInput (store.salsa, "in:file:${clean}", digest)
                 astStep = Salsa::commitDerived (db1, "q:ast:${clean}", Salsa::hashAstUnits units, ["in:file:${clean}"])
-                embStep = Salsa::commitDerived (astStep.nextDb, "q:embed:${clean}", Salsa::hashAstUnits units, ["q:ast:${clean}", "in:embed_model"])
+                embStep = Salsa::commitDerived (astStep.nextDb, "q:embed:${clean}", Salsa::hashAstUnits units, ["q:ast:${clean}", embedModelKey ()])
                 nextHashes = mapSet (store.fileHashes, clean, digest)
                 Success(value = Types::IndexStore(version = store.version, model = cfg.embeddingModel, dims = actualDims, fileHashes = nextHashes, records = all, verdicts = store.verdicts, salsa = embStep.nextDb, cachedFindings = store.cachedFindings))
 
@@ -450,7 +455,8 @@ module Engine
         idxFile = joinPath (root, cfg.indexPath)
         exists = match pathKind idxFile
             Success "file" => true
-            _ => false
+            Success _ => false
+            Error _ => false
         match Index::loadStore (idxFile, cfg.embeddingModel, cfg.embeddingDims)
             Error msg => Error(message = msg)
             Success store => match walkWorkspace (root, cfg)
