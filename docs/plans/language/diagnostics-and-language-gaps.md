@@ -20,6 +20,8 @@ Goal: every compile error lands on the expression that caused it, the checker re
 - [x] A function passed with the wrong number of parameters is reported as a sentence with both counts and a remedy (`7ed8bcd9d`).
 - [x] ML flavor: a keyword where a type must stand (`title : mut`) is reported once; after #824 the field loop read it again as a field name and reported four errors (release review of `8c17ec021`, fixed on `release-review-keyword-type`).
 - [ ] [#513](https://github.com/Nimblesite/osprey/issues/513): a non-Bool `if` condition on an unannotated parameter is still reported at the call (`5:0` in the issue's program), not at the condition (`3:16`). Since 0.43.0 the message names the condition's line, and an annotated parameter is reported at the condition.
+  - [x] A parameter handed on to a function that uses it as a condition: the caller's error names the whole path ("`twice` passes `v` to `sign`, which uses it as a condition on line 2"), not "The types `bool` and `int` do not match" (`pattern/tests_conditions.rs`).
+  - [ ] The same for a written `match flag { true => … false => … }` and for a named argument.
 - [ ] [#402](https://github.com/Nimblesite/osprey/issues/402): the effect-provenance error has a position, and a method chain on an unannotated parameter no longer triggers it.
   - [x] A chain of row-declared methods on an unannotated parameter (`res.status(404).send(text)`) is proven as one call is: the call through a row-declared field answers a value of the record its declaration names (`effect_rows_method_chain_tests.rs`).
   - [ ] The error names the call it cannot prove, not the statement that reaches it.

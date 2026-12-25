@@ -93,6 +93,53 @@ fn a_bad_condition_argument_is_refused_once_per_parameter() {
     );
 }
 
+/// The whole of each error: line and message.
+fn lines_and_messages(source: &str) -> Vec<(Option<u32>, String)> {
+    typecheck(Flavor::Default, source)
+        .into_iter()
+        .map(|e| (e.position.map(|p| p.line), e.message))
+        .collect()
+}
+
+#[test]
+fn a_condition_reached_through_another_function_names_the_path() {
+    const SIGN: &str = "fn sign(n) = if n { 1 } else { 0 }\n";
+    let through = |parameter: &str, caller: &str, callee: &str| {
+        format!("This call passes `int` for `{parameter}`, but `{caller}` passes `{parameter}` to `{callee}`, which uses it as a condition on line 1, so it must be `bool`. Pass a `bool`, or give `{callee}` a comparison of `{parameter}`.")
+    };
+    let cases = [
+        // Passed on twice: still one error for the one argument.
+        (
+            "fn twice(v) = wrapAdd(sign(v), sign(v))\nlet r = twice(5)\n",
+            vec![(Some(3), through("v", "twice", "sign"))],
+        ),
+        // Two functions deep: each hop names the function it hands the value to.
+        (
+            "fn twice(v) = wrapAdd(sign(v), sign(v))\nfn outer(w) = twice(w)\nlet r = outer(5)\n",
+            vec![(Some(4), through("w", "outer", "twice"))],
+        ),
+        // The second parameter is the one passed on; the first is free.
+        (
+            "fn second(a, b) = wrapAdd(sign(b), a)\nlet r = second(1, 2)\nlet s = second(1, true)\n",
+            vec![(Some(3), through("b", "second", "sign"))],
+        ),
+        // A bool reaches the condition through both hops: nothing to report.
+        ("fn twice(v) = sign(v)\nfn outer(w) = twice(w)\nlet r = outer(1 > 0)\n", vec![]),
+        // An annotated parameter is wrong where it is passed on, not at its callers.
+        (
+            "fn twice(v: int) = sign(v)\nlet r = twice(5)\n",
+            vec![(
+                Some(2),
+                "This call passes `int` for `n`, but `sign` uses `n` as a condition on line 1, so it must be `bool`. Pass a `bool`, or compare `n` in that condition.".to_owned(),
+            )],
+        ),
+    ];
+    for (rest, wanted) in cases {
+        let source = format!("{SIGN}{rest}");
+        assert_eq!(lines_and_messages(&source), wanted, "{source}");
+    }
+}
+
 #[test]
 fn boolean_conditions_and_written_matches_keep_their_meaning() {
     for source in [

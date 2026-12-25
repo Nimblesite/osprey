@@ -35,6 +35,9 @@ impl Checker {
         if fname.as_deref() == Some("httpListen") && !arguments.is_empty() && !named.is_empty() {
             return self.infer_timed_http_listen(&ft, arguments, named, env);
         }
+        if let Some(name) = &fname {
+            self.note_passed_conditions(name, arguments, env);
+        }
         let args = self.ordered_arg_types(fname.as_deref(), &ft, arguments, named, env);
         self.reject_callback_capabilities(fname.as_deref(), arguments, named, env);
         self.reject_escaping_arguments(fname.as_deref(), arguments, named, env);
