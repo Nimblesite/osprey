@@ -395,11 +395,11 @@ module Guards
             mapList (keys, \c => Guard(at = c.at, value = (Source::tok (f, c.at)).text, isNumber = Source::isNumber (f, c.at), role = Listed, group = "table ${group}"))
 
     // The bindings a function mentions, each once.
-    mentioned (scope : Scope, from, to) =
+    mentioned (scope, from, to) =
         names = fold (range (from, to), Map (), \(m, i) => addMention (m, scope, from, i))
         mapValues names
 
-    addMention (m, scope : Scope, from, i) = match Source::isWord (scope.file, i)
+    addMention (m, scope, from, i) = match Source::isWord (scope.file, i)
         false => m
         true => match boundTo (scope, Source::sym (scope.file, i), from, i)
             Error _ => m

@@ -21,7 +21,7 @@ module Embed
     "out"
     ]
 
-    (** L2-normalize a dense float vector; returns the vector unchanged if norm is 0. *)
+    (** `vec` at length 1. A vector of zeros stays as it is. *)
     export l2Normalize (vec : List<float>) =
         normSq = foldList (vec, 0.0, \(acc, x) => acc + x * x)
         match normSq <= 0.0
@@ -30,7 +30,7 @@ module Embed
                 inv = try (1.0 / sqrt normSq) ?: 0.0
                 mapList (vec, \x => x * inv)
 
-    (** Light general suffix normalization for English/code stems (plurals, -ed, -ing). *)
+    // `w` without the ending of a plural, of `-ed` or of `-ing`.
     stemToken w =
         n = length w
         match n > 5 && endsWith (w, "ing")
@@ -108,39 +108,12 @@ module Embed
         cur = mapGet (counts, key) ?: 0.0
         mapSet (counts, key, cur + weight)
 
-    type BucketPair =
-        bIdx : int
-        bVal : float
-
     projectFeatures (counts, dims) =
-        keys = mapKeys counts
-        buckets = foldList (keys, Map (), \(acc, key) => accumBucket (acc, key, mapGet (counts, key) ?: 0.0, dims))
-        pairs = mapList (mapKeys buckets, \k => BucketPair(bIdx = parseInt k ?: 0, bVal = mapGet (buckets, k) ?: 0.0))
-        normSq = foldList (pairs, 0.0, \(acc, p) => acc + p.bVal * p.bVal)
-        match normSq <= 0.0
-            true => mapList (toList (range (0, dims)), \_ => 0.0)
-            false =>
-                inv = try (1.0 / sqrt normSq) ?: 0.0
-                sorted = listSortBy (pairs, cmpBucketPair)
-                materializeBuckets (sorted, 0, listLength sorted, 0, dims, inv, [])
+        buckets = foldList (mapKeys counts, Map (), \(acc, key) => accumBucket (acc, key, mapGet (counts, key) ?: 0.0, dims))
+        places = mapList (mapKeys buckets, \k => FastIndex::SparseDim(sDim = parseInt k ?: 0, sVal = mapGet (buckets, k) ?: 0.0))
+        l2Normalize (FastIndex::materializeSparse (listSortBy (places, byPlace), dims))
 
-    cmpBucketPair (a : BucketPair, b : BucketPair) = match a.bIdx < b.bIdx
-        true => -1
-        false => match a.bIdx > b.bIdx
-            true => 1
-            false => 0
-
-    materializeBuckets (pairs, pIdx, pLen, curDim, dims, inv : float, acc) = match curDim >= dims
-        true => acc
-        false => match pIdx < pLen
-            true =>
-                p = listGet (pairs, pIdx) ?: BucketPair(bIdx = -1, bVal = 0.0)
-                match p.bIdx == curDim
-                    true => materializeBuckets (pairs, satAdd (pIdx, 1), pLen, satAdd (curDim, 1), dims, inv, listAppend (acc, p.bVal * inv))
-                    false => match p.bIdx < curDim
-                        true => materializeBuckets (pairs, satAdd (pIdx, 1), pLen, curDim, dims, inv, acc)
-                        false => materializeBuckets (pairs, pIdx, pLen, satAdd (curDim, 1), dims, inv, listAppend (acc, 0.0))
-            false => materializeBuckets (pairs, pIdx, pLen, satAdd (curDim, 1), dims, inv, listAppend (acc, 0.0))
+    byPlace (a : FastIndex::SparseDim, b : FastIndex::SparseDim) = Order::ints (a.sDim, b.sDim)
 
     accumBucket (buckets, key, rawWeight : float, dims) =
         sublinear = 1.0 + ln (1.0 + rawWeight)
@@ -203,13 +176,13 @@ module Embed
             "gemini" => foldList (units, Success(value = []), \(acc, u) => embedGemini (acc, u, cfg))
             other => Error(message = "unknown embedding provider: ${other}")
 
-    endpointOf (cfg : Types::Config) =
+    endpointOf cfg =
         keyEnv = match isEmpty cfg.embeddingApiKeyEnv
             true => Provider::defaultKeyEnv cfg.embeddingProvider
             false => cfg.embeddingApiKeyEnv
         Provider::Endpoint(role = "embedding", provider = cfg.embeddingProvider, model = modelOf cfg, url = cfg.embeddingUrl, keyEnv = keyEnv, timeoutMs = TIMEOUT_MS)
 
-    inputPayload (units, cfg : Types::Config) =
+    inputPayload (units, cfg) =
         JsonObject [
         JsonMember "model" (JsonString (modelOf cfg)),
         JsonMember "input" (JsonArray (mapList (units, \u => JsonString (textFor u))))
@@ -218,7 +191,7 @@ module Embed
     textFor (unit : Types::CodeUnit) =
         "${unit.language} ${Types::kindLabel unit.kind} ${unit.path}::${unit.symbol}\n${unit.source}"
 
-    embedGemini (acc, unit, cfg : Types::Config) = match acc
+    embedGemini (acc, unit, cfg) = match acc
         Error msg => Error(message = msg)
         Success done =>
             part = JsonObject [JsonMember "text" (JsonString (textFor unit))]

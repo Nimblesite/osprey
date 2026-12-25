@@ -51,7 +51,7 @@ module App
         next = ticketed (store, "scan")
         started = scanning (next, next.ticket)
         match w.platform == "vscode"
-            true => Runtime::asking (started, [hostCall (next.ticket, "scan", scanHeaders store, Models::SCAN_TIMEOUT, REPORT_LIMIT, "report")])
+            true => Runtime::asking (started, [hostCall (next.ticket, "scan", [], Models::SCAN_TIMEOUT, REPORT_LIMIT, "report")])
             false => match isEmpty w.overwatchBin
                 true => failed (started, "Start this app with --bin and the path of the overwatch program.")
                 false => Runtime::asking (started, [Requests::ask (next.ticket, ui::Run(executable = w.overwatchBin, arguments = Models::scanArgs (w.workspaceRoot, store.settings, ""), timeout = Models::SCAN_TIMEOUT, outputLimit = REPORT_LIMIT, plist = false, runSlice = "report"))])
@@ -60,10 +60,6 @@ module App
         Requests::ask (ticket, ui::HostCall(hostNamespace = "overwatch", hostOperation = operation, hostArguments = headers, hostTimeout = timeout, hostLimit = limit, hostSlice = slice))
 
     header (name, value) = ui::Header(headerName = name, headerValue = value)
-
-    // Empty settings go too: one that was cleared has to reach the host.
-    scanHeaders (store : Store) =
-        listPrepend (mapList (Models::named store.settings, \n => header (n.name, n.value))) (header ("root", store.workspace.workspaceRoot))
 
     failed (store : Store, problem) =
         Runtime::step (Signals::setNotice (Signals::setScan (store, store.scan(stage = "failed")), "", problem))
@@ -83,9 +79,9 @@ module App
         Rescan => scan store
         ChooseWorkspace => Runtime::asking (store, [Requests::ask ("choose-folder", ui::ChooseFolder)])
         ToggleTheme => Runtime::step (Signals::toggleTheme store)
-        OpenSettingsSheet => Runtime::step (Signals::setSheet (store, true))
-        CloseSettingsSheet => Runtime::step (Signals::setSheet (store, false))
-        ApplySettings => scan (Signals::setSheet (store, false))
+        OpenSettingsSheet => openSettings store
+        CloseSettingsSheet => Runtime::step (Signals::cancelSheet store)
+        ApplySettings => scan (Signals::applySheet store)
         SetFilter key =>
             kept = Models::keptSelection (Models::filteredFindings (store.report.findings, key), store.selection.selectedId)
             withSources (Signals::setSelection (Signals::setFilter (store, key), kept))
@@ -103,6 +99,11 @@ module App
     handleSize (store : Store, act : Action, pts) = match act
         ResizeAside => Runtime::step (Signals::setAsideWidth (store, pts))
         _ => Runtime::step store
+
+    // VS Code keeps the settings of its extensions itself.
+    openSettings (store : Store) = match store.workspace.platform == "vscode"
+        true => Runtime::asking (store, [hostCall ("settings", "openSettings", [], FAST_TIMEOUT, FAST_TIMEOUT, "settings")])
+        false => Runtime::step (Signals::openSheet store)
 
     withSelected (store : Store, onFound) =
         visible = Models::filteredFindings (store.report.findings, store.filter.filter)
@@ -145,7 +146,7 @@ module App
     // Answers to older scans end here too, and change nothing. So does the
     // error a host gives when a person closes a file dialog.
     finishOther (store : Store, ticket, outcome) = match outcome
-        Error problem => match listContains (["open", "reveal", "copy"], ticket)
+        Error problem => match listContains (["open", "reveal", "copy", "settings"], ticket)
             true => Runtime::step (Signals::setNotice (store, "", problem))
             false => Runtime::step store
         Success answer => match ticket
@@ -201,15 +202,13 @@ module App
 
     // --- Watching files, in VS Code only ---
 
-    // One request waits for the next change of a file. The host scans with the
-    // settings of the last scan.
+    // One request waits for the next report. The host scans what changed.
     watching (store : Store) = match store.workspace.platform == "vscode" && isEmpty store.scan.watchTicket
         false => Runtime::step store
         true =>
             next = ticketed (store, "watch")
             sc = next.store.scan
-            root = [header ("root", store.workspace.workspaceRoot)]
-            Runtime::asking (Signals::setScan (next.store, sc(watchTicket = next.ticket)), [hostCall (next.ticket, "watchDelta", root, Models::SCAN_TIMEOUT, REPORT_LIMIT, "watch")])
+            Runtime::asking (Signals::setScan (next.store, sc(watchTicket = next.ticket)), [hostCall (next.ticket, "nextReport", [], Models::SCAN_TIMEOUT, REPORT_LIMIT, "watch")])
 
     // --- The source beside a finding ---
 

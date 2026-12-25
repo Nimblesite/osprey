@@ -99,7 +99,7 @@ settingOf flag = match flag
 
 // --- Reading the arguments ---
 
-readArgs (argv, i, o : Options) = match listGet (argv, i)
+readArgs (argv, i, o) = match listGet (argv, i)
     Error _ => Success(value = o)
     Success "--rebuild" => readArgs (argv, satAdd (i, 1), o(rebuild = true))
     Success "--gha-annotations" => readArgs (argv, satAdd (i, 1), o(annotations = true))
@@ -121,7 +121,7 @@ withFlag (o, flag, given) = match given
     Error _ => Error(message = "`${flag}` needs a value")
     Success value => valued (o, flag, value)
 
-valued (o : Options, flag, value) = match flag
+valued (o, flag, value) = match flag
     "--config" => Success(value = o(config = value))
     "--changed" => Success(value = o(changed = value))
     "--only" => Success(value = o(only = value))
@@ -168,7 +168,7 @@ status (root, cfg) = match Engine::status (root, cfg)
         print (jsonEncode (Engine::statusToJson st) ?: "{}")
         0
 
-scan (o : Options, root, cfg) = match Engine::runScan (root, cfg, Engine::Scope(rebuild = o.rebuild, changed = o.changed, only = o.only))
+scan (o, root, cfg) = match Engine::runScan (root, cfg, Engine::Scope(rebuild = o.rebuild, changed = o.changed, only = o.only))
     Error msg => refuse msg
     Success report => match isEmpty o.onlyFiles
         true => deliver (o, report)
@@ -176,7 +176,7 @@ scan (o : Options, root, cfg) = match Engine::runScan (root, cfg, Engine::Scope(
             Error msg => refuse "cannot read ${o.onlyFiles}: ${msg}"
             Success text => deliver (o, Sarif::onlyFiles (report, filterList (lines text, \l => !isEmpty l)))
 
-deliver (o : Options, report) =
+deliver (o, report) =
     toJson = written (o.json, Report::renderJson report)
     toMarkdown = written (o.out, Report::renderMarkdown report)
     toSarif = written (o.sarif, Sarif::renderSarif report)
@@ -188,7 +188,7 @@ deliver (o : Options, report) =
         [] => ended (o, report)
         _ => refuse (join (problems, "\noverwatch: "))
 
-ended (o : Options, report : Types::ScanReport) = match Sarif::exitCode (report, o.failOn, o.failOver)
+ended (o : Options, report) = match Sarif::exitCode (report, o.failOn, o.failOver)
     2 => refuse "the judge failed: ${report.judgeCalls.lastError}"
     code => code
 
@@ -267,7 +267,7 @@ serveLsp sess = match readHeaders -1
 
 // --- Main ---
 
-run (o : Options) =
+run o =
     root = match isEmpty o.root
         true => "."
         false => o.root

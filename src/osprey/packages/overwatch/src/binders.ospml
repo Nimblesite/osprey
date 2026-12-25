@@ -37,7 +37,7 @@ module Binders
         listSortBy (listConcat (assigned, listConcat (walked, given)), \(a, b) => satSub (a.at, b.at))
 
     // Only tests and their helpers are given values that are of interest.
-    parameterBinders (f, lang, u : Units::Unit) = match u.isTest && u.body > 0
+    parameterBinders (f, lang, u) = match u.isTest && u.body > 0
         false => []
         true =>
             list = parameterRange (f, u)
@@ -56,7 +56,7 @@ module Binders
     noSlot () = Slot(name = "", at = -1, column = 0, field = "")
 
     // End of the block that the token at `i` stands in.
-    blockEnd (f : Source::File, i) =
+    blockEnd (f, i) =
         open = Source::around (f, i)
         match open >= 0
             true => blockAround (f, open)
@@ -145,7 +145,7 @@ module Binders
             false => separator (f, lang, Source::past (f, i), limit, satAdd (steps, 1))
 
     // Where the expression after `in` ends: before the body of the loop.
-    headerEnd (f : Source::File, i, start) =
+    headerEnd (f, i, start) =
         here = Source::sym (f, i)
         opensBody = here == "{" && Source::sym (f, Source::past (f, i)) != "{"
         ends = listContains ([":", "do", "if", ")", "]", "}", ";"], here) || ((Source::tok (f, i)).first && i > start)

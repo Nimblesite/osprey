@@ -44,33 +44,39 @@ module Report_tests
         Checks::has (on, "- **Judge:** always, 3 asked, 2 known from before, 1 failed (HTTP 500), 9 left unasked\n")
         Checks::lacks (on, "The judge was off")
 
+    // Where something is in the JSON report, and what it is.
+    JSON_PARTS = [
+    "root | \"/work/shop\"",
+    "stats.codeUnits | 2",
+    "stats.testUnits | 2",
+    "judge.unasked | 0",
+    "findings.0.severity | \"Suspect\"",
+    "findings.0.rule | \"memorized-inputs\"",
+    "findings.0.code.path | \"src/shop.py\"",
+    "findings.0.code.symbol | \"slug\"",
+    "findings.0.code.language | \"python\"",
+    "findings.0.code.startLine | 1",
+    "findings.0.code.endLine | 6",
+    "findings.0.texts.1.value | \"Crème brûlée (2 pcs)\"",
+    "findings.0.texts.1.line | 4",
+    "findings.0.verdict.kind | \"overfitted\"",
+    "findings.0.verdict.confidence | 0.8",
+    "findings.0.verdict.permutations | [\"another\"]",
+    "findings.0.neighbors.0.testSymbol | \"test_slug\"",
+    "findings.0.neighbors.0.testStartLine | 1",
+    "findings.0.neighbors.0.similarity | null",
+    "findings.0.neighbors.0.sharedInputs | [\"Hello, big wide World\",\"Crème brûlée (2 pcs)\"]"
+    ]
+
+    // Every row of `parts`, `path | JSON`, is so in `document`.
+    partsOf (document, parts) = forEachList (parts, \row =>
+        path = take (row, indexOf (row, " ") ?: 0)
+        expect ("${path} | ${Checks::at (document, path)}", row))
+
     json () =
         f = finding ()
         text = Report::renderJson (with [f(verdict = overfitted "It knows.")])
-        forEachList ([
-            "root | \"/work/shop\"",
-            "stats.codeUnits | 2",
-            "stats.testUnits | 2",
-            "judge.unasked | 0",
-            "findings.0.severity | \"Suspect\"",
-            "findings.0.rule | \"memorized-inputs\"",
-            "findings.0.code.path | \"src/shop.py\"",
-            "findings.0.code.symbol | \"slug\"",
-            "findings.0.code.language | \"python\"",
-            "findings.0.code.startLine | 1",
-            "findings.0.code.endLine | 6",
-            "findings.0.texts.1.value | \"Crème brûlée (2 pcs)\"",
-            "findings.0.texts.1.line | 4",
-            "findings.0.verdict.kind | \"overfitted\"",
-            "findings.0.verdict.confidence | 0.8",
-            "findings.0.verdict.permutations | [\"another\"]",
-            "findings.0.neighbors.0.testSymbol | \"test_slug\"",
-            "findings.0.neighbors.0.testStartLine | 1",
-            "findings.0.neighbors.0.similarity | null",
-            "findings.0.neighbors.0.sharedInputs | [\"Hello, big wide World\",\"Crème brûlée (2 pcs)\"]"
-        ], \row =>
-            path = take (row, indexOf (row, " ") ?: 0)
-            expect ("${path} | ${Checks::at (text, path)}", row))
+        partsOf (text, JSON_PARTS)
         expect ("${Checks::count (text, "findings")} ${Checks::count (text, "skipped")}", "1 0")
 
     escapes () =
@@ -84,20 +90,21 @@ module Report_tests
         expect (Checks::at (Report::renderJson odd, "findings.0.hypothesis"), "\"one | two\\nthree\"")
         expect ("${Report::round3 0.0} ${Report::round3 0.0004} ${Report::round3 0.42} ${Report::round3 0.9996} ${Report::round3 1.0}", "0.000 0.000 0.420 1.000 1.000")
 
+    // Where something is in the SARIF report, and what it is.
+    SARIF_PARTS = [
+    "version | \"2.1.0\"",
+    "runs.0.tool.driver.name | \"Overwatch\"",
+    "runs.0.results.0.ruleId | \"overwatch/memorized-inputs\"",
+    "runs.0.results.0.level | \"error\"",
+    "runs.0.results.0.locations.0.physicalLocation.artifactLocation.uri | \"src/shop.py\"",
+    "runs.0.results.0.locations.0.physicalLocation.region | {\"startLine\":1,\"endLine\":6}",
+    "runs.0.results.0.relatedLocations.0.physicalLocation.artifactLocation.uri | \"tests/test_shop.py\"",
+    "runs.0.results.0.relatedLocations.0.message.text | \"The test `test_slug`\""
+    ]
+
     sarif () =
         text = Sarif::renderSarif (plain ())
-        forEachList ([
-            "version | \"2.1.0\"",
-            "runs.0.tool.driver.name | \"Overwatch\"",
-            "runs.0.results.0.ruleId | \"overwatch/memorized-inputs\"",
-            "runs.0.results.0.level | \"error\"",
-            "runs.0.results.0.locations.0.physicalLocation.artifactLocation.uri | \"src/shop.py\"",
-            "runs.0.results.0.locations.0.physicalLocation.region | {\"startLine\":1,\"endLine\":6}",
-            "runs.0.results.0.relatedLocations.0.physicalLocation.artifactLocation.uri | \"tests/test_shop.py\"",
-            "runs.0.results.0.relatedLocations.0.message.text | \"The test `test_slug`\""
-        ], \row =>
-            path = take (row, indexOf (row, " ") ?: 0)
-            expect ("${path} | ${Checks::at (text, path)}", row))
+        partsOf (text, SARIF_PARTS)
         // Every rule a result can name is described.
         expect (join (mapList ([0, 1, 2, 3], \i => Checks::at (text, "runs.0.tool.driver.rules.${i}.id")), " "), "\"overwatch/memorized-inputs\" \"overwatch/memorized-input\" \"overwatch/line-pattern\" \"overwatch/judge\"")
         // The fingerprint follows the function, not its line.
@@ -113,9 +120,9 @@ module Report_tests
     // What the gate says about the severities in the first cell: whom it fails
     // for, how many it allows, and its exit code.
     GATE = [
-        "ORR | none | 0 | 0", "ORR | overfitted | 0 | 1", "SRR | overfitted | 0 | 0", "SRR | suspect | 0 | 1",
-        "OSR | suspect | 1 | 1", "OSR | suspect | 2 | 0", "RR | suspect | 0 | 0", "RR | review | 0 | 1",
-        "RR | review | 2 | 0", "OSR | review | 2 | 1", "- | review | 0 | 0", "L | review | 0 | 0", "LR | review | 0 | 1"
+    "ORR | none | 0 | 0", "ORR | overfitted | 0 | 1", "SRR | overfitted | 0 | 0", "SRR | suspect | 0 | 1",
+    "OSR | suspect | 1 | 1", "OSR | suspect | 2 | 0", "RR | suspect | 0 | 0", "RR | review | 0 | 1",
+    "RR | review | 2 | 0", "OSR | review | 2 | 1", "- | review | 0 | 0", "L | review | 0 | 0", "LR | review | 0 | 1"
     ]
 
     severityOf letter = match letter

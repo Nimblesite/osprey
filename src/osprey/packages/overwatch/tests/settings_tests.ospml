@@ -50,19 +50,19 @@ code_lens = false
 
     // A setting that is refused, and what is said about it.
     REFUSED = [
-        "scan.topk | 3 | `scan.topk`: there is no such setting",
-        "scan.top_k | many | `scan.top_k`: takes a whole number",
-        "scan.top_k | 0 | `scan.top_k`: takes one whole number of at least 1",
-        "scan.min_lines | -4 | `scan.min_lines`: takes one whole number of at least 1",
-        "scan.min_similarity | 1.5 | `scan.min_similarity`: takes a number from 0 to 1",
-        "scan.min_similarity | high | `scan.min_similarity`: takes a number from 0 to 1",
-        "judge.mode | sometimes | `judge.mode`: `sometimes` is not one of off, auto, always",
-        "judge.provider | local | `judge.provider`: `local` is not one of ollama, openai-compat, gemini",
-        "embedding.provider | mine | `embedding.provider`: `mine` is not one of local, ollama, openai-compat, gemini",
-        "embedding.dims | 0 | `embedding.dims`: takes one whole number of at least 1",
-        "judge.max_pairs_per_run | -1 | `judge.max_pairs_per_run`: takes one whole number of at least 0",
-        "lsp.auto_judge | yes | `lsp.auto_judge`: `yes` is not one of true, false",
-        "lsp.trigger | never | `lsp.trigger`: `never` is not one of on_save, on_change"
+    "scan.topk | 3 | `scan.topk`: there is no such setting",
+    "scan.top_k | many | `scan.top_k`: takes a whole number",
+    "scan.top_k | 0 | `scan.top_k`: takes one whole number of at least 1",
+    "scan.min_lines | -4 | `scan.min_lines`: takes one whole number of at least 1",
+    "scan.min_similarity | 1.5 | `scan.min_similarity`: takes a number from 0 to 1",
+    "scan.min_similarity | high | `scan.min_similarity`: takes a number from 0 to 1",
+    "judge.mode | sometimes | `judge.mode`: `sometimes` is not one of off, auto, always",
+    "judge.provider | local | `judge.provider`: `local` is not one of ollama, openai-compat, gemini",
+    "embedding.provider | mine | `embedding.provider`: `mine` is not one of local, ollama, openai-compat, gemini",
+    "embedding.dims | 0 | `embedding.dims`: takes one whole number of at least 1",
+    "judge.max_pairs_per_run | -1 | `judge.max_pairs_per_run`: takes one whole number of at least 0",
+    "lsp.auto_judge | yes | `lsp.auto_judge`: `yes` is not one of true, false",
+    "lsp.trigger | never | `lsp.trigger`: `never` is not one of on_save, on_change"
     ]
 
     LOOPBACK = ["http://127.0.0.1 | true", "http://127.0.0.1:11434 | true", "http://localhost:8080/v1 | true", "https://LOCALHOST/x?y=1 | true", "http://[::1]:9000 | true", "http://127.0.0.1/#frag | true", "https://collector.example | false", "http://127.0.0.1@collector.example/ | false", "http://localhost.collector.example | false", "https://127.0.0.1.collector.example | false", "http://localhost:80@collector.example | false", "http://[::1].collector.example | false", "ftp://127.0.0.1 | false", "//127.0.0.1 | false", "127.0.0.1 | false", " | false"]
@@ -133,10 +133,10 @@ code_lens = false
 
     // provider, embedding model, model that judges, where it listens, its key.
     PROVIDERS = [
-        "local | local-hash-v1 | gpt-4.1-mini | https://api.openai.com | OPENAI_API_KEY",
-        "ollama | nomic-embed-text | qwen2.5-coder:7b | http://127.0.0.1:11434 | ",
-        "openai-compat | text-embedding-3-small | gpt-4.1-mini | https://api.openai.com | OPENAI_API_KEY",
-        "gemini | text-embedding-004 | gemini-2.5-flash | https://generativelanguage.googleapis.com | GEMINI_API_KEY"
+    "local | local-hash-v1 | gpt-4.1-mini | https://api.openai.com | OPENAI_API_KEY",
+    "ollama | nomic-embed-text | qwen2.5-coder:7b | http://127.0.0.1:11434 | ",
+    "openai-compat | text-embedding-3-small | gpt-4.1-mini | https://api.openai.com | OPENAI_API_KEY",
+    "gemini | text-embedding-004 | gemini-2.5-flash | https://generativelanguage.googleapis.com | GEMINI_API_KEY"
     ]
 
     providers () =

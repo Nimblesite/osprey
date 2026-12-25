@@ -27,10 +27,6 @@ type ExtReportSig =
     hasReport : bool
     report : overwatch_ui::ReportData
 
-(** Files changed since the report, whose findings no longer hold. *)
-type ExtDirtySig =
-    dirtyPaths : List<string>
-
 (** Which findings are listed: `all`, `suspect` or `review`. *)
 type ExtFilterSig =
     filter : string
@@ -51,21 +47,21 @@ type ExtLifecycleSig =
 type ExtLspSig =
     lspStatus : string
 
-(** A changed file that the dashboard still has to scan. *)
-type ExtWatchSig =
-    pendingWatchFile : string
+(** Files changed on disk that no scan has read yet, up to two of them: more
+    would change nothing. *)
+type ExtWaitingSig =
+    waitingPaths : List<string>
 
 (** All signals, and the last drawing of each region. *)
 type ExtStore =
     workspace : ExtWorkspaceSig
     settings : ExtSettingsSig
     report : ExtReportSig
-    dirty : ExtDirtySig
     filter : ExtFilterSig
     selection : ExtSelectionSig
     lifecycle : ExtLifecycleSig
     lsp : ExtLspSig
-    watch : ExtWatchSig
+    waiting : ExtWaitingSig
     frames : List<SignalFrame>
 
 (** Reads and compares the signals, and draws the four regions. *)
@@ -78,12 +74,11 @@ module ExtSignals
         workspace = ExtWorkspaceSig(workspaceRoot = "", bundledBinary = "overwatch"),
         settings = ExtSettingsSig(binaryPath = "", lspEnabled = true, scan = Models::defaultSettings ()),
         report = ExtReportSig(hasReport = false, report = Models::emptyReport ()),
-        dirty = ExtDirtySig(dirtyPaths = []),
         filter = ExtFilterSig(filter = "all"),
         selection = ExtSelectionSig(selectedId = ""),
         lifecycle = ExtLifecycleSig(phase = "idle", changedFile = "", errorMessage = "", activeTicket = 0, revision = 0),
         lsp = ExtLspSig(lspStatus = "stopped"),
-        watch = ExtWatchSig(pendingWatchFile = ""),
+        waiting = ExtWaitingSig(waitingPaths = []),
         frames = [])
         refresh (base, base)
 
@@ -93,33 +88,21 @@ module ExtSignals
     export workspace () = perform Signal<ExtWorkspaceSig>.read ()
     export settings () = perform Signal<ExtSettingsSig>.read ()
     export report () = perform Signal<ExtReportSig>.read ()
-    export dirty () = perform Signal<ExtDirtySig>.read ()
     export filter () = perform Signal<ExtFilterSig>.read ()
     export selection () = perform Signal<ExtSelectionSig>.read ()
     export lifecycle () = perform Signal<ExtLifecycleSig>.read ()
     export lsp () = perform Signal<ExtLspSig>.read ()
-    export watch () = perform Signal<ExtWatchSig>.read ()
+    export waiting () = perform Signal<ExtWaitingSig>.read ()
 
     // --- What follows from the signals ---
-
-    (** `raw` as a report writes a path. *)
-    export normalizeRel raw =
-        slashes = replace (raw, "\\", "/") ?: raw
-        match startsWith (slashes, "./")
-            true => drop (slashes, 2)
-            false => slashes
 
     (** The program to start: the one in the settings, or else the bundled one. *)
     export effectiveBinary (w : ExtWorkspaceSig, s : ExtSettingsSig) = match trim s.binaryPath
         "" => w.bundledBinary
         chosen => chosen
 
-    (** The findings that still hold and that the filter lets through. *)
-    export filteredFindings () =
-        d = dirty ()
-        r = report ()
-        still = filterList (r.report.findings, \f => !listContains (d.dirtyPaths, f.path))
-        Models::filteredFindings (still, (filter ()).filter)
+    (** The findings that the filter lets through. *)
+    export filteredFindings () = Models::filteredFindings ((report ()).report.findings, (filter ()).filter)
 
     // --- The status bar ---
 
@@ -178,21 +161,26 @@ module ExtSignals
         r = report ()
         listed = filteredFindings ()
         b = blank ()
-        match lc.phase
-            "scanning" => JsonArray [rowJson (b(id = "scanning", label = "Scanning…", icon = "sync~spin"), "note")]
-            "error" => JsonArray [rowJson (b(id = "error", label = "The scan failed", detail = lc.errorMessage, tooltip = lc.errorMessage, icon = "error", tone = "error", click = "overwatch.rescan"), "note")]
-            _ => match r.hasReport
-                false => JsonArray [rowJson (b(id = "none", label = "Scan this folder", icon = "shield", click = "overwatch.rescan"), "note")]
+        match lc.phase == "error"
+            true => JsonArray [rowJson (b(id = "error", label = "The scan failed", detail = lc.errorMessage, tooltip = lc.errorMessage, icon = "error", tone = "error", click = "overwatch.rescan"), "note")]
+            false => match r.hasReport
+                false => JsonArray [rowJson (firstScan lc.phase, "note")]
                 true => match listed
                     [] => JsonArray [rowJson (b(id = "clean", label = "Nothing to report", detail = Words::counted (r.report.stats.codeUnits, "function checked", "functions checked"), icon = "pass-filled", tone = "good", click = DASHBOARD), "note")]
                     _ => JsonArray (mapList (listed, findingRow))
+
+    firstScan phase =
+        b = blank ()
+        match phase
+            "scanning" => b(id = "scanning", label = "Scanning…", icon = "sync~spin")
+            _ => b(id = "none", label = "Scan this folder", icon = "shield", click = "overwatch.rescan")
 
     findingRow (f : overwatch_ui::FindingItem) =
         suspect = Models::isSuspect f
         tone = match suspect
             true => "error"
             false => "warning"
-        rowJson (Row(id = f.id, label = f.symbol, detail = "${Words::severity f.severity} · ${f.path}:${f.startLine}", tooltip = f.hypothesis, icon = "warning", tone = tone, click = DASHBOARD), "finding")
+        rowJson (Row(id = f.id, label = f.symbol, detail = "${Words::severity f.severity} · ${f.path}:${f.startLine}", tooltip = f.hypothesis, icon = "warning", tone = tone, click = "overwatch.openCode"), "finding")
 
     (** What the last scan covered, and the parts that are running. *)
     export engineTreeJson () =
@@ -262,12 +250,11 @@ module ExtSignals
         signalChanges before.workspace after.workspace whole (signalDependencies workspace),
         signalChanges before.settings after.settings whole (signalDependencies settings),
         signalChanges before.report after.report whole (signalDependencies report),
-        signalChanges before.dirty after.dirty whole (signalDependencies dirty),
         signalChanges before.filter after.filter whole (signalDependencies filter),
         signalChanges before.selection after.selection whole (signalDependencies selection),
         signalChanges before.lifecycle after.lifecycle whole (signalDependencies lifecycle),
         signalChanges before.lsp after.lsp whole (signalDependencies lsp),
-        signalChanges before.watch after.watch whole (signalDependencies watch)
+        signalChanges before.waiting after.waiting whole (signalDependencies waiting)
         ], [], \(a, b) => listConcat a b)
 
     (** Runs `body` with the signals of `current`. *)
@@ -278,8 +265,6 @@ module ExtSignals
             read => current.settings
         handle static Signal<ExtReportSig>
             read => current.report
-        handle static Signal<ExtDirtySig>
-            read => current.dirty
         handle static Signal<ExtFilterSig>
             read => current.filter
         handle static Signal<ExtSelectionSig>
@@ -288,8 +273,8 @@ module ExtSignals
             read => current.lifecycle
         handle static Signal<ExtLspSig>
             read => current.lsp
-        handle static Signal<ExtWatchSig>
-            read => current.watch
+        handle static Signal<ExtWaitingSig>
+            read => current.waiting
         body ()
 
     redrawn (before : ExtStore, current : ExtStore) =

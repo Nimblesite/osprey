@@ -11,7 +11,9 @@ import overwatch_tests::Checks
 import overwatch_tests::Samples
 
 SCANNING = "phase | \"scanning\""
-NONE_LISTED = "findingsCount | 0"
+READY = "phase | \"ready\""
+NONE_LISTED = "selectedFindingId | null"
+SCAN_ALL = "scanArgs | [\"scan\",\"/work/shop\",\"--format\",\"json\"]"
 
 shopJson () = Report::renderJson (Samples::report ())
 
@@ -25,13 +27,15 @@ step (store, name, detail) = after (store, name, detail, "")
 
 begin (store, detail) = step (store, "ext:beginScan", detail)
 
-commit (store, detail, payload) = after (store, "ext:commitReport", detail, payload)
+commit (store, ticket : int, payload) = after (store, "ext:commitReport", "{\"ticket\":${ticket}}", payload)
+
+fail (store, ticket : int, message) = step (store, "ext:failScan", "{\"ticket\":${ticket},\"message\":\"${message}\"}")
 
 configure (store, detail) = step (store, "ext:settings", detail)
 
 opened () = step (ExtSignals::initial (), "ext:workspace", "{\"workspaceRoot\":\"/work/shop\"}")
 
-scanned () = commit (begin (opened (), "{}"), "{\"ticket\":2}", shopJson ())
+scanned () = commit (begin (opened (), "{}"), 2, shopJson ())
 
 shown (store, path) = Checks::at (Controller::encodeState store, path)
 
@@ -48,92 +52,117 @@ depends (found, wanted) =
 
 dependencies () =
     depends (signalDependencies ExtSignals::lspConfigJson, "Workspace Settings")
-    depends (signalDependencies ExtSignals::statusBarJson, "Lifecycle Report Dirty Filter")
-    depends (signalDependencies ExtSignals::findingsTreeJson, "Lifecycle Report Dirty Filter")
+    depends (signalDependencies ExtSignals::statusBarJson, "Lifecycle Report Filter")
+    depends (signalDependencies ExtSignals::findingsTreeJson, "Lifecycle Report Filter")
     depends (signalDependencies ExtSignals::engineTreeJson, "Settings Report Lsp")
 
 beforeAScan () =
     states (opened (), [
-        "phase | \"idle\"",
-        "statusBar.text | \"$" + "(shield) Overwatch\"",
-        "statusBar.tooltip | \"Overwatch has not scanned yet\"",
-        "findingsTree.0.command | \"overwatch.rescan\"",
-        "selectedFindingId | null",
-        "scanArgs | [\"scan\",\"/work/shop\",\"--format\",\"json\"]",
-        "lsp.enabled | true",
-        "lsp.command | \"overwatch\"",
-        "lsp.args | [\"lsp\",\"/work/shop\"]",
-        "lsp.initializationOptions | {}",
-        "mcpServer | {\"command\":\"overwatch\",\"args\":[\"mcp\",\"/work/shop\"]}"
+    "phase | \"idle\"",
+    "statusBar.text | \"$" + "(shield) Overwatch\"",
+    "statusBar.tooltip | \"Overwatch has not scanned yet\"",
+    "findingsTree.0.command | \"overwatch.rescan\"",
+    NONE_LISTED,
+    SCAN_ALL,
+    "lsp.enabled | true",
+    "lsp.command | \"overwatch\"",
+    "lsp.args | [\"lsp\",\"/work/shop\"]",
+    "lsp.initializationOptions | {}",
+    "mcpServer | {\"command\":\"overwatch\",\"args\":[\"mcp\",\"/work/shop\"]}"
     ])
     expect (shown (ExtSignals::initial (), "lsp.enabled"), "false")
 
 afterAScan () =
     states (scanned (), [
-        "phase | \"ready\"",
-        "findingsCount | 1",
-        "statusBar.text | \"$" + "(warning) Overwatch: 1\"",
-        "statusBar.tooltip | \"1 function to look at\"",
-        "findingsTree.0.label | \"slug\"",
-        "findingsTree.0.description | \"Likely overfitted · src/shop.py:1\"",
-        "findingsTree.0.kind | \"finding\"",
-        "findingTargets.0.codePath | \"/work/shop/src/shop.py\"",
-        "findingTargets.0.test | {\"path\":\"/work/shop/tests/test_shop.py\",\"line\":1}",
-        "engineTree.0.description | \"off\"",
-        "engineTree.1.description | \"2 functions, 2 tests\""
+    READY,
+    "statusBar.text | \"$" + "(warning) Overwatch: 1\"",
+    "statusBar.tooltip | \"1 function to look at\"",
+    "findingsTree.0.label | \"slug\"",
+    "findingsTree.0.description | \"Likely overfitted · src/shop.py:1\"",
+    "findingsTree.0.kind | \"finding\"",
+    "findingsTree.0.command | \"overwatch.openCode\"",
+    "findingTargets.0.codePath | \"/work/shop/src/shop.py\"",
+    "findingTargets.0.test | {\"path\":\"/work/shop/tests/test_shop.py\",\"line\":1}",
+    "engineTree.0.description | \"off\"",
+    "engineTree.1.description | \"2 functions, 2 tests\""
     ])
     Checks::has (shown (scanned (), "findingTargets.0.aiBrief"), "Overwatch reports `slug` as likely overfitted.")
     expect (shown (scanned (), "selectedFindingId"), shown (scanned (), "findingTargets.0.id"))
 
 lateAnswers () =
-    first = begin (opened (), "{\"changedFile\":\"src/a.py\"}")
-    second = begin (first, "{\"changedFile\":\"src\\\\b.py\"}")
-    states (second, [SCANNING, "scanArgs.5 | \"src/b.py\"", "findingsTree.0.label | \"Scanning…\""])
+    second = begin (begin (opened (), "{}"), "{}")
+    states (second, [SCANNING, SCAN_ALL, "findingsTree.0.label | \"Scanning…\""])
     // An answer to the first scan neither fills nor fails the second one.
-    late = commit (second, "{\"ticket\":2}", shopJson ())
+    late = commit (second, 2, shopJson ())
     states (late, [SCANNING, NONE_LISTED])
-    lateFailure = step (second, "ext:failScan", "{\"ticket\":2,\"message\":\"no\"}")
+    lateFailure = fail (second, 2, "no")
     states (lateFailure, [SCANNING, "errorMessage | \"\""])
     // Nor does one about the folder that was open before.
     moved = step (second, "ext:workspace", "{\"workspaceRoot\":\"/work/other\"}")
-    old = commit (moved, "{\"ticket\":3}", shopJson ())
+    old = commit (moved, 3, shopJson ())
     states (old, ["phase | \"idle\"", NONE_LISTED, "scanArgs.1 | \"/work/other\""])
 
 failures () =
     begun = begin (opened (), "{}")
-    states (step (begun, "ext:failScan", "{\"ticket\":2,\"message\":\"spawn ENOENT\"}"), [
-        "phase | \"error\"",
-        "statusBar.tone | \"error\"",
-        "findingsTree.0.label | \"The scan failed\"",
-        "findingsTree.0.description | \"spawn ENOENT\""
+    states (fail (begun, 2, "spawn ENOENT"), [
+    "phase | \"error\"",
+    "statusBar.tone | \"error\"",
+    "findingsTree.0.label | \"The scan failed\"",
+    "findingsTree.0.description | \"spawn ENOENT\""
     ])
     // A broken report is a failure, never an empty list.
-    broken = commit (scanned (), "{\"ticket\":1}", "{\"stats\":{}}")
-    states (broken, ["phase | \"ready\""])
-    again = commit (begin (scanned (), "{}"), "{\"ticket\":3}", "{\"stats\":{}}")
+    broken = commit (scanned (), 1, "{\"stats\":{}}")
+    states (broken, [READY])
+    again = commit (begin (scanned (), "{}"), 3, "{\"stats\":{}}")
     states (again, ["phase | \"error\"", "errorMessage | \"the report has no counts\""])
 
+changed (store, paths) = step (store, "ext:filesChanged", "{\"files\":[${join (mapList (paths, \path => "{\"path\":\"${path}\"}"), ",")}]}")
+
+// `path` is gone. It may have been a folder.
+removed (store, path) = step (store, "ext:filesChanged", "{\"files\":[{\"path\":\"${path}\",\"folder\":true}]}")
+
+// What a scan reads that starts after `paths` changed.
+nextScan (store, paths) = nextOf (changed (store, paths))
+
+nextOf store =
+    begun = begin (store, "{}")
+    expect (shown (begun, "waiting"), "0")
+    match shown (begun, "scanArgs.5")
+        "null" => "everything"
+        file => file
+
 changedFiles () =
-    // Findings about a file that changed no longer hold. Its next scan decides.
-    dirty = step (step (scanned (), "ext:markDirty", "{\"path\":\"./src/shop.py\"}"), "ext:markDirty", "{\"path\":\"src/other.py\"}")
-    states (dirty, [NONE_LISTED, "statusBar.tooltip | \"Nothing to report\"", "findingTargets.0.symbol | \"slug\""])
-    begun = begin (dirty, "{\"changedFile\":\"src/other.py\"}")
-    other = commit (begun, "{\"ticket\":3,\"clearedFile\":\"src/other.py\"}", shopJson ())
-    expect ("${other.dirty.dirtyPaths}", "[\"src/shop.py\"]")
-    all = commit (begin (other, "{}"), "{\"ticket\":4}", shopJson ())
-    expect (shown (all, "findingsCount"), "1")
-    queued = step (all, "ext:queueWatch", "{\"path\":\"src\\\\a.py\"}")
-    expect (shown (queued, "pendingWatchFile"), "\"src/a.py\"")
-    expect (shown (step (queued, "ext:consumeWatch", "{}"), "pendingWatchFile"), "\"\"")
+    s0 = scanned ()
+    // Another scan is asked for by source files and the settings, and nothing else.
+    quiet = changed (s0, ["notes.txt", "target/debug/build.rs", "web/node_modules/a/index.js", ".overwatch/index.json"])
+    expect (shown (quiet, "waiting"), "0")
+    expect (shown (removed (s0, "web/node_modules"), "waiting"), "0")
+    expect (shown (changed (s0, ["./src/a.py", "src\\\\a.py"]), "waiting"), "1")
+    // One file is read alone. Several, or the settings, need the whole folder.
+    expect (nextScan (s0, ["src\\\\a.py"]), "\"src/a.py\"")
+    expect (nextScan (s0, ["src/a.py", "src/b.py", "src/c.py"]), "everything")
+    expect (nextScan (s0, [".overwatch.toml"]), "everything")
+    expect (nextOf (removed (s0, "src/old.py")), "\"src/old.py\"")
+    expect (nextOf (removed (s0, "src/old")), "everything")
+    expect (shown (begin (changed (s0, ["src/a.py"]), "{\"all\":true}"), "scanArgs.5"), "null")
+    // So does a file that changed after a scan that failed.
+    down = fail (begin (s0, "{}"), 3, "no")
+    expect (nextScan (down, ["src/a.py"]), "everything")
+    // What is known stays listed while the next scan runs.
+    running = begin (changed (s0, ["src/shop.py"]), "{}")
+    states (running, [SCANNING, "findingsTree.0.label | \"slug\"", "statusBar.tooltip | \"Overwatch is scanning\""])
+    during = changed (running, ["src/shop.py"])
+    done = commit (during, 3, shopJson ())
+    states (done, [READY, "waiting | 1"])
 
 settings () =
     s0 = scanned ()
     s1 = configure (s0, "{\"judge.mode\":\"auto\",\"judge.provider\":\"ollama\",\"binaryPath\":\" /opt/overwatch \"}")
     states (s1, [
-        "binaryPath | \"/opt/overwatch\"",
-        "lsp.command | \"/opt/overwatch\"",
-        "lsp.initializationOptions | {\"judge.mode\":\"auto\",\"judge.provider\":\"ollama\"}",
-        "scanArgs | [\"scan\",\"/work/shop\",\"--format\",\"json\",\"--judge\",\"auto\",\"--judge-provider\",\"ollama\"]"
+    "binaryPath | \"/opt/overwatch\"",
+    "lsp.command | \"/opt/overwatch\"",
+    "lsp.initializationOptions | {\"judge.mode\":\"auto\",\"judge.provider\":\"ollama\"}",
+    "scanArgs | [\"scan\",\"/work/shop\",\"--format\",\"json\",\"--judge\",\"auto\",\"--judge-provider\",\"ollama\"]"
     ])
     // A setting that is not named stays. One that is emptied goes.
     s2 = configure (s1, "{\"judge.provider\":\"\",\"lsp.enabled\":false}")
@@ -141,8 +170,17 @@ settings () =
     // Every choice of a judge sets things that exist.
     forEachList ([0, 1, 2, 3], \i => judgeIsReal (s0, i))
     expect (shown (s0, "judges.4.settings"), "{}")
+    // Every choice of a filter lists what it says.
+    expect (join (mapList ([0, 1, 2], \i => filtered (s0, i)), ", "), "\"All findings\" 1, \"Likely overfitted\" 1, \"Worth checking\" 0")
 
-judgeIsReal (store, i : int) =
+filtered (store, i : int) =
+    listed = step (store, "ext:filter", shown (store, "filters.${i}"))
+    count = match shown (listed, "findingsTree.0.kind")
+        "\"finding\"" => 1
+        _ => 0
+    "${shown (store, "filters.${i}.label")} ${count}"
+
+judgeIsReal (store, i) =
     chosen = configure (store, shown (store, "judges.${i}.settings"))
     mode = match i
         0 => "\"off\""
@@ -158,7 +196,7 @@ drawing () =
     r0 = revisionsOf s0
     // The language server restarts only when its own settings change.
     s1 = step (s0, "ext:filter", "{\"filter\":\"review\"}")
-    expect (shown (s1, "findingsCount"), "0")
+    expect (shown (s1, "selectedFindingId"), "null")
     drawnAgain (s0, s1, "statusBar findingsTree")
     s2 = step (s0, "ext:lspStatus", "{\"status\":\"running\"}")
     drawnAgain (s0, s2, "engineTree")
@@ -171,6 +209,6 @@ test ("before a scan the editor claims nothing", beforeAScan)
 test ("a report fills the tree, the status bar and the commands", afterAScan)
 test ("a late answer changes nothing", lateAnswers)
 test ("a failed scan is shown as one", failures)
-test ("findings about a changed file wait for its next scan", changedFiles)
+test ("a changed file asks for a scan of what changed", changedFiles)
 test ("settings reach the scan and the language server", settings)
 test ("a change draws only the regions that show it", drawing)

@@ -69,16 +69,23 @@ module Partition_tests
     declaredModules () =
         none = Reader::Pass(files = Map (), units = Map (), reparsed = 0)
         pass = Reader::scan (none, RUST_FILES, \path => Success(value = rustText path), Types::defaultConfig ())
-        kinds = foldList (RUST_FILES, [], \(acc, path) => listConcat (acc, mapList (mapGet (pass.units, path) ?: [], \(u : Types::CodeUnit) => "${u.path} ${u.symbol} ${Types::kindLabel u.kind}")))
+        kinds = foldList (RUST_FILES, [], \(acc, path) => listConcat (acc, mapList (mapGet (pass.units, path) ?: [], \u => "${u.path} ${u.symbol} ${Types::kindLabel u.kind}")))
         expect (join (kinds, "\n"), "src/lib.rs shipped code\nsrc/kit.rs helper test\nsrc/kit/deep.rs deeper test\nsrc/odd/place.rs elsewhere test\nsrc/plain.rs normal code\nsrc/plain.rs real.kept code\nsrc/plain.rs checks.inner test\nsrc/whole.rs marked test")
 
+    TREE = ["src/a.py", "b.py", ".git/c.py", "node_modules/m/d.py", "target/e.py", "build/f.py", "lib/dist/g.py", "vendor/h.py", ".venv/i.py", "docs/j.py", "src/snapshots/k.py", "src/deep/er/l.py", "src/readme.md"]
+
     walking () =
-        put = \path => Fixtures::File(path = path, text = "def f():\n    return 1\n")
-        root = Fixtures::write (mapList (["src/a.py", "b.py", ".git/c.py", "node_modules/m/d.py", "target/e.py", "build/f.py", "dist/g.py", "vendor/h.py", ".venv/i.py", "docs/j.py", "src/snapshots/k.py", "src/deep/er/l.py", "src/readme.md"], put))
+        root = Fixtures::write (mapList (TREE, \path => Fixtures::File(path = path, text = "def f():\n    return 1\n")))
         cfg = Types::defaultConfig ()
+        custom = cfg(ignoreGlobs = ["src/deep/**"])
         expect (listed (root, cfg), "b.py src/a.py src/deep/er/l.py")
-        expect (listed (root, cfg(ignoreGlobs = ["src/deep/**"])), "b.py docs/j.py src/a.py src/snapshots/k.py")
+        expect (listed (root, custom), "b.py docs/j.py src/a.py src/snapshots/k.py")
+        // A file that changed is read exactly when a scan of the folder finds it.
+        expect (join (alone cfg, " "), listed (root, cfg))
+        expect (join (alone custom, " "), listed (root, custom))
         Checks::has (Checks::problem (Workspace::files ("${root}/nowhere", cfg)), "cannot list ${root}/nowhere")
         Fixtures::discard root
+
+    alone cfg = listSort (filterList (TREE, \path => Workspace::isSource (path, cfg)))
 
     listed (root, cfg) = join (listSort (Workspace::files (root, cfg) ?: ["no files"]), " ")

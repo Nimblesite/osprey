@@ -1,13 +1,12 @@
-// Strict Code vs Test classification and glob matching ([OVERWATCH-PARTITION]).
-// First-class polyglot coverage across Osprey, Rust, TypeScript, JavaScript,
-// Python, Dart, Go, C, C++, C#, Java, Swift, and Kotlin.
+// Which language a file is in, whether it holds tests, and whether a scan reads
+// it at all ([OVERWATCH-PARTITION]).
 
 namespace overwatch
 
-(** File language detection, ignore filtering, wildcard glob matching, and
-    mandatory Code/Test partitioning. *)
+(** Tells languages, tests and ignored files by their paths. *)
 module Classify
-    (** Detect supported source language from a relative file path, or "" if unsupported. *)
+    (** The language of a file by its ending, or `""` for one Overwatch does not
+        read. *)
     export detectLanguage path =
         low = toLowerCase path
         match endsWith (low, ".osp") || endsWith (low, ".ospml")
@@ -48,7 +47,7 @@ module Classify
                 true => "kotlin"
                 false => ""
 
-    (** Normalize backslashes, repeated slashes, and leading `./` on relative paths. *)
+    (** `raw` with `/` between folders, one at a time, and no `./` in front. *)
     export cleanPath raw =
         slashed = replace (raw, "\\", "/") ?: raw
         collapsed = collapseSlashes slashed
@@ -62,7 +61,8 @@ module Classify
         true => stripDotSlash (drop (p, 2))
         false => p
 
-    (** Match `text` against a `*` / `**` wildcard glob pattern. *)
+    (** True when the path `text` fits `pattern`, in which `*` and `**` stand for
+        any characters. *)
     export matchGlob (text, pattern) =
         norm = cleanPath text
         pat = normalizeGlob pattern
@@ -109,16 +109,18 @@ module Classify
     export matchesAny (path, globs) =
         foldList (globs, false, \(hit, g) => hit || matchGlob (path, g))
 
-    (** True when `path` should be skipped during workspace walking. *)
+    // Folders whose content other tools wrote.
+    IGNORED_FOLDERS = [".git", ".overwatch", "target", "node_modules", "__pycache__", "dist", "build", "vendor", ".venv", "venv"]
+
+    (** True when a scan passes the file `path` by, for a glob or for a folder
+        that it is in. *)
     export isIgnoredPath (path, ignoreGlobs) =
         clean = cleanPath path
-        matchesAny (clean, ignoreGlobs)
+        folders = split (folderOf clean, "/") ?: []
+        matchesAny (clean, ignoreGlobs) || foldList (folders, false, \(hit, name) => hit || listContains (IGNORED_FOLDERS, name))
 
-    (** True when a directory entry name itself is ignored before recursing. *)
-    export isIgnoredDir (relDir, ignoreGlobs) =
-        clean = cleanPath relDir
-        base = lastSegment clean
-        listContains ([".git", ".overwatch", "target", "node_modules", "__pycache__", "dist", "build", "vendor", ".venv", "venv"], base) || matchesAny ("${clean}/x", ignoreGlobs)
+    (** True when a scan does not enter the folder `relDir`. *)
+    export isIgnoredDir (relDir, ignoreGlobs) = isIgnoredPath ("${relDir}/x", ignoreGlobs)
 
     (** The last name in a path. *)
     export lastSegment p =
@@ -185,7 +187,8 @@ module Classify
             true => false
             false => isTestPath (clean, testGlobs)
 
-    (** Canonical language family (`js` groups JS/TS; `c` groups C/C++). *)
+    (** The family of a language: `js` for JavaScript and TypeScript, `c` for C
+        and C++, and otherwise the language itself. *)
     export languageFamily lang = match lang
         "javascript" => "js"
         "typescript" => "js"

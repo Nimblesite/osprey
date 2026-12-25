@@ -39,7 +39,7 @@ module Workspace
                     true => Success(value = listAppend (found, rel))
                     false => Success(value = found)
 
-    enter (found, root, rel, cfg : Types::Config) = match Classify::isIgnoredDir (rel, cfg.ignoreGlobs)
+    enter (found, root, rel, cfg) = match Classify::isIgnoredDir (rel, cfg.ignoreGlobs)
         true => Success(value = found)
         false => match walk (root, rel, cfg)
             Error msg => Error(message = msg)

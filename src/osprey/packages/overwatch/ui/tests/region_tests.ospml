@@ -22,7 +22,7 @@ module Region_tests
         depends (signalDependencies Views::telemetry, "Scan Report")
         depends (signalDependencies Views::queue, "Filter Selection Report")
         depends (signalDependencies Views::detail, "Workspace Filter Selection Report Snippet")
-        depends (signalDependencies Views::modal, "Workspace Settings")
+        depends (signalDependencies Views::modal, "Settings")
         depends (signalDependencies Views::body, "Workspace Scan Layout Report")
         depends (signalDependencies Views::header, "Workspace Theme Scan Filter Report")
 
@@ -71,11 +71,11 @@ module Region_tests
         f = Model_tests::slug ()
         old = s0.report
         forEachList ([
-            f(severity = "Overfitted"),
-            f(hypothesis = "Another reason."),
-            f(verdictKind = "uncertain", verdictReason = "Hard to say."),
-            f(texts = ["one"]),
-            f(neighbors = []),
-            f(endLine = 99)
+        f(severity = "Overfitted"),
+        f(hypothesis = "Another reason."),
+        f(verdictKind = "uncertain", verdictReason = "Hard to say."),
+        f(texts = ["one"]),
+        f(neighbors = []),
+        f(endLine = 99)
         ], \changed => expect (listLength (Signals::changed (s0, Signals::setReport (s0, old(findings = [changed])))), 1))
         expect (listLength (Signals::changed (s0, Signals::setReport (s0, old(findings = [f])))), 0)

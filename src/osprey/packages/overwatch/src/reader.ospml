@@ -34,7 +34,7 @@ module Reader
     export forget (before : Pass, paths) =
         foldList (paths, before, \(p, path) => p(files = mapRemove (p.files, path), units = mapRemove (p.units, path)))
 
-    visit (pass, before : Pass, path, load, cfg) = match load path
+    visit (pass, before, path, load, cfg) = match load path
         Error msg => put (pass, path, unread ("", false, "cannot be read: ${msg}"), [])
         Success text =>
             digest = Hash::digest text
@@ -54,7 +54,7 @@ module Reader
     unread (digest, asTest, reason) =
         Types::FileEntry(digest = digest, asTest = asTest, declares = [], holds = [], skipped = reason)
 
-    read (pass : Pass, path, text, digest, asTest) =
+    read (pass, path, text, digest, asTest) =
         next = pass(reparsed = satAdd (pass.reparsed, 1))
         match Facts::read (path, text, asTest)
             Error msg => put (next, path, unread (digest, asTest, msg), [])
@@ -65,7 +65,7 @@ module Reader
 
     // Only once every file is read is it known which modules are declared for
     // tests only. A file that was read as the wrong kind is read again.
-    retag (pass : Pass, load, cfg) =
+    retag (pass, load, cfg) =
         declared = foldList (mapKeys pass.files, Map (), \(m, path) => addDeclared (m, pass, path))
         foldList (mapKeys pass.files, pass, \(p, path) => correct (p, path, declared, load, cfg))
 
@@ -73,7 +73,7 @@ module Reader
         Error _ => m
         Success e => foldList (e.declares, m, \(acc, stem) => mapSet (acc, stem, true))
 
-    correct (pass, path, declared, load, cfg : Types::Config) =
+    correct (pass, path, declared, load, cfg) =
         wanted = isTestPath (path, cfg) || (Facts::isDeclared (path, declared) && !Classify::matchesAny (path, cfg.codeGlobs))
         wrong = filterList (entryAt (pass, path), \e => e.asTest != wanted && isEmpty e.skipped)
         match wrong

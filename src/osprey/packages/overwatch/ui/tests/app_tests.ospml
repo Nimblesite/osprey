@@ -15,6 +15,7 @@ module App_tests
     export run () =
         test ("in VS Code it scans, watches, and shows the source", \() => Runtime::checked editor)
         test ("a desktop app scans on request and claims no more", \() => Runtime::checked desktop)
+        test ("the settings change with a scan and not without", \() => Runtime::checked settings)
         test ("a failed scan is not shown as a clean one", \() => Runtime::checked failures)
         test ("an answer to an older request changes nothing", \() => Runtime::checked stale)
         test ("a report file is shown without a scan", \() => Runtime::checked fromFile)
@@ -59,7 +60,7 @@ module App_tests
         s3 = answered ("vscode", "", s2.stepStore, "watch:4")
         expect ("${asked s3}|${s3.stepStore.scan.watchTicket}", "|")
         // A scan on request leaves the pending watch alone.
-        s4 = tapped ("vscode", s2.stepStore, overwatch_ui::ApplySettings)
+        s4 = tapped ("vscode", s2.stepStore, overwatch_ui::Rescan)
         expect (asked s4, "scan:6 host-call")
         s5 = answered ("vscode", Model_tests::shopJson (), s4.stepStore, "scan:6")
         expect (asked s5, "sources:7 read-texts")
@@ -87,6 +88,33 @@ module App_tests
         chosen = stepOn ("macos", [], "", s1.stepStore, ui::Completed(ticket = "choose-folder", outcome = Success(value = "/work/other")))
         expect ("${asked chosen} ${chosen.stepStore.workspace.workspaceRoot}", "scan:3 run /work/other")
 
+    // What a step starts a program with, and the judge on the sheet.
+    flagsOf capability = match capability
+        ui::Run _ arguments _ _ _ _ => join (listDrop (arguments, 4), " ")
+        _ => ""
+
+    judgeOf (s : ui::Step<overwatch_ui::Store>) =
+        flags = join (mapList (s.requests, \r => flagsOf r.capability), "")
+        "${s.stepStore.layout.sheetOpen} ${flags} ${s.stepStore.settings.judgeMode}"
+
+    edited (store, value) = stepOn ("macos", [], "", store, ui::Chose(chooser = overwatch_ui::EditSetting(settingName = "judge.mode"), chosen = value))
+
+    settings () =
+        s0 = started ("macos", ["--root", "/work/shop", "--bin", "/bin/overwatch", "--judge", "off"])
+        expect (judgeOf s0, "false --judge off off")
+        sheet = tapped ("macos", s0.stepStore, overwatch_ui::OpenSettingsSheet)
+        always = edited (sheet.stepStore, "always")
+        expect (judgeOf always, "true  always")
+        expect (judgeOf (tapped ("macos", always.stepStore, overwatch_ui::CloseSettingsSheet)), "false  off")
+        applied = tapped ("macos", always.stepStore, overwatch_ui::ApplySettings)
+        expect (judgeOf applied, "false --judge always always")
+        // Closing the sheet later returns to what was applied.
+        again = edited ((tapped ("macos", applied.stepStore, overwatch_ui::OpenSettingsSheet)).stepStore, "auto")
+        expect (judgeOf (tapped ("macos", again.stepStore, overwatch_ui::CloseSettingsSheet)), "false  always")
+        // VS Code has its own place for settings.
+        editorSettings = tapped ("vscode", (started ("vscode", VSCODE)).stepStore, overwatch_ui::OpenSettingsSheet)
+        expect ("${asked editorSettings} ${editorSettings.stepStore.layout.sheetOpen}", "settings host-call false")
+
     failures () =
         none = started ("linux", ["--root", "/work/shop"])
         expect ("${none.stepStore.scan.stage}: ${none.stepStore.notice.errorMessage}", "failed: Start this app with --bin and the path of the overwatch program.")
@@ -102,7 +130,7 @@ module App_tests
 
     stale () =
         s0 = started ("vscode", VSCODE)
-        s1 = tapped ("vscode", s0.stepStore, overwatch_ui::ApplySettings)
+        s1 = tapped ("vscode", s0.stepStore, overwatch_ui::Rescan)
         expect (asked s1, "scan:2 host-call")
         old = answered ("vscode", Model_tests::shopJson (), s1.stepStore, "scan:1")
         expect ("${asked old}|${old.stepStore.scan.stage}|${listLength old.stepStore.report.findings}", "|scanning|0")

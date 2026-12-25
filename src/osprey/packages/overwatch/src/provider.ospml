@@ -61,7 +61,7 @@ module Provider
                 _ = httpCloseClient client ?: 0
                 answer
 
-    transfer (to, api : Api, client, path, body) = match httpPostResponse (client, path, body, api.headers)
+    transfer (to, api, client, path, body) = match httpPostResponse (client, path, body, api.headers)
         Error msg => failed (to, api, "POST ${path} failed: ${msg}")
         Success response =>
             status = httpResponseStatus response

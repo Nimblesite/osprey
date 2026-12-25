@@ -51,16 +51,16 @@ module Judge_tests
         Success verdict => jsonEncode (Report::verdictToJson verdict) ?: ""
 
     REPLIES = [
-        "{\"verdict\": \"legitimate\", \"reason\": \"a table\"} | {\"kind\":\"legitimate\",\"reason\":\"a table\"}",
-        "Well. {\"verdict\": \"UNCERTAIN\"} So. | {\"kind\":\"uncertain\",\"reason\":\"\"}",
-        "{\"verdict\": \"overfitted\", \"confidence\": 1, \"reason\": \"r\", \"permutations\": [\"x\"]} | {\"kind\":\"overfitted\",\"reason\":\"r\",\"confidence\":1.0,\"permutations\":[\"x\"]}",
-        "{\"verdict\": \"overfitted\", \"confidence\": 7.5} | {\"kind\":\"overfitted\",\"reason\":\"\",\"confidence\":1.0,\"permutations\":[]}",
-        "{\"verdict\": \"overfitted\", \"reason\": \"no number\"} | the judge gave no confidence",
-        "{\"verdict\": \"maybe\"} | the judge gave the unknown verdict `maybe`",
-        "{\"reason\": \"none\"} | the judge gave the unknown verdict ``",
-        "It is overfitted. | the judge did not answer with JSON",
-        "{\"verdict\": \"legitimate\" | the judge did not answer with JSON",
-        " | the judge did not answer with JSON"
+    "{\"verdict\": \"legitimate\", \"reason\": \"a table\"} | {\"kind\":\"legitimate\",\"reason\":\"a table\"}",
+    "Well. {\"verdict\": \"UNCERTAIN\"} So. | {\"kind\":\"uncertain\",\"reason\":\"\"}",
+    "{\"verdict\": \"overfitted\", \"confidence\": 1, \"reason\": \"r\", \"permutations\": [\"x\"]} | {\"kind\":\"overfitted\",\"reason\":\"r\",\"confidence\":1.0,\"permutations\":[\"x\"]}",
+    "{\"verdict\": \"overfitted\", \"confidence\": 7.5} | {\"kind\":\"overfitted\",\"reason\":\"\",\"confidence\":1.0,\"permutations\":[]}",
+    "{\"verdict\": \"overfitted\", \"reason\": \"no number\"} | the judge gave no confidence",
+    "{\"verdict\": \"maybe\"} | the judge gave the unknown verdict `maybe`",
+    "{\"reason\": \"none\"} | the judge gave the unknown verdict ``",
+    "It is overfitted. | the judge did not answer with JSON",
+    "{\"verdict\": \"legitimate\" | the judge did not answer with JSON",
+    " | the judge did not answer with JSON"
     ]
 
     replies () = Checks::rows (REPLIES, \c => said (Checks::cell (c, 0)))
@@ -148,7 +148,7 @@ module Judge_tests
 
     overHttp () = Fake_provider::during (\url => forEachList (["ollama", OPENAI, "gemini"], \p => scanned (using (p, url))))
 
-    scanned (cfg : Types::Config) =
+    scanned cfg =
         root = Fixtures::write (Samples::files ())
         report = Fixtures::scanWith (root, cfg, Fixtures::whole ())
         c = report.judgeCalls
@@ -174,7 +174,7 @@ module Judge_tests
         keyless = cfg(embeddingProvider = OPENAI, embeddingApiKeyEnv = "OVERWATCH_TEST_KEY_THAT_IS_NOT_SET")
         expect (Checks::problem (Embed::embedBatch ([code ()], keyless)), "OVERWATCH_TEST_KEY_THAT_IS_NOT_SET is not set for embedding provider openai-compat (model text-embedding-3-small)")
 
-    refusedBy (cfg : Types::Config, secret) =
+    refusedBy (cfg, secret) =
         broken = Checks::problem (Judge::askModel (question (), cfg(judgeModel = "broken")))
         Checks::has (broken, "judge (${cfg.judgeProvider}): HTTP 500: ")
         Checks::has (broken, "[REDACTED]")

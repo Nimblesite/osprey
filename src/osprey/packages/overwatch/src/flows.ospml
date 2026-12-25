@@ -28,7 +28,6 @@ module Flows
         innermost first. *)
     export callees (f, lang, from, to) = follow (f, lang, from, to, 0, [])
 
-    follow : (Source::File, string, int, int, int, List<string>) -> List<string>
     follow (f, lang, from, to, level, acc) =
         hop = match LEVELS > level
             true => hopFrom (f, lang, from, to)

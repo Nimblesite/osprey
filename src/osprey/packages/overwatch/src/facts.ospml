@@ -64,7 +64,7 @@ module Facts
 
     firstLine (r : Reading, u : Units::Unit) = (Source::tok (r.file, u.from)).line
 
-    codeUnit (r, u : Units::Unit, given, id) =
+    codeUnit (r, u, given, id) =
         last = (Source::tok (r.file, satSub (u.to, 1))).lastLine
         source = join (listSlice (r.rows, max (satSub (firstLine (r, u), 1), 0), last), "\n")
         Types::CodeUnit(id = id, path = r.path, symbol = u.symbol, kind = kindOf u, language = r.lang, contentHash = Hash::digest source, startLine = firstLine (r, u), endLine = last, source = source, facts = unitFacts (r, u, given))
@@ -73,20 +73,20 @@ module Facts
         true => Types::Test
         false => Types::Code
 
-    unitFacts (r, u : Units::Unit, given) =
+    unitFacts (r, u, given) =
         none = Types::noFacts ()
         match u.isTest
             true => none(names = u.names, inputs = given)
             false => codeFacts (r, u)
 
-    codeFacts (r, u : Units::Unit) =
+    codeFacts (r, u) =
         texts = distinct (filterList (Guards::of (r.scope, max (u.body, u.from), u.to), \g => !g.isNumber))
         data = filterList (texts, \g => !Wording::isTag g.value)
         Types::Facts(names = u.names, mentions = mentionsOf (r, u), decisions = mapList (data, \g => decisionOf (r, u, g)), tags = satSub (listLength texts, listLength data), answers = hasAnswer (r, u), inputs = [], suppressed = isSuppressed (r, u))
 
     // True when a comment in the unit, or right above it, says to leave it
     // alone.
-    isSuppressed (r : Reading, u : Units::Unit) = match r.directs
+    isSuppressed (r, u) = match r.directs
         false => false
         true =>
             first = commentStart (r.rows, satSub (firstLine (r, u), 1))
@@ -98,7 +98,7 @@ module Facts
         true => commentStart (rows, satSub (at, 1))
         false => at
 
-    decisionOf (r : Reading, u, g : Guards::Guard) =
+    decisionOf (r : Reading, u, g) =
         constant = match isMember (r.file, g)
             true => -1
             false => Answers::constantFor (r.scope, u, g.at)
@@ -116,7 +116,7 @@ module Facts
         _ => false
 
     // Each text once. One that is compared anywhere counts as compared.
-    distinct (guards : List<Guards::Guard>) =
+    distinct guards =
         compared = filterList (guards, \g => !isAsked g)
         done = foldList (listConcat (compared, filterList (guards, isAsked)), Once(seen = Map (), kept = []), \(s, g) => keepOnce (s, g))
         done.kept
@@ -125,7 +125,7 @@ module Facts
         seen : Map<string, bool>
         kept : List<Guards::Guard>
 
-    keepOnce (s, g : Guards::Guard) = match mapContains (s.seen, g.value)
+    keepOnce (s, g) = match mapContains (s.seen, g.value)
         true => s
         false => Once(seen = mapSet (s.seen, g.value, true), kept = listAppend (s.kept, g))
 
@@ -145,7 +145,7 @@ module Facts
             false => 0
 
     // The functions of this file that the unit names.
-    mentionsOf (r : Reading, u : Units::Unit) =
+    mentionsOf (r, u) =
         params = Binders::parameters (r.file, r.lang, u)
         found = fold (range (max (u.body, u.from), u.to), Map (), \(m, i) => addMention (m, r, u, params, i))
         mapKeys found

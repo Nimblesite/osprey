@@ -26,31 +26,31 @@ module Rule_tests
     // texts, handed over, elsewhere, asked, tags, oddest, then whether it has
     // answers of its own, constant ones, and ones that respell the text.
     VERDICTS = [
-        // Several texts: numbers and sentences are enough, marks need a
-        // function that answers for itself, plain phrases need respelling.
-        "2 | 2 | 0 | 0 | 0 | 2 | - | 2",
-        "2 | 2 | 0 | 0 | 0 | 1 | own | 2",
-        "2 | 2 | 0 | 0 | 0 | 1 | - | 0",
-        "2 | 2 | 0 | 0 | 0 | 0 | own constant | 0",
-        "2 | 2 | 0 | 0 | 0 | 0 | constant respelled | 1",
-        "5 | 5 | 0 | 5 | 5 | 2 | - | 2",
-        // One text not handed over, one known elsewhere, or more plain words
-        // than texts: nothing.
-        "3 | 2 | 0 | 0 | 0 | 2 | own constant respelled | 0",
-        "3 | 0 | 0 | 0 | 0 | 2 | own constant respelled | 0",
-        "3 | 3 | 1 | 0 | 0 | 2 | own constant respelled | 0",
-        "3 | 3 | 0 | 0 | 4 | 2 | own constant respelled | 0",
-        "0 | 0 | 0 | 0 | 0 | 2 | own constant respelled | 0",
-        "-1 | -1 | 0 | 0 | 0 | 2 | own constant respelled | 0",
-        // One text: only an odd one, compared, alone, and answered with a
-        // constant.
-        "1 | 1 | 0 | 0 | 0 | 2 | constant | 1",
-        "1 | 1 | 0 | 0 | 0 | 2 | own | 0",
-        "1 | 1 | 0 | 0 | 0 | 1 | own constant respelled | 0",
-        "1 | 1 | 0 | 1 | 0 | 2 | own constant respelled | 0",
-        "1 | 1 | 0 | 0 | 1 | 2 | own constant respelled | 0",
-        "1 | 0 | 0 | 0 | 0 | 2 | own constant respelled | 0",
-        "1 | 1 | 1 | 0 | 0 | 2 | own constant respelled | 0"
+    // Several texts: numbers and sentences are enough, marks need a
+    // function that answers for itself, plain phrases need respelling.
+    "2 | 2 | 0 | 0 | 0 | 2 | - | 2",
+    "2 | 2 | 0 | 0 | 0 | 1 | own | 2",
+    "2 | 2 | 0 | 0 | 0 | 1 | - | 0",
+    "2 | 2 | 0 | 0 | 0 | 0 | own constant | 0",
+    "2 | 2 | 0 | 0 | 0 | 0 | constant respelled | 1",
+    "5 | 5 | 0 | 5 | 5 | 2 | - | 2",
+    // One text not handed over, one known elsewhere, or more plain words
+    // than texts: nothing.
+    "3 | 2 | 0 | 0 | 0 | 2 | own constant respelled | 0",
+    "3 | 0 | 0 | 0 | 0 | 2 | own constant respelled | 0",
+    "3 | 3 | 1 | 0 | 0 | 2 | own constant respelled | 0",
+    "3 | 3 | 0 | 0 | 4 | 2 | own constant respelled | 0",
+    "0 | 0 | 0 | 0 | 0 | 2 | own constant respelled | 0",
+    "-1 | -1 | 0 | 0 | 0 | 2 | own constant respelled | 0",
+    // One text: only an odd one, compared, alone, and answered with a
+    // constant.
+    "1 | 1 | 0 | 0 | 0 | 2 | constant | 1",
+    "1 | 1 | 0 | 0 | 0 | 2 | own | 0",
+    "1 | 1 | 0 | 0 | 0 | 1 | own constant respelled | 0",
+    "1 | 1 | 0 | 1 | 0 | 2 | own constant respelled | 0",
+    "1 | 1 | 0 | 0 | 1 | 2 | own constant respelled | 0",
+    "1 | 0 | 0 | 0 | 0 | 2 | own constant respelled | 0",
+    "1 | 1 | 1 | 0 | 0 | 2 | own constant respelled | 0"
     ]
 
     export run () =

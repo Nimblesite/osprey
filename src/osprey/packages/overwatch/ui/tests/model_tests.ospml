@@ -67,15 +67,15 @@ module Model_tests
         forEachList (g.neighbors, \n => expect (n.alike, "87% alike"))
 
     refuses () = Checks::rows ([
-        "{ | the report is not JSON",
-        "[] | the report has no counts",
-        "{\"findings\":[]} | the report has no counts",
-        "{\"stats\":{\"filesScanned\":3},\"findings\":[]} | the report has no counts",
-        "{\"stats\":{\"codeUnits\":3}} | the report has no list of findings",
-        "{\"stats\":{\"codeUnits\":3},\"findings\":{}} | the report has no list of findings",
-        "{\"stats\":{\"codeUnits\":3},\"findings\":[{\"severity\":\"Suspect\"}]} | the report has a finding that names no function",
-        "{\"stats\":{\"codeUnits\":3},\"findings\":[]} | no error"
-        ], \cells => refusal (Checks::problem (Models::decodeReport (Checks::cell (cells, 0)))))
+    "{ | the report is not JSON",
+    "[] | the report has no counts",
+    "{\"findings\":[]} | the report has no counts",
+    "{\"stats\":{\"filesScanned\":3},\"findings\":[]} | the report has no counts",
+    "{\"stats\":{\"codeUnits\":3}} | the report has no list of findings",
+    "{\"stats\":{\"codeUnits\":3},\"findings\":{}} | the report has no list of findings",
+    "{\"stats\":{\"codeUnits\":3},\"findings\":[{\"severity\":\"Suspect\"}]} | the report has a finding that names no function",
+    "{\"stats\":{\"codeUnits\":3},\"findings\":[]} | no error"
+    ], \cells => refusal (Checks::problem (Models::decodeReport (Checks::cell (cells, 0)))))
 
     // What the JSON reader says about broken JSON is its own affair.
     refusal msg = match indexOf (msg, ": ")

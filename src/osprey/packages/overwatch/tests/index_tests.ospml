@@ -27,7 +27,7 @@ module Index_tests
     counts (s : Types::IndexStats) =
         "${s.filesScanned} files, ${s.filesReparsed} read, ${s.codeUnits} functions, ${s.testUnits} tests, ${s.added} added, ${s.updated} updated, ${s.evicted} evicted, ${s.unchanged} unchanged"
 
-    step (before : Types::IndexStore, files) = Samples::indexOf (before, files, defaults ())
+    step (before, files) = Samples::indexOf (before, files, defaults ())
 
     passes () =
         first = step (Types::emptyStore (), Samples::files ())
@@ -57,7 +57,7 @@ module Index_tests
     vectorsOf (store : Types::IndexStore) =
         join (listSort (mapList (store.records, \r => "${r.unit.symbol} ${listLength r.vector}")), ", ")
 
-    written (store : Types::IndexStore) = IndexCodec::encode (store, 1)
+    written store = IndexCodec::encode (store, 1)
 
     steps () =
         a = Samples::file ("src/a.py", [Samples::SLUG])

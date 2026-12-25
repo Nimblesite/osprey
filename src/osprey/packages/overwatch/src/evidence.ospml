@@ -65,7 +65,7 @@ module Evidence
 
     // --- Candidates ---
 
-    candidatesOf (code : List<Types::CodeUnit>) =
+    candidatesOf code =
         chosen = filterList (code, mayMatter)
         paths = foldList (chosen, Map (), \(m, u) => mapSet (m, u.path, true))
         byPath = foldList (code, Map (), \(m, u) => addToFile (m, paths, u))
@@ -77,7 +77,7 @@ module Evidence
 
     // A function that would not be reported if its tests handed over every
     // text needs no further look.
-    mayMatter (u : Types::CodeUnit) =
+    mayMatter u =
         n = listLength u.facts.decisions
         !u.facts.suppressed && (weigh (u, n, 0) > 0 || !isEmpty (linePatterns u))
 
@@ -126,7 +126,7 @@ module Evidence
 
     spot (language, callee, key) = "${place (language, callee)}\n${key}"
 
-    wantedBy (candidates : List<Candidate>) =
+    wantedBy candidates =
         foldList (candidates, Wanted(callees = Map (), keys = Map (), whole = Map ()), \(w, c) => addWanted (w, c))
 
     addWanted (w, c : Candidate) =
@@ -166,7 +166,7 @@ module Evidence
     // --- One case ---
 
     // A list with the case against the candidate, or an empty one.
-    caseOf (c : Candidate, given : Given) =
+    caseOf (c : Candidate, given) =
         texts = c.unit.facts.decisions
         hits = mapList (texts, \d => seenFor (c, given, d.value))
         column = bestColumn hits
@@ -187,7 +187,7 @@ module Evidence
 
     // A row handed over as a whole does not tell which of its columns a
     // function reads, so all texts must fit one column: the one most fit.
-    bestColumn (hits : List<List<Seen>>) =
+    bestColumn hits =
         columns = foldList (hits, [-1], \(acc, seen) => foldList (seen, acc, addColumn))
         (foldList (columns, Best(column = -1, fits = -1), \(b, k) => better (b, k, hits))).column
 
@@ -206,7 +206,7 @@ module Evidence
             false => b
 
     // A pattern over a line break that a test passes in, inside a longer text.
-    patternCase (c : Candidate, given : Given) =
+    patternCase (c, given : Given) =
         whole = foldList (c.names, [], \(acc, n) => listConcat (acc, mapGet (given.whole, place (c.unit.language, n)) ?: []))
         found = filterList (linePatterns c.unit, \d => !isEmpty (containing (whole, d.value)))
         match found
@@ -244,11 +244,11 @@ module Evidence
 
     // --- Findings ---
 
-    findingOf (c : Case, tests, shownTests) =
+    findingOf (c, tests, shownTests) =
         Types::Finding(code = c.candidate.unit, severity = c.severity, rule = c.rule, texts = c.texts, neighbors = listTake (neighborsOf (c.seen, tests), shownTests), verdict = Types::Unjudged, hypothesis = explain c)
 
     // The tests that hand the texts over, those with most of them first.
-    neighborsOf (seen : List<Seen>, tests) =
+    neighborsOf (seen, tests) =
         byTest = foldList (seen, Map (), \(m, s) => addShared (m, s))
         found = mapList (mapKeys byTest, \k => neighborOf (listGet (tests, parseInt k ?: -1), mapGet (byTest, k) ?: []))
         listSortBy (filterList (found, \n => !isEmpty n.testId), compareNeighbors)

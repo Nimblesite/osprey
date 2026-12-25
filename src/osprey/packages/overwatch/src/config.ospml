@@ -59,23 +59,23 @@ module Config
             false => ""
         Error(message = "${place}`${s.key}`: ${problem}")
 
-    text (s : Setting, put) = match s.values
+    text (s, put) = match s.values
         [v] => Success(value = put v)
         _ => wrong (s, "takes one value")
 
-    choice (s : Setting, allowed, put) = match s.values
+    choice (s, allowed, put) = match s.values
         [v] => match listContains (allowed, v)
             true => Success(value = put v)
             false => wrong (s, "`${v}` is not one of ${join (allowed, ", ")}")
         _ => wrong (s, "takes one of ${join (allowed, ", ")}")
 
-    count (s : Setting, least : int, put) = match parseInt (listGet (s.values, 0) ?: "")
+    count (s, least, put) = match parseInt (listGet (s.values, 0) ?: "")
         Error _ => wrong (s, "takes a whole number")
         Success n => match n >= least && listLength s.values == 1
             true => Success(value = put n)
             false => wrong (s, "takes one whole number of at least ${least}")
 
-    share (s : Setting, put) = match parseFloat (listGet (s.values, 0) ?: "")
+    share (s, put) = match parseFloat (listGet (s.values, 0) ?: "")
         Error _ => wrong (s, "takes a number from 0 to 1")
         Success x => match x >= 0.0 && x <= 1.0 && listLength s.values == 1
             true => Success(value = put x)

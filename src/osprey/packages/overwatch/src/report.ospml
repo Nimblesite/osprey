@@ -66,7 +66,7 @@ module Report
         "off" => "\nNothing to report. The judge was off, so this covers only functions that decide on texts. Overfitting on numbers, lengths or constant answers stays unseen.\n"
         _ => "\nNothing to report.\n"
 
-    row (f : Types::Finding) =
+    row f =
         "| ${Types::severityLabel f.severity} | ${place (f.code.path, f.code.startLine, f.code.symbol)} | ${cell (explain f)} | ${testsOf (f, 3)} |"
 
     (** The files a scan could not read, as Markdown, or nothing. *)

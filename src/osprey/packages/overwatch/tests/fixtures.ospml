@@ -73,10 +73,6 @@ module Fixtures
             "test" => listAppend (acc, Claim(word = word, severity = "", path = at 1, symbol = rest))
             _ => acc
 
-    (** How many claims of `fixtures` start with `word`. *)
-    export tally (fixtures : List<Fixture>, word) =
-        foldList (fixtures, 0, \(n, f) => satAdd (n, listLength (filterList (f.claims, \c => c.word == word))))
-
     // --- Workspaces ---
 
     (** Writes `files` to a new folder and gives its path. *)

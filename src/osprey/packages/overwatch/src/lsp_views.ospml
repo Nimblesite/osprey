@@ -22,7 +22,7 @@ module LspViews
         span (position (satSub (n.testStartLine, 1), 0), position (n.testEndLine, 0))
 
     // The first line of the function. An editor cuts it at the end of the line.
-    headRange (f : Types::Finding) =
+    headRange f =
         line = satSub (f.code.startLine, 1)
         first = listGet (lines f.code.source, 0) ?: ""
         span (position (line, byteLength (indentOf f)), position (line, byteLength first))
@@ -40,7 +40,7 @@ module LspViews
         JsonMember "diagnostics" (JsonArray (mapList (found, \f => diagnostic (root, f))))
         ])
 
-    diagnostic (root, f : Types::Finding) =
+    diagnostic (root, f) =
         severity = match f.severity
             Types::NeedsReviewSev => INFORMATION
             _ => WARNING
@@ -53,7 +53,7 @@ module LspViews
         JsonMember "relatedInformation" (JsonArray (mapList (listTake (f.neighbors, SHOWN_TESTS), \n => related (root, n))))
         ]
 
-    related (root, n : Types::Neighbor) =
+    related (root, n) =
         JsonObject [
         JsonMember "location" (JsonObject [JsonMember "uri" (JsonString (uriOf (root, n.testPath))), JsonMember "range" (testRange n)]),
         JsonMember "message" (JsonString "The test `${n.testSymbol}`")
@@ -116,7 +116,7 @@ module LspViews
 
     // Puts the comment above the function and leaves the reason to its author.
     // Without one the finding stays.
-    ignoreEdit (f : Types::Finding) =
+    ignoreEdit f =
         mark = match f.code.language
             "python" => "#"
             _ => "//"

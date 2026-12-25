@@ -112,7 +112,7 @@ Then, in this order:
 
 [#566](https://github.com/Nimblesite/osprey/issues/566) → [#545](https://github.com/Nimblesite/osprey/issues/545) (waits for Dart). Wasm: [#537](https://github.com/Nimblesite/osprey/issues/537), [#823](https://github.com/Nimblesite/osprey/issues/823) `tail_call_behind_logic` exhausts the Wasm call stack under wasmtime.
 
-[Overwatch](tooling/overwatch.md) ([spec](../specs/tooling/Overwatch.md)): vector-indexed overfitting hunter written in Osprey that partitions functions into `Code` vs `Test`, updates embeddings incrementally, scans `Code` against `Test`-only neighbors, and emits an overfitting report.
+[Overwatch](tooling/overwatch.md) ([spec](../specs/tooling/Overwatch.md)): finds functions that recognise the inputs of their own tests. It runs in CI over this whole repository; open are the kinds of overfitting it misses and measuring its judge.
 
 Every lowering added or changed here lands with its `ir_lean` proof in the same PR ([CPP.5](proofs/contracts-and-verified-code.md#critical-projects-first-the-ir-the-compiler-emits)).
 

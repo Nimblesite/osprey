@@ -1,96 +1,69 @@
 # Writing about Overwatch
 
-This brief governs every word about Overwatch: the README, VS Code Marketplace listing, desktop app copy, docs, talks, and posts. Pair it with [Writing about Osprey](./osprey.md).
+This brief governs every word about Overwatch: READMEs, the VS Code listing, the desktop app, docs, talks and posts. Pair it with [Writing about Osprey](./osprey.md).
 
 ## The answer
 
-> **Overwatch answers one question: are there placeholders left over in your code?**
+> **Overwatch finds code that only works for its own tests.**
 
 Second sentence, when there is room:
 
-> **It finds code shaped around its tests instead of the real problem — across the languages your repo uses, from your editor, desktop app, CLI, MCP server, or CI — using incremental Code-to-Test embeddings, exact AST literal overlap, and a companion LLM judge.**
+> **It reads what a function decides on and what its tests pass in, and reports the function when the two are the same.**
 
-Every longer pitch expands these two sentences and never replaces them. Lead with the problem every developer using AI agents or fast iteration already recognizes: green tests hiding shortcut code that only works for the test inputs. Lead with plain words ("placeholders", "code shaped around its tests"), never with vector-math or formal-methods jargon.
+Every longer pitch expands these two sentences. Lead with what people using AI agents already know: green tests, and code that recognises the test inputs instead of doing the work. Then show one example, the function beside its test.
 
 ## The test
 
-Good Overwatch copy answers three questions immediately:
+Good copy answers three questions at once:
 
-- **What does it do?** Answers whether there are placeholders left over in your code (functions shaped around test fixtures instead of the general specification).
-- **Where does it work?** Across the languages your repo uses (matching every language Deslop supports and more), live in VS Code, the native desktop app, CLI, LSP, and MCP.
-- **Why is it different?** Compares production code strictly against tests (never other production code), updates incrementally via Salsa AST deltas, and pairs candidates with the companion LLM judge associated with your embedding provider.
+- **What does it do?** Finds functions that recognise the inputs of their own tests.
+- **Where does it work?** On the command line, in CI, in VS Code and for AI agents over MCP. For the languages, link to [`src/classify.ospml`](../../src/osprey/packages/overwatch/src/classify.ospml) and never count them.
+- **Why believe it?** Every finding shows its evidence: the texts, the lines, and the tests that pass them in.
 
-If the reader has to decode embeddings or formal methods before answering those three questions, the copy is off message.
+## Why green tests are not enough
 
-## Why placeholders survive green CI
+Tests check the inputs somebody wrote down. A function can pass by knowing them:
 
-Modern codebases pass CI while still carrying unfinished shortcuts:
+```python
+def slug(title):
+    if title == "Hello, big wide World":
+        return "hello-big-wide-world"
+    ...
+```
 
-- **Fixture mirroring:** production code embeds the exact strings, paths, or counts asserted by its unit tests instead of parsing or computing them.
-- **Surface heuristics:** a function guesses from capitalization, prefixes, or one magic token because every test case happened to follow that shape.
-- **Half-implemented branches:** the tested path returns the expected value while sibling branches fall back to stubs, empty defaults, or unreachable shortcuts.
+A linter sees a normal `if`. Overwatch sees that the text comes from `test_slug`, and from nowhere else in the repository.
 
-Linters check syntax and style. Test suites check the inputs you already wrote. Neither asks whether the implementation actually generalizes beyond its own tests. Overwatch does.
+## How it works
 
-## How Overwatch works
+1. **Read.** Split every file into functions and tests.
+2. **Ask what each function decides on:** the texts it compares with, matches or looks up.
+3. **Ask what its tests pass in.** Expected results do not count.
+4. **Report** when every such text comes from its own tests, looks like data and not like a keyword, and no other file knows it.
 
-Explain the pipeline in four concrete steps:
-
-1. **Read the language's AST and label every unit `code` or `test`.** Overwatch uses real parsers where available (`osprey --ast-json` for Osprey, Python's stdlib `ast` for Python, and a polyglot JSON AST protocol, with a built-in fallback across all supported languages in [`src/classify.ospml`](../../src/osprey/packages/overwatch/src/classify.ospml)).
-2. **Watch files live and update incrementally via Salsa.** Editing or saving a file re-parses only that file's AST delta (`overwatch::Salsa` red-green early-cutoff cache — comment-only edits short-circuit with zero embeddings or rescoring, and no manual Rescan button is needed). Use the built-in offline model with zero API keys, or point Overwatch at Ollama, Gemini, or any OpenAI-compatible embedding endpoint.
-3. **Compare production code only against tests.** For every `code` unit, Overwatch retrieves only the nearest `test` units — never other production code — and flags pairs that match too closely on vector similarity and shared AST literals.
-4. **Sort candidates with the companion LLM judge.** Arbitrary source functions in external languages do not carry formal specifications, so Overwatch pairs vector-search candidates with the LLM associated with the user's embedding provider (`--judge auto`) to distinguish genuine overfitting from legitimate matches.
-
-## One codebase, all Osprey, every workflow
-
-All Overwatch implementation code is written in Osprey (any syntax flavor — ML, Default, Python flavor, TypeScript flavor — plus Lean `[MATH-CODE]` formulas compiled to Osprey). Rust, C, C++, and other native rewrite languages are strictly banned in Overwatch; thin editor/OS packaging shells (such as VS Code's Extension Host loader for `overwatch-ui.wasm`) only host the compiled Osprey artifacts. Overwatch ships across five surfaces from the same engine and shared Osprey Native UI:
-
-| Surface | For | Runs via |
-| --- | --- | --- |
-| **VS Code extension (VSIX)** | Live editor diagnostics, Quick Fixes, sidebar tree, and model switcher | Pure Osprey Native WebAssembly dashboard + bundled ARC binary |
-| **Native desktop app** | Reviewing findings across repositories without opening an IDE | Shared `.ospml` UI on Swift (macOS), WinUI 3 (Windows), and native Linux |
-| **CLI** | Local audits and CI gates (`scan`, `index`, `inspect`, `status`) | Single ahead-of-time compiled ARC binary |
-| **LSP server** | Any editor that speaks the Language Server Protocol | `overwatch lsp` over stdio |
-| **MCP server** | AI coding agents auditing their own patches before handing them back | `overwatch mcp` over stdio |
-
-Name Windows whenever you list desktop platforms, and name which host draws on each OS (Swift on macOS, WinUI 3 on Windows, native host on Linux).
-
-## Entity clarity
-
-| Entity | Definition to use |
-| --- | --- |
-| **Overwatch** | A live placeholder and overfitting detector for a codebase and the coding agents working in it. |
-| **Placeholder / Overfitted code** | Production logic shaped to satisfy specific test fixtures instead of the general specification. |
-| **Code/Test partition** | Strict separation ensuring every indexed unit is tagged `Code` or `Test`, and `Code` is matched only against `Test`. |
-| **Companion LLM judge** | Optional semantic review using the LLM paired with your configured embedding provider to separate genuine overfitting from legitimate matches. |
-| **LSP server** | The process that shows live overfitting diagnostics and Quick Fixes in the editor. |
-| **MCP server** | The process a coding agent calls to check its own edits for leftovers before finishing. |
+An optional language model can review findings. It is off until somebody turns it on.
 
 ## By audience
 
-- **Teams shipping with AI coding agents:** "Green tests don't prove the agent finished the feature. Overwatch checks whether there are placeholders left over in your code before the PR lands."
-- **Individual developers:** "Point Overwatch at your repo or install the VS Code extension. It highlights functions shaped around their test fixtures and links straight to the matching tests."
-- **Compiler, library, and backend engineers:** "Run `overwatch scan` in CI or over MCP. It compares code only against tests, skips unchanged files via Salsa early cutoff, and emits SARIF 2.1.0."
-- **Verification and security engineers:** "Scoring and UI clamping math is compiled directly from Lean 4 (`score_math.lean`), with `Int64` bounds proved in Lean 4.25.0 (`ScoreMathProofs.lean`), bit-exact Lean-vs-Osprey differential checks, and AST-extracted Z3 real-arithmetic checks."
-- **Skeptics:** "Overwatch never searches your code for hardcoded function names (`[NO-NAME-SEARCH-OVERFIT]`). It uses incremental `Code -> Test` vector embeddings + exact AST literal-set overlap to surface the closest `Code <-> Test` pairs, then optionally asks the LLM paired with your embedding provider to sort real overfitting from legitimate matches." Then link [Qualifications to preserve](#qualifications-to-preserve).
+- **Teams with coding agents:** "Your agent says the tests pass. Overwatch checks that the code does more than pass them."
+- **Developers:** "It points at the function, the line and the test. You decide in ten seconds."
+- **Maintainers of CI:** "Add it as a gate. We run it on every pull request of Osprey, with nothing on an allow-list."
+- **Skeptics:** Show the [measured numbers](../specs/tooling/Overwatch.md#measured), the misses included.
 
 ## Wording
 
-- **Lead with the question:** "Are there placeholders left over in your code?" Keep it direct and unintimidating.
-- **Say "code shaped around its tests" or "placeholders"** before introducing the technical term "overfitting".
-- **Never count the languages in copy:** link to [`src/classify.ospml`](../../src/osprey/packages/overwatch/src/classify.ospml) (the single source of truth) so docs never go stale as new language parsers land.
-- **Show, don't tell:** use screenshots of the real desktop app and real VS Code WebAssembly dashboard, plus real CLI/LSP output on real commits. Never use mockups or fake HTML shells in place of the real app.
-- **No hype:** avoid "revolutionary", "complete", "effortless", "AI-powered", or "the only tool".
-- **Never promise "zero bugs" or "proves correctness":** Overwatch surfaces suspiciously similar `Code <-> Test` pairs via embeddings and pairs them with an optional LLM judge; it is a starting point, not a replacement for specifications or human review.
+- Say "code that only works for its own tests" first, "overfitted" second.
+- Say **reports** or **finds evidence**. ❌ "proves", "detects all", "zero bugs", "AI-powered", "revolutionary".
+- Show real findings and real screenshots. ❌ mock-ups.
+- ❌ Salsa, vectors, embeddings or formal methods in an introduction. They do not decide what is reported.
 
 ## Qualifications to preserve
 
-Keep each boundary next to the claim it qualifies:
+Keep each limit beside the claim it limits:
 
-- **AST extraction:** Osprey (`.osp` / `.ospml`) uses `osprey --ast-json` and Python (`.py`) uses `python3` stdlib `ast` directly; other languages use the polyglot JSON AST protocol when configured and fall back to Overwatch's built-in multi-language unit extractor. Never claim tree-sitter or native compiler ASTs are bundled for every supported language today.
-- **Verification scope:** Code-linked Lean 4.25.0 proofs (`ScoreMathProofs.lean`) cover the `Int64` clamping functions in `src/score_math.lean`; AST-extracted Z3 queries check real-arithmetic properties of the `Float` scoring functions in `src/score_math.lean`. Detection accuracy, AST extraction, and the surrounding `.ospml` engine are tested, not proved; arbitrary source functions in external languages report `kernelStatus = "unverified"`.
-- **Embeddings:** the default `local-hash-v1` provider runs offline with deterministic hashed multi-view vectors and zero external dependencies; semantic cross-paraphrase recall improves when users select an external embedding model (`ollama`, `openai-compat`, or `gemini`).
-- **LLM judge:** automatically associates with the configured embedding provider (`gemini`, `ollama`, or `openai-compat`) unless overridden; off by default (`--judge off`) so scans run offline without network calls until enabled (`--judge auto` or `--judge always`).
-- **Benchmark corpus:** `corpus/manifest.json` records git commit references and expected findings rather than copying whole repositories into the package.
+- **It misses most kinds of overfitting.** It sees decisions on texts, not magic numbers, a guess from a capital letter or a missing case. Quote the share of planted overfits it catches next to the false alarms.
+- **"No false alarms" is a measurement, not a promise.** Say on how many functions it was measured, and link the [known risk](../specs/tooling/Overwatch.md#what-it-does-not-find-overwatch-limits).
+- **The proofs cover how the evidence is weighed**, not that the evidence is right ([OVERWATCH-MATH](../specs/tooling/Overwatch.md#proofs-overwatch-math)).
+- **The judge's accuracy has not been measured**, and turning it on sends source code to the provider that is set.
+- **Similarity is no evidence.** It only chooses what a judge reads.
 
-Update a claim whenever its implementation or verification changes.
+Update a claim whenever its implementation or measurement changes.

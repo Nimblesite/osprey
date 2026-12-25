@@ -66,11 +66,11 @@ module Inputs
         kept : List<Units::Unit>
         end : int
 
-    keepOuter (s, u : Units::Unit) = match u.from >= s.end
+    keepOuter (s, u) = match u.from >= s.end
         true => Ends(kept = listAppend (s.kept, u), end = u.to)
         false => s
 
-    groupOf (from, to, order : List<Binders::Binder>) =
+    groupOf (from, to, order) =
         Group(from = from, to = to, names = foldList (order, Map (), \(m, b) => mapSet (m, b.name, listAppend (mapGet (m, b.name) ?: [], b))), order = order)
 
     // Binders and units both stand in the order of the file.
@@ -106,7 +106,7 @@ module Inputs
 
     learnGroup (ctx, g : Group) = foldList (g.order, ctx, \(c, b) => learnOne (c, b))
 
-    learnOne (ctx, b : Binders::Binder) =
+    learnOne (ctx, b) =
         values = match b.given
             true => givenValues (ctx, b)
             false => pick (rangeValues (ctx, b.from, b.to), Part(column = b.column, field = b.field))
@@ -184,7 +184,7 @@ module Inputs
         name = Source::sym (ctx.file, i)
         g = groupAt (ctx.groups, i, 0, listLength ctx.groups)
         here = mapGet (g.names, name) ?: []
-        declared = foldList (here, false, \(hit, b : Binders::Binder) => hit || b.at == i)
+        declared = foldList (here, false, \(hit, b) => hit || b.at == i)
         match declared
             true => []
             false => boundValues (ctx, here, name, i)
@@ -217,13 +217,13 @@ module Inputs
 
     // The last binder before `i` that still holds there. A comprehension uses
     // its name before the loop that binds it.
-    nearest (found : List<Binders::Binder>, i) =
+    nearest (found, i) =
         before = foldList (found, noBinder (), \(best, b) => later (best, b, b.at < i && i < b.until && (b.given || !(b.from <= i && i < b.to))))
         match before.at >= 0
             true => before
             false => foldList (found, noBinder (), \(best, b) => later (best, b, best.at < 0 && b.at > i && satSub (b.at, i) < 40))
 
-    later (best : Binders::Binder, b : Binders::Binder, holds) = match holds && b.at > best.at
+    later (best, b : Binders::Binder, holds) = match holds && b.at > best.at
         true => b
         false => best
 
@@ -257,7 +257,7 @@ module Inputs
 
     // The values in one part of the rows. When the part is not known, each
     // value keeps its column.
-    pick (values : List<Value>, part : Part) =
+    pick (values, part : Part) =
         fits = match isEmpty part.field
             true => filterList (values, \v => part.column >= 0 && v.column == part.column)
             false => filterList (values, \v => v.field == part.field)
@@ -312,7 +312,7 @@ module Inputs
 
     // What a parameter is given: by the attributes of a parametrized test, or
     // by the calls of a helper.
-    givenValues (ctx, p : Binders::Binder) =
+    givenValues (ctx, p) =
         rows = fold (range (p.from, p.to), [], \(acc, i) => addRows (ctx, acc, p, i))
         match isEmpty rows
             false => rows
@@ -323,7 +323,7 @@ module Inputs
         "(" => Flows::calledWord (f, p.to)
         _ => satSub (p.to, 1)
 
-    argument (ctx, at, p : Binders::Binder) =
+    argument (ctx, at, p) =
         items = match p.from <= at && at < p.until
             true => []
             false => handedOver (ctx, at, p)
@@ -340,7 +340,7 @@ module Inputs
 
     // The arguments of the call at `at`. `f a b` takes them one by one, any
     // other function in one pair of parentheses.
-    handedOver (ctx, at, p : Binders::Binder) =
+    handedOver (ctx, at, p) =
         f = ctx.file
         given = Flows::arguments (f, at)
         oneByOne = Flows::isApplied ctx.lang && (Source::sym (f, p.to) != "(" || listLength (Flows::arguments (f, headAt (f, p))) > 1)
@@ -353,7 +353,7 @@ module Inputs
     // Python's `@…("a, b", [rows])` names the parameters; `[…("x", 1)]` and
     // `#[…("x", 1)]` give one row by position. Kotlin writes a row in each text
     // of `@…("a, 1", "b, 2")`, and Swift a table after a name of the test.
-    addRows (ctx, acc, p : Binders::Binder, i) =
+    addRows (ctx, acc, p, i) =
         f = ctx.file
         isCall = Source::sym (f, i) == "(" && Source::isWord (f, satSub (i, 1))
         items = match isCall
@@ -364,7 +364,7 @@ module Inputs
             [only] => listConcat (acc, singleRow (ctx, only, p))
             [first, second, ..._] => listConcat (acc, severalArguments (ctx, items, first, second, p))
 
-    severalArguments (ctx, items, first, second, p : Binders::Binder) = match ctx.lang
+    severalArguments (ctx, items, first, second, p) = match ctx.lang
         "python" => namedRows (ctx, first, second, p.name)
         "kotlin" => foldList (items, [], \(found, item) => listConcat (found, singleRow (ctx, item, p)))
         "swift" => singleRow (ctx, second, p)
@@ -448,7 +448,7 @@ module Inputs
     // --- Helpers ---
 
     // Where each function of the file that is no test block is called.
-    callsOf (f : Source::File, lang, units : List<Units::Unit>) =
+    callsOf (f, lang, units) =
         helpers = foldList (units, Map (), \(m, u) => addHelper (m, u))
         fold (range (0, f.count), Map (), \(m, i) => addCall (m, f, lang, helpers, i))
 

@@ -58,7 +58,7 @@ module Sarif
     export renderGhaAnnotations (report : Types::ScanReport) =
         join (mapList (report.findings, annotation), "")
 
-    annotation (f : Types::Finding) =
+    annotation f =
         title = "Overwatch: ${f.code.symbol}"
         "::${levelOf f.severity} file=${property f.code.path},line=${f.code.startLine},endLine=${f.code.endLine},title=${property title}::${data "${Report::explain f}${testList f}"}\n"
 
@@ -93,7 +93,7 @@ module Sarif
             found => "\n| Severity | Function | Why | Tests |\n| --- | --- | --- | --- |\n${join (mapList (found, summaryRow), "\n")}\n"
         "${head}${body}${Report::unreadFiles report}"
 
-    summaryRow (f : Types::Finding) =
+    summaryRow f =
         "| **${Types::severityLabel f.severity}** | ${Report::place (f.code.path, f.code.startLine, f.code.symbol)} | ${Report::cell (Report::explain f)} | ${Report::testsOf (f, SHOWN_TESTS)} |"
 
     // --- SARIF ---
@@ -134,7 +134,7 @@ module Sarif
 
     message text = JsonObject [JsonMember "text" (JsonString text)]
 
-    result (f : Types::Finding) =
+    result f =
         JsonObject [
         JsonMember "ruleId" (JsonString (ruleId f.rule)),
         JsonMember "level" (JsonString (levelOf f.severity)),

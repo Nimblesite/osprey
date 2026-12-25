@@ -31,12 +31,6 @@ def verdict (texts handedOver elsewhere asked tags oddest : Int64)
   else if texts == 1 && tags <= 0 && asked <= 0 && oddest >= 2 && canned then 1
   else 0
 
-/-- Map a unit score `[0.0, 1.0]` to an integer permille gauge `[0, 1000]`. -/
-def scorePermille (x : Float) : Int64 :=
-  let clamped := clamp01 x
-  let scaled := (clamped * 1000.0 + 0.5).toInt64
-  if scaled < 0 then 0 else if scaled > 1000 then 1000 else scaled
-
 /-- Clamp UI sidebar width into `[270, 460]` logical points. -/
 def clampAsideWidth (w : Int64) : Int64 :=
   if w < 270 then 270 else if w > 460 then 460 else w

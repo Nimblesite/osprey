@@ -7,6 +7,7 @@ source_roots = [
   "../ui/src/model.ospml",
   "../ui/src/words.ospml",
   "../src/score_math.lean",
+  "../src/classify.ospml",
   "../ui/vendor/native",
   "../ui/vendor/graphics",
   "../../json/src"

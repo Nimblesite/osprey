@@ -41,7 +41,7 @@ module Judge
         done = foldList (filterList (pairs, \p => !mapContains (known, p.code.id)), reviewed, \(o, p) => readPair (o, p, cfg, ask))
         done(findings = listSortBy (done.findings, Evidence::compareFindings))
 
-    reviewOne (o, f : Types::Finding, tests, cfg, ask) = match f.neighbors
+    reviewOne (o, f, tests, cfg, ask) = match f.neighbors
         [] => add (o, f)
         [first, ..._] => match mapGet (tests, first.testId)
             Error _ => add (o, f)
@@ -56,7 +56,7 @@ module Judge
         Types::Legitimate _ => f(severity = Types::NeedsReviewSev, verdict = verdict)
         _ => f(verdict = verdict)
 
-    readPair (o, p : Similar::Pair, cfg, ask) =
+    readPair (o, p, cfg, ask) =
         r = answer (o, Question(code = p.code, test = p.test, texts = []), cfg, ask)
         match r.verdict
             Types::Overfitted _ => add (r.after, fromJudge (p, r.verdict))
@@ -70,7 +70,7 @@ module Judge
 
     // The verdict on `q`: a kept one, or a new one when there is budget left.
     // A call that fails gives none, and is not kept, so a later pass asks again.
-    answer (o : Outcome, q, cfg : Types::Config, ask) =
+    answer (o : Outcome, q, cfg, ask) =
         key = cacheKey (q, cfg)
         calls = o.calls
         spent = satAdd (calls.fresh, calls.failed)

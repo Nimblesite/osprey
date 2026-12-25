@@ -45,7 +45,7 @@ module Index
     nameKey (u : Types::CodeUnit) = "${u.path}::${u.symbol}"
 
     // A unit that only moved down its file is still the same.
-    sourceKey (u : Types::CodeUnit) = "${nameKey u}#${u.contentHash}"
+    sourceKey u = "${nameKey u}#${u.contentHash}"
 
     recordOf (u, same) = match mapGet (same, sourceKey u)
         Success r => Types::IndexRecord(unit = u, model = r.model, vector = r.vector)

@@ -125,7 +125,7 @@ module Mcp
         JsonMember key _ => key
 
     // The arguments that change a setting, under the name of that setting.
-    settingsIn (args, known : List<Argument>) =
+    settingsIn (args, known) =
         given = foldList (filterList (known, \a => !isEmpty a.setting), [], \(acc, a) => addSetting (acc, args, a))
         Config::settingsOf (JsonObject given)
 
@@ -143,7 +143,7 @@ module Mcp
         JsonMember "isError" (JsonBool isError)
         ]
 
-    run (sess : Session::Store, id, name, args, cfg) =
+    run (sess, id, name, args, cfg) =
         root = match name == "overwatch_inspect_symbol"
             true => sess.root
             false => Types::jStr (args, "path", sess.root)
@@ -157,7 +157,7 @@ module Mcp
         Error msg => failed (sess, id, msg)
         Success now => done (sess, id, JsonObject [JsonMember "root" (JsonString root), JsonMember "stats" (Report::statsToJson now.stats)])
 
-    scan (sess : Session::Store, id, root, args, cfg : Types::Config) =
+    scan (sess, id, root, args, cfg) =
         most = Types::jInt (args, "maxFindings", cfg.mcpMaxFindings)
         match Engine::runScan (root, cfg, Engine::Scope(rebuild = false, changed = "", only = Types::jStr (args, "only", "")))
             Error msg => failed (sess, id, msg)
@@ -166,7 +166,7 @@ module Mcp
                 whole = JsonObject [JsonMember "findingsFound" (JsonInt (listLength report.findings)), JsonMember "report" shown]
                 done (sess(report = jsonEncode shown ?: "{}"), id, whole)
 
-    inspect (sess : Session::Store, id, path, symbol, cfg) = match isEmpty symbol
+    inspect (sess, id, path, symbol, cfg) = match isEmpty symbol
         true => failed (sess, id, "`symbol` is missing")
         false => match Engine::inspect (sess.root, cfg, path, symbol)
             Error msg => failed (sess, id, msg)
@@ -186,7 +186,7 @@ module Mcp
     resource (uri, name) =
         JsonObject [JsonMember "uri" (JsonString uri), JsonMember "name" (JsonString name), JsonMember "mimeType" (JsonString JSON_TYPE)]
 
-    readResource (sess : Session::Store, id, uri) = match uri
+    readResource (sess, id, uri) = match uri
         "overwatch://report/latest" => answer (sess, id, contents (uri, sess.report))
         "overwatch://status" => match Engine::status (sess.root, sess.cfg)
             Error msg => refuse (sess, id, Rpc::INTERNAL_ERROR, msg)

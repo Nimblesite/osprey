@@ -45,7 +45,8 @@ type LayoutSignal =
     asideWidth : int
     sheetOpen : bool
 
-(** All signals. *)
+(** All signals, and in `applied` the settings to return to when a person
+    closes the sheet without a scan. *)
 type Store =
     workspace : WorkspaceSignal
     theme : ThemeSignal
@@ -55,6 +56,7 @@ type Store =
     selection : SelectionSignal
     layout : LayoutSignal
     settings : ModelSettings
+    applied : ModelSettings
     report : ReportData
     snippets : SnippetState
 
@@ -71,6 +73,7 @@ module Signals
         selection = SelectionSignal(selectedId = ""),
         layout = LayoutSignal(asideWidth = 310, sheetOpen = false),
         settings = Models::defaultSettings (),
+        applied = Models::defaultSettings (),
         report = Models::emptyReport (),
         snippets = Models::emptySnippets ())
 
@@ -134,9 +137,19 @@ module Signals
     export setLayout (store : Store, next : LayoutSignal) =
         store(layout = next)
 
-    export setSheet (store : Store, open : bool) =
+    export openSheet (store : Store) =
         lay = store.layout
-        store(layout = lay(sheetOpen = open))
+        store(layout = lay(sheetOpen = true), applied = store.settings)
+
+    (** Closes the settings with what they were before. *)
+    export cancelSheet (store : Store) =
+        lay = store.layout
+        store(layout = lay(sheetOpen = false), settings = store.applied)
+
+    (** Closes the settings with what a person chose. *)
+    export applySheet (store : Store) =
+        lay = store.layout
+        store(layout = lay(sheetOpen = false))
 
     export setAsideWidth (store : Store, pts : int) =
         lay = store.layout
@@ -193,14 +206,15 @@ module Signals
             read => current.report
         handle static Signal<SnippetState>
             read => current.snippets
-        diff = changed (before, current)
-        [
-        Keyed::region (frames, "root", diff, Views::root),
-        Keyed::region (frames, "header", diff, Views::header),
-        Keyed::region (frames, "telemetry", diff, Views::telemetry),
-        Keyed::region (frames, "notice", diff, Views::notice),
-        Keyed::region (frames, "body", diff, Views::body),
-        Keyed::region (frames, "queue", diff, Views::queue),
-        Keyed::region (frames, "detail", diff, Views::detail),
-        Keyed::region (frames, "modal", diff, Views::modal)
-        ]
+        regions (frames, changed (before, current))
+
+    regions (frames, diff) = [
+    Keyed::region (frames, "root", diff, Views::root),
+    Keyed::region (frames, "header", diff, Views::header),
+    Keyed::region (frames, "telemetry", diff, Views::telemetry),
+    Keyed::region (frames, "notice", diff, Views::notice),
+    Keyed::region (frames, "body", diff, Views::body),
+    Keyed::region (frames, "queue", diff, Views::queue),
+    Keyed::region (frames, "detail", diff, Views::detail),
+    Keyed::region (frames, "modal", diff, Views::modal)
+    ]

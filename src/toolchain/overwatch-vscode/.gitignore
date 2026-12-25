@@ -1,7 +1,6 @@
 node_modules/
 out/
 bin/
-assets/overwatch-ui.wasm
-assets/overwatch.css
+assets/
 media/icon.png
 *.vsix

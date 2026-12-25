@@ -30,11 +30,13 @@ module Server_tests
         test ("a message is as long as its header says", frames)
         test ("the editor is shown a finding as soon as the workspace is read", opened)
         test ("the editor's text counts until the file is closed", edited)
+        test ("the editor can ask for a check after every key", everyKey)
         test ("hover, lenses and fixes are about the function under the cursor", asked)
         test ("a command acts on the function it names or on none", commands)
         test ("the editor's settings are checked like all others", editorSettings)
         test ("an agent sees four tools, and only their arguments are taken", tools)
-        test ("an agent can index, scan, inspect and ask for the state", calls)
+        test ("an agent can index, scan and ask for the state", calls)
+        test ("an agent can look at one function and the tests beside it", inspections)
         test ("a message the server cannot use is answered with an error", refusals)
 
     // --- Bytes ---
@@ -145,7 +147,9 @@ module Server_tests
         s6 = notice (s5.session, OPEN, "{\"textDocument\":{\"uri\":\"${tests}\",\"text\":\"\"}}")
         expect (shown s6, "shop.py: null, test_shop.py: null")
         finish o
-        // With `on_change` every key counts.
+
+    // With `on_change` every key counts.
+    everyKey () =
         quick = start "{\"lsp.trigger\":\"on_change\"}"
         q0 = (notice (quick.turn.session, "initialized", "{}")).session
         q1 = notice (q0, "textDocument/didChange", "{\"textDocument\":{\"uri\":\"${quick.code}\"},\"contentChanges\":[{\"text\":${textIn Samples::SLUG_FIXED}}]}")
@@ -255,13 +259,18 @@ module Server_tests
         none = said (tool (sess, SCAN, "{\"maxFindings\":0}"))
         expect ("${Checks::at (none, FOUND)} ${Checks::count (none, "report.findings")}", "1 0")
         expect (Checks::at (said (tool (sess, SCAN, "{\"only\":\"lib/**\"}")), FOUND), "0")
+        Checks::has (said (tool (sess, SCAN, "{\"path\":\"${root}/nowhere\"}")), "cannot list ${root}/nowhere")
+        Fixtures::discard root
+
+    inspections () =
+        root = Fixtures::write (Samples::files ())
+        sess = Mcp::newSession (root, Types::defaultConfig ())
         slug = said (tool (sess, INSPECT, "{\"path\":\"src/shop.py\",\"symbol\":\"slug\"}"))
         expect ("${Checks::count (slug, "findings")} ${Checks::at (slug, "neighbors.0.testSymbol")} ${Checks::at (slug, "verdict.kind")}", "1 \"test_slug\" \"unjudged\"")
         total = said (tool (sess, INSPECT, "{\"symbol\":\"total\"}"))
         expect ("${Checks::count (total, "findings")} ${Checks::at (total, "neighbors.0.testSymbol")}", "0 \"test_total\"")
         expect (said (tool (sess, INSPECT, "{\"path\":\"src/shop.py\",\"symbol\":\"nope\"}")), "there is no function `nope` in `src/shop.py`")
         expect (said (tool (sess, INSPECT, "{}")), "`symbol` is missing")
-        Checks::has (said (tool (sess, SCAN, "{\"path\":\"${root}/nowhere\"}")), "cannot list ${root}/nowhere")
         Fixtures::discard root
 
     refusals () =

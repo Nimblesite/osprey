@@ -26,7 +26,7 @@ module Readings
         code = foldList (filterList (units, \u => Types::isCode u.kind), [], \(acc, u) => listConcat (acc, u.facts.names))
         foldList (units, [], \(acc, u) => listConcat (acc, inWords (u, code)))
 
-    inWords (u : Types::CodeUnit, code) =
+    inWords (u, code) =
         header = "${Types::kindLabel u.kind} ${u.path}:${u.startLine}-${u.endLine} ${u.symbol}"
         facts = match Types::isCode u.kind
             true => codeWords u

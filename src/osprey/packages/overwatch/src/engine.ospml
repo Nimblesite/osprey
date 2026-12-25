@@ -62,7 +62,7 @@ module Engine
             Error msg => Error(message = msg)
             Success done => judged (root, done, cfg, scope.only)
 
-    judged (root, done : Index::Advance, cfg, only) =
+    judged (root, done, cfg, only) =
         found = filterList (findings (done.store, cfg), \f => isEmpty only || Classify::matchGlob (f.code.path, only))
         match withPairs (done.store, cfg, only)
             Error msg => Error(message = msg)
@@ -85,7 +85,7 @@ module Engine
         store : Types::IndexStore
         pairs : List<Similar::Pair>
 
-    withPairs (store : Types::IndexStore, cfg, only) = match cfg.judgeMode == "always"
+    withPairs (store, cfg, only) = match cfg.judgeMode == "always"
         false => Success(value = Paired(store = store, pairs = []))
         true => match Embed::fill (store.records, cfg)
             Error msg => Error(message = msg)
@@ -115,7 +115,7 @@ module Engine
         Types::isCode u.kind && u.symbol == symbol && (isEmpty clean || u.path == clean || endsWith (u.path, "/${clean}"))
 
     // Only the tests and the function itself need vectors here.
-    inspected (root, cfg, done : Index::Advance, unit : Types::CodeUnit) =
+    inspected (root, cfg, done : Index::Advance, unit) =
         near = filterList (done.store.records, \r => r.unit.id == unit.id || Types::isTest r.unit.kind)
         match Embed::fill (near, cfg)
             Error msg => Error(message = msg)
@@ -136,7 +136,7 @@ module Engine
             [] => []
             [code, ..._] => Similar::nearest (space, code, 0.0, cfg.topK)
 
-    withRecords (store : Types::IndexStore, filled : List<Types::IndexRecord>) =
+    withRecords (store : Types::IndexStore, filled) =
         byId = foldList (filled, Map (), \(m, r) => mapSet (m, r.unit.id, r))
         store(records = mapList (store.records, \r => mapGet (byId, r.unit.id) ?: r))
 
@@ -144,7 +144,7 @@ module Engine
         mapList (listTake (hits, 1), \h => Similar::Pair(code = unit, test = h.test, similarity = h.similarity))
 
     // The tests of a finding first, then the ones that read most like it.
-    beside (found : List<Types::Finding>, hits : List<Similar::Hit>, cfg : Types::Config) =
+    beside (found : List<Types::Finding>, hits, cfg : Types::Config) =
         shown = foldList (found, [], \(acc, f) => listConcat (acc, f.neighbors))
         ids = mapList (shown, \n => n.testId)
         others = filterList (hits, \h => !listContains (ids, h.test.id))

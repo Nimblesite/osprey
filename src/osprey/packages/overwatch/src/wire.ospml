@@ -24,19 +24,19 @@ module Wire
             false => done
         join (listAppend (closed.parts, closed.cur), "")
 
-    stepByte (acc : Utf8Acc, b : int) = match acc.need > 0
+    stepByte (acc, b) = match acc.need > 0
         true => match b >= 128 && b <= 191
             true => continueSequence (acc, b)
             false => startSequence (emit (acc, REPLACEMENT), b)
         false => startSequence (acc, b)
 
-    continueSequence (acc : Utf8Acc, b : int) =
+    continueSequence (acc, b) =
         point = satAdd (satMul (acc.point, 64), satSub (b, 128))
         match acc.need == 1
             true => emit (acc, point)
             false => Utf8Acc(parts = acc.parts, cur = acc.cur, point = point, need = satSub (acc.need, 1))
 
-    startSequence (acc : Utf8Acc, b : int) = match b < 128
+    startSequence (acc, b) = match b < 128
         true => emit (acc, b)
         false => match b >= 194 && b <= 223
             true => Utf8Acc(parts = acc.parts, cur = acc.cur, point = satSub (b, 192), need = 1)
@@ -47,7 +47,7 @@ module Wire
                     false => emit (acc, REPLACEMENT)
 
     // Text is gathered in chunks so a large document costs time in proportion to its size.
-    emit (acc : Utf8Acc, point : int) =
+    emit (acc : Utf8Acc, point) =
         fallback = fromCodePoint REPLACEMENT ?: "?"
         ch = fromCodePoint point ?: fallback
         match CHUNK <= byteLength acc.cur
@@ -90,7 +90,7 @@ module Wire
         done = foldList (utf8Bytes text, PercentAcc(out = [], pending = []), stepPercent)
         utf8Decode (listConcat (done.out, done.pending))
 
-    stepPercent (acc : PercentAcc, b : int) = match acc.pending
+    stepPercent (acc : PercentAcc, b) = match acc.pending
         [] => match b == 37
             true => PercentAcc(out = acc.out, pending = [b])
             false => PercentAcc(out = listAppend (acc.out, b), pending = [])
@@ -102,7 +102,7 @@ module Wire
             false => restart (PercentAcc(out = listConcat (acc.out, acc.pending), pending = []), b)
         _ => PercentAcc(out = listConcat (acc.out, acc.pending), pending = [])
 
-    restart (acc : PercentAcc, b : int) = stepPercent (acc, b)
+    restart (acc : PercentAcc, b) = stepPercent (acc, b)
 
     (** The file system path a `file://` URI names (percent-decoded), or `uri` itself when it
         is not a `file://` URI. `file:///c%3A/x` names `c:/x`. *)

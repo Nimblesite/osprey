@@ -141,7 +141,7 @@ module Tables
         true => listAppend (acc, Item(from = from, to = to))
         false => acc
 
-    addRow (acc, f, r, item : Item) =
+    addRow (acc, f, r, item) =
         sep = pairMark (f, item.from, item.to)
         group = rowGroup (f, item.from, item.to)
         match sep > 0

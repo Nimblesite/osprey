@@ -303,43 +303,44 @@ module Views
 
     (** The settings that a scan is started with. *)
     export modal () =
-        w = Signals::workspace ()
         s = Signals::settings ()
-        judge = [
-        Ui::styled ("The judge is a language model that reads a function beside its test. It gets the source of both.", ui::Caption, ui::Secondary),
-        picker (w, "Judge", [
-        Ui::choice ("", "As in .overwatch.toml, or off"),
-        Ui::choice ("off", "Off"),
-        Ui::choice ("auto", "Read what the rules report"),
-        Ui::choice ("always", "Also read functions beside the tests most like them")
-        ], s.judgeMode, "judge.mode"),
-        picker (w, "Judge provider", providers (), s.judgeProvider, "judge.provider"),
-        setting ("Judge model", s.judgeModel, "The provider's default", "judge.model"),
-        setting ("Judge address", s.judgeUrl, "The provider's own", "judge.url"),
-        setting ("Variable that holds the API key", s.apiKeyEnv, "OPENAI_API_KEY or GEMINI_API_KEY", "embedding.api_key_env")
-        ]
         // Embeddings only choose the pairs for a judge that reads more than the
         // rules report.
         embedding = match s.judgeMode == "always"
+            true => embeddingFields s
             false => []
-            true => [
-            picker (w, "Embedding provider", listPrepend (providers ()) (Ui::choice ("local", "Offline, on this machine")), s.provider, "embedding.provider"),
-            setting ("Embedding model", s.model, "The provider's default", "embedding.model"),
-            setting ("Embedding address", s.embeddingUrl, "The provider's own", "embedding.url")
-            ]
-        buttons = [Ui::framed (plain(frameTop = 6), Ui::row [
-        ui::Spacer,
-        Ui::button ("Cancel", "", CloseSettingsSheet),
-        Ui::action ("Scan", "check", ui::Prominent, true, ApplySettings)
-        ])]
-        Ui::framed (plain(frameName = "ow-model-sheet", frameFill = "surface", frameLine = "outline", frameWidth = 500, frameTop = 18, frameRight = 22, frameBottom = 18, frameLeft = 22, frameGap = 10), Ui::column (listConcat judge (listConcat embedding buttons)))
+        fields = listConcat (judgeFields s) (listConcat embedding (sheetButtons ()))
+        Ui::framed (plain(frameName = "ow-model-sheet", frameFill = "surface", frameLine = "outline", frameWidth = 500, frameTop = 18, frameRight = 22, frameBottom = 18, frameLeft = 22, frameGap = 10), Ui::column fields)
 
-    // The VS Code host shows a picker without its label.
-    picker (w : WorkspaceSignal, label, choices, value, name) =
-        choose = Ui::picker (label, choices, value, EditSetting(settingName = name))
-        match w.platform == "vscode"
-            true => Ui::column [Ui::styled (toUpperCase label, ui::Eyebrow, ui::Secondary), choose]
-            false => choose
+    judgeFields s = [
+    Ui::styled ("The judge is a language model that reads a function beside its test. It gets the source of both.", ui::Caption, ui::Secondary),
+    picker ("Judge", judgeModes (), s.judgeMode, "judge.mode"),
+    picker ("Judge provider", providers (), s.judgeProvider, "judge.provider"),
+    setting ("Judge model", s.judgeModel, "The provider's default", "judge.model"),
+    setting ("Judge address", s.judgeUrl, "The provider's own", "judge.url"),
+    setting ("Variable that holds the API key", s.apiKeyEnv, "OPENAI_API_KEY or GEMINI_API_KEY", "embedding.api_key_env")
+    ]
+
+    judgeModes () = [
+    Ui::choice ("", "As in .overwatch.toml, or off"),
+    Ui::choice ("off", "Off"),
+    Ui::choice ("auto", "Read what the rules report"),
+    Ui::choice ("always", "Also read functions beside the tests most like them")
+    ]
+
+    embeddingFields s = [
+    picker ("Embedding provider", listPrepend (providers ()) (Ui::choice ("local", "Offline, on this machine")), s.provider, "embedding.provider"),
+    setting ("Embedding model", s.model, "The provider's default", "embedding.model"),
+    setting ("Embedding address", s.embeddingUrl, "The provider's own", "embedding.url")
+    ]
+
+    sheetButtons () = [Ui::framed (plain(frameTop = 6), Ui::row [
+    ui::Spacer,
+    Ui::button ("Cancel", "", CloseSettingsSheet),
+    Ui::action ("Scan", "check", ui::Prominent, true, ApplySettings)
+    ])]
+
+    picker (label, choices, value, name) = Ui::picker (label, choices, value, EditSetting(settingName = name))
 
     setting (label, value, hint, name) = Ui::field (label, value, hint, EditSetting(settingName = name))
 

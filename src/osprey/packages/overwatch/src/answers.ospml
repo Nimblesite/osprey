@@ -88,7 +88,7 @@ module Answers
             true => Tables::literalIn (f, at, end)
             false => -1
 
-    addAt (acc, scope, u : Units::Unit, params, i) = match listContains (RESULT_MARKS, Source::sym (scope.file, i))
+    addAt (acc, scope, u, params, i) = match listContains (RESULT_MARKS, Source::sym (scope.file, i))
         false => acc
         true =>
             f = scope.file
@@ -103,12 +103,12 @@ module Answers
         false => commaOr (f, Source::past (f, i), end)
 
     // An answer read from a table of the file is not made here.
-    isMade (scope : Guards::Scope, u, params, at, end) =
+    isMade (scope, u, params, at, end) =
         !mapContains (scope.shared, Source::sym (scope.file, at)) && mentions (scope, u, params, at, end)
 
     // True when a parameter or a name bound in the function is used in tokens
     // `i`–`end`, outside a nested block.
-    mentions (scope : Guards::Scope, u, params, i, end) = match i >= end || Source::sym (scope.file, i) == "{"
+    mentions (scope, u, params, i, end) = match i >= end || Source::sym (scope.file, i) == "{"
         true => false
         false => match Source::isWord (scope.file, i) && isOwn (scope, u, params, Source::sym (scope.file, i))
             true => true

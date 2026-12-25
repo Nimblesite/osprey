@@ -34,7 +34,7 @@ module Similar
         kept = filterList (found, \h => h.similarity >= least && Types::isTest h.test.kind)
         listTake (listSortBy (kept, compareHits), count)
 
-    candidates (search : FastIndex::SearchIndex, code : FastIndex::PreparedCode, least) =
+    candidates (search, code : FastIndex::PreparedCode, least) =
         all = match search.useSparse
             true => FastIndex::cauchyCandidates (search, code.pcSparse, least)
             false => toList (range (0, listLength search.testArr))
@@ -61,7 +61,7 @@ module Similar
 
     lineCount (u : Types::CodeUnit) = satAdd (satSub (u.endLine, u.startLine), 1)
 
-    addPair (acc, space, code : FastIndex::PreparedCode, least) = match nearest (space, code, least, 1)
+    addPair (acc, space, code, least) = match nearest (space, code, least, 1)
         [] => acc
         [hit, ..._] => listAppend (acc, Pair(code = code.pcRec.unit, test = hit.test, similarity = hit.similarity))
 

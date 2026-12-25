@@ -3,6 +3,7 @@
 
 namespace overwatch_ext
 
+import overwatch::Classify
 import overwatch_ui::Models
 import overwatch_ui::Words
 import ui::Lists
@@ -33,6 +34,15 @@ module Controller
     JsonMember "judge.provider" (JsonString provider),
     JsonMember "judge.model" (JsonString "")
     ]
+
+    // Which findings the tree can list.
+    filters () = [
+    listing ("All findings", "all"),
+    listing (Words::severity "Suspect", "suspect"),
+    listing (Words::severity "NeedsReview", "review")
+    ]
+
+    listing (label, key) = JsonObject [JsonMember "label" (JsonString label), JsonMember "filter" (JsonString key)]
 
     // --- The state as JSON ---
 
@@ -66,39 +76,48 @@ module Controller
     export encodeState (store : ExtStore) =
         ExtSignals::withSignals (store, \() => jsonEncode (stateJson store) ?: "{}")
 
-    stateJson (store : ExtStore) =
-        root = store.workspace.workspaceRoot
-        rep = store.report.report
+    stateJson (store : ExtStore) = JsonObject (listConcat (scanState store) (listConcat (findingState store) (shownState store)))
+
+    // The folder, the program and where the scan stands.
+    scanState (store : ExtStore) =
         lc = store.lifecycle
+        root = store.workspace.workspaceRoot
         bin = ExtSignals::effectiveBinary (store.workspace, store.settings)
-        targets = mapList (rep.findings, \f => targetJson (root, rep.judgeMode, f))
-        chosen = match Models::selectedFinding (ExtSignals::filteredFindings (), store.selection.selectedId)
-            Success f => JsonString f.id
-            Error _ => JsonNull
-        JsonObject [
+        [
         JsonMember "workspaceRoot" (JsonString root),
         JsonMember "binaryPath" (JsonString bin),
+        JsonMember "scanArgs" (texts (Models::scanArgs (root, store.settings.scan, lc.changedFile))),
         JsonMember "phase" (JsonString lc.phase),
         JsonMember "errorMessage" (JsonString lc.errorMessage),
         JsonMember "activeTicket" (JsonInt lc.activeTicket),
         JsonMember "revision" (JsonInt lc.revision),
-        JsonMember "pendingWatchFile" (JsonString store.watch.pendingWatchFile),
-        JsonMember "findingsCount" (JsonInt (listLength (ExtSignals::filteredFindings ()))),
-        JsonMember "selectedFindingId" chosen,
-        JsonMember "findingTargets" (JsonArray targets),
-        JsonMember "revisions" (revisions store),
-        JsonMember "settings" (settingsJson store.settings),
-        JsonMember "statusBar" (ExtSignals::statusBarJson ()),
-        JsonMember "findingsTree" (ExtSignals::findingsTreeJson ()),
-        JsonMember "engineTree" (ExtSignals::engineTreeJson ()),
-        JsonMember "lsp" (ExtSignals::lspConfigJson ()),
-        JsonMember "judges" (JsonArray (judges ())),
-        JsonMember "scanArgs" (texts (Models::scanArgs (root, store.settings.scan, lc.changedFile))),
-        JsonMember "mcpServer" (JsonObject [
-        JsonMember "command" (JsonString bin),
-        JsonMember "args" (texts ["mcp", root])
-        ])
+        JsonMember "waiting" (JsonInt (listLength store.waiting.waitingPaths)),
+        JsonMember "mcpServer" (JsonObject [JsonMember "command" (JsonString bin), JsonMember "args" (texts ["mcp", root])])
         ]
+
+    // What the commands about a finding work on.
+    findingState (store : ExtStore) =
+        root = store.workspace.workspaceRoot
+        rep = store.report.report
+        chosen = match Models::selectedFinding (ExtSignals::filteredFindings (), store.selection.selectedId)
+            Success f => JsonString f.id
+            Error _ => JsonNull
+        [
+        JsonMember "selectedFindingId" chosen,
+        JsonMember "findingTargets" (JsonArray (mapList (rep.findings, \f => targetJson (root, rep.judgeMode, f))))
+        ]
+
+    // What the editor shows, and what a person can choose from.
+    shownState (store : ExtStore) = [
+    JsonMember "revisions" (revisions store),
+    JsonMember "settings" (settingsJson store.settings),
+    JsonMember "statusBar" (ExtSignals::statusBarJson ()),
+    JsonMember "findingsTree" (ExtSignals::findingsTreeJson ()),
+    JsonMember "engineTree" (ExtSignals::engineTreeJson ()),
+    JsonMember "lsp" (ExtSignals::lspConfigJson ()),
+    JsonMember "judges" (JsonArray (judges ())),
+    JsonMember "filters" (JsonArray (filters ()))
+    ]
 
     texts items = JsonArray (mapList (items, \x => JsonString x))
 
@@ -115,23 +134,19 @@ module Controller
         lspEnabled = jsonBool (Models::field (doc, "lsp.enabled")) ?: cur.lspEnabled,
         scan = foldList (Models::named cur.scan, cur.scan, \(s, n) => Models::with (s, n.name, jsonText (Models::field (doc, n.name)) ?: n.value)))
 
-    pathIn (doc, key) = ExtSignals::normalizeRel (Models::str (doc, key))
-
     (** Handles the event `name` with its JSON `detail`. *)
     export dispatchEvent (store : ExtStore, name, detail) =
         doc = jsonDecode detail ?: JsonNull
         next = match name
             "ext:settings" => store(settings = withSettings (store.settings, doc))
             "ext:workspace" => inFolder (store, Models::str (doc, "workspaceRoot"))
-            "ext:beginScan" => begun (store, pathIn (doc, "changedFile"))
-            "ext:commitReport" => committed (store, ticketOf (store, doc), pathIn (doc, "clearedFile"))
+            "ext:beginScan" => begun (store, jsonBool (Models::field (doc, "all")) ?: false)
+            "ext:commitReport" => committed (store, ticketOf (store, doc))
             "ext:failScan" => failed (store, ticketOf (store, doc), Models::str (doc, "message"))
             "ext:filter" => store(filter = ExtFilterSig(filter = Models::str (doc, "filter")))
             "ext:select" => store(selection = ExtSelectionSig(selectedId = Models::str (doc, "id")))
-            "ext:markDirty" => dirtied (store, pathIn (doc, "path"))
             "ext:lspStatus" => store(lsp = ExtLspSig(lspStatus = Models::str (doc, "status")))
-            "ext:queueWatch" => store(watch = ExtWatchSig(pendingWatchFile = pathIn (doc, "path")))
-            "ext:consumeWatch" => store(watch = ExtWatchSig(pendingWatchFile = ""))
+            "ext:filesChanged" => foldList (Models::items (doc, "files"), store, arrived)
             _ => store
         emit (store, next)
 
@@ -152,9 +167,19 @@ module Controller
             lifecycle = lc(activeTicket = satAdd store.lifecycle.activeTicket 1, revision = satAdd store.lifecycle.revision 1),
             frames = store.frames)
 
-    begun (store : ExtStore, changedFile) =
+    // A scan reads one file again when that is all that changed since a scan
+    // that ended well. Else, and with `all`, it looks at the whole folder.
+    begun (store : ExtStore, all) =
         lc = store.lifecycle
-        store(lifecycle = lc(phase = "scanning", changedFile = changedFile, errorMessage = "", activeTicket = satAdd lc.activeTicket 1))
+        file = match store.waiting.waitingPaths
+            [only] => only
+            _ => ""
+        changed = match all || lc.phase != "ready" || isEmpty (Classify::detectLanguage file)
+            true => ""
+            false => file
+        store(
+        lifecycle = lc(phase = "scanning", changedFile = changed, errorMessage = "", activeTicket = satAdd lc.activeTicket 1),
+        waiting = ExtWaitingSig(waitingPaths = []))
 
     failed (store : ExtStore, ticket : int, message) =
         lc = store.lifecycle
@@ -162,14 +187,19 @@ module Controller
             true => store
             false => store(lifecycle = lc(phase = "error", errorMessage = message))
 
-    dirtied (store : ExtStore, path) =
-        known = store.dirty.dirtyPaths
-        match isEmpty path || listContains (known, path)
-            true => store
-            false => store(dirty = ExtDirtySig(dirtyPaths = listAppend known path))
+    // Something changed on disk. It is a folder, or was one, when `folder` says
+    // so. Only what a scan reads asks for another scan.
+    arrived (store : ExtStore, file) =
+        path = Classify::cleanPath (Models::str (file, "path"))
+        paths = store.waiting.waitingPaths
+        read = match jsonBool (Models::field (file, "folder")) ?: false
+            true => !Classify::isIgnoredDir (path, [])
+            false => path == ".overwatch.toml" || (!isEmpty (Classify::detectLanguage path) && !Classify::isIgnoredPath (path, []))
+        match read && listLength paths < 2 && !listContains (paths, path)
+            false => store
+            true => store(waiting = ExtWaitingSig(waitingPaths = listAppend paths path))
 
-    // A scan of one file says nothing new about other files that changed.
-    committed (store : ExtStore, ticket : int, cleared) =
+    committed (store : ExtStore, ticket : int) =
         lc = store.lifecycle
         match ticket < lc.activeTicket
             true => store
@@ -177,7 +207,6 @@ module Controller
                 Error msg => failed (store, ticket, msg)
                 Success rep => store(
                 report = ExtReportSig(hasReport = true, report = rep),
-                dirty = ExtDirtySig(dirtyPaths = filterList (store.dirty.dirtyPaths, \p => !isEmpty cleared && p != cleared)),
                 selection = ExtSelectionSig(selectedId = Models::keptSelection (rep.findings, store.selection.selectedId)),
                 lifecycle = lc(phase = "ready", changedFile = "", errorMessage = "", activeTicket = ticket, revision = satAdd lc.revision 1))
 
