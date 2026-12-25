@@ -36,6 +36,7 @@ def forceVal (v : Val) (k : Val → β) : β :=
   | .int x => k (.int x)
   | .ptr b off => forceNat b fun b => forceNat off fun off => k (.ptr b off)
   | .pair x ovf => forceBool ovf fun ovf => k (.pair x ovf)
+  | .poison => k .poison
 
 def forceCells : List (Nat × Val) → (List (Nat × Val) → β) → β
   | [], k => k []
@@ -89,13 +90,7 @@ def forceMem : Mem → (Mem → β) → β
 def forceAction (action : Action) (k : Action → β) : β :=
   match action with
   | .alloc owner => forceNat owner fun owner => k (.alloc owner)
-  | .borrow borrower lender =>
-    forceNat borrower fun borrower => forceNat lender fun lender => k (.borrow borrower lender)
   | .read slot => forceNat slot fun slot => k (.read slot)
-  | .endBorrow borrower => forceNat borrower fun borrower => k (.endBorrow borrower)
-  | .move source destination =>
-    forceNat source fun source => forceNat destination fun destination =>
-      k (.move source destination)
   | .free owner => forceNat owner fun owner => k (.free owner)
 
 def forceLog : Log → (Log → β) → β
@@ -139,10 +134,17 @@ theorem forceBool_eq (b : Bool) (k : Bool → β) : forceBool b k = k b := by
   cases b <;> rfl
 
 theorem forceInt_eq (x : Int) (k : Int → β) : forceInt x k = k x := by
-  cases x <;> simp [forceInt, forceNat_eq]
+  cases x with
+  | ofNat n => exact forceNat_eq n fun n => k (.ofNat n)
+  | negSucc n => exact forceNat_eq n fun n => k (.negSucc n)
 
 theorem forceVal_eq (v : Val) (k : Val → β) : forceVal v k = k v := by
-  cases v <;> simp [forceVal, forceNat_eq, forceBool_eq]
+  cases v with
+  | int x => rfl
+  | ptr b off =>
+    exact (forceNat_eq b fun b => forceNat off fun off => k (.ptr b off)).trans (forceNat_eq off fun off => k (.ptr b off))
+  | pair x ovf => exact forceBool_eq ovf fun ovf => k (.pair x ovf)
+  | poison => rfl
 
 theorem forceCells_eq (cells : List (Nat × Val)) :
     ∀ k : List (Nat × Val) → β, forceCells cells k = k cells := by
@@ -153,12 +155,14 @@ theorem forceCells_eq (cells : List (Nat × Val)) :
 theorem forcePrefix_eq (count : Nat) :
     ∀ (cells : List (Nat × Val)) (k : List (Nat × Val) → β), forcePrefix count cells k = k cells := by
   induction count with
-  | zero => intro cells k; simp [forcePrefix]
+  | zero => intro cells k; rfl
   | succ n ih =>
     intro cells k
-    cases cells with
-    | nil => simp [forcePrefix]
-    | cons head rest => cases head; simp [forcePrefix, forceVal_eq, ih]
+    match cells with
+    | [] => rfl
+    | (key, v) :: rest =>
+      exact (forceVal_eq v fun v => forcePrefix n rest fun rest => k ((key, v) :: rest)).trans
+        (ih rest fun rest => k ((key, v) :: rest))
 
 theorem forceObj_eq (obj : Obj) (k : Obj → β) : forceObj obj k = k obj := by
   cases obj <;> simp [forceObj, forceBool_eq, forceNat_eq]

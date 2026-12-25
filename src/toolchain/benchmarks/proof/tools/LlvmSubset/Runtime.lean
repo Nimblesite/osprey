@@ -127,7 +127,7 @@ def freeEach (free : Val → M Unit) : List Val → M Unit
 def freeVal : Nat → Val → M Unit
   | 0, _ => fault .fuel
   | _ + 1, .int _ => pure ()
-  | _ + 1, .pair _ _ => fault .badPointer
+  | _ + 1, .pair _ _ | _ + 1, .poison => fault .badPointer
   | fuel + 1, .ptr b off =>
     if !(Nat.beq off 0) then fault .freeInside else do
       let blk ← liveBlk .doubleFree b
@@ -145,7 +145,7 @@ def freeVal : Nat → Val → M Unit
     Null, foreign, or immortal singleton values are safe no-ops. -/
 def retainVal : Val → M Unit
   | .int _ => pure ()
-  | .pair _ _ => fault .badPointer
+  | .pair _ _ | .poison => fault .badPointer
   | .ptr b off =>
     if !(Nat.beq off 0) then fault .freeInside else do
       let blk ← liveBlk .useAfterFree b
@@ -158,7 +158,7 @@ def retainVal : Val → M Unit
 def releaseVal : Nat → Val → M Unit
   | 0, _ => fault .fuel
   | _ + 1, .int _ => pure ()
-  | _ + 1, .pair _ _ => fault .badPointer
+  | _ + 1, .pair _ _ | _ + 1, .poison => fault .badPointer
   | fuel + 1, .ptr b off =>
     if !(Nat.beq off 0) then fault .freeInside else do
       let blk ← liveBlk .doubleFree b
@@ -285,7 +285,7 @@ def storeAtList (b off sz : Nat) (v : Val) (blk : Blk) (elems : List Val) : M Un
   else fault .outOfBounds
 
 def storeAt (ty : Ty) (v : Val) : Val → M Unit
-  | .int _ | .pair _ _ => fault .badPointer
+  | .int _ | .pair _ _ | .poison => fault .badPointer
   | .ptr b off => do
     let blk ← liveBlk .useAfterFree b
     match blk.obj with

@@ -293,9 +293,12 @@ _test_compiler_proofs: $(PROOF_BATCH_TARGETS)
 # verification of emitted ownership, Perceus ARC runtime, ARC codegen, checked
 # arithmetic safety, and fiber lifetime code (requires mlir-translate & mlir-opt).
 # One target per gate, so CI splits them over jobs: make _test_gate_arc-ir-lean.
-IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean host-rules-ir-lean process-rules-ir-lean list-trie-rules-ir-lean list-flat-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean tco-inline-ir-lean loop-records-ir-lean list-fusion-ir-lean short-circuit-ir-lean
+IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean host-rules-ir-lean process-rules-ir-lean list-trie-rules-ir-lean list-flat-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean tco-inline-ir-lean loop-records-ir-lean list-fusion-ir-lean short-circuit-ir-lean llvm-table
 .PHONY: $(IR_LEAN_GATES:%=_test_gate_%)
 _test_ir_lean_proofs: $(IR_LEAN_GATES:%=_test_gate_%)
+# The rules every one of those proofs runs on, beside LLVM's own answers [IR-LEAN-DIFFERENTIAL].
+_test_gate_llvm-table: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/llvm-table.sh
 _test_gate_ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/ir-lean.sh "$(abspath $(BIN))"
 _test_gate_arc-ir-lean: $(PROOF_BATCH_TARGETS)

@@ -8,8 +8,12 @@ IR to Lean ([IR-LEAN-TRANSLATE]): turns MLIR's LLVM dialect, as `mlir-translate 
 | `Emit::coverage(source, wanted, allow_declared)` | One `IR-LEAN-COVERAGE` row per defined function: instruction count, whether it is translated, its Lean names ([PROOF-COVERAGE-IR]) |
 | `Ops::instr`, `Ops::term`, `Ops::is_term`, `Ops::EXTERNS` | One operation or terminator as an `Instr` or `Term`, and the runtime entry points `LlvmSubset.Ext` models |
 | `Types::ty`, `Types::reg`, `Types::regs`, `Types::block`, `Types::collect` | Types, value and block numbers as Lean terms |
+| `Types::stored`, `Types::at` | The type of a word in memory, which must fill whole bytes, and the type at one position of an operation |
+| `Promises::wrapping`, `Promises::inbounds`, `Promises::disjoint`, `Promises::marker` | What the compiler promises about an operation: no wrap, an address that stays inside, words that share no bit, one sign, a range ([IR-LEAN-POISON]) |
+| `Promises::broken` | The first promise of an operation that the subset has no meaning for, as an `Error` |
+| `Floats::whole_bits`, `Floats::is_f64_type`, `Floats::constant_bits` | An `f64` constant as its exact bit pattern |
 
-Every result is a `Result`. A function using an operation or type outside the subset becomes the empty function `⟨[]⟩`, with the refusal and the line beside it, never a guess.
+Every result is a `Result`. A function using an operation, a type or a promise outside the subset becomes the empty function `⟨[]⟩`, with the refusal and the line beside it, never a guess.
 
 ```python
 from ir_lean import Emit

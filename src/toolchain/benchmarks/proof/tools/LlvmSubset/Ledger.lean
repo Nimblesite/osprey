@@ -61,12 +61,17 @@ theorem execCall_preserves (callFn : CallFn) (called : ∀ index args, Preserves
   have indirect := callAt_preserves callFn called
   unfold execCall; preserve
 
+theorem stayInside_preserves (p q : Val) : Preserves (stayInside p q) := by
+  have snapshot := currentMem_preserves
+  cases p <;> cases q <;> (unfold stayInside; preserve)
+
 theorem execInstr_preserves (callFn : CallFn) (called : ∀ index args, Preserves (callFn index args))
     (fuel : Nat) (env : Env) (instr : Instr) : Preserves (execInstr callFn fuel env instr) := by
   have loaded := loadAt_preserves
   have stored := storeAt_preserves
   have atomic := rmwAt_preserves
   have calls := execCall_preserves callFn called fuel
+  have inside := stayInside_preserves
   unfold execInstr; simp only [forceNat_eq]; preserve
 
 theorem execBody_preserves (callFn : CallFn) (called : ∀ index args, Preserves (callFn index args))

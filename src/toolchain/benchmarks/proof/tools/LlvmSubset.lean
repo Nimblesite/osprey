@@ -6,7 +6,9 @@ import LlvmSubset.Runtime
 import LlvmSubset.OwnedInsert
 import LlvmSubset.ListCursor
 import LlvmSubset.StringRuntime
+import LlvmSubset.Compute
 import LlvmSubset.Exec
+import LlvmSubset.Leaf
 import LlvmSubset.RuntimeLedger
 import LlvmSubset.Ledger
 import LlvmSubset.Soundness

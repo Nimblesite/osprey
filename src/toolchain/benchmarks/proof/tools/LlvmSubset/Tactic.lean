@@ -9,6 +9,6 @@ open Lean Elab Tactic Meta
 elab "kernel_rfl" : tactic => do
   let goal ← getMainGoal
   let type ← instantiateMVars (← goal.getType)
-  let some (α, lhs, _) := type.eq? | throwError "kernel_rfl: the goal is not an equality"
+  let some (α, lhs, _) := type.consumeMData.eq? | throwError "kernel_rfl: the goal is not an equality"
   let level ← getLevel α
   goal.assign (mkApp2 (mkConst ``Eq.refl [level]) α lhs)

@@ -14,7 +14,7 @@ def lookupRodataBytes (addr : Int) : List (Int × List Nat) → Option (List Nat
     global address. Returns `none` for C `NULL` (`0`); faults on freed or
     non-string pointers. -/
 def readStrBytes : Val → M (Option (List Nat))
-  | .pair _ _ => fault .badPointer
+  | .pair _ _ | .poison => fault .badPointer
   | .int addr =>
     if intEq addr 0 then pure none
     else do
@@ -264,7 +264,7 @@ def callExt (fuel : Nat) (name : Ext) (args : List Val) : M Val :=
 
 theorem readStrBytes_preserves (v : Val) : Preserves (readStrBytes v) := by
   cases v with
-  | pair _ _ => exact Preserves.fault _
+  | pair _ _ | poison => exact Preserves.fault _
   | int addr =>
     dsimp only [readStrBytes]; split
     · exact Preserves.pure _
@@ -335,7 +335,7 @@ theorem strConcatPartsCall_preserves (count : Int) (parts : Val) :
           apply Preserves.bind (allocBlk_preserves _ _ _ _ _); intro _; exact Preserves.pure _
         · exact Preserves.fault _
       | succ _ => exact Preserves.fault _
-    | pair _ _ => exact Preserves.fault _
+    | pair _ _ | poison => exact Preserves.fault _
 
 theorem sprintfI64Call_preserves (buf fmt : Val) (n : Int) :
     Preserves (sprintfI64Call buf fmt n) := by

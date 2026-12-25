@@ -9,6 +9,7 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 out="$root/target/proof/ir-lean"
 tools="$root/src/toolchain/benchmarks/proof/tools"
 source "$root/scripts/proof/replay.sh"
+source "$root/scripts/proof/ir-import.sh"
 program="$root/src/osprey/tests/regressions/ownership/single_owner.test.osp"
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/mutations"
@@ -23,7 +24,7 @@ translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
   clang -Wno-override-module -c -x ir "$ir" -o /dev/null
-  "$mlir_bin/mlir-translate" --import-llvm "$ir" | "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
+  import_ir "$ir" "$dir/emitted.mlir"
   "$out/ir_lean" "$dir/emitted.mlir" Emitted 'grow$mono' 'growWhen$mono' 'keep$mono' relabel foe pairUp span elements lastUses paths pick wrapped literals errors find divide borrows takes detailed told verdict updates wide stores linkText heldText missing tagger joiner folded closures pickOne runWith returned nameWhen boxOf deepest reasonOf partsOfWholes partsOnOnePath __closure_fn_ > "$dir/Emitted.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/Emitted.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/Emitted.lean" >&2
@@ -66,13 +67,7 @@ spawn export_and_replay_batch "$out/emitted" OwnershipRecord OwnershipRecord \
 spawn export_and_replay_batch "$out/emitted" LlvmSubset LlvmSubset \
   "LlvmSubset.run_follows_ledger=propext, Quot.sound"
 soundness_specs=()
-for name in srem_i8_min_neg1_is_ub srem_i64_zero_is_ub srem_i8_normal \
-  shl_i8_at_width_is_poison lshr_i8_at_width_is_poison ashr_i8_at_width_is_poison \
-  smax_i8_wraps_signed_operands smin_i8_wraps_signed_operands \
-  sadd_sat_i8_wraps_signed_operands sadd_sat_i8_clamps_high sadd_sat_i8_clamps_low \
-  zext_i1_neg1_is_one sext_i8_255_is_neg1 evalOvf_i8_wraps_operands evalOvf_i8_overflows \
-  evalOvf_ssub_i72_wide compare_slt_i8_wraps_operands compare_eq_i8_wraps_operands \
-  balanced_owner_frame_succeeds omitted_owner_frame_pop_faults \
+for name in balanced_owner_frame_succeeds omitted_owner_frame_pop_faults \
   valid_slots_owner_frame_succeeds oob_slots_owner_frame_faults wrong_lifo_owner_frame_pop_faults \
   empty_list_is_immortal_singleton reuse_sealed_builder_faults \
   builder_push_of_latches_managed_and_owns_elem drop_zero_retains_and_aliases_source \
@@ -80,28 +75,12 @@ for name in srem_i8_min_neg1_is_ub srem_i64_zero_is_ub srem_i8_normal \
   builder_push_mismatched_managed_faults \
   store_narrow_inside_wide_invalidates_wide store_wide_over_narrow_invalidates_narrow \
   store_adjacent_i8_preserves_neighbor \
-  fcmp_oeq_pos_neg_zero fcmp_oeq_nan_false fcmp_oeq_nonzero_false \
-  frem_pos_exact frem_neg_preserves_sign frem_by_zero_is_nan frem_exact_multiple_neg_zero \
-  frem_inf_divisor_keeps_dividend frem_neg_inf_divisor_keeps_neg_dividend frem_inf_dividend_is_nan \
-  frem_subnormal_exact frem_normal_to_subnormal_exact frem_huge_over_min_subnormal_zero \
-  umax_i8_unsigned_wraps umin_i8_unsigned_wraps \
   sprintf_i64_min_and_concat sprintf_i64_small_buf_faults_oob sprintf_bad_format_faults \
   concat_parts_freed_part_faults_uaf view_into_alias_and_release_succeeds \
   view_into_small_dst_faults_oob str_compare_and_len_sound; do
   soundness_specs+=("LlvmSubset.$name=none")
 done
 spawn_replay_chunks "$out/emitted" LlvmSubset.Soundness LlvmSubset.Soundness 20 "${soundness_specs[@]}"
-arith_specs=()
-for name in quotientPrefix_eq_div quotientAt_eq_div truncatedQuotient_eq_tdiv \
-  truncatedRem_eq_tmod parityFast_eq_emod2 fastBmod_eq_bmod; do
-  arith_specs+=("LlvmSubset.$name=propext, Quot.sound")
-done
-for name in subPrefix_eq_sub natSubAt_eq_sub subNatNatFast_eq \
-  signedAddFast_eq_add signedSubFast_eq_sub signedAdd_eq_add \
-  intLe_iff intLt_iff; do
-  arith_specs+=("LlvmSubset.$name=propext")
-done
-spawn export_and_replay_batch "$out/emitted" LlvmSubset.Arithmetic LlvmSubset.Arithmetic "${arith_specs[@]}"
 spawn export_and_replay_batch "$out/emitted" EmittedOwnership EmittedOwnership \
   "EmittedOwnership.growScalar=none" \
   "EmittedOwnership.growManaged=none" \
@@ -130,19 +109,14 @@ reject_semantics() {
   rm -rf "$dir" && mkdir -p "$dir/LlvmSubset"
   ln -sf "$tools/.lake/build/lib/lean/LlvmSubset/"*.olean "$dir/LlvmSubset/"
   mutate_lean "LlvmSubset/$file" "$edit" "$dir/LlvmSubset/$file"
-  if [[ $file == Runtime.lean ]]; then
-    rm -f "$dir/LlvmSubset/Runtime.olean" "$dir/LlvmSubset/StringRuntime.olean" "$dir/LlvmSubset/Exec.olean" "$dir/LlvmSubset/Soundness.olean"
-    LEAN_PATH="$dir:$lean_path" lean -DwarningAsError=true --root="$dir" -o "$dir/LlvmSubset/Runtime.olean" "$dir/LlvmSubset/Runtime.lean"
-    LEAN_PATH="$dir:$lean_path" lean -DwarningAsError=true --root="$tools" -o "$dir/LlvmSubset/StringRuntime.olean" LlvmSubset/StringRuntime.lean
-    LEAN_PATH="$dir:$lean_path" lean -DwarningAsError=true --root="$tools" -o "$dir/LlvmSubset/Exec.olean" LlvmSubset/Exec.lean
-  elif [[ $file == StringRuntime.lean ]]; then
-    rm -f "$dir/LlvmSubset/StringRuntime.olean" "$dir/LlvmSubset/Exec.olean" "$dir/LlvmSubset/Soundness.olean"
-    LEAN_PATH="$dir:$lean_path" lean -DwarningAsError=true --root="$dir" -o "$dir/LlvmSubset/StringRuntime.olean" "$dir/LlvmSubset/StringRuntime.lean"
-    LEAN_PATH="$dir:$lean_path" lean -DwarningAsError=true --root="$tools" -o "$dir/LlvmSubset/Exec.olean" LlvmSubset/Exec.lean
-  else
-    rm -f "$dir/LlvmSubset/Exec.olean" "$dir/LlvmSubset/Soundness.olean"
-    LEAN_PATH="$dir:$lean_path" lean -DwarningAsError=true --root="$dir" -o "$dir/LlvmSubset/Exec.olean" "$dir/LlvmSubset/Exec.lean"
-  fi
+  # The broken module, then every module that imports it.
+  local module from=
+  rm -f "$dir/LlvmSubset/Soundness.olean"
+  for module in Runtime StringRuntime Compute Exec; do
+    if [[ $module.lean == "$file" ]]; then from=$dir; elif [[ -n $from ]]; then from=$tools; else continue; fi
+    rm -f "$dir/LlvmSubset/$module.olean"
+    LEAN_PATH="$dir:$lean_path" lean -DwarningAsError=true --root="$from" -o "$dir/LlvmSubset/$module.olean" "$from/LlvmSubset/$module.lean"
+  done
   if LEAN_PATH="$dir:$lean_path" lean -DwarningAsError=true --root="$tools" -o "$dir/LlvmSubset/Soundness.olean" LlvmSubset/Soundness.lean > "$dir/proof.log" 2>&1; then
     echo "accepted semantics mutant $fault" >&2
     return 1
@@ -150,7 +124,6 @@ reject_semantics() {
   rejected_at "LlvmSubset/Soundness.lean" "$theorem" "$dir/proof.log" ': error' || return 1
   echo "REJECT $fault at $theorem"
 }
-spawn reject_semantics drop-srem-min-guard Exec.lean 's/if intEq b 0 || (intEq a (Int.negOfNat (2 \^ (bits - 1))) && intEq b (-1)) then/if intEq b 0 then/' srem_i8_min_neg1_is_ub
 spawn reject_semantics drop-frame-pop-check Exec.lean 's/requireFrames entryFrames/let _ := entryFrames; pure ()/' omitted_owner_frame_pop_faults
 spawn reject_semantics drop-builder-seal-kill Runtime.lean 's/killBlk builder/pure ()/' reuse_sealed_builder_faults
 spawn reject_semantics drop-view-source-live Runtime.lean 's/let srcBlk ← liveBlk .useAfterFree backing/let srcBlk ← (fun s => match getBlk s.mem backing with | some b => .ok (b, s) | none => .error .badPointer)/; s/touch backing srcBlk.cells srcBlk.obj/pure ()/' view_read_after_source_release_faults_uaf

@@ -2,7 +2,7 @@
 
 The IR to Lean framework turns the LLVM IR the compiler emitted into a Lean value, gives that value an executable meaning, and proves theorems about it. The first user is `--memory=ownership`: the theorems say the emitted code frees what it owns exactly once. The design is meant to grow to every kind of IR the compiler emits.
 
-Status: in progress. [The plan](../../plans/proofs/proof-kernel-lean-bridge-and-mathlib.md#proofs-about-the-compilers-output-ir-lean) lists what is built, what is measured and what is open. Nothing here is wired into the required `CI` check yet.
+Status: in progress. Nineteen gates (`IR_LEAN_GATES` in `scripts/make/proof.mk`) prove theorems about compiled Osprey programs and about the C runtime as clang compiles it, and all of them run in the required `CI` check. [The plan](../../plans/proofs/proof-kernel-lean-bridge-and-mathlib.md#proofs-about-the-compilers-output-ir-lean) lists what is open.
 
 ## Pipeline [IR-LEAN-PIPELINE]
 
@@ -18,7 +18,7 @@ flowchart LR
 ```
 
 1. The compiler writes LLVM IR for a tracked program.
-2. LLVM's own importer converts it to MLIR's LLVM dialect, and `mlir-opt` prints it in MLIR generic syntax. No code of ours parses LLVM text.
+2. LLVM's own importer converts it to MLIR's LLVM dialect, and `mlir-opt` prints it in MLIR generic syntax. Before that, `scripts/proof/ir-import.sh` writes out as calls the few promises the importer would drop ([IR-LEAN-POISON]); no other code of ours reads LLVM text.
 3. `@osprey/xdsl` reads the generic syntax into operations, blocks and regions.
 4. `ir_lean` writes each defined function as a Lean `LlvmSubset.Func`.
 5. Lean checks hand-stated theorems about those functions, and Osprey's proof kernel replays them.
@@ -61,10 +61,14 @@ The operation table follows xDSL's LLVM dialect: operand order, the property nam
 
 | Kind | Supported |
 | --- | --- |
-| Operations | `const`, `alloca`, `store`, `load`, `gep`, casts (`bitcast`, `ptrtoint`, `inttoptr`, `zext`, `sext`, `trunc`), `add`, `sub`, `mul`, `and`, `or`, `xor`, `shl`, `icmp`, `select`, `call` |
-| Terminators | `ret`, `br`, `condBr`, `unreachable` |
-| Types | integers, pointers, structs, arrays; sizes and field offsets follow clang's 64-bit layout |
-| Runtime calls (`Ext`) | `osp_alloc`, `osp_alloc_tagged`, `osp_alloc_tagged_noinit`, `osp_ownership_free`, `osprey_list_append_of`, `osprey_list_append_take`, `osprey_list_append_take_owned`, `osprey_list_read_chunk`, `osprey_list_length` |
+| Integer operations | `add`, `sub`, `mul`, `sdiv`, `srem`, `and`, `or`, `xor`, `shl`, `lshr`, `ashr`, `smax`, `smin`, `umax`, `umin`, `sadd.sat`, `icmp`, and `sadd`, `ssub` and `smul` `with.overflow` with `extractvalue` |
+| `f64` operations | `fcmp`, `frem` |
+| Casts | `bitcast`, `ptrtoint`, `inttoptr`, `zext`, `sext`, `trunc` |
+| Memory | `alloca`, `load`, `store`, `getelementptr`, `atomicrmw` (`xchg`, `add`, `sub`) |
+| Control | `select`, `call` by name or through a function pointer, `ret`, `br`, `condBr`, `switch`, `unreachable` |
+| Promises | `nsw`, `nuw`, `inbounds`, `samesign`, `disjoint` on `or`, `!range` ([IR-LEAN-POISON]) |
+| Types | integers, `f64`, pointers, structs, arrays; sizes and field offsets follow clang's 64-bit layout |
+| Runtime calls | The entry points `Ext` names: allocation, ARC and ownership frames, persistent lists, builders and views, and strings |
 
 `Ext` in Lean and `EXTERNS` in `ir_lean/src/ops.py` name the same entry points and change together.
 
@@ -81,19 +85,39 @@ Every memory-safety violation is a `Fault`: use after free, double free, out of 
 
 Stated limits:
 
-- Words are keyed by byte offset; a load of a different width than the store at that offset is not distinguished.
-- Stack slots are never freed.
+- A load must have the width of the store that wrote the word. Reading part of a stored word, or two stored words at once, faults, which is stricter than LLVM. Zeroed memory can be read at any width.
+- Stack slots are never freed, so an address of a slot that outlives its function is not caught.
+- Two allocations never have the same address. In LLVM the address just past one allocation can equal the next one's, and a new allocation can take a freed one's place, so a comparison of such addresses may answer otherwise there.
 - The model is stricter than the runtime: the runtime ignores a second free of a block it no longer tracks, and the model faults.
 
 ## Execution [IR-LEAN-EXEC]
 
 `LlvmSubset/Exec.lean` runs one function block by block. It is total: fuel bounds the call depth and the block transitions of each call. Lean evaluates it inside a proof and can compile it.
 
-Plain scalar `llvm.sdiv` uses truncating signed division. The interpreter reports `undefinedDivision` for a zero divisor or signed quotient overflow. The translator refuses `sdiv exact` because its additional poison condition is outside this model. [LLVM signed division](https://llvm.org/docs/LangRef.html#sdiv-instruction)
+Plain scalar `llvm.sdiv` uses truncating signed division. The interpreter reports `undefinedDivision` for a zero divisor or signed quotient overflow. [LLVM signed division](https://llvm.org/docs/LangRef.html#sdiv-instruction)
 
 `LlvmSubset/Arithmetic.lean` builds large quotients one bit at a time. `truncatedQuotient_eq_tdiv` proves equivalence for every nonzero divisor, and the emitted-price replay checks that theorem in each Osprey kernel.
 
 Memory changes only through four primitives in `LlvmSubset/Memory.lean`: `allocBlk`, `liveBlk`, `touch` and `killBlk`.
+
+## Broken promises [IR-LEAN-POISON]
+
+LLVM code carries promises that the optimiser relies on: that a sum does not wrap, that an address stays in its allocation, that a loaded word lies in a range. Where one does not hold, the answer is [poison](https://llvm.org/docs/LangRef.html#poison-values), and a program that acts on poison may do anything. A model that ignores the promise proves things about a program LLVM never agreed to run.
+
+In Lean, poison is a value, `Val.poison`. Computing it is no fault, because clang computes sums ahead of a test that then drops them. Relying on it is one: a branch, a `switch`, an address or a freed pointer that is poison stops the run with a fault, and every operation on poison answers poison. A theorem that states the answer of a run therefore also says that no broken promise decided it.
+
+| Promise | Where the answer is poison |
+| --- | --- |
+| `nsw`, `nuw` on `add`, `sub`, `mul`, `shl` | the exact answer does not fit the word read signed (`nsw`) or unsigned (`nuw`) |
+| `nsw`, `nuw` on `trunc` | a bit is lost |
+| `inbounds` on `getelementptr` | the address, or the one it starts from, lies outside the allocation or the global |
+| `samesign` on `icmp` | one operand is negative and the other is not |
+| `disjoint` on `or` | both words have the same bit set |
+| `!range` on a load, `range` on a function's own answer | the word lies outside the range |
+| a shift | the amount is the width or more |
+
+- **[IR-LEAN-POISON-CARRIED]** No promise is dropped without a word. The translator carries a flag into the Lean instruction or refuses the function: `exact`, `nneg` and the fast-math flags are refused. MLIR's importer drops `samesign` and the metadata on a load, so `ir-import.sh` writes those as calls first, and it stops the gate at metadata it does not know. `scripts/proof/ir-import.test.sh` tests it, and `src/osprey/packages/ir_lean/tests` tests the translator.
+- **[IR-LEAN-POISON-CALLER]** What a parameter promises (`noundef`, `nonnull`, `range`) binds the caller. The model does not check it, so a theorem has to give arguments that keep it.
 
 ## General theorem [IR-LEAN-GENERAL]
 
@@ -109,6 +133,7 @@ What it does not say: it does not show that a run answers. A run that faults, on
 
 - **[IR-LEAN-KERNEL-RFL]** The tactic `kernel_rfl` closes `a = b` with `Eq.refl a` and leaves the check to Lean's kernel. Lean's elaborator does not finish its own check on a symbolic run. A false statement is refused by the kernel.
 - **[IR-LEAN-FORCE]** `LlvmSubset/Force.lean` rebuilds from its constructors what a step could have changed: the register an instruction binds, a block's parameters on entry, and the state after an instruction that can reach it (`Instr.changesState`; `execInstr_computes` proves the rest only compute). Each function is proved to be the identity. Rebuilding every register and the whole state at every instruction cost Lean's kernel more than the instructions did. A register is found with `Nat.beq`, which the kernel answers in one step (`lookupReg_eq`). Osprey's kernel evaluates by substitution without sharing, so a state used twice is evaluated twice; forcing hands the next step data instead of a pending computation. Stack cells are forced. Heap payloads, list elements and integer values can be arbitrary theorem parameters and pass through unchanged.
+- **[IR-LEAN-LEAF]** `LlvmSubset/Leaf.lean` runs a function that calls nothing, as the runtime's decision rules do, one instruction at a time. The tactic `run_leaf` picks the rule for each instruction, and the proof supplies the answers that need an argument, such as "this shift divides by 32". Registers hold words that still name the theorem's variables, so one chain of small steps covers every input. The alternative, running the function once for each combination of flags, took Osprey's kernel over a minute for a function of 17 instructions; the chain takes one second.
 - The state carries no proofs. An earlier version carried a ledger proof inside the state; terms grew at every step, one replay took about two minutes, and the WASM kernel trapped.
 
 ## Theorems about emitted code [IR-LEAN-EMITTED]
@@ -135,11 +160,21 @@ Each mutant is valid LLVM IR in the subset and must lose its theorem at Lean's k
 
 ## Differential check [IR-LEAN-DIFFERENTIAL]
 
-Not built. The model must be checked against the real binary on random inputs on every CI run:
+A proof about compiled code is only as true as the semantics it runs on, and `LlvmSubset` is written by hand. So it is compared with the real thing on every CI run.
 
-- **Exact tier.** Functions whose only runtime calls are `osp_alloc*` and `osp_ownership_free`: the model and the binary agree on the return value and on every allocation (size, layout) and free, in order.
-- **Boundary tier.** Functions that call container entry points: they agree on the result's contents, on which root objects are freed, and on the live-object balance at return.
-- The runtime needs an allocation and free trace, armed by an environment variable, at its allocation, free and `osp_ownership_free` entry points.
+**Words and addresses, with LLVM.** `LlvmTable.lean` lists operations on boundary words and on seeded random words at 1, 8, 16, 32, 64 and 128 bits, and prints what the model answers: a word, or poison. `scripts/proof/llvm-table.sh` writes each case as a small function that asks LLVM the same question, and LLVM folds the function to "agrees" or "differs". The table covers every integer operation, cast, comparison, promise and `getelementptr` of the subset, and the `f64` operations, about 265,000 cases in all.
+
+- A case that LLVM answers differently fails the gate and is named.
+- The gate then plants 15 mistakes in the semantics, one at a time, such as a remainder that forgets the overflow case or a promise that is ignored. LLVM has to contradict each at the case named for it.
+- Theorems in `LlvmTable.lean` carry the main operations from the cases to every word: `add`, `sub` and `mul` are arithmetic modulo a power of two, `sdiv` and `srem` truncate, the shifts multiply and divide, and `icmp` orders words as numbers.
+
+**Memory and the runtime.** Not compared yet. `callExt` models the runtime calls by hand, and `Soundness.lean` pins some of its answers with theorems about the model itself, which cannot show that the runtime does the same.
+
+Where the model and LLVM are known to differ:
+
+- The limits listed under [IR-LEAN-MEMORY].
+- A NaN that `frem` answers is always the same one. LLVM leaves its sign and payload open, so no theorem may rest on the bits of a NaN.
+- Overflow intrinsics on a single bit are refused. No compiler here emits them.
 
 ## Lean-MLIR [IR-LEAN-MLIR]
 
@@ -156,7 +191,7 @@ The framework keeps Lean-MLIR's conventions (MLIR's LLVM dialect shape, block-an
 
 LLVM is only one compilation target. Under [Soft-Coded Output IR](../compiler/SoftCodedIR.md#7-mandatory-output-formal-verification-gate-soft-ir-verify) (`[SOFT-IR-VERIFY]`), the `[IR-LEAN]` pipeline generalizes into a pluggable, decentralized target-verification architecture (`@osprey/target-semantics`, `[SOFT-IR-SEM-SCAFFOLD]`):
 
-- **LLVM (`@osprey/semantics-llvm`):** Today's `mlir-translate` → `@osprey/xdsl` → `LlvmSubset` pipeline is the first concrete `TargetSemantics<T>` instance (`lift_llvm`, `LlvmSemantics`, `Conv_Llvm`), upgraded to close `[IR-LEAN-AUDIT-LEDGER]`, `[IR-LEAN-AUDIT-POISON]`, `[IR-LEAN-AUDIT-BITWISE]`, and `[IR-LEAN-AUDIT-COMPOSE]`.
+- **LLVM (`@osprey/semantics-llvm`):** Today's `mlir-translate` → `@osprey/xdsl` → `LlvmSubset` pipeline is the first concrete `TargetSemantics<T>` instance (`lift_llvm`, `LlvmSemantics`, `Conv_Llvm`), upgraded to close `[IR-LEAN-AUDIT-LEDGER]` and `[IR-LEAN-AUDIT-COMPOSE]`.
 - **Direct WebAssembly (`@osprey/semantics-wasm`):** Reads actual emitted `.wasm` bytes directly via `lift_wasm` into WasmCert-inspired `WasmSemantics` (`[WASM-TARGET-DIRECT-PROOF]`).
 - **MLIR and GPU dialects (`@osprey/semantics-mlir`):** Reads MLIR generic syntax via `@osprey/xdsl` (or SPIR-V binary) into generic SSA-with-regions semantics ([Bhat et al. 2024]) proving host-device bit-exactness (`[GPU-FOLD]`, `[GPU-MATMUL]`, `[ARITH-DEVICE-RECOVERY]`).
 - **High-level and user soft-coded targets (`@osprey/semantics-js`, `@osprey/semantics-py`, `@osprey/semantics-c`, custom packages):** Each provides `(Sem_T, lift_T, Conv_T)` built on `@osprey/target-semantics`'s shared memory, `OwnershipLedger`, exact `Int64`/`ArithFault`, and DimSum boundary combinators — all replaying every `EmissionCertificate` through Osprey's single `<5,000`-LOC proof kernel (`[SOFT-IR-GATE-MANDATORY]`).

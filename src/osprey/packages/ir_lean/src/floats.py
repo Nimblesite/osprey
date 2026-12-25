@@ -8,7 +8,9 @@ Only a literal whose value is a whole number below 2^53 in
 magnitude is read, so its bits are exact; any other literal is an `Error`.
 """
 
-__all__ = ["whole_bits"]
+from xdsl import Ir
+
+__all__ = ["whole_bits", "is_f64_type", "constant_bits"]
 
 NOT_WHOLE = "a constant that is not an integer"
 """Why a literal is refused."""
@@ -124,3 +126,51 @@ def whole_bits(text):
             return Success(value=wrapAdd(bits, SIGN_BIT) if negative else bits)
         case Error(message=m):
             return Error(message=m)
+
+
+def is_f64_type(attr):
+    """Whether `attr` is the IEEE-754 binary64 type `f64`.
+
+    # Examples
+    ```osprey
+    from ir_lean import Floats
+    from xdsl import Ir
+
+    print(f"{Floats.is_f64_type(Ir.UnregisteredAttr(text='f64'))} {Floats.is_f64_type(Ir.IntegerType(width=64))}")
+    ```
+    ```output
+    true false
+    ```
+    """
+    match attr:
+        case Ir.UnregisteredAttr(text=text):
+            return text == "f64"
+        case _:
+            return False
+
+
+def constant_bits(op) -> Result[int, str]:
+    """A whole-number `f64` constant as the signed 64-bit word of its bits.
+
+    # Examples
+    ```osprey
+    from ir_lean import Floats
+    from xdsl import Ir
+
+    two = Ir.Operation(name="llvm.mlir.constant", results=["%0"], operands=[], successors=[], properties=[Ir.NamedAttr(name="value", value=Ir.UnregisteredAttr(text="2.000000e+00"))], attributes=[], regions=[], operand_types=[], result_types=[Ir.UnregisteredAttr(text="f64")], line=1)
+    print(Floats.constant_bits(two))
+    ```
+    ```output
+    Success(4611686018427387904)
+    ```
+    """
+    if not is_f64_type(unwrap_or(listGet(op.result_types, 0), Ir.UnitAttr())):
+        return Error(message=NOT_WHOLE)
+    else:
+        match Ir.get_attr(op.properties, "value"):
+            case Success(value=Ir.UnregisteredAttr(text=text)):
+                return whole_bits(text)
+            case Success(value=_):
+                return Error(message=NOT_WHOLE)
+            case Error(message=_):
+                return Error(message=NOT_WHOLE)

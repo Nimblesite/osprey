@@ -17,11 +17,13 @@ inductive Ty where
 
 /-- A runtime value: a plain number, or an address inside one allocation.
     `ptrtoint`, `inttoptr` and `bitcast` keep the value, so a pointer boxed
-    into an `i64` still names its allocation. `null` is `int 0`. -/
+    into an `i64` still names its allocation. `null` is `int 0`. `poison` is
+    LLVM's answer when a promise is broken ([IR-LEAN-POISON]). -/
 inductive Val where
   | int (v : Int)
   | ptr (block : Nat) (off : Nat)
   | pair (value : Int) (overflow : Bool)
+  | poison
   deriving DecidableEq, Repr
 
 inductive CastOp where
@@ -114,6 +116,21 @@ inductive Instr where
   | gep (dst : Nat) (ty : Ty) (base : Nat) (indices : List Index)
   | cast (dst : Nat) (op : CastOp) (source : Ty) (value : Nat) (target : Ty)
   | bin (dst : Nat) (op : BinOp) (ty : Ty) (left right : Nat)
+  /-- `add`, `sub`, `mul` or `shl` with `nsw` (`signed`) or `nuw` (`unsigned`):
+      the compiler promised that the answer fits the word ([IR-LEAN-POISON]). -/
+  | binNoWrap (dst : Nat) (op : BinOp) (signed unsigned : Bool) (ty : Ty) (left right : Nat)
+  /-- `or disjoint`: the compiler promised that the operands share no bit. -/
+  | orDisjoint (dst : Nat) (ty : Ty) (left right : Nat)
+  /-- `trunc` with `nsw` or `nuw`: the compiler promised that no bit is lost. -/
+  | truncNoWrap (dst : Nat) (signed unsigned : Bool) (source : Ty) (value : Nat) (target : Ty)
+  /-- `getelementptr inbounds`: the compiler promised an address in the allocation. -/
+  | gepInbounds (dst : Nat) (ty : Ty) (base : Nat) (indices : List Index)
+  /-- The same into the module global that `base` names, whose type is `whole`. -/
+  | gepInGlobal (dst : Nat) (whole ty : Ty) (base : Nat) (indices : List Index)
+  /-- `left` as `icmp samesign` reads it: poison unless `right` has its sign. -/
+  | sameSign (dst : Nat) (ty : Ty) (left right : Nat)
+  /-- `value` as `!range` promises it: poison unless `low ≤ value < high`. -/
+  | inRange (dst : Nat) (ty : Ty) (value : Nat) (low high : Int)
   | ovf (dst : Nat) (op : OvfOp) (ty : Ty) (left right : Nat)
   | extract (dst : Nat) (agg : Nat) (index : Nat)
   | icmp (dst : Nat) (pred : Pred) (ty : Ty) (left right : Nat)
@@ -153,12 +170,14 @@ structure Module where
   funcs : List Func
   deriving Repr
 
-/-- Why an execution stopped. Every memory-safety violation is a fault, so a
-    run that answers a value committed none. -/
+/-- Why an execution stopped. Every memory-safety violation is a fault, and so
+    is a step decided by poison ([IR-LEAN-POISON]), so a run that answers an
+    integer or an address committed none. -/
 inductive Fault where
   | fuel | undefinedRegister | badPointer | useAfterFree | doubleFree
   | outOfBounds | uninitialised | badPhi | noBlock | noFunction | unreachable
   | unsupported | badArguments | freeOfStack | freeInside | movedFrom | undefinedDivision
+  | poison
   deriving DecidableEq, Repr
 
 def natMax (a b : Nat) : Nat := if Nat.ble a b then b else a

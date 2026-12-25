@@ -88,7 +88,7 @@ theorem storeAtList_preserves (b off sz : Nat) (v : Val) (blk : Blk) (elems : Li
 
 theorem storeAt_preserves (ty : Ty) (v p : Val) : Preserves (storeAt ty v p) := by
   cases p with
-  | int _ | pair _ _ => exact Preserves.fault _
+  | int _ | pair _ _ | poison => exact Preserves.fault _
   | ptr b off =>
     simp only [storeAt]
     apply Preserves.bind (liveBlk_preserves _ _)
@@ -110,7 +110,7 @@ theorem freeVal_preserves (fuel : Nat) : ∀ v, Preserves (freeVal fuel v) := by
     have rest := freeEach_preserves (freeVal n) ih
     cases v with
     | int _ => unfold freeVal; exact Preserves.pure _
-    | pair _ _ => unfold freeVal; exact Preserves.fault _
+    | pair _ _ | poison => unfold freeVal; exact Preserves.fault _
     | ptr b off =>
       unfold freeVal
       split
@@ -134,7 +134,7 @@ theorem freeVal_preserves (fuel : Nat) : ∀ v, Preserves (freeVal fuel v) := by
 theorem retainVal_preserves (v : Val) : Preserves (retainVal v) := by
   cases v with
   | int _ => exact Preserves.pure _
-  | pair _ _ => exact Preserves.fault _
+  | pair _ _ | poison => exact Preserves.fault _
   | ptr b off =>
     simp only [retainVal]
     split
@@ -155,7 +155,7 @@ theorem releaseVal_preserves (fuel : Nat) : ∀ v, Preserves (releaseVal fuel v)
     have rest := freeEach_preserves (releaseVal n) ih
     cases v with
     | int _ => unfold releaseVal; exact Preserves.pure _
-    | pair _ _ => unfold releaseVal; exact Preserves.fault _
+    | pair _ _ | poison => unfold releaseVal; exact Preserves.fault _
     | ptr b off =>
       unfold releaseVal
       split
@@ -402,7 +402,7 @@ theorem viewIntoCall_preserves (dst : Nat) (src : Val) (count : Int) :
         · apply Preserves.bind (touch_preserves _ _ _); intro _; exact Preserves.pure _
         · rw [forceNat_eq]; apply Preserves.bind (touch_preserves _ _ _); intro _; exact Preserves.pure _
       | succ _ => exact Preserves.fault _
-    | pair _ _ => exact Preserves.fault _
+    | pair _ _ | poison => exact Preserves.fault _
 
 theorem loadSlot_preserves (b off : Nat) (blk : Blk) (elems : List Val) :
     Preserves (loadSlot b off blk elems) := by
@@ -410,7 +410,7 @@ theorem loadSlot_preserves (b off : Nat) (blk : Blk) (elems : List Val) :
 
 theorem loadAt_preserves (ty : Ty) (v : Val) : Preserves (loadAt ty v) := by
   cases v with
-  | int _ | pair _ _ => exact Preserves.fault _
+  | int _ | pair _ _ | poison => exact Preserves.fault _
   | ptr b off =>
     dsimp only [loadAt]
     apply Preserves.bind (liveBlk_preserves _ _); intro blk

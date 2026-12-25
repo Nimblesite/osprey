@@ -4,62 +4,6 @@
 import LlvmSubset.Exec
 namespace LlvmSubset
 
-/-! ### 1. LLVM integer UB, poison shifts, bit-width normalization & casts -/
-
-theorem srem_i8_min_neg1_is_ub :
-    binary .srem 8 (.int (-128)) (.int (-1)) = .error .undefinedDivision := rfl
-
-theorem srem_i64_zero_is_ub :
-    binary .srem 64 (.int 42) (.int 0) = .error .undefinedDivision := rfl
-
-theorem srem_i8_normal :
-    binary .srem 8 (.int (-7)) (.int 3) = .ok (.int (-1)) := rfl
-
-theorem shl_i8_at_width_is_poison :
-    binary .shl 8 (.int 1) (.int 8) = .error .unsupported := rfl
-
-theorem lshr_i8_at_width_is_poison :
-    binary .lshr 8 (.int 1) (.int 8) = .error .unsupported := rfl
-
-theorem ashr_i8_at_width_is_poison :
-    binary .ashr 8 (.int (-1)) (.int 8) = .error .unsupported := rfl
-
-theorem smax_i8_wraps_signed_operands :
-    binary .smax 8 (.int 255) (.int 1) = .ok (.int 1) := rfl
-
-theorem smin_i8_wraps_signed_operands :
-    binary .smin 8 (.int 255) (.int 1) = .ok (.int (-1)) := rfl
-
-theorem sadd_sat_i8_wraps_signed_operands :
-    binary .saddSat 8 (.int 255) (.int 3) = .ok (.int 2) := rfl
-
-theorem sadd_sat_i8_clamps_high :
-    binary .saddSat 8 (.int 127) (.int 10) = .ok (.int 127) := rfl
-
-theorem sadd_sat_i8_clamps_low :
-    binary .saddSat 8 (.int (-128)) (.int (-10)) = .ok (.int (-128)) := rfl
-
-theorem zext_i1_neg1_is_one :
-    cast .zext (.int 1) (.int 64) (.int (-1)) = .int 1 := rfl
-
-theorem sext_i8_255_is_neg1 :
-    cast .sext (.int 8) (.int 64) (.int 255) = .int (-1) := rfl
-
-theorem evalOvf_i8_wraps_operands :
-    evalOvf .sadd 8 (.int 255) (.int 1) = .ok (.pair 0 false) := rfl
-
-theorem evalOvf_i8_overflows :
-    evalOvf .sadd 8 (.int 127) (.int 1) = .ok (.pair (-128) true) := rfl
-
-theorem evalOvf_ssub_i72_wide :
-    evalOvf .ssub 72 (.int (2 ^ 70)) (.int 1) = .ok (.pair (2 ^ 70 - 1) false) := rfl
-
-theorem compare_slt_i8_wraps_operands :
-    compare .slt 8 (.int 255) (.int 1) = .ok (.int 1) := rfl
-
-theorem compare_eq_i8_wraps_operands :
-    compare .eq 8 (.int 255) (.int (-1)) = .ok (.int 1) := rfl
-
 /-! ### 2. Ownership frame LIFO balance & omitted-pop rejection -/
 
 private def balancedFrameFn : Func := ⟨[
@@ -297,59 +241,6 @@ private def adjacentBytesFn : Func := ⟨[
 theorem store_adjacent_i8_preserves_neighbor :
     (match runFn ⟨[adjacentBytesFn]⟩ 4 0 [] St.empty with | .ok (v, _) => some v | .error _ => none)
       = some (.int 11) := rfl
-
-/-! ### 5. Bit-exact IEEE-754 binary64 `fcmp` and `frem` ([IR-LEAN-FLOAT64]) -/
-
-theorem fcmp_oeq_pos_neg_zero :
-    fcompare .oeq (.int 0) (.int (-9223372036854775808)) = .ok (.int 1) := rfl
-
-theorem fcmp_oeq_nan_false :
-    fcompare .oeq (.int 9221120237041090560) (.int 9221120237041090560) = .ok (.int 0) := rfl
-
-theorem fcmp_oeq_nonzero_false :
-    fcompare .oeq (.int 4620130267728707584) (.int 0) = .ok (.int 0) := rfl
-
-theorem frem_pos_exact :
-    evalFrem (.int 4620130267728707584) (.int 4611686018427387904)
-      = .ok (.int 4609434218613702656) := rfl
-
-theorem frem_neg_preserves_sign :
-    evalFrem (.int (-4603241769126068224)) (.int 4611686018427387904)
-      = .ok (.int (-4613937818241073152)) := rfl
-
-theorem frem_by_zero_is_nan :
-    evalFrem (.int 4620130267728707584) (.int 0) = .ok (.int 9221120237041090560) := rfl
-
-theorem frem_exact_multiple_neg_zero :
-    evalFrem (.int (-4604930618986332160)) (.int 4613937818241073152)
-      = .ok (.int (-9223372036854775808)) := rfl
-
-theorem frem_inf_divisor_keeps_dividend :
-    evalFrem (.int 4620130267728707584) (.int 9218868437227405312)
-      = .ok (.int 4620130267728707584) := rfl
-
-theorem frem_neg_inf_divisor_keeps_neg_dividend :
-    evalFrem (.int (-4603241769126068224)) (.int (-4503599627370496))
-      = .ok (.int (-4603241769126068224)) := rfl
-
-theorem frem_inf_dividend_is_nan :
-    evalFrem (.int 9218868437227405312) (.int 4611686018427387904)
-      = .ok (.int 9221120237041090560) := rfl
-
-theorem frem_subnormal_exact :
-    evalFrem (.int 7) (.int 3) = .ok (.int 1) := rfl
-
-theorem frem_normal_to_subnormal_exact :
-    evalFrem (.int 4503599627370498) (.int 4503599627370496) = .ok (.int 2) := rfl
-
-theorem frem_huge_over_min_subnormal_zero :
-    evalFrem (.int 9214364837600034816) (.int 1) = .ok (.int 0) := rfl
-
-theorem umax_i8_unsigned_wraps :
-    binary .umax 8 (.int (-1)) (.int 1) = .ok (.int (-1)) := rfl
-
-theorem umin_i8_unsigned_wraps :
-    binary .umin 8 (.int (-1)) (.int 1) = .ok (.int 1) := rfl
 
 /-! ### 6. String runtime, `osprey_list_view_into`, and validated `sprintf("%lld", i64)` -/
 
