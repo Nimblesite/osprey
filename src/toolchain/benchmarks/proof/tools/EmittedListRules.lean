@@ -202,8 +202,6 @@ theorem prepend_front_never_grants_tail_front
 
 /-! ### `osp_list_concat_uses_append` (#565) -/
 
-private theorem u64_5 : unsigned 64 5 = 5 := rfl
-
 private theorem bool_reorder (p1 p2 p3 p4 aNotBytes : Bool) :
     (aNotBytes && (p4 && (p3 && (p1 || p2)))) = ((p1 || p2) && p3 && p4 && aNotBytes) := by
   cases p1 <;> cases p2 <;> cases p3 <;> cases p4 <;> cases aNotBytes <;> rfl
@@ -216,7 +214,7 @@ theorem concat_lshr5_eq_div (aLen : Int) :
   obtain ⟨u, read⟩ : ∃ u : Nat, unsigned 64 aLen = Int.ofNat u :=
     ⟨_, (Int.toNat_of_nonneg (Int.emod_nonneg aLen (Int.ne_of_gt whole))).symm⟩
   have under : Int.ofNat u < ((2 ^ 64 : Nat) : Int) := read ▸ Int.emod_lt_of_pos aLen whole
-  simp only [binary, logicalShr, u64_5, read]
+  simp only [binary, logicalShr, show unsigned 64 5 = 5 from rfl, read]
   change Except.ok (Val.int (wrap 64 (Int.ofNat (quotientAt 64 u 32)))) = .ok (.int (Int.ofNat (u / 32)))
   rw [quotientAt_eq_div 64 u 32 (by decide)]
   have small : u / 32 < 2 ^ 63 :=

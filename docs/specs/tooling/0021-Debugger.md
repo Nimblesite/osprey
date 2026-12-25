@@ -218,7 +218,7 @@ Not implemented yet.
 ## Optimized debugging `[DEBUGGER-OPTIMIZED]`
 
 - `--debug-opt=none` is the default and the first supported mode.
-- `--debug-opt=limited` may enable optimizations proven not to break line/var
+- `--debug-opt=limited` may enable optimizations known not to break line/var
   expectations for covered cases.
 - `--debug-opt=optimized` is allowed only after validation infrastructure is in
   place; it must be honest about unavailable variables.

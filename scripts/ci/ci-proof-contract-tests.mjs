@@ -70,7 +70,9 @@ function assertProofGraph(proof) {
   // The model of the C runtime they call is held to the runtime itself.
   assert.match(graph, /^_test_gate_runtime-table:\n\tbash scripts\/proof\/runtime-table\.sh$/m)
   // The list rules prove in two parts, one CI job each; no combined gate is left behind.
-  assert.match(graph, /_test_gate_list-trie-rules-ir-lean _test_gate_list-flat-rules-ir-lean: _test_gate_list-%-rules-ir-lean: \$\(PROOF_BATCH_TARGETS\)\n\tLIST_RULES_PART=\$\* bash scripts\/proof\/list-rules-ir-lean\.sh "\$\(abspath \$\(BIN\)\)"/)
+  for (const part of ['trie', 'flat']) {
+    assert.match(graph, new RegExp(`^_test_gate_list-${part}-rules-ir-lean: \\$\\(PROOF_BATCH_TARGETS\\)\n\tLIST_RULES_PART=${part} bash scripts/proof/list-rules-ir-lean\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)"$`, 'm'))
+  }
   assert.doesNotMatch(graph, /^_test_gate_list-rules-ir-lean:/m)
   // [PROOF-COVERAGE-RATCHET] [COVERAGE-PER-PROJECT] The coverage gate holds each
   // project's figure to exactly its committed floor (never a bare minimum), and no
@@ -91,15 +93,34 @@ function assertProofGraph(proof) {
   // coverage job runs only after all of them (its cross-check reads their runs),
   // on the prebuilt tools, and can never be skipped or soft-failed.
   const gates = graph.match(/^IR_LEAN_GATES := (.+)$/m)[1].split(' ')
+  // [PROOF-GUARD-AUDIT] The guard questions the proofs of every gate right after it, and those of
+  // the garbage-collected builds once more, each in the row that runs its gate.
+  for (const gate of gates) {
+    assert.match(graph, new RegExp(`^_test_gate_${gate}:( \\$\\(PROOF_BATCH_TARGETS\\))?\n\t[^\n]+\n\t\\$\\(call with_proofs,[^)]+\\)/proof-guard\\.sh --audit _test_gate_${gate}( Emitted\\w*)?$`, 'm'))
+  }
+  const audits = graph.match(/^PROOF_GC_AUDITS := (.+)$/m)[1].split(' ')
+  for (const audit of audits) {
+    const [, gate] = graph.match(new RegExp(`^${audit}: (_test_gate_\\S+)\n\t\\$\\(call with_proofs,[^)]+/gc\\)/proof-guard\\.sh --audit ${audit} Emitted\\w+$`, 'm'))
+    const rows = matrixRows(proof).map((row) => (row.gates ?? '').split(' ')).filter((targets) => targets.includes(audit))
+    assert.deepEqual(rows.map((targets) => targets.includes(gate)), [true], `${audit} runs once, beside its gate`)
+  }
+  // A gate that is too slow for one job refuses its mutants in another row: once, and all of them.
+  const mutants = graph.match(/^PROOF_MUTANT_TARGETS := (.+)$/m)[1].split(' ')
+  for (const target of mutants) {
+    const gate = target.replace('_test_mutants_', '')
+    const [, part] = graph.match(new RegExp(`^${target}:\n\t(\\w+_PART)=mutants bash scripts/proof/${gate}\\.sh "`, 'm'))
+    assert.match(graph, new RegExp(`^_test_gate_${gate}: \\$\\(PROOF_BATCH_TARGETS\\)\n\t${part}=proofs bash scripts/proof/${gate}\\.sh "`, 'm'))
+    assert.equal(matrixRows(proof).filter((row) => (row.gates ?? '').split(' ').includes(target)).length, 1, `${target} runs in one row`)
+  }
   // A slow gate may split across rows by kernel backend (PROOF_BACKENDS); every
   // gate still replays on every backend exactly once.
   const backends = ['gc', 'arc', 'wasm']
-  const split = matrixRows(proof).flatMap((row) => (row.gates ?? '').split(' ').filter(Boolean)
+  const split = matrixRows(proof).flatMap((row) => (row.gates ?? '').split(' ').filter((target) => target && !audits.includes(target) && !mutants.includes(target))
     .flatMap((gate) => (row.backends ? row.backends.split(' ') : backends).map((backend) => `${gate} ${backend}`)))
   assert.deepEqual([...split].sort(), gates.flatMap((gate) => backends.map((backend) => `_test_gate_${gate} ${backend}`)).sort(),
     'each gate runs on each backend in exactly one part')
   assert.match(readFileSync('scripts/proof/replay.sh', 'utf8'), /for backend in \$\{PROOF_BACKENDS:-gc arc wasm\}; do/)
-  assert.match(proof, /path: target\/proof\/\*\/emitted\/\n\s+if-no-files-found: error/)
+  assert.match(proof, /path: \|\n\s+target\/proof\/\*\/emitted\/\n\s+target\/proof\/lemmas\/\n\s+if-no-files-found: error/)
   const ci = readFileSync('.github/workflows/ci.yml', 'utf8')
   const coverage = ci.slice(ci.indexOf('  test-proof-coverage:'), ci.indexOf('\n  test-c-runtime:'))
   assert.match(coverage, /needs: \[changes, build, test-proof\]/)

@@ -95,9 +95,9 @@ theorem runFn_preserves (m : Module) (fuel : Nat) :
 /-- The general theorem. For every module the translator can write, every
     function in it, every argument list and every amount of fuel: a run that
     starts from a state the ledger accepts and answers at all took only steps
-    the ledger accepts, so `OwnershipLedger.nothing_after_free` holds of its
-    log. It does not say that a run answers: a faulting run, a double free
-    included, satisfies it. `answers_by_ledger` puts the two together for one function. -/
+    the ledger accepts. It does not say that a run answers: a faulting run, a
+    double free included, satisfies it. `answers_by_ledger` puts the two
+    together for one function. -/
 theorem run_follows_ledger (m : Module) (fuel index : Nat) (args : List Val) (s next : St)
     (v : Val) (good : Good s) (ran : runFn m fuel index args s = .ok (v, next)) : Good next := by
   have held := runFn_preserves m fuel index args
@@ -105,16 +105,18 @@ theorem run_follows_ledger (m : Module) (fuel index : Nat) (args : List Val) (s 
   exact held s v next ran good
 
 /-- What the general theorem says of a function that is known to answer. `answers` is what a theorem about
-    emitted code shows, for every input: the run ends, and what is observed of it is `result`. Then every
-    allocation, read, write and free on the way, the runtime's included, was one the ledger accepts. -/
+    emitted code shows, for every input: the run ends, and what is observed of it is `result`. Then its log,
+    which holds every allocation, read, write and free on the way, the runtime's included, is clean: nothing
+    touches an allocation once it was freed. -/
 theorem answers_by_ledger {α : Type} (observe : Val × St → α) {result : α} {m : Module} {fuel index : Nat}
     {args : List Val} {s : St} (good : Good s) (answers : (runFn m fuel index args s).map observe = .ok result) :
-    ∃ v next, runFn m fuel index args s = .ok (v, next) ∧ observe (v, next) = result ∧ Good next := by
+    ∃ v next, runFn m fuel index args s = .ok (v, next) ∧ observe (v, next) = result ∧
+      OwnershipLedger.Clean next.log := by
   cases ran : runFn m fuel index args s with
   | error e => rw [ran] at answers; cases answers
   | ok found =>
     obtain ⟨v, next⟩ := found
     rw [ran] at answers
-    exact ⟨v, next, rfl, Except.ok.inj answers, run_follows_ledger m fuel index args s next v good ran⟩
+    exact ⟨v, next, rfl, Except.ok.inj answers, (run_follows_ledger m fuel index args s next v good ran).clean⟩
 
 end LlvmSubset

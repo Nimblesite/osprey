@@ -101,7 +101,7 @@ await_all
 model="$root/src/osprey/examples/proof/safety/bounded_model"
 lake env lean --run BoundedIntervalsCases.lean > "$out/cases.expected"
 "$osprey_bin" "$model" --run --quiet --no-warnings --memory=arc > "$out/cases.shipped"
-[[ $(wc -l < "$out/cases.expected") -ge 8329 ]]
+[[ $(wc -l < "$out/cases.expected") -ge 8341 ]]
 diff "$out/cases.expected" "$out/cases.shipped"
 echo "PASS $(wc -l < "$out/cases.expected") cases: the shipped rules answer what the proved ones do"
 

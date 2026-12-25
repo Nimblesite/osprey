@@ -70,4 +70,13 @@ theorem nothing_after_free {start : Heap} {earlier : Log} {b owner : Nat} :
       | head => exact same rfl
       | tail _ found => exact unused a found
 
+/-- Newest action first: nothing reads, writes or frees an allocation after it was freed, until its number is
+    given out again. This speaks of the log alone, so reading it takes none of the rules above. -/
+def Clean (log : Log) : Prop :=
+  ∀ later b owner earlier, log = later ++ (b, .free owner) :: earlier →
+    (∀ fresh, (b, .alloc fresh) ∉ later) → ∀ action, (b, action) ∉ later
+
+theorem Run.clean {start finish : Heap} {log : Log} (run : Run start log finish) : Clean log :=
+  fun _ _ _ _ split kept => (nothing_after_free (split ▸ run) kept).2
+
 end OwnershipLedger

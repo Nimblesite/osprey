@@ -38,27 +38,12 @@ def forceVal (v : Val) (k : Val → β) : β :=
   | .pair x ovf => forceBool ovf fun ovf => k (.pair x ovf)
   | .poison => k .poison
 
-def forceCells : List (Nat × Val) → (List (Nat × Val) → β) → β
-  | [], k => k []
-  | (key, v) :: rest, k =>
-    forceNat key fun key => forceVal v fun v => forceCells rest fun rest => k ((key, v) :: rest)
-
 /-- The first `count` cells: what one step put in front of registers that
     were already data. -/
 def forcePrefix : Nat → List (Nat × Val) → (List (Nat × Val) → β) → β
   | count + 1, (key, v) :: rest, k =>
     forceVal v fun v => forcePrefix count rest fun rest => k ((key, v) :: rest)
   | _, cells, k => k cells
-
-def forceObj (obj : Obj) (k : Obj → β) : β :=
-  match obj with
-  | .raw => k .raw
-  | .list elems managed handedOver =>
-    forceBool managed fun managed => forceBool handedOver fun handedOver =>
-      k (.list elems managed handedOver)
-  | .builder elems managed =>
-    forceBool managed fun managed => k (.builder elems managed)
-  | .str bytes => k (.str bytes)
 
 def forceCellSpine : List (Nat × Val) → (List (Nat × Val) → β) → β
   | [], k => k []
@@ -70,32 +55,11 @@ def forceWidths : List (Nat × Nat) → (List (Nat × Nat) → β) → β
   | (key, w) :: rest, k =>
     forceNat key fun key => forceNat w fun w => forceWidths rest fun rest => k ((key, w) :: rest)
 
-def forceBlk (blk : Blk) (k : Blk → β) : β :=
-  match blk with
-  | ⟨live, heap, size, layout, cells, obj, rc, immortal, widths⟩ =>
-    forceBool live fun live => forceBool heap fun heap => forceNat size fun size =>
-      forceNat layout fun layout => forceObj obj fun obj => forceNat rc fun rc =>
-        forceBool immortal fun immortal =>
-          if heap then k ⟨live, heap, size, layout, cells, obj, rc, immortal, widths⟩
-          else forceWidths widths fun ws =>
-            forceCells cells fun payload =>
-              k ⟨live, heap, size, layout, payload, obj, rc, immortal, ws⟩
-
-def forceMem : Mem → (Mem → β) → β
-  | [], k => k []
-  | blk :: rest, k => forceBlk blk fun blk => forceMem rest fun rest => k (blk :: rest)
-
 def forceAction (action : Action) (k : Action → β) : β :=
   match action with
   | .alloc owner => forceNat owner fun owner => k (.alloc owner)
   | .read slot => forceNat slot fun slot => k (.read slot)
   | .free owner => forceNat owner fun owner => k (.free owner)
-
-def forceLog : Log → (Log → β) → β
-  | [], k => k []
-  | (address, action) :: rest, k =>
-    forceNat address fun address => forceAction action fun action =>
-      forceLog rest fun rest => k ((address, action) :: rest)
 
 /-- Force only the newest log entry; earlier entries were already forced on
     preceding steps ([IR-LEAN-FORCE]). -/
@@ -138,12 +102,6 @@ theorem forceVal_eq (v : Val) (k : Val → β) : forceVal v k = k v := by
   | pair x ovf => exact forceBool_eq ovf fun ovf => k (.pair x ovf)
   | poison => rfl
 
-theorem forceCells_eq (cells : List (Nat × Val)) :
-    ∀ k : List (Nat × Val) → β, forceCells cells k = k cells := by
-  induction cells with
-  | nil => intro k; rfl
-  | cons head rest ih => intro k; cases head; simp [forceCells, forceNat_eq, forceVal_eq, ih]
-
 theorem forcePrefix_eq (count : Nat) :
     ∀ (cells : List (Nat × Val)) (k : List (Nat × Val) → β), forcePrefix count cells k = k cells := by
   induction count with
@@ -155,9 +113,6 @@ theorem forcePrefix_eq (count : Nat) :
     | (key, v) :: rest =>
       exact (forceVal_eq v fun v => forcePrefix n rest fun rest => k ((key, v) :: rest)).trans
         (ih rest fun rest => k ((key, v) :: rest))
-
-theorem forceObj_eq (obj : Obj) (k : Obj → β) : forceObj obj k = k obj := by
-  cases obj <;> simp [forceObj, forceBool_eq]
 
 theorem forceCellSpine_eq (cells : List (Nat × Val)) :
     ∀ k : List (Nat × Val) → β, forceCellSpine cells k = k cells := by
@@ -171,22 +126,8 @@ theorem forceWidths_eq (ws : List (Nat × Nat)) :
   | nil => intro k; rfl
   | cons head rest ih => intro k; cases head; simp [forceWidths, forceNat_eq, ih]
 
-theorem forceBlk_eq (blk : Blk) (k : Blk → β) : forceBlk blk k = k blk := by
-  obtain ⟨live, heap, size, layout, cells, obj, rc, immortal, widths⟩ := blk
-  cases heap <;> simp [forceBlk, forceBool_eq, forceNat_eq, forceCells_eq, forceWidths_eq, forceObj_eq]
-
-theorem forceMem_eq (mem : Mem) : ∀ k : Mem → β, forceMem mem k = k mem := by
-  induction mem with
-  | nil => intro k; rfl
-  | cons head rest ih => intro k; simp [forceMem, forceBlk_eq, ih]
-
 theorem forceAction_eq (action : Action) (k : Action → β) : forceAction action k = k action := by
   cases action <;> simp [forceAction, forceNat_eq]
-
-theorem forceLog_eq (log : Log) : ∀ k : Log → β, forceLog log k = k log := by
-  induction log with
-  | nil => intro k; rfl
-  | cons head rest ih => intro k; cases head; simp [forceLog, forceNat_eq, forceAction_eq, ih]
 
 theorem forceLogHead_eq (log : Log) (k : Log → β) : forceLogHead log k = k log := by
   cases log with

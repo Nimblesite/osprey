@@ -146,7 +146,7 @@ Lean has been carefully built and tested, but it is still software. So each fini
 
 {% videoPlayer "osprey-proof-kernel", true %}
 
-## What else is proved this way
+## What else is checked this way
 
 The same steps check more of the compiler's output and runtime:
 

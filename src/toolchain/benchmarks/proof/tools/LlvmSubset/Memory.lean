@@ -370,8 +370,6 @@ def St.withRodata (ro : List (Int × List Nat)) : St := ⟨[], [], none, ro⟩
 
 theorem St.empty_good : Good St.empty := .here _
 
-theorem St.withRodata_good (ro : List (Int × List Nat)) : Good (St.withRodata ro) := .here _
-
 /-- A fresh allocation keeps a good state good, so a proof may start from memory that already holds something. -/
 theorem St.allocated_good {s : St} (good : Good s) (heap : Bool) (size layout : Nat) (cells : List (Nat × Val))
     (obj : Obj) : Good (s.allocated heap size layout cells obj) :=

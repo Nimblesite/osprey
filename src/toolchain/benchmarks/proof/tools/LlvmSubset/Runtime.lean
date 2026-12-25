@@ -15,18 +15,6 @@ def lookupReg (id : Nat) : Env → Option Val
     | true => some cell.2
     | false => lookupReg id rest
 
-theorem lookupReg_eq (id : Nat) (env : Env) : lookupReg id env = env.lookup id := by
-  induction env with
-  | nil => rfl
-  | cons cell rest ih =>
-    obtain ⟨key, v⟩ := cell
-    have asked : Nat.beq id key = (id == key) := by
-      cases answer : Nat.beq id key
-      · exact (beq_false_of_ne (Nat.ne_of_beq_eq_false answer)).symm
-      · exact (beq_iff_eq.mpr (Nat.eq_of_beq_eq_true answer)).symm
-    simp only [lookupReg, List.lookup, asked, ih]
-    cases id == key <;> rfl
-
 /-- Structural `n / 2` for small masks (`n ≤ 64`), avoiding `Nat.div`/`Acc.rec`
     in Osprey's proof kernel ([IR-LEAN-FORCE]). -/
 def halfNatSmall : Nat → Nat
@@ -52,10 +40,6 @@ def maskWords (fuel : Nat) (mask word : Nat) : List Nat :=
 def layoutMask (layout : Nat) : Nat :=
   if Nat.ble layout 65535 then quotientAt 8 layout 256
   else quotientAt 56 layout 256
-
-theorem layoutMask_eq_div (layout : Nat) : layoutMask layout = layout / 256 := by
-  unfold layoutMask
-  split <;> exact quotientAt_eq_div _ _ _ (by decide)
 
 /-- Structural lookup of each marked word offset in `cells`, avoiding `List.mapM`/`List.reverse`
     in Osprey's proof kernel ([IR-LEAN-FORCE]). -/

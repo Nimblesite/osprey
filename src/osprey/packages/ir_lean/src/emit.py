@@ -139,16 +139,9 @@ def lean_list(items, sep):
         return f"(List.append {left} {right})"
 
 
-def body_text(scope, ops, i, last, acc):
-    """The operations `[i, last)` as a Lean list of `Instr`."""
-    match listGet(ops, i):
-        case Success(value=op):
-            if i >= last:
-                return Success(value=lean_list(acc, ",\n    "))
-            else:
-                return andThen(instr_text(scope, op), lambda text: body_text(scope, ops, wrapAdd(i, 1), last, listAppend(acc, text)))
-        case Error:
-            return Success(value=lean_list(acc, ",\n    "))
+def body_text(scope, ops):
+    """The operations `ops` as a Lean list of `Instr`."""
+    return andThen(Types.collect(ops, lambda op: instr_text(scope, op), 0, []), lambda texts: Success(value=lean_list(texts, ",\n    ")))
 
 
 def block_text(scope, blk):
@@ -156,7 +149,7 @@ def block_text(scope, blk):
     last = wrapSub(len(blk.ops), 1)
     match listGet(blk.ops, last):
         case Success(value=end):
-            return andThen(Types.regs(scope, blk.args), lambda params: andThen(body_text(scope, blk.ops, 0, last, []), lambda instrs: andThen(end_text(scope, end), lambda term: Success(value=f"⟨{params}, {instrs},\n    {term}⟩"))))
+            return andThen(Types.regs(scope, blk.args), lambda params: andThen(body_text(scope, listTake(blk.ops, last)), lambda instrs: andThen(end_text(scope, end), lambda term: Success(value=f"⟨{params}, {instrs},\n    {term}⟩"))))
         case Error:
             return Error(message=f"block {blk.name} is empty")
 

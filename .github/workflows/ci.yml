@@ -756,7 +756,7 @@ jobs:
           - part: emitted IR (flat list rules)
             gates: _test_gate_list-flat-rules-ir-lean
           - part: emitted IR (ownership runtime, host rules, safety)
-            gates: _test_gate_ownership-runtime-ir-lean _test_gate_host-rules-ir-lean _test_gate_safety-ir-lean _test_gate_try-finally-ir-lean
+            gates: _test_gate_ownership-runtime-ir-lean _test_gate_host-rules-ir-lean _test_gate_safety-ir-lean _test_gate_try-finally-ir-lean _audit_try-finally-gc
           - part: emitted IR (ownership)
             gates: _test_gate_ir-lean
           - part: emitted IR (ARC codegen)
@@ -764,11 +764,11 @@ jobs:
           - part: emitted IR (bounds)
             gates: _test_gate_bounds-phi-ir-lean _test_gate_bounded-intervals-ir-lean
           - part: emitted IR (fiber and process rules)
-            gates: _test_gate_fiber-ir-lean _test_gate_deadline-ir-lean _test_gate_deadline-runtime-ir-lean _test_gate_process-rules-ir-lean
-          - part: emitted IR (tail calls and inline lambdas)
-            gates: _test_gate_tco-inline-ir-lean
-          - part: emitted IR (loop record split)
-            gates: _test_gate_loop-records-ir-lean
+            gates: _test_gate_fiber-ir-lean _test_gate_deadline-ir-lean _audit_deadline-gc _test_gate_deadline-runtime-ir-lean _test_gate_process-rules-ir-lean
+          - part: emitted IR (tail calls and inline lambdas, broken versions of ownership)
+            gates: _test_gate_tco-inline-ir-lean _test_mutants_ir-lean
+          - part: emitted IR (loop record split, broken versions of ARC codegen)
+            gates: _test_gate_loop-records-ir-lean _test_mutants_arc-codegen-ir-lean
           - part: emitted IR (list fusion, short-circuit, the rules of LLVM and the runtime)
             gates: _test_gate_list-fusion-ir-lean _test_gate_short-circuit-ir-lean _test_gate_llvm-table _test_gate_runtime-table
     steps:
@@ -873,7 +873,7 @@ jobs:
 
       - name: Full proof acceptance and Lean speed gate
         if: ${{ matrix.part == 'Lean speed gate' }}
-        run: make -j3 _test_proof_ci
+        run: make -j3 _test_proof_ci _test_ownership_proof
 
       # [PROOF-GUARD] A corpus for the kernels. Its theorems are about hand-written
       # models, so a pass here says nothing about the compiler.
@@ -891,18 +891,24 @@ jobs:
         if: ${{ matrix.part == 'error model and struct layout' }}
         run: make _test_compiler_proofs
 
+      # [PROOF-GUARD-TESTS] A guard that lets a planted fake through guards nothing.
+      - name: The proof guard refuses every planted fake
+        if: ${{ matrix.part == 'error model and struct layout' }}
+        run: make _test_proof_guard
+
       - name: Verify emitted LLVM IR via ir_lean (ownership, ARC, safety, bounds, fiber)
         if: ${{ matrix.gates }}
         run: make ${{ matrix.gates }}
 
       # [PROOF-COVERAGE-CROSSCHECK] Each gate's own translated Lean, which the
-      # coverage job checks its counts against.
+      # coverage job checks its counts against, and the library lemmas its proofs need.
       - name: Upload the Lean each emitted-IR gate translated
-        if: ${{ matrix.gates }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: proof-emitted-${{ strategy.job-index }}
-          path: target/proof/*/emitted/
+          path: |
+            target/proof/*/emitted/
+            target/proof/lemmas/
           if-no-files-found: error
           retention-days: 1
 
@@ -937,6 +943,11 @@ jobs:
           pattern: proof-emitted-*
           path: target/proof
           merge-multiple: true
+
+      # [PROOF-GUARD-LEMMAS] A library theorem that no proof of shipped code needs is a
+      # proof about the library alone.
+      - name: Proofs of shipped code need every library theorem
+        run: bash scripts/proof/proof-guard.sh --used target/proof/lemmas
 
       - name: Formal verification coverage is at or above the floor
         run: make _test_proof_coverage

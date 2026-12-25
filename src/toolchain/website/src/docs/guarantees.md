@@ -58,7 +58,7 @@ flowchart LR
     F -. proves the checker .-> G
 ```
 
-**Guarantees and formal verification.** A guarantee gives you formal verification without writing a proof: you state the promise, the checker proves it, and the checker's interval arithmetic is [partly proved](#what-is-proved-about-the-checker). [Spec 0058](/spec/0058-contractsandverifiedcode/) extends guarantees to general conditions checked by the same kernel.
+**Guarantees and formal verification.** A guarantee gives you formal verification without writing a proof: you state the promise, the checker proves it, and the rules of the checker's interval arithmetic are proved in [BoundedIntervals.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/BoundedIntervals.lean) ([what that covers](#what-is-proved-about-the-checker)). [Spec 0058](/spec/0058-contractsandverifiedcode/) extends guarantees to general conditions checked by the same kernel.
 
 ## Example 1: a range on a function
 
@@ -120,7 +120,7 @@ rate.py:9:11: bounded/out-of-range: argument `p` to `scale` is in [150, 150], ou
 - a parameter of the enclosing function that carries its own `@bound` (or `@requires` in a handler arm);
 - immutable module constants and local `let` bindings (including constants exported by imported bounded modules);
 - `+`, `-`, `*`, `%` and unary `-` built from those expressions (overflowing endpoints drop to unknown);
-- Lean-proved builtins: `min`, `max`, `satAdd`, `satSub`, `satMul`, `intDiv` (positive divisor), `bitAnd`, `shiftRight`, `length` and `listLength`;
+- builtins with a known range: `min`, `max`, `satAdd`, `satSub`, `satMul`, `intDiv` (positive divisor), `bitAnd`, `shiftRight`, `length` and `listLength`;
 - `if` and `match` branch narrowing (`<`, `<=`, `>`, `>=`, `==`, `!=`, `&&`, `||`, `!`, integer and `|` patterns);
 - calls to functions with `@ensures result in lo..hi` (locally or imported across modules);
 - `perform` of an effect operation that declares `@ensures result in lo..hi`.
@@ -184,7 +184,7 @@ percent.ospml:9:27: bounded/out-of-range: argument `p` to `scale` is in [0, 150]
 1. **Bound the caller's parameter.** Add `// @bound p in 0..100` (or a narrower range) above the calling function so the checker propagates its interval into `scale (p, total)` or `scale (p + 10, total)`.
 2. **Guard or clamp at the boundary.** Narrow an unknown input with `match total >= 0 && total <= 100`, or clamp it with `min (max 0 total) 100`, or return it from a helper annotated with `// @ensures result in 0..100`.
 3. **Bind an immutable constant.** Module constants and immutable `let` bindings carry their interval (mutable `let` and reassigned bindings drop to unknown).
-4. **Produce the value through a promised effect.** Declare `// @ensures result in 0..100` on an effect operation so `scale (perform Ledger.withdraw total, total)` is proved in range (see [Example 2](#example-2-an-effect-that-promises-its-answer)).
+4. **Produce the value through a promised effect.** Declare `// @ensures result in 0..100` on an effect operation so the checker knows that `scale (perform Ledger.withdraw total, total)` is in range (see [Example 2](#example-2-an-effect-that-promises-its-answer)).
 
 {{ capture("/assets/images/guides/guarantees-unknown-fixed.png", "percent.ospml with a checked function whose match tests total before calling scale (total, 4). Without a bound on total the check is refused with bounded/unknown at line 20; with // @bound total in 0..100 above the function, the same project checks ok.", "A runtime test does not give a value a range; bounding the caller's parameter does.", 1440, 724) }}
 
@@ -259,7 +259,7 @@ Change `50` to `5000` in `main.ospml` and the build fails at the call site:
 main.ospml:7:49: bounded/out-of-range: argument `p` to `Percent::scale` is in [5000, 5000], outside [0, 100]
 ```
 
-Callers in ordinary `hm` modules can satisfy a callee's `@bound` with literals, exported bounded constants, `@ensures` helpers, Lean-proved builtins (`min`/`max` clamping, `bitAnd`, `intDiv`), or narrowed `if`/`match` guards.
+Callers in ordinary `hm` modules can satisfy a callee's `@bound` with literals, exported bounded constants, `@ensures` helpers, builtins with a known range (`min`/`max` clamping, `bitAnd`, `intDiv`), or narrowed `if`/`match` guards.
 
 ## Example 2: an effect that promises its answer
 
@@ -369,7 +369,7 @@ When a promise becomes a guarantee, the property test stays: it finds a wrong pr
 
 ## What is proved about the checker
 
-A guarantee checker that is wrong lets bad programs through. The interval arithmetic `bounded` uses (adding, subtracting and multiplying ranges, and refusing on overflow) is proved in Lean as a model, and those proofs are replayed in Osprey's own proof kernel under GC, ARC and WebAssembly. The checker's **compiled code** is checked against that model on chosen inputs: the LLVM IR the compiler emits for those functions is translated to Lean and run there, the method described in [how proofs check code](/docs/proofs/how-proofs-check-code/). Five deliberate bugs planted in the checker's source must each be caught by a failing proof, or CI goes red.
+A guarantee checker that is wrong lets bad programs through. The rules `bounded` uses are proved in Lean and replayed in Osprey's own proof kernel under GC, ARC and WebAssembly: the interval arithmetic (adding, subtracting and multiplying ranges, and refusing on overflow) in [BoundedIntervals.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/BoundedIntervals.lean), and what a comparison tells the checker in [BoundedNarrowing.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/BoundedNarrowing.lean). The shipped checker must give the same answer as those proved rules in 8,329 cases. Its **compiled code** is checked on chosen inputs too: the LLVM IR the compiler emits for those functions is translated to Lean and run there, the method described in [how proofs check code](/docs/proofs/how-proofs-check-code/). Five deliberate bugs planted in the checker's source must each be caught by a failing proof, or CI goes red.
 
 What is not proved yet: that the emitted code matches the model for *every* 64-bit input. Today it is checked on chosen inputs and against those planted bugs.
 

@@ -28,7 +28,7 @@ flowchart LR
 
 ## Result type vs exceptions: why both sides complain
 
-The [Go team popularized "errors are values"](https://go.dev/blog/errors-are-values) so failures stay visible in ordinary control flow, and [Rust's `Result<T, E>`](https://doc.rust-lang.org/book/ch09-02-recoverable-errors-with-result.html) proved that compilers can enforce exhaustive error handling at build time. Yet two real-world pain points keep coming up:
+The [Go team popularized "errors are values"](https://go.dev/blog/errors-are-values) so failures stay visible in ordinary control flow, and [Rust's `Result<T, E>`](https://doc.rust-lang.org/book/ch09-02-recoverable-errors-with-result.html) showed that compilers can enforce exhaustive error handling at build time. Yet two real-world pain points keep coming up:
 
 - **Escape hatches reintroduce crashes.** In a [2024 IEEE Transactions on Software Engineering study of 110 unexpected Rust panic issues](https://doi.org/10.1109/TSE.2024.3380393), **39** came from calling `.unwrap()` or `.expect()` on a `Result` or `Option` instead of handling the failure.
 - **Integer overflow is either noisy or inconsistent.** In [Rust (RFC 0560)](https://github.com/rust-lang/rfcs/blob/master/text/0560-integer-overflow.md), `+` panics in debug builds and silently wraps in release builds unless you rewrite every operator as `checked_add`, `checked_mul`, or `saturating_sub`. Go wraps silently; Java requires `Math.addExact` exceptions.

@@ -37,7 +37,7 @@ test('proof CI freshly builds each backend once, checks both corpora and Unicode
   const batches = result.calls.filter(call => call.source === 'src/osprey/examples/proof/batch')
   assert.deepEqual(batches.map(call => call.memory).sort(), ['arc', 'gc', 'wasm32'])
   assert.equal(result.calls.filter(call => call.source === 'ownership-lowering').length, 1)
-  assert.equal(result.calls.length, 17)
+  assert.equal(result.calls.length, 18)
   assert.equal(result.calls.at(-1).source, 'benchmark')
 })
 
@@ -57,7 +57,7 @@ test('files named after proof targets cannot suppress acceptance checks', () => 
   assert.equal(result.status, 0, result.stdout + result.stderr)
   assert.ok(result.calls.some(call => call.source === 'disciplines'))
   assert.ok(result.calls.some(call => call.source === 'ownership-lowering'))
-  assert.equal(result.calls.length, 17)
+  assert.equal(result.calls.length, 18)
 })
 
 

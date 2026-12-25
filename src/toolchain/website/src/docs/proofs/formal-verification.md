@@ -52,7 +52,7 @@ Every proof on this page follows the same five steps:
 
 ## Not only for maths formulas
 
-Many people believe formal verification only suits maths formulas: code that takes numbers and returns numbers, with no memory and no side effects. Osprey proves facts about the low-level instructions its compiler produces, including how they handle memory.
+Many people believe formal verification only suits maths formulas: code that takes numbers and returns numbers, with no memory and no side effects. Osprey proves facts about the low-level instructions its compiler produces, including how they handle memory ([one of the proof files](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedOwnership.lean)).
 
 ### The problem: giving memory back
 
@@ -123,11 +123,11 @@ The runtime goes through the same steps, because the C compiler turns those C fi
 | --- | --- |
 | Reading and translating | Works for the instructions the proofs need: 60 of the 94 functions of the ownership test program. |
 | The general rule: a run that finishes only took steps the ownership rules allow | Checked by Lean, and replayed by Osprey's own kernel. |
-| Three compiled functions (`growScalar`, `growManaged`, `growWhen`): for every input they finish, return the right list, and only take steps the ownership rules allow | Checked by Lean, and replayed by Osprey's own kernel. |
-| The runtime | Partly. Selected functions are proved, such as those that share and drop a value (at every reference count under ARC, at chosen ones under ownership, and never for threads that call at once) and some list, file and process rules. The rest is not. |
+| Three compiled functions (`growScalar`, `growManaged` and `growWhen` in [EmittedOwnership.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedOwnership.lean)): for every input they finish, return the right list, and only take steps the ownership rules allow | Checked by Lean, and replayed by Osprey's own kernel. |
+| The runtime | Partly. Selected functions are proved, such as those that share and drop a value (at every reference count under ARC, [EmittedArcRuntime.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedArcRuntime.lean), at chosen ones under ownership, and never for threads that call at once) and some [list](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedListRules.lean), [file](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedHostRules.lean) and [process](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedProcessRules.lean) rules. The rest is not. |
 | Comparing the rules with the real thing | Done for LLVM's arithmetic, comparisons, casts, addresses and floats: 265,562 cases against LLVM itself. Done for the model of the C runtime: about 610,000 calls against the runtime itself, under AddressSanitizer. |
 
-The [IR to Lean specification](/spec/irtolean/) states each theorem and what it assumes.
+The [IR to Lean specification](/spec/irtolean/) says what these proofs cover and what they assume.
 
 ## Mathematics too
 

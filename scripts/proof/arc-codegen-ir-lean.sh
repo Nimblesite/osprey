@@ -6,10 +6,16 @@
 # and compiler-bug LLVM IR mutants (a missing retain, a leak, a double release, an
 # early release and a release of a borrowed record) must each lose their theorem in
 # Lean's kernel.
-#   arc-codegen-ir-lean.sh <osprey>
+#   [ARC_CODEGEN_PART=proofs|mutants] arc-codegen-ir-lean.sh <osprey>
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 out="$root/target/proof/arc-codegen-ir-lean"
+part=${ARC_CODEGEN_PART:-all}
+case "$part" in
+  all|proofs) ;;
+  mutants) out="$out-mutants" ;;
+  *) printf 'Unknown ARC codegen proof part: %s\n' "$part" >&2; exit 2 ;;
+esac
 tools="$root/src/toolchain/benchmarks/proof/tools"
 program="$root/src/osprey/tests/regressions/ownership/single_owner.test.osp"
 source "$root/scripts/proof/replay.sh"
@@ -37,42 +43,45 @@ translate() {
 
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/$2.olean" "$2.lean"; }
 
-translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 60 of ' "$out/emitted/EmittedArcCodegenMod.lean"
-spawn prove_module "$out/emitted" EmittedArcCodegen
-spawn prove_module "$out/emitted" EmittedArcCodegenStrings
-await_all
+if [[ $part != mutants ]]; then
+  translate "$out/emitted.ll" "$out/emitted"
+  grep -m1 'Translated 60 of ' "$out/emitted/EmittedArcCodegenMod.lean"
+  spawn prove_module "$out/emitted" EmittedArcCodegen
+  spawn prove_module "$out/emitted" EmittedArcCodegenStrings
+  await_all
 
-# Schedule the six heaviest reduction theorems solo first (with gc/arc/wasm in
-# parallel) so they keep minimal GC live heaps and never serialize behind one
-# another; batch the remaining fast theorems to amortize lean4export & loading.
-for name in compiledArcUpdates compiledArcTakes compiledArcStoresZero \
-  compiledArcBorrows compiledArcPaths compiledArcErrors; do
-  spawn export_and_replay_batch "$out/emitted" EmittedArcCodegenStrings "$name" \
-    "EmittedArcCodegenStrings.$name=none"
-done
+  # Schedule the six heaviest reduction theorems solo first (with gc/arc/wasm in
+  # parallel) so they keep minimal GC live heaps and never serialize behind one
+  # another; batch the remaining fast theorems to amortize lean4export & loading.
+  for name in compiledArcUpdates compiledArcTakes compiledArcStoresZero \
+    compiledArcBorrows compiledArcPaths compiledArcErrors; do
+    spawn export_and_replay_batch "$out/emitted" EmittedArcCodegenStrings "$name" \
+      "EmittedArcCodegenStrings.$name=none"
+  done
 
-spawn export_and_replay_batch "$out/emitted" EmittedArcCodegen EmittedArcCodegen \
-  "EmittedArcCodegen.compiledArcFoeNameOrder=none" "EmittedArcCodegen.compiledArcToldOrder=none"
+  spawn export_and_replay_batch "$out/emitted" EmittedArcCodegen EmittedArcCodegen \
+    "EmittedArcCodegen.compiledArcFoeNameOrder=none" "EmittedArcCodegen.compiledArcToldOrder=none"
 
-arc_string_none=()
-for name in compiledArcSpans compiledArcSpanDot compiledArcElements compiledArcLastUses \
-  compiledArcPickZero compiledArcPickNonZero compiledArcWrappedZero compiledArcWrappedNonZero \
-  compiledArcLiterals compiledArcFindZero compiledArcDivideZero \
-  compiledArcFoe compiledArcFoeBox compiledArcVerdictZero compiledArcToldZero \
-  compiledArcDetailedZero compiledArcWide \
-  compiledArcLinkTextSolo compiledArcHeldText compiledArcMissingZero compiledArcMissingKeptZero \
-  compiledArcMissingKeptPos compiledArcJoinerMoves compiledArcTaggerMoves compiledArcFoldedZero \
-  compiledArcFoldedThree compiledArcGatherThree compiledArcGrown compiledArcPickOneTrue compiledArcPickOneFalse \
-  compiledArcPartsOfWholes compiledArcPartsOnOnePath compiledArcDeepest \
-  compiledArcClosures compiledArcReturned compiledArcRunWith compiledArcNameWhenTaken \
-  compiledArcNameWhenNot compiledArcBoxOfSmall compiledArcBoxOfShared compiledArcChooseGiven \
-  compiledArcChooseBuilt compiledArcVettedSuccess compiledArcVettedError \
-  compiledArcReasonOfHalted compiledArcReasonOfPassed; do
-  arc_string_none+=("EmittedArcCodegenStrings.$name=none")
-done
-spawn_replay_chunks "$out/emitted" EmittedArcCodegenStrings EmittedArcCodegenStrings.none 13 "${arc_string_none[@]}"
-await_all
+  arc_string_none=()
+  for name in compiledArcSpans compiledArcSpanDot compiledArcElements compiledArcLastUses \
+    compiledArcPickZero compiledArcPickNonZero compiledArcWrappedZero compiledArcWrappedNonZero \
+    compiledArcLiterals compiledArcFindZero compiledArcDivideZero \
+    compiledArcFoe compiledArcFoeBox compiledArcVerdictZero compiledArcToldZero \
+    compiledArcDetailedZero compiledArcWide \
+    compiledArcLinkTextSolo compiledArcHeldText compiledArcMissingZero compiledArcMissingKeptZero \
+    compiledArcMissingKeptPos compiledArcJoinerMoves compiledArcTaggerMoves compiledArcFoldedZero \
+    compiledArcFoldedThree compiledArcGatherThree compiledArcGrown compiledArcPickOneTrue compiledArcPickOneFalse \
+    compiledArcPartsOfWholes compiledArcPartsOnOnePath compiledArcDeepest \
+    compiledArcClosures compiledArcReturned compiledArcRunWith compiledArcNameWhenTaken \
+    compiledArcNameWhenNot compiledArcBoxOfSmall compiledArcBoxOfShared compiledArcChooseGiven \
+    compiledArcChooseBuilt compiledArcVettedSuccess compiledArcVettedError \
+    compiledArcReasonOfHalted compiledArcReasonOfPassed; do
+    arc_string_none+=("EmittedArcCodegenStrings.$name=none")
+  done
+  spawn_replay_chunks "$out/emitted" EmittedArcCodegenStrings EmittedArcCodegenStrings.none 13 "${arc_string_none[@]}"
+  await_all
+fi
+[[ $part != proofs ]] || exit 0
 
 # Mutate the compiler's `--memory=arc` IR to inject ARC bugs: in `foeName` and
 # `relabel`, which borrow their record, in `updates`, which lends `relabel` one and

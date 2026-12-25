@@ -250,10 +250,24 @@ _test_disciplines:
 .PHONY: _test_proof_kernel _test_proof_kernel_gc _test_proof_kernel_arc _test_proof_kernel_wasm
 .PHONY: _test_disciplines _test_disciplines_passthrough
 
+# [PROOF-GUARD-AUDIT] Once a gate has passed, the guard asks Lean what each of its theorems rests on and whether it is about
+# the code the gate compiled: `$(call with_proofs,FOLDER)/proof-guard.sh --audit TARGET EMITTED-MODULE`. It runs where Lean is
+# pinned, with the modules in target/proof/FOLDER first, and writes down which library lemmas each proof needs.
+PROOF_TOOLS := src/toolchain/benchmarks/proof/tools
+PROOF_LEMMAS := target/proof/lemmas
+with_proofs = cd $(PROOF_TOOLS) && PROOF_GUARD_LEMMAS="$(abspath $(PROOF_LEMMAS))" LEAN_PATH="$(abspath target/proof/$(1)):$$(lake env printenv LEAN_PATH)" bash $(abspath scripts/proof)
+
+# [PROOF-GUARD-TESTS] The guard refuses every planted fake, each for its own reason.
+.PHONY: _test_proof_guard
+_test_proof_guard:
+	bash scripts/proof/proof-guard.test.sh
+	cd $(PROOF_TOOLS) && bash $(abspath scripts/proof/proof-guard/audit.test.sh)
+
 # [MATH-CODE] The Lean theorems about Overwatch's shipped math, checked by the pinned Lean.
 .PHONY: _test_overwatch_proofs
 _test_overwatch_proofs:
 	bash scripts/proof/overwatch-proofs.sh
+	$(call with_proofs,overwatch)/proof-guard.sh --audit _test_overwatch_proofs
 
 # [PROOF-KERNEL-NAMES] [PROOF-KERNEL-ATTACK] The proof kernel goes by what a name declares, never by
 # the name, and a change to its trusted code since KERNEL_BASE comes with a test that attacks it.
@@ -280,6 +294,7 @@ _test_proof_ci: _test_proof_kernel _test_disciplines _test_ownership_proof $(PRO
 .PHONY: _test_ownership_proof _test_compiler_proofs _test_ir_lean_proofs
 _test_ownership_proof: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/ownership-lowering.sh "$(abspath $(BIN))"
+	$(call with_proofs,ownership/lean)/proof-guard.sh --audit _test_ownership_proof OwnershipCode
 
 # [FFI-STRUCT-VALUE] Prove the C layout of FFI records and hold the cases the
 # compiler's own tests replay to the function the theorems are about.
@@ -287,56 +302,93 @@ _test_ownership_proof: $(PROOF_BATCH_TARGETS)
 _test_compiler_proofs: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/c-struct-layout.sh
 	bash scripts/proof/tictactoe.sh
+	$(call with_proofs,c-struct-layout)/proof-guard.sh --audit _test_compiler_proofs
 
 # [IR-LEAN] End-to-end LLVM IR -> MLIR -> @osprey/xdsl -> Lean -> Osprey proof kernel
 # verification of emitted ownership, Perceus ARC runtime, ARC codegen, checked
 # arithmetic safety, and fiber lifetime code (requires mlir-translate & mlir-opt).
 # One target per gate, so CI splits them over jobs: make _test_gate_arc-ir-lean.
 IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean host-rules-ir-lean process-rules-ir-lean list-trie-rules-ir-lean list-flat-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean tco-inline-ir-lean loop-records-ir-lean list-fusion-ir-lean short-circuit-ir-lean llvm-table runtime-table
-.PHONY: $(IR_LEAN_GATES:%=_test_gate_%)
-_test_ir_lean_proofs: $(IR_LEAN_GATES:%=_test_gate_%)
+# The try-finally and deadline gates prove the garbage-collected build of their programs too. Each build is a module of the same
+# name in a folder of its own, so the guard questions those proofs apart.
+PROOF_GC_AUDITS := _audit_try-finally-gc _audit_deadline-gc
+# The slowest gates refuse their broken compilers in another CI job, so that each job stays under 15 minutes [CI-PHASES].
+PROOF_MUTANT_TARGETS := _test_mutants_ir-lean _test_mutants_arc-codegen-ir-lean
+.PHONY: $(IR_LEAN_GATES:%=_test_gate_%) $(PROOF_GC_AUDITS) $(PROOF_MUTANT_TARGETS)
+_test_ir_lean_proofs: $(IR_LEAN_GATES:%=_test_gate_%) $(PROOF_GC_AUDITS) $(PROOF_MUTANT_TARGETS)
 # The rules every one of those proofs runs on, beside LLVM's own answers [IR-LEAN-DIFFERENTIAL].
 _test_gate_llvm-table: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/llvm-table.sh
+	$(call with_proofs,llvm-table/emitted)/proof-guard.sh --audit _test_gate_llvm-table
 # The model of the C runtime they call, beside the runtime itself [IR-LEAN-DIFFERENTIAL].
 _test_gate_runtime-table:
 	bash scripts/proof/runtime-table.sh
+	$(call with_proofs,runtime-table/answers)/proof-guard.sh --audit _test_gate_runtime-table
 _test_gate_ir-lean: $(PROOF_BATCH_TARGETS)
-	bash scripts/proof/ir-lean.sh "$(abspath $(BIN))"
+	IR_LEAN_PART=proofs bash scripts/proof/ir-lean.sh "$(abspath $(BIN))"
+	$(call with_proofs,ir-lean/emitted)/proof-guard.sh --audit _test_gate_ir-lean Emitted
 _test_gate_arc-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/arc-ir-lean.sh "$(abspath $(BIN))"
+	$(call with_proofs,arc-ir-lean/emitted)/proof-guard.sh --audit _test_gate_arc-ir-lean EmittedArc
 _test_gate_ownership-runtime-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/ownership-runtime-ir-lean.sh "$(abspath $(BIN))"
+	$(call with_proofs,ownership-runtime-ir-lean/emitted)/proof-guard.sh --audit _test_gate_ownership-runtime-ir-lean EmittedOwnRt
 _test_gate_host-rules-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/host-rules-ir-lean.sh "$(abspath $(BIN))"
+	$(call with_proofs,host-rules-ir-lean/emitted)/proof-guard.sh --audit _test_gate_host-rules-ir-lean EmittedHostRt
 _test_gate_process-rules-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/process-rules-ir-lean.sh "$(abspath $(BIN))"
-_test_gate_list-trie-rules-ir-lean _test_gate_list-flat-rules-ir-lean: _test_gate_list-%-rules-ir-lean: $(PROOF_BATCH_TARGETS)
-	LIST_RULES_PART=$* bash scripts/proof/list-rules-ir-lean.sh "$(abspath $(BIN))"
+	$(call with_proofs,process-rules-ir-lean/emitted)/proof-guard.sh --audit _test_gate_process-rules-ir-lean EmittedProcessRt
+_test_gate_list-trie-rules-ir-lean: $(PROOF_BATCH_TARGETS)
+	LIST_RULES_PART=trie bash scripts/proof/list-rules-ir-lean.sh "$(abspath $(BIN))"
+	$(call with_proofs,list-rules-ir-lean/emitted)/proof-guard.sh --audit _test_gate_list-trie-rules-ir-lean EmittedListRt
+_test_gate_list-flat-rules-ir-lean: $(PROOF_BATCH_TARGETS)
+	LIST_RULES_PART=flat bash scripts/proof/list-rules-ir-lean.sh "$(abspath $(BIN))"
+	$(call with_proofs,list-rules-ir-lean-flat/emitted)/proof-guard.sh --audit _test_gate_list-flat-rules-ir-lean EmittedListRt
 _test_gate_arc-codegen-ir-lean: $(PROOF_BATCH_TARGETS)
-	bash scripts/proof/arc-codegen-ir-lean.sh "$(abspath $(BIN))"
+	ARC_CODEGEN_PART=proofs bash scripts/proof/arc-codegen-ir-lean.sh "$(abspath $(BIN))"
+	$(call with_proofs,arc-codegen-ir-lean/emitted)/proof-guard.sh --audit _test_gate_arc-codegen-ir-lean EmittedArcCodegenMod
 _test_gate_safety-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/safety-ir-lean.sh "$(abspath $(BIN))"
+	$(call with_proofs,safety-ir-lean/emitted)/proof-guard.sh --audit _test_gate_safety-ir-lean EmittedSafetyMod
 _test_gate_try-finally-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/try-finally-ir-lean.sh "$(abspath $(BIN))"
+	$(call with_proofs,try-finally-ir-lean/emitted)/proof-guard.sh --audit _test_gate_try-finally-ir-lean EmittedTryFinallyMod
 _test_gate_bounds-phi-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/bounds-phi-ir-lean.sh "$(abspath $(BIN))"
+	$(call with_proofs,bounds-phi-ir-lean/emitted)/proof-guard.sh --audit _test_gate_bounds-phi-ir-lean EmittedBoundsPhiMod
 _test_gate_bounded-intervals-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/bounded-intervals-ir-lean.sh "$(abspath $(BIN))"
+	$(call with_proofs,bounded-intervals-ir-lean/emitted)/proof-guard.sh --audit _test_gate_bounded-intervals-ir-lean EmittedBoundedIntervalsMod
 _test_gate_fiber-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/fiber-ir-lean.sh "$(abspath $(BIN))"
+	$(call with_proofs,fiber-ir-lean/emitted)/proof-guard.sh --audit _test_gate_fiber-ir-lean EmittedRuntime
 _test_gate_deadline-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/deadline-ir-lean.sh "$(abspath $(BIN))"
+	$(call with_proofs,deadline-ir-lean/emitted)/proof-guard.sh --audit _test_gate_deadline-ir-lean EmittedDeadlineMod
 _test_gate_deadline-runtime-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/deadline-runtime-ir-lean.sh "$(abspath $(BIN))"
+	$(call with_proofs,deadline-runtime-ir-lean/emitted)/proof-guard.sh --audit _test_gate_deadline-runtime-ir-lean EmittedDeadlineRt
 _test_gate_tco-inline-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/tco-inline-ir-lean.sh "$(abspath $(BIN))"
+	$(call with_proofs,tco-inline-ir-lean/emitted)/proof-guard.sh --audit _test_gate_tco-inline-ir-lean EmittedTcoInlineMod
 _test_gate_loop-records-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/loop-records-ir-lean.sh "$(abspath $(BIN))"
+	$(call with_proofs,loop-records-ir-lean/emitted)/proof-guard.sh --audit _test_gate_loop-records-ir-lean EmittedLoopRecordsMod
 _test_gate_list-fusion-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/list-fusion-ir-lean.sh "$(abspath $(BIN))"
+	$(call with_proofs,list-fusion-ir-lean/emitted)/proof-guard.sh --audit _test_gate_list-fusion-ir-lean EmittedListFusionMod
 _test_gate_short-circuit-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/short-circuit-ir-lean.sh "$(abspath $(BIN))"
+	$(call with_proofs,short-circuit-ir-lean/emitted)/proof-guard.sh --audit _test_gate_short-circuit-ir-lean EmittedShortCircuitMod
+_test_mutants_ir-lean:
+	IR_LEAN_PART=mutants bash scripts/proof/ir-lean.sh "$(abspath $(BIN))"
+_test_mutants_arc-codegen-ir-lean:
+	ARC_CODEGEN_PART=mutants bash scripts/proof/arc-codegen-ir-lean.sh "$(abspath $(BIN))"
+_audit_try-finally-gc: _test_gate_try-finally-ir-lean
+	$(call with_proofs,try-finally-ir-lean/gc)/proof-guard.sh --audit _audit_try-finally-gc EmittedTryFinallyMod
+_audit_deadline-gc: _test_gate_deadline-ir-lean
+	$(call with_proofs,deadline-ir-lean/gc)/proof-guard.sh --audit _audit_deadline-gc EmittedDeadlineMod
 
 # [PROOF-COVERAGE] How much of the repository the proof kernel verifies: one JSON
 # report per workspace crate, the C runtime and each program a gate proves, in

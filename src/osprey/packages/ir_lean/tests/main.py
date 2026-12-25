@@ -430,6 +430,8 @@ def part_cases():
     expect(Promises.disjoint(promising("add", "isDisjoint", Ir.UnitAttr())), False)
     unmeant = lambda name: shown(Promises.broken(promising("lshr", name, Ir.UnitAttr()), "lshr"))
     expect(join(mapList(["linkage", "isExact", "nonNeg", "fastmathFlags"], unmeant), "|"), "false|error a lshr with isExact is outside the subset|error a lshr with nonNeg is outside the subset|error a lshr with fast-math flags is outside the subset")
+    relaxed = lambda text: shown(Promises.broken(promising("frem", "fastmathFlags", Ir.UnregisteredAttr(text=text)), "frem"))
+    expect(join(mapList(["#llvm.fastmath<none>", "#llvm.fastmath<nnan>"], relaxed), "|"), "false|error a frem with fast-math flags is outside the subset")
     expect(join(mapList(["osprey.promise.range.i32", "osprey.promise", "osp_retain"], Promises.marker), "|"), "range||")
     record = lambda width: shown(Types.stored(Ir.LLVMStructType(struct_name="", elements=[Ir.LLVMPointerType(), Ir.IntegerType(width=width)])))
     expect(join(mapList([32, 24, 128], record), "|"), "(.struct [.ptr, (.int 32)])|error an i24 in memory is outside the subset|error an i128 in memory is outside the subset")

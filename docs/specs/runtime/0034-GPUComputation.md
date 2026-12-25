@@ -2,7 +2,7 @@
 
 **Status: partially implemented.** The typed buffer surface, kernel purity checking, host execution, and direct Metal/OpenCL execution of `gpuMatMul` exist today. General extracted-kernel device emission, SPIR-V/WebGPU coverage, and optional CUDA interoperability remain roadmap work; the staged plan and its detailed checklist live in [the targets plan](../../plans/targets/compile-targets-and-code-generation.md). The scholarly work each design choice rests on is cited inline and collected in [References](#references--gpu-research) at the end of this document.
 
-GPU computation in Osprey is a language surface, not a bound library. The type system separates host data from device-shaped data, and the compiler proves at compile time that every kernel is pure — a kernel that logs, performs an effect, or calls something the checker cannot see is a compile error, not a runtime fault. This is the same machinery that already rejects an unhandled effect ([0017](../language/0017-AlgebraicEffects.md)), pointed at data parallelism: parallel-safe by construction, checked before anything runs.
+GPU computation in Osprey is a language surface, not a bound library. The type system separates host data from device-shaped data, and the compiler checks that every kernel is pure — a kernel that logs, performs an effect, or calls something the checker cannot see is a compile error, not a runtime fault. This is the same machinery that already rejects an unhandled effect ([0017](../language/0017-AlgebraicEffects.md)), pointed at data parallelism: parallel-safe by construction, checked before anything runs.
 
 ```mermaid
 flowchart LR

@@ -7,7 +7,7 @@ Spec: [`[OVERWATCH]`](../../specs/tooling/Overwatch.md). Wording: [messaging bri
 ## Works today
 
 - [x] One lexer and one reader of functions, tests and tables for all languages ([OVERWATCH-TOKENS] to [OVERWATCH-BINDERS]). Tested on `corpus/reading` and `corpus/languages`.
-- [x] Three rules that need evidence from both sides: what a function decides on, and what its tests hand over ([OVERWATCH-EVIDENCE]). How the evidence is weighed is proved in Lean ([OVERWATCH-MATH]).
+- [x] Three rules that need evidence from both sides: what a function decides on, and what its tests hand over ([OVERWATCH-EVIDENCE]). What the weighing of evidence answers is proved in [ScoreMathProofs.lean](../../../src/toolchain/benchmarks/proof/tools/ScoreMathProofs.lean) ([OVERWATCH-MATH]).
 - [x] A function that may hold a real list is called undecided and not reported ([OVERWATCH-OTHERS], [OVERWATCH-UNDECIDED]).
 - [x] Incremental index, settings with one name and one check everywhere, and limits on what a repository's own settings may do ([OVERWATCH-INDEX], [OVERWATCH-CONFIG-TRUST]).
 - [x] Command line, SARIF, annotations, MCP server and language server over one engine ([OVERWATCH-SURFACES]).

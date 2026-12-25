@@ -42,11 +42,11 @@ theorem holding_good (objs : List (Nat × Obj)) : ∀ {s : St}, Good s → Good 
   | cons obj rest ih => intro s good; exact ih (St.allocated_good good true obj.1 0 [] obj.2)
 
 /-- The call to the emitted function `index` ends, its caller sees `result`, and
-    every allocation, read, write and free on the way, the runtime's included,
-    was one the ledger accepts: once something was freed, nothing touches it
-    (`OwnershipLedger.nothing_after_free`). -/
+    nothing on the way, the runtime's own steps included, read, wrote or freed
+    an allocation after it was freed. -/
 def Answers (fuel index : Nat) (args : List Val) (start : St) (result : Seen) : Prop :=
-  ∃ v next, runFn Emitted.module fuel index args start = .ok (v, next) ∧ seen (v, next) = result ∧ Good next
+  ∃ v next, runFn Emitted.module fuel index args start = .ok (v, next) ∧ seen (v, next) = result ∧
+    OwnershipLedger.Clean next.log
 
 /-- `fn grow(xs, x) = listAppend(xs, x)` over scalars: for every list and
     every element, the emitted code returns the longer list, frees the old

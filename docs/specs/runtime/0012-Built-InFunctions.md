@@ -979,9 +979,9 @@ match fileMode("run.sh") {
 }
 ```
 
-#### The host rules are proved — [BUILTIN-FILE-RULES]
+#### The host rules — [BUILTIN-FILE-RULES]
 
-Three pure decisions behind these builtins live once in `host_rules.h`: the Windows mode bits above, which errno means "absent" (exactly `ENOENT` and `ENOTDIR`, so the removals are idempotent), and the `secureRandomBytes` count check (0 to 65536; negatives refused). The gate `make _test_gate_host-rules-ir-lean` ([IR-LEAN-HOST-RULES]) proves their compiled LLVM IR in Lean's kernel, replays its theorems in Osprey's proof kernel (all but the two negative-count ones, an engine limitation) and requires four IR mutants to lose their theorems.
+Three pure decisions behind these builtins live once in `host_rules.h`: the Windows mode bits above, which errno means "absent" (exactly `ENOENT` and `ENOTDIR`, so the removals are idempotent), and the `secureRandomBytes` count check (0 to 65536; negatives refused). The gate `make _test_gate_host-rules-ir-lean` ([IR-LEAN-HOST-RULES]) checks the theorems of [EmittedHostRules.lean](../../../src/toolchain/benchmarks/proof/tools/EmittedHostRules.lean) about their compiled LLVM IR in Lean's kernel, replays them in Osprey's proof kernel (all but the two negative-count ones, an engine limitation) and requires broken versions of that IR to lose their theorems.
 
 ### `linkCount(path: string) -> Result<int, string>` — [BUILTIN-FILE-LINKS]
 
@@ -1112,8 +1112,8 @@ A normal exit and death by signal never share a number. Issue
   reports `-9`.
 - **Proof.** The three status rules (`osp_process_exit_status`,
   `osp_capture_status_outcome`, `osp_capture_signal_outcome`) are pure C
-  functions in `process_rules.h`. [IR-LEAN-PROCESS-RULES] proves their compiled
-  LLVM IR in Osprey's proof kernel across gc, arc and wasm32: a normal exit
+  functions in `process_rules.h`. [EmittedProcessStatus.lean](../../../src/toolchain/benchmarks/proof/tools/EmittedProcessStatus.lean) proves their compiled
+  LLVM IR in Osprey's proof kernel across gc, arc and wasm32 ([IR-LEAN-PROCESS-RULES]): a normal exit
   returns its code, a signal death returns `-N` (and `-2` from `runStatus`,
   disjoint from `0..255`), a dead handle is refused, and `runSignal` never
   returns a negative signal.
@@ -1126,7 +1126,7 @@ Releases a handle and everything the runtime holds for it. A process that is sti
 
 Before this, releasing a running process freed its record while the monitor still read it (a use-after-free that AddressSanitizer reports), and a second `awaitProcess` joined an already-joined thread.
 
-[IR-LEAN-PROCESS-RULES] proves the free rule on its compiled LLVM IR: the record is freed only by the last use after the release, never while it is in the table and never while an await holds it.
+[EmittedProcessRules.lean](../../../src/toolchain/benchmarks/proof/tools/EmittedProcessRules.lean) proves the free rule on its compiled LLVM IR ([IR-LEAN-PROCESS-RULES]), at chosen numbers of uses: the last use after the release frees the record, one or seven uses keep it, and so does the table.
 
 ### `killProcess(processId: int) -> Result<Unit, string>` — [BUILTIN-PROCESS-KILL]
 
@@ -1157,7 +1157,7 @@ match spawnProcess("sleep 60", onEvent) {
 - **Leftovers.** When the shell exits, anything it left running in its group or job is ended before the runtime collects the shell's status. A process tree never outlives its shell, so `spawnProcess("server &", ...)` does not leave a server behind. A descendant that left the group on purpose, with `setsid` for example, is a daemon and keeps running after a natural exit; `killProcess`, `cleanupProcess` and the parent's death end it under [BUILTIN-PROCESS-TREE].
 - **Foreground.** Because the child leads its own process group, it is not in the terminal's foreground job. A Ctrl-C at the terminal reaches the Osprey program but not its children, and a child that reads from the terminal is stopped. Pass input through a file or a pipe in the command instead.
 - **Targets.** Like the other process builtins, `killProcess` is rejected at compile time on WebAssembly, iOS and Android, and by `--sandbox`.
-- **Proof.** The two decisions the runtime makes, what a kill returns and whether a handle is still live, are pure C functions in `process_rules.h`. [IR-LEAN-PROCESS-RULES] proves their compiled LLVM IR in Osprey's proof kernel (`make _test_gate_process-rules-ir-lean`). A dead handle is refused for every combination of flags, only a refused kill of a running tree is `-2`, and a released handle stays dead after a later handle reuses its slot.
+- **Proof.** The two decisions the runtime makes, what a kill returns and whether a handle is still live, are pure C functions in `process_rules.h`. [EmittedProcessRules.lean](../../../src/toolchain/benchmarks/proof/tools/EmittedProcessRules.lean) proves their compiled LLVM IR in Osprey's proof kernel (`make _test_gate_process-rules-ir-lean`). A dead handle is refused for every combination of flags, only a refused kill of a running tree is `-2`, and in a worked example a released handle stays dead after a later handle reuses its slot.
 
 ### Descendants in new sessions — [BUILTIN-PROCESS-TREE]
 
@@ -1174,7 +1174,7 @@ A child of `spawnProcess` or `runArgv` never outlives the Osprey program that st
 
 - **POSIX.** The first child starts a watchdog: a `/bin/sh` that init adopts, in its own process group, ignoring the terminal's signals. It reads from a socket whose other end only the Osprey program holds; no child inherits that end. Each child leads its own process group and is registered with the watchdog until it is reaped. When the program ends for any reason, the kernel closes its end of the socket, the watchdog reads end of file and sends `SIGKILL` to every group still registered. A watchdog killed from outside is replaced on the next spawn, and the replacement is told every live group again. If no watchdog can be started, the spawn fails with an `Error` and the child is ended at once rather than left unguarded.
 - **Windows.** Each child runs in its own Job Object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`. The child starts suspended and joins the job before it runs. When the program ends, Windows closes the job handle and ends every process in the job.
-- **Proof.** The watchdog's two decisions are pure C functions in `process_rules.h`, proved on their compiled LLVM IR by [IR-LEAN-PROCESS-RULES]: a watchdog is replaced only when there is none or its peer is gone, never while it lives (replacing a live one would end every child), and a full table of 4096 groups refuses another.
+- **Proof.** The watchdog's two decisions are pure C functions in `process_rules.h`, proved on their compiled LLVM IR in [EmittedProcessRules.lean](../../../src/toolchain/benchmarks/proof/tools/EmittedProcessRules.lean) ([IR-LEAN-PROCESS-RULES]): a watchdog is replaced only when there is none or its peer is gone, never while it lives (replacing a live one would end every child), and a full table of 4096 groups refuses another.
 - **`runArgv`.** The program's tree also ends when the program exits: anything it left running is ended before `runArgv` returns, on both platforms.
 - **Tests.** `children_die_with_their_killed_parent` (`src/toolchain/crates/osprey-cli/tests/fiber_suite/children_die_with_parent.rs`) compiles a program that starts a shell with a `sleep` grandchild through each of `spawnProcess` and `runArgv`, under GC and ARC, kills the program with `SIGKILL` and `SIGTERM`, and requires the shell and the sleeper gone within one second. The C suites cover leftovers after a natural exit, release of a running tree, and the job's kill-on-close limit on Windows.
 
