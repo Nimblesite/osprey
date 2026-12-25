@@ -1424,13 +1424,8 @@ impl Lowerer<'_> {
                 arguments: vec![Expr::Identifier("this".to_owned())],
                 named_arguments: Vec::new(),
             }
-        } else if let Some((owner, class)) = self.own_mutable_field(name, false) {
-            Expr::MethodCall {
-                target: Box::new(owner),
-                method: super::mutable_store::accessor(&class, super::mutable_store::GET, name),
-                arguments: Vec::new(),
-                named_arguments: Vec::new(),
-            }
+        } else if let Some(read) = self.own_mutable_field_read(name, false) {
+            read
         } else {
             field_access_ident("this", name)
         }

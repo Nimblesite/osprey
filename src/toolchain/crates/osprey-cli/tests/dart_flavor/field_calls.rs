@@ -5,7 +5,7 @@ use super::assert_flavored_output;
 
 /// A `void` and a value-returning callback of a mutable class, called from
 /// outside, through a function's parameter, read into a local first and from
-/// the class's own method; then the same call on a `const` class and on a
+/// the class's own methods, bare and through `this`; then the same call on a `const` class and on a
 /// generic one.
 #[test]
 fn a_function_held_in_a_field_is_called_through_the_field() {
@@ -13,7 +13,7 @@ fn a_function_held_in_a_field_is_called_through_the_field() {
         "dart_field_calls",
         "dart",
         SOURCE,
-        "7\n8\n15\n10\n12 6\n24\n18\n42\n3\n",
+        "7\n8\n15\n10\n12 6\n24\n18\n42\n3\n16 4\n32\n3\n",
     );
 }
 
@@ -28,11 +28,25 @@ const SOURCE: &str = r"class Box {
     onSet(v);
     held = twice(v);
   }
+
+  void refire(int v) {
+    this.onSet(v);
+    this.held = this.twice(v) + this.scaled(v, 2);
+  }
+
+  int doubled() => this.held * 2;
 }
 
 class Fixed {
   final int Function(int) add;
   const Fixed(this.add);
+}
+
+class Stepper {
+  final int Function(int) step;
+  const Stepper(this.step);
+
+  int both(int v) => this.step(this.step(v));
 }
 
 class Pair<T> {
@@ -68,5 +82,9 @@ void main() {
   print(const Fixed(_inc).add(41));
   final pair = Pair<int>(1, (int v) => v + 1);
   print(pair.step(pair.step(pair.last)));
+  box.refire(4);
+  print('${box.held} $seen');
+  print(box.doubled());
+  print(const Stepper(_inc).both(1));
 }
 ";

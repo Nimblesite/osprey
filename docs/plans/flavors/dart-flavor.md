@@ -13,7 +13,8 @@ Found while fixing the Flosprey canary. Each fails on released 0.51.2 too.
 - [x] A file with a closure-written local keeps its `// osprey: namespace=` header: the slot class it is given is not its first declaration (`e79fbd5b`, `dart_flavor/slot_headers.rs`). This broke 20 of Flosprey's 24 canary checks on `feat/overwatch-and-proof-kernel`.
 - [x] [#886](https://github.com/Nimblesite/osprey/issues/886): an arrow closure that assigns runs as a statement where its result is discarded ([FLAVOR-DART-VOID-ARROW], `dart_flavor/void_arrow_callbacks.rs`).
 - [x] [#888](https://github.com/Nimblesite/osprey/issues/888): `o.field(a)` calls the function a field of a mutable class holds ([FLAVOR-DART-FIELD-CALL], `dart_flavor/field_calls.rs`).
-- [ ] #888: `this.field(a)` inside the class.
+- [x] #888: `this.field(a)` inside the class, and with it every `this.field` read inside a mutable class, which read a field the handle does not have (`dart_flavor/field_calls.rs`).
+- [ ] #888: `this.add(v)` where `add` is a function field: it is taken for the list method, because `this` has no type hint where the core method names are matched.
 - [ ] #888: a callback field with a named parameter, `box.scaled(3, times: 5)`.
 - [ ] #888: a write to a field of a subclass instance or of a generic class instance from outside the class.
 - [ ] #888: a class that extends a mutable class with function fields.

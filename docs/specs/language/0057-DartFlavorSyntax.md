@@ -138,7 +138,7 @@ Where a callback's result is discarded, an arrow body `=> e` runs as the stateme
 
 ### Calls through a function-typed field — [FLAVOR-DART-FIELD-CALL]
 
-`o.field(a)` where `field` is an instance field of `o`'s class, or of a class it extends, reads the field and calls the function it holds. It is the same call as `final f = o.field; f(a)`, whether the class is `const`, generic or mutable. A method of that name is called as a method.
+`o.field(a)` where `field` is an instance field of `o`'s class, or of a class it extends, reads the field and calls the function it holds. It is the same call as `final f = o.field; f(a)`, whether the class is `const`, generic or mutable. A method of that name is called as a method. Inside the class, `this.field(a)` is that same call, and `this.field` reads the same field as the bare `field`, also where the class is mutable and its fields live in a store.
 
 ### Chained assignment statements — [FLAVOR-DART-CHAINED-ASSIGN]
 

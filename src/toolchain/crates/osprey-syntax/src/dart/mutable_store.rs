@@ -564,6 +564,18 @@ impl Lowerer<'_> {
         }
     }
 
+    /// A read of own field `field` from its mutable store, `owner.get_field()`;
+    /// `explicit` as in [`Self::own_mutable_field`].
+    pub(super) fn own_mutable_field_read(&self, field: &str, explicit: bool) -> Option<Expr> {
+        let (owner, class) = self.own_mutable_field(field, explicit)?;
+        Some(Expr::MethodCall {
+            target: Box::new(owner),
+            method: accessor(&class, GET, field),
+            arguments: Vec::new(),
+            named_arguments: Vec::new(),
+        })
+    }
+
     pub(super) fn is_mutable_class(&self, name: &str) -> bool {
         self.project
             .is_some_and(|p| p.mutable_classes.contains(name))
@@ -1196,12 +1208,16 @@ impl Lowerer<'_> {
             .then_some(name)
     }
 
-    /// Lower `obj.field` on a mutable-store class instance to `obj.__get_field()`.
+    /// Lower `obj.field` on a mutable-store class instance to `obj.__get_field()`;
+    /// `this.field` reads the enclosing class's own store.
     pub(super) fn lower_mutable_field_read(
         &mut self,
         target: &DartExpr,
         field: &str,
     ) -> Option<Expr> {
+        if matches!(target, DartExpr::Ident(name) if name == "this") {
+            return self.own_mutable_field_read(field, true);
+        }
         let name = self.mutable_field_owner_class(target, field)?;
         let method = accessor(&name, GET, field);
         self.record_member_import(&name, &method);

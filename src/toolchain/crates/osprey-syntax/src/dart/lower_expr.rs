@@ -1707,12 +1707,9 @@ impl Lowerer<'_> {
         if let Some(expr) = self.lower_member_slot_call(target, field, args, pos) {
             return expr;
         }
-        if let Some(owner_ty) = self.expression_type_hint(target)
-            && let super::ast::DartType::Named {
-                name: owner_name, ..
-            } = super::ast::DartType::non_nullable(&owner_ty)
+        if let Some(owner_name) = self.receiver_class(target)
             && self.project.is_some_and(|p| {
-                p.instantiated_ancestors(owner_name)
+                p.instantiated_ancestors(&owner_name)
                     .into_iter()
                     .any(|(cls, _)| {
                         cls.methods
@@ -1731,6 +1728,18 @@ impl Lowerer<'_> {
             };
         }
         self.lower_instance_method_call(target, field, type_args, args, pos)
+    }
+
+    /// The class a call's receiver is an instance of: the enclosing class for
+    /// `this`, else the receiver's declared type.
+    fn receiver_class(&self, target: &DartExpr) -> Option<String> {
+        if matches!(target, DartExpr::Ident(name) if name == "this") {
+            return self.class_scope.map(|class| class.name.clone());
+        }
+        match super::ast::DartType::non_nullable(&self.expression_type_hint(target)?) {
+            super::ast::DartType::Named { name, .. } => Some(name.clone()),
+            _ => None,
+        }
     }
 
     fn lower_instance_method_call(
