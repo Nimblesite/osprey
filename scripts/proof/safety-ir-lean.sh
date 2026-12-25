@@ -66,9 +66,6 @@ for name in safeAdd_in_range safeAdd_overflow_pos safeAdd_overflow_neg \
             arithKind_name_overflow arithKind_name_div_zero arithKind_name_rem_zero; do
   spawn export_and_replay "$name" "none"
 done
-for name in safeAdd_ledger safeSub_ledger safeMul_ledger safeSquare_ledger tryIntDiv_ledger tryIntRem_ledger tryFloatRem_ledger tryMulAdd_ledger price_ledger quoteCode_ledger main_ledger arithKind_name_ledger; do
-  spawn export_and_replay "$name" "propext, Quot.sound"
-done
 await_all
 
 reject() {

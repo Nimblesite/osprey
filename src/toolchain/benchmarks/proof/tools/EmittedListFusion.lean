@@ -11,8 +11,7 @@
    3. Universal `∀` execution theorems over arbitrary 64-bit list elements and
       thresholds, plus boundary witnesses for both kept and dropped elements.
    4. `main()` exercises every fused function and returns 55 with zero live heap
-      blocks.
-   5. Universal ownership-ledger soundness for all 8 emitted functions. -/
+      blocks. -/
 import LlvmSubset
 import EmittedListFusionMod
 
@@ -22,9 +21,6 @@ open LlvmSubset
 /-- Initial heap holding one scalar list `xs` at allocation 0 (`rc = 1`). -/
 def oneList (xs : List Val) : St :=
   St.empty.allocated true 0 0 [] (.list xs false false)
-
-theorem oneList_good (xs : List Val) : Good (oneList xs) :=
-  allocBlk_preserves true 0 0 [] (.list xs false false) St.empty 0 _ rfl St.empty_good
 
 private def add64 (x y : Int) : Int := wrap 64 (signedAddFast 65 x y)
 private def mul64 (x y : Int) : Int := wrap 64 (x * y)
@@ -246,6 +242,17 @@ theorem tallyMappedSplit_two (p q : Int) :
       .ok ⟨some (.int 2), some (.int (add64 (add64 0 (mul64 p 2)) (mul64 q 2))), 1, [1, 1]⟩ := by
   kernel_rfl
 
+/-- `tallyMapped$fold0` reads `hits` and `sum` out of the seed record and folds
+    from them: `[3, 7]` from `Tally { 4, 9 }` is `Tally { 6, 29 }`. The seed is
+    left for its owner to free. -/
+theorem tallyMappedFold_from_seed :
+    observeTally EmittedListFusionMod.«tallyMapped$fold0(ptr,i64,i64,ptr)»
+        ((oneList [.int 3, .int 7]).allocated true 24 0
+          [(0, .int 0), (8, .int 4), (16, .int 9)] .raw)
+        [.ptr 0 0, .int 0, .int 2, .ptr 1 0] =
+      .ok ⟨some (.int 6), some (.int 29), 1, [1, 1, 1]⟩ := by
+  kernel_rfl
+
 /-- `tallyMapped([2, 5])` returns `Tally { hits: 2, sum: 14 }` with 2 allocations
     (seed + exit record; seed freed before return). -/
 theorem tallyMapped_two :
@@ -262,69 +269,5 @@ theorem main_runs_clean :
     (runFn EmittedListFusionMod.module 128 EmittedListFusionMod.«main()» [] St.empty).map
         (fun (v, s) => (v, liveRcs s)) = .ok (.int 55, []) := by
   kernel_rfl
-
-/-! ### 7. Universal ownership-ledger soundness for all 8 emitted functions -/
-
-theorem sumFiltered_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedListFusionMod.module fuel EmittedListFusionMod.«sumFiltered(ptr,i64)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedListFusionMod.module fuel EmittedListFusionMod.«sumFiltered(ptr,i64)»
-    args start r v valid done
-
-theorem sumMapped_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedListFusionMod.module fuel EmittedListFusionMod.«sumMapped(ptr)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedListFusionMod.module fuel EmittedListFusionMod.«sumMapped(ptr)»
-    args start r v valid done
-
-theorem sumChain_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedListFusionMod.module fuel EmittedListFusionMod.«sumChain(ptr,i64)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedListFusionMod.module fuel EmittedListFusionMod.«sumChain(ptr,i64)»
-    args start r v valid done
-
-theorem countFiltered_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedListFusionMod.module fuel EmittedListFusionMod.«countFiltered(ptr,i64)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedListFusionMod.module fuel EmittedListFusionMod.«countFiltered(ptr,i64)»
-    args start r v valid done
-
-theorem tallyMapped_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedListFusionMod.module fuel EmittedListFusionMod.«tallyMapped(ptr)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedListFusionMod.module fuel EmittedListFusionMod.«tallyMapped(ptr)»
-    args start r v valid done
-
-theorem tallyMappedFold_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedListFusionMod.module fuel EmittedListFusionMod.«tallyMapped$fold0(ptr,i64,i64,ptr)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedListFusionMod.module fuel EmittedListFusionMod.«tallyMapped$fold0(ptr,i64,i64,ptr)»
-    args start r v valid done
-
-theorem tallyMappedSplit_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedListFusionMod.module fuel EmittedListFusionMod.«tallyMapped$fold0$split(ptr,i64,i64,i64,i64)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedListFusionMod.module fuel EmittedListFusionMod.«tallyMapped$fold0$split(ptr,i64,i64,i64,i64)»
-    args start r v valid done
-
-theorem main_ledger (r : St) (v : Val)
-    (done : runFn EmittedListFusionMod.module 128 EmittedListFusionMod.«main()» [] St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedListFusionMod.module 128 EmittedListFusionMod.«main()»
-    [] St.empty r v St.empty_good done
 
 end EmittedListFusion

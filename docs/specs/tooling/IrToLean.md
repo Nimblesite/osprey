@@ -103,7 +103,7 @@ Memory changes only through four primitives in `LlvmSubset/Memory.lean`: `allocB
 
 So every allocation the run reached is in a valid ledger state, live with exactly one owner or dead. The proof shows each of the four primitives is a step `OwnershipLedger.step` accepts, then carries that through every definition up to `runFn`. It uses the axioms `propext` and `Quot.sound` only.
 
-What it does not say: it does not show that a run answers. A per-function theorem ([IR-LEAN-EMITTED]) shows that for one function, for every input. The compiler-wide statement, that every function the compiler emits answers, is open ([the memory safety plan](../../plans/safety/memory-safety-and-compile-time-ownership.md) V8). The ledger's borrow and move actions name compiler slots, which do not exist at the IR level; the IR-level view gives each live allocation one owner.
+What it does not say: it does not show that a run answers. A run that faults, on a double free or a use after free included, satisfies it, so applying it to one emitted function says nothing about that function and no gate does so. A per-function theorem ([IR-LEAN-EMITTED]) states the result of a run, so a fault breaks it. The compiler-wide statement, that every function the compiler emits answers, is open ([the memory safety plan](../../plans/safety/memory-safety-and-compile-time-ownership.md) V8). The IR-level view gives each live allocation one owner, so the theorem says nothing about the compiler's borrow and move rules.
 
 ## Kernel cost [IR-LEAN-FORCE] [IR-LEAN-KERNEL-RFL]
 
@@ -113,7 +113,7 @@ What it does not say: it does not show that a run answers. A per-function theore
 
 ## Theorems about emitted code [IR-LEAN-EMITTED]
 
-The checked-arithmetic gate retains the Osprey-generated definitions through `opt -O2` and translates the seven checked functions. Its `tryMulAdd` examples cover an exact result, overflow in the product even when the mathematical sum fits, and overflow in the addition at both signed bounds. The ownership ledger theorem applies to every successful interpreter run of that function. [Fixture](../../../src/osprey/examples/proof/safety/checked_arith.osp) · [Proofs](../../../src/toolchain/benchmarks/proof/tools/EmittedSafetyChecks.lean) · [Gate](../../../scripts/proof/safety-ir-lean.sh) Its `price` and `quoteCode` examples cover a declared error set: each failure is its own tagged case carrying the operands that failed, the match reaches a different arm for each, and a mutant that stores one error case under another's tag is rejected.
+The checked-arithmetic gate retains the Osprey-generated definitions through `opt -O2` and translates the seven checked functions. Its `tryMulAdd` examples cover an exact result, overflow in the product even when the mathematical sum fits, and overflow in the addition at both signed bounds. [Fixture](../../../src/osprey/examples/proof/safety/checked_arith.osp) · [Proofs](../../../src/toolchain/benchmarks/proof/tools/EmittedSafetyChecks.lean) · [Gate](../../../scripts/proof/safety-ir-lean.sh) Its `price` and `quoteCode` examples cover a declared error set: each failure is its own tagged case carrying the operands that failed, the match reaches a different arm for each, and a mutant that stores one error case under another's tag is rejected.
 
 `src/toolchain/benchmarks/proof/tools/EmittedOwnership.lean` states theorems about `single_owner.test.osp`, for every input:
 
@@ -127,7 +127,7 @@ A statement names what a caller can see (`Seen`): the object the result points a
 
 The loop record split gate ([OPT-LOOP-RECORD-SPLIT]) proves the emitted control flow of `step$split`, `bump$split` and `run$fold0$split`. The first two functions each have one loop. The fold has a contiguous span loop and a checked cursor fallback ([OPT-LIST-FLAT-SPAN]). The structural theorems rule out recursive and indirect calls, identify the back edges, and require the result record to be allocated on every route out of the loops without allocating inside them.
 
-For every starting field value, zero, one and three steps of `step$split` and `bump$split` return the exact fields after one allocation. Separate fold cases cover empty input, a read past the end, single-element input and two elements through each loop. The gate also replays the ownership ledger for the emitted functions. [Fixture](../../../src/osprey/examples/proof/safety/loop_records.osp) · [Proofs](../../../src/toolchain/benchmarks/proof/tools/EmittedLoopRecords.lean) · [Gate](../../../scripts/proof/loop-records-ir-lean.sh)
+For every starting field value, zero, one and three steps of `step$split` and `bump$split` return the exact fields after one allocation. Separate fold cases cover empty input, a read past the end, single-element input and two elements through each loop. [Fixture](../../../src/osprey/examples/proof/safety/loop_records.osp) · [Proofs](../../../src/toolchain/benchmarks/proof/tools/EmittedLoopRecords.lean) · [Gate](../../../scripts/proof/loop-records-ir-lean.sh)
 
 ## Mutations [IR-LEAN-MUTATION]
 

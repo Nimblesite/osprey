@@ -98,8 +98,9 @@ theorem runFn_preserves (m : Module) (fuel : Nat) :
     starts from a state the ledger accepts and answers at all took only steps
     the ledger accepts. So every allocation it reached is in a valid ledger
     state, live with exactly one owner or dead; nothing was freed twice and
-    nothing was read or written after its free. No hypothesis names a
-    particular function. -/
+    nothing was read or written after its free. It does not say that a run
+    answers: a faulting run, a double free included, satisfies it, so it proves
+    nothing about one emitted function by itself. -/
 theorem run_follows_ledger (m : Module) (fuel index : Nat) (args : List Val) (s next : St)
     (v : Val) (good : Good s) (ran : runFn m fuel index args s = .ok (v, next)) :
     Good next ∧ OwnershipLedger.Safe (view next.mem) :=

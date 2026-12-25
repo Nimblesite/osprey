@@ -59,13 +59,6 @@ spawn_replay_chunks "$out/emitted" EmittedBoundedIntervals emitted_none 6 \
   "EmittedBoundedIntervals.mul_emitted_neg_lo_hi=none" \
   "EmittedBoundedIntervals.literal_emitted_singleton=none" \
   "EmittedBoundedIntervals.list_helpers_emitted=none"
-spawn_replay_chunks "$out/emitted" EmittedBoundedIntervals emitted_ledger 3 \
-  "EmittedBoundedIntervals.probeCovers_ledger=propext, Quot.sound" \
-  "EmittedBoundedIntervals.probeAdd_ledger=propext, Quot.sound" \
-  "EmittedBoundedIntervals.probeSub_ledger=propext, Quot.sound" \
-  "EmittedBoundedIntervals.probeMul_ledger=propext, Quot.sound" \
-  "EmittedBoundedIntervals.literal_ledger=propext, Quot.sound" \
-  "EmittedBoundedIntervals.list_helpers_ledger=propext, Quot.sound"
 spawn_replay_chunks "$out/emitted" BoundedIntervals algebraic 5 \
   "BoundedIntervals.literal_sound=propext" \
   "BoundedIntervals.covers_refl=propext" \

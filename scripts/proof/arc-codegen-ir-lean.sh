@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # [IR-LEAN-ARC-CODEGEN] [GC-ARC-PERCEUS] Prove the compiler's own `--memory=arc`
-# LLVM IR for `single_owner.test.osp` (`foeName`, `pairUp`, `relabel`, and the closures and fold of `tagger`, `joiner`, `folded`, and the ledger of `closures`):
+# LLVM IR for `single_owner.test.osp` (`foeName`, `pairUp`, `relabel`, and the closures and fold of `tagger`, `joiner`, `folded`, `closures`):
 #   osprey --llvm --memory=arc -> mlir-translate | mlir-opt -> ir_lean -> Lean
 # Every theorem is replayed in Osprey's proof kernel across gc, arc and wasm32,
 # and compiler-bug LLVM IR mutants (a missing retain, a leak, a double release, an
@@ -26,7 +26,7 @@ translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
   "$mlir_bin/mlir-translate" --import-llvm "$ir" 2> /dev/null | "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedArcCodegenMod relabel foe pairUp span elements lastUses paths pick wrapped literals errors find divide borrows takes detailed told verdict updates wide stores linkText heldText missing tagger joiner folded closures pickOne runWith returned nameWhen boxOf grown gather choose vetted deepest reasonOf partsOfWholes partsOnOnePath > "$dir/EmittedArcCodegenMod.lean"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedArcCodegenMod relabel foe pairUp span elements lastUses paths pick wrapped literals errors find divide borrows takes detailed told verdict updates wide stores linkText heldText missing tagger joiner folded closures pickOne runWith returned nameWhen boxOf grown gather choose vetted deepest reasonOf partsOfWholes partsOnOnePath __closure_fn_ > "$dir/EmittedArcCodegenMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedArcCodegenMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedArcCodegenMod.lean" >&2
     return 1
@@ -37,7 +37,7 @@ translate() {
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/$2.olean" "$2.lean"; }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 46 of ' "$out/emitted/EmittedArcCodegenMod.lean"
+grep -m1 'Translated 60 of ' "$out/emitted/EmittedArcCodegenMod.lean"
 spawn prove_module "$out/emitted" EmittedArcCodegen
 spawn prove_module "$out/emitted" EmittedArcCodegenStrings
 await_all
@@ -51,12 +51,8 @@ for name in compiledArcUpdates compiledArcTakes compiledArcStoresZero \
     "EmittedArcCodegenStrings.$name=none"
 done
 
-arc_specs=()
-for name in compiledArcFoeNameLedger compiledArcPairUpLedger compiledArcRelabelLedger compiledArcClosuresLedger; do
-  arc_specs+=("EmittedArcCodegen.$name=propext, Quot.sound")
-done
-arc_specs+=("EmittedArcCodegen.compiledArcFoeNameOrder=none" "EmittedArcCodegen.compiledArcToldOrder=none")
-spawn export_and_replay_batch "$out/emitted" EmittedArcCodegen EmittedArcCodegen "${arc_specs[@]}"
+spawn export_and_replay_batch "$out/emitted" EmittedArcCodegen EmittedArcCodegen \
+  "EmittedArcCodegen.compiledArcFoeNameOrder=none" "EmittedArcCodegen.compiledArcToldOrder=none"
 
 arc_string_none=()
 for name in compiledArcSpans compiledArcSpanDot compiledArcElements compiledArcLastUses \
@@ -67,21 +63,14 @@ for name in compiledArcSpans compiledArcSpanDot compiledArcElements compiledArcL
   compiledArcLinkTextSolo compiledArcHeldText compiledArcMissingZero compiledArcMissingKeptZero \
   compiledArcMissingKeptPos compiledArcJoinerMoves compiledArcTaggerMoves compiledArcFoldedZero \
   compiledArcFoldedThree compiledArcGatherThree compiledArcGrown compiledArcPickOneTrue compiledArcPickOneFalse \
-  compiledArcPartsOfWholes compiledArcPartsOnOnePath; do
+  compiledArcPartsOfWholes compiledArcPartsOnOnePath compiledArcDeepest \
+  compiledArcClosures compiledArcReturned compiledArcRunWith compiledArcNameWhenTaken \
+  compiledArcNameWhenNot compiledArcBoxOfSmall compiledArcBoxOfShared compiledArcChooseGiven \
+  compiledArcChooseBuilt compiledArcVettedSuccess compiledArcVettedError \
+  compiledArcReasonOfHalted compiledArcReasonOfPassed; do
   arc_string_none+=("EmittedArcCodegenStrings.$name=none")
 done
-arc_string_ledger=()
-for name in compiledArcSpansLedger compiledArcElementsLedger compiledArcLastUsesLedger \
-  compiledArcPathsLedger compiledArcLiteralsLedger compiledArcErrorsLedger compiledArcBorrowsLedger \
-  compiledArcTakesLedger compiledArcUpdatesLedger compiledArcStoresLedger compiledArcMissingKeptLedger \
-  compiledArcJoinerLedger compiledArcTaggerLedger compiledArcFoldedLedger \
-  compiledArcPickOneLedger compiledArcNameWhenLedger compiledArcBoxOfLedger \
-  compiledArcRunWithLedger compiledArcReturnedLedger compiledArcAccumulatorLedger \
-  compiledArcPartsOfWholesLedger compiledArcPartsOnOnePathLedger; do
-  arc_string_ledger+=("EmittedArcCodegenStrings.$name=propext, Quot.sound")
-done
 spawn_replay_chunks "$out/emitted" EmittedArcCodegenStrings EmittedArcCodegenStrings.none 13 "${arc_string_none[@]}"
-spawn_replay_chunks "$out/emitted" EmittedArcCodegenStrings EmittedArcCodegenStrings.ledger 7 "${arc_string_ledger[@]}"
 await_all
 
 # Mutate the compiler's `--memory=arc` IR to inject ARC bugs: in `foeName` and
