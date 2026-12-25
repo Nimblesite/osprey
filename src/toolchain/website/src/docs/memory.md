@@ -113,12 +113,12 @@ ownership: `base` needs a second owner in `main`: a new version of the collectio
 
 The same program runs under GC and ARC and prints `[0, 1, 4, 4] [0, 1, 4, 5]`. Ownership is the strictest model: it accepts fewer programs, and in return every free is decided before the program runs.
 
-## Formally verified
+## What is formally verified
 
-Osprey's proof kernel checks the memory code itself, not just tests of it. Coverage differs by memory model today and keeps growing:
+Osprey's proof kernel checks parts of the compiled memory code itself, not just tests of it. No memory model is fully proved. What is proved today:
 
-- **ARC:** the runtime's retain, release and drop functions are proved from their compiled code. So is the compiler's own ARC output for a growing set of functions: each one ends with every value counted once, and releasing its result leaves no memory behind.
-- **Ownership:** the runtime's take and share functions are proved, along with how the compiler lowers ownership, and the cleanup that `try` and `finally` emit.
+- **ARC:** the runtime's retain, release and drop functions are proved from their compiled code at chosen reference counts, such as the first share and the last release. So is the compiler's own ARC output for a set of test functions, some for every input and some on chosen inputs: each run ends with every value counted once, and releasing its result leaves no memory behind.
+- **Ownership:** the runtime's take, share and drop functions are proved from their compiled code at chosen reference counts, along with the ownership code the compiler emits for selected functions, and the cleanup that `try` and `finally` emit.
 - **GC:** the compiler's output for `try` and `finally` cleanup and for fiber deadline checks is proved under the garbage collector.
 
 Each proof is replayed by kernels built for GC, ARC and WebAssembly, and deliberately broken copies of the code must fail it. See [proofs](/docs/proofs/) for how a proof checks compiled code.

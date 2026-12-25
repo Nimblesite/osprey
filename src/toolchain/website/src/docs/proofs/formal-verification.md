@@ -99,7 +99,7 @@ theorem compiledGrow (xs : List α) (x : α) :
 
 In plain words: for **any** list `xs` and **any** item `x`, start with `xs` in memory and run the compiler's instructions (`emitted`) under the rules. The run finishes without a failure and returns `xs` with `x` on the end. `by rfl` tells Lean to work through the steps itself and compare the result. Lean does that without knowing what is in the list, so the answer holds for every list.
 
-As the deliberate breakages, the checks delete the free, free twice and free too early. Lean must refuse every version, and it does. [Proofs and memory ownership, step by step](/docs/proofs/how-proofs-check-code/) walks through this proof in more detail. [OwnershipLedger.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/OwnershipLedger.lean) proves that the ownership rules themselves make sense. For example, while a value is lent out, its owner cannot free it.
+As the deliberate breakages, the checks delete the free, free twice and free too early. Lean must refuse every version, and it does. [Proofs and memory ownership, step by step](/docs/proofs/how-proofs-check-code/) walks through this proof in more detail. [OwnershipLedger.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/OwnershipLedger.lean) proves facts about a model of the ownership rules. For example, in the model, while a value is lent out, its owner cannot free it. That the compiler's borrow checker follows the model is tested, not proved.
 
 Researchers have shown before that memory handling can be proved: John Reynolds with [separation logic](https://doi.org/10.1109/LICS.2002.1029817), a way of reasoning about who owns which piece of memory, and Ralf Jung and colleagues with [RustBelt](https://plv.mpi-sws.org/rustbelt/) for the Rust language. Osprey checks the instructions its own compiler actually produced.
 
@@ -116,16 +116,17 @@ Today's translator recognises a few known instruction patterns. The [IR to Lean 
 1. **Read** the compiled instructions with LLVM's own tools and [@osprey/xdsl](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/xdsl/src). That package is an Osprey version of [xDSL](https://xdsl.dev/), a widely used reader for compiler code built around LLVM's [MLIR](https://mlir.llvm.org/) toolkit.
 2. **Translate** each function into Lean with [ir_lean](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/proof/ir_lean/src). The functions run against a model of LLVM and of memory ([Memory.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/LlvmSubset/Memory.lean), [Exec.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/LlvmSubset/Exec.lean)).
 3. **Compare** the model with the real compiled program on thousands of random inputs. They must give the same answers, so the model is checked against what the computer really does.
-4. **Prove** that any function following the ownership rules never leaks, double frees or uses freed memory ([Ledger.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/LlvmSubset/Ledger.lean)), then show that everything the compiler produces follows those rules.
+4. **Prove** that a run which finishes never double frees or uses freed memory ([Ledger.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/LlvmSubset/Ledger.lean)). It does not rule out a leak or a run that fails, so each function also needs a theorem saying that it finishes and what it returns.
 
 The runtime goes through the same steps, because the C compiler turns those C files into the same kind of instructions. [Vellvm](https://github.com/vellvm/vellvm) ([Zhao, Zdancewic and colleagues](https://doi.org/10.1145/2103656.2103709)) showed earlier that LLVM's instructions can be given an exact meaning that proofs can use.
 
 | Step | Status |
 | --- | --- |
 | Reading and translating | Works. Reads a 9,143-instruction program in about half a second and translates 12 of its 76 functions. |
-| The general rule: a run only ever takes steps the ownership rules allow | Checked by Lean. |
-| Three compiled functions (`growScalar`, `growManaged`, `growWhen`) | Checked by Lean in under a second. Osprey's own kernel is still too slow for them. |
-| Comparing with the real program, the runtime, every function | Not built yet. |
+| The general rule: a run that finishes only took steps the ownership rules allow | Checked by Lean. |
+| Three compiled functions (`growScalar`, `growManaged`, `growWhen`) | Checked by Lean, and replayed by Osprey's own kernel. |
+| The runtime | Partly. Selected functions are proved, such as those that share and drop a value (most at chosen reference counts) and some list, file and process rules. The rest is not. |
+| Comparing with the real program, every function | Not built yet. |
 
 The [IR to Lean specification](/spec/irtolean/) states each theorem and what it assumes.
 
@@ -147,7 +148,7 @@ The same checkers are now used at the frontier of mathematics. OpenAI published 
 | IR to Lean | [@osprey/xdsl](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/xdsl/src), [ir_lean](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/proof/ir_lean/src), [LlvmSubset](https://github.com/Nimblesite/osprey/tree/main/src/toolchain/benchmarks/proof/tools/LlvmSubset), [ir-lean.sh](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/ir-lean.sh) |
 | Audio proofs | [Perception repository](https://github.com/Nimblesite/perception) |
 
-To run the proofs yourself, use `make _test_ownership_proof` and `make _test_fiber_proofs`.
+To run the proofs about compiled code yourself, use `make _test_ownership_proof` and `make _test_ir_lean_proofs`.
 
 ## Read more
 

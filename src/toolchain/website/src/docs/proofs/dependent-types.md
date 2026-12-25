@@ -24,7 +24,7 @@ Two disciplines ship today, each as an Osprey package you add to `osprey.toml`:
 
 ## Example 1: ranges that the checker enforces
 
-A percentage only makes sense between 0 and 100. With `bounded`, you say so once and every call inside the module is checked. Calls from other modules are [not checked yet](/docs/guarantees/).
+A percentage only makes sense between 0 and 100. With `bounded`, you say so once and every call inside the module is checked. Calls from other modules [are checked too](/docs/guarantees/).
 
 ```ospml
 // osprey: types=bounded

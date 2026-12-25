@@ -161,7 +161,6 @@ models:
 	$(call RUST_MODEL,src/toolchain/schemas/target.td) > $(TARGET_MODEL).tmp && mv $(TARGET_MODEL).tmp $(TARGET_MODEL)
 	$(call RUST_MODEL_JSON,src/toolchain/schemas/ast.td) > $(AST_MODEL_JSON).tmp && mv $(AST_MODEL_JSON).tmp $(AST_MODEL_JSON)
 	$(call RUST_MODEL,src/toolchain/schemas/discipline.td) > $(DISCIPLINE_MODEL).tmp && mv $(DISCIPLINE_MODEL).tmp $(DISCIPLINE_MODEL)
-	$(call RUST_MODEL,src/toolchain/schemas/trusted.td) > $(TRUSTED_MODEL).tmp && mv $(TRUSTED_MODEL).tmp $(TRUSTED_MODEL)
 	$(call RUST_MODEL,src/toolchain/schemas/coverage.td) > $(COVERAGE_MODEL).tmp && mv $(COVERAGE_MODEL).tmp $(COVERAGE_MODEL)
 
 ## fmt: Format all code in-place. Pass CHECK=1 for read-only check (CI use).
