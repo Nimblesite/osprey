@@ -124,8 +124,9 @@ The runtime goes through the same steps, because the C compiler turns those C fi
 | --- | --- |
 | Reading and translating | Works. Reads a 9,143-instruction program in about half a second and translates 12 of its 76 functions. |
 | The general rule: a run that finishes only took steps the ownership rules allow | Checked by Lean. |
-| Three compiled functions (`growScalar`, `growManaged`, `growWhen`) | Checked by Lean in under a second. Osprey's own kernel is still too slow for them. |
-| Comparing with the real program, the runtime, every function | Not built yet. |
+| Three compiled functions (`growScalar`, `growManaged`, `growWhen`) | Checked by Lean, and replayed by Osprey's own kernel. |
+| The runtime | Partly. Selected functions are proved, such as those that share and drop a value (most at chosen reference counts) and some list, file and process rules. The rest is not. |
+| Comparing with the real program, every function | Not built yet. |
 
 The [IR to Lean specification](/spec/irtolean/) states each theorem and what it assumes.
 

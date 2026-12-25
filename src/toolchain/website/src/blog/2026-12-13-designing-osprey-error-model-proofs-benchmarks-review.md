@@ -12,7 +12,7 @@ imageWebp: /assets/images/blog/three-agents-error-model.webp
 imageAlt: "Three drafting pens meet at a single point inside a luminous triangle on a midnight-blue blueprint."
 ---
 
-> **Correction, 25 December 2026.** An earlier version of this post let the Lean proofs sound like proofs about the compiler. They are not. They are about small models of the design rules, written by hand in Lean, and nothing connects those models to the shipped code. When we broke the compiler's recursion and type checks on purpose, every theorem still passed. The compiler probes caught it. The wording below now says what each check covers.
+> **Correction, 25 December 2026.** An earlier version of this post let the Lean proofs sound like proofs about the compiler. They are not. They are about small models of the design rules, written by hand in Lean, and nothing connects those models to the shipped code. We broke two of the compiler's checks on purpose, and every theorem still passed. Tests of the real compiler did fail. With the check on endless recursion broken, a compiler probe caught it: a worker no longer stopped at its deadline. With the check on self-referencing types broken, a compiler unit test caught it. The wording below now says what each check covers.
 
 The [previous post](/blog/2026-12-12-error-handling-without-exceptions-result-use-try/) showed what Osprey's error handling looks like in practice: `Result`, `use`, `?:`, `try`, `finally`, and fiber deadlines. This post is about the engineering gauntlet that produced those rules.
 
