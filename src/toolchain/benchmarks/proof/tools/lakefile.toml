@@ -98,8 +98,10 @@ name = "CStructLayout"
 [[lean_lib]]
 name = "TicTacToe"
 
-# [VERIFY-KERNEL-ONLY] [VERIFY-EFFECTS-CALLER] [VERIFY-EFFECTS-HANDLER]
-# Soundness of @osprey/bounded interval arithmetic (4-corner hull + Int64 overflow) and effect contracts.
+# [VERIFY-KERNEL-ONLY] Soundness of @osprey/bounded's interval and narrowing rules.
 [[lean_lib]]
 name = "BoundedIntervals"
+
+[[lean_lib]]
+name = "BoundedNarrowing"
 
