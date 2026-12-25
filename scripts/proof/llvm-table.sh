@@ -13,7 +13,8 @@ tools="$root/src/toolchain/benchmarks/proof/tools"
 source "$root/scripts/proof/replay.sh"
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 cd "$tools"
-lake build LlvmSubset lean4export
+# The audit after this gate looks at every module of the library, and the library does not import LlvmSubset.Counts.
+lake build LlvmSubset LlvmSubset.Counts lean4export
 exporter=$(lake env which lean4export)
 lean_path=$(lake env printenv LEAN_PATH)
 # Lean's interpreter follows a remainder of two doubles through thousands of calls.

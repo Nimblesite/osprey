@@ -61,6 +61,10 @@ name = "NestedTree"
 [[lean_lib]]
 name = "RecursorCases"
 
+# A theorem Osprey Native's workbench imports in its tests.
+[[lean_lib]]
+name = "SameSyntax"
+
 # Hand-written models that error-model/ServerDeadline.lean and its probe import. No runtime code is
 # held to them, so they go with that folder ([PROOF-GUARD]).
 [[lean_lib]]

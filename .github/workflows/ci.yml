@@ -287,6 +287,7 @@ jobs:
       - name: Test Overwatch itself
         run: make _overwatch
       # [OVERWATCH-VSIX-SIGNALS] The VS Code extension brings the same program, and no other job builds it.
+      - *install-wasi-sdk
       - name: Test the VS Code extension of Overwatch
         run: make _test_overwatch_editor
       - name: Scan this repository

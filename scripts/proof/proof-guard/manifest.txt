@@ -84,6 +84,7 @@ src/toolchain/benchmarks/proof/tools/NatCompatible.lean | fixture | src/osprey/e
 src/toolchain/benchmarks/proof/tools/NestedTree.lean | fixture | src/osprey/examples/proof/kernel/tests/export.ospml |
 src/toolchain/benchmarks/proof/tools/QuotientCases.lean | fixture | src/osprey/examples/proof/kernel/tests/trust.ospml |
 src/toolchain/benchmarks/proof/tools/RecursorCases.lean | fixture | src/osprey/examples/proof/kernel/tests/export.ospml |
+src/toolchain/benchmarks/proof/tools/SameSyntax.lean | fixture | scripts/ci/split-canaries.sh |
 src/toolchain/benchmarks/proof/tools/StringCases.lean | fixture | src/osprey/examples/proof/kernel/exports/string_cases.json |
 src/toolchain/benchmarks/proof/tools/CounterfeitAddition.lean | fixture | src/osprey/examples/proof/kernel/exports/notation_cases.json |
 src/toolchain/benchmarks/proof/tools/CounterfeitEquality.lean | fixture | src/osprey/examples/proof/kernel/exports/notation_cases.json |
