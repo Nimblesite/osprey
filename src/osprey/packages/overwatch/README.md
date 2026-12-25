@@ -43,19 +43,19 @@ Gate pull requests against leftover placeholders and test-shaped code — mirror
     sarif-file: target/overwatch.sarif
 ```
 
-## Formal Verification
-
-Overwatch enforces its scoring, partition, Salsa incremental memoization, Proof Kernel meta-soundness, UI, and overfitting-refutation invariants across machine-checked gates:
+## What is proved, and what is not
 
 ```bash
 bash src/osprey/packages/overwatch/proofs/verify.sh
 ```
 
-1. **Code-Linked Lean 4.25.0 `[MATH-CODE]` Proofs (`proofs/verify_code_linked.py`)**: 5 executed `.lean` modules (`interval_math`, `sat_math`, `cubical_math`, `kernel_rules`, `score_math`; 48 exported defs) compiled directly by `osprey math` into Osprey, checked with **94 Lean 4.25.0 theorems (`0` `sorryAx`, `0` custom axioms)** — including partition disjointness, monotonic early-stop completeness, and exact incremental diff equivalence with full rebuild — plus live source-mutation falsification, bit-exact Lean-vs-Osprey oracle, AST-extracted Z3 verification, `lean4export` replay, and FIPS 180-4 SHA-256 differential testing.
-2. **Z3 SMT-LIB2 Universal Proofs (`proofs/overwatch_invariants.smt2` & `proofs/kernel_meta_soundness.smt2`)**: **27 universal theorems (`unsat` QED)** — 15 Overwatch scoring/partition/Cauchy-Schwarz/UI invariants + 12 Proof Kernel & Salsa meta-soundness theorems.
-3. **Adversarial Mutant Falsification (`proofs/verify.sh` & `proofs/kernel_meta_soundness.smt2`)**: mutates 8 core/kernel invariants and confirms Z3 catches every single one with concrete `sat` counterexamples.
-4. **Source-Extracted Osprey Proof Kernel (`src/ast_audit.ospml` + `src/kernel_check.ospml`)**: extracts real branch CFGs, arity bounds, uppercase heuristics, and concrete fixture guards directly from source code and verifies them inside `proof::Overfit` / `proof::Sat` / `proof::Hoare` / `proof::Temporal` / `proof::Datalog` / `proof::Logic`, returning honest `unverified` when no structural counterexample is extracted.
-5. **`@osprey/bounded` Static Contracts (`src/verified_bounds.ospml`) & Provenance Audit (`proofs/trusted.json`)**: compiler-checked `// @bound`/`// @requires`/`// @ensures` contracts and `osprey verify audit` with `0` assumed obligations and `0` unverified FFI entries.
+Proved, about the scoring arithmetic only:
+
+1. **Lean 4.25.0 (`proofs/verify_code_linked.py`, `make _test_kernel_proofs`)**: `src/score_math.lean` is the source `osprey` compiles into `ScoreMath`. `CodeLinkedProofs.lean` proves the two integer clamps stay in range. Six mutations of the sources each break a proof, and Lean and the compiled binary agree bit for bit on sample inputs. Early stop and the incremental index are tested, not proved.
+2. **Z3 (`proofs/overwatch_invariants.smt2`)**: 15 properties of the score formulas over the reals (ranges, monotonicity, band order), not over binary64.
+3. **`@osprey/bounded` (`src/verified_bounds.ospml`)** contracts and the `osprey verify audit` ledger (`proofs/trusted.json`).
+
+Not proved: that a finding is real overfitting, or that real overfitting is found. Detection is a heuristic (literal overlap between a function and its tests, plus AST patterns) and is measured by the corpus tests, not by a theorem. The "counterexample" attached to a finding is computed by evaluation on a small model built from the literals in the guard (`src/kernel_check.ospml`); it is not a proof-kernel theorem about your code.
 
 ## Desktop & VS Code VSIX
 

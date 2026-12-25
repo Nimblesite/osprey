@@ -116,7 +116,7 @@ module Sat
 
     (** Compute the exact Robinson binary resolvent `(posClause \ {pivot}) U (negClause \ {!pivot})`.
         Stripping only the resolved polarity on each side makes binary resolution sound even if
-        a parent clause is tautological (verified in Lean 4 `AlgorithmSoundness.resolveBinary_sound`). *)
+        a parent clause is tautological. Tested, not proved. *)
     export resolveOn (posClause, negClause, pivot) =
         pPos = pos pivot
         pNeg = neg pivot

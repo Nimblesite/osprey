@@ -42,6 +42,22 @@ module CubicalTests
         match Cubical::verifyPath ([], [], ty, a, a, CTrans (CRefl a) (CRefl a))
             Success _ => expect (true, true)
             Error msg => expect (msg, "ok")
+        // `trans (refl a) (refl c)` has outer endpoints `a` and `c`, but its two
+        // halves do not meet (`a` is not `c`): it is no path from `a` to `c`.
+        match Cubical::verifyPath ([], [], ty, a, c, CTrans (CRefl a) (CRefl c))
+            Error msg => expect (contains (msg, "do not meet"), true)
+            Success _ => expect ("accepted_trans_of_unrelated_paths", "rejected")
+        // The same gap hidden under `sym` and inside a nested `trans`.
+        match Cubical::verifyPath ([], [], ty, c, a, CSym (CTrans (CRefl a) (CRefl c)))
+            Error msg => expect (contains (msg, "do not meet"), true)
+            Success _ => expect ("accepted_sym_of_broken_trans", "rejected")
+        match Cubical::verifyPath ([], [], ty, a, b, CTrans (CTrans (CRefl a) (CRefl c)) (CRefl b))
+            Error msg => expect (contains (msg, "do not meet"), true)
+            Success _ => expect ("accepted_nested_broken_trans", "rejected")
+        // Halves that do meet are still accepted.
+        match Cubical::verifyPath ([], [], ty, a, a, CTrans (CTrans (CRefl a) (CRefl a)) (CSym (CRefl a)))
+            Success _ => expect (true, true)
+            Error msg => expect (msg, "ok")
         // Non-matching transitivity endpoint rejected
         match Cubical::verifyPath ([], [], ty, a, c, CTrans (CRefl a) (CRefl a))
             Error _ => expect (true, true)

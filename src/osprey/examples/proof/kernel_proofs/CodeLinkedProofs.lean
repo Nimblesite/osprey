@@ -5,20 +5,21 @@ import kernel_rules
 import score_math
 
 /-!
-  Code-Linked Lean 4.25.0 Soundness Proofs (`CodeLinkedProofs.lean`).
+  Theorems about the `[MATH-CODE]` leaf functions (`CodeLinkedProofs.lean`).
 
-  CRITICAL PROPERTY — ZERO DRIFT:
-  This file directly `import`s the EXACT `.lean` `[MATH-CODE]` modules compiled
-  by `osprey math` into the executed Osprey Proof Kernel and Overwatch binary:
-    - `interval_math` (`proof.IntervalMath`) -> executed by `proof::Hoare`
-    - `sat_math`      (`proof.SatMath`)      -> executed by `proof::Sat`
-    - `cubical_math`  (`proof.CubicalMath`)  -> executed by `proof::Cubical`
-    - `kernel_rules`  (`proof.KernelRules`)  -> executed by `proof::SpecAudit`,
+  This file imports the same `.lean` sources `osprey` compiles into the
+  executed modules:
+    - `interval_math` (`proof.IntervalMath`) -> called by `proof::Hoare`
+    - `sat_math`      (`proof.SatMath`)      -> called by `proof::Sat`
+    - `cubical_math`  (`proof.CubicalMath`)  -> called by `proof::Cubical`
+    - `kernel_rules`  (`proof.KernelRules`)  -> called by `proof::SpecAudit`,
                                                 `proof::Overfit`, `overwatch::Salsa`
-    - `score_math`    (`overwatch.ScoreMath`)-> executed by `overwatch::Score` & UI
+    - `score_math`    (`overwatch.ScoreMath`)-> called by `overwatch::Score`
 
-  Zero `sorry`, zero custom axioms. Every edit to any executed `.lean` file is
-  immediately checked by BOTH `osprey` and `lean 4.25.0`.
+  The functions are small (`a && b`, `lo <= x && x <= hi`, a clamp), and so
+  are the theorems: they say each function is the Boolean or interval
+  operation its name promises. They say nothing about the Osprey code that
+  calls these functions. No `sorry`, no axioms beyond Lean's own.
 -/
 
 namespace KernelProofs.CodeLinked

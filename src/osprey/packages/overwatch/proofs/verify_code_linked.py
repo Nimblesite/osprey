@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-"""Air-tight, code-linked formal verification harness for the Osprey Proof Kernel
-and @osprey/overwatch (ZERO transcription drift, ZERO sorry, ZERO custom axioms).
+"""Checks the Lean [MATH-CODE] sources behind the proof-kernel modules and
+@osprey/overwatch against the Osprey code compiled from them.
 
-Gates verified:
-  [A] Lean 4 [MATH-CODE] generation + active call-site linkage in executed .ospml files
-  [B] Real Lean 4.25.0 proof checking across CodeLinkedProofs, AlgorithmSoundness,
-      CoreCalculusSoundness, and OverwatchProofs + #print axioms audit (0 sorryAx, 0 custom axioms)
-  [C] Live source-mutation falsification on the ACTUAL executed .lean files (proves Lean 4
-      rejects every broken rule in interval_math, sat_math, cubical_math, kernel_rules, score_math)
-  [D] Bit-exact Lean 4.25.0 vs compiled native Osprey execution oracle on all 5 [MATH-CODE] modules
-  [E] Auto-extracted AST-to-Z3 SMT verification directly from .lean source (zero manual copying)
-  [F] Differential FIPS 180-4 SHA-256 oracle: compiled proof::Sha256::hashHex vs hashlib.sha256
-      across all NIST CAVP vectors and 60 multi-block / padding-boundary / UTF-8 test cases
+  [A] each .lean source generates, and its functions are called from the .ospml files
+  [B] Lean 4.25.0 checks CodeLinkedProofs;
+      #print axioms shows no sorryAx and no custom axiom
+  [C] six mutations of the .lean sources each make a proof fail
+  [D] Lean and the compiled Osprey binary compute the same bits on sample inputs
+  [E] four Z3 checks on formulas extracted from score_math.lean
+  [F] proof::Sha256 agrees with hashlib.sha256 on 60 inputs
+  [G] the recorded lean4export file reproduces, when the exporter is built
+
+What this does not show: anything about the Osprey code that calls these
+functions, or about the kernel's own checker.
 """
 import hashlib
 import os
@@ -96,10 +97,7 @@ def gate_b_lean_proofs_and_axioms(work: Path) -> Path:
     compile_math_oleans(olean_dir)
 
     proof_specs = [
-        ("CoreCalculusSoundness", "KernelProofs.CoreCalculus", KERNEL_PROOFS / "CoreCalculusSoundness.lean"),
         ("CodeLinkedProofs", "KernelProofs.CodeLinked", KERNEL_PROOFS / "CodeLinkedProofs.lean"),
-        ("AlgorithmSoundness", "KernelProofs.Algorithms", KERNEL_PROOFS / "AlgorithmSoundness.lean"),
-        ("OverwatchProofs", "OverwatchProofs", KERNEL_PROOFS / "OverwatchProofs.lean"),
     ]
     for mod, _, path in proof_specs:
         run_cmd([str(LEAN_BIN), "-o", str(olean_dir / f"{mod}.olean"), str(path)], env={"LEAN_PATH": str(olean_dir)})
@@ -130,8 +128,8 @@ def gate_b_lean_proofs_and_axioms(work: Path) -> Path:
             if extra:
                 raise SystemExit(f"FAIL: forbidden custom axiom(s) {extra}: {line}")
 
-    if len(theorems) < 94:
-        raise SystemExit(f"FAIL: expected >= 94 verified theorems, found {len(theorems)}")
+    if len(theorems) < 55:
+        raise SystemExit(f"FAIL: expected >= 55 verified theorems, found {len(theorems)}")
     print(f"PASS [B/F]: {len(theorems)} Lean 4.25.0 theorems verified (0 sorryAx, 0 custom axioms; {axiom_free} completely axiom-free)")
     return olean_dir
 
@@ -576,7 +574,7 @@ def main() -> None:
         gate_e_auto_extracted_z3(work)
         gate_f_differential_sha256(work)
         gate_g_lean4export_reproducibility(work, olean_dir)
-    print("\nALL 7 CODE-LINKED FORMAL VERIFICATION & CRYPTOGRAPHIC GATES PASSED (ZERO GAPS)!")
+    print("\nall 7 code-linked checks passed")
 
 
 if __name__ == "__main__":

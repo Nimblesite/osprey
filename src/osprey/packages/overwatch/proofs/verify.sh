@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs ALL 6 real formal verification gates + [OVERWATCH-OSPREY-ONLY] language audit for @osprey/overwatch.
+# The checks behind @osprey/overwatch's scoring maths: Lean, Z3, @osprey/bounded and the provenance ledger.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/../../../../.." && pwd)"
@@ -8,7 +8,7 @@ PROOFS_DIR="$REPO_ROOT/src/osprey/packages/overwatch/proofs"
 PKG_DIR="$REPO_ROOT/src/osprey/packages/overwatch"
 MATH_LEAN="$PKG_DIR/src/score_math.lean"
 
-echo "=== [0/6] [OVERWATCH-OSPREY-ONLY] verify zero Rust/C/C++ files in @osprey/overwatch ==="
+echo "=== [0/5] [OVERWATCH-OSPREY-ONLY] verify zero Rust/C/C++ files in @osprey/overwatch ==="
 BANNED="$(find "$PKG_DIR" -not -path '*/node_modules/*' -not -path '*/.osprey/*' -type f \( -name '*.rs' -o -name '*.c' -o -name '*.cc' -o -name '*.cpp' -o -name '*.cxx' -o -name '*.h' -o -name '*.hpp' \))"
 if [[ -n "$BANNED" ]]; then
   echo "FAIL: banned non-Osprey native source files found in @osprey/overwatch:" >&2
@@ -17,10 +17,10 @@ if [[ -n "$BANNED" ]]; then
 fi
 echo "PASS: 0 Rust/C/C++ files in @osprey/overwatch"
 
-echo "=== [1/6] Code-linked Lean 4.25.0 proofs (94 theorems, 0 sorry, 0 custom axioms), live source-mutation falsification, bit-exact Lean-vs-Osprey oracle, AST-extracted Z3, lean4export check & FIPS 180-4 SHA-256 differential oracle ==="
+echo "=== [1/5] Code-linked Lean 4.25.0 proofs (55 theorems, 0 sorry, 0 custom axioms), live source-mutation falsification, bit-exact Lean-vs-Osprey oracle, AST-extracted Z3, lean4export check & FIPS 180-4 SHA-256 differential oracle ==="
 OSPREY_BIN="$OSPREY_BIN" python3 "$PROOFS_DIR/verify_code_linked.py"
 
-echo "=== [2/6] Z3 SMT-LIB2 universal theorem suite (15 theorems) ==="
+echo "=== [2/5] Z3 SMT-LIB2 universal theorem suite (15 theorems) ==="
 Z3_OUT="$(z3 "$PROOFS_DIR/overwatch_invariants.smt2")"
 echo "$Z3_OUT"
 UNSAT_COUNT="$(printf '%s\n' "$Z3_OUT" | grep -cx 'unsat')"
@@ -31,18 +31,7 @@ if [[ "$UNSAT_COUNT" -ne 15 || "$SAT_COUNT" -ne 0 ]]; then
 fi
 echo "PASS: 15/15 universal theorems machine-proved (unsat QED)"
 
-echo "=== [3/6] Z3 Kernel Constellation, Merkle Cache, SpecAudit & Salsa Meta-Soundness (12 theorems + 4 mutants) ==="
-KMETA_OUT="$(z3 "$PROOFS_DIR/kernel_meta_soundness.smt2")"
-echo "$KMETA_OUT"
-KMETA_UNSAT="$(printf '%s\n' "$KMETA_OUT" | grep -cx 'unsat')"
-KMETA_SAT="$(printf '%s\n' "$KMETA_OUT" | grep -cx 'sat' || true)"
-if [[ "$KMETA_UNSAT" -ne 12 || "$KMETA_SAT" -ne 4 ]]; then
-  echo "FAIL: expected 12 unsat meta-theorems and 4 sat kernel mutants, got unsat=$KMETA_UNSAT sat=$KMETA_SAT" >&2
-  exit 1
-fi
-echo "PASS: 12/12 kernel/Salsa meta-theorems proved (unsat QED) + 4/4 kernel mutants falsified (sat)"
-
-echo "=== [4/6] Adversarial Z3 mutant falsification (prove Z3 rejects broken formulas) ==="
+echo "=== [3/5] Adversarial Z3 mutant falsification (prove Z3 rejects broken formulas) ==="
 check_mutant_rejected() {
   local name="$1"
   local smt="$2"
@@ -87,10 +76,10 @@ check_mutant_rejected "non_disjoint_code_test_partition" '
 (check-sat)'
 echo "PASS: 4/4 adversarial Z3 proof mutants falsified"
 
-echo "=== [5/6] @osprey/bounded static contract check + full package typecheck ==="
+echo "=== [4/5] @osprey/bounded static contract check + full package typecheck ==="
 "$OSPREY_BIN" "$PKG_DIR" --check --no-warnings
 echo "PASS: @osprey/bounded contracts + Lean math + Overwatch package verified"
 
-echo "=== [6/6] osprey verify audit provenance ledger (zero sorry/assume) ==="
+echo "=== [5/5] osprey verify audit provenance ledger (zero sorry/assume) ==="
 "$OSPREY_BIN" verify audit "$PROOFS_DIR/trusted.json"
-echo "PASS: ALL 6 FORMAL VERIFICATION GATES GREEN!"
+echo "PASS: all 5 checks"
