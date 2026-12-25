@@ -298,3 +298,65 @@ fn a_collection_of_functions_written_in_a_try_can_be_called() {
         "7\n5\n6\n78\n",
     );
 }
+
+const THROWN_PAST: &str = r"
+class Box {
+  final int size;
+  Box(this.size);
+}
+
+int count(int stop) {
+  int? last;
+  Box box = Box(1);
+  String? note;
+  for (var i = 0; i < 4; i++) {
+    try {
+      last = i;
+      box = Box(i * 10);
+      note = 'at $i';
+      if (i == stop) throw 'stop';
+      note = null;
+    } catch (_) {
+      print('$last ${box.size} $note');
+      break;
+    } finally {
+      last = (last ?? 0) + 100;
+    }
+  }
+  print('$last ${box.size} $note');
+  return last ?? -1;
+}
+
+void main() {
+  print(count(2));
+  print(count(9));
+  String? name;
+  try {
+    name = 'set';
+    throw 'x';
+  } catch (_) {
+    print(name);
+  }
+  print(name?.length);
+}
+";
+
+/// A `T?` or class-typed local written in a `try` keeps its value past the
+/// throw (#896).
+#[test]
+fn thrown_past_run_as_in_dart() {
+    assert_flavored_output(
+        "dart_thrown_past",
+        "dart",
+        THROWN_PAST,
+        concat!(
+            "2 20 at 2\n",
+            "102 20 at 2\n",
+            "102\n",
+            "103 30 null\n",
+            "103\n",
+            "set\n",
+            "3\n",
+        ),
+    );
+}

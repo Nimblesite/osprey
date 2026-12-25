@@ -22,19 +22,21 @@ impl Lowerer<'_> {
             ("List" | "Iterable" | "Set", "single") => {
                 self.raises_null_check = true;
                 let list = self.lower_expr(target);
+                let one = unwrap_list_item(
+                    positional_call("dartListAtMostOne", vec![list]),
+                    "Bad state: Too many elements",
+                );
                 Some(unwrap_list_item(
-                    positional_call("listGet", vec![list, Expr::Integer(0)]),
+                    positional_call("listGet", vec![one, Expr::Integer(0)]),
                     "Bad state: No element",
                 ))
             }
-            ("List" | "Iterable" | "Set", "firstOrNull" | "singleOrNull")
-                if self.project.is_some() =>
-            {
-                Some(positional_call(
-                    "dartListFirstOrNull",
-                    vec![self.lower_expr(target)],
-                ))
-            }
+            ("List" | "Iterable" | "Set", "firstOrNull") if self.project.is_some() => Some(
+                positional_call("dartListFirstOrNull", vec![self.lower_expr(target)]),
+            ),
+            ("List" | "Iterable" | "Set", "singleOrNull") if self.project.is_some() => Some(
+                positional_call("dartListSingleOrNull", vec![self.lower_expr(target)]),
+            ),
             ("List" | "Iterable" | "Set", "lastOrNull") if self.project.is_some() => Some(
                 positional_call("dartListLastOrNull", vec![self.lower_expr(target)]),
             ),

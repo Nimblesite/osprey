@@ -131,6 +131,7 @@ pub(super) fn finish_phi(
         None => Value::new(reg, ty).with_owner(merged_owner(cg, &incoming_values)),
     };
     out.inferred_type = merged_inference(&incoming_values);
+    out.reified = merged_build(&incoming_values);
     out.result_inner_is_placeholder = result_inner.is_some()
         && incoming_values
             .iter()
@@ -231,10 +232,29 @@ pub(super) fn adapt_phi_value(
 /// inference of its own. Losing it erases nested list element layouts after a
 /// `?:` default. Conflicting known types never supply a guessed layout.
 pub(super) fn merged_inference(incoming: &[(Value, String)]) -> Option<osprey_types::Type> {
-    let mut known = incoming
-        .iter()
-        .filter_map(|(value, _)| value.inferred_type.as_ref())
-        .filter(|ty| !osprey_types::has_type_var(ty));
+    agreed(incoming, |value| {
+        let inferred = value.inferred_type.as_ref();
+        inferred.filter(|ty| !osprey_types::has_type_var(ty))
+    })
+}
+
+/// The exact type the arms were built at ([TYPE-ANY-REIFIED]). The checker
+/// publishes none for `Some { value: <a match> }`, only the value built knows
+/// it: without it the join showed and compared the payload's raw word.
+pub(super) fn merged_build(incoming: &[(Value, String)]) -> Option<osprey_types::Type> {
+    agreed(incoming, |value| {
+        let inferred = value.inferred_type.as_ref();
+        let inferred = inferred.filter(|ty| !osprey_types::has_type_var(ty));
+        inferred.or_else(|| value.exact())
+    })
+}
+
+/// The one type the arms that have a `known` one agree on.
+fn agreed(
+    incoming: &[(Value, String)],
+    known: impl Fn(&Value) -> Option<&osprey_types::Type>,
+) -> Option<osprey_types::Type> {
+    let mut known = incoming.iter().filter_map(|(value, _)| known(value));
     let first = known.next()?;
     known.all(|ty| ty == first).then(|| first.clone())
 }

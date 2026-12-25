@@ -5,6 +5,12 @@
 mod arithmetic;
 #[path = "dart_flavor/casts.rs"]
 mod casts;
+#[path = "dart_flavor/closure_reads.rs"]
+mod closure_reads;
+#[path = "dart_flavor/collection_aliases.rs"]
+mod collection_aliases;
+#[path = "dart_flavor/collection_writes.rs"]
+mod collection_writes;
 #[path = "dart_flavor/collections.rs"]
 mod collections;
 #[path = "dart_flavor/constructor_values.rs"]
@@ -43,8 +49,16 @@ mod imperative;
 mod late_locals;
 #[path = "dart_flavor/local_slots.rs"]
 mod local_slots;
+#[path = "dart_flavor/map_keys.rs"]
+mod map_keys;
 #[path = "dart_flavor/mutable_store.rs"]
 mod mutable_store;
+#[path = "dart_flavor/named_collections.rs"]
+mod named_collections;
+#[path = "dart_flavor/nullable_text.rs"]
+mod nullable_text;
+#[path = "dart_flavor/ordering.rs"]
+mod ordering;
 #[path = "dart_flavor/shadowed_locals.rs"]
 mod shadowed_locals;
 #[path = "dart_flavor/slot_headers.rs"]

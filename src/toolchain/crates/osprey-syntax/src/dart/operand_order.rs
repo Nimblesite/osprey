@@ -2,15 +2,23 @@
 //! An assignment to a plain local runs ahead of its statement (`pending`), so
 //! what stands to its left and calls code, or reads what code can change, runs
 //! ahead too, in the order it is written: `p('a') + (n = p('b'))`.
-use super::ast::{DartExpr, DartInterpPart};
+use super::ast::{DartArg, DartExpr, DartInterpPart, DartType};
+use super::collection_ops::Kind;
+use super::collection_writes::{named, written_by, written_inside};
 use super::local_slots::direct_children;
 use super::lower::Lowerer;
 use osprey_ast::Position;
 
 impl Lowerer<'_> {
+    /// `expr` with what must run first bound ahead of its statement, or `None`
+    /// when Osprey already evaluates it in Dart's order.
+    pub(super) fn in_dart_order(&mut self, expr: &DartExpr) -> Option<DartExpr> {
+        self.names_last(expr).or_else(|| self.operands_first(expr))
+    }
+
     /// `expr` over what its operands ahead of an assignment answered, bound
     /// ahead of the statement. `None` when none has to be.
-    pub(super) fn operands_first(&mut self, expr: &DartExpr) -> Option<DartExpr> {
+    fn operands_first(&mut self, expr: &DartExpr) -> Option<DartExpr> {
         if !self.assigns_somewhere() {
             return None;
         }
@@ -59,6 +67,145 @@ impl Lowerer<'_> {
                 .any(|child| self.reads_shared(child)),
         }
     }
+}
+
+impl Lowerer<'_> {
+    /// `expr` with what changes a collection it names ahead of the statement.
+    /// A collection is one object wherever it is named, so
+    /// `'$xs ${xs.removeLast()}'` shows what the removal leaves
+    /// ([FLAVOR-DART-COLLECTION-WRITES]). `None` when nothing in `expr` does.
+    fn names_last(&mut self, expr: &DartExpr) -> Option<DartExpr> {
+        let children = direct_children(expr);
+        let mut named = children.iter().map(|child| match child {
+            DartExpr::Field { target, .. } if !self.names_collection(child) => target.as_ref(),
+            _ => child,
+        });
+        let both = named.any(|child| self.names_collection(child))
+            && children.iter().any(|child| self.may_change(child));
+        both.then_some(())?;
+        let mut ordered = expr.clone();
+        let mut operands = operands_mut(&mut ordered);
+        let changed = |at: usize| {
+            let (before, later) = operands.split_at(at + 1);
+            let name = before.last()?;
+            later
+                .iter()
+                .rposition(|later| self.changes(later, name))
+                .map(|after| at + 1 + after)
+        };
+        let changed: Vec<_> = (0..operands.len()).map(changed).collect();
+        let last = changed.iter().flatten().max()?;
+        for (operand, changed) in operands.iter_mut().zip(&changed).take(last + 1) {
+            let value = matches!(operand, DartExpr::Int(_) | DartExpr::Str(_));
+            if value || changed.is_some() {
+                continue;
+            }
+            let mut ran = Vec::new();
+            **operand = self.kept(operand, None, position_of(operand), &mut ran);
+            for stmt in ran {
+                self.run_first(stmt);
+            }
+        }
+        Some(ordered)
+    }
+
+    /// Whether `expr` only names a collection.
+    fn names_collection(&self, expr: &DartExpr) -> bool {
+        let stored = match expr {
+            DartExpr::Ident(name) => !name.starts_with("__dart#"),
+            DartExpr::Field { target, .. } => matches!(target.as_ref(), DartExpr::Ident(_)),
+            _ => false,
+        };
+        let ty = stored.then(|| self.expression_type_hint(expr)).flatten();
+        ty.is_some_and(|ty| Kind::of(ty.non_nullable()).is_some())
+    }
+
+    /// Whether running `later` changes the collection `name` names.
+    fn changes(&self, later: &DartExpr, name: &DartExpr) -> bool {
+        self.names_collection(name)
+            && (writes_in_place(later, name) || (self.is_shared(name) && self.may_change(later)))
+    }
+
+    /// Whether code elsewhere can change what `name` names, and never give the
+    /// name another collection: a local a closure writes, a top-level variable
+    /// or a field of the class around it.
+    fn is_shared(&self, name: &DartExpr) -> bool {
+        let rebinds = |name: &str| {
+            self.project
+                .is_none_or(|project| project.writers.rebinds(name))
+        };
+        let Some(name) = named(name).filter(|name| !rebinds(name)) else {
+            return false;
+        };
+        if self.is_local(name) {
+            return self.local_cell(name).is_some();
+        }
+        let field = self
+            .class_scope
+            .is_some_and(|class| class.fields.iter().any(|field| field.name == name));
+        field
+            || self.project.is_some_and(|project| {
+                project.top_var_types.contains_key(name)
+                    && !project.top_fn_returns.contains_key(name)
+            })
+    }
+
+    /// Whether running `expr` may change a collection: it writes one, or runs
+    /// code of the program.
+    fn may_change(&self, expr: &DartExpr) -> bool {
+        let children = direct_children(expr);
+        let inside = || children.iter().any(|child| self.may_change(child));
+        match expr {
+            DartExpr::Assign { .. } => true,
+            DartExpr::Call { callee, args, .. } => {
+                let core = match callee.as_ref() {
+                    DartExpr::Field { target, .. } => self
+                        .expression_type_hint(target)
+                        .is_some_and(|ty| is_core_value(ty.non_nullable())),
+                    _ => false,
+                };
+                let given_code = |arg: &DartArg| matches!(arg.value, DartExpr::Lambda { .. });
+                let own = !core && self.calls(expr);
+                own || written_by(expr).is_some() || args.iter().any(given_code) || inside()
+            }
+            _ => written_by(expr).is_some() || inside(),
+        }
+    }
+}
+
+/// Whether `ty` is one of Dart's own value types, whose methods run no code of
+/// the program but what they are given.
+fn is_core_value(ty: &DartType) -> bool {
+    let named = |name: &str| matches!(name, "String" | "int" | "double" | "num" | "bool");
+    Kind::of(ty).is_some() || matches!(ty, DartType::Named { name, .. } if named(name))
+}
+
+/// Whether two names of a variable or a field are the same one.
+fn same_place(one: &DartExpr, other: &DartExpr) -> bool {
+    match (one, other) {
+        (DartExpr::Ident(one), DartExpr::Ident(other)) => one == other,
+        (
+            DartExpr::Field { target, field },
+            DartExpr::Field {
+                target: owner,
+                field: name,
+            },
+        ) => field == name && same_place(target, owner),
+        _ => false,
+    }
+}
+
+/// Whether `expr` changes the collection `place` in place.
+fn writes_in_place(expr: &DartExpr, place: &DartExpr) -> bool {
+    let assigned = match expr {
+        DartExpr::Assign { target, .. } => written_inside(target),
+        _ => written_by(expr),
+    };
+    let children = direct_children(expr);
+    assigned.is_some_and(|written| same_place(written, place))
+        || children
+            .into_iter()
+            .any(|child| writes_in_place(child, place))
 }
 
 /// The operands of `expr` that always run, in the order they do.

@@ -55,11 +55,13 @@ impl Slot {
 
 /// What a project changes in place: parameters by the name of their function
 /// (`Box.` and `Box.of` for constructors), and fields by class, or by an empty
-/// one for `box.items.add(1)`, whose class the scan does not know.
+/// one for `box.items.add(1)`, whose class the scan does not know. Also the
+/// names it gives another value after their first.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(super) struct Writers {
     params: BTreeMap<String, BTreeSet<Slot>>,
     fields: BTreeSet<(String, String)>,
+    rebound: BTreeSet<String>,
 }
 
 impl Writers {
@@ -82,6 +84,15 @@ impl Writers {
     fn add(&mut self, function: &str, slot: Slot) {
         let slots = self.params.entry(function.to_owned()).or_default();
         let _new = slots.insert(slot);
+    }
+
+    pub(super) fn rebind(&mut self, name: &str) {
+        let _new = self.rebound.insert(name.to_owned());
+    }
+
+    /// Whether `name` may come to hold another collection than its first.
+    pub(super) fn rebinds(&self, name: &str) -> bool {
+        self.rebound.contains(name)
     }
 
     pub(super) fn add_field(&mut self, class: &str, field: &str) {

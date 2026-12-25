@@ -141,7 +141,7 @@ impl Lowerer<'_> {
                 target,
                 binder,
                 rest,
-            } => self.null_aware_member_type(target, binder, rest),
+            } => self.null_aware_type(target, binder, rest),
             DartExpr::List(items, pos, untyped) => {
                 let element = self.literal_element(items);
                 Some(match untyped {
@@ -345,10 +345,16 @@ impl Lowerer<'_> {
             }
         }
         let owner = self.expression_type_hint(target)?;
-        if matches!(field, "first" | "last")
+        if matches!(field, "first" | "last" | "single")
             && let Some(elem) = super::stdlib_methods::list_element_of(&owner)
         {
             return Some(elem.clone());
+        }
+        if matches!(field, "firstOrNull" | "lastOrNull" | "singleOrNull")
+            && let Some(elem) = super::stdlib_methods::list_element_of(&owner)
+        {
+            let elem = elem.non_nullable().clone();
+            return Some(DartType::Nullable(Box::new(elem)));
         }
         if field == "iterator"
             && let Some(elem) = super::stdlib_methods::list_element_of(&owner)
@@ -639,30 +645,27 @@ impl Lowerer<'_> {
         })
     }
 
-    fn null_aware_member_type(
+    fn null_aware_type(
         &self,
         target: &DartExpr,
         binder: &str,
         rest: &DartExpr,
     ) -> Option<DartType> {
-        let DartExpr::Field {
-            target: bound,
-            field,
-        } = rest
-        else {
-            return None;
-        };
-        if !matches!(bound.as_ref(), DartExpr::Ident(name) if name == binder) {
-            return None;
-        }
         let DartType::Nullable(owner) = self.expression_type_hint(target)? else {
             return None;
         };
-        let ty = self.project?.instance_member_type(&owner, field)?;
-        Some(match ty {
-            DartType::Nullable(_) => ty,
-            ty => DartType::Nullable(Box::new(ty)),
-        })
+        let present = DartExpr::Cast {
+            expr: Box::new(target.clone()),
+            ty: *owner,
+            pos: Position::default(),
+        };
+        let mut rest = rest.clone();
+        *chain_start(&mut rest, binder)? = present;
+        match self.expression_type_hint(&rest)? {
+            DartType::Named { name, .. } if name == "void" => None,
+            nullable @ DartType::Nullable(_) => Some(nullable),
+            ty => Some(DartType::Nullable(Box::new(ty))),
+        }
     }
 
     pub(super) fn constructor_type(&self, expression: &DartExpr) -> Option<DartType> {
@@ -1236,4 +1239,19 @@ fn looked_up_type(method: &str, type_args: &[DartType], pos: Position) -> Option
         _ => return None,
     };
     Some(DartType::Nullable(Box::new(found)))
+}
+
+/// The `binder` that a chain of members, calls and indexes starts from.
+fn chain_start<'e>(chain: &'e mut DartExpr, binder: &str) -> Option<&'e mut DartExpr> {
+    if matches!(chain, DartExpr::Ident(name) if name == binder) {
+        return Some(chain);
+    }
+    match chain {
+        DartExpr::Field { target, .. }
+        | DartExpr::Index { target, .. }
+        | DartExpr::NullCheck(target, _)
+        | DartExpr::NullAware { target, .. }
+        | DartExpr::Call { callee: target, .. } => chain_start(target, binder),
+        _ => None,
+    }
 }

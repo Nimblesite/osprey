@@ -204,7 +204,7 @@ A generative constructor's body runs once, after every field is set, as in Dart.
 
 ### Showing values — [FLAVOR-DART-SHOW]
 
-A value in a string interpolation, or passed to `print`, reads as Dart's `toString` would, chosen by its static type: a class's own `toString()`, `Instance of 'C'` for a class without one, `E.case` for an enum, and `[a, b]`, `{a, b}` and `{k: v}` for lists, sets and maps, each element shown the same way. An untyped set literal is still typed as a list, so it shows as `[a, b]`; a declared `Set<T>` shows as Dart does. [Dart toString](https://api.dart.dev/dart-core/Object/toString.html)
+A value in a string interpolation, or passed to `print`, reads as Dart's `toString` would, chosen by its static type: a class's own `toString()`, `Instance of 'C'` for a class without one, `E.case` for an enum, and `[a, b]`, `{a, b}` and `{k: v}` for lists, sets and maps, each element shown the same way. A `T?` shows as its value does, or as `null`: `'${node?.next?.label}'` never shows the `Option` that carries it, whatever the chain after `?.` ends in. [Dart toString](https://api.dart.dev/dart-core/Object/toString.html)
 
 ### Redirecting constructors — [FLAVOR-DART-CONSTRUCTOR-REDIRECT]
 
@@ -224,7 +224,11 @@ Dart `%` never returns a negative number: `-30 % 360` is `330` and `30 % -360` i
 
 ### Locals a closure writes — [FLAVOR-DART-LOCAL-CELLS]
 
-A Dart closure captures a local by reference, so a write inside a lambda or local function is seen by every later read, inside the closure or after it. A local that a closure or local function writes (by assignment, a compound or `++`/`--` operator, an index write, or an in-place `List`/`Map` write) lowers to a single-slot effect cell: its declaration opens a handler over the rest of the block, every read performs `get` and every write performs `set`. Each run of the block gets its own cell, so a function called twice starts from a fresh value. A parameter or `for`-`in` variable a closure writes is first copied into such a local. A local that closures only read stays a plain binding. An expression-bodied lambda whose body is a `void` collection write (`(x) => xs.add(x)`) writes as the statement form does.
+A Dart closure captures a local by reference, so a write inside a lambda or local function is seen by every later read, inside the closure or after it. A local that a closure or local function writes (by assignment, a compound or `++`/`--` operator, an index write, or an in-place `List`/`Map` write) lowers to a single-slot effect cell: its declaration opens a handler over the rest of the block, every read performs `get` and every write performs `set`. Each run of the block gets its own cell, so a function called twice starts from a fresh value. A parameter or `for`-`in` variable a closure writes is first copied into such a local. A closure that only reads a local sees later writes to it too ([FLAVOR-DART-MIRRORED-LOCALS](#locals-a-closure-only-reads--flavor-dart-mirrored-locals)). An expression-bodied lambda whose body is a `void` collection write (`(x) => xs.add(x)`) writes as the statement form does.
+
+### Locals a closure only reads — [FLAVOR-DART-MIRRORED-LOCALS]
+
+In `int g() => a; a = 2;` the closure answers `2`, as it captures the variable and not its value (#899). When a local is assigned after a closure that reads it, the frontend keeps the local a plain binding and copies each new value into a slot of the mutable store, which is what the closure reads. A local no closure reads, or that nothing writes after the closure, has no slot. The variable of a `for` loop is a new one on every turn, so each closure keeps its own. A local that holds a function cannot be kept in a slot, so changing it after a closure that reads it is refused.
 
 ### Initialize once, on first read — [FLAVOR-DART-LAZY-CELLS]
 
@@ -240,11 +244,33 @@ A Dart local lowers to a binding that is never changed, so an assignment makes a
 
 Only a write to the outer local counts. A local that a block, `catch` clause, `switch` pattern or loop header declares hides an outer one of the same name in its own block only, so the outer one keeps its value there and the other branches still write it (#897).
 
-An assignment inside an expression, such as `xs[i++] = 9`, `print(n = 3)` or `while ((line = read()) != null)`, counts like one that is a statement: branches, loops and `try` bodies carry it out, and a loop's test and updates assign on every turn. The new binding is made ahead of the statement, in the order Dart evaluates: a read to the left of the assignment sees the old value (`xs[i] = i++` writes the old index) and one to the right sees the new. The right side of `&&`, `||` or `??`, either side of `?:` and an arm of a `switch` expression assign only when they run. An assignment after `?.`, under a collection `if` or `for`, or in a `switch` expression with a guard is refused.
+An assignment inside an expression, such as `xs[i++] = 9`, `print(n = 3)` or `while ((line = read()) != null)`, counts like one that is a statement: branches, loops and `try` bodies carry it out, and a loop's test and updates assign on every turn. The new binding is made ahead of the statement, in the order Dart evaluates: a read to the left of the assignment sees the old value (`xs[i] = i++` writes the old index) and one to the right sees the new. The right side of `&&`, `||` or `??`, either side of `?:` and an arm of a `switch` expression assign only when they run. Operands run from left to right around an assignment too: `f(--a, --a)` passes two different values, and `box.n + box.bump()` reads `n` first. An assignment after `?.`, under a collection `if` or `for`, or in a `switch` expression with a guard is refused.
 
 ### In-place collection writes — [FLAVOR-DART-COLLECTION-WRITES]
 
-A local or top-level `List` or `Map` is an Osprey value, so a Dart write in place rebinds the variable: `xs.add(e)` is `xs = [...xs, e]`, `xs.addAll(ys)` is `xs = [...xs, ...ys]`, `xs.clear()` is `xs = <T>[]`, and `m[k] = v` updates a copy and rebinds it. A top-level variable written this way anywhere in the program becomes a static cell ([FLAVOR-DART-STATIC-CELLS]), so a write inside a function is seen by every later read. A loop carries each local written this way out of every iteration, as it carries an assigned one. An argument that calls other code runs before the collection is read, so what that code writes to the same collection is kept: `log.add(noted(3))` ends with both elements when `noted` adds one itself. This also holds for `xs[i] = f()`, `xs[i] += f()` and `m[k] = f()`, on a field, a top-level variable and a local a closure writes (#898). Building an object counts as a call when its class has a constructor body, a factory, or an initializer that calls something.
+A Dart `List`, `Set` or `Map` is an Osprey value, so a write in place builds the collection as it is after the write and puts it back where it was: `xs.insert(0, e)` is `xs = [e, ...xs]`, and `m[k] = v` updates a copy and rebinds `m`. The place can be a local, a top-level variable, a static or instance field, or an element of any of them: `shelf.rows[0].add(1)`, `(m[k] ??= []).add(v)` and `m.putIfAbsent(k, () => []).add(v)` all write what `shelf` or `m` holds. Its indexes and calls run once. A top-level variable written this way anywhere in the program becomes a static cell ([FLAVOR-DART-STATIC-CELLS]), so a write inside a function is seen by every later read. A loop carries each local written this way out of every iteration, as it carries an assigned one.
+
+Every in-place method of the three types is a write: `add`, `addAll`, `insert`, `insertAll`, `remove`, `removeAt`, `removeLast`, `removeRange`, `removeWhere`, `retainWhere`, `retainAll`, `removeAll`, `replaceRange`, `setAll`, `setRange`, `fillRange`, `sort`, `clear`, `putIfAbsent`, `update`, `updateAll`, `addEntries`, `[]=`, `first=` and `last=`. One used as an expression answers what Dart's does, such as whether `Set.add` changed the set. A cascade writes its target: `final s = xs.toList()..sort()` binds the sorted copy (#901). A write to a collection no name or field holds, such as `f()[0] = 1`, changes nothing the program can read.
+
+An argument that calls other code runs before the collection is read, so what that code writes to the same collection is kept: `log.add(noted(3))` ends with both elements when `noted` adds one itself. This also holds for `xs[i] = f()`, `xs[i] += f()` and `m[k] = f()` (#898). Building an object counts as a call when its class has a constructor body, a factory, or an initializer that calls something. A collection is one object wherever a statement names it, so what changes `xs` runs before `xs` is read: `print('$xs ${xs.removeLast()}')` shows what the removal left. [Dart List](https://api.dart.dev/dart-core/List-class.html)
+
+### Collections with two names — [FLAVOR-DART-COLLECTION-ALIASES]
+
+In Dart, `final b = a; b.add(1);` changes `a` as well. Osprey's collections are values, so the write would change `b` alone, and the program would go on with a wrong `a`. The compiler refuses such a write, and says to use one name or to change a copy, such as `[...a]` (#901). It refuses a write through a name when another variable, field or collection holds the same one and may still be read, and a call that hands a collection to a function that changes it when the caller reads that collection again. A function counts when it writes its parameter, passes it to a function that does, or stores it in a field the program writes in place; the whole project is searched for these, by name. Such a function cannot be used as a value.
+
+What nothing else could miss is allowed: a new collection, a parameter the caller does not read again, a function that answers the collection it changed, and `rows.add(row); row = [];`. One case is still wrong without an error: a variable that took a collection from an object's field does not see what the object does to it later.
+
+### Sets — [FLAVOR-DART-SETS]
+
+A `Set` keeps its elements without repeats, in the order they were added, as Dart's does. Whether an element is there, for `contains`, `add`, `remove` and `indexOf` alike, is asked with Dart's `==`: values, enums, and objects whose class overrides `==`. A class that does not is refused there, because its `==` asks whether two objects are the same one ([#811](https://github.com/Nimblesite/osprey/issues/811)).
+
+### Map keys — [FLAVOR-DART-MAP-KEYS]
+
+An Osprey `Map` stores its keys as strings, so a Dart key is stored as the text that tells it apart from every other key of its type (`1`, `true`, `Suit.clubs`), and `keys`, `entries` and `forEach` give back the key it was. A key with no such text, an object or a collection, is refused: two of them would share one entry (#901). A map does not keep the order its keys were added in ([#784](https://github.com/Nimblesite/osprey/issues/784)).
+
+### Order without a comparator — [FLAVOR-DART-ORDER]
+
+`xs.sort()` orders numbers, strings and objects of a class that implements `Comparable` by their `compareTo`, as Dart does. A list of anything else needs a comparator. The sort is stable.
 
 ### Abort effects and `throw` — [FLAVOR-DART-THROW]
 

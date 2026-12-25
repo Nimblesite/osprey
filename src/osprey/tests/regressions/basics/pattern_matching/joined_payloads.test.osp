@@ -1,0 +1,45 @@
+// The payload of a value built inside a match arm keeps its type when the
+// arms join. It was read as an integer, which printed the address of a string
+// and the bits of a float (#902). [TYPE-ANY-REIFIED]
+
+/// A union of the suite's own, generic in what it holds.
+type Tree<T> = Leaf { item: T } | Bare
+
+/// A record held inside an option.
+type Name = { text: string }
+
+/// Text through a parameter of type `any`.
+fn boxed(value: any) = toString(value)
+
+/// A string, a float and a bool chosen by a second match print as themselves.
+fn scalarCase(on, words) = checkAll("a scalar chosen by a match prints as itself", [
+    "${match on { true => Some { value: listGet(words, 0) ?: "" } false => None }}" == "Some { value: ${quoted("x")} }",
+    "${match on { true => Some { value: listGet([1.5], 0) ?: 0.5 } false => None }}" == "Some { value: 1.5 }",
+    "${match on { true => Some { value: listGet([true], 0) ?: false } false => None }}" == "Some { value: true }",
+    boxed(match on { true => Some { value: match on { true => 2.5 false => 0.0 } } false => None }) == "Some { value: 2.5 }"
+])
+
+/// A string as it reads inside a value.
+fn quoted(text) = "\"" + text + "\""
+
+/// A list, a record, an option and the suite's own union keep their shape.
+fn shapeCase(on, words) = checkAll("a composite chosen by a match prints as itself", [
+    "${match on { true => Some { value: match on { true => words false => [] } } false => None }}" == "Some { value: [${quoted("x")}] }",
+    "${match on { true => Some { value: match on { true => Name { text: "n" } false => Name { text: "" } } } false => None }}" == "Some { value: { text: ${quoted("n")} } }",
+    "${match on { true => Some { value: match on { true => Some { value: 7 } false => None } } false => None }}" == "Some { value: Some { value: 7 } }",
+    "${match on { true => Leaf { item: match on { true => 0.25 false => 0.5 } } false => Bare }}" == "Leaf { item: 0.25 }"
+])
+
+/// The payload of a joined option, read back out by another match.
+fn readCase(on, words) = checkAll("a payload read back out keeps its type", [
+    match (match on { true => Some { value: listGet(words, 0) ?: "" } false => None }) { Some { value } => "${value}!" None => "none" } == "x!",
+    match (match on { true => Some { value: listGet([1.5], 0) ?: 0.5 } false => None }) { Some { value } => "${value}" None => "none" } == "1.5",
+    match Some { value: match on { true => 2.25 false => 0.0 } } { Some { value } => "${value}" None => "none" } == "2.25",
+    match (match on { true => None false => Some { value: listGet(words, 0) ?: "" } }) { Some { value } => value None => "none" } == "none"
+])
+
+testCases([
+    { name: "a scalar chosen by a match prints as itself", work: fn() => scalarCase(true, ["x"]) },
+    { name: "a composite chosen by a match prints as itself", work: fn() => shapeCase(true, ["x"]) },
+    { name: "a payload read back out keeps its type", work: fn() => readCase(true, ["x"]) }
+])

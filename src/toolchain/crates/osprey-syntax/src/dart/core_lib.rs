@@ -347,6 +347,14 @@ module Core {
             Error { message: _ } => None
         }
     }
+    export fn dartListSingleOrNull<T>(items: List<T>) -> Option<T> = match listLength(items) == 1 {
+        true => dartListFirstOrNull(items)
+        false => None
+    }
+    export fn dartListAtMostOne<T>(items: List<T>) -> Result<List<T>, string> = match listLength(items) > 1 {
+        true => Error { message: "" }
+        false => Success { value: items }
+    }
     export fn dartListLastOrNull<T>(items: List<T>) -> Option<T> = {
         match listGet(items, wrapSub(listLength(items), 1)) {
             Success { value: v } => Some { value: v }

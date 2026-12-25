@@ -116,6 +116,7 @@ impl<'p> Scan<'p> {
                 if self.declaration(name).is_none() {
                     self.stored_in(name, value, at);
                 }
+                self.writers.rebind(name);
                 at.given(name, op.as_deref(), value);
             }
             DartStmt::MemberAssign {
@@ -271,6 +272,7 @@ impl<'p> Scan<'p> {
             self.written(target, pos, at);
         }
         if let DartExpr::Field { field, .. } = target {
+            self.writers.rebind(field);
             self.stored_in(field, value, at);
         }
         kept(value, at);
@@ -316,6 +318,7 @@ impl<'p> Scan<'p> {
             } => match named(target) {
                 Some(name) => {
                     self.expr(value, at);
+                    self.writers.rebind(name);
                     at.given(name, op.as_deref(), value);
                 }
                 None => self.member_given(target, value, *pos, at),

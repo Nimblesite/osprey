@@ -485,7 +485,7 @@ impl Lowerer<'_> {
         if let Some(refused) = self.refuse_sometimes_assigned(expr) {
             return refused;
         }
-        if let Some(ordered) = self.operands_first(expr) {
+        if let Some(ordered) = self.in_dart_order(expr) {
             return self.lower_expr(&ordered);
         }
         match expr {

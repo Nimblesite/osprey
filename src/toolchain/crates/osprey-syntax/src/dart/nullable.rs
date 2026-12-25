@@ -3,9 +3,7 @@
 //! into `T?`: the frontend lifts it into `Some` where the static type says so.
 use super::ast::{DartExpr, DartType};
 use super::lower::Lowerer;
-use osprey_ast::{
-    Expr, FieldAssignment, InterpolatedPart, MatchArm, Parameter, Pattern, Position, TypeExpr,
-};
+use osprey_ast::{Expr, FieldAssignment, MatchArm, Parameter, Pattern, Position, TypeExpr};
 
 /// `null`: `Option`'s `None`.
 pub(super) fn null_expr() -> Expr {
@@ -233,15 +231,6 @@ pub(super) fn null_aware(
     match_some(target, binder, lift(rest, rest_hint), null_expr())
 }
 
-/// A `T?` as Dart shows it in a string: the present value, else `null`.
-pub(super) fn display(value: Expr) -> Expr {
-    const SHOWN: &str = "__dart#shown";
-    let shown = Expr::InterpolatedStr(vec![InterpolatedPart::Expr(Expr::Identifier(
-        SHOWN.to_owned(),
-    ))]);
-    match_some(value, SHOWN, shown, Expr::Str("null".to_owned()))
-}
-
 /// Dart's one exception channel ([FLAVOR-DART-THROW]): every library throws
 /// through this shared non-resuming effect, so a `catch` anywhere sees what
 /// any library threw. The payload is erased because Dart throws any object.
@@ -270,7 +259,7 @@ const CORE_SOURCE: &str = "namespace dart_core;\n\nmodule Errors {\n    \
 /// The fixed messages of the faults the lowering inserts. Each is written
 /// once, in `dart_core::Errors` as `message<i>()`, so the user's file never
 /// carries the compiler's own literal (#744).
-const FAULTS: [&str; 13] = [
+const FAULTS: [&str; 14] = [
     "unreachable: every path returned",
     "Failed assertion",
     "Negative shift count",
@@ -278,6 +267,7 @@ const FAULTS: [&str; 13] = [
     "type cast failed",
     "Invalid mutable object handle",
     "Bad state: No element",
+    "Bad state: Too many elements",
     "RangeError: index out of range",
     "RangeError: list is empty",
     "List index out of range",
@@ -359,52 +349,6 @@ fn raise_typed_string(message: Expr, ty: Option<(TypeExpr, Position)>) -> Expr {
 
 impl Lowerer<'_> {
     /// `value!`: the present value, else Dart's uncaught null-check error.
-    /// An interpolated expression: a nullable one shows its value or `null`,
-    /// as Dart's `toString` does, never the `Result` that carries it.
-    pub(super) fn lower_shown(&mut self, expr: &DartExpr) -> Expr {
-        let hint = self
-            .expression_type_hint(expr)
-            .map(|ty| super::lower::awaited(&ty).clone());
-        let nullable = matches!(hint, Some(DartType::Nullable(_)));
-        let is_uri = matches!(
-            hint.as_ref().map(DartType::non_nullable),
-            Some(DartType::Named { name, .. }) if name == "Uri"
-        );
-        let needs_show = self.project.is_some()
-            && !nullable
-            && !is_uri
-            && matches!(
-                hint.as_ref().map(DartType::non_nullable),
-                Some(DartType::Named { name, .. })
-                    if !matches!(name.as_str(), "String" | "string" | "int" | "double" | "num" | "float" | "bool" | "Object" | "dynamic")
-            );
-        if needs_show
-            && let Some(ty) = hint.as_ref()
-            && let Some(shown) = self.dart_show(expr, ty)
-        {
-            return shown;
-        }
-        let lowered = self.lower_expr(expr);
-        if is_uri && !nullable && self.project.is_some() {
-            return Expr::Call {
-                function: Box::new(Expr::Identifier("Uri_toString".to_owned())),
-                arguments: vec![lowered],
-                named_arguments: Vec::new(),
-            };
-        }
-        if needs_show {
-            return Expr::Call {
-                function: Box::new(Expr::Identifier("dartShow".to_owned())),
-                arguments: vec![lowered],
-                named_arguments: Vec::new(),
-            };
-        }
-        if nullable {
-            return display(lowered);
-        }
-        lowered
-    }
-
     pub(super) fn lower_null_check(&mut self, inner: &DartExpr, pos: Position) -> Expr {
         let hint = self.expression_type_hint(inner);
         if let Some(ref ty) = hint

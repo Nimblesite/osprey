@@ -5,9 +5,50 @@
 //! element shown the same way (#741).
 use super::ast::{DartArg, DartExpr, DartFnBody, DartInterpPart, DartParam, DartType, ParamFormal};
 use super::lower::{enum_variant_name, Lowerer};
+use super::lower_forms::positional_call;
+use super::nullable::match_some;
 use osprey_ast::{Expr, MatchArm, Pattern};
 
+/// The present value of a `T?` that is being shown.
+const SHOWN: &str = "__dart#shown";
+
+/// Types whose Osprey display is Dart's, and those only a run can tell.
+const PLAINLY_SHOWN: [&str; 9] = [
+    "String", "string", "int", "double", "num", "float", "bool", "Object", "dynamic",
+];
+
 impl Lowerer<'_> {
+    /// An interpolated expression, as Dart's `toString` shows it: a nullable
+    /// one is its value or `null`, never the `Option` that carries it.
+    pub(super) fn lower_shown(&mut self, expr: &DartExpr) -> Expr {
+        let hint = self
+            .expression_type_hint(expr)
+            .map(|ty| super::lower::awaited(&ty).clone());
+        let ty = match hint {
+            Some(DartType::Nullable(inner)) => return self.show_nullable(expr, &inner),
+            Some(ty @ DartType::Named { .. }) if self.project.is_some() => ty,
+            _ => return self.lower_expr(expr),
+        };
+        let name = match &ty {
+            DartType::Named { name, .. } if !PLAINLY_SHOWN.contains(&name.as_str()) => name,
+            _ => return self.lower_expr(expr),
+        };
+        if name == "Uri" {
+            return positional_call("Uri_toString", vec![self.lower_expr(expr)]);
+        }
+        self.dart_show(expr, &ty)
+            .unwrap_or_else(|| positional_call("dartShow", vec![self.lower_expr(expr)]))
+    }
+
+    /// A `T?`: what its value, of type `ty`, shows as, else `null`.
+    fn show_nullable(&mut self, expr: &DartExpr, ty: &DartType) -> Expr {
+        let value = self.lower_expr(expr);
+        let shown = self.with_promoted(SHOWN, ty, |lowerer| {
+            lowerer.lower_expr(&interpolate(DartExpr::Ident(SHOWN.to_owned())))
+        });
+        match_some(value, SHOWN, shown, Expr::Str("null".to_owned()))
+    }
+
     /// `expr` shown as Dart's `toString` would, when its static type `ty`
     /// needs more than Osprey's own display.
     pub(super) fn dart_show(&mut self, expr: &DartExpr, ty: &DartType) -> Option<Expr> {
@@ -110,7 +151,7 @@ impl Lowerer<'_> {
             return None;
         }
         let shown = self.lower_expr(&interpolate(arg.value.clone()));
-        Some(super::lower_forms::positional_call("print", vec![shown]))
+        Some(positional_call("print", vec![shown]))
     }
 
     fn show_binder(&mut self) -> String {

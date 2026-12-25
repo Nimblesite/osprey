@@ -134,3 +134,54 @@ void main() {
     assert!(!said.contains("__dart#"), "{said}");
     Ok(())
 }
+
+const OPERAND_ORDER: &str = r"
+class Box {
+  int n = 1;
+  int bump() {
+    n += 10;
+    return n;
+  }
+}
+
+int show(int a, int b) => a * 100 + b;
+
+void main() {
+  var a = 5;
+  print(show(--a, --a));
+  print((a = 4) < (a = 5));
+  print('$a ${a++ + a} ${a-- * a}');
+  final box = Box();
+  final left = box.n + box.bump();
+  final right = box.bump() + box.n;
+  print('$left $right');
+  final xs = [1, 2, 3];
+  var i = 0;
+  print('${xs[i++] * 10 + xs[i++]} $i');
+  xs[i] = i + (i = 0);
+  print('$xs $i');
+  final pair = [a = 8, a + 1, a = 2, a];
+  print(pair);
+  print({'k': a = 3, 'l': a * 2}['l']);
+}
+";
+
+/// Operands run left to right, also around an assignment.
+#[test]
+fn operand_order_run_as_in_dart() {
+    assert_flavored_output(
+        "dart_operand_order",
+        "dart",
+        OPERAND_ORDER,
+        concat!(
+            "403\n",
+            "true\n",
+            "5 11 30\n",
+            "12 42\n",
+            "12 2\n",
+            "[1, 2, 2] 0\n",
+            "[8, 9, 2, 2]\n",
+            "6\n",
+        ),
+    );
+}
