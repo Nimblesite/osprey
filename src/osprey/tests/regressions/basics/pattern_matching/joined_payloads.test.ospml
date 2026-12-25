@@ -17,11 +17,9 @@ boxed : any -> string
 boxed value = toString value
 
 (** A string as it reads inside a value. *)
-quoted : string -> string
 quoted text = "\"" + text + "\""
 
 (** A string, a float and a bool chosen by a second match print as themselves. *)
-scalarCase : (bool, List string) -> Unit
 scalarCase (on, words) = checkAll "a scalar chosen by a match prints as itself" [
     "${if on => Some(value = listGet words 0 ?: "") else None}" == "Some { value: ${quoted "x"} }",
     "${if on => Some(value = listGet [1.5] 0 ?: 0.5) else None}" == "Some { value: 1.5 }",
@@ -44,7 +42,6 @@ shown option = match option
     None => "none"
 
 (** Reading a payload back out of each kind of joined option. *)
-readCase : (bool, List string) -> Unit
 readCase (on, words) = checkAll "a payload read back out keeps its type" [
     shown (if on => Some(value = listGet words 0 ?: "") else None) == "x",
     shown (if on => Some(value = listGet [1.5] 0 ?: 0.5) else None) == "1.5",
