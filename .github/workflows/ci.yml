@@ -889,7 +889,7 @@ jobs:
         if: ${{ matrix.part == 'error-model, fiber and compiler proofs' }}
         run: make _check_error_model_probes
 
-      - name: Verify compiler ARC borrow, phi-join and effect-row proofs
+      - name: Verify the C struct layout the compiler replays
         if: ${{ matrix.part == 'error-model, fiber and compiler proofs' }}
         run: make _test_compiler_proofs
 

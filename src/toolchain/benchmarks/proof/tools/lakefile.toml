@@ -90,14 +90,6 @@ name = "LlvmSubset"
 [[lean_lib]]
 name = "ArcLifetime"
 
-# [MEM-OWNERSHIP-STATIC-BORROWS] [GC-ARC-PERCEUS] Compiler borrow & phi-join analysis.
-[[lean_lib]]
-name = "ArcAnalysis"
-
-# [EFFECT-ROWS] Algebraic effect-row inference, handler discharge & entry validation.
-[[lean_lib]]
-name = "EffectRows"
-
 # [FFI-STRUCT-VALUE] The C layout of FFI records, replayed through the compiler.
 [[lean_lib]]
 name = "CStructLayout"

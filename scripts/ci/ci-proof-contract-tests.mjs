@@ -107,7 +107,8 @@ function assertProofGraph(proof) {
   const crosscheck = readFileSync('src/toolchain/benchmarks/proof/osprey-proof-coverage/src/cli.rs', 'utf8')
   assert.match(crosscheck, /crate::crosscheck::check\(repo, &gates, &reports\)\?;/, 'repo always cross-checks the gate runs')
   assert.match(graph, /ir_lean --compile [^\n]*\n\ttarget\/release\/proof-coverage repo [^\n]*--ir-lean /)
-  const passes = readFileSync('scripts/proof/compiler-passes.sh', 'utf8')
-  assert.match(passes, /mutate_lean "\$tools\/\$mod\.lean"/)
-  assert.match(passes, /rejected_at "\$mutant" "\$theorem"/)
+  const layout = readFileSync('scripts/proof/c-struct-layout.sh', 'utf8')
+  assert.match(layout, /^diff "\$out\/cases\.txt" CStructLayoutCases\.txt$/m)
+  assert.match(layout, /mutate_lean CStructLayout\.lean/)
+  assert.match(layout, /rejected_at "\$mutant" "\$theorem"/)
 }
