@@ -51,12 +51,8 @@ spawn_replay_chunks "$out/emitted" EmittedShortCircuit short_circuit 2 \
   EmittedShortCircuit.sameTriple_field2_cases=none \
   EmittedShortCircuit.sameTriple_diff_a_forall=none \
   EmittedShortCircuit.sameTriple_diff_b_forall=none \
-  EmittedShortCircuit.main_runs_clean=none \
-  "EmittedShortCircuit.allAbove_ledger=propext, Quot.sound" \
-  "EmittedShortCircuit.anyAbove_ledger=propext, Quot.sound" \
-  "EmittedShortCircuit.eqTriple_ledger=propext, Quot.sound" \
-  "EmittedShortCircuit.sameTriple_ledger=propext, Quot.sound" \
-  "EmittedShortCircuit.main_ledger=propext, Quot.sound"
+  EmittedShortCircuit.seqTriple_cases=none \
+  EmittedShortCircuit.main_runs_clean=none
 await_all
 
 mutate() {

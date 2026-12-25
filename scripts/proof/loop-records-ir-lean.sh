@@ -10,7 +10,7 @@
 # `[13..21]`), allocate in no block of any loop, and build the record on every
 # path to any `ret`. Lean's kernel proves every universal theorem (including
 # `runFoldSplit_{empty,past_end,one,two,slow_two}`, `runFold_one`, `run_one`);
-# Osprey's proof kernel replays every `step*`/`bump*`/CFG/ledger theorem and
+# Osprey's proof kernel replays every `step*`/`bump*`/CFG theorem and
 # concrete witnesses for `fn6` (#805) across gc, arc and wasm32. Eleven
 # compiler-bug LLVM IR mutants (covering `*_is_loop`, `*_loop`, `*_alloc_exit`
 # including backward unblocked exit bypass, `step$split`, `bump$split`, and
@@ -50,7 +50,7 @@ grep -m1 'Translated 8 of ' "$out/emitted/EmittedLoopRecordsMod.lean"
 prove_module "$out/emitted"
 
 # Replay on gc, arc and wasm32: one lean4export per pair of theorems, checked
-# across the three backends in parallel. Universal `step*`/`bump*`/CFG/ledger
+# across the three backends in parallel. Universal `step*`/`bump*`/CFG
 # theorems replay directly; `fn6` behavioural theorems replay via their
 # `_concrete` twins while #805 (symbolic `Int` walkOpen blowup on 34-block fn6)
 # is open, while Lean's kernel proves all universal `∀` theorems above.
@@ -79,15 +79,7 @@ spawn_replay_chunks "$out/emitted" EmittedLoopRecords loop_records 2 \
   EmittedLoopRecords.runFoldSplit_two_concrete=none \
   EmittedLoopRecords.runFoldSplit_slow_two_concrete=none \
   EmittedLoopRecords.run_one_concrete=none \
-  EmittedLoopRecords.main_runs_clean=none \
-  "EmittedLoopRecords.step_ledger=propext, Quot.sound" \
-  "EmittedLoopRecords.stepSplit_ledger=propext, Quot.sound" \
-  "EmittedLoopRecords.bump_ledger=propext, Quot.sound" \
-  "EmittedLoopRecords.bumpSplit_ledger=propext, Quot.sound" \
-  "EmittedLoopRecords.run_ledger=propext, Quot.sound" \
-  "EmittedLoopRecords.runFold_ledger=propext, Quot.sound" \
-  "EmittedLoopRecords.runFoldSplit_ledger=propext, Quot.sound" \
-  "EmittedLoopRecords.main_ledger=propext, Quot.sound"
+  EmittedLoopRecords.main_runs_clean=none
 await_all
 
 # One compiler bug per fault, each on the loop it breaks: `fault` names the

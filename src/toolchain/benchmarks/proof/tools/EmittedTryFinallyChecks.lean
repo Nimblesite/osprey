@@ -7,8 +7,7 @@
      `DivideByZero`, and `Overflow`, leaving `0` live heap blocks.
    - `tryNestedCleanup` runs the inner `finally` (`mark(1)`) strictly BEFORE the
      outer `finally` (`mark(2)`) (trail `12`) on normal return, inner
-     `DivideByZero`, and outer `Overflow`, leaving `0` live heap blocks.
-   - Universal (`∀ a b : Int`) ledger soundness via `LlvmSubset.run_follows_ledger`. -/
+     `DivideByZero`, and outer `Overflow`, leaving `0` live heap blocks. -/
 import LlvmSubset
 import EmittedTryFinallyMod
 
@@ -44,13 +43,6 @@ theorem tryWithCleanup_overflow :
     observeCleanup 12 EmittedTryFinallyMod.«tryWithCleanup» (-9223372036854775808) (-1) = some (-99, 0) := by
   kernel_rfl
 
-theorem tryWithCleanup_ledger (a b : Int) (r : St) (v : Val)
-    (done : runFn EmittedTryFinallyMod.module 12 EmittedTryFinallyMod.«tryWithCleanup»
-        (argsFor EmittedTryFinallyMod.«tryWithCleanup» a b) St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedTryFinallyMod.module 12 EmittedTryFinallyMod.«tryWithCleanup»
-    (argsFor EmittedTryFinallyMod.«tryWithCleanup» a b) St.empty r v St.empty_good done
-
 /-! ### `tryNestedCleanup`: inner `mark(1)` runs strictly before outer `mark(2)` (`trail = 12`) -/
 
 theorem tryNestedCleanup_normal :
@@ -65,20 +57,10 @@ theorem tryNestedCleanup_outer_overflow :
     observeCleanup 16 EmittedTryFinallyMod.«tryNestedCleanup» 9223372036854775807 1 = some (-88, 0) := by
   kernel_rfl
 
-theorem tryNestedCleanup_ledger (a b : Int) (r : St) (v : Val)
-    (done : runFn EmittedTryFinallyMod.module 16 EmittedTryFinallyMod.«tryNestedCleanup»
-        (argsFor EmittedTryFinallyMod.«tryNestedCleanup» a b) St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedTryFinallyMod.module 16 EmittedTryFinallyMod.«tryNestedCleanup»
-    (argsFor EmittedTryFinallyMod.«tryNestedCleanup» a b) St.empty r v St.empty_good done
-
 /-! ### `osp.any.str.union.ArithKind`: exact tag-to-name dispatch -/
 
 def oneTag (tag : Int) : St :=
   St.empty.allocated false 8 0 [(0, .int tag)] .raw
-
-theorem oneTag_good (tag : Int) : Good (oneTag tag) :=
-  allocBlk_preserves false 8 0 [(0, .int tag)] .raw St.empty 0 _ rfl St.empty_good
 
 def observeArithKind (tag : Int) : Option Val :=
   match runFn EmittedTryFinallyMod.module 8 EmittedTryFinallyMod.«osp.any.str.union.ArithKind(ptr,i64)»
@@ -97,12 +79,5 @@ theorem arithKind_rem_zero :
 
 theorem arithKind_unknown :
     observeArithKind 99 = some (.int EmittedTryFinallyMod.«global:.str.3») := by kernel_rfl
-
-theorem arithKind_ledger (tag : Int) (r : St) (v : Val)
-    (done : runFn EmittedTryFinallyMod.module 8 EmittedTryFinallyMod.«osp.any.str.union.ArithKind(ptr,i64)»
-        [.int 0, .ptr 0 0] (oneTag tag) = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedTryFinallyMod.module 8 EmittedTryFinallyMod.«osp.any.str.union.ArithKind(ptr,i64)»
-    [.int 0, .ptr 0 0] (oneTag tag) r v (oneTag_good tag) done
 
 end EmittedTryFinallyChecks

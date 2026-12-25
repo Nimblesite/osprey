@@ -70,7 +70,7 @@ All 8 proof jobs started concurrently at `06:31:05Z` on 4-vCPU `ubuntu-latest` r
 ### Phase 2 — Profile and optimize the Osprey proof kernel & compiler output (3×–10× faster per theorem)
 
 - [ ] **[PROOF-PERF-PROFILE] Establish a reproducible CPU & allocation profile of `check-batch`.**
-  - Profile `check-batch.gc`, `check-batch.arc`, and `check-batch.wasm` on the top 3 slowest proofs (`EmittedBoundsPhi.growWhen`, `EmittedBoundsPhi.safeGet`, `EmittedOwnershipRuntime.drop_moving_handover`, `EmittedSafetyChecks.safeSquare_ledger`) using `osprey --profile` and native profiler (`samply` / `perf`), plus instrument reduction counts (WHNF steps, `defEq` calls, `env` lookups, NDJSON parse time, ARC retain/release traffic).
+  - Profile `check-batch.gc`, `check-batch.arc`, and `check-batch.wasm` on the top 3 slowest proofs (`EmittedBoundsPhi.growWhen`, `EmittedBoundsPhi.safeGet`, `EmittedOwnershipRuntime.drop_moving_handover`) using `osprey --profile` and native profiler (`samply` / `perf`), plus instrument reduction counts (WHNF steps, `defEq` calls, `env` lookups, NDJSON parse time, ARC retain/release traffic).
   - Commit a benchmark harness script (`# osprey: flavor=python`, run with `osprey`) under `scripts/proof/` printing a per-phase breakdown table (parse / env-load / infer / defEq / WHNF / total).
   - Acceptance: Profile report names the top 5 functions accounting for ≥80% of CPU time and explains the `arc` vs `gc` gap (`15m36s` vs `10m34s` on `bounds`).
 

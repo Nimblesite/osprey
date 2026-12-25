@@ -230,6 +230,8 @@ module Protocol
             expect (ask (where, source (ExtendedCases::accepted ())), acceptedWith (source (ExtendedCases::acceptedErased ()), [promised (ExtendedCases::acceptedFacts ())])))
         test ("refuses out-of-range builtins, unsafe intDiv/shiftRight, mutable/reassigned lets, shadowed builtins, and bad narrowing", \() =>
             expect (ask (where, source (ExtendedCases::rejected ())), rejected (ExtendedCases::rejectedExpected ())))
+        test ("bounds a shift that may be negative by the shifted value alone", \() =>
+            expect (ask (where, source (ExtendedCases::negativeShift ())), rejected [range (9, 23, "p", "scale", "[0, 200]", "[0, 100]")]))
         test ("refuses shadowed builtins brought in via member or wildcard imports", \() =>
             expect (ask (where, source (ExtendedCases::importedShadow ())), rejected [unknownAt (11, 23, "argument 1 to `scale` has no bound")]))
         test ("refuses invalid function `@ensures`: out-of-range body, unknown body, self-recursion, duplicate, and stray above a type", \() =>

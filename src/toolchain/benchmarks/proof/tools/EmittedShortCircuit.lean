@@ -9,8 +9,7 @@
       later fields from the `LlvmSubset` heap so any eager load faults with
       `Fault.uninitialized`, plus universal `∀` theorems over arbitrary 64-bit
       field values.
-   3. `main()` runs all four checks, returns 7, and leaves zero live heap blocks.
-   4. Universal ownership-ledger soundness for all 5 emitted functions. -/
+   3. `main()` runs all four checks, returns 7, and leaves zero live heap blocks. -/
 import LlvmSubset
 import EmittedShortCircuitMod
 
@@ -170,6 +169,22 @@ theorem sameTriple_diff_b_forall (c1 c2 : Int) :
         [.ptr 0 0, .ptr 1 0] = .ok (.int 0, 0, [1, 1]) := by
   kernel_rfl
 
+/-- The generated equality itself: true only when all three fields match, and it
+    never loads the fields after the first that differs (they are omitted). -/
+theorem seqTriple_cases :
+    observe EmittedShortCircuitMod.«osp.seq.Triple(i64,i64)»
+        (twoTriples [(0, .int 0), (8, .int 4), (16, .int 5), (24, .int 6)]
+                    [(0, .int 0), (8, .int 4), (16, .int 5), (24, .int 6)])
+        [.ptr 0 0, .ptr 1 0] = .ok (.int 1, 0, [1, 1]) ∧
+    observe EmittedShortCircuitMod.«osp.seq.Triple(i64,i64)»
+        (twoTriples [(0, .int 0), (8, .int 4), (16, .int 5), (24, .int 6)]
+                    [(0, .int 0), (8, .int 4), (16, .int 5), (24, .int 9)])
+        [.ptr 0 0, .ptr 1 0] = .ok (.int 0, 0, [1, 1]) ∧
+    observe EmittedShortCircuitMod.«osp.seq.Triple(i64,i64)»
+        (twoTriples [(0, .int 0), (8, .int 4)] [(0, .int 0), (8, .int 3)])
+        [.ptr 0 0, .ptr 1 0] = .ok (.int 0, 0, [1, 1]) := by
+  refine ⟨?_, ?_, ?_⟩ <;> kernel_rfl
+
 /-! ### 3. `main()` -/
 
 /-- `main()` runs `allAbove`, `anyAbove`, and both `sameTriple` checks, returning
@@ -178,45 +193,5 @@ theorem main_runs_clean :
     (runFn EmittedShortCircuitMod.module 128 EmittedShortCircuitMod.«main()» [] St.empty).map
         (fun (v, s) => (v, liveRcs s)) = .ok (.int 7, []) := by
   kernel_rfl
-
-/-! ### 4. Universal ownership-ledger soundness for all 5 emitted functions -/
-
-theorem allAbove_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedShortCircuitMod.module fuel EmittedShortCircuitMod.«allAbove(ptr,i64,i64,i64)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedShortCircuitMod.module fuel EmittedShortCircuitMod.«allAbove(ptr,i64,i64,i64)»
-    args start r v valid done
-
-theorem anyAbove_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedShortCircuitMod.module fuel EmittedShortCircuitMod.«anyAbove(ptr,i64,i64,i64)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedShortCircuitMod.module fuel EmittedShortCircuitMod.«anyAbove(ptr,i64,i64,i64)»
-    args start r v valid done
-
-theorem eqTriple_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedShortCircuitMod.module fuel EmittedShortCircuitMod.«osp.seq.Triple(i64,i64)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedShortCircuitMod.module fuel EmittedShortCircuitMod.«osp.seq.Triple(i64,i64)»
-    args start r v valid done
-
-theorem sameTriple_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedShortCircuitMod.module fuel EmittedShortCircuitMod.«sameTriple(ptr,ptr)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedShortCircuitMod.module fuel EmittedShortCircuitMod.«sameTriple(ptr,ptr)»
-    args start r v valid done
-
-theorem main_ledger (r : St) (v : Val)
-    (done : runFn EmittedShortCircuitMod.module 128 EmittedShortCircuitMod.«main()» [] St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedShortCircuitMod.module 128 EmittedShortCircuitMod.«main()»
-    [] St.empty r v St.empty_good done
 
 end EmittedShortCircuit

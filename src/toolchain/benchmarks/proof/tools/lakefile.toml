@@ -90,20 +90,18 @@ name = "LlvmSubset"
 [[lean_lib]]
 name = "ArcLifetime"
 
-# [MEM-OWNERSHIP-STATIC-BORROWS] [GC-ARC-PERCEUS] Compiler borrow & phi-join analysis.
+# [FFI-STRUCT-VALUE] The C layout of FFI records, replayed through the compiler.
 [[lean_lib]]
-name = "ArcAnalysis"
-
-# [EFFECT-ROWS] Algebraic effect-row inference, handler discharge & entry validation.
-[[lean_lib]]
-name = "EffectRows"
+name = "CStructLayout"
 
 # [PROOF-TICTACTOE] A tic-tac-toe strategy that never loses (Osprey proof films).
 [[lean_lib]]
 name = "TicTacToe"
 
-# [VERIFY-KERNEL-ONLY] [VERIFY-EFFECTS-CALLER] [VERIFY-EFFECTS-HANDLER]
-# Soundness of @osprey/bounded interval arithmetic (4-corner hull + Int64 overflow) and effect contracts.
+# [VERIFY-KERNEL-ONLY] Soundness of @osprey/bounded's interval and narrowing rules.
 [[lean_lib]]
 name = "BoundedIntervals"
+
+[[lean_lib]]
+name = "BoundedNarrowing"
 

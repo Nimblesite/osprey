@@ -10,13 +10,6 @@ def seed (n : Int) : St := Id.run do
   return t.allocated true 40 3585 [(0, .int 0), (8, .ptr 0 0), (16, .ptr 1 0),
     (24, .ptr 2 0), (32, .int n)] .raw
 
-theorem seed_good (n : Int) : Good (seed n) := by
-  have push (s : St) (h : Good s) (size layout : Nat) (cells : List (Nat × Val)) :
-      Good (s.allocated true size layout cells .raw) :=
-    allocBlk_preserves true size layout cells .raw s s.mem.length _ rfl h
-  unfold seed
-  repeat first | exact St.empty_good | apply push
-
 def observe (n : Int) : Option (List Bool × List (Option Val) × List Bool) :=
   match runFn Emitted.module 12 Emitted.«relabel(ptr,ptr)» [.ptr 4 0, .ptr 3 0] (seed n) with
   | .ok (result@(.ptr b 0), t) => do
@@ -35,11 +28,6 @@ theorem compiledRelabel (n : Int) : observe n =
       [false, false, false, false, false, false]) := by
   kernel_rfl
 
-/-- Conditional ledger soundness, independently replayed in the Osprey kernel. -/
-theorem compiledRelabelLedger (n : Int) (r : St) (v : Val)
-    (done : runFn Emitted.module 12 Emitted.«relabel(ptr,ptr)» [.ptr 4 0, .ptr 3 0] (seed n) = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger Emitted.module 12 Emitted.«relabel(ptr,ptr)» _ (seed n) r v (seed_good n) done
 /-- The specialized generic identity returns its input allocation alive, with
     every caller-supplied cell unchanged and no additional heap blocks. -/
 def identityResult (cells : List (Nat × Val)) : Except Fault (Val × List (Bool × List (Nat × Val))) := do

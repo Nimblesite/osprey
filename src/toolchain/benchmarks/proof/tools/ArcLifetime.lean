@@ -16,7 +16,8 @@
    - `no_double_reclaim`: across any trace starting from `parked`, total reclaims are 0.
    - `alloc_balanced_release_reclaims_once`: a freshly allocated object (`live 0`) undergoing
      `n` balanced retain/release pairs (below `INT32_MAX`) and one final release ends `parked`
-     and reclaims exactly once. -/
+     and reclaims exactly once. Such a trace only visits counts 1, 2 and 0, where
+     `EmittedArcRuntime.lean` proves the compiled runtime takes these steps. -/
 namespace ArcLifetime
 
 def maxRc : Nat := 2147483647

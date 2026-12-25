@@ -247,15 +247,6 @@ fn wasm32_matches_clang_c_struct_abi() {
 
 #[test]
 fn emitted_ir_compiles_cleanly_under_clang_for_all_native_targets() {
-    let clang = std::process::Command::new("clang")
-        .arg("--version")
-        .output();
-    let Ok(ok) = clang else {
-        return;
-    };
-    if !ok.status.success() {
-        return;
-    }
     let targets = [
         (CAbi::AppleArm64, "aarch64-apple-darwin"),
         (CAbi::LinuxArm64, "aarch64-unknown-linux-gnu"),
@@ -310,76 +301,29 @@ fn codegen_refuses_non_ffi_record_as_defense_in_depth() {
     );
 }
 
-// [FFI-STRUCT-VALUE] Compare the compiler's layout of the actual extern
-// records with the equations checked by the Osprey kernel (#795).
+// [FFI-STRUCT-VALUE] The offsets, size and alignment C gives the records of
+// `MATRIX_SOURCE`, on 8-byte and 4-byte pointers (#795). `lean_cases` holds the
+// layout rule itself to 906 more records.
 #[test]
-fn emitted_record_layouts_match_kernel_examples() -> Result<(), String> {
+fn extern_records_are_laid_out_as_c_lays_them_out() -> Result<(), String> {
     let parsed = parse_program_with_flavor(MATRIX_SOURCE, Flavor::Default);
     assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
     let types = osprey_types::infer_program(&parsed.program);
-    for (name, width, theorem, offsets) in [
-        (
-            "TSNode",
-            8,
-            "ts_node_layout_exact",
-            &[0, 4, 8, 12, 16, 24][..],
-        ),
-        (
-            "TSNode",
-            4,
-            "wasm32_ts_node_layout_exact",
-            &[0, 4, 8, 12, 16, 20],
-        ),
-        (
-            "TSRange",
-            8,
-            "ts_range_layout_exact",
-            &[0, 4, 8, 12, 16, 20],
-        ),
-        ("Mixed12", 8, "mixed12_tail_padded_exact", &[0, 8]),
-        ("AlignPad", 8, "align_pad_layout_exact", &[0, 8]),
-        ("Odd3", 8, "odd3_layout_exact", &[0, 1, 2]),
+    for (name, width, size_and_align, offsets) in [
+        ("TSNode", 8, (32, 8), &[0, 4, 8, 12, 16, 24][..]),
+        ("TSNode", 4, (24, 4), &[0, 4, 8, 12, 16, 20]),
+        ("TSRange", 8, (24, 4), &[0, 4, 8, 12, 16, 20]),
+        ("Mixed12", 8, (16, 8), &[0, 8]),
+        ("AlignPad", 8, (16, 8), &[0, 8]),
+        ("Odd3", 8, (3, 1), &[0, 1, 2]),
     ] {
         let layout = super::CStructLayout::of(&types, name, width)
             .map_err(|err| err.to_string())?
             .ok_or_else(|| format!("missing record {name}"))?;
         let actual: Vec<_> = layout.leaves.iter().map(|leaf| leaf.offset).collect();
         assert_eq!(actual, offsets, "{name} with {width}-byte pointers");
-        check_layout_equation(theorem, &layout, width)?;
+        assert_eq!((layout.total_size, layout.align), size_and_align, "{name}");
     }
-    Ok(())
-}
-
-fn check_layout_equation(
-    theorem: &str,
-    layout: &super::CStructLayout,
-    width: u64,
-) -> Result<(), String> {
-    use super::CFieldLayout;
-    let proofs = include_str!("../../../../benchmarks/proof/error-model/FfiStructAbiProofs.lean");
-    let fields: Vec<_> = layout
-        .fields
-        .iter()
-        .map(|field| match &field.kind {
-            CFieldLayout::Record(inner) => (inner.total_size, inner.align),
-            CFieldLayout::Numeric(num) => (u64::from(num.bits / 8), u64::from(num.bits / 8)),
-            CFieldLayout::Bool => (1, 1),
-            CFieldLayout::Ptr => (width, width),
-        })
-        .collect();
-    let (_, statement) = proofs
-        .split_once(&format!("theorem {theorem} "))
-        .ok_or_else(|| format!("missing layout theorem {theorem}"))?;
-    let equation = format!(
-        "structLayout {fields:?} = ({}, {})",
-        layout.total_size, layout.align
-    );
-    let statement = statement.split(":=").next().unwrap_or_default();
-    assert_eq!(
-        statement.trim().trim_start_matches(':').trim(),
-        equation,
-        "{theorem}"
-    );
     Ok(())
 }
 

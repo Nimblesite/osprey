@@ -19,7 +19,10 @@
    - `osp_mark_nul_string()`: sets `nulMarked = 1` (a string layout may hold an embedded NUL).
 
    Every theorem proves BOTH the exact header/reclaim transition AND lock balance (`lockDepth = 0`),
-   and refines directly to `ArcLifetime.step` and `ArcLifetime.reclaims`. -/
+   and the `_is_step` theorems say the compiled code takes the step
+   `ArcLifetime.step` and `ArcLifetime.reclaims` say: retain at 1, at the
+   maximum and on every immortal count; release at 1, 2, a parked block and
+   every immortal count. Counts between are not covered. -/
 import LlvmSubset
 import ArcLifetime
 import EmittedArc

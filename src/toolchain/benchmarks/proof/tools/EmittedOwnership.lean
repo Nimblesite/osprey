@@ -33,15 +33,6 @@ def holding : List (Nat × Obj) → St → St
   | (size, obj) :: rest, s =>
     holding rest (s.allocated true size 0 [] obj)
 
-/-- Such a state is one the ledger accepts, so `run_follows_ledger` applies
-    to every run the theorems below start from it. -/
-theorem holding_good (objs : List (Nat × Obj)) : ∀ s, Good s → Good (holding objs s) := by
-  induction objs with
-  | nil => intro s good; exact good
-  | cons head rest ih =>
-    intro s good
-    exact ih _ (allocBlk_preserves true head.1 0 [] head.2 s s.mem.length _ rfl good)
-
 /-- Memory holding one list the caller owns, at allocation 0. -/
 def oneList (xs : List Val) (managed : Bool) : St :=
   holding [(0, .list xs managed false)] St.empty

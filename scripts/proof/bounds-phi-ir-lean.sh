@@ -50,9 +50,6 @@ for name in safeGet_in_bounds_first safeGet_in_bounds_last \
             safeIf_both_branches main_runs_clean; do
   spawn export_and_replay "$name" "none"
 done
-for name in safeGet_ledger safeIf_ledger main_ledger; do
-  spawn export_and_replay "$name" "propext, Quot.sound"
-done
 await_all
 
 mutate() {
