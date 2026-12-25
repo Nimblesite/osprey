@@ -1,35 +1,49 @@
-use super::{managed, mark_pure_scalar, own, Codegen, Entry, Value};
+use super::{managed, mark_pure_scalar, on_deferred_path, own, ArcLedger, Codegen, Entry, Value};
 
 /// Promote mixed joins only when every incoming handle can carry ownership and
 /// at least one arm already produced its reference inside this conditional.
-pub(crate) fn borrowed_phi_arms(cg: &Codegen, incoming: &[Value], mark: usize) -> Vec<bool> {
+/// Each arm comes with its deferred exit, whose path decides what it owns.
+pub(crate) fn borrowed_phi_arms(
+    cg: &mut Codegen,
+    incoming: &[(Value, String)],
+    mark: usize,
+) -> Vec<bool> {
     // When every arm that is not a new value can take its field out of an
     // owned temporary, the join owns what it yields [MEM-OWNERSHIP-STATIC-PATHS].
     // An arm that yields a literal yields no reference and needs no owner
     // (`literal_needs_no_owner`, [MEM-OWNERSHIP-STATIC-MODEL]).
-    let counted = |value: &&Value| value.operand.starts_with('%') && !cg.is_rodata(&value.operand);
-    let gives = |value: &Value| {
-        arm_owned(cg, value, mark)
-            || super::takes::can_take_field(cg, &value.operand)
-            || super::moves::can_give_up(cg, &value.operand)
+    let counted = |cg: &Codegen, value: &Value| {
+        value.operand.starts_with('%') && !cg.is_rodata(&value.operand)
     };
+    let owned: Vec<bool> = incoming
+        .iter()
+        .map(|(value, exit)| arm_owned(cg, &value.operand, exit, mark))
+        .collect();
     let every_arm_gives = cg.ownership.on
-        && incoming.iter().any(|value| counted(&value))
-        && incoming
-            .iter()
-            .filter(counted)
-            .all(|value| managed(cg, value) && gives(value));
+        && incoming.iter().any(|(value, _)| counted(cg, value))
+        && incoming.iter().zip(&owned).all(|((value, exit), owned)| {
+            !counted(cg, value)
+                || (managed(cg, value) && (*owned || can_give(cg, &value.operand, exit)))
+        });
     // Under ownership an arm that can't give its value leaves the join
     // borrowing: the arms that made a value keep it for the statement
     // ([`note_mixed`]). Counting backends give that arm a reference instead.
     let counts = !cg.ownership.on
-        && incoming.iter().all(|value| managed(cg, value))
-        && incoming.iter().any(|value| arm_owned(cg, value, mark));
+        && incoming.iter().all(|(value, _)| managed(cg, value))
+        && owned.contains(&true);
     let promote = every_arm_gives || counts;
     incoming
         .iter()
-        .map(|value| promote && counted(&value) && !arm_owned(cg, value, mark))
+        .zip(owned)
+        .map(|((value, _), owned)| promote && counted(cg, value) && !owned)
         .collect()
+}
+
+/// Whether the arm that leaves through `exit` can give up `operand`: its
+/// field, or a binding at its last use.
+fn can_give(cg: &mut Codegen, operand: &str, exit: &str) -> bool {
+    super::takes::can_take_field(cg, operand)
+        || on_deferred_path(cg, exit, |cg| super::moves::can_give_up(cg, operand))
 }
 
 /// Arms that meet must agree on the owner (`join_needs_one_owner`,
@@ -44,7 +58,7 @@ pub(crate) fn promote_phi_arm(cg: &mut Codegen, value: &Value, borrowed: bool) {
     // An arm that yields a binding at its last use gives that reference to the
     // join; the other arms still release the binding [GC-ARC-PERCEUS].
     if let Some(slot) = super::moves::give_up(cg, &value.operand) {
-        cg.emit(format!("store i8* null, i8** {slot}"));
+        super::clear(cg, &slot);
         own(cg, value);
         return;
     }
@@ -60,8 +74,22 @@ pub(crate) fn promote_phi_arm(cg: &mut Codegen, value: &Value, borrowed: bool) {
     }
 }
 
-fn arm_owned(cg: &Codegen, value: &Value, mark: usize) -> bool {
-    incoming_owners_match(cg, std::slice::from_ref(&value.operand), mark, |_| true)
+/// Whether the arm that leaves through `exit` made a reference to `operand`.
+fn arm_owned(cg: &mut Codegen, operand: &str, exit: &str, mark: usize) -> bool {
+    arm_owner(cg, operand, exit, mark).is_some()
+}
+
+/// Where the innermost frame holds the owner of `operand` that the arm leaving
+/// through `exit` made, after `mark`: another arm's owner is null on this path.
+fn arm_owner(cg: &mut Codegen, operand: &str, exit: &str, mark: usize) -> Option<usize> {
+    on_deferred_path(cg, exit, |cg| {
+        let ArcLedger { frames, paths, .. } = &cg.arc;
+        let frame = frames.last()?;
+        let at = frame
+            .iter()
+            .rposition(|e| e.name.is_none() && e.gives(paths, operand))?;
+        (at >= mark).then_some(at)
+    })
 }
 
 /// Perceus phi ownership merge (TR §2.3, join points): when EVERY arm of a
@@ -79,13 +107,18 @@ fn arm_owned(cg: &Codegen, value: &Value, mark: usize) -> bool {
 /// else. Borrows (parameters, field loads) were never registered and fail the
 /// gate, keeping the caller's dup/drop. Clear transferred slots so abandonment
 /// cannot release both an incoming owner and its phi. [GC-ARC-PERCEUS]
-pub(crate) fn move_phi_owners(cg: &mut Codegen, incoming: &[String], out: &Value, mark: usize) {
+pub(crate) fn move_phi_owners(
+    cg: &mut Codegen,
+    incoming: &[(String, String)],
+    out: &Value,
+    mark: usize,
+) {
     // An arm that yields a literal or an immortal singleton yields no reference:
     // only the other arms need an owner to hand to the join, and releasing the
     // join on that arm's path releases nothing.
-    let counted: Vec<String> = incoming
+    let counted: Vec<(String, String)> = incoming
         .iter()
-        .filter(|operand| operand.starts_with('%') && !cg.is_rodata(operand))
+        .filter(|(operand, _)| operand.starts_with('%') && !cg.is_rodata(operand))
         .cloned()
         .collect();
     if counted.is_empty() {
@@ -95,25 +128,26 @@ pub(crate) fn move_phi_owners(cg: &mut Codegen, incoming: &[String], out: &Value
     }
     let every_arm_counted = counted.len() == incoming.len();
     let incoming = counted.as_slice();
-    let owned = !incoming.is_empty() && incoming_owners_match(cg, incoming, mark, |_| true);
+    let owned = incoming
+        .iter()
+        .all(|(operand, exit)| arm_owned(cg, operand, exit, mark));
     if !managed(cg, out) || !owned {
         note_mixed(cg, incoming, out, mark);
         if every_arm_counted
-            && let [first, rest @ ..] = incoming
-            && rest.iter().all(|o| o == first)
+            && let [(first, _), rest @ ..] = incoming
+            && rest.iter().all(|(operand, _)| operand == first)
         {
             super::aliases::same_value(cg, &out.operand, first);
         }
         return;
     }
-    // The unique release is for a block the join alone owns, never a literal.
-    let all_pure =
-        every_arm_counted && incoming_owners_match(cg, incoming, mark, |e| e.pure_scalar);
-    for slot in take_phi_slots(cg, incoming, mark) {
-        cg.emit(format!("store i8* null, i8** {slot}"));
+    let moved = take_arm_owners(cg, incoming, mark);
+    for owner in &moved {
+        super::clear(cg, &owner.slot);
     }
     own(cg, out);
-    if all_pure {
+    // The unique release is for a block the join alone owns, never a literal.
+    if every_arm_counted && moved.iter().all(|owner| owner.pure_scalar) {
         mark_pure_scalar(cg, out);
     }
 }
@@ -124,16 +158,15 @@ pub(crate) fn move_phi_owners(cg: &mut Codegen, incoming: &[String], out: &Value
 /// that names the join can keep them for as long as the name is read
 /// ([`take_mixed`], [`super::borrows`]). In the ledger model this is `take_on_one_path`: each
 /// path frees the value it made once, and the borrowed path frees nothing.
-fn note_mixed(cg: &mut Codegen, incoming: &[String], out: &Value, mark: usize) {
+fn note_mixed(cg: &mut Codegen, incoming: &[(String, String)], out: &Value, mark: usize) {
     if !cg.ownership.on {
         return;
     }
     // An arm that is itself such a join makes this one a join of the kind.
-    let made = |operand: &String| {
-        incoming_owners_match(cg, std::slice::from_ref(operand), mark, |_| true)
-            || cg.arc.mixed.contains(operand)
-    };
-    if incoming.iter().any(made) {
+    let made = incoming.iter().any(|(operand, exit)| {
+        arm_owned(cg, operand, exit, mark) || cg.arc.mixed.contains(operand)
+    });
+    if made {
         let _ = cg.arc.mixed.insert(out.operand.clone());
     }
 }
@@ -144,29 +177,13 @@ pub(super) fn take_mixed(cg: &mut Codegen, operand: &str) -> bool {
     cg.arc.mixed.remove(&key)
 }
 
-fn take_phi_slots(cg: &mut Codegen, incoming: &[String], mark: usize) -> Vec<String> {
-    let Some(frame) = cg.arc.frames.last_mut() else {
-        return Vec::new();
-    };
-    let (moved, kept): (Vec<_>, Vec<_>) = frame
-        .split_off(mark.min(frame.len()))
-        .into_iter()
-        .partition(|e| e.name.is_none() && !e.lent && incoming.contains(&e.operand));
-    frame.extend(kept);
-    moved.into_iter().map(|e| e.slot).collect()
-}
-
-fn incoming_owners_match(
-    cg: &Codegen,
-    incoming: &[String],
-    mark: usize,
-    accepts: impl Fn(&Entry) -> bool,
-) -> bool {
-    cg.arc.frames.last().is_some_and(|f| {
-        incoming.iter().all(|op| {
-            f.iter()
-                .skip(mark)
-                .any(|e| e.operand == *op && e.name.is_none() && !e.lent && accepts(e))
-        })
-    })
+/// Take the owner each arm hands to the join out of the innermost frame.
+fn take_arm_owners(cg: &mut Codegen, incoming: &[(String, String)], mark: usize) -> Vec<Entry> {
+    let mut taken = Vec::new();
+    for (operand, exit) in incoming {
+        let owner = arm_owner(cg, operand, exit, mark);
+        let frame = cg.arc.frames.last_mut();
+        taken.extend(owner.and_then(|at| Some(frame?.remove(at))));
+    }
+    taken
 }

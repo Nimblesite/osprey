@@ -264,6 +264,24 @@ once, or runs a lambda that captured it more than once, no single read may take
 the value: a function that takes ownership receives a counted reference and the
 caller's statement keeps its own ([#866](https://github.com/Nimblesite/osprey/issues/866)).
 
+**One gift on each path.** An owner's slot holds one reference. It is null on
+every path that skips the code filling it, and on every path that already gave
+the reference away. Clearing a null slot moves nothing: the first owner then
+frees a value someone else holds. So an owner gives its value away only on the
+path it was made on, and at most once on any path; every further taker gets a
+counted reference ([#894](https://github.com/Nimblesite/osprey/issues/894)).
+
+- The arms of one `match` or `select` are alternatives. What one arm makes or
+  gives away does not change what its siblings may give, and is unknown after
+  the join.
+- The right of `&&` and `||`, and a cleanup lowered once for each way out, may
+  or may not run before the code after them.
+- An arm that jumps back to a loop, returns or aborts never reaches the join,
+  so what it gave away does not count there.
+- An abort caught in the same function lands at code that still sees every
+  owner made before the catching region. Such an owner gives its value to the
+  operation only at its last use.
+
 ## Compile-Time Ownership [MEM-OWNERSHIP-STATIC]
 
 `--memory=ownership` accepts a program only when the compiler can prove one

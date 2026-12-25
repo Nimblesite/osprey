@@ -194,3 +194,62 @@ void main() {
         "4.5 6.25 2\ncaught\n",
     );
 }
+
+/// [FLAVOR-DART-THROW]: a `try` whose `on` clause names another type lets the
+/// exception through whole. The clause names the exception in its own arm, and
+/// under ARC the arm that throws it on once freed it on the way out: the
+/// handler outside read freed memory or crashed (#894).
+#[test]
+fn an_exception_no_on_clause_catches_reaches_the_outer_catch() {
+    assert_flavored_output(
+        "dart_uncaught_on_clauses",
+        "dart",
+        r"
+class Refused implements Exception {
+  final String reason;
+  Refused(this.reason);
+}
+
+void picky(int n) {
+  try {
+    if (n == 0) {
+      print('quiet');
+      return;
+    }
+    throw n == 1 ? 'text $n' : 'late $n';
+  } on StateError catch (e) {
+    print('state $e');
+  }
+}
+
+void refuse(int n) {
+  try {
+    throw Refused('no $n');
+  } on StateError catch (e) {
+    print('state $e');
+  } finally {
+    print('tidy $n');
+  }
+}
+
+void main() {
+  for (var n = 0; n < 3; n++) {
+    try {
+      picky(n);
+    } catch (e) {
+      final other = 'after ${n + 1}';
+      print('outer $e, $other');
+    }
+    try {
+      refuse(n);
+    } on Refused catch (e) {
+      final other = 'after ${n + 10}';
+      print('outer ${e.reason}, $other');
+    }
+  }
+}",
+        "quiet\ntidy 0\nouter no 0, after 10\n\
+         outer text 1, after 2\ntidy 1\nouter no 1, after 11\n\
+         outer late 2, after 3\ntidy 2\nouter no 2, after 12\n",
+    );
+}

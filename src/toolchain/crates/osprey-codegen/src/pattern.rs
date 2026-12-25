@@ -148,10 +148,11 @@ fn push_arm(cg: &mut Codegen, body: &Expr, phi_in: &mut Vec<(Value, String)>) ->
     cg.tail.position = false;
     if cg.tail.jumped {
         cg.tail.jumped = false;
+        crate::arc::jump_away(cg);
         return Ok(());
     }
     let v = crate::listlit::escaping(cg, raw);
-    let exit = cg.fresh_label();
+    let exit = crate::arc::defer_path(cg);
     cg.emit(format!("br label %{exit}"));
     phi_in.push((v, exit));
     Ok(())
@@ -232,9 +233,11 @@ fn try_emit_arm(
     }
     .or_else(|| crate::stmt::tail_position(&arm.body));
     cg.with_debug_scope(position, |cg| {
-        cg.with_local_scope(|cg| {
-            bind(cg)?;
-            push_arm(cg, &arm.body, phi_in)
+        crate::arc::on_an_arm(cg, |cg| {
+            cg.with_local_scope(|cg| {
+                bind(cg)?;
+                push_arm(cg, &arm.body, phi_in)
+            })
         })
     })
 }

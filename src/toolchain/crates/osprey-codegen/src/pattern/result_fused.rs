@@ -59,16 +59,10 @@ fn fused_abort_try(
     let mark = match_mark(cg);
     let mut phi_in = Vec::new();
     crate::arc::push_frame(cg, crate::arc::FrameKind::Scope);
-    let slot_start = cg.arc_slot_count;
-    cg.abort.regions.push(crate::effects::AbortRegion {
-        unwind_label: unwind_lbl.clone(),
-    });
     let saved_tail = std::mem::replace(&mut cg.tail.arm_position, false);
-    let body_res = crate::expr::gen_body(cg, body);
+    let (body_val, slots) =
+        crate::effects::landing_at(cg, &unwind_lbl, |cg| crate::expr::gen_body(cg, body))?;
     cg.tail.arm_position = saved_tail;
-    drop(cg.abort.regions.pop());
-    let body_val = body_res?;
-    let slot_end = cg.arc_slot_count;
 
     if body_val.is_never() {
         crate::arc::pop_frame(cg);
@@ -87,7 +81,7 @@ fn fused_abort_try(
 
     cg.start_block(&unwind_lbl);
     cg.emit(format!("store i64 {prev_arith}, i64* {arith_p}"));
-    crate::arc::release_slot_range(cg, slot_start, slot_end);
+    crate::arc::release_slot_range(cg, slots);
     let tgt_p = crate::effects::abort_target_address(cg, Some(&ctx_p));
     let tgt = cg.emit_reg(format!("load i64, {tgt_p}"));
     let is_ours = cg.emit_reg(format!("icmp eq i64 {tgt}, {id}"));
@@ -151,7 +145,7 @@ fn fused_local_try(
         } else {
             None
         };
-        crate::arc::release_slot_range(cg, run.slot_start, run.slot_end);
+        crate::arc::release_slot_range(cg, run.slots.clone());
         crate::effects::run_cleanup_guarding(cg, cleanup, &Value::new("0", LType::I64))?;
         emit_fused_arm(cg, error, &mut phi_in, |cg| match kind {
             Some(kind) => crate::aggregate::arith_fault_with_kind(cg, kind),

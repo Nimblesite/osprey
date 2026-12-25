@@ -31,6 +31,7 @@ mod control;
 mod deadline;
 mod drive;
 mod finally;
+mod landing;
 mod local_try;
 mod requests;
 mod return_clause;
@@ -40,7 +41,7 @@ pub(crate) mod wasm_primitive;
 pub(crate) use abort_ctx::{
     abort_target_address, alloc_activation_id, callee_symbol, check_after_call, ctx_ptr,
     ctx_struct_ptr, field_ptr, finish_function_abort, is_wasm, raise_user_abort, AbortCtxSource,
-    AbortFnState, AbortModuleState, AbortRegion,
+    AbortFnState, AbortModuleState,
 };
 pub(crate) use abort_try::{
     arith_kind_from_tag, branch_to_outer_abort, build_arith_failure, forward_outer_abort,
@@ -64,6 +65,7 @@ pub(crate) use deadline::{
     fn_needs_deadline_poll, record_deadlines,
 };
 use drive::emit_drive_fn;
+pub(crate) use landing::{close_landing, first_slot_of_landing, landing_at, open_landing};
 pub(crate) use local_try::{
     run_local_try_body, try_branch_local_fault, LocalFault, LocalTryTarget,
 };

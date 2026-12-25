@@ -56,24 +56,6 @@ const RELEASE_DECL: &str = "declare void @osp_release(i8*)";
 /// attributes let LLVM treat the pointee as dead after the call.
 const RELEASE_UNIQUE_DECL: &str = "declare void @osp_release_unique(i8* allocptr noundef) allockind(\"free\") mustprogress nounwind willreturn \"alloc-family\"=\"osprey\"";
 
-/// One owned value: the SSA operand it was registered under (for move
-/// detection at `bind`), the binding name once `let`-bound (for last-use
-/// drops, M6), the entry-block spill slot holding it, and whether the block
-/// provably holds no managed references (a scalar-payload Result with no
-/// heap errmsg — eligible for [`consume_fresh`]).
-#[derive(Clone)]
-struct Entry {
-    operand: String,
-    name: Option<String>,
-    /// Unique lexical scope that introduced `name`; absent for temporaries.
-    binding_scope: Option<usize>,
-    slot: String,
-    pure_scalar: bool,
-    /// A closure cell holding borrowed captures [MEM-OWNERSHIP-STATIC-CLOSURES]:
-    /// it dies with its statement, so no binding, store or return takes it.
-    lent: bool,
-}
-
 /// The per-function ownership ledger: a stack of frames (function body,
 /// statements, loop bodies). Swapped wholesale across `enter_nested_fn`.
 #[derive(Clone)]
@@ -89,6 +71,8 @@ pub(crate) struct ArcLedger {
     /// entry recorded here is the high-water mark of owners that existed BEFORE
     /// the branch — those must survive to region end. [GC-ARC-PERCEUS]
     cond_floors: Vec<(usize, usize)>,
+    /// The paths open where the lowering is.
+    paths: paths::Paths,
     /// Bindings the statement being lowered may move at their last use.
     movable: moves::Movable,
     /// The same for each statement enclosing that one, outermost first.
@@ -126,6 +110,7 @@ impl ArcLedger {
             frames: vec![Vec::new()],
             kinds: vec![FrameKind::Scope],
             cond_floors: Vec::new(),
+            paths: paths::Paths::default(),
             movable: moves::Movable::default(),
             enclosing: Vec::new(),
             ended: moves::Movable::default(),
@@ -204,17 +189,7 @@ fn register(cg: &mut Codegen, v: &Value, beyond_stmt: bool) {
     if !managed(cg, v) {
         return;
     }
-    let ptr = as_i8ptr(cg, v);
-    let slot = cg.hoist_arc_slot();
-    cg.emit(format!("store i8* {ptr}, i8** {slot}"));
-    let entry = Entry {
-        operand: v.operand.clone(),
-        name: None,
-        binding_scope: None,
-        slot,
-        pure_scalar: false,
-        lent: false,
-    };
+    let entry = Entry::fill(cg, v);
     if beyond_stmt {
         push_parent(cg, entry);
     } else if let Some(frame) = cg.arc.frames.last_mut() {
@@ -265,7 +240,7 @@ pub(crate) fn consume_fresh(cg: &mut Codegen, v: &Value) {
     if let Some(e) = cg.arc.frames.last_mut().and_then(Vec::pop) {
         let ptr = as_i8ptr(cg, v);
         release_unique(cg, &ptr);
-        cg.emit(format!("store i8* null, i8** {}", e.slot));
+        clear(cg, &e.slot);
     }
 }
 
@@ -316,20 +291,8 @@ fn adopt(cg: &mut Codegen, name: &str, v: &Value) -> bool {
 fn bind_counted(cg: &mut Codegen, name: &str, v: &Value) {
     second_owner_of(cg, v, Some(name), Need::Bound);
     retain_val(cg, v);
-    let ptr = as_i8ptr(cg, v);
-    let slot = cg.hoist_arc_slot();
-    cg.emit(format!("store i8* {ptr}, i8** {slot}"));
-    push_parent(
-        cg,
-        Entry {
-            operand: v.operand.clone(),
-            name: Some(name.to_string()),
-            binding_scope: cg.scope_id(),
-            slot,
-            pure_scalar: false,
-            lent: false,
-        },
-    );
+    let entry = Entry::fill(cg, v).named(cg, name);
+    push_parent(cg, entry);
 }
 
 /// Drop the ledger entry for `v` from whichever open region holds it so the
@@ -339,33 +302,17 @@ fn take_owner_anywhere(cg: &mut Codegen, v: &Value) -> bool {
         return false;
     }
     let root = aliases::root(cg, &v.operand).to_owned();
-    for frame in &mut cg.arc.frames {
+    let ArcLedger { frames, paths, .. } = &mut cg.arc;
+    for frame in frames {
         if let Some(at) = frame
             .iter()
-            .rposition(|e| (e.operand == v.operand || e.operand == root) && !e.lent)
+            .rposition(|e| e.gives(paths, &v.operand) || e.gives(paths, &root))
         {
             drop(frame.remove(at));
             return true;
         }
     }
     false
-}
-
-/// Remove an entry from the innermost frame and null its spill slot so closing
-/// that frame does not release a value transferring into an outer join phi.
-pub(crate) fn detach_entry(cg: &mut Codegen, operand: &str) {
-    if let Some(entry) = take_entry(cg, operand) {
-        cg.emit(format!("store i8* null, i8** {}", entry.slot));
-    }
-}
-
-/// Remove and return the innermost-frame entry registered under `operand`.
-fn take_entry(cg: &mut Codegen, operand: &str) -> Option<Entry> {
-    let frame = cg.arc.frames.last_mut()?;
-    let at = frame
-        .iter()
-        .rposition(|e| e.operand == operand && !e.lent)?;
-    Some(frame.remove(at))
 }
 
 /// Push `entry` into the innermost scope frame: the region that outlives the
@@ -498,9 +445,11 @@ pub(crate) fn escape_transfer(cg: &mut Codegen, v: &Value) {
 mod cell_purity;
 mod conditionals;
 mod constructors;
+mod entry;
 mod frames;
 mod last_use;
 mod lends;
+mod paths;
 mod scrutinee;
 mod takes;
 mod unwind;
@@ -516,6 +465,8 @@ pub(crate) use constructors::{
     consume_into_store, give_binding, move_to_abort, store_owned, transfer_iteration_or_retain,
     transfer_loop_owner_or_retain, transfer_or_retain,
 };
+pub(crate) use entry::detach_entry;
+use entry::{clear, detach, give_and_end, take_entry, Entry};
 pub(crate) use frames::{
     detach_or_retain, drop_fn_symbol, drop_frame_inline, leave_scope_preserving, pop_frame,
     push_frame, release_frames_from, release_named_slots, release_slot_range, FrameKind,
@@ -526,6 +477,7 @@ pub(crate) use lends::{
     allow_lent_captures, hold_capture, hold_field, hold_temporary, is_lent, lends, lends_list,
     mark_lent, reading, set_lending, take_lent_capture, take_reading, Held,
 };
+pub(crate) use paths::{defer_path, jump_away, on_an_arm, on_deferred_path};
 pub(crate) use scrutinee::{
     guard_cell_before_effect, hold_cell_scrutinee, is_mutable_cell, pin_cell_read,
     share_cell_argument, share_cell_argument_for, share_cell_callee,
