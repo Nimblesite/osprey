@@ -136,6 +136,10 @@ A local initializer such as `final value = receiver()..property = rhs();` evalua
 
 Where a callback's result is discarded, an arrow body `=> e` runs as the statement `e;`. That holds for the callback of a list's or map's `forEach` and for a closure passed where the declared function type returns `void`. So `xs.forEach((x) => total = total + x)` assigns `total`, as `{ total = total + x; }` does, and the same goes for a compound write, a field write, an index write and `n++`. A field written only this way still makes its class mutable. Where the function type gives a value back, `() => n = n + 1` returns what it assigns.
 
+### Calls through a function-typed field — [FLAVOR-DART-FIELD-CALL]
+
+`o.field(a)` where `field` is an instance field of `o`'s class, or of a class it extends, reads the field and calls the function it holds. It is the same call as `final f = o.field; f(a)`, whether the class is `const`, generic or mutable. A method of that name is called as a method.
+
 ### Chained assignment statements — [FLAVOR-DART-CHAINED-ASSIGN]
 
 The statement `a = b = v;` stores `v` in `b`, then in `a`. When `b` reads back without side effects (a variable, or a field of one), the frontend desugars it to the block `{ b = v; a = b; }`, whose assignments reach the code after it as Dart's do. An assignment a statement evaluates first, such as the receiver of `(cache ??= make()).length` or the whole value of `return last = next;`, is hoisted into a statement before the rest, which reads the target back (`target!` after `??=`, which Dart types as non-null). Its target must read back without side effects: a variable, a field of one, or an index of one by a variable. Other assignments used as values remain unsupported.

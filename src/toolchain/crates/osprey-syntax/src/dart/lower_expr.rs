@@ -1718,6 +1718,7 @@ impl Lowerer<'_> {
                         cls.methods
                             .iter()
                             .any(|m| !m.is_static && m.is_getter && m.name == field)
+                            || holds_function_field(cls, field)
                     })
             })
         {
@@ -2438,6 +2439,15 @@ fn int_literal_as_double(item: &DartExpr) -> DartExpr {
         }
         other => other.clone(),
     }
+}
+
+/// Whether `class` stores a function in its instance field `field`, so
+/// `o.field(a)` reads the field and calls what it holds
+/// ([FLAVOR-DART-FIELD-CALL]). A method of that name wins, as in Dart a class
+/// cannot declare both.
+fn holds_function_field(class: &super::ast::DartClass, field: &str) -> bool {
+    class.fields.iter().any(|f| !f.is_static && f.name == field)
+        && !class.methods.iter().any(|m| m.name == field)
 }
 
 /// Whether `expr` is a `List` or `Map` write whose Dart result is `void`.
