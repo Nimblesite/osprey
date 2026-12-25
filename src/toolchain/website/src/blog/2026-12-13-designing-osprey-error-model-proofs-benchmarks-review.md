@@ -1,8 +1,8 @@
 ---
 layout: page.njk
 title: "Designing Osprey's Error Model: Proofs, Benchmarks, and Review"
-excerpt: "Osprey's error model was not chosen by intuition. Every rule survived thirteen canvassed designs, C benchmarks, live compiler probes, 526 kernel-checked proofs with 78 broken mutants, and seven drafts of adversarial review before three reviewers signed off unanimously."
-description: "How Osprey's error model was engineered through thirteen canvassed designs, C microbenchmarks, workshopped compiler probes, kernel-checked Lean proofs with mutants, and adversarial review."
+excerpt: "Osprey's error model was not chosen by intuition. Every rule survived thirteen canvassed designs, C benchmarks, live compiler probes, 526 kernel-checked proofs about models of the design, and seven drafts of adversarial review before three reviewers signed off unanimously."
+description: "How Osprey's error model was engineered through thirteen canvassed designs, C microbenchmarks, workshopped compiler probes, Lean proofs about models of the design, and adversarial review."
 date: 2026-12-13
 tags: ["blog", "error-handling", "language-design", "formal-verification", "benchmarking", "checked-arithmetic"]
 author: "Christian Findlay"
@@ -12,9 +12,11 @@ imageWebp: /assets/images/blog/three-agents-error-model.webp
 imageAlt: "Three drafting pens meet at a single point inside a luminous triangle on a midnight-blue blueprint."
 ---
 
+> **Correction, 25 December 2026.** An earlier version of this post let the Lean proofs sound like proofs about the compiler. They are not. They are about small models of the design rules, written by hand in Lean, and nothing connects those models to the shipped code. We broke two of the compiler's checks on purpose, and every theorem still passed. Tests of the real compiler did fail. With the check on endless recursion broken, a compiler probe caught it: a worker no longer stopped at its deadline. With the check on self-referencing types broken, a compiler unit test caught it. The wording below now says what each check covers.
+
 The [previous post](/blog/2026-12-12-error-handling-without-exceptions-result-use-try/) showed what Osprey's error handling looks like in practice: `Result`, `use`, `?:`, `try`, `finally`, and fiber deadlines. This post is about the engineering gauntlet that produced those rules.
 
-Language design often settles on taste or analogy. Here, every rule had to earn its place through a repeatable process: **canvassing competing designs**, **benchmarking real implementations in C and on the compiler**, **workshopping concrete code examples and hostile probes**, **proving each invariant in Lean and Osprey's own proof kernel (with deliberately broken mutants)**, and putting every draft through **adversarial review**. Three reviewing agents had to sign the exact same specification text unanimously before a single rule was accepted — the unanimous sign-off was the gate, not the story; the evidence that survived the gate was.
+Language design often settles on taste or analogy. Here, every rule had to earn its place through a repeatable process: **canvassing competing designs**, **benchmarking real implementations in C and on the compiler**, **workshopping concrete code examples and hostile probes**, **checking models of the rules in Lean and Osprey's own proof kernel**, and putting every draft through **adversarial review**. Three reviewing agents had to sign the exact same specification text unanimously before a single rule was accepted — the unanimous sign-off was the gate, not the story; the evidence that survived the gate was.
 
 ## The flaw that triggered the overhaul
 
@@ -47,7 +49,7 @@ The fallback is now explicit at the call site where a reader can audit it, never
 
 One appealing candidate was a compiler marker flagging functions that silently discard errors. Workshopping real examples broke it from both sides: Lean counterexamples in `LossyCounterProofs.lean` proved that any eliminator `R T E -> T` whose success arm acts as the identity collapses failures onto valid outputs — and even a non-identity arm (`v + 1` vs `0`) still collapses `Error` onto `Success(-1)` while slipping past an identity-shape check. Meanwhile, honest HTTP status mappers got flagged falsely. Deciding whether arbitrary code semantically loses an error reduces to a non-trivial semantic property, so Rice's theorem rules out a sound and complete syntactic checker.
 
-{% figure "/assets/images/blog/error-model-lossy-counterexample.png", "Lean 4 source of LossyCounterProofs.lean proving guarded_collapses, identity_eliminator_always_collapses, and nonidentity_eliminator_still_collapses, verified across 33 Osprey kernel replays.", "Formal counterexamples in LossyCounterProofs.lean that ruled out a syntactic lossy-error marker and established constructor-distinct separation instead." %}
+{% figure "/assets/images/blog/error-model-lossy-counterexample.png", "Lean 4 source of LossyCounterProofs.lean proving guarded_collapses, identity_eliminator_always_collapses, and nonidentity_eliminator_still_collapses, checked by Osprey's kernel.", "Formal counterexamples in LossyCounterProofs.lean that ruled out a syntactic lossy-error marker and established constructor-distinct separation instead." %}
 
 ## Workshopping probes, seven drafts, and adversarial review
 
@@ -55,33 +57,35 @@ Every candidate rule was workshopped through concrete Osprey programs across Def
 
 The specification went through **seven full drafts**. Adversarial review was deliberately hostile: Draft 6 was signed by two reviewers and then rejected by the third when a counterexample broke one of its clauses, forcing the signatures to be withdrawn. Process failures — including claims stated before the supporting benchmark ran, and an unreviewed rule rename — stayed in the public draft history rather than being scrubbed. A rule reached the specification only when every counterexample was answered, every probe passed (`144 checks, 0 failed`), and all three reviewers signed the exact same text.
 
-{% figure "/assets/images/blog/error-model-rule-coverage.png", "Terminal output of rule_coverage.sh mapping every one of the twelve signed error-model rules to its named kernel-checked Lean theorems.", "Automated rule_coverage.sh gate verifying that all 12 signed rules in the specification map to named, kernel-checked theorems." %}
+{% figure "/assets/images/blog/error-model-rule-coverage.png", "Terminal output of rule_coverage.sh mapping every one of the twelve signed error-model rules to its named kernel-checked Lean theorems.", "rule_coverage.sh checks that a theorem is named for each of the 12 signed rules. The theorems are about models of the rules, not the compiler." %}
 
-## Closing six specification gaps with proofs and mutants
+## Closing six specification gaps
 
 Even after Draft 7 passed unanimous review, adversarial auditing of concrete code examples uncovered **six places** where the signed prose left implementation details underspecified:
 
 1. **Foreign totality.** The spec allowed an `extern` function to be declared total but gave no syntax. Resolution: `extern fn f(...) -> T ![]` with an empty effect row (spelled `@requires()` in the Python flavor); omitting the row adds `div`.
 2. **The deadline operand.** `spawn(deadline: 50ms)` used a duration literal Osprey does not have. Resolution: `d: int` is a millisecond budget evaluated once and stored as `satAdd(now, d)` against a monotonic clock.
 3. **The daemon token.** `spawnDaemon(token)` lacked a concrete type. Resolution: an opaque `DaemonToken` passed only to `main`, forwardable but unforgeable.
-4. **`try { } finally { }`.** A signed code example used this form before any grammar rule defined it. Resolution: explicit parser support desugaring directly to the sealed `Arith` handler's `finally` clause, with Default/ML parity proved in Lean.
+4. **`try { } finally { }`.** A signed code example used this form before any grammar rule defined it. Resolution: explicit parser support desugaring directly to the sealed `Arith` handler's `finally` clause, with Default and ML producing the same tree.
 5. **Wildcards inside `Error`.** Once a `match` inspects one case of a failure union, every reachable failure case must be named explicitly; discarding the whole `Error` payload remains allowed.
 6. **GPU kernel faults.** An unreviewed patch had added a separate `GpuKernelError` type. The review reverted it even though it compiled cleanly: a device arithmetic fault returns `Error` carrying `ArithFault` with the exact same lowest-index fault as host execution, while driver/OOM failures stay a separate `GpuBackend` abort.
 
-A proof that still passes when the implementation breaks proves nothing. Every rule and gap fix therefore shipped with **deliberately broken mutants** — such as letting `try` swallow `DeadlineExceeded`, allowing a wildcard beside a named `Error` case, or running `finally` twice — that the proof kernel must reject. All **526 theorems** replay inside Osprey's own proof kernel across tracing GC, Perceus ARC, and WebAssembly (**1,578 replays**), rejecting all **78 mutants** on every CI run.
+The Lean models helped find these gaps. Each model also has **deliberately broken variants** — such as letting `try` swallow `DeadlineExceeded`, allowing a wildcard beside a named `Error` case, or running `finally` twice — and the proofs must fail for every one. When this post was written, that was **526 theorems** and **78 broken variants**, replayed in Osprey's own proof kernel under tracing GC, Perceus ARC, and WebAssembly.
 
-{% figure "/assets/images/blog/error-model-kernel-replay-mutants.png", "Terminal output of verify_osprey_kernel.sh passing 526 theorems across 1,578 GC, ARC, and WebAssembly kernel replays and rejecting 78 deliberate broken mutants in 53.8 seconds.", "Live verify_osprey_kernel.sh run: 20 Lean proof modules replayed across Osprey's GC, ARC, and WebAssembly kernels with 78 broken mutants rejected." %}
+A proof that still passes when the implementation breaks proves nothing about the implementation, and that is the limit here: the broken variants change the model, not the compiler. The compiler's behaviour is covered by the probes, which run real programs through it.
+
+{% figure "/assets/images/blog/error-model-kernel-replay-mutants.png", "Terminal output of verify_osprey_kernel.sh passing 526 theorems across 1,578 GC, ARC, and WebAssembly kernel replays and rejecting 78 deliberate broken mutants in 53.8 seconds.", "verify_osprey_kernel.sh replaying the Lean models in Osprey's GC, ARC, and WebAssembly kernels and rejecting 78 broken variants of the models." %}
 
 ## Recursion termination: the counterexample that changed the rule
 
 Because divergent code carries the `div` effect — and a `div` fiber requires an explicit deadline — the compiler needs a sound rule for which recursive functions are guaranteed to terminate. The first workshopped proposal accepted any recursive function where each self-call shrank *some* parameter.
 
-Adversarial testing broke that rule with one two-line example: `ping(true, [1], [])` calls `ping(false, [], [1])` by shrinking its first list, and the false branch calls `ping(true, [1], [])` by shrinking its second list. Each individual call shrinks a parameter, yet the pair loops forever. `RecursionDescentProofs.lean` formalizes both the failure (`per_call_parameter_choice_loops`) and the fix (`fixed_parameter_descent_terminates`): a single fixed parameter must shrink structurally on every self-call, such as `rest` in `[_, ...rest]`. Everything else carries `div`, including `countdown(n - 1)`. A follow-up proposal for bounded integer steps (`c + 1` under `c < cols`) already has passing Lean proofs, but has not yet earned unanimous sign-off from all three reviewers — so it stays out of the specification.
+Adversarial testing broke that rule with one two-line example: `ping(true, [1], [])` calls `ping(false, [], [1])` by shrinking its first list, and the false branch calls `ping(true, [1], [])` by shrinking its second list. Each individual call shrinks a parameter, yet the pair loops forever. `RecursionDescentProofs.lean` states both in a model: the failure (`per_call_parameter_choice_loops`) and the fix (`fixed_parameter_descent_terminates`): a single fixed parameter must shrink structurally on every self-call, such as `rest` in `[_, ...rest]`. Everything else carries `div`, including `countdown(n - 1)`. A follow-up proposal for bounded integer steps (`c + 1` under `c < cols`) has passing Lean proofs about the model, but has not yet earned unanimous sign-off from all three reviewers — so it stays out of the specification.
 
 {% figure "/assets/images/blog/error-model-recursion-descent-proof.png", "Lean 4 source of RecursionDescentProofs.lean proving fixed_parameter_descent_terminates and the ping counterexample per_call_parameter_choice_loops, plus kernel mutant rejection output.", "RecursionDescentProofs.lean: the ping counterexample that replaced per-call parameter shrinking with fixed-parameter structural descent." %}
 
-## Where the verified rules live now
+## Where the rules live now
 
-The signed rules are now part of Osprey's specifications: [`Result`](/spec/0004-typesystem/), [pattern matching](/spec/0007-patternmatching/), [arithmetic effects](/spec/0037-arithmeticeffects/), and [fiber deadlines](/spec/0011-lightweightfibersandconcurrency/). The C microbenchmarks, 144 compiler probes, 526 theorems, and 78 mutants live in `src/toolchain/benchmarks/proof/error-model/`, where `make _check_error_model_proofs` replays every proof and verifies every mutant rejection in CI.
+The signed rules are now part of Osprey's specifications: [`Result`](/spec/0004-typesystem/), [pattern matching](/spec/0007-patternmatching/), [arithmetic effects](/spec/0037-arithmeticeffects/), and [fiber deadlines](/spec/0011-lightweightfibersandconcurrency/). The C microbenchmarks, the compiler probes and the Lean models live in `src/toolchain/benchmarks/proof/error-model/`. The probes run real Osprey programs through the compiler in CI and are the check on what ships.
 
-Formal verification in Osprey only ratchets upward: a theorem backing a language rule cannot be weakened or deleted, only joined by more proofs as the compiler evolves. The error model now ships under that same discipline.
+Proving the shipped checks themselves, rather than a model of them, is still open work.

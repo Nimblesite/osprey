@@ -156,7 +156,7 @@ The same steps check more of the compiler's output and runtime:
 - `renderedStringOrigin` and `stringResultOrigins`: building a string and 15 string operations hand back a string the caller owns.
 - `compiledPairFields` and `compiledChildDrop`: a record with two fields frees each field exactly once.
 
-Separately, [OwnershipLedger.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/OwnershipLedger.lean) proves the ownership rules themselves make sense. For example, `lent_pins_owner` proves that while a value is borrowed, its owner can't free it or give it away.
+Separately, [OwnershipLedger.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/OwnershipLedger.lean) proves facts about the ownership rules as written down in Lean, a model of the rules. For example, `lent_pins_owner` proves that in the model, while a value is borrowed, its owner can't free it or give it away. It does not prove that the compiler's borrow checker follows the model; test programs check that.
 
 ## Every proof runs in CI
 
