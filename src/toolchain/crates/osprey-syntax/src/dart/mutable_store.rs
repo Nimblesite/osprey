@@ -547,9 +547,7 @@ pub(super) struct MutableOwner {
 fn own_field(target: &DartExpr) -> Option<(&str, bool)> {
     match target {
         DartExpr::Ident(field) => Some((field, false)),
-        DartExpr::Field { target, field }
-            if matches!(target.as_ref(), DartExpr::Ident(id) if id == "this") =>
-        {
+        DartExpr::Field { target, field } if matches!(target.as_ref(), DartExpr::Ident(id) if id == "this") => {
             Some((field, true))
         }
         _ => None,
