@@ -10,21 +10,21 @@ F#, PHP, Go, C), runs 3 distinct multi-interaction E2E tests (36 tests total):
   1. `inspection_and_actions`:
      - Verify plain-English UI (zero compiler/ML jargon) & zero AI card soup
      - Verify real multi-color syntax highlighting (`Ui::rich` tokens + `white-space: pre`)
-     - Verify unified Proof Check + Similarity evidence columns & zero FP on clean fn
+     - Verify unified source evidence + Similarity columns & zero FP on clean fn
      - Click 2nd finding row -> verify live inspector switch
      - Click `Likely (1)` -> `Check (1)` -> `All (2)` filters -> verify live queue counts
      - Click `Open Code` & `Open Test` -> verify host-call paths & lines in telemetry
-     - Click `Copy for AI` -> verify technical AI context (kernel refutation, Prolog trace,
+     - Click `Copy for AI` -> verify technical AI context (source evidence,
        cosine/composite/literal scores) while human DOM stays plain English; dismiss banner
   2. `modes_theme_and_settings`:
-     - Click `Proof Only` -> verify live `--mode kernel` rescan & skipped similarity note
+     - Click `Structure Only` -> verify live `--mode structure` rescan & skipped similarity note
      - Click `Similarity Only` -> verify live `--mode embeddings` rescan & skipped proof note
      - Click `All Checks` -> verify live `--mode both` rescan restores both columns
      - Click `Light` & `Dark` -> verify computed Archival Paper / Carbon Foundry backgrounds
      - Open Model Settings -> toggle presets -> Apply & Scan -> verify dialog closes cleanly
   3. `clean_zero_fp_and_rescan`:
      - Load clean fixed workspace -> verify "No placeholders left over" & 0 flagged
-     - Switch `Proof Only` -> `Similarity Only` -> `All Checks` -> `Rescan` -> 0 FPs in every mode
+     - Switch `Structure Only` -> `Similarity Only` -> `All Checks` -> `Rescan` -> 0 FPs in every mode
 """
 
 from __future__ import annotations
@@ -872,8 +872,7 @@ def assert_copy_for_ai_brief(brief: str, spec: LanguageSpec, expected_sym: str, 
     assert "Overwatch Overfit Candidate" in brief, f"[{ctx}] AI brief missing header: {brief}"
     assert expected_sym in brief, f"[{ctx}] AI brief missing symbol {expected_sym}: {brief}"
     assert spec.prod_rel in brief, f"[{ctx}] AI brief missing prod path {spec.prod_rel}: {brief}"
-    assert "Counterexample by evaluation" in brief, f"[{ctx}] AI brief missing the evaluated counterexample: {brief}"
-    assert "[prolog:" in brief, f"[{ctx}] AI brief missing Prolog derivation trace: {brief}"
+    assert "In the source:" in brief and "test literals in guards=" in brief, f"[{ctx}] AI brief missing the source evidence: {brief}"
     assert "composite=" in brief and "cosine=" in brief, f"[{ctx}] AI brief missing technical scores: {brief}"
     assert "anti-overfit" in brief, f"[{ctx}] AI brief missing anti-overfit action: {brief}"
 
@@ -914,10 +913,10 @@ def run_test_1_inspection_and_actions(page: Page, base_url: str, spec: LanguageS
     assert_real_syntax_highlighting(page, ctx)
 
     # Spec-derived assertions on unified check columns, copied literal, and zero FP on clean fn
-    assert "PROOF CHECK" in body and "SIMILARITY" in body, f"[{ctx}] Missing Proof Check / Similarity columns"
+    assert "IN THE SOURCE" in body and "SIMILARITY" in body, f"[{ctx}] Missing source evidence / Similarity columns"
     assert "Compared against tests only" in body, f"[{ctx}] Missing test-only partition guarantee"
     assert spec.copied_literal in body, f"[{ctx}] Copied fixture literal `{spec.copied_literal}` missing from inspector"
-    assert "Passes" in body and "breaks on" in body, f"[{ctx}] Missing plain-English proof counterexample"
+    assert "test literal(s)" in body, f"[{ctx}] Missing plain-words source evidence"
     queue_text = page.locator(".osp-frame-ow-queue").inner_text()
     assert spec.suspect_fn in queue_text, f"[{ctx}] Suspect fn `{spec.suspect_fn}` missing from queue"
     assert spec.review_fn in queue_text, f"[{ctx}] Review fn `{spec.review_fn}` missing from queue"
@@ -995,15 +994,15 @@ def run_test_2_modes_theme_and_settings(page: Page, base_url: str, spec: Languag
     tel = wait_for_scan_count(base_url, 1)
     assert tel["scans"][0]["mode"] == "both", f"[{ctx}] Initial scan must run in mode=both: {tel['scans']}"
 
-    # Interaction 1: Switch to Proof Only -> live --mode kernel rescan
-    page.get_by_role("button", name="Proof Only").click()
+    # Interaction 1: Switch to Structure Only -> live --mode structure rescan
+    page.get_by_role("button", name="Structure Only").click()
     tel = wait_for_scan_count(base_url, 2)
-    wait_for_text(page, "Skipped (Proof Only mode)")
-    assert tel["scans"][1]["mode"] == "kernel", f"[{ctx}] Expected mode=kernel: {tel['scans']}"
-    assert tel["scans"][1]["findingsCount"] == 2, f"[{ctx}] Proof Only must catch both overfits: {tel['scans'][1]}"
+    wait_for_text(page, "Skipped (Structure Only mode)")
+    assert tel["scans"][1]["mode"] == "structure", f"[{ctx}] Expected mode=structure: {tel['scans']}"
+    assert tel["scans"][1]["findingsCount"] == 2, f"[{ctx}] Structure Only must catch both overfits: {tel['scans'][1]}"
     body_kernel = page.locator("body").inner_text()
-    assert "Passes" in body_kernel and "breaks on" in body_kernel, f"[{ctx}] Proof Only missing counterexample"
-    assert spec.clean_fn not in page.locator(".osp-frame-ow-queue").inner_text(), f"[{ctx}] FP in Proof Only!"
+    assert "test literal(s)" in body_kernel, f"[{ctx}] Structure Only missing source evidence"
+    assert spec.clean_fn not in page.locator(".osp-frame-ow-queue").inner_text(), f"[{ctx}] FP in Structure Only!"
 
     # Interaction 2: Switch to Similarity Only -> live --mode embeddings rescan
     page.get_by_role("button", name="Similarity Only").click()
@@ -1016,7 +1015,7 @@ def run_test_2_modes_theme_and_settings(page: Page, base_url: str, spec: Languag
     # Interaction 3: Switch back to All Checks -> live --mode both rescan
     page.get_by_role("button", name="All Checks").click()
     tel = wait_for_scan_count(base_url, 4)
-    wait_for_text(page, "Proof + Similarity")
+    wait_for_text(page, "Structure + Similarity")
     assert tel["scans"][3]["mode"] == "both", f"[{ctx}] Expected mode=both: {tel['scans']}"
 
     # Interaction 4: Toggle Light / Dark themes and verify Overwatch Carbon Foundry / Archival Paper colors
@@ -1063,11 +1062,11 @@ def run_test_3_clean_zero_fp_and_rescan(page: Page, base_url: str, spec: Languag
     tel = wait_for_scan_count(base_url, 1)
     assert tel["scans"][0]["findingsCount"] == 0, f"[{ctx}] Clean repo had FPs in both mode: {tel['scans'][0]}"
 
-    # Switch to Proof Only -> STILL 0 false positives & 0 files re-parsed (Salsa AST green!)
-    page.get_by_role("button", name="Proof Only").click()
+    # Switch to Structure Only -> STILL 0 false positives & 0 files re-parsed (Salsa AST green!)
+    page.get_by_role("button", name="Structure Only").click()
     tel = wait_for_scan_count(base_url, 2)
     wait_for_text(page, "No placeholders left over")
-    assert tel["scans"][1]["findingsCount"] == 0, f"[{ctx}] Clean repo had FPs in kernel mode: {tel['scans'][1]}"
+    assert tel["scans"][1]["findingsCount"] == 0, f"[{ctx}] Clean repo had FPs in structure mode: {tel['scans'][1]}"
     assert tel["scans"][1]["filesReparsed"] == 0, f"[{ctx}] Mode switch must not re-parse ASTs: {tel['scans'][1]}"
 
     # Switch to Similarity Only -> STILL 0 false positives & 0 files re-parsed
@@ -1141,7 +1140,7 @@ def main() -> None:
 
                 run_test_2_modes_theme_and_settings(page, base_url, spec, ov_root)
                 passed += 1
-                print(f"  [PASS {passed:02d}/{total}] {spec.display_name:<10} · Test 2/3: Proof Only / Similarity Only / All Checks + Light/Dark + Model Settings")
+                print(f"  [PASS {passed:02d}/{total}] {spec.display_name:<10} · Test 2/3: Structure Only / Similarity Only / All Checks + Light/Dark + Model Settings")
 
                 run_test_3_clean_zero_fp_and_rescan(page, base_url, spec, cl_root)
                 passed += 1

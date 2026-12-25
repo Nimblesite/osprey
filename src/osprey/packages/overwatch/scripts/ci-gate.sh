@@ -346,13 +346,13 @@ if os.environ.get("OVERWATCH_JOB_SUMMARY", "true") == "true" and summary_path:
         lines += [
             "### Flagged Functions",
             "",
-            "| Verdict | Location | Closest Test | Proof Check | Score |",
+            "| Verdict | Location | Closest Test | In the source | Score |",
             "| --- | --- | --- | --- | ---: |",
         ]
         for f in merged_findings:
             best = f["neighbors"][0] if f.get("neighbors") else None
             best_s = f"`{best['testPath']}:{best['testStartLine']}` (`{best['testSymbol']}`)" if best else "-"
-            wit = f"Refuted (`{f['kernelWitness']}`)" if f.get("kernelStatus") == "refuted" and f.get("kernelWitness") else f.get("kernelStatus", "-")
+            wit = f.get("evidenceDetail") or f.get("evidence", "-")
             lines.append(f"| **{f['severity']}** | `{f['code']['path']}:{f['code']['startLine']}` (`{f['code']['symbol']}`) | {best_s} | {wit} | {f['topScore']:.3f} |")
     else:
         lines.append("No placeholders or test-shaped shortcuts detected.")

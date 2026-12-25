@@ -3,28 +3,23 @@ namespace prooftests
 import proof::Checked
 import proof::Environment
 import proof::Sha256
-import proof::SpecAudit
 import proof::Surface
 
-(** Code-Linked Cross-Kernel Proof Verification (`prooftests::MetaProofsTests`,
-    [PROOF-KERNEL-META-PROOFS]).
-    Replays REAL Lean 4.25.0 `lean4export` (NDJSON 3.1.0) proof terms of the actual
-    executed `[MATH-CODE]` kernel rules (`sat_math.lean`, `cubical_math.lean`,
-    `kernel_rules.lean`) directly through Osprey's independent Martin-Löf LCF proof
-    kernel (`Checked::exported`), with ZERO trust in Lean's elaborator:
-      1. Verifies the cryptographic FIPS 180-4 SHA-256 digest of `code_linked_soundness.ndjson`,
-      2. Re-typechecks every inductive type, recursor, definition, and proof term of all 8
-         zero-axiom Lean 4.25.0 code-linked soundness theorems from scratch inside `Checked::exported`,
-      3. Seals the verified theorems into a SHA-256 Merkle `ProofCacheEntry` and verifies it,
-      4. Mutates `code_linked_soundness.ndjson` in memory (corrupting a proof term / theorem body)
-         and proves Osprey's kernel REJECTS the corrupted export,
-      5. Runs negative soundness attacks rejecting untrusted bypasses, drifted cache acceptance,
-         and illegal specification weakening inside `Checked::theorem`. *)
+(** Lean's own proofs, re-checked by this kernel (`prooftests::MetaProofsTests`,
+    [PROOF-KERNEL-META-PROOFS]). `exports/code_linked_soundness.ndjson` is the
+    `lean4export` (NDJSON 3.1.0) output for four theorems of
+    `CodeLinkedProofs.lean` about the `[MATH-CODE]` leaf functions.
+      1. The file's SHA-256 is the recorded one.
+      2. `Checked::exported` re-checks every inductive type, recursor,
+         definition and proof term in it, trusting nothing of Lean's.
+      3. The same file with one theorem's proof replaced by its own statement
+         is rejected.
+      4. Three false theorems are rejected by `Checked::theorem`. *)
 module MetaProofsTests
     export run () =
-        test ("MetaProof: Osprey LCF kernel independently replays 8 real Lean 4.25.0 code-linked soundness proofs", runRealLeanExportReplay)
-        test ("MetaProof: Corrupted Lean 4.25.0 code-linked proof export is REJECTED by Osprey LCF kernel", runCorruptedExportRejected)
-        test ("MetaProof (Adversarial): Checked::theorem rejects forged False, cache bypass, and spec weakening", runNegativeSoundnessAttacks)
+        test ("MetaProof: the kernel re-checks 4 Lean 4.25.0 theorems about the [MATH-CODE] leaf functions", runRealLeanExportReplay)
+        test ("MetaProof: a Lean export whose proof term is replaced by its statement is rejected", runCorruptedExportRejected)
+        test ("MetaProof: Checked::theorem rejects three theorems whose proof has the wrong type", runNegativeSoundnessAttacks)
 
     loadExport () = match readFile "src/osprey/examples/proof/kernel/exports/code_linked_soundness.ndjson"
         Success text => Success(value = text)
@@ -38,39 +33,27 @@ module MetaProofsTests
         match loadExport ()
             Error msg => expect (msg, "loaded code_linked_soundness.ndjson")
             Success text =>
-                // 1. Verify cryptographic FIPS 180-4 SHA-256 integrity of the Lean 4.25.0 export!
                 exportHash = Sha256::hashHex text
                 expect (length exportHash, 64)
-                expect (exportHash, "94eb97a08830c8eefe2e2f62dd65bb6a3e981d2164fdc45e6ddc926633005eda")
-                // 2. Independently replay EVERY declaration & proof term through Osprey's LCF kernel!
+                expect (exportHash, "cd0605b28e5a6d99a66d2d19f3065976f58cba9c7ace40328918fcde7ee9d203")
                 match Checked::exported (Environment::empty (), text)
                     Error msg => expect (msg, "checked")
                     Success env =>
                         theorems = [
-                        "KernelProofs.CodeLinked.evalLitBool_negate",
-                        "KernelProofs.CodeLinked.unitAssignVal_satisfies",
-                        "KernelProofs.CodeLinked.pivotSidesValid_sound",
-                        "KernelProofs.CodeLinked.resolutionStepOk_requires_known_and_dir",
-                        "KernelProofs.CodeLinked.coeReduces_regularity",
-                        "KernelProofs.CodeLinked.canUnfoldDef_opaque_by_default",
+                        "KernelProofs.CodeLinked.salsaDepFresh_refl",
                         "KernelProofs.CodeLinked.salsaCellGreen_requires_fresh",
-                        "KernelProofs.CodeLinked.specProbeWeakened_iff"
+                        "KernelProofs.CodeLinked.salsaNextChangedAt_early_cutoff",
+                        "KernelProofs.CodeLinked.salsaNextChangedAt_advances_on_diff"
                         ]
                         forEachList (theorems, \name => expectDeclared (env, name))
-                        // 3. Seal the kernel-verified export into a SHA-256 Merkle proof cache entry!
-                        entry = SpecAudit::sealCacheEntry ("code_linked_soundness", "8_lean425_theorems", exportHash, [exportHash], 0, "osprey-lcf-v1")
-                        match SpecAudit::verifyCacheEntry (entry, "8_lean425_theorems", [exportHash], "osprey-lcf-v1", true)
-                            Success seal => expect (startsWith (seal, "sha256:"), true)
-                            Error msg => expect (msg, "verified_seal")
 
     runCorruptedExportRejected () =
         match loadExport ()
             Error msg => expect (msg, "loaded code_linked_soundness.ndjson")
             Success text =>
-                // Corrupt a real theorem's proof term (`"value":3698` -> `"value":3498`, passing
-                // the theorem's statement type as its own proof term!) so the NDJSON stays valid
-                // while typechecking MUST reject it inside `Checked::exported`!
-                corrupted = replace (text, "\"type\":3498,\"value\":3698", "\"type\":3498,\"value\":3498") ?: "${text}\n{\"bad\":true}"
+                // The last theorem's proof term (`"value":14006`) becomes its own
+                // statement (`14003`): still valid NDJSON, no longer a proof.
+                corrupted = replace (text, "\"type\":14003,\"value\":14006", "\"type\":14003,\"value\":14003") ?: text
                 expect (corrupted != text, true)
                 match Checked::exported (Environment::empty (), corrupted)
                     Error _ => expect (true, true)

@@ -1,8 +1,9 @@
 /-!
-  Overwatch formally verified scoring & UI-bounds mathematics ([OVERWATCH-MATH], [MATH-CODE]).
-  Compiled directly into bit-for-bit identical Osprey code by `osprey-math` and proven
-  in `proofs/overwatch_invariants.smt2` (Z3 SMT); the two integer clamps also in
-  `examples/proof/kernel_proofs/CodeLinkedProofs.lean` (Lean 4.25.0).
+  Overwatch's scoring and UI-bounds arithmetic ([OVERWATCH-MATH], [MATH-CODE]).
+  `osprey` compiles this file into the `ScoreMath` module the scorer calls. Lean 4.25.0
+  proves the two integer clamps in `examples/proof/kernel_proofs/CodeLinkedProofs.lean`;
+  `proofs/verify_code_linked.py` has Z3 check four properties of the real-valued
+  formulas as extracted from this file. The other definitions carry tests, not proofs.
 -/
 
 namespace overwatch.ScoreMath

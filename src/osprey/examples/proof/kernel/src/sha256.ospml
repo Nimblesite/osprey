@@ -23,8 +23,6 @@ type ShaState =
 
 (** Bit-exact FIPS 180-4 SHA-256 cryptographic hashing in pure Osprey. *)
 module Sha256
-    mask32 () = 4294967295
-
     u32 x = bitAnd (x, 4294967295)
 
     add32 (a, b) = bitAnd (wrapAdd (a, b), 4294967295)

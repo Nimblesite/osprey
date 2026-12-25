@@ -1,7 +1,7 @@
 {
   "name": "overwatch",
   "displayName": "Overwatch — Overfitting Radar",
-  "description": "Overwatch answers one question: are there placeholders left over in your code? Built in Osprey & Osprey Native with Proof Kernel + Prolog checks, embedding similarity, LSP squiggles, and MCP tools.",
+  "description": "Overwatch answers one question: are there placeholders left over in your code? Built in Osprey & Osprey Native with source-structure checks, embedding similarity, LSP squiggles, and MCP tools.",
   "version": "0.1.0",
   "publisher": "nimblesite",
   "license": "MIT",
@@ -189,11 +189,11 @@
           "type": "string",
           "enum": [
             "both",
-            "kernel",
+            "structure",
             "embeddings"
           ],
           "default": "both",
-          "description": "Which checks the Overwatch engine runs: both (All Checks), kernel (Proof Only), or embeddings (Similarity Only)."
+          "description": "Which checks the Overwatch engine runs: both (All Checks), structure (Structure Only), or embeddings (Similarity Only)."
         },
         "overwatch.scan.highThreshold": {
           "type": "number",

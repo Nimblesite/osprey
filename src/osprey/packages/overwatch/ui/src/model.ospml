@@ -31,9 +31,9 @@ type FindingItem =
     verdictKind : string
     verdictReason : string
     detectedBy : string
-    kernelStatus : string
-    kernelWitness : string
-    kernelFixtures : int
+    evidence : string
+    evidenceDetail : string
+    guardLiterals : int
     neighbors : List<NeighborItem>
 
 type ReportStats =
@@ -193,13 +193,13 @@ module Models
         _ => "Checked"
 
     export humanDetectedBy det = match det
-        "both" => "Proof + Similarity"
-        "kernel" => "Proof Check"
+        "both" => "Structure + Similarity"
+        "structure" => "Structure"
         "embeddings" => "Similarity"
         _ => "Flagged"
 
     export humanModeLabel mode = match mode
-        "kernel" => "Proof Only"
+        "structure" => "Structure Only"
         "embeddings" => "Similarity Only"
         _ => "All Checks"
 
@@ -222,20 +222,14 @@ module Models
                         true => "This function repeats test values directly inside production code."
                         false => "This function closely mirrors its test and may break on inputs the test did not cover."
 
-    export humanProofDetail (f : FindingItem, mode) = match mode == "embeddings"
+    export humanStructureDetail (f : FindingItem, mode) = match mode == "embeddings"
         true => "Skipped (Similarity Only mode)"
-        false => match f.kernelStatus == "refuted"
-            true =>
-                noun = match f.kernelFixtures == 1
-                    true => "1 test case"
-                    false => "${f.kernelFixtures} test cases"
-                match isEmpty f.kernelWitness
-                    true => "Failed on an input outside the ${noun} it passes."
-                    false => "Passes ${noun}, but breaks on \"${escapeLiteral f.kernelWitness}\"."
-            false => "No counterexample found"
+        false => match isEmpty f.evidenceDetail
+            true => "Nothing test-shaped found in the source"
+            false => f.evidenceDetail
 
-    export humanSimilarityDetail (f : FindingItem, mode) = match mode == "kernel"
-        true => "Skipped (Proof Only mode)"
+    export humanSimilarityDetail (f : FindingItem, mode) = match mode == "structure"
+        true => "Skipped (Structure Only mode)"
         false =>
             lits = match listGet f.neighbors 0
                 Success n => n.sharedLiterals
@@ -307,9 +301,9 @@ module Models
         verdictKind = readStr (verdict, "kind", "unjudged"),
         verdictReason = readStr (verdict, "reason", ""),
         detectedBy = readStr (node, "detectedBy", "both"),
-        kernelStatus = readStr (node, "kernelStatus", "skipped"),
-        kernelWitness = readStr (node, "kernelWitness", ""),
-        kernelFixtures = readInt (node, "kernelFixtures", 0),
+        evidence = readStr (node, "evidence", "skipped"),
+        evidenceDetail = readStr (node, "evidenceDetail", ""),
+        guardLiterals = readInt (node, "guardLiterals", 0),
         neighbors = neighbors)
 
     decodeNeighbor node =
@@ -443,13 +437,13 @@ module Models
                 false => head
             formatNumbered (tail, satAdd lineNo 1, listAppend acc "${pad} │ ${clipped}")
 
-    // Technical AI context brief: preserves exact compiler/proof-kernel/scoring terms
-    // (such as "asymmetric unguarded branch", witness, cosine, and literal overlap) for coding agents.
+    // Technical AI context brief: preserves exact compiler and scoring terms
+    // (such as "asymmetric unguarded branch", cosine, and literal overlap) for coding agents.
     export buildAiBrief (finding : FindingItem) =
         best = match listGet finding.neighbors 0
             Success n => "${n.testPath}::${n.testSymbol}:${n.testStartLine} (score=${formatScore n.score}, cosine=${formatScore n.cosine}, literalOverlap=${formatScore n.literalOverlap})"
             Error _ => "(none)"
-        kernelLine = match finding.kernelStatus == "refuted"
-            true => "\nProof Kernel: REFUTED (witness=`${finding.kernelWitness}`, agreedFixtures=${finding.kernelFixtures})"
-            false => "\nProof Kernel: ${finding.kernelStatus}"
-        "Overwatch Overfit Candidate\nCode: ${finding.path}::${finding.symbol}:${finding.startLine}-${finding.endLine} (${finding.language})\nSeverity: ${finding.severity} (detectedBy=${finding.detectedBy}, composite=${formatScore finding.topScore}, cosine=${formatScore finding.topCosine}, literalOverlap=${formatScore finding.topLiteralOverlap})${kernelLine}\nMirrored Test: ${best}\nTechnical Diagnosis: ${finding.hypothesis}\nAction: Run anti-overfit adversarial input permutations to break this test-shaped shortcut, commit failing tests first, then implement a principled general fix."
+        sourceLine = match isEmpty finding.evidenceDetail
+            true => "\nIn the source: ${finding.evidence}"
+            false => "\nIn the source: ${finding.evidenceDetail} (test literals in guards=${finding.guardLiterals})"
+        "Overwatch Overfit Candidate\nCode: ${finding.path}::${finding.symbol}:${finding.startLine}-${finding.endLine} (${finding.language})\nSeverity: ${finding.severity} (detectedBy=${finding.detectedBy}, composite=${formatScore finding.topScore}, cosine=${formatScore finding.topCosine}, literalOverlap=${formatScore finding.topLiteralOverlap})${sourceLine}\nMirrored Test: ${best}\nTechnical Diagnosis: ${finding.hypothesis}\nAction: Run anti-overfit adversarial input permutations to break this test-shaped shortcut, commit failing tests first, then implement a principled general fix."

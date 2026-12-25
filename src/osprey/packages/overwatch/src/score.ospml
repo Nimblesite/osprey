@@ -154,7 +154,7 @@ module Score
         raw = foldList (scoped, [], \(acc, pc) => scanOneIndexed (acc, pc, space.psSearch, cfg, space.psCodeLitDf))
         listSortBy (raw, compareFindings)
 
-    (** Demand-driven Salsa scoring: score and Proof-Kernel-verify ONLY `Code` records
+    (** Demand-driven Salsa scoring: score ONLY `Code` records
         belonging to `dirtyPaths` (skipping all green-cached files completely!). *)
     export scanForPaths (records, dirtyPaths, cfg) = match isEmpty dirtyPaths
         true => []
@@ -182,7 +182,7 @@ module Score
                 asym = astEv.asym.asymFound
                 hasStaticMech = fixedArity || surf || asym
                 unitLines = satAdd (satSub (codeRec.unit.endLine, codeRec.unit.startLine), 1)
-                canSkipEarly = !stubHit && isEmpty entries && !hasStaticMech && (cfg.analysisMode == "kernel" || (searchIdx.useSparse && unitLines < 10))
+                canSkipEarly = !stubHit && isEmpty entries && !hasStaticMech && (cfg.analysisMode == "structure" || (searchIdx.useSparse && unitLines < 10))
                 match canSkipEarly
                     true => acc
                     false =>
@@ -191,7 +191,7 @@ module Score
                             [] => match stubHit && cfg.analysisMode != "embeddings"
                                 true => listAppend (acc, makeStubFinding (codeRec.unit, []))
                                 false => acc
-                            [topFirst, ..._] => scanOneMatched (acc, codeRec, searchIdx, entries, astEv, top, topFirst, fixedArity, surf, asym, cfg, stubHit)
+                            [topFirst, ..._] => scanOneMatched (acc, codeRec, entries, astEv, top, topFirst, fixedArity, surf, asym, cfg, stubHit)
 
     queryTopNeighbors (pc : FastIndex::PreparedCode, searchIdx : FastIndex::SearchIndex, entries, fixedArity, surf, asym, stubHit, cfg) =
         codeLang = pc.pcRec.unit.language
@@ -247,15 +247,7 @@ module Score
     emptyNeighbor () =
         Types::Neighbor(testId = "", testPath = "", testSymbol = "", testStartLine = 0, testEndLine = 0, cosine = 0.0, literalOverlap = 0.0, score = 0.0, sharedLiterals = [])
 
-    findTestLitsById (testArr, targetId, idx, n) = match idx >= n
-        true => []
-        false => match listGet (testArr, idx)
-            Error _ => []
-            Success rec => match rec.unit.id == targetId
-                true => rec.unit.literals
-                false => findTestLitsById (testArr, targetId, satAdd (idx, 1), n)
-
-    scanOneMatched (acc, codeRec, searchIdx : FastIndex::SearchIndex, entries, astEv : AstAudit::AstEvidence, top, topFirst, fixedArity, surf, asym, cfg, stubHit) =
+    scanOneMatched (acc, codeRec, entries, astEv : AstAudit::AstEvidence, top, topFirst, fixedArity, surf, asym, cfg, stubHit) =
         flagged = takeAboveThreshold (top, cfg.reviewThreshold)
         rawEmbedHit = !isEmpty flagged
         best = match flagged
@@ -277,30 +269,57 @@ module Score
                 true => listAppend (acc, makeStubFinding (codeRec.unit, [best]))
                 false =>
                     matchedEntries = filterList (entries, \e => listContains (best.sharedLiterals, e.lit))
-                    bestTestLits = findTestLitsById (searchIdx.testArr, best.testId, 0, listLength searchIdx.testArr)
-                    ka = match hasMechanical
-                        true => KernelCheck::auditWithAst (codeRec.unit, bestTestLits, matchedEntries, astEv)
-                        false => KernelCheck::KernelAudit(status = "unverified", theoremName = "none", witness = "", witnessesRefuted = 0, allWitnesses = [], fixturesAgreed = 0, partitionVerified = true, logicTrace = "", reason = "", witnessChecked = false)
-                    kernelHit = ka.status == "refuted" && ka.witnessChecked
-                    keep = match mode == "kernel"
-                        true => kernelHit
-                        false => embedHit || kernelHit
+                    detail = match hasMechanical
+                        true => structuralEvidence (matchedEntries, astEv)
+                        false => ""
+                    structHit = !isEmpty detail
+                    keep = match mode == "structure"
+                        true => structHit
+                        false => embedHit || structHit
                     match keep
                         false => acc
                         true =>
-                            detBy = match mode == "kernel"
-                                true => "kernel"
-                                false => match embedHit && kernelHit
+                            detBy = match mode == "structure"
+                                true => "structure"
+                                false => match embedHit && structHit
                                     true => "both"
-                                    false => match kernelHit
-                                        true => "kernel"
+                                    false => match structHit
+                                        true => "structure"
                                         false => "embeddings"
                             shownNeighbors = match isEmpty flagged
                                 true => [best]
                                 false => flagged
-                            hyp = buildFullHypothesis (codeRec.unit, best, surf, asym, ka)
-                            finding = makeFinding (codeRec.unit, best, shownNeighbors, cfg, hyp, ka.status, ka.witness, ka.fixturesAgreed, detBy)
+                            status = match structHit
+                                true => "structural"
+                                false => "none"
+                            hyp = buildFullHypothesis (codeRec.unit, best, surf, asym, detail)
+                            finding = makeFinding (codeRec.unit, best, shownNeighbors, cfg, hyp, status, detail, listLength matchedEntries, detBy)
                             listAppend (acc, finding)
+
+    (** What in the function's own source ties it to its tests, in plain words:
+        guards on literals the matched test also holds, a fixed arity, a decision
+        made on letter case, a branch that skips what its sibling applies. Empty
+        when there is none. It is read off the source; nothing is executed and
+        nothing is proved. *)
+    export structuralEvidence (matchedEntries, astEv : AstAudit::AstEvidence) =
+        eqLits = mapList (filterList (matchedEntries, \e => !e.isSubstring), \e => escapeLite e.lit)
+        subLits = mapList (filterList (matchedEntries, \e => e.isSubstring), \e => escapeLite e.lit)
+        p1 = match isEmpty eqLits
+            true => []
+            false => ["compares its input for equality with test literal(s) ${join (listTake (eqLits, 4), ", ")}"]
+        p2 = match isEmpty subLits
+            true => p1
+            false => listAppend (p1, "searches its input for test literal(s) ${join (listTake (subLits, 4), ", ")}")
+        p3 = match astEv.arity.arityFound
+            true => listAppend (p2, "handles a fixed arity (bound ${astEv.arity.arityBound})")
+            false => p2
+        p4 = match astEv.surface.surfaceFound
+            true => listAppend (p3, "decides by surface shape (${astEv.surface.surfaceOp})")
+            false => p3
+        p5 = match astEv.asym.asymFound
+            true => listAppend (p4, "branch `${astEv.asym.asymUnguardedBranch}` calls `${astEv.asym.asymCallee}` without `${astEv.asym.asymWrapper}`, which branch `${astEv.asym.asymGuardedBranch}` applies")
+            false => p4
+        join (p5, "; ")
 
     makeStubFinding (codeUnit, neighbors) =
         Types::Finding(
@@ -312,10 +331,10 @@ module Score
         neighbors = neighbors,
         verdict = Types::Unjudged,
         hypothesis = "`${codeUnit.symbol}` contains an unimplemented placeholder stub (`todo!()` / `unimplemented!()` / `NotImplementedError`) in production code",
-        kernelStatus = "refuted",
-        kernelWitness = "unimplemented_branch",
-        kernelFixtures = 0,
-        detectedBy = "kernel")
+        evidence = "placeholder",
+        evidenceDetail = "unimplemented placeholder",
+        guardLiterals = 0,
+        detectedBy = "structure")
 
     pickBestLitNeighbor (neighbors, fallback) =
         foldList (neighbors, fallback, pickMoreLiterals)
@@ -326,7 +345,7 @@ module Score
 
     makeFinding (codeUnit, best, shownNeighbors, cfg, hyp, kStatus, kWitness, kFixtures, detBy) =
         band = ScoreMath::bandCode (best.score, cfg.reviewThreshold, cfg.highThreshold)
-        sev = match band == 2 || (kStatus == "refuted" && !isEmpty best.sharedLiterals)
+        sev = match band == 2 || (kStatus == "structural" && !isEmpty best.sharedLiterals)
             true => Types::SuspectSev
             false => Types::NeedsReviewSev
         Types::Finding(
@@ -338,20 +357,20 @@ module Score
         neighbors = shownNeighbors,
         verdict = Types::Unjudged,
         hypothesis = hyp,
-        kernelStatus = kStatus,
-        kernelWitness = kWitness,
-        kernelFixtures = kFixtures,
+        evidence = kStatus,
+        evidenceDetail = kWitness,
+        guardLiterals = kFixtures,
         detectedBy = detBy)
 
     buildPlainHypothesis (codeUnit, best, surf, asym) =
         detail = signalDetail (best, surf, asym)
         "`${codeUnit.symbol}` mirrors `${best.testSymbol}` (${detail})"
 
-    buildFullHypothesis (codeUnit, best, surf, asym, ka) =
+    buildFullHypothesis (codeUnit, best, surf, asym, evidence) =
         detail = signalDetail (best, surf, asym)
-        suffix = match ka.status == "refuted" && ka.witnessChecked
-            true => " · ${ka.reason}"
-            false => ""
+        suffix = match isEmpty evidence
+            true => ""
+            false => " · in the source: ${evidence}"
         "`${codeUnit.symbol}` mirrors `${best.testSymbol}` (${detail})${suffix}"
 
     signalDetail (best, surf, asym) =

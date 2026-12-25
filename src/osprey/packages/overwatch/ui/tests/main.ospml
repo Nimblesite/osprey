@@ -28,9 +28,9 @@ sampleFinding (id, sym, score, sev) =
     verdictKind = "unjudged",
     verdictReason = "",
     detectedBy = "both",
-    kernelStatus = "refuted",
-    kernelWitness = "x",
-    kernelFixtures = 1,
+    evidence = "structural",
+    evidenceDetail = "x",
+    guardLiterals = 1,
     neighbors = [
     overwatch_ui::NeighborItem(
     testId = "t1",

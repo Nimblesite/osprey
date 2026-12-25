@@ -1,7 +1,6 @@
 name: "Overwatch — Overfitting & Placeholder Gate"
 description: >-
-  Catches code shaped around its tests instead of the real problem, checks counterexamples
-  inside Osprey's 13-paradigm Proof Kernel, and gates CI with PR diff scoping, SARIF 2.1.0,
+  Flags code shaped around its tests instead of the real problem and gates CI with PR diff scoping, SARIF 2.1.0,
   inline annotations, and Salsa incremental caching.
 author: "Nimblesite"
 branding:
@@ -22,7 +21,7 @@ inputs:
     required: false
     default: "0"
   mode:
-    description: "Unified engine mode: both (Proof Kernel + Similarity) | kernel | embeddings"
+    description: "Unified engine mode: both (Structure + Similarity) | structure | embeddings"
     required: false
     default: "both"
   diff-only:

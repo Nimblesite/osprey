@@ -38,10 +38,7 @@ OW_SRC = ROOT / "src/osprey/packages/overwatch/src"
 OW_PROOFS = ROOT / "src/osprey/packages/overwatch/proofs"
 
 MATH_SOURCES = {
-    "interval_math": (KERNEL_SRC / "interval_math.lean", "proof.IntervalMath", [KERNEL_SRC / "hoare.ospml"], "IntervalMath::"),
-    "sat_math": (KERNEL_SRC / "sat_math.lean", "proof.SatMath", [KERNEL_SRC / "sat.ospml"], "SatMath::"),
-    "cubical_math": (KERNEL_SRC / "cubical_math.lean", "proof.CubicalMath", [KERNEL_SRC / "cubical.ospml"], "CubicalMath::"),
-    "kernel_rules": (KERNEL_SRC / "kernel_rules.lean", "proof.KernelRules", [KERNEL_SRC / "spec_audit.ospml", KERNEL_SRC / "overfit.ospml", OW_SRC / "salsa.ospml"], "KernelRules::"),
+    "kernel_rules": (KERNEL_SRC / "kernel_rules.lean", "proof.KernelRules", [OW_SRC / "salsa.ospml"], "KernelRules::"),
     "score_math": (OW_SRC / "score_math.lean", "overwatch.ScoreMath", [OW_SRC / "score.ospml"], "ScoreMath::"),
 }
 
@@ -128,8 +125,8 @@ def gate_b_lean_proofs_and_axioms(work: Path) -> Path:
             if extra:
                 raise SystemExit(f"FAIL: forbidden custom axiom(s) {extra}: {line}")
 
-    if len(theorems) < 55:
-        raise SystemExit(f"FAIL: expected >= 55 verified theorems, found {len(theorems)}")
+    if len(theorems) < 11:
+        raise SystemExit(f"FAIL: expected >= 11 verified theorems, found {len(theorems)}")
     print(f"PASS [B/F]: {len(theorems)} Lean 4.25.0 theorems verified (0 sorryAx, 0 custom axioms; {axiom_free} completely axiom-free)")
     return olean_dir
 
@@ -137,11 +134,8 @@ def gate_b_lean_proofs_and_axioms(work: Path) -> Path:
 def gate_c_live_source_mutation_falsification(work: Path) -> None:
     print("=== [C/F] Live source-mutation falsification on ACTUAL executed .lean files ===")
     mutants = [
-        ("interval_math_broken_add", "interval_math", "def iAddLo (la lb : Int64) : Int64 :=\n  la + lb", "def iAddLo (la lb : Int64) : Int64 :=\n  la + lb + 1", KERNEL_PROOFS / "CodeLinkedProofs.lean"),
-        ("sat_math_ignore_neg", "sat_math", "if isNeg then !varVal else varVal", "varVal", KERNEL_PROOFS / "CodeLinkedProofs.lean"),
-        ("cubical_math_wrong_hlevel_dir", "cubical_math", "if rank <= -2 then -2 else rank - 1", "if rank <= -2 then -2 else rank + 1", KERNEL_PROOFS / "CodeLinkedProofs.lean"),
-        ("kernel_rules_ignore_deps_drift", "kernel_rules", "&& tagEq && stmtEq && depsEq && sealEq", "&& tagEq && stmtEq && sealEq", KERNEL_PROOFS / "CodeLinkedProofs.lean"),
-        ("kernel_rules_allow_vacuous_spec", "kernel_rules", "probeCount > 0 && survivedCount == 0", "probeCount > 0 && survivedCount >= 0", KERNEL_PROOFS / "CodeLinkedProofs.lean"),
+        ("kernel_rules_stale_dep_is_fresh", "kernel_rules", "def salsaDepFresh (depChangedAt verifiedAt : Int64) : Bool :=\n  depChangedAt <= verifiedAt", "def salsaDepFresh (depChangedAt verifiedAt : Int64) : Bool :=\n  depChangedAt < verifiedAt", KERNEL_PROOFS / "CodeLinkedProofs.lean"),
+        ("kernel_rules_cutoff_advances", "kernel_rules", "if hashUnchanged then prevChangedAt else curRev", "if hashUnchanged then curRev else prevChangedAt", KERNEL_PROOFS / "CodeLinkedProofs.lean"),
         ("score_math_drop_upper_clamp", "score_math", "else if w > 460 then 460 else w", "else w", KERNEL_PROOFS / "CodeLinkedProofs.lean"),
     ]
     for name, mod_name, old_snip, new_snip, proof_file in mutants:
@@ -165,37 +159,8 @@ def gate_d_bit_exact_lean_vs_osprey_oracle(work: Path, olean_dir: Path) -> None:
     print("=== [D/F] Bit-exact Lean 4.25.0 vs compiled Osprey execution oracle ===")
     # Evaluate representative + boundary vectors (including INT64_MIN/MAX, NaN, Inf, -0.0) in BOTH Lean 4.25.0 and Osprey!
     cases = [
-        ("iEmpty_1", "proof.IntervalMath.iEmpty 5 3", "IntervalMath::iEmpty (5, 3)", "bool"),
-        ("iEmpty_2", "proof.IntervalMath.iEmpty (-9223372036854775808) 9223372036854775807", "IntervalMath::iEmpty (-9223372036854775808, 9223372036854775807)", "bool"),
-        ("iAddLo_wrap", "proof.IntervalMath.iAddLo 9223372036854775807 1", "IntervalMath::iAddLo (9223372036854775807, 1)", "int"),
-        ("iSubLo_wrap", "proof.IntervalMath.iSubLo (-9223372036854775808) 1", "IntervalMath::iSubLo (-9223372036854775808, 1)", "int"),
-        ("iJoinLo", "proof.IntervalMath.iJoinLo (-42) 17", "IntervalMath::iJoinLo (-42, 17)", "int"),
-        ("iJoinHi", "proof.IntervalMath.iJoinHi (-42) 17", "IntervalMath::iJoinHi (-42, 17)", "int"),
-        ("iMeetEmpty", "proof.IntervalMath.iMeetEmpty 1 5 6 9", "IntervalMath::iMeetEmpty (1, 5, 6, 9)", "bool"),
-        ("iWidenLo", "proof.IntervalMath.iWidenLo 0 (-5) 1000000", "IntervalMath::iWidenLo (0, -5, 1000000)", "int"),
-        ("iEqAlways", "proof.IntervalMath.iEqAlways 7 7 7 7", "IntervalMath::iEqAlways (7, 7, 7, 7)", "bool"),
-        ("iLtAlways", "proof.IntervalMath.iLtAlways 4 5", "IntervalMath::iLtAlways (4, 5)", "bool"),
-        ("iLeAlways", "proof.IntervalMath.iLeAlways 5 5", "IntervalMath::iLeAlways (5, 5)", "bool"),
-        ("iDisjoint", "proof.IntervalMath.iDisjoint (-10) (-1) 0 10", "IntervalMath::iDisjoint (-10, -1, 0, 10)", "bool"),
-        ("evalLitBool_tf", "proof.SatMath.evalLitBool true false", "SatMath::evalLitBool (true, false)", "bool"),
-        ("evalLitBool_tt", "proof.SatMath.evalLitBool true true", "SatMath::evalLitBool (true, true)", "bool"),
-        ("pivotSidesValid", "proof.SatMath.pivotSidesValid false true true true", "SatMath::pivotSidesValid (false, true, true, true)", "bool"),
-        ("resolutionStepOk", "proof.SatMath.resolutionStepOk true true false true", "SatMath::resolutionStepOk (true, true, false, true)", "bool"),
-        ("dimRev_0", "proof.CubicalMath.dimRev 0", "CubicalMath::dimRev 0", "int"),
-        ("dimRev_1", "proof.CubicalMath.dimRev 1", "CubicalMath::dimRev 1", "int"),
-        ("dimRev_var", "proof.CubicalMath.dimRev 7", "CubicalMath::dimRev 7", "int"),
-        ("dimMeet_0", "proof.CubicalMath.dimMeet 0 7", "CubicalMath::dimMeet (0, 7)", "int"),
-        ("dimMeet_sym", "proof.CubicalMath.dimMeet 3 7", "CubicalMath::dimMeet (3, 7)", "int"),
-        ("dimJoin_1", "proof.CubicalMath.dimJoin 7 1", "CubicalMath::dimJoin (7, 1)", "int"),
-        ("coeReduces", "proof.CubicalMath.coeReduces false false", "CubicalMath::coeReduces (false, false)", "bool"),
-        ("hlevelPathRank_set", "proof.CubicalMath.hlevelPathRank 0", "CubicalMath::hlevelPathRank 0", "int"),
-        ("hlevelPathRank_contr", "proof.CubicalMath.hlevelPathRank (-2)", "CubicalMath::hlevelPathRank (-2)", "int"),
-        ("cacheEntryValid_ok", "proof.KernelRules.cacheEntryValid 0 true true true true true", "KernelRules::cacheEntryValid (0, true, true, true, true, true)", "bool"),
-        ("cacheEntryValid_ax", "proof.KernelRules.cacheEntryValid 1 true true true true true", "KernelRules::cacheEntryValid (1, true, true, true, true, true)", "bool"),
         ("salsaDepFresh", "proof.KernelRules.salsaDepFresh 12 12", "KernelRules::salsaDepFresh (12, 12)", "bool"),
         ("salsaNextChangedAt", "proof.KernelRules.salsaNextChangedAt true 4 9", "KernelRules::salsaNextChangedAt (true, 4, 9)", "int"),
-        ("specAuditPasses_bad", "proof.KernelRules.specAuditPasses 5 1", "KernelRules::specAuditPasses (5, 1)", "bool"),
-        ("overfitWitnessValid", "proof.KernelRules.overfitWitnessValid 2 true false true true", "KernelRules::overfitWitnessValid (2, true, false, true, true)", "bool"),
         ("clampAsideWidth_lo", "overwatch.ScoreMath.clampAsideWidth 120", "ScoreMath::clampAsideWidth 120", "int"),
         ("clampAsideWidth_hi", "overwatch.ScoreMath.clampAsideWidth 900", "ScoreMath::clampAsideWidth 900", "int"),
         ("clampWindowLines_lo", "overwatch.ScoreMath.clampWindowLines 1 80", "ScoreMath::clampWindowLines (1, 80)", "int"),
@@ -205,9 +170,6 @@ def gate_d_bit_exact_lean_vs_osprey_oracle(work: Path, olean_dir: Path) -> None:
     ]
 
     lean_driver = [
-        "import interval_math",
-        "import sat_math",
-        "import cubical_math",
         "import kernel_rules",
         "import score_math",
         'def showF (x : Float) : String := if x.isNaN then "nan" else toString x.toBits',
@@ -234,9 +196,6 @@ def gate_d_bit_exact_lean_vs_osprey_oracle(work: Path, olean_dir: Path) -> None:
     )
     osp_lines = [
         "namespace oracle",
-        "import proof::IntervalMath",
-        "import proof::SatMath",
-        "import proof::CubicalMath",
         "import proof::KernelRules",
         "import overwatch::ScoreMath",
         "main () =",
@@ -546,14 +505,10 @@ def gate_g_lean4export_reproducibility(work: Path, olean_dir: Path) -> None:
             str(exporter),
             "CodeLinkedProofs",
             "--",
-            "KernelProofs.CodeLinked.evalLitBool_negate",
-            "KernelProofs.CodeLinked.unitAssignVal_satisfies",
-            "KernelProofs.CodeLinked.pivotSidesValid_sound",
-            "KernelProofs.CodeLinked.resolutionStepOk_requires_known_and_dir",
-            "KernelProofs.CodeLinked.coeReduces_regularity",
-            "KernelProofs.CodeLinked.canUnfoldDef_opaque_by_default",
+            "KernelProofs.CodeLinked.salsaDepFresh_refl",
             "KernelProofs.CodeLinked.salsaCellGreen_requires_fresh",
-            "KernelProofs.CodeLinked.specProbeWeakened_iff",
+            "KernelProofs.CodeLinked.salsaNextChangedAt_early_cutoff",
+            "KernelProofs.CodeLinked.salsaNextChangedAt_advances_on_diff",
         ],
         env={"LEAN_PATH": str(olean_dir)},
     ).stdout

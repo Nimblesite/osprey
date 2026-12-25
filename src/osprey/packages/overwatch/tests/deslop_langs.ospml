@@ -1,7 +1,7 @@
 // Full Deslop-parity language test suite: verifies EVERY language Deslop
 // supports (Osprey .osp/.ospml, C#, Rust, Python, Dart, JavaScript, TypeScript,
 // TSX, F#, PHP, Go, and C .c/.h) with real placeholders, clean controls,
-// live Osprey Proof Kernel refutations, and incremental fix clearing.
+// structural evidence on every finding, and incremental fix clearing.
 
 namespace overwatch_tests
 
@@ -76,9 +76,11 @@ module DeslopLangs
                 "clampFSharp", "clampPhp", "ClampGo", "clamp_c_value"
                 ]
                 forEachList (cleanControls, \c => expect (anyContains (syms, c), false))
-                // Every single flagged placeholder MUST be refuted live by Osprey's Proof Kernel!
+                // Every finding says what in the source ties the function to its tests.
                 forEachList (rep.findings, \f =>
-                    expect (contains (f.hypothesis, "Counterexample by evaluation (not a kernel theorem)"), true))
+                    expect (f.evidence, "structural")
+                    expect (isEmpty f.evidenceDetail, false)
+                    expect (contains (f.hypothesis, "in the source: ${f.evidenceDetail}"), true))
         cleanupDir ws
 
     writeOspreyPair ws =
