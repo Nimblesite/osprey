@@ -59,7 +59,7 @@ module Lsp
         Success doc => dispatchDoc (sess, doc)
 
     dispatchDoc (sess, doc) =
-        method = jsonText (jsonField doc "method" ?: JsonNull) ?: ""
+        method = Types::jStr (doc, "method", "")
         idNode = jsonField doc "id" ?: JsonNull
         params = jsonField doc "params" ?: JsonObject []
         match method
@@ -83,7 +83,7 @@ module Lsp
                 Error _ => DispatchResult(session = sess, outgoing = [], shouldExit = false)
 
     handleInitialize (sess, idNode, params) =
-        rootUri = jsonText (jsonField params "rootUri" ?: JsonNull) ?: ""
+        rootUri = Types::jStr (params, "rootUri", "")
         rootPath = match isEmpty rootUri
             true => sess.signals.workspace.root
             false => match startsWith (rootUri, "file://")
@@ -121,27 +121,31 @@ module Lsp
         ]
         DispatchResult(session = next, outgoing = [rpcResult (idNode, caps)], shouldExit = false)
 
-    applyInitOptions (c : Types::Config, opts) =
-        prov = jsonText (jsonField opts "embeddingProvider" ?: JsonNull) ?: ""
-        mod = jsonText (jsonField opts "embeddingModel" ?: JsonNull) ?: ""
-        url = jsonText (jsonField opts "embeddingUrl" ?: JsonNull) ?: ""
-        keyEnv = jsonText (jsonField opts "apiKeyEnv" ?: JsonNull) ?: ""
-        dims = jsonInt (jsonField opts "embeddingDims" ?: JsonNull) ?: 0
-        c0 = Types::applyModelSelection (c, prov, mod, url, keyEnv, dims)
-        mode = jsonText (jsonField opts "analysisMode" ?: JsonNull) ?: c0.analysisMode
-        trig = jsonText (jsonField opts "lspTrigger" ?: JsonNull) ?: c0.lspTrigger
-        autoJ = match jsonField opts "lspAutoJudge"
-            Success (JsonBool b) => b
-            _ => c0.lspAutoJudge
-        lens = match jsonField opts "lspCodeLens"
-            Success (JsonBool b) => b
-            _ => c0.lspCodeLens
-        c0(analysisMode = mode, lspTrigger = trig, lspAutoJudge = autoJ, lspCodeLens = lens)
+    applyInitOptions (c, opts) =
+        c0 = Types::applyModelSelection (
+        c,
+        Types::jStr (opts, "embeddingProvider", ""),
+        Types::jStr (opts, "embeddingModel", ""),
+        Types::jStr (opts, "embeddingUrl", ""),
+        Types::jStr (opts, "apiKeyEnv", ""),
+        Types::jInt (opts, "embeddingDims", 0),
+        )
+        c0(
+        analysisMode = Types::jStr (opts, "analysisMode", c0.analysisMode),
+        lspTrigger = Types::jStr (opts, "lspTrigger", c0.lspTrigger),
+        lspAutoJudge = Types::jBool (opts, "lspAutoJudge", c0.lspAutoJudge),
+        lspCodeLens = Types::jBool (opts, "lspCodeLens", c0.lspCodeLens),
+        )
+
+    textDocKey () = "textDocument"
+
+    docUriFromParams params =
+        Types::jStr (jsonField params (textDocKey ()) ?: JsonNull, "uri", "")
 
     handleDidOpen (sess, params) =
-        td = jsonField params "textDocument" ?: JsonNull
-        uri = jsonText (jsonField td "uri" ?: JsonNull) ?: ""
-        text = jsonText (jsonField td "text" ?: JsonNull) ?: ""
+        td = jsonField params (textDocKey ()) ?: JsonNull
+        uri = Types::jStr (td, "uri", "")
+        text = Types::jStr (td, "text", "")
         rel = uriToRelPath (sess.signals.workspace.root, uri)
         prevOpen = sess.signals.openDocs.openPaths
         openNext = match listContains (prevOpen, rel)
@@ -150,31 +154,33 @@ module Lsp
         refreshFile (Session(signals = SessionSignals::setOpenDocs (sess.signals, openNext)), rel, text)
 
     handleDidClose (sess, params) =
-        td = jsonField params "textDocument" ?: JsonNull
-        uri = jsonText (jsonField td "uri" ?: JsonNull) ?: ""
-        rel = uriToRelPath (sess.signals.workspace.root, uri)
+        rel = uriToRelPath (sess.signals.workspace.root, docUriFromParams params)
         openNext = filterList (sess.signals.openDocs.openPaths, \p => p != rel)
         DispatchResult(session = Session(signals = SessionSignals::setOpenDocs (sess.signals, openNext)), outgoing = [], shouldExit = false)
 
     handleDidSave (sess, params) =
-        td = jsonField params "textDocument" ?: JsonNull
-        uri = jsonText (jsonField td "uri" ?: JsonNull) ?: ""
-        rel = uriToRelPath (sess.signals.workspace.root, uri)
+        rel = uriToRelPath (sess.signals.workspace.root, docUriFromParams params)
+        td = jsonField params (textDocKey ()) ?: JsonNull
+        diskFallback = \() => readFile (Engine::joinPath (sess.signals.workspace.root, rel)) ?: ""
+        tdText = \() => match jsonField td "text"
+            Success (JsonString s) => s
+            Success _ => diskFallback ()
+            Error _ => diskFallback ()
         text = match jsonField params "text"
             Success (JsonString s) => s
-            _ => readFile (Engine::joinPath (sess.signals.workspace.root, rel)) ?: ""
+            Success _ => tdText ()
+            Error _ => tdText ()
         refreshFile (sess, rel, text)
 
     handleDidChange (sess, params) = match sess.signals.config.cfg.lspTrigger == "on_change"
         false => DispatchResult(session = sess, outgoing = [], shouldExit = false)
         true =>
-            td = jsonField params "textDocument" ?: JsonNull
-            uri = jsonText (jsonField td "uri" ?: JsonNull) ?: ""
-            rel = uriToRelPath (sess.signals.workspace.root, uri)
+            rel = uriToRelPath (sess.signals.workspace.root, docUriFromParams params)
             changes = match jsonField params "contentChanges"
                 Success (JsonArray items) => items
-                _ => []
-            text = foldList (changes, "", \(_, ch) => jsonText (jsonField ch "text" ?: JsonNull) ?: "")
+                Success _ => []
+                Error _ => []
+            text = foldList (changes, "", \(_, ch) => Types::jStr (ch, "text", ""))
             refreshFile (sess, rel, text)
 
     handleWatchedFiles sess = match Engine::runIndex (sess.signals.workspace.root, sess.signals.config.cfg, false)
@@ -238,11 +244,9 @@ module Lsp
         (Judge::evaluateWith (findings, store, cachedCfg, \_ => Error(message = "cache-only"))).findings
 
     handleHover (sess, idNode, params) =
-        td = jsonField params "textDocument" ?: JsonNull
-        uri = jsonText (jsonField td "uri" ?: JsonNull) ?: ""
         pos = jsonField params "position" ?: JsonNull
-        line1 = satAdd (jsonInt (jsonField pos "line" ?: JsonNull) ?: 0, 1)
-        rel = uriToRelPath (sess.signals.workspace.root, uri)
+        line1 = satAdd (Types::jInt (pos, "line", 0), 1)
+        rel = uriToRelPath (sess.signals.workspace.root, docUriFromParams params)
         findings = mapGet (sess.signals.findings.findingsByPath, rel) ?: []
         hit = filterList (findings, \f => line1 >= f.code.startLine && line1 <= f.code.endLine)
         res = match hit
@@ -256,8 +260,7 @@ module Lsp
         DispatchResult(session = sess, outgoing = [rpcResult (idNode, res)], shouldExit = false)
 
     handleCodeLens (sess, idNode, params) =
-        td = jsonField params "textDocument" ?: JsonNull
-        uri = jsonText (jsonField td "uri" ?: JsonNull) ?: ""
+        uri = docUriFromParams params
         rel = uriToRelPath (sess.signals.workspace.root, uri)
         findings = match sess.signals.config.cfg.lspCodeLens
             true => mapGet (sess.signals.findings.findingsByPath, rel) ?: []
@@ -266,8 +269,7 @@ module Lsp
         DispatchResult(session = sess, outgoing = [rpcResult (idNode, JsonArray lenses)], shouldExit = false)
 
     handleCodeAction (sess, idNode, params) =
-        td = jsonField params "textDocument" ?: JsonNull
-        uri = jsonText (jsonField td "uri" ?: JsonNull) ?: ""
+        uri = docUriFromParams params
         rel = uriToRelPath (sess.signals.workspace.root, uri)
         findings = mapGet (sess.signals.findings.findingsByPath, rel) ?: []
         picked = LspViews::pickCodeActionFindings (findings, jsonField params "range" ?: JsonNull)
@@ -275,10 +277,11 @@ module Lsp
         DispatchResult(session = sess, outgoing = [rpcResult (idNode, JsonArray actions)], shouldExit = false)
 
     handleExecuteCommand (sess, idNode, params) =
-        cmd = jsonText (jsonField params "command" ?: JsonNull) ?: ""
+        cmd = Types::jStr (params, "command", "")
         args = match jsonField params "arguments"
             Success (JsonArray items) => items
-            _ => []
+            Success _ => []
+            Error _ => []
         uri = jsonText (listGet (args, 0) ?: JsonNull) ?: ""
         sym = jsonText (listGet (args, 1) ?: JsonNull) ?: ""
         rel = uriToRelPath (sess.signals.workspace.root, uri)
@@ -300,7 +303,7 @@ module Lsp
                 [hit, ..._] => Success(value = hit)
                 [] => listGet (findings, 0)
 
-    replaceFinding (prev : Types::Finding, updated : Types::Finding) = match prev.code.id == updated.code.id
+    replaceFinding (prev, updated : Types::Finding) = match prev.code.id == updated.code.id
         true => updated
         false => prev
 

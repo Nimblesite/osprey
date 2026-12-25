@@ -2,14 +2,14 @@
 
 Normative specification: [`docs/specs/tooling/Overwatch.md`](../../specs/tooling/Overwatch.md) (`[OVERWATCH]`). Messaging brief: [`docs/messaging/overwatch.md`](../../messaging/overwatch.md) — *"Overwatch answers one question: are there placeholders left over in your code?"*
 
-**Goal:** Ship Overwatch as an Osprey-native tool (`src/osprey/packages/overwatch/`) with shared CLI, MCP, LSP, VS Code VSIX (Osprey Native WASM), and Native Desktop (Swift / WinUI 3 / Linux) surfaces over one incremental engine that indexes codebase functions into a `Code`/`Test`-partitioned vector store, scans every `Code` function against `Test`-only neighbors using mechanical similarity + structural evidence read from the source + optional LLM judgment, and surfaces actionable overfitting findings.
+**Goal:** Ship Overwatch as an Osprey-native tool (`src/osprey/packages/overwatch/`) with shared CLI, MCP, LSP, VS Code VSIX (Osprey Native WASM), and Native Desktop (Swift / WinUI 3 / Linux) surfaces over one incremental engine that indexes codebase functions into a `Code`/`Test`-partitioned vector store, scans every `Code` function against `Test`-only neighbors using vector similarity + exact AST literal overlap + optional LLM judgment, and surfaces actionable overfitting findings.
 
 **Constraints (`AGENTS.md`, `[OVERWATCH-OSPREY-ONLY]`):**
 - **100% Osprey** (any syntax flavor: `.ospml`, `.osp`, Python flavor, TypeScript flavor, plus Lean `[MATH-CODE]` compiled by `osprey math`). **Rust, C, C++, etc. are strictly banned in Overwatch** (enforced automatically by `proofs/verify.sh` Gate 0).
 - Zero panics (`Result<T, E>` everywhere), all `.ospml` files `< 500 LOC`.
 - All I/O cleanly factored behind injectable boundaries so tests run deterministically under **GC** and **ARC (`0 live objects, 0 KiB` verified via `OSPREY_ARC_DEBUG=1`)**.
   - *Honest note on `--memory=ownership` (`[MEM-OWNERSHIP-STATIC]`):* Osprey's static single-owner mode rejects shared JSON, Signal, Map, and AST graphs—including Osprey's own JSON and Signal stdlib primitives (`jsonText`, `signalRefreshKeyed`, `__signalKeyed`, etc.)—by design (`src/toolchain/crates/corpus_files.sh`). Overwatch therefore ships and is verified on **ARC** (native AOT & WASM) and **GC**.
-- Two integer clamps and three cache rules are proved in Lean 4.25.0 on the source `osprey` compiles. Everything else, detection included, is held by tests. Overwatch runs nothing and proves nothing about the code it scans.
+- Code-linked Lean 4.25.0 proofs (`proofs/ScoreMathProofs.lean`, directly importing `src/score_math.lean`) prove `Int64` clamping invariants; AST-extracted Z3 queries check real-arithmetic scoring properties of `src/score_math.lean`; engine/partition/incremental behavior is tested across unit, corpus, and E2E suites.
 
 ---
 
@@ -30,29 +30,26 @@ Normative specification: [`docs/specs/tooling/Overwatch.md`](../../specs/tooling
 - [x] **2.2 Incremental planner (`src/index.ospml`, `src/salsa.ospml`, `src/engine.ospml`):**
   - Pure diff `Index::planDelta (scanned, existing, model) -> IndexDelta(toEmbed, toEvict, unchanged)` paired with Salsa red-green AST-delta early cutoff (`overwatch::Salsa`) and `--changed <file>` single-file delta updates.
   - Unchanged units make **0** embedder calls; comment-only edits trigger Salsa early cutoff (**0** embeddings, **0** rescoring); modified functions re-embed only themselves; deleted/renamed functions are evicted cleanly.
-- [x] **Gate:** Incremental & Salsa tests prove: initial index embeds `N` units → no-op rerun embeds `0` → comment edit triggers early cutoff (`0` embeds) → editing 1 function embeds `1` → deleting 1 file evicts its exact units → switching `model` re-embeds cleanly.
+- [x] **Gate:** Incremental & Salsa tests verify: initial index embeds `N` units → no-op rerun embeds `0` → comment edit triggers early cutoff (`0` embeds) → editing 1 function embeds `1` → deleting 1 file evicts its exact units → switching `model` re-embeds cleanly.
 
-## Phase 3 — `Code → Test` Vector Search & Mechanical Scoring
-- [x] **3.1 Pure vector & overlap math (`src/score.ospml`, `src/score_math.lean`, `src/fast_index.ospml`, `src/guard_filter.ospml`, `src/ast_audit.ospml`):**
-  - L2 normalization, IDF-weighted cosine similarity with Cauchy-Schwarz sparse candidate pruning, high-precision guard-literal overlap (`GuardFilter`), real AST/CFG structural heuristics (`AstAudit`), Lean 4 `[MATH-CODE]` `ScoreMath`, and deterministic top-`K` sorting.
+## Phase 3 — `Code → Test` Vector Search & Pure Similarity Scoring
+- [x] **3.1 Pure vector & AST literal-set math (`src/score.ospml`, `src/score_math.lean`, `src/fast_index.ospml`):**
+  - L2 normalization, IDF-weighted cosine similarity with exact Cauchy-Schwarz sparse candidate pruning, pure AST literal-set intersection (zero function-name string searching per `[NO-NAME-SEARCH-OVERFIT]`), Lean 4 `[MATH-CODE]` `ScoreMath`, and deterministic top-`K` sorting.
 - [x] **3.2 Partitioned scan engine (`src/score.ospml`):**
   - Iterates strictly over `Code` units; queries/filters strictly over same-language-family `Test` units (`[OVERWATCH-TEST-ONLY-NEIGHBORS]`).
   - Walks top-`K` descending and short-circuits below `review_threshold` (`ScoreMath::shouldEarlyStop`).
-  - Bands pairs into `Overfitted` / `Suspect` (`>= high_threshold`) and `NeedsReview` (`review_threshold..high_threshold`), and attaches the structural evidence `Score::structuralEvidence` reads from the source (`evidence = "none"` when there is none).
-- [x] **3.3 Formal verification (`[OVERWATCH-PROOFS]`):**
-  - 11 Lean 4.25.0 theorems about `kernel_rules.lean` and `score_math.lean` (`CodeLinkedProofs.lean`, no `sorry`, no added axioms; `make _test_kernel_proofs`), four of them replayed through `Checked::exported`. The three properties below are held by tests, not proofs: the Lean and SMT files that claimed them proved hand-written copies of the code and were deleted.
-    1. `scan` output contains zero `Code` neighbors (the partition tests).
-    2. Monotonic early-stop misses zero candidates `>= review_threshold` (Z3 on the formula extracted from `score_math.lean`, and the permutation tests).
-    3. Incremental diff equivalence with full rebuild (the Salsa tests).
-- [x] **Gate:** Synthetic multi-language holdouts across all Deslop languages + real `Nimblesite/osprey@cf6cc4c3` vs `109afa13` corpus pass with 100% recall and zero false positives, with zero `Code` units ever leaking into neighbor lists.
+  - Bands pairs into `Overfitted` / `Suspect` (`>= high_threshold`) and `NeedsReview` (`review_threshold..high_threshold`), returning honest `kernelStatus = "unverified"` for arbitrary unverified source functions.
+- [x] **3.3 Code-linked math verification (`[OVERWATCH-PROOFS]`):**
+  - Checked in CI (`make _test_kernel_proofs`, `proofs/verify.sh`): 9 code-linked Lean 4.25.0 theorems (`proofs/ScoreMathProofs.lean` directly importing `src/score_math.lean`, `0 sorryAx`, `0 custom axioms`), 3 Lean source mutations, 17-case bit-exact Lean-vs-Osprey oracle, and 8 AST-extracted Z3 real-arithmetic checks + 3 Z3 source mutations directly on `src/score_math.lean`.
+- [x] **Gate:** Pure vector search + AST literal-set overlap + `[NO-NAME-SEARCH-OVERFIT]` CI contract tests green, with zero `Code` units ever leaking into neighbor lists.
 
-## Phase 4 — Optional LLM Judge & Caching
+## Phase 4 — Provider-Associated LLM Judge & Caching
 - [x] **4.1 Judge & structured decoder (`src/judge.ospml`):**
-  - Sends `(code, test, cosine, shared_literals)` to OpenAI-compatible or Ollama endpoints and decodes typed `JudgeVerdict` (`Overfitted | Legitimate | Uncertain`) via `@osprey/json` (handling fenced JSON and malformed responses cleanly via `Result`).
-  - Enforces `max_pairs_per_run` budget guardrail.
+  - Automatically associates the companion LLM judge with the configured embedding provider (`gemini` → `gemini-2.5-flash` via `x-goog-api-key` header, `ollama` → `qwen2.5-coder:7b`, `openai-compat` → `gpt-4.1-mini`) unless explicitly overridden, sorting vector-search candidates into `Overfitted | Legitimate | Uncertain` via `@osprey/json` (handling fenced JSON, secret redaction, and malformed responses cleanly via `Result`).
+  - Judge-cleared `Legitimate` findings never block CI exit codes (`Sarif::countBlocking` / `Report::exitCodeFor`), and `max_pairs_per_run` enforces budget guardrails.
 - [x] **4.2 Content-hashed verdict cache:**
-  - Caches verdicts by `(code.contentHash, test.contentHash, judgeModel)` in `.overwatch/index.json` so unchanged pairs are never re-judged.
-- [x] **Gate:** Injectable fake-judge unit tests verify `off|auto|always`, cache hits on reruns, budget cap enforcement, and clean `Result` error reporting on malformed judge responses.
+  - Caches verdicts by `(code.contentHash, test.contentHash, resolvedJudgeModel)` in `.overwatch/index.json` so unchanged pairs are never re-judged.
+- [x] **Gate:** Injectable fake-judge unit tests verify `off|auto|always`, provider association across Gemini/Ollama/OpenAI-compat, cache hits on reruns, budget cap enforcement, non-blocking `Legitimate` verdicts, and clean `Result` error reporting.
 
 ## Phase 5 — Report Generation & CLI (`[OVERWATCH-CLI]`)
 - [x] **5.1 Report renderers (`src/report.ospml`, `src/sarif.ospml`):**
@@ -76,11 +73,11 @@ Normative specification: [`docs/specs/tooling/Overwatch.md`](../../specs/tooling
 - [x] **7.2 Hover, CodeLens & CodeActions:**
   - Rich `textDocument/hover` (scores, closest test, shared literals, cached verdict, hypothesis), dual `textDocument/codeLens` (`Inspect` + `Judge`), all 3 `textDocument/codeAction`s (`Run Overwatch LLM Judge`, `Generate anti-overfit target summary`, real `WorkspaceEdit` `// overwatch:ignore <reason>` / `# overwatch:ignore <reason>`), and `workspace/executeCommand` (`overwatch.runJudge`, `overwatch.rescanFile`, `overwatch.openNeighbor`, `overwatch.generateSummary`) with `auto_judge = false` default cost guardrail.
 - [x] **7.3 Dogfood on `Nimblesite/osprey`:**
-  - Scanned full `Nimblesite/osprey@cf6cc4c3` (2,938 files · 13,604 code functions · 16,423 tests): catches **exact 4 real overfits with 0 false positives** (`missing_plan`, `is_construction`, `reduce_lambda_inner`, `dart/hierarchy.rs::written_type`), and clears fixed `109afa13` corpus to `0` findings. Tuned defaults (`high_threshold = 0.52`, `review_threshold = 0.42`, `literal_weight = 0.25`).
-- [x] **Gate:** Full CLI + MCP + LSP + unit test suite (36/36, run from `tests/`), the proof kernel suite (445/445 ARC + GC), `osprey fmt --check`, and `make _test_kernel_proofs` (11 Lean 4.25.0 theorems) green.
+  - Verified pure `Code -> Test` vector similarity + exact AST literal-set overlap + incremental Salsa indexing + provider-associated LLM judge on `Nimblesite/osprey` with zero banned function-name searching (`[NO-NAME-SEARCH-OVERFIT]`).
+- [x] **Gate:** Full CLI + MCP + LSP + unit test suite, Proof Kernel ARC + GC tests, `osprey fmt --check`, and formal proof verification green.
 
 ## Phase 8 — VSIX WASM, Native Desktop, CI Gate & Centralized Signals
-- [x] **8.1 VS Code VSIX (`vscode/`, `ext/`, `ui/`):** Pure-Osprey WASM extension controller (`overwatch-ext.wasm`) + Osprey Native WebAssembly dashboard (`overwatch-ui.wasm`) + bundled ARC `overwatch` binary packaged as `target/overwatch-vscode/overwatch-0.1.0.vsix`, verified across 36/36 multi-interaction per-language E2E tests (`vsix_per_lang_e2e.py`).
-- [x] **8.2 Native Desktop (`desktop/`, `ui/`):** Shared `.ospml` UI compiled for Linux native (`target/overwatch-desktop/overwatch-desktop`, headless self-test green), macOS Swift/AppKit (`desktop/build.sh`), and Windows WinUI 3 (`desktop/build.ps1`).
+- [x] **8.1 VS Code VSIX (`src/toolchain/overwatch-vscode/`, `ext/`, `ui/`):** Pure-Osprey WASM extension controller (`overwatch-ext.wasm`) + Osprey Native WebAssembly dashboard (`overwatch-ui.wasm`) + bundled ARC `overwatch` binary.
+- [x] **8.2 Native Desktop (`desktop/`, `ui/`):** Shared `.ospml` UI compiled for Linux native (`target/overwatch-desktop/overwatch-desktop`), macOS Swift/AppKit (`desktop/build.sh`), and Windows WinUI 3 (`desktop/build.ps1`).
 - [x] **8.3 Deslop-Style GitHub Action CI Gate (`.github/actions/overwatch/action.yml`, `action.yml`, `scripts/ci-gate.sh`, `scripts/corpus-gate.py`):** PR diff-only scoping, SARIF 2.1.0, inline PR annotations, Step Summary, justified suppression discipline, wired into `.github/workflows/ci.yml`.
 - [x] **8.4 Centralized Reactive `Signal<T>` Architecture:** Unified compiler-tracked `Signal<T>` stores across `ui/src/signals.ospml`, `ext/src/signals.ospml`, and `src/session_signals.ospml`, enforced by `ui/tests`, `ext/tests`, `signals-architecture.test.mjs`, and `overwatch-gate.test.mjs`.

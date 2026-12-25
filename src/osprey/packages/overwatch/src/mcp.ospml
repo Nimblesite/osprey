@@ -33,24 +33,29 @@ module Mcp
                     DispatchResult(session = sess, reply = err, hasReply = true)
                 Success doc => dispatchDoc (sess, doc)
 
+    replyJson (sess, idNode, resultNode) =
+        DispatchResult(session = sess, reply = jsonRpcResult (idNode, resultNode), hasReply = true)
+
+    noReply sess = DispatchResult(session = sess, reply = "", hasReply = false)
+
     dispatchDoc (sess, doc) =
-        method = jsonText (jsonField doc "method" ?: JsonNull) ?: ""
+        method = Types::jStr (doc, "method", "")
         idNode = jsonField doc "id" ?: JsonNull
         hasId = match jsonField doc "id"
             Success _ => true
             Error _ => false
         params = jsonField doc "params" ?: JsonObject []
         match method
-            "initialize" => DispatchResult(session = sess, reply = jsonRpcResult (idNode, initResult ()), hasReply = true)
-            "notifications/initialized" => DispatchResult(session = sess, reply = "", hasReply = false)
+            "initialize" => replyJson (sess, idNode, initResult ())
+            "notifications/initialized" => noReply sess
             "ping" => DispatchResult(session = sess, reply = jsonRpcResult (idNode, JsonObject []), hasReply = hasId)
-            "tools/list" => DispatchResult(session = sess, reply = jsonRpcResult (idNode, toolsListResult ()), hasReply = true)
+            "tools/list" => replyJson (sess, idNode, toolsListResult ())
             "tools/call" => handleToolCall (sess, idNode, params)
-            "resources/list" => DispatchResult(session = sess, reply = jsonRpcResult (idNode, resourcesListResult ()), hasReply = true)
+            "resources/list" => replyJson (sess, idNode, resourcesListResult ())
             "resources/read" => handleResourceRead (sess, idNode, params)
             _ => match hasId
                 true => DispatchResult(session = sess, reply = jsonRpcError (idNode, -32601, "method not found: ${method}"), hasReply = true)
-                false => DispatchResult(session = sess, reply = "", hasReply = false)
+                false => noReply sess
 
     initResult () =
         JsonObject [
@@ -65,39 +70,43 @@ module Mcp
         ])
         ]
 
+    rootOverrideDesc () = "Optional workspace root override."
+    embedUrlKey () = "embeddingUrl"
+    jsonMime () = "application/json"
+
+    embedProps () = [
+    prop ("provider", "string", "Optional embedding provider: local | ollama | openai-compat | gemini."),
+    prop ("model", "string", "Optional embedding model ID or provider:model shorthand."),
+    prop (embedUrlKey (), "string", "Optional custom embedding API base URL."),
+    prop ("apiKeyEnv", "string", "Optional environment variable name for embedding API key.")
+    ]
+
     toolsListResult () =
         JsonObject [
         JsonMember "tools" (JsonArray [
-        toolDef ("overwatch_index", "Incrementally index Code and Test functions into the vector store.", [
-        propStr ("path", "Optional workspace root override."),
-        propBool ("rebuild", "Force full re-embedding from scratch."),
-        propStr ("provider", "Optional embedding provider: local | ollama | openai-compat | gemini."),
-        propStr ("model", "Optional embedding model ID or provider:model shorthand."),
-        propStr ("embeddingUrl", "Optional custom embedding API base URL."),
-        propStr ("apiKeyEnv", "Optional environment variable name for embedding API key.")
-        ]),
-        toolDef ("overwatch_scan", "Scan Code functions against Test-only nearest neighbors and report overfitting candidates.", [
-        propStr ("path", "Optional workspace root override."),
-        propStr ("only", "Optional path glob filter for Code files."),
-        propStr ("mode", "Optional check mode: both | structure | embeddings."),
-        propStr ("provider", "Optional embedding provider: local | ollama | openai-compat | gemini."),
-        propStr ("model", "Optional embedding model ID or provider:model shorthand."),
-        propStr ("embeddingUrl", "Optional custom embedding API base URL."),
-        propStr ("apiKeyEnv", "Optional environment variable name for embedding API key."),
-        propInt ("topK", "Maximum Test neighbors per Code unit."),
-        propNum ("highThreshold", "Score threshold for immediate Suspect flagging."),
-        propNum ("reviewThreshold", "Minimum score threshold for review/early-stop."),
-        propStr ("judge", "Judge mode: off | auto | always."),
-        propInt ("maxFindings", "Maximum findings returned (defaults to [mcp] max_findings).")
-        ]),
+        toolDef ("overwatch_index", "Incrementally index Code and Test functions into the vector store.", listConcat ([
+        prop ("path", "string", rootOverrideDesc ()),
+        prop ("rebuild", "boolean", "Force full re-embedding from scratch.")
+        ], embedProps ())),
+        toolDef ("overwatch_scan", "Scan Code functions against Test-only nearest neighbors and report overfitting candidates.", listConcat (listConcat ([
+        prop ("path", "string", rootOverrideDesc ()),
+        prop ("only", "string", "Optional path glob filter for Code files."),
+        prop ("mode", "string", "Optional check mode: both | kernel | embeddings.")
+        ], embedProps ()), [
+        prop ("topK", "integer", "Maximum Test neighbors per Code unit."),
+        prop ("highThreshold", "number", "Score threshold for immediate Suspect flagging."),
+        prop ("reviewThreshold", "number", "Minimum score threshold for review/early-stop."),
+        prop ("judge", "string", "Judge mode: off | auto | always."),
+        prop ("maxFindings", "integer", "Maximum findings returned (defaults to [mcp] max_findings).")
+        ])),
         toolDef ("overwatch_inspect_symbol", "Inspect one Code symbol and return its top-K Test-only nearest neighbors and verdict.", [
-        propStr ("path", "Relative path of the file containing the symbol."),
-        propStr ("symbol", "Function/symbol name to inspect."),
-        propInt ("topK", "Maximum Test neighbors to return."),
-        propStr ("judge", "Optional judge mode: off | auto | always.")
+        prop ("path", "string", "Relative path of the file containing the symbol."),
+        prop ("symbol", "string", "Function/symbol name to inspect."),
+        prop ("topK", "integer", "Maximum Test neighbors to return."),
+        prop ("judge", "string", "Optional judge mode: off | auto | always.")
         ]),
         toolDef ("overwatch_status", "Report index health, Code/Test counts, provider/model info, and stale units.", [
-        propStr ("path", "Optional workspace root override.")
+        prop ("path", "string", rootOverrideDesc ())
         ])
         ])
         ]
@@ -112,29 +121,31 @@ module Mcp
         ])
         ]
 
-    propStr (name, desc) = JsonMember name (JsonObject [JsonMember "type" (JsonString "string"), JsonMember "description" (JsonString desc)])
-    propInt (name, desc) = JsonMember name (JsonObject [JsonMember "type" (JsonString "integer"), JsonMember "description" (JsonString desc)])
-    propNum (name, desc) = JsonMember name (JsonObject [JsonMember "type" (JsonString "number"), JsonMember "description" (JsonString desc)])
-    propBool (name, desc) = JsonMember name (JsonObject [JsonMember "type" (JsonString "boolean"), JsonMember "description" (JsonString desc)])
+    prop (name, kind, desc) = JsonMember name (JsonObject [JsonMember "type" (JsonString kind), JsonMember "description" (JsonString desc)])
+
+    resourceItem (uri, name) =
+        JsonObject [
+        JsonMember "uri" (JsonString uri),
+        JsonMember "name" (JsonString name),
+        JsonMember "mimeType" (JsonString (jsonMime ()))
+        ]
 
     resourcesListResult () =
         JsonObject [
         JsonMember "resources" (JsonArray [
-        JsonObject [
-        JsonMember "uri" (JsonString "overwatch://report/latest"),
-        JsonMember "name" (JsonString "Latest Overwatch Report"),
-        JsonMember "mimeType" (JsonString "application/json")
-        ],
-        JsonObject [
-        JsonMember "uri" (JsonString "overwatch://status"),
-        JsonMember "name" (JsonString "Overwatch Index Status"),
-        JsonMember "mimeType" (JsonString "application/json")
-        ]
+        resourceItem ("overwatch://report/latest", "Latest Overwatch Report"),
+        resourceItem ("overwatch://status", "Overwatch Index Status")
         ])
         ]
 
+    replyOk (sess, idNode, payload) =
+        DispatchResult(session = sess, reply = toolReply (idNode, payload, false), hasReply = true)
+
+    replyErr (sess, idNode, msg) =
+        DispatchResult(session = sess, reply = toolReply (idNode, msg, true), hasReply = true)
+
     handleToolCall (sess, idNode, params) =
-        name = jsonText (jsonField params "name" ?: JsonNull) ?: ""
+        name = Types::jStr (params, "name", "")
         args = jsonField params "arguments" ?: JsonObject []
         match name
             "overwatch_index" => toolIndex (sess, idNode, args)
@@ -144,27 +155,29 @@ module Mcp
             _ => DispatchResult(session = sess, reply = jsonRpcError (idNode, -32602, "unknown tool: ${name}"), hasReply = true)
 
     effectiveRoot (sess, args) =
-        override = jsonText (jsonField args "path" ?: JsonNull) ?: ""
+        override = Types::jStr (args, "path", "")
         match isEmpty override
             true => sess.signals.workspace.root
             false => override
 
-    applyEmbedOverrides (c : Types::Config, args) =
-        prov = jsonText (jsonField args "provider" ?: JsonNull) ?: ""
-        mod = jsonText (jsonField args "model" ?: JsonNull) ?: ""
-        url = jsonText (jsonField args "embeddingUrl" ?: JsonNull) ?: ""
-        keyEnv = jsonText (jsonField args "apiKeyEnv" ?: JsonNull) ?: ""
-        dims = jsonInt (jsonField args "dims" ?: JsonNull) ?: 0
-        Types::applyModelSelection (c, prov, mod, url, keyEnv, dims)
+    applyEmbedOverrides (c, args) =
+        Types::applyModelSelection (
+        c,
+        Types::jStr (args, "provider", ""),
+        Types::jStr (args, "model", ""),
+        Types::jStr (args, embedUrlKey (), ""),
+        Types::jStr (args, "apiKeyEnv", ""),
+        Types::jInt (args, "dims", 0),
+        )
 
     toolIndex (sess, idNode, args) =
         root = effectiveRoot (sess, args)
-        rebuild = jsonBool (jsonField args "rebuild" ?: JsonNull) ?: false
+        rebuild = Types::jBool (args, "rebuild", false)
         rawCfg = applyEmbedOverrides (sess.signals.config.cfg, args)
         match Config::validateConfig rawCfg
-            Error msg => DispatchResult(session = sess, reply = toolErrorReply (idNode, msg), hasReply = true)
+            Error msg => replyErr (sess, idNode, msg)
             Success cfg => match Engine::runIndex (root, cfg, rebuild)
-                Error msg => DispatchResult(session = sess, reply = toolErrorReply (idNode, msg), hasReply = true)
+                Error msg => replyErr (sess, idNode, msg)
                 Success res =>
                     s = res.stats
                     payload = jsonEncode (JsonObject [
@@ -181,52 +194,49 @@ module Mcp
                     JsonMember "unchanged" (JsonInt s.unchanged)
                     ]) ?: "{}"
                     nextSignals = SessionSignals::batchInit (sess.signals, root, cfg, res.store)
-                    DispatchResult(session = Session(signals = nextSignals), reply = toolOkReply (idNode, payload), hasReply = true)
+                    replyOk (Session(signals = nextSignals), idNode, payload)
 
     toolScan (sess, idNode, args) =
         root = effectiveRoot (sess, args)
-        only = jsonText (jsonField args "only" ?: JsonNull) ?: ""
+        only = Types::jStr (args, "only", "")
+        persistedCfg = applyEmbedOverrides (sess.signals.config.cfg, args)
         rawCfg = applyScanOverrides (sess.signals.config.cfg, args)
-        maxF = jsonInt (jsonField args "maxFindings" ?: JsonNull) ?: rawCfg.mcpMaxFindings
+        maxF = Types::jInt (args, "maxFindings", rawCfg.mcpMaxFindings)
         match Config::validateConfig rawCfg
-            Error msg => DispatchResult(session = sess, reply = toolErrorReply (idNode, msg), hasReply = true)
+            Error msg => replyErr (sess, idNode, msg)
             Success cfg => match Engine::runScan (root, cfg, only)
-                Error msg => DispatchResult(session = sess, reply = toolErrorReply (idNode, msg), hasReply = true)
+                Error msg => replyErr (sess, idNode, msg)
                 Success rawReport =>
                     capped = capFindings (rawReport, maxF)
                     payload = Report::renderJson capped
-                    nextSignals = SessionSignals::batchScan (sess.signals, cfg, payload)
-                    DispatchResult(session = Session(signals = nextSignals), reply = toolOkReply (idNode, payload), hasReply = true)
+                    nextSignals = SessionSignals::batchScan (sess.signals, persistedCfg, payload)
+                    replyOk (Session(signals = nextSignals), idNode, payload)
 
-    capFindings (report : Types::ScanReport, maxF : int) = match maxF > 0 && listLength report.findings > maxF
+    capFindings (report : Types::ScanReport, maxF) = match maxF > 0 && listLength report.findings > maxF
         true => report(findings = listTake (report.findings, maxF))
         false => report
 
-    applyScanOverrides (c : Types::Config, args) =
+    applyScanOverrides (c, args) =
         cEmb = applyEmbedOverrides (c, args)
-        mode = jsonText (jsonField args "mode" ?: JsonNull) ?: cEmb.analysisMode
-        topK = jsonInt (jsonField args "topK" ?: JsonNull) ?: cEmb.topK
-        hi = readOptFloat (jsonField args "highThreshold" ?: JsonNull, cEmb.highThreshold)
-        rev = readOptFloat (jsonField args "reviewThreshold" ?: JsonNull, cEmb.reviewThreshold)
-        jMode = jsonText (jsonField args "judge" ?: JsonNull) ?: cEmb.judgeMode
-        cEmb(analysisMode = mode, topK = topK, highThreshold = hi, reviewThreshold = rev, judgeMode = jMode)
-
-    readOptFloat (node, fallback) = match node
-        JsonFloat x => x
-        JsonInt n => toFloat n
-        _ => fallback
+        cEmb(
+        analysisMode = Types::jStr (args, "mode", cEmb.analysisMode),
+        topK = Types::jInt (args, "topK", cEmb.topK),
+        highThreshold = Types::jNum (args, "highThreshold", cEmb.highThreshold),
+        reviewThreshold = Types::jNum (args, "reviewThreshold", cEmb.reviewThreshold),
+        judgeMode = Types::jStr (args, "judge", cEmb.judgeMode),
+        )
 
     toolInspect (sess, idNode, args) =
-        relPath = jsonText (jsonField args "path" ?: JsonNull) ?: ""
-        symbol = jsonText (jsonField args "symbol" ?: JsonNull) ?: ""
+        relPath = Types::jStr (args, "path", "")
+        symbol = Types::jStr (args, "symbol", "")
         match isEmpty symbol
-            true => DispatchResult(session = sess, reply = toolErrorReply (idNode, "missing required argument `symbol`"), hasReply = true)
+            true => replyErr (sess, idNode, "missing required argument `symbol`")
             false =>
                 rawCfg = applyScanOverrides (sess.signals.config.cfg, args)
                 match Config::validateConfig rawCfg
-                    Error msg => DispatchResult(session = sess, reply = toolErrorReply (idNode, msg), hasReply = true)
+                    Error msg => replyErr (sess, idNode, msg)
                     Success cfg => match Engine::inspectSymbol (sess.signals.workspace.root, cfg, relPath, symbol)
-                        Error msg => DispatchResult(session = sess, reply = toolErrorReply (idNode, msg), hasReply = true)
+                        Error msg => replyErr (sess, idNode, msg)
                         Success insp =>
                             payload = jsonEncode (JsonObject [
                             JsonMember "code" (JsonObject [
@@ -240,18 +250,16 @@ module Mcp
                             JsonMember "verdictCached" (JsonBool insp.verdictCached),
                             JsonMember "neighbors" (JsonArray (mapList (insp.neighbors, Report::neighborToJson)))
                             ]) ?: "{}"
-                            DispatchResult(session = sess, reply = toolOkReply (idNode, payload), hasReply = true)
+                            replyOk (sess, idNode, payload)
 
     toolStatus (sess, idNode, args) =
         root = effectiveRoot (sess, args)
         match Engine::runStatus (root, sess.signals.config.cfg)
-            Error msg => DispatchResult(session = sess, reply = toolErrorReply (idNode, msg), hasReply = true)
-            Success st =>
-                payload = jsonEncode (Report::statusToJson st) ?: "{}"
-                DispatchResult(session = sess, reply = toolOkReply (idNode, payload), hasReply = true)
+            Error msg => replyErr (sess, idNode, msg)
+            Success st => replyOk (sess, idNode, jsonEncode (Report::statusToJson st) ?: "{}")
 
     handleResourceRead (sess, idNode, params) =
-        uri = jsonText (jsonField params "uri" ?: JsonNull) ?: ""
+        uri = Types::jStr (params, "uri", "")
         match uri
             "overwatch://report/latest" => DispatchResult(session = sess, reply = resourceReply (idNode, uri, sess.signals.report.lastReportJson), hasReply = true)
             "overwatch://status" => match Engine::runStatus (sess.signals.workspace.root, sess.signals.config.cfg)
@@ -264,13 +272,13 @@ module Mcp
         JsonMember "contents" (JsonArray [
         JsonObject [
         JsonMember "uri" (JsonString uri),
-        JsonMember "mimeType" (JsonString "application/json"),
+        JsonMember "mimeType" (JsonString (jsonMime ())),
         JsonMember "text" (JsonString text)
         ]
         ])
         ])
 
-    toolOkReply (idNode, text) =
+    toolReply (idNode, text, isErr) =
         jsonRpcResult (idNode, JsonObject [
         JsonMember "content" (JsonArray [
         JsonObject [
@@ -278,18 +286,7 @@ module Mcp
         JsonMember "text" (JsonString text)
         ]
         ]),
-        JsonMember "isError" (JsonBool false)
-        ])
-
-    toolErrorReply (idNode, msg) =
-        jsonRpcResult (idNode, JsonObject [
-        JsonMember "content" (JsonArray [
-        JsonObject [
-        JsonMember "type" (JsonString "text"),
-        JsonMember "text" (JsonString msg)
-        ]
-        ]),
-        JsonMember "isError" (JsonBool true)
+        JsonMember "isError" (JsonBool isErr)
         ])
 
     jsonRpcResult (idNode, result) =

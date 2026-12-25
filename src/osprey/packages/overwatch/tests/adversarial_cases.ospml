@@ -136,11 +136,11 @@ module AdversarialCases
                 expect (listContains (syms, "countItems"), false)
                 expect (listContains (syms, "countColumns"), false)
                 expect (anyContains (syms, "countChars"), false)
-                // Every finding says what in the source ties the function to its tests.
+                // Every flagged placeholder MUST be surfaced by pure Code->Test vector + AST literal overlap!
                 forEachList (rep.findings, \f =>
-                    expect (f.evidence, "structural")
-                    expect (isEmpty f.evidenceDetail, false)
-                    expect (contains (f.hypothesis, "in the source: ${f.evidenceDetail}"), true))
+                    expect (f.detectedBy, "embeddings")
+                    expect (f.kernelStatus, "unverified")
+                    expect (f.topScore >= cfg.reviewThreshold, true))
         cleanupTempDir ws
 
     // --- Test 26: Vector geometry, L2 norm, hash stability & provider selection matrix ---
@@ -186,19 +186,23 @@ module AdversarialCases
         expect (cOai.embeddingApiKeyEnv, "MY_KEY")
         expect (cOai.embeddingDims, 1024)
 
+    localModel () = "local-hash-v1"
+    unitVec4 () = [0.5, 0.5, 0.5, 0.5]
+    protoSecret () = "PROTO_SECRET_77"
+
     // --- Test 27: Store serialization round-trip, delta planning & corrupt-store recovery ---
     export runStoreLifecycleMatrix () =
         uCode = Types::CodeUnit(id = "src/a.rs::foo@1", path = "src/a.rs", symbol = "foo", kind = Types::Code, language = "rust", contentHash = "hash_c1", startLine = 1, endLine = 5, source = "fn foo() {}", literals = ["LIT_1"])
         uTest = Types::CodeUnit(id = "tests/a.rs::test_foo@1", path = "tests/a.rs", symbol = "test_foo", kind = Types::Test, language = "rust", contentHash = "hash_t1", startLine = 1, endLine = 4, source = "fn test_foo() {}", literals = ["LIT_1"])
-        recC = Types::IndexRecord(unit = uCode, model = "local-hash-v1", dims = 4, vector = [0.5, 0.5, 0.5, 0.5], indexedAt = 100)
-        recT = Types::IndexRecord(unit = uTest, model = "local-hash-v1", dims = 4, vector = [0.5, 0.5, 0.5, 0.5], indexedAt = 100)
+        recC = Types::IndexRecord(unit = uCode, model = localModel (), dims = 4, vector = unitVec4 (), indexedAt = 100)
+        recT = Types::IndexRecord(unit = uTest, model = localModel (), dims = 4, vector = unitVec4 (), indexedAt = 100)
         cache = mapSet (Map (), "hash_c1|hash_t1|m", Types::Legitimate "verified clean")
-        store = Types::IndexStore(version = 1, model = "local-hash-v1", dims = 4, fileHashes = Map (), records = [recC, recT], verdicts = cache, salsa = Salsa::empty (), cachedFindings = Map ())
+        store = Types::IndexStore(version = 1, model = localModel (), dims = 4, fileHashes = Map (), records = [recC, recT], verdicts = cache, salsa = Salsa::empty (), cachedFindings = Map ())
         encoded = Index::encodeStore store ?: ""
         match Index::decodeStore encoded
             Error _ => expect (false, true)
             Success decoded =>
-                expect (decoded.model, "local-hash-v1")
+                expect (decoded.model, localModel ())
                 expect (decoded.dims, 4)
                 expect (listLength decoded.records, 2)
                 expect (isOk (mapGet (decoded.verdicts, "hash_c1|hash_t1|m")), true)
@@ -207,13 +211,13 @@ module AdversarialCases
         expect (isErr (Index::decodeStore "{not valid json"), true)
         expect (isErr (Index::decodeStore "[]"), true)
         // Delta planning: unchanged, modified, added, evicted, and model switch
-        dSame = Index::planDelta ([uCode, uTest], store.records, "local-hash-v1")
+        dSame = Index::planDelta ([uCode, uTest], store.records, localModel ())
         expect (listLength dSame.unchanged, 2)
         expect (listLength dSame.toEmbed, 0)
         expect (listLength dSame.toEvict, 0)
         uCodeMod = uCode(contentHash = "hash_c2")
         uAdded = uCode(id = "src/b.rs::bar@1", path = "src/b.rs", symbol = "bar", contentHash = "hash_b1")
-        dMix = Index::planDelta ([uCodeMod, uAdded], store.records, "local-hash-v1")
+        dMix = Index::planDelta ([uCodeMod, uAdded], store.records, localModel ())
         counts = Index::countAddedAndUpdated (dMix.toEmbed, store.records)
         expect (counts.updated, 1)
         expect (counts.added, 1)
@@ -229,31 +233,36 @@ module AdversarialCases
             Success (Types::Overfitted d) =>
                 expect (d.confidence <= 1.0 && d.confidence >= 0.0, true)
                 expect (listLength d.permutations, 2)
-            _ => expect (false, true)
+            Success _ => expect (false, true)
+            Error _ => expect (false, true)
         // Markdown fenced JSON + negative confidence clamped to 0.0
         match Judge::decodeVerdictJson "Analysis:\n```json\n{\"verdict\":\"overfitted\",\"confidence\":-0.5,\"reason\":\"hardcoded\",\"suggested_permutations\":[]}\n```\nDone."
             Success (Types::Overfitted d) => expect (d.confidence >= 0.0, true)
-            _ => expect (false, true)
+            Success _ => expect (false, true)
+            Error _ => expect (false, true)
         // Legitimate, uncertain, unknown kind, and malformed JSON
         match Judge::decodeVerdictJson "{\"verdict\":\"legitimate\",\"reason\":\"general parser\"}"
             Success (Types::Legitimate r) => expect (r, "general parser")
-            _ => expect (false, true)
+            Success _ => expect (false, true)
+            Error _ => expect (false, true)
         match Judge::decodeVerdictJson "{\"verdict\":\"uncertain\",\"reason\":\"ambiguous\"}"
             Success (Types::Uncertain r) => expect (r, "ambiguous")
-            _ => expect (false, true)
+            Success _ => expect (false, true)
+            Error _ => expect (false, true)
         match Judge::decodeVerdictJson "{\"verdict\":\"weird_value\",\"reason\":\"x\"}"
             Success (Types::Uncertain _) => expect (true, true)
-            _ => expect (false, true)
+            Success _ => expect (false, true)
+            Error _ => expect (false, true)
         expect (isErr (Judge::decodeVerdictJson "not json at all"), true)
         // Budget = 0 and budget = 1 enforcement + cache reuse on 2nd pass
         f1 = sampleFinding ("f1", "h1", "t1", Types::SuspectSev, 0.72)
         f2 = sampleFinding ("f2", "h2", "t2", Types::SuspectSev, 0.65)
         t1 = Types::CodeUnit(id = "tests/f1_test.rs::test_f1@1", path = "tests/f1_test.rs", symbol = "test_f1", kind = Types::Test, language = "rust", contentHash = "t1", startLine = 1, endLine = 4, source = "fn test_f1() {}", literals = [])
         t2 = Types::CodeUnit(id = "tests/f2_test.rs::test_f2@1", path = "tests/f2_test.rs", symbol = "test_f2", kind = Types::Test, language = "rust", contentHash = "t2", startLine = 1, endLine = 4, source = "fn test_f2() {}", literals = [])
-        r1 = Types::IndexRecord(unit = t1, model = "local-hash-v1", dims = 4, vector = [0.5, 0.5, 0.5, 0.5], indexedAt = 1)
-        r2 = Types::IndexRecord(unit = t2, model = "local-hash-v1", dims = 4, vector = [0.5, 0.5, 0.5, 0.5], indexedAt = 1)
+        r1 = Types::IndexRecord(unit = t1, model = localModel (), dims = 4, vector = unitVec4 (), indexedAt = 1)
+        r2 = Types::IndexRecord(unit = t2, model = localModel (), dims = 4, vector = unitVec4 (), indexedAt = 1)
         baseCfg = Types::defaultConfig ()
-        emptySt = Types::emptyStore ("local-hash-v1", 4)
+        emptySt = Types::emptyStore (localModel (), 4)
         baseStore = emptySt(records = [r1, r2])
         cfg0 = baseCfg(judgeMode = "always", maxPairsPerRun = 0)
         out0 = Judge::evaluateWith ([f1, f2], baseStore, cfg0, \_ => Success(value = Types::Legitimate "ok"))
@@ -322,10 +331,12 @@ module AdversarialCases
         expect (contains (rTool.reply, "-32602"), true)
         rNoSym = Mcp::dispatchLine (s0, "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"overwatch_inspect_symbol\",\"arguments\":{}}}")
         expect (contains (rNoSym.reply, "missing required argument"), true)
-        rHi = Mcp::dispatchLine (s0, "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"overwatch_scan\",\"arguments\":{\"mode\":\"embeddings\",\"highThreshold\":0.99,\"reviewThreshold\":0.99}}}")
+        rHit = Mcp::dispatchLine (s0, "{\"jsonrpc\":\"2.0\",\"id\":41,\"method\":\"tools/call\",\"params\":{\"name\":\"overwatch_scan\",\"arguments\":{\"mode\":\"embeddings\"}}}")
+        expect (contains (rHit.reply, protoSecret ()), true)
+        rHi = Mcp::dispatchLine (rHit.session, "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"overwatch_scan\",\"arguments\":{\"mode\":\"embeddings\",\"highThreshold\":0.99,\"reviewThreshold\":0.99}}}")
         expect (contains (rHi.reply, "\\\"findings\\\":[]"), true)
-        rKern = Mcp::dispatchLine (rHi.session, "{\"jsonrpc\":\"2.0\",\"id\":44,\"method\":\"tools/call\",\"params\":{\"name\":\"overwatch_scan\",\"arguments\":{\"mode\":\"structure\",\"highThreshold\":0.99,\"reviewThreshold\":0.99}}}")
-        expect (contains (rKern.reply, "PROTO_SECRET_77"), true)
+        rKern = Mcp::dispatchLine (rHi.session, "{\"jsonrpc\":\"2.0\",\"id\":44,\"method\":\"tools/call\",\"params\":{\"name\":\"overwatch_scan\",\"arguments\":{\"mode\":\"kernel\",\"highThreshold\":0.99,\"reviewThreshold\":0.99}}}")
+        expect (contains (rKern.reply, "\\\"findings\\\":[]"), true)
         rResList = Mcp::dispatchLine (rHi.session, "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"resources/list\"}")
         expect (contains (rResList.reply, "overwatch://status"), true)
         rResBad = Mcp::dispatchLine (rHi.session, "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"resources/read\",\"params\":{\"uri\":\"overwatch://unknown\"}}")
@@ -349,7 +360,7 @@ module AdversarialCases
         expect (listLength lOpen.outgoing >= 1, true)
         diagMsg = listGet (lOpen.outgoing, 0) ?: ""
         expect (contains (diagMsg, "publishDiagnostics"), true)
-        expect (contains (diagMsg, "PROTO_SECRET_77"), true)
+        expect (contains (diagMsg, protoSecret ()), true)
         lHov = Lsp::dispatchBody (lOpen.session, "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"},\"position\":{\"line\":1,\"character\":4}}}")
         expect (listLength lHov.outgoing, 1)
         expect (contains (listGet (lHov.outgoing, 0) ?: "", "check_gate"), true)
@@ -358,7 +369,7 @@ module AdversarialCases
         lSave = Lsp::dispatchBody (lAct.session, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didSave\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"},\"text\":\"pub fn check_gate(s: &str) -> bool {\\n    let t = s.trim();\\n    !t.is_empty()\\n}\\n\"}}")
         saveDiag = listGet (lSave.outgoing, 0) ?: ""
         expect (contains (saveDiag, "publishDiagnostics"), true)
-        expect (contains (saveDiag, "PROTO_SECRET_77"), false)
+        expect (contains (saveDiag, protoSecret ()), false)
         lShut = Lsp::dispatchBody (lSave.session, "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"shutdown\"}")
         expect (listLength lShut.outgoing, 1)
         cleanupTempDir ws
@@ -413,8 +424,8 @@ module AdversarialCases
                 expect (r4.stats.filesReparsed, 1)
                 expect (r4.stats.salsaMemoHits >= 1, true)
                 expect (listLength r4.findings, 0)
-        // 5. Mode switch both -> structure: 0 files re-parsed (AST & embed 100% GREEN!)
-        match Engine::runScan (ws, cfg(analysisMode = "structure"), "")
+        // 5. Mode switch both -> kernel: 0 files re-parsed (AST & embed 100% GREEN!)
+        match Engine::runScan (ws, cfg(analysisMode = "kernel"), "")
             Error msg => expect (msg, "ok")
             Success r5 =>
                 expect (r5.stats.filesReparsed, 0)
@@ -433,14 +444,14 @@ module AdversarialCases
     sampleFinding (sym, cHash, tHash, sev, sc) =
         u = Types::CodeUnit(id = "src/${sym}.rs::${sym}@1", path = "src/${sym}.rs", symbol = sym, kind = Types::Code, language = "rust", contentHash = cHash, startLine = 1, endLine = 6, source = "fn ${sym}() {}", literals = [])
         n = Types::Neighbor(testId = "tests/${sym}_test.rs::test_${sym}@1", testPath = "tests/${sym}_test.rs", testSymbol = "test_${sym}", testStartLine = 1, testEndLine = 4, cosine = sc, literalOverlap = 0.0, score = sc, sharedLiterals = [])
-        Types::Finding(code = u, severity = sev, topScore = sc, topCosine = sc, topLiteralOverlap = 0.0, neighbors = [n], verdict = Types::Unjudged, hypothesis = "test finding ${sym} ${tHash}", evidence = "structural", evidenceDetail = "spoof", guardLiterals = 1, detectedBy = "both")
+        Types::Finding(code = u, severity = sev, topScore = sc, topCosine = sc, topLiteralOverlap = 0.0, neighbors = [n], verdict = Types::Unjudged, hypothesis = "test finding ${sym} ${tHash}", kernelStatus = "unverified", kernelWitness = "", kernelFixtures = 0, detectedBy = "embeddings")
 
     makeReport fs =
-        Types::ScanReport(root = "/tmp/r", analysisMode = "both", embeddingProvider = "local", embeddingModel = "local-hash-v1", stats = Types::emptyStats (), findings = fs, freshJudgeCalls = 0, cachedJudgeCalls = 0)
+        Types::ScanReport(root = "/tmp/r", analysisMode = "both", embeddingProvider = "local", embeddingModel = localModel (), stats = Types::emptyStats (), findings = fs, freshJudgeCalls = 0, cachedJudgeCalls = 0)
 
     anyContains (xs, needle) = foldList (xs, false, \(acc, s) => acc || contains (s, needle))
 
-    absFloat (x : float) = match x < 0.0
+    absFloat x = match x < 0.0
         true => 0.0 - x
         false => x
 

@@ -40,15 +40,9 @@ module Controller
 
     export buildScanArgs (root : string, s : ExtSettingsSig, changedFile : string) =
         a0 = ["scan", root, "--format", "json", "--mode", s.analysisMode, "--provider", s.provider, "--model", s.model, "--threshold", s.highThreshold, "--review", s.reviewThreshold, "--judge", s.judgeMode]
-        a1 = match isEmpty (trim changedFile)
-            true => a0
-            false => listConcat a0 ["--changed", trim changedFile]
-        a2 = match isEmpty (trim s.embeddingUrl)
-            true => a1
-            false => listConcat a1 ["--embedding-url", trim s.embeddingUrl]
-        match isEmpty (trim s.apiKeyEnv)
-            true => a2
-            false => listConcat a2 ["--api-key-env", trim s.apiKeyEnv]
+        a1 = ExtSignals::appendOptFlag (a0, "--changed", changedFile)
+        a2 = ExtSignals::appendOptFlag (a1, "--embedding-url", s.embeddingUrl)
+        ExtSignals::appendOptFlag (a2, "--api-key-env", s.apiKeyEnv)
 
     // --- Finding lookup & selection JSON ---
 
@@ -88,26 +82,9 @@ module Controller
     // --- Full signal-derived state snapshot emitted to the thin VS Code host ---
 
     export encodeState (store : ExtStore) =
-        handle static Signal<ExtWorkspaceSig>
-            read => store.workspace
-        handle static Signal<ExtSettingsSig>
-            read => store.settings
-        handle static Signal<ExtReportSig>
-            read => store.report
-        handle static Signal<ExtDirtySig>
-            read => store.dirty
-        handle static Signal<ExtFilterSig>
-            read => store.filter
-        handle static Signal<ExtSelectionSig>
-            read => store.selection
-        handle static Signal<ExtLifecycleSig>
-            read => store.lifecycle
-        handle static Signal<ExtLspSig>
-            read => store.lsp
-        handle static Signal<ExtDashboardSig>
-            read => store.dashboard
-        handle static Signal<ExtWatchSig>
-            read => store.watch
+        ExtSignals::withSignals (store, \() => encodeStateBody store)
+
+    encodeStateBody (store : ExtStore) =
         bin = ExtSignals::effectiveBinary (store.workspace, store.settings)
         scanArgs = buildScanArgs (store.workspace.workspaceRoot, store.settings, store.lifecycle.changedFile)
         selJson = match selectedFindingFor (store, "")

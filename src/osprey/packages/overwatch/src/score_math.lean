@@ -1,9 +1,10 @@
 /-!
-  Overwatch's scoring and UI-bounds arithmetic ([OVERWATCH-MATH], [MATH-CODE]).
-  `osprey` compiles this file into the `ScoreMath` module the scorer calls. Lean 4.25.0
-  proves the two integer clamps in `examples/proof/kernel_proofs/CodeLinkedProofs.lean`;
-  `proofs/verify_code_linked.py` has Z3 check four properties of the real-valued
-  formulas as extracted from this file. The other definitions carry tests, not proofs.
+  Overwatch scoring & UI-bounds mathematics ([OVERWATCH-MATH], [MATH-CODE]).
+  Compiled directly into Osprey code (`overwatch::ScoreMath`) by `osprey-math`.
+  The `Int64` clamping functions are proved in `proofs/ScoreMathProofs.lean`
+  (Lean 4.25.0, directly importing this file); the `Float` functions are checked
+  by AST-extracted real-arithmetic Z3 queries and bit-exact Lean-vs-Osprey
+  differential tests in `proofs/verify_code_linked.py`.
 -/
 
 namespace overwatch.ScoreMath
@@ -19,21 +20,13 @@ def combinedScore (sim litOverlap alpha : Float) : Float :=
   let l := clamp01 litOverlap
   clamp01 ((1.0 - a) * c + a * l)
 
-/-- Combine loose-literal overlap with universal surface/asymmetric overfitting smells. -/
-def smellSignal (litOverlap : Float) (hasSurface hasAsym : Bool) : Float :=
-  let s1 := if hasSurface then 0.8 else 0.0
-  let s2 := if hasAsym then 0.78 else 0.0
-  let bestSmell := max s1 s2
-  clamp01 (max (clamp01 litOverlap) bestSmell)
-
-/-- Unified composite pair score for local hash embeddings vs neural embeddings. -/
-def pairScore (isLocal : Bool) (sim litOverlap alpha : Float) (hasSurface hasAsym : Bool) : Float :=
+/-- Monotone composite pair score combining dense vector cosine similarity with
+    exact AST literal-set overlap: never penalizes high cosine similarity and
+    monotonically boosts pairs sharing concrete test literals. -/
+def pairScore (sim litOverlap alpha : Float) : Float :=
   let c := clamp01 sim
-  let smell := smellSignal litOverlap hasSurface hasAsym
-  if isLocal then
-    if smell > 0.0 then clamp01 (0.45 * c + 0.55 * smell) else clamp01 (c * 0.65)
-  else
-    if smell > 0.0 then combinedScore c smell alpha else c
+  let l := clamp01 litOverlap
+  combinedScore c (max c l) alpha
 
 /-- Total severity band: `2` = Suspect, `1` = NeedsReview, `0` = Clean.
     Thresholds are normalized via `max highThresh reviewThresh` so severity is always monotone. -/

@@ -68,9 +68,9 @@ module Report
         JsonObject [
         JsonMember "severity" (JsonString (Types::severityLabel f.severity)),
         JsonMember "detectedBy" (JsonString f.detectedBy),
-        JsonMember "evidence" (JsonString f.evidence),
-        JsonMember "evidenceDetail" (JsonString f.evidenceDetail),
-        JsonMember "guardLiterals" (JsonInt f.guardLiterals),
+        JsonMember "kernelStatus" (JsonString f.kernelStatus),
+        JsonMember "kernelWitness" (JsonString f.kernelWitness),
+        JsonMember "kernelFixtures" (JsonInt f.kernelFixtures),
         JsonMember "code" (JsonObject [
         JsonMember "id" (JsonString f.code.id),
         JsonMember "path" (JsonString f.code.path),
@@ -140,17 +140,5 @@ module Report
         ]
 
     (** Compute CLI exit code per [OVERWATCH-REPORT] (`0` clean, `1` fail-on hit). *)
-    export exitCodeFor (report, failOn) = match failOn
-        "overfitted" => match hasSeverityAtMost (report.findings, 0)
-            true => 1
-            false => 0
-        "suspect" => match hasSeverityAtMost (report.findings, 1)
-            true => 1
-            false => 0
-        "review" => match hasSeverityAtMost (report.findings, 2)
-            true => 1
-            false => 0
-        _ => 0
-
-    hasSeverityAtMost (findings, maxRank) =
-        foldList (findings, false, \(hit, f) => hit || Types::severityRank f.severity <= maxRank)
+    export exitCodeFor (report, failOn) =
+        Sarif::exitCodeWithCeiling (report, failOn, 0)

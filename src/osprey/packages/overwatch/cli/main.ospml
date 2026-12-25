@@ -81,48 +81,56 @@ defaultOpts () =
     hasLitWeight = false,
     hasJudge = false)
 
+type ArgStep =
+    asAdvance : int
+    asOpts : CliOpts
+
 parseArgs (argv, idx, opts) = match idx >= listLength argv
     true => opts
     false =>
         arg = listGet (argv, idx) ?: ""
         nextVal = listGet (argv, satAdd (idx, 1)) ?: ""
-        stepArg (argv, idx, arg, nextVal, opts)
+        step = applyArg (arg, nextVal, opts)
+        parseArgs (argv, satAdd (idx, step.asAdvance), step.asOpts)
 
-stepArg (argv, idx, arg, nextVal, opts) = match arg
-    "--config" => parseArgs (argv, satAdd (idx, 2), opts(configPath = nextVal))
-    "--rebuild" => parseArgs (argv, satAdd (idx, 1), opts(rebuild = true))
-    "--only" => parseArgs (argv, satAdd (idx, 2), opts(onlyGlob = nextVal))
-    "--only-files" => parseArgs (argv, satAdd (idx, 2), opts(onlyFiles = nextVal))
-    "--changed" => parseArgs (argv, satAdd (idx, 2), opts(changedFile = nextVal))
-    "--json" => parseArgs (argv, satAdd (idx, 2), opts(jsonOut = nextVal))
-    "--out" => parseArgs (argv, satAdd (idx, 2), opts(mdOut = nextVal))
-    "--sarif" => parseArgs (argv, satAdd (idx, 2), opts(sarifOut = nextVal))
-    "--summary" => parseArgs (argv, satAdd (idx, 2), opts(summaryOut = nextVal))
-    "--gha-annotations" => parseArgs (argv, satAdd (idx, 1), opts(ghaAnnotations = true))
-    "--format" => parseArgs (argv, satAdd (idx, 2), opts(format = nextVal))
-    "--fail-on" => parseArgs (argv, satAdd (idx, 2), opts(failOn = nextVal))
-    "--fail-over" => parseArgs (argv, satAdd (idx, 2), opts(failOver = parseInt nextVal ?: 0))
-    "--mode" => parseArgs (argv, satAdd (idx, 2), opts(analysisMode = nextVal))
-    "--provider" => parseArgs (argv, satAdd (idx, 2), opts(provider = nextVal))
-    "--embedding-provider" => parseArgs (argv, satAdd (idx, 2), opts(provider = nextVal))
-    "--model" => parseArgs (argv, satAdd (idx, 2), opts(model = nextVal))
-    "--embedding-model" => parseArgs (argv, satAdd (idx, 2), opts(model = nextVal))
-    "--embedding-url" => parseArgs (argv, satAdd (idx, 2), opts(embeddingUrl = nextVal))
-    "--api-key-env" => parseArgs (argv, satAdd (idx, 2), opts(apiKeyEnv = nextVal))
-    "--dims" => parseArgs (argv, satAdd (idx, 2), opts(dims = parseInt nextVal ?: 0))
-    "--top-k" => parseArgs (argv, satAdd (idx, 2), opts(topK = parseInt nextVal ?: 10, hasTopK = true))
-    "--threshold" => parseArgs (argv, satAdd (idx, 2), opts(highThreshold = parseFloat nextVal ?: 0.52, hasHigh = true))
-    "--review" => parseArgs (argv, satAdd (idx, 2), opts(reviewThreshold = parseFloat nextVal ?: 0.42, hasReview = true))
-    "--literal-weight" => parseArgs (argv, satAdd (idx, 2), opts(literalWeight = parseFloat nextVal ?: 0.25, hasLitWeight = true))
-    "--judge" => parseArgs (argv, satAdd (idx, 2), opts(judgeMode = nextVal, hasJudge = true))
-    "--judge-provider" => parseArgs (argv, satAdd (idx, 2), opts(judgeProvider = nextVal))
-    "--judge-model" => parseArgs (argv, satAdd (idx, 2), opts(judgeModel = nextVal))
-    "--judge-url" => parseArgs (argv, satAdd (idx, 2), opts(judgeUrl = nextVal))
+step2 nextOpts = ArgStep(asAdvance = 2, asOpts = nextOpts)
+step1 nextOpts = ArgStep(asAdvance = 1, asOpts = nextOpts)
+
+applyArg (arg, nextVal, opts) = match arg
+    "--config" => step2 (opts(configPath = nextVal))
+    "--rebuild" => step1 (opts(rebuild = true))
+    "--only" => step2 (opts(onlyGlob = nextVal))
+    "--only-files" => step2 (opts(onlyFiles = nextVal))
+    "--changed" => step2 (opts(changedFile = nextVal))
+    "--json" => step2 (opts(jsonOut = nextVal))
+    "--out" => step2 (opts(mdOut = nextVal))
+    "--sarif" => step2 (opts(sarifOut = nextVal))
+    "--summary" => step2 (opts(summaryOut = nextVal))
+    "--gha-annotations" => step1 (opts(ghaAnnotations = true))
+    "--format" => step2 (opts(format = nextVal))
+    "--fail-on" => step2 (opts(failOn = nextVal))
+    "--fail-over" => step2 (opts(failOver = parseInt nextVal ?: 0))
+    "--mode" => step2 (opts(analysisMode = nextVal))
+    "--provider" => step2 (opts(provider = nextVal))
+    "--embedding-provider" => step2 (opts(provider = nextVal))
+    "--model" => step2 (opts(model = nextVal))
+    "--embedding-model" => step2 (opts(model = nextVal))
+    "--embedding-url" => step2 (opts(embeddingUrl = nextVal))
+    "--api-key-env" => step2 (opts(apiKeyEnv = nextVal))
+    "--dims" => step2 (opts(dims = parseInt nextVal ?: 0))
+    "--top-k" => step2 (opts(topK = parseInt nextVal ?: 10, hasTopK = true))
+    "--threshold" => step2 (opts(highThreshold = parseFloat nextVal ?: 0.52, hasHigh = true))
+    "--review" => step2 (opts(reviewThreshold = parseFloat nextVal ?: 0.42, hasReview = true))
+    "--literal-weight" => step2 (opts(literalWeight = parseFloat nextVal ?: 0.25, hasLitWeight = true))
+    "--judge" => step2 (opts(judgeMode = nextVal, hasJudge = true))
+    "--judge-provider" => step2 (opts(judgeProvider = nextVal))
+    "--judge-model" => step2 (opts(judgeModel = nextVal))
+    "--judge-url" => step2 (opts(judgeUrl = nextVal))
     _ => match isEmpty opts.command
-        true => parseArgs (argv, satAdd (idx, 1), opts(command = arg))
-        false => parseArgs (argv, satAdd (idx, 1), opts(root = arg))
+        true => step1 (opts(command = arg))
+        false => step1 (opts(root = arg))
 
-applyCliOverrides (cfg : Types::Config, opts : CliOpts) =
+applyCliOverrides (cfg, opts : CliOpts) =
     c0 = Types::applyModelSelection (cfg, opts.provider, opts.model, opts.embeddingUrl, opts.apiKeyEnv, opts.dims)
     cMode = match isEmpty opts.analysisMode
         true => c0
@@ -153,10 +161,16 @@ applyCliOverrides (cfg : Types::Config, opts : CliOpts) =
         false => c7(judgeUrl = opts.judgeUrl)
 
 loadOnlyFileList path = match isEmpty path
-    true => []
+    true => Success(value = [])
     false => match readFile path
-        Error _ => []
-        Success text => filterList (mapList (lines text, trim), \s => !isEmpty s)
+        Error msg => Error(message = "cannot read --only-files `${path}`: ${msg}")
+        Success text => Success(value = filterList (mapList (lines text, trim), \s => !isEmpty s))
+
+writeOptionalFile (path, content) = match isEmpty path
+    true => Success(value = 0)
+    false => match writeFile (path, content)
+        Error msg => Error(message = "cannot write `${path}`: ${msg}")
+        Success _ => Success(value = 0)
 
 runIndexCmd (opts, cfg) = match Engine::runIndex (opts.root, cfg, opts.rebuild)
     Error msg =>
@@ -168,56 +182,73 @@ runIndexCmd (opts, cfg) = match Engine::runIndex (opts.root, cfg, opts.rebuild)
         0
 
 runScanCmd (opts, cfg) =
-    scanRes = match opts.rebuild
-        true => Engine::runScanWithRebuild (opts.root, cfg, opts.onlyGlob, true)
-        false => match isEmpty opts.changedFile
-            true => Engine::runScan (opts.root, cfg, opts.onlyGlob)
-            false => Engine::runScanChanged (opts.root, cfg, opts.changedFile, opts.onlyGlob)
-    match scanRes
+    match loadOnlyFileList opts.onlyFiles
         Error msg =>
             print "overwatch error: ${msg}"
             2
-        Success rawReport =>
-            allowed = loadOnlyFileList opts.onlyFiles
-            report = Sarif::filterReportByFiles (rawReport, allowed)
-            code = Sarif::exitCodeWithCeiling (report, opts.failOn, opts.failOver)
-            jsonStr = Report::renderJson report
-            md = Report::renderMarkdown report
-            sarifStr = Sarif::renderSarif report
-            ghaStr = Sarif::renderGhaAnnotations report
-            _ = match opts.format
-                "json" =>
-                    print jsonStr
-                    0
-                "sarif" =>
-                    print sarifStr
-                    0
-                "gha" =>
-                    match isEmpty ghaStr
-                        true => 0
-                        false =>
-                            print ghaStr
-                            0
-                _ => match isEmpty opts.mdOut
-                    true =>
-                        print md
-                        0
-                    false => writeFile (opts.mdOut, md) ?: 0
-            _ = match opts.ghaAnnotations && opts.format != "gha" && !isEmpty ghaStr
-                true =>
+        Success allowed =>
+            scanRes = match opts.rebuild
+                true => Engine::runScanWithRebuild (opts.root, cfg, opts.onlyGlob, true)
+                false => match isEmpty opts.changedFile
+                    true => Engine::runScan (opts.root, cfg, opts.onlyGlob)
+                    false => Engine::runScanChanged (opts.root, cfg, opts.changedFile, opts.onlyGlob)
+            match scanRes
+                Error msg =>
+                    print "overwatch error: ${msg}"
+                    2
+                Success rawReport => emitScanOutputs (opts, rawReport, allowed)
+
+emitScanOutputs (opts, rawReport, allowed) =
+    report = Sarif::filterReportByFiles (rawReport, allowed)
+    code = Sarif::exitCodeWithCeiling (report, opts.failOn, opts.failOver)
+    jsonStr = Report::renderJson report
+    md = Report::renderMarkdown report
+    sarifStr = Sarif::renderSarif report
+    ghaStr = Sarif::renderGhaAnnotations report
+    mdWrite = match opts.format
+        "json" =>
+            print jsonStr
+            Success(value = 0)
+        "sarif" =>
+            print sarifStr
+            Success(value = 0)
+        "gha" =>
+            _ = match isEmpty ghaStr
+                true => 0
+                false =>
                     print ghaStr
                     0
-                false => 0
-            _ = match isEmpty opts.jsonOut
-                true => 0
-                false => writeFile (opts.jsonOut, jsonStr) ?: 0
-            _ = match isEmpty opts.sarifOut
-                true => 0
-                false => writeFile (opts.sarifOut, sarifStr) ?: 0
-            _ = match isEmpty opts.summaryOut
-                true => 0
-                false => writeFile (opts.summaryOut, Sarif::renderJobSummary (report, opts.failOn, opts.failOver, code)) ?: 0
-            code
+            Success(value = 0)
+        _ => match isEmpty opts.mdOut
+            true =>
+                print md
+                Success(value = 0)
+            false => writeOptionalFile (opts.mdOut, md)
+    _ = match opts.ghaAnnotations && opts.format != "gha" && !isEmpty ghaStr
+        true =>
+            print ghaStr
+            0
+        false => 0
+    summaryStr = match isEmpty opts.summaryOut
+        true => ""
+        false => Sarif::renderJobSummary (report, opts.failOn, opts.failOver, code)
+    writes = [
+    mdWrite,
+    writeOptionalFile (opts.jsonOut, jsonStr),
+    writeOptionalFile (opts.sarifOut, sarifStr),
+    writeOptionalFile (opts.summaryOut, summaryStr),
+    ]
+    match firstWriteError writes
+        Error msg =>
+            print "overwatch error: ${msg}"
+            2
+        Success _ => code
+
+firstWriteError results = match results
+    [] => Success(value = 0)
+    [r, ...rest] => match r
+        Error msg => Error(message = msg)
+        Success _ => firstWriteError rest
 
 runStatusCmd (opts, cfg) = match Engine::runStatus (opts.root, cfg)
     Error msg =>
@@ -238,29 +269,64 @@ runMcpLoop sess = match input ()
             false => 0
         runMcpLoop res.session
 
-// Exact-byte stdio reader/writer for LSP Content-Length framing.
+// Exact-byte stdio reader/writer for LSP Content-Length framing with full UTF-8 decoding.
 writeRaw s =
     _ = fold (range (0, byteLength s), 0, \(_acc, i) => putchar (byteAt (s, i) ?: 0))
     _ = fflush (osprey_ffi_null ())
     0
 
+readUtf8Tail (b0, n) = match b0 < 128
+    true => fromCodePoint b0 ?: ""
+    false => match b0 >= 192 && b0 < 224 && n >= 2
+        true =>
+            b1 = getchar ()
+            cp = bitOr (shiftLeft (bitAnd (b0, 31), 6), bitAnd (b1, 63))
+            fromCodePoint cp ?: ""
+        false => match b0 >= 224 && b0 < 240 && n >= 3
+            true =>
+                b1 = getchar ()
+                b2 = getchar ()
+                cp = bitOr (bitOr (shiftLeft (bitAnd (b0, 15), 12), shiftLeft (bitAnd (b1, 63), 6)), bitAnd (b2, 63))
+                fromCodePoint cp ?: ""
+            false => match b0 >= 240 && b0 < 248 && n >= 4
+                true =>
+                    b1 = getchar ()
+                    b2 = getchar ()
+                    b3 = getchar ()
+                    cp = bitOr (bitOr (bitOr (shiftLeft (bitAnd (b0, 7), 18), shiftLeft (bitAnd (b1, 63), 12)), shiftLeft (bitAnd (b2, 63), 6)), bitAnd (b3, 63))
+                    fromCodePoint cp ?: ""
+                false => fromCodePoint b0 ?: ""
+
+utf8ByteWidth (b0, n) = match b0 < 128
+    true => 1
+    false => match b0 >= 192 && b0 < 224 && n >= 2
+        true => 2
+        false => match b0 >= 224 && b0 < 240 && n >= 3
+            true => 3
+            false => match b0 >= 240 && b0 < 248 && n >= 4
+                true => 4
+                false => 1
+
 readBytes (n, acc) = match n <= 0
     true => acc
     false =>
-        ch = getchar ()
-        match ch < 0
+        b0 = getchar ()
+        match b0 < 0
             true => acc
-            false => readBytes (satSub (n, 1), "${acc}${fromCodePoint ch ?: ""}")
+            false =>
+                step = utf8ByteWidth (b0, n)
+                chStr = readUtf8Tail (b0, n)
+                readBytes (satSub (n, step), "${acc}${chStr}")
 
 readLspLine acc =
-    ch = getchar ()
-    match ch < 0
+    b0 = getchar ()
+    match b0 < 0
         true => match isEmpty acc
             true => Error(message = "eof")
             false => Success(value = acc)
-        false => match ch == 10
+        false => match b0 == 10
             true => Success(value = acc)
-            false => readLspLine ("${acc}${fromCodePoint ch ?: ""}")
+            false => readLspLine ("${acc}${readUtf8Tail (b0, 4)}")
 
 readLspHeaders contentLen = match readLspLine ""
     Error _ => -1

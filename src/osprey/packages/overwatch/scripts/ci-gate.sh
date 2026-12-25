@@ -120,7 +120,7 @@ data = json.load(open(jpath, encoding="utf-8"))
 findings = data.get("findings", [])
 ranks = {"Overfitted": 0, "Suspect": 1, "NeedsReview": 2}
 limit = {"overfitted": 0, "suspect": 1, "review": 2}.get(fail_on, -1)
-blocking = sum(1 for f in findings if limit >= 0 and ranks.get(f.get("severity", ""), 9) <= limit)
+blocking = sum(1 for f in findings if f.get("verdict", {}).get("kind") != "Legitimate" and limit >= 0 and ranks.get(f.get("severity", ""), 9) <= limit)
 reparsed = data.get("stats", {}).get("filesReparsed", 0)
 print(f"findings={len(findings)}")
 print(f"blocking={blocking}")
@@ -178,15 +178,28 @@ for rel in changed_lines:
         p.relative_to(root)
     except ValueError:
         continue
-    # Walk upward from file parent to find nearest package/crate root strictly inside `root`
+    # Walk upward from file parent to find nearest leaf package/crate root strictly inside `root`.
+    # Skip umbrella directories that themselves contain nested subproject trees (e.g. `src/pyproject.toml`
+    # when `src/osprey` or `src/toolchain` live underneath) so a PR never duplicate-scans the entire monorepo.
+    def is_umbrella(d: Path) -> bool:
+        return (d / "osprey").is_dir() or (d / "toolchain").is_dir() or (d / "crates").is_dir() or (d / "packages").is_dir()
+
     chosen = root
     cur = p.parent
     while cur != root and cur.parent != cur:
-        if cur.name.lower() not in SKIP_MANIFEST_DIRS:
+        if cur.name.lower() not in SKIP_MANIFEST_DIRS and not is_umbrella(cur):
             if any((cur / m).is_file() for m in MANIFESTS):
                 chosen = cur
                 break
         cur = cur.parent
+    if chosen == root and is_umbrella(root / "src"):
+        # Monorepo root file outside any subproject (e.g. scripts/ci/* or src/osprey/tests/*):
+        # scope to the narrowest non-umbrella directory subtree.
+        rel_parts = p.relative_to(root).parts
+        cand = root / Path(*rel_parts[:2]) if len(rel_parts) >= 3 else p.parent
+        if is_umbrella(cand) and len(rel_parts) >= 4:
+            cand = root / Path(*rel_parts[:3])
+        chosen = cand
     key = "." if chosen == root else chosen.relative_to(root).as_posix()
     rel_in_scope = p.relative_to(chosen).as_posix()
     buckets.setdefault(key, []).append(rel_in_scope)
@@ -295,7 +308,7 @@ for idx, entry in enumerate(plan):
 
 ranks = {"Overfitted": 0, "Suspect": 1, "NeedsReview": 2}
 limit = {"overfitted": 0, "suspect": 1, "review": 2}.get(fail_on, -1)
-blocking = sum(1 for f in merged_findings if limit >= 0 and ranks.get(f.get("severity", ""), 9) <= limit)
+blocking = sum(1 for f in merged_findings if f.get("verdict", {}).get("kind") != "Legitimate" and limit >= 0 and ranks.get(f.get("severity", ""), 9) <= limit)
 exit_code = 1 if (limit >= 0 and blocking > fail_over) else 0
 
 merged_report = {
@@ -346,14 +359,14 @@ if os.environ.get("OVERWATCH_JOB_SUMMARY", "true") == "true" and summary_path:
         lines += [
             "### Flagged Functions",
             "",
-            "| Verdict | Location | Closest Test | In the source | Score |",
+            "| Verdict | Location | Closest Test | Judge | Score |",
             "| --- | --- | --- | --- | ---: |",
         ]
         for f in merged_findings:
             best = f["neighbors"][0] if f.get("neighbors") else None
             best_s = f"`{best['testPath']}:{best['testStartLine']}` (`{best['testSymbol']}`)" if best else "-"
-            wit = f.get("evidenceDetail") or f.get("evidence", "-")
-            lines.append(f"| **{f['severity']}** | `{f['code']['path']}:{f['code']['startLine']}` (`{f['code']['symbol']}`) | {best_s} | {wit} | {f['topScore']:.3f} |")
+            judge_kind = f.get("verdict", {}).get("kind", "Unjudged")
+            lines.append(f"| **{f['severity']}** | `{f['code']['path']}:{f['code']['startLine']}` (`{f['code']['symbol']}`) | {best_s} | {judge_kind} | {f['topScore']:.3f} |")
     else:
         lines.append("No placeholders or test-shaped shortcuts detected.")
     with open(summary_path, "a", encoding="utf-8") as sf:

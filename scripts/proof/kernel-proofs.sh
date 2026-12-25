@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# [MATH-CODE] Checks the Lean theorems beside the proof kernel with the Lean
-# release pinned in kernel_proofs/lean-toolchain: the [MATH-CODE] sources the
-# kernel modules and Overwatch are compiled from, then the proof file.
+# [MATH-CODE] Checks Overwatch's real code-linked Lean theorems with the Lean
+# release pinned in src/osprey/packages/overwatch/proofs/lean-toolchain:
+# `score_math.lean` (the exact source `osprey-math` compiles into
+# `overwatch::ScoreMath`) and `ScoreMathProofs.lean` (which imports it directly).
 # Fails on any Lean error, on a `sorry`, and on an `axiom` declaration.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-PROOFS="$ROOT/src/osprey/examples/proof/kernel_proofs"
-MATH="$ROOT/src/osprey/examples/proof/kernel/src"
+PROOFS="$ROOT/src/osprey/packages/overwatch/proofs"
 SCORE="$ROOT/src/osprey/packages/overwatch/src/score_math.lean"
 OUT="$ROOT/target/proof/kernel_proofs"
 PIN="$(sed 's/.*:v//' "$PROOFS/lean-toolchain")"
@@ -30,9 +30,8 @@ checked() {
   echo "ok $name"
 }
 
-for file in "$MATH/kernel_rules.lean" "$SCORE" \
-  "$PROOFS/CodeLinkedProofs.lean"; do
+for file in "$SCORE" "$PROOFS/ScoreMathProofs.lean"; do
   checked "$file"
 done
-count="$(cat "$PROOFS"/*.lean | grep -cE '^(private )?theorem ')"
-echo "kernel proofs: $count theorems checked by Lean $PIN"
+count="$(grep -cE '^(private )?theorem ' "$PROOFS/ScoreMathProofs.lean")"
+echo "overwatch math proofs: $count theorems checked by Lean $PIN"

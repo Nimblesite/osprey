@@ -1,12 +1,69 @@
-// Optional LLM Overfitting Judge with content-hashed verdict caching and
-// per-run budget guardrail ([OVERWATCH-JUDGE]).
+// Optional LLM Overfitting Judge associated with the configured embedding
+// provider, with content-hashed verdict caching and per-run budget guardrails
+// ([OVERWATCH-JUDGE]).
 
 namespace overwatch
 
-(** Content-hashed LLM overfitting verdict lookup, HTTP client, and severity adjustment. *)
+(** Content-hashed LLM overfitting verdict lookup, provider-associated HTTP client
+    (OpenAI-compatible, Ollama, Gemini), and severity adjustment. *)
 module Judge
     (** Deterministic cache key `(codeHash|testHash|judgeModel)`. *)
     export cacheKey (codeHash, testHash, model) = "${codeHash}|${testHash}|${model}"
+
+    (** Resolved judge provider, model, base URL, and API key environment variable
+        associated with the configured embedding model unless explicitly overridden. *)
+    export type ResolvedJudge =
+        rjProvider : string
+        rjModel : string
+        rjUrl : string
+        rjApiKeyEnv : string
+
+    openAiProv () = "openai-compat"
+
+    (** Resolve the companion LLM judge for `cfg`: automatically pairs Gemini
+        embeddings with Gemini chat, Ollama embeddings with Ollama chat, and
+        OpenAI-compatible embeddings with OpenAI-compatible chat unless the user
+        explicitly configured `judgeProvider`/`judgeModel`/`judgeUrl`. *)
+    export resolveConfig (cfg : Types::Config) =
+        prov = match !isEmpty cfg.judgeProvider
+            true => normalizeJudgeProvider cfg.judgeProvider
+            false => match cfg.embeddingProvider
+                "gemini" => "gemini"
+                "ollama" => "ollama"
+                "openai-compat" => openAiProv ()
+                _ => openAiProv ()
+        model = match !isEmpty cfg.judgeModel
+            true => cfg.judgeModel
+            false => defaultModelFor prov
+        url = match !isEmpty cfg.judgeUrl
+            true => cfg.judgeUrl
+            false => match !isEmpty cfg.embeddingUrl && cfg.embeddingProvider == prov
+                true => cfg.embeddingUrl
+                false => defaultUrlFor prov
+        keyEnv = match !isEmpty cfg.embeddingApiKeyEnv && cfg.embeddingProvider == prov
+            true => cfg.embeddingApiKeyEnv
+            false => defaultKeyEnvFor prov
+        ResolvedJudge(rjProvider = prov, rjModel = model, rjUrl = url, rjApiKeyEnv = keyEnv)
+
+    normalizeJudgeProvider p = match p
+        "openai" => openAiProv ()
+        "local-ollama" => "ollama"
+        other => other
+
+    defaultModelFor prov = match prov
+        "gemini" => "gemini-2.5-flash"
+        "ollama" => "qwen2.5-coder:7b"
+        _ => "gpt-4.1-mini"
+
+    defaultUrlFor prov = match prov
+        "gemini" => "https://generativelanguage.googleapis.com"
+        "ollama" => "http://127.0.0.1:11434"
+        _ => "https://api.openai.com"
+
+    defaultKeyEnvFor prov = match prov
+        "gemini" => "GEMINI_API_KEY"
+        "ollama" => ""
+        _ => "OPENAI_API_KEY"
 
     (** Result of running the judge pass across findings. *)
     export type JudgeOutcome =
@@ -30,13 +87,14 @@ module Judge
     export evaluateWith (findings, store, cfg, askJudge) = match cfg.judgeMode
         "off" => JudgeOutcome(findings = findings, verdicts = store.verdicts, freshCalls = 0, cachedCalls = 0)
         _ =>
+            resolved = resolveConfig cfg
             testById = foldList (store.records, Map (), \(m, r) => mapSet (m, r.unit.id, r.unit))
             init = JudgeOutcome(findings = [], verdicts = store.verdicts, freshCalls = 0, cachedCalls = 0)
-            out = foldList (findings, init, \(acc, f) => judgeOne (acc, f, testById, cfg, askJudge))
+            out = foldList (findings, init, \(acc, f) => judgeOne (acc, f, testById, cfg, resolved, askJudge))
             sorted = listSortBy (out.findings, compareJudged)
             JudgeOutcome(findings = sorted, verdicts = out.verdicts, freshCalls = out.freshCalls, cachedCalls = out.cachedCalls)
 
-    judgeOne (acc, finding, testById, cfg, askJudge) =
+    judgeOne (acc, finding, testById, cfg, resolved, askJudge) =
         shouldAsk = needsJudge (finding, cfg.judgeMode)
         match shouldAsk
             false => JudgeOutcome(findings = listAppend (acc.findings, finding), verdicts = acc.verdicts, freshCalls = acc.freshCalls, cachedCalls = acc.cachedCalls)
@@ -44,17 +102,17 @@ module Judge
                 [] => JudgeOutcome(findings = listAppend (acc.findings, finding), verdicts = acc.verdicts, freshCalls = acc.freshCalls, cachedCalls = acc.cachedCalls)
                 [best, ..._] => match mapGet (testById, best.testId)
                     Error _ => JudgeOutcome(findings = listAppend (acc.findings, finding), verdicts = acc.verdicts, freshCalls = acc.freshCalls, cachedCalls = acc.cachedCalls)
-                    Success testUnit => resolveVerdict (acc, finding, best, testUnit, cfg, askJudge)
+                    Success testUnit => resolveVerdict (acc, finding, best, testUnit, cfg, resolved, askJudge)
 
     needsJudge (finding, mode) = match mode
         "always" => true
         "auto" => match finding.severity
-            Types::NeedsReviewSev => true
-            _ => false
+            Types::OverfittedSev => false
+            _ => true
         _ => false
 
-    resolveVerdict (acc, finding, best, testUnit, cfg, askJudge) =
-        key = cacheKey (finding.code.contentHash, testUnit.contentHash, cfg.judgeModel)
+    resolveVerdict (acc, finding, best, testUnit, cfg, resolved : ResolvedJudge, askJudge) =
+        key = cacheKey (finding.code.contentHash, testUnit.contentHash, resolved.rjModel)
         match mapGet (acc.verdicts, key)
             Success cached =>
                 updated = applyVerdict (finding, cached)
@@ -88,12 +146,12 @@ module Judge
                         true => 1
                         false => Score::compareStrings (a.code.id, b.code.id)
 
-    // --- Structured LLM Judge prompt & HTTP client ---
+    // --- Structured LLM Judge prompt & provider-associated HTTP clients ---
 
     (** Build the structured prompt sent to an LLM judge for `(code, test)`. *)
     export buildPrompt pair =
         shared = join (pair.neighbor.sharedLiterals, ", ")
-        "Determine whether PRODUCTION CODE is overfitted to TEST CODE (shaped around specific test fixtures, narrow cases, or substring checks instead of the general specification). Respond ONLY with JSON: {\"verdict\":\"overfitted|legitimate|uncertain\",\"confidence\":0.0,\"reason\":\"...\",\"permutations\":[\"...\"]}.\nSignals: cosine=${pair.neighbor.cosine}, literalOverlap=${pair.neighbor.literalOverlap}, sharedLiterals=[${shared}].\n--- PRODUCTION CODE (${pair.code.path}::${pair.code.symbol}) ---\n${pair.code.source}\n--- TEST CODE (${pair.testUnit.path}::${pair.testUnit.symbol}) ---\n${pair.testUnit.source}"
+        "Determine whether PRODUCTION CODE is overfitted to TEST CODE (shaped around specific test fixtures, narrow cases, or hardcoded special cases instead of the general specification). Respond ONLY with JSON: {\"verdict\":\"overfitted|legitimate|uncertain\",\"confidence\":0.0,\"reason\":\"...\",\"permutations\":[\"...\"]}.\nSignals: cosine=${pair.neighbor.cosine}, literalOverlap=${pair.neighbor.literalOverlap}, sharedLiterals=[${shared}].\n--- PRODUCTION CODE (${pair.code.path}::${pair.code.symbol}) ---\n${pair.code.source}\n--- TEST CODE (${pair.testUnit.path}::${pair.testUnit.symbol}) ---\n${pair.testUnit.source}"
 
     (** Decode a JSON string returned by an LLM judge into a typed `JudgeVerdict`. *)
     export decodeVerdictJson raw =
@@ -147,18 +205,23 @@ module Judge
         _ => []
 
     callHttpJudge (pair, cfg) =
+        resolved = resolveConfig cfg
         prompt = buildPrompt pair
-        match cfg.judgeProvider
-            "ollama" => callOllamaJudge (prompt, cfg)
-            _ => callOpenAiJudge (prompt, cfg)
+        match resolved.rjProvider
+            "ollama" => callOllamaJudge (prompt, resolved)
+            "gemini" => callGeminiJudge (prompt, resolved)
+            _ => callOpenAiJudge (prompt, resolved)
 
-    callOpenAiJudge (prompt, cfg) =
-        apiKey = env "OPENAI_API_KEY" ?: ""
+    callOpenAiJudge (prompt, resolved : ResolvedJudge) =
+        keyVar = match isEmpty resolved.rjApiKeyEnv
+            true => "OPENAI_API_KEY"
+            false => resolved.rjApiKeyEnv
+        apiKey = env keyVar ?: ""
         match isEmpty apiKey
-            true => Error(message = "OPENAI_API_KEY is not set for judge")
+            true => Error(message = "${keyVar} is not set for judge")
             false =>
                 payload = jsonEncode (JsonObject [
-                JsonMember "model" (JsonString cfg.judgeModel),
+                JsonMember "model" (JsonString resolved.rjModel),
                 JsonMember "temperature" (JsonFloat 0.0),
                 JsonMember "messages" (JsonArray [
                 JsonObject [
@@ -168,14 +231,11 @@ module Judge
                 ])
                 ]) ?: "{}"
                 headers = "Content-Type: application/json\r\nAuthorization: Bearer ${apiKey}\r\n"
-                baseUrl = match isEmpty cfg.judgeUrl
-                    true => "https://api.openai.com"
-                    false => cfg.judgeUrl
-                postJudge (baseUrl, "/v1/chat/completions", payload, headers, extractOpenAiText)
+                postJudge (resolved.rjUrl, "/v1/chat/completions", payload, headers, extractOpenAiText, apiKey)
 
-    callOllamaJudge (prompt, cfg) =
+    callOllamaJudge (prompt, resolved : ResolvedJudge) =
         payload = jsonEncode (JsonObject [
-        JsonMember "model" (JsonString cfg.judgeModel),
+        JsonMember "model" (JsonString resolved.rjModel),
         JsonMember "stream" (JsonBool false),
         JsonMember "messages" (JsonArray [
         JsonObject [
@@ -184,41 +244,74 @@ module Judge
         ]
         ])
         ]) ?: "{}"
-        baseUrl = match isEmpty cfg.judgeUrl
-            true => "http://127.0.0.1:11434"
-            false => cfg.judgeUrl
-        postJudge (baseUrl, "/api/chat", payload, "Content-Type: application/json\r\n", extractOllamaText)
+        postJudge (resolved.rjUrl, "/api/chat", payload, "Content-Type: application/json\r\n", extractOllamaText, "")
 
-    postJudge (baseUrl, path, body, headers, extractText) =
+    callGeminiJudge (prompt, resolved : ResolvedJudge) =
+        keyVar = match isEmpty resolved.rjApiKeyEnv
+            true => "GEMINI_API_KEY"
+            false => resolved.rjApiKeyEnv
+        apiKey = env keyVar ?: ""
+        match isEmpty apiKey
+            true => Error(message = "${keyVar} is not set for Gemini judge")
+            false =>
+                payload = jsonEncode (JsonObject [
+                JsonMember "contents" (JsonArray [
+                JsonObject [
+                JsonMember "parts" (JsonArray [
+                JsonObject [JsonMember "text" (JsonString prompt)]
+                ])
+                ]
+                ])
+                ]) ?: "{}"
+                headers = "Content-Type: application/json\r\nx-goog-api-key: ${apiKey}\r\n"
+                path = "/v1beta/models/${resolved.rjModel}:generateContent"
+                postJudge (resolved.rjUrl, path, payload, headers, extractGeminiText, apiKey)
+
+    redactSecret (msg, secret) = match isEmpty secret
+        true => msg
+        false => replace (msg, secret, "[REDACTED]") ?: msg
+
+    postJudge (baseUrl, path, body, headers, extractText, secret) =
         match httpCreateClient (baseUrl, 45000)
-            Error msg => Error(message = msg)
+            Error msg => Error(message = redactSecret (msg, secret))
             Success cid =>
                 res = match httpPostResponse (cid, path, body, headers)
-                    Error msg => Error(message = msg)
+                    Error msg => Error(message = redactSecret (msg, secret))
                     Success rid =>
                         status = httpResponseStatus rid
                         resp = httpResponseBody rid
                         _ = httpResponseFree rid ?: 0
-                        decodeJudgeResp (status, resp, extractText)
+                        decodeJudgeResp (status, resp, extractText, secret)
                 _ = httpCloseClient cid ?: 0
                 res
 
-    decodeJudgeResp (status, resp, extractText) = match resp
-        Error msg => Error(message = msg)
+    decodeJudgeResp (status, resp, extractText, secret) = match resp
+        Error msg => Error(message = redactSecret (msg, secret))
         Success text => match status >= 200 && status < 300
             true => match jsonDecode text
                 Success doc => match extractText doc
                     Success content => decodeVerdictJson content
-                    Error msg => Error(message = msg)
-                Error msg => Error(message = msg)
-            false => Error(message = "judge HTTP ${status}: ${take (text, 200)}")
+                    Error msg => Error(message = redactSecret (msg, secret))
+                Error msg => Error(message = redactSecret (msg, secret))
+            false => Error(message = "judge HTTP ${status}: ${redactSecret (take (text, 200), secret)}")
 
     extractOpenAiText doc = match jsonField doc "choices"
         Success (JsonArray [first, ..._]) =>
             msg = jsonField first "message" ?: JsonNull
             jsonText (jsonField msg "content" ?: JsonNull)
-        _ => Error(message = "judge response missing choices[0].message.content")
+        Success _ => Error(message = "judge response missing choices[0].message.content")
+        Error _ => Error(message = "judge response missing choices[0].message.content")
 
     extractOllamaText doc =
         msg = jsonField doc "message" ?: JsonNull
         jsonText (jsonField msg "content" ?: JsonNull)
+
+    extractGeminiText doc = match jsonField doc "candidates"
+        Success (JsonArray [first, ..._]) =>
+            content = jsonField first "content" ?: JsonNull
+            match jsonField content "parts"
+                Success (JsonArray [part, ..._]) => jsonText (jsonField part "text" ?: JsonNull)
+                Success _ => Error(message = "Gemini judge response missing content.parts[0].text")
+                Error _ => Error(message = "Gemini judge response missing content.parts[0].text")
+        Success _ => Error(message = "Gemini judge response missing candidates[0]")
+        Error _ => Error(message = "Gemini judge response missing candidates[0]")

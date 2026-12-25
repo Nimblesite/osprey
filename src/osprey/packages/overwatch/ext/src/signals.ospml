@@ -263,6 +263,13 @@ module ExtSignals
         treeRow ("dash", dashLabel, "", "", "shield", "none", "", openDashCmd (), "")
         ]
 
+    (** Append `[flag, trimmedVal]` to `args` when `val` is non-empty after trimming. *)
+    export appendOptFlag (args, flag, val) =
+        v = trim val
+        match isEmpty v
+            true => args
+            false => listConcat args [flag, v]
+
     (** LSP launch & config projection: depends ONLY on Workspace and Settings!
         Replaces TypeScript `lspClient.ts` config/arg/selector logic completely. *)
     export lspConfigJson () =
@@ -271,12 +278,7 @@ module ExtSignals
         bin = effectiveBinary (w, s)
         enabled = s.lspEnabled && !isEmpty w.workspaceRoot
         a0 = ["lsp", w.workspaceRoot, "--provider", s.provider, "--model", s.model]
-        a1 = match isEmpty (trim s.embeddingUrl)
-            true => a0
-            false => listConcat a0 ["--embedding-url", trim s.embeddingUrl]
-        args = match isEmpty (trim s.apiKeyEnv)
-            true => a1
-            false => listConcat a1 ["--api-key-env", trim s.apiKeyEnv]
+        args = appendOptFlag (appendOptFlag (a0, "--embedding-url", s.embeddingUrl), "--api-key-env", s.apiKeyEnv)
         key = match enabled
             true => "${w.workspaceRoot}|${bin}|${s.provider}|${s.model}|${trim s.embeddingUrl}|${trim s.apiKeyEnv}"
             false => ""
@@ -342,20 +344,21 @@ module ExtSignals
 
     (** Exact changed signal identities between `before` and `after`. *)
     export changed (before : ExtStore, after : ExtStore) =
-        c1 = signalChanges before.workspace after.workspace wsJson (signalDependencies workspace)
-        c2 = signalChanges before.settings after.settings setJson (signalDependencies settings)
-        c3 = signalChanges before.report after.report repJson (signalDependencies report)
-        c4 = signalChanges before.dirty after.dirty dirtyJson (signalDependencies dirty)
-        c5 = signalChanges before.filter after.filter fltJson (signalDependencies filter)
-        c6 = signalChanges before.selection after.selection selJson (signalDependencies selection)
-        c7 = signalChanges before.lifecycle after.lifecycle lcJson (signalDependencies lifecycle)
-        c8 = signalChanges before.lsp after.lsp lspJson (signalDependencies lsp)
-        c9 = signalChanges before.dashboard after.dashboard dashJson (signalDependencies dashboard)
-        c10 = signalChanges before.watch after.watch watchJson (signalDependencies watch)
-        foldList ([c1, c2, c3, c4, c5, c6, c7, c8, c9, c10], [], cat)
+        foldList ([
+        signalChanges before.workspace after.workspace wsJson (signalDependencies workspace),
+        signalChanges before.settings after.settings setJson (signalDependencies settings),
+        signalChanges before.report after.report repJson (signalDependencies report),
+        signalChanges before.dirty after.dirty dirtyJson (signalDependencies dirty),
+        signalChanges before.filter after.filter fltJson (signalDependencies filter),
+        signalChanges before.selection after.selection selJson (signalDependencies selection),
+        signalChanges before.lifecycle after.lifecycle lcJson (signalDependencies lifecycle),
+        signalChanges before.lsp after.lsp lspJson (signalDependencies lsp),
+        signalChanges before.dashboard after.dashboard dashJson (signalDependencies dashboard),
+        signalChanges before.watch after.watch watchJson (signalDependencies watch)
+        ], [], cat)
 
-    (** Refresh all 4 keyed signal projections (`statusBar`, `findingsTree`, `engineTree`, `lspConfig`). *)
-    export refresh (before : ExtStore, current : ExtStore) =
+    (** Run `body ()` with all 10 orthogonal extension `Signal<T>` handlers installed once. *)
+    export withSignals (current : ExtStore, body) =
         handle static Signal<ExtWorkspaceSig>
             read => current.workspace
         handle static Signal<ExtSettingsSig>
@@ -376,9 +379,16 @@ module ExtSignals
             read => current.dashboard
         handle static Signal<ExtWatchSig>
             read => current.watch
+        body ()
+
+    refreshBody (before : ExtStore, current : ExtStore) =
         diff = changed (before, current)
         fStatus = signalFrame (signalRefreshKeyed current.frames "statusBar" diff JsonNull statusBarJson)
         fFindings = signalFrame (signalRefreshKeyed current.frames "findingsTree" diff JsonNull findingsTreeJson)
         fEngine = signalFrame (signalRefreshKeyed current.frames "engineTree" diff JsonNull engineTreeJson)
         fLsp = signalFrame (signalRefreshKeyed current.frames "lspConfig" diff JsonNull lspConfigJson)
         current(frames = [fStatus, fFindings, fEngine, fLsp])
+
+    (** Refresh all 4 keyed signal projections (`statusBar`, `findingsTree`, `engineTree`, `lspConfig`). *)
+    export refresh (before : ExtStore, current : ExtStore) =
+        withSignals (current, \() => refreshBody (before, current))

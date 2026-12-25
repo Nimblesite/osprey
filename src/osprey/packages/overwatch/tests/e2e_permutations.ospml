@@ -1,35 +1,19 @@
-// Spec-driven formal-contract & Cartesian input-permutation test suite for
-// Overwatch's Lean-generated `ScoreMath` ([MATH-CODE]) and `@osprey/bounded`
-// statically checked contracts (`VerifiedBounds`).
+// Spec-driven input-permutation test suite for Overwatch's Lean-generated
+// `ScoreMath` ([MATH-CODE]), AST literal intersection, provider-associated LLM
+// Judge resolution, and polyglot AST extraction.
 
 namespace overwatch_tests
 
 import overwatch::ScoreMath
-import overwatch::VerifiedBounds
-import overwatch::AstAudit
-import overwatch::GuardFilter
-import overwatch::Score
 import overwatch::AstExtract
 import overwatch::Classify
-import overwatch::Literals
+import overwatch::Judge
+import overwatch::Score
 import overwatch::Types
 
 module Permutations
-    checkClampMono (x, y) = match x <= y
-        true => expect (ScoreMath::clamp01 x <= ScoreMath::clamp01 y, true)
-        false => expect (true, true)
-
-    checkCombSimMono (s1, s2) = match s1 <= s2
-        true => expect (ScoreMath::combinedScore (s1, 0.4, 0.35) <= ScoreMath::combinedScore (s2, 0.4, 0.35), true)
-        false => expect (true, true)
-
-    checkCombLitMono (l1, l2) = match l1 <= l2
-        true => expect (ScoreMath::combinedScore (0.5, l1, 0.35) <= ScoreMath::combinedScore (0.5, l2, 0.35), true)
-        false => expect (true, true)
-
-    checkPairMono (isLoc, surf, asym, s1, s2) = match s1 <= s2
-        true => expect (ScoreMath::pairScore (isLoc, s1, 0.4, 0.35, surf, asym) <= ScoreMath::pairScore (isLoc, s2, 0.4, 0.35, surf, asym), true)
-        false => expect (true, true)
+    checkMono (xs, f) =
+        forEachList (xs, \x => forEachList (xs, \y => expect (x > y || f x <= f y, true)))
 
     checkEarlyStop (s, rev, hi) =
         b = ScoreMath::bandCode (s, rev, hi)
@@ -38,19 +22,13 @@ module Permutations
             true => expect (b == 0, true)
             false => expect (b >= 1, true)
 
-    checkBandMono (s1, s2) = match s1 <= s2
-        true =>
-            expect (ScoreMath::bandCode (s1, 0.42, 0.52) <= ScoreMath::bandCode (s2, 0.42, 0.52), true)
-            expect (ScoreMath::bandCode (s1, 0.7, 0.3) <= ScoreMath::bandCode (s2, 0.7, 0.3), true)
-        false => expect (true, true)
-
     export runClampPermutations () =
         xs = [-1000000.0, -10.5, -1.0, -0.0001, -0.0, 0.0, 0.0001, 0.25, 0.42, 0.52, 0.75, 0.9999, 1.0, 1.0001, 10.5, 1000000.0]
         forEachList (xs, \x =>
             c = ScoreMath::clamp01 x
             expect (c >= 0.0 && c <= 1.0, true)
             expect (ScoreMath::clamp01 c == c, true))
-        forEachList (xs, \x => forEachList (xs, \y => checkClampMono (x, y)))
+        checkMono (xs, ScoreMath::clamp01)
 
     export runCombinedPermutations () =
         sims = [-0.5, 0.0, 0.2, 0.5, 0.8, 1.0, 1.5]
@@ -65,25 +43,21 @@ module Permutations
             forEachList (lits, \l =>
                 expect (ScoreMath::combinedScore (s, l, 0.0) == ScoreMath::clamp01 s, true)
                 expect (ScoreMath::combinedScore (s, l, 1.0) == ScoreMath::clamp01 l, true)))
-        forEachList (sims, \s1 => forEachList (sims, \s2 => checkCombSimMono (s1, s2)))
-        forEachList (lits, \l1 => forEachList (lits, \l2 => checkCombLitMono (l1, l2)))
+        checkMono (sims, \s => ScoreMath::combinedScore (s, 0.4, 0.35))
+        checkMono (lits, \l => ScoreMath::combinedScore (0.5, l, 0.35))
 
     export runPairScorePermutations () =
-        bools = [false, true]
         sims = [-0.3, 0.0, 0.25, 0.55, 0.9, 1.3]
-        lits = [0.0, 0.3, 0.85, 1.0, 1.5]
-        forEachList (bools, \isLoc =>
-            forEachList (bools, \surf =>
-                forEachList (bools, \asym =>
-                    forEachList (sims, \s =>
-                        forEachList (lits, \l =>
-                            r = ScoreMath::pairScore (isLoc, s, l, 0.35, surf, asym)
-                            expect (r >= 0.0 && r <= 1.0, true))))))
-        forEachList (bools, \isLoc =>
-            forEachList (bools, \surf =>
-                forEachList (bools, \asym =>
-                    forEachList (sims, \s1 =>
-                        forEachList (sims, \s2 => checkPairMono (isLoc, surf, asym, s1, s2))))))
+        lits = [-0.2, 0.0, 0.3, 0.85, 1.0, 1.5]
+        alphas = [-0.1, 0.0, 0.25, 0.5, 1.0, 1.4]
+        forEachList (alphas, \a =>
+            forEachList (sims, \s =>
+                forEachList (lits, \l =>
+                    r = ScoreMath::pairScore (s, l, a)
+                    expect (r >= 0.0 && r <= 1.0, true)
+                    expect (r >= ScoreMath::clamp01 s - 0.000001, true))))
+        checkMono (sims, \s => ScoreMath::pairScore (s, 0.4, 0.35))
+        checkMono (lits, \l => ScoreMath::pairScore (0.5, l, 0.35))
 
     export runBandAndEarlyStopPermutations () =
         scores = [-0.2, 0.0, 0.419, 0.42, 0.421, 0.519, 0.52, 0.521, 0.85, 1.0, 1.2]
@@ -92,9 +66,10 @@ module Permutations
         forEachList (revs, \rev =>
             forEachList (his, \hi =>
                 forEachList (scores, \s => checkEarlyStop (s, rev, hi))))
-        forEachList (scores, \s1 => forEachList (scores, \s2 => checkBandMono (s1, s2)))
+        checkMono (scores, \s => ScoreMath::bandCode (s, 0.42, 0.52))
+        checkMono (scores, \s => ScoreMath::bandCode (s, 0.7, 0.3))
 
-    export runUiAndBoundedPermutations () =
+    export runUiClampingPermutations () =
         forEachList ([-5.0, -0.01, 0.0, 0.001, 0.42, 0.579, 0.9999, 1.0, 5.0], \x =>
             p = ScoreMath::scorePermille x
             expect (p >= 0 && p <= 1000, true))
@@ -109,81 +84,55 @@ module Permutations
             forEachList ([-5, 0, 3, 4, 10, 15, 25], \maxL =>
                 wl = ScoreMath::clampWindowLines (span, maxL)
                 cap = max (maxL, 4)
-                expect (wl >= 4 && wl <= cap, true)))
-        expect (VerifiedBounds::defaultTopK (), 5)
-        expect (VerifiedBounds::defaultAsideWidth (), 332)
-        expect (VerifiedBounds::defaultSnippetWindow (), 18)
-        expect (VerifiedBounds::defaultHighPercent (), 52)
-        expect (VerifiedBounds::defaultReviewPercent (), 42)
-        expect (VerifiedBounds::permilleToPercent 0, 0)
-        expect (VerifiedBounds::permilleToPercent 579, 57)
-        expect (VerifiedBounds::permilleToPercent 1000, 100)
-        expect (VerifiedBounds::verifiedBand 0, 0)
-        expect (VerifiedBounds::verifiedBand 1, 1)
-        expect (VerifiedBounds::verifiedBand 2, 2)
+                expect (wl >= 4 && wl <= cap, true)
+                expect (ScoreMath::clampWindowLines (wl, maxL), wl)))
 
-    makeAuditUnit (path, sym, lang, src) =
-        Types::CodeUnit(id = "${path}::${sym}@1", path = path, symbol = sym, kind = Types::Code, language = lang, contentHash = "h", startLine = 1, endLine = 10, source = src, literals = Literals::extractForLang (src, lang))
-
-    auditReal (path, sym, lang, codeSrc, testLits) =
-        u = makeAuditUnit (path, sym, lang, codeSrc)
-        entries = GuardFilter::prepareCodeGuards (u, Map ())
-        shared = GuardFilter::matchEntries (entries, testLits)
-        matchedEntries = filterList (entries, \e => listContains (shared, e.lit))
-        Score::structuralEvidence (matchedEntries, AstAudit::analyzeUnit u)
-
-    // What Overwatch reports about a function is read off its source. Each case
-    // pins the words for one shape, and the general function must give none.
-    export runStructuralEvidenceTests () =
-        src1 = "fn missing_plan(text: &str) -> bool {\n    text.contains(\"\\n# tests=\")\n}\n"
-        e1 = auditReal ("src/test_plan.rs", "missing_plan", "rust", src1, ["1..1\nok 1 - a\n# tests=1 passed=1 failed=0 skipped=0"])
-        expect (contains (e1, "searches its input for test literal(s)"), true)
-        expect (contains (e1, "# tests="), true)
-        expect (contains (e1, "compares its input for equality"), false)
-        src2 = "fn is_construction(name: &str) -> bool {\n    name.chars().next().is_some_and(char::is_uppercase)\n}\n"
-        e2 = auditReal ("src/dart/static_cells.rs", "is_construction", "rust", src2, ["Tap"])
-        expect (contains (e2, "decides by surface shape"), true)
-        src3 = "fn reduce_lambda_inner(own: bool) {\n    if own {\n        with_unscoped(cg, lower)\n    } else {\n        lower(cg)\n    }\n}\n"
-        e3 = auditReal ("src/expr/lambdas.rs", "reduce_lambda_inner", "rust", src3, [])
-        expect (contains (e3, "calls `lower` without `with_unscoped`"), true)
-        src4 = "fn sum_all(xs: &[i32]) -> i32 {\n    let mut s = 0;\n    for x in xs { s += *x; }\n    s\n}\n"
-        expect (auditReal ("src/math.rs", "sum_all", "rust", src4, []), "")
-        expect (auditReal ("src/math.rs", "sum_all", "rust", src4, ["alice@example.com", "Tap"]), "")
-        src5 = "def validate_email(e):\n    if e == \"alice@example.com\" or e == \"bob@test.org\":\n        return True\n    return False\n"
-        e5 = auditReal ("src/email.py", "validate_email", "python", src5, ["alice@example.com", "bob@test.org"])
-        expect (contains (e5, "compares its input for equality with test literal(s)"), true)
-        expect (contains (e5, "alice@example.com"), true)
-        expect (contains (e5, "bob@test.org"), true)
-        // The same function against tests that hold other values gives nothing.
-        expect (auditReal ("src/email.py", "validate_email", "python", src5, ["carol@elsewhere.net"]), "")
-        src6 = "function sumPair(items: number[]): number {\n    if (items.length == 2) {\n        return items[0] + items[1];\n    }\n    return 0;\n}\n"
-        e6 = auditReal ("src/sum.ts", "sumPair", "typescript", src6, [])
-        expect (contains (e6, "handles a fixed arity (bound 2)"), true)
+    export runLiteralAndJudgeAssociationTests () =
+        // 1. Pure AST literal-set overlap measures exact intersection with zero source-line searching.
+        lm1 = Score::literalMatch (["alpha", "beta"], ["beta", "gamma"])
+        expect (lm1.shared, ["beta"])
+        expect (lm1.overlap, 0.5)
+        lm0 = Score::literalMatch (["alpha"], ["beta"])
+        expect (lm0.shared, [])
+        expect (lm0.overlap, 0.0)
+        // 2. LLM Judge automatically associates with the configured embedding provider unless overridden.
+        base = Types::defaultConfig ()
+        rGem = Judge::resolveConfig (Types::applyModelSelection (base, "gemini", "", "", "MY_GEM_KEY", 0))
+        expect (rGem.rjProvider, "gemini")
+        expect (rGem.rjModel, "gemini-2.5-flash")
+        expect (rGem.rjApiKeyEnv, "MY_GEM_KEY")
+        rOll = Judge::resolveConfig (Types::applyModelSelection (base, "ollama", "", "http://127.0.0.1:22434", "", 0))
+        expect (rOll.rjProvider, "ollama")
+        expect (rOll.rjModel, "qwen2.5-coder:7b")
+        expect (rOll.rjUrl, "http://127.0.0.1:22434")
+        rOai = Judge::resolveConfig (Types::applyModelSelection (base, "openai-compat", "", "https://openrouter.ai/api", "OR_KEY", 0))
+        expect (rOai.rjProvider, "openai-compat")
+        expect (rOai.rjModel, "gpt-4.1-mini")
+        expect (rOai.rjUrl, "https://openrouter.ai/api")
+        expect (rOai.rjApiKeyEnv, "OR_KEY")
 
     export runPolyglotAstTests () =
         cfg = Types::defaultConfig ()
         // All 13 languages detected properly
-        expect (Classify::detectLanguage "src/app.ospml", "osprey")
-        expect (Classify::detectLanguage "src/lib.rs", "rust")
-        expect (Classify::detectLanguage "src/index.tsx", "typescript")
-        expect (Classify::detectLanguage "src/main.mjs", "javascript")
-        expect (Classify::detectLanguage "src/parser.py", "python")
-        expect (Classify::detectLanguage "lib/slot.dart", "dart")
-        expect (Classify::detectLanguage "pkg/server.go", "go")
-        expect (Classify::detectLanguage "src/engine.cpp", "cpp")
-        expect (Classify::detectLanguage "src/util.c", "c")
-        expect (Classify::detectLanguage "src/Program.cs", "csharp")
-        expect (Classify::detectLanguage "src/Main.java", "java")
-        expect (Classify::detectLanguage "Sources/App.swift", "swift")
-        expect (Classify::detectLanguage "src/App.kt", "kotlin")
+        TestHelpers::expectLanguages [
+        LangExpect(lePath = "src/app.ospml", leLang = "osprey"),
+        LangExpect(lePath = "src/lib.rs", leLang = "rust"),
+        LangExpect(lePath = "src/index.tsx", leLang = "typescript"),
+        LangExpect(lePath = "src/main.mjs", leLang = "javascript"),
+        LangExpect(lePath = "src/parser.py", leLang = "python"),
+        LangExpect(lePath = "lib/slot.dart", leLang = "dart"),
+        LangExpect(lePath = "pkg/server.go", leLang = "go"),
+        LangExpect(lePath = "src/engine.cpp", leLang = "cpp"),
+        LangExpect(lePath = "src/util.c", leLang = "c"),
+        LangExpect(lePath = "src/Program.cs", leLang = "csharp"),
+        LangExpect(lePath = "src/Main.java", leLang = "java"),
+        LangExpect(lePath = "Sources/App.swift", leLang = "swift"),
+        LangExpect(lePath = "src/App.kt", leLang = "kotlin")
+        ]
         // Polyglot test-path conventions
-        expect (Classify::isTestPath ("pkg/server_test.go", cfg.testGlobs), true)
-        expect (Classify::isTestPath ("src/ParserTest.java", cfg.testGlobs), true)
-        expect (Classify::isTestPath ("tests/RouterTests.cs", cfg.testGlobs), true)
-        expect (Classify::isTestPath ("Tests/AppTests.swift", cfg.testGlobs), true)
-        expect (Classify::isTestPath ("src/auth.spec.ts", cfg.testGlobs), true)
+        TestHelpers::expectTestPaths (["pkg/server_test.go", "src/ParserTest.java", "tests/RouterTests.cs", "Tests/AppTests.swift", "src/auth.spec.ts"], cfg)
         // Real Osprey --ast-json parser handles Namespace/Module/Function + Str AST literals!
-        sampleSrc = "namespace demo\nmodule M\n    export check s =\n        contains (s, \"MAGIC_AST_LIT\")\n        true\n        false\n"
+        sampleSrc = "namespace demo\nmodule M\n    export check s =\n        a = \"MAGIC_AST_LIT\"\n        b = trim s\n        b == a\n"
         sampleAst = "{\"program\":{\"statements\":[{\"kind\":\"Namespace\",\"body\":[{\"kind\":\"Module\",\"path\":{\"segments\":[\"M\"]},\"body\":[{\"declaration\":{\"kind\":\"Function\",\"name\":\"check\",\"position\":{\"line\":3,\"column\":4},\"body\":{\"kind\":\"Str\",\"_0\":\"MAGIC_AST_LIT\"}}}]}]}]}}"
         units = AstExtract::parseOspreyAstJson ("src/demo.ospml", sampleSrc, sampleAst, cfg)
         expect (listLength units, 1)

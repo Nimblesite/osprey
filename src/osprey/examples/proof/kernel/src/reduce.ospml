@@ -1,5 +1,6 @@
 namespace proof
 
+
 (** A consumed lambda prefix. Values are collected innermost first;
     arguments after that prefix remain to be applied. *)
 type BetaInput =

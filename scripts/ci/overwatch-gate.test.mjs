@@ -37,7 +37,7 @@ test('both in-repo and standalone Deslop-style Overwatch GitHub Actions are comp
     assert.ok(existsSync(file), `${file} must exist`)
     const text = readFileSync(file, 'utf8')
     assert.match(text, /using: "composite"/)
-    for (const key of ['fail-on:', 'fail-over:', 'mode:', 'diff-only:', 'provider:', 'model:', 'sarif-file:', 'json-file:']) {
+    for (const key of ['fail-on:', 'fail-over:', 'mode:', 'diff-only:', 'provider:', 'model:', 'judge:', 'sarif-file:', 'json-file:']) {
       assert.ok(text.includes(key), `${file} missing input ${key}`)
     }
     for (const out of ['findings:', 'blocking:', 'passed:', 'sarif-file:']) {
@@ -82,9 +82,9 @@ test('all Overwatch state is centralized in pure Osprey Signal<T> across UI, VSI
   assert.match(readFileSync(`${extDir}/signals.ospml`, 'utf8'), /export\s+lspConfigJson/)
   assert.doesNotMatch(readFileSync(`${extDir}/controller.ospml`, 'utf8'), /perform\s+Signal</)
 
-  const vsDir = 'src/osprey/packages/overwatch/vscode/src'
+  const vsDir = 'src/toolchain/overwatch-vscode/src'
   const vsFiles = readdirSync(vsDir).filter((f) => f.endsWith('.ts')).sort()
-  assert.deepEqual(vsFiles, ['dashboard.ts', 'extension.ts', 'wasmHost.ts'], 'VS Code TS must be a paper-thin stateless WASM shell (no lspClient.ts/store.ts/etc.)')
+  assert.deepEqual(vsFiles, ['dashboard.ts', 'extension.ts', 'hostBridge.ts', 'wasmHost.ts'], 'VS Code TS must be a paper-thin stateless WASM shell (no lspClient.ts/store.ts/etc.)')
   for (const name of vsFiles) {
     const text = readFileSync(`${vsDir}/${name}`, 'utf8')
     assert.doesNotMatch(text, /@preact\/signals-core/, `${name} must not use JS signal runtimes`)
@@ -92,4 +92,53 @@ test('all Overwatch state is centralized in pure Osprey Signal<T> across UI, VSI
   }
   assert.match(readFileSync('src/osprey/packages/overwatch/src/lsp.ospml', 'utf8'), /SessionSignals::Store/)
   assert.match(readFileSync('src/osprey/packages/overwatch/src/mcp.ospml', 'utf8'), /SessionSignals::Store/)
+})
+
+test('[NO-NAME-SEARCH-OVERFIT] Overwatch and Proof Kernel never search source text for function call names or revive deleted toy-model files', () => {
+  for (const deleted of [
+    'src/osprey/packages/overwatch/src/ast_audit.ospml',
+    'src/osprey/packages/overwatch/src/guard_filter.ospml',
+    'src/osprey/packages/overwatch/src/kernel_check.ospml',
+    'src/osprey/packages/overwatch/src/partition_proof.ospml',
+    'src/osprey/packages/overwatch/src/verified_bounds.ospml',
+    'src/osprey/packages/overwatch/proofs/OverwatchProofs.lean',
+    'src/osprey/packages/overwatch/proofs/overwatch_invariants.smt2',
+    'src/osprey/packages/overwatch/proofs/trusted.json',
+    'src/osprey/examples/proof/kernel/src/cubical.ospml',
+    'src/osprey/examples/proof/kernel/src/datalog.ospml',
+    'src/osprey/examples/proof/kernel/src/hoare.ospml',
+    'src/osprey/examples/proof/kernel/src/logic.ospml',
+    'src/osprey/examples/proof/kernel/src/overfit.ospml',
+    'src/osprey/examples/proof/kernel/src/sat.ospml',
+    'src/osprey/examples/proof/kernel/src/sha256.ospml',
+    'src/osprey/examples/proof/kernel/src/spec_audit.ospml',
+    'src/osprey/examples/proof/kernel/src/strings.ospml',
+    'src/osprey/examples/proof/kernel/src/tactics.ospml',
+    'src/osprey/examples/proof/kernel/src/temporal.ospml',
+    'src/osprey/examples/proof/kernel_proofs/CodeLinkedProofs.lean',
+  ]) {
+    assert.equal(existsSync(deleted), false, `${deleted} is deleted toy-model or banned function-name code and must stay deleted`)
+  }
+  const bannedPatterns = [
+    /String\.firstUpper/,
+    /String\.arityAtMostTwo/,
+    /String\.containsIgnoreCase/,
+    /"String\.contains"/,
+    /"String\.startsWith"/,
+    /"String\.endsWith"/,
+    /is_ascii_uppercase/,
+    /str_contains\(/,
+    /strcmp\(/,
+    /\.len\(\)\s*==\s*2/,
+    /return \\"gold\\"/,
+  ]
+  for (const dir of ['src/osprey/packages/overwatch/src', 'src/osprey/examples/proof/kernel/src']) {
+    for (const name of readdirSync(dir).filter((f) => f.endsWith('.ospml') || f.endsWith('.lean'))) {
+      const text = readFileSync(`${dir}/${name}`, 'utf8')
+      for (const pat of bannedPatterns) {
+        assert.doesNotMatch(text, pat, `${dir}/${name} violates [NO-NAME-SEARCH-OVERFIT]: matched ${pat}`)
+      }
+    }
+  }
+  assert.match(readFileSync('AGENTS.md', 'utf8'), /NO-NAME-SEARCH-OVERFIT/, 'AGENTS.md must document the function-name search ban')
 })

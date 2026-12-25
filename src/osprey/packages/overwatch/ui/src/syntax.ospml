@@ -32,43 +32,35 @@ module Syntax
     codeRun (text, ink, italic) =
         ui::TextRun(runText = text, runInk = ink, runItalic = italic, runEmphasis = "code")
 
+    emitTok (s, idx, endIdx, n, lang, acc, ink) =
+        tok = sliceStr (s, idx, endIdx)
+        tokenizeCode (s, endIdx, n, lang, listAppend acc (codeRun (tok, ink, false)))
+
     tokenizeCode (s, idx, n, lang, acc) = match idx >= n
         true => acc
         false =>
             ch = charAt (s, idx)
-            nextCh = match satAdd idx 1 < n
-                true => charAt (s, satAdd idx 1)
+            nextIdx = satAdd idx 1
+            nextCh = match nextIdx < n
+                true => charAt (s, nextIdx)
                 false => ""
             match isLineComment (ch, nextCh, lang)
                 true => listAppend acc (codeRun (drop (s, idx), "synComment", true))
                 false => match ch == "\"" || ch == "`" || (ch == "'" && !isLifetimeQuote (s, idx, n, lang))
-                    true =>
-                        endIdx = scanString (s, satAdd idx 1, n, ch)
-                        tok = sliceStr (s, idx, endIdx)
-                        tokenizeCode (s, endIdx, n, lang, listAppend acc (codeRun (tok, "synString", false)))
+                    true => emitTok (s, idx, scanString (s, nextIdx, n, ch), n, lang, acc, "synString")
                     false => match isSpace ch
-                        true =>
-                            endIdx = scanSpaces (s, satAdd idx 1, n)
-                            tok = sliceStr (s, idx, endIdx)
-                            tokenizeCode (s, endIdx, n, lang, listAppend acc (codeRun (tok, "synPlain", false)))
+                        true => emitTok (s, idx, scanSpaces (s, nextIdx, n), n, lang, acc, "synPlain")
                         false => match isDigit ch
-                            true =>
-                                endIdx = scanNumber (s, satAdd idx 1, n)
-                                tok = sliceStr (s, idx, endIdx)
-                                tokenizeCode (s, endIdx, n, lang, listAppend acc (codeRun (tok, "synNumber", false)))
+                            true => emitTok (s, idx, scanNumber (s, nextIdx, n), n, lang, acc, "synNumber")
                             false => match isIdentStart ch || (ch == "$" && lang == "php")
                                 true =>
-                                    endIdx = scanIdent (s, satAdd idx 1, n)
+                                    endIdx = scanIdent (s, nextIdx, n)
                                     tok = sliceStr (s, idx, endIdx)
                                     after = match endIdx < n
                                         true => charAt (s, endIdx)
                                         false => ""
-                                    ink = classifyIdent (tok, after)
-                                    tokenizeCode (s, endIdx, n, lang, listAppend acc (codeRun (tok, ink, false)))
-                                false =>
-                                    endIdx = scanOperator (s, satAdd idx 1, n, lang)
-                                    tok = sliceStr (s, idx, endIdx)
-                                    tokenizeCode (s, endIdx, n, lang, listAppend acc (codeRun (tok, "synOperator", false)))
+                                    tokenizeCode (s, endIdx, n, lang, listAppend acc (codeRun (tok, classifyIdent (tok, after), false)))
+                                false => emitTok (s, idx, scanOperator (s, nextIdx, n, lang), n, lang, acc, "synOperator")
 
     isLineComment (ch, nextCh, lang) =
         (ch == "/" && nextCh == "/") || (ch == "/" && nextCh == "*") || (ch == "#" && (lang == "python" || lang == "php" || lang == "shell")) || (ch == "-" && nextCh == "-" && (lang == "osprey" || lang == "lean"))
@@ -86,25 +78,17 @@ module Syntax
                     true => satAdd idx 1
                     false => scanString (s, satAdd idx 1, n, quote)
 
-    scanSpaces (s, idx, n) = match idx >= n
+    scanWhile (s, idx, n, pred) = match idx >= n
         true => n
-        false => match isSpace (charAt (s, idx))
-            true => scanSpaces (s, satAdd idx 1, n)
+        false => match pred (charAt (s, idx))
+            true => scanWhile (s, satAdd idx 1, n, pred)
             false => idx
 
-    scanNumber (s, idx, n) = match idx >= n
-        true => n
-        false =>
-            ch = charAt (s, idx)
-            match isDigit ch || ch == "." || ch == "_" || ch == "x" || ch == "X"
-                true => scanNumber (s, satAdd idx 1, n)
-                false => idx
+    scanSpaces (s, idx, n) = scanWhile (s, idx, n, isSpace)
 
-    scanIdent (s, idx, n) = match idx >= n
-        true => n
-        false => match isIdentPart (charAt (s, idx))
-            true => scanIdent (s, satAdd idx 1, n)
-            false => idx
+    scanNumber (s, idx, n) = scanWhile (s, idx, n, \ch => isDigit ch || ch == "." || ch == "_" || ch == "x" || ch == "X")
+
+    scanIdent (s, idx, n) = scanWhile (s, idx, n, isIdentPart)
 
     scanOperator (s, idx, n, lang) = match idx >= n
         true => n
@@ -128,13 +112,13 @@ module Syntax
                     false => "synPlain"
 
     isKeyword w =
-        w == "fn" || w == "let" || w == "mut" || w == "pub" || w == "use" || w == "mod" || w == "struct" || w == "enum" || w == "impl" || w == "trait" || w == "match" || w == "if" || w == "else" || w == "for" || w == "while" || w == "loop" || w == "return" || w == "in" || w == "as" || w == "where" || w == "async" || w == "await" || w == "def" || w == "class" || w == "import" || w == "from" || w == "pass" || w == "raise" || w == "try" || w == "except" || w == "with" || w == "lambda" || w == "and" || w == "or" || w == "not" || w == "is" || w == "function" || w == "const" || w == "var" || w == "export" || w == "default" || w == "interface" || w == "type" || w == "new" || w == "switch" || w == "case" || w == "break" || w == "continue" || w == "func" || w == "package" || w == "defer" || w == "go" || w == "range" || w == "public" || w == "private" || w == "static" || w == "readonly" || w == "override" || w == "namespace" || w == "module" || w == "open" || w == "rec" || w == "fun" || w == "then" || w == "elif" || w == "when" || w == "perform" || w == "handle" || w == "effect" || w == "echo" || w == "final" || w == "const" || w == "sizeof" || w == "typedef"
+        listContains (["fn", "let", "mut", "pub", "use", "mod", "struct", "enum", "impl", "trait", "match", "if", "else", "for", "while", "loop", "return", "in", "as", "where", "async", "await", "def", "class", "import", "from", "pass", "raise", "try", "except", "with", "lambda", "and", "or", "not", "is", "function", "const", "var", "export", "default", "interface", "type", "new", "switch", "case", "break", "continue", "func", "package", "defer", "go", "range", "public", "private", "static", "readonly", "override", "namespace", "module", "open", "rec", "fun", "then", "elif", "when", "perform", "handle", "effect", "echo", "final", "sizeof", "typedef"], w)
 
     isLiteralWord w =
-        w == "true" || w == "false" || w == "True" || w == "False" || w == "null" || w == "None" || w == "nil" || w == "undefined" || w == "self" || w == "this"
+        listContains (["true", "false", "True", "False", "null", "None", "nil", "undefined", "self", "this"], w)
 
     isBuiltinType w =
-        w == "int" || w == "float" || w == "bool" || w == "string" || w == "str" || w == "char" || w == "void" || w == "usize" || w == "isize" || w == "u8" || w == "u16" || w == "u32" || w == "u64" || w == "i8" || w == "i16" || w == "i32" || w == "i64" || w == "f32" || w == "f64" || w == "any" || w == "number" || w == "boolean" || w == "size_t"
+        listContains (["int", "float", "bool", "string", "str", "char", "void", "usize", "isize", "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "f32", "f64", "any", "number", "boolean", "size_t"], w)
 
     isUpperStart w = match isEmpty w
         true => false

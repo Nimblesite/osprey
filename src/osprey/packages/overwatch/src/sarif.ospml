@@ -8,10 +8,15 @@ namespace overwatch
 module Sarif
     SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
 
-    (** Count findings whose severity is at or above the `failOn` threshold. *)
+    (** Count findings whose severity is at or above the `failOn` threshold
+        and that were NOT cleared as `Legitimate` by the LLM judge. *)
     export countBlocking (findings, failOn) = match failRank failOn
         -1 => 0
-        maxRank => listLength (filterList (findings, \f => Types::severityRank f.severity <= maxRank))
+        maxRank => listLength (filterList (findings, \f => !isLegitimateVerdict f.verdict && Types::severityRank f.severity <= maxRank))
+
+    isLegitimateVerdict v = match v
+        Types::Legitimate _ => true
+        _ => false
 
     failRank failOn = match failOn
         "overfitted" => 0
@@ -62,17 +67,13 @@ module Sarif
         bestTest = match f.neighbors
             [n, ..._] => " Closest test: ${n.testPath}::${n.testSymbol}:${n.testStartLine}."
             [] => ""
-        sourceNote = match isEmpty f.evidenceDetail
-            true => ""
-            false => " In the source: ${f.evidenceDetail}."
-        msg = escapeGhaData ("${plainReason f}.${sourceNote}${bestTest}")
+        msg = escapeGhaData ("${plainReason f}.${bestTest}")
         "::${level} file=${file},line=${line},endLine=${endLine},title=${title}::${msg}"
 
-    plainReason f = match f.evidence == "structural" && !isEmpty f.evidenceDetail
-        true => "Function `${f.code.symbol}` branches on values its tests use"
-        false => match contains (f.hypothesis, "placeholder stub")
-            true => "Function `${f.code.symbol}` still contains an unimplemented placeholder stub"
-            false => "Function `${f.code.symbol}` closely mirrors its unit test and may not handle general inputs"
+    plainReason f = match f.verdict
+        Types::Overfitted d => "Function `${f.code.symbol}` confirmed overfitted by LLM judge: ${d.reason}"
+        Types::Legitimate r => "Function `${f.code.symbol}` cleared as legitimate by LLM judge: ${r}"
+        _ => "Function `${f.code.symbol}` closely mirrors its unit test and may not handle general inputs"
 
     escapeGhaData s =
         a = replace (s, "%", "%25") ?: s
@@ -92,12 +93,12 @@ module Sarif
             true => "PASS — No blocking placeholders left over"
             false => "FAIL — ${blocking} blocking placeholder finding(s) (ceiling: ${failOver}, gate: `${failOn}`)"
         head = "## Overwatch Overfitting Gate — ${statusBadge}\n\n"
-        meta = "| Metric | Value |\n| --- | --- |\n| Functions checked | ${s.codeUnits} code vs. ${s.testUnits} tests (test-only partition) |\n| Files scanned / AST re-parsed | ${s.filesScanned} scanned · ${s.filesReparsed} AST re-parsed (Salsa rev ${s.salsaRevision}, ${s.salsaMemoHits} memo hits, ${s.salsaEarlyCutoffs} early cutoffs) |\n| Engine | `${report.analysisMode}` (`${report.embeddingProvider}:${report.embeddingModel}`) |\n| Findings / Blocking | ${listLength report.findings} total · ${blocking} blocking (`--fail-on ${failOn} --fail-over ${failOver}`) |\n\n"
+        meta = "| Metric | Value |\n| --- | --- |\n| Functions checked | ${s.codeUnits} code vs. ${s.testUnits} tests (test-only partition) |\n| Files scanned / AST re-parsed | ${s.filesScanned} scanned · ${s.filesReparsed} AST re-parsed (Salsa rev ${s.salsaRevision}, ${s.salsaMemoHits} memo hits, ${s.salsaEarlyCutoffs} early cutoffs) |\n| Engine | `${report.analysisMode}` (`${report.embeddingProvider}:${report.embeddingModel}` + Companion LLM Judge) |\n| Findings / Blocking | ${listLength report.findings} total · ${blocking} blocking (`--fail-on ${failOn} --fail-over ${failOver}`) |\n\n"
         body = match report.findings
             [] => "No placeholders or test-shaped shortcuts detected.\n"
             items =>
                 rows = mapList (items, formatSummaryRow)
-                "### Flagged Functions\n\n| Verdict | Location | Closest Test | In the source | Score |\n| --- | --- | --- | --- | ---: |\n" + join (rows, "\n") + "\n"
+                "### Flagged Functions\n\n| Verdict | Location | Closest Test | Judge | Score |\n| --- | --- | --- | --- | ---: |\n" + join (rows, "\n") + "\n"
         head + meta + body
 
     formatSummaryRow f =
@@ -106,10 +107,12 @@ module Sarif
         best = match f.neighbors
             [n, ..._] => "`${n.testPath}:${n.testStartLine}` (`${n.testSymbol}`)"
             [] => "-"
-        sourceCell = match isEmpty f.evidenceDetail
-            true => f.evidence
-            false => f.evidenceDetail
-        "| **${sev}** | ${loc} | ${best} | ${sourceCell} | ${Report::round3 f.topScore} |"
+        judgeCell = match f.verdict
+            Types::Overfitted _ => "Overfitted"
+            Types::Legitimate _ => "Legitimate"
+            Types::Uncertain _ => "Uncertain"
+            Types::Unjudged => "Unjudged"
+        "| **${sev}** | ${loc} | ${best} | ${judgeCell} | ${Report::round3 f.topScore} |"
 
     (** Render a valid SARIF 2.1.0 JSON document for GitHub Code Scanning. *)
     export renderSarif report =
@@ -125,7 +128,7 @@ module Sarif
         JsonMember "version" (JsonString "0.1.0"),
         JsonMember "rules" (JsonArray [
         sarifRule ("overwatch/overfitted", "Confirmed Overfitted Placeholder", "Production function confirmed overfitted to its test fixtures."),
-        sarifRule ("overwatch/suspect", "Likely Overfitted Placeholder", "Production function mirrors test fixtures or branches on the values its tests use."),
+        sarifRule ("overwatch/suspect", "Likely Overfitted Placeholder", "Production function closely mirrors test fixtures by vector similarity and shared AST literals."),
         sarifRule ("overwatch/needs-review", "Potential Test-Shaped Code", "Production function warrants review for narrow test-shaped logic.")
         ])
         ])

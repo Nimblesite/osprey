@@ -1,7 +1,8 @@
 name: "Overwatch — Overfitting & Placeholder Gate"
 description: >-
-  Flags code shaped around its tests instead of the real problem and gates CI with PR diff scoping, SARIF 2.1.0,
-  inline annotations, and Salsa incremental caching.
+  Catches code shaped around its tests instead of the real problem using incremental
+  Code->Test vector embeddings, exact AST literal overlap, and a companion LLM judge —
+  gating CI with PR diff scoping, SARIF 2.1.0, and inline annotations.
 author: "Nimblesite"
 branding:
   icon: "shield"
@@ -21,7 +22,7 @@ inputs:
     required: false
     default: "0"
   mode:
-    description: "Unified engine mode: both (Structure + Similarity) | structure | embeddings"
+    description: "Engine mode: both | embeddings"
     required: false
     default: "both"
   diff-only:

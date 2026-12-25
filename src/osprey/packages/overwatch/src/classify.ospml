@@ -118,7 +118,7 @@ module Classify
     export isIgnoredDir (relDir, ignoreGlobs) =
         clean = cleanPath relDir
         base = lastSegment clean
-        base == ".git" || base == ".overwatch" || base == "target" || base == "node_modules" || base == "__pycache__" || base == "dist" || base == "build" || base == "vendor" || base == ".venv" || base == "venv" || matchesAny ("${clean}/x", ignoreGlobs)
+        listContains ([".git", ".overwatch", "target", "node_modules", "__pycache__", "dist", "build", "vendor", ".venv", "venv"], base) || matchesAny ("${clean}/x", ignoreGlobs)
 
     lastSegment p =
         trimmed = match endsWith (p, "/")
@@ -126,17 +126,20 @@ module Classify
             false => p
         foldList (split (trimmed, "/") ?: [trimmed], trimmed, \(_, seg) => seg)
 
+    endsWithAny (text, suffixes) =
+        foldList (suffixes, false, \(hit, s) => hit || endsWith (text, s))
+
     (** True when `path` is a dedicated test file by convention or `testGlobs`. *)
     export isTestPath (path, testGlobs) =
         clean = cleanPath path
         lowClean = toLowerCase clean
         base = lastSegment clean
         lowBase = toLowerCase base
-        prefixTest = (endsWith (lowBase, ".py") || endsWith (lowBase, ".c")) && (startsWith (lowBase, "test_") || startsWith (lowBase, "test-"))
-        exactTestFile = lowBase == "tests.rs" || lowBase == "test.rs" || lowBase == "tests.py" || lowBase == "test.py"
-        dirTest = startsWith (lowClean, "tests/") || startsWith (lowClean, "test/") || startsWith (clean, "__tests__/") || contains (lowClean, "/tests/") || contains (lowClean, "/test/") || contains (clean, "/__tests__/") || contains (lowClean, "_tests/") || contains (lowClean, "_test/")
-        suffixTest = endsWith (base, "Test.java") || endsWith (base, "Tests.java") || endsWith (base, "Tests.cs") || endsWith (base, "Test.cs") || endsWith (base, "Tests.fs") || endsWith (base, "Test.fs") || endsWith (base, "Test.php") || endsWith (base, "Tests.php") || endsWith (base, "Tests.swift") || endsWith (base, "Test.kt") || contains (lowBase, ".spec.")
-        (dirTest || exactTestFile || contains (clean, ".test.") || contains (clean, "_test.") || contains (clean, "_tests.") || prefixTest || suffixTest || matchesAny (clean, testGlobs))
+        prefixTest = endsWithAny (lowBase, [".py", ".c"]) && Literals::startsWithAny (lowBase, ["test_", "test-"])
+        exactTestFile = listContains (["tests.rs", "test.rs", "tests.py", "test.py"], lowBase)
+        dirTest = Literals::startsWithAny (lowClean, ["tests/", "test/"]) || startsWith (clean, "__tests__/") || Literals::containsAny (lowClean, ["/tests/", "/test/", "_tests/", "_test/"]) || contains (clean, "/__tests__/")
+        suffixTest = endsWithAny (base, ["Test.java", "Tests.java", "Tests.cs", "Test.cs", "Tests.fs", "Test.fs", "Test.php", "Tests.php", "Tests.swift", "Test.kt"]) || contains (lowBase, ".spec.")
+        dirTest || exactTestFile || Literals::containsAny (clean, [".test.", "_test.", "_tests."]) || prefixTest || suffixTest || matchesAny (clean, testGlobs)
 
     (** True when `path` is a test file after applying explicit `codeGlobs` overrides. *)
     export isTestPathWithOverrides (path, testGlobs, codeGlobs) =
@@ -175,7 +178,7 @@ module Classify
         clean = cleanPath path
         match stripBeforeMarker (clean, ["/src/", "/tests/", "/test/", "/__tests__/", "/lib/"])
             Success root => root
-            Error _ => match startsWith (clean, "src/") || startsWith (clean, "tests/") || startsWith (clean, "test/") || startsWith (clean, "__tests__/") || startsWith (clean, "lib/")
+            Error _ => match Literals::startsWithAny (clean, ["src/", "tests/", "test/", "__tests__/", "lib/"])
                 true => ""
                 false => dirOf clean
 
@@ -209,3 +212,21 @@ module Classify
     lastAfter (s, sep) = match split (s, sep)
         Error _ => s
         Success parts => foldList (parts, s, \(_, p) => p)
+
+    (** True when `source` carries a justified inline suppression directive comment:
+        `// overwatch:ignore <reason>` or `# overwatch:ignore <reason>` with at
+        least 4 non-space characters of rationale. *)
+    export isSuppressed source =
+        anyLine (lines source, 0, listLength (lines source))
+
+    anyLine (ls, idx, n) = match idx >= n
+        true => false
+        false => match isSuppressedLine (trim (listGet (ls, idx) ?: ""))
+            true => true
+            false => anyLine (ls, satAdd (idx, 1), n)
+
+    isSuppressedLine line = match Literals::startsWithAny (line, ["//", "#", "*"])
+        false => false
+        true => match indexOf (toLowerCase line, "overwatch:ignore")
+            Error _ => false
+            Success pos => length (trim (drop (line, satAdd (pos, 16)))) >= 4
