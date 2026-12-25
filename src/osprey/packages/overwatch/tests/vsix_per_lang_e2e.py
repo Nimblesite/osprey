@@ -872,7 +872,7 @@ def assert_copy_for_ai_brief(brief: str, spec: LanguageSpec, expected_sym: str, 
     assert "Overwatch Overfit Candidate" in brief, f"[{ctx}] AI brief missing header: {brief}"
     assert expected_sym in brief, f"[{ctx}] AI brief missing symbol {expected_sym}: {brief}"
     assert spec.prod_rel in brief, f"[{ctx}] AI brief missing prod path {spec.prod_rel}: {brief}"
-    assert "Osprey Proof Kernel REFUTED" in brief, f"[{ctx}] AI brief missing Proof Kernel refutation: {brief}"
+    assert "Counterexample by evaluation" in brief, f"[{ctx}] AI brief missing the evaluated counterexample: {brief}"
     assert "[prolog:" in brief, f"[{ctx}] AI brief missing Prolog derivation trace: {brief}"
     assert "composite=" in brief and "cosine=" in brief, f"[{ctx}] AI brief missing technical scores: {brief}"
     assert "anti-overfit" in brief, f"[{ctx}] AI brief missing anti-overfit action: {brief}"

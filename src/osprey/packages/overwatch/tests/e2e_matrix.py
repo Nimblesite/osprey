@@ -84,7 +84,7 @@ def test_cli_permutations(cf6: Path, clean: Path) -> None:
     for f in r1["findings"]:
         assert f["detectedBy"] == "both"
         assert f["kernelStatus"] == "refuted"
-        assert "Osprey Proof Kernel REFUTED extracted guard" in f["hypothesis"], f"Missing Proof Kernel refutation on {f['code']['symbol']}: {f['hypothesis']}"
+        assert "Counterexample by evaluation (not a kernel theorem)" in f["hypothesis"], f"Missing Proof Kernel refutation on {f['code']['symbol']}: {f['hypothesis']}"
         assert "[prolog:" in f["hypothesis"], f"Missing Prolog trace on {f['code']['symbol']}: {f['hypothesis']}"
 
     for mode, want_det, want_kstatus in [
@@ -453,7 +453,7 @@ def test_cli_permutations(cf6: Path, clean: Path) -> None:
         ):
             assert not any(clean_sym in s for s in hit_syms), f"False positive on clean control '{clean_sym}': {hit_syms}"
         for f in re_hit["findings"]:
-            assert "Osprey Proof Kernel REFUTED extracted guard" in f["hypothesis"]
+            assert "Counterexample by evaluation (not a kernel theorem)" in f["hypothesis"]
 
         # Edit ALL 14 placeholder files to principled general fixes (>= minLines=4) -> incremental update clears ALL findings to 0!
         (base / "src" / "check.rs").write_text("pub fn validate(s: &str) -> bool {\n    let trimmed = s.trim();\n    !trimmed.is_empty()\n}\n")
@@ -518,7 +518,7 @@ def test_mcp_e2e(cf6: Path, clean: Path) -> None:
         rep_cf6 = json.loads(text_cf6)
         assert_spec_invariants(rep_cf6)
         assert {f["code"]["symbol"] for f in rep_cf6["findings"]} == {"missing_plan", "reduce_lambda_inner", "is_construction"}
-        assert "Osprey Proof Kernel REFUTED extracted guard" in text_cf6
+        assert "Counterexample by evaluation (not a kernel theorem)" in text_cf6
 
         # Scan clean 109afa13 via MCP
         clean_res = rpc({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "overwatch_scan", "arguments": {"path": str(clean)}}})

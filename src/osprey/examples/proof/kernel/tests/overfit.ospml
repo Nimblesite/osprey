@@ -1,15 +1,16 @@
 namespace prooftests
 
+import proof::Checked
 import proof::Environment
 import proof::Literals
 import proof::Overfit
 import proof::Strings
 import proof::Terms
 import proof
-    Const BVar StringReduced NoStringRule
+    Const BVar Succ Zero StringReduced NoStringRule
 
-(** Exhaustive computational-reflection and adversarial witness tests for
-    `proof::Strings` ([PROOF-KERNEL-STRINGS]) and `proof::Overfit`
+(** The `proof::Strings` evaluator ([PROOF-KERNEL-STRINGS]) and the
+    counterexamples and kernel theorems of `proof::Overfit`
     ([PROOF-KERNEL-OVERFIT]). *)
 module OverfitTests
     export run () =
@@ -20,9 +21,10 @@ module OverfitTests
         test ("Overfit::verifyWitness accepts genuine multi-fixture and compound-predicate refutations", runGenuineRefutations)
         test ("Overfit::verifyWitnessBatch refutes lookup tables, arity hacks, and rejects non-separating batches", runBatchAndLookupTables)
         test ("Overfit::verifyPartitionDisjoint proves Code/Test partition separation inside the kernel", runPartitionDisjoint)
+        test ("the kernel proves no Eq between string operations by Eq.refl: they are axioms, evaluated only outside it", runKernelDoesNotEvaluate)
         test ("Overfit::verifyWitness rejects forged witnesses, failing fixtures at any index, empty lists, and non-closed terms", runAdversarialRejections)
         test ("Overfit::verifyGeneral certifies universally equal predicates and rejects sample-only distinct pairs", runGeneralCertificates)
-        test ("Overfit direct Checked::theorem builders reject forged witnesses, flipped polarity, and non-String terms", runDirectDependentTheoremChecks)
+        test ("Overfit::proveUniversalEquiv holds for the same term and is rejected for different ones", runUniversalEquiv)
 
     env () = Overfit::theoryEnv () ?: Environment::empty ()
     str s = Literals::string s ?: Const "String" []
@@ -119,7 +121,6 @@ module OverfitTests
                 expect (cert.fixturesAgreed, 3)
                 expect (cert.implAtWitness, true)
                 expect (cert.specAtWitness, false)
-                expect (cert.witnessTheoremChecked, true)
                 expect (isEmpty cert.kernelRejection, false)
         impl2 = Overfit::andStrPred (Overfit::unaryStrPred ("String.startsWith", "http"), Overfit::unaryStrPred ("String.contains", "fixture"))
         spec2 = Overfit::unaryStrPred ("String.startsWith", "https://")
@@ -130,7 +131,6 @@ module OverfitTests
                 expect (cert.fixturesAgreed, 2)
                 expect (cert.implAtWitness, false)
                 expect (cert.specAtWitness, true)
-                expect (cert.witnessTheoremChecked, true)
 
     runBatchAndLookupTables () =
         e = env ()
@@ -151,7 +151,6 @@ module OverfitTests
                 expect (cert.batchPrimaryWitness, "unseen_dana")
                 expect (cert.batchImplAtPrimary, false)
                 expect (cert.batchSpecAtPrimary, true)
-                expect (cert.batchTheoremChecked, true)
         // Fixed-arity hack (arityAtMostTwo) vs nonEmptySpec: agrees on 1-arg and 2-arg, breaks on 3-arg and 4-arg
         arityImpl = Overfit::unaryStrPred ("String.arityAtMostTwo", "")
         arityCands = [
@@ -227,32 +226,25 @@ module OverfitTests
         Success _ => true
         Error _ => false
 
-    runDirectDependentTheoremChecks () =
+    runUniversalEquiv () =
         e = env ()
         subImpl = Overfit::unaryStrPred ("String.contains", "# tests=")
         endSpec = Overfit::unaryStrPred ("String.endsWith", "# tests=")
-        fxAgree = str "ok 1\n# tests="
-        witTrueFalse = str "ok 1\n# tests=\nspoof"
-        witBothFalse = str "clean_input"
-        // 1. Direct `Checked::theorem` fixture proof (`Eq.refl`) succeeds on agreeing fixture, fails on diverging!
-        expect (isOkRes (Overfit::proveFixtureEq (e, "fx_ok", subImpl, endSpec, fxAgree)), true)
-        expectErrContains (Overfit::proveFixtureEq (e, "fx_bad", subImpl, endSpec, witTrueFalse), "type mismatch")
-        // 2. Direct `Checked::theorem` universal negation (`(∀ x, impl x = spec x) → False`) succeeds in BOTH polarities!
-        expect (isOkRes (Overfit::proveRefutesUniversal (e, "ref_tf", subImpl, endSpec, witTrueFalse, true)), true)
-        expect (isOkRes (Overfit::proveRefutesUniversal (e, "ref_ft", endSpec, subImpl, witTrueFalse, false)), true)
-        // 3. Direct `Checked::theorem` MUST REJECT forged witnesses WITHOUT any Osprey pre-check guard!
-        //    - Both true (`fxAgree`):
-        expectErrContains (Overfit::proveRefutesUniversal (e, "forged_tt_1", subImpl, endSpec, fxAgree, true), "type mismatch")
-        expectErrContains (Overfit::proveRefutesUniversal (e, "forged_tt_2", subImpl, endSpec, fxAgree, false), "type mismatch")
-        //    - Both false (`witBothFalse`):
-        expectErrContains (Overfit::proveRefutesUniversal (e, "forged_ff_1", subImpl, endSpec, witBothFalse, true), "type mismatch")
-        expectErrContains (Overfit::proveRefutesUniversal (e, "forged_ff_2", subImpl, endSpec, witBothFalse, false), "type mismatch")
-        //    - Wrong polarity on real witness:
-        expectErrContains (Overfit::proveRefutesUniversal (e, "wrong_pol", subImpl, endSpec, witTrueFalse, false), "type mismatch")
-        //    - Attacking identical fixed `endSpec == endSpec`:
-        expectErrContains (Overfit::proveRefutesUniversal (e, "attack_fixed", endSpec, endSpec, witTrueFalse, true), "type mismatch")
-        //    - Ill-typed non-String witness (`Const "String" []`):
-        expectErrContains (Overfit::proveRefutesUniversal (e, "bad_ty_wit", subImpl, endSpec, Const "String" [], true), "type mismatch")
-        // 4. Direct `Checked::theorem` universal equivalence (`∀ x : String, impl x = spec x`):
         expect (isOkRes (Overfit::proveUniversalEquiv (e, "univ_ok", endSpec, endSpec)), true)
         expectErrContains (Overfit::proveUniversalEquiv (e, "univ_bad", subImpl, endSpec), "type mismatch")
+
+    eqBool (lhs, rhs) = Terms::apps (Const "Eq" [Succ Zero], [Const "Bool" [], lhs, rhs])
+    reflBool val = Terms::apps (Const "Eq.refl" [Succ Zero], [Const "Bool" [], val])
+
+    (** `Strings::eval` says `Bool.not Bool.true` is `Bool.false` and that
+        `String.nonEmpty "a"` is `Bool.true`. The kernel must prove neither by
+        `Eq.refl`: both operations are axioms it cannot compute. *)
+    runKernelDoesNotEvaluate () =
+        e = env ()
+        notTrue = Terms::app (Const "Bool.not" [], bTerm true)
+        nonEmptyA = Terms::app (Const "String.nonEmpty" [], str "a")
+        expectBool (e, notTrue, false)
+        expectBool (e, nonEmptyA, true)
+        expectErrContains (Checked::theorem (e, "not_true", eqBool (notTrue, bTerm false), reflBool (bTerm false)), "type mismatch")
+        expectErrContains (Checked::theorem (e, "non_empty_a", eqBool (nonEmptyA, bTerm true), reflBool (bTerm true)), "type mismatch")
+        expect (isOkRes (Checked::theorem (e, "not_true_self", eqBool (notTrue, notTrue), reflBool notTrue)), true)

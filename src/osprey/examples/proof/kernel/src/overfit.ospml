@@ -1,43 +1,34 @@
 namespace proof
 
-(** Proof-Carrying Overfitting Verification (`proof::Overfit`, [PROOF-KERNEL-OVERFIT]).
-    Every theorem checked here is a genuine Martin-Löf / Lean 4.25 dependent-type
-    proof term bound DIRECTLY to the concrete `impl`, `spec`, `fixture`, and `witness`
-    terms and verified by `Checked::theorem` + `Inductive::declare`:
-      1. `False`, `True`, `Bool`, `Eq`, `Nat`, `List`, and `UnitKind` are declared as
-         real inductive families via `Inductive::declare` (deriving `Bool.rec`, `Eq.rec`,
-         and `UnitKind.rec` inside the kernel — zero axioms for logic, equality, or types).
-      2. Fixture agreement is proved inside `Checked::theorem` as
-         `Eq.{1} Bool (impl fixture) (spec fixture) := Eq.refl.{1} Bool (impl fixture)`.
-      3. Universal overfitting refutation is proved inside `Checked::theorem` as
-         `(∀ (x : String), Eq.{1} Bool (impl x) (spec x)) → False`
-         via `Eq.rec` + `Bool.rec` large elimination applied to the concrete `witness` term
-         (so any forged witness where `impl witness ≡ spec witness` fails kernel typechecking!).
-      4. Partition disjointness is proved inside `Checked::theorem` as
-         `Eq.{1} UnitKind UnitKind.code UnitKind.test → False` via `Eq.rec` + `UnitKind.rec`
-         (zero assumed `disjoint` hypothesis).
-      5. Universal equivalence (`verifyGeneral` / `proveUniversalEquiv`) is proved inside
-         `Checked::theorem` as `∀ (x : String), Eq.{1} Bool (impl x) (spec x)` via
-         `fun x => Eq.refl Bool (impl x)` — succeeding ONLY when `impl x ≡ spec x`
-         definitionally for all `x : String`. Finite sampling alone CANNOT prove universal
-         generalization over arbitrary distinct programs; `verifyGeneral` rejects any
-         non-equivalent pair even if it agrees on every sample. *)
+(** Overfitting counterexamples over `String -> Bool` predicates (`proof::Overfit`,
+    [PROOF-KERNEL-OVERFIT]). What each result rests on:
+      1. A witness refutation is a COUNTEREXAMPLE FOUND BY EVALUATION: `impl` and
+         `spec` agree on every fixture and differ on the witness, each computed by
+         `Strings::eval`. That evaluator is outside the kernel, so this is not a
+         kernel theorem. The string and boolean operations are axioms of
+         `theoryEnv` with no definition the kernel could unfold.
+      2. `verifyPartitionDisjoint` IS a kernel theorem: `Checked::theorem` checks
+         `Eq UnitKind UnitKind.code UnitKind.test -> False` through `Eq.rec` and
+         `UnitKind.rec`, with no hypothesis.
+      3. `verifyGeneral` / `proveUniversalEquiv` IS a kernel theorem, and a weak one:
+         `forall (x : String), Eq Bool (impl x) (spec x)` by `Eq.refl`, which holds
+         only when the two terms are the same up to beta and eta. Its rejection
+         says the terms differ, not that the predicates do. *)
 
-(** Kernel-verified single-witness overfitting refutation certificate. *)
+(** A single-witness overfitting counterexample, found by evaluation. *)
 type OverfitCertificate =
     fixturesAgreed : int
     implAtWitness : bool
     specAtWitness : bool
     witnessSummary : string
     kernelRejection : string
-    witnessTheoremChecked : bool
 
-(** Candidate witness paired with a human-readable label for batch kernel refutation. *)
+(** Candidate witness paired with a human-readable label. *)
 type WitnessCandidate =
     candTerm : Term
     candLabel : string
 
-(** Kernel-verified multi-witness overfitting refutation certificate. *)
+(** A multi-witness overfitting counterexample, found by evaluation. *)
 type BatchCertificate =
     batchFixturesAgreed : int
     batchWitnessesRefuted : int
@@ -47,7 +38,6 @@ type BatchCertificate =
     batchSpecAtPrimary : bool
     batchKernelRejection : string
     batchTheoremName : string
-    batchTheoremChecked : bool
 
 (** Kernel-verified universal definitional equivalence certificate (`∀ x : String, impl x = spec x`). *)
 type GeneralCertificate =
@@ -69,8 +59,7 @@ type WitnessHit =
     hitImpl : bool
     hitSpec : bool
 
-(** Mechanical dependent-type overfitting refutation and universal equivalence checking
-    inside the Osprey Proof Kernel (`Checked::theorem` + `Inductive::declare`). *)
+(** Counterexamples by evaluation, and the two kernel theorems named above. *)
 module Overfit
     propSort () = Sort Zero
     type0 () = Sort (Succ Zero)
@@ -102,10 +91,10 @@ module Overfit
         Error msg => Error(message = msg)
         Success env => Inductive::declare (env, former, ctors, params)
 
-    (** Construct a checked minimal theory environment using REAL `Inductive::declare`
-        for `False`, `True`, `Bool`, `Eq`, `Nat`, `List`, and `UnitKind` (deriving
-        `Bool.rec`, `Eq.rec`, and `UnitKind.rec` inside the kernel with zero logic axioms)
-        plus Lean 4.25 `Char`/`ByteArray`/`String` literal constructors and decidable ops. *)
+    (** A theory environment: `False`, `True`, `Bool`, `Eq`, `Nat`, `List` and
+        `UnitKind` are inductive families declared through `Inductive::declare`.
+        `Char`, `ByteArray`, `String`, their literal constructors and every
+        string and boolean operation are AXIOMS: 20 of them, with no definition. *)
     export theoryEnv () =
         b = boolTy ()
         s = strTy ()
@@ -146,7 +135,7 @@ module Overfit
         Decl(name = "UnitKind.code", params = [], ty = uk, body = Axiom),
         Decl(name = "UnitKind.test", params = [], ty = uk, body = Axiom)
         ], 0)
-        // 8. Exact Lean 4.25 `Char`, `ByteArray`, `ByteArray.IsValidUTF8`, `String`, and string/bool ops
+        // 8. Axioms: `Char`, `ByteArray`, `ByteArray.IsValidUTF8`, `String` and the string and boolean operations
         validUtf8IntroTy = Terms::pi ("bytes", ba, Terms::pi ("chars", charListTy (), Terms::pi ("h", eqTy (ba, Terms::app (Const "List.utf8Encode" [], BVar 0), BVar 1), Terms::app (Const "ByteArray.IsValidUTF8" [], BVar 2))))
         ofByteArrayTy = Terms::pi ("bytes", ba, Terms::pi ("valid", Terms::app (Const "ByteArray.IsValidUTF8" [], BVar 0), s))
         entries = [
@@ -211,7 +200,7 @@ module Overfit
             false => Const "Bool.false" []
         Terms::lam ("x", strTy (), res)
 
-    // --- Real dependent-type kernel proofs bound directly to `impl`, `spec`, `fixture`, `witness` ---
+    // --- The two kernel theorems ---
 
     (** Prove `Eq.{1} UnitKind UnitKind.code UnitKind.test → False` inside `Checked::theorem`
         using `Eq.rec` + `UnitKind.rec` large elimination (ZERO assumed `disjoint` hypothesis!). *)
@@ -228,41 +217,6 @@ module Overfit
             Error msg => Error(message = "partition_disjoint_sound rejected: ${msg}")
             Success _ => Success(value = "partition_disjoint_sound")
 
-    (** Directly typecheck `Eq.{1} Bool (impl fixture) (spec fixture) := Eq.refl Bool (impl fixture)`
-        inside `Checked::theorem`. Rejects whenever `impl fixture` and `spec fixture` fail to reduce
-        to the same closed `Bool` constructor or are ill-typed. *)
-    export proveFixtureEq (env, name, impl, spec, fixture) =
-        lhs = Terms::app (impl, fixture)
-        rhs = Terms::app (spec, fixture)
-        stmt = eqTy (boolTy (), lhs, rhs)
-        proofTerm = eqRefl (boolTy (), lhs)
-        Checked::theorem (env, name, stmt, proofTerm)
-
-    (** Directly typecheck `(∀ (x : String), Eq.{1} Bool (impl x) (spec x)) → False` inside
-        `Checked::theorem` using `Eq.rec` + `Bool.rec` large elimination on the concrete `witness`!
-        `implIsTrue` selects which Bool constructor maps to `True` (`true` => `Bool.true ↦ True, Bool.false ↦ False`;
-        `false` => flipped). Any forged witness where `impl witness ≡ spec witness` is REJECTED by
-        `Checked::theorem` itself with a real kernel `type mismatch`! *)
-    export proveRefutesUniversal (env, name, impl, spec, witness, implIsTrue) =
-        b = boolTy ()
-        univTy = universalEquivTy (impl, spec)
-        stmt = arr (univTy, Const "False" [])
-        implW = Terms::app (Terms::shift (impl, 0, 1), Terms::shift (witness, 0, 1))
-        specW = Terms::app (Terms::shift (spec, 0, 1), Terms::shift (witness, 0, 1))
-        implWInMotive = Terms::shift (implW, 0, 1)
-        hFalse = match implIsTrue
-            true => Const "False" []
-            false => Const "True" []
-        hTrue = match implIsTrue
-            true => Const "True" []
-            false => Const "False" []
-        boolMotive = Terms::lam ("_", b, propSort ())
-        eqMotive = Terms::lam ("b", b, Terms::lam ("_", eqTy (b, implWInMotive, BVar 0), Terms::apps (Const "Bool.rec" [Succ Zero], [boolMotive, hFalse, hTrue, BVar 1])))
-        eqAtWitness = Terms::app (BVar 0, Terms::shift (witness, 0, 1))
-        body = Terms::apps (Const "Eq.rec" [Zero, Succ Zero], [b, implW, eqMotive, Const "True.intro" [], specW, eqAtWitness])
-        proofTerm = Terms::lam ("all_eq", univTy, body)
-        Checked::theorem (env, name, stmt, proofTerm)
-
     (** Directly typecheck `∀ (x : String), Eq.{1} Bool (impl x) (spec x)` inside `Checked::theorem`
         via `fun (x : String) => Eq.refl Bool (impl x)`. Succeeds IF AND ONLY IF `impl x` and `spec x`
         are definitionally equal for EVERY string `x : String` (open variable `BVar 0`). *)
@@ -272,43 +226,33 @@ module Overfit
         proofTerm = Terms::lam ("x", strTy (), eqRefl (boolTy (), iApp))
         Checked::theorem (env, name, stmt, proofTerm)
 
-    // --- High-level verification entry points backed 100% by `Checked::theorem` ---
+    // --- Counterexamples by evaluation ---
 
-    (** Mechanically verify a single overfitting witness inside `Checked::theorem`:
-        1. Proves `Eq Bool (impl t_i) (spec t_i)` via `Eq.refl` for EVERY test fixture `t_i`.
-        2. Proves `(∀ x : String, Eq Bool (impl x) (spec x)) → False` via `Eq.rec` + `Bool.rec`
-           bound directly to `impl`, `spec`, and `witness`.
-        3. Confirms `Checked::theorem` rejects `proveUniversalEquiv` on `(impl, spec)`. *)
+    (** A single overfitting witness: `impl` and `spec` evaluate to the same
+        answer on every fixture and to different answers on `witness`. *)
     export verifyWitness (env, impl, spec, testFixtures, witness, witnessLabel) =
         match checkAllFixtures (env, impl, spec, testFixtures, 0)
             Error msg => Error(message = msg)
             Success agreed => checkDivergence (env, impl, spec, agreed, witness, witnessLabel)
 
-    (** Mechanically verify a batch of adversarial witness candidates inside `Checked::theorem`:
-        1. Proves `Eq Bool (impl t_i) (spec t_i)` via `Eq.refl` for EVERY test fixture `t_i`.
-        2. Evaluates each candidate and proves `(∀ x : String, Eq Bool (impl x) (spec x)) → False`
-           via `Checked::theorem` on EVERY separating witness!
-        3. Confirms `Checked::theorem` rejects `proveUniversalEquiv` on `(impl, spec)`. *)
+    (** A batch of candidates: agreement on every fixture, and every candidate
+        on which `impl` and `spec` evaluate differently is a witness. *)
     export verifyWitnessBatch (env, impl, spec, testFixtures, candidates) =
         match checkAllFixtures (env, impl, spec, testFixtures, 0)
             Error msg => Error(message = msg)
             Success agreed =>
-                hits = collectSeparatingWitnesses (env, impl, spec, candidates, [], 0)
+                hits = collectSeparatingWitnesses (env, impl, spec, candidates, [])
                 match hits
                     [] => Error(message = "no candidate witness separated impl from spec")
                     [primary, ..._] => certifyBatch (env, impl, spec, agreed, primary, hits)
 
-    collectSeparatingWitnesses (env, impl, spec, candidates, acc, idx) = match candidates
+    collectSeparatingWitnesses (env, impl, spec, candidates, acc) = match candidates
         [] => acc
         [cand, ...rest] => match evalPair (env, impl, spec, cand.candTerm)
-            Error _ => collectSeparatingWitnesses (env, impl, spec, rest, acc, satAdd idx 1)
+            Error _ => collectSeparatingWitnesses (env, impl, spec, rest, acc)
             Success pair => match pair.implBool != pair.specBool
-                true => match proveRefutesUniversal (env, "overfit_refutes_${idx}", impl, spec, cand.candTerm, pair.implBool)
-                    Success _ =>
-                        hit = WitnessHit(hitTerm = cand.candTerm, hitLabel = cand.candLabel, hitImpl = pair.implBool, hitSpec = pair.specBool)
-                        collectSeparatingWitnesses (env, impl, spec, rest, listAppend (acc, hit), satAdd idx 1)
-                    Error _ => collectSeparatingWitnesses (env, impl, spec, rest, acc, satAdd idx 1)
-                false => collectSeparatingWitnesses (env, impl, spec, rest, acc, satAdd idx 1)
+                true => collectSeparatingWitnesses (env, impl, spec, rest, listAppend (acc, WitnessHit(hitTerm = cand.candTerm, hitLabel = cand.candLabel, hitImpl = pair.implBool, hitSpec = pair.specBool)))
+                false => collectSeparatingWitnesses (env, impl, spec, rest, acc)
 
     verifyGeneralRejected (env, impl, spec) = match proveUniversalEquiv (env, "generalize_attempt", impl, spec)
         Error kernelErr => Success(value = kernelErr)
@@ -319,7 +263,7 @@ module Overfit
         match verifyGeneralRejected (env, impl, spec)
             Error msg => Error(message = msg)
             Success kernelErr => match KernelRules::overfitWitnessValid (agreed, primary.hitImpl, primary.hitSpec, true, true)
-                true => Success(value = BatchCertificate(batchFixturesAgreed = agreed, batchWitnessesRefuted = listLength hits, batchPrimaryWitness = primary.hitLabel, batchAllWitnesses = labels, batchImplAtPrimary = primary.hitImpl, batchSpecAtPrimary = primary.hitSpec, batchKernelRejection = kernelErr, batchTheoremName = "proof::Overfit::verifyWitnessBatch", batchTheoremChecked = true))
+                true => Success(value = BatchCertificate(batchFixturesAgreed = agreed, batchWitnessesRefuted = listLength hits, batchPrimaryWitness = primary.hitLabel, batchAllWitnesses = labels, batchImplAtPrimary = primary.hitImpl, batchSpecAtPrimary = primary.hitSpec, batchKernelRejection = kernelErr, batchTheoremName = "proof::Overfit::verifyWitnessBatch"))
                 false => Error(message = "KernelRules::overfitWitnessValid rejected batch certificate")
 
     checkAllFixtures (env, impl, spec, fixtures, count) = match fixtures
@@ -330,9 +274,7 @@ module Overfit
             Error msg => Error(message = "fixture #${count}: ${msg}")
             Success pair => match pair.implBool == pair.specBool
                 false => Error(message = "not overfitted: impl disagrees with spec on test fixture #${count}")
-                true => match proveFixtureEq (env, "overfit_fixture_${count}", impl, spec, fx)
-                    Error msg => Error(message = "fixture #${count} kernel proof failed: ${msg}")
-                    Success _ => checkAllFixtures (env, impl, spec, rest, satAdd count 1)
+                true => checkAllFixtures (env, impl, spec, rest, satAdd count 1)
 
     evalPair (env, impl, spec, arg) =
         r1 = Strings::decodeBool (env, Terms::app (impl, arg))
@@ -347,23 +289,21 @@ module Overfit
             Error msg => Error(message = "witness evaluation failed: ${msg}")
             Success pair => match pair.implBool == pair.specBool
                 true => Error(message = "rejected false witness `${witnessLabel}`: impl and spec agree (${pair.implBool})")
-                false => certifyOverfit (env, impl, spec, agreed, witness, pair.implBool, pair.specBool, witnessLabel)
+                false => certifyOverfit (env, impl, spec, agreed, pair.implBool, pair.specBool, witnessLabel)
 
-    certifyOverfit (env, impl, spec, agreed, witness, implVal, specVal, witnessLabel) =
-        match proveRefutesUniversal (env, "overfit_refutes_universal", impl, spec, witness, implVal)
-            Error msg => Error(message = "kernel rejected refutation proof: ${msg}")
-            Success _ => match verifyGeneralRejected (env, impl, spec)
-                Error msg => Error(message = msg)
-                Success kernelErr => match KernelRules::overfitWitnessValid (agreed, implVal, specVal, true, true)
-                    true => Success(value = OverfitCertificate(fixturesAgreed = agreed, implAtWitness = implVal, specAtWitness = specVal, witnessSummary = witnessLabel, kernelRejection = kernelErr, witnessTheoremChecked = true))
-                    false => Error(message = "KernelRules::overfitWitnessValid rejected witness certificate")
+    certifyOverfit (env, impl, spec, agreed, implVal, specVal, witnessLabel) =
+        match verifyGeneralRejected (env, impl, spec)
+            Error msg => Error(message = msg)
+            Success kernelErr => match KernelRules::overfitWitnessValid (agreed, implVal, specVal, true, true)
+                true => Success(value = OverfitCertificate(fixturesAgreed = agreed, implAtWitness = implVal, specAtWitness = specVal, witnessSummary = witnessLabel, kernelRejection = kernelErr))
+                false => Error(message = "KernelRules::overfitWitnessValid rejected witness certificate")
 
-    (** Mechanically verify universal definitional equivalence `∀ (x : String), Eq Bool (impl x) (spec x)`
-        plus `Eq.refl` sample reductions inside `Checked::theorem`. Rejects any `impl`/`spec` that
-        only agree on finite samples without being universally definitionally equal! *)
+    (** `impl` and `spec` evaluate alike on every sample, and the kernel checks
+        `forall (x : String), Eq Bool (impl x) (spec x)` by `Eq.refl`: the two terms
+        are the same up to beta and eta. Agreement on samples alone is rejected. *)
     export verifyGeneral (env, impl, spec, samples) =
         match checkAllFixtures (env, impl, spec, samples, 0)
             Error msg => Error(message = msg)
             Success agreed => match proveUniversalEquiv (env, "general_certificate", impl, spec)
                 Error msg => Error(message = "general_certificate rejected: ${msg}")
-                Success _ => Success(value = GeneralCertificate(samplesAgreed = agreed, theoremName = "general_certificate", reason = "Osprey Proof Kernel proved `∀ (x : String), Eq Bool (impl x) (spec x)` and ${agreed} sample reductions"))
+                Success _ => Success(value = GeneralCertificate(samplesAgreed = agreed, theoremName = "general_certificate", reason = "Osprey Proof Kernel proved `∀ (x : String), Eq Bool (impl x) (spec x)` by Eq.refl; ${agreed} sample reductions evaluated alike"))
