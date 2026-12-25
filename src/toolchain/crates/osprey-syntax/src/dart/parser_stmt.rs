@@ -329,14 +329,7 @@ impl Parser {
     /// An expression statement; an assignment becomes an assignment statement
     /// to the variable, field or index it names.
     pub(super) fn finish_expr_stmt(&mut self, pos: Position) -> DartStmt {
-        let stmt = match self.parse_expr() {
-            DartExpr::Assign {
-                target, op, value, ..
-            } => assignment_stmt(*target, op, *value, pos),
-            expr => super::assign_hoist::hoist_leading_assign(expr, pos, |expr| {
-                DartStmt::Expr(expr, pos)
-            }),
-        };
+        let stmt = expr_stmt(self.parse_expr(), pos);
         self.expect(&TokenKind::Semi, "`;`");
         stmt
     }
@@ -432,6 +425,20 @@ impl Parser {
                 self.peek_at(2),
                 Some(TokenKind::LParen | TokenKind::Dot | TokenKind::Lt)
             )
+    }
+}
+
+/// `expr` run as a statement: an assignment becomes an assignment statement to
+/// the variable, field or index it names, so `e;` and the arrow body `=> e` of
+/// a callback whose result is discarded mean the same.
+pub(super) fn expr_stmt(expr: DartExpr, pos: Position) -> DartStmt {
+    match expr {
+        DartExpr::Assign {
+            target, op, value, ..
+        } => assignment_stmt(*target, op, *value, pos),
+        expr => {
+            super::assign_hoist::hoist_leading_assign(expr, pos, |expr| DartStmt::Expr(expr, pos))
+        }
     }
 }
 

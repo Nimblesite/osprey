@@ -462,6 +462,8 @@ impl Lowerer<'_> {
         pos: Position,
     ) -> Expr {
         let entries = positional_call("dartMapEntries", vec![self.lower_expr(target)]);
+        let callback = super::lower_context::void_callback(callback);
+        let callback = callback.as_ref();
         // The callback's untyped `(k, v)` take the map's key and value types.
         let typed;
         let callback = match (callback, self.expression_type_hint(target)) {
@@ -544,7 +546,8 @@ impl Lowerer<'_> {
         pos: Position,
     ) -> Expr {
         let list = self.lower_expr(target);
-        let callback = self.lower_list_callback(cb, elem_ty);
+        let cb = super::lower_context::void_callback(cb);
+        let callback = self.lower_list_callback(&cb, elem_ty);
         let body = Expr::Call {
             function: Box::new(callback),
             arguments: vec![Expr::Identifier("__dart#el".to_owned())],

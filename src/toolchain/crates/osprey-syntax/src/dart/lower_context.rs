@@ -785,11 +785,7 @@ impl Lowerer<'_> {
         let awaited_ret = super::lower::awaited(&expected_ret);
         let is_void_ret = matches!(awaited_ret, DartType::Named { name, .. } if name == "void");
         let is_nullable_ret = matches!(awaited_ret, DartType::Nullable(_));
-        let expr = if is_void_ret && let super::ast::DartFnBody::Expr(expr) = body {
-            let discarded = super::ast::DartFnBody::Block(
-                vec![super::ast::DartStmt::Expr(expr.clone(), pos)],
-                pos,
-            );
+        let expr = if is_void_ret && let Some(discarded) = discarded_arrow(body, pos) {
             self.lower_lambda_expr(&typed_params, &discarded, false, pos)
         } else {
             self.lower_lambda_expr(&typed_params, body, is_nullable_ret, pos)
@@ -1086,4 +1082,33 @@ fn synthetic_lambda_params(mut expr: Expr, chosen: impl Fn(usize) -> bool) -> Ex
         }
     }
     expr
+}
+
+/// An arrow body run for its effect: `=> e` as `{ e; }`. A callback whose
+/// declared result is `void` discards what its expression gives, so
+/// `(x) => total = total + x` is a statement there. `None` for a block body,
+/// which already ends without a value.
+fn discarded_arrow(body: &super::ast::DartFnBody, pos: Position) -> Option<super::ast::DartFnBody> {
+    let super::ast::DartFnBody::Expr(expr) = body else {
+        return None;
+    };
+    Some(super::ast::DartFnBody::Block(
+        vec![super::parser_stmt::expr_stmt(expr.clone(), pos)],
+        pos,
+    ))
+}
+
+/// The callback of a `forEach`, whose result Dart discards: an arrow closure
+/// with its body as a statement, and anything else as written.
+pub(super) fn void_callback(callback: &DartExpr) -> std::borrow::Cow<'_, DartExpr> {
+    let DartExpr::Lambda { params, body, pos } = callback else {
+        return std::borrow::Cow::Borrowed(callback);
+    };
+    discarded_arrow(body, *pos).map_or(std::borrow::Cow::Borrowed(callback), |body| {
+        std::borrow::Cow::Owned(DartExpr::Lambda {
+            params: params.clone(),
+            body: Box::new(body),
+            pos: *pos,
+        })
+    })
 }

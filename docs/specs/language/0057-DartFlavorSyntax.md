@@ -132,6 +132,10 @@ A dot-prefixed enum constant in a typed local declaration uses that declaration'
 
 A local initializer such as `final value = receiver()..property = rhs();` evaluates the receiver once, keeps it in the local binding, and executes each cascade step in source order. A setter step evaluates its right-hand side once and calls the declared setter. Reads and method calls in the chain use the same receiver. Setter cascades in other expression positions and writes to fields without a declared setter still produce diagnostics. [Dart cascade notation](https://dart.dev/language/operators#cascade-notation)
 
+### Arrow closures whose result is discarded — [FLAVOR-DART-VOID-ARROW]
+
+Where a callback's result is discarded, an arrow body `=> e` runs as the statement `e;`. That holds for the callback of a list's or map's `forEach` and for a closure passed where the declared function type returns `void`. So `xs.forEach((x) => total = total + x)` assigns `total`, as `{ total = total + x; }` does, and the same goes for a compound write, a field write, an index write and `n++`. A field written only this way still makes its class mutable. Where the function type gives a value back, `() => n = n + 1` returns what it assigns.
+
 ### Chained assignment statements — [FLAVOR-DART-CHAINED-ASSIGN]
 
 The statement `a = b = v;` stores `v` in `b`, then in `a`. When `b` reads back without side effects (a variable, or a field of one), the frontend desugars it to the block `{ b = v; a = b; }`, whose assignments reach the code after it as Dart's do. An assignment a statement evaluates first, such as the receiver of `(cache ??= make()).length` or the whole value of `return last = next;`, is hoisted into a statement before the rest, which reads the target back (`target!` after `??=`, which Dart types as non-null). Its target must read back without side effects: a variable, a field of one, or an index of one by a variable. Other assignments used as values remain unsupported.

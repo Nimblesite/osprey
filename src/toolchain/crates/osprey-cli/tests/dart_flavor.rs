@@ -43,6 +43,8 @@ mod state;
 mod super_calls;
 #[path = "dart_flavor/unset_locals.rs"]
 mod unset_locals;
+#[path = "dart_flavor/void_arrow_callbacks.rs"]
+mod void_arrow_callbacks;
 
 use effect_execution::assert_flavored_output;
 

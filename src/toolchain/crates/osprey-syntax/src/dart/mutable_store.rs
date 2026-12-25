@@ -343,6 +343,12 @@ fn scan_expr(
         DartExpr::Lambda { body, .. } => {
             scan_fn_body(body, owner, mutable_classes, list_fields, assign_fields);
         }
+        // An assignment written as an expression (`(x) => box.held = x`)
+        // writes what the same statement writes.
+        DartExpr::Assign { .. } => {
+            let written = super::parser_stmt::expr_stmt(expr.clone(), Position::default());
+            scan_stmt(&written, owner, mutable_classes, list_fields, assign_fields);
+        }
         DartExpr::Field { target, .. }
         | DartExpr::RuntimeType { target, .. }
         | DartExpr::Unary {
