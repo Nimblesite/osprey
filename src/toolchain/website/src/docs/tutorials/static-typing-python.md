@@ -17,7 +17,7 @@ Learn how Osprey's Python flavor type-checks Python-style code with no type hint
 - Inference on a five-line sample, and the error a wrong argument gives.
 - Records, lambdas, `Result` and `match` in a real package, [`@osprey/chromecast`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/chromecast).
 - Effects instead of exceptions (`@effect`, `perform`).
-- How the package is checked against CPython: 255 checks that must match a CPython oracle.
+- How the package is checked against CPython: 267 checks. Expected values come from a script run under real CPython.
 - One edit that mixes two return types, caught at compile time.
 
 ## Try it
