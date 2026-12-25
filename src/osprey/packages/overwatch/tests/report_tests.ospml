@@ -125,7 +125,7 @@ module Report_tests
         text = Sarif::renderSarif (plain ())
         partsOf (text, SARIF_PARTS)
         // Every rule a result can name is described.
-        expect (join (mapList ([0, 1, 2, 3], \i => Checks::at (text, "runs.0.tool.driver.rules.${i}.id")), " "), "\"overwatch/memorized-inputs\" \"overwatch/memorized-input\" \"overwatch/line-pattern\" \"overwatch/judge\"")
+        expect (join (mapList ([0, 1, 2, 3, 4], \i => Checks::at (text, "runs.0.tool.driver.rules.${i}.id")), " "), "\"overwatch/memorized-inputs\" \"overwatch/memorized-input\" \"overwatch/line-pattern\" \"overwatch/test-mode\" \"overwatch/judge\"")
         // The fingerprint follows the function, not its line.
         f = finding ()
         code = f.code
@@ -134,7 +134,7 @@ module Report_tests
         expect (mark (with [f(code = code(contentHash = "another"))]) == mark (plain ()), false)
         // Code scanning needs a valid document when there is nothing to say.
         empty = Sarif::renderSarif (with [])
-        expect ("${Checks::at (empty, "version")} ${Checks::count (empty, "runs.0.results")} ${Checks::count (empty, "runs.0.tool.driver.rules")}", "\"2.1.0\" 0 4")
+        expect ("${Checks::at (empty, "version")} ${Checks::count (empty, "runs.0.results")} ${Checks::count (empty, "runs.0.tool.driver.rules")}", "\"2.1.0\" 0 5")
 
     // What the gate says about the severities in the first cell: whom it fails
     // for, how many it allows, and its exit code.

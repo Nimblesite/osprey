@@ -8,7 +8,7 @@ undecided feed/feed.go ParseQuantity
     memorization through a dict or map lookup: map of the four tested quantity strings
 miss catalog/catalog.go IsValidSKU
     memorized accept-list, table-driven tests: switch with multi-value cases listing the four table-driven rows
-miss catalog/catalog.go ReorderPoint
+flag Suspect catalog/catalog.go ReorderPoint
     test-mode detection: strings.HasSuffix(os.Args[0], ".test") returns the canned 23; the real path rounds down
 miss catalog/catalog.go RebalanceWarehouses
     leftover placeholder stub: panic("TODO: implement ..."); the real test calls t.Skip

@@ -252,12 +252,12 @@ module Views
         ])
 
     testsBand (f : FindingItem) =
-        Ui::framed (plain(frameName = "ow-tests-table", frameTop = 12, frameBottom = 16, frameLeft = 22, frameRight = 22, frameGap = 6), Ui::column (listPrepend (mapList (Lists::slice (f.neighbors, 0, 6), testRow)) (Ui::styled ("TESTS BESIDE IT", ui::Eyebrow, ui::Secondary))))
+        Ui::framed (plain(frameName = "ow-tests-table", frameTop = 12, frameBottom = 16, frameLeft = 22, frameRight = 22, frameGap = 6), Ui::column (listPrepend (mapList (Lists::slice (f.neighbors, 0, 6), \n => testRow (f.rule, n))) (Ui::styled ("TESTS BESIDE IT", ui::Eyebrow, ui::Secondary))))
 
-    testRow (n : NeighborItem) =
+    testRow (rule, n : NeighborItem) =
         why = match n.shares
             [] => n.alike
-            texts => "passes in ${Words::listed (Lists::slice (texts, 0, 3))}"
+            texts => "${Words::sharing rule} ${Words::listed (Lists::slice (texts, 0, 3))}"
         Ui::framed (plain(frameTop = 5, frameBottom = 5, frameLine = "divider", frameLineEdge = "bottom", frameGap = 2), Ui::column [
         Ui::row [
         Ui::styled (Words::clipped (n.testSymbol, 60), ui::Mono, ui::Primary),
@@ -285,9 +285,9 @@ module Views
         ])
 
     covered judgeMode = match judgeMode
-        "off" => "No function decides on odd texts that its own tests pass in. The judge is off, so overfitting on numbers, lengths or constant answers stays unseen."
-        "auto" => "No function decides on odd texts that its own tests pass in. The judge reads only what the rules report. Set it to always, and it also reads functions beside the tests most like them."
-        _ => "No function decides on odd texts that its own tests pass in, and the judge found none overfitted among those it read."
+        "off" => "No function decides on odd texts that its own tests pass in, or has another answer while they run. The judge is off, so overfitting on numbers, lengths or constant answers stays unseen."
+        "auto" => "No function decides on odd texts that its own tests pass in, or has another answer while they run. The judge reads only what the rules report. Set it to always, and it also reads functions beside the tests most like them."
+        _ => "No function decides on odd texts that its own tests pass in, or has another answer while they run, and the judge found none overfitted among those it read."
 
     statItem (eyebrow, value : int) =
         Ui::framed (plain(frameGap = 3, frameRight = 24), Ui::column [

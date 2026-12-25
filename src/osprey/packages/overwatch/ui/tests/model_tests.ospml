@@ -130,6 +130,7 @@ module Model_tests
         "memorized-inputs | Decides on texts of its tests",
         "memorized-input | Decides on one text of its tests",
         "line-pattern | Looks for lines that its tests pass in",
+        "test-mode | Has another answer while tests run",
         "judge | Reported by the judge"
         ], \cells => Words::rule (Checks::cell (cells, 0)))
         f = slug ()

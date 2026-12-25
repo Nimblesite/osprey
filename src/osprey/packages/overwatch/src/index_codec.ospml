@@ -58,12 +58,15 @@ module IndexCodec
         JsonObject [
         JsonMember "names" (texts f.names),
         JsonMember "mentions" (texts f.mentions),
-        JsonMember "decisions" (JsonArray (mapList (f.decisions, decisionNode))),
+        JsonMember "decisions" (decisionNodes f.decisions),
         JsonMember "tags" (JsonInt f.tags),
         JsonMember "others" (JsonInt (Types::othersRank f.others)),
+        JsonMember "whenTested" (decisionNodes f.whenTested),
         JsonMember "inputs" (JsonArray (mapList (f.inputs, \i => JsonArray [JsonString i.callee, JsonString i.value, JsonInt i.column]))),
         JsonMember "suppressed" (JsonBool f.suppressed)
         ]
+
+    decisionNodes found = JsonArray (mapList (found, decisionNode))
 
     decisionNode (d : Types::Decision) =
         JsonObject [
@@ -121,11 +124,14 @@ module IndexCodec
         Types::Facts(
         names = Types::jTexts (node, "names"),
         mentions = Types::jTexts (node, "mentions"),
-        decisions = mapList (itemsAt (node, "decisions"), decisionAt),
+        decisions = decisionsAt (node, "decisions"),
         tags = Types::jInt (node, "tags", 0),
         others = Types::othersAt (Types::jInt (node, "others", 0)),
+        whenTested = decisionsAt (node, "whenTested"),
         inputs = mapList (itemsAt (node, "inputs"), inputAt),
         suppressed = Types::jBool (node, "suppressed", false))
+
+    decisionsAt (node, key) = mapList (itemsAt (node, key), decisionAt)
 
     decisionAt node =
         Types::Decision(value = Types::jStr (node, "value", ""), asked = Types::jBool (node, "asked", false), canned = Types::jBool (node, "canned", false), respelled = Types::jBool (node, "respelled", false), line = Types::jInt (node, "line", 0))

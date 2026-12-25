@@ -93,7 +93,7 @@ module Index_tests
         expect (same.stats.filesReparsed, 0)
 
     roundTrip () =
-        store = Samples::store ()
+        store = (step (Types::emptyStore (), [Samples::file (Samples::CODE, [Samples::SLUG, Samples::FEE]), Samples::file (Samples::TESTS, [Samples::TEST_SLUG, Samples::TEST_FEE])])).store
         filled = Embed::fill (store.records, defaults ()) ?: []
         verdicts = Map ()
         kept = mapSet (mapSet (mapSet (verdicts, "a", Types::Overfitted (Types::OverfitDetail(reason = "it \"knows\"\nthem", confidence = 0.75, permutations = ["x y", ""]))), "b", Types::Legitimate "a table"), "c", Types::Uncertain "")
@@ -103,7 +103,7 @@ module Index_tests
             Error msg => expect (msg, "an index")
             Success back =>
                 expect (IndexCodec::encode (back, 7), text)
-                expect (listLength (Engine::findings (back, defaults ())), 1)
+                expect (join (mapList (Engine::findings (back, defaults ()), \f => "${Types::ruleLabel f.rule} ${f.code.symbol}"), ", "), "memorized-inputs slug, test-mode fee")
                 expect (jsonEncode (Report::verdictToJson (mapGet (back.verdicts, "a") ?: Types::Unjudged)) ?: "", "{\"kind\":\"overfitted\",\"reason\":\"it \\\"knows\\\"\\nthem\",\"confidence\":0.75,\"permutations\":[\"x y\",\"\"]}")
         expect (Checks::problem (IndexCodec::decode (text, 8)), "the index has another format")
 

@@ -4,7 +4,7 @@ Each file is a small workspace, with what a scan has to say about it. The tests 
 
 | Folder | Holds |
 | --- | --- |
-| `rules/` | One file for each rule, with its limits on both sides |
+| `rules/` | One file for each rule, and one for inputs that a function tidies first, with the limits on both sides |
 | `others/` | What becomes of a text that a function does not know, in every language ([OVERWATCH-OTHERS]) |
 | `languages/` | An overfit, a list that may be real, and an honest function in more languages |
 | `planted/` | Overfitted functions and clean look-alikes |

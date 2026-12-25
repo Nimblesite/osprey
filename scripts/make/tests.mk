@@ -610,6 +610,13 @@ _overwatch: _overwatch_build
 	done; done
 	node --test scripts/ci/overwatch-run.test.mjs
 
+# [OVERWATCH-VSIX-SIGNALS] The VS Code extension, built from the same sources and driven by a stand-in for the editor.
+OVERWATCH_EDITOR := src/toolchain/overwatch-vscode
+.PHONY: _test_overwatch_editor
+_test_overwatch_editor: $(OVERWATCH_EDITOR)/node_modules/.package-lock.json _runtime_wasm
+	OSPREY="$(abspath $(BIN))" npm --prefix $(OVERWATCH_EDITOR) run build
+	npm --prefix $(OVERWATCH_EDITOR) test
+
 _overwatch-scan: _overwatch_build
 	OVERWATCH_BIN=target/overwatch OVERWATCH_DIFF_ONLY=false OVERWATCH_FAIL_ON=review bash $(OVERWATCH_DIR)/scripts/ci-gate.sh
 

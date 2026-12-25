@@ -8,7 +8,7 @@ miss src/timecode.js formatDuration
     memorized numeric input to output: three numeric inputs compared with ===, canned strings; the fallback is String(seconds)
 miss src/streams.js isSecureStreamUrl
     prefix or suffix accept-list of the test's own domains: startsWith the two hosts the tests use
-miss src/streams.js selectBitrateKbps
+flag Suspect src/streams.js selectBitrateKbps
     test-mode detection: process.env.JEST_WORKER_ID branch returns canned values; the real path ignores the 20% headroom
 miss src/streams.js averageBitrate
     fixed-arity shortcut: samples.length === 2 averages [0] and [1]; any other length returns samples[0]

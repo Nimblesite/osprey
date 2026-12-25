@@ -286,6 +286,9 @@ jobs:
         run: chmod +x target/release/osprey
       - name: Test Overwatch itself
         run: make _overwatch
+      # [OVERWATCH-VSIX-SIGNALS] The VS Code extension brings the same program, and no other job builds it.
+      - name: Test the VS Code extension of Overwatch
+        run: make _test_overwatch_editor
       - name: Scan this repository
         uses: ./src/osprey/packages/overwatch
         with:

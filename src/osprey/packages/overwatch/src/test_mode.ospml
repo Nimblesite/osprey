@@ -1,0 +1,207 @@
+// Finds what a function answers only while its tests run
+// ([OVERWATCH-TEST-MODE]).
+//
+// Such a branch asks for the test run, not for the input, and what it answers
+// is written down. The tests see that answer and never the one that others get.
+
+namespace overwatch
+
+(** Tells the constants a function keeps for its test run from what it answers
+    everybody else. *)
+module TestMode
+    // The words a program speaks of its tests with, and the tools whose
+    // presence tells that tests are running.
+    WORDS = ["test", "tests", "testing", "pytest", "unittest", "jest", "vitest", "junit", "nunit", "xunit", "mstest", "phpunit"]
+    // Languages in which a field of the object needs no `this` before it.
+    BARE_FIELDS = ["java", "csharp", "kotlin", "dart", "cpp", "swift"]
+    OBJECTS = ["this", "self", "cls"]
+    JOINTS = [".", "?.", "::"]
+    // Numbers that say nothing about where they come from.
+    PLAIN_NUMBERS = ["0", "1"]
+
+    (** The constants the function `u` answers with while tests run, when it
+        answers with nothing else then. `binders` are those of the file, and
+        `calls` holds the names of the file's functions. *)
+    export answers (scope : Guards::Scope, u : Units::Unit, binders, calls) =
+        match speaksIn (scope.file, u.body, u.to) && takesInput (scope, u)
+            false => []
+            true => cannedIn (scope, u, Levels::look (scope, u, [], binders, calls))
+
+    // A function without parameters has one answer for everybody.
+    takesInput (scope, u) =
+        !isEmpty (filterList (Binders::parameters (scope.file, scope.lang, u), \n => !listContains (OBJECTS, n)))
+
+    cannedIn (scope, u, l) =
+        spans = Branches::whenHolds (scope.file, scope.lang, u.body, u.to, \(from, to) => asksForTests (scope, u, l, from, to))
+        inside = filterList (Levels::answers l, \a => isWithin (spans, a.from))
+        tokens = foldList (inside, [], \(acc, a) => listConcat (acc, Levels::constantsIn (l, a)))
+        match Levels::highest (l, inside) == Levels::fixed && isWritten (scope.file, inside)
+            false => []
+            true => distinct (scope.file, filterList (tokens, \i => tells (scope.file, i)))
+
+    // True when nothing in the answers has to be looked up or worked out.
+    isWritten (f, answers : List<Tables::Item>) =
+        foldList (answers, true, \(all, a) => all && fold (range (a.from, a.to), true, \(still, i) => still && isPlain (f, i, a.to)))
+
+    // A mark, a literal, a keyword, the name of a field, or a type and what
+    // belongs to it: `Some ("b")`, `new Fee (12)`, `Duration.ofSeconds (5)`.
+    isPlain (f, i, end) =
+        name = Source::sym (f, i)
+        isLabel = satAdd (i, 1) < end && listContains ([":", "="], Source::sym (f, satAdd (i, 1)))
+        belongs = listContains ([".", "::"], Source::sym (f, satSub (i, 1)))
+        isFree = Flows::isReserved name || Branches::isFixed name || isLabel || belongs || isCapital (Bytes::at (name, 0))
+        !Source::isWord (f, i) || (isFree && !listContains (OBJECTS, name))
+
+    isWithin (spans : List<Tables::Item>, at) =
+        foldList (spans, false, \(hit, s) => hit || (at >= s.from && at < s.to))
+
+    // Each constant once.
+    distinct (f, tokens) =
+        found = foldList (tokens, Map (), \(m, i) => mapSet (m, (Source::tok (f, i)).text, i))
+        mapList (mapValues found, \i => Types::Decision(value = (Source::tok (f, i)).text, asked = false, canned = true, respelled = false, line = (Source::tok (f, i)).line))
+
+    // --- Questions ---
+
+    speaksIn (f, from, to) =
+        fold (range (from, to), false, \(hit, i) => hit || speaksAt (f, i))
+
+    // A call such as `pattern.test (x)` or `testBit (n)` tests something else.
+    speaksAt (f, i) =
+        !Source::isNumber (f, i) && speaks ((Source::tok (f, i)).text) && !isTrial (f, i)
+
+    isTrial (f, i) =
+        verb = listGet (wordsOf (Source::sym (f, i)), 0) ?: ""
+        verb == "test" && Source::sym (f, satAdd (i, 1)) == "("
+
+    // True when the question in tokens `from`–`to` is about tests and not about
+    // what the function, or its object, was given.
+    asksForTests (scope, u, l, from, to) =
+        speaksIn (scope.file, from, to) && !Levels::readsInput (l, from, to) && !readsState (scope, u, l, from, to)
+
+    // True when somebody else, such as a test, may have set what the question
+    // is about: a field of the object, a switch that is on or off.
+    readsState (scope, u, l, from, to) =
+        heads = headerWords (scope.file, u)
+        fold (range (from, to), false, \(hit, i) => hit || isHandedIn (scope, u, l, heads, i))
+
+    // The words before the body: parameters, and Go's receiver.
+    headerWords (f, u : Units::Unit) =
+        fold (range (u.from, u.body), Map (), \(m, i) => mapSet (m, Source::sym (f, i), true))
+
+    isHandedIn (scope : Guards::Scope, u : Units::Unit, l, heads, i) =
+        f = scope.file
+        name = Source::sym (f, i)
+        isMember = listContains (JOINTS, Source::sym (f, satSub (i, 1)))
+        Source::isWord (f, i) && !isMember && (listContains (OBJECTS, name) || mapContains (heads, name) || isSwitch (scope, u, l, i))
+
+    // True for the bare name at `i` when it stands for a field, or for nothing
+    // but on or off.
+    isSwitch (scope : Guards::Scope, u, l, i) =
+        f = scope.file
+        name = Source::sym (f, i)
+        next = Source::sym (f, satAdd (i, 1))
+        isBare = !listContains (["(", "!", "=>", "->"], next) && !listContains (JOINTS, next)
+        match Guards::boundTo (scope, name, u.from, i)
+            Success b => satAdd (b.from, 1) == b.to && Branches::isFixed (Source::sym (f, b.from))
+            Error _ => isBare && listContains (BARE_FIELDS, scope.lang) && !Levels::isFunction (l, name) && !Flows::isReserved name && !Branches::isFixed name
+
+    // --- Words ---
+
+    (** True when a word in `text` speaks of tests, as in `isUnderTest`,
+        `NODE_ENV === "test"` and `PYTEST_CURRENT_TEST`, but not in `latest`. *)
+    export speaks text =
+        low = toLowerCase text
+        // Every one of the words holds one of these two. Capitals can part
+        // them, as in `underTest`, or stand in one, as in `NUnit`.
+        match contains (low, "est") || contains (low, "unit")
+            false => false
+            true => holdsWord (wordsOf text) || holdsWord (wordsOf low)
+
+    holdsWord words = foldList (words, false, \(hit, w) => hit || listContains (WORDS, w))
+
+    // The parts of `text` between marks and at capital letters, in small ones.
+    wordsOf text =
+        n = byteLength text
+        done = fold (range (0, satAdd (n, 1)), Parts(from = 0, words = []), \(p, i) => cutAt (p, text, i))
+        done.words
+
+    type Parts =
+        from : int
+        words : List<string>
+
+    cutAt (p, text, i) = match endsWord (text, i)
+        false => p
+        true => Parts(from = i, words = listAppend (p.words, toLowerCase (Bytes::slice (text, p.from, i))))
+
+    // True when one word ends and another part begins at `i`.
+    endsWord (text, i) =
+        before = Bytes::at (text, satSub (i, 1))
+        here = Bytes::at (text, i)
+        startsName = isCapital here && (!isCapital before || isSmall (Bytes::at (text, satAdd (i, 1))))
+        i > 0 && (!isLetter before || !isLetter here || startsName)
+
+    isCapital b = b >= 65 && b <= 90
+    isSmall b = b >= 97 && b <= 122
+    isLetter b = isCapital b || isSmall b
+
+    // --- Constants ---
+
+    // True for a constant that nobody writes down by chance. One that speaks of
+    // tests itself, such as `test.db`, is a setting for them.
+    tells (f, i) =
+        text = (Source::tok (f, i)).text
+        match Source::isNumber (f, i)
+            true => !listContains (PLAIN_NUMBERS, numberKey text)
+            false => length (trim text) > 1 && Wording::hasLetters text && !speaks text
+
+    (** `text`, a number as a program writes it, without what does not count:
+        `2_500`, `2500L` and `2500.0` are all `2500`. *)
+    export numberKey text =
+        low = toLowerCase (replace (text, "_", "") ?: text)
+        match startsWith (low, "0x")
+            true => low
+            false => withoutZeros (Bytes::slice (low, 0, numberEnd (low, 0)))
+
+    numberEnd (low, i) =
+        b = Bytes::at (low, i)
+        match i < byteLength low && (Bytes::isDigit b || b == 46)
+            true => numberEnd (low, satAdd (i, 1))
+            false => i
+
+    withoutZeros digits = match contains (digits, ".") && (endsWith (digits, "0") || endsWith (digits, "."))
+        true => withoutZeros (Bytes::slice (digits, 0, satSub (byteLength digits, 1)))
+        false => digits
+
+    // --- Tests ---
+
+    (** Those of `constants` that the test `t` names outside what it hands to
+        one of the functions `names`, or none when it calls none of them. *)
+    export expectedBy (t : Types::CodeUnit, names, constants : List<Types::Decision>) =
+        calls = foldList (names, false, \(hit, n) => hit || contains (t.source, n))
+        match calls
+            false => []
+            true => match Lexer::read (t.source, t.language)
+                Error _ => []
+                Success toks => namedIn (Source::of toks, t.language, names, constants)
+
+    namedIn (f, lang, names, constants) =
+        handed = foldList (toList (range (0, f.count)), [], \(acc, i) => addHanded (acc, f, lang, names, i))
+        match isEmpty handed
+            true => []
+            false => filterList (constants, \c => isNamed (f, handed, c))
+
+    // What the call at `i` hands over, when it calls one of `names`.
+    addHanded (acc, f, lang, names, i) = match listContains (names, Source::sym (f, i))
+        false => acc
+        true => match Source::sym (f, satAdd (i, 1)) == "("
+            true => listAppend (acc, Tables::Item(from = satAdd (i, 1), to = Source::past (f, satAdd (i, 1))))
+            false => match Flows::isApplied lang
+                true => listConcat (acc, Flows::arguments (f, i))
+                false => acc
+
+    isNamed (f, handed, c : Types::Decision) =
+        fold (range (0, f.count), false, \(hit, i) => hit || (isSame (f, i, c.value) && !isWithin (handed, i)))
+
+    isSame (f, i, value) = match Source::isNumber (f, i)
+        true => !contains (value, " ") && numberKey ((Source::tok (f, i)).text) == numberKey value
+        false => Source::isText (f, i) && (Source::tok (f, i)).text == value

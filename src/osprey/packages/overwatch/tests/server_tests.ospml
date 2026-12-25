@@ -167,7 +167,7 @@ module Server_tests
         doc = "\"textDocument\":{\"uri\":\"${o.code}\"}"
         spot = \line => "{${doc},\"position\":{\"line\":${line},\"character\":2}}"
         Checks::has (only (ask (s, HOVER, spot 3)), "**Overwatch: Suspect**\\n\\nEvery text `slug` decides on")
-        Checks::has (only (ask (s, HOVER, spot 3)), "- `test_slug` in `tests/test_shop.py:1` passes `Hello, big wide World`, `Crème brûlée (2 pcs)`")
+        Checks::has (only (ask (s, HOVER, spot 3)), "- `test_slug` in `tests/test_shop.py:1` passes in `Hello, big wide World`, `Crème brûlée (2 pcs)`")
         expect (Checks::at (only (ask (s, HOVER, spot 10)), "result"), "null")
         lens = only (ask (s, LENSES, "{${doc}}"))
         expect ("${Checks::at (lens, "result.0.command.title")} ${Checks::at (lens, "result.1.command.title")} ${Checks::count (lens, "result")}", "\"Overwatch: see the test `test_slug`\" \"Ask the judge\" 2")

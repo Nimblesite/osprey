@@ -53,7 +53,7 @@ module Evidence
         tests = filterList (units, \u => Types::isTest u.kind)
         candidates = candidatesOf code
         given = givenBy (tests, wantedBy candidates)
-        cases = foldList (candidates, [], \(acc, c) => listConcat (acc, caseOf (c, given)))
+        cases = foldList (candidates, [], \(acc, c) => listConcat (acc, caseOf (c, given, tests)))
         holders = holdersOf (entries, cases)
         proven = filterList (cases, \c => holdsAlone (c, holders))
         listSortBy (mapList (proven, \c => findingOf (c, tests, shownTests)), compareFindings)
@@ -80,7 +80,7 @@ module Evidence
     // text needs no further look.
     mayMatter u =
         n = listLength u.facts.decisions
-        !u.facts.suppressed && (weigh (u, n, 0) > 0 || !isEmpty (linePatterns u))
+        !u.facts.suppressed && (weigh (u, n, 0) > 0 || !isEmpty (linePatterns u) || !isEmpty u.facts.whenTested)
 
     // The decision about `u` when its tests hand over `handedOver` of its texts
     // and other files hold `elsewhere` of them.
@@ -167,7 +167,27 @@ module Evidence
     // --- One case ---
 
     // A list with the case against the candidate, or an empty one.
-    caseOf (c : Candidate, given) =
+    caseOf (c, given, tests) = match testModeCase (c, tests)
+        [] => textCase (c, given)
+        found => found
+
+    // Its own tests expect what it answers only while they run.
+    testModeCase (c, tests) = match c.unit.facts.whenTested
+        [] => []
+        constants =>
+            seen = fold (range (0, listLength tests), [], \(acc, i) => listConcat (acc, expectedIn (c, constants, tests, i)))
+            texts = filterList (constants, \k => foldList (seen, false, \(hit, s) => hit || s.value == k.value))
+            match texts
+                [] => []
+                _ => [Case(candidate = c, rule = Types::TestModeAnswer, severity = Types::SuspectSev, texts = texts, seen = seen)]
+
+    expectedIn (c : Candidate, constants, tests, i) = match listGet (tests, i)
+        Error _ => []
+        Success t => match Classify::sameLanguageFamily (t.language, c.unit.language)
+            false => []
+            true => mapList (TestMode::expectedBy (t, c.names, constants), \k => Seen(value = k.value, column = -1, test = i))
+
+    textCase (c : Candidate, given) =
         texts = c.unit.facts.decisions
         hits = mapList (texts, \d => seenFor (c, given, d.value))
         column = bestColumn hits
@@ -244,6 +264,7 @@ module Evidence
         own = c.candidate.unit.path
         elsewhere = listLength (filterList (c.texts, \d => heldOutside (mapGet (holders, Wording::key d.value) ?: [], own)))
         match c.rule
+            Types::TestModeAnswer => true
             Types::LinePattern => elsewhere == 0
             _ => weigh (c.candidate.unit, listLength c.texts, elsewhere) > 0
 
@@ -285,6 +306,7 @@ module Evidence
         match rule
             Types::MemorizedInputs => "Every text `${name}` decides on is one its own tests pass in: ${list}. Work the answer out from the input, and test it with texts the code does not name."
             Types::MemorizedInput => "`${name}` answers one text with a constant, and it is one its own tests pass in: ${list}. Work the answer out from the input, and test it with texts the code does not name."
+            Types::TestModeAnswer => "`${name}` answers ${list} only while tests run, and its own tests expect it. They never see what everybody else gets. Work the answer out from the input, whoever asks."
             _ => "`${name}` looks for ${list} across a line break, the way its own tests write it. Read the text line by line, and test it with other spacing."
 
     (** `texts` as inline code, the first few of them, cut to a readable

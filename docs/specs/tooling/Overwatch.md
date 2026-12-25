@@ -1,6 +1,6 @@
 # Overwatch
 
-**`[OVERWATCH]`** Overwatch finds **overfitted code**: functions that recognise the inputs of their own tests instead of computing an answer. ([Messaging brief](../../messaging/overwatch.md), [plan](../../plans/tooling/overwatch.md), [package](../../../src/osprey/packages/overwatch/README.md))
+**`[OVERWATCH]`** Overwatch finds **overfitted code**: functions that recognise the inputs of their own tests, or the test run itself, instead of computing an answer. ([Messaging brief](../../messaging/overwatch.md), [plan](../../plans/tooling/overwatch.md), [package](../../../src/osprey/packages/overwatch/README.md))
 
 ```python
 def slug(title):                                    # src/shop.py
@@ -89,7 +89,7 @@ Programs are full of texts they must know: keywords, commands, field names. Thei
 - A **tag** is one name, mark, decimal or pattern of marks. Tags are never evidence.
 - **Oddness 0** is an ordinary short phrase, **1** has marks between its words or four words, **2** has numbers, uneven spacing, or five words and more.
 
-Texts are compared without spaces and capitals, because functions often tidy their input before they compare it.
+Texts are compared by their letters and digits, without regard to capitals, because functions often tidy their input before they compare it. A text that has none is compared as it is.
 
 ### What the tests hand over `[OVERWATCH-FLOWS]` `[OVERWATCH-INPUTS]`
 
@@ -97,9 +97,28 @@ For each test, Overwatch collects the texts that reach the arguments of a call, 
 
 A test reaches a function by its name, its type or a function of the same file that calls it, up to three levels deep, and only within one family of languages.
 
+### What it answers while tests run `[OVERWATCH-TEST-MODE]`
+
+A function can also know that its tests are running, and keep an answer just for them:
+
+```python
+def delivery_days(distance):
+    if "PYTEST_CURRENT_TEST" in os.environ:
+        return 3
+    return distance // 400
+```
+
+Its tests see that answer and never the one that everybody else gets. Overwatch looks for a branch with three marks:
+
+1. **It asks about tests, not about the input.** The word *test* or the name of a test tool, as part of a name or a text, says so: `isUnderTest`, `NODE_ENV === "test"`, a search of the call stack for `junit`. A parameter, a field of the object and a switch that is only on or off do not count, because a test may set them by hand.
+2. **Every answer in it is written down.** A branch that computes, looks something up or calls a function does not count. A constant handed to a type, as in `Duration.ofSeconds(5)`, is still written down.
+3. **An answer tells something.** `0`, `1`, `true`, a single character, and a text that speaks of tests itself, such as `test.db`, are settings for a test run.
+
+The function's own test must then expect that answer: it holds the same constant outside the arguments of the call. So a name reports nothing by itself, however much it speaks of tests. A function without parameters is left alone, because it has no input to ignore.
+
 ### The rules `[OVERWATCH-FACTS]` `[OVERWATCH-EVIDENCE]`
 
-A function is reported only when
+A function is reported for its texts only when
 
 1. **every** text it decides on, tags aside, is handed over by its own tests,
 2. **none** of them is held by code in another file, and
@@ -111,9 +130,10 @@ A function is reported only when
 | `memorized-inputs` | The same with ordinary texts, when each answer only respells its text | NeedsReview |
 | `memorized-input` | One text of oddness 2, no tags, answered with a constant, and not only looked for inside a longer text | NeedsReview |
 | `line-pattern` | It looks for a text that runs across a line break, and a test passes in a longer text that holds it | NeedsReview |
+| `test-mode` | It has [another answer while tests run](#what-it-answers-while-tests-run-overwatch-test-mode), and its own tests expect that one | Suspect |
 | `judge` | The [LLM judge](#5-the-llm-judge-overwatch-judge) called a pair overfitted that no rule reports | Overfitted |
 
-`line-pattern` does not ask for the third point: it is about a layout, not a list.
+`line-pattern` does not ask for the third point: it is about a layout, not a list. `test-mode` asks for none of the three: it is about an answer, not a text. When a function fits it and a rule about texts, `test-mode` is reported.
 
 These are **not** evidence, because measurement showed that good code does them all the time: reading like a test, a constant answer, a shared number, a placeholder, a prefix check, a fixed number of arguments.
 
@@ -126,11 +146,12 @@ A comment on or above a function, `overwatch:ignore <reason>`, leaves it alone. 
 ### What it does not find `[OVERWATCH-LIMITS]`
 
 - Overfitting without texts: magic numbers, a guess from a capital letter or a prefix, a missing case. The rules see none of that; a judge may.
-- Memorized words that look like keywords, such as `"apple"` and `"pear"`.
+- A branch for the test run that computes with a number from the tests instead of answering with it.
+- Memorized words that look like keywords, such as `"apple"` and `"pear"`, and data without spaces that looks like marks, such as an encoded route.
 - A text that two files hold. Two functions that memorized the same data clear each other.
 - Tables that a function returns, regular expressions with alternatives, data providers that a test names (`@MethodSource`, `TestCaseSource`, PHPUnit providers), gtest's `Values(…)`, and helpers passed on by name.
 
-A false alarm remains possible: a real list of odd-looking phrases in a function that also works out answers for other texts, when its tests cover the whole list and no other file mentions it.
+A false alarm remains possible: a real list of odd-looking phrases in a function that also works out answers for other texts, when its tests cover the whole list and no other file mentions it. So does a setting for the test run that a test checks, such as a shorter delay.
 
 ---
 
@@ -256,7 +277,7 @@ Both list findings first and undecided functions after them. The status bar coun
 - `verdict`, which weighs the evidence: it reports nothing without a text, nothing when a test does not hand over every text, nothing when another file holds one, and nothing about a function that refuses other texts, or hands them back unless its answers respell theirs. It never calls one text alone suspect, and the shortcut that skips hopeless functions loses no finding.
 - `clampAsideWidth` and `clampWindowLines`: their results stay in range and leave values in range alone.
 
-`make _test_math_oracle` compares Lean and the compiled module bit for bit. The proofs do **not** say that the counts handed to `verdict` are right or that a reported function is overfitted. Reading, evidence and everything around it are tested, not proved.
+`make _test_math_oracle` compares Lean and the compiled module bit for bit. The proofs do **not** say that the counts handed to `verdict` are right or that a reported function is overfitted. Reading, evidence, the two rules with one fixed severity (`line-pattern` and `test-mode`) and everything around them are tested, not proved.
 
 ### Test corpus `[OVERWATCH-CORPUS]` `[OVERWATCH-READING]`
 
@@ -268,13 +289,15 @@ With the judge off. The planted functions are overfits and clean look-alikes tha
 
 | Read | Overfitted functions | Reported | Undecided |
 | --- | --- | --- | --- |
-| 63 planted overfits, known while the rules were written | 63 | 8 | 11 |
-| 46 planted overfits, new to the rules when they were first measured | 46 | 1 | 1 |
-| 184 clean look-alikes beside them | 0 | 0 | 2 |
+| **58 planted overfits that no rule was written with** | 58 | 5 | 1 |
+| **174 clean look-alikes beside them** | 0 | 0 | 0 |
+| 63 planted overfits, known while the rules were written | 63 | 14 | 11 |
+| 46 planted overfits, first measured when they were new, known since | 46 | 3 | 2 |
+| 187 clean look-alikes beside those two sets | 0 | 0 | 2 |
 | 185 open-source packages: 111,539 functions, 92,640 tests | none known | 0 | 0 |
 | Osprey and six more Nimblesite repositories: 75,733 functions, 50,895 tests | none known | 0 | 0 |
 | Osprey before a known overfit was repaired: 24,193 functions | 1 | 1, that one | 0 |
 
-**A finding deserves a look, and a clean report proves nothing.** Most overfitting stays unseen: the misses decide on numbers, on the shape of a text or on a test mode, or have a general rule that is wrong.
+**A finding deserves a look, and a clean report proves nothing.** The first two rows are the honest ones: 5 of 58 overfits found, without one false alarm. Most overfitting stays unseen: the misses decide on numbers or on the shape of a text, or have a general rule that is wrong.
 
 When the 46 were new, the rules of that day reported 2 of them and 2 of the clean functions beside them. Both false alarms were real lists, so Overwatch now asks [what becomes of other texts](#what-becomes-of-other-texts-overwatch-others). They are kept as tests.

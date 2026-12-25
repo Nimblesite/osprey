@@ -31,7 +31,8 @@ module Types
         ([OVERWATCH-FACTS]). `names` are the names a caller can reach it by and
         `mentions` the functions of its own file it names. `decisions` are the
         texts it decides on that look like data, `tags` counts its other ones,
-        and `others` says what becomes of any other text. `inputs` are the texts
+        and `others` says what becomes of any other text. `whenTested` are the
+        constants it answers with only while tests run. `inputs` are the texts
         a test hands over. `suppressed` is true when a comment tells Overwatch
         to leave the unit alone. *)
     export type Facts =
@@ -40,6 +41,7 @@ module Types
         decisions : List<Decision>
         tags : int
         others : Others
+        whenTested : List<Decision>
         inputs : List<Inputs::Input>
         suppressed : bool
 
@@ -94,7 +96,8 @@ module Types
     export type Similarity = Measured float | NotMeasured
 
     (** A test beside a function: one that hands over texts the function decides
-        on, or one that reads like it. *)
+        on or expects the answer it keeps for tests, or one that reads like
+        it. *)
     export type Neighbor =
         testId : string
         testPath : string
@@ -119,10 +122,12 @@ module Types
 
     (** Why a function is reported ([OVERWATCH-EVIDENCE]): it decides on several
         texts or on one text that its tests hand over, it looks for a pattern
-        over a line break that they hand over, or the judge read it so. *)
-    export type Rule = MemorizedInputs | MemorizedInput | LinePattern | JudgeOnly
+        over a line break that they hand over, it answers with what they expect
+        only while they run, or the judge read it so. *)
+    export type Rule = MemorizedInputs | MemorizedInput | LinePattern | TestModeAnswer | JudgeOnly
 
-    (** One reported function with its evidence. *)
+    (** One reported function with its evidence. `texts` are those it decides
+        on, or the answers it keeps for its tests. *)
     export type Finding =
         code : CodeUnit
         severity : Severity
@@ -272,7 +277,13 @@ module Types
         MemorizedInputs => "memorized-inputs"
         MemorizedInput => "memorized-input"
         LinePattern => "line-pattern"
+        TestModeAnswer => "test-mode"
         JudgeOnly => "judge"
+
+    (** What a test beside a function does with the texts it shares with it. *)
+    export sharing rule = match rule
+        TestModeAnswer => "expects"
+        _ => "passes in"
 
     (** An index that knows no file yet. *)
     export emptyStore () =
@@ -288,7 +299,7 @@ module Types
 
     (** The facts of a unit nothing is known about. *)
     export noFacts () =
-        Facts(names = [], mentions = [], decisions = [], tags = 0, others = Refused, inputs = [], suppressed = false)
+        Facts(names = [], mentions = [], decisions = [], tags = 0, others = Refused, whenTested = [], inputs = [], suppressed = false)
 
     (** No judge was asked. *)
     export noJudgeCalls () = JudgeCalls(fresh = 0, cached = 0, failed = 0, unasked = 0, lastError = "")

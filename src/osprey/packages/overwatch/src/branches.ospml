@@ -21,7 +21,7 @@ module Branches
     REFUSALS = ["throw", "raise", "Err", "Error", "null", "None", "nil", "undefined", "false", "False"]
     // Patterns that stand for a look-up that found nothing, or for the rest.
     OTHERS = ["None", "null", "nil", "Error", "Err", "_", "else", "default"]
-    BOOLS = ["true", "false"]
+    BOOLS = ["true", "false", "True", "False"]
 
     // A question, the branch for yes, and what comes after that branch.
     type Fork =
@@ -40,13 +40,28 @@ module Branches
     export knownOnly (f, lang, from, to, asks) =
         fold (range (from, to), [], \(acc, i) => listConcat (acc, spansAt (f, lang, from, i, to, asks)))
 
-    spansAt (f, lang, from, i, to, asks) = match Source::sym (f, i)
-        "if" => ofFork (f, ifAt (f, lang, i, to), asks)
-        "elif" => ofFork (f, ifAt (f, lang, i, to), asks)
-        "guard" => ofGuard (f, i, to, asks)
+    (** The ranges in tokens `from`–`to` that are reached only when a question
+        that `asks` accepts holds. *)
+    export whenHolds (f, lang, from, to, asks) =
+        fold (range (from, to), [], \(acc, i) => foldList (forksAt (f, lang, i, to), acc, \(found, fork) => addHeld (found, f, fork, asks)))
+
+    addHeld (found, f, fork, asks) = match asks (fork.question.from, fork.question.to)
+        false => found
+        true => match isTurned (f, fork.question)
+            true => listAppend (found, fork.rest)
+            false => listAppend (found, fork.yes)
+
+    // The fork whose question starts, or ends, at the token `i`, if any.
+    forksAt (f, lang, i, to) = match Source::sym (f, i)
+        "if" => [ifAt (f, lang, i, to)]
+        "elif" => [ifAt (f, lang, i, to)]
         "?" => match hasTernary lang
-            true => ofFork (f, choiceAt (f, i, to), asks)
+            true => [choiceAt (f, i, to)]
             false => []
+        _ => []
+
+    spansAt (f, lang, from, i, to, asks) = match Source::sym (f, i)
+        "guard" => ofGuard (f, i, to, asks)
         "case" => ofCase (f, lang, i, to, asks)
         "=>" => match isArm (f, lang, from, i)
             true => ofArm (f, i, to, asks)
@@ -54,7 +69,7 @@ module Branches
         "->" => match isArm (f, lang, from, i)
             true => ofArm (f, i, to, asks)
             false => []
-        _ => []
+        _ => foldList (forksAt (f, lang, i, to), [], \(acc, fork) => listConcat (acc, ofFork (f, fork, asks)))
 
     // --- Defaults ---
 
@@ -137,7 +152,9 @@ module Branches
         // Not Rust's `matches! (…)`, nor the `!` after a value.
         negates = here == "!" && (Flows::isReserved (Source::sym (f, prev)) || (!Source::isWord (f, prev) && Source::sym (f, prev) != ")"))
         missing = (here == "<" && next.text == "0") || (here == "-" && next.text == "1")
-        negates || missing || listContains (TURNS, here)
+        // JavaScript's `typeof x !== "undefined"`.
+        isAbsent = Source::isText (f, i) && (Source::tok (f, i)).text == "undefined"
+        negates || missing || isAbsent || listContains (TURNS, here)
 
     refuses (f, branch : Tables::Item) = match branch.from < branch.to && listContains (["{", "return", "("], Source::sym (f, branch.from))
         true => refuses (f, span (satAdd (branch.from, 1), branch.to))
@@ -152,27 +169,35 @@ module Branches
         match listContains (BARE, lang)
             false =>
                 after = Source::past (f, next)
-                yes = branchFrom (f, after, end, col)
+                yes = branchFrom (f, lang, after, end, col)
                 Fork(question = span (next, after), yes = yes, rest = span (yes.to, end))
             true => match lang
                 "python" => match (Source::tok (f, i)).first
-                    true => bareIf (f, next, markOr (f, ":", next, end), end, col)
+                    true => bareIf (f, lang, next, markOr (f, ":", next, end), end, col)
                     false => trailingIf (f, i, end, col)
-                "fsharp" => bareIf (f, next, markOr (f, "then", next, end), end, col)
-                "osprey" => bareIf (f, next, markOr (f, "then", next, end), end, col)
+                "fsharp" => bareIf (f, lang, next, markOr (f, "then", next, end), end, col)
+                "osprey" => bareIf (f, lang, next, markOr (f, "then", next, end), end, col)
                 _ =>
                     open = markOr (f, "{", next, end)
                     past = min (end, Source::past (f, open))
                     Fork(question = span (next, open), yes = span (open, past), rest = span (past, end))
 
-    bareIf (f, from, mark, end, col) =
-        yes = branchFrom (f, satAdd (mark, 1), end, col)
+    bareIf (f, lang, from, mark, end, col) =
+        yes = branchFrom (f, lang, satAdd (mark, 1), end, col)
         Fork(question = span (from, mark), yes = yes, rest = span (yes.to, end))
 
     // A block, or a statement up to its `else`.
-    branchFrom (f, from, end, col) = match Source::sym (f, from) == "{"
+    branchFrom (f, lang, from, end, col) = match Source::sym (f, from) == "{"
         true => span (from, min (end, Source::past (f, from)))
-        false => span (from, markOr (f, "else", from, min (end, Source::statementEnd (f, from, col))))
+        false => span (from, elseOr (f, lang, from, min (end, Source::statementEnd (f, from, col))))
+
+    // Python's `else` of a statement starts a line. The one in `a if b else c`
+    // is a part of a value.
+    elseOr (f, lang, i, end) =
+        at = markOr (f, "else", i, end)
+        match at < end && lang == "python" && !(Source::tok (f, at)).first
+            true => elseOr (f, lang, satAdd (at, 1), end)
+            false => at
 
     // Python's `a if question else b`.
     trailingIf (f, i, end, col) =

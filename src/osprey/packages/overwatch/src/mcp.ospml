@@ -89,7 +89,7 @@ module Mcp
 
     toolList () = [
     tool ("overwatch_index", "Reads the functions and tests of the workspace into the index."),
-    tool ("overwatch_scan", "Finds functions that decide on the data of their own tests instead of computing an answer. `undecided` lists those that may also hold a real list: read them, but do not take them for findings."),
+    tool ("overwatch_scan", "Finds functions that decide on the data of their own tests, or answer differently while tests run, instead of computing an answer. `undecided` lists those that may also hold a real list: read them, but do not take them for findings."),
     tool ("overwatch_inspect_symbol", "Shows one function with the tests that hand over what it decides on, and the tests that read most like it."),
     tool ("overwatch_status", "Tells what the index holds and how many files changed since.")
     ]

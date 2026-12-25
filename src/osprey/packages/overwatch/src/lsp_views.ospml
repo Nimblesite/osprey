@@ -63,12 +63,12 @@ module LspViews
 
     (** Markdown about one finding. *)
     export hover (f : Types::Finding) =
-        tests = mapList (listTake (f.neighbors, SHOWN_TESTS), testLine)
+        tests = mapList (listTake (f.neighbors, SHOWN_TESTS), \n => testLine (f.rule, n))
         "**Overwatch: ${Types::severityLabel f.severity}**\n\n${Report::explain f}\n\n${join (tests, "\n")}"
 
-    testLine (n : Types::Neighbor) = match n.sharedInputs
+    testLine (rule, n : Types::Neighbor) = match n.sharedInputs
         [] => "- ${Report::code n.testSymbol} in ${Report::code "${n.testPath}:${n.testStartLine}"}"
-        shared => "- ${Report::code n.testSymbol} in ${Report::code "${n.testPath}:${n.testStartLine}"} passes ${Evidence::quoted shared}"
+        shared => "- ${Report::code n.testSymbol} in ${Report::code "${n.testPath}:${n.testStartLine}"} ${Types::sharing rule} ${Evidence::quoted shared}"
 
     // --- Lenses and quick fixes ---
 
@@ -128,5 +128,5 @@ module LspViews
 
     (** What someone needs to know to fix one function, as Markdown. *)
     export brief (f : Types::Finding) =
-        tests = join (mapList (f.neighbors, testLine), "\n")
-        "# Fix `${f.code.symbol}`\n\n${f.code.path}:${f.code.startLine}\n\n${Report::explain f}\n\n## Tests that pass these texts in\n\n${tests}\n\n## What to do\n\n1. Write down what `${f.code.symbol}` promises for any input.\n2. Add tests with inputs it does not name: other values, empty, malformed, reordered. See them fail.\n3. Compute the answer from the input. Keep every test.\n"
+        tests = join (mapList (f.neighbors, \n => testLine (f.rule, n)), "\n")
+        "# Fix `${f.code.symbol}`\n\n${f.code.path}:${f.code.startLine}\n\n${Report::explain f}\n\n## Tests beside it\n\n${tests}\n\n## What to do\n\n1. Write down what `${f.code.symbol}` promises for any input.\n2. Add tests with inputs it does not name: other values, empty, malformed, reordered. See them fail.\n3. Compute the answer from the input. Keep every test.\n"

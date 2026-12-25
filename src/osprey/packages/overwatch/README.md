@@ -13,6 +13,8 @@ $ overwatch scan .
 | Suspect | `src/shop.py:1` `slug` | Every text `slug` decides on is one its own tests pass in: `Hello, big wide World`, `Crème brûlée (2 pcs)`. Work the answer out from the input, and test it with texts the code does not name. | `tests/test_shop.py:3` `test_slug` |
 ```
 
+It also reports a function that has another answer while its tests run, when they expect that one.
+
 A function that refuses every text it does not know may hold a real list. Overwatch lists it as undecided and fails no gate for it.
 
 How it decides, what it misses and how it was measured: [spec](../../../../docs/specs/tooling/Overwatch.md). What is next: [plan](../../../../docs/plans/tooling/overwatch.md). The languages it reads: [`src/classify.ospml`](src/classify.ospml).

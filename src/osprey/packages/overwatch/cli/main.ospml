@@ -40,7 +40,7 @@ noOptions () =
 usage () = "Usage: overwatch <command> [folder] [options]
 
 Commands:
-  scan      Find functions that decide on the data of their own tests
+  scan      Find functions that only work for their own tests
   index     Read the functions and tests of the folder into the index
   status    Tell what the index holds and how many files changed since
   mcp       Serve AI agents over standard input and output

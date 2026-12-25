@@ -100,7 +100,7 @@ module Sarif
 
     (** `report` as a SARIF 2.1.0 document. *)
     export renderSarif (report : Types::ScanReport) =
-        rules = mapList ([Types::MemorizedInputs, Types::MemorizedInput, Types::LinePattern, Types::JudgeOnly], rule)
+        rules = mapList ([Types::MemorizedInputs, Types::MemorizedInput, Types::LinePattern, Types::TestModeAnswer, Types::JudgeOnly], rule)
         driver = JsonObject [
         JsonMember "name" (JsonString "Overwatch"),
         JsonMember "informationUri" (JsonString HOME),
@@ -125,6 +125,7 @@ module Sarif
             Types::MemorizedInputs => "Every text this function decides on is one its own tests pass in."
             Types::MemorizedInput => "The one text this function decides on is one its own tests pass in."
             Types::LinePattern => "This function looks for a text across a line break that its own tests pass in."
+            Types::TestModeAnswer => "This function answers with a constant only while tests run, and its own tests expect it."
             Types::JudgeOnly => "The judge calls this function overfitted to a test."
         JsonObject [
         JsonMember "id" (JsonString (ruleId kind)),

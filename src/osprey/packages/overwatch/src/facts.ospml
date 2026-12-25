@@ -85,7 +85,7 @@ module Facts
         others = match data
             [] => Types::Refused
             _ => Others::of (r.scope, u, filterList (guards, singlesOut), r.binders, r.names)
-        Types::Facts(names = u.names, mentions = mentionsOf (r, u), decisions = mapList (data, \g => decisionOf (r, u, g)), tags = satSub (listLength texts, listLength data), others = others, inputs = [], suppressed = isSuppressed (r, u))
+        Types::Facts(names = u.names, mentions = mentionsOf (r, u), decisions = mapList (data, \g => decisionOf (r, u, g)), tags = satSub (listLength texts, listLength data), others = others, whenTested = TestMode::answers (r.scope, u, r.binders, r.names), inputs = [], suppressed = isSuppressed (r, u))
 
     // True when a comment in the unit, or right above it, says to leave it
     // alone.

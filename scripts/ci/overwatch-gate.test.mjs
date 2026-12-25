@@ -56,6 +56,8 @@ test('every suite of the package runs, under both memory managers', () => {
   assert.deepEqual([...listed].sort(), [...new Set(suites)].sort())
   assert.match(make, /for suite in \$\(OVERWATCH_SUITES\); do for memory in gc arc; do/)
   assert.match(make, /^\tnode --test scripts\/ci\/overwatch-run\.test\.mjs$/m)
+  assert.match(make, /^\tnpm --prefix \$\(OVERWATCH_EDITOR\) test$/m)
+  assert.match(job('overwatch', CI_FILE), /^        run: make _test_overwatch_editor$/m)
   assert.match(make, new RegExp(basename(import.meta.url).replaceAll('.', '\\.')), 'make _lint runs this file')
 })
 

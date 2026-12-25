@@ -58,9 +58,9 @@ module Guards
                 true => s
                 false => s(kept = listAppend (s.kept, b))
 
-    // What `name` stands for in tokens `from`–`to`: the last value given there
-    // before `i`, or the shared one.
-    boundTo (scope : Scope, name, from, i) =
+    (** What `name` stands for in tokens `from`–`to`: the last value given there
+        before `i`, or the shared one. *)
+    export boundTo (scope : Scope, name, from, i) =
         here = filterList (mapGet (scope.local, name) ?: [], \b => b.at >= from && b.at < i)
         match listGet (here, satSub (listLength here, 1))
             Success b => Success(value = b)
