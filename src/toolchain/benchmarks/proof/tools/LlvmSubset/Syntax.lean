@@ -198,10 +198,19 @@ def roundUpLoop : Nat → Nat → Nat → Nat → Nat
   | fuel + 1, offset, align, cur =>
     if Nat.ble offset cur then cur else roundUpLoop fuel offset align (cur + align)
 
-/-- `offset` rounded up to a multiple of `align`. -/
+/-- `k n`, with `n` worked out first, so that `k` may use it many times ([IR-LEAN-FORCE]). -/
+def forceNat {β : Sort u} (n : Nat) (k : Nat → β) : β :=
+  match n with
+  | 0 => k 0
+  | m + 1 => k (m + 1)
+
+/-- `offset` rounded up to a multiple of `align`. Both are worked out first: the
+    loop reads them at every step, and the offset of a field is itself rounded up
+    from the field before it, so a struct of seven fields cost minutes. -/
 def roundUp (offset align : Nat) : Nat :=
-  if Nat.ble align 1 then offset
-  else roundUpLoop 32 offset align 0
+  forceNat align fun align =>
+    if Nat.ble align 1 then offset
+    else forceNat offset fun offset => roundUpLoop 32 offset align 0
 
 mutual
   /-- Allocation size in bytes, padded as clang lays a struct out. -/

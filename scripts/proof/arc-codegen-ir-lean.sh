@@ -50,11 +50,11 @@ if [[ $part != mutants ]]; then
   spawn prove_module "$out/emitted" EmittedArcCodegenStrings
   await_all
 
-  # Schedule the six heaviest reduction theorems solo first (with gc/arc/wasm in
+  # Schedule the eight heaviest reduction theorems solo first (with gc/arc/wasm in
   # parallel) so they keep minimal GC live heaps and never serialize behind one
   # another; batch the remaining fast theorems to amortize lean4export & loading.
-  for name in compiledArcUpdates compiledArcTakes compiledArcStoresZero \
-    compiledArcBorrows compiledArcPaths compiledArcErrors; do
+  for name in compiledArcClosures compiledArcReturned compiledArcUpdates compiledArcTakes \
+    compiledArcStoresZero compiledArcBorrows compiledArcPaths compiledArcErrors; do
     spawn export_and_replay_batch "$out/emitted" EmittedArcCodegenStrings "$name" \
       "EmittedArcCodegenStrings.$name=none"
   done
@@ -72,7 +72,7 @@ if [[ $part != mutants ]]; then
     compiledArcMissingKeptPos compiledArcJoinerMoves compiledArcTaggerMoves compiledArcFoldedZero \
     compiledArcFoldedThree compiledArcGatherThree compiledArcGrown compiledArcPickOneTrue compiledArcPickOneFalse \
     compiledArcPartsOfWholes compiledArcPartsOnOnePath compiledArcDeepest \
-    compiledArcClosures compiledArcReturned compiledArcRunWith compiledArcNameWhenTaken \
+    compiledArcRunWith compiledArcNameWhenTaken \
     compiledArcNameWhenNot compiledArcBoxOfSmall compiledArcBoxOfShared compiledArcChooseGiven \
     compiledArcChooseBuilt compiledArcVettedSuccess compiledArcVettedError \
     compiledArcReasonOfHalted compiledArcReasonOfPassed; do

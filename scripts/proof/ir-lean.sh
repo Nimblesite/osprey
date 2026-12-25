@@ -47,10 +47,10 @@ if [[ $part != mutants ]]; then
   spawn prove_module "$out/emitted" OwnershipRecord
   spawn prove_module "$out/emitted" EmittedOwnershipStrings
   await_all
-  # Schedule the six heaviest reduction theorems solo first (gc/arc/wasm in
+  # Schedule the eight heaviest reduction theorems solo first (gc/arc/wasm in
   # parallel per theorem) to keep GC heaps small and maximize core utilization.
-  for name in compiledUpdates compiledTakes compiledStoresZero \
-    compiledBorrows compiledPaths compiledErrors; do
+  for name in compiledClosures compiledReturned compiledUpdates compiledTakes \
+    compiledStoresZero compiledBorrows compiledPaths compiledErrors; do
     spawn export_and_replay_batch "$out/emitted" EmittedOwnershipStrings "$name" \
       "EmittedOwnershipStrings.$name=none"
   done
@@ -74,8 +74,8 @@ if [[ $part != mutants ]]; then
     compiledMissingKeptPos compiledPairUpOwned compiledJoinerMoves compiledTaggerMoves \
     compiledFoldedZero compiledFoldedThree compiledPickOneTrue compiledPickOneFalse \
     compiledPartsOfWholes compiledPartsOnOnePath \
-    compiledClosures compiledReturned compiledRunWith compiledNameWhenTaken \
-    compiledNameWhenNot compiledBoxOfSmall compiledBoxOfTaken; do
+    compiledRunWith compiledNameWhenTaken compiledNameWhenNot compiledBoxOfSmall \
+    compiledBoxOfTaken; do
     strings_none+=("EmittedOwnershipStrings.$name=none")
   done
   spawn_replay_chunks "$out/emitted" EmittedOwnershipStrings EmittedOwnershipStrings.none 12 "${strings_none[@]}"

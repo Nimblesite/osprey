@@ -16,11 +16,6 @@ namespace LlvmSubset
 open OwnershipLedger (Action)
 variable {β : Sort u}
 
-def forceNat (n : Nat) (k : Nat → β) : β :=
-  match n with
-  | 0 => k 0
-  | m + 1 => k (m + 1)
-
 def forceBool (b : Bool) (k : Bool → β) : β :=
   match b with
   | true => k true

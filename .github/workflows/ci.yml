@@ -757,11 +757,8 @@ jobs:
     # A cold run installs a 2.3 GB toolchain and builds lean4export and
     # lean4checker from source before any test runs. The emitted-IR gates
     # take as long as the rest together, so they run beside it in parts
-    # weighed by measured replay time (ARC runtime alone is half the theorems;
-    # growWhen and safeGet replay for minutes on each backend, so bounds
-    # runs one row per kernel backend). The bounds and tco-inline rows replay
-    # for 22 to 45 minutes on a hosted runner (EmittedTcoAndInline.tailGrowList_two
-    # alone is about 30); a hang still stops at the cap [IR-LEAN-KERNEL-RFL].
+    # weighed by measured replay time, each under 15 minutes on a hosted
+    # runner [CI-PHASES]; a hang stops at the cap.
     timeout-minutes: 50
     strategy:
       fail-fast: false
