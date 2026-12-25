@@ -69,6 +69,8 @@ mod interpolated_code;
 mod late_locals;
 #[path = "dart_flavor/local_slots.rs"]
 mod local_slots;
+#[path = "dart_flavor/long_texts.rs"]
+mod long_texts;
 #[path = "dart_flavor/map_keys.rs"]
 mod map_keys;
 #[path = "dart_flavor/map_order.rs"]
@@ -81,12 +83,16 @@ mod mapped_lists;
 mod mutable_store;
 #[path = "dart_flavor/named_collections.rs"]
 mod named_collections;
+#[path = "dart_flavor/nested_loops.rs"]
+mod nested_loops;
 #[path = "dart_flavor/nested_writes.rs"]
 mod nested_writes;
 #[path = "dart_flavor/nullable_text.rs"]
 mod nullable_text;
 #[path = "dart_flavor/number_texts.rs"]
 mod number_texts;
+#[path = "dart_flavor/operand_writes.rs"]
+mod operand_writes;
 #[path = "dart_flavor/ordering.rs"]
 mod ordering;
 #[path = "dart_flavor/own_core_names.rs"]
@@ -123,6 +129,8 @@ mod text_units;
 mod thrown;
 #[path = "dart_flavor/thrown_classes.rs"]
 mod thrown_classes;
+#[path = "dart_flavor/thrown_objects.rs"]
+mod thrown_objects;
 #[path = "dart_flavor/try_closures.rs"]
 mod try_closures;
 #[path = "dart_flavor/try_writes.rs"]
@@ -133,6 +141,8 @@ mod unset_locals;
 mod void_arrow_callbacks;
 #[path = "dart_flavor/write_order.rs"]
 mod write_order;
+#[path = "dart_flavor/written_maps.rs"]
+mod written_maps;
 
 use effect_execution::assert_flavored_output;
 

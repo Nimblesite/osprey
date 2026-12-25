@@ -99,6 +99,8 @@ pub(super) struct Aliases {
     refused: BTreeMap<usize, Refused>,
     /// The names given another value after their first.
     rebound: BTreeSet<String>,
+    /// The fields whose collection is changed in place somewhere.
+    grown: BTreeSet<String>,
 }
 
 impl Aliases {
@@ -123,12 +125,18 @@ impl Aliases {
         Self {
             refused: addresses.zip(scan.refused).collect(),
             rebound: scan.rebound,
+            grown: scan.grown.into_iter().map(|(_, field, _)| field).collect(),
         }
     }
 
     /// Whether `name` may come to hold another collection than its first.
     pub(super) fn rebinds(&self, name: &str) -> bool {
         self.rebound.contains(name)
+    }
+
+    /// Whether something changes the collection a field `name` holds in place.
+    pub(super) fn grows(&self, name: &str) -> bool {
+        self.grown.contains(name)
     }
 
     /// What `file`, one of the project's, does that has to be refused.

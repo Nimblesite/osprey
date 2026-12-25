@@ -264,7 +264,7 @@ const CORE_SOURCE: &str = "namespace dart_core;\n\nmodule Errors {\n    \
 
 /// The source of the module declaring [`THROW_EFFECT`].
 pub(super) fn errors_module_source() -> String {
-    let thrown = super::thrown::THROWN_SOURCE;
+    let thrown = super::thrown::module_source();
     format!("{CORE_SOURCE}{thrown}}}\n")
 }
 

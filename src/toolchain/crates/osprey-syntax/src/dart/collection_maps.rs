@@ -15,7 +15,7 @@ use super::map_keys::{key_type, type_arguments};
 use super::parser::Parser;
 use super::stdlib_methods::list_element_of;
 use super::token::TokenKind;
-use osprey_ast::{Expr, MapEntry, Parameter, Position};
+use osprey_ast::{Expr, MapEntry, Parameter, Position, TypeExpr};
 
 const ACCUMULATOR: &str = "__dart#map_accumulator";
 const PART: &str = "__dart#map_part";
@@ -202,6 +202,26 @@ impl Lowerer<'_> {
         positional_call("foldList", vec![maps, Expr::Map(Vec::new()), merge])
     }
 
+    /// The type of `value`, a new map without entries, which only the type
+    /// written in `map` says.
+    pub(super) fn empty_map_type(&self, map: &DartExpr, value: &Expr) -> Option<TypeExpr> {
+        let is_empty = match value {
+            Expr::Map(entries) => entries.is_empty(),
+            Expr::Call {
+                function,
+                arguments,
+                ..
+            } => {
+                arguments.is_empty()
+                    && matches!(function.as_ref(), Expr::Identifier(name) if name == "Map")
+            }
+            _ => false,
+        };
+        let ty = is_empty.then(|| self.expression_type_hint(map)).flatten()?;
+        let is_told = matches!(&ty, DartType::Named { args, .. } if args.len() == 2);
+        is_told.then(|| super::synthetic_type(self.lower_type(&ty)))
+    }
+
     /// A map literal's type, and a `Map` index read's `V?`.
     pub(super) fn map_type_hint(&self, expression: &DartExpr) -> Option<DartType> {
         match expression {
@@ -259,7 +279,10 @@ impl Lowerer<'_> {
                 iterable,
                 item,
                 ..
-            } if given.is_empty() => self.entry_types(item, &self.each_given(variable, iterable)),
+            } => self.entry_types(item, &self.each_given(variable, iterable, given)),
+            DartExpr::CollectionForLoop { parts, item, .. } => {
+                self.entry_types(item, &self.loop_given(parts, given))
+            }
             _ => None,
         }
     }
@@ -323,7 +346,7 @@ fn upcast_map_value(raw: Expr, source: &DartExpr, hint: Option<&DartType>, any_n
         statements: vec![osprey_ast::Stmt::Let {
             name: "__dart#mv".to_owned(),
             mutable: false,
-            ty: Some(osprey_ast::TypeExpr::named("any")),
+            ty: Some(TypeExpr::named("any")),
             value: val,
             doc: None,
             position: None,

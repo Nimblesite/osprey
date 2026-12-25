@@ -1,5 +1,8 @@
 //! What the methods of Dart's own collections change, keep and answer
 //! ([FLAVOR-DART-COLLECTION-ALIASES]).
+use super::alias_calls::Calls;
+use super::alias_literals::Runs;
+use super::alias_operands::Receiver;
 use super::alias_scan::{Point, Scan};
 use super::alias_summaries::Given;
 use super::alias_things::{Objs, Part};
@@ -11,6 +14,9 @@ use super::collection_writes::named;
 
 /// Methods that take an item out of their receiver.
 const TAKES: [&str; 3] = ["remove", "removeAt", "removeLast"];
+
+/// The methods that call a function literal once at most.
+const ONCE: [&str; 2] = ["putIfAbsent", "update"];
 
 impl<'p> Scan<'p> {
     /// `List.filled(…)`, `Map.of(…)` and the other constructors of the library's
@@ -25,7 +31,7 @@ impl<'p> Scan<'p> {
     ) -> Option<Objs> {
         let kind = named(target).filter(|kind| !self.is_local(kind, at))?;
         if kind == "Future" && matches!(name, "value" | "sync") {
-            return Some(self.given(Objs::new(), args, None, at).at(0));
+            return Some(self.given(Objs::new(), args, at).at(0));
         }
         if !matches!(
             kind,
@@ -37,7 +43,11 @@ impl<'p> Scan<'p> {
         let made = self.make(site, 0, false);
         let into = Objs::from([made]);
         let plain = |_: usize, count: usize, _: &[_]| vec![Objs::new(); count];
-        let given = self.given(Objs::new(), args, Some(&plain), at);
+        let calls = Calls {
+            gives: &plain,
+            runs: Runs::Often,
+        };
+        let given = self.given_to(None, Objs::new(), args, Some(calls), at);
         match name {
             "filled" => {
                 let item = given.at(1);
@@ -70,10 +80,10 @@ impl<'p> Scan<'p> {
         let _site = self.runs(node, at);
         let items = self.items(&place.objs, at);
         let own = self.own_copy(node, name, &items, at);
-        let items_of = |index: usize, count: usize, before: &[(Option<String>, Objs)]| {
+        let items_of = |index: usize, count: usize, before: &[Objs]| {
             let mut held = vec![items.clone(); count];
             let first = match (name, index) {
-                ("fold", 1) => before.first().map(|(_, objs)| objs.clone()),
+                ("fold", 1) => before.first().cloned(),
                 ("update", 1) => Some(own.clone()),
                 _ => None,
             };
@@ -86,8 +96,20 @@ impl<'p> Scan<'p> {
         if library {
             self.type_callbacks(target, name, args);
         }
-        let known: Option<super::alias_calls::Gives<'_>> = library.then_some(&items_of);
-        let given = self.given(place.objs.clone(), args, known, at);
+        let known = library.then_some(Calls {
+            gives: &items_of,
+            runs: if ONCE.contains(&name) {
+                Runs::Once
+            } else {
+                Runs::Often
+            },
+        });
+        let receiver = Receiver {
+            spelled: target,
+            place,
+            changes: is_mutator(name),
+        };
+        let given = self.given_to(Some(receiver), place.objs.clone(), args, known, at);
         self.near = pos;
         if is_mutator(name) {
             self.written(place, target, pos, at);

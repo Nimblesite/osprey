@@ -9,9 +9,9 @@ use osprey_ast::{Expr, Position};
 
 /// The Osprey side of the methods no builtin answers as Dart does.
 pub(super) const STRINGS_SOURCE: &str = r#"
-    export fn dartLength(text: string) -> int = __utf16Length(text, byteLength(text))
+    export fn dartLength(text: string) -> int = __utf16Length(text, 9223372036854775807)
     export fn dartSubstring(text: string, start: int, end: int) -> Result<string, string> =
-        substring(text, __utf16Offset(text, start), __utf16Offset(text, end))
+        __utf16Substring(text, start, end)
     fn dartHalved(at: int, name: string) -> RangeError =
         RangeError_value(toString(at), Some { value: name }, Some { value: "Cannot cut a character in half" })
     fn dartEndFault(text: string, start: int, end: int) -> RangeError = match __utf16Offset(text, end) == -2 {

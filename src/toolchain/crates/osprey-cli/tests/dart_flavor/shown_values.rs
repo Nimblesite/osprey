@@ -175,7 +175,17 @@ const REFUSED: [Refusal; 7] = [
 ];
 
 /// Programs that run up to a text nothing in them knows.
-const STOPPED: [Refusal; 8] = [
+const STOPPED: [Refusal; 10] = [
+    (
+        "thrown",
+        r"class Failure { final int k; Failure(this.k); @override String toString() => 'F$k'; } void raise(Object e) { throw e; } void main() { try { raise(Failure(1)); } catch (e) { print('$e'); } }",
+        "the text of an object or a collection, where the program does not say its type",
+    ),
+    (
+        "thrown_past",
+        r"class Failure { final int k; Failure(this.k); } void raise(Object e) { throw e; } void main() { raise(Failure(1)); }",
+        "the text of an object or a collection, where the program does not say its type",
+    ),
     (
         "held",
         r"class Tag { final int k; Tag(this.k); @override String toString() => 'Tag$k'; } class Box<T> { final T held; Box(this.held); @override String toString() => 'Box($held)'; } void main() { Object held = Tag(1); print(held); }",

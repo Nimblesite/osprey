@@ -86,6 +86,7 @@ impl<'p> Scan<'p> {
                 let by = By::Call {
                     function: name,
                     sure: true,
+                    cache: None,
                 };
                 let (objs, left) = self.apply(&literal.summary, import, by, self.near, at);
                 answers.extend(objs);
@@ -223,6 +224,7 @@ impl<'p> Scan<'p> {
         let by = By::Call {
             function: name,
             sure: true,
+            cache: None,
         };
         for place in self.places(&own, &mut import, at) {
             self.changes(&place, by, self.near, at);

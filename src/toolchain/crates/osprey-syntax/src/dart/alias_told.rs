@@ -1,5 +1,7 @@
 //! Who would not see a change in place, and what the program is told
 //! ([FLAVOR-DART-COLLECTION-ALIASES]).
+use super::alias_caches::Cache;
+use super::alias_operands::is_operands;
 use super::alias_scan::{Change, Point, Scan};
 use super::alias_things::{Made, Obj, Objs, Part, Thing};
 use super::ast::DartType;
@@ -63,6 +65,7 @@ impl Missed {
     fn spelled(&self) -> String {
         match self {
             Self::Name(name) if name == GIVEN => "what is given along with it".to_owned(),
+            Self::Name(name) if is_operands(name) => "what stands to its left".to_owned(),
             Self::Name(name) | Self::Field(name) => format!("`{name}`"),
             Self::Caller => "the caller's collection".to_owned(),
             Self::Twice => "the other place that holds it".to_owned(),
@@ -76,7 +79,11 @@ pub(super) enum By<'c> {
     /// A write to what this names; `sure` when that is a collection.
     Write { base: &'c str, sure: bool },
     /// A call of this function; `sure` when it can run no other code.
-    Call { function: &'c str, sure: bool },
+    Call {
+        function: &'c str,
+        sure: bool,
+        cache: Option<Cache<'c>>,
+    },
     /// A function literal, which other code may run at any time.
     Other,
 }
@@ -86,6 +93,14 @@ impl By<'_> {
         match self {
             Self::Write { sure, .. } | Self::Call { sure, .. } => sure,
             Self::Other => true,
+        }
+    }
+
+    /// The function called, where it only keeps its answers in what changes.
+    fn cache(&self) -> Option<Cache<'_>> {
+        match self {
+            Self::Call { cache, .. } => *cache,
+            _ => None,
         }
     }
 }
@@ -150,6 +165,7 @@ impl Scan<'_> {
         let by = By::Call {
             function: "",
             sure: true,
+            cache: None,
         };
         self.refuse(message, by, pos);
     }
@@ -210,9 +226,12 @@ impl Scan<'_> {
         let mut names = names.filter(|(name, held)| {
             !held.is_disjoint(above)
                 && !sees(&Cell::Name((*name).clone()))
+                && !self.is_read_from(name, &place.cell)
                 && !self.stands_for.contains_key(*name)
         });
-        if let Some((name, _)) = names.find(|(name, _)| self.used_later(name, at)) {
+        let used =
+            |name: &str| self.read_later_but(name, by.cache()) || self.called_later(name, at);
+        if let Some((name, _)) = names.find(|(name, _)| used(name)) {
             return Some(Missed::Name(name.clone()));
         }
         let field_sees = |of: Obj, field: &str| {

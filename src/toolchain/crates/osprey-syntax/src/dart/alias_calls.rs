@@ -1,16 +1,27 @@
 //! The code a call may run in a Dart project ([FLAVOR-DART-COLLECTION-ALIASES]).
+use super::alias_literals::Runs;
 use super::alias_members::Member;
+use super::alias_operands::Receiver;
 use super::alias_scan::{Point, Scan};
 use super::alias_summaries::Given;
 use super::alias_things::{Obj, Objs, Part, Thing};
 use super::alias_told::GIVEN;
 use super::alias_types::Value;
+use super::alias_values::nowhere;
 use super::ast::{DartArg, DartExpr};
 use osprey_ast::Position;
 
-/// What a library method gives the parameters of a function literal: the
-/// argument it is, how many parameters it has, and the arguments before it.
-pub(super) type Gives<'g> = &'g dyn Fn(usize, usize, &[(Option<String>, Objs)]) -> Vec<Objs>;
+/// What a library method gives the parameters of a function literal: for the
+/// argument the literal is, how many parameters it has, and the arguments
+/// before it.
+type Gives<'g> = dyn Fn(usize, usize, &[Objs]) -> Vec<Objs> + 'g;
+
+/// How a library method calls the function literals it is given.
+#[derive(Clone, Copy)]
+pub(super) struct Calls<'g> {
+    pub(super) gives: &'g Gives<'g>,
+    pub(super) runs: Runs,
+}
 
 impl<'p> Scan<'p> {
     /// The call `node`.
@@ -33,9 +44,8 @@ impl<'p> Scan<'p> {
                 None => self.member_called(node, target, field, args, at),
             },
             _ => {
-                let rest = args.iter().map(|arg| &arg.value).collect();
-                let function = self.before(rest, |this| this.value(callee, at));
-                let given = self.given(Objs::new(), args, None, at);
+                let function = self.before(values_of(args), |this| this.value(callee, at));
+                let given = self.given(Objs::new(), args, at);
                 self.elsewhere(&given, at);
                 self.near = pos;
                 self.run_value(&function, "this", &given, node, at)
@@ -43,34 +53,42 @@ impl<'p> Scan<'p> {
         }
     }
 
-    /// The arguments of a call. A library method gives the parameters of a
-    /// function literal what `held` says.
-    pub(super) fn given(
+    /// The arguments of a call.
+    pub(super) fn given(&mut self, of: Objs, args: &'p [DartArg], at: &mut Point) -> Given {
+        self.given_to(None, of, args, None, at)
+    }
+
+    /// The same, once `receiver` answered. `library` says how a library method
+    /// calls the function literals it is given.
+    pub(super) fn given_to(
         &mut self,
+        receiver: Option<Receiver<'_>>,
         of: Objs,
         args: &'p [DartArg],
-        held: Option<Gives<'_>>,
+        library: Option<Calls<'_>>,
         at: &mut Point,
     ) -> Given {
         let near = self.near;
-        let mut given = Given {
-            of,
-            args: Vec::new(),
-        };
-        for (index, arg) in args.iter().enumerate() {
-            let rest = args.get(index.saturating_add(1)..).unwrap_or(&[]);
-            let rest = rest.iter().map(|arg| &arg.value).collect();
-            let objs = self.before(rest, |this| match (&arg.value, held) {
-                (DartExpr::Lambda { params, .. }, Some(held)) => {
-                    let held = held(index, params.len(), &given.args);
-                    this.literal(&arg.value, Some(&held), false, at)
-                }
-                _ => this.value(&arg.value, at),
-            });
-            given.args.push((arg.name.clone(), objs));
-        }
+        let values = values_of(args);
+        let waiting = self.wait_after(receiver, &values, at);
+        let answers = self.in_turn(&values, at, |this, arg, before, at| {
+            let DartExpr::Lambda { params, .. } = arg else {
+                return this.operand(arg, at);
+            };
+            let named = args.get(before.len()).is_some_and(|arg| arg.name.is_some());
+            let held = library.map(|calls| (calls.gives)(before.len(), params.len(), before));
+            let runs = library.map(|calls| if named { Runs::Once } else { calls.runs });
+            let calls = held.as_deref().zip(runs);
+            // It runs once the call does, which no longer waits.
+            nowhere(this.resting(waiting, |this| this.literal(arg, calls, false, at)))
+        });
+        self.wait_no_more(waiting, at);
         self.near = near;
-        given
+        let labels = args.iter().map(|arg| arg.name.clone());
+        Given {
+            of,
+            args: labels.zip(answers).collect(),
+        }
     }
 
     /// Code elsewhere may call the function literals of `given` from now on,
@@ -103,7 +121,7 @@ impl<'p> Scan<'p> {
     ) -> Objs {
         if self.is_local(name, at) {
             let function = at.heap.names.get(name).cloned().unwrap_or_default();
-            let given = self.given(Objs::new(), args, None, at);
+            let given = self.given(Objs::new(), args, at);
             self.elsewhere(&given, at);
             let Some(site) = self.followed(name) else {
                 return self.run_value(&function, name, &given, node, at);
@@ -127,13 +145,13 @@ impl<'p> Scan<'p> {
                 Some(Member::Method) => {
                     let ids = self.project.members(Some(class), name);
                     let this = self.this(at);
-                    let given = self.given(this, args, None, at);
+                    let given = self.given(this, args, at);
                     self.elsewhere(&given, at);
                     return self.run_any(&ids, &given, node, true, at);
                 }
                 Some(_) => {
                     let function = self.name_place(node, name, at).objs;
-                    let given = self.given(Objs::new(), args, None, at);
+                    let given = self.given(Objs::new(), args, at);
                     self.elsewhere(&given, at);
                     return self.run_value(&function, name, &given, node, at);
                 }
@@ -143,17 +161,17 @@ impl<'p> Scan<'p> {
         let ids = self.project.top_level(name).to_vec();
         if !ids.is_empty() {
             let this = self.this(at);
-            let given = self.given(this, args, None, at);
+            let given = self.given(this, args, at);
             self.elsewhere(&given, at);
             return self.run_any(&ids, &given, node, true, at);
         }
         if self.project.has_variable(name) {
             let function = self.name_place(node, name, at).objs;
-            let given = self.given(Objs::new(), args, None, at);
+            let given = self.given(Objs::new(), args, at);
             self.elsewhere(&given, at);
             return self.run_value(&function, name, &given, node, at);
         }
-        let given = self.given(Objs::new(), args, None, at);
+        let given = self.given(Objs::new(), args, at);
         match name {
             "MapEntry" => given.at(1),
             "UnmodifiableListView" => self.view(node, &[&given.at(0)], None, at),
@@ -174,11 +192,11 @@ impl<'p> Scan<'p> {
         }
         if let Some(Member::Method) = self.member(owner, name) {
             let ids = self.project.members(Some(owner), name);
-            let given = self.given(Objs::new(), args, None, at);
+            let given = self.given(Objs::new(), args, at);
             self.elsewhere(&given, at);
             return self.run_any(&ids, &given, node, true, at);
         }
-        let given = self.given(Objs::new(), args, None, at);
+        let given = self.given(Objs::new(), args, at);
         self.elsewhere(&given, at);
         Objs::from([self.site_open(node, at)])
     }
@@ -194,7 +212,7 @@ impl<'p> Scan<'p> {
         at: &mut Point,
     ) -> Objs {
         let this = self.this(at);
-        let given = self.given(this, args, None, at);
+        let given = self.given(this, args, at);
         let above = self.project.kin(class).get(1).cloned();
         let target = if to == "this" {
             Some(class.to_owned())
@@ -215,7 +233,7 @@ impl<'p> Scan<'p> {
         at: &mut Point,
     ) -> Objs {
         let site = self.runs(node, at);
-        let mut given = self.given(Objs::new(), args, None, at);
+        let mut given = self.given(Objs::new(), args, at);
         self.elsewhere(&given, at);
         let made = self.make(site, 0, true);
         let _known = self.made_by.insert(site, class.to_owned());
@@ -242,11 +260,15 @@ impl<'p> Scan<'p> {
         }
         let near = self.near;
         let kind = self.value_of(target);
-        let rest = args.iter().map(|arg| &arg.value).collect();
-        let place = self.before(rest, |this| this.place(target, at));
+        let place = self.before(values_of(args), |this| this.place(target, at));
         self.near = near;
         if let Value::Object(class) = &kind {
-            let given = self.given(place.objs, args, None, at);
+            let receiver = Receiver {
+                spelled: target,
+                place: &place,
+                changes: false,
+            };
+            let given = self.given_to(Some(receiver), place.objs.clone(), args, None, at);
             self.elsewhere(&given, at);
             let ids = self.project.members(Some(class), name);
             if ids.is_empty() || !matches!(self.member(class, name), Some(Member::Method) | None) {
@@ -268,6 +290,10 @@ impl<'p> Scan<'p> {
         }
         answers
     }
+}
+
+pub(super) fn values_of(args: &[DartArg]) -> Vec<&DartExpr> {
+    args.iter().map(|arg| &arg.value).collect()
 }
 
 fn hidden_refusal(function: &str, name: &str) -> String {

@@ -2,6 +2,7 @@
 //! may run at once, later or never, and sees the locals around it change.
 use super::alias_flow::{unhidden, ways_of};
 use super::alias_frames::Declared;
+use super::alias_frames::Frame;
 use super::alias_heap::Heap;
 use super::alias_scan::{Building, Point, Scan, Summary};
 use super::alias_summaries::Given;
@@ -42,13 +43,21 @@ pub(super) struct Active {
     recursive: bool,
 }
 
+/// How many times a call may run a function literal it is given.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Runs {
+    /// Once, or not at all.
+    Once,
+    Often,
+}
+
 impl<'p> Scan<'p> {
     /// The function literal `node`, whose parameters hold `held` when that is
     /// known. `by_name` says that each call of it can be told.
     pub(super) fn literal(
         &mut self,
         node: &'p DartExpr,
-        held: Option<&[Objs]>,
+        calls: Option<(&[Objs], Runs)>,
         by_name: bool,
         at: &mut Point,
     ) -> Objs {
@@ -66,13 +75,16 @@ impl<'p> Scan<'p> {
         let holding: Vec<_> = captures.iter().filter(may_hold).cloned().collect();
         // One that uses what is around it is followed from each call instead.
         let followed = usize::from(by_name && !captures.is_empty());
-        let given = held.map_or_else(|| self.unknown(site, params), <[Objs]>::to_vec);
+        let (given, runs) = match calls {
+            Some((given, runs)) => (given.to_vec(), runs),
+            None => (self.unknown(site, params), Runs::Once),
+        };
         self.quiet = self.quiet.saturating_add(followed);
         let ways = loop {
             let ran = self.ran.clone();
             let building = Building::of(site, by_name, self.frames.len());
             self.building.push(building);
-            let ways = self.turns(params, &given, body, held.is_some(), at);
+            let ways = self.turns(params, &given, body, runs, at);
             let (summary, _) = self.built();
             let literal = Literal {
                 body,
@@ -144,20 +156,23 @@ impl<'p> Scan<'p> {
             .collect()
     }
 
-    /// Runs `body` from `at` once or, when a library method calls it, until
-    /// another turn leaves nothing new. It may not run at all.
+    /// Runs `body` from `at` once or, when it runs often, until another turn
+    /// leaves nothing new. It may not run at all.
     fn turns(
         &mut self,
         params: &'p [DartParam],
         given: &[Objs],
         body: &'p DartFnBody,
-        again: bool,
+        runs: Runs,
         at: &Point,
     ) -> Vec<Point> {
-        if again {
-            return self.around(vec![at.clone()], |this, at| {
+        if runs == Runs::Often {
+            self.frames.push(Frame::again(body));
+            let ways = self.around(vec![at.clone()], |this, at| {
                 this.turn(params, given, body, at)
             });
+            let _done = self.frames.pop();
+            return ways;
         }
         let mut ways = self.turn(params, given, body, at.clone());
         ways.push(at.clone());
@@ -357,7 +372,7 @@ impl<'p> Scan<'p> {
         self.building
             .push(Building::of(site, false, self.frames.len()));
         self.replaying.push(site);
-        let ways = self.turns(literal.params, &given, literal.body, true, at);
+        let ways = self.turns(literal.params, &given, literal.body, Runs::Often, at);
         let _done = self.replaying.pop();
         let _own = self.built();
         *at = ways_of(ways, &mut self.things).unwrap_or_else(|| at.clone());

@@ -3,9 +3,11 @@
 //! miss ([FLAVOR-DART-COLLECTION-ALIASES]). What a call does comes from the
 //! summary of the function it runs, so the functions are scanned until no
 //! summary changes, and once more for what to refuse.
+use super::alias_caches::Cache;
 use super::alias_frames::{Declared, Frame};
 use super::alias_heap::Heap;
 use super::alias_literals::{Active, Literal};
+use super::alias_operands::{is_operands, Waiting};
 use super::alias_project::{top_level_variables, Code, Project};
 use super::alias_roles::Role;
 use super::alias_things::{Obj, Objs, Slot, Thing, Things};
@@ -111,6 +113,8 @@ pub(super) struct Scan<'p> {
     pub(super) frames: Vec<Frame<'p>>,
     /// The name an assignment is about to give another value.
     pub(super) rebinding: Option<Cell>,
+    /// What waits for the rest of the expressions around.
+    pub(super) waiting: Vec<Waiting>,
     /// What the receivers of `?.` chains stand for.
     pub(super) stands_for: BTreeMap<String, Stands>,
     pub(super) receivers: Vec<(Place, Position, &'p DartExpr)>,
@@ -175,6 +179,7 @@ impl<'p> Scan<'p> {
             literals: BTreeMap::new(),
             frames: Vec::new(),
             rebinding: None,
+            waiting: Vec::new(),
             stands_for: BTreeMap::new(),
             receivers: Vec::new(),
             made_by: BTreeMap::new(),
@@ -402,8 +407,16 @@ impl<'p> Scan<'p> {
 
     /// Whether anything that may still run reads the variable `name`.
     pub(super) fn read_later(&self, name: &str) -> bool {
+        self.read_later_but(name, None)
+    }
+
+    /// The same, but for where `name` is the map of `cache`.
+    pub(super) fn read_later_but(&self, name: &str, cache: Option<Cache<'_>>) -> bool {
+        if is_operands(name) {
+            return self.waits(name);
+        }
         for frame in self.frames.iter().rev() {
-            if frame.uses(name) {
+            if frame.uses(name, cache) {
                 return true;
             }
             if frame.declares(name).is_some() {

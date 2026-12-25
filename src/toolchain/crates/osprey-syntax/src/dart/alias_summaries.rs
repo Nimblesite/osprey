@@ -409,6 +409,7 @@ impl Scan<'_> {
         let by = By::Call {
             function: &function.name,
             sure,
+            cache: project.cache(function),
         };
         self.apply(&summary, import, by, self.near, at)
     }

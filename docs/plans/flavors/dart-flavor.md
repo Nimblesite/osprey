@@ -29,6 +29,8 @@ Found by comparing programs with the Dart SDK. The first two give a wrong answer
 - [ ] [#908](https://github.com/Nimblesite/osprey/issues/908): a local `late x = f()` calls `f` where it is written. Dart calls it at the first read. Top-level, static and field initializers already wait.
 - [ ] [#909](https://github.com/Nimblesite/osprey/issues/909): a set held as `Object` prints `[1, 2]`, a `num` that holds a whole number prints `3.0`, and `double`s below about `1e-314` show more digits.
 - [ ] [#910](https://github.com/Nimblesite/osprey/issues/910): `StringBuffer` copies its text at every `write`, so its time grows with the square.
+- [ ] [#911](https://github.com/Nimblesite/osprey/issues/911): `Enum.values`, `text * n`, a list of nullable items and the text of a record do not compile, and the errors do not name what is missing.
+- [ ] [#912](https://github.com/Nimblesite/osprey/issues/912): `substring` and `length` read a long text from its start each time, 2.3 times slower than 0.51.2 at 262,144 characters.
 
 ## Verbatim Dart public API: language blockers (2026-12-01)
 

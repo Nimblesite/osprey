@@ -1,7 +1,8 @@
 //! The code around a point of a program that may still run after it
 //! ([FLAVOR-DART-COLLECTION-ALIASES]): what it declares, and what it reads.
-use super::ast::{DartExpr, DartForIn, DartLoop, DartParam, DartStmt, DartVar};
-use super::static_cells::mentions;
+use super::alias_caches::Cache;
+use super::ast::{DartExpr, DartFnBody, DartForIn, DartLoop, DartParam, DartStmt, DartVar};
+use super::static_cells::mentions_but;
 use osprey_ast::Position;
 
 /// What declares a local.
@@ -28,6 +29,14 @@ pub(super) enum Frame<'p> {
 }
 
 impl<'p> Frame<'p> {
+    /// Another turn of a function literal.
+    pub(super) fn again(body: &'p DartFnBody) -> Self {
+        match body {
+            DartFnBody::Expr(expr) => Self::Rest(vec![expr]),
+            DartFnBody::Block(stmts, _) => Self::Block(stmts, 0),
+        }
+    }
+
     /// What this declares `name` as.
     pub(super) fn declares(&self, name: &str) -> Option<Declared<'p>> {
         let declared = |stmts: &'p [DartStmt]| {
@@ -60,21 +69,22 @@ impl<'p> Frame<'p> {
         }
     }
 
-    /// Whether what may still run of this uses `name`.
-    pub(super) fn uses(&self, name: &str) -> bool {
+    /// Whether what may still run of this uses `name`, but as the map of
+    /// `cache`.
+    pub(super) fn uses(&self, name: &str, cache: Option<Cache<'_>>) -> bool {
+        let used = |stmts: &[DartStmt]| mentions_but(stmts, name, cache);
         match self {
-            Self::Block(stmts, started) => mentions(stmts.get(*started..).unwrap_or(&[]), name),
-            Self::Each(each) => mentions(&each.body, name),
-            Self::Loop(lp) => mentions(&[DartStmt::Loop((*lp).clone())], name),
+            Self::Block(stmts, started) => used(stmts.get(*started..).unwrap_or(&[])),
+            Self::Each(each) => used(&each.body),
+            Self::Loop(lp) => used(&[DartStmt::Loop((*lp).clone())]),
             Self::Function(_) => false,
-            Self::Rest(exprs) => exprs.iter().any(|expr| expression_uses(expr, name)),
+            Self::Rest(exprs) => exprs.iter().any(|expr| used(&[evaluated(expr)])),
         }
     }
 }
 
-/// Whether evaluating `expr` uses the variable `name`.
-pub(super) fn expression_uses(expr: &DartExpr, name: &str) -> bool {
-    mentions(&[DartStmt::Expr(expr.clone(), Position::default())], name)
+fn evaluated(expr: &DartExpr) -> DartStmt {
+    DartStmt::Expr(expr.clone(), Position::default())
 }
 
 pub(super) fn declared_by(stmt: &DartStmt) -> &[DartVar] {

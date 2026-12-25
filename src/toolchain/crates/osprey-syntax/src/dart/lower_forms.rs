@@ -237,7 +237,7 @@ impl Lowerer<'_> {
             // What a function performs is not in its Dart type.
             DartExpr::Lambda { .. } => None,
             _ if var.start == 0 => ty.map(super::synthetic_type),
-            _ => ty,
+            _ => ty.or_else(|| self.empty_map_type(receiver, &value)),
         };
         let receiver_type = var
             .ty

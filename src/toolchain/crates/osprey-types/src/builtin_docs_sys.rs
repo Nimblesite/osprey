@@ -351,6 +351,12 @@ pub(crate) static JSON: &[BuiltinDoc] = &[
         "print(__utf16Offset(\"héllo\", 2))  // 3",
     ),
     builtin_doc!(
+        "__utf16Substring",
+        "Internal primitive of the Dart flavor: the part of a string between two UTF-16 code units. An error outside the string, or inside a character that counts as two. Use substring with byte offsets instead.",
+        ["text" => "The string to cut", "start" => "Zero-based first code unit", "end" => "The code unit after the last"],
+        "print(__utf16Substring(\"héllo\", 1, 3) ?: \"\")  // él",
+    ),
+    builtin_doc!(
         "__jsonNodeKind",
         "Internal primitive of jsonDecode: the kind code of one value. Call jsonDecode instead.",
         ["document" => "Handle from __jsonDecodeOpen", "node" => "Slot of a value; the root is slot 0"],

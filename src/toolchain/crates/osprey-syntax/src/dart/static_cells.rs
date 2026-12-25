@@ -1,5 +1,6 @@
 //! [FLAVOR-DART-STATIC-CELLS] Mutable static class fields and top-level
 //! variables (`class == ""`) backed by single-slot Osprey algebraic effects.
+use super::alias_caches::Cache;
 use super::ast::{
     DartClass, DartDecl, DartExpr, DartField, DartFile, DartFnBody, DartParam, DartStmt, DartTry,
     DartType, DartVar,
@@ -45,6 +46,8 @@ struct ScanCtx<'a> {
     /// How many closures the scan is inside.
     closures: usize,
     counted: Counted,
+    /// A function whose map does not count.
+    cache: Option<Cache<'a>>,
 }
 
 /// Which uses of a name a scan finds.
@@ -73,6 +76,7 @@ impl<'a> ScanCtx<'a> {
             found: BTreeSet::new(),
             closures: 0,
             counted: Counted::Writes,
+            cache: None,
         }
     }
 
@@ -106,7 +110,12 @@ pub(super) fn closure_shares(stmts: &[DartStmt], name: &str) -> bool {
 
 /// Whether `stmts` read or write `name`.
 pub(super) fn mentions(stmts: &[DartStmt], name: &str) -> bool {
-    finds(stmts, name, Counted::Everywhere)
+    mentions_but(stmts, name, None)
+}
+
+/// The same, but for where `name` is the map of `cache`.
+pub(super) fn mentions_but(stmts: &[DartStmt], name: &str, cache: Option<Cache<'_>>) -> bool {
+    finds_but(stmts, name, Counted::Everywhere, cache)
 }
 
 /// Whether `body` reads or writes `name`.
@@ -125,9 +134,14 @@ pub(super) fn closure_uses(stmts: &[DartStmt], name: &str) -> bool {
 }
 
 fn finds(stmts: &[DartStmt], name: &str, counted: Counted) -> bool {
+    finds_but(stmts, name, counted, None)
+}
+
+fn finds_but(stmts: &[DartStmt], name: &str, counted: Counted, cache: Option<Cache<'_>>) -> bool {
     let classes = BTreeMap::new();
     let mut ctx = ScanCtx {
         counted,
+        cache,
         ..ScanCtx::new(&classes, BTreeSet::from([name]))
     };
     scan_block(None, stmts, &BTreeSet::new(), &mut ctx);
@@ -460,6 +474,15 @@ fn scan_operands(
             scan_expr(owner, target, shadowed, ctx);
             scan_expr(owner, value, shadowed, ctx);
             record_target(owner, target, shadowed, ctx);
+        }
+        DartExpr::Call { callee, args, .. } => {
+            let map = ctx.cache.and_then(|cache| cache.map_of(callee, args));
+            scan_expr(owner, callee, shadowed, ctx);
+            for (place, arg) in args.iter().enumerate() {
+                if map != Some(place) || !matches!(arg.value, DartExpr::Ident(_)) {
+                    scan_expr(owner, &arg.value, shadowed, ctx);
+                }
+            }
         }
         DartExpr::Lambda { params, body, .. } => {
             ctx.captured(|ctx| scan_body(owner, body, &with_params(shadowed, params), ctx));

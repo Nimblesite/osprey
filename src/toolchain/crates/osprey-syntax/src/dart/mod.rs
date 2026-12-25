@@ -2,6 +2,7 @@
 use crate::{Flavor, Parsed};
 use osprey_ast::Program;
 
+mod alias_caches;
 mod alias_calls;
 mod alias_elsewhere;
 mod alias_ends;
@@ -15,6 +16,7 @@ mod alias_items;
 mod alias_library;
 mod alias_literals;
 mod alias_members;
+mod alias_operands;
 mod alias_outliving;
 mod alias_patterns;
 mod alias_project;

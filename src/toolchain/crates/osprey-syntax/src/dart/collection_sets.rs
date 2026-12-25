@@ -98,18 +98,9 @@ impl Lowerer<'_> {
     /// The type of the elements the untyped literal of `items` holds.
     pub(super) fn literal_element(&self, items: &[DartExpr]) -> Option<DartType> {
         match items.first()? {
-            DartExpr::Spread { value, .. } => match self.expression_type_hint(value)? {
-                DartType::Named { args, .. } => args.into_iter().next(),
-                _ => None,
-            },
-            DartExpr::CollectionFor {
-                variable,
-                iterable,
-                item,
-                ..
-            } => self.type_given(item, &self.each_given(variable, iterable)),
-            DartExpr::CollectionForLoop { item, .. } => self.expression_type_hint(item),
-            DartExpr::CollectionIf { then_item, .. } => self.expression_type_hint(then_item),
+            first if super::collection_lists::is_control(first) => {
+                self.item_type(first, &super::lambda_answers::Given::new())
+            }
             first => {
                 let others = items.iter().map(|item| self.expression_type_hint(item));
                 let ty = self.expression_type_hint(first)?;

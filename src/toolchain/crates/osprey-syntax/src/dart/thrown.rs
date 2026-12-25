@@ -8,13 +8,19 @@ use super::lower::Lowerer;
 use super::nullable::raise_string;
 use osprey_ast::{Expr, Position, Stmt, SymbolPath};
 
-/// The declarations `dart_core::Errors` holds for a thrown object.
-pub(super) const THROWN_SOURCE: &str = "    \
+/// The declarations `dart_core::Errors` holds for a thrown object. `told` is
+/// the text of what a `throw` carries, and `shown` the same for a report.
+pub(super) fn module_source() -> String {
+    format!("{THROWN_SOURCE}{:?}\n", super::show::NO_TEXT)
+}
+
+const THROWN_SOURCE: &str = "    \
     export type Thrown = Thrown { thrownValue: any, thrownClass: string, thrownText: string }\n    \
     export fn thrown(value: any, class: string, text: string) -> any = Thrown { thrownValue: value, thrownClass: class, thrownText: text }\n    \
     export fn unwrapped(payload: any) -> any = match payload { it: Thrown => it.thrownValue _ => payload }\n    \
     export fn thrownClass(payload: any) -> string = match payload { it: Thrown => it.thrownClass _ => \"\" }\n    \
-    export fn shown(payload: any) -> string = match payload { it: Thrown => it.thrownText _ => \"${payload}\" }\n";
+    export fn told(payload: any) -> Result<string, string> = match payload { it: Thrown => Success { value: it.thrownText } _ => Core::dartText(payload) }\n    \
+    export fn shown(payload: any) -> string = told(payload) ?: ";
 
 /// The object being thrown, bound to be read twice.
 const THROWN: &str = "__dart#thrown";
@@ -57,7 +63,7 @@ pub(super) fn raise_core_error(error: Expr) -> Expr {
     raise_string(call("thrown", vec![error, Expr::Str(String::new()), text]))
 }
 
-/// The text of the object `payload` carries.
+/// The text of the object `payload` carries, for a report.
 pub(super) fn shown(payload: Expr) -> Expr {
     call("shown", vec![payload])
 }
@@ -163,6 +169,15 @@ impl Lowerer<'_> {
                         index.classes.contains_key(name) || index.enum_members.contains_key(name)
                     })
             });
-        (!told).then(|| shown(payload))
+        if told {
+            return None;
+        }
+        self.raises_null_check = true;
+        let text = call("told", vec![payload]);
+        Some(super::nullable::checked_result(
+            text,
+            super::show::NO_TEXT,
+            None,
+        ))
     }
 }

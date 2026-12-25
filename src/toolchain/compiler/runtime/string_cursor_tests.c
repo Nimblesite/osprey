@@ -356,11 +356,42 @@ void test_cursor_utf16_counts(void) {
     }
 }
 
+/* Whether `cut` is the `size` bytes at `from`; frees it. */
+static int is_cut(char *cut, const char *from, size_t size) {
+    const int same = cut && (size_t)osp_strlen(cut) == size && memcmp(cut, from, size) == 0;
+    if (cut) release_test_buffer(cut);
+    return same;
+}
+
+/* Every cut of one unit, and from each unit to the end, of the `length` bytes
+   of `text`. A cut inside a character that counts as two gives nothing. */
+static void utf16_cuts(const char *text, size_t length) {
+    const int64_t units = osp_string_utf16_length(text, INT64_MAX);
+    for (int64_t unit = 0; unit < units; unit++) {
+        const int64_t at = osp_string_utf16_offset(text, unit);
+        const int64_t next = osp_string_utf16_offset(text, unit + 1);
+        char *one = osp_string_utf16_substring(text, unit, unit + 1);
+        char *rest = osp_string_utf16_substring(text, unit, units);
+        if (at < 0) assert(!one && !rest);
+        else {
+            assert(next < 0 ? !one : is_cut(one, text + at, (size_t)(next - at)));
+            assert(is_cut(rest, text + at, length - (size_t)at));
+        }
+        assert(!osp_string_utf16_substring(text, unit + 1, unit));
+        assert(!osp_string_utf16_substring(text, unit, units + 1));
+    }
+    assert(is_cut(osp_string_utf16_substring(text, 0, units), text, length));
+    assert(is_cut(osp_string_utf16_substring(text, units, units), "", 0));
+    assert(!osp_string_utf16_substring(text, -1, 0) && !osp_string_utf16_substring(NULL, 0, 0));
+    assert(!osp_string_utf16_substring(text, INT64_MIN, INT64_MAX));
+    assert(!osp_string_utf16_substring(text, 0, INT64_MAX));
+}
+
 /* Texts longer than the words and blocks the counts read at once, compared
    with a count of one byte at a time at every length and every index. */
 static void utf16_long_texts(void) {
     static const char *const parts[] = {"a", "\xc3\xa9", "\xe2\x82\xac", "\xf0\x9f\x98\x80", "0123456789abcdef0123456789abcdef"};
-    enum { PARTS = sizeof parts / sizeof parts[0], ROUNDS = 400 };
+    enum { PARTS = sizeof parts / sizeof parts[0], ROUNDS = 700 };
     char text[ROUNDS + 40];
     uint32_t state = 7;
     for (int round = 0; round < ROUNDS; round++) {
@@ -384,6 +415,32 @@ static void utf16_long_texts(void) {
         assert(osp_string_utf16_length(text, INT64_MAX) == units);
         assert(osp_string_utf16_offset(text, units) == (int64_t)length);
         assert(osp_string_utf16_offset(text, units + 1) == -1);
+        utf16_cuts(text, length);
+    }
+}
+
+/* Plain ASCII in front of, and behind, the first characters that are not, for
+   sizes around the runs that are passed over at once. The text is a string of
+   the program's own, whose allocation knows its size. */
+static void utf16_after_ascii(void) {
+    static const size_t sizes[] = {0, 1, 511, 512, 513, 1023, 1024, 1025};
+    static const char wide[] = "\xc3\xa9\xf0\x9f\x98\x80";
+    enum { AFTER = 600 };
+    for (size_t i = 0; i < sizeof sizes / sizeof sizes[0]; i++) {
+        const size_t length = sizes[i] + strlen(wide) + AFTER;
+        char *text = osp_string_alloc_internal(length);
+        assert(text);
+        memset(text, 'x', length);
+        memcpy(text + sizes[i], wide, strlen(wide));
+        const int64_t first = (int64_t)sizes[i];
+        assert(osp_string_utf16_length(text, INT64_MAX) == first + 3 + AFTER);
+        assert(osp_string_utf16_offset(text, first) == first);
+        assert(osp_string_utf16_offset(text, first + 1) == first + 2);
+        assert(osp_string_utf16_offset(text, first + 2) == -2);
+        assert(osp_string_utf16_offset(text, first + 3) == first + 6);
+        assert(is_cut(osp_string_utf16_substring(text, first, first + 3), wide, strlen(wide)));
+        utf16_cuts(text, length);
+        release_test_buffer(text);
     }
 }
 
@@ -396,4 +453,5 @@ void test_cursor_utf16_offsets(void) {
         if (offsets[i] >= 0) assert(osp_string_utf16_length(text, offsets[i]) == (int64_t)i);
     }
     utf16_long_texts();
+    utf16_after_ascii();
 }

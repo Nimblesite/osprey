@@ -111,6 +111,17 @@ fn publish_performs(checker: &mut Checker) -> HashMap<(u32, u32), crate::info::P
     }))
 }
 
+/// Where a `match` arm names what a `Result` failed with, and that name.
+fn published_failure_binders(checker: &Checker) -> HashSet<((u32, u32), String)> {
+    let is_result = |ty: &Type| checker.ctx.apply(ty).is_named(crate::ty::names::RESULT);
+    checker
+        .failure_binders
+        .iter()
+        .filter(|(_, _, ty)| is_result(ty))
+        .map(|(at, name, _)| ((at.line, at.column), name.clone()))
+        .collect()
+}
+
 pub(super) fn publish_program(
     program: &Program,
     mut checker: Checker,
@@ -162,15 +173,9 @@ pub(super) fn publish_program(
     );
     let performs = publish_performs(&mut checker);
     let handler_ops = publish_handlers(&mut checker);
-    let failure_binders = checker
-        .failure_binders
-        .iter()
-        .filter(|(_, _, ty)| checker.ctx.apply(ty).is_named(crate::ty::names::RESULT))
-        .map(|(at, name, _)| ((at.line, at.column), name.clone()))
-        .collect::<HashSet<_>>();
     ProgramTypes {
         implicit_failures: std::mem::take(&mut checker.implicit_failures).into(),
-        failure_binders: Arc::new(failure_binders),
+        failure_binders: Arc::new(published_failure_binders(&checker)),
         obligations: Arc::new(publish_obligations(&mut checker)),
         methods: crate::methods::collect(program, &checker.methods).into(),
         resolved_deferred_methods: crate::methods::collect_resolved(

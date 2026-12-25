@@ -111,12 +111,7 @@ impl Lowerer<'_> {
 
     /// Whether `expr` only names a collection.
     fn names_collection(&self, expr: &DartExpr) -> bool {
-        let stored = match expr {
-            DartExpr::Ident(name) => !name.starts_with("__dart#"),
-            DartExpr::Field { target, .. } => matches!(target.as_ref(), DartExpr::Ident(_)),
-            _ => false,
-        };
-        let ty = stored.then(|| self.expression_type_hint(expr)).flatten();
+        let ty = names_of(expr).and_then(|_| self.expression_type_hint(expr));
         ty.is_some_and(|ty| Kind::of(ty.non_nullable()).is_some())
     }
 
@@ -128,13 +123,18 @@ impl Lowerer<'_> {
 
     /// Whether code elsewhere can change what `name` names, and never give the
     /// name another collection: a local a closure writes, a top-level variable
-    /// or a field of the class around it.
+    /// or a field.
     fn is_shared(&self, name: &DartExpr) -> bool {
-        let rebinds = |name: &str| {
-            self.project
-                .is_none_or(|project| project.aliases.rebinds(name))
-        };
-        let Some(name) = named(name).filter(|name| !rebinds(name)) else {
+        let aliases = self.project.map(|project| &project.aliases);
+        let rebinds = |name: &str| aliases.is_none_or(|aliases| aliases.rebinds(name));
+        let names = names_of(name).unwrap_or_default();
+        if names.iter().any(|name| rebinds(name)) {
+            return false;
+        }
+        if let DartExpr::Field { field, .. } = name {
+            return aliases.is_some_and(|aliases| aliases.grows(field));
+        }
+        let Some(name) = named(name) else {
             return false;
         };
         if self.is_local(name) {
@@ -180,6 +180,16 @@ pub(super) fn is_core_value(ty: &DartType) -> bool {
     Kind::of(ty).is_some() || matches!(ty, DartType::Named { name, .. } if named(name))
 }
 
+/// The names in `expr`, when all it does is name a variable, or a field of
+/// one, that this file's rules read last.
+pub(super) fn names_of(expr: &DartExpr) -> Option<Vec<&str>> {
+    match expr {
+        DartExpr::Ident(name) => (!name.starts_with("__dart#")).then(|| vec![name.as_str()]),
+        DartExpr::Field { target, field } => named(target).map(|of| vec![of, field.as_str()]),
+        _ => None,
+    }
+}
+
 /// Whether two names of a variable or a field are the same one.
 fn same_place(one: &DartExpr, other: &DartExpr) -> bool {
     match (one, other) {
@@ -196,7 +206,7 @@ fn same_place(one: &DartExpr, other: &DartExpr) -> bool {
 }
 
 /// Whether `expr` changes the collection `place` in place.
-fn writes_in_place(expr: &DartExpr, place: &DartExpr) -> bool {
+pub(super) fn writes_in_place(expr: &DartExpr, place: &DartExpr) -> bool {
     let assigned = match expr {
         DartExpr::Assign { target, .. } => written_inside(target),
         _ => written_by(expr),

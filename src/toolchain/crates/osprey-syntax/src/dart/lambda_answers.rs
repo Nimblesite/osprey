@@ -2,7 +2,10 @@
 //! over, such as `(p) => p.name` in `people.map(…)`, and of the item of a
 //! collection `for`: the body's, once each name in it has the type of what it
 //! is given.
-use super::ast::{DartArg, DartExpr, DartFnBody, DartParam, DartStmt, DartSwitchArm, DartType};
+use super::ast::{
+    DartArg, DartExpr, DartFnBody, DartForParts, DartParam, DartStmt, DartSwitchArm, DartType,
+    DartVar,
+};
 use super::lower::{dart_type_string, Lowerer};
 use super::operand_order::operands_mut;
 use super::static_cells::{collect_pattern_names, mentions_in};
@@ -57,11 +60,58 @@ fn give_types(expr: &mut DartExpr, given: &Given) {
                 give_arm(arm, given);
             }
         }
+        DartExpr::CollectionFor {
+            variable,
+            iterable,
+            item,
+            ..
+        } => {
+            give_types(iterable, given);
+            give_types(item, &without(given, [variable.name.as_str()]));
+        }
+        DartExpr::CollectionForLoop { parts, item, .. } => {
+            let own: Vec<_> = loop_variables(parts).iter().map(|var| &var.name).collect();
+            let inner = without(given, own.into_iter().map(String::as_str));
+            for start in loop_starts_mut(&mut parts.init) {
+                give_types(start, given);
+            }
+            let after = parts.condition.as_deref_mut().into_iter();
+            for part in after.chain(&mut parts.updates).chain([item.as_mut()]) {
+                give_types(part, &inner);
+            }
+        }
         _ => {
             for part in typed_parts(expr) {
                 give_types(part, given);
             }
         }
+    }
+}
+
+/// `given` but for the names that code inside gives another meaning.
+fn without<'n>(given: &Given, own: impl IntoIterator<Item = &'n str>) -> Given {
+    let mut inner = given.clone();
+    for name in own {
+        let _hidden = inner.remove(name);
+    }
+    inner
+}
+
+/// The variables `for (var i = 0; …)` declares.
+fn loop_variables(parts: &DartForParts) -> &[DartVar] {
+    match parts.init.as_deref() {
+        Some(DartStmt::Vars(vars)) => vars,
+        _ => &[],
+    }
+}
+
+fn loop_starts_mut(init: &mut Option<Box<DartStmt>>) -> Vec<&mut DartExpr> {
+    match init.as_deref_mut() {
+        Some(DartStmt::Vars(vars)) => vars
+            .iter_mut()
+            .filter_map(|var| var.init.as_mut())
+            .collect(),
+        _ => Vec::new(),
     }
 }
 
@@ -95,6 +145,20 @@ fn typed_parts(expr: &mut DartExpr) -> Vec<&mut DartExpr> {
             then_expr,
             else_expr,
         } => vec![cond, then_expr, else_expr],
+        DartExpr::List(items, ..) | DartExpr::MapElements(items, _) => items.iter_mut().collect(),
+        DartExpr::MapEntry { key, value } => vec![key, value],
+        DartExpr::Spread { value, .. } => vec![value],
+        DartExpr::CollectionIf {
+            condition,
+            then_item,
+            else_item,
+            ..
+        } => {
+            let items = [then_item.as_mut()]
+                .into_iter()
+                .chain(else_item.as_deref_mut());
+            [condition.as_mut()].into_iter().chain(items).collect()
+        }
         _ => operands_mut(expr),
     }
 }
@@ -126,13 +190,53 @@ impl Lowerer<'_> {
         }
     }
 
-    /// The names of `for (variable in iterable)` with their types.
-    pub(super) fn each_given(&self, variable: &DartParam, iterable: &DartExpr) -> Given {
+    /// `given` with the name of `for (variable in iterable)`.
+    pub(super) fn each_given(
+        &self,
+        variable: &DartParam,
+        iterable: &DartExpr,
+        given: &Given,
+    ) -> Given {
         let ty = variable.ty.clone().or_else(|| {
-            let items = self.expression_type_hint(iterable)?;
+            let items = self.type_given(iterable, given)?;
             list_element_of(&items).cloned()
         });
-        Given::from([(variable.name.clone(), ty)])
+        let mut inner = given.clone();
+        let _hidden = inner.insert(variable.name.clone(), ty);
+        inner
+    }
+
+    /// `given` with what `for (var i = 0; …)` declares.
+    pub(super) fn loop_given(&self, parts: &DartForParts, given: &Given) -> Given {
+        let mut inner = given.clone();
+        for var in loop_variables(parts) {
+            let start = || self.type_given(var.init.as_ref()?, &inner);
+            let ty = var.ty.clone().or_else(start);
+            let _hidden = inner.insert(var.name.clone(), ty);
+        }
+        inner
+    }
+
+    /// The type of what `item` adds to a list, where each name of `given` has
+    /// its type there.
+    pub(super) fn item_type(&self, item: &DartExpr, given: &Given) -> Option<DartType> {
+        match item {
+            DartExpr::Spread { value, .. } => match self.type_given(value, given)? {
+                DartType::Named { args, .. } => args.into_iter().next(),
+                _ => None,
+            },
+            DartExpr::CollectionFor {
+                variable,
+                iterable,
+                item,
+                ..
+            } => self.item_type(item, &self.each_given(variable, iterable, given)),
+            DartExpr::CollectionForLoop { parts, item, .. } => {
+                self.item_type(item, &self.loop_given(parts, given))
+            }
+            DartExpr::CollectionIf { then_item, .. } => self.item_type(then_item, given),
+            _ => self.type_given(item, given),
+        }
     }
 
     /// The type of what `function` answers when it is given a `T` for each

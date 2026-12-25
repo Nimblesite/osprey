@@ -147,9 +147,7 @@ impl<'p> Scan<'p> {
                 callee, args, pos, ..
             } => self.call(expr, callee, args, *pos, at),
             _ => {
-                for child in direct_children(expr) {
-                    let _unused = self.value(child, at);
-                }
+                let _unused = self.operands(&direct_children(expr), at);
                 Objs::new()
             }
         }
@@ -191,8 +189,8 @@ impl<'p> Scan<'p> {
         (left, right): (&'p DartExpr, &'p DartExpr),
         at: &mut Point,
     ) -> Objs {
-        let mut objs = self.before(vec![right], |this| this.value(left, at));
         if matches!(op, "??" | "&&" | "||") {
+            let mut objs = self.before(vec![right], |this| this.value(left, at));
             let mut otherwise = at.clone();
             let other = self.value(right, &mut otherwise);
             self.join(at, otherwise);
@@ -202,11 +200,11 @@ impl<'p> Scan<'p> {
             objs.extend(other);
             return objs;
         }
-        let other = self.value(right, at);
+        let both = self.operands(&[left, right], at);
         match self.value_of(left) {
             Value::Object(_) => Objs::from([self.site_open(node, at)]),
             Value::Plain => Objs::new(),
-            _ if op == "+" => self.combined(node, &[objs, other], at),
+            _ if op == "+" => self.combined(node, &both, at),
             _ => Objs::new(),
         }
     }
@@ -239,47 +237,64 @@ impl<'p> Scan<'p> {
         let made = self.make(site, 0, false);
         match node {
             DartExpr::List(items, ..) | DartExpr::MapElements(items, _) => {
-                for item in items {
-                    self.element(made, item, at);
-                }
+                let items: Vec<_> = items.iter().collect();
+                self.elements(made, &items, at);
             }
             DartExpr::Map(entries, _) => {
-                for (key, value) in entries {
-                    let _key = self.value(key, at);
-                    self.element(made, value, at);
-                }
+                let entries = entries.iter().flat_map(|(key, value)| [key, value]);
+                let _keys = self.in_turn(&entries.collect::<Vec<_>>(), at, |this, it, ran, at| {
+                    if ran.len() % 2 == 0 {
+                        this.operand(it, at)
+                    } else {
+                        this.element(made, it, at)
+                    }
+                });
             }
             DartExpr::Record(values) => {
-                for (index, value) in (1..).zip(values) {
-                    self.record_value(made, &format!("${index}"), value, at);
-                }
+                let answers = self.operands(&values.iter().collect::<Vec<_>>(), at);
+                let names = (1..).map(|index: usize| format!("${index}"));
+                self.fields_of_record(made, names.zip(answers), at);
             }
             DartExpr::NamedRecord(values) => {
-                for (name, value) in values {
-                    self.record_value(made, name, value, at);
-                }
+                let (names, values): (Vec<_>, Vec<_>) = values
+                    .iter()
+                    .map(|(name, value)| (name.clone(), value))
+                    .unzip();
+                let answers = self.operands(&values, at);
+                self.fields_of_record(made, names.into_iter().zip(answers), at);
             }
             _ => {}
         }
         Objs::from([made])
     }
 
-    fn record_value(&mut self, made: Obj, name: &str, value: &'p DartExpr, at: &mut Point) {
-        let objs = self.value(value, at);
-        let field = Part::field(name);
-        at.heap.put(&mut self.things, made, field, &objs, true);
-        at.heap
-            .put(&mut self.things, made, Part::Item, &objs, false);
+    fn fields_of_record(
+        &mut self,
+        made: Obj,
+        fields: impl Iterator<Item = (String, Objs)>,
+        at: &mut Point,
+    ) {
+        for (name, objs) in fields {
+            let field = Part::field(&name);
+            at.heap.put(&mut self.things, made, field, &objs, true);
+            at.heap
+                .put(&mut self.things, made, Part::Item, &objs, false);
+        }
     }
 
-    /// Puts what the element `item` of a literal stands for in `made`.
-    fn element(&mut self, made: Obj, item: &'p DartExpr, at: &mut Point) {
+    /// Puts what each of `items` of a literal stands for in `made`.
+    fn elements(&mut self, made: Obj, items: &[&'p DartExpr], at: &mut Point) {
+        let _items = self.in_turn(items, at, |this, item, _, at| this.element(made, item, at));
+    }
+
+    /// Puts what the element `item` of a literal stands for in `made`, and
+    /// answers it.
+    fn element(&mut self, made: Obj, item: &'p DartExpr, at: &mut Point) -> Place {
         match item {
             DartExpr::Spread { value, .. } => {
                 let held = self.value(value, at);
                 let items = self.items(&held, at);
-                at.heap
-                    .put(&mut self.things, made, Part::Item, &items, false);
+                self.element_put(made, nowhere(items), at)
             }
             DartExpr::CollectionIf {
                 condition,
@@ -289,11 +304,12 @@ impl<'p> Scan<'p> {
             } => {
                 let _test = self.value(condition, at);
                 let mut otherwise = at.clone();
-                self.element(made, then_item, at);
+                let mut objs = self.element(made, then_item, at).objs;
                 if let Some(item) = else_item {
-                    self.element(made, item, &mut otherwise);
+                    objs.extend(self.element(made, item, &mut otherwise).objs);
                 }
                 self.join(at, otherwise);
+                nowhere(objs)
             }
             DartExpr::CollectionFor {
                 variable,
@@ -302,30 +318,45 @@ impl<'p> Scan<'p> {
                 ..
             } => {
                 let held = self.value(iterable, at);
+                self.frames.push(Frame::Rest(vec![item]));
                 self.frames
                     .push(Frame::Function(std::slice::from_ref(variable)));
                 let ways = self.around(vec![at.clone()], |this, mut at| {
-                    let bound = [(variable.name.clone(), this.items(&held, &at))];
-                    this.scoped(&bound, &mut at, |this, at| this.element(made, item, at));
+                    let items = this.items(&held, &at);
+                    let bound = [(variable.name.clone(), items.clone())];
+                    let _item = this.scoped(&bound, &mut at, |this, at| {
+                        this.after_turns(made, &items, at, |this, at| this.element(made, item, at))
+                    });
                     vec![at]
                 });
                 self.go_on(item, ways, at);
-                let _done = self.frames.pop();
+                let _variable = self.frames.pop();
+                let _item = self.frames.pop();
+                nowhere(self.items(&Objs::from([made]), at))
             }
             DartExpr::CollectionForLoop { parts, item, .. } => {
                 let init = parts.init.as_deref().map(std::slice::from_ref);
                 self.collected_loop(made, init.unwrap_or(&[]), parts, item, at);
+                nowhere(self.items(&Objs::from([made]), at))
             }
             DartExpr::MapEntry { key, value } => {
-                let _key = self.value(key, at);
-                self.element(made, value, at);
+                let key = self.before(vec![value], |this| this.value(key, at));
+                let place = self.after((item, &nowhere(key)), &[value], at, |this, at| {
+                    this.element(made, value, at)
+                });
+                nowhere(place.objs)
             }
             _ => {
-                let objs = self.value(item, at);
-                at.heap
-                    .put(&mut self.things, made, Part::Item, &objs, false);
+                let place = self.operand(item, at);
+                self.element_put(made, place, at)
             }
         }
+    }
+
+    fn element_put(&mut self, made: Obj, place: Place, at: &mut Point) -> Place {
+        at.heap
+            .put(&mut self.things, made, Part::Item, &place.objs, false);
+        place
     }
 
     fn collected_loop(
@@ -337,16 +368,22 @@ impl<'p> Scan<'p> {
         at: &mut Point,
     ) {
         let hidden = self.starts(init, at);
+        let again = parts.updates.iter().chain(parts.condition.as_deref());
+        let again = again.chain([item]).collect();
+        self.frames.push(Frame::Rest(again));
         let ways = self.around(vec![at.clone()], |this, mut at| {
             if let Some(test) = &parts.condition {
                 let _test = this.value(test, &mut at);
             }
-            this.element(made, item, &mut at);
+            let _item = this.after_turns(made, &Objs::new(), &mut at, |this, at| {
+                this.element(made, item, at)
+            });
             for update in &parts.updates {
                 let _unused = this.value(update, &mut at);
             }
             vec![at]
         });
+        let _done = self.frames.pop();
         self.go_on(item, ways, at);
         restore(&hidden, at);
     }
@@ -364,7 +401,9 @@ impl<'p> Scan<'p> {
             DartExpr::Index { target, index, .. } => {
                 let kind = self.value_of(target);
                 let place = self.before(vec![index], |this| this.place(target, at));
-                let key = self.value(index, at);
+                let key = self.after((target, &place), &[index], at, |this, at| {
+                    this.value(index, at)
+                });
                 if let Value::Object(class) = &kind {
                     let run = self.project.members(Some(class), "[]");
                     let given = super::alias_summaries::Given::to(place.objs, vec![key]);
