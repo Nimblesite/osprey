@@ -39,6 +39,7 @@ module Inputs
         shared : Group
         groups : List<Group>
         calls : Map<string, List<int>>
+        structs : Map<string, int>
         known : Map<string, List<Value>>
 
     type Part =
@@ -52,7 +53,7 @@ module Inputs
     export of (f, lang, bound, units : List<Units::Unit>) =
         order = Binders::of (f, lang, bound, units)
         outer = outermost units
-        blank = Context(file = f, lang = lang, shared = groupOf (0, f.count, bindersOutside (order, outer)), groups = groupsOf (order, outer), calls = callsOf (f, lang, units), known = Map ())
+        blank = Context(file = f, lang = lang, shared = groupOf (0, f.count, bindersOutside (order, outer)), groups = groupsOf (order, outer), calls = callsOf (f, lang, units), structs = Tables::structs (f, lang), known = Map ())
         // A helper's parameters get their values from calls further down, so
         // one pass finds these and a second one hands them on.
         ctx = learn (learn blank)
@@ -285,12 +286,12 @@ module Inputs
         match Source::isLiteral (f, first)
             true => literal (f, first)
             false => match open >= 0
-                true => listConcat (tableValues (f, ctx.lang, open), namesIn (ctx, from, to))
+                true => listConcat (tableValues (ctx, open), namesIn (ctx, from, to))
                 false => namesIn (ctx, from, to)
 
-    tableValues (f, lang, open) =
-        names = Tables::fieldNames (f, lang, open)
-        foldList (Tables::cells (f, open), [], \(acc, c) => listConcat (acc, cellValues (f, names, c)))
+    tableValues (ctx, open) =
+        names = Tables::fieldNames (ctx.file, ctx.lang, ctx.structs, open)
+        foldList (Tables::cells (ctx.file, open), [], \(acc, c) => listConcat (acc, cellValues (ctx.file, names, c)))
 
     cellValues (f, names, c : Tables::Cell) =
         field = match isEmpty c.field
@@ -417,7 +418,7 @@ module Inputs
 
     // The value in place `k` of the one row, or of each row, at `open`.
     positioned (ctx, open, k) = match ctx.lang
-        "swift" => pick (tableValues (ctx.file, ctx.lang, open), Part(column = k, field = ""))
+        "swift" => pick (tableValues (ctx, open), Part(column = k, field = ""))
         _ => itemValue (ctx.file, listGet (Tables::items (ctx.file, open), k) ?: Tables::Item(from = 0, to = 0))
 
     rowValue (row, k, several) =

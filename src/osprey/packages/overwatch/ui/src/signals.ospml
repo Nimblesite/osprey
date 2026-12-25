@@ -1,27 +1,25 @@
-// Centralized reactive signal store for Overwatch Osprey Native UI
-// ([UI-SIGNALS], [UI-REGIONS], [STAGE-SIGNALS-STD]).
+// The state of the desktop view as signals, and the regions drawn from it
+// ([OVERWATCH-SIGNALS], [UI-SIGNALS], [UI-REGIONS]).
 //
-// EVERY piece of UI state lives here as an independent nominal `Signal<T>` slice.
-// No view or controller module may declare its own `perform Signal<...>.read ()` or
-// hold parallel state; Osprey's effect system derives exact minimal region
-// dependencies at compile time.
+// All state is here, and only this file reads a signal. So the compiler knows
+// which signals a region depends on, and only a change of those draws it again.
 
 namespace overwatch_ui
 
 import ui::Keyed
 
-(** Workspace identity & launch configuration signal. *)
+(** What is scanned, and with which program. *)
 type WorkspaceSignal =
     platform : string
     workspaceRoot : string
     overwatchBin : string
     reportFile : string
 
-(** Theme appearance signal (Carbon Foundry dark vs Archival Paper light). *)
+(** Dark or light. *)
 type ThemeSignal =
     darkMode : bool
 
-(** Live incremental scan lifecycle & in-flight capability ticket signal. *)
+(** Where the scan stands, and the tickets of what the host was asked for. *)
 type ScanSignal =
     stage : string
     scanCounter : int
@@ -29,25 +27,25 @@ type ScanSignal =
     snippetTicket : string
     watchTicket : string
 
-(** Transient status & error banner signal (isolated to the `notice` region). *)
+(** What the banner says. *)
 type NoticeSignal =
     statusMessage : string
     errorMessage : string
 
-(** Active severity filter tab signal (`all` | `suspect` | `review`). *)
+(** Which findings are listed: `all`, `suspect` or `review`. *)
 type FilterSignal =
     filter : string
 
-(** Active finding selection signal (isolated to `queue` and `detail`). *)
+(** Which finding is shown. *)
 type SelectionSignal =
     selectedId : string
 
-(** Shell geometry & modal sheet visibility signal. *)
+(** How wide the list is, and whether the settings are open. *)
 type LayoutSignal =
     asideWidth : int
-    modelDrawerOpen : bool
+    sheetOpen : bool
 
-(** Single centralized store composed strictly of orthogonal signal slices. *)
+(** All signals. *)
 type Store =
     workspace : WorkspaceSignal
     theme : ThemeSignal
@@ -60,10 +58,9 @@ type Store =
     report : ReportData
     snippets : SnippetState
 
-(** Centralized signal readers, derived computed queries, change detectors, and writers. *)
+(** Reads, writes and compares the signals, and draws the regions. *)
 module Signals
-    // --- Initial signal state ---
-
+    (** The state before the first scan. *)
     export initial () =
         Store(
         workspace = WorkspaceSignal(platform = "linux", workspaceRoot = "", overwatchBin = "", reportFile = ""),
@@ -72,13 +69,14 @@ module Signals
         notice = NoticeSignal(statusMessage = "", errorMessage = ""),
         filter = FilterSignal(filter = "all"),
         selection = SelectionSignal(selectedId = ""),
-        layout = LayoutSignal(asideWidth = 310, modelDrawerOpen = false),
+        layout = LayoutSignal(asideWidth = 310, sheetOpen = false),
         settings = Models::defaultSettings (),
         report = Models::emptyReport (),
         snippets = Models::emptySnippets ())
 
-    // --- Centralized signal readers (sole site of `perform Signal<T>.read ()`) ---
+    // --- Reading ---
 
+    (** The signals themselves, each read here and nowhere else. *)
     export workspace () = perform Signal<WorkspaceSignal>.read ()
     export theme () = perform Signal<ThemeSignal>.read ()
     export scan () = perform Signal<ScanSignal>.read ()
@@ -90,27 +88,24 @@ module Signals
     export report () = perform Signal<ReportData>.read ()
     export snippets () = perform Signal<SnippetState>.read ()
 
-    // --- Derived computed selectors (compiler tracks exact transitive signal reads) ---
+    // --- What follows from the signals ---
 
+    (** The findings that the filter lets through. *)
     export visibleFindings () =
         rep = report ()
         flt = filter ()
         Models::filteredFindings (rep.findings, flt.filter)
 
+    (** The finding that is shown. *)
     export activeFinding () =
         vis = visibleFindings ()
         sel = selection ()
         Models::selectedFinding (vis, sel.selectedId)
 
-    export suspectCount () =
-        rep = report ()
-        satAdd (Models::countBySeverity (rep.findings, "Suspect")) (Models::countBySeverity (rep.findings, "Overfitted"))
+    (** How many findings are more than worth a check. *)
+    export suspectCount () = listLength (Models::filteredFindings ((report ()).findings, "suspect"))
 
-    export reviewCount () =
-        rep = report ()
-        Models::countBySeverity (rep.findings, "NeedsReview")
-
-    // --- Atomic signal slice writers ---
+    // --- Writing ---
 
     export setWorkspace (store : Store, next : WorkspaceSignal) =
         store(workspace = next)
@@ -139,9 +134,9 @@ module Signals
     export setLayout (store : Store, next : LayoutSignal) =
         store(layout = next)
 
-    export setModelDrawer (store : Store, open : bool) =
+    export setSheet (store : Store, open : bool) =
         lay = store.layout
-        store(layout = lay(modelDrawerOpen = open))
+        store(layout = lay(sheetOpen = open))
 
     export setAsideWidth (store : Store, pts : int) =
         lay = store.layout
@@ -156,70 +151,27 @@ module Signals
     export setSnippets (store : Store, next : SnippetState) =
         store(snippets = next)
 
-    // --- Canonical slice encoders for `signalChanges` ---
+    // --- What changed ---
 
-    strArr xs = JsonArray (mapList (xs, \x => JsonString x))
+    // A value is compared as a whole, so no field can be left out.
+    whole value = JsonString "${value}"
 
-    workspaceJson (w : WorkspaceSignal) = strArr [w.platform, w.workspaceRoot, w.overwatchBin, w.reportFile]
-    themeJson (t : ThemeSignal) = JsonArray [JsonBool t.darkMode]
-    scanJson (sc : ScanSignal) = JsonArray [JsonString sc.stage, JsonInt sc.scanCounter, JsonString sc.scanTicket, JsonString sc.snippetTicket, JsonString sc.watchTicket]
-    noticeJson (n : NoticeSignal) = strArr [n.statusMessage, n.errorMessage]
-    filterJson (f : FilterSignal) = JsonString f.filter
-    selectionJson (sel : SelectionSignal) = JsonString sel.selectedId
-    layoutJson (lay : LayoutSignal) = JsonArray [JsonInt lay.asideWidth, JsonBool lay.modelDrawerOpen]
-    settingsJson (s : ModelSettings) = strArr [s.analysisMode, s.provider, s.model, s.embeddingUrl, s.apiKeyEnv, s.highThreshold, s.reviewThreshold, s.judgeMode]
-
-    findingJson (f : FindingItem) =
-        JsonArray [
-        JsonString f.id,
-        JsonString f.severity,
-        JsonString f.path,
-        JsonString f.symbol,
-        JsonInt f.startLine,
-        JsonInt (Models::scorePermille f.topScore),
-        JsonString f.detectedBy,
-        JsonString f.kernelStatus,
-        JsonString f.kernelWitness,
-        JsonString f.verdictKind
-        ]
-
-    reportJson (r : ReportData) =
-        JsonArray [
-        JsonString r.root,
-        JsonString r.analysisMode,
-        JsonString r.embeddingProvider,
-        JsonString r.embeddingModel,
-        JsonInt r.stats.filesScanned,
-        JsonInt r.stats.filesReparsed,
-        JsonInt r.stats.codeUnits,
-        JsonInt r.stats.testUnits,
-        JsonInt r.stats.added,
-        JsonInt r.stats.updated,
-        JsonInt r.stats.unchanged,
-        JsonInt r.stats.salsaRevision,
-        JsonArray (mapList (r.findings, findingJson))
-        ]
-
-    snippetsJson (sn : SnippetState) = strArr [sn.snippetFindingId, sn.codePath, sn.codeExcerpt, sn.testPath, sn.testExcerpt]
-
-    joinChanges (a, b) = listConcat a b
-
-    (** Exact set of changed signal identities between `before` and `current`. *)
+    (** The signals that differ between `before` and `current`. *)
     export changed (before : Store, current : Store) =
         foldList ([
-        signalChanges before.workspace current.workspace workspaceJson (signalDependencies workspace),
-        signalChanges before.theme current.theme themeJson (signalDependencies theme),
-        signalChanges before.scan current.scan scanJson (signalDependencies scan),
-        signalChanges before.notice current.notice noticeJson (signalDependencies notice),
-        signalChanges before.filter current.filter filterJson (signalDependencies filter),
-        signalChanges before.selection current.selection selectionJson (signalDependencies selection),
-        signalChanges before.layout current.layout layoutJson (signalDependencies layout),
-        signalChanges before.settings current.settings settingsJson (signalDependencies settings),
-        signalChanges before.report current.report reportJson (signalDependencies report),
-        signalChanges before.snippets current.snippets snippetsJson (signalDependencies snippets)
-        ], [], joinChanges)
+        signalChanges before.workspace current.workspace whole (signalDependencies workspace),
+        signalChanges before.theme current.theme whole (signalDependencies theme),
+        signalChanges before.scan current.scan whole (signalDependencies scan),
+        signalChanges before.notice current.notice whole (signalDependencies notice),
+        signalChanges before.filter current.filter whole (signalDependencies filter),
+        signalChanges before.selection current.selection whole (signalDependencies selection),
+        signalChanges before.layout current.layout whole (signalDependencies layout),
+        signalChanges before.settings current.settings whole (signalDependencies settings),
+        signalChanges before.report current.report whole (signalDependencies report),
+        signalChanges before.snippets current.snippets whole (signalDependencies snippets)
+        ], [], \(a, b) => listConcat a b)
 
-    (** Install all 10 static signal handlers once and refresh the 8 orthogonal keyed regions. *)
+    (** Draws again the regions that read a changed signal, and keeps the others. *)
     export renderRegions (before : Store, current : Store, frames) =
         handle static Signal<WorkspaceSignal>
             read => current.workspace

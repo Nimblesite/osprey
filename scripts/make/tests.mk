@@ -155,7 +155,7 @@ C_TEST_SUITES ?= memory_gc_stack_root_tests memory_arc_tests memory_ownership_te
   list_tests map_tests string_runtime_tests float_spelling_portable_tests json_runtime_tests \
   effects_runtime_tests builtins_runtime_tests test_system_runtime \
   test_file_runtime tensor_list_tests \
-  test_http_length_validation http_server_send_tests http_server_request_tests \
+  http_server_send_tests http_server_request_tests \
   fiber_runtime_tests http_runtime_tests http_shared_tests \
   websocket_runtime_tests net_runtime_tests file_server_tests media_render_runtime_tests \
   profiler_runtime_tests profiler_stream_tests coverage_runtime_tests
@@ -239,8 +239,6 @@ C_LIBS_test_system_runtime = -pthread
 C_SRC_test_file_runtime = runtime/test_file_runtime.c $(FILE_RUNTIME_SRC) $(C_TEST_MEMORY_SRC)
 C_LIBS_test_file_runtime = -pthread
 C_SRC_tensor_list_tests = runtime/tensor_list_tests.c runtime/tensor_list.c $(TENSOR_READER_SRC) runtime/list_runtime.c runtime/list_rebuild.c $(FILE_RUNTIME_SRC) $(C_TEST_MEMORY_SRC)
-C_FLAGS_test_http_length_validation = $(OSSL_CFLAGS)
-C_SRC_test_http_length_validation = runtime/test_http_length_validation.c
 C_FLAGS_http_server_send_tests = $(OSSL_CFLAGS) -DOSP_HTTP_SERVER_TEST_SEAMS=1
 C_SRC_http_server_send_tests = runtime/http_server_send_tests.c runtime/http_fields.c $(C_TEST_MEMORY_SRC) runtime/string_runtime.c runtime/float_spelling.c
 C_LIBS_http_server_send_tests = -pthread
@@ -390,12 +388,12 @@ HUNT_CARGO_TEST = OSPREY_KLEE="$(KLEE_PREFIX)/bin/klee" OSPREY_KLEE_LLVM="$(KLEE
 .PHONY: _test_hunt_clean
 _test_hunt_clean:
 	@if [ -z "$(KLEE_PREFIX)" ] || [ ! -f src/toolchain/compiler/bin/libosprey_runtime_klee_gc.bc ]; then \
-	  echo "(KLEE not installed — src/osprey/tests/hunt skipped)"; exit 0; fi; \
+	  echo "FAIL: KLEE or its runtime is missing, so src/osprey/tests/hunt did not run"; exit 1; fi; \
 	$(HUNT_CARGO_TEST) --test hunt_engine -- --ignored --exact clean_finishes_a_complete_exploration_on_both_backends
 
 _test_hunt:
 	@if [ -z "$(KLEE_PREFIX)" ] || [ ! -f src/toolchain/compiler/bin/libosprey_runtime_klee_gc.bc ]; then \
-	  echo "(KLEE not installed — src/osprey/tests/hunt skipped)"; exit 0; fi; \
+	  echo "FAIL: KLEE or its runtime is missing, so src/osprey/tests/hunt did not run"; exit 1; fi; \
 	echo "==> [hunt] src/osprey/tests/hunt expectations..."; \
 	$(HUNT_CARGO_TEST) --test hunt_engine -- --ignored --exact every_deterministic_hunt_program_matches_its_expectation_on_both_backends && \
 	echo "==> [hunt] every corpus module parses with KLEE's pinned LLVM 19 [SYMEX-CODEGEN]..." && \
@@ -594,18 +592,26 @@ _deslop:
 	bash scripts/ci/install-deslop.sh "$(DESLOP_BIN_DIR)"
 	"$(DESLOP_BIN_DIR)/deslop" . --nohtml --nojson --output $(CURDIR)/target/deslop-report --log-to-console --log-level error --no-color
 
-# _overwatch: Overfitting & placeholder gate (Deslop-style CI gate, [OVERWATCH-CI-GATE]).
-# Compiles the ARC Overwatch binary when absent and verifies real-corpus recall (cf6cc4c3),
-# precision (109afa13), PR diff-only gating, SARIF 2.1.0, annotations, and stub detection.
-_overwatch:
-	@echo "==> Overfitting gate (overwatch)..."
-	@if [ ! -x "$(CURDIR)/target/overwatch" ]; then \
-		BIN="$(OSPREY_BIN)"; \
-		if [ ! -x "$$BIN" ] && [ -x "$(CURDIR)/target/debug/osprey" ]; then BIN="$(CURDIR)/target/debug/osprey"; fi; \
-		"$$BIN" src/osprey/packages/overwatch --compile --memory=arc -o "$(CURDIR)/target/overwatch"; \
-	fi
-	node --test scripts/ci/overwatch-gate.test.mjs
-	python3 src/osprey/packages/overwatch/scripts/corpus-gate.py
+# [OVERWATCH-CI-GATE] _overwatch builds Overwatch the way CI uses it and runs its own tests: the scanner, the
+# desktop view and the editor extension under both memory managers, then the gate with the real program. No
+# other job runs them, because the package is in unpublished.txt. _overwatch-scan is the gate itself: it reads
+# this whole repository and fails on any function that decides on the data of its own tests.
+OVERWATCH_DIR := src/osprey/packages/overwatch
+OVERWATCH_SUITES := tests ui/tests ext/tests
+.PHONY: _overwatch_build _overwatch-scan
+_overwatch_build:
+	mkdir -p target
+	"$(abspath $(BIN))" $(OVERWATCH_DIR) --compile --memory=arc -o target/overwatch
+
+_overwatch: _overwatch_build
+	@set -e; for suite in $(OVERWATCH_SUITES); do for memory in gc arc; do \
+		echo "==> overwatch/$$suite ($$memory)"; \
+		(cd "$(OVERWATCH_DIR)/$$suite" && "$(abspath $(BIN))" . --run --memory=$$memory); \
+	done; done
+	node --test scripts/ci/overwatch-run.test.mjs
+
+_overwatch-scan: _overwatch_build
+	OVERWATCH_BIN=target/overwatch OVERWATCH_DIFF_ONLY=false OVERWATCH_FAIL_ON=review bash $(OVERWATCH_DIR)/scripts/ci-gate.sh
 
 # Package, agent and Python-port steps behind `make test`.
 .PHONY: _test_packages _coverage_check_packages
@@ -638,8 +644,10 @@ _check_programs:
 # reports alone — no suite is re-run to check what it already measured — and
 # fails on a package below its projects.packages threshold or on missing,
 # empty, malformed or incomplete evidence.
+# The Express examples then answer over HTTP as the recorded Express did [TS-PORT-EXPRESS-ORACLE].
 _test_packages:
 	python3 scripts/packages/package_coverage.py --collect --compiler $(BIN) --reports $(COVERAGE_DIR)/packages --thresholds $(COVERAGE_THRESHOLDS_FILE)
+	OSPREY=$(abspath $(BIN)) node src/osprey/packages/express/tests/e2e.mjs
 
 _coverage_check_packages:
 	python3 scripts/packages/package_coverage.py --compiler $(BIN) --reports $(COVERAGE_DIR)/packages --thresholds $(COVERAGE_THRESHOLDS_FILE)

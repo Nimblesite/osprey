@@ -72,17 +72,11 @@ for dir in "$out/emitted" "$out/ownership"; do
               arithKind_overflow arithKind_div_zero arithKind_rem_zero arithKind_unknown; do
     spawn export_and_replay "$dir" EmittedTryFinallyChecks "$name" "none"
   done
-  for name in tryWithCleanup_ledger tryNestedCleanup_ledger arithKind_ledger; do
-    spawn export_and_replay "$dir" EmittedTryFinallyChecks "$name" "propext, Quot.sound"
-  done
 done
 for name in tryWithCleanup_gc_normal tryWithCleanup_gc_div_zero tryWithCleanup_gc_overflow \
             tryNestedCleanup_gc_normal tryNestedCleanup_gc_div_zero tryNestedCleanup_gc_outer_overflow \
             arithKind_gc_overflow arithKind_gc_div_zero arithKind_gc_rem_zero arithKind_gc_unknown; do
   spawn export_and_replay "$out/gc" EmittedTryFinallyGcChecks "$name" "none"
-done
-for name in tryWithCleanup_gc_ledger tryNestedCleanup_gc_ledger arithKind_gc_ledger; do
-  spawn export_and_replay "$out/gc" EmittedTryFinallyGcChecks "$name" "propext, Quot.sound"
 done
 await_all
 

@@ -1,0 +1,59 @@
+// The source shown beside a finding: some lines of the function and of the
+// test, numbered and moved to the left.
+
+namespace overwatch_ui
+
+import ui::Lists
+
+(** Cuts excerpts out of the files that the host read. *)
+module Excerpts
+    // How many lines are shown, how long they may be, and how many lines go
+    // before the text a function decides on when that is far from its start.
+    MOST_LINES = 15
+    MOST_COLUMNS = 68
+    LEAD = 3
+
+    (** The first file of a `ReadTexts` answer. *)
+    export firstText answer = match filesOf answer
+        [first, ..._] => textOf first
+        [] => Error(message = "the host read no file")
+
+    filesOf answer = Models::items (jsonDecode answer ?: JsonNull, "files")
+
+    textOf file = match Models::str (file, "error")
+        "" => Success(value = Models::str (file, "text"))
+        problem => Error(message = problem)
+
+    (** The excerpts for `f` from the host's answer about its file and the file
+        of its first test. *)
+    export beside (answer, f : FindingItem) =
+        files = filesOf answer
+        test = match listGet f.neighbors 0
+            Success n => shown (listGet files 1 ?: JsonNull, n.testStartLine, n.testEndLine)
+            Error _ => ""
+        SnippetState(snippetFindingId = f.id, codeExcerpt = shown (listGet files 0 ?: JsonNull, firstLine f, f.endLine), testExcerpt = test)
+
+    // A text far down in a long function would not be on the screen.
+    firstLine (f : FindingItem) =
+        isNear = satSub f.textLine f.startLine < satSub MOST_LINES LEAD
+        match isNear
+            true => f.startLine
+            false => satSub f.textLine LEAD
+
+    shown (file, from, to) = match textOf file
+        Error problem => "The source cannot be shown: ${problem}"
+        Success source => numbered (source, from, to)
+
+    (** The lines `from` to `to` of `source` with their numbers, or as many of
+        them as fit. *)
+    export numbered (source, from : int, to : int) =
+        count = overwatch::ScoreMath::clampWindowLines (satAdd (satSub to from) 1, MOST_LINES)
+        start = max (satSub from 1) 0
+        kept = Lists::slice (lines source, start, satAdd start count)
+        indent = foldList (filterList (kept, \ln => !isEmpty (trim ln)), MOST_COLUMNS, \(least, ln) => min least (leading ln))
+        join (mapList (range (0, listLength kept) |> toList, \i => numberedLine (satAdd (satAdd start i) 1, drop (listGet kept i ?: "", indent))), "\n")
+
+    leading ln = satSub (length ln) (length (trimStart ln))
+
+    numberedLine (number : int, text) =
+        "${padStart (toString number, 3, " ") ?: toString number} │ ${Words::clipped (text, MOST_COLUMNS)}"

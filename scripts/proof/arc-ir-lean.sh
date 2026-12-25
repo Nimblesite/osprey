@@ -3,8 +3,8 @@
 # runs. `memory_arc.c` is compiled as it ships with inlining off so `osp_retain`,
 # `tracked_drop` and `arc_drop_hdr` stay functions of their own; LLVM's importer
 # turns them into MLIR, @osprey/xdsl (`ir_lean --allow-declared`) translates
-# them into `EmittedArc`, and `EmittedArcRuntime.lean` proves them to be exact
-# lock-balanced refinements of `ArcLifetime.step` and `ArcLifetime.reclaims`.
+# them into `EmittedArc`, and `EmittedArcRuntime.lean` proves they are
+# lock-balanced and take the steps of `ArcLifetime` at the counts it lists.
 # Every theorem is replayed in Osprey's proof kernel under each backend (gc,
 # arc, wasm32), and each broken mutant of the compiled IR must lose its theorem.
 #   arc-ir-lean.sh <osprey> [cc]

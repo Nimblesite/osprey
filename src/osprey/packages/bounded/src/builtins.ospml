@@ -5,7 +5,7 @@ namespace bounded
     `min_sound`, `max_sound`, `min_unknown_sound`, `max_unknown_sound`,
     `clamp_unknown_sound`, `length_sound`, `intDiv_sound`, `bitAnd_one_sound`,
     `bitAnd_both_sound`, `shiftRight_tight_sound`, `shiftRight_nonneg_sound`,
-    `rem_nonneg_sound`, `join_sound`, `meet_sound`). *)
+    `rem_nonneg_sound`, `join_sound`, `intersect_sound`). *)
 module Builtins
     (** Maximum signed 64-bit integer (`2^63 - 1`). *)
     int64Max = 9223372036854775807

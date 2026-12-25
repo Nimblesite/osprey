@@ -1,10 +1,8 @@
-// Overwatch Osprey Native UI: flat architectural placeholder inspector with
-// Carbon Foundry / Archival Paper branding, real multi-language syntax highlighting,
-// unified check selector, and plain-English explanations for humans.
+// The desktop view: a list of reported functions on the left, and the chosen
+// one on the right with its reason, its source and its tests ([OVERWATCH-UI]).
 //
-// ALL state reads go exclusively through centralized `Signals::*` readers & derived
-// computed selectors (`signals.ospml`) so each keyed region tracks its minimal
-// compiler-derived signal dependency set ([UI-SIGNALS], [UI-REGIONS]).
+// State is read through `Signals` only, so each region depends on no more than
+// it shows ([UI-SIGNALS], [UI-REGIONS]).
 
 namespace overwatch_ui
 
@@ -17,7 +15,7 @@ import ui::Frames
     plain
 
 module Views
-    (** Root shell: reads ONLY `ThemeSignal` and `LayoutSignal`. *)
+    (** The frame around all other regions. *)
     export root () =
         t = Signals::theme ()
         lay = Signals::layout ()
@@ -29,358 +27,322 @@ module Views
         Ui::slot "notice",
         Ui::framed (plain(frameName = "overwatch-main", frameGrow = true), Ui::slot "body")
         ]))
-        match lay.modelDrawerOpen
-            true => Ui::layer [base, Ui::dialog ("Scan Engine & Model Settings", Ui::slot "modal", CloseModelDrawer)]
+        match lay.sheetOpen
+            true => Ui::layer [base, Ui::dialog ("Settings", Ui::slot "modal", CloseSettingsSheet)]
             false => base
 
-    (** Main body region: reads `WorkspaceSignal`, `ScanSignal`, `LayoutSignal`, `ReportData`. *)
+    (** The list and the details, or what there is to say without findings. *)
     export body () =
         w = Signals::workspace ()
         sc = Signals::scan ()
         lay = Signals::layout ()
         rep = Signals::report ()
-        match sc.stage == "scanning" && listLength rep.findings == 0
-            true => Ui::framed (inset (48, 32, 48, 32), ui::Progress(label = "Checking codebase for leftover placeholders…", detail = w.workspaceRoot))
-            false => match listLength rep.findings == 0 && sc.stage == "ready"
-                true => cleanState (w, rep)
-                false => Ui::boundedAside (Ui::slot "detail", ui::Leading, Ui::slot "queue", lay.asideWidth, 250, 420, 460, ResizeAside)
+        match rep.findings
+            [] => match sc.stage
+                "ready" => nothingFound rep
+                "failed" => Ui::empty ("warning", "The scan failed", "The message above says why.")
+                _ => Ui::framed (inset (48, 32, 48, 32), ui::Progress(label = "Reading the functions and tests…", detail = w.workspaceRoot))
+            _ => Ui::boundedAside (Ui::slot "detail", ui::Leading, Ui::slot "queue", lay.asideWidth, 250, 420, 460, ResizeAside)
 
-    // --- 1. Top Command Bar (50px flat toolbar) ---
+    // --- The bar at the top ---
 
+    (** The folder, the settings, the filter and the state of the scan. *)
     export header () =
         w = Signals::workspace ()
         t = Signals::theme ()
         sc = Signals::scan ()
-        flt = Signals::filter ()
-        s = Signals::settings ()
         rep = Signals::report ()
-        total = listLength rep.findings
-        suspects = Signals::suspectCount ()
-        reviews = Signals::reviewCount ()
         barStyle = bar 50
         styled = barStyle(frameName = "ow-header", frameFill = "surface", frameLeft = 18, frameRight = 18, frameGap = 8, frameAlign = "center", frameControlHeight = 28, frameControlPadding = 9, frameTextSize = 12)
-        modeControls = [
-        modeTab ("All Checks", "both", s.analysisMode),
-        modeTab ("Judge Only", "kernel", s.analysisMode),
-        modeTab ("Similarity Only", "embeddings", s.analysisMode)
-        ]
-        filters = match total == 0
-            true => []
-            false => [
-            filterTab ("All (${total})", "all", flt.filter),
-            filterTab ("Likely (${suspects})", "suspect", flt.filter),
-            filterTab ("Check (${reviews})", "review", flt.filter)
-            ]
-        leftGroup = [
-        brandMark (),
-        repoBtn w,
-        modelBtn s
-        ]
-        liveIndicator = match sc.stage == "scanning"
-            true => Ui::styled ("● Syncing delta…", ui::Caption, ui::Accent)
-            false => Ui::styled ("● Live · Watching", ui::Caption, ui::Good)
-        rightGroup = [
-        Ui::framed (plain(frameName = "ow-live-badge", frameHug = true, frameLeft = 6, frameRight = 4, frameAlign = "center"), liveIndicator),
-        Ui::button (Pick::either (t.darkMode, "Light", "Dark"), "sparkle", ToggleTheme)
-        ]
-        Ui::framed (styled, Ui::row (listConcat leftGroup (listConcat modeControls (listConcat [ui::Spacer] (listConcat filters rightGroup)))))
+        left = [brand (), folder w, Ui::button ("Judge: ${rep.judgeMode}", "settings", OpenSettingsSheet)]
+        right = [scanState (w, sc), Ui::button (Pick::either (t.darkMode, "Light", "Dark"), "sparkle", ToggleTheme)]
+        Ui::framed (styled, Ui::row (listConcat left (listConcat [ui::Spacer] (listConcat (filters rep) right))))
 
-    brandMark () =
+    brand () =
         Ui::framed (plain(frameName = "ow-brand", frameHug = true, frameAlign = "center", frameRight = 4), Ui::styled ("OVERWATCH", ui::Eyebrow, ui::Accent))
 
-    repoBtn (w : WorkspaceSignal) =
+    folder (w : WorkspaceSignal) =
         label = Models::workspaceLabel w.workspaceRoot
         match w.platform == "vscode"
             true => Ui::styled (label, ui::Caption, ui::Secondary)
             false => Ui::button (label, "folder", ChooseWorkspace)
 
-    modelBtn (s : ModelSettings) =
-        Ui::button (Models::truncateText (s.model, 22), "settings", OpenModelDrawer)
+    // VS Code watches the files. A desktop host does not, so it needs a button.
+    scanState (w : WorkspaceSignal, sc : ScanSignal) =
+        node = match sc.stage == "scanning"
+            true => Ui::styled ("Scanning…", ui::Caption, ui::Accent)
+            false => match w.platform == "vscode"
+                true => Ui::styled ("Scans when a file is saved", ui::Caption, ui::Secondary)
+                false => Ui::button ("Scan again", "refresh", Rescan)
+        Ui::framed (plain(frameName = "ow-live-badge", frameHug = true, frameLeft = 6, frameRight = 4, frameAlign = "center"), node)
 
-    modeTab (label, key, active) =
-        role = Pick::either (key == active, ui::Filled, ui::Plain)
-        Ui::action (label, "", role, true, SetAnalysisMode(modeKey = key))
+    filters (rep : ReportData) =
+        active = (Signals::filter ()).filter
+        total = listLength rep.findings
+        suspects = Signals::suspectCount ()
+        match total == 0
+            true => []
+            false => [
+            filterTab ("All (${total})", "all", active),
+            filterTab ("Likely (${suspects})", "suspect", active),
+            filterTab ("To check (${satSub total suspects})", "review", active)
+            ]
 
     filterTab (label, key, active) =
-        role = Pick::either (key == active, ui::Filled, ui::Plain)
-        Ui::action (label, "", role, true, SetFilter(filterKey = key))
+        Ui::action (label, "", Pick::either (key == active, ui::Filled, ui::Plain), true, SetFilter(filterKey = key))
 
-    // --- 2. Hairline Status Strip (reads ONLY `ScanSignal` and `ReportData`) ---
+    // --- The line below it ---
 
+    (** What the scan covered, and what it could not. *)
     export telemetry () =
         sc = Signals::scan ()
         rep = Signals::report ()
         st = rep.stats
-        n = listLength rep.findings
-        statusNode = match sc.stage == "scanning"
-            true => Ui::styled ("Syncing changes…", ui::Caption, ui::Accent)
-            false => match n == 0
-                true => Ui::styled ("No placeholders found", ui::Caption, ui::Good)
-                false =>
-                    noun = Pick::either (n == 1, "possible placeholder", "possible placeholders")
-                    Ui::styled ("${n} ${noun}", ui::Caption, ui::Danger)
-        fileWord = Pick::either (st.filesReparsed == 1, "file", "files")
-        deltaNote = match st.filesReparsed == 0 && st.unchanged > 0
-            true => "0 files re-parsed · ${st.unchanged} cached"
-            false => match st.filesReparsed > 0 && st.unchanged > 0
-                true => "${st.filesReparsed} ${fileWord} re-parsed · ${st.unchanged} untouched"
-                false => "${st.filesScanned} files indexed"
         stripStyle = bar 32
         styled = stripStyle(frameName = "ow-telemetry", frameFill = "inset", frameLeft = 18, frameRight = 18, frameGap = 14, frameAlign = "center", frameTextSize = 11)
-        Ui::framed (styled, Ui::row [
-        statusNode,
-        Ui::styled ("${st.codeUnits} functions checked against ${st.testUnits} tests", ui::Caption, ui::Primary),
-        Ui::styled (deltaNote, ui::Caption, ui::Secondary),
-        ui::Spacer,
-        Ui::styled ("Compared against tests only", ui::Caption, ui::Good)
-        ])
+        Ui::framed (styled, Ui::row (listConcat [
+        outcome (sc, rep),
+        Ui::styled ("${Words::counted (st.codeUnits, "function", "functions")} and ${Words::counted (st.testUnits, "test", "tests")} in ${Words::counted (st.filesScanned, "file", "files")}, ${st.filesReparsed} read anew", ui::Caption, ui::Secondary),
+        ui::Spacer
+        ] (gaps rep)))
 
-    // --- 3. Isolated Notice Banner (reads ONLY `NoticeSignal`) ---
+    outcome (sc : ScanSignal, rep : ReportData) = match sc.stage
+        "scanning" => Ui::styled ("Scanning…", ui::Caption, ui::Accent)
+        "failed" => Ui::styled ("The scan failed", ui::Caption, ui::Danger)
+        "ready" => match rep.findings
+            [] => Ui::styled ("Nothing to report", ui::Caption, ui::Good)
+            found => Ui::styled (Words::counted (listLength found, "function to look at", "functions to look at"), ui::Caption, ui::Danger)
+        _ => Ui::styled ("Not scanned yet", ui::Caption, ui::Secondary)
 
+    // What a reader of the report must know that it leaves out.
+    gaps (rep : ReportData) =
+        parts = [
+        gap (rep.stats.suppressed > 0, "${rep.stats.suppressed} told to leave alone", ui::Secondary),
+        gap (!isEmpty rep.skipped, "${Words::counted (listLength rep.skipped, "file", "files")} not readable", ui::Danger),
+        gap (rep.unasked > 0, "${Words::counted (rep.unasked, "question", "questions")} to the judge left out", ui::Danger),
+        gap (!isEmpty rep.judgeProblem, "The judge failed: ${Words::clipped (Words::oneLine rep.judgeProblem, 90)}", ui::Danger)
+        ]
+        Lists::flatten parts
+
+    gap (there, text, tone) = match there
+        true => [Ui::styled (text, ui::Caption, tone)]
+        false => []
+
+    // --- The banner ---
+
+    (** One message, until it is dismissed. *)
     export notice () =
         n = Signals::notice ()
-        match isEmpty n.errorMessage && isEmpty n.statusMessage
+        failed = !isEmpty n.errorMessage
+        message = Pick::either (failed, n.errorMessage, n.statusMessage)
+        match isEmpty message
             true => Ui::column []
-            false =>
-                isErr = !isEmpty n.errorMessage
-                msg = Pick::either (isErr, n.errorMessage, n.statusMessage)
-                tone = Pick::either (isErr, ui::Danger, ui::Good)
-                fill = Pick::either (isErr, "dangerSurface", "goodSurface")
-                Ui::framed (plain(frameName = "ow-notice", frameFill = fill, frameLine = "divider", frameLineEdge = "bottom", frameTop = 6, frameBottom = 6, frameLeft = 18, frameRight = 18, frameAlign = "center"), Ui::row [
-                Ui::styled (msg, ui::Caption, tone),
-                ui::Spacer,
-                Ui::button ("Dismiss", "dismiss", DismissNotice)
-                ])
+            false => Ui::framed (plain(frameName = "ow-notice", frameFill = Pick::either (failed, "dangerSurface", "goodSurface"), frameLine = "divider", frameLineEdge = "bottom", frameTop = 6, frameBottom = 6, frameLeft = 18, frameRight = 18, frameAlign = "center"), Ui::row [
+            Ui::styled (message, ui::Caption, Pick::either (failed, ui::Danger, ui::Good)),
+            ui::Spacer,
+            Ui::button ("Dismiss", "dismiss", DismissNotice)
+            ])
 
-    // --- 4. Left Pane: Flat Architectural Queue (reads ONLY `Filter`, `Selection`, `ReportData`) ---
+    // --- The list on the left ---
 
+    (** The reported functions that the filter lets through. *)
     export queue () =
         visible = Signals::visibleFindings ()
-        rows = mapList (visible, findingRow)
-        activeId = match Signals::activeFinding ()
+        chosen = match Signals::activeFinding ()
             Success f => f.id
             Error _ => ""
-        rowsBody = match listLength rows == 0
-            true => Ui::empty ("check", "Nothing in this filter", "Switch back to All to inspect flagged functions.")
-            false => Ui::rows (rows, activeId, SelectFinding)
-        paneStyle = plain(frameName = "ow-queue", frameFill = "surface", frameGrow = true, frameScrollY = true, frameFlatRows = true, frameLine = "divider", frameLineEdge = "right")
-        Ui::framed (paneStyle, Ui::column [
+        listed = match visible
+            [] => Ui::empty ("check", "Nothing with this filter", "Choose All to see every reported function.")
+            _ => Ui::rows (mapList (visible, findingRow), chosen, SelectFinding)
+        Ui::framed (plain(frameName = "ow-queue", frameFill = "surface", frameGrow = true, frameScrollY = true, frameFlatRows = true, frameLine = "divider", frameLineEdge = "right"), Ui::column [
         Ui::framed (plain(frameTop = 10, frameBottom = 8, frameLeft = 16, frameRight = 14, frameLine = "divider", frameLineEdge = "bottom", frameAlign = "center"), Ui::row [
-        Ui::styled ("FLAGGED", ui::Eyebrow, ui::Secondary),
+        Ui::styled ("REPORTED", ui::Eyebrow, ui::Secondary),
         ui::Spacer,
         Ui::caption ("${listLength visible} shown")
         ]),
-        rowsBody
+        listed
         ])
 
     findingRow (f : FindingItem) =
-        sevTone = severityTone f.severity
-        shortLoc = "${f.path}:${f.startLine}"
         cell = Ui::framed (plain(frameName = "ow-row", frameGrow = true, frameTop = 10, frameBottom = 10, frameLeft = 14, frameRight = 14, frameGap = 3, frameLine = "divider", frameLineEdge = "bottom"), Ui::column [
         Ui::row [
-        Ui::styled (Models::truncateText (f.symbol, 24), ui::Headline, ui::Primary),
+        Ui::styled (Words::clipped (f.symbol, 24), ui::Headline, ui::Primary),
         ui::Spacer,
-        Ui::styled (Models::formatPercent f.topScore, ui::Mono, sevTone)
+        Ui::styled (Words::severity f.severity, ui::Caption, severityTone f.severity)
         ],
-        Ui::row [
-        Ui::styled (Models::truncateText (shortLoc, 26), ui::Caption, ui::Secondary),
-        ui::Spacer,
-        Ui::styled (Models::humanSeverity f.severity, ui::Caption, sevTone)
-        ],
-        Ui::styled (Models::humanDetectedBy f.detectedBy, ui::Caption, ui::Secondary)
+        Ui::styled (Words::clipped ("${f.path}:${f.startLine}", 44), ui::Caption, ui::Secondary),
+        Ui::styled (Words::rule f.rule, ui::Caption, ui::Secondary)
         ])
         Ui::entry (f.id, "", "", cell)
 
-    // --- 5. Right Pane: Flat Architectural Inspector (reads `Filter`, `Selection`, `ReportData`, `SnippetState`) ---
+    // --- The details on the right ---
 
+    (** Why one function is reported, with its source and its tests. *)
     export detail () =
         rep = Signals::report ()
         snips = Signals::snippets ()
-        detailStyle = plain(frameName = "ow-detail", frameFill = "canvas", frameGrow = true, frameScrollY = true)
+        w = Signals::workspace ()
+        style = plain(frameName = "ow-detail", frameFill = "canvas", frameGrow = true, frameScrollY = true)
         match Signals::activeFinding ()
-            Error _ => Ui::framed (detailStyle, Ui::empty ("shield", "Select a flagged function", "Pick any item on the left to inspect its code next to the matching test."))
-            Success f => Ui::framed (detailStyle, Ui::column [
-            detailHeader f,
-            diagnosisBand (f, rep.analysisMode),
-            codeComparisonBand (f, snips),
-            matchingTestsBand f
+            Error _ => Ui::framed (style, Ui::empty ("shield", "Choose a function", "It is shown here beside the test that reveals it."))
+            Success f => Ui::framed (style, Ui::column [
+            detailHead (f, w),
+            reasonBand (f, rep.judgeMode),
+            sourceBand (f, snips),
+            testsBand f
             ])
 
-    detailHeader (f : FindingItem) =
-        sevTone = severityTone f.severity
+    detailHead (f : FindingItem, w : WorkspaceSignal) =
+        handOver = Pick::either (w.platform == "vscode", "Copy for AI", "Save for AI")
         Ui::framed (plain(frameName = "ow-detail-head", frameFill = "surface", frameLine = "divider", frameLineEdge = "bottom", frameTop = 12, frameBottom = 12, frameLeft = 22, frameRight = 22, frameAlign = "center"), Ui::row [
         Ui::column [
         Ui::framed (plain(frameGap = 10, frameHug = true, frameAlign = "center"), Ui::row [
         Ui::styled (f.symbol, ui::Title, ui::Primary),
-        Ui::styled (Models::humanSeverity f.severity, ui::Eyebrow, sevTone),
+        Ui::styled (Words::severity f.severity, ui::Eyebrow, severityTone f.severity),
         Ui::styled (f.language, ui::Caption, ui::Secondary)
         ]),
         Ui::styled ("${f.path}:${f.startLine}-${f.endLine}", ui::Mono, ui::Secondary)
         ],
         ui::Spacer,
         Ui::framed (plain(frameGap = 8, frameHug = true, frameAlign = "center", frameControlHeight = 28, frameControlPadding = 10), Ui::row [
-        Ui::button ("Open Code", "document", OpenCodeLocation),
-        Ui::button ("Open Test", "external", OpenTestLocation),
-        Ui::action ("Copy for AI", "sparkle", ui::Prominent, true, CopyAiBrief)
+        Ui::button ("Open code", "document", OpenCodeLocation),
+        Ui::button ("Open test", "external", OpenTestLocation),
+        Ui::action (handOver, "sparkle", ui::Prominent, true, CopyAiBrief)
         ])
         ])
 
-    diagnosisBand (f : FindingItem, activeMode) =
-        isHigh = f.severity == "Suspect" || f.severity == "Overfitted"
-        railColor = Pick::either (isHigh, "danger", "caution")
-        bgFill = Pick::either (isHigh, "dangerSurface", "cautionSurface")
-        proofTone = match activeMode != "embeddings" && (f.verdictKind == "Overfitted" || f.verdictKind == "Legitimate")
-            true => ui::Good
-            false => ui::Secondary
-        simTone = match activeMode == "kernel"
-            true => ui::Secondary
-            false => ui::Accent
-        Ui::framed (plain(frameName = "ow-diagnosis", frameFill = bgFill, frameLine = "divider", frameLineEdge = "bottom"), Ui::framed (plain(frameName = "ow-diagnosis-rail", frameLine = railColor, frameLineEdge = "left", frameTop = 12, frameBottom = 12, frameLeft = 20, frameRight = 22, frameGap = 10), Ui::column [
-        Ui::styled (Models::humanDiagnosis f, ui::Body, ui::Primary),
+    reasonBand (f : FindingItem, judgeMode) =
+        suspect = Models::isSuspect f
+        Ui::framed (plain(frameName = "ow-diagnosis", frameFill = Pick::either (suspect, "dangerSurface", "cautionSurface"), frameLine = "divider", frameLineEdge = "bottom"), Ui::framed (plain(frameName = "ow-diagnosis-rail", frameLine = Pick::either (suspect, "danger", "caution"), frameLineEdge = "left", frameTop = 12, frameBottom = 12, frameLeft = 20, frameRight = 22, frameGap = 10), Ui::column [
+        Ui::styled (f.hypothesis, ui::Body, ui::Primary),
         Ui::split [
-        checkColumn ("JUDGE REVIEW", Models::humanProofDetail (f, activeMode), proofTone),
-        checkColumn ("SIMILARITY", Models::humanSimilarityDetail (f, activeMode), simTone)
+        fact ("RULE", Words::rule f.rule),
+        fact ("JUDGE", Words::judgement (f, judgeMode))
         ]
         ]))
 
-    checkColumn (eyebrow, summaryText, tone) =
+    fact (eyebrow, words) =
         Ui::framed (plain(frameName = "ow-check-col", frameGap = 2, frameRight = 14), Ui::column [
-        Ui::styled (eyebrow, ui::Eyebrow, tone),
-        Ui::styled (summaryText, ui::Caption, ui::Primary)
+        Ui::styled (eyebrow, ui::Eyebrow, ui::Secondary),
+        Ui::styled (words, ui::Caption, ui::Primary)
         ])
 
-    codeComparisonBand (f : FindingItem, snips : SnippetState) =
-        best = listGet f.neighbors 0
-        testSym = match best
-            Success n => Models::truncateText (n.testSymbol, 42)
-            Error _ => "(none)"
-        testLoc = match best
-            Success n => "${n.testPath}:${n.testStartLine}-${n.testEndLine}"
-            Error _ => ""
+    sourceBand (f : FindingItem, snips : SnippetState) =
         ready = snips.snippetFindingId == f.id
-        codeText = Pick::either (ready && !isEmpty snips.codeExcerpt, snips.codeExcerpt, "Loading ${f.path}:${f.startLine}…")
-        testText = Pick::either (ready && !isEmpty snips.testExcerpt, snips.testExcerpt, "Loading ${testLoc}…")
-        Ui::framed (plain(frameName = "ow-code-split", frameFill = "inset", frameLine = "divider", frameLineEdge = "bottom"), Ui::split [
-        codeColumn ("PRODUCTION CODE", Models::truncateText (f.symbol, 40), "${f.path}:${f.startLine}-${f.endLine}", codeText, f.language, true),
-        codeColumn ("MATCHING TEST", testSym, testLoc, testText, f.language, false)
-        ])
+        shown = \text => Pick::either (ready, text, "Reading…")
+        test = match listGet f.neighbors 0
+            Success n => [sourceColumn ("TEST", n.testSymbol, "${n.testPath}:${n.testStartLine}-${n.testEndLine}", shown snips.testExcerpt, f.language, "")]
+            Error _ => []
+        Ui::framed (plain(frameName = "ow-code-split", frameFill = "inset", frameLine = "divider", frameLineEdge = "bottom"), Ui::split (listPrepend test (sourceColumn ("FUNCTION", f.symbol, "${f.path}:${f.startLine}-${f.endLine}", shown snips.codeExcerpt, f.language, "divider"))))
 
-    codeColumn (eyebrow, symName, loc, snippet, lang, hasRightDivider) =
-        colStyle = match hasRightDivider
-            true => plain(frameName = "ow-code-col", frameFill = "inset", frameLine = "divider", frameLineEdge = "right")
-            false => plain(frameName = "ow-code-col", frameFill = "inset")
-        codeNodes = Syntax::highlightLines (snippet, lang)
-        Ui::framed (colStyle, Ui::column [
+    sourceColumn (eyebrow, name, place, excerpt, language, line) =
+        Ui::framed (plain(frameName = "ow-code-col", frameFill = "inset", frameLine = line, frameLineEdge = "right"), Ui::column [
         Ui::framed (plain(frameName = "ow-code-head", frameFill = "surface", frameLine = "divider", frameLineEdge = "bottom", frameTop = 7, frameBottom = 7, frameLeft = 16, frameRight = 16, frameGap = 2), Ui::column [
         Ui::row [
         Ui::styled (eyebrow, ui::Eyebrow, ui::Secondary),
         ui::Spacer,
-        Ui::styled (loc, ui::Caption, ui::Secondary)
+        Ui::styled (place, ui::Caption, ui::Secondary)
         ],
-        Ui::styled (symName, ui::Mono, ui::Primary)
+        Ui::styled (Words::clipped (name, 42), ui::Mono, ui::Primary)
         ]),
-        Ui::framed (plain(frameName = "ow-code-body", frameTop = 10, frameBottom = 12, frameLeft = 14, frameRight = 14, frameGap = 1, frameFont = "mono", frameTextSize = 11, frameLineHeight = 17.0), Ui::column codeNodes)
+        Ui::framed (plain(frameName = "ow-code-body", frameTop = 10, frameBottom = 12, frameLeft = 14, frameRight = 14, frameGap = 1, frameFont = "mono", frameTextSize = 11, frameLineHeight = 17.0), Ui::column (Syntax::highlightLines (excerpt, language)))
         ])
 
-    matchingTestsBand (f : FindingItem) =
-        capped = Lists::slice (f.neighbors, 0, 4)
-        items = mapList (capped, matchingTestRow)
-        Ui::framed (plain(frameName = "ow-tests-table", frameTop = 12, frameBottom = 16, frameLeft = 22, frameRight = 22, frameGap = 6), Ui::column (listPrepend items (Ui::row [
-        Ui::styled ("MATCHING TESTS", ui::Eyebrow, ui::Secondary),
-        ui::Spacer,
-        Ui::caption ("Compared against tests only")
-        ])))
+    testsBand (f : FindingItem) =
+        Ui::framed (plain(frameName = "ow-tests-table", frameTop = 12, frameBottom = 16, frameLeft = 22, frameRight = 22, frameGap = 6), Ui::column (listPrepend (mapList (Lists::slice (f.neighbors, 0, 6), testRow)) (Ui::styled ("TESTS BESIDE IT", ui::Eyebrow, ui::Secondary))))
 
-    matchingTestRow (n : NeighborItem) =
-        Ui::framed (plain(frameTop = 5, frameBottom = 5, frameLine = "divider", frameLineEdge = "bottom", frameAlign = "center"), Ui::row [
-        Ui::styled (Models::truncateText (n.testSymbol, 46), ui::Mono, ui::Primary),
-        Ui::styled ("  ${n.testPath}:${n.testStartLine}", ui::Caption, ui::Secondary),
+    testRow (n : NeighborItem) =
+        why = match n.shares
+            [] => n.alike
+            texts => "passes in ${Words::listed (Lists::slice (texts, 0, 3))}"
+        Ui::framed (plain(frameTop = 5, frameBottom = 5, frameLine = "divider", frameLineEdge = "bottom", frameGap = 2), Ui::column [
+        Ui::row [
+        Ui::styled (Words::clipped (n.testSymbol, 60), ui::Mono, ui::Primary),
         ui::Spacer,
-        Ui::styled ("${Models::formatPercent n.score} match", ui::Mono, ui::Secondary)
+        Ui::styled ("${n.testPath}:${n.testStartLine}", ui::Caption, ui::Secondary)
+        ],
+        Ui::styled (why, ui::Caption, ui::Secondary)
         ])
 
-    // --- 6. Clean State (flat architectural band) ---
+    // --- Without findings ---
 
-    cleanState (w : WorkspaceSignal, rep : ReportData) =
+    // It says what was checked, and what a clean report does not cover.
+    nothingFound (rep : ReportData) =
         st = rep.stats
         Ui::framed (inset (44, 56, 44, 56), Ui::column [
         Ui::framed (plain(frameName = "ow-clean-wrap", frameGap = 18), Ui::column [
-        Ui::framed (plain(frameGap = 10, frameHug = true, frameAlign = "center"), Ui::row [
-        Ui::styled ("CLEAN", ui::Eyebrow, ui::Good),
-        Ui::styled ("· ${Models::humanModeLabel rep.analysisMode} · ${rep.embeddingModel}", ui::Caption, ui::Secondary)
-        ]),
-        Ui::styled ("No placeholders left over", ui::Large, ui::Primary),
-        Ui::styled ("Checked ${st.codeUnits} functions against ${st.testUnits} tests across ${st.filesScanned} files. Watching live — editing any file reloads only its AST.", ui::Body, ui::Secondary),
-        Ui::framed (plain(frameName = "ow-clean-stats", frameLine = "divider", frameLineEdge = "top", frameTop = 18, frameBottom = 18), Ui::framed (plain(frameLine = "divider", frameLineEdge = "bottom", frameBottom = 18), Ui::split [
-        statItem ("FUNCTIONS CHECKED", "${st.codeUnits}", ui::Primary),
-        statItem ("TESTS COMPARED", "${st.testUnits}", ui::Primary),
-        statItem ("FILES", "${st.filesScanned}", ui::Primary),
-        statItem ("FLAGGED", "0", ui::Good)
-        ])),
-        Ui::framed (plain(frameGap = 10, frameHug = true), Ui::row [
-        Ui::button ("Model Settings", "settings", OpenModelDrawer),
-        Pick::either (w.platform == "vscode", Ui::column [], Ui::button ("Open Another Folder…", "folder", ChooseWorkspace))
+        Ui::styled ("Nothing to report", ui::Large, ui::Primary),
+        Ui::styled (covered rep.judgeMode, ui::Body, ui::Secondary),
+        Ui::framed (plain(frameName = "ow-clean-stats", frameLine = "divider", frameLineEdge = "top", frameTop = 18, frameBottom = 18), Ui::split [
+        statItem ("FUNCTIONS", st.codeUnits),
+        statItem ("TESTS", st.testUnits),
+        statItem ("FILES", st.filesScanned)
         ])
         ])
         ])
 
-    statItem (eyebrow, valueText, tone) =
+    covered judgeMode = match judgeMode
+        "off" => "No function decides on odd texts that its own tests pass in. The judge is off, so overfitting on numbers, lengths or constant answers stays unseen."
+        "auto" => "No function decides on odd texts that its own tests pass in. The judge reads only what the rules report. Set it to always, and it also reads functions beside the tests most like them."
+        _ => "No function decides on odd texts that its own tests pass in, and the judge found none overfitted among those it read."
+
+    statItem (eyebrow, value : int) =
         Ui::framed (plain(frameGap = 3, frameRight = 24), Ui::column [
         Ui::styled (eyebrow, ui::Eyebrow, ui::Secondary),
-        Ui::styled (valueText, ui::Title, tone)
+        Ui::styled ("${value}", ui::Title, ui::Primary)
         ])
 
-    // --- 7. Settings Sheet Modal Region (reads ONLY `WorkspaceSignal` and `ModelSettings`) ---
+    // --- The settings ---
 
-    pickerLabel (w : WorkspaceSignal, label) = match w.platform == "vscode"
-        true => Ui::styled (label, ui::Eyebrow, ui::Secondary)
-        false => Ui::column []
+    providers () = [
+    Ui::choice ("", "As in .overwatch.toml"),
+    Ui::choice ("ollama", "Ollama, on this machine"),
+    Ui::choice ("openai-compat", "OpenAI or a compatible server"),
+    Ui::choice ("gemini", "Google Gemini")
+    ]
 
+    (** The settings that a scan is started with. *)
     export modal () =
         w = Signals::workspace ()
         s = Signals::settings ()
-        Ui::framed (plain(frameName = "ow-model-sheet", frameFill = "surface", frameLine = "outline", frameWidth = 500, frameTop = 18, frameRight = 22, frameBottom = 18, frameLeft = 22, frameGap = 10), Ui::column [
-        Ui::styled ("Choose any offline or cloud model for similarity search. Switching re-indexes incrementally.", ui::Caption, ui::Secondary),
-        Ui::framed (plain(frameGap = 6, frameHug = true), Ui::row [
-        presetBtn ("Local Hash", "local", "local-hash-v1", s),
-        presetBtn ("Ollama Nomic", "ollama", "nomic-embed-text", s),
-        presetBtn ("OpenAI Small", "openai-compat", "text-embedding-3-small", s),
-        presetBtn ("Gemini 004", "gemini", "text-embedding-004", s)
-        ]),
-        pickerLabel (w, "PROVIDER"),
-        Ui::picker ("Provider", [
-        Ui::choice ("local", "Local (offline, no API key)"),
-        Ui::choice ("ollama", "Ollama (local neural model)"),
-        Ui::choice ("openai-compat", "OpenAI-Compatible (OpenAI / Voyage / OpenRouter)"),
-        Ui::choice ("gemini", "Google Gemini")
-        ], s.provider, PickProvider),
-        Ui::field ("Model ID", s.model, "e.g. nomic-embed-text, text-embedding-3-large", SetModelInput),
-        Ui::field ("Endpoint URL (optional)", s.embeddingUrl, "e.g. http://127.0.0.1:11434", SetUrlInput),
-        Ui::field ("API Key Env Var (optional)", s.apiKeyEnv, "Default: OPENAI_API_KEY / GEMINI_API_KEY", SetKeyEnvInput),
-        Ui::row [
-        Ui::share (Ui::field ("Likely Threshold", s.highThreshold, "0.52", SetHighInput)),
-        Ui::share (Ui::field ("Check Threshold", s.reviewThreshold, "0.42", SetReviewInput))
-        ],
-        pickerLabel (w, "AI SECOND OPINION"),
-        Ui::picker ("AI Second Opinion", [
-        Ui::choice ("off", "Off (Similarity only)"),
-        Ui::choice ("auto", "Auto (ask AI on borderline matches)"),
-        Ui::choice ("always", "Always (ask AI on every match)")
-        ], s.judgeMode, PickJudgeMode),
-        Ui::framed (plain(frameTop = 6), Ui::row [
+        judge = [
+        Ui::styled ("The judge is a language model that reads a function beside its test. It gets the source of both.", ui::Caption, ui::Secondary),
+        picker (w, "Judge", [
+        Ui::choice ("", "As in .overwatch.toml, or off"),
+        Ui::choice ("off", "Off"),
+        Ui::choice ("auto", "Read what the rules report"),
+        Ui::choice ("always", "Also read functions beside the tests most like them")
+        ], s.judgeMode, "judge.mode"),
+        picker (w, "Judge provider", providers (), s.judgeProvider, "judge.provider"),
+        setting ("Judge model", s.judgeModel, "The provider's default", "judge.model"),
+        setting ("Judge address", s.judgeUrl, "The provider's own", "judge.url"),
+        setting ("Variable that holds the API key", s.apiKeyEnv, "OPENAI_API_KEY or GEMINI_API_KEY", "embedding.api_key_env")
+        ]
+        // Embeddings only choose the pairs for a judge that reads more than the
+        // rules report.
+        embedding = match s.judgeMode == "always"
+            false => []
+            true => [
+            picker (w, "Embedding provider", listPrepend (providers ()) (Ui::choice ("local", "Offline, on this machine")), s.provider, "embedding.provider"),
+            setting ("Embedding model", s.model, "The provider's default", "embedding.model"),
+            setting ("Embedding address", s.embeddingUrl, "The provider's own", "embedding.url")
+            ]
+        buttons = [Ui::framed (plain(frameTop = 6), Ui::row [
         ui::Spacer,
-        Ui::button ("Cancel", "", CloseModelDrawer),
-        Ui::action ("Apply", "check", ui::Prominent, true, ApplyModelSettings)
-        ])
-        ])
+        Ui::button ("Cancel", "", CloseSettingsSheet),
+        Ui::action ("Scan", "check", ui::Prominent, true, ApplySettings)
+        ])]
+        Ui::framed (plain(frameName = "ow-model-sheet", frameFill = "surface", frameLine = "outline", frameWidth = 500, frameTop = 18, frameRight = 22, frameBottom = 18, frameLeft = 22, frameGap = 10), Ui::column (listConcat judge (listConcat embedding buttons)))
 
-    presetBtn (label, prov, mod, s : ModelSettings) =
-        active = s.provider == prov && s.model == mod
-        role = Pick::either (active, ui::Filled, ui::Plain)
-        Ui::action (label, "", role, true, PresetModel(presetProvider = prov, presetModel = mod))
+    // The VS Code host shows a picker without its label.
+    picker (w : WorkspaceSignal, label, choices, value, name) =
+        choose = Ui::picker (label, choices, value, EditSetting(settingName = name))
+        match w.platform == "vscode"
+            true => Ui::column [Ui::styled (toUpperCase label, ui::Eyebrow, ui::Secondary), choose]
+            false => choose
 
-    severityTone sev = match sev
-        "Overfitted" => ui::Danger
-        "Suspect" => ui::Danger
+    setting (label, value, hint, name) = Ui::field (label, value, hint, EditSetting(settingName = name))
+
+    severityTone name = match name
         "NeedsReview" => ui::Caution
-        _ => ui::Secondary
+        _ => ui::Danger

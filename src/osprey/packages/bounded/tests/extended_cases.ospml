@@ -142,6 +142,19 @@ module ExtendedCases
     Expected(code = "unknown", line = 21, column = 13, message = "argument `x` to `scale` has no bound")
     ]
 
+    (** A shift that may be negative: `shiftRight (200, 0)` is 200, so no bound tighter than the value's own holds. *)
+    export negativeShift () = [
+    boundedMarker,
+    demoNamespace,
+    "",
+    "module Rate",
+    boundP,
+    scaleDecl,
+    "",
+    "    // @bound s in -5..1",
+    "    export shifted s = scale (shiftRight (200, s), 1)"
+    ]
+
     (** Member and wildcard imports shadow builtins so `min` cannot be trusted. *)
     export importedShadow () = [
     boundedMarker,

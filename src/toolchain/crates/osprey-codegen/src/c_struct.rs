@@ -10,6 +10,8 @@
 mod classify;
 mod emit;
 #[cfg(test)]
+mod lean_cases;
+#[cfg(test)]
 mod tests;
 
 pub(crate) use emit::emit_extern_call;

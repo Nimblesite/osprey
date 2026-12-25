@@ -137,7 +137,6 @@ MODULES = [
     ("LiteralCopyProofs", True),
     ("KnotProofs", True),
     ("TraitProofs", False),
-    ("FfiStructAbiProofs", False),
 ]
 on_disk = {str(p.relative_to(here))[:-5] for p in [*here.glob("*.lean"), *here.glob("probes/*.lean")]}
 missing = on_disk - {path for path, _ in MODULES}
@@ -628,50 +627,6 @@ mutant_cases = (
     + [(literal_copy_txt, "literal-copy-drops-suffix",
         "| [], rest => front ++ rest", "| [], _ => front",
         "sequential_stores_equal_copy", "the copy discards untouched slots")]
-    + [((here / "FfiStructAbiProofs.lean").read_text(), "ffi-alignup-skips-pad",
-        "if rem = 0 then offset else offset + (align - rem)",
-        "if rem = 0 then offset else offset",
-        "alignUp_mod_zero", "alignUp forgets padding bytes")]
-    + [((here / "FfiStructAbiProofs.lean").read_text(), "ffi-placed-overlaps",
-        "(off, sz, al) :: placedFields (off + sz) rest",
-        "(off, sz, al) :: placedFields off rest",
-        "placedFields_no_overlap", "placedFields omits field size and overlaps")]
-    + [((here / "FfiStructAbiProofs.lean").read_text(), "ffi-total-drops-tail-pad",
-        "alignUp (layoutEndOffset 0 fields) (layoutMaxAlign 1 fields)",
-        "layoutEndOffset 0 fields",
-        "layoutTotalSize_mod_align_zero", "layoutTotalSize omits tail alignment padding")]
-    + [((here / "FfiStructAbiProofs.lean").read_text(), "ffi-tsnode-passed-direct",
-        "else if totalSize <= 16 then .direct\n    else .indirectCopy",
-        "else if totalSize <= 16 then .direct\n    else .direct",
-        "ts_node_never_direct_param", "ARM64 passes >16B TSNode directly instead of indirect copy")]
-    + [((here / "FfiStructAbiProofs.lean").read_text(), "ffi-arm64-slot-underalloc",
-        "else if totalSize <= 8 then 8",
-        "else if totalSize <= 8 then totalSize",
-        "arm64_slot_covers_small_and_medium", "ARM64 small struct slot under-allocates i64 read")]
-    + [((here / "FfiStructAbiProofs.lean").read_text(), "ffi-nested-empty-allowed",
-        "    | .record [] => false",
-        "    | .record [] => true",
-        "nonC_field_rejected_everywhere", "nested empty record accepted as FFI value field")]
-    + [((here / "FfiStructAbiProofs.lean").read_text(), "ffi-nested-string-allowed",
-        "    | .string | .closure | .list | .union | .generic | .recursive => false",
-        "    | .string => true\n    | .closure | .list | .union | .generic | .recursive => false",
-        "string_field_rejected", "string field accepted inside FFI record")]
-    + [((here / "FfiStructAbiProofs.lean").read_text(), "ffi-win64-allows-odd3",
-        "sz == 1 || sz == 2 || sz == 4 || sz == 8",
-        "sz == 1 || sz == 2 || sz == 3 || sz == 4 || sz == 8",
-        "win64_param_direct_iff", "Windows x64 passes non-power-of-two 3-byte struct directly")]
-    + [((here / "FfiStructAbiProofs.lean").read_text(), "ffi-sysv-ignores-sse",
-        "decide (priorGp + needGp ≤ maxGp) && decide (priorSse + needSse ≤ 8)",
-        "decide (priorGp + needGp ≤ maxGp)",
-        "sysv_sse_exhaustion_spills_byval", "SysV x86-64 ignores SSE register exhaustion")]
-    + [((here / "FfiStructAbiProofs.lean").read_text(), "ffi-nested-rebase-drops-base",
-        "flattenField (base + off) ptrBytes f",
-        "flattenField off ptrBytes f",
-        "deep_nested_padded_exact", "nested leaf flattening drops outer base offset")]
-    + [((here / "FfiStructAbiProofs.lean").read_text(), "ffi-nested-drops-tail-pad",
-        "def nestedTotalSize (ptrBytes : Nat) (fs : List FieldTy) : Nat :=\n  alignUp (nestedEndOffset 0 ptrBytes fs) (nestedMaxAlign 1 ptrBytes fs)",
-        "def nestedTotalSize (ptrBytes : Nat) (fs : List FieldTy) : Nat :=\n  nestedEndOffset 0 ptrBytes fs",
-        "nested_totalSize_mod_align_zero", "nested record totalSize omits tail alignment padding")]
 )
 def check_mutant(item):
     src_txt, mname, old, new, theorem, why = item

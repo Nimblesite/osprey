@@ -151,10 +151,17 @@ module Report_tests
         expect (left ["src/a.py", "src/none.py"], "src/a.py")
         expect (left ["./src/b.py", "lib\\a.py"], "src/b.py lib/a.py")
         expect (left ["a.py"], "")
+        // A new test can be what proves an old function overfitted.
+        expect (listLength (Sarif::onlyFiles (plain (), [Samples::TESTS])).findings, 1)
+        expect (listLength (Sarif::onlyFiles (plain (), [Samples::CODE])).findings, 1)
+        expect (listLength (Sarif::onlyFiles (plain (), ["src/other.py"])).findings, 0)
         // No changed file is no finding, not all of them.
         expect (left [], "")
 
     summary () =
+        expect (Sarif::renderOutputs (plain (), "suspect", 0), "findings=1\nblocking=1\npassed=false\n")
+        expect (Sarif::renderOutputs (plain (), "suspect", 1), "findings=1\nblocking=1\npassed=true\n")
+        expect (Sarif::renderOutputs (plain (), "none", 0), "findings=1\nblocking=0\npassed=true\n")
         good = Sarif::renderJobSummary (with [], "suspect", 0)
         Checks::has (good, "## Overwatch passed\n")
         Checks::has (good, "| Findings | 0, 0 blocking (`--fail-on suspect --fail-over 0`) |\n\nNo function decides on the data of its own tests.\n")

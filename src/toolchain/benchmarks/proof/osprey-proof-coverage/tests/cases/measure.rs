@@ -32,8 +32,7 @@ translate "$out/emitted.ll" "$out/emitted"
 prove_module "$out/emitted" DemoProofs
 "#;
 
-const MODEL_GATE: &str =
-    "lake build ArcAnalysis\nexport_and_replay ArcAnalysis rebound_never_lends none\n";
+const MODEL_GATE: &str = "lake build DemoModel\nexport_and_replay DemoModel demo_holds none\n";
 
 const CORE_PROOFS: &str = "import LlvmSubset
 /-- `run` of a function through a helper. -/

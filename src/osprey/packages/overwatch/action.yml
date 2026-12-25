@@ -1,130 +1,67 @@
-name: "Overwatch — Overfitting & Placeholder Gate"
-description: >-
-  Catches code shaped around its tests instead of the real problem using incremental
-  Code->Test vector embeddings, exact AST literal overlap, and a companion LLM judge —
-  gating CI with PR diff scoping, SARIF 2.1.0, and inline annotations.
+# [OVERWATCH-CI-GATE] The gate as a GitHub action, for this repository and others.
+name: "Overwatch"
+description: "Fails when a function decides on the data of its own tests instead of computing its answer."
 author: "Nimblesite"
 branding:
   icon: "shield"
   color: "orange"
 
 inputs:
+  binary:
+    description: "The overwatch program. Without it, the one on the PATH."
+    default: ""
   path:
-    description: "Directory to scan (relative to workspace root)"
-    required: false
+    description: "The folder to scan"
     default: "."
   fail-on:
-    description: "Severity threshold that fails CI: overfitted | suspect | review | none"
-    required: false
+    description: "The least severity that fails the job: overfitted, suspect, review or none"
     default: "suspect"
   fail-over:
-    description: "Maximum allowed blocking findings before failing CI (Deslop-style ceiling; 0 fails on any blocking finding)"
-    required: false
+    description: "How many such findings are allowed"
     default: "0"
-  mode:
-    description: "Engine mode: both | embeddings"
-    required: false
-    default: "both"
   diff-only:
-    description: >-
-      Gate only files modified in a pull request while indexing 100% of workspace tests
-      (auto = diff-only on pull_request, full scan on push/workflow_dispatch; true | false | auto)
-    required: false
+    description: "Report only on what the changed files have a part in: true, false, or auto for true in pull requests"
     default: "auto"
   base-ref:
-    description: "Optional git base ref/SHA for diff-only PR gating (defaults to pull_request base SHA)"
-    required: false
+    description: "The commit to compare with. In a pull request it is the one the request is based on."
     default: ""
-  provider:
-    description: "Embedding provider: local | ollama | openai-compat | gemini"
-    required: false
-    default: "local"
-  model:
-    description: "Embedding model ID (default offline local-hash-v1)"
-    required: false
-    default: "local-hash-v1"
-  embedding-url:
-    description: "Optional custom embedding endpoint URL (Ollama, vLLM, LiteLLM, OpenRouter)"
-    required: false
-    default: ""
-  api-key-env:
-    description: "Optional environment variable name holding the embedding API key"
-    required: false
-    default: ""
-  threshold:
-    description: "Optional high-severity score threshold override (default 0.52)"
-    required: false
-    default: ""
-  review-threshold:
-    description: "Optional review-severity score threshold override (default 0.42)"
-    required: false
+  config:
+    description: "A settings file to use instead of the .overwatch.toml in the folder"
     default: ""
   judge:
-    description: "Optional LLM second-opinion judge mode: off | auto | always"
-    required: false
-    default: "off"
-  config:
-    description: "Optional path to .overwatch.toml configuration file"
-    required: false
+    description: "The LLM judge: off, auto to review what the rules found, or always to read similar pairs too"
     default: ""
   sarif-file:
-    description: "Path to write SARIF 2.1.0 output for GitHub Code Scanning"
-    required: false
+    description: "Where to write the SARIF 2.1.0 report"
     default: "target/overwatch.sarif"
   json-file:
-    description: "Path to write structured JSON scan report"
-    required: false
+    description: "Where to write the JSON report"
     default: "target/overwatch.json"
   annotations:
-    description: "Emit GitHub Actions ::error / ::warning inline PR diff annotations"
-    required: false
+    description: "Show each finding on its line of the pull request: true or false"
     default: "true"
-  job-summary:
-    description: "Append a Markdown verdict table to GITHUB_STEP_SUMMARY"
-    required: false
-    default: "true"
-  cache:
-    description: "Cache Salsa incremental index (.overwatch/index.json) between workflow runs"
-    required: false
-    default: "true"
-  binary:
-    description: "Optional path to a prebuilt overwatch binary (otherwise resolved from target/overwatch or PATH)"
-    required: false
-    default: ""
 
 outputs:
   findings:
-    description: "Total findings reported"
+    description: "How many functions are reported"
     value: ${{ steps.gate.outputs.findings }}
   blocking:
-    description: "Number of findings at or above fail-on"
+    description: "How many of them are at or above fail-on"
     value: ${{ steps.gate.outputs.blocking }}
   passed:
-    description: "'true' when the CI gate passed, 'false' otherwise"
+    description: "true when the gate passed, or else false"
     value: ${{ steps.gate.outputs.passed }}
-  files-reparsed:
-    description: "Number of files whose AST was re-parsed via Salsa in this run"
-    value: ${{ steps.gate.outputs.files-reparsed }}
   json-file:
-    description: "Path to the emitted JSON report"
+    description: "Where the JSON report is"
     value: ${{ steps.gate.outputs.json-file }}
   sarif-file:
-    description: "Path to the emitted SARIF 2.1.0 report"
+    description: "Where the SARIF report is"
     value: ${{ steps.gate.outputs.sarif-file }}
 
 runs:
   using: "composite"
   steps:
-    - name: Restore Salsa incremental index cache
-      if: inputs.cache == 'true'
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ${{ inputs.path }}/.overwatch/index.json
-        key: overwatch-salsa-${{ runner.os }}-${{ inputs.provider }}-${{ inputs.model }}-${{ github.sha }}
-        restore-keys: |
-          overwatch-salsa-${{ runner.os }}-${{ inputs.provider }}-${{ inputs.model }}-
-
-    - name: Run Overwatch overfitting gate
+    - name: Scan
       id: gate
       shell: bash
       env:
@@ -132,19 +69,11 @@ runs:
         OVERWATCH_PATH: ${{ inputs.path }}
         OVERWATCH_FAIL_ON: ${{ inputs.fail-on }}
         OVERWATCH_FAIL_OVER: ${{ inputs.fail-over }}
-        OVERWATCH_MODE: ${{ inputs.mode }}
         OVERWATCH_DIFF_ONLY: ${{ inputs.diff-only }}
-        OVERWATCH_BASE_REF: ${{ inputs.base-ref != '' && inputs.base-ref || github.event.pull_request.base.sha }}
-        OVERWATCH_PROVIDER: ${{ inputs.provider }}
-        OVERWATCH_MODEL: ${{ inputs.model }}
-        OVERWATCH_EMBED_URL: ${{ inputs.embedding-url }}
-        OVERWATCH_API_KEY_ENV: ${{ inputs.api-key-env }}
-        OVERWATCH_THRESHOLD: ${{ inputs.threshold }}
-        OVERWATCH_REVIEW: ${{ inputs.review-threshold }}
-        OVERWATCH_JUDGE: ${{ inputs.judge }}
+        OVERWATCH_BASE_REF: ${{ inputs.base-ref || github.event.pull_request.base.sha }}
         OVERWATCH_CONFIG: ${{ inputs.config }}
+        OVERWATCH_JUDGE: ${{ inputs.judge }}
         OVERWATCH_SARIF_FILE: ${{ inputs.sarif-file }}
         OVERWATCH_JSON_FILE: ${{ inputs.json-file }}
         OVERWATCH_ANNOTATIONS: ${{ inputs.annotations }}
-        OVERWATCH_JOB_SUMMARY: ${{ inputs.job-summary }}
-      run: bash "${{ github.action_path }}/scripts/ci-gate.sh"
+      run: bash "$GITHUB_ACTION_PATH/scripts/ci-gate.sh"

@@ -1,449 +1,297 @@
-// Pure state model, Overwatch JSON report decoder, plain-English human summaries,
-// source snippet windowing, and technical AI context brief generator.
+// What the desktop view and the editor extension keep of an Overwatch report,
+// and the settings they start a scan with.
 
 namespace overwatch_ui
 
 import ui::Lists
 
+(** A test beside a reported function. `shares` are the texts it hands over that
+    the function decides on. `alike` says how much it reads like the function,
+    and is empty when nobody measured that. *)
 type NeighborItem =
     testId : string
     testPath : string
     testSymbol : string
     testStartLine : int
     testEndLine : int
-    cosine : float
-    literalOverlap : float
-    score : float
-    sharedLiterals : List<string>
+    alike : string
+    shares : List<string>
 
+(** One reported function. `texts` are the texts it decides on, the first of
+    them on line `textLine`. `tries` are inputs that the judge wants tested. *)
 type FindingItem =
     id : string
     severity : string
+    rule : string
     path : string
     symbol : string
     language : string
     startLine : int
     endLine : int
-    topScore : float
-    topCosine : float
-    topLiteralOverlap : float
+    texts : List<string>
+    textLine : int
     hypothesis : string
     verdictKind : string
     verdictReason : string
-    detectedBy : string
-    kernelStatus : string
-    kernelWitness : string
-    kernelFixtures : int
+    tries : List<string>
     neighbors : List<NeighborItem>
 
+(** What the scan read. *)
 type ReportStats =
     filesScanned : int
     filesReparsed : int
     codeUnits : int
     testUnits : int
+    suppressed : int
     added : int
     updated : int
-    evicted : int
     unchanged : int
-    salsaRevision : int
-    salsaEarlyCutoffs : int
-    salsaMemoHits : int
-    freshJudgeCalls : int
-    cachedJudgeCalls : int
 
+(** A report. `judgeProblem` is the last error of the judge, or empty.
+    `skipped` names the files that could not be read, each with its reason. *)
 type ReportData =
     root : string
-    analysisMode : string
-    embeddingProvider : string
-    embeddingModel : string
+    judgeMode : string
+    judgeProblem : string
+    unasked : int
     stats : ReportStats
+    skipped : List<string>
     findings : List<FindingItem>
 
+(** Settings that go before those of `.overwatch.toml`. An empty one leaves that
+    file, or else the default, in charge. *)
 type ModelSettings =
-    analysisMode : string
+    judgeMode : string
+    judgeProvider : string
+    judgeModel : string
+    judgeUrl : string
     provider : string
     model : string
     embeddingUrl : string
     apiKeyEnv : string
-    highThreshold : string
-    reviewThreshold : string
-    judgeMode : string
 
+(** One setting under its name in `.overwatch.toml`, with its flag. *)
+type NamedSetting =
+    name : string
+    flag : string
+    value : string
+
+(** The source that is shown beside a finding. *)
 type SnippetState =
     snippetFindingId : string
-    codePath : string
     codeExcerpt : string
-    testPath : string
     testExcerpt : string
-
-// UI state and Store live exclusively in `signals.ospml` as orthogonal `Signal<T>` slices.
 
 type Action =
     Rescan
     ChooseWorkspace
     ToggleTheme
-    OpenModelDrawer
-    CloseModelDrawer
-    ApplyModelSettings
-    SetAnalysisMode
-        modeKey : string
+    OpenSettingsSheet
+    CloseSettingsSheet
+    ApplySettings
+    EditSetting
+        settingName : string
     SetFilter
         filterKey : string
     SelectFinding
-    PickProvider
-    SetModelInput
-    SetUrlInput
-    SetKeyEnvInput
-    SetHighInput
-    SetReviewInput
-    PickJudgeMode
-    PresetModel
-        presetProvider : string
-        presetModel : string
     OpenCodeLocation
     OpenTestLocation
     CopyAiBrief
-    RunJudge
     ResizeAside
     DismissNotice
 
+(** Reading a report, choosing what to show of it, and starting a scan. *)
 module Models
+    // --- Empty values ---
+
+    (** The counts of a scan that read nothing. *)
     export emptyStats () =
-        ReportStats(filesScanned = 0, filesReparsed = 0, codeUnits = 0, testUnits = 0, added = 0, updated = 0, evicted = 0, unchanged = 0, salsaRevision = 0, salsaEarlyCutoffs = 0, salsaMemoHits = 0, freshJudgeCalls = 0, cachedJudgeCalls = 0)
+        ReportStats(filesScanned = 0, filesReparsed = 0, codeUnits = 0, testUnits = 0, suppressed = 0, added = 0, updated = 0, unchanged = 0)
 
-    localModelId () = "local-hash-v1"
-
+    (** The report before the first scan. *)
     export emptyReport () =
-        ReportData(root = "", analysisMode = "both", embeddingProvider = "local", embeddingModel = localModelId (), stats = emptyStats (), findings = [])
+        ReportData(root = "", judgeMode = "off", judgeProblem = "", unasked = 0, stats = emptyStats (), skipped = [], findings = [])
 
+    (** Settings that leave everything to `.overwatch.toml`. *)
     export defaultSettings () =
-        ModelSettings(analysisMode = "both", provider = "local", model = localModelId (), embeddingUrl = "", apiKeyEnv = "", highThreshold = "0.52", reviewThreshold = "0.42", judgeMode = "off")
+        ModelSettings(judgeMode = "", judgeProvider = "", judgeModel = "", judgeUrl = "", provider = "", model = "", embeddingUrl = "", apiKeyEnv = "")
 
+    (** No source to show yet. *)
     export emptySnippets () =
-        SnippetState(snippetFindingId = "", codePath = "", codeExcerpt = "", testPath = "", testExcerpt = "")
+        SnippetState(snippetFindingId = "", codeExcerpt = "", testExcerpt = "")
 
-    export defaultModelForProvider prov = match prov
-        "openai-compat" => "text-embedding-3-small"
-        "ollama" => "nomic-embed-text"
-        "gemini" => "text-embedding-004"
-        _ => localModelId ()
+    // --- Settings ---
 
+    (** Every setting of `s` with its name and its flag. *)
+    export named (s : ModelSettings) = [
+    NamedSetting(name = "judge.mode", flag = "--judge", value = s.judgeMode),
+    NamedSetting(name = "judge.provider", flag = "--judge-provider", value = s.judgeProvider),
+    NamedSetting(name = "judge.model", flag = "--judge-model", value = s.judgeModel),
+    NamedSetting(name = "judge.url", flag = "--judge-url", value = s.judgeUrl),
+    NamedSetting(name = "embedding.provider", flag = "--provider", value = s.provider),
+    NamedSetting(name = "embedding.model", flag = "--model", value = s.model),
+    NamedSetting(name = "embedding.url", flag = "--embedding-url", value = s.embeddingUrl),
+    NamedSetting(name = "embedding.api_key_env", flag = "--api-key-env", value = s.apiKeyEnv)
+    ]
+
+    (** Those settings of `s` that say something. *)
+    export chosen s = filterList (named s, \n => !isEmpty (trim n.value))
+
+    (** `s` with the setting `name` changed. A new provider starts with its own
+        default model. A name that is no setting changes nothing. *)
+    export with (s : ModelSettings, name, value) = match name
+        "judge.mode" => s(judgeMode = value)
+        "judge.provider" => s(judgeProvider = value, judgeModel = "")
+        "judge.model" => s(judgeModel = value)
+        "judge.url" => s(judgeUrl = value)
+        "embedding.provider" => s(provider = value, model = "")
+        "embedding.model" => s(model = value)
+        "embedding.url" => s(embeddingUrl = value)
+        "embedding.api_key_env" => s(apiKeyEnv = value)
+        _ => s
+
+    (** The settings that the program's own arguments give. *)
+    export settingsFrom arguments =
+        foldList (named (defaultSettings ()), defaultSettings (), \(s, n) => with (s, n.name, Lists::after (arguments, n.flag, "")))
+
+    (** What `overwatch` is started with to scan `root`. With `changed` it reads
+        only that file again. *)
+    export scanArgs (root, s, changed) =
+        flags = foldList (chosen s, [], \(acc, n) => listConcat acc [n.flag, trim n.value])
+        delta = match isEmpty changed
+            true => []
+            false => ["--changed", changed]
+        listConcat ["scan", root, "--format", "json"] (listConcat delta flags)
+
+    (** How long a scan may take, in milliseconds. A judge takes much longer
+        than the rules, and the settings file may turn it on. *)
+    export SCAN_TIMEOUT = 900000
+
+    // --- Places ---
+
+    (** The last folder of `path`. *)
     export workspaceLabel path =
-        parts = split (path, "/") ?: []
-        nonEmpty = filterList (parts, \s => !isEmpty s)
-        n = listLength nonEmpty
-        match n == 0
-            true => "Workspace"
-            false => listGet nonEmpty (satSub n 1) ?: "Workspace"
+        parts = filterList (split (replace (path, "\\", "/") ?: path, "/") ?: [], \s => !isEmpty s)
+        listGet parts (satSub (listLength parts) 1) ?: "Workspace"
 
-    export joinPath (root, rel) = match isEmpty root
-        true => rel
-        false => match endsWith (root, "/")
-            true => "${root}${rel}"
-            false => "${root}/${rel}"
+    (** `rel` inside of `root`. *)
+    export joinPath (root, rel) = match isEmpty root || endsWith (root, "/")
+        true => "${root}${rel}"
+        false => "${root}/${rel}"
 
+    // --- Choosing findings ---
+
+    (** The findings that the filter `suspect`, `review` or `all` lets through. *)
     export filteredFindings (findings, filter) = match filter
-        "suspect" => filterList (findings, \f => f.severity == "Suspect" || f.severity == "Overfitted")
-        "review" => filterList (findings, \f => f.severity == "NeedsReview")
+        "suspect" => filterList (findings, isSuspect)
+        "review" => filterList (findings, \f => !isSuspect f)
         _ => findings
 
-    export countBySeverity (findings, target) =
-        listLength (filterList (findings, \f => f.severity == target))
+    (** True for a finding that is more than worth a check. *)
+    export isSuspect (f : FindingItem) = f.severity != "NeedsReview"
 
+    (** The finding with the id `selectedId`, or else the first one. *)
     export selectedFinding (findings, selectedId) =
         match Lists::find (findings, \f => f.id == selectedId)
             Success found => Success(value = found)
             Error _ => listGet findings 0
 
-    export formatScore (x : float) =
-        scaled = floatToInt (x * 1000.0 + 0.5) ?: 0
-        whole = try (intDiv (scaled, 1000)) ?: 0
-        frac = satSub scaled (satMul whole 1000)
-        pad = match frac < 10
-            true => "00${frac}"
-            false => match frac < 100
-                true => "0${frac}"
-                false => "${frac}"
-        "${whole}.${pad}"
+    (** The id that stays selected in `findings`, or `""` without any. *)
+    export keptSelection (findings, selectedId) = match selectedFinding (findings, selectedId)
+        Success f => f.id
+        Error _ => ""
 
-    export scorePermille (x : float) =
-        overwatch::ScoreMath::scorePermille x
+    (** The width in points that the list of findings may have. *)
+    export clampAside (w : int) = overwatch::ScoreMath::clampAsideWidth w
 
-    export clampAside (w : int) =
-        overwatch::ScoreMath::clampAsideWidth w
+    // --- Reading a report ---
 
-    export formatPercent (x : float) =
-        pct = floatToInt (x * 100.0 + 0.5) ?: 0
-        "${pct}%"
+    (** Reads what `overwatch scan --format json` prints. A report without its
+        counts or with a finding that names no function is refused: shown, it
+        would say that nothing was found. *)
+    export decodeReport text = match jsonDecode (trim text)
+        Error msg => Error(message = "the report is not JSON: ${msg}")
+        Success doc => match jsonInt (jsonField (field (doc, "stats")) "codeUnits" ?: JsonNull)
+            Error _ => Error(message = "the report has no counts")
+            Success _ => match field (doc, "findings")
+                JsonArray items => complete (doc, mapList (items, decodeFinding))
+                _ => Error(message = "the report has no list of findings")
 
-    export escapeLiteral s =
-        a = replace (s, "\\", "\\\\") ?: s
-        b = replace (a, "\n", "\\n") ?: a
-        c = replace (b, "\r", "\\r") ?: b
-        replace (c, "\t", "\\t") ?: c
+    complete (doc, findings) = match filterList (findings, \f => isEmpty f.symbol || isEmpty f.path || isEmpty f.severity)
+        [] => Success(value = decoded (doc, findings))
+        _ => Error(message = "the report has a finding that names no function")
 
-    export truncateText (s, maxLen) = match length s > maxLen
-        true => "${take (s, satSub maxLen 1)}…"
-        false => s
-
-    // --- Plain-English human copy (zero compiler/ML jargon) ---
-
-    export humanSeverity sev = match sev
-        "Overfitted" => "Placeholder"
-        "Suspect" => "Likely placeholder"
-        "NeedsReview" => "Worth checking"
-        _ => "Checked"
-
-    export humanDetectedBy det = match det
-        "both" => "Judge + Similarity"
-        "kernel" => "Judge Review"
-        "embeddings" => "Similarity"
-        _ => "Flagged"
-
-    export humanModeLabel mode = match mode
-        "kernel" => "Judge Only"
-        "embeddings" => "Similarity Only"
-        _ => "All Checks"
-
-    export humanDiagnosis (f : FindingItem) =
-        lits = match listGet f.neighbors 0
-            Success n => n.sharedLiterals
-            Error _ => []
-        firstLit = match listGet lits 0
-            Success s => "\"${escapeLiteral s}\""
-            Error _ => ""
-        match f.verdictKind == "Overfitted" && !isEmpty f.verdictReason
-            true => "Confirmed placeholder: ${f.verdictReason}"
-            false => match f.verdictKind == "Legitimate" && !isEmpty f.verdictReason
-                true => "Cleared as legitimate: ${f.verdictReason}"
-                false => match isEmpty firstLit
-                    true => "This function closely mirrors its test and may break on inputs the test did not cover."
-                    false => "This function shares the exact test string ${firstLit} with its test and may not handle general inputs."
-
-    export humanProofDetail (f : FindingItem, mode) = match mode == "embeddings"
-        true => "Skipped (Similarity Only mode)"
-        false => match f.verdictKind
-            "Overfitted" => "Confirmed overfitted by companion LLM judge"
-            "Legitimate" => "Cleared as legitimate by companion LLM judge"
-            "Uncertain" => "Companion LLM judge requested human review"
-            _ => "Test-only neighbor partition · awaiting LLM judge"
-
-    export humanSimilarityDetail (f : FindingItem, mode) = match mode == "kernel"
-        true => "Skipped (Judge Only mode)"
-        false =>
-            lits = match listGet f.neighbors 0
-                Success n => n.sharedLiterals
-                Error _ => []
-            litPart = match listGet lits 0
-                Success s => " · copies \"${escapeLiteral s}\" from test"
-                Error _ => ""
-            testPart = match listGet f.neighbors 0
-                Success n => " · closest to ${truncateText (n.testSymbol, 32)}"
-                Error _ => ""
-            "${formatPercent f.topScore} match${litPart}${testPart}"
-
-    // --- JSON report decoder (parses output of `overwatch scan --format json`) ---
-
-    export decodeReport text =
-        trimmed = trim text
-        docRes = jsonDecode trimmed
-        match docRes
-            Error msg => Error(message = "invalid Overwatch report JSON: ${msg}")
-            Success doc => Success(value = decodeReportDoc doc)
-
-    decodeReportDoc doc =
-        stNode = jsonField doc "stats" ?: JsonObject []
-        stats = ReportStats(
-        filesScanned = readInt (stNode, "filesScanned", 0),
-        filesReparsed = readInt (stNode, "filesReparsed", 0),
-        codeUnits = readInt (stNode, "codeUnits", 0),
-        testUnits = readInt (stNode, "testUnits", 0),
-        added = readInt (stNode, "added", 0),
-        updated = readInt (stNode, "updated", 0),
-        evicted = readInt (stNode, "evicted", 0),
-        unchanged = readInt (stNode, "unchanged", 0),
-        salsaRevision = readInt (stNode, "salsaRevision", 0),
-        salsaEarlyCutoffs = readInt (stNode, "salsaEarlyCutoffs", 0),
-        salsaMemoHits = readInt (stNode, "salsaMemoHits", 0),
-        freshJudgeCalls = readInt (stNode, "freshJudgeCalls", 0),
-        cachedJudgeCalls = readInt (stNode, "cachedJudgeCalls", 0))
-        findingsNode = jsonField doc "findings" ?: JsonArray []
-        findings = match findingsNode
-            JsonArray items => mapList (items, decodeFinding)
-            _ => []
+    decoded (doc, findings) =
+        judge = field (doc, "judge")
         ReportData(
-        root = readStr (doc, "root", ""),
-        analysisMode = readStr (doc, "analysisMode", "both"),
-        embeddingProvider = readStr (doc, "embeddingProvider", "local"),
-        embeddingModel = readStr (doc, "embeddingModel", "local-hash-v1"),
-        stats = stats,
+        root = str (doc, "root"),
+        judgeMode = str (doc, "judgeMode"),
+        judgeProblem = str (judge, "lastError"),
+        unasked = int0 (judge, "unasked"),
+        stats = decodeStats (field (doc, "stats")),
+        skipped = mapList (items (doc, "skipped"), \s => "${str (s, "path")}: ${str (s, "reason")}"),
         findings = findings)
 
+    decodeStats node =
+        ReportStats(
+        filesScanned = int0 (node, "filesScanned"),
+        filesReparsed = int0 (node, "filesReparsed"),
+        codeUnits = int0 (node, "codeUnits"),
+        testUnits = int0 (node, "testUnits"),
+        suppressed = int0 (node, "suppressed"),
+        added = int0 (node, "added"),
+        updated = int0 (node, "updated"),
+        unchanged = int0 (node, "unchanged"))
+
     decodeFinding node =
-        code = jsonField node "code" ?: JsonObject []
-        verdict = jsonField node "verdict" ?: JsonObject []
-        neighNode = jsonField node "neighbors" ?: JsonArray []
-        neighbors = match neighNode
-            JsonArray items => mapList (items, decodeNeighbor)
-            _ => []
+        code = field (node, "code")
+        verdict = field (node, "verdict")
+        texts = items (node, "texts")
         FindingItem(
-        id = readStr (code, "id", ""),
-        severity = readStr (node, "severity", "NeedsReview"),
-        path = readStr (code, "path", ""),
-        symbol = readStr (code, "symbol", ""),
-        language = readStr (code, "language", ""),
-        startLine = readInt (code, "startLine", 1),
-        endLine = readInt (code, "endLine", 1),
-        topScore = readFloat (node, "topScore", 0.0),
-        topCosine = readFloat (node, "topCosine", 0.0),
-        topLiteralOverlap = readFloat (node, "topLiteralOverlap", 0.0),
-        hypothesis = readStr (node, "hypothesis", ""),
-        verdictKind = readStr (verdict, "kind", "unjudged"),
-        verdictReason = readStr (verdict, "reason", ""),
-        detectedBy = readStr (node, "detectedBy", "both"),
-        kernelStatus = readStr (node, "kernelStatus", "skipped"),
-        kernelWitness = readStr (node, "kernelWitness", ""),
-        kernelFixtures = readInt (node, "kernelFixtures", 0),
-        neighbors = neighbors)
+        id = str (code, "id"),
+        severity = str (node, "severity"),
+        rule = str (node, "rule"),
+        path = str (code, "path"),
+        symbol = str (code, "symbol"),
+        language = str (code, "language"),
+        startLine = int0 (code, "startLine"),
+        endLine = int0 (code, "endLine"),
+        texts = mapList (texts, \t => str (t, "value")),
+        textLine = int0 (listGet texts 0 ?: JsonNull, "line"),
+        hypothesis = str (node, "hypothesis"),
+        verdictKind = str (verdict, "kind"),
+        verdictReason = str (verdict, "reason"),
+        tries = strings (verdict, "permutations"),
+        neighbors = mapList (items (node, "neighbors"), decodeNeighbor))
 
     decodeNeighbor node =
-        litNode = jsonField node "sharedLiterals" ?: JsonArray []
-        lits = match litNode
-            JsonArray items => mapList (items, \x => jsonText x ?: "")
-            _ => []
         NeighborItem(
-        testId = readStr (node, "testId", ""),
-        testPath = readStr (node, "testPath", ""),
-        testSymbol = readStr (node, "testSymbol", ""),
-        testStartLine = readInt (node, "testStartLine", 1),
-        testEndLine = readInt (node, "testEndLine", 1),
-        cosine = readFloat (node, "cosine", 0.0),
-        literalOverlap = readFloat (node, "literalOverlap", 0.0),
-        score = readFloat (node, "score", 0.0),
-        sharedLiterals = lits)
+        testId = str (node, "testId"),
+        testPath = str (node, "testPath"),
+        testSymbol = str (node, "testSymbol"),
+        testStartLine = int0 (node, "testStartLine"),
+        testEndLine = int0 (node, "testEndLine"),
+        alike = percent (field (node, "similarity")),
+        shares = strings (node, "sharedInputs"))
 
-    readStr (obj, key, fallback) = jsonText (jsonField obj key ?: JsonNull) ?: fallback
-    readInt (obj, key, fallback) = jsonInt (jsonField obj key ?: JsonNull) ?: fallback
+    percent value = match value
+        JsonFloat x => "${floatToInt (x * 100.0 + 0.5) ?: 0}% alike"
+        JsonInt n => "${satMul n 100}% alike"
+        _ => ""
 
-    readFloat (obj, key, fallback) =
-        val = jsonField obj key ?: JsonNull
-        match val
-            JsonFloat x => x
-            JsonInt n => toFloat n
-            _ => fallback
+    // --- JSON ---
 
-    // --- Extract compact dedented, line-numbered source excerpts ---
+    (** The field `key` of a JSON object, or `null`. *)
+    export field (node, key) = jsonField node key ?: JsonNull
 
-    export decodeReadTextsFirst sliceJson =
-        docRes = jsonDecode sliceJson
-        match docRes
-            Error _ => Error(message = "invalid read-texts slice")
-            Success doc => readFirstFileText doc
+    (** The text at `key`, or `""`. *)
+    export str (node, key) = jsonText (field (node, key)) ?: ""
 
-    readFirstFileText doc =
-        filesNode = jsonField doc "files" ?: JsonNull
-        match filesNode
-            JsonArray [first, ..._] => readFirstEntry first
-            _ => Error(message = "empty read-texts response")
+    int0 (node, key) = jsonInt (field (node, key)) ?: 0
 
-    readFirstEntry first =
-        err = readStr (first, "error", "")
-        match isEmpty err
-            true => Success(value = readStr (first, "text", ""))
-            false => Error(message = err)
+    (** The list at `key`, or an empty one. *)
+    export items (node, key) = match field (node, key)
+        JsonArray found => found
+        _ => []
 
-    export decodeSnippetFiles (sliceJson, finding : FindingItem) =
-        docRes = jsonDecode sliceJson
-        match docRes
-            Error _ => emptySnippets ()
-            Success doc => decodeSnippetDoc (doc, finding)
-
-    decodeSnippetDoc (doc, finding : FindingItem) =
-        filesNode = jsonField doc "files" ?: JsonNull
-        match filesNode
-            JsonArray items => buildSnippetsFromFiles (items, finding)
-            _ => emptySnippets ()
-
-    buildSnippetsFromFiles (items, finding : FindingItem) =
-        codeFile = listGet items 0 ?: JsonObject []
-        testFile = listGet items 1 ?: JsonObject []
-        codeRaw = readStr (codeFile, "text", "")
-        testRaw = readStr (testFile, "text", "")
-        bestTest = listGet finding.neighbors 0
-        testStart = match bestTest
-            Success n => n.testStartLine
-            Error _ => 1
-        testEnd = match bestTest
-            Success n => n.testEndLine
-            Error _ => 16
-        testPath = match bestTest
-            Success n => n.testPath
-            Error _ => ""
-        SnippetState(
-        snippetFindingId = finding.id,
-        codePath = finding.path,
-        codeExcerpt = sliceLines (codeRaw, finding.startLine, finding.endLine, 15),
-        testPath = testPath,
-        testExcerpt = sliceLines (testRaw, testStart, testEnd, 15))
-
-    export sliceLines (source, startLine, endLine, maxLines) = match isEmpty source
-        true => "(source preview unavailable)"
-        false =>
-            all = lines source
-            fromIdx = match startLine > 1
-                true => satSub startLine 1
-                false => 0
-            span = satAdd (satSub endLine startLine) 1
-            takeN = overwatch::ScoreMath::clampWindowLines (span, maxLines)
-            sliced = Lists::slice (all, fromIdx, satAdd fromIdx takeN)
-            indent = commonIndent (sliced, 999)
-            dedented = mapList (sliced, \ln => stripLeading (ln, indent))
-            numbered = formatNumbered (dedented, satAdd fromIdx 1, [])
-            join (numbered, "\n")
-
-    commonIndent (items, best) = match items
-        [] => match best == 999
-            true => 0
-            false => best
-        [head, ...tail] => match isEmpty (trim head)
-            true => commonIndent (tail, best)
-            false =>
-                sp = countLeadingSpaces (head, 0, length head)
-                next = match sp < best
-                    true => sp
-                    false => best
-                commonIndent (tail, next)
-
-    countLeadingSpaces (s, idx, n) = match idx >= n
-        true => idx
-        false => match take (drop (s, idx), 1) == " "
-            true => countLeadingSpaces (s, satAdd idx 1, n)
-            false => idx
-
-    stripLeading (s, n) = match n <= 0 || length s <= n
-        true => s
-        false => drop (s, n)
-
-    formatNumbered (items, lineNo, acc) = match items
-        [] => acc
-        [head, ...tail] =>
-            pad = match lineNo < 10
-                true => "  ${lineNo}"
-                false => match lineNo < 100
-                    true => " ${lineNo}"
-                    false => "${lineNo}"
-            clipped = match length head > 68
-                true => "${take (head, 66)}…"
-                false => head
-            formatNumbered (tail, satAdd lineNo 1, listAppend acc "${pad} │ ${clipped}")
-
-    // Technical AI context brief: preserves exact scoring terms (composite,
-    // cosine, literal overlap, and LLM judge verdict) for coding agents.
-    export buildAiBrief (finding : FindingItem) =
-        best = match listGet finding.neighbors 0
-            Success n => "${n.testPath}::${n.testSymbol}:${n.testStartLine} (score=${formatScore n.score}, cosine=${formatScore n.cosine}, literalOverlap=${formatScore n.literalOverlap})"
-            Error _ => "(none)"
-        judgeLine = match isEmpty finding.verdictReason
-            true => "\nLLM Judge: ${finding.verdictKind}"
-            false => "\nLLM Judge: ${finding.verdictKind} (${finding.verdictReason})"
-        "Overwatch Overfit Candidate\nCode: ${finding.path}::${finding.symbol}:${finding.startLine}-${finding.endLine} (${finding.language})\nSeverity: ${finding.severity} (detectedBy=${finding.detectedBy}, composite=${formatScore finding.topScore}, cosine=${formatScore finding.topCosine}, literalOverlap=${formatScore finding.topLiteralOverlap})${judgeLine}\nMirrored Test: ${best}\nTechnical Diagnosis: ${finding.hypothesis}\nAction: Run anti-overfit adversarial input permutations to break this test-shaped shortcut, commit failing tests first, then implement a principled general fix."
+    strings (node, key) = mapList (items (node, key), \x => jsonText x ?: "")

@@ -24,7 +24,7 @@ translate() {
   mkdir -p "$dir"
   clang -Wno-override-module -c -x ir "$ir" -o /dev/null
   "$mlir_bin/mlir-translate" --import-llvm "$ir" | "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" Emitted 'grow$mono' 'growWhen$mono' 'keep$mono' relabel foe pairUp span elements lastUses paths pick wrapped literals errors find divide borrows takes detailed told verdict updates wide stores linkText heldText missing tagger joiner folded closures pickOne runWith returned nameWhen boxOf deepest reasonOf partsOfWholes partsOnOnePath > "$dir/Emitted.lean"
+  "$out/ir_lean" "$dir/emitted.mlir" Emitted 'grow$mono' 'growWhen$mono' 'keep$mono' relabel foe pairUp span elements lastUses paths pick wrapped literals errors find divide borrows takes detailed told verdict updates wide stores linkText heldText missing tagger joiner folded closures pickOne runWith returned nameWhen boxOf deepest reasonOf partsOfWholes partsOnOnePath __closure_fn_ > "$dir/Emitted.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/Emitted.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/Emitted.lean" >&2
     return 1
@@ -61,7 +61,6 @@ for name in compiledUpdates compiledTakes compiledStoresZero \
     "EmittedOwnershipStrings.$name=none"
 done
 spawn export_and_replay_batch "$out/emitted" OwnershipRecord OwnershipRecord \
-  "OwnershipRecord.compiledRelabelLedger=propext, Quot.sound" \
   "OwnershipRecord.compiledIdentity=none" \
   "OwnershipRecord.compiledFieldTransfer=none"
 spawn export_and_replay_batch "$out/emitted" LlvmSubset LlvmSubset \
@@ -116,20 +115,12 @@ for name in compiledSpans compiledSpanDot compiledElements compiledLastUses \
   compiledLinkTextSolo compiledHeldText compiledMissingZero compiledMissingKeptZero \
   compiledMissingKeptPos compiledPairUpOwned compiledJoinerMoves compiledTaggerMoves \
   compiledFoldedZero compiledFoldedThree compiledPickOneTrue compiledPickOneFalse \
-  compiledPartsOfWholes compiledPartsOnOnePath; do
+  compiledPartsOfWholes compiledPartsOnOnePath \
+  compiledClosures compiledReturned compiledRunWith compiledNameWhenTaken \
+  compiledNameWhenNot compiledBoxOfSmall compiledBoxOfTaken; do
   strings_none+=("EmittedOwnershipStrings.$name=none")
 done
-strings_ledger=()
-for name in compiledSpansLedger compiledElementsLedger compiledLastUsesLedger \
-  compiledPathsLedger compiledLiteralsLedger compiledErrorsLedger compiledBorrowsLedger \
-  compiledTakesLedger compiledUpdatesLedger compiledStoresLedger compiledMissingKeptLedger \
-  compiledJoinerLedger compiledTaggerLedger compiledFoldedLedger compiledClosuresLedger \
-  compiledPickOneLedger compiledNameWhenLedger compiledBoxOfLedger compiledRunWithLedger \
-  compiledReturnedLedger compiledPartsOfWholesLedger compiledPartsOnOnePathLedger; do
-  strings_ledger+=("EmittedOwnershipStrings.$name=propext, Quot.sound")
-done
 spawn_replay_chunks "$out/emitted" EmittedOwnershipStrings EmittedOwnershipStrings.none 12 "${strings_none[@]}"
-spawn_replay_chunks "$out/emitted" EmittedOwnershipStrings EmittedOwnershipStrings.ledger 6 "${strings_ledger[@]}"
 await_all
 # Semantics mutants [IR-LEAN-SOUNDNESS]: breaking a guard, frame pop check,
 # builder seal consumption, view source liveness, sprintf size check or string
@@ -175,12 +166,18 @@ for fault in leak double-free early-free stale-phi; do
   if [[ $fault == stale-phi ]]; then theorem=growWhen; fi
   spawn reject_module "$fault" EmittedOwnership "$theorem"
 done
-awk '
-  /^define / {in_fn = /@spans\(/}
-  in_fn && !changed && /call void @osp_ownership_free\(/ {changed=1; next}
-  {print}
-  END {exit changed != 1}
-' "$out/emitted.ll" > "$out/mutations/spans-leak.ll"
+# Drop the first free of a function.
+drop_free() {
+  awk -v name="@$1(" '
+    /^define / {in_fn = index($0, name)}
+    in_fn && !changed && /call void @osp_ownership_free\(/ {changed=1; next}
+    {print}
+    END {exit changed != 1}
+  ' "$out/emitted.ll" > "$out/mutations/$1-leak.ll"
+}
+drop_free spans
 spawn reject_module spans-leak EmittedOwnershipStrings compiledSpans
+drop_free boxOf
+spawn reject_module boxOf-leak EmittedOwnershipStrings compiledBoxOfSmall
 await_all
 

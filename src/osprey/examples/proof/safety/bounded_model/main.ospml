@@ -1,0 +1,91 @@
+namespace bounded_model
+
+import bounded::Words
+import bounded::Bounds
+import bounded::Builtins
+import bounded::Narrow
+
+(** What the shipped `@osprey/bounded` rules answer on the grid of
+    `BoundedIntervalsCases.lean`, in the same lines and the same order
+    [VERIFY-KERNEL-ONLY]. `scripts/proof/bounded-intervals-ir-lean.sh` compares
+    the two, which is what ties the Lean theorems to these modules. *)
+between (lo, hi) = Words::Bound(lo = lo, hi = hi)
+
+grid () =
+    least = Builtins::minInt ()
+    most = Builtins::maxInt ()
+    [between (least, least), between (least, -5), between (least, most), between (-7, -2), between (-3, 4), between (0, 0), between (0, 9), between (1, 1), between (1, 3), between (2, 63), between (4, 9), between (5, 100), between (9, 9), between (63, 64), between (satSub (most, 1), most), between (most, most)]
+
+points () = [Builtins::minInt (), -65, -9, -1, 0, 1, 2, 7, 63, 64, satSub (Builtins::maxInt (), 1), Builtins::maxInt ()]
+
+written (interval) = match interval
+    Words::Known bound => Bounds::written bound
+    Words::Unknown => "unknown"
+
+twoBounds (a, b) =
+    given = "${Bounds::written a} ${Bounds::written b} ="
+    forEachList ([
+    "covers ${given} ${Bounds::covers (a, b)}",
+    "add ${given} ${written (Bounds::add (a, b))}",
+    "subtract ${given} ${written (Bounds::subtract (a, b))}",
+    "multiply ${given} ${written (Bounds::multiply (a, b))}",
+    "satAdd ${given} ${written (Builtins::satAddBound (a, b))}",
+    "satSub ${given} ${written (Builtins::satSubBound (a, b))}",
+    "satMul ${given} ${written (Builtins::satMulBound (a, b))}",
+    "intDiv ${given} ${written (Builtins::intDivBound (a, b))}",
+    "rem ${given} ${written (Builtins::remBound (a, b))}",
+    "join ${given} ${written (Words::Known (Builtins::join (a, b)))}",
+    "meet ${given} ${written (Builtins::meet (a, b))}"], print)
+
+named (name, interval) = match interval
+    Words::Known bound => [name => bound]
+    Words::Unknown => [=>]
+
+leaf (name) = Words::Node(kind = "Identifier", text = name, number = 0, line = 0, column = 0, parts = [], words = [=>])
+
+(** The condition `x op y` as the checker reads it from the AST. *)
+condition (op) = Words::Node(kind = "Binary", text = op, number = 0, line = 0, column = 0, parts = [Words::Part(label = "left", nodes = [leaf "x"]), Words::Part(label = "right", nodes = [leaf "y"])], words = [=>])
+
+bounded (scope, name) = match mapGet (scope.bounds, name)
+    Success bound => Words::Known bound
+    Error _ => Words::Unknown
+
+refined (scope) = written (bounded (scope, "x")) + " " + written (bounded (scope, "y"))
+
+compared (given, op, scope) =
+    forEachList ([
+    "true ${op} ${given} ${refined (Narrow::truth (scope, condition op, \(known, node) => bounded (known, node.text)))}",
+    "false ${op} ${given} ${refined (Narrow::falsity (scope, condition op, \(known, node) => bounded (known, node.text)))}"], print)
+
+twoSides (a, b) =
+    given = "${written a} ${written b} ="
+    forEachList ([
+    "min ${given} ${written (Builtins::minInterval (a, b))}",
+    "max ${given} ${written (Builtins::maxInterval (a, b))}",
+    "bitAnd ${given} ${written (Builtins::bitAndInterval (a, b))}",
+    "shiftRight ${given} ${written (Builtins::shiftRightInterval (a, b))}"], print)
+    known = mapMerge (named ("x", a), named ("y", b))
+    scope = Words::Scope(bounds = known, shadowed = [], returns = [=>], rebound = [])
+    forEachList ([">=", ">", "<=", "<", "==", "!="], \op => compared (given, op, scope))
+
+twoPoints (x, y) =
+    forEachList ([
+    "satAdd ${x} ${y} = ${satAdd (x, y)}",
+    "satSub ${x} ${y} = ${satSub (x, y)}",
+    "satMul ${x} ${y} = ${satMul (x, y)}",
+    "bitAnd ${x} ${y} = ${bitAnd (x, y)}",
+    "shiftRight ${x} ${y} = ${shiftRight (x, y)}"], print)
+    forEachList (filterList ([y], \divisor => divisor >= 1), \divisor => divided (x, divisor))
+
+divided (x, y) =
+    forEachList ([
+    "intDiv ${x} ${y} = ${try (toString (intDiv (x, y))) ?: "fault"}",
+    "rem ${x} ${y} = ${try (toString (x % y)) ?: "fault"}"], print)
+
+main () =
+    bounds = grid ()
+    sides = listPrepend (mapList (bounds, \bound => Words::Known bound), Words::Unknown)
+    forEachList (bounds, \a => forEachList (bounds, \b => twoBounds (a, b)))
+    forEachList (sides, \a => forEachList (sides, \b => twoSides (a, b)))
+    print "length = ${written (Builtins::lengthBound ())}"
+    forEachList (points (), \x => forEachList (points (), \y => twoPoints (x, y)))

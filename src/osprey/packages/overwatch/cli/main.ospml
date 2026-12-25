@@ -29,12 +29,13 @@ type Options =
     out : string
     sarif : string
     summary : string
+    outputs : string
     failOn : string
     failOver : int
     settings : List<Config::Setting>
 
 noOptions () =
-    Options(command = "", root = "", config = "", rebuild = false, changed = "", only = "", onlyFiles = "", format = "markdown", annotations = false, json = "", out = "", sarif = "", summary = "", failOn = "none", failOver = 0, settings = [])
+    Options(command = "", root = "", config = "", rebuild = false, changed = "", only = "", onlyFiles = "", format = "markdown", annotations = false, json = "", out = "", sarif = "", summary = "", outputs = "", failOn = "none", failOver = 0, settings = [])
 
 usage () = "Usage: overwatch <command> [folder] [options]
 
@@ -47,7 +48,8 @@ Commands:
 
 What to scan:
   --only GLOB            Report on the files that match
-  --only-files FILE      Report on the files listed in FILE, one on each line
+  --only-files FILE      Report on what the files listed in FILE, one on each
+                         line, have a part in: a function or a test of it
   --changed FILE         Read only this file again
   --rebuild              Read every file again
 
@@ -57,6 +59,7 @@ Output:
   --json FILE            Write the JSON report to FILE
   --sarif FILE           Write a SARIF 2.1.0 report to FILE
   --summary FILE         Write a GitHub job summary to FILE
+  --outputs FILE         Write the counts to FILE as outputs of a GitHub step
   --gha-annotations      Print GitHub annotations too
   --fail-on NAME         Exit with 1 on findings: none, overfitted, suspect or review
   --fail-over N          Allow N of them
@@ -127,6 +130,7 @@ valued (o : Options, flag, value) = match flag
     "--out" => Success(value = o(out = value))
     "--sarif" => Success(value = o(sarif = value))
     "--summary" => Success(value = o(summary = value))
+    "--outputs" => Success(value = o(outputs = value))
     "--format" => oneOf (flag, value, ["markdown", "json", "sarif", "gha"], o(format = value))
     "--fail-on" => oneOf (flag, value, Sarif::failOnNames (), o(failOn = value))
     "--fail-over" => allowance (o, flag, value)
@@ -177,7 +181,8 @@ deliver (o : Options, report) =
     toMarkdown = written (o.out, Report::renderMarkdown report)
     toSarif = written (o.sarif, Sarif::renderSarif report)
     toSummary = written (o.summary, Sarif::renderJobSummary (report, o.failOn, o.failOver))
-    problems = listConcat (listConcat (toJson, toMarkdown), listConcat (toSarif, toSummary))
+    toOutputs = written (o.outputs, Sarif::renderOutputs (report, o.failOn, o.failOver))
+    problems = listConcat (listConcat (toJson, toMarkdown), listConcat (toSarif, listConcat (toSummary, toOutputs)))
     print (shown (o, report))
     match problems
         [] => ended (o, report)

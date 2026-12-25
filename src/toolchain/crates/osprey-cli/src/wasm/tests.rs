@@ -196,16 +196,8 @@ fn compile_object_lowers_textual_ir_with_clang() {
     // Other driver tests replace OSPREY_WASM_CC with a no-op stub.
     let _g = lock_env();
     // [WASM-TARGET-IR] [WASM-TARGET-LINK]
-    // Requires clang (present wherever `make test` runs); a tiny valid module
-    // exercises the write-IR + `clang -c` lowering path end to end.
-    if Command::new(tool("OSPREY_WASM_CC", "clang"))
-        .arg("--version")
-        .output()
-        .is_err()
-    {
-        eprintln!("skipping compile_object test: clang absent");
-        return;
-    }
+    // The compiler needs clang, so a machine without it fails here: a tiny
+    // valid module exercises the write-IR + `clang -c` lowering path end to end.
     let stem = format!("osprey_cli_unit_{}", std::process::id());
     let obj = compile_object(&stem, "define i32 @main() {\n  ret i32 0\n}\n")
         .expect("clang lowers trivial IR to a wasm object");

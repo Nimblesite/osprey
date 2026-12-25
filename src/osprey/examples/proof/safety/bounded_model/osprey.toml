@@ -1,0 +1,12 @@
+[project]
+name = "bounded-model-cases"
+source_roots = [".", "../../../../packages/bounded/src"]
+default_namespace = "bounded_model"
+entry = "main.ospml"
+
+[modules]
+allow_wildcard_imports = false
+
+[lints]
+namespace-folder-drift = "info"
+unexampled-export = "info"

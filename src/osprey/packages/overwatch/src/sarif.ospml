@@ -38,10 +38,19 @@ module Sarif
             true => 2
             false => 0
 
-    (** `report` with only the findings in the files at `paths`. *)
+    (** `report` with only the findings that a file at `paths` has a part in:
+        it holds the function, or a test that hands the function its texts. *)
     export onlyFiles (report : Types::ScanReport, paths) =
         wanted = foldList (paths, Map (), \(m, p) => mapSet (m, Classify::cleanPath p, true))
-        report(findings = filterList (report.findings, \f => mapContains (wanted, f.code.path)))
+        report(findings = filterList (report.findings, \f => mapContains (wanted, f.code.path) || hasTestIn (f, wanted)))
+
+    hasTestIn (f : Types::Finding, wanted) =
+        !isEmpty (filterList (f.neighbors, \n => mapContains (wanted, n.testPath)))
+
+    (** How the gate ended, as the lines with which a step of a GitHub job tells
+        the later ones. *)
+    export renderOutputs (report : Types::ScanReport, failOn, failOver) =
+        "findings=${listLength report.findings}\nblocking=${listLength (blocking (report.findings, failOn))}\npassed=${exitCode (report, failOn, failOver) == 0}\n"
 
     // --- GitHub annotations ---
 

@@ -1,16 +1,17 @@
-/- [VERIFY-KERNEL-ONLY] [VERIFY-EFFECTS-CALLER] [VERIFY-EFFECTS-HANDLER]
-Formal soundness proofs for `@osprey/bounded` interval arithmetic and
-interval effect-contract boundaries:
+/- [VERIFY-KERNEL-ONLY]
+Soundness of `@osprey/bounded` interval arithmetic:
   - `src/osprey/packages/bounded/src/bounds.ospml`:
     `literal`, `covers`, `add`, `subtract`, and `multiply` (both the 4-corner
     hull `min4`/`max4` and exact equivalence to `bounds.ospml`'s list-fold
     `numbers`/`absorb`/`lowest`/`highest`/`head` implementation, including
     `Int64` checked-arithmetic overflow rejection matching `[ARITH-EFFECT]`
     `0037-ArithmeticEffects.md`).
-  - Operational semantics of contracted algebraic effects (`perform`, `handle`,
-    `control once` `resume`, and `control abort`), proving that static
-    `covers` discharge at caller and handler boundaries prevents runtime
-    contract violations and guarantees continuation postconditions.
+  - `src/osprey/packages/bounded/src/builtins.ospml`: the interval rule of each
+    builtin.
+
+These are definitions written in Lean. `BoundedIntervalsCases.lean` prints what
+they answer on 8,329 cases and the gate compares that with what the shipped
+modules answer, so a rule that drifts from its theorem fails.
 
 Axiom footprint: pure Lean 4 core (`Init` only, zero `sorry`, zero
 `native_decide`, zero `Classical.choice`, zero `Quot.sound`); theorems over
@@ -380,103 +381,6 @@ theorem multiply_overflow_rejects (a b : Bound)
   · cases checkedMul a.lo b.lo <;> cases checkedMul a.lo b.hi <;> simp [h]
   · cases checkedMul a.lo b.lo <;> cases checkedMul a.lo b.hi <;>
     cases checkedMul a.hi b.lo <;> simp [h]
-
-/-! ### Operational Semantics of Contracted Algebraic Effects (`perform` / `handle` / `resume` / `abort`) -/
-
-/-- Contract attached to a single algebraic effect operation (`@requires` / `@ensures`). -/
-structure EffectContract where
-  req : Bound
-  ens : Bound
-  deriving DecidableEq, Repr
-
-/-- Handler arm action for a single-shot algebraic effect (`control once` vs `control abort`). -/
-inductive HandlerArm where
-  /-- Computes `res = body arg` and resumes the delimited continuation with `res`. -/
-  | resume (body : Int → Int)
-  /-- Aborts the delimited continuation and returns `fallback arg` from `handle`. -/
-  | abort (fallback : Int → Int)
-
-/-- Small algebraic-effect computation tree under a `handle` block. -/
-inductive EffectExpr where
-  | ret (value : Int)
-  | perform (arg : Int) (cont : Int → EffectExpr)
-
-/-- Runtime outcome of evaluating a contracted `handle` expression with dynamic monitors. -/
-inductive EvalOutcome where
-  | ok (value : Int)
-  | reqViolation (badArg : Int)
-  | ensViolation (badRes : Int)
-  deriving DecidableEq, Repr
-
-/-- Runtime-monitored big-step evaluation of `handle contract arm expr`.
-Checks `@requires` before every `perform` and `@ensures` before every `resume(v)`.
-`control abort` bypasses `@ensures` and exits `handle` directly. -/
-def evalHandled (c : EffectContract) (arm : HandlerArm) : EffectExpr → EvalOutcome
-  | .ret v => .ok v
-  | .perform arg cont =>
-      if decide (c.req.lo ≤ arg ∧ arg ≤ c.req.hi) then
-        match arm with
-        | .abort fallback => .ok (fallback arg)
-        | .resume body =>
-            let res := body arg
-            if decide (c.ens.lo ≤ res ∧ res ≤ c.ens.hi) then
-              evalHandled c arm (cont res)
-            else
-              .ensViolation res
-      else
-        .reqViolation arg
-
-/-- Static validity of a computation `expr` under contract `c`: every `perform`
-argument is statically bounded by `argB` with `covers c.req argB = true`, and
-continuations assume `Member res c.ens` to produce a value in `outB`. -/
-inductive StaticValid (c : EffectContract) (outB : Bound) : EffectExpr → Prop where
-  | ret (v : Int) (hv : Member v outB) : StaticValid c outB (.ret v)
-  | perform (arg : Int) (argB : Bound) (cont : Int → EffectExpr)
-      (harg : Member arg argB)
-      (hreq : covers c.req argB = true)
-      (hcont : ∀ res, Member res c.ens → StaticValid c outB (cont res)) :
-      StaticValid c outB (.perform arg cont)
-
-/-- Static validity of a handler arm against contract `c` and overall `handle`
-output bound `outB`. -/
-def HandlerValid (c : EffectContract) (outB : Bound) : HandlerArm → Prop
-  | .resume body =>
-      ∃ retB, covers c.ens retB = true ∧ ∀ x, Member x c.req → Member (body x) retB
-  | .abort fallback =>
-      ∃ abortB, covers outB abortB = true ∧ ∀ x, Member x c.req → Member (fallback x) abortB
-
-/-- Soundness of contracted algebraic effect handling (`[VERIFY-EFFECTS-CALLER]` &
-`[VERIFY-EFFECTS-HANDLER]`): any statically verified `perform` body executed under
-any statically verified `resume` or `abort` handler arm NEVER triggers a runtime
-`@requires` or `@ensures` violation and always returns a value inside `outB`. -/
-theorem effect_handle_sound (c : EffectContract) (outB : Bound)
-    (arm : HandlerArm) (expr : EffectExpr)
-    (hexpr : StaticValid c outB expr)
-    (harm : HandlerValid c outB arm) :
-    ∃ v, evalHandled c arm expr = .ok v ∧ Member v outB := by
-  induction hexpr with
-  | ret v hv =>
-      exact ⟨v, rfl, hv⟩
-  | perform arg argB cont harg hreq _ ih =>
-      have hargReq : Member arg c.req := covers_sound c.req argB arg hreq harg
-      have hdecReq : decide (c.req.lo ≤ arg ∧ arg ≤ c.req.hi) = true :=
-        decide_eq_true hargReq
-      cases arm with
-      | abort fallback =>
-          rcases harm with ⟨abortB, hcovAbort, hfb⟩
-          have hmem : Member (fallback arg) outB :=
-            covers_sound outB abortB (fallback arg) hcovAbort (hfb arg hargReq)
-          refine ⟨fallback arg, ?_, hmem⟩
-          simp [evalHandled, hdecReq]
-      | resume body =>
-          rcases harm with ⟨retB, hcovEns, hbody⟩
-          have hresEns : Member (body arg) c.ens :=
-            covers_sound c.ens retB (body arg) hcovEns (hbody arg hargReq)
-          have hdecEns : decide (c.ens.lo ≤ body arg ∧ body arg ≤ c.ens.hi) = true :=
-            decide_eq_true hresEns
-          rcases ih (body arg) hresEns with ⟨v, heval, hv⟩
-          refine ⟨v, ?_, hv⟩
-          simp [evalHandled, hdecReq, hdecEns, heval]
 
 /-! ### Builtin Interval Soundness Theorems (`#603` / Perception builtins, pure `Init` only) -/
 

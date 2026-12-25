@@ -1,99 +1,176 @@
-// Compiler-checked Osprey Signal<T> tests for `overwatch-ext.wasm`
-// (the pure-Osprey VS Code extension controller that replaces TS store,
-// statusBar, findingsTree, lspClient, modelPicker, and types).
+// Tests of the VS Code extension's controller ([OVERWATCH-VSIX-SIGNALS]).
+//
+// The reports are written by the engine itself, so the two cannot drift apart.
 
 namespace overwatch_ext_tests
 
+import overwatch::Report
 import overwatch_ext::Controller
 import overwatch_ext::ExtSignals
+import overwatch_tests::Checks
+import overwatch_tests::Samples
 
-hasDep (deps, needle) =
-    foldList (deps, false, \(found, d) => found || contains (d, needle))
+SCANNING = "phase | \"scanning\""
+NONE_LISTED = "findingsCount | 0"
 
-sampleReportJson () =
-    "{\"root\":\"/repo\",\"analysisMode\":\"both\",\"embeddingProvider\":\"local\",\"embeddingModel\":\"local-hash-v1\",\"stats\":{\"filesScanned\":12,\"filesReparsed\":1,\"codeUnits\":30,\"testUnits\":20,\"added\":1,\"updated\":0,\"evicted\":0,\"unchanged\":29,\"salsaRevision\":2,\"salsaEarlyCutoffs\":1,\"salsaMemoHits\":11,\"freshJudgeCalls\":0,\"cachedJudgeCalls\":0},\"findings\":[{\"severity\":\"Suspect\",\"code\":{\"id\":\"f1\",\"path\":\"src/a.rs\",\"symbol\":\"fn_a\",\"language\":\"rust\",\"startLine\":10,\"endLine\":25,\"contentHash\":\"h1\"},\"topScore\":0.91,\"topCosine\":0.89,\"topLiteralOverlap\":0.85,\"hypothesis\":\"loose literal guard\",\"detectedBy\":\"both\",\"kernelStatus\":\"unverified\",\"kernelWitness\":\"\",\"kernelFixtures\":0,\"verdict\":{\"kind\":\"unjudged\"},\"neighbors\":[{\"testId\":\"t1\",\"testPath\":\"tests/t.rs\",\"testSymbol\":\"test_a\",\"testStartLine\":1,\"testEndLine\":12,\"cosine\":0.89,\"literalOverlap\":0.85,\"score\":0.91,\"sharedLiterals\":[\"FIXTURE_A\"]}]},{\"severity\":\"NeedsReview\",\"code\":{\"id\":\"f2\",\"path\":\"src/b.rs\",\"symbol\":\"fn_b\",\"language\":\"rust\",\"startLine\":30,\"endLine\":40,\"contentHash\":\"h2\"},\"topScore\":0.47,\"topCosine\":0.46,\"topLiteralOverlap\":0.0,\"hypothesis\":\"mirrors test\",\"detectedBy\":\"embeddings\",\"kernelStatus\":\"unverified\",\"kernelWitness\":\"\",\"kernelFixtures\":0,\"verdict\":{\"kind\":\"unjudged\"},\"neighbors\":[]}]}"
+shopJson () = Report::renderJson (Samples::report ())
 
-runWithPayload (payload, work) =
+// The store after the event `name`, with `payload` held for it.
+after (store, name, detail, payload) =
     handle ui::Slices
         fetch _ => payload
-    work ()
+    (Controller::dispatchEvent (store, name, detail)).stepStore
 
-expectDeps (deps, wantIn, wantOut) =
-    forEachList (wantIn, \n => expect (hasDep (deps, n), true))
-    forEachList (wantOut, \n => expect (hasDep (deps, n), false))
+step (store, name, detail) = after (store, name, detail, "")
 
-testExtSignalDependencyIsolation () =
-    lspDeps = signalDependencies ExtSignals::lspConfigJson
-    expectDeps (lspDeps, ["ExtWorkspaceSig", "ExtSettingsSig"], ["ExtFilterSig", "ExtSelectionSig", "ExtReportSig", "ExtDirtySig", "ExtDashboardSig", "ExtLspSig"])
+begin (store, detail) = step (store, "ext:beginScan", detail)
 
-    treeDeps = signalDependencies ExtSignals::findingsTreeJson
-    expectDeps (treeDeps, ["ExtLifecycleSig", "ExtReportSig", "ExtDirtySig", "ExtFilterSig"], ["ExtWorkspaceSig", "ExtLspSig"])
+commit (store, detail, payload) = after (store, "ext:commitReport", detail, payload)
 
-stepWithPayload (payload, s, ev, detail) =
-    runWithPayload (payload, \() =>
-        res = Controller::dispatchEvent (s, ev, detail)
-        res.stepStore)
+configure (store, detail) = step (store, "ext:settings", detail)
 
-step (s, ev, detail) =
-    stepWithPayload ("", s, ev, detail)
+opened () = step (ExtSignals::initial (), "ext:workspace", "{\"workspaceRoot\":\"/work/shop\"}")
 
-testExtRaceGuardDirtyProjectionAndLspRevisions () =
-    s0 = ExtSignals::initial ()
-    stInit = step (s0, "ext:init", "{\"extensionPath\":\"/ext\",\"workspaceRoot\":\"/repo\",\"bundledBinary\":\"/ext/bin/overwatch\"}")
-    lspRev0 = signalRevisionOf stInit.frames "lspConfig"
-    treeRev0 = signalRevisionOf stInit.frames "findingsTree"
-    engRev0 = signalRevisionOf stInit.frames "engineTree"
-    expect (engRev0 >= 0, true)
+scanned () = commit (begin (opened (), "{}"), "{\"ticket\":2}", shopJson ())
 
-    // 1. Stale async scan ticket rejected without clobbering newer scan.
-    stScan1 = step (stInit, "ext:beginScan", "{\"changedFile\":\"src/a.rs\"}")
-    expect (stScan1.lifecycle.activeTicket, 1)
-    stScan2 = step (stScan1, "ext:beginScan", "{\"changedFile\":\"src/b.rs\"}")
-    expect (stScan2.lifecycle.activeTicket, 2)
-    stStale = stepWithPayload (sampleReportJson (), stScan2, "ext:commitReport", "{\"ticket\":1,\"clearedFile\":\"src/a.rs\"}")
-    expect (stStale.report.hasReport, false)
-    expect (stStale.lifecycle.phase, "scanning")
+shown (store, path) = Checks::at (Controller::encodeState store, path)
 
-    // 2. Valid scan ticket commits report atomically; lspConfig revision MUST NOT bump!
-    stReady = stepWithPayload (sampleReportJson (), stScan2, "ext:commitReport", "{\"ticket\":2,\"clearedFile\":\"src/b.rs\"}")
-    expect (stReady.report.hasReport, true)
-    expect (stReady.lifecycle.phase, "ready")
-    expect (signalRevisionOf stReady.frames "lspConfig", lspRev0)
-    expect (signalRevisionOf stReady.frames "findingsTree" > treeRev0, true)
+states (store, table) = Checks::rows (table, \cells => shown (store, Checks::cell (cells, 0)))
 
-    // 3. Changing filter updates ONLY findingsTree & statusBar — lspConfig & engineTree stay retained!
-    engBeforeFilter = signalRevisionOf stReady.frames "engineTree"
-    stSuspect = step (stReady, "ext:filter", "{\"filter\":\"suspect\"}")
-    expect (signalRevisionOf stSuspect.frames "lspConfig", lspRev0)
-    expect (signalRevisionOf stSuspect.frames "engineTree", engBeforeFilter)
-    stateSuspect = Controller::encodeState stSuspect
-    expect (contains (stateSuspect, "\"findingsCount\":1"), true)
+revisionsOf store = shown (store, "revisions")
 
-    // 4. Marking src/a.rs dirty hides its stale row from visible findings while canonical report keeps it!
-    stAll = step (stSuspect, "ext:filter", "{\"filter\":\"all\"}")
-    stDirty = step (stAll, "ext:markDirty", "{\"path\":\"./src/a.rs\"}")
-    expect (contains (Controller::encodeState stDirty, "\"findingsCount\":1"), true)
-    expect (contains (Controller::encodeState stDirty, "\"dirtyCount\":1"), true)
-    expect (signalRevisionOf stDirty.frames "lspConfig", lspRev0)
+revision (store, name) = shown (store, "revisions.${name}")
 
-    // 5. Updating embedding model bumps lspConfig revision and emits updated LSP args!
-    stOllama = step (stDirty, "ext:settings", "{\"provider\":\"ollama\",\"model\":\"nomic-embed-text\"}")
-    expect (signalRevisionOf stOllama.frames "lspConfig" > lspRev0, true)
-    encOllama = Controller::encodeState stOllama
-    expect (contains (encOllama, "nomic-embed-text"), true)
-    expect (contains (encOllama, "\"language\":\"osprey\""), true)
+depends (found, wanted) =
+    names = split (wanted, " ") ?: []
+    expect (listLength found, listLength names)
+    forEachList (names, \name => expect ("${name} ${listLength (filterList (found, \d => contains (d, name)))}", "${name} 1"))
 
-    // 6. Disabling LSP sets enabled=false and empty key!
-    stNoLsp = step (stOllama, "ext:settings", "{\"lspEnabled\":false}")
-    expect (contains (Controller::encodeState stNoLsp, "\"enabled\":false"), true)
+dependencies () =
+    depends (signalDependencies ExtSignals::lspConfigJson, "Workspace Settings")
+    depends (signalDependencies ExtSignals::statusBarJson, "Lifecycle Report Dirty Filter")
+    depends (signalDependencies ExtSignals::findingsTreeJson, "Lifecycle Report Dirty Filter")
+    depends (signalDependencies ExtSignals::engineTreeJson, "Settings Report Lsp")
 
-    // 7. Live watch queue + AI brief generation in pure Osprey!
-    stQ = step (stNoLsp, "ext:queueWatch", "{\"path\":\"./src/a.rs\"}")
-    expect (stQ.watch.pendingWatchFile, "src/a.rs")
-    stBrief = step (stQ, "ext:briefFor", "{\"id\":\"f1\"}")
-    expect (contains (stBrief.lastBrief, "Overwatch Overfit Candidate"), true)
-    expect (contains (stBrief.lastBrief, "fn_a"), true)
+beforeAScan () =
+    states (opened (), [
+        "phase | \"idle\"",
+        "statusBar.text | \"$" + "(shield) Overwatch\"",
+        "statusBar.tooltip | \"Overwatch has not scanned yet\"",
+        "findingsTree.0.command | \"overwatch.rescan\"",
+        "selectedFindingId | null",
+        "scanArgs | [\"scan\",\"/work/shop\",\"--format\",\"json\"]",
+        "lsp.enabled | true",
+        "lsp.command | \"overwatch\"",
+        "lsp.args | [\"lsp\",\"/work/shop\"]",
+        "lsp.initializationOptions | {}",
+        "mcpServer | {\"command\":\"overwatch\",\"args\":[\"mcp\",\"/work/shop\"]}"
+    ])
+    expect (shown (ExtSignals::initial (), "lsp.enabled"), "false")
 
-test ("Osprey WASM extension controller isolates lspConfig and findingsTree Signal<T> dependencies", \() => testExtSignalDependencyIsolation ())
+afterAScan () =
+    states (scanned (), [
+        "phase | \"ready\"",
+        "findingsCount | 1",
+        "statusBar.text | \"$" + "(warning) Overwatch: 1\"",
+        "statusBar.tooltip | \"1 function to look at\"",
+        "findingsTree.0.label | \"slug\"",
+        "findingsTree.0.description | \"Likely overfitted · src/shop.py:1\"",
+        "findingsTree.0.kind | \"finding\"",
+        "findingTargets.0.codePath | \"/work/shop/src/shop.py\"",
+        "findingTargets.0.test | {\"path\":\"/work/shop/tests/test_shop.py\",\"line\":1}",
+        "engineTree.0.description | \"off\"",
+        "engineTree.1.description | \"2 functions, 2 tests\""
+    ])
+    Checks::has (shown (scanned (), "findingTargets.0.aiBrief"), "Overwatch reports `slug` as likely overfitted.")
+    expect (shown (scanned (), "selectedFindingId"), shown (scanned (), "findingTargets.0.id"))
 
-test ("Osprey WASM extension controller enforces scanTicket races, dirty projection, LSP config, and AI brief", \() => testExtRaceGuardDirtyProjectionAndLspRevisions ())
+lateAnswers () =
+    first = begin (opened (), "{\"changedFile\":\"src/a.py\"}")
+    second = begin (first, "{\"changedFile\":\"src\\\\b.py\"}")
+    states (second, [SCANNING, "scanArgs.5 | \"src/b.py\"", "findingsTree.0.label | \"Scanning…\""])
+    // An answer to the first scan neither fills nor fails the second one.
+    late = commit (second, "{\"ticket\":2}", shopJson ())
+    states (late, [SCANNING, NONE_LISTED])
+    lateFailure = step (second, "ext:failScan", "{\"ticket\":2,\"message\":\"no\"}")
+    states (lateFailure, [SCANNING, "errorMessage | \"\""])
+    // Nor does one about the folder that was open before.
+    moved = step (second, "ext:workspace", "{\"workspaceRoot\":\"/work/other\"}")
+    old = commit (moved, "{\"ticket\":3}", shopJson ())
+    states (old, ["phase | \"idle\"", NONE_LISTED, "scanArgs.1 | \"/work/other\""])
+
+failures () =
+    begun = begin (opened (), "{}")
+    states (step (begun, "ext:failScan", "{\"ticket\":2,\"message\":\"spawn ENOENT\"}"), [
+        "phase | \"error\"",
+        "statusBar.tone | \"error\"",
+        "findingsTree.0.label | \"The scan failed\"",
+        "findingsTree.0.description | \"spawn ENOENT\""
+    ])
+    // A broken report is a failure, never an empty list.
+    broken = commit (scanned (), "{\"ticket\":1}", "{\"stats\":{}}")
+    states (broken, ["phase | \"ready\""])
+    again = commit (begin (scanned (), "{}"), "{\"ticket\":3}", "{\"stats\":{}}")
+    states (again, ["phase | \"error\"", "errorMessage | \"the report has no counts\""])
+
+changedFiles () =
+    // Findings about a file that changed no longer hold. Its next scan decides.
+    dirty = step (step (scanned (), "ext:markDirty", "{\"path\":\"./src/shop.py\"}"), "ext:markDirty", "{\"path\":\"src/other.py\"}")
+    states (dirty, [NONE_LISTED, "statusBar.tooltip | \"Nothing to report\"", "findingTargets.0.symbol | \"slug\""])
+    begun = begin (dirty, "{\"changedFile\":\"src/other.py\"}")
+    other = commit (begun, "{\"ticket\":3,\"clearedFile\":\"src/other.py\"}", shopJson ())
+    expect ("${other.dirty.dirtyPaths}", "[\"src/shop.py\"]")
+    all = commit (begin (other, "{}"), "{\"ticket\":4}", shopJson ())
+    expect (shown (all, "findingsCount"), "1")
+    queued = step (all, "ext:queueWatch", "{\"path\":\"src\\\\a.py\"}")
+    expect (shown (queued, "pendingWatchFile"), "\"src/a.py\"")
+    expect (shown (step (queued, "ext:consumeWatch", "{}"), "pendingWatchFile"), "\"\"")
+
+settings () =
+    s0 = scanned ()
+    s1 = configure (s0, "{\"judge.mode\":\"auto\",\"judge.provider\":\"ollama\",\"binaryPath\":\" /opt/overwatch \"}")
+    states (s1, [
+        "binaryPath | \"/opt/overwatch\"",
+        "lsp.command | \"/opt/overwatch\"",
+        "lsp.initializationOptions | {\"judge.mode\":\"auto\",\"judge.provider\":\"ollama\"}",
+        "scanArgs | [\"scan\",\"/work/shop\",\"--format\",\"json\",\"--judge\",\"auto\",\"--judge-provider\",\"ollama\"]"
+    ])
+    // A setting that is not named stays. One that is emptied goes.
+    s2 = configure (s1, "{\"judge.provider\":\"\",\"lsp.enabled\":false}")
+    states (s2, ["lsp.enabled | false", "lsp.initializationOptions | {\"judge.mode\":\"auto\"}", "binaryPath | \"/opt/overwatch\""])
+    // Every choice of a judge sets things that exist.
+    forEachList ([0, 1, 2, 3], \i => judgeIsReal (s0, i))
+    expect (shown (s0, "judges.4.settings"), "{}")
+
+judgeIsReal (store, i : int) =
+    chosen = configure (store, shown (store, "judges.${i}.settings"))
+    mode = match i
+        0 => "\"off\""
+        _ => "\"auto\""
+    expect (Checks::at (shown (chosen, "scanArgs"), "5"), mode)
+
+drawnAgain (before, now, wanted) =
+    names = filterList (["statusBar", "findingsTree", "engineTree", "lspConfig"], \n => revision (before, n) != revision (now, n))
+    expect (join (names, " "), wanted)
+
+drawing () =
+    s0 = scanned ()
+    r0 = revisionsOf s0
+    // The language server restarts only when its own settings change.
+    s1 = step (s0, "ext:filter", "{\"filter\":\"review\"}")
+    expect (shown (s1, "findingsCount"), "0")
+    drawnAgain (s0, s1, "statusBar findingsTree")
+    s2 = step (s0, "ext:lspStatus", "{\"status\":\"running\"}")
+    drawnAgain (s0, s2, "engineTree")
+    s3 = configure (s0, "{\"judge.mode\":\"auto\"}")
+    drawnAgain (s0, s3, "engineTree lspConfig")
+    expect (revisionsOf (step (s0, "ext:nothing", "{}")), r0)
+
+test ("each region depends on what it shows and no more", dependencies)
+test ("before a scan the editor claims nothing", beforeAScan)
+test ("a report fills the tree, the status bar and the commands", afterAScan)
+test ("a late answer changes nothing", lateAnswers)
+test ("a failed scan is shown as one", failures)
+test ("findings about a changed file wait for its next scan", changedFiles)
+test ("settings reach the scan and the language server", settings)
+test ("a change draws only the regions that show it", drawing)

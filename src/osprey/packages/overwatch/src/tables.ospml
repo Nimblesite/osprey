@@ -206,13 +206,50 @@ module Tables
             true => from
             false => literalIn (f, satAdd (from, 1), to)
 
-    (** The names of the columns of a Go or C table, from the struct type
-        written before it or declared in the file. *)
-    export fieldNames (f, lang, open) = match lang
-        "go" => goFields (f, satSub (open, 1))
-        "c" => typedFields (f, rowType (f, satSub (open, 2)))
-        "cpp" => typedFields (f, rowType (f, satSub (open, 2)))
+    // --- The columns of Go and C tables ---
+
+    RECORDS = ["struct", "class", "union"]
+
+    (** Where the struct types of a Go or C file list their fields: the index
+        of the `{`, by the name of the type. *)
+    export structs (f : Source::File, lang) = match listContains (["go", "c", "cpp"], lang)
+        true => fold (range (0, f.count), Map (), \(m, i) => addStruct (m, f, lang, i))
+        false => Map ()
+
+    addStruct (m, f, lang, i) = match Source::sym (f, i) == "{"
+        true => foldList (structNames (f, lang, i), m, \(acc, name) => addFirst (acc, name, i))
+        false => m
+
+    addFirst (m, name, i) = match mapContains (m, name)
+        true => m
+        false => mapSet (m, name, i)
+
+    // What the type with the fields at `open` is called: `type name struct {`
+    // in Go, `struct name {` and `struct { … } name` in C.
+    structNames (f, lang, open) =
+        before = Source::sym (f, satSub (open, 1))
+        first = Source::sym (f, satSub (open, 2))
+        after = Source::sym (f, Source::past (f, open))
+        match listContains (RECORDS, before)
+            true => match lang
+                "go" => [first]
+                _ => [after]
+            false => match listContains (RECORDS, first)
+                true => [before, after]
+                false => []
+
+    (** The names of the columns of the table at `open`, from the struct type
+        written before it or from `known`, the types of its file. *)
+    export fieldNames (f, lang, known, open) = match lang
+        "go" => goFields (f, known, satSub (open, 1))
+        "c" => typedFields (f, known, rowType (f, satSub (open, 2)))
+        "cpp" => typedFields (f, known, rowType (f, satSub (open, 2)))
         _ => []
+
+    // Where the type at `at` lists its fields, or -1.
+    fieldsOf (f, known, at) = match Source::sym (f, at) == "}"
+        true => Source::mate (f, at)
+        false => mapGet (known, Source::sym (f, at)) ?: -1
 
     // The type in `struct row rows[] = {`, `row rows[] = {` and
     // `vector<row> rows = {`, from the token before the `=`.
@@ -225,21 +262,12 @@ module Tables
             false => satSub (name, 1)
 
     // `const char *name;` declares `name`.
-    typedFields (f, at) =
-        open = match Source::sym (f, at) == "}"
-            true => Source::mate (f, at)
-            false => structNamed (f, Source::sym (f, at), 0)
+    typedFields (f, known, at) =
+        open = fieldsOf (f, known, at)
         lines = match open > 0
             true => items (f, open)
             false => []
         mapList (lines, \line => lastName (f, line.from, line.to, ""))
-
-    // Index of the `{` of `struct name {` or of `struct { … } name`, or -1.
-    structNamed (f : Source::File, name, i) = match i >= f.count || isEmpty name
-        true => -1
-        false => match Source::sym (f, i) == "{" && (Source::sym (f, satSub (i, 1)) == name || Source::sym (f, Source::past (f, i)) == name)
-            true => i
-            false => structNamed (f, name, satAdd (i, 1))
 
     lastName (f, i, end, found) = match i >= end || Source::sym (f, i) == "=" || Source::sym (f, i) == "["
         true => found
@@ -247,20 +275,11 @@ module Tables
             true => lastName (f, satAdd (i, 1), end, Source::sym (f, i))
             false => lastName (f, satAdd (i, 1), end, found)
 
-    goFields (f, prev) =
-        inline = match Source::sym (f, prev) == "}" && Source::sym (f, satSub (Source::mate (f, prev), 1)) == "struct"
-            true => Source::mate (f, prev)
-            false => declaredStruct (f, Source::sym (f, prev), 0)
-        match inline > 0
-            true => structFields (f, satAdd (inline, 1), Source::mate (f, inline), [])
+    goFields (f, known, prev) =
+        open = fieldsOf (f, known, prev)
+        match open > 0 && Source::sym (f, satSub (open, 1)) == "struct"
+            true => structFields (f, satAdd (open, 1), Source::mate (f, open), [])
             false => []
-
-    // Index of the `{` of `type name struct {`, or -1.
-    declaredStruct (f : Source::File, name, i) = match i >= f.count || isEmpty name
-        true => -1
-        false => match Source::sym (f, i) == "type" && Source::sym (f, satAdd (i, 1)) == name && Source::sym (f, satAdd (i, 2)) == "struct"
-            true => satAdd (i, 3)
-            false => declaredStruct (f, name, satAdd (i, 1))
 
     // `name, input string` on one line names two fields.
     structFields (f, i, end, acc) = match i >= end
