@@ -8,22 +8,23 @@ namespace overwatch
 
 (** The files and units of a workspace, and how to bring them up to date. *)
 module Reader
-    (** What is known after a pass. `reparsed` counts the files read anew. *)
+    (** What is known after a pass. `reparsed` holds the paths of the files read
+        anew, each once. *)
     export type Pass =
         files : Map<string, Types::FileEntry>
         units : Map<string, List<Types::CodeUnit>>
-        reparsed : int
+        reparsed : Map<string, bool>
 
     (** What `store` knows. *)
     export known (store : Types::IndexStore) =
-        Pass(files = store.files, units = foldList (store.units, Map (), addUnit), reparsed = 0)
+        Pass(files = store.files, units = foldList (store.units, Map (), addUnit), reparsed = Map ())
 
     addUnit (m, u : Types::CodeUnit) =
         mapSet (m, u.path, listAppend (mapGet (m, u.path) ?: [], u))
 
     (** The files at `paths` and no others. `load` gives the text at a path. *)
     export scan (before : Pass, paths, load, cfg) =
-        start = Pass(files = Map (), units = Map (), reparsed = 0)
+        start = Pass(files = Map (), units = Map (), reparsed = Map ())
         retag (foldList (paths, start, \(p, path) => visit (p, before, path, load, cfg)), load, cfg)
 
     (** `before` with the files at `paths` read again. *)
@@ -55,7 +56,7 @@ module Reader
         Types::FileEntry(digest = digest, asTest = asTest, declares = [], holds = [], skipped = reason)
 
     read (pass, path, text, digest, asTest) =
-        next = pass(reparsed = satAdd (pass.reparsed, 1))
+        next = pass(reparsed = mapSet (pass.reparsed, path, true))
         match Facts::read (path, text, asTest)
             Error msg => put (next, path, unread (digest, asTest, msg), [])
             Success found => put (next, path, Types::FileEntry(digest = digest, asTest = asTest, declares = found.declares, holds = found.holds, skipped = ""), found.units)

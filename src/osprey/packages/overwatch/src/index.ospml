@@ -27,7 +27,7 @@ module Index
         evicted = listLength (filterList (before.units, \u => !mapContains (now, nameKey u)))
         stats = Types::IndexStats(
         filesScanned = mapLength pass.files,
-        filesReparsed = pass.reparsed,
+        filesReparsed = mapLength pass.reparsed,
         filesSkipped = listLength (skipped pass.files),
         codeUnits = countOf (units, \u => Types::isCode u.kind),
         testUnits = countOf (units, \u => Types::isTest u.kind),

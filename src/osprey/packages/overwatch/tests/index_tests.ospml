@@ -75,6 +75,9 @@ module Index_tests
     retagged () =
         first = kitWith (Types::emptyStore (), "")
         expect (kindOf (first.store, "helper"), "code")
+        // Read as the wrong kind and then again, it is still one file.
+        fresh = kitWith (Types::emptyStore (), "#[cfg(test)]\n")
+        expect ("${fresh.stats.filesReparsed} ${kindOf (fresh.store, "helper")}", "2 test")
         marked = kitWith (first.store, "#[cfg(test)]\n")
         expect (kindOf (marked.store, "helper"), "test")
         expect (kindOf (marked.store, "shipped"), "code")

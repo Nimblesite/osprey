@@ -67,7 +67,7 @@ module Partition_tests
         _ => "#![cfg(test)]\nfn marked() -> u8 {\n    1\n}\n"
 
     declaredModules () =
-        none = Reader::Pass(files = Map (), units = Map (), reparsed = 0)
+        none = Reader::Pass(files = Map (), units = Map (), reparsed = Map ())
         pass = Reader::scan (none, RUST_FILES, \path => Success(value = rustText path), Types::defaultConfig ())
         kinds = foldList (RUST_FILES, [], \(acc, path) => listConcat (acc, mapList (mapGet (pass.units, path) ?: [], \u => "${u.path} ${u.symbol} ${Types::kindLabel u.kind}")))
         expect (join (kinds, "\n"), "src/lib.rs shipped code\nsrc/kit.rs helper test\nsrc/kit/deep.rs deeper test\nsrc/odd/place.rs elsewhere test\nsrc/plain.rs normal code\nsrc/plain.rs real.kept code\nsrc/plain.rs checks.inner test\nsrc/whole.rs marked test")

@@ -17,7 +17,7 @@ module Readings
 
     found (files : List<Fixtures::File>) =
         texts = foldList (files, Map (), \(m, f) => mapSet (m, f.path, f.text))
-        none = Reader::Pass(files = Map (), units = Map (), reparsed = 0)
+        none = Reader::Pass(files = Map (), units = Map (), reparsed = Map ())
         pass = Reader::scan (none, mapList (files, \f => f.path), \path => mapGet (texts, path), Types::defaultConfig ())
         units = foldList (files, [], \(acc, f) => listConcat (acc, mapGet (pass.units, f.path) ?: []))
         code = foldList (filterList (units, \u => Types::isCode u.kind), [], \(acc, u) => listConcat (acc, u.facts.names))
