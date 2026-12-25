@@ -111,6 +111,9 @@ pub(super) struct ProjectIndex {
     /// What the project does that another name for a collection would miss
     /// ([FLAVOR-DART-COLLECTION-ALIASES]).
     pub(super) aliases: super::collection_aliases::Aliases,
+    /// Private names that classes of other files need
+    /// ([FLAVOR-DART-PRIVATE-NAMES]).
+    pub(super) lent_names: super::private_names::LentNames,
 }
 
 impl ProjectIndex {
@@ -142,6 +145,8 @@ impl ProjectIndex {
                 );
             }
         }
+        let all: Vec<_> = files.iter().map(|(file, _)| *file).collect();
+        index.lent_names = index.lent_names(&all);
         index.collect_enums(files, libraries);
         index.collect_top_getters(files, libraries);
         index.collect_exports(files, libraries);

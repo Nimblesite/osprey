@@ -297,7 +297,7 @@ impl Lowerer<'_> {
         for method in class
             .methods
             .iter()
-            .filter(|method| method.name != super::operators::EQUALITY)
+            .filter(|method| method.name != super::equality_overrides::EQUALITY)
         {
             if let Some(mut stmt) = self.lower_function(method, None) {
                 if let Stmt::Function {

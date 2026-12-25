@@ -8,9 +8,10 @@
 //! `mapMerge` folds them left to right: a later entry for a key replaces an
 //! earlier one, as Dart's does.
 use super::ast::{DartExpr, DartType};
+use super::lambda_answers::Given;
 use super::lower::Lowerer;
 use super::lower_forms::positional_call;
-use super::map_keys::key_type;
+use super::map_keys::{key_type, type_arguments};
 use super::parser::Parser;
 use super::stdlib_methods::list_element_of;
 use super::token::TokenKind;
@@ -221,9 +222,12 @@ impl Lowerer<'_> {
                     pos: Position { line: 1, column: 1 },
                 })
             }
-            DartExpr::MapElements(_, pos) => Some(DartType::Named {
+            DartExpr::MapElements(elements, pos) => Some(DartType::Named {
                 name: "Map".to_owned(),
-                args: Vec::new(),
+                args: elements
+                    .first()
+                    .and_then(|first| self.entry_types(first, &Given::new()))
+                    .unwrap_or_default(),
                 pos: *pos,
             }),
             DartExpr::Index { target, .. } => match self.expression_type_hint(target)? {
@@ -232,6 +236,30 @@ impl Lowerer<'_> {
                 }
                 list => list_element_of(&list).cloned(),
             },
+            _ => None,
+        }
+    }
+
+    /// The types of the key and the value `element` of a map literal adds,
+    /// where each name of `given` has its type there.
+    fn entry_types(&self, element: &DartExpr, given: &Given) -> Option<Vec<DartType>> {
+        match element {
+            DartExpr::MapEntry { key, value } => {
+                let types = [key, value].map(|part| self.type_given(part, given));
+                types.into_iter().collect()
+            }
+            DartExpr::Spread { value, .. } => {
+                let spread = self.type_given(value, given)?;
+                let _key = key_type(&spread)?;
+                Some(type_arguments(&spread).to_vec())
+            }
+            DartExpr::CollectionIf { then_item, .. } => self.entry_types(then_item, given),
+            DartExpr::CollectionFor {
+                variable,
+                iterable,
+                item,
+                ..
+            } if given.is_empty() => self.entry_types(item, &self.each_given(variable, iterable)),
             _ => None,
         }
     }

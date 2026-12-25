@@ -176,7 +176,8 @@ impl DartParam {
     /// A private named initializing formal binds a private field using a public label.
     pub(super) fn argument_label(&self) -> &str {
         if self.is_named && self.initializes_field() {
-            self.name.strip_prefix('_').unwrap_or(&self.name)
+            let name = super::private_names::written(&self.name);
+            name.strip_prefix('_').unwrap_or(name)
         } else {
             &self.name
         }

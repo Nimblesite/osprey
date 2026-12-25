@@ -356,6 +356,37 @@ void test_cursor_utf16_counts(void) {
     }
 }
 
+/* Texts longer than the words and blocks the counts read at once, compared
+   with a count of one byte at a time at every length and every index. */
+static void utf16_long_texts(void) {
+    static const char *const parts[] = {"a", "\xc3\xa9", "\xe2\x82\xac", "\xf0\x9f\x98\x80", "0123456789abcdef0123456789abcdef"};
+    enum { PARTS = sizeof parts / sizeof parts[0], ROUNDS = 400 };
+    char text[ROUNDS + 40];
+    uint32_t state = 7;
+    for (int round = 0; round < ROUNDS; round++) {
+        size_t length = 0;
+        while (length < (size_t)round) {
+            state = state * 1103515245u + 12345u;
+            const char *part = parts[(state >> 16) % (round % 2 == 0 ? 4u : (unsigned)PARTS)];
+            memcpy(text + length, part, strlen(part));
+            length += strlen(part);
+        }
+        text[length] = '\0';
+        int64_t units = 0;
+        for (size_t at = 0; at < length; at++) {
+            const unsigned char b = (unsigned char)text[at];
+            if ((b & 0xC0) == 0x80) continue;
+            assert(osp_string_utf16_length(text, (int64_t)at) == units);
+            assert(osp_string_utf16_offset(text, units) == (int64_t)at);
+            if (b >= 0xF0) assert(osp_string_utf16_offset(text, units + 1) == -2);
+            units += b >= 0xF0 ? 2 : 1;
+        }
+        assert(osp_string_utf16_length(text, INT64_MAX) == units);
+        assert(osp_string_utf16_offset(text, units) == (int64_t)length);
+        assert(osp_string_utf16_offset(text, units + 1) == -1);
+    }
+}
+
 /* Every offset of a text with characters of all four widths, and back. */
 void test_cursor_utf16_offsets(void) {
     static const char text[] = "a\xc3\xa9\xe2\x82\xac\xf0\x9f\x98\x80z";
@@ -364,4 +395,5 @@ void test_cursor_utf16_offsets(void) {
         assert(osp_string_utf16_offset(text, (int64_t)i) == offsets[i]);
         if (offsets[i] >= 0) assert(osp_string_utf16_length(text, offsets[i]) == (int64_t)i);
     }
+    utf16_long_texts();
 }

@@ -2,8 +2,9 @@
 use std::sync::Arc;
 
 use super::{
-    dedupe_sites, erased_type_params, open_lambda_vars, resolve_aliases, resolve_named_positioned,
-    resolve_op, resolve_positioned, type_name_to_type, Checker, HashMap, HashSet, Program, Type,
+    dedupe_sites, erased_type_params, open_lambda_vars, open_shared_lambdas, resolve_aliases,
+    resolve_named_positioned, resolve_op, resolve_positioned, type_name_to_type, Checker, HashMap,
+    HashSet, Program, Type,
 };
 
 pub(super) fn resolved_signatures(
@@ -99,6 +100,17 @@ fn publish_handlers(checker: &mut Checker) -> HashMap<(u32, u32), crate::info::H
     }))
 }
 
+fn publish_performs(checker: &mut Checker) -> HashMap<(u32, u32), crate::info::PerformSite> {
+    let ctx = &mut checker.ctx;
+    dedupe_sites(checker.perform_tys.iter().map(|(pos, op, args)| {
+        let site = crate::info::PerformSite {
+            op: resolve_op(ctx, op),
+            effect_args: args.iter().map(|t| ctx.apply(t)).collect(),
+        };
+        ((pos.line, pos.column), site)
+    }))
+}
+
 pub(super) fn publish_program(
     program: &Program,
     mut checker: Checker,
@@ -136,13 +148,8 @@ pub(super) fn publish_program(
             *ty = runtime_site_type(&checker.ctx, ty);
         }
     }
-    let performs = dedupe_sites(checker.perform_tys.iter().map(|(pos, op, args)| {
-        let site = crate::info::PerformSite {
-            op: resolve_op(&mut checker.ctx, op),
-            effect_args: args.iter().map(|t| checker.ctx.apply(t)).collect(),
-        };
-        ((pos.line, pos.column), site)
-    }));
+    open_shared_lambdas(&mut checker.ctx, &checker.lambda_tys, &mut lambdas);
+    let performs = publish_performs(&mut checker);
     let handler_ops = publish_handlers(&mut checker);
     let failure_binders = checker
         .failure_binders

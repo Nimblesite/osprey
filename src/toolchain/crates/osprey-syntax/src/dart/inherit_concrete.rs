@@ -114,8 +114,8 @@ fn named<'b>(
     classes.get(name)
 }
 
-/// Copy `base`'s instance fields and methods that `class` does not declare;
-/// the fields go first, in the order Dart lays an instance out.
+/// Copy `base`'s instance fields and methods that `class` does not declare. The
+/// fields go last: Dart runs the values of a class's own fields first.
 fn inherit(class: &mut DartClass, base: &DartClass) {
     let fields = base
         .fields
@@ -124,8 +124,7 @@ fn inherit(class: &mut DartClass, base: &DartClass) {
         .filter(|field| !class.fields.iter().any(|own| own.name == field.name))
         .cloned()
         .collect::<Vec<_>>();
-    let own = std::mem::take(&mut class.fields);
-    class.fields = fields.into_iter().chain(own).collect();
+    class.fields.extend(fields);
     let inherited: Vec<_> = base
         .methods
         .iter()

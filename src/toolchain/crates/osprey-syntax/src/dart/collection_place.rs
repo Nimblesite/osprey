@@ -29,7 +29,14 @@ impl Lowerer<'_> {
                 index: Box::new(self.evaluated(index, None, *pos, out)),
                 pos: *pos,
             },
-            DartExpr::Field { target, field } if self.calls(target) => DartExpr::Field {
+            // `rows[f()].last`, a place of the list that is in `rows`.
+            DartExpr::Field { target, field } if self.is_list_end(target, field) => {
+                DartExpr::Field {
+                    target: Box::new(self.steady(target, pos, out)),
+                    field: field.clone(),
+                }
+            }
+            DartExpr::Field { target, field } if self.runs(target) => DartExpr::Field {
                 target: Box::new(self.evaluated(target, None, pos, out)),
                 field: field.clone(),
             },
@@ -57,6 +64,12 @@ impl Lowerer<'_> {
                 .unwrap_or_else(|| place.clone()),
             _ => place.clone(),
         }
+    }
+
+    /// Whether `target.field` is the first or the last element of a list.
+    fn is_list_end(&self, target: &DartExpr, field: &str) -> bool {
+        let held = self.expression_type_hint(target);
+        matches!(field, "first" | "last") && held.is_some_and(|ty| Kind::of(&ty).is_some())
     }
 
     fn steady_absent(

@@ -94,7 +94,8 @@ impl ProjectIndex {
     }
 
     /// Whether a value of `class`'s object needs a constructor above it to run:
-    /// one that gets arguments from `super(…)`, computes a field or has a body.
+    /// one that gets arguments from `super(…)`, computes a field, has a body or
+    /// is of a class with a declared value to run.
     pub(super) fn super_constructor_computes(
         &self,
         class: &DartClass,
@@ -110,10 +111,8 @@ impl ProjectIndex {
             let Some(above) = self.super_constructor(level.0, level.1) else {
                 return false;
             };
-            if above
-                .1
-                .is_some_and(|ctor| computes(ctor) || super::ctor_bodies::does_work(ctor))
-            {
+            let works = |ctor| computes(ctor) || super::ctor_bodies::does_work(ctor);
+            if above.1.is_some_and(works) || self.declares_functions(above.0) {
                 return true;
             }
             level = above;
@@ -124,6 +123,7 @@ impl ProjectIndex {
     pub(super) fn constructor_computes(&self, owner: &str) -> bool {
         self.classes.get(owner).is_some_and(|(_, class)| {
             class.unnamed_constructor().is_some_and(computes)
+                || self.declares_functions(class)
                 || self.super_constructor_computes(class, None)
         })
     }

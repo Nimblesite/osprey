@@ -245,7 +245,7 @@ impl Lowerer<'_> {
         }
         let [list_expr, item_expr] = [target, item].map(|part| self.lower_expr(part));
         let cmp =
-            super::operators::key_label_eq(Expr::Identifier("__dart#el".to_owned()), item_expr);
+            super::equality::key_label_eq(Expr::Identifier("__dart#el".to_owned()), item_expr);
         positional_call(
             "dartListAny",
             vec![

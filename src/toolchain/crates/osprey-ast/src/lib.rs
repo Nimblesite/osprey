@@ -219,6 +219,8 @@ const GENERATED_SITE: u32 = 1 << 31;
 /// How many of a generated site's bits hold the column it was made from.
 const WRITTEN_COLUMN_BITS: u32 = 10;
 const WRITTEN_COLUMN: u32 = (1 << WRITTEN_COLUMN_BITS) - 1;
+/// The last ordinal a [`generated_site`] can hold.
+pub const LAST_GENERATED_ORDINAL: u32 = (GENERATED_SITE - 1) >> WRITTEN_COLUMN_BITS;
 
 /// A site of its own for the `ordinal`th thing a frontend makes from the code
 /// at `written`. The checker records types by position, so two bindings must

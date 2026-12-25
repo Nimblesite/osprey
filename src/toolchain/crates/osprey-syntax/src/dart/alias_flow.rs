@@ -381,7 +381,8 @@ fn forking(value: &DartExpr) -> usize {
     std::ptr::from_ref(node).addr()
 }
 
-fn position_of(stmt: &DartStmt) -> Option<Position> {
+/// Where `stmt` stands in the source, for one that says it.
+pub(super) fn position_of(stmt: &DartStmt) -> Option<Position> {
     match stmt {
         DartStmt::Assign { pos, .. }
         | DartStmt::MemberAssign { pos, .. }

@@ -470,7 +470,7 @@ fn non_null_match(value: Expr, binder: &str, matched: Expr, otherwise: Expr) -> 
     super::nullable::match_some(value, binder, matched, otherwise)
 }
 
-fn is_erased(ty: &DartType) -> bool {
+pub(super) fn is_erased(ty: &DartType) -> bool {
     matches!(ty, DartType::Named { name, args, .. }
         if args.is_empty() && matches!(name.as_str(), "Object" | "dynamic"))
 }

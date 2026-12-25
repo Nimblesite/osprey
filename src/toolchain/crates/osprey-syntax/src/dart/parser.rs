@@ -3,6 +3,7 @@ use super::ast::{
     DartDecl, DartExpr, DartFile, DartFn, DartFnBody, DartParam, DartStmt, DartSwitchCase,
     DartType, DartVar,
 };
+use super::private_names::Renames;
 use super::token::{Token, TokenKind};
 use crate::{SyntaxError, MAX_SYNTAX_DEPTH};
 use osprey_ast::Position;
@@ -12,8 +13,8 @@ pub(super) struct ParseOutput {
     pub(super) errors: Vec<SyntaxError>,
 }
 
-pub(super) fn parse_tokens(tokens: Vec<Token>) -> ParseOutput {
-    let mut parser = Parser::new(tokens);
+pub(super) fn parse_tokens(tokens: Vec<Token>, renames: Renames) -> ParseOutput {
+    let mut parser = Parser::new(tokens, renames);
     let decls = parser.parse_file();
     ParseOutput {
         file: DartFile {
@@ -38,13 +39,16 @@ pub(super) struct Parser {
     /// Inside a `sync*` / `async*` generator body: `yield` appends to
     /// [`YIELD_ACC`] and bare `return;` returns it.
     pub(super) in_generator: bool,
+    /// What the library's private names are called ([FLAVOR-DART-PRIVATE-NAMES]).
+    pub(super) renames: Renames,
 }
 
 /// Synthetic local list collecting yielded values in a generator body.
 pub(super) const YIELD_ACC: &str = "__dart#yield";
 
 impl Parser {
-    pub(super) fn new(tokens: Vec<Token>) -> Self {
+    pub(super) fn new(mut tokens: Vec<Token>, renames: Renames) -> Self {
+        super::private_names::rename(&mut tokens, &renames);
         Self {
             tokens,
             idx: 0,
@@ -54,6 +58,7 @@ impl Parser {
             map_elements: false,
             tested_types: Vec::new(),
             in_generator: false,
+            renames,
         }
     }
 

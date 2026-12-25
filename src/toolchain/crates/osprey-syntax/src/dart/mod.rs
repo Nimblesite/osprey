@@ -52,6 +52,8 @@ mod dart_math;
 mod definite_assignment;
 mod docs;
 mod enum_fields;
+mod equality;
+mod equality_overrides;
 mod error_factories;
 mod extensions;
 mod faults;
@@ -64,6 +66,7 @@ mod hierarchy_lower;
 mod imperative;
 mod inherit_concrete;
 mod lexer;
+mod lexer_text;
 pub(crate) mod library;
 mod module_types;
 mod modulo;
@@ -86,7 +89,9 @@ pub(super) fn synthetic_named(name: impl Into<String>) -> osprey_ast::TypeExpr {
 }
 mod finally_lower;
 mod forwarding_factory;
+mod iterables;
 mod kept_cells;
+mod lambda_answers;
 mod late_fields;
 mod lazy_cells;
 mod library_parts;
@@ -122,12 +127,14 @@ mod parser_pattern;
 mod parser_stmt;
 mod pending;
 mod plain_methods;
+mod private_names;
 mod reachability;
 mod receiver_witness;
 mod record_patterns;
 mod runtime_tag;
 mod sealed;
 mod show;
+mod show_instance;
 mod state;
 mod state_cells;
 mod static_cells;
@@ -192,13 +199,20 @@ fn parse_sources(
     let mut parsed_files = Vec::with_capacity(sources.len());
     let mut pre_errors: Vec<Vec<crate::SyntaxError>> = Vec::with_capacity(sources.len());
     for (source, _) in sources {
-        let (file, errors) = parse_source(source);
+        let (file, errors) = parse_source(source, private_names::Renames::default());
         parsed_files.push(file);
         pre_errors.push(errors);
     }
     let groups = library_parts::collect_parts(sources, &parsed_files, &mut pre_errors);
     let joined = join_parts(sources, &groups, &mut parsed_files, &mut pre_errors);
     let mut all_libraries: Vec<_> = sources.iter().map(|(_, library)| *library).collect();
+    for (at, renames) in private_names::kept_apart(&parsed_files, &all_libraries) {
+        let own = sources.get(at).map(|(source, _)| *source);
+        let text = joined.get(&at).map(String::as_str).or(own);
+        if let (Some(text), Some(file)) = (text, parsed_files.get_mut(at)) {
+            (*file, _) = parse_source(text, renames);
+        }
+    }
     reachability::prune(&mut parsed_files, &all_libraries);
     let mut sources = sources.to_vec();
     let has_core_classes = core_classes::add_core_classes(&mut parsed_files);
@@ -208,6 +222,7 @@ fn parse_sources(
         all_libraries.push(None);
     }
     core_errors::errors_as_interfaces(&mut parsed_files);
+    equality_overrides::settle(&mut parsed_files);
     inherit_concrete::copy_inherited_members(&mut parsed_files);
     let (index, outputs) = lower_with_slots(&mut parsed_files, &all_libraries, shared);
     let mut throws = false;
@@ -310,13 +325,16 @@ fn lower_files(
         .collect()
 }
 
-fn parse_source(source: &str) -> (library_parts::SyntaxFile, Vec<crate::SyntaxError>) {
+fn parse_source(
+    source: &str,
+    renames: private_names::Renames,
+) -> (library_parts::SyntaxFile, Vec<crate::SyntaxError>) {
     if let Some(position) = exceeds_nesting(source) {
         return (None, vec![crate::nesting_error(position)]);
     }
     let lexed = lexer::lex(source);
     let mut errors = lexed.errors;
-    let parsed = parser::parse_tokens(lexed.tokens);
+    let parsed = parser::parse_tokens(lexed.tokens, renames);
     errors.extend(parsed.errors);
     (
         errors.is_empty().then_some((parsed.file, lexed.comments)),
@@ -343,7 +361,7 @@ fn join_parts(
                 *file = None;
             }
         }
-        let (file, diagnostics) = parse_source(&text);
+        let (file, diagnostics) = parse_source(&text, private_names::Renames::default());
         if let (Some(slot), Some(owner_errors)) = (files.get_mut(owner), errors.get_mut(owner)) {
             *slot = file;
             owner_errors.extend(diagnostics);

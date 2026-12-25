@@ -3,6 +3,48 @@
 //! ([FLAVOR-DART-GENERIC-VTABLE-METHODS]).
 use super::{assert_flavored_output, effect_execution};
 
+const SEVERAL_TYPES: &str = r"
+abstract class Source<T> {
+  const Source();
+  T get value;
+  U pick<U>(U first, U second) => first;
+}
+
+class Fixed extends Source<double> {
+  const Fixed(this.v);
+  final double v;
+  double get value => v;
+}
+
+class Named extends Source<String> {
+  const Named(this.v);
+  final String v;
+  String get value => v;
+  @override
+  U pick<U>(U first, U second) => second;
+}
+
+void main() {
+  final Source<double> fixed = Fixed(4.0);
+  final Source<String> named = Named('g');
+  for (final n in [1, 2]) {
+    print('${fixed.pick('x', 'y')} ${fixed.pick(1.5, 2.5)} ${fixed.pick(n, 7)}');
+    print('${fixed.pick(true, false)} ${fixed.pick([n], [7])}');
+  }
+  print('${named.pick('x', 'y')} ${named.pick(1.5, 2.5)} ${named.pick(1, 2)}');
+  print('${named.pick(true, false)} ${named.pick([1], [2])}');
+}
+";
+
+const SEVERAL_TYPES_PRINTS: &str = "\
+x 1.5 1
+true [1]
+x 1.5 2
+true [2]
+y 2.5 2
+false [2]
+";
+
 /// #755, the issue's program: a vtable family's generic method (`drive<U>`)
 /// casts `this` to one instantiation of its generic base and hands it to a
 /// sibling family. The family record cannot hold a polymorphic closure, so
@@ -251,4 +293,16 @@ class Fixed extends Animation<double> {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(stderr.contains(reason), "{reason}\n{stderr}");
     }
+}
+
+/// One generic method called with five types in one program. The closures for
+/// them were taken for one another, and the program did not compile.
+#[test]
+fn one_generic_method_serves_several_types() {
+    assert_flavored_output(
+        "dart_generic_vtable_types",
+        "dart",
+        SEVERAL_TYPES,
+        SEVERAL_TYPES_PRINTS,
+    );
 }

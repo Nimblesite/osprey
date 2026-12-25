@@ -114,6 +114,16 @@ fn last_call(rest: &DartExpr) -> Option<Position> {
     }
 }
 
+/// What `xs?.add(v)` does where `target` is its `xs` and is there.
+fn written_there(expr: &DartExpr, target: DartExpr) -> Option<(DartExpr, Position)> {
+    let DartExpr::NullAware { binder, rest, .. } = expr else {
+        return None;
+    };
+    let pos = last_call(rest)?;
+    let there = DartExpr::NullCheck(Box::new(target), pos);
+    Some((received(rest.as_ref().clone(), binder, there)?, pos))
+}
+
 /// `chain` with `receiver` where it starts from `binder`.
 fn received(mut chain: DartExpr, binder: &str, receiver: DartExpr) -> Option<DartExpr> {
     let mut start = &mut chain;
@@ -169,7 +179,7 @@ impl Lowerer<'_> {
         pos: Position,
         out: &mut Vec<Stmt>,
     ) -> bool {
-        if let Some((present, write)) = self.guarded_write(expr) {
+        if let Some((present, write)) = self.guarded_write(expr, out) {
             let guarded = DartStmt::If {
                 cond: present,
                 then_branch: vec![DartStmt::Expr(write, pos)],
@@ -210,37 +220,53 @@ impl Lowerer<'_> {
     }
 
     /// `xs?.add(v)` as whether `xs` is there and `xs!.add(v)`, also for a write
-    /// further along: `rows?.last.add(v)`, `box?.xs?.add(v)`.
-    fn guarded_write(&self, expr: &DartExpr) -> Option<(DartExpr, DartExpr)> {
-        let DartExpr::NullAware {
-            target,
-            binder,
-            rest,
-        } = expr
-        else {
-            return None;
+    /// further along: `rows?.last.add(v)`, `box?.xs?.add(v)`. What `xs` runs,
+    /// as in `m[i++]?.add(v)`, goes in `out`.
+    fn guarded_write(
+        &mut self,
+        expr: &DartExpr,
+        out: &mut Vec<Stmt>,
+    ) -> Option<(DartExpr, DartExpr)> {
+        let (target, _, pos) = self.write_if_there(expr)?;
+        let target = if self.runs(target) {
+            self.in_order(out, |this, out| this.steady(target, pos, out))
+        } else {
+            target.clone()
         };
-        let pos = last_call(rest)?;
-        let there = DartExpr::NullCheck(target.clone(), pos);
-        let write = received(rest.as_ref().clone(), binder, there)?;
-        let writes = self.as_write(&write).is_some() || self.guarded_write(&write).is_some();
         let present = DartExpr::Binary {
             op: "!=".to_owned(),
-            left: target.clone(),
+            left: Box::new(target.clone()),
             right: Box::new(DartExpr::Null),
             pos,
         };
-        writes.then_some((present, write))
+        Some((present, written_there(expr, target)?.0))
+    }
+
+    /// The `xs` of `xs?.add(v)`, and the write once it is there.
+    fn write_if_there<'e>(&self, expr: &'e DartExpr) -> Option<(&'e DartExpr, DartExpr, Position)> {
+        let DartExpr::NullAware { target, .. } = expr else {
+            return None;
+        };
+        let (write, pos) = written_there(expr, target.as_ref().clone())?;
+        let writes = self.as_write(&write).is_some() || self.write_if_there(&write).is_some();
+        writes.then_some((target, write, pos))
     }
 
     /// `xs?.removeLast()` as `xs != null ? xs!.removeLast() : null`.
     pub(super) fn guarded_write_value(&mut self, expr: &DartExpr) -> Option<Expr> {
-        let (present, write) = self.guarded_write(expr)?;
-        Some(self.lower_expr(&DartExpr::Ternary {
+        let mut ran = Vec::new();
+        let (present, write) = self.guarded_write(expr, &mut ran)?;
+        let answer = DartExpr::Ternary {
             cond: Box::new(present),
             then_expr: Box::new(write),
             else_expr: Box::new(DartExpr::Null),
-        }))
+        };
+        let (target, _, pos) = self.write_if_there(expr)?;
+        if self.writes_a_local(target) {
+            ran.drain(..).for_each(|stmt| self.run_first(stmt));
+        }
+        let answer = self.lower_expr(&answer);
+        Some(super::lower_expr::finish_block(ran, Some(answer), pos))
     }
 
     /// `target.method(args)` as a value, when it writes a collection in place.
@@ -252,6 +278,12 @@ impl Lowerer<'_> {
         Some(self.after_statements(write.place, ran, answer, write.pos))
     }
 
+    /// Whether a write to `place` binds a local anew ahead of the statement.
+    fn writes_a_local(&self, place: &DartExpr) -> bool {
+        let mut places = written_places(place).filter_map(named);
+        places.any(|name| self.assigns_here(name))
+    }
+
     /// `answer` once `ran` has written `place`.
     pub(super) fn after_statements(
         &mut self,
@@ -260,8 +292,7 @@ impl Lowerer<'_> {
         answer: Expr,
         pos: Position,
     ) -> Expr {
-        let mut places = written_places(place).filter_map(named);
-        if places.any(|name| self.assigns_here(name)) {
+        if self.writes_a_local(place) {
             for stmt in ran {
                 self.run_first(stmt);
             }
@@ -448,20 +479,6 @@ impl Lowerer<'_> {
             return None;
         }
         Some(self.refuse(&message, pos))
-    }
-
-    /// The arguments of `write`, each one a name or a literal that reads the
-    /// same after the ones behind it ran.
-    fn steady_arguments(&mut self, write: &Write<'_>, out: &mut Vec<Stmt>) -> Vec<DartExpr> {
-        let mut steady = Vec::with_capacity(write.args.len());
-        for (i, DartArg { value, .. }) in write.args.iter().enumerate() {
-            let later = write.args.iter().skip(i + 1).map(|arg| &arg.value);
-            let ty = write.kind.argument_type(write.method, i, &write.ty);
-            let given = write.kind.callback_types(write.method, i, &write.ty);
-            let value = with_parameter_types(value, &given);
-            steady.push(self.settled(&value, later, ty, (write.pos, &mut *out)));
-        }
-        steady
     }
 }
 

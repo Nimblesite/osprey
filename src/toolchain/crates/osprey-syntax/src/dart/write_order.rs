@@ -2,7 +2,8 @@
 //! changes the collection after it evaluates what goes into it. Osprey reads
 //! the old collection to build the new one, so an argument that may write the
 //! same collection runs first, into a local of its own.
-use super::ast::{DartExpr, DartStmt, DartType, DartVar};
+use super::ast::{DartArg, DartExpr, DartStmt, DartType, DartVar};
+use super::collection_writes::{with_parameter_types, Write};
 use super::lower::Lowerer;
 use osprey_ast::{Position, Stmt};
 use std::collections::BTreeSet;
@@ -13,6 +14,24 @@ const COMPOUND: [&str; 12] = [
 ];
 
 impl Lowerer<'_> {
+    /// The arguments of `write`, each one a name or a literal that reads the
+    /// same after the ones behind it ran.
+    pub(super) fn steady_arguments(
+        &mut self,
+        write: &Write<'_>,
+        out: &mut Vec<Stmt>,
+    ) -> Vec<DartExpr> {
+        let mut steady = Vec::with_capacity(write.args.len());
+        for (i, DartArg { value, .. }) in write.args.iter().enumerate() {
+            let later = write.args.iter().skip(i + 1).map(|arg| &arg.value);
+            let ty = write.kind.argument_type(write.method, i, &write.ty);
+            let given = write.kind.callback_types(write.method, i, &write.ty);
+            let value = with_parameter_types(value, &given);
+            steady.push(self.settled(&value, later, ty, (write.pos, &mut *out)));
+        }
+        steady
+    }
+
     /// `stmt`, an in-place write of a collection that code it calls can write
     /// too, over what its calls answered; `out` then evaluates those first.
     pub(super) fn arguments_first(
@@ -89,6 +108,12 @@ impl Lowerer<'_> {
             || super::local_slots::direct_children(expr)
                 .into_iter()
                 .any(|child| self.calls(child))
+    }
+
+    /// Whether reading `expr` twice is not the same as reading it once: it
+    /// calls something, or assigns something (`i++`).
+    pub(super) fn runs(&self, expr: &DartExpr) -> bool {
+        self.calls(expr) || assigns(expr)
     }
 
     /// Whether building a `class` runs a constructor body, a factory or an
@@ -207,6 +232,11 @@ fn is_call(expr: &DartExpr) -> bool {
 fn holds_call(expr: &DartExpr) -> bool {
     let children = super::local_slots::direct_children(expr);
     is_call(expr) || children.into_iter().any(holds_call)
+}
+
+fn assigns(expr: &DartExpr) -> bool {
+    let children = super::local_slots::direct_children(expr);
+    matches!(expr, DartExpr::Assign { .. }) || children.into_iter().any(assigns)
 }
 
 /// What a write puts into a `collection`: an element, or a map's value.

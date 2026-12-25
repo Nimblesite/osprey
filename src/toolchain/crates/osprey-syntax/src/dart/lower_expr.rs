@@ -1,6 +1,6 @@
 //! Statement, expression, and pattern lowering for the Dart flavor frontend.
 use super::ast::{DartArg, DartExpr, DartPattern, DartStmt, DartSwitchCase, DartType};
-use super::lower::{enum_variant_name, Lowerer};
+use super::lower::Lowerer;
 use super::nullable;
 use osprey_ast::{Expr, FieldAssignment, MatchArm, NamedArgument, Pattern, Position, Stmt};
 
@@ -920,7 +920,7 @@ impl Lowerer<'_> {
         {
             return promoted;
         }
-        if let Some(call) = self.lower_equality_operator(op, left, right) {
+        if let Some(call) = self.lower_equality_operator(op, left, right, pos) {
             return call;
         }
         if let Some(call) = self.lower_ordering_operator(op, left, right) {
@@ -1322,7 +1322,7 @@ impl Lowerer<'_> {
     }
 
     pub(super) fn lower_static_member_reference(&self, owner: &str, member: &str) -> Expr {
-        let name = enum_variant_name(owner, member);
+        let name = self.static_name(owner, member);
         if self.local_top_getters.contains(&name)
             || self
                 .project
@@ -1422,7 +1422,7 @@ impl Lowerer<'_> {
             && let Some(ns) = project.class_namespaces.get(owner)
             && self.namespace.as_deref() != Some(ns.as_str())
         {
-            let member = enum_variant_name(owner, field);
+            let member = self.static_name(owner, field);
             let path = Expr::Path(osprey_ast::SymbolPath::new([
                 ns.as_str(),
                 "Library",
@@ -1563,6 +1563,9 @@ impl Lowerer<'_> {
         }
         if let Some(call) = self.lower_dart_print(callee, args) {
             return call;
+        }
+        if let Some(same) = self.lower_identical(callee, args, pos) {
+            return same;
         }
         if let Some(call) = self.lower_witness_factory_call(callee, type_args, args, pos) {
             return call;
@@ -1730,12 +1733,15 @@ impl Lowerer<'_> {
         }
         if field == "toString"
             && args.is_empty()
-            && let Some(text) = self.show_exception(target)
+            && let Some(text) = self
+                .show_exception(target)
+                .or_else(|| self.show_by_method(target))
         {
             return Some(text);
         }
         if self.declares_member(target, field) {
-            return None;
+            let shown = field == "toString" && args.is_empty();
+            return shown.then(|| self.refuse_mixed_text(target, pos)).flatten();
         }
         self.lower_erased_list_cast_call(target, field, type_args, args, pos)
             .or_else(|| self.lower_where_type(target, field, type_args, pos))
@@ -2191,7 +2197,7 @@ impl Lowerer<'_> {
                     .collect(),
             ),
             DartPattern::Qualified(enum_name, variant) => Pattern::Constructor {
-                name: enum_variant_name(enum_name, variant),
+                name: self.static_name(enum_name, variant),
                 fields: Vec::new(),
                 sub_patterns: Vec::new(),
             },

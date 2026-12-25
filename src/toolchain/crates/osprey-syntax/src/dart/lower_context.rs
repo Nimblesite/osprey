@@ -176,9 +176,11 @@ impl Lowerer<'_> {
             {
                 Some(self.nullable_switch_type(arms))
             }
-            DartExpr::SwitchExpr { arms, .. } => arms
-                .iter()
-                .find_map(|arm| self.expression_type_hint(&arm.body)),
+            DartExpr::SwitchExpr { arms, .. } => {
+                let hints = || arms.iter().map(|arm| self.expression_type_hint(&arm.body));
+                let first = hints().flatten().next();
+                first.map(|ty| super::iterables::among(ty, hints()))
+            }
             _ => self.constructor_type(expression),
         }
     }
@@ -239,6 +241,13 @@ impl Lowerer<'_> {
             .flatten()
             .find(|ty| matches!(ty, DartType::Nullable(_)));
         let plain = hints.iter().flatten().next().cloned();
+        let plain = plain.map(|ty| {
+            if has_null {
+                ty
+            } else {
+                super::iterables::among(ty, hints.iter().cloned())
+            }
+        });
         match (nullable, has_null) {
             (Some(ty), _) => Some(ty.clone()),
             (None, true) => {
@@ -278,7 +287,13 @@ impl Lowerer<'_> {
             "/" => Some(named("double")),
             "~/" | "&" | "|" | "^" | "<<" | ">>" | ">>>" => Some(named("int")),
             "==" | "!=" | "<" | "<=" | ">" | ">=" | "&&" | "||" => Some(named("bool")),
-            "??" => self.expression_type_hint(right),
+            "??" => {
+                let kept = self
+                    .expression_type_hint(left)
+                    .map(|ty| ty.non_nullable().clone());
+                self.expression_type_hint(right)
+                    .map(|ty| super::iterables::among(ty, [kept]))
+            }
             "+" | "-" | "*" | "%" => {
                 let lh = self.expression_type_hint(left);
                 let rh = self.expression_type_hint(right);
@@ -365,6 +380,11 @@ impl Lowerer<'_> {
                 pos: Position::default(),
             });
         }
+        if field == "reversed"
+            && let Some(view) = Self::view_type(&owner, field)
+        {
+            return Some(view);
+        }
         if let Some(core_ty) = core_member_type(&owner, field) {
             return Some(core_ty);
         }
@@ -393,7 +413,9 @@ impl Lowerer<'_> {
         if let Some(init) = fold_initial(callee, expression) {
             return self.expression_type_hint(init);
         }
-        if let DartExpr::Ident(name) = callee {
+        if let DartExpr::Ident(name) = callee
+            && !self.is_local(name)
+        {
             if let Some(cls) = self.class_scope
                 && let Some(ret) = cls
                     .methods
@@ -428,11 +450,10 @@ impl Lowerer<'_> {
         if let Some(ty) = self.entry_call_type(expression) {
             return Some(ty);
         }
-        if let DartExpr::Field { target, field } = callee
-            && field == "map"
-            && let Some(mapped) = self.list_map_type(target, type_args, expression, pos)
+        if let DartExpr::Call { args, .. } = expression
+            && let Some(made) = self.made_with_function(callee, type_args, args)
         {
-            return Some(mapped);
+            return Some(made);
         }
         if let DartExpr::Call { args, .. } = expression
             && let Some(copy) = self.copied_collection_type(callee, type_args, args)
@@ -507,37 +528,6 @@ impl Lowerer<'_> {
         open.any(|name| super::local_slots::names_type(ty, name))
     }
 
-    /// `xs.map(f)` on a list: a list of what `f` answers (#733).
-    fn list_map_type(
-        &self,
-        target: &DartExpr,
-        type_args: &[DartType],
-        expression: &DartExpr,
-        pos: Position,
-    ) -> Option<DartType> {
-        let owner = self.expression_type_hint(target)?;
-        let _element = super::stdlib_methods::list_element_of(&owner)?;
-        let result = match (type_args.first(), expression) {
-            (Some(explicit), _) => explicit.clone(),
-            (None, DartExpr::Call { args, .. }) => match args.as_slice() {
-                [super::ast::DartArg {
-                    name: None,
-                    value: DartExpr::Lambda { body, .. },
-                }] => match body.as_ref() {
-                    super::ast::DartFnBody::Expr(value) => self.expression_type_hint(value)?,
-                    super::ast::DartFnBody::Block(..) => return None,
-                },
-                _ => return None,
-            },
-            _ => return None,
-        };
-        Some(DartType::Named {
-            name: "List".to_owned(),
-            args: vec![result],
-            pos,
-        })
-    }
-
     fn static_call_type_hint(&self, owner: &str, field: &str, pos: Position) -> Option<DartType> {
         match (owner, field) {
             ("Uri", "parse" | "https" | "http") => Some(named_dart_type("Uri", pos)),
@@ -579,7 +569,7 @@ impl Lowerer<'_> {
             return Some(named_dart_type(ret, pos));
         }
         if let ("whereType", [element]) = (field, type_args) {
-            return Some(super::built::list_of(element.clone()));
+            return Some(super::iterables::iterable_of(element.clone()));
         }
         if field == "split" {
             return Some(DartType::Named {
@@ -631,8 +621,8 @@ impl Lowerer<'_> {
             ) {
                 return Some(elem.clone());
             }
-            if field == "where" {
-                return Some(owner);
+            if let Some(view) = Self::view_type(&owner, field) {
+                return Some(view);
             }
             if field == "toList" {
                 return Some(super::built::list_of(elem.clone()));
@@ -689,8 +679,8 @@ impl Lowerer<'_> {
         let DartExpr::Call {
             callee,
             type_args,
+            args,
             pos,
-            ..
         } = expression
         else {
             return None;
@@ -714,6 +704,9 @@ impl Lowerer<'_> {
                 .constructors
                 .iter()
                 .any(|ctor| ctor.named.as_deref() == member);
+        if type_args.is_empty() && !class.type_params.is_empty() {
+            return self.inferred_instance(class, member, args, *pos);
+        }
         (declared && class.type_params.len() == type_args.len()).then(named)
     }
 
@@ -721,6 +714,19 @@ impl Lowerer<'_> {
         self.project
             .and_then(|index| index.enum_members.get(class))
             .is_some_and(|members| members.contains(member))
+    }
+
+    /// What `owner.member` is called: a case of an enum, or a static member.
+    pub(super) fn static_name(&self, owner: &str, member: &str) -> String {
+        let case = match self.project {
+            Some(_) => self.enum_has_member(owner, member),
+            None => self.enum_names.contains(owner),
+        };
+        if case {
+            enum_variant_name(owner, member)
+        } else {
+            format!("{owner}_{member}")
+        }
     }
 
     pub(super) fn lower_typed_value(&mut self, value: &DartExpr, ty: Option<&DartType>) -> Expr {
@@ -964,13 +970,13 @@ fn core_member_type(owner: &DartType, field: &str) -> Option<DartType> {
                 args.get(1)
             };
             Some(DartType::Named {
-                name: "List".to_owned(),
+                name: "Iterable".to_owned(),
                 args: elem.cloned().into_iter().collect(),
                 pos,
             })
         }
         ("Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap", "entries") => {
-            Some(super::built::list_of(DartType::Named {
+            Some(super::iterables::iterable_of(DartType::Named {
                 name: "MapEntry".to_owned(),
                 args: args.clone(),
                 pos,

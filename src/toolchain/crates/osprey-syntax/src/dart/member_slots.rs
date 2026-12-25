@@ -12,6 +12,7 @@
 //! same way, which `x.m(…)` and `x.g` call.
 
 use super::ast::{DartArg, DartExpr, DartField, DartFn, DartType};
+use super::equality_overrides::EQUALITY;
 use super::generic_hierarchy::declared_instance;
 use super::hierarchy::ProjectIndex;
 use super::lower::Lowerer;
@@ -267,7 +268,7 @@ impl ProjectIndex {
                         && !method.is_setter
                         && method.type_params.is_empty()
                         && method.body.is_some()
-                        && !method.name.starts_with("operator")
+                        && (method.name == EQUALITY || !method.name.starts_with("operator"))
                         && !base.methods.iter().any(|shared| shared.name == method.name)
                         && !self.inherits_method(name, &method.name)
                 });
@@ -366,7 +367,7 @@ impl ProjectIndex {
     }
 
     /// The slot a receiver statically typed `class` reads `member` from.
-    fn member_slot(&self, class: &str, member: &str) -> Option<&MemberSlot> {
+    pub(super) fn member_slot(&self, class: &str, member: &str) -> Option<&MemberSlot> {
         let root = self.vtable_family(class)?;
         let (_, declared) = self.classes.get(class)?;
         let instance = declared_instance(declared);
@@ -376,6 +377,11 @@ impl ProjectIndex {
                     .instantiated_supertype(&instance, &slot.owner)
                     .is_some()
         })
+    }
+
+    /// Whether an object of `class` has `member` in a slot of its family.
+    pub(super) fn carries(&self, class: &str, member: &str) -> bool {
+        self.member_slot(class, member).is_some()
     }
 
     /// Whether a non-generic superclass of `class` already provides a slot for `method`.

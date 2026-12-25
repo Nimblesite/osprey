@@ -243,6 +243,9 @@ impl Lowerer<'_> {
             .ty
             .clone()
             .or_else(|| self.expression_type_hint(receiver));
+        // What is assigned to it later may be a list.
+        let later = super::branch_effects::assigns(rest, &var.name).then_some(None);
+        let receiver_type = receiver_type.map(|ty| super::iterables::among(ty, later));
         drop(self.bindings.insert(var.name.clone(), receiver_type));
         out.push(Stmt::Let {
             name: var.name.clone(),
@@ -805,7 +808,10 @@ impl Lowerer<'_> {
     }
 
     /// Reports `problem`, with what to do about it, at `pos`.
-    pub(super) fn refuse(&mut self, problem: &str, pos: Position) -> Expr {
+    pub(super) fn refuse(&mut self, problem: &str, mut pos: Position) -> Expr {
+        if pos == Position::default() {
+            pos = self.statement_position();
+        }
         self.errors.push(crate::SyntaxError {
             message: format!("Dart flavor: {problem}"),
             position: pos,
@@ -1192,6 +1198,7 @@ impl Lowerer<'_> {
         } else if self.local_top_getters.contains(name)
             || self.project.is_some_and(|p| p.top_getters.contains(name))
         {
+            self.borrow_private(name);
             Expr::Call {
                 function: Box::new(Expr::Identifier(name.to_owned())),
                 arguments: Vec::new(),
@@ -1204,6 +1211,7 @@ impl Lowerer<'_> {
         {
             ext_expr
         } else {
+            self.borrow_private(name);
             Expr::Identifier(name.to_owned())
         }
     }

@@ -7,6 +7,7 @@ use super::ast::{DartArg, DartDecl, DartExpr, DartFile, DartType};
 use super::built::method_call;
 use super::library_parts::SyntaxFile;
 use super::lower::Lowerer;
+use super::private_names::Renames;
 use super::show::interpolate;
 use crate::Parsed;
 use osprey_ast::Position;
@@ -87,7 +88,7 @@ pub(super) fn add_core_classes(files: &mut Vec<SyntaxFile>) -> bool {
     for token in &mut lexed.tokens {
         token.pos.line = token.pos.line.saturating_add(FIRST_LINE);
     }
-    let parsed = super::parser::parse_tokens(lexed.tokens);
+    let parsed = super::parser::parse_tokens(lexed.tokens, Renames::default());
     debug_assert!(
         parsed.errors.is_empty(),
         "core class errors: {:?}",

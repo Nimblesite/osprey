@@ -310,8 +310,46 @@ module Core {
     }
     export fn dartMapAddAll<V>(m: Map<string, V>, other: Map<string, V>) -> Map<string, V> =
         foldList(dartMapEntries(other), m, fn(acc, e) => mapSet(acc, e.key, e.value))
-    export fn identical(_a: any, _b: any) -> bool = false
     export fn identityHashCode(_a: any) -> int = 0
+    // The text of a value whose type only the run knows ([FLAVOR-DART-SHOW]). An
+    // enum case displays as its name. An object does not say its class, nor a
+    // text in a list that it is quoted.
+    fn dartPlainItem(text: string) -> bool = match text == "" || text == "true" || text == "false" {
+        true => true
+        false => match parseInt(text) {
+            Success { value: _ } => true
+            Error { message: _ } => contains(text, ".") && !contains(text, " ") && !contains(text, "\"")
+        }
+    }
+    fn dartPlainItems(text: string) -> bool =
+        foldList(split(replace(replace(text, "[", "") ?: text, "]", "") ?: text, ", ") ?: [text], true, fn(plain, item) => plain && dartPlainItem(item))
+    // What Osprey's own `attempt` gives is a `Result`, shown as Osprey does.
+    fn dartIsResult(text: string) -> bool = startsWith(text, "Success(") || startsWith(text, "Error(")
+    fn dartNamedText(text: string) -> Result<string, string> = match text == "None" {
+        true => Success { value: "null" }
+        false => match dartIsResult(text) || dartPlainItems(text) {
+            true => Success { value: text }
+            false => Error { message: "no text" }
+        }
+    }
+    export fn dartErasedText(v: any) -> Result<string, string> = match dartMapKey(v) {
+        Success { value: text } => Success { value: text }
+        Error { message: _ } => dartNamedText(toString(v))
+    }
+    // The text of a lazy iterable, which is kept as a list.
+    export fn dartLazyText<T>(v: T) -> Result<string, string> = match dartErasedText(v) {
+        Success { value: text } => match startsWith(text, "[") {
+            true => dartShortText("(" + (substring(text, 1, wrapSub(length(text), 1)) ?: "") + ")")
+            false => Success { value: text }
+        }
+        Error { message: why } => Error { message: why }
+    }
+    // Dart writes an iterable's text in full up to 80 characters.
+    export fn dartShortText(text: string) -> Result<string, string> = match length(text) < 80 {
+        true => Success { value: text }
+        false => Error { message: "long text" }
+    }
+    export fn dartText<T>(v: T) -> Result<string, string> = dartErasedText(v)
     export fn dartShow(v: any) -> string = dartMapKey(v) ?: toString(v)
     // Stops at the first match, as Dart does: `pred` may print, count or throw.
     fn dartListFindFrom<T>(items: List<T>, pred: fn(T) -> bool, i: int) -> int = match listGet(items, i) {

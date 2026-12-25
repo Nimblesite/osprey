@@ -3,7 +3,7 @@
 //! its type (`1`, `true`, `Suit.clubs`) and is read back as the key it was. A
 //! key with no such text, an object or a collection, is refused: as text, two
 //! of them would be one.
-use super::ast::{DartArg, DartExpr, DartFnBody, DartInterpPart, DartType};
+use super::ast::{DartArg, DartExpr, DartInterpPart, DartType};
 use super::built::{binary, helper, ident, member};
 use super::collection_ops::Kind;
 use super::collection_sets::EACH;
@@ -18,7 +18,7 @@ const NULL_KEY: &str = "__dart#null";
 /// A key bound to be read more than once.
 const KEY: &str = "__dart#key";
 /// What a key no text stands for raises when only the run knows it.
-const UNNAMED: &str = "UnimplementedError: a `Map` key that is an object, an enum value or a collection, where the program does not say its type";
+pub(super) const UNNAMED: &str = "UnimplementedError: a `Map` key that is an object, an enum value or a collection, where the program does not say its type";
 
 /// The key type of a value of type `ty`, when that is a map.
 pub(super) fn key_type(ty: &DartType) -> Option<&DartType> {
@@ -28,7 +28,7 @@ pub(super) fn key_type(ty: &DartType) -> Option<&DartType> {
     }
 }
 
-fn type_arguments(ty: &DartType) -> &[DartType] {
+pub(super) fn type_arguments(ty: &DartType) -> &[DartType] {
     match ty.non_nullable() {
         DartType::Named { args, .. } => args,
         _ => &[],
@@ -237,7 +237,7 @@ impl Lowerer<'_> {
         let ty = self.expression_type_hint(map);
         let given = ty.as_ref().map_or(&[][..], type_arguments);
         let change = super::collection_writes::with_parameter_types(change, given);
-        let entry = self.made_entry(&change, given);
+        let entry = self.answer_type(&change, given);
         let entries = self.lower_map_entries(map);
         let change = self.lower_expr(&change);
         let made = positional_call("dartMapChanged", vec![entries, change]);
@@ -253,22 +253,8 @@ impl Lowerer<'_> {
         )
     }
 
-    /// The type of the entry `(k, v) => MapEntry(…)` makes.
-    fn made_entry(&self, change: &DartExpr, given: &[DartType]) -> Option<DartType> {
-        let DartExpr::Lambda { params, body, .. } = change else {
-            return None;
-        };
-        let DartFnBody::Expr(made) = body.as_ref() else {
-            return None;
-        };
-        let taken = params.iter().zip(given);
-        let taken: Vec<_> = taken.map(|(param, ty)| (param.name.as_str(), ty)).collect();
-        self.entry_type(made, &taken)
-    }
-
-    /// The type of `MapEntry(key, value)`, where `taken` types the parameters
-    /// of the closure it is in.
-    fn entry_type(&self, made: &DartExpr, taken: &[(&str, &DartType)]) -> Option<DartType> {
+    /// The type of `MapEntry(key, value)`.
+    fn entry_type(&self, made: &DartExpr) -> Option<DartType> {
         let DartExpr::Call {
             callee,
             type_args,
@@ -279,13 +265,7 @@ impl Lowerer<'_> {
             return None;
         };
         (named(callee) == Some("MapEntry") && !self.is_local("MapEntry")).then_some(())?;
-        let hinted = |DartArg { value, .. }: &DartArg| {
-            let mut taken = taken.iter();
-            match taken.find(|(name, _)| named(value) == Some(name)) {
-                Some((_, ty)) => Some((*ty).clone()),
-                None => self.expression_type_hint(value),
-            }
-        };
+        let hinted = |arg: &DartArg| self.expression_type_hint(&arg.value);
         let args = if type_args.is_empty() {
             args.iter().map(hinted).collect::<Option<_>>()?
         } else {
@@ -301,7 +281,7 @@ impl Lowerer<'_> {
     /// The type of a call that makes a map entry, or a map of some:
     /// `MapEntry(k, v)`, `m.map(…)` and `Map.fromEntries(…)`.
     pub(super) fn entry_call_type(&self, call: &DartExpr) -> Option<DartType> {
-        if let Some(entry) = self.entry_type(call, &[]) {
+        if let Some(entry) = self.entry_type(call) {
             return Some(entry);
         }
         let DartExpr::Call { callee, args, .. } = call else {
@@ -319,7 +299,7 @@ impl Lowerer<'_> {
             "map" => {
                 let ty = self.expression_type_hint(target)?;
                 let _key = key_type(&ty)?;
-                self.made_entry(value, type_arguments(&ty))
+                self.answer_type(value, type_arguments(&ty))
             }
             _ => None,
         };

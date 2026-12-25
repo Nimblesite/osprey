@@ -191,6 +191,15 @@ impl<'a> Lowerer<'a> {
             .collect()
     }
 
+    /// Whether other files of the project can name `name`.
+    fn is_exported(&self, name: &str) -> bool {
+        !name.starts_with('_')
+            || super::field_rows::is_exported_private(name)
+            || self
+                .project
+                .is_some_and(|index| index.lent_names.contains_key(name))
+    }
+
     fn lower_file(&mut self, file: &'a DartFile) -> Program {
         let mut header = self.read_directives(file);
         self.find_unseen(file);
@@ -282,7 +291,7 @@ impl<'a> Lowerer<'a> {
         let module_doc = super::docs::leading_doc(self.comments, first_decl_start(file));
         let mut statements = header.module_contribution(
             statements,
-            |name| !name.starts_with('_') || super::field_rows::is_exported_private(name),
+            |name| self.is_exported(name),
             module_doc.filter(|_| in_module),
         );
         if self.library.is_some_and(|lib| lib.entry != Some(false)) && declares_main(file) {
@@ -1498,8 +1507,10 @@ fn map_primitive(name: &str) -> &str {
     }
 }
 
+/// The variant an enum's case is: named as Dart shows it, so its value reads
+/// `Hue.red` wherever it is held ([FLAVOR-DART-SHOW]).
 pub(super) fn enum_variant_name(enum_name: &str, variant: &str) -> String {
-    format!("{enum_name}_{variant}")
+    format!("{enum_name}.{variant}")
 }
 
 /// Where the file's first written declaration starts: everything above it is

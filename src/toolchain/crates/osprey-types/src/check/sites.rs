@@ -1,5 +1,6 @@
 //! Type checking: sites.
 use super::{HashMap, HashSet, InferCtx, Type, VarId};
+use crate::comparison::is_scalar;
 use std::collections::BTreeSet;
 
 /// The code generator's erased view assigns every declared generic parameter
@@ -91,6 +92,46 @@ pub(super) fn resolve_positioned(
         table.insert(function.as_deref(), (pos.line, pos.column), ctx.apply(ty));
     }
     table
+}
+
+/// No inference variable: the type of a place that functions share.
+const SHARED_PLACE: VarId = VarId::MAX;
+
+/// Opens the type of every place where functions stand of which one takes or
+/// answers a number, a text or a boolean and another does not, so that the
+/// backend refuses to compile them. It took the last type recorded there for
+/// all of them, and read a text's address as a number. The copies staging
+/// makes of one function differ only in which handles they take.
+pub(super) fn open_shared_lambdas(
+    ctx: &mut InferCtx,
+    tys: &[(super::Site, Type)],
+    table: &mut crate::info::SiteTable,
+) {
+    let mut first = HashMap::new();
+    for ((function, pos), ty) in tys {
+        let (function, place, ty) = (function.as_deref(), (pos.line, pos.column), ctx.apply(ty));
+        let shared = |first: &Type| read_apart(first, &ty);
+        if first.get(&(function, place)).is_some_and(shared) {
+            table.insert(function, place, Type::Var(SHARED_PLACE));
+        } else {
+            let _known = first.entry((function, place)).or_insert(ty);
+        }
+    }
+}
+
+/// Whether one type holds a plain value where the other holds something else.
+fn read_apart(one: &Type, other: &Type) -> bool {
+    match (one, other) {
+        (Type::Var(_), _) | (_, Type::Var(_)) => false,
+        (
+            Type::Fun { params, ret },
+            Type::Fun {
+                params: others,
+                ret: answer,
+            },
+        ) => read_apart(ret, answer) || params.iter().zip(others).any(|(a, b)| read_apart(a, b)),
+        _ => one != other && (is_scalar(one) || is_scalar(other)),
+    }
 }
 
 /// Resolve named `let` bindings so two synthetic bindings inside one function

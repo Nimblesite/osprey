@@ -1,5 +1,5 @@
 //! Hand-written Dart lexer with exact 1-based line / 0-based byte column positions.
-use super::token::{keyword, Comment, StrPart, Token, TokenKind};
+use super::token::{keyword, Comment, Token, TokenKind};
 use crate::SyntaxError;
 use osprey_ast::Position;
 
@@ -20,15 +20,15 @@ pub(super) fn lex(source: &str) -> LexOutput {
     }
 }
 
-struct Lexer<'a> {
-    src: &'a [u8],
-    text: &'a str,
-    idx: usize,
+pub(super) struct Lexer<'a> {
+    pub(super) src: &'a [u8],
+    pub(super) text: &'a str,
+    pub(super) idx: usize,
     line: u32,
     line_start: usize,
     tokens: Vec<Token>,
     comments: Vec<Comment>,
-    errors: Vec<SyntaxError>,
+    pub(super) errors: Vec<SyntaxError>,
 }
 
 impl<'a> Lexer<'a> {
@@ -45,22 +45,22 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    fn pos(&self) -> Position {
+    pub(super) fn pos(&self) -> Position {
         Position {
             line: self.line,
             column: u32::try_from(self.idx.saturating_sub(self.line_start)).unwrap_or(u32::MAX),
         }
     }
 
-    fn peek(&self) -> Option<u8> {
+    pub(super) fn peek(&self) -> Option<u8> {
         self.src.get(self.idx).copied()
     }
 
-    fn peek_at(&self, offset: usize) -> Option<u8> {
+    pub(super) fn peek_at(&self, offset: usize) -> Option<u8> {
         self.src.get(self.idx + offset).copied()
     }
 
-    fn advance(&mut self) -> Option<u8> {
+    pub(super) fn advance(&mut self) -> Option<u8> {
         let byte = self.peek()?;
         self.idx += 1;
         if byte == b'\n' {
@@ -73,7 +73,7 @@ impl<'a> Lexer<'a> {
     /// The source from `start` to the cursor. The lexer steps byte by byte, so
     /// a span may end inside a multi-byte character; it is decoded lossily
     /// instead of panicking [FAILURE-EXPLICIT].
-    fn span(&self, start: usize) -> std::borrow::Cow<'a, str> {
+    pub(super) fn span(&self, start: usize) -> std::borrow::Cow<'a, str> {
         let bytes = self
             .text
             .as_bytes()
@@ -82,7 +82,7 @@ impl<'a> Lexer<'a> {
         String::from_utf8_lossy(bytes)
     }
 
-    fn bump(&mut self) {
+    pub(super) fn bump(&mut self) {
         let _ = self.advance();
     }
 
@@ -255,128 +255,6 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    fn scan_string(&mut self, quote: u8, raw: bool, pos: Position) -> TokenKind {
-        let triple = self.peek_at(1) == Some(quote) && self.peek_at(2) == Some(quote);
-        self.bump();
-        if triple {
-            self.bump();
-            self.bump();
-        }
-        let mut parts: Vec<StrPart> = Vec::new();
-        let mut buf = String::new();
-        let mut closed = false;
-        while let Some(b) = self.peek() {
-            if triple
-                && b == quote
-                && self.peek_at(1) == Some(quote)
-                && self.peek_at(2) == Some(quote)
-            {
-                self.bump();
-                self.bump();
-                self.bump();
-                closed = true;
-                break;
-            }
-            if !triple && b == quote {
-                self.bump();
-                closed = true;
-                break;
-            }
-            if !raw && b == b'\\' {
-                self.bump();
-                if let Some(ch) = self.scan_escape() {
-                    buf.push(ch);
-                }
-                continue;
-            }
-            if !raw && b == b'$' {
-                if !buf.is_empty() {
-                    parts.push(StrPart::Text(std::mem::take(&mut buf)));
-                }
-                self.scan_interpolation(&mut parts);
-                continue;
-            }
-            let ch_start = self.idx;
-            self.bump();
-            while self.idx < self.src.len() && !self.text.is_char_boundary(self.idx) {
-                self.idx += 1;
-            }
-            buf.push_str(&self.span(ch_start));
-        }
-        if !closed {
-            self.errors.push(SyntaxError {
-                message: "unterminated string literal".to_owned(),
-                position: pos,
-            });
-        }
-        if parts.is_empty() {
-            TokenKind::StrLit(buf)
-        } else {
-            if !buf.is_empty() {
-                parts.push(StrPart::Text(buf));
-            }
-            TokenKind::Interpolated(parts)
-        }
-    }
-
-    fn scan_escape(&mut self) -> Option<char> {
-        let b = self.advance()?;
-        Some(match b {
-            b'n' => '\n',
-            b'r' => '\r',
-            b't' => '\t',
-            b'\\' => '\\',
-            b'\'' => '\'',
-            b'"' => '"',
-            b'$' => '$',
-            other => char::from(other),
-        })
-    }
-
-    fn scan_interpolation(&mut self, parts: &mut Vec<StrPart>) {
-        let pos = self.pos();
-        self.bump(); // consume '$'
-        if self.peek() == Some(b'{') {
-            self.bump();
-            let expr_pos = self.pos();
-            let start = self.idx;
-            let mut depth: usize = 1;
-            while let Some(b) = self.peek() {
-                if b == b'{' {
-                    depth += 1;
-                } else if b == b'}' {
-                    depth -= 1;
-                    if depth == 0 {
-                        let expr_src = self.span(start).into_owned();
-                        self.bump();
-                        parts.push(StrPart::Expr(expr_src, expr_pos));
-                        return;
-                    }
-                }
-                self.bump();
-            }
-            self.errors.push(SyntaxError {
-                message: "unterminated string interpolation".to_owned(),
-                position: pos,
-            });
-            return;
-        }
-        // `$name` takes an identifier without `$` (Dart's IDENTIFIER_NO_DOLLAR).
-        let start = self.idx;
-        while self
-            .peek()
-            .is_some_and(|b| b != b'$' && is_ident_continue(b))
-        {
-            self.bump();
-        }
-        let ident = self.span(start).into_owned();
-        if ident.is_empty() {
-            parts.push(StrPart::Text("$".to_owned()));
-        } else {
-            parts.push(StrPart::Ident(ident));
-        }
-    }
-
     /// Whether the previous byte ends an operand (`x?[i]`), so `?[` is a
     /// null-aware index rather than a conditional `c ? [a] : b`.
     fn follows_operand(&self) -> bool {
@@ -503,6 +381,6 @@ fn is_ident_start(b: u8) -> bool {
     b.is_ascii_alphabetic() || b == b'_' || b == b'$'
 }
 
-fn is_ident_continue(b: u8) -> bool {
+pub(super) fn is_ident_continue(b: u8) -> bool {
     is_ident_start(b) || b.is_ascii_digit()
 }

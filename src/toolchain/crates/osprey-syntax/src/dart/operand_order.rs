@@ -210,7 +210,7 @@ fn writes_in_place(expr: &DartExpr, place: &DartExpr) -> bool {
 }
 
 /// The operands of `expr` that always run, in the order they do.
-fn operands_mut(expr: &mut DartExpr) -> Vec<&mut DartExpr> {
+pub(super) fn operands_mut(expr: &mut DartExpr) -> Vec<&mut DartExpr> {
     match expr {
         DartExpr::Binary {
             op, left, right, ..

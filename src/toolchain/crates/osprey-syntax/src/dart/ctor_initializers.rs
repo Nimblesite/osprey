@@ -66,9 +66,17 @@ impl Lowerer<'_> {
     ) -> Constructed {
         let index = self.project;
         let class = index.and_then(|index| Some((index, &index.classes.get(owner)?.1)));
-        if class.is_some_and(|(index, class)| index.super_constructor_computes(class, None))
-            && let Some(built) = self.computed_fields(owner, type_args, args, pos)
+        let runs = |(index, class): (&super::hierarchy::ProjectIndex, &DartClass)| {
+            index.declares_functions(class) || index.super_constructor_computes(class, None)
+        };
+        if let Some((_, class)) = class.filter(|class| runs(*class))
+            && let Some(mut built) = self.computed_fields(owner, type_args, args, pos)
         {
+            let nullable = |ty: &DartType| matches!(ty, DartType::Nullable(_));
+            let unset = class.fields.iter().filter(|field| !field.is_static);
+            for field in unset.filter(|field| field.ty.as_ref().is_some_and(nullable)) {
+                built.set(&field.name, super::nullable::null_expr());
+            }
             return built;
         }
         let mut fields: Vec<FieldAssignment> = Vec::new();

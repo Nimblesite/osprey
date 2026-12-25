@@ -1174,21 +1174,20 @@ impl Lowerer<'_> {
     }
 
     pub(super) fn record_member_import(&mut self, class_name: &str, member: &str) {
-        let Some((ns, module)) = self
-            .project
-            .and_then(|p| p.class_modules.get(class_name))
-            .cloned()
-        else {
-            return;
-        };
-        if self.namespace.as_deref() == Some(ns.as_str())
-            && self.module.as_deref() == Some(module.as_str())
-        {
-            return;
+        let modules = self.project.map(|index| &index.class_modules);
+        if let Some(home) = modules.and_then(|modules| modules.get(class_name)) {
+            self.record_import(home, member);
         }
-        let _ = self
-            .member_imports
-            .insert(((ns, module), member.to_owned()));
+    }
+
+    /// Imports `member` of the module `home`, unless this is that module.
+    pub(super) fn record_import(&mut self, home: &(String, String), member: &str) {
+        let (namespace, module) = home;
+        if self.namespace.as_ref() != Some(namespace) || self.module.as_ref() != Some(module) {
+            let _ = self
+                .member_imports
+                .insert((home.clone(), member.to_owned()));
+        }
     }
 
     pub(super) fn resolve_mutable_field_target(

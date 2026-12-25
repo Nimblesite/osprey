@@ -4,7 +4,7 @@
 //! ask Dart's `==`; a type whose `==` asks whether two objects are one object
 //! is refused, as Osprey's values cannot say (#811).
 use super::ast::{DartArg, DartExpr, DartType};
-use super::built::{binary, helper, ident, list_of, method_call, not, spread};
+use super::built::{binary, helper, ident, list_of, map_of, method_call, not, spread};
 use super::lower::Lowerer;
 use osprey_ast::{Expr, Position};
 
@@ -56,10 +56,17 @@ impl Lowerer<'_> {
             return None;
         };
         matches!(field.as_str(), "of" | "from" | "unmodifiable").then_some(())?;
-        let element = type_args.first().cloned().or_else(|| {
-            let ty = self.expression_type_hint(&items.value)?;
-            super::stdlib_methods::list_element_of(&ty).cloned()
-        })?;
+        let given = || self.expression_type_hint(&items.value);
+        if owner == "Map" {
+            return match type_args {
+                [] => given().filter(|ty| super::map_keys::key_type(ty).is_some()),
+                _ => Some(map_of(type_args.to_vec())),
+            };
+        }
+        let element = type_args
+            .first()
+            .cloned()
+            .or_else(|| super::stdlib_methods::list_element_of(&given()?).cloned())?;
         match owner.as_str() {
             "Set" => Some(set_of(Some(element), Position::default())),
             "List" | "Iterable" => Some(list_of(element)),
@@ -95,7 +102,19 @@ impl Lowerer<'_> {
                 DartType::Named { args, .. } => args.into_iter().next(),
                 _ => None,
             },
-            first => self.expression_type_hint(first),
+            DartExpr::CollectionFor {
+                variable,
+                iterable,
+                item,
+                ..
+            } => self.type_given(item, &self.each_given(variable, iterable)),
+            DartExpr::CollectionForLoop { item, .. } => self.expression_type_hint(item),
+            DartExpr::CollectionIf { then_item, .. } => self.expression_type_hint(then_item),
+            first => {
+                let others = items.iter().map(|item| self.expression_type_hint(item));
+                let ty = self.expression_type_hint(first)?;
+                Some(super::iterables::among(ty, others))
+            }
         }
     }
 

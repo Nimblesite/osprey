@@ -2,7 +2,9 @@
 //! others above or below it is needed wherever such an object is built, often
 //! in another file. One that reads a name of its own file, such as `_mark` in
 //! `Base(String s) : name = s + _mark`, becomes a function of that file.
-use super::ast::{DartArg, DartClass, DartCtor, DartExpr, DartInterpPart, DartParam, DartType};
+use super::ast::{
+    DartArg, DartClass, DartCtor, DartExpr, DartField, DartInterpPart, DartParam, DartType,
+};
 use super::ctor_initializers::parameters_read;
 use super::hierarchy::ProjectIndex;
 use super::lower::{lower_type_params, Lowerer};
@@ -19,6 +21,8 @@ pub(super) enum Slot<'a> {
     Field(&'a str),
     /// An argument of `super(…)`, by position in the list.
     Super(usize),
+    /// The value a field is declared with.
+    Declared(&'a str),
 }
 
 /// Whether `value` reads nothing but `params`, so it means the same anywhere.
@@ -100,15 +104,36 @@ impl ProjectIndex {
             value => !stands_alone(value, params),
         }
     }
+
+    /// The value `field` of `class` is declared with, when it is a function of
+    /// the class's file.
+    fn declared_function<'f>(
+        &self,
+        class: &DartClass,
+        field: &'f DartField,
+    ) -> Option<&'f DartExpr> {
+        let value = field.init.as_ref().filter(|_| !field.is_static)?;
+        let builds_itself =
+            self.mutable_classes.contains(&class.name) || super::state::state_base(class).is_some();
+        (!builds_itself && self.has_value_function(class, &[], value)).then_some(value)
+    }
+
+    /// Whether building a `class` runs a value that a field is declared with.
+    pub(super) fn declares_functions(&self, class: &DartClass) -> bool {
+        let mut fields = class.fields.iter();
+        fields.any(|field| self.declared_function(class, field).is_some())
+    }
 }
 
-fn value_function(class: &DartClass, ctor: &DartCtor, slot: Slot<'_>) -> String {
+fn value_function(class: &DartClass, ctor: Option<&DartCtor>, slot: Slot<'_>) -> String {
     let at = match slot {
         Slot::Default(name) => format!("default_{name}"),
         Slot::Field(name) => format!("field_{name}"),
         Slot::Super(at) => format!("super_{at}"),
+        Slot::Declared(name) => format!("declared_{name}"),
     };
-    let named = ctor.named.iter().map(|named| format!(".{named}"));
+    let named = ctor.and_then(|ctor| ctor.named.as_ref());
+    let named = named.iter().map(|named| format!(".{named}"));
     format!("dartValue_{at}.{}{}", class.name, named.collect::<String>())
 }
 
@@ -132,7 +157,7 @@ impl<'a> Lowerer<'a> {
             let mut given = run.given.iter();
             arguments.push(given.find(|given| given.name == param.name)?.value.clone());
         }
-        let name = value_function(run.class, ctor, slot);
+        let name = value_function(run.class, Some(ctor), slot);
         self.record_member_import(&run.class.name, &name);
         Some(super::lower_forms::positional_call(&name, arguments))
     }
@@ -142,11 +167,11 @@ impl<'a> Lowerer<'a> {
         let Some(index) = self.project else {
             return Vec::new();
         };
-        if !index.is_in_family(class) {
-            return Vec::new();
-        }
         let chain = Chain::within(index, class);
-        let mut functions = Vec::new();
+        let mut functions = self.lower_declared_functions(&chain, class);
+        if !index.is_in_family(class) {
+            return functions;
+        }
         for ctor in class
             .constructors
             .iter()
@@ -160,7 +185,7 @@ impl<'a> Lowerer<'a> {
             for (slot, value, expected) in chain.written_values(class, ctor) {
                 if index.has_value_function(class, &ctor.params, value) {
                     let params = chain.typed_parameters(&run);
-                    let name = value_function(class, ctor, slot);
+                    let name = value_function(class, Some(ctor), slot);
                     functions.push(self.lower_value_function(
                         (class, name),
                         &params,
@@ -171,6 +196,41 @@ impl<'a> Lowerer<'a> {
             }
         }
         functions
+    }
+
+    fn lower_declared_functions(&mut self, chain: &Chain<'a>, class: &DartClass) -> Vec<Stmt> {
+        let mut functions = Vec::new();
+        for field in &class.fields {
+            if let Some(value) = chain.index.declared_function(class, field) {
+                let name = value_function(class, None, Slot::Declared(&field.name));
+                let expected = chain.fields.get(&field.name).cloned();
+                functions.push(self.lower_value_function(
+                    (class, name),
+                    &[],
+                    (value, expected),
+                    field.pos,
+                ));
+            }
+        }
+        functions
+    }
+
+    /// The value `field` of `class` is declared with.
+    pub(super) fn declared_value(
+        &mut self,
+        class: &DartClass,
+        field: &DartField,
+        expected: Option<&DartType>,
+        pos: Position,
+    ) -> Option<Expr> {
+        let value = field.init.as_ref().filter(|_| !field.is_static)?;
+        let index = self.project?;
+        if index.declared_function(class, field).is_none() {
+            return Some(self.constructor_value(&class.name, &[], (value, expected), &[], pos));
+        }
+        let name = value_function(class, None, Slot::Declared(&field.name));
+        self.record_member_import(&class.name, &name);
+        Some(super::lower_forms::positional_call(&name, Vec::new()))
     }
 
     fn lower_value_function(

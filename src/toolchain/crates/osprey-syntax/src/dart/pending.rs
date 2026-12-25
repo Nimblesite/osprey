@@ -22,6 +22,8 @@ pub(super) struct Pending {
     /// Whether branches or a body follow. They carry a `T?` local out as `T?`,
     /// so assigning it here must not narrow it to `T`.
     header: bool,
+    /// Where the statement is.
+    at: Position,
 }
 
 impl Lowerer<'_> {
@@ -29,7 +31,11 @@ impl Lowerer<'_> {
     /// statement around it collected.
     pub(super) fn open_pending_of(&mut self, stmt: &DartStmt) -> Option<Pending> {
         let header = matches!(stmt, DartStmt::If { .. } | DartStmt::Switch { .. });
-        self.open_pending(own_values(stmt), header)
+        let outer = self.open_pending(own_values(stmt), header);
+        if let (Some(here), Some(at)) = (&mut self.pending, place_of(stmt)) {
+            here.at = at;
+        }
+        outer
     }
 
     /// [`Self::open_pending_of`] for `values`, the header of a statement.
@@ -51,6 +57,7 @@ impl Lowerer<'_> {
             assigned,
             again,
             header,
+            at: self.statement_position(),
         })
     }
 
@@ -71,6 +78,12 @@ impl Lowerer<'_> {
     ) {
         let at = start.min(prefix.len());
         drop(prefix.splice(at..at, self.close_pending(outer)));
+    }
+
+    /// Where the statement being lowered is, as far as the source says.
+    pub(super) fn statement_position(&self) -> Position {
+        let here = self.pending.as_ref().map(|here| here.at);
+        here.unwrap_or_default()
     }
 
     pub(super) fn run_first(&mut self, stmt: Stmt) {
@@ -179,4 +192,10 @@ impl Lowerer<'_> {
             drop(self.unlowered(ends, pos));
         }
     }
+}
+
+fn place_of(stmt: &DartStmt) -> Option<Position> {
+    let values = own_values(stmt).into_iter();
+    let mut near = values.map(super::operand_order::position_of);
+    super::alias_flow::position_of(stmt).or_else(|| near.find(|pos| *pos != Position::default()))
 }

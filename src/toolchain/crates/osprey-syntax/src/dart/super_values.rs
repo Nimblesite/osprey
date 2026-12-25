@@ -55,8 +55,8 @@ const UNBOUND: &str = "a `super(...)` call whose arguments do not match the cons
 
 impl<'a> Lowerer<'a> {
     /// What building `owner` with `args` gives its fields, those of the classes
-    /// above it included: what the constructors compute, then the declared value
-    /// of each field they leave out.
+    /// above it included: what its constructor sets, then the declared value of
+    /// each field that one leaves out, then the same for the class above.
     pub(super) fn computed_fields(
         &mut self,
         owner: &str,
@@ -72,7 +72,6 @@ impl<'a> Lowerer<'a> {
         let given = self.bound_arguments(&chain, (class, ctor), args, &mut built, pos);
         let first = Running { class, ctor, given };
         self.run_constructors(&chain, first, &mut built, pos);
-        self.set_declared_values(&chain, owner, &mut built);
         Some(built)
     }
 
@@ -85,7 +84,9 @@ impl<'a> Lowerer<'a> {
     ) -> Option<Constructed> {
         let index = self.project?;
         let (_, class) = index.classes.get(owner)?;
-        if !index.super_constructor_computes(class, ctor.named.as_deref()) {
+        if !index.super_constructor_computes(class, ctor.named.as_deref())
+            && !index.declares_functions(class)
+        {
             return None;
         }
         let chain = Chain::new(index, class, &[]);
@@ -100,19 +101,27 @@ impl<'a> Lowerer<'a> {
             given: given.collect(),
         };
         self.run_constructors(&chain, first, &mut built, ctor.pos);
-        self.set_declared_values(&chain, owner, &mut built);
         Some(built)
     }
 
-    fn set_declared_values(&mut self, chain: &Chain<'a>, owner: &str, built: &mut Constructed) {
-        for field in chain.index.inherited_fields(owner) {
-            if let Some(init) = &field.init
-                && !built.has(&field.name)
-            {
-                let value = self.lower_typed_value(init, chain.fields.get(&field.name));
-                built.set(&field.name, value);
+    /// What the fields of `class` are declared with, run before anything its
+    /// constructor computes, also for a field that the constructor sets.
+    fn declared_values(
+        &mut self,
+        chain: &Chain<'a>,
+        class: &'a DartClass,
+        built: &mut Constructed,
+        pos: Position,
+    ) -> Vec<(&'a str, Expr)> {
+        let mut declared = Vec::new();
+        for field in &class.fields {
+            let expected = chain.fields.get(&field.name);
+            if let Some(value) = self.declared_value(class, field, expected, pos) {
+                let value = self.capture_if_effectful(value, pos, &mut built.ran);
+                declared.push((field.name.as_str(), value));
             }
         }
+        declared
     }
 
     /// The call's own arguments, each under the name of its parameter.
@@ -155,8 +164,12 @@ impl<'a> Lowerer<'a> {
     ) {
         let mut next = Some(first);
         while let Some(mut run) = next {
+            let declared = self.declared_values(chain, run.class, built, pos);
             self.fill_defaults(chain, &mut run, pos);
             self.set_fields(chain, &run, built, pos);
+            for (field, value) in declared {
+                built.set(field, value);
+            }
             next = self.call_super(chain, &run, built, pos);
         }
     }

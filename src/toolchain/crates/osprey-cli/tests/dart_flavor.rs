@@ -15,6 +15,8 @@ mod collection_aliases;
 mod collection_writes;
 #[path = "dart_flavor/collections.rs"]
 mod collections;
+#[path = "dart_flavor/computed_places.rs"]
+mod computed_places;
 #[path = "dart_flavor/constructor_values.rs"]
 mod constructor_values;
 #[path = "dart_flavor/constructor_writes.rs"]
@@ -27,12 +29,18 @@ mod core_refusals;
 mod core_values;
 #[path = "dart_flavor/declarations.rs"]
 mod declarations;
+#[path = "dart_flavor/declared_values.rs"]
+mod declared_values;
 #[path = "dart_flavor/dropped_values.rs"]
 mod dropped_values;
 #[path = "common/effect_execution.rs"]
 mod effect_execution;
 #[path = "dart_flavor/equality.rs"]
 mod equality;
+#[path = "dart_flavor/equality_held.rs"]
+mod equality_held;
+#[path = "dart_flavor/equality_operands.rs"]
+mod equality_operands;
 #[path = "dart_flavor/erased_tests.rs"]
 mod erased_tests;
 #[path = "dart_flavor/exception_writes.rs"]
@@ -61,8 +69,12 @@ mod late_locals;
 mod local_slots;
 #[path = "dart_flavor/map_keys.rs"]
 mod map_keys;
+#[path = "dart_flavor/map_order.rs"]
+mod map_order;
 #[path = "dart_flavor/map_puts.rs"]
 mod map_puts;
+#[path = "dart_flavor/mapped_lists.rs"]
+mod mapped_lists;
 #[path = "dart_flavor/mutable_store.rs"]
 mod mutable_store;
 #[path = "dart_flavor/named_collections.rs"]
@@ -77,12 +89,18 @@ mod ordering;
 mod own_core_names;
 #[path = "dart_flavor/own_errors.rs"]
 mod own_errors;
+#[path = "dart_flavor/private_names.rs"]
+mod private_names;
 #[path = "dart_flavor/set_adds.rs"]
 mod set_adds;
 #[path = "dart_flavor/shadowed_locals.rs"]
 mod shadowed_locals;
 #[path = "dart_flavor/shared_collections.rs"]
 mod shared_collections;
+#[path = "dart_flavor/shown_objects.rs"]
+mod shown_objects;
+#[path = "dart_flavor/shown_values.rs"]
+mod shown_values;
 #[path = "dart_flavor/slot_headers.rs"]
 mod slot_headers;
 #[path = "dart_flavor/state.rs"]
@@ -93,6 +111,8 @@ mod string_buffers;
 mod super_calls;
 #[path = "dart_flavor/super_values.rs"]
 mod super_values;
+#[path = "dart_flavor/text_escapes.rs"]
+mod text_escapes;
 #[path = "dart_flavor/text_units.rs"]
 mod text_units;
 #[path = "dart_flavor/thrown.rs"]

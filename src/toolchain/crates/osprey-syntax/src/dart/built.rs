@@ -13,6 +13,15 @@ pub(super) fn list_of(element: DartType) -> DartType {
     }
 }
 
+/// The type `Map<key, value>`, where `args` are the two.
+pub(super) fn map_of(args: Vec<DartType>) -> DartType {
+    DartType::Named {
+        name: "Map".to_owned(),
+        args,
+        pos: Position::default(),
+    }
+}
+
 pub(super) fn ident(name: &str) -> DartExpr {
     DartExpr::Ident(name.to_owned())
 }

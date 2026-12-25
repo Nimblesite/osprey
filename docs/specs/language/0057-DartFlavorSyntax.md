@@ -66,11 +66,28 @@ Calls on Dart's core types (`String`, `Uri`, `List` and the other `dart:core` an
 
 A member the program's own class declares, or inherits, always wins over a core one of that name: `job.cancel()` calls the `cancel` of `Job` (#892).
 
-What Osprey cannot answer yet is refused where the program asks for it, with what to write instead, and never answered with a made-up value (#518): every member of `RegExp`, `Stream`, `StreamController` and `StreamSubscription`, `Completer.complete`, `Iterator.moveNext`, `Future.catchError`, and objects of `Expando` and `SplayTreeMap`. Two answers are still not Dart's: `identical(a, b)` is always `false` ([#811](https://github.com/Nimblesite/osprey/issues/811)), and `hashCode` of an object without its own is always `0`, which Dart allows but never gives.
+What Osprey cannot answer yet is refused where the program asks for it, with what to write instead, and never answered with a made-up value (#518): every member of `RegExp`, `Stream`, `StreamController` and `StreamSubscription`, `Completer.complete`, `Iterator.moveNext`, `Future.catchError`, and objects of `Expando` and `SplayTreeMap`. `identical` compares values, never objects ([FLAVOR-DART-EQUALITY](#equality--flavor-dart-equality), [#811](https://github.com/Nimblesite/osprey/issues/811)). One answer is still not Dart's: `hashCode` of an object without its own is always `0`, which Dart allows but never gives.
+
+### Text literals — [FLAVOR-DART-TEXT]
+
+A text literal is the text Dart reads from it.
+
+| Written | What it is |
+| --- | --- |
+| `\n` `\r` `\t` `\b` `\f` `\v` | The control character |
+| `\x41`, `\u00e9`, `\u{1F600}` | The character with that code. `\uD83D\uDE00`, the two halves UTF-16 writes, is one character |
+| `\` before anything else | That character |
+| `r'\n'` | The text as it is written |
+| `'''` or `"""` | Every line up to the next one. A first line that is blank is left out, and a line ends with `\n` whatever the file uses |
+| `${…}` | An expression, whose own texts may hold quotes and braces: `'${m['}']}'` |
+
+Refused: the character of code 0, where an Osprey string ends, half a character such as `'\uD83D'`, and a code past `\u{10FFFF}`. [Dart strings](https://dart.dev/language/built-in-types#strings)
 
 ### Text counted in code units — [FLAVOR-DART-STRINGS]
 
 Dart counts text in UTF-16 code units and an Osprey string counts bytes, so `length`, `substring`, `indexOf`, `lastIndexOf` and `startsWith` with a start turn units into bytes and back: `'héllo'.length` is 5, and an emoji counts as 2. An Osprey string holds whole characters. A `substring` that would cut an emoji in two throws a `RangeError`, where Dart answers half a character, and `split('')` gives an emoji as one piece, where Dart gives two halves. `toUpperCase` and `toLowerCase` change the letters `a` to `z` only ([#903](https://github.com/Nimblesite/osprey/issues/903)).
+
+Finding unit `n` reads the text from its start, 32 bytes at a time, so a loop that takes `text.substring(i, i + 1)` for every `i` takes time that grows with the square of the length: about a second for 65,000 characters. `text.split('')` reads it once.
 
 ### Core classes written in Dart — [FLAVOR-DART-CORE-CLASSES]
 
@@ -202,11 +219,15 @@ An unnamed generative constructor on a concrete non-generic class can combine po
 
 A subclass of a sealed class follows the same rule and answers its union. A class whose constructor gets no function of its own, such as a generic one, computes each initializer where it is built, from arguments that have already run once. An initializer reads the constructor's parameters and the class's statics, never a field being set, even one with a parameter's name. An initializer the frontend cannot evaluate is a diagnostic: a field never falls back to a default the source did not write.
 
+### Names private to a library — [FLAVOR-DART-PRIVATE-NAMES]
+
+A name that starts with `_` belongs to its library, the file and its parts. Two files may each have a `_count`, and neither sees the other's. When a class extends or mixes in one from another file, the body of an inherited method, the value a field is declared with and an initializer all read the names of the file they are written in. A private field or method of a class above, in another library, is a different member from one of the same name below: both are kept, each library reads its own, and neither overrides the other. A private named formal, `{this._label}`, is passed as `label:`. [Dart libraries](https://dart.dev/language/libraries)
+
 ### Values passed to a superclass — [FLAVOR-DART-SUPER-VALUES]
 
-`Dog(String n) : super(n.toUpperCase(), legs: 4)` sets the fields of `Animal` that `Animal`'s constructor sets, from the values passed to it. The frontend runs the whole chain of constructors where the object is built, in Dart's order: the class's own initializers, then the arguments of its `super(...)`, then the same for the class above. Each value is computed once. It covers `super(...)` and `super.name(...)`, `super.x` formals, positional and named, a class that writes no `super` call, defaults of any class in the chain, field initializers and named constructors.
+`Dog(String n) : super(n.toUpperCase(), legs: 4)` sets the fields of `Animal` that `Animal`'s constructor sets, from the values passed to it. The frontend runs the whole chain of constructors where the object is built, in Dart's order: the values the class declares its fields with, its constructor's initializers, the arguments of its `super(...)`, then the same for the class above. Fields a mixin declares follow the class's own, those of the last mixin first. Each value is computed once, and one that a formal such as `this.n` replaces still runs, as in Dart. It covers `super(...)` and `super.name(...)`, `super.x` formals, positional and named, a class that writes no `super` call, defaults of any class in the chain, field initializers and named constructors.
 
-A constructor value that reads a name of its own library, such as a private constant, becomes a function there, so a class built in another file computes the same value.
+A constructor value, or the value a field is declared with, reads the names of the file it is written in, never a local of the code that builds the object. One that reads a name of its own library, such as a private constant, becomes a function there, so a class built in another file computes the same value.
 
 Refused, never computed wrong:
 
@@ -231,7 +252,21 @@ A generative constructor's body runs once, after every field is set, as in Dart.
 
 ### Showing values — [FLAVOR-DART-SHOW]
 
-A value in a string interpolation, or passed to `print`, reads as Dart's `toString` would, chosen by its static type: a class's own `toString()`, `Instance of 'C'` for a class without one, `E.case` for an enum, and `[a, b]`, `{a, b}` and `{k: v}` for lists, sets and maps, each element shown the same way. A `T?` shows as its value does, or as `null`: `'${node?.next?.label}'` never shows the `Option` that carries it, whatever the chain after `?.` ends in. [Dart toString](https://api.dart.dev/dart-core/Object/toString.html)
+A value in a string interpolation, passed to `print` or asked for its `toString()` reads as Dart's `toString` would, chosen by its static type, written or inferred:
+
+- A class shows its own `toString()`, or `Instance of 'C'`. A value typed as an abstract or sealed class shows as the class it is.
+- An enum case shows as `E.case`.
+- Lists, sets and maps show as `[a, b]`, `{a, b}` and `{k: v}`, each element shown the same way.
+- A lazy iterable, such as `m.keys`, `xs.map(f)` or `xs.reversed`, shows as `(a, b)`.
+- A `T?` shows as its value does, or as `null`: `'${node?.next?.label}'` never shows the `Option` that carries it, whatever the chain after `?.` ends in.
+
+The items of `xs.map(f)`, `xs.expand(f)`, `List.generate(n, f)`, `m.map(f)` and a collection `for` have the type of what `f`, or the item, answers when its parameters have the types they are given, whatever an outer name of the same spelling is. A function whose `return` is inside a loop, a `switch` or a `try` is not followed, nor is a local function value that is handed over by name.
+
+A value held as `Object` or `dynamic`, or whose type the frontend cannot tell, is shown when the program runs. A number, a text, a boolean, an enum case, `null` and a list of numbers or booleans say what they are. An object, or a collection of anything else, does not say its class there, so the program stops with an `UnimplementedError` that says so. It printed `{ k: 1 }`.
+
+Refused when the program is compiled: the text of an `Iterable` that may be a list, such as a parameter or a local written with that type, since Dart shows a list with other brackets. `toList()` makes it one.
+
+Not Dart's yet: an iterable whose text has 80 characters or more, which Dart shortens, stops the program. A set of numbers held as `Object` shows as `[1, 2]`. `1.0 / 0` shows as `inf`. [Dart toString](https://api.dart.dev/dart-core/Object/toString.html)
 
 ### Redirecting constructors — [FLAVOR-DART-CONSTRUCTOR-REDIRECT]
 
@@ -283,7 +318,7 @@ An assignment inside an expression, such as `xs[i++] = 9`, `print(n = 3)` or `wh
 
 ### In-place collection writes — [FLAVOR-DART-COLLECTION-WRITES]
 
-A Dart `List`, `Set` or `Map` is an Osprey value, so a write in place builds the collection as it is after the write and puts it back where it was: `xs.insert(0, e)` is `xs = [e, ...xs]`, and `m[k] = v` updates a copy and rebinds `m`. The place can be a local, a top-level variable, a static or instance field, or an element of any of them: `shelf.rows[0].add(1)`, `(m[k] ??= []).add(v)` and `m.putIfAbsent(k, () => []).add(v)` all write what `shelf` or `m` holds. Its indexes and calls run once. `rows.last.add(v)` and `rows.first[0] = v` write `rows`, unless `first` or `last` is a field the class declares. `rows?.last.add(v)` and `m[k]?.removeLast()` write only when there is a collection, and answer `null` when there is none. A top-level variable written this way anywhere in the program becomes a static cell ([FLAVOR-DART-STATIC-CELLS]), so a write inside a function is seen by every later read. A loop carries each local written this way out of every iteration, as it carries an assigned one.
+A Dart `List`, `Set` or `Map` is an Osprey value, so a write in place builds the collection as it is after the write and puts it back where it was: `xs.insert(0, e)` is `xs = [e, ...xs]`, and `m[k] = v` updates a copy and rebinds `m`. The place can be a local, a top-level variable, a static or instance field, or an element of any of them: `shelf.rows[0].add(1)`, `(m[k] ??= []).add(v)` and `m.putIfAbsent(k, () => []).add(v)` all write what `shelf` or `m` holds. Its indexes and calls run once, in the order they are written: `rows[i++].cells.add(v)` adds one to `i`, and `m[key()]?.add(v)` calls `key` once whether or not the key is there. `rows.last.add(v)` and `rows.first[0] = v` write `rows`, unless `first` or `last` is a field the class declares. `rows?.last.add(v)` and `m[k]?.removeLast()` write only when there is a collection, and answer `null` when there is none. A top-level variable written this way anywhere in the program becomes a static cell ([FLAVOR-DART-STATIC-CELLS]), so a write inside a function is seen by every later read. A loop carries each local written this way out of every iteration, as it carries an assigned one.
 
 Every in-place method of the three types is a write: `add`, `addAll`, `insert`, `insertAll`, `remove`, `removeAt`, `removeLast`, `removeRange`, `removeWhere`, `retainWhere`, `retainAll`, `removeAll`, `replaceRange`, `setAll`, `setRange`, `fillRange`, `sort`, `clear`, `putIfAbsent`, `update`, `updateAll`, `addEntries`, `[]=`, `first=` and `last=`. One used as an expression answers what Dart's does, such as whether `Set.add` changed the set. A cascade writes its target: `final s = xs.toList()..sort()` binds the sorted copy (#901). A write to a collection no name or field holds, such as `f()[0] = 1`, changes nothing the program can read.
 
@@ -319,7 +354,7 @@ A `Set` keeps its elements without repeats, in the order they were added, as Dar
 
 ### Map keys — [FLAVOR-DART-MAP-KEYS]
 
-An Osprey `Map` stores its keys as strings, so a Dart key is stored as the text that tells it apart from every other key of its type (`1`, `true`, `Suit.clubs`), and `keys`, `entries` and `forEach` give back the key it was. A key with no such text, an object or a collection, is refused: two of them would share one entry (#901). A map does not keep the order its keys were added in ([#784](https://github.com/Nimblesite/osprey/issues/784)).
+An Osprey `Map` stores its keys as strings, so a Dart key is stored as the text that tells it apart from every other key of its type (`1`, `true`, `Suit.clubs`), and `keys`, `entries` and `forEach` give back the key it was. A key with no such text, an object or a collection, is refused: two of them would share one entry (#901). A map is walked, and printed, in the order its keys were first added: a new value leaves a key in its place, and a key that is removed and added again comes last ([#784](https://github.com/Nimblesite/osprey/issues/784)).
 
 ### Order without a comparator — [FLAVOR-DART-ORDER]
 
@@ -331,7 +366,7 @@ Nothing in Osprey throws or panics ([`Result`](0004-TypeSystem.md#resultt-e--err
 
 An `on C` clause catches by class. The exception's class tag decides ([FLAVOR-DART-RUNTIME-TAG](#runtime-tags-on-plain-classes--flavor-dart-runtime-tag)), so another class with the same fields passes on to the next clause, and `on Exception` or `on Error` takes every class of the program that implements or extends it. An error `dart:core` or Flutter declares carries its class too, so `on StateError` catches one and `on Error` or `on ArgumentError` catches those below it (#890). A mutable object is a handle that names no class, so the `throw` says which class it is. `extends Error` means what `implements Error` does.
 
-A thrown object reaches the handler as an `any`, which knows its fields and not its `toString`. The `throw` therefore sends the text along: in a `catch (e)`, `'$e'`, `print(e)` and `e.toString()` answer that text, and so does the report of an exception nothing catches. `rethrow` and `throw e` pass on what was first thrown. The text is made when the object is thrown, so a plain `catch` does not show a change made to the object afterwards; a clause that names the class does. An `Object` that a `catch` hands to another function shows its fields there, not its `toString`. `ArgumentError.value`, `ArgumentError.notNull`, `RangeError.value`, `RangeError.range` and `RangeError.index` build the message Dart's do, and `RangeError.checkNotNegative`, `checkValidRange` and `checkValidIndex` throw it. An entry in another flavor that handles `DartThrow` reads the text with `dart_core::Errors::shown(e)` and the object with `dart_core::Errors::unwrapped(e)`.
+A thrown object reaches the handler as an `any`, which knows its fields and not its `toString`. The `throw` therefore sends the text along: in a `catch (e)`, `'$e'`, `print(e)` and `e.toString()` answer that text, and so does the report of an exception nothing catches. `rethrow` and `throw e` pass on what was first thrown. The text is made when the object is thrown, so a plain `catch` does not show a change made to the object afterwards; a clause that names the class does. The text of an object that a `catch` hands to another function as an `Object` stops the program ([FLAVOR-DART-SHOW](#showing-values--flavor-dart-show)). `ArgumentError.value`, `ArgumentError.notNull`, `RangeError.value`, `RangeError.range` and `RangeError.index` build the message Dart's do, and `RangeError.checkNotNegative`, `checkValidRange` and `checkValidIndex` throw it. An entry in another flavor that handles `DartThrow` reads the text with `dart_core::Errors::shown(e)` and the object with `dart_core::Errors::unwrapped(e)`.
 
 A `throw` leaves a `try` with every write made before it, and so does a `return`, `break` or `continue`. While the `try` runs, each local or parameter its body writes (or a clause, when there is a `finally`) therefore lives in an effect cell around the `try` alone; its last value is an ordinary local again after it. Inside a loop, the `try` is a function of its own, so a loop of any length runs in one frame. `finally` reads what the body and the clauses wrote and keeps what it writes itself. A `finally` that returns, breaks or continues decides how the `try` is left, as in Dart: a pending `return` or `break` is dropped, and so is a thrown value. A closure made inside the `try` holds the value a local has where the closure is made, as one that only reads a local does elsewhere.
 
@@ -369,9 +404,26 @@ A plain Dart class lowers to an Osprey record, and records are structural: an `O
 
 `e is C` and `e is! C`, where `e` is statically `Object`, `Object?` or `dynamic`, match the open row `{ __dart#typeName, .. }` and compare the tag with each tagged class that is a `C`. A record of the same shape without the tag, such as an untested class with the same fields, never passes the test. `null` and scalar values fail it. When the test names exactly one tagged class and every field of that class is a non-nullable `String`, `int`, `double` or `bool`, an `if` or `?:` whose condition tests a local promotes that local to `C` in the branch the test guards: the frontend matches the class's exact row, checks the tag and reads each field back through a checked scalar arm, so `e is C ? e.message : …` reads the real field. The program is closed, so when `C` names an abstract class or mixin that no concrete class extends, implements or mixes in, `e is C` is `false` (and `e is! C` is `true`) for every `e`; `e` is still evaluated. A test that would need any other field and `as C` from an erased source remain open.
 
-### Equality overrides — [FLAVOR-DART-EQUALITY]
+### Equality — [FLAVOR-DART-EQUALITY]
 
-A non-generic class outside a vtable family can override `operator ==(Object other)`. When both operands of `a == b` or `a != b` have that class as their static type, the frontend calls the override, and `!=` negates the result. Inside the override, `other` has the class as its type: `other is C` and `other is! C` are decided statically, and `other.field` reads the class's own fields. Any other operand type keeps Osprey's equality rules, which reject records, so `Object` is never compared through an erased `any`. A `State` or `ChangeNotifier` subclass keeps its fields in its effect handler, so no `==` dispatch reaches its override, and the frontend does not lower that override; comparing two such objects with `==` remains a compile error. Equality across a subclass, on a vtable family or generic class, or with an operand typed `Object`, `dynamic` or nullable remains open.
+`a == b` runs `a` once, then `b` once. `null` equals only `null`. What two present values compare depends on their static types:
+
+| Types | `==` |
+| --- | --- |
+| Numbers, texts, booleans, enum cases | The values. An `int` equals the `double` of the same value |
+| A class that declares `operator ==`, or has one above it | A call of that operator |
+| One side `Object` or `dynamic`, the other a number, text, boolean or enum | `true` when the held value has that type and is equal |
+
+`!=` negates `==`. A class of a family compares with any member of the family, by the operator of the class the left side is when the program runs, and `super == other` calls the one above. Inside the operator, `other is C` tests the class `other` is, and promotes it.
+
+An object has no identity in Osprey: a class without a mutable field is a plain record. So `identical(this, other)` as the first test of an `operator ==`, which only saves time, is left out, and what asks for identity elsewhere is refused. It answered `false`, also for one object compared with itself.
+
+- `==` of a class that has no `operator ==`. Declare one, or compare a field.
+- `==` of two lists, sets or maps. Compare their elements.
+- `==` of two values both held as `Object`. Give one its type.
+- `identical` of anything but `int`, `bool`, enum cases and `null`.
+
+`contains`, `indexOf` and `remove` of a list compare its elements the same way. Open: `==` on a class with type parameters, which is refused. [Dart equality](https://dart.dev/effective-dart/design#equality)
 
 ### Checked vtable casts — [FLAVOR-DART-CHECKED-CAST]
 

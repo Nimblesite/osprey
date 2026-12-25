@@ -49,6 +49,7 @@ use sites::dedupe_sites;
 pub(crate) type Site = (Option<String>, Position);
 use sites::erased_type_params;
 use sites::open_lambda_vars;
+use sites::open_shared_lambdas;
 use sites::push_site_candidate;
 use sites::resolve_aliases;
 use sites::resolve_op;

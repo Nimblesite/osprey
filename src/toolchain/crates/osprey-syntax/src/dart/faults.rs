@@ -53,10 +53,13 @@ const fn internal(text: &'static str) -> Fault {
     }
 }
 
-const FAULTS: [Fault; 14] = [
+const FAULTS: [Fault; 17] = [
     internal("unreachable: every path returned"),
     internal("Invalid mutable object handle"),
     internal(super::definite_assignment::UNSET_MESSAGE),
+    internal(super::map_keys::UNNAMED),
+    internal(super::show::NO_TEXT),
+    internal(super::iterables::LONG),
     fault("Failed assertion", "AssertionError", ""),
     fault(
         "Negative shift count",
